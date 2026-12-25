@@ -9,7 +9,7 @@ export const BOX_OVERFLOW_TOLERANCE_PX = 2;
 
 /** Runs in the page: `[rootSelector]` in, one geometry entry per visible box control out. */
 export function collectBoxInsets([rootSelector]) {
-  const WRAPPER_SELECTOR = ".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field";
+  const WRAPPER_SELECTOR = ".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field, .hwp-unit-field";
   const GRID_SELECTOR = ".base-grid-table, #board-chart-data, .sheet-grid";
   const root = !rootSelector || rootSelector === "body" || rootSelector === "document"
     ? document
@@ -129,6 +129,7 @@ export function collectBoxInsets([rootSelector]) {
   }
   for (const box of root.querySelectorAll(".hwp-rc-count-field")) record(box, "hwp-rc-count-field", box.querySelector(".hwp-rc-count"));
   for (const box of root.querySelectorAll(".hwp-zoom-field")) record(box, "hwp-zoom-field", box.querySelector(".hwp-zoom-box input") || box.querySelector("input"));
+  for (const box of root.querySelectorAll(".hwp-unit-field")) record(box, "hwp-unit-field", box.querySelector(".hwp-unit-box input") || box.querySelector("input"));
   for (const box of root.querySelectorAll(".hwp-nn-field")) record(box, "hwp-nn-field", box.querySelector("input"));
   for (const el of root.querySelectorAll(".custom-select-trigger")) {
     if (wrapped(el)) continue;

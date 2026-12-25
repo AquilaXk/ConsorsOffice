@@ -63,7 +63,7 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 다단 설정", "page:col-settings"],
   ["HWP 쪽 테두리/배경", "page:page-border"],
   ["HWP 쪽 번호 매기기", "page:page-number"],
-  ["HWP 새 번호로 시작", "page:new-number"],
+  ["HWP 새 번호로 시작", "page:new-page-num"],
   ["HWP 구역 설정", "page:section-settings"],
   ["HWP 표 만들기", "table:create"],
   ["HWP 찾기", "edit:find"],
@@ -141,11 +141,12 @@ const measureScope = async (target, scope, extra, includeOtherGuards = true) => 
   let unitViolations = [];
   let labelViolations = [];
   if (includeOtherGuards) {
+    const guardScope = scope === "__visible_hwp_dialog__" ? ".modal-overlay .dialog-wrap" : scope;
     const [boxItems, gaps, unitItems, widthItems] = await Promise.all([
-      target.evaluate(collectBoxInsets, [scope]),
-      target.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
-      target.evaluate(collectUnitSteppers, [scope]),
-      target.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
+      target.evaluate(collectBoxInsets, [guardScope]),
+      target.evaluate(collectLabelGaps, [guardScope, CONTROL_SELECTOR]),
+      target.evaluate(collectUnitSteppers, [guardScope]),
+      target.evaluate(collectBoxWidths, [guardScope, CONTROL_SELECTOR]),
     ]);
     insetViolations = analyzeBoxInsets(scope, boxItems, insetTokens);
     unitViolations = analyzeUnitSteppers(scope, unitItems, unitTokens);
@@ -310,6 +311,21 @@ try {
         await page.waitForTimeout(300);
         // HWP toolbar / style bar
         await measureScope(hwpFrame, "body", { theme, kind: "surface", module: "HWP", screen: "HWP 도구줄·서식바", dialogId: null }, false);
+        // Prepare 3 body paragraphs for selection-gated HWP dialogs (format:char-shape, tool:sort, PD-992).
+        await page.evaluate(() => window.__eoCall("createBlankDocument", { skipUnsavedGuard: true }));
+        await page.evaluate(() => window.__eoCall("applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] }));
+        const hwpRead = await page.evaluate(() => window.__eoCall("readParagraphRange", { startIndex: 0, count: 20 }));
+        const firstParaIdx = hwpRead.paragraphs.findIndex((p) => p.text === "다람쥐");
+        const selectSortBlock = async () => {
+          if (firstParaIdx < 0) return;
+          await page.evaluate((p) => window.__eoCall("focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: p, charOffset: 0, length: 3 } }), firstParaIdx);
+          await page.keyboard.press("Home");
+          await page.keyboard.press("Shift+ArrowDown");
+          await page.keyboard.press("Shift+ArrowDown");
+          await page.keyboard.press("Shift+End");
+          await page.waitForTimeout(80);
+        };
+        const HWP_FULL_GUARD_CMDS = new Set(["format:char-shape", "page:new-page-num", "tool:sort"]);
         // HWP dialogs
         for (const [screenName, cmdId] of HWP_DIALOG_COMMANDS) {
           if (only && !only.has(`HWP:${cmdId}`) && !only.has("HWP")) continue;
@@ -322,6 +338,7 @@ try {
               }
             });
             await page.waitForTimeout(100);
+            if (cmdId === "format:char-shape" || cmdId === "tool:sort") await selectSortBlock();
             void page.evaluate((id) => window.__eoCall("automation.execute", { id, allowDialog: true }).catch(() => {}), cmdId);
             await hwpFrame.waitForFunction(() => {
               const wraps = [...document.querySelectorAll(".dialog-wrap, .find-dialog")];
@@ -331,7 +348,16 @@ try {
               });
             }, undefined, { timeout: 4000 });
             await page.waitForTimeout(120);
-            await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` }, false);
+            const fullGuard = HWP_FULL_GUARD_CMDS.has(cmdId);
+            if (cmdId === "format:char-shape") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["borderFill", "테두리/배경"]]) {
+                await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, true);
+              }
+            } else {
+              await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` }, fullGuard);
+            }
             await hwpFrame.evaluate(() => {
               const overlays = [...document.querySelectorAll(".modal-overlay, .dialog-overlay")];
               const top = overlays.at(-1);
@@ -339,6 +365,9 @@ try {
               if (close) close.click();
             });
             await page.keyboard.press("Escape");
+            if (cmdId === "format:char-shape" || cmdId === "tool:sort") {
+              await page.keyboard.press("ArrowRight");
+            }
             await page.waitForTimeout(100);
           } catch (error) {
             failures.push({ theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}`, error: String(error?.message ?? error).split("\n")[0] });

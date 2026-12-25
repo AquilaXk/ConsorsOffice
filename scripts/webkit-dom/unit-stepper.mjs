@@ -65,18 +65,31 @@ export function collectUnitSteppers([rootSelector]) {
     lines = tops.size;
     return { left: round(left), top: round(top), right: round(right), bottom: round(bottom), width: round(right - left), height: round(bottom - top), found, lines };
   };
-  const boxes = [...root.querySelectorAll(".eo-stepper, .sb-size-group, .sb-ls-group")].filter(shown);
+  const boxes = [...root.querySelectorAll(".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-unit-field, .hwp-nn-field, .hwp-zoom-field, .hwp-rc-count-field")].filter(shown);
   const items = [];
   for (const box of boxes) {
     const kind = box.classList.contains("eo-stepper") ? "eo-stepper"
-      : box.classList.contains("sb-size-group") ? "sb-size-group" : "sb-ls-group";
+      : box.classList.contains("sb-size-group") ? "sb-size-group"
+      : box.classList.contains("sb-ls-group") ? "sb-ls-group"
+      : box.classList.contains("hwp-unit-field") ? "hwp-unit-field"
+      : box.classList.contains("hwp-nn-field") ? "hwp-nn-field"
+      : box.classList.contains("hwp-zoom-field") ? "hwp-zoom-field"
+      : "hwp-rc-count-field";
+    const isHwp = kind.startsWith("hwp-");
     const input = kind === "eo-stepper" ? box.querySelector(':scope > input[type="number"]')
       : kind === "sb-size-group" ? box.querySelector(":scope > .sb-size-input")
-      : box.querySelector(":scope > input.sb-ls-select");
+      : kind === "sb-ls-group" ? box.querySelector(":scope > input.sb-ls-select")
+      : kind === "hwp-unit-field" ? box.querySelector(".hwp-unit-box input")
+      : kind === "hwp-zoom-field" ? box.querySelector(".hwp-zoom-box input")
+      : kind === "hwp-rc-count-field" ? box.querySelector(".hwp-rc-count")
+      : box.querySelector("input");
     const unitEl = kind === "eo-stepper" ? box.querySelector(":scope > .dialog-unit")
-      : kind === "sb-size-group" ? [...box.children].find((el) => el.classList.contains("sb-size-unit") && !el.hidden) : null;
+      : kind === "sb-size-group" ? [...box.children].find((el) => el.classList.contains("sb-size-unit") && !el.hidden)
+      : kind === "hwp-unit-field" ? box.querySelector(".hwp-unit-box > .dialog-unit")
+      : kind === "hwp-zoom-field" ? box.querySelector(".hwp-zoom-unit")
+      : null;
     const unit = unitEl && shown(unitEl) ? unitEl : null;
-    const buttonsEl = box.querySelector(kind === "eo-stepper" ? ":scope > .eo-stepper-buttons" : ":scope > .sb-stepper-col");
+    const buttonsEl = box.querySelector(kind === "eo-stepper" ? ":scope > .eo-stepper-buttons" : isHwp ? ":scope > .hwp-stepper" : ":scope > .sb-stepper-col");
     const valueEl = input && shown(input) ? input : kind === "sb-ls-group" ? box.querySelector(".custom-select-trigger") : null;
     const boxesToUnion = [];
     if (valueEl) boxesToUnion.push(boxOf(valueEl));
@@ -88,8 +101,8 @@ export function collectUnitSteppers([rootSelector]) {
       fieldBox = trigger ? boxOf(trigger) : boxOf(box);
     } else fieldBox = unionRect(boxesToUnion) || boxOf(box);
     const buttons = buttonsEl && shown(buttonsEl) ? boxOf(buttonsEl) : null;
-    const buttonNodes = buttonsEl ? [...buttonsEl.querySelectorAll(kind === "eo-stepper" ? ".eo-stepper-button" : ".sb-step-btn")].filter(shown) : [];
-    const glyphNodes = buttonsEl ? [...buttonsEl.querySelectorAll(".eo-chevron")].filter(shown) : [];
+    const buttonNodes = buttonsEl ? [...buttonsEl.querySelectorAll(kind === "eo-stepper" ? ".eo-stepper-button" : isHwp ? ".hwp-step" : ".sb-step-btn")].filter(shown) : [];
+    const glyphNodes = buttonsEl ? [...buttonsEl.querySelectorAll(isHwp ? ".hwp-step" : ".eo-chevron")].filter(shown) : [];
     const bs = buttonsEl ? getComputedStyle(buttonsEl) : null;
     const after = buttonsEl ? getComputedStyle(buttonsEl, "::after") : null;
     const bstyle = getComputedStyle(box);

@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { editorCall, openSampleWithPanel } from "./hwp.mjs";
+import { REPO } from "./support.mjs";
+import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
+import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
+import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
+import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
+import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
+import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
+import { readTokenMap, tokenPx } from "../design-tokens.mjs";
 
 // The Hangul editor's own menu row in a real WebKit (PD-396): it is the window's one menu bar outside macOS (the desktop shell
 // has no native bar there) and in a browser, it names the official 한글 menus and keys, and it gives way when the frame URL says
@@ -750,5 +760,81 @@ export const hwpMenuSteps = [
     assert.equal(await page.locator("#menu-bar").isVisible(), false, "no second menu row");
     assert.equal(await page.locator("#icon-toolbar").isVisible(), true, "the toolbar stays");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.nativeMenu), "true");
+  }],
+
+  ["PD-992: HWP 3 modals (format:char-shape 3 tabs, page:new-page-num, tool:sort) pass truncation, width, inset, unit-stepper and label-gap guards", async (page) => {
+    await openSampleWithPanel(page);
+    const hwpFrame = page.frames().find((f) => f.url().includes("hwp-studio"));
+    assert.ok(hwpFrame, "hwp-studio frame is present");
+    const tokensCss = fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8");
+    const tokenMap = readTokenMap(tokensCss);
+    const labelTokens = { beside: tokenPx(tokenMap, "--label-control-gap"), above: tokenPx(tokenMap, "--label-control-gap-above") };
+    const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
+    const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
+    const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+
+    await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
+    await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] });
+    const all = await editorCall(page, "readParagraphRange", { startIndex: 0, count: 20 });
+    const first = all.paragraphs.findIndex((p) => p.text === "다람쥐");
+    assert.ok(first >= 0, "seed paragraphs exist");
+
+    const selectBlock = async () => {
+      await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: first, charOffset: 0, length: 3 } });
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Shift+ArrowDown");
+      await page.keyboard.press("Shift+ArrowDown");
+      await page.keyboard.press("Shift+End");
+    };
+    const waitDialog = () => hwpFrame.waitForFunction(() => [...document.querySelectorAll(".modal-overlay .dialog-wrap")].some((w) => {
+      const r = w.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(w).visibility !== "hidden" && !w.closest("[hidden]");
+    }));
+    const closeDialog = async () => {
+      await hwpFrame.evaluate(() => {
+        const top = [...document.querySelectorAll(".modal-overlay, .dialog-overlay")].at(-1);
+        top?.querySelector(".dialog-close, .dialog-btn:not(.dialog-btn-primary)")?.click();
+      });
+      await page.keyboard.press("Escape");
+      await hwpFrame.waitForFunction(() => document.querySelectorAll(".modal-overlay .dialog-wrap").length === 0);
+    };
+    const assertClean = async (scopeLabel) => {
+      const [truncItems, widthItems, insetItems, unitItems, labelPairs] = await Promise.all([
+        hwpFrame.evaluate(collectBoxTruncations, ["__visible_hwp_dialog__", { probeExpanded: true }]),
+        hwpFrame.evaluate(collectBoxWidths, [".modal-overlay .dialog-wrap", CONTROL_SELECTOR]),
+        hwpFrame.evaluate(collectBoxInsets, [".modal-overlay .dialog-wrap"]),
+        hwpFrame.evaluate(collectUnitSteppers, [".modal-overlay .dialog-wrap"]),
+        hwpFrame.evaluate(collectLabelGaps, [".modal-overlay .dialog-wrap", CONTROL_SELECTOR]),
+      ]);
+      assert.ok(truncItems.length >= 1, `${scopeLabel}: measured at least one box control`);
+      assert.deepEqual(analyzeBoxTruncations(scopeLabel, truncItems), [], `${scopeLabel}: zero truncation`);
+      assert.deepEqual(analyzeBoxWidths(scopeLabel, widthItems, widthTokens), [], `${scopeLabel}: zero box-width violations`);
+      assert.deepEqual(analyzeBoxInsets(scopeLabel, insetItems, insetTokens), [], `${scopeLabel}: zero box-inset violations`);
+      assert.deepEqual(analyzeUnitSteppers(scopeLabel, unitItems, unitTokens), [], `${scopeLabel}: zero unit-stepper violations`);
+      assert.deepEqual(analyzeLabelGaps(scopeLabel, labelPairs, labelTokens), [], `${scopeLabel}: zero label-gap violations`);
+    };
+
+    // 1. format:char-shape (all 3 tabs)
+    await selectBlock();
+    void editorCall(page, "automation.execute", { id: "format:char-shape", allowDialog: true }).catch(() => {});
+    await waitDialog();
+    for (const tab of ["basic", "extended", "borderFill"]) {
+      await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tab}"]`).click();
+      await assertClean(`hwp:format:char-shape:${tab}`);
+    }
+    await closeDialog();
+
+    // 2. page:new-page-num (native menu alias: page:new-number)
+    void editorCall(page, "automation.execute", { id: "page:new-page-num", allowDialog: true }).catch(() => {});
+    await waitDialog();
+    await assertClean("hwp:page:new-page-num");
+    await closeDialog();
+
+    // 3. tool:sort
+    await selectBlock();
+    void editorCall(page, "automation.execute", { id: "tool:sort", allowDialog: true }).catch(() => {});
+    await waitDialog();
+    await assertClean("hwp:tool:sort");
+    await closeDialog();
   }],
 ];

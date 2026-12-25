@@ -104,6 +104,7 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/core/wasm-bridge-recovery.ts",
   "src/ui/toolbar-popup.ts",
   "src/ui/custom-select.ts",
+  "src/ui/number-stepper.ts",
   "src/ui/color-picker.ts",
   "src/styles/custom-select.css",
   "src/styles/color-picker.css",

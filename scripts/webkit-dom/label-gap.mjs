@@ -8,7 +8,7 @@ export const LABEL_GAP_TOLERANCE_PX = 0.5;
 
 /** Runs in the page: `[dialogId, controlSelector]` in, one `{ relation, gap, ... }` entry per label/control pair out. */
 export function collectLabelGaps([dialogId, controlSelector]) {
-  const dialog = document.getElementById(dialogId);
+  const dialog = document.getElementById(dialogId) || document.querySelector(dialogId);
   if (!dialog) return [];
   const shown = (el) => {
     const rect = el.getBoundingClientRect();
@@ -48,7 +48,7 @@ export function collectLabelGaps([dialogId, controlSelector]) {
     }
     return { left, top, right, bottom, width: right - left, height: bottom - top, elementRight: rect.right, found };
   };
-  const labels = [...dialog.querySelectorAll(".dialog-label")].filter(shown);
+  const labels = [...dialog.querySelectorAll(".dialog-label, .hwp-nn-label")].filter(shown);
   const labelBounds = labels.map((el) => ({ el, bounds: textBounds(el) })).filter((item) => item.bounds.found);
   const controls = [...dialog.querySelectorAll(controlSelector)]
     .filter((el) => shown(el) && !el.matches("button") && !el.parentElement.closest(controlSelector))

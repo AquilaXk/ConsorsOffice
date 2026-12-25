@@ -331,6 +331,7 @@
   "test-webui-hwp-session.mjs": 1,
   "test-webui-hwp-shell.mjs": 18,
   "test-webui-hwp-shortcuts.mjs": 1,
+  "test-webui-hwp-truncation-pd992.mjs": 1,
   "test-webui-ime-shortcuts-pd326.mjs": 17,
   "test-webui-layout-lint-token-pd262.mjs": 5,
   "test-webui-macos-native-menu-pd672.mjs": 1,

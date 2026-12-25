@@ -218,6 +218,7 @@
 
 .hwp-rc-count-field:focus-within {
   border-color: var(--color-focus-border);
+  box-shadow: 0 0 0 2px var(--ui-focus-soft);
 }
 
 .hwp-rc-count-field .hwp-stepper {
@@ -241,6 +242,10 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
   outline: none;
+}
+
+.hwp-rc-count:focus {
+  box-shadow: none !important;
 }
 
 .hwp-rc-choice,
@@ -479,6 +484,7 @@
 
 .hwp-zoom-field:focus-within {
   border-color: var(--color-focus-border);
+  box-shadow: 0 0 0 2px var(--ui-focus-soft);
 }
 
 .hwp-zoom-field .hwp-stepper {
@@ -512,6 +518,11 @@
   font-variant-numeric: tabular-nums;
   outline: none;
   field-sizing: content;
+}
+
+.hwp-zoom-box input.dialog-input:focus,
+.hwp-nn-field input.dialog-input:focus {
+  box-shadow: none !important;
 }
 
 .hwp-zoom-box input.dialog-input::-webkit-inner-spin-button,
@@ -627,6 +638,7 @@
 
 .hwp-nn-field:focus-within {
   border-color: var(--color-focus-border);
+  box-shadow: 0 0 0 2px var(--ui-focus-soft);
 }
 
 .hwp-nn-field .hwp-stepper {
@@ -650,4 +662,155 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
   outline: none;
+}
+
+/* PD-992: shared unit/stepper wrapper (.hwp-unit-field) for HWP dialogs (char-shape), reusing .hwp-stepper (PD-946/PD-952/PD-960). */
+.hwp-unit-field {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) var(--stepper-width);
+  align-items: center;
+  gap: 0;
+  box-sizing: border-box;
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+  padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+}
+
+.hwp-unit-field:hover:not(.disabled) {
+  border-color: var(--color-border);
+}
+
+.hwp-unit-field:focus-within {
+  border-color: var(--color-focus-border);
+  box-shadow: 0 0 0 2px var(--ui-focus-soft);
+}
+
+.hwp-unit-field.disabled {
+  background: var(--ui-surface-muted);
+  border-color: var(--color-border-lighter);
+  color: var(--color-text-disabled);
+}
+
+.hwp-unit-field .hwp-stepper {
+  grid-area: 1 / 2;
+  height: 100%;
+}
+
+.hwp-unit-box {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+}
+
+.hwp-unit-box input.dialog-input {
+  width: auto !important;
+  inline-size: auto !important;
+  min-width: 1ch !important;
+  height: 100% !important;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 !important;
+  padding-inline-start: 0 !important;
+  padding-inline-end: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  field-sizing: content;
+  -webkit-appearance: textfield;
+  appearance: textfield;
+}
+
+.hwp-unit-box input.dialog-input::-webkit-inner-spin-button,
+.hwp-unit-box input.dialog-input::-webkit-outer-spin-button {
+  display: none;
+  margin: 0;
+}
+
+.hwp-unit-box > .dialog-unit {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: normal;
+  font-size: inherit;
+  color: inherit;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* PD-992: HWP 정렬 대화상자 기호 입력 상자를 공용 sm·인셋 토큰에 맞춘다. */
+.hwp-sort-dialog .dialog-input {
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  text-align: left;
+}
+
+/* PD-992: HWP 글자 모양(CharShapeDialog) 라벨 열 정렬선·오버플로 방지·토큰 너비 규칙. */
+.cs-dialog {
+  width: 600px;
+}
+
+.cs-dialog .dialog-row {
+  gap: var(--label-control-gap);
+}
+
+.cs-dialog .dialog-tab-panel > .dialog-row {
+  padding-inline-start: calc(var(--space-4) + var(--control-border-width));
+}
+
+.cs-dialog .dialog-row > .dialog-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  text-align: right;
+  margin-left: 0 !important;
+}
+
+.cs-dialog .dialog-row > .dialog-label:first-child {
+  width: 68px;
+  min-width: 68px;
+}
+
+.cs-dialog .dialog-row > .dialog-label:nth-of-type(2) {
+  width: 56px;
+  min-width: 56px;
+  margin-left: var(--space-3) !important;
+}
+
+.cs-dialog .dialog-row > .dialog-label:nth-of-type(3) {
+  width: auto;
+  min-width: 0;
+  margin-left: var(--space-3) !important;
+}
+
+.cs-dialog .custom-select[data-cs-width="sm"] {
+  width: var(--control-width-sm);
+}
+
+.cs-dialog .custom-select[data-cs-width="full"] {
+  flex: 1 1 auto;
+  width: var(--control-width-full);
 }

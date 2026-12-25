@@ -1149,10 +1149,10 @@ const BOX_INSET_CLASSES = new Set([
   "dialog-input", "dialog-text-input", "dialog-select", "custom-select-trigger", "sb-select", "sb-size-input",
   "sb-ls-select", "pages-insp-size", "pages-insp-num", "eo-ribbon-time-input", "eo-ribbon-popup-input",
   "sheet-tab-edit", "board-style-select", "board-style-input", "sheet-pl-hf-input", "hwp-tc-input",
-  "hwp-rc-count-field", "hwp-zoom-field", "hwp-nn-field", "hwp-zoom-input", "hwp-nn-input", "cp-input",
+  "hwp-rc-count-field", "hwp-zoom-field", "hwp-nn-field", "hwp-unit-field", "hwp-zoom-input", "hwp-nn-input", "cp-input",
 ]);
-const BOX_INSET_COMPOSITE = /^(?:\.eo-stepper\.eo-stepper|\.sb-size-group|\.sb-ls-group|\.hwp-rc-count-field|\.hwp-zoom-field|\.hwp-nn-field)$/;
-const BOX_INSET_INNER = /(?:\.eo-stepper\s*>\s*input|\.eo-stepper\s*>\s*\.dialog-unit|\.sb-size-group\s+\.sb-size-input|^\.sb-size-input$|\.sb-ls-group\s+(?:\.custom-select-trigger|input\.sb-ls-select)|^input\.sb-ls-select$|\.custom-select\.(?:dialog-select|sb-ls-select|sb-combo)|\.hwp-rc-count(?![-\w])|\.hwp-zoom-box\s+input|\.hwp-nn-field\s+input|\.hwp-zoom-unit(?![-\w])|\.dialog-unit(?![-\w]))/;
+const BOX_INSET_COMPOSITE = /^(?:\.eo-stepper\.eo-stepper|\.sb-size-group|\.sb-ls-group|\.hwp-rc-count-field|\.hwp-zoom-field|\.hwp-nn-field|\.hwp-unit-field)$/;
+const BOX_INSET_INNER = /(?:\.eo-stepper\s*>\s*input|\.eo-stepper\s*>\s*\.dialog-unit|\.sb-size-group\s+\.sb-size-input|^\.sb-size-input$|\.sb-ls-group\s+(?:\.custom-select-trigger|input\.sb-ls-select)|^input\.sb-ls-select$|\.custom-select\.(?:dialog-select|sb-ls-select|sb-combo)|\.hwp-rc-count(?![-\w])|\.hwp-zoom-box\s+input|\.hwp-unit-box\s+input|\.hwp-nn-field\s+input|\.hwp-zoom-unit(?![-\w])|\.dialog-unit(?![-\w]))/;
 
 /** Splits a CSS shorthand value at spaces outside parentheses. */
 function splitBoxShorthand(value) {
@@ -1245,8 +1245,8 @@ export function boxInsetViolations(css, file = "", tokensCss = "", { requireRule
   return out;
 }
 
-const BOX_WIDTH_SELECTOR = /\.dialog-input(?![\w-])|\.dialog-text-input(?![\w-])|\.dialog-select(?![\w-])|\.custom-select(?![\w-])|\.eo-stepper(?![\w-])|\.sb-size-group(?![\w-])|\.sb-ls-group(?![\w-])|\.sb-select(?![\w-])|\.sb-spacing-input(?![\w-])|\.pages-insp-size(?![\w-])|\.pages-insp-num(?![\w-])|\.eo-ribbon-time-input(?![\w-])|\.eo-ribbon-popup-input(?![\w-])|\.hwp-tc-input(?![\w-])|\.hwp-rc-count-field(?![\w-])|\.hwp-zoom-field(?![\w-])|\.hwp-nn-field(?![\w-])/;
-const BOX_WIDTH_SKIP_SELECTOR = /svg|::before|::after|\.custom-select-(?:menu|option|value|sizer|arrow|group|trigger)|\.eo-stepper-(?:button|buttons|input)|\.eo-stepper\s*>|native-select-hidden|::-webkit|dialog-swatch|color-host|chip|sample|preview|\.hwp-zoom-box input|\.hwp-nn-field input|\.hwp-rc-count(?!-field)|\.sb-size-input|\.dialog-checkbox/;
+const BOX_WIDTH_SELECTOR = /\.dialog-input(?![\w-])|\.dialog-text-input(?![\w-])|\.dialog-select(?![\w-])|\.custom-select(?![\w-])|\.eo-stepper(?![\w-])|\.sb-size-group(?![\w-])|\.sb-ls-group(?![\w-])|\.sb-select(?![\w-])|\.sb-spacing-input(?![\w-])|\.pages-insp-size(?![\w-])|\.pages-insp-num(?![\w-])|\.eo-ribbon-time-input(?![\w-])|\.eo-ribbon-popup-input(?![\w-])|\.hwp-tc-input(?![\w-])|\.hwp-rc-count-field(?![\w-])|\.hwp-zoom-field(?![\w-])|\.hwp-nn-field(?![\w-])|\.hwp-unit-field(?![\w-])/;
+const BOX_WIDTH_SKIP_SELECTOR = /svg|::before|::after|\.custom-select-(?:menu|option|value|sizer|arrow|group|trigger)|\.eo-stepper-(?:button|buttons|input)|\.eo-stepper\s*>|native-select-hidden|::-webkit|dialog-swatch|color-host|chip|sample|preview|\.hwp-zoom-box input|\.hwp-unit-box input|\.hwp-nn-field input|\.hwp-rc-count(?!-field)|\.sb-size-input|\.dialog-checkbox/;
 const SHARED_WIDTH_TOKENS = ["--control-width-sm", "--control-width-md", "--control-width-full"];
 
 /**

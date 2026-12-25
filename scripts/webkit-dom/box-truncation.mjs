@@ -37,7 +37,7 @@ export const OVERLAP_TOLERANCE_PX = 0.5;
  */
 export function collectBoxTruncations([rootSelector, options = {}]) {
   const probeExpanded = options?.probeExpanded !== false;
-  const WRAPPER_SELECTOR = ".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field";
+  const WRAPPER_SELECTOR = ".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field, .hwp-unit-field";
   const GRID_SELECTOR = ".base-grid-table, #board-chart-data, .sheet-grid";
   const root = !rootSelector || rootSelector === "body" || rootSelector === "document"
     ? document
@@ -191,22 +191,25 @@ export function collectBoxTruncations([rootSelector, options = {}]) {
   const seen = new Set();
 
   // 1. Stepper & unit wrappers
-  for (const box of root.querySelectorAll(".eo-stepper, .sb-size-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field")) {
+  for (const box of root.querySelectorAll(".eo-stepper, .sb-size-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field, .hwp-unit-field")) {
     if (seen.has(box) || !shown(box) || box.closest(".sb-color-host") || box.closest(GRID_SELECTOR)) continue;
     seen.add(box);
     const kind = box.classList.contains("eo-stepper") ? "eo-stepper"
       : box.classList.contains("sb-size-group") ? "sb-size-group"
       : box.classList.contains("hwp-rc-count-field") ? "hwp-rc-count-field"
       : box.classList.contains("hwp-zoom-field") ? "hwp-zoom-field"
+      : box.classList.contains("hwp-unit-field") ? "hwp-unit-field"
       : "hwp-nn-field";
     const input = kind === "eo-stepper" ? box.querySelector(':scope > input[type="number"], :scope > input')
       : kind === "sb-size-group" ? box.querySelector(":scope > .sb-size-input")
       : kind === "hwp-rc-count-field" ? box.querySelector(".hwp-rc-count")
       : kind === "hwp-zoom-field" ? (box.querySelector(".hwp-zoom-box input") || box.querySelector("input"))
+      : kind === "hwp-unit-field" ? (box.querySelector(".hwp-unit-box input") || box.querySelector("input"))
       : box.querySelector("input");
     const unitEl = kind === "eo-stepper" ? box.querySelector(":scope > .dialog-unit")
       : kind === "sb-size-group" ? [...box.children].find((el) => el.classList.contains("sb-size-unit") && !el.hidden)
       : kind === "hwp-zoom-field" ? box.querySelector(".hwp-zoom-unit")
+      : kind === "hwp-unit-field" ? box.querySelector(".hwp-unit-box > .dialog-unit")
       : null;
     const unit = unitEl && shown(unitEl) ? unitEl : null;
     const buttons = box.querySelector(":scope > .eo-stepper-buttons, :scope > .sb-stepper-col, :scope > .hwp-stepper");

@@ -7,6 +7,7 @@ import { CanvasView } from '@/view/canvas-view';
 import { InputHandler } from '@/engine/input-handler';
 import { Toolbar } from '@/ui/toolbar';
 import { enhanceCustomSelects } from './ui/custom-select.ts';
+import { enhanceCharShapeDialogs } from './ui/number-stepper.ts';
 import { initIconToolbarScroller } from '@/ui/icon-toolbar-scroller';
 import { initStyleToolbarOverflow } from '@/ui/style-toolbar-overflow';
 import { MenuBar } from '@/ui/menu-bar';
@@ -552,6 +553,7 @@ async function initialize(): Promise<void> {
     );
 
     enhanceCustomSelects(document);
+    enhanceCharShapeDialogs(document);
 
     new MenuBar(document.getElementById('menu-bar')!, eventBus, dispatcher, registry);
 

@@ -21,6 +21,8 @@
   --control-inset-sm: 10px;
   --control-inset-md: 12px;
   --control-inset-lg: 16px;
+  --control-border-width: 1px;
+  --control-radius: 2px;
   /* 라벨-컨트롤 간격 (PD-912): main tokens.css와 같은 값. 라벨 글자 끝에서 컨트롤 상자 시작까지. */
   --label-control-gap: 8px;
   --label-control-gap-above: 10px;
@@ -149,6 +151,10 @@
 :root:not([data-theme-effective="dark"]) {
   --ui-danger: #b42b2b;
   --ui-danger-strong: #c42330;
+}
+
+:root[data-theme-effective="dark"] {
+  --stepper-glyph-color: #aaaaaa;
 }
 
 /* The official menu is one bar: when the desktop shell draws the native menu bar (macOS, frame URL `nativeMenu=1`),
@@ -355,6 +361,18 @@ body,
 
 :root[data-theme-effective="dark"] .dialog-body svg rect[x="12"][y="8"][width="118"][height="96"] {
   stroke: var(--ui-border-strong) !important;
+}
+
+/* PD-992: with --control-border-width restored (10px sm inset), give the style-bar language combo track
+   --control-width-sm (88px) so "외국어" does not clip inside the upstream 64px track. */
+#style-bar .sb-field-ribbon-group {
+  flex-basis: 505px;
+  width: min(505px, 100%);
+  min-width: 0;
+}
+
+#style-bar .sb-field-grid {
+  grid-template-columns: var(--control-width-sm) var(--control-width-sm) var(--control-width-md) 86px 86px;
 }
 
 /* Keep custom-select triggers legible in compact HWP modal flex rows (e.g. endnote-shape). */

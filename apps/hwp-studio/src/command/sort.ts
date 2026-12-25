@@ -231,6 +231,7 @@ export class SortDialog extends ModalDialog {
 
   override show(): void {
     super.show();
+    this.dialog.classList.add('hwp-sort-dialog');
     // The official button of this dialog is 실행.
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '실행';

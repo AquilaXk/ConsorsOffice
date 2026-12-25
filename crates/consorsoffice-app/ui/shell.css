@@ -4833,7 +4833,11 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-mailmerge-dialog .doc-mm-body > .dialog-pdf-note { min-height: var(--dialog-status-height); }
 #doc-mailmerge-dialog .dialog-footer { padding-top: var(--space-2); }
 #doc-mailmerge-dialog #btn-doc-mailmerge-all { margin-right: auto; }
-/* 모달 전수 매칭 배치 23 1:1 재작업(PD-611, PD-950): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자. */
+/* 모달 전수 매칭 배치 23 1:1 재작업(PD-611, PD-950, PD-963): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자.
+   PD-963: 이 배치의 박스 컨트롤(색 선택 상자·문서 검색 입력)은 크기 토큰별 단일 인셋 --control-inset-sm
+   10px(상자 바깥 왼쪽부터, 안쪽 패딩은 테두리를 뺀 값)에서 글자를 시작하고 내용 종류별 너비 토큰만 쓴다.
+   화면별 패딩 리터럴은 두지 않는다. 이 배치에는 숫자 입력·단위·스테퍼·콤보가 0개이며, 공통 단위·스테퍼(946)와
+   인셋(952)·너비(960) 토큰이 합류하면 이 화면 규칙의 토큰 참조를 공통 토큰으로 치환한다. */
 /* WordArt 갤러리: 참조 POSubMenuCollection.nib 221×133과 POSubMenuCollectionViewItem.nib 52×54
    (그림 32×32, 라벨 37×17), 4열·행 간격 0·스크롤. 참조 팝업처럼 제목 줄·하단 단추가 없어 wrap 221×133이다. */
 #doc-wa-gallery { width: min(var(--modal-wa-dialog-width), calc(100vw - 32px)); }
@@ -4846,10 +4850,11 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 /* 참조 항목 라벨 상자는 52px 타일에 37×17 상자를 왼쪽 7px에 둔다(오른쪽 8px). 한 픽셀 끝 여백으로 가운데 정렬을 7px에 맞춘다. */
 #doc-wa-gallery .slide-wa-label { flex: 0 0 auto; width: var(--modal-wa-label-width); height: var(--modal-wa-label-height); margin-right: var(--modal-wa-label-end-inset); overflow: hidden; font-size: var(--modal-wa-label-font-size); line-height: var(--modal-wa-label-height); color: var(--color-text); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 /* 페이지 색: 로컬 참조 대화상자 자원이 없어 참조 앱 기준 자체 구성(360px). 단색·그림 탭, 색(C):, 그림 삽입:/파일:/보기:, 취소→확인.
-   라벨은 52px 한 열에 오른쪽 정렬하고, 색 단추는 콤보와 같은 왼쪽 9px·오른쪽 5.5px·5px 간격·16px 쉐브론 칸에 단일 chevron-down을 둔다. */
+   라벨은 52px 한 열에 오른쪽 정렬하고, 색 단추는 짧은 너비 토큰·단일 인셋 토큰(10px)·오른쪽 5.5px·5px 간격·16px 쉐브론 칸에
+   단일 chevron-down을 둔다(PD-963). */
 #doc-page-color-dialog { width: min(var(--modal-pc-dialog-width), calc(100vw - 32px)); }
 #doc-page-color-dialog .dialog-label { width: var(--modal-pc-label-width); min-width: var(--modal-pc-label-width); }
-#doc-page-color-dialog .dialog-color-host .dialog-swatch { display: grid; grid-template-columns: auto var(--chevron-slot); gap: 0 var(--picker-text-gap); align-items: center; padding: 0 var(--picker-padding-end) 0 var(--control-padding-x); }
+#doc-page-color-dialog .dialog-color-host .dialog-swatch { display: grid; grid-template-columns: auto var(--chevron-slot); gap: 0 var(--picker-text-gap); align-items: center; box-sizing: border-box; width: var(--modal-doc-box-width-short); padding: 0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
 #doc-page-color-dialog .dialog-swatch .eo-chevron { justify-self: center; }
 #doc-page-color-dialog .dialog-tabs { margin: var(--space-4) var(--dialog-padding) 0; }
 #doc-page-color-dialog .dialog-body { padding: var(--space-4) var(--dialog-padding) var(--space-2); }
@@ -4876,4 +4881,4 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #outline-dialog.doc-outline #doc-nav-pane-results[hidden] { display: none; }
 #outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-list { flex: 1 1 auto; min-height: 0; height: auto; }
 #outline-dialog.doc-outline #doc-nav-pane-results .dialog-row { margin-bottom: 0; }
-#outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-input { flex: 1 1 auto; min-width: 0; width: auto; }
+#outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-input { flex: 1 1 auto; box-sizing: border-box; min-width: 0; width: var(--modal-doc-box-width-full); padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }

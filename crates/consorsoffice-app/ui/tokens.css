@@ -520,6 +520,11 @@
   --control-height-lg: 32px;
   --control-font-size: 12px;
   --control-padding-x: 9px;
+  /* 상자 컨트롤 글자 시작 인셋 (PD-963): 크기 토큰별 단일 인셋(상자 바깥 왼쪽부터).
+     952 공통 인셋 토큰과 같은 이름·값이며 합류 시 정의 하나만 남긴다. */
+  --control-inset-sm: 10px;
+  --control-inset-md: 12px;
+  --control-inset-lg: 16px;
   --control-border-width: 1px;
   --control-radius: 2px;
   --button-padding-x: 12px;
@@ -1141,10 +1146,15 @@
   --modal-goto-button-gap: 10px;
   --modal-goto-footer-inset: 9px;
 
-  /* 모달 전수 매칭 배치 23 1:1 재작업(PD-611, PD-950): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자 치수.
+  /* 모달 전수 매칭 배치 23 1:1 재작업(PD-611, PD-950, PD-963): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자 치수.
      WordArt는 참조 POSubMenuCollection.nib 221×133과 POSubMenuCollectionViewItem.nib 52×54
      (그림 32×32, 라벨 37×17·12px, 위 0·아래 37) 기준이고, 문서 개요는 참조 POOutlineViewPanelController.nib
-     루트 480×272(스크롤 480×272, 클립 478×270, 행 24px, 수준 들여쓰기 15+13·(n-1), 셀 폭 427) 기준. */
+     루트 480×272(스크롤 480×272, 클립 478×270, 행 24px, 수준 들여쓰기 15+13·(n-1), 셀 폭 427) 기준.
+     PD-963 내용 종류별 박스 너비 토큰: 짧은 색 선택 상자 59.5px, 콤보 중간 160px(이 배치에는 콤보 0개),
+     이름·긴 텍스트 전체 100%(문서 검색 입력). 공통 box-width 토큰(960) 합류 시 이 세 토큰을 치환한다. */
+  --modal-doc-box-width-short: 59.5px;
+  --modal-doc-box-width-medium: 160px;
+  --modal-doc-box-width-full: 100%;
   --modal-wa-dialog-width: 221px;
   --modal-wa-gallery-height: 133px;
   --modal-wa-tile-width: 52px;

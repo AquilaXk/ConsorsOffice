@@ -57,7 +57,7 @@ test("the three dialogs carry the reference size tokens and dialog rules", () =>
   assert.match(shellCss, /#doc-wa-gallery \.slide-wa-label\s*\{[^}]*width:\s*var\(--modal-wa-label-width\)[^}]*height:\s*var\(--modal-wa-label-height\)[^}]*margin-right:\s*var\(--modal-wa-label-end-inset\)/);
   assert.match(shellCss, /#doc-page-color-dialog\s*\{\s*width:\s*min\(var\(--modal-pc-dialog-width\)/);
   assert.match(shellCss, /#doc-page-color-dialog \.dialog-label\s*\{[^}]*width:\s*var\(--modal-pc-label-width\)[^}]*min-width:\s*var\(--modal-pc-label-width\)/);
-  assert.match(shellCss, /#doc-page-color-dialog \.dialog-color-host \.dialog-swatch\s*\{[^}]*grid-template-columns:\s*auto var\(--chevron-slot\)[^}]*gap:\s*0 var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--picker-padding-end\) 0 var\(--control-padding-x\)/);
+  assert.match(shellCss, /#doc-page-color-dialog \.dialog-color-host \.dialog-swatch\s*\{[^}]*grid-template-columns:\s*auto var\(--chevron-slot\)[^}]*gap:\s*0 var\(--picker-text-gap\)[^}]*width:\s*var\(--modal-doc-box-width-short\)[^}]*padding:\s*0 var\(--picker-padding-end\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);
   assert.match(shellCss, /#doc-page-color-dialog \.dialog-swatch \.eo-chevron\s*\{\s*justify-self:\s*center/);
   assert.match(shellCss, /#outline-dialog\.doc-outline\s*\{\s*width:\s*min\(var\(--modal-ol-dialog-width\)/);
   assert.match(shellCss, /#outline-dialog\.doc-outline \.dialog-title, #outline-dialog\.doc-outline \.dialog-footer\s*\{\s*display:\s*none/);

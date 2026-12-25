@@ -737,6 +737,9 @@
 #doc-columns-dialog .doc-col-apply-label { position: absolute; left: var(--modal-col-apply-label-left); top: var(--modal-col-apply-label-top); min-width: 0; width: auto; text-align: left; line-height: var(--space-8); }
 #doc-columns-dialog .doc-col-apply-row { position: absolute; left: var(--modal-col-apply-row-left); top: var(--modal-col-apply-row-top); width: var(--control-width-md); height: var(--control-height-sm); margin: 0; }
 #doc-columns-dialog .doc-col-apply-row select, #doc-columns-dialog .doc-col-apply-row .custom-select { width: var(--control-width-md); }
+/* PD-967: keep every combo in #doc-columns-dialog (including hidden compatibility selects) on the medium width token. */
+#doc-columns-dialog .custom-select,
+#doc-columns-dialog select:not(.native-select-hidden) { width: var(--control-width-md); }
 #doc-columns-dialog .doc-col-preview-label { position: absolute; left: var(--modal-col-preview-label-left); top: var(--modal-col-preview-label-top); min-width: 0; width: auto; text-align: left; line-height: var(--space-8); }
 #doc-col-preview { position: absolute; left: var(--modal-col-preview-left); top: var(--modal-col-preview-top); box-sizing: border-box; width: var(--modal-col-preview-size); height: var(--modal-col-preview-size); border: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface); }
 #doc-col-preview svg { display: block; width: 100%; height: 100%; }
@@ -755,11 +758,11 @@
 #office-password-dialog .dialog-title { flex: 0 0 var(--modal-doc-title-height); min-height: var(--modal-doc-title-height); height: var(--modal-doc-title-height); position: relative; justify-content: center; }
 #office-password-dialog .dialog-title .dialog-close { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }
 #office-password-dialog .dialog-body { position: relative; box-sizing: border-box; height: var(--modal-pwd-body-height); padding: 0; }
-#office-pwd-input-row, #office-pwd-confirm-row { position: absolute; left: var(--modal-pwd-label-left); width: calc(var(--modal-pwd-label-width) + var(--modal-pwd-label-gap) + var(--modal-pwd-field-width)); height: var(--control-height-sm); margin: 0; gap: var(--modal-pwd-label-gap); }
+#office-pwd-input-row, #office-pwd-confirm-row { position: absolute; left: var(--modal-pwd-label-left); width: var(--modal-pwd-row-width); height: var(--control-height-sm); margin: 0; gap: var(--modal-pwd-label-gap); }
 #office-pwd-input-row { top: var(--modal-pwd-row1-top); }
 #office-pwd-confirm-row { top: var(--modal-pwd-row2-top); }
 #office-pwd-input-row .dialog-label, #office-pwd-confirm-row .dialog-label { flex: 0 0 var(--modal-pwd-label-width); width: var(--modal-pwd-label-width); min-width: 0; height: var(--modal-doc-label-height); line-height: var(--modal-doc-label-height); align-self: flex-start; margin-top: var(--modal-pwd-label-top-offset); text-align: right; }
-#office-pwd-input, #office-pwd-confirm { box-sizing: border-box; width: var(--modal-pwd-field-width); flex: none; }
+#office-pwd-input, #office-pwd-confirm { box-sizing: border-box; flex: 1 1 0; width: var(--modal-pwd-field-width); min-width: 0; }
 #office-pwd-status-row { position: absolute; left: var(--modal-pwd-status-left); top: var(--modal-pwd-status-top); width: var(--modal-pwd-status-width); min-height: 0; line-height: var(--space-8); text-align: left; }
 #office-pwd-status-row:has(> :empty) { display: none; }
 #office-pwd-notice { position: absolute; left: var(--modal-pwd-notice-left); top: var(--modal-pwd-notice-top); width: var(--modal-pwd-notice-width); height: var(--modal-pwd-notice-height); line-height: var(--space-8); white-space: pre-line; }

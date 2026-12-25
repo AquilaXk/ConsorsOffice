@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 15(PD-601, PD-934 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
+// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-955·PD-967 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent(new Event(type, { bubbles: true }));
@@ -29,13 +29,13 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
     ["--modal-col-preset-icon-width", "32px"],
     ["--modal-col-preset-icon-height", "42px"],
     ["--modal-col-count-input-width", "93px"],
-    ["--modal-col-count-field-width", "121px"],
+    ["--modal-col-count-field-width", "var\\(--control-width-sm\\)"],
     ["--modal-col-count-label-width", "99px"],
     ["--label-control-gap", "var\\(--dialog-gap\\)"],
     ["--modal-col-sep-left", "341px"],
     ["--modal-col-orient-row-left", "37px"],
     ["--modal-col-preview-size", "150px"],
-    ["--modal-col-apply-field-width", "162px"],
+    ["--modal-col-apply-field-width", "var\\(--control-width-md\\)"],
     ["--modal-col-cancel-width", "60px"],
     ["--modal-col-ok-width", "50px"],
     ["--modal-pwd-dialog-width", "380px"],
@@ -43,12 +43,14 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
     ["--modal-pwd-content-height", "208px"],
     ["--modal-pwd-label-width", "115px"],
     ["--modal-pwd-label-gap", "var\\(--label-control-gap\\)"],
-    ["--modal-pwd-field-width", "227px"],
+    ["--modal-pwd-row-width", "350px"],
+    ["--modal-pwd-field-width", "var\\(--control-width-full\\)"],
     ["--modal-pwd-button-width", "98px"],
     ["--modal-openpwd-dialog-width", "380px"],
     ["--modal-openpwd-dialog-height", "152px"],
     ["--modal-openpwd-content-height", "120px"],
-    ["--modal-openpwd-field-width", "340px"],
+    ["--modal-openpwd-label-left", "var\\(--modal-openpwd-field-left\\)"],
+    ["--modal-openpwd-field-width", "calc\\(var\\(--control-width-full\\) - 2 \\* var\\(--modal-openpwd-field-left\\)\\)"],
     ["--modal-openpwd-button-width", "98px"],
   ]) {
     assert.match(tokens, new RegExp(`${token}:\\s*${value};`), token);

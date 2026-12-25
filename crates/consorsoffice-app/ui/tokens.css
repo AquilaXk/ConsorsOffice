@@ -1076,10 +1076,10 @@
   --modal-col-preset-5-left: 400px;
   --modal-col-count-row-left: 34px;
   --modal-col-count-row-top: 132px;
-  --modal-col-count-row-width: 228px;
+  --modal-col-count-row-width: calc(var(--modal-col-count-label-width) + var(--modal-col-count-gap) + var(--modal-col-count-field-width));
   --modal-col-count-label-width: 99px;
   --modal-col-count-gap: var(--label-control-gap);
-  --modal-col-count-field-width: 121px;
+  --modal-col-count-field-width: var(--control-width-sm);
   --modal-col-count-input-width: 93px;
   --modal-col-sep-left: 341px;
   --modal-col-sep-top: 135.5px;
@@ -1099,7 +1099,7 @@
   --modal-col-rule-apply-width: 157.5px;
   --modal-col-apply-row-left: 36px;
   --modal-col-apply-row-top: 256px;
-  --modal-col-apply-field-width: 162px;
+  --modal-col-apply-field-width: var(--control-width-md);
   --modal-col-preview-label-left: 262px;
   --modal-col-preview-label-top: 172px;
   --modal-col-preview-rule-left: 327.5px;
@@ -1124,7 +1124,8 @@
   --modal-pwd-label-width: 115px;
   --modal-pwd-label-gap: var(--label-control-gap);
   --modal-pwd-label-top-offset: 2px;
-  --modal-pwd-field-width: 227px;
+  --modal-pwd-row-width: 350px;
+  --modal-pwd-field-width: var(--control-width-full);
   --modal-pwd-row1-top: 20px;
   --modal-pwd-row2-top: 52px;
   --modal-pwd-status-left: 10px;
@@ -1141,7 +1142,7 @@
   --modal-openpwd-dialog-height: 152px;
   --modal-openpwd-content-height: 120px;
   --modal-openpwd-body-height: 81px;
-  --modal-openpwd-label-left: 18px;
+  --modal-openpwd-label-left: var(--modal-openpwd-field-left);
   --modal-openpwd-label-top: 20px;
   --modal-openpwd-label-width: 325px;
   --modal-openpwd-status-left: 140px;
@@ -1149,7 +1150,7 @@
   --modal-openpwd-status-width: 220px;
   --modal-openpwd-field-left: 20px;
   --modal-openpwd-field-top: 46px;
-  --modal-openpwd-field-width: 340px;
+  --modal-openpwd-field-width: calc(var(--control-width-full) - 2 * var(--modal-openpwd-field-left));
   --modal-openpwd-footer-height: 39px;
   --modal-openpwd-footer-padding-right: 14px;
   --modal-openpwd-button-width: 98px;

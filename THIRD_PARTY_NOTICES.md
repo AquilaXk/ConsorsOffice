@@ -10025,6 +10025,10 @@ The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depend
 
 No GPL or unlicensed crate is in the closure. The five MPL-2.0 crates that the desktop shell links through `tauri-utils` and `dirs-sys` are listed under "Desktop shell MPL-2.0 crates (linked unmodified)" below.
 
+## Desktop shell font subsetting crate (PD-762)
+
+`subsetter` 0.2.6 (`MIT OR Apache-2.0`) is vendored as a local copy in `vendor/subsetter` with its optional `variable-fonts` default feature off (PD-762). Its `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE` sit next to the source; the `NOTICE` covers the adapted-code notices of the copy. Both PDF writers, `svg2pdf` and the pinned engine's PDF writer, use this patched copy instead of the registry package.
+
 ## Desktop shell update check and HTTPS TLS crates (update notice & copilot, PD-103)
 
 The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depends on `native-tls` (OS TLS stack — SecureTransport on macOS, SChannel on Windows, system OpenSSL on Linux) on top of ConsorsOffice's own clean-room HTTP/1.1 socket client (`update_check.rs`, `copilot_http.rs`, `copilot/wire.rs`) and direct OS launcher (`system_open.rs`, `/usr/bin/open` · Win32 `ShellExecuteW` · `xdg-open`/`gio`). Neither `ureq` nor `open` is linked. Licenses of the OS TLS wrapper crates (`native-tls`, `openssl-probe`, `security-framework`, `security-framework-sys`, `foreign-types`, `foreign-types-shared`, `openssl-macros`, `schannel`) are MIT OR Apache-2.0 (or MIT/Apache-2.0); `openssl` is Apache-2.0 and `openssl-sys` is MIT (Linux builds only; the OpenSSL library itself is the system's own and is not bundled). No bundled TLS library, no MPL, GPL or unlicensed crate.

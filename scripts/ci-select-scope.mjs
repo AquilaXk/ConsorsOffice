@@ -67,6 +67,7 @@ export const GUARD_TESTS = [
   "test-html-sink-rule.mjs",
   "test-intake-rules.mjs",
   "test-latest-guard.mjs",
+  "test-license-notice-contract.mjs",
   "test-macos-verification.mjs",
   "test-merge-lcov.mjs",
   "test-oss-names.mjs",

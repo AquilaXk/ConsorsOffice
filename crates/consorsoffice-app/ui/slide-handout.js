@@ -37,17 +37,20 @@
     return true;
   }
 
+  const plainObject = (raw) => Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
+  const cleanText = (raw) => String(raw).replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+
   function normalizeHandoutHf(raw) {
     const shared = host.__CONSORSOFFICE_SLIDE_EXT__?.normalizeHandoutFooter;
     if (typeof shared === "function") return { ...DEFAULT_HF, ...(shared(raw) || {}) };
-    if (!raw || typeof raw !== "object") return { ...DEFAULT_HF };
-    const d = raw.date && typeof raw.date === "object" ? raw.date : null;
-    const text = d?.kind === "fixed" ? String(d.text ?? "").trim().slice(0, 128) : "";
+    if (!plainObject(raw)) return { ...DEFAULT_HF };
+    const d = plainObject(raw.date) ? raw.date : null;
+    const text = d?.kind === "fixed" && typeof d.text === "string" ? cleanText(d.text).slice(0, 128) : "";
     return {
-      date: d ? (text ? { kind: "fixed", text } : { kind: "auto" }) : null,
-      header: String(raw.header ?? "").trim().slice(0, MAX_HF_TEXT),
-      footer: String(raw.footer ?? "").trim().slice(0, MAX_HF_TEXT),
-      pageNumber: Boolean(raw.pageNumber),
+      date: d && (d.kind === "auto" || d.kind === "fixed") ? (text ? { kind: "fixed", text } : { kind: "auto" }) : null,
+      header: typeof raw.header === "string" ? cleanText(raw.header).slice(0, MAX_HF_TEXT) : "",
+      footer: typeof raw.footer === "string" ? cleanText(raw.footer).slice(0, MAX_HF_TEXT) : "",
+      pageNumber: raw.pageNumber === true,
     };
   }
 
@@ -107,9 +110,9 @@
   }
 
   function slideOutlineLines(slide) {
-    const rawTitle = String(slide?.title ?? "").trim();
+    const rawTitle = typeof slide?.title === "string" ? slide.title.trim() : "";
     const rawBody = slide?.lower !== undefined && slide?.lower !== null ? slide.lower : (slide?.body ?? "");
-    const bodyLines = String(rawBody).split(/\r?\n/);
+    const bodyLines = (typeof rawBody === "string" ? rawBody : "").split(/\r?\n/);
     const levels = Array.isArray(slide?.bulletLevels) ? slide.bulletLevels : [];
     const bullets = [];
     for (let i = 0; i < bodyLines.length; i += 1) {
@@ -122,7 +125,7 @@
     if (Array.isArray(slide?.elements)) {
       for (const el of slide.elements) {
         if (!el || (el.kind !== "textbox" && el.kind !== "shape")) continue;
-        const lines = String(el.text ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const lines = (typeof el.text === "string" ? el.text : "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         if (lines.length === 0) continue;
         if (!title) {
           title = lines[0];
@@ -171,7 +174,7 @@
   }
 
   function filterHfByMaster(hf, master) {
-    if (!master || typeof master !== "object") return hf;
+    if (!plainObject(master)) return hf;
     return {
       header: master.showHeader === false ? "" : hf.header,
       date: master.showDate === false ? null : hf.date,
@@ -181,19 +184,22 @@
   }
 
   function safeHex6(raw) {
-    const clean = String(raw ?? "").trim().replace(/^#/, "");
+    if (typeof raw !== "string") return "";
+    const clean = raw.trim().replace(/^#/, "");
     return /^[0-9A-Fa-f]{6}$/.test(clean) ? clean.toUpperCase() : "";
   }
 
   // Handout pages: `per` slides in a grid (`cols` x `rows`); with 3 slides the grid has a column of lines for notes beside it.
   function handoutPages(ctx, per) {
-    const { document, pageClass, paperClass, items, stageOf, ratio } = ctx;
-    const hm = ctx.handoutMaster && typeof ctx.handoutMaster === "object" ? ctx.handoutMaster : null;
+    const { document, pageClass, paperClass, stageOf, ratio } = ctx;
+    const items = Array.isArray(ctx.items) ? ctx.items : [];
+    const hm = plainObject(ctx.handoutMaster) ? ctx.handoutMaster : null;
     const hf = filterHfByMaster(resolveContextHf(ctx), hm);
     const chromeH = (hasTopBar(hf) ? CHROME_MM : 0) + (hasBottomBar(hf) ? CHROME_MM : 0);
     const [cols, rows] = GRIDS[per];
-    const pageW = hm?.landscape ? PAGE_MM.height : PAGE_MM.width;
-    const pageH = hm?.landscape ? PAGE_MM.width : PAGE_MM.height;
+    const landscape = hm?.landscape === true;
+    const pageW = landscape ? PAGE_MM.height : PAGE_MM.width;
+    const pageH = landscape ? PAGE_MM.width : PAGE_MM.height;
     const bgHex = safeHex6(hm?.backgroundHex);
     const inner = { w: pageW - 2 * MARGIN_MM, h: pageH - 2 * MARGIN_MM - chromeH };
     const lines = per === 3;
@@ -201,7 +207,7 @@
     const cell = { w: (inner.w * (lines ? 0.5 : 1) - GAP_MM * (slideCols - 1)) / slideCols, h: (inner.h - GAP_MM * (rows - 1)) / rows };
     return chunk(items, per).map((group, pageIndex) => {
       const page = pageOf(document, pageClass, paperClass, "slides");
-      if (hm?.landscape) page.dataset.orientation = "landscape";
+      if (landscape) page.dataset.orientation = "landscape";
       if (bgHex) page.style.backgroundColor = "#" + bgHex;
       const grid = document.createElement("div");
       grid.className = "eo-print-handout-grid";
@@ -224,20 +230,23 @@
 
   // 메모 페이지: the slide on top, its notes under it.
   function notesPages(ctx) {
-    const { document, pageClass, paperClass, items, stageOf, ratio } = ctx;
-    const nm = ctx.notesMaster && typeof ctx.notesMaster === "object" ? ctx.notesMaster : null;
+    const { document, pageClass, paperClass, stageOf, ratio } = ctx;
+    const items = Array.isArray(ctx.items) ? ctx.items : [];
+    const nm = plainObject(ctx.notesMaster) ? ctx.notesMaster : null;
     const hf = filterHfByMaster(resolveContextHf(ctx), nm);
     const chromeH = (hasTopBar(hf) ? CHROME_MM : 0) + (hasBottomBar(hf) ? CHROME_MM : 0);
-    const pageW = nm?.landscape ? PAGE_MM.height : PAGE_MM.width;
-    const pageH = nm?.landscape ? PAGE_MM.width : PAGE_MM.height;
+    const landscape = nm?.landscape === true;
+    const pageW = landscape ? PAGE_MM.height : PAGE_MM.width;
+    const pageH = landscape ? PAGE_MM.width : PAGE_MM.height;
     const bgHex = safeHex6(nm?.backgroundHex);
     const clrHex = safeHex6(nm?.colorHex);
     const fontFace = typeof nm?.font === "string" ? nm.font.replace(/[\u0000-\u001f\u007f-\u009f<>"&]/g, "").trim().slice(0, 64) : "";
-    const fontSizePt = Number.isFinite(Number(nm?.fontSizePt)) && Number(nm.fontSizePt) >= 6 && Number(nm.fontSizePt) <= 144 ? Number(nm.fontSizePt) : null;
+    const rawSize = nm?.fontSizePt;
+    const fontSizePt = typeof rawSize === "number" && Number.isFinite(rawSize) && rawSize >= 6 && rawSize <= 144 ? rawSize : null;
     const inner = { w: pageW - 2 * MARGIN_MM, h: pageH - 2 * MARGIN_MM - chromeH };
     return items.map(([slide, index], pageIndex) => {
       const page = pageOf(document, pageClass, paperClass, "notes");
-      if (nm?.landscape) page.dataset.orientation = "landscape";
+      if (landscape) page.dataset.orientation = "landscape";
       if (bgHex) page.style.backgroundColor = "#" + bgHex;
       const grid = document.createElement("div");
       grid.className = "eo-print-handout-grid eo-print-handout-grid--notes";
@@ -247,7 +256,7 @@
       if (fontFace) notes.style.fontFamily = `"${fontFace}"`;
       if (fontSizePt !== null) notes.style.fontSize = fontSizePt + "pt";
       if (clrHex) notes.style.color = "#" + clrHex;
-      notes.textContent = String(slide.notes ?? "").trim();
+      notes.textContent = typeof slide?.notes === "string" ? slide.notes.trim() : "";
       grid.appendChild(notes);
       appendChrome(document, page, grid, hf, pageIndex, ctx.now);
       return page;
@@ -257,7 +266,8 @@
   // 개요 인쇄: numbered slide titles and indented bullet lines, paginated onto A4 sheets
   // (splitting long slides at bullet boundaries so no lines are clipped).
   function outlinePages(ctx) {
-    const { document, pageClass, paperClass, items } = ctx;
+    const { document, pageClass, paperClass } = ctx;
+    const items = Array.isArray(ctx.items) ? ctx.items : [];
     const hf = resolveContextHf(ctx);
     const maxUnits = OUTLINE_MAX_UNITS - (hasTopBar(hf) ? 2 : 0) - (hasBottomBar(hf) ? 2 : 0);
     const bulletUnits = (b) => Math.max(1, Math.ceil(Array.from(b.text).length / OUTLINE_CHARS_PER_LINE));
@@ -333,7 +343,9 @@
   function buildPages(ctx) {
     if (current === "outline") return outlinePages(ctx);
     const per = perPage(current);
-    return per > 0 ? handoutPages(ctx, per) : notesPages(ctx);
+    if (per > 0) return handoutPages(ctx, per);
+    // 전체 페이지 슬라이드 (the default) is printed by `office-print.js`, one slide per page.
+    return current === "notes" ? notesPages(ctx) : [];
   }
 
   // The menu items of 파일 > 인쇄 모양 (`print-layout:<id>`); the print preview shows the change.

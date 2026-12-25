@@ -14709,3 +14709,17 @@
 - **Alternatives rejected** 외부 통합 문서 연결 모델·캐시 새로 고침 추가(정책 범위 밖), 외부 참조를 일반 시트 이름 문자열로 정규화(같은 이름의 이 통합 문서 시트를 읽는 fail-open), ODS에서 외부 참조를 `#REF!`로 바꿔 저장(원문 유실), UI 토크나이저에서 대괄호 그룹만 건너뛰기(`Sheet1!A1` 부분이 로컬 참조로 남음).
 - **Verified by** `cargo test -p consorsoffice-sheet --test sheet_formula sheet_external_refs --offline`, `cargo test -p consorsoffice-formats --lib xlsx_formula_text --offline`, `cargo test -p consorsoffice-formats --lib structured_ref --offline`, `cargo test -p consorsoffice-formats --test format_sheet sheet_external_links --offline`, `cargo test -p consorsoffice-app --lib external_workbook_references_are_ref_errors_not_this_workbooks_sheets --offline`, `cargo test -p consorsoffice-app --lib external_references_stay_unchanged_and_survive_save_and_reopen --offline`, `node --test scripts/test-webui-sheet-external-link-contract.mjs`, 관련 Node 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs <base> <head>`. 상세 결과와 부하는 `.scratch/report-sheet-external-link-contract.md`.
 - **Revisit when** 외부 통합문서 연결·갱신·끊긴 연결 관리 기능을 정책상 허용하거나, ODS·XLSX 외부 연결 파트 보존·캐시 값 사용을 요구할 때.
+## PD-926: SLIDE 발표자 노트·유인물 페이지 계약과 상태 초기화 보강
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-app/ui/{slide-ext.js,slide-handout.js,slide-master-views.js,slide-canvas.js,slide-compare.js,office-print.js}`, 엔진: `crates/consorsoffice-formats/src/{rich_slide.rs,pptx_deck_settings.rs}`, 시험: `scripts/test-webui-slide-notes-contract.mjs`, `crates/consorsoffice-app/tests/app_doc/slide_parity_ipc_pd427.rs`, 가중치: `scripts/node-test-weights.json`; 보고서: `.scratch/report-slide-notes-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·배포 안 함).
+- **Context** 노트 편집·저장/복원·유인물/메모 페이지·마스터 보기 경로를 대조했다. 손상된 노트·유인물 값이 문자열 변환(`String(...)`)과 느슨한 `Number(...)`·truthy 검사로 통과했고, 노트와 유인물 머리글/바닥글/날짜의 제어 문자를 엔진 검증이 막지 않았다. 기본 인쇄 모양(`slides`)에서 `buildPages`를 부르면 메모 페이지가 만들어졌고, 덱을 바꿔도 열린 노트/유인물 마스터 보기가 남았다.
+- **Decision (`PD-926`)**
+  1. **손상 입력 fail-closed**: 노트·유인물 값은 타입을 확인해 문자열만 쓰고, 숫자 크기·방향·색은 유한한 숫자와 문자열만 받는다. `normalizeHandoutFooter`·`normalizeHandoutMaster`·`normalizeNotesMaster`와 `slide-handout.js`의 단독 정규화는 객체/배열/문자열 숫자를 거부·기본값 처리하고 제어 문자를 제거한다.
+  2. **엔진 검증**: 슬라이드 발표자 노트는 줄바꿈을 제외한 제어 문자를, 유인물 머리글·바닥글·고정 날짜는 모든 제어 문자를 JSON 및 파일 저장 문에서 거부한다.
+  3. **인쇄·전환 상태**: 기본 `slides` 모양은 `buildPages`가 메모 페이지를 만들지 않고 빈 배열을 반환한다. 덱이 교체되면 열린 노트/유인물 마스터 보기를 닫고, 새 덱의 노트·마스터 설정을 이어받지 않는다.
+  4. **계약 시험**: 노트 입력·실행 취소/재실행·슬라이드 이동/복제/복사·붙여넣기/삭제·모듈/덱 전환, 저장/복원 JSON, 손상 유인물·마스터·페이지 입력, 제어 문자 IPC 거부를 시험으로 고정했다.
+- **Why** 노트와 유인물은 저장·복원과 인쇄 사이에서 같은 값을 보여야 하고, 손상 값이 조용히 문자열로 바뀌어 저장되거나 이전 덱의 마스터 상태가 남으면 사용자가 잘못된 페이지를 인쇄한다.
+- **Trade-offs** 외부 파일에 탭·NUL 등 제어 문자가 든 노트/유인물 값이 있으면 열기·저장이 fail-closed로 거부된다. Rust 시험은 이 워크트리에 `third_party/rhwp` 체크아웃이 없어 컴파일·실행하지 못했고 `cargo fmt --all -- --check`만 통과했다.
+- **Alternatives rejected** 손상 값을 문자열로 변환해 통과시키기(계약 위반), 기본 모양에서 메모 페이지로 대체하기(인쇄 결과 오류), 제어 문자를 조용히 지워 저장하기(입력 손실과 검증 누락), 덱 전환 때 마스터 보기를 그대로 두기(이전 설정 누수).
+- **Verified by** 아래 보고서의 검증 표 참고: 관련 Node 39파일 303건 통과(0 실패·0 건너뜀), 새 계약 시험 5건 통과, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c3527095 <커밋 SHA>` 통과, `cargo fmt --all -- --check` 통과. 검증 전 1분 부하 평균이 42.02로 30을 넘어 전체 Node 스위트는 보류했다.
+- **Revisit when** 노트·유인물 마스터 스키마, 인쇄 모양 전환, `third_party/rhwp` 체크아웃이 있는 Rust 검증 환경이 바뀔 때.

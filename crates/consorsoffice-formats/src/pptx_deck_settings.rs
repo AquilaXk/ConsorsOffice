@@ -93,6 +93,11 @@ impl HandoutFooter {
                         s.len()
                     )));
                 }
+                if s.chars().any(char::is_control) {
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
+                        "{label}에 제어 문자를 넣을 수 없습니다."
+                    )));
+                }
             }
         }
         Ok(())

@@ -109,6 +109,8 @@
     }
     return null;
   };
+  const stripControls = (raw) => String(raw).replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+  const plainObject = (raw) => Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
   const asMs = (v, fallback) => {
     const n = finiteNumber(v);
     return n !== null ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
@@ -439,19 +441,19 @@
   }
 
   function normalizeHandoutFooter(raw) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (!plainObject(raw)) return null;
     let date = null;
-    if (raw.date && typeof raw.date === "object" && !Array.isArray(raw.date)) {
+    if (plainObject(raw.date)) {
       const kind = raw.date.kind;
       if (kind === "fixed") {
-        const fixed = typeof raw.date.text === "string" ? raw.date.text.trim().slice(0, 128) : "";
+        const fixed = typeof raw.date.text === "string" ? stripControls(raw.date.text).trim().slice(0, 128) : "";
         date = fixed ? { kind: "fixed", text: fixed } : { kind: "auto" };
       } else if (kind === "auto") {
         date = { kind: "auto" };
       }
     }
-    const header = typeof raw.header === "string" ? raw.header.trim().slice(0, 256) : "";
-    const footer = typeof raw.footer === "string" ? raw.footer.trim().slice(0, 256) : "";
+    const header = typeof raw.header === "string" ? stripControls(raw.header).trim().slice(0, 256) : "";
+    const footer = typeof raw.footer === "string" ? stripControls(raw.footer).trim().slice(0, 256) : "";
     const pageNumber = raw.pageNumber === true;
     if (!date && !header && !footer && !pageNumber) return null;
     const out = {};
@@ -463,7 +465,7 @@
   }
 
   function normalizeHandoutMaster(raw) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (!plainObject(raw)) return null;
     const spp = finiteNumber(raw.slidesPerPage);
     const out = {
       slidesPerPage: spp !== null && Number.isInteger(spp) && HANDOUT_COUNTS.has(spp) ? spp : 6,
@@ -480,7 +482,7 @@
   }
 
   function normalizeNotesMaster(raw) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (!plainObject(raw)) return null;
     const out = {
       landscape: raw.landscape === true,
       showHeader: raw.showHeader !== false,

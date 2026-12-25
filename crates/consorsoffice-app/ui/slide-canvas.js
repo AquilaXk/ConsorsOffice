@@ -305,7 +305,7 @@
       }).filter(Boolean);
       const transition = normalizeTransition(s.transition);
       return {
-        title: (s.title || "").trim(), bullets, notes: (s.notes || "").trim(),
+        title: (s.title || "").trim(), bullets, notes: typeof s.notes === "string" ? s.notes.trim() : "",
         layout: normalizeLayout(s.layout), transition, elements,
         ...slideExt.wire({ ...s, transition }, elements, pictures.ref),
       };
@@ -333,7 +333,7 @@
       const transition = normalizeTransition(s?.transition);
       return {
         title: String(s?.title || ""), lower: Array.isArray(s?.bullets) ? s.bullets.join("\n") : String(s?.lower || ""),
-        notes: String(s?.notes || ""), transition,
+        notes: typeof s?.notes === "string" ? s.notes : "", transition,
         ...createEmptySlideStyleFields(), aspect, orientation, layout: normalizeLayout(s?.layout), elements,
         ...slideExt.hydrate({ ...s, transition }, elements), ...slideExt.deckFields(res),
       };

@@ -727,6 +727,11 @@ impl RichSlideDeck {
         for slide in &self.slides {
             check_text_len(&slide.title, "슬라이드 제목")?;
             check_text_len(&slide.notes, "슬라이드 발표자 노트")?;
+            if slide.notes.chars().any(|c| c.is_control() && c != '\n') {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "슬라이드 발표자 노트에 제어 문자를 넣을 수 없습니다.".to_string(),
+                ));
+            }
             for bullet in &slide.bullets {
                 check_text_len(bullet, "슬라이드 본문")?;
             }

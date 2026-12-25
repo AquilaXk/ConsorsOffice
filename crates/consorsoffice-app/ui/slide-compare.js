@@ -141,7 +141,7 @@
       const hydrated = {
         title: String(slideInput?.title || ""),
         lower: Array.isArray(slideInput?.bullets) ? slideInput.bullets.join("\n") : String(slideInput?.lower || ""),
-        notes: String(slideInput?.notes || ""),
+        notes: typeof slideInput?.notes === "string" ? slideInput.notes : "",
         transition,
         ...(createEmptySlideStyleFields ? createEmptySlideStyleFields() : {}),
         aspect, orientation,

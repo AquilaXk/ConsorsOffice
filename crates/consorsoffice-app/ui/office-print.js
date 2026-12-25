@@ -455,7 +455,7 @@
         const deckHm = slideDeckState[0]?.handoutMaster;
         const deckNm = slideDeckState[0]?.notesMaster;
         const curLayout = handout.layout();
-        const isLandscape = (curLayout.startsWith("handout") && deckHm?.landscape) || (curLayout === "notes" && deckNm?.landscape);
+        const isLandscape = (curLayout.startsWith("handout") && deckHm?.landscape === true) || (curLayout === "notes" && deckNm?.landscape === true);
         const pw = isLandscape ? handout.PAGE_MM.height : handout.PAGE_MM.width;
         const ph = isLandscape ? handout.PAGE_MM.width : handout.PAGE_MM.height;
         return handout.buildPages({

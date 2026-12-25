@@ -145,7 +145,7 @@
         if (cfg.font) textBox.style.fontFamily = `"${cfg.font}"`;
         if (cfg.fontSizePt) textBox.style.fontSize = cfg.fontSizePt + "pt";
         if (cfg.colorHex) textBox.style.color = "#" + cfg.colorHex;
-        textBox.textContent = deck[0]?.notes || "발표자 메모 본문";
+        textBox.textContent = typeof deck[0]?.notes === "string" && deck[0].notes ? deck[0].notes : "발표자 메모 본문";
         body.appendChild(slideBox);
         body.appendChild(textBox);
       }

@@ -130,3 +130,30 @@ fn slide_parity_ipc_roundtrip_pptx_and_odp_and_rejects_hostile_fields() {
     let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", hostile);
     assert!(err.is_err(), "expected fail-closed: {err:?}");
 }
+
+#[test]
+fn slide_notes_and_handout_footer_reject_control_characters() {
+    // A speaker note may keep newlines, but other control characters fail closed at the JSON door.
+    let note = r#"{"sourceFormat":"pptx","targetFormat":"pptx","slides":[{"title":"x","bullets":[],"notes":"line1\nline2"}]}"#;
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", note).is_ok());
+    let bad_note = r#"{"sourceFormat":"pptx","targetFormat":"pptx","slides":[{"title":"x","bullets":[],"notes":"bad\u0007note"}]}"#;
+    assert!(
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_note).is_err(),
+        "control characters in notes must fail closed"
+    );
+
+    for field in ["header", "footer"] {
+        let bad = format!(
+            r#"{{"sourceFormat":"pptx","targetFormat":"pptx","handoutFooter":{{"{field}":"bad\u009btext"}},"slides":[{{"title":"x","bullets":[],"notes":""}}]}}"#
+        );
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err(),
+            "control characters in handoutFooter.{field} must fail closed"
+        );
+    }
+    let bad_date = r#"{"sourceFormat":"pptx","targetFormat":"pptx","handoutFooter":{"date":{"kind":"fixed","text":"2026\u0000-12-25"}},"slides":[{"title":"x","bullets":[],"notes":""}]}"#;
+    assert!(
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_date).is_err(),
+        "control characters in handoutFooter.date must fail closed"
+    );
+}

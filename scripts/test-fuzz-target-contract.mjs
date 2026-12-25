@@ -39,19 +39,32 @@ function sortCodeUnits(values) {
 }
 
 function sectionText(toml, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`^\\[${escaped}\\]\\s*\\n([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, "m").exec(toml);
-  return match?.[1] ?? "";
+  const lines = toml.split(/\r?\n/);
+  const header = `[${name}]`;
+  const start = lines.findIndex((line) => line.trim() === header);
+  if (start < 0) return "";
+  const body = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^\[/.test(lines[i])) break;
+    body.push(lines[i]);
+  }
+  return body.join("\n");
 }
 
 function stringValue(block, key) {
-  const match = new RegExp(`^\\s*${key}\\s*=\\s*"([^"]+)"\\s*$`, "m").exec(block);
-  return match?.[1] ?? null;
+  for (const line of block.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z0-9_-]+)\s*=\s*"([^"]+)"\s*$/.exec(line);
+    if (match && match[1] === key) return match[2];
+  }
+  return null;
 }
 
 function booleanValue(block, key) {
-  const match = new RegExp(`^\\s*${key}\\s*=\\s*(true|false)\\s*$`, "m").exec(block);
-  return match ? match[1] === "true" : null;
+  for (const line of block.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z0-9_-]+)\s*=\s*(true|false)\s*$/.exec(line);
+    if (match && match[1] === key) return match[2] === "true";
+  }
+  return null;
 }
 
 function parseBins(toml) {

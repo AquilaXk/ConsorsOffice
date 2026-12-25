@@ -3,6 +3,12 @@ import path from "node:path";
 
 const EXTERNAL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
+const FENCE_CLOSE = /^\s{0,3}(`+|~+)\s*$/;
+
+function isClosingFence(line, fence) {
+  const match = FENCE_CLOSE.exec(line);
+  return Boolean(match && match[1][0] === fence.marker && match[1].length >= fence.length);
+}
 const REFERENCE_DEFINITION = /^\s{0,3}\[([^\]]+)\]:\s*(.*)$/;
 const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)[ \t]*$/;
 const HTML_LINK = /<(a|img)\b[^>]*>/gi;
@@ -140,8 +146,7 @@ export function markdownHeadingSlugs(markdown) {
   let fence = null;
   for (const line of markdown.split(/\r?\n/)) {
     if (fence) {
-      const close = new RegExp(`^\\s{0,3}${fence.marker === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
-      if (close.test(line)) fence = null;
+      if (isClosingFence(line, fence)) fence = null;
       continue;
     }
     const open = line.match(FENCE_OPEN);
@@ -172,7 +177,7 @@ function scanMarkdownFile(relPath, text) {
     const rawLine = lines[lineIndex];
     const lineNumber = lineIndex + 1;
     if (fence) {
-      if (new RegExp(`^\\s{0,3}${fence.marker === "`" ? "`" : "~"}{${fence.length},}\\s*$`).test(rawLine)) fence = null;
+      if (isClosingFence(rawLine, fence)) fence = null;
       continue;
     }
     const open = rawLine.match(FENCE_OPEN);

@@ -321,7 +321,10 @@ test("workflow caches include lockfile or pinned tool versions and restore compi
   const stepLines = (job) => job.split("\n");
   const stepBlockById = (job, id) => {
     const lines = stepLines(job);
-    const index = lines.findIndex((line) => new RegExp(`^\\s*id:\\s*${id}\\s*$`).test(line));
+    const index = lines.findIndex((line) => {
+      const match = /^\s*id:\s*(.+?)\s*$/.exec(line);
+      return match?.[1] === id;
+    });
     assert.ok(index >= 0, `step id '${id}' exists`);
     return extractStepBlock(lines, index);
   };
@@ -884,11 +887,17 @@ function matrixValuesInJob(jobText, name) {
   if (strategyIndex < 0) return null;
   const stepsIndex = jobText.indexOf("\n    steps:");
   const block = jobText.slice(strategyIndex, stepsIndex < 0 ? undefined : stepsIndex);
-  const inline = block.match(new RegExp(`^\\s+${name}:\\s*\\[([^\\]]+)\\]\\s*$`, "m"));
-  if (inline) return inline[1].split(",").map((value) => value.trim().replace(/^['"]|['"]$/g, ""));
+  for (const line of block.split("\n")) {
+    const match = /^\s+([A-Za-z0-9_-]+):\s*\[([^\]]+)\]\s*$/.exec(line);
+    if (match && match[1] === name) {
+      return match[2].split(",").map((value) => value.trim().replace(/^['"]|['"]$/g, ""));
+    }
+  }
   const values = [];
-  for (const match of block.matchAll(new RegExp(`^\\s+(?:-\\s+)?${name}:\\s*([^\\n#]+?)\\s*$`, "gm"))) {
-    const value = match[1].trim().replace(/^['"]|['"]$/g, "");
+  for (const line of block.split("\n")) {
+    const match = /^\s+(?:-\s+)?([A-Za-z0-9_-]+):\s*([^\n#]+?)\s*$/.exec(line);
+    if (!match || match[1] !== name) continue;
+    const value = match[2].trim().replace(/^['"]|['"]$/g, "");
     if (!value.startsWith("${{")) values.push(value);
   }
   return values.length > 0 ? [...new Set(values)] : null;
@@ -904,16 +913,30 @@ function expandArtifactName(name, entry) {
   for (const variable of [...new Set(expressions)]) {
     const values = matrixValuesInJob(entry.jobText, variable);
     assert.ok(values && values.length > 0, `${entry.rel}:${entry.line} resolves matrix.${variable} for artifact '${name}'`);
-    const pattern = new RegExp(`\\$\\{\\{\\s*matrix\\.${variable}\\s*\\}\\}`, "g");
-    names = names.flatMap((current) => values.map((value) => current.replace(pattern, value)));
+    names = names.flatMap((current) =>
+      values.map((value) =>
+        current.replace(/\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}\}/g, (match, name) =>
+          name === variable ? value : match,
+        ),
+      ),
+    );
   }
   return names;
 }
 
-const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 function globMatchesArtifact(pattern, value) {
-  return new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`).test(value);
+  const parts = pattern.split("*");
+  if (parts.length === 1) return value === pattern;
+  if (!value.startsWith(parts[0])) return false;
+  let cursor = parts[0].length;
+  for (let i = 1; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (i === parts.length - 1) return value.endsWith(part) && value.length - part.length >= cursor;
+    const found = value.indexOf(part, cursor);
+    if (found < 0) return false;
+    cursor = found + part.length;
+  }
+  return true;
 }
 
 test("workflow artifact uploads declare bounded retention, unique names, no overwrite and no sensitive paths (PD-803)", () => {
@@ -2413,10 +2436,13 @@ function triggerEventBlock(text, event) {
 
 function triggerListBlock(text, event, key) {
   const lines = triggerEventBlock(text, event).split("\n");
-  const start = lines.findIndex((line) => new RegExp(`^ {4}${key}:`).test(line));
+  const prefix = `    ${key}:`;
+  const start = lines.findIndex((line) => line.startsWith(prefix));
   if (start < 0) return null;
-  const inline = lines[start].match(new RegExp(`^ {4}${key}:\\s*\\[(.*)\\]\\s*$`));
-  if (inline) return inline[1].split(",").map((value) => value.trim().replace(/^["']|["']$/g, ""));
+  const rest = lines[start].slice(prefix.length).trim();
+  if (rest.startsWith("[") && rest.endsWith("]")) {
+    return rest.slice(1, -1).split(",").map((value) => value.trim().replace(/^["']|["']$/g, ""));
+  }
   const items = [];
   for (let i = start + 1; i < lines.length; i += 1) {
     const match = lines[i].match(/^ {6}-\s+(.+?)\s*$/);
@@ -2480,14 +2506,26 @@ function inlineInputReferencesInRunScripts(text) {
   return offenders;
 }
 
-function githubGlobRegExp(pattern) {
-  let source = "^";
+function githubGlobMatches(pattern, value) {
+  const chars = [...value];
+  let states = Array(chars.length + 1).fill(false);
+  states[0] = true;
   for (const ch of pattern) {
-    if (ch === "*") source += "[^/]*";
-    else if (ch === "?") source += "[^/]";
-    else source += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    const next = Array(chars.length + 1).fill(false);
+    if (ch === "*") {
+      for (let j = 0; j <= chars.length; j += 1) {
+        if (!states[j]) continue;
+        next[j] = true;
+        for (let k = j; k < chars.length && chars[k] !== "/"; k += 1) next[k + 1] = true;
+      }
+    } else {
+      for (let j = 0; j < chars.length; j += 1) {
+        if (states[j] && (ch === "?" ? chars[j] !== "/" : ch === chars[j])) next[j + 1] = true;
+      }
+    }
+    states = next;
   }
-  return new RegExp(`${source}$`);
+  return states[chars.length];
 }
 
 test("workflow triggers stay on the explicit event allowlist without pull_request_target, paths-ignore or write defaults (PD-809)", () => {
@@ -2678,7 +2716,7 @@ test("release tag triggers, release events and docs deployment align with versio
   assert.deepEqual(triggerEventNames(release), ["push", "workflow_dispatch"], "release.yml runs from version tags and manual dispatch only");
   const tagPatterns = triggerListBlock(release, "push", "tags");
   assert.deepEqual(tagPatterns, ["v*.*.*"], "release.yml tag trigger stays the single version tag glob");
-  const tagGlob = githubGlobRegExp(tagPatterns[0]);
+  const tagGlobMatches = (value) => githubGlobMatches(tagPatterns[0], value);
   const prepare = release.slice(release.indexOf("\n  prepare:\n"), release.indexOf("\n  full-gate:\n"));
   const versionMatch = prepare.match(/if \[\[ ! "\$VERSION" =~ (\^[^\s]+) \]\]/);
   assert.ok(versionMatch, "prepare validates the release version with an anchored regex");
@@ -2693,11 +2731,11 @@ test("release tag triggers, release events and docs deployment align with versio
   );
 
   for (const version of ["0.1.0", "1.2.3", "10.20.30", "1.2.3-rc.1", "2.0.0-beta.2"]) {
-    assert.ok(tagGlob.test(`v${version}`), `tag glob triggers for v${version}`);
+    assert.ok(tagGlobMatches(`v${version}`), `tag glob triggers for v${version}`);
     assert.ok(versionRegex.test(version), `version validation accepts ${version}`);
   }
   for (const tag of ["1.2.3", "release-1.2.3", "v1.2", "v1.2.3/extra"]) {
-    assert.equal(tagGlob.test(tag), false, `tag glob ignores ${tag}`);
+    assert.equal(tagGlobMatches(tag), false, `tag glob ignores ${tag}`);
   }
   for (const bad of ["1.2", "1.2.3.4", "v1.2.3", "1.2.3/extra", "1.2.3-", "latest"]) {
     assert.equal(versionRegex.test(bad), false, `version validation rejects ${bad}`);

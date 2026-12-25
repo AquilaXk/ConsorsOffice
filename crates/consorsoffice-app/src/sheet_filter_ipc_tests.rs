@@ -405,6 +405,23 @@ fn a_hostile_list_of_many_colours_and_days_stays_bounded() {
 }
 
 #[test]
+fn malformed_format_runs_are_refused() {
+    let filter = r#"{"range":"A1:A3","columns":[{"col":1,"values":["2023-03-15"]}]}"#;
+    for fmt in [
+        r#"[[0,1,""]]"#,
+        r#"[[0,1,"0;0;0;0;0"]]"#,
+        r#"[[0,1,"0\u0007"]]"#,
+        r#"[[0,1,"0\u007f"]]"#,
+        r#"[[0,1,1]]"#,
+    ] {
+        let data = format!(r#"[{{"col":1,"values":["45000","45001"],"fmt":{fmt}}}]"#);
+        let body =
+            format!(r#"{{"sessionAction":"filter","op":"apply","filter":{filter},"data":{data}}}"#);
+        assert!(call(&body).is_err(), "{fmt}");
+    }
+}
+
+#[test]
 fn bad_requests_are_refused() {
     let short = r#"[{"col":1,"values":["a"]},{"col":2,"values":["1"]}]"#;
     for (op, data) in [

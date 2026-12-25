@@ -63,6 +63,10 @@
     let building = false;
     let ready = false;
     let styleMode = null;
+    // Each dialog opening and closing starts a new session; async sample/apply work from an
+    // earlier session is dropped instead of changing the closed dialog or the cells.
+    let session = 0;
+    let applying = false;
 
     const fieldRows = () => [...document.querySelectorAll("#sheet-numfmt-dialog [data-numfmt-field]")];
     const kindOfSelect = () => val("sheet-numfmt-kind-select") || "general";
@@ -148,9 +152,10 @@
         select.hidden = false;
       }
       const raw = LIST_SAMPLES[kind] || N.DATE_SAMPLE;
+      const run = session;
       void Promise.all(codes.map((code) => D.preview(code, [raw]))).then((shown) => {
         const list = $("sheet-numfmt-list-select");
-        if (!list || kindOfSelect() !== kind) return;
+        if (!list || run !== session || kindOfSelect() !== kind) return;
         kit.optionsOf(list).forEach((opt, at) => {
           const text = shown[at]?.[0]?.t;
           if (text && !N.LIST_LABELS[codes[at]]) opt.textContent = text;
@@ -159,8 +164,11 @@
     }
 
     function fields() {
+      const rawDecimals = Number(val("sheet-numfmt-decimals"));
       return {
-        decimals: Number(val("sheet-numfmt-decimals")) || 0,
+        decimals: Number.isFinite(rawDecimals)
+          ? Math.min(N.MAX_DECIMALS, Math.max(0, Math.trunc(rawDecimals)))
+          : 0,
         thousands: checked("sheet-numfmt-thousands"),
         symbol: val("sheet-numfmt-symbol-select") || N.DEFAULT_CURRENCY,
         negative: val("sheet-numfmt-negative-select") || "minus",
@@ -172,6 +180,7 @@
     async function refreshSample() {
       const code = val("sheet-numfmt-code");
       const kind = kindOfSelect();
+      const run = session;
       if (!N.codeWithinBounds(code)) {
         sampleToken += 1;
         $("sheet-numfmt-sample").textContent = "";
@@ -181,7 +190,7 @@
       const raw = N.isNumberText(anchor.raw) ? anchor.raw.trim() : kind === "date" || kind === "time" ? N.DATE_SAMPLE : kind === "special" ? LIST_SAMPLES.special : SAMPLE_NUMBER;
       const token = (sampleToken += 1);
       const [shown] = N.isDefaultFormat(code) ? [null] : await D.preview(code, [raw]);
-      if (token !== sampleToken) return;
+      if (token !== sampleToken || run !== session) return;
       const out = $("sheet-numfmt-sample");
       if (!out) return;
       out.textContent = shown ? shown.t : host.__CONSORSOFFICE_SHEET_GRID_UTILS__.formatGeneral(raw);
@@ -315,6 +324,9 @@
       $("sheet-numfmt-code")?.addEventListener("input", onCodeInput);
       $("btn-sheet-numfmt-apply")?.addEventListener("click", () => void applyDialog());
       $("sheet-numfmt-dialog")?.addEventListener("close", () => {
+        session += 1;
+        sampleToken += 1;
+        applying = false;
         styleMode = null;
       });
       // The dialog belongs to the sheet and module it was opened on: a sheet or module switch closes it
@@ -328,6 +340,9 @@
     // `pane` is the tab shown first: `numfmt`, `align` or `border` (PD-207).
     function openNumfmtDialog(pane = "numfmt") {
       ensureControls();
+      session += 1;
+      sampleToken += 1;
+      applying = false;
       styleMode = null;
       anchor = format.anchorCell();
       loadFields(anchor.code);
@@ -342,6 +357,9 @@
     // Style-dedicated format dialog (PD-476): edits a draft cell style without mutating any worksheet cell or undo stack.
     function openForStyle(initialStyle, onCommit, pane = "numfmt") {
       ensureControls();
+      session += 1;
+      sampleToken += 1;
+      applying = false;
       const base = { ...(initialStyle || {}) };
       styleMode = { base, onCommit };
       anchor = { code: base.numFmt || "", raw: SAMPLE_NUMBER };
@@ -356,51 +374,64 @@
     }
 
     async function applyDialog() {
-      if (look?.validate && !look.validate()) return;
-      const code = N.isDefaultFormat(val("sheet-numfmt-code")) ? "" : val("sheet-numfmt-code");
-      if (styleMode) {
-        const { base, onCommit } = styleMode;
-        if (code) {
+      if (applying) return;
+      const run = session;
+      const stale = () => run !== session || document.getElementById("sheet-numfmt-dialog")?.open === false;
+      applying = true;
+      try {
+        if (look?.validate && !look.validate()) return;
+        const code = N.isDefaultFormat(val("sheet-numfmt-code")) ? "" : val("sheet-numfmt-code");
+        if (styleMode) {
+          const { base, onCommit } = styleMode;
+          if (code) {
+            if (N.codeWithinBounds(code)) await D.preview(code, ["0"]);
+            if (stale()) return;
+            if (!N.codeWithinBounds(code) || D.isBad(code)) {
+              sampleToken += 1;
+              note("sheet-numfmt-status", "서식 코드가 한도를 넘음");
+              return;
+            }
+          }
+          const nextStyle = look?.collectStyle ? look.collectStyle(base) : { ...base };
+          if (code) nextStyle.numFmt = code;
+          else delete nextStyle.numFmt;
+          styleMode = null;
+          closeDialog("sheet-numfmt-dialog");
+          onCommit?.(nextStyle);
+          return;
+        }
+        // Another pane changed and the code did not: only that pane is written.
+        const lookOnly = Boolean(look?.dirty()) && code === (N.isDefaultFormat(anchor.code) ? "" : anchor.code);
+        if (!lookOnly && code) {
           if (N.codeWithinBounds(code)) await D.preview(code, ["0"]);
+          if (stale()) return;
           if (!N.codeWithinBounds(code) || D.isBad(code)) {
             sampleToken += 1;
             note("sheet-numfmt-status", "서식 코드가 한도를 넘음");
             return;
           }
         }
-        const nextStyle = look?.collectStyle ? look.collectStyle(base) : { ...base };
-        if (code) nextStyle.numFmt = code;
-        else delete nextStyle.numFmt;
-        styleMode = null;
+        if (look?.dirty()) {
+          const lookRes = await look.apply();
+          if (stale()) return;
+          if (typeof lookRes === "string") {
+            note("sheet-numfmt-status", lookRes);
+            return;
+          }
+        }
+        if (!lookOnly) {
+          if (stale()) return;
+          const result = await format.formatNumbers((cells) => cells.map(() => code), "셀 서식");
+          if (stale()) return;
+          if (result?.refused) {
+            note("sheet-numfmt-status", "서식 코드는 시트마다 " + N.MAX_CODES + "개까지");
+            return;
+          }
+        }
         closeDialog("sheet-numfmt-dialog");
-        onCommit?.(nextStyle);
-        return;
+      } finally {
+        if (run === session) applying = false;
       }
-      // Another pane changed and the code did not: only that pane is written.
-      const lookOnly = Boolean(look?.dirty()) && code === (N.isDefaultFormat(anchor.code) ? "" : anchor.code);
-      if (!lookOnly && code) {
-        if (N.codeWithinBounds(code)) await D.preview(code, ["0"]);
-        if (!N.codeWithinBounds(code) || D.isBad(code)) {
-          sampleToken += 1;
-          note("sheet-numfmt-status", "서식 코드가 한도를 넘음");
-          return;
-        }
-      }
-      if (look?.dirty()) {
-        const lookRes = await look.apply();
-        if (typeof lookRes === "string") {
-          note("sheet-numfmt-status", lookRes);
-          return;
-        }
-      }
-      if (!lookOnly) {
-        const result = await format.formatNumbers((cells) => cells.map(() => code), "셀 서식");
-        if (result?.refused) {
-          note("sheet-numfmt-status", "서식 코드는 시트마다 " + N.MAX_CODES + "개까지");
-          return;
-        }
-      }
-      closeDialog("sheet-numfmt-dialog");
     }
 
     bindActions();

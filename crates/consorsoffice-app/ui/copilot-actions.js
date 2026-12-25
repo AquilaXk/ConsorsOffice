@@ -357,12 +357,17 @@
       const fillHex = spec.fill !== undefined ? look?.normalizeColor(spec.fill) : undefined;
       const textHex = spec.color !== undefined ? look?.normalizeColor(spec.color) : undefined;
       const hasNumFmt = typeof spec.numFmt === "string";
+      const numFmt = hasNumFmt ? spec.numFmt.trim() : "";
+      const numfmt = host.__CONSORSOFFICE_SHEET_NUMFMT__;
+      if (hasNumFmt && numFmt && numfmt && !numfmt.codeWithinBounds(numFmt)) {
+        throw new Error("표시 형식 코드가 올바르지 않습니다.");
+      }
       if (!hasBold && fillHex === undefined && textHex === undefined && !hasNumFmt) return;
       styleCodec.patchCell(map, ref, (st) => {
         if (hasBold) st.fontWeight = spec.bold ? "600" : "";
         if (fillHex !== undefined) st.fill = fillHex || "";
         if (textHex !== undefined) st.fontColor = textHex || "";
-        if (hasNumFmt) st.numFmt = spec.numFmt.trim();
+        if (hasNumFmt) st.numFmt = numFmt;
       });
     }
 

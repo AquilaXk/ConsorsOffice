@@ -93,7 +93,7 @@
     const out = {};
     const cs = style.cellStyle && internCs ? internCs(style.cellStyle) : 0;
     if (cs > 0) out.cs = cs;
-    if (style.numFmt && internNf) {
+    if (typeof style.numFmt === "string" && style.numFmt && internNf) {
       const nf = internNf(style.numFmt);
       if (nf > 0) out.nf = nf;
     }
@@ -136,11 +136,18 @@
 
   function styleFromPayload(payload, codes, fonts) {
     if (!payload || typeof payload !== "object") return null;
-    const code = Number.isInteger(payload.nf) && Array.isArray(codes) ? codes[payload.nf - 1] : "";
+    const numfmt = host.__CONSORSOFFICE_SHEET_NUMFMT__;
+    const maxCodes = numfmt?.MAX_CODES ?? 512;
+    const code = Number.isInteger(payload.nf)
+      && payload.nf >= 1
+      && Array.isArray(codes)
+      && codes.length <= maxCodes
+      ? codes[payload.nf - 1]
+      : "";
     const rawFont = Number.isInteger(payload.fn) && Array.isArray(fonts) ? fonts[payload.fn - 1] : payload.font;
     const fontFamily = normalizeFontFamily(rawFont);
     const style = { fontWeight: "", fontStyle: "", textDecoration: "", fontSize: "" };
-    if (typeof code === "string" && code !== "") style.numFmt = code;
+    if (typeof code === "string" && code !== "" && (!numfmt || numfmt.codeWithinBounds(code))) style.numFmt = code;
     if (fontFamily) style.fontFamily = fontFamily;
     FLAG_KINDS.forEach((kind) => {
       if (payload[kind] === true) writeFlag(style, kind, true);

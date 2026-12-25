@@ -137,9 +137,10 @@ pub fn is_general(code: &str) -> bool {
     code.trim().eq_ignore_ascii_case("general")
 }
 
-/// Whether a format code is within the bounds above (length, sections, control characters).
+/// Whether a format code is within the bounds above (non-empty, length, sections, control characters).
 pub fn code_within_bounds(code: &str) -> bool {
-    if code.len() > MAX_NUM_FMT_CODE_BYTES || code.chars().any(char::is_control) {
+    if code.is_empty() || code.len() > MAX_NUM_FMT_CODE_BYTES || code.chars().any(char::is_control)
+    {
         return false;
     }
     let mut sections = 1usize;
@@ -164,7 +165,8 @@ pub fn resolve_code(num_fmt: u16, custom: &[String]) -> Option<&str> {
     if num_fmt >= CUSTOM_BASE {
         return custom
             .get(usize::from(num_fmt - CUSTOM_BASE))
-            .map(String::as_str);
+            .map(String::as_str)
+            .filter(|code| code_within_bounds(code));
     }
     builtin_code(num_fmt)
 }
@@ -322,6 +324,8 @@ mod tests {
         assert!(code_within_bounds("\"a;b;c;d;e\"0"));
         assert!(!code_within_bounds(&"0".repeat(MAX_NUM_FMT_CODE_BYTES + 1)));
         assert!(!code_within_bounds("0\u{0}0"));
+        assert!(!code_within_bounds(""));
+        assert!(!code_within_bounds("0\u{7f}0"));
         let mut table = NumFmtTable::default();
         assert_eq!(table.intern("0;0;0;0;0"), 0);
         assert_eq!(table.rejected(), 1);
@@ -339,10 +343,11 @@ mod tests {
 
     #[test]
     fn resolve_reads_builtin_and_custom() {
-        let custom = vec!["0.0\"x\"".to_string()];
+        let custom = vec!["0.0\"x\"".to_string(), String::new()];
         assert_eq!(resolve_code(2, &custom), Some("0.00"));
         assert_eq!(resolve_code(CUSTOM_BASE, &custom), Some("0.0\"x\""));
         assert_eq!(resolve_code(CUSTOM_BASE + 1, &custom), None);
+        assert_eq!(resolve_code(CUSTOM_BASE + 2, &custom), None);
         assert_eq!(resolve_code(0, &custom), None);
     }
 }

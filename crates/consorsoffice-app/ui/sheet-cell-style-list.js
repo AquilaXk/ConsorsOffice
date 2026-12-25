@@ -48,10 +48,13 @@
       const k = name ? keyOf(name) : "";
       if (!name || seen.has(k) || out.length >= MAX_STYLES) continue;
       seen.add(k);
+      const style = e.style && typeof e.style === "object" ? { ...e.style } : {};
+      const numfmt = host.__CONSORSOFFICE_SHEET_NUMFMT__;
+      if (Object.hasOwn(style, "nf") && (typeof style.nf !== "string" || (numfmt && !numfmt.codeWithinBounds(style.nf)))) delete style.nf;
       const entry = {
         name,
         parts: Number.isInteger(e.parts) && e.parts >= 0 && e.parts <= ALL_PARTS ? e.parts : ALL_PARTS,
-        style: e.style && typeof e.style === "object" ? { ...e.style } : {},
+        style,
       };
       // Builtin IDs 8 and 9 are reserved for Hyperlink styles and kept separate from named cell styles.
       if (Number.isInteger(e.builtin) && e.builtin > 0 && e.builtin <= 53 && e.builtin !== 8 && e.builtin !== 9) {

@@ -475,11 +475,15 @@ pub(crate) fn read_data_styles(automatic_styles_xml: &str) -> HashMap<String, St
         let Some(name) = extract_attr_from_fragment(attrs, "style:name") else {
             continue;
         };
+        let name = XmlSanitizer::unescape(name);
+        if codes.contains_key(&name) {
+            continue;
+        }
         let code = extract_attr_from_fragment(attrs, "eo:format-code")
             .map(XmlSanitizer::unescape)
             .or_else(|| code_of_style(tag, body));
         if let Some(code) = code {
-            codes.insert(XmlSanitizer::unescape(name), code);
+            codes.insert(name, code);
         }
     }
     codes

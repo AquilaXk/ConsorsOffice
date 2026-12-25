@@ -87,10 +87,12 @@
       const numFmts = [];
       const nfIds = new Map();
       const cells = {};
+      const numfmt = host.__CONSORSOFFICE_SHEET_NUMFMT__;
       for (const ref of Object.keys(sheetMap || {})) {
         const st = sheetMap[ref]?.style;
         if (!st) continue;
-        const code = typeof st.numFmt === "string" ? st.numFmt.trim() : "";
+        const trimmed = typeof st.numFmt === "string" ? st.numFmt.trim() : "";
+        const code = trimmed && (!numfmt || numfmt.codeWithinBounds(trimmed)) ? trimmed : "";
         const ha = ALIGN_TAGS[st.textAlign] || "";
         if (!code && !ha) continue;
         const item = {};

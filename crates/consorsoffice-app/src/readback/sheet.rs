@@ -305,7 +305,7 @@ fn format_evaluated_display(
         if let Some(formatted) = compiled.format_typed(&raw_display, eval_kind) {
             return (Some(code_owned), formatted.flat());
         }
-        return (Some(code_owned), raw_display);
+        return (Some(code_owned), general_display(&raw_display).into_owned());
     }
     if eval_kind == CellValueKind::Number {
         return (None, general_display(&raw_display).into_owned());

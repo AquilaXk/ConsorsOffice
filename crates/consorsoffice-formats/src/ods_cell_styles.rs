@@ -43,6 +43,9 @@ pub(crate) struct OdsNamedStyles {
     /// Workbook `<number:*>` data styles declared in `styles.xml` `<office:styles>`, available to
     /// both named styles and `<office:automatic-styles>` in `content.xml`.
     pub(crate) data_codes: HashMap<String, String>,
+    /// Named-style format references replaced with General because the code was over a bound,
+    /// empty or missing (PD-193).
+    pub(crate) num_fmts_rejected: u32,
 }
 
 /// `style:cell-protect` attribute token for a cell style; `None` for the default locked state.
@@ -486,11 +489,11 @@ fn resolve_raw_named<'a>(
     };
     if extract_attr_from_fragment(raw.attrs, "eo:clear-data-style") == Some("true") {
         num_fmt_code = None;
-    } else if let Some(code) = extract_attr_from_fragment(raw.attrs, "style:data-style-name")
-        .and_then(|data| data_codes.get(&*XmlSanitizer::unescape(data)))
-        .filter(|code| code_within_bounds(code))
-    {
-        num_fmt_code = Some(code.clone());
+    } else if let Some(data_name) = extract_attr_from_fragment(raw.attrs, "style:data-style-name") {
+        num_fmt_code = data_codes
+            .get(&*XmlSanitizer::unescape(data_name))
+            .filter(|code| code_within_bounds(code))
+            .cloned();
     }
     if let Some(fam) = overlay_style_body(&mut style, raw.body) {
         font_name = fam.and_then(|f| clean_font_name(&f).map(str::to_string));
@@ -565,6 +568,14 @@ pub(crate) fn parse_named_cell_styles(styles_xml: Option<&str>) -> OdsNamedStyle
         let parent_xml_name = extract_attr_from_fragment(attrs, "style:parent-style-name")
             .map(XmlSanitizer::unescape)
             .filter(|p| !is_reserved_style_name(p));
+        if extract_attr_from_fragment(attrs, "eo:clear-data-style") != Some("true") {
+            if let Some(data_name) = extract_attr_from_fragment(attrs, "style:data-style-name") {
+                let code = data_codes.get(&*XmlSanitizer::unescape(data_name));
+                if code.is_none_or(|code| !code_within_bounds(code)) {
+                    out.num_fmts_rejected = out.num_fmts_rejected.saturating_add(1);
+                }
+            }
+        }
         seen_display.insert(lower);
         let raw_idx = raws.len();
         raw_by_name.insert(xml_name.clone(), raw_idx);
@@ -670,10 +681,10 @@ pub(crate) fn overlay_child_style(
     let mut style = parent;
     if extract_attr_from_fragment(attrs, "eo:clear-data-style") == Some("true") {
         style.num_fmt = 0;
-    } else if let Some(code) = extract_attr_from_fragment(attrs, "style:data-style-name")
-        .and_then(|data| data_codes.get(&*XmlSanitizer::unescape(data)))
-    {
-        style.num_fmt = num_fmts.intern(code);
+    } else if let Some(data_name) = extract_attr_from_fragment(attrs, "style:data-style-name") {
+        style.num_fmt = data_codes
+            .get(&*XmlSanitizer::unescape(data_name))
+            .map_or(0, |code| num_fmts.intern(code));
     }
     if let Some(fam) = overlay_style_body(&mut style, body) {
         style.font = fam.map_or(0, |f| font_table.intern(&f));
@@ -794,7 +805,7 @@ impl<'a> AutoStyleResolver<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_cell_protect, referenced_body_style_names};
+    use super::{parse_cell_protect, parse_named_cell_styles, referenced_body_style_names};
     use crate::CellStyle;
 
     #[test]
@@ -822,6 +833,15 @@ mod tests {
         assert!(none.unlocked && !none.force_locked);
         let both = parse("protected formula-hidden");
         assert!(!both.unlocked && both.force_locked && both.formula_hidden);
+    }
+
+    #[test]
+    fn a_named_style_with_an_invalid_or_missing_format_is_general_and_counted() {
+        let xml = r#"<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"><office:styles><number:number-style style:name="Nbad" eo:format-code="0;0;0;0;0"><number:number number:decimal-places="0"/></number:number-style><style:style style:name="Bad" style:display-name="Bad" style:family="table-cell" style:data-style-name="Nbad"/><style:style style:name="Missing" style:display-name="Missing" style:family="table-cell" style:data-style-name="Nmissing"/></office:styles></office:document-styles>"#;
+        let named = parse_named_cell_styles(Some(xml));
+        assert_eq!(named.styles.len(), 2);
+        assert_eq!(named.num_fmts_rejected, 2);
+        assert!(named.styles.iter().all(|s| s.num_fmt_code.is_none()));
     }
 
     #[test]

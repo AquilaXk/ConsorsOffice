@@ -475,6 +475,7 @@
   "test-webui-sheet-names.mjs": 86,
   "test-webui-sheet-native-menu.mjs": 42,
   "test-webui-sheet-nav.mjs": 111,
+  "test-webui-sheet-numfmt-contract.mjs": 8,
   "test-webui-sheet-numfmt.mjs": 210,
   "test-webui-sheet-outline-contract.mjs": 15,
   "test-webui-sheet-outline.mjs": 1,

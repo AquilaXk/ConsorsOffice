@@ -11,6 +11,7 @@
   const BATCH_VALUES = 20000;
   const BATCH_CODES = 256;
   const NUMERIC_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+  const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
   // code -> Map(stored value -> { t: text, c: color }, 0 for "keeps its General display", or null
   // while the engine has been asked and has not answered).
@@ -26,9 +27,10 @@
   let flushing = Promise.resolve();
 
   function attach(deps) {
-    call = deps.call || null;
-    onFilled = deps.onFilled || null;
-    onBad = deps.onBad || null;
+    const options = deps && typeof deps === "object" ? deps : {};
+    call = typeof options.call === "function" ? options.call : null;
+    onFilled = typeof options.onFilled === "function" ? options.onFilled : null;
+    onBad = typeof options.onBad === "function" ? options.onBad : null;
   }
 
   const normalize = (raw) => host.__CONSORSOFFICE_SHEET_UTILS__?.normalizeFormattedNumericCell(raw) ?? String(raw).trim();
@@ -47,8 +49,22 @@
   function entryOf(item, j) {
     const text = Array.isArray(item?.t) ? item.t[j] : null;
     if (typeof text !== "string") return 0;
-    const entry = { t: text, c: item.c?.[j] || "" };
-    if (item.f?.[j]) entry.f = item.f[j];
+    const rawColor = item.c?.[j];
+    const color = typeof rawColor === "string" && COLOR_RE.test(rawColor) ? rawColor.toLowerCase() : "";
+    const entry = { t: text, c: color };
+    const fill = item.f?.[j];
+    if (
+      Array.isArray(fill)
+      && fill.length === 2
+      && Number.isInteger(fill[0])
+      && fill[0] >= 0
+      && fill[0] <= text.length
+      && typeof fill[1] === "string"
+      && fill[1].length > 0
+      && [...fill[1]].length === 1
+    ) {
+      entry.f = [fill[0], fill[1]];
+    }
     return entry;
   }
 
@@ -131,7 +147,8 @@
   // The display of `raw` under `code`: { t, c } or null (General). A value the cache lacks is
   // requested and null returned until the answer arrives.
   function shown(code, raw, cellType) {
-    if (!code || badCodes.has(code)) return null;
+    if (typeof code !== "string" || code === "" || typeof raw !== "string") return null;
+    if (badCodes.has(code)) return null;
     if (code === "@") return { t: raw, c: "" };
     if (cellType === "s") {
       if (!code.includes("@")) return null;
@@ -159,13 +176,15 @@
 
   // Resolves with the display of each of `raws` under `code` ({ t, c } or null), asking the engine now.
   async function preview(code, raws) {
-    if (!code || badCodes.has(code) || !call) return raws.map(() => null);
+    if (!Array.isArray(raws)) return [];
+    const valid = (raw) => typeof raw === "string";
+    if (typeof code !== "string" || code === "" || badCodes.has(code) || !call) return raws.map(() => null);
     const map = slot(code);
-    const missing = raws.filter((raw) => map.get(raw) === undefined);
+    const missing = raws.filter((raw) => valid(raw) && map.get(raw) === undefined);
     missing.forEach((raw) => queue(code, raw, map));
     if (missing.length > 0) schedule();
     await flushing;
-    return raws.map((raw) => map.get(raw) || null);
+    return raws.map((raw) => (valid(raw) ? map.get(raw) || null : null));
   }
 
   // Whether the engine can say anything about `raw` under `code` (a number, or any text for a code with a text section).
@@ -175,13 +194,15 @@
   // synchronous pass: Map code -> Map(value -> { t, c, f } or null for General). The cache is left alone.
   async function resolveAll(wanted) {
     const out = new Map();
-    if (!call) return out;
+    if (!call || !wanted || typeof wanted[Symbol.iterator] !== "function") return out;
     const entries = [];
     for (const [code, raws] of wanted) {
-      if (!code || code === "@" || badCodes.has(code)) continue;
+      if (typeof code !== "string" || code === "" || code === "@" || badCodes.has(code)) continue;
+      if (!raws || typeof raws[Symbol.iterator] !== "function") continue;
       const values = new Map();
       for (const raw of raws) {
-        if (askable(code, raw)) values.set(raw, code.startsWith("\u0000") ? String(raw) : normalize(raw));
+        if (typeof raw !== "string") continue;
+        if (askable(code, raw)) values.set(raw, code.startsWith("\u0000") ? raw : normalize(raw));
       }
       if (values.size > 0) entries.push([code, values]);
     }

@@ -1,12 +1,13 @@
 //! App IPC, stateless evaluation, and export-time metadata plumbing for `CELL` and `INFO` (PD-331).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
 use consorsoffice_formats::{
-    normalize_runs, ConsorsOfficeError, DocumentFormat, HAlign, StrictJsonValue, CUSTOM_BASE,
-    DEFAULT_COL_PX, MAX_COLUMN_PX, MAX_DIGIT_PX, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
+    code_within_bounds, is_known_builtin, normalize_runs, ConsorsOfficeError, DocumentFormat,
+    HAlign, StrictJsonValue, CUSTOM_BASE, DEFAULT_COL_PX, MAX_COLUMN_PX, MAX_DIGIT_PX,
+    MAX_NUM_FMTS, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
 };
 use consorsoffice_sheet::{
     CellMap, PackedCellCoordinate, SheetCellMeta, SheetLock, WorkbookEngine, WorkbookMeta,
@@ -18,10 +19,8 @@ use crate::sheet_session::{recalc_answer, registry, session_id, EXPIRED, REFUSED
 
 const MAX_FILE_NAME_BYTES: usize = 1_024;
 const MAX_META_SHEETS: usize = 1_024;
-const MAX_CUSTOM_NUM_FMTS: usize = 16_384;
 const MAX_META_CELLS: usize = 500_000;
 const MAX_META_COLS: usize = 16_384;
-const MAX_NUM_FMT_LEN: usize = 512;
 const LAST_ROW_0BASED: u32 = 1_048_575;
 const LAST_COL_0BASED: u32 = 16_383;
 
@@ -157,15 +156,16 @@ fn parse_custom_num_fmts(
         return Ok(Vec::new());
     };
     let arr = val.as_array().ok_or_else(|| bad("numFmts"))?;
-    if arr.len() > MAX_CUSTOM_NUM_FMTS {
+    if arr.len() > MAX_NUM_FMTS {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "사용자 정의 서식 수가 한도를 초과했습니다.".to_string(),
         ));
     }
     let mut out = Vec::with_capacity(arr.len());
+    let mut seen: HashSet<&str> = HashSet::with_capacity(arr.len());
     for item in arr {
         let code = item.as_str().ok_or_else(|| bad("numFmts"))?;
-        if code.contains('\0') || code.len() > MAX_NUM_FMT_LEN {
+        if !code_within_bounds(code) || !seen.insert(code) {
             return Err(bad("numFmts"));
         }
         out.push(code.to_string());
@@ -188,10 +188,20 @@ fn parse_sheet_cells_meta(
             "셀 메타데이터 항목 수가 한도를 초과했습니다.".to_string(),
         ));
     }
+    let mut seen_coords: HashSet<PackedCellCoordinate> = HashSet::with_capacity(entries.len());
     for (addr, spec) in entries {
         let coord = PackedCellCoordinate::parse_a1(addr.trim())?;
+        if !seen_coords.insert(coord) {
+            return Err(bad("cells"));
+        }
         let spec_obj = spec.as_object().ok_or_else(|| bad("cells[]"))?;
-        if let Some(nf_val) = StrictJsonValue::get_field(spec_obj, "nf") {
+        let has_nf = StrictJsonValue::get_field(spec_obj, "nf").is_some();
+        let has_nf_id = StrictJsonValue::get_field(spec_obj, "nfId").is_some();
+        if has_nf && has_nf_id {
+            return Err(bad("nfId"));
+        }
+        if has_nf {
+            let nf_val = StrictJsonValue::get_field(spec_obj, "nf").ok_or_else(|| bad("nf"))?;
             let idx = nf_val
                 .as_u64()
                 .filter(|&n| n >= 1 && n as usize <= custom_len)
@@ -200,14 +210,18 @@ fn parse_sheet_cells_meta(
                 .checked_add((idx - 1) as u16)
                 .ok_or_else(|| bad("nf"))?;
             num_fmts.insert(coord, id);
-        } else if let Some(id_val) = StrictJsonValue::get_field(spec_obj, "nfId") {
+        } else if has_nf_id {
+            let id_val = StrictJsonValue::get_field(spec_obj, "nfId").ok_or_else(|| bad("nfId"))?;
             let id = id_val
                 .as_u64()
                 .and_then(|n| u16::try_from(n).ok())
                 .ok_or_else(|| bad("nfId"))?;
             if id != 0 {
-                // Verify the custom-format index is within this sheet's custom formats.
-                if id >= CUSTOM_BASE && usize::from(id - CUSTOM_BASE) >= custom_len {
+                if id < CUSTOM_BASE {
+                    if !is_known_builtin(id) {
+                        return Err(bad("nfId"));
+                    }
+                } else if usize::from(id - CUSTOM_BASE) >= custom_len {
                     return Err(bad("nfId"));
                 }
                 num_fmts.insert(coord, id);
@@ -249,7 +263,9 @@ fn parse_col_widths(
             .as_u64()
             .filter(|&p| p <= u64::from(MAX_COLUMN_PX))
             .ok_or_else(|| bad("cols[]"))? as u32;
-        out.insert(col_1 - 1, px);
+        if out.insert(col_1 - 1, px).is_some() {
+            return Err(bad("cols[]"));
+        }
     }
     Ok(out)
 }

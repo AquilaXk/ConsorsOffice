@@ -697,21 +697,30 @@ impl XfStyles {
     }
 }
 
-/// `numFmtId` -> `formatCode` of the `numFmts` element.
-fn read_num_fmt_codes(body: Option<&str>) -> HashMap<u32, String> {
+/// `numFmtId` -> `formatCode` of the `numFmts` element, and the number of malformed
+/// definitions (missing attributes or duplicate ids). The first definition of an id wins; a later
+/// duplicate is counted and refused instead of silently replacing it. Code bounds are checked when
+/// a format id is interned into [`NumFmtTable`].
+fn read_num_fmt_codes(body: Option<&str>) -> (HashMap<u32, String>, u32) {
     let Some(body) = body else {
-        return HashMap::new();
+        return (HashMap::new(), 0);
     };
-    extract_tags_or_self_closing_with_attrs(body, "numFmt")
-        .into_iter()
-        .filter_map(|(attrs, _)| {
-            let id = extract_attr_from_fragment(attrs, "numFmtId")?
-                .parse()
-                .ok()?;
-            let code = extract_attr_from_fragment(attrs, "formatCode")?;
-            Some((id, XmlSanitizer::unescape(code)))
-        })
-        .collect()
+    let mut codes = HashMap::new();
+    let mut rejected = 0u32;
+    for (attrs, _) in extract_tags_or_self_closing_with_attrs(body, "numFmt") {
+        let id = extract_attr_from_fragment(attrs, "numFmtId").and_then(|v| v.parse::<u32>().ok());
+        let code = extract_attr_from_fragment(attrs, "formatCode").map(XmlSanitizer::unescape);
+        let (Some(id), Some(code)) = (id, code) else {
+            rejected = rejected.saturating_add(1);
+            continue;
+        };
+        if codes.contains_key(&id) {
+            rejected = rejected.saturating_add(1);
+            continue;
+        }
+        codes.insert(id, code);
+    }
+    (codes, rejected)
 }
 
 /// The model id of one `numFmtId`: a defined custom code wins over a built-in id, an id nothing
@@ -769,13 +778,16 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
             ..XfStyles::default()
         };
     };
-    let codes = read_num_fmt_codes(sections.num_fmts);
+    let (codes, rejected_codes) = read_num_fmt_codes(sections.num_fmts);
     let borders = parse_borders(sections.borders);
     let entries = read_cell_style_entries(sections.cell_styles);
     let link_styles = hyperlink_style_xfs(&entries);
     let named = named_entries(&entries);
     let named_by_xf = style_ids_by_xf(&named);
     let mut table = NumFmtTable::default();
+    for _ in 0..rejected_codes {
+        table.reject();
+    }
     let mut font_table = FontTable::default();
     let mut font_ids = vec![u16::MAX; fonts.len()];
     if let Some(slot) = font_ids.get_mut(normal_id) {

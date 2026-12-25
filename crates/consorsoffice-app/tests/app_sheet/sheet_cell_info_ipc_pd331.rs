@@ -171,6 +171,42 @@ fn cell_meta_nf_id_checks_custom_format_bounds_per_sheet() {
 }
 
 #[test]
+fn cell_meta_number_format_payloads_fail_closed() {
+    let many: Vec<String> = (0..513).map(|i| format!("\"0.0\\\"{i}\\\"\"")).collect();
+    let too_many = format!(
+        r#"{{"sheet":"S","sheets":["S"],"cellMeta":{{"S":{{"numFmts":[{}]}}}},"cells":[]}}"#,
+        many.join(",")
+    );
+    let cases = vec![
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":["0;0;0;0;0"]}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":["0\u0007"]}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":["0\u007f"]}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":[""]}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":["0.00","0.00"]}},"cells":[]}"#.to_string(),
+        format!(
+            r#"{{"sheet":"S","sheets":["S"],"cellMeta":{{"S":{{"numFmts":["{}"]}}}},"cells":[]}}"#,
+            "0".repeat(256)
+        ),
+        too_many,
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"cells":{"A1":{"nf":1},"a1":{"nf":1}}}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":["0"],"cells":{"A1":{"nf":1,"nfId":164}}}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"cells":{"A1":{"nfId":23}}}},"cells":[]}"#.to_string(),
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"cols":[[1,80],[1,120]]}},"cells":[]}"#.to_string(),
+    ];
+    for payload in cases {
+        let err = eval_sheet(&payload).expect_err(&payload);
+        assert!(
+            matches!(
+                err,
+                ConsorsOfficeError::InvalidArgument(_)
+                    | ConsorsOfficeError::ResourceBudgetExceeded(_)
+            ),
+            "{payload}: {err:?}"
+        );
+    }
+}
+
+#[test]
 fn export_workbook_embeds_title_and_styling_for_cell_and_info_formulas() {
     let csv = convert_doc(
         r##"{

@@ -218,6 +218,26 @@ fn hostile_codes_read_as_general_and_are_counted() {
 }
 
 #[test]
+fn a_duplicate_numfmt_id_keeps_the_first_definition_and_is_counted() {
+    let numfmts = concat!(
+        "<numFmts count=\"3\">",
+        "<numFmt numFmtId=\"164\" formatCode=\"0.0&quot;first&quot;\"/>",
+        "<numFmt numFmtId=\"164\" formatCode=\"0.0&quot;second&quot;\"/>",
+        "<numFmt numFmtId=\"165\" formatCode=\"\"/>",
+        "</numFmts>"
+    );
+    let xfs = "<xf numFmtId=\"164\" fontId=\"0\"/><xf numFmtId=\"165\" fontId=\"0\"/>";
+    let bytes = xlsx_with_styles(&style_sheet(numfmts, xfs));
+    let styling = &read_sheet_styling(&bytes, DocumentFormat::Xlsx).unwrap()[0].1;
+    assert!(
+        styling.num_fmts_rejected >= 2,
+        "duplicate and empty codes are counted: {}",
+        styling.num_fmts_rejected
+    );
+    assert_eq!(styling.num_fmts.as_slice(), ["0.0\"first\""]);
+}
+
+#[test]
 fn the_custom_table_is_bounded_when_writing() {
     let codes: Vec<String> = (0..MAX_NUM_FMTS + 5)
         .map(|n| format!("0.0\"{n}\""))

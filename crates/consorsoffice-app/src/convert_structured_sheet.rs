@@ -1,10 +1,10 @@
 //! Structured sheet save payload parsing (`sheets`, cell styles, number formats, fonts, columns).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use consorsoffice_formats::{
-    clean_font_name, code_within_bounds, CellStyle, ConsorsOfficeError, DefaultFont, FontTable,
-    NumFmtTable, OdsUnpacked, OoxmlCodec, SheetStyling, StrictJsonValue, MAX_COLUMN_PX,
+    clean_font_name, code_within_bounds, is_general, CellStyle, ConsorsOfficeError, DefaultFont,
+    FontTable, NumFmtTable, OdsUnpacked, OoxmlCodec, SheetStyling, StrictJsonValue, MAX_COLUMN_PX,
     MAX_FONT_FACES, MAX_NUM_FMTS, MAX_SIZE_PT, MIN_COLUMN_PX, MIN_SIZE_PT,
 };
 use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
@@ -55,14 +55,14 @@ fn parse_cell_style(
         Some(v) => v
             .as_u64()
             .and_then(|n| usize::try_from(n).ok())
-            .filter(|&n| n <= num_fmt_ids.len())
+            .filter(|&n| (1..=num_fmt_ids.len()).contains(&n))
             .map_or_else(
                 || {
                     Err(invalid(
                         "구조화 저장: 'nf'가 'numFmts' 범위를 벗어났습니다.",
                     ))
                 },
-                |n| Ok(n.checked_sub(1).map_or(0, |at| num_fmt_ids[at])),
+                |n| Ok(num_fmt_ids[n - 1]),
             )?,
     };
     let font = match field(obj, "fn") {
@@ -116,11 +116,15 @@ fn parse_num_fmts(
     }
     let mut table = NumFmtTable::default();
     let mut ids = Vec::with_capacity(items.len());
+    let mut seen: HashSet<&str> = HashSet::with_capacity(items.len());
     for item in items {
         let code = item
             .as_str()
-            .filter(|code| code_within_bounds(code))
+            .filter(|code| code_within_bounds(code) && !is_general(code))
             .ok_or_else(|| invalid("구조화 저장: 서식 코드는 한도 안의 문자열이어야 합니다."))?;
+        if !seen.insert(code) {
+            return Err(invalid("구조화 저장: 'numFmts' 항목이 중복되었습니다."));
+        }
         ids.push(table.intern(code));
     }
     Ok((table, ids))
@@ -159,6 +163,7 @@ fn parse_columns(
         )));
     }
     let mut columns = BTreeMap::new();
+    let mut seen_cols: HashSet<u32> = HashSet::with_capacity(items.len());
     for item in items {
         budget.take(1)?;
         let obj = as_object(item, "columns")?;
@@ -174,7 +179,11 @@ fn parse_columns(
                     "구조화 저장: 'widthPx'는 {MIN_COLUMN_PX}~{MAX_COLUMN_PX} 정수여야 합니다."
                 ))
             })?;
-        columns.insert(index as u32 - 1, width as u32);
+        let col = index as u32 - 1;
+        if !seen_cols.insert(col) {
+            return Err(invalid("구조화 저장: 열 항목의 'index'가 중복되었습니다."));
+        }
+        columns.insert(col, width as u32);
     }
     Ok(columns)
 }
@@ -209,6 +218,7 @@ pub(super) fn parse_sheets(
             )));
         }
         let mut cells: BTreeMap<(u32, u32), String> = BTreeMap::new();
+        let mut seen_cells: HashSet<(u32, u32)> = HashSet::new();
         let mut styling = SheetStyling {
             default_font: default_font.cloned(),
             cell_styles: std::sync::Arc::clone(cell_styles),
@@ -231,6 +241,11 @@ pub(super) fn parse_sheets(
                 let coord = PackedCellCoordinate::parse_a1(a1.trim())
                     .map_err(|_| invalid(format!("구조화 저장: 잘못된 셀 주소 '{a1}'")))?;
                 let key = (coord.row(), coord.col());
+                if !seen_cells.insert(key) {
+                    return Err(invalid(format!(
+                        "구조화 저장: 셀 주소 '{a1}'이 중복됩니다."
+                    )));
+                }
                 if let Some(style_v) = field(cell, "style") {
                     let style_obj = as_object(style_v, "style")?;
                     let mut style =

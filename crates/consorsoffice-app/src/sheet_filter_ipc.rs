@@ -29,7 +29,9 @@ use consorsoffice_sheet::filter::{
     value_list, CellAux, ColumnText, DateTree, RowBits, FIRST_DAY_SERIAL, LAST_DAY_SERIAL,
     NO_COLOR,
 };
-use consorsoffice_sheet::{code_shows_date, compile_for_page, format_typed_cell_value};
+use consorsoffice_sheet::{
+    code_shows_date, compile_for_page, format_typed_cell_value, general_display,
+};
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -95,7 +97,7 @@ fn apply_formats(
             return Err(invalid("fmt"));
         }
         if !code_within_bounds(code) {
-            continue;
+            return Err(invalid("fmt"));
         }
         let compiled = compile_for_page(code);
         for (i, text) in texts.iter_mut().enumerate().take(last + 1).skip(first) {
@@ -448,7 +450,16 @@ fn open_columns(
         }
         if reads_shown_text(&columns[at].criteria) {
             let shown = code.and_then(|code| format_typed_cell_value(code, raw, kind));
-            column.texts[offset] = shown.map_or_else(|| raw.clone(), |s| s.text);
+            column.texts[offset] = shown.map_or_else(
+                || {
+                    if code.is_some() && kind == consorsoffice_formats::CellValueKind::Number {
+                        general_display(raw).into_owned()
+                    } else {
+                        raw.clone()
+                    }
+                },
+                |s| s.text,
+            );
         }
     }
     // A colour condition is judged against the colours of the cells themselves, blank ones too (PD-227). A

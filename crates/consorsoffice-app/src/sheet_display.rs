@@ -65,6 +65,8 @@ pub(crate) fn show_cells(
             || CellValueKind::infer(text),
             |s| s.cell_kind(*row, *col, text),
         );
+        let has_num_fmt =
+            styling.is_some_and(|s| s.cells.get(&at).is_some_and(|style| style.num_fmt != 0));
         let formatted = styling
             .and_then(|s| memo.compiled(s, at))
             .and_then(|fmt| fmt.format_typed(text, kind));
@@ -82,7 +84,7 @@ pub(crate) fn show_cells(
                 *text = cell.text;
             }
             Some(cell) => *text = cell.flat(),
-            None if mode != Show::Values && kind == CellValueKind::Number => {
+            None if kind == CellValueKind::Number && (mode != Show::Values || has_num_fmt) => {
                 if let Cow::Owned(general) = general_display(text) {
                     *text = general;
                 }
@@ -155,6 +157,43 @@ mod tests {
         }
         assert_eq!(a, b);
         assert_eq!(shown_a.len(), 120);
+    }
+
+    #[test]
+    fn values_mode_uses_the_general_display_for_a_formatted_cell_that_fails() {
+        let mut styling = SheetStyling {
+            num_fmts: Arc::new(vec!["yyyy-mm-dd".to_string(), String::new()]),
+            ..SheetStyling::default()
+        };
+        styling.cells.insert(
+            (0, 0),
+            CellStyle {
+                num_fmt: CUSTOM_BASE,
+                ..CellStyle::default()
+            },
+        );
+        styling.cells.insert(
+            (1, 0),
+            CellStyle {
+                num_fmt: CUSTOM_BASE + 1,
+                ..CellStyle::default()
+            },
+        );
+        let mut cells = vec![
+            (0u32, 0u32, "-0.30000000000000004".to_string()),
+            (1, 0, "0.30000000000000004".to_string()),
+            (2, 0, "0.30000000000000004".to_string()),
+        ];
+        show_cells(&mut cells, Some(&styling), Show::Values);
+        assert_eq!(cells[0].2, "-0.3");
+        assert_eq!(
+            cells[1].2, "0.3",
+            "an empty format is General, never a blank cell"
+        );
+        assert_eq!(
+            cells[2].2, "0.30000000000000004",
+            "an unformatted cell keeps its stored text"
+        );
     }
 
     #[test]

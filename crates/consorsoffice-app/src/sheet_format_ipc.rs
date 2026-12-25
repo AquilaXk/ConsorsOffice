@@ -12,7 +12,7 @@
 
 use crate::ConsorsOfficeIpcRouter;
 use consorsoffice_formats::{
-    code_within_bounds, CellValueKind, ConsorsOfficeError, StrictJsonValue,
+    code_within_bounds, is_general, CellValueKind, ConsorsOfficeError, StrictJsonValue,
 };
 use consorsoffice_sheet::format_typed_cell_value;
 use std::fmt::Write;
@@ -37,7 +37,13 @@ fn render_item(
     values: &[StrictJsonValue],
     text_only: bool,
 ) -> Result<(), ConsorsOfficeError> {
-    if !code_within_bounds(code) {
+    for value in values {
+        value
+            .as_str()
+            .ok_or_else(|| invalid("서식 'values' 항목은 문자열이어야 합니다."))?;
+    }
+    let general = code.is_empty() || is_general(code);
+    if !general && !code_within_bounds(code) {
         out.push_str("{\"bad\":true}");
         return Ok(());
     }
@@ -51,7 +57,7 @@ fn render_item(
         let raw = value
             .as_str()
             .ok_or_else(|| invalid("서식 'values' 항목은 문자열이어야 합니다."))?;
-        let shown = (raw.len() <= MAX_VALUE_BYTES)
+        let shown = (!general && raw.len() <= MAX_VALUE_BYTES)
             .then(|| {
                 let kind = if text_only {
                     CellValueKind::Text
@@ -112,10 +118,11 @@ impl ConsorsOfficeIpcRouter {
                 .as_object()
                 .ok_or_else(|| invalid("서식 항목은 객체여야 합니다."))?;
             let code = Self::optional_json_str(fields, "code")?.unwrap_or("");
-            let text_only = matches!(
-                StrictJsonValue::get_field(fields, "textOnly"),
-                Some(StrictJsonValue::Bool(true))
-            );
+            let text_only = match StrictJsonValue::get_field(fields, "textOnly") {
+                None | Some(StrictJsonValue::Null) => false,
+                Some(StrictJsonValue::Bool(flag)) => *flag,
+                Some(_) => return Err(invalid("서식 'textOnly' 필드는 true/false여야 합니다.")),
+            };
             let values = StrictJsonValue::get_field(fields, "values")
                 .and_then(StrictJsonValue::as_array)
                 .ok_or_else(|| invalid("서식 'values' 필드는 배열이어야 합니다."))?;
@@ -214,6 +221,40 @@ mod tests {
         ))
         .is_err());
         assert!(call(r#"{"sessionAction":"format","items":[{"code":"0","values":[1]}]}"#).is_err());
+    }
+
+    #[test]
+    fn empty_and_general_codes_keep_the_general_display() {
+        let answer = call(
+            r#"{"sessionAction":"format","items":[{"code":"","values":["123","abc"]},{"code":"General","values":["123"]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            answer,
+            r#"{"items":[{"t":[null,null],"c":{}},{"t":[null],"c":{}}]}"#
+        );
+        let err =
+            call(r#"{"sessionAction":"format","items":[{"code":"0","values":[1]}]}"#).unwrap_err();
+        assert!(matches!(
+            err,
+            consorsoffice_formats::ConsorsOfficeError::InvalidArgument(_)
+        ));
+    }
+
+    #[test]
+    fn malformed_item_fields_are_refused_before_any_rendering() {
+        for body in [
+            r#"{"sessionAction":"format","items":[{"code":"0","textOnly":"yes","values":["1"]}]}"#,
+            r#"{"sessionAction":"format","items":[{"code":"0;0;0;0;0","values":[1]}]}"#,
+            r#"{"sessionAction":"format","items":[{"code":1,"values":["1"]}]}"#,
+            r#"{"sessionAction":"format","items":[{"code":"0","values":"1"}]}"#,
+        ] {
+            let err = call(body).expect_err(body);
+            assert!(matches!(
+                err,
+                consorsoffice_formats::ConsorsOfficeError::InvalidArgument(_)
+            ));
+        }
     }
 
     #[test]

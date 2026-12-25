@@ -5,13 +5,20 @@
 
   const MAX_DECIMALS = 30;
   const MAX_CODE_BYTES = 255;
+  const MAX_CODE_SECTIONS = 4;
   const MAX_CODES = 512;
+  const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/;
   const DEFAULT_CURRENCY = "₩";
   const CURRENCY_SYMBOLS = ["₩", "$", "¥", "€", "£", "₽", "₫", "NT$", "HK$", "R$", "Rp", "zł", "﷼"];
 
   const isDefaultFormat = (code) => !code || String(code).trim().toLowerCase() === "general";
   const isTextFormat = (code) => String(code || "").trim() === "@";
-  const getDecimalString = (length) => "0".repeat(Math.min(Math.max(0, Number(length) || 0), MAX_DECIMALS));
+  const decimalCount = (value) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_DECIMALS ? value : null;
+  const getDecimalString = (length) => {
+    const n = typeof length === "number" && Number.isFinite(length) ? Math.trunc(length) : 0;
+    return "0".repeat(Math.min(Math.max(0, n), MAX_DECIMALS));
+  };
 
   // Tokenizes a format string into sections (split on unquoted/unbracketed `;`) where each
   // token is `{ lit: boolean, text: string }` (`"..."`, `[...]`, `\x` are literal; unquoted syntax is not).
@@ -63,7 +70,7 @@
   }
 
   function rewriteSectionDecimals(tokens, decimalLength) {
-    const n = Math.min(Math.max(0, Number(decimalLength) || 0), MAX_DECIMALS);
+    const n = Math.min(Math.max(0, typeof decimalLength === "number" && Number.isFinite(decimalLength) ? Math.trunc(decimalLength) : 0), MAX_DECIMALS);
     const tail = (n > 0 ? "." : "") + getDecimalString(n);
     const hasDot = tokens.some((tok) => !tok.lit && tok.text.includes("."));
     let out = "";
@@ -91,15 +98,19 @@
   }
 
   function setPatternDecimal(patterns, decimalLength) {
+    if (typeof patterns !== "string") return "";
+    const n = decimalCount(decimalLength);
+    if (n === null) return patterns;
     const sections = splitSectionTokens(patterns);
     const out = new Array(sections.length);
     for (let i = 0; i < sections.length; i += 1) {
-      out[i] = rewriteSectionDecimals(sections[i], decimalLength);
+      out[i] = rewriteSectionDecimals(sections[i], n);
     }
     return out.join(";");
   }
 
   function isPatternHasDecimal(pattern) {
+    if (typeof pattern !== "string") return false;
     const sections = splitSectionTokens(pattern);
     for (let s = 0; s < sections.length; s += 1) {
       for (let i = 0; i < sections[s].length; i += 1) {
@@ -111,7 +122,7 @@
   }
 
   function decimalsOf(pattern, fallback = 0) {
-    if (!pattern) return fallback;
+    if (typeof pattern !== "string" || !pattern) return fallback;
     const first = splitSectionTokens(pattern)[0];
     let syntax = "";
     for (let i = 0; i < first.length; i += 1) {
@@ -136,33 +147,43 @@
   const DECIMAL_KINDS = new Set(["number", "currency", "accounting", "percent", "scientific", "custom"]);
 
   function planDecimalChange(cells, delta) {
+    if (!Array.isArray(cells)) return [];
+    if (!Number.isInteger(delta) || Math.abs(delta) > MAX_DECIMALS) return cells.map(() => undefined);
+    const validCell = (cell) => cell && typeof cell === "object" && typeof cell.code === "string" && typeof cell.raw === "string";
     let maxDecimals = 0;
-    for (const { code, raw } of cells) {
+    for (const cell of cells) {
+      if (!validCell(cell)) continue;
+      const { code, raw } = cell;
       if (!isDefaultFormat(code)) {
         if (DECIMAL_KINDS.has(patternKind(code))) maxDecimals = Math.max(maxDecimals, decimalsOf(code));
       } else if (isScientificText(raw)) {
         maxDecimals = Math.max(maxDecimals, decimalsOf(scientificFormat(raw)));
       } else if (!maxDecimals && isNumberText(raw)) {
         const m = /\.(\d*)$/.exec(String(raw).trim());
-        if (m && m[1].length) maxDecimals = Math.max(maxDecimals, m[1].length);
+        if (m && m[1].length && m[1].length <= MAX_DECIMALS) maxDecimals = Math.max(maxDecimals, m[1].length);
       }
     }
     const decimals = maxDecimals + delta;
-    const fallback = setPatternDecimal(`0${decimals > 0 ? ".0" : delta > 0 ? "" : "."}`, decimals);
-    return cells.map(({ code, raw }) => {
+    const target = Math.min(Math.max(0, decimals), MAX_DECIMALS);
+    const fallback = setPatternDecimal(decimals > 0 ? "0.0" : "0.", target);
+    return cells.map((cell) => {
+      if (!validCell(cell)) return undefined;
+      const { code, raw } = cell;
       if (isDefaultFormat(code)) {
         if (!isNumberText(raw)) return undefined;
-        return isScientificText(raw) ? setPatternDecimal(scientificFormat(raw), decimals) : fallback;
+        return isScientificText(raw) ? setPatternDecimal(scientificFormat(raw), target) : fallback;
       }
       if (!DECIMAL_KINDS.has(patternKind(code))) return undefined;
-      const next = setPatternDecimal(code, decimalsOf(code) + delta);
+      const nextTarget = Math.min(Math.max(0, decimalsOf(code) + delta), MAX_DECIMALS);
+      const next = setPatternDecimal(code, nextTarget);
       return next === code ? undefined : next;
     });
   }
 
   function currencyFormat(symbol = DEFAULT_CURRENCY, digits = symbol === DEFAULT_CURRENCY ? 0 : 2) {
-    const n = Math.min(Math.max(0, digits), MAX_DECIMALS);
-    const decimal = n > 0 ? "." + "0".repeat(n) : "";
+    if (typeof symbol !== "string" || !CURRENCY_SYMBOLS.includes(symbol)) return "";
+    if (!Number.isInteger(digits) || digits < 0 || digits > MAX_DECIMALS) return "";
+    const decimal = digits > 0 ? "." + "0".repeat(digits) : "";
     return `"${symbol}"#,##0${decimal}_);[Red]("${symbol}"#,##0${decimal})`;
   }
 
@@ -223,8 +244,11 @@
     { id: "red-paren", label: "(1,234.00) (빨강)" },
   ]);
 
+  const NEGATIVE_IDS = new Set(NEGATIVES.map((n) => n.id));
   function withNegative(body, negative) {
     switch (negative) {
+      case "minus":
+        return body;
       case "red-minus":
         return `${body}_);[Red]-${body}`;
       case "paren":
@@ -232,40 +256,56 @@
       case "red-paren":
         return `${body}_);[Red](${body})`;
       default:
-        return body;
+        return null;
     }
   }
 
   function digitsBody(decimals, thousands) {
-    const n = Math.min(Math.max(0, decimals | 0), MAX_DECIMALS);
-    return (thousands ? "#,##0" : "0") + (n > 0 ? "." + "0".repeat(n) : "");
+    if (decimalCount(decimals) === null) return null;
+    return (thousands ? "#,##0" : "0") + (decimals > 0 ? "." + "0".repeat(decimals) : "");
   }
 
   function buildCode(kind, fields) {
-    const f = { decimals: 2, thousands: true, symbol: DEFAULT_CURRENCY, negative: "minus", code: "", ...fields };
+    if (fields !== undefined && fields !== null && (typeof fields !== "object" || Array.isArray(fields))) return "";
+    const src = fields || {};
+    const get = (key, fallback) => (Object.hasOwn(src, key) ? src[key] : fallback);
+    const decimals = get("decimals", 2);
+    const thousands = get("thousands", true);
+    const symbol = get("symbol", DEFAULT_CURRENCY);
+    const negative = get("negative", "minus");
+    const code = get("code", "");
+    if (typeof thousands !== "boolean" || decimalCount(decimals) === null) return "";
+    if (kind !== "general" && kind !== "text" && kind !== "percent" && kind !== "scientific" && !NEGATIVE_IDS.has(negative)) return "";
     switch (kind) {
       case "general":
         return "";
       case "text":
         return "@";
-      case "number":
-        return withNegative(digitsBody(f.decimals, f.thousands), f.negative);
+      case "number": {
+        const body = digitsBody(decimals, thousands);
+        return body === null ? "" : withNegative(body, negative) || "";
+      }
       case "currency":
-        return withNegative(`"${f.symbol}"${digitsBody(f.decimals, true)}`, f.negative);
+        if (typeof symbol !== "string" || !CURRENCY_SYMBOLS.includes(symbol)) return "";
+        return withNegative(`"${symbol}"${digitsBody(decimals, true)}`, negative) || "";
       case "accounting":
-        return `"${f.symbol}" ${digitsBody(f.decimals, true)}_);[Red]("${f.symbol}"${digitsBody(f.decimals, true)})`;
+        if (typeof symbol !== "string" || !CURRENCY_SYMBOLS.includes(symbol)) return "";
+        return `"${symbol}" ${digitsBody(decimals, true)}_);[Red]("${symbol}"${digitsBody(decimals, true)})`;
       case "percent":
-        return digitsBody(f.decimals, false) + "%";
+        return digitsBody(decimals, false) + "%";
       case "scientific":
-        return digitsBody(f.decimals, false) + "E+00";
+        return digitsBody(decimals, false) + "E+00";
+      case "custom":
+        return typeof code === "string" ? code : "";
       default:
-        return String(f.code || "");
+        return "";
     }
   }
 
   // Classifies an OOXML number format code by inspecting unquoted syntax tokens in its primary section.
   function patternKind(code) {
-    const c = String(code || "");
+    if (typeof code !== "string") return "general";
+    const c = code;
     if (isDefaultFormat(c)) return "general";
     if (isTextFormat(c)) return "text";
     if (SPECIAL_SET.has(c)) return "special";
@@ -291,21 +331,46 @@
   }
 
   function fitNumber(text, width, measure) {
+    if (typeof text !== "string") return "";
+    if (typeof measure !== "function" || !Number.isFinite(width)) return text;
     if (measure(text) <= width) return text;
     const mark = measure("#");
     return "#".repeat(Math.max(1, mark > 0 ? Math.floor(width / mark) : 1));
   }
 
-  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const utf8Length = (text) => {
+    let bytes = 0;
+    for (const ch of text) {
+      const cp = ch.codePointAt(0);
+      bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    }
+    return bytes;
+  };
   const codeWithinBounds = (code) => {
-    const text = String(code);
-    const byteLength = UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : text.length * 3;
-    return byteLength <= MAX_CODE_BYTES && !/[\u0000-\u001f]/.test(code);
+    if (typeof code !== "string" || code.length === 0) return false;
+    if (utf8Length(code) > MAX_CODE_BYTES || CONTROL_CHARS_RE.test(code)) return false;
+    let sections = 1;
+    let quoted = false;
+    let escaped = false;
+    for (const ch of code) {
+      if (escaped) {
+        escaped = false;
+      } else if (!quoted && (ch === "\\" || ch === "_" || ch === "*")) {
+        escaped = true;
+      } else if (ch === '"') {
+        quoted = !quoted;
+      } else if (ch === ";" && !quoted) {
+        sections += 1;
+        if (sections > MAX_CODE_SECTIONS) return false;
+      }
+    }
+    return sections <= MAX_CODE_SECTIONS;
   };
 
   host.__CONSORSOFFICE_SHEET_NUMFMT__ = Object.freeze({
     MAX_DECIMALS,
     MAX_CODE_BYTES,
+    MAX_CODE_SECTIONS,
     MAX_CODES,
     DEFAULT_CURRENCY,
     CURRENCY_SYMBOLS,

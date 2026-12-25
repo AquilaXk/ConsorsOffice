@@ -334,6 +334,31 @@ mod number_formats {
             many.join(",")
         );
         assert!(save(&too_many, "xlsx").is_err());
+        for (why, sheet) in [
+            (
+                "duplicate code",
+                r#"{"name":"a","numFmts":["0","0"],"cells":[]}"#,
+            ),
+            ("empty code", r#"{"name":"a","numFmts":[""],"cells":[]}"#),
+            (
+                "general code",
+                r#"{"name":"a","numFmts":["General"],"cells":[]}"#,
+            ),
+            (
+                "zero nf",
+                r#"{"name":"a","numFmts":["0"],"cells":[{"ref":"A1","raw":"1","style":{"nf":0}}]}"#,
+            ),
+            (
+                "duplicate cell ref",
+                r#"{"name":"a","cells":[{"ref":"A1","raw":"1"},{"ref":"a1","raw":"2"}]}"#,
+            ),
+            (
+                "duplicate column",
+                r#"{"name":"a","cells":[],"columns":[{"index":1,"widthPx":80},{"index":1,"widthPx":120}]}"#,
+            ),
+        ] {
+            assert!(save(sheet, "xlsx").is_err(), "{why}");
+        }
     }
 }
 

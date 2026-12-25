@@ -428,7 +428,10 @@ pub(crate) fn parse_automatic_styles_with_named(
             }
         }
     }
-    (styles.num_fmts, styles.num_fmts_rejected) = num_fmts.finish();
+    let (codes, rejected) = num_fmts.finish();
+    let named_rejected = named.map_or(0, |ns| ns.num_fmts_rejected);
+    styles.num_fmts = codes;
+    styles.num_fmts_rejected = rejected.saturating_add(named_rejected);
     (styles.fonts, styles.fonts_rejected) = font_table.finish();
     styles
 }

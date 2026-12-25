@@ -5064,7 +5064,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-page-setup-dialog[data-ps-flavor="doc"] .doc-ps-dir-option { position: absolute; height: var(--page-setup-dir-height); margin: 0; padding: 0; }
 #doc-ps-dir-horizontal-label { left: 111.5px; top: 228px; width: 63px; }
 #doc-ps-dir-vertical-label { left: 111.5px; top: 252px; width: 63px; }
-#doc-page-setup-dialog[data-ps-flavor="doc"] #doc-ps-cols-row { left: 32px; top: 274px; width: 194px; }
+#doc-page-setup-dialog[data-ps-flavor="doc"] #doc-ps-cols-row { left: 32px; top: 274px; width: 195px; }
 #doc-page-setup-dialog[data-ps-flavor="doc"] #doc-ps-cols-row .dialog-label { left: 0; top: 4px; width: 73.5px; }
 #doc-page-setup-dialog[data-ps-flavor="doc"] #doc-ps-cols-row .eo-stepper { left: 79.5px; top: 0; width: var(--control-width-sm); }
 #doc-page-setup-dialog[data-ps-flavor="doc"] #doc-ps-binding-word .dialog-row { left: 267px; top: 278px; width: 218px; }

@@ -61,15 +61,15 @@ test("the three DOC dialogs carry the measured reference dimensions and geometry
   assert.match(shell, /#doc-tabs-dialog\s*\{\s*width:\s*min\(var\(--modal-doc-tabs-dialog-width\)/);
   assert.match(shell, /#doc-paragraph-dialog \.dialog-tabs \{ display: none; \}/);
   assert.ok(/\.eo-stepper > input\[type="number"\]\.eo-stepper-input\.eo-stepper-input \{[^}]*text-align:\s*right;[^}]*font-variant-numeric:\s*tabular-nums;/.test(shell), "shared stepper number boxes align right with tabular digits");
-  assert.ok(/#doc-paragraph-dialog #doc-paragraph-linevalue\.eo-stepper-input \{[^}]*text-align:\s*right;[^}]*font-variant-numeric:\s*tabular-nums;/.test(shell), "paragraph line value text box aligns right with tabular digits");
-  assert.ok(/#doc-tabs-dialog #doc-tab-pos \{[^}]*text-align:\s*right;[^}]*font-variant-numeric:\s*tabular-nums;/.test(shell), "tab position aligns right with tabular digits");
+  assert.ok(/#doc-paragraph-dialog #doc-paragraph-linevalue\.eo-stepper-input\.eo-stepper-input \{[^}]*text-align:\s*left;[^}]*font-variant-numeric:\s*tabular-nums;/.test(shell), "PD-953 paragraph line value uses the left value+unit form with tabular digits");
+  assert.ok(/#doc-tabs-dialog #doc-tab-pos \{ padding: 0 var\(--modal-doc-field-inset\); text-align: left; \}/.test(shell), "PD-953 tab position starts at the shared field inset, left aligned");
   assert.equal(shell.includes("#doc-font-pane-advanced .dialog-unit { display: none; }"), false, "font advanced pt units stay inside the value boxes");
   assert.equal(/id="doc-paragraph-left"[^>]*data-unit-inside/.test(html), false, "no per-screen unit-inside flag on paragraph fields");
   assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-align"\] \{ left: 34px; top: 54px; width: calc\(266px - 34px - var\(--label-control-gap\)\); \}/, "paragraph align label right-aligns to the icon group with the shared gap token");
   assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-outline"\] \{ left: 34px; top: 82px; width: calc\(266px - 34px - var\(--label-control-gap\)\); \}/, "paragraph outline label right-aligns to the combo with the shared gap token");
   assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-left"\] \{ left: 33px; top: 144px; width: calc\(114px - 33px - var\(--label-control-gap\)\); \}/, "paragraph field labels right-align to their controls with the shared gap token");
   assert.match(shell, /#doc-paragraph-dialog #doc-para-pane-spacing > \.dialog-label \{[^}]*text-align: right;/);
-  assert.match(shell, /#doc-font-dialog \.has-unit > input\.eo-stepper-input,[\s\S]*?border-inline-end: 0;/, "unit fields share one border with their value box");
+  assert.match(shell, /#doc-font-dialog \.eo-stepper\.eo-stepper,[\s\S]*?border: var\(--control-border-width\) solid var\(--color-border-input\);/, "PD-953 doc stepper fields use one shared bordered box");
 });
 
 test("글꼴 has the reference two tabs, label order, effect switches, preview and cancel→confirm footer", async () => {

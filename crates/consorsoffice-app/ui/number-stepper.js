@@ -1,10 +1,10 @@
 (function (host) {
   "use strict";
 
-  // Clean-room numeric spin-button field wrapper (PD-377, PD-475): wraps `<input type="number">`
-  // inside `.eo-stepper` with an end-aligned stacked up/down button column (`.eo-stepper-buttons`),
-  // replacing inconsistent browser spin controls while keeping native arrow keys, `min`/`max`
-  // clamping, decimal-safe stepping, disabled synchronization, and `input`/`change` events.
+  // Clean-room numeric spin-button field wrapper (PD-377, PD-475, PD-953 screen form until 946 joins):
+  // wraps `<input type="number">` inside `.eo-stepper` with a stacked up/down button column
+  // (`.eo-stepper-buttons`), replacing inconsistent browser spin controls while keeping native arrow keys,
+  // `min`/`max` clamping, decimal-safe stepping, disabled synchronization, and `input`/`change` events.
 
   const ENHANCED = new WeakSet();
   const STEP_BUTTONS = Object.freeze([
@@ -104,6 +104,54 @@
     return index >= 0 ? siblings[index + 1] ?? null : null;
   }
 
+  // PD-953 (replace with the shared 946 helper when it merges): WebKit sizes the numeric text with CSS
+  // `field-sizing: content`; older engines fall back to a canvas-measured inline width that follows every value
+  // assignment, so the unit stays glued to the value at the left of the box.
+  function makeWidthSync(document) {
+    const view = document.defaultView;
+    if (view?.CSS?.supports?.("field-sizing", "content")) return null;
+    let ctx = null;
+    try {
+      ctx = document.createElement("canvas").getContext?.("2d") ?? null;
+    } catch {
+      ctx = null;
+    }
+    if (!ctx) return null;
+    return (input) => {
+      const style = view?.getComputedStyle?.(input);
+      if (!style) return;
+      const font = style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      ctx.font = font;
+      const measured = ctx.measureText(input.value || input.placeholder || "0").width;
+      if (!Number.isFinite(measured)) return;
+      input.style.width = `${Math.ceil(measured * 2) / 2 + 1}px`;
+    };
+  }
+
+  function bindValueSync(input, sync) {
+    let proto = Object.getPrototypeOf(input);
+    let desc = null;
+    while (proto && !desc) {
+      desc = Object.getOwnPropertyDescriptor(proto, "value");
+      proto = Object.getPrototypeOf(proto);
+    }
+    if (!desc?.get || !desc?.set) return;
+    try {
+      Object.defineProperty(input, "value", {
+        configurable: true,
+        get() {
+          return desc.get.call(this);
+        },
+        set(next) {
+          desc.set.call(this, next);
+          sync();
+        },
+      });
+    } catch {
+      /* an engine that refuses the own accessor still keeps the event listeners below */
+    }
+  }
+
   function wrapNumberInput(document, input) {
     if (ENHANCED.has(input) || input.closest?.(".eo-stepper") || input.dataset?.nativeNumber === "true") return;
     ENHANCED.add(input);
@@ -136,6 +184,22 @@
       return btn;
     });
     frame.appendChild(column);
+
+    const syncWidth = makeWidthSync(document);
+    if (syncWidth) {
+      bindValueSync(input, () => syncWidth(input));
+      input.addEventListener("input", () => syncWidth(input));
+      input.addEventListener("change", () => syncWidth(input));
+      syncWidth(input);
+      document.fonts?.ready?.then?.(() => syncWidth(input)).catch?.(() => {});
+    }
+    frame.addEventListener("mousedown", (ev) => {
+      const target = ev.target;
+      if (target === frame || target?.classList?.contains("dialog-unit")) {
+        ev.preventDefault?.();
+        input.focus?.();
+      }
+    });
 
     const syncDisabled = () => {
       const off = Boolean(input.disabled);

@@ -538,10 +538,17 @@ export function stepperGeometryViolations(css, file = "", tokensCss = "", { requ
       }
     }
   }
-  // Screen-specific selectors must not redraw the stepper box, divider or glyphs.
+  // Screen-specific selectors must not redraw the stepper box, divider or glyphs. PD-953 temporarily lets the
+  // modal-doc-12 dialogs carry the 946 one-box form ahead of its merge; remove this scope with that block.
+  const PD953_SCREEN = /^#doc-(?:font|paragraph|tabs)-dialog(?:[\s.>:]|$)/;
+  const isPD953Screen = (selector) => {
+    const parts = selector.split(",").map((part) => part.trim()).filter(Boolean);
+    return parts.length > 0 && parts.every((part) => PD953_SCREEN.test(part));
+  };
   const OVERRIDE_PROPS = /^(?:border(?:-.+)?|border-radius|background(?:-.+)?|box-shadow|mask(?:-.+)?|-webkit-mask(?:-.+)?|margin-inline-start)$/;
   for (const { selector, declarations } of rules) {
     if (!/^#/.test(selector.trim())) continue;
+    if (isPD953Screen(selector.trim())) continue;
     if (!/\.(?:eo-stepper(?:-buttons|-button)?|sb-stepper-col|sb-step-btn|hwp-stepper|hwp-step(?:-up|-down)?)(?![\w-])/.test(selector)) continue;
     if (/\.eo-stepper-input(?![-\w])/.test(selector) && !/\.eo-stepper(?:-buttons|-button)?(?![-\w])|::/.test(selector)) continue;
     for (const [name] of declarations) if (OVERRIDE_PROPS.test(name)) note(selector, name, "screen-specific stepper appearance override");

@@ -115,6 +115,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 스텝퍼 채움 바탕 | `--stepper-fill-bg` `--stepper-fill-bg-hover` `--stepper-fill-bg-disabled` | #ebebeb / #e0e0e0 / #ebebeb | 기본 #ebebeb / 호버 #e0e0e0 / 비활성 #ebebeb, 다크 모드 값은 `tokens.css`의 어두운 테마 토큰 | rgb(235, 235, 235) / rgb(224, 224, 224) / rgb(235, 235, 235) |
 | 스텝퍼 글리프 색 | `--stepper-glyph-color` | #767676 | 비활성 창 기준 라이트 #767676, 다크 모드 값은 `tokens.css`의 어두운 테마 토큰 | rgb(118, 118, 118) |
 | 스텝퍼 칸 간격·구분선 | (별도 상자, 1px 가운데 구분선) | 8px 간격, 1px 구분선 | 입력 상자 오른쪽 8px 뒤 별도 스테퍼 상자, 단추 두 칸은 정확히 12px씩이고 가로 구분선은 상자 세로 가운데(y12)에 1px | 입력 8px 옆, 단추 칸 12px, 구분선 1px |
+| modal-doc-12 단위·스테퍼 임시 양식 | `--modal-doc-stepper-width` `--modal-doc-stepper-glyph-width` `--modal-doc-stepper-glyph-height` `--modal-doc-field-inset` | 16px / 6px / 3.5px / 9px | 글꼴·단락·탭 대화상자가 946 합류 전까지 화면 규칙으로 쓰는 한 상자 양식: 값·단위 왼쪽(공통 인셋 `--control-padding-x` 9px), 쉐브론은 별도 상자·구분선 없이 상자 안 오른쪽 끝 16px 칸에 6×3.5px | 16px / 6px / 3.5px / 9px |
 | 체크·라디오 상자 | `--checkbox-size` | 12px | 정사각/원형 지시기 크기 | 12px |
 | 체크·라디오 테두리 | `--checkbox-border-width` | 2px | 외곽선 두께 | 2px |
 | 체크 상자 모서리 | `--checkbox-radius` | 2px | 체크 상자 모서리(라디오는 50%) | 2px |
@@ -196,6 +197,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 - 숫자 칸 값은 오른쪽 정렬과 `tabular-nums`를 씁니다.
 - 스테퍼는 입력 상자와 분리된 20×24 상자(`--stepper-width`, `--stepper-radius`, `--stepper-fill-bg`)에 12px 단추 두 개를 쌓고 가운데 1px 구분선(`--stepper-divider-width`, `--stepper-divider-color`)을 둡니다. 글리프는 위·아래 `--stepper-up-mask`·`--stepper-down-mask`의 12×7px 쉐브론(`--stepper-glyph-width`·`--stepper-glyph-height`)을 각 단추 중심(10,6)·(10,18)에 둡니다. 선형 쉐브론 마스크(`--chevron-*`)나 찌그러진 mask-size·회전을 쓰지 않습니다.
 - 단위(mm/pt/cm/%/° 등)는 숫자 입력 박스 안, 스테퍼 단추는 박스 옆입니다. `number-stepper.js`가 숫자 칸 바로 뒤의 `.dialog-unit`(페이지 인스펙터의 `.pages-insp-unit.dialog-unit` 포함)을 항상 `.eo-stepper` 안으로 넣으므로 화면별 `data-unit-inside` 플래그나 바깥 단위 배치는 쓰지 않습니다. 공유 크기 묶음(`.sb-size-group`)과 한글 확대/축소 상자(`.hwp-zoom-box`)의 단위는 그 묶음 테두리 안에 있습니다.
+- **PD-953(임시)**: modal-doc-12의 글꼴·단락·탭 대화상자는 946 통일 커밋 합류 전까지 화면 규칙(`shell.css` PD-953 블록)으로 한 상자 단위·스테퍼 양식을 먼저 쓴다. 값과 단위는 상자 왼쪽 공통 인셋(`--control-padding-x` 9px, 952 인셋 토큰 통일 때 재측정)에 붙고, 위·아래 쉐브론은 별도 상자·구분선 없이 상자 안 오른쪽 끝 `--modal-doc-stepper-width` 16px 칸에 `--modal-doc-stepper-glyph-width` 6px × `--modal-doc-stepper-glyph-height` 3.5px로 놓인다. 946이 합류하면 이 블록과 `--modal-doc-field-inset`·`--modal-doc-stepper-*` 토큰을 지우고 공통 `.eo-stepper` 규칙과 `--stepper-*` 토큰으로 바꾼다.
 - 콤보·셀렉트·스테퍼·단위 입력 박스의 높이는 `--control-height-sm` 24px·`--control-height-md` 28px·`--control-height-lg` 32px 중 하나만 씁니다. 높이를 `auto`나 다른 px 값으로 덮어쓰지 않습니다.
 - 2줄 라벨 큰 단추(`.eo-ribbon-btn-multiline`·`.eo-home-btn-multiline`)는 74px 단추 높이와 80px 리본 높이를 유지하도록 아이콘 `--ribbon-btn-multiline-icon-size`(24px)와 라벨 줄높이 `--ribbon-btn-multiline-label-line-height`(12px)를 씁니다. 버튼 내용 높이 66px = 아이콘 24 + 라벨 위 간격 2 + 두 줄 24 + 캐럿 간격 2 + 캐럿 12에 2px 여유가 남아 캐럿이 버튼 안쪽에 들어오고 넘침은 0입니다. 홈 라벨은 `white-space: pre-line`으로 줄바꿈을 표시합니다.
 - 콤보 컨트롤의 오른쪽 끝 안쪽 여백은 `--picker-padding-end` 5.5px, 메뉴 하위 항목의 오른쪽 여백은 8px(`--space-4`)이며 하위 화살표는 세로 가운데의 고정 슬롯에 둡니다.

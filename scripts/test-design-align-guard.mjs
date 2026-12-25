@@ -175,15 +175,20 @@ test("select, combobox and color values stay left-aligned", () => {
   assert.deepEqual(bad, [], "select/combobox/color values must be left-aligned");
 });
 
-test("numeric inputs are right-aligned with tabular-nums", () => {
+test("numeric inputs are right-aligned with tabular-nums, except the PD-953 doc screens' left-aligned unit form", () => {
   const bad = [];
   const leftExceptions = new Set(["#doc-note-dialog .doc-nt-start > .eo-stepper-input.eo-stepper-input"]);
+  const pd953Screen = (selector) => {
+    const parts = selector.split(",").map((part) => part.trim()).filter(Boolean);
+    return parts.length > 0 && parts.every((part) => /^#doc-(?:font|paragraph|tabs)-dialog(?:[\s.>:]|$)/.test(part));
+  };
   for (const { file, rules } of allRules) {
     for (const rule of rules) {
       const align = rule.declarations.find(([name]) => name === "text-align");
       if (!align || !isNumericSelector(rule.selector)) continue;
       const numeric = rule.declarations.some(([name, value]) => name === "font-variant-numeric" && value.includes("tabular-nums"));
       if (leftExceptions.has(rule.selector.trim()) && align[1] === "left") { if (!numeric) bad.push(`${file}: ${rule.selector} (left exception without tabular-nums)`); continue; }
+      if (pd953Screen(rule.selector) && (align[1] === "left" || align[1] === "start")) { if (!numeric) bad.push(`${file}: ${rule.selector} (PD-953 left form without tabular-nums)`); continue; }
       if (align[1] !== "right" || !numeric) bad.push(`${file}: ${rule.selector} (text-align: ${align[1]}, tabular: ${numeric})`);
     }
   }
@@ -213,7 +218,7 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
-  assert.equal(selectorParts, 15, "dialog-unit rules converged to the common stepper, focus/hover/disabled and review-pane rules plus the hidden guard; the DOC font advanced unit is now shown in its box");
+  assert.equal(selectorParts, 24, "dialog-unit rules keep the common stepper, focus/hover/disabled and review-pane rules plus the PD-953 doc screen unit and disabled resets and the hidden guard");
   const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
   assert.ok(common, "the shared unit-in-box stepper rule exists");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width)");

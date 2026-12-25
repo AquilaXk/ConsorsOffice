@@ -962,6 +962,12 @@
   --modal-doc-font-adv-popup-width: 170px;
   --modal-doc-font-preview-height: 96px;
   --modal-doc-font-footer-gap: 14px;
+  /* PD-953: modal-doc-12 unit/stepper fields use the 946 one-box form ahead of its merge. The inset stays on
+     the shared --control-padding-x (9px) until the 952 inset token lands; remove these when 946/952 join. */
+  --modal-doc-field-inset: var(--control-padding-x);
+  --modal-doc-stepper-width: 16px;
+  --modal-doc-stepper-glyph-width: 6px;
+  --modal-doc-stepper-glyph-height: 3.5px;
   --modal-doc-para-dialog-width: 406px;
   --modal-doc-para-dialog-height: 488px;
   --modal-doc-para-pane-height: 456px;

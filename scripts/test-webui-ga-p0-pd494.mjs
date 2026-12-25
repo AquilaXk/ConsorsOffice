@@ -425,18 +425,18 @@ test("P0-3: #doc-paragraph-dialog roundtrips DOCX/ODT JSON fields and rejects ho
   assert.equal(h.document.getElementById("doc-paragraph-dialog").open, true, "out-of-range stays open");
   assert.match(h.document.getElementById("doc-paragraph-status").textContent, /범위/);
 
-  h.document.getElementById("doc-paragraph-left").value = "10";
+  h.document.getElementById("doc-paragraph-left").value = "1";
   h.document.getElementById("doc-paragraph-firstkind").value = "firstLine";
   h.document.getElementById("doc-paragraph-firstkind").dispatchEvent({ type: "change" });
-  h.document.getElementById("doc-paragraph-firstvalue").value = "14";
+  h.document.getElementById("doc-paragraph-firstvalue").value = "2";
   h.document.getElementById("doc-paragraph-widow").checked = true;
   h.document.getElementById("doc-paragraph-page-break").checked = true;
   h.userClick(h.document.getElementById("btn-doc-paragraph-apply"));
   await flushAsyncTurns(4);
 
   const [out] = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
-  assert.equal(out.leftIndentTwips, 200);
-  assert.equal(out.firstLineIndentTwips, 280);
+  assert.equal(out.leftIndentTwips, 567);
+  assert.equal(out.firstLineIndentTwips, 1134);
   assert.equal(out.widowControl, true);
   assert.equal(out.pageBreakBefore, true);
 

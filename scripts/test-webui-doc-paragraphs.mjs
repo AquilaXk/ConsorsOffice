@@ -532,11 +532,11 @@ test("PD-494 P0-3: #doc-paragraph-dialog has 2 tabs, uses sb-combo dialog-select
 
   h.userClick(tab1);
   h.document.getElementById("doc-paragraph-align").value = "center";
-  h.document.getElementById("doc-paragraph-left").value = "18";
-  h.document.getElementById("doc-paragraph-right").value = "12";
+  h.document.getElementById("doc-paragraph-left").value = "1";
+  h.document.getElementById("doc-paragraph-right").value = "0.5";
   h.document.getElementById("doc-paragraph-firstkind").value = "hanging";
   h.document.getElementById("doc-paragraph-firstkind").dispatchEvent({ type: "change" });
-  h.document.getElementById("doc-paragraph-firstvalue").value = "9";
+  h.document.getElementById("doc-paragraph-firstvalue").value = "0.5";
   h.document.getElementById("doc-paragraph-before").value = "6";
   h.document.getElementById("doc-paragraph-after").value = "10";
   h.document.getElementById("doc-paragraph-linekind").value = "oneHalf";
@@ -550,9 +550,9 @@ test("PD-494 P0-3: #doc-paragraph-dialog has 2 tabs, uses sb-combo dialog-select
 
   const [blk] = saved(h);
   assert.equal(blk.align, "center");
-  assert.equal(blk.leftIndentTwips, 360);
-  assert.equal(blk.rightIndentTwips, 240);
-  assert.equal(blk.firstLineIndentTwips, -180);
+  assert.equal(blk.leftIndentTwips, 567);
+  assert.equal(blk.rightIndentTwips, 283);
+  assert.equal(blk.firstLineIndentTwips, -283);
   assert.equal(blk.spaceBeforeTwips, 120);
   assert.equal(blk.spaceAfterTwips, 200);
   assert.equal(blk.lineSpacingPercent, 150);

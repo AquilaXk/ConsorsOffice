@@ -31,7 +31,7 @@ test("unverified 글꼴 dialog wording is pinned without inventing official word
   await openDialog(h);
   const labels = [...h.document.querySelectorAll("#doc-font-pane-font > label.dialog-label")].map((l) => l.textContent.trim());
   assert.deepEqual(labels, [
-    "영어 글꼴(F):", "한글 글꼴(T):", "크기(S):", "글꼴 색(C):", "밑줄 스타일(U):", "밑줄 색(I):", "강조점(·):",
+    "영어 글꼴:", "한글 글꼴:", "크기:", "글꼴 색:", "밑줄 스타일:", "밑줄 색:", "강조점:",
   ]);
   const style = byId(h, "doc-font-style");
   assert.deepEqual([...style.querySelectorAll("option")].map((o) => o.textContent), ["보통", "기울임꼴", "굵게", "굵게 기울임꼴"]);

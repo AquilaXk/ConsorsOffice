@@ -7,9 +7,12 @@
 
   const TWIPS_PER_PT = 20;
   const TWIPS_PER_PX = 15;
+  const TWIPS_PER_CM = 1440 / 2.54;
   const MAX_INDENT_PT = 144;
   const MAX_HANGING_PT = 72;
-  const MAX_SPACING_PT = 400;
+  const MAX_INDENT_CM = MAX_INDENT_PT * 2.54 / 72;
+  const MAX_HANGING_CM = MAX_HANGING_PT * 2.54 / 72;
+  const MAX_SPACING_PT = 1584;
   const DEFAULT_FIRST_LINE_PT = 10;
   const NAMED_MULTIPLES = { single: 100, oneHalf: 150, double: 200 };
   const ALIGN_VALUES = new Set(["left", "center", "right", "justify", "distribute"]);
@@ -20,13 +23,17 @@
   const tableRunsHelper = () => host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
 
   function numText(raw) {
-    const cleaned = String(raw ?? "").trim().replace(",", ".").replace(/\s*pt$/i, "");
+    const cleaned = String(raw ?? "").trim().replace(",", ".").replace(/\s*(cm|mm|pt)$/i, "");
     if (!/^-?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return Number.NaN;
     return Number(cleaned);
   }
 
   function ptText(twips) {
     return String(Math.round((twips / TWIPS_PER_PT) * 10) / 10);
+  }
+
+  function cmText(twips) {
+    return String(Math.round((twips / TWIPS_PER_CM) * 100) / 100);
   }
 
   function readIndentTwips(blk, styleProp, dataKey) {
@@ -62,10 +69,10 @@
     return {
       align,
       outline,
-      leftPt: ptText(leftTwips),
-      rightPt: ptText(rightTwips),
+      leftCm: cmText(leftTwips),
+      rightCm: cmText(rightTwips),
       firstKind,
-      firstPt: firstTwips === 0 ? "" : ptText(Math.abs(firstTwips)),
+      firstCm: firstTwips === 0 ? "" : cmText(Math.abs(firstTwips)),
       beforePt: String(beforePt),
       afterPt: String(afterPt),
       lineKind: named || currentLine.kind,
@@ -156,7 +163,7 @@
       const none = els.firstKind.value === "none";
       els.firstValue.disabled = none;
       if (none) els.firstValue.value = "";
-      else if (!String(els.firstValue.value || "").trim()) els.firstValue.value = String(DEFAULT_FIRST_LINE_PT);
+      else if (!String(els.firstValue.value || "").trim()) els.firstValue.value = cmText(DEFAULT_FIRST_LINE_PT * TWIPS_PER_PT);
     }
 
     function syncLineValueField() {
@@ -182,27 +189,27 @@
       if (els.outline && els.outline.value !== init.outline && /^(?:text|[1-9])$/.test(els.outline.value)) {
         patch.outline = els.outline.value;
       }
-      if (els.left && String(els.left.value) !== init.leftPt) {
+      if (els.left && String(els.left.value) !== init.leftCm) {
         const v = numText(els.left.value || "0");
-        if (!Number.isFinite(v) || v < 0 || v > MAX_INDENT_PT) return rangeError(els.left);
-        patch.leftTwips = Math.round(v * TWIPS_PER_PT);
+        if (!Number.isFinite(v) || v < 0 || v > MAX_INDENT_CM) return rangeError(els.left);
+        patch.leftTwips = Math.round(v * TWIPS_PER_CM);
       }
-      if (els.right && String(els.right.value) !== init.rightPt) {
+      if (els.right && String(els.right.value) !== init.rightCm) {
         const v = numText(els.right.value || "0");
-        if (!Number.isFinite(v) || v < 0 || v > MAX_INDENT_PT) return rangeError(els.right);
-        patch.rightTwips = Math.round(v * TWIPS_PER_PT);
+        if (!Number.isFinite(v) || v < 0 || v > MAX_INDENT_CM) return rangeError(els.right);
+        patch.rightTwips = Math.round(v * TWIPS_PER_CM);
       }
       if (els.firstKind && els.firstValue) {
         const kindChanged = els.firstKind.value !== init.firstKind;
-        const valChanged = String(els.firstValue.value) !== init.firstPt;
+        const valChanged = String(els.firstValue.value) !== init.firstCm;
         if (kindChanged || valChanged) {
           if (els.firstKind.value === "none") {
             patch.firstLineTwips = 0;
           } else {
             const v = numText(els.firstValue.value);
-            const cap = els.firstKind.value === "hanging" ? MAX_HANGING_PT : MAX_INDENT_PT;
+            const cap = els.firstKind.value === "hanging" ? MAX_HANGING_CM : MAX_INDENT_CM;
             if (!Number.isFinite(v) || v < 0 || v > cap) return rangeError(els.firstValue);
-            patch.firstLineTwips = (els.firstKind.value === "hanging" ? -1 : 1) * Math.round(v * TWIPS_PER_PT);
+            patch.firstLineTwips = (els.firstKind.value === "hanging" ? -1 : 1) * Math.round(v * TWIPS_PER_CM);
           }
         }
       }
@@ -283,10 +290,10 @@
         if (els.align) { els.align.value = activeState.align; syncSelectDisplay(els.align); }
         syncAlignButtons();
         if (els.outline) { els.outline.value = activeState.outline; syncSelectDisplay(els.outline); }
-        if (els.left) els.left.value = activeState.leftPt;
-        if (els.right) els.right.value = activeState.rightPt;
+        if (els.left) els.left.value = activeState.leftCm;
+        if (els.right) els.right.value = activeState.rightCm;
         if (els.firstKind) { els.firstKind.value = activeState.firstKind; syncSelectDisplay(els.firstKind); }
-        if (els.firstValue) els.firstValue.value = activeState.firstPt;
+        if (els.firstValue) els.firstValue.value = activeState.firstCm;
         syncFirstLineField();
         if (els.before) els.before.value = activeState.beforePt;
         if (els.after) els.after.value = activeState.afterPt;

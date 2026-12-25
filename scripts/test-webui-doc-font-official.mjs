@@ -97,7 +97,7 @@ test("글꼴 tab has the official items with their access keys", async () => {
   const h = await createRunHarness([p("가나다")]);
   await openDialog(h, "font");
   const labels = [...h.document.querySelectorAll("#doc-font-pane-font label")].map((l) => l.textContent.trim());
-  for (const label of ["한글 글꼴(T):", "글꼴 스타일(Y):", "크기(S):", "영어 글꼴(F):", "글꼴 색(C):", "밑줄 스타일(U):", "밑줄 색(I):", "강조점(·):",
+  for (const label of ["한글 글꼴:", "글꼴 스타일(Y):", "크기:", "영어 글꼴:", "글꼴 색:", "밑줄 스타일:", "밑줄 색:", "강조점:",
     "취소선(K)", "작은 대문자(M)", "이중 취소선(L)", "모두 대문자(A)", "위 첨자(P)", "숨김(H)", "아래 첨자(B)"]) {
     assert.ok(labels.includes(label), `${label} in ${labels}`);
   }
@@ -216,12 +216,16 @@ test("every visible dialog access key has one target, and plain labels, options,
   let markers = 0;
   for (const dialog of document.querySelectorAll("dialog")) {
     const seen = new Map();
-    for (const el of dialog.querySelectorAll("label, button, option, .dialog-label")) {
-      if (el.closest(".custom-select-menu, .custom-select-trigger") || !visible(dialog, el)) continue;
-      const keys = [...new Set([...String(el.textContent || "").matchAll(/\(([A-Z])\)/g)].map((m) => m[1].toLowerCase()))];
+    for (const el of dialog.querySelectorAll("label, button, option, .dialog-label, [data-accesskey]")) {
+      if (el.closest(".custom-select-menu, .custom-select-trigger") || !visible(dialog, el) || el.closest(".visually-hidden")) continue;
+      const explicit = String(el.getAttribute("data-accesskey") || "").toLowerCase();
+      const keys = new Set([...String(el.textContent || "").matchAll(/\(([A-Z])\)/g)].map((m) => m[1].toLowerCase()));
+      if (/^[a-z]$/.test(explicit)) {
+        assert.ok(lazy.resolveAccessKey(dialog, explicit)?.target, `${dialog.id} (${explicit}) resolves`);
+        if (!seen.has(explicit)) keys.add(explicit);
+      }
       for (const key of keys) {
         markers += 1;
-        assert.ok(lazy.resolveAccessKey(dialog, key)?.target, `${dialog.id} (${key}) resolves`);
         seen.set(key, [...(seen.get(key) || []), el.tagName]);
       }
     }

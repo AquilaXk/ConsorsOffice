@@ -213,7 +213,7 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
-  assert.equal(selectorParts, 16, "dialog-unit rules converged to the common stepper, focus/hover/disabled and review-pane rules plus the hidden guard");
+  assert.equal(selectorParts, 15, "dialog-unit rules converged to the common stepper, focus/hover/disabled and review-pane rules plus the hidden guard; the DOC font advanced unit is now shown in its box");
   const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
   assert.ok(common, "the shared unit-in-box stepper rule exists");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width)");

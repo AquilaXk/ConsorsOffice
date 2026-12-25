@@ -47,7 +47,9 @@
     const step = rawStep > 0 ? rawStep : 1;
     const min = readNumericAttr(input, "min", Number.NEGATIVE_INFINITY);
     const max = readNumericAttr(input, "max", Number.POSITIVE_INFINITY);
-    const current = input.value === "" ? Number.NaN : Number(input.value);
+    const rawCurrent = String(input.value ?? "").trim().replace(",", ".");
+    const cleanedCurrent = rawCurrent.replace(/\s*(pt|cm|mm|%)$/i, "");
+    const current = rawCurrent === "" ? Number.NaN : (Number.isFinite(Number(input.value)) ? Number(input.value) : Number(cleanedCurrent));
     const origin = Number.isFinite(current)
       ? current
       : (Number.isFinite(min) ? min - direction * step : -direction * step);
@@ -113,6 +115,7 @@
     frame.appendChild(input);
     input.classList.add("eo-stepper-input");
     if (unit) frame.appendChild(unit);
+    frame.classList.toggle("has-unit", Boolean(unit));
 
     const label = resolveFieldLabel(document, input);
     const column = makeNode(document, "span", "eo-stepper-buttons");
@@ -144,7 +147,7 @@
   }
 
   function enhanceNumberFields(document, scope) {
-    const targets = Array.from((scope || document).querySelectorAll('input[type="number"]'));
+    const targets = Array.from((scope || document).querySelectorAll('input[type="number"], input[data-stepper="true"]'));
     for (const input of targets) wrapNumberInput(document, input);
   }
 

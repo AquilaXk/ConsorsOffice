@@ -332,7 +332,7 @@ test("stepper box, divider and glyph geometry tokens and shared rules match the 
   assert.ok(stepperGeometryViolations(wrongDivider, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons::after" && v.property === "height"), "a wrong divider thickness is refused");
   const wrongGlyph = combined.replace("inline-size: var(--stepper-glyph-width);", "inline-size: 12px;");
   assert.ok(stepperGeometryViolations(wrongGlyph, "negative.css", tokens).some((v) => /eo-stepper-button \.eo-chevron/.test(v.selector) && v.property === "inline-size"), "a literal glyph width is refused");
-  const wrongMask = toolbarWithMask(ui("toolbar.css"), "--stepper-up-mask", "M1.08 0.83L6 6.17L10.92 0.83");
+  const wrongMask = toolbarWithMask(ui("toolbar.css"), /(--stepper-up-mask\s*:\s*url\(")[^"]+/, "M1.08 0.83L6 6.17L10.92 0.83");
   assert.ok(stepperGeometryViolations(wrongMask, "negative.css", "", { requireRules: false }).some((v) => v.property === "--stepper-up-mask"), "a swapped stepper mask definition is refused");
   const darkToken = tokens.replace("  --stepper-fill-bg: #434343;", "  --stepper-fill-bg: #2f343c;");
   assert.ok(stepperGeometryViolations(combined, "negative.css", darkToken).some((v) => /dark stepper token/.test(v.reason) && v.property === "--stepper-fill-bg"), "a wrong dark stepper fill is refused");
@@ -342,8 +342,8 @@ test("stepper box, divider and glyph geometry tokens and shared rules match the 
   assert.ok(stepperGeometryViolations(noRule, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons::after" && /missing/.test(v.reason)), "a missing shared divider rule is refused");
 });
 
-function toolbarWithMask(css, name, path) {
-  return css.replace(new RegExp(`(--${name.slice(2)}\\s*:\\s*url\\(")[^"]+`), `$1data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='black' stroke-width='1.66' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='${path}'/%3E%3C/svg%3E`);
+function toolbarWithMask(css, maskPattern, path) {
+  return css.replace(maskPattern, `$1data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='black' stroke-width='1.66' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='${path}'/%3E%3C/svg%3E`);
 }
 
 test("arrow triangle masks, border triangles and triangle glyphs are refused", () => {

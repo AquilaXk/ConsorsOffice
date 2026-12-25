@@ -58,6 +58,8 @@ test("PD-937: 워터마크·페이지 설정·선택 창은 참조 치수 토큰
   assert.doesNotMatch(shellCss, /#doc-select-dialog #btn-doc-select-(?:front|back) \.eo-chevron/, "selection arrows use the shared linear chevron");
   assert.doesNotMatch(shellCss, /mask-size:\s*8px 5px/);
   assert.doesNotMatch(indexHtml, /data-unit-inside/, "units are absorbed into the stepper without a flag");
+  assert.match(shellCss, /#doc-watermark-dialog \.doc-wm-group \.dialog-label \{[^}]*width: calc\(var\(--modal-wm-control-left\) - var\(--modal-wm-label-left\) - var\(--label-control-gap\)\);[^}]*text-align: right;/);
+  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] #doc-ps-cols-row \.dialog-label \{[^}]*width: calc\(79\.5px - var\(--label-control-gap\)\);[^}]*text-align: right;/);
 });
 
 test("PD-937: 워터마크 has the reference modes, labels, three buttons and saves text options; choosing 없음 clears it", async () => {

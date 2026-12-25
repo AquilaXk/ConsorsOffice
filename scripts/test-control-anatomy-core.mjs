@@ -113,7 +113,6 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
     ["--chevron-glyph-sm", "12px"],
     ["--chevron-glyph-md", "16px"],
     ["--chevron-slot", "16px"],
-    ["--combo-caret-size", "16px"],
     ["--stepper-width", "20px"],
   ];
   for (const [name, value] of expectedTokens) {
@@ -131,18 +130,13 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
     assert.equal(declared(css, ".custom-select-trigger", "align-items"), "center", `${label}: vertical center`);
     assert.equal(declared(css, ".custom-select-trigger", "text-align"), "left", `${label}: left value`);
   }
-  assert.equal(declared(toolbar, ".custom-select-arrow::before", "width"), "var(--combo-caret-size)", "toolbar: reference combo caret box width");
-  assert.equal(declared(toolbar, ".custom-select-arrow::before", "height"), "var(--combo-caret-size)", "toolbar: reference combo caret box height");
-  assert.equal(declared(toolbar, ".custom-select-arrow::before", "mask"), "var(--combo-caret-mask) center / contain no-repeat");
-  const comboMask = maskSvg(toolbar, "combo-caret-mask");
-  assert.match(comboMask, /viewBox='0 0 16 16'/, "combo caret: 16 box");
-  assert.match(comboMask, /stroke='black'/, "combo caret: mask ink");
-  assert.match(comboMask, /stroke-width='1'/, "combo caret: 1px stroke");
-  assert.match(comboMask, /stroke-linecap='round'/, "combo caret: round cap");
-  assert.match(comboMask, /stroke-linejoin='round'/, "combo caret: round join");
-  assert.deepEqual([...comboMask.matchAll(/<path\b[^>]*\bd='([^']+)'/g)].map((m) => m[1]), ["M4.65 6.5L8 3.3L11.35 6.5", "M4.65 9.5L8 12.7L11.35 9.5"], "combo caret: up/down chevron pair");
-  assert.equal(declared(hwpSelect, ".custom-select-arrow::before", "width"), "var(--chevron-glyph-sm)", "HWP: overlaid bundle keeps its 12px glyph");
-  assert.equal(declared(hwpSelect, ".custom-select-arrow::before", "height"), "var(--chevron-glyph-sm)", "HWP: overlaid bundle keeps its 12px glyph");
+  assert.equal(toolbar.includes("--combo-caret-mask"), false, "toolbar: the stacked chevron-pair caret mask is removed");
+  assert.equal(tokens.includes("--combo-caret-size"), false, "tokens.css: the stacked chevron-pair caret box token is removed");
+  for (const [label, css] of [["toolbar.css", toolbar], ["HWP custom-select.css", hwpSelect]]) {
+    assert.equal(declared(css, ".custom-select-arrow::before", "width"), "var(--chevron-glyph-sm)", `${label}: combo caret single 12px chevron-down`);
+    assert.equal(declared(css, ".custom-select-arrow::before", "height"), "var(--chevron-glyph-sm)", `${label}: combo caret single 12px chevron-down`);
+    assert.equal(declared(css, ".custom-select-arrow::before", "mask"), "var(--chevron-down-mask) center / contain no-repeat", `${label}: shared single chevron-down mask`);
+  }
   assert.equal(declared(toolbar, ".custom-select-value", "text-overflow"), "ellipsis");
   assert.equal(declared(toolbar, ".custom-select-value", "overflow"), "hidden");
   assert.equal(declared(toolbar, ".custom-select-value", "white-space"), "nowrap");

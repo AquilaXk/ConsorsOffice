@@ -22,7 +22,6 @@
   --chevron-glyph-sm: 12px;
   --chevron-glyph-md: 16px;
   --chevron-slot: 16px;
-  --combo-caret-size: 16px;
   --stepper-width: 20px;
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");

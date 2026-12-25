@@ -339,6 +339,66 @@ export function triangleMaskViolations(css) {
   return [...found].map(([selector, properties]) => ({ selector, key: selectorKey(selector), properties: [...properties].sort(byName) }));
 }
 
+const COMBO_ARROW_SELECTOR = /\.custom-select-arrow(?![\w-])/;
+const COMBO_ARROW_PSEUDO = /\.custom-select-arrow::?(?:before|after)(?![\w-])/;
+
+function svgMaskPaths(value) {
+  const paths = [];
+  for (const match of value.matchAll(/url\(\s*(["']?)(data:image\/svg\+xml,[^)]+?)\1\s*\)/gi)) {
+    let svg = match[2].slice("data:image/svg+xml,".length);
+    try { svg = decodeURIComponent(svg); } catch { /* keep the raw payload */ }
+    paths.push(...[...svg.matchAll(/<path\b[^>]*\bd\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]));
+  }
+  return paths;
+}
+
+/**
+ * Combo box caret rule (PD-779, QA decision 2026-12-25): every combo keeps one linear chevron-down, drawn by the shared
+ * `.custom-select-arrow::before` rule from `--chevron-glyph-sm` and `--chevron-down-mask`. A legacy `--combo-caret-mask`
+ * stacked up/down pair, a multi-path caret mask or a per-screen override that redraws the arrow is a violation.
+ * The stepper's `.eo-chevron-up`/`.eo-chevron-down` buttons are separate and not matched here.
+ */
+export function comboCaretViolations(css, file = "") {
+  const out = [];
+  const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
+  for (const { selector, declarations } of styleRules(css)) {
+    const comboArrow = COMBO_ARROW_SELECTOR.test(selector);
+    const comboArrowPseudo = COMBO_ARROW_PSEUDO.test(selector);
+    const map = new Map(declarations);
+    if (comboArrowPseudo) {
+      const expected = [
+        ["width", "var(--chevron-glyph-sm)"],
+        ["height", "var(--chevron-glyph-sm)"],
+        ["mask", "var(--chevron-down-mask) center / contain no-repeat"],
+      ];
+      for (const [property, value] of expected) {
+        if (map.get(property) !== value) note(selector, property, `combo caret must use ${value}`);
+      }
+    }
+    for (const [name, value] of declarations) {
+      if (/^--/.test(name) && /combo.*caret.*mask|caret.*combo.*mask/.test(name)) {
+        note(selector, name, "legacy stacked combo caret mask is forbidden");
+        continue;
+      }
+      const maskLike = /mask|background-image/.test(name) && /data:image\/svg\+xml/i.test(value);
+      const caretNamed = /caret|combo/i.test(name) || comboArrow;
+      if (maskLike && caretNamed) {
+        if (comboArrow && !comboArrowPseudo) {
+          note(selector, name, "combo caret is drawn only by .custom-select-arrow::before");
+          continue;
+        }
+        const paths = svgMaskPaths(value);
+        if (paths.length !== 1) note(selector, name, `combo/caret mask has ${paths.length} chevron paths; one chevron-down only`);
+      }
+      if (/^--/.test(name) && /caret|combo/i.test(name) && /mask/i.test(name)) {
+        const paths = svgMaskPaths(value);
+        if (paths.length !== 1) note(selector, name, `caret mask has ${paths.length} chevron paths; one chevron-down only`);
+      }
+    }
+  }
+  return out;
+}
+
 const CARET_SELECTOR = /(?:eo-chevron|eo-ribbon-caret|eo-ribbon-btn-caret|eo-home-inline-caret|eo-home-strip-btn|md-arrow|md-caret|eo-copilot-caret|eo-copilot-steps-caret|sheet-grid td\.filter-head::before|sheet-grid td\.totals-cell\.selected-cell::before)/;
 const OFFSET_PROPS = new Set(["right", "bottom", "left", "top", "margin-left", "margin-top", "margin-right", "margin-bottom", "inset", "inset-inline-start", "inset-inline-end"]);
 const NEGATIVE_OFFSET = /(^|\s)-(?:\d|\.\d)|calc\(\s*-/;

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import {
-  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, controlHeightViolations,
+  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, comboCaretViolations, controlHeightViolations,
   dialogClasses, glyphArrows, hasLiteralPx, inlineControlHeightViolations, kitClasses, kitRows,
   menuArrowSlotViolations, menuSubArrowBuilderViolations, menuSubArrowViolations, ribbonCaretGapViolations,
   ribbonMultilineFitViolations, sanctionedCaretCounts, scriptSizeViolations, selectorKey, sizeViolations, styleRules,
@@ -225,6 +225,44 @@ test("box controls centre text only in the two standard exceptions; every other 
   }
   assert.deepEqual(Object.keys(KNOWN_CENTERED_BOXES).filter((name) => !uiFiles(".css").includes(name)), [], "a centred-box known file is gone");
   assert.equal(knownCount(KNOWN_CENTERED_BOXES), CENTERED_BOX_COUNT, "the centred-box known list and its count in this test differ");
+});
+
+test("combo carets are one linear chevron-down in the shared rule; stacked chevron pairs and per-screen redraws are refused", () => {
+  const toolbar = ui("toolbar.css");
+  const hwpSelect = readText(fileURLToPath(new URL("../apps/hwp-studio/src/styles/custom-select.css", import.meta.url)));
+  const hwpOverrides = readText(fileURLToPath(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url)));
+  const hwpModal = readText(fileURLToPath(new URL("../apps/hwp-studio/src/styles/modal-dialogs.css", import.meta.url)));
+  const downPath = "M5.5 9L12 15.5L18.5 9";
+  const downMask = [...toolbar.matchAll(/--chevron-down-mask\s*:\s*url\("([^"]+)"\)/g)].map((m) => decodeURIComponent(m[1]));
+  assert.equal(downMask.length, 1, "one shared chevron-down mask");
+  assert.deepEqual([...downMask[0].matchAll(/<path\b[^>]*\bd='([^']+)'/g)].map((m) => m[1]), [downPath], "shared chevron-down path");
+  assert.equal(toolbar.includes("--combo-caret-mask"), false, "the stacked combo caret mask token is gone");
+  assert.equal(hwpOverrides.includes("--combo-caret-size"), false, "the stacked combo caret size token is gone");
+  for (const [name, css] of [
+    ["toolbar.css", toolbar],
+    ["shell.css", ui("shell.css")],
+    ["styles.css", ui("styles.css")],
+    ["menu-bar.css", ui("menu-bar.css")],
+    ["copilot.css", ui("copilot.css")],
+    ["base.css", ui("base.css")],
+    ["board.css", ui("board.css")],
+    ["HWP custom-select.css", hwpSelect],
+    ["HWP eo-overrides.css", hwpOverrides],
+    ["HWP modal-dialogs.css", hwpModal],
+  ]) {
+    assert.deepEqual(comboCaretViolations(css, name), [], `${name}: combo caret deviations`);
+  }
+  const pair = ':root { --combo-caret-mask: url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 16 16\'%3E%3Cpath d=\'M4.65 6.5L8 3.3L11.35 6.5\'/%3E%3Cpath d=\'M4.65 9.5L8 12.7L11.35 9.5\'/%3E%3C/svg%3E"); } .custom-select-arrow::before { width: var(--combo-caret-size); height: var(--combo-caret-size); mask: var(--combo-caret-mask) center / contain no-repeat; }';
+  const pairFound = comboCaretViolations(pair, "negative.css");
+  assert.ok(pairFound.some((v) => v.property === "--combo-caret-mask" && /legacy stacked/.test(v.reason)), "legacy pair token is refused");
+  assert.ok(pairFound.some((v) => v.selector === ".custom-select-arrow::before" && v.property === "mask"), "pair mask on the combo arrow is refused");
+  const pairInline = ':root { --dropdown-caret-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 24 24\'%3E%3Cpath d=\'M5.5 9L12 15.5L18.5 9\'/%3E%3Cpath d=\'M5.5 15L12 8.5L18.5 15\'/%3E%3C/svg%3E"); }';
+  assert.ok(comboCaretViolations(pairInline, "negative.css").some((v) => v.property === "--dropdown-caret-mask"), "any two-path caret mask is refused");
+  const cover = '.tool-dialog .custom-select-arrow::before { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); mask: var(--chevron-down-mask) center / contain no-repeat; }\n.custom-select-arrow { background-image: url("data:image/svg+xml,%3Csvg%3E%3Cpath d=\'M5.5 9L12 15.5L18.5 9\'/%3E%3C/svg%3E"); }';
+  const coverFound = comboCaretViolations(cover, "negative.css");
+  assert.ok(coverFound.some((v) => v.selector === ".custom-select-arrow" && v.property === "background-image"), "a per-screen caret redraw is refused");
+  const wrongSize = ".custom-select-arrow::before { width: var(--combo-caret-size); height: var(--combo-caret-size); mask: var(--chevron-down-mask) center / contain no-repeat; }";
+  assert.ok(comboCaretViolations(wrongSize, "negative.css").some((v) => v.property === "width"), "a non-token combo caret box is refused");
 });
 
 test("arrow triangle masks, border triangles and triangle glyphs are refused", () => {

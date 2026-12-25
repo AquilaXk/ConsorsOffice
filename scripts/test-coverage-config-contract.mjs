@@ -10,28 +10,60 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROPERTIES_FILE = "sonar-project.properties";
 const CODE_FILE_RE = /\.(?:js|mjs|cjs|jsx|ts|tsx|mts|cts)$/;
 
-function globPatternToRegExp(pattern) {
-  let source = "";
+function globTokens(pattern) {
+  const tokens = [];
   for (let index = 0; index < pattern.length; index += 1) {
     if (pattern.startsWith("**/", index)) {
-      source += "(?:.*/)?";
+      tokens.push({ kind: "globstarSlash" });
       index += 2;
     } else if (pattern.startsWith("**", index)) {
-      source += ".*";
+      tokens.push({ kind: "globstar" });
       index += 1;
     } else if (pattern[index] === "*") {
-      source += "[^/]*";
+      tokens.push({ kind: "star" });
     } else if (pattern[index] === "?") {
-      source += "[^/]";
+      tokens.push({ kind: "any" });
     } else {
-      source += pattern[index].replace(/[.+^${}()|[\]\\]/g, "\\$&");
+      tokens.push({ kind: "literal", char: pattern[index] });
     }
   }
-  return new RegExp(`^${source}$`);
+  return tokens;
+}
+
+function globMatch(pattern, file) {
+  const tokens = globTokens(pattern);
+  const memo = new Map();
+  const match = (ti, si) => {
+    const key = `${ti},${si}`;
+    if (memo.has(key)) return memo.get(key);
+    let result = false;
+    if (ti === tokens.length) {
+      result = si === file.length;
+    } else {
+      const token = tokens[ti];
+      if (token.kind === "literal") {
+        result = si < file.length && file[si] === token.char && match(ti + 1, si + 1);
+      } else if (token.kind === "any") {
+        result = si < file.length && file[si] !== "/" && match(ti + 1, si + 1);
+      } else if (token.kind === "star") {
+        result = match(ti + 1, si) || (si < file.length && file[si] !== "/" && match(ti, si + 1));
+      } else if (token.kind === "globstar") {
+        result = match(ti + 1, si) || (si < file.length && match(ti, si + 1));
+      } else {
+        result = match(ti + 1, si);
+        for (let end = si; !result && end < file.length; end += 1) {
+          if (file[end] === "/") result = match(ti + 1, end + 1);
+        }
+      }
+    }
+    memo.set(key, result);
+    return result;
+  };
+  return match(0, 0);
 }
 
 function matchesAny(file, patterns) {
-  return patterns.some((pattern) => globPatternToRegExp(pattern).test(file));
+  return patterns.some((pattern) => globMatch(pattern, file));
 }
 
 function splitCommaList(value) {
@@ -107,7 +139,7 @@ function validateCoverageContract({ trackedFiles, includes, excludes, coverageEx
     for (const pattern of patterns) {
       if (pattern === "" || pattern.includes("\\") || pattern.startsWith("/")) {
         problems.push(`${label} has invalid pattern '${pattern}'`);
-      } else if (!trackedFiles.some((file) => globPatternToRegExp(pattern).test(file))) {
+      } else if (!trackedFiles.some((file) => globMatch(pattern, file))) {
         problems.push(`${label} pattern '${pattern}' matches no tracked file`);
       }
     }
@@ -119,7 +151,7 @@ function validateCoverageContract({ trackedFiles, includes, excludes, coverageEx
 
   const instrumented = trackedFiles.filter((file) => matchesAny(file, includes) && !matchesAny(file, excludes));
   for (const pattern of includes) {
-    if (!instrumented.some((file) => globPatternToRegExp(pattern).test(file))) {
+    if (!instrumented.some((file) => globMatch(pattern, file))) {
       problems.push(`coverage include '${pattern}' has no instrumented file after excludes`);
     }
   }

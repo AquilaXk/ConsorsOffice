@@ -68,6 +68,7 @@
   "test-docs-meta-contract.mjs": 1,
   "test-docs-site-contract.mjs": 1,
   "test-drop-suppressed-sarif.mjs": 1,
+  "test-env-vars-contract.mjs": 1,
   "test-file-size-limits.mjs": 1,
   "test-font-metrics-pd544.mjs": 1,
   "test-font-style-render-pd623.mjs": 1,

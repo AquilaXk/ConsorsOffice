@@ -1,6 +1,6 @@
 # 개발 문서
 
-사용자 안내(내려받기, 설치 유의사항)는 [README](../README.md)에 있습니다. 이 문서는 개발 환경, 빌드·검증 명령, 오픈소스 이식 규칙, 플랫폼별 동작을 모읍니다. 구조는 [architecture.md](architecture.md), 포맷별 범위와 상한은 [format-support.md](format-support.md), 측정값은 [performance.md](performance.md), 결정 이력은 [policy-decisions.md](policy-decisions.md), 단축키는 [keyboard-shortcuts.md](keyboard-shortcuts.md)에 있습니다.
+사용자 안내(내려받기, 설치 유의사항)는 [README](../README.md)에 있습니다. 이 문서는 개발 환경, 빌드·검증 명령, 오픈소스 이식 규칙, 플랫폼별 동작을 모읍니다. 구조는 [architecture.md](architecture.md), 포맷별 범위와 상한은 [format-support.md](format-support.md), 측정값은 [performance.md](performance.md), 환경 변수는 [environment-variables.md](environment-variables.md), 결정 이력은 [policy-decisions.md](policy-decisions.md), 단축키는 [keyboard-shortcuts.md](keyboard-shortcuts.md)에 있습니다.
 
 ---
 
@@ -101,6 +101,7 @@ cargo test -p consorsoffice-desktop
 ```
 
 - 위생 가드는 타 서비스·앱·오픈소스 이름, AI 흔적, 수치 정합성(문서 숫자 동기화), XSS·CSP·셸 권한 계약을 검사합니다.
+- 환경 변수 계약은 [environment-variables.md](environment-variables.md)와 `.env.example`에 있고 `node --test scripts/test-env-vars-contract.mjs`가 소스·워크플로·예시를 대조합니다. 비밀값은 이름만 두고 값은 저장소에 넣지 않습니다.
 - 커밋 메시지는 `node scripts/check-commit-messages.mjs <base> <head>`(전체 SHA)로 검사합니다. `CONTRIBUTING.md`의 Conventional Commits 1.0.0 규칙(`type(scope): subject`, type은 정해진 목록, scope는 선택한 소문자 모듈·영역, subject는 영어 명령형·소문자 시작·마침표 없음·72자 이내)을 따르고, 전환 기간에는 기존 대괄호 한국어 제목도 허용합니다.
 - flake 판정: 같은 시험이 러너 부하로 한 번 실패하고 재실행에서 통과하면 flake로 보고 기록하지 않는다. 같은 시험이 두 번 막히면 재실행하지 말고 바로 원인을 고친다. 시험에는 벽시계(ms) 단언을 쓰지 않고 훑은 글자 수·호출 횟수·예산 소비 같은 결정적 지표로 단언하며, 성능 측정은 `scripts/bench-*.mjs`와 [performance.md](performance.md)에 남긴다.
 - 실제 WebKit DOM 시험(CI `webkit-dom`, PD-281·PD-469)은 `cargo build -p consorsoffice-app` 뒤 `mkdir -p .scratch/pw && npm install --prefix .scratch/pw --ignore-scripts playwright-core@1.56.1 && node .scratch/pw/node_modules/playwright-core/cli.js install webkit`으로 한 번 준비하고 `EO_PW_DIR=$PWD/.scratch/pw node scripts/webkit-dom/run.mjs`로 돌립니다(브라우저 위치는 `PLAYWRIGHT_BROWSERS_PATH`, 엔진 위치는 `EO_APP`, 분할 실행은 `EO_SHARD=1/4`처럼 지정). 일반 `node --test`에는 들어가지 않으며 브라우저가 없으면 실패합니다.

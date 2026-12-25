@@ -13679,3 +13679,19 @@
 - **Alternatives rejected** 기존 `test-hwp-studio-ko-overrides`에 모든 키 계약을 몰아넣기(관심사 혼합), 오버라이드 적용기의 정규식 메타문자·플레이스홀더 결함을 시험으로만 고정하고 적용기는 그대로 두기, 로케일 데이터 문구 품질·시각 문구 수정(범위 밖), 기존 정렬·PD-493 검사 복제.
 - **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-i18n-locale-contract.mjs`(7 통과·1 건너뜀), 관련 Node 시험 합집합, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <HEAD 전체 SHA>`. 전체 Node 스위트와 Rust 시험은 범위 밖이라 돌리지 않았다.
 - **Revisit when** 로케일 카탈로그 파일·로케일 코드·플레이스홀더 형식이 바뀌거나, `docs-site/src/content/i18n`에 새 로케일 JSON을 더하거나, `applyKoOverrides`가 키 문법이나 값 템플릿을 바꿀 때.
+
+## PD-850: 환경 변수 계약 문서·비밀 이름 예시·전수 대조 가드
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드·문서: `.env.example`, `docs/environment-variables.md`, `docs/DEVELOPMENT.md`, `scripts/check-repo-hygiene.mjs`, `scripts/ci-select-scope.mjs`, `scripts/node-test-weights.json`, `scripts/site-media/encode.mjs`; 시험: `scripts/test-env-vars-contract.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-env-vars-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함). PD 번호는 통합 재번호로 PD-850을 부여했다.
+- **Context** 저장소 코드·스크립트·테스트·워크플로가 읽거나 자식 프로세스에 넘기는 환경 변수를 세니 202개였다. 목록이 문서·예시·기본값·필수 여부로 정리되지 않았고 `.gitignore`가 `.env.example`을 허용하는데 파일은 없었다. `scripts/site-media/encode.mjs` 머리 주석도 읽는 `EO_FFPROBE`를 빠뜨렸다. 기존 시험은 워크플로 핀·서명 자격 증명·개별 스크립트 기본값만 다뤘고 전체 목록과 비밀 이름 예시를 대조하는 계약이 없었다.
+- **Decision (`PD-850`)**
+  1. **전수 문서**: `docs/environment-variables.md`에 202개 변수를 앱 런타임·빌드/로컬 도구·테스트/측정·CI 워크플로로 나눠 기본값·필수 여부·용도·소스 경로와 함께 적었다. Cargo·rustc가 주입하는 `CARGO_*`·`OUT_DIR`와 화면 빌드 도구의 `import.meta.env.*`는 프로젝트 설정이 아니라 제외한다고 밝혔다.
+  2. **비밀 이름 예시**: `.env.example`에 로컬 캡처 자격 증명 3개, macOS 서명 자격 증명 7개, 업데이터 서명 키 2개, CI 토큰·웹훅 4개를 이름만 적고 값은 비웠다. 로컬 `.env` 안내와 CI 비밀 안내를 주석으로 구분했다.
+  3. **계약 시험**: `scripts/test-env-vars-contract.mjs`가 JS·Rust·워크플로·PowerShell에서 환경 변수를 추출해 문서와 양방향 대조한다(미문서화·고아·중복·분류/기본값/필수 칸·소스 경로 실존·비밀 행·`.env.example` 빈 값·리터럴 기본값 4개·DEVELOPMENT 링크·위생 필수 목록·GUARD_TESTS·가중치 등록). 비밀 변수 기준 목록 16개는 시험 안에 고정했다.
+  4. **정리**: `docs/DEVELOPMENT.md`가 새 문서와 시험을 안내하고 `scripts/check-repo-hygiene.mjs`가 문서·`.env.example`을 필수 추적 계약으로 확인한다. `scripts/site-media/encode.mjs` 주석에 `EO_FFPROBE`를 더했다. `scripts/ci-select-scope.mjs`의 `GUARD_TESTS`와 `scripts/node-test-weights.json`에 새 시험을 등록했다.
+  5. **수치**: 환경 변수 202개(문서 202행), 비밀 이름 16개, 새 Node 시험 4건. 누락 변수 0·고아 변수 0·비밀 값 0자다.
+- **Why** 환경 변수 이름이 코드·스크립트·워크플로에 흩어져 있으면 오타나 문서 누락이 조용히 남는다. 소스에서 읽은 목록과 문서·예시를 같은 시험에서 양방향 대조하면 새 변수나 지운 변수가 바로 드러나고 비밀 변수는 이름만 남아 값 유출 위험이 줄어든다.
+- **Trade-offs** CI 워크플로 내부 변수까지 표에 넣어 문서가 길어지지만 `env:` 선언과 스크립트가 읽는 이름이 어긋날 때 시험이 잡는다. 값 검증과 시크릿 스캔은 기존 보안 검사와 호스팅 비밀 관리에 맡긴다. 새 변수를 읽는 코드를 넣을 때 같은 커밋에서 표·`.env.example`·기준 목록을 함께 고쳐야 한다.
+- **Alternatives rejected** `.env.example`에 예시값 넣기(비밀 이름만 두는 원칙 위반), 변수 목록을 시험에만 두기(문서화 누락 감지 불가), Cargo·rustc 메타데이터까지 문서화(프로젝트 설정 아님), 기존 워크플로·서명 계약 시험 복제(기존 보안·워크플로 계약 범위 침범).
+- **Verified by** 아래 보고서 참고: `node --test scripts/test-env-vars-contract.mjs scripts/test-ci-select-scope.mjs scripts/test-shard-node-tests.mjs scripts/test-workflow-refs.mjs scripts/test-repo-json-guard.mjs scripts/test-repo-hygiene-syntax-pd716.mjs scripts/test-check-prepush.mjs scripts/test-oss-names.mjs`(59 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,856개 파일·330 계약 통과), `node scripts/parity-summary-rule.mjs`(통과), `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <커밋 SHA>`(통과). 전체 Node 스위트·전체 Rust 시험은 실행하지 않았다.
+- **Revisit when** 새 환경 변수를 읽는 코드·워크플로를 넣거나 비밀 이름이 늘거나, 등록·기본값 리터럴을 바꿀 때.

@@ -1,5 +1,5 @@
 // Encoders of scripts/capture-site-media.mjs: ffmpeg for the clips (H.264 mp4, VP9 webm, the README GIF in two passes), cwebp and ImageMagick for
-// the screenshots. The tools are looked up on PATH (Homebrew puts them in /opt/homebrew/bin); EO_FFMPEG, EO_CWEBP and EO_MAGICK name other binaries.
+// the screenshots. The tools are looked up on PATH (Homebrew puts them in /opt/homebrew/bin); EO_FFMPEG, EO_FFPROBE, EO_CWEBP and EO_MAGICK name other binaries.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

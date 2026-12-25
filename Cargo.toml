@@ -38,7 +38,7 @@ getrandom = "0.4"
 hmac = "0.13"
 subtle = "2.6"
 # XML tokenizer behind `xml_stream.rs` (PD-269, step 3): the version the desktop shell and rhwp resolve.
-quick-xml = { version = "0.42", default-features = false }
+quick-xml = { version = "0.43", default-features = false }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }
 # Pages preview JPEG (`preview.jpg`): the same image crate the desktop SVG path already resolves,
 # with only the PNG decode and baseline JPEG encode features the writer needs.

@@ -240,8 +240,8 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 참조 앱 CI는 `submodules: true`로 전체를 받는다. ConsorsOffice는 다음처럼 대응한다.
 
 - **CI·개발자 기본: sparse + shallow 서브모듈.**
-  - 순서: `git submodule update --init --depth 1 --filter=blob:none third_party/rhwp` → `git -C third_party/rhwp sparse-checkout set --no-cone /Cargo.toml /Cargo.lock /rust-toolchain.toml /LICENSE /THIRD_PARTY_LICENSES.md /src/ /crates/ /vendor/svg2pdf/ /rhwp-studio/ /assets/fonts/ /ttfs/opensource/ /npm/editor/`.
-  - 정확한 목록은 `vite build` 성공과 참조 앱 검증 스크립트 기준으로 확정한다. `build.rs`가 참조하는 파일이 있으면 추가한다.
+  - 순서: `scripts/checkout-rhwp.mjs`가 `config/rhwp-upstream.json`의 `sparse` 목록으로 얕은 submodule 초기화와 `git -C third_party/rhwp sparse-checkout set --no-cone`을 실행한다.
+  - sparse 목록의 단일 기준은 `config/rhwp-upstream.json`의 `sparse`다. 체크아웃이 필요한 코드·문서·고지 참조가 늘면 그 목록을 함께 고친다.
   - `actions/checkout@v4`의 `submodules:` 옵션은 sparse를 지원하지 않으므로 별도 스크립트(`scripts/checkout-rhwp.mjs`)로 처리한다.
   - 오프라인 fetch 실패 시(PD-717) 메인 체크아웃·상위 경로의 `third_party/rhwp` HEAD가 고정 커밋과 같고 작업 트리가 기록된 패치 상태까지만 깨끗하면 그 로컬 저장소를 읽기 전용 fetch 원본으로 쓴다. 검증은 `--no-optional-locks`로 읽기만 하고 원본 work tree를 수정하지 않는다. 경로와 커밋을 로그로 남기며 불일치·수정·부재 시 fetch 실패를 그대로 보고한다.
 - **studio를 빌드하지 않는 작업에서는 서브모듈을 받지 않는다.** macOS `verify`, 위생 가드, WebUI 노드 테스트가 여기에 해당한다. 위생 가드는 gitlink를 `git ls-files -s`로 검사하므로 작업 트리가 없어도 된다.

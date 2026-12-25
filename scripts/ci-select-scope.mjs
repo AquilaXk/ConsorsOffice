@@ -87,6 +87,7 @@ export const GUARD_TESTS = [
   "test-shard-node-tests.mjs",
   "test-sort-comparator-rule.mjs",
   "test-static-analysis-config-contract.mjs",
+  "test-third-party-contract.mjs",
   "test-vendor-contract.mjs",
   "test-verify-licenses.mjs",
   "test-verify-linux-bundles.mjs",

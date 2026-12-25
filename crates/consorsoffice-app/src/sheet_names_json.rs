@@ -219,13 +219,12 @@ mod tests {
 
     #[test]
     fn a_hidden_flag_must_be_a_boolean_or_null() {
-        assert_eq!(
-            parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":null}]")
+        assert!(
+            !parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":null}]")
                 .unwrap()
                 .pop()
                 .unwrap()
-                .hidden,
-            false
+                .hidden
         );
         assert!(parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":\"yes\"}]").is_err());
         assert!(parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":1}]").is_err());

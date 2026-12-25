@@ -309,7 +309,7 @@ fn animation_effects_and_boundary_timing_survive_pptx_and_odp_round_trips() {
             let direction = match effect {
                 AnimEffect::Fly | AnimEffect::Wipe => sides[n % 4],
                 AnimEffect::Shape => {
-                    if n % 2 == 0 {
+                    if n.is_multiple_of(2) {
                         AnimDir::In
                     } else {
                         AnimDir::Out

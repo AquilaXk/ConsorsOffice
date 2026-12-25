@@ -58,7 +58,16 @@ ConsorsOffice/
 │   ├── architecture.md                            # 시스템 아키텍처 문서
 │   ├── DEVELOPMENT.md                             # 개발 환경·검증·이식 규칙
 │   ├── format-support.md                          # 포맷별 지원 범위·상한
-│   └── performance.md                             # 측정값과 병목
+│   ├── performance.md                             # 측정값과 병목
+│   ├── keyboard-shortcuts.md                      # 키보드 단축키
+│   ├── office-parity.md                           # 앱별 공식 메뉴 대조 요약
+│   ├── forecast-ets-cleanroom.md                  # FORECAST.ETS 클린룸 명세
+│   ├── rhwp-integration-design.md                 # rhwp 통합 설계
+│   ├── sheet-function-parity.md                   # 시트 함수 비교와 구현 현황
+│   ├── images/                                    # README 다운로드 버튼 SVG
+│   ├── media-src/                                 # 사이트·README 매체 입력 샘플
+│   ├── parity/                                    # 앱별 공식 메뉴 대조표
+│   └── releases/                                  # 버전별 릴리스 노트
 └── .github/
     ├── release.yml                                # GitHub Release 노트 자동 분류 설정
     ├── actions/                                   # 공용 복합 액션 (assert-sha, setup-node-ci, setup-rust, prepare-desktop-build, install-linux-deps, cache-tauri-tools)

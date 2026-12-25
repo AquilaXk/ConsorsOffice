@@ -55,6 +55,7 @@ export const GUARD_TESTS = [
   "test-crates-contract.mjs",
   "test-design-guard.mjs",
   "test-desktop-file-associations.mjs",
+  "test-docs-dir-contract.mjs",
   "test-docs-link-contract.mjs",
   "test-docs-meta-contract.mjs",
   "test-docs-site-contract.mjs",

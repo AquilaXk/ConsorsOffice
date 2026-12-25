@@ -30,6 +30,7 @@ import { checkDocsLinks } from "./docs-link-contract.mjs";
 import { checkIgnoreContract, FORBIDDEN_GIT_PATHS } from "./ignore-contract.mjs";
 import { checkDocsMeta } from "./docs-meta-contract.mjs";
 import { checkDocsSiteContract } from "./docs-site-contract.mjs";
+import { checkDocsDir } from "./docs-dir-contract.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -366,6 +367,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-rhwp-bump-check.mjs",
   "THIRD_PARTY_NOTICES.md",
   "docs/rhwp-integration-design.md",
+  "scripts/docs-dir-contract.mjs",
+  "scripts/test-docs-dir-contract.mjs",
   "scripts/test-webui-doc-runs.mjs",
   "scripts/test-webui-doc-link.mjs",
   "scripts/test-webui-doc-toc.mjs",
@@ -590,6 +593,9 @@ for (const metaProblem of checkDocsMeta(ROOT)) {
 
 for (const siteProblem of checkDocsSiteContract(ROOT)) {
   errors.push(siteProblem);
+}
+for (const docsDirProblem of checkDocsDir(ROOT)) {
+  errors.push(`Docs directory guard: ${docsDirProblem}`);
 }
 
 // Verify git tracked files never include local-only files

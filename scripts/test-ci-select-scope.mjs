@@ -57,6 +57,7 @@ test("docs-only changes skip rust and webkit and run only lightweight guards", (
   assert.equal(plan.shardTotal, 1);
   assert.deepEqual(plan.shardMatrix, [1]);
   assert.ok(plan.selectedTests.includes("test-design-guard.mjs"));
+  assert.ok(plan.selectedTests.includes("test-docs-dir-contract.mjs"));
   assert.ok(plan.selectedTests.includes("test-docs-link-contract.mjs"));
   assert.ok(plan.selectedTests.includes("test-docs-meta-contract.mjs"));
   assert.ok(plan.selectedTests.includes("test-docs-site-contract.mjs"));

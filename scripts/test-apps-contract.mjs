@@ -221,7 +221,18 @@ test("app manifests, TypeScript, scripts and plist resources parse", () => {
       }
     } else if (rel.endsWith(".ts")) {
       try {
-        stripTypeScriptTypes(read(rel), { mode: "transform" });
+        const text = read(rel);
+        try {
+          stripTypeScriptTypes(text, { mode: "transform" });
+        } catch (error) {
+          const message = String(error.message).split(/\r?\n/, 1)[0];
+          if (!/options\.mode.*'strip'/.test(message)) throw error;
+          try {
+            stripTypeScriptTypes(text, { mode: "strip" });
+          } catch (stripError) {
+            if (!/not supported in strip-only mode/.test(String(stripError.message))) throw stripError;
+          }
+        }
       } catch (error) {
         problems.push(`${rel}: ${String(error.message).split(/\r?\n/, 1)[0]}`);
       }

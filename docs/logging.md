@@ -12,7 +12,7 @@
 
 ### Rust 실행 파일
 
-Rust 실행 파일의 로그·CLI 출력 지점은 32개 파일이다.
+Rust 실행 파일의 로그·CLI 출력 지점은 33개 파일이다.
 
 | 파일 | 채널 |
 | :--- | :--- |
@@ -35,6 +35,7 @@ Rust 실행 파일의 로그·CLI 출력 지점은 32개 파일이다.
 | `crates/consorsoffice-desktop/src/pdf_edit_supervisor.rs` | stderr |
 | `crates/consorsoffice-desktop/src/pdf_export.rs` | stderr |
 | `crates/consorsoffice-desktop/src/pdf_job.rs` | stderr |
+| `crates/consorsoffice-desktop/src/print_sources.rs` | stderr |
 | `crates/consorsoffice-desktop/src/print_webview.rs` | stderr |
 | `crates/consorsoffice-desktop/src/recovery.rs` | stderr |
 | `crates/consorsoffice-desktop/src/save_error.rs` | stderr |

@@ -40,6 +40,8 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `XDG_ACTIVATION_TOKEN` | Linux | 없음 | 아니오 | 단일 인스턴스에 넘기는 Wayland 활성화 토큰. | `crates/consorsoffice-desktop/src/single_instance/mod.rs` |
 | `DESKTOP_STARTUP_ID` | Linux | 없음 | 아니오 | X11 시작 ID. `XDG_ACTIVATION_TOKEN` 다음 후보로 읽는다. | `crates/consorsoffice-desktop/src/single_instance/mod.rs` |
 | `XDG_RUNTIME_DIR` | Linux | 없음 | 아니오 | Flatpak 밖에서 단일 인스턴스 잠금 파일을 둘 런타임 폴더. | `crates/consorsoffice-desktop/src/single_instance/unix.rs` |
+| `LPDEST` | Linux | 없음 | 아니오 | CUPS 기본 프린터 후보. 없으면 `PRINTER`·`lpstat -d`를 본다. | `crates/consorsoffice-desktop/src/print_sources.rs` |
+| `PRINTER` | Linux | 없음 | 아니오 | CUPS 기본 프린터 후보. `LPDEST` 다음에 읽는다. | `crates/consorsoffice-desktop/src/print_sources.rs` |
 | `FLATPAK_ID` | Linux | 없음 | 아니오 | 값이 있으면 단일 인스턴스 잠금 경로를 Flatpak 규칙으로 고른다. | `crates/consorsoffice-desktop/src/single_instance/unix.rs` |
 | `PATH` | 표준 | OS 기본값 | 아니오 | 실행 파일 탐색 경로. 보안 검사·git 탐색·테스트 하위 프로세스에서 읽는다. | `scripts/check-security-local.mjs`, `scripts/verify-rhwp-upstream.mjs` |
 | `APPDATA` | 표준 | OS 제공 | 아니오 | Windows 설치기 스모크가 시작 메뉴 경로를 계산할 때 읽는다. | `scripts/smoke-windows-installer.ps1` |
@@ -100,6 +102,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | 변수 | 분류 | 기본값 | 필수 | 용도 | 소스 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `EO_APP` | 테스트 | `target-193`·`target` 디버그 빌드 | 아니오 | WebKit DOM 하네스·Linux GUI 스모크·실제 브라우저 시험이 쓸 앱 바이너리. | `scripts/webkit-dom/support.mjs`, `scripts/linux-gui-smoke/wdio.conf.mjs` |
+| `EO_AUDIT_ONLY` | 테스트 | 없음 | 아니오 | 라벨 간격 감사에서 쉼표로 고른 대화상자만 실행한다. | `scripts/audit-label-gap.mjs` |
 | `EO_APP_PROCESS_NAME` | 테스트 | `ConsorsOffice` | 아니오 | Linux GUI 스모크가 남은 프로세스를 찾을 때 쓰는 이름. | `scripts/linux-gui-smoke/run.mjs` |
 | `EO_PW_DIR` | 테스트 | 없음 | 조건부 | `playwright-core`를 설치한 디렉터리. WebKit DOM·벤치 실행에서 필요하다. | `scripts/webkit-dom/support.mjs`, `scripts/bench-ui-dom.mjs` |
 | `EO_BROWSER` | 테스트 | `webkit` | 아니오 | 값이 `chromium`이면 WebKit 대신 Chromium으로 같은 단계를 돈다. | `scripts/webkit-dom/run.mjs`, `scripts/bench-ui-dom.mjs` |

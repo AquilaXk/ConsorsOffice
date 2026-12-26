@@ -325,7 +325,7 @@ function fakePage(heights, { tags = [], selection = null } = {}) {
   const editorStyle = new Map();
   const editor = {
     nodeType: 1, tagName: "ARTICLE", isConnected: true, offsetWidth: 794, dataset: {}, children: [], className: "",
-    style: { setProperty: (k, v) => editorStyle.set(k, v), maxWidth: "" },
+    style: { setProperty: (k, v) => editorStyle.set(k, v), removeProperty: (k) => editorStyle.delete(k), maxWidth: "" },
     classList: { contains: (c) => editor.className.split(" ").includes(c), toggle(c, on) { const set = new Set(editor.className.split(" ").filter(Boolean)); if (on) set.add(c); else set.delete(c); editor.className = [...set].join(" "); } },
     getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0, width: 794 }),
     getClientRects: () => [{}],

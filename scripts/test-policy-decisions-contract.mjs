@@ -72,6 +72,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1041).title, /^DOC 페이지 설정 급지 방법/);
   assert.match(byNumber.get(1045).title, /^DOC 페이지 설정 잔여 구현/);
   assert.match(byNumber.get(1056).title, /^DOC 페이지 설정 잔여 보강/);
+  assert.match(byNumber.get(1058).title, /^DOC 페이지 설정 잔여 검증/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

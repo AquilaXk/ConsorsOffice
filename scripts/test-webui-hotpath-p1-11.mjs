@@ -53,7 +53,7 @@ function fakePages(heights) {
   };
   const editor = {
     nodeType: 1, tagName: "ARTICLE", isConnected: true, offsetWidth: 794, dataset: {}, children: [], className: "",
-    style: { setProperty() {}, maxWidth: "" },
+    style: { setProperty() {}, removeProperty() {}, maxWidth: "" },
     classList: { contains: (c) => editor.className.split(" ").includes(c), toggle(c, on) { const set = new Set(editor.className.split(" ").filter(Boolean)); if (on) set.add(c); else set.delete(c); editor.className = [...set].join(" "); } },
     getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0, width: 794 }),
     getClientRects: () => [{}],

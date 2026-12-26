@@ -38,7 +38,30 @@
     return true;
   }
 
-  // The section direction, character grid and text direction the editor shows from `eoWordMeta` (PD-1041).
+  // The section direction and text direction of each top-level block (PD-1045): sections are runs of blocks split
+  // by `data-eo-section-break`, so the RTL and vertical flow attributes are put on the blocks themselves (the print
+  // pages clone them with the units). Header/footer and page-layer sections inherit the document flow.
+  function syncSectionFlow(root, source) {
+    if (!root) return;
+    const setups = Array.isArray(source?.sectionSetups) ? source.sectionSetups : [];
+    const defaultDir = source?.direction === "rtl" ? "rtl" : "ltr";
+    const defaultText = source?.textDirection === "vertical" ? "vertical" : "horizontal";
+    let sec = 0;
+    for (const child of Array.from(root.children || [])) {
+      const tag = String(child.tagName || "").toUpperCase();
+      if (tag === "FOOTER" || child.dataset?.eoHf !== undefined) continue;
+      const entry = setups[sec];
+      const dir = entry?.direction || defaultDir;
+      const text = entry?.textDirection || defaultText;
+      if (dir === "rtl") child.setAttribute("dir", "rtl");
+      else child.removeAttribute("dir");
+      if (text === "vertical") child.dataset.eoTextDirection = "vertical";
+      else delete child.dataset.eoTextDirection;
+      if (child.dataset?.eoSectionBreak) sec += 1;
+    }
+  }
+
+  // The section direction, character grid and text direction the editor shows from `eoWordMeta` (PD-1041 · PD-1045).
   function syncPageExtras(root, settings) {
     if (!root) return;
     const source = typeof settings === "string" ? meta().readWordMeta(settings) : (settings || {});
@@ -56,6 +79,9 @@
     set("eoDocGridKind", activeGrid ? grid.type : "");
     set("eoDocGridChars", activeGrid ? grid.charsPerLine : "");
     set("eoDocGridLinesPerPage", activeGrid ? grid.linesPerPage : "");
+    set("eoDocGridLinePitch", activeGrid && Number(grid.linePitch) > 0 ? grid.linePitch : "");
+    set("eoDocGridCharSpace", activeGrid && Number(grid.charSpace) > 0 ? grid.charSpace : "");
+    syncSectionFlow(root, source);
   }
 
   function showWatermark(root, settings) {

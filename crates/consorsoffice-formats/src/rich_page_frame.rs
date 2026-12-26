@@ -150,8 +150,9 @@ pub(crate) fn docx_doc_grid_xml(
     if grid.kind == RichDocGridKind::Default {
         return String::new();
     }
+    // A custom line pitch wins; without one the count divides the body height (PD-1045).
     let mut pitch = u32::from(grid.line_pitch);
-    if grid.lines_per_page > 0 {
+    if pitch == 0 && grid.lines_per_page > 0 {
         if let (Some(p), Some(m)) = (paper, margins) {
             let body = p.height.saturating_sub(m.top).saturating_sub(m.bottom);
             if body > 0 {

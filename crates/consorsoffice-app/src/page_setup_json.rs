@@ -56,6 +56,18 @@ struct DocGridOut {
     chars_per_line: u8,
     #[serde(rename = "linesPerPage")]
     lines_per_page: u16,
+    #[serde(rename = "linePitch", skip_serializing_if = "is_zero_u16")]
+    line_pitch: u16,
+    #[serde(rename = "charSpace", skip_serializing_if = "is_zero_i16")]
+    char_space: i16,
+}
+
+fn is_zero_u16(value: &u16) -> bool {
+    *value == 0
+}
+
+fn is_zero_i16(value: &i16) -> bool {
+    *value == 0
 }
 
 #[derive(Serialize)]
@@ -95,6 +107,8 @@ fn doc_grid_out(grid: RichDocGrid) -> Option<DocGridOut> {
         kind: grid.kind.wire_name(),
         chars_per_line: grid.chars_per_line,
         lines_per_page: grid.lines_per_page,
+        line_pitch: grid.line_pitch,
+        char_space: grid.char_space,
     })
 }
 
@@ -270,6 +284,8 @@ pub(crate) fn write_page_setup(out: &mut String, frame: &RichPageFrame) {
                             kind: grid.kind.wire_name(),
                             chars_per_line: grid.chars_per_line,
                             lines_per_page: grid.lines_per_page,
+                            line_pitch: grid.line_pitch,
+                            char_space: grid.char_space,
                         },
                     );
                     need_comma = true;
@@ -380,12 +396,14 @@ fn parse_doc_grid(obj: &JsonObject, scope: &str) -> Result<RichDocGrid, ConsorsO
         opt_bounded(obj, "charsPerLine", 0, i64::from(MAX_GRID_CHARS_PER_LINE))?.unwrap_or(0) as u8;
     let lines_per_page = opt_bounded(obj, "linesPerPage", 0, i64::from(MAX_GRID_LINES_PER_PAGE))?
         .unwrap_or(0) as u16;
+    let line_pitch = opt_bounded(obj, "linePitch", 0, i64::from(u16::MAX))?.unwrap_or(0) as u16;
+    let char_space = opt_bounded(obj, "charSpace", 0, i64::from(i16::MAX))?.unwrap_or(0) as i16;
     Ok(RichDocGrid {
         kind,
         chars_per_line,
         lines_per_page,
-        line_pitch: 0,
-        char_space: 0,
+        line_pitch,
+        char_space,
     })
 }
 

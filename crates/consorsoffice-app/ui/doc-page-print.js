@@ -14,7 +14,7 @@
   const PX_PER_INCH = 96;
   const MM_PER_INCH = 25.4;
   // The page geometry the header and footer are placed with (`doc-page-frame.js`), copied from the editor to each page.
-  const GEOMETRY_PROPS = ["--hf-hd", "--hf-band-h", "--hf-ft", "--hf-fband-h", "--pg-pad-l", "--pg-pad-r", "--pg-w", "--pg-h", "--doc-line-metric"];
+  const GEOMETRY_PROPS = ["--hf-hd", "--hf-band-h", "--hf-ft", "--hf-fband-h", "--pg-pad-l", "--pg-pad-r", "--pg-w", "--pg-h", "--doc-line-metric", "--eo-grid-line-pitch", "--eo-grid-char-pitch"];
   const PAGE_BOX_CLASS = "eo-print-doc-page";
   const BODY_CLASS = "eo-print-body";
   const UNIT_CLASS = "eo-print-unit";
@@ -137,6 +137,12 @@
       }
       const body = document.createElement("div");
       body.className = BODY_CLASS + " " + FLOW_CLASS;
+      if (editor.dataset?.eoSectionDirection === "rtl") body.setAttribute("dir", "rtl");
+      for (const key of ["eoDocGridKind", "eoDocGridChars", "eoDocGridLinesPerPage", "eoDocGridLinePitch", "eoDocGridCharSpace", "eoDocGridLines"]) {
+        const value = editor.dataset?.[key];
+        if (value) body.dataset[key] = value;
+      }
+      if (editor.dataset?.eoTextDirection === "vertical") body.dataset.eoTextDirection = "vertical";
       body.style.left = px(geo.padLeft);
       body.style.top = px(geo.contentTop);
       body.style.width = px(geo.width - geo.padLeft - geo.padRight);

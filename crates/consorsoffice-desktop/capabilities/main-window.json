@@ -41,6 +41,8 @@
     "allow-confirm-dialog",
     "allow-confirm-close",
     "allow-print-webview",
+    "allow-print-webview-with",
+    "allow-list-paper-sources",
     "allow-save-user-template",
     "allow-list-user-templates",
     "allow-read-user-template",

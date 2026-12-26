@@ -56,6 +56,11 @@
   const DIRECTIONS = ["ltr", "rtl"];
   const TEXT_DIRECTIONS = ["horizontal", "vertical"];
   const DEFAULT_GRID = { type: "default", charsPerLine: 35, linesPerPage: 25 };
+  const GRID_MAX_CHARS = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_CHARS_PER_LINE ?? 45;
+  const GRID_MAX_LINES = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_LINES_PER_PAGE ?? 50;
+  const GRID_MAX_LINE_PITCH = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_LINE_PITCH ?? 65535;
+  const GRID_MAX_CHAR_SPACE = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_CHAR_SPACE ?? 32767;
+  const TWIPS_PER_PT = 20;
   const MSG_NO_EDITOR = "열린 문서가 없습니다";
   const MSG_TOO_BIG = "용지 크기와 여백은 " + Math.floor((MAX_TWIPS / TWIPS_PER_MM) * 10) / 10 + "mm 이하여야 합니다.";
   const MSG_BINDING = "제본 설정이 올바르지 않습니다.";
@@ -232,12 +237,37 @@
     };
   }
 
-  // The frame-level flow fields of `eoWordMeta` that travel in `pageSetup` (PD-1041).
+  // A character grid in the form `eoWordMeta` and the engine share (PD-1041 · PD-1045): `linePitch` and
+  // `charSpace` in twips are kept only when the grid has them (a custom spacing).
+  function cleanGrid(grid) {
+    if (!grid || typeof grid !== "object") return { ...DEFAULT_GRID };
+    const out = {
+      type: GRID_TYPES.includes(grid.type) ? grid.type : "default",
+      charsPerLine: Number.isInteger(grid.charsPerLine) ? Math.max(1, Math.min(GRID_MAX_CHARS, grid.charsPerLine)) : Number(grid.charsPerLine) > 0 ? Math.max(1, Math.min(GRID_MAX_CHARS, Math.round(Number(grid.charsPerLine)))) : DEFAULT_GRID.charsPerLine,
+      linesPerPage: Number.isInteger(grid.linesPerPage) ? Math.max(1, Math.min(GRID_MAX_LINES, grid.linesPerPage)) : Number(grid.linesPerPage) > 0 ? Math.max(1, Math.min(GRID_MAX_LINES, Math.round(Number(grid.linesPerPage)))) : DEFAULT_GRID.linesPerPage,
+    };
+    const linePitch = Math.trunc(Number(grid.linePitch) || 0);
+    if (linePitch > 0) out.linePitch = Math.min(GRID_MAX_LINE_PITCH, linePitch);
+    const charSpace = Math.trunc(Number(grid.charSpace) || 0);
+    if (charSpace > 0) out.charSpace = Math.min(GRID_MAX_CHAR_SPACE, charSpace);
+    return out;
+  }
+
+  // The `docGrid` of the save payload: the four flow keys, plus the spacing twips when present.
+  function payloadDocGrid(grid) {
+    const clean = cleanGrid(grid);
+    const out = { type: clean.type, charsPerLine: clean.charsPerLine, linesPerPage: clean.linesPerPage };
+    if (clean.linePitch) out.linePitch = clean.linePitch;
+    if (clean.charSpace) out.charSpace = clean.charSpace;
+    return out;
+  }
+
+  // The frame-level flow fields of `eoWordMeta` that travel in `pageSetup` (PD-1041 · PD-1045).
   function payloadExtrasOf(meta) {
     const out = {};
     if (meta?.paperSource) out.paperSource = { first: meta.paperSource.first, other: meta.paperSource.other };
     if (meta?.direction === "rtl") out.direction = "rtl";
-    if (meta?.docGrid) out.docGrid = { type: meta.docGrid.type, charsPerLine: meta.docGrid.charsPerLine, linesPerPage: meta.docGrid.linesPerPage };
+    if (meta?.docGrid) out.docGrid = payloadDocGrid(meta.docGrid);
     if (meta?.textDirection === "vertical") out.textDirection = "vertical";
     return out;
   }
@@ -464,9 +494,7 @@
       return {
         paperSource: sec?.paperSource || meta?.paperSource || { first: 0, other: 0 },
         direction: DIRECTIONS.includes(sec?.direction) ? sec.direction : meta?.direction === "rtl" ? "rtl" : "ltr",
-        docGrid: grid
-          ? { type: GRID_TYPES.includes(grid.type) ? grid.type : "default", charsPerLine: Number(grid.charsPerLine) || DEFAULT_GRID.charsPerLine, linesPerPage: Number(grid.linesPerPage) || DEFAULT_GRID.linesPerPage }
-          : { ...DEFAULT_GRID },
+        docGrid: cleanGrid(grid),
         textDirection: TEXT_DIRECTIONS.includes(sec?.textDirection) ? sec.textDirection : meta?.textDirection === "vertical" ? "vertical" : "horizontal",
       };
     }
@@ -475,24 +503,40 @@
       const first = Math.max(0, Math.min(65535, Number.parseInt(byId("doc-ps-source-first")?.value, 10) || 0));
       const other = Math.max(0, Math.min(65535, Number.parseInt(byId("doc-ps-source-other")?.value, 10) || 0));
       const rawDir = kit.val("doc-ps-direction");
-      const chars = Math.max(1, Math.min(45, Number.parseInt(byId("doc-ps-grid-chars")?.value, 10) || DEFAULT_GRID.charsPerLine));
-      const lines = Math.max(1, Math.min(50, Number.parseInt(byId("doc-ps-grid-lines")?.value, 10) || DEFAULT_GRID.linesPerPage));
+      const chars = Math.max(1, Math.min(GRID_MAX_CHARS, Number.parseInt(byId("doc-ps-grid-chars")?.value, 10) || DEFAULT_GRID.charsPerLine));
+      const lines = Math.max(1, Math.min(GRID_MAX_LINES, Number.parseInt(byId("doc-ps-grid-lines")?.value, 10) || DEFAULT_GRID.linesPerPage));
+      const kind = radioValue("doc-ps-grid-kind", GRID_TYPES, "default");
+      const spacing = byId("doc-ps-grid-default-spacing");
+      const custom = kind !== "default" && spacing && !spacing.checked;
+      const grid = { type: kind, charsPerLine: chars, linesPerPage: lines };
+      if (custom) {
+        const charPt = Number.parseFloat(byId("doc-ps-grid-char-interval")?.value);
+        const linePt = Number.parseFloat(byId("doc-ps-grid-line-interval")?.value);
+        if (Number.isFinite(charPt) && charPt > 0) {
+          const twips = Math.min(GRID_MAX_CHAR_SPACE, Math.round(charPt * TWIPS_PER_PT));
+          if (twips > 0) grid.charSpace = twips;
+        }
+        if (Number.isFinite(linePt) && linePt > 0) {
+          const twips = Math.min(GRID_MAX_LINE_PITCH, Math.round(linePt * TWIPS_PER_PT));
+          if (twips > 0) grid.linePitch = twips;
+        }
+      }
       return {
         paperSource: { first, other },
         direction: DIRECTIONS.includes(rawDir) ? rawDir : "ltr",
-        docGrid: { type: radioValue("doc-ps-grid-kind", GRID_TYPES, "default"), charsPerLine: chars, linesPerPage: lines },
+        docGrid: grid,
         textDirection: radioValue("doc-ps-text-direction", TEXT_DIRECTIONS, "horizontal"),
       };
     }
 
-    function ensureBinOption(id, value) {
+    function ensureBinOption(id, value, label) {
       const select = byId(id);
       if (!select) return;
       const options = Array.from(select.querySelectorAll?.("option") ?? select.options ?? []);
       if (value > 0 && !options.some((o) => Number(o.value) === value)) {
         const option = document.createElement("option");
         option.value = String(value);
-        option.textContent = `용지함 ${value}`;
+        option.textContent = label || `용지함 ${value}`;
         select.appendChild(option);
       }
       select.value = String(value);
@@ -502,12 +546,59 @@
       ensureBinOption("doc-ps-source-first", Number(extra?.paperSource?.first) || 0);
       ensureBinOption("doc-ps-source-other", Number(extra?.paperSource?.other) || 0);
       kit.setSelect("doc-ps-direction", DIRECTIONS.includes(extra?.direction) ? extra.direction : "ltr");
-      const grid = extra?.docGrid || DEFAULT_GRID;
-      for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.checked = input.value === (GRID_TYPES.includes(grid.type) ? grid.type : "default");
+      const grid = cleanGrid(extra?.docGrid);
+      for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.checked = input.value === grid.type;
       for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) input.checked = input.value === (TEXT_DIRECTIONS.includes(extra?.textDirection) ? extra.textDirection : "horizontal");
-      kit.setVal("doc-ps-grid-chars", String(Number(grid.charsPerLine) || DEFAULT_GRID.charsPerLine));
-      kit.setVal("doc-ps-grid-lines", String(Number(grid.linesPerPage) || DEFAULT_GRID.linesPerPage));
-      syncGridFields();
+      kit.setVal("doc-ps-grid-chars", String(grid.charsPerLine));
+      kit.setVal("doc-ps-grid-lines", String(grid.linesPerPage));
+      const spacing = byId("doc-ps-grid-default-spacing");
+      const custom = Number(grid.linePitch) > 0 || Number(grid.charSpace) > 0;
+      if (spacing) spacing.checked = !custom;
+      if (Number(grid.charSpace) > 0) kit.setVal("doc-ps-grid-char-interval", (Number(grid.charSpace) / TWIPS_PER_PT).toFixed(1));
+      if (Number(grid.linePitch) > 0) kit.setVal("doc-ps-grid-line-interval", (Number(grid.linePitch) / TWIPS_PER_PT).toFixed(2));
+      syncGridFields({ preserveSpacing: true });
+    }
+
+    // The default printer's trays (`list_paper_sources`, PD-1045): replaces the select choices while keeping the
+    // document's stored bins (a bin the printer does not list stays as an option). A browser or a shell without
+    // the command leaves the generic 기본 용지함 choice.
+    async function refreshPaperSources() {
+      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      if (!bridge?.isAvailable?.() || !bridge.WINDOW_COMMANDS?.listPaperSources) return null;
+      let info = null;
+      try {
+        info = await bridge.windowCommand("listPaperSources");
+      } catch {
+        return null;
+      }
+      if (!info || !Array.isArray(info.trays)) return info;
+      for (const id of ["doc-ps-source-first", "doc-ps-source-other"]) {
+        const select = byId(id);
+        if (!select) continue;
+        const keep = select.value || "0";
+        while (select.firstChild) select.removeChild(select.firstChild);
+        const base = document.createElement("option");
+        base.value = "0";
+        base.textContent = "기본 용지함";
+        select.appendChild(base);
+        const seen = new Set(["0"]);
+        for (const tray of info.trays) {
+          const value = Number(tray?.id);
+          if (!Number.isInteger(value) || value <= 0 || seen.has(String(value))) continue;
+          const option = document.createElement("option");
+          option.value = String(value);
+          option.textContent = String(tray.name || `용지함 ${value}`);
+          if (tray.default) option.dataset.eoDefault = "true";
+          select.appendChild(option);
+          seen.add(String(value));
+        }
+        if (seen.has(keep)) select.value = keep;
+        else if (keep !== "0") ensureBinOption(id, Number(keep));
+        else select.value = "0";
+        if (info.reason) select.title = String(info.reason);
+        else select.removeAttribute("title");
+      }
+      return info;
     }
 
     function gridIntervals() {
@@ -517,33 +608,55 @@
       const right = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.right)) || 0);
       const top = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.top)) || 0);
       const bottom = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.bottom)) || 0);
-      const chars = Math.max(1, Number.parseInt(byId("doc-ps-grid-chars")?.value, 10) || DEFAULT_GRID.charsPerLine);
-      const lines = Math.max(1, Number.parseInt(byId("doc-ps-grid-lines")?.value, 10) || DEFAULT_GRID.linesPerPage);
+      const chars = Math.max(1, Math.min(GRID_MAX_CHARS, Number.parseInt(byId("doc-ps-grid-chars")?.value, 10) || DEFAULT_GRID.charsPerLine));
+      const lines = Math.max(1, Math.min(GRID_MAX_LINES, Number.parseInt(byId("doc-ps-grid-lines")?.value, 10) || DEFAULT_GRID.linesPerPage));
       const bodyW = Math.max(0, width - left - right);
       const bodyH = Math.max(0, height - top - bottom);
-      return { charPt: bodyW / chars / 20, linePt: bodyH / lines / 20 };
+      return { bodyW, bodyH, chars, lines, charPt: bodyW / chars / TWIPS_PER_PT, linePt: bodyH / lines / TWIPS_PER_PT };
     }
 
-    function syncGridFields() {
+    function syncGridFields(options = {}) {
+      const preserveSpacing = options.preserveSpacing === true;
       const kind = radioValue("doc-ps-grid-kind", GRID_TYPES, "default");
-      const enabled = kind !== "default";
-      for (const id of ["doc-ps-grid-chars", "doc-ps-grid-lines"]) {
-        const input = byId(id);
-        if (input) input.disabled = !enabled;
-      }
+      const active = kind !== "default";
+      const usesChars = kind === "linesAndChars" || kind === "snapToChars";
+      const usesLines = kind === "lines" || kind === "linesAndChars" || kind === "snapToChars";
+      const charsInput = byId("doc-ps-grid-chars");
+      const linesInput = byId("doc-ps-grid-lines");
+      if (charsInput) charsInput.disabled = !usesChars;
+      if (linesInput) linesInput.disabled = !usesLines;
       const spacing = byId("doc-ps-grid-default-spacing");
-      if (spacing) spacing.disabled = true;
-      const { charPt, linePt } = gridIntervals();
+      if (spacing) {
+        spacing.disabled = !active;
+        if (!active) spacing.checked = true;
+      }
+      const custom = active && spacing && !spacing.checked;
       const charInterval = byId("doc-ps-grid-char-interval");
       const lineInterval = byId("doc-ps-grid-line-interval");
-      if (charInterval) {
-        charInterval.disabled = true;
-        charInterval.value = Number.isFinite(charPt) && charPt > 0 ? charPt.toFixed(1) : "";
-      }
-      if (lineInterval) {
-        lineInterval.disabled = true;
-        lineInterval.value = Number.isFinite(linePt) && linePt > 0 ? linePt.toFixed(2) : "";
-      }
+      if (charInterval) charInterval.disabled = !(custom && usesChars);
+      if (lineInterval) lineInterval.disabled = !(custom && usesLines);
+      const { charPt, linePt } = gridIntervals();
+      if (charInterval && (!preserveSpacing || !custom || !usesChars)) charInterval.value = Number.isFinite(charPt) && charPt > 0 ? charPt.toFixed(1) : "";
+      if (lineInterval && (!preserveSpacing || !custom || !usesLines)) lineInterval.value = Number.isFinite(linePt) && linePt > 0 ? linePt.toFixed(2) : "";
+    }
+
+    // 간격 typing: the interval in points sets the matching count so the stored spacing equals what was typed.
+    function onCharIntervalInput() {
+      const value = Number.parseFloat(byId("doc-ps-grid-char-interval")?.value);
+      const { bodyW } = gridIntervals();
+      const core = host.__CONSORSOFFICE_DOC_PAGES_CORE__;
+      const chars = core?.charsForCharInterval?.(bodyW, value);
+      if (Number.isInteger(chars)) kit.setVal("doc-ps-grid-chars", String(chars));
+      syncGridFields({ preserveSpacing: true });
+    }
+
+    function onLineIntervalInput() {
+      const value = Number.parseFloat(byId("doc-ps-grid-line-interval")?.value);
+      const { bodyH } = gridIntervals();
+      const core = host.__CONSORSOFFICE_DOC_PAGES_CORE__;
+      const lines = core?.linesForLineInterval?.(bodyH, value);
+      if (Number.isInteger(lines)) kit.setVal("doc-ps-grid-lines", String(lines));
+      syncGridFields({ preserveSpacing: true });
     }
 
     // The dialog of each flavor: DOC uses the reference 3-tab page setup (PD-1002: 여백/용지/레이아웃),
@@ -709,6 +822,7 @@
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
       if (!isHwp() && !isPages()) writeExtraFields(extraOf(meta, secEntry));
+      if (!isHwp() && !isPages()) refreshPaperSources();
       if (!isHwp() && !isPages()) {
         const stored = !editor.dataset.eoPage ? loadStoredDocDefault(env) : null;
         byId("doc-ps-even-odd").checked = editor.dataset.eoEvenOdd !== undefined
@@ -1010,9 +1124,19 @@
           kit.closeDialog("doc-page-setup-dialog");
           document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="layout-linenumbers"]')?.click();
         });
-        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.addEventListener("change", syncGridFields);
-        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) input.addEventListener("change", syncGridFields);
-        for (const id of ["doc-ps-grid-chars", "doc-ps-grid-lines"]) byId(id)?.addEventListener("input", syncGridFields);
+        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.addEventListener("change", () => syncGridFields());
+        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) input.addEventListener("change", () => syncGridFields());
+        for (const id of ["doc-ps-grid-chars", "doc-ps-grid-lines"]) {
+          const input = byId(id);
+          input?.addEventListener("input", () => syncGridFields());
+          input?.addEventListener("change", () => syncGridFields());
+        }
+        byId("doc-ps-grid-default-spacing")?.addEventListener("change", () => syncGridFields());
+        for (const id of ["doc-ps-grid-char-interval", "doc-ps-grid-line-interval"]) {
+          const input = byId(id);
+          input?.addEventListener("input", () => id === "doc-ps-grid-char-interval" ? onCharIntervalInput() : onLineIntervalInput());
+          input?.addEventListener("change", () => id === "doc-ps-grid-char-interval" ? onCharIntervalInput() : onLineIntervalInput());
+        }
         byId("btn-doc-ps-gridlines")?.addEventListener("click", () => {
           const editor = byId("doc-editor");
           if (!editor) return;
@@ -1045,6 +1169,6 @@
     return { open, apply, bind, current, turn, nextMargins };
   }
 
-  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, GRID_TYPES, DIRECTIONS, TEXT_DIRECTIONS, DEFAULT_GRID, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, payloadExtrasOf, applyToEditor };
+  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, GRID_TYPES, DIRECTIONS, TEXT_DIRECTIONS, DEFAULT_GRID, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, payloadExtrasOf, cleanGrid, payloadDocGrid, applyToEditor };
   host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__ = createDocPageSetup;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

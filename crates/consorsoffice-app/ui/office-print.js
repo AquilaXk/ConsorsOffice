@@ -641,6 +641,19 @@
       return cleanup;
     }
 
+    // A document whose page setup names a printer tray prints through `print_webview_with` (PD-1045), which
+    // applies the bin before opening the dialog; other prints keep the argument-less command.
+    function printSelected(editor) {
+      if (deps.print) return printWindow();
+      if (!bridge?.isAvailable()) return printWindow();
+      const meta = editor ? host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor.dataset?.eoWordMeta) : null;
+      const source = meta?.paperSource;
+      if (bridge.WINDOW_COMMANDS?.printWebviewWith && source && (source.first > 0 || source.other > 0)) {
+        return bridge.windowCommand("printWebviewWith", { first: Number(source.first) || 0, other: Number(source.other) || 0 });
+      }
+      return printWindow();
+    }
+
     async function print() {
       await warmSheetFormats();
       prepare();
@@ -648,7 +661,7 @@
       await nextFrame();
       const cleanup = scheduleCleanup();
       try {
-        await printWindow();
+        await printSelected(document.getElementById("doc-editor"));
       } catch (err) {
         cleanup();
         throw err;

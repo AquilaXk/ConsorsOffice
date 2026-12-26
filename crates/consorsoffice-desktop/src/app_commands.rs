@@ -40,6 +40,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "confirm_dialog",
     "confirm_close",
     "print_webview",
+    "print_webview_with",
+    "list_paper_sources",
     "save_user_template",
     "list_user_templates",
     "read_user_template",

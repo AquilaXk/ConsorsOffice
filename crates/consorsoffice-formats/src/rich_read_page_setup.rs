@@ -3,7 +3,7 @@
 use crate::xml_stream::{attr, Attrs};
 use crate::{
     RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind, RichPageMargins, RichPaper,
-    RichPaperSource, RichTextDirection, MAX_GRID_LINES_PER_PAGE,
+    RichPaperSource, RichTextDirection, MAX_GRID_CHARS_PER_LINE, MAX_GRID_LINES_PER_PAGE,
 };
 
 /// `w:pgMar` as page margins: the four distances that place the body, header and footer present (a negative top
@@ -108,17 +108,22 @@ pub(crate) fn doc_grid(attrs: &Attrs<'_>) -> RichDocGrid {
     }
 }
 
-/// Fills the dialog counts of a grid read from `w:docGrid` from the line pitch and the body height.
+/// Fills the dialog counts of a grid read from `w:docGrid` from the line pitch and char spacing and the body size.
 pub(crate) fn derive_doc_grid(
     mut grid: RichDocGrid,
     paper: Option<RichPaper>,
     margins: Option<RichPageMargins>,
 ) -> RichDocGrid {
     if let (Some(p), Some(m)) = (paper, margins) {
-        let body = p.height.saturating_sub(m.top).saturating_sub(m.bottom);
-        if grid.lines_per_page == 0 && grid.line_pitch > 0 && body > 0 {
-            let lines = body / u32::from(grid.line_pitch);
+        let body_height = p.height.saturating_sub(m.top).saturating_sub(m.bottom);
+        if grid.lines_per_page == 0 && grid.line_pitch > 0 && body_height > 0 {
+            let lines = body_height / u32::from(grid.line_pitch);
             grid.lines_per_page = lines.min(u32::from(MAX_GRID_LINES_PER_PAGE)) as u16;
+        }
+        let body_width = p.width.saturating_sub(m.left).saturating_sub(m.right);
+        if grid.chars_per_line == 0 && grid.char_space > 0 && body_width > 0 {
+            let chars = body_width / u32::from(grid.char_space as u16);
+            grid.chars_per_line = chars.clamp(1, u32::from(MAX_GRID_CHARS_PER_LINE)) as u8;
         }
     }
     grid

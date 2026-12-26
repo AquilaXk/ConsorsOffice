@@ -595,6 +595,73 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   background-size: calc(100% / 20) 28px;
 }
 
+/* Section direction and vertical text (PD-1045). A section is a run of top-level blocks; the layout puts `dir`
+   and `data-eo-text-direction` on them, and the printed pages clone them with each unit. */
+#doc-editor[data-eo-section-direction="rtl"] { direction: rtl; text-align: right; }
+#doc-editor [dir="rtl"], .eo-print-body [dir="rtl"], .eo-print-body[dir="rtl"] { direction: rtl; text-align: right; }
+#doc-editor [data-eo-text-direction="vertical"],
+.eo-print-body [data-eo-text-direction="vertical"],
+.eo-print-body[data-eo-text-direction="vertical"] {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+/* Character grid lines (눈금 그리기): only with lines shown and a grid kind chosen; the pitch comes from the
+   page geometry (doc-pages.js), custom spacing first. A character grid also draws the column lines. */
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"],
+.eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"] {
+  --eo-grid-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--eo-grid-line-pitch, 28px) - 1px),
+    rgba(128, 128, 128, 0.35) calc(var(--eo-grid-line-pitch, 28px) - 1px),
+    rgba(128, 128, 128, 0.35) var(--eo-grid-line-pitch, 28px)
+  );
+}
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"],
+.eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
+.eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"] {
+  --eo-grid-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--eo-grid-line-pitch, 28px) - 1px),
+      rgba(128, 128, 128, 0.35) calc(var(--eo-grid-line-pitch, 28px) - 1px),
+      rgba(128, 128, 128, 0.35) var(--eo-grid-line-pitch, 28px)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--eo-grid-char-pitch, 14px) - 1px),
+      rgba(128, 128, 128, 0.2) calc(var(--eo-grid-char-pitch, 14px) - 1px),
+      rgba(128, 128, 128, 0.2) var(--eo-grid-char-pitch, 14px)
+    );
+}
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"],
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"],
+.eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"],
+.eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
+.eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"] {
+  background-image: var(--eo-grid-image);
+  background-repeat: no-repeat;
+  background-origin: content-box;
+  background-clip: content-box;
+}
+/* The paged editor paints the paper on the sheet layer, so the grid goes inside each sheet's body area. */
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"] .doc-page-sheet::before,
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"] .doc-page-sheet::before,
+#doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"] .doc-page-sheet::before {
+  content: "";
+  position: absolute;
+  left: var(--pg-pad-l, var(--pg-def-x, 96px));
+  right: var(--pg-pad-r, var(--pg-def-x, 96px));
+  top: var(--pg-pad-t, var(--pg-def-t, 113.4px));
+  bottom: var(--pg-pad-b, var(--pg-def-b, 96px));
+  background-image: var(--eo-grid-image);
+  pointer-events: none;
+}
+
 /* Hyperlinks of the document editor (doc-link.js): fixed colours like the page itself. */
 #doc-editor a[data-eo-link] { color: #0563c1; text-decoration: underline; }
 /* A cell with a hyperlink of the sheet window (sheet-link.js) takes the same colour and underline; `:where` keeps it below the number format and conditional formatting colours. */

@@ -24,7 +24,7 @@
   const SPLIT_DISPLAYS = new Set(["block", "list-item", "flow-root"]);
   const MAX_VERIFY_ROUNDS = 3;
   const VERIFY_TOLERANCE_PX = 0.5;
-  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation", "data-eo-vertical-align", "data-eo-suppress-endnotes"];
+  const WATCHED_ATTRS = ["style", "class", "dir", "data-eo-text-direction", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation", "data-eo-vertical-align", "data-eo-suppress-endnotes"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
   const sectionBreakOf = (el) => el?.dataset?.eoSectionBreak ?? el?.dataset?.eoColTailBreak;
   const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(sectionBreakOf(el.previousElementSibling));
@@ -252,6 +252,31 @@
       editor.style.setProperty("--pg-pad-r", next.padRight + "px");
     }
 
+    // The grid line and character pitch in CSS px (PD-1045): a custom spacing (twips, 15 twips = 1 px) wins over the
+    // count-derived pitch. Applied every run so a grid change repaints without a geometry change.
+    function applyGridMetrics(next) {
+      const kind = editor.dataset?.eoDocGridKind;
+      const active = Boolean(kind && kind !== "default");
+      let linePitch = 0;
+      let charPitch = 0;
+      if (active) {
+        const pitch = core.gridPitchPx(next.width - next.padLeft - next.padRight, next.contentHeight, {
+          charsPerLine: editor.dataset.eoDocGridChars,
+          linesPerPage: editor.dataset.eoDocGridLinesPerPage,
+          linePitch: editor.dataset.eoDocGridLinePitch,
+          charSpace: editor.dataset.eoDocGridCharSpace,
+        });
+        linePitch = pitch.linePitch;
+        charPitch = pitch.charPitch;
+      }
+      const set = (name, value) => {
+        if (value > 0) editor.style.setProperty(name, value + "px");
+        else editor.style.removeProperty(name);
+      };
+      set("--eo-grid-line-pitch", linePitch);
+      set("--eo-grid-char-pitch", charPitch);
+    }
+
     // ---- paper layer ------------------------------------------------------------------------
 
     function ensureLayer() {
@@ -457,6 +482,7 @@
         applyGeometry(geo);
         allDirty = true;
       }
+      applyGridMetrics(geo);
       if (allDirty) styleCache.clear();
       const list = collectUnits();
       const need = list.filter((el) => allDirty || dirty.has(el) || !recs.has(el));

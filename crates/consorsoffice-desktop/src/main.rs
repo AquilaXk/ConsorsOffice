@@ -76,6 +76,7 @@ mod pdf_pua;
 mod pdf_synthetic;
 mod pdf_tounicode;
 mod preview;
+mod print_sources;
 mod print_webview;
 mod raster_budget;
 mod recent;
@@ -626,6 +627,8 @@ fn main() {
             confirm_dialog::confirm_dialog,
             confirm_dialog::confirm_close,
             print_webview::print_webview,
+            print_sources::print_webview_with,
+            print_sources::list_paper_sources,
             window_commands::ack_close_prompt,
             window_commands::open_recent_document,
             preview::get_recent_preview,

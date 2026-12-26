@@ -85,6 +85,8 @@
   const DOC_GRID_TYPES = ["default", "lines", "linesAndChars", "snapToChars"];
   const MAX_GRID_CHARS = 45;
   const MAX_GRID_LINES = 50;
+  const MAX_GRID_LINE_PITCH = 65535;
+  const MAX_GRID_CHAR_SPACE = 32767;
   const MAX_TRAY = 65535;
   function cleanPaperSource(raw) {
     if (!raw || typeof raw !== "object") return null;
@@ -98,8 +100,13 @@
     const type = DOC_GRID_TYPES.includes(raw.type) ? raw.type : "default";
     const charsPerLine = Number.isInteger(raw.charsPerLine) && raw.charsPerLine >= 0 && raw.charsPerLine <= MAX_GRID_CHARS ? raw.charsPerLine : 0;
     const linesPerPage = Number.isInteger(raw.linesPerPage) && raw.linesPerPage >= 0 && raw.linesPerPage <= MAX_GRID_LINES ? raw.linesPerPage : 0;
-    if (type === "default" && charsPerLine === 0 && linesPerPage === 0) return null;
-    return { type, charsPerLine, linesPerPage };
+    const linePitch = Number.isInteger(raw.linePitch) && raw.linePitch > 0 && raw.linePitch <= MAX_GRID_LINE_PITCH ? raw.linePitch : 0;
+    const charSpace = Number.isInteger(raw.charSpace) && raw.charSpace > 0 && raw.charSpace <= MAX_GRID_CHAR_SPACE ? raw.charSpace : 0;
+    if (type === "default" && charsPerLine === 0 && linesPerPage === 0 && linePitch === 0 && charSpace === 0) return null;
+    const out = { type, charsPerLine, linesPerPage };
+    if (linePitch > 0) out.linePitch = linePitch;
+    if (charSpace > 0) out.charSpace = charSpace;
+    return out;
   }
   // PD-565: a page picture is kept by its image-store id (`registerDocImage`), the bytes living in the store.
   const PAGE_IMAGE_ID = /^img[0-9]{1,12}$/;

@@ -316,5 +316,55 @@
     return { shape: "polygon(" + pts.join(",") + ")", height: bands[bands.length - 1][1] };
   }
 
-  host.__CONSORSOFFICE_DOC_PAGES_CORE__ = { PAPER_PX, PAGE_GAP_PX, EPS, LANDSCAPE_MAX_WIDTH, paperOf, pageGeometry, paginate, bandShape, bandSignature, round2 };
+  // Character grid spacing (PD-1045): `charsPerLine` divides the body width, `linesPerPage` divides the body
+  // height. A grid stores the resulting intervals as `charSpace` and `linePitch` in twips (1 CSS px = 15 twips).
+  const TWIPS_PER_PT = 20;
+  const MAX_GRID_CHARS_PER_LINE = 45;
+  const MAX_GRID_LINES_PER_PAGE = 50;
+  const MAX_GRID_LINE_PITCH = 65535;
+  const MAX_GRID_CHAR_SPACE = 32767;
+  function gridIntervals(bodyWidthTwips, bodyHeightTwips, grid) {
+    const width = Number(bodyWidthTwips) > 0 ? Number(bodyWidthTwips) : 0;
+    const height = Number(bodyHeightTwips) > 0 ? Number(bodyHeightTwips) : 0;
+    const chars = Math.max(1, Math.min(MAX_GRID_CHARS_PER_LINE, Math.round(Number(grid?.charsPerLine) || 0) || 1));
+    const lines = Math.max(1, Math.min(MAX_GRID_LINES_PER_PAGE, Math.round(Number(grid?.linesPerPage) || 0) || 1));
+    const charPt = width > 0 ? round2(width / chars / TWIPS_PER_PT) : 0;
+    const linePt = height > 0 ? round2(height / lines / TWIPS_PER_PT) : 0;
+    return {
+      type: typeof grid?.type === "string" ? grid.type : "default",
+      chars,
+      lines,
+      charPt,
+      linePt,
+      charSpace: Math.max(0, Math.trunc(Number(grid?.charSpace) || 0)),
+      linePitch: Math.max(0, Math.trunc(Number(grid?.linePitch) || 0)),
+    };
+  }
+  function charsForCharInterval(bodyWidthTwips, charPt) {
+    const width = Number(bodyWidthTwips) > 0 ? Number(bodyWidthTwips) : 0;
+    const pt = Number(charPt);
+    if (!(width > 0) || !(pt > 0)) return null;
+    return Math.max(1, Math.min(MAX_GRID_CHARS_PER_LINE, Math.round(width / TWIPS_PER_PT / pt)));
+  }
+  function linesForLineInterval(bodyHeightTwips, linePt) {
+    const height = Number(bodyHeightTwips) > 0 ? Number(bodyHeightTwips) : 0;
+    const pt = Number(linePt);
+    if (!(height > 0) || !(pt > 0)) return null;
+    return Math.max(1, Math.min(MAX_GRID_LINES_PER_PAGE, Math.round(height / TWIPS_PER_PT / pt)));
+  }
+
+  function gridPitchPx(bodyWidthPx, bodyHeightPx, grid) {
+    const width = Number(bodyWidthPx) > 0 ? Number(bodyWidthPx) : 0;
+    const height = Number(bodyHeightPx) > 0 ? Number(bodyHeightPx) : 0;
+    const linePitchTwips = Math.max(0, Math.trunc(Number(grid?.linePitch) || 0));
+    const charSpaceTwips = Math.max(0, Math.trunc(Number(grid?.charSpace) || 0));
+    const chars = Math.max(1, Math.min(MAX_GRID_CHARS_PER_LINE, Math.round(Number(grid?.charsPerLine) || 0) || 1));
+    const lines = Math.max(1, Math.min(MAX_GRID_LINES_PER_PAGE, Math.round(Number(grid?.linesPerPage) || 0) || 1));
+    return {
+      linePitch: linePitchTwips > 0 ? linePitchTwips / 15 : height / lines,
+      charPitch: charSpaceTwips > 0 ? charSpaceTwips / 15 : width / chars,
+    };
+  }
+
+  host.__CONSORSOFFICE_DOC_PAGES_CORE__ = { PAPER_PX, PAGE_GAP_PX, EPS, LANDSCAPE_MAX_WIDTH, TWIPS_PER_PT, MAX_GRID_CHARS_PER_LINE, MAX_GRID_LINES_PER_PAGE, MAX_GRID_LINE_PITCH, MAX_GRID_CHAR_SPACE, paperOf, pageGeometry, paginate, bandShape, bandSignature, gridIntervals, gridPitchPx, charsForCharInterval, linesForLineInterval, round2 };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

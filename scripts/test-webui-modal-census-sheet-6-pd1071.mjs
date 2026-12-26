@@ -90,21 +90,31 @@ test("PD-1071 adds 화면 설명(P)… buttons, the recent lists, access key und
     "화면 설명(P)…", "화면 설명(P)…", "화면 설명(P)…", "화면 설명(P)…",
   ]);
   const lazy = h.host.__CONSORSOFFICE_DIALOG_LAZY__;
-  assert.equal(lazy.resolveAccessKey(dlg, "p")?.target, byId(h, "btn-sheet-link-tip-web"));
-  assert.equal(lazy.resolveAccessKey(dlg, "b")?.target, byId(h, "sheet-link-web-pages"));
-  assert.equal(lazy.resolveAccessKey(dlg, "f")?.target, byId(h, "sheet-link-web-files"));
-  const labels = { "sheet-link-web-pages": "열어 본 페이지(B):", "sheet-link-web-files": "최근에 사용한 파일(F):" };
-  for (const [id, text] of Object.entries(labels)) {
-    const list = byId(h, id);
-    assert.equal(byId(h, `${id}-label`).textContent.trim(), text);
-    assert.equal(list.getAttribute("role"), "listbox");
-    assert.equal(list.getAttribute("aria-labelledby"), `${id}-label`);
-    assert.equal(list.getAttribute("tabindex"), "0", `${id} is focusable as a listbox`);
-    assert.equal(list.getAttribute("data-accesskey"), id === "sheet-link-web-pages" ? "b" : "f");
+  const keyTarget = (letter) => lazy.resolveAccessKey(dlg, letter)?.target?.id;
+  assert.equal(keyTarget("p"), "btn-sheet-link-tip-web");
+  const lookinTrigger = dlg.querySelector('.custom-select[data-select-id="sheet-link-lookin"] .custom-select-trigger');
+  assert.ok(lookinTrigger, "찾는 위치(L) resolves to the look-in combo trigger");
+  assert.equal(lazy.resolveAccessKey(dlg, "l")?.target === lookinTrigger, true);
+  assert.equal(keyTarget("o"), "btn-sheet-link-bookmark");
+  assert.equal(keyTarget("u"), "sheet-link-place-folder");
+  assert.equal(keyTarget("b"), "sheet-link-place-pages");
+  assert.equal(keyTarget("c"), "sheet-link-place-files");
+  const entries = byId(h, "sheet-link-web-entries");
+  assert.equal(entries.getAttribute("role"), "listbox");
+  assert.equal(entries.getAttribute("tabindex"), "0", "the places list is focusable as a listbox");
+  const placeLabels = {
+    "sheet-link-place-folder": "현재 폴더(U)",
+    "sheet-link-place-pages": "열어 본 웹 페이지(B)",
+    "sheet-link-place-files": "최근에 사용한 파일(C)",
+  };
+  for (const [id, text] of Object.entries(placeLabels)) {
+    assert.equal(byId(h, id).textContent, text);
+    assert.equal(byId(h, id).getAttribute("aria-controls"), "sheet-link-web-entries");
   }
+  assert.equal(byId(h, "btn-sheet-link-file-search").disabled, false, "파일 위치 찾기 is enabled (PD-1080)");
   byId(h, "sheet-link-tab-email").click();
-  assert.equal(lazy.resolveAccessKey(dlg, "p")?.target, byId(h, "btn-sheet-link-tip-email"));
-  assert.equal(lazy.resolveAccessKey(dlg, "c")?.target, byId(h, "sheet-link-email-recent"));
+  assert.equal(keyTarget("p"), "btn-sheet-link-tip-email");
+  assert.equal(keyTarget("c"), "sheet-link-email-recent");
   const recentLabel = byId(h, "sheet-link-email-recent-label");
   assert.equal(recentLabel.textContent.trim(), "최근에 사용한 전자 메일 주소(C):");
   const recent = byId(h, "sheet-link-email-recent");
@@ -114,7 +124,7 @@ test("PD-1071 adds 화면 설명(P)… buttons, the recent lists, access key und
   assert.equal(dlg.querySelectorAll(".dialog-tab").length, 4);
   assert.equal(dlg.textContent.includes("새 문서 만들기"), true, "the new-document target is implemented (PD-1071)");
   assert.equal(lazy.resolveAccessKey(dlg, "n")?.target, byId(h, "sheet-link-tab-new"));
-  assert.equal(dlg.querySelectorAll(".dialog-key").length, 21, "each access key letter is underlined through .dialog-key");
+  assert.equal(dlg.querySelectorAll(".dialog-key").length, 24, "each access key letter is underlined through .dialog-key");
   assert.match(SHELL_CSS, /\.tool-dialog \.dialog-key \{ text-decoration: underline; \}/);
   dlg.close();
 });
@@ -236,14 +246,20 @@ test("PD-1071 recent lists drop unsafe or wrong-kind entries, keep eight and wor
   ]);
   const h = await openSheet(memoryStorage({ [RECENT_EMAILS]: storedEmails, [RECENT_PAGES]: storedPages, [RECENT_FILES]: storedFiles }));
   await openDialog(h);
-  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-pages")), [
-    "https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4",
-    "https://a.example/5", "https://a.example/6", "https://a.example/7", "https://a.example/8",
-  ]);
-  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-files")), [
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), [
     "file:///Users/me/a.xlsx", "file:///Users/me/b.xlsx", "file:///Users/me/c.xlsx", "file:///Users/me/d.xlsx",
     "file:///Users/me/e.xlsx", "file:///Users/me/f.xlsx", "file:///Users/me/g.xlsx", "file:///Users/me/h.xlsx",
-  ]);
+  ], "현재 폴더 holds the files of the chosen folder");
+  byId(h, "sheet-link-place-pages").click();
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), [
+    "https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4",
+    "https://a.example/5", "https://a.example/6", "https://a.example/7", "https://a.example/8",
+  ], "열어 본 웹 페이지 holds the stored pages");
+  byId(h, "sheet-link-place-files").click();
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), [
+    "file:///Users/me/a.xlsx", "file:///Users/me/b.xlsx", "file:///Users/me/c.xlsx", "file:///Users/me/d.xlsx",
+    "file:///Users/me/e.xlsx", "file:///Users/me/f.xlsx", "file:///Users/me/g.xlsx", "file:///Users/me/h.xlsx",
+  ], "최근에 사용한 파일 holds the stored files");
   byId(h, "sheet-link-tab-email").click();
   assert.deepEqual(valuesOf(byId(h, "sheet-link-email-recent")), [
     "mailto:a@example.com", "mailto:b@example.com", "mailto:c@example.com", "mailto:d@example.com",
@@ -276,8 +292,9 @@ test("PD-1071 recent lists drop unsafe or wrong-kind entries, keep eight and wor
   await apply(offline);
   await selectCell(offline, "A5");
   await openDialog(offline);
-  assert.deepEqual(valuesOf(byId(offline, "sheet-link-web-pages")), [URL_A]);
-  assert.deepEqual(valuesOf(byId(offline, "sheet-link-web-files")), [FILE_A]);
+  assert.deepEqual(valuesOf(byId(offline, "sheet-link-web-entries")), [FILE_A]);
+  byId(offline, "sheet-link-place-pages").click();
+  assert.deepEqual(valuesOf(byId(offline, "sheet-link-web-entries")), [URL_A]);
 });
 
 test("PD-1071 recent web pages and files persist newest first, fill 주소(E) and delete with the keyboard", async () => {
@@ -300,19 +317,22 @@ test("PD-1071 recent web pages and files persist newest first, fill 주소(E) an
 
   const other = await openSheet(storage);
   await openDialog(other);
-  const pages = byId(other, "sheet-link-web-pages");
-  const files = byId(other, "sheet-link-web-files");
+  const entries = byId(other, "sheet-link-web-entries");
+  const lookin = byId(other, "sheet-link-lookin");
   const address = byId(other, "sheet-link-address");
-  assert.deepEqual(valuesOf(pages), ["https://example.com/b", URL_A]);
-  assert.deepEqual(valuesOf(files), ["file:///Users/me/Budget.xlsx", FILE_A]);
-
+  assert.equal(lookin.value, "Users/me", "찾는 위치 starts on the folder of the remembered files");
+  assert.equal([...lookin.querySelectorAll("option")].find((o) => o.value === lookin.value)?.textContent, "me");
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/Budget.xlsx", FILE_A], "현재 폴더 lists the folder's recent files");
+  other.userClick(byId(other, "sheet-link-place-pages"));
+  assert.deepEqual(valuesOf(entries), ["https://example.com/b", URL_A]);
+  const pages = entries;
   other.userClick(pages.children[1]);
   assert.equal(address.value, URL_A);
   assert.equal(pages.children[1].getAttribute("aria-selected"), "true");
   key(other, pages, "Home");
   assert.equal(address.value, "https://example.com/b", "Home selects the first recent page");
   assert.equal(pages.children[0].getAttribute("aria-selected"), "true");
-  assert.equal(other.document.activeElement, pages.children[0]);
+  assert.equal(other.document.activeElement === pages.children[0], true);
   key(other, pages, "End");
   assert.equal(address.value, URL_A, "End selects the last recent page");
   key(other, pages, "ArrowUp");
@@ -329,14 +349,16 @@ test("PD-1071 recent web pages and files persist newest first, fill 주소(E) an
   assert.equal(pages.children[0].getAttribute("aria-selected"), "true");
   assert.deepEqual(JSON.parse(storage.getItem(RECENT_FILES)), ["file:///Users/me/Budget.xlsx", FILE_A], "deleting a page leaves files alone");
 
-  other.userClick(files.children[0]);
+  other.userClick(byId(other, "sheet-link-place-files"));
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/Budget.xlsx", FILE_A]);
+  other.userClick(entries.children[0]);
   assert.equal(address.value, "file:///Users/me/Budget.xlsx");
   assert.equal(byId(other, "btn-sheet-link-preview").disabled, true, "a local file target disables the web preview");
-  key(other, files, "ArrowDown");
+  key(other, entries, "ArrowDown");
   assert.equal(address.value, FILE_A);
-  key(other, files, "Backspace");
+  key(other, entries, "Backspace");
   assert.deepEqual(JSON.parse(storage.getItem(RECENT_FILES)), ["file:///Users/me/Budget.xlsx"]);
-  assert.deepEqual(valuesOf(files), ["file:///Users/me/Budget.xlsx"]);
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/Budget.xlsx"]);
   assert.deepEqual(JSON.parse(storage.getItem(RECENT_PAGES)), [URL_A], "deleting a file leaves pages alone");
   address.value = URL_A;
   address.dispatchEvent({ type: "input", target: address });
@@ -352,27 +374,168 @@ test("PD-1071 document target list follows the arrow keys and chooses its sheet 
   await openDialog(h);
   byId(h, "sheet-link-tab-doc").click();
   const list = byId(h, "sheet-link-list");
-  assert.ok(list.children.length >= 2, "the demo workbook lists at least two targets");
-  const selected = () => [...list.children].find((li) => li.getAttribute("aria-selected") === "true");
-  const first = list.children[0];
+  const options = () => [...list.children].filter((li) => li.dataset.kind);
+  assert.ok(options().length >= 2, "the demo workbook lists at least two targets");
+  assert.equal(list.children[0].className, "sheet-link-group");
+  assert.equal(list.children[0].textContent, "셀 참조", "the sheet targets have a 셀 참조 group heading");
+  const selected = () => options().find((li) => li.getAttribute("aria-selected") === "true");
+  const first = options()[0];
   assert.equal(selected()?.dataset.kind, "sheet", "the active sheet starts selected");
   const sheetSelect = byId(h, "sheet-link-sheet");
   assert.equal(sheetSelect.value, selected().dataset.value);
   key(h, list, "ArrowDown");
-  assert.equal(selected(), list.children[1]);
-  assert.equal(h.document.activeElement, list.children[1]);
+  assert.equal(selected() === options()[1], true);
+  assert.equal(h.document.activeElement === options()[1], true);
   if (selected().dataset.kind === "sheet") assert.equal(sheetSelect.value, selected().dataset.value);
   else assert.equal(byId(h, "sheet-link-ref").value, selected().dataset.value);
   key(h, list, "Home");
-  assert.equal(selected(), first);
+  assert.equal(selected() === first, true);
   assert.equal(sheetSelect.value, first.dataset.value);
   key(h, list, "End");
-  assert.equal(selected(), list.children[list.children.length - 1]);
+  assert.equal(selected() === options()[options().length - 1], true);
   key(h, list, "Enter");
   if (selected().dataset.kind === "name") assert.equal(byId(h, "sheet-link-ref").value, selected().dataset.value);
   key(h, list, "Delete");
-  assert.equal(list.children.length >= 2, true, "Delete does not remove workbook targets");
+  assert.equal(options().length >= 2, true, "Delete does not remove workbook targets");
   byId(h, "sheet-link-dialog").close();
+});
+
+test("PD-1080 찾는 위치 groups files by folder, follows the combo and 한 수준 위로, and keeps 현재 폴더 entries on Delete", async () => {
+  const h = await openSheet(memoryStorage({
+    [RECENT_FILES]: JSON.stringify(["file:///Users/me/a.xlsx", "file:///Users/me/Work/b.xlsx"]),
+  }));
+  await openDialog(h);
+  const sel = byId(h, "sheet-link-lookin");
+  const entries = byId(h, "sheet-link-web-entries");
+  assert.deepEqual([...sel.querySelectorAll("option")].map((o) => [o.value, o.textContent]), [
+    ["Users/me", "me"],
+    ["Users/me/Work", "Work"],
+  ]);
+  assert.equal(sel.value, "Users/me");
+  assert.equal(byId(h, "sheet-link-place-folder").getAttribute("aria-selected"), "true");
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/a.xlsx"]);
+
+  sel.value = "Users/me/Work";
+  sel.dispatchEvent({ type: "change", target: sel });
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/Work/b.xlsx"], "choosing a folder shows only its files");
+  h.userClick(entries.children[0]);
+  assert.equal(byId(h, "sheet-link-address").value, "file:///Users/me/Work/b.xlsx");
+  key(h, entries, "Delete");
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/Work/b.xlsx"], "현재 폴더 keeps its files on Delete");
+
+  h.userClick(byId(h, "btn-sheet-link-up"));
+  assert.equal(sel.value, "Users/me", "한 수준 위로 moves to the parent folder");
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/a.xlsx"]);
+
+  byId(h, "sheet-link-place-pages").click();
+  assert.equal(byId(h, "sheet-link-place-pages").getAttribute("aria-selected"), "true");
+  assert.equal(byId(h, "sheet-link-place-folder").getAttribute("aria-selected"), "false");
+  assert.deepEqual(valuesOf(entries), []);
+  byId(h, "sheet-link-place-files").click();
+  assert.deepEqual(valuesOf(entries), ["file:///Users/me/a.xlsx", "file:///Users/me/Work/b.xlsx"]);
+
+  byId(h, "sheet-link-dialog").close();
+  const bare = await openSheet(memoryStorage());
+  await openDialog(bare);
+  const bareSel = byId(bare, "sheet-link-lookin");
+  assert.deepEqual([...bareSel.querySelectorAll("option")].map((o) => [o.value, o.textContent]), [["", "현재 폴더"]], "no remembered files shows 현재 폴더");
+  assert.deepEqual(valuesOf(byId(bare, "sheet-link-web-entries")), []);
+  byId(bare, "sheet-link-dialog").close();
+  const dup = await openSheet(memoryStorage({
+    [RECENT_FILES]: JSON.stringify(["file:///Users/a/Work/a.xlsx", "file:///Users/b/Work/b.xlsx"]),
+  }));
+  await openDialog(dup);
+  assert.deepEqual([...byId(dup, "sheet-link-lookin").querySelectorAll("option")].map((o) => [o.value, o.textContent]), [
+    ["Users/a/Work", "a/Work"],
+    ["Users/b/Work", "b/Work"],
+  ], "folders with the same tail keep a parent segment to tell them apart");
+  byId(dup, "sheet-link-dialog").close();
+});
+
+test("PD-1080 책갈피(O)… lists the defined names and puts the chosen #name into 주소(E)", async () => {
+  const h = await openSheet(memoryStorage());
+  const names = h.host.__CONSORSOFFICE_SHEET_NAMES__;
+  names.replaceAll([], true);
+  await selectCell(h, "A9");
+  await openDialog(h);
+  h.userClick(byId(h, "btn-sheet-link-bookmark"));
+  await flushAsyncTurns(12);
+  const bookmark = byId(h, "sheet-link-bookmark-dialog");
+  assert.equal(bookmark.open, true, "책갈피(O)… opens the bookmark dialog");
+  assert.equal(byId(h, "btn-sheet-link-bookmark-ok").disabled, true, "no defined names disables 확인");
+  assert.equal(byId(h, "sheet-link-bookmark-note").hidden, false, "the empty note is shown");
+  assert.equal(byId(h, "sheet-link-bookmark-list").children.length, 0);
+  bookmark.close();
+  await flushAsyncTurns(6);
+
+  names.replaceAll([
+    { name: "목표", refersTo: "Sheet1!$A$1:$A$5" },
+    { name: "예산", refersTo: "Sheet1!$B$2" },
+  ], true);
+  h.userClick(byId(h, "btn-sheet-link-bookmark"));
+  await flushAsyncTurns(12);
+  const list = byId(h, "sheet-link-bookmark-list");
+  assert.deepEqual(valuesOf(list), ["목표", "예산"], "the list holds the workbook's defined names");
+  assert.equal(byId(h, "btn-sheet-link-bookmark-ok").disabled, false);
+  assert.equal(byId(h, "sheet-link-bookmark-note").hidden, true);
+  h.userClick(list.children[1]);
+  assert.equal(list.children[1].getAttribute("aria-selected"), "true");
+  h.userClick(byId(h, "btn-sheet-link-bookmark-ok"));
+  await flushAsyncTurns(12);
+  assert.equal(bookmark.open, false);
+  assert.equal(byId(h, "sheet-link-address").value, "#예산", "확인 puts the chosen #name into 주소(E)");
+  assert.equal(byId(h, "sheet-link-dialog").open, true, "the hyperlink dialog stays open");
+  await apply(h);
+  assert.equal(byId(h, "sheet-link-dialog").open, false);
+  const cell = h.document.querySelector('#pane-sheet td[data-cell="A9"]');
+  assert.equal(cell.dataset.link, "internal");
+  assert.equal(cell.textContent, "예산", "the cell text is the defined name");
+});
+
+test("PD-1080 파일 위치 찾기 asks the shell for a local file, fills 주소(E) and 표시할 텍스트(T), and saves the link", async () => {
+  const h = await openSheet(memoryStorage());
+  const calls = [];
+  const picked = { value: { status: "chosen", target: "file:///Users/me/Report.xlsx", name: "Report.xlsx" } };
+  h.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
+    isAvailable: () => true,
+    openLink: async () => {},
+    openFileLink: async () => {},
+    pickFileLink: async () => {
+      calls.push("pick");
+      return picked.value;
+    },
+  };
+  await selectCell(h, "A9");
+  await openDialog(h);
+  const address = byId(h, "sheet-link-address");
+  const label = byId(h, "sheet-link-text");
+  assert.equal(byId(h, "btn-sheet-link-file-search").disabled, false);
+  h.userClick(byId(h, "btn-sheet-link-file-search"));
+  await flushAsyncTurns(12);
+  assert.deepEqual(calls, ["pick"]);
+  assert.equal(address.value, "file:///Users/me/Report.xlsx");
+  assert.equal(label.value, "Report.xlsx", "an empty 표시할 텍스트(T) takes the file name");
+  assert.equal(byId(h, "sheet-link-lookin").value, "Users/me", "찾는 위치 follows the picked file's folder");
+
+  address.value = "https://example.com/";
+  h.userClick(byId(h, "btn-sheet-link-file-search"));
+  await flushAsyncTurns(12);
+  assert.equal(address.value, "file:///Users/me/Report.xlsx", "a second pick replaces the address");
+  assert.equal(label.value, "Report.xlsx", "a filled 표시할 텍스트(T) is kept");
+  picked.value = { status: "cancelled" };
+  address.value = "https://example.com/";
+  h.userClick(byId(h, "btn-sheet-link-file-search"));
+  await flushAsyncTurns(12);
+  assert.equal(address.value, "https://example.com/", "a cancelled picker leaves the fields alone");
+  picked.value = { status: "chosen", target: "file:///Users/me/Report.xlsx", name: "Report.xlsx" };
+  h.userClick(byId(h, "btn-sheet-link-file-search"));
+  await flushAsyncTurns(12);
+  await apply(h);
+  const cell = h.document.querySelector('#pane-sheet td[data-cell="A9"]');
+  assert.equal(cell.dataset.link, "external");
+  assert.equal(cell.textContent, "Report.xlsx");
+  const payload = await save(h);
+  assert.deepEqual(payload.sheets[0].links.find((item) => item.ref === "A9"), { ref: "A9", target: "file:///Users/me/Report.xlsx" });
 });
 
 test("PD-1071 layout tokens, markup, policy, parity, design system and weights stay in sync", () => {
@@ -384,24 +547,40 @@ test("PD-1071 layout tokens, markup, policy, parity, design system and weights s
   assert.equal(tokenPx(tokens, "--modal-slink-email-height"), 266);
   assert.equal(tokenPx(tokens, "--modal-slink-web-height"), 266);
   assert.equal(tokenPx(tokens, "--modal-slink-new-height"), 266);
-  assert.equal(tokenPx(tokens, "--modal-slink-pages-top"), 122);
-  assert.equal(tokenPx(tokens, "--modal-slink-files-top"), 191);
-  assert.equal(tokenPx(tokens, "--modal-slink-web-recent-height"), 34);
+  assert.equal(tokenPx(tokens, "--modal-slink-web-row2-top"), 57);
+  assert.equal(tokenPx(tokens, "--modal-slink-lookin-width"), 205);
+  assert.equal(tokenPx(tokens, "--modal-slink-lookin-icons-top"), 86);
+  assert.equal(tokenPx(tokens, "--modal-slink-places-top"), 114);
+  assert.equal(tokenPx(tokens, "--modal-slink-places-width"), 183);
+  assert.equal(tokenPx(tokens, "--modal-slink-places-height"), 95);
+  assert.equal(tokenPx(tokens, "--modal-slink-places-cats-width"), 78);
+  assert.equal(tokenPx(tokens, "--modal-slink-bookmark-width"), 88);
+  assert.equal(tokenPx(tokens, "--modal-slink-address-label-top"), 217);
+  assert.equal(tokenPx(tokens, "--modal-slink-address-input-top"), 242);
+  assert.equal(tokenPx(tokens, "--modal-slink-bookmark-dialog-width"), 280);
+  assert.equal(tokenPx(tokens, "--modal-slink-bookmark-list-height"), 96);
+  assert.equal(tokens.has("--modal-slink-pages-top"), false);
+  assert.equal(tokens.has("--modal-slink-files-top"), false);
+  assert.equal(tokens.has("--modal-slink-web-recent-height"), false);
   assert.equal(tokenPx(tokens, "--modal-slink-tip-width"), 88);
   assert.equal(tokenPx(tokens, "--modal-slink-tip-gap"), 6);
   assert.equal(tokenPx(tokens, "--modal-slink-tip-dialog-width"), 280);
   assert.match(SHELL_CSS, /#sheet-link-dialog #btn-sheet-link-tip-email \{[^}]*width:\s*var\(--modal-slink-tip-width\);/);
   assert.match(SHELL_CSS, /#sheet-link-dialog #sheet-link-email-recent \{[^}]*height:\s*var\(--modal-slink-recent-height\);/);
-  assert.match(SHELL_CSS, /#sheet-link-dialog #sheet-link-web-pages \{[^}]*height:\s*var\(--modal-slink-web-recent-height\);/);
-  assert.match(SHELL_CSS, /#sheet-link-dialog #sheet-link-web-files \{[^}]*height:\s*var\(--modal-slink-web-recent-height\);/);
+  assert.match(SHELL_CSS, /#sheet-link-dialog \.sheet-link-places \{[^}]*height:\s*var\(--modal-slink-places-height\);/);
+  assert.match(SHELL_CSS, /#sheet-link-dialog #sheet-link-web-entries \{[^}]*height:\s*100%;/);
+  assert.match(SHELL_CSS, /#sheet-link-bookmark-dialog #sheet-link-bookmark-list \{[^}]*height:\s*var\(--modal-slink-bookmark-list-height\);/);
   assert.match(SHELL_CSS, /#sheet-link-tip-dialog \.dialog-text-input \{[^}]*flex:\s*1 1 auto;/);
   for (const id of [
-    "sheet-link-email-recent", "sheet-link-web-pages", "sheet-link-web-files", "sheet-link-tip-text",
+    "sheet-link-email-recent", "sheet-link-web-places", "sheet-link-web-entries", "sheet-link-lookin",
+    "sheet-link-place-folder", "sheet-link-place-pages", "sheet-link-place-files", "btn-sheet-link-bookmark",
+    "sheet-link-bookmark-dialog", "sheet-link-bookmark-list", "btn-sheet-link-bookmark-ok", "sheet-link-tip-text",
     "btn-sheet-link-tip-web", "btn-sheet-link-tip-doc", "btn-sheet-link-tip-new", "btn-sheet-link-tip-email",
     "sheet-link-tab-new", "sheet-link-pane-new",
   ]) assert.ok(INDEX_HTML.includes(`id="${id}"`), id);
-  assert.ok(INDEX_HTML.includes('id="sheet-link-web-pages-label"'));
-  assert.ok(INDEX_HTML.includes('id="sheet-link-web-files-label"'));
+  assert.ok(INDEX_HTML.includes('for="sheet-link-lookin"'));
+  assert.equal(INDEX_HTML.includes("sheet-link-web-pages-label"), false);
+  assert.equal(INDEX_HTML.includes("sheet-link-web-files-label"), false);
   assert.match(POLICY, /^## PD-1071: /m);
   assert.match(POLICY, /- \*\*Decision \(`PD-1071`\)\*\*/);
   assert.match(POLICY, /최근에 사용한 전자 메일 주소/);
@@ -410,8 +589,17 @@ test("PD-1071 layout tokens, markup, policy, parity, design system and weights s
   assert.match(POLICY, /화면 설명/);
   assert.match(POLICY, /새 문서 만들기/);
   assert.match(POLICY, /1041~1070/);
+  assert.match(POLICY, /^## PD-1080: /m);
+  assert.match(POLICY, /- \*\*Decision \(`PD-1080`\)\*\*/);
+  assert.match(POLICY, /1072~1079/);
+  assert.match(POLICY, /찾는 위치/);
+  assert.match(POLICY, /책갈피/);
+  assert.match(POLICY, /파일 위치 찾기/);
+  assert.match(POLICY, /pick_file_link/);
   assert.match(DESIGN, /PD-1071/);
+  assert.match(DESIGN, /PD-1080/);
   assert.match(PARITY, /PD-1071/);
+  assert.match(PARITY, /PD-1080/);
   assert.ok(WEIGHTS["test-webui-modal-census-sheet-6-pd1071.mjs"] >= 1);
   assert.equal(Object.hasOwn(WEIGHTS, "test-webui-modal-census-sheet-6-pd1044.mjs"), false);
 });

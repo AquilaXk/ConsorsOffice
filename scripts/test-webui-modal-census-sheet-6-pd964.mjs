@@ -145,18 +145,26 @@ test("PD-964 dialogs keep zero visible combos, units and steppers and do not ove
   assert.ok(INDEX_HTML.includes('id="sheet-link-sheet" hidden'));
 });
 
-test("PD-964 dialogs have no visible unit or stepper fields; hidden sheet select stays hidden", async () => {
+test("PD-964 and PD-1080 dialogs have no visible unit or stepper fields; only the look-in combo is visible and the sheet select stays hidden", async () => {
   const h = await openSheet();
-  for (const [open, id, selects] of [
-    ['.md-item[data-sheet-act="fill-series"]', "sheet-series-dialog", 0],
-    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 1],
-    ['.md-item[data-sheet-act="goto"]', "sheet-goto-dialog", 0],
+  for (const [open, id, selects, combos] of [
+    ['.md-item[data-sheet-act="fill-series"]', "sheet-series-dialog", 0, 0],
+    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 2, 1],
+    ['.md-item[data-sheet-act="goto"]', "sheet-goto-dialog", 0, 0],
   ]) {
     await clickMenu(h, open);
     const dlg = byId(h, id);
-    assert.equal(dlg.querySelectorAll(".custom-select, .dialog-unit, .eo-stepper, input[type=number]").length, 0, id);
+    assert.equal(dlg.querySelectorAll(".dialog-unit, .eo-stepper, input[type=number]").length, 0, id);
+    assert.equal(dlg.querySelectorAll(".custom-select").length, combos, id);
     assert.equal(dlg.querySelectorAll("select").length, selects, id);
-    assert.equal(dlg.querySelectorAll("select:not([hidden])").length, 0, id);
+    assert.equal(dlg.querySelectorAll("select:not([hidden]):not(.native-select-hidden)").length, 0, id);
+    if (id === "sheet-link-dialog") {
+      assert.equal(dlg.querySelector("#sheet-link-sheet").hidden, true);
+      assert.equal(dlg.querySelector("#sheet-link-lookin").classList.contains("native-select-hidden"), true);
+      assert.equal(dlg.querySelector('.custom-select[data-select-id="sheet-link-lookin"]') !== null, true);
+    } else {
+      assert.equal(dlg.querySelectorAll("select:not([hidden])").length, 0, id);
+    }
     dlg.close();
   }
 });

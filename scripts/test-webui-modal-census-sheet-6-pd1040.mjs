@@ -80,7 +80,7 @@ test("PD-1040 email tab adds 제목(U), keeps 표시할 텍스트(T) and 전자 
   const dlg = byId(h, "sheet-link-dialog");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim()), [
     "연결 대상:",
-    "표시할 텍스트(T):", "주소(E):", "열어 본 페이지(B):", "최근에 사용한 파일(F):",
+    "표시할 텍스트(T):", "찾는 위치(L):", "주소(E):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
     "표시할 텍스트(T):", "새 문서 이름(D):", "전체 경로:", "문서 편집:",
     "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):", "최근에 사용한 전자 메일 주소(C):",

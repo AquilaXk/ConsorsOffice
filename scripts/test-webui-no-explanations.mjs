@@ -18,7 +18,7 @@ const STATUS_PARAGRAPHS = new Set([
   "sheet-advfilter-status", "sheet-goalseek-status", "sheet-goalseek-result-text", "sheet-goalseek-result-goal", "sheet-goalseek-result-value", "sheet-cellstyle-status", "sheet-newcellstyle-status",
   "sheet-cf-status", "sheet-dv-status", "sheet-pivot-status", "sheet-dv-alert-message", "sheet-numfmt-status",
   "sheet-filter-status", "sheet-sort-status", "sheet-tab-delete-message", "sheet-names-status", "sheet-name-edit-status", "sheet-name-paste-status", "sheet-name-delete-message", "sheet-name-create-status",
-  "sheet-link-status", "sheet-table-status", "sheet-ts-status", "sheet-dedupe-status", "sheet-slicer-status", "sheet-chart-status",
+  "sheet-link-status", "sheet-link-bookmark-note", "sheet-table-status", "sheet-ts-status", "sheet-dedupe-status", "sheet-slicer-status", "sheet-chart-status",
   "sheet-size-status", "sheet-cell-shift-status", "sheet-tc-status", "sheet-goto-status", "sheet-special-status", "sheet-subtotal-status", "sheet-consolidate-status", "sheet-spark-status",
   "sheet-image-status", "sheet-note-status",
   "sheet-datatable-status", "sheet-scenario-cells-note", "sheet-scenario-comment-note", "sheet-scenario-edit-status", "sheet-scenario-summary-status", "sheet-solver-status", "sheet-solver-result-text",

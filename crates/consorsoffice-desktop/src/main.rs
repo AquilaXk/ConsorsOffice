@@ -608,6 +608,7 @@ fn main() {
             update_check::open_release_page,
             open_link::open_link,
             new_document_link::pick_new_document_path,
+            new_document_link::pick_file_link,
             new_document_link::create_new_document_link,
             new_document_link::open_file_link,
             update_install::install_update,

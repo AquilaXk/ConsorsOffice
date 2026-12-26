@@ -111,7 +111,7 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   assert.ok(fileBtnMatch, "file search icon button present");
   assert.doesNotMatch(fileBtnMatch[0], /#[0-9a-f]{3,8}\b/i, "no literal hex color in folder SVG");
   assert.match(fileBtnMatch[0], /stroke="currentColor"/, "folder SVG uses currentColor");
-  assert.match(fileBtnMatch[0], /\bdisabled\b/, "the existing-file picker stays out of scope");
+  assert.doesNotMatch(fileBtnMatch[0], /\bdisabled\b/, "the existing-file picker is enabled (PD-1080)");
 
   for (const selector of [
     "#sheet-link-pane-web #sheet-link-text",
@@ -122,13 +122,13 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
     assert.equal(lastDecl(selector, "top"), "calc(var(--modal-slink-label-height) + var(--label-control-gap-above))", selector);
   }
   for (const selector of [
-    "#sheet-link-pane-web #sheet-link-address",
     "#sheet-link-pane-doc #sheet-link-ref",
     "#sheet-link-pane-new #sheet-link-new-name",
     "#sheet-link-pane-email #sheet-link-email-address",
   ]) {
     assert.equal(lastDecl(selector, "top"), "calc(var(--modal-slink-row2-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))", selector);
   }
+  assert.equal(lastDecl("#sheet-link-pane-web #sheet-link-address", "top"), "var(--modal-slink-address-input-top)");
   assert.equal(lastDecl("#sheet-link-pane-email #sheet-link-email-subject", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
   assert.equal(lastDecl("#sheet-link-pane-new #sheet-link-new-path", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
   assert.equal(lastDecl("#sheet-link-dialog #btn-sheet-link-new-change", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
@@ -136,8 +136,7 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   for (const labelSel of [
     '#sheet-link-pane-web label[for="sheet-link-text"]',
     '#sheet-link-pane-web label[for="sheet-link-address"]',
-    '#sheet-link-pane-web #sheet-link-web-pages-label',
-    '#sheet-link-pane-web #sheet-link-web-files-label',
+    '#sheet-link-pane-web label[for="sheet-link-lookin"]',
     '#sheet-link-pane-doc label[for="sheet-link-current-label"]',
     '#sheet-link-pane-doc label[for="sheet-link-ref"]',
     '#sheet-link-pane-doc #sheet-link-list-label',
@@ -159,7 +158,7 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   const labels = [...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
   assert.deepEqual(labels, [
     "연결 대상:",
-    "표시할 텍스트(T):", "주소(E):", "열어 본 페이지(B):", "최근에 사용한 파일(F):",
+    "표시할 텍스트(T):", "찾는 위치(L):", "주소(E):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
     "표시할 텍스트(T):", "새 문서 이름(D):", "전체 경로:", "문서 편집:",
     "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):", "최근에 사용한 전자 메일 주소(C):",

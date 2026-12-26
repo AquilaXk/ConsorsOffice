@@ -129,18 +129,19 @@ test("하이퍼링크 삽입 has the four reference tabs, labels, icons and 링�
   assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "새 문서 만들기(N)", "전자 메일 주소(M)"]);
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), [
     "연결 대상:",
-    "표시할 텍스트(T):", "주소(E):", "열어 본 페이지(B):", "최근에 사용한 파일(F):",
+    "표시할 텍스트(T):", "찾는 위치(L):", "주소(E):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
     "표시할 텍스트(T):", "새 문서 이름(D):", "전체 경로:", "문서 편집:",
     "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):", "최근에 사용한 전자 메일 주소(C):",
   ]);
-  assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 2);
+  assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 3);
   assert.deepEqual([...dlg.querySelectorAll(".doc-link-icon svg")].map((svg) => [svg.getAttribute("width"), svg.getAttribute("height"), svg.getAttribute("viewBox")]), [
     ["16", "16", "0 0 16 16"],
     ["16", "16", "0 0 16 16"],
+    ["16", "16", "0 0 16 16"],
   ]);
-  assert.equal(dlg.querySelectorAll(".doc-link-icon path").length > 0, true, "both 16×16 icons are drawn as inline SVG");
-  assert.equal(byId(h, "btn-sheet-link-file-search").disabled, true, "the existing-file picker stays out of scope");
+  assert.equal(dlg.querySelectorAll(".doc-link-icon path").length > 0, true, "all three 16×16 icons are drawn as inline SVG");
+  assert.equal(byId(h, "btn-sheet-link-file-search").disabled, false, "the existing-file picker opens the shell file dialog (PD-1080)");
   assert.deepEqual([...dlg.querySelectorAll(".sheet-link-footer .dialog-btn")].map((n) => n.textContent), ["링크 제거", "취소", "확인"]);
   assert.equal(byId(h, "btn-sheet-link-remove").hidden, true);
   assert.equal(byId(h, "btn-sheet-link-apply").textContent, "확인");
@@ -150,8 +151,8 @@ test("하이퍼링크 삽입 has the four reference tabs, labels, icons and 링�
   assert.equal(byId(h, "sheet-link-pane-doc").hidden, false);
   const list = byId(h, "sheet-link-list");
   assert.ok(list.children.length >= 1, "the location list is filled with workbook locations");
-  assert.equal(list.firstElementChild.dataset.kind, "sheet");
-  assert.equal(list.firstElementChild.getAttribute("aria-selected"), "true");
+  assert.equal(list.querySelector("[data-kind]").dataset.kind, "sheet");
+  assert.equal(list.querySelector("[data-kind]").getAttribute("aria-selected"), "true");
   h.userClick(dlg.querySelector(".sheet-link-cancel"));
   await flushAsyncTurns(2);
   assert.equal(dlg.open, false);
@@ -234,21 +235,23 @@ test("PD-949 dialogs keep the modal-scope box alignment and do not override shar
   }
 
   const h = await openSheet();
-  for (const [open, id, svgs] of [
-    ['.md-item[data-sheet-act="fill-series"]', "sheet-series-dialog", 0],
-    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 2],
-    ['.md-item[data-sheet-act="goto"]', "sheet-goto-dialog", 0],
+  for (const [open, id, svgs, selectors, shownSelects] of [
+    ['.md-item[data-sheet-act="fill-series"]', "sheet-series-dialog", 0, 0, 0],
+    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 3, 1, 1],
+    ['.md-item[data-sheet-act="goto"]', "sheet-goto-dialog", 0, 0, 0],
   ]) {
     await clickMenu(h, open);
     const dlg = byId(h, id);
-    assert.equal(dlg.querySelectorAll(".custom-select, .dialog-unit, .eo-stepper, input[type=number]").length, 0);
+    assert.equal(dlg.querySelectorAll(".custom-select").length, selectors, `${id}: only 찾는 위치(L) is a combo (PD-1080)`);
+    assert.equal(dlg.querySelectorAll(".dialog-unit, .eo-stepper, input[type=number]").length, 0);
     assert.equal(dlg.querySelectorAll("svg").length, svgs);
-    assert.equal(dlg.querySelectorAll("select:not([hidden])").length, 0);
+    assert.equal(dlg.querySelectorAll("select:not([hidden])").length, shownSelects);
     dlg.close();
   }
   await clickMenu(h, '.md-item[data-studio-menu-cmd="insert-link"]');
   const link = byId(h, "sheet-link-dialog");
-  assert.equal(link.querySelectorAll("select").length, 1);
+  assert.equal(link.querySelectorAll("select").length, 2);
+  assert.equal(byId(h, "sheet-link-lookin").hidden, false, "찾는 위치 is the visible combo (PD-1080)");
   assert.equal(byId(h, "sheet-link-sheet").hidden, true, "the compatibility sheet select stays hidden");
   link.close();
 });

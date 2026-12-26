@@ -22,6 +22,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "open_release_page",
     "open_link",
     "pick_new_document_path",
+    "pick_file_link",
     "create_new_document_link",
     "open_file_link",
     "install_update",

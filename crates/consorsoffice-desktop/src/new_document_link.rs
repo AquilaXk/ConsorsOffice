@@ -293,6 +293,70 @@ pub async fn create_new_document_link(
     })
 }
 
+/// A picked existing local file as the `file:///` link target the policy accepts (PD-1080).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct PickedFileLink {
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+}
+
+impl PickedFileLink {
+    fn cancelled() -> Self {
+        Self {
+            status: "cancelled",
+            target: None,
+            name: None,
+        }
+    }
+}
+
+/// Shows the file dialog for an existing file to link to (파일 위치 찾기). The answer carries the
+/// `file:///` target of the picked file under the link policy and its file name, never its path.
+#[tauri::command]
+pub async fn pick_file_link(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<PickedFileLink, IpcError> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("파일 위치 찾기")
+        .pick_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .map_err(|err| {
+            eprintln!("file link: dialog task failed: {err}");
+            IpcError::new("파일 대화상자를 열지 못했습니다.")
+        })?;
+    let Some(picked) = picked else {
+        return Ok(PickedFileLink::cancelled());
+    };
+    let path = picked
+        .into_path()
+        .map_err(|_| IpcError::new("선택한 파일을 확인할 수 없습니다."))?;
+    picked_file_link(&path)
+}
+
+/// The chosen file as a link answer, with the target checked by the link policy.
+fn picked_file_link(path: &Path) -> Result<PickedFileLink, IpcError> {
+    let target =
+        file_target_of(path).map_err(|_| IpcError::new("선택한 파일을 확인할 수 없습니다."))?;
+    Ok(PickedFileLink {
+        status: "chosen",
+        target: Some(target),
+        name: path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned()),
+    })
+}
+
 /// Opens a local `file:` link target (a new document created from a sheet link) by the shell's
 /// own opener. Only the plain local form of `file_link_target` is accepted; web and mail addresses
 /// keep using `open_link`.
@@ -385,6 +449,27 @@ mod tests {
         // The folder choice cannot carry a path: the name is always one component of the folder.
         assert!(create_new_document(dir.path(), "../escape").is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_picked_existing_file_becomes_the_plain_file_target_and_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Report 2026.xlsx");
+        let picked = picked_file_link(&path).unwrap();
+        assert_eq!(picked.status, "chosen");
+        assert_eq!(picked.name.as_deref(), Some("Report 2026.xlsx"));
+        let target = picked.target.unwrap();
+        assert!(target.starts_with("file:///"));
+        assert!(target.ends_with("/Report%202026.xlsx"), "{target}");
+        assert_eq!(file_link_target(&target).as_deref(), Some(target.as_str()));
+        assert_eq!(
+            PickedFileLink::cancelled(),
+            PickedFileLink {
+                status: "cancelled",
+                target: None,
+                name: None,
+            }
+        );
     }
 
     #[test]

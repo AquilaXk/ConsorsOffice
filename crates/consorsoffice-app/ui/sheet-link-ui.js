@@ -24,6 +24,7 @@
     filled: "채운 칸에는 넣을 수 없음",
     newName: "새 문서 이름을 입력하세요",
     create: "새 문서를 만들지 못했습니다",
+    pickFile: "파일을 선택할 수 없습니다",
   };
   // PD-1040: the email tab's 제목(U) field splits from and appends to a mailto target's subject query.
   const MAIL_UNSAFE_RE = /[\s\u007f-\u009f]/;
@@ -68,7 +69,8 @@
     const links = host.__CONSORSOFFICE_SHEET_LINK__;
     const names = host.__CONSORSOFFICE_SHEET_NAMES__;
     const byId = (id) => document.getElementById(id);
-    const state = { ref: "", sheet: "", entry: null, tab: "web", tip: "", newFolder: "" };
+    const state = { ref: "", sheet: "", entry: null, tab: "web", tip: "", newFolder: "", place: "folder", lookin: "" };
+    const bookmarkBound = new WeakSet();
     const RECENT = {
       emails: { key: "consorsoffice.sheet.recentLinkEmails", accepts: (target) => /^mailto:/i.test(target) },
       pages: { key: "consorsoffice.sheet.recentLinkPages", accepts: (target) => /^https?:\/\//i.test(target) },
@@ -335,12 +337,22 @@
       kit.setSelect("sheet-link-sheet", current);
       const list = byId("sheet-link-list");
       if (!list) return;
-      const items = [];
+      const items = [{ kind: "group", label: "셀 참조" }];
       for (const key of sheetKeys()) items.push({ kind: "sheet", value: key, label: key, selected: sameSheet(key, current) });
-      for (const def of names?.visibleFor?.(state.sheet) || []) items.push({ kind: "name", value: def.name, label: def.name, selected: false });
+      const defined = names?.visibleFor?.(state.sheet) || [];
+      if (defined.length > 0) {
+        items.push({ kind: "group", label: "정의된 이름" });
+        for (const def of defined) items.push({ kind: "name", value: def.name, label: def.name, selected: false });
+      }
       list.replaceChildren(
         ...items.map((item) => {
           const li = document.createElement("li");
+          if (item.kind === "group") {
+            li.className = "sheet-link-group";
+            li.setAttribute("role", "presentation");
+            li.textContent = item.label;
+            return li;
+          }
           li.setAttribute("role", "option");
           li.setAttribute("aria-selected", item.selected ? "true" : "false");
           li.dataset.kind = item.kind;
@@ -351,12 +363,56 @@
       );
     }
 
-    // The recent lists: the stored targets of each kind, newest first.
-    const RECENT_LISTS = [
-      ["sheet-link-email-recent", "emails"],
-      ["sheet-link-web-pages", "pages"],
-      ["sheet-link-web-files", "files"],
-    ];
+    // The folder part of a plain local `file:` target (`Users/me` of `file:///Users/me/Report.xlsx`).
+    function folderOf(target) {
+      if (!links.isFileTarget(target)) return "";
+      const rest = String(target).slice(8);
+      const cut = rest.lastIndexOf("/");
+      return cut > 0 ? rest.slice(0, cut) : "";
+    }
+
+    // The combo shows the shortest tail of the folder path that no other offered folder shares
+    // (`보고서` instead of `/Users/aquila/Documents/보고서`), so a folder name fits without an ellipsis.
+    function folderLabel(folder, folders = [folder]) {
+      if (folder === "") return "현재 폴더";
+      let decoded = folder;
+      try {
+        decoded = folder.split("/").map((part) => decodeURIComponent(part)).join("/");
+      } catch {
+        decoded = folder;
+      }
+      const parts = decoded.split("/").filter(Boolean);
+      if (parts.length === 0) return "/";
+      const label = (count) => parts.slice(-count).join("/");
+      for (let count = 1; count <= parts.length; count += 1) {
+        const candidate = label(count);
+        if (!folders.some((other) => other !== folder && folderTail(other, count) === candidate)) return candidate;
+      }
+      return decoded;
+    }
+
+    function folderTail(folder, count) {
+      let decoded = folder;
+      try {
+        decoded = folder.split("/").map((part) => decodeURIComponent(part)).join("/");
+      } catch {
+        decoded = folder;
+      }
+      return decoded.split("/").filter(Boolean).slice(-count).join("/");
+    }
+
+    function recentFolders(files) {
+      const out = [];
+      for (const target of files) {
+        const folder = folderOf(target);
+        if (!out.includes(folder)) out.push(folder);
+      }
+      return out;
+    }
+
+    // The recent lists: the stored targets of each kind, newest first. The web tab shows them in the
+    // places tree of 찾는 위치: 현재 폴더 (files of the chosen folder), 열어 본 웹 페이지, 최근에 사용한 파일.
+    const RECENT_LISTS = [["sheet-link-email-recent", "emails"]];
 
     function fillRecent() {
       for (const [id, kind] of RECENT_LISTS) {
@@ -373,10 +429,73 @@
           })
         );
       }
+      fillLookin();
+      fillPlaces();
+    }
+
+    function fillLookin() {
+      const select = byId("sheet-link-lookin");
+      if (!select) return;
+      const folders = recentFolders(readRecent("files"));
+      if (state.lookin !== "" && !folders.includes(state.lookin)) folders.unshift(state.lookin);
+      select.replaceChildren();
+      if (folders.length === 0) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "현재 폴더";
+        select.appendChild(option);
+        state.lookin = "";
+      } else {
+        for (const folder of folders) {
+          const option = document.createElement("option");
+          option.value = folder;
+          option.textContent = folderLabel(folder, folders);
+          select.appendChild(option);
+        }
+        if (!folders.includes(state.lookin)) state.lookin = folders[0];
+      }
+      kit.setSelect("sheet-link-lookin", state.lookin);
+    }
+
+    function placeEntries() {
+      if (state.place === "pages") return readRecent("pages");
+      if (state.place === "files") return readRecent("files");
+      return readRecent("files").filter((target) => folderOf(target) === state.lookin);
+    }
+
+    function fillPlaces() {
+      const cats = byId("sheet-link-web-places");
+      if (cats) {
+        for (const button of cats.querySelectorAll(".sheet-link-place-cat")) {
+          const on = button.dataset.place === state.place;
+          button.classList.toggle("active", on);
+          button.setAttribute("aria-selected", on ? "true" : "false");
+          button.setAttribute("tabindex", on ? "0" : "-1");
+        }
+      }
+      const list = byId("sheet-link-web-entries");
+      if (!list) return;
+      list.replaceChildren(
+        ...placeEntries().map((target) => {
+          const li = document.createElement("li");
+          li.setAttribute("role", "option");
+          li.setAttribute("aria-selected", "false");
+          li.dataset.value = target;
+          li.textContent = target;
+          return li;
+        })
+      );
+    }
+
+    function showPlace(place) {
+      state.place = place === "pages" || place === "files" ? place : "folder";
+      fillPlaces();
     }
 
     function optionsOf(list) {
-      return Array.from(list?.children || []).filter((item) => item.nodeType === 1);
+      return Array.from(list?.children || []).filter(
+        (item) => item.nodeType === 1 && (item.hasAttribute?.("data-kind") || item.hasAttribute?.("data-value"))
+      );
     }
 
     function selectOption(list, chosen) {
@@ -427,6 +546,118 @@
       const next = left[Math.min(Math.max(at, 0), left.length - 1)];
       selectOption(list, next);
       next.focus?.();
+    }
+
+    // Delete or Backspace of a recent entry in the places tree: 현재 폴더 entries are kept, the two
+    // recent categories forget the chosen target and keep a neighbour selected.
+    function removePlaceEntry(list, li) {
+      const kind = state.place === "pages" ? "pages" : state.place === "files" ? "files" : null;
+      if (!kind) return;
+      const items = optionsOf(list);
+      const at = items.indexOf(li);
+      forgetRecent(kind, li.dataset.value);
+      if (kind === "files") fillLookin();
+      fillPlaces();
+      const left = optionsOf(list);
+      if (left.length === 0) return;
+      const next = left[Math.min(Math.max(at, 0), left.length - 1)];
+      selectOption(list, next);
+      next.focus?.();
+    }
+
+    // 책갈피(O)…: the small dialog that lists the workbook's defined names for the web tab's address
+    // (`#Name`); confirming puts that in-workbook target into 주소(E) and 확인 links it.
+    function openBookmark() {
+      const valueOf = () => {
+        const list = byId("sheet-link-bookmark-list");
+        if (!list) return null;
+        const items = optionsOf(list);
+        return (items.find((li) => li.getAttribute("aria-selected") === "true") || items[0])?.dataset.value ?? null;
+      };
+      void kit.modal("sheet-link-bookmark-dialog", "btn-sheet-link-bookmark-ok", valueOf, null, () => {
+        const list = byId("sheet-link-bookmark-list");
+        if (!list) return;
+        const defined = names?.visibleFor?.(state.sheet) || [];
+        list.replaceChildren(
+          ...defined.map((def) => {
+            const li = document.createElement("li");
+            li.setAttribute("role", "option");
+            li.setAttribute("aria-selected", "false");
+            li.dataset.value = def.name;
+            li.textContent = def.name;
+            return li;
+          })
+        );
+        const note = byId("sheet-link-bookmark-note");
+        if (note) note.hidden = defined.length > 0;
+        const ok = byId("btn-sheet-link-bookmark-ok");
+        if (ok) ok.disabled = defined.length === 0;
+        if (!bookmarkBound.has(list)) {
+          bookmarkBound.add(list);
+          list.addEventListener("click", (ev) => {
+            const li = ev.target?.closest?.("li[data-value]");
+            if (li) selectOption(list, li);
+          });
+          bindListKeys(list, { pick: (li) => selectOption(list, li) });
+        }
+        const first = optionsOf(list)[0];
+        if (first) {
+          first.setAttribute("aria-selected", "true");
+          first.focus?.();
+        } else list.focus?.();
+      }).then((name) => {
+        if (!name) return;
+        kit.setVal("sheet-link-address", "#" + String(name));
+        refreshButtons();
+        byId("sheet-link-address")?.focus?.();
+      });
+    }
+
+    // 한 수준 위로: moves 찾는 위치 to the parent of the chosen folder when it has one.
+    function upFolder() {
+      const cut = String(state.lookin).lastIndexOf("/");
+      if (cut <= 0) return;
+      state.lookin = state.lookin.slice(0, cut);
+      fillLookin();
+      fillPlaces();
+    }
+
+    // 파일 위치 찾기: the shell picks an existing local file and answers its `file:` link target and name;
+    // 주소(E) takes the target and an empty 표시할 텍스트(T) takes the file name.
+    async function pickExistingFile() {
+      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      if (!bridge?.isAvailable?.() || typeof bridge.pickFileLink !== "function") {
+        kit.note("sheet-link-status", MESSAGES.pickFile);
+        return;
+      }
+      let picked;
+      try {
+        picked = await bridge.pickFileLink();
+      } catch {
+        picked = null;
+      }
+      if (!picked || picked.status === "cancelled") return;
+      if (picked.status !== "chosen" || typeof picked.target !== "string") {
+        kit.note("sheet-link-status", MESSAGES.failed);
+        return;
+      }
+      const target = links.normalizeTarget(picked.target);
+      if (target === null || !links.isFileTarget(target)) {
+        kit.note("sheet-link-status", MESSAGES.address);
+        return;
+      }
+      kit.setVal("sheet-link-address", target);
+      state.lookin = folderOf(target);
+      state.place = "folder";
+      fillRecent();
+      const label = activeLabel();
+      if (label && String(label.value ?? "").trim() === "") {
+        label.value = typeof picked.name === "string" ? picked.name : "";
+        syncLabels(label);
+      }
+      refreshButtons();
+      kit.note("sheet-link-status", "");
+      byId("sheet-link-address")?.focus?.();
     }
 
     // 화면 설명(P)…: the small dialog that edits the link's screen tip (255 characters at most).
@@ -480,6 +711,9 @@
       const place = internal ? splitLocation(links.locationOf(link.target), sheet) : { sheet, ref: "" };
       state.tip = link?.tip ?? "";
       state.newFolder = "";
+      const external = link && !internal && !mail ? link.target : "";
+      state.lookin = links.isFileTarget(external) ? folderOf(external) : "";
+      state.place = /^https?:\/\//i.test(external) ? "pages" : "folder";
       setLabels(entry ? String(entry.value || "") : "", Boolean(entry?.formula));
       fillRecent();
       kit.setVal("sheet-link-address", link && !internal && !mail ? link.target : "");
@@ -533,7 +767,8 @@
           ? mailTargetOf(kit.val("sheet-link-email-address"), kit.val("sheet-link-email-subject"))
           : links.normalizeTarget(kit.val("sheet-link-address"));
       const kept = raw === null ? null : links.normalizeTarget(raw);
-      if (kept === null || links.isInternal(kept) !== inside || (mailto && !/^mailto:/i.test(kept))) {
+      const valid = kept !== null && (inside ? links.isInternal(kept) : mailto ? /^mailto:/i.test(kept) : true);
+      if (!valid) {
         kit.note("sheet-link-status", inside ? MESSAGES.reference : MESSAGES.address);
         return null;
       }
@@ -688,6 +923,32 @@
           const target = links.normalizeTarget(kit.val("sheet-link-address"));
           if (target !== null && !links.isInternal(target) && !links.isFileTarget(target)) void follow({ target }, state.sheet);
         });
+        byId("btn-sheet-link-up")?.addEventListener("click", upFolder);
+        byId("btn-sheet-link-file-search")?.addEventListener("click", () => void pickExistingFile());
+        byId("btn-sheet-link-bookmark")?.addEventListener("click", openBookmark);
+        byId("sheet-link-lookin")?.addEventListener("change", () => {
+          state.lookin = byId("sheet-link-lookin")?.value ?? "";
+          fillPlaces();
+        });
+        for (const button of document.querySelectorAll("#sheet-link-web-places .sheet-link-place-cat")) {
+          button.addEventListener("click", () => showPlace(button.dataset.place));
+        }
+        const entries = byId("sheet-link-web-entries");
+        if (entries) {
+          const pickEntry = (li) => {
+            kit.setVal("sheet-link-address", li.dataset.value);
+            selectOption(entries, li);
+            refreshButtons();
+          };
+          entries.addEventListener("click", (ev) => {
+            const li = ev.target?.closest?.("li[data-value]");
+            if (li) pickEntry(li);
+          });
+          bindListKeys(entries, {
+            pick: pickEntry,
+            remove: (li) => removePlaceEntry(entries, li),
+          });
+        }
         byId("btn-sheet-link-new-change")?.addEventListener("click", () => void pickNewDocumentFolder());
         const docList = byId("sheet-link-list");
         const pickDoc = (li) => {

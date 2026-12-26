@@ -5105,19 +5105,27 @@
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-web" role="tabpanel" aria-labelledby="sheet-link-tab-web" data-sheet-link-pane="web">
             <div class="doc-link-head">
               <label class="dialog-label" for="sheet-link-text">표시할 텍스트(<span class="dialog-key">T</span>):</label>
-              <span class="doc-link-icons">
-                <button type="button" class="doc-link-icon" id="btn-sheet-link-preview" aria-label="웹 주소 찾기" title="웹 주소 찾기"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7.3" cy="7.3" r="6.8" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M7.3 0.5C4.1 4.3 4.1 10.3 7.3 14.1M7.3 0.5C10.5 4.3 10.5 10.3 7.3 14.1M0.5 7.3H14.1" fill="none" stroke="currentColor" stroke-width="1.1" /><circle cx="10.8" cy="10.8" r="3.6" fill="var(--color-surface)" stroke="currentColor" stroke-width="1.3" /><path d="M13.4 13.4L15.4 15.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>
-                <button type="button" class="doc-link-icon" id="btn-sheet-link-file-search" aria-label="파일 위치 찾기" title="파일 위치 찾기" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.8 4.2H6L7.3 5.6H14.2V12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M3.2 7.2H14.6L13.4 12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg></button>
-              </span>
             </div>
             <input id="sheet-link-text" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" data-accesskey="t" />
             <button type="button" class="dialog-btn" id="btn-sheet-link-tip-web" data-accesskey="p">화면 설명(<span class="dialog-key">P</span>)…</button>
-            <label class="dialog-label doc-link-second" for="sheet-link-address">주소(<span class="dialog-key">E</span>):</label>
+            <label class="dialog-label sheet-link-lookin-label" for="sheet-link-lookin">찾는 위치(<span class="dialog-key">L</span>):</label>
+            <select id="sheet-link-lookin" class="sb-combo dialog-select" aria-label="찾는 위치"></select>
+            <span class="doc-link-icons">
+              <button type="button" class="doc-link-icon" id="btn-sheet-link-up" aria-label="한 수준 위로" title="한 수준 위로"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.8 4.2H6L7.3 5.6H14.2V12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M8 10.8V6.8M6.2 8.4L8 6.6L9.8 8.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+              <button type="button" class="doc-link-icon" id="btn-sheet-link-preview" aria-label="웹 주소 찾기" title="웹 주소 찾기"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7.3" cy="7.3" r="6.8" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M7.3 0.5C4.1 4.3 4.1 10.3 7.3 14.1M7.3 0.5C10.5 4.3 10.5 10.3 7.3 14.1M0.5 7.3H14.1" fill="none" stroke="currentColor" stroke-width="1.1" /><circle cx="10.8" cy="10.8" r="3.6" fill="var(--color-surface)" stroke="currentColor" stroke-width="1.3" /><path d="M13.4 13.4L15.4 15.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>
+              <button type="button" class="doc-link-icon" id="btn-sheet-link-file-search" aria-label="파일 위치 찾기" title="파일 위치 찾기"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.8 4.2H6L7.3 5.6H14.2V12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M3.2 7.2H14.6L13.4 12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg></button>
+            </span>
+            <button type="button" class="dialog-btn" id="btn-sheet-link-bookmark" data-accesskey="o">책갈피(<span class="dialog-key">O</span>)…</button>
+            <div class="sheet-link-places" id="sheet-link-web-places">
+              <div class="sheet-link-place-cats" role="tablist" aria-orientation="vertical" aria-label="찾는 위치 종류">
+                <button type="button" class="sheet-link-place-cat active" role="tab" id="sheet-link-place-folder" aria-selected="true" aria-controls="sheet-link-web-entries" data-place="folder" data-accesskey="u"><span>현재 폴더(<span class="dialog-key">U</span>)</span></button>
+                <button type="button" class="sheet-link-place-cat" role="tab" id="sheet-link-place-pages" aria-selected="false" aria-controls="sheet-link-web-entries" data-place="pages" data-accesskey="b"><span>열어 본 웹 페이지(<span class="dialog-key">B</span>)</span></button>
+                <button type="button" class="sheet-link-place-cat" role="tab" id="sheet-link-place-files" aria-selected="false" aria-controls="sheet-link-web-entries" data-place="files" data-accesskey="c"><span>최근에 사용한 파일(<span class="dialog-key">C</span>)</span></button>
+              </div>
+              <ul id="sheet-link-web-entries" class="dialog-list sheet-link-place-entries" role="listbox" aria-label="찾는 위치 항목" tabindex="0"></ul>
+            </div>
+            <label class="dialog-label" for="sheet-link-address">주소(<span class="dialog-key">E</span>):</label>
             <input id="sheet-link-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" data-accesskey="e" />
-            <span class="dialog-label doc-link-second" id="sheet-link-web-pages-label">열어 본 페이지(<span class="dialog-key">B</span>):</span>
-            <ul id="sheet-link-web-pages" class="dialog-list" role="listbox" aria-labelledby="sheet-link-web-pages-label" data-accesskey="b" tabindex="0"></ul>
-            <span class="dialog-label doc-link-second" id="sheet-link-web-files-label">최근에 사용한 파일(<span class="dialog-key">F</span>):</span>
-            <ul id="sheet-link-web-files" class="dialog-list" role="listbox" aria-labelledby="sheet-link-web-files-label" data-accesskey="f" tabindex="0"></ul>
           </div>
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-doc" role="tabpanel" aria-labelledby="sheet-link-tab-doc" data-sheet-link-pane="doc" hidden>
             <label class="dialog-label" for="sheet-link-current-label">표시할 텍스트(<span class="dialog-key">T</span>):</label>
@@ -5177,6 +5185,21 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-sheet-link-tip-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="sheet-link-bookmark-dialog" class="tool-dialog" aria-labelledby="sheet-link-bookmark-title"><template>
+      <div class="dialog-wrap sheet-link-bookmark-wrap">
+        <div class="dialog-title"><span id="sheet-link-bookmark-title">책갈피</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-link-bookmark-body">
+          <span class="dialog-label sheet-link-bookmark-label" id="sheet-link-bookmark-list-label">정의된 이름:</span>
+          <ul id="sheet-link-bookmark-list" class="dialog-list" role="listbox" aria-labelledby="sheet-link-bookmark-list-label" tabindex="0"></ul>
+          <p id="sheet-link-bookmark-note" class="sheet-link-bookmark-note" role="status">정의된 이름이 없습니다.</p>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-link-bookmark-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

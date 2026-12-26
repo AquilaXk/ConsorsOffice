@@ -23,6 +23,7 @@
     "allow-open-release-page",
     "allow-open-link",
     "allow-pick-new-document-path",
+    "allow-pick-file-link",
     "allow-create-new-document-link",
     "allow-open-file-link",
     "allow-install-update",

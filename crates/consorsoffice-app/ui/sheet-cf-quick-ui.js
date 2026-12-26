@@ -64,16 +64,38 @@
       return values;
     }
 
+    function formatBorderColor(bd) {
+      if (!bd || typeof bd !== "object") return "";
+      const edge = bd.t || bd.r || bd.b || bd.l || "";
+      const css = host.__CONSORSOFFICE_SHEET_LOOK__?.edgeCss?.(edge);
+      if (css?.color) return css.color;
+      const sep = String(edge).indexOf(":");
+      const hex = sep >= 0 ? String(edge).slice(sep + 1).trim() : "";
+      return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}` : "";
+    }
+
     // Shows the inputs of the kind and fills them.
     function arrange(kind) {
       const spec = P.QUICK[kind];
+      const root = $("sheet-cfq-dialog");
+      if (root) root.dataset.cfqKind = kind;
       $("sheet-cfq-title").textContent = spec.title;
       const shown = spec.fields[0] ?? "none";
+      const condRow = root?.querySelector(".sheet-cfq-cond-row");
+      if (condRow) condRow.hidden = shown === "none";
       for (const row of Array.from(document.querySelectorAll("#sheet-cfq-dialog [data-cfq-row]"))) row.hidden = row.dataset.cfqRow !== shown;
-      for (const lead of Array.from(document.querySelectorAll("#sheet-cfq-dialog [data-cfq-lead]"))) lead.textContent = spec.lead;
+      const leadTarget = FIELD_IDS[spec.fields[0]] || "sheet-cfq-format-select";
+      for (const lead of Array.from(document.querySelectorAll("#sheet-cfq-dialog [data-cfq-lead]"))) {
+        lead.textContent = spec.lead;
+        lead.setAttribute?.("for", leadTarget);
+      }
       $("sheet-cfq-and").hidden = !spec.fields.includes("b");
       $("sheet-cfq-b").hidden = !spec.fields.includes("b");
-      if (spec.unit) $("sheet-cfq-unit").textContent = spec.unit;
+      if (spec.unit) {
+        $("sheet-cfq-unit").textContent = spec.unit;
+        const nInput = $("sheet-cfq-n");
+        if (nInput) nInput.max = spec.unit === "%" ? "100" : "1000";
+      }
       const values = { a: "", b: "", text: "", n: P.QUICK_DEFAULTS.n, period: "today", unique: "dup" };
       const cell = activeCellText();
       if (spec.fields[0] === "a" && spec.fields.length === 1 && cell !== "" && Number.isFinite(Number(cell))) values.a = cell;
@@ -89,6 +111,14 @@
       fillOptions("sheet-cfq-dup-select", [["dup", "중복"], ["unique", "고유"]]);
       fillOptions("sheet-cfq-format-select", [...P.FORMATS, P.CUSTOM_FORMAT].map((f) => [f.id, f.label]));
       const root = $("sheet-cfq-dialog");
+      // PD-998: expose each preset's fill, text and border colours as custom properties on the
+      // dialog root so the format dropdown's option rows paint their own format without a sample box.
+      for (const fmt of P.FORMATS) {
+        if (fmt.bg) root?.style?.setProperty(`--cfq-bg-${fmt.id}`, fmt.bg);
+        if (fmt.fg) root?.style?.setProperty(`--cfq-fg-${fmt.id}`, fmt.fg);
+        const bdColor = formatBorderColor(fmt.bd);
+        if (bdColor) root?.style?.setProperty(`--cfq-bd-${fmt.id}`, bdColor);
+      }
       for (const id of Object.values(FIELD_IDS)) {
         $(id)?.addEventListener("input", () => dialog.session?.refresh(false));
         $(id)?.addEventListener("change", () => dialog.session?.refresh(true));
@@ -123,7 +153,6 @@
         const format = formatById(val("sheet-cfq-format-select"));
         const { rule, error } = P.quickRule(kind, readValues(), format, range);
         $("btn-sheet-cfq-ok").disabled = Boolean(error);
-        paint($("sheet-cfq-sample"), error || format.id === P.CUSTOM_FORMAT.id ? null : { t: "style", bg: format.bg, fg: format.fg, bd: format.bd });
         if (error || format.id === P.CUSTOM_FORMAT.id) return revert();
         const key = JSON.stringify(rule);
         if (key === shown) return;

@@ -213,7 +213,9 @@ test("a quick dialog fills the value from the active cell and shows the rule on 
   assert.equal(doc.getElementById("btn-sheet-cfq-ok").disabled, true);
   field(doc, "sheet-cfq-a", "7");
   assert.equal(rules.get("Sheet1").cf[0].a, "7");
-  assert.equal(doc.getElementById("sheet-cfq-sample").dataset.kind, "style");
+  assert.equal(doc.getElementById("sheet-cfq-sample"), null, "PD-998: no separate 123 preview box");
+  assert.equal(dialog.style.getPropertyValue("--cfq-bg-green-fill-dark-green"), "#c6efce");
+  assert.equal(dialog.style.getPropertyValue("--cfq-fg-green-fill-dark-green"), "#006100");
 });
 
 test("cancelling a quick dialog puts the rules back and leaves no undo step", async () => {
@@ -257,7 +259,7 @@ test("accepting a quick dialog is one undo step that keeps the rule first in the
 test("each dialog shows the inputs of its kind, with the text, period, duplicate and rank rules", async () => {
   const { rulesUi, rules, doc } = await pageHarness({ cells: { B2: { value: "word", formula: "" } } });
   const shown = () => Array.from(doc.querySelectorAll("#sheet-cfq-dialog [data-cfq-row]")).filter((row) => !row.hidden).map((row) => row.dataset.cfqRow);
-  const leads = () => Array.from(doc.querySelectorAll('#sheet-cfq-dialog [data-cfq-row]:not([hidden]) [data-cfq-lead]'), (el) => el.textContent);
+  const leads = () => Array.from(doc.querySelectorAll("#sheet-cfq-dialog [data-cfq-lead]"), (el) => el.textContent);
   const cancel = () => escape(doc);
   await rulesUi.runCfAction("quick-text");
   assert.deepEqual(shown(), ["text"]);
@@ -465,7 +467,8 @@ test("choosing the red border in a quick dialog shows it on the sheet and accept
   field(doc, "sheet-cfq-format-select", "red-border");
   const [rule] = rules.get("Sheet1").cf;
   assert.deepEqual([rule.bd, rule.bg, rule.fg], [RED_OUTLINE, undefined, undefined], "the preview is on the sheet");
-  assert.equal(doc.getElementById("sheet-cfq-sample").querySelector(".cfp-text").style.getPropertyValue("--cfp-bl"), "1px solid #ff0000");
+  assert.equal(doc.getElementById("sheet-cfq-sample"), null);
+  assert.equal(doc.getElementById("sheet-cfq-dialog").style.getPropertyValue("--cfq-bd-red-border"), "#ff0000");
   assert.equal(pushed.length, 0);
   doc.getElementById("btn-sheet-cfq-ok").click();
   await flushAsyncTurns();

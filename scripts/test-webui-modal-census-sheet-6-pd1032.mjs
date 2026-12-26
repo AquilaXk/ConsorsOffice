@@ -58,9 +58,10 @@ test("PD-1032 sheet-link-dialog restores measured Korean menu, access keys and c
     "전자 메일 주소(M)",
   ]);
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim()), [
+    "연결 대상:",
     "표시할 텍스트(T):", "주소(E):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
-    "표시할 텍스트(T):", "전자 메일 주소:",
+    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):",
   ]);
   assert.equal(byId(h, "btn-sheet-link-file-search").disabled, true, "file: scheme remains refused; policy decision pending");
   assert.equal(dlg.querySelector("#sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
@@ -96,8 +97,11 @@ test("PD-1032 layout tokens fit the restored labels without changing measured di
   const tokens = readTokenMap(TOKENS);
   assert.equal(tokenPx(tokens, "--modal-slink-dialog-width"), 415);
   assert.equal(tokenPx(tokens, "--modal-slink-dialog-height"), 374);
-  assert.equal(tokenPx(tokens, "--modal-slink-tabs-left"), 20);
-  assert.equal(tokenPx(tokens, "--modal-slink-tabs-width"), 375);
+  assert.equal(tokenPx(tokens, "--modal-slink-targets-left"), 20);
+  assert.equal(tokenPx(tokens, "--modal-slink-target-height"), 60);
+  assert.equal(tokenPx(tokens, "--modal-slink-panel-left"), 118);
+  assert.equal(tokenPx(tokens, "--modal-slink-panel-width"), 277);
+  assert.equal(tokenPx(tokens, "--modal-slink-list-left"), 0);
   assert.equal(tokenPx(tokens, "--modal-goto-dialog-width"), 391);
   assert.equal(tokenPx(tokens, "--modal-goto-dialog-height"), 360);
   assert.equal(tokenPx(tokens, "--modal-goto-list-label-top"), 10);

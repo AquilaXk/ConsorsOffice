@@ -5094,10 +5094,11 @@
     <dialog id="sheet-link-dialog" class="tool-dialog" aria-labelledby="sheet-link-dialog-title"><template>
       <div class="dialog-wrap sheet-link-wrap">
         <div class="dialog-title"><span id="sheet-link-dialog-title">하이퍼링크 삽입</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="하이퍼링크 삽입">
-          <button type="button" class="dialog-tab active" role="tab" id="sheet-link-tab-web" aria-selected="true" aria-controls="sheet-link-pane-web" data-sheet-link-tab="web">기존 파일/웹 페이지(X)</button>
+        <span class="dialog-label sheet-link-targets-label" id="sheet-link-targets-label">연결 대상:</span>
+        <div class="sheet-link-targets" role="tablist" aria-orientation="vertical" aria-labelledby="sheet-link-targets-label">
+          <button type="button" class="dialog-tab active" role="tab" id="sheet-link-tab-web" aria-selected="true" aria-controls="sheet-link-pane-web" data-sheet-link-tab="web">기존 파일/<br>웹 페이지(X)</button>
           <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-doc" aria-selected="false" aria-controls="sheet-link-pane-doc" tabindex="-1" data-sheet-link-tab="doc">현재 문서(A)</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-email" aria-selected="false" aria-controls="sheet-link-pane-email" tabindex="-1" data-sheet-link-tab="email">전자 메일 주소(M)</button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-email" aria-selected="false" aria-controls="sheet-link-pane-email" tabindex="-1" data-sheet-link-tab="email">전자 메일 <br>주소(M)</button>
         </div>
         <div class="dialog-body doc-link-body sheet-link-body">
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-web" role="tabpanel" aria-labelledby="sheet-link-tab-web" data-sheet-link-pane="web">
@@ -5124,8 +5125,10 @@
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-email" role="tabpanel" aria-labelledby="sheet-link-tab-email" data-sheet-link-pane="email" hidden>
             <label class="dialog-label" for="sheet-link-email-label">표시할 텍스트(T):</label>
             <input id="sheet-link-email-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
-            <label class="dialog-label doc-link-second" for="sheet-link-email-address">전자 메일 주소:</label>
+            <label class="dialog-label doc-link-second" for="sheet-link-email-address">전자 메일 주소(E):</label>
             <input id="sheet-link-email-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" />
+            <label class="dialog-label doc-link-second" for="sheet-link-email-subject">제목(U):</label>
+            <input id="sheet-link-email-subject" class="dialog-text-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" />
           </div>
         </div>
         <div class="dialog-footer sheet-link-footer">

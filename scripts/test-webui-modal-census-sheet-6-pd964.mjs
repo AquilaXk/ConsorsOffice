@@ -93,14 +93,15 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
     "#sheet-link-pane-doc #sheet-link-ref",
     "#sheet-link-pane-email #sheet-link-email-label",
     "#sheet-link-pane-email #sheet-link-email-address",
+    "#sheet-link-pane-email #sheet-link-email-subject",
   ]) {
     assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 2 * var(--modal-slink-list-left))", selector);
   }
   assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
   assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "width"), "calc(var(--control-width-full) - 2 * var(--modal-slink-list-left))");
   assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "left"), "var(--modal-slink-list-left)");
-  assert.equal(tokenPx(tokens, "--modal-slink-list-left"), 16);
-  // Link labels and boxes share x16 relative to the 369px pane; current document tab uses the same full width.
+  assert.equal(tokenPx(tokens, "--modal-slink-list-left"), 0);
+  // Link labels and boxes share the right content column edge; current document tab uses the same full width.
   for (const selector of [
     '#sheet-link-pane-web label[for="sheet-link-text"]',
     '#sheet-link-pane-web label[for="sheet-link-address"]',
@@ -109,6 +110,7 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
     '#sheet-link-pane-doc #sheet-link-list-label',
     '#sheet-link-pane-email label[for="sheet-link-email-label"]',
     '#sheet-link-pane-email label[for="sheet-link-email-address"]',
+    '#sheet-link-pane-email label[for="sheet-link-email-subject"]',
   ]) {
     assert.equal(lastDecl(selector, "left"), "var(--modal-slink-list-left)", selector);
   }
@@ -124,7 +126,7 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
   assert.equal(tokenPx(tokens, "--modal-goto-ref-left"), 10);
   assert.equal(tokenPx(tokens, "--modal-goto-list-left"), 10);
   // No per-field fixed pixel widths remain on the dialog inputs.
-  assert.doesNotMatch(SHELL_CSS, /#sheet-link-(?:web|doc|email) #sheet-link-(?:text|address|current-label|ref|email-label|email-address) \{[^}]*width:\s*33\dpx/);
+  assert.doesNotMatch(SHELL_CSS, /#sheet-link-(?:web|doc|email) #sheet-link-(?:text|address|current-label|ref|email-label|email-address|email-subject) \{[^}]*width:\s*33\dpx/);
   assert.doesNotMatch(SHELL_CSS, /#sheet-goto-dialog \.sheet-goto-ref \{[^}]*width:\s*371px/);
 });
 

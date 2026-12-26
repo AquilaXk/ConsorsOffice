@@ -127,6 +127,7 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   ]) {
     assert.equal(lastDecl(selector, "top"), "calc(var(--modal-slink-row2-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))", selector);
   }
+  assert.equal(lastDecl("#sheet-link-pane-email #sheet-link-email-subject", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
   assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
   for (const labelSel of [
     '#sheet-link-pane-web label[for="sheet-link-text"]',
@@ -136,6 +137,7 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
     '#sheet-link-pane-doc #sheet-link-list-label',
     '#sheet-link-pane-email label[for="sheet-link-email-label"]',
     '#sheet-link-pane-email label[for="sheet-link-email-address"]',
+    '#sheet-link-pane-email label[for="sheet-link-email-subject"]',
   ]) {
     assert.equal(lastDecl(labelSel, "height"), "var(--modal-slink-label-height)", labelSel);
     assert.equal(lastDecl(labelSel, "line-height"), "var(--modal-slink-label-height)", labelSel);
@@ -146,9 +148,10 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   const dlg = byId(h, "sheet-link-dialog");
   const labels = [...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
   assert.deepEqual(labels, [
+    "연결 대상:",
     "표시할 텍스트(T):", "주소(E):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
-    "표시할 텍스트(T):", "전자 메일 주소:",
+    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):",
   ]);
   dlg.close();
 });

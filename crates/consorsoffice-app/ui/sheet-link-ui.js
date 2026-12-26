@@ -21,6 +21,37 @@
     nothing: "넣을 칸 없음",
     filled: "채운 칸에는 넣을 수 없음",
   };
+  // PD-1040: the email tab's 제목(U) field splits from and appends to a mailto target's subject query.
+  const MAIL_UNSAFE_RE = /[\s\u007f-\u009f]/;
+
+  function encodeMailSubject(raw) {
+    let out = "";
+    for (const ch of String(raw ?? "")) {
+      const cp = ch.codePointAt(0);
+      if (cp >= 0x80 && !MAIL_UNSAFE_RE.test(ch)) out += cp >= 0xd800 && cp <= 0xdfff ? "%EF%BF%BD" : ch;
+      else out += encodeURIComponent(ch);
+    }
+    return out;
+  }
+
+  function splitMailto(target) {
+    const rest = String(target ?? "").replace(/^mailto:/i, "");
+    const cut = rest.indexOf("?");
+    if (cut < 0) return { address: rest, subject: "" };
+    const address = rest.slice(0, cut);
+    let subject = "";
+    for (const field of rest.slice(cut + 1).split("&")) {
+      const eq = field.indexOf("=");
+      if ((eq < 0 ? field : field.slice(0, eq)).toLowerCase() !== "subject") continue;
+      const value = eq < 0 ? "" : field.slice(eq + 1);
+      try {
+        subject = decodeURIComponent(value.replaceAll("+", " "));
+      } catch {
+        subject = value;
+      }
+    }
+    return { address, subject };
+  }
 
   function createSheetLinkUi(deps) {
     const {
@@ -263,10 +294,12 @@
       const link = links.of(entry);
       const internal = link ? links.isInternal(link.target) : false;
       const mail = Boolean(link && !internal && /^mailto:/i.test(link.target));
+      const mailParts = mail ? splitMailto(link.target) : { address: "", subject: "" };
       const place = internal ? splitLocation(links.locationOf(link.target), sheet) : { sheet, ref: "" };
       setLabels(entry ? String(entry.value || "") : "", Boolean(entry?.formula));
       kit.setVal("sheet-link-address", link && !internal && !mail ? link.target : "");
-      kit.setVal("sheet-link-email-address", mail ? link.target.slice(7) : "");
+      kit.setVal("sheet-link-email-address", mailParts.address);
+      kit.setVal("sheet-link-email-subject", mailParts.subject);
       fillSheets(place.sheet);
       kit.setVal("sheet-link-ref", place.ref);
       showTab(internal ? "doc" : mail ? "email" : "web");
@@ -290,6 +323,15 @@
       return def ? "#" + def.name : null;
     }
 
+    function mailTargetOf(address, subject) {
+      const base = host.__CONSORSOFFICE_DOC_LINK__?.normalizeEmail?.(address) ?? links.normalizeTarget(address);
+      if (base === null || !/^mailto:/i.test(base)) return null;
+      const parsed = splitMailto(base);
+      const typed = String(subject ?? "").trim();
+      const chosen = typed !== "" ? typed : parsed.subject;
+      return chosen === "" ? "mailto:" + parsed.address : "mailto:" + parsed.address + "?subject=" + encodeMailSubject(chosen);
+    }
+
     // The address the dialog holds, or null with the reason on the status line.
     function chosenTarget() {
       const inside = state.tab === "doc";
@@ -297,7 +339,7 @@
       const raw = inside
         ? internalTargetOf(kit.val("sheet-link-sheet") || state.sheet, kit.val("sheet-link-ref"))
         : mailto
-          ? host.__CONSORSOFFICE_DOC_LINK__?.normalizeEmail?.(kit.val("sheet-link-email-address")) ?? links.normalizeTarget(kit.val("sheet-link-email-address"))
+          ? mailTargetOf(kit.val("sheet-link-email-address"), kit.val("sheet-link-email-subject"))
           : links.normalizeTarget(kit.val("sheet-link-address"));
       const kept = raw === null ? null : links.normalizeTarget(raw);
       if (kept === null || links.isInternal(kept) !== inside || (mailto && !/^mailto:/i.test(kept))) {
@@ -364,9 +406,9 @@
           }
           refreshButtons();
         });
-        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address"]) byId(id)?.addEventListener("input", refreshButtons);
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address", "sheet-link-email-subject"]) byId(id)?.addEventListener("input", refreshButtons);
         for (const el of labelInputs()) el.addEventListener("input", () => syncLabels(el));
-        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address", "sheet-link-text", "sheet-link-current-label", "sheet-link-email-label"]) {
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address", "sheet-link-email-subject", "sheet-link-text", "sheet-link-current-label", "sheet-link-email-label"]) {
           byId(id)?.addEventListener("keydown", (ev) => {
             if (ev.key !== "Enter") return;
             ev.preventDefault();

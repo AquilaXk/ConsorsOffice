@@ -62,12 +62,16 @@ test("PD-949 dialogs keep the measured reference window and content sizes in tok
     ["--modal-slink-dialog-width", "415px"],
     ["--modal-slink-content-height", "350px"],
     ["--modal-slink-dialog-height", "374px"],
-    ["--modal-slink-tabs-left", "20px"],
-    ["--modal-slink-tabs-top", "10.5px"],
-    ["--modal-slink-tabs-width", "375px"],
-    ["--modal-slink-panel-left", "20px"],
+    ["--modal-slink-targets-left", "20px"],
+    ["--modal-slink-targets-top", "25px"],
+    ["--modal-slink-target-height", "60px"],
+    ["--modal-slink-panel-left", "118px"],
     ["--modal-slink-panel-top", "25px"],
-    ["--modal-slink-pane-top", "13px"],
+    ["--modal-slink-panel-width", "277px"],
+    ["--modal-slink-pane-left", "0px"],
+    ["--modal-slink-pane-top", "0px"],
+    ["--modal-slink-pane-width", "277px"],
+    ["--modal-slink-list-left", "0px"],
     ["--modal-slink-list-height", "97px"],
     ["--modal-slink-button-top", "310px"],
     ["--modal-slink-remove-width", "73px"],
@@ -124,9 +128,10 @@ test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링
   assert.equal(byId(h, "sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "전자 메일 주소(M)"]);
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), [
+    "연결 대상:",
     "표시할 텍스트(T):", "주소(E):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
-    "표시할 텍스트(T):", "전자 메일 주소:",
+    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):",
   ]);
   assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 2);
   assert.deepEqual([...dlg.querySelectorAll(".doc-link-icon svg")].map((svg) => [svg.getAttribute("width"), svg.getAttribute("height"), svg.getAttribute("viewBox")]), [

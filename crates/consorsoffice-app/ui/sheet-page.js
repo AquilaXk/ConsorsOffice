@@ -572,38 +572,56 @@
       return true;
     }
 
-    // 확인: a field that is wrong keeps the dialog open with the reason; else the setup is the sheet's, as one undo step.
-    function apply() {
-      if (staleSheet()) return Promise.resolve(false);
+    // A field that is wrong keeps the dialog open with the reason; else the setup is the sheet's, as one undo step.
+    function commitFields() {
+      if (staleSheet()) return null;
       const result = fromFields(readFields(), original);
       if (result.error) {
         kit.note("sp-status", result.error);
-        return Promise.resolve(false);
+        return null;
       }
-      const sheet = openedSheet;
+      const commit = { sheet: openedSheet, page: result.page };
       kit.closeDialog("sheet-page-dialog");
+      return commit;
+    }
+
+    function apply() {
+      const commit = commitFields();
+      if (!commit) return Promise.resolve(false);
       return step((name) => {
-        if (name !== sheet) return null;
-        layoutApi.setPage(name, result.page);
+        if (name !== commit.sheet) return null;
+        layoutApi.setPage(name, commit.page);
         return "페이지 설정 적용";
       });
     }
 
-    function printFromDialog() {
-      if (staleSheet()) return Promise.resolve(false);
-      const result = fromFields(readFields(), original);
-      if (result.error) {
-        kit.note("sp-status", result.error);
-        return Promise.resolve(false);
-      }
-      const sheet = openedSheet;
-      kit.closeDialog("sheet-page-dialog");
+    function applyAndRun(after) {
+      const commit = commitFields();
+      if (!commit) return Promise.resolve(false);
       const applied = step((name) => {
-        if (name !== sheet) return null;
-        layoutApi.setPage(name, result.page);
+        if (name !== commit.sheet) return null;
+        layoutApi.setPage(name, commit.page);
         return "페이지 설정 적용";
       });
-      return Promise.resolve(applied).then(() => {
+      return Promise.resolve(applied).then((ok) => (ok ? after() : false));
+    }
+
+    function printFromDialog() {
+      return applyAndRun(() => {
+        const officePrint = host.__CONSORSOFFICE_OFFICE_PRINT__;
+        if (!officePrint?.print) {
+          say("현재 창에서는 인쇄를 지원하지 않습니다.");
+          return false;
+        }
+        return Promise.resolve(officePrint.print()).then(() => true).catch((err) => {
+          say(err?.message || String(err));
+          return false;
+        });
+      });
+    }
+
+    function printPreviewFromDialog() {
+      return applyAndRun(() => {
         host.__CONSORSOFFICE_PRINT_PREVIEW__?.open?.();
         return true;
       });
@@ -698,6 +716,7 @@
       const bindDialog = () => {
         byId("btn-sheet-page-apply")?.addEventListener("click", () => void apply());
         byId("btn-sheet-page-print")?.addEventListener("click", () => void printFromDialog());
+        byId("btn-sheet-page-print-preview")?.addEventListener("click", () => void printPreviewFromDialog());
         const tabList = document.querySelector("#sheet-page-dialog .dialog-tabs");
         const tabs = Array.from(document.querySelectorAll("#sheet-page-dialog [data-sp-tab]"));
         for (const tab of tabs) tab.addEventListener("click", () => showPane(tab.dataset.spTab));

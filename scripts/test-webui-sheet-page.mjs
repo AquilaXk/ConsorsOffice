@@ -200,7 +200,13 @@ test("페이지 설정 has the four reference tabs and the header/footer pane co
   await t.act("page-setup");
   const page = t.dialog;
   assert.deepEqual([...page.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["페이지", "여백", "머리글/바닥글", "시트"]);
-  assert.equal(t.document.getElementById("btn-sheet-page-print").textContent, "인쇄");
+  assert.equal(t.document.getElementById("btn-sheet-page-print").textContent, "인쇄(P)...");
+  assert.equal(t.document.getElementById("btn-sheet-page-print-preview").textContent, "인쇄 미리 보기(W)...");
+  assert.deepEqual(
+    [...page.querySelectorAll(".dialog-footer button")].map((b) => b.textContent.trim()),
+    ["취소", "확인"],
+    "the reference action buttons sit above the footer and the footer keeps 취소→확인",
+  );
   page.querySelector('[data-sp-tab="headerfooter"]').click();
   assert.equal(page.querySelector("#sp-pane-headerfooter").hidden, false);
   assert.equal(page.querySelector("#sp-pane-paper").hidden, true);

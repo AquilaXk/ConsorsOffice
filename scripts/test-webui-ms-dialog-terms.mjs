@@ -52,6 +52,14 @@ test("SHEET page setup and shape dialogs use the Korean spreadsheet dialog terms
   assert.deepEqual([...page.querySelectorAll("#sp-pane-margin .dialog-section-title")].map((s) => s.textContent), ["페이지 가운데 맞춤"]);
   assert.equal(page.querySelector('#sp-cell-error option[value="none"]')?.textContent, "표시된 대로");
   assert.deepEqual([...page.querySelectorAll("#sheet-page-dialog .dialog-tab")].map((t) => t.textContent), ["페이지", "여백", "머리글/바닥글", "시트"]);
+  assert.deepEqual(
+    [...page.querySelectorAll("#sheet-page-dialog .sheet-page-actions button")].map((b) => b.textContent.trim()),
+    ["인쇄(P)...", "인쇄 미리 보기(W)..."],
+  );
+  assert.deepEqual(
+    [...page.querySelectorAll("#sheet-page-dialog .dialog-footer button")].map((b) => b.textContent.trim()),
+    ["취소", "확인"],
+  );
   page.close();
 
   assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:shape"), true);

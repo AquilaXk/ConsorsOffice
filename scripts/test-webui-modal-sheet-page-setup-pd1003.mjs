@@ -171,8 +171,12 @@ test("PD-1003 sheet tab uses 표시된 대로 default, updates page-order arrows
   assert.equal(document.getElementById("sp-order-arrow-over").hidden, false);
 
   assert.deepEqual(
+    [...page.querySelectorAll(".sheet-page-actions button")].map((b) => b.textContent.trim()),
+    ["인쇄(P)...", "인쇄 미리 보기(W)..."],
+  );
+  assert.deepEqual(
     [...page.querySelectorAll(".dialog-footer button")].map((b) => b.textContent.trim()),
-    ["인쇄", "취소", "확인"],
+    ["취소", "확인"],
   );
   assert.deepEqual(
     [...document.querySelectorAll("#sheet-hf-edit-dialog .dialog-footer button")].map((b) => b.textContent.trim()),

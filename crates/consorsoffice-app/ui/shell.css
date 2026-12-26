@@ -1782,7 +1782,7 @@
 #sheet-page-dialog .sheet-page-margin-row-top,
 #sheet-page-dialog .sheet-page-margin-row-bot { display: flex; align-items: flex-end; justify-content: center; gap: var(--space-8); }
 #sheet-page-dialog .sheet-page-margin-row-mid { display: flex; align-items: center; justify-content: center; gap: var(--space-6); }
-#sheet-page-dialog .sheet-page-margin-slot { flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-bottom: 0; }
+#sheet-page-dialog .sheet-page-margin-slot { flex-direction: column; align-items: flex-start; gap: var(--label-control-gap-above); margin-bottom: 0; }
 #sheet-page-dialog .sheet-page-margin-slot .dialog-label { min-width: 0; width: auto; text-align: left; }
 #sheet-page-dialog .sheet-page-margin-preview { display: flex; align-items: center; justify-content: center; width: var(--sheet-page-margin-preview-width); height: var(--sheet-page-margin-preview-height); flex: none; }
 #sheet-page-dialog .sheet-page-margin-preview svg { display: block; }
@@ -1797,7 +1797,7 @@
 #sheet-page-dialog .sheet-hf-preview-text > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #sheet-page-dialog .sheet-hf-preview-text > span:nth-child(2) { text-align: center; }
 #sheet-page-dialog .sheet-hf-preview-text > span:last-child { text-align: right; }
-#sheet-page-dialog .sheet-hf-group { flex-direction: column; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-hf-group { flex-direction: column; align-items: stretch; gap: var(--label-control-gap-above); margin-bottom: var(--space-3); }
 #sheet-page-dialog .sheet-hf-group .dialog-label { min-width: 0; width: auto; text-align: left; }
 #sheet-page-dialog .sheet-hf-group .custom-select.dialog-select,
 #sheet-page-dialog .sheet-hf-group .dialog-select { width: 100%; flex: none; min-width: 0; }
@@ -1815,11 +1815,12 @@
 #sheet-page-dialog .dialog-status-row:has(> :empty) { display: none; }
 #sheet-page-dialog .dialog-status-row { padding: 0 var(--space-6); flex-shrink: 0; }
 #sheet-page-dialog .dialog-footer { flex-shrink: 0; }
+#sheet-page-dialog .sheet-page-actions { justify-content: center; gap: var(--space-4); margin-bottom: var(--space-3); flex-shrink: 0; }
 #sheet-hf-edit-dialog { width: min(var(--sheet-hf-edit-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #sheet-hf-edit-dialog .sheet-hf-edit-body { padding: var(--space-5) var(--space-6) var(--space-3); }
 #sheet-hf-edit-dialog .sheet-hf-toolbar { justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 #sheet-hf-edit-dialog .sheet-hf-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
-#sheet-hf-edit-dialog .sheet-hf-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 0; }
+#sheet-hf-edit-dialog .sheet-hf-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--label-control-gap-above); min-width: 0; }
 #sheet-hf-edit-dialog .sheet-hf-section .dialog-label { min-width: 0; width: auto; text-align: left; }
 #sheet-hf-edit-dialog .sheet-hf-section textarea.dialog-text-input { width: 100%; height: var(--sheet-hf-edit-textarea-height); padding: var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: none; line-height: 1.4; text-align: left; }
 #sheet-hf-edit-dialog .dialog-status-row:has(> :empty) { display: none; }

@@ -630,5 +630,6 @@
   "test-webui-modal-doc-12-unit-stepper-pd953.mjs": 1,
   "test-unit-stepper-form-pd946.mjs": 1,
   "test-webui-box-width-token-pd960.mjs": 1,
-  "test-webui-truncation-pd991.mjs": 1
+  "test-webui-truncation-pd991.mjs": 1,
+  "test-webui-lg-token-pd994.mjs": 1
 }

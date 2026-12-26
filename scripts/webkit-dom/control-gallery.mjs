@@ -333,6 +333,7 @@ async function assertGalleryControls(page) {
   const widthTokens = {
     sm: tokenPx(galleryTokens, "--control-width-sm"),
     md: tokenPx(galleryTokens, "--control-width-md"),
+    lg: tokenPx(galleryTokens, "--control-width-lg"),
     full: String(galleryTokens.get("--control-width-full") ?? "100%"),
   };
   const measuredBoxWidths = await page.evaluate(collectBoxWidths, ["#eo-control-gallery"]);

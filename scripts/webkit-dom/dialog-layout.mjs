@@ -138,6 +138,7 @@ const boxInsetTokens = () => ({
 const boxWidthTokens = () => ({
   sm: tokenPx(DIALOG_TOKENS, "--control-width-sm"),
   md: tokenPx(DIALOG_TOKENS, "--control-width-md"),
+  lg: tokenPx(DIALOG_TOKENS, "--control-width-lg"),
   full: String(DIALOG_TOKENS.get("--control-width-full") ?? "100%"),
 });
 

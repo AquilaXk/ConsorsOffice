@@ -41,7 +41,7 @@ const tokenMap = readTokenMap(fs.readFileSync(path.join(DEFAULT_UI, "tokens.css"
 const labelTokens = { beside: tokenPx(tokenMap, "--label-control-gap"), above: tokenPx(tokenMap, "--label-control-gap-above") };
 const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
 const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
-const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
 
 const groups = [
   { module: "SHEET", dialogs: SHEET_DIALOGS },
@@ -189,6 +189,11 @@ try {
     // 2. Ribbons, toolbars, popups, Pages inspector, filter panel
     const surfaceSteps = [
       { module: "DOC", screen: "DOC 리본 홈", action: async () => {} },
+      { module: "DOC", screen: "DOC 리본 검토", action: async (page) => {
+        await page.evaluate(() => document.getElementById("eo-ribbon-tab-doc-review")?.click());
+        await page.waitForSelector("#doc-ribbon-markup-mode");
+        await page.waitForTimeout(150);
+      } },
       { module: "DOC", screen: "DOC 리본 접힘·도구줄", action: async (page) => {
         await page.evaluate(() => document.getElementById("btn-doc-home-ribbon-collapse")?.click());
         await page.waitForTimeout(200);

@@ -489,7 +489,7 @@
 #export-dialog .export-row-format { margin-top: var(--modal-export-row-gap); }
 #export-dialog .export-row > .dialog-label:first-child { flex: 0 0 var(--modal-export-label-width); width: var(--modal-export-label-width); min-width: var(--modal-export-label-width); text-align: left; }
 #export-dialog .export-row .dialog-text-input { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
-#export-dialog .export-row .custom-select { flex: none; width: var(--control-width-md); }
+#export-dialog .export-row .custom-select { flex: none; width: var(--control-width-lg); }
 #export-dialog .export-divider { flex: 0 0 1px; height: 0; margin-top: var(--modal-export-divider-gap); border-top: 1px solid var(--color-border); }
 #export-dialog .export-footer { display: flex; align-items: flex-end; justify-content: flex-end; box-sizing: border-box; height: var(--modal-export-footer-height); gap: var(--modal-export-button-gap); padding: 0 var(--modal-export-inset) var(--space-5); }
 #export-dialog .export-footer .dialog-btn { box-sizing: border-box; width: var(--modal-export-button-width); min-width: 0; padding: 0; }
@@ -980,13 +980,13 @@
 #doc-datetime-dialog .dialog-footer.doc-dt-footer { position: absolute; left: var(--modal-dt-cancel-x); top: var(--modal-dt-footer-y); display: flex; gap: var(--modal-dt-button-gap); width: auto; margin: 0; padding: 0; }
 #doc-datetime-dialog .doc-dt-footer .dialog-btn, #doc-datetime-dialog .doc-dt-default { box-sizing: border-box; width: var(--modal-dt-button-width); height: var(--modal-dt-button-height); padding: 0 var(--space-2); }
 #doc-datetime-dialog .doc-dt-default { position: absolute; left: var(--modal-dt-default-x); top: var(--modal-dt-default-y); height: var(--modal-dt-default-height); }
-#doc-note-dialog { width: min(var(--modal-nt-dialog-width), calc(100vw - 32px)); }
+#doc-note-dialog { width: min(calc(var(--modal-nt-control-x) + var(--control-width-lg) + var(--space-10)), calc(100vw - 32px)); }
 #doc-note-dialog .doc-nt-wrap { height: var(--modal-nt-dialog-height); border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
 #doc-note-dialog .doc-nt-wrap > .dialog-title { height: var(--modal-nt-title-height); min-height: var(--modal-nt-title-height); }
 .doc-nt-content { position: relative; width: 100%; height: var(--modal-nt-content-height); }
 #doc-note-dialog .dialog-body.doc-nt-body { position: static; padding: 0; margin: 0; }
 #doc-note-dialog .doc-nt-section { position: absolute; left: var(--modal-nt-section-x); top: var(--modal-nt-section-y); display: block; box-sizing: border-box; width: var(--modal-nt-section-width); height: var(--modal-nt-section-height); margin: 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: var(--modal-nt-section-height); white-space: nowrap; }
-.doc-nt-rule { position: absolute; left: var(--modal-nt-rule-x); top: var(--modal-nt-rule-y); width: var(--modal-nt-rule-width); height: var(--modal-nt-rule-height); pointer-events: none; }
+.doc-nt-rule { position: absolute; left: var(--modal-nt-rule-x); top: var(--modal-nt-rule-y); width: calc(var(--modal-nt-control-x) + var(--control-width-lg) - var(--modal-nt-rule-x)); height: var(--modal-nt-rule-height); pointer-events: none; }
 .doc-nt-rule::before { content: ""; position: absolute; left: 0; top: 1.5px; width: 100%; height: 1px; background: var(--ui-border); }
 .doc-nt-radios { display: contents; }
 #doc-note-dialog .doc-nt-kind { position: absolute; top: var(--modal-nt-radio-y); box-sizing: border-box; width: var(--modal-nt-radio-width); height: var(--modal-nt-radio-height); min-width: 0; margin: 0; padding: 0; line-height: var(--modal-nt-radio-height); }
@@ -998,10 +998,10 @@
 #doc-note-dialog .doc-nt-label-start { top: var(--modal-nt-label-start-y); }
 #doc-note-dialog .doc-nt-label-numbering { top: var(--modal-nt-label-numbering-y); }
 #doc-note-dialog .custom-select[data-select-id="doc-note-format"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-format-y); width: var(--control-width-md); height: var(--modal-nt-control-height); }
-#doc-note-dialog .custom-select[data-select-id="doc-note-numbering"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-numbering-y); width: var(--control-width-md); height: var(--modal-nt-control-height); }
+#doc-note-dialog .custom-select[data-select-id="doc-note-numbering"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-numbering-y); width: var(--control-width-lg); height: var(--modal-nt-control-height); }
 .tool-dialog .doc-nt-choice > .custom-select-trigger { column-gap: var(--picker-text-gap); padding: 0 var(--space-2) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
 #doc-note-dialog .eo-stepper.doc-nt-start { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-start-y); box-sizing: border-box; width: var(--control-width-md); height: var(--modal-nt-control-height); margin: 0; }
-#doc-note-dialog .dialog-footer.doc-nt-footer { position: absolute; left: var(--modal-nt-footer-x); top: var(--modal-nt-footer-y); display: flex; justify-content: flex-start; gap: var(--modal-nt-footer-gap); box-sizing: border-box; width: var(--modal-nt-footer-width); margin: 0; padding: 0; }
+#doc-note-dialog .dialog-footer.doc-nt-footer { position: absolute; left: calc(var(--modal-nt-control-x) + var(--control-width-lg) - var(--modal-nt-footer-width)); top: var(--modal-nt-footer-y); display: flex; justify-content: flex-start; gap: var(--modal-nt-footer-gap); box-sizing: border-box; width: var(--modal-nt-footer-width); margin: 0; padding: 0; }
 #doc-note-dialog .doc-nt-footer .dialog-btn { box-sizing: border-box; min-width: 0; width: var(--modal-nt-button-width); height: var(--modal-nt-button-height); padding: 0 var(--space-1); }
 .sheet-line-item { height: 18px; padding: 2px 4px; display: flex; align-items: center; border: 1px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
 .sheet-line-item:hover { border-color: var(--accent-hover); background: var(--color-accent-bg-light); }
@@ -1221,7 +1221,8 @@
 #sheet-cf-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tool-dialog .dialog-list .cf-row-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tool-dialog .dialog-list li .cfp { height: 18px; border: 1px solid var(--color-border-light); }
-#sheet-cfq-dialog .dialog-label[data-cfq-lead] { width: auto; min-width: 150px; }
+#sheet-cfq-dialog { width: min(480px, calc(100vw - 32px)); }
+#sheet-cfq-dialog .dialog-label[data-cfq-lead] { width: auto; min-width: var(--dialog-label-column); }
 #sheet-cfq-dialog .dialog-select { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 #sheet-pchart-dialog .dialog-select, #sheet-pivot-chart-dialog .dialog-select { width: var(--control-width-md); }
 #sheet-pchart-source { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
@@ -3652,9 +3653,8 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .sheet-fmt-align-label { text-align: left; min-width: max-content; }
 .sheet-fmt-align-checks { display: flex; flex-direction: column; gap: var(--space-3); padding-left: var(--space-1); }
 .sheet-fmt-rot-row[hidden] { display: none; }
-/* DOC 참조 동일화: 위치·펜 메뉴, 클립아트 갤러리, 잉크 레이어, 변경 내용 표시 콤보. */
-#doc-ribbon-markup-wrap { flex: 0 0 auto; width: 200px; }
-#doc-ribbon-markup-wrap .custom-select { width: var(--control-width-md); }
+/* DOC 참조 동일화: 위치·펜 메뉴, 클립아트 갤러리, 잉크 레이어, 변경 내용 표시 콤보(PD-994: lg 토큰). */
+#doc-ribbon-markup-wrap { flex: 0 0 auto; width: var(--control-width-lg); }
 .doc-position-menu, .doc-pen-menu {
   display: block;
   position: fixed;
@@ -4737,6 +4737,10 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="slide-qs-preset"],
 .custom-select[data-select-id="slide-shape-type"],
 .custom-select[data-select-id="slide-opt-save-fmt"] { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
+/* PD-994: long-choice combos in wide dialogs and toolbars use --control-width-lg (200px) so values fit without stretching to full row width. */
+#sheet-numfmt-dialog .custom-select.dialog-select[data-select-id="sheet-font-family-select"],
+.tool-dialog .custom-select.dialog-select[data-select-id="sheet-shape-kind"],
+.tool-dialog .custom-select.dialog-select[data-select-id="slide-fmt-dir"] { width: var(--control-width-lg); }
 /* PD-960: colour swatch width is one token; the checkbox prefix of an effect row keeps the same label column. */
 .tool-dialog .dialog-swatch { width: var(--dialog-swatch-width); }
 #slide-fmt-dialog .dialog-row:has(> .dialog-checkbox:first-child + .dialog-label) > .dialog-checkbox:first-child { flex: 0 0 calc(var(--dialog-label-column) - var(--dialog-label-width) - var(--label-control-gap)); width: calc(var(--dialog-label-column) - var(--dialog-label-width) - var(--label-control-gap)); }

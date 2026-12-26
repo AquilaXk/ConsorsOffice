@@ -107,7 +107,8 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
     assert.match(tokens, new RegExp(`${token}:\\s*${value};`), token);
   }
   assert.match(shellCss, /#doc-datetime-dialog\s*\{\s*width:\s*min\(var\(--modal-dt-dialog-width\)/);
-  assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(var\(--modal-nt-dialog-width\)/);
+  assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(calc\(var\(--modal-nt-control-x\) \+ var\(--control-width-lg\) \+ var\(--space-10\)\)/);
+  assert.match(shellCss, /#doc-note-dialog \.custom-select\[data-select-id="doc-note-numbering"\]\s*\{[^}]*width:\s*var\(--control-width-lg\)/);
   assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*width:\s*var\(--control-width-md\)[^}]*height:\s*var\(--modal-nt-control-height\)/);
   assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*auto auto minmax\(0, 1fr\) var\(--stepper-width\)/);
   assert.match(shellCss, /\.tool-dialog \.doc-nt-choice > \.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--space-2\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);

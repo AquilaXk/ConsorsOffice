@@ -218,17 +218,18 @@ const isFull = (item, tol) => {
   return item.fillGap <= allowed;
 };
 
-/** Width class measured for one item: `sm` / `md` / `full` / `other`. */
-export function measuredWidthClass(item, tokens = { sm: 88, md: 136 }, tol = BOX_WIDTH_TOLERANCE_PX) {
+/** Width class measured for one item: `sm` / `md` / `lg` / `full` / `other`. */
+export function measuredWidthClass(item, tokens = { sm: 88, md: 136, lg: 200 }, tol = BOX_WIDTH_TOLERANCE_PX) {
   const width = item.box?.width ?? 0;
   if (Number.isFinite(tokens.sm) && Math.abs(width - tokens.sm) <= tol) return "sm";
   if (Number.isFinite(tokens.md) && Math.abs(width - tokens.md) <= tol) return "md";
+  if (Number.isFinite(tokens.lg) && Math.abs(width - tokens.lg) <= tol) return "lg";
   if (isFull(item, BOX_ALIGN_TOLERANCE_PX)) return "full";
   return "other";
 }
 
-/** Violations of one scoped collection: `{ rule, key, message }` for PD-960. */
-export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136, full: "100%" }) {
+/** Violations of one scoped collection: `{ rule, key, message }` for PD-960 / PD-994. */
+export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136, lg: 200, full: "100%" }) {
   const out = [];
   const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   const push = (rule, item, message) => out.push({
@@ -242,7 +243,8 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
     normal.push(item);
     const measured = measuredWidthClass(item, tokens);
     if (measured === "other") {
-      push("token", item, `width ${fmt(item.box.width)}px is none of --control-width-sm ${fmt(tokens.sm)}px, --control-width-md ${fmt(tokens.md)}px, or full (gap ${item.fillGap === null ? "?" : fmt(item.fillGap)}px)`);
+      const lgPart = Number.isFinite(tokens.lg) ? `, --control-width-lg ${fmt(tokens.lg)}px` : "";
+      push("token", item, `width ${fmt(item.box.width)}px is none of --control-width-sm ${fmt(tokens.sm)}px, --control-width-md ${fmt(tokens.md)}px${lgPart}, or full (gap ${item.fillGap === null ? "?" : fmt(item.fillGap)}px)`);
       continue;
     }
     const expected = WIDTH_CLASS_OF(item.kind);
@@ -250,9 +252,9 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
     const isShortClass = classes.includes("eo-ribbon-time-input") || classes.includes("eo-ribbon-popup-input") || classes.includes("dialog-field") || classes.includes("sb-spacing-input");
     const isTextInput = classes.includes("dialog-text-input") || item.kind === "textarea" || classes.includes("cmd-input") || classes.includes("cp-input") || classes.includes("sb-formula-input");
     if (item.kind === "custom-select" || item.kind === "sb-ls-group") {
-      // Ordinary combos keep the medium token; long choices may take full width and compact
-      // two-column dialogs keep the short token so the start/end lines of the column match.
-      if (measured !== "md" && measured !== "full" && measured !== "sm") push("class", item, `combo width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
+      // Ordinary combos keep md; long choices take lg (wide dialogs/toolbars/ribbons, PD-994) or full,
+      // and compact two-column dialogs keep sm so column start/end lines match.
+      if (measured !== "md" && measured !== "lg" && measured !== "full" && measured !== "sm") push("class", item, `combo width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
     } else if (expected === "sm") {
       // Numeric fields use the short token; in a mixed column they take the medium token so the column end line matches.
       if (measured !== "sm" && measured !== "md") push("class", item, `numeric/unit width class ${measured} (${fmt(item.box.width)}px), expected sm or md token`);
@@ -330,8 +332,8 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
 }
 
 /** Summarizes a full measurement: width class counts, alignment spreads and exceptions. */
-export function summarizeBoxWidths(rows, tokens = { sm: 88, md: 136, full: "100%" }) {
-  const byClass = { sm: 0, md: 0, full: 0, other: 0 };
+export function summarizeBoxWidths(rows, tokens = { sm: 88, md: 136, lg: 200, full: "100%" }) {
+  const byClass = Number.isFinite(tokens.lg) ? { sm: 0, md: 0, lg: 0, full: 0, other: 0 } : { sm: 0, md: 0, full: 0, other: 0 };
   const exceptions = [];
   const violations = [];
   const widths = {};

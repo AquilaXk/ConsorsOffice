@@ -541,10 +541,11 @@
   --chevron-slot: 16px;
   --picker-padding-end: 5.5px;
   --picker-text-gap: 5px;
-  /* PD-960: 박스 컨트롤 너비 규격(참조 캡처 2x 환산 136px과 숫자·단위 공통 88px 기준).
-     숫자·단위 필드는 sm, 콤보는 md, 이름·긴 텍스트 필드는 full을 쓴다. */
+  /* PD-960 / PD-994: 박스 컨트롤 너비 규격(참조 캡처 2x 환산 136px, 숫자·단위 공통 88px, 긴 선택지 콤보 실측 최소 191px→8px 격자 200px).
+     숫자·단위 필드는 sm, 일반 콤보는 md, 와이드 모달·도구줄·리본의 긴 선택지 콤보는 lg, 이름·긴 텍스트 필드는 full을 쓴다. */
   --control-width-sm: 88px;
   --control-width-md: 136px;
+  --control-width-lg: 200px;
   --control-width-full: 100%;
   --control-unit-width: var(--control-width-sm);
   /* PD-946: 단위·스테퍼 양식은 참조 캡처 실측(2x 환산)을 따른다. 값·단위는 박스 왼쪽에 붙고,

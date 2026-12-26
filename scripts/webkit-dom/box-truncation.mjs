@@ -374,21 +374,11 @@ export function collectBoxTruncations([rootSelector, options = {}]) {
 const fmt = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(1));
 
 /**
- * Documented items that cannot be resolved within the three PD-960 width tokens (`sm 88px`, `md 136px`,
- * `full 100%`) without widening a fixed dialog, breaking a toolbar strip, or stretching a box to an
- * overly wide 399-618px span (PD-991). The list may only shrink as QA decides on options (e.g. a
- * `--control-width-lg` token or dialog layout change).
+ * Documented items that cannot be resolved within the shared width tokens (`sm 88px`, `md 136px`,
+ * `lg 200px`, `full 100%`). All eight PD-991 items were resolved in PD-994 (seven via `--control-width-lg`
+ * and `sheet-cfq-format-select` via expanding `#sheet-cfq-dialog` to 480px), leaving zero exemptions.
  */
-export const DOCUMENTED_UNRESOLVABLE_TRUNCATIONS = Object.freeze({
-  "sheet-cfq-format-select": "already --control-width-full (221px); 460px dialog shares the row with a 125px label and 72px sample preview",
-  "sheet-font-family-select": "570px dialog; --control-width-full would stretch to 411px (3.9x text) beside a 136px size combo",
-  "export-format-select": "770px dialog; --control-width-full would stretch to 618px (5.7x text)",
-  "sheet-shape-kind": "540px dialog; --control-width-full would stretch to 442px (4.0x text)",
-  "doc-note-numbering": "fixed 315px absolute-layout dialog (PD-889); max space from x=148 is 149px and full overflows the dialog",
-  "slide-fmt-dir": "560px dialog; --control-width-full would stretch to 399px (3.3x text)",
-  "base-import-mode": "label-above layout; --control-width-full would stretch to 412px (3.6x text)",
-  "board-shape-kind": "horizontal toolbar strip; --control-width-full (100%) is not valid in a toolbar",
-});
+export const DOCUMENTED_UNRESOLVABLE_TRUNCATIONS = Object.freeze({});
 
 /**
  * Analyzes collected truncation items for one dialog or surface scope.

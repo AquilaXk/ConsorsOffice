@@ -20,6 +20,10 @@
   height: var(--control-height-sm);
 }
 
+#pane-board .custom-select[data-select-id="board-shape-kind"] {
+  width: var(--control-width-lg);
+}
+
 #pane-board .custom-select-value {
   padding-right: var(--space-3);
 }

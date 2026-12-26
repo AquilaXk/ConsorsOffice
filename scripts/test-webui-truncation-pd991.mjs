@@ -123,12 +123,9 @@ test("runtime truncation analyzer accepts clean controls and flags default and e
   assert.match(stepViolations[0].message, /stepper buttons/);
 });
 
-test("documented unresolvable items are reported in strict audit mode and exempted only when allowUnresolvable is set", () => {
+test("documented unresolvable items shrunk to zero after PD-994 and dialog guard stays strict", () => {
   const keys = Object.keys(DOCUMENTED_UNRESOLVABLE_TRUNCATIONS);
-  assert.equal(keys.length, 8, "exact documented unresolvable list count (may only shrink)");
-  for (const [id, reason] of Object.entries(DOCUMENTED_UNRESOLVABLE_TRUNCATIONS)) {
-    assert.ok(reason.length >= 15, `${id} carries a concrete reason`);
-  }
+  assert.equal(keys.length, 0, "all eight PD-991 unresolvable truncations were resolved in PD-994");
   const unresolvable = entry({
     selectId: "export-format-select",
     name: 'button[data-select-id="export-format-select"].custom-select-trigger',
@@ -136,10 +133,9 @@ test("documented unresolvable items are reported in strict audit mode and exempt
     default: { overflowPx: 3, scrollWidth: 102, clientWidth: 99, ellipsized: true, truncated: true, reasons: ["scrollWidth(102)>clientWidth(99) [ellipsis]"] },
     expanded: { probed: true, probeValue: "Pages 문서 (.pages)", overflowPx: 10, scrollWidth: 109, clientWidth: 99, ellipsized: true, truncated: true, reasons: ["scrollWidth(109)>clientWidth(99) [ellipsis]"] },
   });
-  // Strict audit mode reports both default and expanded hits.
+  // Both strict audit mode and dialog guard mode now flag regressions on export-format-select.
   assert.equal(analyzeBoxTruncations("export-dialog", [unresolvable]).length, 2);
-  // Dialog guard mode exempts only documented unresolvable items while keeping unknown items strict.
-  assert.deepEqual(analyzeBoxTruncations("export-dialog", [unresolvable], { allowUnresolvable: true }), []);
+  assert.equal(analyzeBoxTruncations("export-dialog", [unresolvable], { allowUnresolvable: true }).length, 2);
   const unknown = entry({
     selectId: "new-unlisted-combo",
     default: { overflowPx: 5, scrollWidth: 104, clientWidth: 99, ellipsized: true, truncated: true, reasons: ["scrollWidth(104)>clientWidth(99) [ellipsis]"] },

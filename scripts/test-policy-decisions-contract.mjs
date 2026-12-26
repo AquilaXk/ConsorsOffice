@@ -77,7 +77,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.ok(legacyIds.has(53));
 });
 
-test("a clean minimal policy fixture passes including legacy references", () => {
+test("a clean minimal policy fixture passes including legacy references and 4-digit PD numbers", () => {
   const policy = `# Policy Decisions
 
 ## 초기 기록 (PD-067 이전, Swift 시기)
@@ -95,6 +95,21 @@ test("a clean minimal policy fixture passes including legacy references", () => 
 - **Decision (\`PD-068\`)** 둘째 결정입니다.
 `;
   assert.deepEqual(fixtureProblems(policy), []);
+
+  const fourDigit = `# Policy Decisions
+
+## PD-1000: 네 자리 정책 결정
+
+- **Decision (\`PD-1000\`)** 네 자리 번호 PD-1000을 지원합니다.
+`;
+  assert.deepEqual(
+    fixtureProblems(fourDigit, { "README.md": "See docs/policy-decisions.md and PD-1000.\n" }),
+    []
+  );
+  const missingFourDigit = fixtureProblems(fourDigit, {
+    "README.md": "See docs/policy-decisions.md and PD-1001.\n",
+  });
+  assert.ok(missingFourDigit.some((problem) => problem.includes("references missing PD-1001")));
 });
 
 test("duplicate numbers and duplicate titles are rejected", () => {

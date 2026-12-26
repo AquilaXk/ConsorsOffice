@@ -877,7 +877,7 @@
 /* The protection dialogs (PD-216) are the same frame at the paste dialog's width and label column; the allowed-actions heading takes its own row, the list of ranges is the names list with two columns. */
 #sheet-protect-dialog .dialog-label, #sheet-wb-protect-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
 #sheet-protect-dialog, #sheet-wb-protect-dialog { width: min(360px, calc(100vw - 32px)); }
-/* 모달 전수 매칭 배치30 참조 앱 기준 재작업(PD-996):
+/* 모달 전수 매칭 배치30 참조 앱 기준 재작업(PD-996, PD-1000):
    범위 편집 허용(#sheet-ranges-dialog), 새 범위·범위 수정(#sheet-range-edit-dialog), 암호·암호 확인(#sheet-password-dialog).
    라벨/입력 왼쪽 정렬선 편차 0, 위 라벨 간격 --label-control-gap-above(10px), 입력 인셋 --control-inset-sm(10px). */
 #sheet-ranges-dialog .dialog-wrap, #sheet-range-edit-dialog .dialog-wrap, #sheet-password-dialog .dialog-wrap { border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); display: flex; flex-direction: column; }
@@ -903,10 +903,9 @@
 #sheet-range-edit-dialog .dialog-title { height: var(--sheet-range-edit-title-height); min-height: var(--sheet-range-edit-title-height); }
 #sheet-range-edit-dialog .sheet-range-edit-body { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; padding: var(--sheet-range-edit-padding-top) var(--sheet-range-edit-padding-x) 0; }
 #sheet-range-edit-dialog .sheet-range-edit-row { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 0 0 var(--sheet-range-edit-row-gap); }
+#sheet-range-edit-dialog .sheet-range-edit-row:last-of-type { margin-bottom: 0; }
 #sheet-range-edit-dialog .sheet-range-edit-row .dialog-label { display: block; box-sizing: border-box; width: 100%; min-width: 0; height: var(--sheet-range-edit-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--sheet-range-edit-label-height); text-align: left; margin: 0 0 var(--sheet-range-edit-label-gap); flex: none; }
 #sheet-range-edit-dialog .sheet-range-edit-row .dialog-text-input { flex: none; display: block; box-sizing: border-box; width: var(--control-width-full); max-width: 100%; min-width: 0; height: var(--sheet-range-edit-input-height); margin: 0; padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
-#sheet-range-edit-dialog .sheet-range-edit-perm-row { display: flex; align-items: center; justify-content: flex-start; margin: 0; }
-#sheet-range-edit-dialog #btn-sheet-range-edit-permissions { box-sizing: border-box; height: var(--sheet-range-edit-button-height); padding: 0 var(--button-padding-x); }
 #sheet-range-edit-dialog #sheet-range-edit-status { margin: var(--space-4) 0 0; }
 #sheet-range-edit-dialog #sheet-range-edit-status:empty { display: none; }
 #sheet-range-edit-dialog .sheet-range-edit-footer { flex: 0 0 auto; box-sizing: border-box; width: 100%; justify-content: flex-end; gap: var(--sheet-range-edit-button-gap); margin: var(--sheet-range-edit-footer-gap-top) 0 0; padding: 0 var(--sheet-range-edit-padding-x) var(--sheet-range-edit-padding-bottom); }

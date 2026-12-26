@@ -110,7 +110,8 @@ test("PD-1034 policy decision, weights, and vacant PD numbers 1002~1033 are regi
   assert.match(POLICY, /scripts\/test-webui-sheet-cfq-pd1034\.mjs/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-sheet-cfq-pd1034.mjs"]) && WEIGHTS["test-webui-sheet-cfq-pd1034.mjs"] >= 1);
   for (let n = 1002; n <= 1033; n += 1) {
-    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), true, `PD-${n} remains reserved vacant`);
+    const used = new RegExp(`^## PD-${n}: `, "m").test(POLICY);
+    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), !used, `PD-${n} vacancy matches its policy section`);
   }
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1034), false, "PD-1034 is used, not vacant");
 });

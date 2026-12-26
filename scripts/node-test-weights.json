@@ -645,5 +645,6 @@
   "test-webui-sheet-cfq-pd1081.mjs": 1,
   "test-webui-modal-doc-15-unit-stepper-pd955.mjs": 1,
   "test-webui-modal-doc-15-width-pd967.mjs": 1,
-  "test-webui-modal-doc-15-columns-pd995.mjs": 1
+  "test-webui-modal-doc-15-columns-pd995.mjs": 1,
+  "test-webui-modal-doc-15-rework-pd1033.mjs": 1
 }

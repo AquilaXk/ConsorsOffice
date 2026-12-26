@@ -1,8 +1,9 @@
-// Label-to-control gap measurement (PD-912): every `.dialog-label` in an open dialog is paired with the
+// Label-to-control gap measurement (PD-912, PD-1033): every `.dialog-label` in an open dialog is paired with the
 // control beside it (label text right edge to control left edge) or above it (label text bottom to control
 // top), using the rendered text bounds rather than the label box, so trailing space in a wide label column
-// cannot hide a gap. `collectLabelGaps` runs in the page; `analyzeLabelGaps` judges in Node with the
-// `--label-control-gap` and `--label-control-gap-above` tokens of tokens.css.
+// cannot hide a gap. Table header cells (`th`) are paired with the control in the same column of the rows
+// below so width/spacing table labels are measured too (PD-1033). `collectLabelGaps` runs in the page;
+// `analyzeLabelGaps` judges in Node with the `--label-control-gap` and `--label-control-gap-above` tokens of tokens.css.
 
 export const LABEL_GAP_TOLERANCE_PX = 0.5;
 
@@ -53,14 +54,14 @@ export function collectLabelGaps([dialogId, controlSelector]) {
     }
     return { left, top, right, bottom, width: right - left, height: bottom - top, elementRight: rect.right, found };
   };
-  const labels = [...dialog.querySelectorAll(".dialog-label, .hwp-nn-label")].filter(shown);
-  const labelBounds = labels.map((el) => ({ el, bounds: textBounds(el) })).filter((item) => item.bounds.found);
+  const labels = [...dialog.querySelectorAll(".dialog-label, .hwp-nn-label, table th")].filter(shown);  const labelBounds = labels.map((el) => ({ el, bounds: textBounds(el) })).filter((item) => item.bounds.found);
+  const toControl = (el) => {
+    const rect = el.getBoundingClientRect();
+    return { el, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, name: name(el) };
+  };
   const controls = [...dialog.querySelectorAll(controlSelector)]
     .filter((el) => shown(el) && !el.matches("button") && !el.parentElement.closest(controlSelector))
-    .map((el) => {
-      const rect = el.getBoundingClientRect();
-      return { el, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, name: name(el) };
-    });
+    .map(toControl);
   const round = (n) => Math.round(n * 100) / 100;
   const pairs = [];
   for (const { el: label, bounds: t } of labelBounds) {
@@ -82,6 +83,31 @@ export function collectLabelGaps([dialogId, controlSelector]) {
       if (c.el.parentElement === label.parentElement && verticalGap >= -3 && verticalGap <= 20 && (horizontalOverlap >= -12 || (Math.abs(c.left - t.left) <= 12))) {
         if (!above || verticalGap < above.gap) {
           above = { relation: "above", gap: verticalGap, elementGap: verticalGap, control: c };
+        }
+      }
+    }
+    // Table header cells sit above controls in another row/parent; pair by column with a wider search window
+    // so an oversized gap is still measured instead of silently skipped (PD-1033).
+    if (label.tagName === "TH") {
+      const table = label.closest("table");
+      const headerRow = label.closest("tr");
+      const column = label.cellIndex;
+      if (table && column >= 0) {
+        for (const row of table.querySelectorAll("tr")) {
+          if (row === headerRow || row.closest("thead") || row.closest("tfoot")) continue;
+          const cell = row.cells[column];
+          if (!cell) continue;
+          for (const el of cell.querySelectorAll(controlSelector)) {
+            if (!shown(el) || el.matches("button") || el.parentElement.closest(controlSelector)) continue;
+            const c = toControl(el);
+            const verticalGap = c.top - t.bottom;
+            const horizontalOverlap = Math.min(c.right, t.right) - Math.max(c.left, t.left);
+            if (verticalGap >= -3 && verticalGap <= 80 && (horizontalOverlap >= -12 || Math.abs(c.left - t.left) <= 12)) {
+              if (!above || verticalGap < above.gap) {
+                above = { relation: "above", gap: verticalGap, elementGap: verticalGap, control: c };
+              }
+            }
+          }
         }
       }
     }

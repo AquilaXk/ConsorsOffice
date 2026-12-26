@@ -643,8 +643,9 @@
 #doc-col-dims { margin: var(--dialog-row-gap) 0; }
 #doc-col-dims[hidden] { display: none; }
 #doc-col-dims-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
-#doc-col-dims-table th { padding: 0 var(--space-2) var(--space-1); color: var(--ui-text-secondary); font-weight: 600; text-align: left; white-space: nowrap; }
-#doc-col-dims-table td { padding: var(--space-1) 0; }
+/* PD-1033: above labels use the shared --label-control-gap-above token (10px) instead of ad-hoc cell padding. */
+#doc-col-dims-table th { padding: 0 var(--space-2) var(--label-control-gap-above); color: var(--ui-text-secondary); font-weight: 600; text-align: left; white-space: nowrap; line-height: normal; }
+#doc-col-dims-table td { padding: 0 0 var(--space-1); }
 #doc-col-dims-table td.doc-col-dim-index { width: 24px; padding-right: var(--space-2); color: var(--ui-text-secondary); text-align: right; }
 .doc-col-dim-cell { display: flex; align-items: center; gap: var(--space-1); }
 #doc-col-dims-table .doc-col-dim-cell > .eo-stepper { width: var(--control-width-sm); }/* 모달 전수 매칭 14배치(PD-599): 스타일 편집·목차(삽입/업데이트)·필드 삽입 대화상자. */
@@ -733,7 +734,8 @@
 #doc-columns-dialog .doc-col-ws-inner { display: flex; flex-direction: column; gap: var(--space-4); }
 #doc-columns-dialog .doc-col-ws-scroll { max-height: var(--modal-col-ws-scroll-height); overflow-y: auto; overflow-x: hidden; }
 #doc-col-ws-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--font-size-sm); }
-#doc-col-ws-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 0 var(--space-4) var(--space-3) 0; background: var(--color-surface-raised); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: var(--space-8); text-align: left; white-space: nowrap; }
+/* PD-1033: table header labels above the width/spacing controls keep the shared 10px above token. */
+#doc-col-ws-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 0 var(--space-4) var(--label-control-gap-above) 0; background: var(--color-surface-raised); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; text-align: left; white-space: nowrap; }
 #doc-col-ws-table th.doc-col-ws-num-col { width: calc(var(--modal-col-ws-num-width) + var(--space-4)); }
 #doc-col-ws-table th.doc-col-ws-val-col { width: calc(var(--control-width-sm) + var(--space-4)); }
 #doc-col-ws-table th.doc-col-ws-gap-col { width: var(--control-width-sm); }

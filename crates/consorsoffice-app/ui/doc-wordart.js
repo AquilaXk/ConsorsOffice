@@ -9,8 +9,8 @@
   // shadow, reflection, glow), and its preview is the same effects drawn by the same function (`cssOf`); no style is made here.
   // Reuse (구현 원칙): (1) no library does this on the editor's DOM; (2) the slide gallery's styles and drawing, the text box, the run
   // formatter and the dialog kit; (3) the rest is plain DOM work. PD-1038: selected text is turned into WordArt and the gallery
-  // has the standard 취소→확인 footer. Not carried: the warp of the text (`textPlain` only) and the gradient fill, because the
-  // DOCX writer (`rich_char_fx.rs` `docx_w14_xml`) stores only a solid `w14:textFill` and warp is slide-only.
+  // has the standard 취소→확인 footer. PD-1079: the run carries the gradient fill (`w14:textFill/w14:gradFill`, `textGradient`)
+  // and the text box carries the warp (`wps:bodyPr/a:prstTxWarp`, `warp`); the WordArt gallery itself still creates solid styles.
 
   const GALLERY = "doc-wa-gallery";
   const SAMPLE_TEXT = "여기에 텍스트 입력";

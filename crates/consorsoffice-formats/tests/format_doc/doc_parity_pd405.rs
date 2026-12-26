@@ -247,6 +247,7 @@ fn a_text_box_keeps_its_outline_and_text_direction() {
                 outline_eighths: Some(12),
                 outline_dash: dash,
                 direction,
+                warp: None,
                 alt: None,
             };
             let mut p = paragraph("본문");
@@ -286,6 +287,44 @@ fn the_wrap_that_follows_the_content_of_a_text_box_is_read() {
 }
 
 #[test]
+fn a_text_box_keeps_its_text_warp() {
+    let warp = consorsoffice_formats::TextWarp::checked(
+        "textWave1",
+        &[("adj1".to_string(), 18_000), ("adj2".to_string(), 5_000)],
+    )
+    .expect("known warp");
+    let format = RichBoxFormat {
+        warp: Some(warp.clone()),
+        ..RichBoxFormat::default()
+    };
+    let mut p = paragraph("본문");
+    p.word.text_boxes = vec![boxed(format)];
+    let doc = doc_of(vec![p]);
+    let xml = part(&encode(&doc), "word/document.xml");
+    assert!(xml.contains("<a:prstTxWarp prst=\"textWave1\">"), "{xml}");
+    let back = round_trip(&doc);
+    assert_eq!(
+        paragraphs(&back)[0].word.text_boxes[0].format.warp,
+        Some(warp)
+    );
+
+    for (preset, adj) in [
+        ("textEvil", vec![]),
+        ("textWave1", vec![("x".to_string(), 1)]),
+    ] {
+        let bad = RichBoxFormat {
+            warp: Some(consorsoffice_formats::TextWarp {
+                preset: preset.to_string(),
+                adj,
+            }),
+            ..RichBoxFormat::default()
+        };
+        assert!(!bad.is_valid(), "{bad:?}");
+        assert!(boxed(bad).checked().is_none());
+    }
+}
+
+#[test]
 fn a_drawing_text_box_gives_its_outline_and_text_direction() {
     let drawing = |ln: &str, vert: &str| {
         format!(
@@ -307,6 +346,7 @@ fn a_drawing_text_box_gives_its_outline_and_text_direction() {
             outline_eighths: Some(12),
             outline_dash: RichBorderStyle::Dotted,
             direction: RichTextDirection::Rotate270,
+            warp: None,
             alt: None,
         }
     );

@@ -140,6 +140,12 @@ impl CharAdvanced {
         if let Some(color) = self.fx.text_fill_color {
             out.push_str(&format!(",\"textFillColor\":\"{color:06X}\""));
         }
+        if let Some(g) = self.fx.text_gradient {
+            out.push_str(&format!(
+                ",\"textGradient\":\"{:06X},{:06X},{}\"",
+                g.from, g.to, g.angle_deg
+            ));
+        }
         if let Some(color) = self.fx.text_outline_color {
             out.push_str(&format!(",\"textOutlineColor\":\"{color:06X}\""));
         }

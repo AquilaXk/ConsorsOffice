@@ -2,7 +2,7 @@
   "use strict";
 
   // 서식 > 도형 서식… for the text box of the word processor window (PD-405): the fill, the outline (none, solid, dashed, dotted,
-  // color, width) and the direction of the text, and the size the box is dragged to. The dialog is the 도형 서식 dialog of the slide
+  // color, width), the direction and the warp (PD-1079) of the text, and the size the box is dragged to. The dialog is the 도형 서식 dialog of the slide
   // editor (`slide-format.js`, PD-394), reused as it is: its 채우기 and 선 sections are shown, its 그림자 and 회전 sections are
   // hidden, and a 텍스트 방향 section is shown (the dialog marks which window opened it, `data-eo-owner`). The size is dragged
   // with the app's corner grip at the end corner of the box (`content.css`); when the pointer is released the new size goes into
@@ -34,7 +34,7 @@
   };
 
   // The data of the box that the look keeps, and what each key of the look is on the element.
-  const LOOK_KEYS = ["eoTbLine", "eoTbLineW", "eoTbDash", "eoTbDir"];
+  const LOOK_KEYS = ["eoTbLine", "eoTbLineW", "eoTbDash", "eoTbDir", "eoTbWarp", "eoTbWarpAdj"];
 
   // Puts the look, the fill and the outline switch on `box`: its data and its style.
   function paint(box, { look, fill, border }) {
@@ -53,7 +53,7 @@
 
   const lookOf = (box) => {
     const d = box.dataset;
-    return blocks().boxLook({ outlineColor: d.eoTbLine, outlineEighths: Number(d.eoTbLineW), outlineDash: d.eoTbDash, direction: d.eoTbDir });
+    return blocks().boxLook({ outlineColor: d.eoTbLine, outlineEighths: Number(d.eoTbLineW), outlineDash: d.eoTbDash, direction: d.eoTbDir, warp: d.eoTbWarp, warpAdj: d.eoTbWarpAdj });
   };
 
   // ---- the dialog
@@ -73,6 +73,8 @@
     kit.setVal("slide-fmt-line", "#" + (look.color ?? "000000").toLowerCase());
     kit.setVal("slide-fmt-line-w", String((look.eighths ?? 6) / 8));
     kit.setSelect("slide-fmt-dir", look.direction ?? "horizontal");
+    const warpPreset = look.warp && look.warp.preset !== "textPlain" ? look.warp.preset : "";
+    kit.setSelect("slide-fmt-warp", warpPreset);
     kit.openDialog(DIALOG);
   }
 
@@ -97,6 +99,20 @@
       if (MODE_DASH[mode]) look.dash = MODE_DASH[mode];
     }
     if (DIRECTION_LABELS[direction] && direction !== "horizontal") look.direction = direction;
+    const warp = kit.val("slide-fmt-warp");
+    const boxWarp = box.dataset.eoTbWarp;
+    if (warp && warp !== "textPlain") {
+      const raw = warp === boxWarp ? box.dataset.eoTbWarpAdj || "" : "";
+      const adj = [];
+      for (const part of raw.split(",")) {
+        const [name, value] = part.split(":");
+        const n = Number(value);
+        if (!["adj", "adj1", "adj2"].includes(name) || !Number.isInteger(n) || Math.abs(n) > 21600000) continue;
+        if (adj.some(([k]) => k === name) || adj.length >= 2) continue;
+        adj.push([name, n]);
+      }
+      look.warp = { preset: warp, adj };
+    }
     const fill = kit.val("slide-fmt-fill-mode") === "none" ? "" : hexOf(kit.val("slide-fmt-fill"), "FFFFFF");
     kit.closeDialog(DIALOG);
     env.runs.withUndo(() => (paint(box, { look, fill, border: mode !== "none" }), { changed: true }));

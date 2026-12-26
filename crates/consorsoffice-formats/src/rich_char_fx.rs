@@ -100,6 +100,14 @@ const FLAG_HIDDEN: u32 = 8;
 const EMPHASIS_SHIFT: u32 = 4;
 const UNDERLINE_SHIFT: u32 = 7;
 
+/// A two-stop linear gradient text fill (`w14:textFill/w14:gradFill`, PD-1079): the stop colours and the angle in degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TextGradient {
+    pub from: u32,
+    pub to: u32,
+    pub angle_deg: u16,
+}
+
 /// The effects of one run; everything is off (zero, `None`) when the run inherits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct TextFx {
@@ -115,6 +123,8 @@ pub struct TextFx {
     pub underline_color: Option<u32>,
     /// Solid text fill override (`w14:textFill`, PD-429) as 0xRRGGBB.
     pub text_fill_color: Option<u32>,
+    /// Linear gradient text fill (`w14:textFill/w14:gradFill`, PD-1079); when set it takes the place of the solid fill.
+    pub text_gradient: Option<TextGradient>,
     /// Text outline colour (`w14:textOutline`, PD-429) as 0xRRGGBB.
     pub text_outline_color: Option<u32>,
     /// Text outline thickness in quarter-points (`1..=MAX_TEXT_OUTLINE_QPT`, PD-429).
@@ -161,6 +171,7 @@ impl TextFx {
             },
             underline_color: self.underline_color.or(inherited.underline_color),
             text_fill_color: self.text_fill_color.or(inherited.text_fill_color),
+            text_gradient: self.text_gradient.or(inherited.text_gradient),
             text_outline_color: self.text_outline_color.or(inherited.text_outline_color),
             text_outline_width_qpt: self
                 .text_outline_width_qpt
@@ -276,7 +287,13 @@ impl TextFx {
                 "<w14:textOutline w14:w=\"{emu}\"><w14:solidFill><w14:srgbClr w14:val=\"{color:06X}\"/></w14:solidFill></w14:textOutline>"
             ));
         }
-        if let Some(color) = self.text_fill_color {
+        if let Some(g) = self.text_gradient {
+            let ang = u32::from(g.angle_deg.min(359)) * 60_000;
+            xml.push_str(&format!(
+                "<w14:textFill><w14:gradFill><w14:gsLst><w14:gs w14:pos=\"0\"><w14:srgbClr w14:val=\"{:06X}\"/></w14:gs><w14:gs w14:pos=\"100000\"><w14:srgbClr w14:val=\"{:06X}\"/></w14:gs></w14:gsLst><w14:lin w14:ang=\"{ang}\" w14:scaled=\"0\"/></w14:gradFill></w14:textFill>",
+                g.from, g.to
+            ));
+        } else if let Some(color) = self.text_fill_color {
             xml.push_str(&format!(
                 "<w14:textFill><w14:solidFill><w14:srgbClr w14:val=\"{color:06X}\"/></w14:solidFill></w14:textFill>"
             ));
@@ -299,10 +316,36 @@ impl TextFx {
         xml
     }
 
-    /// Parses `w14:` text effects inside `<w:rPr>` using `ctx` (`1=textFill`, `2=textOutline`, `3=glow`).
+    /// Parses `w14:` text effects inside `<w:rPr>` using `ctx` (`1=textFill`, `2=textOutline`, `3=glow`,
+    /// `4=gradFill before its first stop`, `5`/`6=the first/next gradient stop`).
     pub(crate) fn apply_docx_w14(&mut self, ctx: &mut u8, name: &str, attrs: &Attrs<'_>) {
         match name {
-            "w14:textFill" => *ctx = 1,
+            "w14:textFill" => {
+                *ctx = 1;
+                self.text_gradient = None;
+            }
+            "w14:gradFill" if *ctx == 1 => {
+                *ctx = 4;
+                self.text_gradient = Some(TextGradient {
+                    from: 0,
+                    to: 0,
+                    angle_deg: 90,
+                });
+            }
+            "w14:gs" if matches!(*ctx, 4..=6) => {
+                *ctx = if *ctx == 4 { 5 } else { 6 };
+            }
+            "w14:lin" if matches!(*ctx, 4..=6) => {
+                if let Some(g) = self.text_gradient.as_mut() {
+                    if let Some(ang) = attr(attrs, "w14:ang")
+                        .or_else(|| attr(attrs, "ang"))
+                        .and_then(|v| v.trim().parse::<i64>().ok())
+                    {
+                        let deg = (ang.rem_euclid(21_600_000) + 30_000) / 60_000;
+                        g.angle_deg = (deg % 360) as u16;
+                    }
+                }
+            }
             "w14:textOutline" => {
                 *ctx = 2;
                 if let Some(w_emu) = attr(attrs, "w14:w")
@@ -325,7 +368,8 @@ impl TextFx {
                 self.text_reflection = true;
             }
             "w14:glow" => *ctx = 3,
-            "w14:solidFill" | "w14:alpha" | "w14:prstDash" | "w14:round" | "w14:miter" => {}
+            "w14:solidFill" | "w14:alpha" | "w14:prstDash" | "w14:round" | "w14:miter"
+            | "w14:gsLst" => {}
             "w14:srgbClr" => {
                 if let Some(rgb) = attr(attrs, "w14:val")
                     .or_else(|| attr(attrs, "val"))
@@ -334,6 +378,16 @@ impl TextFx {
                 {
                     match *ctx {
                         1 => self.text_fill_color = Some(rgb),
+                        5 => {
+                            if let Some(g) = self.text_gradient.as_mut() {
+                                g.from = rgb;
+                            }
+                        }
+                        6 => {
+                            if let Some(g) = self.text_gradient.as_mut() {
+                                g.to = rgb;
+                            }
+                        }
                         2 => {
                             self.text_outline_color = Some(rgb);
                             if self.text_outline_width_qpt.is_none() {

@@ -198,7 +198,7 @@ fn formatted_payload() -> String {
         )
         .replace(
             "\"fill\":\"FFEEAA\",\"border\":true,",
-            "\"fill\":\"FFEEAA\",\"border\":true,\"outlineColor\":\"2563EB\",\"outlineEighths\":12,\"outlineDash\":\"dashed\",\"direction\":\"rotate270\",",
+            "\"fill\":\"FFEEAA\",\"border\":true,\"outlineColor\":\"2563EB\",\"outlineEighths\":12,\"outlineDash\":\"dashed\",\"direction\":\"rotate270\",\"warp\":{\"preset\":\"textWave1\",\"adj\":{\"adj1\":18000,\"adj2\":5000}},",
         )
 }
 
@@ -207,7 +207,7 @@ fn the_drop_cap_distance_and_the_text_box_look_survive_a_docx_save_and_the_open_
     let json = reopen(&save(&formatted_payload()).unwrap());
     for expected in [
         "\"dropCap\":{\"lines\":3,\"margin\":false,\"distance\":283}",
-        "\"fill\":\"FFEEAA\",\"outlineColor\":\"2563EB\",\"outlineEighths\":12,\"outlineDash\":\"dashed\",\"direction\":\"rotate270\",\"paragraphs\":[",
+        "\"fill\":\"FFEEAA\",\"outlineColor\":\"2563EB\",\"outlineEighths\":12,\"outlineDash\":\"dashed\",\"direction\":\"rotate270\",\"warp\":{\"preset\":\"textWave1\",\"adj\":{\"adj1\":18000,\"adj2\":5000}},\"paragraphs\":[",
     ] {
         assert!(json.contains(expected), "{expected}: {json}");
     }
@@ -219,6 +219,7 @@ fn the_drop_cap_distance_and_the_text_box_look_survive_a_docx_save_and_the_open_
         "outlineEighths",
         "outlineDash",
         "\"direction\"",
+        "\"warp\"",
     ] {
         assert!(!plain.contains(absent), "{absent}: {plain}");
     }
@@ -236,6 +237,9 @@ fn a_distance_or_an_outline_past_the_bounds_rejects_the_save() {
         ("\"outlineDash\":\"dashed\"", "\"outlineDash\":\"double\""),
         ("\"outlineDash\":\"dashed\"", "\"outlineDash\":\"wavy\""),
         ("\"direction\":\"rotate270\"", "\"direction\":\"upside\""),
+        ("\"preset\":\"textWave1\"", "\"preset\":\"textEvil\""),
+        ("\"adj1\":18000", "\"adj1\":1.5"),
+        ("\"adj2\":5000", "\"adj2\":30000000"),
     ] {
         assert!(
             save(&good.replace(from, to)).is_err(),

@@ -255,6 +255,7 @@
 
     let activeDocHeading = null;
     let collapsedHeadings = new WeakSet();
+    const visibleHeadingLevels = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     let currentOutlineItems = [];
     let searchItems = [];
     let searchIndex = -1;
@@ -279,7 +280,7 @@
       for (const h of document.querySelectorAll(OUTLINE_CANDIDATE_SELECTOR)) {
         if (model?.isOutlineExcludedNode?.(h, editor, isExcludedDocNode)) continue;
         const level = model?.outlineLevelOf?.(h) || 0;
-        if (level < 1) continue;
+        if (level < 1 || !visibleHeadingLevels.has(Math.min(9, level))) continue;
         const text = (h.textContent || "").trim();
         if (!text) continue;
         if (h === activeDocHeading) activeIndex = allItems.length;
@@ -529,6 +530,54 @@
       menu.appendChild(row);
     }
 
+    function appendNavSubmenu(menu, spec) {
+      const sub = document.createElement("div");
+      sub.className = "md-sub";
+      sub.setAttribute("role", "menuitem");
+      sub.setAttribute("aria-haspopup", "menu");
+      sub.tabIndex = -1;
+      const label = document.createElement("span");
+      label.className = "md-label";
+      label.textContent = spec.label;
+      const arrow = document.createElement("span");
+      arrow.className = "md-arrow md-caret";
+      arrow.dataset.icon = "chevron-right";
+      const panel = document.createElement("div");
+      panel.className = "md-sub-panel menu-dropdown md-submenu";
+      panel.setAttribute("role", "menu");
+      panel.setAttribute("aria-label", spec.label);
+      for (const child of spec.items) {
+        const row = document.createElement("div");
+        row.className = "md-item";
+        row.setAttribute("role", "menuitemcheckbox");
+        row.setAttribute("aria-checked", child.checked ? "true" : "false");
+        row.tabIndex = -1;
+        const childLabel = document.createElement("span");
+        childLabel.className = "md-label";
+        childLabel.textContent = child.label;
+        row.appendChild(childLabel);
+        row.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+        row.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          child.run?.();
+          closeNavMenu(false);
+        });
+        panel.appendChild(row);
+      }
+      sub.appendChild(label);
+      sub.appendChild(arrow);
+      sub.appendChild(panel);
+      sub.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+      sub.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        const opening = sub.dataset.opening !== "1";
+        sub.dataset.opening = opening ? "1" : "0";
+        sub.classList.toggle("open", opening);
+      });
+      menu.classList.add("eo-ctx-has-sub");
+      menu.appendChild(sub);
+    }
+
     function closeNavMenu(refocus) {
       const menu = document.getElementById("doc-nav-menu");
       if (!menu || menu.hidden) return;
@@ -561,9 +610,34 @@
       appendNavMenuItem(menu, { label: "새 부제(U)", run: () => insertHeadingRelative(node, "after", Math.min(9, level + 1), "새 부제") });
       appendNavMenuItem(menu, { label: "삭제(D)", run: () => deleteHeading(node) });
       appendNavMenuItem(menu, { label: "제목 및 내용 선택(S)", run: () => selectHeadingAndContent(node) });
+      appendNavMenuItem(menu, { label: "제목 및 내용 인쇄(P)", run: () => Promise.resolve(host.__CONSORSOFFICE_OFFICE_PRINT__?.print?.()).catch(() => {}) });
       appendNavMenuItem(menu, { sep: true });
       appendNavMenuItem(menu, { label: "모두 확장(E)", run: expandAllHeadings });
       appendNavMenuItem(menu, { label: "모두 축소(C)", run: collapseAllHeadings });
+      appendNavSubmenu(menu, {
+        label: "제목 수준 표시(H)",
+        items: Array.from({ length: 9 }, (_, idx) => {
+          const level = idx + 1;
+          return {
+            label: String(level),
+            checked: visibleHeadingLevels.has(level),
+            run: () => {
+              if (visibleHeadingLevels.has(level)) {
+                if (visibleHeadingLevels.size > 1) visibleHeadingLevels.delete(level);
+              } else visibleHeadingLevels.add(level);
+              renderOutline(outlineModule, outlineWordDoc);
+              const panel = document.querySelector("#doc-nav-menu .md-sub-panel");
+              if (panel) {
+                const items = Array.from(panel.querySelectorAll(".md-item"));
+                items.forEach((item, i) => {
+                  const lv = i + 1;
+                  item.setAttribute("aria-checked", visibleHeadingLevels.has(lv) ? "true" : "false");
+                });
+              }
+            },
+          };
+        }),
+      });
       menu.hidden = false;
       placeNavMenu(menu, ev.clientX ?? 0, ev.clientY ?? 0);
       menu.querySelector('.md-item:not([aria-disabled="true"])')?.focus?.();
@@ -574,13 +648,38 @@
     function onNavMenuKeydown(ev) {
       const menu = document.getElementById("doc-nav-menu");
       if (!menu || menu.hidden) return;
-      const rows = Array.from(menu.querySelectorAll('.md-item:not([aria-disabled="true"])'));
-      if (rows.length === 0) return;
-      const at = rows.indexOf(ev.target);
       if (ev.key === "Escape") {
         ev.preventDefault?.();
         ev.stopPropagation?.();
         closeNavMenu(true);
+        return;
+      }
+      const panel = ev.target?.closest?.(".md-sub-panel");
+      const rows = panel
+        ? Array.from(panel.querySelectorAll('.md-item:not([aria-disabled="true"])'))
+        : Array.from(menu.querySelectorAll(':scope > .md-item:not([aria-disabled="true"]), :scope > .md-sub'));
+      if (rows.length === 0) return;
+      const at = rows.indexOf(ev.target);
+      const sub = !panel && ev.target?.classList?.contains("md-sub") ? ev.target : null;
+      if (ev.key === "ArrowLeft" && panel) {
+        const owner = panel.closest(".md-sub");
+        owner?.classList.remove("open");
+        owner?.setAttribute("data-opening", "0");
+        ev.preventDefault?.();
+        owner?.focus?.();
+        return;
+      }
+      if (ev.key === "ArrowRight" && sub) {
+        const childPanel = sub.querySelector(".md-sub-panel");
+        sub.classList.add("open");
+        sub.dataset.opening = "1";
+        ev.preventDefault?.();
+        childPanel?.querySelector(".md-item")?.focus?.();
+        return;
+      }
+      if ((ev.key === "Enter" || ev.key === " ") && sub) {
+        ev.preventDefault?.();
+        sub.click?.();
         return;
       }
       let next = null;
@@ -892,6 +991,8 @@
     function resetOutlineState() {
       activeDocHeading = null;
       collapsedHeadings = new WeakSet();
+      visibleHeadingLevels.clear();
+      for (let level = 1; level <= 9; level += 1) visibleHeadingLevels.add(level);
       activeNavTab = "headings";
       outlineModule = null;
       outlineWordDoc = null;

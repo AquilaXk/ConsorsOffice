@@ -205,7 +205,7 @@
   function formatSpec(spec, run) {
     const runs = host.__CONSORSOFFICE_DOC_RUNS__;
     const fmt = runs ? runs.fromModelRun(run) : {};
-    if (fmt.size || fmt.spacing || fmt.scale || fmt.position || fmt.kerning || fmt.opentype || fmt.nogrid || fmt.textfx || fmt.ucolor || fmt.tfill || fmt.toutline || fmt.toutlinew || fmt.tglow || fmt.tshadow || fmt.treflect || fmt.font || fmt.eastfont || fmt.face || fmt.color || fmt.highlight) {
+    if (fmt.size || fmt.spacing || fmt.scale || fmt.position || fmt.kerning || fmt.opentype || fmt.nogrid || fmt.textfx || fmt.ucolor || fmt.tfill || fmt.tgrad || fmt.toutline || fmt.toutlinew || fmt.tglow || fmt.tshadow || fmt.treflect || fmt.font || fmt.eastfont || fmt.face || fmt.color || fmt.highlight) {
       spec = runs.buildRunSpec(fmt, [spec]);
     } else {
       [["strike", "s"], ["underline", "u"], ["italic", "em"], ["bold", "strong"]].forEach(([flag, tag]) => {

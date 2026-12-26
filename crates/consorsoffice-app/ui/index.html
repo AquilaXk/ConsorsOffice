@@ -4996,6 +4996,14 @@
             <div id="doc-textfx-fill-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 채우기 색" aria-label="텍스트 채우기 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-fill" type="color" value="#1e88e5" aria-label="텍스트 채우기 색" /><div id="doc-textfx-fill-palette" class="sb-hl-palette" hidden></div></div>
           </div>
           <div class="dialog-row">
+            <label class="dialog-checkbox"><input id="doc-textfx-grad-on" type="checkbox" /> 그라데이션 채우기</label>
+            <span class="dialog-label">시작 색</span><div id="doc-textfx-grad-from-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라데이션 시작 색" aria-label="그라데이션 시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-from" type="color" value="#1e5eff" aria-label="그라데이션 시작 색" /><div id="doc-textfx-grad-from-palette" class="sb-hl-palette" hidden></div></div>
+            <span class="dialog-label">끝 색</span><div id="doc-textfx-grad-to-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라데이션 끝 색" aria-label="그라데이션 끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-to" type="color" value="#0ea5e9" aria-label="그라데이션 끝 색" /><div id="doc-textfx-grad-to-palette" class="sb-hl-palette" hidden></div></div>
+          </div>
+          <div class="dialog-row">
+            <label class="dialog-label" for="doc-textfx-grad-angle">각도</label><input id="doc-textfx-grad-angle" type="number" min="0" max="359" step="1" value="90" class="dialog-input" /><span class="dialog-unit">°</span>
+          </div>
+          <div class="dialog-row">
             <label class="dialog-checkbox"><input id="doc-textfx-outline-on" type="checkbox" /> 텍스트 윤곽선</label>
             <div id="doc-textfx-outline-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 윤곽선 색" aria-label="텍스트 윤곽선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-outline" type="color" value="#1f2937" aria-label="텍스트 윤곽선 색" /><div id="doc-textfx-outline-palette" class="sb-hl-palette" hidden></div></div>
             <label class="dialog-label" for="doc-textfx-outline-w">너비</label>
@@ -5014,8 +5022,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-textfx-clear" type="button" class="dialog-btn">효과 지우기</button>
-          <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8072,6 +8080,7 @@
           <div class="dialog-section" id="slide-fmt-dir-section">
             <div class="dialog-section-title">텍스트 상자</div>
             <div class="dialog-row"><label class="dialog-label" for="slide-fmt-dir">텍스트 방향</label><select id="slide-fmt-dir" class="sb-combo dialog-select"><option value="horizontal" selected>가로</option><option value="rotate90">모든 텍스트를 90° 회전</option><option value="rotate270">모든 텍스트를 270° 회전</option></select></div>
+            <div class="dialog-row" id="slide-fmt-warp-row"><label class="dialog-label" for="slide-fmt-warp">텍스트 변환</label><select id="slide-fmt-warp" class="sb-combo dialog-select"><option value="" selected>변환 없음</option><option value="textStop">정지</option><option value="textTriangle">삼각형</option><option value="textTriangleInverted">역삼각형</option><option value="textChevron">갈매기형 수장</option><option value="textChevronInverted">역갈매기형 수장</option><option value="textRingInside">링: 안쪽</option><option value="textRingOutside">링: 바깥쪽</option><option value="textArchUp">아치: 위로</option><option value="textArchDown">아치: 아래로</option><option value="textCircle">원</option><option value="textButton">단추</option><option value="textArchUpPour">아치 위로: 채우기</option><option value="textArchDownPour">아치 아래로: 채우기</option><option value="textCirclePour">원: 채우기</option><option value="textButtonPour">단추: 채우기</option><option value="textCurveUp">곡선: 위로</option><option value="textCurveDown">곡선: 아래로</option><option value="textCanUp">원통: 위로</option><option value="textCanDown">원통: 아래로</option><option value="textWave1">물결 1</option><option value="textWave2">물결 2</option><option value="textDoubleWave1">이중 물결 1</option><option value="textWave4">물결 4</option><option value="textInflate">부풀리기</option><option value="textDeflate">수축</option><option value="textInflateBottom">아래쪽 부풀리기</option><option value="textDeflateBottom">아래쪽 수축</option><option value="textInflateTop">위쪽 부풀리기</option><option value="textDeflateTop">위쪽 수축</option><option value="textDeflateInflate">수축 후 부풀리기</option><option value="textDeflateInflateDeflate">수축 부풀리기 수축</option><option value="textFadeRight">오른쪽으로 페이드</option><option value="textFadeLeft">왼쪽으로 페이드</option><option value="textFadeUp">위로 페이드</option><option value="textFadeDown">아래로 페이드</option><option value="textSlantUp">위로 기울이기</option><option value="textSlantDown">아래로 기울이기</option><option value="textCascadeUp">위로 계단</option><option value="textCascadeDown">아래로 계단</option></select></div>
           </div>
           <div class="dialog-section" id="slide-fmt-shadow-section">
             <div class="dialog-section-title">그림자</div>
@@ -8093,8 +8102,8 @@
           <p id="slide-fmt-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

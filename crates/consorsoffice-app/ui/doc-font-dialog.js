@@ -49,7 +49,7 @@
   const FX_SAMPLE_KEYS = [
     "textDecorationStyle", "textDecorationColor", "textDecorationThickness", "fontVariantCaps",
     "textTransform", "opacity", "textEmphasisStyle", "textEmphasisPosition",
-    "webkitTextFillColor", "webkitTextStroke", "textShadow",
+    "webkitTextFillColor", "webkitTextStroke", "textShadow", "backgroundImage", "backgroundClip", "webkitBackgroundClip",
   ];
 
   // The packed text effects of the controls on top of `base` (the selection's value; `null` when it is mixed): only a control
@@ -196,6 +196,7 @@
     // Office 2010 w14 text effects (PD-429): fill, outline (+ quarter-pt width), shadow, glow, reflection.
     const fxExt = {
       tfill: cleanStateHex(state.tfill),
+      tgrad: typeof state.tgrad === "string" && state.tgrad !== MIXED ? state.tgrad : "",
       toutline: cleanStateHex(state.toutline),
       toutlinew: Number.isInteger(state.toutlinew) ? state.toutlinew : 4,
       tshadow: state.tshadow === true,
@@ -204,6 +205,7 @@
     };
     const fxMixed = {
       tfill: state.tfill === MIXED,
+      tgrad: state.tgrad === MIXED,
       toutline: state.toutline === MIXED,
       toutlinew: state.toutlinew === MIXED,
       tshadow: state.tshadow === MIXED,
@@ -327,6 +329,7 @@
         textfx: fxNow(),
         ucolor: colors.ucolor,
         tfill: fxExt.tfill,
+        tgrad: fxExt.tgrad,
         toutline: fxExt.toutline,
         toutlinew: fxExt.toutlinew,
         tshadow: fxExt.tshadow,
@@ -607,6 +610,7 @@
       const ext = current.fxExt;
       const dirty = current.fxDirty;
       if (!dirty || dirty.has("tfill")) patch.tfill = ext.tfill || null;
+      if (!dirty || dirty.has("tgrad")) patch.tgrad = ext.tgrad || null;
       if (!dirty || dirty.has("toutline")) {
         patch.toutline = ext.toutline || null;
         if (!ext.toutline) patch.toutlinew = null;
@@ -634,7 +638,7 @@
 
   let textFxBound = false;
 
-  const ALL_FX_EXT_KEYS = ["tfill", "toutline", "toutlinew", "tshadow", "tglow", "treflect"];
+  const ALL_FX_EXT_KEYS = ["tfill", "tgrad", "toutline", "toutlinew", "tshadow", "tglow", "treflect"];
 
   function markFxTouched(keys) {
     if (!current?.fxTouched) return;
@@ -666,6 +670,7 @@
         const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
         set("doc-textfx-fill-on", (e) => { e.checked = true; e.indeterminate = false; });
         set("doc-textfx-fill", (e) => (e.value = "#" + style.fill.toLowerCase()));
+        set("doc-textfx-grad-on", (e) => { e.checked = false; e.indeterminate = false; });
         set("doc-textfx-outline-on", (e) => { e.checked = Boolean(style.outline); e.indeterminate = false; });
         set("doc-textfx-outline", (e) => (e.value = "#" + (style.outline?.color || "1F2937").toLowerCase()));
         set("doc-textfx-outline-w", (e) => (e.value = String(style.outline?.widthPt || 1)));
@@ -686,6 +691,7 @@
     const byId = (id) => document.getElementById(id);
     const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
     set("doc-textfx-fill-on", (e) => { e.checked = false; e.indeterminate = false; });
+    set("doc-textfx-grad-on", (e) => { e.checked = false; e.indeterminate = false; });
     set("doc-textfx-outline-on", (e) => { e.checked = false; e.indeterminate = false; });
     set("doc-textfx-shadow", (e) => { e.checked = false; e.indeterminate = false; });
     set("doc-textfx-reflect", (e) => { e.checked = false; e.indeterminate = false; });
@@ -705,11 +711,15 @@
     const init = current.fxInitial || {};
     const cleanHex = (id) => String(byId(id)?.value || "").replace(/^#/, "").toUpperCase();
     const fillOn = Boolean(byId("doc-textfx-fill-on")?.checked);
+    const gradOn = Boolean(byId("doc-textfx-grad-on")?.checked);
     const outlineOn = Boolean(byId("doc-textfx-outline-on")?.checked);
     const glowOn = Boolean(byId("doc-textfx-glow-on")?.checked);
     const shadowOn = Boolean(byId("doc-textfx-shadow")?.checked);
     const reflectOn = Boolean(byId("doc-textfx-reflect")?.checked);
     const fillHex = cleanHex("doc-textfx-fill");
+    const gradFromHex = cleanHex("doc-textfx-grad-from");
+    const gradToHex = cleanHex("doc-textfx-grad-to");
+    const gradAngle = Number(byId("doc-textfx-grad-angle")?.value ?? "");
     const outlineHex = cleanHex("doc-textfx-outline");
     const glowHex = cleanHex("doc-textfx-glow");
     const outlineWStr = String(byId("doc-textfx-outline-w")?.value ?? "");
@@ -717,6 +727,7 @@
 
     const wasMixedOutline = Boolean(current.fxMixed?.toutline);
     const fillDirty = touched.has("tfill") || fillOn !== init.fillOn || (fillOn && fillHex !== init.fill);
+    const gradDirty = touched.has("tgrad") || gradOn !== init.gradOn || (gradOn && (gradFromHex !== init.gradFrom || gradToHex !== init.gradTo || String(gradAngle) !== init.gradAngle));
     const outlineColorDirty = touched.has("toutline") || outlineOn !== init.outlineOn || (outlineOn && outlineHex !== init.outline);
     const outlineWidthDirty = touched.has("toutlinew") || ((outlineOn || wasMixedOutline) && outlineWStr !== init.outlineW);
     const applyOutlineWidth = outlineWidthDirty && (outlineOn || (!outlineColorDirty && wasMixedOutline));
@@ -729,11 +740,21 @@
       if (st) st.textContent = "윤곽선 두께는 0.25~100pt 사이여야 합니다";
       return;
     }
+    if (gradOn && (!Number.isInteger(gradAngle) || gradAngle < 0 || gradAngle > 359)) {
+      const st = byId("doc-textfx-status");
+      if (st) st.textContent = "그라데이션 각도는 0~359 정수여야 합니다";
+      return;
+    }
     const dirtyKeys = [];
     if (fillDirty) {
       ext.tfill = fillOn ? fillHex : "";
       if (current.fxMixed) current.fxMixed.tfill = false;
       dirtyKeys.push("tfill");
+    }
+    if (gradDirty) {
+      ext.tgrad = gradOn ? `${gradFromHex},${gradToHex},${gradAngle}` : "";
+      if (current.fxMixed) current.fxMixed.tgrad = false;
+      dirtyKeys.push("tgrad");
     }
     if (outlineColorDirty) {
       ext.toutline = outlineOn ? outlineHex : "";
@@ -772,6 +793,7 @@
         patch.tfill = ext.tfill || null;
         if (ext.tfill) patch.color = "#" + ext.tfill;
       }
+      if (gradDirty) patch.tgrad = ext.tgrad || null;
       if (outlineColorDirty) {
         patch.toutline = ext.toutline || null;
         if (!ext.toutline) patch.toutlinew = null;
@@ -820,6 +842,18 @@
       enableToggle("doc-textfx-fill-on");
       markFxTouched(["tfill"]);
     });
+    bindTouch("doc-textfx-grad-on", (el) => {
+      el.indeterminate = false;
+      markFxTouched(["tgrad"]);
+    });
+    for (const id of ["doc-textfx-grad-from", "doc-textfx-grad-to", "doc-textfx-grad-angle"]) {
+      bindTouch(id, () => {
+        const on = byId("doc-textfx-grad-on");
+        if (on && !on.checked && !on.indeterminate) on.checked = true;
+        if (on) on.indeterminate = false;
+        markFxTouched(["tgrad"]);
+      });
+    }
     bindTouch("doc-textfx-outline-on", (el) => {
       el.indeterminate = false;
       if (!el.checked || !current?.fxMixed?.toutlinew) markFxTouched(["toutline", "toutlinew"]);
@@ -869,12 +903,20 @@
     const ext = current.fxExt;
     const mixed = current.fxMixed || {};
     const fillHex = (ext.tfill || "1E88E5").toUpperCase();
+    const gradParts = String(ext.tgrad || "").split(",");
+    const gradFromHex = /^[0-9A-F]{6}$/i.test(gradParts[0] || "") ? gradParts[0].toUpperCase() : "1E5EFF";
+    const gradToHex = /^[0-9A-F]{6}$/i.test(gradParts[1] || "") ? gradParts[1].toUpperCase() : "0EA5E9";
+    const gradAngleStr = /^\d{1,3}$/.test(gradParts[2] || "") && Number(gradParts[2]) <= 359 ? String(Number(gradParts[2])) : "90";
     const outlineHex = (ext.toutline || "1F2937").toUpperCase();
     const glowHex = (ext.tglow || "FFC107").toUpperCase();
     const outlineWStr = String((ext.toutlinew || 4) / 4);
     const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
     set("doc-textfx-fill-on", (e) => { e.checked = Boolean(ext.tfill); e.indeterminate = Boolean(mixed.tfill); });
     set("doc-textfx-fill", (e) => (e.value = "#" + fillHex.toLowerCase()));
+    set("doc-textfx-grad-on", (e) => { e.checked = Boolean(ext.tgrad); e.indeterminate = Boolean(mixed.tgrad); });
+    set("doc-textfx-grad-from", (e) => (e.value = "#" + gradFromHex.toLowerCase()));
+    set("doc-textfx-grad-to", (e) => (e.value = "#" + gradToHex.toLowerCase()));
+    set("doc-textfx-grad-angle", (e) => (e.value = gradAngleStr));
     set("doc-textfx-outline-on", (e) => { e.checked = Boolean(ext.toutline); e.indeterminate = Boolean(mixed.toutline); });
     set("doc-textfx-outline", (e) => (e.value = "#" + outlineHex.toLowerCase()));
     set("doc-textfx-outline-w", (e) => (e.value = outlineWStr));
@@ -887,6 +929,10 @@
     current.fxInitial = {
       fillOn: Boolean(ext.tfill),
       fill: fillHex,
+      gradOn: Boolean(ext.tgrad),
+      gradFrom: gradFromHex,
+      gradTo: gradToHex,
+      gradAngle: gradAngleStr,
       outlineOn: Boolean(ext.toutline),
       outline: outlineHex,
       outlineW: outlineWStr,
@@ -908,6 +954,7 @@
     const cleanStateHex = (v) => (typeof v === "string" && v !== MIXED ? v.replace(/^#/, "").toUpperCase() : "");
     const fxExt = {
       tfill: cleanStateHex(state.tfill),
+      tgrad: typeof state.tgrad === "string" && state.tgrad !== MIXED ? state.tgrad : "",
       toutline: cleanStateHex(state.toutline),
       toutlinew: Number.isInteger(state.toutlinew) ? state.toutlinew : 4,
       tshadow: state.tshadow === true,
@@ -916,6 +963,7 @@
     };
     const fxMixed = {
       tfill: state.tfill === MIXED,
+      tgrad: state.tgrad === MIXED,
       toutline: state.toutline === MIXED,
       toutlinew: state.toutlinew === MIXED,
       tshadow: state.tshadow === MIXED,

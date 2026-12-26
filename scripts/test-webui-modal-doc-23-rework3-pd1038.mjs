@@ -27,7 +27,7 @@ const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.ed
 const annotations = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
 const rowLabels = (h, listId = "outline-list") =>
   Array.from(byId(h, listId).querySelectorAll(".outline-item")).map((el) => el.textContent);
-const menuLabels = (h) => Array.from(byId(h, "doc-nav-menu").querySelectorAll(".md-item .md-label"), (el) => el.textContent);
+const menuLabels = (h) => Array.from(byId(h, "doc-nav-menu").querySelectorAll(":scope > .md-item > .md-label, :scope > .md-sub > .md-label"), (el) => el.textContent);
 const openNavMenu = (h, row) => {
   row.dispatchEvent({ type: "contextmenu", target: row, clientX: 40, clientY: 60, bubbles: true, cancelable: true });
 };
@@ -168,7 +168,7 @@ test("PD-1038 navigation pane adds top button, result arrows, search button and 
   assert.equal(byId(h, "doc-nav-menu").hidden, false);
   assert.deepEqual(menuLabels(h), [
     "수준 올리기(M)", "수준 내리기(T)", "앞에 새 제목 삽입(B)", "뒤에 새 제목 삽입(A)", "새 부제(U)",
-    "삭제(D)", "제목 및 내용 선택(S)", "모두 확장(E)", "모두 축소(C)",
+    "삭제(D)", "제목 및 내용 선택(S)", "제목 및 내용 인쇄(P)", "모두 확장(E)", "모두 축소(C)", "제목 수준 표시(H)",
   ]);
   assert.equal(byId(h, "doc-nav-menu").querySelector(".md-item").getAttribute("aria-disabled"), "true");
   await clickMenu(h, "수준 내리기(T)");

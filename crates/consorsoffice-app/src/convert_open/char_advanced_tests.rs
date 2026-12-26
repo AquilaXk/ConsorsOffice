@@ -81,3 +81,21 @@ fn values_outside_the_bounds_or_not_integers_reject_the_save() {
         assert!(save("docx", ok).is_ok(), "{ok}");
     }
 }
+
+#[test]
+fn a_text_gradient_survives_save_and_open_and_bad_values_are_refused() {
+    let docx = save("docx", ",\"textGradient\":\"1e5eff,0ea5e9,90\"").unwrap();
+    let blocks = open("g.docx", &docx);
+    assert!(
+        blocks.contains("\"textGradient\":\"1E5EFF,0EA5E9,90\""),
+        "{blocks}"
+    );
+    for bad in [
+        ",\"textGradient\":\"1e5eff,0ea5e9\"",
+        ",\"textGradient\":\"1e5eff,0ea5e9,360\"",
+        ",\"textGradient\":\"xyzxyz,0ea5e9,90\"",
+        ",\"textGradient\":12",
+    ] {
+        assert!(save("docx", bad).is_err(), "{bad}");
+    }
+}

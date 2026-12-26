@@ -124,17 +124,17 @@ test("PD-1070 batch 23 dialogs use the shared inset, width and label-gap tokens 
   assert.deepEqual(iconNames, ["arrow-down", "arrow-up", "search"]);
 });
 
-test("PD-1070 WordArt gradient and warp stay closed because the DOC model has no gradient or warp path", () => {
-  assert.match(CHAR_FX, /<w14:textFill><w14:solidFill><w14:srgbClr w14:val=/);
-  assert.equal(/gradFill/.test(CHAR_FX), false);
-  assert.equal(/\btgrad\b|prstTxWarp|textWarp/.test(WORDART), false);
+test("PD-1079 reopens WordArt gradient and text box warp with DOC model, writer and reader", () => {
+  assert.match(CHAR_FX, /<w14:textFill><w14:gradFill>/);
+  assert.match(CHAR_FX, /TextGradient/);
+  assert.match(WORDART, /PD-1079/);
   assert.match(SLIDE_FX, /pub const TEXT_WARP_PRESETS/);
-  for (const source of [WORD_BLOCKS, OOXML_BLOCKS, APP_BLOCKS]) {
-    assert.equal(/prstTxWarp|textWarp/.test(source), false);
-  }
+  assert.match(WORD_BLOCKS, /prstTxWarp/);
+  assert.match(OOXML_BLOCKS, /prstTxWarp/);
+  assert.match(APP_BLOCKS, /"warp"/);
 });
 
-test("PD-1070 navigation pane keeps the nine verified heading actions and adds no unverified submenu or search options", () => {
+test("PD-1079 navigation pane adds print and heading level submenu after the verified nine actions", () => {
   const labels = Array.from(NAV.matchAll(/appendNavMenuItem\(menu, \{ label: "([^"]+)"/g), (m) => m[1]);
   assert.deepEqual(labels, [
     "수준 올리기(M)",
@@ -144,12 +144,15 @@ test("PD-1070 navigation pane keeps the nine verified heading actions and adds n
     "새 부제(U)",
     "삭제(D)",
     "제목 및 내용 선택(S)",
+    "제목 및 내용 인쇄(P)",
     "모두 확장(E)",
     "모두 축소(C)",
   ]);
-  assert.equal(/제목 수준 표시|제목 및 내용 인쇄|검색 옵션/.test(NAV), false);
+  assert.match(NAV, /label: "제목 수준 표시\(H\)"/);
+  assert.match(NAV, /visibleHeadingLevels/);
+  assert.match(NAV, /OFFICE_PRINT__\?\.print/);
   const outline = dialogBlock("outline-dialog");
-  assert.equal(/검색 옵션|search-options|md-submenu/.test(outline), false);
+  assert.equal(/검색 옵션|search-options/.test(outline), false);
   assert.equal((outline.match(/data-icon="search"/g) ?? []).length, 1);
   assert.match(ICONS, /search:/);
   assert.match(ICONS, /"arrow-up":/);

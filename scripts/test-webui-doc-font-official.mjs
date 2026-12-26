@@ -199,6 +199,18 @@ test("텍스트 효과(E)… button is enabled in document mode and opens #doc-t
   assert.equal(btn.disabled, false, "btn-doc-font-effects is enabled");
   btn.click();
   assert.equal(byId(h, "doc-textfx-dialog").open, true, "opens text effects dialog");
+  const gradOn = byId(h, "doc-textfx-grad-on");
+  gradOn.checked = true;
+  fire(gradOn);
+  byId(h, "doc-textfx-grad-from").value = "#ff0000";
+  fire(byId(h, "doc-textfx-grad-from"), "input");
+  byId(h, "doc-textfx-grad-to").value = "#0000ff";
+  fire(byId(h, "doc-textfx-grad-to"), "input");
+  byId(h, "doc-textfx-grad-angle").value = "180";
+  fire(byId(h, "doc-textfx-grad-angle"), "input");
+  h.userClick(byId(h, "btn-doc-textfx-ok"));
+  h.userClick(byId(h, "btn-doc-font-apply"));
+  assert.deepEqual(withKey(h, "textGradient"), ["FF0000,0000FF,180"]);
 });
 
 test("every visible dialog access key has one target, and plain labels, options, buttons and slide controls activate", async () => {

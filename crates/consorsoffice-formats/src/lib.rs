@@ -217,7 +217,7 @@ pub use rich_char_adv::{
     char_kerning, char_position, char_scale, CharAdvanced, MAX_KERNING_HALF_PT,
     MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT,
 };
-pub use rich_char_fx::{TextFx, MAX_PACKED_FX, MAX_TEXT_OUTLINE_QPT};
+pub use rich_char_fx::{TextFx, TextGradient, MAX_PACKED_FX, MAX_TEXT_OUTLINE_QPT};
 pub use rich_char_open_type::{OpenType, MAX_PACKED_OPEN_TYPE};
 pub use rich_char_spacing::{letter_spacing, MAX_LETTER_SPACING_TWIPS};
 pub use rich_defaults::RichDefaults;

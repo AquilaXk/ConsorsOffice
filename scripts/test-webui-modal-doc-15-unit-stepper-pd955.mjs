@@ -16,6 +16,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => readText(path.join(REPO, "crates/consorsoffice-app/ui", name));
 const TOKENS = UI("tokens.css");
 const SHELL = UI("shell.css");
+const TOOLBAR = UI("toolbar.css");
 const HTML = UI("index.html");
 const STEPPER_JS = UI("number-stepper.js");
 const DESIGN_SYSTEM = readText(path.join(REPO, "docs/design-system.md"));
@@ -95,6 +96,15 @@ test("the PD-955 screen block is gone and the modal-doc-15 dialogs inherit the s
 
   const sharedTextInput = declarations(".tool-dialog .dialog-text-input");
   assert.equal(sharedTextInput.get("padding"), "0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
+  // PD-1066: the combo trigger keeps the shared toolbar rule; no per-dialog combo part override remains.
+  const perDialogCombo = declarations("#doc-columns-dialog .custom-select-trigger");
+  assert.equal(perDialogCombo.size, 0, "no per-dialog combo trigger override remains");
+  const combo = new Map();
+  for (const rule of styleRules(TOOLBAR)) {
+    if (!rule.selector.split(",").map((part) => part.trim()).includes(".custom-select-trigger")) continue;
+    for (const [name, value] of rule.declarations) combo.set(name, value);
+  }
+  assert.equal(combo.get("padding"), "0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
 });
 
 test("the doc columns dialog keeps its unit markup inside the stepper and the shared stepper script supplies field sizing", () => {

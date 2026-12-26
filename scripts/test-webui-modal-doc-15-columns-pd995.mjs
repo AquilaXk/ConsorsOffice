@@ -158,10 +158,16 @@ test("너비와 간격 table reflects 1/2/3/4 columns, hides blank units, enforc
 
   assert.equal(h.editor.style.columnCount, "3");
   assert.equal(h.editor.dataset.eoColColumns, "3");
-  assert.equal(h.editor.style.gridTemplateColumns, "40fr 60fr 50fr");
+  assert.equal(h.editor.style.gridTemplateColumns, "40fr 23px 60fr 30px 50fr");
+  assert.equal(h.editor.style.columnGap, "0px");
   const cols = h.host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.columnsOf(h.editor);
   assert.deepEqual(cols.widthsMm, [40, 60, 50]);
   assert.deepEqual(cols.gapsMm, [6, 8, 8]);
+  assert.deepEqual(Array.from(h.editor.children, (el) => [el.style.gridColumn, el.style.gridRow]), [
+    ["1", "1"],
+    ["3", "1"],
+    ["5", "1"],
+  ]);
 });
 
 test("visible width/spacing validation refuses out-of-range edits and cancel leaves document untouched", async () => {

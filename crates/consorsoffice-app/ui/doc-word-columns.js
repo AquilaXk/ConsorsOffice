@@ -66,21 +66,65 @@
     return widths && gaps ? { widths, gaps } : null;
   };
 
-  function clearSectionGrid(el) {
+  const gridObservers = new WeakMap();
+
+  function clearSectionGrid(el, clearChildren = false) {
     if (!el) return;
     delete el.dataset.eoColColumns;
     el.style.removeProperty("--col-cols");
     el.style.gridTemplateColumns = "";
     for (let i = 1; i <= 16; i += 1) el.style.removeProperty("--col-w" + i);
+    if (!clearChildren) return;
+    for (const child of Array.from(el.children || [])) {
+      child.style?.removeProperty?.("grid-column");
+      child.style?.removeProperty?.("grid-row");
+    }
+  }
+
+  // PD-1066: the document-wide three-or-more-column grid puts each gap between columns in its own track, so the
+  // per-column gaps stored in `gapsMm` render as distinct distances. Direct blocks are placed explicitly on the
+  // column tracks (odd lines; even tracks are the gap tracks) and re-placed when the body gains or loses blocks.
+  const gapTrackPx = (twips, fallback) => Math.max(0, Math.round(((Number.isFinite(twips) ? twips : fallback) || 0) / TWIPS_PER_PX)) + "px";
+
+  function placeGridChildren(el, count) {
+    topLevelBlocks(el).forEach((child, index) => {
+      child.style.gridColumn = String((index % count) * 2 + 1);
+      child.style.gridRow = String(Math.floor(index / count) + 1);
+    });
+  }
+
+  function watchGridChildren(el) {
+    if (typeof MutationObserver !== "function" || gridObservers.has(el)) return;
+    const observer = new MutationObserver(() => {
+      const count = Number.parseInt(el.dataset.eoColColumns || "0", 10);
+      if (count >= 3) placeGridChildren(el, count);
+    });
+    observer.observe(el, { childList: true });
+    gridObservers.set(el, observer);
   }
 
   // `widths` are the track ratios written as `fr` (mm for the document, twips for a section block); `gapsTwips` and
-  // `gapTwips` are twips, so the column gap is the mean of the individual gaps (or the first when they are uniform).
-  function applyGridDims(el, widths, gapsTwips, gapTwips) {
+  // `gapTwips` are twips. The document grid renders every between-column gap as a fixed track (PD-1066); a section
+  // block is still CSS multi-column text, which has one `column-gap`, so it keeps the uniform or mean gap.
+  function applyGridDims(el, widths, gapsTwips, gapTwips, root = false) {
     el.dataset.eoColColumns = String(widths.length);
+    widths.forEach((w, i) => el.style.setProperty("--col-w" + (i + 1), w + "fr"));
+    if (root) {
+      const parts = [];
+      widths.forEach((w, i) => {
+        parts.push(w + "fr");
+        if (i < widths.length - 1) parts.push(gapTrackPx(gapsTwips[i], gapTwips));
+      });
+      const tracks = parts.join(" ");
+      el.style.setProperty("--col-cols", tracks);
+      el.style.gridTemplateColumns = tracks;
+      el.style.columnGap = "0px";
+      placeGridChildren(el, widths.length);
+      watchGridChildren(el);
+      return;
+    }
     const tracks = widths.map((w) => w + "fr").join(" ");
     el.style.setProperty("--col-cols", tracks);
-    widths.forEach((w, i) => el.style.setProperty("--col-w" + (i + 1), w + "fr"));
     el.style.gridTemplateColumns = tracks;
     const uniform = gapsTwips.every((g) => Math.abs(g - gapsTwips[0]) < 0.05);
     const gap = uniform ? gapsTwips[0] : Math.round(gapsTwips.reduce((a, b) => a + b, 0) / gapsTwips.length);
@@ -118,12 +162,12 @@
     if (!editor) return;
     const count = Number.parseInt(editor.style.columnCount || "1", 10) || 1;
     const { gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } = columnsOf(editor);
-    clearSectionGrid(editor);
+    clearSectionGrid(editor, true);
     delete editor.dataset.eoColNarrow;
     if (count > 1) {
       const dims = count >= 3 && Array.isArray(widthsMm) && Array.isArray(gapsMm) && widthsMm.length === count && gapsMm.length === count;
       if (dims) {
-        applyGridDims(editor, widthsMm, gapsMm.map(toTwips), gap);
+        applyGridDims(editor, widthsMm, gapsMm.map(toTwips), gap, true);
         editor.style.columnRule = sep ? RULE : "";
       } else {
         editor.style.columnGap = Math.round(gap / TWIPS_PER_PX) + "px";

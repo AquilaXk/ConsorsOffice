@@ -64,9 +64,15 @@ test("three columns edit each width and gap in the 너비 및 간격 table and a
   assert.equal(byId(h, "doc-columns-dialog").open, false);
   assert.equal(h.editor.style.columnCount, "3");
   assert.equal(h.editor.dataset.eoColColumns, "3");
-  assert.equal(h.editor.style.gridTemplateColumns, "55fr 70fr 90fr");
+  assert.equal(h.editor.style.gridTemplateColumns, "55fr 30px 70fr 38px 90fr");
+  assert.equal(h.editor.style.columnGap, "0px");
   assert.equal(h.editor.style.getPropertyValue("--col-w1"), "55fr");
   assert.equal(h.editor.style.getPropertyValue("--col-w3"), "90fr");
+  assert.deepEqual(Array.from(h.editor.children, (el) => [el.style.gridColumn, el.style.gridRow]), [
+    ["1", "1"],
+    ["3", "1"],
+    ["5", "1"],
+  ]);
   assert.match(h.editor.style.columnRule, /^1px solid/);
   const saved = meta(h);
   assert.deepEqual(saved.docColumnWidths, [55, 70, 90].map(twips));
@@ -189,7 +195,8 @@ test("four columns show only their rows in the twelve-row table and save every w
   }
   await click(h, "btn-doc-col-ok");
   assert.equal(h.editor.style.columnCount, "4");
-  assert.equal(h.editor.style.gridTemplateColumns, "31.5fr 44fr 52.5fr 61fr");
+  assert.equal(h.editor.style.gridTemplateColumns, "31.5fr 16px 44fr 19px 52.5fr 24px 61fr");
+  assert.equal(h.editor.style.columnGap, "0px");
   assert.equal(h.editor.style.getPropertyValue("--col-w4"), "61fr");
   const widthsTwips = [31.5, 44, 52.5, 61].map(twips);
   const gapsTwips = [4.2, 5, 6.3, 7].map(twips);

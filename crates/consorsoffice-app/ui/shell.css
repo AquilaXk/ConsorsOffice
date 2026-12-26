@@ -758,6 +758,7 @@
 #doc-col-preview .doc-col-pv-rule { fill: none; stroke: var(--color-text-secondary); stroke-width: 1; }
 #doc-columns-dialog .doc-col-apply-row select, #doc-columns-dialog .doc-col-apply-row .custom-select { width: var(--modal-col-apply-field-width); }
 /* PD-967: keep every combo in #doc-columns-dialog (including hidden compatibility selects) on the medium width token. */
+/* PD-1066: the combo trigger keeps the shared toolbar rule (--control-padding-x 9px); no per-dialog combo part override remains. */
 #doc-columns-dialog .custom-select,
 #doc-columns-dialog select:not(.native-select-hidden) { width: var(--control-width-md); }
 #doc-columns-dialog #doc-col-status-row { min-height: 0; margin: 0; line-height: var(--space-8); text-align: left; }#doc-columns-dialog #doc-col-status-row:has(> :empty) { display: none; }
@@ -2544,8 +2545,7 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 }
 .eo-stepper-button:hover:not(:disabled) { background: transparent; color: var(--ui-text); }
 .eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
-.eo-stepper-button:disabled { color: var(--ui-text-disabled); background: transparent; cursor: not-allowed; }
-/* ConsorsOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
+.eo-stepper-button:disabled { color: var(--ui-text-disabled); background: transparent; cursor: not-allowed; }/* ConsorsOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
    radius (circular radio), centered 4px radio dot via accent ring thickness, and ConsorsOffice SVG check/dash masks. */
 :root {
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 5.5 17 13' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.25L9.75 17L19 7'/%3E%3C/svg%3E");

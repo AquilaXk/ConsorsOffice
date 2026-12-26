@@ -274,8 +274,10 @@ impl HfSlot {
     }
 
     /// The VML shape id of the section: the odd header/footer ids `LH1`/`CH1`/`RH1`/`LF1`/`CF1`/`RF1`
-    /// follow the documented per-section header/footer pictures; the even and first-page ids extend
-    /// the same pattern (`LEH1`…/`LFH1`…).
+    /// follow the legacy header/footer picture convention; the even and first-page ids extend the
+    /// same pattern (`LEH1`…/`LFH1`…). ECMA-376 §18.3.1.37 defines `drawingHF` with per-slot shape
+    /// ids, but MS-OI29500 §2.1.617 states it is ignored, and the VML shape id naming is not defined
+    /// by the standard, so the even/first-page ids remain an unverified compatibility extension.
     pub fn shape_id(self) -> &'static str {
         match self {
             Self::HeaderLeft => "LH1",

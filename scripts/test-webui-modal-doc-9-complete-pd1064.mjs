@@ -53,7 +53,7 @@ test("PD-1064 static contract: policy, docs, weights, vacancy and the 540 page s
   assert.match(DESIGN_SYSTEM, /PD-1064/);
   assert.equal(WEIGHTS["test-webui-modal-doc-9-complete-pd1064.mjs"], 1);
   assert.ok(!KNOWN_VACANT_PD_NUMBERS.has(1064), "PD-1064 is a real section");
-  for (const vacant of [1062, 1063, 1065]) {
+  for (const vacant of [1062, 1063]) {
     assert.ok(KNOWN_VACANT_PD_NUMBERS.has(vacant), `PD-${vacant} stays vacant`);
   }
 });

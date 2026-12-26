@@ -490,6 +490,78 @@ fn several_header_footer_pictures_round_trip_through_xlsx_vml_by_slot() {
 }
 
 #[test]
+fn drawing_hf_alongside_legacy_vml_is_ignored_and_does_not_survive_round_trip() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let page = SheetPage {
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                center: "&[그림]".to_string(),
+                ..HfSides::default()
+            },
+            pictures: BTreeMap::from([(
+                HfSlot::HeaderCenter,
+                HeaderFooterPicture {
+                    image: image.clone(),
+                    brightness: 0,
+                },
+            )]),
+            ..HeaderFooter::default()
+        }),
+        ..SheetPage::default()
+    };
+    let bytes = pack(&["Sheet1"], vec![page]);
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<legacyDrawingHF xmlns:r="), "{sheet}");
+    let drawing_hf = "<drawingHF xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"rIdDrawHF\" cho=\"7\"/>";
+    let parallel = sheet.replacen(
+        "<legacyDrawingHF ",
+        &format!("{drawing_hf}<legacyDrawingHF "),
+        1,
+    );
+    let got = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &parallel)).remove(0);
+    let hf = got.header_footer.as_ref().expect("header footer");
+    assert_eq!(
+        hf.pictures.len(),
+        1,
+        "legacyDrawingHF remains the only picture source"
+    );
+    assert_eq!(
+        hf.pictures[&HfSlot::HeaderCenter].image.display_emu(),
+        (914_400, 457_200)
+    );
+    let rewritten = pack(&["Sheet1"], vec![got]);
+    let rewritten_sheet = part(&rewritten, "xl/worksheets/sheet1.xml");
+    assert!(
+        rewritten_sheet.contains("<legacyDrawingHF xmlns:r="),
+        "{rewritten_sheet}"
+    );
+    assert!(
+        !rewritten_sheet.contains("<drawingHF"),
+        "parallel drawingHF is dropped on round trip: {rewritten_sheet}"
+    );
+
+    let start = sheet
+        .find("<legacyDrawingHF ")
+        .expect("legacyDrawingHF tag");
+    let end = start + sheet[start..].find("/>").expect("closed tag") + 2;
+    let only_drawing_hf = format!("{}{drawing_hf}{}", &sheet[..start], &sheet[end..]);
+    let got = read(&replace_part(
+        &bytes,
+        "xl/worksheets/sheet1.xml",
+        &only_drawing_hf,
+    ))
+    .remove(0);
+    assert!(
+        got.header_footer
+            .expect("header footer")
+            .pictures
+            .is_empty(),
+        "drawingHF alone is not a picture source"
+    );
+}
+
+#[test]
 fn a_legacy_single_xlsx_picture_follows_the_token_slot() {
     let mut image = RichImage::new(tiny_png(), "").unwrap();
     image.set_display_emu(914_400, 457_200).unwrap();

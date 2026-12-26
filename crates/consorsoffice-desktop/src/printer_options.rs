@@ -140,7 +140,7 @@ mod macos {
                     let written = data
                         .writeToFile_atomically(&NSString::from_str(&path.to_string_lossy()), true);
                     if !written {
-                        eprintln!("printer_options: could not save {}", path.display());
+                        eprintln!("printer_options: could not save the printer options archive");
                     }
                 }
             }

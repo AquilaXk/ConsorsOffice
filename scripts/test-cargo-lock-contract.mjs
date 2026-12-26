@@ -362,10 +362,12 @@ function compareVersions(a, b) {
 function satisfies(version, requirement) {
   const parsed = parseVersion(version);
   for (const clause of requirement.split(",").map((part) => part.trim())) {
-    const match = /^(\^|~|=|>=|<=|>|<)?\s*(\d+(?:\.\d+){0,2})(?:-([0-9A-Za-z.-]+))?$/.exec(clause);
+    const match = /^(\^|~|=|>=|<=|>|<)?\s*(\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/.exec(clause);
     assert.ok(match, `unsupported version requirement ${requirement}`);
-    const [, operator = "^", raw, prerelease = null] = match;
-    const parts = raw.split(".").map(Number);
+    const [, operator = "^", raw] = match;
+    const rawParts = raw.split("+")[0];
+    const [core, prerelease = null] = rawParts.split("-");
+    const parts = core.split(".").map(Number);
     const lower = { major: parts[0], minor: parts[1] ?? 0, patch: parts[2] ?? 0, prerelease };
     if (operator === "=" || operator === ">" || operator === ">=" || operator === "<" || operator === "<=") {
       const cmp = compareVersions(parsed, lower);
@@ -774,6 +776,7 @@ test("lock parser rejects truncated, corrupt, duplicate, and unresolved packages
   assert.equal(satisfies("2.0.0", "1"), false);
   assert.equal(satisfies("0.5.15-rhwp.1", "=0.5.15-rhwp.1"), true);
   assert.equal(satisfies("0.5.15-rhwp.2", "=0.5.15-rhwp.1"), false);
+  assert.equal(satisfies("0.5.15", "=0.5.15-rhwp.1"), false);
 
   const cases = [
     ["empty", "", /must not be empty/],

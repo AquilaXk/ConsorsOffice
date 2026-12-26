@@ -214,8 +214,8 @@ test("a quick dialog fills the value from the active cell and shows the rule on 
   field(doc, "sheet-cfq-a", "7");
   assert.equal(rules.get("Sheet1").cf[0].a, "7");
   assert.equal(doc.getElementById("sheet-cfq-sample"), null, "PD-998: no separate 123 preview box");
-  assert.equal(dialog.style.getPropertyValue("--cfq-bg-green-fill-dark-green"), "#c6efce");
-  assert.equal(dialog.style.getPropertyValue("--cfq-fg-green-fill-dark-green"), "#006100");
+  assert.equal(dialog.style.getPropertyValue("--cfq-bg-green-fill-dark-green"), "", "PD-1001: no per-option fill styling");
+  assert.equal(dialog.style.getPropertyValue("--cfq-fg-green-fill-dark-green"), "", "PD-1001: no per-option text color styling");
 });
 
 test("cancelling a quick dialog puts the rules back and leaves no undo step", async () => {
@@ -468,7 +468,7 @@ test("choosing the red border in a quick dialog shows it on the sheet and accept
   const [rule] = rules.get("Sheet1").cf;
   assert.deepEqual([rule.bd, rule.bg, rule.fg], [RED_OUTLINE, undefined, undefined], "the preview is on the sheet");
   assert.equal(doc.getElementById("sheet-cfq-sample"), null);
-  assert.equal(doc.getElementById("sheet-cfq-dialog").style.getPropertyValue("--cfq-bd-red-border"), "#ff0000");
+  assert.equal(doc.getElementById("sheet-cfq-dialog").style.getPropertyValue("--cfq-bd-red-border"), "", "PD-1001: no per-option border styling");
   assert.equal(pushed.length, 0);
   doc.getElementById("btn-sheet-cfq-ok").click();
   await flushAsyncTurns();

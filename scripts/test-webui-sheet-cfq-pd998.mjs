@@ -14,11 +14,11 @@ import {
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 
-// PD-998 contract: #sheet-cfq-dialog matches the reference quick-rule structure across all rule
-// variants — top condition label, value control left + format combo right on one row (two rows for
-// between inside 480px so format combo never truncates), no separate "123" sample box, format
-// dropdown options painted with their fill/text/border colours, unit+stepper form for rank/percent,
-// and unified 취소 -> 확인 footer order.
+// PD-998 contract (dropdown swatch coloring superseded by PD-1001): #sheet-cfq-dialog matches the
+// reference quick-rule structure across all rule variants — top condition label, value control left
+// + format combo right on one row (two rows for between inside 480px so format combo never
+// truncates), no separate "123" sample box, plain neutral format dropdown options (PD-1001),
+// unit+stepper form for rank/percent, and unified 취소 -> 확인 footer order.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI_DIR = path.join(REPO, "crates/consorsoffice-app/ui");
@@ -62,7 +62,7 @@ test("PD-998 HTML removes 123 preview, uses reference single-row structure, unit
   assert.match(footerMatch[1], /id="btn-sheet-cfq-ok"[^>]*dialog-btn-primary/);
 });
 
-test("PD-998 CSS keeps 480px modal, overflow visible, shared width tokens, swatch option rules, and zero guard violations", () => {
+test("PD-998 CSS keeps 480px modal, overflow visible, shared width tokens, neutral options (PD-1001), and zero guard violations", () => {
   assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \{ overflow: visible; \}/);
   assert.doesNotMatch(SHELL, /#sheet-cfq-sample/);
@@ -78,10 +78,10 @@ test("PD-998 CSS keeps 480px modal, overflow visible, shared width tokens, swatc
     "red-text",
     "red-border",
   ]) {
-    assert.match(
+    assert.doesNotMatch(
       SHELL,
       new RegExp(`#sheet-cfq-dialog \\.custom-select\\[data-select-id="sheet-cfq-format-select"\\] \\.custom-select-option\\[data-value="${presetId}"\\]`),
-      `format dropdown styles ${presetId}`,
+      `PD-1001 removes per-option swatch styling for ${presetId}`,
     );
   }
   assert.doesNotMatch(QUICK_UI, /sheet-cfq-sample/);
@@ -93,7 +93,7 @@ test("PD-998 CSS keeps 480px modal, overflow visible, shared width tokens, swatc
   assert.deepEqual(comboCaretViolations(SHELL, "shell.css"), []);
 });
 
-test("PD-998 runtime behavior preserves apply, live preview, cancel without side effects, and format swatch variables across variants", async () => {
+test("PD-998 runtime behavior preserves apply, live preview, cancel without side effects, and neutral format dropdown across variants (PD-1001)", async () => {
   const { document } = await createWorkspaceHarness({ module: "SHEET" });
   const win = document.defaultView;
   const P = win.__CONSORSOFFICE_SHEET_CF_PRESETS__;
@@ -135,10 +135,10 @@ test("PD-998 runtime behavior preserves apply, live preview, cancel without side
   assert.equal(document.getElementById("sheet-cfq-lead").getAttribute("for"), "sheet-cfq-a");
   assert.equal(dlg.querySelector(".sheet-cfq-cond-row").hidden, false);
   for (const fmt of P.FORMATS) {
-    if (fmt.bg) assert.equal(dlg.style.getPropertyValue(`--cfq-bg-${fmt.id}`), fmt.bg);
-    if (fmt.fg) assert.equal(dlg.style.getPropertyValue(`--cfq-fg-${fmt.id}`), fmt.fg);
+    assert.equal(dlg.style.getPropertyValue(`--cfq-bg-${fmt.id}`), "");
+    assert.equal(dlg.style.getPropertyValue(`--cfq-fg-${fmt.id}`), "");
   }
-  assert.equal(dlg.style.getPropertyValue("--cfq-bd-red-border"), "#ff0000");
+  assert.equal(dlg.style.getPropertyValue("--cfq-bd-red-border"), "");
 
   const footerTexts = Array.from(dlg.querySelectorAll(".dialog-footer button"), (b) => b.textContent.trim());
   assert.deepEqual(footerTexts, ["취소", "확인"]);

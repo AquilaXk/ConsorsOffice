@@ -64,16 +64,6 @@
       return values;
     }
 
-    function formatBorderColor(bd) {
-      if (!bd || typeof bd !== "object") return "";
-      const edge = bd.t || bd.r || bd.b || bd.l || "";
-      const css = host.__CONSORSOFFICE_SHEET_LOOK__?.edgeCss?.(edge);
-      if (css?.color) return css.color;
-      const sep = String(edge).indexOf(":");
-      const hex = sep >= 0 ? String(edge).slice(sep + 1).trim() : "";
-      return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}` : "";
-    }
-
     // Shows the inputs of the kind and fills them.
     function arrange(kind) {
       const spec = P.QUICK[kind];
@@ -109,16 +99,9 @@
       dialog.ready = true;
       fillOptions("sheet-cfq-period-select", PERIOD_LABELS);
       fillOptions("sheet-cfq-dup-select", [["dup", "중복"], ["unique", "고유"]]);
+      // PD-1001: keep format dropdown options on plain neutral combo styling (no per-preset fill/text/border styling).
       fillOptions("sheet-cfq-format-select", [...P.FORMATS, P.CUSTOM_FORMAT].map((f) => [f.id, f.label]));
       const root = $("sheet-cfq-dialog");
-      // PD-998: expose each preset's fill, text and border colours as custom properties on the
-      // dialog root so the format dropdown's option rows paint their own format without a sample box.
-      for (const fmt of P.FORMATS) {
-        if (fmt.bg) root?.style?.setProperty(`--cfq-bg-${fmt.id}`, fmt.bg);
-        if (fmt.fg) root?.style?.setProperty(`--cfq-fg-${fmt.id}`, fmt.fg);
-        const bdColor = formatBorderColor(fmt.bd);
-        if (bdColor) root?.style?.setProperty(`--cfq-bd-${fmt.id}`, bdColor);
-      }
       for (const id of Object.values(FIELD_IDS)) {
         $(id)?.addEventListener("input", () => dialog.session?.refresh(false));
         $(id)?.addEventListener("change", () => dialog.session?.refresh(true));

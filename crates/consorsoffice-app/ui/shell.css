@@ -1224,8 +1224,8 @@
 #sheet-cfq-dialog { width: min(480px, calc(100vw - 32px)); }
 #sheet-cfq-dialog { overflow: visible; }
 #sheet-cfq-dialog .dialog-label[data-cfq-lead] { width: auto; min-width: var(--dialog-label-column); }
-/* PD-998: reference quick-rule layout — top condition label, single row with value control left and format combo right,
-   no separate "123" sample box, and format dropdown options painted with their own fill/text/border colours. */
+/* PD-998 / PD-1001: reference quick-rule layout — top condition label, single row with value control left and format combo right,
+   no separate "123" sample box, and neutral unstyled format dropdown options matching the reference capture. */
 #sheet-cfq-dialog .dialog-body > .dialog-label[data-cfq-lead] { display: block; text-align: left; font-weight: 600; margin-bottom: var(--space-4); }
 #sheet-cfq-dialog .sheet-cfq-main { display: flex; align-items: center; column-gap: var(--label-control-gap); row-gap: var(--dialog-row-gap); }
 #sheet-cfq-dialog[data-cfq-kind="between"] .sheet-cfq-main { flex-direction: column; align-items: stretch; }
@@ -1237,17 +1237,6 @@
 #sheet-cfq-dialog .sheet-cfq-cond-row input[type="text"].dialog-input { width: var(--control-width-md); flex: 0 0 auto; }
 #sheet-cfq-dialog .sheet-cfq-cond-row .custom-select.dialog-select { width: var(--control-width-md); flex: 0 0 auto; }
 #sheet-cfq-dialog .sheet-cfq-fmt-row .custom-select.dialog-select { flex: 1 1 var(--control-width-lg); width: var(--control-width-full); min-width: var(--control-width-lg); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-menu { display: none; flex-direction: column; gap: var(--space-1); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"].open .custom-select-menu { display: flex; }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option:not([data-value="custom"]) { background: var(--cfq-opt-bg, var(--doc-paper)); color: var(--cfq-opt-fg, var(--doc-reading-inverse-paper)); box-shadow: inset 0 0 0 1px var(--cfq-opt-bd, transparent); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option[data-value="red-fill-dark-red"] { --cfq-opt-bg: var(--cfq-bg-red-fill-dark-red, var(--doc-paper)); --cfq-opt-fg: var(--cfq-fg-red-fill-dark-red, var(--doc-reading-inverse-paper)); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option[data-value="yellow-fill-dark-yellow"] { --cfq-opt-bg: var(--cfq-bg-yellow-fill-dark-yellow, var(--doc-paper)); --cfq-opt-fg: var(--cfq-fg-yellow-fill-dark-yellow, var(--doc-reading-inverse-paper)); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option[data-value="green-fill-dark-green"] { --cfq-opt-bg: var(--cfq-bg-green-fill-dark-green, var(--doc-paper)); --cfq-opt-fg: var(--cfq-fg-green-fill-dark-green, var(--doc-reading-inverse-paper)); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option[data-value="red-fill"] { --cfq-opt-bg: var(--cfq-bg-red-fill, var(--doc-paper)); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option[data-value="red-text"] { --cfq-opt-fg: var(--cfq-fg-red-text, var(--doc-reading-inverse-paper)); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option[data-value="red-border"] { --cfq-opt-bd: var(--cfq-bd-red-border, transparent); }
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option:not([data-value="custom"]):hover,
-#sheet-cfq-dialog .custom-select[data-select-id="sheet-cfq-format-select"] .custom-select-option:not([data-value="custom"]).selected { background: var(--cfq-opt-bg, var(--doc-paper)); color: var(--cfq-opt-fg, var(--doc-reading-inverse-paper)); outline: 1px solid var(--color-focus-border); outline-offset: 0; }
 #sheet-pchart-dialog .dialog-select, #sheet-pivot-chart-dialog .dialog-select { width: var(--control-width-md); }
 #sheet-pchart-source { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 /* The galleries of the 조건부 서식 submenu: tiles in titled groups. The tile's name is its tooltip and its hidden label. */

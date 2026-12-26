@@ -18,18 +18,29 @@ const fire = (el, type = "change") => el.dispatchEvent(new Event(type, { bubbles
 const tokens = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
 const shellCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
 
-test("PD-599 dialogs carry the reference width/height tokens and shell rules", () => {
+test("PD-599/PD-1004 dialogs carry the measured reference tokens and shell rules", () => {
   for (const [token, value] of [
-    ["--modal-style-dialog-width", "420px"],
-    ["--modal-toc-dialog-width", "434px"],
-    ["--modal-toc-update-dialog-height", "223px"],
+    ["--modal-doc-title-height", "32px"],
+    ["--modal-style-dialog-width", "512px"],
+    ["--modal-toc-dialog-width", "500px"],
+    ["--modal-toc-update-dialog-width", "434px"],
+    ["--modal-toc-label-width", "76px"],
+    ["--modal-toc-update-dialog-height", "189px"],
+    ["--modal-toc-update-text-top", "25px"],
+    ["--modal-toc-update-text-width", "295.5px"],
+    ["--modal-toc-update-options-top", "49px"],
+    ["--modal-toc-update-options-left", "36px"],
+    ["--modal-toc-update-option-width-pages", "142px"],
+    ["--modal-toc-update-option-width-all", "119.5px"],
     ["--modal-toc-button-width", "50px"],
-    ["--modal-fld-dialog-width", "420px"],
+    ["--modal-toc-button-gap", "14px"],
+    ["--modal-fld-dialog-width", "600px"],
   ]) {
     assert.match(tokens, new RegExp(`${token}:\\s*${value};`), token);
   }
   assert.match(shellCss, /#doc-style-edit-dialog\s*\{\s*width:\s*min\(var\(--modal-style-dialog-width\)/);
   assert.match(shellCss, /#doc-toc-dialog\s*\{\s*width:\s*min\(var\(--modal-toc-dialog-width\)/);
+  assert.match(shellCss, /#doc-toc-update-dialog\s*\{\s*width:\s*min\(var\(--modal-toc-update-dialog-width\)/);
   assert.match(shellCss, /#doc-field-dialog\s*\{\s*width:\s*min\(var\(--modal-fld-dialog-width\)/);
 });
 
@@ -44,9 +55,10 @@ test("style edit dialog has 속성/서식 sections, unit-inside steppers, previe
   await flushAsyncTurns(6);
   const dlg = byId(h, "doc-style-edit-dialog");
   assert.equal(dlg.open, true);
-  assert.equal(byId(h, "doc-st-title").textContent, "새 스타일");
+  assert.equal(byId(h, "doc-st-title").textContent, "서식에서 새 스타일 만들기");
   assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-section-title"), (el) => el.textContent.trim()), ["속성", "서식"]);
-  assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
+  assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer > .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
+  assert.equal(byId(h, "btn-doc-st-format").textContent.trim(), "서식(O)");
   for (const id of ["doc-st-size", "doc-st-left", "doc-st-first", "doc-st-before", "doc-st-after", "doc-st-line"]) {
     const input = byId(h, id);
     const stepper = input.closest(".eo-stepper");
@@ -54,6 +66,12 @@ test("style edit dialog has 속성/서식 sections, unit-inside steppers, previe
     assert.ok(unit && stepper.querySelector(".eo-stepper-buttons"), `${id} unit and stepper share the box`);
     assert.equal(Array.from(stepper.children).indexOf(unit), Array.from(stepper.children).indexOf(input) + 1, `${id} unit sits right after the value`);
   }
+  assert.match(shellCss, /#doc-style-edit-dialog \.dialog-row \.eo-stepper \{ width: var\(--control-width-sm\); max-width: var\(--control-width-full\); \}/);
+  assert.doesNotMatch(shellCss, /#doc-style-edit-dialog \.dialog-row \.eo-stepper \{[^}]*\b(?:border|box-shadow|background|mask)\b/);
+  assert.doesNotMatch(shellCss, /#doc-style-edit-dialog \.dialog-row \.eo-stepper \.eo-stepper-buttons \{/);
+  assert.doesNotMatch(shellCss, /#doc-style-edit-dialog \.eo-stepper:has\(> \.dialog-unit\)/);
+  assert.match(shellCss, /#doc-toc-dialog \.dialog-row \{ margin: 0; gap: var\(--label-control-gap\); \}/);
+  assert.match(shellCss, /#doc-toc-dialog \.dialog-row \.dialog-label \{[^}]*text-align: right; \}/);
   byId(h, "doc-st-bold").checked = true;
   fire(byId(h, "doc-st-bold"));
   assert.equal(byId(h, "doc-st-preview").style.fontWeight, "700");
@@ -132,9 +150,10 @@ test("field dialog refuses a reference without a bookmark and a host-invalid fie
   await flushAsyncTurns(8);
   await run(h, "insert-field");
   const dlg = byId(h, "doc-field-dialog");
-  byId(h, "doc-fld-category").querySelectorAll("li")[2].click();
+  byId(h, "doc-fld-category").value = "3";
+  fire(byId(h, "doc-fld-category"));
   assert.equal(byId(h, "doc-fld-bookmark").value, "");
-  assert.equal(byId(h, "doc-fld-code").value, "REF \\h");
+  assert.equal(byId(h, "doc-fld-code").value, "REF \\h \\* MERGEFORMAT");
   click(h, "btn-doc-fld-ok");
   assert.equal(dlg.open, true);
   assert.match(byId(h, "doc-fld-status").textContent, /책갈피/);
@@ -164,31 +183,36 @@ test("field dialog lists categories and names, exposes field properties and inse
   const dlg = byId(h, "doc-field-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "doc-fld-title").textContent, "필드");
-  assert.deepEqual(Array.from(byId(h, "doc-fld-category").querySelectorAll("li"), (el) => el.textContent), ["날짜 및 시간", "번호 매기기", "참조"]);
+  assert.deepEqual(Array.from(byId(h, "doc-fld-category").querySelectorAll("option"), (el) => el.textContent), ["(모두)", "날짜 및 시간", "번호 매기기", "참조"]);
+  assert.deepEqual(Array.from(byId(h, "doc-fld-names").querySelectorAll("li"), (el) => el.textContent), ["Date", "PageRef", "Ref", "Seq", "Time"]);
+  assert.equal(byId(h, "doc-fld-code").value, 'DATE \\@ "yyyy-MM-dd" \\* MERGEFORMAT');
+  assert.equal(byId(h, "doc-fld-desc").textContent, "오늘 날짜를 삽입합니다.");
+  assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["필드 코드(C)", "취소", "확인"]);
+
+  byId(h, "doc-fld-category").value = "1";
+  fire(byId(h, "doc-fld-category"));
   assert.deepEqual(Array.from(byId(h, "doc-fld-names").querySelectorAll("li"), (el) => el.textContent), ["Date", "Time"]);
-  assert.equal(byId(h, "doc-fld-code").value, 'DATE \\@ "yyyy-MM-dd"');
-  assert.equal(byId(h, "doc-fld-desc").textContent, "날짜");
-  assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
-
   byId(h, "doc-fld-names").querySelectorAll("li")[1].click();
-  assert.match(byId(h, "doc-fld-code").value, /^TIME \\@ /);
-  assert.equal(byId(h, "doc-fld-desc").textContent, "시간");
+  assert.match(byId(h, "doc-fld-code").value, /^TIME \\@ .*\\\* MERGEFORMAT$/);
+  assert.equal(byId(h, "doc-fld-desc").textContent, "현재 시간을 삽입합니다.");
 
-  byId(h, "doc-fld-category").querySelectorAll("li")[1].click();
+  byId(h, "doc-fld-category").value = "2";
+  fire(byId(h, "doc-fld-category"));
   assert.deepEqual(Array.from(byId(h, "doc-fld-names").querySelectorAll("li"), (el) => el.textContent), ["Seq"]);
   assert.ok(byId(h, "doc-fld-seq-label"));
   byId(h, "doc-fld-seq-label").value = "그림";
   fire(byId(h, "doc-fld-seq-label"), "input");
   byId(h, "doc-fld-seq-format").value = "ROMAN";
   fire(byId(h, "doc-fld-seq-format"));
-  assert.equal(byId(h, "doc-fld-code").value, "SEQ 그림 \\* ROMAN");
+  assert.equal(byId(h, "doc-fld-code").value, "SEQ 그림 \\* ROMAN \\* MERGEFORMAT");
 
-  byId(h, "doc-fld-category").querySelectorAll("li")[2].click();
+  byId(h, "doc-fld-category").value = "3";
+  fire(byId(h, "doc-fld-category"));
   assert.deepEqual(Array.from(byId(h, "doc-fld-names").querySelectorAll("li"), (el) => el.textContent), ["Ref", "PageRef"]);
   assert.equal(byId(h, "doc-fld-bookmark").value, "책갈피");
-  assert.equal(byId(h, "doc-fld-code").value, "REF 책갈피 \\h");
+  assert.equal(byId(h, "doc-fld-code").value, "REF 책갈피 \\h \\* MERGEFORMAT");
   byId(h, "doc-fld-names").querySelectorAll("li")[1].click();
-  assert.equal(byId(h, "doc-fld-code").value, "PAGEREF 책갈피 \\h");
+  assert.equal(byId(h, "doc-fld-code").value, "PAGEREF 책갈피 \\h \\* MERGEFORMAT");
 
   byId(h, "doc-fld-code").value = "PAGE";
   click(h, "btn-doc-fld-ok");
@@ -200,7 +224,8 @@ test("field dialog lists categories and names, exposes field properties and inse
   assert.equal(dlg.open, true);
   assert.match(byId(h, "doc-fld-status").textContent, /지원하지 않는 필드/);
 
-  byId(h, "doc-fld-category").querySelectorAll("li")[0].click();
+  byId(h, "doc-fld-category").value = "1";
+  fire(byId(h, "doc-fld-category"));
   byId(h, "doc-fld-names").querySelectorAll("li")[0].click();
   click(h, "btn-doc-fld-ok");
   await flushAsyncTurns(8);

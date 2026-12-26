@@ -76,13 +76,19 @@
   }
 
   // A `SEQ <label> \* <format>` instruction; the label may contain spaces, so the format switch ends it.
+  // Ignores general formatting switches like `\* MERGEFORMAT` when selecting the numbering format.
   function parseSeqCode(code) {
     const text = String(code ?? "").trim();
     const head = /^SEQ(?:\s+|$)/i.exec(text);
     if (!head) return { label: "", format: "ARABIC" };
     const rest = text.slice(head[0].length);
-    const sw = /\\\*\s*([A-Za-z]+)/.exec(rest);
-    return sw ? { label: rest.slice(0, sw.index).trim(), format: sw[1] } : { label: rest.trim(), format: "ARABIC" };
+    let labelEnd = rest.length;
+    let format = "ARABIC";
+    for (const sw of rest.matchAll(/\\\*\s*([A-Za-z]+)/g)) {
+      if (sw.index < labelEnd) labelEnd = sw.index;
+      if (sw[1].toUpperCase() !== "MERGEFORMAT" && format === "ARABIC") format = sw[1];
+    }
+    return { label: rest.slice(0, labelEnd).trim(), format };
   }
   const seqLabelOf = (code) => parseSeqCode(code).label;
   const seqFormatOf = (code) => parseSeqCode(code).format;
@@ -300,13 +306,20 @@
     return verb === "SEQ" ? formatSeqNumber(counters.get(target), seqFormatOf(code)) : String(counters.get(target));
   }
 
+  const hasMergeFormat = (code) => /\\\*\s*MERGEFORMAT(?=\s|$)/i.test(String(code ?? ""));
+
   // 필드 업데이트: every field of the editor shows its result again. Numbers first, then the references to the text that holds
-  // them (read once for all `REF` fields).
+  // them (read once for all `REF` fields). When `\* MERGEFORMAT` is absent, inline direct styling on the field span is cleared.
   function updateFields(root, now = new Date()) {
     const counters = new Map();
     let changed = 0;
     const show = (field, result) => {
-      if (result !== null && field.textContent !== result) {
+      if (result === null) return;
+      if (!hasMergeFormat(field.dataset?.eoFieldCode) && field.getAttribute?.("style")) {
+        field.removeAttribute("style");
+        changed += 1;
+      }
+      if (field.textContent !== result) {
         field.textContent = result;
         changed += 1;
       }

@@ -147,7 +147,7 @@
   ];
 
   // The form's values as a style, or the sentence that says what is wrong.
-  function readForm(kit, allowedNames, siblings = []) {
+  function readForm(kit, allowedNames, siblings = [], doc = document) {
     const num = (id) => (kit.val(id).trim() === "" ? undefined : Number(kit.val(id)));
     const style = { name: kit.val("doc-st-name").trim() };
     if (!style.name) return { problem: "스타일 이름을 입력하세요" };
@@ -186,6 +186,7 @@
     if (before !== undefined) style.spaceBeforeTwips = Math.round(before * 20);
     if (after !== undefined) style.spaceAfterTwips = Math.round(after * 20);
     if (line !== undefined) style.lineSpacingPercent = Math.round(line);
+    if (doc?.getElementById?.("doc-st-qformat") && !kit.checked("doc-st-qformat")) style.qFormat = false;
     const context = siblings.filter((s) => s && styleNameKey(s.name) !== styleNameKey(style.name)).map((s) => ({ name: s.name }));
     const clean = meta().readWordMeta(JSON.stringify({ styles: [...context, style] })).styles?.find((s) => s.name === style.name);
     // A value the check dropped (out of range, a color that is none) is a mistake of the form.
@@ -231,6 +232,12 @@
       const input = document?.getElementById?.(inputId);
       const label = input?.closest?.("label") || input?.parentElement;
       if (!label || label.tagName !== "LABEL") return;
+      const hiddenText = label.querySelector?.("[data-st-btn-label]");
+      if (hiddenText) {
+        hiddenText.textContent = text;
+        label.setAttribute("title", text);
+        return;
+      }
       for (const n of Array.from(label.childNodes || [])) if (n !== input) n.remove?.();
       label.appendChild(document.createTextNode(text));
     };
@@ -240,7 +247,9 @@
       const label = document?.querySelector?.(`#doc-style-edit-dialog label[for="${forAttr}"]`);
       if (label) label.textContent = text;
     };
-    setLabelText("doc-st-next", isPages ? "다음 단락 스타일(X)" : "다음 단락의 스타일(X)");
+    setLabelText("doc-st-type", isPages ? "스타일 종류(T)" : "스타일 형식(T):");
+    setLabelText("doc-st-based-on", isPages ? "기준 스타일(B)" : "스타일 기준(B):");
+    setLabelText("doc-st-next", isPages ? "다음 단락 스타일(X)" : "다음 단락의 스타일(S):");
     setLabelText("doc-st-align", isPages ? "정렬(A)" : "맞춤(A)");
     setLabelText("doc-st-left", isPages ? "왼쪽" : "왼쪽 들여쓰기");
     setLabelText("doc-st-first", isPages ? "첫 번째" : "첫 줄");
@@ -274,6 +283,12 @@
     kit.setVal("doc-st-before", def?.spaceBeforeTwips !== undefined ? String(def.spaceBeforeTwips / 20) : "");
     kit.setVal("doc-st-after", def?.spaceAfterTwips !== undefined ? String(def.spaceAfterTwips / 20) : "");
     kit.setVal("doc-st-line", def?.lineSpacingPercent !== undefined ? String(def.lineSpacingPercent) : "");
+    if (document?.getElementById?.("doc-st-qformat")) kit.setChecked("doc-st-qformat", def?.qFormat !== false);
+    const paraPanel = document?.getElementById?.("doc-st-para-panel");
+    if (paraPanel) paraPanel.hidden = true;
+    const fmtMenu = document?.getElementById?.("doc-st-format-menu");
+    if (fmtMenu) fmtMenu.hidden = true;
+    document?.getElementById?.("btn-doc-st-format")?.setAttribute?.("aria-expanded", "false");
     kit.note("doc-st-status", "");
   }
 
@@ -285,18 +300,86 @@
     let editing = null;
     let targets = [];
 
+    const ALIGN_NAMES = { left: "왼쪽", center: "가운데", right: "오른쪽", justify: "양쪽" };
+    const formatSummary = () => {
+      const parts = [];
+      const font = kit.val("doc-st-font").trim();
+      const sizeRaw = kit.val("doc-st-size").trim();
+      const fontDesc = [font || "(기본 글꼴)", sizeRaw ? `${sizeRaw}pt` : ""].filter(Boolean).join(", ");
+      const effects = [];
+      if (kit.checked("doc-st-bold")) effects.push("굵게");
+      if (kit.checked("doc-st-italic")) effects.push("기울임꼴");
+      if (kit.checked("doc-st-underline")) effects.push("밑줄");
+      if (kit.checked("doc-st-color-on")) effects.push(`글꼴 색: ${kit.val("doc-st-color").toUpperCase()}`);
+      parts.push(`글꼴: ${[fontDesc, ...effects].join(", ")}`);
+      const align = kit.val("doc-st-align");
+      if (align && ALIGN_NAMES[align]) parts.push(`맞춤: ${ALIGN_NAMES[align]}`);
+      const leftRaw = kit.val("doc-st-left").trim();
+      const firstRaw = kit.val("doc-st-first").trim();
+      if (leftRaw !== "") parts.push(`왼쪽 들여쓰기: ${leftRaw}mm`);
+      if (firstRaw !== "") parts.push(`첫 줄: ${firstRaw}mm`);
+      const beforeRaw = kit.val("doc-st-before").trim();
+      const afterRaw = kit.val("doc-st-after").trim();
+      if (beforeRaw !== "") parts.push(`단락 앞: ${beforeRaw}pt`);
+      if (afterRaw !== "") parts.push(`단락 뒤: ${afterRaw}pt`);
+      const lineRaw = kit.val("doc-st-line").trim();
+      if (lineRaw !== "") parts.push(`줄 간격: ${lineRaw}%`);
+      const basedOn = kit.val("doc-st-based-on").trim();
+      const nextStyle = kit.val("doc-st-next").trim();
+      const qFormatEl = byId("doc-st-qformat");
+      if (qFormatEl) parts.push(qFormatEl.checked ? "스타일: 스타일 갤러리에 추가" : "스타일: 스타일 갤러리에서 숨김");
+      const lines = [parts.join(", ")];
+      if (basedOn) lines.push(`기준: ${basedOn}`);
+      if (nextStyle) lines.push(`다음 단락: ${nextStyle}`);
+      return lines.join("\n");
+    };
+    const syncToolbarState = () => {
+      const dialog = byId("doc-style-edit-dialog");
+      if (!dialog) return;
+      for (const id of ["doc-st-bold", "doc-st-italic", "doc-st-underline"]) {
+        const inp = byId(id);
+        const lbl = inp?.closest?.(".doc-st-fmt-btn");
+        if (lbl) lbl.classList.toggle("active", Boolean(inp?.checked));
+      }
+      const align = kit.val("doc-st-align");
+      for (const btn of dialog.querySelectorAll("[data-st-align]")) {
+        const active = btn.dataset.stAlign === align;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+      const lineNum = Number(kit.val("doc-st-line"));
+      for (const btn of dialog.querySelectorAll("[data-st-line-preset]")) {
+        const active = kit.val("doc-st-line").trim() !== "" && Number(btn.dataset.stLinePreset) === lineNum;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+    };
     const updatePreview = () => {
       const preview = byId("doc-st-preview");
-      if (!preview) return;
-      const font = kit.val("doc-st-font").trim();
-      const size = Number(kit.val("doc-st-size"));
-      preview.style.fontFamily = font ? `"${font}", sans-serif` : "";
-      preview.style.fontWeight = kit.checked("doc-st-bold") ? "700" : "";
-      preview.style.fontStyle = kit.checked("doc-st-italic") ? "italic" : "";
-      preview.style.textDecoration = kit.checked("doc-st-underline") ? "underline" : "";
-      preview.style.color = kit.checked("doc-st-color-on") ? kit.val("doc-st-color") : "";
-      preview.style.textAlign = kit.val("doc-st-align") || "";
-      preview.style.fontSize = size >= 1 && size <= 72 ? Math.max(12, Math.min(24, size)) + "px" : "";
+      if (preview) {
+        const font = kit.val("doc-st-font").trim();
+        const size = Number(kit.val("doc-st-size"));
+        const left = Number(kit.val("doc-st-left"));
+        const first = Number(kit.val("doc-st-first"));
+        const before = Number(kit.val("doc-st-before"));
+        const after = Number(kit.val("doc-st-after"));
+        const line = Number(kit.val("doc-st-line"));
+        preview.style.fontFamily = font ? `"${font}", sans-serif` : "";
+        preview.style.fontWeight = kit.checked("doc-st-bold") ? "700" : "";
+        preview.style.fontStyle = kit.checked("doc-st-italic") ? "italic" : "";
+        preview.style.textDecoration = kit.checked("doc-st-underline") ? "underline" : "";
+        preview.style.color = kit.checked("doc-st-color-on") ? kit.val("doc-st-color") : "";
+        preview.style.textAlign = kit.val("doc-st-align") || "";
+        preview.style.fontSize = size >= 1 && size <= 72 ? Math.max(11, Math.min(22, size)) + "px" : "";
+        preview.style.paddingLeft = kit.val("doc-st-left").trim() !== "" && Number.isFinite(left) ? Math.max(0, Math.min(48, Math.round(left * 2))) + "px" : "";
+        preview.style.textIndent = kit.val("doc-st-first").trim() !== "" && Number.isFinite(first) ? Math.max(-24, Math.min(36, Math.round(first * 2))) + "px" : "";
+        preview.style.marginTop = kit.val("doc-st-before").trim() !== "" && Number.isFinite(before) ? Math.max(0, Math.min(18, Math.round(before * 0.5))) + "px" : "";
+        preview.style.marginBottom = kit.val("doc-st-after").trim() !== "" && Number.isFinite(after) ? Math.max(0, Math.min(18, Math.round(after * 0.5))) + "px" : "";
+        preview.style.lineHeight = kit.val("doc-st-line").trim() !== "" && line >= 50 && line <= 400 ? String(line / 100) : "";
+      }
+      const summary = byId("doc-st-summary");
+      if (summary) summary.textContent = formatSummary();
+      syncToolbarState();
     };
     const bindPreview = () => {
       const dialog = byId("doc-style-edit-dialog");
@@ -304,6 +387,80 @@
       dialog.dataset.eoPreviewBound = "1";
       dialog.addEventListener("input", updatePreview);
       dialog.addEventListener("change", updatePreview);
+      const fireVal = (id, next) => {
+        const el = byId(id);
+        if (!el) return;
+        el.value = String(next);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      for (const btn of dialog.querySelectorAll("[data-st-align]")) {
+        btn.addEventListener("click", () => {
+          const val = btn.dataset.stAlign;
+          kit.setSelect("doc-st-align", kit.val("doc-st-align") === val ? "" : val);
+          updatePreview();
+        });
+      }
+      for (const btn of dialog.querySelectorAll("[data-st-line-preset]")) {
+        btn.addEventListener("click", () => {
+          const val = btn.dataset.stLinePreset;
+          fireVal("doc-st-line", kit.val("doc-st-line").trim() === val ? "" : val);
+          updatePreview();
+        });
+      }
+      for (const btn of dialog.querySelectorAll("[data-st-para-step]")) {
+        btn.addEventListener("click", () => {
+          const delta = Number(btn.dataset.stParaStep) || 0;
+          const cur = kit.val("doc-st-after").trim() === "" ? 0 : Number(kit.val("doc-st-after"));
+          const next = Math.max(0, Math.min(400, (Number.isFinite(cur) ? cur : 0) + delta));
+          fireVal("doc-st-after", next);
+          updatePreview();
+        });
+      }
+      for (const btn of dialog.querySelectorAll("[data-st-indent-step]")) {
+        btn.addEventListener("click", () => {
+          const delta = Number(btn.dataset.stIndentStep) || 0;
+          const cur = kit.val("doc-st-left").trim() === "" ? 0 : Number(kit.val("doc-st-left"));
+          const next = Math.max(0, Math.round(((Number.isFinite(cur) ? cur : 0) + delta) * 10) / 10);
+          fireVal("doc-st-left", next.toFixed(1));
+          updatePreview();
+        });
+      }
+      const fmtBtn = byId("btn-doc-st-format");
+      const fmtMenu = byId("doc-st-format-menu");
+      const closeFmtMenu = () => {
+        if (fmtMenu) fmtMenu.hidden = true;
+        fmtBtn?.setAttribute?.("aria-expanded", "false");
+      };
+      fmtBtn?.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        if (!fmtMenu) return;
+        const willOpen = fmtMenu.hidden;
+        fmtMenu.hidden = !willOpen;
+        fmtBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+      for (const item of dialog.querySelectorAll("[data-st-format-action]")) {
+        item.addEventListener("click", () => {
+          const action = item.dataset.stFormatAction;
+          closeFmtMenu();
+          if (action === "font") {
+            byId("doc-st-font")?.focus?.();
+          } else if (action === "paragraph") {
+            const panel = byId("doc-st-para-panel");
+            if (panel) {
+              panel.hidden = !panel.hidden;
+              if (!panel.hidden) {
+                host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document, panel);
+                byId("doc-st-align")?.focus?.();
+              }
+            }
+          }
+        });
+      }
+      dialog.addEventListener("click", (ev) => {
+        if (fmtMenu && !fmtMenu.hidden && !ev.target.closest?.(".doc-st-format-wrap")) closeFmtMenu();
+      });
+      dialog.addEventListener("close", closeFmtMenu);
     };
 
     const names = () => [...BUILT_IN, ...stylesOf(env.editor).map((s) => s.name)];
@@ -311,7 +468,11 @@
       const grid = byId("doc-styles-gallery");
       if (!grid) return;
       const all = stylesOf(env.editor);
-      const tiles = names().map((n) => {
+      const visibleNames = names().filter((n) => {
+        const rawDef = all.find((s) => s.name === n);
+        return !rawDef || rawDef.qFormat !== false;
+      });
+      const tiles = visibleNames.map((n) => {
         const rawDef = all.find((s) => s.name === n);
         const eff = rawDef ? resolveStyleDef(all, rawDef) : BUILT_IN_PREVIEW[n] || {};
         const btn = document.createElement("button");
@@ -367,9 +528,11 @@
       const isPages = env.editor?.dataset?.eoDocFlavor === "pages";
       byId("doc-st-title").textContent = isPages
         ? (def ? "단락 스타일 편집" : "새 단락 스타일")
-        : (def ? "스타일 수정" : "새 스타일");
+        : (def ? "스타일 수정" : "서식에서 새 스타일 만들기");
       byId("doc-st-name").readOnly = Boolean(def);
       showForm(kit, def, document, names());
+      const dialog = byId("doc-style-edit-dialog");
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, dialog);
       bindPreview();
       updatePreview();
       kit.openDialog("doc-style-edit-dialog");
@@ -410,7 +573,7 @@
       kit.note("doc-styles-status", "");
     });
     byId("btn-doc-st-ok")?.addEventListener("click", () => {
-      const { style, problem } = readForm(kit, names(), stylesOf(env.editor));
+      const { style, problem } = readForm(kit, names(), stylesOf(env.editor), env.document);
       if (problem) return kit.note("doc-st-status", problem);
       if (editing && style.name !== editing.name) return kit.note("doc-st-status", "스타일 이름은 바꿀 수 없습니다");
       const all = stylesOf(env.editor);

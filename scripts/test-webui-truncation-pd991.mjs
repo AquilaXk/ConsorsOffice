@@ -71,7 +71,7 @@ test("PD-991 CSS token reassignments stay strictly on shared width tokens withou
   ]) {
     assert.match(SHELL, new RegExp(`data-select-id="${id}"`), `long-choice combo ${id} is registered in shared full-width rule`);
   }
-  assert.match(SHELL, /#doc-field-dialog \.doc-fld-props \.dialog-row \.custom-select[^}]*width: var\(--control-width-full\);/);
+  assert.match(SHELL, /#doc-field-dialog \.doc-fld-props \.custom-select[^}]*width: var\(--control-width-full\);/);
   assert.match(SHELL, /#slide-size-dialog \.slide-size-row > \.custom-select\.dialog-select \{[^}]*width: var\(--control-width-full\);/);
   // Sparkline custom numeric inputs use the short numeric kit class.
   assert.match(INDEX, /id="sheet-spark-min-val" class="dialog-input"/);

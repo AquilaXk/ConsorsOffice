@@ -353,6 +353,7 @@
         style.lineSpacingPercent = s.lineSpacingPercent;
       }
       for (const key of ["bold", "italic", "underline"]) if (s[key] === true) style[key] = true;
+      if (s.qFormat === false) style.qFormat = false;
     }
     // A cycle in a stored `basedOn` chain breaks the chain instead of looping or silently resolving part of it.
     const byName = new Map(candidates.map((c) => [c.style.name, c.style]));

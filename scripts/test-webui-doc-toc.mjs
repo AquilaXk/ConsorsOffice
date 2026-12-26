@@ -118,7 +118,8 @@ test("the menu item asks for the levels, 확인 makes the block, the update item
   const dialog = byId(h, "doc-toc-dialog");
   assert.equal(dialog.open, true);
   assert.equal(byId(h, "doc-toc-levels").value, "3");
-  assert.deepEqual(Array.from(byId(h, "doc-toc-levels").querySelectorAll("option"), (o) => o.value), ["1", "2", "3"]);
+  assert.equal(byId(h, "doc-toc-levels").getAttribute("min"), "1");
+  assert.equal(byId(h, "doc-toc-levels").getAttribute("max"), "6");
   byId(h, "doc-toc-levels").value = "2";
   byId(h, "btn-doc-toc-apply").click();
   await flushAsyncTurns(10);
@@ -147,11 +148,13 @@ test("the dialog shows its levels and one button row, and has no explanatory sen
   const dialog = byId(h, "doc-toc-dialog");
   assert.equal(dialog.className, "tool-dialog");
   assert.equal(dialog.querySelector(".dialog-title span").textContent, "목차");
-  assert.equal(dialog.querySelector(".dialog-label").textContent, "포함할 개요");
+  assert.equal(dialog.querySelector('label[for="doc-toc-levels"]').textContent, "수준 표시(L):");
+  assert.equal(dialog.querySelector('label[for="doc-toc-fill"]').textContent, "탭 채움선(B):");
+  assert.equal(dialog.querySelector('label[for="doc-toc-format"]').textContent, "서식(T):");
   assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-footer button"), (b) => b.textContent), ["취소", "확인"]);
   assert.ok(dialog.querySelector("#btn-doc-toc-apply").className.includes("dialog-btn-primary"));
   const texts = [...dialog.querySelectorAll(".dialog-title span, .dialog-label, option, .dialog-footer button")].map((el) => el.textContent.trim());
-  assert.ok(texts.every((t) => t.length <= 6 && !/[.。]$/.test(t)), texts.join("|"));
+  assert.ok(texts.every((t) => t.length <= 16 && !/[.。]$/.test(t)), texts.join("|"));
 });
 
 test("the save payload gives the block its roles, the headings their bookmarks and the entries links to them; a file with them opens as a block again that still goes to the headings", async () => {
@@ -276,7 +279,7 @@ test("updating measures the pages again with the block's own settings, and a sta
   assert.deepEqual(pageNumbers(h), fakePages(h) && h.host.__CONSORSOFFICE_DOC_PAGES__.headingPages().map((x) => String(x.page)));
 });
 
-test("the dialog has 페이지 번호 표시 (on) and 채울 모양 (점선, off while the numbers are off) and passes them to the command", async () => {
+test("the dialog has 페이지 번호 표시 (on) and 탭 채움선 (점선, off while the numbers or right-align are off) and passes them to the command", async () => {
   const h = await createWorkspaceHarness();
   switchModule(h.document, "DOC");
   await flushAsyncTurns(10);
@@ -288,14 +291,27 @@ test("the dialog has 페이지 번호 표시 (on) and 채울 모양 (점선, off
   await flushAsyncTurns(10);
   const dialog = byId(h, "doc-toc-dialog");
   assert.equal(byId(h, "doc-toc-pages").checked, true);
+  assert.equal(byId(h, "doc-toc-right").checked, true);
+  assert.equal(byId(h, "doc-toc-hyperlinks").checked, true);
   assert.equal(byId(h, "doc-toc-fill").value, "dot");
-  assert.deepEqual(Array.from(byId(h, "doc-toc-fill").querySelectorAll("option"), (o) => o.textContent), ["점선", "없음"]);
-  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-label, .dialog-checkbox"), (el) => el.textContent.trim()), ["포함할 개요", "페이지 번호 표시", "채울 모양"]);
+  assert.deepEqual(Array.from(byId(h, "doc-toc-fill").querySelectorAll("option"), (o) => o.textContent), ["(없음)", "점선", "파선", "실선"]);
+  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-label, .dialog-checkbox"), (el) => el.textContent.trim()), [
+    "인쇄 미리 보기(V)",
+    "페이지 번호 표시(S)",
+    "페이지 번호를 오른쪽에 맞춤(R)",
+    "탭 채움선(B):",
+    "웹 미리 보기(W)",
+    "페이지 번호 대신 하이퍼링크 사용(H)",
+    "서식(T):",
+    "수준 표시(L):",
+  ]);
   byId(h, "doc-toc-pages").checked = false;
   byId(h, "doc-toc-pages").dispatchEvent({ type: "change", target: byId(h, "doc-toc-pages") });
+  assert.equal(byId(h, "doc-toc-right").disabled, true);
   assert.equal(byId(h, "doc-toc-fill").disabled, true);
   byId(h, "doc-toc-pages").checked = true;
   byId(h, "doc-toc-pages").dispatchEvent({ type: "change", target: byId(h, "doc-toc-pages") });
+  assert.equal(byId(h, "doc-toc-right").disabled, false);
   assert.equal(byId(h, "doc-toc-fill").disabled, false);
   byId(h, "doc-toc-fill").value = "none";
   byId(h, "btn-doc-toc-apply").click();

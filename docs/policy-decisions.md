@@ -15240,6 +15240,15 @@
 
 
 
+## PD-1004: modal-doc-14 네 대화상자 참조 앱 기준 구조·문구·동작 재작업
+
+- **Context** 전 모달 참조 앱 기준 UI·UX·SVG·문구 전수 재검토(P0-07)에서 modal-doc-14 담당 네 창(`#doc-style-edit-dialog`, `#doc-toc-dialog`, `#doc-field-dialog`, `#doc-toc-update-dialog`)의 누락 요소와 비공식 문구가 지적되어 보류 복귀 후 재작업했다.
+- **Decision (`PD-1004`)** (1) 스타일 수정(`#doc-style-edit-dialog`, 폭 512px)은 참조 앱 공식 한국어 제목(`서식에서 새 스타일 만들기`·`스타일 수정`)과 속성 4행(`이름(N):`·`스타일 형식(T):`·`스타일 기준(B):`·`다음 단락의 스타일(S):`), 2줄 서식 도구줄(글꼴·크기 스테퍼·기존 아이콘 자산 11종 + 줄 간격 프리셋 3종 `1.0`/`1.5`/`2.0`·글꼴 색), 이전/예시/다음 단락 다중 행 미리 보기, 실시간 서식 요약 상자, `스타일 갤러리에 추가(Q)`(`qFormat`, 스타일 갤러리 표시 연동), 좌하단 `서식(O)` 드롭다운(`글꼴(F)…`·`단락(P)…` 상세 단락 패널 전환)을 실제 동작과 연결한다. 기존 아이콘 자산에 없는 줄 간격 전용 아이콘 3종은 임의 제작하지 않고 목록으로 보고한다. (2) 목차(`#doc-toc-dialog`, 폭 500px)는 인쇄/웹 실시간 미리 보기 2열, `페이지 번호 표시(S)`·`페이지 번호를 오른쪽에 맞춤(R)`·`탭 채움선(B):`(`(없음)`/`점선`/`파선`/`실선`)·`페이지 번호 대신 하이퍼링크 사용(H)`, `일반` 구획의 `서식(T):` 7종과 `수준 표시(L):`(1~6 한 상자 스테퍼)를 실제 목차 생성·렌더링에 연결하고 비공식 문구(`포함할 개요`, `채울 모양`)를 제거한다. (3) 필드(`#doc-field-dialog`, 폭 600px)는 3열(`필드 선택`의 `범주(C):` 콤보·`필드 이름(F):` 목록, `필드 속성`, `필드 옵션`), `업데이트 시 서식 유지(P)`(`\* MERGEFORMAT` 생성 및 필드 업데이트 시 직접 서식 보존/초기화 연동), 좌하단 `필드 코드(C)`/`코드 숨기기(H)` 고급 편집 전환을 실제 동작과 연결한다. (4) 목차 업데이트(`#doc-toc-update-dialog`, 434×189)는 안내 문구 띄어쓰기를 `목차를 업데이트합니다. 다음 옵션 중 하나를 선택하세요.`로 교정한다. (5) 네 창 모두 푸터 `취소`→`확인` 단일 표준, `--control-inset-sm` 10px, 내용 종류별 너비 토큰(`88px`/`136px`/`100%`), 단일 chevron-down 콤보, 라벨 간격 옆 8px·위 10px을 유지하며 실제 기능이 없는 요소(스타일 자동 업데이트·서식 파일 새 문서 저장·미지원 서식 하위 항목, 목차 다중 탭·옵션/수정 하위 창, 필드 옵션 별도 대화상자)는 더미로 넣지 않고 보고서에 명시한다.
+- **Consequences** 네 대화상자가 참조 앱 공식 한국어 구조·문구와 일치하면서도 모든 노출 컨트롤이 실제 편집기 모델·렌더링·저장과 연결된다. `scripts/policy-decisions-contract.mjs`는 4자리 PD 번호(`PD-1004` 이상)를 지원하도록 확장하고 예약 공번 `967~1003`을 등록한다.
+- **Alternatives rejected** 실제 기능이 없는 옵션·하위 창 단추를 동작 없는 더미로 배치하기, 자산에 없는 줄 간격 SVG 3종을 임의 제작하기, 비공식 문구(`포함할 개요`, `채울 모양`, `업데이트 합니다`)를 그대로 남기기, 기존 테스트 삭제·기준 완화.
+- **Verified by** `.scratch/report-modal-doc-14-rework.md`: `scripts/test-webui-modal-doc-14-rework-pd1004.mjs`, 관련 Node 시험, WebKit 전/후 기계 실측 및 2x 확대 시각검사, `scripts/check-repo-hygiene.mjs`, `scripts/check-commit-messages.mjs`, `scripts/test-oss-names.mjs`, `scripts/parity-summary-rule.mjs`.
+- **Revisit when** 946·952·960 공통 토큰이 합류할 때, 누락 줄 간격 아이콘 3종 자산이 제공될 때, 스타일 자동 업데이트·서식 파일 저장·목차 옵션·목차 스타일 수정 기능이 엔진에 추가될 때.
+
 ## PD-1033: modal-doc-15 단 대화상자 승인 재확인 보류 복귀 재작업 — 위 라벨 10px 토큰·측정 보강·말줄임 의미 분리
 
 - **Status** Implemented (QA 요청 2026-12-26; 기준 `d20a04d8b44515a3303295fe9da6bfbbdac2b4f7` PD-999 스택). UI·가드: `crates/consorsoffice-app/ui/shell.css`, `scripts/webkit-dom/label-gap.mjs`, 시험: `scripts/test-webui-modal-doc-15-rework-pd1033.mjs` 외 `test-policy-decisions-contract.mjs`, 정책 계약: `scripts/policy-decisions-contract.mjs`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/{policy-decisions.md,design-system.md,parity/doc.md}`, 보고서: `.scratch/report-modal-doc-15-rework2.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR·병합·태그 안 함, 워크트리 유지). 공통 층(PRE-CORE)은 `origin/main` `405c352439abd9cb3e318e1627f9f0cbb768a87d`에 아직 합류하지 않아 `--modal-doc15-box-width-*`·`--modal-doc15-field-inset` 등 기존 임시 토큰 전제를 그대로 둔다.

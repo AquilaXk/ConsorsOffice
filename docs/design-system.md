@@ -84,6 +84,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.doc-inspect-jump-btn` | 문서 검사 결과 줄의 `이동` 단추(기존 단추 모양 유지) | 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x` | 없음(MS Office 365 문서 검사 결과 목록) | 단추 높이 24px, 글자 12px | PD-614 |
 
 | `.sheet-filter-list` | 필터 패널의 값 목록 상자(가상 행) | 글자 `--font-size-sm`, 높이 `--sheet-filter-panel-list-height`, 테두리 `--control-border-width` | 없음(참조 필터 패널 목록 상자) | 글자 12px, 행 22px | PD-615 |
+| `.doc-st-fmt-btn` | 스타일 수정 대화상자 서식 도구줄 토글 단추 | 높이 `--modal-style-fmt-btn-size`, 아이콘 `--modal-style-fmt-icon-size`, 글자 `--font-size-xs`, 테두리 `--control-border-width`, 모서리 `--control-radius` | 없음(참조 앱 스타일 수정 서식 도구줄) | 높이 24px, 아이콘 14px | PD-1004 |
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 
@@ -178,7 +179,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 - **모달 전수 매칭 5배치(PD-582)**: PDF 분할·병합(`#pdf-splitmerge-dialog`, 480×270 두 패널), 슬라이드 크기(`#slide-size-dialog`, 380×322·시작 번호), 표 삽입(`#slide-table-dialog`, 236×146)은 `tokens.css`의 `--modal-pdf-*`·`--modal-size-*`·`--modal-table-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
 - **모달 전수 매칭 14배치(PD-599)**: 문서 창의 스타일 편집(`#doc-style-edit-dialog`, 420px·`속성`/`서식` 구획·미리 보기), 목차 삽입(`#doc-toc-dialog`, 434px)과 참조 목차 업데이트 창(`#doc-toc-update-dialog`, 434×223), 필드 삽입(`#doc-field-dialog`, 420px·범주/필드 이름 목록·필드 속성·필드 코드)은 `tokens.css`의 `--modal-style-*`·`--modal-toc-*`·`--modal-fld-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 단위 칸은 숫자 칸 바로 뒤의 `.dialog-unit`을 `number-stepper.js`가 상자 안 왼쪽에 넣고, 증감 쉐브론은 상자 안 오른쪽 끝에 둔다(PD-946). 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
-
+- **모달 전수 매칭 14배치 참조 앱 기준 재작업(PD-1004)**: 담당 네 창을 참조 앱 공식 한국어 문구·실캡처 구조에 맞춰 재작업했다. 스타일 수정(`#doc-style-edit-dialog`, 폭 512px)은 속성 4행(`이름(N):`·`스타일 형식(T):`·`스타일 기준(B):`·`다음 단락의 스타일(S):`), 서식 2줄 도구줄(글꼴·크기·굵게/기울임꼴/밑줄·글꼴 색·맞춤 4·줄 간격 3프리셋·단락 간격 2·들여쓰기 2), 이전/예시/다음 단락 미리 보기, 서식 요약 상자, `스타일 갤러리에 추가(Q)` 옵션, `서식(O)` 드롭다운(`글꼴(F)…`·`단락(P)…`)을 실제 동작과 연결했다. 목차(`#doc-toc-dialog`, 폭 500px)는 인쇄/웹 실시간 미리 보기, `페이지 번호 표시(S)`·`페이지 번호를 오른쪽에 맞춤(R)`·`탭 채움선(B):`(없음/점선/파선/실선)·`페이지 번호 대신 하이퍼링크 사용(H)`, `일반` 구획(`서식(T):` 7종·`수준 표시(L):` 1~6 한 상자 스테퍼)을 실제 목차 생성에 연결했다. 필드(`#doc-field-dialog`, 폭 600px)는 3열(`필드 선택`의 `범주(C):` 콤보·`필드 이름(F):` 목록, `필드 속성`, `필드 옵션`), `업데이트 시 서식 유지(P)`(`\* MERGEFORMAT`), 좌하단 `필드 코드(C)`/`코드 숨기기(H)` 토글을 연결했다. 목차 업데이트(`#doc-toc-update-dialog`, 434×189)는 안내 문구 띄어쓰기를 `목차를 업데이트합니다.`로 교정했다. 네 창 모두 푸터 `취소`→`확인` 단일 표준, `--control-inset-sm` 10px, 단일 chevron-down 콤보, 라벨 간격 옆 8px·위 10px을 유지하며 기능이 없는 요소는 더미로 넣지 않았다.
 - **모달 전수 매칭 21배치(PD-608)**: 시트 연속 데이터(`#sheet-series-dialog`, 423×237·100px 단추), 하이퍼링크 삽입(`#sheet-link-dialog`, 415×350·3탭·73/50px 단추), 이동(`#sheet-goto-dialog`, 391×336·목록 371×200·68.5px 단추)은 `tokens.css`의 `--modal-series-*`·`--modal-slink-*`·`--modal-goto-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
 
 - **모달 전수 매칭 24배치(PD-612)**: 시트 표 만들기(`#sheet-table-dialog`, 298×151·238px 입력·100px 단추), 이동 옵션(`#sheet-special-dialog`, 522×323·두 열 옵션·66px 단추), 사용자 지정 자동 필터(`#sheet-filter-dialog`, 420px·내용 폭 조건 콤보)는 `tokens.css`의 `--modal-tbl-*`·`--modal-sp-*`·`--modal-flt-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.

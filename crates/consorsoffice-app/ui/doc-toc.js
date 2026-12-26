@@ -13,8 +13,10 @@
   const OUTLINE_CANDIDATE_SELECTOR = HEADING_SELECTOR + ", [data-eo-outline]";
   const HEADING_ID_PREFIX = "eo-h-";
   const HEADING_ID_RE = /^eo-h-\d+$/;
-  const DISPLAY_LEVELS = [1, 2, 3];
+  const DISPLAY_LEVELS = [1, 2, 3, 4, 5, 6];
   const DEFAULT_LEVELS = 3;
+  const VALID_LEADERS = new Set(["none", "dot", "hyphen", "underscore"]);
+  const VALID_FORMATS = new Set(["template", "classic", "distinctive", "fancy", "modern", "formal", "simple"]);
   const TOC_SCOPES = ["document", "section", "next"];
   const TITLE_ROLE = 0;
   // Limits of one block (fail-closed: a document over them keeps its block as it was).
@@ -185,20 +187,30 @@
     return new Map(api.headingPages().map((h) => [h.el, h.page + pageStart - 1]));
   }
 
-  function setEntryPage(p, page, dots) {
+  const normalizeLeader = (value, dotsFallback = true) =>
+    VALID_LEADERS.has(value) ? value : (dotsFallback === false ? "none" : "dot");
+  const normalizeFormat = (value) => (VALID_FORMATS.has(value) ? value : "template");
+
+  function setEntryPage(p, page, dots, rightAlign = true, leader = "dot") {
     if (page === undefined) {
       delete p.dataset.eoTocPage;
       delete p.dataset.eoTocDots;
+      delete p.dataset.eoTocRight;
+      delete p.dataset.eoTocLeader;
       return;
     }
+    const showLeader = rightAlign && leader !== "none" && dots !== false;
     p.dataset.eoTocPage = String(page);
-    p.dataset.eoTocDots = String(dots);
+    p.dataset.eoTocDots = String(showLeader);
+    p.dataset.eoTocRight = String(rightAlign !== false);
+    p.dataset.eoTocLeader = rightAlign ? leader : "none";
   }
 
   // The block itself can push headings to a later page, so the numbers are measured again with the block in
   // place until they stop changing (at most MAX_PAGE_PASSES times).
-  function settlePages(toc, headings, dots, root) {
+  function settlePages(toc, headings, options, root) {
     const entries = Array.from(toc.querySelectorAll("p[data-eo-toc]")).slice(1);
+    const opts = typeof options === "boolean" ? { dots: options, rightAlign: true, leader: options ? "dot" : "none" } : options;
     for (let pass = 0; pass < MAX_PAGE_PASSES; pass += 1) {
       const pages = pageMap(root);
       if (!pages) return;
@@ -206,7 +218,7 @@
       headings.forEach((h, i) => {
         const page = pages.get(h.el);
         if (page === (entries[i].dataset.eoTocPage === undefined ? undefined : Number(entries[i].dataset.eoTocPage))) return;
-        setEntryPage(entries[i], page, dots);
+        setEntryPage(entries[i], page, opts.dots, opts.rightAlign, opts.leader);
         changed = true;
       });
       if (!changed) return;
@@ -215,11 +227,20 @@
 
   function buildToc(document, headings, title, levels, options) {
     const nav = document.createElement("nav");
+    const rightAlign = options.rightAlign !== false;
+    const leader = normalizeLeader(options.leader, options.dots !== false);
+    const showDots = rightAlign && leader !== "none";
+    const hyperlinks = options.hyperlinks !== false;
+    const format = normalizeFormat(options.format);
     nav.className = TOC_CLASS;
     nav.dataset.docToc = "true";
     nav.dataset.tocLevels = String(levels);
     nav.dataset.tocPages = String(options.pages);
-    nav.dataset.tocDots = String(options.dots);
+    nav.dataset.tocDots = String(showDots);
+    nav.dataset.tocRight = String(rightAlign);
+    nav.dataset.tocLeader = leader;
+    nav.dataset.tocHyperlinks = String(hyperlinks);
+    if (format !== "template") nav.dataset.tocFormat = format;
     if (options.scope && options.scope !== "document") nav.dataset.tocScope = options.scope;
     if (Array.isArray(options.includeLevels) && options.includeLevels.length > 0) {
       nav.dataset.tocLevelSet = options.includeLevels.join(",");
@@ -230,11 +251,18 @@
     nav.appendChild(titleP);
     for (const h of headings) {
       const p = tocParagraph(document, h.level);
-      const a = document.createElement("a");
-      a.setAttribute("href", "#" + h.id);
-      a.textContent = h.text;
-      p.appendChild(a);
-      if (options.pages) setEntryPage(p, options.pageMap?.get(h.el), options.dots);
+      if (hyperlinks) {
+        const a = document.createElement("a");
+        a.setAttribute("href", "#" + h.id);
+        a.textContent = h.text;
+        p.appendChild(a);
+      } else {
+        const span = document.createElement("span");
+        span.className = "eo-toc-entry-text";
+        span.textContent = h.text;
+        p.appendChild(span);
+      }
+      if (options.pages) setEntryPage(p, options.pageMap?.get(h.el), showDots, rightAlign, leader);
       nav.appendChild(p);
     }
     return nav;
@@ -257,15 +285,22 @@
   // The page options of a block: the ones it was made with, else what its entries show (a file opened from
   // disk keeps no setting).
   function optionsOf(nav) {
-    if (!nav || !nav.dataset) return { pages: false, dots: true, scope: "document", includeLevels: null };
+    if (!nav || !nav.dataset) {
+      return { pages: false, dots: true, rightAlign: true, leader: "dot", hyperlinks: true, format: "template", scope: "document", includeLevels: null };
+    }
     const shown = nav.querySelector("p[data-eo-toc-page]");
     const pages = nav.dataset.tocPages === undefined ? Boolean(shown) : nav.dataset.tocPages === "true";
-    const dots = nav.dataset.tocDots === undefined ? shown?.dataset.eoTocDots !== "false" : nav.dataset.tocDots === "true";
+    const rightAlign = nav.dataset.tocRight === undefined ? shown?.dataset.eoTocRight !== "false" : nav.dataset.tocRight === "true";
+    const dotsFallback = nav.dataset.tocDots === undefined ? shown?.dataset.eoTocDots !== "false" : nav.dataset.tocDots === "true";
+    const leader = normalizeLeader(nav.dataset.tocLeader ?? shown?.dataset.eoTocLeader, dotsFallback);
+    const dots = rightAlign && leader !== "none";
+    const hyperlinks = nav.dataset.tocHyperlinks === undefined ? Boolean(nav.querySelector("p[data-eo-toc] a")) || !nav.querySelector("p[data-eo-toc] .eo-toc-entry-text") : nav.dataset.tocHyperlinks === "true";
+    const format = normalizeFormat(nav.dataset.tocFormat);
     const scope = normalizeScope(nav.dataset.tocScope || "document");
     const includeLevels = nav.dataset.tocLevelSet
       ? nav.dataset.tocLevelSet.split(",").map(numericLevel).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
       : null;
-    return { pages, dots, scope, includeLevels: includeLevels?.length ? includeLevels : null };
+    return { pages, dots, rightAlign, leader, hyperlinks, format, scope, includeLevels: includeLevels?.length ? includeLevels : null };
   }
 
   // The block child of `root` that holds the range, or the first child.
@@ -283,9 +318,15 @@
     const includeLevels = Array.isArray(input.includeLevels)
       ? Array.from(new Set(input.includeLevels.map(numericLevel).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6))).sort((a, b) => a - b)
       : [];
+    const rightAlign = input.rightAlign !== false;
+    const leader = normalizeLeader(input.leader, input.dots !== false);
     const options = {
       pages: input.pages === true,
-      dots: input.dots !== false,
+      rightAlign,
+      leader,
+      dots: rightAlign && leader !== "none",
+      hyperlinks: input.hyperlinks !== false,
+      format: normalizeFormat(input.format),
       scope: normalizeScope(input.scope || "document"),
       includeLevels: includeLevels.length > 0 ? includeLevels : null,
     };
@@ -306,7 +347,7 @@
     } else {
       root.insertBefore(toc, insertionPoint(root, range));
     }
-    if (options.pages) settlePages(toc, collected.headings, options.dots, root);
+    if (options.pages) settlePages(toc, collected.headings, options, root);
     return { changed: true, count: collected.headings.length, toc };
   }
 
@@ -325,7 +366,6 @@
     const entries = Array.from(toc.querySelectorAll("p[data-eo-toc]")).slice(1);
     const blockOptions = optionsOf(toc);
     if (!blockOptions.pages) return { changed: false, count: entries.length };
-    const dots = blockOptions.dots;
     const pages = pageMap(root);
     if (!pages) return { changed: false, count: entries.length };
     let changed = 0;
@@ -334,7 +374,7 @@
       const page = heading ? pages.get(heading) : undefined;
       const previous = entry.dataset.eoTocPage === undefined ? undefined : Number(entry.dataset.eoTocPage);
       if (page === previous) continue;
-      setEntryPage(entry, page, dots);
+      setEntryPage(entry, page, blockOptions.dots, blockOptions.rightAlign, blockOptions.leader);
       changed += 1;
     }
     return { changed: changed > 0, count: entries.length };
@@ -376,18 +416,100 @@
     const { document, getRange, withUndo, setFeedback, runCommand } = deps;
     const byId = (id) => document.getElementById(id);
     const ui = () => ({
-      dialog: byId("doc-toc-dialog"), levels: byId("doc-toc-levels"), pages: byId("doc-toc-pages"), fill: byId("doc-toc-fill"),
-      status: byId("doc-toc-status"), apply: byId("btn-doc-toc-apply"),
+      dialog: byId("doc-toc-dialog"),
+      levels: byId("doc-toc-levels"),
+      pages: byId("doc-toc-pages"),
+      right: byId("doc-toc-right"),
+      fill: byId("doc-toc-fill"),
+      hyperlinks: byId("doc-toc-hyperlinks"),
+      format: byId("doc-toc-format"),
+      printPreview: byId("doc-toc-print-preview"),
+      webPreview: byId("doc-toc-web-preview"),
+      status: byId("doc-toc-status"),
+      apply: byId("btn-doc-toc-apply"),
     });
     const updateUi = () => ({
       dialog: byId("doc-toc-update-dialog"), pages: byId("doc-toc-update-pages"), all: byId("doc-toc-update-all"),
       ok: byId("btn-doc-toc-update-ok"),
     });
 
-    // 채울 모양 only means something while the page numbers are on.
+    const renderPreviews = () => {
+      const els = ui();
+      const levels = normalizeLevels(els.levels?.value);
+      const showPages = Boolean(els.pages?.checked);
+      const rightAlign = els.right ? Boolean(els.right.checked) : true;
+      const leader = normalizeLeader(els.fill?.value, true);
+      const useLinks = els.hyperlinks ? Boolean(els.hyperlinks.checked) : true;
+      const format = normalizeFormat(els.format?.value);
+      const samplePages = [1, 3, 5, 6, 8, 9];
+      if (els.printPreview) {
+        els.printPreview.dataset.tocFormat = format;
+        const rows = [];
+        for (let lv = 1; lv <= levels; lv += 1) {
+          const row = document.createElement("div");
+          row.className = "doc-toc-pv-row";
+          row.dataset.level = String(lv);
+          if (!rightAlign) row.dataset.right = "false";
+          const title = document.createElement("span");
+          title.className = "doc-toc-pv-title";
+          title.textContent = "제목 " + lv;
+          row.appendChild(title);
+          if (showPages) {
+            if (rightAlign && leader !== "none") {
+              const lead = document.createElement("span");
+              lead.className = "doc-toc-pv-leader";
+              lead.dataset.leader = leader;
+              row.appendChild(lead);
+            }
+            const num = document.createElement("span");
+            num.className = "doc-toc-pv-page";
+            num.textContent = String(samplePages[lv - 1] ?? lv);
+            row.appendChild(num);
+          }
+          rows.push(row);
+        }
+        els.printPreview.replaceChildren(...rows);
+      }
+      if (els.webPreview) {
+        els.webPreview.dataset.tocFormat = format;
+        const rows = [];
+        for (let lv = 1; lv <= levels; lv += 1) {
+          const row = document.createElement("div");
+          row.className = "doc-toc-pv-row";
+          row.dataset.level = String(lv);
+          const title = document.createElement("span");
+          title.className = useLinks ? "doc-toc-pv-link" : "doc-toc-pv-title";
+          title.textContent = "제목 " + lv;
+          row.appendChild(title);
+          if (!useLinks && showPages) {
+            if (rightAlign && leader !== "none") {
+              const lead = document.createElement("span");
+              lead.className = "doc-toc-pv-leader";
+              lead.dataset.leader = leader;
+              row.appendChild(lead);
+            }
+            const num = document.createElement("span");
+            num.className = "doc-toc-pv-page";
+            num.textContent = String(samplePages[lv - 1] ?? lv);
+            row.appendChild(num);
+          }
+          rows.push(row);
+        }
+        els.webPreview.replaceChildren(...rows);
+      }
+    };
+
+    // 페이지 번호 오른쪽 맞춤 & 탭 채움선 only mean something while the page numbers are on.
     const syncFill = () => {
       const els = ui();
-      els.fill.disabled = !els.pages.checked;
+      const pagesOn = Boolean(els.pages?.checked);
+      if (els.right) els.right.disabled = !pagesOn;
+      const rightOn = els.right ? Boolean(els.right.checked) : true;
+      if (els.fill) {
+        els.fill.disabled = !pagesOn || !rightOn;
+        els.fill.dispatchEvent?.(new Event("change", { bubbles: false }));
+      }
+      renderPreviews();
     };
 
     function open() {
@@ -398,10 +520,15 @@
       }
       const els = ui();
       const old = existingToc(root);
-      const shown = old ? optionsOf(old) : { pages: true, dots: true };
+      const shown = old ? optionsOf(old) : { pages: true, dots: true, rightAlign: true, leader: "dot", hyperlinks: true, format: "template" };
       els.levels.value = String(old ? levelsOf(old) : DEFAULT_LEVELS);
       els.pages.checked = shown.pages;
-      els.fill.value = shown.dots ? "dot" : "none";
+      if (els.right) els.right.checked = shown.rightAlign !== false;
+      els.fill.value = shown.leader || (shown.dots ? "dot" : "none");
+      if (els.hyperlinks) els.hyperlinks.checked = shown.hyperlinks !== false;
+      if (els.format) els.format.value = shown.format || "template";
+      els.fill.dispatchEvent?.(new Event("change", { bubbles: false }));
+      els.format?.dispatchEvent?.(new Event("change", { bubbles: false }));
       syncFill();
       els.status.textContent = "";
       els.dialog.showModal();
@@ -419,14 +546,26 @@
         els.status.textContent = refused;
         return;
       }
+      const rightAlign = els.right ? Boolean(els.right.checked) : true;
+      const leader = normalizeLeader(els.fill.value, true);
+      const hyperlinks = els.hyperlinks ? Boolean(els.hyperlinks.checked) : true;
+      const format = normalizeFormat(els.format?.value);
       els.dialog.close();
-      void runCommand({ levels, pages: els.pages.checked, dots: els.fill.value === "dot" }).catch(() => {});
+      void runCommand({
+        levels,
+        pages: els.pages.checked,
+        rightAlign,
+        leader,
+        dots: rightAlign && leader !== "none",
+        hyperlinks,
+        format,
+      }).catch(() => {});
     }
 
     // The command's effect (inside its undo step): the block is made at the caret, the result is on the status line.
-    function applyOptions({ levels, pages, dots }) {
+    function applyOptions({ levels, pages, dots, rightAlign, leader, hyperlinks, format }) {
       const root = byId("doc-editor");
-      const result = applyToc(root, levels, getRange(), { pages, dots });
+      const result = applyToc(root, levels, getRange(), { pages, dots, rightAlign, leader, hyperlinks, format });
       setFeedback?.(result.error || DEFAULT_TITLE + " " + result.count + "항목");
       root.focus?.();
       return result;
@@ -502,6 +641,12 @@
         if (!els.dialog) return;
         els.apply.addEventListener("click", apply);
         els.pages.addEventListener("change", syncFill);
+        els.right?.addEventListener("change", syncFill);
+        els.fill?.addEventListener("change", renderPreviews);
+        els.hyperlinks?.addEventListener("change", renderPreviews);
+        els.format?.addEventListener("change", renderPreviews);
+        els.levels?.addEventListener("input", renderPreviews);
+        els.levels?.addEventListener("change", renderPreviews);
       };
       const bindUpdateDialog = () => {
         const els = updateUi();
@@ -525,7 +670,7 @@
           return;
         }
         const entry = ev.target.closest?.(TOC_SELECTOR) ? ev.target.closest("p[data-eo-toc]") : null;
-        if (!entry || Number(entry.dataset.eoToc) === TITLE_ROLE) return;
+        if (!entry || Number(entry.dataset.eoToc) === TITLE_ROLE || !entry.querySelector("a")) return;
         ev.preventDefault?.();
         goTo(entry);
       });

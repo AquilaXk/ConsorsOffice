@@ -716,37 +716,48 @@
   --modal-tp-check-col: 116px;
   --modal-tp-rows-check-col: 97px;
   --modal-tp-margin-row-gap: 8px;
-  /* 모달 전수 매칭 14배치(PD-599): 스타일 편집·목차 업데이트·필드 삽입 대화상자 치수 */
-  --modal-style-dialog-width: 420px;
+  /* 모달 전수 매칭 14배치(PD-599, PD-1004): 스타일 수정·목차(삽입/업데이트)·필드 대화상자 치수.
+     PD-1004는 참조 앱 실캡처 구조에 맞춰 스타일 서식 툴바·미리 보기·요약·서식 메뉴, 목차 인쇄/웹 미리 보기·일반 섹션,
+     필드 3열(선택/속성/옵션)·코드 전환과 목차 업데이트 맞춤법을 반영한다. */
+  --modal-style-dialog-width: 512px;
   --modal-style-padding-x: 18px;
   --modal-style-padding-top: 14px;
   --modal-style-section-gap: 6px;
-  --modal-style-label-col: 152px;
-  --modal-style-control-col: 200px;
-  --modal-style-preview-height: 44px;
-  --modal-toc-dialog-width: 434px;
-  --modal-toc-padding-top: 20px;
+  --modal-style-label-col: 125px;
+  --modal-style-preview-height: 92px;
+  --modal-style-summary-height: 54px;
+  --modal-style-fmt-btn-size: 24px;
+  --modal-style-fmt-icon-size: 14px;
+  --modal-style-fmt-menu-width: 132px;
+  --modal-toc-dialog-width: 500px;
+  --modal-toc-update-dialog-width: 434px;
+  --modal-toc-padding-top: 16px;
   --modal-toc-padding-x: 18px;
-  --modal-toc-padding-bottom: 8px;
-  --modal-toc-control-width: 200px;
+  --modal-toc-padding-bottom: 12px;
+  --modal-toc-label-width: 76px;
+  --modal-toc-preview-height: 108px;
   --modal-toc-footer-padding-right: 20px;
   --modal-toc-footer-padding-bottom: 16px;
   --modal-toc-button-width: 50px;
   --modal-toc-button-gap: 14px;
-  --modal-toc-update-dialog-height: 223px;
+  --modal-toc-update-dialog-height: 189px;
   --modal-toc-update-text-top: 25px;
-  --modal-toc-update-text-width: 296px;
+  --modal-toc-update-text-width: 295.5px;
   --modal-toc-update-options-top: 49px;
   --modal-toc-update-options-left: 36px;
   --modal-toc-update-option-gap: 8px;
   --modal-toc-update-option-height: 16px;
-  --modal-fld-dialog-width: 420px;
+  --modal-toc-update-option-width-pages: 142px;
+  --modal-toc-update-option-width-all: 119.5px;
+  --modal-fld-dialog-width: 600px;
   --modal-fld-padding-x: 18px;
   --modal-fld-padding-top: 14px;
-  --modal-fld-column-gap: 18px;
-  --modal-fld-props-height: 148px;
-  --modal-fld-list-height: 118px;
-
+  --modal-fld-column-gap: 14px;
+  --modal-fld-select-col: 152px;
+  --modal-fld-props-col: 152px;
+  --modal-fld-props-height: 196px;
+  --modal-fld-list-height: 148px;
+  --modal-fld-props-label-col: 52px;
   /* 모달 전수 매칭 배치 7 재작업(PD-889): 날짜 및 시간·각주 및 미주 대화상자 치수(참조 대화상자 창·내용 뷰 프레임 실측) */
   --modal-dt-dialog-width: 480px;
   --modal-dt-dialog-height: 422px;
@@ -1054,7 +1065,6 @@
   /* 모달 전수 매칭 배치 15(PD-601, PD-934·PD-955·PD-967·PD-995·PD-999 재작업): 단(참조 앱 구조: 미리 설정·단 개수·경계선·
      너비와 간격·미리 보기·적용 대상·새 단 시작·취소/확인) 478px, 문서 보호 380×240, 열기 암호 380×152.
      프리셋 아이콘 38×40·선택 2px 파란 테두리·중립 페이지/텍스트 색을 쓰며 색·글꼴·24px 컨트롤은 기존 토큰을 유지한다. */
-  --modal-doc-title-height: 32px;
   --modal-doc-label-height: 17px;
   --modal-col-dialog-width: 478px;
   --modal-col-left-col-width: 266px;

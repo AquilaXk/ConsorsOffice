@@ -3684,22 +3684,49 @@
         <div class="dialog-title"><span id="doc-fld-title">필드</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body doc-fld-body">
           <div class="doc-fld-top">
-            <div class="doc-fld-col">
-              <span class="dialog-label doc-fld-label" id="doc-fld-category-label">범주(C):</span>
-              <ul id="doc-fld-category" class="dialog-list" role="listbox" tabindex="0" aria-labelledby="doc-fld-category-label"></ul>
-              <span class="dialog-label doc-fld-label" id="doc-fld-names-label">필드 이름(F):</span>
-              <ul id="doc-fld-names" class="dialog-list" role="listbox" tabindex="0" aria-labelledby="doc-fld-names-label"></ul>
+            <div class="doc-fld-col doc-fld-left-col">
+              <div class="dialog-section-title doc-fld-section">필드 선택</div>
+              <div class="doc-fld-stack">
+                <label class="dialog-label doc-fld-label" for="doc-fld-category" id="doc-fld-category-label">범주(C):</label>
+                <select id="doc-fld-category" class="sb-combo dialog-select"></select>
+              </div>
+              <div class="doc-fld-stack doc-fld-names-stack">
+                <span class="dialog-label doc-fld-label" id="doc-fld-names-label">필드 이름(F):</span>
+                <ul id="doc-fld-names" class="dialog-list" role="listbox" tabindex="0" aria-labelledby="doc-fld-names-label"></ul>
+              </div>
             </div>
-            <div class="doc-fld-col doc-fld-props-col">
-              <div class="dialog-section-title doc-fld-section">필드 속성(P)</div>
-              <div id="doc-fld-props" class="doc-fld-props"></div>
+            <div class="doc-fld-right">
+              <div id="doc-fld-normal-panes" class="doc-fld-normal-panes">
+                <div class="doc-fld-col doc-fld-props-col">
+                  <div class="dialog-section-title doc-fld-section">필드 속성</div>
+                  <div id="doc-fld-props" class="doc-fld-props"></div>
+                </div>
+                <div class="doc-fld-col doc-fld-options-col">
+                  <div class="dialog-section-title doc-fld-section">필드 옵션</div>
+                  <div id="doc-fld-options" class="doc-fld-options"></div>
+                </div>
+              </div>
+              <div id="doc-fld-code-pane" class="doc-fld-code-pane" hidden>
+                <div class="dialog-section-title doc-fld-section">고급 필드 속성</div>
+                <div class="doc-fld-stack doc-fld-code-stack">
+                  <label class="dialog-label doc-fld-label" for="doc-fld-code">필드 코드(O):</label>
+                  <input id="doc-fld-code" class="dialog-text-input" type="text" maxlength="256" autocomplete="off" spellcheck="false" />
+                </div>
+                <div id="doc-fld-syntax" class="doc-fld-syntax"></div>
+              </div>
+              <div class="doc-fld-preserve-row">
+                <label class="dialog-checkbox"><input id="doc-fld-preserve-format" type="checkbox" checked />업데이트 시 서식 유지(P)</label>
+              </div>
             </div>
           </div>
-          <div class="dialog-row doc-fld-code-row"><label class="dialog-label" for="doc-fld-code">필드 코드(O):</label><input id="doc-fld-code" class="dialog-text-input" type="text" maxlength="256" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row doc-fld-desc-row"><span class="dialog-label">설명(D):</span><div id="doc-fld-desc" class="dialog-status doc-fld-desc" tabindex="-1" data-accesskey="d"></div></div>
+          <div class="doc-fld-desc-box">
+            <span class="dialog-label doc-fld-desc-title">설명:</span>
+            <div id="doc-fld-desc" class="doc-fld-desc" tabindex="-1" data-accesskey="d"></div>
+          </div>
           <div class="dialog-status-row"><span id="doc-fld-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
+          <button id="btn-doc-fld-codes" type="button" class="dialog-btn doc-fld-codes-action" aria-pressed="false">필드 코드(C)</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-fld-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
@@ -4420,28 +4447,84 @@
 
     <dialog id="doc-style-edit-dialog" class="tool-dialog" aria-labelledby="doc-st-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-st-title">새 스타일</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="doc-st-title">서식에서 새 스타일 만들기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-section-title doc-st-section">속성</div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-name">이름(N)</label><input id="doc-st-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-type">스타일 종류(T)</label><select id="doc-st-type" class="sb-combo dialog-select"><option value="paragraph" selected>단락</option><option value="character">문자</option><option value="linked">연결(단락 및 문자)</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-based-on">기준 스타일(B)</label><select id="doc-st-based-on" class="sb-combo dialog-select"><option value="">(스타일 없음)</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-next">다음 단락의 스타일(X)</label><select id="doc-st-next" class="sb-combo dialog-select"><option value="">(같은 스타일)</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-name">이름(N):</label><input id="doc-st-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-type">스타일 형식(T):</label><select id="doc-st-type" class="sb-combo dialog-select"><option value="paragraph" selected>단락</option><option value="character">문자</option><option value="linked">연결(단락 및 문자)</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-based-on">스타일 기준(B):</label><select id="doc-st-based-on" class="sb-combo dialog-select"><option value="">(스타일 없음)</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-next">다음 단락의 스타일(S):</label><select id="doc-st-next" class="sb-combo dialog-select"><option value="">(같은 스타일)</option></select></div>
           <div class="dialog-section-title doc-st-section">서식</div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-font">글꼴(F)</label><select id="doc-st-font" class="sb-combo dialog-select"><option value="">(기본 글꼴)</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-size">크기(S)</label><input id="doc-st-size" class="dialog-input" type="number" min="1" max="819" step="0.5" /><span class="dialog-unit">pt</span></div>
-          <div class="dialog-row doc-st-effects"><label class="dialog-checkbox"><input id="doc-st-bold" type="checkbox" />굵게(G)</label><label class="dialog-checkbox"><input id="doc-st-italic" type="checkbox" />기울임꼴(I)</label><label class="dialog-checkbox"><input id="doc-st-underline" type="checkbox" />밑줄(U)</label></div>
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-st-color-on" type="checkbox" />글꼴 색(C)</label><div id="doc-st-color-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-st-color" type="color" value="#000000" aria-label="글꼴 색" /><div id="doc-st-color-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-align">맞춤(A)</label><select id="doc-st-align" class="sb-combo dialog-select"><option value="">변경 안 함</option><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="justify">양쪽</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-left">왼쪽 들여쓰기</label><input id="doc-st-left" class="dialog-input" type="number" min="0" step="0.1" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-first">첫 줄</label><input id="doc-st-first" class="dialog-input" type="number" step="0.1" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-before">단락 앞(R)</label><input id="doc-st-before" class="dialog-input" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-after">단락 뒤(E)</label><input id="doc-st-after" class="dialog-input" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-line">줄 간격(L)</label><input id="doc-st-line" class="dialog-input" type="number" min="1" max="1000" step="5" /><span class="dialog-unit">%</span></div>
-          <div class="dialog-row doc-st-preview-row"><span class="dialog-label">미리 보기</span><div id="doc-st-preview" class="doc-st-preview" aria-hidden="true">가나다라 Abc 123</div></div>
+          <div class="doc-st-fmt-bar" role="toolbar" aria-label="서식">
+            <div class="doc-st-fmt-row">
+              <label class="visually-hidden" for="doc-st-font">글꼴(F)</label>
+              <select id="doc-st-font" class="sb-combo dialog-select" aria-label="글꼴"><option value="">(기본 글꼴)</option></select>
+              <label class="visually-hidden" for="doc-st-size">크기(S)</label>
+              <div class="doc-st-size-wrap"><input id="doc-st-size" class="dialog-input" type="number" min="1" max="819" step="0.5" aria-label="크기" /><span class="dialog-unit">pt</span></div>
+              <span class="doc-st-fmt-sep" aria-hidden="true"></span>
+              <div class="doc-st-fmt-group" role="group" aria-label="글꼴 스타일">
+                <label class="doc-st-fmt-btn" title="굵게(G)"><input id="doc-st-bold" class="visually-hidden" type="checkbox" /><span class="doc-st-fmt-icon" data-icon="bold" aria-hidden="true"></span><span class="visually-hidden" data-st-btn-label>굵게(G)</span></label>
+                <label class="doc-st-fmt-btn" title="기울임꼴(I)"><input id="doc-st-italic" class="visually-hidden" type="checkbox" /><span class="doc-st-fmt-icon" data-icon="italic" aria-hidden="true"></span><span class="visually-hidden" data-st-btn-label>기울임꼴(I)</span></label>
+                <label class="doc-st-fmt-btn" title="밑줄(U)"><input id="doc-st-underline" class="visually-hidden" type="checkbox" /><span class="doc-st-fmt-icon" data-icon="underline" aria-hidden="true"></span><span class="visually-hidden" data-st-btn-label>밑줄(U)</span></label>
+              </div>
+              <span class="doc-st-fmt-sep" aria-hidden="true"></span>
+              <div class="doc-st-color-inline">
+                <label class="dialog-checkbox doc-st-color-check"><input id="doc-st-color-on" type="checkbox" />글꼴 색(C)</label>
+                <div id="doc-st-color-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-st-color" type="color" value="#000000" aria-label="글꼴 색" /><div id="doc-st-color-palette" class="sb-hl-palette" hidden></div></div>
+              </div>
+            </div>
+            <div class="doc-st-fmt-row">
+              <div class="doc-st-fmt-group" role="group" aria-label="단락 맞춤">
+                <button type="button" class="doc-st-fmt-btn" data-st-align="left" aria-pressed="false" title="왼쪽 맞춤" aria-label="왼쪽 맞춤"><span class="doc-st-fmt-icon" data-icon="align-left" aria-hidden="true"></span></button>
+                <button type="button" class="doc-st-fmt-btn" data-st-align="center" aria-pressed="false" title="가운데 맞춤" aria-label="가운데 맞춤"><span class="doc-st-fmt-icon" data-icon="align-center" aria-hidden="true"></span></button>
+                <button type="button" class="doc-st-fmt-btn" data-st-align="right" aria-pressed="false" title="오른쪽 맞춤" aria-label="오른쪽 맞춤"><span class="doc-st-fmt-icon" data-icon="align-right" aria-hidden="true"></span></button>
+                <button type="button" class="doc-st-fmt-btn" data-st-align="justify" aria-pressed="false" title="양쪽 맞춤" aria-label="양쪽 맞춤"><span class="doc-st-fmt-icon" data-icon="align-justify" aria-hidden="true"></span></button>
+              </div>
+              <span class="doc-st-fmt-sep" aria-hidden="true"></span>
+              <div class="doc-st-fmt-group" role="group" aria-label="줄 간격">
+                <button type="button" class="doc-st-fmt-btn" data-st-text="1" data-st-line-preset="100" aria-pressed="false" title="1줄 간격" aria-label="1줄 간격">1.0</button>
+                <button type="button" class="doc-st-fmt-btn" data-st-text="1" data-st-line-preset="150" aria-pressed="false" title="1.5줄 간격" aria-label="1.5줄 간격">1.5</button>
+                <button type="button" class="doc-st-fmt-btn" data-st-text="1" data-st-line-preset="200" aria-pressed="false" title="2줄 간격" aria-label="2줄 간격">2.0</button>
+              </div>
+              <span class="doc-st-fmt-sep" aria-hidden="true"></span>
+              <div class="doc-st-fmt-group" role="group" aria-label="단락 간격">
+                <button type="button" class="doc-st-fmt-btn" data-st-para-step="6" title="단락 간격 늘리기" aria-label="단락 간격 늘리기"><span class="doc-st-fmt-icon" data-icon="paragraph-spacing" aria-hidden="true"></span></button>
+                <button type="button" class="doc-st-fmt-btn" data-st-para-step="-6" title="단락 간격 줄이기" aria-label="단락 간격 줄이기"><span class="doc-st-fmt-icon" data-icon="paragraph-spacing-after" aria-hidden="true"></span></button>
+              </div>
+              <span class="doc-st-fmt-sep" aria-hidden="true"></span>
+              <div class="doc-st-fmt-group" role="group" aria-label="들여쓰기">
+                <button type="button" class="doc-st-fmt-btn" data-st-indent-step="-5" title="내어쓰기" aria-label="내어쓰기"><span class="doc-st-fmt-icon" data-icon="indent-decrease" aria-hidden="true"></span></button>
+                <button type="button" class="doc-st-fmt-btn" data-st-indent-step="5" title="들여쓰기" aria-label="들여쓰기"><span class="doc-st-fmt-icon" data-icon="indent-increase" aria-hidden="true"></span></button>
+              </div>
+            </div>
+          </div>
+          <div id="doc-st-para-panel" class="doc-st-para-panel" hidden>
+            <div class="dialog-row"><label class="dialog-label" for="doc-st-align">맞춤(A)</label><select id="doc-st-align" class="sb-combo dialog-select"><option value="">변경 안 함</option><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="justify">양쪽</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-st-left">왼쪽 들여쓰기</label><input id="doc-st-left" class="dialog-input" type="number" min="0" step="0.1" /><span class="dialog-unit">mm</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-st-first">첫 줄</label><input id="doc-st-first" class="dialog-input" type="number" step="0.1" /><span class="dialog-unit">mm</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-st-before">단락 앞(R)</label><input id="doc-st-before" class="dialog-input" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-st-after">단락 뒤(E)</label><input id="doc-st-after" class="dialog-input" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-st-line">줄 간격(L)</label><input id="doc-st-line" class="dialog-input" type="number" min="1" max="1000" step="5" /><span class="dialog-unit">%</span></div>
+          </div>
+          <div class="doc-st-preview-box" aria-label="미리 보기">
+            <div class="doc-st-preview-muted" aria-hidden="true">이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락</div>
+            <div id="doc-st-preview" class="doc-st-preview" aria-hidden="true">가나다라 Abc 123</div>
+            <div class="doc-st-preview-muted" aria-hidden="true">다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락</div>
+          </div>
+          <div id="doc-st-summary" class="doc-st-summary" aria-label="서식 요약"></div>
+          <div class="doc-st-bottom-opts">
+            <label class="dialog-checkbox"><input id="doc-st-qformat" type="checkbox" checked />스타일 갤러리에 추가(Q)</label>
+          </div>
           <div class="dialog-status-row"><span id="doc-st-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
+          <div class="doc-st-format-wrap">
+            <button id="btn-doc-st-format" type="button" class="dialog-btn doc-st-format-trigger" aria-haspopup="menu" aria-expanded="false"><span>서식(O)</span><span class="eo-chevron" aria-hidden="true"></span></button>
+            <div id="doc-st-format-menu" class="doc-st-format-menu" role="menu" hidden>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="font">글꼴(F)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="paragraph">단락(P)…</button>
+            </div>
+          </div>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-st-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
@@ -5158,23 +5241,48 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-toc-dialog-title">목차</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body doc-toc-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="doc-toc-levels">포함할 개요</label>
-            <select id="doc-toc-levels" class="sb-combo dialog-select">
-              <option value="1">개요 1</option>
-              <option value="2">개요 1~2</option>
-              <option value="3" selected>개요 1~3</option>
+          <div class="doc-toc-previews">
+            <div class="doc-toc-preview-col doc-toc-print-col">
+              <div class="doc-toc-pv-stack">
+                <span class="dialog-label doc-toc-pv-label">인쇄 미리 보기(V)</span>
+                <div id="doc-toc-print-preview" class="doc-toc-preview-box" aria-hidden="true"></div>
+              </div>
+              <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-pages" type="checkbox" checked />페이지 번호 표시(S)</label>
+              <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-right" type="checkbox" checked />페이지 번호를 오른쪽에 맞춤(R)</label>
+              <div class="dialog-row doc-toc-leader-row">
+                <label class="dialog-label" for="doc-toc-fill">탭 채움선(B):</label>
+                <select id="doc-toc-fill" class="sb-combo dialog-select">
+                  <option value="none">(없음)</option>
+                  <option value="dot" selected>점선</option>
+                  <option value="hyphen">파선</option>
+                  <option value="underscore">실선</option>
+                </select>
+              </div>
+            </div>
+            <div class="doc-toc-preview-col doc-toc-web-col">
+              <div class="doc-toc-pv-stack">
+                <span class="dialog-label doc-toc-pv-label">웹 미리 보기(W)</span>
+                <div id="doc-toc-web-preview" class="doc-toc-preview-box" aria-hidden="true"></div>
+              </div>
+              <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-hyperlinks" type="checkbox" checked />페이지 번호 대신 하이퍼링크 사용(H)</label>
+            </div>
+          </div>
+          <div class="dialog-section-title doc-toc-section">일반</div>
+          <div class="dialog-row doc-toc-gen-row">
+            <label class="dialog-label" for="doc-toc-format">서식(T):</label>
+            <select id="doc-toc-format" class="sb-combo dialog-select">
+              <option value="template" selected>사용자 지정 스타일</option>
+              <option value="classic">기본</option>
+              <option value="distinctive">개성</option>
+              <option value="fancy">장식</option>
+              <option value="modern">현대</option>
+              <option value="formal">공식</option>
+              <option value="simple">단순</option>
             </select>
           </div>
-          <div class="dialog-row">
-            <label class="dialog-checkbox"><input id="doc-toc-pages" type="checkbox" checked />페이지 번호 표시</label>
-          </div>
-          <div class="dialog-row">
-            <label class="dialog-label" for="doc-toc-fill">채울 모양</label>
-            <select id="doc-toc-fill" class="sb-combo dialog-select">
-              <option value="dot" selected>점선</option>
-              <option value="none">없음</option>
-            </select>
+          <div class="dialog-row doc-toc-gen-row">
+            <label class="dialog-label" for="doc-toc-levels">수준 표시(L):</label>
+            <input id="doc-toc-levels" class="dialog-input" type="number" min="1" max="6" step="1" value="3" />
           </div>
           <div class="dialog-status-row"><span id="doc-toc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>

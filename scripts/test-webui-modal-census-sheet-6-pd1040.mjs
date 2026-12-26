@@ -52,7 +52,7 @@ const selectCell = async (h, ref) => {
   return cell;
 };
 
-test("PD-1040 sheet-link-dialog uses the left 연결 대상: vertical menu with the three implemented targets", async () => {
+test("PD-1040 sheet-link-dialog uses the left 연결 대상: vertical menu with the four implemented targets", async () => {
   const h = await openSheet();
   await clickMenu(h, '.md-item[data-studio-menu-cmd="insert-link"]');
   const dlg = byId(h, "sheet-link-dialog");
@@ -66,10 +66,11 @@ test("PD-1040 sheet-link-dialog uses the left 연결 대상: vertical menu with 
   assert.deepEqual([...menu.querySelectorAll(".dialog-tab")].map((el) => [el.id, el.textContent.trim(), el.getAttribute("aria-selected")]), [
     ["sheet-link-tab-web", "기존 파일/웹 페이지(X)", "true"],
     ["sheet-link-tab-doc", "현재 문서(A)", "false"],
+    ["sheet-link-tab-new", "새 문서 만들기(N)", "false"],
     ["sheet-link-tab-email", "전자 메일 주소(M)", "false"],
   ]);
-  assert.equal(menu.querySelectorAll(".dialog-tab").length, 3);
-  assert.equal(menu.textContent.includes("새 문서 만들기"), false, "the unavailable new-document target is not a dummy tab");
+  assert.equal(menu.querySelectorAll(".dialog-tab").length, 4);
+  assert.equal(menu.textContent.includes("새 문서 만들기"), true, "the new-document target is implemented (PD-1071)");
   dlg.close();
 });
 
@@ -79,16 +80,21 @@ test("PD-1040 email tab adds 제목(U), keeps 표시할 텍스트(T) and 전자 
   const dlg = byId(h, "sheet-link-dialog");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim()), [
     "연결 대상:",
-    "표시할 텍스트(T):", "주소(E):",
+    "표시할 텍스트(T):", "주소(E):", "열어 본 페이지(B):", "최근에 사용한 파일(F):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
-    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):",
+    "표시할 텍스트(T):", "새 문서 이름(D):", "전체 경로:", "문서 편집:",
+    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):", "최근에 사용한 전자 메일 주소(C):",
   ]);
   const lazy = h.host.__CONSORSOFFICE_DIALOG_LAZY__;
   assert.equal(lazy.resolveAccessKey(dlg, "x")?.target, byId(h, "sheet-link-tab-web"));
   assert.equal(lazy.resolveAccessKey(dlg, "a")?.target, byId(h, "sheet-link-tab-doc"));
+  assert.equal(lazy.resolveAccessKey(dlg, "n")?.target, byId(h, "sheet-link-tab-new"));
   assert.equal(lazy.resolveAccessKey(dlg, "m")?.target, byId(h, "sheet-link-tab-email"));
-  assert.equal(lazy.resolveAccessKey(dlg, "n"), null, "no 새 문서 만들기(N) access key is advertised");
   const press = (code, key) => lazy.handleAccessKey({ altKey: true, ctrlKey: false, metaKey: false, code, key, preventDefault() {} }, dlg);
+  assert.equal(press("KeyN", "n"), true);
+  assert.equal(byId(h, "sheet-link-pane-new").hidden, false);
+  assert.equal(lazy.resolveAccessKey(dlg, "d")?.target, byId(h, "sheet-link-new-name"));
+  assert.equal(lazy.resolveAccessKey(dlg, "p")?.target, byId(h, "btn-sheet-link-tip-new"));
   assert.equal(press("KeyA", "a"), true);
   assert.equal(byId(h, "sheet-link-pane-doc").hidden, false);
   assert.equal(press("KeyM", "m"), true);

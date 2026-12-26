@@ -295,6 +295,8 @@ export const SHEET_DIALOGS = [
   ["피벗 테이블", "sheet-pivot-dialog", [typeColumn, click('[data-studio-menu-cmd="sheet-mod-pivot"]')]],
   ["차트", "sheet-chart-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-chart"]')]],
   ["하이퍼링크", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]')]],
+  ["하이퍼링크 화면 설명", "sheet-link-tip-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-tip-web")]],
+  ["하이퍼링크 새 문서", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#sheet-link-tab-new")]],
   ["메모", "sheet-note-dialog", [click('[data-sheet-act="note-insert"]')]],
   ["이름 정의", "sheet-name-edit-dialog", [click('[data-sheet-act="name-define"]')]],
   ["선택 영역에서 이름 만들기", "sheet-name-create-dialog", [typeColumn, (page) => page.click('#pane-sheet td[data-cell="A3"]', { modifiers: ["Shift"] }), click('[data-sheet-act="name-create"]')]],

@@ -71,13 +71,21 @@ async function open(overrides = {}) {
 
 test("the address policy takes web, mail and workbook targets only and refuses control characters and long input", async () => {
   const { links } = await open();
-  for (const good of [URL_A, "  http://a.b  ", "mailto:me@example.com", "#Sheet1!B2", "#'시트 2'!A1:B3", "#Total"]) {
+  for (const good of [
+    URL_A, "  http://a.b  ", "mailto:me@example.com", "#Sheet1!B2", "#'시트 2'!A1:B3", "#Total",
+    "file:///Users/me/new%20book.xlsx", "  FILE:///C:/Users/me/My%20Book.xlsx  ",
+  ]) {
     assert.ok(links.normalizeTarget(good), good);
   }
+  assert.equal(links.normalizeTarget("FILE:///C:/Users/me/My%20Book.xlsx"), "file:///C:/Users/me/My%20Book.xlsx");
+  assert.equal(links.isFileTarget("file:///C:/a.xlsx"), true);
+  assert.equal(links.isFileTarget("#Sheet1!A1"), false);
   for (const bad of [
-    "", "#", "javascript:alert(1)", " JaVaScRiPt:alert(1)", "file:///etc/passwd", "data:text/html,x", "vbscript:x", "ftp://a.b", "tel:1",
+    "", "#", "javascript:alert(1)", " JaVaScRiPt:alert(1)", "file://server/share/passwd", "file:///C:/a/../b.xlsx",
+    "file:///C:/a%2Fb.xlsx", "file:///C:/a?b.xlsx", "file:///C:/a b.xlsx", "file:///C:/a\u0000.xlsx", "data:text/html,x",
+    "vbscript:x", "ftp://a.b", "tel:1",
     "https://", "https://a b", "https://a.b/\u0007", "mailto:", "example.com", "//example.com", "#A1\u0000", "../a.xlsx",
-    "https://a.b/" + "x".repeat(2048), "#" + "A".repeat(256),
+    "https://a.b/" + "x".repeat(2048), "#" + "A".repeat(256), "file:///" + "a".repeat(2048),
   ]) {
     assert.equal(links.normalizeTarget(bad), null, JSON.stringify(bad).slice(0, 40));
   }
@@ -132,11 +140,12 @@ test("the 삽입 menu opens the dialog on the active cell with the reference edi
   assert.equal(t.byId("sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
   assert.deepEqual([...dialog.querySelectorAll(".dialog-label")].map((l) => l.textContent), [
     "연결 대상:",
-    "표시할 텍스트(T):", "주소(E):",
+    "표시할 텍스트(T):", "주소(E):", "열어 본 페이지(B):", "최근에 사용한 파일(F):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
-    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):",
+    "표시할 텍스트(T):", "새 문서 이름(D):", "전체 경로:", "문서 편집:",
+    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):", "최근에 사용한 전자 메일 주소(C):",
   ]);
-  assert.deepEqual([...dialog.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "전자 메일 주소(M)"]);
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "새 문서 만들기(N)", "전자 메일 주소(M)"]);
   assert.equal(t.byId("btn-sheet-link-apply").textContent, "확인");
   assert.equal(t.byId("btn-sheet-link-remove").hidden, true);
   assert.equal(t.byId("sheet-link-text").value, "기획조정실", "the cell's text is the text to show");
@@ -263,6 +272,102 @@ test("a click on an in-workbook link selects its target, on its sheet", async ()
   await flushAsyncTurns(30);
   assert.equal(t.document.querySelector('.sheet-tab-btn.active').dataset.sheetTab, "Sheet2");
   assert.equal(t.byId("active-cell-ref").textContent, "B2");
+});
+
+test("새 문서 만들기 asks the shell for a folder, creates the file there and links it as a local file target", async () => {
+  const t = await open();
+  const picked = [];
+  const created = [];
+  const calls = { pick: [], create: [], open: [], opened: [] };
+  t.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
+    isAvailable: () => true,
+    openLink: async (url) => calls.open.push(url),
+    openFileLink: async (url) => calls.opened.push(url),
+    pickNewDocumentPath: async (name) => {
+      calls.pick.push(name);
+      picked.push(name);
+      return { status: "chosen", folder: "/Users/me/문서", name: "예산안.xlsx" };
+    },
+    createNewDocumentLink: async (name, editNow) => {
+      calls.create.push([name, editNow]);
+      const target = "file:///Users/me/%EB%AC%B8%EC%84%9C/" + encodeURIComponent(name);
+      created.push(target);
+      return { status: "created", target, name };
+    },
+  };
+  await t.select("A9");
+  await t.openDialog();
+  t.byId("sheet-link-tab-new").click();
+  assert.equal(t.byId("sheet-link-tab-new").getAttribute("aria-selected"), "true");
+  assert.equal(t.byId("sheet-link-pane-new").hidden, false);
+  assert.equal(t.byId("sheet-link-pane-web").hidden, true);
+  assert.equal(t.byId("btn-sheet-link-apply").disabled, true, "a name is needed");
+  t.fill("sheet-link-new-name", "예산안");
+  t.byId("sheet-link-new-name").dispatchEvent({ type: "input", target: t.byId("sheet-link-new-name") });
+  assert.equal(t.byId("btn-sheet-link-apply").disabled, false);
+  assert.equal(t.byId("sheet-link-new-edit-later").checked, true, "문서를 나중에 편집 is the default");
+  await t.apply();
+  assert.deepEqual(calls.pick, ["예산안"]);
+  assert.deepEqual(calls.create, [["예산안.xlsx", false]]);
+  assert.equal(t.byId("sheet-link-new-path").value, "/Users/me/문서");
+  const target = created[0];
+  assert.equal(t.cell("A9").dataset.link, "external");
+  assert.equal(t.cell("A9").textContent, "예산안.xlsx", "an empty cell shows the file name");
+  const saved = await t.save();
+  assert.deepEqual(saved.sheets[0].links, [{ ref: "A9", target }], "the file target is saved as it is");
+  const td = t.cell("A9");
+  td.dispatchEvent({ type: "mousedown", target: td, button: 0, timeStamp: 1000, clientX: 1, clientY: 1, bubbles: true });
+  td.dispatchEvent({ type: "mouseup", target: td, button: 0, bubbles: true });
+  td.dispatchEvent({ type: "click", target: td, button: 0, timeStamp: 1010, clientX: 1, clientY: 1, bubbles: true });
+  await flushAsyncTurns(20);
+  assert.deepEqual(calls.opened, [target], "a click opens a local file link through the shell's own opener");
+  assert.deepEqual(calls.open, []);
+  await t.select("A9");
+  await t.openDialog();
+  assert.equal(t.byId("sheet-link-address").value, target, "고치기 shows the file target");
+});
+
+test("새 문서 만들기: 변경… picks the folder first, 문서를 지금 편집 is passed, a cancelled picker leaves the dialog open", async () => {
+  const t = await open();
+  let pick = { status: "cancelled" };
+  const calls = { create: [], pick: 0 };
+  let sequence = 0;
+  t.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
+    isAvailable: () => true,
+    openLink: async () => {},
+    openFileLink: async () => {},
+    pickNewDocumentPath: async () => {
+      calls.pick += 1;
+      sequence += 1;
+      return pick;
+    },
+    createNewDocumentLink: async (name, editNow) => {
+      calls.create.push([name, editNow]);
+      return { status: "created", target: "file:///Users/me/" + encodeURIComponent(name), name };
+    },
+  };
+  await t.select("A9");
+  await t.openDialog();
+  t.byId("sheet-link-tab-new").click();
+  t.fill("sheet-link-new-name", "보고서");
+  await t.apply();
+  assert.equal(calls.pick, 1);
+  assert.equal(calls.create.length, 0, "a cancelled folder pick creates nothing");
+  assert.equal(t.byId("sheet-link-dialog").open, true);
+  assert.equal(t.cell("A9").dataset.link, undefined);
+  pick = { status: "chosen", folder: "/Users/me/문서", name: "보고서.xlsx" };
+  t.userClick(t.byId("btn-sheet-link-new-change"));
+  await flushAsyncTurns(12);
+  assert.equal(t.byId("sheet-link-new-path").value, "/Users/me/문서");
+  assert.equal(t.byId("sheet-link-new-name").value, "보고서.xlsx", "the chosen extension is shown in the name box");
+  t.byId("sheet-link-new-edit-now").checked = true;
+  t.byId("sheet-link-new-edit-later").checked = false;
+  const picksBefore = calls.pick;
+  await t.apply();
+  assert.equal(calls.pick, picksBefore, "the folder chosen with 변경… is used without asking again");
+  assert.deepEqual(calls.create, [["보고서.xlsx", true]]);
+  assert.equal(t.cell("A9").dataset.link, "external");
+  assert.equal(t.cell("A9").textContent, "보고서.xlsx");
 });
 
 test("a link stays through typed text, the message of a delete is the value only, and the payload carries every link", async () => {
@@ -460,7 +565,7 @@ test("a hostile file's links: unsafe addresses and odd cell names are turned awa
   const t = await open();
   const links = Array.from({ length: 70000 }, (_, i) => ({ ref: "A" + (i + 1), target: "https://example.com/" + i }));
   links.unshift(
-    { ref: "A1", target: "javascript:alert(1)" }, { ref: "A1", target: "file:///etc/passwd" }, { ref: "A1", target: "data:text/html,x" },
+    { ref: "A1", target: "javascript:alert(1)" }, { ref: "A1", target: "file://server/share/passwd" }, { ref: "A1", target: "data:text/html,x" },
     { ref: "__proto__", target: "https://example.com/p" }, { ref: "constructor", target: "https://example.com/p" }, { ref: "A0", target: "https://example.com/p" },
   );
   const map = {};

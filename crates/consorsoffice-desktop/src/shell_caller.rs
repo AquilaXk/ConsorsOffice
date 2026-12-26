@@ -173,6 +173,7 @@ mod tests {
             include_str!("font_catalog.rs"),
             include_str!("font_styles.rs"),
             include_str!("open_link.rs"),
+            include_str!("new_document_link.rs"),
             include_str!("user_templates.rs"),
             include_str!("recovery.rs"),
             include_str!("copilot_shared.rs"),

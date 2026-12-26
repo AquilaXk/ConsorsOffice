@@ -116,6 +116,11 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
   }
   for (const selector of [
     '#sheet-link-pane-doc label[for="sheet-link-current-label"]',
+    '#sheet-link-pane-email label[for="sheet-link-email-label"]',
+  ]) {
+    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - var(--modal-slink-tip-width) - var(--modal-slink-tip-gap))", selector);
+  }
+  for (const selector of [
     '#sheet-link-pane-doc label[for="sheet-link-ref"]',
     '#sheet-link-pane-doc #sheet-link-list-label',
   ]) {

@@ -120,18 +120,19 @@ test("연속 데이터 follows the reference title, 3-column labels, accelerator
   assert.equal(dlg.open, false);
 });
 
-test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링크 제거·취소·확인 order", async () => {
+test("하이퍼링크 삽입 has the four reference tabs, labels, icons and 링크 제거·취소·확인 order", async () => {
   const h = await openSheet();
   await clickMenu(h, '.md-item[data-studio-menu-cmd="insert-link"]');
   const dlg = byId(h, "sheet-link-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "전자 메일 주소(M)"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "새 문서 만들기(N)", "전자 메일 주소(M)"]);
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), [
     "연결 대상:",
-    "표시할 텍스트(T):", "주소(E):",
+    "표시할 텍스트(T):", "주소(E):", "열어 본 페이지(B):", "최근에 사용한 파일(F):",
     "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
-    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):",
+    "표시할 텍스트(T):", "새 문서 이름(D):", "전체 경로:", "문서 편집:",
+    "표시할 텍스트(T):", "전자 메일 주소(E):", "제목(U):", "최근에 사용한 전자 메일 주소(C):",
   ]);
   assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 2);
   assert.deepEqual([...dlg.querySelectorAll(".doc-link-icon svg")].map((svg) => [svg.getAttribute("width"), svg.getAttribute("height"), svg.getAttribute("viewBox")]), [
@@ -139,7 +140,7 @@ test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링
     ["16", "16", "0 0 16 16"],
   ]);
   assert.equal(dlg.querySelectorAll(".doc-link-icon path").length > 0, true, "both 16×16 icons are drawn as inline SVG");
-  assert.equal(byId(h, "btn-sheet-link-file-search").disabled, true, "local file targets stay refused");
+  assert.equal(byId(h, "btn-sheet-link-file-search").disabled, true, "the existing-file picker stays out of scope");
   assert.deepEqual([...dlg.querySelectorAll(".sheet-link-footer .dialog-btn")].map((n) => n.textContent), ["링크 제거", "취소", "확인"]);
   assert.equal(byId(h, "btn-sheet-link-remove").hidden, true);
   assert.equal(byId(h, "btn-sheet-link-apply").textContent, "확인");

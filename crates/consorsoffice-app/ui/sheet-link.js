@@ -6,6 +6,7 @@
 
   const MAX_TIP_CHARS = 255;
   const MAX_LOCATION_CHARS = 255;
+  const MAX_FILE_TARGET_CHARS = 2048;
   const MAX_LINKS_PER_SHEET = 65530;
   // The control characters of a screen tip, except the line break.
   // A cell address of a file: letters then a row (the key of an entry; anything else could be `__proto__`).
@@ -14,8 +15,41 @@
 
   const quoteSheet = (sheet) => host.__CONSORSOFFICE_SHEET_UTILS__.quoteFormulaSheetName(sheet);
 
+  // A local new-document address (`file:///...`) as it is kept, or null when it is not a plain absolute local file
+  // URL (the rule of `file_link_target` in `sheet_links.rs`): no host, query, fragment or backslash, ASCII graphic
+  // characters or percent escapes only, no dot or encoded-separator segment, the scheme in lower case.
+  function fileTarget(raw) {
+    const text = raw.trim();
+    if (Array.from(text).length > MAX_FILE_TARGET_CHARS) return null;
+    if (!/^file:\/\/\//i.test(text)) return null;
+    const rest = text.slice(8);
+    if (rest === "" || rest.endsWith("/")) return null;
+    for (const segment of rest.split("/")) {
+      if (segment === "") return null;
+      let decoded = "";
+      for (let i = 0; i < segment.length; i += 1) {
+        const ch = segment[i];
+        if (ch === "%") {
+          const hex = segment.slice(i + 1, i + 3);
+          if (!/^[0-9A-Fa-f]{2}$/.test(hex)) return null;
+          const value = parseInt(hex, 16);
+          if (value === 0 || value < 0x20 || value === 0x7f || value === 0x2f || value === 0x5c) return null;
+          decoded += String.fromCharCode(value);
+          i += 2;
+        } else {
+          const code = segment.charCodeAt(i);
+          if (code < 0x21 || code > 0x7e || ch === "?" || ch === "#" || ch === "\\") return null;
+          decoded += ch;
+        }
+      }
+      if (decoded === "." || decoded === "..") return null;
+    }
+    return "file:///" + rest;
+  }
+
   // The address as it is kept, or null when the policy refuses it: a plain web or mail address (the document
-  // editor's rule, `doc-link.js`), or `#` and an in-workbook location of at most 255 characters.
+  // editor's rule, `doc-link.js`), a plain local `file:///` target of a new document, or `#` and an in-workbook
+  // location of at most 255 characters.
   function normalizeTarget(raw) {
     if (typeof raw !== "string") return null;
     const text = raw.trim();
@@ -24,6 +58,7 @@
       const bad = location === "" || Array.from(location).length > MAX_LOCATION_CHARS || /[\u0000-\u001f\u007f-\u009f]/.test(location);
       return bad ? null : text;
     }
+    if (/^file:/i.test(text)) return fileTarget(text);
     return host.__CONSORSOFFICE_DOC_LINK__?.normalizeUrl(text) ?? null;
   }
 
@@ -42,6 +77,7 @@
 
   const of = (entry) => entry?.link ?? null;
   const isInternal = (target) => String(target ?? "").startsWith("#");
+  const isFileTarget = (target) => /^file:\/\//i.test(String(target ?? ""));
   const locationOf = (target) => String(target ?? "").slice(1);
 
   // `#Sheet1!B2` or `#'Sheet 2'!A1:B3` for a range on a sheet (1-based corners).
@@ -321,13 +357,16 @@
     MAX_TIP_CHARS,
     MAX_LOCATION_CHARS,
     MAX_LINKS_PER_SHEET,
+    MAX_FILE_TARGET_CHARS,
     normalizeTarget,
+    fileTarget,
     make,
     of,
     mayYieldHyperlink,
     isHyperlinkFormula,
     autoTarget,
     isInternal,
+    isFileTarget,
     locationOf,
     internalTarget,
     paint,

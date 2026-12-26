@@ -1,7 +1,8 @@
 //! Worksheet cell hyperlinks model and URI safety policy (PD-218).
 //!
 //! Follows ECMA-376 Part 1 §18.3.1.47/48 (`hyperlinks`/`hyperlink`), BIFF8 capacity bounds,
-//! and [`safe_link_target`] URL policy (HTTP/HTTPS, mailto, or `#`-prefixed workbook targets).
+//! and [`safe_link_target`] URL policy (HTTP/HTTPS, mailto, `#`-prefixed workbook targets, and a
+//! plain local `file:///` target under [`file_link_target`]).
 //! All link counts, target/tooltip lengths, scan area sizes, and document-wide byte budgets are
 //! bounded fail-closed against untrusted inputs.
 
@@ -45,7 +46,65 @@ const fn is_control(c: char) -> bool {
     c < ' ' || (c >= '\u{7f}' && c <= '\u{9f}')
 }
 
-/// Validates and normalizes `raw` against allowed URI schemes and `#Location` bounds.
+/// Maximum Unicode scalar characters for a local `file:` hyperlink target.
+pub const MAX_FILE_TARGET_CHARS: usize = 2048;
+
+/// A local file address (`file:///...`) as it is kept, or `None` when it is not a plain absolute
+/// local file URL: no host (share), query, fragment or backslash, at most
+/// [`MAX_FILE_TARGET_CHARS`] characters, ASCII graphic characters or valid percent escapes only,
+/// no control or space character, and no `.`/`..` or percent-encoded separator segment. The scheme
+/// is written in lower case, so the editor's rule and the stored value agree.
+pub fn file_link_target(raw: &str) -> Option<String> {
+    let text = raw.trim();
+    if text.chars().count() > MAX_FILE_TARGET_CHARS {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    if bytes.len() < 9 || !bytes[..8].eq_ignore_ascii_case(b"file:///") {
+        return None;
+    }
+    let rest = &text[8..];
+    if rest.ends_with('/') {
+        return None;
+    }
+    for segment in rest.split('/') {
+        if segment.is_empty() {
+            return None;
+        }
+        let mut decoded = Vec::with_capacity(segment.len());
+        let raw = segment.as_bytes();
+        let mut i = 0;
+        while i < raw.len() {
+            let byte = raw[i];
+            if byte == b'%' {
+                let hex = segment.get(i + 1..i + 3)?;
+                if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                let value = u8::from_str_radix(hex, 16).ok()?;
+                if value == 0 || value < 0x20 || value == 0x7f || value == b'/' || value == b'\\' {
+                    return None;
+                }
+                decoded.push(value);
+                i += 3;
+                continue;
+            }
+            if !(0x21..=0x7e).contains(&byte) || matches!(byte, b'?' | b'#' | b'\\') {
+                return None;
+            }
+            decoded.push(byte);
+            i += 1;
+        }
+        if decoded == b"." || decoded == b".." {
+            return None;
+        }
+    }
+    Some(format!("file:///{rest}"))
+}
+
+/// Validates and normalizes `raw` against allowed URI schemes and `#Location` bounds. A local
+/// `file:///` target of a new document is kept under [`file_link_target`]; opening one is the
+/// shell's decision (`new_document_link.rs`), never a write or read of a path from the page.
 pub fn link_target(raw: &str) -> Option<String> {
     let text = raw.trim();
     if let Some(location) = text.strip_prefix('#') {
@@ -60,6 +119,9 @@ pub fn link_target(raw: &str) -> Option<String> {
             }
         }
         return Some(text.to_string());
+    }
+    if text.len() >= 5 && text.as_bytes()[..5].eq_ignore_ascii_case(b"file:") {
+        return file_link_target(text);
     }
     safe_link_target(text).map(str::to_string)
 }
@@ -212,7 +274,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_policy_takes_web_mail_and_workbook_targets_only() {
+    fn the_policy_takes_web_mail_workbook_and_plain_local_file_targets_only() {
         for good in [
             "https://example.com/a?b=1",
             "  http://a.b  ",
@@ -220,15 +282,20 @@ mod tests {
             "#Sheet1!B2",
             "#'Sheet 2'!A1:B3",
             "#Total",
+            "file:///Users/me/New%20Workbook.xlsx",
+            "FILE:///C:/Users/me/My%20Book.xlsx",
         ] {
             assert!(link_target(good).is_some(), "{good}");
         }
+        assert_eq!(
+            link_target("  FILE:///C:/Users/me/My%20Book.xlsx ").as_deref(),
+            Some("file:///C:/Users/me/My%20Book.xlsx")
+        );
         for bad in [
             "",
             "#",
             "javascript:alert(1)",
             " JaVaScRiPt:alert(1)",
-            "file:///etc/passwd",
             "data:text/html,x",
             "vbscript:x",
             "ftp://a.b",
@@ -242,11 +309,33 @@ mod tests {
             "#A1\u{0}",
             "../other.xlsx",
             "\\\\server\\share",
+            "file://",
+            "file:///",
+            "file:///etc/passwd/",
+            "file://server/share/a.xlsx",
+            "file:///C:/Users/me/",
+            "file:///C:/a/../b.xlsx",
+            "file:///C:/a/./b.xlsx",
+            "file:///C:/a/%2e%2e/b.xlsx",
+            "file:///C:/a%2Fb.xlsx",
+            "file:///C:/a\\b.xlsx",
+            "file:///C:/a?b.xlsx",
+            "file:///C:/a#b.xlsx",
+            "file:///C:/a b.xlsx",
+            "file:///C:/a%20b.xlsx\u{0}",
+            "file:///C:/a%0Ab.xlsx",
+            "file:///C:/a%zz.xlsx",
+            "file:///C:/a\u{7}b.xlsx",
+            "file:///C:/가.xlsx",
         ] {
             assert_eq!(link_target(bad), None, "{bad:?}");
         }
         assert_eq!(
             link_target(&format!("https://a.b/{}", "x".repeat(2_048))),
+            None
+        );
+        assert_eq!(
+            link_target(&format!("file:///{}", "a".repeat(MAX_FILE_TARGET_CHARS))),
             None
         );
         assert_eq!(

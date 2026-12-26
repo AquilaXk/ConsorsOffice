@@ -249,7 +249,7 @@ fn addresses_the_policy_refuses_are_counted_and_dropped() {
     let mut records_in = Vec::new();
     for (row, url) in [
         (0u16, "javascript:alert(1)"),
-        (1, "file:///etc/passwd"),
+        (1, "file:///a/../b.xlsx"),
         (2, "data:text/html,x"),
         (3, "ftp://a.b/"),
         (4, "relative/path.xlsx"),

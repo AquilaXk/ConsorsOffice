@@ -217,7 +217,7 @@ mod tests {
     fn a_request_with_an_unsafe_address_a_long_tip_or_too_many_links_is_refused() {
         for bad in [
             r#"[{"ref":"A1","target":"javascript:alert(1)"}]"#,
-            r#"[{"ref":"A1","target":"file:///etc/passwd"}]"#,
+            r#"[{"ref":"A1","target":"file:///a/../b.xlsx"}]"#,
             r#"[{"ref":"A1","target":"data:text/html,x"}]"#,
             r#"[{"ref":"A1","target":""}]"#,
             r#"[{"ref":"A1"}]"#,

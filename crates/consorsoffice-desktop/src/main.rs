@@ -26,6 +26,7 @@ mod linux_signal;
 mod macos_language;
 mod mcp_client;
 mod mcp_register;
+mod new_document_link;
 mod open_feedback;
 mod open_link;
 mod os_recent;
@@ -606,6 +607,9 @@ fn main() {
             update_check::set_update_check,
             update_check::open_release_page,
             open_link::open_link,
+            new_document_link::pick_new_document_path,
+            new_document_link::create_new_document_link,
+            new_document_link::open_file_link,
             update_install::install_update,
             window_commands::open_document_window,
             window_commands::arrange_document_windows,
@@ -647,6 +651,7 @@ fn main() {
                 eprintln!("enterprise policy: {err}");
             }
             app.manage(shell_caller::ShellTokens::default());
+            app.manage(new_document_link::NewDocumentFolders::new());
             app.manage(if smoke_mode {
                 AppWindows::without_geometry(app_data_dir)
             } else {

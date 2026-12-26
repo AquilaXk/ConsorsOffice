@@ -3,10 +3,12 @@
 // The dialog is the reference editor's hyperlink dialog (표시할 텍스트, 연결 대상 with its tabs, 넣기 / 고치기) with the
 // targets of the Korean spreadsheet help: 웹 주소 and 현재 문서 (입력 > 하이퍼링크: 연결 대상 현재 문서 · 웹 주소 ·
 // 전자 우편 주소, 넣기), whose 시트 and 셀 참조 follow the help's 이 문서에 배치 (셀 참조, 정의된 이름). A mail address goes
-// in the 웹 주소 field, as in the document editor. A link cell opens on a click (the help: one click of the left button
-// follows the link, holding the button down selects the cell instead); a cell that is part of a larger selection or
-// clicked with a modifier only selects. Applying and removing are one undo step each and go through the cell writer, so
-// the protection of the sheet decides (the flag 하이퍼링크 삽입 and the lock of the cell). Ctrl+K opens the dialog (`ribbon-catalog.js` shortcut table).
+// in the 웹 주소 field, as in the document editor. A new document (새 문서 만들기, PD-1071) is created as an empty XLSX in a
+// folder the user picks in the shell and linked with its `file:///` address. A link cell opens on a click (the help: one
+// click of the left button follows the link, holding the button down selects the cell instead); a cell that is part of a
+// larger selection or clicked with a modifier only selects. Applying and removing are one undo step each and go through
+// the cell writer, so the protection of the sheet decides (the flag 하이퍼링크 삽입 and the lock of the cell). Ctrl+K
+// opens the dialog (`ribbon-catalog.js` shortcut table).
 (function (host) {
   "use strict";
 
@@ -20,9 +22,13 @@
     failed: "열지 못함",
     nothing: "넣을 칸 없음",
     filled: "채운 칸에는 넣을 수 없음",
+    newName: "새 문서 이름을 입력하세요",
+    create: "새 문서를 만들지 못했습니다",
   };
   // PD-1040: the email tab's 제목(U) field splits from and appends to a mailto target's subject query.
   const MAIL_UNSAFE_RE = /[\s\u007f-\u009f]/;
+  // PD-1071: the dialog's 최근 lists keep the last used mailto targets, browsed pages and local files.
+  const RECENT_LIMIT = 8;
 
   function encodeMailSubject(raw) {
     let out = "";
@@ -62,11 +68,73 @@
     const links = host.__CONSORSOFFICE_SHEET_LINK__;
     const names = host.__CONSORSOFFICE_SHEET_NAMES__;
     const byId = (id) => document.getElementById(id);
-    const state = { ref: "", sheet: "", entry: null, tab: "web" };
+    const state = { ref: "", sheet: "", entry: null, tab: "web", tip: "", newFolder: "" };
+    const RECENT = {
+      emails: { key: "consorsoffice.sheet.recentLinkEmails", accepts: (target) => /^mailto:/i.test(target) },
+      pages: { key: "consorsoffice.sheet.recentLinkPages", accepts: (target) => /^https?:\/\//i.test(target) },
+      files: { key: "consorsoffice.sheet.recentLinkFiles", accepts: (target) => links.isFileTarget(target) },
+    };
+    const sessionRecent = { emails: [], pages: [], files: [] };
 
     function say(text) {
       const fb = byId("status-command-feedback");
       if (fb) fb.textContent = text;
+    }
+
+    function recentKind(target) {
+      if (typeof target !== "string") return "";
+      if (/^mailto:/i.test(target)) return "emails";
+      if (links.isFileTarget(target)) return "files";
+      if (/^https?:\/\//i.test(target)) return "pages";
+      return "";
+    }
+
+    // A recent entry is a normalized target of its list's kind; anything else (and duplicates) is dropped.
+    function cleanRecent(kind, items) {
+      const rule = RECENT[kind];
+      if (!rule || !Array.isArray(items)) return [];
+      const out = [];
+      for (const item of items) {
+        if (typeof item !== "string") continue;
+        const kept = links.normalizeTarget(item.trim());
+        if (kept !== null && rule.accepts(kept) && !out.includes(kept)) out.push(kept);
+        if (out.length >= RECENT_LIMIT) break;
+      }
+      return out;
+    }
+
+    function readRecent(kind) {
+      const session = sessionRecent[kind];
+      try {
+        const storage = host.localStorage;
+        if (!storage) return session.slice();
+        const raw = storage.getItem(RECENT[kind].key);
+        return raw === null ? session.slice() : cleanRecent(kind, JSON.parse(raw));
+      } catch {
+        return session.slice();
+      }
+    }
+
+    function storeRecent(kind, next) {
+      sessionRecent[kind] = next;
+      try {
+        host.localStorage?.setItem(RECENT[kind].key, JSON.stringify(next));
+      } catch {
+        // 저장소가 막히면 이번 창에서만 기억한다.
+      }
+      return next;
+    }
+
+    function rememberRecent(target) {
+      const kind = recentKind(target);
+      if (!kind) return;
+      const clean = cleanRecent(kind, [target])[0];
+      if (!clean) return;
+      storeRecent(kind, [clean, ...readRecent(kind).filter((item) => item !== clean)].slice(0, RECENT_LIMIT));
+    }
+
+    function forgetRecent(kind, target) {
+      return storeRecent(kind, readRecent(kind).filter((item) => item !== target));
     }
 
     const sheetKeys = () => Object.keys(sheetDataStore);
@@ -97,13 +165,20 @@
     }
 
     // Opens an address in the system's browser or mail program through the shell's own command, which applies the
-    // same policy again; outside the shell (the preview server) the page opens it.
+    // same policy again; a local `file:` link of a new document opens in its own document window through the shell.
+    // Outside the shell (the preview server) the page opens a web or mail address and has no opener for a local file.
     async function openExternal(target) {
       const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
       if (bridge?.isAvailable?.()) {
-        await bridge.openLink(target);
+        if (links.isFileTarget(target)) {
+          if (typeof bridge.openFileLink !== "function") return false;
+          await bridge.openFileLink(target);
+        } else {
+          await bridge.openLink(target);
+        }
         return true;
       }
+      if (links.isFileTarget(target)) return false;
       return Boolean(host.open?.(target, "_blank", "noopener,noreferrer"));
     }
 
@@ -116,7 +191,8 @@
       }
       try {
         const done = links.isInternal(target) ? await followInternal(target, sheet) : await openExternal(target);
-        if (!done) say(links.isInternal(target) ? MESSAGES.missing : MESSAGES.failed);
+        if (done) rememberRecent(target);
+        else say(links.isInternal(target) ? MESSAGES.missing : MESSAGES.failed);
         return done;
       } catch {
         say(MESSAGES.failed);
@@ -192,9 +268,15 @@
     // ---- the dialog ----------------------------------------------------------------------------------------
 
     // Every tab has its own 표시할 텍스트 field in the reference; they hold the same text.
-    const labelInputs = () => ["sheet-link-text", "sheet-link-current-label", "sheet-link-email-label"].map(byId).filter(Boolean);
+    const labelInputs = () => ["sheet-link-text", "sheet-link-current-label", "sheet-link-new-label", "sheet-link-email-label"].map(byId).filter(Boolean);
     const activeLabel = () =>
-      state.tab === "doc" ? byId("sheet-link-current-label") : state.tab === "email" ? byId("sheet-link-email-label") : byId("sheet-link-text");
+      state.tab === "doc"
+        ? byId("sheet-link-current-label")
+        : state.tab === "new"
+          ? byId("sheet-link-new-label")
+          : state.tab === "email"
+            ? byId("sheet-link-email-label")
+            : byId("sheet-link-text");
     function setLabels(value, disabled) {
       for (const el of labelInputs()) {
         el.value = value;
@@ -210,17 +292,25 @@
     function refreshButtons() {
       const address = kit.val("sheet-link-address");
       const email = kit.val("sheet-link-email-address");
+      const newName = kit.val("sheet-link-new-name");
       const apply = byId("btn-sheet-link-apply");
       const preview = byId("btn-sheet-link-preview");
-      const value = state.tab === "doc" ? kit.val("sheet-link-ref") : state.tab === "email" ? email : address;
+      const value =
+        state.tab === "doc"
+          ? kit.val("sheet-link-ref")
+          : state.tab === "new"
+            ? newName
+            : state.tab === "email"
+              ? email
+              : address;
       if (apply) apply.disabled = value.trim() === "";
       const target = links.normalizeTarget(email || address);
-      if (preview) preview.disabled = state.tab !== "web" || target === null || links.isInternal(target);
+      if (preview) preview.disabled = state.tab !== "web" || target === null || links.isInternal(target) || links.isFileTarget(target);
     }
 
     function showTab(tab) {
-      state.tab = tab === "doc" || tab === "email" ? tab : "web";
-      for (const name of ["web", "doc", "email"]) {
+      state.tab = tab === "doc" || tab === "new" || tab === "email" ? tab : "web";
+      for (const name of ["web", "doc", "new", "email"]) {
         const on = name === state.tab;
         const button = byId("sheet-link-tab-" + name);
         button?.classList.toggle("active", on);
@@ -261,6 +351,98 @@
       );
     }
 
+    // The recent lists: the stored targets of each kind, newest first.
+    const RECENT_LISTS = [
+      ["sheet-link-email-recent", "emails"],
+      ["sheet-link-web-pages", "pages"],
+      ["sheet-link-web-files", "files"],
+    ];
+
+    function fillRecent() {
+      for (const [id, kind] of RECENT_LISTS) {
+        const list = byId(id);
+        if (!list) continue;
+        list.replaceChildren(
+          ...readRecent(kind).map((target) => {
+            const li = document.createElement("li");
+            li.setAttribute("role", "option");
+            li.setAttribute("aria-selected", "false");
+            li.dataset.value = target;
+            li.textContent = target;
+            return li;
+          })
+        );
+      }
+    }
+
+    function optionsOf(list) {
+      return Array.from(list?.children || []).filter((item) => item.nodeType === 1);
+    }
+
+    function selectOption(list, chosen) {
+      for (const item of list.children) item.setAttribute("aria-selected", item === chosen ? "true" : "false");
+    }
+
+    // Arrow keys, Home/End, Enter/Space and Delete/Backspace of a listbox: the selection follows the keyboard and a chosen
+    // option fills the dialog's fields at once; a recent list also forgets its selected entry on Delete or Backspace.
+    function bindListKeys(list, { pick, remove }) {
+      if (!list) return;
+      list.addEventListener("keydown", (ev) => {
+        const items = optionsOf(list);
+        if (items.length === 0) return;
+        const key = ev.key;
+        if (key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End") {
+          const at = items.findIndex((item) => item.getAttribute("aria-selected") === "true");
+          const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+          const index = key === "Home" ? 0 : key === "End" ? items.length - 1 : at < 0 ? (step > 0 ? 0 : items.length - 1) : Math.min(items.length - 1, Math.max(0, at + step));
+          ev.preventDefault?.();
+          selectOption(list, items[index]);
+          items[index].focus?.();
+          pick?.(items[index]);
+          return;
+        }
+        if (key === "Enter" || key === " ") {
+          const current = items.find((item) => item.getAttribute("aria-selected") === "true");
+          if (!current) return;
+          ev.preventDefault?.();
+          pick?.(current);
+          return;
+        }
+        if ((key === "Delete" || key === "Backspace") && remove) {
+          const current = items.find((item) => item.getAttribute("aria-selected") === "true");
+          if (!current) return;
+          ev.preventDefault?.();
+          remove(current);
+        }
+      });
+    }
+
+    function removeRecentOption(list, kind, li) {
+      const items = optionsOf(list);
+      const at = items.indexOf(li);
+      forgetRecent(kind, li.dataset.value);
+      fillRecent();
+      const left = optionsOf(list);
+      if (left.length === 0) return;
+      const next = left[Math.min(Math.max(at, 0), left.length - 1)];
+      selectOption(list, next);
+      next.focus?.();
+    }
+
+    // 화면 설명(P)…: the small dialog that edits the link's screen tip (255 characters at most).
+    function openTip() {
+      void kit.modal("sheet-link-tip-dialog", "btn-sheet-link-tip-ok", () => kit.val("sheet-link-tip-text"), null, () => {
+        const input = byId("sheet-link-tip-text");
+        if (!input) return;
+        input.value = state.tip;
+        input.focus?.();
+        input.select?.();
+      }).then((value) => {
+        if (value === null || value === undefined) return;
+        state.tip = String(value);
+      });
+    }
+
     // The 현재 문서 fields for an in-workbook location: the sheet and what follows it (a cell reference or a name).
     function splitLocation(location, own) {
       const at = names.parseRange(location);
@@ -296,10 +478,19 @@
       const mail = Boolean(link && !internal && /^mailto:/i.test(link.target));
       const mailParts = mail ? splitMailto(link.target) : { address: "", subject: "" };
       const place = internal ? splitLocation(links.locationOf(link.target), sheet) : { sheet, ref: "" };
+      state.tip = link?.tip ?? "";
+      state.newFolder = "";
       setLabels(entry ? String(entry.value || "") : "", Boolean(entry?.formula));
+      fillRecent();
       kit.setVal("sheet-link-address", link && !internal && !mail ? link.target : "");
       kit.setVal("sheet-link-email-address", mailParts.address);
       kit.setVal("sheet-link-email-subject", mailParts.subject);
+      kit.setVal("sheet-link-new-name", "");
+      kit.setVal("sheet-link-new-path", "");
+      const editLater = byId("sheet-link-new-edit-later");
+      const editNow = byId("sheet-link-new-edit-now");
+      if (editLater) editLater.checked = true;
+      if (editNow) editNow.checked = false;
       fillSheets(place.sheet);
       kit.setVal("sheet-link-ref", place.ref);
       showTab(internal ? "doc" : mail ? "email" : "web");
@@ -349,22 +540,124 @@
       return kept;
     }
 
-    function textOf(target) {
+    function textOf(target, fallbackText) {
       const typed = activeLabel()?.value ?? "";
       if (typed !== "" || state.entry?.formula) return typed;
+      if (typeof fallbackText === "string" && fallbackText !== "") return fallbackText;
       return links.isInternal(target) ? links.locationOf(target) : target;
     }
 
+    // 새 문서 만들기: shows the folder dialog when no folder is chosen yet (or when the name changed, so the path
+    // shown matches the file), then asks the shell to create the empty XLSX there. Returns `{ target, name }` or
+    // null with the reason on the status line.
+    async function newDocumentTarget() {
+      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      if (!bridge?.isAvailable?.() || typeof bridge.createNewDocumentLink !== "function") {
+        kit.note("sheet-link-status", MESSAGES.create);
+        return null;
+      }
+      let name = String(kit.val("sheet-link-new-name") ?? "").trim();
+      if (name === "") {
+        kit.note("sheet-link-status", MESSAGES.newName);
+        return null;
+      }
+      if (state.newFolder === "") {
+        if (typeof bridge.pickNewDocumentPath !== "function") {
+          kit.note("sheet-link-status", MESSAGES.create);
+          return null;
+        }
+        let picked;
+        try {
+          picked = await bridge.pickNewDocumentPath(name);
+        } catch {
+          picked = null;
+        }
+        if (!picked || picked.status === "cancelled") return null;
+        if (picked.status !== "chosen" || typeof picked.folder !== "string") {
+          kit.note("sheet-link-status", MESSAGES.create);
+          return null;
+        }
+        state.newFolder = picked.folder;
+        kit.setVal("sheet-link-new-path", picked.folder);
+        if (typeof picked.name === "string" && picked.name !== "") {
+          name = picked.name;
+          kit.setVal("sheet-link-new-name", name);
+        }
+      }
+      const editNow = byId("sheet-link-new-edit-now")?.checked === true;
+      let created;
+      try {
+        created = await bridge.createNewDocumentLink(name, editNow);
+      } catch {
+        created = null;
+      }
+      if (!created || created.status !== "created" || typeof created.target !== "string") {
+        kit.note("sheet-link-status", MESSAGES.create);
+        return null;
+      }
+      state.newFolder = "";
+      const kept = links.normalizeTarget(created.target);
+      if (kept === null || !links.isFileTarget(kept)) {
+        kit.note("sheet-link-status", MESSAGES.address);
+        return null;
+      }
+      return { target: kept, name: typeof created.name === "string" && created.name !== "" ? created.name : name };
+    }
+
+    // 변경…: shows the folder dialog and keeps the chosen folder for the next 확인. A cancelled dialog leaves the
+    // previous choice; the name shown with the chosen extension replaces the name box.
+    async function pickNewDocumentFolder() {
+      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      if (!bridge?.isAvailable?.() || typeof bridge.pickNewDocumentPath !== "function") {
+        kit.note("sheet-link-status", MESSAGES.create);
+        return false;
+      }
+      const name = String(kit.val("sheet-link-new-name") ?? "").trim();
+      let picked;
+      try {
+        picked = await bridge.pickNewDocumentPath(name);
+      } catch {
+        picked = null;
+      }
+      if (!picked || picked.status === "cancelled") return false;
+      if (picked.status !== "chosen" || typeof picked.folder !== "string") {
+        kit.note("sheet-link-status", MESSAGES.create);
+        return false;
+      }
+      state.newFolder = picked.folder;
+      kit.setVal("sheet-link-new-path", picked.folder);
+      if (typeof picked.name === "string" && picked.name !== "") kit.setVal("sheet-link-new-name", picked.name);
+      kit.note("sheet-link-status", "");
+      refreshButtons();
+      return true;
+    }
+
     async function apply() {
-      const target = chosenTarget();
-      if (target === null) return false;
-      const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
-      if (guard && !guard.guardAction(state.sheet, "insertHyperlinks")) return false;
-      const link = links.make(target, state.entry?.link?.tip);
+      let target;
+      let fallbackText = null;
+      if (state.tab === "new") {
+        const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+        if (guard && !guard.guardAction(state.sheet, "insertHyperlinks")) return false;
+        const made = await newDocumentTarget();
+        if (made === null) return false;
+        target = made.target;
+        fallbackText = made.name;
+      } else {
+        target = chosenTarget();
+        if (target === null) return false;
+        const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+        if (guard && !guard.guardAction(state.sheet, "insertHyperlinks")) return false;
+      }
+      const link = links.make(target, state.tip);
+      if (!link) {
+        kit.note("sheet-link-status", MESSAGES.address);
+        return false;
+      }
       const formula = state.entry?.formula || "";
-      const value = formula ? state.entry.value || "" : textOf(target);
+      const value = formula ? state.entry.value || "" : textOf(target, fallbackText);
       kit.closeDialog("sheet-link-dialog");
       const done = await applyCellEdits([{ ref: state.ref, value, formula, link }], state.entry?.link ? "하이퍼링크 고침" : "하이퍼링크");
+      if (done) rememberRecent(target);
       focusAnchor();
       return done;
     }
@@ -390,25 +683,54 @@
       const bindDialog = () => {
         byId("btn-sheet-link-apply")?.addEventListener("click", () => void apply());
         byId("btn-sheet-link-remove")?.addEventListener("click", () => void remove());
-        for (const tab of ["web", "doc", "email"]) byId("sheet-link-tab-" + tab)?.addEventListener("click", () => showTab(tab));
+        for (const tab of ["web", "doc", "new", "email"]) byId("sheet-link-tab-" + tab)?.addEventListener("click", () => showTab(tab));
         byId("btn-sheet-link-preview")?.addEventListener("click", () => {
           const target = links.normalizeTarget(kit.val("sheet-link-address"));
-          if (target !== null && !links.isInternal(target)) void follow({ target }, state.sheet);
+          if (target !== null && !links.isInternal(target) && !links.isFileTarget(target)) void follow({ target }, state.sheet);
         });
-        byId("sheet-link-list")?.addEventListener("click", (ev) => {
-          const li = ev.target?.closest?.("li[data-kind]");
-          if (!li) return;
+        byId("btn-sheet-link-new-change")?.addEventListener("click", () => void pickNewDocumentFolder());
+        const docList = byId("sheet-link-list");
+        const pickDoc = (li) => {
           if (li.dataset.kind === "sheet") {
             kit.setSelect("sheet-link-sheet", li.dataset.value);
-            for (const item of byId("sheet-link-list").children) item.setAttribute("aria-selected", item === li ? "true" : "false");
+            selectOption(docList, li);
           } else {
             kit.setVal("sheet-link-ref", li.dataset.value);
           }
           refreshButtons();
+        };
+        docList?.addEventListener("click", (ev) => {
+          const li = ev.target?.closest?.("li[data-kind]");
+          if (li) pickDoc(li);
         });
-        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address", "sheet-link-email-subject"]) byId(id)?.addEventListener("input", refreshButtons);
+        bindListKeys(docList, { pick: pickDoc });
+        for (const id of ["btn-sheet-link-tip-web", "btn-sheet-link-tip-doc", "btn-sheet-link-tip-new", "btn-sheet-link-tip-email"]) byId(id)?.addEventListener("click", openTip);
+        const pickRecent = (list, kind, li) => {
+          if (kind === "emails") {
+            const parts = splitMailto(li.dataset.value);
+            kit.setVal("sheet-link-email-address", parts.address);
+            kit.setVal("sheet-link-email-subject", parts.subject);
+          } else {
+            kit.setVal("sheet-link-address", li.dataset.value);
+          }
+          selectOption(list, li);
+          refreshButtons();
+        };
+        for (const [id, kind] of RECENT_LISTS) {
+          const list = byId(id);
+          if (!list) continue;
+          list.addEventListener("click", (ev) => {
+            const li = ev.target?.closest?.("li[data-value]");
+            if (li) pickRecent(list, kind, li);
+          });
+          bindListKeys(list, {
+            pick: (li) => pickRecent(list, kind, li),
+            remove: (li) => removeRecentOption(list, kind, li),
+          });
+        }
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-new-name", "sheet-link-email-address", "sheet-link-email-subject"]) byId(id)?.addEventListener("input", refreshButtons);
         for (const el of labelInputs()) el.addEventListener("input", () => syncLabels(el));
-        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address", "sheet-link-email-subject", "sheet-link-text", "sheet-link-current-label", "sheet-link-email-label"]) {
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-new-name", "sheet-link-email-address", "sheet-link-email-subject", "sheet-link-text", "sheet-link-current-label", "sheet-link-new-label", "sheet-link-email-label"]) {
           byId(id)?.addEventListener("keydown", (ev) => {
             if (ev.key !== "Enter") return;
             ev.preventDefault();

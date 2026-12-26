@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Document windows (the start window and every document window) may only call the engine IPC dispatcher, the save-file command and the narrowly scoped window commands. None of them takes or returns a file system path. No core, shell, file-system, HTTP, dialog, or updater-plugin permissions are exposed to the WebView (the signed update runs in Rust; install_update takes no argument), and the embedded editor frame is granted nothing.",
+  "description": "Document windows (the start window and every document window) may only call the engine IPC dispatcher, the save-file command and the narrowly scoped window commands. Only the new-document link commands return the folder the user picked for a new document and the `file:` address of the file just created there; no other command takes or returns a file system path. No core, shell, file-system, HTTP, dialog, or updater-plugin permissions are exposed to the WebView (the signed update runs in Rust; install_update takes no argument), and the embedded editor frame is granted nothing.",
   "local": true,
   "windows": ["main", "doc-*"],
   "permissions": [
@@ -22,6 +22,9 @@
     "allow-set-update-check",
     "allow-open-release-page",
     "allow-open-link",
+    "allow-pick-new-document-path",
+    "allow-create-new-document-link",
+    "allow-open-file-link",
     "allow-install-update",
     "allow-open-document-window",
     "allow-arrange-document-windows",

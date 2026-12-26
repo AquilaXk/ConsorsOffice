@@ -12,7 +12,7 @@
 
 ### Rust 실행 파일
 
-Rust 실행 파일의 로그·CLI 출력 지점은 32개 파일이다.
+Rust 실행 파일의 로그·CLI 출력 지점은 33개 파일이다.
 
 | 파일 | 채널 |
 | :--- | :--- |
@@ -27,6 +27,7 @@ Rust 실행 파일의 로그·CLI 출력 지점은 32개 파일이다.
 | `crates/consorsoffice-desktop/src/main.rs` | stdout(`--version`), stderr(시작 초기화 오류) |
 | `crates/consorsoffice-desktop/src/mcp_register.rs` | stderr |
 | `crates/consorsoffice-desktop/src/menu_state.rs` | stderr |
+| `crates/consorsoffice-desktop/src/new_document_link.rs` | stderr |
 | `crates/consorsoffice-desktop/src/open_feedback.rs` | stderr |
 | `crates/consorsoffice-desktop/src/page_screenshot.rs` | stdout(진단 CLI JSON), stderr(진단 CLI 오류) |
 | `crates/consorsoffice-desktop/src/pdf_edit_engine.rs` | stderr |
@@ -49,7 +50,7 @@ Rust 실행 파일의 로그·CLI 출력 지점은 32개 파일이다.
 | `crates/consorsoffice-desktop/src/user_templates.rs` | stderr |
 | `crates/consorsoffice-desktop/src/window_commands.rs` | stderr |
 
-stderr 접두사는 `save:`, `open:`, `confirm:`, `doc hwp:`, `doc pdf:`, `fonts:`, `pdf edit:`, `pdf export:`, `recovery:`, `user_templates:`, `single_instance:`, `update check:`, `update install:`, `update download:`, `print_webview:`, `session_end:`, `[menu]`, `recent:`, `window:`, `enterprise policy:`, `copilot-prefs:`, `error:`, `MCP server error:`, `Self-test failed:`, `Inspect error:`, `Bootstrap error:`, `Failed to bind`, `error: port`처럼 어느 영역의 출력인지 드러내는 문자열로 시작한다.
+stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `doc pdf:`, `fonts:`, `pdf edit:`, `pdf export:`, `recovery:`, `user_templates:`, `single_instance:`, `update check:`, `update install:`, `update download:`, `print_webview:`, `session_end:`, `[menu]`, `recent:`, `window:`, `enterprise policy:`, `copilot-prefs:`, `error:`, `MCP server error:`, `Self-test failed:`, `Inspect error:`, `Bootstrap error:`, `Failed to bind`, `error: port`처럼 어느 영역의 출력인지 드러내는 문자열로 시작한다.
 
 ### 한글 편집기 프레임
 

@@ -1808,6 +1808,8 @@
 #sheet-page-dialog .sheet-hf-group .dialog-select { width: 100%; flex: none; min-width: 0; }
 #sheet-page-dialog .sheet-hf-actions { justify-content: center; gap: var(--space-4); margin-bottom: var(--space-3); }
 #sheet-page-dialog .sheet-hf-switches { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1); }
+#sheet-page-dialog .sheet-hf-variant { margin-top: var(--space-3); }
+#sheet-page-dialog .sheet-hf-variant[hidden] { display: none; }
 #sheet-page-dialog .sheet-page-print-options { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; }
 #sheet-page-dialog .sheet-page-print-checks { display: flex; flex-direction: column; gap: var(--space-3); }
 #sheet-page-dialog .sheet-page-print-selects { display: flex; flex-direction: column; gap: var(--space-3); justify-self: end; }
@@ -1823,6 +1825,8 @@
 #sheet-page-dialog .sheet-page-actions { justify-content: center; gap: var(--space-4); margin-bottom: var(--space-3); flex-shrink: 0; }
 #sheet-hf-edit-dialog { width: min(var(--sheet-hf-edit-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #sheet-hf-edit-dialog .sheet-hf-edit-body { padding: var(--space-5) var(--space-6) var(--space-3); }
+#sheet-hf-edit-dialog .sheet-hf-edit-tabs { justify-content: center; margin-bottom: var(--space-3); }
+#sheet-hf-edit-dialog .sheet-hf-edit-tabs:empty { display: none; }
 #sheet-hf-edit-dialog .sheet-hf-toolbar { justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 #sheet-hf-edit-dialog .sheet-hf-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 #sheet-hf-edit-dialog .sheet-hf-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--label-control-gap-above); min-width: 0; }
@@ -1833,6 +1837,10 @@
 #sheet-hf-edit-dialog .sheet-hf-picture-preview { max-width: 96px; max-height: 48px; object-fit: contain; border: 1px solid var(--color-border-input); background: var(--ui-surface); }
 #sheet-hf-picture-dialog .dialog-row { gap: var(--space-2); }
 #sheet-hf-picture-dialog .dialog-input { width: 72px; }
+#sheet-hf-text-format-dialog .dialog-row { gap: var(--label-control-gap); margin-bottom: var(--space-3); }
+#sheet-hf-text-format-dialog .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
+#sheet-hf-text-format-dialog .dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
+#sheet-hf-text-format-dialog .dialog-status-row:has(> :empty) { display: none; }
 
 /* The name box in the formula bar: the address field with the combo's arrow cell and the in-cell list's menu (PD-214). */
 .sheet-name-box { position: relative; display: inline-flex; align-items: stretch; box-sizing: border-box; height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border-input); border-radius: var(--control-radius); overflow: hidden; background: var(--ui-surface); }

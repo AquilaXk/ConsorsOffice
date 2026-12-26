@@ -750,6 +750,16 @@ pub(crate) fn read_sheet_drawings(
     Ok((charts_rejected, images_rejected, shapes_rejected))
 }
 
+/// `o:blacklevel` is a fixed-point fraction of the brightness range (`1f` = 1/65536, `0` = unchanged, negative darkens).
+fn parse_vml_brightness(value: &str) -> Option<i16> {
+    let fixed = value.trim().strip_suffix('f')?;
+    let raw: f64 = fixed.parse().ok()?;
+    if !raw.is_finite() {
+        return None;
+    }
+    Some((raw / 65_536.0 * 200.0).round().clamp(-100.0, 100.0) as i16)
+}
+
 fn parse_vml_pt(style: &str, key: &str) -> Option<f64> {
     let at = style.find(key)?;
     let rest = style[at + key.len()..].trim_start();
@@ -804,6 +814,7 @@ pub(crate) fn read_sheet_header_footer_picture(
     let mut image_rid: Option<String> = None;
     let mut width_pt: Option<f64> = None;
     let mut height_pt: Option<f64> = None;
+    let mut brightness: i16 = 0;
     while let Some(ev) = vml_reader.next_event()? {
         let XmlEvent::Start { name, attrs } = ev else {
             continue;
@@ -820,8 +831,12 @@ pub(crate) fn read_sheet_header_footer_picture(
             }
             "imagedata" => {
                 for (k, v) in attrs.iter_raw() {
-                    if k.rsplit(':').next() == Some("relid") {
-                        image_rid = Some(unescape_cow(v).into_owned());
+                    match k.rsplit(':').next() {
+                        Some("relid") => image_rid = Some(unescape_cow(v).into_owned()),
+                        Some("blacklevel") => {
+                            brightness = parse_vml_brightness(&unescape_cow(v)).unwrap_or(0)
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -854,13 +869,7 @@ pub(crate) fn read_sheet_header_footer_picture(
         let _ = image.set_display_emu((w * 12_700.0).round() as u64, (h * 12_700.0).round() as u64);
     }
     budget.image_bytes = budget.image_bytes.saturating_add(image.bytes().len());
-    Ok((
-        Some(HeaderFooterPicture {
-            image,
-            brightness: 0,
-        }),
-        0,
-    ))
+    Ok((Some(HeaderFooterPicture { image, brightness }), 0))
 }
 
 /// Reads worksheet tiled background picture (`ECMA-376 §18.3.1.67 <picture r:id="..."/>`),

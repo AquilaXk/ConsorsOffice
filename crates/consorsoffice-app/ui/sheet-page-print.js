@@ -72,7 +72,111 @@
 
   const paperOf = (page, core) => core.paperMm(page);
 
-  const HF_TOKEN_RE = /&&|&\[[^\]]+\]|&[PNTDZFG]/g;
+  const hfTokenValue = (token, ctx) => {
+    if (token === "&&") return "&";
+    if (token === "&[페이지]" || token === "&P") return String(ctx.page);
+    if (token === "&[전체 페이지 수]" || token === "&N") return String(ctx.total);
+    if (token === "&[날짜]" || token === "&D") return ctx.date;
+    if (token === "&[시간]" || token === "&T") return ctx.time;
+    if (token === "&[파일]" || token === "&F") return ctx.file;
+    if (token === "&[경로]" || token === "&Z") return ctx.path;
+    if (token === "&[탭]" || token === "&A") return ctx.sheet;
+    if (token === "&[그림]" || token === "&G") return "";
+    return token;
+  };
+  const hfReadFormatCode = (text, at) => {
+    const rest = text.slice(at);
+    if (rest.startsWith("&&")) return null;
+    if (rest.startsWith('&"')) {
+      const close = rest.indexOf('"', 2);
+      if (close < 0) return null;
+      const spec = rest.slice(2, close);
+      const comma = spec.lastIndexOf(",");
+      const font = (comma >= 0 ? spec.slice(0, comma) : spec).trim();
+      const style = comma >= 0 ? spec.slice(comma + 1).trim() : "";
+      let next = close + 1;
+      let size;
+      const after = rest.slice(next);
+      const m = /^&(\d{1,3})/.exec(after);
+      if (m) {
+        size = Number(m[1]);
+        next += m[0].length;
+      }
+      return { next, font, style, size };
+    }
+    const m = /^&(\d{1,3})/.exec(rest);
+    return m ? { next: m[0].length, size: Number(m[1]) } : null;
+  };
+  const hfApplyFormat = (state, fmt) => {
+    if (fmt.font !== undefined) {
+      state.font = fmt.font;
+      state.bold = /bold|굵게/i.test(fmt.style || "");
+      state.italic = /italic|기울임/i.test(fmt.style || "");
+    }
+    if (fmt.size !== undefined) state.size = fmt.size;
+  };
+  function hfParseRuns(raw, ctx) {
+    const text = String(raw ?? "");
+    const runs = [];
+    const state = { font: "", bold: false, italic: false, size: 0 };
+    let current = { ...state };
+    let buf = "";
+    const flush = () => {
+      if (buf !== "") runs.push({ text: buf, ...current });
+      buf = "";
+    };
+    let at = 0;
+    while (at < text.length) {
+      const rest = text.slice(at);
+      if (rest.startsWith("&&")) {
+        buf += "&";
+        at += 2;
+        continue;
+      }
+      if (rest.startsWith("&[")) {
+        const close = rest.indexOf("]");
+        if (close > 0) {
+          const token = rest.slice(0, close + 1);
+          if (token === "&[그림]") {
+            flush();
+            runs.push({ picture: true });
+          } else {
+            buf += hfTokenValue(token, ctx);
+          }
+          at += token.length;
+          continue;
+        }
+      }
+      if (/^&[PNTDZFG]/.test(rest)) {
+        const token = rest.slice(0, 2);
+        if (token === "&G") {
+          flush();
+          runs.push({ picture: true });
+        } else {
+          buf += hfTokenValue(token, ctx);
+        }
+        at += 2;
+        continue;
+      }
+      const fmt = hfReadFormatCode(text, at);
+      if (fmt) {
+        flush();
+        hfApplyFormat(state, fmt);
+        current = { ...state };
+        at += fmt.next;
+        continue;
+      }
+      buf += rest[0];
+      at += 1;
+    }
+    flush();
+    return runs;
+  }
+  function hfExpandText(raw, ctx) {
+    return hfParseRuns(raw, ctx)
+      .map((run) => (run.picture ? "" : run.text))
+      .join("");
+  }
   const hfPresetText = (preset) => {
     if (preset === "page") return { left: "", center: "&[페이지]", right: "" };
     if (preset === "pageTotal") return { left: "", center: "&[페이지] / &[전체 페이지 수]", right: "" };
@@ -92,22 +196,19 @@
     const out = { left: String(sides.left ?? ""), center: String(sides.center ?? ""), right: String(sides.right ?? "") };
     return ["left", "center", "right"].some((k) => out[k] !== "") ? out : null;
   }
-  function hfExpandText(raw, ctx) {
-    return String(raw ?? "").replace(HF_TOKEN_RE, (token) => {
-      if (token === "&&") return "&";
-      if (token === "&[페이지]" || token === "&P") return String(ctx.page);
-      if (token === "&[전체 페이지 수]" || token === "&N") return String(ctx.total);
-      if (token === "&[날짜]" || token === "&D") return ctx.date;
-      if (token === "&[시간]" || token === "&T") return ctx.time;
-      if (token === "&[파일]" || token === "&F") return ctx.file;
-      if (token === "&[경로]" || token === "&Z") return ctx.path;
-      if (token === "&[탭]" || token === "&A") return ctx.sheet;
-      if (token === "&[그림]" || token === "&G") return "";
-      return token;
-    });
-  }
-  function hfIsPictureToken(text) {
-    return /&\[그림\]|&G/.test(String(text ?? ""));
+  function hfPictureImage(document, picture) {
+    if (!picture?.data) return null;
+    const img = document.createElement("img");
+    img.className = "eo-print-hf-picture";
+    img.src = "data:" + (picture.mime || "image/png") + ";base64," + picture.data;
+    img.alt = "";
+    const w = Math.max(1, Number(picture.widthPx) || 64);
+    const h = Math.max(1, Number(picture.heightPx) || 32);
+    img.style.width = px(w);
+    img.style.height = px(h);
+    const bright = Number(picture.brightness) || 0;
+    if (bright) img.style.filter = "brightness(" + (1 + bright / 100).toFixed(2) + ")";
+    return img;
   }
   function appendHeaderFooter(el, page, ctx, margin) {
     const hf = page?.headerFooter;
@@ -118,34 +219,47 @@
     const align = hf.alignWithMargins !== false;
     const leftInset = align ? margin.left : 0;
     const rightInset = align ? margin.right : 0;
-    const fontPt = 9 * (hf.scaleWithDoc === false ? 1 : Math.max(0.1, Math.min(1, ctx.scale || 1)));
+    const factor = hf.scaleWithDoc === false ? 1 : Math.max(0.1, Math.min(1, ctx.scale || 1));
+    const fontPt = 9 * factor;
+    const keys = { header: "header", footer: "footer" };
+    if (hf.firstPageDifferent && ctx.first) {
+      keys.header = "firstHeader";
+      keys.footer = "firstFooter";
+    } else if (hf.oddEvenDifferent) {
+      const even = Number(ctx.page) % 2 === 0;
+      keys.header = even ? "evenHeader" : "header";
+      keys.footer = even ? "evenFooter" : "footer";
+    }
+    const document = el.ownerDocument;
     for (const which of ["header", "footer"]) {
-      const sides = hfSidesOf(page, which);
+      const sides = hfSidesOf(page, keys[which]);
       if (!sides) continue;
-      const box = el.ownerDocument.createElement("div");
+      const box = document.createElement("div");
       box.className = "eo-print-hf eo-print-hf-" + which;
       box.style.left = mm(leftInset) + "mm";
       box.style.right = mm(rightInset) + "mm";
       box.style[which === "header" ? "top" : "bottom"] = mm(which === "header" ? headerDist : footerDist) + "mm";
       box.style.fontSize = fontPt.toFixed(2) + "pt";
       for (const side of ["left", "center", "right"]) {
-        const span = el.ownerDocument.createElement("span");
-        const text = sides[side];
-        if (hfIsPictureToken(text) && hf.picture?.data) {
-          span.appendChild(el.ownerDocument.createTextNode(hfExpandText(text, ctx)));
-          const img = el.ownerDocument.createElement("img");
-          img.className = "eo-print-hf-picture";
-          img.src = "data:" + (hf.picture.mime || "image/png") + ";base64," + hf.picture.data;
-          img.alt = "";
-          const w = Math.max(1, Number(hf.picture.widthPx) || 64);
-          const h = Math.max(1, Number(hf.picture.heightPx) || 32);
-          img.style.width = px(w);
-          img.style.height = px(h);
-          const bright = Number(hf.picture.brightness) || 0;
-          if (bright) img.style.filter = "brightness(" + (1 + bright / 100).toFixed(2) + ")";
-          span.appendChild(img);
-        } else {
-          span.textContent = hfExpandText(text, ctx);
+        const span = document.createElement("span");
+        for (const run of hfParseRuns(sides[side], ctx)) {
+          if (run.picture) {
+            const img = hfPictureImage(document, hf.picture);
+            if (img) span.appendChild(img);
+            continue;
+          }
+          const styled = Boolean(run.font || run.bold || run.italic || run.size);
+          if (!styled) {
+            span.appendChild(document.createTextNode(run.text));
+            continue;
+          }
+          const inner = document.createElement("span");
+          if (run.font) inner.style.fontFamily = '"' + run.font.replace(/"/g, "") + '"';
+          if (run.bold) inner.style.fontWeight = "bold";
+          if (run.italic) inner.style.fontStyle = "italic";
+          inner.style.fontSize = ((run.size || 9) * factor).toFixed(2) + "pt";
+          inner.textContent = run.text;
+          span.appendChild(inner);
         }
         box.appendChild(span);
       }
@@ -207,7 +321,7 @@
     for (let i = 0; i < out.length; i += 1) {
       const el = out[i];
       const sc = Number(el.dataset.printScale) || 1;
-      appendHeaderFooter(el, page, { ...base, page: start + i, scale: sc }, margin);
+      appendHeaderFooter(el, page, { ...base, page: start + i, first: i === 0, scale: sc }, margin);
     }
     return out;
   }

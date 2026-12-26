@@ -14,11 +14,14 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
+use crate::rich_image::RichImage;
+use crate::rich_image_layout::{RichImageCrop, RichImageLayout};
+use crate::rich_image_writers::MediaParts;
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
 use crate::sheet_page::{
-    HeaderFooter, HfPreset, HfSides, PageMargins, PageScale, SheetPage, MAX_FIRST_PAGE_NUMBER,
-    MAX_FIT_PAGES, MAX_HF_SIDE_CHARS, MAX_MARGIN_MILS, MAX_PRINT_QUALITY_DPI, MAX_PRINT_RANGES,
-    MAX_TITLE_COLS, MAX_TITLE_ROWS, PAPER_CHOICES,
+    HeaderFooter, HeaderFooterPicture, HfPreset, HfSides, PageMargins, PageScale, SheetPage,
+    MAX_FIRST_PAGE_NUMBER, MAX_FIT_PAGES, MAX_HF_SIDE_CHARS, MAX_MARGIN_MILS,
+    MAX_PRINT_QUALITY_DPI, MAX_PRINT_RANGES, MAX_TITLE_COLS, MAX_TITLE_ROWS, PAPER_CHOICES,
 };
 use crate::sheet_styling::ods_numfmt::{EO_NS, NUMBER_NS};
 use crate::sheet_styling::sheet_cell_styles::NamedCellStyle;
@@ -102,6 +105,7 @@ pub(crate) fn styles_xml(
     default_font: Option<&crate::DefaultFont>,
     default_row_height: Option<crate::RowHeight>,
     named_styles: &[NamedCellStyle],
+    media: &mut MediaParts,
 ) -> String {
     let mut automatic = String::new();
     let mut masters = String::new();
@@ -158,7 +162,7 @@ pub(crate) fn styles_xml(
             automatic,
             "<style:page-layout style:name=\"Mpm{n}\"><style:page-layout-properties {props}/></style:page-layout>"
         );
-        let (hf_attrs, hf_children) = header_footer_ods(page.header_footer.as_ref());
+        let (hf_attrs, hf_children) = header_footer_ods(page.header_footer.as_ref(), media);
         let _ = write!(
             masters,
             "<style:master-page style:name=\"Mp{n}\" style:page-layout-name=\"Mpm{n}\"{hf_attrs}>{hf_children}</style:master-page>"
@@ -183,6 +187,9 @@ pub(crate) fn styles_xml(
             "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
             "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" ",
             "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" ",
+            "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ",
+            "xmlns:xlink=\"http://www.w3.org/1999/xlink\" ",
+            "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
             "xmlns:number=\"{}\" ",
             "xmlns:eo=\"{}\" office:version=\"1.2\">",
             "<office:styles>{}{}{}{}</office:styles>",
@@ -215,87 +222,321 @@ fn hf_ods_attrs(hf: &HeaderFooter) -> String {
     if !hf.align_with_margins {
         out.push_str(" eo:align-with-margins=\"false\"");
     }
-    if let Some(p) = hf.header_preset {
-        let _ = write!(out, " eo:header-preset=\"{}\"", p.as_str());
-    }
-    if let Some(p) = hf.footer_preset {
-        let _ = write!(out, " eo:footer-preset=\"{}\"", p.as_str());
+    for (name, preset) in [
+        ("eo:header-preset", hf.header_preset),
+        ("eo:footer-preset", hf.footer_preset),
+        ("eo:even-header-preset", hf.even_header_preset),
+        ("eo:even-footer-preset", hf.even_footer_preset),
+        ("eo:first-header-preset", hf.first_header_preset),
+        ("eo:first-footer-preset", hf.first_footer_preset),
+    ] {
+        if let Some(p) = preset {
+            let _ = write!(out, " {name}=\"{}\"", p.as_str());
+        }
     }
     out
 }
 
-fn hf_ods_sides(tag: &str, sides: &HfSides) -> String {
-    if sides.is_empty() {
-        return String::new();
-    }
-    let esc = |text: &str| XmlSanitizer::escape(text);
+fn hf_has_picture_token(sides: &HfSides) -> bool {
+    [&sides.left, &sides.center, &sides.right]
+        .iter()
+        .any(|text| text.contains("&[그림]") || text.contains("&G"))
+}
+
+fn hf_ods_frame(picture: &HeaderFooterPicture, href: &str) -> String {
+    let (w_emu, h_emu) = picture.image.display_emu();
+    let w_px = ((w_emu + 4_762) / 9_525).max(1);
+    let h_px = ((h_emu + 4_762) / 9_525).max(1);
+    let w_pt = w_emu as f64 / 12_700.0;
+    let h_pt = h_emu as f64 / 12_700.0;
+    let crop = picture.image.layout().crop;
     format!(
-        "<style:{tag}><text:p>{}</text:p><text:p>{}</text:p><text:p>{}</text:p></style:{tag}>",
-        esc(&sides.left),
-        esc(&sides.center),
-        esc(&sides.right)
+        "<draw:frame draw:name=\"HeaderFooterPicture\" text:anchor-type=\"as-char\" svg:width=\"{w_pt:.2}pt\" svg:height=\"{h_pt:.2}pt\" eo:width-px=\"{w_px}\" eo:height-px=\"{h_px}\" eo:crop-left=\"{}\" eo:crop-top=\"{}\" eo:crop-right=\"{}\" eo:crop-bottom=\"{}\" eo:brightness=\"{}\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>",
+        crop.left,
+        crop.top,
+        crop.right,
+        crop.bottom,
+        picture.brightness,
+        XmlSanitizer::escape(href)
     )
 }
 
-fn header_footer_ods(hf: Option<&HeaderFooter>) -> (String, String) {
-    let Some(hf) = hf.filter(|hf| !hf.is_default()) else {
-        return (String::new(), String::new());
-    };
-    let mut children = String::new();
-    children.push_str(&hf_ods_sides("header", &hf.header));
-    children.push_str(&hf_ods_sides("footer", &hf.footer));
-    (hf_ods_attrs(hf), children)
-}
-
-fn odf_plain_text(fragment: &str) -> String {
-    let mut out = String::new();
-    let mut rest = fragment;
-    while let Some(lt) = rest.find('<') {
-        if lt > 0 {
-            out.push_str(&XmlSanitizer::unescape(&rest[..lt]));
+fn hf_ods_paragraph(
+    text: &str,
+    picture: Option<&HeaderFooterPicture>,
+    href: Option<&str>,
+) -> String {
+    let mut out = String::from("<text:p>");
+    let mut pending = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("&&") {
+            pending.push_str("&&");
+            rest = after;
+            continue;
         }
-        let Some(gt) = rest[lt..].find('>') else {
-            rest = "";
-            break;
+        let token = if rest.starts_with("&[그림]") {
+            Some("&[그림]".len())
+        } else if rest.starts_with("&G") {
+            Some(2)
+        } else {
+            None
         };
-        rest = &rest[lt + gt + 1..];
+        if let Some(len) = token {
+            if let (Some(picture), Some(href)) = (picture, href) {
+                out.push_str(&XmlSanitizer::escape(&pending));
+                pending.clear();
+                out.push_str(&hf_ods_frame(picture, href));
+                rest = &rest[len..];
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap();
+        pending.push(ch);
+        rest = &rest[ch.len_utf8()..];
     }
-    out.push_str(&XmlSanitizer::unescape(rest));
+    out.push_str(&XmlSanitizer::escape(&pending));
+    out.push_str("</text:p>");
     out
 }
 
-fn hf_ods_side_from(inner: &str) -> HfSides {
-    let paras = extract_balanced_elements(inner, "text:p");
-    let mut slots = [String::new(), String::new(), String::new()];
-    for (i, (_, body)) in paras.into_iter().take(3).enumerate() {
-        let text = odf_plain_text(body);
-        slots[i] = crate::text_limits::truncate_utf8(&text, MAX_HF_SIDE_CHARS).to_string();
+fn hf_ods_sides(
+    tag: &str,
+    sides: &HfSides,
+    picture: Option<&HeaderFooterPicture>,
+    href: Option<&str>,
+) -> String {
+    if sides.is_empty() {
+        return String::new();
     }
-    let [left, center, right] = slots;
-    HfSides {
-        left,
-        center,
-        right,
+    format!(
+        "<style:{tag}>{}{}{}</style:{tag}>",
+        hf_ods_paragraph(&sides.left, picture, href),
+        hf_ods_paragraph(&sides.center, picture, href),
+        hf_ods_paragraph(&sides.right, picture, href)
+    )
+}
+
+fn header_footer_ods(hf: Option<&HeaderFooter>, media: &mut MediaParts) -> (String, String) {
+    let Some(hf) = hf.filter(|hf| !hf.is_default()) else {
+        return (String::new(), String::new());
+    };
+    let uses_picture = [
+        &hf.header,
+        &hf.footer,
+        &hf.even_header,
+        &hf.even_footer,
+        &hf.first_header,
+        &hf.first_footer,
+    ]
+    .iter()
+    .any(|sides| hf_has_picture_token(sides));
+    let href = hf
+        .picture
+        .as_ref()
+        .filter(|_| uses_picture)
+        .map(|picture| media.add("Pictures", &picture.image).path);
+    let mut children = String::new();
+    for (tag, sides) in [
+        ("header", &hf.header),
+        ("footer", &hf.footer),
+        ("header-left", &hf.even_header),
+        ("footer-left", &hf.even_footer),
+        ("header-first", &hf.first_header),
+        ("footer-first", &hf.first_footer),
+    ] {
+        children.push_str(&hf_ods_sides(
+            tag,
+            sides,
+            hf.picture.as_ref(),
+            href.as_deref(),
+        ));
+    }
+    (hf_ods_attrs(hf), children)
+}
+
+fn ods_length_pt(text: &str) -> Option<f64> {
+    let value = text.trim();
+    let (number, unit) = value.split_at(
+        value
+            .find(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(value.len()),
+    );
+    let n: f64 = number.trim().parse().ok()?;
+    if !n.is_finite() || n <= 0.0 {
+        return None;
+    }
+    match unit.trim() {
+        "pt" => Some(n),
+        "px" => Some(n * 0.75),
+        "in" => Some(n * 72.0),
+        "cm" => Some(n * 72.0 / 2.54),
+        "mm" => Some(n * 72.0 / 25.4),
+        _ => None,
     }
 }
 
-fn header_footer_from_ods(attrs: &str, inner: &str) -> Option<HeaderFooter> {
+fn hf_picture_from_ods_frame(
+    open_tag: &str,
+    frame: &str,
+    pictures: &HashMap<String, Vec<u8>>,
+) -> Option<HeaderFooterPicture> {
+    let attr = |name: &str| extract_attr_from_fragment(open_tag, name).map(XmlSanitizer::unescape);
+    let image_at = frame.find("<draw:image")?;
+    let image_tag = &frame[image_at..];
+    let href = extract_attr_from_fragment(image_tag, "xlink:href").map(XmlSanitizer::unescape)?;
+    let href = href.trim();
+    let href = href
+        .strip_prefix("./")
+        .unwrap_or(href)
+        .trim_start_matches('/');
+    let bytes = pictures.get(href)?;
+    let mut image = RichImage::new(bytes.clone(), "").ok()?;
+    let px = |name: &str| {
+        attr(name)
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|n| *n > 0)
+    };
+    let emu = |w: u32, h: u32| (u64::from(w) * 9_525, u64::from(h) * 9_525);
+    if let (Some(w), Some(h)) = (px("eo:width-px"), px("eo:height-px")) {
+        let _ = image.set_display_emu(emu(w, h).0, emu(w, h).1);
+    } else if let (Some(w), Some(h)) = (
+        attr("svg:width").and_then(|v| ods_length_pt(&v)),
+        attr("svg:height").and_then(|v| ods_length_pt(&v)),
+    ) {
+        let _ = image.set_display_emu(
+            (w * 12_700.0).round().max(1.0) as u64,
+            (h * 12_700.0).round().max(1.0) as u64,
+        );
+    }
+    let crop_number = |name: &str| {
+        attr(name)
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .unwrap_or(0)
+    };
+    let crop = RichImageCrop {
+        left: crop_number("eo:crop-left"),
+        top: crop_number("eo:crop-top"),
+        right: crop_number("eo:crop-right"),
+        bottom: crop_number("eo:crop-bottom"),
+    };
+    if crop.is_valid() && !crop.is_none() {
+        let _ = image.set_layout(RichImageLayout {
+            crop,
+            ..RichImageLayout::default()
+        });
+    }
+    let brightness = attr("eo:brightness")
+        .and_then(|v| v.trim().parse::<i16>().ok())
+        .unwrap_or(0)
+        .clamp(-100, 100);
+    Some(HeaderFooterPicture { image, brightness })
+}
+
+fn hf_ods_paragraph_from(
+    body: &str,
+    pictures: &HashMap<String, Vec<u8>>,
+) -> (String, Option<HeaderFooterPicture>) {
+    let mut out = String::new();
+    let mut picture = None;
+    let mut rest = body;
+    while !rest.is_empty() {
+        let Some(lt) = rest.find('<') else {
+            out.push_str(&XmlSanitizer::unescape(rest));
+            break;
+        };
+        if lt > 0 {
+            out.push_str(&XmlSanitizer::unescape(&rest[..lt]));
+            rest = &rest[lt..];
+        }
+        if rest.starts_with("<draw:frame") {
+            let Some(gt) = rest.find('>') else { break };
+            let open_tag = &rest[..=gt];
+            let Some(end) = rest.find("</draw:frame>") else {
+                break;
+            };
+            let close_len = "</draw:frame>".len();
+            let frame = &rest[..end + close_len];
+            if picture.is_none() {
+                picture = hf_picture_from_ods_frame(open_tag, frame, pictures);
+            }
+            out.push_str("&[그림]");
+            rest = &rest[end + close_len..];
+            continue;
+        }
+        let Some(gt) = rest.find('>') else { break };
+        rest = &rest[gt + 1..];
+    }
+    (out, picture)
+}
+
+fn hf_ods_side_from(
+    inner: &str,
+    pictures: &HashMap<String, Vec<u8>>,
+) -> (HfSides, Option<HeaderFooterPicture>) {
+    let paras = extract_balanced_elements(inner, "text:p");
+    let mut slots = [String::new(), String::new(), String::new()];
+    let mut picture = None;
+    for (i, (_, body)) in paras.into_iter().take(3).enumerate() {
+        let (text, pic) = hf_ods_paragraph_from(body, pictures);
+        if picture.is_none() {
+            picture = pic;
+        }
+        slots[i] = crate::text_limits::truncate_utf8(&text, MAX_HF_SIDE_CHARS).to_string();
+    }
+    let [left, center, right] = slots;
+    (
+        HfSides {
+            left,
+            center,
+            right,
+        },
+        picture,
+    )
+}
+
+fn header_footer_from_ods(
+    attrs: &str,
+    inner: &str,
+    pictures: &HashMap<String, Vec<u8>>,
+) -> Option<HeaderFooter> {
     let get = |name: &str| extract_attr_from_fragment(attrs, name).map(XmlSanitizer::unescape);
-    let headers = extract_balanced_elements(inner, "style:header");
-    let footers = extract_balanced_elements(inner, "style:footer");
-    let header = headers.first().map(|(_, body)| hf_ods_side_from(body));
-    let footer = footers.first().map(|(_, body)| hf_ods_side_from(body));
+    let mut picture = None;
+    let mut read = |tag: &str| {
+        let sides = extract_balanced_elements(inner, tag)
+            .first()
+            .map(|(_, body)| hf_ods_side_from(body, pictures))
+            .unwrap_or_default();
+        if picture.is_none() {
+            picture = sides.1;
+        }
+        sides.0
+    };
+    let header = read("style:header");
+    let footer = read("style:footer");
+    let even_header = read("style:header-left");
+    let even_footer = read("style:footer-left");
+    let first_header = read("style:header-first");
+    let first_footer = read("style:footer-first");
     let preset = |name: &str| get(name).and_then(|v| HfPreset::from_str(&v));
     let hf = HeaderFooter {
-        header: header.unwrap_or_default(),
-        footer: footer.unwrap_or_default(),
+        header,
+        footer,
+        even_header,
+        even_footer,
+        first_header,
+        first_footer,
         header_preset: preset("eo:header-preset"),
         footer_preset: preset("eo:footer-preset"),
+        even_header_preset: preset("eo:even-header-preset"),
+        even_footer_preset: preset("eo:even-footer-preset"),
+        first_header_preset: preset("eo:first-header-preset"),
+        first_footer_preset: preset("eo:first-footer-preset"),
         first_page_different: get("eo:first-page-different").as_deref() == Some("true"),
         odd_even_different: get("eo:odd-even-different").as_deref() == Some("true"),
         scale_with_doc: get("eo:scale-with-doc").as_deref() != Some("false"),
         align_with_margins: get("eo:align-with-margins").as_deref() != Some("false"),
-        picture: None,
+        picture,
     };
     (!hf.is_default()).then_some(hf)
 }
@@ -550,6 +791,7 @@ pub(crate) fn title_end(run: Option<(u32, u32)>) -> Option<u32> {
 pub(crate) fn read_pages(
     content: &str,
     styles: Option<&str>,
+    pictures: &HashMap<String, Vec<u8>>,
     stylings: &mut [(String, SheetStyling)],
 ) {
     let masters: HashMap<String, (String, Option<HeaderFooter>)> = styles
@@ -563,7 +805,7 @@ pub(crate) fn read_pages(
                         (
                             extract_attr_from_fragment(attrs, "style:page-layout-name")
                                 .map(XmlSanitizer::unescape)?,
-                            header_footer_from_ods(attrs, inner),
+                            header_footer_from_ods(attrs, inner, pictures),
                         ),
                     ))
                 })
@@ -706,7 +948,15 @@ mod tests {
             grid_lines: true,
             ..SheetPage::default()
         };
-        let xml = styles_xml(std::slice::from_ref(&page), false, None, None, &[]);
+        let mut media = MediaParts::new();
+        let xml = styles_xml(
+            std::slice::from_ref(&page),
+            false,
+            None,
+            None,
+            &[],
+            &mut media,
+        );
         let (_, inner) = extract_balanced_elements(&xml, "style:page-layout").remove(0);
         assert_eq!(layout_from(layout_properties(inner).unwrap()), page);
         assert_eq!(mils("297mm"), Some(11_693));

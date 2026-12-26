@@ -243,6 +243,21 @@ const HF_PICTURE_FORMAT = async (page) => {
   await click("#sp-hf-picture-format")(page);
 };
 
+/** Opens the header/footer text format dialog with a selected run. */
+const HF_TEXT_FORMAT = async (page) => {
+  await PAGE_SETUP(page);
+  await click('[data-sp-tab="headerfooter"]')(page);
+  await click("#sp-header-edit-btn")(page);
+  await page.waitForSelector("#sheet-hf-edit-dialog[open]");
+  await page.evaluate(() => {
+    const area = document.getElementById("sp-hf-edit-left");
+    area.value = "가나다";
+    area.focus();
+    area.setSelectionRange(0, 2);
+  });
+  await click("#sp-hf-text-format")(page);
+};
+
 /** `[step name, dialog id, ways to open it]`. */
 const DATA_VALIDATION = async (page) => {
   await click('[data-studio-menu-cmd="data-validation"]')(page);
@@ -263,6 +278,7 @@ export const SHEET_DIALOGS = [
   ["페이지 설정 머리글/바닥글", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="headerfooter"]')]],
   ["페이지 설정 머리글 편집", "sheet-hf-edit-dialog", [PAGE_SETUP, click('[data-sp-tab="headerfooter"]'), click("#sp-header-edit-btn")]],
   ["페이지 설정 머리글 그림 서식", "sheet-hf-picture-dialog", [HF_PICTURE_FORMAT]],
+  ["페이지 설정 머리글 텍스트 서식", "sheet-hf-text-format-dialog", [HF_TEXT_FORMAT]],
   ["페이지 설정 시트", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="sheet"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["행 높이", "sheet-size-dialog", [click('[data-sheet-act="row-height"]')]],

@@ -262,6 +262,10 @@ fn header_footer_xml(hf: &HeaderFooter) -> String {
     let children = [
         hf_child_xml("oddHeader", &hf.header),
         hf_child_xml("oddFooter", &hf.footer),
+        hf_child_xml("evenHeader", &hf.even_header),
+        hf_child_xml("evenFooter", &hf.even_footer),
+        hf_child_xml("firstHeader", &hf.first_header),
+        hf_child_xml("firstFooter", &hf.first_footer),
     ]
     .concat();
     if attrs.is_empty() && children.is_empty() {
@@ -373,8 +377,8 @@ pub(crate) struct PageScan {
     fit: (Option<u16>, Option<u16>),
     /// Which list of breaks the scan is inside: `Some(true)` for `rowBreaks`, `Some(false)` for `colBreaks`.
     in_breaks: Option<bool>,
-    /// The header/footer child being read (`oddHeader` or `oddFooter`) and its text.
-    hf_capture: Option<bool>,
+    /// The header/footer child being read and its text.
+    hf_capture: Option<&'static str>,
     hf_text: String,
 }
 
@@ -390,18 +394,22 @@ impl PageScan {
             XmlEvent::End(name) => {
                 match local_name(name) {
                     "rowBreaks" | "colBreaks" => self.in_breaks = None,
-                    "oddHeader" | "oddFooter" => {
-                        if let Some(is_header) = self.hf_capture.take() {
+                    "oddHeader" | "oddFooter" | "evenHeader" | "evenFooter" | "firstHeader"
+                    | "firstFooter" => {
+                        if let Some(which) = self.hf_capture.take() {
                             let sides = hf_sides_from_ooxml(&self.hf_text);
                             self.hf_text.clear();
                             let hf = self
                                 .page
                                 .header_footer
                                 .get_or_insert_with(HeaderFooter::default);
-                            if is_header {
-                                hf.header = sides;
-                            } else {
-                                hf.footer = sides;
+                            match which {
+                                "oddHeader" => hf.header = sides,
+                                "oddFooter" => hf.footer = sides,
+                                "evenHeader" => hf.even_header = sides,
+                                "evenFooter" => hf.even_footer = sides,
+                                "firstHeader" => hf.first_header = sides,
+                                _ => hf.first_footer = sides,
                             }
                         }
                     }
@@ -453,12 +461,16 @@ impl PageScan {
                 hf.odd_even_different = flag(attrs, "differentOddEven");
                 hf.first_page_different = flag(attrs, "differentFirst");
             }
-            "oddHeader" => {
-                self.hf_capture = Some(true);
-                self.hf_text.clear();
-            }
-            "oddFooter" => {
-                self.hf_capture = Some(false);
+            "oddHeader" | "oddFooter" | "evenHeader" | "evenFooter" | "firstHeader"
+            | "firstFooter" => {
+                self.hf_capture = Some(match local_name(name) {
+                    "oddHeader" => "oddHeader",
+                    "oddFooter" => "oddFooter",
+                    "evenHeader" => "evenHeader",
+                    "evenFooter" => "evenFooter",
+                    "firstHeader" => "firstHeader",
+                    _ => "firstFooter",
+                });
                 self.hf_text.clear();
             }
             "pageSetUpPr" => self.fit_to_page = flag(attrs, "fitToPage"),

@@ -175,8 +175,16 @@ impl HeaderFooterPicture {
 pub struct HeaderFooter {
     pub header: HfSides,
     pub footer: HfSides,
+    pub even_header: HfSides,
+    pub even_footer: HfSides,
+    pub first_header: HfSides,
+    pub first_footer: HfSides,
     pub header_preset: Option<HfPreset>,
     pub footer_preset: Option<HfPreset>,
+    pub even_header_preset: Option<HfPreset>,
+    pub even_footer_preset: Option<HfPreset>,
+    pub first_header_preset: Option<HfPreset>,
+    pub first_footer_preset: Option<HfPreset>,
     pub first_page_different: bool,
     pub odd_even_different: bool,
     /// `headerFooter@scaleWithDoc` (default true).
@@ -191,8 +199,16 @@ impl Default for HeaderFooter {
         Self {
             header: HfSides::default(),
             footer: HfSides::default(),
+            even_header: HfSides::default(),
+            even_footer: HfSides::default(),
+            first_header: HfSides::default(),
+            first_footer: HfSides::default(),
             header_preset: None,
             footer_preset: None,
+            even_header_preset: None,
+            even_footer_preset: None,
+            first_header_preset: None,
+            first_footer_preset: None,
             first_page_different: false,
             odd_even_different: false,
             scale_with_doc: true,
@@ -208,8 +224,16 @@ impl HeaderFooter {
     }
 
     pub fn within_bounds(&self) -> bool {
-        self.header.within_bounds()
-            && self.footer.within_bounds()
+        [
+            &self.header,
+            &self.footer,
+            &self.even_header,
+            &self.even_footer,
+            &self.first_header,
+            &self.first_footer,
+        ]
+        .iter()
+        .all(|sides| sides.within_bounds())
             && self
                 .picture
                 .as_ref()

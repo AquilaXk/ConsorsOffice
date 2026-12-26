@@ -5712,6 +5712,46 @@
             <label class="dialog-checkbox"><input id="sp-hf-scale-with-doc" type="checkbox" checked /> 문서에 맞게 배율 조정</label>
             <label class="dialog-checkbox"><input id="sp-hf-align-with-margins" type="checkbox" checked /> 페이지 여백에 맞추기</label>
           </div>
+          <div class="sheet-hf-variant" id="sp-hf-even-group" hidden>
+            <div class="sheet-hf-preview sheet-hf-preview-top" id="sp-even-header-preview">
+              <div class="sheet-hf-preview-text" id="sp-even-header-preview-text"><span data-hf-side="left"></span><span data-hf-side="center"></span><span data-hf-side="right"></span></div>
+            </div>
+            <div class="dialog-row sheet-hf-group">
+              <label class="dialog-label" for="sp-even-header-preset">짝수 페이지 머리글:</label>
+              <select id="sp-even-header-preset" class="sb-combo dialog-select"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
+            </div>
+            <div class="sheet-hf-preview sheet-hf-preview-bottom" id="sp-even-footer-preview">
+              <div class="sheet-hf-preview-text" id="sp-even-footer-preview-text"><span data-hf-side="left"></span><span data-hf-side="center"></span><span data-hf-side="right"></span></div>
+            </div>
+            <div class="dialog-row sheet-hf-group">
+              <label class="dialog-label" for="sp-even-footer-preset">짝수 페이지 바닥글:</label>
+              <select id="sp-even-footer-preset" class="sb-combo dialog-select"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
+            </div>
+            <div class="dialog-row sheet-hf-actions">
+              <button id="sp-even-header-edit-btn" type="button" class="dialog-btn">짝수 페이지 머리글 편집…</button>
+              <button id="sp-even-footer-edit-btn" type="button" class="dialog-btn">짝수 페이지 바닥글 편집…</button>
+            </div>
+          </div>
+          <div class="sheet-hf-variant" id="sp-hf-first-group" hidden>
+            <div class="sheet-hf-preview sheet-hf-preview-top" id="sp-first-header-preview">
+              <div class="sheet-hf-preview-text" id="sp-first-header-preview-text"><span data-hf-side="left"></span><span data-hf-side="center"></span><span data-hf-side="right"></span></div>
+            </div>
+            <div class="dialog-row sheet-hf-group">
+              <label class="dialog-label" for="sp-first-header-preset">첫 페이지 머리글:</label>
+              <select id="sp-first-header-preset" class="sb-combo dialog-select"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
+            </div>
+            <div class="sheet-hf-preview sheet-hf-preview-bottom" id="sp-first-footer-preview">
+              <div class="sheet-hf-preview-text" id="sp-first-footer-preview-text"><span data-hf-side="left"></span><span data-hf-side="center"></span><span data-hf-side="right"></span></div>
+            </div>
+            <div class="dialog-row sheet-hf-group">
+              <label class="dialog-label" for="sp-first-footer-preset">첫 페이지 바닥글:</label>
+              <select id="sp-first-footer-preset" class="sb-combo dialog-select"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
+            </div>
+            <div class="dialog-row sheet-hf-actions">
+              <button id="sp-first-header-edit-btn" type="button" class="dialog-btn">첫 페이지 머리글 편집…</button>
+              <button id="sp-first-footer-edit-btn" type="button" class="dialog-btn">첫 페이지 바닥글 편집…</button>
+            </div>
+          </div>
           <div hidden>
             <input id="sp-header-left" type="text" maxlength="255" autocomplete="off" />
             <input id="sp-header-center" type="text" maxlength="255" autocomplete="off" />
@@ -5719,6 +5759,18 @@
             <input id="sp-footer-left" type="text" maxlength="255" autocomplete="off" />
             <input id="sp-footer-center" type="text" maxlength="255" autocomplete="off" />
             <input id="sp-footer-right" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-even-header-left" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-even-header-center" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-even-header-right" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-even-footer-left" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-even-footer-center" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-even-footer-right" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-first-header-left" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-first-header-center" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-first-header-right" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-first-footer-left" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-first-footer-center" type="text" maxlength="255" autocomplete="off" />
+            <input id="sp-first-footer-right" type="text" maxlength="255" autocomplete="off" />
           </div>
         </div>
         <div class="dialog-body sheet-page-pane" id="sp-pane-sheet" role="tabpanel" aria-labelledby="sp-tab-sheet" data-sp-pane="sheet" hidden>
@@ -5785,6 +5837,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-hf-edit-title">머리글</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body sheet-hf-edit-body">
+          <div class="dialog-tabs sheet-hf-edit-tabs" id="sp-hf-edit-tabs" role="tablist" aria-label="머리글/바닥글 구역"></div>
           <div class="dialog-row sheet-hf-toolbar" role="toolbar" aria-label="머리글/바닥글 삽입 도구">
             <button type="button" class="dialog-btn" data-hf-token="&amp;[페이지]" title="페이지 번호 삽입" aria-label="페이지 번호 삽입">페이지</button>
             <button type="button" class="dialog-btn" data-hf-token="&amp;[전체 페이지 수]" title="전체 페이지 수 삽입" aria-label="전체 페이지 수 삽입">전체</button>
@@ -5796,6 +5849,7 @@
             <button type="button" class="dialog-btn" data-hf-token="&amp;[그림]" title="그림 삽입" aria-label="그림 삽입">그림</button>
             <button id="sp-hf-insert-picture" type="button" class="dialog-btn">그림 삽입…</button>
             <button id="sp-hf-picture-format" type="button" class="dialog-btn">그림 서식…</button>
+            <button id="sp-hf-text-format" type="button" class="dialog-btn">텍스트 서식…</button>
             <input id="sp-hf-picture-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden />
           </div>
           <div class="sheet-hf-sections">
@@ -5845,6 +5899,26 @@
           <button id="btn-sheet-hf-pic-delete" type="button" class="dialog-btn">그림 삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-sheet-hf-pic-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+
+    <dialog id="sheet-hf-text-format-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-hf-fmt-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-hf-fmt-title">텍스트 서식</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-section sheet-page-section">
+            <div class="dialog-section-title">글꼴</div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-fmt-font">글꼴:</label><select id="sp-hf-fmt-font" class="sb-combo dialog-select"><option value="맑은 고딕">맑은 고딕</option><option value="바탕">바탕</option><option value="돋움">돋움</option><option value="굴림">굴림</option><option value="Arial">Arial</option><option value="Times New Roman">Times New Roman</option><option value="Courier New">Courier New</option><option value="Calibri">Calibri</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-fmt-style">글꼴 스타일:</label><select id="sp-hf-fmt-style" class="sb-combo dialog-select"><option value="normal">보통</option><option value="bold">굵게</option><option value="italic">기울임꼴</option><option value="boldItalic">굵게 기울임꼴</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-fmt-size">크기:</label><select id="sp-hf-fmt-size" class="sb-combo dialog-select"><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option><option value="24">24</option><option value="28">28</option><option value="36">36</option><option value="48">48</option><option value="72">72</option></select></div>
+          </div>
+          <div class="dialog-status-row"><span id="sp-hf-fmt-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-hf-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

@@ -51,8 +51,32 @@ fn full_page() -> SheetPage {
                 center: "&[페이지] / &[전체 페이지 수]".to_string(),
                 right: String::new(),
             },
+            even_header: HfSides {
+                left: "짝수 왼쪽".to_string(),
+                center: String::new(),
+                right: "&[시간]".to_string(),
+            },
+            even_footer: HfSides {
+                left: String::new(),
+                center: "짝수 바닥글".to_string(),
+                right: String::new(),
+            },
+            first_header: HfSides {
+                left: "첫 머리글".to_string(),
+                center: String::new(),
+                right: String::new(),
+            },
+            first_footer: HfSides {
+                left: String::new(),
+                center: String::new(),
+                right: "첫 바닥글".to_string(),
+            },
             header_preset: None,
             footer_preset: None,
+            even_header_preset: None,
+            even_footer_preset: None,
+            first_header_preset: None,
+            first_footer_preset: None,
             first_page_different: true,
             odd_even_different: true,
             scale_with_doc: false,
@@ -129,6 +153,14 @@ fn a_full_setup_round_trips_through_xlsx_and_a_second_write_is_the_same() {
     assert!(book.contains("<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">Sheet1!$A:$A,Sheet1!$1:$2</definedName>"), "{book}");
     assert!(
         sheet.contains("<rowBreaks count=\"2\" manualBreakCount=\"2\"><brk id=\"20\" max=\"16383\" man=\"1\"/><brk id=\"45\" max=\"16383\" man=\"1\"/></rowBreaks><colBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"4\" max=\"1048575\" man=\"1\"/></colBreaks>"),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains("<evenHeader>&amp;L짝수 왼쪽&amp;R&amp;T</evenHeader>"),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains("<firstFooter>&amp;R첫 바닥글</firstFooter>"),
         "{sheet}"
     );
     assert_eq!(read(&bytes), vec![full_page()]);
@@ -507,6 +539,86 @@ fn hostile_ods_values_are_left_out() {
         read_ods(&replace_part(&bytes, "content.xml", &chained))[0].print_area,
         vec![CellBox::parse("D4:D5").unwrap()],
         "a double-colon token is dropped and the valid token is kept"
+    );
+}
+
+#[test]
+fn header_footer_text_variants_picture_and_brightness_round_trip_in_ods() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let page = SheetPage {
+        paper: Some(9),
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                left: "왼쪽 &[페이지]".to_string(),
+                center: "가운데".to_string(),
+                right: "&[그림]".to_string(),
+            },
+            footer: HfSides {
+                left: String::new(),
+                center: "&[페이지] / &[전체 페이지 수]".to_string(),
+                right: String::new(),
+            },
+            even_header: HfSides {
+                left: "짝수".to_string(),
+                ..HfSides::default()
+            },
+            even_footer: HfSides {
+                right: "짝수 바닥글".to_string(),
+                ..HfSides::default()
+            },
+            first_header: HfSides {
+                center: "첫 머리글".to_string(),
+                ..HfSides::default()
+            },
+            first_footer: HfSides {
+                left: "첫 바닥글".to_string(),
+                ..HfSides::default()
+            },
+            header_preset: Some(HfPreset::Page),
+            footer_preset: Some(HfPreset::PageTotal),
+            even_header_preset: Some(HfPreset::Custom),
+            even_footer_preset: Some(HfPreset::Custom),
+            first_header_preset: Some(HfPreset::Custom),
+            first_footer_preset: Some(HfPreset::Custom),
+            first_page_different: true,
+            odd_even_different: true,
+            scale_with_doc: false,
+            align_with_margins: false,
+            picture: Some(consorsoffice_formats::HeaderFooterPicture {
+                image: image.clone(),
+                brightness: -40,
+            }),
+        }),
+        ..SheetPage::default()
+    };
+    let bytes = pack_ods(&["Sheet1"], vec![page.clone()]);
+    let styles = part(&bytes, "styles.xml");
+    assert!(
+        styles.contains("eo:odd-even-different=\"true\""),
+        "{styles}"
+    );
+    assert!(
+        styles.contains("eo:first-page-different=\"true\""),
+        "{styles}"
+    );
+    assert!(styles.contains("<style:header-first>"), "{styles}");
+    assert!(styles.contains("eo:brightness=\"-40\""), "{styles}");
+    assert!(part(&bytes, "META-INF/manifest.xml").contains("Pictures/"));
+    let got = read_ods(&bytes).remove(0);
+    let hf = got.header_footer.expect("header footer");
+    assert_eq!(hf.header, page.header_footer.as_ref().unwrap().header);
+    assert_eq!(hf.even_header.left, "짝수");
+    assert_eq!(hf.first_footer.left, "첫 바닥글");
+    assert_eq!(hf.even_header_preset, Some(HfPreset::Custom));
+    assert!(!hf.scale_with_doc);
+    let picture = hf.picture.expect("picture");
+    assert_eq!(picture.brightness, -40);
+    assert_eq!(picture.image.bytes(), image.bytes());
+    assert_eq!(picture.image.display_emu(), (914_400, 457_200));
+    assert_eq!(
+        read_ods(&pack_ods(&["Sheet1"], read_ods(&bytes))),
+        vec![page]
     );
 }
 

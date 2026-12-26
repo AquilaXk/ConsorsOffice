@@ -506,12 +506,14 @@ impl OdfCodec {
         let named_styles = stylings
             .first()
             .map_or(&[][..], |st| st.cell_styles.as_slice());
+        let mut hf_media = crate::rich_image_writers::MediaParts::new();
         let mut page_styles = crate::sheet_styling::ods_page::styles_xml(
             tab_styles.layouts(),
             stylings.iter().any(|st| !st.links.is_empty()),
             default_font,
             wb_default_row_height,
             named_styles,
+            &mut hf_media,
         );
         if !shape_styles.gradients_xml().is_empty() {
             if !page_styles.contains("xmlns:draw=") {
@@ -542,6 +544,7 @@ impl OdfCodec {
         if meta.is_some() {
             media.push(("meta.xml".to_string(), "text/xml"));
         }
+        media.extend(hf_media.listing());
         let manifest = Self::build_manifest_with_media(Self::MIMETYPE_ODS, &media);
         XmlSanitizer::validate_safe_xml(&page_styles)?;
         let mut parts = vec![
@@ -559,6 +562,7 @@ impl OdfCodec {
         if let Some(meta) = meta {
             parts.push(("meta.xml".to_string(), meta.into_bytes()));
         }
+        parts.extend(hf_media.into_entries());
         ZipArchiveCodec::pack_compressed(&parts)
     }
 
@@ -899,11 +903,12 @@ impl OdfCodec {
         meta_xml: Option<&str>,
         settings: Option<&str>,
         styles: Option<&str>,
+        pictures: &std::collections::HashMap<String, Vec<u8>>,
         named_styles: Vec<crate::sheet_styling::sheet_cell_styles::NamedCellStyle>,
         stylings: &mut [(String, SheetStyling)],
     ) -> Result<(), ConsorsOfficeError> {
         Self::apply_views(stylings, settings)?;
-        crate::sheet_styling::ods_page::read_pages(content_xml, styles, stylings);
+        crate::sheet_styling::ods_page::read_pages(content_xml, styles, pictures, stylings);
         crate::sheet_styling::ods_names::read_names(content_xml, stylings);
         crate::sheet_styling::ods_sparklines::read_sparklines(content_xml, stylings);
         crate::sheet_styling::ods_shapes::read_shapes(content_xml, styles, stylings)?;
@@ -937,7 +942,7 @@ impl OdfCodec {
     pub fn unpack_ods_with_styling(
         bytes: &[u8],
     ) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
-        let (content_xml, meta_xml, settings, styles) =
+        let (content_xml, meta_xml, settings, styles, pictures) =
             Self::extract_parts(bytes, Self::MIMETYPE_ODS)?;
         let defaults = read_default_styles(styles.as_deref(), &content_xml)?;
         let named_styles = parse_named_cell_styles(styles.as_deref());
@@ -948,6 +953,7 @@ impl OdfCodec {
             meta_xml.as_deref(),
             settings.as_deref(),
             styles.as_deref(),
+            &pictures,
             named_styles.styles,
             &mut stylings,
         )?;

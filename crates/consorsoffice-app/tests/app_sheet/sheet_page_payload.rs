@@ -28,7 +28,7 @@ fn open(dst: &str, bytes: &[u8]) -> String {
     ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
-const PAGE: &str = r#","page":{"landscape":true,"centerH":true,"grid":true,"headings":true,"paper":8,"margins":{"left":500,"right":600,"top":800,"bottom":900,"header":250,"footer":350},"scale":{"percent":85},"firstPageNumber":3,"printQuality":300,"headerFooter":{"scaleWithDoc":false,"alignWithMargins":false,"header":{"left":"A","center":"","right":""},"footer":{"left":"","center":"&[페이지]","right":""}},"printArea":["A1:D10","F15"],"titleRows":[1,2],"titleCols":[1,1]}"#;
+const PAGE: &str = r#","page":{"landscape":true,"centerH":true,"grid":true,"headings":true,"paper":8,"margins":{"left":500,"right":600,"top":800,"bottom":900,"header":250,"footer":350},"scale":{"percent":85},"firstPageNumber":3,"printQuality":300,"headerFooter":{"firstPageDifferent":true,"oddEvenDifferent":true,"scaleWithDoc":false,"alignWithMargins":false,"header":{"left":"A","center":"","right":""},"footer":{"left":"","center":"&[페이지]","right":""},"evenHeader":{"left":"E","center":"","right":""},"evenFooter":{"left":"","center":"&[페이지]","right":""},"firstHeader":{"left":"","center":"","right":"F"}},"printArea":["A1:D10","F15"],"titleRows":[1,2],"titleCols":[1,1]}"#;
 
 #[test]
 fn the_page_setup_reaches_the_file_and_comes_back_as_the_same_key() {
@@ -53,6 +53,11 @@ fn the_page_setup_reaches_the_file_and_comes_back_as_the_same_key() {
         assert!(!hf.scale_with_doc && !hf.align_with_margins, "{dst}");
         assert_eq!(hf.header.left, "A", "{dst}");
         assert_eq!(hf.footer.center, "&[페이지]", "{dst}");
+        assert!(hf.first_page_different && hf.odd_even_different, "{dst}");
+        assert_eq!(hf.even_header.left, "E", "{dst}");
+        assert_eq!(hf.even_footer.center, "&[페이지]", "{dst}");
+        assert_eq!(hf.first_header.right, "F", "{dst}");
+
         let opened = open(dst, &bytes);
         assert!(opened.contains(&PAGE[1..]), "{dst}: {opened}");
         let plain = open(dst, &save(dst, "").unwrap());
@@ -61,6 +66,39 @@ fn the_page_setup_reaches_the_file_and_comes_back_as_the_same_key() {
             "{dst}: a sheet without a setup says nothing"
         );
     }
+}
+
+#[test]
+fn header_footer_variant_presets_round_trip_in_ods_json() {
+    let page = r#","page":{"headerFooter":{"evenHeaderPreset":"custom","evenFooterPreset":"page","firstHeaderPreset":"date","evenHeader":{"left":"E","center":"","right":""}}}"#;
+    let bytes = save("ods", page).unwrap();
+    let hf = read_sheet_styling(&bytes, DocumentFormat::Ods)
+        .unwrap()
+        .remove(0)
+        .1
+        .page
+        .header_footer
+        .expect("header footer");
+    assert_eq!(
+        hf.even_header_preset,
+        Some(consorsoffice_formats::HfPreset::Custom)
+    );
+    assert_eq!(
+        hf.even_footer_preset,
+        Some(consorsoffice_formats::HfPreset::Page)
+    );
+    assert_eq!(
+        hf.first_header_preset,
+        Some(consorsoffice_formats::HfPreset::Date)
+    );
+    assert_eq!(hf.even_header.left, "E");
+    let opened = open("ods", &bytes);
+    assert!(
+        opened.contains(r#""evenHeaderPreset":"custom""#),
+        "{opened}"
+    );
+    assert!(opened.contains(r#""evenFooterPreset":"page""#), "{opened}");
+    assert!(opened.contains(r#""firstHeaderPreset":"date""#), "{opened}");
 }
 
 #[test]

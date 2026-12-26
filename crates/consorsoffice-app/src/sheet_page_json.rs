@@ -262,11 +262,21 @@ fn parse_header_footer(v: &StrictJsonValue) -> Result<HeaderFooter, ConsorsOffic
     };
     hf.header_preset = preset("headerPreset")?;
     hf.footer_preset = preset("footerPreset")?;
-    if let Some(value) = field(obj, "header") {
-        hf.header = parse_hf_sides(value, "headerFooter.header")?;
-    }
-    if let Some(value) = field(obj, "footer") {
-        hf.footer = parse_hf_sides(value, "headerFooter.footer")?;
+    hf.even_header_preset = preset("evenHeaderPreset")?;
+    hf.even_footer_preset = preset("evenFooterPreset")?;
+    hf.first_header_preset = preset("firstHeaderPreset")?;
+    hf.first_footer_preset = preset("firstFooterPreset")?;
+    for (key, sides) in [
+        ("header", &mut hf.header),
+        ("footer", &mut hf.footer),
+        ("evenHeader", &mut hf.even_header),
+        ("evenFooter", &mut hf.even_footer),
+        ("firstHeader", &mut hf.first_header),
+        ("firstFooter", &mut hf.first_footer),
+    ] {
+        if let Some(value) = field(obj, key) {
+            *sides = parse_hf_sides(value, &format!("headerFooter.{key}"))?;
+        }
     }
     if let Some(value) = field(obj, "picture").filter(|v| !matches!(v, StrictJsonValue::Null)) {
         hf.picture = Some(parse_hf_picture(value)?);
@@ -510,11 +520,27 @@ fn header_footer_json(hf: &HeaderFooter) -> String {
             format!("\"footerPreset\":{}", json_str(p.as_str())),
         );
     }
-    if !hf.header.is_empty() {
-        put(&mut out, format!("\"header\":{}", sides_json(&hf.header)));
+    for (key, preset) in [
+        ("evenHeaderPreset", hf.even_header_preset),
+        ("evenFooterPreset", hf.even_footer_preset),
+        ("firstHeaderPreset", hf.first_header_preset),
+        ("firstFooterPreset", hf.first_footer_preset),
+    ] {
+        if let Some(p) = preset {
+            put(&mut out, format!("\"{key}\":{}", json_str(p.as_str())));
+        }
     }
-    if !hf.footer.is_empty() {
-        put(&mut out, format!("\"footer\":{}", sides_json(&hf.footer)));
+    for (key, sides) in [
+        ("header", &hf.header),
+        ("footer", &hf.footer),
+        ("evenHeader", &hf.even_header),
+        ("evenFooter", &hf.even_footer),
+        ("firstHeader", &hf.first_header),
+        ("firstFooter", &hf.first_footer),
+    ] {
+        if !sides.is_empty() {
+            put(&mut out, format!("\"{key}\":{}", sides_json(sides)));
+        }
     }
     if let Some(picture) = &hf.picture {
         put(

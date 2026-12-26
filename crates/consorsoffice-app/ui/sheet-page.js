@@ -92,6 +92,13 @@
 
   const HF_SIDES = ["left", "center", "right"];
   const HF_PRESETS = new Set(["none", "page", "pageTotal", "date", "time", "fileName", "sheetName", "custom"]);
+  const HF_KEYS = ["header", "footer", "evenHeader", "evenFooter", "firstHeader", "firstFooter"];
+  const HF_KEY_IDS = { header: "header", footer: "footer", evenHeader: "even-header", evenFooter: "even-footer", firstHeader: "first-header", firstFooter: "first-footer" };
+  const HF_LABELS = { header: "머리글", footer: "바닥글", evenHeader: "짝수 페이지 머리글", evenFooter: "짝수 페이지 바닥글", firstHeader: "첫 페이지 머리글", firstFooter: "첫 페이지 바닥글" };
+  const HF_DEFAULT_FONT = "맑은 고딕";
+  const HF_FONTS = ["맑은 고딕", "바탕", "돋움", "굴림", "Arial", "Times New Roman", "Courier New", "Calibri"];
+  const HF_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
+  const HF_STYLE_LABELS = { normal: "보통", bold: "굵게", italic: "기울임꼴", boldItalic: "굵게 기울임꼴" };
   const MAX_HF_CHARS = 255;
   const MAX_FIRST_PAGE = 32767;
   const MAX_PRINT_QUALITY = 4800;
@@ -116,8 +123,12 @@
     const legacyFooter = hfObject(page?.footer);
     const header = hfSide(raw.header && hfHasText(hfSide(raw.header)) ? raw.header : legacyHeader);
     const footer = hfSide(raw.footer && hfHasText(hfSide(raw.footer)) ? raw.footer : legacyFooter);
-    const presetOf = (name, side) => {
-      const saved = raw[name + "Preset"];
+    const evenHeader = hfSide(raw.evenHeader);
+    const evenFooter = hfSide(raw.evenFooter);
+    const firstHeader = hfSide(raw.firstHeader);
+    const firstFooter = hfSide(raw.firstFooter);
+    const presetOf = (key, side) => {
+      const saved = raw[key + "Preset"];
       if (typeof saved === "string" && HF_PRESETS.has(saved) && saved !== "none") return saved;
       return hfHasText(side) ? "custom" : "none";
     };
@@ -129,8 +140,16 @@
       alignWithMargins: raw.alignWithMargins !== false,
       headerPreset: presetOf("header", header),
       footerPreset: presetOf("footer", footer),
+      evenHeaderPreset: presetOf("evenHeader", evenHeader),
+      evenFooterPreset: presetOf("evenFooter", evenFooter),
+      firstHeaderPreset: presetOf("firstHeader", firstHeader),
+      firstFooterPreset: presetOf("firstFooter", firstFooter),
       header,
       footer,
+      evenHeader,
+      evenFooter,
+      firstHeader,
+      firstFooter,
       picture,
     };
   };
@@ -176,8 +195,16 @@
       hfAlignWithMargins: hf.alignWithMargins,
       headerPreset: hf.headerPreset,
       footerPreset: hf.footerPreset,
+      evenHeaderPreset: hf.evenHeaderPreset,
+      evenFooterPreset: hf.evenFooterPreset,
+      firstHeaderPreset: hf.firstHeaderPreset,
+      firstFooterPreset: hf.firstFooterPreset,
       header: hf.header,
       footer: hf.footer,
+      evenHeader: hf.evenHeader,
+      evenFooter: hf.evenFooter,
+      firstHeader: hf.firstHeader,
+      firstFooter: hf.firstFooter,
       hfPicture: hf.picture,
       firstPage: page?.firstPageNumber ?? "",
       printQuality: page?.printQuality ?? "",
@@ -237,21 +264,23 @@
     if (input.memo && input.memo !== "none") page.memo = input.memo;
     if (input.cellError && input.cellError !== "none") page.cellError = input.cellError;
     if (input.pageOrder === "overThenDown") page.pageOrder = "overThenDown";
-    const header = readHfSide(input.header);
-    const footer = readHfSide(input.footer);
-    if (!header || !footer) return { error: MSG_HF };
+    const sidesByKey = {};
+    for (const key of HF_KEYS) {
+      const sides = readHfSide(input[key]);
+      if (!sides) return { error: MSG_HF };
+      sidesByKey[key] = sides;
+    }
     const hf = {};
     if (input.hfFirst === true) hf.firstPageDifferent = true;
     if (input.hfOddEven === true) hf.oddEvenDifferent = true;
     if (input.hfScaleWithDoc === false) hf.scaleWithDoc = false;
     if (input.hfAlignWithMargins === false) hf.alignWithMargins = false;
     if (input.hfPicture && typeof input.hfPicture === "object" && typeof input.hfPicture.data === "string") hf.picture = input.hfPicture;
-    const headerPreset = HF_PRESETS.has(input.headerPreset) ? input.headerPreset : "none";
-    const footerPreset = HF_PRESETS.has(input.footerPreset) ? input.footerPreset : "none";
-    if (headerPreset !== "none") hf.headerPreset = headerPreset;
-    if (footerPreset !== "none") hf.footerPreset = footerPreset;
-    if (headerPreset === "custom" && hfHasText(header)) hf.header = header;
-    if (footerPreset === "custom" && hfHasText(footer)) hf.footer = footer;
+    for (const key of HF_KEYS) {
+      const preset = HF_PRESETS.has(input[key + "Preset"]) ? input[key + "Preset"] : "none";
+      if (preset !== "none") hf[key + "Preset"] = preset;
+      if (preset === "custom" && hfHasText(sidesByKey[key])) hf[key] = sidesByKey[key];
+    }
     if (Object.keys(hf).length > 0) page.headerFooter = hf;
     if (hf.header) page.header = { ...hf.header };
     if (hf.footer) page.footer = { ...hf.footer };
@@ -295,6 +324,10 @@
     let hfEditActiveSide = "left";
     let hfPicture = null;
     let hfEditPicture = null;
+    let hfEditVariant = null;
+    let hfEditVariants = [];
+    let hfEditDrafts = {};
+    let hfFormatSelection = null;
 
     const pad2 = (n) => String(n).padStart(2, "0");
     function todayText() {
@@ -305,41 +338,154 @@
       const d = new Date();
       return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     }
+    const hfKeyId = (key) => HF_KEY_IDS[key] || key;
+    const hfTokenText = (token, ctx) => {
+      if (token === "&&") return "&";
+      if (token === "&[페이지]" || token === "&P") return "1";
+      if (token === "&[전체 페이지 수]" || token === "&N") return "1";
+      if (token === "&[날짜]" || token === "&D") return ctx.date;
+      if (token === "&[시간]" || token === "&T") return ctx.time;
+      if (token === "&[파일]" || token === "&F") return "통합 문서1";
+      if (token === "&[경로]" || token === "&Z") return "통합 문서1";
+      if (token === "&[탭]" || token === "&A") return ctx.sheet;
+      if (token === "&[그림]" || token === "&G") return "";
+      return token;
+    };
+    const hfReadFormatCode = (text, at) => {
+      const rest = text.slice(at);
+      if (rest.startsWith("&&")) return null;
+      if (rest.startsWith('&"')) {
+        const close = rest.indexOf('"', 2);
+        if (close < 0) return null;
+        const spec = rest.slice(2, close);
+        const comma = spec.lastIndexOf(",");
+        const font = (comma >= 0 ? spec.slice(0, comma) : spec).trim();
+        const style = comma >= 0 ? spec.slice(comma + 1).trim() : "";
+        let next = close + 1;
+        let size;
+        const m = /^&(\d{1,3})/.exec(rest.slice(next));
+        if (m) {
+          size = Number(m[1]);
+          next += m[0].length;
+        }
+        return { next, font, style, size };
+      }
+      const m = /^&(\d{1,3})/.exec(rest);
+      return m ? { next: m[0].length, size: Number(m[1]) } : null;
+    };
+    const hfApplyFormat = (state, fmt) => {
+      if (fmt.font !== undefined) {
+        state.font = fmt.font || HF_DEFAULT_FONT;
+        state.bold = /bold|굵게/i.test(fmt.style || "");
+        state.italic = /italic|기울임/i.test(fmt.style || "");
+      }
+      if (fmt.size !== undefined) state.size = fmt.size;
+    };
+    function hfFormatAt(text, pos) {
+      const state = { font: HF_DEFAULT_FONT, bold: false, italic: false, size: 9 };
+      const limit = Math.max(0, Math.min(pos, text.length));
+      let at = 0;
+      while (at < limit) {
+        const rest = text.slice(at);
+        if (rest.startsWith("&&")) {
+          at += 2;
+          continue;
+        }
+        if (rest.startsWith("&[")) {
+          const close = rest.indexOf("]");
+          if (close > 0) {
+            at += close + 1;
+            continue;
+          }
+        }
+        if (/^&[PNTDZFG]/.test(rest)) {
+          at += 2;
+          continue;
+        }
+        const fmt = hfReadFormatCode(text, at);
+        if (fmt) {
+          hfApplyFormat(state, fmt);
+          at += fmt.next;
+          continue;
+        }
+        at += 1;
+      }
+      return state;
+    }
+    function hfFormatCode(fmt) {
+      const style = fmt.bold && fmt.italic ? "Bold Italic" : fmt.bold ? "Bold" : fmt.italic ? "Italic" : "";
+      const spec = (fmt.font || HF_DEFAULT_FONT) + (style ? "," + style : "");
+      return '&"' + spec + '"&' + fmt.size;
+    }
     function expandHfTokens(raw) {
       const sheetName = getActiveSheetName() || "Sheet1";
-      return String(raw ?? "")
-        .replaceAll("&[경로]&[파일]", "통합 문서1")
-        .replaceAll("&[전체 페이지 수]", "1")
-        .replaceAll("&[페이지]", "1")
-        .replaceAll("&[날짜]", todayText())
-        .replaceAll("&[시간]", timeText())
-        .replaceAll("&[파일]", "통합 문서1")
-        .replaceAll("&[탭]", sheetName)
-        .replaceAll("&P", "1")
-        .replaceAll("&N", "1")
-        .replaceAll("&D", todayText())
-        .replaceAll("&T", timeText())
-        .replaceAll("&F", "통합 문서1")
-        .replaceAll("&A", sheetName);
+      const ctx = { date: todayText(), time: timeText(), sheet: sheetName };
+      const text = String(raw ?? "");
+      let out = "";
+      let at = 0;
+      while (at < text.length) {
+        const rest = text.slice(at);
+        if (rest.startsWith("&&")) {
+          out += "&";
+          at += 2;
+          continue;
+        }
+        if (rest.startsWith("&[")) {
+          const close = rest.indexOf("]");
+          if (close > 0) {
+            const token = rest.slice(0, close + 1);
+            out += hfTokenText(token, ctx);
+            at += token.length;
+            continue;
+          }
+        }
+        if (/^&[PNTDZFG]/.test(rest)) {
+          out += hfTokenText(rest.slice(0, 2), ctx);
+          at += 2;
+          continue;
+        }
+        const fmt = hfReadFormatCode(text, at);
+        if (fmt) {
+          at += fmt.next;
+          continue;
+        }
+        out += rest[0];
+        at += 1;
+      }
+      return out;
     }
-    function hfPresetText(which, preset) {
+    function hfSideValues(key) {
+      const prefix = "sp-" + hfKeyId(key) + "-";
+      return Object.fromEntries(HF_SIDES.map((side) => [side, String(kit.val(prefix + side) ?? "")]));
+    }
+    function hfPresetSides(preset, customSides) {
       const empty = { left: "", center: "", right: "" };
       if (preset === "page") return { ...empty, center: "1" };
       if (preset === "pageTotal") return { ...empty, center: "1 / 1" };
       if (preset === "date") return { ...empty, right: todayText() };
       if (preset === "time") return { ...empty, right: timeText() };
       if (preset === "fileName") return { ...empty, right: "통합 문서1" };
-      if (preset === "sheetName") return { ...empty, right: getActiveSheetName() };
-      if (preset === "custom") {
-        return Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-" + which + "-" + side)]));
-      }
+      if (preset === "sheetName") return { ...empty, right: getActiveSheetName() || "Sheet1" };
+      if (preset === "custom") return hfSide(customSides);
       return empty;
     }
+    function hfPresetText(which, preset) {
+      return hfPresetSides(preset, hfSideValues(which));
+    }
+    function hfPresetSelect(key) {
+      return kit.val("sp-" + hfKeyId(key) + "-preset") || "none";
+    }
+    function syncHfVariantVisibility() {
+      const even = byId("sp-hf-even-group");
+      if (even) even.hidden = !kit.checked("sp-hf-odd-even");
+      const first = byId("sp-hf-first-group");
+      if (first) first.hidden = !kit.checked("sp-hf-first-page");
+    }
     function syncHfPreview() {
-      for (const which of ["header", "footer"]) {
-        const preset = kit.val("sp-" + which + "-preset") || "none";
-        const text = hfPresetText(which, preset);
-        const root = byId("sp-" + which + "-preview-text");
+      for (const key of HF_KEYS) {
+        const preset = hfPresetSelect(key);
+        const text = hfPresetSides(preset, hfSideValues(key));
+        const root = byId("sp-" + hfKeyId(key) + "-preview-text");
         if (root) {
           for (const side of HF_SIDES) {
             const span = root.querySelector('[data-hf-side="' + side + '"]');
@@ -348,22 +494,69 @@
         }
       }
     }
+    function renderHfEditTabs() {
+      const root = byId("sp-hf-edit-tabs");
+      if (!root) return;
+      while (root.firstChild) root.removeChild(root.firstChild);
+      for (const key of hfEditVariants) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dialog-tab" + (key === hfEditVariant ? " active" : "");
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", key === hfEditVariant ? "true" : "false");
+        btn.dataset.hfVariant = key;
+        btn.textContent = HF_LABELS[key];
+        btn.addEventListener("click", () => selectHfEditVariant(key));
+        root.appendChild(btn);
+      }
+    }
+    function loadHfEditVariant(key) {
+      const sides = hfEditDrafts[key] || { left: "", center: "", right: "" };
+      for (const side of HF_SIDES) kit.setVal("sp-hf-edit-" + side, sides[side] || "");
+      for (const btn of document.querySelectorAll("#sp-hf-edit-tabs [data-hf-variant]")) {
+        const on = btn.dataset.hfVariant === key;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      }
+    }
+    function stashHfEditVariant() {
+      if (!hfEditVariant) return;
+      hfEditDrafts[hfEditVariant] = Object.fromEntries(
+        HF_SIDES.map((side) => [side, String(kit.val("sp-hf-edit-" + side) ?? "")])
+      );
+    }
+    function selectHfEditVariant(key) {
+      if (!hfEditVariants.includes(key)) return;
+      stashHfEditVariant();
+      hfEditVariant = key;
+      hfEditActiveSide = "left";
+      loadHfEditVariant(key);
+      byId("sp-hf-edit-left")?.focus?.();
+    }
     function openHfEditModal(which) {
       const dlg = byId("sheet-hf-edit-dialog");
       if (!dlg) return;
-      hfEditTarget = which;
+      const kind = which === "header" || which === "evenHeader" || which === "firstHeader" ? "header" : "footer";
+      hfEditTarget = kind;
       hfEditActiveSide = "left";
       hfEditPicture = hfPicture ? { ...hfPicture } : null;
       syncHfPicture();
-      const preset = kit.val("sp-" + which + "-preset") || "none";
-      const seed = preset === "custom"
-        ? Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-" + which + "-" + side)]))
-        : hfPresetText(which, preset);
+      hfEditVariants = [kind];
+      if (kit.checked("sp-hf-odd-even")) hfEditVariants.push(kind === "header" ? "evenHeader" : "evenFooter");
+      if (kit.checked("sp-hf-first-page")) hfEditVariants.push(kind === "header" ? "firstHeader" : "firstFooter");
+      hfEditDrafts = {};
+      for (const key of hfEditVariants) {
+        const preset = hfPresetSelect(key);
+        const custom = hfSideValues(key);
+        hfEditDrafts[key] = preset === "custom" ? hfSide(custom) : hfPresetSides(preset, custom);
+      }
+      hfEditVariant = hfEditVariants.includes(which) ? which : kind;
+      renderHfEditTabs();
+      loadHfEditVariant(hfEditVariant);
       kit.openDialog("sheet-hf-edit-dialog");
       const titleEl = byId("sheet-hf-edit-title");
-      if (titleEl) titleEl.textContent = which === "header" ? "머리글" : "바닥글";
+      if (titleEl) titleEl.textContent = kind === "header" ? "머리글" : "바닥글";
       kit.note("sp-hf-edit-status", "");
-      for (const side of HF_SIDES) kit.setVal("sp-hf-edit-" + side, seed[side] || "");
       byId("sp-hf-edit-left")?.focus?.();
     }
     function insertHfToken(token) {
@@ -382,6 +575,69 @@
       const caret = start + token.length;
       area.setSelectionRange?.(caret, caret);
       area.focus?.();
+    }
+    function ensureSelectOption(select, value, label) {
+      if (!select) return;
+      if (!Array.from(select.querySelectorAll("option")).some((o) => o.value === value)) {
+        const opt = document.createElement("option");
+        opt.value = value;
+        opt.textContent = label;
+        select.appendChild(opt);
+      }
+    }
+    function openHfFormatDialog() {
+      const area = byId("sp-hf-edit-" + hfEditActiveSide) || byId("sp-hf-edit-left");
+      if (!area) return;
+      const value = String(area.value ?? "");
+      const start = Number.isInteger(area.selectionStart) ? area.selectionStart : 0;
+      const end = Number.isInteger(area.selectionEnd) ? area.selectionEnd : start;
+      hfFormatSelection = { area, start, end };
+      const fmt = hfFormatAt(value, start);
+      const font = byId("sp-hf-fmt-font");
+      ensureSelectOption(font, fmt.font, fmt.font);
+      if (font) font.value = fmt.font;
+      const style = byId("sp-hf-fmt-style");
+      if (style) style.value = fmt.bold && fmt.italic ? "boldItalic" : fmt.bold ? "bold" : fmt.italic ? "italic" : "normal";
+      const size = byId("sp-hf-fmt-size");
+      ensureSelectOption(size, String(fmt.size), String(fmt.size));
+      if (size) size.value = String(fmt.size);
+      kit.note("sp-hf-fmt-status", start === end ? "서식을 적용할 텍스트를 선택하세요." : "");
+      kit.openDialog("sheet-hf-text-format-dialog");
+    }
+    function applyHfFormatDialog() {
+      const sel = hfFormatSelection;
+      if (!sel || !sel.area) return;
+      const area = sel.area;
+      const value = String(area.value ?? "");
+      const start = Math.min(Math.max(0, sel.start), value.length);
+      const end = Math.min(Math.max(start, sel.end), value.length);
+      if (start === end) {
+        kit.note("sp-hf-fmt-status", "서식을 적용할 텍스트를 선택하세요.");
+        return;
+      }
+      const font = kit.val("sp-hf-fmt-font") || HF_DEFAULT_FONT;
+      const style = kit.val("sp-hf-fmt-style") || "normal";
+      const size = Number(kit.val("sp-hf-fmt-size")) || 9;
+      const nextFormat = {
+        font,
+        bold: style === "bold" || style === "boldItalic",
+        italic: style === "italic" || style === "boldItalic",
+        size,
+      };
+      const startCode = hfFormatCode(nextFormat);
+      const restoreCode = hfFormatCode(hfFormatAt(value, start));
+      let next = value.slice(0, start) + startCode + value.slice(start, end);
+      const caretStart = start + startCode.length;
+      const caretEnd = caretStart + (end - start);
+      if (end < value.length) next += restoreCode + value.slice(end);
+      if (next.length > MAX_HF_CHARS) {
+        kit.note("sp-hf-fmt-status", MSG_HF);
+        return;
+      }
+      area.value = next;
+      area.setSelectionRange?.(caretStart, caretEnd);
+      area.focus?.();
+      kit.closeDialog("sheet-hf-text-format-dialog");
     }
     function syncHfPicture() {
       const status = byId("sp-hf-picture-status");
@@ -403,9 +659,13 @@
       }
     }
     function hfHasPictureToken() {
-      for (const side of HF_SIDES) {
-        const value = String(kit.val("sp-hf-edit-" + side) || "");
-        if (value.includes("&[그림]") || value.includes("&G")) return true;
+      stashHfEditVariant();
+      for (const key of hfEditVariants) {
+        const sides = hfEditDrafts[key] || {};
+        for (const side of HF_SIDES) {
+          const value = String(sides[side] ?? "");
+          if (value.includes("&[그림]") || value.includes("&G")) return true;
+        }
       }
       return false;
     }
@@ -497,20 +757,31 @@
     }
     function applyHfEditModal() {
       if (!hfEditTarget) return;
+      stashHfEditVariant();
       const next = {};
-      for (const side of HF_SIDES) {
-        const text = String(kit.val("sp-hf-edit-" + side)).replace(HF_CONTROL_RE, "");
-        if (text.length > MAX_HF_CHARS) {
-          kit.note("sp-hf-edit-status", MSG_HF);
-          return;
+      for (const key of hfEditVariants) {
+        const sides = hfEditDrafts[key] || { left: "", center: "", right: "" };
+        next[key] = {};
+        for (const side of HF_SIDES) {
+          const text = String(sides[side] ?? "").replace(HF_CONTROL_RE, "");
+          if (text.length > MAX_HF_CHARS) {
+            kit.note("sp-hf-edit-status", MSG_HF);
+            return;
+          }
+          next[key][side] = text;
         }
-        next[side] = text;
       }
-      for (const side of HF_SIDES) kit.setVal("sp-" + hfEditTarget + "-" + side, next[side]);
-      kit.setSelect("sp-" + hfEditTarget + "-preset", hfHasText(next) ? "custom" : "none");
+      for (const key of hfEditVariants) {
+        const id = hfKeyId(key);
+        for (const side of HF_SIDES) kit.setVal("sp-" + id + "-" + side, next[key][side]);
+        kit.setSelect("sp-" + id + "-preset", hfHasText(next[key]) ? "custom" : "none");
+      }
       hfPicture = hfEditPicture ? { ...hfEditPicture } : null;
       syncHfPreview();
       hfEditTarget = null;
+      hfEditVariant = null;
+      hfEditVariants = [];
+      hfEditDrafts = {};
       kit.closeDialog("sheet-hf-edit-dialog");
     }
     function syncMarginPreview() {
@@ -662,12 +933,12 @@
       kit.setChecked("sp-hf-scale-with-doc", f.hfScaleWithDoc);
       kit.setChecked("sp-hf-align-with-margins", f.hfAlignWithMargins);
       hfPicture = f.hfPicture ? { ...f.hfPicture } : null;
-      kit.setSelect("sp-header-preset", f.headerPreset);
-      kit.setSelect("sp-footer-preset", f.footerPreset);
-      for (const side of HF_SIDES) {
-        kit.setVal("sp-header-" + side, f.header[side]);
-        kit.setVal("sp-footer-" + side, f.footer[side]);
+      for (const key of HF_KEYS) {
+        const id = hfKeyId(key);
+        kit.setSelect("sp-" + id + "-preset", f[key + "Preset"]);
+        for (const side of HF_SIDES) kit.setVal("sp-" + id + "-" + side, f[key][side]);
       }
+      syncHfVariantVisibility();
       syncHfPreview();
       syncMarginPreview();
       syncScale();
@@ -703,10 +974,13 @@
         hfPicture,
         firstPage: kit.val("sp-first-page-number"),
         printQuality: kit.val("sp-print-quality"),
-        headerPreset: kit.val("sp-header-preset") || "none",
-        footerPreset: kit.val("sp-footer-preset") || "none",
-        header: Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-header-" + side)])),
-        footer: Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-footer-" + side)])),
+        ...Object.fromEntries(HF_KEYS.flatMap((key) => {
+          const id = hfKeyId(key);
+          return [
+            [key + "Preset", kit.val("sp-" + id + "-preset") || "none"],
+            [key, Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-" + id + "-" + side)]))],
+          ];
+        })),
       };
     }
 
@@ -925,10 +1199,16 @@
         for (const id of ["sp-center-h", "sp-center-v"]) byId(id)?.addEventListener("change", syncMarginPreview);
         for (const id of ["sp-scale-percent", "sp-scale-fit"]) byId(id)?.addEventListener("change", syncScale);
         for (const id of ["sp-order-down", "sp-order-over"]) byId(id)?.addEventListener("change", syncOrderPreview);
-        for (const which of ["header", "footer"]) {
-          byId("sp-" + which + "-preset")?.addEventListener("change", syncHfPreview);
-          byId("sp-" + which + "-edit-btn")?.addEventListener("click", () => openHfEditModal(which));
-          for (const side of HF_SIDES) byId("sp-" + which + "-" + side)?.addEventListener("input", syncHfPreview);
+        for (const key of ["sp-hf-odd-even", "sp-hf-first-page"]) {
+          byId(key)?.addEventListener("change", syncHfVariantVisibility);
+        }
+        for (const key of HF_KEYS) {
+          const id = hfKeyId(key);
+          byId("sp-" + id + "-preset")?.addEventListener("change", syncHfPreview);
+          for (const side of HF_SIDES) byId("sp-" + id + "-" + side)?.addEventListener("input", syncHfPreview);
+        }
+        for (const key of HF_KEYS) {
+          byId("sp-" + hfKeyId(key) + "-edit-btn")?.addEventListener("click", () => openHfEditModal(key));
         }
       };
       const bindHfModal = () => {
@@ -948,6 +1228,7 @@
           });
         });
         byId("sp-hf-picture-format")?.addEventListener("click", openHfPictureDialog);
+        byId("sp-hf-text-format")?.addEventListener("click", openHfFormatDialog);
         for (const side of HF_SIDES) {
           byId("sp-hf-edit-" + side)?.addEventListener("focus", () => {
             hfEditActiveSide = side;
@@ -961,15 +1242,20 @@
         byId("btn-sheet-hf-pic-ok")?.addEventListener("click", applyHfPictureDialog);
         byId("btn-sheet-hf-pic-delete")?.addEventListener("click", deleteHfPicture);
       };
+      const bindHfFormatDialog = () => {
+        byId("btn-sheet-hf-fmt-ok")?.addEventListener("click", applyHfFormatDialog);
+      };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) {
         lazy.onHydrate("sheet-page-dialog", bindDialog, document);
         lazy.onHydrate("sheet-hf-edit-dialog", bindHfModal, document);
         lazy.onHydrate("sheet-hf-picture-dialog", bindHfPictureDialog, document);
+        lazy.onHydrate("sheet-hf-text-format-dialog", bindHfFormatDialog, document);
       } else {
         bindDialog();
         bindHfModal();
         bindHfPictureDialog();
+        bindHfFormatDialog();
       }
     }
 

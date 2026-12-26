@@ -134,7 +134,7 @@ impl<'a> DrawingWriter<'a> {
             } else {
                 "LF1"
             };
-            let vml = build_header_footer_vml(&picture.image, shape_id);
+            let vml = build_header_footer_vml(&picture.image, picture.brightness, shape_id);
             XmlSanitizer::validate_safe_xml(&vml)?;
             let vml_path = format!("xl/drawings/vmlDrawingHF{v}.vml");
             let media_target = media_ref
@@ -313,10 +313,20 @@ impl<'a> DrawingWriter<'a> {
     }
 }
 
-fn build_header_footer_vml(image: &crate::rich_image::RichImage, shape_id: &str) -> String {
+fn build_header_footer_vml(
+    image: &crate::rich_image::RichImage,
+    brightness: i16,
+    shape_id: &str,
+) -> String {
     let (w_emu, h_emu) = image.display_emu();
     let w_pt = w_emu as f64 / 12_700.0;
     let h_pt = h_emu as f64 / 12_700.0;
+    let blacklevel = if brightness == 0 {
+        String::new()
+    } else {
+        let value = (f64::from(brightness) * 65_536.0 / 200.0).round() as i32;
+        format!(" o:blacklevel=\"{value}f\"")
+    };
     format!(
         "<xml xmlns:v=\"{VML_NS}\" xmlns:o=\"{OFFICE_NS}\" xmlns:x=\"{SHEET_VML_NS}\">\
          <o:shapelayout v:ext=\"edit\"><o:idmap v:ext=\"edit\" data=\"1\"/></o:shapelayout>\
@@ -333,7 +343,7 @@ fn build_header_footer_vml(image: &crate::rich_image::RichImage, shape_id: &str)
          <o:lock v:ext=\"edit\" aspectratio=\"t\"/></v:shapetype>\
          <v:shape id=\"{shape_id}\" o:spid=\"_x0000_s1025\" type=\"#_x0000_t75\" \
          style=\"position:absolute;margin-left:0;margin-top:0;width:{w_pt:.2}pt;height:{h_pt:.2}pt;z-index:1\">\
-         <v:imagedata o:relid=\"rId1\" o:title=\"\"/><o:lock v:ext=\"edit\" rotation=\"t\"/></v:shape></xml>"
+         <v:imagedata o:relid=\"rId1\" o:title=\"\"{blacklevel}/><o:lock v:ext=\"edit\" rotation=\"t\"/></v:shape></xml>"
     )
 }
 

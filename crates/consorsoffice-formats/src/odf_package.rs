@@ -1,5 +1,6 @@
 //! ODF package extraction, manifest generation, and `.odp` presentation codec helpers.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use crate::odf_hwpx_codecs::{OdfCodec, OdpUnpacked};
@@ -659,7 +660,7 @@ impl OdfCodec {
         bytes: &[u8],
         expected_mime: &str,
     ) -> Result<(String, Option<String>), ConsorsOfficeError> {
-        Self::extract_parts(bytes, expected_mime).map(|(content, meta, _, _)| (content, meta))
+        Self::extract_parts(bytes, expected_mime).map(|(content, meta, _, _, _)| (content, meta))
     }
 
     /// `content.xml`, `meta.xml`, `settings.xml` and `styles.xml` (when the file has them) of an ODF package.
@@ -670,7 +671,16 @@ impl OdfCodec {
     pub(crate) fn extract_parts(
         bytes: &[u8],
         expected_mime: &str,
-    ) -> Result<(String, Option<String>, Option<String>, Option<String>), ConsorsOfficeError> {
+    ) -> Result<
+        (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            HashMap<String, Vec<u8>>,
+        ),
+        ConsorsOfficeError,
+    > {
         let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
         let fallback_fmt = match expected_mime {
             Self::MIMETYPE_ODT => Some(DocumentFormat::Odt),
@@ -698,7 +708,33 @@ impl OdfCodec {
         let meta_xml = checked_part(&parts, "meta.xml").map(str::to_string);
         let settings_xml = checked_part(&parts, "settings.xml").map(str::to_string);
         let styles_xml = checked_part(&parts, "styles.xml").map(str::to_string);
-        Ok((xml.to_string(), meta_xml, settings_xml, styles_xml))
+        const MAX_PICTURE_PARTS: usize = 256;
+        const MAX_TOTAL_PICTURE_BYTES: usize = 64 * 1024 * 1024;
+        let mut pictures = HashMap::new();
+        let mut total = 0usize;
+        for entry in &entries {
+            if pictures.len() >= MAX_PICTURE_PARTS {
+                break;
+            }
+            if !entry.path.starts_with("Pictures/") || entry.path.ends_with('/') {
+                continue;
+            }
+            if entry.data.is_empty()
+                || entry.data.len() > crate::rich_image::MAX_IMAGE_BYTES
+                || total.saturating_add(entry.data.len()) > MAX_TOTAL_PICTURE_BYTES
+            {
+                continue;
+            }
+            total += entry.data.len();
+            pictures.insert(entry.path.clone(), entry.data.clone());
+        }
+        Ok((
+            xml.to_string(),
+            meta_xml,
+            settings_xml,
+            styles_xml,
+            pictures,
+        ))
     }
 
     /// A workbook shows at least one sheet: a file that hides them all opens on its first.

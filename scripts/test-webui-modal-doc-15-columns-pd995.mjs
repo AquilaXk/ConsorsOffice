@@ -10,10 +10,10 @@ import { boxWidthViolations, styleRules } from "./design-guard.mjs";
 import { designDocViolations, readTokenMap, resolveToken, tokenPx } from "./design-tokens.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
-// PD-995: DOC columns dialog (#doc-columns-dialog) reworked to the reference structure:
+// PD-995 / PD-999: DOC columns dialog (#doc-columns-dialog) reworked to the reference structure:
 // five equal-size 38x40 neutral-line preset SVGs with blue-border-only selection, columns stepper +
 // line-between check, visible width-and-spacing table + equal-column-width check alongside live preview,
-// apply-to combo + start-new-column check, and OK/Cancel footer.
+// apply-to combo + start-new-column check, and unified Cancel/OK footer (PD-999).
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => readText(path.join(REPO, "crates/consorsoffice-app/ui", name));
@@ -287,16 +287,90 @@ test("새 단 시작 enables only for 이 지점부터, inserts column break on 
   assert.match(p2.dataset.eoCols, /^2,1,/);
 });
 
-test("PD-995 policy entry, parity row, weights and vacant numbers are registered", () => {
+test("PD-999 footer uses 취소→확인 DOM/tab order while preserving default 확인 focus and Enter submit", async () => {
+  const h = await createRunHarness([p("가"), p("나")]);
+  await run(h, "layout-columns");
+  const dlg = byId(h, "doc-columns-dialog");
+  const cancelBtn = byId(h, "btn-doc-col-cancel");
+  const okBtn = byId(h, "btn-doc-col-ok");
+
+  // 1. DOM order: 취소 -> 확인, primary class remains on 확인, data-dialog-close remains on 취소.
+  const footerBtns = Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"));
+  assert.deepEqual(footerBtns.map((b) => b.id), ["btn-doc-col-cancel", "btn-doc-col-ok"]);
+  assert.deepEqual(footerBtns.map((b) => b.textContent.trim()), ["취소", "확인"]);
+  assert.equal(cancelBtn.classList.contains("dialog-btn-primary"), false);
+  assert.equal(cancelBtn.hasAttribute("data-dialog-close"), true);
+  assert.equal(okBtn.classList.contains("dialog-btn-primary"), true);
+
+  // 2. Default focus on open stays on 확인 (#btn-doc-col-ok).
+  assert.equal(h.document.activeElement?.id, "btn-doc-col-ok");
+
+  // 3. Tab order visits 취소 before 확인, Shift+Tab moves back to 취소, and Tab past 확인 wraps to dialog-close.
+  const pressKey = (target, key, extra = {}) => {
+    const ev = {
+      type: "keydown",
+      key,
+      target,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      isComposing: false,
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() {},
+      ...extra,
+    };
+    h.document.dispatchEvent(ev);
+    if (!ev.defaultPrevented && target && target !== h.document) target.dispatchEvent(ev);
+    return ev;
+  };
+  cancelBtn.focus();
+  assert.equal(h.document.activeElement?.id, "btn-doc-col-cancel");
+  pressKey(cancelBtn, "Tab");
+  assert.equal(h.document.activeElement?.id, "btn-doc-col-ok", "Tab from 취소 lands on 확인");
+  pressKey(okBtn, "Tab", { shiftKey: true });
+  assert.equal(h.document.activeElement?.id, "btn-doc-col-cancel", "Shift+Tab from 확인 returns to 취소");
+  pressKey(cancelBtn, "Tab");
+  pressKey(okBtn, "Tab");
+  assert.equal(h.document.activeElement?.classList?.contains("dialog-close"), true, "Tab past 확인 wraps to dialog close");
+
+  // 4. Enter inside an input still submits via 확인 (.dialog-btn-primary) and applies changes.
+  byId(h, "doc-col-preset-two").checked = true;
+  fire(byId(h, "doc-col-preset-two"));
+  const countInput = byId(h, "doc-col-count");
+  countInput.focus();
+  pressKey(countInput, "Enter");
+  await flushAsyncTurns(8);
+  assert.equal(dlg.open, false);
+  assert.equal(h.editor.style.columnCount, "2");
+
+  // 5. Reopen and press Enter while 취소 is focused: does not submit via 확인.
+  await run(h, "layout-columns");
+  assert.equal(h.document.activeElement?.id, "btn-doc-col-ok");
+  setVal(h, "doc-col-count", "3");
+  cancelBtn.focus();
+  pressKey(cancelBtn, "Enter");
+  await flushAsyncTurns(8);
+  assert.equal(h.editor.style.columnCount, "2", "Enter on 취소 button must not invoke primary 확인 handler");
+  await click(h, "btn-doc-col-cancel");
+  assert.equal(dlg.open, false);
+  assert.equal(h.editor.style.columnCount, "2");
+});
+
+test("PD-995 and PD-999 policy entries, parity row, design-system, weights and vacant numbers are registered", () => {
   assert.match(POLICY, /^## PD-995: /m);
   assert.match(POLICY, /- \*\*Decision \(`PD-995`\)\*\*/);
+  assert.match(POLICY, /^## PD-999: /m);
+  assert.match(POLICY, /- \*\*Decision \(`PD-999`\)\*\*/);
   assert.match(POLICY, /scripts\/test-webui-modal-doc-15-columns-pd995\.mjs/);
-  assert.match(PARITY, /\| 레이아웃 ▸ 페이지 설정 \| 단 ▸ 하나·둘·셋·왼쪽·오른쪽·기타 단 \|[^\n]*PD-995/);
+  assert.match(PARITY, /\| 레이아웃 ▸ 페이지 설정 \| 단 ▸ 하나·둘·셋·왼쪽·오른쪽·기타 단 \|[^\n]*PD-995[^\n]*PD-999[^\n]*`취소`→`확인`/);
+  assert.match(DESIGN_SYSTEM, /PD-999[^\n]*`취소`→`확인`/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-15-columns-pd995.mjs"]) && WEIGHTS["test-webui-modal-doc-15-columns-pd995.mjs"] >= 1);
   for (let n = 968; n <= 994; n += 1) {
     const used = new RegExp(`^## PD-${n}: `, "m").test(POLICY);
     assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), !used, `PD-${n} vacancy matches its policy section`);
   }
-  for (const used of [991, 992, 994]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(995), false, "PD-995 is used, not vacant");
+  for (const used of [991, 992, 994]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(995), false, "PD-995 is used, not vacant");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(999), false, "PD-999 is used, not vacant");
 });

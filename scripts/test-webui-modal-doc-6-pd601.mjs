@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-955·PD-967·PD-995 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
+// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-955·PD-967·PD-995·PD-999 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent(new Event(type, { bubbles: true }));
@@ -92,7 +92,7 @@ test("단 combo keeps one chevron-down and the count stepper stays beside the 93
   }
 });
 
-test("단 has the five preset cards, columns stepper, line-between check, width-and-spacing table, equal-width check, preview, apply-to combo, start-new-column check and confirm/cancel footer", async () => {
+test("단 has the five preset cards, columns stepper, line-between check, width-and-spacing table, equal-width check, preview, apply-to combo, start-new-column check and cancel/confirm footer", async () => {
   const h = await createRunHarness([p("가")]);
   await run(h, "layout-columns");
   assert.equal(byId(h, "doc-columns-dialog").open, true);
@@ -124,7 +124,9 @@ test("단 has the five preset cards, columns stepper, line-between check, width-
   assert.equal(byId(h, "doc-col-start-new").disabled, true);
   assert.equal(h.document.querySelector("#doc-col-preview-label").textContent, "미리 보기");
   assert.equal(h.document.querySelector("#doc-col-preview").getAttribute("role"), "img");
-  assert.deepEqual(visibleFooter(h, "doc-columns-dialog"), ["확인", "취소"]);
+  assert.deepEqual(visibleFooter(h, "doc-columns-dialog"), ["취소", "확인"]);
+  const colButtons = Array.from(h.document.querySelectorAll("#doc-columns-dialog .dialog-footer .dialog-btn"));
+  assert.ok(colButtons.indexOf(byId(h, "btn-doc-col-cancel")) < colButtons.indexOf(byId(h, "btn-doc-col-ok")));
 
   byId(h, "doc-col-preset-three").checked = true;
   fire(byId(h, "doc-col-preset-three"));

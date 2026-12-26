@@ -700,10 +700,10 @@
 #doc-field-dialog .doc-fld-desc { flex: 1 1 auto; min-width: 0; color: var(--color-text-secondary); white-space: nowrap; }
 #doc-field-dialog .dialog-status-row:has(> :empty) { display: none; }
 
-/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-955·PD-967·PD-995): 478px window (title 32px),
+/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-955·PD-967·PD-995·PD-999): 478px window (title 32px),
    five 38×40 equal-size neutral-line preset cards with blue-border-only selection, columns stepper + line-between check,
    width-and-spacing table with equal-column-width check alongside live preview, apply-to combo + start-new-column check,
-   and OK/Cancel footer. */
+   and Cancel/OK footer. */
 #doc-columns-dialog .dialog-wrap { position: relative; display: flex; flex-direction: column; border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); overflow: visible; }
 #doc-columns-dialog .dialog-title { flex: 0 0 var(--modal-doc-title-height); min-height: var(--modal-doc-title-height); height: var(--modal-doc-title-height); position: relative; justify-content: center; }
 #doc-columns-dialog .dialog-title .dialog-close { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }

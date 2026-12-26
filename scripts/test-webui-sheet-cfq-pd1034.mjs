@@ -8,8 +8,8 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
 // PD-1034 contract: #sheet-cfq-dialog quick-dialog titles and lead labels use the reference app's
 // official Korean strings verified from Korean screenshots and the reference app's Korean support article.
-// The between variant keeps its two-row layout because no Korean reference capture was found, and
-// no help/RefEdit icons are invented.
+// PD-1067 later confirmed the between title from Korean captures as "해당 범위" and its separator as "그리고".
+// The between variant keeps its two-row layout inside the 480px dialog, and no help/RefEdit icons are invented.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI_DIR = path.join(REPO, "crates/consorsoffice-app/ui");
@@ -23,7 +23,7 @@ const WEIGHTS = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.j
 const EXPECTED = {
   greater: ["보다 큼", "다음 값보다 큰 셀의 서식 지정:"],
   less: ["보다 작음", "다음 값보다 작은 셀의 서식 지정:"],
-  between: ["다음 값의 사이에 있음", "다음 값 사이에 있는 셀 서식 지정:"],
+  between: ["해당 범위", "다음 값 사이에 있는 셀 서식 지정:"],
   equal: ["같음", "다음 값과 같은 셀의 서식 지정:"],
   text: ["텍스트 포함", "다음 텍스트를 포함하는 셀의 서식 지정:"],
   date: ["발생 날짜", "다음 발생 날짜를 포함하는 셀의 서식 지정:"],
@@ -49,6 +49,7 @@ test("PD-1034 static markup and presets use official Korean quick-dialog wording
   assert.match(html, /data-cfq-lead>다음 값보다 큰 셀의 서식 지정:<\/label>/);
   assert.match(html, /for="sheet-cfq-format-select">적용할 서식:<\/label>/);
   assert.doesNotMatch(html, /sheet-cfq-(?:help|refedit)/, "no invented help or RefEdit controls");
+  assert.match(html, /id="sheet-cfq-and"[^>]*hidden>그리고<\/span>/, "between joins its two values with 그리고");
   assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-direction: column; align-items: stretch; \}/, "between keeps its two-row layout");
   assert.match(PRESETS, /PD-1034/);
 });

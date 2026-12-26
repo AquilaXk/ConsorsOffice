@@ -86,7 +86,8 @@
         const nInput = $("sheet-cfq-n");
         if (nInput) nInput.max = spec.unit === "%" ? "100" : "1000";
       }
-      const values = { a: "", b: "", text: "", n: P.QUICK_DEFAULTS.n, period: "today", unique: "dup" };
+      // PD-1067: the date dialog opens on "어제", the first option as shown in the reference capture.
+      const values = { a: "", b: "", text: "", n: P.QUICK_DEFAULTS.n, period: "yesterday", unique: "dup" };
       const cell = activeCellText();
       if (spec.fields[0] === "a" && spec.fields.length === 1 && cell !== "" && Number.isFinite(Number(cell))) values.a = cell;
       if (kind === "text") values.text = cell;

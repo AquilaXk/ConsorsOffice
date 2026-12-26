@@ -45,7 +45,8 @@
   const QUICK = {
     greater: cell("greaterThan", "보다 큼", "다음 값보다 큰 셀의 서식 지정:"),
     less: cell("lessThan", "보다 작음", "다음 값보다 작은 셀의 서식 지정:"),
-    between: cell("between", "다음 값의 사이에 있음", "다음 값 사이에 있는 셀 서식 지정:", ["a", "b"]),
+    // PD-1067: Korean quick-dialog captures show the between dialog titled "해당 범위".
+    between: cell("between", "해당 범위", "다음 값 사이에 있는 셀 서식 지정:", ["a", "b"]),
     equal: cell("equal", "같음", "다음 값과 같은 셀의 서식 지정:"),
     text: {
       title: "텍스트 포함",

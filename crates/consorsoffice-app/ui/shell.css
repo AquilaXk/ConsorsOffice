@@ -1224,10 +1224,11 @@
 #sheet-cfq-dialog { width: min(480px, calc(100vw - 32px)); }
 #sheet-cfq-dialog { overflow: visible; }
 #sheet-cfq-dialog .dialog-label[data-cfq-lead] { width: auto; min-width: var(--dialog-label-column); }
-/* PD-998 / PD-1001: reference quick-rule layout — top condition label, single row with value control left and format combo right,
-   no separate "123" sample box, and neutral unstyled format dropdown options matching the reference capture. PD-1034 keeps the
-   between two-row layout because no Korean reference capture of that variant was found. */
-#sheet-cfq-dialog .dialog-body > .dialog-label[data-cfq-lead] { display: block; text-align: left; font-weight: 600; margin-bottom: var(--space-4); }
+/* PD-998 / PD-1001 / PD-1067: reference quick-rule layout — top condition label, single row with value control left and format
+   combo right, no separate "123" sample box, and neutral unstyled format dropdown options matching the reference capture. The
+   between variant keeps two rows: its captured single row (two md inputs + "그리고" + label + lg combo) needs at least 503px
+   inside the 480px dialog whose body is 454px wide, so one row would truncate the combo or break the width tokens. */
+#sheet-cfq-dialog .dialog-body > .dialog-label[data-cfq-lead] { display: block; text-align: left; font-weight: 600; margin-bottom: var(--label-control-gap-above); }
 #sheet-cfq-dialog .sheet-cfq-main { display: flex; align-items: center; column-gap: var(--label-control-gap); row-gap: var(--dialog-row-gap); }
 #sheet-cfq-dialog[data-cfq-kind="between"] .sheet-cfq-main { flex-direction: column; align-items: stretch; }
 #sheet-cfq-dialog .sheet-cfq-cond-row:not([hidden]) { display: flex; align-items: center; flex: 0 0 auto; margin-bottom: 0; }

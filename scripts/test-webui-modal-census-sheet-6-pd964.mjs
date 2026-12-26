@@ -72,18 +72,20 @@ test("PD-964 size-token inset tokens exist once and replace every screen padding
   assert.equal(lastDecl("#sheet-link-dialog .dialog-text-input", "padding"), inset);
   assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "padding"), inset);
   assert.doesNotMatch(SHELL_CSS, /#sheet-(?:series|link|goto)-dialog[^{}]*\{[^}]*padding:\s*0\s+\d+px/);
-  assert.equal(lastDecl(".sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input", "text-align"), "right");
+  assert.equal(lastDecl(".sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input", "text-align"), "left");
   assert.equal(lastDecl("#sheet-link-dialog .dialog-text-input", "text-align"), "left");
   assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "text-align"), "left");
 });
 
 test("PD-964 content-kind width tokens drive the dialog boxes and keep label alignment lines", () => {
-  assert.match(SHELL_CSS, /--sheet-box-width-short:\s*var\(--modal-series-field-width\);/);
-  assert.match(SHELL_CSS, /--sheet-box-width-medium:\s*160px;/);
-  assert.match(SHELL_CSS, /--sheet-box-width-full:\s*100%;/);
-  assert.match(SHELL_CSS, /#sheet-link-dialog \{\s*--sheet-box-width-full:\s*calc\(100% - 32px\);\s*\}/);
-  assert.match(SHELL_CSS, /#sheet-goto-dialog \{\s*--sheet-box-width-full:\s*calc\(100% - 20px\);\s*\}/);
-  assert.equal(lastDecl(".sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input", "width"), "var(--sheet-box-width-short)");
+  const tokens = readTokenMap(TOKENS);
+  assert.equal(tokenPx(tokens, "--control-width-sm"), 88);
+  assert.equal(tokenPx(tokens, "--control-width-md"), 136);
+  assert.equal(tokenPx(tokens, "--control-width-lg"), 200);
+  assert.equal(tokens.get("--control-width-full"), "100%");
+  assert.equal(tokenPx(tokens, "--dialog-label-col-width"), 125);
+  assert.equal(SHELL_CSS.includes("--sheet-box-width-"), false, "temporary screen width tokens removed in PD-997");
+  assert.equal(lastDecl(".sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input", "width"), "var(--control-width-sm)");
   for (const selector of [
     "#sheet-link-pane-web #sheet-link-text",
     "#sheet-link-pane-web #sheet-link-address",
@@ -91,13 +93,13 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
     "#sheet-link-pane-doc #sheet-link-ref",
     "#sheet-link-pane-email #sheet-link-email-label",
     "#sheet-link-pane-email #sheet-link-email-address",
-    "#sheet-goto-dialog .sheet-goto-ref",
   ]) {
-    assert.equal(lastDecl(selector, "width"), "var(--sheet-box-width-full)", selector);
+    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 32px)", selector);
   }
-  assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "width"), "var(--sheet-box-width-full)");
+  assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 20px)");
+  assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "width"), "calc(var(--control-width-full) - 32px)");
   assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "left"), "var(--modal-slink-list-left)");
-  assert.equal(tokenPx(readTokenMap(TOKENS), "--modal-slink-list-left"), 16);
+  assert.equal(tokenPx(tokens, "--modal-slink-list-left"), 16);
   // Link labels and boxes share x16 relative to the 369px pane; current document tab uses the same full width.
   for (const selector of [
     '#sheet-link-pane-web label[for="sheet-link-text"]',
@@ -115,13 +117,12 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
     '#sheet-link-pane-doc label[for="sheet-link-ref"]',
     '#sheet-link-pane-doc #sheet-link-list-label',
   ]) {
-    assert.equal(lastDecl(selector, "width"), "var(--sheet-box-width-full)", selector);
+    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 32px)", selector);
   }
-  // Goto labels and boxes share x10.
-  const goto = readTokenMap(TOKENS);
-  assert.equal(tokenPx(goto, "--modal-goto-list-label-left"), 10);
-  assert.equal(tokenPx(goto, "--modal-goto-ref-label-left"), 10);
-  assert.equal(tokenPx(goto, "--modal-goto-ref-left"), 10);
+  // Goto label and boxes share x10.
+  assert.equal(tokenPx(tokens, "--modal-goto-ref-label-left"), 10);
+  assert.equal(tokenPx(tokens, "--modal-goto-ref-left"), 10);
+  assert.equal(tokenPx(tokens, "--modal-goto-list-left"), 10);
   // No per-field fixed pixel widths remain on the dialog inputs.
   assert.doesNotMatch(SHELL_CSS, /#sheet-link-(?:web|doc|email) #sheet-link-(?:text|address|current-label|ref|email-label|email-address) \{[^}]*width:\s*33\dpx/);
   assert.doesNotMatch(SHELL_CSS, /#sheet-goto-dialog \.sheet-goto-ref \{[^}]*width:\s*371px/);
@@ -159,10 +160,8 @@ test("PD-964 policy, parity, design system and weights record the decision", () 
   assert.match(POLICY, /예약 번호 960/);
   assert.match(POLICY, /--control-inset-sm/);
   assert.match(DESIGN, /PD-964/);
-  assert.match(DESIGN, /sheet-box-width-short/);
   assert.match(DESIGN, /--control-inset-sm/);
   assert.ok((PARITY.match(/PD-964/g) ?? []).length >= 3, "parity rows record PD-964");
   assert.ok(WEIGHTS["test-webui-modal-census-sheet-6-pd964.mjs"] >= 1);
-  assert.match(SHELL_CSS, /PD-964/);
   assert.match(TOKENS, /PD-964/);
 });

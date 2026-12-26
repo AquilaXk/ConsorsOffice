@@ -131,9 +131,9 @@ test("the 삽입 menu opens the dialog on the active cell with the reference edi
   assert.equal(dialog.open, true);
   assert.equal(t.byId("sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
   assert.deepEqual([...dialog.querySelectorAll(".dialog-label")].map((l) => l.textContent), [
-    "표시할 텍스트(T)", "웹 주소 및 파일 위치(E)",
-    "표시할 텍스트(T)", "참조할 셀 입력(E)", "이 문서에서 위치 선택(C)",
-    "표시할 텍스트(T)", "전자 메일 주소:",
+    "표시할 텍스트", "웹 주소 및 파일 위치",
+    "표시할 텍스트", "참조할 셀 입력", "이 문서에서 위치 선택",
+    "표시할 텍스트", "전자 메일 주소",
   ]);
   assert.deepEqual([...dialog.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["기존 파일/웹 페이지", "현재 문서", "전자 메일"]);
   assert.equal(t.byId("btn-sheet-link-apply").textContent, "확인");

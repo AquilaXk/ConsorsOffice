@@ -524,6 +524,12 @@
   --control-inset-sm: 10px;
   --control-inset-md: 12px;
   --control-inset-lg: 16px;
+  /* PD-997: shared dialog control box-width and label-column tokens. */
+  --control-width-sm: 88px;
+  --control-width-md: 136px;
+  --control-width-lg: 200px;
+  --control-width-full: 100%;
+  --dialog-label-col-width: 125px;
   --control-border-width: 1px;
   --control-radius: 2px;
   --button-padding-x: 12px;
@@ -1088,13 +1094,12 @@
   --modal-mm-rows-height: 116px;
   --modal-mm-preview-height: 120px;
 
-  /* 모달 전수 매칭 배치21 재작업(PD-949): 참조 nib 적재 프레임.
-     창 높이는 내용 뷰 + 32px 제목 줄이고 테두리는 inset shadow라 내용 좌표에 1px 보정이 없다.
+  /* 모달 전수 매칭 배치21 재작업(PD-949, PD-997): 참조 내용 뷰 좌표에 공통 제목 높이(24px)·글꼴(12px)·너비/인셋/간격 토큰 적용.
+     창 높이는 내용 뷰 + 24px 제목 줄(`--dialog-title-height`)이고 테두리는 inset shadow라 내용 좌표에 1px 보정이 없다.
      좌표는 모두 내용 뷰 좌상단 기준 px. */
-  --modal-series-title-height: 32px;
   --modal-series-dialog-width: 423px;
   --modal-series-content-height: 237px;
-  --modal-series-dialog-height: 269px;
+  --modal-series-dialog-height: 261px;
   --modal-series-separator-left: 10px;
   --modal-series-separator-top: 8px;
   --modal-series-separator-width: 403px;
@@ -1115,30 +1120,25 @@
   --modal-series-row4-top: 125px;
   --modal-series-step-label-left: 8px;
   --modal-series-stop-label-left: 218px;
-  --modal-series-field-label-top: 169px;
+  --modal-series-field-label-top: 165px;
   --modal-series-field-label-width: 84px;
-  --modal-series-field-label-height: 16px;
+  --modal-series-field-label-height: 24px;
   --modal-series-step-input-left: 100px;
   --modal-series-stop-input-left: 310px;
   --modal-series-field-top: 165px;
-  --modal-series-field-width: 80px;
-  --modal-series-field-height: 24px;
   --modal-series-button-left: 203px;
   --modal-series-button-top: 203px;
   --modal-series-button-width: 100px;
-  --modal-series-button-height: 24px;
   --modal-series-button-gap: 10px;
   --modal-series-status-left: 9px;
   --modal-series-status-width: 184px;
   --modal-series-status-line-height: 12px;
-  --modal-slink-title-height: 32px;
   --modal-slink-dialog-width: 415px;
   --modal-slink-content-height: 350px;
-  --modal-slink-dialog-height: 382px;
+  --modal-slink-dialog-height: 374px;
   --modal-slink-tabs-left: 65px;
   --modal-slink-tabs-top: 10.5px;
   --modal-slink-tabs-width: 285.5px;
-  --modal-slink-tabs-height: 24px;
   --modal-slink-panel-left: 20px;
   --modal-slink-panel-top: 25px;
   --modal-slink-panel-width: 375px;
@@ -1154,45 +1154,34 @@
   --modal-slink-icon-gap: 9px;
   --modal-slink-head-height: 16px;
   --modal-slink-list-left: 16px;
-  --modal-slink-list-top: 136px;
-  --modal-slink-list-height: 108px;
+  --modal-slink-list-height: 97px;
   --modal-slink-row-height: 17px;
   --modal-slink-button-top: 310px;
   --modal-slink-remove-left: 194px;
   --modal-slink-remove-width: 73px;
   --modal-slink-cancel-left: 281px;
   --modal-slink-action-width: 50px;
-  --modal-slink-button-height: 24px;
   --modal-slink-button-gap: 14px;
   --modal-slink-footer-padding-right: 20px;
   --modal-slink-status-left: 16px;
   --modal-slink-status-width: 165px;
-  --modal-goto-title-height: 32px;
   --modal-goto-dialog-width: 391px;
   --modal-goto-content-height: 336px;
-  --modal-goto-dialog-height: 368px;
+  --modal-goto-dialog-height: 360px;
   --modal-goto-list-left: 10px;
-  --modal-goto-list-top: 31px;
-  --modal-goto-list-width: 371px;
-  --modal-goto-list-height: 200px;
+  --modal-goto-list-top: 10px;
+  --modal-goto-list-height: 215px;
   --modal-goto-row-height: 17px;
-  --modal-goto-list-label-left: 10px;
-  --modal-goto-list-label-top: 10px;
-  --modal-goto-list-label-width: 43.5px;
   --modal-goto-ref-label-left: 10px;
-  --modal-goto-ref-label-top: 241px;
+  --modal-goto-ref-label-top: 237px;
   --modal-goto-ref-label-width: 69.5px;
-  --modal-goto-label-height: 16px;
+  --modal-goto-label-height: 15px;
   --modal-goto-ref-left: 10px;
-  --modal-goto-ref-top: 262px;
-  --modal-goto-field-height: 24px;
   --modal-goto-status-left: 10px;
   --modal-goto-status-top: 287px;
-  --modal-goto-status-width: 371px;
   --modal-goto-status-height: 14px;
   --modal-goto-button-top: 302px;
   --modal-goto-button-width: 68.5px;
-  --modal-goto-button-height: 24px;
   --modal-goto-cancel-left: 234px;
   --modal-goto-button-gap: 10px;
   --modal-goto-footer-padding-x: 10px;

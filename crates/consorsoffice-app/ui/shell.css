@@ -616,61 +616,53 @@
 .doc-tp-alt-text { box-sizing: border-box; width: var(--modal-tp-alt-width); max-width: 100%; margin-left: var(--space-1); }
 .doc-tp-subhead { margin-top: var(--space-6); color: var(--color-text); font-size: var(--font-size-sm); }
 #doc-table-props-dialog .dialog-footer { padding-right: var(--modal-tp-footer-padding-right); }
-/* 하이퍼링크 삽입 dialog of the sheet window (sheet-link-ui.js, PD-949 rework): the loaded nib window is
-   415×382 (content 415×350 + 32px title bar). The tab panel is 375×266 at (20,25), the segmented tab row is
-   285.5×24 at (65,10.5), the page views sit at (23,39) with the three content sizes 369×241/244/240 and the
-   footer buttons 링크 제거(73)·취소(50)·확인(50) sit at y310. */
+/* 하이퍼링크 삽입 dialog of the sheet window (sheet-link-ui.js, PD-949, PD-997): content 415×350 + shared 24px title bar.
+   Shared tokens drive font (12px), inset (10px), above-label gap (10px), and control widths. */
 #sheet-series-dialog, #sheet-link-dialog, #sheet-goto-dialog {
-  /* PD-964: content-kind box widths are screen rules until the shared box-width tokens (reserved 960) join. */
-  --sheet-box-width-short: var(--modal-series-field-width);
-  --sheet-box-width-medium: 160px;
-  --sheet-box-width-full: 100%;
   overflow: visible;
 }
 #sheet-series-dialog .dialog-wrap, #sheet-link-dialog .dialog-wrap, #sheet-goto-dialog .dialog-wrap { position: relative; border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
-#sheet-series-dialog .dialog-title, #sheet-link-dialog .dialog-title, #sheet-goto-dialog .dialog-title { position: relative; flex: none; justify-content: center; font-size: var(--font-size-md); }
+#sheet-series-dialog .dialog-title, #sheet-link-dialog .dialog-title, #sheet-goto-dialog .dialog-title { position: relative; flex: none; justify-content: center; height: var(--dialog-title-height); min-height: var(--dialog-title-height); font-size: var(--control-font-size); }
 #sheet-series-dialog .dialog-title .dialog-close, #sheet-link-dialog .dialog-title .dialog-close, #sheet-goto-dialog .dialog-title .dialog-close { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }
 #sheet-link-dialog { width: min(var(--modal-slink-dialog-width), calc(100vw - 32px)); }
-#sheet-link-dialog { --sheet-box-width-full: calc(100% - 32px); }
 #sheet-link-dialog .dialog-wrap { height: min(var(--modal-slink-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
-#sheet-link-dialog .dialog-title { height: var(--modal-slink-title-height); min-height: var(--modal-slink-title-height); }
-#sheet-link-dialog .dialog-tabs { position: absolute; z-index: 2; left: var(--modal-slink-tabs-left); top: calc(var(--modal-slink-title-height) + var(--modal-slink-tabs-top)); box-sizing: border-box; display: flex; width: var(--modal-slink-tabs-width); height: var(--modal-slink-tabs-height); margin: 0; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: 6px; background: var(--ui-surface-muted); overflow: hidden; }
-#sheet-link-dialog .dialog-tab { flex: 1 1 auto; box-sizing: border-box; height: 100%; margin: 0; padding: 0 var(--space-4); border: 0; border-radius: 0; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-md); line-height: 1; }
+#sheet-link-dialog .dialog-tabs { position: absolute; z-index: 2; left: var(--modal-slink-tabs-left); top: calc(var(--dialog-title-height) + var(--modal-slink-tabs-top)); box-sizing: border-box; display: flex; width: var(--modal-slink-tabs-width); height: var(--dialog-tab-height); margin: 0; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: 6px; background: var(--ui-surface-muted); overflow: hidden; }
+#sheet-link-dialog .dialog-tab { flex: 1 1 auto; box-sizing: border-box; height: 100%; margin: 0; padding: 0 var(--space-4); border: 0; border-radius: 0; background: transparent; color: var(--color-text-muted); font-size: var(--control-font-size); line-height: 1; }
 #sheet-link-dialog .dialog-tab.active { background: var(--color-surface-raised); color: var(--color-text); border: 0; font-weight: 700; box-shadow: inset 0 0 0 1px var(--color-border); }
-#sheet-link-dialog .sheet-link-body { position: absolute; left: var(--modal-slink-panel-left); top: calc(var(--modal-slink-title-height) + var(--modal-slink-panel-top)); box-sizing: border-box; width: var(--modal-slink-panel-width); height: var(--modal-slink-panel-height); margin: 0; padding: 0; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--color-surface); overflow: visible; font-size: var(--font-size-md); }
+#sheet-link-dialog .sheet-link-body { position: absolute; left: var(--modal-slink-panel-left); top: calc(var(--dialog-title-height) + var(--modal-slink-panel-top)); box-sizing: border-box; width: var(--modal-slink-panel-width); height: var(--modal-slink-panel-height); margin: 0; padding: 0; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--color-surface); overflow: visible; font-size: var(--control-font-size); }
 #sheet-link-dialog .doc-link-pane { position: absolute; left: var(--modal-slink-pane-left); top: var(--modal-slink-pane-top); display: block; width: var(--modal-slink-pane-width); }
 #sheet-link-dialog .doc-link-pane[hidden] { display: none; }
 #sheet-link-pane-web { height: var(--modal-slink-web-height); }
 #sheet-link-pane-doc { height: var(--modal-slink-doc-height); }
 #sheet-link-pane-email { height: var(--modal-slink-email-height); }
-#sheet-link-dialog .dialog-label { position: absolute; min-width: 0; font-size: var(--font-size-md); white-space: nowrap; text-align: left; }
-#sheet-link-dialog .dialog-text-input { position: absolute; box-sizing: border-box; height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--font-size-md); text-align: left; }
+#sheet-link-dialog .dialog-label { position: absolute; min-width: 0; font-size: var(--control-font-size); white-space: nowrap; text-align: left; }
+#sheet-link-dialog .dialog-text-input { position: absolute; box-sizing: border-box; height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); text-align: left; }
 #sheet-link-dialog .doc-link-head { position: absolute; left: 0; top: 0; display: block; width: 100%; height: var(--modal-slink-head-height); min-height: 0; }
-#sheet-link-pane-web label[for="sheet-link-text"] { left: 16px; top: 0; width: 93px; height: 16px; line-height: 16px; }
+#sheet-link-pane-web label[for="sheet-link-text"] { left: 16px; top: 0; height: 15px; line-height: 15px; }
 #sheet-link-dialog .doc-link-icons { position: absolute; left: var(--modal-slink-icon-left); top: 0; display: flex; align-items: center; gap: var(--modal-slink-icon-gap); margin: 0; }
 #sheet-link-dialog .doc-link-icon { flex: none; box-sizing: border-box; width: var(--modal-slink-icon-size); height: var(--modal-slink-icon-size); padding: 0; }
 #sheet-link-dialog .doc-link-icon svg { display: block; width: 100%; height: 100%; }
 #sheet-link-dialog .doc-link-icon:disabled { opacity: .5; cursor: default; }
-#sheet-link-pane-web #sheet-link-text { left: 16px; top: 20px; width: var(--sheet-box-width-full); }
-#sheet-link-pane-web label[for="sheet-link-address"] { left: 16px; top: 52px; width: 126px; height: 16px; line-height: 16px; }
-#sheet-link-pane-web #sheet-link-address { left: 16px; top: 72px; width: var(--sheet-box-width-full); }
-#sheet-link-pane-doc label[for="sheet-link-current-label"] { left: 16px; top: 0; width: var(--sheet-box-width-full); height: 16px; line-height: 16px; }
-#sheet-link-pane-doc #sheet-link-current-label { left: 16px; top: 24px; width: var(--sheet-box-width-full); }
-#sheet-link-pane-doc label[for="sheet-link-ref"] { left: 16px; top: 56px; width: var(--sheet-box-width-full); height: 16px; line-height: 16px; }
-#sheet-link-pane-doc #sheet-link-ref { left: 16px; top: 80px; width: var(--sheet-box-width-full); }
-#sheet-link-pane-doc #sheet-link-list-label { left: 16px; top: 112px; width: var(--sheet-box-width-full); height: 16px; line-height: 16px; }
-#sheet-link-dialog #sheet-link-list { position: absolute; left: var(--modal-slink-list-left); top: var(--modal-slink-list-top); box-sizing: border-box; width: var(--sheet-box-width-full); max-width: none; height: var(--modal-slink-list-height); max-height: none; margin: 0; overflow-y: auto; }
+#sheet-link-pane-web #sheet-link-text { left: 16px; top: calc(15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-pane-web label[for="sheet-link-address"] { left: 16px; top: 61px; height: 15px; line-height: 15px; }
+#sheet-link-pane-web #sheet-link-address { left: 16px; top: calc(61px + 15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-pane-doc label[for="sheet-link-current-label"] { left: 16px; top: 0; width: calc(var(--control-width-full) - 32px); height: 15px; line-height: 15px; }
+#sheet-link-pane-doc #sheet-link-current-label { left: 16px; top: calc(15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-pane-doc label[for="sheet-link-ref"] { left: 16px; top: 61px; width: calc(var(--control-width-full) - 32px); height: 15px; line-height: 15px; }
+#sheet-link-pane-doc #sheet-link-ref { left: 16px; top: calc(61px + 15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-pane-doc #sheet-link-list-label { left: 16px; top: 122px; width: calc(var(--control-width-full) - 32px); height: 15px; line-height: 15px; }
+#sheet-link-dialog #sheet-link-list { position: absolute; left: var(--modal-slink-list-left); top: calc(122px + 15px + var(--label-control-gap-above)); box-sizing: border-box; width: calc(var(--control-width-full) - 32px); max-width: none; height: var(--modal-slink-list-height); max-height: none; margin: 0; overflow-y: auto; }
 #sheet-link-dialog #sheet-link-list:empty::before { content: ""; padding: 0; }
 #sheet-link-dialog #sheet-link-list li { height: var(--modal-slink-row-height); line-height: var(--modal-slink-row-height); padding: 0 var(--space-4); }
-#sheet-link-pane-email label[for="sheet-link-email-label"] { left: 16px; top: 0; width: 93px; height: 16px; line-height: 16px; }
-#sheet-link-pane-email #sheet-link-email-label { left: 16px; top: 20px; width: var(--sheet-box-width-full); }
-#sheet-link-pane-email label[for="sheet-link-email-address"] { left: 16px; top: 52px; width: 87px; height: 16px; line-height: 16px; }
-#sheet-link-pane-email #sheet-link-email-address { left: 16px; top: 72px; width: var(--sheet-box-width-full); }
-#sheet-link-dialog .sheet-link-footer { position: absolute; left: 0; top: calc(var(--modal-slink-title-height) + var(--modal-slink-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; gap: var(--modal-slink-button-gap); width: 100%; height: var(--modal-slink-button-height); margin: 0; padding: 0 var(--modal-slink-footer-padding-right) 0 0; border: 0; background: transparent; }
-#sheet-link-dialog .sheet-link-footer .dialog-btn { box-sizing: border-box; flex: none; height: var(--modal-slink-button-height); padding: 0 var(--space-2); font-size: var(--font-size-md); }
+#sheet-link-pane-email label[for="sheet-link-email-label"] { left: 16px; top: 0; height: 15px; line-height: 15px; }
+#sheet-link-pane-email #sheet-link-email-label { left: 16px; top: calc(15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-pane-email label[for="sheet-link-email-address"] { left: 16px; top: 61px; height: 15px; line-height: 15px; }
+#sheet-link-pane-email #sheet-link-email-address { left: 16px; top: calc(61px + 15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-dialog .sheet-link-footer { position: absolute; left: 0; top: calc(var(--dialog-title-height) + var(--modal-slink-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; gap: var(--modal-slink-button-gap); width: 100%; height: var(--control-height-sm); margin: 0; padding: 0 var(--modal-slink-footer-padding-right) 0 0; border: 0; background: transparent; }
+#sheet-link-dialog .sheet-link-footer .dialog-btn { box-sizing: border-box; flex: none; height: var(--control-height-sm); padding: 0 var(--space-2); font-size: var(--control-font-size); }
 #sheet-link-dialog .sheet-link-remove { width: var(--modal-slink-remove-width); }
 #sheet-link-dialog .sheet-link-cancel, #sheet-link-dialog .sheet-link-confirm { width: var(--modal-slink-action-width); min-width: var(--modal-slink-action-width); }
-#sheet-link-dialog .sheet-link-status { position: absolute; left: var(--modal-slink-status-left); top: 0; width: var(--modal-slink-status-width); height: var(--modal-slink-button-height); margin: 0; overflow: hidden; color: var(--ui-danger); font-size: var(--font-size-xs); line-height: var(--modal-slink-button-height); text-overflow: ellipsis; white-space: nowrap; }
+#sheet-link-dialog .sheet-link-status { position: absolute; left: var(--modal-slink-status-left); top: 0; width: var(--modal-slink-status-width); height: var(--control-height-sm); margin: 0; overflow: hidden; color: var(--ui-danger); font-size: var(--font-size-xs); line-height: var(--control-height-sm); text-overflow: ellipsis; white-space: nowrap; }
 /* Columns dialog of the word processor (doc-word-columns.js): the 너비 및 간격 table for three or more columns (PD-558). */
 #doc-columns-dialog { width: min(var(--modal-col-dialog-width), calc(100vw - 32px)); }
 #doc-col-dims { margin: var(--dialog-row-gap) 0; }
@@ -1129,54 +1121,49 @@
 .tool-dialog .dialog-list li[aria-selected="true"] { background: var(--color-accent-bg); font-weight: 700; }
 .tool-dialog .dialog-list:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 #sheet-names-dialog { width: min(760px, calc(100vw - 32px)); }
-/* 시트 연속 데이터 dialog (PD-949 rework): loaded nib window 423×269 (content 423×237 + title 32).
-   Separator 403×5 at (10,8), three radio columns at x30/140/250, heading y21, rows y47/73/99/125,
-   labels/fields y169/165, 취소·확인 100×24 at (203/313,203). */
+/* 시트 연속 데이터 dialog (PD-949, PD-997): content 423×237 + shared 24px title bar.
+   Left-aligned numeric fields use --control-width-sm (88px) and --control-inset-sm (10px), and 추세(T) sits in column 1 row 4. */
 #sheet-series-dialog { width: min(var(--modal-series-dialog-width), calc(100vw - 32px)); }
 #sheet-series-dialog .dialog-wrap { height: min(var(--modal-series-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
-#sheet-series-dialog .dialog-title { height: var(--modal-series-title-height); min-height: var(--modal-series-title-height); }
-#sheet-series-dialog .sheet-series-body { position: absolute; left: 0; top: var(--modal-series-title-height); width: 100%; height: var(--modal-series-content-height); margin: 0; padding: 0; font-size: var(--font-size-md); }
+#sheet-series-dialog .sheet-series-body { position: absolute; left: 0; top: var(--dialog-title-height); width: 100%; height: var(--modal-series-content-height); margin: 0; padding: 0; font-size: var(--control-font-size); }
 .sheet-series-separator { position: absolute; left: var(--modal-series-separator-left); top: var(--modal-series-separator-top); width: var(--modal-series-separator-width); height: var(--modal-series-separator-height); pointer-events: none; }
 .sheet-series-separator::before { content: ""; position: absolute; left: 0; top: var(--modal-series-separator-line-top); width: 100%; height: 1px; background: var(--ui-border); }
 .sheet-series-col { position: absolute; top: 0; bottom: 0; width: var(--modal-series-column-width); }
 #sheet-series-dialog .sheet-series-col-axis { left: var(--modal-series-axis-left); }
 #sheet-series-dialog .sheet-series-col-type { left: var(--modal-series-type-left); }
 #sheet-series-dialog .sheet-series-col-date { left: var(--modal-series-date-left); }
-#sheet-series-dialog .sheet-series-heading { position: absolute; top: var(--modal-series-heading-top); left: var(--modal-series-heading-offset-left); width: var(--modal-series-heading-width); height: var(--modal-series-heading-height); line-height: var(--modal-series-heading-height); min-width: 0; font-size: var(--font-size-md); text-align: left; }
-.sheet-series-choice { position: absolute; left: 0; width: var(--modal-series-column-width); height: var(--modal-series-choice-height); margin: 0; padding: 0; gap: 0; font-size: var(--font-size-md); }
-.sheet-series-choice .dialog-checkbox { width: 100%; height: var(--modal-series-choice-height); line-height: var(--modal-series-choice-height); font-size: var(--font-size-md); }
+#sheet-series-dialog .sheet-series-heading { position: absolute; top: var(--modal-series-heading-top); left: var(--modal-series-heading-offset-left); width: var(--modal-series-heading-width); height: var(--modal-series-heading-height); line-height: var(--modal-series-heading-height); min-width: 0; font-size: var(--control-font-size); text-align: left; }
+.sheet-series-choice { position: absolute; left: 0; width: var(--modal-series-column-width); height: var(--modal-series-choice-height); margin: 0; padding: 0; gap: 0; font-size: var(--control-font-size); }
+.sheet-series-choice .dialog-checkbox, .sheet-series-trend-row .dialog-checkbox { width: 100%; height: var(--modal-series-choice-height); line-height: var(--modal-series-choice-height); font-size: var(--control-font-size); }
 .sheet-series-choice-1 { top: var(--modal-series-row1-top); }
 .sheet-series-choice-2 { top: var(--modal-series-row2-top); }
 .sheet-series-choice-3 { top: var(--modal-series-row3-top); }
 .sheet-series-choice-4 { top: var(--modal-series-row4-top); }
+.sheet-series-trend-row { position: absolute; left: var(--modal-series-axis-left); top: var(--modal-series-row4-top); width: var(--modal-series-column-width); height: var(--modal-series-choice-height); margin: 0; padding: 0; gap: 0; font-size: var(--control-font-size); }
 .sheet-series-step-row, .sheet-series-stop-row { position: absolute; top: 0; left: 0; display: block; width: 0; height: 0; margin: 0; padding: 0; }
-.sheet-series-step-row .dialog-label, .sheet-series-stop-row .dialog-label { position: absolute; top: var(--modal-series-field-label-top); width: var(--modal-series-field-label-width); height: var(--modal-series-field-label-height); line-height: var(--modal-series-field-label-height); min-width: 0; font-size: var(--font-size-md); text-align: right; white-space: nowrap; }
+.sheet-series-step-row .dialog-label, .sheet-series-stop-row .dialog-label { position: absolute; top: var(--modal-series-field-label-top); width: var(--modal-series-field-label-width); height: var(--modal-series-field-label-height); line-height: var(--modal-series-field-label-height); min-width: 0; font-size: var(--control-font-size); text-align: right; white-space: nowrap; }
 .sheet-series-step-row .dialog-label { left: var(--modal-series-step-label-left); width: calc(var(--modal-series-step-input-left) - var(--modal-series-step-label-left) - var(--label-control-gap)); }
 .sheet-series-stop-row .dialog-label { left: var(--modal-series-stop-label-left); width: calc(var(--modal-series-stop-input-left) - var(--modal-series-stop-label-left) - var(--label-control-gap)); }
-.sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input { position: absolute; top: var(--modal-series-field-top); box-sizing: border-box; width: var(--sheet-box-width-short); height: var(--modal-series-field-height); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--font-size-md); text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input { position: absolute; top: var(--modal-series-field-top); box-sizing: border-box; width: var(--control-width-sm); height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); text-align: left; font-variant-numeric: tabular-nums; }
 .sheet-series-step-row .dialog-input { left: var(--modal-series-step-input-left); }
 .sheet-series-stop-row .dialog-input { left: var(--modal-series-stop-input-left); }
-.sheet-series-legacy-trend[hidden] { display: none; }
-#sheet-series-dialog .sheet-series-footer { position: absolute; left: 0; top: calc(var(--modal-series-title-height) + var(--modal-series-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: var(--modal-series-button-gap); width: 100%; height: var(--modal-series-button-height); margin: 0; padding: 0; }
-#sheet-series-dialog .sheet-series-footer .dialog-btn { box-sizing: border-box; flex: 0 0 var(--modal-series-button-width); width: var(--modal-series-button-width); height: var(--modal-series-button-height); padding: 0; font-size: var(--font-size-md); }
+#sheet-series-dialog .sheet-series-footer { position: absolute; left: 0; top: calc(var(--dialog-title-height) + var(--modal-series-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: var(--modal-series-button-gap); width: 100%; height: var(--control-height-sm); margin: 0; padding: 0; }
+#sheet-series-dialog .sheet-series-footer .dialog-btn { box-sizing: border-box; flex: 0 0 var(--modal-series-button-width); width: var(--modal-series-button-width); height: var(--control-height-sm); padding: 0; font-size: var(--control-font-size); }
 #sheet-series-dialog .sheet-series-cancel { margin-left: var(--modal-series-button-left); }
-#sheet-series-dialog .sheet-series-status { position: absolute; left: var(--modal-series-status-left); top: 0; width: var(--modal-series-status-width); height: var(--modal-series-button-height); margin: 0; overflow: hidden; font-size: var(--font-size-xs); line-height: var(--modal-series-status-line-height); white-space: normal; }
-/* 시트 이동 dialog (PD-949 rework): loaded nib window 391×368 (content 391×336 + title 32).
-   List 371×200 at (10,31), 참조 field 371×24 at (10,262), 옵션…·취소·확인 68.5×24 at x10/234/312.5 y302. */
+#sheet-series-dialog .sheet-series-status { position: absolute; left: var(--modal-series-status-left); top: 0; width: var(--modal-series-status-width); height: var(--control-height-sm); margin: 0; overflow: hidden; font-size: var(--font-size-xs); line-height: var(--modal-series-status-line-height); white-space: normal; }
+/* 시트 이동 dialog (PD-949, PD-997): content 391×336 + shared 24px title bar, no duplicate 이동: label.
+   List and 참조 field use --control-width-full, 10px above-label gap, 10px text-start inset, and shared 12px font. */
 #sheet-goto-dialog { width: min(var(--modal-goto-dialog-width), calc(100vw - 32px)); }
-#sheet-goto-dialog { --sheet-box-width-full: calc(100% - 20px); }
 #sheet-goto-dialog .dialog-wrap { height: min(var(--modal-goto-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
-#sheet-goto-dialog .dialog-title { height: var(--modal-goto-title-height); min-height: var(--modal-goto-title-height); }
-#sheet-goto-dialog .sheet-goto-body { position: absolute; left: 0; top: var(--modal-goto-title-height); width: 100%; height: var(--modal-goto-content-height); margin: 0; padding: 0; font-size: var(--font-size-md); }
-#sheet-goto-dialog #sheet-goto-list-label { position: absolute; left: var(--modal-goto-list-label-left); top: var(--modal-goto-list-label-top); width: var(--modal-goto-list-label-width); height: var(--modal-goto-label-height); line-height: var(--modal-goto-label-height); min-width: 0; font-size: var(--font-size-md); text-align: left; }
-#sheet-goto-dialog #sheet-goto-list { position: absolute; left: var(--modal-goto-list-left); top: var(--modal-goto-list-top); box-sizing: border-box; width: var(--modal-goto-list-width); max-width: none; height: var(--modal-goto-list-height); max-height: none; margin: 0; overflow-y: auto; }
+#sheet-goto-dialog .sheet-goto-body { position: absolute; left: 0; top: var(--dialog-title-height); width: 100%; height: var(--modal-goto-content-height); margin: 0; padding: 0; font-size: var(--control-font-size); }
+#sheet-goto-dialog #sheet-goto-list { position: absolute; left: var(--modal-goto-list-left); top: var(--modal-goto-list-top); box-sizing: border-box; width: calc(var(--control-width-full) - 20px); max-width: none; height: var(--modal-goto-list-height); max-height: none; margin: 0; overflow-y: auto; }
 #sheet-goto-dialog #sheet-goto-list:empty::before { content: ""; padding: 0; }
 #sheet-goto-dialog #sheet-goto-list li { height: var(--modal-goto-row-height); line-height: var(--modal-goto-row-height); padding: 0 var(--space-4); }
-#sheet-goto-dialog .sheet-goto-ref-label { position: absolute; left: var(--modal-goto-ref-label-left); top: var(--modal-goto-ref-label-top); width: var(--modal-goto-ref-label-width); height: var(--modal-goto-label-height); line-height: var(--modal-goto-label-height); min-width: 0; font-size: var(--font-size-md); text-align: left; }
-#sheet-goto-dialog .sheet-goto-ref { position: absolute; left: var(--modal-goto-ref-left); top: var(--modal-goto-ref-top); box-sizing: border-box; width: var(--sheet-box-width-full); max-width: none; height: var(--modal-goto-field-height); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--font-size-md); text-align: left; }
-#sheet-goto-dialog .sheet-goto-status { position: absolute; left: var(--modal-goto-status-left); top: var(--modal-goto-status-top); width: var(--modal-goto-status-width); height: var(--modal-goto-status-height); margin: 0; overflow: hidden; font-size: var(--font-size-xs); line-height: var(--modal-goto-status-height); text-overflow: ellipsis; white-space: nowrap; }
-#sheet-goto-dialog .sheet-goto-footer { position: absolute; left: 0; top: calc(var(--modal-goto-title-height) + var(--modal-goto-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: var(--modal-goto-button-gap); width: 100%; height: var(--modal-goto-button-height); margin: 0; padding: 0 var(--modal-goto-footer-padding-x); }
-#sheet-goto-dialog .sheet-goto-footer .dialog-btn { box-sizing: border-box; flex: 0 0 var(--modal-goto-button-width); width: var(--modal-goto-button-width); min-width: var(--modal-goto-button-width); height: var(--modal-goto-button-height); padding: 0; font-size: var(--font-size-md); }
+#sheet-goto-dialog .sheet-goto-ref-label { position: absolute; left: var(--modal-goto-ref-label-left); top: var(--modal-goto-ref-label-top); width: var(--modal-goto-ref-label-width); height: var(--modal-goto-label-height); line-height: var(--modal-goto-label-height); min-width: 0; font-size: var(--control-font-size); text-align: left; }
+#sheet-goto-dialog .sheet-goto-ref { position: absolute; left: var(--modal-goto-ref-left); top: calc(var(--modal-goto-ref-label-top) + var(--modal-goto-label-height) + var(--label-control-gap-above)); box-sizing: border-box; width: calc(var(--control-width-full) - 20px); max-width: none; height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); text-align: left; }
+#sheet-goto-dialog .sheet-goto-status { position: absolute; left: var(--modal-goto-status-left); top: var(--modal-goto-status-top); width: calc(var(--control-width-full) - 20px); height: var(--modal-goto-status-height); margin: 0; overflow: hidden; font-size: var(--font-size-xs); line-height: var(--modal-goto-status-height); text-overflow: ellipsis; white-space: nowrap; }
+#sheet-goto-dialog .sheet-goto-footer { position: absolute; left: 0; top: calc(var(--dialog-title-height) + var(--modal-goto-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: var(--modal-goto-button-gap); width: 100%; height: var(--control-height-sm); margin: 0; padding: 0 var(--modal-goto-footer-padding-x); }
+#sheet-goto-dialog .sheet-goto-footer .dialog-btn { box-sizing: border-box; flex: 0 0 var(--modal-goto-button-width); width: var(--modal-goto-button-width); min-width: var(--modal-goto-button-width); height: var(--control-height-sm); padding: 0; font-size: var(--control-font-size); }
 #sheet-goto-dialog .sheet-goto-special { margin-right: auto; }
 #sheet-special-dialog { width: min(var(--modal-sp-dialog-width), calc(100vw - 32px)); }
 #sheet-special-dialog .dialog-wrap { position: relative; height: var(--modal-sp-dialog-height); }

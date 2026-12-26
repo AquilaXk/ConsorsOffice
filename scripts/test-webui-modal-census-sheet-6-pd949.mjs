@@ -53,36 +53,32 @@ test("PD-949 dialogs keep the measured reference window and content sizes in tok
   for (const [token, value] of [
     ["--modal-series-dialog-width", "423px"],
     ["--modal-series-content-height", "237px"],
-    ["--modal-series-title-height", "32px"],
-    ["--modal-series-dialog-height", "269px"],
+    ["--modal-series-dialog-height", "261px"],
     ["--modal-series-button-width", "100px"],
-    ["--modal-series-field-width", "80px"],
+    ["--control-width-sm", "88px"],
     ["--modal-series-button-top", "203px"],
     ["--modal-series-step-input-left", "100px"],
     ["--modal-series-stop-input-left", "310px"],
     ["--modal-slink-dialog-width", "415px"],
     ["--modal-slink-content-height", "350px"],
-    ["--modal-slink-title-height", "32px"],
-    ["--modal-slink-dialog-height", "382px"],
+    ["--modal-slink-dialog-height", "374px"],
     ["--modal-slink-tabs-left", "65px"],
     ["--modal-slink-tabs-top", "10.5px"],
     ["--modal-slink-tabs-width", "285.5px"],
     ["--modal-slink-panel-left", "20px"],
     ["--modal-slink-panel-top", "25px"],
     ["--modal-slink-pane-top", "13px"],
-    ["--modal-slink-list-height", "108px"],
+    ["--modal-slink-list-height", "97px"],
     ["--modal-slink-button-top", "310px"],
     ["--modal-slink-remove-width", "73px"],
     ["--modal-slink-action-width", "50px"],
     ["--modal-goto-dialog-width", "391px"],
     ["--modal-goto-content-height", "336px"],
-    ["--modal-goto-title-height", "32px"],
-    ["--modal-goto-dialog-height", "368px"],
+    ["--modal-goto-dialog-height", "360px"],
     ["--modal-goto-list-left", "10px"],
-    ["--modal-goto-list-top", "31px"],
-    ["--modal-goto-list-width", "371px"],
-    ["--modal-goto-list-height", "200px"],
-    ["--modal-goto-ref-top", "262px"],
+    ["--modal-goto-list-top", "10px"],
+    ["--modal-goto-list-height", "215px"],
+    ["--modal-goto-ref-label-top", "237px"],
     ["--modal-goto-button-top", "302px"],
     ["--modal-goto-button-width", "68.5px"],
   ]) {
@@ -111,7 +107,7 @@ test("연속 데이터 follows the reference title, 3-column labels, accelerator
   assert.deepEqual([...dlg.querySelectorAll(".sheet-series-choice .dialog-checkbox")].map((n) => n.textContent.replace(/\s+/g, " ").trim()), [
     "행(R)", "열(C)", "선형(L)", "급수(G)", "날짜(D)", "자동 채우기(F)", "일(A)", "평일(W)", "월(M)", "년(Y)",
   ]);
-  assert.equal(byId(h, "sheet-series-trend").closest("label").hidden, true, "the reference window has no 추세 control; the compatibility input is hidden");
+  assert.equal(byId(h, "sheet-series-trend").closest("label").hidden, false, "PD-997 exposes the implemented 추세 checkbox");
   assert.equal(byId(h, "sheet-series-step").value, "1");
   assert.deepEqual([...dlg.querySelectorAll(".sheet-series-footer .dialog-btn")].map((n) => n.textContent), ["취소", "확인"]);
   h.userClick(dlg.querySelector(".sheet-series-cancel"));
@@ -127,9 +123,9 @@ test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링
   assert.equal(byId(h, "sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지", "현재 문서", "전자 메일"]);
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), [
-    "표시할 텍스트(T)", "웹 주소 및 파일 위치(E)",
-    "표시할 텍스트(T)", "참조할 셀 입력(E)", "이 문서에서 위치 선택(C)",
-    "표시할 텍스트(T)", "전자 메일 주소:",
+    "표시할 텍스트", "웹 주소 및 파일 위치",
+    "표시할 텍스트", "참조할 셀 입력", "이 문서에서 위치 선택",
+    "표시할 텍스트", "전자 메일 주소",
   ]);
   assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 2);
   assert.deepEqual([...dlg.querySelectorAll(".doc-link-icon svg")].map((svg) => [svg.getAttribute("width"), svg.getAttribute("height"), svg.getAttribute("viewBox")]), [
@@ -187,7 +183,7 @@ test("이동 follows the reference title, labels, full-width field and 옵션…
   const dlg = byId(h, "sheet-goto-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-goto-title").textContent, "이동");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), ["이동:", "참조:"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), ["참조:"]);
   assert.deepEqual([...dlg.querySelectorAll(".sheet-goto-footer .dialog-btn")].map((n) => n.textContent.trim()), ["옵션…", "취소", "확인"]);
   h.userClick(dlg.querySelector(".sheet-goto-cancel"));
   await flushAsyncTurns(2);
@@ -212,7 +208,7 @@ test("PD-949 dialogs have no unit labels or steppers; the reference windows have
 
 test("PD-949 dialogs keep the modal-scope box alignment and do not override shared caret or stepper masks", async () => {
   const seriesInput = cssRule(".sheet-series-step-row .dialog-input");
-  assert.match(seriesInput, /text-align:\s*right;/);
+  assert.match(seriesInput, /text-align:\s*left;/);
   assert.match(seriesInput, /font-variant-numeric:\s*tabular-nums;/);
   const seriesLabel = cssRule(".sheet-series-step-row .dialog-label");
   assert.match(seriesLabel, /width:\s*calc\(var\(--modal-series-step-input-left\) - var\(--modal-series-step-label-left\) - var\(--label-control-gap\)\);/);

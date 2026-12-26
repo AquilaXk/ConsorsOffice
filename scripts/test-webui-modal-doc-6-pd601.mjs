@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-955·PD-967 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
+// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-955·PD-967·PD-995 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent(new Event(type, { bubbles: true }));
@@ -23,22 +23,21 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
   for (const [token, value] of [
     ["--modal-doc-title-height", "32px"],
     ["--modal-col-dialog-width", "478px"],
-    ["--modal-col-dialog-height", "444px"],
-    ["--modal-col-content-height", "412px"],
-    ["--modal-col-preset-size", "46px"],
-    ["--modal-col-preset-icon-width", "32px"],
-    ["--modal-col-preset-icon-height", "42px"],
-    ["--modal-col-count-input-width", "93px"],
+    ["--modal-col-left-col-width", "266px"],
+    ["--modal-col-preset-width", "38px"],
+    ["--modal-col-preset-height", "40px"],
+    ["--modal-col-preset-select-inset", "3px"],
+    ["--modal-col-preset-select-border", "2px"],
+    ["--modal-col-preset-page", "var\\(--color-border-dark\\)"],
+    ["--modal-col-preset-line", "var\\(--color-text\\)"],
+    ["--modal-col-label-width", "63px"],
     ["--modal-col-count-field-width", "var\\(--control-width-sm\\)"],
-    ["--modal-col-count-label-width", "99px"],
     ["--label-control-gap", "var\\(--dialog-gap\\)"],
-    ["--modal-col-sep-left", "341px"],
-    ["--modal-col-orient-row-left", "37px"],
-    ["--modal-col-preview-size", "150px"],
+    ["--modal-col-ws-num-width", "52px"],
+    ["--modal-col-preview-width", "110px"],
+    ["--modal-col-preview-height", "132px"],
     ["--modal-col-apply-field-width", "var\\(--control-width-md\\)"],
-    ["--modal-col-cancel-width", "60px"],
-    ["--modal-col-ok-width", "50px"],
-    ["--modal-pwd-dialog-width", "380px"],
+    ["--modal-col-button-width", "72px"],    ["--modal-pwd-dialog-width", "380px"],
     ["--modal-pwd-dialog-height", "240px"],
     ["--modal-pwd-content-height", "208px"],
     ["--modal-pwd-label-width", "115px"],
@@ -58,7 +57,7 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
   assert.match(shellCss, /#doc-columns-dialog\s*\{\s*width:\s*min\(var\(--modal-col-dialog-width\)/);
   assert.match(shellCss, /#office-password-dialog\s*\{\s*width:\s*min\(var\(--modal-pwd-dialog-width\)/);
   assert.match(shellCss, /#office-open-password-dialog\s*\{\s*width:\s*min\(var\(--modal-openpwd-dialog-width\)/);
-  assert.match(shellCss, /#doc-col-count-row \.eo-stepper\s*\{[^}]*width:\s*var\(--control-width-sm\);[^}]*height:\s*var\(--control-height-sm\)/);
+  assert.match(shellCss, /#doc-col-count-row \.eo-stepper\s*\{[^}]*width:\s*var\(--(?:modal-col-count-field-width|control-width-sm)\);[^}]*height:\s*var\(--control-height-sm\)/);
   for (const id of ["#doc-columns-dialog", "#office-password-dialog", "#office-open-password-dialog"]) {
     assert.match(shellCss, new RegExp(`${id} \\.dialog-title\\s*\\{[^}]*height:\\s*var\\(--modal-doc-title-height\\)`));
   }
@@ -93,30 +92,39 @@ test("단 combo keeps one chevron-down and the count stepper stays beside the 93
   }
 });
 
-test("단 has the five preset cards, columns stepper, line-between check, orientation radios, apply-to combo, preview and cancel/confirm footer", async () => {
+test("단 has the five preset cards, columns stepper, line-between check, width-and-spacing table, equal-width check, preview, apply-to combo, start-new-column check and confirm/cancel footer", async () => {
   const h = await createRunHarness([p("가")]);
   await run(h, "layout-columns");
   assert.equal(byId(h, "doc-columns-dialog").open, true);
   assert.equal(byId(h, "doc-col-title").textContent, "단");
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-columns-dialog .dialog-section-title"), (el) => el.textContent.trim()), ["미리 설정", "용지 방향"]);
+  assert.deepEqual(
+    Array.from(h.document.querySelectorAll("#doc-columns-dialog .doc-col-group > legend"), (el) => el.textContent.trim()),
+    ["미리 설정", "너비와 간격", "미리 보기"]
+  );
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-columns-dialog .doc-col-preset .icon-radio-text"), (el) => el.textContent.trim()), ["하나", "둘", "셋", "왼쪽", "오른쪽"]);
   const presets = Array.from(h.document.querySelectorAll('input[name="doc-col-preset"]'));
   assert.equal(presets.length, 5);
   assert.equal(byId(h, "doc-col-preset-one").checked, true);
   assert.equal(byId(h, "doc-col-preset-one").closest("label").classList.contains("selected"), true);
-  assert.deepEqual(Array.from(h.document.querySelectorAll('input[name="doc-col-orient"]'), (el) => el.closest("label").textContent.trim()), ["세로", "가로"]);
-  assert.equal(byId(h, "doc-col-orient-portrait").checked, true);
   assert.equal(h.document.querySelector('label[for="doc-col-count"]').textContent, "단 개수:");
   assert.equal(byId(h, "doc-col-sep").closest("label").textContent.trim(), "경계선 삽입");
-  assert.equal(h.document.querySelector("#doc-col-apply-label").textContent, "적용 대상");
+  assert.deepEqual(
+    Array.from(byId(h, "doc-col-ws-table").querySelectorAll("th"), (th) => th.textContent.trim()),
+    ["단 번호:", "너비:", "간격:"]
+  );
+  assert.equal(byId(h, "doc-col-equal-width").closest("label").textContent.trim(), "단 너비 동일");
+  assert.equal(byId(h, "doc-col-equal-width").checked, true);
+  assert.equal(h.document.querySelector("#doc-col-apply-label").textContent, "적용 대상:");
   assert.deepEqual(Array.from(byId(h, "doc-col-apply-to").querySelectorAll("option"), (o) => [o.value, o.textContent]), [
     ["whole", "문서 전체"],
     ["point", "이 지점부터"],
     ["section", "이 구역"],
   ]);
+  assert.equal(byId(h, "doc-col-start-new").closest("label").textContent.trim(), "새 단 시작");
+  assert.equal(byId(h, "doc-col-start-new").disabled, true);
   assert.equal(h.document.querySelector("#doc-col-preview-label").textContent, "미리 보기");
   assert.equal(h.document.querySelector("#doc-col-preview").getAttribute("role"), "img");
-  assert.deepEqual(visibleFooter(h, "doc-columns-dialog"), ["취소", "확인"]);
+  assert.deepEqual(visibleFooter(h, "doc-columns-dialog"), ["확인", "취소"]);
 
   byId(h, "doc-col-preset-three").checked = true;
   fire(byId(h, "doc-col-preset-three"));
@@ -128,8 +136,11 @@ test("단 has the five preset cards, columns stepper, line-between check, orient
   fire(byId(h, "doc-col-preset-left"));
   assert.equal(byId(h, "doc-col-count").value, "2");
   assert.equal(byId(h, "doc-col-narrow").value, "first");
+  assert.equal(byId(h, "doc-col-equal-width").checked, false);
   assert.equal(byId(h, "doc-col-w1").value, "50");
   assert.equal(byId(h, "doc-col-w2").value, "100");
+  assert.equal(byId(h, "doc-col-ws-width-1").value, "50");
+  assert.equal(byId(h, "doc-col-ws-width-2").value, "100");
 });
 
 test("단 applies columns and the chosen paper orientation, with the preset cards staying in sync", async () => {

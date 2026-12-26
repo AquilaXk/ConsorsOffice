@@ -40,7 +40,7 @@ test("PD-955 temporary tokens are retired in favour of the shared stepper and in
   for (const retired of ["--modal-doc15-field-inset", "--modal-doc15-stepper-width", "--modal-doc15-stepper-glyph-width", "--modal-doc15-stepper-glyph-height"]) {
     assert.equal(tokens.has(retired), false, `${retired} is retired`);
   }
-  assert.equal(TOKENS.includes("PD-955"), false, "tokens.css no longer carries the temporary PD-955 block");
+  assert.equal(TOKENS.includes("--modal-doc15-"), false, "tokens.css no longer carries the temporary PD-955 tokens");
   assert.match(DESIGN_SYSTEM, /PD-946/);
   assert.equal(DESIGN_SYSTEM.includes("modal-doc-15 단위·스테퍼 임시 양식"), false, "design-system temp row is removed");
   assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
@@ -68,7 +68,7 @@ test("the PD-955 screen block is gone and the modal-doc-15 dialogs inherit the s
   assert.equal(input.get("font-variant-numeric"), "tabular-nums");
 
   const countField = declarations("#doc-col-count-row .eo-stepper");
-  assert.equal(countField.get("width"), "var(--control-width-sm)");
+  assert.equal(countField.get("width"), "var(--modal-col-count-field-width)");
   assert.equal(countField.get("height"), "var(--control-height-sm)");
 
   const unit = declarations(".eo-stepper > .dialog-unit");

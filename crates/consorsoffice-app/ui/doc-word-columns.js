@@ -179,7 +179,7 @@
     return { widthsMm: widths.map(roundMm), gapsMm: gaps.map(roundMm) };
   }
 
-  function setColumns(env, { count, gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo = "whole" }) {
+  function setColumns(env, { count, gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo = "whole", startNewColumn = false }) {
     const root = env.editor;
     const dims = cleanColumnDims(count, widthsMm, gapsMm);
     if (widthsMm !== undefined || gapsMm !== undefined) {
@@ -207,6 +207,7 @@
       const gapsAttr = dims ? dims.gapsMm.map(toTwips).join(",") : "";
       env.runs.withUndo(() => {
         if (before && !before.dataset.eoSectionBreak) before.dataset.eoSectionBreak = "continuous";
+        if (applyTo === "point" && startNewColumn) blocks[0].dataset.eoColBreak = "1";
         for (const el of blocks) {
           if (count > 1) {
             el.dataset.eoCols = colsAttr;
@@ -384,13 +385,172 @@
     }
   }
 
-  // 단 dialog reference controls (PD-601): five preset cards, line-between check, orientation radios and a 150x150 preview.
+  // Visible 너비와 간격 table (`PD-995`): always shows at least 3 rows (matching the reference columns dialog),
+  // expands with vertical scroll up to 12 columns, honors 단 너비 동일, and syncs through to the layout fields.
+  const WS_MIN_VISIBLE_ROWS = 3;
+
+  function setUnitVisible(input, visible) {
+    const box = input?.closest?.(".eo-stepper") || input?.parentNode;
+    const unit = box?.querySelector?.(".dialog-unit");
+    if (unit) unit.hidden = !visible;
+  }
+
+  function wsRows(doc) {
+    const body = doc.getElementById("doc-col-ws-body");
+    if (!body) return [];
+    for (let i = body.children.length + 1; i <= DIM_MAX_ROWS; i += 1) {
+      const tr = doc.createElement("tr");
+      tr.dataset.eoWsRow = String(i);
+      const noTd = doc.createElement("td");
+      const noBox = doc.createElement("span");
+      noBox.id = "doc-col-ws-num-" + i;
+      noBox.className = "doc-col-ws-num-box";
+      noBox.textContent = i + ":";
+      noTd.appendChild(noBox);
+
+      const wTd = doc.createElement("td");
+      const wWrap = doc.createElement("div");
+      wWrap.className = "doc-col-ws-cell";
+      const w = doc.createElement("input");
+      w.id = "doc-col-ws-width-" + i;
+      w.className = "dialog-input";
+      w.type = "number";
+      w.dataset.eoWsKind = "width";
+      w.dataset.eoWsIndex = String(i);
+      w.setAttribute("min", String(MIN_WIDTH_MM));
+      w.setAttribute("max", String(MAX_WIDTH_MM));
+      w.setAttribute("step", "0.5");
+      w.setAttribute("aria-label", i + "단 너비");
+      const wUnit = doc.createElement("span");
+      wUnit.className = "dialog-unit";
+      wUnit.textContent = "mm";
+      wWrap.appendChild(w);
+      wWrap.appendChild(wUnit);
+      wTd.appendChild(wWrap);
+
+      const gTd = doc.createElement("td");
+      const gWrap = doc.createElement("div");
+      gWrap.className = "doc-col-ws-cell";
+      const g = doc.createElement("input");
+      g.id = "doc-col-ws-spacing-" + i;
+      g.className = "dialog-input";
+      g.type = "number";
+      g.dataset.eoWsKind = "spacing";
+      g.dataset.eoWsIndex = String(i);
+      g.setAttribute("min", String(DIM_MIN_SPACING_MM));
+      g.setAttribute("max", String(DIM_MAX_SPACING_MM));
+      g.setAttribute("step", "0.1");
+      g.setAttribute("aria-label", i + "단 간격");
+      const gUnit = doc.createElement("span");
+      gUnit.className = "dialog-unit";
+      gUnit.textContent = "mm";
+      gWrap.appendChild(g);
+      gWrap.appendChild(gUnit);
+      gTd.appendChild(gWrap);
+
+      tr.appendChild(noTd);
+      tr.appendChild(wTd);
+      tr.appendChild(gTd);
+      body.appendChild(tr);
+      const stepper = host.__CONSORSOFFICE_NUMBER_STEPPER__;
+      stepper?.enhanceNumberField?.(doc, w);
+      stepper?.enhanceNumberField?.(doc, g);
+    }
+    return Array.from(body.children);
+  }
+
+  function syncWsTable(doc, { count, equalWidth, gapMm, w1Mm, w2Mm, widthsMm, gapsMm }) {
+    const safeCount = Math.max(1, Math.min(MAX_COLUMNS, count));
+    const equalCheck = doc.getElementById("doc-col-equal-width");
+    const effectiveEqual = safeCount <= 1 ? true : Boolean(equalWidth);
+    if (equalCheck) {
+      equalCheck.checked = effectiveEqual;
+      equalCheck.disabled = safeCount <= 1;
+    }
+    const safeGap = Number.isFinite(gapMm) && gapMm >= 0 ? roundMm(gapMm) : mmOfTwips(DEFAULT_GAP);
+    const equalW = defaultWidthMm(safeCount, safeGap);
+    const widths = [];
+    const gaps = [];
+    if (safeCount === 1) {
+      widths.push(roundMm(A4_TEXT_WIDTH_MM));
+    } else if (effectiveEqual) {
+      for (let i = 0; i < safeCount; i += 1) widths.push(equalW);
+      for (let i = 0; i < safeCount - 1; i += 1) gaps.push(safeGap);
+    } else if (safeCount === 2) {
+      widths.push(roundMm(Number.isFinite(w1Mm) && w1Mm > 0 ? w1Mm : equalW));
+      widths.push(roundMm(Number.isFinite(w2Mm) && w2Mm > 0 ? w2Mm : equalW));
+      gaps.push(safeGap);
+    } else {
+      const hasCustom = Array.isArray(widthsMm) && widthsMm.length === safeCount && Array.isArray(gapsMm) && gapsMm.length >= safeCount - 1;
+      for (let i = 0; i < safeCount; i += 1) widths.push(roundMm(hasCustom ? widthsMm[i] : equalW));
+      for (let i = 0; i < safeCount - 1; i += 1) gaps.push(roundMm(hasCustom ? gapsMm[i] : safeGap));
+    }
+    const visibleRows = Math.max(WS_MIN_VISIBLE_ROWS, safeCount);
+    for (const tr of wsRows(doc)) {
+      const i = Number.parseInt(tr.dataset.eoWsRow || "0", 10);
+      tr.hidden = i > visibleRows;
+      const active = i <= safeCount;
+      const locked = active && (safeCount === 1 || (effectiveEqual && i > 1));
+      tr.classList.toggle("doc-col-ws-inactive", !active);
+      tr.classList.toggle("doc-col-ws-locked", locked);
+      const numBox = doc.getElementById("doc-col-ws-num-" + i);
+      const wInput = doc.getElementById("doc-col-ws-width-" + i);
+      const gInput = doc.getElementById("doc-col-ws-spacing-" + i);
+      if (numBox) numBox.textContent = active ? i + ":" : "";
+      if (wInput) {
+        if (active) {
+          wInput.value = String(widths[i - 1]);
+          wInput.disabled = locked;
+          setUnitVisible(wInput, true);
+        } else {
+          wInput.value = "";
+          wInput.disabled = true;
+          setUnitVisible(wInput, false);
+        }
+      }
+      if (gInput) {
+        if (active && i < safeCount) {
+          gInput.value = String(gaps[i - 1]);
+          gInput.disabled = effectiveEqual && i > 1;
+          setUnitVisible(gInput, true);
+        } else {
+          gInput.value = "";
+          gInput.disabled = true;
+          setUnitVisible(gInput, false);
+        }
+      }
+    }
+  }
+
+  function syncStartNewColumn(doc) {
+    const applyTo = doc.getElementById("doc-col-apply-to")?.value || "whole";
+    const startNew = doc.getElementById("doc-col-start-new");
+    if (!startNew) return;
+    const allow = applyTo === "point";
+    startNew.disabled = !allow;
+    if (!allow) startNew.checked = false;
+  }
+
+  function previewFractions(doc, count, narrow) {
+    const widths = [];
+    for (let i = 1; i <= count; i += 1) {
+      const raw = Number(doc.getElementById("doc-col-ws-width-" + i)?.value);
+      if (Number.isFinite(raw) && raw > 0) widths.push(raw);
+    }
+    if (widths.length === count) return widths;
+    if (count === 2 && narrow === "first") return [1, 2];
+    if (count === 2 && narrow === "last") return [2, 1];
+    return Array(count).fill(1);
+  }
+
+  // 단 dialog controls (PD-601, PD-995): five neutral-line preset cards, columns stepper, line-between check,
+  // width-and-spacing table + equal-width check, live preview, apply-to combo + start-new-column check.
   const PRESET_CHOICES = Object.freeze({
-    one: { count: 1, narrow: "none" },
-    two: { count: 2, narrow: "none" },
-    three: { count: 3, narrow: "none" },
-    left: { count: 2, narrow: "first" },
-    right: { count: 2, narrow: "last" },
+    one: { count: 1, narrow: "none", equal: true },
+    two: { count: 2, narrow: "none", equal: true },
+    three: { count: 3, narrow: "none", equal: true },
+    left: { count: 2, narrow: "first", equal: false },
+    right: { count: 2, narrow: "last", equal: false },
   });
 
   function presetChoiceOf(count, narrow) {
@@ -422,46 +582,74 @@
 
   function paintColumnPreview(doc) {
     const page = doc.getElementById("doc-col-pv-page");
+    const shadow = doc.getElementById("doc-col-pv-shadow");
     const group = doc.getElementById("doc-col-pv-cols");
     if (!page || !group) return;
     const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(doc.getElementById("doc-col-count")?.value)) || 1));
     const narrow = count === 2 ? (doc.getElementById("doc-col-narrow")?.value ?? "none") : "none";
     const sep = Boolean(doc.getElementById("doc-col-sep")?.checked);
-    const landscape = doc.getElementById("doc-col-orient-landscape")?.checked === true;
-    const left = landscape ? 10 : 28;
-    const top = landscape ? 28 : 10;
-    const width = landscape ? 130 : 94;
-    const height = landscape ? 94 : 130;
+    const applyTo = doc.getElementById("doc-col-apply-to")?.value || "whole";
+    const left = 14;
+    const top = 6;
+    const width = 82;
+    const height = 118;
     const setRect = (el, x, y, w, h) => {
+      if (!el) return;
       el.setAttribute("x", String(x));
       el.setAttribute("y", String(y));
       el.setAttribute("width", String(w));
       el.setAttribute("height", String(h));
     };
     setRect(page, left, top, width, height);
+    setRect(shadow, left + 2, top + 2, width, height);
     group.replaceChildren();
     const ns = "http://www.w3.org/2000/svg";
-    const line = (x1, y1, x2, y2) => {
+    const addLine = (x1, y1, x2, y2, cls = "doc-col-pv-line") => {
       const el = doc.createElementNS(ns, "line");
       el.setAttribute("x1", String(Math.round(x1 * 10) / 10));
       el.setAttribute("y1", String(Math.round(y1 * 10) / 10));
       el.setAttribute("x2", String(Math.round(x2 * 10) / 10));
       el.setAttribute("y2", String(Math.round(y2 * 10) / 10));
-      el.setAttribute("class", "doc-col-pv-line");
+      el.setAttribute("class", cls);
       group.appendChild(el);
     };
-    const fractions = count === 2 && narrow === "first" ? [1, 2] : count === 2 && narrow === "last" ? [2, 1] : Array(count).fill(1);
+    const marginX = 9;
+    const innerLeft = left + marginX;
+    const innerWidth = width - marginX * 2;
+    const colGap = count > 1 ? Math.min(5, Math.max(2.5, innerWidth / (count * 5))) : 0;
+    const fractions = previewFractions(doc, count, narrow);
     const total = fractions.reduce((a, b) => a + b, 0);
-    let x = left;
-    for (let i = 0; i < count; i += 1) {
-      const w = (width * fractions[i]) / total;
-      if (i > 0 && sep) line(x, top + 4, x, top + height - 4);
-      const inset = Math.max(2, Math.min(4, w * 0.14));
-      for (let row = 1; row <= 4; row += 1) {
-        const y = top + 7 + (row - 1) * 9;
-        line(x + inset, y, x + w - inset, y);
+    const availWidth = Math.max(8, innerWidth - colGap * (count - 1));
+
+    const drawSingleRows = (yStart, rows, cls) => {
+      for (let r = 0; r < rows; r += 1) {
+        const y = yStart + r * 3.5;
+        addLine(innerLeft, y, innerLeft + innerWidth, y, cls);
       }
-      x += w;
+    };
+    const drawColumnRows = (yStart, rows) => {
+      const yEnd = yStart + (rows - 1) * 3.5;
+      let x = innerLeft;
+      for (let i = 0; i < count; i += 1) {
+        const w = (availWidth * fractions[i]) / total;
+        if (i > 0 && sep) addLine(x - colGap / 2, yStart - 1, x - colGap / 2, yEnd + 1, "doc-col-pv-rule");
+        for (let r = 0; r < rows; r += 1) {
+          const y = yStart + r * 3.5;
+          addLine(x, y, x + w, y, "doc-col-pv-line");
+        }
+        x += w + colGap;
+      }
+    };
+
+    if (applyTo === "section") {
+      drawSingleRows(top + 11, 5, "doc-col-pv-line-muted");
+      drawColumnRows(top + 33, 14);
+      drawSingleRows(top + 88, 5, "doc-col-pv-line-muted");
+    } else if (applyTo === "point") {
+      drawSingleRows(top + 11, 6, "doc-col-pv-line-muted");
+      drawColumnRows(top + 38, 19);
+    } else {
+      drawColumnRows(top + 12, 26);
     }
   }
 
@@ -475,7 +663,10 @@
     const root = env.editor;
     const count = Math.max(1, Number.parseInt(root.style.columnCount || "1", 10) || 1);
     const columns = columnsOf(root);
-    const { gap, sep, narrow, w1Mm, w2Mm } = columns;
+    const { gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } = columns;
+    const gapMm = mmOfTwips(gap);
+    const resolvedW1 = w1Mm || (narrow === "first" ? 50 : narrow === "last" ? 100 : defaultWidthMm(2, gapMm));
+    const resolvedW2 = w2Mm || (narrow === "first" ? 100 : narrow === "last" ? 50 : defaultWidthMm(2, gapMm));
     kit.setVal("doc-col-count", String(count));
     kit.setChecked("doc-col-sep", sep);
     kit.setVal("doc-col-gap", (gap / TWIPS_PER_MM).toFixed(1));
@@ -484,7 +675,17 @@
     kit.setVal("doc-col-w2", String(w2Mm || (narrow === "first" ? 100 : narrow === "last" ? 50 : 75)));
     fillDimTable(kit, env.document, count, columns);
     showDims(env.document, count);
+    const equalWidth = count <= 1
+      ? true
+      : count === 2
+        ? narrow === "none"
+        : !(Array.isArray(widthsMm) && widthsMm.length === count && widthsMm.some((w) => Math.abs(w - widthsMm[0]) > 0.05));
+    const wsTable = env.document.getElementById("doc-col-ws-table");
+    if (wsTable) wsTable.dataset.wsEdited = "0";
+    syncWsTable(env.document, { count, equalWidth, gapMm, w1Mm: resolvedW1, w2Mm: resolvedW2, widthsMm, gapsMm });
     kit.setSelect("doc-col-apply-to", "whole");
+    kit.setChecked("doc-col-start-new", false);
+    syncStartNewColumn(env.document);
     syncPresetCards(env.document, count, narrow);
     syncOrientationChoice(env.document, root);
     paintColumnPreview(env.document);
@@ -499,6 +700,20 @@
     const gap = Math.round(gapMm * TWIPS_PER_MM);
     if (!(count >= 1 && count <= MAX_COLUMNS)) return kit.note("doc-col-status", "단 개수는 1에서 " + MAX_COLUMNS + " 사이여야 합니다");
     if (!(gap >= 0 && gap <= MAX_GAP_TWIPS)) return kit.note("doc-col-status", "간격은 0에서 " + (MAX_GAP_TWIPS / TWIPS_PER_MM).toFixed(0) + "mm 사이여야 합니다");
+    const wsTable = doc.getElementById("doc-col-ws-table");
+    if (wsTable?.dataset?.wsEdited === "1" && count >= 2) {
+      const equal = Boolean(doc.getElementById("doc-col-equal-width")?.checked);
+      const checkCount = equal ? 1 : count;
+      for (let i = 1; i <= checkCount; i += 1) {
+        const w = Number(doc.getElementById("doc-col-ws-width-" + i)?.value);
+        if (!(w >= MIN_WIDTH_MM && w <= MAX_WIDTH_MM)) return kit.note("doc-col-status", "단 너비는 10에서 400mm 사이여야 합니다");
+      }
+      const gapCount = equal ? 1 : count - 1;
+      for (let i = 1; i <= gapCount; i += 1) {
+        const g = Number(doc.getElementById("doc-col-ws-spacing-" + i)?.value);
+        if (!(g >= 0 && toTwips(g) <= MAX_GAP_TWIPS)) return kit.note("doc-col-status", "간격은 0에서 " + (MAX_GAP_TWIPS / TWIPS_PER_MM).toFixed(0) + "mm 사이여야 합니다");
+      }
+    }
     const narrow = count === 2 ? kit.val("doc-col-narrow") : "none";
     const w1Mm = Number(kit.val("doc-col-w1"));
     const w2Mm = Number(kit.val("doc-col-w2"));
@@ -531,8 +746,9 @@
     }
     const applyValue = kit.val("doc-col-apply-to");
     const applyTo = applyValue === "point" ? "point" : applyValue === "section" ? "section" : "whole";
+    const startNewColumn = applyTo === "point" && kit.checked("doc-col-start-new");
     const landscape = doc.getElementById("doc-col-orient-landscape")?.checked === true;
-    setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo });
+    setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo, startNewColumn });
     setPageOrientation(env, landscape);
     kit.closeDialog("doc-columns-dialog");
     feedback(env, count > 1 ? "단 " + count + "개 적용 완료" : "한 단으로 되돌렸습니다");
@@ -555,25 +771,45 @@
   function install(env0) {
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(env0.document);
     let env = env0;
-    env0.document.getElementById("btn-doc-col-ok")?.addEventListener("click", () => applyDialog(env, kit));
+    const doc = env0.document;
+    doc.getElementById("btn-doc-col-ok")?.addEventListener("click", () => applyDialog(env, kit));
     const syncVisible = () => {
       const count = Math.max(1, Math.round(Number(kit.val("doc-col-count"))) || 1);
       const narrow = count === 2 ? kit.val("doc-col-narrow") || "none" : "none";
-      syncPresetCards(env0.document, count, narrow);
-      paintColumnPreview(env0.document);
+      syncPresetCards(doc, count, narrow);
+      paintColumnPreview(doc);
     };
-    const updateDims = () => {
+    const refreshWsFromLegacy = (equalOverride) => {
+      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(kit.val("doc-col-count"))) || 1));
+      const gapMm = Number(kit.val("doc-col-gap"));
+      const equalCheck = doc.getElementById("doc-col-equal-width");
+      const equalWidth = count <= 1 ? true : equalOverride !== undefined ? equalOverride : Boolean(equalCheck?.checked);
+      const w1Mm = Number(kit.val("doc-col-w1"));
+      const w2Mm = Number(kit.val("doc-col-w2"));
+      const widthsMm = [];
+      const gapsMm = [];
+      if (count >= 3 && !equalWidth) {
+        for (let i = 1; i <= count; i += 1) {
+          widthsMm.push(Number(doc.getElementById("doc-col-width-" + i)?.value) || defaultWidthMm(count, gapMm));
+          gapsMm.push(Number(doc.getElementById("doc-col-spacing-" + i)?.value) || gapMm);
+        }
+      }
+      syncWsTable(doc, { count, equalWidth, gapMm, w1Mm, w2Mm, widthsMm: widthsMm.length === count ? widthsMm : undefined, gapsMm: gapsMm.length === count ? gapsMm : undefined });
+    };
+    const updateDims = (equalOverride) => {
       const count = Math.max(1, Math.round(Number(kit.val("doc-col-count"))) || 1);
-      showDims(env0.document, count);
-      resyncDimWidths(kit, env0.document, count);
+      if (count !== 2 || equalOverride === true) kit.setSelect("doc-col-narrow", "none");
+      showDims(doc, count);
+      resyncDimWidths(kit, doc, count);
+      refreshWsFromLegacy(equalOverride);
       syncVisible();
     };
     for (const id of ["doc-col-count"]) {
-      const el = env0.document.getElementById(id);
-      el?.addEventListener("input", updateDims);
-      el?.addEventListener("change", updateDims);
+      const el = doc.getElementById(id);
+      el?.addEventListener("input", () => updateDims());
+      el?.addEventListener("change", () => updateDims());
     }
-    const presetGroup = env0.document.getElementById("doc-col-preset-one")?.closest?.("div[role='radiogroup']");
+    const presetGroup = doc.getElementById("doc-col-preset-one")?.closest?.("div[role='radiogroup']");
     presetGroup?.addEventListener("change", (ev) => {
       const value = ev.target?.value;
       const choice = PRESET_CHOICES[value];
@@ -582,12 +818,143 @@
       kit.setSelect("doc-col-narrow", choice.narrow);
       kit.setVal("doc-col-w1", String(choice.narrow === "first" ? 50 : choice.narrow === "last" ? 100 : 75));
       kit.setVal("doc-col-w2", String(choice.narrow === "first" ? 100 : choice.narrow === "last" ? 50 : 75));
-      updateDims();
+      const dimsTable = doc.getElementById("doc-col-dims-table");
+      if (dimsTable && choice.equal) dimsTable.dataset.custom = "0";
+      showDims(doc, choice.count);
+      resyncDimWidths(kit, doc, choice.count);
+      refreshWsFromLegacy(choice.equal);
+      syncVisible();
     });
-    for (const input of env0.document.querySelectorAll('input[name="doc-col-orient"]')) {
-      input.addEventListener("change", () => paintColumnPreview(env0.document));
+    doc.getElementById("doc-col-equal-width")?.addEventListener("change", (ev) => {
+      const equal = Boolean(ev.target?.checked);
+      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(kit.val("doc-col-count"))) || 1));
+      const wsTable = doc.getElementById("doc-col-ws-table");
+      if (wsTable) wsTable.dataset.wsEdited = "1";
+      const dimsTable = doc.getElementById("doc-col-dims-table");
+      if (equal) {
+        kit.setSelect("doc-col-narrow", "none");
+        if (dimsTable) dimsTable.dataset.custom = "0";
+        const s1 = Number(doc.getElementById("doc-col-ws-spacing-1")?.value);
+        const gapMm = Number.isFinite(s1) && s1 >= 0 ? roundMm(s1) : Number(kit.val("doc-col-gap")) || mmOfTwips(DEFAULT_GAP);
+        const w = defaultWidthMm(count, gapMm);
+        kit.setVal("doc-col-gap", String(gapMm));
+        kit.setVal("doc-col-w1", String(w));
+        kit.setVal("doc-col-w2", String(w));
+        for (let i = 1; i <= count; i += 1) {
+          const wi = doc.getElementById("doc-col-width-" + i);
+          const gi = doc.getElementById("doc-col-spacing-" + i);
+          if (wi) { wi.value = String(w); wi.dataset.baseWidth = String(w); }
+          if (gi) { gi.value = String(gapMm); gi.dataset.baseGap = String(gapMm); }
+        }
+        syncWsTable(doc, { count, equalWidth: true, gapMm });
+      } else {
+        for (let i = 1; i <= count; i += 1) {
+          const tr = doc.getElementById("doc-col-ws-num-" + i)?.closest?.("tr");
+          if (tr) tr.classList.remove("doc-col-ws-locked");
+          const wi = doc.getElementById("doc-col-ws-width-" + i);
+          if (wi) wi.disabled = false;
+          const gi = doc.getElementById("doc-col-ws-spacing-" + i);
+          if (gi && i < count) gi.disabled = false;
+        }
+      }
+      syncVisible();
+    });
+    const onWsField = (ev) => {
+      const target = ev.target;
+      const kind = target?.dataset?.eoWsKind;
+      if (kind !== "width" && kind !== "spacing") return;
+      const wsTable = doc.getElementById("doc-col-ws-table");
+      if (wsTable) wsTable.dataset.wsEdited = "1";
+      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(kit.val("doc-col-count"))) || 1));
+      if (count < 2) return;
+      const equal = Boolean(doc.getElementById("doc-col-equal-width")?.checked);
+      const dimsTable = doc.getElementById("doc-col-dims-table");
+      if (equal) {
+        if (kind === "spacing") {
+          const rawS = doc.getElementById("doc-col-ws-spacing-1")?.value ?? "";
+          kit.setVal("doc-col-gap", String(rawS));
+          const s = Number(rawS);
+          if (Number.isFinite(s) && s >= 0 && toTwips(s) <= MAX_GAP_TWIPS) {
+            const w = defaultWidthMm(count, s);
+            for (let i = 1; i <= count; i += 1) {
+              const wi = doc.getElementById("doc-col-ws-width-" + i);
+              if (wi) wi.value = String(w);
+              const dwi = doc.getElementById("doc-col-width-" + i);
+              if (dwi) { dwi.value = String(w); dwi.dataset.baseWidth = String(w); }
+              const dgi = doc.getElementById("doc-col-spacing-" + i);
+              if (dgi) { dgi.value = String(roundMm(s)); dgi.dataset.baseGap = String(roundMm(s)); }
+              if (i >= 2 && i < count) {
+                const gi = doc.getElementById("doc-col-ws-spacing-" + i);
+                if (gi) gi.value = String(roundMm(s));
+              }
+            }
+            kit.setVal("doc-col-w1", String(w));
+            kit.setVal("doc-col-w2", String(w));
+          }
+        } else {
+          const rawW = doc.getElementById("doc-col-ws-width-1")?.value ?? "";
+          const w = Number(rawW);
+          for (let i = 2; i <= count; i += 1) {
+            const wi = doc.getElementById("doc-col-ws-width-" + i);
+            if (wi) wi.value = String(rawW);
+          }
+          if (Number.isFinite(w) && w >= MIN_WIDTH_MM && w <= MAX_WIDTH_MM) {
+            const s = roundMm(Math.max(0, Math.min(DIM_MAX_SPACING_MM, (A4_TEXT_WIDTH_MM - count * w) / (count - 1))));
+            kit.setVal("doc-col-gap", String(s));
+            kit.setVal("doc-col-w1", String(roundMm(w)));
+            kit.setVal("doc-col-w2", String(roundMm(w)));
+            for (let i = 1; i <= count; i += 1) {
+              if (i < count) {
+                const gi = doc.getElementById("doc-col-ws-spacing-" + i);
+                if (gi) gi.value = String(s);
+              }
+              const dwi = doc.getElementById("doc-col-width-" + i);
+              if (dwi) { dwi.value = String(roundMm(w)); dwi.dataset.baseWidth = String(roundMm(w)); }
+              const dgi = doc.getElementById("doc-col-spacing-" + i);
+              if (dgi) { dgi.value = String(s); dgi.dataset.baseGap = String(s); }
+            }
+          }
+        }
+        kit.setSelect("doc-col-narrow", "none");
+        if (dimsTable) dimsTable.dataset.custom = "0";
+      } else {
+        const rawS1 = doc.getElementById("doc-col-ws-spacing-1")?.value ?? "";
+        kit.setVal("doc-col-gap", String(rawS1));
+        if (count === 2) {
+          const rawW1 = doc.getElementById("doc-col-ws-width-1")?.value ?? "";
+          const rawW2 = doc.getElementById("doc-col-ws-width-2")?.value ?? "";
+          kit.setVal("doc-col-w1", String(rawW1));
+          kit.setVal("doc-col-w2", String(rawW2));
+          const w1 = Number(rawW1);
+          const w2 = Number(rawW2);
+          const narrow = Number.isFinite(w1) && Number.isFinite(w2) && Math.abs(w1 - w2) > 0.05
+            ? (w1 < w2 ? "first" : "last")
+            : "none";
+          kit.setSelect("doc-col-narrow", narrow);
+        } else {
+          if (dimsTable) dimsTable.dataset.custom = "1";
+          const lastGap = doc.getElementById("doc-col-ws-spacing-" + (count - 1))?.value ?? rawS1;
+          for (let i = 1; i <= count; i += 1) {
+            const dwi = doc.getElementById("doc-col-width-" + i);
+            const dgi = doc.getElementById("doc-col-spacing-" + i);
+            if (dwi) dwi.value = String(doc.getElementById("doc-col-ws-width-" + i)?.value ?? "");
+            if (dgi) dgi.value = String(i < count ? (doc.getElementById("doc-col-ws-spacing-" + i)?.value ?? "") : lastGap);
+          }
+        }
+      }
+      syncVisible();
+    };
+    const wsBody = doc.getElementById("doc-col-ws-body");
+    wsBody?.addEventListener("input", onWsField);
+    wsBody?.addEventListener("change", onWsField);
+    doc.getElementById("doc-col-apply-to")?.addEventListener("change", () => {
+      syncStartNewColumn(doc);
+      paintColumnPreview(doc);
+    });
+    for (const input of doc.querySelectorAll('input[name="doc-col-orient"]')) {
+      input.addEventListener("change", () => paintColumnPreview(doc));
     }
-    env0.document.getElementById("doc-col-sep")?.addEventListener("change", () => paintColumnPreview(env0.document));
+    doc.getElementById("doc-col-sep")?.addEventListener("change", () => paintColumnPreview(doc));
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
     for (const [cmd, preset] of Object.entries(PRESETS)) {
       commands.register(cmd, (e) => {

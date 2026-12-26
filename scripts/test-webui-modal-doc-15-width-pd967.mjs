@@ -35,7 +35,7 @@ const declarations = (selector) => {
 
 test("PD-967 box widths use the shared control-width tokens and the temporary tokens are retired", () => {
   const tokens = readTokenMap(TOKENS);
-  assert.match(TOKENS, /--modal-col-count-row-width:\s*calc\(var\(--modal-col-count-label-width\) \+ var\(--modal-col-count-gap\) \+ var\(--modal-col-count-field-width\)\);/);
+  assert.equal(tokens.has("--modal-col-count-row-width"), false, "the flex column layout retires the fixed count-row width token");
   assert.match(TOKENS, /--modal-col-count-field-width:\s*var\(--control-width-sm\);/);
   assert.match(TOKENS, /--modal-col-apply-field-width:\s*var\(--control-width-md\);/);
   assert.match(TOKENS, /--modal-pwd-row-width:\s*350px;/);
@@ -46,7 +46,7 @@ test("PD-967 box widths use the shared control-width tokens and the temporary to
     assert.equal(tokens.has(retired), false, `${retired} is retired`);
     assert.equal(TOKENS.includes(retired), false, `tokens.css does not keep ${retired}`);
   }
-  assert.equal(TOKENS.includes("PD-967"), false, "tokens.css no longer carries the temporary PD-967 tokens");
+  assert.equal(TOKENS.includes("--modal-doc15-"), false, "tokens.css no longer carries the temporary PD-967 tokens");
   assert.equal(DESIGN_SYSTEM.includes("modal-doc-15 박스 너비 임시 규격"), false, "design-system temp row is removed");
   assert.match(DESIGN_SYSTEM, /PD-967/);
   assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
@@ -76,7 +76,7 @@ test("modal-doc-15 shell rules encode the shared width tokens and alignment line
   const combo = declarations("#doc-columns-dialog .custom-select");
   assert.equal(combo.get("width"), "var(--control-width-md)");
   const count = declarations("#doc-col-count-row .eo-stepper");
-  assert.equal(count.get("width"), "var(--control-width-sm)");
+  assert.equal(count.get("width"), "var(--modal-col-count-field-width)");
   const openPwd = declarations("#office-open-password-dialog .open-pwd-input");
   assert.equal(openPwd.get("width"), "var(--modal-openpwd-field-width)");
   const retired = SHELL.match(/--modal-doc15-box-width-[a-z]+/g) ?? [];

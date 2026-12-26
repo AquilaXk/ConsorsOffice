@@ -15254,6 +15254,25 @@
 
 
 
+## PD-1002: DOC 페이지 설정 대화상자 3탭(여백·용지·레이아웃) 재작업
+
+- **Status** Implemented (QA 요청 2026-12-26; 기준 `185f683b2b63a19a15a93f13e2b74972fba3775a`, 공통 단위·스테퍼·인셋·너비 토큰 스택). UI·엔진: `crates/consorsoffice-app/ui/{index.html,tokens.css,shell.css,doc-page-setup.js,doc-pages-core.js,doc-pages.js,doc-page-print.js,workspace-panels.js}`, 계약·가드·시험: `scripts/{policy-decisions-contract.mjs,test-policy-decisions-contract.mjs,node-test-weights.json,test-webui-modal-doc-9-page-setup-pd1002.mjs,test-webui-modal-doc-9-pd937.mjs,test-webui-modal-doc-9-width-pd970.mjs,test-webui-doc-word-terms.mjs,test-webui-doc-wording-pd626.mjs,test-webui-family-look-pd361.mjs,test-webui-official-ux-phase5.mjs,webkit-dom/dialogs.mjs,webkit-dom/phase5-surfaces.mjs}`, 문서: `docs/{design-system.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-modal-doc-9-page-setup.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR·병합·태그 안 함, 워크트리 유지). 판정: **일부**(한국어 용지 탭 전체 실캡처 미확보·참조 실화면 픽셀 대조 미수행).
+- **Context** 기존 DOC 페이지 설정 대화상자(`#doc-page-setup-dialog[data-ps-flavor="doc"]`)는 `페이지`·`레이아웃` 2탭으로 여백과 용지를 한 탭에 합쳐 두고 `페이지` 중복 제목과 비참조 항목(`텍스트 방향`·`단 개수`)을 두었으며, 참조 앱 3탭 구조의 `세로 맞춤(V):`, `미주 인쇄 안 함(U)`, 푸터 `기본값으로 설정(D)`가 빠져 있었다.
+- **Decision (`PD-1002`)**
+  1. **참조 3탭 분리 및 중복 제목 제거**: DOC 페이지 설정 탭을 `여백`·`용지`·`레이아웃` 3탭(`--page-setup-tabs-width: 204px`, 탭당 68px)으로 분리하고 기존 `페이지` 탭 안 중복 `페이지` 제목을 제거한다.
+     - **여백 탭**: `여백`(`위쪽(T):`·`아래쪽(B):`·`왼쪽(L):`/`안쪽:`·`오른쪽(R):`/`바깥쪽:`·`제본용 여백(G):`·`제본용 여백 위치(U):`), `용지 방향`(`세로(P)`·`가로(S)`), `페이지`(`여러 페이지(M):` `기본`·`대칭 여백`·`책 접기`), 공유 `미리 보기`(`적용 대상(Y):`).
+     - **용지 탭**: `용지 크기`(용지 콤보·`너비(W):`·`높이(E):`), 공유 `미리 보기`(`적용 대상(Y):`·`인쇄 옵션…`).
+     - **레이아웃 탭**: `구역`(`구역 시작(R):`·`미주 인쇄 안 함(U)`), `머리글/바닥글`(`짝수와 홀수 페이지를 다르게 지정(O)`·`첫 페이지를 다르게 지정(P)`·`가장자리에서:` `머리글(H):`·`바닥글(F):`), `페이지`(`세로 맞춤(V):` `위쪽`·`가운데`·`양쪽`·`아래쪽`), 공유 `미리 보기`(`적용 대상(Y):`·`줄 번호(N)…`·`테두리(B)…`). 기존 레이아웃 탭의 비참조 항목(`텍스트 방향`·`단 개수`)은 제거한다(별도 리본·단 대화상자는 유지).
+  2. **푸터 단일 표준 및 기본값 저장**: 푸터 왼쪽에 `기본값으로 설정(D)`를 두고 오른쪽은 전 포맷 단일 표준 `취소` → `확인` 순서를 유지한다. `기본값으로 설정(D)`는 현재 설정을 범위 검사한 뒤 `localStorage` 키 `consorsoffice.doc-page-setup-default`에 저장하고 현재 문서에 적용하며, 빈 DOC 문서의 초기 페이지 설정으로 불러온다.
+  3. **실동작 연결(더미 금지)**: `세로 맞춤(V):`는 `data-eo-vertical-align`으로 `doc-pages-core.js` 페이지 배치와 `doc-page-print.js` 인쇄·실행 취소 스냅샷(`workspace-panels.js`)에 연결하고 미리보기 SVG에도 즉시 반영한다. `미주 인쇄 안 함(U)`는 `data-eo-suppress-endnotes`로 인쇄 출력(`doc-page-print.js`, `@media print`)과 실행 취소 스냅샷에 연결한다. `구역 시작(R):`는 `nextPage`/`continuous`/`evenPage`/`oddPage` 값 불일치를 고쳐 실제 구역 나누기에 반영한다. 백엔드 기능이 없는 항목(`급지 방법` 프린터 용지함 목록, RTL `구역 방향(C):`)은 동작 없는 더미로 넣지 않고 보고서의 기능 부재 목록으로 남긴다.
+  4. **공통 규칙 유지**: PD-912(라벨 간격 옆 8px·위 10px), PD-946·PD-952·PD-960(공통 `.eo-stepper` 한 상자 단위·스테퍼, `--control-inset-sm` 글자 시작 인셋, `--control-width-sm` 88px·`--control-width-md` 136px·`--control-width-lg` 200px·`--control-width-full` 100% 너비 토큰, 라벨 열 125px, 2열 라벨 폭 110px로 `제본용 여백 위치(U):` 수용, 단일 `chevron-down`)을 3탭 모두 유지한다. HWP(`편집 용지`)와 비-DOC flavor는 기존 단일 흐름 레이아웃을 유지한다.
+  5. **4자리 PD 번호 계약 지원**: `scripts/policy-decisions-contract.mjs`의 헤딩·참조 정규식을 3~4자리(`PD-\d{3,4}`)로 확장하고 공번 `971~1001`을 `KNOWN_VACANT_PD_NUMBERS`에 등록해 `PD-1002`와 `stats.max === 1002`를 계약으로 고정한다.
+- **Why** 참조 앱의 3탭 구조·공식 한국어 문구·실동작 옵션을 반영하면서도 기능 부재 항목을 더미로 두지 않고, 기존 공통 치수·정렬·인셋·푸터 표준을 일관되게 유지하기 위해서다.
+- **Trade-offs** 한국어 용지 탭 전체 실캡처는 확보하지 못해 영문 섹션 캡처와 공식 한국어 지원 문서로 교차 확인했다. 프린터 드라이버 용지함(`급지 방법`)과 RTL 구역 방향(`구역 방향`)은 엔진·인쇄 파이프라인 지원 전까지 제외했다. 시각 변경이므로 QA 승인 전 main 반영 금지다.
+- **Alternatives rejected** 기존 2탭에 항목만 억지로 추가하기(참조 구조 불일치), 백엔드 없이 `급지 방법`·`구역 방향` 더미 콤보 넣기(더미 금지 위반), `확인` → `취소` 순서로 변경하기(전 포맷 취소→확인 단일 표준 위반), 기존 테스트 삭제·완화.
+- **Verified by** 새 계약·동작 시험 `node --test scripts/test-webui-modal-doc-9-page-setup-pd1002.mjs`, 관련 Node 시험 묶음, WebKit 3탭 라이트·다크 1x/2x 12케이스 기계 실측(`.scratch/captures-modal-doc-9-pd1002/after/pd1002-machine-evidence.json`: 위반 0·인셋/정렬선/세로 중심 편차 0.00px·말줄임 0·쌍 쉐브론 0), 2x 확대 캡처 6장 직접 시각검사, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node --test scripts/test-oss-names.mjs`, 커밋 가드 `node scripts/check-commit-messages.mjs 185f683b2b63a19a15a93f13e2b74972fba3775a <HEAD 전체 SHA>`. 상세 수치와 참조 출처는 `.scratch/report-modal-doc-9-page-setup.md`와 `.scratch/reference-page-setup/sources.md`에 적는다.
+- **Revisit when** 프린터 드라이버 용지함(`급지 방법`)·RTL 구역 방향 엔진 지원이 추가되거나 한국어 용지 탭 전체 실캡처를 확보할 때.
+
 ## PD-1004: modal-doc-14 네 대화상자 참조 앱 기준 구조·문구·동작 재작업
 
 - **Context** 전 모달 참조 앱 기준 UI·UX·SVG·문구 전수 재검토(P0-07)에서 modal-doc-14 담당 네 창(`#doc-style-edit-dialog`, `#doc-toc-dialog`, `#doc-field-dialog`, `#doc-toc-update-dialog`)의 누락 요소와 비공식 문구가 지적되어 보류 복귀 후 재작업했다.

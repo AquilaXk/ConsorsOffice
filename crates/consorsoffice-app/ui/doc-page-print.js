@@ -142,7 +142,11 @@
       body.style.width = px(geo.width - geo.padLeft - geo.padRight);
       body.style.height = px(geo.contentHeight);
       const windowTop = k * geo.pitch + geo.contentTop;
+      const suppressEndnotes = editor.dataset?.eoSuppressEndnotes === "true";
       for (const unit of buckets[k]) {
+        if (suppressEndnotes && (unit.el?.dataset?.eoNotes === "endnote" || unit.el?.closest?.('section[data-eo-notes="endnote"]'))) {
+          continue;
+        }
         const slot = document.createElement("div");
         slot.className = UNIT_CLASS;
         const tableFragment = unit.el?.tagName === "TABLE" && Array.isArray(unit.table?.fragments)

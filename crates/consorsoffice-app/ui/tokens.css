@@ -132,7 +132,7 @@
   --numfmt-dialog-height: 500px;
   --page-setup-dialog-width: 540px;
   --page-setup-dialog-height: 640px;
-  --page-setup-tabs-width: 136px;
+  --page-setup-tabs-width: 204px;
   --page-setup-tabs-top: 10.5px;
   --page-setup-tabs-gap: 4.5px;
   --page-setup-tab-width: 68px;
@@ -150,6 +150,12 @@
   --page-setup-footer-padding-right: 20px;
   --page-setup-footer-padding-bottom: 16px;
   --page-setup-footer-gap: 16px;
+  --modal-doc-label-col-width: 125px;
+  --page-setup-col1-label-left: 14px;
+  --page-setup-col1-control-left: calc(var(--page-setup-col1-label-left) + var(--modal-doc-label-col-width) + var(--label-control-gap));
+  --page-setup-col2-label-left: 240px;
+  --page-setup-col2-label-width: 110px;
+  --page-setup-col2-control-left: calc(var(--page-setup-col2-label-left) + var(--page-setup-col2-label-width) + var(--label-control-gap));
   /* Modal parity batch 9 (PD-589): reference frames of the size, sheet protection and workbook protection windows. */
   --sheet-size-dialog-width: 271px;
   --sheet-size-dialog-height: 91px;

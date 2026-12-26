@@ -65,12 +65,12 @@ export const docPhase5Steps = [
     const title = await rectOf(page, "#doc-page-setup-dialog .dialog-title > span");
     assert.ok(Math.abs(centerX(title) - centerX(dialog)) <= 2, "page setup title centered");
     const tabs = await page.evaluate(() => [...document.querySelectorAll("#doc-ps-tabs [data-ps-tab]")].map((el) => el.textContent));
-    assert.deepEqual(tabs, ["페이지", "레이아웃"]);
+    assert.deepEqual(tabs, ["여백", "용지", "레이아웃"]);
     const tabBar = await rectOf(page, "#doc-ps-tabs");
-    const firstTab = await rectOf(page, "#doc-ps-tab-page");
+    const firstTab = await rectOf(page, "#doc-ps-tab-margins");
     const lastTab = await rectOf(page, "#doc-ps-tab-layout");
     assert.ok(Math.abs((firstTab.x + lastTab.x + lastTab.w) / 2 - centerX(tabBar)) <= 2, "page setup tabs centered");
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn")].map((b) => b.textContent.trim())), ["취소", "확인"]);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn")].map((b) => b.textContent.trim())), ["기본값으로 설정(D)", "취소", "확인"]);
     assert.equal(await page.evaluate(() => document.getElementById("doc-ps-preview-section").hidden), false);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("doc-page-setup-dialog").open);

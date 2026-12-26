@@ -24,7 +24,7 @@
   const SPLIT_DISPLAYS = new Set(["block", "list-item", "flow-root"]);
   const MAX_VERIFY_ROUNDS = 3;
   const VERIFY_TOLERANCE_PX = 0.5;
-  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
+  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation", "data-eo-vertical-align", "data-eo-suppress-endnotes"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
   const sectionBreakOf = (el) => el?.dataset?.eoSectionBreak ?? el?.dataset?.eoColTailBreak;
   const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(sectionBreakOf(el.previousElementSibling));
@@ -236,7 +236,9 @@
       };
       const next = core.pageGeometry({ ...core.paperOf(editor), padding });
       next.cssPadTop = px(cs.paddingTop);
-      const key = [next.width, next.height, next.padTop, next.padBottom, next.padLeft, next.padRight].join(",");
+      const rawVAlign = editor.dataset?.eoVerticalAlign;
+      next.verticalAlign = ["top", "center", "both", "bottom"].includes(rawVAlign) ? rawVAlign : "top";
+      const key = [next.width, next.height, next.padTop, next.padBottom, next.padLeft, next.padRight, next.verticalAlign].join(",");
       return { next, changed: key !== geoKey, key };
     }
 

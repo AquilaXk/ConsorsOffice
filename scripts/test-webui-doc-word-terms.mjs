@@ -98,23 +98,26 @@ test("the Hangul window keeps its own status line and the shared statistics dial
 
 // ---- 페이지 설정: the tabs 여백, 용지, 레이아웃 and 여러 페이지 > 책 접기
 
-test("페이지 설정 has the tabs 페이지 and 레이아웃, and each tab shows its own sections", async () => {
+test("페이지 설정 has the tabs 여백, 용지 and 레이아웃, and each tab shows its own sections", async () => {
   const h = await openDoc("<p>가</p>");
   const { document } = h;
   const byId = (id) => document.getElementById(id);
   h.userClick(studioItem(document, "layout-paper"));
   await flushAsyncTurns(4);
   assert.equal(byId("doc-ps-tabs").hidden, false);
-  assert.deepEqual(Array.from(document.querySelectorAll("#doc-ps-tabs [data-ps-tab]"), (el) => el.textContent), ["페이지", "레이아웃"]);
+  assert.deepEqual(Array.from(document.querySelectorAll("#doc-ps-tabs [data-ps-tab]"), (el) => el.textContent), ["여백", "용지", "레이아웃"]);
   const visible = () => Array.from(document.querySelectorAll("#doc-page-setup-dialog [data-ps-pane]")).filter((el) => !el.hidden).map((el) => el.dataset.psPane);
-  assert.ok(visible().length >= 3 && visible().every((pane) => pane === "page"), "the page tab shows page size, orientation and margins together");
+  assert.deepEqual(visible(), ["margins"], "the margins tab opens first");
+  h.userClick(byId("doc-ps-tab-paper"));
+  assert.deepEqual(visible(), ["paper"]);
+  assert.equal(byId("doc-ps-tab-paper").getAttribute("aria-selected"), "true");
   h.userClick(byId("doc-ps-tab-layout"));
   assert.deepEqual(visible(), ["layout"]);
   assert.equal(byId("doc-ps-tab-layout").getAttribute("aria-selected"), "true");
-  assert.equal(byId("doc-ps-layout-title").textContent, "머리글 및 바닥글");
-  h.userClick(byId("doc-ps-tab-page"));
-  assert.equal(byId("doc-ps-tab-page").getAttribute("aria-selected"), "true");
-  assert.ok(visible().every((pane) => pane === "page"));
+  assert.equal(byId("doc-ps-layout-title").textContent, "머리글/바닥글");
+  h.userClick(byId("doc-ps-tab-margins"));
+  assert.equal(byId("doc-ps-tab-margins").getAttribute("aria-selected"), "true");
+  assert.deepEqual(visible(), ["margins"]);
 });
 
 test("여러 페이지 > 책 접기 turns the page to landscape and is saved as the book fold binding", async () => {
@@ -123,7 +126,7 @@ test("여러 페이지 > 책 접기 turns the page to landscape and is saved as 
   const byId = (id) => document.getElementById(id);
   h.userClick(studioItem(document, "layout-paper"));
   await flushAsyncTurns(4);
-  assert.deepEqual(Array.from(byId("doc-ps-multi").querySelectorAll("option"), (o) => o.textContent), ["보통", "대칭 여백", "책 접기"]);
+  assert.deepEqual(Array.from(byId("doc-ps-multi").querySelectorAll("option"), (o) => o.textContent), ["기본", "대칭 여백", "책 접기"]);
   byId("doc-ps-multi").value = "3";
   byId("doc-ps-multi").dispatchEvent({ type: "change", target: byId("doc-ps-multi"), bubbles: true });
   assert.equal(byId("doc-ps-landscape").checked, true);

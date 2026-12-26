@@ -50,10 +50,53 @@
     { top: 1134, bottom: 1134, header: 567, footer: 567, left: 851, right: 851 },
     { top: 2551, bottom: 2268, header: 1417, footer: 1134, left: 2268, right: 2268 },
   ];
+  const DEFAULT_STORAGE_KEY = "consorsoffice.doc-page-setup-default";
+  const VERTICAL_ALIGNS = ["top", "center", "both", "bottom"];
   const MSG_NO_EDITOR = "열린 문서가 없습니다";
   const MSG_TOO_BIG = "용지 크기와 여백은 " + Math.floor((MAX_TWIPS / TWIPS_PER_MM) * 10) / 10 + "mm 이하여야 합니다.";
   const MSG_BINDING = "제본 설정이 올바르지 않습니다.";
   const MSG_PAGED_ONLY = "쪽 보기에서만 설정";
+  const MSG_DEFAULT_SAVED = "기본 페이지 설정 적용";
+
+  function loadStoredDocDefault(env) {
+    try {
+      const raw = JSON.parse(env?.localStorage?.getItem?.(DEFAULT_STORAGE_KEY) ?? "null");
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      const setup = {};
+      for (const k of KEYS) {
+        if (!Number.isInteger(raw[k]) || raw[k] < 0 || raw[k] > MAX_TWIPS) return null;
+        setup[k] = raw[k];
+      }
+      setup.gutter = Number.isInteger(raw.gutter) && raw.gutter >= 0 && raw.gutter <= MAX_TWIPS ? raw.gutter : 0;
+      setup.binding = Number.isInteger(raw.binding) && raw.binding >= 0 && raw.binding < BINDING_KINDS.length ? raw.binding : 0;
+      if (violation(setup, "DOC", false) !== null) return null;
+      const verticalAlign = VERTICAL_ALIGNS.includes(raw.verticalAlign) ? raw.verticalAlign : "top";
+      return {
+        setup,
+        evenOdd: raw.evenOdd === true,
+        firstPage: raw.firstPage === true,
+        suppressEndnotes: raw.suppressEndnotes === true,
+        verticalAlign,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function saveStoredDocDefault(env, entry) {
+    try {
+      env?.localStorage?.setItem?.(DEFAULT_STORAGE_KEY, JSON.stringify({
+        ...Object.fromEntries([...KEYS, ...BINDING_KEYS].map((k) => [k, entry.setup[k] ?? 0])),
+        evenOdd: Boolean(entry.evenOdd),
+        firstPage: Boolean(entry.firstPage),
+        suppressEndnotes: Boolean(entry.suppressEndnotes),
+        verticalAlign: VERTICAL_ALIGNS.includes(entry.verticalAlign) ? entry.verticalAlign : "top",
+      }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   const round1 = (v) => Math.round(v * 10) / 10;
   const twipsToMm = (twips) => round1(twips / TWIPS_PER_MM);
@@ -227,6 +270,7 @@
     function current(editor) {
       const own = parse(editor.dataset.eoPage);
       if (own) return own;
+      const storedDoc = !isHwp() && !isPages() ? loadStoredDocDefault(env) : null;
       const side = defaultSide();
       const core = host.__CONSORSOFFICE_DOC_PAGES_CORE__;
       const cs = env.getComputedStyle?.(editor);
@@ -239,6 +283,9 @@
       const topPx = Number.parseFloat(cs?.paddingTop);
       const defTopPx = isHwp() ? 132.27 : isPages() ? 75.6 : 113.4;
       const isDefaultPad = !Number.isFinite(topPx) || Math.abs(topPx - defTopPx) <= 0.2;
+      if (storedDoc && isDefaultPad && !editor.dataset.paperSize && !editor.style.maxWidth) {
+        return { ...storedDoc.setup };
+      }
       const setup = {
         width: turned ? long : short, height: turned ? short : long,
         left: isDefaultPad ? side.left : pad("paddingLeft", side.left),
@@ -291,8 +338,49 @@
       if (position) position.disabled = facing;
     }
 
+    function updatePreview() {
+      const sheet = byId("doc-ps-preview-sheet");
+      const linesGroup = byId("doc-ps-preview-lines");
+      if (!sheet || !linesGroup) return;
+      const wide = landscape();
+      if (wide) {
+        sheet.setAttribute("x", "4");
+        sheet.setAttribute("y", "16");
+        sheet.setAttribute("width", "92");
+        sheet.setAttribute("height", "68");
+      } else {
+        sheet.setAttribute("x", "16");
+        sheet.setAttribute("y", "2");
+        sheet.setAttribute("width", "68");
+        sheet.setAttribute("height", "96");
+      }
+      const x1 = wide ? 16 : 28;
+      const x2 = wide ? 84 : 72;
+      const xLast = wide ? 62 : 55;
+      const topY = wide ? 26 : 16;
+      const botY = wide ? 74 : 84;
+      const lines = Array.from(linesGroup.querySelectorAll("line"));
+      const count = lines.length;
+      const valign = kit.val("doc-ps-valign") || "top";
+      const baseGap = wide ? 6 : 8.5;
+      const blockH = (count - 1) * baseGap;
+      let startY = topY;
+      let stepY = baseGap;
+      if (valign === "center") startY = topY + Math.max(0, (botY - topY - blockH) / 2);
+      else if (valign === "bottom") startY = Math.max(topY, botY - blockH);
+      else if (valign === "both" && count > 1) stepY = (botY - topY) / (count - 1);
+      lines.forEach((line, idx) => {
+        const y = Math.round((startY + idx * stepY) * 10) / 10;
+        line.setAttribute("x1", String(x1));
+        line.setAttribute("x2", String(idx === count - 1 ? xLast : x2));
+        line.setAttribute("y1", String(y));
+        line.setAttribute("y2", String(y));
+      });
+    }
+
     function markOrientation() {
       for (const id of ["doc-ps-portrait", "doc-ps-landscape"]) byId(id)?.closest(".icon-radio-card")?.classList.toggle("selected", kit.checked(id));
+      updatePreview();
     }
 
     // The paper list's value for the width and length shown, or the custom entry.
@@ -341,10 +429,8 @@
       syncPaper();
     }
 
-    // The dialog of each product: the items and words of its own page setup (the engine model is shared).
-    //  - HWP (편집 용지, as the reference editor): 용지 종류, 폭·길이, 용지 방향, 제본 (한쪽 · 맞쪽 · 위로), 용지 여백, 제본.
-    //  - Word (페이지 설정): 용지 크기, 너비·높이, 용지 방향, 여러 페이지 (기본 · 여백 미러), 제본용 여백 위치, 여백, 제본용 여백.
-    //  - Pages (페이지 설정): 용지 크기, 용지 방향, 문서 여백 (상단 · 하단 · 왼쪽 · 오른쪽), 페이지 마주보기. No gutter, no top binding.
+    // The dialog of each flavor: DOC uses the reference 3-tab page setup (PD-1002: 여백/용지/레이아웃),
+    // while HWP (편집 용지) and Pages (페이지 설정) show every section at once.
     function syncDialogLabels() {
       const hwp = isHwp();
       const pages = isPages();
@@ -352,43 +438,45 @@
         const el = byId(id);
         if (el) el.hidden = !on;
       };
-      const word = !hwp && !pages;
+      const doc = !hwp && !pages;
       const dialog = byId("doc-page-setup-dialog");
       if (dialog) dialog.dataset.psFlavor = hwp ? "hwp" : pages ? "pages" : "doc";
       setTxt("doc-page-setup-title", hwp ? "편집 용지" : "페이지 설정");
-      setTxt("doc-ps-page-title", "페이지");
-      setTxt("doc-ps-orient-title", word ? "용지 방향:" : "용지 방향");
-      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : word ? "용지 크기(P):" : "용지 크기");
-      setTxt("doc-ps-width-label", hwp ? "폭" : word ? "너비(W):" : "너비");
-      setTxt("doc-ps-height-label", hwp ? "길이" : word ? "높이(E):" : "높이");
+      setTxt("doc-ps-orient-title", "용지 방향");
+      setTxt("doc-ps-portrait-text", doc ? "세로(P)" : "세로");
+      setTxt("doc-ps-landscape-text", doc ? "가로(S)" : "가로");
+      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : "용지 크기");
+      setTxt("doc-ps-width-label", hwp ? "폭" : doc ? "너비(W):" : "너비");
+      setTxt("doc-ps-height-label", hwp ? "길이" : doc ? "높이(E):" : "높이");
       setTxt("doc-ps-margin-title", hwp ? "용지 여백" : pages ? "문서 여백" : "여백");
-      setTxt("doc-ps-margin-top-label", pages ? "상단" : word ? "위쪽(T):" : "위쪽");
-      setTxt("doc-ps-margin-bottom-label", pages ? "하단" : word ? "아래쪽(B):" : "아래쪽");
+      setTxt("doc-ps-margin-top-label", pages ? "상단" : doc ? "위쪽(T):" : "위쪽");
+      setTxt("doc-ps-margin-bottom-label", pages ? "하단" : doc ? "아래쪽(B):" : "아래쪽");
       setTxt("doc-ps-header-label", hwp || pages ? "머리말" : "머리글(H):");
       setTxt("doc-ps-footer-label", hwp || pages ? "꼬리말" : "바닥글(F):");
-      setTxt("doc-ps-gutter-label", hwp ? "제본" : word ? "제본용 여백(G):" : "제본용 여백");
-      setTxt("doc-ps-gutter-pos-label", "제본용 여백 위치");
-      setTxt("doc-ps-apply-label", word ? "적용 대상(Y):" : "적용 대상");
-      setTxt("doc-ps-multi-label", word ? "여러 페이지:" : "여러 페이지");
-      setTxt("doc-ps-section-title", " 구역");
+      setTxt("doc-ps-gutter-label", hwp ? "제본" : doc ? "제본용 여백(G):" : "제본용 여백");
+      setTxt("doc-ps-gutter-pos-label", "제본용 여백 위치(U):");
+      setTxt("doc-ps-apply-label", doc ? "적용 대상(Y):" : "적용 대상");
+      setTxt("doc-ps-multi-label", doc ? "여러 페이지(M):" : "여러 페이지");
+      setTxt("doc-ps-section-title", "구역");
       setTxt("doc-ps-section-start-label", "구역 시작(R):");
-      setTxt("doc-ps-edge-label", "가장자리에서");
-      setTxt("doc-ps-textdir-title", "텍스트 방향");
-      setTxt("doc-ps-dir-label", "방향:");
+      setTxt("doc-ps-edge-label", "가장자리에서:");
+      setTxt("doc-ps-page-layout-title", "페이지");
+      setTxt("doc-ps-valign-label", "세로 맞춤(V):");
+      setTxt("doc-ps-preview-title", "미리 보기");
       show("doc-ps-binding-section", hwp);
       show("doc-ps-binding-title", hwp);
       show("doc-ps-binding-cards", hwp);
-      show("doc-ps-binding-word", word);
-      show("doc-ps-gutter-pos-row", word);
+      show("doc-ps-binding-word", doc);
+      show("doc-ps-gutter-pos-row", doc);
       for (const id of ["doc-ps-gutter-label", "doc-ps-gutter", "doc-ps-gutter-unit"]) show(id, !pages);
       show("doc-ps-facing-row", pages);
-      for (const el of dialog?.querySelectorAll(".doc-ps-doc-only") ?? []) el.hidden = !word;
-      setTxt("doc-ps-layout-title", hwp || pages ? "머리말·꼬리말" : "머리글 및 바닥글");
-      // Word's page setup has the two tabs 페이지 and 레이아웃; the other products show every section at once.
-      show("doc-ps-tabs", word);
-      show("doc-ps-apply-row", word);
-      show("doc-ps-preview-section", word);
-      showPane(word ? "page" : null);
+      for (const el of dialog?.querySelectorAll(".doc-ps-doc-only") ?? []) el.hidden = !doc;
+      setTxt("doc-ps-layout-title", hwp || pages ? "머리말·꼬리말" : "머리글/바닥글");
+      // DOC page setup uses the three reference tabs 여백, 용지, 레이아웃; other flavors show every section at once.
+      show("doc-ps-tabs", doc);
+      show("doc-ps-apply-row", doc);
+      show("doc-ps-preview-section", doc);
+      showPane(doc ? "margins" : null);
     }
 
     // One pane at a time under the tabs (`name` null: no tabs, every pane shows).
@@ -402,7 +490,11 @@
       }
       for (const pane of dialog?.querySelectorAll("[data-ps-pane]") ?? []) pane.hidden = name !== null && pane.dataset.psPane !== name;
       const viewOptions = byId("btn-doc-ps-view-options");
-      if (viewOptions) viewOptions.hidden = name === "layout";
+      if (viewOptions) viewOptions.hidden = name !== "paper";
+      const lineNum = byId("btn-doc-ps-linenum");
+      if (lineNum) lineNum.hidden = name !== "layout";
+      const border = byId("btn-doc-ps-border");
+      if (border) border.hidden = name !== "layout";
     }
 
     // 여러 페이지 > 책 접기 turns the page to landscape, as the Word program does (two pages of the booklet on one sheet).
@@ -417,14 +509,14 @@
     let activeSectionIndex = 0;
 
     function sectionStartKind(editor, secIdx) {
-      if (!editor || secIdx <= 0) return "newPage";
+      if (!editor || secIdx <= 0) return "nextPage";
       let seen = 0;
       for (const child of Array.from(editor.children || [])) {
         if (!child.dataset?.eoSectionBreak) continue;
         seen += 1;
         if (seen === secIdx) return child.dataset.eoSectionBreak;
       }
-      return "newPage";
+      return "nextPage";
     }
 
     function sectionSetupOf(editor, secIdx) {
@@ -467,28 +559,31 @@
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
       if (!isHwp() && !isPages()) {
-        byId("doc-ps-even-odd").checked = editor.dataset.eoEvenOdd === "true";
-        byId("doc-ps-first-diff").checked = editor.dataset.eoFirstPage === "true";
-        const vertical = editor.dataset.eoTextDirection === "vertical";
-        byId("doc-ps-dir-vertical").checked = vertical;
-        byId("doc-ps-dir-horizontal").checked = !vertical;
-        const cols = Math.max(1, Math.min(12, Number.parseInt(editor.style.columnCount || "1", 10) || 1));
-        kit.setVal("doc-ps-cols", String(cols));
+        const stored = !editor.dataset.eoPage ? loadStoredDocDefault(env) : null;
+        byId("doc-ps-even-odd").checked = editor.dataset.eoEvenOdd !== undefined
+          ? editor.dataset.eoEvenOdd === "true"
+          : Boolean(stored?.evenOdd);
+        byId("doc-ps-first-diff").checked = editor.dataset.eoFirstPage !== undefined
+          ? editor.dataset.eoFirstPage === "true"
+          : Boolean(stored?.firstPage);
+        byId("doc-ps-suppress-endnotes").checked = editor.dataset.eoSuppressEndnotes !== undefined
+          ? editor.dataset.eoSuppressEndnotes === "true"
+          : Boolean(stored?.suppressEndnotes);
+        const vAlign = VERTICAL_ALIGNS.includes(editor.dataset.eoVerticalAlign)
+          ? editor.dataset.eoVerticalAlign
+          : (stored?.verticalAlign || "top");
+        kit.setSelect("doc-ps-valign", vAlign);
         kit.setSelect("doc-ps-section-start", sectionStartKind(editor, activeSectionIndex));
+        updatePreview();
       }
       kit.note("doc-page-setup-status", "");
       kit.openDialog("doc-page-setup-dialog");
-      const paperSelect = byId("doc-ps-paper");
-      (paperSelect?.closest?.(".custom-select")?.querySelector?.(".custom-select-trigger") || paperSelect)?.focus?.();
+      const firstSelect = !isHwp() && !isPages() ? byId("doc-ps-gutter-pos") : byId("doc-ps-paper");
+      (firstSelect?.closest?.(".custom-select")?.querySelector?.(".custom-select-trigger") || firstSelect)?.focus?.();
       return true;
     }
 
-    // 확인: a setup that leaves no body keeps the dialog open with the reason; else it is applied as one undo step.
-    function apply() {
-      const editor = byId("doc-editor");
-      if (!editor) return false;
-      const mod = activeMod();
-      const pages = mod !== "HWP" && editor.dataset?.eoDocFlavor === "pages";
+    function validatedSetup(mod, pages) {
       const setup = fromFields(readFields(), original, mod);
       // Pages keeps no gutter (`TP.SettingsArchive` holds only the facing-pages flag), so the hidden field cannot carry one.
       if (pages) setup.gutter = 0;
@@ -500,6 +595,16 @@
         if (twipsToMm(width) === twipsToMm(setup.width) && twipsToMm(height) === twipsToMm(setup.height)) Object.assign(setup, { width, height });
       }
       const refused = violation(setup, mod, pages);
+      return { setup, refused };
+    }
+
+    // 확인: a setup that leaves no body keeps the dialog open with the reason; else it is applied as one undo step.
+    function apply(feedbackOverride) {
+      const editor = byId("doc-editor");
+      if (!editor) return false;
+      const mod = activeMod();
+      const pages = mod !== "HWP" && editor.dataset?.eoDocFlavor === "pages";
+      const { setup, refused } = validatedSetup(mod, pages);
       if (refused) {
         kit.note("doc-page-setup-status", refused);
         return false;
@@ -511,6 +616,9 @@
         if (!isHwp() && !pages) {
           const evenOdd = kit.checked("doc-ps-even-odd");
           const firstDiff = kit.checked("doc-ps-first-diff");
+          const suppressEndnotes = kit.checked("doc-ps-suppress-endnotes");
+          const rawVAlign = kit.val("doc-ps-valign");
+          const vAlign = VERTICAL_ALIGNS.includes(rawVAlign) ? rawVAlign : "top";
           if ((editor.dataset.eoEvenOdd === "true") !== evenOdd) {
             if (evenOdd) editor.dataset.eoEvenOdd = "true";
             else delete editor.dataset.eoEvenOdd;
@@ -521,23 +629,16 @@
             else delete editor.dataset.eoFirstPage;
             extraChanged = true;
           }
-          const horizontal = kit.checked("doc-ps-dir-horizontal");
-          if (!horizontal && editor.dataset.eoTextDirection !== "vertical") {
-            editor.dataset.eoTextDirection = "vertical";
-            extraChanged = true;
-          } else if (horizontal && editor.dataset.eoTextDirection) {
-            delete editor.dataset.eoTextDirection;
+          if ((editor.dataset.eoSuppressEndnotes === "true") !== suppressEndnotes) {
+            if (suppressEndnotes) editor.dataset.eoSuppressEndnotes = "true";
+            else delete editor.dataset.eoSuppressEndnotes;
             extraChanged = true;
           }
-          const wantedCols = Math.max(1, Math.min(12, Math.round(Number(kit.val("doc-ps-cols")) || 1)));
-          const nowCols = Number.parseInt(editor.style.columnCount || "1", 10) || 1;
-          if (wantedCols !== nowCols && host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.setColumns) {
-            const current = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.columnsOf?.(editor) ?? { gap: 425, sep: false, narrow: "none" };
-            const ok = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.setColumns(
-              { editor, runs: { withUndo: (fn) => { fn(); return true; } } },
-              { count: wantedCols, gap: current.gap ?? 425, sep: current.sep === true, narrow: wantedCols === 2 ? current.narrow ?? "none" : "none" },
-            );
-            if (ok) extraChanged = true;
+          const prevVAlign = VERTICAL_ALIGNS.includes(editor.dataset.eoVerticalAlign) ? editor.dataset.eoVerticalAlign : "top";
+          if (prevVAlign !== vAlign) {
+            if (vAlign === "top") delete editor.dataset.eoVerticalAlign;
+            else editor.dataset.eoVerticalAlign = vAlign;
+            extraChanged = true;
           }
           if (activeSectionIndex > 0) {
             const wantedKind = kit.val("doc-ps-section-start");
@@ -618,9 +719,27 @@
       };
       if (withUndo) withUndo(run);
       else run();
-      setFeedback?.(mod === "HWP" ? "편집 용지 적용" : scope === "section" ? "구역 페이지 설정 적용" : "페이지 설정 적용");
+      setFeedback?.(typeof feedbackOverride === "string" && feedbackOverride ? feedbackOverride : mod === "HWP" ? "편집 용지 적용" : scope === "section" ? "구역 페이지 설정 적용" : "페이지 설정 적용");
       editor.focus?.();
       return true;
+    }
+
+    function saveAsDefault() {
+      const editor = byId("doc-editor");
+      if (!editor || isHwp() || isPages()) return false;
+      const { setup, refused } = validatedSetup("DOC", false);
+      if (refused) {
+        kit.note("doc-page-setup-status", refused);
+        return false;
+      }
+      saveStoredDocDefault(env, {
+        setup,
+        evenOdd: kit.checked("doc-ps-even-odd"),
+        firstPage: kit.checked("doc-ps-first-diff"),
+        suppressEndnotes: kit.checked("doc-ps-suppress-endnotes"),
+        verticalAlign: kit.val("doc-ps-valign") || "top",
+      });
+      return apply(MSG_DEFAULT_SAVED);
     }
 
     function activeToolbarSection(editor) {
@@ -696,8 +815,10 @@
 
     function bind() {
       const bindDialog = () => {
-        byId("btn-doc-ps-apply")?.addEventListener("click", apply);
+        byId("btn-doc-ps-apply")?.addEventListener("click", () => apply());
+        byId("btn-doc-ps-default")?.addEventListener("click", saveAsDefault);
         byId("doc-ps-paper")?.addEventListener("change", onPaperChange);
+        byId("doc-ps-valign")?.addEventListener("change", updatePreview);
         for (const id of ["doc-ps-portrait", "doc-ps-landscape"]) byId(id)?.addEventListener("change", onOrientChange);
         for (const id of [...BINDING_IDS, "doc-ps-gutter-pos", "doc-ps-facing"]) byId(id)?.addEventListener("change", markBinding);
         byId("doc-ps-multi")?.addEventListener("change", onMultiChange);
@@ -733,6 +854,6 @@
     return { open, apply, bind, current, turn, nextMargins };
   }
 
-  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, applyToEditor };
+  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, applyToEditor };
   host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__ = createDocPageSetup;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

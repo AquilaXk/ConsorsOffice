@@ -52,14 +52,14 @@ test("PD-937: 워터마크·페이지 설정·선택 창은 참조 치수 토큰
   assert.match(shellCss, /#doc-select-dialog \.dialog-title, #doc-select-dialog \.dialog-footer, #doc-select-dialog \.dialog-status-row\s*\{\s*display:\s*none;/);
   assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\]\s*\{[^}]*var\(--page-setup-dialog-width\)/);
   assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.dialog-body\s*\{[^}]*--page-setup-stage-height/);
-  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.eo-stepper\s*\{[^}]*position:\s*absolute;[^}]*width:\s*var\(--control-width-md\);[^}]*height:\s*var\(--control-height-sm\)/);
+  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.eo-stepper\s*\{[^}]*position:\s*absolute;[^}]*width:\s*var\(--control-width-sm\);[^}]*height:\s*var\(--control-height-sm\)/);
   assert.match(shellCss, /#doc-watermark-dialog \.doc-wm-color-host\s*\{[^}]*height:\s*var\(--control-height-sm\)/);
   assert.doesNotMatch(shellCss, /#doc-page-setup-dialog[^{}]*\.dialog-unit[^{}]*\{/, "page setup uses the shared unit stepper grid");
   assert.doesNotMatch(shellCss, /#doc-select-dialog #btn-doc-select-(?:front|back) \.eo-chevron/, "selection arrows use the shared linear chevron");
   assert.doesNotMatch(shellCss, /mask-size:\s*8px 5px/);
   assert.doesNotMatch(indexHtml, /data-unit-inside/, "units are absorbed into the stepper without a flag");
   assert.match(shellCss, /#doc-watermark-dialog \.doc-wm-group \.dialog-label \{[^}]*width: calc\(var\(--modal-wm-control-left\) - var\(--modal-wm-label-left\) - var\(--label-control-gap\)\);[^}]*text-align: right;/);
-  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] #doc-ps-cols-row \.dialog-label \{[^}]*width: calc\(79\.5px - var\(--label-control-gap\)\);[^}]*text-align: right;/);
+  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] #doc-ps-valign-label \{[^}]*width: var\(--modal-doc-label-col-width\);[^}]*text-align: right;/);
 });
 
 test("PD-937: 워터마크 has the reference modes, labels, three buttons and saves text options; choosing 없음 clears it", async () => {
@@ -119,20 +119,20 @@ test("PD-937: 워터마크 has the reference modes, labels, three buttons and sa
   assert.equal(h.editor.dataset.eoWatermarkKind, undefined);
 });
 
-test("PD-937: 페이지 설정 uses the two reference tabs and stages, applies layout options and keeps the footer order", async () => {
+test("PD-937/PD-1002: 페이지 설정 uses the three reference tabs and stages, applies layout options and keeps the footer order", async () => {
   const h = await openDoc("w-modal-doc-9-ps");
   const by = (id) => byId(h, id);
   h.userClick(studioItem(h.document, "layout-paper"));
   await flushAsyncTurns(8);
   assert.equal(by("doc-page-setup-dialog").open, true);
   assert.equal(by("doc-page-setup-dialog").dataset.psFlavor, "doc");
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-tabs .dialog-tab"), (el) => el.textContent.trim()), ["페이지", "레이아웃"]);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-tabs .dialog-tab"), (el) => el.textContent.trim()), ["여백", "용지", "레이아웃"]);
   assert.deepEqual(["doc-ps-orient-title", "doc-ps-paper-title", "doc-ps-width-label", "doc-ps-height-label", "doc-ps-margin-title", "doc-ps-margin-top-label", "doc-ps-margin-bottom-label", "doc-ps-left-label", "doc-ps-right-label", "doc-ps-gutter-label", "doc-ps-gutter-pos-label", "doc-ps-preview-title"].map((id) => by(id).textContent.trim()), [
-    "용지 방향:", "용지 크기(P):", "너비(W):", "높이(E):", "여백", "위쪽(T):", "아래쪽(B):", "왼쪽(L):", "오른쪽(R):", "제본용 여백(G):", "제본용 여백 위치", "미리보기",
+    "용지 방향", "용지 크기", "너비(W):", "높이(E):", "여백", "위쪽(T):", "아래쪽(B):", "왼쪽(L):", "오른쪽(R):", "제본용 여백(G):", "제본용 여백 위치(U):", "미리 보기",
   ]);
-  assert.equal(by("btn-doc-ps-view-options").hidden, false);
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-orient-group .icon-radio-text"), (el) => el.textContent.trim()), ["세로(V)", "가로(S)"]);
-  for (const id of ["width", "height", "top", "bottom", "left", "right", "gutter", "header", "footer", "cols"]) {
+  assert.equal(by("btn-doc-ps-view-options").hidden, true, "인쇄 옵션 sits on the paper tab only");
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-orient-group .icon-radio-text"), (el) => el.textContent.trim()), ["세로(P)", "가로(S)"]);
+  for (const id of ["width", "height", "top", "bottom", "left", "right", "gutter", "header", "footer"]) {
     const input = by("doc-ps-" + id);
     const frame = input.closest(".eo-stepper");
     assert.ok(frame, `${id} sits in a stepper frame`);
@@ -140,38 +140,41 @@ test("PD-937: 페이지 설정 uses the two reference tabs and stages, applies l
     assert.ok(unit, `${id} keeps its unit inside the field frame`);
     assert.equal(unit.parentElement, frame, `${id} unit shares the input frame`);
   }
-  assert.ok(by("doc-ps-binding-word").closest('[data-ps-pane="page"]'), "여러 페이지 sits on the page tab like the Word program");
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
+  assert.ok(by("doc-ps-binding-word").closest('[data-ps-pane="margins"]'), "여러 페이지 sits on the margins tab");
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["기본값으로 설정(D)", "취소", "확인"]);
+
+  click(h, "doc-ps-tab-paper");
+  assert.equal(by("btn-doc-ps-view-options").hidden, false, "인쇄 옵션 shows on the paper tab");
+  assert.equal(by("btn-doc-ps-border").hidden, true);
+  assert.equal(by("btn-doc-ps-linenum").hidden, true);
 
   click(h, "doc-ps-tab-layout");
-  assert.deepEqual(["doc-ps-section-title", "doc-ps-layout-title", "doc-ps-textdir-title", "doc-ps-layout-preview-title"].map((id) => by(id).textContent.trim()), ["구역", "머리글 및 바닥글", "텍스트 방향", "미리보기"]);
-  assert.deepEqual(["doc-ps-section-start-label", "doc-ps-even-odd-label", "doc-ps-first-diff-label", "doc-ps-edge-label", "doc-ps-header-label", "doc-ps-footer-label", "doc-ps-dir-label", "doc-ps-cols-label", "doc-ps-apply-label"].map((id) => by(id).textContent.trim()), [
-    "구역 시작(R):", "짝수와 홀수 페이지를 다르게 지정(O)", "첫 페이지를 다르게 지정(P)", "가장자리에서", "머리글(H):", "바닥글(F):", "방향:", "단 개수(C):", "적용 대상(Y):",
+  assert.deepEqual(["doc-ps-section-title", "doc-ps-layout-title", "doc-ps-page-layout-title", "doc-ps-preview-title"].map((id) => by(id).textContent.trim()), ["구역", "머리글/바닥글", "페이지", "미리 보기"]);
+  assert.deepEqual(["doc-ps-section-start-label", "doc-ps-suppress-endnotes-label", "doc-ps-even-odd-label", "doc-ps-first-diff-label", "doc-ps-edge-label", "doc-ps-header-label", "doc-ps-footer-label", "doc-ps-valign-label", "doc-ps-apply-label"].map((id) => by(id).textContent.trim()), [
+    "구역 시작(R):", "미주 인쇄 안 함(U)", "짝수와 홀수 페이지를 다르게 지정(O)", "첫 페이지를 다르게 지정(P)", "가장자리에서:", "머리글(H):", "바닥글(F):", "세로 맞춤(V):", "적용 대상(Y):",
   ]);
-  assert.equal(by("doc-ps-dir-horizontal").checked, true);
-  assert.equal(by("btn-doc-ps-view-options").hidden, true, "인쇄 옵션 sits on the page tab only");
-  assert.equal(by("btn-doc-ps-border").hidden, false);
+  assert.equal(by("btn-doc-ps-view-options").hidden, true, "인쇄 옵션 sits on the paper tab only");
   assert.equal(by("btn-doc-ps-linenum").hidden, false);
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#btn-doc-ps-border, #btn-doc-ps-linenum"), (el) => el.textContent.trim()), ["테두리…", "줄 번호…"]);
+  assert.equal(by("btn-doc-ps-border").hidden, false);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#btn-doc-ps-linenum, #btn-doc-ps-border"), (el) => el.textContent.trim()), ["줄 번호(N)…", "테두리(B)…"]);
 
   by("doc-ps-even-odd").checked = true;
   by("doc-ps-first-diff").checked = true;
-  by("doc-ps-dir-horizontal").checked = false;
-  by("doc-ps-dir-vertical").checked = true;
-  by("doc-ps-cols").value = "2";
+  by("doc-ps-suppress-endnotes").checked = true;
+  by("doc-ps-valign").value = "center";
   click(h, "btn-doc-ps-apply");
   await flushAsyncTurns(8);
   assert.equal(by("doc-page-setup-dialog").open, false);
   assert.equal(h.editor.dataset.eoEvenOdd, "true");
   assert.equal(h.editor.dataset.eoFirstPage, "true");
-  assert.equal(h.editor.dataset.eoTextDirection, "vertical");
-  assert.equal(h.editor.style.columnCount, "2");
+  assert.equal(h.editor.dataset.eoSuppressEndnotes, "true");
+  assert.equal(h.editor.dataset.eoVerticalAlign, "center");
   h.userClick(studioItem(h.document, "layout-paper"));
   await flushAsyncTurns(8);
   assert.equal(by("doc-ps-even-odd").checked, true);
   assert.equal(by("doc-ps-first-diff").checked, true);
-  assert.equal(by("doc-ps-dir-vertical").checked, true);
-  assert.equal(by("doc-ps-cols").value, "2");
+  assert.equal(by("doc-ps-suppress-endnotes").checked, true);
+  assert.equal(by("doc-ps-valign").value, "center");
   by("doc-page-setup-dialog").close();
 });
 

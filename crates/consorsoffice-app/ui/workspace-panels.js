@@ -22,6 +22,8 @@
         eoPage: "",
         eoFirstPage: "",
         eoEvenOdd: "",
+        eoVerticalAlign: "",
+        eoSuppressEndnotes: "",
         eoTrackChanges: "",
         eoDefaults: "",
         eoWordMeta: "",
@@ -46,6 +48,8 @@
       eoPage: editor.dataset.eoPage || "",
       eoFirstPage: editor.dataset.eoFirstPage || "",
       eoEvenOdd: editor.dataset.eoEvenOdd || "",
+      eoVerticalAlign: editor.dataset.eoVerticalAlign || "",
+      eoSuppressEndnotes: editor.dataset.eoSuppressEndnotes || "",
       eoTrackChanges: editor.dataset.eoTrackChanges || "",
       eoDefaults: editor.dataset.eoDefaults || "",
       eoWordMeta: editor.dataset.eoWordMeta || "",
@@ -69,7 +73,7 @@
     editor.style.fontSize = ls.fontSize || "";
     editor.style.lineHeight = ls.lineHeight || "";
     editor.style.textAlign = ls.textAlign || "";
-    ["paperSize", "eoPage", "eoFirstPage", "eoEvenOdd", "eoTrackChanges", "eoDefaults", "eoWordMeta", "eoWatermarkText", "eoDocFlavor", "styleRole", "showCtrlMarks", "showParaMarks"].forEach((k) => {
+    ["paperSize", "eoPage", "eoFirstPage", "eoEvenOdd", "eoVerticalAlign", "eoSuppressEndnotes", "eoTrackChanges", "eoDefaults", "eoWordMeta", "eoWatermarkText", "eoDocFlavor", "styleRole", "showCtrlMarks", "showParaMarks"].forEach((k) => {
       if (ls[k]) {
         editor.dataset[k] = ls[k];
       } else {

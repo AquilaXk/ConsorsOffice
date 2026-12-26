@@ -265,6 +265,46 @@
       if (out.endPage[i] + 1 > out.pageCount) out.pageCount = out.endPage[i] + 1;
       prev = y + h;
     }
+    const vAlign = geo.verticalAlign;
+    if (n > 0 && (vAlign === "center" || vAlign === "bottom" || vAlign === "both")) {
+      let idx = 0;
+      while (idx < n) {
+        const k = out.page[idx];
+        let end = idx;
+        let spans = out.endPage[idx] !== k;
+        while (end + 1 < n && out.page[end + 1] === k) {
+          end += 1;
+          if (out.endPage[end] !== k) spans = true;
+        }
+        if (!spans) {
+          const slack = Math.max(0, round2(k * pitch + contentBottom - out.bottom[end]));
+          if (slack > EPS) {
+            if (vAlign === "center" || vAlign === "bottom") {
+              const delta = vAlign === "center" ? round2(slack / 2) : slack;
+              for (let j = idx; j <= end; j += 1) {
+                out.top[j] = round2(out.top[j] + delta);
+                out.bottom[j] = round2(out.bottom[j] + delta);
+              }
+              out.push[idx] = round2(out.push[idx] + delta);
+              if (end + 1 < n) out.push[end + 1] = Math.max(0, round2(out.push[end + 1] - delta));
+            } else if (vAlign === "both" && end > idx) {
+              const gaps = end - idx;
+              const step = round2(slack / gaps);
+              for (let r = 1; r <= gaps; r += 1) {
+                const j = idx + r;
+                const shift = round2(step * r);
+                out.top[j] = round2(out.top[j] + shift);
+                out.bottom[j] = round2(out.bottom[j] + shift);
+                out.push[j] = round2(out.push[j] + step);
+              }
+              const totalShift = round2(step * gaps);
+              if (end + 1 < n) out.push[end + 1] = Math.max(0, round2(out.push[end + 1] - totalShift));
+            }
+          }
+        }
+        idx = end + 1;
+      }
+    }
     return out;
   }
 

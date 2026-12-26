@@ -627,6 +627,20 @@
       });
     }
 
+    // The printer options belong to the OS printer, not the sheet setup, so the dialog stays open.
+    function printerOptionsFromDialog() {
+      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      if (!bridge?.windowCommand) {
+        kit.note("sp-status", "현재 창에서는 프린터 옵션을 열 수 없습니다.");
+        return Promise.resolve(false);
+      }
+      kit.note("sp-status", "");
+      return Promise.resolve(bridge.windowCommand("printerOptions")).then(() => true).catch((err) => {
+        kit.note("sp-status", err?.message || String(err));
+        return false;
+      });
+    }
+
     // 인쇄 영역 설정: the selection is the print area.
     function setPrintArea() {
       return step((name) => {
@@ -717,6 +731,7 @@
         byId("btn-sheet-page-apply")?.addEventListener("click", () => void apply());
         byId("btn-sheet-page-print")?.addEventListener("click", () => void printFromDialog());
         byId("btn-sheet-page-print-preview")?.addEventListener("click", () => void printPreviewFromDialog());
+        byId("btn-sheet-page-options")?.addEventListener("click", () => void printerOptionsFromDialog());
         const tabList = document.querySelector("#sheet-page-dialog .dialog-tabs");
         const tabs = Array.from(document.querySelectorAll("#sheet-page-dialog [data-sp-tab]"));
         for (const tab of tabs) tab.addEventListener("click", () => showPane(tab.dataset.spTab));

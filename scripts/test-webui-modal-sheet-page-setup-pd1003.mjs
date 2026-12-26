@@ -172,7 +172,7 @@ test("PD-1003 sheet tab uses 표시된 대로 default, updates page-order arrows
 
   assert.deepEqual(
     [...page.querySelectorAll(".sheet-page-actions button")].map((b) => b.textContent.trim()),
-    ["인쇄(P)...", "인쇄 미리 보기(W)..."],
+    ["인쇄(P)...", "인쇄 미리 보기(W)...", "옵션(O)..."],
   );
   assert.deepEqual(
     [...page.querySelectorAll(".dialog-footer button")].map((b) => b.textContent.trim()),

@@ -87,6 +87,7 @@
     printWebview: "print_webview",
     printWebviewWith: "print_webview_with",
     listPaperSources: "list_paper_sources",
+    printerOptions: "printer_options",
   });
 
   // Confirmation kinds (`confirm_dialog.rs`, PD-120). The desktop shell shows its own native dialog

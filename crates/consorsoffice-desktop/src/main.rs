@@ -78,6 +78,7 @@ mod pdf_tounicode;
 mod preview;
 mod print_sources;
 mod print_webview;
+mod printer_options;
 mod raster_budget;
 mod recent;
 mod recovery;
@@ -629,6 +630,7 @@ fn main() {
             print_webview::print_webview,
             print_sources::print_webview_with,
             print_sources::list_paper_sources,
+            printer_options::printer_options,
             window_commands::ack_close_prompt,
             window_commands::open_recent_document,
             preview::get_recent_preview,
@@ -652,6 +654,7 @@ fn main() {
             if let Err(err) = enterprise_policy::init_runtime(app_data_dir.as_deref()) {
                 eprintln!("enterprise policy: {err}");
             }
+            printer_options::restore(app.handle());
             app.manage(shell_caller::ShellTokens::default());
             app.manage(if smoke_mode {
                 AppWindows::without_geometry(app_data_dir)

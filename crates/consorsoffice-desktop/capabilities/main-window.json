@@ -43,6 +43,7 @@
     "allow-print-webview",
     "allow-print-webview-with",
     "allow-list-paper-sources",
+    "allow-printer-options",
     "allow-save-user-template",
     "allow-list-user-templates",
     "allow-read-user-template",

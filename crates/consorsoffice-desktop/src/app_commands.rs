@@ -42,6 +42,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "print_webview",
     "print_webview_with",
     "list_paper_sources",
+    "printer_options",
     "save_user_template",
     "list_user_templates",
     "read_user_template",

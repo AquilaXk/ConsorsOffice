@@ -20,7 +20,8 @@ use crate::office_codecs::checked_part;
 use crate::rich_char_spacing::MAX_SPACING_PERCENT;
 use crate::rich_document::{
     frame_paragraph, safe_link_target, RichAlignment, RichBinding, RichBlock, RichColumns,
-    RichDocument, RichField, RichPageMargins, RichPaper, RichParagraph,
+    RichDocGrid, RichDocument, RichField, RichPageMargins, RichPaper, RichParagraph,
+    RichTextDirection,
 };
 use crate::rich_image::{check_document_images, RichImage};
 use crate::rich_image_writers::{hwpx_picture_run, MediaParts};
@@ -389,6 +390,8 @@ struct SectionWriter {
     margins: Option<RichPageMargins>,
     paper: Option<RichPaper>,
     binding: RichBinding,
+    text_direction: RichTextDirection,
+    doc_grid: RichDocGrid,
 }
 
 impl SectionWriter {
@@ -406,6 +409,8 @@ impl SectionWriter {
             margins: None,
             paper: None,
             binding: RichBinding::default(),
+            text_direction: RichTextDirection::Horizontal,
+            doc_grid: RichDocGrid::default(),
         }
     }
 
@@ -422,6 +427,8 @@ impl SectionWriter {
             margins: None,
             paper: None,
             binding: RichBinding::default(),
+            text_direction: RichTextDirection::Horizontal,
+            doc_grid: RichDocGrid::default(),
         }
     }
 
@@ -460,6 +467,8 @@ impl SectionWriter {
                 self.paper.as_ref(),
                 self.binding,
                 cols,
+                self.text_direction,
+                self.doc_grid,
             ));
             self.xml.push_str(&self.frame_controls);
             self.xml.push_str("</hp:run>");
@@ -759,6 +768,8 @@ impl HwpxCodec {
         sec.margins = doc.page_frame.margins;
         sec.paper = doc.page_frame.paper;
         sec.binding = doc.page_frame.binding;
+        sec.text_direction = doc.page_frame.text_direction;
+        sec.doc_grid = doc.page_frame.doc_grid;
         let list_plan = plan_lists(&doc.blocks);
         let ordered_ids = hwpx_ordered_run_ids(&list_plan);
         let numberings_xml = hwpx_numberings_xml(&list_plan);

@@ -8,8 +8,8 @@ use std::fmt::Write;
 
 use crate::rich_table_style::{CellFill, TableBorderEdge, TableBorderKind, TableCellBorders};
 use crate::{
-    RichBinding, RichBindingKind, RichColumns, RichLineSpacing, RichPageMargins, RichPaper,
-    RichScript, TextFx, XmlSanitizer,
+    RichBinding, RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind, RichLineSpacing,
+    RichPageMargins, RichPaper, RichScript, RichTextDirection, TextFx, XmlSanitizer,
 };
 
 pub(crate) const MAX_HWPX_BORDER_FILLS: usize = 4_096;
@@ -561,6 +561,8 @@ pub(crate) fn section_properties_xml(
     paper: Option<&RichPaper>,
     binding: RichBinding,
     columns: Option<RichColumns>,
+    text_direction: RichTextDirection,
+    doc_grid: RichDocGrid,
 ) -> String {
     let (header, footer, top, bottom) = match margins {
         Some(m) if *m != RichPageMargins::HWP_DEFAULT => {
@@ -573,10 +575,15 @@ pub(crate) fn section_properties_xml(
     let gutter = binding.gutter * HWPUNIT_PER_TWIP;
     let gutter_type = gutter_type(binding.kind);
     let col_ctrl = hwpx_col_ctrl_xml(columns);
+    let text_direction = match text_direction {
+        RichTextDirection::Horizontal => "HORIZONTAL",
+        RichTextDirection::Vertical => "VERTICAL",
+    };
+    let (line_grid, char_grid) = hwpx_grid_values(doc_grid, margins, paper);
     format!(
         concat!(
-            "<hp:secPr id=\"\" textDirection=\"HORIZONTAL\" spaceColumns=\"1134\" tabStop=\"8000\" tabStopVal=\"4000\" tabStopUnit=\"HWPUNIT\" outlineShapeIDRef=\"1\" memoShapeIDRef=\"0\" textVerticalWidthHead=\"0\" masterPageCnt=\"0\">",
-            "<hp:grid lineGrid=\"0\" charGrid=\"0\" wonggojiFormat=\"0\"/>",
+            "<hp:secPr id=\"\" textDirection=\"{text_direction}\" spaceColumns=\"1134\" tabStop=\"8000\" tabStopVal=\"4000\" tabStopUnit=\"HWPUNIT\" outlineShapeIDRef=\"1\" memoShapeIDRef=\"0\" textVerticalWidthHead=\"0\" masterPageCnt=\"0\">",
+            "<hp:grid lineGrid=\"{line_grid}\" charGrid=\"{char_grid}\" wonggojiFormat=\"0\"/>",
             "<hp:startNum pageStartsOn=\"BOTH\" page=\"0\" pic=\"0\" tbl=\"0\" equation=\"0\"/>",
             "<hp:visibility hideFirstHeader=\"0\" hideFirstFooter=\"0\" hideFirstMasterPage=\"0\" border=\"SHOW_ALL\" fill=\"SHOW_ALL\" hideFirstPageNum=\"0\" hideFirstEmptyLine=\"0\" showLineNumber=\"0\"/>",
             "<hp:lineNumberShape restartType=\"0\" countBy=\"0\" distance=\"0\" startNumber=\"0\"/>",
@@ -601,8 +608,54 @@ pub(crate) fn section_properties_xml(
         right = right,
         top = top,
         bottom = bottom,
-        col_ctrl = col_ctrl
+        col_ctrl = col_ctrl,
+        text_direction = text_direction,
+        line_grid = line_grid,
+        char_grid = char_grid
     )
+}
+
+/// `hp:grid` line/char pitches in HWPUNIT. A custom pitch wins; otherwise the counts divide the
+/// body (`docx_doc_grid_xml` uses the same line fallback) and the default grid writes zeros.
+fn hwpx_grid_values(
+    grid: RichDocGrid,
+    margins: Option<&RichPageMargins>,
+    paper: Option<&RichPaper>,
+) -> (i16, i16) {
+    if grid.kind == RichDocGridKind::Default && grid.line_pitch == 0 && grid.char_space == 0 {
+        return (0, 0);
+    }
+    let body = |width: bool| -> u32 {
+        let (Some(p), Some(m)) = (paper, margins) else {
+            return 0;
+        };
+        if width {
+            p.width.saturating_sub(m.left).saturating_sub(m.right)
+        } else {
+            p.height.saturating_sub(m.top).saturating_sub(m.bottom)
+        }
+    };
+    let mut line_pitch = u32::from(grid.line_pitch);
+    if line_pitch == 0 && grid.lines_per_page > 0 {
+        let height = body(false);
+        if height > 0 {
+            line_pitch = height / u32::from(grid.lines_per_page);
+        }
+    }
+    if line_pitch == 0 {
+        line_pitch = 312;
+    }
+    let mut char_pitch = u32::from(grid.char_space.max(0) as u16);
+    if char_pitch == 0 && grid.chars_per_line > 0 {
+        let width = body(true);
+        if width > 0 {
+            char_pitch = width / u32::from(grid.chars_per_line);
+        }
+    }
+    let hwpunit = |twips: u32| -> i16 {
+        i16::try_from(twips.saturating_mul(HWPUNIT_PER_TWIP)).unwrap_or(i16::MAX)
+    };
+    (hwpunit(line_pitch), hwpunit(char_pitch))
 }
 
 /// `version.xml` (document format version record).

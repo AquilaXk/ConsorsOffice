@@ -505,6 +505,101 @@ fn paper_source_direction_doc_grid_and_text_direction_round_trip_in_docx() {
 }
 
 #[test]
+fn custom_doc_grid_pitches_and_char_space_round_trip_in_docx() {
+    for kind in [
+        RichDocGridKind::Lines,
+        RichDocGridKind::LinesAndChars,
+        RichDocGridKind::SnapToChars,
+    ] {
+        let mut source = doc(Some(RichPaper::A4), Some(MARGINS));
+        source.page_frame.doc_grid = RichDocGrid {
+            kind,
+            chars_per_line: 0,
+            lines_per_page: 0,
+            line_pitch: 480,
+            char_space: 270,
+        };
+        let bytes =
+            UniversalFormatConverter::encode_rich(&source, DocumentFormat::Docx, None).unwrap();
+        let xml = part(&bytes, "word/document.xml");
+        assert!(
+            xml.contains(&format!(
+                "<w:docGrid w:type=\"{}\" w:linePitch=\"480\" w:charSpace=\"270\"/>",
+                kind.wire_name()
+            )),
+            "{xml}"
+        );
+        let back = decode(&bytes, "grid.docx");
+        assert_eq!(back.page_frame.doc_grid.kind, kind);
+        assert_eq!(back.page_frame.doc_grid.line_pitch, 480);
+        assert_eq!(back.page_frame.doc_grid.char_space, 270);
+        // Body height 14287 twips / 480 = 29 lines, body width 9526 twips / 270 = 35 chars.
+        assert_eq!(back.page_frame.doc_grid.lines_per_page, 29);
+        assert_eq!(back.page_frame.doc_grid.chars_per_line, 35);
+        let again = round_trip(&back, DocumentFormat::Docx, "grid.docx");
+        assert_eq!(again.page_frame.doc_grid.kind, kind);
+        assert_eq!(again.page_frame.doc_grid.line_pitch, 480);
+        assert_eq!(again.page_frame.doc_grid.char_space, 270);
+        assert_eq!(again.page_frame.doc_grid.lines_per_page, 29);
+        assert_eq!(again.page_frame.doc_grid.chars_per_line, 35);
+    }
+}
+
+#[test]
+fn text_direction_and_doc_grid_round_trip_in_hwpx() {
+    let mut source = doc(Some(RichPaper::A4), Some(MARGINS));
+    source.page_frame.text_direction = RichTextDirection::Vertical;
+    source.page_frame.doc_grid = RichDocGrid {
+        kind: RichDocGridKind::LinesAndChars,
+        chars_per_line: 0,
+        lines_per_page: 0,
+        line_pitch: 480,
+        char_space: 270,
+    };
+    let bytes = UniversalFormatConverter::encode_rich(&source, DocumentFormat::Hwpx, None).unwrap();
+    let xml = part(&bytes, "Contents/section0.xml");
+    assert!(
+        xml.contains("textDirection=\"VERTICAL\""),
+        "vertical section is written: {xml}"
+    );
+    assert!(
+        xml.contains("<hp:grid lineGrid=\"2400\" charGrid=\"1350\" wonggojiFormat=\"0\"/>"),
+        "480/270 twips are 2400/1350 HWPUNIT: {xml}"
+    );
+
+    let back = decode(&bytes, "flow.hwpx");
+    assert_eq!(back.page_frame.text_direction, RichTextDirection::Vertical);
+    assert_eq!(
+        back.page_frame.doc_grid.kind,
+        RichDocGridKind::LinesAndChars
+    );
+    assert_eq!(back.page_frame.doc_grid.line_pitch, 480);
+    assert_eq!(back.page_frame.doc_grid.char_space, 270);
+    assert_eq!(back.page_frame.doc_grid.lines_per_page, 29);
+    assert_eq!(back.page_frame.doc_grid.chars_per_line, 35);
+
+    let again = round_trip(&back, DocumentFormat::Hwpx, "flow.hwpx");
+    assert_eq!(
+        again.page_frame.text_direction,
+        back.page_frame.text_direction
+    );
+    assert_eq!(again.page_frame.doc_grid, back.page_frame.doc_grid);
+
+    let default_doc = doc(Some(RichPaper::A4), Some(MARGINS));
+    let plain =
+        UniversalFormatConverter::encode_rich(&default_doc, DocumentFormat::Hwpx, None).unwrap();
+    let plain_xml = part(&plain, "Contents/section0.xml");
+    assert!(
+        plain_xml.contains("textDirection=\"HORIZONTAL\""),
+        "{plain_xml}"
+    );
+    assert!(
+        plain_xml.contains("<hp:grid lineGrid=\"0\" charGrid=\"0\" wonggojiFormat=\"0\"/>"),
+        "{plain_xml}"
+    );
+}
+
+#[test]
 fn section_flow_differences_make_section_setups_distinct() {
     let mut frame = RichPageFrame::default();
     frame.section_setups = vec![

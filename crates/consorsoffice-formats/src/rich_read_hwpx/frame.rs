@@ -16,11 +16,13 @@ use crate::rich_document::{
     frame_paragraph, safe_link_target, RichColumns, MAX_PAGE_FRAME_PARAGRAPHS,
 };
 use crate::rich_page_frame::margins_from_hwpx;
+use crate::rich_read_page_setup::derive_doc_grid;
 use crate::rich_word_codec::hwpx_field_code_from_begin;
 use crate::rich_word_features::{safe_bookmark_name, MAX_BOOKMARKS};
 use crate::xml_stream::{attr, XmlEvent};
 use crate::{
-    ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichField, RichPaper, RichRun,
+    ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichDocGrid, RichDocGridKind,
+    RichField, RichPageMargins, RichPaper, RichRun, RichTextDirection,
 };
 
 /// Header and footer controls that are not kept.
@@ -41,6 +43,33 @@ fn to_twips(hwpunit: u32) -> u32 {
     hwpunit.saturating_add(HWPUNIT_PER_TWIP / 2) / HWPUNIT_PER_TWIP
 }
 
+fn doc_grid_from_hwpx(
+    line_grid: i16,
+    char_grid: i16,
+    paper: Option<RichPaper>,
+    margins: Option<RichPageMargins>,
+) -> RichDocGrid {
+    let line_pitch = to_twips(u32::from(line_grid.max(0) as u16)).min(u32::from(u16::MAX));
+    let char_twips = to_twips(u32::from(char_grid.max(0) as u16));
+    let kind = match (line_pitch > 0, char_twips > 0) {
+        (true, true) => RichDocGridKind::LinesAndChars,
+        (true, false) => RichDocGridKind::Lines,
+        (false, true) => RichDocGridKind::SnapToChars,
+        (false, false) => RichDocGridKind::Default,
+    };
+    derive_doc_grid(
+        RichDocGrid {
+            kind,
+            chars_per_line: 0,
+            lines_per_page: 0,
+            line_pitch: line_pitch as u16,
+            char_space: char_twips.min(i16::MAX as u32) as i16,
+        },
+        paper,
+        margins,
+    )
+}
+
 impl SectionWalker {
     /// The page setup of a section (`hp:secPr > hp:pagePr` and its `hp:margin`, events span `hp:secPr` to its
     /// end); the first section that gives a setup that fits its paper wins. The paper is stored upright and
@@ -50,6 +79,9 @@ impl SectionWalker {
         let (mut paper, mut landscape) = (None, false);
         let mut kind = RichBindingKind::Single;
         let mut note_target: Option<bool> = None;
+        let mut selected = false;
+        let mut text_direction = RichTextDirection::Horizontal;
+        let (mut line_grid, mut char_grid) = (0i16, 0i16);
         for event in events {
             match event {
                 XmlEvent::End("hp:footNotePr" | "hp:endNotePr") => {
@@ -114,6 +146,25 @@ impl SectionWalker {
                         continue;
                     }
                     if !first_setup {
+                        continue;
+                    }
+                    if *name == "hp:secPr" {
+                        if attr(attrs, "textDirection")
+                            .is_some_and(|v| v.eq_ignore_ascii_case("VERTICAL"))
+                        {
+                            text_direction = RichTextDirection::Vertical;
+                        }
+                        continue;
+                    }
+                    if *name == "hp:grid" {
+                        let grid_attr = |key: &str| {
+                            attr(attrs, key)
+                                .and_then(|v| v.trim().parse::<i32>().ok())
+                                .unwrap_or(0)
+                                .clamp(0, i32::from(i16::MAX)) as i16
+                        };
+                        line_grid = grid_attr("lineGrid");
+                        char_grid = grid_attr("charGrid");
                         continue;
                     }
                     if *name == "hp:visibility"
@@ -190,11 +241,17 @@ impl SectionWalker {
                             self.margins = Some(margins);
                             self.paper = paper;
                             self.binding = binding;
+                            selected = true;
                         }
                     }
                 }
                 _ => {}
             }
+        }
+        if selected {
+            self.frame.text_direction = text_direction;
+            self.frame.doc_grid =
+                doc_grid_from_hwpx(line_grid, char_grid, self.paper, self.margins);
         }
     }
 

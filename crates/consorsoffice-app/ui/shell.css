@@ -1778,7 +1778,8 @@
 #sheet-page-dialog .sheet-page-fit .sheet-page-fit-unit { min-width: 0; width: auto; text-align: left; }
 #sheet-page-dialog .sheet-page-zoom .eo-stepper.dialog-input,
 #sheet-page-dialog .sheet-page-fit .eo-stepper.dialog-input,
-#sheet-page-dialog .sheet-page-margin-slot .eo-stepper.dialog-input { width: var(--sheet-page-width-sm); min-width: var(--sheet-page-width-sm); flex: none; }
+#sheet-page-dialog .sheet-page-margin-slot .eo-stepper.dialog-input,
+#sheet-page-dialog .sheet-page-paper-row .eo-stepper.dialog-input { width: var(--sheet-page-width-sm); min-width: var(--sheet-page-width-sm); flex: none; }
 #sheet-page-dialog .sheet-page-paper-row, #sheet-page-dialog .sheet-page-area { margin-bottom: 0; }
 #sheet-page-dialog .sheet-page-paper-row .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
 #sheet-page-dialog .sheet-page-paper-row .custom-select.dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
@@ -1827,7 +1828,9 @@
 #sheet-hf-edit-dialog .sheet-hf-edit-body { padding: var(--space-5) var(--space-6) var(--space-3); }
 #sheet-hf-edit-dialog .sheet-hf-edit-tabs { justify-content: center; margin-bottom: var(--space-3); }
 #sheet-hf-edit-dialog .sheet-hf-edit-tabs:empty { display: none; }
-#sheet-hf-edit-dialog .sheet-hf-toolbar { justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+#sheet-hf-edit-dialog .sheet-hf-toolbar { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+#sheet-hf-edit-dialog .sheet-hf-toolbar-row { justify-content: center; gap: var(--space-1); margin-bottom: 0; }
+#sheet-hf-edit-dialog .sheet-hf-toolbar-row .dialog-btn { flex: none; }
 #sheet-hf-edit-dialog .sheet-hf-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 #sheet-hf-edit-dialog .sheet-hf-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--label-control-gap-above); min-width: 0; }
 #sheet-hf-edit-dialog .sheet-hf-section .dialog-label { min-width: 0; width: auto; text-align: left; }
@@ -1835,8 +1838,8 @@
 #sheet-hf-edit-dialog .dialog-status-row:has(> :empty) { display: none; }
 #sheet-hf-edit-dialog .sheet-hf-picture-row { align-items: center; gap: var(--space-2); }
 #sheet-hf-edit-dialog .sheet-hf-picture-preview { max-width: 96px; max-height: 48px; object-fit: contain; border: 1px solid var(--color-border-input); background: var(--ui-surface); }
-#sheet-hf-picture-dialog .dialog-row { gap: var(--space-2); }
-#sheet-hf-picture-dialog .dialog-input { width: 72px; }
+#sheet-hf-picture-dialog .dialog-row { gap: var(--label-control-gap); }
+#sheet-hf-picture-dialog .eo-stepper.dialog-input { width: var(--sheet-page-width-sm); min-width: var(--sheet-page-width-sm); flex: none; }
 #sheet-hf-text-format-dialog .dialog-row { gap: var(--label-control-gap); margin-bottom: var(--space-3); }
 #sheet-hf-text-format-dialog .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
 #sheet-hf-text-format-dialog .dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
@@ -5286,8 +5289,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer #btn-doc-ps-default { width: auto; margin-right: auto; padding: 0 var(--space-5); }
 
 
-/* PD-1003: sheet page setup 1-box unit/stepper block (placed after shared .eo-stepper rules; remove when 946 joins). */
-#sheet-page-dialog .eo-stepper.eo-stepper {
+/* PD-1003/PD-1053: sheet page setup and picture format 1-box unit/stepper block (placed after shared .eo-stepper rules; remove when 946 joins). */
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.eo-stepper {
   display: inline-grid;
   grid-template-columns: auto auto minmax(0, 1fr) var(--sheet-page-stepper-width);
   grid-template-rows: minmax(0, 1fr);
@@ -5300,7 +5303,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
   overflow: visible;
   text-align: left;
 }
-#sheet-page-dialog .eo-stepper > input.eo-stepper-input.eo-stepper-input {
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > input.eo-stepper-input.eo-stepper-input {
   grid-area: 1 / 1;
   box-sizing: border-box;
   inline-size: auto !important;
@@ -5323,7 +5326,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
   -webkit-appearance: textfield;
   appearance: textfield;
 }
-#sheet-page-dialog .eo-stepper > .dialog-unit {
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > .dialog-unit {
   grid-area: 1 / 2;
   display: inline-flex;
   align-items: center;
@@ -5340,7 +5343,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
   white-space: nowrap;
   pointer-events: none;
 }
-#sheet-page-dialog .eo-stepper > .eo-stepper-buttons {
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > .eo-stepper-buttons {
   grid-area: 1 / 4;
   display: grid;
   grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -5353,17 +5356,17 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
   background: transparent;
   overflow: visible;
 }
-#sheet-page-dialog .eo-stepper > .eo-stepper-buttons::after { content: none; }
-#sheet-page-dialog .eo-stepper-button .eo-chevron {
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > .eo-stepper-buttons::after { content: none; }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper-button .eo-chevron {
   inline-size: var(--sheet-page-stepper-glyph-width);
   block-size: var(--sheet-page-stepper-glyph-height);
   transform: none;
 }
-#sheet-page-dialog .eo-stepper-button:hover:not(:disabled),
-#sheet-page-dialog .eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
-#sheet-page-dialog .eo-stepper-button:disabled { background: transparent; color: var(--ui-text-disabled); }
-#sheet-page-dialog .eo-stepper.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
-#sheet-page-dialog .eo-stepper.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
-#sheet-page-dialog .eo-stepper.disabled { background: var(--ui-surface-muted); border-color: var(--color-border-lighter); color: var(--color-text-disabled); }
-#sheet-page-dialog .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
-#sheet-page-dialog .eo-stepper.disabled > .dialog-unit { background: transparent; border-color: transparent; color: var(--color-text-disabled); }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper-button:hover:not(:disabled),
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper-button:disabled { background: transparent; color: var(--ui-text-disabled); }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.disabled { background: var(--ui-surface-muted); border-color: var(--color-border-lighter); color: var(--color-text-disabled); }
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
+:is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.disabled > .dialog-unit { background: transparent; border-color: transparent; color: var(--color-text-disabled); }

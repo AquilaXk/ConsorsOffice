@@ -23,7 +23,7 @@ const PARITY = readText(path.join(REPO, "docs/parity/sheet.md"));
 const WEIGHTS = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
 
 const rules = styleRules(SHELL);
-const ruleWith = (selector) => rules.filter((r) => r.selector.split(",").map((p) => p.trim()).includes(selector));
+const ruleWith = (selector) => rules.filter((r) => r.selector === selector);
 const declarations = (selector) => {
   const map = new Map();
   for (const rule of ruleWith(selector)) for (const [name, value] of rule.declarations) map.set(name, value);
@@ -62,23 +62,23 @@ test("PD-1003 tokens define width/label/stepper values and match docs/design-sys
   assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
 });
 
-test("PD-1003 applies the 1-box unit/stepper form and single chevron-down combos to #sheet-page-dialog", () => {
-  const wrapper = declarations("#sheet-page-dialog .eo-stepper.eo-stepper");
+test("PD-1003 applies the 1-box unit/stepper form and single chevron-down combos to #sheet-page-dialog (and #sheet-hf-picture-dialog, PD-1053)", () => {
+  const wrapper = declarations(":is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.eo-stepper");
   assert.equal(wrapper.get("grid-template-columns"), "auto auto minmax(0, 1fr) var(--sheet-page-stepper-width)");
   assert.equal(wrapper.get("padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(wrapper.get("text-align"), "left");
 
-  const input = declarations("#sheet-page-dialog .eo-stepper > input.eo-stepper-input.eo-stepper-input");
+  const input = declarations(":is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > input.eo-stepper-input.eo-stepper-input");
   assert.equal(input.get("text-align"), "left");
   assert.equal(input.get("field-sizing"), "content");
   assert.equal(input.get("font-variant-numeric"), "tabular-nums");
 
-  const buttons = declarations("#sheet-page-dialog .eo-stepper > .eo-stepper-buttons");
+  const buttons = declarations(":is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > .eo-stepper-buttons");
   assert.equal(buttons.get("grid-area"), "1 / 4");
   assert.equal(buttons.get("inline-size"), "var(--sheet-page-stepper-width)");
   assert.equal(buttons.get("background"), "transparent");
 
-  const divider = declarations("#sheet-page-dialog .eo-stepper > .eo-stepper-buttons::after");
+  const divider = declarations(":is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper > .eo-stepper-buttons::after");
   assert.equal(divider.get("content"), "none");
 });
 

@@ -88,6 +88,24 @@ const CENTER_BOX_EXCEPTIONS = [
   ".slide-layout-grid-menu .custom-select-option",
 ];
 
+function selectorParts(selector) {
+  const parts = [];
+  let part = "";
+  let depth = 0;
+  for (const ch of selector) {
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    if (ch === "," && depth === 0) {
+      parts.push(part.trim());
+      part = "";
+      continue;
+    }
+    part += ch;
+  }
+  parts.push(part.trim());
+  return parts.filter(Boolean);
+}
+
 function targetCompound(selector) {
   let depth = 0;
   let start = 0;
@@ -105,7 +123,7 @@ function classesOf(compound) {
 }
 
 function isBoxSelector(selector) {
-  return selector.split(",").some((part) => {
+  return selectorParts(selector).some((part) => {
     const compound = targetCompound(part);
     if (compound.includes("::")) return false;
     const tag = /^([a-zA-Z][\w-]*)/.exec(compound)?.[1]?.toLowerCase();
@@ -116,7 +134,7 @@ function isBoxSelector(selector) {
 }
 
 function isNumericSelector(selector) {
-  return selector.split(",").some((part) => {
+  return selectorParts(selector).some((part) => {
     const compound = targetCompound(part);
     if (compound.includes("::")) return false;
     return classesOf(compound).some((name) => NUMERIC_CLASSES.has(name));
@@ -124,7 +142,7 @@ function isNumericSelector(selector) {
 }
 
 function isSelectValueSelector(selector) {
-  return selector.split(",").some((part) => {
+  return selectorParts(selector).some((part) => {
     const compound = targetCompound(part);
     if (compound.includes("::")) return false;
     return classesOf(compound).some((name) => SELECT_VALUE_CLASSES.has(name));
@@ -136,7 +154,7 @@ const rulesIn = (file) => allRules.find((entry) => entry.file === file).rules;
 
 const declaration = (rules, selectorPart, property) => {
   for (const rule of rules) {
-    const parts = rule.selector.split(",").map((part) => part.trim());
+    const parts = selectorParts(rule.selector);
     if (!parts.includes(selectorPart)) continue;
     const found = rule.declarations.find(([name]) => name === property);
     if (found) return found[1];
@@ -215,8 +233,8 @@ test("numeric inputs of the unit/stepper form are left-aligned with tabular-nums
 test("the unit stepper layout is shared, and screen rules set width only", () => {
   const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
-  const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
-  assert.equal(selectorParts, 10, "dialog-unit rules keep the common stepper, review-pane rules, hidden guard and the PD-1003 sheet page unit and disabled resets; the font advanced pane keeps its units inside the boxes");
+  const unitSelectorParts = unitRules.reduce((sum, rule) => sum + selectorParts(rule.selector).length, 0);
+  assert.equal(unitSelectorParts, 10, "dialog-unit rules keep the common stepper, review-pane rules, hidden guard and the PD-1003 sheet page unit and disabled resets; the font advanced pane keeps its units inside the boxes");
   const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
   assert.ok(common, "the shared unit minimum-width rule exists");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
@@ -238,7 +256,7 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   assert.equal(declaration(shell, ".eo-stepper-buttons::after", "content"), undefined, "no separate divider rule");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "border-inline-end"), undefined, "the old split input border is gone");
   const screenSpecific = unitRules.filter((rule) =>
-    rule.selector.includes(":has(> .dialog-unit)") && rule.selector.split(",").some((part) => part.trim().startsWith("#")));
+    rule.selector.includes(":has(> .dialog-unit)") && selectorParts(rule.selector).some((part) => part.trim().startsWith("#")));
   for (const rule of screenSpecific) {
     assert.deepEqual(rule.declarations.map(([name]) => name), ["width"], `screen rule repeats shared unit layout: ${rule.selector}`);
   }

@@ -5838,19 +5838,23 @@
         <div class="dialog-title"><span id="sheet-hf-edit-title">머리글</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body sheet-hf-edit-body">
           <div class="dialog-tabs sheet-hf-edit-tabs" id="sp-hf-edit-tabs" role="tablist" aria-label="머리글/바닥글 구역"></div>
-          <div class="dialog-row sheet-hf-toolbar" role="toolbar" aria-label="머리글/바닥글 삽입 도구">
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[페이지]" title="페이지 번호 삽입" aria-label="페이지 번호 삽입">페이지</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[전체 페이지 수]" title="전체 페이지 수 삽입" aria-label="전체 페이지 수 삽입">전체</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[날짜]" title="날짜 삽입" aria-label="날짜 삽입">날짜</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[시간]" title="시간 삽입" aria-label="시간 삽입">시간</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[경로]&amp;[파일]" title="파일 경로 삽입" aria-label="파일 경로 삽입">경로</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[파일]" title="파일 이름 삽입" aria-label="파일 이름 삽입">파일</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[탭]" title="시트 이름 삽입" aria-label="시트 이름 삽입">시트</button>
-            <button type="button" class="dialog-btn" data-hf-token="&amp;[그림]" title="그림 삽입" aria-label="그림 삽입">그림</button>
-            <button id="sp-hf-insert-picture" type="button" class="dialog-btn">그림 삽입…</button>
-            <button id="sp-hf-picture-format" type="button" class="dialog-btn">그림 서식…</button>
-            <button id="sp-hf-text-format" type="button" class="dialog-btn">텍스트 서식…</button>
-            <input id="sp-hf-picture-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden />
+          <div class="sheet-hf-toolbar" role="toolbar" aria-label="머리글/바닥글 삽입 도구">
+            <div class="dialog-row sheet-hf-toolbar-row">
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[페이지]" title="페이지 번호 삽입" aria-label="페이지 번호 삽입">페이지</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[전체 페이지 수]" title="전체 페이지 수 삽입" aria-label="전체 페이지 수 삽입">전체</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[날짜]" title="날짜 삽입" aria-label="날짜 삽입">날짜</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[시간]" title="시간 삽입" aria-label="시간 삽입">시간</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[경로]&amp;[파일]" title="파일 경로 삽입" aria-label="파일 경로 삽입">경로</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[파일]" title="파일 이름 삽입" aria-label="파일 이름 삽입">파일</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[탭]" title="시트 이름 삽입" aria-label="시트 이름 삽입">시트</button>
+              <button type="button" class="dialog-btn" data-hf-token="&amp;[그림]" title="그림 삽입" aria-label="그림 삽입">그림</button>
+            </div>
+            <div class="dialog-row sheet-hf-toolbar-row">
+              <button id="sp-hf-insert-picture" type="button" class="dialog-btn">그림 삽입…</button>
+              <button id="sp-hf-picture-format" type="button" class="dialog-btn">그림 서식…</button>
+              <button id="sp-hf-text-format" type="button" class="dialog-btn">텍스트 서식…</button>
+              <input id="sp-hf-picture-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden />
+            </div>
           </div>
           <div class="sheet-hf-sections">
             <div class="sheet-hf-section">

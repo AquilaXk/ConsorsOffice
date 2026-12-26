@@ -41,38 +41,39 @@
   });
   const average = (title, lead, above) => ({ title, lead, fields: [], check: () => "", build: () => ({ t: "average", above, equal: false, std: 0 }) });
 
+  // PD-1034: Korean quick-dialog titles and lead labels match the reference app's official localized strings.
   const QUICK = {
-    greater: cell("greaterThan", "보다 큼", "다음 값보다 큰 셀"),
-    less: cell("lessThan", "보다 작음", "다음 값보다 작은 셀"),
-    between: cell("between", "다음 값의 사이에 있음", "다음 값의 사이에 있는 셀", ["a", "b"]),
-    equal: cell("equal", "같음", "다음 값과 같은 셀"),
+    greater: cell("greaterThan", "보다 큼", "다음 값보다 큰 셀의 서식 지정:"),
+    less: cell("lessThan", "보다 작음", "다음 값보다 작은 셀의 서식 지정:"),
+    between: cell("between", "다음 값의 사이에 있음", "다음 값 사이에 있는 셀 서식 지정:", ["a", "b"]),
+    equal: cell("equal", "같음", "다음 값과 같은 셀의 서식 지정:"),
     text: {
       title: "텍스트 포함",
-      lead: "다음 텍스트를 포함하는 셀",
+      lead: "다음 텍스트를 포함하는 셀의 서식 지정:",
       fields: ["text"],
       check: needs("text"),
       build: (v) => ({ t: "text", op: "contains", text: String(v.text ?? "") }),
     },
     date: {
       title: "발생 날짜",
-      lead: "다음 날짜에 발생한 셀",
+      lead: "다음 발생 날짜를 포함하는 셀의 서식 지정:",
       fields: ["period"],
       check: needs("period"),
       build: (v) => ({ t: "period", period: String(v.period ?? "") }),
     },
     dup: {
-      title: "중복 값",
-      lead: "다음 값에 대해 서식 지정",
+      title: "중복값",
+      lead: "다음 값을 포함하는 셀의 서식 지정:",
       fields: ["unique"],
       check: () => "",
       build: (v) => ({ t: "dup", unique: v.unique === "unique" }),
     },
-    top: rank("상위 10개 항목", "다음 순위에 속하는 값", false, false),
-    "top-percent": rank("상위 10%", "다음 비율에 속하는 값", false, true),
-    bottom: rank("하위 10개 항목", "다음 순위에 속하는 값", true, false),
-    "bottom-percent": rank("하위 10%", "다음 비율에 속하는 값", true, true),
-    above: average("평균 초과", "선택 범위의 평균보다 높은 셀", true),
-    below: average("평균 미만", "선택 범위의 평균보다 낮은 셀", false),
+    top: rank("상위 10개 항목", "다음 상위 순위에 속하는 셀의 서식 지정:", false, false),
+    "top-percent": rank("상위 10%", "다음 상위 순위에 속하는 셀의 서식 지정:", false, true),
+    bottom: rank("하위 10개 항목", "다음 하위 순위에 속하는 셀의 서식 지정:", true, false),
+    "bottom-percent": rank("하위 10%", "다음 하위 순위에 속하는 셀의 서식 지정:", true, true),
+    above: average("평균 초과", "선택한 범위에서 평균 초과인 셀의 서식 지정:", true),
+    below: average("평균 미만", "선택한 범위에서 평균 미만인 셀의 서식 지정:", false),
   };
   // The dialogs open filled with 10 (the spreadsheet program's rank dialogs).
   const QUICK_DEFAULTS = { n: "10" };

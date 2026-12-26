@@ -15094,3 +15094,17 @@
 
 
 
+## PD-1034: 시트 빠른 조건부 서식(`#sheet-cfq-dialog`) 공식 한국어 문구 정합 및 미확인 변형·아이콘 보류
+
+- **Status** Implemented (QA 지시 2026-12-26; 기준 `71247bee858e0ab5b5c916e8baa96ac6bac8b8eb`, PD-1001 스택 위). UI: `crates/consorsoffice-app/ui/{index.html,sheet-cf-presets.js,shell.css}`, 정책 계약: `scripts/{policy-decisions-contract.mjs,test-policy-decisions-contract.mjs}`, 시험: `scripts/{test-webui-sheet-cfq-pd1034.mjs,test-webui-sheet-cfq-pd998.mjs,test-webui-sheet-cf-quick.mjs}`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-sheet-cfq-rework2.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR·태그·배포 안 함, 워크트리 유지). 예약 번호 `PD-1034`를 사용하고 공번 `1002`~`1033`을 `KNOWN_VACANT_PD_NUMBERS`에 등록했다.
+- **Context** PD-1001은 영문 참조 캡처만 확보해 한국어 문구가 미확인으로 남았고, 일부 빠른 모달 문구가 참조 앱 공식 한국어 문구와 달랐다(예: `다음 값보다 큰 셀`, `다음 날짜에 발생한 셀`, `중복 값`, `다음 순위에 속하는 값`, `선택 범위의 평균보다 높은 셀`). QA가 한국어 실캡처·공식 문서 기준으로 문구를 정합하고, 확보하지 못한 변형·아이콘은 임의 제작 없이 미확인으로 보고하도록 지시했다.
+- **Decision (`PD-1034`)**
+  1. **빠른 모달 제목·리드 라벨 공식 문구 적용**: `sheet-cf-presets.js`의 `QUICK` 제목과 리드를 한국어 실캡처·참조 앱 공식 지원 문서·2차 기사로 확인한 문구로 바꾼다. 제목: `보다 큼`·`보다 작음`·`다음 값의 사이에 있음`·`같음`·`텍스트 포함`·`발생 날짜`·`중복값`·`상위 10개 항목`·`상위 10%`·`하위 10개 항목`·`하위 10%`·`평균 초과`·`평균 미만`. 리드: `다음 값보다 큰 셀의 서식 지정:`·`다음 값보다 작은 셀의 서식 지정:`·`다음 값 사이에 있는 셀 서식 지정:`·`다음 값과 같은 셀의 서식 지정:`·`다음 텍스트를 포함하는 셀의 서식 지정:`·`다음 발생 날짜를 포함하는 셀의 서식 지정:`·`다음 값을 포함하는 셀의 서식 지정:`·`다음 상위 순위에 속하는 셀의 서식 지정:`·`다음 하위 순위에 속하는 셀의 서식 지정:`·`선택한 범위에서 평균 초과인 셀의 서식 지정:`·`선택한 범위에서 평균 미만인 셀의 서식 지정:`. `below`(평균 미만) 리드는 대칭 문구로 적용했으나 한국어 실캡처로 직접 확인하지 못해 미확인으로 기록한다.
+  2. **`적용할 서식:` 라벨 콜론 및 기본 HTML 리드 정합**: `index.html`의 `#sheet-cfq-lead` 기본 문구를 `다음 값보다 큰 셀의 서식 지정:`으로, 서식 콤보 라벨을 `적용할 서식:`으로 맞춘다. 리드 라벨·포커스 대상(`for`)·푸터 `취소` → `확인`·입력 구조·기능은 그대로 유지한다.
+  3. **`between` 2행 배치 유지 및 미확인 아이콘 미제작**: 한국어 `다음 값의 사이에 있음` 빠른 모달 실캡처를 확보하지 못해 `.sheet-cfq-main` 2행 배치는 변경하지 않고 미확인으로 남긴다. 참조 앱의 `?` 도움말 아이콘과 입력 칸 내부 RefEdit(범위 선택) 아이콘·기능은 실캡처 일부에서 확인되지만 현재 빠른 규칙 기능 범위에 없고 확인 없이 지어낼 수 없으므로 새로 만들지 않고 보고서의 없는 아이콘 목록에 기록한다.
+  4. **정책 번호·계약·가중치 등록**: `docs/policy-decisions.md`에 `PD-1034`를 추가하고, `scripts/policy-decisions-contract.mjs`의 `KNOWN_VACANT_PD_NUMBERS`에 공번 `1002`~`1033`을 등록하며, `scripts/test-policy-decisions-contract.mjs`의 최대 번호 단언을 `1034`로 갱신한다. `scripts/test-webui-sheet-cfq-pd1034.mjs`를 추가해 `scripts/node-test-weights.json`에 가중치 1로 등록하고, 기존 `pd998`·`cf-quick` 시험의 문구 단언을 새 공식 문구로 갱신한다.
+- **Why** 참조 앱과 다른 문구는 같은 기능을 다른 이름으로 보이게 하고, 공식 문서·실캡처가 확인된 문구를 쓰면 한국어 사용자 기대와 일치한다. 확보하지 못한 변형 배치와 아이콘을 임의로 만들지 않고 미확인으로 남기면 추측 디자인을 차단하고 추후 실캡처 확보 시 정확히 대조할 수 있다.
+- **Trade-offs** `below` 문구와 `between` 배치는 실캡처 미확인 상태로 남는다. `?` 도움말·RefEdit 아이콘은 기능과 함께 도입되어야 하므로 이번 변경에서 빠지고, 빠른 모달 문구가 길어져 `#sheet-cfq-lead` 줄바꿈 여부는 런타임 캡처로 재확인해야 한다. 시각 변경이므로 QA 승인 전까지 `main`에 올리지 않는다.
+- **Alternatives rejected** 실캡처가 없는 `between`을 1행으로 임의 변경하기, `?`·RefEdit 아이콘을 기능 없이 장식으로 추가하기, `below` 문구를 추정으로 방치하고 기존 비공식 문구를 유지하기, 영문 참조만으로 기존 문구를 유지하기.
+- **Verified by** `node --test scripts/test-webui-sheet-cfq-pd1034.mjs scripts/test-webui-sheet-cfq-pd998.mjs scripts/test-webui-sheet-cf-quick.mjs scripts/test-webui-sheet-cfq-pd1001.mjs scripts/test-webui-sheet-cf-contract.mjs scripts/test-policy-decisions-contract.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/test-oss-names.mjs`, `node scripts/check-commit-messages.mjs 71247bee858e0ab5b5c916e8baa96ac6bac8b8eb <HEAD 전체 SHA>`. 런타임 캡처·측정은 빌드 가능 여부에 따라 `.scratch/report-sheet-cfq-rework2.md`에 기록한다.
+- **Revisit when** 한국어 `다음 값의 사이에 있음`·`평균 미만` 빠른 모달 실캡처를 확보할 때, 또는 `?` 도움말·RefEdit 아이콘과 기능을 빠른 조건부 서식에 도입할 때.

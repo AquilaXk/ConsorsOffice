@@ -263,7 +263,7 @@ test("each dialog shows the inputs of its kind, with the text, period, duplicate
   const cancel = () => escape(doc);
   await rulesUi.runCfAction("quick-text");
   assert.deepEqual(shown(), ["text"]);
-  assert.deepEqual(leads(), ["다음 텍스트를 포함하는 셀"]);
+  assert.deepEqual(leads(), ["다음 텍스트를 포함하는 셀의 서식 지정:"]);
   assert.equal(doc.getElementById("sheet-cfq-text").value, "word");
   field(doc, "sheet-cfq-text", "ab");
   assert.deepEqual([rules.get("Sheet1").cf[0].t, rules.get("Sheet1").cf[0].op, rules.get("Sheet1").cf[0].text], ["text", "contains", "ab"]);

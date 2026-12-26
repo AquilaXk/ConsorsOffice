@@ -131,7 +131,7 @@ test("PD-998 runtime behavior preserves apply, live preview, cancel without side
   assert.equal(dlg.open, true);
   assert.equal(dlg.dataset.cfqKind, "greater");
   assert.equal(document.getElementById("sheet-cfq-sample"), null);
-  assert.equal(document.getElementById("sheet-cfq-lead").textContent, "다음 값보다 큰 셀");
+  assert.equal(document.getElementById("sheet-cfq-lead").textContent, "다음 값보다 큰 셀의 서식 지정:");
   assert.equal(document.getElementById("sheet-cfq-lead").getAttribute("for"), "sheet-cfq-a");
   assert.equal(dlg.querySelector(".sheet-cfq-cond-row").hidden, false);
   for (const fmt of P.FORMATS) {

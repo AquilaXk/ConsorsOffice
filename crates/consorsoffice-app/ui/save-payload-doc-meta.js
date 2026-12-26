@@ -82,6 +82,25 @@
   const MAX_TWIPS = 31680;
   const BINDING_KINDS = ["single", "duplex", "top", "bookfold"];
   const cleanPageColor = (value) => (typeof value === "string" && HEX_COLOR.test(value) ? value.toUpperCase() : "");
+  const DOC_GRID_TYPES = ["default", "lines", "linesAndChars", "snapToChars"];
+  const MAX_GRID_CHARS = 45;
+  const MAX_GRID_LINES = 50;
+  const MAX_TRAY = 65535;
+  function cleanPaperSource(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const first = Number.isInteger(raw.first) && raw.first >= 0 && raw.first <= MAX_TRAY ? raw.first : null;
+    const other = Number.isInteger(raw.other) && raw.other >= 0 && raw.other <= MAX_TRAY ? raw.other : null;
+    if (first === null || other === null) return null;
+    return { first, other };
+  }
+  function cleanDocGrid(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const type = DOC_GRID_TYPES.includes(raw.type) ? raw.type : "default";
+    const charsPerLine = Number.isInteger(raw.charsPerLine) && raw.charsPerLine >= 0 && raw.charsPerLine <= MAX_GRID_CHARS ? raw.charsPerLine : 0;
+    const linesPerPage = Number.isInteger(raw.linesPerPage) && raw.linesPerPage >= 0 && raw.linesPerPage <= MAX_GRID_LINES ? raw.linesPerPage : 0;
+    if (type === "default" && charsPerLine === 0 && linesPerPage === 0) return null;
+    return { type, charsPerLine, linesPerPage };
+  }
   // PD-565: a page picture is kept by its image-store id (`registerDocImage`), the bytes living in the store.
   const PAGE_IMAGE_ID = /^img[0-9]{1,12}$/;
   const MAX_PAGE_IMAGE_ALT = 4096;
@@ -123,6 +142,12 @@
             if (bg) sec.backgroundColor = bg;
           }
         }
+        const paperSource = cleanPaperSource(item.paperSource);
+        if (paperSource) sec.paperSource = paperSource;
+        if (item.direction === "ltr" || item.direction === "rtl") sec.direction = item.direction;
+        const docGrid = cleanDocGrid(item.docGrid);
+        if (docGrid) sec.docGrid = docGrid;
+        if (item.textDirection === "horizontal" || item.textDirection === "vertical") sec.textDirection = item.textDirection;
       }
       out.push(sec);
     }
@@ -136,6 +161,10 @@
       if (s.binding) entry.binding = s.binding;
       if (Object.hasOwn(s, "pageBorder")) entry.pageBorder = s.pageBorder ? pageBorderPayload(s.pageBorder) : null;
       if (Object.hasOwn(s, "backgroundColor")) entry.backgroundColor = s.backgroundColor || null;
+      if (s.paperSource) entry.paperSource = s.paperSource;
+      if (s.direction) entry.direction = s.direction;
+      if (s.docGrid) entry.docGrid = s.docGrid;
+      if (s.textDirection) entry.textDirection = s.textDirection;
       return entry;
     });
   }
@@ -291,6 +320,12 @@
     if (pageImage) meta.pageImage = pageImage;
     const pageBorder = cleanPageBorder(raw.pageBorder);
     if (pageBorder) meta.pageBorder = pageBorder;
+    const paperSource = cleanPaperSource(raw.paperSource);
+    if (paperSource) meta.paperSource = paperSource;
+    if (raw.direction === "rtl") meta.direction = "rtl";
+    const docGrid = cleanDocGrid(raw.docGrid);
+    if (docGrid) meta.docGrid = docGrid;
+    if (raw.textDirection === "vertical") meta.textDirection = "vertical";
     // PD-401: the styles of the user and the look of the document's columns (`doc-word-blocks.js` checks them).
     const blocks = host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
     const styles = blocks?.cleanStyles(raw.styles) ?? [];
@@ -424,7 +459,8 @@
         pageImage = { id: utils.registerDocImage(base64, format), ...(alt ? { alt } : {}) };
       }
     }
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, language: res?.language, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
+    const pageSetup = res?.pageSetup || {};
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, language: res?.language, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, paperSource: pageSetup.paperSource, direction: pageSetup.direction, docGrid: pageSetup.docGrid, textDirection: pageSetup.textDirection, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {

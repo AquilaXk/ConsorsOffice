@@ -3,9 +3,10 @@
 //! no room for the text.
 
 use consorsoffice_formats::{
-    DecodedContent, DocumentFormat, RichBinding, RichBindingKind, RichBlock, RichDocument,
-    RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun, UniversalFormatConverter,
-    ZipArchiveCodec, ZipSecurityPolicy, MAX_PAGE_MARGIN_TWIPS,
+    DecodedContent, DocumentFormat, RichBinding, RichBindingKind, RichBlock, RichDocGrid,
+    RichDocGridKind, RichDocument, RichPageFrame, RichPageMargins, RichPaper, RichPaperSource,
+    RichParagraph, RichRun, RichSectionDirection, RichSectionSetup, RichTextDirection,
+    UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy, MAX_PAGE_MARGIN_TWIPS,
 };
 
 const FORMATS: [(DocumentFormat, &str); 3] = [
@@ -443,4 +444,94 @@ fn a_gutter_that_takes_the_body_away_is_dropped_and_one_over_the_bound_is_zero()
     );
     let bad = docx_with("<w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"x\"/>");
     assert_eq!(decode(&bad, "g.docx").page_frame.binding.gutter, 0);
+}
+
+#[test]
+fn paper_source_direction_doc_grid_and_text_direction_round_trip_in_docx() {
+    let mut source = doc(Some(RichPaper::A4), Some(MARGINS));
+    source.page_frame.paper_source = RichPaperSource { first: 2, other: 3 };
+    source.page_frame.direction = RichSectionDirection::RightToLeft;
+    source.page_frame.doc_grid = RichDocGrid {
+        kind: RichDocGridKind::LinesAndChars,
+        chars_per_line: 40,
+        lines_per_page: 30,
+        line_pitch: 0,
+        char_space: 0,
+    };
+    source.page_frame.text_direction = RichTextDirection::Vertical;
+
+    let bytes = UniversalFormatConverter::encode_rich(&source, DocumentFormat::Docx, None).unwrap();
+    let xml = part(&bytes, "word/document.xml");
+    assert!(
+        xml.contains("<w:paperSrc w:first=\"2\" w:other=\"3\"/>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<w:bidi/>"), "{xml}");
+    assert!(xml.contains("<w:docGrid w:type=\"linesAndChars\""), "{xml}");
+    assert!(xml.contains("<w:textDirection w:val=\"tbRl\"/>"), "{xml}");
+
+    let back = decode(&bytes, "flow.docx");
+    assert_eq!(
+        back.page_frame.paper_source,
+        RichPaperSource { first: 2, other: 3 }
+    );
+    assert_eq!(back.page_frame.direction, RichSectionDirection::RightToLeft);
+    assert_eq!(back.page_frame.text_direction, RichTextDirection::Vertical);
+    assert_eq!(
+        back.page_frame.doc_grid.kind,
+        RichDocGridKind::LinesAndChars
+    );
+    assert!(
+        (29..=31).contains(&back.page_frame.doc_grid.lines_per_page),
+        "line count follows the written line pitch: {}",
+        back.page_frame.doc_grid.lines_per_page
+    );
+
+    let again = round_trip(&back, DocumentFormat::Docx, "flow.docx");
+    assert_eq!(again.page_frame.paper_source, back.page_frame.paper_source);
+    assert_eq!(again.page_frame.direction, back.page_frame.direction);
+    assert_eq!(
+        again.page_frame.text_direction,
+        back.page_frame.text_direction
+    );
+    assert_eq!(
+        again.page_frame.doc_grid.kind,
+        back.page_frame.doc_grid.kind
+    );
+    assert_eq!(
+        again.page_frame.doc_grid.lines_per_page,
+        back.page_frame.doc_grid.lines_per_page
+    );
+}
+
+#[test]
+fn section_flow_differences_make_section_setups_distinct() {
+    let mut frame = RichPageFrame::default();
+    frame.section_setups = vec![
+        RichSectionSetup::default(),
+        RichSectionSetup {
+            direction: Some(RichSectionDirection::RightToLeft),
+            ..RichSectionSetup::default()
+        },
+    ];
+    assert!(frame.has_distinct_section_setups_for(2));
+    assert_eq!(
+        frame.effective_section_flow(1).1,
+        RichSectionDirection::RightToLeft
+    );
+    frame.section_setups[1] = RichSectionSetup {
+        doc_grid: Some(RichDocGrid {
+            kind: RichDocGridKind::Lines,
+            lines_per_page: 20,
+            ..RichDocGrid::default()
+        }),
+        ..RichSectionSetup::default()
+    };
+    assert!(frame.has_distinct_section_setups_for(2));
+    assert_eq!(
+        frame.effective_section_flow(1).2.kind,
+        RichDocGridKind::Lines
+    );
+    frame.section_setups[1] = RichSectionSetup::default();
+    assert!(!frame.has_distinct_section_setups_for(2));
 }

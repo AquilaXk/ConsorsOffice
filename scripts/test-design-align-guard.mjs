@@ -259,6 +259,8 @@ const SELECT_EXCEPTIONS = [
   { id: "slide-footer-date-kind", className: "", reason: "hidden state holder for the footer date radios" },
   { id: "slide-hf-date-kind", className: "", reason: "hidden state holder for the handout date radios" },
   { id: "doc-tab-list", className: "sb-combo dialog-select", reason: "native multi-row listbox (size=5, data-native-select=true)" },
+  { id: "doc-ps-source-first", className: "doc-ps-source-list", reason: "visible native listbox (size=2) for the first-page printer paper source" },
+  { id: "doc-ps-source-other", className: "doc-ps-source-list", reason: "visible native listbox (size=2) for the other-pages printer paper source" },
 ];
 const DYNAMIC_SELECT_EXCEPTIONS = ["apps/hwp-studio/src/command/column-settings.ts"];
 

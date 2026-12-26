@@ -126,7 +126,7 @@ test("PD-937/PD-1002: 페이지 설정 uses the three reference tabs and stages,
   await flushAsyncTurns(8);
   assert.equal(by("doc-page-setup-dialog").open, true);
   assert.equal(by("doc-page-setup-dialog").dataset.psFlavor, "doc");
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-tabs .dialog-tab"), (el) => el.textContent.trim()), ["여백", "용지", "레이아웃"]);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-tabs .dialog-tab"), (el) => el.textContent.trim()), ["여백", "용지", "레이아웃", "문자 수/줄 수"]);
   assert.deepEqual(["doc-ps-orient-title", "doc-ps-paper-title", "doc-ps-width-label", "doc-ps-height-label", "doc-ps-margin-title", "doc-ps-margin-top-label", "doc-ps-margin-bottom-label", "doc-ps-left-label", "doc-ps-right-label", "doc-ps-gutter-label", "doc-ps-gutter-pos-label", "doc-ps-preview-title"].map((id) => by(id).textContent.trim()), [
     "용지 방향", "용지 크기(R):", "너비(W):", "높이(E):", "여백", "위쪽(T):", "아래쪽(B):", "왼쪽(L):", "오른쪽(R):", "제본용 여백(G):", "제본용 여백 위치(U):", "미리 보기",
   ]);
@@ -150,8 +150,8 @@ test("PD-937/PD-1002: 페이지 설정 uses the three reference tabs and stages,
 
   click(h, "doc-ps-tab-layout");
   assert.deepEqual(["doc-ps-section-title", "doc-ps-layout-title", "doc-ps-page-layout-title", "doc-ps-preview-title"].map((id) => by(id).textContent.trim()), ["구역", "머리글/바닥글", "페이지", "미리 보기"]);
-  assert.deepEqual(["doc-ps-section-start-label", "doc-ps-suppress-endnotes-label", "doc-ps-even-odd-label", "doc-ps-first-diff-label", "doc-ps-edge-label", "doc-ps-header-label", "doc-ps-footer-label", "doc-ps-valign-label", "doc-ps-apply-label"].map((id) => by(id).textContent.trim()), [
-    "구역 시작(R):", "미주 인쇄 안 함(U)", "짝수와 홀수 페이지를 다르게 지정(O)", "첫 페이지를 다르게 지정(P)", "가장자리에서:", "머리글(H):", "바닥글(F):", "세로 맞춤(V):", "적용 대상(Y):",
+  assert.deepEqual(["doc-ps-section-start-label", "doc-ps-direction-label", "doc-ps-suppress-endnotes-label", "doc-ps-even-odd-label", "doc-ps-first-diff-label", "doc-ps-edge-label", "doc-ps-header-label", "doc-ps-footer-label", "doc-ps-valign-label", "doc-ps-apply-label"].map((id) => by(id).textContent.trim()), [
+    "구역 시작(R):", "구역 방향(C):", "미주 인쇄 안 함(U)", "짝수와 홀수 페이지를 다르게 지정(O)", "첫 페이지를 다르게 지정(P)", "가장자리에서:", "머리글(H):", "바닥글(F):", "세로 맞춤(V):", "적용 대상(Y):",
   ]);
   assert.equal(by("btn-doc-ps-view-options").hidden, true, "인쇄 옵션 sits on the paper tab only");
   assert.equal(by("btn-doc-ps-linenum").hidden, false);

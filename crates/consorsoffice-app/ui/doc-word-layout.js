@@ -30,11 +30,32 @@
       else delete root.dataset.eoWordMeta;
       showWatermark(root, settings);
       syncLineNumbersView(env.document, root, settings.lineNumbers);
+      syncPageExtras(root, settings);
       host.__CONSORSOFFICE_DOC_PAGE_LOOK__?.syncColor(root);
       return { changed: true };
     });
     host.__CONSORSOFFICE_DOC_PAGES__?.schedule?.();
     return true;
+  }
+
+  // The section direction, character grid and text direction the editor shows from `eoWordMeta` (PD-1041).
+  function syncPageExtras(root, settings) {
+    if (!root) return;
+    const source = typeof settings === "string" ? meta().readWordMeta(settings) : (settings || {});
+    const sec0 = Array.isArray(source.sectionSetups) ? source.sectionSetups[0] : null;
+    const direction = sec0?.direction || source.direction;
+    const textDirection = sec0?.textDirection || source.textDirection;
+    const grid = sec0?.docGrid || source.docGrid;
+    const set = (key, value) => {
+      if (value) root.dataset[key] = String(value);
+      else delete root.dataset[key];
+    };
+    set("eoSectionDirection", direction === "rtl" ? "rtl" : "");
+    set("eoTextDirection", textDirection === "vertical" ? "vertical" : "");
+    const activeGrid = grid && grid.type && grid.type !== "default";
+    set("eoDocGridKind", activeGrid ? grid.type : "");
+    set("eoDocGridChars", activeGrid ? grid.charsPerLine : "");
+    set("eoDocGridLinesPerPage", activeGrid ? grid.linesPerPage : "");
   }
 
   function showWatermark(root, settings) {
@@ -550,5 +571,5 @@
     if (slug !== kind) host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.register("section-break-" + slug, runBreak);
   }
 
-  host.__CONSORSOFFICE_DOC_WORD_LAYOUT__ = { gridOf, showWatermark, updateMeta, SEPARATORS };
+  host.__CONSORSOFFICE_DOC_WORD_LAYOUT__ = { gridOf, showWatermark, syncPageExtras, updateMeta, SEPARATORS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

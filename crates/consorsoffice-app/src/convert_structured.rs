@@ -411,7 +411,7 @@ fn parse_page_frame(
             })
             .collect()
     };
-    let (margins, paper, binding, section_setups) = parse_page_setup(entries)?;
+    let parsed = parse_page_setup(entries)?;
     let first_header = parse("firstHeader")?;
     let first_footer = parse("firstFooter")?;
     let even_header = parse("evenHeader")?;
@@ -431,18 +431,22 @@ fn parse_page_frame(
         even_footer,
         first_page_different,
         even_odd_different,
-        margins,
-        paper,
-        binding,
+        margins: parsed.margins,
+        paper: parsed.paper,
+        binding: parsed.binding,
         line_numbers: None,
         watermark: None,
         hyphenation: None,
         page_color: None,
         page_border: None,
         page_image: None,
-        section_setups,
+        section_setups: parsed.section_setups,
         pages_notes: None,
         page_start: None,
+        paper_source: parsed.paper_source,
+        direction: parsed.direction,
+        doc_grid: parsed.doc_grid,
+        text_direction: parsed.text_direction,
     })
 }
 

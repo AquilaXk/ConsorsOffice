@@ -12,7 +12,9 @@ use crate::rich_notes::{RichRevision, RichRevisionKind};
 use crate::rich_page_frame::field_of_instruction;
 use crate::rich_page_look::DocxPageBorderReader;
 use crate::rich_read_images::{drawing_picture, DocxMedia, DrawingOutcome};
-use crate::rich_read_page_setup::{page_gutter, page_margins, page_paper};
+use crate::rich_read_page_setup::{
+    doc_grid, page_gutter, page_margins, page_paper, page_source, text_direction,
+};
 use crate::rich_table::{
     estimate_cell_paragraphs_bytes, join_rich_cell_paragraphs, run_extra_metadata_bytes,
     TableAssembler, MAX_CELL_PARAGRAPH_ENTRIES,
@@ -24,8 +26,9 @@ use crate::rich_word_features::{
 use crate::rich_xml::{check_paragraph_depth, push_linked_run, toggle_on, CharFmt};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    ConsorsOfficeError, RichBlock, RichField, RichPageMargins, RichPaper, RichParagraph, RichRun,
-    XmlSanitizer, MAX_IMAGES_PER_DOCUMENT, MAX_TOTAL_IMAGE_BYTES,
+    ConsorsOfficeError, RichBlock, RichDocGrid, RichField, RichPageMargins, RichPaper,
+    RichPaperSource, RichParagraph, RichRun, RichSectionDirection, RichTextDirection, XmlSanitizer,
+    MAX_IMAGES_PER_DOCUMENT, MAX_TOTAL_IMAGE_BYTES,
 };
 
 #[path = "rich_read_ooxml/defaults.rs"]
@@ -52,6 +55,18 @@ use reader::{apply_para_layout, bookmark_anchor_link, run_keeps_paragraph, walk_
 use styles::*;
 use table::{grid_span, DocxTableState, VMerge};
 pub(crate) use word_blocks::{checked_omml, read_math};
+
+/// The page setup read from one `w:sectPr`.
+#[derive(Debug, Clone, Copy, Default)]
+struct RawSectionSetup {
+    margins: Option<RichPageMargins>,
+    paper: Option<RichPaper>,
+    gutter: u32,
+    paper_source: RichPaperSource,
+    direction: RichSectionDirection,
+    doc_grid: RichDocGrid,
+    text_direction: RichTextDirection,
+}
 
 /// A `w:headerReference` or `w:footerReference` of a section.
 pub(super) struct FrameRef {
@@ -156,7 +171,15 @@ pub(super) struct DocxWalker {
     section_gutter: u32,
     first_gutter: u32,
     first_paper: Option<RichPaper>,
-    section_raw_setups: Vec<(Option<RichPageMargins>, Option<RichPaper>, u32)>,
+    section_paper_source: RichPaperSource,
+    first_paper_source: RichPaperSource,
+    section_direction: RichSectionDirection,
+    first_direction: RichSectionDirection,
+    section_doc_grid: RichDocGrid,
+    first_doc_grid: RichDocGrid,
+    section_text_direction: RichTextDirection,
+    first_text_direction: RichTextDirection,
+    section_raw_setups: Vec<RawSectionSetup>,
     page_look: DocxPageBorderReader,
     text_budget: DecodeBudget,
     sdt_stack: Vec<Option<bool>>,
@@ -332,6 +355,10 @@ impl DocxWalker {
                 self.section_margins = None;
                 self.section_paper = None;
                 self.section_gutter = 0;
+                self.section_paper_source = RichPaperSource::default();
+                self.section_direction = RichSectionDirection::LeftToRight;
+                self.section_doc_grid = RichDocGrid::default();
+                self.section_text_direction = RichTextDirection::Horizontal;
                 self.section_cols = None;
                 self.section_title_pg = false;
                 self.section_type = None;
@@ -349,6 +376,18 @@ impl DocxWalker {
                 self.section_gutter = page_gutter(attrs);
             }
             "w:pgSz" if self.in_sect_pr => self.section_paper = page_paper(attrs),
+            "w:paperSrc" if self.in_sect_pr => self.section_paper_source = page_source(attrs),
+            "w:bidi" if self.in_sect_pr => {
+                self.section_direction = if toggle_on(attr(attrs, "w:val").as_deref()) {
+                    RichSectionDirection::RightToLeft
+                } else {
+                    RichSectionDirection::LeftToRight
+                };
+            }
+            "w:docGrid" if self.in_sect_pr => self.section_doc_grid = doc_grid(attrs),
+            "w:textDirection" if self.in_sect_pr => {
+                self.section_text_direction = text_direction(attrs);
+            }
             "w:cols" if self.in_sect_pr => {
                 self.section_cols = parse_docx_cols(attrs);
                 self.col_look.begin(attrs);
@@ -588,18 +627,29 @@ impl DocxWalker {
                 self.in_sect_pr = false;
                 let ordinal = self.section_types.len();
                 self.section_types.push(self.section_type.take());
+                let first_section = self.section_raw_setups.is_empty();
                 if self.section_raw_setups.len() <= MAX_SECTION_BREAKS {
-                    self.section_raw_setups.push((
-                        self.section_margins,
-                        self.section_paper,
-                        self.section_gutter,
-                    ));
+                    self.section_raw_setups.push(RawSectionSetup {
+                        margins: self.section_margins,
+                        paper: self.section_paper,
+                        gutter: self.section_gutter,
+                        paper_source: self.section_paper_source,
+                        direction: self.section_direction,
+                        doc_grid: self.section_doc_grid,
+                        text_direction: self.section_text_direction,
+                    });
                 }
                 if self.first_margins.is_none() && self.section_margins.is_some() {
                     self.first_gutter = self.section_gutter;
                 }
                 self.first_margins = self.first_margins.or(self.section_margins);
                 self.first_paper = self.first_paper.or(self.section_paper);
+                if first_section {
+                    self.first_paper_source = self.section_paper_source;
+                    self.first_direction = self.section_direction;
+                    self.first_doc_grid = self.section_doc_grid;
+                    self.first_text_direction = self.section_text_direction;
+                }
                 let sec = self.cur_section;
                 let tpg = self.section_title_pg;
                 if sec == 0 {

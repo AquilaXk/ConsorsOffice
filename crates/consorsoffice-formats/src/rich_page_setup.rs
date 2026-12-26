@@ -40,6 +40,98 @@ pub struct RichBinding {
     pub gutter: u32,
 }
 
+/// Paper sources of a section (DOCX `w:paperSrc`): the printer tray numbers of the first page and the other
+/// pages. `0` is the printer default, so the all-zero value means the section names none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RichPaperSource {
+    pub first: u16,
+    pub other: u16,
+}
+
+impl RichPaperSource {
+    pub fn is_default(&self) -> bool {
+        self.first == 0 && self.other == 0
+    }
+}
+
+/// Section direction (DOCX `w:bidi`): left-to-right unless the section is right-to-left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RichSectionDirection {
+    #[default]
+    LeftToRight,
+    RightToLeft,
+}
+
+/// Text flow of a section (DOCX `w:textDirection`): horizontal unless vertical East Asian (`tbRl`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RichTextDirection {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+/// Character grid of a section (DOCX `w:docGrid/@w:type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RichDocGridKind {
+    #[default]
+    Default,
+    Lines,
+    LinesAndChars,
+    SnapToChars,
+}
+
+impl RichDocGridKind {
+    pub fn wire_name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Lines => "lines",
+            Self::LinesAndChars => "linesAndChars",
+            Self::SnapToChars => "snapToChars",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        match name {
+            "default" => Some(Self::Default),
+            "lines" => Some(Self::Lines),
+            "linesAndChars" => Some(Self::LinesAndChars),
+            "snapToChars" => Some(Self::SnapToChars),
+            _ => None,
+        }
+    }
+}
+
+/// Character and line grid of a section (DOCX `w:docGrid`). `line_pitch` is the DOCX line pitch in twips and
+/// `char_space` its raw character spacing; `chars_per_line` (1..=45) and `lines_per_page` (1..=50) are the page
+/// setup dialog's counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RichDocGrid {
+    pub kind: RichDocGridKind,
+    pub chars_per_line: u8,
+    pub lines_per_page: u16,
+    pub line_pitch: u16,
+    pub char_space: i16,
+}
+
+/// Most characters per line and lines per page the character grid accepts.
+pub const MAX_GRID_CHARS_PER_LINE: u8 = 45;
+pub const MAX_GRID_LINES_PER_PAGE: u16 = 50;
+
+impl RichDocGrid {
+    pub fn is_default(&self) -> bool {
+        self.kind == RichDocGridKind::Default
+            && self.chars_per_line == 0
+            && self.lines_per_page == 0
+            && self.line_pitch == 0
+            && self.char_space == 0
+    }
+
+    pub fn within_bounds(&self) -> bool {
+        self.chars_per_line <= MAX_GRID_CHARS_PER_LINE
+            && self.lines_per_page <= MAX_GRID_LINES_PER_PAGE
+    }
+}
+
 /// Largest page margin or paper side a document keeps, in twips (22 inches).
 pub const MAX_PAGE_MARGIN_TWIPS: u32 = 31_680;
 /// Least room the margins leave for the text on a page, in twips (10 mm, the limit of the reference editor's
@@ -150,6 +242,14 @@ pub struct RichSectionSetup {
     /// `None` inherits `frame.page_color`, `Some(None)` clears background on this section,
     /// `Some(Some(rgb))` sets an explicit section background color.
     pub background_color: Option<Option<u32>>,
+    /// Per-section paper source (DOCX `w:paperSrc`).
+    pub paper_source: Option<RichPaperSource>,
+    /// Per-section direction (DOCX `w:bidi`).
+    pub direction: Option<RichSectionDirection>,
+    /// Per-section character grid (DOCX `w:docGrid`).
+    pub doc_grid: Option<RichDocGrid>,
+    /// Per-section text direction (DOCX `w:textDirection`).
+    pub text_direction: Option<RichTextDirection>,
 }
 
 impl RichSectionSetup {
@@ -159,6 +259,10 @@ impl RichSectionSetup {
             && self.binding.is_none()
             && self.page_border.is_none()
             && self.background_color.is_none()
+            && self.paper_source.is_none()
+            && self.direction.is_none()
+            && self.doc_grid.is_none()
+            && self.text_direction.is_none()
     }
 
     /// Returns the setup when all provided fields satisfy the format bounds, or `None` otherwise.
@@ -192,6 +296,11 @@ impl RichSectionSetup {
                 return None;
             }
         }
+        if let Some(grid) = self.doc_grid {
+            if !grid.within_bounds() {
+                return None;
+            }
+        }
         if let (Some(p), Some(m)) = (self.paper, self.margins) {
             if !p.holds_bound(&m, self.binding.unwrap_or_default()) {
                 return None;
@@ -203,6 +312,10 @@ impl RichSectionSetup {
             binding: self.binding,
             page_border,
             background_color: self.background_color,
+            paper_source: self.paper_source,
+            direction: self.direction,
+            doc_grid: self.doc_grid,
+            text_direction: self.text_direction,
         })
     }
 }

@@ -43,7 +43,7 @@ async function openDoc(win, html = "<p>첫 문단</p><p>둘째 문단</p>", extr
 
 test("PD-1002 static contract: 3-tab tokens, guards, policy and weights pass with zero violations", () => {
   const tokens = readTokenMap(TOKENS);
-  assert.equal(tokenPx(tokens, "--page-setup-tabs-width"), 204);
+  assert.equal(tokenPx(tokens, "--page-setup-tabs-width"), 272);
   assert.equal(tokenPx(tokens, "--page-setup-tab-width"), 68);
   assert.equal(tokenPx(tokens, "--page-setup-col2-label-width"), 110);
   assert.equal(tokenPx(tokens, "--modal-doc-label-col-width"), 125);
@@ -74,11 +74,13 @@ test("PD-1002: 3-tab switching, conditional buttons, preview updates and 취소�
   assert.equal(dialog.dataset.psFlavor, "doc");
 
   const tabs = [...h.document.querySelectorAll("#doc-ps-tabs [data-ps-tab]")];
-  assert.deepEqual(tabs.map((t) => t.textContent.trim()), ["여백", "용지", "레이아웃"]);
+  assert.deepEqual(tabs.map((t) => t.textContent.trim()), ["여백", "용지", "레이아웃", "문자 수/줄 수"]);
   assert.equal(byId(h, "doc-ps-tab-margins").getAttribute("aria-selected"), "true");
   assert.equal(byId(h, "btn-doc-ps-view-options").hidden, true);
   assert.equal(byId(h, "btn-doc-ps-linenum").hidden, true);
   assert.equal(byId(h, "btn-doc-ps-border").hidden, true);
+  assert.equal(byId(h, "btn-doc-ps-gridlines").hidden, true);
+  assert.equal(byId(h, "btn-doc-ps-gridfont").hidden, true);
   assert.equal(byId(h, "btn-doc-ps-default").hidden, false);
   assert.deepEqual(
     [...dialog.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent.trim()),
@@ -91,6 +93,7 @@ test("PD-1002: 3-tab switching, conditional buttons, preview updates and 취소�
   assert.equal(byId(h, "btn-doc-ps-view-options").hidden, false);
   assert.equal(byId(h, "btn-doc-ps-linenum").hidden, true);
   assert.equal(byId(h, "btn-doc-ps-border").hidden, true);
+  assert.equal(byId(h, "btn-doc-ps-gridlines").hidden, true);
 
   // Layout tab shows 줄 번호(N)… then 테두리(B)…
   h.userClick(byId(h, "doc-ps-tab-layout"));
@@ -98,6 +101,17 @@ test("PD-1002: 3-tab switching, conditional buttons, preview updates and 취소�
   assert.equal(byId(h, "btn-doc-ps-view-options").hidden, true);
   assert.equal(byId(h, "btn-doc-ps-linenum").hidden, false);
   assert.equal(byId(h, "btn-doc-ps-border").hidden, false);
+  assert.equal(byId(h, "btn-doc-ps-gridlines").hidden, true);
+  assert.equal(byId(h, "btn-doc-ps-gridfont").hidden, true);
+
+  // Grid tab shows 눈금 그리기(W)… and 글꼴 설정(E)…
+  h.userClick(byId(h, "doc-ps-tab-grid"));
+  assert.equal(byId(h, "doc-ps-tab-grid").getAttribute("aria-selected"), "true");
+  assert.equal(byId(h, "btn-doc-ps-linenum").hidden, true);
+  assert.equal(byId(h, "btn-doc-ps-border").hidden, true);
+  assert.equal(byId(h, "btn-doc-ps-gridlines").hidden, false);
+  assert.equal(byId(h, "btn-doc-ps-gridfont").hidden, false);
+  h.userClick(byId(h, "doc-ps-tab-layout"));
   assert.deepEqual(
     [...byId(h, "doc-ps-valign").querySelectorAll("option")].map((o) => o.textContent),
     ["위쪽", "가운데", "양쪽", "아래쪽"],

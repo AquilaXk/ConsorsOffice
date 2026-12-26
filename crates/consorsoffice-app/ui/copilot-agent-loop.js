@@ -172,7 +172,7 @@
       try {
         const serializedBlocks = savePayload.collectDocBlocks(container);
         const pageFrame = savePayload.collectPageFrame?.(container);
-        const pageSetup = host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__?.payloadOf?.(container.dataset?.eoPage);
+        const pageSetup = host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__?.payloadOf?.(container.dataset?.eoPage, container.dataset?.eoWordMeta);
         const res = await ctx.invokeIpc("convert_document_format", JSON.stringify({
           action: "inspect",
           sourceFormat: "docx",

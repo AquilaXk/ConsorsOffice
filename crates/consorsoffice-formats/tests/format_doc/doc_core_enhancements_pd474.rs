@@ -127,6 +127,7 @@ fn per_section_paper_margins_and_borders_round_trip_in_docx_and_odt() {
                     binding: None,
                     page_border: Some(Some(border_sec0)),
                     background_color: None,
+                    ..RichSectionSetup::default()
                 },
                 RichSectionSetup {
                     paper: Some(landscape),
@@ -134,6 +135,7 @@ fn per_section_paper_margins_and_borders_round_trip_in_docx_and_odt() {
                     binding: None,
                     page_border: Some(Some(border_sec1)),
                     background_color: None,
+                    ..RichSectionSetup::default()
                 },
                 RichSectionSetup {
                     paper: Some(portrait),
@@ -141,6 +143,7 @@ fn per_section_paper_margins_and_borders_round_trip_in_docx_and_odt() {
                     binding: None,
                     page_border: Some(None),
                     background_color: None,
+                    ..RichSectionSetup::default()
                 },
             ],
             ..RichPageFrame::default()
@@ -416,6 +419,7 @@ fn section_0_override_only_and_docx_missing_sec0_paper_and_odt_first_para_master
                     binding: None,
                     page_border: Some(Some(border0)),
                     background_color: None,
+                    ..RichSectionSetup::default()
                 },
                 RichSectionSetup::default(),
             ],

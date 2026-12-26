@@ -52,6 +52,10 @@
   ];
   const DEFAULT_STORAGE_KEY = "consorsoffice.doc-page-setup-default";
   const VERTICAL_ALIGNS = ["top", "center", "both", "bottom"];
+  const GRID_TYPES = ["default", "lines", "linesAndChars", "snapToChars"];
+  const DIRECTIONS = ["ltr", "rtl"];
+  const TEXT_DIRECTIONS = ["horizontal", "vertical"];
+  const DEFAULT_GRID = { type: "default", charsPerLine: 35, linesPerPage: 25 };
   const MSG_NO_EDITOR = "열린 문서가 없습니다";
   const MSG_TOO_BIG = "용지 크기와 여백은 " + Math.floor((MAX_TWIPS / TWIPS_PER_MM) * 10) / 10 + "mm 이하여야 합니다.";
   const MSG_BINDING = "제본 설정이 올바르지 않습니다.";
@@ -228,14 +232,30 @@
     };
   }
 
-  // The save payload's `pageSetup` for a `data-eo-page` value, or nothing.
-  function payloadOf(text) {
+  // The frame-level flow fields of `eoWordMeta` that travel in `pageSetup` (PD-1041).
+  function payloadExtrasOf(meta) {
+    const out = {};
+    if (meta?.paperSource) out.paperSource = { first: meta.paperSource.first, other: meta.paperSource.other };
+    if (meta?.direction === "rtl") out.direction = "rtl";
+    if (meta?.docGrid) out.docGrid = { type: meta.docGrid.type, charsPerLine: meta.docGrid.charsPerLine, linesPerPage: meta.docGrid.linesPerPage };
+    if (meta?.textDirection === "vertical") out.textDirection = "vertical";
+    return out;
+  }
+
+  // The save payload's `pageSetup` for a `data-eo-page` value and its `eoWordMeta` flow fields, or nothing.
+  function payloadOf(text, wordMetaText) {
     const setup = parse(text);
-    if (!setup || violation(setup) !== null || setup.header > setup.top || setup.footer > setup.bottom) return {};
+    const meta = wordMetaText ? host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(wordMetaText) : null;
+    const extras = meta ? payloadExtrasOf(meta) : {};
+    const hasExtras = Object.keys(extras).length > 0;
+    if (!setup || violation(setup) !== null || setup.header > setup.top || setup.footer > setup.bottom) {
+      return hasExtras ? { pageSetup: extras } : {};
+    }
     const out = {
       pageSetup: {
         paper: { width: setup.width, height: setup.height },
         margins: { top: setup.top, bottom: setup.bottom, header: setup.header, footer: setup.footer, left: setup.left, right: setup.right },
+        ...extras,
       },
     };
     if (setup.gutter > 0 || setup.binding > 0) out.pageSetup.binding = { kind: BINDING_KINDS[setup.binding], gutter: setup.gutter };
@@ -429,6 +449,103 @@
       syncPaper();
     }
 
+    function dlg() {
+      return byId("doc-page-setup-dialog");
+    }
+
+    function radioValue(name, allowed, fallback) {
+      const inputs = Array.from(dlg()?.querySelectorAll?.(`input[name="${name}"]`) ?? []);
+      const input = inputs.find((el) => el.checked);
+      return input && allowed.includes(input.value) ? input.value : fallback;
+    }
+
+    function extraOf(meta, sec) {
+      const grid = sec?.docGrid || meta?.docGrid;
+      return {
+        paperSource: sec?.paperSource || meta?.paperSource || { first: 0, other: 0 },
+        direction: DIRECTIONS.includes(sec?.direction) ? sec.direction : meta?.direction === "rtl" ? "rtl" : "ltr",
+        docGrid: grid
+          ? { type: GRID_TYPES.includes(grid.type) ? grid.type : "default", charsPerLine: Number(grid.charsPerLine) || DEFAULT_GRID.charsPerLine, linesPerPage: Number(grid.linesPerPage) || DEFAULT_GRID.linesPerPage }
+          : { ...DEFAULT_GRID },
+        textDirection: TEXT_DIRECTIONS.includes(sec?.textDirection) ? sec.textDirection : meta?.textDirection === "vertical" ? "vertical" : "horizontal",
+      };
+    }
+
+    function readExtraFields() {
+      const first = Math.max(0, Math.min(65535, Number.parseInt(byId("doc-ps-source-first")?.value, 10) || 0));
+      const other = Math.max(0, Math.min(65535, Number.parseInt(byId("doc-ps-source-other")?.value, 10) || 0));
+      const rawDir = kit.val("doc-ps-direction");
+      const chars = Math.max(1, Math.min(45, Number.parseInt(byId("doc-ps-grid-chars")?.value, 10) || DEFAULT_GRID.charsPerLine));
+      const lines = Math.max(1, Math.min(50, Number.parseInt(byId("doc-ps-grid-lines")?.value, 10) || DEFAULT_GRID.linesPerPage));
+      return {
+        paperSource: { first, other },
+        direction: DIRECTIONS.includes(rawDir) ? rawDir : "ltr",
+        docGrid: { type: radioValue("doc-ps-grid-kind", GRID_TYPES, "default"), charsPerLine: chars, linesPerPage: lines },
+        textDirection: radioValue("doc-ps-text-direction", TEXT_DIRECTIONS, "horizontal"),
+      };
+    }
+
+    function ensureBinOption(id, value) {
+      const select = byId(id);
+      if (!select) return;
+      const options = Array.from(select.querySelectorAll?.("option") ?? select.options ?? []);
+      if (value > 0 && !options.some((o) => Number(o.value) === value)) {
+        const option = document.createElement("option");
+        option.value = String(value);
+        option.textContent = `용지함 ${value}`;
+        select.appendChild(option);
+      }
+      select.value = String(value);
+    }
+
+    function writeExtraFields(extra) {
+      ensureBinOption("doc-ps-source-first", Number(extra?.paperSource?.first) || 0);
+      ensureBinOption("doc-ps-source-other", Number(extra?.paperSource?.other) || 0);
+      kit.setSelect("doc-ps-direction", DIRECTIONS.includes(extra?.direction) ? extra.direction : "ltr");
+      const grid = extra?.docGrid || DEFAULT_GRID;
+      for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.checked = input.value === (GRID_TYPES.includes(grid.type) ? grid.type : "default");
+      for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) input.checked = input.value === (TEXT_DIRECTIONS.includes(extra?.textDirection) ? extra.textDirection : "horizontal");
+      kit.setVal("doc-ps-grid-chars", String(Number(grid.charsPerLine) || DEFAULT_GRID.charsPerLine));
+      kit.setVal("doc-ps-grid-lines", String(Number(grid.linesPerPage) || DEFAULT_GRID.linesPerPage));
+      syncGridFields();
+    }
+
+    function gridIntervals() {
+      const width = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.width)) || 0);
+      const height = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.height)) || 0);
+      const left = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.left)) || 0);
+      const right = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.right)) || 0);
+      const top = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.top)) || 0);
+      const bottom = mmToTwips(Number.parseFloat(kit.val(FIELD_IDS.bottom)) || 0);
+      const chars = Math.max(1, Number.parseInt(byId("doc-ps-grid-chars")?.value, 10) || DEFAULT_GRID.charsPerLine);
+      const lines = Math.max(1, Number.parseInt(byId("doc-ps-grid-lines")?.value, 10) || DEFAULT_GRID.linesPerPage);
+      const bodyW = Math.max(0, width - left - right);
+      const bodyH = Math.max(0, height - top - bottom);
+      return { charPt: bodyW / chars / 20, linePt: bodyH / lines / 20 };
+    }
+
+    function syncGridFields() {
+      const kind = radioValue("doc-ps-grid-kind", GRID_TYPES, "default");
+      const enabled = kind !== "default";
+      for (const id of ["doc-ps-grid-chars", "doc-ps-grid-lines"]) {
+        const input = byId(id);
+        if (input) input.disabled = !enabled;
+      }
+      const spacing = byId("doc-ps-grid-default-spacing");
+      if (spacing) spacing.disabled = true;
+      const { charPt, linePt } = gridIntervals();
+      const charInterval = byId("doc-ps-grid-char-interval");
+      const lineInterval = byId("doc-ps-grid-line-interval");
+      if (charInterval) {
+        charInterval.disabled = true;
+        charInterval.value = Number.isFinite(charPt) && charPt > 0 ? charPt.toFixed(1) : "";
+      }
+      if (lineInterval) {
+        lineInterval.disabled = true;
+        lineInterval.value = Number.isFinite(linePt) && linePt > 0 ? linePt.toFixed(2) : "";
+      }
+    }
+
     // The dialog of each flavor: DOC uses the reference 3-tab page setup (PD-1002: 여백/용지/레이아웃),
     // while HWP (편집 용지) and Pages (페이지 설정) show every section at once.
     function syncDialogLabels() {
@@ -463,6 +580,22 @@
       setTxt("doc-ps-page-layout-title", "페이지");
       setTxt("doc-ps-valign-label", "세로 맞춤(V):");
       setTxt("doc-ps-preview-title", "미리 보기");
+      setTxt("doc-ps-grid-title", "텍스트 방향");
+      setTxt("doc-ps-grid-direction-label", "방향:");
+      setTxt("doc-ps-grid-columns-label", "단 계수(C):");
+      setTxt("doc-ps-grid-rule-label", "눈금");
+      setTxt("doc-ps-grid-chars-title", "문자 수");
+      setTxt("doc-ps-grid-lines-title", "줄 수");
+      setTxt("doc-ps-grid-chars-label", "한 줄당(E):");
+      setTxt("doc-ps-grid-lines-label", "한 페이지당(B):");
+      setTxt("doc-ps-grid-char-interval-label", "간격(I):");
+      setTxt("doc-ps-grid-line-interval-label", "간격(T):");
+      setTxt("doc-ps-supply-title", "용지 공급");
+      setTxt("doc-ps-source-first-label", "첫 페이지(F):");
+      setTxt("doc-ps-source-other-label", "다른 페이지(O):");
+      setTxt("doc-ps-direction-label", "구역 방향(C):");
+      setTxt("doc-ps-grid-chars-range", "(1-45)");
+      setTxt("doc-ps-grid-lines-range", "(1-50)");
       show("doc-ps-binding-section", hwp);
       show("doc-ps-binding-title", hwp);
       show("doc-ps-binding-cards", hwp);
@@ -472,6 +605,8 @@
       show("doc-ps-facing-row", pages);
       for (const el of dialog?.querySelectorAll(".doc-ps-doc-only") ?? []) el.hidden = !doc;
       setTxt("doc-ps-layout-title", hwp || pages ? "머리말·꼬리말" : "머리글/바닥글");
+      const gridPane = dialog?.querySelector?.('[data-ps-pane="grid"]');
+      if (gridPane) gridPane.hidden = !doc;
       // DOC page setup uses the three reference tabs 여백, 용지, 레이아웃; other flavors show every section at once.
       show("doc-ps-tabs", doc);
       show("doc-ps-apply-row", doc);
@@ -482,19 +617,29 @@
     // One pane at a time under the tabs (`name` null: no tabs, every pane shows).
     function showPane(name) {
       const dialog = byId("doc-page-setup-dialog");
+      if (dialog) dialog.dataset.psActivePane = name || "";
       for (const tab of dialog?.querySelectorAll("[data-ps-tab]") ?? []) {
         const on = tab.dataset.psTab === name;
         tab.classList.toggle("active", on);
         tab.setAttribute("aria-selected", on ? "true" : "false");
         tab.tabIndex = on ? 0 : -1;
       }
-      for (const pane of dialog?.querySelectorAll("[data-ps-pane]") ?? []) pane.hidden = name !== null && pane.dataset.psPane !== name;
+      for (const pane of dialog?.querySelectorAll("[data-ps-pane]") ?? []) {
+        pane.hidden = name === null
+          ? pane.dataset.psPane === "grid" && dialog?.dataset.psFlavor !== "doc"
+          : pane.dataset.psPane !== name;
+      }
       const viewOptions = byId("btn-doc-ps-view-options");
       if (viewOptions) viewOptions.hidden = name !== "paper";
       const lineNum = byId("btn-doc-ps-linenum");
       if (lineNum) lineNum.hidden = name !== "layout";
       const border = byId("btn-doc-ps-border");
       if (border) border.hidden = name !== "layout";
+      const gridlines = byId("btn-doc-ps-gridlines");
+      if (gridlines) gridlines.hidden = name !== "grid";
+      const gridfont = byId("btn-doc-ps-gridfont");
+      if (gridfont) gridfont.hidden = name !== "grid";
+      if (name === "grid") syncGridFields();
     }
 
     // 여러 페이지 > 책 접기 turns the page to landscape, as the Word program does (two pages of the booklet on one sheet).
@@ -550,14 +695,20 @@
       const docMeta = host.__CONSORSOFFICE_SAVE_DOC_META__;
       activeSectionIndex = docMeta?.sectionIndexOfCaret?.(editor) ?? 0;
       const meta = docMeta?.readWordMeta?.(editor.dataset.eoWordMeta);
+      const secEntry = meta?.sectionSetups?.[activeSectionIndex];
       const hasSectionOverride = Boolean(
-        meta?.sectionSetups?.[activeSectionIndex]?.paper
-        || meta?.sectionSetups?.[activeSectionIndex]?.margins
-        || meta?.sectionSetups?.[activeSectionIndex]?.binding,
+        secEntry?.paper
+        || secEntry?.margins
+        || secEntry?.binding
+        || secEntry?.paperSource
+        || secEntry?.direction
+        || secEntry?.docGrid
+        || secEntry?.textDirection,
       );
       kit.setSelect("doc-ps-apply-to", !isHwp() && !isPages() && (activeSectionIndex > 0 || hasSectionOverride) ? "section" : "whole");
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
+      if (!isHwp() && !isPages()) writeExtraFields(extraOf(meta, secEntry));
       if (!isHwp() && !isPages()) {
         const stored = !editor.dataset.eoPage ? loadStoredDocDefault(env) : null;
         byId("doc-ps-even-odd").checked = editor.dataset.eoEvenOdd !== undefined
@@ -610,6 +761,7 @@
         return false;
       }
       const scope = !isHwp() && !pages && kit.val("doc-ps-apply-to") === "section" ? "section" : "whole";
+      const extra = !isHwp() && !pages ? readExtraFields() : null;
       kit.closeDialog("doc-page-setup-dialog");
       const run = () => {
         let extraChanged = false;
@@ -680,7 +832,12 @@
             ...setups[activeSectionIndex],
             paper: { width: setup.width, height: setup.height },
             margins: { top: setup.top, bottom: setup.bottom, header: setup.header, footer: setup.footer, left: setup.left, right: setup.right },
+            direction: extra.direction,
+            docGrid: { ...extra.docGrid },
+            textDirection: extra.textDirection,
           };
+          if (extra.paperSource.first > 0 || extra.paperSource.other > 0) entry.paperSource = { ...extra.paperSource };
+          else delete entry.paperSource;
           if ((setup.gutter ?? 0) > 0 || (setup.binding ?? 0) > 0) {
             entry.binding = { kind: BINDING_KINDS[setup.binding] || "single", gutter: setup.gutter ?? 0 };
           } else if (baseBound || setups.some((s, k) => k !== activeSectionIndex && s.binding && (s.binding.kind !== "single" || s.binding.gutter > 0))) {
@@ -693,8 +850,19 @@
           const packed = docMeta.packWordMeta(meta);
           if (packed) editor.dataset.eoWordMeta = packed;
           else delete editor.dataset.eoWordMeta;
+          host.__CONSORSOFFICE_DOC_WORD_LAYOUT__?.syncPageExtras?.(editor, meta);
           if (activeSectionIndex === 0) applyToEditor(editor, setup);
           return { changed: true };
+        }
+        if (extra) {
+          if (extra.paperSource.first > 0 || extra.paperSource.other > 0) meta.paperSource = { ...extra.paperSource };
+          else delete meta.paperSource;
+          if (extra.direction === "rtl") meta.direction = "rtl";
+          else delete meta.direction;
+          if (extra.docGrid.type !== "default") meta.docGrid = { ...extra.docGrid };
+          else delete meta.docGrid;
+          if (extra.textDirection === "vertical") meta.textDirection = "vertical";
+          else delete meta.textDirection;
         }
         let metaChanged = false;
         if (docMeta && Array.isArray(meta.sectionSetups)) {
@@ -703,9 +871,15 @@
             delete next.paper;
             delete next.margins;
             delete next.binding;
+            delete next.paperSource;
+            delete next.direction;
+            delete next.docGrid;
+            delete next.textDirection;
             return next;
           });
           if (!meta.sectionSetups.some((s) => Object.keys(s).length > 0)) delete meta.sectionSetups;
+        }
+        if (docMeta && (extra || Array.isArray(meta.sectionSetups) || editor.dataset.eoWordMeta)) {
           const packed = docMeta.packWordMeta(meta);
           if (packed !== beforeMeta) {
             if (packed) editor.dataset.eoWordMeta = packed;
@@ -713,6 +887,7 @@
             metaChanged = true;
           }
         }
+        host.__CONSORSOFFICE_DOC_WORD_LAYOUT__?.syncPageExtras?.(editor, meta);
         if (encode(setup) === editor.dataset.eoPage && !metaChanged && !extraChanged) return { changed: false };
         applyToEditor(editor, setup);
         return { changed: true };
@@ -835,6 +1010,21 @@
           kit.closeDialog("doc-page-setup-dialog");
           document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="layout-linenumbers"]')?.click();
         });
+        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.addEventListener("change", syncGridFields);
+        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) input.addEventListener("change", syncGridFields);
+        for (const id of ["doc-ps-grid-chars", "doc-ps-grid-lines"]) byId(id)?.addEventListener("input", syncGridFields);
+        byId("btn-doc-ps-gridlines")?.addEventListener("click", () => {
+          const editor = byId("doc-editor");
+          if (!editor) return;
+          if (editor.dataset.eoDocGridLines === "true") delete editor.dataset.eoDocGridLines;
+          else editor.dataset.eoDocGridLines = "true";
+          host.__CONSORSOFFICE_DOC_PAGES__?.schedule?.();
+          kit.note("doc-page-setup-status", editor.dataset.eoDocGridLines === "true" ? "눈금 표시" : "눈금 숨김");
+        });
+        byId("btn-doc-ps-gridfont")?.addEventListener("click", () => {
+          kit.closeDialog("doc-page-setup-dialog");
+          document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="font-dialog"]')?.click();
+        });
         // A field cannot go below zero or past the engine's bound (the reference clamps the minimum on `change`).
         const max = round1(MAX_TWIPS / TWIPS_PER_MM);
         for (const id of Object.values(FIELD_IDS)) {
@@ -843,6 +1033,7 @@
           input?.addEventListener("change", () => {
             const value = Number.parseFloat(input.value);
             if (Number.isFinite(value)) input.value = String(Math.min(max, Math.max(0, value)));
+            syncGridFields();
           });
         }
       };
@@ -854,6 +1045,6 @@
     return { open, apply, bind, current, turn, nextMargins };
   }
 
-  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, applyToEditor };
+  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, GRID_TYPES, DIRECTIONS, TEXT_DIRECTIONS, DEFAULT_GRID, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, payloadExtrasOf, applyToEditor };
   host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__ = createDocPageSetup;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

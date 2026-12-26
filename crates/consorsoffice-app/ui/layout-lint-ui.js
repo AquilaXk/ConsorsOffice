@@ -51,7 +51,7 @@
         if (!editor || !savePayload?.collectDocBlocks) return [];
         const blocks = savePayload.collectDocBlocks(editor);
         const pageFrame = savePayload.collectPageFrame?.(editor);
-        const pageSetup = host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__?.payloadOf?.(editor.dataset?.eoPage);
+        const pageSetup = host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__?.payloadOf?.(editor.dataset?.eoPage, editor.dataset?.eoWordMeta);
         const res = await invoke("convert_document_format", JSON.stringify({
           action: "inspect",
           sourceFormat: "docx",

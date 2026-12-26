@@ -7,7 +7,7 @@ use crate::rich_document::{safe_link_target, RichLineSpacing, MAX_PARA_SPACING_T
 use crate::rich_notes::RichNoteKind;
 use crate::rich_read_images::{DocxMedia, DocxRelationships};
 use crate::rich_read_numbering::{read_numbering, Numbering};
-use crate::rich_read_page_setup::{binding_of, fitting_setup};
+use crate::rich_read_page_setup::{binding_of, derive_doc_grid, fitting_setup};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
     ConsorsOfficeError, RichDocument, RichRun, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy,
@@ -254,6 +254,11 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
     }
     page_frame.line_numbers = walker.line_numbers;
     page_frame.page_start = walker.page_start;
+    page_frame.paper_source = walker.first_paper_source;
+    page_frame.direction = walker.first_direction;
+    page_frame.doc_grid =
+        derive_doc_grid(walker.first_doc_grid, page_frame.paper, page_frame.margins);
+    page_frame.text_direction = walker.first_text_direction;
     let look = walker
         .page_look
         .finish_look(&mut page_frame, settings.display_background, &media);
@@ -262,18 +267,18 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
     if section_count > 1 {
         let mut setups = Vec::with_capacity(section_count);
         for idx in 0..section_count {
-            let (raw_m, raw_p, raw_g) = walker
+            let raw = walker
                 .section_raw_setups
                 .get(idx)
                 .copied()
-                .unwrap_or((None, None, 0));
+                .unwrap_or_default();
             let b = binding_of(
-                raw_g,
+                raw.gutter,
                 settings.mirror_margins,
                 settings.gutter_at_top,
                 settings.book_fold,
             );
-            let (m, p) = fitting_setup(raw_m, raw_p, b);
+            let (m, p) = fitting_setup(raw.margins, raw.paper, b);
             let border = section_borders.get(idx).cloned().flatten();
             setups.push(crate::RichSectionSetup {
                 paper: p,
@@ -281,6 +286,10 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
                 binding: m.map(|_| b),
                 page_border: Some(border),
                 background_color: None,
+                paper_source: Some(raw.paper_source),
+                direction: Some(raw.direction),
+                doc_grid: Some(derive_doc_grid(raw.doc_grid, p, m)),
+                text_direction: Some(raw.text_direction),
             });
         }
         let s0 = &setups[0];
@@ -289,12 +298,20 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
                 || s.margins != s0.margins
                 || s.binding != s0.binding
                 || s.page_border != s0.page_border
+                || s.paper_source != s0.paper_source
+                || s.direction != s0.direction
+                || s.doc_grid != s0.doc_grid
+                || s.text_direction != s0.text_direction
         });
         if differs {
             page_frame.paper = s0.paper;
             page_frame.margins = s0.margins;
             page_frame.binding = s0.binding.unwrap_or_default();
             page_frame.page_border = s0.page_border.clone().flatten();
+            page_frame.paper_source = s0.paper_source.unwrap_or_default();
+            page_frame.direction = s0.direction.unwrap_or_default();
+            page_frame.doc_grid = s0.doc_grid.unwrap_or_default();
+            page_frame.text_direction = s0.text_direction.unwrap_or_default();
             page_frame.section_setups = setups;
         }
     }

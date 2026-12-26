@@ -346,7 +346,7 @@ test("C11/C12/C23: dialog tabs, footer hierarchy, merged fill pane, page setup t
   const dd = docH.document;
   docH.userClick(studioItem(dd, "layout-paper"));
   await flushAsyncTurns(4);
-  assert.deepEqual([...dd.querySelectorAll("#doc-ps-tabs [data-ps-tab]")].map((t) => t.textContent), ["여백", "용지", "레이아웃"]);
+  assert.deepEqual([...dd.querySelectorAll("#doc-ps-tabs [data-ps-tab]")].map((t) => t.textContent), ["여백", "용지", "레이아웃", "문자 수/줄 수"]);
   assert.equal(dd.getElementById("doc-ps-preview-section").hidden, false, "DOC page setup has the shared paper preview");
   const docFooter = [...dd.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn")].map((b) => b.textContent.trim());
   assert.deepEqual(docFooter, ["기본값으로 설정(D)", "취소", "확인"]);

@@ -98,14 +98,14 @@ test("the Hangul window keeps its own status line and the shared statistics dial
 
 // ---- 페이지 설정: the tabs 여백, 용지, 레이아웃 and 여러 페이지 > 책 접기
 
-test("페이지 설정 has the tabs 여백, 용지 and 레이아웃, and each tab shows its own sections", async () => {
+test("페이지 설정 has the tabs 여백, 용지, 레이아웃 and 문자 수/줄 수, and each tab shows its own sections", async () => {
   const h = await openDoc("<p>가</p>");
   const { document } = h;
   const byId = (id) => document.getElementById(id);
   h.userClick(studioItem(document, "layout-paper"));
   await flushAsyncTurns(4);
   assert.equal(byId("doc-ps-tabs").hidden, false);
-  assert.deepEqual(Array.from(document.querySelectorAll("#doc-ps-tabs [data-ps-tab]"), (el) => el.textContent), ["여백", "용지", "레이아웃"]);
+  assert.deepEqual(Array.from(document.querySelectorAll("#doc-ps-tabs [data-ps-tab]"), (el) => el.textContent), ["여백", "용지", "레이아웃", "문자 수/줄 수"]);
   const visible = () => Array.from(document.querySelectorAll("#doc-page-setup-dialog [data-ps-pane]")).filter((el) => !el.hidden).map((el) => el.dataset.psPane);
   assert.deepEqual(visible(), ["margins"], "the margins tab opens first");
   h.userClick(byId("doc-ps-tab-paper"));
@@ -115,6 +115,9 @@ test("페이지 설정 has the tabs 여백, 용지 and 레이아웃, and each ta
   assert.deepEqual(visible(), ["layout"]);
   assert.equal(byId("doc-ps-tab-layout").getAttribute("aria-selected"), "true");
   assert.equal(byId("doc-ps-layout-title").textContent, "머리글/바닥글");
+  h.userClick(byId("doc-ps-tab-grid"));
+  assert.deepEqual(visible(), ["grid"]);
+  assert.equal(byId("doc-ps-tab-grid").getAttribute("aria-selected"), "true");
   h.userClick(byId("doc-ps-tab-margins"));
   assert.equal(byId("doc-ps-tab-margins").getAttribute("aria-selected"), "true");
   assert.deepEqual(visible(), ["margins"]);

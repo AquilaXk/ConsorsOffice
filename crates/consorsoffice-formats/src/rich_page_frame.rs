@@ -6,8 +6,9 @@ use std::fmt::Write;
 
 use crate::rich_defaults::RichDefaults;
 use crate::rich_document::{
-    RichAlignment, RichBinding, RichBindingKind, RichColumns, RichField, RichPageMargins,
-    RichPaper, RichParagraph,
+    RichAlignment, RichBinding, RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind,
+    RichField, RichPageMargins, RichPaper, RichPaperSource, RichParagraph, RichSectionDirection,
+    RichTextDirection,
 };
 use crate::rich_run_writers::docx_run_properties;
 use crate::rich_word_blocks::{RichColumnLook, RichColumnSpec, RichNarrowColumn, MAX_COLUMN_TWIPS};
@@ -109,6 +110,85 @@ pub(crate) fn docx_page_margins(margins: Option<&RichPageMargins>, binding: Rich
     format!(
         "<w:pgMar w:top=\"{}\" w:right=\"{}\" w:bottom=\"{}\" w:left=\"{}\" w:header=\"{}\" w:footer=\"{}\" w:gutter=\"{}\"/>",
         m.top, m.right, m.bottom, m.left, m.header, m.footer, binding.gutter
+    )
+}
+
+/// `w:paperSrc` for the section properties, empty when both trays are the printer default.
+pub(crate) fn docx_paper_source_xml(source: RichPaperSource) -> String {
+    if source.is_default() {
+        String::new()
+    } else {
+        format!(
+            "<w:paperSrc w:first=\"{}\" w:other=\"{}\"/>",
+            source.first, source.other
+        )
+    }
+}
+
+/// `w:bidi` for a right-to-left section, empty for left-to-right.
+pub(crate) fn docx_direction_xml(direction: RichSectionDirection) -> String {
+    match direction {
+        RichSectionDirection::RightToLeft => "<w:bidi/>".to_string(),
+        RichSectionDirection::LeftToRight => String::new(),
+    }
+}
+
+/// `w:textDirection` for a vertical section, empty for horizontal.
+pub(crate) fn docx_text_direction_xml(direction: RichTextDirection) -> String {
+    match direction {
+        RichTextDirection::Vertical => "<w:textDirection w:val=\"tbRl\"/>".to_string(),
+        RichTextDirection::Horizontal => String::new(),
+    }
+}
+
+/// `w:docGrid` for the section properties; empty when the section uses no character grid.
+pub(crate) fn docx_doc_grid_xml(
+    grid: RichDocGrid,
+    paper: Option<&RichPaper>,
+    margins: Option<&RichPageMargins>,
+) -> String {
+    if grid.kind == RichDocGridKind::Default {
+        return String::new();
+    }
+    let mut pitch = u32::from(grid.line_pitch);
+    if grid.lines_per_page > 0 {
+        if let (Some(p), Some(m)) = (paper, margins) {
+            let body = p.height.saturating_sub(m.top).saturating_sub(m.bottom);
+            if body > 0 {
+                pitch = body / u32::from(grid.lines_per_page);
+            }
+        }
+    }
+    if pitch == 0 {
+        pitch = 312;
+    }
+    let char_space = if grid.char_space != 0 {
+        format!(" w:charSpace=\"{}\"", grid.char_space)
+    } else {
+        String::new()
+    };
+    format!(
+        "<w:docGrid w:type=\"{}\" w:linePitch=\"{}\"{char_space}/>",
+        grid.kind.wire_name(),
+        pitch.min(u32::from(u16::MAX))
+    )
+}
+
+/// The flow properties of a section (`w:paperSrc`, `w:bidi`, `w:docGrid`, `w:textDirection`).
+pub(crate) fn docx_section_flow_xml(
+    source: RichPaperSource,
+    direction: RichSectionDirection,
+    grid: RichDocGrid,
+    text_direction: RichTextDirection,
+    paper: Option<&RichPaper>,
+    margins: Option<&RichPageMargins>,
+) -> String {
+    format!(
+        "{}{}{}{}",
+        docx_paper_source_xml(source),
+        docx_direction_xml(direction),
+        docx_doc_grid_xml(grid, paper, margins),
+        docx_text_direction_xml(text_direction)
     )
 }
 

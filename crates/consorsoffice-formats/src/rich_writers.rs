@@ -28,7 +28,8 @@ use crate::rich_list_writers::{
 pub(crate) use crate::rich_markdown_writer::render_markdown_rich;
 use crate::rich_page_frame::{
     docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_page_number_start_xml,
-    docx_paper, docx_settings, page_text_width_twips, DocxFrameRefs, DOCX_SETTINGS_PART,
+    docx_paper, docx_section_flow_xml, docx_settings, page_text_width_twips, DocxFrameRefs,
+    DOCX_SETTINGS_PART,
 };
 use crate::rich_page_look::{docx_body_open, docx_section_margins_and_border};
 pub(crate) use crate::rich_plain_pdf::{render_plain_text, serialize_pdf_rich};
@@ -439,6 +440,16 @@ fn finish_docx_package(
         doc.page_frame.effective_section(cur_section_idx);
     let pg_sz = docx_paper(last_paper.as_ref());
     let pg_mar = docx_section_margins_and_border(last_margins.as_ref(), last_binding, last_border);
+    let (last_source, last_direction, last_grid, last_text_direction) =
+        doc.page_frame.effective_section_flow(cur_section_idx);
+    let last_flow_xml = docx_section_flow_xml(
+        last_source,
+        last_direction,
+        last_grid,
+        last_text_direction,
+        last_paper.as_ref(),
+        last_margins.as_ref(),
+    );
     let last_cols_xml = docx_cols_xml(
         last_cols.0,
         last_cols.1,
@@ -455,7 +466,7 @@ fn finish_docx_package(
         format!("<w:type w:val=\"{}\"/>", k.wire_name())
     });
     body.push_str(&format!(
-        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
+        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{last_flow_xml}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
     ));
     body.push_str("</w:body></w:document>");
 
@@ -656,6 +667,16 @@ pub(crate) fn docx_rich_entries(
                 let inline_sect = section_end_cols[index].as_ref().map(|(cols, look, specs)| {
                     let (sec_paper, sec_margins, _, _) =
                         doc.page_frame.effective_section(cur_section_idx);
+                    let (sec_source, sec_direction, sec_grid, sec_text_direction) =
+                        doc.page_frame.effective_section_flow(cur_section_idx);
+                    let flow_xml = docx_section_flow_xml(
+                        sec_source,
+                        sec_direction,
+                        sec_grid,
+                        sec_text_direction,
+                        sec_paper.as_ref(),
+                        sec_margins.as_ref(),
+                    );
                     let (pg_sz, pg_mar) = section_page_xml(cur_section_idx);
                     let cols_xml = docx_cols_xml(
                         *cols,
@@ -683,7 +704,7 @@ pub(crate) fn docx_rich_entries(
                         None => Some("continuous"),
                     };
                     let type_xml = kind.map_or(String::new(), |k| format!("<w:type w:val=\"{k}\"/>"));
-                    format!("<w:sectPr>{refs}{type_xml}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{cols_xml}{title_pg}</w:sectPr>")
+                    format!("<w:sectPr>{refs}{type_xml}{pg_sz}{pg_mar}{flow_xml}{line_numbers_xml}{pg_num_xml}{cols_xml}{title_pg}</w:sectPr>")
                 });
                 push_docx_paragraph(
                     &mut body,

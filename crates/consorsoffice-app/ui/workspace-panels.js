@@ -29,6 +29,12 @@
         eoWordMeta: "",
         eoWatermarkText: "",
         eoDocFlavor: "",
+        eoSectionDirection: "",
+        eoTextDirection: "",
+        eoDocGridKind: "",
+        eoDocGridChars: "",
+        eoDocGridLinesPerPage: "",
+        eoDocGridLines: "",
         styleRole: "",
         showCtrlMarks: "",
         showParaMarks: "true",
@@ -55,6 +61,12 @@
       eoWordMeta: editor.dataset.eoWordMeta || "",
       eoWatermarkText: editor.dataset.eoWatermarkText || "",
       eoDocFlavor: editor.dataset.eoDocFlavor || "",
+      eoSectionDirection: editor.dataset.eoSectionDirection || "",
+      eoTextDirection: editor.dataset.eoTextDirection || "",
+      eoDocGridKind: editor.dataset.eoDocGridKind || "",
+      eoDocGridChars: editor.dataset.eoDocGridChars || "",
+      eoDocGridLinesPerPage: editor.dataset.eoDocGridLinesPerPage || "",
+      eoDocGridLines: editor.dataset.eoDocGridLines || "",
       styleRole: editor.dataset.styleRole || "",
       showCtrlMarks: editor.dataset.showCtrlMarks || "",
       showParaMarks: editor.dataset.showParaMarks || "",
@@ -73,7 +85,7 @@
     editor.style.fontSize = ls.fontSize || "";
     editor.style.lineHeight = ls.lineHeight || "";
     editor.style.textAlign = ls.textAlign || "";
-    ["paperSize", "eoPage", "eoFirstPage", "eoEvenOdd", "eoVerticalAlign", "eoSuppressEndnotes", "eoTrackChanges", "eoDefaults", "eoWordMeta", "eoWatermarkText", "eoDocFlavor", "styleRole", "showCtrlMarks", "showParaMarks"].forEach((k) => {
+    ["paperSize", "eoPage", "eoFirstPage", "eoEvenOdd", "eoVerticalAlign", "eoSuppressEndnotes", "eoTrackChanges", "eoDefaults", "eoWordMeta", "eoWatermarkText", "eoDocFlavor", "eoSectionDirection", "eoTextDirection", "eoDocGridKind", "eoDocGridChars", "eoDocGridLinesPerPage", "eoDocGridLines", "styleRole", "showCtrlMarks", "showParaMarks"].forEach((k) => {
       if (ls[k]) {
         editor.dataset[k] = ls[k];
       } else {
@@ -86,6 +98,7 @@
     host.__CONSORSOFFICE_DOC_PAGE_LOOK__?.syncColor(editor);
     host.__CONSORSOFFICE_DOC_LINE_SPACING__?.syncMetricVar?.(editor);
     const wm = host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor.dataset.eoWordMeta);
+    host.__CONSORSOFFICE_DOC_WORD_LAYOUT__?.syncPageExtras?.(editor, wm);
     if (wm?.docTheme) host.__CONSORSOFFICE_DOC_DESIGN__?.applyThemeVisualToEditor?.(editor, wm.docTheme);
     host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(editor.ownerDocument || host.document, editor, wm?.docProtection || null);
     host.__CONSORSOFFICE_DOC_PAGE_FRAME__?.sync?.();

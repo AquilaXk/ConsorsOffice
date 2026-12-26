@@ -412,6 +412,7 @@ fn layout_to_section_setup(
             binding,
             page_border: Some(border),
             background_color: Some(page_color),
+            ..RichSectionSetup::default()
         },
         columns,
         page_color,
@@ -665,6 +666,7 @@ fn apply_odt_section_master_pages(
         binding: (frame.binding != RichBinding::default()).then_some(frame.binding),
         page_border: Some(frame.page_border.clone()),
         background_color: Some(frame.page_color),
+        ..RichSectionSetup::default()
     });
     let mut offset = 0usize;
     for (orig_pos, setup) in valid {

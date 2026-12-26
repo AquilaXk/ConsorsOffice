@@ -5433,6 +5433,7 @@
           <button type="button" class="dialog-tab active" role="tab" id="doc-ps-tab-margins" aria-selected="true" data-ps-tab="margins">여백</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-ps-tab-paper" aria-selected="false" tabindex="-1" data-ps-tab="paper">용지</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-ps-tab-layout" aria-selected="false" tabindex="-1" data-ps-tab="layout">레이아웃</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-ps-tab-grid" aria-selected="false" tabindex="-1" data-ps-tab="grid">문자 수/줄 수</button>
         </div>
         <div class="dialog-body">
           <div class="dialog-section" data-ps-pane="margins">
@@ -5474,11 +5475,24 @@
             <div class="dialog-row" id="doc-ps-paper-row"><select id="doc-ps-paper" class="sb-combo dialog-select" aria-label="용지 크기"><option value="A4">A4</option><option value="A3">A3</option><option value="B4">B4</option><option value="B5">B5</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="custom">사용자 정의</option></select></div>
             <div class="dialog-row" id="doc-ps-width-row"><label id="doc-ps-width-label" class="dialog-label" for="doc-ps-width">폭</label><input id="doc-ps-width" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
             <div class="dialog-row" id="doc-ps-height-row"><label id="doc-ps-height-label" class="dialog-label" for="doc-ps-height">길이</label><input id="doc-ps-height" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
+            <div id="doc-ps-supply-section" class="dialog-section doc-ps-doc-only" hidden>
+              <div id="doc-ps-supply-title" class="dialog-section-title">용지 공급</div>
+              <span class="doc-ps-rule" id="doc-ps-rule-supply" aria-hidden="true"></span>
+              <div id="doc-ps-source-first-row" class="doc-ps-source-row">
+                <label id="doc-ps-source-first-label" class="dialog-label" for="doc-ps-source-first">첫 페이지(F):</label>
+                <select id="doc-ps-source-first" class="doc-ps-source-list" size="2" aria-label="첫 페이지 용지 공급"><option value="0">기본 용지함</option></select>
+              </div>
+              <div id="doc-ps-source-other-row" class="doc-ps-source-row">
+                <label id="doc-ps-source-other-label" class="dialog-label" for="doc-ps-source-other">다른 페이지(O):</label>
+                <select id="doc-ps-source-other" class="doc-ps-source-list" size="2" aria-label="다른 페이지 용지 공급"><option value="0">기본 용지함</option></select>
+              </div>
+            </div>
             <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-paper" aria-hidden="true" hidden></span>
           </div>
           <div class="dialog-section" data-ps-pane="layout">
             <div id="doc-ps-section-title" class="dialog-section-title doc-ps-doc-only" hidden>구역</div>
             <div id="doc-ps-section-start-row" class="dialog-row doc-ps-doc-only" hidden><label id="doc-ps-section-start-label" class="dialog-label" for="doc-ps-section-start">구역 시작(R):</label><select id="doc-ps-section-start" class="sb-combo dialog-select"><option value="nextPage">새 페이지부터</option><option value="continuous">계속</option><option value="evenPage">짝수 페이지부터</option><option value="oddPage">홀수 페이지부터</option></select></div>
+            <div id="doc-ps-direction-row" class="dialog-row doc-ps-doc-only" hidden><label id="doc-ps-direction-label" class="dialog-label" for="doc-ps-direction">구역 방향(C):</label><select id="doc-ps-direction" class="sb-combo dialog-select"><option value="ltr">왼쪽에서 오른쪽</option><option value="rtl">오른쪽에서 왼쪽</option></select></div>
             <label id="doc-ps-suppress-endnotes-label" class="dialog-checkbox doc-ps-doc-only doc-ps-layout-check" hidden><input id="doc-ps-suppress-endnotes" type="checkbox" />미주 인쇄 안 함(U)</label>
             <div id="doc-ps-layout-title" class="dialog-section-title">머리글/바닥글</div>
             <label id="doc-ps-even-odd-label" class="dialog-checkbox doc-ps-doc-only doc-ps-layout-check" hidden><input id="doc-ps-even-odd" type="checkbox" />짝수와 홀수 페이지를 다르게 지정(O)</label>
@@ -5494,6 +5508,45 @@
             <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-layout" aria-hidden="true" hidden></span>
             <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-page-layout" aria-hidden="true" hidden></span>
           </div>
+          <div class="dialog-section" data-ps-pane="grid" hidden>
+            <div id="doc-ps-grid-title" class="dialog-section-title doc-ps-doc-only" hidden>텍스트 방향</div>
+            <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-grid-direction" aria-hidden="true" hidden></span>
+            <label id="doc-ps-grid-direction-label" class="dialog-label doc-ps-doc-only" hidden>방향:</label>
+            <div id="doc-ps-grid-direction-radios" class="doc-ps-radio-group doc-ps-doc-only" hidden>
+              <label class="dialog-checkbox doc-ps-radio"><input type="radio" name="doc-ps-text-direction" value="horizontal" />가로(Z)</label>
+              <label class="dialog-checkbox doc-ps-radio"><input type="radio" name="doc-ps-text-direction" value="vertical" />세로(V)</label>
+            </div>
+            <div id="doc-ps-grid-columns-row" class="dialog-row doc-ps-doc-only" hidden>
+              <label id="doc-ps-grid-columns-label" class="dialog-label" for="doc-ps-grid-columns">단 계수(C):</label>
+              <input id="doc-ps-grid-columns" class="dialog-input doc-ps-unitless" type="number" min="1" max="4" step="1" value="1" disabled />
+            </div>
+            <div id="doc-ps-grid-rule-label" class="doc-ps-sub-label doc-ps-doc-only" hidden>눈금</div>
+            <div id="doc-ps-grid-kind-group" class="doc-ps-doc-only" hidden>
+              <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-left1"><input type="radio" name="doc-ps-grid-kind" value="default" />기본 문자 수와 줄 수 사용(눈금 사용 안 함)(N)</label>
+              <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-left2"><input type="radio" name="doc-ps-grid-kind" value="lines" />줄 눈금만 지정(O)</label>
+              <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-right1"><input type="radio" name="doc-ps-grid-kind" value="linesAndChars" />줄 및 문자 눈금 지정(H)</label>
+              <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-right2"><input type="radio" name="doc-ps-grid-kind" value="snapToChars" />문자 눈금에 텍스트 맞춤(X)</label>
+            </div>
+            <div id="doc-ps-grid-chars-title" class="doc-ps-sub-label doc-ps-doc-only" hidden>문자 수</div>
+            <div id="doc-ps-grid-chars-row" class="dialog-row doc-ps-doc-only" hidden>
+              <label id="doc-ps-grid-chars-label" class="dialog-label" for="doc-ps-grid-chars">한 줄당(E):</label>
+              <input id="doc-ps-grid-chars" class="dialog-input doc-ps-unitless" type="number" min="1" max="45" step="1" value="35" />
+              <span id="doc-ps-grid-chars-range" class="doc-ps-range">(1-45)</span>
+              <label id="doc-ps-grid-char-interval-label" class="dialog-label" for="doc-ps-grid-char-interval">간격(I):</label>
+              <input id="doc-ps-grid-char-interval" class="dialog-input" type="number" step="0.1" value="12.9" disabled />
+              <span class="dialog-unit doc-ps-grid-char-unit">pt</span>
+            </div>
+            <label id="doc-ps-grid-default-spacing-label" class="dialog-checkbox doc-ps-grid-spacing doc-ps-doc-only" hidden><input id="doc-ps-grid-default-spacing" type="checkbox" checked disabled />기본 간격 사용(A)</label>
+            <div id="doc-ps-grid-lines-title" class="doc-ps-sub-label doc-ps-doc-only" hidden>줄 수</div>
+            <div id="doc-ps-grid-lines-row" class="dialog-row doc-ps-doc-only" hidden>
+              <label id="doc-ps-grid-lines-label" class="dialog-label" for="doc-ps-grid-lines">한 페이지당(B):</label>
+              <input id="doc-ps-grid-lines" class="dialog-input doc-ps-unitless" type="number" min="1" max="50" step="1" value="25" />
+              <span id="doc-ps-grid-lines-range" class="doc-ps-range">(1-50)</span>
+              <label id="doc-ps-grid-line-interval-label" class="dialog-label" for="doc-ps-grid-line-interval">간격(T):</label>
+              <input id="doc-ps-grid-line-interval" class="dialog-input" type="number" step="0.01" value="27.35" disabled />
+              <span class="dialog-unit doc-ps-grid-line-unit">pt</span>
+            </div>
+          </div>
           <div class="dialog-section" id="doc-ps-preview-section" hidden>
             <div id="doc-ps-preview-title" class="dialog-section-title">미리 보기</div>
             <div class="doc-ps-preview" aria-hidden="true">
@@ -5507,6 +5560,8 @@
             <button id="btn-doc-ps-view-options" type="button" class="dialog-btn" hidden>인쇄 옵션(T)…</button>
             <button id="btn-doc-ps-linenum" type="button" class="dialog-btn doc-ps-doc-only" hidden>줄 번호(N)…</button>
             <button id="btn-doc-ps-border" type="button" class="dialog-btn doc-ps-doc-only" hidden>테두리(B)…</button>
+            <button id="btn-doc-ps-gridlines" type="button" class="dialog-btn doc-ps-doc-only" hidden>눈금 그리기(W)…</button>
+            <button id="btn-doc-ps-gridfont" type="button" class="dialog-btn doc-ps-doc-only" hidden>글꼴 설정(E)…</button>
           </div>
           <div class="dialog-status-row"><span id="doc-page-setup-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>

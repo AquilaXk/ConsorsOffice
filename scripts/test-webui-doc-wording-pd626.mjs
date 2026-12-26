@@ -11,7 +11,7 @@ import { readText } from "./test-support/read-text.mjs";
 // PD-381/PD-626: official Korean help confirms 자동으로 업데이트, the 기호/특수 문자 tabs and 페이지 수, which the document
 // window already uses. It does not list the page setup dialog tabs, 용지 크기/너비/높이, the margin preset 보통, the
 // word count rows or the special-character item names, so those current words and the existing behavior stay pinned.
-// PD-937/PD-1002/PD-1036 keeps the reference page setup 3-tab labels (여백/용지/레이아웃, 용지 크기(R):, 너비(W):/높이(E):, 머리글/바닥글) pinned here.
+// PD-937/PD-1002/PD-1036/PD-1041 keeps the reference page setup tabs (여백/용지/레이아웃/문자 수/줄 수, 용지 크기(R):, 너비(W):/높이(E):, 머리글/바닥글) pinned here.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const byId = (h, id) => h.document.getElementById(id);
@@ -26,7 +26,7 @@ test("page setup dialog wording and the 여백 sets stay as recorded", async () 
   assert.equal(byId(h, "doc-page-setup-title").textContent, "페이지 설정");
   assert.deepEqual(
     [...byId(h, "doc-ps-tabs").querySelectorAll("[data-ps-tab]")].map((el) => el.textContent),
-    ["여백", "용지", "레이아웃"],
+    ["여백", "용지", "레이아웃", "문자 수/줄 수"],
   );
   assert.equal(byId(h, "doc-ps-paper-title").textContent, "용지 크기(R):");
   assert.deepEqual(

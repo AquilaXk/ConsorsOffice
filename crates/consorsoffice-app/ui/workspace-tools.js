@@ -129,7 +129,7 @@
           ...savePayload.collectPageFrame(tempDiv, options),
           ...savePayload.collectDocAnnotations(tempDiv),
           ...host.__CONSORSOFFICE_DOC_OPTIONS__?.savePdfField(),
-          ...host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.payloadOf(ls.eoPage),
+          ...host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.payloadOf(ls.eoPage, ls.eoWordMeta),
         };
       }
       if (scope === "SHEET") {

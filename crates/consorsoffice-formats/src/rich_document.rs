@@ -213,8 +213,9 @@ pub enum RichField {
 }
 
 pub use crate::rich_page_setup::{
-    RichBinding, RichBindingKind, RichPageMargins, RichPaper, RichSectionSetup,
-    MAX_PAGE_MARGIN_TWIPS, MIN_PAGE_BODY_TWIPS,
+    RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind, RichPageMargins, RichPaper,
+    RichPaperSource, RichSectionDirection, RichSectionSetup, RichTextDirection,
+    MAX_GRID_CHARS_PER_LINE, MAX_GRID_LINES_PER_PAGE, MAX_PAGE_MARGIN_TWIPS, MIN_PAGE_BODY_TWIPS,
 };
 pub use crate::rich_toc_source::RichTocSource;
 pub use crate::rich_word_features::{
@@ -266,6 +267,14 @@ pub struct RichPageFrame {
     pub pages_notes: Option<RichPagesNotes>,
     /// Starting page number of the first section (`1..=MAX_PAGE_START`; DOCX `w:pgNumType/@w:start`).
     pub page_start: Option<u16>,
+    /// Paper sources of the first section (DOCX `w:paperSrc`).
+    pub paper_source: RichPaperSource,
+    /// Direction of the first section (DOCX `w:bidi`).
+    pub direction: RichSectionDirection,
+    /// Character grid of the first section (DOCX `w:docGrid`).
+    pub doc_grid: RichDocGrid,
+    /// Text flow of the first section (DOCX `w:textDirection`).
+    pub text_direction: RichTextDirection,
 }
 
 impl RichPageFrame {
@@ -317,8 +326,30 @@ impl RichPageFrame {
         }
     }
 
+    /// Effective `(paper_source, direction, doc_grid, text_direction)` for 0-based `section_index`.
+    pub fn effective_section_flow(
+        &self,
+        section_index: usize,
+    ) -> (
+        RichPaperSource,
+        RichSectionDirection,
+        RichDocGrid,
+        RichTextDirection,
+    ) {
+        let sec = self.section_setups.get(section_index);
+        (
+            sec.and_then(|s| s.paper_source)
+                .unwrap_or(self.paper_source),
+            sec.and_then(|s| s.direction).unwrap_or(self.direction),
+            sec.and_then(|s| s.doc_grid).unwrap_or(self.doc_grid),
+            sec.and_then(|s| s.text_direction)
+                .unwrap_or(self.text_direction),
+        )
+    }
+
     /// Whether any section after section 0 (across `section_count` or `section_setups.len()`)
-    /// differs effectively from section 0 in paper, margins, binding, page border, or background color.
+    /// differs effectively from section 0 in paper, margins, binding, page border, background color,
+    /// paper source, direction, character grid, or text direction.
     pub fn has_distinct_section_setups_for(&self, section_count: usize) -> bool {
         let total = self.section_setups.len().max(section_count);
         if total <= 1 {
@@ -326,8 +357,12 @@ impl RichPageFrame {
         }
         let s0 = self.effective_section(0);
         let bg0 = self.effective_section_background(0);
-        (1..total)
-            .any(|i| self.effective_section(i) != s0 || self.effective_section_background(i) != bg0)
+        let flow0 = self.effective_section_flow(0);
+        (1..total).any(|i| {
+            self.effective_section(i) != s0
+                || self.effective_section_background(i) != bg0
+                || self.effective_section_flow(i) != flow0
+        })
     }
 
     /// Whether any section after section 0 differs effectively from section 0 in paper, margins, binding, page border, or background color.

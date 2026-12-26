@@ -1,7 +1,10 @@
 //! The page setup of a DOCX section (`w:pgSz`, `w:pgMar`) as the page frame keeps it.
 
 use crate::xml_stream::{attr, Attrs};
-use crate::{RichBinding, RichBindingKind, RichPageMargins, RichPaper};
+use crate::{
+    RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind, RichPageMargins, RichPaper,
+    RichPaperSource, RichTextDirection, MAX_GRID_LINES_PER_PAGE,
+};
 
 /// `w:pgMar` as page margins: the four distances that place the body, header and footer present (a negative top
 /// or bottom, an exact margin in Word, counts by its size) and within the bounds; a missing side margin is
@@ -60,6 +63,65 @@ pub(crate) fn page_paper(attrs: &Attrs<'_>) -> Option<RichPaper> {
         width: side("w:w")?,
         height: side("w:h")?,
     })
+}
+
+/// `w:paperSrc` of a section: the printer tray numbers of the first and other pages (`w:first`, `w:other`).
+pub(crate) fn page_source(attrs: &Attrs<'_>) -> RichPaperSource {
+    let bin = |key: &str| {
+        attr(attrs, key)
+            .and_then(|v| v.trim().parse::<u16>().ok())
+            .unwrap_or(0)
+    };
+    RichPaperSource {
+        first: bin("w:first"),
+        other: bin("w:other"),
+    }
+}
+
+/// `w:textDirection` of a section: vertical East Asian flow (`tbRl`, `tbRlV`, `btLr`) or horizontal.
+pub(crate) fn text_direction(attrs: &Attrs<'_>) -> RichTextDirection {
+    match attr(attrs, "w:val").as_deref().map(str::trim) {
+        Some("tbRl" | "tbRlV" | "btLr" | "tbLrV") => RichTextDirection::Vertical,
+        _ => RichTextDirection::Horizontal,
+    }
+}
+
+/// `w:docGrid` of a section: its type, line pitch in twips and raw character spacing.
+pub(crate) fn doc_grid(attrs: &Attrs<'_>) -> RichDocGrid {
+    let kind = attr(attrs, "w:type")
+        .as_deref()
+        .map(str::trim)
+        .and_then(RichDocGridKind::from_wire_name)
+        .unwrap_or_default();
+    let line_pitch = attr(attrs, "w:linePitch")
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .unwrap_or(0);
+    let char_space = attr(attrs, "w:charSpace")
+        .and_then(|v| v.trim().parse::<i16>().ok())
+        .unwrap_or(0);
+    RichDocGrid {
+        kind,
+        chars_per_line: 0,
+        lines_per_page: 0,
+        line_pitch,
+        char_space,
+    }
+}
+
+/// Fills the dialog counts of a grid read from `w:docGrid` from the line pitch and the body height.
+pub(crate) fn derive_doc_grid(
+    mut grid: RichDocGrid,
+    paper: Option<RichPaper>,
+    margins: Option<RichPageMargins>,
+) -> RichDocGrid {
+    if let (Some(p), Some(m)) = (paper, margins) {
+        let body = p.height.saturating_sub(m.top).saturating_sub(m.bottom);
+        if grid.lines_per_page == 0 && grid.line_pitch > 0 && body > 0 {
+            let lines = body / u32::from(grid.line_pitch);
+            grid.lines_per_page = lines.min(u32::from(MAX_GRID_LINES_PER_PAGE)) as u16;
+        }
+    }
+    grid
 }
 
 /// The page setup of the first section as far as it fits: a paper that cannot hold its margins, or has a side

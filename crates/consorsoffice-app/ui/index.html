@@ -5095,36 +5095,36 @@
       <div class="dialog-wrap sheet-link-wrap">
         <div class="dialog-title"><span id="sheet-link-dialog-title">하이퍼링크 삽입</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-tabs" role="tablist" aria-label="하이퍼링크 삽입">
-          <button type="button" class="dialog-tab active" role="tab" id="sheet-link-tab-web" aria-selected="true" aria-controls="sheet-link-pane-web" data-sheet-link-tab="web">기존 파일/웹 페이지</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-doc" aria-selected="false" aria-controls="sheet-link-pane-doc" tabindex="-1" data-sheet-link-tab="doc">현재 문서</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-email" aria-selected="false" aria-controls="sheet-link-pane-email" tabindex="-1" data-sheet-link-tab="email">전자 메일</button>
+          <button type="button" class="dialog-tab active" role="tab" id="sheet-link-tab-web" aria-selected="true" aria-controls="sheet-link-pane-web" data-sheet-link-tab="web">기존 파일/웹 페이지(X)</button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-doc" aria-selected="false" aria-controls="sheet-link-pane-doc" tabindex="-1" data-sheet-link-tab="doc">현재 문서(A)</button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-email" aria-selected="false" aria-controls="sheet-link-pane-email" tabindex="-1" data-sheet-link-tab="email">전자 메일 주소(M)</button>
         </div>
         <div class="dialog-body doc-link-body sheet-link-body">
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-web" role="tabpanel" aria-labelledby="sheet-link-tab-web" data-sheet-link-pane="web">
             <div class="doc-link-head">
-              <label class="dialog-label" for="sheet-link-text">표시할 텍스트</label>
+              <label class="dialog-label" for="sheet-link-text">표시할 텍스트(T):</label>
               <span class="doc-link-icons">
                 <button type="button" class="doc-link-icon" id="btn-sheet-link-preview" aria-label="웹 주소 찾기" title="웹 주소 찾기"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7.3" cy="7.3" r="6.8" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M7.3 0.5C4.1 4.3 4.1 10.3 7.3 14.1M7.3 0.5C10.5 4.3 10.5 10.3 7.3 14.1M0.5 7.3H14.1" fill="none" stroke="currentColor" stroke-width="1.1" /><circle cx="10.8" cy="10.8" r="3.6" fill="var(--color-surface)" stroke="currentColor" stroke-width="1.3" /><path d="M13.4 13.4L15.4 15.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>
                 <button type="button" class="doc-link-icon" id="btn-sheet-link-file-search" aria-label="파일 위치 찾기" title="파일 위치 찾기" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.8 4.2H6L7.3 5.6H14.2V12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M3.2 7.2H14.6L13.4 12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg></button>
               </span>
             </div>
             <input id="sheet-link-text" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
-            <label class="dialog-label doc-link-second" for="sheet-link-address">웹 주소 및 파일 위치</label>
+            <label class="dialog-label doc-link-second" for="sheet-link-address">주소(E):</label>
             <input id="sheet-link-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" />
           </div>
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-doc" role="tabpanel" aria-labelledby="sheet-link-tab-doc" data-sheet-link-pane="doc" hidden>
-            <label class="dialog-label" for="sheet-link-current-label">표시할 텍스트</label>
+            <label class="dialog-label" for="sheet-link-current-label">표시할 텍스트(T):</label>
             <input id="sheet-link-current-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
-            <label class="dialog-label doc-link-second" for="sheet-link-ref">참조할 셀 입력</label>
+            <label class="dialog-label doc-link-second" for="sheet-link-ref">참조할 셀 입력(E):</label>
             <input id="sheet-link-ref" class="dialog-text-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" />
-            <span class="dialog-label doc-link-second" id="sheet-link-list-label">이 문서에서 위치 선택</span>
+            <span class="dialog-label doc-link-second" id="sheet-link-list-label">이 문서에서 위치 선택(C):</span>
             <ul id="sheet-link-list" class="dialog-list" role="listbox" aria-labelledby="sheet-link-list-label"></ul>
             <select id="sheet-link-sheet" hidden aria-label="시트"></select>
           </div>
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-email" role="tabpanel" aria-labelledby="sheet-link-tab-email" data-sheet-link-pane="email" hidden>
-            <label class="dialog-label" for="sheet-link-email-label">표시할 텍스트</label>
+            <label class="dialog-label" for="sheet-link-email-label">표시할 텍스트(T):</label>
             <input id="sheet-link-email-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
-            <label class="dialog-label doc-link-second" for="sheet-link-email-address">전자 메일 주소</label>
+            <label class="dialog-label doc-link-second" for="sheet-link-email-address">전자 메일 주소:</label>
             <input id="sheet-link-email-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" />
           </div>
         </div>
@@ -5902,19 +5902,19 @@
         <div class="dialog-body sheet-series-body">
           <div class="sheet-series-separator" aria-hidden="true"></div>
           <div class="sheet-series-col sheet-series-col-axis">
-            <span class="dialog-label sheet-series-heading">방향:</span>
+            <span class="dialog-label sheet-series-heading">방향</span>
             <div class="dialog-row sheet-series-choice sheet-series-choice-1"><label class="dialog-checkbox"><input id="sheet-series-axis-rows" type="radio" name="sheet-series-axis" value="rows" />행(R)</label></div>
             <div class="dialog-row sheet-series-choice sheet-series-choice-2"><label class="dialog-checkbox"><input id="sheet-series-axis-cols" type="radio" name="sheet-series-axis" value="cols" checked />열(C)</label></div>
           </div>
           <div class="sheet-series-col sheet-series-col-type">
-            <span class="dialog-label sheet-series-heading">유형:</span>
+            <span class="dialog-label sheet-series-heading">유형</span>
             <div class="dialog-row sheet-series-choice sheet-series-choice-1"><label class="dialog-checkbox"><input id="sheet-series-type-linear" type="radio" name="sheet-series-type" value="linear" checked />선형(L)</label></div>
             <div class="dialog-row sheet-series-choice sheet-series-choice-2"><label class="dialog-checkbox"><input id="sheet-series-type-growth" type="radio" name="sheet-series-type" value="growth" />급수(G)</label></div>
             <div class="dialog-row sheet-series-choice sheet-series-choice-3"><label class="dialog-checkbox"><input id="sheet-series-type-date" type="radio" name="sheet-series-type" value="date" />날짜(D)</label></div>
             <div class="dialog-row sheet-series-choice sheet-series-choice-4"><label class="dialog-checkbox"><input id="sheet-series-type-auto" type="radio" name="sheet-series-type" value="auto" />자동 채우기(F)</label></div>
           </div>
           <div class="sheet-series-col sheet-series-col-date">
-            <span class="dialog-label sheet-series-heading">날짜:</span>
+            <span class="dialog-label sheet-series-heading">날짜 단위</span>
             <div class="dialog-row sheet-series-choice sheet-series-choice-1"><label class="dialog-checkbox"><input id="sheet-series-unit-day" type="radio" name="sheet-series-unit" value="day" checked disabled />일(A)</label></div>
             <div class="dialog-row sheet-series-choice sheet-series-choice-2"><label class="dialog-checkbox"><input id="sheet-series-unit-weekday" type="radio" name="sheet-series-unit" value="weekday" disabled />평일(W)</label></div>
             <div class="dialog-row sheet-series-choice sheet-series-choice-3"><label class="dialog-checkbox"><input id="sheet-series-unit-month" type="radio" name="sheet-series-unit" value="month" disabled />월(M)</label></div>
@@ -6739,13 +6739,14 @@
       <div class="dialog-wrap sheet-goto-wrap">
         <div class="dialog-title"><span id="sheet-goto-title">이동</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body sheet-goto-body">
-          <ul id="sheet-goto-list" class="dialog-list" role="listbox" aria-labelledby="sheet-goto-title"></ul>
-          <label class="dialog-label sheet-goto-ref-label" for="sheet-goto-ref">참조:</label>
+          <span id="sheet-goto-list-label" class="dialog-label">이동:</span>
+          <ul id="sheet-goto-list" class="dialog-list" role="listbox" aria-labelledby="sheet-goto-list-label"></ul>
+          <label class="dialog-label sheet-goto-ref-label" for="sheet-goto-ref">참조(R):</label>
           <input id="sheet-goto-ref" class="dialog-text-input sheet-goto-ref" type="text" autocomplete="off" spellcheck="false" />
           <p id="sheet-goto-status" class="dialog-pdf-note sheet-goto-status" role="status"></p>
         </div>
         <div class="dialog-footer sheet-goto-footer">
-          <button id="btn-sheet-goto-special" type="button" class="dialog-btn sheet-goto-special">옵션…</button>
+          <button id="btn-sheet-goto-special" type="button" class="dialog-btn sheet-goto-special">옵션(S)…</button>
           <button type="button" class="dialog-btn sheet-goto-cancel" data-dialog-close>취소</button>
           <button id="btn-sheet-goto-ok" type="button" class="dialog-btn dialog-btn-primary sheet-goto-confirm">확인</button>
         </div>

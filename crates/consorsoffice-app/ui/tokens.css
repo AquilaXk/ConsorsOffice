@@ -1136,9 +1136,9 @@
   --modal-slink-dialog-width: 415px;
   --modal-slink-content-height: 350px;
   --modal-slink-dialog-height: 374px;
-  --modal-slink-tabs-left: 65px;
+  --modal-slink-tabs-left: 20px;
   --modal-slink-tabs-top: 10.5px;
-  --modal-slink-tabs-width: 285.5px;
+  --modal-slink-tabs-width: 375px;
   --modal-slink-panel-left: 20px;
   --modal-slink-panel-top: 25px;
   --modal-slink-panel-width: 375px;
@@ -1170,8 +1170,9 @@
   --modal-goto-content-height: 336px;
   --modal-goto-dialog-height: 360px;
   --modal-goto-list-left: 10px;
-  --modal-goto-list-top: 10px;
-  --modal-goto-list-height: 215px;
+  --modal-goto-list-label-top: 10px;
+  --modal-goto-list-top: 31px;
+  --modal-goto-list-height: 200px;
   --modal-goto-row-height: 17px;
   --modal-goto-ref-label-left: 10px;
   --modal-goto-ref-label-top: 237px;

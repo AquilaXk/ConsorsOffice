@@ -1,8 +1,8 @@
-// 모달 전수 매칭 배치 21 전수 재검토 보류 복귀 재작업(PD-997):
-// 1. sheet-link-dialog: 단색 currentColor 폴더 SVG(하드코딩 색 제거), 접근키/콜론 없는 공식 문구 통일,
+// 모달 전수 매칭 배치 21 전수 재검토 보류 복귀 재작업(PD-997; 문구·접근키·구조는 PD-1032에서 실캡처 대조로 재결정):
+// 1. sheet-link-dialog: 단색 currentColor 폴더 SVG(하드코딩 색 제거),
 //    모든 탭 10px 라벨 위 간격 토큰, file: 스킴 거부 정책에 따른 파일 위치 찾기 비활성 유지.
 // 2. sheet-series-dialog: 왼쪽 정렬·--control-width-sm(88px)·세로 중심 일치, 구현된 추세(T) 노출.
-// 3. sheet-goto-dialog: 제목·라벨 중복 제거, 13px/32px 예외 및 임시 폭 토큰 제거, 공통 토큰 통일.
+// 3. sheet-goto-dialog: 13px/32px 예외 및 임시 폭 토큰 제거, 공통 토큰 통일.
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -79,7 +79,6 @@ test("PD-997 defines shared control width and label column tokens and removes 13
     "--modal-series-field-width",
     "--modal-goto-list-width",
     "--modal-goto-list-label-left",
-    "--modal-goto-list-label-top",
     "--modal-goto-list-label-width",
     "--modal-slink-remove-left",
     "--modal-slink-cancel-left",
@@ -147,13 +146,10 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   const dlg = byId(h, "sheet-link-dialog");
   const labels = [...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
   assert.deepEqual(labels, [
-    "표시할 텍스트", "웹 주소 및 파일 위치",
-    "표시할 텍스트", "참조할 셀 입력", "이 문서에서 위치 선택",
-    "표시할 텍스트", "전자 메일 주소",
+    "표시할 텍스트(T):", "주소(E):",
+    "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
+    "표시할 텍스트(T):", "전자 메일 주소:",
   ]);
-  for (const text of labels) {
-    assert.doesNotMatch(text, /\([A-Z]\)|[:：]$/, `no mixed access key or trailing colon in "${text}"`);
-  }
   dlg.close();
 });
 
@@ -207,7 +203,7 @@ test("PD-997 sheet-series-dialog left-aligns 88px numeric inputs, aligns label c
   dlg.close();
 });
 
-test("PD-997 sheet-goto-dialog removes title/label duplication and uses shared tokens", async () => {
+test("PD-997 sheet-goto-dialog uses shared tokens (PD-1032 restores the measured 이동: label)", async () => {
   assert.equal(lastDecl("#sheet-goto-dialog #sheet-goto-list", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
   assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
   assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-status", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
@@ -219,15 +215,11 @@ test("PD-997 sheet-goto-dialog removes title/label duplication and uses shared t
   const h = await openSheet();
   await clickMenu(h, '.md-item[data-sheet-act="goto"]');
   const dlg = byId(h, "sheet-goto-dialog");
-  const title = byId(h, "sheet-goto-title").textContent.trim();
-  assert.equal(title, "이동");
-  assert.equal(byId(h, "sheet-goto-list-label"), null, "duplicate 이동: label removed");
-  assert.equal(byId(h, "sheet-goto-list").getAttribute("aria-labelledby"), "sheet-goto-title");
+  assert.equal(byId(h, "sheet-goto-title").textContent.trim(), "이동");
+  assert.equal(byId(h, "sheet-goto-list-label").textContent.trim(), "이동:");
+  assert.equal(byId(h, "sheet-goto-list").getAttribute("aria-labelledby"), "sheet-goto-list-label");
   const labels = [...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ["참조:"]);
-  for (const label of labels) {
-    assert.notEqual(label.replace(/[:：\s]+$/g, ""), title, `body label "${label}" does not duplicate title "${title}"`);
-  }
+  assert.deepEqual(labels, ["이동:", "참조(R):"]);
   dlg.close();
 });
 

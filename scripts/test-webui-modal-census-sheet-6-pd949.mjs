@@ -62,9 +62,9 @@ test("PD-949 dialogs keep the measured reference window and content sizes in tok
     ["--modal-slink-dialog-width", "415px"],
     ["--modal-slink-content-height", "350px"],
     ["--modal-slink-dialog-height", "374px"],
-    ["--modal-slink-tabs-left", "65px"],
+    ["--modal-slink-tabs-left", "20px"],
     ["--modal-slink-tabs-top", "10.5px"],
-    ["--modal-slink-tabs-width", "285.5px"],
+    ["--modal-slink-tabs-width", "375px"],
     ["--modal-slink-panel-left", "20px"],
     ["--modal-slink-panel-top", "25px"],
     ["--modal-slink-pane-top", "13px"],
@@ -76,8 +76,9 @@ test("PD-949 dialogs keep the measured reference window and content sizes in tok
     ["--modal-goto-content-height", "336px"],
     ["--modal-goto-dialog-height", "360px"],
     ["--modal-goto-list-left", "10px"],
-    ["--modal-goto-list-top", "10px"],
-    ["--modal-goto-list-height", "215px"],
+    ["--modal-goto-list-label-top", "10px"],
+    ["--modal-goto-list-top", "31px"],
+    ["--modal-goto-list-height", "200px"],
     ["--modal-goto-ref-label-top", "237px"],
     ["--modal-goto-button-top", "302px"],
     ["--modal-goto-button-width", "68.5px"],
@@ -102,7 +103,7 @@ test("연속 데이터 follows the reference title, 3-column labels, accelerator
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-series-dialog-title").textContent, "연속 데이터");
   assert.deepEqual([...dlg.querySelectorAll(".sheet-series-heading, .sheet-series-step-row .dialog-label, .sheet-series-stop-row .dialog-label")].map((n) => n.textContent), [
-    "방향:", "유형:", "날짜:", "단계 값(S):", "종료 값(O):",
+    "방향", "유형", "날짜 단위", "단계 값(S):", "종료 값(O):",
   ]);
   assert.deepEqual([...dlg.querySelectorAll(".sheet-series-choice .dialog-checkbox")].map((n) => n.textContent.replace(/\s+/g, " ").trim()), [
     "행(R)", "열(C)", "선형(L)", "급수(G)", "날짜(D)", "자동 채우기(F)", "일(A)", "평일(W)", "월(M)", "년(Y)",
@@ -121,11 +122,11 @@ test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링
   const dlg = byId(h, "sheet-link-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지", "현재 문서", "전자 메일"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지(X)", "현재 문서(A)", "전자 메일 주소(M)"]);
   assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), [
-    "표시할 텍스트", "웹 주소 및 파일 위치",
-    "표시할 텍스트", "참조할 셀 입력", "이 문서에서 위치 선택",
-    "표시할 텍스트", "전자 메일 주소",
+    "표시할 텍스트(T):", "주소(E):",
+    "표시할 텍스트(T):", "참조할 셀 입력(E):", "이 문서에서 위치 선택(C):",
+    "표시할 텍스트(T):", "전자 메일 주소:",
   ]);
   assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 2);
   assert.deepEqual([...dlg.querySelectorAll(".doc-link-icon svg")].map((svg) => [svg.getAttribute("width"), svg.getAttribute("height"), svg.getAttribute("viewBox")]), [
@@ -177,14 +178,14 @@ test("전자 메일 tab makes a mailto link, reopens on that tab and keeps the m
   byId(h, "sheet-link-dialog").close();
 });
 
-test("이동 follows the reference title, labels, full-width field and 옵션…·취소·확인 order", async () => {
+test("이동 follows the reference title, labels, full-width field and 옵션(S)…·취소·확인 order", async () => {
   const h = await openSheet();
   await clickMenu(h, '.md-item[data-sheet-act="goto"]');
   const dlg = byId(h, "sheet-goto-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-goto-title").textContent, "이동");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), ["참조:"]);
-  assert.deepEqual([...dlg.querySelectorAll(".sheet-goto-footer .dialog-btn")].map((n) => n.textContent.trim()), ["옵션…", "취소", "확인"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), ["이동:", "참조(R):"]);
+  assert.deepEqual([...dlg.querySelectorAll(".sheet-goto-footer .dialog-btn")].map((n) => n.textContent.trim()), ["옵션(S)…", "취소", "확인"]);
   h.userClick(dlg.querySelector(".sheet-goto-cancel"));
   await flushAsyncTurns(2);
   assert.equal(dlg.open, false);

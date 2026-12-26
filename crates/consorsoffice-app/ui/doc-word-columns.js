@@ -31,6 +31,11 @@
   const toTwips = (mm) => Math.round(mm * TWIPS_PER_MM);
   const roundMm = (mm) => Math.round(mm * 10) / 10;
   const mmOfTwips = (twips) => roundMm(twips / TWIPS_PER_MM);
+  const parseNum = (raw) => {
+    const text = String(raw ?? "").trim();
+    return text === "" ? Number.NaN : Number(text);
+  };
+  const narrowOf = (w1, w2) => (Number.isFinite(w1) && Number.isFinite(w2) && Math.abs(w1 - w2) > 0.05 ? (w1 < w2 ? "first" : "last") : "none");
   const sameList = (a, b) => {
     if (!Array.isArray(a) || !Array.isArray(b)) return a === b || (!a && !b);
     return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -333,7 +338,10 @@
     const gapMm = mmOfTwips(gap);
     const custom = Array.isArray(widthsMm) && Array.isArray(gapsMm) && widthsMm.length === count && gapsMm.length === count;
     const table = doc.getElementById("doc-col-dims-table");
-    if (table) table.dataset.custom = custom ? "1" : "0";
+    if (table) {
+      table.dataset.custom = custom ? "1" : "0";
+      table.dataset.prevCount = String(count);
+    }
     const equalWidth = defaultWidthMm(count, gapMm);
     for (const tr of dimRows(doc)) {
       const i = Number.parseInt(tr.dataset.eoColRow || "0", 10);
@@ -367,20 +375,31 @@
     }
   }
 
-  // A count change keeps edited rows and gives the untouched rows the equal width of the new count.
+  // A count change keeps edited rows and gives untouched or newly revealed rows the equal width of the new count.
   function resyncDimWidths(kit, doc, count) {
     const table = doc.getElementById("doc-col-dims-table");
-    if (!table || table.dataset.custom === "1") return;
-    const gapMm = Number(kit.val("doc-col-gap"));
-    if (!Number.isFinite(gapMm) || gapMm < 0) return;
+    if (!table) return;
+    const prevCount = Number.parseInt(table.dataset.prevCount || "0", 10) || 0;
+    table.dataset.prevCount = String(count);
+    const gapMm = parseNum(kit.val("doc-col-gap"));
+    if (!Number.isFinite(gapMm) || gapMm < 0 || toTwips(gapMm) > MAX_GAP_TWIPS) return;
     const equalWidth = defaultWidthMm(count, gapMm);
+    const isCustom = table.dataset.custom === "1";
     for (let i = 1; i <= count; i += 1) {
+      if (isCustom && i <= prevCount) continue;
       const input = doc.getElementById("doc-col-width-" + i);
       if (!input) continue;
       const base = Number(input.dataset.baseWidth);
       if (Math.abs(Number(input.value) - base) <= 1e-6) {
         input.value = String(equalWidth);
         input.dataset.baseWidth = String(equalWidth);
+      }
+      if (isCustom && i > prevCount) {
+        const gInput = doc.getElementById("doc-col-spacing-" + i);
+        if (gInput && Math.abs(Number(gInput.value) - Number(gInput.dataset.baseGap)) <= 1e-6) {
+          gInput.value = String(roundMm(gapMm));
+          gInput.dataset.baseGap = String(roundMm(gapMm));
+        }
       }
     }
   }
@@ -675,11 +694,9 @@
     kit.setVal("doc-col-w2", String(w2Mm || (narrow === "first" ? 100 : narrow === "last" ? 50 : 75)));
     fillDimTable(kit, env.document, count, columns);
     showDims(env.document, count);
-    const equalWidth = count <= 1
-      ? true
-      : count === 2
-        ? narrow === "none"
-        : !(Array.isArray(widthsMm) && widthsMm.length === count && widthsMm.some((w) => Math.abs(w - widthsMm[0]) > 0.05));
+    const hasCustomWidths = Array.isArray(widthsMm) && widthsMm.length === count && widthsMm.some((w) => Math.abs(w - widthsMm[0]) > 0.05);
+    const hasCustomGaps = Array.isArray(gapsMm) && gapsMm.length >= count - 1 && gapsMm.slice(0, count - 1).some((g) => Math.abs(g - gapsMm[0]) > 0.05);
+    const equalWidth = count <= 1 ? true : count === 2 ? narrow === "none" : !(hasCustomWidths || hasCustomGaps);
     const wsTable = env.document.getElementById("doc-col-ws-table");
     if (wsTable) wsTable.dataset.wsEdited = "0";
     syncWsTable(env.document, { count, equalWidth, gapMm, w1Mm: resolvedW1, w2Mm: resolvedW2, widthsMm, gapsMm });
@@ -695,8 +712,8 @@
 
   function applyDialog(env, kit) {
     const doc = env.document;
-    const count = Math.round(Number(kit.val("doc-col-count")));
-    const gapMm = Number(kit.val("doc-col-gap"));
+    const count = Math.round(parseNum(kit.val("doc-col-count")));
+    const gapMm = parseNum(kit.val("doc-col-gap"));
     const gap = Math.round(gapMm * TWIPS_PER_MM);
     if (!(count >= 1 && count <= MAX_COLUMNS)) return kit.note("doc-col-status", "단 개수는 1에서 " + MAX_COLUMNS + " 사이여야 합니다");
     if (!(gap >= 0 && gap <= MAX_GAP_TWIPS)) return kit.note("doc-col-status", "간격은 0에서 " + (MAX_GAP_TWIPS / TWIPS_PER_MM).toFixed(0) + "mm 사이여야 합니다");
@@ -705,18 +722,18 @@
       const equal = Boolean(doc.getElementById("doc-col-equal-width")?.checked);
       const checkCount = equal ? 1 : count;
       for (let i = 1; i <= checkCount; i += 1) {
-        const w = Number(doc.getElementById("doc-col-ws-width-" + i)?.value);
+        const w = parseNum(doc.getElementById("doc-col-ws-width-" + i)?.value);
         if (!(w >= MIN_WIDTH_MM && w <= MAX_WIDTH_MM)) return kit.note("doc-col-status", "단 너비는 10에서 400mm 사이여야 합니다");
       }
       const gapCount = equal ? 1 : count - 1;
       for (let i = 1; i <= gapCount; i += 1) {
-        const g = Number(doc.getElementById("doc-col-ws-spacing-" + i)?.value);
+        const g = parseNum(doc.getElementById("doc-col-ws-spacing-" + i)?.value);
         if (!(g >= 0 && toTwips(g) <= MAX_GAP_TWIPS)) return kit.note("doc-col-status", "간격은 0에서 " + (MAX_GAP_TWIPS / TWIPS_PER_MM).toFixed(0) + "mm 사이여야 합니다");
       }
     }
     const narrow = count === 2 ? kit.val("doc-col-narrow") : "none";
-    const w1Mm = Number(kit.val("doc-col-w1"));
-    const w2Mm = Number(kit.val("doc-col-w2"));
+    const w1Mm = parseNum(kit.val("doc-col-w1"));
+    const w2Mm = parseNum(kit.val("doc-col-w2"));
     if (count === 2 && narrow !== "none" && (!(w1Mm >= MIN_WIDTH_MM && w1Mm <= MAX_WIDTH_MM) || !(w2Mm >= MIN_WIDTH_MM && w2Mm <= MAX_WIDTH_MM))) {
       return kit.note("doc-col-status", "단 너비는 10에서 400mm 사이여야 합니다");
     }
@@ -731,8 +748,8 @@
       for (let i = 1; i <= count; i += 1) {
         const wInput = doc.getElementById("doc-col-width-" + i);
         const gInput = doc.getElementById("doc-col-spacing-" + i);
-        const w = Number(wInput?.value);
-        const g = Number(gInput?.value);
+        const w = parseNum(wInput?.value);
+        const g = parseNum(gInput?.value);
         if (!(w >= MIN_WIDTH_MM && w <= MAX_WIDTH_MM)) return kit.note("doc-col-status", "단 너비는 10에서 400mm 사이여야 합니다");
         if (!(g >= 0 && toTwips(g) <= MAX_GAP_TWIPS)) return kit.note("doc-col-status", "간격은 0에서 " + (MAX_GAP_TWIPS / TWIPS_PER_MM).toFixed(0) + "mm 사이여야 합니다");
         if (Math.abs(w - Number(wInput?.dataset?.baseWidth)) > 1e-6 || Math.abs(g - Number(gInput?.dataset?.baseGap)) > 1e-6) custom = true;
@@ -780,24 +797,29 @@
       paintColumnPreview(doc);
     };
     const refreshWsFromLegacy = (equalOverride) => {
-      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(kit.val("doc-col-count"))) || 1));
-      const gapMm = Number(kit.val("doc-col-gap"));
+      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(parseNum(kit.val("doc-col-count"))) || 1));
+      const rawGap = parseNum(kit.val("doc-col-gap"));
+      const gapMm = Number.isFinite(rawGap) && rawGap >= 0 ? rawGap : mmOfTwips(DEFAULT_GAP);
       const equalCheck = doc.getElementById("doc-col-equal-width");
       const equalWidth = count <= 1 ? true : equalOverride !== undefined ? equalOverride : Boolean(equalCheck?.checked);
-      const w1Mm = Number(kit.val("doc-col-w1"));
-      const w2Mm = Number(kit.val("doc-col-w2"));
+      const w1Mm = parseNum(kit.val("doc-col-w1"));
+      const w2Mm = parseNum(kit.val("doc-col-w2"));
+      if (count === 2) kit.setSelect("doc-col-narrow", equalWidth ? "none" : narrowOf(w1Mm, w2Mm));
       const widthsMm = [];
       const gapsMm = [];
       if (count >= 3 && !equalWidth) {
         for (let i = 1; i <= count; i += 1) {
-          widthsMm.push(Number(doc.getElementById("doc-col-width-" + i)?.value) || defaultWidthMm(count, gapMm));
-          gapsMm.push(Number(doc.getElementById("doc-col-spacing-" + i)?.value) || gapMm);
+          const wi = parseNum(doc.getElementById("doc-col-width-" + i)?.value);
+          const gi = parseNum(doc.getElementById("doc-col-spacing-" + i)?.value);
+          widthsMm.push(Number.isFinite(wi) && wi > 0 ? wi : defaultWidthMm(count, gapMm));
+          gapsMm.push(Number.isFinite(gi) && gi >= 0 ? gi : gapMm);
         }
       }
       syncWsTable(doc, { count, equalWidth, gapMm, w1Mm, w2Mm, widthsMm: widthsMm.length === count ? widthsMm : undefined, gapsMm: gapsMm.length === count ? gapsMm : undefined });
     };
     const updateDims = (equalOverride) => {
-      const count = Math.max(1, Math.round(Number(kit.val("doc-col-count"))) || 1);
+      kit.note("doc-col-status", "");
+      const count = Math.max(1, Math.round(parseNum(kit.val("doc-col-count"))) || 1);
       if (count !== 2 || equalOverride === true) kit.setSelect("doc-col-narrow", "none");
       showDims(doc, count);
       resyncDimWidths(kit, doc, count);
@@ -810,10 +832,14 @@
       el?.addEventListener("change", () => updateDims());
     }
     const presetGroup = doc.getElementById("doc-col-preset-one")?.closest?.("div[role='radiogroup']");
-    presetGroup?.addEventListener("change", (ev) => {
-      const value = ev.target?.value;
+    const applyPresetChoice = (value) => {
       const choice = PRESET_CHOICES[value];
       if (!choice) return;
+      kit.note("doc-col-status", "");
+      const curGap = parseNum(kit.val("doc-col-gap"));
+      if (!Number.isFinite(curGap) || curGap < 0 || toTwips(curGap) > MAX_GAP_TWIPS) {
+        kit.setVal("doc-col-gap", mmOfTwips(DEFAULT_GAP).toFixed(1));
+      }
       kit.setVal("doc-col-count", String(choice.count));
       kit.setSelect("doc-col-narrow", choice.narrow);
       kit.setVal("doc-col-w1", String(choice.narrow === "first" ? 50 : choice.narrow === "last" ? 100 : 75));
@@ -824,18 +850,29 @@
       resyncDimWidths(kit, doc, choice.count);
       refreshWsFromLegacy(choice.equal);
       syncVisible();
+    };
+    presetGroup?.addEventListener("change", (ev) => applyPresetChoice(ev.target?.value));
+    presetGroup?.addEventListener("click", (ev) => {
+      const input = ev.target?.matches?.('input[name="doc-col-preset"]') ? ev.target : null;
+      if (input?.checked) applyPresetChoice(input.value);
     });
     doc.getElementById("doc-col-equal-width")?.addEventListener("change", (ev) => {
+      kit.note("doc-col-status", "");
       const equal = Boolean(ev.target?.checked);
-      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(kit.val("doc-col-count"))) || 1));
+      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(parseNum(kit.val("doc-col-count"))) || 1));
       const wsTable = doc.getElementById("doc-col-ws-table");
       if (wsTable) wsTable.dataset.wsEdited = "1";
       const dimsTable = doc.getElementById("doc-col-dims-table");
       if (equal) {
         kit.setSelect("doc-col-narrow", "none");
         if (dimsTable) dimsTable.dataset.custom = "0";
-        const s1 = Number(doc.getElementById("doc-col-ws-spacing-1")?.value);
-        const gapMm = Number.isFinite(s1) && s1 >= 0 ? roundMm(s1) : Number(kit.val("doc-col-gap")) || mmOfTwips(DEFAULT_GAP);
+        const s1 = parseNum(doc.getElementById("doc-col-ws-spacing-1")?.value);
+        const fallbackGap = parseNum(kit.val("doc-col-gap"));
+        const gapMm = Number.isFinite(s1) && s1 >= 0 && toTwips(s1) <= MAX_GAP_TWIPS
+          ? roundMm(s1)
+          : Number.isFinite(fallbackGap) && fallbackGap >= 0 && toTwips(fallbackGap) <= MAX_GAP_TWIPS
+            ? roundMm(fallbackGap)
+            : mmOfTwips(DEFAULT_GAP);
         const w = defaultWidthMm(count, gapMm);
         kit.setVal("doc-col-gap", String(gapMm));
         kit.setVal("doc-col-w1", String(w));
@@ -863,9 +900,10 @@
       const target = ev.target;
       const kind = target?.dataset?.eoWsKind;
       if (kind !== "width" && kind !== "spacing") return;
+      kit.note("doc-col-status", "");
       const wsTable = doc.getElementById("doc-col-ws-table");
       if (wsTable) wsTable.dataset.wsEdited = "1";
-      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(kit.val("doc-col-count"))) || 1));
+      const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(parseNum(kit.val("doc-col-count"))) || 1));
       if (count < 2) return;
       const equal = Boolean(doc.getElementById("doc-col-equal-width")?.checked);
       const dimsTable = doc.getElementById("doc-col-dims-table");
@@ -873,7 +911,7 @@
         if (kind === "spacing") {
           const rawS = doc.getElementById("doc-col-ws-spacing-1")?.value ?? "";
           kit.setVal("doc-col-gap", String(rawS));
-          const s = Number(rawS);
+          const s = parseNum(rawS);
           if (Number.isFinite(s) && s >= 0 && toTwips(s) <= MAX_GAP_TWIPS) {
             const w = defaultWidthMm(count, s);
             for (let i = 1; i <= count; i += 1) {
@@ -893,7 +931,7 @@
           }
         } else {
           const rawW = doc.getElementById("doc-col-ws-width-1")?.value ?? "";
-          const w = Number(rawW);
+          const w = parseNum(rawW);
           for (let i = 2; i <= count; i += 1) {
             const wi = doc.getElementById("doc-col-ws-width-" + i);
             if (wi) wi.value = String(rawW);
@@ -925,12 +963,7 @@
           const rawW2 = doc.getElementById("doc-col-ws-width-2")?.value ?? "";
           kit.setVal("doc-col-w1", String(rawW1));
           kit.setVal("doc-col-w2", String(rawW2));
-          const w1 = Number(rawW1);
-          const w2 = Number(rawW2);
-          const narrow = Number.isFinite(w1) && Number.isFinite(w2) && Math.abs(w1 - w2) > 0.05
-            ? (w1 < w2 ? "first" : "last")
-            : "none";
-          kit.setSelect("doc-col-narrow", narrow);
+          kit.setSelect("doc-col-narrow", narrowOf(parseNum(rawW1), parseNum(rawW2)));
         } else {
           if (dimsTable) dimsTable.dataset.custom = "1";
           const lastGap = doc.getElementById("doc-col-ws-spacing-" + (count - 1))?.value ?? rawS1;

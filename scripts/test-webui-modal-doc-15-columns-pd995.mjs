@@ -54,6 +54,7 @@ test("PD-995 preset icons use equal 38x40 neutral-line SVGs with blue-border-onl
   assert.equal(tokenPx(tokens, "--modal-col-preset-height"), 40);
   assert.equal(tokenPx(tokens, "--modal-col-preset-select-inset"), 3);
   assert.equal(tokenPx(tokens, "--modal-col-preset-select-border"), 2);
+  assert.equal(tokenPx(tokens, "--modal-col-ws-scroll-height"), 112);
   assert.equal(tokens.get("--modal-col-preset-page"), "var(--color-border-dark)");
   assert.equal(tokens.get("--modal-col-preset-line"), "var(--color-text)");
   assert.equal(resolveToken(tokens, "--modal-col-preset-page"), "#b4b4b4");
@@ -180,9 +181,76 @@ test("visible width/spacing validation refuses out-of-range edits and cancel lea
   assert.equal(byId(h, "doc-columns-dialog").open, true);
   assert.match(byId(h, "doc-col-status").textContent, /간격/);
 
+  // Empty spacing string must be rejected rather than coerced to 0mm via Number("").
+  setVal(h, "doc-col-ws-spacing-1", "");
+  await click(h, "btn-doc-col-ok");
+  assert.equal(byId(h, "doc-columns-dialog").open, true);
+  assert.match(byId(h, "doc-col-status").textContent, /간격/);
+  assert.equal(h.editor.style.columnCount, "");
+
+  // Clicking the already-selected preset restores a valid default gap and clears stale validation error text.
+  await click(h, "doc-col-preset-two");
+  assert.equal(byId(h, "doc-col-status").textContent, "");
+  assert.equal(byId(h, "doc-col-ws-spacing-1").value, "12.7");
+
   await click(h, "btn-doc-col-cancel");
   assert.equal(byId(h, "doc-columns-dialog").open, false);
   assert.equal(h.editor.style.columnCount, "");
+});
+
+test("count round-trips, newly revealed unequal rows, and equal-width unequal-spacing reopens stay consistent", async () => {
+  const h = await createRunHarness([p("첫째"), p("둘째")]);
+
+  // 1. Left preset -> count 3 -> count 2 must keep doc-col-narrow synced with the visible 50/100 widths.
+  await run(h, "layout-columns");
+  byId(h, "doc-col-preset-left").checked = true;
+  fire(byId(h, "doc-col-preset-left"));
+  setVal(h, "doc-col-count", "3");
+  setVal(h, "doc-col-count", "2");
+  assert.equal(byId(h, "doc-col-equal-width").checked, false);
+  assert.equal(byId(h, "doc-col-ws-width-1").value, "50");
+  assert.equal(byId(h, "doc-col-ws-width-2").value, "100");
+  assert.equal(byId(h, "doc-col-narrow").value, "first");
+  assert.equal(byId(h, "doc-col-preset-left").checked, true);
+  await click(h, "btn-doc-col-ok");
+  assert.equal(h.editor.dataset.eoColNarrow, "first");
+  assert.equal(h.editor.style.getPropertyValue("--col-w1"), "50fr");
+  assert.equal(h.editor.style.getPropertyValue("--col-w2"), "100fr");
+
+  // 2. Increasing count from 3 to 4 in unequal mode initializes newly revealed row 4 to 4-col default, not 1-col 159.2mm.
+  const h2 = await createRunHarness([p("하나")]);
+  await run(h2, "layout-columns");
+  byId(h2, "doc-col-preset-three").checked = true;
+  fire(byId(h2, "doc-col-preset-three"));
+  byId(h2, "doc-col-equal-width").checked = false;
+  fire(byId(h2, "doc-col-equal-width"));
+  setVal(h2, "doc-col-ws-width-1", "50");
+  setVal(h2, "doc-col-count", "4");
+  assert.equal(byId(h2, "doc-col-ws-width-1").value, "50");
+  assert.equal(byId(h2, "doc-col-ws-width-4").value, "30.3");
+  await click(h2, "btn-doc-col-cancel");
+
+  // 3. Reopening a 3-column document with equal widths but unequal spacings keeps 단 너비 동일 unchecked and preserves both gaps.
+  await run(h2, "layout-columns");
+  byId(h2, "doc-col-preset-three").checked = true;
+  fire(byId(h2, "doc-col-preset-three"));
+  byId(h2, "doc-col-equal-width").checked = false;
+  fire(byId(h2, "doc-col-equal-width"));
+  setVal(h2, "doc-col-ws-spacing-1", "5");
+  setVal(h2, "doc-col-ws-spacing-2", "15");
+  await click(h2, "btn-doc-col-ok");
+  await run(h2, "layout-columns");
+  assert.equal(byId(h2, "doc-col-equal-width").checked, false);
+  assert.equal(byId(h2, "doc-col-ws-spacing-1").value, "5");
+  assert.equal(byId(h2, "doc-col-ws-spacing-2").value, "15");
+  assert.equal(byId(h2, "doc-col-ws-spacing-2").disabled, false);
+
+  // Toggling 단 너비 동일 ON when row 1 spacing is cleared falls back to a valid gap instead of 0 or NaN.
+  setVal(h2, "doc-col-ws-spacing-1", "");
+  byId(h2, "doc-col-equal-width").checked = true;
+  fire(byId(h2, "doc-col-equal-width"));
+  assert.equal(byId(h2, "doc-col-ws-spacing-1").value, "12.7");
+  await click(h2, "btn-doc-col-cancel");
 });
 
 test("새 단 시작 enables only for 이 지점부터, inserts column break on apply, and preview reflects separator and scope", async () => {

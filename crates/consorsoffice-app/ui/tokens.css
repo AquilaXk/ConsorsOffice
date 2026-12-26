@@ -1068,13 +1068,13 @@
   --modal-col-count-gap: var(--label-control-gap);
   --modal-col-count-field-width: var(--control-width-sm);
   --modal-col-ws-num-width: 52px;
-  --modal-col-ws-scroll-height: 116px;
-  --modal-col-apply-field-width: var(--control-width-md);
-  --modal-col-preview-width: 110px;
+  --modal-col-ws-scroll-height: 112px;
+  --modal-col-apply-field-width: var(--control-width-md);  --modal-col-preview-width: 110px;
   --modal-col-preview-height: 132px;
   --modal-col-footer-height: 44px;
   --modal-col-button-width: 72px;
-  --modal-col-button-gap: var(--dialog-gap);  --modal-pwd-dialog-width: 380px;
+  --modal-col-button-gap: var(--dialog-gap);
+  --modal-pwd-dialog-width: 380px;
   --modal-pwd-dialog-height: 240px;
   --modal-pwd-content-height: 208px;
   --modal-pwd-body-height: 163px;

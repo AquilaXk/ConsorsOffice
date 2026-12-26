@@ -122,6 +122,7 @@ mod rich_link_writers;
 mod rich_list_writers;
 mod rich_markdown_writer;
 pub mod rich_notes;
+pub mod rich_page_fill;
 mod rich_page_frame;
 pub mod rich_page_look;
 mod rich_page_setup;
@@ -261,6 +262,9 @@ pub use rich_notes::{
     RichComment, RichNote, RichNoteKind, RichRevision, RichRevisionKind, MAX_ACTIVE_COMMENT_RANGES,
     MAX_AUTHOR_BYTES, MAX_COMMENTS_PER_DOCUMENT, MAX_DATE_BYTES, MAX_NOTES_PER_DOCUMENT,
     MAX_NOTE_TEXT_BYTES, MAX_REVISIONS_PER_DOCUMENT,
+};
+pub use rich_page_fill::{
+    RichPageFill, RichPageGradient, RichPageGradientStyle, RichPagePattern, MAX_PAGE_PATTERN,
 };
 pub use rich_page_look::{RichPageBorder, RichPageBorderEffect};
 pub use rich_readers::{DecodedContent, DecodedDocument, DecodedSlide};

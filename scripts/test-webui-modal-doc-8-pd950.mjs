@@ -31,7 +31,7 @@ test("the three dialogs carry the reference size tokens and dialog rules", () =>
     ["--modal-wa-tile-height", "52px"],
     ["--modal-wa-preview-font-size", "28px"],
     ["--modal-pc-dialog-width", "360px"],
-    ["--modal-pc-label-width", "52px"],
+    ["--modal-pc-label-width", "64px"],
     ["--modal-pc-preview-height", "96px"],
     ["--modal-ol-dialog-width", "320px"],
     ["--modal-ol-list-height", "320px"],
@@ -97,7 +97,7 @@ test("페이지 색 uses 단색·그림 tabs, reference labels and 취소→확�
   const dialog = byId(h, "doc-page-color-dialog");
   assert.equal(dialog.open, true);
   assert.equal(byId(h, "doc-pc-title").textContent, "페이지 색");
-  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-tabs .dialog-tab"), (el) => el.textContent.trim()), ["단색", "그림"]);
+  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-tabs .dialog-tab"), (el) => el.textContent.trim()), ["단색", "그림", "그라데이션", "질감", "패턴"]);
   assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
   assert.equal(byId(h, "doc-pc-pane-solid").hidden, false);
   assert.equal(byId(h, "doc-pc-pane-picture").hidden, true);
@@ -105,7 +105,12 @@ test("페이지 색 uses 단색·그림 tabs, reference labels and 취소→확�
   const swatch = dialog.querySelector("#doc-pc-color-host .dialog-swatch");
   assert.equal(swatch.querySelectorAll(".eo-chevron").length, 1, "the page colour button uses one chevron-down slot");
   assert.equal(swatch.querySelector(".eo-chevron-up"), null);
-  assert.equal(dialog.querySelectorAll(".custom-select-arrow").length, 0, "no double-chevron combo caret in this dialog");
+  const triggers = Array.from(dialog.querySelectorAll(".custom-select-trigger"));
+  assert.equal(triggers.length, 2, "the gradient style and pattern combos");
+  for (const trigger of triggers) {
+    assert.equal(trigger.querySelectorAll(".custom-select-arrow").length, 1, "one chevron-down caret per combo");
+    assert.equal(trigger.querySelector(".eo-chevron"), null, "no extra chevron beside the combo caret");
+  }
   assert.equal(dialog.querySelectorAll(".eo-stepper, .dialog-unit").length, 0);
 
   h.userClick(byId(h, "doc-pc-tab-picture"));

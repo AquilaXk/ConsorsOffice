@@ -4848,6 +4848,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
    라벨은 52px 한 열에 오른쪽 정렬하고 색 단추는 sm 88px 너비·단일 인셋 10px·단일 chevron-down을 쓴다. */
 #doc-page-color-dialog { width: min(var(--modal-pc-dialog-width), calc(100vw - 32px)); }
 #doc-page-color-dialog .dialog-label { width: var(--modal-pc-label-width); min-width: var(--modal-pc-label-width); }
+#doc-page-color-dialog .custom-select.dialog-select { width: var(--modal-doc-box-width-md); }
 #doc-page-color-dialog .dialog-color-host .dialog-swatch { display: grid; grid-template-columns: minmax(0, 1fr) var(--chevron-slot); gap: 0 var(--picker-text-gap); align-items: center; box-sizing: border-box; width: var(--modal-doc-box-width-sm); padding: 0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
 #doc-page-color-dialog .dialog-color-host .dialog-swatch-chip { width: 100%; }
 #doc-page-color-dialog .dialog-swatch .eo-chevron { justify-self: center; }

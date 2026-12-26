@@ -105,7 +105,14 @@ test("PD-963 target dialogs have no unit, stepper or combo controls and keep one
   assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("page:doc-page-color"), true);
   await flushAsyncTurns(4);
   const pageColor = h.document.getElementById("doc-page-color-dialog");
-  assert.equal(pageColor.querySelectorAll(".eo-stepper, .dialog-unit, .custom-select, .custom-select-arrow").length, 0);
+  assert.equal(pageColor.querySelectorAll(".eo-stepper, .dialog-unit").length, 0);
+  const combos = pageColor.querySelectorAll(".custom-select");
+  assert.equal(combos.length, 2, "PD-1049 adds the gradient style and pattern combos");
+  assert.equal(pageColor.querySelectorAll(".custom-select-arrow").length, 2);
+  for (const combo of combos) {
+    assert.equal(combo.querySelectorAll(".custom-select-arrow").length, 1, "one chevron-down caret per combo");
+    assert.equal(combo.querySelector(".eo-chevron"), null, "no extra chevron beside the combo caret");
+  }
   const swatch = pageColor.querySelector("#doc-pc-color-host .dialog-swatch");
   assert.equal(swatch.querySelectorAll(".eo-chevron").length, 1);
   assert.equal(swatch.querySelector(".eo-chevron-up"), null);

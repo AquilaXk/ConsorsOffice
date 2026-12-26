@@ -414,7 +414,7 @@ fn finish_docx_package(
         doc.track_changes,
         defaults.tab_stop_twips,
         pf.hyphenation,
-        pf.page_color.is_some() || pf.page_image.is_some(),
+        pf.page_color.is_some() || pf.page_image.is_some() || pf.page_fill.is_some(),
         doc.protection.as_deref(),
     );
     frame.relationships.push_str(&settings.1);
@@ -561,7 +561,7 @@ pub(crate) fn docx_rich_entries(
         "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"",
     );
     body.push_str(DOCX_PICTURE_NAMESPACES);
-    if doc.page_frame.page_image.is_some() {
+    if doc.page_frame.page_image.is_some() || doc.page_frame.page_fill.is_some() {
         body.push_str(crate::rich_page_look::DOCX_BACKGROUND_NAMESPACES);
     }
     let mut media = MediaParts::new();
@@ -578,6 +578,8 @@ pub(crate) fn docx_rich_entries(
     body.push_str(&docx_body_open(
         doc.page_frame.page_color,
         page_image_rel.as_deref(),
+        doc.page_frame.page_image_tile,
+        doc.page_frame.page_fill.as_ref(),
     ));
     let mut external_img_seq = 0usize;
     let mut charts = DocxCharts::default();

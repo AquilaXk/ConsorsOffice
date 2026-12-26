@@ -153,6 +153,10 @@ struct OdtLayout {
     page_color: Option<Option<u32>>,
     /// PD-565: the `draw:fill-image` name of a bitmap page fill (`draw:fill="bitmap"`).
     page_image_name: Option<String>,
+    /// PD-1049: the picture repeats across the page (`style:repeat="repeat"`).
+    page_image_tile: bool,
+    /// PD-1049: the fill effect of the page: `"gradient"` or `"hatch"`, and its declared name.
+    page_fill: Option<(String, String)>,
     border_sides: [OdtSide; 4],
     /// PD-668: the reference recorded in `eo:page-border-from`, when the file has a recognized value.
     border_from: Option<OdtPageBorderFrom>,
@@ -183,13 +187,22 @@ fn read_border_sides(attrs: &Attrs<'_>, margins: [Option<i32>; 4]) -> [OdtSide; 
     sides
 }
 
-/// Page layouts by style name and `draw:fill-image` declarations by name.
-type OdtLayouts = (HashMap<String, OdtLayout>, HashMap<String, String>);
+/// Page layouts by style name, the `draw:fill-image` declarations by name, and the `draw:gradient` and
+/// `draw:hatch` declarations by name (`(from, to, style)` and `(pattern, foreground, background)`).
+type OdtLayouts = (
+    HashMap<String, OdtLayout>,
+    HashMap<String, String>,
+    HashMap<String, (u32, u32, crate::RichPageGradientStyle)>,
+    HashMap<String, (u8, u32, u32)>,
+);
 
-/// The page layouts of `styles.xml` by name, and the `draw:fill-image` declarations by name.
+/// The page layouts of `styles.xml` by name, and the `draw:fill-image`, `draw:gradient` and `draw:hatch`
+/// declarations by name.
 fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
     let mut layouts = HashMap::new();
     let mut fill_images = HashMap::new();
+    let mut gradients = HashMap::new();
+    let mut hatches = HashMap::new();
     let mut open: Option<(String, OdtLayout)> = None;
     // 1 inside `style:header-style`, 2 inside `style:footer-style`.
     let mut part = 0u8;
@@ -206,13 +219,82 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
                 }
             }
             XmlEvent::Start {
+                name: "draw:gradient",
+                attrs,
+            } => {
+                let (Some(name), Some(from), Some(to)) = (
+                    attr(&attrs, "draw:name"),
+                    attr(&attrs, "draw:start-color"),
+                    attr(&attrs, "draw:end-color"),
+                ) else {
+                    continue;
+                };
+                let style = attr(&attrs, "eo:style")
+                    .and_then(|raw| crate::RichPageGradientStyle::from_wire_name(&raw))
+                    .unwrap_or_else(|| {
+                        if attr(&attrs, "draw:style").as_deref() == Some("radial") {
+                            crate::RichPageGradientStyle::FromCenter
+                        } else {
+                            match attr(&attrs, "draw:angle")
+                                .as_deref()
+                                .and_then(|raw| {
+                                    raw.trim().trim_end_matches("deg").parse::<i32>().ok()
+                                })
+                                .unwrap_or(90)
+                            {
+                                0 => crate::RichPageGradientStyle::Horizontal,
+                                45 => crate::RichPageGradientStyle::DiagonalUp,
+                                135 => crate::RichPageGradientStyle::DiagonalDown,
+                                _ => crate::RichPageGradientStyle::Vertical,
+                            }
+                        }
+                    });
+                if let (Some(from), Some(to)) = (
+                    parse_rgb(from.trim_start_matches('#')),
+                    parse_rgb(to.trim_start_matches('#')),
+                ) {
+                    gradients.insert(name.into_owned(), (from, to, style));
+                }
+            }
+            XmlEvent::Start {
+                name: "draw:hatch",
+                attrs,
+            } => {
+                if let Some(name) = attr(&attrs, "draw:name") {
+                    let foreground = attr(&attrs, "draw:color")
+                        .and_then(|raw| parse_rgb(raw.trim_start_matches('#')))
+                        .unwrap_or(0);
+                    let background = attr(&attrs, "eo:background")
+                        .and_then(|raw| parse_rgb(raw.trim_start_matches('#')))
+                        .unwrap_or(0xFF_FFFF);
+                    let pattern = attr(&attrs, "eo:pattern")
+                        .and_then(|raw| raw.trim().parse::<u8>().ok())
+                        .filter(|n| (1..=crate::MAX_PAGE_PATTERN).contains(n))
+                        .unwrap_or(1);
+                    hatches.insert(name.into_owned(), (pattern, foreground, background));
+                }
+            }
+            XmlEvent::Start {
                 name: "style:drawing-page-properties",
                 attrs,
             } => {
                 if let Some((_, layout)) = open.as_mut() {
-                    if attr(&attrs, "draw:fill").as_deref() == Some("bitmap") {
-                        layout.page_image_name =
-                            attr(&attrs, "draw:fill-image-name").map(Cow::into_owned);
+                    match attr(&attrs, "draw:fill").as_deref() {
+                        Some("bitmap") => {
+                            layout.page_image_name =
+                                attr(&attrs, "draw:fill-image-name").map(Cow::into_owned);
+                            layout.page_image_tile =
+                                attr(&attrs, "style:repeat").as_deref() == Some("repeat");
+                        }
+                        Some("gradient") => {
+                            layout.page_fill = attr(&attrs, "draw:fill-gradient-name")
+                                .map(|n| ("gradient".to_string(), n.into_owned()));
+                        }
+                        Some("hatch") => {
+                            layout.page_fill = attr(&attrs, "draw:fill-hatch-name")
+                                .map(|n| ("hatch".to_string(), n.into_owned()));
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -335,7 +417,7 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
             _ => {}
         }
     }
-    Ok((layouts, fill_images))
+    Ok((layouts, fill_images, gradients, hatches))
 }
 
 /// The margins of a master page's layout in the page-frame form: the layout's top margin is the distance to
@@ -609,15 +691,41 @@ pub(super) fn read_page_frame(
     if other_masters {
         warnings.push("구역마다 다른 머리말·꼬리말은 첫 구역의 것만 가져왔습니다.".to_string());
     }
-    let (layouts, fill_images) = read_odt_layouts(xml)?;
+    let (layouts, fill_images, gradients, hatches) = read_odt_layouts(xml)?;
     let has_hdr = frame.has_any_header();
     let has_ftr = frame.has_any_footer();
     let mut columns = None;
     if let Some(layout) = layout_name.and_then(|n| layouts.get(&n).cloned()) {
         let image_name = layout.page_image_name.clone();
+        let image_tile = layout.page_image_tile;
+        let fill = layout.page_fill.clone();
         let (setup, cols, page_color) = layout_to_section_setup(layout, has_hdr, has_ftr);
         columns = cols;
         frame.page_color = page_color;
+        frame.page_image_tile = image_tile;
+        if let Some((kind, name)) = fill {
+            frame.page_fill = match kind.as_str() {
+                "gradient" => gradients.get(&name).and_then(|&(color1, color2, style)| {
+                    crate::RichPageFill::Gradient(crate::RichPageGradient {
+                        color1,
+                        color2,
+                        style,
+                    })
+                    .checked()
+                }),
+                "hatch" => hatches
+                    .get(&name)
+                    .and_then(|&(pattern, foreground, background)| {
+                        crate::RichPageFill::Pattern(crate::RichPagePattern {
+                            pattern,
+                            foreground,
+                            background,
+                        })
+                        .checked()
+                    }),
+                _ => None,
+            };
+        }
         frame.page_border = setup.page_border.flatten();
         frame.margins = setup.margins;
         frame.paper = setup.paper;

@@ -296,11 +296,12 @@ pub(crate) fn parse_structured_content(
         page_frame.hyphenation = word_meta.hyphenation;
         page_frame.pages_notes = word_meta.pages_notes;
         page_frame.page_start = word_meta.page_start;
-        let (page_color, page_border, page_image) =
-            crate::page_look_json::parse_page_look(entries)?;
-        page_frame.page_color = page_color;
-        page_frame.page_border = page_border;
-        page_frame.page_image = page_image;
+        let look = crate::page_look_json::parse_page_look(entries)?;
+        page_frame.page_color = look.color;
+        page_frame.page_border = look.border;
+        page_frame.page_image = look.image;
+        page_frame.page_image_tile = look.image_tile;
+        page_frame.page_fill = look.fill;
         let doc = RichDocument {
             page_frame,
             properties: word_meta.properties,
@@ -439,6 +440,8 @@ fn parse_page_frame(
         page_color: None,
         page_border: None,
         page_image: None,
+        page_image_tile: false,
+        page_fill: None,
         section_setups,
         pages_notes: None,
         page_start: None,

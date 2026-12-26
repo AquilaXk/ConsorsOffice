@@ -1532,6 +1532,7 @@
       />
       <input id="doc-image-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
       <input id="doc-pc-file-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="페이지 그림" />
+      <input id="doc-pc-texture-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="질감 그림" />
       <input id="sheet-image-file-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
       <input id="slide-image-file-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
       <input id="slide-video-file-input" type="file" hidden accept=".mp4,.m4v,.mov,video/mp4,video/x-m4v,video/quicktime" aria-label="내 PC의 비디오" />
@@ -4466,6 +4467,9 @@
         <div class="dialog-tabs" role="tablist" aria-label="페이지 색">
           <button type="button" class="dialog-tab active" role="tab" id="doc-pc-tab-solid" aria-selected="true" aria-controls="doc-pc-pane-solid" data-pc-tab="solid">단색</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-picture" aria-selected="false" aria-controls="doc-pc-pane-picture" data-pc-tab="picture" tabindex="-1">그림</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-gradient" aria-selected="false" aria-controls="doc-pc-pane-gradient" data-pc-tab="gradient" tabindex="-1">그라데이션</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-texture" aria-selected="false" aria-controls="doc-pc-pane-texture" data-pc-tab="texture" tabindex="-1">질감</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-pattern" aria-selected="false" aria-controls="doc-pc-pane-pattern" data-pc-tab="pattern" tabindex="-1">패턴</button>
         </div>
         <div class="dialog-body">
           <div id="doc-pc-pane-solid" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-solid">
@@ -4476,7 +4480,24 @@
             <div class="dialog-row" id="doc-pc-picture-name-row" hidden><span class="dialog-label">파일:</span><span id="doc-pc-file-name" class="doc-pc-file-name">선택된 그림 없음</span></div>
             <div class="dialog-row" id="doc-pc-preview-row" hidden><span class="dialog-label">예제:</span><div id="doc-pc-preview" class="doc-pc-preview" role="img" aria-label="페이지 그림 미리 보기" hidden></div></div>
           </div>
-          <select id="doc-pc-mode" hidden><option value="solid">단색</option><option value="picture">그림</option></select>
+          <div id="doc-pc-pane-gradient" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-gradient" hidden>
+            <div class="dialog-row"><span class="dialog-label">색 1:</span><div id="doc-pc-grad1-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="색 1" aria-label="색 1"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-grad1" type="color" value="#ffffff" aria-label="색 1" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><span class="dialog-label">색 2:</span><div id="doc-pc-grad2-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="색 2" aria-label="색 2"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-grad2" type="color" value="#1f4e79" aria-label="색 2" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-pc-grad-style">음영 스타일:</label><select id="doc-pc-grad-style" class="sb-combo dialog-select" aria-label="음영 스타일"><option value="corner">모서리에서</option><option value="diagonalDown">하향 대각선</option><option value="horizontal">가로</option><option value="fromCenter">가운데에서</option><option value="diagonalUp">상향 대각선</option><option value="vertical">세로</option></select></div>
+            <div class="dialog-row"><span class="dialog-label">예제:</span><div id="doc-pc-grad-preview" class="doc-pc-preview" role="img" aria-label="그라데이션 미리 보기"></div></div>
+          </div>
+          <div id="doc-pc-pane-texture" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-texture" hidden>
+            <div class="dialog-row"><span class="dialog-label">질감:</span><button id="btn-doc-pc-texture" type="button" class="dialog-btn">질감 선택…</button><button id="btn-doc-pc-texture-clear" type="button" class="dialog-btn">질감 지우기</button></div>
+            <div class="dialog-row"><span class="dialog-label">파일:</span><span id="doc-pc-texture-name" class="doc-pc-file-name">선택된 질감 없음</span></div>
+            <div class="dialog-row"><span class="dialog-label">예제:</span><div id="doc-pc-texture-preview" class="doc-pc-preview" role="img" aria-label="질감 미리 보기" hidden></div></div>
+          </div>
+          <div id="doc-pc-pane-pattern" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-pattern" hidden>
+            <div class="dialog-row"><label class="dialog-label" for="doc-pc-pattern">무늬:</label><select id="doc-pc-pattern" class="sb-combo dialog-select" aria-label="무늬"></select></div>
+            <div class="dialog-row"><span class="dialog-label">전경색:</span><div id="doc-pc-pat-fg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="전경색" aria-label="전경색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-pat-fg" type="color" value="#000000" aria-label="전경색" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><span class="dialog-label">배경색:</span><div id="doc-pc-pat-bg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="배경색" aria-label="배경색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-pat-bg" type="color" value="#ffffff" aria-label="배경색" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><span class="dialog-label">예제:</span><div id="doc-pc-pattern-preview" class="doc-pc-preview" role="img" aria-label="무늬 미리 보기"></div></div>
+          </div>
+          <select id="doc-pc-mode" hidden><option value="solid">단색</option><option value="picture">그림</option><option value="gradient">그라데이션</option><option value="texture">질감</option><option value="pattern">패턴</option></select>
           <p id="doc-pc-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">

@@ -84,12 +84,35 @@
   // PD-565: a page picture is kept by its image-store id (`registerDocImage`), the bytes living in the store.
   const PAGE_IMAGE_ID = /^img[0-9]{1,12}$/;
   const MAX_PAGE_IMAGE_ALT = 4096;
+  // PD-1049: the page fill effects (그라데이션 / 패턴 tabs) and the tiled texture picture.
+  const PAGE_GRADIENT_STYLES = ["corner", "diagonalDown", "horizontal", "fromCenter", "diagonalUp", "vertical"];
+  const MAX_PAGE_PATTERN = 48;
+  function cleanPageFill(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.kind === "gradient") {
+      const color1 = cleanPageColor(raw.color1);
+      const color2 = cleanPageColor(raw.color2);
+      if (!color1 || !color2) return null;
+      const style = PAGE_GRADIENT_STYLES.includes(raw.style) ? raw.style : "fromCenter";
+      return { kind: "gradient", color1, color2, style };
+    }
+    if (raw.kind === "pattern") {
+      const foreground = cleanPageColor(raw.foreground);
+      const background = cleanPageColor(raw.background);
+      if (!foreground || !background) return null;
+      if (!Number.isInteger(raw.pattern) || raw.pattern < 1 || raw.pattern > MAX_PAGE_PATTERN) return null;
+      return { kind: "pattern", pattern: raw.pattern, foreground, background };
+    }
+    return null;
+  }
   function cleanPageImage(raw) {
     if (!raw || typeof raw !== "object") return null;
     const id = typeof raw.id === "string" && PAGE_IMAGE_ID.test(raw.id) ? raw.id : "";
     if (!id) return null;
     const alt = noControls(raw.alt, false).trim().slice(0, MAX_PAGE_IMAGE_ALT);
-    return alt ? { id, alt } : { id };
+    const out = alt ? { id, alt } : { id };
+    if (raw.tile === true) out.tile = true;
+    return out;
   }
   function cleanSectionSetups(raw) {
     if (!Array.isArray(raw) || raw.length === 0) return null;
@@ -267,6 +290,8 @@
     if (pageColor) meta.pageColor = pageColor;
     const pageImage = cleanPageImage(raw.pageImage);
     if (pageImage) meta.pageImage = pageImage;
+    const pageFill = cleanPageFill(raw.pageFill);
+    if (pageFill) meta.pageFill = pageFill;
     const pageBorder = cleanPageBorder(raw.pageBorder);
     if (pageBorder) meta.pageBorder = pageBorder;
     // PD-401: the styles of the user and the look of the document's columns (`doc-word-blocks.js` checks them).
@@ -344,9 +369,11 @@
       if (stored) {
         const image = { format: stored.format, base64: stored.base64 };
         if (meta.pageImage.alt) image.alt = meta.pageImage.alt;
+        if (meta.pageImage.tile) image.tile = true;
         out.pageImage = image;
       }
     }
+    if (meta.pageFill) out.pageFill = meta.pageFill;
     if (meta.pageBorder) out.pageBorder = pageBorderPayload(meta.pageBorder);
     if (meta.sectionSetups) out.sectionSetups = sectionSetupsPayload(meta.sectionSetups);
     if (meta.styles) out.styles = meta.styles;
@@ -398,10 +425,10 @@
       const base64 = String(openedImage.base64 || "");
       if (utils && (format === "png" || format === "jpg") && /^[A-Za-z0-9+/=]+$/.test(base64)) {
         const alt = noControls(openedImage.alt, false).trim().slice(0, MAX_PAGE_IMAGE_ALT);
-        pageImage = { id: utils.registerDocImage(base64, format), ...(alt ? { alt } : {}) };
+        pageImage = { id: utils.registerDocImage(base64, format), ...(alt ? { alt } : {}), ...(openedImage.tile === true ? { tile: true } : {}) };
       }
     }
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageFill: res?.pageFill, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {

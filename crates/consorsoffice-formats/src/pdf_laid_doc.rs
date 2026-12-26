@@ -46,7 +46,8 @@ pub(crate) fn needs_laid_pages(doc: &RichDocument, print_background: bool) -> bo
     !f.is_empty()
         || f.margins.is_some()
         || f.paper.is_some()
-        || (print_background && (f.page_color.is_some() || f.page_image.is_some()))
+        || (print_background
+            && (f.page_color.is_some() || f.page_image.is_some() || f.page_fill.is_some()))
         || f.page_border.is_some()
 }
 
@@ -271,7 +272,15 @@ pub(crate) fn laid_document_pages(
             frame,
             (w, h),
             (body_left, body_bottom, body_right, body_top),
-            frame.page_color.filter(|_| print_background),
+            frame
+                .page_color
+                .or_else(|| {
+                    frame
+                        .page_fill
+                        .as_ref()
+                        .map(crate::RichPageFill::fallback_color)
+                })
+                .filter(|_| print_background),
             page_image.as_ref().map(|_| "ImBg"),
         );
         for (n, line) in chunk.iter().enumerate() {

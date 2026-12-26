@@ -344,3 +344,61 @@ fn style_auto_update_scope_type_and_gallery_flags_round_trip_through_docx() {
         assert!(save(&bad).is_err(), "{bad}");
     }
 }
+#[test]
+fn style_format_subdialogs_round_trip_through_docx() {
+    let payload = concat!(
+        "{\"targetFormat\":\"docx\",\"language\":\"en-US\",\"styles\":[",
+        "{\"name\":\"서식 번들\",\"tabs\":[{\"pos\":4000,\"align\":\"right\",\"leader\":\"dot\"}],",
+        "\"border\":{\"top\":{\"style\":\"single\",\"eighths\":8,\"color\":\"FF0000\",\"space\":4}},",
+        "\"shade\":\"FFFF00\",",
+        "\"frame\":{\"wrap\":\"around\",\"top\":100,\"bottom\":120,\"left\":140,\"right\":160,\"width\":2000,\"height\":900,\"hAnchor\":\"text\",\"vAnchor\":\"text\",\"hAlign\":\"left\",\"vAlign\":\"top\"},",
+        "\"numbering\":{\"kind\":\"ordered\",\"numStyle\":\"decimal\",\"format\":\"%1.\",\"start\":3,\"indentTwips\":720},",
+        "\"language\":\"ja-JP\",\"shortcut\":\"Ctrl+Alt+1\",\"underline\":true,\"textFx\":163,\"underlineColor\":\"112233\",",
+        "\"textFill\":\"445566\",\"textOutline\":\"778899\",\"textOutlineWidth\":8,\"textShadow\":true,\"textGlow\":\"AABBCC\",\"textReflection\":true}",
+        "],\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"본문\"}]}]}"
+    );
+    let bytes = save(payload).unwrap();
+    let json = reopen(&bytes);
+    for needle in [
+        "\"tabs\":[{\"pos\":4000,\"align\":\"right\",\"leader\":\"dot\"}]",
+        "\"border\":{\"top\":{\"style\":\"single\",\"eighths\":8,\"space\":4,\"color\":\"FF0000\"}}",
+        "\"shade\":\"FFFF00\"",
+        "\"frame\":{\"wrap\":\"around\",\"top\":100,\"bottom\":120,\"left\":140,\"right\":160,\"hAnchor\":\"text\",\"vAnchor\":\"text\",\"hAlign\":\"left\",\"vAlign\":\"top\",\"width\":2000,\"height\":900}",
+        "\"numbering\":{\"kind\":\"ordered\",\"numStyle\":\"decimal\",\"format\":\"%1.\",\"start\":3,\"indentTwips\":720}",
+        "\"language\":\"ja-JP\"",
+        "\"shortcut\":\"Ctrl+Alt+1\"",
+        "\"textFx\":163",
+        "\"underlineColor\":\"112233\"",
+        "\"textFill\":\"445566\"",
+        "\"textOutline\":\"778899\"",
+        "\"textOutlineWidth\":8",
+        "\"textShadow\":true",
+        "\"textGlow\":\"AABBCC\"",
+        "\"textReflection\":true",
+        "\"language\":\"en-US\"",
+    ] {
+        assert!(json.contains(needle), "missing {needle} in {json}");
+    }
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
+        &bytes,
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
+    )
+    .unwrap();
+    let styles = entries
+        .iter()
+        .find(|e| e.path == "word/styles.xml")
+        .map(|e| String::from_utf8(e.data.clone()).unwrap())
+        .unwrap();
+    for needle in [
+        "<w:framePr",
+        "<w:pBdr>",
+        "<w:shd w:val=\"clear\"",
+        "<w:tabs>",
+        "eo:shortcut=\"Ctrl+Alt+1\"",
+        "eo:numKind=\"ordered\"",
+        "<w:lang w:val=\"ja-JP\"",
+        "w14:textOutline",
+    ] {
+        assert!(styles.contains(needle), "missing {needle} in {styles}");
+    }
+}

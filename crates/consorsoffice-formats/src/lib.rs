@@ -277,7 +277,7 @@ pub use rich_table_style::{
     CellFill, TableBorderEdge, TableBorderKind, TableCellBorders, TableCellImage,
     TableCellStyleEntry, MAX_COL_WIDTH_TWIPS, MAX_STYLED_TABLE_CELLS, MIN_COL_WIDTH_TWIPS,
 };
-pub use rich_word_features::MAX_PROPERTY_BYTES;
+pub use rich_word_features::{RichDocumentLanguage, MAX_PROPERTY_BYTES};
 #[cfg(any(test, feature = "bench"))]
 pub use rtf_xml_helpers::unescape_xml_five_pass_baseline;
 pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};

@@ -27,6 +27,27 @@
   const TEMPLATE_STYLE_KEY = "eoWordTemplateStyles";
   let templateMemory = [];
   let suppressAutoUpdate = false;
+  const emptyExtra = () => ({
+    tabs: [], border: null, shade: "", frame: null, numbering: null, language: "", shortcut: "",
+    textFx: 0, underlineColor: "", textFill: "", textOutline: "", textOutlineWidth: 0,
+    textShadow: false, textGlow: "", textReflection: false,
+  });
+  let styleExtra = emptyExtra();
+  const extraOf = (def) => {
+    const extra = emptyExtra();
+    if (!def) return extra;
+    if (Array.isArray(def.tabs)) extra.tabs = def.tabs.map((t) => ({ pos: t.pos, align: t.align, leader: t.leader }));
+    if (def.border) extra.border = JSON.parse(JSON.stringify(def.border));
+    if (def.shade) extra.shade = def.shade;
+    if (def.frame) extra.frame = { ...def.frame };
+    if (def.numbering) extra.numbering = { ...def.numbering };
+    if (def.language) extra.language = def.language;
+    if (def.shortcut) extra.shortcut = def.shortcut;
+    for (const key of ["textFx", "underlineColor", "textFill", "textOutline", "textOutlineWidth", "textShadow", "textGlow", "textReflection"]) {
+      if (def[key] !== undefined) extra[key] = def[key];
+    }
+    return extra;
+  };
   const meta = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
   const feedback = (env, text) => {
     const el = env.document.getElementById("status-command-feedback");
@@ -150,6 +171,31 @@
       block.style.textAlignLast = "";
       delete block.dataset.eoAlign;
     }
+    const blocks = host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
+    if (blocks) {
+      const current = {
+        tabs: blocks.decodeTabs(block.dataset.eoTabs),
+        borders: blocks.decodeBorders(block.dataset.eoBorder),
+        shade: /^[0-9A-F]{6}$/.test(block.dataset.eoShade ?? "") ? block.dataset.eoShade : "",
+      };
+      const next = { ...current };
+      let lookChanged = false;
+      if (Array.isArray(def.tabs)) { next.tabs = def.tabs; lookChanged = true; }
+      else if (clear) { next.tabs = []; lookChanged = true; }
+      if (def.border !== undefined) { next.borders = def.border || {}; lookChanged = true; }
+      else if (clear) { next.borders = {}; lookChanged = true; }
+      if (def.shade !== undefined) { next.shade = def.shade || ""; lookChanged = true; }
+      else if (clear) { next.shade = ""; lookChanged = true; }
+      const tabsChanged = JSON.stringify(next.tabs) !== JSON.stringify(current.tabs);
+      if (lookChanged) {
+        const pattern = next.shade ? (block.dataset.eoShadePattern || "none") : "none";
+        blocks.showLook(block.style, block.dataset, {
+          tabs: next.tabs, borders: next.borders, shade: next.shade,
+          shadePattern: pattern, shadePatternColor: block.dataset.eoShadePatternColor || "000000",
+        });
+        if (tabsChanged) host.__CONSORSOFFICE_DOC_WORD_TABS__?.refresh?.(env.editor, [block]);
+      }
+    }
     if (def.leftIndentTwips !== undefined) {
       block.style.paddingLeft = Math.round(def.leftIndentTwips / TWIPS_PER_PX) + "px";
       block.dataset.eoLeftTwips = String(def.leftIndentTwips);
@@ -192,6 +238,17 @@
       if (!def.italic) patch.italic = null;
       if (!def.underline) patch.underline = null;
       if (!def.color) patch.color = null;
+    }
+    const fxKeys = ["textFx", "underlineColor", "textFill", "textOutline", "textOutlineWidth", "textShadow", "textGlow", "textReflection"];
+    if (fxKeys.some((k) => def[k] !== undefined) || clear) {
+      patch.textfx = def.textFx || 0;
+      patch.ucolor = def.underlineColor ? "#" + def.underlineColor : null;
+      patch.tfill = def.textFill ? "#" + def.textFill : null;
+      patch.toutline = def.textOutline ? "#" + def.textOutline : null;
+      patch.toutlinew = def.textOutlineWidth || null;
+      patch.tshadow = def.textShadow ? true : null;
+      patch.tglow = def.textGlow ? "#" + def.textGlow : null;
+      patch.treflect = def.textReflection ? true : null;
     }
     if (Object.keys(patch).length > 0 && block.textContent !== "") {
       const range = env.document.createRange();
@@ -256,6 +313,23 @@
         if (Number.isFinite(parsed) && parsed > 0) out.lineSpacingPercent = Math.round(parsed * 100);
       }
     }
+    const blocks = host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
+    const tabs = blocks?.decodeTabs(block.dataset.eoTabs) ?? [];
+    if (tabs.length > 0) out.tabs = tabs;
+    const borders = blocks?.decodeBorders(block.dataset.eoBorder) ?? {};
+    if (Object.keys(borders).length > 0) out.border = borders;
+    if (/^[0-9A-F]{6}$/.test(block.dataset.eoShade ?? "")) out.shade = block.dataset.eoShade;
+    if (state && !state.empty) {
+      const fx = {};
+      for (const [prop, key] of [["textfx", "textFx"], ["ucolor", "underlineColor"], ["tfill", "textFill"], ["toutline", "textOutline"], ["toutlinew", "textOutlineWidth"], ["tglow", "textGlow"]]) {
+        const v = state[prop];
+        if (v !== undefined && v !== R.MIXED && v !== null) fx[key] = v;
+      }
+      for (const [prop, key] of [["tshadow", "textShadow"], ["treflect", "textReflection"]]) {
+        if (typeof state[prop] === "boolean") fx[key] = state[prop];
+      }
+      Object.assign(out, fx);
+    }
     return out;
   }
 
@@ -302,6 +376,19 @@
       } else if (effPercent !== next.lineSpacingPercent) {
         updated.lineSpacingPercent = next.lineSpacingPercent;
       }
+    }
+    for (const key of ["tabs", "border", "shade"]) {
+      const effValue = eff[key] === undefined || eff[key] === null || eff[key] === "" || (Array.isArray(eff[key]) && eff[key].length === 0) || (key === "border" && typeof eff[key] === "object" && Object.keys(eff[key]).length === 0) ? undefined : eff[key];
+      const nextValue = next[key];
+      if (nextValue === undefined) {
+        if (effValue !== undefined) delete updated[key];
+      } else if (JSON.stringify(effValue) !== JSON.stringify(nextValue)) {
+        updated[key] = nextValue;
+      }
+    }
+    for (const key of ["textFx", "underlineColor", "textFill", "textOutline", "textOutlineWidth", "textShadow", "textGlow", "textReflection"]) {
+      const effValue = eff[key] || (typeof eff[key] === "boolean" ? eff[key] : undefined);
+      setOrRemove(key, effValue, next[key]);
     }
     return meta().readWordMeta(JSON.stringify({ styles: [updated] })).styles?.[0] || raw;
   }
@@ -356,6 +443,14 @@
       if (def.italic) patch.italic = true;
       if (def.underline) patch.underline = true;
       if (def.color) patch.color = "#" + def.color;
+      if (def.textFx !== undefined) patch.textfx = def.textFx || 0;
+      if (def.underlineColor !== undefined) patch.ucolor = def.underlineColor ? "#" + def.underlineColor : null;
+      if (def.textFill !== undefined) patch.tfill = def.textFill ? "#" + def.textFill : null;
+      if (def.textOutline !== undefined) patch.toutline = def.textOutline ? "#" + def.textOutline : null;
+      if (def.textOutlineWidth !== undefined) patch.toutlinew = def.textOutlineWidth || null;
+      if (def.textShadow !== undefined) patch.tshadow = def.textShadow ? true : null;
+      if (def.textGlow !== undefined) patch.tglow = def.textGlow ? "#" + def.textGlow : null;
+      if (def.textReflection !== undefined) patch.treflect = def.textReflection ? true : null;
       if (Object.keys(patch).length === 0) return false;
       const res = env.runs.applyPatch?.(patch);
       return Boolean(res?.changed || res?.mode === "pending");
@@ -418,17 +513,37 @@
     if (before !== undefined) style.spaceBeforeTwips = Math.round(before * 20);
     if (after !== undefined) style.spaceAfterTwips = Math.round(after * 20);
     if (line !== undefined) style.lineSpacingPercent = Math.round(line);
+    if (styleExtra.tabs.length > 0) style.tabs = styleExtra.tabs.map((t) => ({ pos: t.pos, align: t.align, leader: t.leader }));
+    if (styleExtra.border) style.border = JSON.parse(JSON.stringify(styleExtra.border));
+    if (styleExtra.shade) style.shade = styleExtra.shade;
+    if (styleExtra.frame) style.frame = { ...styleExtra.frame };
+    if (styleExtra.numbering) style.numbering = { ...styleExtra.numbering };
+    if (styleExtra.language) style.language = styleExtra.language;
+    if (styleExtra.shortcut) style.shortcut = styleExtra.shortcut;
+    for (const key of ["textFx", "underlineColor", "textFill", "textOutline", "textOutlineWidth", "textShadow", "textGlow", "textReflection"]) {
+      if (styleExtra[key]) style[key] = styleExtra[key];
+    }
     if (doc?.getElementById?.("doc-st-qformat") && !kit.checked("doc-st-qformat")) style.qFormat = false;
     if (doc?.getElementById?.("doc-st-auto-update") && kit.checked("doc-st-auto-update")) style.autoUpdate = true;
     if (doc?.getElementById?.("doc-st-scope-template") && kit.checked("doc-st-scope-template")) style.scope = "template";
     const context = siblings.filter((s) => s && styleNameKey(s.name) !== styleNameKey(style.name)).map((s) => ({ name: s.name }));
     const clean = meta().readWordMeta(JSON.stringify({ styles: [...context, style] })).styles?.find((s) => s.name === style.name);
+    const sameValue = (a, b) => {
+      if (a === b) return true;
+      if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+      if (Array.isArray(a) !== Array.isArray(b)) return false;
+      const ak = Object.keys(a);
+      const bk = Object.keys(b);
+      if (ak.length !== bk.length) return false;
+      return ak.every((k) => Object.hasOwn(b, k) && sameValue(a[k], b[k]));
+    };
     // A value the check dropped (out of range, a color that is none) is a mistake of the form.
-    if (!clean || !Object.keys(style).every((k) => clean[k] === style[k])) return { problem: "스타일 값이 범위를 벗어났습니다" };
+    if (!clean || !Object.keys(style).every((k) => sameValue(clean[k], style[k]))) return { problem: "스타일 값이 범위를 벗어났습니다" };
     return { style: clean };
   }
 
   function showForm(kit, def, document, allNames = BUILT_IN) {
+    styleExtra = extraOf(def);
     const fillRefSelect = (id, emptyLabel, excluded) => {
       const sel = document?.getElementById?.(id);
       if (!sel) return;
@@ -539,6 +654,7 @@
     let targets = [];
 
     const ALIGN_NAMES = { left: "왼쪽", center: "가운데", right: "오른쪽", justify: "양쪽" };
+    const LANGUAGE_NAMES = { "ko-KR": "한국어", "en-US": "영어(미국)", "en-GB": "영어(영국)", "ja-JP": "일본어", "zh-CN": "중국어(간체)", "zh-TW": "중국어(번체)" };
     const formatSummary = () => {
       const parts = [];
       const font = kit.val("doc-st-font").trim();
@@ -570,6 +686,14 @@
       if (autoUpdateEl?.checked) parts.push("자동으로 업데이트");
       const scopeTplEl = byId("doc-st-scope-template");
       if (scopeTplEl) parts.push(scopeTplEl.checked ? "적용 범위: 이 서식 파일을 사용하는 새 문서" : "적용 범위: 이 문서만");
+      if (styleExtra.tabs.length > 0) parts.push(`탭: ${styleExtra.tabs.length}개`);
+      if (styleExtra.border) parts.push("테두리: " + Object.keys(styleExtra.border).length + "면");
+      if (styleExtra.shade) parts.push(`음영: ${styleExtra.shade}`);
+      if (styleExtra.frame) parts.push("프레임: " + styleExtra.frame.wrap);
+      if (styleExtra.numbering) parts.push("번호 매기기: " + styleExtra.numbering.format);
+      if (styleExtra.language) parts.push("언어: " + (LANGUAGE_NAMES[styleExtra.language] || styleExtra.language));
+      if (styleExtra.shortcut) parts.push("바로 가기 키: " + styleExtra.shortcut);
+      if (styleExtra.textFx || styleExtra.textFill || styleExtra.textOutline || styleExtra.textGlow || styleExtra.textShadow || styleExtra.textReflection) parts.push("텍스트 효과");
       const lines = [parts.join(", ")];
       if (basedOn) lines.push(`기준: ${basedOn}`);
       if (nextStyle) lines.push(`다음 단락: ${nextStyle}`);
@@ -681,6 +805,59 @@
         fmtMenu.hidden = !willOpen;
         fmtBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
       });
+      const openStyleSubdialog = (action) => {
+        if (action === "tabs") {
+          host.__CONSORSOFFICE_DOC_WORD_TABS__?.openForStyle?.(env, styleExtra.tabs, (tabs) => {
+            styleExtra.tabs = tabs;
+            updatePreview();
+          });
+        } else if (action === "border") {
+          host.__CONSORSOFFICE_DOC_PARA_BORDER__?.openForStyle?.(env, { border: styleExtra.border, shade: styleExtra.shade }, ({ border, shade }) => {
+            styleExtra.border = border;
+            styleExtra.shade = shade;
+            updatePreview();
+          });
+        } else if (action === "language") {
+          kit.setSelect("doc-st-lang-select", styleExtra.language || "");
+          kit.note("doc-st-lang-status", "");
+          kit.openDialog("doc-st-language-dialog");
+        } else if (action === "frame") {
+          const f = styleExtra.frame;
+          kit.setSelect("doc-st-frame-wrap", f?.wrap ?? "around");
+          kit.setSelect("doc-st-frame-hanchor", f?.hAnchor ?? "text");
+          kit.setSelect("doc-st-frame-vanchor", f?.vAnchor ?? "text");
+          kit.setSelect("doc-st-frame-halign", f?.hAlign ?? "left");
+          kit.setSelect("doc-st-frame-valign", f?.vAlign ?? "top");
+          const mm = (v) => (v === undefined || v === null ? "" : (v / TWIPS_PER_MM).toFixed(1));
+          kit.setVal("doc-st-frame-top", mm(f?.top ?? 0));
+          kit.setVal("doc-st-frame-bottom", mm(f?.bottom ?? 0));
+          kit.setVal("doc-st-frame-left", mm(f?.left ?? 0));
+          kit.setVal("doc-st-frame-right", mm(f?.right ?? 0));
+          kit.setVal("doc-st-frame-width", mm(f?.width));
+          kit.setVal("doc-st-frame-height", mm(f?.height));
+          kit.note("doc-st-frame-status", "");
+          kit.openDialog("doc-st-frame-dialog");
+        } else if (action === "numbering") {
+          const n = styleExtra.numbering;
+          kit.setSelect("doc-st-num-kind", n?.kind ?? "ordered");
+          kit.setSelect("doc-st-num-style", n?.numStyle ?? "decimal");
+          kit.setVal("doc-st-num-format", n?.format ?? "%1.");
+          kit.setVal("doc-st-num-start", String(n?.start ?? 1));
+          kit.setVal("doc-st-num-indent", ((n?.indentTwips ?? 0) / TWIPS_PER_MM).toFixed(1));
+          kit.note("doc-st-num-status", "");
+          kit.openDialog("doc-st-numbering-dialog");
+        } else if (action === "shortcut") {
+          kit.setVal("doc-st-sc-current", styleExtra.shortcut || "(없음)");
+          kit.setVal("doc-st-sc-new", styleExtra.shortcut || "");
+          kit.note("doc-st-sc-status", "");
+          kit.openDialog("doc-st-shortcut-dialog");
+        } else if (action === "textfx") {
+          host.__CONSORSOFFICE_DOC_FONT_DIALOG__?.openTextEffectsForStyle?.(env, styleExtra, (fx) => {
+            Object.assign(styleExtra, fx);
+            updatePreview();
+          });
+        }
+      };
       for (const item of dialog.querySelectorAll("[data-st-format-action]")) {
         item.addEventListener("click", () => {
           const action = item.dataset.stFormatAction;
@@ -696,9 +873,69 @@
                 byId("doc-st-align")?.focus?.();
               }
             }
+          } else {
+            openStyleSubdialog(action);
           }
         });
       }
+      byId("btn-doc-st-lang-ok")?.addEventListener("click", () => {
+        styleExtra.language = kit.val("doc-st-lang-select") || "";
+        kit.closeDialog("doc-st-language-dialog");
+        updatePreview();
+      });
+      byId("btn-doc-st-frame-ok")?.addEventListener("click", () => {
+        const twips = (id) => {
+          const raw = kit.val(id).trim();
+          if (raw === "") return undefined;
+          const n = Number(raw);
+          return Number.isFinite(n) ? Math.round(n * TWIPS_PER_MM) : Number.NaN;
+        };
+        const top = twips("doc-st-frame-top");
+        const bottom = twips("doc-st-frame-bottom");
+        const left = twips("doc-st-frame-left");
+        const right = twips("doc-st-frame-right");
+        const width = twips("doc-st-frame-width");
+        const height = twips("doc-st-frame-height");
+        const bad = [top ?? 0, bottom ?? 0, left ?? 0, right ?? 0].some((v) => !(v >= 0 && v <= 31680))
+          || (width !== undefined && !(width >= 1 && width <= 31680))
+          || (height !== undefined && !(height >= 1 && height <= 31680));
+        if (bad) return kit.note("doc-st-frame-status", "프레임 값은 0~558mm 사이여야 합니다");
+        const frame = {
+          wrap: kit.val("doc-st-frame-wrap"), top: top ?? 0, bottom: bottom ?? 0, left: left ?? 0, right: right ?? 0,
+          hAnchor: kit.val("doc-st-frame-hanchor"), vAnchor: kit.val("doc-st-frame-vanchor"),
+          hAlign: kit.val("doc-st-frame-halign"), vAlign: kit.val("doc-st-frame-valign"),
+        };
+        if (width !== undefined) frame.width = width;
+        if (height !== undefined) frame.height = height;
+        styleExtra.frame = frame;
+        kit.closeDialog("doc-st-frame-dialog");
+        updatePreview();
+      });
+      byId("btn-doc-st-num-ok")?.addEventListener("click", () => {
+        const format = kit.val("doc-st-num-format").trim();
+        const start = Number(kit.val("doc-st-num-start"));
+        const indentMm = Number(kit.val("doc-st-num-indent"));
+        const indentTwips = Number.isFinite(indentMm) ? Math.round(indentMm * TWIPS_PER_MM) : Number.NaN;
+        if (!format || Array.from(format).length > 32 || /[\u0000-\u001f\u007f-\u009f]/.test(format)) {
+          return kit.note("doc-st-num-status", "번호 서식은 1~32자로 입력하세요");
+        }
+        if (!Number.isInteger(start) || start < 1 || start > 9999) return kit.note("doc-st-num-status", "시작 번호는 1~9999 사이여야 합니다");
+        if (!(indentTwips >= 0 && indentTwips <= 288000)) return kit.note("doc-st-num-status", "들여쓰기가 범위를 벗어났습니다");
+        styleExtra.numbering = {
+          kind: kit.val("doc-st-num-kind"), numStyle: kit.val("doc-st-num-style"), format, start, indentTwips,
+        };
+        kit.closeDialog("doc-st-numbering-dialog");
+        updatePreview();
+      });
+      byId("btn-doc-st-sc-ok")?.addEventListener("click", () => {
+        const shortcut = kit.val("doc-st-sc-new").trim();
+        if (shortcut && (Array.from(shortcut).length > 32 || /[\u0000-\u001f\u007f-\u009f]/.test(shortcut))) {
+          return kit.note("doc-st-sc-status", "바로 가기 키는 32자까지 입력할 수 있습니다");
+        }
+        styleExtra.shortcut = shortcut;
+        kit.closeDialog("doc-st-shortcut-dialog");
+        updatePreview();
+      });
       dialog.addEventListener("click", (ev) => {
         if (fmtMenu && !fmtMenu.hidden && !ev.target.closest?.(".doc-st-format-wrap")) closeFmtMenu();
       });

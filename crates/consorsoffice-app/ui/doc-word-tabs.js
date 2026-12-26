@@ -228,6 +228,7 @@
     let env = env0;
     let stops = [];
     let targets = [];
+    let styleCommit = null;
 
     const label = (s) => (s.pos / TWIPS_PER_MM).toFixed(1) + "mm (" + ALIGN_NAMES[s.align] + (s.leader !== "none" ? ", 채움 " + (s.leader === "dot" ? "·" : s.leader === "hyphen" ? "-" : "_") : "") + ")";
     const showList = () =>
@@ -267,6 +268,13 @@
       showList();
     };
     const apply = () => {
+      if (styleCommit) {
+        const commit = styleCommit;
+        styleCommit = null;
+        kit.closeDialog("doc-tabs-dialog");
+        commit(stops.map((t) => ({ pos: t.pos, align: t.align, leader: t.leader })));
+        return;
+      }
       const value = stops.length > 0 ? blocks().encodeTabs(stops) : "";
       env.runs.withUndo(() => {
         for (const p of targets) {
@@ -302,6 +310,7 @@
 
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("para-tabs", (e) => {
       env = e;
+      styleCommit = null;
       const range = e.runs.currentRange();
       targets = range ? host.__CONSORSOFFICE_DOC_RUNS__.blocksInRange(e.editor, range).filter((b) => /^(P|H[1-6])$/.test(b.tagName)) : [];
       if (targets.length === 0) return feedback(e, "탭 정지를 정할 문단 안에 커서를 놓으세요");
@@ -314,6 +323,21 @@
       showList();
       kit.openDialog("doc-tabs-dialog");
     });
+    return {
+      openForStyle(e, tabs, commit) {
+        env = e;
+        styleCommit = commit;
+        targets = [];
+        stops = blocks().decodeTabs(blocks().encodeTabs(tabs ?? []));
+        kit.setVal("doc-tab-pos", "");
+        kit.setVal("doc-tab-default", (defaultTwips(e.editor) / TWIPS_PER_MM).toFixed(1));
+        setRadio("doc-tab-align", "left");
+        setRadio("doc-tab-leader", "none");
+        kit.note("doc-tab-status", "");
+        showList();
+        kit.openDialog("doc-tabs-dialog");
+      },
+    };
   }
 
   // The tab stops are drawn after an open, an undo and a typed character; the editor root is watched once it exists.
@@ -392,15 +416,19 @@
   }
 
   const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
-  let installed = false;
+  let installed = null;
+  const ensureInstalled = (env) => {
+    if (!installed) installed = install(env);
+    return installed;
+  };
   commands?.register("para-tabs", (env) => {
-    if (!installed) {
-      installed = true;
-      install(env);
-    }
+    ensureInstalled(env);
     commands.run("para-tabs", env);
   });
-  host.__CONSORSOFFICE_DOC_WORD_TABS__ = { refresh, watch, wrapTabs, stopsOf };
+  host.__CONSORSOFFICE_DOC_WORD_TABS__ = {
+    refresh, watch, wrapTabs, stopsOf,
+    openForStyle: (env, tabs, commit) => ensureInstalled(env).openForStyle(env, tabs, commit),
+  };
   const start = () => {
     const editor = host.document?.getElementById?.("doc-editor");
     if (editor) watch({ editor });

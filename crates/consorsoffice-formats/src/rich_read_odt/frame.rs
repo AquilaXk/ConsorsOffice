@@ -800,6 +800,7 @@ pub(super) fn finalize_odt_document(
             bibliography: None,
             theme: None,
             protection: None,
+            language: None,
         },
         warnings,
     ))

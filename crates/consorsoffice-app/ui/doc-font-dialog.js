@@ -633,6 +633,7 @@
   }
 
   let textFxBound = false;
+  let styleFxCommit = null;
 
   const ALL_FX_EXT_KEYS = ["tfill", "toutline", "toutlinew", "tshadow", "tglow", "treflect"];
 
@@ -767,6 +768,19 @@
     }
     dlg?.close?.();
     if (current.standalone) {
+      if (styleFxCommit) {
+        const commit = styleFxCommit;
+        styleFxCommit = null;
+        commit({
+          textFill: ext.tfill || "",
+          textOutline: ext.toutline || "",
+          textOutlineWidth: ext.toutlinew || 0,
+          textShadow: Boolean(ext.tshadow),
+          textGlow: ext.tglow || "",
+          textReflection: Boolean(ext.treflect),
+        });
+        return;
+      }
       const patch = {};
       if (fillDirty) {
         patch.tfill = ext.tfill || null;
@@ -922,11 +936,30 @@
       tglow: state.tglow === MIXED,
       treflect: state.treflect === MIXED,
     };
+    styleFxCommit = null;
     current = { fxExt, fxMixed, runs, document, range: runs.rememberRange?.() ?? runs.currentRange?.() ?? runs.getLastRange?.() ?? null, standalone: true };
     return openTextFxDialog(document);
   }
 
+  function openTextEffectsForStyle(env, def, commit) {
+    const document = env?.document;
+    if (!document) return false;
+    const clean = (v) => (typeof v === "string" && /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : "");
+    const fxExt = {
+      tfill: clean(def?.textFill),
+      toutline: clean(def?.textOutline),
+      toutlinew: Number.isInteger(def?.textOutlineWidth) ? def.textOutlineWidth : 4,
+      tshadow: def?.textShadow === true,
+      tglow: clean(def?.textGlow),
+      treflect: def?.textReflection === true,
+    };
+    const fxMixed = { tfill: false, toutline: false, toutlinew: false, tshadow: false, tglow: false, treflect: false };
+    styleFxCommit = commit;
+    current = { fxExt, fxMixed, runs: env?.runs ?? null, document, range: null, standalone: true };
+    return openTextFxDialog(document);
+  }
+
   host.__CONSORSOFFICE_DOC_FONT_DIALOG__ = {
-    open, openTextEffectsStandalone, spacingShown, spacingTwips, positionShown, positionHalfPt, scalePercent, kerningHalfPt,
+    open, openTextEffectsStandalone, openTextEffectsForStyle, spacingShown, spacingTwips, positionShown, positionHalfPt, scalePercent, kerningHalfPt,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

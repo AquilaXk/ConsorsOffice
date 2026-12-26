@@ -15365,6 +15365,19 @@
 - **Verified by** `.scratch/report-modal-doc-14-complete.md`: `scripts/test-webui-modal-doc-14-complete-pd1069.mjs`, `scripts/test-webui-modal-doc-14-preview-pd1010.mjs`, `cargo test -p consorsoffice-app --lib style_auto_update_scope_type_and_gallery_flags_round_trip_through_docx`, `cargo test -p consorsoffice-formats --test format_doc doc_parity_pd401`, 관련 Node·WebKit·hygiene·커밋 가드·외부 이름 검사 결과.
 - **Revisit when** `.dotm`/`.dotx` 파일 내보내기·가져오기, 연결 스타일(`w:link`)의 짝 스타일 동기화, 자동 업데이트의 되돌리기 단위 세분화가 필요할 때.
 
+## PD-1073: modal-doc-14 서식(O) 하위 7종 대화상자·스타일 속성 영속화
+
+- **Context** PD-1004·PD-1010·PD-1069에서 스타일 수정 대화상자의 기본 구조와 자동 업데이트·서식 파일 범위를 구현했지만, `서식(O)` 드롭다운의 `글꼴(F)…`·`단락(P)…` 말고 탭·테두리·언어·프레임·번호 매기기·바로 가기 키·텍스트 효과 7종은 메뉴·대화상자·모델·OOXML 왕복이 모두 비어 있었다.
+- **Decision (`PD-1073`)**
+  1. **메뉴·하위 대화상자**: `#doc-st-format-menu`를 9항목(`글꼴(F)…`·`단락(P)…`·`탭(T)…`·`테두리(B)…`·`언어(L)…`·`프레임(R)…`·`번호 매기기(N)…`·`바로 가기 키(K)…`·`텍스트 효과(E)…`)으로 넓히고, `#doc-st-language-dialog`·`#doc-st-frame-dialog`·`#doc-st-numbering-dialog`·`#doc-st-shortcut-dialog`와 기존 탭·테두리·텍스트 효과 대화상자의 스타일 모드(`openForStyle`)를 연결한다. 모든 하위 창은 `tool-dialog doc-st-subdialog`, 단일 인셋 10px, 내용 종류별 너비 토큰, 단일 chevron-down, 라벨 간격 옆 8px·위 10px, 푸터 `취소`→`확인`을 쓴다.
+  2. **스타일 속성**: `doc-word-blocks.js`의 `cleanStyles`와 `doc-styles.js`의 `styleExtra`가 탭·테두리·음영·프레임(`wrap`·`top`/`bottom`/`left`/`right`·`hAnchor`/`vAnchor`·`hAlign`/`vAlign`·`width`/`height`, 최대 31680트윕)·번호 매기기(`kind`·`numStyle`·`format`·`start`·`indentTwips`, 최대 288000트윕)·언어(6종)·바로 가기 키·텍스트 효과(`textFx`·`underlineColor`·`textFill`·`textOutline`·`textOutlineWidth` 1~400·`textShadow`·`textGlow`·`textReflection`)를 검증·저장하고, 수정·재열기·적용(`look()`)·요약에 반영한다. 범위 밖 값은 `스타일 값이 범위를 벗어났습니다`로 거부한다.
+  3. **문서 언어·OOXML 왕복**: `RichStyleDef`와 `save-payload-doc-meta.js`에 언어를 더하고, DOCX `word/styles.xml`의 `<w:framePr>`·`<w:pBdr>`·`<w:shd>`·`<w:tabs>`·`<w:lang>`·`w14:` 텍스트 효과와 문서 기본 `<w:lang>`을 읽고 쓴다. 텍스트 효과의 밑줄 스타일 비트는 밑줄이 켜져 있을 때만 저장된다.
+  4. **정책 번호**: 이 항목은 PD-1073으로 통일하며 `scripts/policy-decisions-contract.mjs`의 `KNOWN_VACANT_PD_NUMBERS`에 1070~1072를 등록하고 `scripts/test-policy-decisions-contract.mjs`의 `stats.max`를 1073으로 맞춘다.
+- **Consequences** 서식(O) 하위 7종이 메뉴·대화상자·스타일 모델·구조화 저장·DOCX 왕복까지 한 경로로 동작한다. 줄 간격 전용 아이콘 3종은 자산 부재로 제작하지 않았고, 한국어 전체 실캡처는 확보하지 못해 부분 캡처·공식 도움말·영어 전체 교차 근거로 보고한다.
+- **Alternatives rejected** 하위 대화상자를 동작 없는 더미로 두기, 스타일 속성만 UI 상태에 두고 엔진·OOXML 저장을 미루기, 검증 없이 임의 값 저장하기, 없는 아이콘 임의 제작, 테스트 삭제·기준 완화.
+- **Verified by** `.scratch/report-modal-doc-14-format-sub.md`: `scripts/test-webui-modal-doc-14-format-sub-pd1073.mjs`, 관련·전체 Node 시험, WebKit 스위트, `cargo test -p consorsoffice-app style_format_subdialogs_round_trip_through_docx`, `cargo fmt`·`clippy`, `scripts/check-repo-hygiene.mjs`, `scripts/check-commit-messages.mjs`, `scripts/test-oss-names.mjs`.
+- **Revisit when** 줄 간격 아이콘 3종 자산이 제공될 때, 한국어 전체 실캡처를 확보할 때, 탭·테두리·텍스트 효과 하위 창에 새 필드가 생길 때.
+
 ## PD-1076: modal-doc-15 단 대화상자 잔여 마감 — 구역 블록 3단 이상 개별 간격 트랙 렌더링과 잔여 확인
 
 - **Status** Implemented (QA 요청 2026-12-27; 기준 `d63056293` PD-1066 스택). UI: `crates/consorsoffice-app/ui/{doc-word-columns.js,content.css,doc-pages.js,doc-page-overlays.js,doc-toc.js,pages-thumbs.js,save-payload-doc-meta.js,a11y-check-doc.js,layout-lint-engine.js,pages-ui.js,copilot-doc-html.js,copilot-ghost.js,copilot-preview.js,doc-drop-cap.js}`, 시험: `scripts/test-webui-modal-doc-15-residual-pd1076.mjs`, 정책 계약: `scripts/policy-decisions-contract.mjs`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/{policy-decisions.md,design-system.md,parity/doc.md}`, 보고서: `.scratch/report-modal-doc-15-residual.md`. 상태: **QA 승인 대기**(main push·PR·병합·태그 안 함, 워크트리 유지).

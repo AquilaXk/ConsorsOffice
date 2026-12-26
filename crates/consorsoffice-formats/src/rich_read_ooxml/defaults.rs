@@ -262,6 +262,40 @@ fn theme_font<'t>(
     resolve(theme_name.as_deref()?).map(str::to_string)
 }
 
+/// Reads the document proofing language from the `w:lang` of `w:docDefaults` (`word/styles.xml`, PD-631).
+/// The East Asian slot names the Korean word processor's default script and is read first; the Latin slot is
+/// the fallback. Korean is the implicit default and reads as `None`.
+pub(super) fn read_document_language(
+    styles_xml: Option<&str>,
+) -> Result<Option<crate::RichDocumentLanguage>, ConsorsOfficeError> {
+    let mut in_defaults = false;
+    let mut east_asia = None;
+    let mut latin = None;
+    for event in XmlReader::new(styles_xml.unwrap_or_default()) {
+        match event? {
+            XmlEvent::Start { name, attrs } => match name {
+                "w:docDefaults" => in_defaults = true,
+                "w:lang" if in_defaults => {
+                    if east_asia.is_none() {
+                        east_asia = attr(&attrs, "w:eastAsia")
+                            .and_then(|v| crate::RichDocumentLanguage::from_wire_name(v.trim()));
+                    }
+                    if latin.is_none() {
+                        latin = attr(&attrs, "w:val")
+                            .and_then(|v| crate::RichDocumentLanguage::from_wire_name(v.trim()));
+                    }
+                }
+                _ => {}
+            },
+            XmlEvent::End("w:docDefaults") => break,
+            _ => {}
+        }
+    }
+    Ok(east_asia
+        .or(latin)
+        .filter(|lang| *lang != crate::RichDocumentLanguage::KoKr))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

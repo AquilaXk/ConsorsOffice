@@ -7,7 +7,7 @@
 use std::fmt::Write;
 
 use crate::rich_image_layout::RichImageWrap;
-use crate::{RichAlignment, RichLineSpacing, RichParagraph};
+use crate::{CharAdvanced, RichAlignment, RichLineSpacing, RichParagraph};
 
 /// Most tab stops of one paragraph (Word keeps 64).
 pub const MAX_TAB_STOPS: usize = 64;
@@ -433,6 +433,116 @@ impl RichStyleType {
     }
 }
 
+/// Largest distance or size of a style frame (`w:framePr`), in twips (22 in).
+pub const MAX_STYLE_FRAME_TWIPS: u32 = 31_680;
+/// Largest indent of a style numbering definition, in twips.
+pub const MAX_STYLE_NUMBERING_INDENT_TWIPS: u32 = 288_000;
+/// Longest numbering format of a style, in characters.
+pub const MAX_STYLE_FORMAT_CHARS: usize = 32;
+pub const STYLE_FRAME_WRAPS: [&str; 6] = [
+    "around",
+    "none",
+    "topBottom",
+    "through",
+    "behind",
+    "inFront",
+];
+pub const STYLE_FRAME_H_ANCHORS: [&str; 4] = ["margin", "page", "text", "column"];
+pub const STYLE_FRAME_V_ANCHORS: [&str; 5] = ["margin", "page", "text", "paragraph", "line"];
+pub const STYLE_FRAME_H_ALIGNS: [&str; 5] = ["left", "center", "right", "inside", "outside"];
+pub const STYLE_FRAME_V_ALIGNS: [&str; 5] = ["top", "center", "bottom", "inside", "outside"];
+pub const STYLE_NUMBERING_KINDS: [&str; 3] = ["bullet", "ordered", "multilevel"];
+pub const STYLE_NUMBERING_STYLES: [&str; 9] = [
+    "decimal",
+    "lower-alpha",
+    "upper-alpha",
+    "lower-roman",
+    "upper-roman",
+    "hangul",
+    "disc",
+    "circle",
+    "square",
+];
+
+/// The frame of a style (`w:framePr`): text wrapping, distances and size around the paragraph.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RichStyleFrame {
+    pub wrap: String,
+    pub top: u32,
+    pub bottom: u32,
+    pub left: u32,
+    pub right: u32,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub h_anchor: String,
+    pub v_anchor: String,
+    pub h_align: String,
+    pub v_align: String,
+}
+
+impl Default for RichStyleFrame {
+    fn default() -> Self {
+        Self {
+            wrap: "around".to_string(),
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+            width: None,
+            height: None,
+            h_anchor: "text".to_string(),
+            v_anchor: "text".to_string(),
+            h_align: "left".to_string(),
+            v_align: "top".to_string(),
+        }
+    }
+}
+
+impl RichStyleFrame {
+    pub fn checked(&self) -> Option<Self> {
+        let distance_ok = [self.top, self.bottom, self.left, self.right]
+            .into_iter()
+            .all(|v| v <= MAX_STYLE_FRAME_TWIPS);
+        let size_ok = [self.width, self.height]
+            .into_iter()
+            .flatten()
+            .all(|v| (1..=MAX_STYLE_FRAME_TWIPS).contains(&v));
+        let named = STYLE_FRAME_WRAPS.contains(&self.wrap.as_str())
+            && STYLE_FRAME_H_ANCHORS.contains(&self.h_anchor.as_str())
+            && STYLE_FRAME_V_ANCHORS.contains(&self.v_anchor.as_str())
+            && STYLE_FRAME_H_ALIGNS.contains(&self.h_align.as_str())
+            && STYLE_FRAME_V_ALIGNS.contains(&self.v_align.as_str());
+        (distance_ok && size_ok && named).then(|| self.clone())
+    }
+}
+
+/// The numbering a style gives its paragraphs (`번호 매기기`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RichStyleNumbering {
+    pub kind: String,
+    pub num_style: String,
+    pub format: String,
+    pub start: u16,
+    pub indent_twips: u32,
+}
+
+impl RichStyleNumbering {
+    pub fn checked(&self) -> Option<Self> {
+        let format = self.format.trim();
+        let ok = STYLE_NUMBERING_KINDS.contains(&self.kind.as_str())
+            && STYLE_NUMBERING_STYLES.contains(&self.num_style.as_str())
+            && !format.is_empty()
+            && format.chars().count() <= MAX_STYLE_FORMAT_CHARS
+            && !format.chars().any(char::is_control)
+            && (1..=9999).contains(&self.start)
+            && self.indent_twips <= MAX_STYLE_NUMBERING_INDENT_TWIPS;
+        ok.then(|| Self {
+            format: format.to_string(),
+            ..self.clone()
+        })
+    }
+}
+
 /// A style of the user (DOCX `w:style` with `w:customStyle`): a name and the look it gives a paragraph.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RichStyleDef {
@@ -449,6 +559,22 @@ pub struct RichStyleDef {
     pub space_before_twips: Option<u32>,
     pub space_after_twips: Option<u32>,
     pub line_spacing: Option<RichLineSpacing>,
+    /// The tab stops the style gives its paragraphs (`서식(O) ▸ 탭`).
+    pub tab_stops: Vec<RichTabStop>,
+    /// The paragraph borders (`서식(O) ▸ 테두리`).
+    pub borders: Option<RichParaBorders>,
+    /// The paragraph shading fill, six upper-case hex digits.
+    pub shading: Option<String>,
+    /// The frame of the style (`서식(O) ▸ 프레임`).
+    pub frame: Option<RichStyleFrame>,
+    /// The numbering of the style (`서식(O) ▸ 번호 매기기`).
+    pub numbering: Option<RichStyleNumbering>,
+    /// The proofing language of the style (`서식(O) ▸ 언어`).
+    pub language: Option<crate::RichDocumentLanguage>,
+    /// The keyboard shortcut of the style (`서식(O) ▸ 바로 가기 키`).
+    pub shortcut: Option<String>,
+    /// The advanced character effects of the style (`서식(O) ▸ 텍스트 효과`).
+    pub advanced: CharAdvanced,
     /// Whether the style is offered in the style gallery (`w:qFormat`; absent means hidden).
     pub q_format: bool,
     /// Whether direct formatting updates the style (`w:autoRedefine`).
@@ -475,6 +601,14 @@ impl Default for RichStyleDef {
             space_before_twips: None,
             space_after_twips: None,
             line_spacing: None,
+            tab_stops: Vec::new(),
+            borders: None,
+            shading: None,
+            frame: None,
+            numbering: None,
+            language: None,
+            shortcut: None,
+            advanced: CharAdvanced::default(),
             q_format: true,
             auto_update: false,
             template_scope: false,
@@ -517,7 +651,31 @@ impl RichStyleDef {
             && self
                 .color
                 .as_deref()
-                .is_none_or(|c| crate::normalize_hex_color(c).as_deref() == Some(c));
+                .is_none_or(|c| crate::normalize_hex_color(c).as_deref() == Some(c))
+            && self
+                .shading
+                .as_deref()
+                .is_none_or(|c| crate::normalize_hex_color(c).as_deref() == Some(c))
+            && self.frame.as_ref().is_none_or(|f| f.checked().is_some())
+            && self
+                .numbering
+                .as_ref()
+                .is_none_or(|n| n.checked().is_some())
+            && self.shortcut.as_deref().is_none_or(|s| {
+                !s.is_empty() && s.chars().count() <= 64 && !s.chars().any(char::is_control)
+            })
+            && self.tab_stops.len() <= MAX_TAB_STOPS
+            && self
+                .tab_stops
+                .iter()
+                .all(|t| t.pos_twips <= MAX_TAB_POSITION_TWIPS)
+            && self.borders.as_ref().is_none_or(|b| {
+                b.is_empty()
+                    || [&b.top, &b.bottom, &b.left, &b.right]
+                        .into_iter()
+                        .flatten()
+                        .all(|l| l.clone().checked().is_some())
+            });
         ok.then_some(self)
     }
 }
@@ -605,9 +763,22 @@ pub(crate) fn docx_custom_styles_xml(styles: &[RichStyleDef]) -> String {
         } else {
             ""
         };
+        let shortcut = s.shortcut.as_deref().map_or(String::new(), |v| {
+            format!(" eo:shortcut=\"{}\"", crate::XmlSanitizer::escape(v))
+        });
+        let numbering_attrs = s.numbering.as_ref().map_or(String::new(), |n| {
+            format!(
+                " eo:numKind=\"{}\" eo:numStyle=\"{}\" eo:numFormat=\"{}\" eo:numStart=\"{}\" eo:numIndent=\"{}\"",
+                n.kind,
+                n.num_style,
+                crate::XmlSanitizer::escape(&n.format),
+                n.start,
+                n.indent_twips
+            )
+        });
         let _ = write!(
             xml,
-            "<w:style w:type=\"{}\" w:customStyle=\"1\" w:styleId=\"EoStyle{}\"{scope}><w:name w:val=\"{}\"/><w:basedOn w:val=\"Normal\"/>",
+            "<w:style w:type=\"{}\" w:customStyle=\"1\" w:styleId=\"EoStyle{}\"{scope}{shortcut}{numbering_attrs}><w:name w:val=\"{}\"/><w:basedOn w:val=\"Normal\"/>",
             s.style_type.wire_name(),
             i + 1,
             crate::XmlSanitizer::escape(&s.name)
@@ -619,6 +790,58 @@ pub(crate) fn docx_custom_styles_xml(styles: &[RichStyleDef]) -> String {
             xml.push_str("<w:qFormat/>");
         }
         ppr.clear();
+        if let Some(frame) = s.frame.as_ref().filter(|f| f.checked().is_some()) {
+            let _ = write!(
+                ppr,
+                "<w:framePr w:wrap=\"{}\" w:hAnchor=\"{}\" w:vAnchor=\"{}\" w:xAlign=\"{}\" w:yAlign=\"{}\" w:hSpace=\"{}\" w:vSpace=\"{}\" eo:right=\"{}\" eo:bottom=\"{}\"",
+                frame.wrap,
+                frame.h_anchor,
+                frame.v_anchor,
+                frame.h_align,
+                frame.v_align,
+                frame.left,
+                frame.top,
+                frame.right,
+                frame.bottom
+            );
+            if let Some(w) = frame.width {
+                let _ = write!(ppr, " w:w=\"{w}\"");
+            }
+            if let Some(h) = frame.height {
+                let _ = write!(ppr, " w:h=\"{h}\"");
+            }
+            ppr.push_str("/>");
+        }
+        if let Some(borders) = s.borders.as_ref().filter(|b| !b.is_empty()) {
+            ppr.push_str("<w:pBdr>");
+            for (tag, side) in [
+                ("w:top", &borders.top),
+                ("w:left", &borders.left),
+                ("w:bottom", &borders.bottom),
+                ("w:right", &borders.right),
+            ] {
+                if let Some(line) = side {
+                    let _ = write!(
+                        ppr,
+                        "<{tag} w:val=\"{}\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
+                        line.style.wire_name(),
+                        line.eighths,
+                        line.space_pt,
+                        line.color.as_deref().unwrap_or("auto")
+                    );
+                }
+            }
+            ppr.push_str("</w:pBdr>");
+        }
+        if let Some(fill) = &s.shading {
+            let _ = write!(
+                ppr,
+                "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{fill}\"/>"
+            );
+        }
+        if !s.tab_stops.is_empty() {
+            ppr.push_str(&docx_tab_stops_xml(&s.tab_stops));
+        }
         if s.space_before_twips.is_some()
             || s.space_after_twips.is_some()
             || s.line_spacing.is_some()
@@ -678,14 +901,30 @@ pub(crate) fn docx_custom_styles_xml(styles: &[RichStyleDef]) -> String {
         if s.italic {
             rpr.push_str("<w:i/>");
         }
+        rpr.push_str(&s.advanced.fx.docx_caps());
+        if s.advanced.fx.double_strike {
+            rpr.push_str("<w:dstrike/>");
+        }
+        rpr.push_str(s.advanced.fx.docx_vanish());
         if let Some(color) = &s.color {
             let _ = write!(rpr, "<w:color w:val=\"{color}\"/>");
         }
+        rpr.push_str(&s.advanced.docx_xml());
         if let Some(size) = s.size_half_pt {
             let _ = write!(rpr, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
         }
         if s.underline {
-            rpr.push_str("<w:u w:val=\"single\"/>");
+            rpr.push_str(&s.advanced.fx.docx_underline());
+        }
+        rpr.push_str(&s.advanced.fx.docx_emphasis());
+        rpr.push_str(&s.advanced.open_type.docx_xml());
+        rpr.push_str(&s.advanced.fx.docx_w14_xml());
+        if let Some(lang) = s.language {
+            let tag = lang.wire_name();
+            let _ = write!(
+                rpr,
+                "<w:lang w:val=\"{tag}\" w:eastAsia=\"{tag}\" w:bidi=\"{tag}\"/>"
+            );
         }
         if !rpr.is_empty() {
             let _ = write!(xml, "<w:rPr>{rpr}</w:rPr>");

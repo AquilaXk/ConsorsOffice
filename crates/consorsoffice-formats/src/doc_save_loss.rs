@@ -21,6 +21,8 @@ pub struct DocSaveLoss {
     pub doc_theme: usize,
     /// Document edit restriction (`w:documentProtection`, PD-471) dropped by non-DOCX formats.
     pub doc_protection: usize,
+    /// Document proofing language (`w:lang`, PD-631) dropped by non-DOCX formats.
+    pub doc_language: usize,
 }
 
 impl DocSaveLoss {
@@ -64,6 +66,12 @@ impl DocSaveLoss {
             out.push(format!(
                 "{label} 저장에서 빠진 편집 제한 {}개",
                 self.doc_protection
+            ));
+        }
+        if self.doc_language > 0 {
+            out.push(format!(
+                "{label} 저장에서 빠진 교정 언어 {}개",
+                self.doc_language
             ));
         }
         out
@@ -200,17 +208,18 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
             | DocumentFormat::Pdf
     );
     // DOCX and the formats that are not documents keep or never had them; ODT/HWPX keep fields, bookmarks, and header rows.
-    let (word_features, word_blocks, doc_theme, doc_protection) = if matches!(
+    let (word_features, word_blocks, doc_theme, doc_protection, doc_language) = if matches!(
         format,
         DocumentFormat::Docx | DocumentFormat::Xlsx | DocumentFormat::Pptx
     ) {
-        (0, 0, 0, 0)
+        (0, 0, 0, 0, 0)
     } else {
         (
             word_features(doc, format),
             word_blocks(doc),
             usize::from(doc.theme.is_some()),
             usize::from(doc.protection.is_some()),
+            usize::from(doc.language.is_some()),
         )
     };
     if !marks_lost {
@@ -219,6 +228,7 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
             word_blocks,
             doc_theme,
             doc_protection,
+            doc_language,
             ..DocSaveLoss::default()
         };
     }
@@ -247,5 +257,6 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
         word_blocks,
         doc_theme,
         doc_protection,
+        doc_language,
     }
 }

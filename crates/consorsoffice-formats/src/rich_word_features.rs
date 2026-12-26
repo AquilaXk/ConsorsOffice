@@ -205,6 +205,51 @@ pub fn safe_field_code(instruction: &str) -> Option<String> {
     })
 }
 
+/// The document's proofing language (`검토 ▸ 언어`, PD-631): the six languages the editor offers.
+/// DOCX keeps it as `w:lang` in the `w:docDefaults` run properties (`word/styles.xml`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RichDocumentLanguage {
+    KoKr,
+    EnUs,
+    EnGb,
+    JaJp,
+    ZhCn,
+    ZhTw,
+}
+
+impl RichDocumentLanguage {
+    pub const ALL: [Self; 6] = [
+        Self::KoKr,
+        Self::EnUs,
+        Self::EnGb,
+        Self::JaJp,
+        Self::ZhCn,
+        Self::ZhTw,
+    ];
+
+    /// The BCP 47 tag stored in the structured JSON and checked by the host.
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::KoKr => "ko-KR",
+            Self::EnUs => "en-US",
+            Self::EnGb => "en-GB",
+            Self::JaJp => "ja-JP",
+            Self::ZhCn => "zh-CN",
+            Self::ZhTw => "zh-TW",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|lang| lang.wire_name() == name)
+    }
+
+    /// The DOCX default `w:lang` element for this language.
+    pub(crate) fn docx_lang_xml(self) -> String {
+        let tag = self.wire_name();
+        format!("<w:lang w:val=\"{tag}\" w:eastAsia=\"{tag}\" w:bidi=\"{tag}\"/>")
+    }
+}
+
 /// The kind of field an instruction names, for the writers that have a counterpart.
 pub fn field_code_verb(code: &str) -> &str {
     code.split(' ').next().unwrap_or("")

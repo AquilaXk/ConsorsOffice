@@ -302,6 +302,95 @@
 
   const LINE_KINDS = ["atLeast", "exact", "between"];
   const STYLE_TYPES = ["paragraph", "character", "linked"];
+  const STYLE_LANGUAGES = ["ko-KR", "en-US", "en-GB", "ja-JP", "zh-CN", "zh-TW"];
+  const FRAME_WRAPS = ["around", "none", "topBottom", "through", "behind", "inFront"];
+  const FRAME_H_ANCHORS = ["margin", "page", "text", "column"];
+  const FRAME_V_ANCHORS = ["margin", "page", "text", "paragraph", "line"];
+  const FRAME_H_ALIGNS = ["left", "center", "right", "inside", "outside"];
+  const FRAME_V_ALIGNS = ["top", "center", "bottom", "inside", "outside"];
+  const NUMBERING_KINDS = ["bullet", "ordered", "multilevel"];
+  const NUMBERING_STYLES = ["decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "hangul", "disc", "circle", "square"];
+  const MAX_STYLE_FRAME_TWIPS = 31680;
+  const MAX_STYLE_NUMBERING_INDENT = 288000;
+  const MAX_STYLE_FORMAT_CHARS = 32;
+  const MAX_SHORTCUT_CHARS = 32;
+  const FX_MAX = 4095;
+  function cleanStyleTabs(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const t of raw) {
+      const pos = t?.pos;
+      if (!int(pos) || pos < 0 || pos > MAX_TAB_POSITION || seen.has(pos)) continue;
+      if (!TAB_ALIGNS.includes(t.align) || !TAB_LEADERS.includes(t.leader)) continue;
+      seen.add(pos);
+      out.push({ pos, align: t.align, leader: t.leader });
+      if (out.length >= MAX_TABS) break;
+    }
+    return out.sort((a, b) => a.pos - b.pos);
+  }
+  function cleanStyleBorders(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = {};
+    for (const side of BORDER_SIDES) {
+      const line = raw[side];
+      if (!line || typeof line !== "object") continue;
+      const e = line.eighths;
+      const sp = line.space;
+      if (!BORDER_STYLES.includes(line.style) || !int(e) || e < 2 || e > 96 || !int(sp) || sp < 0 || sp > 31) continue;
+      if (line.color && !hex(line.color)) continue;
+      out[side] = { style: line.style, eighths: e, color: line.color ? hex(line.color) : "", space: sp };
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  }
+  function cleanStyleFrame(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const token = (key, allowed, fallback) => (allowed.includes(raw[key]) ? raw[key] : raw[key] === undefined ? fallback : null);
+    const wrap = token("wrap", FRAME_WRAPS, "around");
+    const hAnchor = token("hAnchor", FRAME_H_ANCHORS, "text");
+    const vAnchor = token("vAnchor", FRAME_V_ANCHORS, "text");
+    const hAlign = token("hAlign", FRAME_H_ALIGNS, "left");
+    const vAlign = token("vAlign", FRAME_V_ALIGNS, "top");
+    if (wrap === null || hAnchor === null || vAnchor === null || hAlign === null || vAlign === null) return null;
+    const dist = (v, fallback) => (v === undefined ? fallback : int(v) && v >= 0 && v <= MAX_STYLE_FRAME_TWIPS ? v : null);
+    const top = dist(raw.top, 0);
+    const bottom = dist(raw.bottom, 0);
+    const left = dist(raw.left, 0);
+    const right = dist(raw.right, 0);
+    const size = (v) => (v === undefined || v === null ? undefined : int(v) && v >= 1 && v <= MAX_STYLE_FRAME_TWIPS ? v : null);
+    const width = size(raw.width);
+    const height = size(raw.height);
+    if ([top, bottom, left, right, width, height].includes(null)) return null;
+    const out = { wrap, top, bottom, left, right, hAnchor, vAnchor, hAlign, vAlign };
+    if (width !== undefined) out.width = width;
+    if (height !== undefined) out.height = height;
+    return out;
+  }
+  function cleanStyleNumbering(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (!NUMBERING_KINDS.includes(raw.kind) || !NUMBERING_STYLES.includes(raw.numStyle)) return null;
+    const format = typeof raw.format === "string" ? raw.format.trim() : "";
+    if (!format || Array.from(format).length > MAX_STYLE_FORMAT_CHARS || /[\u0000-\u001f\u007f-\u009f]/.test(format)) return null;
+    const start = raw.start === undefined ? 1 : raw.start;
+    const indentTwips = raw.indentTwips === undefined ? 0 : raw.indentTwips;
+    if (!int(start) || start < 1 || start > 9999) return null;
+    if (!int(indentTwips) || indentTwips < 0 || indentTwips > MAX_STYLE_NUMBERING_INDENT) return null;
+    return { kind: raw.kind, numStyle: raw.numStyle, format, start, indentTwips };
+  }
+  function cleanStyleAdvanced(s) {
+    const out = {};
+    if (s.textFx !== undefined) {
+      const valid = host.__CONSORSOFFICE_DOC_TEXT_FX__?.valid?.(s.textFx);
+      if (int(s.textFx) && s.textFx >= 0 && s.textFx <= FX_MAX && valid !== false) out.textFx = s.textFx;
+    }
+    for (const key of ["underlineColor", "textFill", "textOutline", "textGlow"]) {
+      if (hex(s[key])) out[key] = hex(s[key]);
+    }
+    if (int(s.textOutlineWidth) && s.textOutlineWidth >= 1 && s.textOutlineWidth <= 400) out.textOutlineWidth = s.textOutlineWidth;
+    if (s.textShadow === true) out.textShadow = true;
+    if (s.textReflection === true) out.textReflection = true;
+    return out;
+  }
   function cleanStyleRef(raw) {
     if (typeof raw !== "string") return "";
     const v = raw.trim();
@@ -353,6 +442,20 @@
         style.lineSpacingPercent = s.lineSpacingPercent;
       }
       for (const key of ["bold", "italic", "underline"]) if (s[key] === true) style[key] = true;
+      const tabs = cleanStyleTabs(s.tabs);
+      if (tabs.length > 0) style.tabs = tabs;
+      const border = cleanStyleBorders(s.border);
+      if (border) style.border = border;
+      if (hex(s.shade)) style.shade = hex(s.shade);
+      const frame = cleanStyleFrame(s.frame);
+      if (frame) style.frame = frame;
+      const numbering = cleanStyleNumbering(s.numbering);
+      if (numbering) style.numbering = numbering;
+      if (STYLE_LANGUAGES.includes(s.language)) style.language = s.language;
+      if (typeof s.shortcut === "string" && s.shortcut.trim() && Array.from(s.shortcut).length <= MAX_SHORTCUT_CHARS && !/[\u0000-\u001f\u007f-\u009f]/.test(s.shortcut)) {
+        style.shortcut = s.shortcut.trim();
+      }
+      Object.assign(style, cleanStyleAdvanced(s));
       if (s.qFormat === false) style.qFormat = false;
       if (s.autoUpdate === true) style.autoUpdate = true;
       if (s.scope === "template") style.scope = "template";
@@ -398,5 +501,7 @@
   host.__CONSORSOFFICE_DOC_WORD_BLOCKS__ = {
     TAB_ALIGNS, TAB_LEADERS, BORDER_STYLES, BORDER_SIDES, BUILT_IN_STYLES, decodeTabs, encodeTabs, decodeBorders, encodeBorders, borderCss, showLook,
     paragraph, mathSpec, mathRun, textBoxEntry, boxLook, boxData, boxStyle, paragraphKeys, cleanStyles, cleanColumns, isReservedStyleName,
+    STYLE_LANGUAGES, FRAME_WRAPS, FRAME_H_ANCHORS, FRAME_V_ANCHORS, FRAME_H_ALIGNS, FRAME_V_ALIGNS, NUMBERING_KINDS, NUMBERING_STYLES,
+    cleanStyleTabs, cleanStyleBorders, cleanStyleFrame, cleanStyleNumbering,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

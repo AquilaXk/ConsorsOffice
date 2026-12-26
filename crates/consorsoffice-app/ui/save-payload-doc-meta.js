@@ -63,6 +63,7 @@
   const MAX_HYPHEN_ZONE_TWIPS = 14400;
   const MAX_HYPHEN_LIMIT = 32767;
   const LINE_RESTARTS = ["newPage", "newSection", "continuous"];
+  const DOC_LANGUAGES = ["ko-KR", "en-US", "en-GB", "ja-JP", "zh-CN", "zh-TW"];
   // PD-446: the page color and the page border. A side is `{ style, eighths, color, space }` as a paragraph border's (width
   // 2 to 96 eighths of a point, distance 0 to 31 pt, `color` "" for the automatic one); the engine checks them again.
   const BORDER_SIDES = ["top", "right", "bottom", "left"];
@@ -254,6 +255,7 @@
     }
     const watermark = noControls(raw.watermark, false).trim().slice(0, MAX_WATERMARK_CHARS);
     if (watermark) meta.watermark = watermark;
+    if (DOC_LANGUAGES.includes(raw.language)) meta.language = raw.language;
     const hy = raw.hyphenation;
     if (hy && hy.auto === true) {
       const cleanHy = { auto: true, caps: hy.caps !== false };
@@ -339,6 +341,7 @@
     if (meta.props) out.properties = meta.props;
     if (meta.lineNumbers) out.lineNumbers = meta.lineNumbers;
     if (meta.watermark) out.watermark = meta.watermark;
+    if (meta.language) out.language = meta.language;
     if (meta.hyphenation) out.hyphenation = meta.hyphenation;
     if (meta.pageColor) out.pageColor = meta.pageColor;
     if (meta.pageImage) {
@@ -403,7 +406,7 @@
         pageImage = { id: utils.registerDocImage(base64, format), ...(alt ? { alt } : {}) };
       }
     }
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, language: res?.language, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {
@@ -470,6 +473,6 @@
   }
 
   host.__CONSORSOFFICE_SAVE_DOC_META__ = {
-    PROPERTY_KEYS, LINE_RESTARTS, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, pageStartOf, sectionCountOf, sectionIndexOfCaret,
+    PROPERTY_KEYS, LINE_RESTARTS, DOC_LANGUAGES, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, pageStartOf, sectionCountOf, sectionIndexOfCaret,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

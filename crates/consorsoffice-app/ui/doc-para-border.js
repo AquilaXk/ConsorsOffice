@@ -43,6 +43,7 @@
     let spaces = { top: 1, bottom: 1, left: 1, right: 1 };
     let presetMode = "none";
     let activeTab = "border";
+    let styleCommit = null;
     const pageTab = host.__CONSORSOFFICE_DOC_PAGE_LOOK__.createPageTab(document);
     populatePatterns(document);
 
@@ -81,6 +82,9 @@
 
     let activeSectionIdx = 0;
     function open(tab = "border") {
+      styleCommit = null;
+      const pageTabBtn = document.querySelector('#doc-para-border-dialog [data-pb-tab="page"]');
+      if (pageTabBtn) pageTabBtn.hidden = false;
       const range = env.runs.currentRange();
       targets = range ? host.__CONSORSOFFICE_DOC_RUNS__.blocksInRange(env.editor, range).filter((b) => /^(P|H[1-6]|LI)$/.test(b.tagName)) : [];
       if (targets.length === 0 && tab !== "page") return feedback(env, "테두리를 넣을 문단 안에 커서를 놓으세요");
@@ -125,7 +129,7 @@
 
     function apply() {
       if (activeTab === "page") return applyPage();
-      if (targets.length === 0) return kit.note("doc-pb-status", "테두리를 넣을 문단 안에 커서를 놓으세요");
+      if (targets.length === 0 && !styleCommit) return kit.note("doc-pb-status", "테두리를 넣을 문단 안에 커서를 놓으세요");
       const bad = SIDES.some((side) => !(spaces[side] >= 0 && spaces[side] <= 31));
       if (bad) return kit.note("doc-pb-status", "텍스트와의 간격은 0에서 31pt 사이여야 합니다");
       kit.note("doc-pb-status", "");
@@ -133,6 +137,13 @@
       const borders = Object.fromEntries(SIDES.filter((s) => sides.has(s)).map((s) => [s, makeLine(s)]));
       const fill = shadeOf();
       const patternOn = fill && pattern !== "none" ? pattern : "none";
+      if (styleCommit) {
+        const commit = styleCommit;
+        styleCommit = null;
+        kit.closeDialog("doc-para-border-dialog");
+        commit({ border: Object.keys(borders).length > 0 ? borders : null, shade: fill || "" });
+        return;
+      }
       env.runs.withUndo(() => {
         for (const p of targets) {
           blocks().showLook(p.style, p.dataset, { borders, shade: fill, shadePattern: patternOn, shadePatternColor: patternColor, tabs: blocks().decodeTabs(p.dataset.eoTabs) });
@@ -263,15 +274,51 @@
     byId("btn-doc-pb-ok")?.addEventListener("click", apply);
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("format-borders", (e) => ((env = e), open("border")));
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("layout-page-border", (e) => ((env = e), open("page")));
-    return open;
+    return {
+      open,
+      openForStyle(e, def, commit) {
+        env = e;
+        styleCommit = commit;
+        targets = [];
+        const pageTabBtn = document.querySelector('#doc-para-border-dialog [data-pb-tab="page"]');
+        if (pageTabBtn) pageTabBtn.hidden = true;
+        const first = blocks().cleanStyleBorders?.(def?.border) ?? def?.border ?? {};
+        sides = new Set(SIDES.filter((s) => first[s]));
+        const any = first[[...sides][0]];
+        style = any?.style ?? "single";
+        eighths = any?.eighths ?? 4;
+        color = any?.color || "000000";
+        spaces = Object.fromEntries(SIDES.map((s) => [s, first[s]?.space ?? any?.space ?? 1]));
+        presetMode = sides.size === 0 ? "none" : sides.size === SIDES.length ? "box" : "custom";
+        shade = /^[0-9A-F]{6}$/.test(def?.shade ?? "") ? def.shade : "";
+        pattern = "none";
+        patternColor = "000000";
+        kit.setVal("doc-pb-color", "#" + color.toLowerCase());
+        kit.setVal("doc-pb-style", style);
+        kit.setSelect("doc-pb-width", String(eighths));
+        kit.setVal("doc-pb-space", String(spaces.top));
+        kit.setChecked("doc-pb-shade-on", shade !== "");
+        kit.setVal("doc-pb-shade", "#" + (shade || "FFFF00").toLowerCase());
+        kit.setVal("doc-pb-pattern", "none");
+        kit.setVal("doc-pb-pattern-color", "#000000");
+        kit.note("doc-pb-status", "");
+        showPane("border");
+        paint();
+        kit.openDialog("doc-para-border-dialog");
+      },
+    };
   }
 
   const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
   let installed = null;
+  const ensureInstalled = (env) => {
+    if (!installed) installed = install(env);
+    return installed;
+  };
   // The dialog is built on first use by either command, which then runs again with its own handler.
   for (const cmd of ["format-borders", "layout-page-border"]) {
     commands?.register(cmd, (env) => {
-      if (!installed) installed = install(env);
+      ensureInstalled(env);
       commands.run(cmd, env);
     });
   }
@@ -299,5 +346,8 @@
     return true;
   }
 
-  host.__CONSORSOFFICE_DOC_PARA_BORDER__ = { WIDTHS, applyLook };
+  host.__CONSORSOFFICE_DOC_PARA_BORDER__ = {
+    WIDTHS, applyLook,
+    openForStyle: (env, def, commit) => ensureInstalled(env).openForStyle(env, def, commit),
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

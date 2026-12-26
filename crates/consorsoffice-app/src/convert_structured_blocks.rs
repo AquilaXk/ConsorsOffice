@@ -14,13 +14,16 @@ use consorsoffice_formats::json_out::push_json_string as push_json_str;
 use consorsoffice_formats::rich_word_blocks::{
     checked_omml, is_reserved_style_name, normalize_tab_stops, RichBorderLine, RichBorderStyle,
     RichBoxFormat, RichColumnLook, RichDropCap, RichNarrowColumn, RichParaBorders,
-    RichParagraphWord, RichStyleDef, RichStyleType, RichTabAlign, RichTabLeader, RichTabStop,
-    RichTextBox, RichTextDirection, MAX_CUSTOM_STYLES, MAX_MATHS, MAX_TAB_POSITION_TWIPS,
-    MAX_TAB_STOPS, MAX_TEXT_BOXES, MAX_TEXT_BOX_EMU, MAX_TEXT_BOX_PARAGRAPHS,
+    RichParagraphWord, RichStyleDef, RichStyleFrame, RichStyleNumbering, RichStyleType,
+    RichTabAlign, RichTabLeader, RichTabStop, RichTextBox, RichTextDirection, MAX_CUSTOM_STYLES,
+    MAX_MATHS, MAX_STYLE_FORMAT_CHARS, MAX_STYLE_FRAME_TWIPS, MAX_STYLE_NUMBERING_INDENT_TWIPS,
+    MAX_TAB_POSITION_TWIPS, MAX_TAB_STOPS, MAX_TEXT_BOXES, MAX_TEXT_BOX_EMU,
+    MAX_TEXT_BOX_PARAGRAPHS, STYLE_FRAME_H_ALIGNS, STYLE_FRAME_H_ANCHORS, STYLE_FRAME_V_ALIGNS,
+    STYLE_FRAME_V_ANCHORS, STYLE_FRAME_WRAPS, STYLE_NUMBERING_KINDS, STYLE_NUMBERING_STYLES,
 };
 use consorsoffice_formats::{
-    ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichImageWrap, RichParagraph,
-    RichRun, StrictJsonValue,
+    CharAdvanced, ConsorsOfficeError, RichAlignment, RichDocument, RichDocumentLanguage,
+    RichImageWrap, RichParagraph, RichRun, StrictJsonValue,
 };
 
 use super::{
@@ -220,6 +223,141 @@ fn parse_borders(obj: &JsonObject) -> Result<Option<RichParaBorders>, ConsorsOff
         left: parse_border_side(sides, "left")?,
     };
     Ok((!borders.is_empty()).then_some(borders))
+}
+
+fn parse_style_frame(obj: &JsonObject) -> Result<Option<RichStyleFrame>, ConsorsOfficeError> {
+    let Some(value) = field(obj, "frame") else {
+        return Ok(None);
+    };
+    let f = as_object(value, "frame")?;
+    let token =
+        |key: &str, allowed: &[&str], default: &str| -> Result<String, ConsorsOfficeError> {
+            match opt_str(f, key)? {
+                None => Ok(default.to_string()),
+                Some(v) if allowed.contains(&v) => Ok(v.to_string()),
+                Some(_) => Err(invalid(format!(
+                    "구조화 저장: 스타일 프레임 '{key}' 값이 올바르지 않습니다."
+                ))),
+            }
+        };
+    let frame = RichStyleFrame {
+        wrap: token("wrap", &STYLE_FRAME_WRAPS, "around")?,
+        top: opt_bounded(f, "top", 0, i64::from(MAX_STYLE_FRAME_TWIPS))?.unwrap_or(0) as u32,
+        bottom: opt_bounded(f, "bottom", 0, i64::from(MAX_STYLE_FRAME_TWIPS))?.unwrap_or(0) as u32,
+        left: opt_bounded(f, "left", 0, i64::from(MAX_STYLE_FRAME_TWIPS))?.unwrap_or(0) as u32,
+        right: opt_bounded(f, "right", 0, i64::from(MAX_STYLE_FRAME_TWIPS))?.unwrap_or(0) as u32,
+        width: opt_bounded(f, "width", 1, i64::from(MAX_STYLE_FRAME_TWIPS))?.map(|v| v as u32),
+        height: opt_bounded(f, "height", 1, i64::from(MAX_STYLE_FRAME_TWIPS))?.map(|v| v as u32),
+        h_anchor: token("hAnchor", &STYLE_FRAME_H_ANCHORS, "text")?,
+        v_anchor: token("vAnchor", &STYLE_FRAME_V_ANCHORS, "text")?,
+        h_align: token("hAlign", &STYLE_FRAME_H_ALIGNS, "left")?,
+        v_align: token("vAlign", &STYLE_FRAME_V_ALIGNS, "top")?,
+    };
+    frame
+        .checked()
+        .map(Some)
+        .ok_or_else(|| invalid("구조화 저장: 스타일 프레임이 범위를 벗어났습니다."))
+}
+
+fn parse_style_numbering(
+    obj: &JsonObject,
+) -> Result<Option<RichStyleNumbering>, ConsorsOfficeError> {
+    let Some(value) = field(obj, "numbering") else {
+        return Ok(None);
+    };
+    let n = as_object(value, "numbering")?;
+    let kind = opt_str(n, "kind")?.unwrap_or("ordered");
+    let num_style = opt_str(n, "numStyle")?.unwrap_or("decimal");
+    let format = opt_str(n, "format")?.unwrap_or("%1.");
+    if !STYLE_NUMBERING_KINDS.contains(&kind)
+        || !STYLE_NUMBERING_STYLES.contains(&num_style)
+        || format.trim().is_empty()
+        || format.trim().chars().count() > MAX_STYLE_FORMAT_CHARS
+        || format.chars().any(char::is_control)
+    {
+        return Err(invalid(
+            "구조화 저장: 스타일 번호 매기기 값이 올바르지 않습니다.",
+        ));
+    }
+    let numbering = RichStyleNumbering {
+        kind: kind.to_string(),
+        num_style: num_style.to_string(),
+        format: format.trim().to_string(),
+        start: opt_bounded(n, "start", 1, 9999)?.unwrap_or(1) as u16,
+        indent_twips: opt_bounded(
+            n,
+            "indentTwips",
+            0,
+            i64::from(MAX_STYLE_NUMBERING_INDENT_TWIPS),
+        )?
+        .unwrap_or(0) as u32,
+    };
+    numbering
+        .checked()
+        .map(Some)
+        .ok_or_else(|| invalid("구조화 저장: 스타일 번호 매기기가 범위를 벗어났습니다."))
+}
+
+fn parse_style_language(
+    obj: &JsonObject,
+) -> Result<Option<RichDocumentLanguage>, ConsorsOfficeError> {
+    match opt_str(obj, "language")?.filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(name) => RichDocumentLanguage::from_wire_name(name)
+            .map(Some)
+            .ok_or_else(|| invalid(format!("구조화 저장: 알 수 없는 스타일 교정 언어 '{name}'"))),
+    }
+}
+
+fn parse_style_advanced(obj: &JsonObject) -> Result<CharAdvanced, ConsorsOfficeError> {
+    let mut advanced = CharAdvanced::default();
+    let fx = &mut advanced.fx;
+    if let Some(packed) = opt_bounded(obj, "textFx", 0, 4095)? {
+        let packed = packed as u32;
+        fx.double_strike = packed & 1 != 0;
+        fx.small_caps = packed & 2 != 0;
+        fx.all_caps = packed & 4 != 0;
+        fx.hidden = packed & 8 != 0;
+        let emphasis = ((packed >> 4) & 7) as u8;
+        if emphasis > 4 {
+            return Err(invalid(
+                "구조화 저장: 텍스트 효과 강조점 값이 범위를 벗어났습니다.",
+            ));
+        }
+        fx.emphasis = emphasis;
+        let underline_style = ((packed >> 7) & 31) as u8;
+        if underline_style > 16 {
+            return Err(invalid(
+                "구조화 저장: 텍스트 효과 밑줄 모양 값이 범위를 벗어났습니다.",
+            ));
+        }
+        fx.underline_style = underline_style;
+    }
+    let hex_code = |key: &str| -> Result<Option<u32>, ConsorsOfficeError> {
+        match opt_str(obj, key)? {
+            None => Ok(None),
+            Some(v) => {
+                let c = consorsoffice_formats::normalize_hex_color(v).ok_or_else(|| {
+                    invalid(format!(
+                        "구조화 저장: 텍스트 효과 '{key}' 색이 올바르지 않습니다."
+                    ))
+                })?;
+                u32::from_str_radix(&c, 16).map(Some).map_err(|_| {
+                    invalid(format!(
+                        "구조화 저장: 텍스트 효과 '{key}' 색이 올바르지 않습니다."
+                    ))
+                })
+            }
+        }
+    };
+    fx.underline_color = hex_code("underlineColor")?;
+    fx.text_fill_color = hex_code("textFill")?;
+    fx.text_outline_color = hex_code("textOutline")?;
+    fx.text_outline_width_qpt = opt_bounded(obj, "textOutlineWidth", 1, 400)?.map(|v| v as u16);
+    fx.text_shadow = opt_bool(obj, "textShadow")?;
+    fx.text_glow_color = hex_code("textGlow")?;
+    fx.text_reflection = opt_bool(obj, "textReflection")?;
+    Ok(advanced)
 }
 
 fn parse_drop_cap(obj: &JsonObject) -> Result<Option<RichDropCap>, ConsorsOfficeError> {
@@ -478,7 +616,7 @@ pub(crate) fn parse_doc_styles(
     let mut names: Vec<String> = Vec::with_capacity(items.len());
     for item in items {
         let obj = as_object(item, "styles")?;
-        let style_type = match opt_str(obj, "styleType")?.as_deref() {
+        let style_type = match opt_str(obj, "styleType")? {
             None | Some("paragraph") => RichStyleType::Paragraph,
             Some("character") => RichStyleType::Character,
             Some("linked") => RichStyleType::Linked,
@@ -521,6 +659,16 @@ pub(crate) fn parse_doc_styles(
             space_before_twips: opt_bounded(obj, "spaceBeforeTwips", 0, 8000)?.map(|v| v as u32),
             space_after_twips: opt_bounded(obj, "spaceAfterTwips", 0, 8000)?.map(|v| v as u32),
             line_spacing: parse_line_spacing(obj)?,
+            tab_stops: parse_tabs(obj)?,
+            borders: parse_borders(obj)?,
+            shading: opt_color(obj, "shade")?,
+            frame: parse_style_frame(obj)?,
+            numbering: parse_style_numbering(obj)?,
+            language: parse_style_language(obj)?,
+            shortcut: opt_str(obj, "shortcut")?
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+            advanced: parse_style_advanced(obj)?,
             q_format,
             auto_update: opt_bool(obj, "autoUpdate")?,
             template_scope,
@@ -871,6 +1019,113 @@ pub(crate) fn write_doc_blocks(out: &mut String, doc: &RichDocument) {
             }
             if let Some(spacing) = s.line_spacing {
                 write_line_spacing_json(out, spacing);
+            }
+            if !s.tab_stops.is_empty() {
+                out.push_str(",\"tabs\":[");
+                for (j, stop) in s.tab_stops.iter().enumerate() {
+                    let _ = write!(
+                        out,
+                        "{}{{\"pos\":{},\"align\":\"{}\",\"leader\":\"{}\"}}",
+                        if j > 0 { "," } else { "" },
+                        stop.pos_twips,
+                        stop.align.wire_name(),
+                        stop.leader.wire_name()
+                    );
+                }
+                out.push(']');
+            }
+            if let Some(b) = s.borders.as_ref().filter(|b| !b.is_empty()) {
+                out.push_str(",\"border\":{");
+                let mut first = true;
+                for (key, side) in [
+                    ("top", &b.top),
+                    ("right", &b.right),
+                    ("bottom", &b.bottom),
+                    ("left", &b.left),
+                ] {
+                    if let Some(line) = side {
+                        if !first {
+                            out.push(',');
+                        }
+                        first = false;
+                        write_line(out, key, line);
+                    }
+                }
+                out.push('}');
+            }
+            if let Some(fill) = &s.shading {
+                let _ = write!(out, ",\"shade\":\"{fill}\"");
+            }
+            if let Some(frame) = &s.frame {
+                let _ = write!(
+                    out,
+                    ",\"frame\":{{\"wrap\":\"{}\",\"top\":{},\"bottom\":{},\"left\":{},\"right\":{},\"hAnchor\":\"{}\",\"vAnchor\":\"{}\",\"hAlign\":\"{}\",\"vAlign\":\"{}\"",
+                    frame.wrap,
+                    frame.top,
+                    frame.bottom,
+                    frame.left,
+                    frame.right,
+                    frame.h_anchor,
+                    frame.v_anchor,
+                    frame.h_align,
+                    frame.v_align
+                );
+                if let Some(w) = frame.width {
+                    let _ = write!(out, ",\"width\":{w}");
+                }
+                if let Some(h) = frame.height {
+                    let _ = write!(out, ",\"height\":{h}");
+                }
+                out.push('}');
+            }
+            if let Some(n) = &s.numbering {
+                out.push_str(",\"numbering\":{\"kind\":\"");
+                out.push_str(&n.kind);
+                let _ = write!(out, "\",\"numStyle\":\"{}\",\"format\":", n.num_style);
+                push_json_str(out, &n.format);
+                let _ = write!(
+                    out,
+                    ",\"start\":{},\"indentTwips\":{}}}",
+                    n.start, n.indent_twips
+                );
+            }
+            if let Some(lang) = s.language {
+                let _ = write!(out, ",\"language\":\"{}\"", lang.wire_name());
+            }
+            if let Some(shortcut) = &s.shortcut {
+                out.push_str(",\"shortcut\":");
+                push_json_str(out, shortcut);
+            }
+            let fx = &s.advanced.fx;
+            let packed = (u32::from(fx.double_strike))
+                | (u32::from(fx.small_caps) << 1)
+                | (u32::from(fx.all_caps) << 2)
+                | (u32::from(fx.hidden) << 3)
+                | (u32::from(fx.emphasis) << 4)
+                | (u32::from(fx.underline_style) << 7);
+            if packed != 0 {
+                let _ = write!(out, ",\"textFx\":{packed}");
+            }
+            if let Some(color) = fx.underline_color {
+                let _ = write!(out, ",\"underlineColor\":\"{color:06X}\"");
+            }
+            if let Some(color) = fx.text_fill_color {
+                let _ = write!(out, ",\"textFill\":\"{color:06X}\"");
+            }
+            if let Some(color) = fx.text_outline_color {
+                let _ = write!(out, ",\"textOutline\":\"{color:06X}\"");
+            }
+            if let Some(width) = fx.text_outline_width_qpt {
+                let _ = write!(out, ",\"textOutlineWidth\":{width}");
+            }
+            if fx.text_shadow {
+                out.push_str(",\"textShadow\":true");
+            }
+            if let Some(color) = fx.text_glow_color {
+                let _ = write!(out, ",\"textGlow\":\"{color:06X}\"");
+            }
+            if fx.text_reflection {
+                out.push_str(",\"textReflection\":true");
             }
             if s.style_type != RichStyleType::Paragraph {
                 let _ = write!(out, ",\"styleType\":\"{}\"", s.style_type.wire_name());

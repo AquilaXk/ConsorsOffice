@@ -4523,13 +4523,91 @@
         <div class="dialog-footer">
           <div class="doc-st-format-wrap">
             <button id="btn-doc-st-format" type="button" class="dialog-btn doc-st-format-trigger" aria-haspopup="menu" aria-expanded="false"><span>서식(O)</span><span class="eo-chevron" aria-hidden="true"></span></button>
-            <div id="doc-st-format-menu" class="doc-st-format-menu" role="menu" hidden>
+            <div id="doc-st-format-menu" class="doc-st-format-menu" role="menu" aria-label="서식" hidden>
               <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="font">글꼴(F)…</button>
               <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="paragraph">단락(P)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="tabs">탭(T)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="border">테두리(B)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="language">언어(L)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="frame">프레임(R)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="numbering">번호 매기기(N)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="shortcut">바로 가기 키(K)…</button>
+              <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="textfx">텍스트 효과(E)…</button>
             </div>
           </div>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-st-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-st-language-dialog" class="tool-dialog doc-st-subdialog" aria-labelledby="doc-st-lang-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-st-lang-title">언어</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-lang-select">교정 언어(C):</label><select id="doc-st-lang-select" class="sb-combo dialog-select"><option value="">설정 안 함</option><option value="ko-KR">한국어</option><option value="en-US">영어(미국)</option><option value="en-GB">영어(영국)</option><option value="ja-JP">일본어</option><option value="zh-CN">중국어(간체)</option><option value="zh-TW">중국어(번체)</option></select></div>
+          <div class="dialog-status-row"><span id="doc-st-lang-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-st-lang-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-st-frame-dialog" class="tool-dialog doc-st-subdialog" aria-labelledby="doc-st-frame-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-st-frame-title">프레임</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-wrap">줄 바꿈(W):</label><select id="doc-st-frame-wrap" class="sb-combo dialog-select"><option value="around">주위</option><option value="none">없음</option><option value="topBottom">위/아래</option><option value="through">통과</option><option value="behind">뒤로</option><option value="inFront">앞으로</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-hanchor">가로 기준(H):</label><select id="doc-st-frame-hanchor" class="sb-combo dialog-select"><option value="text">텍스트</option><option value="margin">여백</option><option value="page">페이지</option><option value="column">단</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-vanchor">세로 기준(V):</label><select id="doc-st-frame-vanchor" class="sb-combo dialog-select"><option value="text">텍스트</option><option value="margin">여백</option><option value="page">페이지</option><option value="paragraph">단락</option><option value="line">줄</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-halign">가로 맞춤(A):</label><select id="doc-st-frame-halign" class="sb-combo dialog-select"><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="inside">안쪽</option><option value="outside">바깥쪽</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-valign">세로 맞춤(L):</label><select id="doc-st-frame-valign" class="sb-combo dialog-select"><option value="top">위쪽</option><option value="center">가운데</option><option value="bottom">아래쪽</option><option value="inside">안쪽</option><option value="outside">바깥쪽</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-top">위쪽(T):</label><input id="doc-st-frame-top" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-bottom">아래쪽(B):</label><input id="doc-st-frame-bottom" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-left">왼쪽(L):</label><input id="doc-st-frame-left" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-right">오른쪽(R):</label><input id="doc-st-frame-right" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-width">너비(W):</label><input id="doc-st-frame-width" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-frame-height">높이(H):</label><input id="doc-st-frame-height" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-status-row"><span id="doc-st-frame-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-st-frame-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-st-numbering-dialog" class="tool-dialog doc-st-subdialog" aria-labelledby="doc-st-num-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-st-num-title">번호 매기기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-num-kind">종류(K):</label><select id="doc-st-num-kind" class="sb-combo dialog-select"><option value="ordered">번호</option><option value="bullet">글머리 기호</option><option value="multilevel">다단계 번호</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-num-style">번호 스타일(S):</label><select id="doc-st-num-style" class="sb-combo dialog-select"><option value="decimal">1, 2, 3, …</option><option value="lower-alpha">a, b, c, …</option><option value="upper-alpha">A, B, C, …</option><option value="lower-roman">i, ii, iii, …</option><option value="upper-roman">I, II, III, …</option><option value="hangul">가, 나, 다, …</option><option value="disc">글머리 기호 (•)</option><option value="circle">글머리 기호 (◦)</option><option value="square">글머리 기호 (▪)</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-num-format">번호 서식(F):</label><input id="doc-st-num-format" class="dialog-text-input" type="text" maxlength="32" value="%1." autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-num-start">시작 번호(T):</label><input id="doc-st-num-start" class="dialog-input" type="number" min="1" max="9999" step="1" value="1" /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-num-indent">들여쓰기(I):</label><input id="doc-st-num-indent" class="dialog-input" type="number" min="0" max="5080" step="0.5" value="0" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-status-row"><span id="doc-st-num-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-st-num-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-st-shortcut-dialog" class="tool-dialog doc-st-subdialog" aria-labelledby="doc-st-sc-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-st-sc-title">바로 가기 키</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-sc-current">현재 키(C):</label><input id="doc-st-sc-current" class="dialog-text-input" type="text" readonly /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-sc-new">새 바로 가기 키(N):</label><input id="doc-st-sc-new" class="dialog-text-input" type="text" maxlength="32" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-status-row"><span id="doc-st-sc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-st-sc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -5078,8 +5156,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-textfx-clear" type="button" class="dialog-btn">효과 지우기</button>
-          <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

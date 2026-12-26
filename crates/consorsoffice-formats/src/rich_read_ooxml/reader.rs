@@ -173,7 +173,8 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
             "DOCX 필수 엔트리 'word/document.xml'이 누락되었습니다.".to_string(),
         )
     })?;
-    let (styles, style_notes) = match checked_part(&parts, "word/styles.xml") {
+    let styles_xml = checked_part(&parts, "word/styles.xml");
+    let (styles, style_notes) = match styles_xml {
         Some(xml) => read_styles_with_notes(xml)?,
         None => Default::default(),
     };
@@ -229,11 +230,8 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
         Some(xml) => crate::rich_doc_design::read_docx_theme(xml)?,
         None => None,
     };
-    let defaults = defaults::read_doc_defaults(
-        checked_part(&parts, "word/styles.xml"),
-        &theme,
-        settings.default_tab_stop,
-    )?;
+    let defaults = defaults::read_doc_defaults(styles_xml, &theme, settings.default_tab_stop)?;
+    let language = defaults::read_document_language(styles_xml)?;
     let (mut page_frame, frame_warnings) = read_page_frame_with_targets(
         &docx_rels.frame_targets,
         &parts,
@@ -329,6 +327,7 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
             bibliography,
             theme: doc_theme.map(Box::new),
             protection: protection.map(Box::new),
+            language,
         },
         warnings,
     ))

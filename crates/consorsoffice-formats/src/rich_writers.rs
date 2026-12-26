@@ -60,13 +60,22 @@ const DOCX_NUMBERING_REL_ID: &str = "rIdNumbering";
 /// The built-in caption style the captions of pictures, tables and figures use (9 pt italic, as the Word program's).
 const DOCX_CAPTION_STYLE_XML: &str = "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:spacing w:after=\"200\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:i/><w:iCs/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr></w:style>";
 
-fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDef]) -> String {
+fn docx_styles_xml(
+    has_toc: bool,
+    defaults: &RichDefaults,
+    custom: &[RichStyleDef],
+    language: Option<crate::RichDocumentLanguage>,
+) -> String {
+    let lang_xml = match language {
+        Some(lang) => lang.docx_lang_xml(),
+        None => "<w:lang w:val=\"en-US\" w:eastAsia=\"ko-KR\" w:bidi=\"ar-SA\"/>".to_string(),
+    };
     let mut xml = format!(
         concat!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
-            "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:eo=\"{ns}\">",
+            "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:eo=\"{ns}\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\">",
             "<w:docDefaults><w:rPrDefault><w:rPr>{fonts}",
-            "<w:kern w:val=\"2\"/><w:sz w:val=\"{sz}\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"en-US\" w:eastAsia=\"ko-KR\" w:bidi=\"ar-SA\"/></w:rPr></w:rPrDefault>",
+            "<w:kern w:val=\"2\"/><w:sz w:val=\"{sz}\"/><w:szCs w:val=\"22\"/>{lang}</w:rPr></w:rPrDefault>",
             "<w:pPrDefault><w:pPr>{ppr}</w:pPr></w:pPrDefault></w:docDefaults>",
             "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>"
         ),
@@ -74,6 +83,7 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
         sz = defaults.size_half_points,
         ppr = docx_default_paragraph(defaults),
         ns = EO_STYLE_NS,
+        lang = lang_xml,
     );
     for level in 1..=6u8 {
         let size = heading_half_points(level);
@@ -553,7 +563,12 @@ pub(crate) fn docx_rich_entries(
     );
     let core_xml = crate::ooxml_shared_parts::document_properties_xml(doc);
     let defaults = RichDefaults::of(doc);
-    let styles = docx_styles_xml(doc.blocks.iter().any(is_toc_block), &defaults, &doc.styles);
+    let styles = docx_styles_xml(
+        doc.blocks.iter().any(is_toc_block),
+        &defaults,
+        &doc.styles,
+        doc.language,
+    );
     let lists = plan_lists(&doc.blocks);
 
     let mut body = String::with_capacity(1024);

@@ -624,6 +624,8 @@ pub struct RichDocument {
     pub theme: Option<Box<crate::rich_doc_design::RichDocTheme>>,
     /// Document edit restriction (`word/settings.xml` `<w:documentProtection>`, PD-471); only DOCX carries it.
     pub protection: Option<Box<crate::rich_doc_design::RichDocumentProtection>>,
+    /// Proofing language (`w:lang` of the DOCX document defaults, PD-631); `None` is the Korean default.
+    pub language: Option<crate::RichDocumentLanguage>,
 }
 
 /// The headings of the header and footer appendix, and the prefixes it puts before first-page and even-page text.

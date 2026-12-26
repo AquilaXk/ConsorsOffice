@@ -9,11 +9,11 @@ use super::*;
 use crate::rich_image_layout::RichImageWrap;
 use crate::rich_word_blocks::{
     normalize_tab_stops, RichBorderLine, RichBorderStyle, RichBoxFormat, RichColumnLook,
-    RichColumnSpec, RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef, RichStyleType,
-    RichTabAlign, RichTabLeader, RichTabStop, RichTextBox, RichTextDirection, MAX_BORDER_EIGHTHS,
-    MAX_BORDER_SPACE_PT, MAX_COLUMNS, MAX_COLUMN_TWIPS, MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATHS,
-    MAX_MATH_BYTES, MAX_MATH_DEPTH, MAX_MATH_NODES, MAX_TAB_STOPS, MAX_TEXT_BOXES,
-    MAX_TEXT_BOX_PARAGRAPHS,
+    RichColumnSpec, RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef, RichStyleFrame,
+    RichStyleNumbering, RichStyleType, RichTabAlign, RichTabLeader, RichTabStop, RichTextBox,
+    RichTextDirection, MAX_BORDER_EIGHTHS, MAX_BORDER_SPACE_PT, MAX_COLUMNS, MAX_COLUMN_TWIPS,
+    MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATHS, MAX_MATH_BYTES, MAX_MATH_DEPTH, MAX_MATH_NODES,
+    MAX_TAB_STOPS, MAX_TEXT_BOXES, MAX_TEXT_BOX_PARAGRAPHS,
 };
 use crate::{normalize_hex_color, RichAlignment};
 
@@ -815,13 +815,34 @@ pub(super) struct StyleBuilder {
     w14_fx_ctx: u8,
     in_ppr: bool,
     in_rpr: bool,
+    frame: Option<RichStyleFrame>,
+    language: Option<crate::RichDocumentLanguage>,
     /// The style holds something the editor does not keep: a next or linked style, a base other than the normal style, a
     /// paragraph or run property outside the look of [`RichStyleDef`].
     pub(super) lossy: bool,
 }
 
 /// The paragraph and run properties of a style of the user that [`RichStyleDef`] keeps.
-const STYLE_PPR_KEPT: [&str; 3] = ["w:jc", "w:ind", "w:spacing"];
+const STYLE_PPR_KEPT: [&str; 18] = [
+    "w:jc",
+    "w:ind",
+    "w:spacing",
+    "w:tabs",
+    "w:tab",
+    "w:pBdr",
+    "w:top",
+    "w:left",
+    "w:bottom",
+    "w:right",
+    "w:shd",
+    "w:framePr",
+    "w:numPr",
+    "w:ilvl",
+    "w:numId",
+    "w:suppressLineNumbers",
+    "w:keepNext",
+    "w:keepLines",
+];
 const STYLE_RPR_KEPT: [&str; 11] = [
     "w:rFonts", "w:sz", "w:szCs", "w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:color", "w:lang",
     "w:kern",
@@ -839,11 +860,31 @@ impl StyleBuilder {
         };
         let template_scope = attr(attrs, "eo:scope").as_deref() == Some("template");
         custom.then(|| {
-            let mut def = RichStyleDef::default();
-            // In OOXML the style is in the gallery only when `w:qFormat` is present.
-            def.q_format = false;
-            def.style_type = style_type;
-            def.template_scope = template_scope;
+            let mut def = RichStyleDef {
+                // In OOXML the style is in the gallery only when `w:qFormat` is present.
+                q_format: false,
+                style_type,
+                template_scope,
+                shortcut: attr(attrs, "eo:shortcut").map(Cow::into_owned),
+                ..Default::default()
+            };
+            if let (Some(kind), Some(num_style), Some(format)) = (
+                attr(attrs, "eo:numKind"),
+                attr(attrs, "eo:numStyle"),
+                attr(attrs, "eo:numFormat"),
+            ) {
+                def.numbering = Some(RichStyleNumbering {
+                    kind: kind.into_owned(),
+                    num_style: num_style.into_owned(),
+                    format: format.into_owned(),
+                    start: attr(attrs, "eo:numStart")
+                        .and_then(|v| v.trim().parse().ok())
+                        .unwrap_or(1),
+                    indent_twips: attr(attrs, "eo:numIndent")
+                        .and_then(|v| v.trim().parse().ok())
+                        .unwrap_or(0),
+                });
+            }
             Self {
                 def,
                 para: ParaState::default(),
@@ -851,6 +892,8 @@ impl StyleBuilder {
                 w14_fx_ctx: 0,
                 in_ppr: false,
                 in_rpr: false,
+                frame: None,
+                language: None,
                 lossy: false,
             }
         })
@@ -874,10 +917,31 @@ impl StyleBuilder {
                 if name == "w:jc" {
                     self.para.jc = attr(attrs, "w:val").map(Cow::into_owned);
                 }
+                if name == "w:framePr" && attr(attrs, "w:dropCap").is_none() {
+                    self.frame = parse_style_frame(attrs);
+                } else if matches!(
+                    name,
+                    "w:tabs"
+                        | "w:tab"
+                        | "w:pBdr"
+                        | "w:top"
+                        | "w:left"
+                        | "w:bottom"
+                        | "w:right"
+                        | "w:shd"
+                ) {
+                    apply_ppr(&mut self.para, name, attrs);
+                }
                 apply_para_layout(&mut self.para, name, attrs);
             }
             _ if self.in_rpr => {
-                self.lossy |= !STYLE_RPR_KEPT.contains(&name);
+                let w14 = name.starts_with("w14:");
+                self.lossy |= !w14 && !STYLE_RPR_KEPT.contains(&name);
+                if name == "w:lang" {
+                    self.language = attr(attrs, "w:eastAsia")
+                        .or_else(|| attr(attrs, "w:val"))
+                        .and_then(|v| crate::RichDocumentLanguage::from_wire_name(v.trim()));
+                }
                 apply_run_property(&mut self.fmt, &mut self.w14_fx_ctx, name, attrs);
             }
             _ => {}
@@ -891,6 +955,7 @@ impl StyleBuilder {
                 self.in_rpr = false;
                 self.w14_fx_ctx = 0;
             }
+            "w:pBdr" if self.in_ppr => end_ppr_child(&mut self.para, name),
             _ => {}
         }
     }
@@ -901,6 +966,7 @@ impl StyleBuilder {
         let mut def = self.def;
         // White space around the name is not part of it.
         def.name = def.name.trim().to_string();
+        let word = p.word;
         RichStyleDef {
             font: f
                 .font
@@ -917,10 +983,52 @@ impl StyleBuilder {
             space_before_twips: p.space_before,
             space_after_twips: p.space_after,
             line_spacing: p.line_spacing,
+            tab_stops: normalize_tab_stops(word.tab_stops),
+            borders: word.borders.filter(|b| !b.is_empty()),
+            shading: word.shading,
+            frame: self.frame.and_then(|f| f.checked()),
+            language: self.language,
+            advanced: f.advanced,
             ..def
         }
         .checked()
     }
+}
+
+/// The frame of a style from `w:framePr` (wrap, anchors, alignment, distances and size).
+fn parse_style_frame(attrs: &Attrs<'_>) -> Option<RichStyleFrame> {
+    let num = |key: &str| attr(attrs, key).and_then(|v| v.trim().parse::<u32>().ok());
+    let wrap = match attr(attrs, "w:wrap").as_deref() {
+        Some("none") => "none",
+        Some("topAndBottom") | Some("topBottom") => "topBottom",
+        Some("through") => "through",
+        Some("behind") => "behind",
+        Some("inFront") => "inFront",
+        _ => "around",
+    };
+    let left = num("w:hSpace").unwrap_or(0);
+    let top = num("w:vSpace").unwrap_or(0);
+    Some(RichStyleFrame {
+        wrap: wrap.to_string(),
+        top,
+        bottom: num("eo:bottom").unwrap_or(top),
+        left,
+        right: num("eo:right").unwrap_or(left),
+        width: num("w:w"),
+        height: num("w:h"),
+        h_anchor: attr(attrs, "w:hAnchor")
+            .map(Cow::into_owned)
+            .unwrap_or_else(|| "text".to_string()),
+        v_anchor: attr(attrs, "w:vAnchor")
+            .map(Cow::into_owned)
+            .unwrap_or_else(|| "text".to_string()),
+        h_align: attr(attrs, "w:xAlign")
+            .map(Cow::into_owned)
+            .unwrap_or_else(|| "left".to_string()),
+        v_align: attr(attrs, "w:yAlign")
+            .map(Cow::into_owned)
+            .unwrap_or_else(|| "top".to_string()),
+    })
 }
 
 /// The notes of reading the styles: what the editor does not keep of a style of the user, and the styles past a bound.
@@ -1026,6 +1134,15 @@ pub(super) fn apply_style_def(p: &mut RichParagraph, def: &RichStyleDef) {
     p.space_before_twips = p.space_before_twips.or(def.space_before_twips);
     p.space_after_twips = p.space_after_twips.or(def.space_after_twips);
     p.line_spacing = p.line_spacing.or(def.line_spacing);
+    if p.word.tab_stops.is_empty() {
+        p.word.tab_stops = def.tab_stops.clone();
+    }
+    if p.word.borders.is_none() {
+        p.word.borders = def.borders.clone();
+    }
+    if p.word.shading.is_none() {
+        p.word.shading = def.shading.clone();
+    }
     for run in &mut p.runs {
         run.font = run.font.take().or_else(|| def.font.clone());
         run.size_half_pt = run.size_half_pt.or(def.size_half_pt);
@@ -1033,6 +1150,9 @@ pub(super) fn apply_style_def(p: &mut RichParagraph, def: &RichStyleDef) {
         run.bold |= def.bold;
         run.italic |= def.italic;
         run.underline |= def.underline;
+        if run.advanced == crate::CharAdvanced::default() {
+            run.advanced = def.advanced;
+        }
     }
     p.word.style_name = Some(def.name.clone());
 }

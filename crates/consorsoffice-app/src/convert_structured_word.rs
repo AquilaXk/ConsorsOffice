@@ -14,10 +14,10 @@ use consorsoffice_formats::rich_word_features::{
     MAX_PROPERTY_BYTES,
 };
 use consorsoffice_formats::{
-    safe_bookmark_name, safe_field_code, ConsorsOfficeError, RichDocument, RichHyphenation,
-    RichLineNumberRestart, RichLineNumbers, RichPagesNoteFormat, RichPagesNoteKind,
-    RichPagesNoteNumbering, RichPagesNotes, RichParagraph, RichProperties, RichRun,
-    RichSectionBreak, RichToc, RichTocSource, MAX_PAGE_START,
+    safe_bookmark_name, safe_field_code, ConsorsOfficeError, RichDocument, RichDocumentLanguage,
+    RichHyphenation, RichLineNumberRestart, RichLineNumbers, RichPagesNoteFormat,
+    RichPagesNoteKind, RichPagesNoteNumbering, RichPagesNotes, RichParagraph, RichProperties,
+    RichRun, RichSectionBreak, RichToc, RichTocSource, MAX_PAGE_START,
 };
 
 use super::{as_object, field, invalid, opt_bool, opt_bounded, opt_str, JsonObject};
@@ -334,6 +334,17 @@ fn page_start(entries: &JsonObject) -> Result<Option<u16>, ConsorsOfficeError> {
     Ok(opt_bounded(entries, "pageStart", 1, i64::from(MAX_PAGE_START))?.map(|v| v as u16))
 }
 
+fn document_language(
+    entries: &JsonObject,
+) -> Result<Option<RichDocumentLanguage>, ConsorsOfficeError> {
+    match opt_str(entries, "language")?.filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(name) => RichDocumentLanguage::from_wire_name(name)
+            .map(Some)
+            .ok_or_else(|| invalid(format!("구조화 저장: 알 수 없는 교정 언어 '{name}'"))),
+    }
+}
+
 /// Word-style document settings parsed from a save payload.
 pub(crate) struct DocumentWordMeta {
     pub properties: RichProperties,
@@ -342,6 +353,7 @@ pub(crate) struct DocumentWordMeta {
     pub hyphenation: Option<RichHyphenation>,
     pub pages_notes: Option<RichPagesNotes>,
     pub page_start: Option<u16>,
+    pub language: Option<RichDocumentLanguage>,
 }
 
 /// Parses `(properties, lineNumbers, watermark, hyphenation, pagesNotes, pageStart)` of a document payload.
@@ -356,6 +368,7 @@ pub(crate) fn parse_document_word(
         hyphenation: hyphenation(entries)?,
         pages_notes: pages_notes(entries)?,
         page_start: page_start(entries)?,
+        language: document_language(entries)?,
     })
 }
 
@@ -429,6 +442,9 @@ pub(crate) fn write_doc_word(out: &mut String, doc: &RichDocument) {
         .filter(|&n| (1..=MAX_PAGE_START).contains(&n))
     {
         let _ = write!(out, ",\"pageStart\":{start}");
+    }
+    if let Some(language) = doc.language {
+        let _ = write!(out, ",\"language\":\"{}\"", language.wire_name());
     }
     crate::page_look_json::write_page_look(out, &doc.page_frame);
     super::convert_structured_blocks::write_doc_blocks(out, doc);

@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 범위 편집 허용 of the sheet window (PD-216, PD-996, PD-1000, PD-1035): the ranges of a sheet that may be edited while the
+  // 범위 편집 허용 of the sheet window (PD-216, PD-996, PD-1000, PD-1035, PD-1068): the ranges of a sheet that may be edited while the
   // sheet is protected. Follows the reference app's 2-step flow with unified 취소→확인 footer order:
   //   1. 범위 편집 허용 lists ranges by 제목 and 셀 참조 (`=$A$1:$C$5`), with 새로 만들기(N)..., 수정(M)..., 삭제(D),
   //      시트 보호(O)..., 취소 (rolls back unapplied edits), 적용(A) (commits without closing), 확인.
@@ -165,12 +165,20 @@
       return ui.actions["sheet-protect"]();
     }
 
+    // The reference app's default title `범위%d`, taking the first number no range uses so a new range never starts duplicate.
+    function nextDefaultTitle() {
+      const taken = new Set(state.draft.map((range) => range.name));
+      let n = 1;
+      while (taken.has("범위" + n)) n += 1;
+      return "범위" + n;
+    }
+
     function openEdit(index) {
       const range = index >= 0 ? state.draft[index] : null;
       state.editing = index;
       const heading = byId("sheet-range-edit-dialog-title");
       if (heading) heading.textContent = index >= 0 ? "범위 변경" : "새 범위";
-      kit.setVal("sheet-range-edit-title", range ? range.name : "범위" + (state.draft.length + 1));
+      kit.setVal("sheet-range-edit-title", range ? range.name : nextDefaultTitle());
       kit.setVal("sheet-range-edit-cells", range ? formatRangeFormula(range.sqref) : defaultSelectionFormula());
       kit.setVal("sheet-range-edit-password", "");
       kit.note("sheet-range-edit-status", "");
@@ -305,6 +313,27 @@
         byId("sheet-ranges-list")?.addEventListener("dblclick", (ev) => {
           const li = ev.target.closest?.("li");
           if (li) openEdit(Number(li.dataset.index));
+        });
+        byId("sheet-ranges-list")?.addEventListener("keydown", (ev) => {
+          const total = state.draft.length;
+          if (total === 0) return;
+          const move = (next) => {
+            ev.preventDefault();
+            ev.stopPropagation?.();
+            state.picked = Math.max(0, Math.min(total - 1, next));
+            renderList();
+          };
+          if (ev.key === "ArrowDown") move(state.picked < 0 ? 0 : state.picked + 1);
+          else if (ev.key === "ArrowUp") move(state.picked < 0 ? total - 1 : state.picked - 1);
+          else if (ev.key === "Home") move(0);
+          else if (ev.key === "End") move(total - 1);
+          else if (ev.key === "Enter" && state.picked >= 0) {
+            ev.preventDefault();
+            openEdit(state.picked);
+          } else if (ev.key === "Delete" && state.picked >= 0) {
+            ev.preventDefault();
+            void remove();
+          }
         });
       });
       whenHydrated("sheet-range-edit-dialog", () => {

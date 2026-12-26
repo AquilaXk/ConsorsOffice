@@ -125,6 +125,61 @@ fn xlsx_sheet_protection_cell_locks_and_ranges_round_trip() {
 }
 
 #[test]
+fn xlsx_protected_range_agile_credential_and_descriptor_round_trip() {
+    // A range password set in the editor carries both digests; XLSX keeps the agile half and checks it.
+    let credential = Credential::new_both("범위-secret!").unwrap();
+    let mut protect = SheetProtection::locked_with(Credential::None);
+    protect.ranges.push(ProtectedRange {
+        name: "기밀".to_string(),
+        areas: vec![
+            CellBox::parse("B2:D4").unwrap(),
+            CellBox::parse("F5").unwrap(),
+        ],
+        credential,
+        descriptor: Some("O:BAG:DUD:(A;;CC;;;WD)".to_string()),
+    });
+    let st = SheetStyling {
+        protect: Some(protect),
+        ..SheetStyling::default()
+    };
+    let bytes = pack_xlsx(&[st]);
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<protectedRange sqref=\"B2:D4 F5\" name=\"기밀\""),
+        "{sheet}"
+    );
+    assert!(sheet.contains("algorithmName=\"SHA-512\""), "{sheet}");
+    assert!(
+        sheet.contains("securityDescriptor=\"O:BAG:DUD:(A;;CC;;;WD)\""),
+        "{sheet}"
+    );
+    assert!(
+        !sheet.contains("범위-secret!"),
+        "only the digest is written"
+    );
+    let read = read_xlsx(&bytes);
+    let p = read[0].protect.as_ref().unwrap();
+    assert_eq!(p.ranges.len(), 1);
+    let range = &p.ranges[0];
+    assert_eq!(range.name, "기밀");
+    assert_eq!(range.areas.len(), 2);
+    assert_eq!(range.descriptor.as_deref(), Some("O:BAG:DUD:(A;;CC;;;WD)"));
+    assert_eq!(
+        range.credential.verify("범위-secret!"),
+        PasswordCheck::Accepted
+    );
+    assert_eq!(
+        range.credential.verify("범위-secret"),
+        PasswordCheck::Rejected
+    );
+    assert_eq!(
+        read_xlsx(&pack_xlsx(&read)),
+        read,
+        "a second write changes nothing"
+    );
+}
+
+#[test]
 fn no_plain_password_reaches_the_file() {
     let password = "plain-secret-PW";
     let st = SheetStyling {

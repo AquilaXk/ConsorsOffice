@@ -106,15 +106,15 @@ test("PD-951/PD-996 target dialogs keep no combo, unit, stepper or icon of their
 });
 
 test("범위 편집 허용 list dialog uses the reference label, columns, actions, 시트 보호(O)... and 취소→적용(A)→확인", async () => {
-  assert.ok(INDEX_HTML.includes('<span id="sheet-ranges-label" class="dialog-label sheet-ranges-label">시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(R):</span>'));
+  assert.ok(INDEX_HTML.includes('<span id="sheet-ranges-label" class="dialog-label sheet-ranges-label">시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(<span class="dialog-key">R</span>):</span>'));
   const block = /<dialog id="sheet-ranges-dialog"[\s\S]*?<\/dialog>/.exec(INDEX_HTML)[0];
   assert.ok(block.includes('<span>제목</span><span>셀 참조</span>'));
   assert.ok(block.includes('aria-labelledby="sheet-ranges-label" tabindex="0"'));
-  assert.ok(block.includes('>새로 만들기(N)&#46;&#46;&#46;</button>'));
-  assert.ok(block.includes('>수정(M)&#46;&#46;&#46;</button>'));
-  assert.ok(block.includes('>시트 보호(O)&#46;&#46;&#46;</button>'));
-  assert.ok(block.indexOf("새로 만들기(N)&#46;") < block.indexOf("수정(M)&#46;") && block.indexOf("수정(M)&#46;") < block.indexOf(">삭제(D)<"));
-  assert.ok(block.indexOf(">취소<") < block.indexOf(">적용(A)<") && block.indexOf(">적용(A)<") < block.indexOf(">확인<"));
+  assert.ok(block.includes('data-accesskey="n">새로 만들기(<span class="dialog-key">N</span>)&#46;&#46;&#46;</button>'));
+  assert.ok(block.includes('data-accesskey="m">수정(<span class="dialog-key">M</span>)&#46;&#46;&#46;</button>'));
+  assert.ok(block.includes('data-accesskey="o">시트 보호(<span class="dialog-key">O</span>)&#46;&#46;&#46;</button>'));
+  assert.ok(block.indexOf("새로 만들기(<span") < block.indexOf("수정(<span") && block.indexOf("수정(<span") < block.indexOf(">삭제(<span"));
+  assert.ok(block.indexOf(">취소<") < block.indexOf(">적용(<span") && block.indexOf(">적용(<span") < block.indexOf(">확인<"));
   const h = await openHarness();
   await h.act("range-allow");
   const dlg = byId(h, "sheet-ranges-dialog");

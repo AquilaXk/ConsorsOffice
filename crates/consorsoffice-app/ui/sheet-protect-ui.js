@@ -16,10 +16,29 @@
     failed: "암호를 확인하지 못함",
   };
   const MAX_PASSWORD = 255;
+  const ACCESS_KEY_RE = /\(([A-Za-z])\)/g;
   const T_SHEET = "시트 보호";
   const T_SHEET_OFF = "시트 보호 해제";
   const T_BOOK = "통합 문서 보호";
   const T_BOOK_OFF = "통합 문서 보호 해제";
+
+  // Writes a dialog label such as `암호 다시 입력(P):` with the access-key letter underlined, keeping its text exact.
+  function setAccessLabel(document, el, text) {
+    if (!el) return;
+    const value = String(text);
+    const nodes = [];
+    let last = 0;
+    for (const match of value.matchAll(ACCESS_KEY_RE)) {
+      if (match.index > last) nodes.push(document.createTextNode(value.slice(last, match.index)));
+      const key = document.createElement("span");
+      key.className = "dialog-key";
+      key.textContent = match[1];
+      nodes.push(document.createTextNode("("), key, document.createTextNode(")"));
+      last = match.index + match[0].length;
+    }
+    if (last < value.length) nodes.push(document.createTextNode(value.slice(last)));
+    el.replaceChildren(...nodes);
+  }
 
   function createSheetProtectUi(deps) {
     const { document, grid, getActiveSheetName, sheetStoreHelpers, commitIfEditing, enqueueWorkspaceHistoryOp, drainInFlightSheetWork, refreshChrome, recalculateActiveSheetFormulas } = deps;
@@ -80,8 +99,7 @@
         state.pending?.(false);
         const input = byId("sheet-password-input");
         byId("sheet-password-dialog-title").textContent = title;
-        const labelEl = byId("sheet-password-label");
-        if (labelEl) labelEl.textContent = label;
+        setAccessLabel(document, byId("sheet-password-label"), label);
         input.value = "";
         kit.note("sheet-password-status", "");
         state.pending = (accepted) => {

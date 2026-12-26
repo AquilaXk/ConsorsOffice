@@ -131,7 +131,9 @@ test("PD-1081 parity doc and policy registration record the residuals", () => {
   assert.match(POLICY, /scripts\/test-webui-sheet-cfq-pd1081\.mjs/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-sheet-cfq-pd1081.mjs"]) && WEIGHTS["test-webui-sheet-cfq-pd1081.mjs"] >= 1);
   for (let n = 1068; n <= 1080; n += 1) {
-    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), true, `PD-${n} remains reserved vacant`);
+    const used = new RegExp(`^## PD-${n}:`, "m").test(POLICY);
+    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), !used, `PD-${n} is either reserved vacant or used by a policy section`);
   }
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1068), false, "PD-1068 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1081), false, "PD-1081 is used, not vacant");
 });

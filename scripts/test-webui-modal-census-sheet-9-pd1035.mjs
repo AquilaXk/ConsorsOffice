@@ -34,15 +34,15 @@ async function openHarness() {
 
 test("PD-1035 list dialog uses the MS Korean capture label, 셀 참조 column and 시트 보호(O)...", () => {
   const block = /<dialog id="sheet-ranges-dialog"[\s\S]*?<\/dialog>/.exec(INDEX_HTML)[0];
-  assert.ok(block.includes("시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(R):"));
+  assert.ok(block.includes("시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(<span class=\"dialog-key\">R</span>):"));
   assert.ok(block.includes("<span>제목</span><span>셀 참조</span>"));
-  assert.ok(block.includes(">시트 보호(O)&#46;&#46;&#46;</button>"));
+  assert.ok(block.includes(">시트 보호(<span class=\"dialog-key\">O</span>)&#46;&#46;&#46;</button>"));
   assert.doesNotMatch(block, /참조 셀|암호를 사용하여|시트 보호\(P\)/);
 });
 
 test("PD-1035 new range and range change dialogs use 셀 참조(R): and the 범위 변경 heading", () => {
   const block = /<dialog id="sheet-range-edit-dialog"[\s\S]*?<\/dialog>/.exec(INDEX_HTML)[0];
-  assert.ok(block.includes('for="sheet-range-edit-cells">셀 참조(R):</label>'));
+  assert.ok(block.includes('for="sheet-range-edit-cells">셀 참조(<span class="dialog-key">R</span>):</label>'));
   assert.doesNotMatch(block, /참조 셀/);
   assert.ok(PROTECT_RANGES.includes('index >= 0 ? "범위 변경" : "새 범위"'));
   assert.doesNotMatch(PROTECT_RANGES, /범위 수정/);

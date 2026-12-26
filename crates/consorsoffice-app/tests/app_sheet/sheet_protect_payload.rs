@@ -4,7 +4,7 @@
 
 use consorsoffice_app::ConsorsOfficeIpcRouter;
 use consorsoffice_formats::{
-    read_sheet_styling, DocumentFormat, PasswordCheck, INSERT_ROWS, SELECT_LOCKED_CELLS,
+    read_sheet_styling, CellBox, DocumentFormat, PasswordCheck, INSERT_ROWS, SELECT_LOCKED_CELLS,
 };
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -402,4 +402,94 @@ fn the_acceptance_must_be_a_boolean() {
         1,
     );
     assert!(call("convert_document_format", &request).is_err());
+}
+
+#[test]
+fn range_protection_reaches_xlsx_and_ods_and_comes_back_as_the_same_keys() {
+    let secret = "범위-pw-9";
+    let descriptor = "O:BAG:DUD:(A;;CC;;;WD)";
+    let names = r#","names":[{"name":"매출","refersTo":"시트!$A$1"}]"#;
+    for (dst, kind, format) in [
+        ("xlsx", "agile", DocumentFormat::Xlsx),
+        ("xlsx", "both", DocumentFormat::Xlsx),
+        ("ods", "odf", DocumentFormat::Ods),
+        ("ods", "both", DocumentFormat::Ods),
+    ] {
+        let pwd = hash(secret, kind);
+        let sheet = format!(
+            r#","protect":{{"on":true,"deny":[],"ranges":[{{"name":"기밀","sqref":["B2:D4","F5"],"pwd":{pwd},"descriptor":"{descriptor}"}}]}}"#
+        );
+        let bytes = save(dst, &sheet, names).unwrap();
+        let styling = read_sheet_styling(&bytes, format).unwrap().remove(0).1;
+        let protect = styling.protect.as_ref().unwrap();
+        let range = &protect.ranges[0];
+        assert_eq!(range.name, "기밀", "{dst}");
+        assert_eq!(
+            range.areas,
+            vec![
+                CellBox::parse("B2:D4").unwrap(),
+                CellBox::parse("F5").unwrap()
+            ],
+            "{dst}"
+        );
+        assert_eq!(range.descriptor.as_deref(), Some(descriptor), "{dst}");
+        assert_eq!(
+            range.credential.verify(secret),
+            PasswordCheck::Accepted,
+            "{dst}"
+        );
+        assert_eq!(
+            range.credential.verify("x"),
+            PasswordCheck::Rejected,
+            "{dst}"
+        );
+        // The name manager keeps its defined names apart from the allowed range titles.
+        assert_eq!(styling.defined_names.len(), 1, "{dst}");
+        assert_eq!(styling.defined_names[0].name, "매출", "{dst}");
+        let opened = open(dst, &bytes);
+        let at = opened.find("\"names\":").unwrap();
+        let end = opened[at..].find(']').unwrap() + at;
+        let list = &opened[at..=end];
+        assert!(list.contains("\"name\":\"매출\""), "{dst}: {opened}");
+        assert!(
+            !list.contains("기밀"),
+            "{dst}: the range is not a name: {opened}"
+        );
+        assert!(
+            opened.contains("\"ranges\":[{\"name\":\"기밀\""),
+            "{dst}: {opened}"
+        );
+        assert!(
+            opened.contains(&format!("\"descriptor\":\"{descriptor}\"")),
+            "{dst}: {opened}"
+        );
+        assert!(
+            !opened.contains(secret),
+            "{dst}: the password is not in the answer"
+        );
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains(secret),
+            "{dst}: no plaintext password in the file"
+        );
+    }
+}
+
+#[test]
+fn an_agile_range_password_dropped_for_ods_keeps_the_range_without_its_key() {
+    let pwd = hash("pw-range", "agile");
+    let sheet = format!(
+        r#","protect":{{"on":true,"deny":[],"ranges":[{{"name":"기밀","sqref":["B2:D4"],"pwd":{pwd}}}]}}"#
+    );
+    let request = editor_request("ods", &sheet, "");
+    assert_eq!(call("convert_document_format", &request).unwrap(), REFUSED);
+    let accepted = request.replacen('{', r#"{"acceptPasswordLoss":true,"#, 1);
+    let bytes = written(&call("convert_document_format", &accepted).unwrap());
+    let styling = read_sheet_styling(&bytes, DocumentFormat::Ods)
+        .unwrap()
+        .remove(0)
+        .1;
+    let protect = styling.protect.as_ref().unwrap();
+    assert_eq!(protect.ranges.len(), 1);
+    assert_eq!(protect.ranges[0].name, "기밀");
+    assert!(protect.ranges[0].credential.is_none());
 }

@@ -4,8 +4,12 @@
 use std::fmt::Write;
 
 use crate::rtf_xml_helpers::format_col_letters;
+use crate::sheet_protect::{
+    credential_within_bounds, Credential, OdfKey, ProtectedRange, SheetProtection,
+    MAX_PROTECTED_RANGES, MAX_PROTECT_TEXT_CHARS, MAX_RANGE_AREAS,
+};
 use crate::xml_stream::{attr, local_name as loc, XmlEvent, XmlReader};
-use crate::{ConsorsOfficeError, SheetStyling, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, SheetStyling, XmlSanitizer};
 
 pub const MAX_IGNORED_ERRORS_PER_SHEET: usize = 4_096;
 pub const MAX_IGNORED_ERRORS_WORKBOOK: usize = 4_096;
@@ -384,7 +388,59 @@ pub(crate) fn ods_meta_config_xml(sheets: &[&str], stylings: &[SheetStyling]) ->
         }
         xml.push_str("</config:config-item-map-indexed></config:config-item-set>");
     }
+    let ranged = stylings
+        .iter()
+        .any(|st| st.protect.as_ref().is_some_and(|p| !p.ranges.is_empty()));
+    if ranged {
+        xml.push_str(
+            "<config:config-item-set config:name=\"EoProtectedRanges\"><config:config-item-map-named config:name=\"Sheets\">",
+        );
+        for (&name, st) in sheets.iter().zip(stylings) {
+            let Some(protect) = st.protect.as_ref().filter(|p| !p.ranges.is_empty()) else {
+                continue;
+            };
+            let _ = write!(
+                xml,
+                "<config:config-item-map-entry config:name=\"{}\"><config:config-item-map-indexed config:name=\"Ranges\">",
+                XmlSanitizer::escape(name)
+            );
+            for range in &protect.ranges {
+                xml.push_str("<config:config-item-map-entry>");
+                let item = |key: &str, value: &str| {
+                    format!(
+                        "<config:config-item config:name=\"{key}\" config:type=\"string\">{}</config:config-item>",
+                        XmlSanitizer::escape(value)
+                    )
+                };
+                xml.push_str(&item("Name", &range.name));
+                let sqref: Vec<String> = range.areas.iter().map(format_box).collect();
+                xml.push_str(&item("Sqref", &sqref.join(" ")));
+                if let Some(odf) = range.credential.odf_part() {
+                    xml.push_str(&item("Key", &odf.key));
+                    if let Some(algorithm) = &odf.algorithm {
+                        xml.push_str(&item("Algorithm", algorithm));
+                    }
+                }
+                if let Some(descriptor) = &range.descriptor {
+                    xml.push_str(&item("Descriptor", descriptor));
+                }
+                xml.push_str("</config:config-item-map-entry>");
+            }
+            xml.push_str("</config:config-item-map-indexed></config:config-item-map-entry>");
+        }
+        xml.push_str("</config:config-item-map-named></config:config-item-set>");
+    }
     xml
+}
+
+fn format_box(b: &CellBox) -> String {
+    let a = format_cell_coord(b.row0, b.col0);
+    let z = format_cell_coord(b.row1, b.col1);
+    if a == z {
+        a
+    } else {
+        format!("{a}:{z}")
+    }
 }
 
 pub(crate) fn read_ods_meta_config(
@@ -394,7 +450,7 @@ pub(crate) fn read_ods_meta_config(
     max_col: u32,
 ) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::unbounded(settings_xml);
-    let mut mode = 0u8; // 1 = EoIgnoredErrors, 2 = EoWatchList
+    let mut mode = 0u8; // 1 = EoIgnoredErrors, 2 = EoWatchList, 3 = EoProtectedRanges
     let mut cur_sheet: Option<String> = None;
     let mut in_entry = false;
     let mut item_name: Option<String> = None;
@@ -403,6 +459,11 @@ pub(crate) fn read_ods_meta_config(
     let mut flags_val: Option<u8> = None;
     let mut watch_sheet = String::new();
     let mut watch_ref = String::new();
+    let mut range_name = String::new();
+    let mut range_sqref = String::new();
+    let mut range_key: Option<String> = None;
+    let mut range_alg: Option<String> = None;
+    let mut range_desc: Option<String> = None;
     let mut total_ignored = 0usize;
     let mut watches: Vec<WorkbookWatchItem> = Vec::new();
     let sheet_names: Vec<String> = stylings.iter().map(|(n, _)| n.clone()).collect();
@@ -426,6 +487,7 @@ pub(crate) fn read_ods_meta_config(
                     mode = match config_attr_name(&attrs).as_deref() {
                         Some("EoIgnoredErrors") => 1,
                         Some("EoWatchList") => 2,
+                        Some("EoProtectedRanges") => 3,
                         _ => 0,
                     };
                 }
@@ -436,6 +498,18 @@ pub(crate) fn read_ods_meta_config(
                         in_entry = true;
                         sqref_buf.clear();
                         flags_val = None;
+                    }
+                }
+                "config-item-map-entry" if mode == 3 => {
+                    if cur_sheet.is_none() {
+                        cur_sheet = config_attr_name(&attrs);
+                    } else {
+                        in_entry = true;
+                        range_name.clear();
+                        range_sqref.clear();
+                        range_key = None;
+                        range_alg = None;
+                        range_desc = None;
                     }
                 }
                 "config-item-map-entry" if mode == 2 => {
@@ -467,6 +541,15 @@ pub(crate) fn read_ods_meta_config(
                                 watch_sheet = v;
                             } else if key == "Ref" {
                                 watch_ref = v;
+                            }
+                        } else if mode == 3 {
+                            match key.as_str() {
+                                "Name" => range_name = v,
+                                "Sqref" => range_sqref = v,
+                                "Key" => range_key = Some(v),
+                                "Algorithm" => range_alg = Some(v),
+                                "Descriptor" => range_desc = Some(v),
+                                _ => {}
                             }
                         }
                     }
@@ -518,9 +601,61 @@ pub(crate) fn read_ods_meta_config(
                                 "ODS 조사식 항목이 한도({MAX_WATCH_ITEMS})를 초과했습니다."
                             )));
                         }
+                    } else if mode == 3 {
+                        let mut areas = Vec::new();
+                        for tok in range_sqref.split_ascii_whitespace() {
+                            if areas.len() >= MAX_RANGE_AREAS {
+                                return Err(budget(format!(
+                                    "ODS 보호 범위 영역 수가 한도({MAX_RANGE_AREAS})를 초과했습니다."
+                                )));
+                            }
+                            let area = CellBox::parse(tok).ok_or_else(|| {
+                                invalid(format!("잘못된 ODS 보호 범위 셀 참조: {tok}"))
+                            })?;
+                            areas.push(area);
+                        }
+                        if areas.is_empty() {
+                            return Err(invalid("ODS 보호 범위 셀 참조가 비어 있습니다."));
+                        }
+                        let credential = match (range_key.take(), range_alg.take()) {
+                            (None, None) => Credential::None,
+                            (None, Some(algorithm)) => Credential::Odf(OdfKey {
+                                key: String::new(),
+                                algorithm: Some(algorithm),
+                            }),
+                            (Some(key), algorithm) => Credential::Odf(OdfKey { key, algorithm }),
+                        };
+                        if !credential_within_bounds(&credential)
+                            || range_name.chars().count() > MAX_PROTECT_TEXT_CHARS
+                            || range_desc
+                                .as_deref()
+                                .is_some_and(|d| d.chars().count() > MAX_PROTECT_TEXT_CHARS)
+                        {
+                            return Err(budget(
+                                "ODS 보호 범위 정보의 문자열이 허용 길이를 초과했습니다.",
+                            ));
+                        }
+                        let range = ProtectedRange {
+                            name: range_name.clone(),
+                            areas,
+                            credential,
+                            descriptor: range_desc.take(),
+                        };
+                        if let Some(sh) = cur_sheet.as_deref() {
+                            if let Some((_, st)) = stylings.iter_mut().find(|(n, _)| n == sh) {
+                                let protect =
+                                    st.protect.get_or_insert_with(SheetProtection::default);
+                                if protect.ranges.len() >= MAX_PROTECTED_RANGES {
+                                    return Err(budget(format!(
+                                        "ODS 보호 범위 수가 한도({MAX_PROTECTED_RANGES})를 초과했습니다."
+                                    )));
+                                }
+                                protect.ranges.push(range);
+                            }
+                        }
                     }
                 }
-                "config-item-map-entry" if mode == 1 && !in_entry => {
+                "config-item-map-entry" if (mode == 1 || mode == 3) && !in_entry => {
                     cur_sheet = None;
                 }
                 "config-item-set" => {

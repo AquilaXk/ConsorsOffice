@@ -669,3 +669,170 @@ fn ods_attributes_that_are_not_booleans_protect_and_never_allow() {
     ));
     assert!(read[0].protect.is_none() && read[0].workbook_protect.is_none());
 }
+
+fn ods_part(bytes: &[u8], name: &str) -> String {
+    let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default()).unwrap();
+    entries
+        .iter()
+        .find(|e| e.path == name)
+        .map(|e| String::from_utf8(e.data.clone()).unwrap())
+        .unwrap_or_default()
+}
+
+#[test]
+fn ods_protected_ranges_keep_their_name_areas_key_and_descriptor() {
+    let secret = "범위-비밀-9";
+    let mut protect = SheetProtection::locked_with(Credential::new_odf("시트 pw").unwrap());
+    protect.ranges.push(ProtectedRange {
+        name: "기밀".to_string(),
+        areas: vec![
+            CellBox::parse("B2:D4").unwrap(),
+            CellBox::parse("F5").unwrap(),
+        ],
+        credential: Credential::new_both(secret).unwrap(),
+        descriptor: Some("O:BAG:DUD:(A;;CC;;;WD)".to_string()),
+    });
+    protect.ranges.push(ProtectedRange {
+        name: "열린 범위".to_string(),
+        areas: vec![CellBox::parse("A1").unwrap()],
+        credential: Credential::None,
+        descriptor: None,
+    });
+    let mut st = styled();
+    st.protect = Some(protect);
+    let bytes = pack_ods(&[st]);
+    let settings = ods_part(&bytes, "settings.xml");
+    assert!(
+        settings.contains("EoProtectedRanges")
+            && settings.contains("기밀")
+            && settings.contains("B2:D4 F5")
+            && settings.contains("Descriptor"),
+        "{settings}"
+    );
+    assert!(
+        !settings.contains(secret),
+        "plaintext password in ODS settings"
+    );
+    let content = ods_part(&bytes, "content.xml");
+    assert!(
+        !content.contains("기밀"),
+        "protected ranges stay out of table names: {content}"
+    );
+    let read = read_ods(&bytes);
+    let got = read[0].protect.as_ref().unwrap();
+    assert_eq!(got.ranges.len(), 2);
+    assert_eq!(got.ranges[0].name, "기밀");
+    assert_eq!(
+        got.ranges[0].areas,
+        vec![
+            CellBox::parse("B2:D4").unwrap(),
+            CellBox::parse("F5").unwrap()
+        ]
+    );
+    assert_eq!(
+        got.ranges[0].credential.verify(secret),
+        PasswordCheck::Accepted
+    );
+    assert_eq!(
+        got.ranges[0].credential.verify("x"),
+        PasswordCheck::Rejected
+    );
+    assert_eq!(
+        got.ranges[0].descriptor.as_deref(),
+        Some("O:BAG:DUD:(A;;CC;;;WD)")
+    );
+    assert!(got.ranges[1].credential.is_none());
+    assert_eq!(got.ranges[1].name, "열린 범위");
+    assert_eq!(read_ods(&pack_ods(&read)), read);
+    // A second write changes nothing.
+    assert_eq!(ods_part(&pack_ods(&read), "settings.xml"), settings);
+}
+
+#[test]
+fn ods_keeps_ranges_on_a_sheet_that_is_not_protected() {
+    let st = SheetStyling {
+        protect: Some(SheetProtection {
+            on: false,
+            deny: consorsoffice_formats::FILE_DEFAULT_DENY,
+            credential: Credential::None,
+            ranges: vec![ProtectedRange {
+                name: "입력".to_string(),
+                areas: vec![CellBox::parse("A1:B2").unwrap()],
+                credential: Credential::None,
+                descriptor: None,
+            }],
+        }),
+        ..Default::default()
+    };
+    let read = read_ods(&pack_ods(&[st]));
+    let got = read[0].protect.as_ref().unwrap();
+    assert!(!got.on && got.ranges.len() == 1);
+    assert_eq!(got.ranges[0].name, "입력");
+    assert_eq!(read_ods(&pack_ods(&read)), read);
+}
+
+#[test]
+fn a_hostile_ods_range_key_is_kept_and_never_opens() {
+    let st = SheetStyling {
+        protect: Some(SheetProtection {
+            on: true,
+            deny: consorsoffice_formats::FILE_DEFAULT_DENY,
+            credential: Credential::None,
+            ranges: vec![ProtectedRange {
+                name: "기밀".to_string(),
+                areas: vec![CellBox::parse("B2").unwrap()],
+                credential: Credential::Odf(consorsoffice_formats::OdfKey {
+                    key: "AAAA".to_string(),
+                    algorithm: Some("urn:unknown".to_string()),
+                }),
+                descriptor: None,
+            }],
+        }),
+        ..Default::default()
+    };
+    let read = read_ods(&pack_ods(&[st]));
+    let range = &read[0].protect.as_ref().unwrap().ranges[0];
+    assert_eq!(
+        range.credential.verify("password"),
+        PasswordCheck::Unsupported(Unsupported::Algorithm)
+    );
+    assert_eq!(read_ods(&pack_ods(&read)), read);
+}
+
+#[test]
+fn a_damaged_ods_range_metadata_fails_the_open() {
+    let st = SheetStyling {
+        protect: Some(SheetProtection {
+            on: false,
+            deny: consorsoffice_formats::FILE_DEFAULT_DENY,
+            credential: Credential::None,
+            ranges: vec![ProtectedRange {
+                name: "기밀".to_string(),
+                areas: vec![CellBox::parse("B2:D4").unwrap()],
+                credential: Credential::None,
+                descriptor: None,
+            }],
+        }),
+        ..Default::default()
+    };
+    let bytes = pack_ods(&[st]);
+    let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
+    let mutated = |from: &str, to: &str| {
+        let out: Vec<(String, Vec<u8>)> = entries
+            .iter()
+            .map(|e| {
+                if e.path == "settings.xml" {
+                    let text = std::str::from_utf8(&e.data).unwrap().replace(from, to);
+                    (e.path.clone(), text.into_bytes())
+                } else {
+                    (e.path.clone(), e.data.clone())
+                }
+            })
+            .collect();
+        ZipArchiveCodec::pack_compressed(&out).unwrap()
+    };
+    assert!(OdfCodec::unpack_ods_with_styling(&mutated("B2:D4", "??")).is_err());
+    assert!(OdfCodec::unpack_ods_with_styling(&mutated(">B2:D4<", "><")).is_err());
+    let long = "A".repeat(5_000);
+    assert!(OdfCodec::unpack_ods_with_styling(&mutated(">기밀<", &format!(">{long}<"))).is_err());
+}

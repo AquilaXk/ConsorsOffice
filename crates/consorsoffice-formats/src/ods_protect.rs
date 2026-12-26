@@ -198,11 +198,16 @@ pub(crate) fn read_protection(
         }
         // The objects and scenarios of a table stay locked with it.
         deny |= OBJECTS | SCENARIOS;
+        let ranges = styling
+            .protect
+            .as_ref()
+            .map(|kept| kept.ranges.clone())
+            .unwrap_or_default();
         styling.protect = Some(SheetProtection {
             on: true,
             deny,
             credential: read_key(attrs)?,
-            ranges: Vec::new(),
+            ranges,
         });
     }
     Ok(())

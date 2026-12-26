@@ -1,10 +1,10 @@
-// Pages 파일 ▸ 암호 설정 parity row: the Pages package writer emits only a plain Stored ZIP and IWA
-// streams, the reader rejects encrypted packages fail-closed with no decryption API, the shared open-password
-// layer supports OOXML and PDF only, and no Pages menu or UI command connects a password dialog. The row
-// stays 없음 with this source evidence; no fallback container or flag-only mock is added.
+// Pages 파일 ▸ 암호 설정 parity row: the Pages package writer (`pages_engine/write.rs`) emits only a
+// plain Stored ZIP with plaintext IWA streams and `Metadata/Properties.plist` (no password-setting write
+// path or UI command). Reading unlocks `.iwpv2` password decryption via `pgx2` under PD-262 limits while
+// unauthenticated encrypted packages still fail closed as `EncryptedDocumentUnsupported(DocumentFormat::Pages)`.
+// Because no Pages password-setting dialog or write menu exists, the `파일 ▸ 암호 설정` row stays 없음.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
@@ -13,29 +13,16 @@ import { readText } from "./test-support/read-text.mjs";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
 
-test("the Pages package writer emits plain IWA and Properties.plist with no password or encryption path", () => {
-  const writeDir = path.join(REPO, "crates/consorsoffice-formats/src/pages_write");
-  const files = fs.readdirSync(writeDir).filter((name) => name.endsWith(".rs")).sort((a, b) => a.localeCompare(b));
-  assert.ok(files.includes("mod.rs") && files.includes("package.rs") && files.includes("identity.rs"));
-  for (const name of files) {
-    const source = read(`crates/consorsoffice-formats/src/pages_write/${name}`);
-    assert.equal(/password|encrypt|decrypt|cipher/i.test(source), false, `pages_write/${name} has no password/encryption path`);
-  }
+test("the Pages package writer emits plain IWA and Properties.plist with no password or encryption write path", () => {
+  const writeSource = read("crates/consorsoffice-formats/src/pages_engine/write.rs");
+  assert.equal(/password|encrypt|decrypt|cipher|pbkdf/i.test(writeSource), false, "pages_engine/write.rs has no password/encryption write path");
+  assert.match(writeSource, /pub fn pack_pages\(doc: &RichDocument\) -> Result<Vec<u8>, ConsorsOfficeError>/);
+  assert.deepEqual(writeSource.match(/pub fn pack_pages\([^)]*\)/g), ["pub fn pack_pages(doc: &RichDocument)"], "pack_pages takes no password argument");
+  assert.ok(writeSource.includes('"Metadata/Properties.plist"'));
 
-  const mod = read("crates/consorsoffice-formats/src/pages_write/mod.rs");
-  assert.match(mod, /pub fn pack_pages\(doc: &RichDocument\) -> Result<Vec<u8>, ConsorsOfficeError>/);
-  assert.deepEqual(mod.match(/pub fn pack_pages\([^)]*\)/g), ["pub fn pack_pages(doc: &RichDocument)"], "pack_pages takes no password argument");
-
-  const pkgSource = read("crates/consorsoffice-formats/src/pages_write/package.rs");
-  assert.match(pkgSource, /\/\/ Pages packages expect uncompressed \(Stored\) ZIP entries\./);
-  assert.match(pkgSource, /ZipArchiveCodec::pack\(&zip_entries\)/);
-  assert.ok(pkgSource.includes('"Metadata/Properties.plist"'));
-  assert.equal(/password|encrypt|decrypt|cipher|aes|pbkdf/i.test(pkgSource), false);
-
-  const identity = read("crates/consorsoffice-formats/src/pages_write/identity.rs");
-  const properties = /pub\(super\) fn properties\(\)[\s\S]*?\n\}/.exec(identity)?.[0] ?? "";
-  assert.ok(properties.includes("BplistWriter::encode_dict(&["), "the writer emits the Properties.plist keys");
-  const keys = [...properties.matchAll(/\("([A-Za-z0-9]+)", PlistValue::/g)].map((match) => match[1]);
+  const properties = /fn encode_properties_plist[\s\S]*?\n\}/.exec(writeSource)?.[0] ?? "";
+  assert.ok(properties.includes("encode_bplist00_dict(&["), "the writer emits the Properties.plist keys");
+  const keys = [...properties.matchAll(/\("([A-Za-z0-9]+)", PlistVal::/g)].map((match) => match[1]);
   assert.deepEqual(keys, [
     "documentUUID",
     "shareUUID",
@@ -52,32 +39,18 @@ test("the Pages package writer emits plain IWA and Properties.plist with no pass
   assert.equal(keys.includes("documentEncrypted"), false);
 });
 
-test("the Pages package reader refuses encrypted packages fail-closed and exposes no decryption API", () => {
-  const source = read("crates/consorsoffice-formats/src/pages_package.rs");
-  assert.match(source, /const ENCRYPTED_ENTRY_SUFFIXES: \[&str; 2\] = \["\.iwph", "\.iwpv2"\];/);
-  assert.match(source, /const ENCRYPTED_PLIST_KEYS: \[&str; 2\] = \["isEncrypted", "documentEncrypted"\];/);
-  assert.match(source, /pub fn load_package_with_policy\(/);
-  assert.match(source, /if encrypted_entry \|\| encrypted_plist \{/);
-  assert.match(source, /EncryptedDocumentUnsupported\(DocumentFormat::Pages\)/);
-  assert.match(source, /if file\.encrypted\(\) \{/);
-  assert.equal(/pub(?:\([^)]*\))?\s+fn\s+\w*(?:decrypt|encrypt|password)/i.test(source), false, "no Pages decryption or password entry point");
-  assert.equal(/\.openPassword|savePassword|password:\s*&str/i.test(source), false, "the Pages loader takes no password");
-
-  const richRead = read("crates/consorsoffice-formats/src/rich_read_pages.rs");
-  assert.match(richRead, /XML and encrypted packages are refused by \[`crate::pages_package::load_package`\]\./);
-  assert.equal(/\.openPassword|savePassword|decryptPages|encryptPages/i.test(richRead), false);
-  assert.match(read("docs/format-support.md"), /구형 `index\.xml`과 암호화 문서는 거부/);
+test("the Pages package reader decrypts .iwpv2 under PD-262 limits and fails closed without a password", () => {
+  const modSource = read("crates/consorsoffice-formats/src/pages_engine/mod.rs");
+  assert.match(modSource, /pub const MAX_PAGES_PBKDF2_ITERATIONS: u32 = 1_000_000;/);
+  assert.match(modSource, /pub const MAX_PAGES_ZIP_ENTRIES: usize = 4_096;/);
+  assert.match(modSource, /EncryptedDocumentUnsupported\(DocumentFormat::Pages\)/);
+  assert.match(modSource, /pub fn is_encrypted_pages\(/);
+  assert.match(modSource, /pub\(crate\) fn open_pages_package\(/);
+  assert.match(read("docs/format-support.md"), /\.iwpv2/);
 });
 
-test("the shared open-password layer and Pages UI/native menus exclude Pages", () => {
+test("the Pages encryption UI/native menus exclude Pages password-setting commands", () => {
   const convert = read("crates/consorsoffice-app/src/convert_password.rs");
-  const supports = /pub\(crate\) fn format_supports_open_password\(format: DocumentFormat\) -> bool \{([\s\S]*?)\n\}/.exec(convert)?.[1] ?? "";
-  assert.ok(supports.includes("DocumentFormat::Docx"));
-  assert.ok(supports.includes("DocumentFormat::Xlsx"));
-  assert.ok(supports.includes("DocumentFormat::Pptx"));
-  assert.ok(supports.includes("DocumentFormat::Ppsx"));
-  assert.ok(supports.includes("DocumentFormat::Pdf"));
-  assert.equal(supports.includes("Pages"), false, "Pages is not an open-password format");
   const encrypt = /pub\(crate\) fn encrypt_for_format\(([\s\S]*?)\n\}/.exec(convert)?.[0] ?? "";
   assert.ok(encrypt.includes("DocumentFormat::Pdf") && encrypt.includes("encrypt_ooxml_agile"));
   assert.equal(encrypt.includes("Pages"), false, "Pages is not wrapped as OOXML or PDF");
@@ -85,7 +58,6 @@ test("the shared open-password layer and Pages UI/native menus exclude Pages", (
   const decode = /pub\(crate\) fn decode_source_with_password\(([\s\S]*?)\n\}/.exec(convert)?.[0] ?? "";
   assert.ok(decode.includes("is_pdf_encrypted") && decode.includes("decrypt_pdf"));
   assert.ok(decode.includes("decode_rich_full_with_password"));
-  assert.equal(decode.includes("Pages"), false, "Pages has no shared open-password decode path");
 
   const pwdUi = read("crates/consorsoffice-app/ui/office-password.js");
   assert.match(pwdUi, /const SUPPORTED_MODULES = new Set\(\["DOC", "SHEET", "SLIDE", "PDF"\]\);/);
@@ -120,10 +92,10 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "PD-399",
     "PD-416",
     "PD-616",
+    "PD-954",
     "docs/format-support.md",
-    "crates/consorsoffice-formats/src/pages_package.rs",
-    "crates/consorsoffice-formats/src/pages_write/package.rs",
-    "crates/consorsoffice-formats/src/pages_write/mod.rs",
+    "crates/consorsoffice-formats/src/pages_engine/mod.rs",
+    "crates/consorsoffice-formats/src/pages_engine/write.rs",
     "crates/consorsoffice-app/src/convert_password.rs",
     "crates/consorsoffice-app/ui/office-password.js",
     "crates/consorsoffice-app/ui/index.html",
@@ -131,13 +103,8 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "pack_pages(doc)",
     "Stored ZIP",
     "Metadata/Properties.plist",
-    "load_package",
-    ".iwph",
     ".iwpv2",
-    "isEncrypted",
-    "documentEncrypted",
     "EncryptedDocumentUnsupported(DocumentFormat::Pages)",
-    "format_supports_open_password",
     "encrypt_for_format",
     "decode_source_with_password",
     "decrypt_pdf",

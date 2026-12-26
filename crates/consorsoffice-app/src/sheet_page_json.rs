@@ -12,7 +12,10 @@
 use std::fmt::Write;
 
 use consorsoffice_formats::{
-    CellBox, ConsorsOfficeError, PageMargins, PageScale, SheetPage, SheetStyling, StrictJsonValue,
+    base64_codec, CellBox, ConsorsOfficeError, HeaderFooter, HeaderFooterPicture, HfPreset,
+    HfSides, PageMargins, PageScale, RichImage, RichImageCrop, RichImageLayout, SheetPage,
+    SheetStyling, StrictJsonValue, MAX_FIRST_PAGE_NUMBER, MAX_HF_SIDE_CHARS, MAX_IMAGE_BYTES,
+    MAX_PRINT_QUALITY_DPI,
 };
 
 const ROWS: u32 = 1_048_576;
@@ -137,6 +140,143 @@ fn parse_print_area(v: &StrictJsonValue) -> Result<Vec<CellBox>, ConsorsOfficeEr
         .collect()
 }
 
+fn parse_hf_sides(v: &StrictJsonValue, what: &str) -> Result<HfSides, ConsorsOfficeError> {
+    let obj = v.as_object().ok_or_else(|| bad(what))?;
+    let side = |key: &str| -> Result<String, ConsorsOfficeError> {
+        let Some(value) = field(obj, key) else {
+            return Ok(String::new());
+        };
+        let text = value.as_str().ok_or_else(|| bad(what))?;
+        let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+        if clean.chars().count() > MAX_HF_SIDE_CHARS {
+            return Err(bad(what));
+        }
+        Ok(clean)
+    };
+    Ok(HfSides {
+        left: side("left")?,
+        center: side("center")?,
+        right: side("right")?,
+    })
+}
+
+fn signed_number(v: &StrictJsonValue, what: &str) -> Result<i64, ConsorsOfficeError> {
+    v.to_scalar_string()
+        .and_then(|text| text.parse::<i64>().ok())
+        .ok_or_else(|| bad(what))
+}
+
+fn parse_hf_picture(v: &StrictJsonValue) -> Result<HeaderFooterPicture, ConsorsOfficeError> {
+    let obj = v.as_object().ok_or_else(|| bad("headerFooter.picture"))?;
+    let data = field(obj, "data")
+        .and_then(StrictJsonValue::as_str)
+        .ok_or_else(|| bad("headerFooter.picture"))?;
+    let max_b64_len = (MAX_IMAGE_BYTES / 3 + 2) * 4;
+    if data.len() > max_b64_len {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+            "머리글/바닥글 그림 바이트 크기가 허용 상한을 초과했습니다.".into(),
+        ));
+    }
+    let bytes = base64_codec::decode(data).ok_or_else(|| bad("headerFooter.picture"))?;
+    let image = RichImage::new(bytes, "").map_err(|_| bad("headerFooter.picture"))?;
+    if let Some(mime) = field(obj, "mime").and_then(StrictJsonValue::as_str) {
+        if image.format().mime() != mime {
+            return Err(bad("headerFooter.picture.mime"));
+        }
+    }
+    let mut picture = HeaderFooterPicture {
+        image,
+        brightness: 0,
+    };
+    if let Some(width) = field(obj, "widthPx") {
+        let width = number(Some(width), "headerFooter.picture.widthPx")?;
+        let height = number(field(obj, "heightPx"), "headerFooter.picture.heightPx")?;
+        let emu = |px: u32| u64::from(px) * 9_525;
+        picture
+            .image
+            .set_display_emu(emu(width), emu(height))
+            .map_err(|_| bad("headerFooter.picture"))?;
+    } else if field(obj, "heightPx").is_some() {
+        return Err(bad("headerFooter.picture.widthPx"));
+    }
+    if let Some(crop_value) = field(obj, "crop") {
+        let crop_obj = crop_value
+            .as_object()
+            .ok_or_else(|| bad("headerFooter.picture.crop"))?;
+        let side = |key: &str| -> Result<u32, ConsorsOfficeError> {
+            number(field(crop_obj, key), "headerFooter.picture.crop")
+        };
+        let crop = RichImageCrop {
+            left: side("left")?,
+            top: side("top")?,
+            right: side("right")?,
+            bottom: side("bottom")?,
+        };
+        if !crop.is_valid() {
+            return Err(bad("headerFooter.picture.crop"));
+        }
+        picture
+            .image
+            .set_layout(RichImageLayout {
+                crop,
+                ..RichImageLayout::default()
+            })
+            .map_err(|_| bad("headerFooter.picture.crop"))?;
+    }
+    if let Some(value) = field(obj, "brightness") {
+        let brightness = signed_number(value, "headerFooter.picture.brightness")?;
+        if !(-100..=100).contains(&brightness) {
+            return Err(bad("headerFooter.picture.brightness"));
+        }
+        picture.brightness = brightness as i16;
+    }
+    Ok(picture)
+}
+
+fn parse_header_footer(v: &StrictJsonValue) -> Result<HeaderFooter, ConsorsOfficeError> {
+    let obj = v.as_object().ok_or_else(|| bad("headerFooter"))?;
+    let mut hf = HeaderFooter::default();
+    if let Some(value) = field(obj, "firstPageDifferent") {
+        hf.first_page_different = value.as_bool().ok_or_else(|| bad("headerFooter"))?;
+    }
+    if let Some(value) = field(obj, "oddEvenDifferent") {
+        hf.odd_even_different = value.as_bool().ok_or_else(|| bad("headerFooter"))?;
+    }
+    if let Some(value) = field(obj, "scaleWithDoc") {
+        hf.scale_with_doc = value.as_bool().ok_or_else(|| bad("headerFooter"))?;
+    }
+    if let Some(value) = field(obj, "alignWithMargins") {
+        hf.align_with_margins = value.as_bool().ok_or_else(|| bad("headerFooter"))?;
+    }
+    let preset = |key: &str| -> Result<Option<HfPreset>, ConsorsOfficeError> {
+        let Some(value) = field(obj, key) else {
+            return Ok(None);
+        };
+        let text = value.as_str().ok_or_else(|| bad("headerFooter"))?;
+        if text == "none" {
+            return Ok(None);
+        }
+        HfPreset::from_str(text)
+            .map(Some)
+            .ok_or_else(|| bad("headerFooter"))
+    };
+    hf.header_preset = preset("headerPreset")?;
+    hf.footer_preset = preset("footerPreset")?;
+    if let Some(value) = field(obj, "header") {
+        hf.header = parse_hf_sides(value, "headerFooter.header")?;
+    }
+    if let Some(value) = field(obj, "footer") {
+        hf.footer = parse_hf_sides(value, "headerFooter.footer")?;
+    }
+    if let Some(value) = field(obj, "picture").filter(|v| !matches!(v, StrictJsonValue::Null)) {
+        hf.picture = Some(parse_hf_picture(value)?);
+    }
+    if !hf.within_bounds() {
+        return Err(bounds_error());
+    }
+    Ok(hf)
+}
+
 /// Reads the `page` object of a sheet into `styling`.
 pub(crate) fn parse_page(
     obj: Obj<'_>,
@@ -177,6 +317,41 @@ pub(crate) fn parse_page(
     }
     if let Some(v) = field(page_obj, "colBreaks") {
         page.col_breaks = parse_breaks(v, COLS, "colBreaks")?;
+    }
+    if let Some(v) = field(page_obj, "firstPageNumber") {
+        let n = number(Some(v), "firstPageNumber")?;
+        if !(1..=MAX_FIRST_PAGE_NUMBER).contains(&n) {
+            return Err(bad("firstPageNumber"));
+        }
+        page.first_page_number = Some(n);
+    }
+    if let Some(v) = field(page_obj, "printQuality") {
+        let q = u16::try_from(number(Some(v), "printQuality")?).map_err(|_| bad("printQuality"))?;
+        if !(1..=MAX_PRINT_QUALITY_DPI).contains(&q) {
+            return Err(bad("printQuality"));
+        }
+        page.print_quality = Some(q);
+    }
+    if let Some(v) = field(page_obj, "headerFooter") {
+        let hf = parse_header_footer(v)?;
+        page.header_footer = (!hf.is_default()).then_some(hf);
+    } else {
+        // The page-layout inline editor writes the same header and footer at the top level too.
+        let header = field(page_obj, "header");
+        let footer = field(page_obj, "footer");
+        if header.is_some() || footer.is_some() {
+            let mut hf = HeaderFooter::default();
+            if let Some(v) = header {
+                hf.header = parse_hf_sides(v, "header")?;
+            }
+            if let Some(v) = footer {
+                hf.footer = parse_hf_sides(v, "footer")?;
+            }
+            if !hf.within_bounds() {
+                return Err(bounds_error());
+            }
+            page.header_footer = (!hf.is_default()).then_some(hf);
+        }
     }
     if !page.within_bounds(ROWS, COLS) {
         return Err(bounds_error());
@@ -225,6 +400,18 @@ fn page_json(page: &SheetPage) -> String {
             );
         }
     }
+    if let Some(n) = page.first_page_number {
+        put(&mut out, format!("\"firstPageNumber\":{n}"));
+    }
+    if let Some(q) = page.print_quality {
+        put(&mut out, format!("\"printQuality\":{q}"));
+    }
+    if let Some(hf) = &page.header_footer {
+        put(
+            &mut out,
+            format!("\"headerFooter\":{}", header_footer_json(hf)),
+        );
+    }
     if !page.print_area.is_empty() {
         let items: Vec<String> = page
             .print_area
@@ -247,6 +434,93 @@ fn page_json(page: &SheetPage) -> String {
             let items: Vec<String> = breaks.iter().map(|b| (b + 1).to_string()).collect();
             put(&mut out, format!("\"{key}\":[{}]", items.join(",")));
         }
+    }
+    out.push('}');
+    out
+}
+
+fn sides_json(sides: &HfSides) -> String {
+    format!(
+        "{{\"left\":{},\"center\":{},\"right\":{}}}",
+        json_str(&sides.left),
+        json_str(&sides.center),
+        json_str(&sides.right)
+    )
+}
+
+fn json_str(text: &str) -> String {
+    let mut out = String::new();
+    consorsoffice_formats::json_out::push_json_string(&mut out, text);
+    out
+}
+
+fn header_footer_picture_json(picture: &HeaderFooterPicture) -> String {
+    let (w, h) = picture.image.display_emu();
+    let px = |emu: u64| ((emu + 4_762) / 9_525).max(1);
+    let mut out = format!(
+        "{{\"mime\":{},\"data\":{},\"widthPx\":{},\"heightPx\":{}",
+        json_str(picture.image.format().mime()),
+        json_str(&base64_codec::encode(picture.image.bytes())),
+        px(w),
+        px(h)
+    );
+    let crop = picture.image.layout().crop;
+    if !crop.is_none() {
+        let _ = write!(
+            out,
+            ",\"crop\":{{\"left\":{},\"top\":{},\"right\":{},\"bottom\":{}}}",
+            crop.left, crop.top, crop.right, crop.bottom
+        );
+    }
+    if picture.brightness != 0 {
+        let _ = write!(out, ",\"brightness\":{}", picture.brightness);
+    }
+    out.push('}');
+    out
+}
+
+fn header_footer_json(hf: &HeaderFooter) -> String {
+    let mut out = String::from("{");
+    let mut sep = "";
+    let mut put = |out: &mut String, text: String| {
+        let _ = write!(out, "{sep}{text}");
+        sep = ",";
+    };
+    if hf.first_page_different {
+        put(&mut out, "\"firstPageDifferent\":true".into());
+    }
+    if hf.odd_even_different {
+        put(&mut out, "\"oddEvenDifferent\":true".into());
+    }
+    if !hf.scale_with_doc {
+        put(&mut out, "\"scaleWithDoc\":false".into());
+    }
+    if !hf.align_with_margins {
+        put(&mut out, "\"alignWithMargins\":false".into());
+    }
+    if let Some(p) = hf.header_preset {
+        put(
+            &mut out,
+            format!("\"headerPreset\":{}", json_str(p.as_str())),
+        );
+    }
+    if let Some(p) = hf.footer_preset {
+        put(
+            &mut out,
+            format!("\"footerPreset\":{}", json_str(p.as_str())),
+        );
+    }
+    if !hf.header.is_empty() {
+        put(&mut out, format!("\"header\":{}", sides_json(&hf.header)));
+    }
+    if !hf.footer.is_empty() {
+        put(&mut out, format!("\"footer\":{}", sides_json(&hf.footer)));
+    }
+    if let Some(picture) = &hf.picture {
+        put(
+            &mut out,
+            format!("\"picture\":{}", header_footer_picture_json(picture)),
+        );
     }
     out.push('}');
     out

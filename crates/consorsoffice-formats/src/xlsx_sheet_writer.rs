@@ -259,14 +259,15 @@ pub(crate) fn build_sheet_xml(
     styling: Option<&SheetStyling>,
     style_table: &XlsxStyleTable,
     sst_map: &SharedStringMap<'_>,
-    (links_xml, drawing_xml, legacy_drawing_xml, picture_xml, table_parts, slicer_ext_xml): (
-        &str,
-        &str,
-        &str,
-        &str,
-        &str,
-        &str,
-    ),
+    (
+        links_xml,
+        drawing_xml,
+        legacy_drawing_xml,
+        legacy_hf_xml,
+        picture_xml,
+        table_parts,
+        slicer_ext_xml,
+    ): (&str, &str, &str, &str, &str, &str, &str),
     headers: &HeaderCells,
 ) -> String {
     let blank = String::new();
@@ -402,6 +403,7 @@ pub(crate) fn build_sheet_xml(
     }
     sheet_xml.push_str(drawing_xml);
     sheet_xml.push_str(legacy_drawing_xml);
+    sheet_xml.push_str(legacy_hf_xml);
     sheet_xml.push_str(picture_xml);
     sheet_xml.push_str(table_parts);
     if !dv_ext.is_empty()

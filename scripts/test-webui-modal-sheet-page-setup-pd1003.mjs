@@ -124,10 +124,10 @@ test("PD-1003 separate header/footer edit modal inserts working tokens and expan
   assert.equal(modal.open, true);
   assert.equal(document.getElementById("sheet-hf-edit-title").textContent, "머리글");
   const tools = [...modal.querySelectorAll("[data-hf-token]")];
-  assert.equal(tools.length, 7, "only the 7 working token insertion buttons are shown");
+  assert.equal(tools.length, 8, "the 8 working token insertion buttons are shown");
   assert.deepEqual(
     tools.map((b) => b.dataset.hfToken),
-    ["&[페이지]", "&[전체 페이지 수]", "&[날짜]", "&[시간]", "&[경로]&[파일]", "&[파일]", "&[탭]"],
+    ["&[페이지]", "&[전체 페이지 수]", "&[날짜]", "&[시간]", "&[경로]&[파일]", "&[파일]", "&[탭]", "&[그림]"],
   );
 
   const center = document.getElementById("sp-hf-edit-center");

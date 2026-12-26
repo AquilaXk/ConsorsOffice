@@ -1,9 +1,11 @@
 //! The page setup of a worksheet (paper, orientation, margins, scale, centring, grid lines and headings, print
 //! area, repeated rows and columns) survives XLSX and ODS round trips and hostile files cannot widen it (PD-213).
 
+use consorsoffice_formats::{deflate_zlib, IeeeCrc32};
 use consorsoffice_formats::{
-    CellBox, OdfCodec, OoxmlCodec, PageMargins, PageScale, SheetPage, SheetStyling,
-    ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES, MAX_TITLE_ROWS, PAPER_A3,
+    CellBox, HeaderFooter, HfPreset, HfSides, OdfCodec, OoxmlCodec, PageMargins, PageScale,
+    RichImage, SheetPage, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES,
+    MAX_TITLE_ROWS, PAPER_A3,
 };
 
 fn full_page() -> SheetPage {
@@ -36,6 +38,27 @@ fn full_page() -> SheetPage {
         title_cols: Some((0, 0)),
         row_breaks: vec![20, 45],
         col_breaks: vec![4],
+        first_page_number: Some(3),
+        print_quality: Some(300),
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                left: "왼쪽 &[페이지]".to_string(),
+                center: "가운데".to_string(),
+                right: "&[날짜]".to_string(),
+            },
+            footer: HfSides {
+                left: String::new(),
+                center: "&[페이지] / &[전체 페이지 수]".to_string(),
+                right: String::new(),
+            },
+            header_preset: None,
+            footer_preset: None,
+            first_page_different: true,
+            odd_even_different: true,
+            scale_with_doc: false,
+            align_with_margins: false,
+            picture: None,
+        }),
     }
 }
 
@@ -98,7 +121,7 @@ fn a_full_setup_round_trips_through_xlsx_and_a_second_write_is_the_same() {
     assert!(sheet.contains("<printOptions horizontalCentered=\"1\" verticalCentered=\"1\" headings=\"1\" gridLines=\"1\"/>"), "{sheet}");
     assert!(sheet.contains("<pageMargins left=\"0.5\" right=\"0.6\" top=\"0.8\" bottom=\"0.9\" header=\"0.25\" footer=\"0.35\"/>"), "{sheet}");
     assert!(
-        sheet.contains("<pageSetup paperSize=\"8\" scale=\"85\" orientation=\"landscape\"/>"),
+        sheet.contains("<pageSetup paperSize=\"8\" scale=\"85\" orientation=\"landscape\" firstPageNumber=\"3\" horizontalDpi=\"300\" verticalDpi=\"300\"/>"),
         "{sheet}"
     );
     let book = part(&bytes, "xl/workbook.xml");
@@ -280,6 +303,74 @@ fn hostile_defined_names_are_bounded() {
     }
 }
 
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = (data.len() as u32).to_be_bytes().to_vec();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    let crc = IeeeCrc32::update(IeeeCrc32::checksum(kind), data);
+    out.extend_from_slice(&crc.to_be_bytes());
+    out
+}
+
+fn tiny_png() -> Vec<u8> {
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&1u32.to_be_bytes());
+    ihdr.extend_from_slice(&1u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    out.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
+    let idat = deflate_zlib(&[0, 12, 34, 56, 255]);
+    out.extend_from_slice(&png_chunk(b"IDAT", &idat));
+    out.extend_from_slice(&png_chunk(b"IEND", &[]));
+    out
+}
+
+#[test]
+fn a_header_footer_picture_round_trips_through_xlsx_vml() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let page = SheetPage {
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                center: "&[그림]".to_string(),
+                ..HfSides::default()
+            },
+            picture: Some(consorsoffice_formats::HeaderFooterPicture {
+                image: image.clone(),
+                brightness: 25,
+            }),
+            ..HeaderFooter::default()
+        }),
+        ..SheetPage::default()
+    };
+    let bytes = pack(&["Sheet1"], vec![page.clone()]);
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<legacyDrawingHF xmlns:r="), "{sheet}");
+    assert!(sheet.contains("r:id=\"rIdHF1\""), "{sheet}");
+    assert!(part(&bytes, "xl/drawings/vmlDrawingHF1.vml").contains("o:relid=\"rId1\""));
+    assert!(part(&bytes, "xl/drawings/_rels/vmlDrawingHF1.vml.rels").contains("../media/"));
+    assert!(part(&bytes, "[Content_Types].xml").contains("Extension=\"vml\""));
+    let got = read(&bytes).remove(0);
+    let hf = got.header_footer.expect("header footer");
+    assert_eq!(hf.header, page.header_footer.as_ref().unwrap().header);
+    let picture = hf.picture.expect("picture");
+    assert_eq!(picture.image.display_emu(), (914_400, 457_200));
+    assert_eq!(picture.image.bytes(), image.bytes());
+}
+
+#[test]
+fn hostile_header_footer_text_and_picture_are_bounded() {
+    let bytes = pack(&["Sheet1"], vec![SheetPage::default()]);
+    let long = "가".repeat(5000);
+    let sheet = format!("<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/><headerFooter><oddHeader>&amp;C{esc}</oddHeader></headerFooter></worksheet>", esc=long);
+    let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &sheet)).remove(0);
+    let hf = page.header_footer.expect("header footer");
+    assert!(hf.header.center.chars().count() <= 255);
+    let broken = "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/><headerFooter><oddHeader>&amp;C&amp;X&amp;G</oddHeader></headerFooter></worksheet>";
+    let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", broken)).remove(0);
+    assert_eq!(page.header_footer.unwrap().header.center, "&X&[그림]");
+}
+
 // ---- ODS
 
 fn pack_ods(names: &[&str], pages: Vec<SheetPage>) -> Vec<u8> {
@@ -308,7 +399,11 @@ fn read_ods(bytes: &[u8]) -> Vec<SheetPage> {
 
 #[test]
 fn an_ods_keeps_the_layout_the_print_ranges_and_gives_each_sheet_its_own() {
-    let a = full_page();
+    let mut a = full_page();
+    if let Some(hf) = a.header_footer.as_mut() {
+        hf.header_preset = Some(HfPreset::Page);
+        hf.footer_preset = Some(HfPreset::PageTotal);
+    }
     let b = SheetPage {
         scale: PageScale::Fit {
             width: 2,

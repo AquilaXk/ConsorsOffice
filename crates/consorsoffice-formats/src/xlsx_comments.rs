@@ -51,6 +51,7 @@ pub(crate) struct CommentWriter {
     next_comment_id: usize,
     next_vml_id: usize,
     has_notes: bool,
+    has_vml: bool,
     pub(crate) parts: Vec<(String, Vec<u8>)>,
     pub(crate) content_types: String,
 }
@@ -62,13 +63,18 @@ impl CommentWriter {
             next_comment_id: 1,
             next_vml_id: 1,
             has_notes: false,
+            has_vml: false,
             parts: Vec::new(),
             content_types: String::new(),
         })
     }
 
+    pub(crate) fn enable_vml(&mut self) {
+        self.has_vml = true;
+    }
+
     pub(crate) fn default_content_types(&self) -> String {
-        if self.has_notes {
+        if self.has_vml {
             format!("<Default Extension=\"vml\" ContentType=\"{VML_CONTENT_TYPE}\"/>")
         } else {
             String::new()
@@ -84,6 +90,7 @@ impl CommentWriter {
             return Ok(SheetCommentPart::default());
         };
         self.has_notes = true;
+        self.has_vml = true;
         let c = self.next_comment_id;
         self.next_comment_id += 1;
         let v = self.next_vml_id;

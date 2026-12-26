@@ -12,7 +12,8 @@ use crate::sheet_styling::table_style::parse_table_styles;
 use crate::sheet_styling::xlsx_color::{ColorScheme, XlsxColor};
 use crate::sheet_styling::xlsx_comments::{read_sheet_comments, CommentWriter, WorkbookComments};
 use crate::sheet_styling::xlsx_drawings::{
-    read_sheet_background, read_sheet_drawings, DrawingReadBudget, DrawingWriter,
+    read_sheet_background, read_sheet_drawings, read_sheet_header_footer_picture,
+    DrawingReadBudget, DrawingWriter,
 };
 use crate::sheet_styling::xlsx_filter_dxf::{dxf_bodies, parse_dxf_colors};
 use crate::sheet_styling::xlsx_parts::{combine_sheet_rels, insert_workbook_pivot_caches};
@@ -291,6 +292,9 @@ impl OoxmlCodec {
             .map(|(i, (name, _))| drawing_writer.add_sheet(name, stylings.get(i)))
             .collect::<Result<_, _>>()?;
         let mut comment_writer = CommentWriter::new(stylings)?;
+        if drawing_writer.has_header_footer_picture() {
+            comment_writer.enable_vml();
+        }
         let comment_parts: Vec<_> = (0..active_sheets.len())
             .map(|i| comment_writer.add_sheet(i + 1, stylings.get(i)))
             .collect::<Result<_, _>>()?;
@@ -377,6 +381,7 @@ impl OoxmlCodec {
                     &links,
                     &drawing_part.drawing_xml,
                     &comment_part.legacy_drawing_xml,
+                    &drawing_part.legacy_hf_xml,
                     &drawing_part.picture_xml,
                     &tables.parts_xml,
                     &tables.ext_xml,
@@ -642,6 +647,20 @@ impl OoxmlCodec {
                 )?;
                 styling.background = bg_img;
                 styling.images_rejected = styling.images_rejected.saturating_add(bg_rejected);
+                let (hf_picture, hf_rejected) = read_sheet_header_footer_picture(
+                    sheet_xml,
+                    part_path,
+                    &entry_by_path,
+                    &mut drawing_budget,
+                )?;
+                if let Some(picture) = hf_picture {
+                    styling
+                        .page
+                        .header_footer
+                        .get_or_insert_with(Default::default)
+                        .picture = Some(picture);
+                }
+                styling.images_rejected = styling.images_rejected.saturating_add(hf_rejected);
                 styling.notes_rejected = read_sheet_comments(
                     sheet_xml,
                     part_path,

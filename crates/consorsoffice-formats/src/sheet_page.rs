@@ -8,6 +8,7 @@
 //! All dimensions, counts, scales, and margins are explicitly bounded to prevent unbounded
 //! pagination from untrusted payloads.
 
+use crate::rich_image::RichImage;
 use crate::CellBox;
 
 /// Print ranges one sheet may carry.
@@ -24,6 +25,12 @@ pub const MAX_FIT_PAGES: u16 = 1_000;
 pub const MAX_PAGE_BREAKS: usize = 1_026;
 /// Largest margin, in thousandths of an inch (22 inches, as for a document page).
 pub const MAX_MARGIN_MILS: u32 = 22_000;
+/// Largest first page number a sheet may start at.
+pub const MAX_FIRST_PAGE_NUMBER: u32 = 32_767;
+/// Largest print quality, in dots per inch.
+pub const MAX_PRINT_QUALITY_DPI: u16 = 4_800;
+/// Most characters one side of a header or footer may carry.
+pub const MAX_HF_SIDE_CHARS: usize = 255;
 
 /// Paper sizes by the code of `pageSetup@paperSize` (ECMA-376 18.18.52 `ST_PaperSize`).
 pub const PAPER_LETTER: u16 = 1;
@@ -89,6 +96,127 @@ impl PageMargins {
     }
 }
 
+/// The left, center and right text of one header or footer.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HfSides {
+    pub left: String,
+    pub center: String,
+    pub right: String,
+}
+
+impl HfSides {
+    pub fn is_empty(&self) -> bool {
+        self.left.is_empty() && self.center.is_empty() && self.right.is_empty()
+    }
+
+    pub fn within_bounds(&self) -> bool {
+        [&self.left, &self.center, &self.right]
+            .iter()
+            .all(|text| text.chars().count() <= MAX_HF_SIDE_CHARS)
+    }
+}
+
+/// The preset a page setup list names for a header or footer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HfPreset {
+    Page,
+    PageTotal,
+    Date,
+    Time,
+    FileName,
+    SheetName,
+    Custom,
+}
+
+impl HfPreset {
+    pub const ALL: [Self; 7] = [
+        Self::Page,
+        Self::PageTotal,
+        Self::Date,
+        Self::Time,
+        Self::FileName,
+        Self::SheetName,
+        Self::Custom,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::PageTotal => "pageTotal",
+            Self::Date => "date",
+            Self::Time => "time",
+            Self::FileName => "fileName",
+            Self::SheetName => "sheetName",
+            Self::Custom => "custom",
+        }
+    }
+
+    pub fn from_str(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.as_str() == text)
+    }
+}
+
+/// A picture in a sheet's header or footer, with the brightness the picture format dialog sets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderFooterPicture {
+    pub image: RichImage,
+    /// Brightness adjustment, -100 to 100 (0 is the picture as stored).
+    pub brightness: i16,
+}
+
+impl HeaderFooterPicture {
+    pub fn within_bounds(&self) -> bool {
+        (-100..=100).contains(&self.brightness)
+    }
+}
+
+/// The header and footer of one worksheet (ECMA-376 18.3.1.46 `headerFooter`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderFooter {
+    pub header: HfSides,
+    pub footer: HfSides,
+    pub header_preset: Option<HfPreset>,
+    pub footer_preset: Option<HfPreset>,
+    pub first_page_different: bool,
+    pub odd_even_different: bool,
+    /// `headerFooter@scaleWithDoc` (default true).
+    pub scale_with_doc: bool,
+    /// `headerFooter@alignWithMargins` (default true).
+    pub align_with_margins: bool,
+    pub picture: Option<HeaderFooterPicture>,
+}
+
+impl Default for HeaderFooter {
+    fn default() -> Self {
+        Self {
+            header: HfSides::default(),
+            footer: HfSides::default(),
+            header_preset: None,
+            footer_preset: None,
+            first_page_different: false,
+            odd_even_different: false,
+            scale_with_doc: true,
+            align_with_margins: true,
+            picture: None,
+        }
+    }
+}
+
+impl HeaderFooter {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn within_bounds(&self) -> bool {
+        self.header.within_bounds()
+            && self.footer.within_bounds()
+            && self
+                .picture
+                .as_ref()
+                .is_none_or(HeaderFooterPicture::within_bounds)
+    }
+}
+
 /// The page setup of one worksheet; the default prints the used range on the printer's paper at 100%.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SheetPage {
@@ -111,6 +239,12 @@ pub struct SheetPage {
     /// first line (`rowBreaks/brk@id` of the file counts the rows above the break, which is the same number).
     pub row_breaks: Vec<u32>,
     pub col_breaks: Vec<u32>,
+    /// `pageSetup@firstPageNumber`; `None` starts at 1.
+    pub first_page_number: Option<u32>,
+    /// `pageSetup@horizontalDpi` and `@verticalDpi` in dots per inch; `None` is the printer's own quality.
+    pub print_quality: Option<u16>,
+    /// `headerFooter`; `None` has no header or footer.
+    pub header_footer: Option<HeaderFooter>,
 }
 
 impl Default for SheetPage {
@@ -129,6 +263,9 @@ impl Default for SheetPage {
             title_cols: None,
             row_breaks: Vec::new(),
             col_breaks: Vec::new(),
+            first_page_number: None,
+            print_quality: None,
+            header_footer: None,
         }
     }
 }
@@ -179,6 +316,16 @@ impl SheetPage {
             && run_within(self.title_cols, max_col, MAX_TITLE_COLS)
             && breaks_within(&self.row_breaks, max_row)
             && breaks_within(&self.col_breaks, max_col)
+            && self
+                .first_page_number
+                .is_none_or(|n| (1..=MAX_FIRST_PAGE_NUMBER).contains(&n))
+            && self
+                .print_quality
+                .is_none_or(|q| (1..=MAX_PRINT_QUALITY_DPI).contains(&q))
+            && self
+                .header_footer
+                .as_ref()
+                .is_none_or(HeaderFooter::within_bounds)
     }
 
     /// The paper's size in millimetres, upright (width, height); A4 for a code the page setup does not know.

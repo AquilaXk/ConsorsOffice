@@ -5642,6 +5642,8 @@
           <div class="sheet-page-divider" aria-hidden="true"></div>
           <div class="dialog-section sheet-page-section">
             <div class="dialog-row sheet-page-paper-row"><label class="dialog-label" for="sp-paper">용지 크기:</label><select id="sp-paper" class="sb-combo dialog-select" aria-label="용지 크기"><option value="9">A4</option><option value="8">A3</option><option value="12">B4</option><option value="13">B5</option><option value="1">Letter</option><option value="5">Legal</option><option value="0">사용자 정의</option></select></div>
+            <div class="dialog-row sheet-page-paper-row"><label class="dialog-label" for="sp-print-quality">인쇄 품질:</label><select id="sp-print-quality" class="sb-combo dialog-select" aria-label="인쇄 품질"><option value="">(자동)</option><option value="150">150 dpi</option><option value="300">300 dpi</option><option value="600">600 dpi</option><option value="1200">1200 dpi</option></select></div>
+            <div class="dialog-row sheet-page-paper-row"><label class="dialog-label" for="sp-first-page-number">첫 페이지 번호:</label><input id="sp-first-page-number" class="dialog-input" type="number" min="1" max="32767" step="1" placeholder="자동" aria-label="첫 페이지 번호" /></div>
           </div>
         </div>
         <div class="dialog-body sheet-page-pane" id="sp-pane-margin" role="tabpanel" aria-labelledby="sp-tab-margin" data-sp-pane="margin" hidden>
@@ -5707,6 +5709,8 @@
           <div class="sheet-hf-switches">
             <label class="dialog-checkbox"><input id="sp-hf-odd-even" type="checkbox" /> 짝수와 홀수 페이지를 다르게 지정</label>
             <label class="dialog-checkbox"><input id="sp-hf-first-page" type="checkbox" /> 첫 페이지를 다르게 지정</label>
+            <label class="dialog-checkbox"><input id="sp-hf-scale-with-doc" type="checkbox" checked /> 문서에 맞게 배율 조정</label>
+            <label class="dialog-checkbox"><input id="sp-hf-align-with-margins" type="checkbox" checked /> 페이지 여백에 맞추기</label>
           </div>
           <div hidden>
             <input id="sp-header-left" type="text" maxlength="255" autocomplete="off" />
@@ -5789,6 +5793,10 @@
             <button type="button" class="dialog-btn" data-hf-token="&amp;[경로]&amp;[파일]" title="파일 경로 삽입" aria-label="파일 경로 삽입">경로</button>
             <button type="button" class="dialog-btn" data-hf-token="&amp;[파일]" title="파일 이름 삽입" aria-label="파일 이름 삽입">파일</button>
             <button type="button" class="dialog-btn" data-hf-token="&amp;[탭]" title="시트 이름 삽입" aria-label="시트 이름 삽입">시트</button>
+            <button type="button" class="dialog-btn" data-hf-token="&amp;[그림]" title="그림 삽입" aria-label="그림 삽입">그림</button>
+            <button id="sp-hf-insert-picture" type="button" class="dialog-btn">그림 삽입…</button>
+            <button id="sp-hf-picture-format" type="button" class="dialog-btn">그림 서식…</button>
+            <input id="sp-hf-picture-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden />
           </div>
           <div class="sheet-hf-sections">
             <div class="sheet-hf-section">
@@ -5804,11 +5812,39 @@
               <textarea id="sp-hf-edit-right" class="dialog-text-input" rows="4" maxlength="255" autocomplete="off"></textarea>
             </div>
           </div>
+          <div class="dialog-row sheet-hf-picture-row"><img id="sp-hf-picture-preview" class="sheet-hf-picture-preview" alt="" hidden /><span id="sp-hf-picture-status" class="dialog-label">삽입된 그림 없음</span></div>
           <div class="dialog-status-row"><span id="sp-hf-edit-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-sheet-hf-edit-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="sheet-hf-picture-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-hf-picture-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-hf-picture-title">그림 서식</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-section sheet-page-section">
+            <div class="dialog-section-title">크기</div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-pic-width">너비:</label><input id="sp-hf-pic-width" class="dialog-input" type="number" min="1" max="4096" step="1" /><span class="dialog-unit">px</span><label class="dialog-label" for="sp-hf-pic-height">높이:</label><input id="sp-hf-pic-height" class="dialog-input" type="number" min="1" max="4096" step="1" /><span class="dialog-unit">px</span></div>
+          </div>
+          <div class="dialog-section sheet-page-section">
+            <div class="dialog-section-title">자르기</div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-pic-crop-left">왼쪽:</label><input id="sp-hf-pic-crop-left" class="dialog-input" type="number" min="0" max="99" step="1" /><span class="dialog-unit">%</span><label class="dialog-label" for="sp-hf-pic-crop-right">오른쪽:</label><input id="sp-hf-pic-crop-right" class="dialog-input" type="number" min="0" max="99" step="1" /><span class="dialog-unit">%</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-pic-crop-top">위쪽:</label><input id="sp-hf-pic-crop-top" class="dialog-input" type="number" min="0" max="99" step="1" /><span class="dialog-unit">%</span><label class="dialog-label" for="sp-hf-pic-crop-bottom">아래쪽:</label><input id="sp-hf-pic-crop-bottom" class="dialog-input" type="number" min="0" max="99" step="1" /><span class="dialog-unit">%</span></div>
+          </div>
+          <div class="dialog-section sheet-page-section">
+            <div class="dialog-section-title">밝기</div>
+            <div class="dialog-row"><label class="dialog-label" for="sp-hf-pic-brightness">밝기:</label><input id="sp-hf-pic-brightness" class="dialog-input" type="number" min="-100" max="100" step="1" /><span class="dialog-unit">%</span></div>
+          </div>
+          <div class="dialog-status-row"><span id="sp-hf-pic-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-sheet-hf-pic-delete" type="button" class="dialog-btn">그림 삭제</button>
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-hf-pic-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

@@ -72,6 +72,87 @@
 
   const paperOf = (page, core) => core.paperMm(page);
 
+  const HF_TOKEN_RE = /&&|&\[[^\]]+\]|&[PNTDZFG]/g;
+  const hfPresetText = (preset) => {
+    if (preset === "page") return { left: "", center: "&[페이지]", right: "" };
+    if (preset === "pageTotal") return { left: "", center: "&[페이지] / &[전체 페이지 수]", right: "" };
+    if (preset === "date") return { left: "", center: "", right: "&[날짜]" };
+    if (preset === "time") return { left: "", center: "", right: "&[시간]" };
+    if (preset === "fileName") return { left: "", center: "", right: "&[파일]" };
+    if (preset === "sheetName") return { left: "", center: "", right: "&[탭]" };
+    return null;
+  };
+  function hfSidesOf(page, which) {
+    const hf = page?.headerFooter;
+    if (!hf || typeof hf !== "object") return null;
+    let sides = hf[which];
+    const hasText = sides && ["left", "center", "right"].some((k) => String(sides[k] ?? "") !== "");
+    if (!hasText) sides = hfPresetText(hf[which + "Preset"]);
+    if (!sides) return null;
+    const out = { left: String(sides.left ?? ""), center: String(sides.center ?? ""), right: String(sides.right ?? "") };
+    return ["left", "center", "right"].some((k) => out[k] !== "") ? out : null;
+  }
+  function hfExpandText(raw, ctx) {
+    return String(raw ?? "").replace(HF_TOKEN_RE, (token) => {
+      if (token === "&&") return "&";
+      if (token === "&[페이지]" || token === "&P") return String(ctx.page);
+      if (token === "&[전체 페이지 수]" || token === "&N") return String(ctx.total);
+      if (token === "&[날짜]" || token === "&D") return ctx.date;
+      if (token === "&[시간]" || token === "&T") return ctx.time;
+      if (token === "&[파일]" || token === "&F") return ctx.file;
+      if (token === "&[경로]" || token === "&Z") return ctx.path;
+      if (token === "&[탭]" || token === "&A") return ctx.sheet;
+      if (token === "&[그림]" || token === "&G") return "";
+      return token;
+    });
+  }
+  function hfIsPictureToken(text) {
+    return /&\[그림\]|&G/.test(String(text ?? ""));
+  }
+  function appendHeaderFooter(el, page, ctx, margin) {
+    const hf = page?.headerFooter;
+    if (!hf || typeof hf !== "object") return;
+    const m = page?.margins;
+    const headerDist = m ? m.header * MM_PER_MIL : 7.62;
+    const footerDist = m ? m.footer * MM_PER_MIL : 7.62;
+    const align = hf.alignWithMargins !== false;
+    const leftInset = align ? margin.left : 0;
+    const rightInset = align ? margin.right : 0;
+    const fontPt = 9 * (hf.scaleWithDoc === false ? 1 : Math.max(0.1, Math.min(1, ctx.scale || 1)));
+    for (const which of ["header", "footer"]) {
+      const sides = hfSidesOf(page, which);
+      if (!sides) continue;
+      const box = el.ownerDocument.createElement("div");
+      box.className = "eo-print-hf eo-print-hf-" + which;
+      box.style.left = mm(leftInset) + "mm";
+      box.style.right = mm(rightInset) + "mm";
+      box.style[which === "header" ? "top" : "bottom"] = mm(which === "header" ? headerDist : footerDist) + "mm";
+      box.style.fontSize = fontPt.toFixed(2) + "pt";
+      for (const side of ["left", "center", "right"]) {
+        const span = el.ownerDocument.createElement("span");
+        const text = sides[side];
+        if (hfIsPictureToken(text) && hf.picture?.data) {
+          span.appendChild(el.ownerDocument.createTextNode(hfExpandText(text, ctx)));
+          const img = el.ownerDocument.createElement("img");
+          img.className = "eo-print-hf-picture";
+          img.src = "data:" + (hf.picture.mime || "image/png") + ";base64," + hf.picture.data;
+          img.alt = "";
+          const w = Math.max(1, Number(hf.picture.widthPx) || 64);
+          const h = Math.max(1, Number(hf.picture.heightPx) || 32);
+          img.style.width = px(w);
+          img.style.height = px(h);
+          const bright = Number(hf.picture.brightness) || 0;
+          if (bright) img.style.filter = "brightness(" + (1 + bright / 100).toFixed(2) + ")";
+          span.appendChild(img);
+        } else {
+          span.textContent = hfExpandText(text, ctx);
+        }
+        box.appendChild(span);
+      }
+      el.appendChild(box);
+    }
+  }
+
   function marginsMm(page) {
     const m = page?.margins;
     if (!m) return { top: DEFAULT_MARGIN_MM, bottom: DEFAULT_MARGIN_MM, left: DEFAULT_MARGIN_MM, right: DEFAULT_MARGIN_MM };
@@ -111,6 +192,23 @@
         }
       }
     }
+    const start = Math.max(1, Number(page?.firstPageNumber) || 1);
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const base = {
+      total: out.length,
+      date: now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()),
+      time: pad(now.getHours()) + ":" + pad(now.getMinutes()),
+      sheet: geometry.sheetName || "Sheet1",
+      file: "통합 문서1",
+      path: "통합 문서1",
+      scale: 1,
+    };
+    for (let i = 0; i < out.length; i += 1) {
+      const el = out[i];
+      const sc = Number(el.dataset.printScale) || 1;
+      appendHeaderFooter(el, page, { ...base, page: start + i, scale: sc }, margin);
+    }
     return out;
   }
 
@@ -126,6 +224,7 @@
     const { document, box, page, scale, margin } = t;
     const el = document.createElement("div");
     el.className = t.pageClass + " " + t.paperClass + " " + PAGE_CLASS;
+    el.dataset.printScale = String(scale);
     el.style.padding = [margin.top, margin.right, margin.bottom, margin.left].map((v) => mm(v) + "mm").join(" ");
     el.style.justifyContent = page?.centerH ? "center" : "flex-start";
     el.style.alignItems = page?.centerV ? "center" : "flex-start";

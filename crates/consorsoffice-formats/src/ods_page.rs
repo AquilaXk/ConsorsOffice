@@ -16,7 +16,8 @@ use std::fmt::Write;
 
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
 use crate::sheet_page::{
-    PageMargins, PageScale, SheetPage, MAX_FIT_PAGES, MAX_MARGIN_MILS, MAX_PRINT_RANGES,
+    HeaderFooter, HfPreset, HfSides, PageMargins, PageScale, SheetPage, MAX_FIRST_PAGE_NUMBER,
+    MAX_FIT_PAGES, MAX_HF_SIDE_CHARS, MAX_MARGIN_MILS, MAX_PRINT_QUALITY_DPI, MAX_PRINT_RANGES,
     MAX_TITLE_COLS, MAX_TITLE_ROWS, PAPER_CHOICES,
 };
 use crate::sheet_styling::ods_numfmt::{EO_NS, NUMBER_NS};
@@ -147,13 +148,20 @@ pub(crate) fn styles_xml(
                 );
             }
         }
+        if let Some(n) = page.first_page_number {
+            let _ = write!(props, " eo:first-page-number=\"{n}\"");
+        }
+        if let Some(dpi) = page.print_quality {
+            let _ = write!(props, " eo:print-quality=\"{dpi}\"");
+        }
         let _ = write!(
             automatic,
             "<style:page-layout style:name=\"Mpm{n}\"><style:page-layout-properties {props}/></style:page-layout>"
         );
+        let (hf_attrs, hf_children) = header_footer_ods(page.header_footer.as_ref());
         let _ = write!(
             masters,
-            "<style:master-page style:name=\"Mp{n}\" style:page-layout-name=\"Mpm{n}\"></style:master-page>"
+            "<style:master-page style:name=\"Mp{n}\" style:page-layout-name=\"Mpm{n}\"{hf_attrs}>{hf_children}</style:master-page>"
         );
     }
     let default_style = crate::sheet_styling::ods_default_style::default_style_xml(default_font);
@@ -174,6 +182,7 @@ pub(crate) fn styles_xml(
             "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" ",
             "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
             "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" ",
+            "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" ",
             "xmlns:number=\"{}\" ",
             "xmlns:eo=\"{}\" office:version=\"1.2\">",
             "<office:styles>{}{}{}{}</office:styles>",
@@ -190,6 +199,105 @@ pub(crate) fn styles_xml(
         automatic,
         masters
     )
+}
+
+fn hf_ods_attrs(hf: &HeaderFooter) -> String {
+    let mut out = String::new();
+    if hf.first_page_different {
+        out.push_str(" eo:first-page-different=\"true\"");
+    }
+    if hf.odd_even_different {
+        out.push_str(" eo:odd-even-different=\"true\"");
+    }
+    if !hf.scale_with_doc {
+        out.push_str(" eo:scale-with-doc=\"false\"");
+    }
+    if !hf.align_with_margins {
+        out.push_str(" eo:align-with-margins=\"false\"");
+    }
+    if let Some(p) = hf.header_preset {
+        let _ = write!(out, " eo:header-preset=\"{}\"", p.as_str());
+    }
+    if let Some(p) = hf.footer_preset {
+        let _ = write!(out, " eo:footer-preset=\"{}\"", p.as_str());
+    }
+    out
+}
+
+fn hf_ods_sides(tag: &str, sides: &HfSides) -> String {
+    if sides.is_empty() {
+        return String::new();
+    }
+    let esc = |text: &str| XmlSanitizer::escape(text);
+    format!(
+        "<style:{tag}><text:p>{}</text:p><text:p>{}</text:p><text:p>{}</text:p></style:{tag}>",
+        esc(&sides.left),
+        esc(&sides.center),
+        esc(&sides.right)
+    )
+}
+
+fn header_footer_ods(hf: Option<&HeaderFooter>) -> (String, String) {
+    let Some(hf) = hf.filter(|hf| !hf.is_default()) else {
+        return (String::new(), String::new());
+    };
+    let mut children = String::new();
+    children.push_str(&hf_ods_sides("header", &hf.header));
+    children.push_str(&hf_ods_sides("footer", &hf.footer));
+    (hf_ods_attrs(hf), children)
+}
+
+fn odf_plain_text(fragment: &str) -> String {
+    let mut out = String::new();
+    let mut rest = fragment;
+    while let Some(lt) = rest.find('<') {
+        if lt > 0 {
+            out.push_str(&XmlSanitizer::unescape(&rest[..lt]));
+        }
+        let Some(gt) = rest[lt..].find('>') else {
+            rest = "";
+            break;
+        };
+        rest = &rest[lt + gt + 1..];
+    }
+    out.push_str(&XmlSanitizer::unescape(rest));
+    out
+}
+
+fn hf_ods_side_from(inner: &str) -> HfSides {
+    let paras = extract_balanced_elements(inner, "text:p");
+    let mut slots = [String::new(), String::new(), String::new()];
+    for (i, (_, body)) in paras.into_iter().take(3).enumerate() {
+        let text = odf_plain_text(body);
+        slots[i] = crate::text_limits::truncate_utf8(&text, MAX_HF_SIDE_CHARS).to_string();
+    }
+    let [left, center, right] = slots;
+    HfSides {
+        left,
+        center,
+        right,
+    }
+}
+
+fn header_footer_from_ods(attrs: &str, inner: &str) -> Option<HeaderFooter> {
+    let get = |name: &str| extract_attr_from_fragment(attrs, name).map(XmlSanitizer::unescape);
+    let headers = extract_balanced_elements(inner, "style:header");
+    let footers = extract_balanced_elements(inner, "style:footer");
+    let header = headers.first().map(|(_, body)| hf_ods_side_from(body));
+    let footer = footers.first().map(|(_, body)| hf_ods_side_from(body));
+    let preset = |name: &str| get(name).and_then(|v| HfPreset::from_str(&v));
+    let hf = HeaderFooter {
+        header: header.unwrap_or_default(),
+        footer: footer.unwrap_or_default(),
+        header_preset: preset("eo:header-preset"),
+        footer_preset: preset("eo:footer-preset"),
+        first_page_different: get("eo:first-page-different").as_deref() == Some("true"),
+        odd_even_different: get("eo:odd-even-different").as_deref() == Some("true"),
+        scale_with_doc: get("eo:scale-with-doc").as_deref() != Some("false"),
+        align_with_margins: get("eo:align-with-margins").as_deref() != Some("false"),
+        picture: None,
+    };
+    (!hf.is_default()).then_some(hf)
 }
 
 /// A sheet name as a range prefix in `table:print-ranges` or ODF cell addresses: quoted whenever
@@ -358,6 +466,12 @@ fn layout_from(props: &str) -> SheetPage {
             .and_then(|v| v.trim().parse::<u16>().ok())
             .filter(|n| *n <= MAX_FIT_PAGES)
     };
+    page.first_page_number = get("eo:first-page-number")
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|n| (1..=MAX_FIRST_PAGE_NUMBER).contains(n));
+    page.print_quality = get("eo:print-quality")
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .filter(|q| (1..=MAX_PRINT_QUALITY_DPI).contains(q));
     page.scale = match (pages("style:scale-to-X"), pages("style:scale-to-Y")) {
         (Some(width), Some(height)) => PageScale::Fit { width, height },
         _ => get("style:scale-to")
@@ -438,16 +552,19 @@ pub(crate) fn read_pages(
     styles: Option<&str>,
     stylings: &mut [(String, SheetStyling)],
 ) {
-    let masters: HashMap<String, String> = styles
+    let masters: HashMap<String, (String, Option<HeaderFooter>)> = styles
         .map(|xml| {
             extract_balanced_elements(xml, "style:master-page")
                 .into_iter()
-                .filter_map(|(attrs, _)| {
+                .filter_map(|(attrs, inner)| {
                     Some((
                         extract_attr_from_fragment(attrs, "style:name")
                             .map(XmlSanitizer::unescape)?,
-                        extract_attr_from_fragment(attrs, "style:page-layout-name")
-                            .map(XmlSanitizer::unescape)?,
+                        (
+                            extract_attr_from_fragment(attrs, "style:page-layout-name")
+                                .map(XmlSanitizer::unescape)?,
+                            header_footer_from_ods(attrs, inner),
+                        ),
                     ))
                 })
                 .take(MAX_LAYOUTS)
@@ -479,16 +596,18 @@ pub(crate) fn read_pages(
         })
         .collect();
     for_each_table_styling(content, stylings, |_name, attrs, inner, styling| {
-        let layout = extract_attr_from_fragment(attrs, "table:style-name")
+        let master = extract_attr_from_fragment(attrs, "table:style-name")
             .and_then(|s| table_master.get(&XmlSanitizer::unescape(s)))
-            .and_then(|m| masters.get(m))
-            .and_then(|l| layouts.get(l));
-        if let Some(layout) = layout {
-            let row_breaks = std::mem::take(&mut styling.page.row_breaks);
-            let col_breaks = std::mem::take(&mut styling.page.col_breaks);
-            styling.page = layout.clone();
-            styling.page.row_breaks = row_breaks;
-            styling.page.col_breaks = col_breaks;
+            .and_then(|m| masters.get(m));
+        if let Some((layout_name, hf)) = master {
+            if let Some(layout) = layouts.get(layout_name) {
+                let row_breaks = std::mem::take(&mut styling.page.row_breaks);
+                let col_breaks = std::mem::take(&mut styling.page.col_breaks);
+                styling.page = layout.clone();
+                styling.page.row_breaks = row_breaks;
+                styling.page.col_breaks = col_breaks;
+                styling.page.header_footer = hf.clone();
+            }
         }
         styling.page.title_rows = header_run(
             inner,

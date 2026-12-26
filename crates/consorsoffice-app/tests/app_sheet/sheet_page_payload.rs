@@ -28,7 +28,7 @@ fn open(dst: &str, bytes: &[u8]) -> String {
     ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
-const PAGE: &str = r#","page":{"landscape":true,"centerH":true,"grid":true,"headings":true,"paper":8,"margins":{"left":500,"right":600,"top":800,"bottom":900,"header":250,"footer":350},"scale":{"percent":85},"printArea":["A1:D10","F15"],"titleRows":[1,2],"titleCols":[1,1]}"#;
+const PAGE: &str = r#","page":{"landscape":true,"centerH":true,"grid":true,"headings":true,"paper":8,"margins":{"left":500,"right":600,"top":800,"bottom":900,"header":250,"footer":350},"scale":{"percent":85},"firstPageNumber":3,"printQuality":300,"headerFooter":{"scaleWithDoc":false,"alignWithMargins":false,"header":{"left":"A","center":"","right":""},"footer":{"left":"","center":"&[페이지]","right":""}},"printArea":["A1:D10","F15"],"titleRows":[1,2],"titleCols":[1,1]}"#;
 
 #[test]
 fn the_page_setup_reaches_the_file_and_comes_back_as_the_same_key() {
@@ -47,6 +47,12 @@ fn the_page_setup_reaches_the_file_and_comes_back_as_the_same_key() {
             (Some((0, 1)), Some((0, 0))),
             "{dst}"
         );
+        assert_eq!(page.first_page_number, Some(3), "{dst}");
+        assert_eq!(page.print_quality, Some(300), "{dst}");
+        let hf = page.header_footer.expect("header footer");
+        assert!(!hf.scale_with_doc && !hf.align_with_margins, "{dst}");
+        assert_eq!(hf.header.left, "A", "{dst}");
+        assert_eq!(hf.footer.center, "&[페이지]", "{dst}");
         let opened = open(dst, &bytes);
         assert!(opened.contains(&PAGE[1..]), "{dst}: {opened}");
         let plain = open(dst, &save(dst, "").unwrap());
@@ -67,6 +73,12 @@ fn a_bad_page_value_refuses_the_save() {
         r#","page":{"titleRows":[1,5000]}"#,
         r#","page":{"titleCols":[1,500]}"#,
         r#","page":"landscape""#,
+        r#","page":{"firstPageNumber":0}"#,
+        r#","page":{"firstPageNumber":40000}"#,
+        r#","page":{"printQuality":0}"#,
+        r#","page":{"printQuality":5000}"#,
+        r#","page":{"headerFooter":{"header":{"left":"가"},"picture":{"mime":"image/png","data":"not base64!"}}}"#,
+        r#","page":{"headerFooter":{"picture":{"mime":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","brightness":200}}}"#,
     ] {
         for dst in ["xlsx", "ods"] {
             assert!(save(dst, page).is_err(), "{dst}: {page}");

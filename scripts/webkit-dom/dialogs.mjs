@@ -228,6 +228,20 @@ async function openProtectPassword(page) {
 
 const CELL_FORMAT = click('[data-sheet-numfmt="dialog"]');
 const PAGE_SETUP = click('[data-sheet-act="page-setup"]');
+/** A header picture inserted into the header/footer edit modal, then its format dialog opened. */
+const HF_PICTURE_FORMAT = async (page) => {
+  await PAGE_SETUP(page);
+  await click('[data-sp-tab="headerfooter"]')(page);
+  await click("#sp-header-edit-btn")(page);
+  await page.waitForSelector("#sheet-hf-edit-dialog[open]");
+  await page.setInputFiles("#sp-hf-picture-file", {
+    name: "hf.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"),
+  });
+  await page.waitForFunction(() => !document.getElementById("sp-hf-picture-format").disabled);
+  await click("#sp-hf-picture-format")(page);
+};
 
 /** `[step name, dialog id, ways to open it]`. */
 const DATA_VALIDATION = async (page) => {
@@ -248,6 +262,7 @@ export const SHEET_DIALOGS = [
   ["페이지 설정 여백", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="margin"]')]],
   ["페이지 설정 머리글/바닥글", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="headerfooter"]')]],
   ["페이지 설정 머리글 편집", "sheet-hf-edit-dialog", [PAGE_SETUP, click('[data-sp-tab="headerfooter"]'), click("#sp-header-edit-btn")]],
+  ["페이지 설정 머리글 그림 서식", "sheet-hf-picture-dialog", [HF_PICTURE_FORMAT]],
   ["페이지 설정 시트", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="sheet"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["행 높이", "sheet-size-dialog", [click('[data-sheet-act="row-height"]')]],

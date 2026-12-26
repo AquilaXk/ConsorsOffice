@@ -213,7 +213,7 @@ test("페이지 설정 has the four reference tabs and the header/footer pane co
   assert.equal(page.querySelector("#sp-pane-paper").hidden, true);
   assert.deepEqual(
     [...page.querySelectorAll("#sp-pane-headerfooter .sheet-hf-switches .dialog-checkbox")].map((l) => l.textContent.trim()),
-    ["짝수와 홀수 페이지를 다르게 지정", "첫 페이지를 다르게 지정"],
+    ["짝수와 홀수 페이지를 다르게 지정", "첫 페이지를 다르게 지정", "문서에 맞게 배율 조정", "페이지 여백에 맞추기"],
   );
   assert.equal(page.querySelector("#sp-header-edit-btn").textContent, "머리글 편집…");
   assert.equal(page.querySelector("#sp-footer-edit-btn").textContent, "바닥글 편집…");

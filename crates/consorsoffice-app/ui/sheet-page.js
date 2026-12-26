@@ -93,8 +93,16 @@
   const HF_SIDES = ["left", "center", "right"];
   const HF_PRESETS = new Set(["none", "page", "pageTotal", "date", "time", "fileName", "sheetName", "custom"]);
   const MAX_HF_CHARS = 255;
+  const MAX_FIRST_PAGE = 32767;
+  const MAX_PRINT_QUALITY = 4800;
+  const PRINT_QUALITY_CHOICES = [150, 300, 600, 1200];
+  const MAX_HF_PICTURE_PX = 4096;
+  const MAX_HF_PICTURE_BYTES = 32 * 1024 * 1024;
   const HF_CONTROL_RE = /[\u0000-\u001f\u007f]/g;
   const MSG_HF = "머리글/바닥글은 " + MAX_HF_CHARS + "자 이하여야 합니다.";
+  const MSG_FIRST_PAGE = "첫 페이지 번호는 1에서 " + MAX_FIRST_PAGE + " 사이여야 합니다";
+  const MSG_QUALITY = "인쇄 품질은 1에서 " + MAX_PRINT_QUALITY + " dpi 사이여야 합니다";
+  const MSG_HF_PICTURE = "머리글/바닥글 그림이 올바르지 않습니다";
   const hfSide = (value) => ({
     left: String(value?.left ?? ""),
     center: String(value?.center ?? ""),
@@ -113,13 +121,17 @@
       if (typeof saved === "string" && HF_PRESETS.has(saved) && saved !== "none") return saved;
       return hfHasText(side) ? "custom" : "none";
     };
+    const picture = raw.picture && typeof raw.picture === "object" && !Array.isArray(raw.picture) && typeof raw.picture.data === "string" ? raw.picture : null;
     return {
       firstPageDifferent: raw.firstPageDifferent === true,
       oddEvenDifferent: raw.oddEvenDifferent === true,
+      scaleWithDoc: raw.scaleWithDoc !== false,
+      alignWithMargins: raw.alignWithMargins !== false,
       headerPreset: presetOf("header", header),
       footerPreset: presetOf("footer", footer),
       header,
       footer,
+      picture,
     };
   };
   const readHfSide = (value) => {
@@ -160,10 +172,15 @@
       pageOrder: page?.pageOrder === "overThenDown" ? "overThenDown" : "downThenOver",
       hfFirst: hf.firstPageDifferent === true,
       hfOddEven: hf.oddEvenDifferent === true,
+      hfScaleWithDoc: hf.scaleWithDoc,
+      hfAlignWithMargins: hf.alignWithMargins,
       headerPreset: hf.headerPreset,
       footerPreset: hf.footerPreset,
       header: hf.header,
       footer: hf.footer,
+      hfPicture: hf.picture,
+      firstPage: page?.firstPageNumber ?? "",
+      printQuality: page?.printQuality ?? "",
     };
   }
 
@@ -202,6 +219,16 @@
     for (const [key, on] of [["centerH", input.centerH], ["centerV", input.centerV], ["grid", input.grid], ["headings", input.headings]]) {
       if (on) page[key] = true;
     }
+    if (input.firstPage !== undefined && input.firstPage !== null && String(input.firstPage).trim() !== "") {
+      const n = Number(input.firstPage);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_FIRST_PAGE) return { error: MSG_FIRST_PAGE };
+      page.firstPageNumber = n;
+    }
+    if (input.printQuality !== undefined && input.printQuality !== null && String(input.printQuality).trim() !== "") {
+      const q = Number(input.printQuality);
+      if (!Number.isInteger(q) || q < 1 || q > MAX_PRINT_QUALITY) return { error: MSG_QUALITY };
+      page.printQuality = q;
+    }
     if (area.length > 0) page.printArea = area;
     if (rows.length === 2) page.titleRows = rows;
     if (cols.length === 2) page.titleCols = cols;
@@ -216,6 +243,9 @@
     const hf = {};
     if (input.hfFirst === true) hf.firstPageDifferent = true;
     if (input.hfOddEven === true) hf.oddEvenDifferent = true;
+    if (input.hfScaleWithDoc === false) hf.scaleWithDoc = false;
+    if (input.hfAlignWithMargins === false) hf.alignWithMargins = false;
+    if (input.hfPicture && typeof input.hfPicture === "object" && typeof input.hfPicture.data === "string") hf.picture = input.hfPicture;
     const headerPreset = HF_PRESETS.has(input.headerPreset) ? input.headerPreset : "none";
     const footerPreset = HF_PRESETS.has(input.footerPreset) ? input.footerPreset : "none";
     if (headerPreset !== "none") hf.headerPreset = headerPreset;
@@ -263,6 +293,8 @@
     let openedSheet = null;
     let hfEditTarget = null;
     let hfEditActiveSide = "left";
+    let hfPicture = null;
+    let hfEditPicture = null;
 
     const pad2 = (n) => String(n).padStart(2, "0");
     function todayText() {
@@ -321,6 +353,8 @@
       if (!dlg) return;
       hfEditTarget = which;
       hfEditActiveSide = "left";
+      hfEditPicture = hfPicture ? { ...hfPicture } : null;
+      syncHfPicture();
       const preset = kit.val("sp-" + which + "-preset") || "none";
       const seed = preset === "custom"
         ? Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-" + which + "-" + side)]))
@@ -349,6 +383,118 @@
       area.setSelectionRange?.(caret, caret);
       area.focus?.();
     }
+    function syncHfPicture() {
+      const status = byId("sp-hf-picture-status");
+      if (status) {
+        status.textContent = hfEditPicture
+          ? "그림: " + hfEditPicture.widthPx + " × " + hfEditPicture.heightPx + " px"
+          : "삽입된 그림 없음";
+      }
+      byId("sp-hf-picture-format") && (byId("sp-hf-picture-format").disabled = !hfEditPicture);
+      const preview = byId("sp-hf-picture-preview");
+      if (preview) {
+        if (hfEditPicture) {
+          preview.src = "data:" + (hfEditPicture.mime || "image/png") + ";base64," + hfEditPicture.data;
+          preview.hidden = false;
+        } else {
+          preview.removeAttribute("src");
+          preview.hidden = true;
+        }
+      }
+    }
+    function hfHasPictureToken() {
+      for (const side of HF_SIDES) {
+        const value = String(kit.val("sp-hf-edit-" + side) || "");
+        if (value.includes("&[그림]") || value.includes("&G")) return true;
+      }
+      return false;
+    }
+    function insertHfPicture(picture) {
+      hfEditPicture = picture;
+      if (picture && !hfHasPictureToken()) {
+        insertHfToken("&[그림]");
+      }
+      syncHfPicture();
+    }
+    function decodeHfPictureFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) return reject(new Error("파일이 선택되지 않았습니다."));
+        if (typeof file.size === "number" && file.size > MAX_HF_PICTURE_BYTES) {
+          return reject(new Error("그림 크기가 32MB 한도를 초과했습니다."));
+        }
+        const reader = new host.FileReader();
+        reader.onload = () => {
+          try {
+            const raw = String(reader.result || "");
+            const comma = raw.indexOf(",");
+            const base64 = (comma >= 0 ? raw.slice(comma + 1) : raw).replace(/\s+/g, "");
+            if (!base64 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return reject(new Error(MSG_HF_PICTURE));
+            const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+            const u8 = utils.base64ToBytes(base64);
+            if (!u8.length || u8.length > MAX_HF_PICTURE_BYTES) return reject(new Error("그림 크기가 허용 범위를 벗어났습니다."));
+            const hdr = layoutApi.parseImageHeader(u8);
+            if (!hdr) return reject(new Error("PNG 또는 JPEG 그림만 삽입할 수 있습니다."));
+            const areaErr = utils.imageAreaProblem?.(hdr);
+            if (areaErr) return reject(new Error(areaErr));
+            if (hdr.widthPx > MAX_HF_PICTURE_PX || hdr.heightPx > MAX_HF_PICTURE_PX) return reject(new Error("그림 크기는 4096px 이하여야 합니다."));
+            const mime = hdr.format === "jpg" ? "image/jpeg" : "image/png";
+            resolve({ mime, data: base64, widthPx: hdr.widthPx, heightPx: hdr.heightPx, crop: { left: 0, top: 0, right: 0, bottom: 0 }, brightness: 0 });
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = () => reject(new Error("그림 파일을 읽지 못했습니다."));
+        reader.readAsDataURL(file);
+      });
+    }
+    function openHfPictureDialog() {
+      if (!hfEditPicture) return;
+      const crop = hfEditPicture.crop || { left: 0, top: 0, right: 0, bottom: 0 };
+      kit.setVal("sp-hf-pic-width", String(hfEditPicture.widthPx));
+      kit.setVal("sp-hf-pic-height", String(hfEditPicture.heightPx));
+      kit.setVal("sp-hf-pic-crop-left", String(Math.round((crop.left || 0) / 1000)));
+      kit.setVal("sp-hf-pic-crop-top", String(Math.round((crop.top || 0) / 1000)));
+      kit.setVal("sp-hf-pic-crop-right", String(Math.round((crop.right || 0) / 1000)));
+      kit.setVal("sp-hf-pic-crop-bottom", String(Math.round((crop.bottom || 0) / 1000)));
+      kit.setVal("sp-hf-pic-brightness", String(hfEditPicture.brightness ?? 0));
+      kit.note("sp-hf-pic-status", "");
+      kit.openDialog("sheet-hf-picture-dialog");
+    }
+    function applyHfPictureDialog() {
+      if (!hfEditPicture) return;
+      const num = (id, min, max) => {
+        const v = Number(kit.val(id));
+        return Number.isFinite(v) && Number.isInteger(v) && v >= min && v <= max ? v : null;
+      };
+      const width = num("sp-hf-pic-width", 1, MAX_HF_PICTURE_PX);
+      const height = num("sp-hf-pic-height", 1, MAX_HF_PICTURE_PX);
+      const [cl, ct, cr, cb] = ["left", "top", "right", "bottom"].map((side) => num("sp-hf-pic-crop-" + side, 0, 99));
+      const brightness = num("sp-hf-pic-brightness", -100, 100);
+      if (width === null || height === null) {
+        kit.note("sp-hf-pic-status", "그림 크기는 1에서 " + MAX_HF_PICTURE_PX + "px 사이여야 합니다");
+        return;
+      }
+      if ([cl, ct, cr, cb].some((v) => v === null) || cl + cr > 99 || ct + cb > 99) {
+        kit.note("sp-hf-pic-status", "자르기는 0~99%이며 좌우·상하 합계가 99%를 넘을 수 없습니다");
+        return;
+      }
+      if (brightness === null) {
+        kit.note("sp-hf-pic-status", "밝기는 -100에서 100 사이여야 합니다");
+        return;
+      }
+      const next = { ...hfEditPicture, widthPx: width, heightPx: height, brightness };
+      if (cl || ct || cr || cb) next.crop = { left: cl * 1000, top: ct * 1000, right: cr * 1000, bottom: cb * 1000 };
+      else delete next.crop;
+      if (!brightness) delete next.brightness;
+      hfEditPicture = next;
+      syncHfPicture();
+      kit.closeDialog("sheet-hf-picture-dialog");
+    }
+    function deleteHfPicture() {
+      hfEditPicture = null;
+      syncHfPicture();
+      kit.closeDialog("sheet-hf-picture-dialog");
+    }
     function applyHfEditModal() {
       if (!hfEditTarget) return;
       const next = {};
@@ -362,6 +508,7 @@
       }
       for (const side of HF_SIDES) kit.setVal("sp-" + hfEditTarget + "-" + side, next[side]);
       kit.setSelect("sp-" + hfEditTarget + "-preset", hfHasText(next) ? "custom" : "none");
+      hfPicture = hfEditPicture ? { ...hfEditPicture } : null;
       syncHfPreview();
       hfEditTarget = null;
       kit.closeDialog("sheet-hf-edit-dialog");
@@ -498,8 +645,23 @@
       kit.setSelect("sp-cell-error", f.cellError);
       kit.setChecked(f.pageOrder === "overThenDown" ? "sp-order-over" : "sp-order-down", true);
       syncOrderPreview();
+      kit.setVal("sp-first-page-number", f.firstPage === "" ? "" : String(f.firstPage));
+      const quality = byId("sp-print-quality");
+      if (quality) {
+        const exact = f.printQuality === "" ? "" : String(f.printQuality);
+        if (exact && !Array.from(quality.querySelectorAll("option")).some((o) => o.value === exact)) {
+          const opt = document.createElement("option");
+          opt.value = exact;
+          opt.textContent = exact + " dpi";
+          quality.appendChild(opt);
+        }
+        quality.value = exact;
+      }
       kit.setChecked("sp-hf-first-page", f.hfFirst);
       kit.setChecked("sp-hf-odd-even", f.hfOddEven);
+      kit.setChecked("sp-hf-scale-with-doc", f.hfScaleWithDoc);
+      kit.setChecked("sp-hf-align-with-margins", f.hfAlignWithMargins);
+      hfPicture = f.hfPicture ? { ...f.hfPicture } : null;
       kit.setSelect("sp-header-preset", f.headerPreset);
       kit.setSelect("sp-footer-preset", f.footerPreset);
       for (const side of HF_SIDES) {
@@ -536,6 +698,11 @@
         pageOrder: kit.checked("sp-order-over") ? "overThenDown" : "downThenOver",
         hfFirst: kit.checked("sp-hf-first-page"),
         hfOddEven: kit.checked("sp-hf-odd-even"),
+        hfScaleWithDoc: kit.checked("sp-hf-scale-with-doc"),
+        hfAlignWithMargins: kit.checked("sp-hf-align-with-margins"),
+        hfPicture,
+        firstPage: kit.val("sp-first-page-number"),
+        printQuality: kit.val("sp-print-quality"),
         headerPreset: kit.val("sp-header-preset") || "none",
         footerPreset: kit.val("sp-footer-preset") || "none",
         header: Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-header-" + side)])),
@@ -546,6 +713,7 @@
     function open() {
       openedSheet = getActiveSheetName();
       original = layoutApi.pageOf(openedSheet);
+      hfEditPicture = null;
       populate(original);
       kit.note("sp-status", "");
       showPane("paper");
@@ -765,6 +933,21 @@
       };
       const bindHfModal = () => {
         byId("btn-sheet-hf-edit-ok")?.addEventListener("click", applyHfEditModal);
+        const file = byId("sp-hf-picture-file");
+        byId("sp-hf-insert-picture")?.addEventListener("click", () => file?.click?.());
+        file?.addEventListener("change", () => {
+          const picked = file.files && file.files[0];
+          if (!picked) return;
+          void decodeHfPictureFile(picked).then((picture) => {
+            kit.note("sp-hf-edit-status", "");
+            insertHfPicture(picture);
+          }).catch((err) => {
+            kit.note("sp-hf-edit-status", err?.message || String(err));
+          }).finally(() => {
+            file.value = "";
+          });
+        });
+        byId("sp-hf-picture-format")?.addEventListener("click", openHfPictureDialog);
         for (const side of HF_SIDES) {
           byId("sp-hf-edit-" + side)?.addEventListener("focus", () => {
             hfEditActiveSide = side;
@@ -774,13 +957,19 @@
           btn.addEventListener("click", () => insertHfToken(btn.dataset.hfToken || ""));
         }
       };
+      const bindHfPictureDialog = () => {
+        byId("btn-sheet-hf-pic-ok")?.addEventListener("click", applyHfPictureDialog);
+        byId("btn-sheet-hf-pic-delete")?.addEventListener("click", deleteHfPicture);
+      };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) {
         lazy.onHydrate("sheet-page-dialog", bindDialog, document);
         lazy.onHydrate("sheet-hf-edit-dialog", bindHfModal, document);
+        lazy.onHydrate("sheet-hf-picture-dialog", bindHfPictureDialog, document);
       } else {
         bindDialog();
         bindHfModal();
+        bindHfPictureDialog();
       }
     }
 
@@ -824,6 +1013,6 @@
     return { actions, open, apply, bind, onSheetSwitch, setPrintArea, clearPrintArea, setScale };
   }
 
-  host.__CONSORSOFFICE_SHEET_PAGE_CORE__ = { PAPERS, NORMAL_MARGINS, MARGIN_KEYS, milsToMm, mmToMils, parseRanges, parseLines, linesText, toFields, fromFields, hfFromPage, areaBoxes, paperMm, MAX_HF_CHARS, MAX_FIT_PAGES, MAX_PERCENT, MIN_PERCENT };
+  host.__CONSORSOFFICE_SHEET_PAGE_CORE__ = { PAPERS, NORMAL_MARGINS, MARGIN_KEYS, milsToMm, mmToMils, parseRanges, parseLines, linesText, toFields, fromFields, hfFromPage, areaBoxes, paperMm, PRINT_QUALITY_CHOICES, MAX_HF_CHARS, MAX_FIT_PAGES, MAX_PERCENT, MIN_PERCENT, MAX_FIRST_PAGE, MAX_PRINT_QUALITY };
   host.__CONSORSOFFICE_CREATE_SHEET_PAGE__ = createSheetPage;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

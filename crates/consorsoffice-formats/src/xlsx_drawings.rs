@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::rich_image::{RichImage, MAX_ALT_TEXT_BYTES, MAX_IMAGE_BYTES};
+use crate::sheet_page::HeaderFooterPicture;
 use crate::sheet_styling::sheet_anchor_edit::AnchorEdit;
 use crate::sheet_styling::sheet_chart::{
     ChartAnchor, SheetChart, DEFAULT_CHART_HEIGHT_PX, DEFAULT_CHART_WIDTH_PX, EMU_PER_PX,
@@ -46,6 +47,8 @@ const DRAWING_REL_TYPE: &str =
 const IMAGE_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 const DRAWING_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.drawing+xml";
+const VML_DRAWING_REL_TYPE: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
 
 const MAX_DRAWING_XML_EVENTS: usize = 65_536;
 const MAX_DRAWING_ANCHORS: usize = 512;
@@ -745,6 +748,119 @@ pub(crate) fn read_sheet_drawings(
         arrange_out.validate()?;
     }
     Ok((charts_rejected, images_rejected, shapes_rejected))
+}
+
+fn parse_vml_pt(style: &str, key: &str) -> Option<f64> {
+    let at = style.find(key)?;
+    let rest = style[at + key.len()..].trim_start();
+    let end = rest.find(';').unwrap_or(rest.len());
+    let value = rest[..end].trim().strip_suffix("pt")?;
+    let pt: f64 = value.parse().ok()?;
+    (pt.is_finite() && pt > 0.0).then_some(pt)
+}
+
+/// Reads the header/footer picture of a worksheet (`<legacyDrawingHF>` → VML → media).
+/// Returns `(Some(picture), 0)` when valid or `(None, rejected)` when the reference, VML,
+/// media or budget rejects it.
+pub(crate) fn read_sheet_header_footer_picture(
+    sheet_xml: &str,
+    sheet_part: &str,
+    entries: &HashMap<&str, &[u8]>,
+    budget: &mut DrawingReadBudget,
+) -> Result<(Option<HeaderFooterPicture>, u32), ConsorsOfficeError> {
+    let tail = sheet_post_data_tail(sheet_xml);
+    if !tail.contains("legacyDrawingHF") {
+        return Ok((None, 0));
+    }
+    let mut reader = XmlReader::with_budget(tail, MAX_DRAWING_XML_EVENTS);
+    let mut legacy_rid: Option<String> = None;
+    while let Some(ev) = reader.next_event()? {
+        let XmlEvent::Start { name, attrs } = ev else {
+            continue;
+        };
+        if local_name(name) == "legacyDrawingHF" {
+            legacy_rid = rel_id_attr(&attrs);
+            break;
+        }
+    }
+    let Some(legacy_rid) = legacy_rid else {
+        return Ok((None, 1));
+    };
+    let sheet_rels = rels_for_part_types(entries, sheet_part)?;
+    let sheet_dir = sheet_part.rsplit_once('/').map_or("", |(d, _)| d);
+    let Some((vml_path, vml_bytes)) = resolve_rel_bytes(
+        &sheet_rels,
+        VML_DRAWING_REL_TYPE,
+        sheet_dir,
+        &legacy_rid,
+        entries,
+    ) else {
+        return Ok((None, 1));
+    };
+    let Ok(vml_xml) = std::str::from_utf8(vml_bytes) else {
+        return Ok((None, 1));
+    };
+    let mut vml_reader = XmlReader::with_budget(vml_xml, MAX_DRAWING_XML_EVENTS);
+    let mut image_rid: Option<String> = None;
+    let mut width_pt: Option<f64> = None;
+    let mut height_pt: Option<f64> = None;
+    while let Some(ev) = vml_reader.next_event()? {
+        let XmlEvent::Start { name, attrs } = ev else {
+            continue;
+        };
+        match local_name(name) {
+            "shape" => {
+                for (k, v) in attrs.iter_raw() {
+                    if k == "style" {
+                        let style = unescape_cow(v);
+                        width_pt = parse_vml_pt(&style, "width:");
+                        height_pt = parse_vml_pt(&style, "height:");
+                    }
+                }
+            }
+            "imagedata" => {
+                for (k, v) in attrs.iter_raw() {
+                    if k.rsplit(':').next() == Some("relid") {
+                        image_rid = Some(unescape_cow(v).into_owned());
+                    }
+                }
+            }
+            _ => {}
+        }
+        if image_rid.is_some() && width_pt.is_some() && height_pt.is_some() {
+            break;
+        }
+    }
+    let Some(image_rid) = image_rid else {
+        return Ok((None, 1));
+    };
+    let vml_rels = rels_for_part_types(entries, &vml_path)?;
+    let vml_dir = vml_path.rsplit_once('/').map_or("", |(d, _)| d);
+    let Some((_, raw_bytes)) =
+        resolve_rel_bytes(&vml_rels, IMAGE_REL_TYPE, vml_dir, &image_rid, entries)
+    else {
+        return Ok((None, 1));
+    };
+    if raw_bytes.is_empty()
+        || raw_bytes.len() > MAX_IMAGE_BYTES
+        || budget.image_bytes.saturating_add(raw_bytes.len()) > MAX_WORKBOOK_SHEET_IMAGE_BYTES
+    {
+        return Ok((None, 1));
+    }
+    let Ok(mut image) = RichImage::new(raw_bytes.to_vec(), "") else {
+        return Ok((None, 1));
+    };
+    if let (Some(w), Some(h)) = (width_pt, height_pt) {
+        let _ = image.set_display_emu((w * 12_700.0).round() as u64, (h * 12_700.0).round() as u64);
+    }
+    budget.image_bytes = budget.image_bytes.saturating_add(image.bytes().len());
+    Ok((
+        Some(HeaderFooterPicture {
+            image,
+            brightness: 0,
+        }),
+        0,
+    ))
 }
 
 /// Reads worksheet tiled background picture (`ECMA-376 §18.3.1.67 <picture r:id="..."/>`),

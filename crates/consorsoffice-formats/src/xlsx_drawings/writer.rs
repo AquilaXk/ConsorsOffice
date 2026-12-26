@@ -21,12 +21,19 @@ use crate::sheet_styling::xlsx_charts::{build_chart_xml, CHART_CONTENT_TYPE, CHA
 use crate::sheet_styling::SheetStyling;
 use crate::{ConsorsOfficeError, OdsUnpacked, XlsxFormulaCache, XmlSanitizer};
 
+const VML_DRAWING_REL_TYPE: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
+const VML_NS: &str = concat!("urn:schemas-micro", "soft-com:vml");
+const OFFICE_NS: &str = concat!("urn:schemas-micro", "soft-com:office:office");
+const SHEET_VML_NS: &str = concat!("urn:schemas-micro", "soft-com:office:ex", "cel");
+
 pub(super) type CellPoint = (u32, u32, u32, u32);
 
 #[derive(Default)]
 pub(crate) struct SheetDrawingPart {
     pub(crate) drawing_xml: String,
     pub(crate) picture_xml: String,
+    pub(crate) legacy_hf_xml: String,
     pub(crate) rels: String,
 }
 
@@ -39,6 +46,8 @@ pub(crate) struct DrawingWriter<'a> {
     media: MediaParts,
     next_drawing_id: usize,
     next_chart_id: usize,
+    next_vml_id: usize,
+    has_hf_vml: bool,
     parts: Vec<(String, Vec<u8>)>,
     pub(crate) content_types: String,
 }
@@ -60,6 +69,8 @@ impl<'a> DrawingWriter<'a> {
             media: MediaParts::new(),
             next_drawing_id: 1,
             next_chart_id: 1,
+            next_vml_id: 1,
+            has_hf_vml: false,
             parts: Vec::new(),
             content_types: String::new(),
         })
@@ -67,6 +78,10 @@ impl<'a> DrawingWriter<'a> {
 
     pub(crate) fn default_content_types(&self) -> String {
         docx_content_type_defaults(&self.media)
+    }
+
+    pub(crate) fn has_header_footer_picture(&self) -> bool {
+        self.has_hf_vml
     }
 
     pub(crate) fn into_parts(mut self) -> Vec<(String, Vec<u8>)> {
@@ -98,11 +113,54 @@ impl<'a> DrawingWriter<'a> {
         } else {
             (String::new(), String::new())
         };
+        let hf = styling.and_then(|st| st.page.header_footer.as_ref());
+        let hf_picture = hf.and_then(|h| h.picture.as_ref());
+        let mut legacy_hf_xml = String::new();
+        let mut hf_rel = String::new();
+        if let Some(picture) = hf_picture {
+            let media_ref = self.media.add("xl/media", &picture.image);
+            let v = self.next_vml_id;
+            self.next_vml_id += 1;
+            self.has_hf_vml = true;
+            let shape_id = if hf.is_some_and(|h| {
+                h.header.left.contains("&[그림]")
+                    || h.header.center.contains("&[그림]")
+                    || h.header.right.contains("&[그림]")
+                    || h.header.left.contains("&G")
+                    || h.header.center.contains("&G")
+                    || h.header.right.contains("&G")
+            }) {
+                "LH1"
+            } else {
+                "LF1"
+            };
+            let vml = build_header_footer_vml(&picture.image, shape_id);
+            XmlSanitizer::validate_safe_xml(&vml)?;
+            let vml_path = format!("xl/drawings/vmlDrawingHF{v}.vml");
+            let media_target = media_ref
+                .path
+                .strip_prefix("xl/")
+                .unwrap_or(&media_ref.path);
+            let vml_rels = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">                 <Relationship Id=\"rId1\" Type=\"{IMAGE_REL_TYPE}\" Target=\"../{media_target}\"/></Relationships>"
+            );
+            XmlSanitizer::validate_safe_xml(&vml_rels)?;
+            self.parts.push((vml_path.clone(), vml.into_bytes()));
+            self.parts.push((
+                format!("xl/drawings/_rels/vmlDrawingHF{v}.vml.rels"),
+                vml_rels.into_bytes(),
+            ));
+            legacy_hf_xml = format!("<legacyDrawingHF xmlns:r=\"{REL_NS}\" r:id=\"rIdHF1\"/>");
+            hf_rel = format!(
+                "<Relationship Id=\"rIdHF1\" Type=\"{VML_DRAWING_REL_TYPE}\" Target=\"../drawings/vmlDrawingHF{v}.vml\"/>"
+            );
+        }
         if charts.is_empty() && images.is_empty() && shapes.is_empty() {
             return Ok(SheetDrawingPart {
                 drawing_xml: String::new(),
                 picture_xml,
-                rels: bg_rel,
+                legacy_hf_xml,
+                rels: format!("{bg_rel}{hf_rel}"),
             });
         }
         let grid = styling.map_or_else(SheetGrid::plain, SheetGrid::of);
@@ -247,11 +305,36 @@ impl<'a> DrawingWriter<'a> {
         Ok(SheetDrawingPart {
             drawing_xml: format!("<drawing xmlns:r=\"{REL_NS}\" r:id=\"rIdD1\"/>"),
             picture_xml,
+            legacy_hf_xml,
             rels: format!(
-                "<Relationship Id=\"rIdD1\" Type=\"{DRAWING_REL_TYPE}\" Target=\"../drawings/drawing{d}.xml\"/>{bg_rel}"
+                "<Relationship Id=\"rIdD1\" Type=\"{DRAWING_REL_TYPE}\" Target=\"../drawings/drawing{d}.xml\"/>{bg_rel}{hf_rel}"
             ),
         })
     }
+}
+
+fn build_header_footer_vml(image: &crate::rich_image::RichImage, shape_id: &str) -> String {
+    let (w_emu, h_emu) = image.display_emu();
+    let w_pt = w_emu as f64 / 12_700.0;
+    let h_pt = h_emu as f64 / 12_700.0;
+    format!(
+        "<xml xmlns:v=\"{VML_NS}\" xmlns:o=\"{OFFICE_NS}\" xmlns:x=\"{SHEET_VML_NS}\">\
+         <o:shapelayout v:ext=\"edit\"><o:idmap v:ext=\"edit\" data=\"1\"/></o:shapelayout>\
+         <v:shapetype id=\"_x0000_t75\" coordsize=\"21600,21600\" o:spt=\"75\" o:preferrelative=\"t\" \
+         path=\"m@4@5l@4@11@9@11@9@5xe\" filled=\"f\" stroked=\"f\">\
+         <v:stroke joinstyle=\"miter\"/><v:formulas>\
+         <v:f eqn=\"if lineDrawn pixelLineWidth 0\"/><v:f eqn=\"sum @0 1 0\"/>\
+         <v:f eqn=\"sum 0 0 @1\"/><v:f eqn=\"prod @2 1 2\"/>\
+         <v:f eqn=\"prod @3 21600 pixelWidth\"/><v:f eqn=\"prod @3 21600 pixelHeight\"/>\
+         <v:f eqn=\"sum @0 0 1\"/><v:f eqn=\"prod @6 1 2\"/>\
+         <v:f eqn=\"prod @7 21600 pixelWidth\"/><v:f eqn=\"sum @8 21600 0\"/>\
+         <v:f eqn=\"prod @7 21600 pixelHeight\"/><v:f eqn=\"sum @10 21600 0\"/></v:formulas>\
+         <v:path o:extrusionok=\"f\" gradientshapeok=\"t\" o:connecttype=\"rect\"/>\
+         <o:lock v:ext=\"edit\" aspectratio=\"t\"/></v:shapetype>\
+         <v:shape id=\"{shape_id}\" o:spid=\"_x0000_s1025\" type=\"#_x0000_t75\" \
+         style=\"position:absolute;margin-left:0;margin-top:0;width:{w_pt:.2}pt;height:{h_pt:.2}pt;z-index:1\">\
+         <v:imagedata o:relid=\"rId1\" o:title=\"\"/><o:lock v:ext=\"edit\" rotation=\"t\"/></v:shape></xml>"
+    )
 }
 
 fn emit_chart_anchor(

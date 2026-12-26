@@ -9,7 +9,8 @@ use crate::rtf_xml_helpers::{
     extract_attr_from_fragment, extract_balanced_elements, format_col_letters,
 };
 use crate::sheet_page::{
-    clean_breaks, MAX_FIT_PAGES, MAX_MARGIN_MILS, MAX_PAPER_CODE, MAX_TITLE_COLS, MAX_TITLE_ROWS,
+    clean_breaks, HeaderFooter, HfSides, MAX_FIRST_PAGE_NUMBER, MAX_FIT_PAGES, MAX_HF_SIDE_CHARS,
+    MAX_MARGIN_MILS, MAX_PAPER_CODE, MAX_PRINT_QUALITY_DPI, MAX_TITLE_COLS, MAX_TITLE_ROWS,
 };
 use crate::sheet_page::{inches_to_mils, mils_text, PageMargins, PageScale, SheetPage};
 use crate::xml_stream::{Attrs, XmlEvent};
@@ -28,6 +29,245 @@ pub(crate) fn fit_to_page_xml(page: &SheetPage) -> &'static str {
         PageScale::Fit { .. } => "<pageSetUpPr fitToPage=\"1\"/>",
         PageScale::Percent(_) => "",
     }
+}
+
+/// The page setup tokens the sheet dialog stores as `&[...]` and the file stores as OOXML codes.
+const HF_TOKENS: [(&str, &str); 8] = [
+    ("&[전체 페이지 수]", "N"),
+    ("&[페이지]", "P"),
+    ("&[날짜]", "D"),
+    ("&[시간]", "T"),
+    ("&[경로]", "Z"),
+    ("&[파일]", "F"),
+    ("&[탭]", "A"),
+    ("&[그림]", "G"),
+];
+
+fn hf_token_for(code: char) -> Option<&'static str> {
+    HF_TOKENS
+        .iter()
+        .find(|(_, c)| c.starts_with(code))
+        .map(|(token, _)| *token)
+}
+
+fn hf_text_to_ooxml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        if let Some((token, code)) = HF_TOKENS.iter().find(|(t, _)| rest.starts_with(*t)) {
+            out.push('&');
+            out.push_str(code);
+            rest = &rest[token.len()..];
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix("&&") {
+            out.push_str("&&");
+            rest = after;
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix("&\"") {
+            out.push_str("&\"");
+            rest = after;
+            if let Some(close) = rest.find('"') {
+                out.push_str(&rest[..=close]);
+                rest = &rest[close + 1..];
+                if let Some(after_digits) = rest.strip_prefix('&') {
+                    let digits = after_digits
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .count();
+                    if digits > 0 {
+                        out.push('&');
+                        out.push_str(&after_digits[..digits]);
+                        rest = &after_digits[digits..];
+                    }
+                }
+                continue;
+            }
+            continue;
+        }
+        let mut chars = rest.chars();
+        let ch = chars.next().unwrap();
+        if ch == '&' {
+            let after = chars.as_str();
+            let known = after
+                .chars()
+                .next()
+                .is_some_and(|c| "PNDTZFAG".contains(c) || c.is_ascii_digit());
+            if known {
+                out.push('&');
+            } else {
+                out.push_str("&&");
+            }
+            rest = after;
+        } else {
+            out.push(ch);
+            rest = chars.as_str();
+        }
+    }
+    out
+}
+
+fn hf_sides_to_ooxml(sides: &HfSides) -> String {
+    let mut out = String::new();
+    for (prefix, text) in [
+        ("&L", &sides.left),
+        ("&C", &sides.center),
+        ("&R", &sides.right),
+    ] {
+        if !text.is_empty() {
+            out.push_str(prefix);
+            out.push_str(&hf_text_to_ooxml(text));
+        }
+    }
+    out
+}
+
+fn hf_sides_from_ooxml(text: &str) -> HfSides {
+    let mut sides = HfSides::default();
+    let mut at = 0usize;
+    let mut target = 1usize; // 0 left, 1 center, 2 right; a file without a section code is centered.
+    while at < text.len() {
+        let rest = &text[at..];
+        if let Some(after) = rest.strip_prefix("&&") {
+            let slot = match target {
+                0 => &mut sides.left,
+                1 => &mut sides.center,
+                _ => &mut sides.right,
+            };
+            slot.push('&');
+            at = text.len() - after.len();
+            continue;
+        }
+        if rest.starts_with("&\"") {
+            let end = rest[2..].find('"').map_or(rest.len(), |i| 2 + i + 1);
+            let mut end = end;
+            if let Some(after_digits) = rest[end..].strip_prefix('&') {
+                let digits = after_digits
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .count();
+                end += 1 + digits;
+            }
+            let slot = match target {
+                0 => &mut sides.left,
+                1 => &mut sides.center,
+                _ => &mut sides.right,
+            };
+            slot.push_str(&rest[..end.min(rest.len())]);
+            at += end.min(rest.len());
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix('&') {
+            if let Some(ch) = after.chars().next() {
+                match ch {
+                    'L' => {
+                        target = 0;
+                        at += 2;
+                        continue;
+                    }
+                    'C' => {
+                        target = 1;
+                        at += 2;
+                        continue;
+                    }
+                    'R' => {
+                        target = 2;
+                        at += 2;
+                        continue;
+                    }
+                    _ => {}
+                }
+                if let Some(token) = hf_token_for(ch) {
+                    let slot = match target {
+                        0 => &mut sides.left,
+                        1 => &mut sides.center,
+                        _ => &mut sides.right,
+                    };
+                    slot.push_str(token);
+                    at += 1 + ch.len_utf8();
+                    continue;
+                }
+                // Unknown code: keep it as written.
+                let slot = match target {
+                    0 => &mut sides.left,
+                    1 => &mut sides.center,
+                    _ => &mut sides.right,
+                };
+                slot.push('&');
+                slot.push(ch);
+                at += 1 + ch.len_utf8();
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap();
+        let slot = match target {
+            0 => &mut sides.left,
+            1 => &mut sides.center,
+            _ => &mut sides.right,
+        };
+        slot.push(ch);
+        at += ch.len_utf8();
+    }
+    for side in [&mut sides.left, &mut sides.center, &mut sides.right] {
+        *side = clean_hf_text(side);
+    }
+    sides
+}
+
+fn clean_hf_text(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_HF_SIDE_CHARS)
+        .collect()
+}
+
+fn hf_space_attr(text: &str) -> &'static str {
+    if text.starts_with(char::is_whitespace)
+        || text.ends_with(char::is_whitespace)
+        || text.contains(['\n', '\r'])
+    {
+        " xml:space=\"preserve\""
+    } else {
+        ""
+    }
+}
+
+fn hf_child_xml(tag: &str, sides: &HfSides) -> String {
+    let text = hf_sides_to_ooxml(sides);
+    if text.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<{tag}{}>{}</{tag}>",
+        hf_space_attr(&text),
+        XmlSanitizer::escape(&text)
+    )
+}
+
+fn header_footer_xml(hf: &HeaderFooter) -> String {
+    let mut attrs = String::new();
+    if !hf.scale_with_doc {
+        attrs.push_str(" scaleWithDoc=\"0\"");
+    }
+    if !hf.align_with_margins {
+        attrs.push_str(" alignWithMargins=\"0\"");
+    }
+    if hf.odd_even_different {
+        attrs.push_str(" differentOddEven=\"1\"");
+    }
+    if hf.first_page_different {
+        attrs.push_str(" differentFirst=\"1\"");
+    }
+    let children = [
+        hf_child_xml("oddHeader", &hf.header),
+        hf_child_xml("oddFooter", &hf.footer),
+    ]
+    .concat();
+    if attrs.is_empty() && children.is_empty() {
+        return String::new();
+    }
+    format!("<headerFooter{attrs}>{children}</headerFooter>")
 }
 
 /// `printOptions`, `pageMargins` and `pageSetup` in worksheet order, empty for a default setup.
@@ -74,8 +314,17 @@ pub(crate) fn page_tail_xml(page: &SheetPage) -> String {
     if page.landscape {
         setup.push_str(" orientation=\"landscape\"");
     }
+    if let Some(n) = page.first_page_number {
+        let _ = write!(setup, " firstPageNumber=\"{n}\"");
+    }
+    if let Some(dpi) = page.print_quality {
+        let _ = write!(setup, " horizontalDpi=\"{dpi}\" verticalDpi=\"{dpi}\"");
+    }
     if !setup.is_empty() {
         let _ = write!(xml, "<pageSetup{setup}/>");
+    }
+    if let Some(hf) = &page.header_footer {
+        xml.push_str(&header_footer_xml(hf));
     }
     breaks_xml(&mut xml, "rowBreaks", &page.row_breaks, LAST_COL);
     breaks_xml(&mut xml, "colBreaks", &page.col_breaks, LAST_ROW);
@@ -99,11 +348,19 @@ fn breaks_xml(xml: &mut String, element: &str, breaks: &[u32], other_last: u32) 
     let _ = write!(xml, "</{element}>");
 }
 
+fn local_name(name: &str) -> &str {
+    name.rsplit(':').next().unwrap_or(name)
+}
+
 fn flag(attrs: &Attrs<'_>, name: &str) -> bool {
     matches!(attrs.get(name).as_deref(), Some("1" | "true"))
 }
 
 fn number(attrs: &Attrs<'_>, name: &str) -> Option<u16> {
+    attrs.get(name).as_deref()?.trim().parse().ok()
+}
+
+fn number_u32(attrs: &Attrs<'_>, name: &str) -> Option<u32> {
     attrs.get(name).as_deref()?.trim().parse().ok()
 }
 
@@ -116,19 +373,45 @@ pub(crate) struct PageScan {
     fit: (Option<u16>, Option<u16>),
     /// Which list of breaks the scan is inside: `Some(true)` for `rowBreaks`, `Some(false)` for `colBreaks`.
     in_breaks: Option<bool>,
+    /// The header/footer child being read (`oddHeader` or `oddFooter`) and its text.
+    hf_capture: Option<bool>,
+    hf_text: String,
 }
 
 impl PageScan {
     pub(crate) fn feed(&mut self, event: &XmlEvent<'_>) {
         let (name, attrs) = match event {
-            XmlEvent::Start { name, attrs } => (name, attrs),
-            XmlEvent::End("rowBreaks" | "colBreaks") => {
-                self.in_breaks = None;
+            XmlEvent::Text(text) => {
+                if self.hf_capture.is_some() {
+                    self.hf_text.push_str(text);
+                }
                 return;
             }
-            _ => return,
+            XmlEvent::End(name) => {
+                match local_name(name) {
+                    "rowBreaks" | "colBreaks" => self.in_breaks = None,
+                    "oddHeader" | "oddFooter" => {
+                        if let Some(is_header) = self.hf_capture.take() {
+                            let sides = hf_sides_from_ooxml(&self.hf_text);
+                            self.hf_text.clear();
+                            let hf = self
+                                .page
+                                .header_footer
+                                .get_or_insert_with(HeaderFooter::default);
+                            if is_header {
+                                hf.header = sides;
+                            } else {
+                                hf.footer = sides;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            XmlEvent::Start { name, attrs } => (name, attrs),
         };
-        match *name {
+        match local_name(name) {
             "rowBreaks" => self.in_breaks = Some(true),
             "colBreaks" => self.in_breaks = Some(false),
             // Only the breaks a user set (`man`) count; the ones the program worked out are its own to recompute. Anything
@@ -156,6 +439,28 @@ impl PageScan {
                     _ => {}
                 }
             }
+            "headerFooter" => {
+                let hf = self
+                    .page
+                    .header_footer
+                    .get_or_insert_with(HeaderFooter::default);
+                hf.scale_with_doc =
+                    !matches!(attrs.get("scaleWithDoc").as_deref(), Some("0" | "false"));
+                hf.align_with_margins = !matches!(
+                    attrs.get("alignWithMargins").as_deref(),
+                    Some("0" | "false")
+                );
+                hf.odd_even_different = flag(attrs, "differentOddEven");
+                hf.first_page_different = flag(attrs, "differentFirst");
+            }
+            "oddHeader" => {
+                self.hf_capture = Some(true);
+                self.hf_text.clear();
+            }
+            "oddFooter" => {
+                self.hf_capture = Some(false);
+                self.hf_text.clear();
+            }
             "pageSetUpPr" => self.fit_to_page = flag(attrs, "fitToPage"),
             "printOptions" => {
                 self.page.center_horizontal = flag(attrs, "horizontalCentered");
@@ -170,6 +475,11 @@ impl PageScan {
                 self.page.landscape = attrs.get("orientation").as_deref() == Some("landscape");
                 self.scale = number(attrs, "scale");
                 self.fit = (number(attrs, "fitToWidth"), number(attrs, "fitToHeight"));
+                self.page.first_page_number = number_u32(attrs, "firstPageNumber")
+                    .filter(|n| (1..=MAX_FIRST_PAGE_NUMBER).contains(n));
+                self.page.print_quality = number(attrs, "horizontalDpi")
+                    .or_else(|| number(attrs, "verticalDpi"))
+                    .filter(|q| (1..=MAX_PRINT_QUALITY_DPI).contains(q));
             }
             _ => {}
         }
@@ -192,6 +502,14 @@ impl PageScan {
                 _ => PageScale::Percent(100),
             }
         };
+        if self
+            .page
+            .header_footer
+            .as_ref()
+            .is_some_and(HeaderFooter::is_default)
+        {
+            self.page.header_footer = None;
+        }
         self.page
     }
 }

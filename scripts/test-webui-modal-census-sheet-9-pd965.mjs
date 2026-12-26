@@ -6,9 +6,9 @@ import { readText } from "./test-support/read-text.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
-// 모달 전수 매칭 배치 30(PD-965): SHEET 세 대화상자 입력 글자 시작 인셋을 크기 토큰 `--control-inset-sm` 하나로
-// 통일하고, 화면별 입력 패딩 토큰을 없앤다. 세 창의 입력은 모두 이름·긴 텍스트 필드라 전체 너비 토큰을 쓰며
-// 숫자·단위·콤보·스테퍼 컨트롤은 원래 없다(0개).
+// 모달 전수 매칭 배치 30(PD-965, PD-996 반영): SHEET 세 대화상자 입력 글자 시작 인셋을 크기 토큰 `--control-inset-sm`
+// 하나로 통일하고, 화면별 입력 패딩 토큰을 없앤다. 너비 토큰 sm 88·md 136·lg 200·라벨 열 125px을 정의하고,
+// 세 창의 긴 텍스트 입력은 내용 전체 너비 토큰(280px·260px)을 쓴다. 새 범위 창은 PD-996에서 3필드 구조로 정리됐다.
 
 const UI = (name) => readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url)));
 const TOKENS = UI("tokens.css");
@@ -18,13 +18,17 @@ const INDEX_HTML = UI("index.html");
 const countToken = (name) => (TOKENS.match(new RegExp(`${name}\\s*:`, "g")) ?? []).length;
 const px = (name) => Number(new RegExp(`${name}:\\s*([\\d.]+)px;`).exec(TOKENS)?.[1]);
 
-test("PD-965 defines one size-token inset scale and target inputs use it without per-screen input padding", () => {
+test("PD-965 defines one size-token inset scale, width tokens and target inputs use it without per-screen input padding", () => {
   assert.equal(countToken("--control-inset-sm"), 1);
   assert.equal(countToken("--control-inset-md"), 1);
   assert.equal(countToken("--control-inset-lg"), 1);
   assert.equal(px("--control-inset-sm"), 10);
   assert.equal(px("--control-inset-md"), 12);
   assert.equal(px("--control-inset-lg"), 16);
+  assert.equal(px("--control-width-sm"), 88);
+  assert.equal(px("--control-width-md"), 136);
+  assert.equal(px("--control-width-lg"), 200);
+  assert.equal(px("--dialog-label-col-width"), 125);
   assert.equal(px("--control-height-sm"), 24);
   assert.equal(px("--control-border-width"), 1);
   assert.equal(px("--control-padding-x"), 9);
@@ -38,15 +42,15 @@ test("PD-965 defines one size-token inset scale and target inputs use it without
 
 test("PD-965 target long-text fields use full-width tokens and keep no short, combo, unit or stepper control", () => {
   for (const [dialogToken, inputToken, dialogWidth, fieldWidth] of [
-    ["--sheet-range-edit-dialog-width", "--sheet-range-edit-input-width", 290, 250],
-    ["--sheet-password-dialog-width", "--sheet-password-input-width", 280, 240],
+    ["--sheet-range-edit-dialog-width", "--sheet-range-edit-input-width", 320, 280],
+    ["--sheet-password-dialog-width", "--sheet-password-input-width", 300, 260],
   ]) {
     assert.equal(px(dialogToken), dialogWidth);
     assert.equal(px(inputToken), fieldWidth);
     assert.equal(px(inputToken), dialogWidth - 40, "long-text field fills the dialog content width minus the 20px side insets");
   }
-  assert.match(SHELL_CSS, /#sheet-range-edit-dialog \.sheet-range-edit-row \.dialog-text-input \{[^}]*width: calc\(var\(--control-width-full\) - var\(--sheet-range-edit-input-offset\)\);/);
-  assert.match(SHELL_CSS, /#sheet-password-dialog #sheet-password-input \{[^}]*width: calc\(var\(--control-width-full\) - var\(--sheet-password-input-offset\)\);/);
+  assert.match(SHELL_CSS, /#sheet-range-edit-dialog \.sheet-range-edit-row \.dialog-text-input \{[^}]*width: var\(--control-width-full\);/);
+  assert.match(SHELL_CSS, /#sheet-password-dialog #sheet-password-input \{[^}]*width: var\(--control-width-full\);/);
   assert.doesNotMatch(SHELL_CSS, /width: var\(--sheet-(?:range-edit|password)-input-width\)/);
   for (const id of ["sheet-ranges-dialog", "sheet-range-edit-dialog", "sheet-password-dialog"]) {
     const block = new RegExp(`<dialog id="${id}"[\\s\\S]*?</dialog>`).exec(INDEX_HTML)?.[0];
@@ -63,7 +67,7 @@ test("PD-965 target long-text fields use full-width tokens and keep no short, co
   assert.match(TOKENS, /--sheet-password-label-gap:\s*var\(--label-control-gap-above\);/);
 });
 
-test("PD-965 target dialogs open with only long-text inputs and zero combos, units, steppers or icons", async () => {
+test("PD-965/PD-996 target dialogs open with 3 range-edit inputs + 1 password input and zero combos, units, steppers or icons", async () => {
   const h = await createWorkspaceHarness();
   await openDemoWorkbook(h.document);
   switchModule(h.document, "SHEET");
@@ -82,9 +86,9 @@ test("PD-965 target dialogs open with only long-text inputs and zero combos, uni
   const rangeEdit = h.document.getElementById("sheet-range-edit-dialog");
   assert.equal(rangeEdit.open, true);
   const rangeInputs = [...rangeEdit.querySelectorAll("input")];
-  assert.equal(rangeInputs.length, 4);
+  assert.equal(rangeInputs.length, 3);
   assert.ok(rangeInputs.every((el) => el.classList.contains("dialog-text-input")));
-  assert.deepEqual(rangeInputs.map((el) => el.getAttribute("type")), ["text", "text", "password", "password"]);
+  assert.deepEqual(rangeInputs.map((el) => el.getAttribute("type")), ["text", "text", "password"]);
   assert.equal(rangeEdit.querySelectorAll("select, .custom-select, .eo-stepper, .dialog-unit, svg, input[type=number]").length, 0);
   rangeEdit.querySelector(".dialog-footer [data-dialog-close]").click();
   await flushAsyncTurns(2);

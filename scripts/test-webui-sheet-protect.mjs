@@ -413,15 +413,19 @@ test("범위 편집 허용 lists the ranges of an unprotected sheet and a range 
   await t.click("btn-sheet-ranges-new");
   assert.equal(t.byId("sheet-range-edit-title").value, "범위1");
   assert.equal(t.byId("sheet-range-edit-password").getAttribute("type"), "password");
+  assert.equal(t.byId("sheet-range-edit-confirm"), null, "confirm password is a separate 2nd-step dialog (PD-996)");
   t.byId("sheet-range-edit-cells").value = "zz";
   await t.click("btn-sheet-range-edit-apply");
   assert.equal(t.byId("sheet-range-edit-status").textContent, "셀 범위가 올바르지 않음");
   t.byId("sheet-range-edit-cells").value = "b2:c3, e5";
   await t.click("btn-sheet-range-edit-apply");
+  assert.equal(t.layout.protectOf("Sheet1"), null, "draft changes do not mutate the sheet before 확인/적용");
+  assert.equal(t.byId("sheet-ranges-list").querySelector("li").querySelectorAll("span")[1].textContent, "=$B$2:$C$3,$E$5");
+  await t.click("btn-sheet-ranges-ok");
+  assert.equal(t.byId("sheet-ranges-dialog").open, false);
   const ranges = t.layout.protectOf("Sheet1").ranges;
   assert.deepEqual(ranges, [{ name: "범위1", sqref: ["B2:C3", "E5"] }]);
   assert.equal(t.layout.protectOf("Sheet1").on, false, "the ranges are kept on a sheet that is not protected");
-  t.byId("sheet-ranges-dialog").close();
   await protectWithoutPassword(t);
   assert.equal(t.guard.cellEditable("Sheet1", 2, 2), true, "inside the range");
   assert.equal(t.guard.cellEditable("Sheet1", 5, 5), true);
@@ -432,19 +436,26 @@ test("범위 편집 허용 lists the ranges of an unprotected sheet and a range 
   blocked(t);
 });
 
-test("a range with a password is opened by it, once, and only for this window", async () => {
+test("a range with a password confirms via a separate 암호 확인 dialog and opens once for this window", async () => {
   const t = await open();
   await t.act("range-allow");
   await t.click("btn-sheet-ranges-new");
-  t.byId("sheet-range-edit-cells").value = "B2:C3";
+  t.byId("sheet-range-edit-cells").value = "=$B$2:$C$3";
   t.byId("sheet-range-edit-password").value = SECRET;
-  t.byId("sheet-range-edit-confirm").value = SECRET + "x";
   await t.click("btn-sheet-range-edit-apply");
-  assert.equal(t.byId("sheet-range-edit-status").textContent, "새 암호와 암호 확인이 일치하지 않습니다.");
-  t.byId("sheet-range-edit-confirm").value = SECRET;
-  await t.click("btn-sheet-range-edit-apply");
+  assert.equal(t.byId("sheet-password-dialog").open, true, "separate 암호 확인 dialog opens");
+  assert.equal(t.byId("sheet-password-dialog-title").textContent, "암호 확인");
+  assert.equal(t.byId("sheet-password-label").textContent, "암호 다시 입력(P):");
+  t.byId("sheet-password-input").value = SECRET + "x";
+  await t.click("btn-sheet-password-apply");
+  assert.equal(t.byId("sheet-password-status").textContent, "새 암호와 암호 확인이 일치하지 않습니다.");
+  assert.equal(t.byId("sheet-password-dialog").open, true);
+  t.byId("sheet-password-input").value = SECRET;
+  await t.click("btn-sheet-password-apply");
+  assert.equal(t.byId("sheet-password-dialog").open, false);
+  assert.equal(t.byId("sheet-range-edit-dialog").open, false);
+  await t.click("btn-sheet-ranges-ok");
   assert.equal(isDigest(t.layout.protectOf("Sheet1").ranges[0].pwd), true);
-  t.byId("sheet-ranges-dialog").close();
   await protectWithoutPassword(t);
   assert.equal(t.guard.cellEditable("Sheet1", 2, 2), false, "a range with a password is locked until it is typed");
   const b2 = t.cell("B2");
@@ -453,12 +464,56 @@ test("a range with a password is opened by it, once, and only for this window", 
   await flushAsyncTurns(20);
   assert.equal(t.byId("sheet-password-dialog").open, true);
   assert.equal(t.byId("sheet-password-dialog-title").textContent, "범위 잠금 해제");
+  assert.equal(t.byId("sheet-password-label").textContent, "암호(P):");
   t.byId("sheet-password-input").value = SECRET;
   await t.click("btn-sheet-password-apply");
   assert.equal(t.guard.cellEditable("Sheet1", 2, 2), true);
   assert.equal(JSON.stringify(t.layout.getAll()).includes(SECRET), false);
   t.guard.forgetUnlocked();
   assert.equal(t.guard.cellEditable("Sheet1", 2, 2), false, "a file opened again forgets it");
+});
+
+test("범위 편집 허용 취소 rolls back unapplied changes, 적용(A) commits in place, and 시트 보호(P)... opens sheet protection", async () => {
+  const t = await open();
+  t.layout.setProtect("Sheet1", { on: false, deny: [], ranges: [{ name: "기존범위", sqref: ["A1:B2"] }] });
+  await t.act("range-allow");
+  assert.equal(t.byId("btn-sheet-ranges-apply").disabled, true);
+  await t.click("btn-sheet-ranges-new");
+  t.byId("sheet-range-edit-title").value = "취소할범위";
+  t.byId("sheet-range-edit-cells").value = "=$D$4:$E$5";
+  await t.click("btn-sheet-range-edit-apply");
+  assert.equal(t.byId("btn-sheet-ranges-apply").disabled, false);
+  // Cancel discards unapplied draft edits.
+  await t.click("btn-sheet-ranges-cancel");
+  assert.equal(t.byId("sheet-ranges-dialog").open, false);
+  assert.deepEqual(t.layout.protectOf("Sheet1").ranges, [{ name: "기존범위", sqref: ["A1:B2"] }]);
+  // Re-open, add a range, click 적용(A) (commits without closing), delete existing range, then cancel (rolls back only the deletion).
+  await t.act("range-allow");
+  await t.click("btn-sheet-ranges-new");
+  t.byId("sheet-range-edit-title").value = "적용범위";
+  t.byId("sheet-range-edit-cells").value = "=$C$3:$D$4";
+  await t.click("btn-sheet-range-edit-apply");
+  await t.click("btn-sheet-ranges-apply");
+  assert.equal(t.byId("sheet-ranges-dialog").open, true, "적용(A) keeps the dialog open");
+  assert.equal(t.byId("btn-sheet-ranges-apply").disabled, true);
+  assert.deepEqual(t.layout.protectOf("Sheet1").ranges.map((r) => r.name), ["기존범위", "적용범위"]);
+  t.userClick(t.byId("sheet-ranges-list").querySelector("li"));
+  await flushAsyncTurns(4);
+  await t.click("btn-sheet-ranges-delete");
+  assert.equal(t.byId("btn-sheet-ranges-apply").disabled, false);
+  await t.click("btn-sheet-ranges-cancel");
+  assert.deepEqual(t.layout.protectOf("Sheet1").ranges.map((r) => r.name), ["기존범위", "적용범위"]);
+  // 시트 보호(P)... commits pending ranges, closes range dialog and opens sheet-protect-dialog.
+  await t.act("range-allow");
+  await t.click("btn-sheet-ranges-new");
+  t.byId("sheet-range-edit-title").value = "보호전범위";
+  t.byId("sheet-range-edit-cells").value = "=$F$1:$F$3";
+  await t.click("btn-sheet-range-edit-apply");
+  await t.click("btn-sheet-ranges-protect");
+  assert.equal(t.byId("sheet-ranges-dialog").open, false);
+  assert.equal(t.byId("sheet-protect-dialog").open, true);
+  assert.deepEqual(t.layout.protectOf("Sheet1").ranges.map((r) => r.name), ["기존범위", "적용범위", "보호전범위"]);
+  t.byId("sheet-protect-dialog").close();
 });
 
 // ---- every edit entry point on a protected sheet --------------------------------------------------------------------

@@ -73,13 +73,15 @@
       });
     }
 
-    // ---- the password dialog (암호, 통합 문서 보호 해제, 범위 잠금 해제) -------------------------------------------------
+    // ---- the password dialog (시트 보호 해제, 통합 문서 보호 해제, 범위 잠금 해제, 암호 확인) -----------------------------------
     // Asks for a password; `check(password)` answers "" to accept or the message to show. Resolves whether it was accepted.
-    function askPassword(title, check) {
+    function askPassword(title, check, label = "암호(P):") {
       return new Promise((resolve) => {
         state.pending?.(false);
         const input = byId("sheet-password-input");
         byId("sheet-password-dialog-title").textContent = title;
+        const labelEl = byId("sheet-password-label");
+        if (labelEl) labelEl.textContent = label;
         input.value = "";
         kit.note("sheet-password-status", "");
         state.pending = (accepted) => {
@@ -284,10 +286,15 @@
       whenHydrated("sheet-password-dialog", () => {
         byId("btn-sheet-password-apply")?.addEventListener("click", () => void confirmPassword());
         bindEnter("sheet-password-input", confirmPassword);
-        byId("sheet-password-dialog")?.addEventListener("close", () => {
+        const pwdDlg = byId("sheet-password-dialog");
+        const onPwdClose = () => {
           kit.setVal("sheet-password-input", "");
           state.pending?.(false);
-        });
+        };
+        pwdDlg?.addEventListener("close", onPwdClose);
+        for (const closer of pwdDlg?.querySelectorAll?.("[data-dialog-close]") || []) {
+          closer.addEventListener("click", onPwdClose);
+        }
       });
       layoutApi.onChange(["protect"], refreshMenu);
       guard.onWorkbookChange(refreshMenu);

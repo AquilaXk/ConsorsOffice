@@ -473,7 +473,7 @@ test("a range with a password confirms via a separate 암호 확인 dialog and o
   assert.equal(t.guard.cellEditable("Sheet1", 2, 2), false, "a file opened again forgets it");
 });
 
-test("범위 편집 허용 취소 rolls back unapplied changes, 적용(A) commits in place, and 시트 보호(P)... opens sheet protection", async () => {
+test("범위 편집 허용 취소 rolls back unapplied changes, 적용(A) commits in place, and 시트 보호(O)... opens sheet protection", async () => {
   const t = await open();
   t.layout.setProtect("Sheet1", { on: false, deny: [], ranges: [{ name: "기존범위", sqref: ["A1:B2"] }] });
   await t.act("range-allow");
@@ -503,7 +503,7 @@ test("범위 편집 허용 취소 rolls back unapplied changes, 적용(A) commit
   assert.equal(t.byId("btn-sheet-ranges-apply").disabled, false);
   await t.click("btn-sheet-ranges-cancel");
   assert.deepEqual(t.layout.protectOf("Sheet1").ranges.map((r) => r.name), ["기존범위", "적용범위"]);
-  // 시트 보호(P)... commits pending ranges, closes range dialog and opens sheet-protect-dialog.
+  // 시트 보호(O)... commits pending ranges, closes range dialog and opens sheet-protect-dialog.
   await t.act("range-allow");
   await t.click("btn-sheet-ranges-new");
   t.byId("sheet-range-edit-title").value = "보호전범위";

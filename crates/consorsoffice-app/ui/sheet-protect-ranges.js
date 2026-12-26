@@ -1,11 +1,11 @@
 (function (host) {
   "use strict";
 
-  // 범위 편집 허용 of the sheet window (PD-216, PD-996, PD-1000): the ranges of a sheet that may be edited while the
+  // 범위 편집 허용 of the sheet window (PD-216, PD-996, PD-1000, PD-1035): the ranges of a sheet that may be edited while the
   // sheet is protected. Follows the reference app's 2-step flow with unified 취소→확인 footer order:
-  //   1. 범위 편집 허용 lists ranges by 제목 and 참조 셀 (`=$A$1:$C$5`), with 새로 만들기(N)..., 수정(M)..., 삭제(D),
-  //      시트 보호(P)..., 취소 (rolls back unapplied edits), 적용(A) (commits without closing), 확인.
-  //   2. 새 범위 / 범위 수정 holds 3 fields (제목(T): / 참조 셀(R): / 범위 암호(P):) without the offline-only
+  //   1. 범위 편집 허용 lists ranges by 제목 and 셀 참조 (`=$A$1:$C$5`), with 새로 만들기(N)..., 수정(M)..., 삭제(D),
+  //      시트 보호(O)..., 취소 (rolls back unapplied edits), 적용(A) (commits without closing), 확인.
+  //   2. 새 범위 / 범위 변경 holds 3 fields (제목(T): / 셀 참조(R): / 범위 암호(P):) without the offline-only
   //      permissions button (existing XLSX descriptors stay preserved on edit). When a password is typed, clicking 확인
   //      opens the separate 암호 확인 dialog to re-enter and verify the password before accepting the range.
   // Internal storage keeps ECMA-376 `sqref` (`["A1:C5"]`) in the sheet's `protect` JSON (`sheet_protect_json.rs`).
@@ -169,7 +169,7 @@
       const range = index >= 0 ? state.draft[index] : null;
       state.editing = index;
       const heading = byId("sheet-range-edit-dialog-title");
-      if (heading) heading.textContent = index >= 0 ? "범위 수정" : "새 범위";
+      if (heading) heading.textContent = index >= 0 ? "범위 변경" : "새 범위";
       kit.setVal("sheet-range-edit-title", range ? range.name : "범위" + (state.draft.length + 1));
       kit.setVal("sheet-range-edit-cells", range ? formatRangeFormula(range.sqref) : defaultSelectionFormula());
       kit.setVal("sheet-range-edit-password", "");

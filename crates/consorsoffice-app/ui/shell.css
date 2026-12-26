@@ -878,7 +878,7 @@
 #sheet-protect-dialog .dialog-label, #sheet-wb-protect-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
 #sheet-protect-dialog, #sheet-wb-protect-dialog { width: min(360px, calc(100vw - 32px)); }
 /* 모달 전수 매칭 배치30 참조 앱 기준 재작업(PD-996, PD-1000):
-   범위 편집 허용(#sheet-ranges-dialog), 새 범위·범위 수정(#sheet-range-edit-dialog), 암호·암호 확인(#sheet-password-dialog).
+   범위 편집 허용(#sheet-ranges-dialog), 새 범위·범위 변경(#sheet-range-edit-dialog), 암호·암호 확인(#sheet-password-dialog)(PD-1035).
    라벨/입력 왼쪽 정렬선 편차 0, 위 라벨 간격 --label-control-gap-above(10px), 입력 인셋 --control-inset-sm(10px). */
 #sheet-ranges-dialog .dialog-wrap, #sheet-range-edit-dialog .dialog-wrap, #sheet-password-dialog .dialog-wrap { border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); display: flex; flex-direction: column; }
 #sheet-ranges-dialog .dialog-title, #sheet-range-edit-dialog .dialog-title, #sheet-password-dialog .dialog-title { flex: none; }

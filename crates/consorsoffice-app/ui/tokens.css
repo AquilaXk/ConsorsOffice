@@ -220,8 +220,8 @@
   --sheet-tab-unhide-button-width: 70px;
   --sheet-tab-unhide-button-gap: 10px;
 
-  /* 모달 전수 매칭 배치30 참조 앱 기준 재작업(PD-996, PD-1000):
-     범위 편집 허용(460px, 시트 보호(P)...·적용(A) 포함, 푸터 취소→적용(A)→확인), 새 범위·범위 수정(320px, 3필드·2단계 암호 확인 분리, 사용 권한 제외, 푸터 취소→확인),
+  /* 모달 전수 매칭 배치30 참조 앱 기준 재작업(PD-996, PD-1000, PD-1035):
+     범위 편집 허용(460px, 시트 보호(O)...·적용(A) 포함, 푸터 취소→적용(A)→확인), 새 범위·범위 변경(320px, 3필드·2단계 암호 확인 분리, 사용 권한 제외, 푸터 취소→확인),
      시트 보호 해제/암호 확인(300px, 푸터 취소→확인). 라벨/입력 왼쪽 정렬선 편차 0, 위 라벨 간격 10px, 입력 인셋 10px. */
   /* 위 라벨 12px 글자 line box가 16px 상자에서 아래 1px을 비워, 글자 아래 끝을 상자 아래 끝에 맞추는 보정(PD-951, PD-996). */
   --sheet-label-text-top-inset: 1px;
@@ -251,7 +251,7 @@
   --sheet-range-edit-label-height: 16px;
   /* 라벨-컨트롤 위 간격은 PD-912 공통 토큰(10px)을 쓰고, 렌더링 글자 경계 기준 초과 0을 유지한다(PD-951, PD-996). */
   --sheet-range-edit-label-gap: var(--label-control-gap-above);
-  /* 제목·참조 셀·범위 암호는 긴 텍스트 필드라 내용 전체 너비(창 320 - 좌 20 - 우 20 = 280) 토큰을 쓴다(PD-965, PD-996). */
+  /* 제목·셀 참조·범위 암호는 긴 텍스트 필드라 내용 전체 너비(창 320 - 좌 20 - 우 20 = 280) 토큰을 쓴다(PD-965, PD-996, PD-1035). */
   --sheet-range-edit-input-width: 280px;
   --sheet-range-edit-input-height: var(--control-height-sm);
   --sheet-range-edit-row-gap: 12px;

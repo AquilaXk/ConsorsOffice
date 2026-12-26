@@ -6,8 +6,8 @@ import { readText } from "./test-support/read-text.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
-// 모달 전수 매칭 배치 30(PD-951, PD-996 참조 앱 기준 재작업, PD-1000 사용 권한 제외·푸터 취소→확인 통일 반영):
-// SHEET 범위 편집 허용 목록(460px, 취소→적용(A)→확인), 새 범위·범위 수정(320px, 3필드·별도 암호 확인, 취소→확인),
+// 모달 전수 매칭 배치 30(PD-951, PD-996 참조 앱 기준 재작업, PD-1000 사용 권한 제외·푸터 취소→확인 통일, PD-1035 MS 한국어 실캡처 문구 반영):
+// SHEET 범위 편집 허용 목록(460px, 취소→적용(A)→확인), 새 범위·범위 변경(320px, 3필드·별도 암호 확인, 취소→확인),
 // 시트 보호 해제/암호 확인(300px, 취소→확인).
 
 const UI = (name) => readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url)));
@@ -88,7 +88,7 @@ test("PD-951/PD-996 targets keep window, title, alignment and label gap tokens w
   assert.match(SHELL_CSS, /#sheet-range-edit-dialog \.dialog-title\s*\{[^}]*height:\s*var\(--sheet-range-edit-title-height\)/);
   assert.match(SHELL_CSS, /#sheet-password-dialog\s*\{\s*width:\s*min\(var\(--sheet-password-dialog-width\)/);
   assert.match(SHELL_CSS, /#sheet-password-dialog \.dialog-title\s*\{[^}]*height:\s*var\(--sheet-password-title-height\)/);
-  assert.ok(PROTECT_RANGES.includes('index >= 0 ? "범위 수정" : "새 범위"'));
+  assert.ok(PROTECT_RANGES.includes('index >= 0 ? "범위 변경" : "새 범위"'));
   assert.ok(PROTECT_UI.includes('askPassword(T_SHEET_OFF, (password)'));
 });
 
@@ -105,14 +105,14 @@ test("PD-951/PD-996 target dialogs keep no combo, unit, stepper or icon of their
   assert.match(SHELL_CSS, /#sheet-range-edit-dialog \.sheet-range-edit-row \.dialog-label \{[^}]*text-align:\s*left;/);
 });
 
-test("범위 편집 허용 list dialog uses the reference label, columns, actions, 시트 보호(P)... and 취소→적용(A)→확인", async () => {
-  assert.ok(INDEX_HTML.includes('<span id="sheet-ranges-label" class="dialog-label sheet-ranges-label">시트가 보호되어 있을 때 암호를 사용하여 잠금을 해제한 범위(R):</span>'));
+test("범위 편집 허용 list dialog uses the reference label, columns, actions, 시트 보호(O)... and 취소→적용(A)→확인", async () => {
+  assert.ok(INDEX_HTML.includes('<span id="sheet-ranges-label" class="dialog-label sheet-ranges-label">시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(R):</span>'));
   const block = /<dialog id="sheet-ranges-dialog"[\s\S]*?<\/dialog>/.exec(INDEX_HTML)[0];
-  assert.ok(block.includes('<span>제목</span><span>참조 셀</span>'));
+  assert.ok(block.includes('<span>제목</span><span>셀 참조</span>'));
   assert.ok(block.includes('aria-labelledby="sheet-ranges-label" tabindex="0"'));
   assert.ok(block.includes('>새로 만들기(N)&#46;&#46;&#46;</button>'));
   assert.ok(block.includes('>수정(M)&#46;&#46;&#46;</button>'));
-  assert.ok(block.includes('>시트 보호(P)&#46;&#46;&#46;</button>'));
+  assert.ok(block.includes('>시트 보호(O)&#46;&#46;&#46;</button>'));
   assert.ok(block.indexOf("새로 만들기(N)&#46;") < block.indexOf("수정(M)&#46;") && block.indexOf("수정(M)&#46;") < block.indexOf(">삭제(D)<"));
   assert.ok(block.indexOf(">취소<") < block.indexOf(">적용(A)<") && block.indexOf(">적용(A)<") < block.indexOf(">확인<"));
   const h = await openHarness();
@@ -120,9 +120,9 @@ test("범위 편집 허용 list dialog uses the reference label, columns, action
   const dlg = byId(h, "sheet-ranges-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-ranges-dialog-title").textContent, "범위 편집 허용");
-  assert.equal(dlg.querySelector(".sheet-ranges-label").textContent, "시트가 보호되어 있을 때 암호를 사용하여 잠금을 해제한 범위(R):");
+  assert.equal(dlg.querySelector(".sheet-ranges-label").textContent, "시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(R):");
   assert.deepEqual([...dlg.querySelectorAll(".sheet-ranges-actions .dialog-btn")].map((b) => b.textContent.trim()), ["새로 만들기(N)...", "수정(M)...", "삭제(D)"]);
-  assert.equal(byId(h, "btn-sheet-ranges-protect").textContent.trim(), "시트 보호(P)...");
+  assert.equal(byId(h, "btn-sheet-ranges-protect").textContent.trim(), "시트 보호(O)...");
   const footerBtns = [...dlg.querySelectorAll(".dialog-footer .dialog-btn")];
   assert.deepEqual(footerBtns.map((b) => b.textContent.trim()), ["취소", "적용(A)", "확인"]);
   assert.deepEqual(footerBtns.map((b) => b.id), ["btn-sheet-ranges-cancel", "btn-sheet-ranges-apply", "btn-sheet-ranges-ok"]);
@@ -133,7 +133,7 @@ test("범위 편집 허용 list dialog uses the reference label, columns, action
   assert.equal(dlg.open, false);
 });
 
-test("새 범위 and 범위 수정 dialog use 3 fields without 사용 권한(E)... and 취소→확인 order", async () => {
+test("새 범위 and 범위 변경 dialog use 3 fields without 사용 권한(E)... and 취소→확인 order", async () => {
   const editBlock = /<dialog id="sheet-range-edit-dialog"[\s\S]*?<\/dialog>/.exec(INDEX_HTML)[0];
   assert.doesNotMatch(editBlock, /btn-sheet-range-edit-permissions|sheet-range-edit-perm-row|사용 권한/);
   assert.doesNotMatch(SHELL_CSS, /btn-sheet-range-edit-permissions|sheet-range-edit-perm-row/);
@@ -144,7 +144,7 @@ test("새 범위 and 범위 수정 dialog use 3 fields without 사용 권한(E).
   const dlg = byId(h, "sheet-range-edit-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-range-edit-dialog-title").textContent, "새 범위");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-body .dialog-label")].map((el) => el.textContent.trim()), ["제목(T):", "참조 셀(R):", "범위 암호(P):"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-body .dialog-label")].map((el) => el.textContent.trim()), ["제목(T):", "셀 참조(R):", "범위 암호(P):"]);
   assert.equal(byId(h, "btn-sheet-range-edit-permissions"), null);
   assert.equal(dlg.querySelector(".sheet-range-edit-perm-row"), null);
   const footerBtns = [...dlg.querySelectorAll(".dialog-footer .dialog-btn")];
@@ -159,7 +159,7 @@ test("새 범위 and 범위 수정 dialog use 3 fields without 사용 권한(E).
   h.userClick(item);
   await flushAsyncTurns(4);
   await h.click("btn-sheet-ranges-edit");
-  assert.equal(byId(h, "sheet-range-edit-dialog-title").textContent, "범위 수정");
+  assert.equal(byId(h, "sheet-range-edit-dialog-title").textContent, "범위 변경");
   assert.equal(byId(h, "sheet-range-edit-cells").value, "=$B$2:$C$3");
 });
 

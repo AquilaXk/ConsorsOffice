@@ -4,10 +4,10 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule } from "./test-support/modules.mjs";
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
-// 모달 전수 매칭 배치 30 참조 앱 기준 재작업(PD-996) 및 후속 결정(PD-1000):
-// 1. 새 범위 3필드(제목(T): / 참조 셀(R): / 범위 암호(P):) + 별도 2단계 암호 확인 (사용 권한(E)... 버튼 제외, descriptor 보존 유지)
+// 모달 전수 매칭 배치 30 참조 앱 기준 재작업(PD-996), 후속 결정(PD-1000), MS 한국어 실캡처 문구(PD-1035):
+// 1. 새 범위 3필드(제목(T): / 셀 참조(R): / 범위 암호(P):) + 별도 2단계 암호 확인 (사용 권한(E)... 버튼 제외, descriptor 보존 유지)
 // 2. 셀 참조 선두 = 표시(=$A$1:$C$5) 및 입력 파싱(= 유무 수용, 악의 입력 거부)
-// 3. 목록 창 시트 보호(P)...·적용(A)·취소 롤백·제목 중복 제거·라벨/입력 0px 정렬선
+// 3. 목록 창 시트 보호(O)...·적용(A)·취소 롤백·제목 중복 제거·라벨/입력 0px 정렬선
 // 4. 세 대화상자 푸터 취소→확인 단일 표준(목록 창 취소→적용(A)→확인, 새 범위·암호 확인 취소→확인) 및 DOM·탭 순서·기본 동작 확인
 
 async function openSheet() {
@@ -82,7 +82,7 @@ test("PD-996 editing existing range preserves existing password and descriptor w
   h.userClick(item);
   await flushAsyncTurns(4);
   await h.click("btn-sheet-ranges-edit");
-  assert.equal(h.byId("sheet-range-edit-dialog-title").textContent, "범위 수정");
+  assert.equal(h.byId("sheet-range-edit-dialog-title").textContent, "범위 변경");
   assert.equal(h.byId("sheet-range-edit-cells").value, "=$B$2:$C$3");
   h.byId("sheet-range-edit-cells").value = "=$B$2:$D$5";
   await h.click("btn-sheet-range-edit-apply");

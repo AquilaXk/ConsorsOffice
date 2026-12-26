@@ -1,13 +1,15 @@
 (function (host) {
   "use strict";
 
-  // Outline and document Navigation Pane (`탐색`: 제목 · 결과) extracted from `workspace-panels.js` (PD-479).
+  // Outline and document Navigation Pane (`탐색`: 제목 · 페이지 · 결과) extracted from `workspace-panels.js` (PD-479).
   // Bounded single-pass case-insensitive text search (no regex DoS) with strict result and query caps.
 
   const MAX_NAV_MATCHES = 500;
+  const MAX_NAV_PAGES = 500;
   const MAX_NAV_QUERY_CHARS = 256;
   const MAX_OUTLINE_ITEMS = 5000;
   const SNIPPET_RADIUS = 24;
+  const PAGE_EXCERPT_CHARS = 120;
   const NAV_SEARCH_DEBOUNCE_MS = 120;
   const OUTLINE_KEY_STEP = { ArrowDown: 1, ArrowUp: -1 };
   const OUTLINE_CANDIDATE_SELECTOR = "#doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor h4, #doc-editor h5, #doc-editor h6, #doc-editor [data-eo-outline]";
@@ -41,8 +43,9 @@
     next.focus();
   }
 
-  function renderListbox(document, listEl, items) {
+  function renderListbox(document, listEl, items, options = {}) {
     const rows = (Array.isArray(items) ? items : []).filter((item) => item && typeof item === "object");
+    const onToggle = typeof options.onToggleCollapse === "function" ? options.onToggleCollapse : null;
     listEl.replaceChildren();
     listEl.setAttribute("role", "listbox");
     if (!listEl.getAttribute("aria-label") && !listEl.getAttribute("aria-labelledby")) {
@@ -57,7 +60,36 @@
     for (const [index, item] of rows.entries()) {
       const li = document.createElement("li");
       li.className = "outline-item" + (item.active ? " active" : "");
-      li.textContent = typeof item.label === "string" ? item.label : String(item.label ?? "");
+      const labelText = typeof item.label === "string" ? item.label : String(item.label ?? "");
+      if (item.hasDisclosureSpace) {
+        if (item.hasChildren && onToggle && item.node) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "outline-disclosure";
+          btn.setAttribute("aria-expanded", item.collapsed ? "false" : "true");
+          btn.setAttribute("aria-label", item.collapsed ? "하위 제목 펼치기" : "하위 제목 접기");
+          const chev = document.createElement("span");
+          chev.className = item.collapsed ? "eo-chevron eo-chevron-right" : "eo-chevron";
+          chev.setAttribute("aria-hidden", "true");
+          btn.appendChild(chev);
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation?.();
+            onToggle(item.node);
+          });
+          li.appendChild(btn);
+        } else {
+          const spacer = document.createElement("span");
+          spacer.className = "outline-disclosure-spacer";
+          spacer.setAttribute("aria-hidden", "true");
+          li.appendChild(spacer);
+        }
+        const textSpan = document.createElement("span");
+        textSpan.className = "outline-item-label";
+        textSpan.textContent = labelText;
+        li.appendChild(textSpan);
+      } else {
+        li.textContent = labelText;
+      }
       if (item.level) li.dataset.eoLevel = String(item.level);
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", item.active ? "true" : "false");
@@ -220,12 +252,13 @@
     } = deps;
 
     let activeDocHeading = null;
+    let collapsedHeadings = new WeakSet();
 
-    function docOutlineItems() {
+    function docOutlineItems(withDisclosure = false) {
       const editor = document.getElementById("doc-editor");
       if (!editor) return [];
       const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
-      const items = [];
+      const allItems = [];
       let activeIndex = -1;
       for (const h of document.querySelectorAll(OUTLINE_CANDIDATE_SELECTOR)) {
         if (model?.isOutlineExcludedNode?.(h, editor, isExcludedDocNode)) continue;
@@ -233,24 +266,146 @@
         if (level < 1) continue;
         const text = (h.textContent || "").trim();
         if (!text) continue;
-        if (h === activeDocHeading) activeIndex = items.length;
-        items.push({
+        if (h === activeDocHeading) activeIndex = allItems.length;
+        allItems.push({
           label: text,
           level,
+          node: h,
+          hasChildren: false,
+          collapsed: false,
+          hasDisclosureSpace: withDisclosure,
           action: () => {
             activeDocHeading = h;
             h.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
           },
           active: false,
         });
-        if (items.length >= MAX_OUTLINE_ITEMS) break;
+        if (allItems.length >= MAX_OUTLINE_ITEMS) break;
       }
-      if (activeIndex >= 0) items[activeIndex].active = true;
+      if (activeIndex >= 0) allItems[activeIndex].active = true;
       else {
         activeDocHeading = null;
-        if (items.length > 0) items[0].active = true;
+        if (allItems.length > 0) allItems[0].active = true;
       }
-      return items;
+      if (!withDisclosure) return allItems;
+      for (let i = 0; i < allItems.length; i += 1) {
+        const next = allItems[i + 1];
+        if (next && next.level > allItems[i].level) {
+          allItems[i].hasChildren = true;
+          allItems[i].collapsed = collapsedHeadings.has(allItems[i].node);
+        }
+      }
+      const visible = [];
+      let hiddenAboveLevel = null;
+      for (const item of allItems) {
+        if (hiddenAboveLevel !== null) {
+          if (item.level > hiddenAboveLevel) continue;
+          hiddenAboveLevel = null;
+        }
+        visible.push(item);
+        if (item.collapsed) hiddenAboveLevel = item.level;
+      }
+      return visible;
+    }
+
+    function toggleHeadingCollapse(node) {
+      if (!node) return;
+      if (collapsedHeadings.has(node)) collapsedHeadings.delete(node);
+      else collapsedHeadings.add(node);
+      const outlineList = document.getElementById("outline-list");
+      if (!outlineList) return;
+      const items = docOutlineItems(true);
+      renderListbox(document, outlineList, items, { onToggleCollapse: toggleHeadingCollapse });
+      const idx = items.findIndex((item) => item.node === node);
+      if (idx >= 0) {
+        outlineList.querySelectorAll(".outline-item")[idx]?.querySelector?.(".outline-disclosure")?.focus?.();
+      }
+    }
+
+    function renderPagesList() {
+      const listEl = document.getElementById("doc-nav-pages-list");
+      const editor = document.getElementById("doc-editor");
+      if (!listEl) return;
+      const pagesApi = host.__CONSORSOFFICE_DOC_PAGES__;
+      const rawCount = Number(pagesApi?.pageCount?.()) || 0;
+      const pageCount = Math.max(1, Math.min(MAX_NAV_PAGES, rawCount || 1));
+      const curPage = Math.max(1, Math.min(pageCount, Number(pagesApi?.currentPage?.()) || 1));
+      const blocks = Array.isArray(pagesApi?.blockPages?.()) ? pagesApi.blockPages() : [];
+      const firstByPage = new Map();
+      const textByPage = new Map();
+      for (const entry of blocks) {
+        const start = Math.max(1, Math.min(pageCount, Number(entry?.page) || 1));
+        const end = Math.max(start, Math.min(pageCount, Number(entry?.endPage ?? start)));
+        const txt = String(entry?.el?.textContent || "").replace(/\s+/g, " ").trim();
+        for (let pg = start; pg <= end; pg += 1) {
+          if (!firstByPage.has(pg) && entry?.el) firstByPage.set(pg, entry.el);
+          if (txt && (textByPage.get(pg) || "").length < PAGE_EXCERPT_CHARS) {
+            const prev = textByPage.get(pg) || "";
+            const next = prev ? prev + " " + txt : txt;
+            textByPage.set(pg, next.slice(0, PAGE_EXCERPT_CHARS));
+          }
+        }
+      }
+      if (!textByPage.size && editor) {
+        const fallback = String(editor.textContent || "").replace(/\s+/g, " ").trim().slice(0, PAGE_EXCERPT_CHARS);
+        if (fallback) textByPage.set(1, fallback);
+      }
+      listEl.replaceChildren();
+      listEl.setAttribute("role", "listbox");
+      if (!listEl.getAttribute("aria-label")) listEl.setAttribute("aria-label", "페이지");
+      if (!listEl.dataset.keysBound) {
+        listEl.dataset.keysBound = "true";
+        listEl.addEventListener("keydown", (event) => {
+          const rows = Array.from(listEl.querySelectorAll(".outline-page-item"));
+          const at = rows.indexOf(event.target);
+          if (at < 0) return;
+          let next = null;
+          if (OUTLINE_KEY_STEP[event.key]) next = rows[Math.max(0, Math.min(rows.length - 1, at + OUTLINE_KEY_STEP[event.key]))];
+          else if (event.key === "Home") next = rows[0];
+          else if (event.key === "End") next = rows[rows.length - 1];
+          else if (event.key === "Enter" || event.key === " ") return void (event.preventDefault(), event.target.click());
+          else return;
+          event.preventDefault();
+          for (const row of rows) row.tabIndex = row === next ? 0 : -1;
+          next.focus();
+        });
+      }
+      for (let pg = 1; pg <= pageCount; pg += 1) {
+        const li = document.createElement("li");
+        const active = pg === curPage;
+        li.className = "outline-page-item" + (active ? " active" : "");
+        li.dataset.page = String(pg);
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", active ? "true" : "false");
+        li.setAttribute("aria-label", `${pg}페이지`);
+        li.tabIndex = active ? 0 : -1;
+        const thumb = document.createElement("span");
+        thumb.className = "outline-page-thumb";
+        const excerpt = document.createElement("span");
+        excerpt.className = "outline-page-excerpt";
+        excerpt.textContent = textByPage.get(pg) || "";
+        thumb.appendChild(excerpt);
+        const num = document.createElement("span");
+        num.className = "outline-page-num";
+        num.textContent = String(pg);
+        li.appendChild(thumb);
+        li.appendChild(num);
+        li.addEventListener("click", () => {
+          for (const el of listEl.querySelectorAll(".outline-page-item")) {
+            el.classList.remove("active");
+            el.setAttribute("aria-selected", "false");
+            el.tabIndex = -1;
+          }
+          li.classList.add("active");
+          li.setAttribute("aria-selected", "true");
+          li.tabIndex = 0;
+          const sheet = editor?.parentElement?.querySelectorAll?.(".doc-page-sheet")?.[pg - 1]
+            || document.querySelectorAll(".doc-page-sheet")?.[pg - 1];
+          const target = sheet || firstByPage.get(pg) || editor;
+          target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        });
+        listEl.appendChild(li);
+      }
     }
 
     function switchSheetTabQuietly(sName) {
@@ -313,10 +468,10 @@
       }));
     }
 
-    function buildOutlineItems(mod) {
+    function buildOutlineItems(mod, withDisclosure = false) {
       const ext = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.outlineItems?.(mod);
       if (Array.isArray(ext)) return ext;
-      if (mod === "DOC" || mod === "HWP") return docOutlineItems();
+      if (mod === "DOC" || mod === "HWP") return docOutlineItems(withDisclosure);
       if (mod === "SHEET") return sheetOutlineItems();
       if (mod === "SLIDE") return slideOutlineItems();
       if (mod === "PDF") {
@@ -340,27 +495,35 @@
 
     function applyNavTab(tabName, focus) {
       const tabHeadings = document.getElementById("doc-nav-tab-headings");
+      const tabPages = document.getElementById("doc-nav-tab-pages");
       const tabResults = document.getElementById("doc-nav-tab-results");
       const paneHeadings = document.getElementById("doc-nav-pane-headings");
+      const panePages = document.getElementById("doc-nav-pane-pages");
       const paneResults = document.getElementById("doc-nav-pane-results");
       if (!tabHeadings || !tabResults || !paneHeadings || !paneResults) return;
-      const isResults = tabName === "results";
-      tabHeadings.classList.toggle("active", !isResults);
-      tabHeadings.setAttribute("aria-selected", isResults ? "false" : "true");
-      tabHeadings.tabIndex = isResults ? -1 : 0;
-      tabResults.classList.toggle("active", isResults);
-      tabResults.setAttribute("aria-selected", isResults ? "true" : "false");
-      tabResults.tabIndex = isResults ? 0 : -1;
-      paneHeadings.hidden = isResults;
-      paneResults.hidden = !isResults;
-      if (isResults) {
+      const mode = tabName === "results" ? "results" : (tabName === "pages" && tabPages && panePages ? "pages" : "headings");
+      const tabPairs = [
+        [tabHeadings, paneHeadings, mode === "headings"],
+        [tabPages, panePages, mode === "pages"],
+        [tabResults, paneResults, mode === "results"],
+      ];
+      for (const [tab, pane, on] of tabPairs) {
+        if (!tab || !pane) continue;
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+        tab.tabIndex = on ? 0 : -1;
+        pane.hidden = !on;
+      }
+      if (mode === "pages") {
+        renderPagesList();
+      } else if (mode === "results") {
         runDocSearch();
         if (focus) document.getElementById("doc-nav-search-input")?.focus?.();
       }
     }
 
     function selectNavTab(tabName) {
-      const next = tabName === "results" ? "results" : "headings";
+      const next = tabName === "results" ? "results" : tabName === "pages" ? "pages" : "headings";
       activeNavTab = next;
       applyNavTab(next, next === "results");
     }
@@ -414,6 +577,7 @@
 
     function resetOutlineState() {
       activeDocHeading = null;
+      collapsedHeadings = new WeakSet();
       activeNavTab = "headings";
       outlineModule = null;
       outlineWordDoc = null;
@@ -437,6 +601,11 @@
     function scheduleDocSearch() {
       const input = document.getElementById("doc-nav-search-input");
       const q = String(input?.value || "").slice(0, MAX_NAV_QUERY_CHARS).trim();
+      const dialogOpen = Boolean(document.getElementById("outline-dialog")?.open);
+      if (q && outlineWordDoc && dialogOpen && activeNavTab !== "results") {
+        activeNavTab = "results";
+        applyNavTab("results", false);
+      }
       if (searchTimer !== null) {
         if (!q) {
           runDocSearch();
@@ -500,21 +669,29 @@
       const editor = document.getElementById("doc-editor");
       const isWordDoc = mod === "DOC" && editor?.dataset?.eoDocFlavor !== "pages";
       const tabs = document.getElementById("doc-nav-tabs");
+      const searchRow = document.getElementById("doc-nav-search-row");
       const title = document.getElementById("outline-dialog-title");
       const dialog = document.getElementById("outline-dialog");
       if (outlineModule !== mod || outlineWordDoc !== isWordDoc) {
         outlineModule = mod;
         outlineWordDoc = isWordDoc;
         activeDocHeading = null;
+        collapsedHeadings = new WeakSet();
         resetDocSearchState();
         activeNavTab = "headings";
       }
       dialog?.classList.toggle("doc-outline", isWordDoc);
       if (tabs) tabs.hidden = !isWordDoc;
+      if (searchRow) searchRow.hidden = !isWordDoc;
       if (title) title.textContent = isWordDoc ? "탐색" : "문서 개요";
       dialog?.setAttribute("aria-label", isWordDoc ? "탐색" : "문서 개요");
       applyNavTab(isWordDoc ? activeNavTab : "headings", false);
-      renderListbox(document, outlineList, buildOutlineItems(mod));
+      renderListbox(
+        document,
+        outlineList,
+        buildOutlineItems(mod, isWordDoc),
+        isWordDoc ? { onToggleCollapse: toggleHeadingCollapse } : undefined,
+      );
     }
 
     return { renderModuleOutline, runDocSearch, selectNavTab, resetOutlineState };
@@ -524,6 +701,7 @@
     createDocNavPane,
     searchDocMatches,
     MAX_NAV_MATCHES,
+    MAX_NAV_PAGES,
     MAX_NAV_QUERY_CHARS,
     MAX_OUTLINE_ITEMS,
   };

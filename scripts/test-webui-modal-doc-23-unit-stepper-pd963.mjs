@@ -44,34 +44,35 @@ test("PD-963 defines one size-token inset per control height and content-kind bo
   assert.equal(tokenPx(tokens, "--control-inset-md"), 12);
   assert.equal(tokenPx(tokens, "--control-inset-lg"), 16);
   assert.equal(tokenPx(tokens, "--control-border-width"), 1);
-  assert.equal(tokenPx(tokens, "--modal-doc-box-width-short"), 59.5);
-  assert.equal(tokenPx(tokens, "--modal-doc-box-width-medium"), 160);
+  assert.equal(tokenPx(tokens, "--modal-doc-box-width-sm"), 88);
+  assert.equal(tokenPx(tokens, "--modal-doc-box-width-md"), 136);
+  assert.equal(tokenPx(tokens, "--modal-doc-box-width-lg"), 200);
   assert.equal(resolveToken(tokens, "--modal-doc-box-width-full"), "100%");
-  for (const name of ["--control-inset-sm", "--control-inset-md", "--control-inset-lg", "--modal-doc-box-width-short", "--modal-doc-box-width-medium", "--modal-doc-box-width-full"]) {
+  for (const name of ["--control-inset-sm", "--control-inset-md", "--control-inset-lg", "--modal-doc-box-width-sm", "--modal-doc-box-width-md", "--modal-doc-box-width-lg", "--modal-doc-box-width-full"]) {
     assert.equal([...TOKENS.matchAll(new RegExp(`${name}\\s*:`, "g"))].length, 1, `${name} defined once`);
   }
   assert.match(TOKENS, /PD-963/);
-  assert.match(TOKENS, /952/);
-  assert.match(TOKENS, /960/);
+  assert.match(TOKENS, /PD-1005/);
   assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
 });
 
 test("PD-963 screen rules use the inset and width tokens with no per-screen padding literal or combo redraw", () => {
-  const blockStart = SHELL.indexOf("/* 모달 전수 매칭 배치 23 1:1 재작업(PD-611, PD-950, PD-963)");
+  const blockStart = SHELL.indexOf("/* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005)");
   const nextBlock = SHELL.indexOf("/* 모달 전수 매칭 배치24(PD-612)", blockStart);
   const blockEnd = nextBlock > blockStart ? nextBlock : SHELL.length;
   assert.ok(blockStart >= 0 && blockEnd > blockStart, "batch 23 screen block exists");
   const block = SHELL.slice(blockStart, blockEnd);
   assert.match(block, /PD-963/);
+  assert.match(block, /PD-1005/);
   assert.match(block, /946/);
   assert.match(block, /952/);
   assert.match(block, /960/);
 
   const swatch = declarations("#doc-page-color-dialog .dialog-color-host .dialog-swatch");
-  assert.equal(swatch.get("width"), "var(--modal-doc-box-width-short)");
+  assert.equal(swatch.get("width"), "var(--modal-doc-box-width-sm)");
   assert.equal(swatch.get("padding"), "0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(swatch.get("box-sizing"), "border-box");
-  const search = declarations("#outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-input");
+  const search = declarations("#outline-dialog.doc-outline #doc-nav-search-input");
   assert.equal(search.get("width"), "var(--modal-doc-box-width-full)");
   assert.equal(search.get("padding"), "0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(search.get("box-sizing"), "border-box");

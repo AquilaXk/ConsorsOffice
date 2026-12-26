@@ -10,6 +10,9 @@ export const KNOWN_VACANT_PD_NUMBERS = new Set([
   295, 497, 578, 580, 583, 584, 585, 587, 588, 598, 600, 603, 604, 605, 606, 610, 675, 678,
   906, 907, 908, 909, 910, 911, 913, 932, 933, 934, 935, 936, 937, 938, 939, 946,
   948, 949, 951, 952, 954, 955, 956, 957, 958, 959, 960, 961, 962,
+  964, 965, 966, 967, 968, 969, 970, 971, 972, 973, 974, 975, 976, 977, 978, 979, 980,
+  981, 982, 983, 984, 985, 986, 987, 988, 989, 990, 991, 992, 993, 994, 995, 996, 997,
+  998, 999, 1000, 1001, 1002, 1003, 1004,
 ]);
 
 // Test-only identifiers that are not policy decision numbers.
@@ -26,11 +29,11 @@ const BINARY_EXTENSIONS = new Set([
   ".exe", ".dmg", ".deb", ".rpm", ".appimage", ".rlib", ".mp4", ".webm",
 ]);
 
-const HEADING_RE = /^## PD-(\d{3})([:.] | — )(.+)$/;
+const HEADING_RE = /^## PD-(\d{3,4})([:.] | — )(.+)$/;
 const LOOSE_HEADING_RE = /^## PD-\d/;
 const DECISION_LABEL_RE =
   /^- \*\*Decision\s*\(\s*(?:`?PD-\d+`?(?:\s*[/,&]\s*`?PD-\d+`?)*)\s*\)\*\*/;
-const PD_REF_RE = /PD-(\d{3})(?!\d)/g;
+const PD_REF_RE = /PD-(\d{3,4})(?!\d)/g;
 
 const pad = (n) => String(n).padStart(3, "0");
 const toPosix = (value) => value.split(path.sep).join("/");
@@ -64,7 +67,7 @@ function collectLegacyIds(lines, start, end) {
     const line = lines[i];
     if (line.startsWith("### ")) {
       inLegacyHeading = true;
-      for (const match of line.matchAll(/PD-(\d{3})\s*~\s*PD-(\d{3})/g)) {
+      for (const match of line.matchAll(/PD-(\d{3,4})\s*~\s*PD-(\d{3,4})/g)) {
         const from = Number(match[1]);
         const to = Number(match[2]);
         for (let n = from; n <= to; n += 1) ids.add(n);

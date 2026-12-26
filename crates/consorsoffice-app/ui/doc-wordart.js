@@ -13,21 +13,14 @@
 
   const GALLERY = "doc-wa-gallery";
   const SAMPLE_TEXT = "여기에 텍스트 입력";
+  const GALLERY_COLS = 5;
   const SIZE_HALF_PT = 80;
   const WIDTH_EMU = 520 * 9525;
   const HEIGHT_EMU = 100 * 9525;
-  // The width of the stage a preview is drawn for (the slide gallery's lengths are fractions of its stage).
-  const PREVIEW_STAGE = { w: 960 * 6 };
+  // Width of the preview stage used with `container-type: inline-size` on the 56px gallery tile.
+  const PREVIEW_STAGE = { w: 72 };
   const QUARTER_POINTS = 4;
   const WA = () => host.__CONSORSOFFICE_SLIDE_WORDART__;
-
-  // The short label of a tile (the reference item label box is 37×17, so the full style name stays in title/aria-label).
-  function shortLabel(style) {
-    if (style.glow) return "네온";
-    if (style.reflection) return "반사";
-    if (style.outline) return "윤곽선";
-    return "그림자";
-  }
 
   // The run format of a style: the text color and fill, the outline, the shadow, the reflection and the glow.
   function runFormat(style) {
@@ -51,17 +44,16 @@
       button.setAttribute("aria-label", style.name);
       const sample = document.createElement("span");
       sample.className = "slide-wa-sample";
-      sample.textContent = "가나다";
+      sample.textContent = "A";
       sample.style.color = "#" + style.fill;
       const css = WA().cssOf(style, PREVIEW_STAGE);
-      if (css.stroke) sample.style.webkitTextStroke = css.stroke;
+      if (css.stroke) {
+        sample.style.webkitTextStroke = css.stroke;
+        sample.style.paintOrder = "stroke fill";
+      }
       if (css.shadow) sample.style.textShadow = css.shadow;
+      if (css.reflect) sample.style.webkitBoxReflect = css.reflect;
       button.appendChild(sample);
-      const label = document.createElement("span");
-      label.className = "slide-wa-label";
-      label.textContent = shortLabel(style);
-      label.setAttribute("aria-hidden", "true");
-      button.appendChild(label);
       grid.appendChild(button);
     });
   }
@@ -89,10 +81,27 @@
     );
   }
 
+  function moveGridFocus(grid, ev) {
+    const tiles = Array.from(grid.querySelectorAll(".slide-wa-style"));
+    const at = tiles.indexOf(ev.target);
+    if (at < 0) return;
+    let next = -1;
+    if (ev.key === "ArrowRight") next = Math.min(tiles.length - 1, at + 1);
+    else if (ev.key === "ArrowLeft") next = Math.max(0, at - 1);
+    else if (ev.key === "ArrowDown") next = Math.min(tiles.length - 1, at + GALLERY_COLS);
+    else if (ev.key === "ArrowUp") next = Math.max(0, at - GALLERY_COLS);
+    else if (ev.key === "Home") next = 0;
+    else if (ev.key === "End") next = tiles.length - 1;
+    else return;
+    ev.preventDefault?.();
+    tiles[next]?.focus?.();
+  }
+
   function install(env0) {
     let env = env0;
     let range = null;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(env0.document);
+    const dialog = env0.document.getElementById(GALLERY);
     env0.document.getElementById("doc-wa-grid")?.addEventListener("click", (ev) => {
       const button = ev.target?.closest?.(".slide-wa-style");
       if (!button) return;
@@ -102,6 +111,15 @@
         if (feedback) feedback.textContent = "WordArt 삽입 완료";
       }
     });
+    env0.document.getElementById("doc-wa-grid")?.addEventListener("keydown", (ev) => {
+      moveGridFocus(ev.currentTarget, ev);
+    });
+    dialog?.querySelectorAll?.("[data-dialog-close]")?.forEach((btn) => {
+      btn.addEventListener("click", () => kit.closeDialog(GALLERY));
+    });
+    dialog?.addEventListener("click", (ev) => {
+      if (ev.target === dialog) kit.closeDialog(GALLERY);
+    });
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("insert-wordart", (e) => {
       env = e;
       const current = e.runs.currentRange();
@@ -110,7 +128,6 @@
       kit.openDialog(GALLERY);
       e.document.getElementById("doc-wa-grid")?.firstElementChild?.focus?.();
     });
-    // The reference gallery is a popup with no footer button; Escape closes it (the slide gallery keeps its footer).
     env0.document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || ev.defaultPrevented) return;
       if (!env0.document.getElementById(GALLERY)?.open) return;
@@ -128,5 +145,5 @@
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.run("insert-wordart", env);
   });
 
-  host.__CONSORSOFFICE_DOC_WORDART__ = { runFormat, insertStyled, SAMPLE_TEXT, shortLabel };
+  host.__CONSORSOFFICE_DOC_WORDART__ = { runFormat, insertStyled, SAMPLE_TEXT };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

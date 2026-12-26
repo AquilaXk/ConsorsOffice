@@ -21,49 +21,50 @@ const change = (h, id, value) => {
 
 test("the three dialogs carry the reference size tokens and dialog rules", () => {
   for (const [token, value] of [
-    ["--modal-wa-dialog-width", "221px"],
-    ["--modal-wa-gallery-height", "133px"],
-    ["--modal-wa-tile-width", "52px"],
-    ["--modal-wa-tile-height", "54px"],
-    ["--modal-wa-label-gap", "5px"],
-    ["--modal-wa-label-width", "37px"],
-    ["--modal-wa-label-height", "17px"],
-    ["--modal-wa-label-font-size", "12px"],
-    ["--modal-wa-label-end-inset", "1px"],
-    ["--modal-wa-preview-size", "32px"],
-    ["--modal-wa-preview-font-size", "10px"],
+    ["--modal-doc-box-width-sm", "88px"],
+    ["--modal-doc-box-width-md", "136px"],
+    ["--modal-doc-box-width-lg", "200px"],
+    ["--modal-doc-box-width-full", "100%"],
+    ["--modal-wa-dialog-width", "328px"],
+    ["--modal-wa-grid-gap", "6px"],
+    ["--modal-wa-tile-width", "56px"],
+    ["--modal-wa-tile-height", "52px"],
+    ["--modal-wa-preview-font-size", "28px"],
     ["--modal-pc-dialog-width", "360px"],
     ["--modal-pc-label-width", "52px"],
     ["--modal-pc-preview-height", "96px"],
-    ["--modal-ol-dialog-width", "480px"],
-    ["--modal-ol-list-height", "272px"],
+    ["--modal-ol-dialog-width", "320px"],
+    ["--modal-ol-list-height", "320px"],
     ["--modal-ol-row-height", "24px"],
     ["--modal-ol-font-size", "13px"],
-    ["--modal-ol-pad-right", "36px"],
-    ["--modal-ol-indent-1", "15px"],
-    ["--modal-ol-indent-2", "28px"],
-    ["--modal-ol-indent-3", "41px"],
-    ["--modal-ol-indent-4", "54px"],
-    ["--modal-ol-indent-5", "67px"],
-    ["--modal-ol-indent-6", "80px"],
+    ["--modal-ol-pad-right", "12px"],
+    ["--modal-ol-disclosure-size", "16px"],
+    ["--modal-ol-disclosure-gap", "4px"],
+    ["--modal-ol-indent-1", "8px"],
+    ["--modal-ol-indent-2", "20px"],
+    ["--modal-ol-indent-3", "32px"],
+    ["--modal-ol-indent-4", "44px"],
+    ["--modal-ol-indent-5", "56px"],
+    ["--modal-ol-indent-6", "68px"],
+    ["--modal-ol-page-thumb-width", "144px"],
+    ["--modal-ol-page-thumb-height", "186px"],
   ]) {
     assert.match(tokens, new RegExp(`${token}:\\s*${value};`), token);
   }
   assert.match(shellCss, /\.tool-dialog \.dialog-row\s*\{[^}]*gap:\s*var\(--label-control-gap\)/);
   assert.match(shellCss, /\.tool-dialog \.dialog-label\s*\{[^}]*text-align:\s*right/);
   assert.match(shellCss, /#doc-wa-gallery\s*\{\s*width:\s*min\(var\(--modal-wa-dialog-width\)/);
-  assert.match(shellCss, /#doc-wa-gallery \.dialog-wrap\s*\{[^}]*height:\s*var\(--modal-wa-gallery-height\)/);
-  assert.match(shellCss, /#doc-wa-gallery #doc-wa-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*var\(--modal-wa-tile-width\)\)[^}]*row-gap:\s*0/);
-  assert.match(shellCss, /#doc-wa-gallery \.slide-wa-label\s*\{[^}]*width:\s*var\(--modal-wa-label-width\)[^}]*height:\s*var\(--modal-wa-label-height\)[^}]*margin-right:\s*var\(--modal-wa-label-end-inset\)/);
+  assert.match(shellCss, /#doc-wa-gallery #doc-wa-grid\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*var\(--modal-wa-tile-width\)\)[^}]*gap:\s*var\(--modal-wa-grid-gap\)/);
   assert.match(shellCss, /#doc-page-color-dialog\s*\{\s*width:\s*min\(var\(--modal-pc-dialog-width\)/);
   assert.match(shellCss, /#doc-page-color-dialog \.dialog-label\s*\{[^}]*width:\s*var\(--modal-pc-label-width\)[^}]*min-width:\s*var\(--modal-pc-label-width\)/);
-  assert.match(shellCss, /#doc-page-color-dialog \.dialog-color-host \.dialog-swatch\s*\{[^}]*grid-template-columns:\s*auto var\(--chevron-slot\)[^}]*gap:\s*0 var\(--picker-text-gap\)[^}]*width:\s*var\(--modal-doc-box-width-short\)[^}]*padding:\s*0 var\(--picker-padding-end\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);
+  assert.match(shellCss, /#doc-page-color-dialog \.dialog-color-host \.dialog-swatch\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) var\(--chevron-slot\)[^}]*gap:\s*0 var\(--picker-text-gap\)[^}]*width:\s*var\(--modal-doc-box-width-sm\)[^}]*padding:\s*0 var\(--picker-padding-end\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);
   assert.match(shellCss, /#doc-page-color-dialog \.dialog-swatch \.eo-chevron\s*\{\s*justify-self:\s*center/);
   assert.match(shellCss, /#outline-dialog\.doc-outline\s*\{\s*width:\s*min\(var\(--modal-ol-dialog-width\)/);
-  assert.match(shellCss, /#outline-dialog\.doc-outline \.dialog-title, #outline-dialog\.doc-outline \.dialog-footer\s*\{\s*display:\s*none/);
+  assert.match(shellCss, /#outline-dialog\.doc-outline \.dialog-footer\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(shellCss, /#outline-dialog\.doc-outline \.dialog-title[^{]*\{[^}]*display:\s*none/);
 });
 
-test("WordArt gallery matches the 221×133 popup: no title/footer chrome, 52×54 tiles with 37×17 labels, Escape closes", async () => {
+test("WordArt gallery renders the 5x3 grid of 15 styles with A previews, close controls and Escape close", async () => {
   const h = await createRunHarness([p("본문")]);
   const text = h.blocks[0].firstChild;
   h.selection.addRange(rangeOf(text, 0, text, 2));
@@ -73,19 +74,14 @@ test("WordArt gallery matches the 221×133 popup: no title/footer chrome, 52×54
   await flushAsyncTurns(4);
   const dialog = byId(h, "doc-wa-gallery");
   assert.equal(dialog.open, true);
-  assert.equal(dialog.getAttribute("aria-label"), "WordArt");
-  assert.equal(dialog.querySelector(".dialog-title"), null);
-  assert.equal(dialog.querySelector(".dialog-footer"), null);
+  assert.equal(byId(h, "doc-wa-gallery-title").textContent, "WordArt");
+  assert.ok(dialog.querySelector(".dialog-title .dialog-close"));
+  assert.equal(dialog.querySelector(".dialog-footer .dialog-btn").textContent.trim(), "취소");
   const tiles = Array.from(byId(h, "doc-wa-grid").querySelectorAll(".slide-wa-style"));
   assert.equal(tiles.length, 15);
   assert.equal(tiles[0].getAttribute("aria-label"), h.host.__CONSORSOFFICE_SLIDE_WORDART__.STYLES[0].name);
-  assert.equal(tiles[0].querySelector(".slide-wa-sample").textContent, "가나다");
-  const label = tiles[0].querySelector(".slide-wa-label");
-  assert.equal(label.textContent, "그림자");
-  assert.equal(h.host.__CONSORSOFFICE_DOC_WORDART__.shortLabel(h.host.__CONSORSOFFICE_SLIDE_WORDART__.STYLES[0]), "그림자");
-  assert.equal(tiles[5].querySelector(".slide-wa-label").textContent, "윤곽선");
-  assert.equal(tiles[12].querySelector(".slide-wa-label").textContent, "네온");
-  assert.equal(label.getAttribute("aria-hidden"), "true");
+  assert.equal(tiles[0].querySelector(".slide-wa-sample").textContent, "A");
+  assert.equal(tiles[0].querySelector(".slide-wa-label"), null);
   assert.equal(tiles[0].dataset.style, "0");
   const esc = new Event("keydown", { bubbles: true });
   Object.defineProperty(esc, "key", { value: "Escape" });
@@ -123,9 +119,9 @@ test("페이지 색 uses 단색·그림 tabs, reference labels and 취소→확�
   assert.equal(byId(h, "doc-pc-picture-row").hidden, false);
   assert.deepEqual(
     Array.from(dialog.querySelectorAll("#doc-pc-pane-picture .dialog-label"), (el) => el.textContent.trim()),
-    ["그림 삽입:", "파일:", "보기:"],
+    ["그림:", "파일:", "예제:"],
   );
-  assert.equal(byId(h, "btn-doc-pc-file").textContent.trim(), "파일…");
+  assert.equal(byId(h, "btn-doc-pc-file").textContent.trim(), "그림 선택…");
 
   const key = new Event("keydown", { bubbles: true });
   Object.defineProperty(key, "key", { value: "ArrowLeft" });

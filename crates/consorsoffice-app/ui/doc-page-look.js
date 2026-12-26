@@ -90,9 +90,11 @@
     let mode = "solid";
     let picked = null;
     const paintChip = (hex) => byId("doc-pc-color-host")?.querySelector(".dialog-swatch-chip")?.style.setProperty("--dialog-swatch", hex ? "#" + hex : "");
+    const syncNoneButton = () => byId("btn-doc-pc-none")?.setAttribute("aria-pressed", String(!chosen));
     const choose = (pickedColor) => {
       chosen = /^#[0-9a-f]{6}$/i.test(pickedColor) ? pickedColor.slice(1).toUpperCase() : "";
       paintChip(chosen);
+      syncNoneButton();
     };
     const setStatus = (text) => {
       const el = byId("doc-pc-status");
@@ -186,6 +188,11 @@
       setMode(next.dataset.pcTab);
       next.focus();
     });
+    byId("btn-doc-pc-none")?.addEventListener("click", () => {
+      choose("");
+      kit.setVal("doc-pc-color", "#ffffff");
+      setStatus("");
+    });
     byId("btn-doc-pc-file")?.addEventListener("click", () => byId("doc-pc-file-input")?.click());
     byId("btn-doc-pc-clear")?.addEventListener("click", () => {
       picked = null;
@@ -226,6 +233,7 @@
       setMode(nextMode);
       kit.setVal("doc-pc-color", chosen ? "#" + chosen.toLowerCase() : "#ffffff");
       paintChip(chosen);
+      syncNoneButton();
       setStatus("");
       kit.openDialog("doc-page-color-dialog");
     };

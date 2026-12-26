@@ -322,7 +322,9 @@ test("PD-999 footer uses 취소→확인 DOM/tab order while preserving default 
       ...extra,
     };
     h.document.dispatchEvent(ev);
-    if (!ev.defaultPrevented && target && target !== h.document) target.dispatchEvent(ev);
+    if (!ev.defaultPrevented && target && target !== h.document) {
+      if (target.dispatchEvent(ev) === false) ev.defaultPrevented = true;
+    }
     return ev;
   };
   cancelBtn.focus();
@@ -340,22 +342,29 @@ test("PD-999 footer uses 취소→확인 DOM/tab order while preserving default 
   fire(byId(h, "doc-col-preset-two"));
   const countInput = byId(h, "doc-col-count");
   countInput.focus();
-  pressKey(countInput, "Enter");
+  const inputEnter = pressKey(countInput, "Enter");
   await flushAsyncTurns(8);
+  assert.equal(inputEnter.defaultPrevented, true, "Enter in input is intercepted and routed to primary 확인");
   assert.equal(dlg.open, false);
   assert.equal(h.editor.style.columnCount, "2");
 
-  // 5. Reopen and press Enter while 취소 is focused: does not submit via 확인.
+  // 5. Reopen: Enter on default-focused 확인 and on 취소 must not be swallowed by shell-chrome,
+  //    Enter on 취소 must not submit via 확인, and Escape closes without applying edits.
   await run(h, "layout-columns");
   assert.equal(h.document.activeElement?.id, "btn-doc-col-ok");
   setVal(h, "doc-col-count", "3");
+  const okEnter = pressKey(okBtn, "Enter");
+  assert.equal(okEnter.defaultPrevented, false, "Enter on 확인 button leaves native button activation intact");
   cancelBtn.focus();
-  pressKey(cancelBtn, "Enter");
+  const cancelEnter = pressKey(cancelBtn, "Enter");
   await flushAsyncTurns(8);
+  assert.equal(cancelEnter.defaultPrevented, false, "Enter on 취소 button leaves native button activation intact");
   assert.equal(h.editor.style.columnCount, "2", "Enter on 취소 button must not invoke primary 확인 handler");
-  await click(h, "btn-doc-col-cancel");
-  assert.equal(dlg.open, false);
-  assert.equal(h.editor.style.columnCount, "2");
+  const escEv = pressKey(cancelBtn, "Escape");
+  await flushAsyncTurns(8);
+  assert.equal(escEv.defaultPrevented, true, "Escape is handled by dialog chrome");
+  assert.equal(dlg.open, false, "Escape closes dialog");
+  assert.equal(h.editor.style.columnCount, "2", "Escape leaves editor unchanged");
 });
 
 test("PD-995 and PD-999 policy entries, parity row, design-system, weights and vacant numbers are registered", () => {

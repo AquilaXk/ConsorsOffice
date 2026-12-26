@@ -39,7 +39,7 @@ const EXPECTED = {
   equal: { title: "같음", lead: "다음 값과 같은 셀의 서식 지정:", row: "a", defaultField: "sheet-cfq-a" },
   text: { title: "텍스트 포함", lead: "다음 텍스트를 포함하는 셀의 서식 지정:", row: "text", defaultField: "sheet-cfq-text" },
   date: { title: "발생 날짜", lead: "다음 발생 날짜를 포함하는 셀의 서식 지정:", row: "period", defaultField: "sheet-cfq-period-select" },
-  dup: { title: "중복값", lead: "다음 값을 포함하는 셀의 서식 지정:", row: "unique", defaultField: "sheet-cfq-dup-select" },
+  dup: { title: "중복 값", lead: "다음 값을 포함하는 셀의 서식 지정:", row: "unique", defaultField: "sheet-cfq-dup-select" },
   top: { title: "상위 10개 항목", lead: "다음 상위 순위에 속하는 셀의 서식 지정:", row: "n", defaultField: "sheet-cfq-n" },
   "top-percent": { title: "상위 10%", lead: "다음 상위 순위에 속하는 셀의 서식 지정:", row: "n", defaultField: "sheet-cfq-n" },
   bottom: { title: "하위 10개 항목", lead: "다음 하위 순위에 속하는 셀의 서식 지정:", row: "n", defaultField: "sheet-cfq-n" },

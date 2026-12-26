@@ -318,7 +318,7 @@ test("the format list of the quick dialogs draws a thin red outline from the eng
   await typeInto("sheet-cfq-a", "3");
   await openFormatList();
   const labels = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#sheet-cfq-dialog .custom-select-option")].map((o) => o.textContent))`));
-  assert.deepEqual(labels.slice(-2), ["빨강 테두리", "사용자 지정 형식…"]);
+  assert.deepEqual(labels.slice(-2), ["빨강 테두리", "사용자 지정 서식…"]);
   // The drop-down is longer than the dialog under it, so the dialog is scrolled to show the whole list.
   await js(`document.querySelector('#sheet-cfq-dialog .custom-select-option[data-value="custom"]').scrollIntoView({ block: "nearest" })`);
   await sleep(100);

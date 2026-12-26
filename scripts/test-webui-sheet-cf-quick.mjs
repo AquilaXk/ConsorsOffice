@@ -462,7 +462,7 @@ test("choosing the red border in a quick dialog shows it on the sheet and accept
   const { rulesUi, rules, doc, pushed } = await pageHarness();
   await rulesUi.runCfAction("quick-greater");
   const options = Array.from(doc.getElementById("sheet-cfq-format-select").querySelectorAll("option"), (o) => o.textContent);
-  assert.deepEqual(options.slice(-2), ["빨강 테두리", "사용자 지정 형식…"]);
+  assert.deepEqual(options.slice(-2), ["빨강 테두리", "사용자 지정 서식…"]);
   field(doc, "sheet-cfq-a", "3");
   field(doc, "sheet-cfq-format-select", "red-border");
   const [rule] = rules.get("Sheet1").cf;

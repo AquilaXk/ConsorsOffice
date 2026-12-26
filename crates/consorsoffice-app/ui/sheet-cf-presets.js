@@ -14,7 +14,8 @@
     { id: "red-text", label: "빨강 텍스트", fg: "#9c0006" },
     { id: "red-border", label: "빨강 테두리", bd: { t: "thin:ff0000", r: "thin:ff0000", b: "thin:ff0000", l: "thin:ff0000" } },
   ];
-  const CUSTOM_FORMAT = { id: "custom", label: "사용자 지정 형식…" };
+  // PD-1081: the reference capture's format list ends with "사용자 지정 서식…" (custom format).
+  const CUSTOM_FORMAT = { id: "custom", label: "사용자 지정 서식…" };
 
   // ---- the quick dialogs: one entry per menu item ---------------------------------------------------------------------
   // `fields` are the inputs of the dialog, `build(values)` the rule body the values make, `check(values)` a message when a value is
@@ -63,7 +64,8 @@
       build: (v) => ({ t: "period", period: String(v.period ?? "") }),
     },
     dup: {
-      title: "중복값",
+      // PD-1081: the reference title is "중복 값" (with the space).
+      title: "중복 값",
       lead: "다음 값을 포함하는 셀의 서식 지정:",
       fields: ["unique"],
       check: () => "",

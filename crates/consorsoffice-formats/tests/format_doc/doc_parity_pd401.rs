@@ -555,6 +555,7 @@ fn def(name: &str) -> RichStyleDef {
         space_before_twips: Some(120),
         space_after_twips: Some(240),
         line_spacing: None,
+        ..RichStyleDef::default()
     }
 }
 

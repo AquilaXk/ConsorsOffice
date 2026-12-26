@@ -9,8 +9,8 @@ use super::*;
 use crate::rich_image_layout::RichImageWrap;
 use crate::rich_word_blocks::{
     normalize_tab_stops, RichBorderLine, RichBorderStyle, RichBoxFormat, RichColumnLook,
-    RichColumnSpec, RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef, RichTabAlign,
-    RichTabLeader, RichTabStop, RichTextBox, RichTextDirection, MAX_BORDER_EIGHTHS,
+    RichColumnSpec, RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef, RichStyleType,
+    RichTabAlign, RichTabLeader, RichTabStop, RichTextBox, RichTextDirection, MAX_BORDER_EIGHTHS,
     MAX_BORDER_SPACE_PT, MAX_COLUMNS, MAX_COLUMN_TWIPS, MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATHS,
     MAX_MATH_BYTES, MAX_MATH_DEPTH, MAX_MATH_NODES, MAX_TAB_STOPS, MAX_TEXT_BOXES,
     MAX_TEXT_BOX_PARAGRAPHS,
@@ -828,18 +828,31 @@ const STYLE_RPR_KEPT: [&str; 11] = [
 ];
 
 impl StyleBuilder {
-    /// A builder for a paragraph style the user made; `None` for any other style.
+    /// A builder for a style the user made (paragraph, character or linked); `None` for any other style.
     pub(super) fn start(attrs: &Attrs<'_>) -> Option<Self> {
         let custom = attr(attrs, "w:customStyle").is_some_and(|v| toggle_on(Some(v.as_ref())));
-        let paragraph = attr(attrs, "w:type").as_deref() == Some("paragraph");
-        (custom && paragraph).then(|| Self {
-            def: RichStyleDef::default(),
-            para: ParaState::default(),
-            fmt: CharFmt::default(),
-            w14_fx_ctx: 0,
-            in_ppr: false,
-            in_rpr: false,
-            lossy: false,
+        let style_type = match attr(attrs, "w:type").as_deref() {
+            None | Some("paragraph") => RichStyleType::Paragraph,
+            Some("character") => RichStyleType::Character,
+            Some("linked") => RichStyleType::Linked,
+            Some(_) => return None,
+        };
+        let template_scope = attr(attrs, "eo:scope").as_deref() == Some("template");
+        custom.then(|| {
+            let mut def = RichStyleDef::default();
+            // In OOXML the style is in the gallery only when `w:qFormat` is present.
+            def.q_format = false;
+            def.style_type = style_type;
+            def.template_scope = template_scope;
+            Self {
+                def,
+                para: ParaState::default(),
+                fmt: CharFmt::default(),
+                w14_fx_ctx: 0,
+                in_ppr: false,
+                in_rpr: false,
+                lossy: false,
+            }
         })
     }
 
@@ -850,6 +863,8 @@ impl StyleBuilder {
                     .map(Cow::into_owned)
                     .unwrap_or_default()
             }
+            "w:qFormat" => self.def.q_format = true,
+            "w:autoRedefine" => self.def.auto_update = true,
             "w:next" | "w:link" => self.lossy = true,
             "w:basedOn" => self.lossy |= attr(attrs, "w:val").as_deref() != Some("Normal"),
             "w:pPr" => self.in_ppr = true,

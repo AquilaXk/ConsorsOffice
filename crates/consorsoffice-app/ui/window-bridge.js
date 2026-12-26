@@ -613,6 +613,7 @@
           module,
           flavor: launch.flavor,
         }).catch(() => false);
+        if (applied !== true && !launch.recover) host.__CONSORSOFFICE_DOC_STYLES__?.applyTemplateStyles?.(document);
         if (applied === true) await afterShown?.();
         return;
       }

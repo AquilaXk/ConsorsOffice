@@ -14,9 +14,9 @@ use consorsoffice_formats::json_out::push_json_string as push_json_str;
 use consorsoffice_formats::rich_word_blocks::{
     checked_omml, is_reserved_style_name, normalize_tab_stops, RichBorderLine, RichBorderStyle,
     RichBoxFormat, RichColumnLook, RichDropCap, RichNarrowColumn, RichParaBorders,
-    RichParagraphWord, RichStyleDef, RichTabAlign, RichTabLeader, RichTabStop, RichTextBox,
-    RichTextDirection, MAX_CUSTOM_STYLES, MAX_MATHS, MAX_TAB_POSITION_TWIPS, MAX_TAB_STOPS,
-    MAX_TEXT_BOXES, MAX_TEXT_BOX_EMU, MAX_TEXT_BOX_PARAGRAPHS,
+    RichParagraphWord, RichStyleDef, RichStyleType, RichTabAlign, RichTabLeader, RichTabStop,
+    RichTextBox, RichTextDirection, MAX_CUSTOM_STYLES, MAX_MATHS, MAX_TAB_POSITION_TWIPS,
+    MAX_TAB_STOPS, MAX_TEXT_BOXES, MAX_TEXT_BOX_EMU, MAX_TEXT_BOX_PARAGRAPHS,
 };
 use consorsoffice_formats::{
     ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichImageWrap, RichParagraph,
@@ -478,13 +478,31 @@ pub(crate) fn parse_doc_styles(
     let mut names: Vec<String> = Vec::with_capacity(items.len());
     for item in items {
         let obj = as_object(item, "styles")?;
-        if let Some(style_type) = opt_str(obj, "styleType")? {
-            if !["paragraph", "character", "linked"].contains(&style_type) {
+        let style_type = match opt_str(obj, "styleType")?.as_deref() {
+            None | Some("paragraph") => RichStyleType::Paragraph,
+            Some("character") => RichStyleType::Character,
+            Some("linked") => RichStyleType::Linked,
+            Some(other) => {
                 return Err(invalid(format!(
-                    "구조화 저장: 알 수 없는 스타일 종류 '{style_type}'"
-                )));
+                    "구조화 저장: 알 수 없는 스타일 종류 '{other}'"
+                )))
             }
-        }
+        };
+        let template_scope = match opt_str(obj, "scope")?.as_deref() {
+            None | Some("document") => false,
+            Some("template") => true,
+            Some(_) => {
+                return Err(invalid(
+                    "구조화 저장: 스타일 적용 범위가 올바르지 않습니다.",
+                ))
+            }
+        };
+        let q_format = match field(obj, "qFormat") {
+            None => true,
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| invalid("구조화 저장: 'qFormat'은 true/false여야 합니다."))?,
+        };
         let based_on = opt_style_ref(obj, "basedOn")?;
         let next_style = opt_style_ref(obj, "nextStyle")?;
         let def = RichStyleDef {
@@ -503,6 +521,10 @@ pub(crate) fn parse_doc_styles(
             space_before_twips: opt_bounded(obj, "spaceBeforeTwips", 0, 8000)?.map(|v| v as u32),
             space_after_twips: opt_bounded(obj, "spaceAfterTwips", 0, 8000)?.map(|v| v as u32),
             line_spacing: parse_line_spacing(obj)?,
+            q_format,
+            auto_update: opt_bool(obj, "autoUpdate")?,
+            template_scope,
+            style_type,
         };
         let name = def.name.clone();
         if based_on.as_deref() == Some(name.as_str()) {
@@ -849,6 +871,18 @@ pub(crate) fn write_doc_blocks(out: &mut String, doc: &RichDocument) {
             }
             if let Some(spacing) = s.line_spacing {
                 write_line_spacing_json(out, spacing);
+            }
+            if s.style_type != RichStyleType::Paragraph {
+                let _ = write!(out, ",\"styleType\":\"{}\"", s.style_type.wire_name());
+            }
+            if !s.q_format {
+                out.push_str(",\"qFormat\":false");
+            }
+            if s.auto_update {
+                out.push_str(",\"autoUpdate\":true");
+            }
+            if s.template_scope {
+                out.push_str(",\"scope\":\"template\"");
             }
             out.push('}');
         }

@@ -38,6 +38,7 @@
     let lastRange = null;
     let pending = null;
     let syncQueued = false;
+    let selfApi = null;
     const lastColor = { ...DEFAULT_COLORS };
     const elCache = new Map();
 
@@ -171,6 +172,8 @@
       const res = exec();
       if (res.changed) {
         onMutated();
+        const root = editor();
+        if (root) host.__CONSORSOFFICE_DOC_STYLES__?.afterDirectFormat?.({ document, editor: root, runs: selfApi });
         if (pre && typeof commitDeferredUndoSnapshot === "function") commitDeferredUndoSnapshot(pre);
       }
       return res;
@@ -269,6 +272,10 @@
         return res;
       };
       const res = options.undo === false ? exec() : withUndo(exec);
+      if (options.undo === false && res.changed) {
+        const liveRoot = editor();
+        if (liveRoot) host.__CONSORSOFFICE_DOC_STYLES__?.afterDirectFormat?.({ document, editor: liveRoot, runs: selfApi });
+      }
       dropPending();
       refocusEditor(root);
       syncToolbar();
@@ -643,7 +650,7 @@
       });
     }
 
-    return {
+    const api = {
       bind, applyPatch, toggle, setSize, bumpSize, setFont, setColor, toggleColor, getState, syncToolbar,
       shiftIndent: para.shiftIndent,
       setBlockIndent: para.setBlockIndent,
@@ -674,6 +681,8 @@
       getLastRange: () => lastRange,
       setLastRange: (r) => { lastRange = r ? plainRange(r) : null; },
     };
+    selfApi = api;
+    return api;
   }
 
   host.__CONSORSOFFICE_DOC_RUNS_UI__ = {

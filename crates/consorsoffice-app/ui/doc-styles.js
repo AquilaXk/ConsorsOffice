@@ -24,6 +24,9 @@
   const MAX_STYLES = 64;
   const MAX_STYLE_CHAIN = 16;
   const styleNameKey = (value) => String(value).replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const TEMPLATE_STYLE_KEY = "eoWordTemplateStyles";
+  let templateMemory = [];
+  let suppressAutoUpdate = false;
   const meta = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
   const feedback = (env, text) => {
     const el = env.document.getElementById("status-command-feedback");
@@ -68,10 +71,71 @@
     else delete root.dataset.eoWordMeta;
   }
 
+  function templateStorage() {
+    try {
+      return host.localStorage || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function readTemplateStyles() {
+    const storage = templateStorage();
+    if (!storage || typeof storage.getItem !== "function") return templateMemory.slice();
+    try {
+      const raw = storage.getItem(TEMPLATE_STYLE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return meta().readWordMeta(JSON.stringify({ styles: parsed })).styles ?? [];
+    } catch {
+      return templateMemory.slice();
+    }
+  }
+
+  function writeTemplateStyles(styles) {
+    const clean = meta().readWordMeta(JSON.stringify({ styles })).styles ?? [];
+    templateMemory = clean;
+    const storage = templateStorage();
+    if (storage && typeof storage.setItem === "function") {
+      try {
+        if (clean.length > 0) storage.setItem(TEMPLATE_STYLE_KEY, JSON.stringify(clean));
+        else storage.removeItem?.(TEMPLATE_STYLE_KEY);
+      } catch {
+        // Storage may be unavailable or full; the in-memory store still covers this window.
+      }
+    }
+    return clean;
+  }
+
+  function syncTemplateStore(style, options = {}) {
+    const current = readTemplateStyles();
+    const rest = current.filter((s) => s.name !== style.name);
+    const next = options.remove || style.scope !== "template" ? rest : [...rest, { ...style, scope: "template" }];
+    writeTemplateStyles(next);
+  }
+
+  function applyTemplateStyles(doc) {
+    const editor = doc?.getElementById?.("doc-editor");
+    if (!editor) return false;
+    const templateStyles = readTemplateStyles();
+    if (templateStyles.length === 0) return false;
+    const settings = meta().readWordMeta(editor.dataset.eoWordMeta);
+    const own = Array.isArray(settings.styles) ? settings.styles : [];
+    const ownNames = new Set(own.map((s) => s.name));
+    const missing = templateStyles.filter((s) => !ownNames.has(s.name));
+    if (missing.length === 0) return false;
+    settings.styles = [...missing, ...own];
+    const packed = meta().packWordMeta(settings);
+    if (packed) editor.dataset.eoWordMeta = packed;
+    else delete editor.dataset.eoWordMeta;
+    return true;
+  }
+
   // Puts the look of `def` on a paragraph and names the style on it.
-  function look(env, block, def) {
+  function look(env, block, def, options = {}) {
     const helper = host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
     const R = host.__CONSORSOFFICE_DOC_RUNS__;
+    const lines = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+    const clear = options.clear === true;
     block.dataset.eoStyle = def.name;
     if (def.align === "distribute") {
       block.style.textAlign = "justify";
@@ -81,24 +145,39 @@
       block.style.textAlign = def.align;
       block.style.textAlignLast = "";
       delete block.dataset.eoAlign;
+    } else if (clear) {
+      block.style.textAlign = "";
+      block.style.textAlignLast = "";
+      delete block.dataset.eoAlign;
     }
     if (def.leftIndentTwips !== undefined) {
       block.style.paddingLeft = Math.round(def.leftIndentTwips / TWIPS_PER_PX) + "px";
       block.dataset.eoLeftTwips = String(def.leftIndentTwips);
+    } else if (clear) {
+      block.style.paddingLeft = "";
+      delete block.dataset.eoLeftTwips;
     }
     if (def.firstLineIndentTwips !== undefined) {
       block.style.textIndent = Math.round(def.firstLineIndentTwips / TWIPS_PER_PX) + "px";
       block.dataset.eoFirstLineTwips = String(def.firstLineIndentTwips);
+    } else if (clear) {
+      block.style.textIndent = "";
+      delete block.dataset.eoFirstLineTwips;
     }
-    const lines = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
     const rule = def.lineSpacingKind ? lines?.fromJson?.(def) : null;
     if (rule) lines.applyToSpec({ style: block.style, data: block.dataset }, rule);
     else if (def.lineSpacingPercent !== undefined) {
       block.style.lineHeight = lines?.multipleCss ? lines.multipleCss(def.lineSpacingPercent / 100) : String(def.lineSpacingPercent / 100);
       block.dataset.eoLineSpacing = String(def.lineSpacingPercent);
+    } else if (clear) {
+      block.style.lineHeight = "";
+      delete block.dataset.eoLineSpacing;
+      lines?.clearSpecial?.(block);
     }
     if (def.spaceBeforeTwips !== undefined) helper?.writeSpacingPt?.(block, "before", def.spaceBeforeTwips / 20);
+    else if (clear) helper?.writeSpacingPt?.(block, "before", 0);
     if (def.spaceAfterTwips !== undefined) helper?.writeSpacingPt?.(block, "after", def.spaceAfterTwips / 20);
+    else if (clear) helper?.writeSpacingPt?.(block, "after", 0);
     const patch = {};
     if (def.font) patch.font = def.font;
     if (def.sizeHalfPt) patch.size = def.sizeHalfPt;
@@ -106,12 +185,160 @@
     if (def.italic) patch.italic = true;
     if (def.underline) patch.underline = true;
     if (def.color) patch.color = "#" + def.color;
+    if (clear) {
+      if (!def.font) patch.font = null;
+      if (!def.sizeHalfPt) patch.size = null;
+      if (!def.bold) patch.bold = null;
+      if (!def.italic) patch.italic = null;
+      if (!def.underline) patch.underline = null;
+      if (!def.color) patch.color = null;
+    }
     if (Object.keys(patch).length > 0 && block.textContent !== "") {
       const range = env.document.createRange();
       range.setStart(block, 0);
       range.setEnd(block, block.childNodes.length);
       R.applyFormat(env.editor, range, patch);
     }
+  }
+
+  function blockLook(env, block) {
+    const R = host.__CONSORSOFFICE_DOC_RUNS__;
+    const helper = host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
+    const lines = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+    const range = env.document.createRange();
+    range.setStart(block, 0);
+    range.setEnd(block, block.childNodes.length);
+    const baseHalfPt = R.cssSizeToHalfPt?.(env.editor.style.fontSize) || R.DEFAULT_HALF_PT;
+    const state = R.queryFormat(env.editor, range, { baseHalfPt });
+    const out = {};
+    if (state && !state.empty) {
+      const font = state.font !== R.MIXED && typeof state.font === "string" && state.font ? state.font : undefined;
+      const explicitSize = Array.from(block.querySelectorAll?.("[data-eo-size]") || []).length > 0;
+      const size = state.size !== R.MIXED && Number.isInteger(state.size) && (explicitSize || state.size !== baseHalfPt) ? state.size : undefined;
+      const bool = (prop) => (typeof state[prop] === "boolean" ? state[prop] : undefined);
+      const color = state.color !== R.MIXED && typeof state.color === "string" && state.color ? state.color : undefined;
+      if (font !== undefined) out.font = font;
+      if (size !== undefined) out.sizeHalfPt = size;
+      const bold = bool("bold");
+      const italic = bool("italic");
+      const underline = bool("underline");
+      if (bold !== undefined) out.bold = bold;
+      if (italic !== undefined) out.italic = italic;
+      if (underline !== undefined) out.underline = underline;
+      if (color !== undefined) out.color = color;
+    }
+    if (block.dataset?.eoAlign === "distribute") out.align = "distribute";
+    else if (["left", "center", "right", "justify"].includes(block.style.textAlign)) out.align = block.style.textAlign;
+    const leftTwips = Number(block.dataset?.eoLeftTwips);
+    if (Number.isFinite(leftTwips) && leftTwips >= 0) out.leftIndentTwips = Math.round(leftTwips);
+    else {
+      const px = Number.parseFloat(block.style.paddingLeft || "");
+      if (Number.isFinite(px) && px !== 0) out.leftIndentTwips = Math.round(px * TWIPS_PER_PX);
+    }
+    const firstTwips = Number(block.dataset?.eoFirstLineTwips);
+    if (Number.isFinite(firstTwips)) out.firstLineIndentTwips = Math.round(firstTwips);
+    else {
+      const px = Number.parseFloat(block.style.textIndent || "");
+      if (Number.isFinite(px) && px !== 0) out.firstLineIndentTwips = Math.round(px * TWIPS_PER_PX);
+    }
+    const before = helper?.readSpacingTwips?.(block, "before") ?? 0;
+    const after = helper?.readSpacingTwips?.(block, "after") ?? 0;
+    if (before > 0) out.spaceBeforeTwips = before;
+    if (after > 0) out.spaceAfterTwips = after;
+    const special = lines?.specialOf?.(block) || null;
+    if (special) {
+      out.lineSpacingKind = special.kind;
+      out.lineSpacingTwips = special.twips;
+    } else {
+      const rawCss = block.style.lineHeight || "";
+      if (rawCss) {
+        const parsed = lines?.parseMultipleCss ? lines.parseMultipleCss(rawCss) : Number.parseFloat(rawCss);
+        if (Number.isFinite(parsed) && parsed > 0) out.lineSpacingPercent = Math.round(parsed * 100);
+      }
+    }
+    return out;
+  }
+
+  function deriveAutoUpdateDef(env, block, raw, eff) {
+    const next = blockLook(env, block);
+    const updated = { ...raw };
+    const setOrRemove = (key, effValue, nextValue) => {
+      if (nextValue === undefined) {
+        if (effValue !== undefined) delete updated[key];
+      } else if (effValue !== nextValue) {
+        updated[key] = nextValue;
+      }
+    };
+    setOrRemove("font", eff.font || undefined, next.font);
+    setOrRemove("sizeHalfPt", eff.sizeHalfPt, next.sizeHalfPt);
+    setOrRemove("color", eff.color || undefined, next.color);
+    setOrRemove("align", eff.align || undefined, next.align);
+    setOrRemove("leftIndentTwips", eff.leftIndentTwips, next.leftIndentTwips);
+    setOrRemove("firstLineIndentTwips", eff.firstLineIndentTwips, next.firstLineIndentTwips);
+    setOrRemove("spaceBeforeTwips", eff.spaceBeforeTwips, next.spaceBeforeTwips);
+    setOrRemove("spaceAfterTwips", eff.spaceAfterTwips, next.spaceAfterTwips);
+    for (const key of ["bold", "italic", "underline"]) {
+      if (typeof next[key] !== "boolean") continue;
+      if (Boolean(eff[key]) === next[key]) continue;
+      if (next[key]) updated[key] = true;
+      else delete updated[key];
+    }
+    const effSpecial = eff.lineSpacingKind ? { kind: eff.lineSpacingKind, twips: eff.lineSpacingTwips } : null;
+    const nextSpecial = next.lineSpacingKind ? { kind: next.lineSpacingKind, twips: next.lineSpacingTwips } : null;
+    if (nextSpecial) {
+      if (!effSpecial || effSpecial.kind !== nextSpecial.kind || effSpecial.twips !== nextSpecial.twips) {
+        updated.lineSpacingKind = nextSpecial.kind;
+        updated.lineSpacingTwips = nextSpecial.twips;
+        delete updated.lineSpacingPercent;
+      }
+    } else if (effSpecial) {
+      delete updated.lineSpacingKind;
+      delete updated.lineSpacingTwips;
+    }
+    if (!nextSpecial) {
+      const effPercent = effSpecial ? undefined : eff.lineSpacingPercent;
+      if (next.lineSpacingPercent === undefined) {
+        if (effPercent !== undefined) delete updated.lineSpacingPercent;
+      } else if (effPercent !== next.lineSpacingPercent) {
+        updated.lineSpacingPercent = next.lineSpacingPercent;
+      }
+    }
+    return meta().readWordMeta(JSON.stringify({ styles: [updated] })).styles?.[0] || raw;
+  }
+
+  function afterDirectFormat(env) {
+    if (suppressAutoUpdate || !env?.editor) return;
+    const root = env.editor;
+    const all = stylesOf(root);
+    if (!all.some((s) => s.autoUpdate === true)) return;
+    const R = host.__CONSORSOFFICE_DOC_RUNS__;
+    const range = env.runs?.currentRange?.() || null;
+    if (!range || !R?.blocksInRange) return;
+    const touched = R.blocksInRange(root, range).filter((b) => /^(P|LI)$/.test(b.tagName) && b.dataset?.eoStyle);
+    if (touched.length === 0) return;
+    const byName = new Map();
+    for (const block of touched) {
+      const name = block.dataset.eoStyle;
+      const raw = all.find((s) => s.name === name);
+      if (!raw || raw.autoUpdate !== true || byName.has(name)) continue;
+      byName.set(name, raw);
+    }
+    if (byName.size === 0) return;
+    let nextAll = all;
+    let changed = false;
+    for (const [name, raw] of byName) {
+      const eff = resolveStyleDef(nextAll, raw);
+      const updated = deriveAutoUpdateDef(env, touched.find((b) => b.dataset.eoStyle === name), raw, eff);
+      const beforeClean = meta().readWordMeta(JSON.stringify({ styles: [raw] })).styles?.[0];
+      if (JSON.stringify(beforeClean) === JSON.stringify(updated)) continue;
+      nextAll = nextAll.map((s) => (s.name === name ? updated : s));
+      changed = true;
+      const nextEff = resolveStyleDef(nextAll, updated);
+      for (const p of root.querySelectorAll("[data-eo-style]")) {
+        if (p.dataset.eoStyle === name) look(env, p, nextEff, { clear: true });
+      }
+    }
+    if (changed) storeStyles(env, nextAll);
   }
 
   function apply(env, name, targets) {
@@ -134,10 +361,15 @@
       return Boolean(res?.changed || res?.mode === "pending");
     }
     if (targets.length === 0) return false;
-    env.runs.withUndo(() => {
-      for (const b of targets) look(env, b, def);
-      return { changed: true };
-    });
+    suppressAutoUpdate = true;
+    try {
+      env.runs.withUndo(() => {
+        for (const b of targets) look(env, b, def);
+        return { changed: true };
+      });
+    } finally {
+      suppressAutoUpdate = false;
+    }
     return true;
   }
 
@@ -572,12 +804,18 @@
     byId("btn-doc-styles-delete")?.addEventListener("click", () => {
       const name = selected();
       if (!stylesOf(env.editor).some((s) => s.name === name)) return kit.note("doc-styles-status", "만든 스타일만 삭제할 수 있습니다");
-      env.runs.withUndo(() => {
-        storeStyles(env, stylesOf(env.editor).filter((s) => s.name !== name));
-        // The paragraphs keep the look they have and no longer name the style.
-        for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === name) delete p.dataset.eoStyle;
-        return { changed: true };
-      });
+      suppressAutoUpdate = true;
+      try {
+        env.runs.withUndo(() => {
+          storeStyles(env, stylesOf(env.editor).filter((s) => s.name !== name));
+          syncTemplateStore({ name }, { remove: true });
+          // The paragraphs keep the look they have and no longer name the style.
+          for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === name) delete p.dataset.eoStyle;
+          return { changed: true };
+        });
+      } finally {
+        suppressAutoUpdate = false;
+      }
       showList();
       host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(document);
       kit.note("doc-styles-status", "");
@@ -600,15 +838,21 @@
           cur = cur.basedOn ? byName.get(cur.basedOn) : null;
         }
       }
-      env.runs.withUndo(() => {
-        storeStyles(env, nextAll);
-        // A changed style puts its new look on the paragraphs that name it.
-        if (editing) {
-          const eff = resolveStyleDef(nextAll, style);
-          for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === style.name) look(env, p, eff);
-        }
-        return { changed: true };
-      });
+      suppressAutoUpdate = true;
+      try {
+        env.runs.withUndo(() => {
+          storeStyles(env, nextAll);
+          syncTemplateStore(style);
+          // A changed style puts its new look on the paragraphs that name it.
+          if (editing) {
+            const eff = resolveStyleDef(nextAll, style);
+            for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === style.name) look(env, p, eff, { clear: true });
+          }
+          return { changed: true };
+        });
+      } finally {
+        suppressAutoUpdate = false;
+      }
       kit.closeDialog("doc-style-edit-dialog");
       showList(style.name);
       host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(document);
@@ -642,5 +886,5 @@
       feedback(env, res.changed ? (level === 0 ? "목차에서 뺐습니다" : "목차 수준 " + level + " 적용 완료") : "이미 " + (level === 0 ? "목차 수준을 적용하지 않은 문단입니다" : "목차 수준 " + level + "입니다"));
     });
   }
-  host.__CONSORSOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, resolveStyleDef, apply, FIELDS };
+  host.__CONSORSOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, resolveStyleDef, apply, FIELDS, afterDirectFormat, applyTemplateStyles, templateStyles: readTemplateStyles };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

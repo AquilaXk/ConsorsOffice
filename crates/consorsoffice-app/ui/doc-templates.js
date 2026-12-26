@@ -143,6 +143,7 @@
     const run = () => {
       const nodes = buildTemplateNodes(doc, tpl);
       editor.replaceChildren(...nodes, ...preserved);
+      host.__CONSORSOFFICE_DOC_STYLES__?.applyTemplateStyles?.(doc);
       return { changed: true };
     };
     if (typeof env?.runs?.withUndo === "function") env.runs.withUndo(run);

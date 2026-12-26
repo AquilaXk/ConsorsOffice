@@ -402,8 +402,39 @@ impl RichTextBox {
     }
 }
 
+/// The namespace of the style attributes the editor keeps beyond ECMA-376 (`eo:scope`).
+pub(crate) const EO_STYLE_NS: &str = "urn:consorsoffice:wordprocessingml:1";
+
+/// The kind of a style of the user (`w:style/@w:type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RichStyleType {
+    #[default]
+    Paragraph,
+    Character,
+    Linked,
+}
+
+impl RichStyleType {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Paragraph => "paragraph",
+            Self::Character => "character",
+            Self::Linked => "linked",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        match name {
+            "paragraph" => Some(Self::Paragraph),
+            "character" => Some(Self::Character),
+            "linked" => Some(Self::Linked),
+            _ => None,
+        }
+    }
+}
+
 /// A style of the user (DOCX `w:style` with `w:customStyle`): a name and the look it gives a paragraph.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RichStyleDef {
     pub name: String,
     pub font: Option<String>,
@@ -418,6 +449,38 @@ pub struct RichStyleDef {
     pub space_before_twips: Option<u32>,
     pub space_after_twips: Option<u32>,
     pub line_spacing: Option<RichLineSpacing>,
+    /// Whether the style is offered in the style gallery (`w:qFormat`; absent means hidden).
+    pub q_format: bool,
+    /// Whether direct formatting updates the style (`w:autoRedefine`).
+    pub auto_update: bool,
+    /// Whether the style belongs to the template and comes into new documents (`eo:scope="template"`).
+    pub template_scope: bool,
+    /// The kind of style (`w:type`).
+    pub style_type: RichStyleType,
+}
+
+impl Default for RichStyleDef {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            font: None,
+            size_half_pt: None,
+            bold: false,
+            italic: false,
+            underline: false,
+            color: None,
+            alignment: None,
+            left_indent_twips: None,
+            first_line_indent_twips: None,
+            space_before_twips: None,
+            space_after_twips: None,
+            line_spacing: None,
+            q_format: true,
+            auto_update: false,
+            template_scope: false,
+            style_type: RichStyleType::Paragraph,
+        }
+    }
 }
 
 impl RichStyleDef {
@@ -537,12 +600,24 @@ pub(crate) fn docx_custom_styles_xml(styles: &[RichStyleDef]) -> String {
     let mut ppr = String::new();
     let mut rpr = String::new();
     for (i, s) in styles.iter().enumerate() {
+        let scope = if s.template_scope {
+            " eo:scope=\"template\""
+        } else {
+            ""
+        };
         let _ = write!(
             xml,
-            "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"EoStyle{}\"><w:name w:val=\"{}\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>",
+            "<w:style w:type=\"{}\" w:customStyle=\"1\" w:styleId=\"EoStyle{}\"{scope}><w:name w:val=\"{}\"/><w:basedOn w:val=\"Normal\"/>",
+            s.style_type.wire_name(),
             i + 1,
             crate::XmlSanitizer::escape(&s.name)
         );
+        if s.auto_update {
+            xml.push_str("<w:autoRedefine/>");
+        }
+        if s.q_format {
+            xml.push_str("<w:qFormat/>");
+        }
         ppr.clear();
         if s.space_before_twips.is_some()
             || s.space_after_twips.is_some()

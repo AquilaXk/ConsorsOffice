@@ -41,7 +41,7 @@ use crate::rich_toc_writers::{
 };
 use crate::rich_word_blocks::{
     docx_borders_xml, docx_custom_style_id, docx_custom_styles_xml, docx_frame_pr_xml,
-    docx_tab_stops_xml, docx_text_box_run, RichColumnLook, RichStyleDef,
+    docx_tab_stops_xml, docx_text_box_run, RichColumnLook, RichStyleDef, EO_STYLE_NS,
 };
 use crate::rich_word_features::RichSectionBreak;
 use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
@@ -64,7 +64,7 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
     let mut xml = format!(
         concat!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
-            "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+            "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:eo=\"{ns}\">",
             "<w:docDefaults><w:rPrDefault><w:rPr>{fonts}",
             "<w:kern w:val=\"2\"/><w:sz w:val=\"{sz}\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"en-US\" w:eastAsia=\"ko-KR\" w:bidi=\"ar-SA\"/></w:rPr></w:rPrDefault>",
             "<w:pPrDefault><w:pPr>{ppr}</w:pPr></w:pPrDefault></w:docDefaults>",
@@ -73,6 +73,7 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
         fonts = docx_default_fonts(defaults),
         sz = defaults.size_half_points,
         ppr = docx_default_paragraph(defaults),
+        ns = EO_STYLE_NS,
     );
     for level in 1..=6u8 {
         let size = heading_half_points(level);

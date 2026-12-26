@@ -291,3 +291,56 @@ fn hostile_column_width_lists_reject_the_save() {
         assert!(save(&bad).is_err(), "{to} must be refused");
     }
 }
+
+#[test]
+fn style_auto_update_scope_type_and_gallery_flags_round_trip_through_docx() {
+    let payload = concat!(
+        "{\"targetFormat\":\"docx\",\"styles\":[",
+        "{\"name\":\"자동 갱신\",\"bold\":true,\"autoUpdate\":true,\"scope\":\"template\",\"styleType\":\"character\"},",
+        "{\"name\":\"숨김 스타일\",\"qFormat\":false},",
+        "{\"name\":\"연결 스타일\",\"styleType\":\"linked\"}",
+        "],\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"본문\"}]}]}"
+    );
+    let bytes = save(payload).unwrap();
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
+        &bytes,
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
+    )
+    .unwrap();
+    let styles = entries
+        .iter()
+        .find(|e| e.path == "word/styles.xml")
+        .map(|e| String::from_utf8(e.data.clone()).unwrap())
+        .unwrap();
+    assert!(
+        styles.contains("xmlns:eo=\"urn:consorsoffice:wordprocessingml:1\""),
+        "{styles}"
+    );
+    assert!(styles.contains("w:type=\"character\""), "{styles}");
+    assert!(styles.contains("w:type=\"linked\""), "{styles}");
+    assert!(styles.contains("w:autoRedefine"), "{styles}");
+    assert!(styles.contains("eo:scope=\"template\""), "{styles}");
+    let block = |name: &str| {
+        let marker = format!("<w:name w:val=\"{name}\"/>");
+        let tail = styles.split(&marker).nth(1).unwrap_or("");
+        tail.split("</w:style>").next().unwrap_or("").to_string()
+    };
+    assert!(!block("숨김 스타일").contains("w:qFormat"), "{styles}");
+    assert!(block("자동 갱신").contains("w:qFormat"), "{styles}");
+    assert!(block("연결 스타일").contains("w:qFormat"), "{styles}");
+
+    let json = reopen(&bytes);
+    assert!(json.contains("\"styleType\":\"character\""), "{json}");
+    assert!(json.contains("\"autoUpdate\":true"), "{json}");
+    assert!(json.contains("\"scope\":\"template\""), "{json}");
+    assert!(json.contains("\"qFormat\":false"), "{json}");
+    assert!(json.contains("\"styleType\":\"linked\""), "{json}");
+
+    for bad in [
+        payload.replace("\"styleType\":\"character\"", "\"styleType\":\"table\""),
+        payload.replace("\"scope\":\"template\"", "\"scope\":\"global\""),
+        payload.replace("\"qFormat\":false", "\"qFormat\":\"no\""),
+    ] {
+        assert!(save(&bad).is_err(), "{bad}");
+    }
+}

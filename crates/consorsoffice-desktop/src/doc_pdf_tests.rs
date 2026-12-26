@@ -498,3 +498,15 @@ fn a_page_color_is_painted_under_every_laid_out_page_only_when_asked() {
     // The laid-out text is still the text of the pages.
     assert_searchable(&painted, "본문");
 }
+
+#[test]
+fn pages_to_pdf_exports_direct_pdf17_via_pgx2_without_hwpx_detour() {
+    let doc = document(0);
+    let pages_bytes =
+        UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None).expect("pages");
+    let pdf = pages_to_pdf(&pages_bytes, Some("보고서")).expect("pages->pdf");
+    assert!(pdf.starts_with(b"%PDF-1.7"), "expected PDF 1.7 header");
+    let pages = page_count(&pdf);
+    assert!(pages >= 1, "expected at least one PDF page");
+    verify_exported_pdf(&pdf, pages, true).expect("valid exported PDF");
+}

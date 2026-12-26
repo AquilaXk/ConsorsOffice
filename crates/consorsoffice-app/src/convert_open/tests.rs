@@ -574,15 +574,27 @@ fn pages_opens_through_the_decode_action_and_is_an_experimental_target() {
     );
     let legacy = consorsoffice_formats::ZipArchiveCodec::pack(&[(
         "index.xml".to_string(),
-        b"<sl:document/>".to_vec(),
+        b"<sl:document xmlns:sfa=\"http://developer.apple.com/namespaces/sfa\" xmlns:sl=\"http://developer.apple.com/namespaces/sl\" xmlns:sf=\"http://developer.apple.com/namespaces/sf\"><sf:text-storage sf:kind=\"body\" sfa:ID=\"SFWPStorage-1\"><sf:text-body><sf:section><sf:layout><sf:p>legacy-09</sf:p></sf:layout></sf:section></sf:text-body></sf:text-storage></sl:document>".to_vec(),
     )])
     .unwrap();
-    let err = ConsorsOfficeIpcRouter::dispatch(
+    let legacy_ok = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "old.pages", &legacy, ""),
     )
-    .unwrap_err();
-    assert!(err.to_string().contains("index.xml"), "{err}");
+    .expect("PD-954 unlocks legacy Pages '09 index.xml decode");
+    assert!(legacy_ok.contains("\"format\":\"pages\""), "{legacy_ok}");
+    assert!(legacy_ok.contains("legacy-09"), "{legacy_ok}");
+
+    let corrupt_legacy = consorsoffice_formats::ZipArchiveCodec::pack(&[(
+        "index.xml".to_string(),
+        b"<not-a-pages-root/>".to_vec(),
+    )])
+    .unwrap();
+    assert!(ConsorsOfficeIpcRouter::dispatch(
+        "convert_document_format",
+        &request(Some("decode"), "bad-old.pages", &corrupt_legacy, ""),
+    )
+    .is_err());
 }
 
 fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {

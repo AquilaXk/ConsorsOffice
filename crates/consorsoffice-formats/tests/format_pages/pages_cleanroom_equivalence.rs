@@ -6,9 +6,10 @@ use crate::pages_fixture;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use consorsoffice_formats::pages_package::load_package;
-use consorsoffice_formats::pages_proto::{read_reference, Message};
+use consorsoffice_formats::pages_engine::{
+    decode_reference, inspect_iwa_stream, inspect_pages_package as load_package, ArchiveObject,
+    RawMessage,
+};
 use consorsoffice_formats::{
     pages_write_loss, CellFill, CellMerge, ChartKind, ChartLegendPos, ConsorsOfficeError,
     DecodedContent, DocumentFormat, IeeeCrc32, PagesWriteLoss, RichAlignment, RichBinding,
@@ -95,37 +96,35 @@ fn local_zip_entries(zip: &[u8]) -> Vec<(String, u16)> {
     out
 }
 
-fn unpack_all_records(bytes: &[u8]) -> Vec<IwaRecord> {
+fn unpack_all_records(bytes: &[u8]) -> Vec<ArchiveObject> {
     let mut out = Vec::new();
     for entry in ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default()).expect("unpack") {
         if entry.path.starts_with("Index/") && entry.path.ends_with(".iwa") {
-            let mut budget = usize::MAX;
-            let stream = decompress_iwa(&entry.data, &mut budget).expect("decompress iwa");
-            out.extend(split_records(&stream).expect("split records"));
+            out.extend(inspect_iwa_stream(&entry.data).expect("decode iwa"));
         }
     }
     out
 }
 
-fn assert_fields_non_decreasing(payload: &[u8], type_id: u32, id: u64) {
-    let msg = Message::parse(payload).unwrap_or_else(|e| panic!("parse {id} ({type_id}): {e:?}"));
-    let nums: Vec<u32> = msg.fields.iter().map(|f| f.number).collect();
+fn assert_fields_non_decreasing(msg: &RawMessage, type_id: u32, id: u64) {
+    let nums: Vec<u32> = msg.fields.iter().map(|f| f.field_number).collect();
     assert!(
         nums.windows(2).all(|w| w[0] <= w[1]),
         "object {id} ({type_id}) out of order: {nums:?}"
     );
 }
 
-fn field_set(msg: &Message<'_>) -> BTreeSet<u32> {
-    msg.fields.iter().map(|f| f.number).collect()
+fn field_set(msg: &RawMessage) -> BTreeSet<u32> {
+    msg.fields.iter().map(|f| f.field_number).collect()
 }
 
-fn union_sub_fields(records: &[&IwaRecord], sub_field: u32) -> BTreeSet<u32> {
+fn union_sub_fields(records: &[&ArchiveObject], sub_field: u32) -> BTreeSet<u32> {
     let mut out = BTreeSet::new();
     for rec in records {
-        let msg = Message::parse(&rec.payloads[0]).expect("parse");
-        if let Some(sub) = msg.sub(sub_field).expect("sub") {
-            out.extend(sub.fields.iter().map(|f| f.number));
+        if let Some(msg) = rec.primary_message() {
+            if let Some(sub) = msg.get_submessage(sub_field, 1).expect("sub") {
+                out.extend(sub.fields.iter().map(|f| f.field_number));
+            }
         }
     }
     out
@@ -221,14 +220,14 @@ fn real_five_pages_fixtures_roundtrip_preserve_structure_and_wire_invariants() {
         );
         let pkg = load_package(&written).expect("load package");
         assert!(
-            pkg.objects.objects.values().any(|o| o.type_id == 11006),
+            pkg.objects.iter().any(|o| o.primary_type() == Some(11006)),
             "{name}: missing 11006"
         );
         let recs = unpack_all_records(&written);
         assert!(!recs.is_empty(), "{name}: empty IWA records");
         for rec in &recs {
-            for (mi, payload) in rec.info.messages.iter().zip(&rec.payloads) {
-                assert_fields_non_decreasing(payload, mi.type_id, rec.info.identifier);
+            for (mi, msg) in &rec.messages {
+                assert_fields_non_decreasing(msg, mi.message_type, rec.id.0);
             }
         }
 
@@ -541,22 +540,21 @@ fn writer_emits_exact_wire_type_ids_and_field_numbers_for_full_feature_document(
     assert_eq!(pkg.data_files.len(), 2, "deduplicated PNG + JPEG");
 
     let recs = unpack_all_records(&bytes);
-    let mut by_type: BTreeMap<u32, Vec<&IwaRecord>> = BTreeMap::new();
+    let mut by_type: BTreeMap<u32, Vec<&ArchiveObject>> = BTreeMap::new();
     for rec in &recs {
-        for (mi, payload) in rec.info.messages.iter().zip(&rec.payloads) {
-            assert_fields_non_decreasing(payload, mi.type_id, rec.info.identifier);
+        for (mi, msg) in &rec.messages {
+            assert_fields_non_decreasing(msg, mi.message_type, rec.id.0);
         }
-        by_type
-            .entry(rec.info.messages[0].type_id)
-            .or_default()
-            .push(rec);
+        if let Some(ty) = rec.primary_type() {
+            by_type.entry(ty).or_default().push(rec);
+        }
     }
-    let first_msg = |ty_id: u32| {
-        let rec: &IwaRecord = by_type
+    let first_msg = |ty_id: u32| -> &RawMessage {
+        let rec: &ArchiveObject = by_type
             .get(&ty_id)
             .and_then(|v| v.first())
             .unwrap_or_else(|| panic!("missing type {ty_id}"));
-        Message::parse(&rec.payloads[0]).expect("parse payload")
+        rec.primary_message().expect("primary message")
     };
 
     for (ty_id, required) in [
@@ -584,23 +582,22 @@ fn writer_emits_exact_wire_type_ids_and_field_numbers_for_full_feature_document(
         (11006, &[1, 2, 3, 4, 5, 7, 8]),
         (11011, &[1]),
     ] {
-        assert_has_fields(&ty_id.to_string(), &field_set(&first_msg(ty_id)), required);
+        assert_has_fields(&ty_id.to_string(), &field_set(first_msg(ty_id)), required);
     }
     assert_eq!(by_type[&3005].len(), 3, "3 inline images");
     let num_kinds: BTreeSet<u64> = by_type[&2043]
         .iter()
-        .filter_map(|r| Message::parse(&r.payloads[0]).ok()?.varint(2))
+        .filter_map(|r| r.primary_message()?.get_varint(2))
         .collect();
     assert_eq!(num_kinds, BTreeSet::from([0, 1]), "2043 page number/count");
 
-    let body_id = read_reference(first_msg(10000).bytes(4).expect("body ref")).expect("id");
-    let body_rec = recs
-        .iter()
-        .find(|r| r.info.identifier == body_id)
-        .expect("body");
+    let body_id = decode_reference(first_msg(10000).get_bytes(4).expect("body ref"))
+        .expect("id")
+        .0;
+    let body_rec = recs.iter().find(|r| r.id.0 == body_id).expect("body");
     assert_has_fields(
         "2001 body",
-        &field_set(&Message::parse(&body_rec.payloads[0]).expect("body")),
+        &field_set(body_rec.primary_message().expect("body")),
         &[1, 3, 5, 6, 7, 8, 9, 11, 12, 16, 17, 23],
     );
     assert_has_fields(
@@ -616,58 +613,72 @@ fn writer_emits_exact_wire_type_ids_and_field_numbers_for_full_feature_document(
     let ls_modes: BTreeSet<u64> = by_type[&2022]
         .iter()
         .filter_map(|r| {
-            let m = Message::parse(&r.payloads[0]).ok()?;
-            let ls = m.sub(12).ok().flatten()?.sub(13).ok().flatten()?;
-            Some(ls.varint(1).unwrap_or(0))
+            let m = r.primary_message()?;
+            let ls = m
+                .get_submessage(12, 1)
+                .ok()
+                .flatten()?
+                .get_submessage(13, 1)
+                .ok()
+                .flatten()?;
+            Some(ls.get_varint(1).unwrap_or(0))
         })
         .collect();
     assert_eq!(ls_modes, BTreeSet::from([0, 1, 2]), "line spacing modes");
     assert!(by_type[&2023].iter().any(|r| {
-        let s = field_set(&Message::parse(&r.payloads[0]).expect("2023"));
+        let s = field_set(r.primary_message().expect("2023"));
         s.contains(&11) && s.contains(&15)
     }));
     assert!(by_type[&2024]
         .iter()
-        .any(|r| field_set(&Message::parse(&r.payloads[0]).expect("2024")).contains(&11)));
+        .any(|r| field_set(r.primary_message().expect("2024")).contains(&11)));
     assert!(by_type[&6004].iter().any(|r| {
-        let s = field_set(&Message::parse(&r.payloads[0]).expect("6004"));
+        let s = field_set(r.primary_message().expect("6004"));
         s.contains(&10) && s.contains(&11)
     }));
-    let chart_ext = first_msg(5021).sub(10000).expect("ext").expect("some");
+    let chart_ext = first_msg(5021)
+        .get_submessage(10000, 1)
+        .expect("ext")
+        .expect("some");
     assert_has_fields("5021.10000", &field_set(&chart_ext), &[1, 7]);
 
     // Weak references must never appear in MessageInfo.object_references (field 5).
-    let stylesheet_id = by_type[&401][0].info.identifier;
+    let stylesheet_id = by_type[&401][0].id.0;
     let variation_ids: BTreeSet<u64> = [2021u32, 2022, 2023, 2024, 6004]
         .into_iter()
         .flat_map(|t| by_type[&t].iter().copied())
         .filter(|r| {
-            Message::parse(&r.payloads[0])
-                .ok()
-                .and_then(|m| m.sub(1).ok().flatten())
-                .and_then(|h| h.varint(4))
+            r.primary_message()
+                .and_then(|m| m.get_submessage(1, 1).ok().flatten())
+                .and_then(|h| h.get_varint(4))
                 == Some(1)
         })
-        .map(|r| r.info.identifier)
+        .map(|r| r.id.0)
         .collect();
     assert!(!variation_ids.is_empty());
-    let ss_refs = &by_type[&401][0].info.messages[0].object_references;
+    let ss_refs: Vec<u64> = by_type[&401][0].messages[0]
+        .0
+        .object_references
+        .iter()
+        .map(|o| o.0)
+        .collect();
     assert!(variation_ids.iter().all(|vid| !ss_refs.contains(vid)));
     for weak_ty in [2001u32, 2021, 2022, 2023, 2024, 2025, 3016, 6004, 10001] {
         let group = &by_type[&weak_ty];
         assert!(!group.is_empty(), "missing type {weak_ty}");
         for rec in group {
-            let refs = &rec.info.messages[0].object_references;
+            let refs = &rec.messages[0].0.object_references;
             assert!(
-                !refs.contains(&stylesheet_id),
+                !refs.iter().any(|o| o.0 == stylesheet_id),
                 "type {weak_ty} owns stylesheet"
             );
             if weak_ty == 2024 {
-                assert!(!refs.contains(&1), "2024 owns root 1");
+                assert!(!refs.iter().any(|o| o.0 == 1), "2024 owns root 1");
             }
         }
     }
-    assert!(by_type[&11006][0].info.messages[0]
+    assert!(by_type[&11006][0].messages[0]
+        .0
         .object_references
         .is_empty());
 }
@@ -734,16 +745,31 @@ fn synthetic_cross_family_numbers_and_keynote_iwa_wire_layer_and_fail_closed() {
     assert_eq!(
         (
             npkg.iwa_files,
-            npkg.objects.get(1).expect("root").type_id,
-            npkg.objects.get(2).expect("meta").type_id
+            npkg.object(1).expect("root").primary_type(),
+            npkg.object(2).expect("meta").primary_type()
         ),
-        (2, 1, 11006)
+        (2, Some(1), Some(11006))
     );
-    let m6001 = Message::parse(&npkg.objects.get(tbl_model).expect("6001").payload).expect("parse");
-    assert_eq!((m6001.varint(6), m6001.varint(7)), (Some(2), Some(3)));
-    let m5021 = Message::parse(&npkg.objects.get(chart_id).expect("5021").payload).expect("parse");
+    let m6001 = npkg
+        .object(tbl_model)
+        .expect("6001")
+        .primary_message()
+        .expect("msg");
     assert_eq!(
-        m5021.sub(10000).expect("ext").expect("some").varint(1),
+        (m6001.get_varint(6), m6001.get_varint(7)),
+        (Some(2), Some(3))
+    );
+    let m5021 = npkg
+        .object(chart_id)
+        .expect("5021")
+        .primary_message()
+        .expect("msg");
+    assert_eq!(
+        m5021
+            .get_submessage(10000, 1)
+            .expect("ext")
+            .expect("some")
+            .get_varint(1),
         Some(1)
     );
     assert!(matches!(
@@ -798,10 +824,25 @@ fn synthetic_cross_family_numbers_and_keynote_iwa_wire_layer_and_fail_closed() {
         ),
         (2, true)
     );
-    let m2001 = Message::parse(&kpkg.objects.get(slide_st).expect("2001").payload).expect("p");
-    assert_eq!(m2001.text(3).expect("t"), "Slide Title");
-    let m3005 = Message::parse(&kpkg.objects.get(slide_img).expect("3005").payload).expect("p");
-    assert_eq!(m3005.sub(11).expect("d").expect("s").varint(1), Some(50));
+    let m2001 = kpkg
+        .object(slide_st)
+        .expect("2001")
+        .primary_message()
+        .expect("p");
+    assert_eq!(m2001.get_str(3).expect("t"), Some("Slide Title"));
+    let m3005 = kpkg
+        .object(slide_img)
+        .expect("3005")
+        .primary_message()
+        .expect("p");
+    assert_eq!(
+        m3005
+            .get_submessage(11, 1)
+            .expect("d")
+            .expect("s")
+            .get_varint(1),
+        Some(50)
+    );
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&keynote_pkg, Some("deck.pages")),
         Err(ConsorsOfficeError::CorruptedContainer(_))

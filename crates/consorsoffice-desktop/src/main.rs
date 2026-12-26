@@ -181,6 +181,8 @@ async fn ipc_dispatch(
         let draw = |hwpx: &[u8], options: &PdfWriteOptions| {
             doc_pdf::hwpx_to_pdf(hwpx, options, &pdf_fonts::shared_font_db(&font_dirs))
         };
+        let draw_pages_pdf =
+            |pages_bytes: &[u8], title: Option<&str>| doc_pdf::pages_to_pdf(pages_bytes, title);
         let save_hwp = |hwpx: &[u8]| doc_hwp::hwpx_to_hwp(hwpx);
         let draw_thumb = |hwpx: &[u8]| {
             save_thumbnail::render_hwpx_first_page_png(
@@ -195,6 +197,7 @@ async fn ipc_dispatch(
         };
         let writers = ShellWriters {
             pdf: Some(&draw),
+            pages_pdf: Some(&draw_pages_pdf),
             hwp: Some(&save_hwp),
             thumbnail: Some(&draw_thumb),
             llm: Some(&copilot_http::complete),

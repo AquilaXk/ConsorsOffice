@@ -4,10 +4,9 @@
 #[allow(dead_code, reason = "shared fixture also exports JPEG helper")]
 use crate::image_fixture;
 
-use consorsoffice_formats::pages_iwa::{
-    decompress_iwa, snappy_decompress, split_records, IwaRecord,
+use consorsoffice_formats::pages_engine::{
+    decompress_snappy_block, inspect_iwa_stream, ArchiveObject, FieldValue, RawMessage,
 };
-use consorsoffice_formats::pages_proto::{Message, WireValue};
 use consorsoffice_formats::{
     pages_write_loss, ConsorsOfficeError, DecodedContent, DocumentFormat, PagesWriteLoss,
     RichAlignment, RichBinding, RichBindingKind, RichBlock, RichColumns, RichDocument, RichField,
@@ -194,23 +193,21 @@ fn entry(bytes: &[u8], path: &str) -> Vec<u8> {
         .data
 }
 
-fn records(bytes: &[u8]) -> Vec<IwaRecord> {
+fn records(bytes: &[u8]) -> Vec<ArchiveObject> {
     let mut all = Vec::new();
     for e in ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default()).unwrap() {
         if e.path.starts_with("Index/") && e.path.ends_with(".iwa") {
-            let mut budget = usize::MAX;
-            let stream = decompress_iwa(&e.data, &mut budget).unwrap();
-            all.extend(split_records(&stream).unwrap());
+            all.extend(inspect_iwa_stream(&e.data).unwrap());
         }
     }
     all
 }
 
-fn payload_of(records: &[IwaRecord], type_id: u32) -> Vec<(u64, &[u8])> {
+fn payload_of(records: &[ArchiveObject], type_id: u32) -> Vec<(u64, &RawMessage)> {
     records
         .iter()
-        .filter(|r| r.info.messages[0].type_id == type_id)
-        .map(|r| (r.info.identifier, r.payloads[0].as_slice()))
+        .filter(|r| r.primary_type() == Some(type_id))
+        .filter_map(|r| Some((r.id.0, r.primary_message()?)))
         .collect()
 }
 
@@ -251,7 +248,7 @@ fn snappy_blocks_stay_within_64_kib_and_a_long_document_needs_several() {
         let len = usize::from(iwa[at + 1])
             | usize::from(iwa[at + 2]) << 8
             | usize::from(iwa[at + 3]) << 16;
-        let block = snappy_decompress(&iwa[at + 4..at + 4 + len], MAX_BLOCK).unwrap();
+        let block = decompress_snappy_block(&iwa[at + 4..at + 4 + len], MAX_BLOCK).unwrap();
         assert!(block.len() <= MAX_BLOCK);
         total += block.len();
         blocks += 1;
@@ -268,15 +265,17 @@ fn snappy_blocks_stay_within_64_kib_and_a_long_document_needs_several() {
 /// Field numbers of a message in wire order, and whether every nested message that is plainly a
 /// message (it holds control bytes, so it is no text) is in order too.
 fn fields_ascending(payload: &[u8]) -> bool {
-    let Ok(message) = Message::parse(payload) else {
+    let Ok(message) = RawMessage::decode(payload) else {
         return true;
     };
-    let numbers: Vec<u32> = message.fields.iter().map(|f| f.number).collect();
+    let numbers: Vec<u32> = message.fields.iter().map(|f| f.field_number).collect();
     if numbers.windows(2).any(|w| w[0] > w[1]) {
         return false;
     }
-    message.fields.iter().all(|f| match f.value {
-        WireValue::Bytes(inner) if inner.iter().any(|b| *b < 0x20) => fields_ascending(inner),
+    message.fields.iter().all(|f| match &f.value {
+        FieldValue::LengthDelimited(inner) if inner.iter().any(|b| *b < 0x20) => {
+            fields_ascending(inner)
+        }
         _ => true,
     })
 }
@@ -287,23 +286,25 @@ fn protobuf_fields_are_written_in_ascending_order() {
     let all = records(&bytes);
     assert!(all.len() > 40, "{} objects", all.len());
     for record in &all {
-        for payload in &record.payloads {
+        for (mi, msg) in &record.messages {
             assert!(
-                fields_ascending(payload),
+                fields_ascending(&msg.encode()),
                 "object {} (type {}) has out-of-order fields",
-                record.info.identifier,
-                record.info.messages[0].type_id
+                record.id.0,
+                mi.message_type
             );
         }
     }
 }
 
-fn reference_ids(message: &Message, table: u32) -> BTreeSet<u64> {
+fn reference_ids(message: &RawMessage, table: u32) -> BTreeSet<u64> {
     let mut ids = BTreeSet::new();
-    if let Some(t) = message.sub(table).unwrap() {
-        for entry in t.subs(1).unwrap() {
-            if let Some(object) = entry.sub(2).unwrap() {
-                ids.insert(object.varint(1).unwrap());
+    if let Some(t) = message.get_submessage(table, 1).unwrap() {
+        for entry_raw in t.get_all_bytes(1) {
+            if let Ok(entry) = RawMessage::decode(entry_raw) {
+                if let Some(object) = entry.get_submessage(2, 1).unwrap() {
+                    ids.insert(object.get_varint(1).unwrap());
+                }
             }
         }
     }
@@ -313,29 +314,30 @@ fn reference_ids(message: &Message, table: u32) -> BTreeSet<u64> {
 #[test]
 fn message_info_lists_the_strong_references_of_each_object() {
     let all = records(&write(&formatted_document()));
-    let known: BTreeSet<u64> = all.iter().map(|r| r.info.identifier).collect();
+    let known: BTreeSet<u64> = all.iter().map(|r| r.id.0).collect();
     for record in &all {
-        for id in &record.info.messages[0].object_references {
+        for id in &record.messages[0].0.object_references {
             assert!(
-                known.contains(id),
-                "object {} lists unknown {id}",
-                record.info.identifier
+                known.contains(&id.0),
+                "object {} lists unknown {}",
+                record.id.0,
+                id.0
             );
         }
     }
     let by_type = |t| payload_of(&all, t);
     let (stylesheet_id, _) = by_type(401)[0];
     let (body_id, body) = by_type(2001)[0];
-    let body_info = all.iter().find(|r| r.info.identifier == body_id).unwrap();
-    let listed: BTreeSet<u64> = body_info.info.messages[0]
+    let body_info = all.iter().find(|r| r.id.0 == body_id).unwrap();
+    let listed: BTreeSet<u64> = body_info.messages[0]
+        .0
         .object_references
         .iter()
-        .copied()
+        .map(|o| o.0)
         .collect();
-    let message = Message::parse(body).unwrap();
     let mut owned = BTreeSet::new();
     for table in [5, 7, 8, 12] {
-        owned.extend(reference_ids(&message, table));
+        owned.extend(reference_ids(body, table));
     }
     assert!(owned.len() >= 6, "{owned:?}");
     assert_eq!(
@@ -346,82 +348,90 @@ fn message_info_lists_the_strong_references_of_each_object() {
     let (_, root) = by_type(10000)[0];
     let root_info = all
         .iter()
-        .find(|r| r.info.messages[0].type_id == 10000)
+        .find(|r| r.primary_type() == Some(10000))
         .unwrap();
     assert!(
-        root_info.info.messages[0]
+        root_info.messages[0]
+            .0
             .object_references
-            .contains(&body_id),
+            .iter()
+            .any(|o| o.0 == body_id),
         "{root:?}"
     );
 }
 
-fn package_metadata(bytes: &[u8]) -> Vec<u8> {
+fn package_metadata(bytes: &[u8]) -> RawMessage {
     let all = records(bytes);
-    payload_of(&all, 11006)[0].1.to_vec()
+    payload_of(&all, 11006)[0].1.clone()
 }
 
 #[test]
 fn package_metadata_names_every_component_and_declares_roots_in_the_short_form() {
     let bytes = write(&formatted_document());
     let all = records(&bytes);
-    let raw = package_metadata(&bytes);
-    let meta = Message::parse(&raw).unwrap();
+    let meta = package_metadata(&bytes);
     for field in [5, 7, 8] {
         assert!(
-            meta.bytes(field).is_some() || meta.varint(field).is_some(),
+            meta.get_bytes(field).is_some() || meta.get_varint(field).is_some(),
             "field {field}"
         );
     }
-    let highest = meta.varint(1).unwrap();
+    let highest = meta.get_varint(1).unwrap();
     assert!(
-        all.iter()
-            .all(|r| r.info.identifier <= highest || r.info.identifier == 2),
+        all.iter().all(|r| r.id.0 <= highest || r.id.0 == 2),
         "new identifiers must start above field 1"
     );
     let max_object = all
         .iter()
-        .map(|r| r.info.identifier)
+        .map(|r| r.id.0)
         .filter(|id| *id != 71)
         .max()
         .unwrap();
     assert!(highest >= max_object);
 
-    let components = meta.subs(3).unwrap();
+    let components: Vec<RawMessage> = meta
+        .get_all_bytes(3)
+        .into_iter()
+        .map(|b| RawMessage::decode(b).unwrap())
+        .collect();
     assert_eq!(components.len(), 3);
     let mut stylesheet = 0;
     for c in &components {
         for field in [1, 10, 12] {
-            assert!(c.varint(field).is_some(), "component field {field}");
+            assert!(c.get_varint(field).is_some(), "component field {field}");
         }
-        assert!(c.string(2).unwrap().is_some());
-        if c.string(2).unwrap().as_deref() == Some("DocumentStylesheet") {
-            stylesheet = c.varint(1).unwrap();
+        assert!(c.get_str(2).unwrap().is_some());
+        if c.get_str(2).unwrap() == Some("DocumentStylesheet") {
+            stylesheet = c.get_varint(1).unwrap();
         }
     }
     assert_ne!(stylesheet, 0);
     let document = components
         .iter()
-        .find(|c| c.string(2).unwrap().as_deref() == Some("Document"))
+        .find(|c| c.get_str(2).unwrap() == Some("Document"))
         .unwrap();
-    let declared = document.subs(6).unwrap();
+    let declared: Vec<RawMessage> = document
+        .get_all_bytes(6)
+        .into_iter()
+        .map(|b| RawMessage::decode(b).unwrap())
+        .collect();
     let root_form = declared
         .iter()
-        .find(|d| d.varint(1) == Some(stylesheet) && d.varint(2).is_none());
+        .find(|d| d.get_varint(1) == Some(stylesheet) && d.get_varint(2).is_none());
     assert!(
         root_form.is_some(),
         "the stylesheet root is declared as `{{component}}`"
     );
     assert!(declared
         .iter()
-        .any(|d| d.varint(1) == Some(stylesheet) && d.varint(2).is_some()));
+        .any(|d| d.get_varint(1) == Some(stylesheet) && d.get_varint(2).is_some()));
     for d in &declared {
         assert_ne!(
-            d.varint(2),
+            d.get_varint(2),
             Some(stylesheet),
             "a root is never declared the long way"
         );
-        assert!(d.varint(1) != Some(1) && d.varint(1) != Some(71));
+        assert!(d.get_varint(1) != Some(1) && d.get_varint(1) != Some(71));
     }
 }
 
@@ -431,32 +441,31 @@ fn colors_carry_every_field_and_variations_carry_no_name() {
     let mut colors = 0;
     let mut variations = 0;
     for ty in [2021u32, 2022, 2024] {
-        for (id, payload) in payload_of(&all, ty) {
-            let message = Message::parse(payload).unwrap();
-            let header = message.sub(1).unwrap().unwrap();
-            if header.varint(4) == Some(1) {
+        for (id, message) in payload_of(&all, ty) {
+            let header = message.get_submessage(1, 1).unwrap().unwrap();
+            if header.get_varint(4) == Some(1) {
                 variations += 1;
                 assert!(
-                    header.string(1).unwrap().is_none() && header.string(2).unwrap().is_none(),
+                    header.get_str(1).unwrap().is_none() && header.get_str(2).unwrap().is_none(),
                     "variation {id} is named"
                 );
                 assert!(
-                    header.sub(3).unwrap().is_some(),
+                    header.get_submessage(3, 1).unwrap().is_some(),
                     "variation {id} has no parent"
                 );
             } else {
                 assert!(
-                    header.string(1).unwrap().is_some() && header.string(2).unwrap().is_some(),
+                    header.get_str(1).unwrap().is_some() && header.get_str(2).unwrap().is_some(),
                     "style {id} is unnamed"
                 );
             }
             // A column style's field 11.7 is a reference, not a colour.
-            if let (true, Some(bag)) = (ty != 2024, message.sub(11).unwrap()) {
-                if let Some(color) = bag.sub(7).unwrap() {
+            if let (true, Some(bag)) = (ty != 2024, message.get_submessage(11, 1).unwrap()) {
+                if let Some(color) = bag.get_submessage(7, 1).unwrap() {
                     colors += 1;
                     for field in [1, 3, 4, 5, 6, 12] {
                         assert!(
-                            color.fields.iter().any(|f| f.number == field),
+                            color.fields.iter().any(|f| f.field_number == field),
                             "color of {id} lacks field {field}"
                         );
                     }
@@ -732,21 +741,22 @@ fn extended_qa_sample_writes_every_feature_and_roundtrips_through_our_reader() {
             "{label} ({type_id}) count {found} < {minimum}"
         );
     }
-    let known: BTreeSet<u64> = all.iter().map(|r| r.info.identifier).collect();
+    let known: BTreeSet<u64> = all.iter().map(|r| r.id.0).collect();
     for record in &all {
-        for id in &record.info.messages[0].object_references {
+        for id in &record.messages[0].0.object_references {
             assert!(
-                known.contains(id),
-                "object {} lists unknown {id}",
-                record.info.identifier
+                known.contains(&id.0),
+                "object {} lists unknown {}",
+                record.id.0,
+                id.0
             );
         }
-        for payload in &record.payloads {
+        for (mi, msg) in &record.messages {
             assert!(
-                fields_ascending(payload),
+                fields_ascending(&msg.encode()),
                 "object {} (type {}) has out-of-order fields",
-                record.info.identifier,
-                record.info.messages[0].type_id
+                record.id.0,
+                mi.message_type
             );
         }
     }

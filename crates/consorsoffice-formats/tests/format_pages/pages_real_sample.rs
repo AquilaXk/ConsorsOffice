@@ -6,8 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-use consorsoffice_formats::pages_package::load_package;
-use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::pages_engine::{
+    inspect_pages_package, FieldValue, InspectedPagesPackage, RawMessage,
+};
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichLineSpacing,
     UniversalFormatConverter,
@@ -37,12 +38,10 @@ fn is_equation_ext(field: u32) -> bool {
     (100..=103).contains(&field)
 }
 
-fn storage_has_text(pkg: &consorsoffice_formats::pages_package::PagesPackage, id: u64) -> bool {
-    pkg.objects
-        .get(id)
-        .and_then(|o| Message::parse(&o.payload).ok())
-        .and_then(|m| m.text(3).ok())
-        .is_some_and(|t| !t.is_empty())
+fn storage_has_text(pkg: &InspectedPagesPackage, id: u64) -> bool {
+    pkg.object(id)
+        .and_then(|o| o.primary_message())
+        .is_some_and(|m| m.get_all_bytes(3).into_iter().any(|b| !b.is_empty()))
 }
 
 fn collect_coverage(bytes: &[u8], doc: &RichDocument) -> TargetCoverage {
@@ -54,59 +53,62 @@ fn collect_coverage(bytes: &[u8], doc: &RichDocument) -> TargetCoverage {
             .count(),
         ..TargetCoverage::default()
     };
-    let pkg = load_package(bytes).expect("package loads for coverage");
-    for obj in pkg.objects.objects.values() {
-        let msg = match obj.type_id {
-            6001 | 2015 | 3005 | 2043 | 10011 | 10143 | 5021 | 5000 | 5002 | 2022 => {
-                match Message::parse(&obj.payload) {
-                    Ok(m) => m,
-                    Err(_) => continue,
-                }
-            }
-            _ => continue,
+    let pkg = inspect_pages_package(bytes).expect("package loads for coverage");
+    for obj in &pkg.objects {
+        let Some(type_id) = obj.primary_type() else {
+            continue;
         };
-        match obj.type_id {
+        let Some(msg) = obj.primary_message() else {
+            continue;
+        };
+        if !matches!(
+            type_id,
+            6001 | 2015 | 3005 | 2043 | 10011 | 10143 | 5021 | 5000 | 5002 | 2022
+        ) {
+            continue;
+        }
+        match type_id {
             6001 => {
-                if let Some(raw) = msg.bytes(47) {
+                if let Some(raw) = msg.get_bytes(47) {
                     out.model47_wrappers += 1;
-                    if let Ok(owner) = msg.parse_sub(raw) {
-                        if let Ok(Some(store)) = owner.sub(2) {
-                            let _ = store.for_each_sub(3, |pair| {
-                                out.model47_pairs += 1;
-                                if let Ok(Some(formula)) = pair.sub(2) {
-                                    if let Ok(Some(nodes)) = formula.sub(1) {
-                                        out.model47_nodes += nodes.all_bytes(1).len();
+                    if let Ok(owner) = RawMessage::decode(raw) {
+                        if let Ok(Some(store)) = owner.get_submessage(2, 1) {
+                            for pair_raw in store.get_all_bytes(3) {
+                                if let Ok(pair) = RawMessage::decode(pair_raw) {
+                                    out.model47_pairs += 1;
+                                    if let Ok(Some(formula)) = pair.get_submessage(2, 1) {
+                                        if let Ok(Some(nodes)) = formula.get_submessage(1, 1) {
+                                            out.model47_nodes += nodes.get_all_bytes(1).len();
+                                        }
                                     }
                                 }
-                                Ok(())
-                            });
+                            }
                         }
                     }
                 }
             }
             2015 => out.equations_2015 += 1,
             3005 => {
-                if msg
-                    .fields
-                    .iter()
-                    .any(|f| is_equation_ext(f.number) && matches!(f.value, WireValue::Bytes(_)))
-                {
+                if msg.fields.iter().any(|f| {
+                    is_equation_ext(f.field_number)
+                        && matches!(f.value, FieldValue::LengthDelimited(_))
+                }) {
                     out.equations_3005_ext += 1;
                 }
             }
             2043 => out.number_attachments_2043 += 1,
             10011 => {
                 out.sections += 1;
-                let flag = |n: u32| msg.varint(n).unwrap_or(0) != 0;
+                let flag = |n: u32| msg.get_varint(n).unwrap_or(0) != 0;
                 if flag(18) || flag(19) || flag(28) {
                     out.sections_nondefault_flags += 1;
                 }
             }
             10143 => {
                 out.header_footer_lists += 1;
-                for raw in msg.all_bytes(1).into_iter().chain(msg.all_bytes(2)) {
-                    if let Ok(ref_msg) = msg.parse_sub(raw) {
-                        if let Some(id) = ref_msg.varint(1).filter(|id| *id != 0) {
+                for raw in msg.get_all_bytes(1).into_iter().chain(msg.get_all_bytes(2)) {
+                    if let Ok(ref_msg) = RawMessage::decode(raw) {
+                        if let Some(id) = ref_msg.get_varint(1).filter(|id| *id != 0) {
                             if storage_has_text(&pkg, id) {
                                 out.nonempty_header_footer_zones += 1;
                             }
@@ -115,20 +117,20 @@ fn collect_coverage(bytes: &[u8], doc: &RichDocument) -> TargetCoverage {
                 }
             }
             5021 => {
-                if let Ok(Some(ext)) = msg.sub(10000) {
-                    out.chart_types.insert(ext.varint(1).unwrap_or(0));
+                if let Ok(Some(ext)) = msg.get_submessage(10000, 1) {
+                    out.chart_types.insert(ext.get_varint(1).unwrap_or(0));
                 }
             }
             5000 => {
                 out.legacy_chart_objects += 1;
-                out.chart_types.insert(msg.varint(1).unwrap_or(0));
+                out.chart_types.insert(msg.get_varint(1).unwrap_or(0));
             }
             5002 => out.legacy_chart_grids += 1,
             2022 => {
                 for (para_field, spacing_field) in [(12u32, 13u32), (3, 8)] {
-                    if let Ok(Some(p)) = msg.sub(para_field) {
-                        if let Ok(Some(spacing)) = p.sub(spacing_field) {
-                            let mode = spacing.varint(1).unwrap_or(0);
+                    if let Ok(Some(p)) = msg.get_submessage(para_field, 1) {
+                        if let Ok(Some(spacing)) = p.get_submessage(spacing_field, 1) {
+                            let mode = spacing.get_varint(1).unwrap_or(0);
                             match usize::try_from(mode) {
                                 Ok(idx) if idx < out.line_spacing_modes.len() => {
                                     out.line_spacing_modes[idx] += 1;

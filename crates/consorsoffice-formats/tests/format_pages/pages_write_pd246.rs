@@ -6,8 +6,9 @@
 
 use crate::image_fixture;
 
-use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::pages_engine::{
+    inspect_iwa_stream, ArchiveObject, FieldValue, RawMessage,
+};
 use consorsoffice_formats::{
     pages_write_loss, CellMerge, ConsorsOfficeError, DecodedContent, DocumentFormat,
     PagesWriteLoss, RichAlignment, RichBinding, RichBindingKind, RichBlock, RichColumns,
@@ -69,36 +70,36 @@ fn local_entries(zip: &[u8]) -> Vec<(String, u16)> {
     out
 }
 
-fn records(bytes: &[u8]) -> Vec<IwaRecord> {
+fn records(bytes: &[u8]) -> Vec<ArchiveObject> {
     let mut all = Vec::new();
     for e in ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default()).unwrap() {
         if e.path.starts_with("Index/") && e.path.ends_with(".iwa") {
-            let mut budget = usize::MAX;
-            let stream = decompress_iwa(&e.data, &mut budget).unwrap();
-            all.extend(split_records(&stream).unwrap());
+            all.extend(inspect_iwa_stream(&e.data).unwrap());
         }
     }
     all
 }
 
-fn payload_of(records: &[IwaRecord], type_id: u32) -> Vec<(u64, &[u8])> {
+fn payload_of(records: &[ArchiveObject], type_id: u32) -> Vec<(u64, &RawMessage)> {
     records
         .iter()
-        .filter(|r| r.info.messages[0].type_id == type_id)
-        .map(|r| (r.info.identifier, r.payloads[0].as_slice()))
+        .filter(|r| r.primary_type() == Some(type_id))
+        .filter_map(|r| Some((r.id.0, r.primary_message()?)))
         .collect()
 }
 
 fn fields_ascending(payload: &[u8]) -> bool {
-    let Ok(message) = Message::parse(payload) else {
+    let Ok(message) = RawMessage::decode(payload) else {
         return true;
     };
-    let numbers: Vec<u32> = message.fields.iter().map(|f| f.number).collect();
+    let numbers: Vec<u32> = message.fields.iter().map(|f| f.field_number).collect();
     if numbers.windows(2).any(|w| w[0] > w[1]) {
         return false;
     }
-    message.fields.iter().all(|f| match f.value {
-        WireValue::Bytes(inner) if inner.iter().any(|b| *b < 0x20) => fields_ascending(inner),
+    message.fields.iter().all(|f| match &f.value {
+        FieldValue::LengthDelimited(inner) if inner.iter().any(|b| *b < 0x20) => {
+            fields_ascending(inner)
+        }
         _ => true,
     })
 }
@@ -451,21 +452,23 @@ fn page_setup_duplex_margins_and_section_headers_footers_roundtrip_and_keep_inva
     let (first_storage_id, _) = payload_of(&all, 2001)[0];
     let root_info = all
         .iter()
-        .find(|r| r.info.messages[0].type_id == 10000)
+        .find(|r| r.primary_type() == Some(10000))
         .unwrap();
     assert!(
-        root_info.info.messages[0]
+        root_info.messages[0]
+            .0
             .object_references
-            .contains(&first_storage_id),
+            .iter()
+            .any(|o| o.0 == first_storage_id),
         "body storage stays the first 2001 record in Document.iwa"
     );
     for record in &all {
-        for payload in &record.payloads {
+        for (mi, msg) in &record.messages {
             assert!(
-                fields_ascending(payload),
+                fields_ascending(&msg.encode()),
                 "object {} (type {}) has out-of-order fields",
-                record.info.identifier,
-                record.info.messages[0].type_id
+                record.id.0,
+                mi.message_type
             );
         }
     }

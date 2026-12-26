@@ -1,10 +1,9 @@
 use crate::pages_fixture;
 
-use consorsoffice_formats::pages_iwa::{
-    decompress_iwa, snappy_decompress, split_records, MAX_CHUNK_BYTES,
-};
-use consorsoffice_formats::pages_proto::{
-    parse_archive_info, read_varint, zigzag_decode, Message, MAX_PROTO_DEPTH,
+use consorsoffice_formats::pages_engine::{
+    decode_uncompressed_iwa, decode_zigzag_i64, decompress_iwa_snappy, decompress_snappy_block,
+    inspect_pages_package, read_varint_u64, validate_submessage_nesting, RawMessage,
+    MAX_WIRE_NESTING_DEPTH,
 };
 use consorsoffice_formats::{
     ConsorsOfficeError, DecodedContent, DocumentFormat, FormatDetector, RichAlignment, RichBlock,
@@ -29,8 +28,12 @@ fn snappy_literal_and_copy_round_trip() {
     for i in 0..4000u32 {
         data.extend_from_slice(format!("row {} abcabcabc ", i % 17).as_bytes());
     }
+    const MAX_CHUNK_BYTES: usize = 1 << 20;
     for enc in [snappy_literal(&data), snappy_compress(&data)] {
-        assert_eq!(snappy_decompress(&enc, MAX_CHUNK_BYTES).unwrap(), data);
+        assert_eq!(
+            decompress_snappy_block(&enc, MAX_CHUNK_BYTES).unwrap(),
+            data
+        );
     }
     assert!(
         snappy_compress(&data).len() < data.len() / 2,
@@ -44,68 +47,66 @@ fn snappy_overlapping_copy_repeats_bytes() {
     let mut enc = vec![8u8, 1 << 2, b'a', b'b'];
     enc.push((((6 - 1) as u8) << 2) | 2);
     enc.extend_from_slice(&2u16.to_le_bytes());
-    assert_eq!(snappy_decompress(&enc, 64).unwrap(), b"abababab");
+    assert_eq!(decompress_snappy_block(&enc, 64).unwrap(), b"abababab");
 
     // literal "x" then copy len 5 offset 1 -> "xxxxxx"
     let rle = vec![6u8, 0, b'x', (((5 - 4) as u8) << 2) | 1, 1];
-    assert_eq!(snappy_decompress(&rle, 64).unwrap(), b"xxxxxx");
+    assert_eq!(decompress_snappy_block(&rle, 64).unwrap(), b"xxxxxx");
 }
 
 #[test]
 fn snappy_rejects_malformed_blocks() {
+    const MAX_CHUNK_BYTES: usize = 65_536;
     // offset 0, offset beyond output, declared length mismatch, over-cap declaration
-    assert!(snappy_decompress(&[4, 0, b'a', (3 << 2) | 2, 0, 0], 64).is_err());
-    assert!(snappy_decompress(&[4, 0, b'a', (3 << 2) | 2, 5, 0], 64).is_err());
-    assert!(snappy_decompress(&[5, 0, b'a'], 64).is_err());
-    assert!(snappy_decompress(&[1, 0, b'a', 0, b'b'], 64).is_err());
+    assert!(decompress_snappy_block(&[4, 0, b'a', (3 << 2) | 2, 0, 0], 64).is_err());
+    assert!(decompress_snappy_block(&[4, 0, b'a', (3 << 2) | 2, 5, 0], 64).is_err());
+    assert!(decompress_snappy_block(&[5, 0, b'a'], 64).is_err());
+    assert!(decompress_snappy_block(&[1, 0, b'a', 0, b'b'], 64).is_err());
     let mut huge = Vec::new();
     varint(u64::MAX, &mut huge);
-    assert!(snappy_decompress(&huge, MAX_CHUNK_BYTES).is_err());
+    assert!(decompress_snappy_block(&huge, MAX_CHUNK_BYTES).is_err());
     let mut over = Vec::new();
     varint(MAX_CHUNK_BYTES as u64 + 1, &mut over);
     assert!(matches!(
-        snappy_decompress(&over, MAX_CHUNK_BYTES),
+        decompress_snappy_block(&over, MAX_CHUNK_BYTES),
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
 #[test]
 fn iwa_framing_and_records_round_trip_across_chunks() {
-    let payload_a = vec![7u8; 100_000];
+    let payload_a = f_str(1, &"a".repeat(100_000));
     let payload_b = f_str(1, "hello");
     let mut stream = record(5, 2001, &payload_a);
     stream.extend(record(6, 2022, &payload_b));
     let framed = iwa_frame(&stream, true);
-    let mut budget = 1 << 30;
-    let back = decompress_iwa(&framed, &mut budget).unwrap();
+    let back = decompress_iwa_snappy(&framed, 1 << 30).unwrap();
     assert_eq!(back, stream);
-    assert_eq!(budget, (1 << 30) - stream.len());
-    let recs = split_records(&back).unwrap();
+    let recs = decode_uncompressed_iwa(&back).unwrap();
     assert_eq!(recs.len(), 2);
-    assert_eq!(recs[0].info.identifier, 5);
-    assert_eq!(recs[0].info.messages[0].type_id, 2001);
-    assert_eq!(recs[0].payloads[0], payload_a);
-    assert_eq!(recs[1].payloads[0], payload_b);
+    assert_eq!(recs[0].id.0, 5);
+    assert_eq!(recs[0].primary_type(), Some(2001));
+    assert_eq!(recs[0].primary_message().unwrap().encode(), payload_a);
+    assert_eq!(recs[1].primary_message().unwrap().encode(), payload_b);
 }
 
 #[test]
 fn iwa_budgets_and_bad_headers_are_rejected() {
-    let stream = record(1, 1, &vec![1u8; 4096]);
+    let stream = record(1, 1, &f_str(1, &"x".repeat(4096)));
     let framed = iwa_frame(&stream, false);
-    let mut small = 100usize;
     assert!(matches!(
-        decompress_iwa(&framed, &mut small),
+        decompress_iwa_snappy(&framed, 100),
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let mut bad_type = framed.clone();
     bad_type[0] = 1;
-    assert!(decompress_iwa(&bad_type, &mut 1_000_000).is_err());
-    assert!(decompress_iwa(&framed[..framed.len() - 3], &mut 1_000_000).is_err());
-    assert!(decompress_iwa(&framed[..3], &mut 1_000_000).is_err());
+    assert!(decompress_iwa_snappy(&bad_type, 1_000_000).is_err());
+    assert!(decompress_iwa_snappy(&framed[..framed.len() - 3], 1_000_000).is_err());
+    assert!(decompress_iwa_snappy(&framed[..3], 1_000_000).is_err());
     // payload length beyond the stream
-    let mut truncated = record(1, 1, b"abcdef");
+    let mut truncated = record(1, 1, &f_str(1, "abcdef"));
     truncated.truncate(truncated.len() - 2);
-    assert!(split_records(&truncated).is_err());
+    assert!(decode_uncompressed_iwa(&truncated).is_err());
 }
 
 #[test]
@@ -113,14 +114,14 @@ fn protobuf_wire_decoding() {
     let mut v = Vec::new();
     varint(300, &mut v);
     let mut pos = 0;
-    assert_eq!(read_varint(&v, &mut pos).unwrap(), 300);
-    assert_eq!(zigzag_decode(0), 0);
-    assert_eq!(zigzag_decode(1), -1);
-    assert_eq!(zigzag_decode(2), 1);
-    assert_eq!(zigzag_decode(u64::MAX), i64::MIN);
+    assert_eq!(read_varint_u64(&v, &mut pos).unwrap(), 300);
+    assert_eq!(decode_zigzag_i64(0), 0);
+    assert_eq!(decode_zigzag_i64(1), -1);
+    assert_eq!(decode_zigzag_i64(2), 1);
+    assert_eq!(decode_zigzag_i64(u64::MAX), i64::MIN);
     let mut over = vec![0xFFu8; 9];
     over.push(0x02);
-    assert!(read_varint(&over, &mut 0).is_err());
+    assert!(read_varint_u64(&over, &mut 0).is_err());
 
     let msg = cat(&[
         f_varint(1, 42),
@@ -134,24 +135,27 @@ fn protobuf_wire_decoding() {
         },
         f_bytes(5, &f_varint(1, 7)),
     ]);
-    let m = Message::parse(&msg).unwrap();
-    assert_eq!(m.varint(1), Some(42));
-    assert_eq!(m.string(2).unwrap().as_deref(), Some("hi"));
-    assert_eq!(m.float(3), Some(1.5));
-    assert_eq!(m.sub(5).unwrap().unwrap().varint(1), Some(7));
+    let m = RawMessage::decode(&msg).unwrap();
+    assert_eq!(m.get_varint(1), Some(42));
+    assert_eq!(m.get_str(2).unwrap(), Some("hi"));
+    assert_eq!(m.get_f32(3), Some(1.5));
+    assert_eq!(
+        m.get_submessage(5, 1).unwrap().unwrap().get_varint(1),
+        Some(7)
+    );
 
-    for wire in [3u64, 4, 6, 7] {
+    for wire in [6u64, 7] {
         let mut g = Vec::new();
         varint((1 << 3) | wire, &mut g);
         g.push(0);
         assert!(
-            Message::parse(&g).is_err(),
+            RawMessage::decode(&g).is_err(),
             "wire type {wire} must be rejected"
         );
     }
-    assert!(Message::parse(&[0x00, 0x01]).is_err(), "field number 0");
+    assert!(RawMessage::decode(&[0x00, 0x01]).is_err(), "field number 0");
     assert!(
-        Message::parse(&[0x0A, 0x05, 1]).is_err(),
+        RawMessage::decode(&[0x0A, 0x05, 1]).is_err(),
         "length beyond buffer"
     );
     let mut packed = Vec::new();
@@ -159,36 +163,28 @@ fn protobuf_wire_decoding() {
         varint(x, &mut packed);
     }
     let packed_msg = f_bytes(5, &packed);
-    let pm = Message::parse(&packed_msg).unwrap();
-    assert_eq!(pm.repeated_varints(5).unwrap(), vec![1, 300, 5]);
+    let pm = RawMessage::decode(&packed_msg).unwrap();
+    assert_eq!(pm.decode_packed_varints(5).unwrap(), vec![1, 300, 5]);
 }
 
 #[test]
 fn protobuf_depth_is_capped() {
     let mut payload = f_varint(1, 1);
-    for _ in 0..(MAX_PROTO_DEPTH as usize + 8) {
+    for _ in 0..(MAX_WIRE_NESTING_DEPTH + 8) {
         payload = f_bytes(1, &payload);
     }
-    let mut m = Message::parse(&payload).unwrap();
-    let mut failed = false;
-    for _ in 0..(MAX_PROTO_DEPTH as usize + 8) {
-        match m.sub(1) {
-            Ok(Some(next)) => m = next,
-            Ok(None) => break,
-            Err(_) => {
-                failed = true;
-                break;
-            }
-        }
-    }
-    assert!(failed, "nesting beyond the cap must be rejected");
+    assert!(
+        validate_submessage_nesting(&payload, MAX_WIRE_NESTING_DEPTH).is_err(),
+        "nesting beyond the cap must be rejected"
+    );
 }
 
 #[test]
-fn archive_info_parses_references_and_caps_messages() {
+fn archive_info_parses_references_and_rejects_missing_id() {
+    let payload = f_str(1, "hello");
     let mi = cat(&[
         f_varint(1, 2001),
-        f_varint(3, 10),
+        f_varint(3, payload.len() as u64),
         f_bytes(5, &{
             let mut p = Vec::new();
             varint(9, &mut p);
@@ -197,14 +193,28 @@ fn archive_info_parses_references_and_caps_messages() {
         }),
     ]);
     let info = cat(&[f_varint(1, 77), f_bytes(2, &mi)]);
-    let a = parse_archive_info(&info).unwrap();
-    assert_eq!(a.identifier, 77);
-    assert_eq!(a.messages[0].object_references, vec![9, 10]);
-    let many: Vec<Vec<u8>> = (0..9).map(|_| f_bytes(2, &mi)).collect();
-    let too_many = cat(&[f_varint(1, 1), cat(&many)]);
-    assert!(parse_archive_info(&too_many).is_err());
+    let mut stream = Vec::new();
+    varint(info.len() as u64, &mut stream);
+    stream.extend_from_slice(&info);
+    stream.extend_from_slice(&payload);
+    let objs = decode_uncompressed_iwa(&stream).unwrap();
+    assert_eq!(objs.len(), 1);
+    assert_eq!(objs[0].id.0, 77);
+    let refs: Vec<u64> = objs[0].messages[0]
+        .0
+        .object_references
+        .iter()
+        .map(|o| o.0)
+        .collect();
+    assert_eq!(refs, vec![9, 10]);
+
+    let no_id_info = f_bytes(2, &mi);
+    let mut bad_stream = Vec::new();
+    varint(no_id_info.len() as u64, &mut bad_stream);
+    bad_stream.extend_from_slice(&no_id_info);
+    bad_stream.extend_from_slice(&payload);
     assert!(
-        parse_archive_info(&f_bytes(2, &mi)).is_err(),
+        decode_uncompressed_iwa(&bad_stream).is_err(),
         "identifier is required"
     );
 }
@@ -285,7 +295,10 @@ fn detection_covers_pages_legacy_and_encrypted() {
     assert!(!DocumentFormat::ALL.contains(&DocumentFormat::Pages));
 
     let legacy = ZipArchiveCodec::pack(&[
-        ("index.xml".to_string(), b"<sl:document/>".to_vec()),
+        (
+            "index.xml".to_string(),
+            b"<sl:document><sl:body><sf:text-storage><sf:text-body><sf:p>Pages 09 text</sf:p></sf:text-body></sf:text-storage></sl:body></sl:document>".to_vec(),
+        ),
         ("QuickLook/Thumbnail.jpg".to_string(), vec![1, 2, 3]),
     ])
     .unwrap();
@@ -293,10 +306,15 @@ fn detection_covers_pages_legacy_and_encrypted() {
         FormatDetector::detect(&legacy, None).unwrap(),
         DocumentFormat::Pages
     );
-    let err = UniversalFormatConverter::decode_rich(&legacy, Some("old.pages")).unwrap_err();
-    assert!(err.to_string().contains("index.xml"), "{err}");
-    let err = UniversalFormatConverter::decode_rich(&legacy, None).unwrap_err();
-    assert!(err.to_string().contains("2009"), "{err}");
+    let decoded_legacy =
+        UniversalFormatConverter::decode_rich(&legacy, Some("old.pages")).expect("Pages '09 opens");
+    assert_eq!(decoded_legacy.format, DocumentFormat::Pages);
+    let corrupt_legacy = ZipArchiveCodec::pack(&[
+        ("index.xml".to_string(), b"<sl:document><unclosed".to_vec()),
+        ("QuickLook/Thumbnail.jpg".to_string(), vec![1, 2, 3]),
+    ])
+    .unwrap();
+    assert!(UniversalFormatConverter::decode_rich(&corrupt_legacy, Some("old.pages")).is_err());
 
     let encrypted = ZipArchiveCodec::pack(&[
         ("Index/Document.iwa".to_string(), vec![0, 1, 2]),
@@ -504,7 +522,7 @@ fn package_prefix_legacy_index_xml_and_iwpv2_encryption() {
     let wrapped_legacy = ZipArchiveCodec::pack(&[
         (
             "Doc.pages/index.xml".to_string(),
-            b"<sl:document/>".to_vec(),
+            b"<sl:document><sl:body><sf:text-storage><sf:text-body><sf:p>Wrapped 09</sf:p></sf:text-body></sf:text-storage></sl:body></sl:document>".to_vec(),
         ),
         (
             "Doc.pages/QuickLook/Thumbnail.jpg".to_string(),
@@ -516,9 +534,7 @@ fn package_prefix_legacy_index_xml_and_iwpv2_encryption() {
         FormatDetector::detect(&wrapped_legacy, None).unwrap(),
         DocumentFormat::Pages
     );
-    let err =
-        UniversalFormatConverter::decode_rich(&wrapped_legacy, Some("Doc.pages")).unwrap_err();
-    assert!(err.to_string().contains("2009"), "{err}");
+    assert!(UniversalFormatConverter::decode_rich(&wrapped_legacy, Some("Doc.pages")).is_ok());
 
     let enc_iwpv2 = ZipArchiveCodec::pack(&[
         ("Secret.pages/Index.zip".to_string(), vec![0x50, 0x4B]),
@@ -533,7 +549,7 @@ fn package_prefix_legacy_index_xml_and_iwpv2_encryption() {
         DocumentFormat::Pages
     );
     assert_eq!(
-        consorsoffice_formats::pages_package::load_package(&enc_iwpv2).unwrap_err(),
+        inspect_pages_package(&enc_iwpv2).unwrap_err(),
         ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 }

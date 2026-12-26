@@ -397,6 +397,8 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
         pkg.name === "svg2pdf" ||
         pkg.name === "subsetter";
       if (!allowedLocal) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected local package without source`);
+    } else if (/^git\+https:\/\/github\.com\/AquilaXk\/pgx2\?rev=[0-9a-f]{40}#[0-9a-f]{40}$/.test(pkg.source)) {
+      // PD-954: pinned full-SHA git dependency for pgx2 pending crates.io publication (Cargo omits checksum for git sources).
     } else {
       if (pkg.source !== REGISTRY_ALIAS) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected source ${pkg.source}`);
       if (!/^[0-9a-f]{64}$/.test(pkg.checksum ?? "")) lockProblems.push(`${pkg.name} ${pkg.version}: missing crates.io checksum`);

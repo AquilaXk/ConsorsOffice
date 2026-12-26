@@ -49,6 +49,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # an output limit, so the engine's in-process readers do not use them, see PD-269 item 11). One
 # version each, so the lock file holds one copy of every PDF crate the workspace names.
 pdf-writer = "0.12"
+pgx2 = { git = "https://github.com/AquilaXk/pgx2", rev = "c1e02d8d8bef8244510e3817084add1a3e0048e3", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
 hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
 hayro = "0.9"
 serde = { version = "1", features = ["derive"] }

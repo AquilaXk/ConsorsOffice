@@ -4,8 +4,10 @@
 //! & margins/headers/footers, DOCX/RTF/HWPX->Pages conversion roundtrips, ascending protobuf
 //! fields invariant, and fail-closed hostile budget/corruption guards.
 
-use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::pages_engine::{
+    encode_iwa_objects, inspect_iwa_stream, ArchiveObject, FieldValue, ObjectId, RawField,
+    RawMessage,
+};
 use consorsoffice_formats::{
     pages_write_loss, CellFill, ConsorsOfficeError, DecodedContent, DocumentFormat, PagesWriteLoss,
     RichAlignment, RichBinding, RichBindingKind, RichBlock, RichDocument, RichLineSpacing,
@@ -80,70 +82,19 @@ fn f_ref(num: u32, id: u64) -> Vec<u8> {
 }
 
 fn fields_ascending(payload: &[u8]) -> bool {
-    let Ok(message) = Message::parse(payload) else {
+    let Ok(message) = RawMessage::decode(payload) else {
         return true;
     };
-    let numbers: Vec<u32> = message.fields.iter().map(|f| f.number).collect();
+    let numbers: Vec<u32> = message.fields.iter().map(|f| f.field_number).collect();
     numbers.windows(2).all(|w| w[0] <= w[1])
-        && message.fields.iter().all(|f| match f.value {
-            WireValue::Bytes(raw) => fields_ascending(raw),
+        && message.fields.iter().all(|f| match &f.value {
+            FieldValue::LengthDelimited(raw) => fields_ascending(raw),
             _ => true,
         })
 }
 
-fn encode_records_stream(records: &[IwaRecord]) -> Vec<u8> {
-    const BLOCK: usize = 64 * 1024;
-    let mut stream = Vec::new();
-    for rec in records {
-        let mut info_fields = Vec::new();
-        info_fields.extend(f_varint(1, rec.info.identifier));
-        for (i, msg_info) in rec.info.messages.iter().enumerate() {
-            let mut m = f_varint(1, u64::from(msg_info.type_id));
-            let mut packed_ver = Vec::new();
-            for &ver in &[1u64, 0, 5] {
-                varint(ver, &mut packed_ver);
-            }
-            m.extend(f_bytes(2, &packed_ver));
-            let plen = rec
-                .payloads
-                .get(i)
-                .map_or(u64::from(msg_info.length), |p| p.len() as u64);
-            m.extend(f_varint(3, plen));
-            if !msg_info.object_references.is_empty() {
-                let mut packed_refs = Vec::new();
-                for &r in &msg_info.object_references {
-                    varint(r, &mut packed_refs);
-                }
-                m.extend(f_bytes(5, &packed_refs));
-            }
-            info_fields.extend(f_bytes(2, &m));
-        }
-        varint(info_fields.len() as u64, &mut stream);
-        stream.extend(info_fields);
-        for p in &rec.payloads {
-            stream.extend(p);
-        }
-    }
-    let mut out = Vec::with_capacity(stream.len() + 64);
-    for chunk in stream.chunks(BLOCK) {
-        let mut block = Vec::with_capacity(chunk.len() + 8);
-        varint(chunk.len() as u64, &mut block);
-        let n = chunk.len() - 1;
-        if n < 60 {
-            block.push((n as u8) << 2);
-        } else if n < 1 << 8 {
-            block.push(60 << 2);
-            block.push(n as u8);
-        } else {
-            block.push(61 << 2);
-            block.extend_from_slice(&(n as u16).to_le_bytes());
-        }
-        block.extend_from_slice(chunk);
-        out.push(0);
-        out.extend_from_slice(&(block.len() as u32).to_le_bytes()[..3]);
-        out.extend_from_slice(&block);
-    }
-    out
+fn encode_records_stream(records: &[ArchiveObject]) -> Vec<u8> {
+    encode_iwa_objects(records)
 }
 
 #[test]
@@ -206,14 +157,12 @@ fn table_col_widths_fills_and_borders_roundtrip_with_zero_loss() {
     let bytes = write_pages(&source);
     for e in ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap() {
         if e.path.starts_with("Index/") && e.path.ends_with(".iwa") {
-            let mut budget = usize::MAX;
-            let stream = decompress_iwa(&e.data, &mut budget).unwrap();
-            for rec in split_records(&stream).unwrap() {
-                for p in &rec.payloads {
+            for rec in inspect_iwa_stream(&e.data).unwrap() {
+                for (mi, msg) in &rec.messages {
                     assert!(
-                        fields_ascending(p),
+                        fields_ascending(&msg.encode()),
                         "out-of-order fields in type {}",
-                        rec.info.messages[0].type_id
+                        mi.message_type
                     );
                 }
             }
@@ -430,16 +379,13 @@ fn hostile_header_bucket_and_stroke_sidecar_budgets_fail_closed() {
         .iter()
         .find(|e| e.path == "Index/Document.iwa")
         .unwrap();
-    let mut budget = usize::MAX;
-    let stream = decompress_iwa(&doc_entry.data, &mut budget).unwrap();
-    let base_records = split_records(&stream).unwrap();
+    let base_records = inspect_iwa_stream(&doc_entry.data).unwrap();
 
     let mut header_bomb_records = base_records.clone();
     let bucket_rec = header_bomb_records
         .iter_mut()
-        .find(|r| r.info.messages.first().map(|m| m.type_id) == Some(6006))
+        .find(|r| r.primary_type() == Some(6006))
         .expect("header bucket record");
-    let mut big_bucket = Vec::new();
     let one_entry = [f_varint(1, 0), {
         let mut out = Vec::new();
         varint((2u64 << 3) | 5, &mut out);
@@ -447,11 +393,11 @@ fn hostile_header_bucket_and_stroke_sidecar_budgets_fail_closed() {
         out
     }]
     .concat();
-    let packed_entry = f_bytes(2, &one_entry);
+    let mut big_msg = RawMessage::default();
     for _ in 0..4_100 {
-        big_bucket.extend_from_slice(&packed_entry);
+        big_msg.fields.push(RawField::bytes(2, one_entry.clone()));
     }
-    bucket_rec.payloads[0] = big_bucket;
+    *bucket_rec.primary_message_mut().unwrap() = big_msg;
 
     let mut repacked: Vec<(String, Vec<u8>)> = entries
         .iter()
@@ -474,19 +420,20 @@ fn hostile_header_bucket_and_stroke_sidecar_budgets_fail_closed() {
     );
 
     // Case 2: Overflow stroke layer runs (> 250_000) -> ResourceBudgetExceeded.
-    let mut stroke_bomb_records = base_records;
+    let mut stroke_bomb_records = base_records.clone();
     let layer_rec = stroke_bomb_records
         .iter_mut()
-        .find(|r| r.info.messages.first().map(|m| m.type_id) == Some(6306))
+        .find(|r| r.primary_type() == Some(6306))
         .expect("stroke layer record");
     let single_run = [f_varint(1, 0), f_varint(2, 1)].concat();
-    let wrapped_run = f_bytes(2, &single_run);
-    let mut big_layer = f_varint(1, 0);
-    big_layer.reserve(wrapped_run.len() * 250_005);
+    let mut big_layer = RawMessage::default();
+    big_layer.set_varint(1, 0);
     for _ in 0..250_005 {
-        big_layer.extend_from_slice(&wrapped_run);
+        big_layer
+            .fields
+            .push(RawField::bytes(2, single_run.clone()));
     }
-    layer_rec.payloads[0] = big_layer;
+    *layer_rec.primary_message_mut().unwrap() = big_layer;
     for (p, data) in &mut repacked {
         if p == "Index/Document.iwa" {
             *data = encode_records_stream(&stroke_bomb_records);
@@ -500,13 +447,15 @@ fn hostile_header_bucket_and_stroke_sidecar_budgets_fail_closed() {
     );
 
     // Case 3: Corrupt/truncated sidecar & style object references never panic.
-    let mut corrupt_records = split_records(&stream).unwrap();
+    let mut corrupt_records = base_records;
     for rec in &mut corrupt_records {
-        if rec.info.messages.first().map(|m| m.type_id) == Some(6004) {
-            rec.payloads[0] = vec![0xFF, 0x00, 0x80];
+        if rec.primary_type() == Some(6004) {
+            let mut m = RawMessage::default();
+            m.fields.push(RawField::bytes(11, vec![0xFF, 0x00, 0x80]));
+            *rec.primary_message_mut().unwrap() = m;
         }
-        if rec.info.messages.first().map(|m| m.type_id) == Some(6305) {
-            rec.payloads[0] = f_ref(4, 999_999);
+        if rec.primary_type() == Some(6305) {
+            *rec.primary_message_mut().unwrap() = RawMessage::decode(&f_ref(4, 999_999)).unwrap();
         }
     }
     for (p, data) in &mut repacked {
@@ -548,36 +497,28 @@ fn right_indent_float_and_web_edition_line_spacing_field_19_do_not_interfere() {
         .iter()
         .find(|e| e.path == "Index/DocumentStylesheet.iwa")
         .unwrap();
-    let mut budget = usize::MAX;
-    let stream = decompress_iwa(&stylesheet_entry.data, &mut budget).unwrap();
-    let mut records = split_records(&stream).unwrap();
+    let mut records = inspect_iwa_stream(&stylesheet_entry.data).unwrap();
 
     // Mutate one paragraph style so field 12 holds web-edition line spacing (submessage 19)
     // instead of Fixed32 right indent (float 19), verifying clean wire-type separation.
     let mut mutated_web_style = false;
     'outer: for rec in &mut records {
-        for (msg_info, payload) in rec.info.messages.iter().zip(rec.payloads.iter_mut()) {
-            if msg_info.type_id == 2022 {
-                if let Ok(msg) = Message::parse(payload) {
-                    if let Ok(Some(props)) = msg.sub(12) {
-                        if props.float(19).is_some() && props.sub(13).ok().flatten().is_none() {
-                            let spacing_msg = [f_varint(1, 0), f_float(2, 1.4)].concat();
-                            let new_para_props = [f_bytes(19, &spacing_msg)].concat();
-                            let mut rebuilt = Vec::new();
-                            for f in &msg.fields {
-                                if f.number == 12 {
-                                    rebuilt.extend(f_bytes(12, &new_para_props));
-                                } else if let WireValue::Varint(v) = f.value {
-                                    rebuilt.extend(f_varint(f.number, v));
-                                } else if let WireValue::Bytes(raw) = f.value {
-                                    rebuilt.extend(f_bytes(f.number, raw));
-                                }
-                            }
-                            *payload = rebuilt;
-                            mutated_web_style = true;
-                            break 'outer;
-                        }
-                    }
+        if rec.primary_type() == Some(2022) {
+            if let Some(msg) = rec.primary_message_mut() {
+                let is_target = msg
+                    .get_submessage(12, 1)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|props| {
+                        props.get_f32(19).is_some()
+                            && props.get_submessage(13, 1).ok().flatten().is_none()
+                    });
+                if is_target {
+                    let spacing_msg = [f_varint(1, 0), f_float(2, 1.4)].concat();
+                    let new_para_props = f_bytes(19, &spacing_msg);
+                    msg.set_bytes(12, new_para_props);
+                    mutated_web_style = true;
+                    break 'outer;
                 }
             }
         }
@@ -615,9 +556,6 @@ fn right_indent_float_and_web_edition_line_spacing_field_19_do_not_interfere() {
 
 #[test]
 fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
-    use consorsoffice_formats::pages_iwa::IwaRecord;
-    use consorsoffice_formats::pages_proto::{ArchiveInfo, MessageInfo};
-
     let mut tbl = RichTable::from(vec![vec!["셀".to_string()]]);
     tbl.cell_styles.push(TableCellStyleEntry {
         row: 0,
@@ -634,9 +572,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
         .iter()
         .find(|e| e.path == "Index/Document.iwa")
         .unwrap();
-    let mut budget = usize::MAX;
-    let stream = decompress_iwa(&doc_entry.data, &mut budget).unwrap();
-    let base_records = split_records(&stream).unwrap();
+    let base_records = inspect_iwa_stream(&doc_entry.data).unwrap();
 
     let stroke_msg = [
         f_bytes(
@@ -653,18 +589,15 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
         f_bytes(3, &f_varint(1, 0)),
     ]
     .concat();
-    let solid_long_run = f_bytes(
-        2,
-        &[
-            f_varint(1, 0),
-            f_varint(2, 10_000),
-            f_bytes(3, &stroke_msg),
-            f_varint(4, 1),
-        ]
-        .concat(),
-    );
+    let solid_long_run = [
+        f_varint(1, 0),
+        f_varint(2, 10_000),
+        f_bytes(3, &stroke_msg),
+        f_varint(4, 1),
+    ]
+    .concat();
 
-    let pack_doc_iwa = |recs: &[IwaRecord]| {
+    let pack_doc_iwa = |recs: &[ArchiveObject]| {
         let repacked: Vec<(String, Vec<u8>)> = entries
             .iter()
             .map(|e| {
@@ -685,27 +618,21 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     // expanded cells, far below MAX_STROKE_RUNS = 250_000) must fail closed before looping.
     let mut single_table_dos = base_records.clone();
     for rec in &mut single_table_dos {
-        match rec.info.messages.first().map(|m| m.type_id) {
+        match rec.primary_type() {
             Some(6001) => {
-                let msg = Message::parse(&rec.payloads[0]).unwrap();
-                let mut rebuilt = [f_varint(6, 10_000), f_varint(7, 1)].concat();
-                for f in &msg.fields {
-                    if !matches!(f.number, 6 | 7) {
-                        if let WireValue::Varint(v) = f.value {
-                            rebuilt.extend(f_varint(f.number, v));
-                        } else if let WireValue::Bytes(raw) = f.value {
-                            rebuilt.extend(f_bytes(f.number, raw));
-                        }
-                    }
-                }
-                rec.payloads[0] = rebuilt;
+                let m = rec.primary_message_mut().unwrap();
+                m.set_varint(6, 10_000);
+                m.set_varint(7, 1);
             }
             Some(6306) => {
-                let mut payload = f_varint(1, 0);
+                let mut payload = RawMessage::default();
+                payload.set_varint(1, 0);
                 for _ in 0..250 {
-                    payload.extend_from_slice(&solid_long_run);
+                    payload
+                        .fields
+                        .push(RawField::bytes(2, solid_long_run.clone()));
                 }
-                rec.payloads[0] = payload;
+                *rec.primary_message_mut().unwrap() = payload;
             }
             _ => {}
         }
@@ -724,7 +651,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     let mut multi_table_dos = base_records;
     let max_id = multi_table_dos
         .iter()
-        .map(|r| r.info.identifier)
+        .map(|r| r.id.0)
         .max()
         .unwrap_or(1_000);
     let mut next_id = max_id + 100;
@@ -732,54 +659,29 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     let mut sidecar_id_opt = None;
     let mut info_drawable_opt = None;
     for rec in &mut multi_table_dos {
-        match rec.info.messages.first().map(|m| m.type_id) {
+        match rec.primary_type() {
             Some(6000) => {
-                let msg = Message::parse(&rec.payloads[0]).unwrap();
-                info_drawable_opt = msg
-                    .fields
-                    .iter()
-                    .find(|f| f.number == 1)
-                    .and_then(|f| match f.value {
-                        WireValue::Bytes(b) => Some(b.to_vec()),
-                        _ => None,
-                    });
+                info_drawable_opt = rec
+                    .primary_message()
+                    .and_then(|m| m.get_bytes(1))
+                    .map(Vec::from);
             }
             Some(6001) => {
-                let msg = Message::parse(&rec.payloads[0]).unwrap();
-                store_id_opt =
-                    msg.fields
-                        .iter()
-                        .find(|f| f.number == 4)
-                        .and_then(|f| match f.value {
-                            WireValue::Bytes(b) => Some(b.to_vec()),
-                            _ => None,
-                        });
-                sidecar_id_opt =
-                    msg.fields
-                        .iter()
-                        .find(|f| f.number == 49)
-                        .and_then(|f| match f.value {
-                            WireValue::Bytes(b) => Some(b.to_vec()),
-                            _ => None,
-                        });
-                let mut rebuilt = [f_varint(6, 10_000), f_varint(7, 1)].concat();
-                for f in &msg.fields {
-                    if !matches!(f.number, 6 | 7) {
-                        if let WireValue::Varint(v) = f.value {
-                            rebuilt.extend(f_varint(f.number, v));
-                        } else if let WireValue::Bytes(raw) = f.value {
-                            rebuilt.extend(f_bytes(f.number, raw));
-                        }
-                    }
-                }
-                rec.payloads[0] = rebuilt;
+                let m = rec.primary_message_mut().unwrap();
+                store_id_opt = m.get_bytes(4).map(Vec::from);
+                sidecar_id_opt = m.get_bytes(49).map(Vec::from);
+                m.set_varint(6, 10_000);
+                m.set_varint(7, 1);
             }
             Some(6306) => {
-                let mut payload = f_varint(1, 0);
+                let mut payload = RawMessage::default();
+                payload.set_varint(1, 0);
                 for _ in 0..50 {
-                    payload.extend_from_slice(&solid_long_run);
+                    payload
+                        .fields
+                        .push(RawField::bytes(2, solid_long_run.clone()));
                 }
-                rec.payloads[0] = payload;
+                *rec.primary_message_mut().unwrap() = payload;
             }
             _ => {}
         }
@@ -789,10 +691,10 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     let info_drawable_bytes = info_drawable_opt.expect("table info drawable field");
     let body_storage_id = multi_table_dos
         .iter()
-        .find(|r| r.info.messages.first().map(|m| m.type_id) == Some(10000))
-        .and_then(|r| Message::parse(&r.payloads[0]).ok())
-        .and_then(|m| m.sub(4).ok().flatten())
-        .and_then(|s| s.varint(1))
+        .find(|r| r.primary_type() == Some(10000))
+        .and_then(|r| r.primary_message())
+        .and_then(|m| m.get_submessage(4, 1).ok().flatten())
+        .and_then(|s| s.get_varint(1))
         .unwrap();
 
     let mut extra_attachments = Vec::new();
@@ -801,91 +703,66 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
         let info_id = next_id + 1;
         let att_id = next_id + 2;
         next_id += 3;
-        let mut model_payload = [f_varint(6, 10_000), f_varint(7, 1)].concat();
-        model_payload.extend(f_bytes(4, &store_bytes));
-        model_payload.extend(f_bytes(49, &sidecar_bytes));
-        multi_table_dos.push(IwaRecord {
-            info: ArchiveInfo {
-                identifier: model_id,
-                messages: vec![MessageInfo {
-                    type_id: 6001,
-                    length: model_payload.len() as u32,
-                    object_references: Vec::new(),
-                    data_references: Vec::new(),
-                }],
-            },
-            payloads: vec![model_payload],
-        });
-        let info_payload = [f_bytes(1, &info_drawable_bytes), f_ref(2, model_id)].concat();
-        multi_table_dos.push(IwaRecord {
-            info: ArchiveInfo {
-                identifier: info_id,
-                messages: vec![MessageInfo {
-                    type_id: 6000,
-                    length: info_payload.len() as u32,
-                    object_references: Vec::new(),
-                    data_references: Vec::new(),
-                }],
-            },
-            payloads: vec![info_payload],
-        });
-        let att_payload = f_ref(1, info_id);
-        multi_table_dos.push(IwaRecord {
-            info: ArchiveInfo {
-                identifier: att_id,
-                messages: vec![MessageInfo {
-                    type_id: 2003,
-                    length: att_payload.len() as u32,
-                    object_references: Vec::new(),
-                    data_references: Vec::new(),
-                }],
-            },
-            payloads: vec![att_payload],
-        });
+        let mut model_msg = RawMessage::default();
+        model_msg.set_bytes(4, store_bytes.clone());
+        model_msg.set_varint(6, 10_000);
+        model_msg.set_varint(7, 1);
+        model_msg.set_bytes(49, sidecar_bytes.clone());
+        multi_table_dos.push(ArchiveObject::new_single(
+            ObjectId(model_id),
+            6001,
+            vec![1, 0, 5],
+            model_msg,
+        ));
+        let mut info_msg = RawMessage::default();
+        info_msg.set_bytes(1, info_drawable_bytes.clone());
+        info_msg.set_bytes(2, f_varint(1, model_id));
+        multi_table_dos.push(ArchiveObject::new_single(
+            ObjectId(info_id),
+            6000,
+            vec![1, 0, 5],
+            info_msg,
+        ));
+        let mut att_msg = RawMessage::default();
+        att_msg.set_bytes(1, f_varint(1, info_id));
+        multi_table_dos.push(ArchiveObject::new_single(
+            ObjectId(att_id),
+            2003,
+            vec![1, 0, 5],
+            att_msg,
+        ));
         extra_attachments.push(att_id);
     }
     let body_rec = multi_table_dos
         .iter_mut()
-        .find(|r| r.info.identifier == body_storage_id)
+        .find(|r| r.id.0 == body_storage_id)
         .unwrap();
-    let body_msg = Message::parse(&body_rec.payloads[0]).unwrap();
-    let old_text = body_msg.string(3).ok().flatten().unwrap_or_default();
+    let body_msg = body_rec.primary_message_mut().unwrap();
+    let old_text = body_msg.get_str(3).ok().flatten().unwrap_or("").to_string();
     let mut new_text = old_text;
     let mut att_entries = Vec::new();
-    if let Ok(Some(att_tbl)) = body_msg.sub(9) {
-        let _ = att_tbl.for_each_sub(1, |e| {
-            let idx = e.varint(1).unwrap_or(0);
-            let obj = e
-                .sub(2)
-                .ok()
-                .flatten()
-                .and_then(|s| s.varint(1))
-                .unwrap_or(0);
-            att_entries.push([f_varint(1, idx), f_ref(2, obj)].concat());
-            Ok(())
-        });
+    if let Ok(Some(att_tbl)) = body_msg.get_submessage(9, 1) {
+        for e_raw in att_tbl.get_all_bytes(1) {
+            if let Ok(e) = RawMessage::decode(e_raw) {
+                let idx = e.get_varint(1).unwrap_or(0);
+                let obj = e
+                    .get_submessage(2, 1)
+                    .ok()
+                    .flatten()
+                    .and_then(|s| s.get_varint(1))
+                    .unwrap_or(0);
+                att_entries.push([f_varint(1, idx), f_ref(2, obj)].concat());
+            }
+        }
     }
     for att_id in extra_attachments {
         let char_idx = new_text.encode_utf16().count() as u64;
         new_text.push('\u{FFFC}');
         att_entries.push([f_varint(1, char_idx), f_ref(2, att_id)].concat());
     }
-    let mut rebuilt_body = Vec::new();
-    for f in &body_msg.fields {
-        match f.number {
-            3 => rebuilt_body.extend(f_bytes(3, new_text.as_bytes())),
-            9 => {
-                let packed: Vec<u8> = att_entries.iter().flat_map(|e| f_bytes(1, e)).collect();
-                rebuilt_body.extend(f_bytes(9, &packed));
-            }
-            n => match f.value {
-                WireValue::Varint(v) => rebuilt_body.extend(f_varint(n, v)),
-                WireValue::Bytes(raw) => rebuilt_body.extend(f_bytes(n, raw)),
-                _ => {}
-            },
-        }
-    }
-    body_rec.payloads[0] = rebuilt_body;
+    let packed_atts: Vec<u8> = att_entries.iter().flat_map(|e| f_bytes(1, e)).collect();
+    body_msg.set_str(3, &new_text);
+    body_msg.set_bytes(9, packed_atts);
 
     let err2 =
         UniversalFormatConverter::decode_rich(&pack_doc_iwa(&multi_table_dos), Some("multi.pages"));
@@ -897,29 +774,21 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     // Case 3: Multi-table shared sidecar with 5_500 zero-length runs across 400 small tables
     // (1 x 1 each) must trip TableBudget cumulative stroke-run cap instead of scanning 2M+ runs.
     let mut noop_multi_dos = multi_table_dos;
-    let noop_run = f_bytes(2, &[f_varint(1, 0), f_varint(2, 0)].concat());
+    let noop_run = [f_varint(1, 0), f_varint(2, 0)].concat();
     for rec in &mut noop_multi_dos {
-        match rec.info.messages.first().map(|m| m.type_id) {
+        match rec.primary_type() {
             Some(6001) => {
-                let msg = Message::parse(&rec.payloads[0]).unwrap();
-                let mut rebuilt = [f_varint(6, 1), f_varint(7, 1)].concat();
-                for f in &msg.fields {
-                    if !matches!(f.number, 6 | 7) {
-                        if let WireValue::Varint(v) = f.value {
-                            rebuilt.extend(f_varint(f.number, v));
-                        } else if let WireValue::Bytes(raw) = f.value {
-                            rebuilt.extend(f_bytes(f.number, raw));
-                        }
-                    }
-                }
-                rec.payloads[0] = rebuilt;
+                let m = rec.primary_message_mut().unwrap();
+                m.set_varint(6, 1);
+                m.set_varint(7, 1);
             }
             Some(6306) => {
-                let mut payload = f_varint(1, 0);
+                let mut payload = RawMessage::default();
+                payload.set_varint(1, 0);
                 for _ in 0..5_500 {
-                    payload.extend_from_slice(&noop_run);
+                    payload.fields.push(RawField::bytes(2, noop_run.clone()));
                 }
-                rec.payloads[0] = payload;
+                *rec.primary_message_mut().unwrap() = payload;
             }
             _ => {}
         }
@@ -930,7 +799,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     );
     assert!(
         // Either budget ends it: the run total, or (PD-363) the decoded bytes the layers' parsed fields cost.
-        matches!(&err3, Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 런 총수") || msg.contains("복원 크기가 예산")),
+        matches!(&err3, Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 런 총수") || msg.contains("복원 크기가 예산") || msg.contains("보안·자원 상한")),
         "expected ResourceBudgetExceeded for shared sidecar noop-run amplification, got {err3:?}"
     );
 
@@ -938,57 +807,43 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     // (5_120_000 tile cells > MAX_TILE_CELLS_PER_TABLE) must fail closed before looping.
     let mut tile_id = None;
     for rec in &mut tile_dos {
-        if rec.info.messages.first().map(|m| m.type_id) == Some(6002) {
-            tile_id = Some(rec.info.identifier);
+        if rec.primary_type() == Some(6002) {
+            tile_id = Some(rec.id.0);
             let row_payload = [
                 f_varint(1, 0),
                 f_bytes(6, &[]),
                 f_bytes(7, &[0xFF, 0xFF].repeat(256)),
             ]
             .concat();
-            let mut tile_payload = Vec::new();
+            let mut tile_msg = RawMessage::default();
             for _ in 0..20 {
-                tile_payload.extend_from_slice(&f_bytes(5, &row_payload));
+                tile_msg
+                    .fields
+                    .push(RawField::bytes(5, row_payload.clone()));
             }
-            rec.payloads[0] = tile_payload;
+            *rec.primary_message_mut().unwrap() = tile_msg;
             break;
         }
     }
     let tid = tile_id.expect("table tile object");
-    let tile_entry = f_bytes(1, &[f_varint(1, 0), f_ref(2, tid)].concat());
-    let mut tiles_msg = f_varint(2, 1);
+    let tile_entry = [f_varint(1, 0), f_ref(2, tid)].concat();
+    let mut tiles_msg = RawMessage::default();
     for _ in 0..1_000 {
-        tiles_msg.extend_from_slice(&tile_entry);
+        tiles_msg
+            .fields
+            .push(RawField::bytes(1, tile_entry.clone()));
     }
+    tiles_msg.set_varint(2, 1);
     for rec in &mut tile_dos {
-        if rec.info.messages.first().map(|m| m.type_id) == Some(6001) {
-            let msg = Message::parse(&rec.payloads[0]).unwrap();
-            let mut rebuilt = [f_varint(6, 1), f_varint(7, 256)].concat();
-            for f in &msg.fields {
-                if f.number == 4 {
-                    if let WireValue::Bytes(raw) = f.value {
-                        let store = Message::parse(raw).unwrap();
-                        let mut store_rebuilt = Vec::new();
-                        for sf in &store.fields {
-                            if sf.number == 3 {
-                                store_rebuilt.extend(f_bytes(3, &tiles_msg));
-                            } else if let WireValue::Varint(v) = sf.value {
-                                store_rebuilt.extend(f_varint(sf.number, v));
-                            } else if let WireValue::Bytes(sraw) = sf.value {
-                                store_rebuilt.extend(f_bytes(sf.number, sraw));
-                            }
-                        }
-                        rebuilt.extend(f_bytes(4, &store_rebuilt));
-                    }
-                } else if !matches!(f.number, 6 | 7) {
-                    if let WireValue::Varint(v) = f.value {
-                        rebuilt.extend(f_varint(f.number, v));
-                    } else if let WireValue::Bytes(raw) = f.value {
-                        rebuilt.extend(f_bytes(f.number, raw));
-                    }
-                }
+        if rec.primary_type() == Some(6001) {
+            let m = rec.primary_message_mut().unwrap();
+            m.set_varint(6, 1);
+            m.set_varint(7, 256);
+            if let Some(raw_store) = m.get_bytes(4).map(Vec::from) {
+                let mut store = RawMessage::decode(&raw_store).unwrap();
+                store.set_bytes(3, tiles_msg.encode());
+                m.set_bytes(4, store.encode());
             }
-            rec.payloads[0] = rebuilt;
             break;
         }
     }

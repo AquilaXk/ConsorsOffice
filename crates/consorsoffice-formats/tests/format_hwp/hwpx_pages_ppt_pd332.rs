@@ -3,8 +3,9 @@
 use crate::image_fixture;
 use crate::pages_fixture;
 
-use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::pages_engine::{
+    inspect_iwa_stream, ArchiveObject, FieldValue, RawMessage,
+};
 use consorsoffice_formats::{
     convert_eqedit_to_latex, pages_write_loss, ppt_legacy_slides_loss, ppt_save_loss, ChartKind,
     ChartLegendPos, DecodedContent, DocumentFormat, PagesWriteLoss, PptSaveLoss, RichBlock,
@@ -44,26 +45,26 @@ fn decode_rich_doc(bytes: &[u8], hint: &str) -> RichDocument {
 }
 
 fn fields_ascending(payload: &[u8]) -> bool {
-    let Ok(message) = Message::parse(payload) else {
+    let Ok(message) = RawMessage::decode(payload) else {
         return true;
     };
-    let numbers: Vec<u32> = message.fields.iter().map(|f| f.number).collect();
+    let numbers: Vec<u32> = message.fields.iter().map(|f| f.field_number).collect();
     if numbers.windows(2).any(|w| w[0] > w[1]) {
         return false;
     }
-    message.fields.iter().all(|f| match f.value {
-        WireValue::Bytes(inner) if inner.iter().any(|b| *b < 0x20) => fields_ascending(inner),
+    message.fields.iter().all(|f| match &f.value {
+        FieldValue::LengthDelimited(inner) if inner.iter().any(|b| *b < 0x20) => {
+            fields_ascending(inner)
+        }
         _ => true,
     })
 }
 
-fn iwa_records(bytes: &[u8]) -> Vec<IwaRecord> {
+fn iwa_records(bytes: &[u8]) -> Vec<ArchiveObject> {
     let mut all = Vec::new();
     for (path, data) in unpack_zip(bytes) {
         if path.starts_with("Index/") && path.ends_with(".iwa") {
-            let mut budget = usize::MAX;
-            let stream = decompress_iwa(&data, &mut budget).expect("decompress iwa");
-            all.extend(split_records(&stream).expect("split records"));
+            all.extend(inspect_iwa_stream(&data).expect("decode iwa"));
         }
     }
     all
@@ -415,45 +416,51 @@ fn pages_write_adds_table_geometry_uuid_defaults_and_cell_image_loss_warning() {
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None).expect("encode");
     let all = iwa_records(&bytes);
     for rec in &all {
-        for payload in &rec.payloads {
+        for (mi, msg) in &rec.messages {
             assert!(
-                fields_ascending(payload),
+                fields_ascending(&msg.encode()),
                 "out-of-order fields on id={} type={}",
-                rec.info.identifier,
-                rec.info.messages[0].type_id
+                rec.id.0,
+                mi.message_type
             );
         }
     }
 
     let info_rec = all
         .iter()
-        .find(|r| r.info.messages[0].type_id == 6000)
+        .find(|r| r.primary_type() == Some(6000))
         .expect("TST.TableInfoArchive");
-    let info_msg = Message::parse(&info_rec.payloads[0]).expect("parse 6000");
+    let info_msg = info_rec.primary_message().expect("6000 message");
     let drawable = info_msg
-        .sub(1)
+        .get_submessage(1, 1)
         .expect("sub 1")
         .expect("field 1 TSD.DrawableArchive");
-    let geometry = drawable.sub(1).expect("sub 1").expect("drawable::GEOMETRY");
-    let size = geometry.sub(2).expect("sub 2").expect("geometry::SIZE");
-    let width_pt = size.float(1).expect("width_pt");
-    let height_pt = size.float(2).expect("height_pt");
+    let geometry = drawable
+        .get_submessage(1, 1)
+        .expect("sub 1")
+        .expect("drawable::GEOMETRY");
+    let size = geometry
+        .get_submessage(2, 1)
+        .expect("sub 2")
+        .expect("geometry::SIZE");
+    let width_pt = size.get_f32(1).expect("width_pt");
+    let height_pt = size.get_f32(2).expect("height_pt");
     assert!(width_pt > 400.0 && (height_pt - 44.0).abs() < 1e-3);
 
     let model_rec = all
         .iter()
-        .find(|r| r.info.messages[0].type_id == 6001)
+        .find(|r| r.primary_type() == Some(6001))
         .expect("TST.TableModelArchive");
-    let model_msg = Message::parse(&model_rec.payloads[0]).expect("parse 6001");
-    let expected_uuid = format!("00000000-0000-4000-8000-{:012x}", model_rec.info.identifier);
+    let model_msg = model_rec.primary_message().expect("6001 message");
+    let expected_uuid = format!("00000000-0000-4000-8000-{:012x}", model_rec.id.0);
     assert_eq!(
-        model_msg.string(1).expect("uuid").as_deref(),
+        model_msg.get_str(1).expect("uuid"),
         Some(expected_uuid.as_str())
     );
-    assert_eq!(model_msg.varint(6), Some(2));
-    assert_eq!(model_msg.varint(7), Some(2));
-    assert_eq!(model_msg.float(8), Some(22.0));
-    let default_col_w = model_msg.float(9).expect("default col width");
+    assert_eq!(model_msg.get_varint(6), Some(2));
+    assert_eq!(model_msg.get_varint(7), Some(2));
+    assert_eq!(model_msg.get_f32(8), Some(22.0));
+    let default_col_w = model_msg.get_f32(9).expect("default col width");
     assert!((default_col_w - (width_pt / 2.0).max(36.0)).abs() < 1e-3);
 }
 

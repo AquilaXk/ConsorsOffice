@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::cell_type::{pack_cell_pos, CellValueKind};
-use crate::pages_proto::FastU64Map;
+use crate::fast_map::FastU64Map;
 use crate::rtf_xml_helpers::{
     extract_attr_from_fragment, extract_balanced_elements, extract_tags_or_self_closing_with_attrs,
     extract_tags_or_self_closing_with_attrs_limit, extract_tags_with_attrs,

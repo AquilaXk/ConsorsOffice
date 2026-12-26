@@ -322,6 +322,7 @@ dependencies = [
  "image",
  "miniz_oxide 0.9.1",
  "pdf-writer",
+ "pgx2",
  "quick-xml",
  "serde",
  "serde_json",
@@ -1071,6 +1072,230 @@ dependencies = [
  "itoa",
  "memchr",
  "ryu",
+]
+
+[[package]]
+name = "pgx2"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-calc",
+ "pgx2-chart",
+ "pgx2-container",
+ "pgx2-contracts",
+ "pgx2-crypto",
+ "pgx2-drawable",
+ "pgx2-edit",
+ "pgx2-equation",
+ "pgx2-font",
+ "pgx2-image",
+ "pgx2-layout",
+ "pgx2-legacy09",
+ "pgx2-model",
+ "pgx2-pdf",
+ "pgx2-raster",
+ "pgx2-shaping",
+ "pgx2-snappy",
+ "pgx2-table",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-calc"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+]
+
+[[package]]
+name = "pgx2-chart"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-calc",
+ "pgx2-contracts",
+ "pgx2-table",
+]
+
+[[package]]
+name = "pgx2-container"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+ "pgx2-snappy",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-contracts"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+
+[[package]]
+name = "pgx2-crypto"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+]
+
+[[package]]
+name = "pgx2-drawable"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+ "pgx2-image",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-edit"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-model",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-equation"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+]
+
+[[package]]
+name = "pgx2-font"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+]
+
+[[package]]
+name = "pgx2-image"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+]
+
+[[package]]
+name = "pgx2-layout"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-calc",
+ "pgx2-chart",
+ "pgx2-container",
+ "pgx2-contracts",
+ "pgx2-drawable",
+ "pgx2-equation",
+ "pgx2-font",
+ "pgx2-image",
+ "pgx2-model",
+ "pgx2-shaping",
+ "pgx2-table",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-legacy09"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-chart",
+ "pgx2-container",
+ "pgx2-contracts",
+ "pgx2-equation",
+ "pgx2-model",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-model"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-calc",
+ "pgx2-chart",
+ "pgx2-container",
+ "pgx2-contracts",
+ "pgx2-drawable",
+ "pgx2-equation",
+ "pgx2-image",
+ "pgx2-table",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-pdf"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-chart",
+ "pgx2-contracts",
+ "pgx2-drawable",
+ "pgx2-equation",
+ "pgx2-font",
+ "pgx2-image",
+ "pgx2-layout",
+ "pgx2-model",
+ "pgx2-shaping",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-raster"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-chart",
+ "pgx2-contracts",
+ "pgx2-drawable",
+ "pgx2-equation",
+ "pgx2-font",
+ "pgx2-image",
+ "pgx2-layout",
+ "pgx2-model",
+ "pgx2-shaping",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-shaping"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-contracts",
+ "pgx2-font",
+]
+
+[[package]]
+name = "pgx2-snappy"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+
+[[package]]
+name = "pgx2-table"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-calc",
+ "pgx2-contracts",
+ "pgx2-wire",
+]
+
+[[package]]
+name = "pgx2-wire"
+version = "1.1.2"
+source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+dependencies = [
+ "pgx2-snappy",
 ]
 
 [[package]]

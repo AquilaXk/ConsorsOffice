@@ -9,10 +9,10 @@ use crate::biff8_formula::{formula_text, FORMULA_FIXED_LEN};
 use crate::biff8_xls_codec::LegacyXlsPayload;
 use crate::cell_type::{biff8_error_code, biff8_error_str, pack_cell_pos, CellValueKind};
 use crate::decode_budget::DecodeBudget;
+use crate::fast_map::FastU64Map;
 use crate::ole2_codec::{
     decode_utf16le, read_u16_le, read_u32_le, read_u64_le, Ole2ContainerCodec,
 };
-use crate::pages_proto::FastU64Map;
 use crate::sheet_links::xls_links::{self, XlsLinkReader};
 use crate::sheet_links::LinkCollector;
 use crate::sheet_styling::{SheetState, SheetStyling, MAX_STYLED_CELLS};

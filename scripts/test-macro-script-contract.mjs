@@ -156,8 +156,8 @@ test("HWP and Pages equation scripts have Fail-Closed size and depth limits", ()
   const reader = read("crates/consorsoffice-formats/src/rich_read_hwpx/objects.rs");
   assert.match(reader, /pub\(super\) const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
   assert.match(reader, /script\.len\(\)\.saturating_add\(t\.len\(\)\) > MAX_EQUATION_BYTES/);
-  const pages = read("crates/consorsoffice-formats/src/rich_read_pages/equations.rs");
-  assert.match(pages, /if len > equation::MAX_EQUATION_BYTES/);
+  const pages = read("crates/consorsoffice-formats/src/pages_engine/read_media.rs");
+  assert.match(pages, /if len > MAX_EQUATION_BYTES/);
   const support = read("docs/format-support.md").split("\n").find((line) => line.startsWith("| HWPX KS X 6101"));
   assert.match(support, /수식 스크립트 64 KiB·중첩 64단계/);
 });

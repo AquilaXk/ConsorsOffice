@@ -689,6 +689,26 @@ pub(crate) fn encode_target(
         let hwpx = encode_structured(content, DocumentFormat::Hwpx, title, warnings)?;
         return write_hwp(&hwpx, writers.hwp, writers.thumbnail);
     }
+    if source == DocumentFormat::Pages && format == DocumentFormat::Pdf {
+        if let (Some(render_pages), StructuredContent::Document(doc, options)) =
+            (writers.pages_pdf, content)
+        {
+            if options.highlight.is_none()
+                && options.rotation_degrees == 0
+                && options.watermark.is_none()
+                && options.approval_stamp.is_none()
+            {
+                if let Ok(pages_bytes) =
+                    UniversalFormatConverter::encode_rich(doc, DocumentFormat::Pages, None)
+                {
+                    let t = (!title.trim().is_empty()).then_some(title);
+                    if let Ok(pdf) = render_pages(&pages_bytes, t) {
+                        return Ok(pdf);
+                    }
+                }
+            }
+        }
+    }
     if let (Some(render), StructuredContent::Document(doc, options)) = (writers.pdf, content) {
         if host_draws_pdf(format, source, options) {
             match render_document(doc, title, options, render) {
@@ -722,6 +742,26 @@ pub(crate) fn encode_source_target(
     ) || (source == DocumentFormat::Hwt && writers.hwp.is_some());
     let shell_hwp =
         format == DocumentFormat::Hwp || (format == DocumentFormat::Hwt && writers.hwp.is_some());
+    if source == DocumentFormat::Pages && format == DocumentFormat::Pdf {
+        if let (Some(render_pages), StructuredContent::Document(_, options)) =
+            (writers.pages_pdf, content)
+        {
+            if options.highlight.is_none()
+                && options.rotation_degrees == 0
+                && options.watermark.is_none()
+                && options.approval_stamp.is_none()
+            {
+                let t = (!title.trim().is_empty()).then_some(title);
+                match render_pages(source_bytes, t) {
+                    Ok(pdf) => return Ok(pdf),
+                    Err(reason) => {
+                        warnings.push(render_fallback_warning(&reason));
+                        return encode_structured(content, format, title, warnings);
+                    }
+                }
+            }
+        }
+    }
     if let (Some(render), StructuredContent::Document(_, options)) = (writers.pdf, content) {
         if native && host_draws_pdf(format, source, options) {
             match render(source_bytes, options) {

@@ -74,6 +74,11 @@ pub(crate) fn source() -> Option<Source> {
     Some(Source::Binary(data))
 }
 
+/// Raw TTF/OTF bytes of the bundled Korean face for engines that accept direct TrueType injection.
+pub(crate) fn bytes() -> Option<Arc<Vec<u8>>> {
+    BUNDLED.get().cloned()
+}
+
 /// Whether `db` holds the registered face.
 pub fn has_face(db: &Database) -> bool {
     let Some(bundled) = BUNDLED.get() else {

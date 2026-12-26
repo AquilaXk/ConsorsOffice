@@ -1,4 +1,4 @@
-use consorsoffice_formats::pages_package::{load_package, LEGACY_MESSAGE};
+use consorsoffice_formats::pages_engine::inspect_pages_package;
 use consorsoffice_formats::{
     ConsorsOfficeError, DocumentFormat, FormatDetector, HwpxCodec, LegacyDocPayload,
     LegacyOle2Codec, OdfCodec, Ole2ContainerCodec, UniversalFormatConverter, ZipArchiveCodec,
@@ -247,7 +247,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
         DocumentFormat::Pages
     );
     assert_eq!(
-        load_package(&iwph_only).unwrap_err(),
+        inspect_pages_package(&iwph_only).unwrap_err(),
         ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
@@ -261,7 +261,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
         DocumentFormat::Pages
     );
     assert_eq!(
-        load_package(&iwpv2_zip).unwrap_err(),
+        inspect_pages_package(&iwpv2_zip).unwrap_err(),
         ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
@@ -278,7 +278,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
         DocumentFormat::Pages
     );
     assert_eq!(
-        load_package(&xml_true_pkg).unwrap_err(),
+        inspect_pages_package(&xml_true_pkg).unwrap_err(),
         ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
@@ -291,7 +291,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     ])
     .unwrap();
     assert_eq!(
-        load_package(&bplist_true_pkg).unwrap_err(),
+        inspect_pages_package(&bplist_true_pkg).unwrap_err(),
         ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
@@ -324,16 +324,20 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
             .collect();
         modified.push(("Metadata/Properties.plist".to_string(), false_plist));
         let pkg = ZipArchiveCodec::pack(&modified).unwrap();
-        assert!(load_package(&pkg).is_ok());
+        assert!(inspect_pages_package(&pkg).is_ok());
     }
 
+    // Valid Pages '09 XML now migrates and opens through pgx2-legacy09; corrupt XML fails closed.
     let legacy_wrapped = ZipArchiveCodec::pack(&[(
         "Doc.pages/index.xml".to_string(),
-        b"<sl:document/>".to_vec(),
+        b"<sl:document><sl:body><sf:text-storage><sf:text-body><sf:p>Legacy</sf:p></sf:text-body></sf:text-storage></sl:body></sl:document>".to_vec(),
     )])
     .unwrap();
-    assert_eq!(
-        load_package(&legacy_wrapped).unwrap_err(),
-        ConsorsOfficeError::InvalidArgument(LEGACY_MESSAGE.to_string())
-    );
+    assert!(inspect_pages_package(&legacy_wrapped).is_ok());
+    let corrupt_legacy = ZipArchiveCodec::pack(&[(
+        "Doc.pages/index.xml".to_string(),
+        b"<sl:document><unclosed".to_vec(),
+    )])
+    .unwrap();
+    assert!(inspect_pages_package(&corrupt_legacy).is_err());
 }

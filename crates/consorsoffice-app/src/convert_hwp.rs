@@ -17,6 +17,9 @@ use crate::copilot::{CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotStr
 /// Writes a document the engine wrote as HWPX out as HWP 5.0 bytes (PD-178).
 pub type RichHwpWriter<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 
+/// Exports a `.pages` document directly to PDF 1.7 via `pgx2-pdf` without an HWPX detour.
+pub type PagesPdfRenderer<'a> = dyn Fn(&[u8], Option<&str>) -> Result<Vec<u8>, String> + 'a;
+
 /// Draws the first page of a document written as HWPX into a bounded PNG thumbnail (PD-239).
 pub type RichThumbnailRenderer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 
@@ -25,6 +28,8 @@ pub type RichThumbnailRenderer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 
 pub struct ShellWriters<'a> {
     /// Draws a document as PDF pages (PD-167).
     pub pdf: Option<&'a RichPdfRenderer<'a>>,
+    /// Exports a `.pages` document directly to PDF 1.7 via `pgx2-pdf`.
+    pub pages_pdf: Option<&'a PagesPdfRenderer<'a>>,
     /// Writes a document as HWP 5.0 (PD-178).
     pub hwp: Option<&'a RichHwpWriter<'a>>,
     /// Draws the first page of an HWPX document as a PNG preview picture (PD-239).

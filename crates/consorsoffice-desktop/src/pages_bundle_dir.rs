@@ -295,6 +295,17 @@ pub fn read_pages_bundle_as_zip(
     Ok((zip_bytes, root_meta))
 }
 
+/// Atomically writes a `.pages` ZIP archive as a `.pages/` package directory via `pgx2-container`
+/// (symlink-safe, depth-bounded, staging + fsync + backup-and-swap).
+#[allow(
+    dead_code,
+    reason = "desktop shell helper for atomic .pages/ bundle directory export, verified by unit tests"
+)]
+pub fn write_pages_bundle_dir_atomic(pages_bytes: &[u8], dst: &Path) -> io::Result<()> {
+    consorsoffice_formats::pages_engine::save_pages_package_dir_atomic(pages_bytes, dst)
+        .map_err(zip_pack_error)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,6 +529,41 @@ mod tests {
                 io::ErrorKind::InvalidInput,
                 "{bad}"
             );
+        }
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_pages_bundle_dir_atomic_roundtrips_and_refuses_symlinks() {
+        let root = scratch("atomic-write");
+        let dst = root.join("output.pages");
+        let zip_bytes = sample_pages_zip_bytes();
+        write_pages_bundle_dir_atomic(&zip_bytes, &dst).expect("atomic write");
+        assert!(is_pages_bundle_dir(&dst));
+
+        let (repacked, _) = read_pages_bundle_as_zip(&dst, 8 * 1024 * 1024).expect("re-read");
+        let decoded =
+            UniversalFormatConverter::decode_rich(&repacked, Some("output.pages")).expect("decode");
+        let DecodedContent::Document(doc) = decoded.content else {
+            panic!("expected document");
+        };
+        let body: String = doc
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                RichBlock::Paragraph(p) => Some(p.plain_text()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(body.contains("폴더 번들 본문 텍스트"), "{body}");
+
+        #[cfg(unix)]
+        {
+            let link_dst = root.join("symlink.pages");
+            std::os::unix::fs::symlink(&dst, &link_dst).unwrap();
+            assert!(write_pages_bundle_dir_atomic(&zip_bytes, &link_dst).is_err());
         }
 
         let _ = fs::remove_dir_all(&root);

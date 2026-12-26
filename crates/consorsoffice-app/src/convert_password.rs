@@ -168,6 +168,7 @@ pub(crate) fn decode_source_with_password(
             | ConsorsOfficeError::EncryptedOoxmlUnknownKind,
         ) if open_pw.is_none()
             && (consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(bytes)
+                || consorsoffice_formats::pages_engine::is_encrypted_pages(bytes)
                 || (consorsoffice_formats::is_pdf_encrypted(bytes)
                     && consorsoffice_formats::verify_encrypted_pdf_structure(bytes).is_ok())) =>
         {

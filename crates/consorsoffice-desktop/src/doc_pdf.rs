@@ -36,6 +36,21 @@ const BATCHES_AHEAD: usize = 1;
 
 type Batch = Result<Vec<String>, String>;
 
+/// Exports a `.pages` document directly to PDF 1.7 through `pgx2-pdf` with the bundled Korean
+/// TrueType font injected (no HWPX/rhwp detour).
+pub fn pages_to_pdf(pages_bytes: &[u8], title: Option<&str>) -> Result<Vec<u8>, String> {
+    if pages_bytes.len() > MAX_HWPX_BYTES {
+        return Err("문서가 PDF로 내보낼 수 있는 크기를 넘습니다.".to_string());
+    }
+    let bundled = crate::pdf_font_face::bytes();
+    let regular = bundled.as_deref().map(Vec::as_slice);
+    catch_unwind(AssertUnwindSafe(|| {
+        consorsoffice_formats::pages_engine::export_pages_to_pdf(pages_bytes, title, regular, None)
+            .map_err(|err| err.to_string())
+    }))
+    .unwrap_or_else(|_| Err("Pages 문서를 PDF로 바꾸는 중 오류가 났습니다.".to_string()))
+}
+
 /// The PDF of `hwpx`, a document the engine wrote or a `.hwp`/`.hwpx` source file as it is, with
 /// the page settings of `options`.
 pub fn hwpx_to_pdf(

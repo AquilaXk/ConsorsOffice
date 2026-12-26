@@ -245,7 +245,7 @@ pub use xlsx_slicers::{
 pub use xlsx_view::DEFAULT_THEME;
 
 use crate::cell_type::{pack_cell_pos, CellValueKind};
-use crate::pages_proto::FastU64Map;
+use crate::fast_map::FastU64Map;
 use crate::{ConsorsOfficeError, DocumentFormat, LegacyOle2Codec, OdfCodec, OoxmlCodec};
 
 /// Largest number of styled cells or sized columns one sheet may carry.

@@ -5,8 +5,8 @@
 //! thousand times, or a table of deflated sections all expand a small file into gigabytes. Every
 //! such expansion charges its output here before the bytes are copied, and the charge fails the
 //! open (Fail-Closed) once the document total passes the limit. The structure and the 256 MiB
-//! default follow the per-document allowance of the Pages reader (`pages_iwa::MAX_DOCUMENT_BYTES`),
-//! which this module generalizes.
+//! default follow the per-document allowance of the Pages engine (`pages_engine`), which this
+//! module generalizes.
 
 use crate::ConsorsOfficeError;
 

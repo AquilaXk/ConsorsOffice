@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use crate::cell_numbers::numeric_cell_value;
 use crate::cell_type::pack_cell_pos;
-use crate::pages_proto::FastU64Map;
+use crate::fast_map::FastU64Map;
 use crate::rtf_xml_helpers::format_col_letters;
 use crate::{
     CellBox, ConsorsOfficeError, OdsUnpacked, SheetStyling, XlsxCachedValue, XlsxFormulaCache,

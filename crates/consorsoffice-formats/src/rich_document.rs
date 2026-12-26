@@ -740,7 +740,7 @@ impl UniversalFormatConverter {
             DocumentFormat::Markdown => Ok(w::render_markdown_rich(doc).into_bytes()),
             DocumentFormat::Txt => Ok(w::render_plain_text(doc, "\t", true).into_bytes()),
             DocumentFormat::Pdf => Ok(w::serialize_pdf_rich(doc, &PdfWriteOptions::default()).0),
-            DocumentFormat::Pages => crate::pages_write::pack_pages(doc),
+            DocumentFormat::Pages => crate::pages_engine::pack_pages(doc),
             _ => Self::encode_with_formula_cache(&doc.to_universal_model(), format, formula_cache),
         }
     }

@@ -29,6 +29,7 @@ mod pages_fixtures;
 mod pages_images;
 mod pages_notes;
 mod pages_pd240;
+mod pages_pgx2_integration;
 mod pages_reader;
 mod pages_real_sample;
 mod pages_security;

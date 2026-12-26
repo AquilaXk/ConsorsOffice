@@ -5,10 +5,10 @@
 //! [`crate::ZipSecurityPolicy`] (entry count, size and ratio ceilings, path traversal) and
 //! [`crate::XmlSanitizer::validate_safe_xml`] (DOCTYPE/entity/XXE) before any content is read.
 
+use crate::pages_engine::{is_encrypted_pages, read_pages, read_pages_with_password};
 use crate::rich_read_hwpx::read_hwpx;
 use crate::rich_read_odt::read_odt;
 use crate::rich_read_ooxml::read_docx;
-use crate::rich_read_pages::read_pages;
 use crate::rich_read_rtf::read_rtf;
 use crate::rich_read_text::{read_markdown, read_plain_text};
 use crate::text_decode::decode_text;
@@ -194,6 +194,18 @@ impl UniversalFormatConverter {
                 let decrypted = crate::decrypt_pdf(bytes, pw)?;
                 return Ok(Self::decode_rich_inner(&decrypted, file_name_hint, false, false)?.0);
             }
+            if is_encrypted_pages(bytes) {
+                let (doc, warnings) = read_pages_with_password(bytes, pw)?;
+                let title = doc.title.clone();
+                let decoded = DecodedDocument {
+                    format: DocumentFormat::Pages,
+                    title,
+                    content: DecodedContent::Document(doc),
+                    warnings,
+                };
+                crate::doc_invariants::check_decoded_document_invariants(&decoded)?;
+                return Ok(decoded);
+            }
         }
         Self::decode_rich(bytes, file_name_hint)
     }
@@ -263,6 +275,18 @@ impl UniversalFormatConverter {
                 let (doc, styling, deck) =
                     Self::decode_rich_inner(&decrypted, file_name_hint, true, true)?;
                 return Ok((doc, styling, deck, true));
+            }
+            if is_encrypted_pages(bytes) {
+                let (doc, warnings) = read_pages_with_password(bytes, pw)?;
+                let title = doc.title.clone();
+                let decoded = DecodedDocument {
+                    format: DocumentFormat::Pages,
+                    title,
+                    content: DecodedContent::Document(doc),
+                    warnings,
+                };
+                crate::doc_invariants::check_decoded_document_invariants(&decoded)?;
+                return Ok((decoded, Vec::new(), None, true));
             }
         }
         let (doc, styling, deck) = Self::decode_rich_inner(bytes, file_name_hint, true, true)?;

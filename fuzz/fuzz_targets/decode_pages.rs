@@ -1,6 +1,6 @@
 #![no_main]
 
-use consorsoffice_formats::pages_package;
+use consorsoffice_formats::pages_engine;
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, FormatDetector, UniversalFormatConverter,
 };
@@ -11,7 +11,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
     let _ = FormatDetector::detect(data, Some("fuzz.pages"));
-    let _ = pages_package::load_package(data);
+    let _ = pages_engine::inspect_pages_package(data);
     if let Ok(decoded) = UniversalFormatConverter::decode_rich(data, Some("fuzz.pages")) {
         if decoded.format == DocumentFormat::Pages {
             if let DecodedContent::Document(doc) = decoded.content {

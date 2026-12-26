@@ -2,8 +2,7 @@
 
 use crate::pages_fixture;
 
-use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use consorsoffice_formats::pages_proto::Message;
+use consorsoffice_formats::pages_engine::{inspect_iwa_stream, ArchiveObject};
 use consorsoffice_formats::{
     pages_write_loss, DecodedContent, DocumentFormat, PagesWriteLoss, RichBlock, RichDocument,
     RichPageMargins, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
@@ -19,15 +18,13 @@ fn table_field(field: u32, entries: &[(u64, Option<u64>)]) -> Vec<u8> {
     f_bytes(field, &DocBuilder::attr_table(entries))
 }
 
-fn all_iwa_records(bytes: &[u8]) -> Vec<IwaRecord> {
+fn all_iwa_records(bytes: &[u8]) -> Vec<ArchiveObject> {
     let mut all = Vec::new();
     for entry in
         ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default()).expect("unpack pages")
     {
         if entry.path.starts_with("Index/") && entry.path.ends_with(".iwa") {
-            let mut budget = usize::MAX;
-            let stream = decompress_iwa(&entry.data, &mut budget).expect("decompress iwa");
-            all.extend(split_records(&stream).expect("split records"));
+            all.extend(inspect_iwa_stream(&entry.data).expect("decode iwa"));
         }
     }
     all
@@ -79,58 +76,54 @@ fn default_pages_package_matches_korean_iso_a4_template() {
 
     let root_rec = records
         .iter()
-        .find(|r| r.info.identifier == 1 && r.info.messages[0].type_id == 10000)
+        .find(|r| r.id.0 == 1 && r.primary_type() == Some(10000))
         .expect("root TP.DocumentArchive");
-    let root = Message::parse(&root_rec.payloads[0]).expect("parse root");
-    assert_approx(root.float(30), 595.28, 1e-2, "page width");
-    assert_approx(root.float(31), 841.89, 1e-2, "page height");
+    let root = root_rec.primary_message().expect("root message");
+    assert_approx(root.get_f32(30), 595.28, 1e-2, "page width");
+    assert_approx(root.get_f32(31), 841.89, 1e-2, "page height");
     for (field, label) in [
         (32, "left margin"),
         (33, "right margin"),
         (34, "top margin"),
         (35, "bottom margin"),
     ] {
-        assert_approx(root.float(field), 56.692_913, 1e-3, label);
+        assert_approx(root.get_f32(field), 56.692_913, 1e-3, label);
     }
-    assert_approx(root.float(36), 35.433_07, 1e-3, "header margin");
-    assert_approx(root.float(37), 42.519_684, 1e-3, "footer margin");
-    assert_eq!(
-        root.string(44).expect("paper name").as_deref(),
-        Some("iso-a4")
-    );
+    assert_approx(root.get_f32(36), 35.433_07, 1e-3, "header margin");
+    assert_approx(root.get_f32(37), 42.519_684, 1e-3, "footer margin");
+    assert_eq!(root.get_str(44).expect("paper name"), Some("iso-a4"));
 
     let mut style_map = std::collections::BTreeMap::new();
-    for rec in records
-        .iter()
-        .filter(|r| r.info.messages[0].type_id == 2022)
-    {
-        let msg = Message::parse(&rec.payloads[0]).expect("parse style");
-        if let Some(hdr) = msg.sub(1).expect("header sub") {
-            if let Some(id) = hdr.string(2).expect("style id") {
-                style_map.insert(id, rec.payloads[0].as_slice());
+    for rec in records.iter().filter(|r| r.primary_type() == Some(2022)) {
+        if let Some(msg) = rec.primary_message() {
+            if let Some(hdr) = msg.get_submessage(1, 1).expect("header sub") {
+                if let Some(id) = hdr.get_str(2).expect("style id") {
+                    style_map.insert(id.to_string(), msg);
+                }
             }
         }
     }
 
     let check_style = |id: &str, bold: u64, size: f32, font: &str| {
-        let payload = style_map.get(id).unwrap_or_else(|| {
+        let msg = *style_map.get(id).unwrap_or_else(|| {
             panic!(
                 "missing style {id}: {:?}",
                 style_map.keys().collect::<Vec<_>>()
             )
         });
-        let msg = Message::parse(payload).expect("style payload");
-        assert_eq!(msg.varint(10), Some(9), "{id} override_count");
-        let char_bag = msg.sub(11).expect("char bag sub").expect("char bag");
-        assert_eq!(char_bag.varint(1), Some(bold), "{id} bold");
-        assert_approx(char_bag.float(3), size, 1e-3, id);
-        assert_eq!(
-            char_bag.string(5).expect("font").as_deref(),
-            Some(font),
-            "{id} font"
-        );
-        let para_bag = msg.sub(12).expect("para bag sub").expect("para bag");
-        assert_approx(para_bag.float(4), 36.0, 1e-3, id);
+        assert_eq!(msg.get_varint(10), Some(9), "{id} override_count");
+        let char_bag = msg
+            .get_submessage(11, 1)
+            .expect("char bag sub")
+            .expect("char bag");
+        assert_eq!(char_bag.get_varint(1), Some(bold), "{id} bold");
+        assert_approx(char_bag.get_f32(3), size, 1e-3, id);
+        assert_eq!(char_bag.get_str(5).expect("font"), Some(font), "{id} font");
+        let para_bag = msg
+            .get_submessage(12, 1)
+            .expect("para bag sub")
+            .expect("para bag");
+        assert_approx(para_bag.get_f32(4), 36.0, 1e-3, id);
     };
 
     check_style(

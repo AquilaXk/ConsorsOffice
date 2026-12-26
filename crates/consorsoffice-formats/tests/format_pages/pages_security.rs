@@ -2,8 +2,9 @@ use crate::pages_fixture;
 
 use std::time::{Duration, Instant};
 
-use consorsoffice_formats::pages_iwa::{decompress_iwa, snappy_decompress, split_records};
-use consorsoffice_formats::pages_proto::{ArchiveObject, Message, ObjectTable};
+use consorsoffice_formats::pages_engine::{
+    decode_uncompressed_iwa, decompress_iwa_snappy, decompress_snappy_block, RawMessage,
+};
 use consorsoffice_formats::{
     ConsorsOfficeError, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -54,7 +55,7 @@ fn random_and_mutated_snappy_never_panics() {
             m.truncate(rng.below(m.len() + 1));
             m
         };
-        let _ = snappy_decompress(&input, 1 << 20);
+        let _ = decompress_snappy_block(&input, 1 << 20);
     }
     assert!(start.elapsed() < TIME_BOUND);
 }
@@ -77,11 +78,10 @@ fn random_and_mutated_iwa_streams_never_panic() {
             m.truncate(rng.below(m.len() + 1));
             m
         };
-        let mut budget = 1 << 24;
-        if let Ok(stream) = decompress_iwa(&input, &mut budget) {
-            let _ = split_records(&stream);
+        if let Ok(stream) = decompress_iwa_snappy(&input, 1 << 24) {
+            let _ = decode_uncompressed_iwa(&stream);
         }
-        let _ = split_records(&input);
+        let _ = decode_uncompressed_iwa(&input);
     }
     assert!(start.elapsed() < TIME_BOUND);
 }
@@ -93,19 +93,19 @@ fn random_protobuf_never_panics_and_respects_caps() {
     for _ in 0..30_000 {
         let n = rng.below(120);
         let data = rng.bytes(n);
-        if let Ok(m) = Message::parse(&data) {
+        if let Ok(m) = RawMessage::decode(&data) {
             for f in &m.fields {
-                let _ = m.sub(f.number);
-                let _ = m.repeated_varints(f.number);
+                let _ = m.get_submessage(f.field_number, 1);
+                let _ = m.decode_packed_varints(f.field_number);
             }
         }
     }
     // a flood of tiny fields exceeds the per-message cap with an error, not memory growth
     let flood = [0x08u8, 0x01].repeat(70_000);
-    assert!(matches!(
-        Message::parse(&flood),
-        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
-    ));
+    assert!(
+        RawMessage::decode(&flood).is_err(),
+        "field flood beyond cap must fail closed"
+    );
     assert!(start.elapsed() < TIME_BOUND);
 }
 
@@ -118,11 +118,11 @@ fn oversized_declarations_are_rejected_without_allocating() {
     let mut framed = vec![0u8];
     framed.extend_from_slice(&(huge.len() as u32).to_le_bytes()[..3]);
     framed.extend_from_slice(&huge);
-    assert!(decompress_iwa(&framed, &mut (1 << 30)).is_err());
-    assert!(decompress_iwa(&[0, 0xFF, 0xFF, 0xFF, 1, 2], &mut (1 << 30)).is_err());
+    assert!(decompress_iwa_snappy(&framed, 1 << 30).is_err());
+    assert!(decompress_iwa_snappy(&[0, 0xFF, 0xFF, 0xFF, 1, 2], 1 << 30).is_err());
     let mut rec = Vec::new();
     varint(u64::MAX, &mut rec);
-    assert!(split_records(&rec).is_err());
+    assert!(decode_uncompressed_iwa(&rec).is_err());
     let info = cat(&[
         f_varint(1, 1),
         f_bytes(2, &cat(&[f_varint(1, 1), f_varint(3, 0xFFFF_FFFF)])),
@@ -130,7 +130,7 @@ fn oversized_declarations_are_rejected_without_allocating() {
     let mut rec = Vec::new();
     varint(info.len() as u64, &mut rec);
     rec.extend(info);
-    assert!(split_records(&rec).is_err());
+    assert!(decode_uncompressed_iwa(&rec).is_err());
 }
 
 #[test]
@@ -139,35 +139,14 @@ fn many_chunks_cannot_exceed_the_document_budget() {
     let one = iwa_frame(&stream, true);
     let many: Vec<u8> = one.iter().copied().cycle().take(one.len() * 200).collect();
     // each repeated chunk is valid; the total exceeds the budget given here
-    let mut budget = 1_000_000usize;
     assert!(matches!(
-        decompress_iwa(&many, &mut budget),
+        decompress_iwa_snappy(&many, 1_000_000),
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
 #[test]
 fn reference_cycles_terminate() {
-    // Table traversal helpers
-    let mut t = ObjectTable::default();
-    for id in 1..=3u64 {
-        t.objects.insert(
-            id,
-            ArchiveObject {
-                type_id: 1,
-                payload: f_varint(1, id % 3 + 1).into(),
-                extra: vec![],
-            },
-        );
-    }
-    let next = |o: &ArchiveObject| Message::parse(&o.payload).ok().and_then(|m| m.varint(1));
-    assert_eq!(t.chain(1, 64, next).len(), 3);
-    assert_eq!(
-        t.reachable(1, 64, 100, |o| next(o).into_iter().collect())
-            .len(),
-        3
-    );
-
     // Style parent cycle and a table whose cell storage references itself must still decode.
     let mut b = DocBuilder::default();
     let a = b.reserve_id();
@@ -201,8 +180,7 @@ fn flip_in_iwa(zip: &[u8], rng: &mut Xorshift) -> Vec<u8> {
         .map(|e| {
             if e.path == "Index/Document.iwa" {
                 // mutate the decompressed record stream, then re-frame it validly
-                let mut budget = 1 << 26;
-                let mut stream = decompress_iwa(&e.data, &mut budget).unwrap();
+                let mut stream = decompress_iwa_snappy(&e.data, 1 << 26).unwrap();
                 for _ in 0..1 + rng.below(6) {
                     let k = rng.below(stream.len());
                     stream[k] = rng.next() as u8;

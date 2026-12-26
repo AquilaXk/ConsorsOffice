@@ -1,6 +1,9 @@
 use crate::pages_fixture;
 
-use consorsoffice_formats::pages_package::{load_package, load_package_with_policy};
+use consorsoffice_formats::pages_engine::{
+    inspect_pages_package as load_package,
+    inspect_pages_package_with_policy as load_package_with_policy,
+};
 use consorsoffice_formats::{
     ConsorsOfficeError, DecodedContent, DocumentFormat, Ole2ContainerCodec, RichBlock,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,

@@ -4,7 +4,7 @@
 //! Provenance and permissive licenses (Apache-2.0 and MIT) for every fixture are recorded in
 //! `THIRD_PARTY_NOTICES.md`.
 
-use consorsoffice_formats::pages_package;
+use consorsoffice_formats::pages_engine;
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, FormatDetector, Hwp5Codec, HwpxCodec, LegacyOle2Codec,
     LegacyPptPayload, LegacyPptSlide, LegacyXlsPayload, OdfCodec, OoxmlCodec, OoxmlPptxPayload,
@@ -775,7 +775,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     {
         for _ in 0..6 {
             let m = rng.mutate(&seed);
-            let _ = pages_package::load_package(&m);
+            let _ = pages_engine::inspect_pages_package(&m);
             let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.pages"));
         }
     }

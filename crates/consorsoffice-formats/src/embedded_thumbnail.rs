@@ -232,6 +232,7 @@ pub fn is_password_protected(format: DocumentFormat, document: &[u8]) -> bool {
         | DocumentFormat::Xlsx
         | DocumentFormat::Pptx
         | DocumentFormat::Ppsx => crate::encrypted_container::is_ole2_offcrypto_encrypted(document),
+        DocumentFormat::Pages => crate::pages_engine::is_encrypted_pages(document),
         _ => false,
     }
 }

@@ -167,27 +167,40 @@
     const pick = (ids, group) => ids.find((id) => checked(`sheet-series-${group}-${id}`)) ?? ids[0];
 
     // The date units apply to the date type only and the trend to the linear and growth types.
+    // Step is overridden by trend or auto fill; stop is unused by auto fill.
     function syncEnabled() {
       const type = pick(TYPE_IDS, "type");
       for (const id of UNIT_IDS) {
         const el = $(`sheet-series-unit-${id}`);
         if (el) el.disabled = type !== "date";
       }
+      const trendable = type === "linear" || type === "growth";
       const trend = $("sheet-series-trend");
-      if (trend) trend.disabled = type !== "linear" && type !== "growth";
+      if (trend) trend.disabled = !trendable;
+      const trendOn = trendable && Boolean(trend?.checked);
+      const step = $("sheet-series-step");
+      if (step) step.disabled = trendOn || type === "auto";
+      const stop = $("sheet-series-stop");
+      if (stop) stop.disabled = type === "auto";
       status("");
     }
 
     function readOptions() {
       const type = pick(TYPE_IDS, "type");
+      const trendable = type === "linear" || type === "growth";
+      const trend = trendable && checked("sheet-series-trend");
       const stepText = val("sheet-series-step").trim();
       const stopText = val("sheet-series-stop").trim();
-      const step = stepText === "" ? 1 : series.parseNumber(stepText);
+      const step = trend || type === "auto" || stepText === "" ? 1 : series.parseNumber(stepText);
       if (step === null) return { error: MESSAGES.stepText };
-      const stop = stopText === "" ? null : type === "date" ? series.parseStopDate(stopText, series.calendarOf(host.__CONSORSOFFICE_SHEET_UTILS__?.getDate1904?.() === true)) : series.parseNumber(stopText);
-      if (stopText !== "" && stop === null) return { error: MESSAGES.stopText };
-      const trendable = type === "linear" || type === "growth";
-      return { type, axis: pick(["rows", "cols"], "axis"), unit: pick(UNIT_IDS, "unit"), step, stop, trend: trendable && checked("sheet-series-trend") };
+      const stop =
+        type === "auto" || stopText === ""
+          ? null
+          : type === "date"
+            ? series.parseStopDate(stopText, series.calendarOf(host.__CONSORSOFFICE_SHEET_UTILS__?.getDate1904?.() === true))
+            : series.parseNumber(stopText);
+      if (type !== "auto" && stopText !== "" && stop === null) return { error: MESSAGES.stopText };
+      return { type, axis: pick(["rows", "cols"], "axis"), unit: pick(UNIT_IDS, "unit"), step, stop, trend };
     }
 
     function planOf(range, options) {
@@ -231,6 +244,7 @@
         bound = true;
         $("btn-sheet-series-ok")?.addEventListener("click", () => void apply(getRange()).catch(() => {}));
         for (const id of TYPE_IDS) $(`sheet-series-type-${id}`)?.addEventListener("change", syncEnabled);
+        $("sheet-series-trend")?.addEventListener("change", syncEnabled);
       }
       // A selection that is one row of several cells is a series along the row; anything else runs down its columns.
       const along = range.r1 === range.r2 && range.c2 > range.c1 ? "rows" : "cols";

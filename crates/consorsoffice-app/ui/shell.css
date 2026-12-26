@@ -616,7 +616,7 @@
 .doc-tp-alt-text { box-sizing: border-box; width: var(--modal-tp-alt-width); max-width: 100%; margin-left: var(--space-1); }
 .doc-tp-subhead { margin-top: var(--space-6); color: var(--color-text); font-size: var(--font-size-sm); }
 #doc-table-props-dialog .dialog-footer { padding-right: var(--modal-tp-footer-padding-right); }
-/* 하이퍼링크 삽입 dialog of the sheet window (sheet-link-ui.js, PD-949, PD-997): content 415×350 + shared 24px title bar.
+/* 하이퍼링크 삽입 dialog of the sheet window (sheet-link-ui.js, PD-949, PD-964, PD-997): content 415×350 + shared 24px title bar.
    Shared tokens drive font (12px), inset (10px), above-label gap (10px), and control widths. */
 #sheet-series-dialog, #sheet-link-dialog, #sheet-goto-dialog {
   overflow: visible;
@@ -638,26 +638,26 @@
 #sheet-link-dialog .dialog-label { position: absolute; min-width: 0; font-size: var(--control-font-size); white-space: nowrap; text-align: left; }
 #sheet-link-dialog .dialog-text-input { position: absolute; box-sizing: border-box; height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); text-align: left; }
 #sheet-link-dialog .doc-link-head { position: absolute; left: 0; top: 0; display: block; width: 100%; height: var(--modal-slink-head-height); min-height: 0; }
-#sheet-link-pane-web label[for="sheet-link-text"] { left: 16px; top: 0; height: 15px; line-height: 15px; }
+#sheet-link-pane-web label[for="sheet-link-text"] { left: var(--modal-slink-list-left); top: 0; height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
 #sheet-link-dialog .doc-link-icons { position: absolute; left: var(--modal-slink-icon-left); top: 0; display: flex; align-items: center; gap: var(--modal-slink-icon-gap); margin: 0; }
 #sheet-link-dialog .doc-link-icon { flex: none; box-sizing: border-box; width: var(--modal-slink-icon-size); height: var(--modal-slink-icon-size); padding: 0; }
 #sheet-link-dialog .doc-link-icon svg { display: block; width: 100%; height: 100%; }
 #sheet-link-dialog .doc-link-icon:disabled { opacity: .5; cursor: default; }
-#sheet-link-pane-web #sheet-link-text { left: 16px; top: calc(15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
-#sheet-link-pane-web label[for="sheet-link-address"] { left: 16px; top: 61px; height: 15px; line-height: 15px; }
-#sheet-link-pane-web #sheet-link-address { left: 16px; top: calc(61px + 15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
-#sheet-link-pane-doc label[for="sheet-link-current-label"] { left: 16px; top: 0; width: calc(var(--control-width-full) - 32px); height: 15px; line-height: 15px; }
-#sheet-link-pane-doc #sheet-link-current-label { left: 16px; top: calc(15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
-#sheet-link-pane-doc label[for="sheet-link-ref"] { left: 16px; top: 61px; width: calc(var(--control-width-full) - 32px); height: 15px; line-height: 15px; }
-#sheet-link-pane-doc #sheet-link-ref { left: 16px; top: calc(61px + 15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
-#sheet-link-pane-doc #sheet-link-list-label { left: 16px; top: 122px; width: calc(var(--control-width-full) - 32px); height: 15px; line-height: 15px; }
-#sheet-link-dialog #sheet-link-list { position: absolute; left: var(--modal-slink-list-left); top: calc(122px + 15px + var(--label-control-gap-above)); box-sizing: border-box; width: calc(var(--control-width-full) - 32px); max-width: none; height: var(--modal-slink-list-height); max-height: none; margin: 0; overflow-y: auto; }
+#sheet-link-pane-web #sheet-link-text { left: var(--modal-slink-list-left); top: calc(var(--modal-slink-label-height) + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); }
+#sheet-link-pane-web label[for="sheet-link-address"] { left: var(--modal-slink-list-left); top: var(--modal-slink-row2-top); height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
+#sheet-link-pane-web #sheet-link-address { left: var(--modal-slink-list-left); top: calc(var(--modal-slink-row2-top) + var(--modal-slink-label-height) + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); }
+#sheet-link-pane-doc label[for="sheet-link-current-label"] { left: var(--modal-slink-list-left); top: 0; width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
+#sheet-link-pane-doc #sheet-link-current-label { left: var(--modal-slink-list-left); top: calc(var(--modal-slink-label-height) + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); }
+#sheet-link-pane-doc label[for="sheet-link-ref"] { left: var(--modal-slink-list-left); top: var(--modal-slink-row2-top); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
+#sheet-link-pane-doc #sheet-link-ref { left: var(--modal-slink-list-left); top: calc(var(--modal-slink-row2-top) + var(--modal-slink-label-height) + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); }
+#sheet-link-pane-doc #sheet-link-list-label { left: var(--modal-slink-list-left); top: var(--modal-slink-row3-top); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
+#sheet-link-dialog #sheet-link-list { position: absolute; left: var(--modal-slink-list-left); top: calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above)); box-sizing: border-box; width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); max-width: none; height: var(--modal-slink-list-height); max-height: none; margin: 0; overflow-y: auto; }
 #sheet-link-dialog #sheet-link-list:empty::before { content: ""; padding: 0; }
 #sheet-link-dialog #sheet-link-list li { height: var(--modal-slink-row-height); line-height: var(--modal-slink-row-height); padding: 0 var(--space-4); }
-#sheet-link-pane-email label[for="sheet-link-email-label"] { left: 16px; top: 0; height: 15px; line-height: 15px; }
-#sheet-link-pane-email #sheet-link-email-label { left: 16px; top: calc(15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
-#sheet-link-pane-email label[for="sheet-link-email-address"] { left: 16px; top: 61px; height: 15px; line-height: 15px; }
-#sheet-link-pane-email #sheet-link-email-address { left: 16px; top: calc(61px + 15px + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 32px); }
+#sheet-link-pane-email label[for="sheet-link-email-label"] { left: var(--modal-slink-list-left); top: 0; height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
+#sheet-link-pane-email #sheet-link-email-label { left: var(--modal-slink-list-left); top: calc(var(--modal-slink-label-height) + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); }
+#sheet-link-pane-email label[for="sheet-link-email-address"] { left: var(--modal-slink-list-left); top: var(--modal-slink-row2-top); height: var(--modal-slink-label-height); line-height: var(--modal-slink-label-height); }
+#sheet-link-pane-email #sheet-link-email-address { left: var(--modal-slink-list-left); top: calc(var(--modal-slink-row2-top) + var(--modal-slink-label-height) + var(--label-control-gap-above)); width: calc(var(--control-width-full) - 2 * var(--modal-slink-list-left)); }
 #sheet-link-dialog .sheet-link-footer { position: absolute; left: 0; top: calc(var(--dialog-title-height) + var(--modal-slink-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; gap: var(--modal-slink-button-gap); width: 100%; height: var(--control-height-sm); margin: 0; padding: 0 var(--modal-slink-footer-padding-right) 0 0; border: 0; background: transparent; }
 #sheet-link-dialog .sheet-link-footer .dialog-btn { box-sizing: border-box; flex: none; height: var(--control-height-sm); padding: 0 var(--space-2); font-size: var(--control-font-size); }
 #sheet-link-dialog .sheet-link-remove { width: var(--modal-slink-remove-width); }
@@ -1156,12 +1156,12 @@
 #sheet-goto-dialog { width: min(var(--modal-goto-dialog-width), calc(100vw - 32px)); }
 #sheet-goto-dialog .dialog-wrap { height: min(var(--modal-goto-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
 #sheet-goto-dialog .sheet-goto-body { position: absolute; left: 0; top: var(--dialog-title-height); width: 100%; height: var(--modal-goto-content-height); margin: 0; padding: 0; font-size: var(--control-font-size); }
-#sheet-goto-dialog #sheet-goto-list { position: absolute; left: var(--modal-goto-list-left); top: var(--modal-goto-list-top); box-sizing: border-box; width: calc(var(--control-width-full) - 20px); max-width: none; height: var(--modal-goto-list-height); max-height: none; margin: 0; overflow-y: auto; }
+#sheet-goto-dialog #sheet-goto-list { position: absolute; left: var(--modal-goto-list-left); top: var(--modal-goto-list-top); box-sizing: border-box; width: calc(var(--control-width-full) - 2 * var(--modal-goto-list-left)); max-width: none; height: var(--modal-goto-list-height); max-height: none; margin: 0; overflow-y: auto; }
 #sheet-goto-dialog #sheet-goto-list:empty::before { content: ""; padding: 0; }
 #sheet-goto-dialog #sheet-goto-list li { height: var(--modal-goto-row-height); line-height: var(--modal-goto-row-height); padding: 0 var(--space-4); }
 #sheet-goto-dialog .sheet-goto-ref-label { position: absolute; left: var(--modal-goto-ref-label-left); top: var(--modal-goto-ref-label-top); width: var(--modal-goto-ref-label-width); height: var(--modal-goto-label-height); line-height: var(--modal-goto-label-height); min-width: 0; font-size: var(--control-font-size); text-align: left; }
-#sheet-goto-dialog .sheet-goto-ref { position: absolute; left: var(--modal-goto-ref-left); top: calc(var(--modal-goto-ref-label-top) + var(--modal-goto-label-height) + var(--label-control-gap-above)); box-sizing: border-box; width: calc(var(--control-width-full) - 20px); max-width: none; height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); text-align: left; }
-#sheet-goto-dialog .sheet-goto-status { position: absolute; left: var(--modal-goto-status-left); top: var(--modal-goto-status-top); width: calc(var(--control-width-full) - 20px); height: var(--modal-goto-status-height); margin: 0; overflow: hidden; font-size: var(--font-size-xs); line-height: var(--modal-goto-status-height); text-overflow: ellipsis; white-space: nowrap; }
+#sheet-goto-dialog .sheet-goto-ref { position: absolute; left: var(--modal-goto-ref-left); top: calc(var(--modal-goto-ref-label-top) + var(--modal-goto-label-height) + var(--label-control-gap-above)); box-sizing: border-box; width: calc(var(--control-width-full) - 2 * var(--modal-goto-list-left)); max-width: none; height: var(--control-height-sm); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); text-align: left; }
+#sheet-goto-dialog .sheet-goto-status { position: absolute; left: var(--modal-goto-status-left); top: var(--modal-goto-status-top); width: calc(var(--control-width-full) - 2 * var(--modal-goto-list-left)); height: var(--modal-goto-status-height); margin: 0; overflow: hidden; font-size: var(--font-size-xs); line-height: var(--modal-goto-status-height); text-overflow: ellipsis; white-space: nowrap; }
 #sheet-goto-dialog .sheet-goto-footer { position: absolute; left: 0; top: calc(var(--dialog-title-height) + var(--modal-goto-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: var(--modal-goto-button-gap); width: 100%; height: var(--control-height-sm); margin: 0; padding: 0 var(--modal-goto-footer-padding-x); }
 #sheet-goto-dialog .sheet-goto-footer .dialog-btn { box-sizing: border-box; flex: 0 0 var(--modal-goto-button-width); width: var(--modal-goto-button-width); min-width: var(--modal-goto-button-width); height: var(--control-height-sm); padding: 0; font-size: var(--control-font-size); }
 #sheet-goto-dialog .sheet-goto-special { margin-right: auto; }

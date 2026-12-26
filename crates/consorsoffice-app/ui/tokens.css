@@ -1153,13 +1153,14 @@
   --modal-slink-icon-size: 16px;
   --modal-slink-icon-gap: 9px;
   --modal-slink-head-height: 16px;
+  --modal-slink-label-height: 15px;
+  --modal-slink-row2-top: 61px;
+  --modal-slink-row3-top: 122px;
   --modal-slink-list-left: 16px;
   --modal-slink-list-height: 97px;
   --modal-slink-row-height: 17px;
   --modal-slink-button-top: 310px;
-  --modal-slink-remove-left: 194px;
   --modal-slink-remove-width: 73px;
-  --modal-slink-cancel-left: 281px;
   --modal-slink-action-width: 50px;
   --modal-slink-button-gap: 14px;
   --modal-slink-footer-padding-right: 20px;
@@ -1182,7 +1183,6 @@
   --modal-goto-status-height: 14px;
   --modal-goto-button-top: 302px;
   --modal-goto-button-width: 68.5px;
-  --modal-goto-cancel-left: 234px;
   --modal-goto-button-gap: 10px;
   --modal-goto-footer-padding-x: 10px;
 

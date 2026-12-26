@@ -81,6 +81,9 @@ test("PD-997 defines shared control width and label column tokens and removes 13
     "--modal-goto-list-label-left",
     "--modal-goto-list-label-top",
     "--modal-goto-list-label-width",
+    "--modal-slink-remove-left",
+    "--modal-slink-cancel-left",
+    "--modal-goto-cancel-left",
     "--sheet-box-width-short",
     "--sheet-box-width-medium",
     "--sheet-box-width-full",
@@ -116,16 +119,28 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
     "#sheet-link-pane-doc #sheet-link-current-label",
     "#sheet-link-pane-email #sheet-link-email-label",
   ]) {
-    assert.equal(lastDecl(selector, "top"), "calc(15px + var(--label-control-gap-above))", selector);
+    assert.equal(lastDecl(selector, "top"), "calc(var(--modal-slink-label-height) + var(--label-control-gap-above))", selector);
   }
   for (const selector of [
     "#sheet-link-pane-web #sheet-link-address",
     "#sheet-link-pane-doc #sheet-link-ref",
     "#sheet-link-pane-email #sheet-link-email-address",
   ]) {
-    assert.equal(lastDecl(selector, "top"), "calc(61px + 15px + var(--label-control-gap-above))", selector);
+    assert.equal(lastDecl(selector, "top"), "calc(var(--modal-slink-row2-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))", selector);
   }
-  assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "top"), "calc(122px + 15px + var(--label-control-gap-above))");
+  assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
+  for (const labelSel of [
+    '#sheet-link-pane-web label[for="sheet-link-text"]',
+    '#sheet-link-pane-web label[for="sheet-link-address"]',
+    '#sheet-link-pane-doc label[for="sheet-link-current-label"]',
+    '#sheet-link-pane-doc label[for="sheet-link-ref"]',
+    '#sheet-link-pane-doc #sheet-link-list-label',
+    '#sheet-link-pane-email label[for="sheet-link-email-label"]',
+    '#sheet-link-pane-email label[for="sheet-link-email-address"]',
+  ]) {
+    assert.equal(lastDecl(labelSel, "height"), "var(--modal-slink-label-height)", labelSel);
+    assert.equal(lastDecl(labelSel, "line-height"), "var(--modal-slink-label-height)", labelSel);
+  }
 
   const h = await openSheet();
   await clickMenu(h, '.md-item[data-studio-menu-cmd="insert-link"]');
@@ -154,21 +169,48 @@ test("PD-997 sheet-series-dialog left-aligns 88px numeric inputs, aligns label c
   await clickMenu(h, '.md-item[data-sheet-act="fill-series"]');
   const dlg = byId(h, "sheet-series-dialog");
   const trend = byId(h, "sheet-series-trend");
+  const step = byId(h, "sheet-series-step");
+  const stop = byId(h, "sheet-series-stop");
   const trendLabel = trend.closest("label");
   assert.equal(trendLabel.hidden, false, "추세(T) checkbox is exposed");
   assert.equal(trendLabel.textContent.trim(), "추세(T)");
   assert.equal(trend.disabled, false, "추세(T) is enabled for linear type");
+  assert.equal(step.disabled, false, "단계 값(S) starts enabled");
+
+  // Checking 추세(T) disables 단계 값(S) and ignores invalid step text during trend fill.
+  step.value = "not-a-number";
+  trend.checked = true;
+  trend.dispatchEvent({ type: "change", target: trend, bubbles: true });
+  assert.equal(step.disabled, true, "checking 추세(T) disables 단계 값(S)");
+  assert.equal(stop.disabled, false, "종료 값(O) remains available for trend stop bound");
+  h.userClick(byId(h, "btn-sheet-series-ok"));
+  await flushAsyncTurns(4);
+  assert.notEqual(byId(h, "sheet-series-status").textContent, "단계 값은 숫자여야 합니다", "trend ignores step text");
+
+  // Switching to 날짜(D) disables 추세(T) and re-enables 단계 값(S).
   const dateRadio = byId(h, "sheet-series-type-date");
   byId(h, "sheet-series-type-linear").checked = false;
   dateRadio.checked = true;
   dateRadio.dispatchEvent({ type: "change", target: dateRadio, bubbles: true });
   assert.equal(trend.disabled, true, "추세(T) disables for date type");
+  assert.equal(step.disabled, false, "단계 값(S) re-enables for date type");
+  assert.equal(stop.disabled, false, "종료 값(O) stays enabled for date type");
+
+  // Switching to 자동 채우기(F) disables 추세(T), 단계 값(S), and 종료 값(O).
+  const autoRadio = byId(h, "sheet-series-type-auto");
+  dateRadio.checked = false;
+  autoRadio.checked = true;
+  autoRadio.dispatchEvent({ type: "change", target: autoRadio, bubbles: true });
+  assert.equal(trend.disabled, true, "추세(T) disables for auto fill");
+  assert.equal(step.disabled, true, "단계 값(S) disables for auto fill");
+  assert.equal(stop.disabled, true, "종료 값(O) disables for auto fill");
   dlg.close();
 });
 
 test("PD-997 sheet-goto-dialog removes title/label duplication and uses shared tokens", async () => {
-  assert.equal(lastDecl("#sheet-goto-dialog #sheet-goto-list", "width"), "calc(var(--control-width-full) - 20px)");
-  assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 20px)");
+  assert.equal(lastDecl("#sheet-goto-dialog #sheet-goto-list", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
+  assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
+  assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-status", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
   assert.equal(
     lastDecl("#sheet-goto-dialog .sheet-goto-ref", "top"),
     "calc(var(--modal-goto-ref-label-top) + var(--modal-goto-label-height) + var(--label-control-gap-above))"

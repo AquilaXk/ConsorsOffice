@@ -94,10 +94,10 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
     "#sheet-link-pane-email #sheet-link-email-label",
     "#sheet-link-pane-email #sheet-link-email-address",
   ]) {
-    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 32px)", selector);
+    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 2 * var(--modal-slink-list-left))", selector);
   }
-  assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 20px)");
-  assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "width"), "calc(var(--control-width-full) - 32px)");
+  assert.equal(lastDecl("#sheet-goto-dialog .sheet-goto-ref", "width"), "calc(var(--control-width-full) - 2 * var(--modal-goto-list-left))");
+  assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "width"), "calc(var(--control-width-full) - 2 * var(--modal-slink-list-left))");
   assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "left"), "var(--modal-slink-list-left)");
   assert.equal(tokenPx(tokens, "--modal-slink-list-left"), 16);
   // Link labels and boxes share x16 relative to the 369px pane; current document tab uses the same full width.
@@ -110,14 +110,14 @@ test("PD-964 content-kind width tokens drive the dialog boxes and keep label ali
     '#sheet-link-pane-email label[for="sheet-link-email-label"]',
     '#sheet-link-pane-email label[for="sheet-link-email-address"]',
   ]) {
-    assert.equal(lastDecl(selector, "left"), "16px", selector);
+    assert.equal(lastDecl(selector, "left"), "var(--modal-slink-list-left)", selector);
   }
   for (const selector of [
     '#sheet-link-pane-doc label[for="sheet-link-current-label"]',
     '#sheet-link-pane-doc label[for="sheet-link-ref"]',
     '#sheet-link-pane-doc #sheet-link-list-label',
   ]) {
-    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 32px)", selector);
+    assert.equal(lastDecl(selector, "width"), "calc(var(--control-width-full) - 2 * var(--modal-slink-list-left))", selector);
   }
   // Goto label and boxes share x10.
   assert.equal(tokenPx(tokens, "--modal-goto-ref-label-left"), 10);
@@ -160,8 +160,10 @@ test("PD-964 policy, parity, design system and weights record the decision", () 
   assert.match(POLICY, /예약 번호 960/);
   assert.match(POLICY, /--control-inset-sm/);
   assert.match(DESIGN, /PD-964/);
+  assert.match(DESIGN, /sheet-box-width-short/);
   assert.match(DESIGN, /--control-inset-sm/);
   assert.ok((PARITY.match(/PD-964/g) ?? []).length >= 3, "parity rows record PD-964");
   assert.ok(WEIGHTS["test-webui-modal-census-sheet-6-pd964.mjs"] >= 1);
+  assert.match(SHELL_CSS, /PD-964/);
   assert.match(TOKENS, /PD-964/);
 });

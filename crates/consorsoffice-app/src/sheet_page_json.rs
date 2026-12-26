@@ -256,7 +256,7 @@ fn parse_header_footer(v: &StrictJsonValue) -> Result<HeaderFooter, ConsorsOffic
         if text == "none" {
             return Ok(None);
         }
-        HfPreset::from_str(text)
+        HfPreset::parse(text)
             .map(Some)
             .ok_or_else(|| bad("headerFooter"))
     };
@@ -940,9 +940,8 @@ mod tests {
             format!(
                 r#"{{"page":{{"headerFooter":{{"pictures":{{"header":{{"middle":{{"mime":"image/png","data":"{PNG_1X1}"}}}}}}}}}}}}"#
             ),
-            format!(
-                r#"{{"page":{{"headerFooter":{{"pictures":{{"header":{{"left":{{"mime":"image/png","data":"not base64!"}}}}}}}}}}}}"#
-            ),
+            r#"{"page":{"headerFooter":{"pictures":{"header":{"left":{"mime":"image/png","data":"not base64!"}}}}}}"#
+                .to_string(),
         ] {
             assert!(read(&text).is_err(), "{text}");
         }

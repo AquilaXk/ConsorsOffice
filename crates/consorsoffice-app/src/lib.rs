@@ -212,6 +212,7 @@ impl ConsorsOfficeIpcRouter {
 
     /// [`Self::dispatch_inner`] with a payload JSON object the transport already parsed, so
     /// `run_smart_assistant` does not parse the same payload a second time.
+    #[cfg(feature = "embed-webui")]
     pub(crate) fn dispatch_pre_parsed(
         command: &str,
         payload: &str,

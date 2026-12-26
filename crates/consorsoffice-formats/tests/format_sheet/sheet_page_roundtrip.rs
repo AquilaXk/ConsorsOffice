@@ -4,9 +4,10 @@
 use std::collections::BTreeMap;
 
 use consorsoffice_formats::{
-    deflate_zlib, CellBox, HeaderFooter, HeaderFooterPicture, HfPreset, HfSides, HfSlot, IeeeCrc32,
-    OdfCodec, OoxmlCodec, PageMargins, PageScale, RichImage, SheetPage, SheetStyling,
-    ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES, MAX_TITLE_ROWS, PAPER_A3,
+    deflate_zlib, pack_cell_pos, CellBox, HeaderFooter, HeaderFooterPicture, HfPreset, HfSides,
+    HfSlot, IeeeCrc32, OdfCodec, OoxmlCodec, PageMargins, PageScale, RichImage, SheetCellNote,
+    SheetPage, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES, MAX_TITLE_ROWS,
+    PAPER_A3,
 };
 
 fn full_page() -> SheetPage {
@@ -385,6 +386,8 @@ fn a_header_footer_picture_round_trips_through_xlsx_vml() {
     assert!(sheet.contains("r:id=\"rIdHF1\""), "{sheet}");
     let vml = part(&bytes, "xl/drawings/vmlDrawingHF1.vml");
     assert!(vml.contains("id=\"CH1\""), "{vml}");
+    assert!(vml.contains("o:idmap v:ext=\"edit\" data=\"2\""), "{vml}");
+    assert!(vml.contains("o:spid=\"_x0000_s2049\""), "{vml}");
     assert!(vml.contains("o:relid=\"rId1\""), "{vml}");
     assert!(part(&bytes, "xl/drawings/_rels/vmlDrawingHF1.vml.rels").contains("../media/"));
     assert!(part(&bytes, "[Content_Types].xml").contains("Extension=\"vml\""));
@@ -487,6 +490,106 @@ fn several_header_footer_pictures_round_trip_through_xlsx_vml_by_slot() {
         (457_200, 914_400)
     );
     assert!(hf.pictures.contains_key(&HfSlot::FirstFooterRight));
+}
+
+#[test]
+fn header_footer_vml_shape_maps_avoid_notes_and_other_sheets() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let page = SheetPage {
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                center: "&[그림]".to_string(),
+                ..HfSides::default()
+            },
+            pictures: BTreeMap::from([(
+                HfSlot::HeaderCenter,
+                HeaderFooterPicture {
+                    image: image.clone(),
+                    brightness: 0,
+                },
+            )]),
+            ..HeaderFooter::default()
+        }),
+        ..SheetPage::default()
+    };
+    let note = |text: &str| {
+        BTreeMap::from([(
+            pack_cell_pos(0, 0),
+            SheetCellNote {
+                author: String::new(),
+                text: text.to_string(),
+                visible: false,
+            },
+        )])
+    };
+    let sheets = vec![
+        ("Sheet1".to_string(), vec![(0u32, 0u32, "1".to_string())]),
+        ("Sheet2".to_string(), vec![(0u32, 0u32, "2".to_string())]),
+    ];
+    let stylings = vec![
+        SheetStyling {
+            page: page.clone(),
+            notes: note("first"),
+            ..SheetStyling::default()
+        },
+        SheetStyling {
+            page: page.clone(),
+            notes: note("second"),
+            ..SheetStyling::default()
+        },
+    ];
+    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
+    let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
+    let vmls: Vec<_> = entries
+        .iter()
+        .filter(|e| e.path.ends_with(".vml"))
+        .map(|e| (e.path.as_str(), std::str::from_utf8(&e.data).unwrap()))
+        .collect();
+    assert_eq!(vmls.len(), 4, "{vmls:?}");
+    let mut maps = std::collections::BTreeSet::new();
+    let mut spids = std::collections::BTreeSet::new();
+    for (path, xml) in &vmls {
+        let map_id: u32 = xml
+            .split("<o:idmap")
+            .nth(1)
+            .and_then(|s| s.split("data=\"").nth(1))
+            .and_then(|s| s.split('"').next())
+            .unwrap_or_else(|| panic!("idmap in {path}: {xml}"))
+            .parse()
+            .unwrap();
+        assert!(
+            maps.insert(map_id),
+            "duplicate VML shape map {map_id} ({path})"
+        );
+        let mut shapes = 0usize;
+        for chunk in xml.split("_x0000_s").skip(1) {
+            let digits: String = chunk.chars().take_while(char::is_ascii_digit).collect();
+            let spid: u32 = digits.parse().unwrap();
+            assert_eq!(
+                spid / 1024,
+                map_id,
+                "shape {spid} does not belong to idmap {map_id} in {path}"
+            );
+            assert!(
+                spids.insert(spid),
+                "duplicate VML shape id {spid} in {path}"
+            );
+            shapes += 1;
+        }
+        assert!(shapes >= 1, "no shapes in {path}: {xml}");
+    }
+    assert_eq!(maps, [1, 2, 3, 4].into_iter().collect());
+    assert_eq!(spids, [1025, 2049, 3073, 4097].into_iter().collect());
+    let (_, out) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    for (i, (_, styling)) in out.iter().enumerate() {
+        let hf = styling.page.header_footer.as_ref().expect("header footer");
+        assert_eq!(
+            hf.pictures[&HfSlot::HeaderCenter].image.bytes(),
+            image.bytes()
+        );
+        assert_eq!(styling.notes.len(), 1, "sheet {}", i + 1);
+    }
 }
 
 #[test]

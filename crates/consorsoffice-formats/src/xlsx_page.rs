@@ -139,8 +139,8 @@ fn hf_sides_from_ooxml(text: &str) -> HfSides {
             at = text.len() - after.len();
             continue;
         }
-        if rest.starts_with("&\"") {
-            let end = rest[2..].find('"').map_or(rest.len(), |i| 2 + i + 1);
+        if let Some(stripped) = rest.strip_prefix("&\"") {
+            let end = stripped.find('"').map_or(rest.len(), |i| 2 + i + 1);
             let mut end = end;
             if let Some(after_digits) = rest[end..].strip_prefix('&') {
                 let digits = after_digits

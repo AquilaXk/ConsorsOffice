@@ -16,7 +16,7 @@ export const KNOWN_VACANT_PD_NUMBERS = new Set([
   1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1038, 1039, 1040,
   1043, 1044, 1047, 1048, 1049, 1051, 1052, 1054, 1057,
   1059, 1062, 1063, 1070, 1071, 1072,
-  1075, 1079, 1080]);
+  1079, 1080]);
 // Test-only identifiers that are not policy decision numbers.
 const FIXTURE_PD_REFS = new Map([
   ["scripts/test-rhwp-bump-check.mjs", new Set([901, 902])],

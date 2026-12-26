@@ -538,7 +538,7 @@ fn header_footer_from_ods(
         pictures,
         &mut pictures_map,
     );
-    let preset = |name: &str| get(name).and_then(|v| HfPreset::from_str(&v));
+    let preset = |name: &str| get(name).and_then(|v| HfPreset::parse(&v));
     let hf = HeaderFooter {
         header,
         footer,

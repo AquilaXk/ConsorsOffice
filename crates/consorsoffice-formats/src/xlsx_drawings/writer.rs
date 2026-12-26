@@ -121,6 +121,8 @@ impl<'a> DrawingWriter<'a> {
             let v = self.next_vml_id;
             self.next_vml_id += 1;
             self.has_hf_vml = true;
+            let shape_map_id = self.sheets.len().saturating_add(v);
+            let shape_id_base = shape_map_id.saturating_mul(1024);
             let mut shapes = Vec::with_capacity(pictures.len());
             let mut vml_rels = String::from(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
@@ -141,12 +143,12 @@ impl<'a> DrawingWriter<'a> {
                     brightness: picture.brightness,
                     shape_id: slot.shape_id(),
                     rel_id,
-                    spid: 1025 + i,
+                    spid: shape_id_base.saturating_add(i + 1),
                     z_index: i + 1,
                 });
             }
             vml_rels.push_str("</Relationships>");
-            let vml = build_header_footer_vml(&shapes);
+            let vml = build_header_footer_vml(shape_map_id, &shapes);
             XmlSanitizer::validate_safe_xml(&vml)?;
             let vml_path = format!("xl/drawings/vmlDrawingHF{v}.vml");
             XmlSanitizer::validate_safe_xml(&vml_rels)?;
@@ -327,10 +329,10 @@ struct HeaderFooterVmlShape<'a> {
     z_index: usize,
 }
 
-fn build_header_footer_vml(shapes: &[HeaderFooterVmlShape<'_>]) -> String {
+fn build_header_footer_vml(shape_map_id: usize, shapes: &[HeaderFooterVmlShape<'_>]) -> String {
     let mut out = format!(
         "<xml xmlns:v=\"{VML_NS}\" xmlns:o=\"{OFFICE_NS}\" xmlns:x=\"{SHEET_VML_NS}\">\
-         <o:shapelayout v:ext=\"edit\"><o:idmap v:ext=\"edit\" data=\"1\"/></o:shapelayout>\
+         <o:shapelayout v:ext=\"edit\"><o:idmap v:ext=\"edit\" data=\"{shape_map_id}\"/></o:shapelayout>\
          <v:shapetype id=\"_x0000_t75\" coordsize=\"21600,21600\" o:spt=\"75\" o:preferrelative=\"t\" \
          path=\"m@4@5l@4@11@9@11@9@5xe\" filled=\"f\" stroked=\"f\">\
          <v:stroke joinstyle=\"miter\"/><v:formulas>\

@@ -67,6 +67,140 @@
   };
 
   const gridObservers = new WeakMap();
+  const SECTION_WRAP_TAG = "DIV";
+  let sectionSyncing = false;
+  const isSectionWrap = (el) => el?.dataset?.eoColSection !== undefined;
+
+  const gridConfigOf = (el) => {
+    if (!el?.dataset || isSectionWrap(el)) return null;
+    const m = SECTION_COLS_RE.exec(String(el.dataset.eoCols || ""));
+    if (!m) return null;
+    const count = Number.parseInt(m[1], 10);
+    if (count < 3 || count > 16) return null;
+    const dims = sectionDims(el, count);
+    if (!dims) return null;
+    const look = String(el.dataset?.eoColLook || el.dataset?.eoColsLook || "");
+    return { count, widths: dims.widths, gaps: dims.gaps, gap: Number.parseInt(m[3], 10), sep: look.startsWith("1,") };
+  };
+  const sameGridConfig = (a, b) =>
+    Boolean(a && b) && a.count === b.count && a.sep === b.sep && sameList(a.widths, b.widths) && sameList(a.gaps, b.gaps);
+
+  function unwrapSectionGroups(editor) {
+    for (const wrap of Array.from(editor.children || [])) {
+      if (!isSectionWrap(wrap)) continue;
+      while (wrap.firstChild) editor.insertBefore(wrap.firstChild, wrap);
+      wrap.remove();
+    }
+  }
+
+  function flattenTopLevel(editor) {
+    const out = [];
+    for (const child of Array.from(editor.children || [])) {
+      if (isSectionWrap(child)) {
+        for (const inner of Array.from(child.children)) out.push(inner);
+      } else {
+        out.push(child);
+      }
+    }
+    return out;
+  }
+
+  function styleSectionWrap(wrap, cfg) {
+    const parts = [];
+    cfg.widths.forEach((w, i) => {
+      parts.push(w + "fr");
+      if (i < cfg.widths.length - 1) parts.push(gapTrackPx(cfg.gaps[i], cfg.gap));
+    });
+    const tracks = parts.join(" ");
+    wrap.style.setProperty("--col-cols", tracks);
+    wrap.style.gridTemplateColumns = tracks;
+    wrap.style.columnGap = "0px";
+    wrap.style.columnRule = cfg.sep ? RULE : "";
+    syncSectionTail(wrap);
+    placeGridChildren(wrap, cfg.count);
+    watchGridChildren(wrap);
+  }
+
+  function syncSectionTail(wrap) {
+    const tail = Array.from(wrap.children || []).at(-1);
+    const brk = tail?.dataset?.eoSectionBreak;
+    if (brk) wrap.dataset.eoColTailBreak = brk;
+    else delete wrap.dataset.eoColTailBreak;
+  }
+
+  function desiredGroups(editor) {
+    const flat = flattenTopLevel(editor).filter((el) => {
+      const ds = el?.dataset || {};
+      return !ds.eoHf && !ds.eoNotes && !ds.eoComments && el?.tagName !== "FOOTER";
+    });
+    const groups = [];
+    let cur = null;
+    let prev = null;
+    for (const el of flat) {
+      const cfg = gridConfigOf(el);
+      const continues = cur && !prev?.dataset?.eoSectionBreak && sameGridConfig(cur.cfg, cfg) && !isSectionWrap(prev);
+      if (!cfg) {
+        cur = null;
+      } else if (continues) {
+        cur.blocks.push(el);
+      } else {
+        cur = { cfg, blocks: [el] };
+        groups.push(cur);
+      }
+      prev = el;
+    }
+    return groups;
+  }
+
+  function adoptWrapperMembers(editor) {
+    for (const wrap of Array.from(editor.children || [])) {
+      if (!isSectionWrap(wrap)) continue;
+      for (const child of Array.from(wrap.children)) {
+        if (gridConfigOf(child)) continue;
+        adoptSectionChild(wrap, child);
+      }
+    }
+  }
+
+  function syncSections(editor) {
+    if (!editor || sectionSyncing) return;
+    adoptWrapperMembers(editor);
+    const desired = desiredGroups(editor);
+    const current = [];
+    for (const child of Array.from(editor.children || [])) {
+      if (isSectionWrap(child)) {
+        const blocks = Array.from(child.children);
+        const cfg = blocks.map(gridConfigOf).find(Boolean) ?? null;
+        current.push({ wrap: child, blocks, cfg });
+      } else if (gridConfigOf(child)) {
+        current.push({ wrap: null, blocks: [child], cfg: gridConfigOf(child) });
+      }
+    }
+    const same = current.length === desired.length && current.every((g, i) => {
+      const d = desired[i];
+      return g.wrap && g.cfg && sameGridConfig(g.cfg, d.cfg) && g.blocks.length === d.blocks.length && g.blocks.every((b, k) => b === d.blocks[k]);
+    });
+    sectionSyncing = true;
+    try {
+      if (!same) {
+        unwrapSectionGroups(editor);
+        for (const el of editor.querySelectorAll("[data-eo-cols]")) syncSectionBlock(el);
+        const groups = desiredGroups(editor);
+        for (const group of groups) {
+          const wrap = editor.ownerDocument.createElement(SECTION_WRAP_TAG);
+          wrap.className = "eo-doc-col-section";
+          wrap.dataset.eoColSection = String(group.cfg.count);
+          editor.insertBefore(wrap, group.blocks[0]);
+          for (const block of group.blocks) wrap.appendChild(block);
+          styleSectionWrap(wrap, group.cfg);
+        }
+      } else {
+        for (const g of current) if (g.wrap) styleSectionWrap(g.wrap, g.cfg);
+      }
+    } finally {
+      sectionSyncing = false;
+    }
+  }
 
   function clearSectionGrid(el, clearChildren = false) {
     if (!el) return;
@@ -93,11 +227,51 @@
     });
   }
 
+  function adoptSectionChild(wrap, child) {
+    if (child.nodeType !== 1 || isSectionWrap(child) || child.dataset?.eoHf !== undefined) return;
+    if (child.previousElementSibling?.dataset?.eoSectionBreak) return;
+    const source = Array.from(wrap.children).find((c) => c !== child && gridConfigOf(c));
+    if (!source) return;
+    for (const key of ["eoCols", "eoColLook", "eoColWidths", "eoColGaps"]) {
+      if (source.dataset?.[key] !== undefined) child.dataset[key] = source.dataset[key];
+    }
+    syncSectionBlock(child);
+  }
+
   function watchGridChildren(el) {
     if (typeof MutationObserver !== "function" || gridObservers.has(el)) return;
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      if (isSectionWrap(el)) {
+        const count = Number.parseInt(el.dataset.eoColSection || "0", 10);
+        if (sectionSyncing) return;
+        for (const record of records) {
+          for (const node of Array.from(record.addedNodes || [])) adoptSectionChild(el, node);
+        }
+        if (!el.children.length) {
+          const parent = el.parentNode;
+          gridObservers.delete(el);
+          if (parent) parent.removeChild(el);
+          return;
+        }
+        syncSectionTail(el);
+        if (count >= 3) placeGridChildren(el, count);
+        return;
+      }
       const count = Number.parseInt(el.dataset.eoColColumns || "0", 10);
       if (count >= 3) placeGridChildren(el, count);
+      if (sectionSyncing) return;
+      for (const record of records) {
+        const before = record.previousSibling;
+        for (const node of Array.from(record.addedNodes || [])) {
+          if (node.nodeType !== 1 || isSectionWrap(node) || gridConfigOf(node)) continue;
+          const prevWrap = before && isSectionWrap(before) ? before : null;
+          const tail = prevWrap ? Array.from(prevWrap.children).at(-1) : null;
+          if (prevWrap && tail && !tail.dataset?.eoSectionBreak) {
+            prevWrap.appendChild(node);
+            adoptSectionChild(prevWrap, node);
+          }
+        }
+      }
     });
     observer.observe(el, { childList: true });
     gridObservers.set(el, observer);
@@ -185,6 +359,7 @@
       editor.style.columnRule = "";
     }
     for (const el of editor.querySelectorAll("[data-eo-cols]")) syncSectionBlock(el);
+    syncSections(editor);
   }
 
   function topLevelBlocks(editor) {
@@ -196,7 +371,7 @@
 
   // Finds top-level blocks in the section surrounding the active block (between `data-eo-section-break` markers).
   function sectionBlocksOf(editor, activeBlock) {
-    const kids = topLevelBlocks(editor);
+    const kids = flattenTopLevel(editor);
     if (kids.length === 0) return [];
     let idx = activeBlock ? kids.indexOf(activeBlock) : 0;
     if (idx < 0) idx = 0;
@@ -210,7 +385,7 @@
   // Finds the blocks from the active block forward in its section (`이 지점부터`): the block before starts a new continuous
   // section when it does not break one already.
   function pointBlocksOf(editor, activeBlock) {
-    const kids = topLevelBlocks(editor);
+    const kids = flattenTopLevel(editor);
     if (kids.length === 0) return { blocks: [], before: null };
     let idx = activeBlock ? kids.indexOf(activeBlock) : 0;
     if (idx < 0) idx = 0;
@@ -277,6 +452,7 @@
           }
           syncSectionBlock(el);
         }
+        syncSections(root);
         return { changed: true };
       });
       return true;
@@ -1060,5 +1236,5 @@
 
   // Opens the 단 dialog for `env` (`{ document, editor, runs }`): the ribbon command and the menu's 기타 단… call it.
   const open = (env) => host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.run("layout-columns-dialog", { module: "DOC", ...env });
-  host.__CONSORSOFFICE_DOC_WORD_COLUMNS__ = { sync, open, columnsOf, setColumns, PRESETS };
+  host.__CONSORSOFFICE_DOC_WORD_COLUMNS__ = { sync, open, columnsOf, setColumns, flowBlocks: flattenTopLevel, PRESETS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

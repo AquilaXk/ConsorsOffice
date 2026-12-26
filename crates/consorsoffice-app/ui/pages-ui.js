@@ -849,7 +849,7 @@
         } else {
           const headingMatch = /^제목\s*([1-6])$/.exec(styleName);
           const tagMatch = headingMatch ? "H" + headingMatch[1] : "P";
-          const targets = Array.from(editor.children || []).filter((el) => {
+          const targets = Array.from(host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor) || editor.children || []).filter((el) => {
             if (!el.tagName || el.dataset?.eoHf !== undefined || el.dataset?.eoNotes !== undefined || el.dataset?.eoComments !== undefined) return false;
             return headingMatch ? el.tagName === tagMatch : el.tagName === "P" && !el.dataset?.eoStyle;
           });

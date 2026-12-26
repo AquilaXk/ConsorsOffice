@@ -59,7 +59,7 @@
       const el = unit.el;
       if (!el || el.dataset?.eoHf !== undefined) continue;
       if (NON_TEXT_TAGS.has(el.tagName)) {
-        if (el.dataset?.eoSectionBreak) sectionResetPending = true;
+        if (el.dataset?.eoSectionBreak ?? el.dataset?.eoColTailBreak) sectionResetPending = true;
         continue;
       }
       const unitHeight = Math.max(0, Number(unit.height) || 0);
@@ -109,7 +109,7 @@
           lineNo += 1;
         }
       }
-      if (el.dataset?.eoSectionBreak) {
+      if (el.dataset?.eoSectionBreak ?? el.dataset?.eoColTailBreak) {
         sectionResetPending = true;
       }
     }
@@ -198,7 +198,7 @@
           assigned[k] = true;
         }
       }
-      if (el.dataset?.eoSectionBreak) sec += 1;
+      if (el.dataset?.eoSectionBreak ?? el.dataset?.eoColTailBreak) sec += 1;
     }
     for (let k = 1; k < pageCount; k += 1) {
       if (!assigned[k]) out[k] = out[k - 1];

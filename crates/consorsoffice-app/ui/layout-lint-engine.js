@@ -510,7 +510,8 @@
 
     let pageNo = 1;
     let blockIdx = 0;
-    for (const child of editor.children || []) {
+    const flow = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor) || editor.children || [];
+    for (const child of flow) {
       if (isSkippedDocChild(child)) continue;
       const idx = blockIdx++;
       docBlocks[idx] = child;

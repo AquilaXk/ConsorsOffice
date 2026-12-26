@@ -64,7 +64,7 @@
 
   // Returns the slice of top-level children in `root` belonging to `scope` ("document" | "section" | "next") around `anchor`.
   function scopedBlocks(root, scope, anchor) {
-    const children = Array.from(root.children || []);
+    const children = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(root) ?? Array.from(root.children || []);
     if (scope === "document" || children.length === 0) return children;
     const anchorIdx = anchor ? children.indexOf(anchor) : 0;
     const idx = anchorIdx >= 0 ? anchorIdx : 0;

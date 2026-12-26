@@ -138,10 +138,11 @@
       return entry;
     });
   }
+  const flowChildren = (editor) => host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor) ?? Array.from(editor?.children || []);
   function sectionCountOf(editor) {
     if (!editor) return 1;
     let count = 1;
-    for (const child of Array.from(editor.children || [])) {
+    for (const child of flowChildren(editor)) {
       if (child.dataset?.eoSectionBreak) count += 1;
     }
     return count;
@@ -151,11 +152,12 @@
     const sel = editor.ownerDocument?.defaultView?.getSelection?.() ?? host.getSelection?.();
     let node = sel?.rangeCount > 0 ? sel.getRangeAt(0).startContainer : null;
     if (!node || !editor.contains(node)) return 0;
-    while (node && node.parentNode !== editor) node = node.parentNode;
-    if (!node) return 0;
+    let direct = node;
+    while (direct && direct.parentNode !== editor) direct = direct.parentNode;
+    if (!direct) return 0;
     let idx = 0;
-    for (const child of Array.from(editor.children || [])) {
-      if (child === node) break;
+    for (const child of flowChildren(editor)) {
+      if (child === direct || direct.contains(child)) break;
       if (child.dataset?.eoSectionBreak) idx += 1;
     }
     return idx;

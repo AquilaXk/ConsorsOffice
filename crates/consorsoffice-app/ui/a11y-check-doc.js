@@ -87,7 +87,8 @@
 
   function textBlocks(editor) {
     let count = 0;
-    for (const child of editor.children) {
+    const blocks = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor) ?? Array.from(editor.children);
+    for (const child of blocks) {
       if (!child.matches(SKIPPED) && (child.textContent || "").trim()) count += 1;
     }
     return count;

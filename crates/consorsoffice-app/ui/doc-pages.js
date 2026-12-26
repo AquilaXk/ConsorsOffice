@@ -26,7 +26,8 @@
   const VERIFY_TOLERANCE_PX = 0.5;
   const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
-  const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(el.previousElementSibling?.dataset?.eoSectionBreak);
+  const sectionBreakOf = (el) => el?.dataset?.eoSectionBreak ?? el?.dataset?.eoColTailBreak;
+  const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(sectionBreakOf(el.previousElementSibling));
   const DEFAULT_LINE_FACTOR = host.__CONSORSOFFICE_FONT_METRICS_DATA__?.DEFAULT_LINE_HEIGHT_FACTOR ?? 1.2;
   const TABLE_TAG = "TABLE";
   const isPageArtifactRow = (el) => el?.dataset?.eoPgArtifact !== undefined;

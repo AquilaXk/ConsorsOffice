@@ -429,7 +429,9 @@
         const extra = entry.docAppend ? 0 : box.offsetHeight - height;
         if (Number.isFinite(extra) && extra > 1) {
           const bottom = Number.parseFloat(win.getComputedStyle?.(last)?.marginBottom) || 0;
-          const nth = Array.prototype.indexOf.call(editor.children, last) + 1;
+          let directLast = last;
+          while (directLast && directLast.parentNode !== editor) directLast = directLast.parentNode;
+          const nth = Array.prototype.indexOf.call(editor.children, directLast) + 1;
           if (nth > 0) {
             pushRules.push(`#doc-editor > :nth-child(${nth}) { margin-bottom: ${bottom + extra}px !important; }`);
             applyPushRules();

@@ -68,7 +68,9 @@
         }
         return;
       }
-      const nth = Array.prototype.indexOf.call(editor.children || [], block) + 1;
+      let direct = block;
+      while (direct && direct.parentNode !== editor) direct = direct.parentNode;
+      const nth = Array.prototype.indexOf.call(editor.children || [], direct) + 1;
       if (nth <= 0) return;
       if (!ghostSheet) {
         ghostSheet = new win.CSSStyleSheet();

@@ -68,9 +68,10 @@
   function docBlocksOf(editor) {
     if (!editor) return [];
     const out = [];
-    const children = editor.children || editor.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [];
+    const flat = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor);
+    const children = flat?.length ? flat : (editor.children || editor.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || []);
     for (const el of Array.from(children)) {
-      if (el.parentElement !== editor || isMetaElement(el)) continue;
+      if ((el.parentElement !== editor && el.dataset?.eoCols === undefined) || isMetaElement(el)) continue;
       const tag = (el.tagName || "").toLowerCase();
       if (
         tag === "p" || tag === "h1" || tag === "h2" || tag === "h3" || tag === "h4"

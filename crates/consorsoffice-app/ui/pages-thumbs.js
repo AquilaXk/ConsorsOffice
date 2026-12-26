@@ -70,7 +70,7 @@
     if (targetEls.length === 0) {
       return { ok: false, error: "이동할 위치가 같습니다" };
     }
-    const kids = Array.from(editor.children || []);
+    const kids = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor) ?? Array.from(editor.children || []);
     const spanIdxs = [...movedEls, ...targetEls].map((el) => kids.indexOf(el)).filter((i) => i >= 0);
     const minDomIdx = spanIdxs.length ? Math.min(...spanIdxs) : -1;
     const maxDomIdx = spanIdxs.length ? Math.max(...spanIdxs) : -1;

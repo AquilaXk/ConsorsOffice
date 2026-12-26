@@ -27,8 +27,10 @@
   function pairAt(env) {
     const range = env.runs.currentRange();
     const block = range && host.__CONSORSOFFICE_DOC_RUNS__.blocksInRange(env.editor, range)[0];
-    if (!block || block.parentNode !== env.editor || block.tagName !== "P") return null;
-    const siblings = Array.from(env.editor.children);
+    const parent = block?.parentNode;
+    const inFlow = parent === env.editor || parent?.dataset?.eoColSection !== undefined;
+    if (!block || !inFlow || block.tagName !== "P") return null;
+    const siblings = Array.from(parent.children);
     const at = siblings.indexOf(block);
     if (capOf(block)) return { cap: block, body: siblings[at + 1] ?? null };
     const before = siblings[at - 1];

@@ -150,6 +150,8 @@ export const docPd457Steps = [
     const preview = await page.$eval("#doc-wa-grid button:nth-child(8) span", (s) => [getComputedStyle(s).webkitTextStrokeWidth, getComputedStyle(s).textShadow]);
     assert.notEqual(preview[0], "0px", "the outline shows in the preview");
     await page.click("#doc-wa-grid button:nth-child(8)");
+    assert.equal(await page.getAttribute("#doc-wa-grid button:nth-child(8)", "aria-pressed"), "true");
+    await page.click("#btn-doc-wa-ok");
     await page.waitForSelector(`${EDITOR} .eo-textbox`);
     await settled(page);
     const look = await page.$eval(`${EDITOR} .eo-textbox`, (box) => {

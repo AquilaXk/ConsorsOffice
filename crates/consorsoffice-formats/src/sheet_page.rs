@@ -8,6 +8,8 @@
 //! All dimensions, counts, scales, and margins are explicitly bounded to prevent unbounded
 //! pagination from untrusted payloads.
 
+use std::collections::BTreeMap;
+
 use crate::rich_image::RichImage;
 use crate::CellBox;
 
@@ -170,6 +172,143 @@ impl HeaderFooterPicture {
     }
 }
 
+/// One side of one header/footer variant a picture can sit in: the left, center or right
+/// section of the odd, even or first-page header or footer (18 slots).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HfSlot {
+    HeaderLeft,
+    HeaderCenter,
+    HeaderRight,
+    FooterLeft,
+    FooterCenter,
+    FooterRight,
+    EvenHeaderLeft,
+    EvenHeaderCenter,
+    EvenHeaderRight,
+    EvenFooterLeft,
+    EvenFooterCenter,
+    EvenFooterRight,
+    FirstHeaderLeft,
+    FirstHeaderCenter,
+    FirstHeaderRight,
+    FirstFooterLeft,
+    FirstFooterCenter,
+    FirstFooterRight,
+}
+
+impl HfSlot {
+    pub const ALL: [Self; 18] = [
+        Self::HeaderLeft,
+        Self::HeaderCenter,
+        Self::HeaderRight,
+        Self::FooterLeft,
+        Self::FooterCenter,
+        Self::FooterRight,
+        Self::EvenHeaderLeft,
+        Self::EvenHeaderCenter,
+        Self::EvenHeaderRight,
+        Self::EvenFooterLeft,
+        Self::EvenFooterCenter,
+        Self::EvenFooterRight,
+        Self::FirstHeaderLeft,
+        Self::FirstHeaderCenter,
+        Self::FirstHeaderRight,
+        Self::FirstFooterLeft,
+        Self::FirstFooterCenter,
+        Self::FirstFooterRight,
+    ];
+
+    /// The six variant names of the app JSON and the header/footer model.
+    pub const VARIANTS: [&'static str; 6] = [
+        "header",
+        "footer",
+        "evenHeader",
+        "evenFooter",
+        "firstHeader",
+        "firstFooter",
+    ];
+    pub const SIDES: [&'static str; 3] = ["left", "center", "right"];
+
+    pub fn variant(self) -> &'static str {
+        match self {
+            Self::HeaderLeft | Self::HeaderCenter | Self::HeaderRight => "header",
+            Self::FooterLeft | Self::FooterCenter | Self::FooterRight => "footer",
+            Self::EvenHeaderLeft | Self::EvenHeaderCenter | Self::EvenHeaderRight => "evenHeader",
+            Self::EvenFooterLeft | Self::EvenFooterCenter | Self::EvenFooterRight => "evenFooter",
+            Self::FirstHeaderLeft | Self::FirstHeaderCenter | Self::FirstHeaderRight => {
+                "firstHeader"
+            }
+            Self::FirstFooterLeft | Self::FirstFooterCenter | Self::FirstFooterRight => {
+                "firstFooter"
+            }
+        }
+    }
+
+    pub fn side(self) -> &'static str {
+        match self {
+            Self::HeaderLeft
+            | Self::FooterLeft
+            | Self::EvenHeaderLeft
+            | Self::EvenFooterLeft
+            | Self::FirstHeaderLeft
+            | Self::FirstFooterLeft => "left",
+            Self::HeaderCenter
+            | Self::FooterCenter
+            | Self::EvenHeaderCenter
+            | Self::EvenFooterCenter
+            | Self::FirstHeaderCenter
+            | Self::FirstFooterCenter => "center",
+            Self::HeaderRight
+            | Self::FooterRight
+            | Self::EvenHeaderRight
+            | Self::EvenFooterRight
+            | Self::FirstHeaderRight
+            | Self::FirstFooterRight => "right",
+        }
+    }
+
+    pub fn from_variant_side(variant: &str, side: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|slot| slot.variant() == variant && slot.side() == side)
+    }
+
+    /// The VML shape id of the section: the odd header/footer ids `LH1`/`CH1`/`RH1`/`LF1`/`CF1`/`RF1`
+    /// follow the documented per-section header/footer pictures; the even and first-page ids extend
+    /// the same pattern (`LEH1`…/`LFH1`…).
+    pub fn shape_id(self) -> &'static str {
+        match self {
+            Self::HeaderLeft => "LH1",
+            Self::HeaderCenter => "CH1",
+            Self::HeaderRight => "RH1",
+            Self::FooterLeft => "LF1",
+            Self::FooterCenter => "CF1",
+            Self::FooterRight => "RF1",
+            Self::EvenHeaderLeft => "LEH1",
+            Self::EvenHeaderCenter => "CEH1",
+            Self::EvenHeaderRight => "REH1",
+            Self::EvenFooterLeft => "LEF1",
+            Self::EvenFooterCenter => "CEF1",
+            Self::EvenFooterRight => "REF1",
+            Self::FirstHeaderLeft => "LFH1",
+            Self::FirstHeaderCenter => "CFH1",
+            Self::FirstHeaderRight => "RFH1",
+            Self::FirstFooterLeft => "LFF1",
+            Self::FirstFooterCenter => "CFF1",
+            Self::FirstFooterRight => "RFF1",
+        }
+    }
+
+    pub fn from_shape_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|slot| slot.shape_id() == id)
+    }
+}
+
+/// Whether a header/footer side text carries the picture token (`&[그림]` in the app or `&G` in a file).
+pub fn hf_text_has_picture_token(text: &str) -> bool {
+    text.contains("&[그림]") || text.contains("&G")
+}
+
 /// The header and footer of one worksheet (ECMA-376 18.3.1.46 `headerFooter`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeaderFooter {
@@ -191,7 +330,10 @@ pub struct HeaderFooter {
     pub scale_with_doc: bool,
     /// `headerFooter@alignWithMargins` (default true).
     pub align_with_margins: bool,
-    pub picture: Option<HeaderFooterPicture>,
+    /// The pictures of each section (left/center/right of every variant). A picture is shown where
+    /// the side text carries `&[그림]`/`&G`; a legacy single picture is expanded into the slots that
+    /// carry the token when read.
+    pub pictures: BTreeMap<HfSlot, HeaderFooterPicture>,
 }
 
 impl Default for HeaderFooter {
@@ -213,7 +355,7 @@ impl Default for HeaderFooter {
             odd_even_different: false,
             scale_with_doc: true,
             align_with_margins: true,
-            picture: None,
+            pictures: BTreeMap::new(),
         }
     }
 }
@@ -221,6 +363,37 @@ impl Default for HeaderFooter {
 impl HeaderFooter {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    pub fn sides(&self, variant: &str) -> Option<&HfSides> {
+        match variant {
+            "header" => Some(&self.header),
+            "footer" => Some(&self.footer),
+            "evenHeader" => Some(&self.even_header),
+            "evenFooter" => Some(&self.even_footer),
+            "firstHeader" => Some(&self.first_header),
+            "firstFooter" => Some(&self.first_footer),
+            _ => None,
+        }
+    }
+
+    pub fn slot_text(&self, slot: HfSlot) -> &str {
+        let Some(sides) = self.sides(slot.variant()) else {
+            return "";
+        };
+        match slot.side() {
+            "left" => &sides.left,
+            "center" => &sides.center,
+            _ => &sides.right,
+        }
+    }
+
+    /// The slots whose text carries a picture token, in [`HfSlot::ALL`] order.
+    pub fn picture_token_slots(&self) -> Vec<HfSlot> {
+        HfSlot::ALL
+            .into_iter()
+            .filter(|slot| hf_text_has_picture_token(self.slot_text(*slot)))
+            .collect()
     }
 
     pub fn within_bounds(&self) -> bool {
@@ -235,9 +408,9 @@ impl HeaderFooter {
         .iter()
         .all(|sides| sides.within_bounds())
             && self
-                .picture
-                .as_ref()
-                .is_none_or(HeaderFooterPicture::within_bounds)
+                .pictures
+                .values()
+                .all(HeaderFooterPicture::within_bounds)
     }
 }
 

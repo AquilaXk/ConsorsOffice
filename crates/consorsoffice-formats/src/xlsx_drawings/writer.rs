@@ -114,36 +114,41 @@ impl<'a> DrawingWriter<'a> {
             (String::new(), String::new())
         };
         let hf = styling.and_then(|st| st.page.header_footer.as_ref());
-        let hf_picture = hf.and_then(|h| h.picture.as_ref());
+        let hf_pictures = hf.map(|h| &h.pictures).filter(|p| !p.is_empty());
         let mut legacy_hf_xml = String::new();
         let mut hf_rel = String::new();
-        if let Some(picture) = hf_picture {
-            let media_ref = self.media.add("xl/media", &picture.image);
+        if let Some(pictures) = hf_pictures {
             let v = self.next_vml_id;
             self.next_vml_id += 1;
             self.has_hf_vml = true;
-            let shape_id = if hf.is_some_and(|h| {
-                h.header.left.contains("&[그림]")
-                    || h.header.center.contains("&[그림]")
-                    || h.header.right.contains("&[그림]")
-                    || h.header.left.contains("&G")
-                    || h.header.center.contains("&G")
-                    || h.header.right.contains("&G")
-            }) {
-                "LH1"
-            } else {
-                "LF1"
-            };
-            let vml = build_header_footer_vml(&picture.image, picture.brightness, shape_id);
+            let mut shapes = Vec::with_capacity(pictures.len());
+            let mut vml_rels = String::from(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+            );
+            for (i, (slot, picture)) in pictures.iter().enumerate() {
+                let media_ref = self.media.add("xl/media", &picture.image);
+                let media_target = media_ref
+                    .path
+                    .strip_prefix("xl/")
+                    .unwrap_or(&media_ref.path);
+                let rel_id = format!("rId{}", i + 1);
+                let _ = write!(
+                    vml_rels,
+                    "<Relationship Id=\"{rel_id}\" Type=\"{IMAGE_REL_TYPE}\" Target=\"../{media_target}\"/>"
+                );
+                shapes.push(HeaderFooterVmlShape {
+                    image: &picture.image,
+                    brightness: picture.brightness,
+                    shape_id: slot.shape_id(),
+                    rel_id,
+                    spid: 1025 + i,
+                    z_index: i + 1,
+                });
+            }
+            vml_rels.push_str("</Relationships>");
+            let vml = build_header_footer_vml(&shapes);
             XmlSanitizer::validate_safe_xml(&vml)?;
             let vml_path = format!("xl/drawings/vmlDrawingHF{v}.vml");
-            let media_target = media_ref
-                .path
-                .strip_prefix("xl/")
-                .unwrap_or(&media_ref.path);
-            let vml_rels = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">                 <Relationship Id=\"rId1\" Type=\"{IMAGE_REL_TYPE}\" Target=\"../{media_target}\"/></Relationships>"
-            );
             XmlSanitizer::validate_safe_xml(&vml_rels)?;
             self.parts.push((vml_path.clone(), vml.into_bytes()));
             self.parts.push((
@@ -313,21 +318,17 @@ impl<'a> DrawingWriter<'a> {
     }
 }
 
-fn build_header_footer_vml(
-    image: &crate::rich_image::RichImage,
+struct HeaderFooterVmlShape<'a> {
+    image: &'a crate::rich_image::RichImage,
     brightness: i16,
-    shape_id: &str,
-) -> String {
-    let (w_emu, h_emu) = image.display_emu();
-    let w_pt = w_emu as f64 / 12_700.0;
-    let h_pt = h_emu as f64 / 12_700.0;
-    let blacklevel = if brightness == 0 {
-        String::new()
-    } else {
-        let value = (f64::from(brightness) * 65_536.0 / 200.0).round() as i32;
-        format!(" o:blacklevel=\"{value}f\"")
-    };
-    format!(
+    shape_id: &'static str,
+    rel_id: String,
+    spid: usize,
+    z_index: usize,
+}
+
+fn build_header_footer_vml(shapes: &[HeaderFooterVmlShape<'_>]) -> String {
+    let mut out = format!(
         "<xml xmlns:v=\"{VML_NS}\" xmlns:o=\"{OFFICE_NS}\" xmlns:x=\"{SHEET_VML_NS}\">\
          <o:shapelayout v:ext=\"edit\"><o:idmap v:ext=\"edit\" data=\"1\"/></o:shapelayout>\
          <v:shapetype id=\"_x0000_t75\" coordsize=\"21600,21600\" o:spt=\"75\" o:preferrelative=\"t\" \
@@ -340,11 +341,31 @@ fn build_header_footer_vml(
          <v:f eqn=\"prod @7 21600 pixelWidth\"/><v:f eqn=\"sum @8 21600 0\"/>\
          <v:f eqn=\"prod @7 21600 pixelHeight\"/><v:f eqn=\"sum @10 21600 0\"/></v:formulas>\
          <v:path o:extrusionok=\"f\" gradientshapeok=\"t\" o:connecttype=\"rect\"/>\
-         <o:lock v:ext=\"edit\" aspectratio=\"t\"/></v:shapetype>\
-         <v:shape id=\"{shape_id}\" o:spid=\"_x0000_s1025\" type=\"#_x0000_t75\" \
-         style=\"position:absolute;margin-left:0;margin-top:0;width:{w_pt:.2}pt;height:{h_pt:.2}pt;z-index:1\">\
-         <v:imagedata o:relid=\"rId1\" o:title=\"\"{blacklevel}/><o:lock v:ext=\"edit\" rotation=\"t\"/></v:shape></xml>"
-    )
+         <o:lock v:ext=\"edit\" aspectratio=\"t\"/></v:shapetype>"
+    );
+    for shape in shapes {
+        let (w_emu, h_emu) = shape.image.display_emu();
+        let w_pt = w_emu as f64 / 12_700.0;
+        let h_pt = h_emu as f64 / 12_700.0;
+        let blacklevel = if shape.brightness == 0 {
+            String::new()
+        } else {
+            let value = (f64::from(shape.brightness) * 65_536.0 / 200.0).round() as i32;
+            format!(" o:blacklevel=\"{value}f\"")
+        };
+        let _ = write!(
+            out,
+            "<v:shape id=\"{id}\" o:spid=\"_x0000_s{spid}\" type=\"#_x0000_t75\" \
+             style=\"position:absolute;margin-left:0;margin-top:0;width:{w_pt:.2}pt;height:{h_pt:.2}pt;z-index:{z}\">\
+             <v:imagedata o:relid=\"{rel}\" o:title=\"\"{blacklevel}/><o:lock v:ext=\"edit\" rotation=\"t\"/></v:shape>",
+            id = shape.shape_id,
+            spid = shape.spid,
+            z = shape.z_index,
+            rel = shape.rel_id,
+        );
+    }
+    out.push_str("</xml>");
+    out
 }
 
 fn emit_chart_anchor(

@@ -117,6 +117,9 @@
   });
   const hfHasText = (side) => HF_SIDES.some((key) => side[key] !== "");
   const hfObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const hfPicObject = (value) => (value && typeof value === "object" && !Array.isArray(value) && typeof value.data === "string" ? value : null);
+  const hfPicKey = (variant, side) => variant + "." + side;
+  const hfHasPictureToken = (text) => String(text ?? "").includes("&[그림]") || String(text ?? "").includes("&G");
   const hfFromPage = (page) => {
     const raw = hfObject(page?.headerFooter);
     const legacyHeader = hfObject(page?.header);
@@ -132,7 +135,32 @@
       if (typeof saved === "string" && HF_PRESETS.has(saved) && saved !== "none") return saved;
       return hfHasText(side) ? "custom" : "none";
     };
-    const picture = raw.picture && typeof raw.picture === "object" && !Array.isArray(raw.picture) && typeof raw.picture.data === "string" ? raw.picture : null;
+    const sidesByKey = { header, footer, evenHeader, evenFooter, firstHeader, firstFooter };
+    const pictures = {};
+    const rawPictures = hfObject(raw.pictures);
+    for (const key of HF_KEYS) {
+      const variant = hfObject(rawPictures[key]);
+      for (const side of HF_SIDES) {
+        const picture = hfPicObject(variant[side]);
+        if (picture) pictures[hfPicKey(key, side)] = picture;
+      }
+    }
+    const legacy = hfPicObject(raw.picture);
+    if (legacy) {
+      let placed = false;
+      for (const key of HF_KEYS) {
+        for (const side of HF_SIDES) {
+          if (hfHasPictureToken(sidesByKey[key]?.[side])) {
+            const slot = hfPicKey(key, side);
+            if (!pictures[slot]) {
+              pictures[slot] = legacy;
+              placed = true;
+            }
+          }
+        }
+      }
+      if (!placed && Object.keys(pictures).length === 0) pictures[hfPicKey("header", "left")] = legacy;
+    }
     return {
       firstPageDifferent: raw.firstPageDifferent === true,
       oddEvenDifferent: raw.oddEvenDifferent === true,
@@ -150,7 +178,7 @@
       evenFooter,
       firstHeader,
       firstFooter,
-      picture,
+      pictures,
     };
   };
   const readHfSide = (value) => {
@@ -205,7 +233,7 @@
       evenFooter: hf.evenFooter,
       firstHeader: hf.firstHeader,
       firstFooter: hf.firstFooter,
-      hfPicture: hf.picture,
+      hfPictures: hf.pictures,
       firstPage: page?.firstPageNumber ?? "",
       printQuality: page?.printQuality ?? "",
     };
@@ -275,11 +303,40 @@
     if (input.hfOddEven === true) hf.oddEvenDifferent = true;
     if (input.hfScaleWithDoc === false) hf.scaleWithDoc = false;
     if (input.hfAlignWithMargins === false) hf.alignWithMargins = false;
-    if (input.hfPicture && typeof input.hfPicture === "object" && typeof input.hfPicture.data === "string") hf.picture = input.hfPicture;
     for (const key of HF_KEYS) {
       const preset = HF_PRESETS.has(input[key + "Preset"]) ? input[key + "Preset"] : "none";
       if (preset !== "none") hf[key + "Preset"] = preset;
       if (preset === "custom" && hfHasText(sidesByKey[key])) hf[key] = sidesByKey[key];
+    }
+    const inputPictures = hfObject(input.hfPictures);
+    const pictures = {};
+    for (const key of HF_KEYS) {
+      for (const side of HF_SIDES) {
+        const picture = hfPicObject(inputPictures[hfPicKey(key, side)]);
+        if (!picture) continue;
+        if (!pictures[key]) pictures[key] = {};
+        pictures[key][side] = picture;
+      }
+    }
+    if (Object.keys(pictures).length > 0) {
+      hf.pictures = pictures;
+    } else {
+      const legacy = hfPicObject(input.hfPicture);
+      if (legacy) {
+        const expanded = {};
+        let placed = false;
+        for (const key of HF_KEYS) {
+          for (const side of HF_SIDES) {
+            if (hfHasPictureToken(sidesByKey[key]?.[side])) {
+              if (!expanded[key]) expanded[key] = {};
+              expanded[key][side] = legacy;
+              placed = true;
+            }
+          }
+        }
+        if (!placed) expanded.header = { left: legacy };
+        hf.pictures = expanded;
+      }
     }
     if (Object.keys(hf).length > 0) page.headerFooter = hf;
     if (hf.header) page.header = { ...hf.header };
@@ -322,8 +379,8 @@
     let openedSheet = null;
     let hfEditTarget = null;
     let hfEditActiveSide = "left";
-    let hfPicture = null;
-    let hfEditPicture = null;
+    let hfPictures = {};
+    let hfEditPictures = {};
     let hfEditVariant = null;
     let hfEditVariants = [];
     let hfEditDrafts = {};
@@ -531,6 +588,7 @@
       hfEditVariant = key;
       hfEditActiveSide = "left";
       loadHfEditVariant(key);
+      syncHfPicture();
       byId("sp-hf-edit-left")?.focus?.();
     }
     function openHfEditModal(which) {
@@ -539,8 +597,7 @@
       const kind = which === "header" || which === "evenHeader" || which === "firstHeader" ? "header" : "footer";
       hfEditTarget = kind;
       hfEditActiveSide = "left";
-      hfEditPicture = hfPicture ? { ...hfPicture } : null;
-      syncHfPicture();
+      hfEditPictures = { ...hfPictures };
       hfEditVariants = [kind];
       if (kit.checked("sp-hf-odd-even")) hfEditVariants.push(kind === "header" ? "evenHeader" : "evenFooter");
       if (kit.checked("sp-hf-first-page")) hfEditVariants.push(kind === "header" ? "firstHeader" : "firstFooter");
@@ -553,6 +610,7 @@
       hfEditVariant = hfEditVariants.includes(which) ? which : kind;
       renderHfEditTabs();
       loadHfEditVariant(hfEditVariant);
+      syncHfPicture();
       kit.openDialog("sheet-hf-edit-dialog");
       const titleEl = byId("sheet-hf-edit-title");
       if (titleEl) titleEl.textContent = kind === "header" ? "머리글" : "바닥글";
@@ -639,18 +697,30 @@
       area.focus?.();
       kit.closeDialog("sheet-hf-text-format-dialog");
     }
+    function currentHfEditPicture() {
+      if (!hfEditVariant) return null;
+      return hfPicObject(hfEditPictures[hfPicKey(hfEditVariant, hfEditActiveSide)]);
+    }
+    function setHfEditPicture(picture) {
+      if (!hfEditVariant) return;
+      const key = hfPicKey(hfEditVariant, hfEditActiveSide);
+      if (picture) hfEditPictures[key] = picture;
+      else delete hfEditPictures[key];
+    }
     function syncHfPicture() {
+      const picture = currentHfEditPicture();
       const status = byId("sp-hf-picture-status");
       if (status) {
-        status.textContent = hfEditPicture
-          ? "그림: " + hfEditPicture.widthPx + " × " + hfEditPicture.heightPx + " px"
+        status.textContent = picture
+          ? "그림: " + picture.widthPx + " × " + picture.heightPx + " px"
           : "삽입된 그림 없음";
       }
-      byId("sp-hf-picture-format") && (byId("sp-hf-picture-format").disabled = !hfEditPicture);
+      const format = byId("sp-hf-picture-format");
+      if (format) format.disabled = !picture;
       const preview = byId("sp-hf-picture-preview");
       if (preview) {
-        if (hfEditPicture) {
-          preview.src = "data:" + (hfEditPicture.mime || "image/png") + ";base64," + hfEditPicture.data;
+        if (picture) {
+          preview.src = "data:" + (picture.mime || "image/png") + ";base64," + picture.data;
           preview.hidden = false;
         } else {
           preview.removeAttribute("src");
@@ -658,22 +728,15 @@
         }
       }
     }
-    function hfHasPictureToken() {
-      stashHfEditVariant();
-      for (const key of hfEditVariants) {
-        const sides = hfEditDrafts[key] || {};
-        for (const side of HF_SIDES) {
-          const value = String(sides[side] ?? "");
-          if (value.includes("&[그림]") || value.includes("&G")) return true;
-        }
-      }
-      return false;
-    }
     function insertHfPicture(picture) {
-      hfEditPicture = picture;
-      if (picture && !hfHasPictureToken()) {
+      if (!picture || !hfEditVariant) return;
+      stashHfEditVariant();
+      const current = String(hfEditDrafts[hfEditVariant]?.[hfEditActiveSide] ?? "");
+      if (!hfHasPictureToken(current)) {
         insertHfToken("&[그림]");
+        stashHfEditVariant();
       }
+      setHfEditPicture(picture);
       syncHfPicture();
     }
     function decodeHfPictureFile(file) {
@@ -708,20 +771,22 @@
       });
     }
     function openHfPictureDialog() {
-      if (!hfEditPicture) return;
-      const crop = hfEditPicture.crop || { left: 0, top: 0, right: 0, bottom: 0 };
-      kit.setVal("sp-hf-pic-width", String(hfEditPicture.widthPx));
-      kit.setVal("sp-hf-pic-height", String(hfEditPicture.heightPx));
+      const picture = currentHfEditPicture();
+      if (!picture) return;
+      const crop = picture.crop || { left: 0, top: 0, right: 0, bottom: 0 };
+      kit.setVal("sp-hf-pic-width", String(picture.widthPx));
+      kit.setVal("sp-hf-pic-height", String(picture.heightPx));
       kit.setVal("sp-hf-pic-crop-left", String(Math.round((crop.left || 0) / 1000)));
       kit.setVal("sp-hf-pic-crop-top", String(Math.round((crop.top || 0) / 1000)));
       kit.setVal("sp-hf-pic-crop-right", String(Math.round((crop.right || 0) / 1000)));
       kit.setVal("sp-hf-pic-crop-bottom", String(Math.round((crop.bottom || 0) / 1000)));
-      kit.setVal("sp-hf-pic-brightness", String(hfEditPicture.brightness ?? 0));
+      kit.setVal("sp-hf-pic-brightness", String(picture.brightness ?? 0));
       kit.note("sp-hf-pic-status", "");
       kit.openDialog("sheet-hf-picture-dialog");
     }
     function applyHfPictureDialog() {
-      if (!hfEditPicture) return;
+      const picture = currentHfEditPicture();
+      if (!picture) return;
       const num = (id, min, max) => {
         const v = Number(kit.val(id));
         return Number.isFinite(v) && Number.isInteger(v) && v >= min && v <= max ? v : null;
@@ -742,16 +807,16 @@
         kit.note("sp-hf-pic-status", "밝기는 -100에서 100 사이여야 합니다");
         return;
       }
-      const next = { ...hfEditPicture, widthPx: width, heightPx: height, brightness };
+      const next = { ...picture, widthPx: width, heightPx: height, brightness };
       if (cl || ct || cr || cb) next.crop = { left: cl * 1000, top: ct * 1000, right: cr * 1000, bottom: cb * 1000 };
       else delete next.crop;
       if (!brightness) delete next.brightness;
-      hfEditPicture = next;
+      setHfEditPicture(next);
       syncHfPicture();
       kit.closeDialog("sheet-hf-picture-dialog");
     }
     function deleteHfPicture() {
-      hfEditPicture = null;
+      setHfEditPicture(null);
       syncHfPicture();
       kit.closeDialog("sheet-hf-picture-dialog");
     }
@@ -776,7 +841,7 @@
         for (const side of HF_SIDES) kit.setVal("sp-" + id + "-" + side, next[key][side]);
         kit.setSelect("sp-" + id + "-preset", hfHasText(next[key]) ? "custom" : "none");
       }
-      hfPicture = hfEditPicture ? { ...hfEditPicture } : null;
+      hfPictures = { ...hfEditPictures };
       syncHfPreview();
       hfEditTarget = null;
       hfEditVariant = null;
@@ -932,7 +997,7 @@
       kit.setChecked("sp-hf-odd-even", f.hfOddEven);
       kit.setChecked("sp-hf-scale-with-doc", f.hfScaleWithDoc);
       kit.setChecked("sp-hf-align-with-margins", f.hfAlignWithMargins);
-      hfPicture = f.hfPicture ? { ...f.hfPicture } : null;
+      hfPictures = { ...f.hfPictures };
       for (const key of HF_KEYS) {
         const id = hfKeyId(key);
         kit.setSelect("sp-" + id + "-preset", f[key + "Preset"]);
@@ -971,7 +1036,7 @@
         hfOddEven: kit.checked("sp-hf-odd-even"),
         hfScaleWithDoc: kit.checked("sp-hf-scale-with-doc"),
         hfAlignWithMargins: kit.checked("sp-hf-align-with-margins"),
-        hfPicture,
+        hfPictures: { ...hfPictures },
         firstPage: kit.val("sp-first-page-number"),
         printQuality: kit.val("sp-print-quality"),
         ...Object.fromEntries(HF_KEYS.flatMap((key) => {
@@ -987,7 +1052,7 @@
     function open() {
       openedSheet = getActiveSheetName();
       original = layoutApi.pageOf(openedSheet);
-      hfEditPicture = null;
+      hfEditPictures = {};
       populate(original);
       kit.note("sp-status", "");
       showPane("paper");
@@ -1232,6 +1297,7 @@
         for (const side of HF_SIDES) {
           byId("sp-hf-edit-" + side)?.addEventListener("focus", () => {
             hfEditActiveSide = side;
+            syncHfPicture();
           });
         }
         for (const btn of document.querySelectorAll("#sheet-hf-edit-dialog [data-hf-token]")) {

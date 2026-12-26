@@ -196,6 +196,12 @@
     const out = { left: String(sides.left ?? ""), center: String(sides.center ?? ""), right: String(sides.right ?? "") };
     return ["left", "center", "right"].some((k) => out[k] !== "") ? out : null;
   }
+  function hfPictureFor(hf, which, side) {
+    const variant = hf?.pictures && typeof hf.pictures === "object" ? hf.pictures[which] : null;
+    const picture = variant && typeof variant === "object" ? variant[side] : null;
+    if (picture && typeof picture === "object" && typeof picture.data === "string") return picture;
+    return hf?.picture && typeof hf.picture === "object" && typeof hf.picture.data === "string" ? hf.picture : null;
+  }
   function hfPictureImage(document, picture) {
     if (!picture?.data) return null;
     const img = document.createElement("img");
@@ -244,7 +250,7 @@
         const span = document.createElement("span");
         for (const run of hfParseRuns(sides[side], ctx)) {
           if (run.picture) {
-            const img = hfPictureImage(document, hf.picture);
+            const img = hfPictureImage(document, hfPictureFor(hf, keys[which], side));
             if (img) span.appendChild(img);
             continue;
           }

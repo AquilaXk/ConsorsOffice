@@ -11,7 +11,7 @@
 //! rows and columns repeated on every page (`table:table-header-rows`, `table:table-header-columns`) are read
 //! wherever they are and written when they start at the first row or column.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use crate::rich_image::RichImage;
@@ -19,9 +19,10 @@ use crate::rich_image_layout::{RichImageCrop, RichImageLayout};
 use crate::rich_image_writers::MediaParts;
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
 use crate::sheet_page::{
-    HeaderFooter, HeaderFooterPicture, HfPreset, HfSides, PageMargins, PageScale, SheetPage,
-    MAX_FIRST_PAGE_NUMBER, MAX_FIT_PAGES, MAX_HF_SIDE_CHARS, MAX_MARGIN_MILS,
-    MAX_PRINT_QUALITY_DPI, MAX_PRINT_RANGES, MAX_TITLE_COLS, MAX_TITLE_ROWS, PAPER_CHOICES,
+    hf_text_has_picture_token, HeaderFooter, HeaderFooterPicture, HfPreset, HfSides, HfSlot,
+    PageMargins, PageScale, SheetPage, MAX_FIRST_PAGE_NUMBER, MAX_FIT_PAGES, MAX_HF_SIDE_CHARS,
+    MAX_MARGIN_MILS, MAX_PRINT_QUALITY_DPI, MAX_PRINT_RANGES, MAX_TITLE_COLS, MAX_TITLE_ROWS,
+    PAPER_CHOICES,
 };
 use crate::sheet_styling::ods_numfmt::{EO_NS, NUMBER_NS};
 use crate::sheet_styling::sheet_cell_styles::NamedCellStyle;
@@ -237,12 +238,6 @@ fn hf_ods_attrs(hf: &HeaderFooter) -> String {
     out
 }
 
-fn hf_has_picture_token(sides: &HfSides) -> bool {
-    [&sides.left, &sides.center, &sides.right]
-        .iter()
-        .any(|text| text.contains("&[그림]") || text.contains("&G"))
-}
-
 fn hf_ods_frame(picture: &HeaderFooterPicture, href: &str) -> String {
     let (w_emu, h_emu) = picture.image.display_emu();
     let w_px = ((w_emu + 4_762) / 9_525).max(1);
@@ -300,57 +295,49 @@ fn hf_ods_paragraph(
     out
 }
 
-fn hf_ods_sides(
-    tag: &str,
-    sides: &HfSides,
-    picture: Option<&HeaderFooterPicture>,
-    href: Option<&str>,
-) -> String {
-    if sides.is_empty() {
-        return String::new();
-    }
-    format!(
-        "<style:{tag}>{}{}{}</style:{tag}>",
-        hf_ods_paragraph(&sides.left, picture, href),
-        hf_ods_paragraph(&sides.center, picture, href),
-        hf_ods_paragraph(&sides.right, picture, href)
-    )
-}
-
 fn header_footer_ods(hf: Option<&HeaderFooter>, media: &mut MediaParts) -> (String, String) {
     let Some(hf) = hf.filter(|hf| !hf.is_default()) else {
         return (String::new(), String::new());
     };
-    let uses_picture = [
-        &hf.header,
-        &hf.footer,
-        &hf.even_header,
-        &hf.even_footer,
-        &hf.first_header,
-        &hf.first_footer,
-    ]
-    .iter()
-    .any(|sides| hf_has_picture_token(sides));
-    let href = hf
-        .picture
-        .as_ref()
-        .filter(|_| uses_picture)
-        .map(|picture| media.add("Pictures", &picture.image).path);
     let mut children = String::new();
-    for (tag, sides) in [
-        ("header", &hf.header),
-        ("footer", &hf.footer),
-        ("header-left", &hf.even_header),
-        ("footer-left", &hf.even_footer),
-        ("header-first", &hf.first_header),
-        ("footer-first", &hf.first_footer),
+    let mut hrefs: HashMap<HfSlot, String> = HashMap::new();
+    for (tag, variant) in [
+        ("header", "header"),
+        ("footer", "footer"),
+        ("header-left", "evenHeader"),
+        ("footer-left", "evenFooter"),
+        ("header-first", "firstHeader"),
+        ("footer-first", "firstFooter"),
     ] {
-        children.push_str(&hf_ods_sides(
-            tag,
-            sides,
-            hf.picture.as_ref(),
-            href.as_deref(),
-        ));
+        let Some(sides) = hf.sides(variant) else {
+            continue;
+        };
+        if sides.is_empty() {
+            continue;
+        }
+        let mut paragraphs = String::new();
+        for side in HfSlot::SIDES {
+            let Some(slot) = HfSlot::from_variant_side(variant, side) else {
+                continue;
+            };
+            let text = match side {
+                "left" => &sides.left,
+                "center" => &sides.center,
+                _ => &sides.right,
+            };
+            let picture = hf
+                .pictures
+                .get(&slot)
+                .filter(|_| hf_text_has_picture_token(text));
+            let href = picture.map(|picture| {
+                hrefs
+                    .entry(slot)
+                    .or_insert_with(|| media.add("Pictures", &picture.image).path)
+                    .clone()
+            });
+            paragraphs.push_str(&hf_ods_paragraph(text, picture, href.as_deref()));
+        }
+        let _ = write!(children, "<style:{tag}>{paragraphs}</style:{tag}>");
     }
     (hf_ods_attrs(hf), children)
 }
@@ -473,15 +460,13 @@ fn hf_ods_paragraph_from(
 fn hf_ods_side_from(
     inner: &str,
     pictures: &HashMap<String, Vec<u8>>,
-) -> (HfSides, Option<HeaderFooterPicture>) {
+) -> (HfSides, [Option<HeaderFooterPicture>; 3]) {
     let paras = extract_balanced_elements(inner, "text:p");
     let mut slots = [String::new(), String::new(), String::new()];
-    let mut picture = None;
+    let mut side_pictures: [Option<HeaderFooterPicture>; 3] = [None, None, None];
     for (i, (_, body)) in paras.into_iter().take(3).enumerate() {
         let (text, pic) = hf_ods_paragraph_from(body, pictures);
-        if picture.is_none() {
-            picture = pic;
-        }
+        side_pictures[i] = pic;
         slots[i] = crate::text_limits::truncate_utf8(&text, MAX_HF_SIDE_CHARS).to_string();
     }
     let [left, center, right] = slots;
@@ -491,8 +476,29 @@ fn hf_ods_side_from(
             center,
             right,
         },
-        picture,
+        side_pictures,
     )
+}
+
+fn hf_ods_variant_from(
+    inner: &str,
+    tag: &str,
+    variant: &str,
+    pictures: &HashMap<String, Vec<u8>>,
+    out: &mut BTreeMap<HfSlot, HeaderFooterPicture>,
+) -> HfSides {
+    let (sides, side_pictures) = extract_balanced_elements(inner, tag)
+        .first()
+        .map(|(_, body)| hf_ods_side_from(body, pictures))
+        .unwrap_or_else(|| (HfSides::default(), [None, None, None]));
+    for (i, picture) in side_pictures.into_iter().enumerate() {
+        if let Some(picture) = picture {
+            if let Some(slot) = HfSlot::from_variant_side(variant, HfSlot::SIDES[i]) {
+                out.entry(slot).or_insert(picture);
+            }
+        }
+    }
+    sides
 }
 
 fn header_footer_from_ods(
@@ -501,23 +507,37 @@ fn header_footer_from_ods(
     pictures: &HashMap<String, Vec<u8>>,
 ) -> Option<HeaderFooter> {
     let get = |name: &str| extract_attr_from_fragment(attrs, name).map(XmlSanitizer::unescape);
-    let mut picture = None;
-    let mut read = |tag: &str| {
-        let sides = extract_balanced_elements(inner, tag)
-            .first()
-            .map(|(_, body)| hf_ods_side_from(body, pictures))
-            .unwrap_or_default();
-        if picture.is_none() {
-            picture = sides.1;
-        }
-        sides.0
-    };
-    let header = read("style:header");
-    let footer = read("style:footer");
-    let even_header = read("style:header-left");
-    let even_footer = read("style:footer-left");
-    let first_header = read("style:header-first");
-    let first_footer = read("style:footer-first");
+    let mut pictures_map = BTreeMap::new();
+    let header = hf_ods_variant_from(inner, "style:header", "header", pictures, &mut pictures_map);
+    let footer = hf_ods_variant_from(inner, "style:footer", "footer", pictures, &mut pictures_map);
+    let even_header = hf_ods_variant_from(
+        inner,
+        "style:header-left",
+        "evenHeader",
+        pictures,
+        &mut pictures_map,
+    );
+    let even_footer = hf_ods_variant_from(
+        inner,
+        "style:footer-left",
+        "evenFooter",
+        pictures,
+        &mut pictures_map,
+    );
+    let first_header = hf_ods_variant_from(
+        inner,
+        "style:header-first",
+        "firstHeader",
+        pictures,
+        &mut pictures_map,
+    );
+    let first_footer = hf_ods_variant_from(
+        inner,
+        "style:footer-first",
+        "firstFooter",
+        pictures,
+        &mut pictures_map,
+    );
     let preset = |name: &str| get(name).and_then(|v| HfPreset::from_str(&v));
     let hf = HeaderFooter {
         header,
@@ -536,7 +556,7 @@ fn header_footer_from_ods(
         odd_even_different: get("eo:odd-even-different").as_deref() == Some("true"),
         scale_with_doc: get("eo:scale-with-doc").as_deref() != Some("false"),
         align_with_margins: get("eo:align-with-margins").as_deref() != Some("false"),
-        picture,
+        pictures: pictures_map,
     };
     (!hf.is_default()).then_some(hf)
 }

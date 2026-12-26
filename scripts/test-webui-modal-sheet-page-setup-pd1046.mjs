@@ -148,12 +148,13 @@ test("PD-1046 the header edit modal inserts a picture, inserts its token and for
   const hf = t.layout.pageOf("Sheet1").headerFooter;
   assert.equal(hf.headerPreset, "custom");
   assert.match(hf.header.left, /&\[그림\]/);
-  assert.equal(hf.picture.mime, "image/png");
-  assert.equal(hf.picture.data, PNG_1X1);
-  assert.equal(hf.picture.widthPx, 120);
-  assert.equal(hf.picture.heightPx, 48);
-  assert.equal(hf.picture.brightness, 25);
-  assert.deepEqual(hf.picture.crop, { left: 10000, top: 5000, right: 20000, bottom: 5000 });
+  const picture = hf.pictures.header.left;
+  assert.equal(picture.mime, "image/png");
+  assert.equal(picture.data, PNG_1X1);
+  assert.equal(picture.widthPx, 120);
+  assert.equal(picture.heightPx, 48);
+  assert.equal(picture.brightness, 25);
+  assert.deepEqual(picture.crop, { left: 10000, top: 5000, right: 20000, bottom: 5000 });
 });
 
 test("PD-1046 the picture format dialog rejects out-of-range values and can delete the picture", async () => {
@@ -188,7 +189,7 @@ test("PD-1046 the picture format dialog rejects out-of-range values and can dele
   t.document.getElementById("btn-sheet-hf-edit-ok").click();
   await t.apply();
   const hf = t.layout.pageOf("Sheet1").headerFooter;
-  assert.equal(hf?.picture, undefined);
+  assert.equal(hf?.pictures, undefined);
 });
 
 async function openPrint() {

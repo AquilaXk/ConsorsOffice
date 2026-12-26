@@ -101,6 +101,58 @@ fn header_footer_variant_presets_round_trip_in_ods_json() {
     assert!(opened.contains(r#""firstHeaderPreset":"date""#), "{opened}");
 }
 
+const PNG_1X1: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+#[test]
+fn header_footer_pictures_by_slot_and_legacy_single_picture_round_trip_through_json_and_files() {
+    let page = r#","page":{"headerFooter":{"firstPageDifferent":true,"oddEvenDifferent":true,"header":{"left":"&[그림]","center":"","right":"&[그림]"},"footer":{"left":"","center":"&[그림]","right":""},"evenHeader":{"left":"&[그림]","center":"","right":""},"firstFooter":{"left":"","center":"","right":"&[그림]"},"pictures":{"header":{"left":{"mime":"image/png","data":"__PNG__","widthPx":40,"heightPx":20,"brightness":25},"right":{"mime":"image/png","data":"__PNG__","widthPx":24,"heightPx":12}},"footer":{"center":{"mime":"image/png","data":"__PNG__","widthPx":12,"heightPx":8,"crop":{"left":10000,"top":0,"right":0,"bottom":0}}},"evenHeader":{"left":{"mime":"image/png","data":"__PNG__","widthPx":10,"heightPx":10}},"firstFooter":{"right":{"mime":"image/png","data":"__PNG__","widthPx":8,"heightPx":8}}}}}"#
+        .replace("__PNG__", PNG_1X1);
+    for dst in ["xlsx", "ods"] {
+        let bytes = save(dst, &page).unwrap();
+        let opened = open(dst, &bytes);
+        assert!(
+            opened.contains(r#""pictures":{"header":{"left":{"mime":"image/png""#),
+            "{dst}: {opened}"
+        );
+        assert!(
+            opened.contains(r#""footer":{"center":{"mime":"image/png""#),
+            "{dst}: {opened}"
+        );
+        assert!(
+            opened.contains(r#""evenHeader":{"left":{"mime":"image/png""#),
+            "{dst}: {opened}"
+        );
+        assert!(
+            opened.contains(r#""firstFooter":{"right":{"mime":"image/png""#),
+            "{dst}: {opened}"
+        );
+        assert!(opened.contains(r#""widthPx":40"#), "{dst}: {opened}");
+        assert!(opened.contains(r#""widthPx":24"#), "{dst}: {opened}");
+        assert!(opened.contains(r#""brightness":25"#), "{dst}: {opened}");
+        if dst == "ods" {
+            assert!(
+                opened.contains(r#""crop":{"left":10000,"top":0,"right":0,"bottom":0}"#),
+                "{dst}: {opened}"
+            );
+        }
+    }
+    let legacy = r#","page":{"headerFooter":{"header":{"left":"&[그림]","center":"","right":""},"footer":{"left":"","center":"&[그림]","right":""},"picture":{"mime":"image/png","data":"__PNG__","widthPx":30,"heightPx":15}}}"#
+        .replace("__PNG__", PNG_1X1);
+    for dst in ["xlsx", "ods"] {
+        let bytes = save(dst, &legacy).unwrap();
+        let opened = open(dst, &bytes);
+        assert!(
+            opened.contains(r#""pictures":{"header":{"left":{"mime":"image/png""#),
+            "{dst}: {opened}"
+        );
+        assert!(
+            opened.contains(r#""footer":{"center":{"mime":"image/png""#),
+            "{dst}: {opened}"
+        );
+        assert!(opened.contains(r#""widthPx":30"#), "{dst}: {opened}");
+    }
+}
+
 #[test]
 fn a_bad_page_value_refuses_the_save() {
     for page in [

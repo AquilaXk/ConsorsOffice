@@ -2,10 +2,10 @@
 //! `xl/media/*`) reader and writer unifying worksheet charts and floating images under a single
 //! `<drawing>` part (`PD-256`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::rich_image::{RichImage, MAX_ALT_TEXT_BYTES, MAX_IMAGE_BYTES};
-use crate::sheet_page::HeaderFooterPicture;
+use crate::sheet_page::{HeaderFooterPicture, HfSlot};
 use crate::sheet_styling::sheet_anchor_edit::AnchorEdit;
 use crate::sheet_styling::sheet_chart::{
     ChartAnchor, SheetChart, DEFAULT_CHART_HEIGHT_PX, DEFAULT_CHART_WIDTH_PX, EMU_PER_PX,
@@ -769,18 +769,18 @@ fn parse_vml_pt(style: &str, key: &str) -> Option<f64> {
     (pt.is_finite() && pt > 0.0).then_some(pt)
 }
 
-/// Reads the header/footer picture of a worksheet (`<legacyDrawingHF>` → VML → media).
-/// Returns `(Some(picture), 0)` when valid or `(None, rejected)` when the reference, VML,
-/// media or budget rejects it.
-pub(crate) fn read_sheet_header_footer_picture(
+/// Reads the header/footer pictures of a worksheet (`<legacyDrawingHF>` → VML → media), one per
+/// section shape id. Returns the pictures by slot and the count the reference, VML, media or
+/// budget rejected.
+pub(crate) fn read_sheet_header_footer_pictures(
     sheet_xml: &str,
     sheet_part: &str,
     entries: &HashMap<&str, &[u8]>,
     budget: &mut DrawingReadBudget,
-) -> Result<(Option<HeaderFooterPicture>, u32), ConsorsOfficeError> {
+) -> Result<(BTreeMap<HfSlot, HeaderFooterPicture>, u32), ConsorsOfficeError> {
     let tail = sheet_post_data_tail(sheet_xml);
     if !tail.contains("legacyDrawingHF") {
-        return Ok((None, 0));
+        return Ok((BTreeMap::new(), 0));
     }
     let mut reader = XmlReader::with_budget(tail, MAX_DRAWING_XML_EVENTS);
     let mut legacy_rid: Option<String> = None;
@@ -794,7 +794,7 @@ pub(crate) fn read_sheet_header_footer_picture(
         }
     }
     let Some(legacy_rid) = legacy_rid else {
-        return Ok((None, 1));
+        return Ok((BTreeMap::new(), 1));
     };
     let sheet_rels = rels_for_part_types(entries, sheet_part)?;
     let sheet_dir = sheet_part.rsplit_once('/').map_or("", |(d, _)| d);
@@ -805,71 +805,121 @@ pub(crate) fn read_sheet_header_footer_picture(
         &legacy_rid,
         entries,
     ) else {
-        return Ok((None, 1));
+        return Ok((BTreeMap::new(), 1));
     };
     let Ok(vml_xml) = std::str::from_utf8(vml_bytes) else {
-        return Ok((None, 1));
+        return Ok((BTreeMap::new(), 1));
     };
+    #[derive(Default)]
+    struct RawHfShape {
+        id: Option<String>,
+        image_rid: Option<String>,
+        width_pt: Option<f64>,
+        height_pt: Option<f64>,
+        brightness: i16,
+    }
+    let mut shapes: Vec<RawHfShape> = Vec::new();
+    let mut current: Option<RawHfShape> = None;
     let mut vml_reader = XmlReader::with_budget(vml_xml, MAX_DRAWING_XML_EVENTS);
-    let mut image_rid: Option<String> = None;
-    let mut width_pt: Option<f64> = None;
-    let mut height_pt: Option<f64> = None;
-    let mut brightness: i16 = 0;
     while let Some(ev) = vml_reader.next_event()? {
-        let XmlEvent::Start { name, attrs } = ev else {
-            continue;
-        };
-        match local_name(name) {
-            "shape" => {
-                for (k, v) in attrs.iter_raw() {
-                    if k == "style" {
-                        let style = unescape_cow(v);
-                        width_pt = parse_vml_pt(&style, "width:");
-                        height_pt = parse_vml_pt(&style, "height:");
+        match ev {
+            XmlEvent::Start { name, attrs } => match local_name(name) {
+                "shape" => {
+                    if let Some(prev) = current.take() {
+                        shapes.push(prev);
                     }
-                }
-            }
-            "imagedata" => {
-                for (k, v) in attrs.iter_raw() {
-                    match k.rsplit(':').next() {
-                        Some("relid") => image_rid = Some(unescape_cow(v).into_owned()),
-                        Some("blacklevel") => {
-                            brightness = parse_vml_brightness(&unescape_cow(v)).unwrap_or(0)
+                    let mut shape = RawHfShape::default();
+                    for (k, v) in attrs.iter_raw() {
+                        match k {
+                            "id" => shape.id = Some(unescape_cow(v).into_owned()),
+                            "style" => {
+                                let style = unescape_cow(v);
+                                shape.width_pt = parse_vml_pt(&style, "width:");
+                                shape.height_pt = parse_vml_pt(&style, "height:");
+                            }
+                            _ => {}
                         }
-                        _ => {}
+                    }
+                    current = Some(shape);
+                }
+                "imagedata" => {
+                    if let Some(shape) = current.as_mut() {
+                        for (k, v) in attrs.iter_raw() {
+                            match k.rsplit(':').next() {
+                                Some("relid") => {
+                                    shape.image_rid = Some(unescape_cow(v).into_owned())
+                                }
+                                Some("blacklevel") => {
+                                    shape.brightness =
+                                        parse_vml_brightness(&unescape_cow(v)).unwrap_or(0)
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            },
+            XmlEvent::End(name) => {
+                if local_name(name) == "shape" {
+                    if let Some(shape) = current.take() {
+                        shapes.push(shape);
                     }
                 }
             }
-            _ => {}
-        }
-        if image_rid.is_some() && width_pt.is_some() && height_pt.is_some() {
-            break;
+            XmlEvent::Text(_) => {}
         }
     }
-    let Some(image_rid) = image_rid else {
-        return Ok((None, 1));
-    };
+    if let Some(shape) = current.take() {
+        shapes.push(shape);
+    }
+    if shapes.is_empty() {
+        return Ok((BTreeMap::new(), 1));
+    }
     let vml_rels = rels_for_part_types(entries, &vml_path)?;
     let vml_dir = vml_path.rsplit_once('/').map_or("", |(d, _)| d);
-    let Some((_, raw_bytes)) =
-        resolve_rel_bytes(&vml_rels, IMAGE_REL_TYPE, vml_dir, &image_rid, entries)
-    else {
-        return Ok((None, 1));
-    };
-    if raw_bytes.is_empty()
-        || raw_bytes.len() > MAX_IMAGE_BYTES
-        || budget.image_bytes.saturating_add(raw_bytes.len()) > MAX_WORKBOOK_SHEET_IMAGE_BYTES
-    {
-        return Ok((None, 1));
+    let mut out = BTreeMap::new();
+    let mut rejected = 0u32;
+    for shape in shapes {
+        let Some(slot) = shape.id.as_deref().and_then(HfSlot::from_shape_id) else {
+            rejected = rejected.saturating_add(1);
+            continue;
+        };
+        let Some(image_rid) = shape.image_rid else {
+            rejected = rejected.saturating_add(1);
+            continue;
+        };
+        let Some((_, raw_bytes)) =
+            resolve_rel_bytes(&vml_rels, IMAGE_REL_TYPE, vml_dir, &image_rid, entries)
+        else {
+            rejected = rejected.saturating_add(1);
+            continue;
+        };
+        if raw_bytes.is_empty()
+            || raw_bytes.len() > MAX_IMAGE_BYTES
+            || budget.image_bytes.saturating_add(raw_bytes.len()) > MAX_WORKBOOK_SHEET_IMAGE_BYTES
+        {
+            rejected = rejected.saturating_add(1);
+            continue;
+        }
+        let Ok(mut image) = RichImage::new(raw_bytes.to_vec(), "") else {
+            rejected = rejected.saturating_add(1);
+            continue;
+        };
+        if let (Some(w), Some(h)) = (shape.width_pt, shape.height_pt) {
+            let _ =
+                image.set_display_emu((w * 12_700.0).round() as u64, (h * 12_700.0).round() as u64);
+        }
+        budget.image_bytes = budget.image_bytes.saturating_add(image.bytes().len());
+        out.insert(
+            slot,
+            HeaderFooterPicture {
+                image,
+                brightness: shape.brightness,
+            },
+        );
     }
-    let Ok(mut image) = RichImage::new(raw_bytes.to_vec(), "") else {
-        return Ok((None, 1));
-    };
-    if let (Some(w), Some(h)) = (width_pt, height_pt) {
-        let _ = image.set_display_emu((w * 12_700.0).round() as u64, (h * 12_700.0).round() as u64);
-    }
-    budget.image_bytes = budget.image_bytes.saturating_add(image.bytes().len());
-    Ok((Some(HeaderFooterPicture { image, brightness }), 0))
+    Ok((out, rejected))
 }
 
 /// Reads worksheet tiled background picture (`ECMA-376 §18.3.1.67 <picture r:id="..."/>`),

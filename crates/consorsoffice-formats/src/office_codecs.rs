@@ -12,7 +12,7 @@ use crate::sheet_styling::table_style::parse_table_styles;
 use crate::sheet_styling::xlsx_color::{ColorScheme, XlsxColor};
 use crate::sheet_styling::xlsx_comments::{read_sheet_comments, CommentWriter, WorkbookComments};
 use crate::sheet_styling::xlsx_drawings::{
-    read_sheet_background, read_sheet_drawings, read_sheet_header_footer_picture,
+    read_sheet_background, read_sheet_drawings, read_sheet_header_footer_pictures,
     DrawingReadBudget, DrawingWriter,
 };
 use crate::sheet_styling::xlsx_filter_dxf::{dxf_bodies, parse_dxf_colors};
@@ -647,18 +647,36 @@ impl OoxmlCodec {
                 )?;
                 styling.background = bg_img;
                 styling.images_rejected = styling.images_rejected.saturating_add(bg_rejected);
-                let (hf_picture, hf_rejected) = read_sheet_header_footer_picture(
+                let (hf_pictures, hf_rejected) = read_sheet_header_footer_pictures(
                     sheet_xml,
                     part_path,
                     &entry_by_path,
                     &mut drawing_budget,
                 )?;
-                if let Some(picture) = hf_picture {
-                    styling
+                if !hf_pictures.is_empty() {
+                    let hf = styling
                         .page
                         .header_footer
-                        .get_or_insert_with(Default::default)
-                        .picture = Some(picture);
+                        .get_or_insert_with(Default::default);
+                    if hf_pictures.len() == 1 {
+                        // A legacy file kept one picture for the whole header/footer: it showed at
+                        // every side that carried the token.
+                        let only = hf_pictures.values().next().cloned().unwrap();
+                        let slots = hf.picture_token_slots();
+                        if slots.is_empty() {
+                            for (slot, picture) in hf_pictures {
+                                hf.pictures.entry(slot).or_insert(picture);
+                            }
+                        } else {
+                            for slot in slots {
+                                hf.pictures.entry(slot).or_insert_with(|| only.clone());
+                            }
+                        }
+                    } else {
+                        for (slot, picture) in hf_pictures {
+                            hf.pictures.insert(slot, picture);
+                        }
+                    }
                 }
                 styling.images_rejected = styling.images_rejected.saturating_add(hf_rejected);
                 styling.notes_rejected = read_sheet_comments(

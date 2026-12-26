@@ -13,7 +13,7 @@ use std::fmt::Write;
 
 use consorsoffice_formats::{
     base64_codec, CellBox, ConsorsOfficeError, HeaderFooter, HeaderFooterPicture, HfPreset,
-    HfSides, PageMargins, PageScale, RichImage, RichImageCrop, RichImageLayout, SheetPage,
+    HfSides, HfSlot, PageMargins, PageScale, RichImage, RichImageCrop, RichImageLayout, SheetPage,
     SheetStyling, StrictJsonValue, MAX_FIRST_PAGE_NUMBER, MAX_HF_SIDE_CHARS, MAX_IMAGE_BYTES,
     MAX_PRINT_QUALITY_DPI,
 };
@@ -278,8 +278,42 @@ fn parse_header_footer(v: &StrictJsonValue) -> Result<HeaderFooter, ConsorsOffic
             *sides = parse_hf_sides(value, &format!("headerFooter.{key}"))?;
         }
     }
+    if let Some(value) = field(obj, "pictures").filter(|v| !matches!(v, StrictJsonValue::Null)) {
+        let pictures = value
+            .as_object()
+            .ok_or_else(|| bad("headerFooter.pictures"))?;
+        for (variant, variant_value) in pictures {
+            if !HfSlot::VARIANTS.contains(&variant.as_str()) {
+                return Err(bad("headerFooter.pictures"));
+            }
+            let sides = variant_value
+                .as_object()
+                .ok_or_else(|| bad("headerFooter.pictures"))?;
+            for (side, picture_value) in sides {
+                if !HfSlot::SIDES.contains(&side.as_str()) {
+                    return Err(bad("headerFooter.pictures"));
+                }
+                if matches!(picture_value, StrictJsonValue::Null) {
+                    continue;
+                }
+                let slot = HfSlot::from_variant_side(variant, side)
+                    .ok_or_else(|| bad("headerFooter.pictures"))?;
+                hf.pictures.insert(slot, parse_hf_picture(picture_value)?);
+            }
+        }
+    }
     if let Some(value) = field(obj, "picture").filter(|v| !matches!(v, StrictJsonValue::Null)) {
-        hf.picture = Some(parse_hf_picture(value)?);
+        let legacy = parse_hf_picture(value)?;
+        let slots = hf.picture_token_slots();
+        if slots.is_empty() {
+            if hf.pictures.is_empty() {
+                hf.pictures.insert(HfSlot::HeaderLeft, legacy);
+            }
+        } else {
+            for slot in slots {
+                hf.pictures.entry(slot).or_insert_with(|| legacy.clone());
+            }
+        }
     }
     if !hf.within_bounds() {
         return Err(bounds_error());
@@ -542,11 +576,31 @@ fn header_footer_json(hf: &HeaderFooter) -> String {
             put(&mut out, format!("\"{key}\":{}", sides_json(sides)));
         }
     }
-    if let Some(picture) = &hf.picture {
-        put(
-            &mut out,
-            format!("\"picture\":{}", header_footer_picture_json(picture)),
-        );
+    if !hf.pictures.is_empty() {
+        let mut variants = String::new();
+        for variant in HfSlot::VARIANTS {
+            let mut sides = String::new();
+            for side in HfSlot::SIDES {
+                let Some(slot) = HfSlot::from_variant_side(variant, side) else {
+                    continue;
+                };
+                let Some(picture) = hf.pictures.get(&slot) else {
+                    continue;
+                };
+                if !sides.is_empty() {
+                    sides.push(',');
+                }
+                let _ = write!(sides, "\"{side}\":{}", header_footer_picture_json(picture));
+            }
+            if sides.is_empty() {
+                continue;
+            }
+            if !variants.is_empty() {
+                variants.push(',');
+            }
+            let _ = write!(variants, "\"{variant}\":{{{sides}}}");
+        }
+        put(&mut out, format!("\"pictures\":{{{variants}}}"));
     }
     out.push('}');
     out
@@ -830,5 +884,67 @@ mod tests {
         );
         let err = read(r#"{"page":{"scale":{"percent":9}}}"#).unwrap_err();
         assert!(err.to_string().contains("페이지 설정"));
+    }
+
+    const PNG_1X1: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    #[test]
+    fn header_footer_pictures_round_trip_by_slot_and_legacy_single_picture_expands_to_tokens() {
+        let json = format!(
+            r#"{{"page":{{"headerFooter":{{"header":{{"left":"&[그림]","center":"","right":"&[그림]"}},"footer":{{"left":"","center":"&[그림]","right":""}},"pictures":{{"header":{{"left":{{"mime":"image/png","data":"{png}","widthPx":40,"heightPx":20,"brightness":25}}}},"footer":{{"center":{{"mime":"image/png","data":"{png}","widthPx":12,"heightPx":8}}}}}}}}}}}}"#,
+            png = PNG_1X1
+        );
+        let styling = read(&json).unwrap();
+        let hf = styling.page.header_footer.as_ref().unwrap();
+        assert_eq!(hf.pictures.len(), 2);
+        assert_eq!(hf.pictures[&HfSlot::HeaderLeft].brightness, 25);
+        assert_eq!(
+            hf.pictures[&HfSlot::FooterCenter].image.display_emu(),
+            (12 * 9_525, 8 * 9_525)
+        );
+        let mut out = String::new();
+        write_page(&mut out, &styling);
+        assert!(
+            out.contains(r#""pictures":{"header":{"left":{"mime":"image/png""#),
+            "{out}"
+        );
+        assert!(
+            out.contains(r#""footer":{"center":{"mime":"image/png""#),
+            "{out}"
+        );
+        let again = read(&format!("{{{}}}", &out[1..])).unwrap();
+        assert_eq!(again, styling);
+
+        let legacy = format!(
+            r#"{{"page":{{"headerFooter":{{"header":{{"left":"&[그림]"}},"footer":{{"center":"&[그림]"}},"picture":{{"mime":"image/png","data":"{png}","widthPx":30,"heightPx":15}}}}}}}}"#,
+            png = PNG_1X1
+        );
+        let styling = read(&legacy).unwrap();
+        let hf = styling.page.header_footer.as_ref().unwrap();
+        assert_eq!(hf.pictures.len(), 2);
+        assert!(hf.pictures.contains_key(&HfSlot::HeaderLeft));
+        assert!(hf.pictures.contains_key(&HfSlot::FooterCenter));
+        assert_eq!(
+            hf.pictures[&HfSlot::HeaderLeft].image.display_emu(),
+            (30 * 9_525, 15 * 9_525)
+        );
+    }
+
+    #[test]
+    fn hostile_header_footer_picture_maps_are_refused() {
+        for text in [
+            r#"{"page":{"headerFooter":{"pictures":[]}}}"#.to_string(),
+            format!(
+                r#"{{"page":{{"headerFooter":{{"pictures":{{"bogus":{{"left":{{"mime":"image/png","data":"{PNG_1X1}"}}}}}}}}}}}}"#
+            ),
+            format!(
+                r#"{{"page":{{"headerFooter":{{"pictures":{{"header":{{"middle":{{"mime":"image/png","data":"{PNG_1X1}"}}}}}}}}}}}}"#
+            ),
+            format!(
+                r#"{{"page":{{"headerFooter":{{"pictures":{{"header":{{"left":{{"mime":"image/png","data":"not base64!"}}}}}}}}}}}}"#
+            ),
+        ] {
+            assert!(read(&text).is_err(), "{text}");
+        }
     }
 }

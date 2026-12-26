@@ -1,11 +1,12 @@
 //! The page setup of a worksheet (paper, orientation, margins, scale, centring, grid lines and headings, print
 //! area, repeated rows and columns) survives XLSX and ODS round trips and hostile files cannot widen it (PD-213).
 
-use consorsoffice_formats::{deflate_zlib, IeeeCrc32};
+use std::collections::BTreeMap;
+
 use consorsoffice_formats::{
-    CellBox, HeaderFooter, HfPreset, HfSides, OdfCodec, OoxmlCodec, PageMargins, PageScale,
-    RichImage, SheetPage, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES,
-    MAX_TITLE_ROWS, PAPER_A3,
+    deflate_zlib, CellBox, HeaderFooter, HeaderFooterPicture, HfPreset, HfSides, HfSlot, IeeeCrc32,
+    OdfCodec, OoxmlCodec, PageMargins, PageScale, RichImage, SheetPage, SheetStyling,
+    ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES, MAX_TITLE_ROWS, PAPER_A3,
 };
 
 fn full_page() -> SheetPage {
@@ -81,7 +82,7 @@ fn full_page() -> SheetPage {
             odd_even_different: true,
             scale_with_doc: false,
             align_with_margins: false,
-            picture: None,
+            pictures: BTreeMap::new(),
         }),
     }
 }
@@ -367,10 +368,13 @@ fn a_header_footer_picture_round_trips_through_xlsx_vml() {
                 center: "&[그림]".to_string(),
                 ..HfSides::default()
             },
-            picture: Some(consorsoffice_formats::HeaderFooterPicture {
-                image: image.clone(),
-                brightness: 25,
-            }),
+            pictures: BTreeMap::from([(
+                HfSlot::HeaderCenter,
+                HeaderFooterPicture {
+                    image: image.clone(),
+                    brightness: 25,
+                },
+            )]),
             ..HeaderFooter::default()
         }),
         ..SheetPage::default()
@@ -379,14 +383,142 @@ fn a_header_footer_picture_round_trips_through_xlsx_vml() {
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
     assert!(sheet.contains("<legacyDrawingHF xmlns:r="), "{sheet}");
     assert!(sheet.contains("r:id=\"rIdHF1\""), "{sheet}");
-    assert!(part(&bytes, "xl/drawings/vmlDrawingHF1.vml").contains("o:relid=\"rId1\""));
+    let vml = part(&bytes, "xl/drawings/vmlDrawingHF1.vml");
+    assert!(vml.contains("id=\"CH1\""), "{vml}");
+    assert!(vml.contains("o:relid=\"rId1\""), "{vml}");
     assert!(part(&bytes, "xl/drawings/_rels/vmlDrawingHF1.vml.rels").contains("../media/"));
     assert!(part(&bytes, "[Content_Types].xml").contains("Extension=\"vml\""));
     let got = read(&bytes).remove(0);
     let hf = got.header_footer.expect("header footer");
     assert_eq!(hf.header, page.header_footer.as_ref().unwrap().header);
-    let picture = hf.picture.expect("picture");
+    let picture = hf.pictures.get(&HfSlot::HeaderCenter).expect("picture");
     assert_eq!(picture.image.display_emu(), (914_400, 457_200));
+    assert_eq!(picture.image.bytes(), image.bytes());
+    assert_eq!(picture.brightness, 25);
+}
+
+#[test]
+fn several_header_footer_pictures_round_trip_through_xlsx_vml_by_slot() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let mut second = RichImage::new(tiny_png(), "").unwrap();
+    second.set_display_emu(457_200, 914_400).unwrap();
+    let page = SheetPage {
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                left: "&[그림]".to_string(),
+                center: String::new(),
+                right: "&[그림]".to_string(),
+            },
+            footer: HfSides {
+                left: String::new(),
+                center: "&[그림]".to_string(),
+                right: String::new(),
+            },
+            even_header: HfSides {
+                left: "&[그림]".to_string(),
+                ..HfSides::default()
+            },
+            first_footer: HfSides {
+                right: "&[그림]".to_string(),
+                ..HfSides::default()
+            },
+            pictures: BTreeMap::from([
+                (
+                    HfSlot::HeaderLeft,
+                    HeaderFooterPicture {
+                        image: image.clone(),
+                        brightness: 0,
+                    },
+                ),
+                (
+                    HfSlot::HeaderRight,
+                    HeaderFooterPicture {
+                        image: second.clone(),
+                        brightness: -40,
+                    },
+                ),
+                (
+                    HfSlot::FooterCenter,
+                    HeaderFooterPicture {
+                        image: image.clone(),
+                        brightness: 25,
+                    },
+                ),
+                (
+                    HfSlot::EvenHeaderLeft,
+                    HeaderFooterPicture {
+                        image: second.clone(),
+                        brightness: 0,
+                    },
+                ),
+                (
+                    HfSlot::FirstFooterRight,
+                    HeaderFooterPicture {
+                        image: image.clone(),
+                        brightness: 10,
+                    },
+                ),
+            ]),
+            ..HeaderFooter::default()
+        }),
+        ..SheetPage::default()
+    };
+    let bytes = pack(&["Sheet1"], vec![page.clone()]);
+    let vml = part(&bytes, "xl/drawings/vmlDrawingHF1.vml");
+    for id in ["LH1", "RH1", "CF1", "LEH1", "RFF1"] {
+        assert!(vml.contains(&format!("id=\"{id}\"")), "{id}: {vml}");
+    }
+    let rels = part(&bytes, "xl/drawings/_rels/vmlDrawingHF1.vml.rels");
+    assert!(
+        rels.contains("Id=\"rId1\"") && rels.contains("Id=\"rId5\""),
+        "{rels}"
+    );
+    let got = read(&bytes).remove(0);
+    let hf = got.header_footer.expect("header footer");
+    assert_eq!(hf.pictures.len(), 5);
+    assert_eq!(hf.pictures[&HfSlot::HeaderRight].brightness, -40);
+    assert_eq!(
+        hf.pictures[&HfSlot::FooterCenter].image.display_emu(),
+        (914_400, 457_200)
+    );
+    assert_eq!(
+        hf.pictures[&HfSlot::EvenHeaderLeft].image.display_emu(),
+        (457_200, 914_400)
+    );
+    assert!(hf.pictures.contains_key(&HfSlot::FirstFooterRight));
+}
+
+#[test]
+fn a_legacy_single_xlsx_picture_follows_the_token_slot() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let page = SheetPage {
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                left: String::new(),
+                center: "&[그림]".to_string(),
+                right: String::new(),
+            },
+            pictures: BTreeMap::from([(
+                HfSlot::HeaderLeft,
+                HeaderFooterPicture {
+                    image: image.clone(),
+                    brightness: 0,
+                },
+            )]),
+            ..HeaderFooter::default()
+        }),
+        ..SheetPage::default()
+    };
+    let bytes = pack(&["Sheet1"], vec![page]);
+    assert!(part(&bytes, "xl/drawings/vmlDrawingHF1.vml").contains("id=\"LH1\""));
+    let hf = read(&bytes).remove(0).header_footer.expect("header footer");
+    assert!(!hf.pictures.contains_key(&HfSlot::HeaderLeft));
+    let picture = hf
+        .pictures
+        .get(&HfSlot::HeaderCenter)
+        .expect("the legacy picture follows the token slot");
     assert_eq!(picture.image.bytes(), image.bytes());
 }
 
@@ -585,10 +717,13 @@ fn header_footer_text_variants_picture_and_brightness_round_trip_in_ods() {
             odd_even_different: true,
             scale_with_doc: false,
             align_with_margins: false,
-            picture: Some(consorsoffice_formats::HeaderFooterPicture {
-                image: image.clone(),
-                brightness: -40,
-            }),
+            pictures: BTreeMap::from([(
+                HfSlot::HeaderRight,
+                HeaderFooterPicture {
+                    image: image.clone(),
+                    brightness: -40,
+                },
+            )]),
         }),
         ..SheetPage::default()
     };
@@ -612,7 +747,7 @@ fn header_footer_text_variants_picture_and_brightness_round_trip_in_ods() {
     assert_eq!(hf.first_footer.left, "첫 바닥글");
     assert_eq!(hf.even_header_preset, Some(HfPreset::Custom));
     assert!(!hf.scale_with_doc);
-    let picture = hf.picture.expect("picture");
+    let picture = hf.pictures.get(&HfSlot::HeaderRight).expect("picture");
     assert_eq!(picture.brightness, -40);
     assert_eq!(picture.image.bytes(), image.bytes());
     assert_eq!(picture.image.display_emu(), (914_400, 457_200));
@@ -620,6 +755,70 @@ fn header_footer_text_variants_picture_and_brightness_round_trip_in_ods() {
         read_ods(&pack_ods(&["Sheet1"], read_ods(&bytes))),
         vec![page]
     );
+}
+
+#[test]
+fn several_header_footer_pictures_round_trip_in_ods_by_slot() {
+    let mut image = RichImage::new(tiny_png(), "").unwrap();
+    image.set_display_emu(914_400, 457_200).unwrap();
+    let mut other = RichImage::new(tiny_png(), "").unwrap();
+    other.set_display_emu(457_200, 914_400).unwrap();
+    let page = SheetPage {
+        paper: Some(9),
+        header_footer: Some(HeaderFooter {
+            header: HfSides {
+                left: "&[그림]".to_string(),
+                center: String::new(),
+                right: "&[그림]".to_string(),
+            },
+            footer: HfSides {
+                left: String::new(),
+                center: "&[그림]".to_string(),
+                right: String::new(),
+            },
+            first_header: HfSides {
+                center: "&[그림]".to_string(),
+                ..HfSides::default()
+            },
+            pictures: BTreeMap::from([
+                (
+                    HfSlot::HeaderLeft,
+                    HeaderFooterPicture {
+                        image: image.clone(),
+                        brightness: 10,
+                    },
+                ),
+                (
+                    HfSlot::HeaderRight,
+                    HeaderFooterPicture {
+                        image: other.clone(),
+                        brightness: -20,
+                    },
+                ),
+                (
+                    HfSlot::FooterCenter,
+                    HeaderFooterPicture {
+                        image: image.clone(),
+                        brightness: 0,
+                    },
+                ),
+                (
+                    HfSlot::FirstHeaderCenter,
+                    HeaderFooterPicture {
+                        image: other.clone(),
+                        brightness: 30,
+                    },
+                ),
+            ]),
+            ..HeaderFooter::default()
+        }),
+        ..SheetPage::default()
+    };
+    let bytes = pack_ods(&["Sheet1"], vec![page.clone()]);
+    let styles = part(&bytes, "styles.xml");
+    assert_eq!(styles.matches("<draw:frame").count(), 4, "{styles}");
+    assert!(part(&bytes, "META-INF/manifest.xml").contains("Pictures/"));
+    assert_eq!(read_ods(&bytes), vec![page]);
 }
 
 #[test]

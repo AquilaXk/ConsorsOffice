@@ -17,8 +17,8 @@ mod write_loss;
 use std::collections::{BTreeMap, BTreeSet};
 
 use pgx2::pgx2_container::{
-    normalize_bundle_outer_entries, properties_plist_indicates_encrypted,
-    read_zip_entries_with_budget, ContainerError, PagesPackage,
+    normalize_bundle_outer_entries, read_zip_entries_with_budget, ComponentSlot, ContainerError,
+    PagesPackage,
 };
 use pgx2::pgx2_contracts::{BudgetViolation, SecurityBudget};
 use pgx2::pgx2_crypto::{decrypt_zip_entries_all, CryptoError};
@@ -56,23 +56,21 @@ const ENCRYPTED_SUFFIXES: [&str; 2] = [".iwph", ".iwpv2"];
 
 /// Returns the `pgx2` [`SecurityBudget`] clamped to ConsorsOffice PD-262 limits.
 pub fn consorsoffice_pgx2_budget() -> SecurityBudget {
-    let mut b = SecurityBudget::strict_default();
-    if let Ok(next) = b.try_with_max_zip_entries(MAX_PAGES_ZIP_ENTRIES) {
-        b = next;
-    }
-    if let Ok(next) = b.try_with_max_entry_bytes(MAX_PAGES_ENTRY_BYTES) {
-        b = next;
-    }
-    if let Ok(next) = b.try_with_max_total_bytes(MAX_PAGES_TOTAL_BYTES) {
-        b = next;
-    }
-    if let Ok(next) = b.try_with_pbkdf2_bounds(1, MAX_PAGES_PBKDF2_ITERATIONS) {
-        b = next;
-    }
-    if let Ok(next) = b.try_with_max_image_pixels(MAX_PAGES_IMAGE_PIXELS) {
-        b = next;
-    }
-    b
+    let b = SecurityBudget::strict_default();
+    let b = b
+        .try_with_max_zip_entries(MAX_PAGES_ZIP_ENTRIES)
+        .expect("PD-262 max_zip_entries must be valid");
+    let b = b
+        .try_with_max_entry_bytes(MAX_PAGES_ENTRY_BYTES)
+        .expect("PD-262 max_entry_bytes must be valid");
+    let b = b
+        .try_with_max_total_bytes(MAX_PAGES_TOTAL_BYTES)
+        .expect("PD-262 max_total_bytes must be valid");
+    let b = b
+        .try_with_pbkdf2_bounds(1, MAX_PAGES_PBKDF2_ITERATIONS)
+        .expect("PD-262 pbkdf2_bounds must be valid");
+    b.try_with_max_image_pixels(MAX_PAGES_IMAGE_PIXELS)
+        .expect("PD-262 max_image_pixels must be valid")
 }
 
 pub(crate) fn map_budget_error(_err: &BudgetViolation) -> ConsorsOfficeError {
@@ -270,41 +268,227 @@ fn strip_single_wrapper_dir(
     Ok(out)
 }
 
-/// Checks whether a `Metadata/Properties.plist` payload declares `isEncrypted` or `documentEncrypted`.
+/// Checks whether a `Metadata/Properties.plist` payload structurally declares `isEncrypted` or
+/// `documentEncrypted` as `true` (ignoring XML comments and avoiding substring/byte-scan false
+/// positives on `bplist00` dictionaries).
 fn plist_declares_encrypted(plist_bytes: &[u8]) -> bool {
-    if properties_plist_indicates_encrypted(plist_bytes) {
-        return true;
+    if plist_bytes.starts_with(b"bplist00") {
+        return bplist00_declares_encrypted(plist_bytes);
     }
-    if let Ok(xml) = std::str::from_utf8(plist_bytes) {
-        for key in ["isEncrypted", "documentEncrypted"] {
-            let needle = format!("<key>{key}</key>");
-            if let Some(idx) = xml.find(&needle) {
-                let mut tail = xml[idx + needle.len()..].trim_start();
-                while let Some(rest) = tail.strip_prefix("<!--") {
-                    let Some(end) = rest.find("-->") else {
-                        break;
-                    };
-                    tail = rest[end + 3..].trim_start();
+    #[derive(Clone, Copy)]
+    enum Frame {
+        Dict { expect_bool: bool },
+        Key,
+        Other,
+    }
+    let mut reader = quick_xml::Reader::from_reader(plist_bytes);
+    let mut buf = Vec::new();
+    let mut stack: Vec<Frame> = Vec::with_capacity(8);
+    let mut key_buf = String::new();
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(quick_xml::events::Event::Start(e)) => {
+                if stack.len() >= 64 {
+                    return false;
                 }
-                if tail.starts_with("<true/>")
-                    || tail.starts_with("<true />")
-                    || tail.starts_with("<true></true>")
-                {
-                    return true;
+                let local = e.local_name();
+                let name: &str = local.as_ref();
+                if name == "key" && matches!(stack.last(), Some(Frame::Dict { .. })) {
+                    key_buf.clear();
+                    stack.push(Frame::Key);
+                } else {
+                    if let Some(Frame::Dict { expect_bool }) = stack.last_mut() {
+                        if *expect_bool && name == "true" {
+                            return true;
+                        }
+                        *expect_bool = false;
+                    }
+                    if name == "dict" {
+                        stack.push(Frame::Dict { expect_bool: false });
+                    } else {
+                        stack.push(Frame::Other);
+                    }
+                }
+            }
+            Ok(quick_xml::events::Event::Empty(e)) => {
+                let local = e.local_name();
+                let name: &str = local.as_ref();
+                if let Some(Frame::Dict { expect_bool }) = stack.last_mut() {
+                    if *expect_bool && name == "true" {
+                        return true;
+                    }
+                    *expect_bool = false;
+                }
+            }
+            Ok(quick_xml::events::Event::Text(e)) => {
+                if matches!(stack.last(), Some(Frame::Key)) && key_buf.len() < 64 {
+                    let s: &str = e.as_ref();
+                    key_buf.push_str(s);
+                }
+            }
+            Ok(quick_xml::events::Event::End(_)) => {
+                if let Some(Frame::Key) = stack.pop() {
+                    let trimmed = key_buf.trim();
+                    if let Some(Frame::Dict { expect_bool }) = stack.last_mut() {
+                        *expect_bool = trimmed == "isEncrypted" || trimmed == "documentEncrypted";
+                    }
+                }
+            }
+            Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    false
+}
+
+/// Structurally checks a `bplist00` root dictionary for `isEncrypted == true` or
+/// `documentEncrypted == true` under strict object-count bounds.
+fn bplist00_declares_encrypted(data: &[u8]) -> bool {
+    if data.len() < 40 || !data.starts_with(b"bplist00") {
+        return false;
+    }
+    let trailer = &data[data.len() - 32..];
+    let offset_size = trailer[6] as usize;
+    let obj_ref_size = trailer[7] as usize;
+    if !(1..=8).contains(&offset_size) || !(1..=8).contains(&obj_ref_size) {
+        return false;
+    }
+    let num_objects = u64::from_be_bytes([
+        trailer[8],
+        trailer[9],
+        trailer[10],
+        trailer[11],
+        trailer[12],
+        trailer[13],
+        trailer[14],
+        trailer[15],
+    ]);
+    let top_object = u64::from_be_bytes([
+        trailer[16],
+        trailer[17],
+        trailer[18],
+        trailer[19],
+        trailer[20],
+        trailer[21],
+        trailer[22],
+        trailer[23],
+    ]);
+    let offset_table_offset = u64::from_be_bytes([
+        trailer[24],
+        trailer[25],
+        trailer[26],
+        trailer[27],
+        trailer[28],
+        trailer[29],
+        trailer[30],
+        trailer[31],
+    ]);
+    if num_objects == 0 || num_objects > 65_536 || top_object >= num_objects {
+        return false;
+    }
+    let Ok(table_off) = usize::try_from(offset_table_offset) else {
+        return false;
+    };
+    let Ok(n_obj) = usize::try_from(num_objects) else {
+        return false;
+    };
+    let Some(table_bytes) = n_obj.checked_mul(offset_size) else {
+        return false;
+    };
+    let Some(table_end) = table_off.checked_add(table_bytes) else {
+        return false;
+    };
+    if table_end > data.len() - 32 {
+        return false;
+    }
+    let read_be = |slice: &[u8]| -> usize {
+        let mut acc = 0usize;
+        for &b in slice {
+            acc = (acc << 8) | (b as usize);
+        }
+        acc
+    };
+    let obj_offset = |idx: usize| -> Option<usize> {
+        if idx >= n_obj {
+            return None;
+        }
+        let pos = table_off + idx * offset_size;
+        let off = read_be(&data[pos..pos + offset_size]);
+        (off < table_off).then_some(off)
+    };
+    let read_int_len = |pos: usize, lo: u8| -> Option<(usize, usize)> {
+        if lo < 0x0F {
+            return Some((lo as usize, pos + 1));
+        }
+        let marker = *data.get(pos + 1)?;
+        if (marker & 0xF0) != 0x10 {
+            return None;
+        }
+        let byte_count = 1usize << (marker & 0x0F);
+        if byte_count > 8 || pos + 2 + byte_count > table_off {
+            return None;
+        }
+        Some((
+            read_be(&data[pos + 2..pos + 2 + byte_count]),
+            pos + 2 + byte_count,
+        ))
+    };
+    let read_ascii_key = |idx: usize| -> Option<&[u8]> {
+        let off = obj_offset(idx)?;
+        let marker = *data.get(off)?;
+        let kind = marker & 0xF0;
+        if kind != 0x50 {
+            return None;
+        }
+        let (len, start) = read_int_len(off, marker & 0x0F)?;
+        let end = start.checked_add(len)?;
+        if end > table_off {
+            return None;
+        }
+        Some(&data[start..end])
+    };
+    let Some(top_off) = obj_offset(top_object as usize) else {
+        return false;
+    };
+    let Some(&top_marker) = data.get(top_off) else {
+        return false;
+    };
+    if (top_marker & 0xF0) != 0xD0 {
+        return false;
+    }
+    let Some((count, entries_start)) = read_int_len(top_off, top_marker & 0x0F) else {
+        return false;
+    };
+    if count > 4_096 {
+        return false;
+    }
+    let Some(half_bytes) = count.checked_mul(obj_ref_size) else {
+        return false;
+    };
+    let Some(vals_start) = entries_start.checked_add(half_bytes) else {
+        return false;
+    };
+    let Some(vals_end) = vals_start.checked_add(half_bytes) else {
+        return false;
+    };
+    if vals_end > table_off {
+        return false;
+    }
+    for i in 0..count {
+        let k_pos = entries_start + i * obj_ref_size;
+        let v_pos = vals_start + i * obj_ref_size;
+        let k_idx = read_be(&data[k_pos..k_pos + obj_ref_size]);
+        let v_idx = read_be(&data[v_pos..v_pos + obj_ref_size]);
+        if let Some(key) = read_ascii_key(k_idx) {
+            if key == b"isEncrypted" || key == b"documentEncrypted" {
+                if let Some(v_off) = obj_offset(v_idx) {
+                    if data.get(v_off) == Some(&0x09) {
+                        return true;
+                    }
                 }
             }
         }
-    }
-    if plist_bytes.starts_with(b"bplist00")
-        && plist_bytes
-            .windows(b"documentEncrypted".len())
-            .any(|w| w == b"documentEncrypted")
-        && plist_bytes.contains(&0x09)
-        && !plist_bytes
-            .windows(b"documentEncrypted\x08".len())
-            .any(|w| w == b"documentEncrypted\x08")
-    {
-        return true;
     }
     false
 }
@@ -374,21 +558,35 @@ fn unpack_normalized_entries(
                 DocumentFormat::Pages,
             ));
         }
-        let inner =
-            read_zip_entries_with_budget(index_zip_bytes, budget).map_err(map_container_error)?;
+        let outer_count = outer.len();
+        let outer_bytes: usize = outer.iter().map(|(_, d)| d.len()).sum();
+        let remaining_entries = budget.max_zip_entries().saturating_sub(outer_count);
+        let remaining_bytes = budget.max_total_bytes().saturating_sub(outer_bytes);
+        if remaining_entries == 0 || remaining_bytes == 0 {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "Pages Index.zip 합산 크기가 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        let mut inner_budget = *budget;
+        if let Ok(b) = inner_budget.try_with_max_zip_entries(remaining_entries) {
+            inner_budget = b;
+        }
+        if let Ok(b) = inner_budget.try_with_max_total_bytes(remaining_bytes) {
+            inner_budget = b;
+        }
+        let inner = read_zip_entries_with_budget(index_zip_bytes, &inner_budget)
+            .map_err(map_container_error)?;
         if has_iwpv2_verifier(&inner) || has_non_iwpv2_encryption_marker(&inner) {
             return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pages,
             ));
         }
-        let outer_count = outer.len();
         let combined_entries = outer_count.saturating_add(inner.len());
         if combined_entries > budget.max_zip_entries() {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages Index.zip 합산 엔트리 수가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
-        let outer_bytes: usize = outer.iter().map(|(_, d)| d.len()).sum();
         let inner_bytes: usize = inner.iter().map(|(_, d)| d.len()).sum();
         if outer_bytes.saturating_add(inner_bytes) > budget.max_total_bytes() {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
@@ -480,20 +678,64 @@ pub fn inspect_pages_package_with_policy(
     inspect_pages_package_with_budget(bytes, &b)
 }
 
+/// Decodes every IWA component in `pkg` by moving slots out (zero double-clone) while enforcing
+/// the cumulative PD-262 decompression byte budget (`budget.max_total_bytes()`), per-entry byte
+/// cap (`budget.max_entry_bytes()`), and object graph node cap (`budget.max_object_graph_nodes()`).
+pub(crate) fn decode_all_iwa_objects_bounded(
+    pkg: &mut PagesPackage,
+    budget: &SecurityBudget,
+) -> Result<Vec<ArchiveObject>, ConsorsOfficeError> {
+    let max_entry = budget.max_entry_bytes();
+    let max_nodes = budget.max_object_graph_nodes();
+    let mut remaining_bytes = budget.max_total_bytes();
+    let mut objects = Vec::new();
+    let components = std::mem::take(&mut pkg.iwa_components);
+    for (_path, slot) in components {
+        let decoded_objs = match slot {
+            ComponentSlot::Clean(raw) => {
+                let limit = remaining_bytes.min(max_entry);
+                if limit == 0 {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                        "Pages IWA 누적 압축 해제 한도 초과".to_string(),
+                    ));
+                }
+                let decompressed = decompress_iwa_snappy(&raw, limit)?;
+                remaining_bytes =
+                    remaining_bytes
+                        .checked_sub(decompressed.len())
+                        .ok_or_else(|| {
+                            ConsorsOfficeError::ResourceBudgetExceeded(
+                                "Pages IWA 누적 압축 해제 한도 초과".to_string(),
+                            )
+                        })?;
+                decode_uncompressed_iwa(&decompressed)?
+            }
+            ComponentSlot::Decoded {
+                original_bytes,
+                objects: objs,
+                ..
+            } => {
+                remaining_bytes = remaining_bytes.saturating_sub(original_bytes.len());
+                objs
+            }
+        };
+        if objects.len().saturating_add(decoded_objs.len()) > max_nodes {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "Pages 개체 수 한도 초과".to_string(),
+            ));
+        }
+        objects.extend(decoded_objs);
+    }
+    Ok(objects)
+}
+
 fn inspect_pages_package_with_budget(
     bytes: &[u8],
     budget: &SecurityBudget,
 ) -> Result<InspectedPagesPackage, ConsorsOfficeError> {
     let (mut pkg, _) = open_pages_package_with_budget(bytes, None, budget)?;
     let iwa_files = pkg.iwa_components.len();
-    let max_entry = budget.max_entry_bytes();
-    let mut objects = Vec::new();
-    for slot in pkg.iwa_components.values_mut() {
-        let objs = slot
-            .ensure_decoded_with_limit(max_entry)
-            .map_err(map_container_error)?;
-        objects.extend(objs.iter().cloned());
-    }
+    let objects = decode_all_iwa_objects_bounded(&mut pkg, budget)?;
     let mut data_files = BTreeMap::new();
     for (k, v) in pkg.raw_assets {
         if k.starts_with("Data/") {
@@ -634,13 +876,17 @@ pub(crate) fn open_pages_package_with_budget(
         };
         let (decrypted_entries, _stats) =
             decrypt_zip_entries_all(&outer, pw, budget).map_err(map_crypto_error)?;
+        if decrypted_entries
+            .iter()
+            .any(|(name, _)| ends_with_ignore_ascii_case(name, ".iwph"))
+        {
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+                DocumentFormat::Pages,
+            ));
+        }
         let cleaned: Vec<(String, Vec<u8>)> = decrypted_entries
             .into_iter()
-            .filter(|(name, _)| {
-                name != ".iwpv2"
-                    && !ends_with_ignore_ascii_case(name, "/.iwpv2")
-                    && !ends_with_ignore_ascii_case(name, ".iwph")
-            })
+            .filter(|(name, _)| name != ".iwpv2" && !ends_with_ignore_ascii_case(name, "/.iwpv2"))
             .collect();
         let pkg = unpack_normalized_entries(cleaned, budget)?;
         return Ok((pkg, true));

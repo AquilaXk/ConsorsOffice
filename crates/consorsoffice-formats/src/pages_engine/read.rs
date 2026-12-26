@@ -37,7 +37,7 @@ use super::wire_ext::{
     msg_opt_string, msg_ref, msg_repeated_varints, msg_sub, msg_subs, msg_text, AttrTable,
     ObjectIndex,
 };
-use super::{consorsoffice_pgx2_budget, map_container_error, open_pages_package};
+use super::{consorsoffice_pgx2_budget, open_pages_package};
 
 const MAX_PARAGRAPHS: usize = 200_000;
 const MAX_RUNS: usize = 1_000_000;
@@ -2083,19 +2083,7 @@ fn read_pages_inner(
 ) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let (mut pkg, _) = open_pages_package(bytes, password)?;
     let budget = consorsoffice_pgx2_budget();
-    let max_entry = budget.max_entry_bytes();
-    let mut all_objects: Vec<ArchiveObject> = Vec::new();
-    for slot in pkg.iwa_components.values_mut() {
-        let objs = slot
-            .ensure_decoded_with_limit(max_entry)
-            .map_err(map_container_error)?;
-        if all_objects.len().saturating_add(objs.len()) > budget.max_object_graph_nodes() {
-            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                "Pages 개체 수 한도 초과".to_string(),
-            ));
-        }
-        all_objects.extend(objs.iter().cloned());
-    }
+    let all_objects = super::decode_all_iwa_objects_bounded(&mut pkg, &budget)?;
     let index = ObjectIndex::from_slice(&all_objects);
     let root_obj = all_objects
         .iter()

@@ -2376,11 +2376,12 @@ fn build_pages_package(
     let mut pkg = base_package.unwrap_or_else(|| PagesPackage::new(ContainerTopology::FlatZip));
     let mut start_id = 0x1000u64;
     if let Some(meta_slot) = pkg.iwa_components.get_mut("Index/Metadata.iwa") {
-        if let Ok(objs) = meta_slot.ensure_decoded() {
+        let max_entry = super::consorsoffice_pgx2_budget().max_entry_bytes();
+        if let Ok(objs) = meta_slot.ensure_decoded_with_limit(max_entry) {
             for o in objs.iter() {
                 if o.primary_type() == Some(MSG_PACKAGE_METADATA) {
                     if let Some(last) = o.primary_message().and_then(|m| m.get_varint(1)) {
-                        start_id = start_id.max(last + 100);
+                        start_id = start_id.max(last.saturating_add(100));
                     }
                 }
             }

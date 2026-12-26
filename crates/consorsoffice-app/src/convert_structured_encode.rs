@@ -695,16 +695,22 @@ pub(crate) fn encode_target(
         {
             if options.highlight.is_none()
                 && options.rotation_degrees == 0
+                && options.page_color.is_none()
                 && options.watermark.is_none()
                 && options.approval_stamp.is_none()
             {
-                if let Ok(pages_bytes) =
-                    UniversalFormatConverter::encode_rich(doc, DocumentFormat::Pages, None)
-                {
-                    let t = (!title.trim().is_empty()).then_some(title);
-                    if let Ok(pdf) = render_pages(&pages_bytes, t) {
-                        return Ok(pdf);
+                match UniversalFormatConverter::encode_rich(doc, DocumentFormat::Pages, None) {
+                    Ok(pages_bytes) => {
+                        let t = (!title.trim().is_empty()).then_some(title);
+                        match render_pages(&pages_bytes, t) {
+                            Ok(pdf) => {
+                                warnings.extend(pages_write_loss(doc).warnings());
+                                return Ok(pdf);
+                            }
+                            Err(reason) => warnings.push(render_fallback_warning(&reason)),
+                        }
                     }
+                    Err(err) => warnings.push(render_fallback_warning(&err.to_string())),
                 }
             }
         }
@@ -748,6 +754,7 @@ pub(crate) fn encode_source_target(
         {
             if options.highlight.is_none()
                 && options.rotation_degrees == 0
+                && options.page_color.is_none()
                 && options.watermark.is_none()
                 && options.approval_stamp.is_none()
             {

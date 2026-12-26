@@ -396,3 +396,140 @@ fn malicious_zip_entry_count_traversal_and_compression_ratio_fail_closed() {
         "expected fail-closed error for deflate bomb, got {err_bomb:?}"
     );
 }
+
+#[test]
+fn plist_encryption_detection_ignores_xml_comments_and_other_bplist_true_keys() {
+    // 1. XML plist containing `<key>isEncrypted</key><true/>` inside an XML comment must NOT be
+    // treated as encrypted.
+    let xml_comment_plist = br#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <!-- <key>isEncrypted</key><true/> -->
+  <key>documentEncrypted</key><false/>
+</dict>
+</plist>"#;
+    let xml_zip = ZipArchiveCodec::pack(&[(
+        "Metadata/Properties.plist".to_string(),
+        xml_comment_plist.to_vec(),
+    )])
+    .expect("pack xml plist");
+    assert!(
+        !is_encrypted_pages(&xml_zip),
+        "XML comment must not trigger false positive encryption detection"
+    );
+
+    // 2. Binary plist (`bplist00`) with `{ "documentEncrypted": false, "isMultiPage": true }`.
+    // Naive substring/marker scan would match `documentEncrypted` and the `0x09` true marker of
+    // `isMultiPage`; structural parsing must return false.
+    let bplist =
+        build_minimal_bplist00_dict(&[("documentEncrypted", false), ("isMultiPage", true)]);
+    let bplist_zip = ZipArchiveCodec::pack(&[("Metadata/Properties.plist".to_string(), bplist)])
+        .expect("pack bplist");
+    assert!(
+        !is_encrypted_pages(&bplist_zip),
+        "bplist00 with documentEncrypted=false and unrelated true key must not be encrypted"
+    );
+
+    // 3. Binary plist (`bplist00`) with `{ "isEncrypted": true }` MUST be detected as encrypted.
+    let bplist_enc = build_minimal_bplist00_dict(&[("isEncrypted", true)]);
+    let bplist_enc_zip =
+        ZipArchiveCodec::pack(&[("Metadata/Properties.plist".to_string(), bplist_enc)])
+            .expect("pack encrypted bplist");
+    assert!(
+        is_encrypted_pages(&bplist_enc_zip),
+        "bplist00 with isEncrypted=true must be detected as encrypted"
+    );
+}
+
+fn build_minimal_bplist00_dict(entries: &[(&str, bool)]) -> Vec<u8> {
+    // Object 0: top-level dict with N keys (1..=N) and N bool values (N+1..=2N).
+    let n = entries.len();
+    assert!(n < 15);
+    let mut buf = b"bplist00".to_vec();
+    let mut offsets = Vec::with_capacity(1 + 2 * n);
+
+    // Obj 0: dict
+    offsets.push(buf.len() as u16);
+    buf.push(0xD0 | (n as u8));
+    for i in 0..n {
+        buf.push((1 + i) as u8);
+    }
+    for i in 0..n {
+        buf.push((1 + n + i) as u8);
+    }
+
+    // Keys: ASCII strings (0x50 | len for len < 15, or 0x5F + 0x10 + u8 len).
+    for (k, _) in entries {
+        offsets.push(buf.len() as u16);
+        let kb = k.as_bytes();
+        if kb.len() < 15 {
+            buf.push(0x50 | (kb.len() as u8));
+        } else {
+            buf.push(0x5F);
+            buf.push(0x10);
+            buf.push(kb.len() as u8);
+        }
+        buf.extend_from_slice(kb);
+    }
+
+    // Values: false=0x08, true=0x09.
+    for (_, v) in entries {
+        offsets.push(buf.len() as u16);
+        buf.push(if *v { 0x09 } else { 0x08 });
+    }
+
+    let offset_table_offset = buf.len() as u64;
+    for off in &offsets {
+        buf.extend_from_slice(&off.to_be_bytes());
+    }
+
+    // 32-byte trailer: 6 unused + offset_int_size(2) + object_ref_size(1) + num_objects + top(0) + offset_table_offset
+    buf.extend_from_slice(&[0u8; 6]);
+    buf.push(2); // offset_int_size = 2 bytes
+    buf.push(1); // object_ref_size = 1 byte
+    buf.extend_from_slice(&(offsets.len() as u64).to_be_bytes());
+    buf.extend_from_slice(&0u64.to_be_bytes());
+    buf.extend_from_slice(&offset_table_offset.to_be_bytes());
+    buf
+}
+
+#[test]
+fn cumulative_iwa_decompression_above_pd262_budget_fails_closed() {
+    // Build a syntactically valid IWA component whose Snappy payload expands to ~12 MiB (well
+    // within the 64 MiB per-entry limit and stored uncompressed in ZIP so ZIP ratio is 1:1), then
+    // repeat it 25 times across distinct `Index/Part{i}.iwa` entries so cumulative Snappy output
+    // (~300 MiB) exceeds the PD-262 256 MiB total archive budget.
+    let mut msg = pgx2::pgx2_wire::RawMessage::default();
+    msg.set_bytes(1, vec![0x41u8; 12 * 1024 * 1024]);
+    let iwa_frame =
+        pgx2::pgx2_wire::encode_iwa_objects(&[pgx2::pgx2_wire::ArchiveObject::new_single(
+            pgx2::pgx2_wire::ObjectId(10_000),
+            99_999,
+            vec![1],
+            msg,
+        )]);
+    assert!(
+        iwa_frame.len() < 1024 * 1024,
+        "Snappy frame should be compact"
+    );
+
+    let mut entries: Vec<(String, Vec<u8>)> = Vec::with_capacity(27);
+    entries.push((
+        "Metadata/Properties.plist".to_string(),
+        b"<?xml version=\"1.0\"?><plist version=\"1.0\"><dict/></plist>".to_vec(),
+    ));
+    entries.push(("Index/Document.iwa".to_string(), iwa_frame.clone()));
+    for i in 0..24 {
+        entries.push((format!("Index/Part{i:02}.iwa"), iwa_frame.clone()));
+    }
+    let bomb_zip = ZipArchiveCodec::pack(&entries).expect("pack multi-iwa zip");
+    let err = UniversalFormatConverter::decode_rich(&bomb_zip, Some("cumulative-iwa.pages"));
+    assert!(
+        matches!(
+            err,
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_)
+                | ConsorsOfficeError::DecompressionBombDetected { .. })
+        ),
+        "expected ResourceBudgetExceeded for cumulative IWA > 256 MiB, got {err:?}"
+    );
+}

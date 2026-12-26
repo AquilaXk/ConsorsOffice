@@ -3,8 +3,10 @@
 use std::path::Path;
 
 use pgx2::pgx2_edit::EditorSession;
+use pgx2::pgx2_layout::Dpi;
 use pgx2::pgx2_model::PagesDocument;
-use pgx2::{Editor, PdfExportConfig, RenderOptions};
+use pgx2::pgx2_raster::{render_page_scene_rgba, RasterConfig};
+use pgx2::{encode_png_rgba, Editor, PdfExportConfig, PhysicalDpi};
 
 use crate::{ConsorsOfficeError, RichDocument};
 
@@ -63,23 +65,46 @@ fn export_pages_doc_to_pdf(
     Ok(pdf_bytes)
 }
 
-/// Renders the first page of a `.pages` document to PNG via `pgx2-raster`.
+/// Renders the first page of a `.pages` document to PNG via `pgx2-raster` under the PD-262 budget.
 pub fn render_pages_first_page_png(
     pages_bytes: &[u8],
     dpi: u16,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let budget = consorsoffice_pgx2_budget();
     let (pkg, _) = open_pages_package(pages_bytes, None)?;
     let doc = PagesDocument::from_package(pkg).map_err(map_model_error)?;
     let session = EditorSession::new(doc);
     let mut editor = Editor::from_session_headless(session);
-    let opts = RenderOptions::default()
-        .with_dpi(dpi.clamp(36, 300))
-        .with_procedural_fallback(true);
-    let pngs = editor.render_pages_png(&opts).map_err(|_| {
+    let dpi_clamped = dpi.clamp(36, 300);
+    let dpi_enum = match dpi_clamped {
+        0..=83 => Dpi::Points72,
+        84..=119 => Dpi::Css96,
+        120..=215 => Dpi::Retina144,
+        _ => Dpi::Print300,
+    };
+    let scene = editor.paginate(dpi_enum).map_err(|_| {
+        ConsorsOfficeError::CorruptedContainer("Pages 첫 쪽을 배치하지 못했습니다.".to_string())
+    })?;
+    let first_page = scene.pages.first().ok_or_else(|| {
+        ConsorsOfficeError::CorruptedContainer("Pages 문서에 그릴 쪽이 없습니다.".to_string())
+    })?;
+    let raster_cfg = RasterConfig {
+        dpi: u32::from(dpi_clamped),
+        force_procedural_glyphs: true,
+        ..RasterConfig::default()
+    };
+    let (img, _) = render_page_scene_rgba(first_page, &raster_cfg, &budget).map_err(|_| {
         ConsorsOfficeError::CorruptedContainer("Pages 첫 쪽을 그리지 못했습니다.".to_string())
     })?;
-    pngs.into_iter().next().ok_or_else(|| {
-        ConsorsOfficeError::CorruptedContainer("Pages 문서에 그릴 쪽이 없습니다.".to_string())
+    let ppi = f32::from(dpi_clamped);
+    encode_png_rgba(
+        img.width,
+        img.height,
+        &img.rgba,
+        Some(PhysicalDpi::sanitized(ppi, ppi)),
+    )
+    .map_err(|_| {
+        ConsorsOfficeError::CorruptedContainer("Pages PNG 인코딩에 실패했습니다.".to_string())
     })
 }
 

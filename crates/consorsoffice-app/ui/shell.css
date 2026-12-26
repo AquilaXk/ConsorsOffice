@@ -4526,9 +4526,82 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .hwp-pattern-style { width: 132px; }
 .hwp-gradient-area { display: flex; gap: var(--space-5); align-items: flex-start; }
 .hwp-gradient-presets { display: grid; grid-template-columns: repeat(2, var(--border-preset-size)); gap: var(--space-1); }
-.hwp-gradient-fields { display: grid; grid-template-columns: max-content 60px max-content 60px; gap: var(--space-2) var(--label-control-gap); align-items: center; }
+.hwp-gradient-fields { display: grid; grid-template-columns: max-content var(--control-unit-width) max-content var(--control-unit-width); gap: var(--space-2) var(--label-control-gap); align-items: center; }
 .hwp-gradient-fields .dialog-label { text-align: right; min-width: max-content; }
-.hwp-gradient-fields .dialog-input { width: var(--control-width-sm); }
+.hwp-gradient-fields .dialog-input { width: var(--control-unit-width); }
+/* PD-1064: HWP gradient number fields use the 88px unit-width token and the one-box stepper form
+   (10px outer text-start inset; stacked 6x3.5px chevrons inside the right end, no separate box or divider). */
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper.eo-stepper {
+  display: inline-grid;
+  grid-template-columns: auto auto minmax(0, 1fr) var(--modal-doc-stepper-width);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  box-sizing: border-box;
+  width: var(--control-unit-width);
+  height: var(--control-height-sm);
+  padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  overflow: visible;
+  text-align: left;
+}
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper > input.eo-stepper-input.eo-stepper-input {
+  grid-area: 1 / 1 / 2 / 4;
+  box-sizing: border-box;
+  inline-size: 100% !important;
+  max-inline-size: 100% !important;
+  min-inline-size: 0 !important;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  -webkit-appearance: textfield;
+  appearance: textfield;
+}
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper > .eo-stepper-buttons {
+  grid-area: 1 / 4;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  box-sizing: border-box;
+  inline-size: var(--modal-doc-stepper-width);
+  block-size: 100%;
+  min-block-size: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper > .eo-stepper-buttons::after { content: none; }
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper-button .eo-chevron {
+  inline-size: var(--modal-doc-stepper-glyph-width);
+  block-size: var(--modal-doc-stepper-glyph-height);
+  transform: none;
+}
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper-button:hover:not(:disabled),
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper-button:disabled { background: transparent; color: var(--ui-text-disabled); }
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper.disabled {
+  background: var(--ui-surface-muted);
+  border-color: var(--color-border-lighter);
+  color: var(--color-text-disabled);
+}
+#doc-cell-border-dialog .hwp-shade-gradient .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-disabled);
+}
 .hwp-shade-range { flex-direction: row; align-items: center; gap: var(--dialog-gap); }
 .hwp-shade-range .custom-select { width: var(--control-width-md); }
 

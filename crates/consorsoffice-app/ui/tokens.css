@@ -629,6 +629,9 @@
   --control-width-lg: 200px;
   --control-width-full: 100%;
   --control-unit-width: var(--control-width-sm);
+  --modal-doc-stepper-width: var(--stepper-width);
+  --modal-doc-stepper-glyph-width: var(--stepper-glyph-width);
+  --modal-doc-stepper-glyph-height: var(--stepper-glyph-height);
   /* PD-946: 단위·스테퍼 양식은 참조 캡처 실측(2x 환산)을 따른다. 값·단위는 박스 왼쪽에 붙고,
      위·아래 쉐브론은 별도 박스·구분선 없이 입력 박스 오른쪽 끝 16px 칸 안에 놓인다. */
   --stepper-width: 16px;

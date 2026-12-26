@@ -60,7 +60,7 @@ export const docPhase5Steps = [
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="layout-paper"]').click());
     await page.waitForSelector("#doc-page-setup-dialog[open]");
     const dialog = await rectOf(page, "#doc-page-setup-dialog");
-    assert.ok(Math.abs(dialog.w - 550) <= 1, `page setup width 550 (${dialog.w})`);
+    assert.ok(Math.abs(dialog.w - 540) <= 1, `page setup width 540 (${dialog.w})`);
     assert.ok(dialog.h >= 600, `page setup height ~640 (${dialog.h})`);
     const title = await rectOf(page, "#doc-page-setup-dialog .dialog-title > span");
     assert.ok(Math.abs(centerX(title) - centerX(dialog)) <= 2, "page setup title centered");

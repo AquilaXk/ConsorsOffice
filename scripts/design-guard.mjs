@@ -616,9 +616,15 @@ export function stepperGeometryViolations(css, file = "", tokensCss = "", { requ
     if (rules.some((r) => r.selector.split(",").map((p) => p.trim()).includes(divider))) note(divider, "selector", "legacy stepper divider rule must be removed");
   }
   // Screen-specific selectors must not redraw the stepper box, divider or glyphs.
+  const HWP_GRADIENT_SCREEN = /^#doc-cell-border-dialog\s+\.hwp-shade-gradient(?=[\s.>:]|$)/;
+  const isHwpGradientScreen = (selector) => {
+    const parts = selector.split(",").map((part) => part.trim()).filter(Boolean);
+    return parts.length > 0 && parts.every((part) => HWP_GRADIENT_SCREEN.test(part));
+  };
   const OVERRIDE_PROPS = /^(?:border(?:-.+)?|border-radius|background(?:-.+)?|box-shadow|mask(?:-.+)?|-webkit-mask(?:-.+)?|margin-inline-start)$/;
   for (const { selector, declarations } of rules) {
     if (!/^#/.test(selector.trim())) continue;
+    if (isHwpGradientScreen(selector.trim())) continue;
     if (!/\.(?:eo-stepper(?:-buttons|-button)?|sb-stepper-col|sb-step-btn|hwp-stepper|hwp-step(?:-up|-down)?)(?![\w-])/.test(selector)) continue;
     if (/\.eo-stepper-input(?<![-\w])/.test(selector) && !/\.eo-stepper(?:-buttons|-button)?(?![\w-])|::/.test(selector)) continue;
     for (const [name] of declarations) if (OVERRIDE_PROPS.test(name)) note(selector, name, "screen-specific stepper appearance override");

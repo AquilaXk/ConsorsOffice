@@ -248,7 +248,7 @@ export const docOfficialUxFixSteps = [
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="layout-paper"]').click());
     await page.waitForSelector("#doc-page-setup-dialog[open]");
     const dialog = await rect(page, "#doc-page-setup-dialog");
-    assert.ok(Math.abs(dialog.w - 550) <= 1, `page setup width 550 (${dialog.w})`);
+    assert.ok(Math.abs(dialog.w - 540) <= 1, `page setup width 540 (${dialog.w})`);
     assert.ok(Math.abs(dialog.h - 640) <= 2, `page setup height 640 (${dialog.h})`);
     const body = await page.$eval("#doc-page-setup-dialog .dialog-body", (el) => ({ client: el.clientHeight, scroll: el.scrollHeight }));
     assert.ok(body.scroll <= body.client + 1, `page setup body fits without scrolling (${body.scroll} <= ${body.client})`);

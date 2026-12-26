@@ -474,6 +474,7 @@ export const DOC_DIALOGS = [
   ["테두리 옵션", "doc-para-option-dialog", [selectDocText, DOC_MENU("format-borders"), click("#doc-pb-options-toggle")]],
   ["페이지 테두리 옵션", "doc-page-border-option-dialog", [DOC_MENU("layout-page-border"), click("#doc-pg-options-toggle")]],
   ["페이지 색", "doc-page-color-dialog", [DOC_MENU("layout-page-color")]],
+  ["색 선택", "doc-color-select-dialog", [DOC_MENU("layout-page-color"), click("#doc-pc-color-host [data-color-toggle]"), (page) => page.evaluate(() => [...document.querySelectorAll("#doc-pc-color-palette .sb-hl-palette-actions button")].find((b) => b.textContent === "다른 색…")?.click())]],
   ["옵션 일반 탭", "doc-options-dialog", [DOC_MENU("doc-options")]],
   ["옵션 표시 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="display"]')]],
   ["문서 선택 창", "doc-select-dialog", [DOC_MENU("doc-obj-select-pane")]],

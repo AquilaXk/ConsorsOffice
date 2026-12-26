@@ -330,7 +330,14 @@
         onSelect?.("");
       }));
     }
-    actions.appendChild(makeButton(document, "다른 색…", () => input.click()));
+    if (typeof options.onMoreColors === "function") {
+      actions.appendChild(makeButton(document, "다른 색…", () => {
+        popup.close();
+        options.onMoreColors(input);
+      }));
+    } else {
+      actions.appendChild(makeButton(document, "다른 색…", () => input.click()));
+    }
     panel.appendChild(actions);
     // Keeps the editor selection: pressing the picker must not move focus out of the document.
     hostEl.addEventListener("mousedown", (event) => event.preventDefault?.());

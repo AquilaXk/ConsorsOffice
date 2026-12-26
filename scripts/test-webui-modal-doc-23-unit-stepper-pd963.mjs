@@ -57,7 +57,7 @@ test("PD-963 defines one size-token inset per control height and content-kind bo
 });
 
 test("PD-963 screen rules use the inset and width tokens with no per-screen padding literal or combo redraw", () => {
-  const blockStart = SHELL.indexOf("/* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005)");
+  const blockStart = SHELL.indexOf("/* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005, PD-1038)");
   const nextBlock = SHELL.indexOf("/* 모달 전수 매칭 배치24(PD-612)", blockStart);
   const blockEnd = nextBlock > blockStart ? nextBlock : SHELL.length;
   assert.ok(blockStart >= 0 && blockEnd > blockStart, "batch 23 screen block exists");

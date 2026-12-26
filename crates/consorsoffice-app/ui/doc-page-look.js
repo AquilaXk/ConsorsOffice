@@ -10,7 +10,9 @@
   // (2) no library holds a page border; (3) the rest is plain DOM work. The border's room is a box on each page
   // (`doc-page-overlays.js` calls `showOn`), the color the editor's `--doc-page-color` that the page sheets inherit.
   // Not carried: art borders and options that surround the header and footer. Per-section page borders (`이 구역`)
-  // ride in `eoWordMeta.sectionSetups` (`PD-474`).
+  // ride in `eoWordMeta.sectionSetups` (`PD-474`). PD-1038 adds the `색 선택 대화 상자` opened by `다른 색…` (self-constructed
+  // RGB/HEX; the reference capture of the dialog is missing) and keeps the fill-effects tabs absent because the page frame
+  // (`rich_page_frame.rs`) stores only a solid color and a picture fill.
 
   const SIDES = ["top", "right", "bottom", "left"];
   const PRESET_EFFECT = { box: "none", shadow: "shadow", threeD: "threeD" };
@@ -96,6 +98,68 @@
       paintChip(chosen);
       syncNoneButton();
     };
+    const parseHex = (raw) => {
+      const text = String(raw ?? "").trim().replace(/^#/, "");
+      return /^[0-9a-f]{6}$/i.test(text) ? text.toUpperCase() : "";
+    };
+    const rgbToHex = (r, g, b) => {
+      const values = [r, g, b].map((v) => Number(String(v ?? "").trim()));
+      if (values.some((v) => !Number.isInteger(v) || v < 0 || v > 255)) return "";
+      return values.map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+    };
+    let colorDialogBound = false;
+    let colorDialogReturn = null;
+    const setColorDialogValues = (hex6) => {
+      const hex = parseHex(hex6);
+      if (!hex) return;
+      const hexEl = byId("doc-cs-hex");
+      const rEl = byId("doc-cs-r");
+      const gEl = byId("doc-cs-g");
+      const bEl = byId("doc-cs-b");
+      const preview = byId("doc-cs-preview");
+      if (hexEl) hexEl.value = "#" + hex.toLowerCase();
+      if (rEl) rEl.value = String(parseInt(hex.slice(0, 2), 16));
+      if (gEl) gEl.value = String(parseInt(hex.slice(2, 4), 16));
+      if (bEl) bEl.value = String(parseInt(hex.slice(4, 6), 16));
+      if (preview?.style) preview.style.background = "#" + hex.toLowerCase();
+    };
+    const syncColorDialogFromRgb = () => {
+      const hex = rgbToHex(byId("doc-cs-r")?.value, byId("doc-cs-g")?.value, byId("doc-cs-b")?.value);
+      if (!hex) return;
+      const hexEl = byId("doc-cs-hex");
+      if (hexEl) hexEl.value = "#" + hex.toLowerCase();
+      const preview = byId("doc-cs-preview");
+      if (preview?.style) preview.style.background = "#" + hex.toLowerCase();
+    };
+    const bindColorDialog = () => {
+      if (colorDialogBound) return;
+      colorDialogBound = true;
+      const hexEl = byId("doc-cs-hex");
+      hexEl?.addEventListener("input", () => {
+        const hex = parseHex(hexEl.value);
+        if (hex) setColorDialogValues(hex);
+      });
+      for (const id of ["doc-cs-r", "doc-cs-g", "doc-cs-b"]) {
+        byId(id)?.addEventListener("input", syncColorDialogFromRgb);
+        byId(id)?.addEventListener("change", syncColorDialogFromRgb);
+      }
+      byId("btn-doc-cs-ok")?.addEventListener("click", () => {
+        const hex = parseHex(byId("doc-cs-hex")?.value) || rgbToHex(byId("doc-cs-r")?.value, byId("doc-cs-g")?.value, byId("doc-cs-b")?.value);
+        if (!hex) return;
+        choose("#" + hex);
+        const input = colorDialogReturn;
+        if (input) input.value = "#" + hex.toLowerCase();
+        kit.closeDialog("doc-color-select-dialog");
+      });
+    };
+    const openColorDialog = (input) => {
+      colorDialogReturn = input || null;
+      kit.openDialog("doc-color-select-dialog");
+      bindColorDialog();
+      const start = chosen || parseHex(input?.value) || "FFFFFF";
+      setColorDialogValues(start);
+      byId("doc-cs-hex")?.focus?.();
+    };
     const setStatus = (text) => {
       const el = byId("doc-pc-status");
       if (el) el.textContent = text;
@@ -163,7 +227,12 @@
         setStatus(err?.message || "그림 파일을 읽지 못했습니다");
       }
     };
-    host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker(byId("doc-pc-color-host"), choose, { clear: true, clearLabel: "색 없음", themeColors: () => themeColors(env?.editor) });
+    host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker(byId("doc-pc-color-host"), choose, {
+      clear: true,
+      clearLabel: "색 없음",
+      themeColors: () => themeColors(env?.editor),
+      onMoreColors: openColorDialog,
+    });
     byId("doc-pc-mode")?.addEventListener("change", () => {
       setMode(kit.val("doc-pc-mode"));
       setStatus("");

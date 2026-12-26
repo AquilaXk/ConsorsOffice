@@ -60,7 +60,7 @@ test("the three dialogs carry the reference size tokens and dialog rules", () =>
   assert.match(shellCss, /#doc-page-color-dialog \.dialog-color-host \.dialog-swatch\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) var\(--chevron-slot\)[^}]*gap:\s*0 var\(--picker-text-gap\)[^}]*width:\s*var\(--modal-doc-box-width-sm\)[^}]*padding:\s*0 var\(--picker-padding-end\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);
   assert.match(shellCss, /#doc-page-color-dialog \.dialog-swatch \.eo-chevron\s*\{\s*justify-self:\s*center/);
   assert.match(shellCss, /#outline-dialog\.doc-outline\s*\{\s*width:\s*min\(var\(--modal-ol-dialog-width\)/);
-  assert.match(shellCss, /#outline-dialog\.doc-outline \.dialog-footer\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(shellCss, /#outline-dialog\.doc-outline \.dialog-footer\s*\{[^}]*display:\s*none/);
   assert.doesNotMatch(shellCss, /#outline-dialog\.doc-outline \.dialog-title[^{]*\{[^}]*display:\s*none/);
 });
 

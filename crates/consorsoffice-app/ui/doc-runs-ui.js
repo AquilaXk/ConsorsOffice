@@ -668,6 +668,7 @@
       handleSelectionChange,
       currentRange,
       rememberRange,
+      setSelection,
       withUndo,
       onMutated,
       getPending: () => pending,

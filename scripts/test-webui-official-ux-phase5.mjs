@@ -353,6 +353,6 @@ test("C11/C12/C23: dialog tabs, footer hierarchy, merged fill pane, page setup t
   assert.equal(dd.querySelector("#doc-page-setup-dialog .dialog-footer .dialog-btn-primary").textContent.trim(), "확인");
   const marginPaneLabels = [...dd.querySelectorAll('#doc-page-setup-dialog [data-ps-pane="margins"] .dialog-section-title')].filter((el) => !el.closest("[hidden]")).map((el) => el.textContent);
   assert.deepEqual(marginPaneLabels, ["여백", "용지 방향", "페이지"], "margins tab sections match the reference");
-  assert.equal(dd.getElementById("doc-ps-paper-title").textContent, "용지 크기");
+  assert.equal(dd.getElementById("doc-ps-paper-title").textContent, "용지 크기(R):");
   assert.equal(dd.getElementById("doc-ps-orient-title").textContent, "용지 방향");
 });

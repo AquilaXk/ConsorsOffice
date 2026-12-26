@@ -701,7 +701,7 @@ test("The page setup dialog shows each product's own items and words", async () 
   // Word
   await openDialog();
   assert.equal(text("doc-page-setup-title"), "페이지 설정");
-  assert.deepEqual(["doc-ps-paper-title", "doc-ps-width-label", "doc-ps-height-label", "doc-ps-margin-title", "doc-ps-gutter-label"].map(text), ["용지 크기", "너비(W):", "높이(E):", "여백", "제본용 여백(G):"]);
+  assert.deepEqual(["doc-ps-paper-title", "doc-ps-width-label", "doc-ps-height-label", "doc-ps-margin-title", "doc-ps-gutter-label"].map(text), ["용지 크기(R):", "너비(W):", "높이(E):", "여백", "제본용 여백(G):"]);
   assert.deepEqual(["doc-ps-binding-word", "doc-ps-gutter", "doc-ps-binding-cards", "doc-ps-binding-title", "doc-ps-facing-row"].map(shown), [true, true, false, false, false]);
   assert.deepEqual([...byId("doc-ps-multi").querySelectorAll("option")].map((o) => o.textContent), ["기본", "대칭 여백", "책 접기"]);
   assert.deepEqual([...byId("doc-ps-gutter-pos").querySelectorAll("option")].map((o) => o.textContent), ["왼쪽", "위쪽"]);

@@ -5006,9 +5006,9 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-ps-rule-orient { left: 76px; top: 133px; width: 418px; }
 #doc-ps-pages-title { left: 14px; top: 232px; width: 40px; }
 #doc-ps-rule-pages { left: 60px; top: 239px; width: 434px; }
-/* Paper tab section title & rule */
-#doc-ps-paper-title { left: 14px; top: 3px; width: 56px; }
-#doc-ps-rule-paper { left: 72px; top: 10px; width: 422px; }
+/* Paper tab section title & rule (PD-1036: widen for 용지 크기(R):) */
+#doc-ps-paper-title { left: 14px; top: 3px; width: 70px; }
+#doc-ps-rule-paper { left: 90px; top: 10px; width: 404px; }
 /* Layout tab section titles & rules */
 #doc-ps-section-title { left: 14px; top: 3px; width: 30px; }
 #doc-ps-rule-section { left: 50px; top: 10px; width: 444px; }

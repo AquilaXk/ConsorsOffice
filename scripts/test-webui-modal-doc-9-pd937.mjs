@@ -128,7 +128,7 @@ test("PD-937/PD-1002: 페이지 설정 uses the three reference tabs and stages,
   assert.equal(by("doc-page-setup-dialog").dataset.psFlavor, "doc");
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-tabs .dialog-tab"), (el) => el.textContent.trim()), ["여백", "용지", "레이아웃"]);
   assert.deepEqual(["doc-ps-orient-title", "doc-ps-paper-title", "doc-ps-width-label", "doc-ps-height-label", "doc-ps-margin-title", "doc-ps-margin-top-label", "doc-ps-margin-bottom-label", "doc-ps-left-label", "doc-ps-right-label", "doc-ps-gutter-label", "doc-ps-gutter-pos-label", "doc-ps-preview-title"].map((id) => by(id).textContent.trim()), [
-    "용지 방향", "용지 크기", "너비(W):", "높이(E):", "여백", "위쪽(T):", "아래쪽(B):", "왼쪽(L):", "오른쪽(R):", "제본용 여백(G):", "제본용 여백 위치(U):", "미리 보기",
+    "용지 방향", "용지 크기(R):", "너비(W):", "높이(E):", "여백", "위쪽(T):", "아래쪽(B):", "왼쪽(L):", "오른쪽(R):", "제본용 여백(G):", "제본용 여백 위치(U):", "미리 보기",
   ]);
   assert.equal(by("btn-doc-ps-view-options").hidden, true, "인쇄 옵션 sits on the paper tab only");
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-orient-group .icon-radio-text"), (el) => el.textContent.trim()), ["세로(P)", "가로(S)"]);

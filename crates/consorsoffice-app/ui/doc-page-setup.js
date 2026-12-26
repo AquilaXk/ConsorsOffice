@@ -445,7 +445,7 @@
       setTxt("doc-ps-orient-title", "용지 방향");
       setTxt("doc-ps-portrait-text", doc ? "세로(P)" : "세로");
       setTxt("doc-ps-landscape-text", doc ? "가로(S)" : "가로");
-      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : "용지 크기");
+      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : doc ? "용지 크기(R):" : "용지 크기");
       setTxt("doc-ps-width-label", hwp ? "폭" : doc ? "너비(W):" : "너비");
       setTxt("doc-ps-height-label", hwp ? "길이" : doc ? "높이(E):" : "높이");
       setTxt("doc-ps-margin-title", hwp ? "용지 여백" : pages ? "문서 여백" : "여백");

@@ -4507,13 +4507,16 @@
             <div class="dialog-row"><label class="dialog-label" for="doc-st-line">줄 간격(L)</label><input id="doc-st-line" class="dialog-input" type="number" min="1" max="1000" step="5" /><span class="dialog-unit">%</span></div>
           </div>
           <div class="doc-st-preview-box" aria-label="미리 보기">
-            <div class="doc-st-preview-muted" aria-hidden="true">이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락</div>
-            <div id="doc-st-preview" class="doc-st-preview" aria-hidden="true">가나다라 Abc 123</div>
-            <div class="doc-st-preview-muted" aria-hidden="true">다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락</div>
+            <div class="doc-st-preview-muted" data-st-preview-role="previous" aria-hidden="true">이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락 이전 단락</div>
+            <div id="doc-st-preview" class="doc-st-preview" data-st-preview-role="sample" aria-hidden="true">샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트 샘플 텍스트</div>
+            <div class="doc-st-preview-muted" data-st-preview-role="following" aria-hidden="true">다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락 다음 단락</div>
           </div>
           <div id="doc-st-summary" class="doc-st-summary" aria-label="서식 요약"></div>
           <div class="doc-st-bottom-opts">
-            <label class="dialog-checkbox"><input id="doc-st-qformat" type="checkbox" checked />스타일 갤러리에 추가(Q)</label>
+            <label class="dialog-checkbox"><input id="doc-st-qformat" type="checkbox" checked />스타일 갤러리에 추가(S)</label>
+            <label class="dialog-checkbox"><input id="doc-st-auto-update" type="checkbox" />자동으로 업데이트(U)</label>
+            <label class="dialog-checkbox"><input id="doc-st-scope-doc" type="radio" name="doc-st-scope" value="document" checked />이 문서만(D)</label>
+            <label class="dialog-checkbox"><input id="doc-st-scope-template" type="radio" name="doc-st-scope" value="template" />이 서식 파일을 사용하는 새 문서</label>
           </div>
           <div class="dialog-status-row"><span id="doc-st-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>

@@ -187,6 +187,8 @@
     if (after !== undefined) style.spaceAfterTwips = Math.round(after * 20);
     if (line !== undefined) style.lineSpacingPercent = Math.round(line);
     if (doc?.getElementById?.("doc-st-qformat") && !kit.checked("doc-st-qformat")) style.qFormat = false;
+    if (doc?.getElementById?.("doc-st-auto-update") && kit.checked("doc-st-auto-update")) style.autoUpdate = true;
+    if (doc?.getElementById?.("doc-st-scope-template") && kit.checked("doc-st-scope-template")) style.scope = "template";
     const context = siblings.filter((s) => s && styleNameKey(s.name) !== styleNameKey(style.name)).map((s) => ({ name: s.name }));
     const clean = meta().readWordMeta(JSON.stringify({ styles: [...context, style] })).styles?.find((s) => s.name === style.name);
     // A value the check dropped (out of range, a color that is none) is a mistake of the form.
@@ -284,6 +286,10 @@
     kit.setVal("doc-st-after", def?.spaceAfterTwips !== undefined ? String(def.spaceAfterTwips / 20) : "");
     kit.setVal("doc-st-line", def?.lineSpacingPercent !== undefined ? String(def.lineSpacingPercent) : "");
     if (document?.getElementById?.("doc-st-qformat")) kit.setChecked("doc-st-qformat", def?.qFormat !== false);
+    if (document?.getElementById?.("doc-st-auto-update")) kit.setChecked("doc-st-auto-update", def?.autoUpdate === true);
+    const isTemplateScope = def?.scope === "template";
+    if (document?.getElementById?.("doc-st-scope-doc")) kit.setChecked("doc-st-scope-doc", !isTemplateScope);
+    if (document?.getElementById?.("doc-st-scope-template")) kit.setChecked("doc-st-scope-template", isTemplateScope);
     const paraPanel = document?.getElementById?.("doc-st-para-panel");
     if (paraPanel) paraPanel.hidden = true;
     const fmtMenu = document?.getElementById?.("doc-st-format-menu");
@@ -328,6 +334,10 @@
       const nextStyle = kit.val("doc-st-next").trim();
       const qFormatEl = byId("doc-st-qformat");
       if (qFormatEl) parts.push(qFormatEl.checked ? "스타일: 스타일 갤러리에 추가" : "스타일: 스타일 갤러리에서 숨김");
+      const autoUpdateEl = byId("doc-st-auto-update");
+      if (autoUpdateEl?.checked) parts.push("자동으로 업데이트");
+      const scopeTplEl = byId("doc-st-scope-template");
+      if (scopeTplEl) parts.push(scopeTplEl.checked ? "적용 범위: 이 서식 파일을 사용하는 새 문서" : "적용 범위: 이 문서만");
       const lines = [parts.join(", ")];
       if (basedOn) lines.push(`기준: ${basedOn}`);
       if (nextStyle) lines.push(`다음 단락: ${nextStyle}`);

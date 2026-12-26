@@ -716,15 +716,16 @@
   --modal-tp-check-col: 116px;
   --modal-tp-rows-check-col: 97px;
   --modal-tp-margin-row-gap: 8px;
-  /* 모달 전수 매칭 14배치(PD-599, PD-1004): 스타일 수정·목차(삽입/업데이트)·필드 대화상자 치수.
+  /* 모달 전수 매칭 14배치(PD-599, PD-1004, PD-1010): 스타일 수정·목차(삽입/업데이트)·필드 대화상자 치수.
      PD-1004는 참조 앱 실캡처 구조에 맞춰 스타일 서식 툴바·미리 보기·요약·서식 메뉴, 목차 인쇄/웹 미리 보기·일반 섹션,
-     필드 3열(선택/속성/옵션)·코드 전환과 목차 업데이트 맞춤법을 반영한다. */
+     필드 3열(선택/속성/옵션)·코드 전환과 목차 업데이트 맞춤법을 반영하고, PD-1010은 스타일 미리 보기 3단락 반복 구조와
+     자동 업데이트·문서/서식 파일 범위 옵션을 추가한다. */
   --modal-style-dialog-width: 512px;
   --modal-style-padding-x: 18px;
   --modal-style-padding-top: 14px;
   --modal-style-section-gap: 6px;
   --modal-style-label-col: 125px;
-  --modal-style-preview-height: 92px;
+  --modal-style-preview-height: 168px;
   --modal-style-summary-height: 54px;
   --modal-style-fmt-btn-size: 24px;
   --modal-style-fmt-icon-size: 14px;

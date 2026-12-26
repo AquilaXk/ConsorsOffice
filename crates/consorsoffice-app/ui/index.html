@@ -4210,14 +4210,15 @@
         <input id="doc-tab-default" class="dialog-input" type="number" readonly data-accesskey="f" />
         <label class="dialog-label visually-hidden" for="doc-tab-list">탭 정지 목록</label>
         <select id="doc-tab-list" class="sb-combo dialog-select" size="5" data-native-select="true" aria-label="탭 정지 목록"></select>
-        <label class="dialog-label" for="doc-tab-align-select">맞춤</label>
+        <label class="dialog-label" for="doc-tab-align-select">맞춤:</label>
         <select id="doc-tab-align-select" class="sb-combo dialog-select" aria-label="맞춤">
           <option value="left">왼쪽</option>
           <option value="center">가운데</option>
           <option value="right">오른쪽</option>
-          <option value="decimal">10진수</option>
+          <option value="decimal">소수점</option>
+          <option value="bar">세로 막대</option>
         </select>
-        <label class="dialog-label" for="doc-tab-leader-select">채움 선</label>
+        <label class="dialog-label" for="doc-tab-leader-select">채움 선:</label>
         <select id="doc-tab-leader-select" class="sb-combo dialog-select" aria-label="채움 선">
           <option value="none">없음</option>
           <option value="dot">·········</option>
@@ -4225,7 +4226,7 @@
           <option value="underscore">_________</option>
         </select>
         <div class="visually-hidden doc-tabset-compat" aria-hidden="true">
-          <div><span class="dialog-label">맞춤</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="left" checked />왼쪽(L)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="center" />가운데(C)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="right" />오른쪽(R)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="decimal" />10진수(D)</label></div>
+          <div><span class="dialog-label">맞춤</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="left" checked />왼쪽(L)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="center" />가운데(C)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="right" />오른쪽(R)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="decimal" />소수점(D)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="bar" />세로 막대(B)</label></div>
           <div><span class="dialog-label">채움 문자</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="none" checked />없음(1)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="dot" />·········(2)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="hyphen" />---------(3)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="underscore" />_________(4)</label></div>
         </div>
         <button id="btn-doc-tab-set" type="button" class="dialog-btn" data-accesskey="s">설정</button>
@@ -5131,30 +5132,35 @@
     <dialog id="doc-textfx-dialog" class="tool-dialog" aria-labelledby="doc-textfx-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-textfx-title">텍스트 효과 서식</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
+        <div class="dialog-body doc-textfx-body">
           <div id="doc-textfx-gallery" class="slide-wa-grid" role="group" aria-label="텍스트 효과 갤러리"></div>
-          <div class="dialog-row">
-            <label class="dialog-checkbox"><input id="doc-textfx-fill-on" type="checkbox" /> 텍스트 채우기</label>
-            <div id="doc-textfx-fill-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 채우기 색" aria-label="텍스트 채우기 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-fill" type="color" value="#1e88e5" aria-label="텍스트 채우기 색" /><div id="doc-textfx-fill-palette" class="sb-hl-palette" hidden></div></div>
-          </div>
-          <div class="dialog-row">
-            <label class="dialog-checkbox"><input id="doc-textfx-outline-on" type="checkbox" /> 텍스트 윤곽선</label>
-            <div id="doc-textfx-outline-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 윤곽선 색" aria-label="텍스트 윤곽선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-outline" type="color" value="#1f2937" aria-label="텍스트 윤곽선 색" /><div id="doc-textfx-outline-palette" class="sb-hl-palette" hidden></div></div>
-            <label class="dialog-label" for="doc-textfx-outline-w">너비</label>
-            <input id="doc-textfx-outline-w" class="dialog-input" type="number" min="0.25" max="100" step="0.25" value="1" />
-            <span class="dialog-unit">pt</span>
-          </div>
-          <div class="dialog-row">
-            <label class="dialog-checkbox"><input id="doc-textfx-shadow" type="checkbox" /> 그림자</label>
-            <label class="dialog-checkbox"><input id="doc-textfx-reflect" type="checkbox" /> 반사</label>
-          </div>
-          <div class="dialog-row">
-            <label class="dialog-checkbox"><input id="doc-textfx-glow-on" type="checkbox" /> 네온</label>
-            <div id="doc-textfx-glow-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="네온 색" aria-label="네온 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-glow" type="color" value="#ffc107" aria-label="네온 색" /><div id="doc-textfx-glow-palette" class="sb-hl-palette" hidden></div></div>
-          </div>
+          <fieldset class="dialog-group doc-textfx-group">
+            <legend>텍스트 채우기 및 윤곽선</legend>
+            <div class="doc-textfx-fields">
+              <label class="dialog-checkbox"><input id="doc-textfx-fill-on" type="checkbox" /><span>텍스트 채우기</span></label>
+              <div id="doc-textfx-fill-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 채우기 색" aria-label="텍스트 채우기 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-fill" type="color" value="#1e88e5" aria-label="텍스트 채우기 색" /><div id="doc-textfx-fill-palette" class="sb-hl-palette" hidden></div></div>
+              <label class="dialog-checkbox"><input id="doc-textfx-outline-on" type="checkbox" /><span>텍스트 윤곽선</span></label>
+              <div class="doc-textfx-outline-controls">
+                <div id="doc-textfx-outline-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 윤곽선 색" aria-label="텍스트 윤곽선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-outline" type="color" value="#1f2937" aria-label="텍스트 윤곽선 색" /><div id="doc-textfx-outline-palette" class="sb-hl-palette" hidden></div></div>
+                <label class="dialog-label" for="doc-textfx-outline-w">너비:</label>
+                <input id="doc-textfx-outline-w" class="dialog-input" type="number" min="0.25" max="100" step="0.25" value="1" /><span class="dialog-unit">pt</span>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group doc-textfx-group">
+            <legend>텍스트 효과</legend>
+            <div class="doc-textfx-fields">
+              <label class="dialog-checkbox"><input id="doc-textfx-glow-on" type="checkbox" /><span>네온</span></label>
+              <div id="doc-textfx-glow-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="네온 색" aria-label="네온 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-glow" type="color" value="#ffc107" aria-label="네온 색" /><div id="doc-textfx-glow-palette" class="sb-hl-palette" hidden></div></div>
+            </div>
+            <div class="dialog-row doc-textfx-checks">
+              <label class="dialog-checkbox"><input id="doc-textfx-shadow" type="checkbox" /><span>그림자</span></label>
+              <label class="dialog-checkbox"><input id="doc-textfx-reflect" type="checkbox" /><span>반사</span></label>
+            </div>
+          </fieldset>
           <div class="dialog-status-row"><span id="doc-textfx-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
-        <div class="dialog-footer">
+        <div class="dialog-footer doc-textfx-footer">
           <button id="btn-doc-textfx-clear" type="button" class="dialog-btn">효과 지우기</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>

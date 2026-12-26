@@ -666,6 +666,15 @@
 #doc-style-edit-dialog .dialog-row .dialog-text-input { width: var(--control-width-full); min-width: 0; }
 #doc-style-edit-dialog .dialog-row .custom-select { justify-self: start; width: var(--control-width-md); min-width: 0; }
 #doc-style-edit-dialog .dialog-row .eo-stepper { width: var(--control-width-sm); max-width: var(--control-width-full); }
+#doc-textfx-dialog .doc-textfx-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--dialog-padding) var(--space-3); }
+#doc-textfx-dialog .doc-textfx-group { margin: 0; }
+#doc-textfx-dialog .doc-textfx-fields { display: grid; grid-template-columns: var(--modal-st-subdialog-label-col, 132px) minmax(0, 1fr); gap: var(--space-3) var(--label-control-gap); align-items: center; }
+#doc-textfx-dialog .doc-textfx-outline-controls { display: flex; align-items: center; gap: var(--label-control-gap); }
+#doc-textfx-dialog .doc-textfx-outline-controls .dialog-label { min-width: 0; margin-left: var(--space-2); text-align: right; }
+#doc-textfx-dialog .dialog-color-host { width: var(--control-width-md); }
+#doc-textfx-dialog .doc-textfx-checks { margin: var(--space-3) 0 0; gap: var(--space-6); }
+#doc-textfx-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-textfx-dialog .doc-textfx-footer #btn-doc-textfx-clear { margin-right: auto; }
 #doc-style-edit-dialog .doc-st-fmt-bar { display: flex; flex-direction: column; gap: var(--space-2); }
 #doc-style-edit-dialog .doc-st-fmt-row { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--space-2); }
 #doc-style-edit-dialog .doc-st-fmt-row > .custom-select { flex: none; width: var(--control-width-md); min-width: 0; }

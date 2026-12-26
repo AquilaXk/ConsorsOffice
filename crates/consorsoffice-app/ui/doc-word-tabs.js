@@ -3,7 +3,7 @@
 
   // 서식 > 탭… (`ECMA-376-1` §17.3.1.38 `w:tabs`, `PD-401` / `PD-415`):
   // wraps each literal tab in a `span.eo-tab` and computes inline widths from sorted custom/default tab stops
-  // (`left`, `center`, `right`, `decimal` alignment and CSS leaders), preserving caret and raw `\t` text.
+  // (`left`, `center`, `right`, `decimal` alignment and CSS leaders, plus `bar` vertical rules), preserving caret and raw `\t` text.
 
   const TWIPS_PER_PX = 15;
   const TWIPS_PER_MM = 1440 / 25.4;
@@ -12,7 +12,7 @@
   const MAX_PARAGRAPHS = 2000;
   // Most tab characters of one paragraph that are measured (a paragraph of more keeps the plain tab for the rest).
   const MAX_TABS_PER_PARAGRAPH = 500;
-  const ALIGN_NAMES = { left: "왼쪽", center: "가운데", right: "오른쪽", decimal: "10진수" };
+  const ALIGN_NAMES = { left: "왼쪽", center: "가운데", right: "오른쪽", decimal: "소수점", bar: "세로 막대" };
   const blocks = () => host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
   const feedback = (env, text) => {
     const el = env.document.getElementById("status-command-feedback");
@@ -69,12 +69,37 @@
     }
   }
 
-  // The stops of a paragraph in pixels from the start of its text, the default ones filling the width past the last.
+  // The jump stops of a paragraph in pixels from the start of its text (`bar` stops draw a vertical rule instead
+  // of advancing a tab character), with default stops filling the width past the last custom jump stop.
   function stopsOf(p, widthPx, defaultPx) {
-    const stops = blocks().decodeTabs(p.dataset.eoTabs).map((t) => ({ pos: t.pos / TWIPS_PER_PX, align: t.align, leader: t.leader }));
+    const stops = blocks().decodeTabs(p.dataset.eoTabs)
+      .filter((t) => t.align !== "bar")
+      .map((t) => ({ pos: t.pos / TWIPS_PER_PX, align: t.align, leader: t.leader }));
     let pos = (stops.at(-1)?.pos ?? 0) + defaultPx;
     for (let i = 0; pos < widthPx && i < 50; i += 1, pos += defaultPx) stops.push({ pos, align: "left", leader: "none" });
     return stops;
+  }
+
+  // Paint vertical 1px rules for any `bar` tab stops without injecting extra DOM nodes into editable text.
+  function paintBarStops(p) {
+    const bars = p.dataset.eoTabs === undefined
+      ? []
+      : blocks().decodeTabs(p.dataset.eoTabs).filter((t) => t.align === "bar");
+    if (bars.length === 0) {
+      if (p.dataset.eoTabBars === "1") {
+        p.style.backgroundImage = "";
+        p.style.backgroundRepeat = "";
+        delete p.dataset.eoTabBars;
+      }
+      return;
+    }
+    const layers = bars.map((b) => {
+      const px = Math.max(0, b.pos / TWIPS_PER_PX).toFixed(1);
+      return `linear-gradient(to right, transparent ${px}px, currentColor ${px}px, currentColor ${(Number(px) + 1).toFixed(1)}px, transparent ${(Number(px) + 1).toFixed(1)}px)`;
+    });
+    p.style.backgroundImage = layers.join(", ");
+    p.style.backgroundRepeat = "no-repeat";
+    p.dataset.eoTabBars = "1";
   }
 
   const widthOfText = (doc, from, to, p, decimal, textNodes) => {
@@ -204,12 +229,13 @@
     const restore = keepSelection(doc);
     const layouts = [];
     for (const p of list) {
+      paintBarStops(p);
       if (p.dataset.eoTabs === undefined) {
         for (const span of Array.from(p.querySelectorAll("." + TAB_CLASS))) {
           span.parentNode.insertBefore(doc.createTextNode("\t"), span);
           span.parentNode.removeChild(span);
         }
-        p.normalize();
+        p.normalize?.();
         continue;
       }
       wrapTabs(doc, p);
@@ -242,10 +268,22 @@
       );
     const radio = (name) => Array.from(document.querySelectorAll("input[name=\"" + name + "\"]")).find((input) => input.checked)?.value;
     const syncSelects = () => {
+      const align = radio("doc-tab-align") ?? "left";
+      const bar = align === "bar";
+      const leader = bar ? "none" : (radio("doc-tab-leader") ?? "none");
       const alignSelect = byId("doc-tab-align-select");
       const leaderSelect = byId("doc-tab-leader-select");
-      if (alignSelect) alignSelect.value = radio("doc-tab-align") ?? "left";
-      if (leaderSelect) leaderSelect.value = radio("doc-tab-leader") ?? "none";
+      if (alignSelect) alignSelect.value = align;
+      if (leaderSelect) {
+        leaderSelect.value = leader;
+        leaderSelect.disabled = bar;
+        if (bar) leaderSelect.setAttribute("disabled", "");
+        else leaderSelect.removeAttribute("disabled");
+      }
+      for (const input of document.querySelectorAll('input[name="doc-tab-leader"]')) {
+        input.disabled = bar;
+        if (bar) input.checked = input.value === "none";
+      }
     };
     const setRadio = (name, value) => {
       for (const input of document.querySelectorAll("input[name=\"" + name + "\"]")) input.checked = input.value === value;
@@ -256,14 +294,16 @@
       if (!s) return;
       kit.setVal("doc-tab-pos", (s.pos / TWIPS_PER_MM).toFixed(1));
       setRadio("doc-tab-align", s.align);
-      setRadio("doc-tab-leader", s.leader);
+      setRadio("doc-tab-leader", s.align === "bar" ? "none" : s.leader);
     };
     const setStop = () => {
       const pos = Math.round(Number(kit.val("doc-tab-pos")) * TWIPS_PER_MM);
       if (!(pos >= 0 && pos <= 31680)) return kit.note("doc-tab-status", "탭 정지 위치는 0에서 558mm 사이여야 합니다");
       if (stops.length >= 64 && !stops.some((s) => s.pos === pos)) return kit.note("doc-tab-status", "탭 정지는 문단에 64개까지 둘 수 있습니다");
       kit.note("doc-tab-status", "");
-      const next = { pos, align: radio("doc-tab-align") ?? "left", leader: radio("doc-tab-leader") ?? "none" };
+      const align = radio("doc-tab-align") ?? "left";
+      const leader = align === "bar" ? "none" : (radio("doc-tab-leader") ?? "none");
+      const next = { pos, align, leader };
       stops = blocks().decodeTabs(blocks().encodeTabs([...stops.filter((s) => s.pos !== pos), next]));
       showList();
     };

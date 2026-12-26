@@ -15410,6 +15410,19 @@
 - **Verified by** `.scratch/report-modal-sheet-9-residual.md` 검증 표 참고: `cargo test -p consorsoffice-formats --test format_sheet sheet_protect_roundtrip`(19 통과), `cargo test -p consorsoffice-app --test app_sheet sheet_protect_payload`(11 통과), `node --test scripts/test-webui-modal-census-sheet-9-pd1077.mjs`(3 통과), 관련·전체 Node 시험, 전체 WebKit, `cargo fmt --check`, `cargo clippy`, 외부 이름 검사, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 1d3b0fbfe6df63c80383ed14bb73d6e6d073c499 <HEAD 전체 SHA>`, 2x 캡처·실측(`.scratch/shots-residual/zoom/`).
 - **Revisit when** ODF 표준에 보호 범위 요소가 생기거나 참조 앱 한국어 `범위 변경`·`암호 확인` 실캡처를 확보할 때, 범위 권한(도메인 사용자) 모델·대화상자 축소·도움말 아이콘 자산을 도입할 때.
 
+## PD-1078: modal-doc-14 잔여 — 탭 세로 막대·소수점, 스타일 이름 변경·형식 잠금, 텍스트 효과 구획
+
+- **Context** PD-1073 보고서가 `서식(O)` 하위 7종의 한국어 전체 실캡처 부재로 판정을 `일부`로 남겼고, 탭 대화상자에는 참조 앱 한국어 문자열의 `소수점`·`세로 막대` 맞춤과 세로 규칙선이 빠져 있었으며, 스타일 수정 대화상자는 참조 캡처와 달리 이름 칸이 읽기 전용이고 형식 콤보가 편집 중에도 활성화되어 있었다. 텍스트 효과 서식 창은 평면 행 구성으로 참조 앱의 `텍스트 채우기 및 윤곽선`·`텍스트 효과` 구획과 너비 행 라벨 배치가 달랐다. 이 항목은 그 잔여를 한 번에 닫는다.
+- **Decision (`PD-1078`)**
+  1. **스타일 수정(`#doc-style-edit-dialog`)**: 문서 창의 `스타일 형식:`·`스타일 기준:` 라벨에서 참조 캡처에 없는 접근 키 문자를 제거하고, 편집 중에는 `doc-st-type`을 비활성화하며, 이름 칸은 항상 편집 가능하게 둔다. 이름을 바꿔 확인하면 `eoWordMeta.styles`의 이름과 다른 스타일의 `basedOn`·`nextStyle` 참조, `data-eo-style` 문단, 서식 파일 공유 저장소, 목록·요약을 한 실행 취소 단위로 옮긴다.
+  2. **탭(`#doc-tabs-dialog`)**: 맞춤 선택에 `소수점`(`decimal`)·`세로 막대`(`bar`)를 더하고 라벨을 `맞춤:`·`채움 선:`으로 맞춘다. `bar` 정지는 채움 선을 `none`으로 고정하고 `바` 규칙선을 문단 배경 그라디언트로 그려 편집 텍스트에 DOM 노드를 넣지 않으며, 탭 폭 계산에서는 건너뛴다. JS `TAB_ALIGNS`·Rust `RichTabAlign::Bar`·DOCX `w:tab w:val="bar"`·구조화 JSON·스타일 탭 검증이 같은 값을 왕복한다.
+  3. **텍스트 효과(`#doc-textfx-dialog`)**: `텍스트 채우기 및 윤곽선`·`텍스트 효과` 두 구획(`fieldset.doc-textfx-group`)과 `너비:` 라벨 행을 참조 구조에 맞추고, 푸터는 `효과 지우기`→`취소`→`확인`을 유지한다.
+  4. **정책 번호**: 이 항목은 PD-1078로 통일하며 `scripts/policy-decisions-contract.mjs`의 `KNOWN_VACANT_PD_NUMBERS`에 1074~1077을 등록하고 `scripts/test-policy-decisions-contract.mjs`의 `stats.max`를 1078로 맞춘다.
+- **Consequences** 탭 정지의 다섯 맞춤과 세로 규칙선이 편집기·스타일·DOCX·JSON에서 한 값으로 동작하고, 스타일 이름 변경이 참조까지 따라간다. 한국어 전체 실캡처는 여전히 확보하지 못해 참조 앱 리소스 문자열·보유 부분 캡처·MS365 검증 기록을 교차 근거로 쓰며 최종 판정은 `일부`/`미확인`을 정직하게 남긴다.
+- **Alternatives rejected** `세로선`/`10진수`처럼 근거가 갈리는 문구를 한쪽만 채택하기, 이름 변경을 막아 참조 캡처와 다르게 두기, `bar` 정지를 채움 선과 함께 저장하기, 텍스트 효과 구획 없이 평면 행 유지, 테스트 삭제·기준 완화.
+- **Verified by** `.scratch/report-modal-doc-14-residual.md`: `scripts/test-webui-modal-doc-14-residual-pd1078.mjs`, 관련·전체 Node 시험, WebKit 스위트, `cargo test -p consorsoffice-formats --test format_doc doc_parity_pd401`, `cargo fmt`·`clippy`, 라이트·다크 2x 캡처, `scripts/check-repo-hygiene.mjs`, `scripts/check-commit-messages.mjs`, `scripts/test-oss-names.mjs`.
+- **Revisit when** 한국어 전체 실캡처를 확보할 때, `bar` 정지의 인쇄·PDF 렌더러가 CSS 배경과 다른 규칙선을 요구할 때, 기본 탭 입력을 문서 기본값과 연결할 때.
+
 ## PD-1081: 시트 빠른 조건부 서식(`#sheet-cfq-dialog`) 잔여 문구·근거 마감
 
 - **Status** Implemented (QA 지시 2026-12-27; 기준 `a36c747604207f1d24122210b127b06e7aaaf148`, PD-1067 스택 위). UI: `crates/consorsoffice-app/ui/{sheet-cf-presets.js,shell.css}`, 시험: `scripts/{test-webui-sheet-cfq-pd1081.mjs,test-webui-sheet-cfq-pd1067.mjs,test-webui-sheet-cfq-pd1034.mjs,test-webui-sheet-cf-quick.mjs,test-webui-sheet-cf-real-chrome.mjs}`, 정책 계약: `scripts/{policy-decisions-contract.mjs,test-policy-decisions-contract.mjs}`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/{policy-decisions.md,parity/sheet.md}`, 보고서: `.scratch/report-sheet-cfq-residual.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR·태그·배포 안 함, 워크트리 유지). 예약 번호 `PD-1081`을 사용하고 공번 `1068`~`1080`을 `KNOWN_VACANT_PD_NUMBERS`에 등록했다.

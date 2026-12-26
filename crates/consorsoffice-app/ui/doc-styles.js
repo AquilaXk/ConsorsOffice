@@ -596,8 +596,8 @@
       const label = document?.querySelector?.(`#doc-style-edit-dialog label[for="${forAttr}"]`);
       if (label) label.textContent = text;
     };
-    setLabelText("doc-st-type", isPages ? "스타일 종류(T)" : "스타일 형식(T):");
-    setLabelText("doc-st-based-on", isPages ? "기준 스타일(B)" : "스타일 기준(B):");
+    setLabelText("doc-st-type", isPages ? "스타일 종류(T)" : "스타일 형식:");
+    setLabelText("doc-st-based-on", isPages ? "기준 스타일(B)" : "스타일 기준:");
     setLabelText("doc-st-next", isPages ? "다음 단락 스타일(X)" : "다음 단락의 스타일(S):");
     setLabelText("doc-st-align", isPages ? "정렬(A)" : "맞춤(A)");
     setLabelText("doc-st-left", isPages ? "왼쪽" : "왼쪽 들여쓰기");
@@ -615,7 +615,11 @@
       el.setAttribute("aria-label", colorWord);
     }
     kit.setVal("doc-st-name", def?.name ?? "");
-    if (document?.getElementById?.("doc-st-type")) kit.setSelect("doc-st-type", def?.styleType ?? "paragraph");
+    const typeSel = document?.getElementById?.("doc-st-type");
+    if (typeSel) {
+      kit.setSelect("doc-st-type", def?.styleType ?? "paragraph");
+      typeSel.disabled = Boolean(def);
+    }
     if (document?.getElementById?.("doc-st-based-on")) kit.setSelect("doc-st-based-on", def?.basedOn ?? "");
     if (document?.getElementById?.("doc-st-next")) kit.setSelect("doc-st-next", def?.nextStyle ?? "");
     if (fontSel && fontSel.tagName === "SELECT") kit.setSelect("doc-st-font", def?.font ?? "");
@@ -1008,7 +1012,7 @@
       byId("doc-st-title").textContent = isPages
         ? (def ? "단락 스타일 편집" : "새 단락 스타일")
         : (def ? "스타일 수정" : "서식에서 새 스타일 만들기");
-      byId("doc-st-name").readOnly = Boolean(def);
+      byId("doc-st-name").readOnly = false;
       showForm(kit, def, document, names());
       const dialog = byId("doc-style-edit-dialog");
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, dialog);
@@ -1060,10 +1064,17 @@
     byId("btn-doc-st-ok")?.addEventListener("click", () => {
       const { style, problem } = readForm(kit, names(), stylesOf(env.editor), env.document);
       if (problem) return kit.note("doc-st-status", problem);
-      if (editing && style.name !== editing.name) return kit.note("doc-st-status", "스타일 이름은 바꿀 수 없습니다");
       const all = stylesOf(env.editor);
-      if (!editing && all.some((s) => styleNameKey(s.name) === styleNameKey(style.name))) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
-      const nextAll = editing ? all.map((s) => (s.name === style.name ? style : s)) : [...all, style];
+      const oldName = editing?.name ?? null;
+      if (all.some((s) => styleNameKey(s.name) === styleNameKey(style.name) && s.name !== oldName)) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
+      const migrateRef = (s) => {
+        if (!oldName || s.name === oldName) return s;
+        const next = { ...s };
+        if (next.basedOn === oldName) next.basedOn = style.name;
+        if (next.nextStyle === oldName) next.nextStyle = style.name;
+        return next;
+      };
+      const nextAll = editing ? all.map((s) => (s.name === oldName ? style : migrateRef(s))) : [...all, style];
       // Cycle check on basedOn chain across the full style map.
       if (style.basedOn) {
         const byName = new Map(nextAll.map((s) => [s.name, s]));
@@ -1079,11 +1090,14 @@
       try {
         env.runs.withUndo(() => {
           storeStyles(env, nextAll);
+          if (oldName && oldName !== style.name) syncTemplateStore({ name: oldName }, { remove: true });
           syncTemplateStore(style);
           // A changed style puts its new look on the paragraphs that name it.
           if (editing) {
             const eff = resolveStyleDef(nextAll, style);
-            for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === style.name) look(env, p, eff, { clear: true });
+            for (const p of env.editor.querySelectorAll("[data-eo-style]")) {
+              if (p.dataset.eoStyle === oldName || p.dataset.eoStyle === style.name) look(env, p, eff, { clear: true });
+            }
           }
           return { changed: true };
         });

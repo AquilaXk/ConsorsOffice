@@ -46,7 +46,7 @@ pub const MAX_BORDER_EIGHTHS: u8 = 96;
 /// Largest distance of a border from the text, in points (`w:space`).
 pub const MAX_BORDER_SPACE_PT: u8 = 31;
 
-/// How the text lines up at a tab stop.
+/// How the text lines up at a tab stop (`Bar` draws a vertical rule at the stop position without advancing text).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RichTabAlign {
     #[default]
@@ -54,10 +54,17 @@ pub enum RichTabAlign {
     Center,
     Right,
     Decimal,
+    Bar,
 }
 
 impl RichTabAlign {
-    pub const ALL: [Self; 4] = [Self::Left, Self::Center, Self::Right, Self::Decimal];
+    pub const ALL: [Self; 5] = [
+        Self::Left,
+        Self::Center,
+        Self::Right,
+        Self::Decimal,
+        Self::Bar,
+    ];
 
     pub const fn wire_name(self) -> &'static str {
         match self {
@@ -65,6 +72,7 @@ impl RichTabAlign {
             Self::Center => "center",
             Self::Right => "right",
             Self::Decimal => "decimal",
+            Self::Bar => "bar",
         }
     }
 
@@ -72,13 +80,14 @@ impl RichTabAlign {
         Self::ALL.into_iter().find(|a| a.wire_name() == name)
     }
 
-    /// The tab type of a DOCX `w:tab/@w:val`; the bar, the clear mark and the list tab are not stops of ours.
+    /// The tab type of a DOCX `w:tab/@w:val`; clear marks and list tabs are not stops of ours.
     pub fn from_docx(value: &str) -> Option<Self> {
         match value {
             "left" | "start" => Some(Self::Left),
             "center" => Some(Self::Center),
             "right" | "end" => Some(Self::Right),
             "decimal" => Some(Self::Decimal),
+            "bar" => Some(Self::Bar),
             _ => None,
         }
     }

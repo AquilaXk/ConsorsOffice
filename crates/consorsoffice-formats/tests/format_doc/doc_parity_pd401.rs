@@ -112,11 +112,20 @@ fn tab_stops_keep_position_alignment_and_leader() {
             align: RichTabAlign::Decimal,
             leader: RichTabLeader::Hyphen,
         },
+        RichTabStop {
+            pos_twips: 10000,
+            align: RichTabAlign::Bar,
+            leader: RichTabLeader::None,
+        },
     ];
     let doc = doc_of(vec![p.clone()]);
     let xml = part(&encode(&doc, DocumentFormat::Docx), "word/document.xml");
     assert!(
         xml.contains("<w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"8000\"/>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<w:tab w:val=\"bar\" w:pos=\"10000\"/>"),
         "{xml}"
     );
     let back = round_trip(&doc);

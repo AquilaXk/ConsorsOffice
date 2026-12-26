@@ -12,7 +12,7 @@
 
   const MAX_TABS = 64;
   const MAX_TAB_POSITION = 31680;
-  const TAB_ALIGNS = ["left", "center", "right", "decimal"];
+  const TAB_ALIGNS = ["left", "center", "right", "decimal", "bar"];
   const TAB_LEADERS = ["none", "dot", "hyphen", "underscore"];
   const BORDER_STYLES = ["single", "dot", "dashSmall", "dashed", "dashDot", "dashDotDot", "double", "triple", "thickThin", "thinThick", "thinThickThin", "thickMedium", "mediumThick", "tripleThick", "mediumThin", "thinMedium", "thinMediumThin", "wave", "thickWave", "diagonal", "heavy", "heavyAlt", "doubleThin", "doubleThinAlt", "dotDash"];
   const BORDER_SIDES = ["top", "right", "bottom", "left"];

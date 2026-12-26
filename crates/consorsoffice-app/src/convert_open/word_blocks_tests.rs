@@ -348,7 +348,7 @@ fn style_auto_update_scope_type_and_gallery_flags_round_trip_through_docx() {
 fn style_format_subdialogs_round_trip_through_docx() {
     let payload = concat!(
         "{\"targetFormat\":\"docx\",\"language\":\"en-US\",\"styles\":[",
-        "{\"name\":\"서식 번들\",\"tabs\":[{\"pos\":4000,\"align\":\"right\",\"leader\":\"dot\"}],",
+        "{\"name\":\"서식 번들\",\"tabs\":[{\"pos\":4000,\"align\":\"right\",\"leader\":\"dot\"},{\"pos\":5000,\"align\":\"bar\",\"leader\":\"none\"}],",
         "\"border\":{\"top\":{\"style\":\"single\",\"eighths\":8,\"color\":\"FF0000\",\"space\":4}},",
         "\"shade\":\"FFFF00\",",
         "\"frame\":{\"wrap\":\"around\",\"top\":100,\"bottom\":120,\"left\":140,\"right\":160,\"width\":2000,\"height\":900,\"hAnchor\":\"text\",\"vAnchor\":\"text\",\"hAlign\":\"left\",\"vAlign\":\"top\"},",
@@ -360,7 +360,7 @@ fn style_format_subdialogs_round_trip_through_docx() {
     let bytes = save(payload).unwrap();
     let json = reopen(&bytes);
     for needle in [
-        "\"tabs\":[{\"pos\":4000,\"align\":\"right\",\"leader\":\"dot\"}]",
+        "\"tabs\":[{\"pos\":4000,\"align\":\"right\",\"leader\":\"dot\"},{\"pos\":5000,\"align\":\"bar\",\"leader\":\"none\"}]",
         "\"border\":{\"top\":{\"style\":\"single\",\"eighths\":8,\"space\":4,\"color\":\"FF0000\"}}",
         "\"shade\":\"FFFF00\"",
         "\"frame\":{\"wrap\":\"around\",\"top\":100,\"bottom\":120,\"left\":140,\"right\":160,\"hAnchor\":\"text\",\"vAnchor\":\"text\",\"hAlign\":\"left\",\"vAlign\":\"top\",\"width\":2000,\"height\":900}",
@@ -394,6 +394,7 @@ fn style_format_subdialogs_round_trip_through_docx() {
         "<w:pBdr>",
         "<w:shd w:val=\"clear\"",
         "<w:tabs>",
+        "<w:tab w:val=\"bar\" w:pos=\"5000\"/>",
         "eo:shortcut=\"Ctrl+Alt+1\"",
         "eo:numKind=\"ordered\"",
         "<w:lang w:val=\"ja-JP\"",

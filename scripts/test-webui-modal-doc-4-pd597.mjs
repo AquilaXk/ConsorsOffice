@@ -177,9 +177,9 @@ test("탭 uses visible 맞춤·채움 선 popups synced with the compatible radi
   await selectDoc(h);
   await run(h, "para-tabs");
   assert.equal(byId(h, "doc-tabs-dialog").open, true);
-  assert.deepEqual([...h.document.querySelectorAll("#doc-tabs-dialog .doc-tabset-wrap > .dialog-label:not(.visually-hidden)")].map((l) => l.textContent.trim()), ["탭 위치:", "기본 탭:", "맞춤", "채움 선"]);
+  assert.deepEqual([...h.document.querySelectorAll("#doc-tabs-dialog .doc-tabset-wrap > .dialog-label:not(.visually-hidden)")].map((l) => l.textContent.trim()), ["탭 위치:", "기본 탭:", "맞춤:", "채움 선:"]);
   assert.deepEqual(["btn-doc-tab-set", "btn-doc-tab-clear", "btn-doc-tab-clear-all"].map((id) => byId(h, id).textContent.trim()), ["설정", "지우기", "모두 지우기"]);
-  assert.deepEqual([...byId(h, "doc-tab-align-select").querySelectorAll("option")].map((o) => o.textContent), ["왼쪽", "가운데", "오른쪽", "10진수"]);
+  assert.deepEqual([...byId(h, "doc-tab-align-select").querySelectorAll("option")].map((o) => o.textContent), ["왼쪽", "가운데", "오른쪽", "소수점", "세로 막대"]);
   assert.deepEqual([...byId(h, "doc-tab-leader-select").querySelectorAll("option")].map((o) => o.textContent), ["없음", "·········", "---------", "_________"]);
   byId(h, "doc-tab-pos").value = "50";
   byId(h, "doc-tab-align-select").value = "right";

@@ -84,7 +84,8 @@ test("style edit dialog has 속성/서식 sections, unit-inside steppers, previe
   h.userClick(byId(h, "btn-doc-styles-edit"));
   await flushAsyncTurns(4);
   assert.equal(byId(h, "doc-st-title").textContent, "스타일 수정");
-  assert.equal(byId(h, "doc-st-name").readOnly, true);
+  assert.equal(byId(h, "doc-st-name").readOnly, false);
+  assert.equal(byId(h, "doc-st-type").disabled, true);
   byId(h, "doc-style-edit-dialog").close();
 });
 

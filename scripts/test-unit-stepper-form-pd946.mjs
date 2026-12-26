@@ -74,11 +74,12 @@ test("the shared CSS has one box with value+unit at left and chevrons inside the
   assert.equal(buttonsDecl.get("background"), "transparent");
   assert.equal(buttonsDecl.get("border"), "0");
   assert.equal(buttonsDecl.get("border-radius"), "0");
-  assert.equal(styleRules(SHELL).some((r) => r.selector.includes(".eo-stepper-buttons::after")), false);
+  assert.ok(styleRules(SHELL).filter((r) => r.selector.includes(".eo-stepper-buttons::after")).every((r) => new Map(r.declarations).get("content") === "none"), "no divider pseudo-element draws content");
   for (const css of [SHELL, TOOLBAR, HWP_MODAL]) {
     for (const rule of styleRules(css)) {
       if (!/(?:eo-stepper-buttons|sb-stepper-col|hwp-stepper)::after/.test(rule.selector)) continue;
-      assert.fail(`old divider pseudo-element rule is present: ${rule.selector}`);
+      const content = new Map(rule.declarations).get("content");
+      assert.equal(content, "none", `divider pseudo-element must not draw: ${rule.selector}`);
     }
   }
   assert.match(HWP_MODAL, /\.hwp-zoom-field \{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);/);

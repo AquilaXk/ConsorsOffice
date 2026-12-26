@@ -246,6 +246,8 @@ export const SHEET_DIALOGS = [
   ["조건부 서식", "sheet-cf-dialog", [click('[data-studio-menu-cmd="sheet-mod-condfmt"]')]],
   ["페이지 설정 페이지", "sheet-page-dialog", [PAGE_SETUP]],
   ["페이지 설정 여백", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="margin"]')]],
+  ["페이지 설정 머리글/바닥글", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="headerfooter"]')]],
+  ["페이지 설정 머리글 편집", "sheet-hf-edit-dialog", [PAGE_SETUP, click('[data-sp-tab="headerfooter"]'), click("#sp-header-edit-btn")]],
   ["페이지 설정 시트", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="sheet"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["행 높이", "sheet-size-dialog", [click('[data-sheet-act="row-height"]')]],

@@ -208,7 +208,20 @@
   --sheet-page-paper-width: 307px;
   --sheet-page-margin-field-width: 81px;
   --sheet-hf-preview-width: 497px;
-  --sheet-hf-preview-height: 80px;
+  --sheet-hf-preview-height: 58px;
+  /* PD-1003: sheet page setup tokens (width sm/md/lg, label col 125px, 1-box stepper, margin preview, hf modal). */
+  --sheet-page-field-inset: var(--control-padding-x);
+  --sheet-page-stepper-width: 16px;
+  --sheet-page-stepper-glyph-width: 6px;
+  --sheet-page-stepper-glyph-height: 3.5px;
+  --sheet-page-width-sm: 88px;
+  --sheet-page-width-md: 136px;
+  --sheet-page-width-lg: 200px;
+  --sheet-page-label-col: 125px;
+  --sheet-page-margin-preview-width: 168px;
+  --sheet-page-margin-preview-height: 112px;
+  --sheet-hf-edit-dialog-width: 554px;
+  --sheet-hf-edit-textarea-height: 96px;
   --dialog-viewport-inset: 32px;
 
   /* 모달 전수 매칭 배치27(PD-615): 필터 패널(330×397 참조), 그룹(182×136), 시트 숨기기 취소(240×250). */

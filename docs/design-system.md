@@ -113,6 +113,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 스텝퍼 쉐브론 열 | `--stepper-width` | 16px | 입력 박스 안 오른쪽 끝 위·아래 쉐브론 열 폭(별도 상자·간격·구분선 없음) | 16px |
 | 스텝퍼 글리프 | `--stepper-glyph-width` `--stepper-glyph-height` | 6px / 3.5px | 참조 캡처 12×7 raw 픽셀(2x 환산 6×3.5px) 쉐브론 마스크 상자(위·아래 단추 가운데) | 6px / 3.5px |
 | 스텝퍼 글리프 색 | `--stepper-glyph-color` | #767676 | 라이트 #767676, 다크 모드 값은 `tokens.css`의 어두운 테마 토큰 | rgb(118, 118, 118) |
+| SHEET 페이지 설정 규격(PD-1003) | `--sheet-page-stepper-width` `--sheet-page-stepper-glyph-width` `--sheet-page-stepper-glyph-height` `--sheet-page-field-inset` `--sheet-page-width-sm` `--sheet-page-width-md` `--sheet-page-width-lg` `--sheet-page-label-col` | 16px / 6px / 3.5px / 9px / 88px / 136px / 200px / 125px | 시트 페이지 설정 4탭과 별도 머리글/바닥글 편집 모달: 한 상자 단위·스테퍼(값·단위 왼쪽, 쉐브론 상자 안 오른쪽 끝), 너비 토큰 sm 88/md 136/lg 200/full·라벨 열 125px·인셋 10px(1px 테두리+9px) | 16px / 6px / 3.5px / 9px / 88px / 136px / 200px / 125px |
 | 체크·라디오 상자 | `--checkbox-size` | 12px | 정사각/원형 지시기 크기 | 12px |
 | 체크·라디오 테두리 | `--checkbox-border-width` | 2px | 외곽선 두께 | 2px |
 | 체크 상자 모서리 | `--checkbox-radius` | 2px | 체크 상자 모서리(라디오는 50%) | 2px |

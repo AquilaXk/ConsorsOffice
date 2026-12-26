@@ -1753,60 +1753,76 @@
 .doc-ps-preview svg { display: block; }
 #doc-page-setup-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-page-setup-dialog .dialog-body .dialog-row .dialog-label { min-width: var(--dialog-label-column); }
+/* PD-1003: sheet page setup dialog (reference 4-tab layout, 1-box unit/stepper form, width/inset/label-gap tokens) and separate header/footer edit modal. */
 #sheet-page-dialog { width: min(var(--sheet-page-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #sheet-page-dialog .dialog-wrap { height: min(var(--sheet-page-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
 #sheet-page-dialog .dialog-body.sheet-page-pane { flex: 1 1 auto; min-height: 0; padding: var(--space-4) var(--space-8) var(--space-2); overflow-y: auto; }
 #sheet-page-dialog .dialog-body.sheet-page-pane[hidden] { display: none; }
-#sheet-page-dialog .dialog-text-input { flex: 1; min-width: 0; width: var(--control-width-full); }
-#sheet-page-dialog .dialog-row { margin-bottom: var(--space-3); }
+#sheet-page-dialog .dialog-text-input { flex: 1; min-width: 0; width: auto; }
+#sheet-page-dialog .dialog-row { margin-bottom: var(--space-3); gap: var(--label-control-gap); }
 #sheet-page-dialog .sheet-page-section { border: 0; background: transparent; border-radius: 0; padding: 0; margin-bottom: var(--space-5); }
 #sheet-page-dialog .sheet-page-section:last-child { margin-bottom: 0; }
 #sheet-page-dialog .dialog-section-title { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); color: var(--color-text); font-weight: 700; }
 #sheet-page-dialog .dialog-section-title::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--color-border); }
-#sheet-page-dialog .sheet-page-orient { gap: var(--space-4); }
-#sheet-page-dialog .sheet-page-orient .icon-radio-card { padding: var(--space-2) var(--space-4); }
-#sheet-page-dialog .sheet-page-zoom, #sheet-page-dialog .sheet-page-fit { gap: var(--space-4); margin-bottom: var(--space-3); }
-#sheet-page-dialog .sheet-page-zoom .dialog-checkbox { min-width: 110px; }
-#sheet-page-dialog .sheet-page-fit .dialog-checkbox { min-width: 110px; }
-#sheet-page-dialog .sheet-page-zoom .eo-stepper.dialog-input { width: var(--control-width-sm); flex: none; }
-#sheet-page-dialog .sheet-page-fit .eo-stepper.dialog-input { width: var(--control-width-sm); flex: none; }
-#sheet-page-dialog .sheet-page-margin-row .eo-stepper.dialog-input { width: var(--control-width-sm); flex: none; }
-#sheet-page-dialog .sheet-page-fit .dialog-label { min-width: 0; text-align: right; }
-#sheet-page-dialog .sheet-page-paper-row, #sheet-page-dialog .sheet-page-area, #sheet-page-dialog .sheet-page-center { margin-bottom: 0; }
-#sheet-page-dialog .sheet-page-paper-row .custom-select.dialog-select { width: var(--control-width-md); }
+#sheet-page-dialog .sheet-page-divider { border-top: 1px solid var(--color-border); margin: var(--space-4) 0; }
+#sheet-page-dialog .sheet-page-orient { gap: var(--space-8); }
+#sheet-page-dialog .sheet-page-orient .icon-radio-card { flex-direction: row; align-items: center; gap: var(--label-control-gap); border-color: transparent; background: transparent; padding: var(--space-2) var(--space-3); min-width: 0; }
+#sheet-page-dialog .sheet-page-orient .icon-radio-card.selected { border-color: var(--color-border-light); background: var(--ui-selected); }
+#sheet-page-dialog .sheet-page-zoom, #sheet-page-dialog .sheet-page-fit { gap: var(--label-control-gap); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-page-scale-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); flex: none; }
+#sheet-page-dialog .sheet-page-fit .sheet-page-fit-unit { min-width: 0; width: auto; text-align: left; }
+#sheet-page-dialog .sheet-page-zoom .eo-stepper.dialog-input,
+#sheet-page-dialog .sheet-page-fit .eo-stepper.dialog-input,
+#sheet-page-dialog .sheet-page-margin-slot .eo-stepper.dialog-input { width: var(--sheet-page-width-sm); min-width: var(--sheet-page-width-sm); flex: none; }
+#sheet-page-dialog .sheet-page-paper-row, #sheet-page-dialog .sheet-page-area { margin-bottom: 0; }
+#sheet-page-dialog .sheet-page-paper-row .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
+#sheet-page-dialog .sheet-page-paper-row .custom-select.dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
 #sheet-page-dialog .dialog-footer .dialog-btn { min-width: 84px; }
-#sheet-page-dialog .sheet-page-margins { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
-#sheet-page-dialog .sheet-page-margin-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-#sheet-page-dialog .sheet-page-margin-row { margin-bottom: 0; gap: var(--space-3); }
-#sheet-page-dialog .sheet-page-margin-row .dialog-label { min-width: 56px; text-align: right; }
-#sheet-page-dialog .sheet-page-center { gap: var(--space-8); }
-#sheet-page-dialog .sheet-page-area .dialog-label { min-width: 72px; text-align: right; }
-#sheet-page-dialog [data-sp-pane="sheet"] .dialog-label { min-width: 84px; text-align: right; }
-#sheet-page-dialog .sheet-hf-preview { box-sizing: border-box; width: var(--sheet-hf-preview-width); max-width: 100%; height: var(--sheet-hf-preview-height); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--doc-paper); color: var(--color-text); margin-bottom: var(--space-3); }
-#sheet-page-dialog .sheet-hf-preview-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: center; height: 100%; color: var(--ui-text-secondary); font-size: var(--font-size-xs); }
+#sheet-page-dialog .sheet-page-margin-layout { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+#sheet-page-dialog .sheet-page-margin-row-top,
+#sheet-page-dialog .sheet-page-margin-row-bot { display: flex; align-items: flex-end; justify-content: center; gap: var(--space-8); }
+#sheet-page-dialog .sheet-page-margin-row-mid { display: flex; align-items: center; justify-content: center; gap: var(--space-6); }
+#sheet-page-dialog .sheet-page-margin-slot { flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-bottom: 0; }
+#sheet-page-dialog .sheet-page-margin-slot .dialog-label { min-width: 0; width: auto; text-align: left; }
+#sheet-page-dialog .sheet-page-margin-preview { display: flex; align-items: center; justify-content: center; width: var(--sheet-page-margin-preview-width); height: var(--sheet-page-margin-preview-height); flex: none; }
+#sheet-page-dialog .sheet-page-margin-preview svg { display: block; }
+#sheet-page-dialog .sheet-page-center { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+#sheet-page-dialog [data-sp-pane="sheet"] .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
+#sheet-page-dialog .sheet-hf-preview { box-sizing: border-box; width: 100%; height: var(--sheet-hf-preview-height); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border-input); background: var(--ui-surface); color: var(--color-text); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-hf-preview-top { border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+#sheet-page-dialog .sheet-hf-preview-bottom { border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+#sheet-page-dialog .sheet-hf-preview-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); height: 100%; color: var(--ui-text-secondary); font-size: var(--font-size-xs); }
+#sheet-page-dialog .sheet-hf-preview-top .sheet-hf-preview-text { align-items: start; }
+#sheet-page-dialog .sheet-hf-preview-bottom .sheet-hf-preview-text { align-items: end; }
 #sheet-page-dialog .sheet-hf-preview-text > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #sheet-page-dialog .sheet-hf-preview-text > span:nth-child(2) { text-align: center; }
 #sheet-page-dialog .sheet-hf-preview-text > span:last-child { text-align: right; }
-#sheet-page-dialog .sheet-hf-edit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); align-items: end; height: 100%; }
-#sheet-page-dialog .sheet-hf-edit[hidden], #sheet-page-dialog .sheet-hf-preview-text[hidden] { display: none; }
-#sheet-page-dialog .sheet-hf-edit-label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; text-align: left; font-size: var(--font-size-xs); }
-#sheet-page-dialog .sheet-hf-edit-label .dialog-text-input { width: var(--control-width-full); }
-#sheet-page-dialog .sheet-hf-options { align-items: center; gap: var(--space-4); margin-bottom: var(--space-3); }
-#sheet-page-dialog .sheet-hf-options .dialog-label { min-width: 48px; text-align: right; }
-#sheet-page-dialog .sheet-hf-options .dialog-select { flex: none; min-width: 0; width: var(--control-width-md); }
+#sheet-page-dialog .sheet-hf-group { flex-direction: column; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-hf-group .dialog-label { min-width: 0; width: auto; text-align: left; }
+#sheet-page-dialog .sheet-hf-group .custom-select.dialog-select,
+#sheet-page-dialog .sheet-hf-group .dialog-select { width: 100%; flex: none; min-width: 0; }
+#sheet-page-dialog .sheet-hf-actions { justify-content: center; gap: var(--space-4); margin-bottom: var(--space-3); }
 #sheet-page-dialog .sheet-hf-switches { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1); }
-#sheet-page-dialog .sheet-page-print-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+#sheet-page-dialog .sheet-page-print-options { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; }
 #sheet-page-dialog .sheet-page-print-checks { display: flex; flex-direction: column; gap: var(--space-3); }
-#sheet-page-dialog .sheet-page-print-selects { display: flex; flex-direction: column; gap: var(--space-3); }
-#sheet-page-dialog .sheet-page-print-row { margin-bottom: 0; gap: var(--space-3); }
-#sheet-page-dialog .sheet-page-print-row .dialog-label { min-width: 84px; text-align: right; }
-#sheet-page-dialog .sheet-page-print-row .dialog-select { flex: none; min-width: 0; width: var(--control-width-md); }
+#sheet-page-dialog .sheet-page-print-selects { display: flex; flex-direction: column; gap: var(--space-3); justify-self: end; }
+#sheet-page-dialog .sheet-page-print-row { margin-bottom: 0; gap: var(--label-control-gap); }
+#sheet-page-dialog .sheet-page-print-row .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
+#sheet-page-dialog .sheet-page-print-row .custom-select.dialog-select { width: var(--sheet-page-width-lg); flex: none; min-width: 0; }
 #sheet-page-dialog .sheet-page-order { display: flex; align-items: center; gap: var(--space-6); }
 #sheet-page-dialog .sheet-page-order-radios { display: flex; flex-direction: column; gap: var(--space-2); }
 #sheet-page-dialog .sheet-page-order-preview { flex: none; }
 #sheet-page-dialog .dialog-status-row:has(> :empty) { display: none; }
 #sheet-page-dialog .dialog-status-row { padding: 0 var(--space-6); flex-shrink: 0; }
 #sheet-page-dialog .dialog-footer { flex-shrink: 0; }
+#sheet-hf-edit-dialog { width: min(var(--sheet-hf-edit-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#sheet-hf-edit-dialog .sheet-hf-edit-body { padding: var(--space-5) var(--space-6) var(--space-3); }
+#sheet-hf-edit-dialog .sheet-hf-toolbar { justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+#sheet-hf-edit-dialog .sheet-hf-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+#sheet-hf-edit-dialog .sheet-hf-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 0; }
+#sheet-hf-edit-dialog .sheet-hf-section .dialog-label { min-width: 0; width: auto; text-align: left; }
+#sheet-hf-edit-dialog .sheet-hf-section textarea.dialog-text-input { width: 100%; height: var(--sheet-hf-edit-textarea-height); padding: var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: none; line-height: 1.4; text-align: left; }
+#sheet-hf-edit-dialog .dialog-status-row:has(> :empty) { display: none; }
 
 /* The name box in the formula bar: the address field with the combo's arrow cell and the in-cell list's menu (PD-214). */
 .sheet-name-box { position: relative; display: inline-flex; align-items: stretch; box-sizing: border-box; height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border-input); border-radius: var(--control-radius); overflow: hidden; background: var(--ui-surface); }
@@ -5246,3 +5262,85 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer .dialog-btn { width: 50px; min-width: 0; height: var(--control-height-sm); padding: 0; flex: none; }
 #doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer #btn-doc-ps-default { width: auto; margin-right: auto; padding: 0 var(--space-5); }
 
+
+/* PD-1003: sheet page setup 1-box unit/stepper block (placed after shared .eo-stepper rules; remove when 946 joins). */
+#sheet-page-dialog .eo-stepper.eo-stepper {
+  display: inline-grid;
+  grid-template-columns: auto auto minmax(0, 1fr) var(--sheet-page-stepper-width);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  overflow: visible;
+  text-align: left;
+}
+#sheet-page-dialog .eo-stepper > input.eo-stepper-input.eo-stepper-input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  inline-size: auto !important;
+  max-inline-size: 100% !important;
+  min-inline-size: 1ch !important;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  field-sizing: content;
+  -webkit-appearance: textfield;
+  appearance: textfield;
+}
+#sheet-page-dialog .eo-stepper > .dialog-unit {
+  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  min-width: 0;
+  font-size: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#sheet-page-dialog .eo-stepper > .eo-stepper-buttons {
+  grid-area: 1 / 4;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  box-sizing: border-box;
+  inline-size: var(--sheet-page-stepper-width);
+  block-size: 100%;
+  min-block-size: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+#sheet-page-dialog .eo-stepper > .eo-stepper-buttons::after { content: none; }
+#sheet-page-dialog .eo-stepper-button .eo-chevron {
+  inline-size: var(--sheet-page-stepper-glyph-width);
+  block-size: var(--sheet-page-stepper-glyph-height);
+  transform: none;
+}
+#sheet-page-dialog .eo-stepper-button:hover:not(:disabled),
+#sheet-page-dialog .eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
+#sheet-page-dialog .eo-stepper-button:disabled { background: transparent; color: var(--ui-text-disabled); }
+#sheet-page-dialog .eo-stepper.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
+#sheet-page-dialog .eo-stepper.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
+#sheet-page-dialog .eo-stepper.disabled { background: var(--ui-surface-muted); border-color: var(--color-border-lighter); color: var(--color-text-disabled); }
+#sheet-page-dialog .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
+#sheet-page-dialog .eo-stepper.disabled > .dialog-unit { background: transparent; border-color: transparent; color: var(--color-text-disabled); }

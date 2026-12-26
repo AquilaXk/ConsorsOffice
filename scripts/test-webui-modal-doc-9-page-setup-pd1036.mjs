@@ -40,7 +40,7 @@ test("PD-1036 static contract: Korean reference wording, widened title row and n
   assert.equal(WEIGHTS["test-webui-modal-doc-9-page-setup-pd1036.mjs"], 1);
   assert.ok(!KNOWN_VACANT_PD_NUMBERS.has(1002), "PD-1002 is a real section");
   assert.ok(!KNOWN_VACANT_PD_NUMBERS.has(1036), "PD-1036 is a real section");
-  assert.ok(KNOWN_VACANT_PD_NUMBERS.has(1003), "gap 1003 registered");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1003), false, "PD-1003 is used by the merged sheet page setup work");
 });
 
 test("PD-1036 engine evidence: PD-1041 adds the paper source, section direction and character grid model and DOCX round-trip", () => {

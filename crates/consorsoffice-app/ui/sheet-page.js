@@ -1,13 +1,11 @@
 (function (host) {
   "use strict";
 
-  // The page setup of the sheet window (PD-213): the 페이지 설정 dialog and the print area commands. The tab and item names
-  // follow the Korean spreadsheet dialog (페이지 설정: 페이지 / 여백 / 시트): 페이지 (용지 방향, 용지 크기, 확대/축소
-  // with 배율 and 용지 크기에 맞춤 by 너비 and 높이), 여백 (위쪽, 아래쪽, 왼쪽, 오른쪽, 머리글, 바닥글, 페이지 가운데에 배치), 시트 (인쇄
-  // 영역, 인쇄 제목 with 반복할 행 and 반복할 열, 행/열 머리글, 눈금선); the 머리글/바닥글 tab, 페이지 순서 and the other print
-  // options have no model in the engine. The orientation cards and the margin grid are the reference editor's edit-paper
-  // dialog frame (`doc-page-setup.js`). The setup is the engine's `page` JSON (`sheet_page_json.rs`): margins in thousandths
-  // of an inch, rows and columns 1-based. Each change is one undo step over the layout store (`sheet-view-ui.js`).
+  // The page setup of the sheet window (PD-213, PD-1003): the 페이지 설정 dialog and the print area commands. The four tabs
+  // follow the reference spreadsheet dialog (페이지 / 여백 / 머리글/바닥글 / 시트) with a live margin preview, separate
+  // 머리글/바닥글 edit modal with working token insertion buttons, and 1-box unit steppers. The setup is the engine's `page`
+  // JSON (`sheet_page_json.rs`): margins in thousandths of an inch, rows and columns 1-based. Each change is one undo step
+  // over the layout store (`sheet-view-ui.js`).
 
   const MM_PER_MIL = 0.0254;
   const MAX_PERCENT = 400;
@@ -263,7 +261,8 @@
     const byId = (id) => document.getElementById(id);
     let original = null;
     let openedSheet = null;
-    const hfEditing = { header: false, footer: false };
+    let hfEditTarget = null;
+    let hfEditActiveSide = "left";
 
     const pad2 = (n) => String(n).padStart(2, "0");
     function todayText() {
@@ -273,6 +272,23 @@
     function timeText() {
       const d = new Date();
       return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+    function expandHfTokens(raw) {
+      const sheetName = getActiveSheetName() || "Sheet1";
+      return String(raw ?? "")
+        .replaceAll("&[경로]&[파일]", "통합 문서1")
+        .replaceAll("&[전체 페이지 수]", "1")
+        .replaceAll("&[페이지]", "1")
+        .replaceAll("&[날짜]", todayText())
+        .replaceAll("&[시간]", timeText())
+        .replaceAll("&[파일]", "통합 문서1")
+        .replaceAll("&[탭]", sheetName)
+        .replaceAll("&P", "1")
+        .replaceAll("&N", "1")
+        .replaceAll("&D", todayText())
+        .replaceAll("&T", timeText())
+        .replaceAll("&F", "통합 문서1")
+        .replaceAll("&A", sheetName);
     }
     function hfPresetText(which, preset) {
       const empty = { left: "", center: "", right: "" };
@@ -293,21 +309,122 @@
         const text = hfPresetText(which, preset);
         const root = byId("sp-" + which + "-preview-text");
         if (root) {
-          root.hidden = hfEditing[which];
           for (const side of HF_SIDES) {
             const span = root.querySelector('[data-hf-side="' + side + '"]');
-            if (span) span.textContent = text[side] || "";
+            if (span) span.textContent = preset === "custom" ? expandHfTokens(text[side]) : (text[side] || "");
           }
         }
-        const editor = byId("sp-" + which + "-edit");
-        if (editor) editor.hidden = !hfEditing[which];
-        byId("sp-" + which + "-preview")?.classList.toggle("sheet-hf-editing", hfEditing[which]);
       }
+    }
+    function openHfEditModal(which) {
+      const dlg = byId("sheet-hf-edit-dialog");
+      if (!dlg) return;
+      hfEditTarget = which;
+      hfEditActiveSide = "left";
+      const preset = kit.val("sp-" + which + "-preset") || "none";
+      const seed = preset === "custom"
+        ? Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-" + which + "-" + side)]))
+        : hfPresetText(which, preset);
+      kit.openDialog("sheet-hf-edit-dialog");
+      const titleEl = byId("sheet-hf-edit-title");
+      if (titleEl) titleEl.textContent = which === "header" ? "머리글" : "바닥글";
+      kit.note("sp-hf-edit-status", "");
+      for (const side of HF_SIDES) kit.setVal("sp-hf-edit-" + side, seed[side] || "");
+      byId("sp-hf-edit-left")?.focus?.();
+    }
+    function insertHfToken(token) {
+      const area = byId("sp-hf-edit-" + hfEditActiveSide) || byId("sp-hf-edit-left");
+      if (!area) return;
+      const value = String(area.value ?? "");
+      const start = Number.isInteger(area.selectionStart) ? area.selectionStart : value.length;
+      const end = Number.isInteger(area.selectionEnd) ? area.selectionEnd : value.length;
+      const next = value.slice(0, start) + token + value.slice(end);
+      if (next.length > MAX_HF_CHARS) {
+        kit.note("sp-hf-edit-status", MSG_HF);
+        return;
+      }
+      kit.note("sp-hf-edit-status", "");
+      area.value = next;
+      const caret = start + token.length;
+      area.setSelectionRange?.(caret, caret);
+      area.focus?.();
+    }
+    function applyHfEditModal() {
+      if (!hfEditTarget) return;
+      const next = {};
+      for (const side of HF_SIDES) {
+        const text = String(kit.val("sp-hf-edit-" + side)).replace(HF_CONTROL_RE, "");
+        if (text.length > MAX_HF_CHARS) {
+          kit.note("sp-hf-edit-status", MSG_HF);
+          return;
+        }
+        next[side] = text;
+      }
+      for (const side of HF_SIDES) kit.setVal("sp-" + hfEditTarget + "-" + side, next[side]);
+      kit.setSelect("sp-" + hfEditTarget + "-preset", hfHasText(next) ? "custom" : "none");
+      syncHfPreview();
+      hfEditTarget = null;
+      kit.closeDialog("sheet-hf-edit-dialog");
+    }
+    function syncMarginPreview() {
+      const paper = byId("sp-mp-paper");
+      if (!paper) return;
+      const land = kit.checked("sp-landscape");
+      const pw = land ? 116 : 86;
+      const ph = land ? 84 : 100;
+      const px = Math.round((168 - pw) / 2);
+      const py = Math.round((112 - ph) / 2);
+      const setRect = (id, x, y, w, h) => {
+        const el = byId(id);
+        if (!el) return;
+        el.setAttribute("x", String(x));
+        el.setAttribute("y", String(y));
+        el.setAttribute("width", String(w));
+        el.setAttribute("height", String(h));
+      };
+      const setLine = (id, x1, y1, x2, y2) => {
+        const el = byId(id);
+        if (!el) return;
+        el.setAttribute("x1", String(x1));
+        el.setAttribute("y1", String(y1));
+        el.setAttribute("x2", String(x2));
+        el.setAttribute("y2", String(y2));
+      };
+      setRect("sp-mp-shadow", px + 2, py + 2, pw, ph);
+      setRect("sp-mp-paper", px, py, pw, ph);
+      const clampRatio = (mm, maxMm) => Math.max(0.05, Math.min(0.32, (Number.parseFloat(mm) || 0) / maxMm));
+      const topOff = Math.round(ph * clampRatio(kit.val("sp-top"), 120));
+      const botOff = Math.round(ph * clampRatio(kit.val("sp-bottom"), 120));
+      const leftOff = Math.round(pw * clampRatio(kit.val("sp-left"), 100));
+      const rightOff = Math.round(pw * clampRatio(kit.val("sp-right"), 100));
+      const hdrOff = Math.round(Math.min(topOff - 2, ph * clampRatio(kit.val("sp-header"), 120)));
+      const ftrOff = Math.round(Math.min(botOff - 2, ph * clampRatio(kit.val("sp-footer"), 120)));
+      setLine("sp-mp-header", px, py + Math.max(3, hdrOff), px + pw, py + Math.max(3, hdrOff));
+      setLine("sp-mp-footer", px, py + ph - Math.max(3, ftrOff), px + pw, py + ph - Math.max(3, ftrOff));
+      setLine("sp-mp-top", px, py + topOff, px + pw, py + topOff);
+      setLine("sp-mp-bottom", px, py + ph - botOff, px + pw, py + ph - botOff);
+      setLine("sp-mp-left", px + leftOff, py, px + leftOff, py + ph);
+      setLine("sp-mp-right", px + pw - rightOff, py, px + pw - rightOff, py + ph);
+      const innerW = Math.max(12, pw - leftOff - rightOff);
+      const innerH = Math.max(12, ph - topOff - botOff);
+      const tableW = 38;
+      const tableH = 36;
+      const tx = kit.checked("sp-center-h")
+        ? Math.round(px + leftOff + Math.max(0, (innerW - tableW) / 2))
+        : px + leftOff + 2;
+      const ty = kit.checked("sp-center-v")
+        ? Math.round(py + topOff + Math.max(0, (innerH - tableH) / 2))
+        : py + topOff + 2;
+      byId("sp-mp-table")?.setAttribute("transform", `translate(${tx}, ${ty})`);
     }
     function syncOrderPreview() {
       const over = kit.checked("sp-order-over");
       const labels = over ? ["1", "3", "2", "4"] : ["1", "2", "3", "4"];
       for (let i = 1; i <= 4; i += 1) kit.note("sp-order-n" + i, labels[i - 1]);
+      const downArrow = byId("sp-order-arrow-down");
+      const overArrow = byId("sp-order-arrow-over");
+      if (downArrow) downArrow.hidden = over;
+      if (overArrow) overArrow.hidden = !over;
     }
 
     function say(text) {
@@ -389,9 +506,8 @@
         kit.setVal("sp-header-" + side, f.header[side]);
         kit.setVal("sp-footer-" + side, f.footer[side]);
       }
-      hfEditing.header = false;
-      hfEditing.footer = false;
       syncHfPreview();
+      syncMarginPreview();
       syncScale();
     }
 
@@ -440,7 +556,9 @@
 
     // A sheet switch closes the dialog: what it shows belongs to the sheet it was opened on.
     function onSheetSwitch() {
+      if (byId("sheet-hf-edit-dialog")?.open) kit.closeDialog("sheet-hf-edit-dialog");
       if (byId("sheet-page-dialog")?.open) kit.closeDialog("sheet-page-dialog");
+      hfEditTarget = null;
       openedSheet = null;
       original = null;
     }
@@ -592,35 +710,44 @@
           tabs[next].focus();
           tabs[next].click();
         });
-        for (const id of ["sp-portrait", "sp-landscape"]) byId(id)?.addEventListener("change", markOrientation);
+        for (const id of ["sp-portrait", "sp-landscape"]) {
+          byId(id)?.addEventListener("change", () => {
+            markOrientation();
+            syncMarginPreview();
+          });
+        }
+        for (const key of MARGIN_KEYS) {
+          byId("sp-" + key)?.addEventListener("input", syncMarginPreview);
+          byId("sp-" + key)?.addEventListener("change", syncMarginPreview);
+        }
+        for (const id of ["sp-center-h", "sp-center-v"]) byId(id)?.addEventListener("change", syncMarginPreview);
         for (const id of ["sp-scale-percent", "sp-scale-fit"]) byId(id)?.addEventListener("change", syncScale);
         for (const id of ["sp-order-down", "sp-order-over"]) byId(id)?.addEventListener("change", syncOrderPreview);
         for (const which of ["header", "footer"]) {
-          byId("sp-" + which + "-preset")?.addEventListener("change", () => {
-            hfEditing[which] = false;
-            syncHfPreview();
-          });
-          byId("sp-" + which + "-edit-btn")?.addEventListener("click", () => {
-            if (!hfEditing[which]) {
-              const preset = kit.val("sp-" + which + "-preset") || "none";
-              if (preset !== "custom") {
-                const text = hfPresetText(which, preset);
-                for (const side of HF_SIDES) kit.setVal("sp-" + which + "-" + side, text[side] || "");
-                kit.setSelect("sp-" + which + "-preset", "custom");
-              }
-              hfEditing[which] = true;
-            } else {
-              hfEditing[which] = false;
-            }
-            syncHfPreview();
-            if (hfEditing[which]) byId("sp-" + which + "-left")?.focus?.();
-          });
+          byId("sp-" + which + "-preset")?.addEventListener("change", syncHfPreview);
+          byId("sp-" + which + "-edit-btn")?.addEventListener("click", () => openHfEditModal(which));
           for (const side of HF_SIDES) byId("sp-" + which + "-" + side)?.addEventListener("input", syncHfPreview);
         }
       };
+      const bindHfModal = () => {
+        byId("btn-sheet-hf-edit-ok")?.addEventListener("click", applyHfEditModal);
+        for (const side of HF_SIDES) {
+          byId("sp-hf-edit-" + side)?.addEventListener("focus", () => {
+            hfEditActiveSide = side;
+          });
+        }
+        for (const btn of document.querySelectorAll("#sheet-hf-edit-dialog [data-hf-token]")) {
+          btn.addEventListener("click", () => insertHfToken(btn.dataset.hfToken || ""));
+        }
+      };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazy?.onHydrate) lazy.onHydrate("sheet-page-dialog", bindDialog, document);
-      else bindDialog();
+      if (lazy?.onHydrate) {
+        lazy.onHydrate("sheet-page-dialog", bindDialog, document);
+        lazy.onHydrate("sheet-hf-edit-dialog", bindHfModal, document);
+      } else {
+        bindDialog();
+        bindHfModal();
+      }
     }
 
     // The layout ribbon's fit-width / fit-height combos and scale box set the same page.scale field as the

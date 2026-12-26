@@ -206,7 +206,7 @@ test("페이지 설정 has the four reference tabs and the header/footer pane co
   assert.equal(page.querySelector("#sp-pane-paper").hidden, true);
   assert.deepEqual(
     [...page.querySelectorAll("#sp-pane-headerfooter .sheet-hf-switches .dialog-checkbox")].map((l) => l.textContent.trim()),
-    ["첫 페이지를 다르게 지정", "짝수와 홀수 페이지를 다르게 지정"],
+    ["짝수와 홀수 페이지를 다르게 지정", "첫 페이지를 다르게 지정"],
   );
   assert.equal(page.querySelector("#sp-header-edit-btn").textContent, "머리글 편집…");
   assert.equal(page.querySelector("#sp-footer-edit-btn").textContent, "바닥글 편집…");
@@ -219,18 +219,15 @@ test("페이지 설정 has the four reference tabs and the header/footer pane co
   const headerText = (side) => page.querySelector(`#sp-header-preview-text [data-hf-side="${side}"]`).textContent;
   assert.equal(headerText("center"), "1");
   page.querySelector("#sp-header-edit-btn").click();
-  assert.equal(page.querySelector("#sp-header-edit").hidden, false);
+  const hfModal = t.document.getElementById("sheet-hf-edit-dialog");
+  assert.equal(hfModal.open, true);
+  assert.equal(t.document.getElementById("sheet-hf-edit-title").textContent, "머리글");
+  for (const [side, value] of [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]) {
+    t.document.getElementById("sp-hf-edit-" + side).value = value;
+  }
+  t.document.getElementById("btn-sheet-hf-edit-ok").click();
+  assert.equal(hfModal.open, false);
   assert.equal(t.field("header-preset").value, "custom");
-  const input = (id, value) => {
-    const el = t.field("header-" + id);
-    el.value = value;
-    el.dispatchEvent({ type: "input", target: el, bubbles: true });
-  };
-  input("left", "왼쪽");
-  input("center", "가운데");
-  input("right", "오른쪽");
-  page.querySelector("#sp-header-edit-btn").click();
-  assert.equal(page.querySelector("#sp-header-edit").hidden, true);
   assert.deepEqual([headerText("left"), headerText("center"), headerText("right")], ["왼쪽", "가운데", "오른쪽"]);
   page.close();
 });

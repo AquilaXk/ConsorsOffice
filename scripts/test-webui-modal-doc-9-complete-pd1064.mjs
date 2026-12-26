@@ -79,11 +79,11 @@ test("PD-1064 page setup width and reference labels match the settled measuremen
   for (const old of ["가로중심:", "세로중심:", "번짐정도:", "번짐중심:"]) {
     assert.equal(INDEX.includes(old), false, `old label ${old} is gone`);
   }
-  assert.match(SHELL, /\.hwp-gradient-fields \{[^}]*grid-template-columns:\s*max-content var\(--control-unit-width\) max-content var\(--control-unit-width\)/);
-  assert.match(SHELL, /\.hwp-gradient-fields \.dialog-input \{[^}]*width:\s*var\(--control-unit-width\)/);
-  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper\.eo-stepper\s*\{[^}]*width:\s*var\(--control-unit-width\)/);
-  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper > \.eo-stepper-buttons::after \{\s*content:\s*none;/);
-  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper-button \.eo-chevron \{[^}]*inline-size:\s*var\(--modal-doc-stepper-glyph-width\)/);
+  assert.match(SHELL, /\.hwp-gradient-fields \{[^}]*grid-template-columns:\s*max-content var\(--control-width-sm\) max-content var\(--control-width-sm\)/);
+  assert.match(SHELL, /\.hwp-gradient-fields \.dialog-input \{[^}]*width:\s*var\(--control-width-sm\)/);
+  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper\.eo-stepper,[^{]*\{[^}]*width:\s*var\(--control-width-sm\)/);
+  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper > \.eo-stepper-buttons::after,[^{]*\{\s*content:\s*none;/);
+  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper-button \.eo-chevron,[^{]*\{[^}]*inline-size:\s*var\(--modal-doc-stepper-glyph-width\)/);
 });
 
 test("PD-1064 rhwp source keeps section vertical writing and general grid layout unimplemented", () => {

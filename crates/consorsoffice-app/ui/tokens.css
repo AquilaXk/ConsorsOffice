@@ -605,7 +605,7 @@
   --control-inset-sm: 10px;
   --control-inset-md: 12px;
   --control-inset-lg: 16px;
-  --dialog-label-col-width: 125px;
+  --dialog-label-col-width: 125px; /* PD-1074: HWP 셀 테두리/배경 대화상자 공통 라벨 열 토큰 */
   --control-border-width: 1px;
   --control-radius: 2px;
   --button-padding-x: 12px;
@@ -926,7 +926,6 @@
   --border-sheet-icon-width: 82px;
   --border-sheet-icon-height: 18px;
   --border-pattern-icon-size: 20px;
-  --border-hwp-color-width: 131px;
   --border-hwp-pattern-icon-width: 66px;
   --border-hwp-pattern-icon-height: 18px;
   --border-hwp-shade-row-gap: 6px;

@@ -273,8 +273,8 @@
         if (value > 0) editor.style.setProperty(name, value + "px");
         else editor.style.removeProperty(name);
       };
-      set("--eo-grid-line-pitch", linePitch);
-      set("--eo-grid-char-pitch", charPitch);
+      set("--doc-grid-line-pitch", linePitch);
+      set("--doc-grid-char-pitch", charPitch);
     }
 
     // ---- paper layer ------------------------------------------------------------------------

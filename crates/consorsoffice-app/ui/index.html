@@ -4205,7 +4205,7 @@
       <div class="dialog-wrap doc-tabset-wrap">
         <div class="dialog-title"><span id="doc-tab-title">탭</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <label class="dialog-label" for="doc-tab-pos">탭 위치:</label>
-        <input id="doc-tab-pos" class="dialog-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-accesskey="t" />
+        <input id="doc-tab-pos" class="dialog-input" type="number" min="0" max="558" step="0.1" data-accesskey="t" />
         <label class="dialog-label" for="doc-tab-default">기본 탭:</label>
         <input id="doc-tab-default" class="dialog-input" type="number" readonly data-accesskey="f" />
         <label class="dialog-label visually-hidden" for="doc-tab-list">탭 정지 목록</label>
@@ -5511,8 +5511,8 @@
           <div class="dialog-section" data-ps-pane="grid" hidden>
             <div id="doc-ps-grid-title" class="dialog-section-title doc-ps-doc-only" hidden>텍스트 방향</div>
             <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-grid-direction" aria-hidden="true" hidden></span>
-            <label id="doc-ps-grid-direction-label" class="dialog-label doc-ps-doc-only" hidden>방향:</label>
-            <div id="doc-ps-grid-direction-radios" class="doc-ps-radio-group doc-ps-doc-only" hidden>
+            <span id="doc-ps-grid-direction-label" class="dialog-label doc-ps-doc-only" hidden>방향:</span>
+            <div id="doc-ps-grid-direction-radios" class="doc-ps-radio-group doc-ps-doc-only" role="radiogroup" aria-labelledby="doc-ps-grid-direction-label" hidden>
               <label class="dialog-checkbox doc-ps-radio"><input type="radio" name="doc-ps-text-direction" value="horizontal" />가로(Z)</label>
               <label class="dialog-checkbox doc-ps-radio"><input type="radio" name="doc-ps-text-direction" value="vertical" />세로(V)</label>
             </div>
@@ -7676,7 +7676,7 @@
             </div>
             <div class="hwp-shade-gradient">
               <button type="button" class="doc-hwp-section-title" data-hwp-bg-type="gradient" aria-pressed="false">그라데이션</button>
-              <div class="hwp-shade-row"><label class="dialog-label" for="doc-hwp-grad-start">시작 색:</label><div id="doc-hwp-grad-start-host" class="sb-color-host dialog-color-host doc-border-color-host hwp-small-color"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="시작 색" aria-label="시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-hwp-grad-start" type="color" value="#ffffff" aria-label="시작 색" /></div><label class="dialog-label" for="doc-hwp-grad-end">끝 색:</label><div id="doc-hwp-grad-end-host" class="sb-color-host dialog-color-host doc-border-color-host hwp-small-color"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="끝 색" aria-label="끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-hwp-grad-end" type="color" value="#ffffff" aria-label="끝 색" /></div></div>
+              <div class="hwp-shade-row"><label class="dialog-label" for="doc-hwp-grad-start">시작 색:</label><div id="doc-hwp-grad-start-host" class="sb-color-host dialog-color-host doc-border-color-host hwp-small-color"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="시작 색" aria-label="시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-hwp-grad-start" type="color" value="#ffffff" aria-label="시작 색" /><div id="doc-hwp-grad-start-palette" class="sb-hl-palette" hidden></div></div><label class="dialog-label" for="doc-hwp-grad-end">끝 색:</label><div id="doc-hwp-grad-end-host" class="sb-color-host dialog-color-host doc-border-color-host hwp-small-color"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="끝 색" aria-label="끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-hwp-grad-end" type="color" value="#ffffff" aria-label="끝 색" /><div id="doc-hwp-grad-end-palette" class="sb-hl-palette" hidden></div></div></div>
               <div class="hwp-gradient-area">
                 <div class="hwp-gradient-presets" role="group" aria-label="그라데이션 유형">
                   <button type="button" class="doc-preset-choice hwp-grad-choice" data-grad-preset="1" aria-pressed="true" aria-label="그라데이션 1"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="5" y="5" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 25L25 5" stroke="currentColor" stroke-width="2.5"/></svg></button>

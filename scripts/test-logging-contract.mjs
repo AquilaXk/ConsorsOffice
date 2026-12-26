@@ -417,8 +417,10 @@ test("logging contract: Rust production call sites stay stderr-only except CLI o
 });
 
 test("logging contract: JS, HWP editor, and Quick Look log inventories stay bounded", () => {
+  // The generated HWP editor bundle is ignored build output from the upstream overlay; its source
+  // console inventory is checked below through apps/hwp-studio/src.
   const uiFiles = walk("crates/consorsoffice-app/ui", (_rel, name) => /\.(?:js|html)$/.test(name)).filter(
-    (rel) => !rel.includes("/vendor/"),
+    (rel) => !rel.includes("/vendor/") && !rel.startsWith("crates/consorsoffice-app/ui/hwp-studio/"),
   );
   const uiConsole = [];
   for (const rel of uiFiles) {

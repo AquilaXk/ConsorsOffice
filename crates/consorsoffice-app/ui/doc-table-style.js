@@ -954,6 +954,27 @@
           });
         }
       }
+      for (const id of ["doc-hwp-grad-start", "doc-hwp-grad-end"]) {
+        const input = $(id);
+        if (!input) continue;
+        const hostId = id + "-host";
+        const onGrad = (ev) => {
+          const rgb = normalizeHex6(ev?.target?.value ?? input.value);
+          if (rgb) paintSwatch(hostId, rgb);
+          if (hwpBgType === "gradient") hwpFillTouched = true;
+        };
+        input.addEventListener("input", onGrad);
+        input.addEventListener("change", onGrad);
+        const el = $(hostId);
+        if (picker && el) {
+          picker.setupColorPicker(el, (picked) => {
+            const rgb = normalizeHex6(picked);
+            if (!rgb) return;
+            paintSwatch(hostId, rgb);
+            if (hwpBgType === "gradient") hwpFillTouched = true;
+          });
+        }
+      }
       $("btn-doc-cell-border-ok")?.addEventListener("click", confirmBorderBgDialog);
       $("doc-cell-border-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $("doc-cell-border-dialog").close?.()));
       for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-grad-preset]")) {
@@ -968,9 +989,6 @@
           for (const other of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-bg-type]")) other.setAttribute("aria-pressed", String(other === btn));
           hwpFillTouched = true;
         });
-      }
-      for (const id of ["doc-hwp-grad-start", "doc-hwp-grad-end"]) {
-        $(id)?.addEventListener("change", () => { if (hwpBgType === "gradient") hwpFillTouched = true; });
       }
       $("doc-hwp-pic-file")?.addEventListener("click", () => $("doc-hwp-pic-file-input")?.click?.());
       $("doc-hwp-pic-file-input")?.addEventListener("change", (ev) => {

@@ -4526,8 +4526,8 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .hwp-pattern-style { width: 132px; }
 .hwp-gradient-area { display: flex; gap: var(--space-5); align-items: flex-start; }
 .hwp-gradient-presets { display: grid; grid-template-columns: repeat(2, var(--border-preset-size)); gap: var(--space-1); }
-.hwp-gradient-fields { display: grid; grid-template-columns: max-content 60px max-content 60px; gap: var(--space-2) var(--space-3); align-items: center; }
-.hwp-gradient-fields .dialog-label { text-align: left; min-width: max-content; }
+.hwp-gradient-fields { display: grid; grid-template-columns: max-content 60px max-content 60px; gap: var(--space-2) var(--label-control-gap); align-items: center; }
+.hwp-gradient-fields .dialog-label { text-align: right; min-width: max-content; }
 .hwp-gradient-fields .dialog-input { width: var(--control-width-sm); }
 .hwp-shade-range { flex-direction: row; align-items: center; gap: var(--dialog-gap); }
 .hwp-shade-range .custom-select { width: var(--control-width-md); }
@@ -4796,7 +4796,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-tabs-dialog .dialog-label[for="doc-tab-default"] { left: 176px; top: calc(var(--modal-doc-title-height) + 20px); }
 #doc-tabs-dialog .dialog-label[for="doc-tab-align-select"] { left: 19px; top: calc(var(--modal-doc-title-height) + 179px); }
 #doc-tabs-dialog .dialog-label[for="doc-tab-leader-select"] { left: 176px; top: calc(var(--modal-doc-title-height) + 179px); }
-#doc-tabs-dialog #doc-tab-pos { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 42px); box-sizing: border-box; width: var(--control-width-sm); height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--modal-doc-font-size); text-align: left; font-variant-numeric: tabular-nums; }
+#doc-tabs-dialog .eo-stepper:has(#doc-tab-pos) { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 42px); width: var(--modal-doc-tabs-position-width); height: var(--control-height-sm); font-size: var(--modal-doc-font-size); }
+#doc-tabs-dialog #doc-tab-pos { box-sizing: border-box; padding: 0 var(--control-padding-x); text-align: left; font-variant-numeric: tabular-nums; }
 #doc-tabs-dialog .eo-stepper:has(#doc-tab-default) { position: absolute; left: 178px; top: calc(var(--modal-doc-title-height) + 42px); width: var(--control-width-sm); height: var(--control-height-sm); font-size: var(--modal-doc-font-size); }
 #doc-tabs-dialog #doc-tab-list { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 73px); box-sizing: border-box; width: var(--modal-doc-tabs-list-width); height: var(--modal-doc-tabs-list-height); margin: 0; padding: 0; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--modal-doc-font-size); }
 #doc-tabs-dialog #doc-tab-list option { padding: var(--space-1) var(--space-2); }
@@ -4814,9 +4815,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-tabs-dialog #btn-doc-tab-cancel { left: 187px; }
 #doc-tabs-dialog #btn-doc-tab-ok { left: 262px; }
 
-#doc-tabs-dialog #doc-tab-pos { -webkit-appearance: textfield; appearance: textfield; }
-#doc-tabs-dialog #doc-tab-pos::-webkit-inner-spin-button,
-#doc-tabs-dialog #doc-tab-pos::-webkit-outer-spin-button { display: none; -webkit-appearance: none; margin: 0; }
+#doc-tabs-dialog #doc-tab-pos { box-sizing: border-box; }
 
 /* 모달 전수 매칭 배치 20(PD-607): 양식 컨트롤·번역·편지 병합 대화상자. */
 /* 양식 컨트롤: 종류 탭(확인란·드롭다운 목록·텍스트 입력), 라벨 열·입력 열, 취소→확인. */

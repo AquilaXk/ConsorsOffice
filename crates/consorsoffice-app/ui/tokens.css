@@ -1104,7 +1104,7 @@
   --modal-doc-para-button-width: 50px;
   --modal-doc-tabs-dialog-width: 348px;
   --modal-doc-tabs-dialog-height: 352px;
-  --modal-doc-tabs-position-width: 150px;
+  --modal-doc-tabs-position-width: var(--control-width-sm);
   --modal-doc-tabs-default-width: 157px;
   --modal-doc-tabs-default-input-width: 129px;
   --modal-doc-tabs-default-stepper-width: 20px;

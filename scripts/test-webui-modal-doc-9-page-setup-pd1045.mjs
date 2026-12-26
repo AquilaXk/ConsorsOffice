@@ -104,10 +104,10 @@ test("PD-1045 static contract: spacing, direction rendering, grid lines and shel
   for (const token of ["syncSectionFlow", "eoDocGridLinePitch", "eoDocGridCharSpace"]) {
     assert.ok(WORD_LAYOUT_JS.includes(token), `doc-word-layout has ${token}`);
   }
-  for (const token of ["applyGridMetrics", "gridPitchPx", "--eo-grid-line-pitch", "data-eo-text-direction"]) {
+  for (const token of ["applyGridMetrics", "gridPitchPx", "--doc-grid-line-pitch", "data-eo-text-direction"]) {
     assert.ok(DOC_PAGES_JS.includes(token), `doc-pages has ${token}`);
   }
-  for (const token of ["--eo-grid-line-pitch", "--eo-grid-char-pitch", "eoDocGridLinePitch", "eoDocGridLines"]) {
+  for (const token of ["--doc-grid-line-pitch", "--doc-grid-char-pitch", "eoDocGridLinePitch", "eoDocGridLines"]) {
     assert.ok(DOC_PAGE_PRINT_JS.includes(token), `doc-page-print has ${token}`);
   }
   assert.match(OFFICE_PRINT_JS, /printWebviewWith/);
@@ -117,7 +117,7 @@ test("PD-1045 static contract: spacing, direction rendering, grid lines and shel
   for (const token of ["MAX_GRID_LINE_PITCH", "MAX_GRID_CHAR_SPACE", "linePitch", "charSpace"]) {
     assert.ok(SAVE_META_JS.includes(token), `save payload has ${token}`);
   }
-  for (const token of ["writing-mode: vertical-rl", "text-align: right", "--eo-grid-line-pitch", "--eo-grid-char-pitch", '.eo-print-body[dir="rtl"]', 'data-eo-text-direction="vertical"']) {
+  for (const token of ["writing-mode: vertical-rl", "text-align: right", "--doc-grid-line-pitch", "--doc-grid-char-pitch", '.eo-print-body[dir="rtl"]', 'data-eo-text-direction="vertical"']) {
     assert.ok(CONTENT_CSS.includes(token), `content.css has ${token}`);
   }
   for (const token of [

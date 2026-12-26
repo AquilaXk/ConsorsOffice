@@ -609,32 +609,32 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
    page geometry (doc-pages.js), custom spacing first. A character grid also draws the column lines. */
 #doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"],
 .eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"] {
-  --eo-grid-image: repeating-linear-gradient(
+  --doc-grid-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(var(--eo-grid-line-pitch, 28px) - 1px),
-    rgba(128, 128, 128, 0.35) calc(var(--eo-grid-line-pitch, 28px) - 1px),
-    rgba(128, 128, 128, 0.35) var(--eo-grid-line-pitch, 28px)
+    transparent calc(var(--doc-grid-line-pitch, 28px) - 1px),
+    rgba(128, 128, 128, 0.35) calc(var(--doc-grid-line-pitch, 28px) - 1px),
+    rgba(128, 128, 128, 0.35) var(--doc-grid-line-pitch, 28px)
   );
 }
 #doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
 #doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"],
 .eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
 .eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"] {
-  --eo-grid-image:
+  --doc-grid-image:
     repeating-linear-gradient(
       to bottom,
       transparent 0,
-      transparent calc(var(--eo-grid-line-pitch, 28px) - 1px),
-      rgba(128, 128, 128, 0.35) calc(var(--eo-grid-line-pitch, 28px) - 1px),
-      rgba(128, 128, 128, 0.35) var(--eo-grid-line-pitch, 28px)
+      transparent calc(var(--doc-grid-line-pitch, 28px) - 1px),
+      rgba(128, 128, 128, 0.35) calc(var(--doc-grid-line-pitch, 28px) - 1px),
+      rgba(128, 128, 128, 0.35) var(--doc-grid-line-pitch, 28px)
     ),
     repeating-linear-gradient(
       to right,
       transparent 0,
-      transparent calc(var(--eo-grid-char-pitch, 14px) - 1px),
-      rgba(128, 128, 128, 0.2) calc(var(--eo-grid-char-pitch, 14px) - 1px),
-      rgba(128, 128, 128, 0.2) var(--eo-grid-char-pitch, 14px)
+      transparent calc(var(--doc-grid-char-pitch, 14px) - 1px),
+      rgba(128, 128, 128, 0.2) calc(var(--doc-grid-char-pitch, 14px) - 1px),
+      rgba(128, 128, 128, 0.2) var(--doc-grid-char-pitch, 14px)
     );
 }
 #doc-editor[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"],
@@ -643,7 +643,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="lines"],
 .eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="linesAndChars"],
 .eo-print-body[data-eo-doc-grid-lines="true"][data-eo-doc-grid-kind="snapToChars"] {
-  background-image: var(--eo-grid-image);
+  background-image: var(--doc-grid-image);
   background-repeat: no-repeat;
   background-origin: content-box;
   background-clip: content-box;
@@ -658,7 +658,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   right: var(--pg-pad-r, var(--pg-def-x, 96px));
   top: var(--pg-pad-t, var(--pg-def-t, 113.4px));
   bottom: var(--pg-pad-b, var(--pg-def-b, 96px));
-  background-image: var(--eo-grid-image);
+  background-image: var(--doc-grid-image);
   pointer-events: none;
 }
 

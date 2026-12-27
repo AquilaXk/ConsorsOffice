@@ -73,7 +73,10 @@ fn xlsx_writes_and_reads_the_default_row_height_with_the_custom_flag() {
     let custom = with_default(height("30", true));
     let bytes = xlsx(&custom);
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains(r#"defaultRowHeight="30""#), "{sheet}");
+    assert!(
+        sheet.contains(r#"<sheetFormatPr defaultRowHeight="30" customHeight="1"/>"#),
+        "{sheet}"
+    );
     let back = read_xlsx(&bytes);
     assert_eq!(back.default_row_height, custom.default_row_height);
     assert_eq!(back.row_heights, custom.row_heights);
@@ -82,13 +85,17 @@ fn xlsx_writes_and_reads_the_default_row_height_with_the_custom_flag() {
         back.default_row_height
     );
 
+    // A default that follows the font keeps its value and stays without `customHeight`.
     let auto = with_default(height("14.4", false));
     let bytes = xlsx(&auto);
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains(r#"defaultRowHeight="14.4""#), "{sheet}");
+    assert!(
+        sheet.contains(r#"<sheetFormatPr defaultRowHeight="14.4"/>"#),
+        "{sheet}"
+    );
     assert_eq!(
-        read_xlsx(&bytes).default_row_height.map(|h| h.centipt),
-        Some(1440)
+        read_xlsx(&bytes).default_row_height,
+        auto.default_row_height
     );
 }
 
@@ -98,7 +105,9 @@ fn xlsx_keeps_the_default_beside_the_group_levels() {
     styling.outline.rows.push((1, 2, 2));
     let sheet = part(&xlsx(&styling), "xl/worksheets/sheet1.xml");
     assert!(
-        sheet.contains(r#"defaultRowHeight="18""#) && sheet.contains(r#"outlineLevel="2""#),
+        sheet.contains(
+            r#"<sheetFormatPr defaultRowHeight="18" customHeight="1" outlineLevelRow="2"/>"#
+        ),
         "{sheet}"
     );
 }
@@ -107,7 +116,8 @@ fn xlsx_keeps_the_default_beside_the_group_levels() {
 fn a_sheet_without_a_default_writes_the_standard_format_element() {
     let sheet = part(&xlsx(&SheetStyling::default()), "xl/worksheets/sheet1.xml");
     assert!(
-        sheet.contains("<sheetFormatPr") && sheet.contains(r#"defaultRowHeight="15""#),
+        sheet.contains(r#"<sheetFormatPr defaultRowHeight="16.5"/>"#)
+            && !sheet.contains("customHeight"),
         "{sheet}"
     );
     assert!(read_xlsx(&xlsx(&SheetStyling::default()))
@@ -119,10 +129,6 @@ fn a_sheet_without_a_default_writes_the_standard_format_element() {
 fn xlsx_defaults_that_are_not_finite_points_up_to_409_are_left_out() {
     let bytes = xlsx(&SheetStyling::default());
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
-    let stripped = sheet.replace(
-        r#"<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"#,
-        "",
-    );
     let long = "1".repeat(4096);
     let hostile: Vec<String> = [
         "NaN",
@@ -139,7 +145,7 @@ fn xlsx_defaults_that_are_not_finite_points_up_to_409_are_left_out() {
     .map(|ht| format!(r#"<sheetFormatPr defaultRowHeight="{ht}" customHeight="1"/>"#))
     .collect();
     for element in hostile {
-        let xml = stripped.replace("<sheetData>", &format!("{element}<sheetData>"));
+        let xml = sheet.replace("<sheetData>", &format!("{element}<sheetData>"));
         let back = read_xlsx(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &xml));
         assert!(
             back.default_row_height.is_none(),
@@ -147,12 +153,21 @@ fn xlsx_defaults_that_are_not_finite_points_up_to_409_are_left_out() {
             &element[..element.len().min(80)]
         );
     }
-    let xml = stripped.replace(
-        "<sheetData>",
-        r#"<sheetFormatPr defaultRowHeight="409" customHeight="true"/><sheetData>"#,
-    );
-    let back = read_xlsx(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &xml));
-    assert_eq!(back.default_row_height.map(|h| h.centipt), Some(40_900));
+    // The boundary values and a `customHeight` that is not a flag.
+    for (element, want) in [
+        (
+            r#"<sheetFormatPr defaultRowHeight="409" customHeight="true"/>"#,
+            Some(height("409", true)),
+        ),
+        (
+            r#"<sheetFormatPr defaultRowHeight="0.01" customHeight="yes"/>"#,
+            Some(height("0.01", false)),
+        ),
+    ] {
+        let xml = sheet.replace("<sheetData>", &format!("{element}<sheetData>"));
+        let back = read_xlsx(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &xml));
+        assert_eq!(back.default_row_height, want, "{element}");
+    }
 }
 
 #[test]
@@ -176,18 +191,33 @@ fn a_default_over_the_bounds_is_refused_on_write() {
 
 #[test]
 fn ods_writes_the_default_on_every_row_and_the_band_that_ends_the_table() {
+    // A default that follows the font is not written (PD-300, `sheet_ods_row_heights_pd300.rs`).
     for default in [height("30", true), height("14.4", true)] {
         let styling = with_default(default);
         let bytes = ods(&styling);
         let content = part(&bytes, "content.xml");
-        assert!(content.contains("table:name=\"Data\""), "{content}");
+        // The default row style is on the band that runs to the last row, and on the rows between the used ones.
+        let band = format!(r#"table:number-rows-repeated="{}""#, ODS_ROWS - 3);
+        assert!(content.contains(&band), "{content}");
+        assert!(
+            content.contains(&format!(
+                r#"style:row-height="{}pt" style:use-optimal-row-height="{}""#,
+                default.points_text(),
+                !default.custom
+            )),
+            "{content}"
+        );
         let back = read_ods(&bytes);
-        assert!(back.row_heights.len() <= consorsoffice_formats::MAX_ROW_HEIGHTS);
+        assert_eq!(back.default_row_height, Some(default));
+        // The row of its own height stays; the rows that carry the default are not heights of their own.
+        assert_eq!(back.row_heights, styling.row_heights);
+        assert_eq!(read_ods(&ods(&back)).default_row_height, Some(default));
     }
 }
 
 #[test]
 fn ods_ignores_a_band_that_is_not_a_usable_default() {
+    // One row with a height, so the file has automatic styles to add to.
     let own = SheetStyling {
         row_heights: [(0, height("20", true))].into(),
         ..SheetStyling::default()
@@ -222,6 +252,7 @@ fn ods_ignores_a_band_that_is_not_a_usable_default() {
             .replacen("</table:table>", &format!("{band}</table:table>"), 1);
         read_ods(&replace_part(&bytes, "content.xml", &xml))
     };
+    // The file has one row; a band from the second row to the last row is the default look when its style has a usable height.
     let to_end = |name: &str| {
         format!(
             r#"<table:table-row table:style-name="{name}" table:number-rows-repeated="{}"/>"#,
@@ -231,16 +262,28 @@ fn ods_ignores_a_band_that_is_not_a_usable_default() {
     for name in ["nan", "huge", "neg", "long", "none", "missing"] {
         assert!(with(&to_end(name)).default_row_height.is_none(), "{name}");
     }
+    assert_eq!(
+        with(&to_end("ok")).default_row_height,
+        Some(height("28.35", true))
+    );
+    // A band that stops short of the last row, one that runs past it and one with a count that is not a number are
+    // not the default.
     for band in [
         format!(
             r#"<table:table-row table:style-name="ok" table:number-rows-repeated="{}"/>"#,
             ODS_ROWS - 2
         ),
+        format!(
+            r#"<table:table-row table:style-name="ok" table:number-rows-repeated="{}"/>"#,
+            ODS_ROWS
+        ),
         r#"<table:table-row table:style-name="ok" table:number-rows-repeated="99999999999999999999"/>"#
             .to_string(),
+        r#"<table:table-row table:style-name="ok" table:number-rows-repeated="1025"/>"#.to_string(),
     ] {
         let back = with(&band);
         assert!(back.default_row_height.is_none(), "{band}");
-        assert!(back.row_heights.len() <= consorsoffice_formats::MAX_ROW_HEIGHTS);
+        // Only the file's own row, and the one row a count that is not a number leaves.
+        assert!(back.row_heights.len() <= 2, "{band}");
     }
 }

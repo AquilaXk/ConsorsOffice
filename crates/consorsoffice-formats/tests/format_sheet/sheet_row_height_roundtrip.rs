@@ -64,18 +64,17 @@ fn xlsx_row_heights_round_trip_with_the_custom_flag() {
     let bytes = xlsx(&sample());
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
     assert!(
-        sheet.contains(r#"<row r="1" ht="30" customHeight="1""#),
+        sheet.contains(r#"<row r="1" ht="30" customHeight="1">"#),
         "{sheet}"
     );
     assert!(
-        sheet.contains(r#"<row r="3" ht="14.4" customHeight="1""#),
+        sheet.contains(r#"<row r="3" ht="14.4" customHeight="1">"#),
         "{sheet}"
     );
-    assert!(sheet.contains(r#"<row r="8" ht="21.75""#), "{sheet}");
+    // A height that follows the content is written without `customHeight`, in a row that has no cell.
+    assert!(sheet.contains(r#"<row r="8" ht="21.75">"#), "{sheet}");
     let back = read_xlsx(&bytes);
-    for (&r, &h) in &sample().row_heights {
-        assert_eq!(back.row_heights.get(&r).map(|x| x.centipt), Some(h.centipt));
-    }
+    assert_eq!(back.row_heights, sample().row_heights);
     assert_eq!(read_xlsx(&xlsx(&back)).row_heights, back.row_heights);
 }
 
@@ -85,7 +84,7 @@ fn a_sheet_without_heights_writes_no_height_attribute() {
     assert!(
         !sheet.contains(" ht=")
             && !sheet.contains("customHeight")
-            && sheet.contains(r#"defaultRowHeight="15""#),
+            && sheet.contains(r#"<sheetFormatPr defaultRowHeight="16.5"/>"#),
         "{sheet}"
     );
 }
@@ -121,8 +120,10 @@ fn xlsx_stops_at_the_height_cap_without_failing_the_file() {
         .map(|r| format!(r#"<row r="{r}" ht="20" customHeight="1"/>"#))
         .collect();
     let flood = sheet.replace("</sheetData>", &format!("{rows}</sheetData>"));
+    let start = std::time::Instant::now();
     let back = read_xlsx(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &flood));
     assert_eq!(back.row_heights.len(), MAX_ROW_HEIGHTS);
+    assert!(start.elapsed().as_secs() < 10);
 }
 
 #[test]
@@ -173,9 +174,22 @@ fn read_ods(bytes: &[u8]) -> SheetStyling {
 fn ods_row_heights_round_trip_for_the_rows_a_user_set() {
     let bytes = ods(&sample());
     let content = part(&bytes, "content.xml");
-    assert!(content.contains("table:name=\"Data\""), "{content}");
+    assert!(
+        content.contains(r#"style:row-height="30pt" style:use-optimal-row-height="false""#),
+        "{content}"
+    );
+    assert!(
+        content.contains(r#"style:row-height="21.75pt" style:use-optimal-row-height="true""#),
+        "{content}"
+    );
     let back = read_ods(&bytes);
-    assert!(back.row_heights.len() <= MAX_ROW_HEIGHTS);
+    // The row that follows its content has no height of its own in ODS: the program that reads it measures the row.
+    let custom: Vec<_> = sample()
+        .row_heights
+        .into_iter()
+        .filter(|(_, h)| h.custom)
+        .collect();
+    assert_eq!(back.row_heights, custom.into_iter().collect());
 }
 
 #[test]
@@ -202,6 +216,10 @@ fn ods_ignores_bad_lengths_and_repeated_bands() {
         )
         .replacen("</table:table>", &format!("{rows}</table:table>"), 1);
     let back = read_ods(&replace_part(&bytes, "content.xml", &hostile));
-    assert!(back.row_heights.len() <= MAX_ROW_HEIGHTS);
-    assert!(back.row_heights.values().all(|h| h.centipt <= 40_900));
+    // The sample's own rows (0, 2, 4), the one good row after the three bad ones (11) and the two-row band at the
+    // end (1,048,012 and 1,048,013). The band of 1,048,000 rows is a default look, not a height, so it is left out.
+    let rows: Vec<u32> = back.row_heights.keys().copied().collect();
+    assert_eq!(rows, vec![0, 2, 4, 11, 1_048_012, 1_048_013]);
+    assert!(back.row_heights.values().all(|h| h.custom));
+    assert_eq!(back.row_heights[&11].centipt, 2_835);
 }

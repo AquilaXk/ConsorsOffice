@@ -3,7 +3,8 @@
 //! 15 an IEEE double keeps), while real numbers stay numbers.
 
 use consorsoffice_formats::{
-    LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OoxmlCodec, ZipArchiveCodec, ZipSecurityPolicy,
+    LegacyOle2Codec, LegacyXlsPayload, OdfCodec, Ole2ContainerCodec, OoxmlCodec, ZipArchiveCodec,
+    ZipSecurityPolicy,
 };
 
 const CASES: [(&str, bool); 14] = [
@@ -46,7 +47,7 @@ fn xlsx_numbers_are_numeric_cells_and_numeric_looking_text_is_a_shared_string() 
         let r = row + 1;
         if *numeric {
             assert!(
-                sheet.contains(&format!("<c r=\"A{r}\"><v>")),
+                sheet.contains(&format!("<c r=\"A{r}\" t=\"n\"><v>{text}</v></c>")),
                 "{text}: {sheet}"
             );
         } else {
@@ -54,18 +55,14 @@ fn xlsx_numbers_are_numeric_cells_and_numeric_looking_text_is_a_shared_string() 
                 sheet.contains(&format!("<c r=\"A{r}\" t=\"s\"><v>")),
                 "{text}: {sheet}"
             );
-            assert!(shared.contains(&format!(">{text}</t>")), "{text}: {shared}");
+            assert!(
+                shared.contains(&format!("<t>{text}</t>")),
+                "{text}: {shared}"
+            );
         }
     }
     let back = OoxmlCodec::unpack_xlsx_multi(&bytes).unwrap();
-    for (row, (text, numeric)) in CASES.iter().enumerate() {
-        let got = &back[0].1[row].2;
-        if *numeric {
-            assert_eq!(got.parse::<f64>().unwrap(), text.parse::<f64>().unwrap());
-        } else {
-            assert_eq!(got, text);
-        }
-    }
+    assert_eq!(back[0].1, cells());
 }
 
 #[test]
@@ -74,20 +71,13 @@ fn ods_numbers_are_float_cells_and_numeric_looking_text_is_a_string_cell() {
         .unwrap();
     let content = part(&bytes, "content.xml");
     for (text, numeric) in CASES {
-        if !numeric {
-            let string = format!("office:value-type=\"string\"><text:p>{text}</text:p>");
-            assert!(content.contains(&string), "{text}: {content}");
-        }
+        let float = format!("office:value-type=\"float\" office:value=\"{text}\"");
+        let string = format!("office:value-type=\"string\"><text:p>{text}</text:p>");
+        assert_eq!(content.contains(&float), numeric, "{text}: {content}");
+        assert_eq!(content.contains(&string), !numeric, "{text}: {content}");
     }
     let back = OdfCodec::unpack_ods_multi(&bytes).unwrap();
-    for (row, (text, numeric)) in CASES.iter().enumerate() {
-        let got = &back[0].1[row].2;
-        if *numeric {
-            assert_eq!(got.parse::<f64>().unwrap(), text.parse::<f64>().unwrap());
-        } else {
-            assert_eq!(got, text);
-        }
-    }
+    assert_eq!(back[0].1, cells());
 }
 
 #[test]
@@ -97,6 +87,24 @@ fn xls_numbers_are_number_records_and_numeric_looking_text_is_a_label() {
         cells: cells(),
     })
     .unwrap();
+    let data = Ole2ContainerCodec::unpack(&xls)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.name == "Workbook")
+        .unwrap()
+        .data;
+    let (mut numbers, mut labels) = (0, 0);
+    let mut at = 0;
+    while at + 4 <= data.len() {
+        match u16::from_le_bytes([data[at], data[at + 1]]) {
+            0x0203 => numbers += 1,
+            0x00FD => labels += 1,
+            _ => {}
+        }
+        at += 4 + usize::from(u16::from_le_bytes([data[at + 2], data[at + 3]]));
+    }
+    assert_eq!(numbers, CASES.iter().filter(|(_, n)| *n).count());
+    assert_eq!(labels, CASES.iter().filter(|(_, n)| !*n).count());
     let back = LegacyOle2Codec::unpack_xls(&xls).unwrap();
     for (row, (text, numeric)) in CASES.iter().enumerate() {
         let cell = back.cells.iter().find(|c| c.0 == row as u32).unwrap();
@@ -203,12 +211,11 @@ fn explicit_cell_kinds_round_trip_across_xlsx_ods_and_xls_and_stay_sparse() {
     .unwrap();
     let ods_xml = part(&ods, "content.xml");
     assert!(
-        ods_xml.contains("office:value-type=\"boolean\""),
+        ods_xml.contains("office:value-type=\"boolean\" office:boolean-value=\"true\""),
         "{ods_xml}"
     );
     assert!(
-        ods_xml.contains("calcext:value-type=\"error\"")
-            && ods_xml.contains("<text:p>#DIV/0!</text:p>"),
+        ods_xml.contains("calcext:value-type=\"error\"><text:p>#DIV/0!</text:p>"),
         "{ods_xml}"
     );
     let (ods_sheets, ods_stylings) = OdfCodec::unpack_ods_with_styling(&ods).unwrap();
@@ -228,7 +235,7 @@ fn explicit_cell_kinds_round_trip_across_xlsx_ods_and_xls_and_stay_sparse() {
         CellValueKind::Error
     );
 
-    // 3. BIFF8 XLS round-trip
+    // 3. BIFF8 XLS round-trip (including MS-XLS §2.4.24 BoolErr byte order)
     let xls = LegacyOle2Codec::pack_xls_multi_values_styled(
         &[LegacyXlsPayload {
             sheet_name: "S".to_string(),
@@ -238,8 +245,30 @@ fn explicit_cell_kinds_round_trip_across_xlsx_ods_and_xls_and_stay_sparse() {
         std::slice::from_ref(&styling),
     )
     .unwrap();
-    let (xls_sheets, _) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
-    assert_eq!(xls_sheets[0].1.len(), raw_cells.len());
+    let (xls_sheets, xls_stylings) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
+    assert_eq!(xls_sheets[0].1, raw_cells);
+    for r in 0..4u32 {
+        assert_eq!(
+            xls_stylings[0].1.cell_kind(r, 0, &raw_cells[r as usize].2),
+            CellValueKind::Text
+        );
+    }
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(4, 0, "TRUE"),
+        CellValueKind::Boolean
+    );
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(5, 0, "FALSE"),
+        CellValueKind::Boolean
+    );
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(6, 0, "#DIV/0!"),
+        CellValueKind::Error
+    );
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(7, 0, "#N/A"),
+        CellValueKind::Error
+    );
 
     // 4. `MAX_STYLED_CELLS` cap on `cell_types`
     let mut capped = SheetStyling::default();
@@ -277,12 +306,28 @@ fn modern_blocked_and_connect_errors_roundtrip_across_xlsx_ods_xls_and_xlfn_form
     )
     .unwrap();
     let sheet_xml = part(&xlsx, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet_xml.contains("<c r=\"A1\" t=\"e\"><v>#CONNECT!</v></c>"),
+        "{sheet_xml}"
+    );
+    assert!(
+        sheet_xml.contains("<c r=\"A2\" t=\"e\"><v>#BLOCKED!</v></c>"),
+        "{sheet_xml}"
+    );
     assert!(sheet_xml.contains("<c r=\"A3\" t=\"s\">"), "{sheet_xml}");
-    assert!(sheet_xml.contains("IMAGE("), "{sheet_xml}");
-    assert!(sheet_xml.contains("STOCKHISTORY("), "{sheet_xml}");
+    assert!(sheet_xml.contains("_xlfn.IMAGE("), "{sheet_xml}");
+    assert!(sheet_xml.contains("_xlfn.STOCKHISTORY("), "{sheet_xml}");
 
     let (xlsx_sheets, xlsx_stylings) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx).unwrap();
-    assert_eq!(xlsx_sheets[0].1.len(), raw_cells.len());
+    assert_eq!(xlsx_sheets[0].1, raw_cells);
+    assert_eq!(
+        xlsx_stylings[0].1.cell_kind(0, 0, "#CONNECT!"),
+        CellValueKind::Error
+    );
+    assert_eq!(
+        xlsx_stylings[0].1.cell_kind(1, 0, "#BLOCKED!"),
+        CellValueKind::Error
+    );
     assert_eq!(
         xlsx_stylings[0].1.cell_kind(2, 0, "#BLOCKED!"),
         CellValueKind::Text
@@ -293,8 +338,21 @@ fn modern_blocked_and_connect_errors_roundtrip_across_xlsx_ods_xls_and_xlfn_form
         std::slice::from_ref(&styling),
     )
     .unwrap();
+    let ods_xml = part(&ods, "content.xml");
+    assert!(
+        ods_xml.contains("calcext:value-type=\"error\"><text:p>#CONNECT!</text:p>"),
+        "{ods_xml}"
+    );
+    assert!(
+        ods_xml.contains("calcext:value-type=\"error\"><text:p>#BLOCKED!</text:p>"),
+        "{ods_xml}"
+    );
     let (ods_sheets, ods_stylings) = OdfCodec::unpack_ods_with_styling(&ods).unwrap();
-    assert_eq!(ods_sheets[0].1.len(), 3);
+    assert_eq!(ods_sheets[0].1, raw_cells[..3]);
+    assert_eq!(
+        ods_stylings[0].1.cell_kind(0, 0, "#CONNECT!"),
+        CellValueKind::Error
+    );
     assert_eq!(
         ods_stylings[0].1.cell_kind(2, 0, "#BLOCKED!"),
         CellValueKind::Text
@@ -309,6 +367,20 @@ fn modern_blocked_and_connect_errors_roundtrip_across_xlsx_ods_xls_and_xlfn_form
         std::slice::from_ref(&styling),
     )
     .unwrap();
-    let (xls_sheets, _) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
-    assert_eq!(xls_sheets[0].1.len(), 3);
+    let (xls_sheets, xls_stylings) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
+    assert_eq!(xls_sheets[0].1, raw_cells[..3]);
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(0, 0, "#CONNECT!"),
+        CellValueKind::Error
+    );
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(1, 0, "#BLOCKED!"),
+        CellValueKind::Error
+    );
+    // Modern error literals without MS-XLS §2.5.10 BErr codes travel via LABELSST in BIFF8
+    // (`biff8_xls_reader.rs`) and read back as inferred `Error`, matching `#SPILL!` and `#CALC!`.
+    assert_eq!(
+        xls_stylings[0].1.cell_kind(2, 0, "#BLOCKED!"),
+        CellValueKind::Error
+    );
 }

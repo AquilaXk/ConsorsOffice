@@ -25,7 +25,7 @@ use crate::{
     SheetStyling, SheetTable, VAlign, WorkbookWatchItem, XlsxCachedValue, XlsxFormulaCache,
 };
 
-use super::workbook::raw_to_cell_input;
+use super::workbook::raw_to_cell_input_for_codec;
 use super::{
     consorsoffice_agile_crypto_limits, consorsoffice_ooxml_limits, format_general_number,
     map_crypto_error, map_engine_error, map_ooxml_error, FormulaError, PackedCellCoordinate,
@@ -233,7 +233,7 @@ pub fn build_xlsx6_workbook(
             let addr = coord.to_xlsx6_addr()?;
             written.insert((*r, *c));
             let kind = styling.and_then(|st| st.explicit_cell_kind(*r, *c, raw));
-            let input = raw_to_cell_input(raw, kind);
+            let input = raw_to_cell_input_for_codec(raw, kind);
             let x_style = style_ids.get(&(*r, *c)).copied().unwrap_or_default();
             match input {
                 CellInput::Formula(f) => {
@@ -847,11 +847,15 @@ fn st_has_explicit_letter(ps: &PageSetup) -> bool {
     ps.paper_size == 1 && !ps.fit_to_page && ps.orientation == Xlsx6PageOrientation::Portrait
 }
 
-/// Ensures a freshly encoded ZIP archive (`.xlsx` / `.ods`) satisfies the default 100:1
-/// decompression ratio open policy by repacking via `ZipArchiveCodec::pack_compressed`
-/// (which stores entries whose ratio exceeds 90:1 uncompressed) when needed.
+/// Ensures a freshly encoded ZIP archive (`.xlsx` / `.ods`) satisfies the 90:1 self-save ratio
+/// guard (`MAX_PACKED_RATIO = 90`, strictly below the 100:1 open bomb limit) by repacking via
+/// `ZipArchiveCodec::pack_compressed` when any entry exceeds 90:1.
 pub(crate) fn ensure_openable_zip_ratio(bytes: Vec<u8>) -> Result<Vec<u8>, ConsorsOfficeError> {
-    if crate::ZipArchiveCodec::verify(&bytes, &crate::ZipSecurityPolicy::default()).is_ok() {
+    let strict_self_save = crate::ZipSecurityPolicy {
+        max_compression_ratio: 90.0,
+        ..crate::ZipSecurityPolicy::default()
+    };
+    if crate::ZipArchiveCodec::verify(&bytes, &strict_self_save).is_ok() {
         return Ok(bytes);
     }
     let relaxed = crate::ZipSecurityPolicy {
@@ -875,98 +879,40 @@ pub(crate) fn is_safe_link_on_open(target: &str) -> bool {
     lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
 }
 
-/// Encodes sheets, formula caches, and stylings to standard ECMA-376 `.xlsx` via `xlsx6`.
+/// Encodes sheets, formula caches, and stylings to standard ECMA-376 `.xlsx`.
 pub fn pack_xlsx_via_xlsx6(
     sheets: &[OdsUnpacked],
     caches: &[XlsxFormulaCache],
     stylings: &[SheetStyling],
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let eng = build_xlsx6_workbook(sheets, caches, stylings)?;
-    let mut bytes = eng.to_xlsx_bytes();
-    // If formulas were written without cached values (e.g., timed-out save), mark `fullCalcOnLoad="1"`.
-    let has_uncached_formula = sheets.iter().enumerate().any(|(idx, (_, cells))| {
-        let cache = caches.get(idx);
-        cells.iter().any(|(r, c, raw)| {
-            raw.starts_with('=') && cache.is_none_or(|m| !m.contains_key(&(*r, *c)))
-        })
-    });
-    if has_uncached_formula {
-        let relaxed = crate::ZipSecurityPolicy {
-            max_compression_ratio: 10_000.0,
-            ..crate::ZipSecurityPolicy::default()
-        };
-        if let Ok(entries) = crate::ZipArchiveCodec::unpack(&bytes, &relaxed) {
-            let mut changed = false;
-            let pairs: Vec<(String, Vec<u8>)> = entries
-                .into_iter()
-                .map(|e| {
-                    if e.path == "xl/workbook.xml" {
-                        if let Ok(xml) = String::from_utf8(e.data.clone()) {
-                            if !xml.contains("fullCalcOnLoad=\"1\"") {
-                                let updated = if xml.contains("<calcPr ") {
-                                    xml.replacen("<calcPr ", "<calcPr fullCalcOnLoad=\"1\" ", 1)
-                                } else if xml.contains("</workbook>") {
-                                    xml.replacen(
-                                        "</workbook>",
-                                        "<calcPr fullCalcOnLoad=\"1\"/></workbook>",
-                                        1,
-                                    )
-                                } else {
-                                    xml
-                                };
-                                changed = true;
-                                return (e.path, updated.into_bytes());
-                            }
-                        }
-                    }
-                    (e.path, e.data)
-                })
-                .collect();
-            if changed {
-                if let Ok(repacked) = crate::ZipArchiveCodec::pack_compressed(&pairs) {
-                    bytes = repacked;
-                }
-            }
-        }
-    }
+    let bytes = super::xlsx::codec::pack_xlsx_multi_styled(sheets, caches, stylings)?;
     ensure_openable_zip_ratio(bytes)
 }
 
-/// Decodes `.xlsx` / `.xlsm` / `.xltx` via `xlsx6` enforcing PD-262 limits.
+/// Decodes `.xlsx` / `.xlsm` / `.xltx` enforcing `xlsx6` OPC ZIP limits, PD-262 limits, and
+/// cumulative 256 MiB `DecodeBudget`.
 pub fn unpack_xlsx_via_xlsx6(
     bytes: &[u8],
     with_styling: bool,
 ) -> Result<super::UnpackedWorkbook, ConsorsOfficeError> {
     let limits = consorsoffice_ooxml_limits();
-    let eng = Xlsx6Workbook::from_xlsx_bytes_cached_with_limits(bytes, &limits)
-        .map_err(map_ooxml_error)?;
-    let (sheets, mut stylings) = extract_from_xlsx6_workbook(&eng, with_styling);
-    if with_styling {
-        if let Ok(entries) =
-            crate::ZipArchiveCodec::unpack(bytes, &crate::ZipSecurityPolicy::default())
-        {
-            for (idx, (_, st)) in stylings.iter_mut().enumerate() {
-                let target_path = format!("xl/worksheets/sheet{}.xml", idx + 1);
-                if let Some(entry) = entries.iter().find(|e| e.path == target_path) {
-                    if let Ok(xml) = std::str::from_utf8(&entry.data) {
-                        let unsup = super::codec_rules::scan_unsupported_cf_rules(xml);
-                        if !unsup.is_empty() {
-                            if unsup.iter().any(|u| u == "조건부 서식 timePeriod") {
-                                st.rules.cf.retain(|r| {
-                                    !matches!(
-                                        r.kind,
-                                        crate::CfKind::TimePeriod(crate::TimePeriod::Today)
-                                    ) || xml.contains("timePeriod=\"today\"")
-                                });
-                            }
-                            st.rules.unsupported.extend(unsup);
-                        }
-                    }
-                }
-            }
-        }
+    if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            crate::DocumentFormat::Xlsx,
+        ));
     }
-    Ok((sheets, stylings))
+    crate::ZipArchiveCodec::verify(bytes, &crate::ZipSecurityPolicy::default())?;
+    let parts =
+        xlsx6::ooxml::read_opc_zip_with_limits(bytes, &limits.zip).map_err(map_ooxml_error)?;
+    let entries: Vec<crate::ZipArchiveEntry> = parts
+        .into_iter()
+        .map(|(path, data)| crate::ZipArchiveEntry {
+            path,
+            data,
+            crc32: 0,
+        })
+        .collect();
+    super::xlsx::codec::unpack_xlsx_inner_from_entries(&entries, with_styling)
 }
 
 /// Decodes password-protected OOXML `.xlsx` via `xlsx6` enforcing PD-262 limits (`spinCount <= 1_000_000`).
@@ -1019,239 +965,15 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
         .map_err(map_crypto_error)
 }
 
-const FORMULA_SPELL_MAX_CHARS: usize = 8_192;
-const FORMULA_SPELL_MAX_DEPTH: usize = 64;
-
-/// Qualifies modern spreadsheet functions with ECMA-376 `_xlfn.` / `_xlfn._xlws.` prefixes via
-/// `xlsx6`, converting `@expr` implicit intersection to `_xlfn.SINGLE(expr)` within PD-363 bounds.
+/// Qualifies modern spreadsheet functions with ECMA-376 `_xlfn.` / `_xlws.` / `_xlpm.` / `_xleta.`
+/// prefixes and converts `A1#` → `_xlfn.ANCHORARRAY(A1)` and `@x` → `_xlfn.SINGLE(x)` under PD-363 bounds.
 pub fn to_file_formula(text: &str) -> String {
-    if text.chars().count() > FORMULA_SPELL_MAX_CHARS {
-        return text.to_string();
-    }
-    let Some(with_single) = expand_at_to_single(text, 0) else {
-        return text.to_string();
-    };
-    xlsx6::ooxml::qualify_ooxml_xlfn(&with_single)
-}
-
-fn expand_at_to_single(text: &str, depth: usize) -> Option<String> {
-    if depth > FORMULA_SPELL_MAX_DEPTH {
-        return None;
-    }
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0usize;
-    let mut in_dq = false;
-    let mut in_sq = false;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'"' && !in_sq {
-            in_dq = !in_dq;
-            out.push('"');
-            i += 1;
-            continue;
-        }
-        if b == b'\'' && !in_dq {
-            in_sq = !in_sq;
-            out.push('\'');
-            i += 1;
-            continue;
-        }
-        if !in_dq && !in_sq && b == b'@' {
-            let next_depth = depth + 1;
-            if next_depth > FORMULA_SPELL_MAX_DEPTH {
-                return None;
-            }
-            let rest = &text[i + 1..];
-            if rest.is_empty() {
-                out.push('@');
-                i += 1;
-                continue;
-            }
-            // Count consecutive `@` prefixes cleanly without quadratic rescanning.
-            let mut at_count = 1usize;
-            while i + at_count < bytes.len() && bytes[i + at_count] == b'@' {
-                at_count += 1;
-                if depth + at_count > FORMULA_SPELL_MAX_DEPTH {
-                    return None;
-                }
-            }
-            let arg_start = i + at_count;
-            if arg_start >= bytes.len() {
-                return None;
-            }
-            let arg_end = if bytes[arg_start] == b'(' {
-                let close = find_matching_paren(&text[arg_start + 1..])?;
-                arg_start + 1 + close + 1
-            } else {
-                let mut j = arg_start;
-                while j < bytes.len() {
-                    let c = bytes[j];
-                    if c.is_ascii_alphanumeric()
-                        || matches!(c, b'_' | b'$' | b':' | b'!' | b'.' | b'#')
-                    {
-                        j += 1;
-                    } else if c == b'(' {
-                        let close = find_matching_paren(&text[j + 1..])?;
-                        j = j + 1 + close + 1;
-                    } else {
-                        break;
-                    }
-                }
-                if j == arg_start {
-                    return None;
-                }
-                j
-            };
-            let inner = expand_at_to_single(&text[arg_start..arg_end], depth + at_count)?;
-            for _ in 0..at_count {
-                out.push_str("_xlfn.SINGLE(");
-            }
-            out.push_str(&inner);
-            for _ in 0..at_count {
-                out.push(')');
-            }
-            i = arg_end;
-            continue;
-        }
-        let ch = text[i..].chars().next().unwrap_or('\0');
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    Some(out)
+    super::xlsx::xlsx_formula_text::to_file_formula(text)
 }
 
 /// Strips OOXML file-only formula prefixes (`_xlfn.`, `_xlws.`, `_xlpm.`, `_xleta.`) outside string
 /// literals, converting `_xlfn.ANCHORARRAY(ref)` back to `ref#` and `_xlfn.SINGLE(x)` to `@x`
-/// within PD-363 length (8,192 chars) and nesting (64) caps.
+/// under PD-363 bounds.
 pub fn from_file_formula(text: &str) -> String {
-    if text.chars().count() > FORMULA_SPELL_MAX_CHARS {
-        return text.to_string();
-    }
-    from_file_formula_bounded(text, 0).unwrap_or_else(|| text.to_string())
-}
-
-fn from_file_formula_bounded(text: &str, depth: usize) -> Option<String> {
-    if depth > FORMULA_SPELL_MAX_DEPTH {
-        return None;
-    }
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0usize;
-    let mut in_dq = false;
-    let mut in_sq = false;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'"' && !in_sq {
-            in_dq = !in_dq;
-            out.push('"');
-            i += 1;
-            continue;
-        }
-        if b == b'\'' && !in_dq {
-            in_sq = !in_sq;
-            out.push('\'');
-            i += 1;
-            continue;
-        }
-        if !in_dq && !in_sq {
-            let rest = &text[i..];
-            if let Some(after) = strip_prefix_ci(rest, "_xlfn.ANCHORARRAY(")
-                .or_else(|| strip_prefix_ci(rest, "ANCHORARRAY("))
-            {
-                if let Some(close) = find_matching_paren(after) {
-                    let inner = &after[..close];
-                    if !inner.is_empty() && !inner.contains(',') {
-                        let converted = from_file_formula_bounded(inner, depth + 1)?;
-                        out.push_str(&converted);
-                        out.push('#');
-                        let consumed = (rest.len() - after.len()) + close + 1;
-                        i += consumed;
-                        continue;
-                    }
-                }
-            }
-            if let Some(after) =
-                strip_prefix_ci(rest, "_xlfn.SINGLE(").or_else(|| strip_prefix_ci(rest, "SINGLE("))
-            {
-                if let Some(close) = find_matching_paren(after) {
-                    let inner = &after[..close];
-                    if !inner.is_empty() && !inner.contains(',') {
-                        let converted = from_file_formula_bounded(inner, depth + 1)?;
-                        out.push('@');
-                        if converted.contains('+')
-                            || converted.contains('-')
-                            || converted.contains('*')
-                            || converted.contains('/')
-                        {
-                            out.push('(');
-                            out.push_str(&converted);
-                            out.push(')');
-                        } else {
-                            out.push_str(&converted);
-                        }
-                        let consumed = (rest.len() - after.len()) + close + 1;
-                        i += consumed;
-                        continue;
-                    }
-                }
-            }
-            let mut stripped_any = false;
-            let mut cursor = i;
-            loop {
-                let slice = &text[cursor..];
-                let next_skip = ["_xlfn.", "_xlws.", "_xlpm.", "_xleta."]
-                    .into_iter()
-                    .find_map(|pfx| {
-                        strip_prefix_ci(slice, pfx).and_then(|after| {
-                            after
-                                .chars()
-                                .next()
-                                .filter(|c| c.is_alphanumeric() || *c == '_')
-                                .map(|_| pfx.len())
-                        })
-                    });
-                if let Some(skip) = next_skip {
-                    cursor += skip;
-                    stripped_any = true;
-                } else {
-                    break;
-                }
-            }
-            if stripped_any {
-                i = cursor;
-                continue;
-            }
-        }
-        let ch = text[i..].chars().next().unwrap_or('\0');
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    Some(out)
-}
-
-fn strip_prefix_ci<'a>(s: &'a str, pfx: &str) -> Option<&'a str> {
-    let head = s.get(..pfx.len())?;
-    head.eq_ignore_ascii_case(pfx).then(|| &s[pfx.len()..])
-}
-
-fn find_matching_paren(s: &str) -> Option<usize> {
-    let mut depth = 1usize;
-    let mut in_dq = false;
-    let mut in_sq = false;
-    for (idx, ch) in s.char_indices() {
-        match ch {
-            '"' if !in_sq => in_dq = !in_dq,
-            '\'' if !in_dq => in_sq = !in_sq,
-            '(' if !in_dq && !in_sq => depth += 1,
-            ')' if !in_dq && !in_sq => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(idx);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
+    super::xlsx::xlsx_formula_text::from_file_formula(text)
 }

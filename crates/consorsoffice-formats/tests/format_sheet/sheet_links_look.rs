@@ -61,17 +61,40 @@ fn cell_tag<'a>(sheet: &'a str, at: &str) -> &'a str {
 #[test]
 fn xlsx_writes_the_hyperlink_cell_style_for_every_linked_cell() {
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &styling()).unwrap();
+    let styles = entry(&bytes, "xl/styles.xml").unwrap();
+    assert!(styles.contains("<cellStyleXfs count=\"2\">"), "{styles}");
+    assert!(styles.contains("<cellStyle name=\"Hyperlink\" xfId=\"1\" builtinId=\"8\"/>"));
+    assert!(styles.contains("<u/><sz val=\"11\"/><color rgb=\"FF0563C1\"/>"));
+    // Bold and underline stay on the font of a bold link and the link adds its colour.
+    assert!(styles.contains("<b/><u/><sz val=\"11\"/><color rgb=\"FF0563C1\"/>"));
+
     let sheet = entry(&bytes, "xl/worksheets/sheet1.xml").unwrap();
-    assert!(sheet.contains("<hyperlinks>"), "{sheet}");
+    let xf_of = |at: &str| {
+        let tag = cell_tag(&sheet, at);
+        let s = tag
+            .split("s=\"")
+            .nth(1)
+            .map(|t| t.split('"').next().unwrap());
+        s.map_or(0, |s| s.parse::<usize>().unwrap())
+    };
+    let cell_xfs = &styles[styles.find("<cellXfs").unwrap()..styles.find("</cellXfs>").unwrap()];
+    let xfs: Vec<&str> = cell_xfs.split("<xf ").skip(1).collect();
+    for at in ["A1", "A2", "A5"] {
+        assert!(
+            xfs[xf_of(at)].contains("xfId=\"1\""),
+            "{at}: {}",
+            xfs[xf_of(at)]
+        );
+    }
+    for at in ["A3", "A4"] {
+        assert!(!xfs[xf_of(at)].contains("xfId=\"1\""), "{at}");
+    }
+    // A blank linked cell is written with the look too.
     assert!(
-        sheet.contains("ref=\"A1\"")
-            && sheet.contains("ref=\"A2\"")
-            && sheet.contains("ref=\"A5\"")
+        cell_tag(&sheet, "A5").contains(" s=\""),
+        "{}",
+        cell_tag(&sheet, "A5")
     );
-    let back = &OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap()[0].1;
-    assert_eq!(back.links, styling()[0].links);
-    assert!(back.cells[&(1, 0)].bold);
-    assert!(back.cells[&(3, 0)].underline);
 }
 
 #[test]
@@ -130,14 +153,23 @@ fn a_file_the_spreadsheet_program_made_reads_the_same_way() {
 #[test]
 fn ods_names_the_link_text_styles_in_the_common_styles() {
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets(), &styling()).unwrap();
-    let content = entry(&bytes, "content.xml").unwrap();
+    let styles = entry(&bytes, "styles.xml").unwrap();
     assert!(
-        content.contains("<text:a xlink:href=\"https://example.com/\""),
-        "{content}"
+        styles.contains("style:name=\"Internet_20_link\"")
+            && styles.contains("fo:color=\"#0563c1\"")
     );
+    assert!(
+        styles.find("<office:styles>").unwrap() < styles.find("<office:automatic-styles>").unwrap()
+    );
+    let manifest = entry(&bytes, "META-INF/manifest.xml").unwrap();
+    assert!(manifest.contains("styles.xml"));
+    let content = entry(&bytes, "content.xml").unwrap();
+    assert!(content.contains("text:style-name=\"Internet_20_link\" text:visited-style-name=\"Visited_20_Internet_20_Link\""));
     let (_, back) = OdfCodec::unpack_ods_with_styling(&bytes).unwrap();
-    assert!(back[0].1.links.contains_key(&(0, 0)));
-    assert!(back[0].1.links.contains_key(&(1, 0)));
+    assert_eq!(back[0].1.links, styling()[0].links);
+    let no_links = OdfCodec::pack_ods_multi_styled(&sheets(), &[SheetStyling::default()]).unwrap();
+    let no_link_styles = entry(&no_links, "styles.xml").unwrap();
+    assert!(!no_link_styles.contains("Internet_20_link"));
 }
 
 #[test]
@@ -166,7 +198,9 @@ fn xlsx_with_styles(replace: impl Fn(&str) -> String) -> Vec<u8> {
 
 #[test]
 fn a_hostile_stylesheet_with_many_hyperlink_styles_is_read_in_linear_time() {
-    let (n, m) = (2_000usize, 2_000usize);
+    // Every one of N cell styles is a "Hyperlink" (builtinId 8) and M formats point at a style that is not among
+    // them: a list that is searched for each format would cost N x M.
+    let (n, m) = (200_000usize, 200_000usize);
     let hostile = xlsx_with_styles(|styles| {
         let styles_at = |tag: &str| styles.find(tag).unwrap();
         let mut out = styles[..styles_at("<cellXfs")].to_string();
@@ -185,17 +219,20 @@ fn a_hostile_stylesheet_with_many_hyperlink_styles_is_read_in_linear_time() {
         out.push_str("</cellStyles></styleSheet>");
         out
     });
+    let start = std::time::Instant::now();
     let back = OoxmlCodec::unpack_xlsx_styling(&hostile).unwrap();
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
     assert_eq!(back[0].1.links, styling()[0].links);
 }
 
 #[test]
 fn hyperlink_styles_past_the_bound_are_read_as_ordinary_styles() {
+    // The style the cells use is entry 70,000 of the list: past the bound, so it is not taken for a link look.
     let bytes = xlsx_with_styles(|styles| {
         let cut = styles.find("<cellStyles").unwrap();
         let mut out = styles[..cut].replace("xfId=\"1\"", "xfId=\"70000\"");
-        out.push_str("<cellStyles count=\"2001\">");
-        for i in 0..2_000 {
+        out.push_str("<cellStyles count=\"70001\">");
+        for i in 0..70_000 {
             out.push_str(&format!(
                 "<cellStyle name=\"n{i}\" xfId=\"0\" builtinId=\"0\"/>"
             ));
@@ -204,11 +241,16 @@ fn hyperlink_styles_past_the_bound_are_read_as_ordinary_styles() {
         out
     });
     let back = &OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap()[0].1;
-    assert_eq!(back.links, styling()[0].links);
+    assert!(
+        back.cells[&(0, 0)].underline,
+        "fail-closed: the underline stays"
+    );
 }
 
 #[test]
 fn only_a_cell_with_a_link_loses_the_underline_the_hyperlink_style_gives() {
+    // A cell that has the style and no link (the link was removed elsewhere, or the style was applied by hand) keeps its
+    // underline; saving it again keeps it too.
     let mut st = styling().remove(0);
     st.links.remove(&(0, 0));
     st.cells.insert(
@@ -219,8 +261,38 @@ fn only_a_cell_with_a_link_loses_the_underline_the_hyperlink_style_gives() {
         },
     );
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &[st]).unwrap();
-    let back = &OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap()[0].1;
-    assert!(back.cells[&(0, 0)].underline);
-    assert!(!back.links.contains_key(&(0, 0)));
-    assert!(back.links.contains_key(&(1, 0)));
+    let styles = entry(&bytes, "xl/styles.xml").unwrap();
+    assert!(
+        styles.contains("builtinId=\"8\""),
+        "the other link cells still use the style"
+    );
+    let mut entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
+    for e in &mut entries {
+        if e.path == "xl/worksheets/sheet1.xml" {
+            // A1 is given the format of a linked cell (A2's) although it has no link.
+            let text = String::from_utf8(e.data.clone()).unwrap();
+            let a2_style = text
+                .split("<c r=\"A2\"")
+                .nth(1)
+                .and_then(|t| t.split("s=\"").nth(1))
+                .and_then(|t| t.split('"').next())
+                .unwrap()
+                .to_string();
+            let a1 = text.find("<c r=\"A1\"").unwrap();
+            let end = a1 + text[a1..].find('>').unwrap();
+            let tag = text[a1..end].split(" s=\"").next().unwrap().to_string();
+            e.data =
+                format!("{}{} s=\"{a2_style}\"{}", &text[..a1], tag, &text[end..]).into_bytes();
+        }
+    }
+    let foreign = ZipArchiveCodec::pack_compressed(&entries).unwrap();
+    let back = &OoxmlCodec::unpack_xlsx_styling(&foreign).unwrap()[0].1;
+    assert!(
+        back.cells[&(0, 0)].underline,
+        "no link: the underline stays"
+    );
+    assert!(
+        !back.cells.contains_key(&(1, 0)) || !back.cells[&(1, 0)].underline,
+        "a link: it goes"
+    );
 }

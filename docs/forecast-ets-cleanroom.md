@@ -1,6 +1,6 @@
 # FORECAST.ETS 계열 클린룸 명세
 
-`FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`의 수식과 선택 사항을 공개 자료만으로 정한 기록이다. 기존 클린룸 구현은 PD-957에서 `xlsx6` 수식 엔진(`crates/consorsoffice-formats/src/sheet_engine/`)으로 대체되었다(이 문서는 당시 클린룸 명세·실측 대조 기록으로 보존한다).
+`FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`의 수식과 선택 사항을 공개 자료만으로 정한 기록이다. 기존 클린룸 구현은 PD-956에서 `xlsx6` 수식 엔진(`crates/consorsoffice-formats/src/sheet_engine/`)으로 대체되었다(이 문서는 당시 클린룸 명세·실측 대조 기록으로 보존한다).
 
 ## 0. 클린룸 조건
 

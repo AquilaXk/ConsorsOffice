@@ -1,6 +1,6 @@
 //! Per-cell style struct [`CellStyle`].
 
-use super::sheet_look::{CellBorders, HAlign, VAlign};
+use super::sheet_look::{BorderEdge, CellBorders, HAlign, VAlign};
 
 /// Bounds of per-cell text rotation angle in degrees (`PD-356`), plus ECMA-376 vertical stacked text (`255`, `PD-483`).
 pub const MIN_TEXT_ROTATION: i16 = -90;
@@ -8,6 +8,7 @@ pub const MAX_TEXT_ROTATION: i16 = 90;
 pub const VERTICAL_TEXT_ROTATION: i16 = 255;
 /// Maximum per-cell horizontal indent level (`0..=15`, ECMA-376 §18.8.1 `indent`, `PD-483`).
 pub const MAX_CELL_INDENT: u8 = 15;
+const VERTICAL_TEXT_ROTATION_PACKED: i8 = 127;
 
 #[inline]
 pub const fn normalize_text_rotation(deg: i16) -> i16 {
@@ -26,6 +27,48 @@ pub const STYLE_BOLD: u8 = 1 << 0;
 pub const STYLE_ITALIC: u8 = 1 << 1;
 pub const STYLE_UNDERLINE: u8 = 1 << 2;
 pub const STYLE_STRIKE: u8 = 1 << 3;
+const NUM_FMT_SHIFT: u32 = 8;
+const FLAGS_MASK: u64 = 0x0F;
+const H_ALIGN_SHIFT: u32 = 4;
+const V_ALIGN_SHIFT: u32 = 6;
+const WRAP_BIT: u64 = 1 << 24;
+const UNLOCKED_BIT: u64 = 1 << 25;
+const FORMULA_HIDDEN_BIT: u64 = 1 << 26;
+const FORCE_LOCKED_BIT: u64 = 1 << 27;
+/// The cell carries a hyperlink: the writers give it the spreadsheet program's hyperlink look (PD-223).
+const LINK_BIT: u64 = 1 << 28;
+const FONT_SHIFT: u32 = 29;
+const FONT_MASK: u64 = 0x7FF;
+const SIZE_SHIFT: u32 = 40;
+const SIZE_MASK: u64 = 0xFFFF;
+const ROT_SHIFT: u32 = 56;
+const ROT_MASK: u64 = 0xFF;
+const COLOR_SET: u64 = 1 << 24;
+const COLOR_WORD_MASK: u64 = (1 << 25) - 1;
+const FONT_COLOR_SHIFT: u32 = 25;
+const NAMED_SHIFT: u32 = 50;
+const NAMED_MASK: u64 = 0x3FFF;
+const BORDER_EDGE_MASK: u32 = 0x07FF_FFFF;
+const INDENT_SHIFT: u32 = 28;
+const INDENT_MASK: u32 = 0x0F;
+const NO_BORDERS: [u32; 4] = [0; 4];
+
+#[inline]
+const fn color_word(rgb: Option<u32>) -> u64 {
+    match rgb {
+        Some(rgb) => COLOR_SET | (rgb as u64 & 0xFF_FFFF),
+        None => 0,
+    }
+}
+
+#[inline]
+const fn word_color(word: u64) -> Option<u32> {
+    if word & COLOR_SET == 0 {
+        None
+    } else {
+        Some((word & 0xFF_FFFF) as u32)
+    }
+}
 
 /// Formatting of one cell: the flags, font size, number format, alignment, wrapping and borders
 /// the sheet editor can set (PD-084, PD-193, PD-207).
@@ -68,6 +111,188 @@ pub struct CellStyle {
     pub cell_style: u16,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub(crate) struct StyleKey {
+    bits: u64,
+    colors: u64,
+    borders: [u32; 4],
+}
+
+impl StyleKey {
+    /// The key of a cell with a hyperlink and no look of its own.
+    pub(crate) const LINK_ONLY: Self = Self {
+        bits: LINK_BIT,
+        colors: 0,
+        borders: NO_BORDERS,
+    };
+
+    #[inline]
+    pub(crate) const fn flags(self) -> u8 {
+        (self.bits & FLAGS_MASK) as u8
+    }
+
+    #[inline]
+    pub(crate) const fn h_align(self) -> HAlign {
+        match (self.bits >> H_ALIGN_SHIFT) & 3 {
+            1 => HAlign::Left,
+            2 => HAlign::Center,
+            3 => HAlign::Right,
+            _ => HAlign::General,
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn v_align(self) -> VAlign {
+        match (self.bits >> V_ALIGN_SHIFT) & 3 {
+            1 => VAlign::Top,
+            2 => VAlign::Center,
+            _ => VAlign::Bottom,
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn wrap(self) -> bool {
+        self.bits & WRAP_BIT != 0
+    }
+
+    #[inline]
+    pub(crate) const fn borders(self) -> CellBorders {
+        CellBorders {
+            top: BorderEdge::from_bits(self.borders[0] & BORDER_EDGE_MASK),
+            right: BorderEdge::from_bits(self.borders[1]),
+            bottom: BorderEdge::from_bits(self.borders[2]),
+            left: BorderEdge::from_bits(self.borders[3]),
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn unlocked(self) -> bool {
+        self.bits & UNLOCKED_BIT != 0
+    }
+
+    #[inline]
+    pub(crate) const fn force_locked(self) -> bool {
+        self.bits & FORCE_LOCKED_BIT != 0
+    }
+
+    #[inline]
+    pub(crate) const fn link(self) -> bool {
+        self.bits & LINK_BIT != 0
+    }
+
+    /// The key of the same cell with a hyperlink on it.
+    #[inline]
+    pub(crate) const fn with_link(self) -> Self {
+        Self {
+            bits: self.bits | LINK_BIT,
+            ..self
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn formula_hidden(self) -> bool {
+        self.bits & FORMULA_HIDDEN_BIT != 0
+    }
+
+    #[inline]
+    pub(crate) const fn bold(self) -> bool {
+        (self.flags() & STYLE_BOLD) != 0
+    }
+
+    #[inline]
+    pub(crate) const fn italic(self) -> bool {
+        (self.flags() & STYLE_ITALIC) != 0
+    }
+
+    #[inline]
+    pub(crate) const fn underline(self) -> bool {
+        (self.flags() & STYLE_UNDERLINE) != 0
+    }
+
+    #[inline]
+    pub(crate) const fn strike(self) -> bool {
+        (self.flags() & STYLE_STRIKE) != 0
+    }
+
+    #[inline]
+    pub(crate) const fn num_fmt(self) -> u16 {
+        ((self.bits >> NUM_FMT_SHIFT) & 0xFFFF) as u16
+    }
+
+    #[inline]
+    pub(crate) const fn with_num_fmt(self, id: u16) -> Self {
+        Self {
+            bits: (self.bits & !(0xFFFF << NUM_FMT_SHIFT)) | ((id as u64) << NUM_FMT_SHIFT),
+            ..self
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn font(self) -> u16 {
+        ((self.bits >> FONT_SHIFT) & FONT_MASK) as u16
+    }
+
+    #[inline]
+    pub(crate) const fn with_font(self, id: u16) -> Self {
+        Self {
+            bits: (self.bits & !(FONT_MASK << FONT_SHIFT))
+                | (((id as u64) & FONT_MASK) << FONT_SHIFT),
+            ..self
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn fill(self) -> Option<u32> {
+        word_color(self.colors)
+    }
+
+    #[inline]
+    pub(crate) const fn font_color(self) -> Option<u32> {
+        word_color(self.colors >> FONT_COLOR_SHIFT)
+    }
+
+    /// The key reduced to what the font element of a style depends on: the flags, the family, the size and the colour.
+    #[inline]
+    pub(crate) const fn font_part(self) -> Self {
+        Self {
+            bits: self.bits
+                & (FLAGS_MASK | LINK_BIT | (FONT_MASK << FONT_SHIFT) | (SIZE_MASK << SIZE_SHIFT)),
+            colors: self.colors & (COLOR_WORD_MASK << FONT_COLOR_SHIFT),
+            borders: NO_BORDERS,
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn size_centipt(self) -> Option<u32> {
+        let centi = ((self.bits >> SIZE_SHIFT) & SIZE_MASK) as u32;
+        if centi == 0 {
+            None
+        } else {
+            Some(centi)
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn text_rotation(self) -> i16 {
+        let raw = ((self.bits >> ROT_SHIFT) & ROT_MASK) as u8 as i8;
+        if raw == VERTICAL_TEXT_ROTATION_PACKED {
+            VERTICAL_TEXT_ROTATION
+        } else {
+            raw as i16
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn indent(self) -> u8 {
+        ((self.borders[0] >> INDENT_SHIFT) & INDENT_MASK) as u8
+    }
+
+    #[inline]
+    pub(crate) const fn cell_style(self) -> u16 {
+        ((self.colors >> NAMED_SHIFT) & NAMED_MASK) as u16
+    }
+}
+
 impl CellStyle {
     #[inline]
     pub const fn flags(&self) -> u8 {
@@ -96,5 +321,42 @@ impl CellStyle {
             && self.text_rotation == 0
             && self.indent == 0
             && self.cell_style == 0
+    }
+
+    #[inline]
+    pub(crate) fn key(&self) -> StyleKey {
+        let centi = self
+            .size_pt
+            .map_or(0u64, |s| ((s * 100.0).round() as u32) as u64);
+        let rot_i8 = if self.text_rotation == VERTICAL_TEXT_ROTATION {
+            VERTICAL_TEXT_ROTATION_PACKED
+        } else {
+            self.text_rotation
+                .clamp(MIN_TEXT_ROTATION, MAX_TEXT_ROTATION) as i8
+        };
+        let rot = (rot_i8 as u8) as u64;
+        StyleKey {
+            bits: ((rot & ROT_MASK) << ROT_SHIFT)
+                | ((centi & SIZE_MASK) << SIZE_SHIFT)
+                | ((u64::from(self.font) & FONT_MASK) << FONT_SHIFT)
+                | (u64::from(self.force_locked) * FORCE_LOCKED_BIT)
+                | (u64::from(self.formula_hidden) * FORMULA_HIDDEN_BIT)
+                | (u64::from(self.unlocked) * UNLOCKED_BIT)
+                | (u64::from(self.wrap) * WRAP_BIT)
+                | (u64::from(self.num_fmt) << NUM_FMT_SHIFT)
+                | ((self.v_align as u64) << V_ALIGN_SHIFT)
+                | ((self.h_align as u64) << H_ALIGN_SHIFT)
+                | u64::from(self.flags()),
+            colors: color_word(self.fill)
+                | (color_word(self.font_color) << FONT_COLOR_SHIFT)
+                | ((u64::from(self.cell_style) & NAMED_MASK) << NAMED_SHIFT),
+            borders: [
+                (self.borders.top.bits() & BORDER_EDGE_MASK)
+                    | (u32::from(self.indent.min(MAX_CELL_INDENT)) << INDENT_SHIFT),
+                self.borders.right.bits(),
+                self.borders.bottom.bits(),
+                self.borders.left.bits(),
+            ],
+        }
     }
 }

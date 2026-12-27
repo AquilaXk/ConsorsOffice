@@ -1,65 +1,74 @@
-//! ODS typed cell values (float/percentage/currency/boolean/date/formula/paragraph) via `xlsx6` (PD-957).
+//! ODS cells are read by their raw value, not by the text a number format displays (PD-178): a cell
+//! shown as `1,234` holds 1234, a date shown as `11월 11일` holds `2026-11-11`, and a
+//! self-closing `<text:p/>` is still a paragraph.
 
-use consorsoffice_formats::{OdfCodec, ZipArchiveCodec};
+use consorsoffice_formats::{OdfCodec, ZipArchiveCodec, ZipSecurityPolicy};
 
-fn pack_raw_ods(content_xml: &str) -> Vec<u8> {
-    ZipArchiveCodec::pack_compressed(&[
-        (
-            "mimetype".to_string(),
-            b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),
-        ),
-        ("content.xml".to_string(), content_xml.as_bytes().to_vec()),
-    ])
-    .unwrap()
+fn ods_with_table(rows: &str) -> Vec<u8> {
+    let base = OdfCodec::pack_ods_multi_styled_with_cache(
+        &[("S".to_string(), vec![(0, 0, "x".to_string())])],
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&base, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    let content = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\"1.2\"><office:body><office:spreadsheet><table:table table:name=\"S\">{rows}</table:table></office:spreadsheet></office:body></office:document-content>"
+    );
+    entries
+        .iter_mut()
+        .find(|(path, _)| path == "content.xml")
+        .unwrap()
+        .1 = content.into_bytes();
+    ZipArchiveCodec::pack(&entries).unwrap()
+}
+
+fn read(rows: &str) -> Vec<(u32, u32, String)> {
+    OdfCodec::unpack_ods_multi(&ods_with_table(rows))
+        .unwrap()
+        .remove(0)
+        .1
 }
 
 #[test]
 fn typed_cells_give_their_raw_value_not_the_displayed_text() {
-    let xml = concat!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-        r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">"#,
-        r#"<office:body><office:spreadsheet><table:table table:name="S"><table:table-row>"#,
-        r#"<table:table-cell office:value-type="float" office:value="1234.5"><text:p>1,234.50</text:p></table:table-cell>"#,
-        r#"<table:table-cell office:value-type="percentage" office:value="0.25"><text:p>25%</text:p></table:table-cell>"#,
-        r#"<table:table-cell office:value-type="currency" office:value="99.9"><text:p>$99.90</text:p></table:table-cell>"#,
-        r#"<table:table-cell office:value-type="boolean" office:boolean-value="true"><text:p>참</text:p></table:table-cell>"#,
-        r#"</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#,
-    );
-    let sheets = OdfCodec::unpack_ods_multi(&pack_raw_ods(xml)).unwrap();
-    let cells = &sheets[0].1;
-    assert_eq!(cells[0].2, "1234.5");
-    assert_eq!(cells[1].2, "0.25");
-    assert_eq!(cells[2].2, "99.9");
-    assert_eq!(cells[3].2, "TRUE");
+    let cells = read(concat!(
+        "<table:table-row>",
+        "<table:table-cell office:value-type=\"float\" office:value=\"1234\"><text:p>1,234</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"percentage\" office:value=\"0.25\"><text:p>25%</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"date\" office:date-value=\"2026-11-11\"><text:p>11월 11일</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"boolean\" office:boolean-value=\"true\"><text:p>참</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"string\" office:string-value=\"raw\"><text:p>shown</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"string\"><text:p>plain</text:p></table:table-cell>",
+        "</table:table-row>"
+    ));
+    let texts: Vec<&str> = cells.iter().map(|c| c.2.as_str()).collect();
+    assert_eq!(texts, ["1234", "0.25", "46337", "TRUE", "raw", "plain"]);
 }
 
 #[test]
 fn a_formula_still_wins_over_its_value() {
-    let xml = concat!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-        r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">"#,
-        r#"<office:body><office:spreadsheet><table:table table:name="S"><table:table-row>"#,
-        r#"<table:table-cell table:formula="of:=SUM([.A2:.A3])" office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>"#,
-        r#"</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#,
+    let cells = read(
+        "<table:table-row><table:table-cell table:formula=\"of:=[.A2]*2\" office:value-type=\"float\" office:value=\"6\"><text:p>6</text:p></table:table-cell></table:table-row>",
     );
-    let sheets = OdfCodec::unpack_ods_multi(&pack_raw_ods(xml)).unwrap();
-    assert!(
-        sheets[0].1[0].2.starts_with("=SUM("),
-        "{}",
-        sheets[0].1[0].2
-    );
+    assert_eq!(cells, [(0, 0, "=A2*2".to_string())]);
 }
 
 #[test]
 fn a_self_closing_paragraph_counts_as_a_paragraph() {
-    let xml = concat!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-        r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">"#,
-        r#"<office:body><office:spreadsheet><table:table table:name="S"><table:table-row>"#,
-        r#"<table:table-cell office:value-type="string"><text:p>line1</text:p><text:p/><text:p>line3</text:p></table:table-cell>"#,
-        r#"</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#,
-    );
-    let sheets = OdfCodec::unpack_ods_multi(&pack_raw_ods(xml)).unwrap();
-    let txt = &sheets[0].1[0].2;
-    assert!(txt.contains("line1") && txt.contains("line3"), "{txt:?}");
+    let cells = read(concat!(
+        "<table:table-row>",
+        "<table:table-cell office:value-type=\"string\"><text:p>a</text:p><text:p/><text:p>b</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"string\"><text:p/><text:p>c</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>",
+        "<table:table-cell><text:p/></table:table-cell>",
+        "</table:table-row>"
+    ));
+    let texts: Vec<&str> = cells.iter().map(|c| c.2.as_str()).collect();
+    assert_eq!(texts, ["a\n\nb", "\nc", "", ""]);
 }

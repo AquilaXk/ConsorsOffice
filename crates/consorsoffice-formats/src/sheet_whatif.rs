@@ -8,7 +8,13 @@
 //! 한도는 먼저 본다. 시나리오 [`MAX_SCENARIOS`]개, 시나리오당 변경 셀 [`MAX_SCENARIO_CELLS`]개(공식 한도), 데이터 테이블 [`MAX_DATA_TABLES`]개,
 //! 결과 칸 [`MAX_DATA_TABLE_CELLS`]개. 넘거나 읽을 수 없는 항목은 버리고 `rejected`에 센다. 참조 구현은 없고 명세만 따랐다.
 
-use crate::rtf_xml_helpers::parse_a1_zero_based;
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use crate::rtf_xml_helpers::{
+    extract_attr_from_fragment, extract_balanced_elements, parse_a1_zero_based, write_col_letters,
+};
+use crate::XmlSanitizer;
 
 pub const MAX_SCENARIOS: usize = 256;
 pub const MAX_SCENARIO_CELLS: usize = 32;
@@ -126,8 +132,224 @@ impl SheetDataTable {
     }
 }
 
+fn a1(row: u32, col: u32) -> String {
+    let mut buf = [0u8; 4];
+    format!("{}{}", write_col_letters(&mut buf, col as usize), row + 1)
+}
+
+fn flag(attrs: &str, name: &str) -> bool {
+    matches!(extract_attr_from_fragment(attrs, name), Some("1" | "true"))
+}
+
+fn text(attrs: &str, name: &str) -> String {
+    extract_attr_from_fragment(attrs, name)
+        .map(XmlSanitizer::unescape)
+        .unwrap_or_default()
+}
+
 fn short(value: &str) -> bool {
     value.chars().count() <= MAX_WHATIF_TEXT_CHARS && !value.contains('\0')
+}
+
+fn read_scenario(attrs: &str, inner: &str) -> Option<SheetScenario> {
+    let name = text(attrs, "name");
+    if name.is_empty() || !short(&name) {
+        return None;
+    }
+    let mut cells = Vec::new();
+    for (cell_attrs, _) in extract_balanced_elements(inner, "inputCells") {
+        if cells.len() >= MAX_SCENARIO_CELLS {
+            return None;
+        }
+        let (row, col) = parse_a1_zero_based(&text(cell_attrs, "r"))?;
+        let value = text(cell_attrs, "val");
+        if !short(&value) {
+            return None;
+        }
+        cells.push(ScenarioCell { row, col, value });
+    }
+    let user = text(attrs, "user");
+    let comment = text(attrs, "comment");
+    (short(&user) && short(&comment)).then_some(SheetScenario {
+        name,
+        locked: flag(attrs, "locked"),
+        hidden: flag(attrs, "hidden"),
+        user,
+        comment,
+        cells,
+    })
+}
+
+fn read_ref(text: &str) -> Option<(u32, u32, u32, u32)> {
+    let (first, last) = text.split_once(':').unwrap_or((text, text));
+    let (r1, c1) = parse_a1_zero_based(first)?;
+    let (r2, c2) = parse_a1_zero_based(last)?;
+    Some((r1.min(r2), c1.min(c2), r1.max(r2), c1.max(c2)))
+}
+
+fn read_input(attrs: &str, name: &str) -> Option<String> {
+    let value = text(attrs, name);
+    parse_a1_zero_based(&value).map(|_| value)
+}
+
+fn read_data_table(attrs: &str) -> Option<SheetDataTable> {
+    let (first_row, first_col, last_row, last_col) = read_ref(&text(attrs, "ref"))?;
+    if first_row == 0 || first_col == 0 {
+        return None;
+    }
+    let r1 = read_input(attrs, "r1")?;
+    let (row_input, col_input) = if flag(attrs, "dt2D") {
+        (Some(r1), Some(read_input(attrs, "r2")?))
+    } else if flag(attrs, "dtr") {
+        (Some(r1), None)
+    } else {
+        (None, Some(r1))
+    };
+    let table = SheetDataTable {
+        first_row,
+        first_col,
+        last_row,
+        last_col,
+        row_input,
+        col_input,
+    };
+    (table.cells() <= MAX_DATA_TABLE_CELLS).then_some(table)
+}
+
+/// 워크시트 XML에서 시나리오와 데이터 테이블을 읽는다.
+pub(crate) fn read_whatif(sheet_xml: &str) -> SheetWhatIf {
+    let mut out = SheetWhatIf::default();
+    for (_, block) in extract_balanced_elements(sheet_xml, "scenarios") {
+        for (attrs, inner) in extract_balanced_elements(block, "scenario") {
+            match read_scenario(attrs, inner) {
+                Some(s) if out.scenarios.len() < MAX_SCENARIOS => out.scenarios.push(s),
+                _ => out.rejected = out.rejected.saturating_add(1),
+            }
+        }
+    }
+    let mut steps = 0;
+    scan_data_tables(sheet_xml, &mut out, &mut steps);
+    out
+}
+
+const MAX_F_TAG_BYTES: usize = 1_024;
+
+pub(crate) fn scan_data_tables(sheet_xml: &str, out: &mut SheetWhatIf, steps: &mut u64) {
+    let mut cursor = 0;
+    let mut next_gt = 0;
+    let mut cells = 0u64;
+    let mut tags = 0usize;
+    while let Some(found) = sheet_xml[cursor..].find("<f ") {
+        let open = cursor + found;
+        *steps += (found + 3) as u64;
+        cursor = open + 3;
+        if next_gt < cursor {
+            let Some(gt) = sheet_xml[cursor..].find('>') else {
+                *steps += (sheet_xml.len() - cursor) as u64;
+                break;
+            };
+            *steps += gt as u64;
+            next_gt = cursor + gt;
+        }
+        if next_gt - open > MAX_F_TAG_BYTES {
+            continue;
+        }
+        let attrs = &sheet_xml[open + 2..next_gt];
+        *steps += attrs.len() as u64;
+        if attrs.contains('<') || extract_attr_from_fragment(attrs, "t") != Some("dataTable") {
+            continue;
+        }
+        tags += 1;
+        if tags > MAX_DATA_TABLES {
+            out.rejected = out.rejected.saturating_add(1);
+            break;
+        }
+        match read_data_table(attrs) {
+            Some(t) if cells + t.cells() <= MAX_SHEET_DATA_TABLE_CELLS => {
+                cells += t.cells();
+                out.data_tables.push(t);
+            }
+            _ => out.rejected = out.rejected.saturating_add(1),
+        }
+    }
+}
+
+pub(crate) fn scenarios_xml(what_if: &SheetWhatIf) -> String {
+    if what_if.scenarios.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("<scenarios>");
+    for s in what_if.scenarios.iter().take(MAX_SCENARIOS) {
+        let _ = write!(
+            out,
+            "<scenario name=\"{}\" locked=\"{}\" hidden=\"{}\" count=\"{}\"",
+            XmlSanitizer::escape(&s.name),
+            u8::from(s.locked),
+            u8::from(s.hidden),
+            s.cells.len().min(MAX_SCENARIO_CELLS)
+        );
+        if !s.user.is_empty() {
+            let _ = write!(out, " user=\"{}\"", XmlSanitizer::escape(&s.user));
+        }
+        if !s.comment.is_empty() {
+            let _ = write!(out, " comment=\"{}\"", XmlSanitizer::escape(&s.comment));
+        }
+        out.push('>');
+        for c in s.cells.iter().take(MAX_SCENARIO_CELLS) {
+            let _ = write!(
+                out,
+                "<inputCells r=\"{}\" val=\"{}\"/>",
+                a1(c.row, c.col),
+                XmlSanitizer::escape(&c.value)
+            );
+        }
+        out.push_str("</scenario>");
+    }
+    out.push_str("</scenarios>");
+    out
+}
+
+pub(crate) fn data_table_masters(what_if: &SheetWhatIf) -> HashMap<(u32, u32), String> {
+    let mut out = HashMap::new();
+    for t in what_if.data_tables.iter().take(MAX_DATA_TABLES) {
+        let Some(r1) = t.row_input.as_deref().or(t.col_input.as_deref()) else {
+            continue;
+        };
+        let two_d = t.row_input.is_some() && t.col_input.is_some();
+        let area = if t.cells() == 1 {
+            a1(t.first_row, t.first_col)
+        } else {
+            format!(
+                "{}:{}",
+                a1(t.first_row, t.first_col),
+                a1(t.last_row, t.last_col)
+            )
+        };
+        let mut f = format!(
+            "<f t=\"dataTable\" ref=\"{area}\" dt2D=\"{}\" dtr=\"{}\" r1=\"{r1}\"",
+            u8::from(two_d),
+            u8::from(t.row_input.is_some() && !two_d)
+        );
+        if let (true, Some(r2)) = (two_d, t.col_input.as_deref()) {
+            let _ = write!(f, " r2=\"{r2}\"");
+        }
+        f.push_str("/>");
+        out.insert((t.first_row, t.first_col), f);
+    }
+    out
+}
+
+pub(crate) fn insert_into_last_cell(sheet_xml: &mut String, fragment: &str) {
+    let Some(start) = sheet_xml.rfind("<c r=") else {
+        return;
+    };
+    let Some(gt) = sheet_xml[start..].find('>') else {
+        return;
+    };
+    let at = start + gt;
+    if sheet_xml.as_bytes()[at - 1] != b'/' {
+        sheet_xml.insert_str(at + 1, fragment);
+    }
 }
 
 #[cfg(test)]

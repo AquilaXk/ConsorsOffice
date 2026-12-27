@@ -137,19 +137,21 @@ fn hostile_values_stay_in_range_and_cost_nothing() {
 
 #[test]
 fn the_digit_of_the_default_font_is_the_unit_of_every_width_in_characters() {
-    // Arial 12 pt: a 9 px digit. 8 characters and the padding are 77 px, up to 80.
+    // Arial 12 pt: a 9 px digit. 8 characters and the padding are 77 px, up to 80; a width of 10 characters is 90 px.
     let styles = styles_of("12", "Arial");
     let sheet = format!(
         r#"{SHEET_HEAD}<cols><col min="2" max="2" width="10" customWidth="1"/></cols>{SHEET_TAIL}"#
     );
     let read = styling_of(&xlsx_with(&styles, &sheet));
     assert_eq!(read.default_col_px(), 80);
-    assert!(read.columns.contains_key(&1));
+    assert_eq!(read.columns, BTreeMap::from([(1, 90)]));
+    // A save writes the file's own default font again (PD-306), and the pixels stay what the file showed.
     let again = styling_of(&saved(read.clone()));
     assert_eq!(again.default_col_px(), 80);
     assert_eq!(again.columns, read.columns);
     assert_eq!(again.default_font, read.default_font);
     assert_eq!(again.default_font.as_ref().map(|f| f.name()), Some("Arial"));
+    // A file that gives the width is read in its own digits, too: 20 characters of 9 px are 180 px.
     let given = format!(
         r#"{SHEET_HEAD}<sheetFormatPr defaultColWidth="20" baseColWidth="3"/>{SHEET_TAIL}"#
     );
@@ -158,6 +160,7 @@ fn the_digit_of_the_default_font_is_the_unit_of_every_width_in_characters() {
     let again = styling_of(&saved(read.clone()));
     assert_eq!(again.default_col_px(), 180);
     assert_eq!(again.default_col_width, read.default_col_width);
+    // The digit of Calibri 11 keeps the file's values as they are.
     let calibri = styling_of(&xlsx_with(&styles_of("11", "Calibri"), &given));
     assert_eq!(
         calibri.default_col_width,
@@ -168,6 +171,8 @@ fn the_digit_of_the_default_font_is_the_unit_of_every_width_in_characters() {
     );
 }
 
+/// The default font of the Korean edition (Malgun Gothic 11 pt): 8.38 characters of an 8 px digit, 72 px; a width in characters
+/// of the file is in digits of that width.
 #[test]
 fn the_korean_default_font_has_an_8_px_digit() {
     let bare = format!("{SHEET_HEAD}{SHEET_TAIL}");
@@ -179,27 +184,71 @@ fn the_korean_default_font_has_an_8_px_digit() {
         r#"{SHEET_HEAD}<cols><col min="1" max="1" width="10" customWidth="1"/></cols>{SHEET_TAIL}"#
     );
     let read = styling_of(&xlsx_with(&styles_of("11", "맑은 고딕"), &sheet));
-    assert!(read.columns.contains_key(&0));
+    assert_eq!(read.columns, BTreeMap::from([(0, 80)]));
     let again = styling_of(&saved(read.clone()));
     assert_eq!((again.default_col_px(), again.columns), (72, read.columns));
+    assert_eq!(read.default_font, None); // the standard font is not kept: the writer says it
+                                         // The face the table has no digit for (Aptos) is read as Calibri: no source gives its width.
     let aptos = styling_of(&xlsx_with(&styles_of("11", "Aptos Narrow"), &bare));
     assert_eq!(aptos.default_col_px(), 64);
 }
 
+/// The unit is the digit of the Normal style's font (`cellStyle` `builtinId` 0, its `cellStyleXfs` entry's `fontId`), which
+/// is font 0 only when the file says so or says nothing that can be followed.
 #[test]
 fn the_normal_style_decides_the_font_of_the_unit() {
+    let styles = |cell_styles: &str, style_xfs: &str| {
+        format!(
+            concat!(
+                r#"<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
+                r#"<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>"#,
+                r#"<font><sz val="12"/><name val="Arial"/></font></fonts>"#,
+                r#"<cellStyleXfs count="2">{}</cellStyleXfs>"#,
+                r#"<cellXfs count="1"><xf fontId="0"/></cellXfs><cellStyles count="1">{}</cellStyles></styleSheet>"#
+            ),
+            style_xfs, cell_styles
+        )
+    };
+    let two = r#"<xf fontId="0"/><xf fontId="1"/>"#;
     let bare = format!("{SHEET_HEAD}{SHEET_TAIL}");
+    let px = |cell_styles: &str, xfs: &str| {
+        styling_of(&xlsx_with(&styles(cell_styles, xfs), &bare)).default_col_px()
+    };
+    // Normal is the second entry: Arial 12 pt, a 9 px digit, 80 px.
     assert_eq!(
-        styling_of(&xlsx_with(&styles_of("12", "Arial"), &bare)).default_col_px(),
+        px(r#"<cellStyle name="Normal" xfId="1" builtinId="0"/>"#, two),
         80
     );
+    // Another style that names the second entry is not Normal; font 0 is Calibri 11, 64 px.
     assert_eq!(
-        styling_of(&xlsx_with(&styles_of("11", "Calibri"), &bare)).default_col_px(),
+        px(
+            r#"<cellStyle name="Hyperlink" xfId="1" builtinId="8"/>"#,
+            two
+        ),
         64
     );
-    for (size, name) in [("11", "Calibri"), ("10", "Verdana"), ("12", "Arial")] {
-        let px = styling_of(&xlsx_with(&styles_of(size, name), &bare)).default_col_px();
-        assert!((8..=MAX_DEFAULT_COL_PX).contains(&px), "{size} {name}");
+    for (cell_styles, xfs) in [
+        (r#"<cellStyle name="Normal" xfId="0" builtinId="0"/>"#, two),
+        (
+            r#"<cellStyle name="Normal" xfId="999" builtinId="0"/>"#,
+            two,
+        ),
+        (r#"<cellStyle name="Normal" xfId="x" builtinId="0"/>"#, two),
+        (
+            r#"<cellStyle name="Normal" xfId="1" builtinId="0"/>"#,
+            r#"<xf fontId="99"/><xf fontId="99"/>"#,
+        ),
+        (
+            r#"<cellStyle name="Normal" xfId="1" builtinId="0"/>"#,
+            r#"<xf fontId="-1"/><xf/>"#,
+        ),
+        (
+            r#"<cellStyle name="Normal" builtinId="0"/>"#,
+            r#"<xf fontId="0"/>"#,
+        ),
+        ("", two),
+    ] {
+        assert_eq!(px(cell_styles, xfs), 64, "{cell_styles} {xfs}");
     }
 }
 
@@ -217,11 +266,11 @@ fn a_default_font_that_makes_no_sense_is_the_calibri_digit() {
     ] {
         let sheet = format!(r#"{SHEET_HEAD}{SHEET_TAIL}"#);
         let px = styling_of(&xlsx_with(&styles_of(size, name), &sheet)).default_col_px();
-        assert!(
-            (8..=MAX_DEFAULT_COL_PX).contains(&px),
-            "{size} {name}: {px}"
-        );
+        // A size that cannot be is 11 pt; a face that is not known is Calibri; both stay in range.
+        let wanted = if name == "Arial" { 72 } else { 64 };
+        assert_eq!(px, wanted, "{size} {name}");
     }
+    // The largest size a font may have: the digit is capped, so the width is bounded.
     let big = styling_of(&xlsx_with(
         &styles_of("409", "Verdana"),
         &format!("{SHEET_HEAD}{SHEET_TAIL}"),
@@ -314,10 +363,24 @@ fn a_chart_keeps_its_cells_on_the_columns_of_the_sheet_through_a_file() {
         styling.charts[0].anchor = placed;
         let (left, width) = (2 * default_px + 300, 2 * default_px);
         assert_eq!((placed.left_px, placed.width_px), (left, width));
-        let back = styling_of(&saved(styling));
-        assert_eq!(back.default_col_px(), default_px, "{default_px}");
-        assert_eq!(back.columns.get(&1), Some(&300), "{default_px}");
+        let anchor = styling_of(&saved(styling)).charts[0].anchor;
+        assert_eq!((anchor.from_col, anchor.to_col), (3, 5), "{default_px}");
+        assert_eq!(
+            (anchor.left_px, anchor.width_px),
+            (left, width),
+            "{default_px}"
+        );
     }
+}
+
+/// `(x, width)` in points of the fill rectangle of the cell with the red channel `red`.
+fn fill_of(pdf: &str, red: u32) -> (f64, f64) {
+    let red = f64::from(red) / 255.0;
+    let at = pdf
+        .find(&format!("q {red:.3} 0.000 0.000 rg "))
+        .unwrap_or_else(|| panic!("no fill of {red}"));
+    let ops: Vec<&str> = pdf[at..].split_whitespace().skip(5).take(4).collect();
+    (ops[0].parse().unwrap(), ops[2].parse().unwrap())
 }
 
 #[test]
@@ -340,15 +403,19 @@ fn the_pdf_draws_the_default_column_at_the_width_of_the_sheet() {
             );
         }
         let sheets = vec![("S".to_string(), cells.clone())];
-        encode_sheet_pdf("열 너비", &sheets, &[styling], &[]).unwrap()
+        let pdf = encode_sheet_pdf("열 너비", &sheets, &[styling], &[]).unwrap();
+        String::from_utf8_lossy(&pdf).into_owned()
     };
     let plain = with(None);
+    let (_, a_w) = fill_of(&plain, 0x10);
+    let (_, b_w) = fill_of(&plain, 0x20);
+    assert!((a_w - 64.0 * 0.75).abs() < 0.011 && (b_w - 200.0 * 0.75).abs() < 0.011);
     let wide = with(Some(DefaultColWidth {
         width: Some(20.7109375),
         base: None,
     }));
-    assert!(plain.starts_with(b"%PDF-1.7") && wide.starts_with(b"%PDF-1.7"));
-    assert_ne!(plain, wide);
+    let (_, a_w) = fill_of(&wide, 0x10);
+    assert!((a_w - 145.0 * 0.75).abs() < 0.011, "{a_w}");
 }
 
 #[test]
@@ -379,8 +446,7 @@ fn the_widths_written_down_do_not_change_with_the_default() {
     );
     let first = styling_of(&calibri_xlsx(&sheet));
     assert_eq!(first.default_col_px(), 140);
-    assert_eq!(first.columns.len(), 2);
-    assert!(first.columns[&0] < first.columns[&2]);
+    assert_eq!(first.columns, BTreeMap::from([(0, 64), (2, 96)]));
     let second = styling_of(&saved(first.clone()));
     assert_eq!(second.columns, first.columns);
     assert_eq!(second.default_col_width, first.default_col_width);

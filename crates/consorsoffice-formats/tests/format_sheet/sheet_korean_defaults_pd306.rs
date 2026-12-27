@@ -94,19 +94,29 @@ fn the_standard_default_font_is_the_korean_editions() {
 #[test]
 fn a_new_workbook_is_written_with_malgun_gothic_11_and_reads_back_as_72_px() {
     let bytes = OoxmlCodec::pack_xlsx_multi(&[cell()]).unwrap();
-    assert!(normal_font(&bytes).contains("<sz val=\"11\"/>"));
+    assert_eq!(
+        normal_font(&bytes),
+        "<font><sz val=\"11\"/><name val=\"맑은 고딕\"/></font>"
+    );
     let read = styling_of(&bytes);
     assert_eq!((read.default_col_px(), read.default_font), (72, None));
+    // The sheet says nothing about its default column, so the program works out its own: 72 px.
     assert!(!part(&bytes, "xl/worksheets/sheet1.xml").contains("defaultColWidth"));
+    // A column of 72 px is 9 characters of the 8 px digit.
     let styling = SheetStyling {
         columns: BTreeMap::from([(0, 72), (2, 100)]),
         ..SheetStyling::default()
     };
-    let saved_bytes = saved(styling.clone());
-    assert!(part(&saved_bytes, "xl/worksheets/sheet1.xml").contains("customWidth=\"1\""));
-    assert_eq!(styling_of(&saved_bytes).columns, styling.columns);
+    let sheet = part(&saved(styling.clone()), "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"<col min="1" max="1" width="9" customWidth="1"/>"#),
+        "{sheet}"
+    );
+    assert!(sheet.contains(r#"<col min="3" max="3" width="12.5" customWidth="1"/>"#));
+    assert_eq!(styling_of(&saved(styling.clone())).columns, styling.columns);
 }
 
+/// A CSV or TSV sheet and an ODS without a font read as a styling with no default: the writer says the standard font.
 #[test]
 fn a_csv_and_an_ods_without_a_font_have_the_standard_default() {
     let ods = OdfCodec::pack_ods_multi_styled(&[cell()], &[SheetStyling::default()]).unwrap();
@@ -117,7 +127,10 @@ fn a_csv_and_an_ods_without_a_font_have_the_standard_default() {
     assert_eq!(back.default_col_px(), 72);
     assert_eq!(back.default_font, None);
     let xlsx = saved(back);
-    assert_eq!(styling_of(&xlsx).default_col_px(), 72);
+    assert_eq!(
+        normal_font(&xlsx),
+        "<font><sz val=\"11\"/><name val=\"맑은 고딕\"/></font>"
+    );
 }
 
 /// Every Normal font keeps its name and size through a save, and the columns keep their pixels: the ones of their own and the
@@ -169,6 +182,7 @@ fn the_normal_font_and_the_pixels_of_every_column_survive_a_save() {
     }
 }
 
+/// A file with another Normal font than the standard one does not become a Malgun Gothic file.
 #[test]
 fn a_calibri_file_stays_a_calibri_file() {
     let file = xlsx_with(
@@ -180,39 +194,55 @@ fn a_calibri_file_stays_a_calibri_file() {
     );
     let read = styling_of(&file);
     assert_eq!(read.default_col_px(), 64);
-    assert!(read.columns.contains_key(&1));
+    assert_eq!(read.columns, BTreeMap::from([(1, 96)]));
     let font = read.default_font.as_ref().unwrap();
     assert_eq!(
         (font.name(), font.size_pt(), font.digit_px()),
         ("Calibri", 11.0, 7)
     );
-    let again = saved(read.clone());
+    let again = saved(read);
     assert_eq!(
         normal_font(&again),
         "<font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
     );
+    // The widths are written in the characters of the 7 px digit the file counts in, as they came.
     let sheet = part(&again, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"width="13.7109375" customWidth="1""#),
+        "{sheet}"
+    );
     assert!(sheet.contains(r#"defaultColWidth="9.140625""#), "{sheet}");
-    assert_eq!(styling_of(&again).columns, read.columns);
 }
 
+/// A cell whose font is the Normal font is "not set", whatever the Normal font is: its size and face do not turn into an
+/// own font of the cell that a save would have to write.
 #[test]
 fn a_cell_in_the_normal_font_keeps_no_font_of_its_own() {
     let sheet = r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="0" t="inlineStr"><is><t>a</t></is></c><c r="B1" s="1" t="inlineStr"><is><t>b</t></is></c></row></sheetData></worksheet>"#;
     let file = xlsx_with(&styles_of("12", "Arial"), sheet);
     let read = styling_of(&file);
     assert_eq!(read.digit_px(), 9);
+    // A1 has the Normal font (nothing to keep); B1 is bold at 14 pt in the same face (the face is the default's).
     assert!(!read.cells.contains_key(&(0, 0)));
     let b1: CellStyle = read.cells[&(0, 1)];
-    assert!(b1.bold && b1.size_pt == Some(14.0), "{b1:?}");
+    assert!(
+        (b1.bold, b1.size_pt, b1.font) == (true, Some(14.0), 0),
+        "{b1:?}"
+    );
+    assert!(read.fonts.is_empty());
     let styles = part(&saved(read), "xl/styles.xml");
     assert!(
         styles.contains("<font><sz val=\"12\"/><name val=\"Arial\"/></font>"),
         "{styles}"
     );
-    assert!(styles.contains("<sz val=\"14\"/>"), "{styles}");
+    assert!(
+        styles.contains("<font><b/><sz val=\"14\"/><name val=\"Arial\"/></font>"),
+        "{styles}"
+    );
 }
 
+/// A name or a size a hostile `styles.xml` gives is not a font: the file reads as Calibri 11 pt, and what a save writes is a
+/// bounded font again.
 #[test]
 fn a_hostile_normal_font_reads_as_calibri_and_is_written_bounded() {
     let long = "F".repeat(MAX_FONT_NAME_CHARS + 1);
@@ -231,19 +261,31 @@ fn a_hostile_normal_font_reads_as_calibri_and_is_written_bounded() {
     for (name, size) in cases {
         let file = xlsx_with(&styles_of(size, name), &sheet_of("", ""));
         let read = styling_of(&file);
+        let font = read.default_font.as_ref();
+        let label = format!("{name:?} {size}");
+        let expected_name = if name == "Arial" { "Arial" } else { "Calibri" };
+        assert_eq!(font.map(|f| f.name()), Some(expected_name), "{label}");
+        assert_eq!(font.map(|f| f.size_pt()), Some(11.0), "{label}");
         let written = normal_font(&saved(read));
-        assert!(written.contains("<sz val="), "{name:?} {size}: {written}");
+        assert!(written.contains("<sz val=\"11\"/>"), "{label}: {written}");
+        assert!(
+            written.contains(&format!("<name val=\"{expected_name}\"/>")),
+            "{label}: {written}"
+        );
     }
+    // The largest face name and size are fine; one more is not a font.
     let longest = "F".repeat(MAX_FONT_NAME_CHARS);
     assert!(DefaultFont::new(&longest, 409.0).is_some());
     assert!(DefaultFont::new(&format!("{longest}F"), 11.0).is_none());
     assert!(DefaultFont::new("Arial", 409.01).is_none());
-    let file = xlsx_with(&styles_of("10.5", "Arial"), &sheet_of("", ""));
+    // A size the file writes with two decimals comes back as it went.
+    let file = xlsx_with(&styles_of("10.25", "Arial"), &sheet_of("", ""));
     let font = styling_of(&file).default_font.unwrap();
-    assert_eq!(font.size_pt(), 10.5);
-    assert!(normal_font(&saved(styling_of(&file))).contains("<sz val=\"10.5\"/>"));
+    assert_eq!(font.size_pt(), 10.25);
+    assert!(normal_font(&saved(styling_of(&file))).contains("<sz val=\"10.25\"/>"));
 }
 
+/// A workbook without `styles.xml` (or without fonts) has the first program's default font: its widths count in 7 px digits.
 #[test]
 fn a_workbook_without_fonts_counts_in_calibri_digits() {
     let styles = r#"<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"></styleSheet>"#;
@@ -252,9 +294,11 @@ fn a_workbook_without_fonts_counts_in_calibri_digits() {
         &sheet_of("", r#"<col min="1" max="1" width="10" customWidth="1"/>"#),
     );
     let read = styling_of(&file);
-    assert!(read.columns.contains_key(&0));
+    assert_eq!(read.columns, BTreeMap::from([(0, 70)]));
+    assert_eq!(read.default_col_px(), 64);
     let again = styling_of(&saved(read.clone()));
     assert_eq!(again.columns, read.columns);
+    assert_eq!(again.default_col_px(), 64);
 }
 
 /// The widths of the columns a file does not give do not depend on the font the file has beyond the digit: an 8 character

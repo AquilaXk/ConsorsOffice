@@ -140,6 +140,18 @@ fn breaks_within(breaks: &[u32], limit: u32) -> bool {
         && breaks.windows(2).all(|pair| pair[0] < pair[1])
 }
 
+/// `breaks` made valid: out of the sheet or repeated entries go, the rest is sorted and cut at the bound.
+pub(crate) fn clean_breaks(breaks: impl IntoIterator<Item = u32>, limit: u32) -> Vec<u32> {
+    let mut out: Vec<u32> = breaks
+        .into_iter()
+        .filter(|b| (1..limit).contains(b))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out.truncate(MAX_PAGE_BREAKS);
+    out
+}
+
 fn run_within(run: Option<(u32, u32)>, limit: u32, max: u32) -> bool {
     run.is_none_or(|(a, b)| a <= b && b < limit && b - a < max)
 }
@@ -180,6 +192,22 @@ impl SheetPage {
             _ => (210.0, 297.0),
         }
     }
+}
+
+/// `mils` thousandths of an inch as the inches a file keeps: `0.7`, `0.75`, `1`.
+pub(crate) fn mils_text(mils: u32) -> String {
+    let text = format!("{}.{:03}", mils / 1000, mils % 1000);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Inches as thousandths of an inch (`0.7` is 700); `None` for a negative, a non-number or one over the bound.
+pub(crate) fn inches_to_mils(text: &str) -> Option<u32> {
+    let value = text.trim().parse::<f64>().ok()?;
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    let mils = (value * 1000.0).round();
+    (mils <= f64::from(MAX_MARGIN_MILS)).then_some(mils as u32)
 }
 
 #[cfg(test)]

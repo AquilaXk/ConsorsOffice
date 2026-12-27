@@ -1,10 +1,58 @@
 //! Sheet-to-PDF 1.7 and PNG raster export backed by `xlsx6::render` with an isolated
 //! `SharedFontDb` (zero implicit disk probes).
 
+use std::sync::{Arc, OnceLock, RwLock};
+
 use xlsx6::render::{
     export_workbook_pdf_with_options, render_workbook_pages, PdfExportOptions, RenderPageOptions,
     SharedFontDb, SharedFontDbBuilder,
 };
+
+const MIN_SFNT_BYTES: usize = 12;
+
+static HOST_SHEET_FONTS: OnceLock<RwLock<Vec<Arc<[u8]>>>> = OnceLock::new();
+
+fn host_sheet_fonts_store() -> &'static RwLock<Vec<Arc<[u8]>>> {
+    HOST_SHEET_FONTS.get_or_init(|| RwLock::new(Vec::new()))
+}
+
+/// Registers a bundled host TrueType/OpenType font buffer for `xlsx6::render` sheet PDF exports
+/// (zero implicit filesystem probes; invoked once by desktop shell font registration).
+pub fn register_host_sheet_font(data: Arc<[u8]>) {
+    if data.len() < MIN_SFNT_BYTES {
+        return;
+    }
+    if let Ok(mut guard) = host_sheet_fonts_store().write() {
+        if !guard
+            .iter()
+            .any(|existing| existing.as_ptr() == data.as_ptr())
+        {
+            guard.push(data);
+        }
+    }
+}
+
+/// Builds an isolated [`SharedFontDb`] loaded with all registered bundled host fonts and standard
+/// Korean/Latin family aliases (`Noto Sans KR`, `맑은 고딕`, `Malgun Gothic`, `Liberation Sans`).
+pub fn host_sheet_font_db() -> SharedFontDb {
+    let buffers: Vec<Arc<[u8]>> = host_sheet_fonts_store()
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let refs: Vec<&[u8]> = buffers.iter().map(|b| b.as_ref()).collect();
+    let aliases: &[(&str, &str)] = if refs.is_empty() {
+        &[]
+    } else {
+        &[
+            ("맑은 고딕", "Noto Sans KR"),
+            ("Malgun Gothic", "Noto Sans KR"),
+            ("Calibri", "Noto Sans KR"),
+            ("Liberation Sans", "Noto Sans KR"),
+            ("Arial", "Noto Sans KR"),
+        ]
+    };
+    build_isolated_font_db(&refs, aliases)
+}
 
 use crate::{ConsorsOfficeError, OdsUnpacked, SheetStyling};
 
@@ -97,7 +145,7 @@ const MAX_SHEET_PDF_CELLS: u64 = 200_000;
 /// Drop-in compatibility entry point for [`crate::encode_sheet_pdf`], validating ConsorsOffice
 /// page/print-area/chart/image/note budgets Fail-Closed before exporting PDF 1.7 via `xlsx6::render`
 /// using an isolated [`SharedFontDb`].
-pub(crate) fn encode_sheet_pdf_compat(
+pub fn encode_sheet_pdf_compat(
     title: &str,
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
@@ -178,7 +226,7 @@ pub(crate) fn encode_sheet_pdf_compat(
         }
     }
 
-    let font_db = build_isolated_font_db(&[], &[]);
+    let font_db = host_sheet_font_db();
     let opts = SheetPdfRenderOptions {
         title: title.to_string(),
         ..SheetPdfRenderOptions::default()

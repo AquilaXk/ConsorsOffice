@@ -1,9 +1,12 @@
-//! Integration and adversarial Fail-Closed test suite for the `xlsx6` SHEET engine adapter (PD-957).
+//! Integration and adversarial Fail-Closed test suite for the `xlsx6` SHEET engine adapter (PD-956).
 
+use std::io::Cursor;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use consorsoffice_formats::sheet_engine::codec_csv::{
-    export_csv_bytes_via_xlsx6, import_csv_bytes_via_xlsx6, parse_csv_via_xlsx6,
+    decode_cp949_bytes, encode_cp949_bytes, export_csv_bytes_via_xlsx6, import_csv_bytes_via_xlsx6,
+    parse_csv_via_xlsx6,
 };
 use consorsoffice_formats::sheet_engine::codec_xlsx::{
     pack_encrypted_xlsx_via_xlsx6, unpack_encrypted_xlsx_via_xlsx6,
@@ -14,12 +17,13 @@ use consorsoffice_formats::sheet_engine::render::{
 };
 use consorsoffice_formats::sheet_engine::whatif::{analysis, solver, CellAddr};
 use consorsoffice_formats::sheet_engine::{
-    EvaluatedCellValue, SheetEngine, WorkbookEngine, MAX_SHEET_SPIN_COUNT, MAX_SHEET_ZIP_ENTRIES,
-    SUPPORTED_FUNCTION_COUNT,
+    Budget, EvaluatedCellValue, FormulaError, RecalcSession, RuleRuntime, SheetEngine,
+    WorkbookEngine, MAX_SHEET_SPIN_COUNT, MAX_SHEET_ZIP_ENTRIES, SUPPORTED_FUNCTION_COUNT,
 };
 use consorsoffice_formats::{
-    CellBox, CellLink, CellStyle, ConsorsOfficeError, Freeze, LegacyOle2Codec, LegacyXlsPayload,
-    OdfCodec, OoxmlCodec, SheetCellNote, SheetStyling, ZipArchiveCodec,
+    CellBox, CellLink, CellStyle, CfKind, CfRule, CfStyle, Cmp, ConsorsOfficeError, DocumentFormat,
+    Freeze, LegacyOle2Codec, LegacyXlsPayload, OdfCodec, Ole2ContainerCodec, OoxmlCodec,
+    SheetCellNote, SheetRules, SheetStyling, ZipArchiveCodec,
 };
 
 #[test]
@@ -430,5 +434,325 @@ fn adversarial_agile_spincount_and_ods_dtd_deep_nesting_fail_closed() {
     assert!(
         OdfCodec::unpack_ods_multi(&deep_ods).is_err(),
         "ODS with deep XML nesting must fail closed"
+    );
+}
+
+#[test]
+fn defect_01_ods_manifest_encryption_fails_closed_as_ods() {
+    let manifest = r#"<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml">
+    <manifest:encryption-data manifest:checksum-type="SHA256" manifest:checksum="AAAA">
+      <manifest:algorithm manifest:algorithm-name="http://www.w3.org/2009/xmlenc11#aes256-gcm" manifest:initialisation-vector="AAAA"/>
+    </manifest:encryption-data>
+  </manifest:file-entry>
+</manifest:manifest>"#;
+    let encrypted_ods = ZipArchiveCodec::pack_compressed(&[
+        (
+            "mimetype".to_string(),
+            OdfCodec::MIMETYPE_ODS.as_bytes().to_vec(),
+        ),
+        (
+            "META-INF/manifest.xml".to_string(),
+            manifest.as_bytes().to_vec(),
+        ),
+        ("content.xml".to_string(), vec![0xFF, 0xFE, 0x00, 0x01]),
+    ])
+    .unwrap();
+    let err = OdfCodec::unpack_ods_multi(&encrypted_ods).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Ods)
+        ),
+        "expected EncryptedDocumentUnsupported(Ods), got {err:?}"
+    );
+}
+
+#[test]
+fn defect_02_xls_filepass_and_offcrypto_fail_closed_as_xls() {
+    // 1. BIFF8 FILEPASS (0x002F) inside Workbook stream.
+    let mut wb = Vec::new();
+    // BOF (0x0809, len 16)
+    wb.extend_from_slice(&0x0809u16.to_le_bytes());
+    wb.extend_from_slice(&16u16.to_le_bytes());
+    wb.extend_from_slice(&[0u8; 16]);
+    // FILEPASS (0x002F, len 6)
+    wb.extend_from_slice(&0x002Fu16.to_le_bytes());
+    wb.extend_from_slice(&6u16.to_le_bytes());
+    wb.extend_from_slice(&[1, 0, 1, 0, 0, 0]);
+    // EOF (0x000A, len 0)
+    wb.extend_from_slice(&0x000Au16.to_le_bytes());
+    wb.extend_from_slice(&0u16.to_le_bytes());
+    let filepass_xls = Ole2ContainerCodec::pack(&[("Workbook".to_string(), wb)]).unwrap();
+    let err = LegacyOle2Codec::unpack_xls(&filepass_xls).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Xls)
+        ),
+        "BIFF8 FILEPASS must report DocumentFormat::Xls, got {err:?}"
+    );
+
+    // 2. Root MS-OFFCRYPTO EncryptionInfo / EncryptedPackage inside OLE2 .xls container.
+    let offcrypto_xls = Ole2ContainerCodec::pack(&[
+        (
+            "EncryptionInfo".to_string(),
+            vec![4, 0, 4, 0, 0x40, 0, 0, 0],
+        ),
+        ("EncryptedPackage".to_string(), vec![0u8; 32]),
+    ])
+    .unwrap();
+    let err2 = LegacyOle2Codec::unpack_xls(&offcrypto_xls).unwrap_err();
+    assert!(
+        matches!(
+            err2,
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Xls)
+        ),
+        "OLE2 MS-OFFCRYPTO .xls must report DocumentFormat::Xls, got {err2:?}"
+    );
+
+    // 3. Truncated BIFF8 record fails closed.
+    let mut trunc_wb = Vec::new();
+    trunc_wb.extend_from_slice(&0x0809u16.to_le_bytes());
+    trunc_wb.extend_from_slice(&100u16.to_le_bytes());
+    trunc_wb.extend_from_slice(&[0u8; 4]);
+    let trunc_xls = Ole2ContainerCodec::pack(&[("Workbook".to_string(), trunc_wb)]).unwrap();
+    assert!(
+        LegacyOle2Codec::unpack_xls(&trunc_xls).is_err(),
+        "truncated BIFF8 record must fail closed"
+    );
+}
+
+#[test]
+fn defect_03_ods_styles_dtd_and_corrupt_sidecar_fail_closed() {
+    let valid_content = r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+  <office:body><office:spreadsheet><table:table table:name="Sheet1"><table:table-row><table:table-cell><text:p>ok</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body>
+</office:document-content>"#;
+
+    // 1. DTD/XXE in styles.xml must fail closed.
+    let dtd_styles = ZipArchiveCodec::pack_compressed(&[
+        ("mimetype".to_string(), OdfCodec::MIMETYPE_ODS.as_bytes().to_vec()),
+        ("content.xml".to_string(), valid_content.as_bytes().to_vec()),
+        (
+            "styles.xml".to_string(),
+            b"<?xml version=\"1.0\"?><!DOCTYPE office:document-styles [<!ENTITY x \"boom\">]><office:document-styles/>".to_vec(),
+        ),
+    ])
+    .unwrap();
+    assert!(
+        OdfCodec::unpack_ods_with_styling(&dtd_styles).is_err(),
+        "DTD in ODS styles.xml must fail closed"
+    );
+
+    // 2. Corrupt META-INF/co-rules.xlsx sidecar must fail closed (never swallowed).
+    let bad_sidecar = ZipArchiveCodec::pack_compressed(&[
+        (
+            "mimetype".to_string(),
+            OdfCodec::MIMETYPE_ODS.as_bytes().to_vec(),
+        ),
+        ("content.xml".to_string(), valid_content.as_bytes().to_vec()),
+        (
+            "META-INF/co-rules.xlsx".to_string(),
+            b"not-a-valid-zip".to_vec(),
+        ),
+    ])
+    .unwrap();
+    assert!(
+        OdfCodec::unpack_ods_with_styling(&bad_sidecar).is_err(),
+        "corrupt META-INF/co-rules.xlsx sidecar must fail closed"
+    );
+}
+
+#[test]
+fn defect_05_ods_mimetype_is_entry_zero_stored_and_validated() {
+    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "hello".to_string())])];
+    let ods_bytes = OdfCodec::pack_ods_multi(&sheets).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(&ods_bytes)).unwrap();
+    let first = archive.by_index(0).unwrap();
+    assert_eq!(
+        first.name().unwrap(),
+        "mimetype",
+        "mimetype must be ZIP entry 0"
+    );
+    assert_eq!(
+        first.compression(),
+        zip::CompressionMethod::Stored,
+        "mimetype must be STORED (method 0)"
+    );
+    drop(first);
+
+    // Mismatched mimetype value must be rejected Fail-Closed on open.
+    let bad_mime = ZipArchiveCodec::pack_compressed(&[
+        (
+            "mimetype".to_string(),
+            b"application/vnd.oasis.opendocument.text".to_vec(),
+        ),
+        (
+            "content.xml".to_string(),
+            b"<?xml version=\"1.0\"?><office:document-content/>".to_vec(),
+        ),
+    ])
+    .unwrap();
+    assert!(
+        OdfCodec::unpack_ods_multi(&bad_mime).is_err(),
+        "mismatched ODS mimetype must fail closed"
+    );
+}
+
+#[test]
+fn defect_07_leading_apostrophe_preserved_losslessly_on_xlsx_roundtrip() {
+    let sheets = vec![(
+        "Sheet1".to_string(),
+        vec![
+            (0, 0, "'abc".to_string()),
+            (0, 1, "''hello".to_string()),
+            (0, 2, "'00123".to_string()),
+        ],
+    )];
+    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[]).unwrap();
+    let (back, _) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    let cells = &back[0].1;
+    assert!(cells
+        .iter()
+        .any(|(r, c, v)| *r == 0 && *c == 0 && v == "'abc"));
+    assert!(cells
+        .iter()
+        .any(|(r, c, v)| *r == 0 && *c == 1 && v == "''hello"));
+    assert!(cells
+        .iter()
+        .any(|(r, c, v)| *r == 0 && *c == 2 && v == "'00123"));
+}
+
+#[test]
+fn defect_08_csv_streaming_limits_and_cp949_roundtrip() {
+    // Streaming row/col/cell limits fail closed during parse.
+    assert!(parse_csv_via_xlsx6("a,b\nc,d\ne,f\n", ',', 2, 10, 100).is_err());
+    assert!(parse_csv_via_xlsx6("a,b,c\n", ',', 10, 2, 100).is_err());
+    assert!(parse_csv_via_xlsx6("a,b\nc,d\n", ',', 10, 10, 3).is_err());
+
+    // CP949 Korean round-trip via table-driven EUC-KR/CP949 codec.
+    let cp949_bytes = encode_cp949_bytes("한글,똠방각하\n");
+    assert_eq!(decode_cp949_bytes(&cp949_bytes).unwrap(), "한글,똠방각하\n");
+    let reimported = import_csv_bytes_via_xlsx6("Sheet1", &cp949_bytes, ',').unwrap();
+    let utf8_back = export_csv_bytes_via_xlsx6(
+        &reimported,
+        "Sheet1",
+        ',',
+        xlsx6::formats::CsvEncoding::Utf8,
+    )
+    .unwrap();
+    let rows =
+        parse_csv_via_xlsx6(std::str::from_utf8(&utf8_back).unwrap(), ',', 10, 10, 100).unwrap();
+    assert_eq!(rows[0][0], "한글");
+    assert_eq!(rows[0][1], "똠방각하");
+}
+
+#[test]
+fn defect_09_and_11_deadline_cycle_code_stop_if_true_and_calcpr() {
+    // FormulaError::Cycle serializes as ECMA-376 "#NUM!" while parsing legacy "#CYCLE!".
+    assert_eq!(FormulaError::Cycle.code(), "#NUM!");
+    assert_eq!(
+        FormulaError::from_code("#CYCLE!"),
+        Some(FormulaError::Cycle)
+    );
+
+    // Cooperative recalculation deadline enforced with zero budget.
+    let mut wb_dl = WorkbookEngine::new();
+    wb_dl.add_sheet("Sheet1");
+    wb_dl.set_cell("Sheet1", "A1", "1").unwrap();
+    wb_dl.set_cell("Sheet1", "B1", "=A1+1").unwrap();
+    let mut sess = RecalcSession::with_budget(
+        wb_dl,
+        Budget {
+            max_time: Duration::ZERO,
+            ..Budget::default()
+        },
+    )
+    .unwrap();
+    let out = sess.recalculate();
+    assert!(
+        out.timed_out,
+        "zero time budget must stop recalculation cooperatively"
+    );
+
+    // stop_if_true halts lower-priority conditional formatting rules on matched cells.
+    let mut wb = WorkbookEngine::new();
+    wb.add_sheet("S");
+    wb.set_cell("S", "A1", "10").unwrap();
+    let rules = SheetRules {
+        cf: vec![
+            CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 0,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: true,
+                kind: CfKind::CellIs {
+                    cmp: Cmp::Greater,
+                    a: "5".to_string(),
+                    b: String::new(),
+                },
+                style: CfStyle {
+                    bg: Some(0x112233),
+                    ..CfStyle::default()
+                },
+            },
+            CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 0,
+                    col1: 0,
+                }],
+                priority: 2,
+                stop_if_true: false,
+                kind: CfKind::CellIs {
+                    cmp: Cmp::Greater,
+                    a: "0".to_string(),
+                    b: String::new(),
+                },
+                style: CfStyle {
+                    bg: Some(0xAABBCC),
+                    ..CfStyle::default()
+                },
+            },
+        ],
+        ..SheetRules::default()
+    };
+    let mut rt = RuleRuntime::new(rules);
+    let (visuals, complete) = rt.evaluate_all(&wb, "S", None);
+    assert!(complete);
+    assert_eq!(visuals.len(), 1);
+    assert_eq!(
+        visuals[0].bg,
+        Some(0x112233),
+        "stop_if_true on priority 1 must prevent priority 2 from overwriting bg"
+    );
+
+    // Packed XLSX <calcPr> never emits duplicate fullCalcOnLoad attributes.
+    let xlsx = OoxmlCodec::pack_xlsx_multi_styled(
+        &[("Sheet1".to_string(), vec![(0, 0, "=1+1".to_string())])],
+        &[],
+        &[],
+    )
+    .unwrap();
+    let entries = ZipArchiveCodec::unpack(&xlsx, &Default::default()).unwrap();
+    let wb_xml = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|e| e.path == "xl/workbook.xml")
+            .unwrap()
+            .data,
+    )
+    .unwrap();
+    assert!(
+        wb_xml.matches("fullCalcOnLoad").count() <= 1,
+        "workbook.xml must not emit duplicate fullCalcOnLoad attributes: {wb_xml}"
     );
 }

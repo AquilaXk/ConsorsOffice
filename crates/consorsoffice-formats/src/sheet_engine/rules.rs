@@ -707,6 +707,8 @@ impl RuleRuntime {
         deadline: Option<Instant>,
     ) -> (Vec<CellVisual>, bool) {
         let mut next_map: CellMap<CellVisual> = CellMap::default();
+        let mut stopped: std::collections::HashSet<PackedCellCoordinate> =
+            std::collections::HashSet::new();
         let mut complete = true;
 
         let populated = wb.sheet_populated_coords(sheet);
@@ -727,6 +729,9 @@ impl RuleRuntime {
             vals_only.sort_by(f64::total_cmp);
 
             for &coord in &candidates {
+                if stopped.contains(&coord) {
+                    continue;
+                }
                 if next_map.len() >= self.max_hits {
                     complete = false;
                     break;
@@ -738,7 +743,7 @@ impl RuleRuntime {
                 let matched =
                     apply_rule_to_cell(wb, sheet, rule, coord, &val, &vals_only, self.today, entry);
                 if matched && rule.stop_if_true {
-                    // Tracked per-cell below in full multi-rule pass.
+                    stopped.insert(coord);
                 }
             }
         }
@@ -777,7 +782,10 @@ fn collect_rule_coords(
             out.push(c);
         }
     }
-    if matches!(rule.kind, CfKind::Blanks { not: false }) {
+    if matches!(
+        rule.kind,
+        CfKind::Blanks { not: false } | CfKind::Expression(_)
+    ) {
         for b in &rule.ranges {
             let area = u64::from(b.row1 - b.row0 + 1) * u64::from(b.col1 - b.col0 + 1);
             if area <= 4_096 {
@@ -878,6 +886,46 @@ fn apply_rule_to_cell(
                 let va = eval_bound(wb, sheet, a).unwrap_or(f64::NAN);
                 let vb = eval_bound(wb, sheet, b).unwrap_or(va);
                 if va.is_finite() && compare_cmp(*cmp, v, va, vb) {
+                    apply_style(vis);
+                    return true;
+                }
+            } else {
+                let cell_s = val.to_display_string();
+                let eval_str = |op: &str| -> String {
+                    let t = op.trim();
+                    if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
+                        return t[1..t.len() - 1].replace("\"\"", "\"");
+                    }
+                    if t.starts_with('=') {
+                        wb.evaluate_formula_at(sheet, t, coord).to_display_string()
+                    } else {
+                        t.to_string()
+                    }
+                };
+                let sa = eval_str(a);
+                let sb = eval_str(b);
+                let c_lo = cell_s.to_lowercase();
+                let a_lo = sa.to_lowercase();
+                let b_lo = sb.to_lowercase();
+                let hit = match cmp {
+                    Cmp::Equal => c_lo == a_lo,
+                    Cmp::NotEqual => c_lo != a_lo,
+                    Cmp::Greater => c_lo > a_lo,
+                    Cmp::GreaterEqual => c_lo >= a_lo,
+                    Cmp::Less => c_lo < a_lo,
+                    Cmp::LessEqual => c_lo <= a_lo,
+                    Cmp::Between => {
+                        let lo = a_lo.as_str().min(b_lo.as_str());
+                        let hi = a_lo.as_str().max(b_lo.as_str());
+                        c_lo.as_str() >= lo && c_lo.as_str() <= hi
+                    }
+                    Cmp::NotBetween => {
+                        let lo = a_lo.as_str().min(b_lo.as_str());
+                        let hi = a_lo.as_str().max(b_lo.as_str());
+                        c_lo.as_str() < lo || c_lo.as_str() > hi
+                    }
+                };
+                if hit {
                     apply_style(vis);
                     return true;
                 }
@@ -1050,7 +1098,18 @@ fn apply_rule_to_cell(
             } else {
                 format!("={}", expr.trim())
             };
-            let hit = truthy_eval(&wb.evaluate_formula_at(sheet, &f, coord));
+            let shifted = if let Some(origin) = rule.ranges.first() {
+                let dr = i64::from(coord.row()) - i64::from(origin.row0);
+                let dc = i64::from(coord.col()) - i64::from(origin.col0);
+                if dr != 0 || dc != 0 {
+                    shift_relative_formula_refs(&f, dr, dc)
+                } else {
+                    f
+                }
+            } else {
+                f
+            };
+            let hit = truthy_eval(&wb.evaluate_formula_at(sheet, &shifted, coord));
             if hit {
                 apply_style(vis);
             }
@@ -1136,15 +1195,18 @@ fn apply_rule_to_cell(
             let Some(v) = val.as_number() else {
                 return false;
             };
+            if thresholds.is_empty() {
+                return false;
+            }
             let mut idx = 0usize;
-            for t in thresholds {
+            for t in thresholds.iter().skip(1) {
                 if let Some(th) = resolve_threshold(t, sorted_nums, wb, sheet) {
                     if (t.gte && v >= th) || (!t.gte && v > th) {
                         idx += 1;
                     }
                 }
             }
-            let max_idx = thresholds.len();
+            let max_idx = thresholds.len().saturating_sub(1);
             let final_idx = if *reverse {
                 max_idx.saturating_sub(idx)
             } else {
@@ -1159,6 +1221,91 @@ fn apply_rule_to_cell(
             }
             true
         }
+    }
+}
+
+fn shift_relative_formula_refs(formula: &str, d_row: i64, d_col: i64) -> String {
+    let Ok(parsed) = xlsx6::formula::parse_formula(formula) else {
+        return formula.to_string();
+    };
+    let shifted = shift_expr_rel(&parsed, d_row, d_col);
+    xlsx6::formula::stringify_formula_a1(&shifted)
+}
+
+fn shift_cell_ref_rel(
+    r: xlsx6::grid::AnchorAddr,
+    d_row: i64,
+    d_col: i64,
+) -> Option<xlsx6::grid::AnchorAddr> {
+    let row = if r.lock_row {
+        r.addr.row
+    } else {
+        let nr = i64::from(r.addr.row) + d_row;
+        if !(1..=1_048_576).contains(&nr) {
+            return None;
+        }
+        nr as u32
+    };
+    let col = if r.lock_col {
+        r.addr.col
+    } else {
+        let nc = i64::from(r.addr.col) + d_col;
+        if !(1..=16_384).contains(&nc) {
+            return None;
+        }
+        nc as u16
+    };
+    Some(xlsx6::grid::AnchorAddr {
+        addr: xlsx6::grid::CellAddr { row, col },
+        lock_row: r.lock_row,
+        lock_col: r.lock_col,
+    })
+}
+
+fn shift_expr_rel(expr: &xlsx6::formula::Expr, d_row: i64, d_col: i64) -> xlsx6::formula::Expr {
+    use xlsx6::formula::Expr;
+    use xlsx6::grid::CalcError;
+    match expr {
+        Expr::Cell(q, r) => match shift_cell_ref_rel(*r, d_row, d_col) {
+            Some(nr) => Expr::Cell(q.clone(), nr),
+            None => Expr::ErrorLit(CalcError::Ref),
+        },
+        Expr::Range(q, a, b) => match (
+            shift_cell_ref_rel(*a, d_row, d_col),
+            shift_cell_ref_rel(*b, d_row, d_col),
+        ) {
+            (Some(na), Some(nb)) => Expr::Range(q.clone(), na, nb),
+            _ => Expr::ErrorLit(CalcError::Ref),
+        },
+        Expr::SpillRef(q, r) => match shift_cell_ref_rel(*r, d_row, d_col) {
+            Some(nr) => Expr::SpillRef(q.clone(), nr),
+            None => Expr::ErrorLit(CalcError::Ref),
+        },
+        Expr::Binary(op, l, r) => Expr::Binary(
+            op.clone(),
+            Box::new(shift_expr_rel(l, d_row, d_col)),
+            Box::new(shift_expr_rel(r, d_row, d_col)),
+        ),
+        Expr::UnaryNeg(e) => Expr::UnaryNeg(Box::new(shift_expr_rel(e, d_row, d_col))),
+        Expr::UnaryPlus(e) => Expr::UnaryPlus(Box::new(shift_expr_rel(e, d_row, d_col))),
+        Expr::Percent(e) => Expr::Percent(Box::new(shift_expr_rel(e, d_row, d_col))),
+        Expr::Paren(e) => Expr::Paren(Box::new(shift_expr_rel(e, d_row, d_col))),
+        Expr::ImplicitIntersect(e) => {
+            Expr::ImplicitIntersect(Box::new(shift_expr_rel(e, d_row, d_col)))
+        }
+        Expr::Call(name, args) => Expr::Call(
+            name.clone(),
+            args.iter()
+                .map(|a| shift_expr_rel(a, d_row, d_col))
+                .collect(),
+        ),
+        Expr::Invoke(f, args) => Expr::Invoke(
+            Box::new(shift_expr_rel(f, d_row, d_col)),
+            args.iter()
+                .map(|a| shift_expr_rel(a, d_row, d_col))
+                .collect(),
+        ),
+        other => other.clone(),
     }
 }
 

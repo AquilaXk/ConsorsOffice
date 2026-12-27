@@ -25,7 +25,7 @@ pub const SERIAL_1904_OFFSET: i64 = 1_462;
 
 thread_local! {
     static DATE_1904: Cell<bool> = const { Cell::new(false) };
-    static CALC_ITERATE: Cell<bool> = const { Cell::new(false) };
+    static CALC_ITERATE: Cell<Option<(u16, f64)>> = const { Cell::new(None) };
     static CALC_MANUAL: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -50,7 +50,7 @@ pub fn in_date_1904() -> bool {
 
 /// Restores the previous thread-local calculation options on drop.
 pub struct CalcOptionsGuard {
-    prev_iter: bool,
+    prev_iter: Option<(u16, f64)>,
     prev_manual: bool,
 }
 
@@ -62,7 +62,7 @@ impl Drop for CalcOptionsGuard {
 }
 
 pub fn enter_calc_options(manual: bool, iteration: Option<(u16, f64)>) -> CalcOptionsGuard {
-    let prev_iter = CALC_ITERATE.with(|c| c.replace(iteration.is_some()));
+    let prev_iter = CALC_ITERATE.with(|c| c.replace(iteration));
     let prev_manual = CALC_MANUAL.with(|c| c.replace(manual));
     CalcOptionsGuard {
         prev_iter,
@@ -72,6 +72,11 @@ pub fn enter_calc_options(manual: bool, iteration: Option<(u16, f64)>) -> CalcOp
 
 #[inline]
 pub fn in_iteration() -> bool {
+    CALC_ITERATE.with(Cell::get).is_some()
+}
+
+#[inline]
+pub(crate) fn iteration_params() -> Option<(u16, f64)> {
     CALC_ITERATE.with(Cell::get)
 }
 
@@ -456,6 +461,8 @@ pub enum FormulaError {
     DivByZero,
     Value,
     Ref,
+    /// Circular reference. Displayed and serialized as the standard `#NUM!` literal
+    /// (no `#CYCLE!` in ECMA-376); the distinct variant lets hosts flag the cycle separately.
     Cycle,
     Name,
     Na,
@@ -1076,6 +1083,46 @@ impl SheetCellMeta {
     pub fn format_code_at(&self, coord: PackedCellCoordinate) -> Option<&str> {
         let id = *self.num_fmts.get(&coord)?;
         resolve_code(id, &self.custom_num_fmts)
+    }
+
+    #[inline]
+    pub fn h_align(&self, coord: PackedCellCoordinate) -> HAlign {
+        self.h_aligns
+            .get(&coord)
+            .copied()
+            .unwrap_or(HAlign::General)
+    }
+
+    #[inline]
+    pub fn is_locked(&self, coord: PackedCellCoordinate) -> bool {
+        !self.lock.is_unlocked(coord.row(), coord.col())
+    }
+
+    pub fn col_width_info(&self, col: u32) -> (u32, bool) {
+        let hidden = {
+            let idx = self.hidden_cols.partition_point(|&(first, _)| first <= col);
+            idx > 0 && self.hidden_cols[idx - 1].1 >= col
+        };
+        if hidden {
+            return (0, false);
+        }
+        let (px, is_default) = match self.col_widths_px.get(&col).copied() {
+            Some(0) => return (0, false),
+            Some(explicit) => (explicit, false),
+            None => (self.default_col_px, true),
+        };
+        let digit = self.digit_px.clamp(1, MAX_DIGIT_PX);
+        let chars = if px < digit + 5 {
+            f64::from(px) / f64::from(digit + 5)
+        } else {
+            f64::from(px - 5) / f64::from(digit)
+        };
+        (chars.round() as u32, is_default)
+    }
+
+    pub fn origin_text(&self) -> String {
+        let col = PackedCellCoordinate::format_col_label(self.origin.1);
+        format!("$A:${col}${}", self.origin.0 + 1)
     }
 
     pub fn heap_bytes(&self) -> usize {

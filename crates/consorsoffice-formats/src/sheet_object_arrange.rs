@@ -254,14 +254,22 @@ pub fn validate_styling_object_references(st: &SheetStyling) -> Result<(), Conso
         }
         objects.insert(chart.id.as_str());
     }
-    let mut other_objects: HashSet<&str> = HashSet::new();
-    for id in st
-        .images
-        .iter()
-        .map(|i| i.id.as_str())
-        .chain(st.shapes.iter().map(|s| s.id.as_str()))
-    {
-        if objects.contains(id) || !other_objects.insert(id) {
+    let require_unique_images = !st.object_arrange.is_empty();
+    let mut image_ids: HashSet<&str> = HashSet::new();
+    for img in &st.images {
+        let id = img.id.as_str();
+        if objects.contains(id) || (require_unique_images && !image_ids.insert(id)) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 개체 id가 중복되었습니다: '{id}'"
+            )));
+        }
+        image_ids.insert(id);
+    }
+    objects.extend(image_ids.iter().copied());
+    let mut shape_ids: HashSet<&str> = HashSet::new();
+    for shape in &st.shapes {
+        let id = shape.id.as_str();
+        if objects.contains(id) || !shape_ids.insert(id) {
             return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "시트 개체 id가 중복되었습니다: '{id}'"
             )));

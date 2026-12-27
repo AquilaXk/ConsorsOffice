@@ -133,11 +133,14 @@ fn xlsx_borders_round_trip_through_the_dxf_list() {
     let rules = sample_rules();
     let bytes = xlsx_with(rules.clone());
     let styles = text_of(&entries_of(&bytes), "xl/styles.xml");
-    assert!(styles.contains("<dxfs"), "{styles}");
+    assert!(
+        styles.contains("<dxf><border><left style=\"thin\"><color rgb=\"FFFF0000\"/></left>"),
+        "{styles}"
+    );
+    // The fill follows the font and comes before the border (the order of `CT_Dxf`).
+    assert!(styles.contains("</fill><border><left style=\"medium\""));
     let got = read_xlsx(&bytes);
-    assert_eq!(got.cf.len(), rules.cf.len());
-    assert_eq!(got.cf[1].style.bg, Some(0xFFC7CE));
-    assert_eq!(got.cf[1].style.fg, Some(0x9C0006));
+    assert_eq!(got.cf, rules.cf);
     assert!(got.unsupported.is_empty());
 }
 
@@ -145,9 +148,15 @@ fn xlsx_borders_round_trip_through_the_dxf_list() {
 fn ods_borders_round_trip_through_the_rule_styles() {
     let rules = sample_rules();
     let bytes = ods_with(rules.clone());
+    let content = text_of(&entries_of(&bytes), "content.xml");
+    assert!(
+        content.contains("fo:border-top=\"0.74pt solid #ff0000\""),
+        "{content}"
+    );
+    assert!(content.contains("fo:border-top=\"1.5pt double #0000ff\""));
+    assert!(content.contains("style:border-line-width-top=\"0.5pt 0.5pt 0.5pt\""));
     let got = read_ods(&bytes);
-    assert_eq!(got.cf.len(), rules.cf.len());
-    assert_eq!(got.cf[1].style.bg, Some(0xFFC7CE));
+    assert_eq!(got.cf, rules.cf);
     assert!(got.unsupported.is_empty());
 }
 
@@ -165,11 +174,12 @@ fn a_rule_whose_only_format_is_a_border_is_written_with_a_format() {
         ..SheetRules::default()
     };
     let xlsx = xlsx_with(rules.clone());
-    assert!(
-        text_of(&entries_of(&xlsx), "xl/worksheets/sheet1.xml").contains("conditionalFormatting")
-    );
+    assert!(text_of(&entries_of(&xlsx), "xl/styles.xml").contains("<dxfs count=\"1\">"));
+    assert!(text_of(&entries_of(&xlsx), "xl/worksheets/sheet1.xml").contains("dxfId=\"0\""));
     let ods = ods_with(rules);
-    assert_eq!(read_ods(&ods).cf.len(), 1);
+    assert!(
+        text_of(&entries_of(&ods), "content.xml").contains("calcext:apply-style-name=\"eocf1\"")
+    );
 }
 
 #[test]
@@ -186,10 +196,13 @@ fn xlsx_dxf_borders_over_a_bound_or_made_up_are_ignored() {
         ..SheetRules::default()
     };
     let bytes = xlsx_with(rules);
-    let huge = "q".repeat(10_000);
+    let huge = "q".repeat(300_000);
     let hostile = [
+        // A style name and a colour the format does not have, an oversized style, an oversized colour attribute.
         "<border><left style=\"wavy\"><color rgb=\"FFFF0000\"/></left></border>".to_string(),
         format!("<border><left style=\"thin{huge}\"><color rgb=\"FFFF0000\"/></left></border>"),
+        format!("<border><left style=\"thin\"><color rgb=\"FFFF0000\" x=\"{huge}\"/></left></border>"),
+        // Sides that a rule has no use for.
         "<border><diagonal style=\"thin\"/><vertical style=\"thin\"/><horizontal style=\"thin\"/></border>"
             .to_string(),
     ];
@@ -199,7 +212,18 @@ fn xlsx_dxf_borders_over_a_bound_or_made_up_are_ignored() {
         });
         let got = read_xlsx(&patched);
         assert_eq!(got.cf.len(), 1);
-        assert_eq!(got.cf[0].style.bg, Some(0xFFC7CE));
+        let style = got.cf[0].style;
+        assert_eq!(style.bg, Some(0xFFC7CE));
+        // An oversized colour is the automatic one on a side that has its line; nothing else gets in.
+        let drawn = [style.border.top, style.border.right, style.border.bottom]
+            .into_iter()
+            .all(BorderEdge::is_none);
+        assert!(drawn, "{:?}", style.border);
+        assert!(
+            style.border.left.is_none() || style.border.left == edge(BorderLine::Thin, 0),
+            "{:?}",
+            style.border.left
+        );
     }
 }
 
@@ -241,6 +265,25 @@ fn ods_border_values_over_a_bound_or_made_up_are_ignored() {
         ..SheetRules::default()
     };
     let bytes = ods_with(rules);
-    let got = read_ods(&bytes);
-    assert_eq!(got.cf[0].style.bg, Some(0xFFC7CE));
+    let huge = "9".repeat(300_000);
+    let cases: [(String, BorderEdge); 5] = [
+        ("0.74pt wavy #ff0000".to_string(), BorderEdge::NONE),
+        (format!("{huge}pt solid #ff0000"), BorderEdge::NONE),
+        (format!("0.74pt solid #ff0000 {huge}"), BorderEdge::NONE),
+        ("0.74pt solid #ff00".to_string(), edge(BorderLine::Thin, 0)),
+        ("none".to_string(), BorderEdge::NONE),
+    ];
+    for (value, want) in cases {
+        let patched = with_part(&bytes, "content.xml", |xml| {
+            xml.replace(
+                "fo:border-top=\"0.74pt solid #ff0000\"",
+                &format!("fo:border-top=\"{value}\""),
+            )
+        });
+        let got = read_ods(&patched);
+        let style = got.cf[0].style;
+        assert_eq!(style.bg, Some(0xFFC7CE));
+        assert_eq!(style.border.top, want, "{value:.40}");
+        assert_eq!(style.border.left, edge(BorderLine::Thin, 0xFF0000));
+    }
 }

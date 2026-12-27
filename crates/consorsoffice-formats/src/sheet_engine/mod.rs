@@ -1,4 +1,4 @@
-//! ConsorsOffice SHEET engine adapter backed by `xlsx6` (PD-957).
+//! ConsorsOffice SHEET engine adapter backed by `xlsx6` (PD-956).
 //!
 //! All spreadsheet calculation (514 functions, dynamic arrays, volatile functions, 3D refs),
 //! OOXML `.xlsx`/`.xlsm`/`.xltx` & encrypted OOXML I/O, OpenDocument `.ods` parity I/O,
@@ -14,9 +14,12 @@ pub mod codec_ods;
 pub mod codec_rules;
 pub mod codec_xls;
 pub mod codec_xlsx;
+pub(crate) mod decode_preflight;
 pub mod display;
 pub mod filter;
+pub(crate) mod formula_ext;
 pub mod names_pivots;
+pub(crate) mod ods;
 pub mod render;
 pub mod rules;
 pub mod session;
@@ -24,6 +27,8 @@ pub mod sort_keys;
 pub mod types;
 pub mod whatif;
 pub mod workbook;
+pub(crate) mod xls;
+pub(crate) mod xlsx;
 
 use std::sync::OnceLock;
 
@@ -51,8 +56,8 @@ pub use names_pivots::{
     MAX_PIVOT_FIELDS, MAX_REGISTERED_PIVOTS, MAX_REGISTERED_PIVOT_BYTES,
 };
 pub use render::{
-    build_isolated_font_db, export_sheet_pdf_via_xlsx6, render_workbook_first_page_png,
-    SheetPdfRenderOptions,
+    build_isolated_font_db, export_sheet_pdf_via_xlsx6, host_sheet_font_db,
+    register_host_sheet_font, render_workbook_first_page_png, SheetPdfRenderOptions,
 };
 pub use rules::{
     decode_visuals, encode_visuals, follow_sheet_change, shift_rules, validate_input, Bar,
@@ -87,14 +92,18 @@ pub type UnpackedWorkbook = (Vec<crate::OdsUnpacked>, Vec<(String, crate::SheetS
 pub const MAX_SHEET_ZIP_ENTRIES: usize = 4_096;
 /// PD-262 maximum uncompressed-to-compressed ratio on spreadsheet archives.
 pub const MAX_SHEET_COMPRESSION_RATIO: usize = 100;
-/// PD-262 single decompressed entry cap (64 MiB).
-pub const MAX_SHEET_ENTRY_BYTES: usize = 64 * 1024 * 1024;
-/// PD-262 cumulative archive decompressed cap (256 MiB).
-pub const MAX_SHEET_TOTAL_BYTES: usize = 256 * 1024 * 1024;
+/// PD-262 single decompressed entry cap (128 MiB, matching `ZipSecurityPolicy::default()`).
+pub const MAX_SHEET_ENTRY_BYTES: usize = 128 * 1024 * 1024;
+/// PD-262 cumulative archive decompressed cap (512 MiB, matching `ZipSecurityPolicy::default()`;
+/// reconstructed document text/cells are additionally bounded at 256 MiB by `DecodeBudget`).
+pub const MAX_SHEET_TOTAL_BYTES: usize = 512 * 1024 * 1024;
 /// PD-262 PBKDF2 / Agile spinCount ceiling (`<= 1_000_000`).
 pub const MAX_SHEET_SPIN_COUNT: u32 = 1_000_000;
 /// Number of canonical worksheet functions provided by `xlsx6`.
 pub const SUPPORTED_FUNCTION_COUNT: usize = xlsx6::formula::fn_registry::EXCEL_FN_CATALOG.len();
+/// Compile-time pinned function count checked against `xlsx6::formula::fn_registry::EXCEL_FN_CATALOG.len()`.
+pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 514;
+const _: () = assert!(SUPPORTED_FUNCTION_COUNT == EXPECTED_SUPPORTED_FUNCTION_COUNT);
 
 /// Returns `xlsx6` [`OoxmlSecurityLimits`] clamped to ConsorsOffice PD-262 budgets.
 pub fn consorsoffice_ooxml_limits() -> OoxmlSecurityLimits {

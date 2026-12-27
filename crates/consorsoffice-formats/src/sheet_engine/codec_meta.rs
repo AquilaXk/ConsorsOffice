@@ -51,6 +51,15 @@ pub(crate) fn validate_stylings_before_write(
             super::MAX_WORKBOOK_SHEETS
         )));
     }
+    for (_, cells) in sheets {
+        for &(r, c, _) in cells {
+            if r >= XLSX_MAX_ROWS || c >= XLSX_MAX_COLS {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "셀 좌표(row={r}, col={c})가 스프레드시트 허용 경계({XLSX_MAX_ROWS}x{XLSX_MAX_COLS})를 초과했습니다."
+                )));
+            }
+        }
+    }
     if !workbook_tables_within_bounds(stylings) {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "워크북 표 정의가 허용 상한을 초과했거나 유효하지 않습니다.".to_string(),
@@ -208,6 +217,39 @@ pub(crate) fn validate_stylings_before_write(
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "워크북 오류 무시 항목 수가 허용 상한을 초과했습니다.".to_string(),
             ));
+        }
+        for ie in &st.ignored_errors {
+            let tokens: Vec<&str> = ie.sqref.split_ascii_whitespace().collect();
+            if tokens.is_empty() {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "오류 무시 범위(sqref)가 비어 있습니다.".to_string(),
+                ));
+            }
+            for tok in tokens {
+                let Some(b) = CellBox::parse(tok) else {
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
+                        "유효하지 않은 오류 무시 범위입니다: {tok}"
+                    )));
+                };
+                if b.row1 >= XLSX_MAX_ROWS || b.col1 >= XLSX_MAX_COLS {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                        "오류 무시 범위가 시트 경계를 벗어났습니다.".to_string(),
+                    ));
+                }
+            }
+        }
+        for w in &st.watch_list {
+            if w.sheet.trim().is_empty() {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "조사식 시트 이름이 비어 있습니다.".to_string(),
+                ));
+            }
+            let coord = super::PackedCellCoordinate::parse_a1(&w.cell_ref)?;
+            if coord.row() >= XLSX_MAX_ROWS || coord.col() >= XLSX_MAX_COLS {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                    "조사식 셀 주소가 시트 경계를 벗어났습니다.".to_string(),
+                ));
+            }
         }
         for link in st.links.values() {
             if !is_safe_link_on_open(&link.target) {

@@ -295,6 +295,32 @@ fn summary_of(first: u32, last: u32, above: bool) -> Option<u32> {
     }
 }
 
+/// Adds `index` with `level` to the sorted runs a scan is building. A row that is out of order, a
+/// level over the bound and a list over `max_total` rows are dropped.
+pub(crate) fn push_level(
+    runs: &mut Vec<LevelRun>,
+    total: &mut u64,
+    max_total: u64,
+    (first, last): (u32, u32),
+    level: u8,
+) {
+    let count = u64::from(last - first) + 1;
+    if level == 0 || level > MAX_OUTLINE_LEVEL || *total + count > max_total {
+        return;
+    }
+    match runs.last_mut() {
+        Some(prev) if first <= prev.1 => return,
+        Some(prev) if prev.1 + 1 == first && prev.2 == level => prev.1 = last,
+        _ => {
+            if runs.len() >= MAX_OUTLINE_RUNS {
+                return;
+            }
+            runs.push((first, last, level));
+        }
+    }
+    *total += count;
+}
+
 fn runs_within(runs: &[LevelRun], limit: u32) -> bool {
     runs.windows(2).all(|p| p[0].1 < p[1].0)
         && runs

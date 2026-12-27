@@ -411,7 +411,7 @@ pub(crate) fn apply_rules_to_xlsx6(eng: &mut WorkbookEngine, sid: SheetId, rules
                 let f1 = if dv.a.starts_with('=') {
                     dv.a.clone()
                 } else {
-                    format!("\"{}\"", dv.a)
+                    format!("\"{}\"", dv.a.replace('"', "\"\""))
                 };
                 (
                     DataValidationKind::List,
@@ -424,7 +424,7 @@ pub(crate) fn apply_rules_to_xlsx6(eng: &mut WorkbookEngine, sid: SheetId, rules
                 let f1 = if dv.a.starts_with('=') {
                     dv.a.clone()
                 } else {
-                    format!("\"{}\"", dv.a)
+                    format!("\"{}\"", dv.a.replace('"', "\"\""))
                 };
                 (
                     DataValidationKind::List,
@@ -435,7 +435,11 @@ pub(crate) fn apply_rules_to_xlsx6(eng: &mut WorkbookEngine, sid: SheetId, rules
             }
             DvKind::Checkbox => (
                 DataValidationKind::List,
-                Some(format!("\"{},{}\"", dv.a, dv.b)),
+                Some(format!(
+                    "\"{},{}\"",
+                    dv.a.replace('"', "\"\""),
+                    dv.b.replace('"', "\"\"")
+                )),
                 Some("\"_co_checkbox\"".to_string()),
                 (!dv.prompt_title.is_empty()).then(|| dv.prompt_title.clone()),
             ),
@@ -688,55 +692,4 @@ pub(crate) fn extract_rules_from_xlsx6(eng: &WorkbookEngine, sid: SheetId) -> Sh
     out.cf.truncate(crate::MAX_RULES_PER_SHEET);
     out.dv.truncate(crate::MAX_RULES_PER_SHEET);
     out
-}
-
-/// Scans worksheet XML for unsupported `<cfRule>` types or unknown `timePeriod` values so
-/// ConsorsOffice can report open warnings instead of silently dropping them.
-pub(crate) fn scan_unsupported_cf_rules(sheet_xml: &str) -> Vec<String> {
-    use crate::xml_stream::{local_name, XmlEvent, XmlReader};
-    let mut unsupported = Vec::new();
-    let mut reader = XmlReader::new(sheet_xml);
-    while let Ok(Some(ev)) = reader.next_event() {
-        if let XmlEvent::Start { name, attrs } = ev {
-            if local_name(name) != "cfRule" {
-                continue;
-            }
-            let rtype = attrs.get("type").unwrap_or_default();
-            if rtype == "timePeriod" {
-                let tp = attrs.get("timePeriod").unwrap_or_default();
-                if CfTimePeriod::from_ooxml_str(&tp).is_none() {
-                    let msg = "조건부 서식 timePeriod".to_string();
-                    if !unsupported.contains(&msg) {
-                        unsupported.push(msg);
-                    }
-                }
-            } else if !matches!(
-                rtype.as_ref(),
-                "cellIs"
-                    | "expression"
-                    | "colorScale"
-                    | "dataBar"
-                    | "iconSet"
-                    | "top10"
-                    | "aboveAverage"
-                    | "duplicateValues"
-                    | "uniqueValues"
-                    | "containsText"
-                    | "notContainsText"
-                    | "beginsWith"
-                    | "endsWith"
-                    | "containsBlanks"
-                    | "notContainsBlanks"
-                    | "containsErrors"
-                    | "notContainsErrors"
-            ) && !rtype.is_empty()
-            {
-                let tag = format!("조건부 서식 {rtype}");
-                if !unsupported.contains(&tag) {
-                    unsupported.push(tag);
-                }
-            }
-        }
-    }
-    unsupported
 }

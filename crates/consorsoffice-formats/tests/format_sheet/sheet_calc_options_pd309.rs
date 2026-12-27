@@ -74,14 +74,16 @@ fn default_calc_options_emit_standard_xlsx_ods_and_biff8_records() {
     let xlsx = OoxmlCodec::pack_xlsx_multi(&sample_cells()).unwrap();
     let wb_xml = zip_part(&xlsx, "xl/workbook.xml").unwrap();
     assert!(
-        wb_xml.contains("<calcPr") && wb_xml.contains("fullCalcOnLoad=\"1\""),
+        wb_xml.contains(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#),
         "{wb_xml}"
     );
     let read_xlsx = read_sheet_styling(&xlsx, DocumentFormat::Xlsx).unwrap();
-    assert_eq!(read_xlsx[0].1.calc_options.mode, CalcMode::Auto);
+    assert_eq!(read_xlsx[0].1.calc_options, CalcOptions::default());
 
     let ods = OdfCodec::pack_ods_multi(&sample_cells()).unwrap();
     assert!(zip_part(&ods, "settings.xml").is_none());
+    let content_xml = zip_part(&ods, "content.xml").unwrap();
+    assert!(!content_xml.contains("<table:iteration"), "{content_xml}");
     let read_ods = read_sheet_styling(&ods, DocumentFormat::Ods).unwrap();
     assert_eq!(read_ods[0].1.calc_options, CalcOptions::default());
 
@@ -96,7 +98,26 @@ fn default_calc_options_emit_standard_xlsx_ods_and_biff8_records() {
     )
     .unwrap();
     let recs = biff8_records(&xls);
-    assert!(recs.iter().any(|(op, _)| *op == 0x0809));
+    assert_eq!(
+        recs.iter().find(|(op, _)| *op == 0x000D).unwrap().1,
+        1i16.to_le_bytes()
+    );
+    assert_eq!(
+        recs.iter().find(|(op, _)| *op == 0x000C).unwrap().1,
+        100u16.to_le_bytes()
+    );
+    assert_eq!(
+        recs.iter().find(|(op, _)| *op == 0x0010).unwrap().1,
+        0.001f64.to_le_bytes()
+    );
+    assert_eq!(
+        recs.iter().find(|(op, _)| *op == 0x0011).unwrap().1,
+        0u16.to_le_bytes()
+    );
+    assert_eq!(
+        recs.iter().find(|(op, _)| *op == 0x005F).unwrap().1,
+        1u16.to_le_bytes()
+    );
     let read_xls = read_sheet_styling(&xls, DocumentFormat::Xls).unwrap();
     assert_eq!(read_xls[0].1.calc_options, CalcOptions::default());
 }
@@ -105,7 +126,7 @@ fn default_calc_options_emit_standard_xlsx_ods_and_biff8_records() {
 fn manual_auto_no_table_and_iteration_round_trip_and_cross_convert() {
     let manual_iter = CalcOptions {
         mode: CalcMode::Manual,
-        calc_on_save: true,
+        calc_on_save: false,
         full_calc_on_load: true,
         iterate: true,
         iterate_count: 50,
@@ -122,14 +143,83 @@ fn manual_auto_no_table_and_iteration_round_trip_and_cross_convert() {
     let wb_xml = zip_part(&xlsx, "xl/workbook.xml").unwrap();
     assert!(wb_xml.contains(r#"calcMode="manual""#), "{wb_xml}");
     assert!(wb_xml.contains(r#"fullCalcOnLoad="1""#), "{wb_xml}");
+    assert!(wb_xml.contains(r#"calcOnSave="0""#), "{wb_xml}");
     assert!(wb_xml.contains(r#"iterate="1""#), "{wb_xml}");
     assert!(wb_xml.contains(r#"iterateCount="50""#), "{wb_xml}");
+    assert!(wb_xml.contains(r#"iterateDelta="0.0001""#), "{wb_xml}");
 
+    // Manual with full_calc_on_load=false omits fullCalcOnLoad on XLSX.
+    let manual_no_load = CalcOptions {
+        mode: CalcMode::Manual,
+        calc_on_save: false,
+        full_calc_on_load: false,
+        iterate: false,
+        iterate_count: 100,
+        iterate_delta: 0.001,
+    };
+    let xlsx_no_load = OoxmlCodec::pack_xlsx_multi_styled(
+        &sample_cells(),
+        &[],
+        &[SheetStyling {
+            calc_options: manual_no_load,
+            ..SheetStyling::default()
+        }],
+    )
+    .unwrap();
+    let wb_no_load = zip_part(&xlsx_no_load, "xl/workbook.xml").unwrap();
+    assert!(!wb_no_load.contains("fullCalcOnLoad"), "{wb_no_load}");
+    assert_eq!(
+        read_sheet_styling(&xlsx_no_load, DocumentFormat::Xlsx).unwrap()[0]
+            .1
+            .calc_options,
+        manual_no_load
+    );
+
+    // Cross-format round-trip: XLSX -> ODS -> XLS -> XLSX.
     let (sheets_x, st_x) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx).unwrap();
-    assert_eq!(st_x[0].1.calc_options.mode, CalcMode::Manual);
-    assert!(st_x[0].1.calc_options.iterate);
-    assert_eq!(st_x[0].1.calc_options.iterate_count, 50);
+    assert_eq!(st_x[0].1.calc_options, manual_iter);
 
+    let ods = OdfCodec::pack_ods_multi_styled(
+        &sheets_x,
+        &st_x.iter().map(|(_, s)| s.clone()).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let ods_content = zip_part(&ods, "content.xml").unwrap();
+    let ods_settings = zip_part(&ods, "settings.xml").unwrap();
+    let ods_manifest = zip_part(&ods, "META-INF/manifest.xml").unwrap();
+    assert!(ods_manifest.contains("settings.xml"), "{ods_manifest}");
+    assert!(ods_content.contains("<table:iteration"), "{ods_content}");
+    assert!(ods_content.contains(r#"table:steps="50""#), "{ods_content}");
+    assert!(
+        ods_settings.contains(r#"config:name="AutoCalculate""#)
+            && ods_settings.contains(r#"config:name="EoCalcMode""#),
+        "{ods_settings}"
+    );
+    let (sheets_o, st_o) = OdfCodec::unpack_ods_with_styling(&ods).unwrap();
+    assert_eq!(st_o[0].1.calc_options, manual_iter);
+
+    let xls_payloads: Vec<LegacyXlsPayload> = sheets_o
+        .iter()
+        .map(|(n, c)| LegacyXlsPayload {
+            sheet_name: n.clone(),
+            cells: c.clone(),
+        })
+        .collect();
+    let xls = LegacyOle2Codec::pack_xls_multi_values_styled(
+        &xls_payloads,
+        &[SheetLinks::default(), SheetLinks::default()],
+        &st_o.iter().map(|(_, s)| s.clone()).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let (sheets_l, st_l) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
+    // BIFF8 has no `fullCalcOnLoad` record, so `full_calc_on_load` defaults to `false` across XLS.
+    let expected_xls = CalcOptions {
+        full_calc_on_load: false,
+        ..manual_iter
+    };
+    assert_eq!(st_l[0].1.calc_options, expected_xls);
+
+    // Also verify AutoNoTable round-trip across XLSX, ODS, and XLS.
     let auto_no_table = CalcOptions {
         mode: CalcMode::AutoNoTable,
         calc_on_save: true,
@@ -142,33 +232,25 @@ fn manual_auto_no_table_and_iteration_round_trip_and_cross_convert() {
         calc_options: auto_no_table,
         ..SheetStyling::default()
     }];
-    let ant_xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets_x[..1], &[], &ant_st).unwrap();
-    assert_eq!(
-        read_sheet_styling(&ant_xlsx, DocumentFormat::Xlsx).unwrap()[0]
-            .1
-            .calc_options
-            .mode,
-        CalcMode::AutoNoTable
-    );
-    let ant_ods = OdfCodec::pack_ods_multi_styled(&sheets_x[..1], &ant_st).unwrap();
-    assert_eq!(OdfCodec::unpack_ods_multi(&ant_ods).unwrap().len(), 1);
-    let xls_payloads: Vec<LegacyXlsPayload> = sheets_x[..1]
-        .iter()
-        .map(|(n, c)| LegacyXlsPayload {
-            sheet_name: n.clone(),
-            cells: c.clone(),
-        })
-        .collect();
+    let ant_xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets_l[..1], &[], &ant_st).unwrap();
+    let ant_ods = OdfCodec::pack_ods_multi_styled(&sheets_l[..1], &ant_st).unwrap();
     let ant_xls = LegacyOle2Codec::pack_xls_multi_values_styled(
-        &xls_payloads,
+        &xls_payloads[..1],
         &[SheetLinks::default()],
         &ant_st,
     )
     .unwrap();
-    assert_eq!(
-        LegacyOle2Codec::unpack_xls_multi(&ant_xls).unwrap().len(),
-        1
-    );
+    for (bytes, fmt) in [
+        (&ant_xlsx, DocumentFormat::Xlsx),
+        (&ant_ods, DocumentFormat::Ods),
+        (&ant_xls, DocumentFormat::Xls),
+    ] {
+        assert_eq!(
+            read_sheet_styling(bytes, fmt).unwrap()[0].1.calc_options,
+            auto_no_table,
+            "{fmt:?}"
+        );
+    }
 }
 
 #[test]

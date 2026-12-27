@@ -27,12 +27,13 @@ impl OdfCodec {
     pub const MAX_COLS: u32 = 16_383;
 
     pub fn to_open_formula_syntax(formula_without_eq: &str) -> String {
-        let body = formula_without_eq.trim().trim_start_matches('=');
-        format!("of:={body}")
+        crate::sheet_engine::ods::open_formula_syntax::to_open_formula_syntax_impl(
+            formula_without_eq,
+        )
     }
 
     pub fn normalize_ods_formula(raw: &str) -> String {
-        crate::sheet_engine::normalize_open_formula_references(raw)
+        crate::sheet_engine::ods::open_formula_syntax::normalize_ods_formula_impl(raw)
     }
 
     pub fn pack_odt(

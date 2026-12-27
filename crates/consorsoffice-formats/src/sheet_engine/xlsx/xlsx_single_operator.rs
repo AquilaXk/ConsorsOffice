@@ -1,0 +1,291 @@
+//! The implicit intersection operator in a formula (PD-217, PD-363): the page writes `@A1:A5`, a
+//! file writes `_xlfn.SINGLE(A1:A5)`.
+
+use std::borrow::Cow;
+
+use super::xlsx_formula_text::Tok;
+
+/// Levels of nested functions and brackets the spreadsheet format allows.
+pub(crate) const MAX_NESTING: usize = 64;
+
+const NONE: u32 = u32::MAX;
+const UNSET: u32 = u32::MAX - 1;
+
+fn is_space(tok: &Tok<'_>) -> bool {
+    matches!(tok, Tok::Punct(c) if c.is_whitespace())
+}
+
+fn skip_space(tokens: &[Tok<'_>], mut i: usize) -> usize {
+    while tokens.get(i).is_some_and(is_space) {
+        i += 1;
+    }
+    i
+}
+
+struct Brackets {
+    after: Vec<u32>,
+}
+
+impl Brackets {
+    fn of(tokens: &[Tok<'_>]) -> Option<Self> {
+        let mut after = vec![NONE; tokens.len()];
+        let mut parens: Vec<usize> = Vec::new();
+        let mut braces: Vec<usize> = Vec::new();
+        for (i, tok) in tokens.iter().enumerate() {
+            match tok {
+                Tok::Punct('(') => parens.push(i),
+                Tok::Punct('{') => braces.push(i),
+                Tok::Punct(')') => {
+                    if let Some(open) = parens.pop() {
+                        after[open] = (i + 1) as u32;
+                    }
+                }
+                Tok::Punct('}') => {
+                    if let Some(open) = braces.pop() {
+                        after[open] = (i + 1) as u32;
+                    }
+                }
+                _ => continue,
+            }
+            if parens.len() + braces.len() > MAX_NESTING {
+                return None;
+            }
+        }
+        Some(Self { after })
+    }
+
+    fn after(&self, open: usize) -> Option<usize> {
+        match self.after[open] {
+            NONE => None,
+            index => Some(index as usize),
+        }
+    }
+}
+
+struct Operands<'t, 'a> {
+    tokens: &'a [Tok<'t>],
+    brackets: &'a Brackets,
+    memo: Vec<u32>,
+    chain: Vec<usize>,
+}
+
+impl<'t, 'a> Operands<'t, 'a> {
+    fn new(tokens: &'a [Tok<'t>], brackets: &'a Brackets) -> Self {
+        Self {
+            tokens,
+            brackets,
+            memo: vec![UNSET; tokens.len() + 1],
+            chain: Vec::new(),
+        }
+    }
+
+    fn end(&mut self, start: usize) -> Option<usize> {
+        let tokens = self.tokens;
+        let mut from = start;
+        let result = 'walk: loop {
+            match self.memo[from] {
+                UNSET => {}
+                NONE => break None,
+                known => break Some(known as usize),
+            }
+            self.chain.push(from);
+            let i = skip_space(tokens, from);
+            let mut end = match tokens.get(i) {
+                Some(Tok::Punct('@' | '+' | '-')) => {
+                    from = i + 1;
+                    continue;
+                }
+                Some(Tok::Punct('(' | '{')) => match self.brackets.after(i) {
+                    Some(after) => after,
+                    None => break None,
+                },
+                Some(Tok::Quoted(_)) => i + 1,
+                Some(Tok::Word(_)) => {
+                    let next = if tokens.get(i + 1) == Some(&Tok::Punct('(')) {
+                        match self.brackets.after(i + 1) {
+                            Some(after) => after,
+                            None => break None,
+                        }
+                    } else {
+                        i + 1
+                    };
+                    if matches!(tokens.get(next), Some(Tok::Quoted(q)) if q.starts_with('[')) {
+                        next + 1
+                    } else {
+                        next
+                    }
+                }
+                Some(Tok::Punct(_)) | None => break None,
+            };
+            while let Some(Tok::Punct(op)) = tokens.get(end) {
+                match op {
+                    '!' | ':' => {
+                        from = end + 1;
+                        continue 'walk;
+                    }
+                    '%' => end += 1,
+                    _ => break,
+                }
+            }
+            break Some(end);
+        };
+        let code = result.map_or(NONE, |end| end as u32);
+        for start in self.chain.drain(..) {
+            self.memo[start] = code;
+        }
+        result
+    }
+}
+
+pub(crate) fn single_calls<'a>(tokens: Vec<Tok<'a>>) -> Option<Vec<Tok<'a>>> {
+    if !tokens.contains(&Tok::Punct('@')) {
+        return Some(tokens);
+    }
+    let brackets = Brackets::of(&tokens)?;
+    let mut operands = Operands::new(&tokens, &brackets);
+    let mut out = Vec::with_capacity(tokens.len() + 16);
+    let mut closes: Vec<usize> = Vec::new();
+    let mut i = 0;
+    loop {
+        while closes.last() == Some(&i) {
+            closes.pop();
+            out.push(Tok::Punct(')'));
+        }
+        if i >= tokens.len() {
+            return Some(out);
+        }
+        if tokens[i] == Tok::Punct('@') {
+            let op_start = skip_space(&tokens, i + 1);
+            let end = operands.end(op_start);
+            if let Some(end) = end.filter(|&end| closes.last().is_none_or(|&top| end <= top)) {
+                if closes.len() == MAX_NESTING {
+                    return None;
+                }
+                out.push(Tok::Word(Cow::Borrowed("_xlfn.SINGLE")));
+                out.push(Tok::Punct('('));
+                closes.push(end);
+                i = op_start;
+                continue;
+            }
+        }
+        out.push(tokens[i].clone());
+        i += 1;
+    }
+}
+
+fn has_top_level_comma(tokens: &[Tok<'_>]) -> bool {
+    let mut depth = 0usize;
+    for tok in tokens {
+        match tok {
+            Tok::Punct('(' | '{') => depth += 1,
+            Tok::Punct(')' | '}') => depth = depth.saturating_sub(1),
+            Tok::Punct(',') if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+fn matching_delim(tokens: &[Tok<'_>], start: usize, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    for (offset, tok) in tokens[start..].iter().enumerate() {
+        match tok {
+            Tok::Punct(c) if *c == open => depth += 1,
+            Tok::Punct(c) if *c == close => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(start + offset + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn is_outer_parenthesized(tokens: &[Tok<'_>]) -> bool {
+    let start = skip_space(tokens, 0);
+    let mut end = tokens.len();
+    while end > start && is_space(&tokens[end - 1]) {
+        end -= 1;
+    }
+    tokens.get(start) == Some(&Tok::Punct('('))
+        && matching_delim(tokens, start, '(', ')') == Some(end)
+}
+
+fn has_single_top_level_op(tokens: &[Tok<'_>]) -> bool {
+    let mut depth = 0usize;
+    for tok in tokens {
+        match tok {
+            Tok::Punct('(' | '{') => depth += 1,
+            Tok::Punct(')' | '}') => depth = depth.saturating_sub(1),
+            Tok::Punct(c)
+                if depth == 0
+                    && !c.is_whitespace()
+                    && !matches!(c, '!' | ':' | '#' | '%' | '@') =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+struct Call {
+    close: usize,
+    operand_at: usize,
+    before_colon: bool,
+}
+
+pub(crate) fn single_operators<'a>(tokens: Vec<Tok<'a>>) -> Option<Vec<Tok<'a>>> {
+    let is_single =
+        |t: &Tok<'_>| matches!(t, Tok::Word(w) if w.as_ref().eq_ignore_ascii_case("SINGLE"));
+    if !tokens.iter().any(is_single) {
+        return Some(tokens);
+    }
+    let brackets = Brackets::of(&tokens)?;
+    let mut out = Vec::with_capacity(tokens.len());
+    let mut calls: Vec<Call> = Vec::new();
+    let mut i = 0;
+    loop {
+        while let Some(call) = calls.last().filter(|call| call.close == i) {
+            let (operand_at, before_colon) = (call.operand_at, call.before_colon);
+            calls.pop();
+            let operand = &out[operand_at..];
+            if !is_outer_parenthesized(operand) && has_single_top_level_op(operand) {
+                out.insert(operand_at, Tok::Punct('('));
+                out.push(Tok::Punct(')'));
+            }
+            if before_colon {
+                out.push(Tok::Punct(')'));
+            }
+            i += 1;
+        }
+        if i >= tokens.len() {
+            return Some(out);
+        }
+        if is_single(&tokens[i]) && tokens.get(i + 1) == Some(&Tok::Punct('(')) {
+            if let Some(end) = brackets.after(i + 1) {
+                let raw_inner = &tokens[i + 2..end - 1];
+                let has_content = raw_inner.iter().any(|t| !is_space(t));
+                if has_content && !has_top_level_comma(raw_inner) {
+                    let before_colon = tokens.get(end) == Some(&Tok::Punct(':'));
+                    if before_colon {
+                        out.push(Tok::Punct('('));
+                    }
+                    out.push(Tok::Punct('@'));
+                    calls.push(Call {
+                        close: end - 1,
+                        operand_at: out.len(),
+                        before_colon,
+                    });
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+        out.push(tokens[i].clone());
+        i += 1;
+    }
+}

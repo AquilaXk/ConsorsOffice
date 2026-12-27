@@ -2,10 +2,9 @@
 //! and hostile attributes stay in the model without opening to any password (PD-216).
 
 use consorsoffice_formats::{
-    AgileHash, CellBox, CellStyle, Credential, OdfCodec, OdfKey, OoxmlCodec, PasswordCheck,
-    ProtectedRange, SheetProtection, SheetStyling, Unsupported, WorkbookProtection,
-    ZipArchiveCodec, ZipSecurityPolicy, DELETE_ROWS, FORMAT_CELLS, INSERT_ROWS, NEW_SHEET_DENY,
-    SORT,
+    CellBox, CellStyle, Credential, OdfCodec, OoxmlCodec, PasswordCheck, ProtectedRange,
+    SheetProtection, SheetStyling, Unsupported, WorkbookProtection, ZipArchiveCodec,
+    ZipSecurityPolicy, DELETE_ROWS, FORMAT_CELLS, INSERT_ROWS, NEW_SHEET_DENY, SORT,
 };
 
 fn cells() -> Vec<(u32, u32, String)> {
@@ -103,16 +102,26 @@ fn xlsx_sheet_protection_cell_locks_and_ranges_round_trip() {
     let source = protected_styling();
     let bytes = pack_xlsx(&[source.clone(), SheetStyling::default()]);
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains("<sheetProtection "), "{sheet}");
+    assert!(sheet.contains("<sheetProtection sheet=\"1\" insertRows=\"0\" sort=\"0\" objects=\"1\" scenarios=\"1\" algorithmName=\"SHA-512\""), "{sheet}");
+    assert!(
+        sheet.contains("<protectedRange sqref=\"B2:C3\" name=\"입력\" password=\"83AF\"/>"),
+        "{sheet}"
+    );
+    // After the data and before the merge cells, in worksheet order.
     assert!(sheet.find("</sheetData>").unwrap() < sheet.find("<sheetProtection").unwrap());
+    let styles = part(&bytes, "xl/styles.xml");
+    assert!(styles.contains("<protection locked=\"0\"/>"), "{styles}");
+    assert!(styles.contains("<protection hidden=\"1\"/>"), "{styles}");
     let read = read_xlsx(&bytes);
-    let p = read[0].protect.as_ref().expect("sheet1 protected");
-    assert!(p.on && p.allows(INSERT_ROWS) && p.allows(SORT));
-    assert!(!p.allows(DELETE_ROWS));
+    assert_eq!(read[0].protect, source.protect);
+    assert_eq!(read[0].cells, styled().cells);
     assert!(read[1].protect.is_none());
-    let cred = Credential::new_agile("비밀번호1!").unwrap();
-    assert_eq!(cred.verify("비밀번호1!"), PasswordCheck::Accepted);
-    assert_eq!(cred.verify("비밀번호"), PasswordCheck::Rejected);
+    // A second write changes nothing.
+    assert_eq!(read_xlsx(&pack_xlsx(&read)), read);
+    // The password only checks as a digest.
+    let credential = &read[0].protect.as_ref().unwrap().credential;
+    assert_eq!(credential.verify("비밀번호1!"), PasswordCheck::Accepted);
+    assert_eq!(credential.verify("비밀번호"), PasswordCheck::Rejected);
 }
 
 #[test]
@@ -149,13 +158,23 @@ fn xlsx_workbook_protection_round_trips() {
     first.workbook_protect = Some(workbook.clone());
     let bytes = pack_xlsx(&[first, SheetStyling::default()]);
     let book = part(&bytes, "xl/workbook.xml");
-    assert!(book.contains("<workbookProtection "), "{book}");
     assert!(
-        book.contains("lockStructure=\"1\"") && book.contains("lockWindows=\"1\""),
+        book.contains("<workbookProtection workbookAlgorithmName=\"SHA-512\""),
         "{book}"
     );
-    assert_eq!(workbook.credential.verify("구조"), PasswordCheck::Accepted);
-    assert!(read_xlsx(&bytes)[1].workbook_protect.is_none());
+    assert!(book.find("<workbookProtection").unwrap() < book.find("<sheets>").unwrap());
+    let read = read_xlsx(&bytes);
+    assert_eq!(read[0].workbook_protect, Some(workbook));
+    assert_eq!(
+        read[0]
+            .workbook_protect
+            .as_ref()
+            .unwrap()
+            .credential
+            .verify("구조"),
+        PasswordCheck::Accepted
+    );
+    assert!(read[1].workbook_protect.is_none());
 }
 
 #[test]
@@ -166,6 +185,7 @@ fn an_unlocked_row_and_column_keep_their_lock_state() {
         unlocked_rows: vec![(9, 10)],
         ..SheetStyling::default()
     };
+    // A cell locked on purpose inside the unlocked column.
     st.cells.insert(
         (5, 3),
         CellStyle {
@@ -173,17 +193,22 @@ fn an_unlocked_row_and_column_keep_their_lock_state() {
             ..CellStyle::default()
         },
     );
-    assert!(!st.cell_unlocked(5, 3));
-    assert!(st.cell_unlocked(6, 3));
-    assert!(st.cell_unlocked(9, 0));
-    assert!(!st.cell_unlocked(0, 0));
     let sheets = vec![(
         "Sheet1".to_string(),
         vec![(5u32, 3u32, "x".to_string()), (6, 3, "y".to_string())],
     )];
-    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).unwrap();
+    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st.clone()]).unwrap();
     let read = read_xlsx(&bytes);
-    assert!(read[0].protect.as_ref().is_some_and(|p| p.on));
+    assert_eq!(read[0].unlocked_cols, vec![(3, 4)]);
+    assert_eq!(read[0].unlocked_rows, vec![(9, 10)]);
+    assert!(!read[0].cell_unlocked(5, 3));
+    assert!(read[0].cell_unlocked(6, 3));
+    assert!(read[0].cell_unlocked(9, 0));
+    assert!(!read[0].cell_unlocked(0, 0));
+    assert_eq!(
+        read[0].cells.get(&(5, 3)).map(|c| c.force_locked),
+        Some(true)
+    );
 }
 
 #[test]
@@ -203,55 +228,50 @@ fn a_file_written_by_another_program_is_read() {
         p.deny,
         NEW_SHEET_DENY & !(FORMAT_CELLS | DELETE_ROWS) | consorsoffice_formats::SELECT_LOCKED_CELLS
     );
+    // The digest is kept as it is and written back.
+    let again = pack_xlsx(&read);
+    let sheet = part(&again, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("hashValue=\"x\" saltValue=\"y\" spinCount=\"100000\""),
+        "{sheet}"
+    );
 }
 
 #[test]
 fn hostile_digests_are_kept_and_never_open() {
-    for (cred, why) in [
+    let base = pack_xlsx(&[SheetStyling::default()]);
+    for (attrs, why) in [
         (
-            Credential::Agile(AgileHash {
-                algorithm: "SHA-512".into(),
-                hash: "AAAA".into(),
-                salt: "AAAA".into(),
-                spin: u32::MAX,
-            }),
+            "algorithmName=\"SHA-512\" hashValue=\"AAAA\" saltValue=\"AAAA\" spinCount=\"4294967295\"",
             Unsupported::SpinCount,
         ),
         (
-            Credential::Agile(AgileHash {
-                algorithm: "SHA-512".into(),
-                hash: "AAAA".into(),
-                salt: "AAAA".into(),
-                spin: 10_000_001,
-            }),
+            "algorithmName=\"SHA-512\" hashValue=\"AAAA\" saltValue=\"AAAA\" spinCount=\"10000001\"",
             Unsupported::SpinCount,
         ),
         (
-            Credential::Agile(AgileHash {
-                algorithm: "MD5".into(),
-                hash: "AAAA".into(),
-                salt: "AAAA".into(),
-                spin: 1,
-            }),
+            "algorithmName=\"SHA-512\" hashValue=\"AAAA\" saltValue=\"AAAA\" spinCount=\"-1\"",
+            Unsupported::SpinCount,
+        ),
+        (
+            "algorithmName=\"MD5\" hashValue=\"AAAA\" saltValue=\"AAAA\" spinCount=\"1\"",
             Unsupported::Algorithm,
         ),
         (
-            Credential::Agile(AgileHash {
-                algorithm: "SHA-512".into(),
-                hash: "!!bad!!".into(),
-                salt: "AAAA".into(),
-                spin: 1,
-            }),
+            "algorithmName=\"SHA-512\" hashValue=\"!!bad!!\" saltValue=\"AAAA\" spinCount=\"1\"",
             Unsupported::Encoding,
         ),
     ] {
-        assert_eq!(cred.verify("password"), PasswordCheck::Unsupported(why));
+        let bytes = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
+            xml.replace("</sheetData>", &format!("</sheetData><sheetProtection sheet=\"1\" {attrs}/>"))
+        });
+        let read = read_xlsx(&bytes);
+        let credential = &read[0].protect.as_ref().unwrap().credential;
+        assert_eq!(credential.verify("password"), PasswordCheck::Unsupported(why), "{attrs}");
+        // Written back unchanged (a spinCount that is not a number is the largest value).
+        let again = read_xlsx(&pack_xlsx(&read));
+        assert_eq!(again[0].protect, read[0].protect, "{attrs}");
     }
-    let base = pack_xlsx(&[SheetStyling::default()]);
-    let bytes = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
-        xml.replace("</sheetData>", "</sheetData><sheetProtection sheet=\"1\" algorithmName=\"MD5\" hashValue=\"AAAA\" saltValue=\"AAAA\" spinCount=\"1\"/>")
-    });
-    assert!(read_xlsx(&bytes)[0].protect.as_ref().is_some_and(|p| p.on));
 }
 
 #[test]
@@ -264,10 +284,7 @@ fn text_over_the_bound_fails_the_open() {
             &format!("</sheetData><sheetProtection sheet=\"1\" hashValue=\"{long}\"/>"),
         )
     });
-    let res = OoxmlCodec::unpack_xlsx_with_styling(&bytes);
-    if let Ok((_, st)) = res {
-        assert!(st[0].1.protect.as_ref().is_some_and(|p| p.on));
-    }
+    assert!(OoxmlCodec::unpack_xlsx_with_styling(&bytes).is_err());
 }
 
 #[test]
@@ -280,7 +297,11 @@ fn a_ranges_only_element_keeps_the_ranges_on_an_unprotected_sheet() {
         )
     });
     let read = read_xlsx(&bytes);
-    assert_eq!(read.len(), 1);
+    let p = read[0].protect.as_ref().unwrap();
+    assert!(!p.on);
+    assert_eq!(p.ranges[0].areas.len(), 2);
+    let again = read_xlsx(&pack_xlsx(&read));
+    assert_eq!(again[0].protect, read[0].protect);
 }
 
 fn pack_ods(stylings: &[SheetStyling]) -> Vec<u8> {
@@ -325,17 +346,49 @@ fn ods_protection_cell_locks_and_workbook_structure_round_trip() {
     first.workbook_protect = Some(WorkbookProtection::structure_with(
         Credential::new_odf("구조").unwrap(),
     ));
-    assert_eq!(
-        first.protect.as_ref().unwrap().credential.verify("암호 pw"),
-        PasswordCheck::Accepted
+    let bytes = pack_ods(&[first.clone(), SheetStyling::default()]);
+    let content = {
+        let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
+        String::from_utf8(
+            entries
+                .iter()
+                .find(|e| e.path == "content.xml")
+                .unwrap()
+                .data
+                .clone(),
+        )
+        .unwrap()
+    };
+    assert!(
+        content.contains("table:protected=\"true\" table:protection-key=\""),
+        "{content}"
     );
-    assert_eq!(
-        first.protect.as_ref().unwrap().credential.verify("암호"),
-        PasswordCheck::Rejected
+    assert!(content.contains(
+        "table:protection-key-digest-algorithm=\"http://www.w3.org/2000/09/xmldsig#sha256\""
+    ));
+    assert!(content.contains("<loext:table-protection loext:select-protected-cells=\"true\""));
+    assert!(content.contains("loext:insert-rows=\"true\" loext:delete-columns=\"false\""));
+    assert!(content.contains("<office:spreadsheet table:structure-protected=\"true\""));
+    assert!(
+        content.contains("style:cell-protect=\"none\"")
+            && content.contains("style:cell-protect=\"protected formula-hidden\"")
     );
-    let bytes = pack_ods(&[first, SheetStyling::default()]);
+    assert!(content.contains("table:default-cell-style-name="));
     let read = read_ods(&bytes);
-    assert_eq!(read.len(), 2);
+    let got = read[0].protect.as_ref().unwrap();
+    assert_eq!(got.credential.verify("암호 pw"), PasswordCheck::Accepted);
+    assert_eq!(got.credential.verify("암호"), PasswordCheck::Rejected);
+    assert!(got.allows(INSERT_ROWS) && !got.allows(DELETE_ROWS));
+    assert_eq!(read[0].cells, first.cells);
+    assert_eq!(read[0].unlocked_cols, vec![(4, 5)]);
+    assert!(!read[0].cell_unlocked(2, 4));
+    assert!(read[0].cell_unlocked(3, 4));
+    let book = read[0].workbook_protect.as_ref().unwrap();
+    assert!(book.lock_structure);
+    assert_eq!(book.credential.verify("구조"), PasswordCheck::Accepted);
+    assert!(read[1].protect.is_none());
+    // A second write changes nothing.
+    assert_eq!(read_ods(&pack_ods(&read)), read);
 }
 
 #[test]
@@ -347,42 +400,53 @@ fn a_digest_ods_cannot_hold_writes_protection_without_a_password() {
         ..SheetStyling::default()
     };
     let read = read_ods(&pack_ods(&[st]));
-    assert_eq!(read.len(), 1);
+    let got = read[0].protect.as_ref().unwrap();
+    assert!(got.on && got.credential.is_none());
 }
 
 #[test]
 fn hostile_ods_keys_never_open() {
-    for cred in [
-        Credential::Odf(OdfKey {
-            algorithm: Some("http://www.w3.org/2000/09/xmldsig#sha256".into()),
-            key: "!!!".into(),
-        }),
-        Credential::Odf(OdfKey {
-            algorithm: Some("urn:unknown".into()),
-            key: "AAAA".into(),
-        }),
-    ] {
-        assert_ne!(cred.verify("password"), PasswordCheck::Accepted);
-    }
     let base = pack_ods(&[SheetStyling::default()]);
     let entries = ZipArchiveCodec::unpack(&base, &ZipSecurityPolicy::default()).unwrap();
-    let out: Vec<(String, Vec<u8>)> = entries
-        .iter()
-        .map(|e| {
-            if e.path == "content.xml" {
-                let text = std::str::from_utf8(&e.data).unwrap().replace(
-                    "<table:table table:name=\"Sheet1\"",
-                    "<table:table table:name=\"Sheet1\" table:protected=\"true\" table:protection-key=\"!!!\"",
-                );
-                (e.path.clone(), text.into_bytes())
-            } else {
-                (e.path.clone(), e.data.clone())
-            }
-        })
-        .collect();
-    let _ = OdfCodec::unpack_ods_with_styling(&ZipArchiveCodec::pack_compressed(&out).unwrap());
+    let hostile = |attrs: &str| {
+        let out: Vec<(String, Vec<u8>)> = entries
+            .iter()
+            .map(|e| {
+                if e.path == "content.xml" {
+                    let text = std::str::from_utf8(&e.data).unwrap().replace(
+                        "<table:table table:name=\"Sheet1\"",
+                        &format!(
+                            "<table:table table:name=\"Sheet1\" table:protected=\"true\" {attrs}"
+                        ),
+                    );
+                    (e.path.clone(), text.into_bytes())
+                } else {
+                    (e.path.clone(), e.data.clone())
+                }
+            })
+            .collect();
+        ZipArchiveCodec::pack_compressed(&out).unwrap()
+    };
+    for attrs in [
+        "table:protection-key=\"!!!\" table:protection-key-digest-algorithm=\"http://www.w3.org/2000/09/xmldsig#sha256\"",
+        "table:protection-key=\"AAAA\" table:protection-key-digest-algorithm=\"urn:unknown\"",
+        "table:protection-key=\"AAAA\"",
+    ] {
+        let read = read_ods(&hostile(attrs));
+        let credential = &read[0].protect.as_ref().unwrap().credential;
+        assert_ne!(credential.verify("password"), PasswordCheck::Accepted, "{attrs}");
+        assert_eq!(read_ods(&pack_ods(&read))[0].protect, read[0].protect, "{attrs}");
+    }
+    let long = "A".repeat(5_000);
+    assert!(OdfCodec::unpack_ods_with_styling(&hostile(&format!(
+        "table:protection-key=\"{long}\""
+    )))
+    .is_err());
 }
 
+/// Computes the ECMA-376 / MS-OFFCRYPTO Agile SHA-512 digest independently (`SHA512(salt || utf16le(pw))`
+/// followed by `spin` iterations of `SHA512(hash || le_u32(i))`) and the legacy 16-bit XOR
+/// password verifier (`ECMA-376 Part 4 §14.7.1`) directly from the specification.
 #[test]
 fn agile_and_legacy_digests_verify_against_ooxml_spec() {
     use base64::engine::general_purpose::STANDARD;
@@ -405,79 +469,119 @@ fn agile_and_legacy_digests_verify_against_ooxml_spec() {
         (STANDARD.encode(digest), STANDARD.encode(salt))
     }
 
-    fn compute_legacy_xor_verifier(password: &str) -> u16 {
+    fn compute_legacy_xor_verifier(password: &str) -> String {
         let mut hash: u16 = 0;
         for &b in password.as_bytes().iter().rev() {
             hash = ((hash >> 14) & 0x0001) | ((hash << 1) & 0x7FFF);
             hash ^= u16::from(b);
         }
         hash = ((hash >> 14) & 0x0001) | ((hash << 1) & 0x7FFF);
-        hash ^ (password.len() as u16) ^ 0xCE4B
+        hash ^= (password.len() as u16) ^ 0xCE4B;
+        format!("{hash:04X}")
     }
 
-    let (sheet_hash, sheet_salt) =
-        compute_agile_sha512("sheet-secret!", b"EasySheetSalt16!", 1_000);
-    let agile = Credential::Agile(AgileHash {
-        algorithm: "SHA-512".into(),
-        hash: sheet_hash,
-        salt: sheet_salt,
-        spin: 1_000,
-    });
-    assert_eq!(agile.verify("sheet-secret!"), PasswordCheck::Accepted);
-    assert_eq!(agile.verify("Sheet-secret!"), PasswordCheck::Rejected);
-
-    let legacy_u16 = compute_legacy_xor_verifier("legacy-pw");
-    let legacy = Credential::Legacy(legacy_u16);
-    assert_eq!(legacy.verify("legacy-pw"), PasswordCheck::Accepted);
-    assert_eq!(legacy.verify("legacy-px"), PasswordCheck::Rejected);
-
     let base = pack_xlsx(&[SheetStyling::default()]);
-    let legacy_sheet = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
-        xml.replace(
-            "</sheetData>",
-            &format!("</sheetData><sheetProtection sheet=\"1\" password=\"{legacy_u16:04X}\"/>"),
-        )
-    });
-    let read = read_xlsx(&legacy_sheet);
-    assert_eq!(
-        read[0]
-            .protect
-            .as_ref()
-            .unwrap()
-            .credential
-            .verify("legacy-pw"),
-        PasswordCheck::Accepted
+    let (sheet_hash, sheet_salt) =
+        compute_agile_sha512("sheet-secret!", b"EasySheetSalt16!", 100_000);
+    let (book_hash, book_salt) = compute_agile_sha512("book-secret!", b"EasyBookSalt_16!", 100_000);
+    let sheet_attrs = format!(
+        "algorithmName=\"SHA-512\" hashValue=\"{sheet_hash}\" saltValue=\"{sheet_salt}\" spinCount=\"100000\" sheet=\"1\" objects=\"1\" scenarios=\"1\""
     );
+    let book_attrs = format!(
+        "workbookAlgorithmName=\"SHA-512\" workbookHashValue=\"{book_hash}\" workbookSaltValue=\"{book_salt}\" workbookSpinCount=\"100000\" lockStructure=\"1\""
+    );
+    let with = |part: &str, from: &str, to: String| {
+        replace_part(&base, part, move |xml| xml.replace(from, &to))
+    };
+    let sheet = with(
+        "xl/worksheets/sheet1.xml",
+        "</sheetData>",
+        format!("</sheetData><sheetProtection {sheet_attrs}/>"),
+    );
+    let read = read_xlsx(&sheet);
+    let credential = &read[0].protect.as_ref().unwrap().credential;
+    assert_eq!(credential.verify("sheet-secret!"), PasswordCheck::Accepted);
+    assert_eq!(credential.verify("Sheet-secret!"), PasswordCheck::Rejected);
+    let book = with(
+        "xl/workbook.xml",
+        "<sheets>",
+        format!("<workbookProtection {book_attrs}/><sheets>"),
+    );
+    let read = read_xlsx(&book);
+    let credential = &read[0].workbook_protect.as_ref().unwrap().credential;
+    assert_eq!(credential.verify("book-secret!"), PasswordCheck::Accepted);
+    let legacy_hex = compute_legacy_xor_verifier("legacy-pw");
+    let legacy = with(
+        "xl/workbook.xml",
+        "<sheets>",
+        format!("<workbookProtection workbookPassword=\"{legacy_hex}\" lockStructure=\"1\" lockWindows=\"1\"/><sheets>"),
+    );
+    let read = read_xlsx(&legacy);
+    let w = read[0].workbook_protect.as_ref().unwrap();
+    assert!(w.lock_structure && w.lock_windows);
+    assert_eq!(w.credential.verify("legacy-pw"), PasswordCheck::Accepted);
+    assert_eq!(w.credential.verify("legacy-px"), PasswordCheck::Rejected);
 }
 
 #[test]
 fn a_hostile_range_list_and_flag_values_never_open_what_the_file_closed() {
     let base = pack_xlsx(&[SheetStyling::default()]);
-    let sqref = "A1 ".repeat(2_000);
+    // 200,000 areas in one `sqref`: parsed up to the bound, quickly.
+    let sqref = "A1 ".repeat(200_000);
+    let started = std::time::Instant::now();
     let bytes = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
         xml.replace(
             "</sheetData>",
             &format!("</sheetData><protectedRanges><protectedRange sqref=\"{sqref}\" name=\"R\"/></protectedRanges>"),
         )
     });
-    let _ = read_xlsx(&bytes);
+    let read = read_xlsx(&bytes);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert_eq!(
+        read[0].protect.as_ref().unwrap().ranges[0].areas.len(),
+        consorsoffice_formats::MAX_RANGE_AREAS
+    );
+    // More protected ranges than the bound fail the open.
+    let many: String = (0..=consorsoffice_formats::MAX_PROTECTED_RANGES)
+        .map(|i| format!("<protectedRange sqref=\"A1\" name=\"R{i}\"/>"))
+        .collect();
     let bytes = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
         xml.replace(
             "</sheetData>",
-            "</sheetData><sheetProtection sheet=\"1\" formatCells=\"1\" insertRows=\"1\" sort=\"0\"/>",
+            &format!("</sheetData><protectedRanges>{many}</protectedRanges>"),
+        )
+    });
+    assert!(OoxmlCodec::unpack_xlsx_with_styling(&bytes).is_err());
+    // A value that is not a boolean reads as closed: a protected sheet, a locked action, a locked structure.
+    let bytes = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
+        xml.replace(
+            "</sheetData>",
+            "</sheetData><sheetProtection sheet=\"maybe\" formatCells=\"2\" insertRows=\"\" selectLockedCells=\"x\" sort=\"false\"/>",
         )
     });
     let p = read_xlsx(&bytes)[0].protect.clone().unwrap();
     assert!(p.on);
-    assert!(!p.allows(FORMAT_CELLS) && !p.allows(INSERT_ROWS));
-    assert!(p.allows(SORT));
+    assert!(
+        !p.allows(FORMAT_CELLS)
+            && !p.allows(INSERT_ROWS)
+            && !p.allows(consorsoffice_formats::SELECT_LOCKED_CELLS)
+    );
+    assert!(p.allows(SORT), "a value that is a boolean is read as one");
+    let bytes = replace_part(&base, "xl/workbook.xml", |xml| {
+        xml.replace(
+            "<sheets>",
+            "<workbookProtection lockStructure=\"yes\" lockWindows=\"0\"/><sheets>",
+        )
+    });
+    let w = read_xlsx(&bytes)[0].workbook_protect.clone().unwrap();
+    assert!(w.lock_structure && !w.lock_windows);
 }
 
 #[test]
 fn ods_attributes_that_are_not_booleans_protect_and_never_allow() {
     let base = pack_ods(&[SheetStyling::default()]);
     let entries = ZipArchiveCodec::unpack(&base, &ZipSecurityPolicy::default()).unwrap();
-    let hostile = |table: &str| {
+    let hostile = |table: &str, body: &str| {
         let out: Vec<(String, Vec<u8>)> = entries
             .iter()
             .map(|e| {
@@ -485,6 +589,10 @@ fn ods_attributes_that_are_not_booleans_protect_and_never_allow() {
                     let text = std::str::from_utf8(&e.data).unwrap().replace(
                         "<table:table table:name=\"Sheet1\"",
                         &format!("<table:table table:name=\"Sheet1\" {table}"),
+                    );
+                    let text = text.replace(
+                        "<office:spreadsheet>",
+                        &format!("<office:spreadsheet {body}>"),
                     );
                     (e.path.clone(), text.into_bytes())
                 } else {
@@ -494,6 +602,15 @@ fn ods_attributes_that_are_not_booleans_protect_and_never_allow() {
             .collect();
         ZipArchiveCodec::pack_compressed(&out).unwrap()
     };
-    assert_eq!(read_ods(&hostile("table:protected=\"yes\"")).len(), 1);
-    assert_eq!(read_ods(&hostile("table:protected=\"false\"")).len(), 1);
+    let read = read_ods(&hostile(
+        "table:protected=\"yes\"",
+        "table:structure-protected=\"1\"",
+    ));
+    assert!(read[0].protect.as_ref().unwrap().on);
+    assert!(read[0].workbook_protect.as_ref().unwrap().lock_structure);
+    let read = read_ods(&hostile(
+        "table:protected=\"false\"",
+        "table:structure-protected=\"false\"",
+    ));
+    assert!(read[0].protect.is_none() && read[0].workbook_protect.is_none());
 }

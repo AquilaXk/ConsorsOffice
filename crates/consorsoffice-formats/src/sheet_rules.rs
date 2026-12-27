@@ -9,6 +9,8 @@
 use crate::rtf_xml_helpers::format_col_letters;
 use crate::sheet_styling::sheet_look::CellBorders;
 
+pub(crate) use crate::sheet_engine::xlsx::{xlsx_rules, xlsx_rules_x14};
+
 /// Rules (formatting plus validation) one sheet may carry.
 pub const MAX_RULES_PER_SHEET: usize = 256;
 /// Ranges one rule may cover.

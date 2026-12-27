@@ -63,6 +63,17 @@ pub(crate) fn push_numbers(out: &mut String, values: &[f64]) {
     }
 }
 
+/// A path through `pts`: `x y m`, then `x y l` for each further point.
+pub(crate) fn push_path(out: &mut String, pts: &[(f64, f64)]) {
+    for (at, &(x, y)) in pts.iter().enumerate() {
+        if at > 0 {
+            out.push(' ');
+        }
+        push_numbers(out, &[x, y]);
+        out.push_str(if at == 0 { " m" } else { " l" });
+    }
+}
+
 fn push_digits(out: &mut String, mut number: u64) {
     let mut digits = [0u8; 20];
     let mut at = digits.len();

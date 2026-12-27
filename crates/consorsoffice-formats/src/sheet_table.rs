@@ -16,6 +16,8 @@ use crate::sheet_styling::sheet_slicer::{TableSlicer, MAX_SLICERS_PER_TABLE, MAX
 use crate::sheet_styling::table_style::{is_builtin_table_style, TableStyleDef};
 use crate::{CellBox, ConsorsOfficeError};
 
+pub(crate) use crate::sheet_engine::xlsx::{xlsx_table_totals, xlsx_tables};
+
 const MAX_TOTALS_FORMULA_CHARS: usize = 8_192;
 
 /// Tables one workbook may carry, and so one sheet. A reader refuses a workbook that lists more (the
@@ -260,6 +262,8 @@ pub struct TableRegistry {
     names: HashSet<String>,
     /// The table parts already read: a part is one table, so a second listing of it is turned away unread.
     parts: HashSet<String>,
+    /// `(table_id, sheet_idx, table_idx)` of admitted XLSX tables for `[MS-XLSX]` `tableSlicerCache` binding.
+    pub(crate) table_ids: Vec<(u32, usize, usize)>,
 }
 
 impl TableRegistry {

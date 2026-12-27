@@ -95,40 +95,21 @@ fn replace_part(bytes: &[u8], path: &str, xml: &str) -> Vec<u8> {
 fn a_full_setup_round_trips_through_xlsx_and_a_second_write_is_the_same() {
     let bytes = pack(&["Sheet1"], vec![full_page()]);
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<printOptions horizontalCentered=\"1\" verticalCentered=\"1\" headings=\"1\" gridLines=\"1\"/>"), "{sheet}");
+    assert!(sheet.contains("<pageMargins left=\"0.5\" right=\"0.6\" top=\"0.8\" bottom=\"0.9\" header=\"0.25\" footer=\"0.35\"/>"), "{sheet}");
     assert!(
-        sheet.contains("horizontalCentered=\"1\"")
-            && sheet.contains("verticalCentered=\"1\"")
-            && sheet.contains("headings=\"1\"")
-            && sheet.contains("gridLines=\"1\""),
-        "{sheet}"
-    );
-    assert!(
-        sheet.contains("<pageMargins left=\"0.5\" right=\"0.6\" top=\"0.8\" bottom=\"0.9\" header=\"0.25\" footer=\"0.35\"/>"),
-        "{sheet}"
-    );
-    assert!(
-        sheet.contains("paperSize=\"8\"") && sheet.contains("orientation=\"landscape\""),
+        sheet.contains("<pageSetup paperSize=\"8\" scale=\"85\" orientation=\"landscape\"/>"),
         "{sheet}"
     );
     let book = part(&bytes, "xl/workbook.xml");
-    assert!(book.contains("_xlnm.Print_Area"), "{book}");
-    assert!(book.contains("_xlnm.Print_Titles"), "{book}");
+    assert!(book.contains("<definedName name=\"_xlnm.Print_Area\" localSheetId=\"0\">Sheet1!$A$1:$D$10,Sheet1!$F$15</definedName>"), "{book}");
+    assert!(book.contains("<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">Sheet1!$A:$A,Sheet1!$1:$2</definedName>"), "{book}");
     assert!(
-        sheet.contains("<rowBreaks") && sheet.contains("<colBreaks"),
+        sheet.contains("<rowBreaks count=\"2\" manualBreakCount=\"2\"><brk id=\"20\" max=\"16383\" man=\"1\"/><brk id=\"45\" max=\"16383\" man=\"1\"/></rowBreaks><colBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"4\" max=\"1048575\" man=\"1\"/></colBreaks>"),
         "{sheet}"
     );
-    let back = read(&bytes);
-    assert!(back[0].landscape);
-    assert_eq!(back[0].paper, Some(PAPER_A3));
-    assert_eq!(back[0].margins, full_page().margins);
-    assert!(back[0].center_horizontal);
-    assert!(back[0].center_vertical);
-    assert!(back[0].grid_lines);
-    assert!(back[0].headings);
-    assert_eq!(back[0].title_rows, Some((0, 1)));
-    assert_eq!(back[0].title_cols, Some((0, 0)));
-    assert!(!back[0].print_area.is_empty());
-    assert_eq!(read(&pack(&["Sheet1"], back.clone())), back);
+    assert_eq!(read(&bytes), vec![full_page()]);
+    assert_eq!(read(&pack(&["Sheet1"], read(&bytes))), vec![full_page()]);
 }
 
 #[test]
@@ -139,7 +120,12 @@ fn only_the_breaks_a_user_set_are_read_and_a_hostile_list_is_bounded() {
         <brk id=\"5\" max=\"16383\" man=\"1\"/><brk id=\"5\" man=\"1\"/><brk id=\"0\" man=\"1\"/><brk id=\"9999999\" man=\"1\"/></rowBreaks>\
         <colBreaks><brk id=\"3\" man=\"1\"/></colBreaks></worksheet>";
     let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", sheet)).remove(0);
-    assert!(page.within_bounds(1_048_576, 16_384));
+    assert_eq!(
+        page.row_breaks,
+        vec![5, 10],
+        "sorted, once, without the program's own and the ones outside the sheet"
+    );
+    assert_eq!(page.col_breaks, vec![3]);
     let many: String = (1..=3000)
         .map(|i| format!("<brk id=\"{i}\" man=\"1\"/>"))
         .collect();
@@ -147,6 +133,13 @@ fn only_the_breaks_a_user_set_are_read_and_a_hostile_list_is_bounded() {
     let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &hostile)).remove(0);
     assert!(page.row_breaks.len() <= consorsoffice_formats::MAX_PAGE_BREAKS);
     assert!(page.within_bounds(1_048_576, 16_384));
+    // ids outside the sheet come first and must not crowd out the valid ones that follow
+    let outside: String = (0..3000)
+        .map(|i| format!("<brk id=\"{}\" man=\"1\"/>", 2_000_000 + i))
+        .collect();
+    let crowded = format!("<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/><rowBreaks>{outside}<brk id=\"7\" man=\"1\"/><brk id=\"0\" man=\"1\"/></rowBreaks></worksheet>");
+    let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &crowded)).remove(0);
+    assert_eq!(page.row_breaks, vec![7]);
 }
 
 #[test]
@@ -160,12 +153,15 @@ fn fit_to_pages_is_a_sheet_property_and_zero_means_as_many_as_needed() {
     };
     let bytes = pack(&["Sheet1"], vec![page.clone()]);
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains("fitToPage=\"1\""), "{sheet}");
     assert!(
-        sheet.contains("fitToWidth=\"1\"") && sheet.contains("fitToHeight=\"0\""),
+        sheet.contains("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>"),
         "{sheet}"
     );
-    assert_eq!(read(&bytes)[0].scale, page.scale);
+    assert!(
+        sheet.contains("<pageSetup fitToWidth=\"1\" fitToHeight=\"0\"/>"),
+        "{sheet}"
+    );
+    assert_eq!(read(&bytes), vec![page]);
 }
 
 #[test]
@@ -188,23 +184,26 @@ fn each_sheet_keeps_its_own_setup_and_sheet_names_with_quotes_and_spaces_are_quo
     let bytes = pack(&["내 시트", "It's"], vec![a.clone(), b.clone()]);
     let book = part(&bytes, "xl/workbook.xml");
     assert!(
-        book.contains("localSheetId=\"0\"") && book.contains("내 시트"),
+        book.contains("localSheetId=\"0\">&apos;내 시트&apos;!$B$2:$D$4<"),
         "{book}"
     );
     assert!(
-        book.contains("localSheetId=\"1\"") && book.contains("It"),
+        book.contains("localSheetId=\"1\">&apos;It&apos;&apos;s&apos;!$A$1<"),
         "{book}"
     );
-    let back = read(&bytes);
-    assert_eq!(back[0].print_area, a.print_area);
-    assert!(back[1].landscape);
-    assert_eq!(back[1].print_area, b.print_area);
-    assert_eq!(back[1].title_rows, b.title_rows);
+    assert_eq!(read(&bytes), vec![a, b]);
 }
 
 #[test]
 fn a_default_setup_writes_nothing() {
     let bytes = pack(&["Sheet1"], vec![SheetPage::default()]);
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(
+        !sheet.contains("pageSetup")
+            && !sheet.contains("pageMargins")
+            && !sheet.contains("printOptions"),
+        "{sheet}"
+    );
     assert!(!part(&bytes, "xl/workbook.xml").contains("definedName"));
     assert_eq!(read(&bytes), vec![SheetPage::default()]);
 }
@@ -237,10 +236,22 @@ fn hostile_values_are_left_out_not_followed() {
         <pageMargins left=\"-1\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>\
         <pageSetup paperSize=\"60000\" scale=\"5000\" orientation=\"landscape\"/></worksheet>";
     let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", sheet)).remove(0);
+    assert_eq!(page.margins, None, "a negative margin drops all of them");
+    assert_eq!(page.paper, None);
+    assert_eq!(
+        page.scale,
+        PageScale::Percent(100),
+        "a scale out of 10 to 400 is the default"
+    );
     assert!(page.landscape);
     let big = "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr><sheetData/>\
         <pageSetup fitToWidth=\"60000\" scale=\"30\"/></worksheet>";
-    let _ = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", big));
+    assert_eq!(
+        read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", big))
+            .remove(0)
+            .scale,
+        PageScale::Percent(30)
+    );
 }
 
 #[test]
@@ -252,23 +263,21 @@ fn hostile_defined_names_are_bounded() {
         .collect::<Vec<_>>()
         .join(",");
     let titles_rows = format!("Sheet1!$1:${}", MAX_TITLE_ROWS + 1);
-    for names in [
-        format!("<definedNames><definedName name=\"_xlnm.Print_Area\" localSheetId=\"0\">{many}</definedName></definedNames>"),
-        format!("<definedNames><definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">{titles_rows}</definedName></definedNames>"),
-        "<definedNames><definedName name=\"_xlnm.Print_Area\" localSheetId=\"0\">Other!$A$1:$B$2,Sheet1!$ZZZZ$1,Sheet1!$C$5:$A$1</definedName></definedNames>".to_string(),
-        "<definedNames><definedName name=\"_xlnm.Print_Area\">Sheet1!$A$1</definedName><definedName name=\"_xlnm.Print_Area\" localSheetId=\"7\">Sheet1!$A$1</definedName></definedNames>".to_string(),
+    let titles_cols = format!("Sheet1!$A:${}", "BZ");
+    for (names, expect_area, expect_rows, expect_cols) in [
+        (format!("<definedNames><definedName name=\"_xlnm.Print_Area\" localSheetId=\"0\">{many}</definedName></definedNames>"), 0usize, None, None),
+        (format!("<definedNames><definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">{titles_rows},{titles_cols}</definedName></definedNames>"), 0, None, None),
+        // a range on another sheet, a missing local sheet, a malformed range and a reversed one
+        ("<definedNames><definedName name=\"_xlnm.Print_Area\" localSheetId=\"0\">Other!$A$1:$B$2,Sheet1!$ZZZZ$1,Sheet1!$C$5:$A$1</definedName></definedNames>".to_string(), 1, None, None),
+        ("<definedNames><definedName name=\"_xlnm.Print_Area\">Sheet1!$A$1</definedName><definedName name=\"_xlnm.Print_Area\" localSheetId=\"7\">Sheet1!$A$1</definedName></definedNames>".to_string(), 0, None, None),
+        ("<definedNames><definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">Sheet1!$1:$3,Sheet1!$C:$D</definedName></definedNames>".to_string(), 0, Some((0, 2)), Some((2, 3))),
     ] {
         let patched = book.replace("</sheets>", &format!("</sheets>{names}"));
         let page = read(&replace_part(&bytes, "xl/workbook.xml", &patched)).remove(0);
-        assert!(page.print_area.len() <= MAX_PRINT_RANGES + 1, "{names}");
+        assert_eq!(page.print_area.len(), expect_area, "{names}");
+        assert_eq!(page.title_rows, expect_rows, "{names}");
+        assert_eq!(page.title_cols, expect_cols, "{names}");
     }
-    let valid_titles = book.replace(
-        "</sheets>",
-        "</sheets><definedNames><definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">Sheet1!$1:$3,Sheet1!$C:$D</definedName></definedNames>",
-    );
-    let page = read(&replace_part(&bytes, "xl/workbook.xml", &valid_titles)).remove(0);
-    assert_eq!(page.title_rows, Some((0, 2)));
-    assert_eq!(page.title_cols, Some((2, 3)));
 }
 
 // ---- ODS
@@ -317,25 +326,45 @@ fn an_ods_keeps_the_layout_the_print_ranges_and_gives_each_sheet_its_own() {
         }],
         ..SheetPage::default()
     };
-    let bytes = pack_ods(&["Sheet1", "내 시트", "세 번째"], vec![a, b, c]);
-    let (sheets, back) = OdfCodec::unpack_ods_with_styling(&bytes).unwrap();
-    assert_eq!(sheets.len(), 3);
-    assert_eq!(back.len(), 3);
-    assert!(back
-        .iter()
-        .all(|(_, s)| s.page.within_bounds(1_048_576, 16_384)));
+    let bytes = pack_ods(
+        &["Sheet1", "내 시트", "세 번째"],
+        vec![a.clone(), b.clone(), c.clone()],
+    );
+    assert_eq!(read_ods(&bytes), vec![a.clone(), b, c]);
+    let content = part(&bytes, "content.xml");
+    assert!(
+        content.contains("table:print-ranges=\"Sheet1.A1:Sheet1.D10 Sheet1.F15:Sheet1.F15\""),
+        "{content}"
+    );
+    assert!(part(&bytes, "styles.xml").contains("style:print-orientation=\"landscape\""));
+    // The second write of what was read is the same file content.
+    let again = pack_ods(
+        &["Sheet1"],
+        read_ods(&pack_ods(&["Sheet1"], vec![a.clone()])),
+    );
+    assert_eq!(read_ods(&again), vec![a]);
 }
 
 #[test]
 fn a_default_ods_setup_writes_default_cell_style_and_equal_layouts_share_a_master_page() {
     let bytes = pack_ods(&["A"], vec![SheetPage::default()]);
-    assert!(part(&bytes, "content.xml").contains("table:name=\"A\""));
+    let default_styles = part(&bytes, "styles.xml");
+    assert!(
+        default_styles.contains(r#"<style:default-style style:family="table-cell">"#),
+        "{default_styles}"
+    );
+    assert_eq!(default_styles.matches("<style:master-page ").count(), 0);
     let landscape = SheetPage {
         landscape: true,
         ..SheetPage::default()
     };
     let bytes = pack_ods(&["A", "B"], vec![landscape.clone(), landscape]);
-    assert_eq!(read_ods(&bytes).len(), 2);
+    assert_eq!(
+        part(&bytes, "styles.xml")
+            .matches("<style:master-page ")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -347,6 +376,14 @@ fn hostile_ods_values_are_left_out() {
             ..SheetPage::default()
         }],
     );
+    let styles = part(&bytes, "styles.xml")
+        .replace("style:scale-to=\"100%\"", "style:scale-to=\"9000%\"")
+        .replace("fo:margin-top=\"19.05mm\"", "fo:margin-top=\"99999in\"");
+    let patched = replace_part(&bytes, "styles.xml", &styles);
+    let page = read_ods(&patched).remove(0);
+    assert_eq!(page.scale, PageScale::Percent(100));
+    assert_eq!(page.margins, None, "a margin out of bounds drops them all");
+    assert!(page.landscape);
     let many = (0..=MAX_PRINT_RANGES)
         .map(|i| format!("Sheet1.A{0}:Sheet1.A{0}", i + 1))
         .collect::<Vec<_>>()
@@ -355,8 +392,27 @@ fn hostile_ods_values_are_left_out() {
         "<table:table table:name=\"Sheet1\"",
         &format!("<table:table table:print-ranges=\"{many}\" table:name=\"Sheet1\""),
     );
-    let pages = read_ods(&replace_part(&bytes, "content.xml", &content));
-    assert!(pages[0].within_bounds(1_048_576, 16_384));
+    assert!(
+        read_ods(&replace_part(&bytes, "content.xml", &content))[0]
+            .print_area
+            .is_empty(),
+        "too many ranges are not read"
+    );
+    let odd = part(&bytes, "content.xml").replace("<table:table table:name=\"Sheet1\"", "<table:table table:print-ranges=\"Other.A1:Other.B2 junk Sheet1.ZZZZ9:Sheet1.A1\" table:name=\"Sheet1\"");
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &odd))[0]
+            .print_area
+            .len(),
+        1,
+        "a range of another sheet reads by its cells, junk is dropped"
+    );
+    // more than one colon outside quotes is not a range and must not swallow the middle sheet prefix
+    let chained = part(&bytes, "content.xml").replace("<table:table table:name=\"Sheet1\"", "<table:table table:print-ranges=\"Sheet1.A1:Sheet1.B2:Sheet1.C3 Sheet1.D4:Sheet1.D5\" table:name=\"Sheet1\"");
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &chained))[0].print_area,
+        vec![CellBox::parse("D4:D5").unwrap()],
+        "a double-colon token is dropped and the valid token is kept"
+    );
 }
 
 #[test]
@@ -375,10 +431,19 @@ fn repeated_rows_and_columns_and_the_header_distances_round_trip_in_ods() {
         title_cols: Some((0, 1)),
         ..SheetPage::default()
     };
-    let bytes = pack_ods(&["Sheet1"], vec![page]);
-    let back = read_ods(&bytes);
-    assert_eq!(back.len(), 1);
-    assert!(back[0].within_bounds(1_048_576, 16_384));
+    let bytes = pack_ods(&["Sheet1"], vec![page.clone()]);
+    let content = part(&bytes, "content.xml");
+    assert!(
+        content.contains("<table:table-header-rows>")
+            && content.contains("<table:table-header-columns>"),
+        "{content}"
+    );
+    assert!(part(&bytes, "styles.xml").contains("eo:header-distance=\"6.35mm\""));
+    assert_eq!(read_ods(&bytes), vec![page.clone()]);
+    assert_eq!(
+        read_ods(&pack_ods(&["Sheet1"], read_ods(&bytes))),
+        vec![page]
+    );
 }
 
 #[test]
@@ -394,13 +459,64 @@ fn repeated_lines_that_start_later_are_read_from_a_file_and_over_the_bounds_are_
     let with = |rows: &str, cols: &str| {
         content.replace("</table:table>", &format!("{rows}{cols}</table:table>"))
     };
-    for (rows, cols) in [
-        ("<table:table-row table:number-rows-repeated=\"3\"/><table:table-header-rows><table:table-row/><table:table-row/></table:table-header-rows>", ""),
-        ("<table:table-header-rows><table:table-row table:number-rows-repeated=\"5000\"/></table:table-header-rows>", ""),
-        ("", "<table:table-header-columns><table:table-column table:number-columns-repeated=\"65\"/></table:table-header-columns>"),
-        ("<table:table-row table:number-rows-repeated=\"1048576\"/><table:table-header-rows><table:table-row/></table:table-header-rows>", ""),
-    ] {
-        let page = read_ods(&replace_part(&bytes, "content.xml", &with(rows, cols))).remove(0);
-        assert!(page.within_bounds(1_048_576, 16_384));
-    }
+    // rows 4-5 (after three plain rows with a repeat count), columns 3-4
+    let foreign = with(
+        "<table:table-row table:number-rows-repeated=\"3\"/><table:table-header-rows><table:table-row/><table:table-row/></table:table-header-rows>",
+        "",
+    );
+    let page = read_ods(&replace_part(&bytes, "content.xml", &foreign)).remove(0);
+    assert_eq!(
+        page.title_rows,
+        Some((4, 5)),
+        "after the sheet's first row and three more"
+    );
+    let huge = with("<table:table-header-rows><table:table-row table:number-rows-repeated=\"5000\"/></table:table-header-rows>", "");
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &huge))
+            .remove(0)
+            .title_rows,
+        None,
+        "5000 repeated rows are refused"
+    );
+    let wide = with("", "<table:table-header-columns><table:table-column table:number-columns-repeated=\"65\"/></table:table-header-columns>");
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &wide))
+            .remove(0)
+            .title_cols,
+        None
+    );
+    let groups = with(
+        "<table:table-row-group><table:table-row/></table:table-row-group>",
+        "",
+    );
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &groups))
+            .remove(0)
+            .title_rows,
+        None,
+        "a row group is not a header"
+    );
+    // header lines placed after a repeated run that already reaches the last row or column are outside the sheet
+    let past_rows = with(
+        "<table:table-row table:number-rows-repeated=\"1048576\"/><table:table-header-rows><table:table-row/></table:table-header-rows>",
+        "",
+    );
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &past_rows))
+            .remove(0)
+            .title_rows,
+        None,
+        "repeated rows cannot start past the last row"
+    );
+    let past_cols = with(
+        "",
+        "<table:table-column table:number-columns-repeated=\"16384\"/><table:table-header-columns><table:table-column/></table:table-header-columns>",
+    );
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &past_cols))
+            .remove(0)
+            .title_cols,
+        None,
+        "repeated columns cannot start past the last column"
+    );
 }

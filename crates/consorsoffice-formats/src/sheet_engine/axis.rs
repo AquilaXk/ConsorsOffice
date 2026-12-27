@@ -387,11 +387,28 @@ pub fn rewrite_formula_refs(
     if displaced == expr {
         return None;
     }
-    let out = if had_eq {
+    let mut out = if had_eq {
         stringify_formula_a1(&displaced)
     } else {
         stringify_expr_a1(&displaced)
     };
+    if !had_eq {
+        if let (Some((orig_prefix, _)), Some((out_prefix, out_rest))) =
+            (trimmed.split_once('!'), out.split_once('!'))
+        {
+            let unquote = |s: &str| {
+                let s = s.trim();
+                if s.len() >= 2 && s.starts_with('\'') && s.ends_with('\'') {
+                    s[1..s.len() - 1].replace("''", "'")
+                } else {
+                    s.to_string()
+                }
+            };
+            if unquote(orig_prefix).eq_ignore_ascii_case(&unquote(out_prefix)) {
+                out = format!("{orig_prefix}!{out_rest}");
+            }
+        }
+    }
     (out != trimmed).then_some(out)
 }
 
@@ -898,6 +915,12 @@ pub fn shift_table(table: &SheetTable, edit: &AxisEdit) -> Option<SheetTable> {
     let mut next = table.clone();
     match edit.axis {
         Axis::Row => {
+            if table.header
+                && edit.kind == EditKind::Delete
+                && (edit.at..edit.at + edit.count).contains(&table.range.row0)
+            {
+                return None;
+            }
             let (r0, r1) = edit.shift_span(table.range.row0, table.range.row1)?;
             next.range.row0 = r0;
             next.range.row1 = r1;
@@ -926,9 +949,17 @@ pub fn shift_table(table: &SheetTable, edit: &AxisEdit) -> Option<SheetTable> {
                 && edit.at <= table.range.col1
             {
                 let insert_at = (edit.at - table.range.col0) as usize;
+                let mut next_num = 1usize;
                 for i in 0..edit.count {
-                    let pos = insert_at.min(cols.len());
-                    cols.insert(pos, format!("열{}", cols.len() + 1 + i as usize));
+                    let pos = (insert_at + i as usize).min(cols.len());
+                    let col_name = loop {
+                        let cand = format!("Column{next_num}");
+                        next_num += 1;
+                        if !cols.iter().any(|c| c.eq_ignore_ascii_case(&cand)) {
+                            break cand;
+                        }
+                    };
+                    cols.insert(pos, col_name);
                     if !calc_cols.is_empty() {
                         calc_cols.insert(pos.min(calc_cols.len()), None);
                     }

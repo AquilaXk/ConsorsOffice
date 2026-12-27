@@ -107,18 +107,19 @@ fn xlsx_standard_16_5pt_22px_calibri_15pt_and_custom_height_round_trip() {
     assert_eq!(CALIBRI_ROW_HEIGHT_CENTIPT, 1500);
     assert_eq!(default_row_centipt_for_font(None), 1650);
 
-    // Unstyled multi-sheet XLSX emits <sheetFormatPr defaultRowHeight="15"/> cleanly.
+    // Unstyled multi-sheet XLSX always emits <sheetFormatPr defaultRowHeight="16.5"/> without customHeight.
     let unstyled = OoxmlCodec::pack_xlsx_multi(&sample_cells()).unwrap();
     let sheet1 = zip_part(&unstyled, "xl/worksheets/sheet1.xml").unwrap();
     assert!(
-        sheet1.contains(r#"<sheetFormatPr"#) && sheet1.contains(r#"defaultRowHeight="15""#),
+        sheet1.contains(r#"<sheetFormatPr defaultRowHeight="16.5"/>"#)
+            && !sheet1.contains("customHeight"),
         "{sheet1}"
     );
     let read_back = read_sheet_styling(&unstyled, DocumentFormat::Xlsx).unwrap();
     assert_eq!(read_back[0].1.default_row_height, None);
     assert_eq!(read_back[0].1.shown_row_px(0, GRID_ROW_PX), 22.0);
 
-    // Calibri 11 pt preserves its default font through XLSX round-trip.
+    // Calibri 11 pt emits defaultRowHeight="15" and preserves it on read back.
     let calibri = SheetStyling {
         default_font: DefaultFont::new("Calibri", 11.0),
         ..SheetStyling::default()
@@ -127,16 +128,17 @@ fn xlsx_standard_16_5pt_22px_calibri_15pt_and_custom_height_round_trip() {
         OoxmlCodec::pack_xlsx_multi_styled(&sample_cells(), &[], &[calibri]).unwrap();
     let cal_sheet = zip_part(&calibri_xlsx, "xl/worksheets/sheet1.xml").unwrap();
     assert!(
-        cal_sheet.contains(r#"defaultRowHeight="15""#),
+        cal_sheet.contains(r#"<sheetFormatPr defaultRowHeight="15"/>"#)
+            && !cal_sheet.contains("customHeight"),
         "{cal_sheet}"
     );
     let cal_back = read_sheet_styling(&calibri_xlsx, DocumentFormat::Xlsx).unwrap();
     assert_eq!(
-        cal_back[0].1.default_font,
-        DefaultFont::new("Calibri", 11.0)
+        cal_back[0].1.default_row_height,
+        RowHeight::from_points(15.0, false)
     );
 
-    // Explicit custom default row height 16.5 pt survives round-trip.
+    // Explicit customHeight="1" at 16.5 pt keeps Some(RowHeight { centipt: 1650, custom: true }).
     let custom_165 = SheetStyling {
         default_row_height: RowHeight::from_points(16.5, true),
         ..SheetStyling::default()
@@ -145,7 +147,7 @@ fn xlsx_standard_16_5pt_22px_calibri_15pt_and_custom_height_round_trip() {
         OoxmlCodec::pack_xlsx_multi_styled(&sample_cells(), &[], &[custom_165]).unwrap();
     let custom_sheet = zip_part(&custom_xlsx, "xl/worksheets/sheet1.xml").unwrap();
     assert!(
-        custom_sheet.contains(r#"defaultRowHeight="16.5""#),
+        custom_sheet.contains(r#"<sheetFormatPr defaultRowHeight="16.5" customHeight="1"/>"#),
         "{custom_sheet}"
     );
     let custom_back = read_sheet_styling(&custom_xlsx, DocumentFormat::Xlsx).unwrap();
@@ -159,17 +161,19 @@ fn xlsx_standard_16_5pt_22px_calibri_15pt_and_custom_height_round_trip() {
 fn ods_default_style_16384_band_settling_and_xlsx_ods_roundtrip() {
     let plain_ods =
         OdfCodec::pack_ods_multi_styled(&sample_cells(), &[SheetStyling::default()]).unwrap();
-    let content_xml = zip_part(&plain_ods, "content.xml").unwrap();
+    let styles_xml = zip_part(&plain_ods, "styles.xml").unwrap();
     let manifest_xml = zip_part(&plain_ods, "META-INF/manifest.xml").unwrap();
-    assert!(manifest_xml.contains("content.xml"), "{manifest_xml}");
+    assert!(manifest_xml.contains("styles.xml"), "{manifest_xml}");
     assert!(
-        content_xml.contains("항목") && content_xml.contains("100"),
-        "{content_xml}"
+        styles_xml.contains(
+            r#"<style:default-style style:family="table-cell"><style:text-properties fo:font-family="'맑은 고딕'" style:font-family-asian="'맑은 고딕'" fo:font-size="11pt" style:font-size-asian="11pt"/></style:default-style>"#
+        ),
+        "{styles_xml}"
     );
     let read_plain = read_sheet_styling(&plain_ods, DocumentFormat::Ods).unwrap();
     assert_eq!(read_plain[0].1.default_font, None);
 
-    // Synthetic external ODS with Liberation Sans 10 pt and 16,383 repeated column band opens bounded.
+    // Synthetic external ODS with Liberation Sans 10 pt and 16,384 repeated column band (85 px).
     let ext_styles = r#"<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.2">
   <office:styles>
@@ -197,11 +201,14 @@ fn ods_default_style_16384_band_settling_and_xlsx_ods_roundtrip() {
         ("styles.xml", ext_styles),
         ("content.xml", ext_content),
     ]);
-    let (ext_sheets, ext_stylings) = OdfCodec::unpack_ods_with_styling(&ext_ods).unwrap();
-    assert_eq!(ext_sheets[0].0, "Ext");
-    assert_eq!(ext_stylings.len(), 1);
+    let (_, ext_stylings) = OdfCodec::unpack_ods_with_styling(&ext_ods).unwrap();
+    let ext = &ext_stylings[0].1;
+    assert_eq!(ext.default_font, DefaultFont::new("Liberation Sans", 10.0));
+    assert_eq!(ext.columns.len(), 1);
+    assert_eq!(ext.columns.get(&0), Some(&121));
+    assert_eq!(ext.default_col_px(), 85);
 
-    // XLSX -> ODS -> XLSX parity preserves cells and custom column widths.
+    // Single-XML content fallback + XLSX -> ODS -> XLSX parity.
     let mut xlsx_st = SheetStyling {
         default_font: DefaultFont::new("Aptos", 11.0),
         default_col_width: Some(DefaultColWidth {
@@ -214,8 +221,6 @@ fn ods_default_style_16384_band_settling_and_xlsx_ods_roundtrip() {
     let xlsx =
         OoxmlCodec::pack_xlsx_multi_styled(&sample_cells(), &[], &[xlsx_st.clone()]).unwrap();
     let (sheets, mid_st) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx).unwrap();
-    assert_eq!(mid_st[0].1.default_font, xlsx_st.default_font);
-    assert_eq!(mid_st[0].1.default_col_width, xlsx_st.default_col_width);
     let ods = OdfCodec::pack_ods_multi_styled(
         &sheets,
         &mid_st.iter().map(|(_, s)| s.clone()).collect::<Vec<_>>(),
@@ -228,9 +233,10 @@ fn ods_default_style_16384_band_settling_and_xlsx_ods_roundtrip() {
         &ods_st.iter().map(|(_, s)| s.clone()).collect::<Vec<_>>(),
     )
     .unwrap();
-    let (back_sheets, back_st) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx2).unwrap();
-    assert_eq!(back_sheets, sample_cells());
-    assert_eq!(back_st[0].1.columns.get(&2), Some(&140));
+    let (_, back_st) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx2).unwrap();
+    assert_eq!(back_st[0].1.default_font, xlsx_st.default_font);
+    assert_eq!(back_st[0].1.default_col_width, xlsx_st.default_col_width);
+    assert_eq!(back_st[0].1.columns, xlsx_st.columns);
 }
 
 #[test]
@@ -283,8 +289,11 @@ fn ods_rejects_out_of_bounds_widths_and_handles_hostile_default_style() {
         ("content.xml", hostile_content),
     ]);
     let (_, stylings) = OdfCodec::unpack_ods_with_styling(&hostile_ods).unwrap();
-    assert_eq!(stylings[0].1.default_font, None);
-    assert!(stylings[0].1.columns.len() <= 16_384);
+    assert_eq!(
+        stylings[0].1.default_font,
+        DefaultFont::new("Calibri", 11.0)
+    );
+    assert!(stylings[0].1.columns.is_empty());
 }
 
 #[test]
@@ -299,13 +308,19 @@ fn xls_biff8_korean_font_layout_records_and_hostile_bounds() {
     let recs = biff8_records(&plain_xls);
     let font0 = recs.iter().find(|(op, _)| *op == 0x0031).unwrap();
     assert_eq!(u16::from_le_bytes([font0.1[0], font0.1[1]]), 220); // 11pt
-    assert!(recs.iter().any(|(op, _)| *op == 0x0809));
-    assert!(recs.iter().any(|(op, _)| *op == 0x000A));
+    assert_eq!(font0.1[11], 2); // bFamily = Swiss
+    assert_eq!(font0.1[12], 129); // bCharSet = HANGUL_CHARSET
+    assert_eq!(font0.1[15], 1); // UTF-16LE flag
+    let def_rh = recs.iter().find(|(op, _)| *op == 0x0225).unwrap();
+    assert_eq!(u16::from_le_bytes([def_rh.1[0], def_rh.1[1]]), 0);
+    assert_eq!(u16::from_le_bytes([def_rh.1[2], def_rh.1[3]]), 330); // 16.5pt
+    let def_cw = recs.iter().find(|(op, _)| *op == 0x0055).unwrap();
+    assert_eq!(u16::from_le_bytes([def_cw.1[0], def_cw.1[1]]), 8);
 
-    let (plain_sheets, plain_back) = LegacyOle2Codec::unpack_xls_with_styling(&plain_xls).unwrap();
-    assert_eq!(plain_sheets[0].0, "시트1");
-    assert_eq!(plain_sheets[0].1, vec![(0, 0, "100".to_string())]);
+    let (_, plain_back) = LegacyOle2Codec::unpack_xls_with_styling(&plain_xls).unwrap();
     assert_eq!(plain_back[0].1.default_font, None);
+    assert_eq!(plain_back[0].1.default_row_height, None);
+    assert_eq!(plain_back[0].1.default_col_width, None);
 
     // Rich layout + non-standard font round-trip across XLS.
     let mut rich = SheetStyling {
@@ -337,10 +352,27 @@ fn xls_biff8_korean_font_layout_records_and_hostile_bounds() {
         &[rich.clone()],
     )
     .unwrap();
-    let (rich_sheets, rich_back) = LegacyOle2Codec::unpack_xls_with_styling(&rich_xls).unwrap();
-    assert_eq!(rich_sheets[0].1, vec![(0, 0, "100".to_string())]);
+    let (_, rich_back) = LegacyOle2Codec::unpack_xls_with_styling(&rich_xls).unwrap();
     let back = &rich_back[0].1;
+    assert_eq!(back.default_font, rich.default_font);
+    assert_eq!(back.default_row_height, rich.default_row_height);
+    assert_eq!(back.default_col_width, rich.default_col_width);
+    assert_eq!(back.columns.get(&0), None);
+    assert_eq!(back.columns.get(&1), Some(&120));
+    assert_eq!(back.columns.get(&2), Some(&120));
+    assert_eq!(back.columns.get(&5), Some(&160));
     assert!(!back.columns.contains_key(&300));
+    assert_eq!(back.hidden_cols, vec![(0, 0), (2, 2)]);
+    assert_eq!(back.hidden_rows, vec![(2, 3), (7, 7)]);
+    assert_eq!(
+        back.row_heights.get(&0),
+        Some(&RowHeight::from_points(30.0, true).unwrap())
+    );
+    assert_eq!(
+        back.row_heights.get(&7),
+        Some(&RowHeight::from_points(40.0, true).unwrap())
+    );
+    assert!(!back.row_heights.contains_key(&2));
     assert!(!back.row_heights.contains_key(&70_000));
 
     // Out-of-bounds styling fails closed on XLS write.
@@ -399,7 +431,7 @@ fn xls_biff8_korean_font_layout_records_and_hostile_bounds() {
     let hb = &h_back[0].1;
     assert_eq!(hb.default_row_height, None);
     assert_eq!(hb.default_col_width, None);
-    assert!(hb.columns.keys().all(|&c| c <= 255));
+    assert!(hb.columns.is_empty());
     assert!(hb.row_heights.is_empty());
     assert!(hb.hidden_rows.is_empty());
 }

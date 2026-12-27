@@ -439,3 +439,17 @@ fn criteria_within_bounds(c: &FilterCriteria, text_ok: impl Fn(&CustomCondition)
         FilterCriteria::Color { color, .. } => color.is_none_or(|c| c <= 0xFF_FFFF),
     }
 }
+
+pub(crate) fn color_criteria(
+    columns: &[FilterColumn],
+) -> impl Iterator<Item = (bool, Option<u32>)> + '_ {
+    columns.iter().filter_map(|c| match c.criteria {
+        FilterCriteria::Color { font, color } => Some((font, color)),
+        _ => None,
+    })
+}
+
+#[inline]
+pub(crate) fn plain_number(text: &str) -> bool {
+    text.trim().parse::<f64>().is_ok_and(f64::is_finite)
+}

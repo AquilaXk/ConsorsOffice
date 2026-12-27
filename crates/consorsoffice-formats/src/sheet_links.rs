@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use crate::rich_document::safe_link_target;
 use crate::{CellBox, MAX_BIFF8_RECORD_DATA_LEN};
 
+pub(crate) use crate::sheet_engine::xlsx::xlsx_links;
+
 /// Maximum hyperlinks per worksheet (BIFF8 limit).
 pub const MAX_LINKS_PER_SHEET: usize = 65_530;
 /// Maximum Unicode scalar characters for an internal workbook `#location`.

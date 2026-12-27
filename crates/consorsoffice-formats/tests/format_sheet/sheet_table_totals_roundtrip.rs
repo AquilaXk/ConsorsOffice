@@ -60,18 +60,18 @@ fn part(bytes: &[u8], path: &str) -> String {
 #[test]
 fn the_columns_carry_the_function_the_cells_hold() {
     let (cells, t) = totals_table();
-    let bytes = pack(&cells, &t);
-    let xml = part(&bytes, "xl/tables/table1.xml");
+    let xml = part(&pack(&cells, &t), "xl/tables/table1.xml");
     assert!(xml.contains("totalsRowCount=\"1\""), "{xml}");
-    for name in ["Region", "Q1", "Q2", "Q3", "Q4", "Note"] {
-        assert!(xml.contains(&format!("name=\"{name}\"")), "{name}\n{xml}");
+    for expected in [
+        "<tableColumn id=\"1\" name=\"Region\" totalsRowLabel=\"요약\"/>",
+        "<tableColumn id=\"2\" name=\"Q1\" totalsRowFunction=\"sum\"/>",
+        "<tableColumn id=\"3\" name=\"Q2\" totalsRowFunction=\"average\"/>",
+        "<tableColumn id=\"4\" name=\"Q3\" totalsRowFunction=\"custom\"><totalsRowFormula>SUM(Sales[Q3])*2</totalsRowFormula></tableColumn>",
+        "<tableColumn id=\"5\" name=\"Q4\" totalsRowFunction=\"custom\"><totalsRowFormula>SUBTOTAL(9,Sales[Q4])</totalsRowFormula></tableColumn>",
+        "<tableColumn id=\"6\" name=\"Note\" totalsRowFunction=\"count\"/>",
+    ] {
+        assert!(xml.contains(expected), "{expected}\n{xml}");
     }
-    let (back_sheets, back_st) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
-    assert!(back_st[0].1.tables[0].totals);
-    assert!(back_sheets[0]
-        .1
-        .iter()
-        .any(|c| c.2.contains("SUBTOTAL(109")));
 }
 
 #[test]
@@ -170,7 +170,16 @@ fn a_custom_formula_is_spelled_as_the_cell_spells_it_and_a_cell_of_only_an_equal
     cells.push((4, 4, "=XLOOKUP(1,B2:B4,C2:C4)".to_string()));
     cells.push((4, 5, "=".to_string()));
     let bytes = pack(&cells, &t);
+    let xml = part(&bytes, "xl/tables/table1.xml");
+    for expected in [
+        "<tableColumn id=\"4\" name=\"Q3\" totalsRowFunction=\"custom\"><totalsRowFormula>_xlfn.LET(_xlpm.x,1,_xlpm.x+1)</totalsRowFormula></tableColumn>",
+        "<tableColumn id=\"5\" name=\"Q4\" totalsRowFunction=\"custom\"><totalsRowFormula>_xlfn.XLOOKUP(1,B2:B4,C2:C4)</totalsRowFormula></tableColumn>",
+        "<tableColumn id=\"6\" name=\"Note\"/>",
+    ] {
+        assert!(xml.contains(expected), "{expected}\n{xml}");
+    }
+    // The cell of the sheet holds the same text.
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains("_xlfn.LET("), "{sheet}");
-    assert!(sheet.contains("_xlfn.XLOOKUP("), "{sheet}");
+    assert!(sheet.contains("_xlfn.LET(_xlpm.x,1,_xlpm.x+1)"), "{sheet}");
+    assert!(sheet.contains("_xlfn.XLOOKUP(1,B2:B4,C2:C4)"), "{sheet}");
 }

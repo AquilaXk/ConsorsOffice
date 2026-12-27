@@ -312,11 +312,7 @@ impl RecalcSession {
     }
 
     pub fn recalculate(&mut self) -> RecalcOutcome {
-        let start = Instant::now();
         let mut changed = Vec::new();
-        let mut circular = false;
-        let mut timed_out = false;
-        let mut pending = 0usize;
         let mut formula_links = Vec::new();
         let mut has_hyperlink_formulas = false;
 
@@ -325,36 +321,12 @@ impl RecalcSession {
                 .resize_with(self.wb.sheets.len(), HashMap::new);
         }
 
-        if self.budget.max_time.is_zero() {
-            for sh in &self.wb.sheets {
-                pending += sh.cells.values().filter(|r| r.starts_with('=')).count();
-            }
-            return RecalcOutcome {
-                changed,
-                circular: false,
-                timed_out: pending > 0,
-                pending,
-                recomputed: 0,
-                spills: Vec::new(),
-                formula_links,
-                has_hyperlink_formulas,
-            };
-        }
+        let (eng, timed_out, unreached, mut circular, spill_areas, _spill_rects) =
+            self.wb.evaluate_cooperative_within(self.budget.max_time);
+        let pending = unreached.len();
 
         for s_idx in 0..self.wb.sheets.len() {
-            if start.elapsed() > self.budget.max_time {
-                timed_out = true;
-                for rem in s_idx..self.wb.sheets.len() {
-                    pending += self.wb.sheets[rem]
-                        .cells
-                        .values()
-                        .filter(|r| r.starts_with('='))
-                        .count();
-                }
-                break;
-            }
-            let s_name = self.wb.sheets[s_idx].name.clone();
-            let eval_map = self.wb.recalculate_sheet_values(&s_name);
+            let sid = xlsx6::grid::SheetId(s_idx as u16);
             let prev = &mut self.prev_values[s_idx];
 
             for (&coord, raw) in &self.wb.sheets[s_idx].cells {
@@ -368,18 +340,26 @@ impl RecalcSession {
                 }
             }
 
-            let mut next_prev = HashMap::with_capacity(eval_map.len());
-            for (coord, val) in eval_map {
+            let mut next_prev = HashMap::with_capacity(self.wb.sheets[s_idx].cells.len());
+            for (&coord, raw) in &self.wb.sheets[s_idx].cells {
+                if unreached.contains(&(s_idx, coord)) {
+                    if let Some(old) = prev.get(&coord) {
+                        next_prev.insert(coord, old.clone());
+                    }
+                    continue;
+                }
+                let val = match coord.to_xlsx6_addr() {
+                    Ok(addr) => EvaluatedCellValue::from_xlsx6(eng.get_value(sid, addr)),
+                    Err(_) => EvaluatedCellValue::Error(FormulaError::Ref),
+                };
                 if matches!(val, EvaluatedCellValue::Error(FormulaError::Cycle)) {
                     circular = true;
                 }
-                let raw_opt = self.wb.sheets[s_idx].cells.get(&coord);
-                let is_formula = raw_opt.is_some_and(|r| r.starts_with('='));
-                let is_link = raw_opt.is_some_and(|r| {
-                    r.trim_start()
-                        .to_ascii_uppercase()
-                        .starts_with("=HYPERLINK(")
-                });
+                let is_formula = raw.starts_with('=');
+                let is_link = raw
+                    .trim_start()
+                    .to_ascii_uppercase()
+                    .starts_with("=HYPERLINK(");
                 if is_formula && prev.get(&coord) != Some(&val) {
                     changed.push(ChangedCell {
                         sheet: s_idx,
@@ -390,8 +370,45 @@ impl RecalcSession {
                 }
                 next_prev.insert(coord, val);
             }
+            for spill in &spill_areas {
+                if spill.blocked
+                    || !WorkbookEngine::is_same_sheet_identity(
+                        &spill.sheet,
+                        &self.wb.sheets[s_idx].name,
+                    )
+                {
+                    continue;
+                }
+                for dr in 0..spill.rows {
+                    for dc in 0..spill.cols {
+                        if dr == 0 && dc == 0 {
+                            continue;
+                        }
+                        let Ok(ghost) = PackedCellCoordinate::new(
+                            spill.anchor.row().saturating_add(dr as u32),
+                            spill.anchor.col().saturating_add(dc as u32),
+                        ) else {
+                            continue;
+                        };
+                        let val = spill
+                            .values
+                            .get(dr * spill.cols + dc)
+                            .cloned()
+                            .unwrap_or(EvaluatedCellValue::Empty);
+                        if prev.get(&ghost) != Some(&val) {
+                            changed.push(ChangedCell {
+                                sheet: s_idx,
+                                coord: ghost,
+                                value: val.clone(),
+                                hyperlink: false,
+                            });
+                        }
+                        next_prev.insert(ghost, val);
+                    }
+                }
+            }
             for (&coord, _) in prev.iter() {
-                if !next_prev.contains_key(&coord) {
+                if !next_prev.contains_key(&coord) && !unreached.contains(&(s_idx, coord)) {
                     changed.push(ChangedCell {
                         sheet: s_idx,
                         coord,
@@ -404,9 +421,7 @@ impl RecalcSession {
         }
         changed.sort_by_key(|c| (c.sheet, c.coord.row(), c.coord.col()));
         let recomputed = changed.len();
-        let spills: Vec<ChangedSpill> = self
-            .wb
-            .collect_spill_areas()
+        let spills: Vec<ChangedSpill> = spill_areas
             .into_iter()
             .filter_map(|s| {
                 let sheet_idx = self.wb.sheet_index(&s.sheet)?;
@@ -572,7 +587,19 @@ impl RecalcSession {
         sheet: &str,
         tables: Vec<SheetTable>,
     ) -> Result<(), RecalcError> {
+        let changed = self.wb.tables_of(sheet) != tables.as_slice();
         self.wb.set_tables(sheet, tables)?;
+        if changed {
+            for (s_idx, sh) in self.wb.sheets.iter().enumerate() {
+                if let Some(prev) = self.prev_values.get_mut(s_idx) {
+                    for (&coord, raw) in &sh.cells {
+                        if raw.starts_with('=') && raw.contains('[') {
+                            prev.remove(&coord);
+                        }
+                    }
+                }
+            }
+        }
         Ok(())
     }
 

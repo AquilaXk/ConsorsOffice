@@ -110,10 +110,8 @@ fn a_sheet_default_width_does_not_change_the_widths_written_down() {
         r#"{SHEET_HEAD}<sheetFormatPr baseColWidth="10" defaultColWidth="20" defaultRowHeight="15"/><cols><col min="1" max="1" width="9.140625" customWidth="1"/><col min="3" max="4" width="30" customWidth="1"/></cols>{SHEET_TAIL}"#
     );
     let first = columns_of(&xlsx_with_sheet(&sheet));
-    assert_eq!(first.len(), 3);
-    assert!(first.contains_key(&0) && !first.contains_key(&1));
-    assert_eq!(first.get(&2), first.get(&3));
-    assert!(first[&0] < first[&2]);
+    // The workbook's default font is the standard one (an 8 px digit), so 9.140625 characters are 73 px and 30 are 240 px.
+    assert_eq!(first, BTreeMap::from([(0, 73), (2, 240), (3, 240)]));
     let styling = read_sheet_styling(&xlsx_with_sheet(&sheet), DocumentFormat::Xlsx)
         .unwrap()
         .remove(0)

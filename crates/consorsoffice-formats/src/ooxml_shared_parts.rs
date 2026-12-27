@@ -11,6 +11,10 @@ pub(crate) const CORE_PROPERTIES_CONTENT_TYPE: &str =
 /// Relationship type from the package root to the core-properties part.
 pub(crate) const CORE_PROPERTIES_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
+/// `[Content_Types].xml` override for `docProps/core.xml`.
+pub(crate) const CORE_PROPERTIES_OVERRIDE_XML: &str = "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>";
+/// `_rels/.rels` relationship entry for `docProps/core.xml`.
+pub(crate) const CORE_PROPERTIES_REL_XML: &str = "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>";
 
 /// Maximum XML events scanned in `docProps/core.xml` or ODF `meta.xml` before failing closed.
 const MAX_META_XML_EVENTS: usize = 4_096;

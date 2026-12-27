@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use xlsx6::edit::{CellInput, WorkbookEngine as Xlsx6Workbook};
-use xlsx6::formula::{parse_formula, Expr as Xlsx6Expr, WorkbookView};
+use xlsx6::formula::{parse_formula, Expr as Xlsx6Expr};
 use xlsx6::grid::{CellAddr, CellRect, CellValue, DateSystem, SheetId};
 
 use crate::{
@@ -180,6 +180,55 @@ impl ChartSeriesBuilder {
             points,
         })
     }
+}
+
+/// Converts raw cell text into an `xlsx6::edit::CellInput` for file codecs without stripping
+/// leading apostrophes (`'`), preserving `"'abc"` and `"''hello"` losslessly on round-trip.
+pub(crate) fn raw_to_cell_input_for_codec(
+    raw: &str,
+    explicit_kind: Option<CellValueKind>,
+) -> CellInput {
+    if raw.is_empty() {
+        return CellInput::Clear;
+    }
+    if let Some(kind) = explicit_kind {
+        return match kind {
+            CellValueKind::Formula => CellInput::Formula(raw.to_string()),
+            CellValueKind::Text => CellInput::Value(CellValue::Text(raw.to_string())),
+            CellValueKind::Number => numeric_cell_value(raw)
+                .map(|n| CellInput::Value(CellValue::Number(n)))
+                .unwrap_or_else(|| CellInput::Value(CellValue::Text(raw.to_string()))),
+            CellValueKind::Boolean => {
+                if raw.trim().eq_ignore_ascii_case("true") {
+                    CellInput::Value(CellValue::Bool(true))
+                } else if raw.trim().eq_ignore_ascii_case("false") {
+                    CellInput::Value(CellValue::Bool(false))
+                } else {
+                    CellInput::Value(CellValue::Text(raw.to_string()))
+                }
+            }
+            CellValueKind::Error => FormulaError::from_code(raw)
+                .map(|e| CellInput::Value(CellValue::Error(e.to_calc_error())))
+                .unwrap_or_else(|| CellInput::Value(CellValue::Text(raw.to_string()))),
+        };
+    }
+    if raw.starts_with('=') {
+        return CellInput::Formula(raw.to_string());
+    }
+    let trimmed = raw.trim();
+    if let Some(err) = FormulaError::from_code(trimmed) {
+        return CellInput::Value(CellValue::Error(err.to_calc_error()));
+    }
+    if trimmed.eq_ignore_ascii_case("TRUE") {
+        return CellInput::Value(CellValue::Bool(true));
+    }
+    if trimmed.eq_ignore_ascii_case("FALSE") {
+        return CellInput::Value(CellValue::Bool(false));
+    }
+    if let Some(n) = numeric_cell_value(trimmed) {
+        return CellInput::Value(CellValue::Number(n));
+    }
+    CellInput::Value(CellValue::Text(raw.to_string()))
 }
 
 /// Converts raw cell text into an `xlsx6::edit::CellInput`.
@@ -541,7 +590,13 @@ pub struct WorkbookEngine {
     pub(crate) pivot_tables: Arc<Vec<(String, PivotTableDef)>>,
     pub(crate) meta: WorkbookMeta,
     pub(crate) date_1904: Option<bool>,
-    cache: Mutex<Option<Xlsx6Workbook>>,
+    cache: Mutex<
+        Option<(
+            Xlsx6Workbook,
+            Vec<SpillArea>,
+            super::formula_ext::SpillRectMap,
+        )>,
+    >,
 }
 
 impl std::fmt::Debug for WorkbookEngine {
@@ -614,8 +669,9 @@ impl WorkbookEngine {
         self.date_1904.unwrap_or_else(in_date_1904)
     }
 
-    /// Builds a fresh `xlsx6::WorkbookEngine` populated with all sheets, cells, names, and tables.
-    pub fn to_xlsx6_engine(&self) -> Xlsx6Workbook {
+    /// Builds a fresh `xlsx6::WorkbookEngine` populated with all sheets, cells, names, and tables
+    /// without running an unbounded recalculation pass.
+    pub(crate) fn to_xlsx6_engine_uncalculated(&self) -> Xlsx6Workbook {
         let first_name = self.sheets.first().map_or("Sheet1", |s| s.name.as_str());
         let mut eng = Xlsx6Workbook::new(first_name);
         if self.effective_date_1904() {
@@ -686,8 +742,7 @@ impl WorkbookEngine {
                 eng.define_formula(&def.name, refers);
             }
         }
-        // Populate all cells directly into SparseSheet (O(N), zero per-cell recalc/undo overhead),
-        // then build the DAG and recalculate once in topological order.
+        // Populate all cells directly into SparseSheet (O(N), zero per-cell recalc/undo overhead).
         for (idx, sh) in self.sheets.iter().enumerate() {
             let sid = SheetId(idx as u16);
             if let Some(sp) = eng.sheet_mut_by_id(sid) {
@@ -726,18 +781,572 @@ impl WorkbookEngine {
                 }
             }
         }
-        eng.recalculate_all();
         eng
+    }
+
+    /// Builds a fresh `xlsx6::WorkbookEngine` populated with all sheets, cells, names, and tables.
+    pub fn to_xlsx6_engine(&self) -> Xlsx6Workbook {
+        self.evaluate_cooperative_within(Duration::from_secs(30)).0
+    }
+
+    /// Cooperatively evaluates formula cells in topological DAG order under a shared `limit`
+    /// deadline and `MAX_EVAL_STEPS` budget, never invoking an unbounded `recalculate_all()`.
+    ///
+    /// Returns `(engine, timed_out, unreached_formula_coords, circular, spills, spill_rects)`.
+    #[allow(
+        clippy::type_complexity,
+        reason = "internal cooperative evaluation result"
+    )]
+    pub(crate) fn evaluate_cooperative_within(
+        &self,
+        limit: Duration,
+    ) -> (
+        Xlsx6Workbook,
+        bool,
+        HashSet<(usize, PackedCellCoordinate)>,
+        bool,
+        Vec<SpillArea>,
+        super::formula_ext::SpillRectMap,
+    ) {
+        let start = Instant::now();
+        let deadline = start.checked_add(limit).unwrap_or(start);
+        let mut eng = self.to_xlsx6_engine_uncalculated();
+        let mut formula_nodes: Vec<(usize, SheetId, PackedCellCoordinate, CellAddr, String)> =
+            Vec::new();
+
+        for (s_idx, sh) in self.sheets.iter().enumerate() {
+            let sid = SheetId(s_idx as u16);
+            for (&coord, raw) in &sh.cells {
+                let kind = sh.explicit_kinds.get(&coord).copied();
+                let is_formula = matches!(kind, Some(CellValueKind::Formula))
+                    || (kind.is_none() && raw.starts_with('='));
+                if is_formula {
+                    if let Ok(addr) = coord.to_xlsx6_addr() {
+                        let normalized = super::normalize_open_formula_references(raw);
+                        formula_nodes.push((s_idx, sid, coord, addr, normalized));
+                    }
+                }
+            }
+        }
+        formula_nodes.sort_by_key(|&(s_idx, _, coord, _, _)| (s_idx, coord.row(), coord.col()));
+
+        if formula_nodes.is_empty() {
+            return (
+                eng,
+                false,
+                HashSet::new(),
+                false,
+                Vec::new(),
+                HashMap::new(),
+            );
+        }
+        if limit.is_zero() || Instant::now() >= deadline {
+            let unreached: HashSet<(usize, PackedCellCoordinate)> = formula_nodes
+                .iter()
+                .map(|&(s_idx, _, coord, _, _)| (s_idx, coord))
+                .collect();
+            return (eng, true, unreached, false, Vec::new(), HashMap::new());
+        }
+
+        let sheet_names: Vec<String> = self.sheets.iter().map(|s| s.name.clone()).collect();
+        let tbls: Vec<xlsx6::grid::TableSpec> = eng.tables().to_vec();
+        let mut dag = xlsx6::formula::DepGraph::new();
+        let mut asts: HashMap<xlsx6::grid::PackedCoord, Xlsx6Expr> =
+            HashMap::with_capacity(formula_nodes.len());
+        let mut coord_map: HashMap<
+            xlsx6::grid::PackedCoord,
+            (usize, SheetId, PackedCellCoordinate, CellAddr),
+        > = HashMap::with_capacity(formula_nodes.len());
+        let mut roots: Vec<xlsx6::grid::PackedCoord> = Vec::with_capacity(formula_nodes.len());
+
+        let resolve_s = |name: &str| -> Option<SheetId> {
+            sheet_names
+                .iter()
+                .position(|sn| sn.eq_ignore_ascii_case(name))
+                .map(|i| SheetId(i as u16))
+        };
+        let resolve_t =
+            |sh: SheetId, ca: CellAddr, tn: Option<&str>| -> Option<xlsx6::grid::TableSpec> {
+                match tn {
+                    Some(n) => tbls
+                        .iter()
+                        .find(|t| {
+                            t.name.eq_ignore_ascii_case(n) || t.display_name.eq_ignore_ascii_case(n)
+                        })
+                        .cloned(),
+                    None => tbls
+                        .iter()
+                        .find(|t| t.sheet_id == sh && t.rect.contains(ca))
+                        .cloned(),
+                }
+            };
+
+        let mut timed_out = false;
+        let mut unreached: HashSet<(usize, PackedCellCoordinate)> = HashSet::new();
+
+        // Track the leftmost formula column per sheet so pure same-sheet `=SUM(col1:colR)` over
+        // strictly static columns (no formula in `col` or any column to its left that could spill
+        // into `col`) bypass O(R^2) DAG edge expansion and range rescanning via O(1) prefix sums.
+        let mut min_formula_col: HashMap<SheetId, u16> = HashMap::new();
+        for &(_, sid, _, addr, _) in &formula_nodes {
+            min_formula_col
+                .entry(sid)
+                .and_modify(|c| *c = (*c).min(addr.col))
+                .or_insert(addr.col);
+        }
+        let mut fast_col_sums: Vec<(usize, SheetId, PackedCellCoordinate, CellAddr, u16, u32)> =
+            Vec::new();
+
+        for (idx, &(s_idx, sid, coord, addr, ref raw_f)) in formula_nodes.iter().enumerate() {
+            if (idx & 31) == 0 && Instant::now() >= deadline {
+                timed_out = true;
+                for &(rs, _, rc, _, _) in &formula_nodes[idx..] {
+                    unreached.insert((rs, rc));
+                }
+                break;
+            }
+            let packed = addr.pack(sid);
+            coord_map.insert(packed, (s_idx, sid, coord, addr));
+            if contains_external_workbook_ref(raw_f) {
+                if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                    if let Some(existing) = sp.get(addr).cloned() {
+                        sp.set_cell(
+                            addr,
+                            xlsx6::grid::StoredCell {
+                                value: CellValue::Error(xlsx6::grid::CalcError::Ref),
+                                ..existing
+                            },
+                        );
+                    }
+                }
+                continue;
+            }
+            match parse_formula(raw_f) {
+                Ok(ast) => {
+                    if let Some((target_col, r2)) = match_static_col_prefix_sum(&ast) {
+                        let static_col = min_formula_col
+                            .get(&sid)
+                            .is_none_or(|&min_c| target_col < min_c);
+                        if static_col {
+                            fast_col_sums.push((s_idx, sid, coord, addr, target_col, r2));
+                            continue;
+                        }
+                    }
+                    let resolve_n = |_name: &str| -> Option<(SheetId, CellRect)> { None };
+                    dag.bind_expr_with_tables(packed, &ast, &resolve_s, &resolve_n, &resolve_t);
+                    asts.insert(packed, ast);
+                    roots.push(packed);
+                }
+                Err(err) => {
+                    if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                        if let Some(existing) = sp.get(addr).cloned() {
+                            sp.set_cell(
+                                addr,
+                                xlsx6::grid::StoredCell {
+                                    value: CellValue::Error(err),
+                                    ..existing
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        if timed_out {
+            return (eng, true, unreached, false, Vec::new(), HashMap::new());
+        }
+
+        // Evaluate independent static-column prefix `=SUM(X$1:X{r})` formulas in O(max_row + F)
+        // before dependent DAG formulas so downstream cells observe their exact values.
+        if !fast_col_sums.is_empty() {
+            let mut prefix_cache: HashMap<(SheetId, u16), StaticColPrefixSum> = HashMap::new();
+            for (pos, &(s_idx, sid, coord, addr, target_col, r2)) in
+                fast_col_sums.iter().enumerate()
+            {
+                if (pos & 63) == 0 && Instant::now() >= deadline {
+                    for &(rs, _, rc, _, _, _) in &fast_col_sums[pos..] {
+                        unreached.insert((rs, rc));
+                    }
+                    for &rem in &roots {
+                        if let Some(&(rs, _, rc, _)) = coord_map.get(&rem) {
+                            unreached.insert((rs, rc));
+                        }
+                    }
+                    return (eng, true, unreached, false, Vec::new(), HashMap::new());
+                }
+                let table = prefix_cache.entry((sid, target_col)).or_insert_with(|| {
+                    StaticColPrefixSum::build(eng.sheets_slice().get(sid.0 as usize), target_col)
+                });
+                let val = table.sum_through(r2);
+                let _ = s_idx;
+                let _ = coord;
+                if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                    if let Some(existing) = sp.get(addr).cloned() {
+                        sp.set_cell(
+                            addr,
+                            xlsx6::grid::StoredCell {
+                                value: val,
+                                ..existing
+                            },
+                        );
+                    }
+                }
+            }
+        }
+
+        if roots.is_empty() {
+            return (eng, false, unreached, false, Vec::new(), HashMap::new());
+        }
+
+        let schedule = dag.schedule_from(&roots);
+        let timeout_ms = limit.as_millis().min(u64::MAX as u128) as u64;
+        let max_steps = (MAX_EVAL_STEPS as u64).saturating_mul(16);
+        let mut plan = xlsx6::formula::QueryPlanContext::with_budget(
+            xlsx6::formula::EvalBudget::with_limits(max_steps, Some(timeout_ms)),
+        );
+        let mut spills: Vec<SpillArea> = Vec::new();
+        let mut spill_rects: super::formula_ext::SpillRectMap = HashMap::new();
+
+        let iter_cfg = super::types::iteration_params();
+        let mut circular = !schedule.cyclic.is_empty() && iter_cfg.is_none();
+        if !schedule.cyclic.is_empty() {
+            if let Some((max_iter, max_delta)) = iter_cfg {
+                // Gauss-Seidel fixed-point iteration for circular cells when iterative calc is enabled.
+                let mut cyc_nodes: Vec<(SheetId, CellAddr, xlsx6::grid::PackedCoord)> = Vec::new();
+                for &cyc in &schedule.cyclic {
+                    if let Some(&(_, sid, _, addr)) = coord_map.get(&cyc) {
+                        if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                            if let Some(existing) = sp.get(addr).cloned() {
+                                sp.set_cell(
+                                    addr,
+                                    xlsx6::grid::StoredCell {
+                                        value: CellValue::Number(0.0),
+                                        ..existing
+                                    },
+                                );
+                            }
+                        }
+                        cyc_nodes.push((sid, addr, cyc));
+                    }
+                }
+                cyc_nodes.sort_by_key(|&(sid, addr, _)| (sid.0, addr.row, addr.col));
+                for _ in 0..max_iter.max(1) {
+                    if Instant::now() >= deadline {
+                        timed_out = true;
+                        break;
+                    }
+                    let mut max_diff = 0.0f64;
+                    for &(sid, addr, packed) in &cyc_nodes {
+                        let Some(ast) = asts.get(&packed) else {
+                            continue;
+                        };
+                        let prev_num = match eng.get_value(sid, addr) {
+                            CellValue::Number(n) => n,
+                            _ => 0.0,
+                        };
+                        let rewritten = super::formula_ext::rewrite_ext_expr(
+                            self,
+                            &eng,
+                            &spill_rects,
+                            sid,
+                            addr,
+                            ast,
+                            &mut plan,
+                        );
+                        let next_val = xlsx6::formula::evaluate_cell_in_workbook(
+                            &rewritten, sid, addr, &eng, &mut plan,
+                        )
+                        .into_scalar();
+                        if let CellValue::Number(n) = next_val {
+                            let diff = (n - prev_num).abs();
+                            if diff.is_finite() {
+                                max_diff = max_diff.max(diff);
+                            }
+                        }
+                        if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                            if let Some(existing) = sp.get(addr).cloned() {
+                                sp.set_cell(
+                                    addr,
+                                    xlsx6::grid::StoredCell {
+                                        value: next_val,
+                                        ..existing
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    if max_diff <= max_delta {
+                        break;
+                    }
+                }
+            } else {
+                for &cyc in &schedule.cyclic {
+                    if let Some(&(_, sid, _, addr)) = coord_map.get(&cyc) {
+                        if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                            if let Some(existing) = sp.get(addr).cloned() {
+                                sp.set_cell(
+                                    addr,
+                                    xlsx6::grid::StoredCell {
+                                        value: CellValue::Error(xlsx6::grid::CalcError::Cycle),
+                                        ..existing
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Schedule static/array formulas before dynamic/pivot formulas (`INDIRECT`, `OFFSET`,
+        // `GETPIVOTDATA`) so dynamic readers observe completed spills, spill blocks, and source rows.
+        let mut ordered_eval: Vec<xlsx6::grid::PackedCoord> =
+            Vec::with_capacity(schedule.ordered.len());
+        let mut deferred_eval: Vec<xlsx6::grid::PackedCoord> = Vec::new();
+        for &packed in &schedule.ordered {
+            if asts
+                .get(&packed)
+                .is_some_and(super::formula_ext::expr_has_dynamic_or_pivot_call)
+            {
+                deferred_eval.push(packed);
+            } else {
+                ordered_eval.push(packed);
+            }
+        }
+        ordered_eval.extend(deferred_eval);
+
+        for (pos, &packed) in ordered_eval.iter().enumerate() {
+            let Some(&(s_idx, sid, coord, addr)) = coord_map.get(&packed) else {
+                continue;
+            };
+            let Some(ast) = asts.get(&packed) else {
+                continue;
+            };
+            if ((pos & 63) == 0 && Instant::now() >= deadline)
+                || plan.budget.steps_used >= plan.budget.max_steps
+            {
+                timed_out = true;
+                for &rem in &ordered_eval[pos..] {
+                    if let Some(&(rs, _, rc, _)) = coord_map.get(&rem) {
+                        unreached.insert((rs, rc));
+                    }
+                }
+                break;
+            }
+            let out = if super::formula_ext::expr_needs_ext_rewrite(ast) {
+                let rewritten = super::formula_ext::rewrite_ext_expr(
+                    self,
+                    &eng,
+                    &spill_rects,
+                    sid,
+                    addr,
+                    ast,
+                    &mut plan,
+                );
+                xlsx6::formula::evaluate_cell_in_workbook(&rewritten, sid, addr, &eng, &mut plan)
+            } else {
+                xlsx6::formula::evaluate_cell_in_workbook(ast, sid, addr, &eng, &mut plan)
+            };
+            if ((pos & 63) == 63 && Instant::now() >= deadline)
+                || plan.budget.steps_used > plan.budget.max_steps
+            {
+                timed_out = true;
+                for &rem in &ordered_eval[pos..] {
+                    if let Some(&(rs, _, rc, _)) = coord_map.get(&rem) {
+                        unreached.insert((rs, rc));
+                    }
+                }
+                break;
+            }
+            match out {
+                xlsx6::formula::EvalOutput::Scalar(v) => {
+                    if matches!(v, CellValue::Error(xlsx6::grid::CalcError::Cycle)) {
+                        circular = true;
+                    }
+                    if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                        if let Some(existing) = sp.get(addr).cloned() {
+                            sp.set_cell(
+                                addr,
+                                xlsx6::grid::StoredCell {
+                                    value: v,
+                                    ..existing
+                                },
+                            );
+                        }
+                    }
+                }
+                xlsx6::formula::EvalOutput::Array(grid) => {
+                    let rows = grid.rows as usize;
+                    let cols = grid.cols as usize;
+                    if rows <= 1 && cols <= 1 {
+                        let v = grid.data.into_iter().next().unwrap_or(CellValue::Blank);
+                        if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                            if let Some(existing) = sp.get(addr).cloned() {
+                                sp.set_cell(
+                                    addr,
+                                    xlsx6::grid::StoredCell {
+                                        value: v,
+                                        ..existing
+                                    },
+                                );
+                            }
+                        }
+                    } else {
+                        let r0 = coord.row();
+                        let c0 = coord.col();
+                        let r1_opt = r0.checked_add((rows - 1) as u32);
+                        let c1_opt = c0.checked_add((cols - 1) as u32);
+                        let mut blocked = r1_opt
+                            .is_none_or(|r1| r1 >= PackedCellCoordinate::MAX_ROWS)
+                            || c1_opt.is_none_or(|c1| c1 >= PackedCellCoordinate::MAX_COLS);
+                        if !blocked {
+                            let r1 = r1_opt.unwrap();
+                            let c1 = c1_opt.unwrap();
+                            let sh = &self.sheets[s_idx];
+                            let overlaps = |b: &CellBox| {
+                                b.row0 <= r1 && b.row1 >= r0 && b.col0 <= c1 && b.col1 >= c0
+                            };
+                            if sh.merges.iter().any(overlaps) || sh.table_boxes.iter().any(overlaps)
+                            {
+                                blocked = true;
+                            }
+                        }
+                        if !blocked {
+                            if let Some(sp) = eng.sheets_slice().get(sid.0 as usize) {
+                                'blk: for dr in 0..rows {
+                                    for dc in 0..cols {
+                                        if dr == 0 && dc == 0 {
+                                            continue;
+                                        }
+                                        let target = CellAddr {
+                                            row: addr.row.saturating_add(dr as u32),
+                                            col: addr.col.saturating_add(dc as u16),
+                                        };
+                                        if let Some(existing) = sp.get(target) {
+                                            if existing.raw_formula.is_some()
+                                                || !matches!(existing.value, CellValue::Blank)
+                                            {
+                                                blocked = true;
+                                                break 'blk;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if blocked {
+                            spill_rects.insert((sid, addr), Err(xlsx6::grid::CalcError::Spill));
+                            if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                                if let Some(existing) = sp.get(addr).cloned() {
+                                    sp.set_cell(
+                                        addr,
+                                        xlsx6::grid::StoredCell {
+                                            value: CellValue::Error(xlsx6::grid::CalcError::Spill),
+                                            ..existing
+                                        },
+                                    );
+                                }
+                            }
+                            spills.push(SpillArea {
+                                sheet: self.sheets[s_idx].name.clone(),
+                                anchor: coord,
+                                rows,
+                                cols,
+                                blocked: true,
+                                values: Vec::new(),
+                                links: Vec::new(),
+                            });
+                        } else {
+                            let rect = CellRect {
+                                min_row: addr.row,
+                                max_row: addr.row.saturating_add((rows - 1) as u32),
+                                min_col: addr.col,
+                                max_col: addr.col.saturating_add((cols - 1) as u16),
+                            };
+                            spill_rects.insert((sid, addr), Ok(rect));
+                            let mut eval_vals = Vec::with_capacity(rows * cols);
+                            if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                                for dr in 0..rows {
+                                    for dc in 0..cols {
+                                        let v = grid
+                                            .data
+                                            .get(dr * cols + dc)
+                                            .cloned()
+                                            .unwrap_or(CellValue::Blank);
+                                        eval_vals.push(EvaluatedCellValue::from_xlsx6(v.clone()));
+                                        let target = CellAddr {
+                                            row: addr.row.saturating_add(dr as u32),
+                                            col: addr.col.saturating_add(dc as u16),
+                                        };
+                                        if dr == 0 && dc == 0 {
+                                            if let Some(existing) = sp.get(target).cloned() {
+                                                sp.set_cell(
+                                                    target,
+                                                    xlsx6::grid::StoredCell {
+                                                        value: v,
+                                                        ..existing
+                                                    },
+                                                );
+                                            }
+                                        } else {
+                                            sp.set_cell(
+                                                target,
+                                                xlsx6::grid::StoredCell {
+                                                    raw_formula: None,
+                                                    value: v,
+                                                    style: xlsx6::grid::StyleId(0),
+                                                    is_spill_ghost: true,
+                                                },
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            spills.push(SpillArea {
+                                sheet: self.sheets[s_idx].name.clone(),
+                                anchor: coord,
+                                rows,
+                                cols,
+                                blocked: false,
+                                values: eval_vals,
+                                links: Vec::new(),
+                            });
+                        }
+                    }
+                }
+                other => {
+                    let v = other.into_scalar();
+                    if let Some(sp) = eng.sheet_mut_by_id(sid) {
+                        if let Some(existing) = sp.get(addr).cloned() {
+                            sp.set_cell(
+                                addr,
+                                xlsx6::grid::StoredCell {
+                                    value: v,
+                                    ..existing
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        (eng, timed_out, unreached, circular, spills, spill_rects)
     }
 
     fn with_xlsx6<R>(&self, f: impl FnOnce(&mut Xlsx6Workbook) -> R) -> R {
         let mut guard = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         let d1904 = self.effective_date_1904();
-        let eng = guard.get_or_insert_with(|| self.to_xlsx6_engine());
-        if eng.is_date_1904() != d1904 {
-            eng.set_date_1904(d1904);
+        let entry = guard.get_or_insert_with(|| {
+            let (eng, _, _, _, spills, spill_rects) =
+                self.evaluate_cooperative_within(Duration::from_secs(30));
+            (eng, spills, spill_rects)
+        });
+        if entry.0.is_date_1904() != d1904 {
+            entry.0.set_date_1904(d1904);
         }
-        f(eng)
+        f(&mut entry.0)
     }
 
     pub fn sheet_names(&self) -> Vec<&str> {
@@ -1106,15 +1715,37 @@ impl WorkbookEngine {
         let caller_addr = caller
             .to_xlsx6_addr()
             .unwrap_or(CellAddr { row: 1, col: 1 });
-        self.with_xlsx6(|eng| {
-            let Some(sid) = eng.sheet_id(sheet) else {
-                return EvaluatedCellValue::Error(FormulaError::Ref);
-            };
-            let mut plan = xlsx6::formula::QueryPlanContext::new();
-            let out =
-                xlsx6::formula::evaluate_cell_in_workbook(&expr, sid, caller_addr, eng, &mut plan);
-            EvaluatedCellValue::from_xlsx6(out.into_scalar())
-        })
+        let mut guard = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let d1904 = self.effective_date_1904();
+        let entry = guard.get_or_insert_with(|| {
+            let (eng, _, _, _, spills, spill_rects) =
+                self.evaluate_cooperative_within(super::MAX_EVAL_TIME);
+            (eng, spills, spill_rects)
+        });
+        if entry.0.is_date_1904() != d1904 {
+            entry.0.set_date_1904(d1904);
+        }
+        let Some(sid) = entry.0.sheet_id(sheet) else {
+            return EvaluatedCellValue::Error(FormulaError::Ref);
+        };
+        let mut plan = xlsx6::formula::QueryPlanContext::new();
+        let rewritten = super::formula_ext::rewrite_ext_expr(
+            self,
+            &entry.0,
+            &entry.2,
+            sid,
+            caller_addr,
+            &expr,
+            &mut plan,
+        );
+        let out = xlsx6::formula::evaluate_cell_in_workbook(
+            &rewritten,
+            sid,
+            caller_addr,
+            &entry.0,
+            &mut plan,
+        );
+        EvaluatedCellValue::from_xlsx6(out.into_scalar())
     }
 
     pub(crate) fn recalculate_sheet_values(
@@ -1141,41 +1772,17 @@ impl WorkbookEngine {
     }
 
     pub(crate) fn collect_spill_areas(&self) -> Vec<SpillArea> {
-        self.with_xlsx6(|eng| {
-            let mut out = Vec::new();
-            for (idx, sh) in self.sheets.iter().enumerate() {
-                let sid = SheetId(idx as u16);
-                for &coord in sh.cells.keys() {
-                    let Ok(addr) = coord.to_xlsx6_addr() else {
-                        continue;
-                    };
-                    if let Some(rect) = eng.spill_rect_of(sid, addr) {
-                        let rows = (rect.max_row - rect.min_row + 1) as usize;
-                        let cols = (rect.max_col - rect.min_col + 1) as usize;
-                        if rows <= 1 && cols <= 1 {
-                            continue;
-                        }
-                        let mut values = Vec::with_capacity(rows * cols);
-                        for r in rect.min_row..=rect.max_row {
-                            for c in rect.min_col..=rect.max_col {
-                                let v = eng.get_value(sid, CellAddr { row: r, col: c });
-                                values.push(EvaluatedCellValue::from_xlsx6(v));
-                            }
-                        }
-                        out.push(SpillArea {
-                            sheet: sh.name.clone(),
-                            anchor: coord,
-                            rows,
-                            cols,
-                            blocked: false,
-                            values,
-                            links: Vec::new(),
-                        });
-                    }
-                }
-            }
-            out
-        })
+        let mut guard = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let d1904 = self.effective_date_1904();
+        let entry = guard.get_or_insert_with(|| {
+            let (eng, _, _, _, spills, spill_rects) =
+                self.evaluate_cooperative_within(super::MAX_EVAL_TIME);
+            (eng, spills, spill_rects)
+        });
+        if entry.0.is_date_1904() != d1904 {
+            entry.0.set_date_1904(d1904);
+        }
+        entry.1.clone()
     }
 
     pub fn evaluate_targets_within(
@@ -1184,10 +1791,9 @@ impl WorkbookEngine {
         limit: Duration,
     ) -> WorkbookBatchEvaluation {
         let start = Instant::now();
+        let deadline = start.checked_add(limit).unwrap_or(start);
         let mut values = Vec::with_capacity(targets.len());
         let mut unreached = Vec::with_capacity(targets.len());
-        let mut circular = false;
-        let mut timed_out = false;
         let mut formula_links = Vec::new();
         let mut has_hyperlink_formulas = false;
 
@@ -1204,27 +1810,114 @@ impl WorkbookEngine {
             }
         }
 
-        for (idx, target) in targets.iter().enumerate() {
-            if (idx & 63) == 0 && start.elapsed() > limit {
-                timed_out = true;
-                values.push(EvaluatedCellValue::Empty);
-                unreached.push(true);
+        let (eng, mut timed_out, unreached_cells, mut circular, spills, spill_rects) =
+            self.evaluate_cooperative_within(limit);
+
+        let timeout_ms = limit.as_millis().min(u64::MAX as u128) as u64;
+        let mut plan = xlsx6::formula::QueryPlanContext::with_budget(
+            xlsx6::formula::EvalBudget::with_limits(MAX_EVAL_STEPS as u64, Some(timeout_ms)),
+        );
+
+        for target in targets {
+            let trimmed = target.expr.trim();
+            if trimmed.starts_with('=') {
+                if limit.is_zero() || Instant::now() >= deadline {
+                    timed_out = true;
+                    values.push(EvaluatedCellValue::Empty);
+                    unreached.push(true);
+                    continue;
+                }
+                if contains_external_workbook_ref(trimmed) {
+                    values.push(EvaluatedCellValue::Error(FormulaError::Ref));
+                    unreached.push(false);
+                    continue;
+                }
+                let Some(sid) = eng.sheet_id(target.sheet) else {
+                    values.push(EvaluatedCellValue::Error(FormulaError::Ref));
+                    unreached.push(false);
+                    continue;
+                };
+                let normalized = super::normalize_open_formula_references(trimmed);
+                let Ok(expr) = parse_formula(&normalized) else {
+                    values.push(EvaluatedCellValue::Error(FormulaError::Value));
+                    unreached.push(false);
+                    continue;
+                };
+                let caller_addr = target
+                    .anchor
+                    .unwrap_or(PackedCellCoordinate(0))
+                    .to_xlsx6_addr()
+                    .unwrap_or(CellAddr { row: 1, col: 1 });
+                let rewritten = super::formula_ext::rewrite_ext_expr(
+                    self,
+                    &eng,
+                    &spill_rects,
+                    sid,
+                    caller_addr,
+                    &expr,
+                    &mut plan,
+                );
+                let out = xlsx6::formula::evaluate_cell_in_workbook(
+                    &rewritten,
+                    sid,
+                    caller_addr,
+                    &eng,
+                    &mut plan,
+                );
+                if Instant::now() >= deadline || plan.budget.steps_used > plan.budget.max_steps {
+                    timed_out = true;
+                    values.push(EvaluatedCellValue::Empty);
+                    unreached.push(true);
+                    continue;
+                }
+                let val = EvaluatedCellValue::from_xlsx6(out.into_scalar());
+                if matches!(val, EvaluatedCellValue::Error(FormulaError::Cycle)) {
+                    circular = true;
+                }
+                values.push(val);
+                unreached.push(false);
                 continue;
             }
-            let val = if let Some(anchor) = target.anchor {
-                self.evaluate_formula_at(target.sheet, target.expr, anchor)
-            } else if target.expr.trim().starts_with('=') {
-                self.evaluate_formula_on_sheet(target.sheet, target.expr)
-            } else {
-                self.evaluate_cell(target.sheet, target.expr)
-            };
-            if matches!(val, EvaluatedCellValue::Error(FormulaError::Cycle)) {
-                circular = true;
+
+            if let Ok(coord) = PackedCellCoordinate::parse_a1(trimmed) {
+                let Some(s_idx) = self.sheet_index(target.sheet) else {
+                    values.push(EvaluatedCellValue::Error(FormulaError::Ref));
+                    unreached.push(false);
+                    continue;
+                };
+                if unreached_cells.contains(&(s_idx, coord)) {
+                    timed_out = true;
+                    values.push(EvaluatedCellValue::Empty);
+                    unreached.push(true);
+                    continue;
+                }
+                let val = match coord.to_xlsx6_addr() {
+                    Ok(addr) => {
+                        EvaluatedCellValue::from_xlsx6(eng.get_value(SheetId(s_idx as u16), addr))
+                    }
+                    Err(_) => EvaluatedCellValue::Error(FormulaError::Ref),
+                };
+                if matches!(val, EvaluatedCellValue::Error(FormulaError::Cycle)) {
+                    circular = true;
+                }
+                values.push(val);
+                unreached.push(false);
+                continue;
             }
+
+            let val = if trimmed.is_empty() {
+                EvaluatedCellValue::Empty
+            } else {
+                match raw_to_cell_input(trimmed, None) {
+                    CellInput::Value(v) => EvaluatedCellValue::from_xlsx6(v),
+                    CellInput::Clear => EvaluatedCellValue::Empty,
+                    CellInput::Formula(_) => EvaluatedCellValue::Text(trimmed.to_string()),
+                }
+            };
             values.push(val);
             unreached.push(false);
         }
-        let spills = self.collect_spill_areas();
+
         WorkbookBatchEvaluation {
             values,
             unreached,
@@ -1408,6 +2101,48 @@ impl WorkbookEngine {
         if names_changed {
             self.names = next_names;
         }
+        let shift_cell_box = |b: &CellBox| -> Option<CellBox> {
+            if !edit.covers_box(b) {
+                return Some(*b);
+            }
+            match edit.axis {
+                super::axis::Axis::Row => {
+                    let (r0, r1) = edit.shift_span(b.row0, b.row1)?;
+                    Some(CellBox {
+                        row0: r0,
+                        row1: r1,
+                        ..*b
+                    })
+                }
+                super::axis::Axis::Col => {
+                    let (c0, c1) = edit.shift_span(b.col0, b.col1)?;
+                    Some(CellBox {
+                        col0: c0,
+                        col1: c1,
+                        ..*b
+                    })
+                }
+            }
+        };
+        let table_key = target_name.to_lowercase();
+        if let Some(existing_tables) = self.tables.get(&table_key) {
+            let shifted = super::axis::shift_tables(existing_tables, edit);
+            self.sheets[target_idx].table_boxes = shifted.iter().map(|t| t.range).collect();
+            self.tables.insert(table_key, shifted);
+        } else if !self.sheets[target_idx].table_boxes.is_empty() {
+            self.sheets[target_idx].table_boxes = self.sheets[target_idx]
+                .table_boxes
+                .iter()
+                .filter_map(shift_cell_box)
+                .collect();
+        }
+        if !self.sheets[target_idx].merges.is_empty() {
+            self.sheets[target_idx].merges = self.sheets[target_idx]
+                .merges
+                .iter()
+                .filter_map(shift_cell_box)
+                .collect();
+        }
         Ok((rewritten, removed_cells, names_changed))
     }
 
@@ -1548,5 +2283,83 @@ fn rewrite_hyperlink_to_tagged_url(expr: &Xlsx6Expr, found: &mut bool) -> Xlsx6E
                 .collect(),
         ),
         other => other.clone(),
+    }
+}
+
+fn match_static_col_prefix_sum(ast: &Xlsx6Expr) -> Option<(u16, u32)> {
+    if let Xlsx6Expr::Call(name, args) = ast {
+        if name.eq_ignore_ascii_case("SUM") && args.len() == 1 {
+            if let Xlsx6Expr::Range(xlsx6::formula::SheetQual::Local, a1, a2) = &args[0] {
+                if a1.addr.col == a2.addr.col {
+                    let r1 = a1.addr.row.min(a2.addr.row);
+                    let r2 = a1.addr.row.max(a2.addr.row);
+                    if r1 == 1 {
+                        return Some((a1.addr.col, r2));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+struct StaticColPrefixSum {
+    /// Sorted by 1-based row: `(row, cumulative_sum_through_row)`.
+    entries: Vec<(u32, f64)>,
+    /// Earliest 1-based row in this column holding an error value, if any.
+    first_error: Option<(u32, xlsx6::grid::CalcError)>,
+}
+
+impl StaticColPrefixSum {
+    fn build(sheet: Option<&xlsx6::grid::SparseSheet>, col: u16) -> Self {
+        let Some(sh) = sheet else {
+            return Self {
+                entries: Vec::new(),
+                first_error: None,
+            };
+        };
+        let mut nums: Vec<(u32, f64)> = Vec::new();
+        let mut first_error: Option<(u32, xlsx6::grid::CalcError)> = None;
+        for (r1, row_cells) in sh.iter_all_rows() {
+            for (c1, stored) in row_cells {
+                if c1 != col {
+                    continue;
+                }
+                match stored.value {
+                    CellValue::Number(n) => nums.push((r1, n)),
+                    CellValue::Error(e) => {
+                        if first_error.is_none_or(|(er, _)| r1 < er) {
+                            first_error = Some((r1, e));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        nums.sort_unstable_by_key(|&(r, _)| r);
+        let mut acc = 0.0f64;
+        for (_, val) in &mut nums {
+            acc += *val;
+            *val = acc;
+        }
+        Self {
+            entries: nums,
+            first_error,
+        }
+    }
+
+    fn sum_through(&self, r2: u32) -> CellValue {
+        if let Some((err_row, err)) = self.first_error {
+            if err_row <= r2 {
+                return CellValue::Error(err);
+            }
+        }
+        let idx = self.entries.partition_point(|&(r, _)| r <= r2);
+        let sum = if idx == 0 {
+            0.0
+        } else {
+            self.entries[idx - 1].1
+        };
+        CellValue::Number(sum)
     }
 }

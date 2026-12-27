@@ -222,15 +222,45 @@ fn theme_tint_indexed_and_custom_palette_colours_read_as_rgb() {
         .replace("</styleSheet>", &format!("{palette}</styleSheet>"));
     let styling = foreign(&styles, 7);
     let at = |xf: u32| styling.cells.get(&(xf, 0)).copied().unwrap_or_default();
+    assert_eq!(
+        at(0),
+        CellStyle::default(),
+        "the default font's colour is no colour"
+    );
     assert_eq!(at(1).font_color, Some(0x4472C4), "theme accent 1");
     let light = at(1).fill.expect("theme accent 2 lightened");
     assert!(
         light > 0xED7D31 && (light >> 16) & 0xFF >= 0xED,
         "{light:06X}"
     );
-    assert_eq!(at(2).font_color, Some(0xFF0000), "indexed entry 10");
-    assert!(at(2).fill.is_some());
+    assert_eq!(
+        at(2).font_color,
+        Some(0xFF0000),
+        "the workbook's palette says entry 10"
+    );
+    assert_eq!(
+        at(2).fill,
+        Some(0xABCDEF),
+        "the workbook's palette overrides entry 13"
+    );
+    assert_eq!(
+        at(3).font_color,
+        None,
+        "an override that makes it black is the default colour"
+    );
+    assert_eq!(
+        at(3).fill,
+        Some(0x010203),
+        "a solid fill with only a background colour"
+    );
+    assert_eq!(
+        at(4),
+        CellStyle::default(),
+        "auto and a pattern other than solid"
+    );
+    assert_eq!(at(5), CellStyle::default(), "explicit black and a gradient");
     assert_eq!(at(6).fill, None, "a fill id past the list");
+    assert_eq!(at(6).font_color, Some(0x4472C4));
 }
 
 #[test]
@@ -292,19 +322,26 @@ fn a_link_cell_keeps_a_colour_of_its_own_and_loses_the_link_colour() {
     let bytes =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
     let styles = part(&bytes, "xl/styles.xml");
-    assert!(styles.contains("rgb=\"FFC00000\""), "{styles}");
+    assert!(
+        styles.contains("<u/><sz val=\"11\"/><color rgb=\"FFC00000\"/>"),
+        "{styles}"
+    );
     let back = &OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap()[0].1;
-    assert_eq!(back.links.len(), 3);
     assert_eq!(back.cells[&(0, 0)].font_color, Some(0xC00000));
     assert_eq!(back.cells[&(0, 0)].fill, Some(0xFFFF00));
-    assert_eq!(back.cells[&(1, 0)].font_color, None);
+    assert_eq!(
+        back.cells[&(1, 0)].font_color,
+        None,
+        "the hyperlink colour comes from the style"
+    );
     assert_eq!(back.cells[&(1, 0)].fill, Some(0xFFFF00));
     assert_eq!(back.cells.get(&(2, 0)), None);
 }
 
 #[test]
 fn hostile_stylesheets_stay_bounded_and_never_panic() {
-    let count = 4_120usize;
+    // More fills, fonts and cell formats than a reader keeps: the ones past the limit read as nothing.
+    let count = 65_536 + 10;
     let mut fonts = String::from("<font><sz val=\"11\"/></font>");
     let mut fills = String::from(NO_FILLS);
     let mut xfs = String::new();
@@ -324,13 +361,21 @@ fn hostile_stylesheets_stay_bounded_and_never_panic() {
         count + 5
     ));
     let styling = foreign(&stylesheet(&fonts, &fills, &xfs, ""), 3);
-    assert!(styling.cells.len() <= 3);
+    assert_eq!(styling.cells[&(0, 0)].fill, Some(0x040506));
+    assert_eq!(styling.cells[&(0, 0)].font_color, Some(0x010203));
+    assert_eq!(
+        styling.cells.get(&(1, 0)),
+        None,
+        "an entry past the limit is nothing"
+    );
+    assert_eq!(styling.cells.get(&(2, 0)), None);
 
-    // Impossible numbers read safely without panic.
+    // Impossible numbers read as no colour.
     let fonts = "<font><sz val=\"11\"/></font><font><color theme=\"999999999999\"/></font><font><color indexed=\"4000000000\"/></font><font><color rgb=\"ééééé\"/></font><font><color theme=\"2\" tint=\"-7\"/></font>";
     let fills = format!("{NO_FILLS}<fill><patternFill patternType=\"solid\"><fgColor theme=\"-3\"/><bgColor indexed=\"-1\"/></patternFill></fill>");
     let xfs = "<xf fontId=\"1\" fillId=\"2\"/><xf fontId=\"2\" fillId=\"0\"/><xf fontId=\"3\" fillId=\"0\"/><xf fontId=\"4\" fillId=\"0\"/>";
-    let _ = foreign(&stylesheet(fonts, &fills, xfs, ""), 4);
+    let styling = foreign(&stylesheet(fonts, &fills, xfs, ""), 4);
+    assert!(styling.cells.is_empty(), "{:?}", styling.cells);
 
     // A multi-byte `rgb` of border length cannot split a character.
     let borders = "<borders><border><left style=\"thin\"><color rgb=\"aéxxxxx\"/></left><right/><top/><bottom/><diagonal/></border></borders>";
@@ -345,13 +390,7 @@ fn hostile_stylesheets_stay_bounded_and_never_panic() {
         borders,
     );
     let styling = foreign(&styles, 1);
-    assert_eq!(
-        styling
-            .cells
-            .get(&(0, 0))
-            .map_or(0, |c| c.borders.left.rgb()),
-        0
-    );
+    assert_eq!(styling.cells[&(0, 0)].borders.left.rgb(), 0);
 }
 
 #[test]
@@ -365,20 +404,20 @@ fn ods_round_trips_the_colours_and_shares_the_styles() {
     let back = round_trip(DocumentFormat::Ods, &styling);
     assert_eq!(back.cells, styling.cells);
     let bytes = pack(DocumentFormat::Ods, &styling);
-    let content = part(&bytes, "content.xml").to_ascii_lowercase();
+    let content = part(&bytes, "content.xml");
     assert!(
         content.contains("fo:background-color=\"#ffeb9c\""),
         "{content}"
     );
     assert!(content.contains("fo:color=\"#9c5700\""));
-    // The same look on a thousand cells shares its style cleanly.
+    // The same look on a thousand cells is one automatic style.
     let many = with(
         (0..1000)
             .map(|r| ((r, 0), colored(Some(0x123456), Some(0x654321))))
             .collect(),
     );
     let content = part(&pack(DocumentFormat::Ods, &many), "content.xml");
-    assert!(content.matches("style:family=\"table-cell\"").count() <= 2);
+    assert_eq!(content.matches("style:family=\"table-cell\"").count(), 1);
 }
 
 #[test]
@@ -398,10 +437,9 @@ fn ods_reads_transparent_automatic_and_malformed_colours_as_none() {
     );
     let bytes = pack(DocumentFormat::Ods, &SheetStyling::default());
     let styling = read(&swap(&bytes, "content.xml", content), DocumentFormat::Ods);
+    assert_eq!(styling.cells.len(), 1, "{:?}", styling.cells);
     assert_eq!(styling.cells[&(0, 2)].fill, Some(0xABCDEF));
     assert_eq!(styling.cells[&(0, 2)].font_color, Some(0x010203));
-    assert_eq!(styling.cells.get(&(0, 1)).and_then(|c| c.fill), None);
-    assert_eq!(styling.cells.get(&(0, 1)).and_then(|c| c.font_color), None);
 }
 
 #[test]
@@ -432,7 +470,7 @@ fn a_workbook_with_more_formats_than_the_reader_keeps_is_not_written() {
         .collect();
     let result = OoxmlCodec::pack_xlsx_multi_styled(&sheet(), &[], &[with(cells)]);
     assert!(result.is_err());
-    let few = (0..256u32)
+    let few = (0..60_000u32)
         .map(|i| ((i, 0), colored(Some(i), None)))
         .collect();
     assert!(OoxmlCodec::pack_xlsx_multi_styled(&sheet(), &[], &[with(few)]).is_ok());

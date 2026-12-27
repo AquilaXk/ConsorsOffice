@@ -58,8 +58,8 @@ fn the_part_uses_the_standard_elements_in_schema_order() {
         .find(|e| e.path == "xl/worksheets/sheet1.xml")
         .unwrap();
     let xml = String::from_utf8(sheet.data.clone()).unwrap();
-    assert!(xml.contains(r#"<row r="3" hidden="1""#), "{xml}");
-    assert!(xml.contains(r#"<row r="11" hidden="1""#), "{xml}");
+    assert!(xml.contains(r#"<row r="3" hidden="1">"#), "{xml}");
+    assert!(xml.contains(r#"<row r="11" hidden="1">"#), "{xml}");
     assert!(xml.contains(r#"hidden="1""#));
     let (cols, data, merges) = (
         xml.find("<cols>").unwrap(),

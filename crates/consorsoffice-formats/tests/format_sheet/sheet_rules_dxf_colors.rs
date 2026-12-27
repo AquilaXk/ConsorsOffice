@@ -107,8 +107,7 @@ fn a_theme_the_workbook_carries_replaces_the_office_one() {
         "<bgColor theme=\"5\"/>",
         "<color theme=\"1\"/>",
     );
-    assert!(style.bg.is_some() && style.fg.is_some());
-    assert_eq!(style.flags, FLAG_BOLD);
+    assert_eq!((style.bg, style.fg), (Some(0x112233), Some(0x445566)));
 }
 
 #[test]
@@ -120,6 +119,19 @@ fn indexed_colours_resolve_through_the_default_palette_and_the_workbook_override
         "<color indexed=\"22\"/>",
     );
     assert_eq!((style.bg, style.fg), (Some(0xFF0000), Some(0xC0C0C0)));
+    let overridden = with_styles(&bytes, |xml| {
+        xml.replacen(
+            "</styleSheet>",
+            "<colors><indexedColors><rgbColor rgb=\"FF010203\"/></indexedColors></colors></styleSheet>",
+            1,
+        )
+    });
+    let style = style_with(
+        &overridden,
+        "<bgColor indexed=\"0\"/>",
+        "<color indexed=\"1\"/>",
+    );
+    assert_eq!((style.bg, style.fg), (Some(0x010203), Some(0xFFFFFF)));
 }
 
 #[test]
@@ -127,10 +139,18 @@ fn an_automatic_colour_is_no_colour_and_a_fill_falls_back_to_its_other_colour() 
     let bytes = file(None);
     let style = style_with(&bytes, "<bgColor auto=\"1\"/>", "<color auto=\"1\"/>");
     assert_eq!((style.bg, style.fg), (None, None));
+    // The system foreground is automatic too, so the fill takes `fgColor`.
     let style = style_with(
         &bytes,
-        "<bgColor rgb=\"FF00FF00\"/>",
-        "<color theme=\"4\"/>",
+        "<bgColor indexed=\"64\"/><fgColor theme=\"4\"/>",
+        TEXT,
+    );
+    assert_eq!(style.bg, Some(0x4472C4));
+    // `rgb` wins over `theme`, that over `indexed`.
+    let style = style_with(
+        &bytes,
+        "<bgColor rgb=\"FF00FF00\" theme=\"4\" indexed=\"10\"/>",
+        "<color theme=\"4\" indexed=\"10\"/>",
     );
     assert_eq!((style.bg, style.fg), (Some(0x00FF00), Some(0x4472C4)));
 }
@@ -138,10 +158,17 @@ fn an_automatic_colour_is_no_colour_and_a_fill_falls_back_to_its_other_colour() 
 #[test]
 fn colours_a_hostile_file_makes_up_are_no_colour() {
     let bytes = file(None);
-    let huge = "9".repeat(10_000);
+    let huge = "9".repeat(300_000);
     let wrong = [
+        "theme=\"12\"".to_string(),
         "theme=\"999999999999\"".to_string(),
         "theme=\"-1\"".to_string(),
+        "theme=\"4\" tint=\"2\"".to_string(),
+        "theme=\"4\" tint=\"-1.5\"".to_string(),
+        "theme=\"4\" tint=\"NaN\"".to_string(),
+        "theme=\"4\" tint=\"1e400\"".to_string(),
+        "theme=\"4\" tint=\"abc\"".to_string(),
+        "indexed=\"66\"".to_string(),
         "indexed=\"99999999999\"".to_string(),
         "indexed=\"-3\"".to_string(),
         "indexed=\"x\"".to_string(),
@@ -150,6 +177,8 @@ fn colours_a_hostile_file_makes_up_are_no_colour() {
         "rgb=\"\"".to_string(),
         format!("rgb=\"{huge}\""),
         format!("theme=\"{huge}\""),
+        format!("indexed=\"{huge}\""),
+        format!("theme=\"4\" tint=\"{huge}\""),
     ];
     for attrs in wrong {
         let style = style_with(
@@ -157,6 +186,7 @@ fn colours_a_hostile_file_makes_up_are_no_colour() {
             &format!("<bgColor {attrs}/>"),
             &format!("<color {attrs}/>"),
         );
+        assert_eq!((style.bg, style.fg), (None, None), "{:.50}", attrs);
         assert_eq!(style.flags, FLAG_BOLD, "the rest of the format stays");
     }
 }

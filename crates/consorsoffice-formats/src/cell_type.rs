@@ -102,6 +102,49 @@ pub fn is_error_literal(raw: &str) -> bool {
     )
 }
 
+const BIFF8_ERR_TABLE: [(u8, &str); 8] = [
+    (0x00, "#NULL!"),
+    (0x07, "#DIV/0!"),
+    (0x0F, "#VALUE!"),
+    (0x17, "#REF!"),
+    (0x1D, "#NAME?"),
+    (0x24, "#NUM!"),
+    (0x2A, "#N/A"),
+    (0x2B, "#GETTING_DATA"),
+];
+
+/// Maps a standard error literal to its MS-XLS `§2.5.97 BErr` byte code, if representable.
+#[inline]
+pub(crate) fn biff8_error_code(raw: &str) -> Option<u8> {
+    if !raw.starts_with('#') {
+        return None;
+    }
+    let mut i = 0;
+    while i < BIFF8_ERR_TABLE.len() {
+        if raw == BIFF8_ERR_TABLE[i].1 {
+            return Some(BIFF8_ERR_TABLE[i].0);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Decodes an MS-XLS `§2.5.97 BErr` byte into its canonical error string (`"#ERROR!"` fallback).
+#[inline]
+pub(crate) const fn biff8_error_str(code: u8) -> &'static str {
+    match code {
+        0x00 => "#NULL!",
+        0x07 => "#DIV/0!",
+        0x0F => "#VALUE!",
+        0x17 => "#REF!",
+        0x1D => "#NAME?",
+        0x24 => "#NUM!",
+        0x2A => "#N/A",
+        0x2B => "#GETTING_DATA",
+        _ => "#ERROR!",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

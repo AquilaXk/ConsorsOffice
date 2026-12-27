@@ -73,7 +73,9 @@ fn the_view_and_the_groups_come_back_unchanged() {
     let back = read(&pack(styling.clone()));
     assert_eq!(back.freeze, styling.freeze);
     assert_eq!(back.tab_color, styling.tab_color);
-    assert!(back.hidden_rows.contains(&(40, 41)));
+    assert_eq!(back.outline, styling.outline);
+    // Folded rows are not the rows the user hid.
+    assert_eq!(back.hidden_rows, styling.hidden_rows);
 }
 
 #[test]
@@ -84,25 +86,40 @@ fn the_parts_are_written_in_schema_order_with_levels_and_marks() {
         xml.find(needle)
             .unwrap_or_else(|| panic!("{needle} in {xml}"))
     };
-    assert!(at("<sheetPr>") < at("<sheetViews>"));
-    assert!(xml.contains("<tabColor rgb=\"FF3366CC\"/>"), "{xml}");
-    assert!(at("<sheetViews>") < at("<sheetFormatPr"));
-    assert!(at("<sheetFormatPr") < at("<sheetData>"));
+    assert!(at("<sheetPr><tabColor rgb=\"FF3366CC\"/></sheetPr>") < at("<sheetViews>"));
+    assert!(at("<sheetViews>") < at("<sheetFormatPr defaultRowHeight=\"16.5\" outlineLevelRow=\"2\" outlineLevelCol=\"1\"/>"));
+    assert!(at("<sheetFormatPr") < at("<cols>"));
+    assert!(at("<cols>") < at("<sheetData>"));
+    assert!(xml.contains(
+        "<pane xSplit=\"1\" ySplit=\"2\" topLeftCell=\"B3\" activePane=\"bottomRight\" state=\"frozen\"/>"
+    ));
+    // The folded inner group of rows 5-6 hides them; row 7 sums them up.
     assert!(
-        xml.contains("xSplit=\"1\"")
-            && xml.contains("ySplit=\"2\"")
-            && xml.contains("state=\"frozen\""),
+        xml.contains("<row r=\"5\" hidden=\"1\" outlineLevel=\"2\">"),
         "{xml}"
     );
-    assert!(xml.contains("outlineLevel=\"2\""), "{xml}");
-    assert!(xml.contains("outlineLevel=\"1\""), "{xml}");
+    assert!(
+        xml.contains("<row r=\"7\" outlineLevel=\"1\" collapsed=\"1\">"),
+        "{xml}"
+    );
+    // The folded group of rows 20-24 is summed up by row 25, which has no group level.
+    assert!(xml.contains("<row r=\"25\" collapsed=\"1\">"), "{xml}");
+    assert!(xml.contains("<col min=\"3\" max=\"5\" width=\"9\" hidden=\"1\" outlineLevel=\"1\"/>"));
+    assert!(xml.contains("<col min=\"6\" max=\"6\" width=\"9\" collapsed=\"1\"/>"));
 }
 
 #[test]
 fn a_group_without_a_folded_mark_keeps_its_rows_hidden_by_the_user() {
     let xml = r#"<worksheet><sheetData><row r="1" outlineLevel="1" hidden="1"/><row r="2" outlineLevel="1" hidden="1"/><row r="3"/></sheetData></worksheet>"#;
     let back = read(&with_sheet(&pack(SheetStyling::default()), xml, None));
+    assert_eq!(back.outline.rows, vec![(0, 1, 1)]);
+    assert!(back.outline.collapsed_rows.is_empty());
     assert_eq!(back.hidden_rows, vec![(0, 1)]);
+    // With `collapsed` on the summary row the same rows are the group's, not the user's.
+    let marked = xml.replace("<row r=\"3\"/>", "<row r=\"3\" collapsed=\"1\"/>");
+    let back = read(&with_sheet(&pack(SheetStyling::default()), &marked, None));
+    assert_eq!(back.outline.collapsed_rows, vec![(0, 1)]);
+    assert!(back.hidden_rows.is_empty());
 }
 
 #[test]
@@ -116,10 +133,14 @@ fn a_summary_above_the_group_is_kept() {
         },
         ..SheetStyling::default()
     };
-    let bytes = pack(styling);
+    let bytes = pack(styling.clone());
     let xml = part(&bytes, "xl/worksheets/sheet1.xml");
-    assert!(xml.contains("outlineLevel=\"1\""), "{xml}");
-    assert!(read(&bytes).view_within_bounds(1_048_576, 16_384));
+    assert!(
+        xml.contains("<outlinePr summaryBelow=\"0\" summaryRight=\"1\"/>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<row r=\"5\" collapsed=\"1\">"), "{xml}");
+    assert_eq!(read(&bytes).outline, styling.outline);
 }
 
 #[test]
@@ -202,8 +223,8 @@ fn rows_out_of_order_cannot_grow_the_group_list() {
     }
     xml.push_str("</sheetData></worksheet>");
     let back = read(&with_sheet(&pack(SheetStyling::default()), &xml, None));
-    assert!(back.outline.rows.len() <= 2000);
-    assert!(back.view_within_bounds(1_048_576, 16_384));
+    // Only the first row of a descending list is in order.
+    assert_eq!(back.outline.rows, vec![(1999, 1999, 1)]);
 }
 
 #[test]
@@ -251,10 +272,31 @@ fn ods_content(bytes: &[u8]) -> String {
 #[test]
 fn the_view_and_the_groups_come_back_from_an_ods_file() {
     let styling = sample();
-    let bytes = pack_ods(styling);
+    let bytes = pack_ods(styling.clone());
     let back = read_ods(&bytes);
-    assert!(ods_content(&bytes).contains("table:name=\"Sheet1\""));
-    assert!(back.view_within_bounds(1_048_576, 16_384));
+    assert_eq!(back.freeze, styling.freeze);
+    assert_eq!(back.tab_color, styling.tab_color);
+    assert_eq!(back.outline, styling.outline);
+    let xml = ods_content(&bytes);
+    assert!(xml.contains("tableooo:tab-color=\"#3366cc\""), "{xml}");
+    assert!(xml.contains("<table:table table:name=\"Sheet1\" table:style-name=\"ta1\">"));
+    // The inner group of rows 5-6 and the group of rows 20-24 are folded, the outer one is not.
+    assert!(
+        xml.contains("<table:table-row-group table:display=\"true\">"),
+        "{xml}"
+    );
+    assert_eq!(
+        xml.matches("<table:table-row-group table:display=\"false\">")
+            .count(),
+        2
+    );
+    assert!(xml.contains("<table:table-column-group table:display=\"false\">"));
+    let settings = part(&bytes, "settings.xml");
+    assert!(
+        settings.contains("HorizontalSplitMode\" config:type=\"short\">2<"),
+        "{settings}"
+    );
+    assert!(part(&bytes, "META-INF/manifest.xml").contains("settings.xml"));
 }
 
 #[test]
@@ -292,6 +334,7 @@ fn ods_with_table(table_attrs: &str, table_xml: &str, styles: &str) -> Vec<u8> {
 
 #[test]
 fn hostile_ods_groups_colours_and_splits_are_bounded() {
+    // Nested to depth 9: only the first seven levels count.
     let mut deep = String::new();
     for _ in 0..9 {
         deep.push_str("<table:table-row-group>");
@@ -302,9 +345,16 @@ fn hostile_ods_groups_colours_and_splits_are_bounded() {
     }
     let back = read_ods(&ods_with_table("", &deep, ""));
     assert!(back.outline.rows.is_empty(), "{:?}", back.outline);
+    // A group of a million repeated rows is over the bound and is not read.
     let big = "<table:table-row-group table:display=\"false\"><table:table-row table:number-rows-repeated=\"1000000\"/></table:table-row-group>";
     let back = read_ods(&ods_with_table("", big, ""));
     assert!(back.outline.rows.is_empty() && back.outline.collapsed_rows.is_empty());
+    // A folded group is folded; a group inside a folded one is folded too.
+    let nested = "<table:table-row-group table:display=\"false\"><table:table-row/><table:table-row-group><table:table-row/></table:table-row-group></table:table-row-group>";
+    let back = read_ods(&ods_with_table("", nested, ""));
+    assert_eq!(back.outline.rows, vec![(0, 0, 1), (1, 1, 2)]);
+    assert_eq!(back.outline.collapsed_rows, vec![(0, 1)]);
+    // A bad colour and a table style that is no colour are ignored.
     let style = "<style:style style:name=\"ta1\" style:family=\"table\"><style:table-properties tableooo:tab-color=\"#12\"/></style:style>";
     let back = read_ods(&ods_with_table(
         "table:style-name=\"ta1\"",
@@ -312,6 +362,18 @@ fn hostile_ods_groups_colours_and_splits_are_bounded() {
         style,
     ));
     assert_eq!(back.tab_color, None);
+    let good = style.replace("#12", "#00AaFf");
+    let back = read_ods(&ods_with_table(
+        "table:style-name=\"ta1\"",
+        "<table:table-row/>",
+        &good,
+    ));
+    assert_eq!(back.tab_color, Some(0x00AAFF));
+    // Columns in a group.
+    let cols = "<table:table-column-group table:display=\"false\"><table:table-column table:number-columns-repeated=\"2\"/></table:table-column-group><table:table-row/>";
+    let back = read_ods(&ods_with_table("", cols, ""));
+    assert_eq!(back.outline.cols, vec![(0, 1, 1)]);
+    assert_eq!(back.outline.collapsed_cols, vec![(0, 1)]);
 }
 
 #[test]
@@ -331,6 +393,7 @@ fn hostile_ods_splits_leave_nothing_frozen_and_a_bad_pane_is_refused_on_write() 
         parts.push(("settings.xml".into(), text.into_bytes()));
         read_ods(&ZipArchiveCodec::pack(&parts).unwrap())
     };
+    assert_eq!(with(settings("3", "2")).freeze, Freeze::new(3, 0));
     for (rows, mode) in [
         ("3", "1"),
         ("1001", "2"),
@@ -375,12 +438,60 @@ fn an_inner_group_keeps_its_own_fold_when_the_outer_group_folds_and_opens_again(
     ];
     for (what, case) in &cases {
         assert!(case.view_within_bounds(1_048_576, 16_384), "{what}");
-        let xlsx_bytes = pack(case.clone());
-        let xml = part(&xlsx_bytes, "xl/worksheets/sheet1.xml");
-        assert!(xml.contains("outlineLevel=\"2\""), "xlsx {what}: {xml}");
-        assert!(read(&xlsx_bytes).view_within_bounds(1_048_576, 16_384));
-        assert!(read_ods(&pack_ods(case.clone())).view_within_bounds(1_048_576, 16_384));
+        assert_eq!(
+            read(&pack(case.clone())).outline,
+            case.outline,
+            "xlsx, {what}"
+        );
+        assert_eq!(
+            read_ods(&pack_ods(case.clone())).outline,
+            case.outline,
+            "ods, {what}"
+        );
     }
+    // The file marks a group on its summary row only when the group is folded: the outer summary (row 10), and the inner
+    // one (row 7) only when it is folded too.
+    let marks = |case: &SheetStyling| {
+        let xml = part(&pack(case.clone()), "xl/worksheets/sheet1.xml");
+        ["<row r=\"7\"", "<row r=\"10\""].map(|row| {
+            xml.find(row).is_some_and(|at| {
+                xml[at..]
+                    .split('>')
+                    .next()
+                    .unwrap()
+                    .contains("collapsed=\"1\"")
+            })
+        })
+    };
+    assert_eq!(marks(&cases[1].1), [true, true]);
+    assert_eq!(marks(&cases[2].1), [false, true]);
+    assert_eq!(marks(&cases[0].1), [true, false]);
+    // In ODS the open inner group is written open inside the folded outer one.
+    let content = ods_content(&pack_ods(cases[2].1.clone()));
+    assert!(
+        content.contains("<table:table-row-group table:display=\"false\">")
+            && content.contains("<table:table-row-group table:display=\"true\">"),
+        "{content}"
+    );
+    // The rows and columns a fold hid are collapsed as well, as the other spreadsheet programs write a folded group;
+    // an open group's rows are not.
+    let folded = ods_content(&pack_ods(nested(&[(4, 5)], false)));
+    assert_eq!(
+        folded
+            .matches("table:table-row table:visibility=\"collapse\"")
+            .count(),
+        2,
+        "{folded}"
+    );
+    assert_eq!(
+        folded
+            .matches("<table:table-column table:visibility=\"collapse\"")
+            .count(),
+        1,
+        "{folded}"
+    );
+    let open = ods_content(&pack_ods(nested(&[], false)));
+    assert!(!open.contains("collapse"), "{open}");
 }
 
 #[test]
@@ -414,8 +525,9 @@ fn pack_ods_result(
 
 #[test]
 fn a_file_with_a_hostile_number_of_open_groups_stays_bounded() {
+    // 30,000 one-row groups of level 2 inside one folded group, none of them marked: every one is an open group.
     let mut rows = vec![(0, 0, 1)];
-    rows.extend((0..4_000u32).map(|i| (1 + i * 2, 1 + i * 2, 2)));
+    rows.extend((0..30_000u32).map(|i| (1 + i * 2, 1 + i * 2, 2)));
     let xml = {
         let mut x = String::from("<worksheet><sheetData>");
         for (first, _, level) in &rows {
@@ -427,21 +539,34 @@ fn a_file_with_a_hostile_number_of_open_groups_stays_bounded() {
         x.push_str("</sheetData></worksheet>");
         x
     };
+    let started = std::time::Instant::now();
     let back = read(&with_sheet(&pack(SheetStyling::default()), &xml, None));
     assert!(back.outline.open_rows.len() <= 100_000);
-    assert!(back.view_within_bounds(1_048_576, 16_384));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 #[test]
 fn many_runs_of_hidden_rows_are_read_in_time_linear_in_the_rows() {
+    // 80,000 hidden rows in 20,000 runs of four, with a gap of one between them.
     let mut xml = String::from("<worksheet><sheetData>");
-    for run in 0..2_000u32 {
+    for run in 0..20_000u32 {
         for row in 0..4 {
             xml.push_str(&format!("<row r=\"{}\" hidden=\"1\"/>", run * 5 + row + 1));
         }
     }
     xml.push_str("</sheetData></worksheet>");
+    let started = std::time::Instant::now();
     let back = read(&with_sheet(&pack(SheetStyling::default()), &xml, None));
-    assert_eq!(back.hidden_rows.len(), 2_000);
+    assert_eq!(back.hidden_rows.len(), 20_000);
     assert_eq!(back.hidden_rows[1], (5, 8));
+    // The sum of the runs was taken per row, which took seconds; a pass over the rows takes a fraction of one.
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
 }

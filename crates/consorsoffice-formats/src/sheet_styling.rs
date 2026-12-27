@@ -81,12 +81,21 @@ pub(crate) mod structured_ref;
 #[path = "table_style.rs"]
 pub(crate) mod table_style;
 
+pub(crate) use crate::sheet_engine::ods::structured_cells;
+pub(crate) use crate::sheet_engine::xlsx::{
+    xlsx_array_kind, xlsx_cell_styles, xlsx_charts, xlsx_color, xlsx_comments, xlsx_drawings,
+    xlsx_dxf_border, xlsx_filter, xlsx_filter_dxf, xlsx_layout, xlsx_names, xlsx_normal_font,
+    xlsx_page, xlsx_parts, xlsx_phonetic, xlsx_pivots, xlsx_protect, xlsx_sheet, xlsx_sheet_meta,
+    xlsx_sheet_writer, xlsx_slicers, xlsx_sparklines, xlsx_styles, xlsx_view,
+};
+
 pub use crate::sheet_engine::codec_xlsx::{from_file_formula, to_file_formula};
 pub use sheet_anchor_edit::{AnchorCells, AnchorEdit};
 pub use sheet_calc_options::{
     CalcMode, CalcOptions, DEFAULT_ITERATE_COUNT, DEFAULT_ITERATE_DELTA, MAX_ITERATE_COUNT,
     MAX_ITERATE_DELTA,
 };
+pub(crate) use sheet_cell_style::StyleKey;
 pub use sheet_cell_style::{
     normalize_text_rotation, CellStyle, MAX_CELL_INDENT, MAX_TEXT_ROTATION, MIN_TEXT_ROTATION,
     STYLE_BOLD, STYLE_ITALIC, STYLE_STRIKE, STYLE_UNDERLINE, VERTICAL_TEXT_ROTATION,
@@ -326,6 +335,15 @@ impl SheetStyling {
         (hidden, filtered)
     }
 
+    /// `stylings` with the first sheet shown (see [`hides_every_sheet`]).
+    pub(crate) fn with_first_shown(stylings: &[SheetStyling]) -> Vec<SheetStyling> {
+        let mut shown = stylings.to_vec();
+        if let Some(first) = shown.first_mut() {
+            SheetState::Visible.apply(first);
+        }
+        shown
+    }
+
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
             && self.cell_types.is_empty()
@@ -392,6 +410,19 @@ impl SheetStyling {
             && run_total(&self.unlocked_rows) <= MAX_HIDDEN_ROWS
     }
 
+    /// Drops the "kept locked" mark of cells that no unlocked row or column covers.
+    pub(crate) fn normalize_locks(&mut self) {
+        let (rows, cols) = (&self.unlocked_rows, &self.unlocked_cols);
+        for (&(row, col), style) in &mut self.cells {
+            let covered = sheet_layout_runs::run_contains(rows, row)
+                || sheet_layout_runs::run_contains(cols, col);
+            if style.force_locked && !covered {
+                style.force_locked = false;
+            }
+        }
+        self.cells.retain(|_, style| !style.is_plain());
+    }
+
     /// Whether the cell at `(row, col)` may be changed on a protected sheet: its own format says unlocked,
     /// or it has none and its row or column is unlocked (PD-216).
     pub fn cell_unlocked(&self, row: u32, col: u32) -> bool {
@@ -414,6 +445,14 @@ impl SheetStyling {
                 unlocked: self.cell_unlocked(row, col),
                 ..CellStyle::default()
             })
+    }
+
+    /// The runs of rows the filter and the tables' filters hide.
+    pub(crate) fn filter_hidden_runs(&self) -> impl Iterator<Item = &(u32, u32)> {
+        self.filter
+            .iter()
+            .flat_map(|f| f.hidden.iter())
+            .chain(self.tables.iter().flat_map(|t| t.filter_hidden.iter()))
     }
 
     /// Whether the filter or a table's filter hides `row`.

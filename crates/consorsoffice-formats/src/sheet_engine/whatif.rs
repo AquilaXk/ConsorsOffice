@@ -787,6 +787,29 @@ pub mod analysis {
                 Self::ZTest => AnalysisToolKind::ZTest,
             }
         }
+        fn korean_title(self) -> &'static str {
+            match self {
+                Self::Descriptive => "기술 통계법",
+                Self::AnovaSingle => "분산 분석: 일원 배치법",
+                Self::AnovaTwoReplication => "분산 분석: 반복이 있는 이원 배치법",
+                Self::AnovaTwoWithoutReplication => "분산 분석: 반복이 없는 이원 배치법",
+                Self::Correlation => "상관 분석",
+                Self::Covariance => "공분산",
+                Self::Regression => "회귀 분석",
+                Self::Histogram => "히스토그램",
+                Self::MovingAverage => "이동 평균",
+                Self::ExponentialSmoothing => "지수 평활법",
+                Self::Fourier => "푸리에 분석",
+                Self::RandomNumber => "난수 생성",
+                Self::RankPercentile => "순위와 백분율",
+                Self::Sampling => "표본 추출",
+                Self::TTestEqual => "t-검정: 등분산 가정 두 집단",
+                Self::TTestUnequal => "t-검정: 이분산 가정 두 집단",
+                Self::TTestPaired => "t-검정: 쌍체 비교",
+                Self::FTest => "F-검정: 분산에 대한 두 집단",
+                Self::ZTest => "z-검정: 평균에 대한 두 집단",
+            }
+        }
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -949,19 +972,20 @@ pub mod analysis {
                     .collect()
             })
             .collect();
+        let ko_title = req.tool.korean_title().to_string();
         let chart_hint = (req.chart_output && rows.len() > 1).then(|| AnalysisChartHint {
             chart_type: match req.tool {
                 AnalysisTool::Histogram => "column",
                 _ => "line",
             },
-            title: table.title.clone(),
+            title: ko_title.clone(),
             r1: 1,
             c1: 0,
             r2: rows.len().saturating_sub(1),
             c2: rows.first().map_or(0, |r| r.len().saturating_sub(1)),
         });
         Ok(AnalysisOutput {
-            title: table.title,
+            title: ko_title,
             rows,
             chart_hint,
         })

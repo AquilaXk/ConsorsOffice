@@ -6,7 +6,8 @@
 //!
 //! Desktop HTTP(S) model transport using direct pinned `TcpStream` + OS `native-tls` + clean-room
 //! HTTP/1.1 wire exchange (`consorsoffice_app::copilot::wire`), zero-redirect enforcement,
-//! `Accept-Encoding: identity`, an 8 MiB request ceiling and a 512 KiB response ceiling.
+//! `Accept-Encoding: identity`, an 8 MiB request ceiling, a 512 KiB non-streaming response ceiling,
+//! and a 4 MiB streaming response ceiling.
 //!
 //! Cancellation: loopback HTTP attaches the TCP socket and polls with `CANCEL_POLL`, while remote
 //! HTTPS attaches the TCP socket before the TLS handshake and uses the idle timeout (`60s`/`90s`)
@@ -518,8 +519,9 @@ pub fn complete(req: &CopilotLlmRequest) -> Result<String, WireTransportError> {
 }
 
 /// Same as [`complete`] for a streamed answer: the body goes to `sink` as it arrives (only for a 2xx
-/// response), the whole body is still returned at the end, and the 512 KiB response ceiling, the pinned address,
-/// the zero redirects and the cancel handle apply as before. A sink that returns `ChunkSinkAction::Stop` stops the read.
+/// response), the whole body is still returned at the end, and the 4 MiB streaming response ceiling,
+/// the pinned address, the zero redirects and the cancel handle apply as before. A sink that returns
+/// `ChunkSinkAction::Stop` stops the read.
 pub fn complete_stream(
     req: &CopilotLlmRequest,
     sink: &mut ChunkSink<'_>,
@@ -912,6 +914,26 @@ mod tests {
         assert!(captured
             .to_ascii_lowercase()
             .contains("accept: text/event-stream"));
+
+        // Streamed response between 512 KiB and 4 MiB (e.g. 1 MiB) passes cleanly over complete_stream.
+        let one_mib_body = format!("data: {}\n\ndata: [DONE]\n\n", "x".repeat(1024 * 1024));
+        let one_mib_resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{one_mib_body}",
+            one_mib_body.len()
+        );
+        let (big_port, big_handle) = spawn_once(one_mib_resp);
+        let mut big_req = base_local_req(big_port);
+        big_req.stream = true;
+        let mut big_seen = 0usize;
+        let mut big_sink = |chunk: &[u8]| {
+            big_seen += chunk.len();
+            ChunkSinkAction::Progress
+        };
+        let big_out = complete_stream(&big_req, &mut big_sink).unwrap();
+        let _ = big_handle.join();
+        assert_eq!(big_out.len(), one_mib_body.len());
+        assert_eq!(big_seen, one_mib_body.len());
+        assert!(big_out.len() > MAX_LLM_RESPONSE_BYTES);
     }
 
     #[test]

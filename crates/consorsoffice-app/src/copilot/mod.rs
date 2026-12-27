@@ -18,6 +18,7 @@ pub mod pii;
 pub mod prompt;
 pub mod provider_models;
 pub mod providers;
+pub mod redline;
 pub mod schema;
 pub mod sse;
 pub mod ssrf;

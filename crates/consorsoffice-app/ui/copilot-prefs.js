@@ -4,6 +4,7 @@
   "use strict";
 
   const FALLBACK_PREFS_KEY = "consorsoffice.copilot.prefs.v1";
+  const DEFAULT_INSTANT_APPLY = true;
   const MAX_PREFS_STORAGE_BYTES = 64 * 1024;
   const MAX_PROVIDERS = 16;
   const MAX_PROVIDER_ID_BYTES = 64;
@@ -252,6 +253,7 @@
     let pendingWrites = 0;
     let lastVersion = 0;
     let syncQueue = Promise.resolve();
+    let instantApply = DEFAULT_INSTANT_APPLY;
 
     const desktopBridge = () => (typeof getBridge === "function" ? getBridge() : host.__CONSORSOFFICE_DESKTOP_BRIDGE__);
     const webStorage = () => {
@@ -268,7 +270,7 @@
 
     function sanitizePrefsPayload(raw) {
       const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-      return {
+      const out = {
         activeProvider: cleanProviderId(src.activeProvider),
         activeModel: cleanBoundedStr(src.activeModel, MAX_MODEL_BYTES),
         reasoningEffort: cleanEffort(src.reasoningEffort, catalog?.DEFAULT_REASONING_EFFORT || "medium"),
@@ -276,6 +278,10 @@
         modelsByProvider: sanitizeMap(src.modelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES)),
         fastModelsByProvider: sanitizeMap(src.fastModelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES)),
       };
+      if (typeof src.instantApply === "boolean") {
+        out.instantApply = src.instantApply;
+      }
+      return out;
     }
 
     function readFallbackLocalPrefs() {
@@ -354,6 +360,9 @@
       if (Object.hasOwn(src, "keychainEnabled") && typeof src.keychainEnabled === "boolean") {
         out.keychainEnabled = src.keychainEnabled;
       }
+      if (Object.hasOwn(src, "instantApply") && typeof src.instantApply === "boolean") {
+        out.instantApply = src.instantApply;
+      }
       if (src.urlsByProvider && typeof src.urlsByProvider === "object") {
         const urls = src.urlsByProvider instanceof Map
           ? mapToPlainObject(src.urlsByProvider, cleanEndpointUrl)
@@ -385,6 +394,7 @@
 
     function applyPatchToFallbackPrefs(current, patch) {
       const base = current || sanitizePrefsPayload({});
+      const nextInstant = Object.hasOwn(patch, "instantApply") ? patch.instantApply : base.instantApply;
       return sanitizePrefsPayload({
         activeProvider: Object.hasOwn(patch, "activeProvider") ? patch.activeProvider : base.activeProvider,
         activeModel: Object.hasOwn(patch, "activeModel") ? patch.activeModel : base.activeModel,
@@ -392,7 +402,22 @@
         urlsByProvider: patch.urlsByProvider ? mergeMapPatch(base.urlsByProvider, patch.urlsByProvider) : base.urlsByProvider,
         modelsByProvider: patch.modelsByProvider ? mergeMapPatch(base.modelsByProvider, patch.modelsByProvider) : base.modelsByProvider,
         fastModelsByProvider: patch.fastModelsByProvider ? mergeMapPatch(base.fastModelsByProvider, patch.fastModelsByProvider) : base.fastModelsByProvider,
+        ...(typeof nextInstant === "boolean" ? { instantApply: nextInstant } : {}),
       });
+    }
+
+    const initialLocal = readFallbackLocalPrefs();
+    if (initialLocal && typeof initialLocal.instantApply === "boolean") {
+      instantApply = initialLocal.instantApply;
+    }
+
+    function getInstantApply() {
+      return instantApply;
+    }
+
+    function setInstantApply(next) {
+      instantApply = Boolean(next);
+      return save({ instantApply });
     }
 
     function sync(applySnapshot) {
@@ -410,11 +435,14 @@
           const ver = Number(raw.version) || 0;
           if (ver > 0 && ver < lastVersion) return false;
           if (ver > lastVersion) lastVersion = ver;
-          applySnapshot?.(normalizeDesktopSnapshot(raw));
+          const normalized = normalizeDesktopSnapshot(raw);
+          instantApply = resolveInstantApply(normalized);
+          applySnapshot?.(normalized);
           return true;
         }
         const localPrefs = readFallbackLocalPrefs();
         if (!localPrefs || readAtSeq !== mutationSeq || pendingWrites > 0) return false;
+        instantApply = resolveInstantApply(localPrefs);
         applySnapshot?.({
           ...localPrefs,
           includeSecrets: false,
@@ -469,12 +497,20 @@
       save,
       isDesktopMode,
       replaceMapFromObject,
+      getInstantApply,
+      setInstantApply,
     };
+  }
+
+  function resolveInstantApply(prefs) {
+    return typeof prefs?.instantApply === "boolean" ? prefs.instantApply : DEFAULT_INSTANT_APPLY;
   }
 
   host.__CONSORSOFFICE_COPILOT_PREFS__ = {
     FALLBACK_PREFS_KEY,
+    DEFAULT_INSTANT_APPLY,
     MAX_PREFS_STORAGE_BYTES,
+    resolveInstantApply,
     createCopilotPrefsStore,
     replaceMapFromObject,
   };

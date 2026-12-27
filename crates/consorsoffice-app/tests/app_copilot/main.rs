@@ -19,6 +19,7 @@ mod copilot_overhaul_ipc;
 mod copilot_provider_stream_pd653;
 mod copilot_providers_pd253;
 mod copilot_read_slides_pd390;
+mod copilot_redline_mcp;
 mod copilot_spec_compact_pd483;
 mod copilot_stream_pd268;
 mod copilot_token_opt_pd364;

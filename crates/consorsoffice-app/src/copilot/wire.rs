@@ -249,7 +249,7 @@ pub const STREAM_STOPPED_MESSAGE: &str = "모델 응답 스트림 읽기를 멈�
 
 /// `send_local_http`와 같고, `sink`가 있으면 성공(2xx) 응답의 본문(청크 해석을 마친 바이트)을 오는 대로 넘긴다.
 /// `sink`가 `ChunkSinkAction::Stop`을 돌려주면 읽기를 멈추고 `WireTransportError::StreamStopped`로 끝난다.
-/// 끝나면 전체 본문도 돌려주고 상한(512 KiB)은 그대로다.
+/// 끝나면 전체 본문도 돌려주고 상한(비스트림 512 KiB / 스트림 4 MiB)을 적용한다.
 pub fn send_local_http_streaming(
     req: &CopilotLlmRequest,
     sink: Option<&mut ChunkSink<'_>>,
@@ -303,7 +303,7 @@ pub fn send_local_http_streaming(
 /// 이미 연결된 TCP 또는 TLS 스트림 위에서 HTTP/1.1 요청을 전송하고 응답 본문을 읽는다.
 ///
 /// 리다이렉트(3xx) 거부, `Content-Encoding: identity` 검증, 청크·`Content-Length`·EOF 해석,
-/// `CancelHandle` 취소 감지, 유휴/정체(stall)/전체 시간 상한, 512 KiB 응답 크기 상한을 일관되게 강제한다.
+/// `CancelHandle` 취소 감지, 유휴/정체(stall)/전체 시간 상한, 응답 크기 상한(비스트림 512 KiB / 스트림 4 MiB)을 일관되게 강제한다.
 pub fn exchange_http_over_stream<S: WireStream>(
     stream: &mut S,
     req: &CopilotLlmRequest,
@@ -367,7 +367,7 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
         .map_err(|err| io_failure(req, &err, "모델 요청 전송에 실패했습니다"))?;
     let _ = stream.flush();
 
-    let max_body_bytes = if req.stream && sink.is_some() {
+    let max_body_bytes = if req.stream || sink.is_some() {
         MAX_LLM_STREAM_BYTES
     } else {
         MAX_LLM_RESPONSE_BYTES

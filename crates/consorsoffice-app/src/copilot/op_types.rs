@@ -266,6 +266,19 @@ pub enum CopilotOperation {
         search: String,
         replace: String,
     },
+    DocSuggestRedline {
+        paragraph_index: usize,
+        target_span: String,
+        replacement: String,
+        rationale_comment: Option<String>,
+        author: Option<String>,
+    },
+    DocAddComment {
+        paragraph_index: usize,
+        target_span: String,
+        text: String,
+        author: Option<String>,
+    },
     DocReplaceRange {
         start_index: Option<usize>,
         end_index: Option<usize>,

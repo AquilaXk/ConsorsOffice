@@ -9,9 +9,33 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply } = deps;
 
-    async function apply(mod, mode, operations, turnId, segments, beforeSnap) {
+    async function apply(mod, mode, operations, turnId, segments, beforeSnap, options = {}) {
+      const instant = options?.instantApply !== undefined
+        ? Boolean(options.instantApply)
+        : Boolean(isInstantApply?.());
+      if (instant) {
+        let applied = false;
+        const locations = [];
+        beginGroup();
+        try {
+          const res = await applyOperations(mod, mode, operations, turnId, { beforeSnap, noCommit: true });
+          locations.push(...(res?.locations || []));
+          applied = Boolean(res?.applied);
+        } catch (error) {
+          endGroup();
+          endRun();
+          throw error;
+        }
+        endGroup();
+        try {
+          if (applied) commit(beforeSnap, turnId, mod, locations);
+          return { applied, locations, interrupted: false, instant: true };
+        } finally {
+          endRun();
+        }
+      }
       const state = { stopped: false, discarded: false };
       let current = null;
       let applied = false;
@@ -337,6 +361,7 @@
       endRun: deps.endRun,
       createCursor: deps.createCursor,
       onPresenceCursor: deps.onPresenceCursor,
+      isInstantApply: deps.isInstantApply,
       win: host,
     });
     return { segment: real.segment, apply: turn.apply };

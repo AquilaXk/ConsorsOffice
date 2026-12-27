@@ -31,7 +31,16 @@
     }) || null;
     const onAiEditCommitted = (info) => revisionStore?.recordAiEdit(info);
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);
-    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone });
+    const prefsApi = host.__CONSORSOFFICE_COPILOT_PREFS__;
+    const uiPrefsStore = prefsApi?.createCopilotPrefsStore?.({ catalog: host.__CONSORSOFFICE_COPILOT_CATALOG__ }) || null;
+    let instantApply = uiPrefsStore ? uiPrefsStore.getInstantApply() : (prefsApi?.DEFAULT_INSTANT_APPLY ?? true);
+    const isInstantApply = () => instantApply;
+    const setInstantApply = (next) => {
+      instantApply = Boolean(next);
+      void uiPrefsStore?.setInstantApply?.(instantApply);
+      return instantApply;
+    };
+    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply });
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__, icons = host.__CONSORSOFFICE_ICONS__;
@@ -535,6 +544,7 @@
       renderThread({ keepScroll: !stickToBottom });
       try {
         const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id, {
+          instantApply: isInstantApply(),
           isCancelled: () => token !== undefined && token !== activeRunToken,
         });
         if (token !== undefined && token !== activeRunToken) return;
@@ -708,7 +718,7 @@
           assistantEntry.error = true;
           assistantEntry.reply = (res.review.issues || []).join("; ") || finalReply;
         }
-        if (mod === "PDF" && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
+        if (mod === "PDF" && !isInstantApply() && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
           pdfPointing = true;
           presence?.setState("reading");
           void Promise.resolve(copilotActions.pointAtPdfPages(explicitLocs)).finally(() => {
@@ -753,6 +763,7 @@
       getActiveRunToken: () => activeRunToken,
       onPresenceState: (s) => presence?.setState(s),
       onPresenceExit: (opts) => void presence?.exit(opts),
+      isInstantApply,
     });
 
     function undoTurn(msg) {
@@ -1040,6 +1051,8 @@
       getPresenceState: () => presence?.getState?.() || "idle",
       getToolRegistry: () => copilotActions.getToolRegistry?.() || null,
       getSessionUsage: () => usageTracker?.snapshot?.() || null,
+      getInstantApply: isInstantApply,
+      setInstantApply,
       revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };
   }

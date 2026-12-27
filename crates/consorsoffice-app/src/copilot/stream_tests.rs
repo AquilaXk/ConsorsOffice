@@ -194,25 +194,43 @@ fn a_stream_over_the_response_limit_is_refused() {
         "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
         "가".repeat(60_000)
     );
-    let mut refused = false;
-    for _ in 0..8 {
+    // 540 KiB of text (3 * 180 KiB) passes under the aligned 4 MiB streaming ceiling.
+    for _ in 0..3 {
         asm.feed(line.as_bytes());
-        refused |= asm.failure().is_some();
+        assert!(asm.failure().is_none(), "{:?}", asm.failure());
     }
-    assert!(refused, "540 KiB of text is over the 512 KiB limit");
+    let mut refused = false;
+    for _ in 0..24 {
+        asm.feed(line.as_bytes());
+        if asm.failure().is_some() {
+            refused = true;
+            break;
+        }
+    }
+    assert!(
+        refused,
+        "text exceeding 4 MiB stream ceiling must fail closed"
+    );
 }
 
 #[test]
 fn one_event_over_the_event_limit_fails_the_stream() {
     let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
-    asm.feed(format!("data: {}\n\n", "a".repeat(600 * 1024)).as_bytes());
+    asm.feed(format!("data: {}\n\n", "a".repeat(MAX_LLM_STREAM_BYTES + 128)).as_bytes());
     assert!(asm.failure().is_some());
 }
 
 #[test]
 fn blank_data_lines_alone_cannot_grow_an_event_without_bound() {
     let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
-    asm.feed("data\n".repeat(600 * 1024).as_bytes());
+    let chunk = "data\n".repeat(16_384);
+    let needed = (MAX_LLM_STREAM_BYTES / 16_384) + 2;
+    for _ in 0..needed {
+        asm.feed(chunk.as_bytes());
+        if asm.failure().is_some() {
+            break;
+        }
+    }
     assert!(asm.failure().is_some());
 }
 

@@ -68,6 +68,8 @@ pub const MAX_LLM_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_LLM_RESPONSE_BYTES: usize = 512 * 1024;
 /// 스트리밍(`req.stream == true` 및 chunk sink 활성) 원시 본문 누적 상한(4 MiB).
 pub const MAX_LLM_STREAM_BYTES: usize = 4 * 1024 * 1024;
+/// 개별 코파일럿 연산 JSON 객체 하나의 직렬화 바이트 상한(256 KiB).
+pub const MAX_SINGLE_OPERATION_BYTES: usize = 256 * 1024;
 pub const MAX_LLM_OPERATIONS: usize = 64;
 pub const MAX_LLM_LOCATIONS: usize = 64;
 pub const MAX_LLM_TOOL_CALLS: usize = 16;

@@ -10,7 +10,9 @@ use super::providers::{extract_provider_completion_full, CompletionExtract};
 use super::schema::{synthesize_completion_from_tools, NativeToolArguments, NativeToolInvocation};
 use super::sse::{SseMessage, SseParser};
 use super::stream_reply::{PlainJsonGuard, ReplyPrefixScanner};
-use super::types::{ProviderKind, MAX_LLM_RESPONSE_BYTES, MAX_LLM_TOOL_CALLS};
+use super::types::{
+    ProviderKind, MAX_LLM_RESPONSE_BYTES, MAX_LLM_STREAM_BYTES, MAX_LLM_TOOL_CALLS,
+};
 use super::usage::TokenUsage;
 use super::wire_error::{mask_secrets, ChunkSinkAction};
 
@@ -501,8 +503,8 @@ impl JsonArrayReader {
     fn push(&mut self, kind: ProviderKind, chunk: &[u8]) -> Result<Vec<StreamFrame>, &'static str> {
         self.maybe_compact();
         let active_len = self.buffer.len().saturating_sub(self.read_head);
-        if active_len.saturating_add(chunk.len()) > MAX_LLM_RESPONSE_BYTES {
-            return Err("모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.");
+        if active_len.saturating_add(chunk.len()) > MAX_LLM_STREAM_BYTES {
+            return Err("모델 스트림 응답 크기가 허용 상한(4 MiB)을 초과했습니다.");
         }
         self.buffer.extend_from_slice(chunk);
         let mut frames = Vec::new();
@@ -663,8 +665,8 @@ impl StreamAssembler {
         let frames = match &mut self.wire {
             Wire::Auto(pre) => {
                 pre.extend_from_slice(chunk);
-                if pre.len() > MAX_LLM_RESPONSE_BYTES {
-                    Err("모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string())
+                if pre.len() > MAX_LLM_STREAM_BYTES {
+                    Err("모델 스트림 응답 크기가 허용 상한(4 MiB)을 초과했습니다.".to_string())
                 } else if let Some(first) = sniff_first_payload_byte(pre) {
                     let initial = std::mem::take(pre);
                     match first {
@@ -790,9 +792,10 @@ impl StreamAssembler {
             .len()
             .saturating_add(self.reasoning.len())
             .saturating_add(self.tool_bytes)
-            > MAX_LLM_RESPONSE_BYTES
+            > MAX_LLM_STREAM_BYTES
         {
-            self.failure = Some("모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string());
+            self.failure =
+                Some("모델 스트림 응답 크기가 허용 상한(4 MiB)을 초과했습니다.".to_string());
         }
         if self.failure.is_some() || self.refusal.is_some() {
             return (None, ChunkSinkAction::Stop);

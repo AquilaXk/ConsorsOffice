@@ -300,6 +300,8 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         CopilotOperation::DocAppend { .. }
         | CopilotOperation::DocReplaceParagraphs { .. }
         | CopilotOperation::DocReplaceSpan { .. }
+        | CopilotOperation::DocSuggestRedline { .. }
+        | CopilotOperation::DocAddComment { .. }
         | CopilotOperation::DocReplaceRange { .. }
         | CopilotOperation::DocFormatSpan { .. }
         | CopilotOperation::DocFormatParagraph { .. }
@@ -608,6 +610,49 @@ fn write_doc_operation_json(out: &mut String, op: &CopilotOperation) {
             push_json_str(out, search);
             out.push_str(",\"replace\":");
             push_json_str(out, replace);
+            out.push('}');
+        }
+        CopilotOperation::DocSuggestRedline {
+            paragraph_index,
+            target_span,
+            replacement,
+            rationale_comment,
+            author,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"doc.suggest_redline\",\"paragraphIndex\":{paragraph_index},\"targetSpan\":"
+            );
+            push_json_str(out, target_span);
+            out.push_str(",\"replacement\":");
+            push_json_str(out, replacement);
+            if let Some(comment) = rationale_comment {
+                out.push_str(",\"rationaleComment\":");
+                push_json_str(out, comment);
+            }
+            if let Some(who) = author {
+                out.push_str(",\"author\":");
+                push_json_str(out, who);
+            }
+            out.push('}');
+        }
+        CopilotOperation::DocAddComment {
+            paragraph_index,
+            target_span,
+            text,
+            author,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"doc.add_comment\",\"paragraphIndex\":{paragraph_index},\"targetSpan\":"
+            );
+            push_json_str(out, target_span);
+            out.push_str(",\"text\":");
+            push_json_str(out, text);
+            if let Some(who) = author {
+                out.push_str(",\"author\":");
+                push_json_str(out, who);
+            }
             out.push('}');
         }
         CopilotOperation::DocReplaceRange {

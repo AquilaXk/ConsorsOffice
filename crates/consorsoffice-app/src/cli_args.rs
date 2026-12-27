@@ -30,6 +30,7 @@ Options:
   --mcp              Run the embedded MCP stdio server sharing the Copilot tool registry.
   --document <FILE>  Pin a default/single document path for --mcp.
   --allowed-root <D> Restrict --mcp file reads to directory D.
+  --allow-write      Enable opt-in --mcp write tools (requires dry-run approval token and distinct output_path).
   --self-test        Run the engine integrity self-test (alias: --doctor).
   --bootstrap        Print the workspace bootstrap JSON and exit (alias: --headless).
   -h, --help         Print this help and exit.
@@ -74,6 +75,7 @@ pub struct InspectArgs {
 pub struct McpArgs {
     pub document: Option<String>,
     pub allowed_root: Option<String>,
+    pub allow_write: bool,
 }
 
 /// Fully parsed command.
@@ -192,6 +194,7 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
     let mut mcp = false;
     let mut mcp_document: Option<String> = None;
     let mut mcp_allowed_root: Option<String> = None;
+    let mut mcp_allow_write = false;
 
     let mut index = 0;
     while index < args.len() {
@@ -240,6 +243,7 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
                 inspect_max_items = Some(parse_max_items(&val)?);
             }
             "--mcp" => mcp = true,
+            "--allow-write" => mcp_allow_write = true,
             "--document" => {
                 if mcp_document.is_some() {
                     return Err(CliError::DuplicateOption("--document".to_string()));
@@ -337,6 +341,11 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
                 "--allowed-root".to_string(),
             ));
         }
+        if mcp_allow_write {
+            return Err(CliError::McpModifierWithoutTarget(
+                "--allow-write".to_string(),
+            ));
+        }
     }
 
     if mcp {
@@ -349,6 +358,7 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
         return Ok(CliCommand::Mcp(McpArgs {
             document: mcp_document,
             allowed_root: mcp_allowed_root,
+            allow_write: mcp_allow_write,
         }));
     }
 
@@ -569,11 +579,24 @@ mod tests {
     fn mcp_parses_options_and_rejects_conflicts_or_orphan_modifiers() {
         assert_eq!(parse(&["--mcp"]), Ok(CliCommand::Mcp(McpArgs::default())));
         assert_eq!(
-            parse(&["--mcp", "--document", "a.docx", "--allowed-root=/tmp/work"]),
+            parse(&[
+                "--mcp",
+                "--document",
+                "a.docx",
+                "--allowed-root=/tmp/work",
+                "--allow-write"
+            ]),
             Ok(CliCommand::Mcp(McpArgs {
                 document: Some("a.docx".to_string()),
                 allowed_root: Some("/tmp/work".to_string()),
+                allow_write: true,
             }))
+        );
+        assert_eq!(
+            parse(&["--allow-write"]),
+            Err(CliError::McpModifierWithoutTarget(
+                "--allow-write".to_string()
+            ))
         );
         assert_eq!(
             parse(&["--document", "a.docx"]),

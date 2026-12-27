@@ -45,7 +45,7 @@ test("sheet sort, sheet shape, doc font, doc columns, pages inspector and slide 
   assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-emphasis"\] \{[^}]*left:\s*256px;[^}]*width:\s*var\(--control-width-sm\);/);
   assert.match(SHELL, /#doc-font-dialog \.dialog-swatch-text \{[^}]*white-space:\s*nowrap;/);
 
-  assert.match(SHELL, /#doc-col-ws-table tbody tr:first-child \.doc-col-ws-cell \{[^}]*margin-top:\s*calc\(var\(--space-1\) \* -1\);/);
+  assert.match(SHELL, /#doc-col-ws-table tbody tr:first-child \.doc-col-ws-num-box,\s*#doc-col-ws-table tbody tr:first-child \.doc-col-ws-cell \{[^}]*margin-top:\s*calc\(var\(--space-1\) \* -1\);/);
 
   assert.match(SHELL, /#pages-document-sidebar \.pages-insp-row:has\([^\n{]+\) \.eo-stepper \{[^}]*width:\s*100%;\s*max-width:\s*var\(--control-width-sm\);/);
   assert.match(SHELL, /:root\[data-eo-side-compact="true"\] \.pages-inspector \.pages-insp-row \.custom-select,[\s\S]*?\{[^}]*max-width:\s*100%;/);

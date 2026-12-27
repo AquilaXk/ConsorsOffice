@@ -938,6 +938,7 @@
 #doc-col-ws-table .doc-col-ws-num-box { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--modal-col-ws-num-width); height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border-lighter); border-radius: var(--control-radius); background: var(--ui-surface-muted); color: var(--color-text); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #doc-col-ws-table tr.doc-col-ws-inactive .doc-col-ws-num-box, #doc-col-ws-table tr.doc-col-ws-locked .doc-col-ws-num-box { color: var(--ui-text-disabled); }
 #doc-col-ws-table .doc-col-ws-cell { display: flex; align-items: center; }
+#doc-col-ws-table tbody tr:first-child .doc-col-ws-num-box,
 #doc-col-ws-table tbody tr:first-child .doc-col-ws-cell { margin-top: calc(var(--space-1) * -1); }
 #doc-col-ws-table .doc-col-ws-cell > .eo-stepper { width: var(--control-width-sm); height: var(--control-height-sm); }
 #doc-columns-dialog .doc-col-ws-equal { align-self: flex-start; height: var(--modal-doc-label-height); white-space: nowrap; }

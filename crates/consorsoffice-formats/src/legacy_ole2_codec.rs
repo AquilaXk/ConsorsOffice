@@ -1,6 +1,12 @@
-pub use crate::biff8_xls_codec::*;
 pub use crate::slide_engine::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
-use crate::ConsorsOfficeError;
+use crate::{ConsorsOfficeError, SheetLinks, SheetStyling, XlsxFormulaCache};
+
+/// Legacy `.xls` BIFF8 spreadsheet payload model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LegacyXlsPayload {
+    pub sheet_name: String,
+    pub cells: Vec<(u32, u32, String)>,
+}
 
 /// Legacy `.doc` payload model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +54,104 @@ impl LegacyOle2Codec {
     pub const RT_TEXT_BYTES_ATOM: u16 = 0x0FA8;
     pub const PPT_RT_TEXT_CHARS_ATOM: u16 = 0x0FA0;
 
+    pub const BIFF8_BOF: u16 = 0x0809;
+    pub const BIFF8_EOF: u16 = 0x000A;
+    pub const BIFF8_FILEPASS: u16 = 0x002F;
+    pub const BIFF8_FONT: u16 = 0x0031;
+    pub const BIFF8_CONTINUE: u16 = 0x003C;
+    pub const BIFF8_BOUNDSHEET: u16 = 0x0085;
+    pub const BIFF8_MULRK: u16 = 0x00BD;
+    pub const BIFF8_XF: u16 = 0x00E0;
+    pub const BIFF8_SST: u16 = 0x00FC;
+    pub const BIFF8_LABELSST: u16 = 0x00FD;
+    pub const BIFF8_DIMENSIONS: u16 = 0x0200;
+    pub const BIFF8_NUMBER: u16 = 0x0203;
+    pub const BIFF8_LABEL: u16 = 0x0204;
+    pub const BIFF8_BOOLERR: u16 = 0x0205;
+    pub const BIFF8_STRING: u16 = 0x0207;
+    pub const BIFF8_RK: u16 = 0x027E;
+    pub const BIFF8_FORMULA: u16 = 0x0006;
+
+    /// Sheet names a BIFF8 workbook accepts.
+    pub fn sanitize_sheet_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+        crate::sheet_styling::sheet_names::sanitize_sheet_names(names)
+    }
+
+    pub fn pack_xls(payload: &LegacyXlsPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
+        Self::pack_xls_multi(std::slice::from_ref(payload))
+    }
+
+    pub fn pack_xls_multi(sheets: &[LegacyXlsPayload]) -> Result<Vec<u8>, ConsorsOfficeError> {
+        Self::pack_xls_multi_with_formula_cache(sheets, &[])
+    }
+
+    pub fn pack_xls_multi_with_formula_cache(
+        sheets: &[LegacyXlsPayload],
+        caches: &[XlsxFormulaCache],
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(sheets, true, caches, &[], &[])
+    }
+
+    pub fn pack_xls_multi_values(
+        sheets: &[LegacyXlsPayload],
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(sheets, false, &[], &[], &[])
+    }
+
+    pub fn pack_xls_multi_values_linked(
+        sheets: &[LegacyXlsPayload],
+        links: &[SheetLinks],
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(sheets, false, &[], links, &[])
+    }
+
+    pub fn pack_xls_multi_values_styled(
+        sheets: &[LegacyXlsPayload],
+        links: &[SheetLinks],
+        stylings: &[SheetStyling],
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(
+            sheets,
+            false,
+            &[],
+            links,
+            stylings,
+        )
+    }
+
+    pub fn xls_color_losses(stylings: &[SheetStyling]) -> (u32, u32) {
+        crate::sheet_engine::codec_xls::xls_color_losses(stylings)
+    }
+
+    pub fn unpack_xls(bytes: &[u8]) -> Result<LegacyXlsPayload, ConsorsOfficeError> {
+        let mut sheets = Self::unpack_xls_multi(bytes)?;
+        if sheets.is_empty() {
+            Ok(LegacyXlsPayload {
+                sheet_name: "Sheet1".to_string(),
+                cells: Vec::new(),
+            })
+        } else {
+            Ok(sheets.remove(0))
+        }
+    }
+
+    pub fn unpack_xls_multi(bytes: &[u8]) -> Result<Vec<LegacyXlsPayload>, ConsorsOfficeError> {
+        let (sheets, _) = crate::sheet_engine::codec_xls::unpack_xls_via_xlsx6(bytes, false)?;
+        Ok(sheets
+            .into_iter()
+            .map(|(sheet_name, cells)| LegacyXlsPayload { sheet_name, cells })
+            .collect())
+    }
+
+    #[expect(
+        clippy::type_complexity,
+        reason = "single-pass XLS unpack returns sheets and styling"
+    )]
+    pub fn unpack_xls_with_styling(
+        bytes: &[u8],
+    ) -> Result<(Vec<crate::OdsUnpacked>, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
+        crate::sheet_engine::codec_xls::unpack_xls_via_xlsx6(bytes, true)
+    }
     pub fn pack_doc(payload: &LegacyDocPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::doc_engine::pack_doc_flat(payload)
     }

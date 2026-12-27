@@ -44,8 +44,6 @@ pub const MAX_COL_WIDTH_CHARS: f64 = 255.0;
 pub const MIN_COL_WIDTH_CHARS: f64 = 0.01;
 /// The largest `baseColWidth`, the characters of the maximum digit width a default column holds.
 pub const MAX_BASE_COL_WIDTH: u32 = 255;
-/// Longest text a width may be written as; a longer one is not a width.
-const MAX_WIDTH_TEXT: usize = 32;
 
 /// `defaultColWidth` (characters, padding included) and `baseColWidth` (characters) of a sheet, either of them missing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,6 +58,8 @@ fn in_bounds(width: f64) -> bool {
     width.is_finite() && (MIN_COL_WIDTH_CHARS..=MAX_COL_WIDTH_CHARS).contains(&width)
 }
 
+const MAX_WIDTH_TEXT: usize = 32;
+
 fn short(text: &str) -> &str {
     if text.len() <= MAX_WIDTH_TEXT {
         text.trim()
@@ -69,8 +69,7 @@ fn short(text: &str) -> &str {
 }
 
 impl DefaultColWidth {
-    /// The pair of a `sheetFormatPr`'s two attributes, `None` when neither is a width. An attribute that is not a number,
-    /// not finite or out of bounds is missing; the other one is kept.
+    /// The pair of a `sheetFormatPr`'s two attributes, `None` when neither is a width.
     pub(crate) fn parse(width: Option<&str>, base: Option<&str>) -> Option<Self> {
         let width = width
             .and_then(|t| short(t).parse::<f64>().ok())
@@ -153,7 +152,11 @@ pub fn default_col_px(widths: Option<DefaultColWidth>, digit_px: u32) -> u32 {
 mod tests {
     use super::*;
     use crate::sheet_styling::sheet_default_font::STANDARD_DIGIT_PX;
-    use crate::sheet_styling::xlsx_styles::px_to_xlsx_width;
+
+    fn px_to_xlsx_width(px: u32, digit: u32) -> f64 {
+        let d = f64::from(digit.max(1));
+        f64::from(px) / d
+    }
 
     fn widths(width: Option<f64>, base: Option<u32>) -> Option<DefaultColWidth> {
         Some(DefaultColWidth { width, base })

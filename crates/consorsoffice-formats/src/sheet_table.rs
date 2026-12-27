@@ -12,16 +12,13 @@ use crate::sheet_filter::{
     columns_within_bounds, hidden_buttons_within_bounds, FilterColumn, MAX_FILTER_ROWS,
 };
 use crate::sheet_names::{defined_name_problem, fold_name, NameProblem};
+use crate::sheet_styling::sheet_slicer::{TableSlicer, MAX_SLICERS_PER_TABLE, MAX_SLICERS_TOTAL};
 use crate::sheet_styling::table_style::{is_builtin_table_style, TableStyleDef};
-use crate::sheet_styling::xlsx_slicers::{TableSlicer, MAX_SLICERS_PER_TABLE, MAX_SLICERS_TOTAL};
 use crate::{CellBox, ConsorsOfficeError};
 
-#[path = "ods_tables.rs"]
-pub(crate) mod ods_tables;
-#[path = "xlsx_table_totals.rs"]
-pub(crate) mod xlsx_table_totals;
-#[path = "xlsx_tables.rs"]
-pub(crate) mod xlsx_tables;
+pub(crate) use crate::sheet_engine::xlsx::{xlsx_table_totals, xlsx_tables};
+
+const MAX_TOTALS_FORMULA_CHARS: usize = 8_192;
 
 /// Tables one workbook may carry, and so one sheet. A reader refuses a workbook that lists more (the
 /// count includes the tables it turns away, so a flood of them is never walked).
@@ -146,8 +143,7 @@ impl SheetTable {
                         f.as_deref().is_none_or(|s| {
                             s.strip_prefix('=').is_some_and(|b| {
                                 !b.trim().is_empty()
-                                    && s.chars().count()
-                                        <= xlsx_table_totals::MAX_TOTALS_FORMULA_CHARS
+                                    && s.chars().count() <= MAX_TOTALS_FORMULA_CHARS
                             })
                         })
                     })))

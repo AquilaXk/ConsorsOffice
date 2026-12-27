@@ -24,6 +24,38 @@ const MAX_ODF_KEYWORDS: usize = 64;
 /// Text area width (twips) of an A4 page with 1-inch side margins.
 const DOCX_TEXT_WIDTH_TWIPS: usize = 9026;
 
+/// Resolves an OPC relationship `target` relative to directory `base` (e.g., `"ppt/slides"`),
+/// rejecting path traversal (`..` escaping the package root) Fail-Closed.
+pub(crate) fn resolve_zip_target(base: &str, target: &str) -> Option<String> {
+    if target.is_empty() || target.contains('\\') {
+        return None;
+    }
+    let mut parts: Vec<&str> = if target.starts_with('/') || base.is_empty() {
+        Vec::new()
+    } else {
+        base.split('/').filter(|s| !s.is_empty()).collect()
+    };
+    let rel = target.strip_prefix('/').unwrap_or(target);
+    for seg in rel.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Returns the OPC `.rels` path for `part_path` (e.g., `"ppt/slides/slide1.xml"` -> `"ppt/slides/_rels/slide1.xml.rels"`).
+pub(crate) fn part_rels_path(part_path: &str) -> String {
+    match part_path.rsplit_once('/') {
+        Some((dir, file)) => format!("{dir}/_rels/{file}.rels"),
+        None => format!("_rels/{part_path}.rels"),
+    }
+}
+
 /// `docProps/core.xml` carrying the document title (ECMA-376 Part 2 §11). A package with no
 /// author property does not invent a creator name (PD-395, PD-886).
 pub(crate) fn core_properties_xml(title: &str) -> String {

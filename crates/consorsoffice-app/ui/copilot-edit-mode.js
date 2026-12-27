@@ -293,6 +293,7 @@
       runTurn,
       onPresenceState,
       onPresenceExit,
+      isInstantApply,
     } = deps;
 
     function itemHandlersFor(msg) {
@@ -390,7 +391,10 @@
     async function accept(msg, { below = false } = {}) {
       await runVerifiedReview(msg, async (change, opsToApply, token) => {
         onPresenceState?.("editing");
-        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id, { preReviewed: true });
+        const applyOpts = typeof isInstantApply === "function"
+          ? { preReviewed: true, instantApply: Boolean(isInstantApply()) }
+          : { preReviewed: true };
+        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id, applyOpts);
         copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         for (const entry of change.changes?.entries || []) {
@@ -412,7 +416,10 @@
       if (!entry?.op || entryStatus(entry) !== "pending") return;
       await runVerifiedReview(msg, async (change, _curOps, token) => {
         onPresenceState?.("editing");
-        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", [entry.op], msg.id, { preReviewed: true });
+        const applyOpts = typeof isInstantApply === "function"
+          ? { preReviewed: true, instantApply: Boolean(isInstantApply()) }
+          : { preReviewed: true };
+        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", [entry.op], msg.id, applyOpts);
         copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         if (!appliedRes.applied) {

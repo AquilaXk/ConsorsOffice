@@ -7,9 +7,9 @@
 //! session for backward compatibility. The session map is bounded and evicts the least recently
 //! used session so memory cannot grow without limit.
 
+use crate::shell_layout::{OfficeModuleKind, RibbonLayoutStyle};
 use crate::{ConsorsOfficeIpcRouter, RibbonCommandRouter, RibbonWorkspaceState, UndoRedoStack};
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
-use consorsoffice_layout::{OfficeModuleKind, RibbonLayoutStyle};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 

@@ -109,7 +109,7 @@ impl<'a> PptxThemeCache<'a> {
             let xml = part_xml(self.xml, path)?;
             budget.charge(xml.len(), "PPTX 레이아웃 XML")?;
             let (layout_type, clr_map_ovr) = parse_layout_meta(xml)?;
-            let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(path);
+            let rels_path = crate::ooxml_shared_parts::part_rels_path(path);
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
             let master_path = find_rel_target_for_part(
                 self.map,
@@ -140,7 +140,7 @@ impl<'a> PptxThemeCache<'a> {
             let xml = part_xml(self.xml, path)?;
             budget.charge(xml.len(), "PPTX 마스터 XML")?;
             let clr_map = parse_master_clr_map(xml)?;
-            let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(path);
+            let rels_path = crate::ooxml_shared_parts::part_rels_path(path);
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
             let theme_path =
                 find_rel_target_for_part(self.map, self.xml, &rels_path, dir, "/theme", budget)?;

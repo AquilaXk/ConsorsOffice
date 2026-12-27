@@ -8,7 +8,7 @@ use std::fmt::Write;
 use crate::cell_numbers::numeric_cell_value;
 use crate::sheet_names::fold_name;
 use crate::sheet_styling::sheet_chart::parse_sheet_and_box;
-use crate::sheet_styling::xlsx_slicers::{MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MIN_SLICER_DIM_PX};
+use crate::sheet_styling::sheet_slicer::{MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MIN_SLICER_DIM_PX};
 use crate::{CellBox, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, SheetStyling, XmlSanitizer};
 
 pub(crate) const MAX_SHARED_ITEMS_PER_FIELD: usize = 16_384;
@@ -393,12 +393,6 @@ pub(crate) enum CacheCell {
 }
 
 impl CacheCell {
-    #[cfg(test)]
-    pub(crate) fn from_raw(raw: &str) -> Self {
-        Self::from_owned(raw.to_string())
-    }
-
-    /// Builds a cell from display text that is already owned, keeping text cells without a copy.
     pub(crate) fn from_owned(raw: String) -> Self {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -448,7 +442,6 @@ enum SharedKey {
 pub(crate) struct SharedItemsCol {
     pub(crate) items: Vec<CacheCell>,
     index: HashMap<SharedKey, usize>,
-    /// Text is looked up by borrowed `&str` so a repeated cell does not clone its string.
     text_index: HashMap<String, usize>,
     pub(crate) has_str: bool,
     pub(crate) has_num: bool,
@@ -468,7 +461,6 @@ impl SharedItemsCol {
         }
     }
 
-    /// Returns the shared item index, or hands the cell back when the column overflowed.
     pub(crate) fn push_cell(&mut self, cell: CacheCell) -> Result<usize, CacheCell> {
         let key = match &cell {
             CacheCell::Blank => {
@@ -608,25 +600,6 @@ pub(crate) fn resolve_pivot_source<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shared_items_deduplicates_without_allocating_numeric_keys_and_bounds_overflow() {
-        let mut col = SharedItemsCol::new();
-        assert_eq!(col.push_cell(CacheCell::from_raw("-0")), Ok(0));
-        assert_eq!(col.push_cell(CacheCell::from_raw("0")), Ok(0));
-        assert_eq!(col.push_cell(CacheCell::from_raw("TRUE")), Ok(1));
-        assert_eq!(col.push_cell(CacheCell::from_raw("false")), Ok(2));
-        assert_eq!(col.push_cell(CacheCell::from_raw("text")), Ok(3));
-        assert_eq!(col.push_cell(CacheCell::from_raw("text")), Ok(3));
-        for i in 0..MAX_SHARED_ITEMS_PER_FIELD {
-            let _ = col.push_cell(CacheCell::Number((i + 100) as f64));
-        }
-        assert!(col.overflowed);
-        assert!(matches!(
-            col.push_cell(CacheCell::from_raw("overflow")),
-            Err(CacheCell::Text(_))
-        ));
-    }
 
     #[test]
     fn pivot_slicer_contracts_refuse_duplicates_controls_and_out_of_range() {

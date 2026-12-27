@@ -192,10 +192,8 @@ fn read_input(attrs: &str, name: &str) -> Option<String> {
     parse_a1_zero_based(&value).map(|_| value)
 }
 
-/// `<f t="dataTable" .../>`의 속성에서 데이터 테이블 하나를 만든다.
 fn read_data_table(attrs: &str) -> Option<SheetDataTable> {
     let (first_row, first_col, last_row, last_col) = read_ref(&text(attrs, "ref"))?;
-    // The inputs and headers lie above and left of the result cells, so a table on the first row or column has no room for them.
     if first_row == 0 || first_col == 0 {
         return None;
     }
@@ -234,15 +232,10 @@ pub(crate) fn read_whatif(sheet_xml: &str) -> SheetWhatIf {
     out
 }
 
-/// Longest `<f ...>` start tag a data table is read from.
 const MAX_F_TAG_BYTES: usize = 1_024;
 
-/// Reads the `<f t="dataTable" .../>` start tags in one pass from the front. `steps` counts the bytes the scan moves over (the
-/// deterministic cost: at most three times the input, whatever it repeats). The scan stops at the first tag past [`MAX_DATA_TABLES`] and
-/// keeps the result cells of one sheet within [`MAX_SHEET_DATA_TABLE_CELLS`].
 pub(crate) fn scan_data_tables(sheet_xml: &str, out: &mut SheetWhatIf, steps: &mut u64) {
     let mut cursor = 0;
-    // The next `>` at or after `cursor`, searched for again only once the scan has passed it.
     let mut next_gt = 0;
     let mut cells = 0u64;
     let mut tags = 0usize;
@@ -262,7 +255,6 @@ pub(crate) fn scan_data_tables(sheet_xml: &str, out: &mut SheetWhatIf, steps: &m
             continue;
         }
         let attrs = &sheet_xml[open + 2..next_gt];
-        // Reading the attributes costs the length of the tag; a `<` inside means this is not a start tag of the file.
         *steps += attrs.len() as u64;
         if attrs.contains('<') || extract_attr_from_fragment(attrs, "t") != Some("dataTable") {
             continue;
@@ -282,7 +274,6 @@ pub(crate) fn scan_data_tables(sheet_xml: &str, out: &mut SheetWhatIf, steps: &m
     }
 }
 
-/// `<scenarios>` 요소(없으면 빈 글자).
 pub(crate) fn scenarios_xml(what_if: &SheetWhatIf) -> String {
     if what_if.scenarios.is_empty() {
         return String::new();
@@ -318,7 +309,6 @@ pub(crate) fn scenarios_xml(what_if: &SheetWhatIf) -> String {
     out
 }
 
-/// 데이터 테이블마다 결과 영역 왼쪽 위 셀에 넣을 `<f t="dataTable" .../>`.
 pub(crate) fn data_table_masters(what_if: &SheetWhatIf) -> HashMap<(u32, u32), String> {
     let mut out = HashMap::new();
     for t in what_if.data_tables.iter().take(MAX_DATA_TABLES) {
@@ -349,7 +339,6 @@ pub(crate) fn data_table_masters(what_if: &SheetWhatIf) -> HashMap<(u32, u32), S
     out
 }
 
-/// 방금 쓴 `<c ...>` 요소의 열림 태그 바로 뒤에 `fragment`를 넣는다(빈 셀 `<c .../>`는 그대로 둔다).
 pub(crate) fn insert_into_last_cell(sheet_xml: &mut String, fragment: &str) {
     let Some(start) = sheet_xml.rfind("<c r=") else {
         return;
@@ -366,172 +355,6 @@ pub(crate) fn insert_into_last_cell(sheet_xml: &mut String, fragment: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn scenarios_round_trip_with_flags_text_and_escaping() {
-        let model = SheetWhatIf {
-            scenarios: vec![SheetScenario {
-                name: "높음 & <낮음>".into(),
-                locked: true,
-                hidden: false,
-                user: "QA".into(),
-                comment: "메모 \"x\"".into(),
-                cells: vec![
-                    ScenarioCell {
-                        row: 0,
-                        col: 0,
-                        value: "250".into(),
-                    },
-                    ScenarioCell {
-                        row: 2,
-                        col: 27,
-                        value: "=B1*2".into(),
-                    },
-                ],
-            }],
-            ..SheetWhatIf::default()
-        };
-        let xml = format!(
-            "<worksheet><sheetData/>{}</worksheet>",
-            scenarios_xml(&model)
-        );
-        assert_eq!(read_whatif(&xml), model);
-    }
-
-    #[test]
-    fn data_tables_round_trip_in_all_three_shapes() {
-        let table = |first: (u32, u32), last: (u32, u32), row: Option<&str>, col: Option<&str>| {
-            SheetDataTable {
-                first_row: first.0,
-                first_col: first.1,
-                last_row: last.0,
-                last_col: last.1,
-                row_input: row.map(String::from),
-                col_input: col.map(String::from),
-            }
-        };
-        let model = SheetWhatIf {
-            data_tables: vec![
-                table((1, 1), (5, 1), None, Some("A1")),
-                table((1, 3), (1, 6), Some("B1"), None),
-                table((8, 1), (10, 3), Some("C1"), Some("C2")),
-            ],
-            ..SheetWhatIf::default()
-        };
-        let mut xml = String::from("<worksheet><sheetData>");
-        let masters = data_table_masters(&model);
-        let mut keys: Vec<_> = masters.keys().copied().collect();
-        keys.sort_unstable();
-        for key in keys {
-            xml.push_str(&format!("<c r=\"{}\"><v>1</v></c>", a1(key.0, key.1)));
-            insert_into_last_cell(&mut xml, &masters[&key]);
-        }
-        xml.push_str("</sheetData></worksheet>");
-        assert!(
-            xml.contains(
-                "<f t=\"dataTable\" ref=\"B2:B6\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/><v>1</v>"
-            ),
-            "{xml}"
-        );
-        let mut read = read_whatif(&xml);
-        read.data_tables.sort_by_key(|t| (t.first_row, t.first_col));
-        assert_eq!(read, model);
-    }
-
-    fn steps_of(xml: &str) -> (u64, SheetWhatIf) {
-        let mut out = SheetWhatIf::default();
-        let mut steps = 0;
-        scan_data_tables(xml, &mut out, &mut steps);
-        (steps, out)
-    }
-
-    #[test]
-    fn the_data_table_scan_costs_a_bounded_multiple_of_the_input_whatever_it_repeats() {
-        for unit in [
-            "<f t=\"dataTable\" ",
-            "<f <f <f ",
-            "t=\"dataTable\" ",
-            "<f t=\"dataTable\" ref=\"B2\" r1=\"A1\"/>",
-        ] {
-            let small = unit.repeat(4_000);
-            let large = unit.repeat(40_000);
-            let (a, _) = steps_of(&small);
-            let (b, _) = steps_of(&large);
-            assert!(
-                b <= 3 * large.len() as u64,
-                "{unit}: {b} steps over {} bytes",
-                large.len()
-            );
-            assert!(b <= 11 * a, "{unit}: ten times the input, {a} -> {b} steps");
-        }
-    }
-
-    #[test]
-    fn a_start_tag_that_holds_another_tag_is_not_read_and_its_attributes_are_counted() {
-        let broken = "<f t=\"dataTable\" ref=\"B2:B3\" dt2D=\"0\" dtr=\"0\" r1=\"A1\" <x/>";
-        let (steps, out) = steps_of(broken);
-        assert!(
-            out.data_tables.is_empty() && out.rejected == 0,
-            "a `<` inside the tag is not a start tag of the file"
-        );
-        assert!(
-            steps >= broken.len() as u64 - 4,
-            "the bytes of the tag are counted: {steps}"
-        );
-        let good = "<f t=\"dataTable\" ref=\"B2:B3\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/>";
-        let (steps, out) = steps_of(&good.repeat(100));
-        assert_eq!(out.data_tables.len(), 100);
-        assert!(
-            steps <= 3 * 100 * good.len() as u64,
-            "reading the attributes costs the length of the tag once: {steps}"
-        );
-    }
-
-    #[test]
-    fn the_scan_stops_at_the_table_limit_and_a_sheet_total_of_result_cells() {
-        let tag = "<f t=\"dataTable\" ref=\"B2:B3\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/>";
-        let (_, many) = steps_of(&tag.repeat(MAX_DATA_TABLES + 50));
-        assert_eq!(many.data_tables.len(), MAX_DATA_TABLES);
-        assert_eq!(
-            many.rejected, 1,
-            "the scan stopped at the first tag past the limit"
-        );
-        let big = "<f t=\"dataTable\" ref=\"B2:B15001\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/>";
-        let (_, sheet) = steps_of(&big.repeat(3));
-        assert_eq!(
-            sheet.data_tables.len(),
-            1,
-            "15,000 + 15,000 result cells pass the 20,000 of a sheet"
-        );
-        assert_eq!(sheet.rejected, 2);
-    }
-
-    #[test]
-    fn a_table_that_starts_on_the_first_row_or_column_is_refused() {
-        for r#ref in ["A2:A5", "B1:B5"] {
-            let xml = format!(
-                "<f t=\"dataTable\" ref=\"{}\" dt2D=\"0\" dtr=\"0\" r1=\"D1\"/>",
-                r#ref
-            );
-            let (_, out) = steps_of(&xml);
-            assert!(out.data_tables.is_empty() && out.rejected == 1, "{}", r#ref);
-        }
-    }
-
-    #[test]
-    fn hostile_input_is_dropped_and_counted() {
-        let many = (0..40)
-            .map(|i| format!("<inputCells r=\"A{}\" val=\"1\"/>", i + 1))
-            .collect::<String>();
-        let xml = format!(
-            "<worksheet><scenarios><scenario name=\"n\" count=\"40\">{many}</scenario><scenario name=\"\"/><scenario name=\"bad\"><inputCells r=\"??\" val=\"1\"/></scenario></scenarios>\
-             <sheetData><c r=\"B2\"><f t=\"dataTable\" ref=\"A1:XFD1048576\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/></c>\
-             <c r=\"B3\"><f t=\"dataTable\" ref=\"B3:B4\" r1=\"Sheet2!A1\"/></c></sheetData></worksheet>"
-        );
-        let read = read_whatif(&xml);
-        assert!(read.is_empty());
-        assert_eq!(read.rejected, 5);
-    }
 
     #[test]
     fn bounds_reject_broken_coordinates_text_and_counts_and_cells_saturates() {

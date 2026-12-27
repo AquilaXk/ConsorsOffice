@@ -532,15 +532,18 @@ mod tests {
         assert_eq!(file_link_target(&target).as_deref(), Some(target.as_str()));
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"PK"));
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
-        let mut workbook = String::new();
-        std::io::Read::read_to_string(
-            &mut archive.by_name("xl/workbook.xml").unwrap(),
-            &mut workbook,
+        let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
+            &bytes,
+            &consorsoffice_formats::ZipSecurityPolicy::default(),
         )
         .unwrap();
+        let workbook_entry = entries
+            .iter()
+            .find(|e| e.path == "xl/workbook.xml")
+            .expect("xl/workbook.xml present");
+        let workbook = String::from_utf8(workbook_entry.data.clone()).unwrap();
         assert!(workbook.contains("Sheet1"), "{workbook}");
-        assert!(archive.by_name("xl/worksheets/sheet1.xml").is_ok());
+        assert!(entries.iter().any(|e| e.path == "xl/worksheets/sheet1.xml"));
         let before = std::fs::read(&path).unwrap();
         assert!(create_new_document(dir.path(), "예산안").is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);

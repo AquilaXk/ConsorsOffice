@@ -279,6 +279,20 @@ pub(crate) fn parse_element_fx(
         .map(parse_crop)
         .transpose()?
         .filter(|c| !c.is_none());
+    fx.placeholder_idx = match num(obj, "placeholderIdx")? {
+        None => None,
+        Some(v)
+            if v.fract() == 0.0
+                && (0.0..=f64::from(consorsoffice_formats::MAX_PLACEHOLDER_IDX)).contains(&v) =>
+        {
+            Some(v as u32)
+        }
+        Some(_) => {
+            return Err(invalid(
+                "슬라이드 자리표시자 인덱스(placeholderIdx)는 0 이상의 허용 범위 정수여야 합니다.",
+            ))
+        }
+    };
     Ok((!fx.is_default()).then_some(fx))
 }
 
@@ -563,6 +577,21 @@ pub(crate) fn parse_slide_ext(
         transition_sound: None,
         bullet_levels: parity::parse_bullet_levels(obj)?,
         comments: parse_comments(obj)?,
+        master_layout_id: match opt_str(obj, "masterLayoutId")? {
+            None | Some("") => None,
+            Some(raw) => {
+                if raw != raw.trim()
+                    || raw.chars().count() > consorsoffice_formats::MAX_MASTER_LAYOUT_ID_CHARS
+                    || raw
+                        .chars()
+                        .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+                    || raw.contains("..")
+                {
+                    return Err(invalid("슬라이드 마스터 레이아웃 ID가 올바르지 않습니다."));
+                }
+                Some(raw.to_string())
+            }
+        },
     })
 }
 
@@ -814,6 +843,9 @@ pub(crate) fn write_element_fx(
             c.left, c.top, c.right, c.bottom
         );
     }
+    if let Some(idx) = fx.placeholder_idx {
+        let _ = write!(out, ",\"placeholderIdx\":{idx}");
+    }
     if !fx.spans.is_empty() {
         out.push_str(",\"merges\":[");
         for (i, s) in fx.spans.iter().enumerate() {
@@ -869,6 +901,10 @@ pub(crate) fn write_slide_ext(
 ) {
     if ext.hidden {
         out.push_str(",\"hidden\":true");
+    }
+    if let Some(mid) = &ext.master_layout_id {
+        out.push_str(",\"masterLayoutId\":");
+        push_str(out, mid);
     }
     if let Some(dir) = ext.transition_dir {
         let _ = write!(out, ",\"transitionDir\":\"{}\"", dir.as_str());

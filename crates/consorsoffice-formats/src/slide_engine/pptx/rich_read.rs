@@ -175,7 +175,7 @@ fn read_slide_relations_and_comments(
     budget: &mut DecodeBudget,
 ) -> Result<SlideRelations, ConsorsOfficeError> {
     let (dir, _) = slide_path.rsplit_once('/').unwrap_or(("", slide_path));
-    let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(slide_path);
+    let rels_path = crate::ooxml_shared_parts::part_rels_path(slide_path);
     let (mut slide_rels, mut layout_path, mut notes) = (HashMap::new(), None, String::new());
     let mut legacy_comment_path: Option<String> = None;
     let mut modern_comment_paths: Vec<String> = Vec::new();
@@ -399,6 +399,10 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
         acc.bullets.extend(acc.loose);
         let hidden = matches!(extract_attr(s_xml, "<p:sld", "show"), Some("0" | "false"));
         let mut ext = finish_ext(std::mem::take(&mut acc.x), &mut acc.els, hidden)?;
+        ext.master_layout_id = rel
+            .layout_path
+            .as_ref()
+            .map(|_| layout.as_str().to_string());
         ext.comments = rel.comments;
         ext.transition_dir = tr.dir;
         ext.advance_after_ms = tr.advance_after_ms;

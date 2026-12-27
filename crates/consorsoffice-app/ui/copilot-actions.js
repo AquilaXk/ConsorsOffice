@@ -42,7 +42,7 @@
 
   function createCopilotActions(deps) {
     const {
-      document, sheetDataStore, sheetRowCounts, slideDeckState, getActiveModule,
+      document, invokeIpc, sheetDataStore, sheetRowCounts, slideDeckState, getActiveModule,
       getActiveSheetName, getActiveSlideIndex, getSheetController, getWorkspacePanels, getPdfEdit,
       activatePane, captureWorkspaceSnapshot, restoreWorkspaceSnapshot, commitDeferredUndoSnapshot, performWorkspaceUndo,
       getHistoryMutationEpoch, beginHistoryGroup, endHistoryGroup, noteActivity,
@@ -97,6 +97,7 @@
     }
     const realTurn = host.__CONSORSOFFICE_COPILOT_REAL_TURN__.createRealPerformance({
       ...deps, document, performer, docBlocksOf, blockText: preview.blockText, buildDocBlockElement, onPresenceCursor,
+      isInstantApply: deps.isInstantApply,
       isEmbedHwp: () => Boolean(extOps.getEmbedHwpHost()),
       hwpApi: { frame: extOps.getHwpFrame, paragraphRect: extOps.hwpParagraphRect, paragraphInfo: extOps.hwpParagraphInfo, previewText: extOps.previewHwpText },
       applyHwpOperations: (ops) => extOps.applyHwpOperations(ops),
@@ -512,7 +513,9 @@
       const editor = document.getElementById("doc-editor");
       if (!editor) throw new Error("문서 편집 영역을 찾을 수 없습니다.");
       if (kind === "doc.scrub_pii") {
-        if (docHtml?.scrubDocPiiInEditor) return docHtml.scrubDocPiiInEditor(editor, localScrubPii, locations);
+        if (docHtml?.scrubDocPiiInEditor) {
+          return docHtml.scrubDocPiiInEditor(editor, localScrubPii, locations, { invokeIpc });
+        }
         return false;
       }
 
@@ -540,6 +543,51 @@
           }
           existing[idx].textContent = cur.slice(0, at) + replace + cur.slice(at + search.length);
         }
+        locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        return true;
+      }
+      if (kind === "doc.suggest_redline") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("변경 제안 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const replacement = String(op?.replacement ?? "");
+        const prevTrack = editor.dataset?.eoTrackChanges;
+        if (editor.dataset) editor.dataset.eoTrackChanges = "true";
+        try {
+          if (docHtml?.replaceSpanWithTrackChanges) {
+            docHtml.replaceSpanWithTrackChanges(document, editor, existing[idx], targetSpan, replacement);
+          } else {
+            if (!targetSpan.trim()) throw new Error("검색 대상 문자열은 비어 있을 수 없습니다.");
+            const cur = String(existing[idx].textContent || "");
+            const at = cur.indexOf(targetSpan);
+            if (at < 0 || cur.indexOf(targetSpan, at + 1) >= 0) {
+              throw new Error("변경할 대상 구간을 문단에서 유일하게 찾을 수 없습니다.");
+            }
+            existing[idx].textContent = cur.slice(0, at) + replacement + cur.slice(at + targetSpan.length);
+          }
+        } finally {
+          if (editor.dataset) {
+            if (prevTrack === undefined) delete editor.dataset.eoTrackChanges;
+            else editor.dataset.eoTrackChanges = prevTrack;
+          }
+        }
+        locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        return true;
+      }
+      if (kind === "doc.add_comment") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("메모 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const commentText = String(op?.text ?? "");
+        const author = op?.author != null ? String(op.author) : undefined;
+        if (!docHtml?.addCommentOnSpan) {
+          throw new Error("문서 메모 편집기를 사용할 수 없어 doc.add_comment를 적용할 수 없습니다.");
+        }
+        docHtml.addCommentOnSpan(document, editor, existing[idx], targetSpan, commentText, author);
         locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
         return true;
       }
@@ -779,8 +827,8 @@
               else if (kind === "sheet.format") executeSheetFormat(op, sheetDataStore[sheetName], sheetName, derivedLocations);
               else if (kind === "sheet.chart") executeSheetChart(op, sheetName, derivedLocations);
               else sheetOps.executeExtendedSheetOp(kind, op, { sheetName, sheetDataStore, sheetRowCounts, locations: derivedLocations });
-            } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.scrub_pii" || kind === editMode.INSERT_BELOW_KIND) {
-              touchedDoc = executeDocOperation(kind, op, derivedLocations) || touchedDoc;
+            } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.scrub_pii" || kind === editMode.INSERT_BELOW_KIND) {
+              touchedDoc = (await executeDocOperation(kind, op, derivedLocations)) || touchedDoc;
             } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
               focusSlideIdx = executeSlideOperation(kind, op, derivedLocations);
             } else {
@@ -925,6 +973,14 @@
       }
       // 내장 HWP 편집기는 되돌리기를 편집기가 맡는다(`applyOperations`가 그 경로를 탄다): 작업공간 스냅숏이 필요 없다.
       const beforeSnap = mod === "HWP" && extOps.getEmbedHwpHost() ? undefined : captureWorkspaceSnapshot(false);
+      // instantApply 기본값(true) 또는 움직임 줄이기 상태에서는 가짜 포인터·타이핑 연출을 건너뛰고 즉시 반영한다.
+      const instant = options.instantApply !== undefined
+        ? Boolean(options.instantApply)
+        : Boolean(deps.isInstantApply?.());
+      if (instant) {
+        const applied = await applyOperations(mod, mode, operations, turnId, { beforeSnap });
+        return { ...applied, interrupted: false, instant: true };
+      }
       // 포인터가 실제 화면 요소를 조작하는 구간이 있으면 그 흐름이 맡는다. 움직임 줄이기가 켜져 있으면 조작도 연출도 없이 바로 적용한다.
       const segments = isReducedMotion() ? [] : realTurn.segment(mod, operations);
       if (segments.some((segment) => segment.real)) return realTurn.apply(mod, mode, operations, turnId, segments, beforeSnap);
@@ -947,6 +1003,7 @@
      * 인용이 없거나, 다른 연출이 돌고 있거나, 움직임 줄이기가 켜져 있으면 아무것도 하지 않는다.
      */
     async function pointAtPdfPages(locations) {
+      if (Boolean(deps.isInstantApply?.())) return;
       const steps = (Array.isArray(locations) ? locations : [])
         .filter((loc) => loc?.module === "PDF" && Number.isInteger(loc.page))
         .map((loc) => ({ op: "pdf.point", page: loc.page }));

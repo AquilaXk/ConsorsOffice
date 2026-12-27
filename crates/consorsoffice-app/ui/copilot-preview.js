@@ -81,6 +81,34 @@
         entries.push(change("replace", "문단 " + (index + 1), before, after, { module: "DOC", paragraphIndex: index }, { docIndex: index, op }));
         return;
       }
+      if (kind === "doc.suggest_redline") {
+        const index = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(index) || index < 0) return;
+        const blockEl = index < blocks.length ? blocks[index] : null;
+        const before = blockEl
+          ? (docHtml?.plainActiveTextOfBlock
+              ? docHtml.plainActiveTextOfBlock(blockEl)
+              : blockText(docHtml ? docHtml.serializeBlockForContext(blockEl) : (blockEl.textContent || "")))
+          : "";
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const replacement = String(op?.replacement ?? "");
+        const at = targetSpan ? before.indexOf(targetSpan) : -1;
+        const after = at >= 0 && before.indexOf(targetSpan, at + 1) < 0
+          ? before.slice(0, at) + replacement + before.slice(at + targetSpan.length)
+          : replacement;
+        const rationale = String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim();
+        const label = rationale ? `문단 ${index + 1} · 변경 제안` : `문단 ${index + 1}`;
+        entries.push(change("replace", label, before, after, { module: "DOC", paragraphIndex: index }, { docIndex: index, redline: true, op }));
+        return;
+      }
+      if (kind === "doc.add_comment") {
+        const index = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(index) || index < 0) return;
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const commentText = String(op?.text ?? "");
+        entries.push(change("format", `문단 ${index + 1} 메모`, targetSpan, commentText, { module: "DOC", paragraphIndex: index }, { docIndex: index, op }));
+        return;
+      }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
         for (const rep of op.replacements) {
           const index = Number(rep?.index);
@@ -200,6 +228,12 @@
           const kind = String(op?.op || op?.type || op?.kind || "");
           if (kind === "doc.replace_span" && Number.isInteger(Number(op?.index))) {
             touched.add(Number(op.index));
+          }
+          if (
+            (kind === "doc.suggest_redline" || kind === "doc.add_comment")
+            && Number.isInteger(Number(op?.paragraphIndex ?? op?.index))
+          ) {
+            touched.add(Number(op?.paragraphIndex ?? op?.index));
           }
           for (const rep of Array.isArray(op?.replacements) ? op.replacements : []) touched.add(Number(rep?.index));
           if (kind === "doc.replace_paragraphs" && !Array.isArray(op.replacements)) {

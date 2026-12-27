@@ -319,6 +319,8 @@ pub(crate) fn parse_structured_content(
             theme: convert_structured_design::parse_doc_theme(entries)?.map(Box::new),
             protection: convert_structured_design::parse_doc_protection(entries)?.map(Box::new),
             language: word_meta.language,
+            source_hwpx_package: None,
+            source_docx_package: None,
         };
         check_document_images(&doc)?;
         convert_structured_blocks::check_document_style_refs(&doc)?;

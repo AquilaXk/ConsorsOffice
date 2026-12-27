@@ -641,7 +641,7 @@ pub enum RichBlock {
 }
 
 /// Ordered, formatted document.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct RichDocument {
     pub title: String,
     pub blocks: Vec<RichBlock>,
@@ -669,7 +669,33 @@ pub struct RichDocument {
     pub protection: Option<Box<crate::rich_doc_design::RichDocumentProtection>>,
     /// Proofing language (`w:lang` of the DOCX document defaults, PD-631); `None` is the Korean default.
     pub language: Option<crate::RichDocumentLanguage>,
+    /// Preserved original HWPX package parts and untouched body blocks for lossless HWPX re-save.
+    pub source_hwpx_package: Option<Box<crate::hwpx_patcher::HwpxPreservedPackage>>,
+    /// Preserved raw auxiliary ZIP parts from the source DOCX package for surgical byte-preserving
+    /// saves (Phase 1). Skipped in semantic equality (`PartialEq`/`Eq`).
+    pub source_docx_package: Option<Box<crate::docx_patcher::DocxPreservedPackage>>,
 }
+
+impl PartialEq for RichDocument {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
+            && self.blocks == other.blocks
+            && self.official_agency == other.official_agency
+            && self.page_frame == other.page_frame
+            && self.notes == other.notes
+            && self.comments == other.comments
+            && self.track_changes == other.track_changes
+            && self.defaults == other.defaults
+            && self.properties == other.properties
+            && self.styles == other.styles
+            && self.bibliography == other.bibliography
+            && self.theme == other.theme
+            && self.protection == other.protection
+            && self.language == other.language
+    }
+}
+
+impl Eq for RichDocument {}
 
 /// The headings of the header and footer appendix, and the prefixes it puts before first-page and even-page text.
 const COPY_HEADINGS: [&str; 4] = ["머리글", "바닥글", "머리말", "꼬리말"];

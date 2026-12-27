@@ -473,60 +473,6 @@ pub(crate) fn extract_tags_or_self_closing_with_attrs<'a>(
     extract_tags_or_self_closing_with_attrs_limit(xml, tag, usize::MAX)
 }
 
-#[cfg(test)]
-pub(crate) fn extract_ods_cells_from_row(row_xml: &str) -> Vec<(bool, &str, &str)> {
-    const CELL_TAG: &[u8] = b"table:table-cell";
-    const COVERED_TAG: &[u8] = b"table:covered-table-cell";
-    let bytes = row_xml.as_bytes();
-    let mut out = Vec::new();
-    let mut cursor = 0usize;
-    let mut next_cell = find_valid_open_tag(bytes, 0, CELL_TAG);
-    let mut next_covered = find_valid_open_tag(bytes, 0, COVERED_TAG);
-
-    while cursor < bytes.len() {
-        if next_cell.is_some_and(|(p, _)| p < cursor) {
-            next_cell = find_valid_open_tag(bytes, cursor, CELL_TAG);
-        }
-        if next_covered.is_some_and(|(p, _)| p < cursor) {
-            next_covered = find_valid_open_tag(bytes, cursor, COVERED_TAG);
-        }
-        let (is_covered, open_pos, gt_pos, tag_bytes) = match (next_cell, next_covered) {
-            (Some((p1, g1)), Some((p2, g2))) => {
-                if p1 <= p2 {
-                    (false, p1, g1, CELL_TAG)
-                } else {
-                    (true, p2, g2, COVERED_TAG)
-                }
-            }
-            (Some((p1, g1)), None) => (false, p1, g1, CELL_TAG),
-            (None, Some((p2, g2))) => (true, p2, g2, COVERED_TAG),
-            (None, None) => break,
-        };
-        let after_tag = open_pos + 1 + tag_bytes.len();
-        if is_self_closing_open_tag(bytes, after_tag, gt_pos) {
-            let mut attr_end = gt_pos;
-            while attr_end > after_tag && is_xml_ws(bytes[attr_end - 1]) {
-                attr_end -= 1;
-            }
-            if attr_end > after_tag && bytes[attr_end - 1] == b'/' {
-                attr_end -= 1;
-            }
-            out.push((is_covered, &row_xml[after_tag..attr_end], ""));
-            cursor = gt_pos + 1;
-            continue;
-        }
-        let attrs = &row_xml[after_tag..gt_pos];
-        let body_start = gt_pos + 1;
-        let Some((body_end, next_cursor)) = find_matching_close_tag(bytes, body_start, tag_bytes)
-        else {
-            break;
-        };
-        out.push((is_covered, attrs, &row_xml[body_start..body_end]));
-        cursor = next_cursor;
-    }
-    out
-}
-
 pub(crate) fn replace_tag_blocks(xml: &str, tag: &str, replacement: &str) -> String {
     let bytes = xml.as_bytes();
     let tag_bytes = tag.as_bytes();
@@ -677,8 +623,6 @@ pub(crate) fn extract_odf_inline_text(xml_fragment: &str) -> String {
     let mut b = crate::decode_budget::DecodeBudget::new();
     extract_odf_inline_text_with_budget(xml_fragment, &mut b).unwrap_or_default()
 }
-
-pub(crate) use crate::open_formula_syntax::{scan_single_a1_coord, to_open_formula_syntax_impl};
 
 #[cfg(test)]
 mod tests {

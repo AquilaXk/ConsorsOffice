@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
+use consorsoffice_formats::sheet_engine::AxisEdit;
 use consorsoffice_formats::{
     format_rgb_hex, parse_rgb_hex, validate_sheet_omml, ConsorsOfficeError, SheetFloatingShape,
     SheetGrid, SheetObjectArrange, SheetObjectGroup, SheetObjectTransform, SheetShapeGradient,
@@ -12,7 +13,6 @@ use consorsoffice_formats::{
     MAX_SHAPE_ID_BYTES, MAX_SHAPE_NAME_BYTES, MAX_SHAPE_OMML_BYTES, MAX_SHAPE_STROKE_CENTIPT,
     MAX_SHAPE_TEXT_BYTES, MAX_SHEET_SHAPES_PER_SHEET, MIN_SHAPE_FONT_PT,
 };
-use consorsoffice_sheet::AxisEdit;
 
 use crate::sheet_media_notes_json::{parse_image_anchor, shift_floating_anchor, write_anchor_json};
 use crate::ConsorsOfficeIpcRouter;

@@ -51,20 +51,31 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "./recent-documents-dialog.js",
     ),
     (include_str!("../ui/index.html"), "./update-notice.js"),
+    (include_str!("../ui/index.html"), "./core-registry.js"),
+    (include_str!("../ui/core-registry.js"), "__CONSORSOFFICE__"),
     (include_str!("../ui/index.html"), "./icons.js"),
     (include_str!("../ui/index.html"), "./window-bridge.js"),
     (include_str!("../ui/index.html"), "./workspace-recovery.js"),
     (
         include_str!("../ui/index.html"),
-        "./doc-paragraph-dialog.js",
+        "./chunks/doc-core.bundle.js",
+    ),
+    (include_str!("../ui/index.html"), "./chunks/slide.bundle.js"),
+    (
+        include_str!("../ui/index.html"),
+        "./chunks/sheet-workbench.bundle.js",
+    ),
+    (
+        include_str!("../ui/base-board-host.js"),
+        "./chunks/base-board.bundle.js",
+    ),
+    (
+        include_str!("../ui/chunks/base-board.bundle.js"),
+        "__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__",
     ),
     (include_str!("../ui/index.html"), "./ipc-transport.js"),
     (include_str!("../ui/index.html"), "./menu-keyboard.js"),
     (include_str!("../ui/index.html"), "./menu-kinds.js"),
-    (
-        include_str!("../ui/pii-local-scan.js"),
-        "__CONSORSOFFICE_LOCAL_SCRUB_PII__",
-    ),
     (
         include_str!("../ui/sheet-utils.js"),
         "__CONSORSOFFICE_SHEET_UTILS__",
@@ -355,7 +366,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         include_str!("../ui/slide-master-views.js"),
         "__CONSORSOFFICE_CREATE_SLIDE_MASTER_VIEWS__",
     ),
-    (include_str!("../ui/index.html"), "./slide-master-views.js"),
+    (
+        include_str!("../ui/chunks/slide.bundle.js"),
+        "__CONSORSOFFICE_CREATE_SLIDE_MASTER_VIEWS__",
+    ),
     (
         include_str!("../ui/pages-object-tabs.js"),
         "__CONSORSOFFICE_CREATE_PAGES_OBJECT_TABS__",
@@ -408,7 +422,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         include_str!("../ui/slide-compare-merge.js"),
         "__CONSORSOFFICE_SLIDE_COMPARE_MERGE__",
     ),
-    (include_str!("../ui/index.html"), "./slide-compare-merge.js"),
+    (
+        include_str!("../ui/chunks/slide.bundle.js"),
+        "__CONSORSOFFICE_SLIDE_COMPARE_MERGE__",
+    ),
     (
         include_str!("../ui/native-menu-slide.js"),
         "__CONSORSOFFICE_NATIVE_MENU_SLIDE__",
@@ -423,15 +440,28 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         include_str!("../ui/copilot-prefs.js"),
         "__CONSORSOFFICE_COPILOT_PREFS__",
     ),
-    (include_str!("../ui/index.html"), "./copilot-prefs.js"),
+    (
+        include_str!("../ui/index.html"),
+        "./chunks/copilot.bundle.js",
+    ),
+    (
+        include_str!("../ui/chunks/copilot.bundle.js"),
+        "__CONSORSOFFICE_COPILOT_PREFS__",
+    ),
     (
         include_str!("../ui/copilot-keychain-ui.js"),
         "__CONSORSOFFICE_COPILOT_KEYCHAIN_UI__",
     ),
-    (include_str!("../ui/index.html"), "./copilot-keychain-ui.js"),
+    (
+        include_str!("../ui/chunks/copilot.bundle.js"),
+        "__CONSORSOFFICE_COPILOT_KEYCHAIN_UI__",
+    ),
     (
         include_str!("../ui/copilot-threads.js"),
         "__CONSORSOFFICE_COPILOT_THREADS__",
     ),
-    (include_str!("../ui/index.html"), "./copilot-threads.js"),
+    (
+        include_str!("../ui/chunks/copilot.bundle.js"),
+        "__CONSORSOFFICE_COPILOT_THREADS__",
+    ),
 ];

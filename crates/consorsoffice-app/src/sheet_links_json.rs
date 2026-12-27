@@ -9,12 +9,12 @@
 //! answer's `{sheet: [[old, new], ...]}` for the targets the edit changed.
 
 use consorsoffice_formats::json_out::{push_json, Items, OrderedObject};
+use consorsoffice_formats::sheet_engine::{
+    follow_sheet_change_links, shift_link_targets, AxisEdit, PackedCellCoordinate, SheetChange,
+};
 use consorsoffice_formats::{
     link_target, CellBox, CellLink, ConsorsOfficeError, SheetLinks, StrictJsonValue,
     MAX_LINKS_PER_SHEET, MAX_LINK_TIP_CHARS,
-};
-use consorsoffice_sheet::{
-    follow_sheet_change_links, shift_link_targets, AxisEdit, PackedCellCoordinate, SheetChange,
 };
 use serde::Serialize;
 
@@ -258,8 +258,8 @@ mod tests {
         .unwrap();
         let entries = request.as_object().unwrap();
         let edit = AxisEdit::new(
-            consorsoffice_sheet::Axis::Row,
-            consorsoffice_sheet::EditKind::Insert,
+            consorsoffice_formats::sheet_engine::Axis::Row,
+            consorsoffice_formats::sheet_engine::EditKind::Insert,
             0,
             1,
         )

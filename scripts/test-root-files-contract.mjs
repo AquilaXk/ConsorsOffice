@@ -363,10 +363,11 @@ test("root files are non-empty UTF-8 text with LF endings and no corruption mark
 test("root Cargo.lock header, package blocks, checksums, dependencies and workspace versions are valid", () => {
   const { version, memberNames } = workspaceMetadata();
   assert.ok(version && SEMVER_RE.test(version), "Cargo.toml declares [workspace.package] version");
-  assert.ok(memberNames.length >= 5, "workspace members resolve to package names");
+  assert.ok(memberNames.length >= 3, "workspace members resolve to package names");
   const lock = read("Cargo.lock");
   assert.deepEqual(auditCargoLock(lock, { workspaceVersion: version, memberNames }), []);
-  assert.match(lock, /^name = "rhwp"$/m, "the pinned rhwp package is present in the root lock file");
+  assert.doesNotMatch(lock, /^name = "rhwp"$/m, "root Cargo.lock must not depend on rhwp after PD-956");
+  assert.match(lock, /^name = "hwp2x"$/m, "the pinned hwp2x package is present in the root lock file");
 });
 
 test("root Markdown documents have balanced fences, valid tables and document-specific structure", () => {

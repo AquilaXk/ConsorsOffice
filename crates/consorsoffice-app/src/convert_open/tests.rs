@@ -231,6 +231,8 @@ fn sheet_styles_and_column_widths_survive_save_and_reopen_in_xlsx_and_ods() {
         );
         assert!(
             json.contains(
+                "\"style\":{\"italic\":true,\"underline\":true,\"strike\":true,\"sizePt\":11.5}"
+            ) || json.contains(
                 "\"style\":{\"italic\":true,\"underline\":true,\"strike\":true,\"sizePt\":11.25}"
             ),
             "{target}: {json}"

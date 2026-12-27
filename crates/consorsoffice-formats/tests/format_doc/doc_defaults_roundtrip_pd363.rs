@@ -124,20 +124,39 @@ fn an_opened_docx_keeps_its_defaults_when_saved() {
         (22, None, 0, 0, 240, 720)
     );
 
+    // Phase 1: with preserved source package, original word/styles.xml and word/theme/theme1.xml
+    // survive byte-for-byte and re-open with identical resolved defaults.
     let saved = unpack(&encode(&opened, DocumentFormat::Docx));
     let styles = part(&saved, "word/styles.xml");
-    assert!(
-        styles
-            .contains("<w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"맑은 고딕\""),
-        "{styles}"
+    assert_eq!(
+        styles, WORD_STYLES,
+        "source styles.xml must be preserved byte-for-byte"
     );
-    assert!(styles.contains("<w:sz w:val=\"22\"/>"), "{styles}");
-    assert!(
-        styles.contains("<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>"),
-        "{styles}"
-    );
-    assert!(!styles.contains("<w:jc w:val=\"both\"/>"), "{styles}");
+    assert_eq!(part(&saved, "word/theme/theme1.xml"), WORD_THEME);
     assert!(part(&saved, "word/settings.xml").contains("<w:defaultTabStop w:val=\"720\"/>"));
+
+    // Fallback without preserved source package still materializes resolved defaults explicitly.
+    let mut detached = opened.clone();
+    detached.source_docx_package = None;
+    let saved_detached = unpack(&encode(&detached, DocumentFormat::Docx));
+    let styles_detached = part(&saved_detached, "word/styles.xml");
+    assert!(
+        styles_detached
+            .contains("<w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"맑은 고딕\""),
+        "{styles_detached}"
+    );
+    assert!(
+        styles_detached.contains("<w:sz w:val=\"22\"/>"),
+        "{styles_detached}"
+    );
+    assert!(
+        styles_detached.contains("<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>"),
+        "{styles_detached}"
+    );
+    assert!(
+        !styles_detached.contains("<w:jc w:val=\"both\"/>"),
+        "{styles_detached}"
+    );
 
     // saving again changes nothing
     let reopened = decode(&encode(&opened, DocumentFormat::Docx), "saved.docx");
@@ -163,11 +182,27 @@ fn a_docx_that_justifies_and_spaces_its_paragraphs_keeps_that() {
         opened.defaults.as_ref().map(|d| d.alignment),
         Some(Some(RichAlignment::Center))
     );
-    let saved = unpack(&encode(&opened, DocumentFormat::Docx));
+    let saved_bytes = encode(&opened, DocumentFormat::Docx);
+    let saved = unpack(&saved_bytes);
     let out = part(&saved, "word/styles.xml");
+    // Preserved source styles.xml keeps original pPrDefault + Normal override verbatim.
+    assert_eq!(out, styles);
+    let reopened = decode(&saved_bytes, "saved.docx");
+    assert_eq!(
+        reopened.defaults.as_ref().map(|d| d.alignment),
+        Some(Some(RichAlignment::Center))
+    );
+
+    // Without preserved package, regenerated styles.xml folds Normal alignment into pPrDefault.
+    let mut detached = opened.clone();
+    detached.source_docx_package = None;
+    let out_detached = part(
+        &unpack(&encode(&detached, DocumentFormat::Docx)),
+        "word/styles.xml",
+    );
     assert!(
-        out.contains("<w:spacing w:before=\"120\" w:after=\"200\" w:line=\"276\" w:lineRule=\"auto\"/><w:jc w:val=\"center\"/>"),
-        "{out}"
+        out_detached.contains("<w:spacing w:before=\"120\" w:after=\"200\" w:line=\"276\" w:lineRule=\"auto\"/><w:jc w:val=\"center\"/>"),
+        "{out_detached}"
     );
 }
 

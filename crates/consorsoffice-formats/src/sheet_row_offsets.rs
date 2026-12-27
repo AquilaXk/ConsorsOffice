@@ -16,8 +16,8 @@ use std::collections::BTreeMap;
 
 use crate::sheet_styling::sheet_chart::{col_left_px, px_to_col_and_emu};
 use crate::sheet_styling::sheet_default_col_width::DEFAULT_COL_PX;
+use crate::sheet_styling::sheet_layout_runs::{normalize_runs, run_contains};
 use crate::sheet_styling::sheet_row_height::GRID_ROW_PX;
-use crate::sheet_styling::xlsx_layout::{normalize_runs, run_contains};
 use crate::{OoxmlCodec, SheetStyling};
 
 /// A run of rows `first..=last` that all have `px` height, which is not the base height, and the height the bands

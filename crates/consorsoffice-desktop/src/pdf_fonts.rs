@@ -276,7 +276,8 @@ pub(crate) mod tests {
 
     /// The bundled face, when the rhwp checkout that holds it is present. The CI jobs that build the
     /// desktop shell check it out (`tauri.conf.json` ships it as `pdf-fonts/`), so there a missing
-    /// file fails the test; elsewhere (`CI` unset) the tests that need it are skipped.
+    /// file fails the test; elsewhere (`CI` unset) the tests that need it fall back to the bundled
+    /// woff2 face or skip.
     pub(crate) fn bundled_font_dir() -> Option<PathBuf> {
         let dir =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/rhwp/ttfs/opensource");
@@ -287,6 +288,18 @@ pub(crate) mod tests {
             dir.display()
         );
         found.then_some(dir)
+    }
+
+    pub(crate) fn bundled_font_bytes() -> Option<Vec<u8>> {
+        if let Some(dir) = bundled_font_dir() {
+            if let Ok(ttf) = std::fs::read(dir.join("NotoSansKR-Regular.ttf")) {
+                return Some(ttf);
+            }
+        }
+        let woff2_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/fonts/NotoSansKR-Regular.woff2");
+        let woff2 = std::fs::read(&woff2_path).ok()?;
+        crate::pdf_font_face::decode_woff2(&woff2).ok()
     }
 
     #[test]
@@ -311,7 +324,11 @@ pub(crate) mod tests {
     /// A database with only the bundled face: what a machine without Korean fonts has.
     pub(crate) fn bundled_only_db() -> Option<Database> {
         let mut db = Database::new();
-        db.load_fonts_dir(bundled_font_dir()?);
+        if let Some(dir) = bundled_font_dir() {
+            db.load_fonts_dir(dir);
+        } else {
+            db.load_font_data(bundled_font_bytes()?);
+        }
         set_generic_families(&mut db);
         Some(db)
     }
@@ -348,7 +365,11 @@ pub(crate) mod tests {
         };
         // A second, unrelated face first in the database would not cover Hangul; the index must skip
         // it exactly as the stock selector does. Loading the same file twice gives two faces.
-        db.load_fonts_dir(bundled_font_dir().expect("dir"));
+        if let Some(dir) = bundled_font_dir() {
+            db.load_fonts_dir(dir);
+        } else {
+            db.load_font_data(bundled_font_bytes().expect("bundled font"));
+        }
         let used = [db.faces().next().expect("face").id];
         let stock = usvg::FontResolver::default_fallback_selector();
         let mut db = Arc::new(db);
@@ -378,10 +399,10 @@ pub(crate) mod tests {
     fn the_character_bound_is_enforced_for_hostile_text() {
         let mut index = FallbackIndex::new(8, usize::MAX);
         let mut db = Database::new();
-        let Some(dir) = bundled_font_dir() else {
+        let Some(ttf) = bundled_font_bytes() else {
             return;
         };
-        db.load_fonts_dir(dir);
+        db.load_font_data(ttf);
         let used = [db.faces().next().expect("face").id];
         for code in 0xAC00..0xAC00 + 64 {
             let c = char::from_u32(code).expect("hangul");

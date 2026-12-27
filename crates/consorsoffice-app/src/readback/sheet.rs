@@ -3,15 +3,15 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
+use consorsoffice_formats::sheet_engine::{
+    compile_for_page, general_display, validate_input, Budget, CompiledNumFmt, EvaluatedCellValue,
+    FormulaError, MemoTable, PackedCellCoordinate, RecalcError, RecalcOutcome, RecalcSession,
+    SpillArea, Verdict, WorkbookEngine,
+};
 use consorsoffice_formats::{
     effective_image_two_cell, resolve_code, run_total, CellBox, CellValueKind, ConsorsOfficeError,
     OdsUnpacked, SheetGrid, SheetState, SheetStyling, MAX_WORKBOOK_NOTES,
     MAX_WORKBOOK_SHEET_IMAGES, MAX_WORKBOOK_SHEET_IMAGE_BYTES,
-};
-use consorsoffice_sheet::{
-    compile_for_page, general_display, validate_input, Budget, CompiledNumFmt, EvaluatedCellValue,
-    FormulaError, MemoTable, PackedCellCoordinate, RecalcError, RecalcOutcome, RecalcSession,
-    SpillArea, Verdict, WorkbookEngine,
 };
 
 use crate::convert_open::push_rejected_object_warnings;
@@ -187,8 +187,9 @@ pub(super) fn write_workbook_readback(
     stylings: &[(String, SheetStyling)],
     query: &ReadbackQuery,
 ) -> Result<(), ConsorsOfficeError> {
-    let _date_system =
-        consorsoffice_sheet::enter_date_system(stylings.first().is_some_and(|(_, st)| st.date1904));
+    let _date_system = consorsoffice_formats::sheet_engine::enter_date_system(
+        stylings.first().is_some_and(|(_, st)| st.date1904),
+    );
     let _calc_options = crate::sheet_calc_options_json::enter_from_named_stylings(stylings);
     let (mut wb_images, mut wb_image_bytes, mut wb_notes) = (0usize, 0usize, 0usize);
     for (_, st) in stylings {
@@ -270,7 +271,10 @@ pub(super) fn write_workbook_readback(
     write_session_readback(out, &mut session, &outcome, stylings, query)
 }
 
-fn is_formula_cell(engine: &consorsoffice_sheet::SheetEngine, coord: PackedCellCoordinate) -> bool {
+fn is_formula_cell(
+    engine: &consorsoffice_formats::sheet_engine::SheetEngine,
+    coord: PackedCellCoordinate,
+) -> bool {
     engine.explicit_cell_kind(coord) != Some(CellValueKind::Text)
         && engine
             .raw_cells()
@@ -397,7 +401,7 @@ fn summarize_spill_areas(spills: &[SpillArea]) -> (usize, HashMap<String, usize>
 }
 
 fn collect_sheet_usage_and_errors(
-    engine: &consorsoffice_sheet::SheetEngine,
+    engine: &consorsoffice_formats::sheet_engine::SheetEngine,
     values: &HashMap<PackedCellCoordinate, EvaluatedCellValue>,
     spills: &[SpillArea],
     sheet_name: &str,
@@ -566,7 +570,7 @@ fn write_sheet_readback_entry(
         formula_count,
         used,
         st,
-        &engine_tables,
+        engine_tables,
         spills_per_sheet.get(sheet_name).copied().unwrap_or(0),
         &hist,
     );
@@ -927,7 +931,7 @@ fn write_sheet_summary(
 fn write_range_readback(
     out: &mut String,
     sheet_name: &str,
-    engine: &consorsoffice_sheet::SheetEngine,
+    engine: &consorsoffice_formats::sheet_engine::SheetEngine,
     st: Option<&SheetStyling>,
     target_box: Option<CellBox>,
     values: &HashMap<PackedCellCoordinate, EvaluatedCellValue>,

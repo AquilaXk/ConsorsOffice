@@ -1,4 +1,4 @@
-//! Per-cell style struct [`CellStyle`] and its compact word-packed lookup key [`StyleKey`].
+//! Per-cell style struct [`CellStyle`].
 
 use super::sheet_look::{BorderEdge, CellBorders, HAlign, VAlign};
 
@@ -43,19 +43,14 @@ const SIZE_SHIFT: u32 = 40;
 const SIZE_MASK: u64 = 0xFFFF;
 const ROT_SHIFT: u32 = 56;
 const ROT_MASK: u64 = 0xFF;
-/// A colour word of [`StyleKey::colors`]: the colour is set (bit 24) and its RGB (bits 0..=23). The
-/// fill takes bits 0..=24 and the font colour bits 25..=49, so each compares as one masked word; the id of the cell style the cell
-/// is made from (PD-404) takes the 14 bits above, so a key keeps its two words.
 const COLOR_SET: u64 = 1 << 24;
 const COLOR_WORD_MASK: u64 = (1 << 25) - 1;
 const FONT_COLOR_SHIFT: u32 = 25;
 const NAMED_SHIFT: u32 = 50;
 const NAMED_MASK: u64 = 0x3FFF;
-/// Low 27 bits hold `BorderEdge` (RGB + 3-bit line kind); bits 28..=31 of `borders[0]` pack `indent` (`0..=15`) so `StyleKey` stays 32 bytes.
 const BORDER_EDGE_MASK: u32 = 0x07FF_FFFF;
 const INDENT_SHIFT: u32 = 28;
 const INDENT_MASK: u32 = 0x0F;
-
 const NO_BORDERS: [u32; 4] = [0; 4];
 
 #[inline]
@@ -116,10 +111,6 @@ pub struct CellStyle {
     pub cell_style: u16,
 }
 
-/// Style identity for $O(1)$ word comparison and hashing: one packed 64-bit word
-/// (`size_centipt << 40 | locked << 27 | hidden << 26 | unlocked << 25 | wrap << 24 | num_fmt << 8 | v_align << 6 | h_align << 4 | flags`, the
-/// size compared in hundredths of a point), one word holding the fill, font colour and named style id,
-/// and four border words with the 4-bit indent level (`0..=15`) packed into the unused high nibble of `borders[0]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) struct StyleKey {
     bits: u64,
@@ -228,7 +219,6 @@ impl StyleKey {
         ((self.bits >> NUM_FMT_SHIFT) & 0xFFFF) as u16
     }
 
-    /// The key with the number format id replaced (workbook-wide ids differ from a sheet's).
     #[inline]
     pub(crate) const fn with_num_fmt(self, id: u16) -> Self {
         Self {
@@ -242,7 +232,6 @@ impl StyleKey {
         ((self.bits >> FONT_SHIFT) & FONT_MASK) as u16
     }
 
-    /// The key with the font family id replaced (workbook-wide ids differ from a sheet's).
     #[inline]
     pub(crate) const fn with_font(self, id: u16) -> Self {
         Self {
@@ -298,7 +287,6 @@ impl StyleKey {
         ((self.borders[0] >> INDENT_SHIFT) & INDENT_MASK) as u8
     }
 
-    /// The cell style the cell is made from (`0` none).
     #[inline]
     pub(crate) const fn cell_style(self) -> u16 {
         ((self.colors >> NAMED_SHIFT) & NAMED_MASK) as u16

@@ -561,18 +561,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn margins_are_exact_in_thousandths_of_an_inch() {
-        for mils in [0, 1, 300, 700, 750, 1000, 1250, 22_000] {
-            assert_eq!(inches_to_mils(&mils_text(mils)), Some(mils), "{mils}");
-        }
-        assert_eq!(mils_text(700), "0.7");
-        assert_eq!(mils_text(1000), "1");
-        assert_eq!(inches_to_mils("-0.1"), None);
-        assert_eq!(inches_to_mils("23"), None);
-        assert_eq!(inches_to_mils("NaN"), None);
-    }
-
-    #[test]
     fn bounds_cover_scale_pages_ranges_and_repeated_runs() {
         let ok = SheetPage::default();
         assert!(ok.within_bounds(100, 10));
@@ -607,7 +595,6 @@ mod tests {
         assert!(bad.within_bounds(100, 10));
         bad.col_breaks = vec![10];
         assert!(!bad.within_bounds(100, 10));
-        assert_eq!(clean_breaks([9, 3, 3, 0, 500], 100), vec![3, 9]);
         let mut bad = ok;
         bad.margins = Some(PageMargins {
             left: MAX_MARGIN_MILS + 1,

@@ -17,6 +17,7 @@ mod slide_canvas_pd257;
 mod slide_comments_pd449;
 mod slide_ext_pd394;
 mod slide_format_pd443;
+mod slide_integrity_lint;
 mod slide_korean_defaults_pd310;
 mod slide_layouts_pd449;
 mod slide_media_pd404;

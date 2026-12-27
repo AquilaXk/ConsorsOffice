@@ -213,7 +213,9 @@ pub(crate) fn scan_fx(
                         if parent != "nvPicPr" {
                             if let Some(d) = attr(attrs, "descr") {
                                 let t = d.trim();
-                                if !t.is_empty() && !t.starts_with("eo-role:") {
+                                let t = t.strip_prefix("eo-ph-shape:").unwrap_or(t);
+                                if !t.is_empty() && t != "eo-ph-shape" && !t.starts_with("eo-role:")
+                                {
                                     let clean: String =
                                         t.chars().filter(|c| !c.is_control()).collect();
                                     let alt = crate::text_limits::truncate_utf8(
@@ -226,6 +228,11 @@ pub(crate) fn scan_fx(
                                 }
                             }
                         }
+                    }
+                    // Placeholder binding (`<p:ph idx="..."/>`) inside `<p:nvPr>`.
+                    ("ph", "nvPr") if out.fx.placeholder_idx.is_none() => {
+                        out.fx.placeholder_idx = num::<u32>(attrs, "idx")
+                            .filter(|&v| v <= crate::rich_slide_ext::MAX_PLACEHOLDER_IDX);
                     }
                     // The jump of a click or of the pointer coming over the shape (only the listed jumps, `pptx_action.rs`).
                     ("hlinkClick", "cNvPr") if out.fx.action.click.is_none() => {

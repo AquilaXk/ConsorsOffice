@@ -500,6 +500,7 @@ pub(super) fn dispatch_shape_subtree(
         let mut fx = scan.fx;
         let hidden = fx.hidden;
         let alt = fx.alt.take();
+        let placeholder_idx = fx.placeholder_idx;
         if matches!(kind, FxKind::Overlay | FxKind::Shape) {
             fx.text_fx = scan_text_fx(fx_events, ctx.palette, ctx.clr_map);
             fx.fill_ext = scan_sp_fill_ext(fx_events, ctx, &mut acc.total_img_b)?;
@@ -569,9 +570,10 @@ pub(super) fn dispatch_shape_subtree(
                 }
             }
         }
-        // The `hidden` and `alt` fields of the object apply across every kind (tables and charts keep no other effect).
+        // The `hidden`, `alt`, and `placeholder_idx` fields of the object apply across every kind.
         fx.hidden = hidden;
         fx.alt = alt;
+        fx.placeholder_idx = placeholder_idx;
         if !fx.is_default() {
             acc.x.fx.push((idx, fx));
         }

@@ -1,7 +1,4 @@
 pub mod base64_codec;
-mod biff8_formula;
-pub mod biff8_xls_codec;
-mod biff8_xls_reader;
 mod bytes_hash;
 mod cell_numbers;
 mod cell_type;
@@ -16,6 +13,7 @@ pub mod doc_engine;
 pub mod doc_invariants;
 mod doc_save_loss;
 pub mod docx_lossless;
+pub mod docx_patcher;
 pub mod embedded_thumbnail;
 pub mod encrypted_container;
 mod error;
@@ -23,12 +21,8 @@ mod fast_map;
 mod hex_codec;
 pub mod ingest_gate;
 pub use error::ConsorsOfficeError;
-pub mod hwp5_codec;
-pub mod hwp_eqedit;
-mod hwp_eqedit_tokens;
-pub mod hwpx_codec;
-mod hwpx_parts;
-mod hwpx_unpack;
+pub mod hwp_engine;
+pub mod hwpx_patcher;
 mod iso_serial;
 pub mod json_out;
 pub mod layout_lint;
@@ -45,7 +39,6 @@ pub use text_pdf_codecs::pdf_crypto::{
     decrypt_pdf, encrypt_pdf_aes256, is_pdf_encrypted, verify_encrypted_pdf_structure,
 };
 mod ooxml_shared_parts;
-mod open_formula_syntax;
 mod output_compatibility;
 pub mod pages_engine;
 mod pdf_chart;
@@ -63,7 +56,6 @@ mod pdf_writer;
 pub mod rich_bibliography;
 mod rich_char_adv;
 mod rich_char_fx;
-mod rich_char_fx_hwpx;
 mod rich_char_open_type;
 mod rich_char_spacing;
 mod rich_defaults;
@@ -87,7 +79,6 @@ mod rich_page_frame;
 pub mod rich_page_look;
 mod rich_page_setup;
 mod rich_plain_pdf;
-mod rich_read_hwpx;
 mod rich_read_text;
 pub mod rich_readers;
 pub mod rich_slide;
@@ -107,6 +98,7 @@ pub mod rich_word_features;
 mod rich_xml;
 pub mod rtf_xml_helpers;
 mod sha_digest;
+pub mod sheet_engine;
 mod sheet_styling;
 pub mod slide_engine;
 pub mod strict_json;
@@ -116,12 +108,6 @@ mod text_decode;
 mod text_limits;
 pub mod text_pdf_codecs;
 pub mod utf16_swar;
-mod xls_boundsheet;
-mod xls_builtin_styles;
-mod xls_layout;
-mod xls_sheet_names;
-mod xls_sst_cursor;
-mod xls_styles;
 mod xml_decl_scan;
 mod xml_stream;
 pub mod zip_codec;
@@ -141,12 +127,22 @@ pub use embedded_thumbnail::{
     check_thumbnail_png, embed_thumbnail, is_password_protected, read_thumbnail,
     supports_thumbnail, MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_PNG_BYTES, MAX_THUMBNAIL_SIDE_PX,
 };
-pub use hwp_eqedit::*;
-pub use layout_lint::{
-    lint_document, lint_legacy_slides, lint_slide_deck, LayoutIssue, LayoutIssueKind,
-    LayoutLintReport, MAX_LINT_ISSUES,
+pub use hwp_engine::{
+    convert_eqedit_to_latex, decode_hwp5_eqedit_script, decode_hwp5_para_text_bytes,
+    hwp5_symbol_to_plane15, plane15_to_hwp5_symbol, DocumentCodecPayload, Hwp5Codec,
+    Hwp5DocumentPayload, Hwp5ParagraphRecord, Hwp5TableGrid, HwpxCodec, HwpxPayload,
+    HWP5_PUA_BMP_SYMBOLS, HWPTAG_EQEDIT, HWPX_TEMPLATE_META_MARKER, MAX_EQEDIT_DEPTH,
 };
-pub use legacy_ole2_codec::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
+pub use layout_lint::{
+    lint_document, lint_legacy_slides, lint_slide_deck, lint_slide_deck_with_config, LayoutIssue,
+    LayoutIssueKind, LayoutLintReport, SlideLintConfig, DEFAULT_SLIDE_MAX_BULLETS,
+    DEFAULT_SLIDE_MAX_FONT_FAMILIES, DEFAULT_SLIDE_MAX_OCCUPANCY_PCT, DEFAULT_SLIDE_MAX_WORDS,
+    DEFAULT_SLIDE_MIN_FONT_PT, MAX_LINT_ISSUES,
+};
+pub use legacy_ole2_codec::{
+    ppt_legacy_slides_loss, ppt_save_loss, LegacyDocPayload, LegacyOle2Codec, LegacyPptPayload,
+    LegacyPptSlide, LegacyXlsPayload, PptSaveLoss,
+};
 pub use office_codecs::*;
 pub use ole2_codec::*;
 pub use output_compatibility::OutputCompatibility;
@@ -238,11 +234,13 @@ pub use rich_word_features::{RichDocumentLanguage, MAX_PROPERTY_BYTES};
 #[cfg(any(test, feature = "bench"))]
 pub use rtf_xml_helpers::unescape_xml_five_pass_baseline;
 pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};
+pub use sheet_styling::sheet_names::{sheet_name_problem, SheetNameProblem, MAX_SHEET_NAME_UNITS};
 pub use sheet_styling::*;
 pub use slide_engine::{
-    encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_view_props,
-    ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions, MAX_THMX_BYTES, MAX_THMX_ENTRIES,
-    MAX_THMX_XML_BYTES,
+    encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_ooxml_package,
+    validate_view_props, OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport,
+    OoxmlPackageKind, ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions,
+    MAX_INTEGRITY_ISSUES, MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
 };
 pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;
@@ -254,7 +252,6 @@ pub use utf16_swar::{
 };
 #[cfg(any(test, feature = "bench"))]
 pub use utf16_swar::{decode_utf16le_vec_baseline, encode_utf16le_scalar_baseline};
-pub use xls_sheet_names::{sheet_name_problem, SheetNameProblem, MAX_SHEET_NAME_UNITS};
 pub use zip_codec::*;
 pub use zip_guard::{open_guarded, GuardedArchive, GuardedReader, OpenLimits};
 pub use zip_policy::*;
@@ -478,7 +475,7 @@ impl FormatDetector {
     }
 
     fn detect_hwpx_family(bytes: &[u8], cd_opt: Option<&[u8]>) -> DocumentFormat {
-        let template_meta = hwpx_codec::HWPX_TEMPLATE_META_MARKER.as_bytes();
+        let template_meta = hwp_engine::HWPX_TEMPLATE_META_MARKER.as_bytes();
         let is_template = Self::zip_header_contains(bytes, cd_opt, b"isTemplate=\"1\"")
             || Self::zip_header_contains(bytes, cd_opt, template_meta)
             || ZipArchiveCodec::any_selected_entry(
@@ -743,6 +740,9 @@ impl Ole2SecurityGuard {
     pub const HWP5_FLAG_COMPRESSED: u32 = 0x01;
     pub const HWP5_FLAG_ENCRYPTED: u32 = 0x02;
     pub const HWP5_FLAG_DISTRIBUTION: u32 = 0x04;
+    pub const HWP5_FLAG_DRM: u32 = 0x10;
+    pub const HWP5_FLAG_CERT_ENCRYPTED: u32 = 0x100;
+    pub const HWP5_FLAG_CERT_DRM: u32 = 0x400;
 }
 
 /// Zero-allocation 64-bit SWAR XML sanitizer blocking XXE / DTD declarations and escaping XML entities.

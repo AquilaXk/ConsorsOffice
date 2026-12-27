@@ -7,11 +7,9 @@ use consorsoffice_formats::{
     SheetStyling, FLAG_BOLD, FLAG_ITALIC, FLAG_STRIKE, FLAG_UNDERLINE,
 };
 
-/// A default column of a Calibri 11 pt workbook (a 7 px digit), 64 px (PD-305), in points.
 const CELL_W: f64 = 48.0;
 const CELL_H: f64 = 16.5;
 
-/// Three rows in column A (`a`, `b`, `c`) and a number at B2: a used range of `A1:B3`.
 fn sheet() -> (Vec<OdsUnpacked>, SheetStyling) {
     let cells = vec![
         (0, 0, "a".to_string()),
@@ -51,7 +49,6 @@ fn rgb(value: u32) -> String {
 
 type Boxed = (f64, f64, f64, f64);
 
-/// Every box of every fill path (`q <color> rg x y w h re ... f Q`) with the operands of its color.
 fn boxes(pdf: &str) -> Vec<(String, Boxed)> {
     pdf.lines()
         .filter_map(|line| {
@@ -75,7 +72,6 @@ fn boxes(pdf: &str) -> Vec<(String, Boxed)> {
         .collect()
 }
 
-/// `(x, y, w, h)` of every box filled in `color`.
 fn fills(pdf: &str, color: u32) -> Vec<Boxed> {
     let color = rgb(color);
     boxes(pdf)
@@ -268,7 +264,6 @@ fn the_font_bits_of_a_rule_make_the_text_bold_slanted_underlined_and_struck() {
     assert_eq!(strokes(&struck), 1, "one line through the text");
     let both = draw(FLAG_UNDERLINE | FLAG_STRIKE);
     assert_eq!(strokes(&both), 2);
-    // The underline is under the line the text sits on and the strike line is above it.
     let y_of = |pdf: &str| -> f64 {
         let extra: Vec<&str> = pdf
             .lines()
@@ -329,7 +324,6 @@ fn the_edges_of_a_rule_are_drawn_on_the_sides_of_the_cell_over_the_grid() {
         )),
         "dashed bottom edge"
     );
-    // The thin lines along a row edge are one path: the two lines of the double top edge, either side of the cell's edge.
     let row_lines = line_with(&pdf, &format!("q 0.75 w {color} {x:.0}"));
     assert_eq!(row_lines.len(), 1, "{row_lines:?}");
     let words: Vec<&str> = row_lines[0].split(' ').collect();
@@ -342,7 +336,6 @@ fn the_edges_of_a_rule_are_drawn_on_the_sides_of_the_cell_over_the_grid() {
         close(ys[0], y + h - 0.75) && close(ys[1], y + h + 0.75),
         "{ys:?}"
     );
-    // The edges come after the grid lines, so the grid does not paint over them.
     assert!(pdf.find(&right).unwrap() > pdf.rfind("0.5 w").unwrap());
 }
 
@@ -392,7 +385,6 @@ fn a_solid_data_bar_is_a_box_from_the_axis_over_the_height_of_the_cell() {
     assert_eq!(bars.len(), 1);
     let (x, y, w, h) = bars[0];
     assert!(close(x, cx) && close(y, cy - CELL_H) && close(w, CELL_W / 2.0) && close(h, CELL_H));
-    // The bar is under the text of its cell.
     assert!(pdf.find(&rgb(0x638EC6)).unwrap() < pdf.find("(b) Tj").unwrap());
 }
 
@@ -412,7 +404,6 @@ fn a_negative_bar_grows_left_of_the_axis() {
     let pdf = pdf_with(sheet().1, shown);
     let (cx, _, _, _) = fills(&pdf, 0x112233)[0];
     let (x, _, w, _) = fills(&pdf, 0x638EC6)[0];
-    // The axis is at half the width; half of the room left of it is the bar: 25 % to 50 %.
     assert!(
         close(x, cx + CELL_W * 0.25) && close(w, CELL_W * 0.25),
         "{x} {w}"
@@ -434,7 +425,6 @@ fn a_gradient_bar_is_one_form_stretched_over_the_box_of_the_bar() {
     );
     let pdf = pdf_with(sheet().1, shown);
     let (cx, _, _, _) = fills(&pdf, 0x112233)[0];
-    // One draw of the form over the bar's box: from the axis over the whole cell here.
     let draws = line_with(&pdf, "/Gr1 Do");
     assert_eq!(draws.len(), 1, "{draws:?}");
     let n: Vec<f64> = draws[0]
@@ -445,7 +435,6 @@ fn a_gradient_bar_is_one_form_stretched_over_the_box_of_the_bar() {
         close(n[0], CELL_W) && close(n[3], CELL_H) && close(n[4], cx),
         "{n:?}"
     );
-    // The form shades from the bar's color (99, 142, 198) at the axis to a quarter of it over white at the end.
     assert!(pdf.contains("/ShadingType 2") && pdf.contains("/FunctionType 2"));
     let ends = |pdf: &str| -> (f64, f64) {
         let first = |key: &str| -> f64 {
@@ -459,7 +448,6 @@ fn a_gradient_bar_is_one_form_stretched_over_the_box_of_the_bar() {
         close_ratio(from, 99.0 / 255.0) && close_ratio(to, 216.0 / 255.0),
         "{from} {to}"
     );
-    // A bar that grows left of the axis is faded at its left end.
     let reversed = pdf_with(sheet().1, bar(-100, 100, true));
     let (from, to) = ends(&reversed);
     assert!(
@@ -492,7 +480,6 @@ fn bars_of_one_pair_of_colors_share_one_gradient_form() {
 
 #[test]
 fn a_solid_bar_is_over_the_fill_of_its_cell_whatever_the_colors_are() {
-    // The bar color sorts before the fill color; the bar is still drawn after the fill.
     let mut shown = bar(50, 0, false);
     shown.get_mut(&(1, 0)).unwrap().rule.as_mut().unwrap().bg = Some(0xFFFFFF);
     let pdf = pdf_with(sheet().1, shown);
@@ -626,10 +613,8 @@ fn rtl_solid_border_and_midpoint_axis_mirror_geometry_and_draw_strokes() {
     let bars = fills(&pdf, 0x638EC6);
     assert_eq!(bars.len(), 1);
     let (bx, _, bw, _) = bars[0];
-    // RightToLeft + Midpoint: axis is at 50% (cx + CELL_W / 2), 60% positive bar fills [20%..50%] of cell width.
     assert!(close(bx, cx + CELL_W * 0.20), "bx={bx} cx={cx}");
     assert!(close(bw, CELL_W * 0.30), "bw={bw}");
-    // Solid border around the bar box and dotted axis line at 50% both appear BEFORE cell text.
     let border_at = pdf
         .find(&format!("{} RG", rgb(0x112233)))
         .expect("bar border stroke");

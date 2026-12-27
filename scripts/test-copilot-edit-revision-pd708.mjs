@@ -222,7 +222,10 @@ test("UI wiring and policy record pin the changed-place list and manual-edit con
   ]) {
     assert.match(html, new RegExp(`id="${id}"`), `index.html has #${id}`);
   }
-  assert.match(html, /<script src="\.\/copilot-revisions\.js"><\/script>/);
+  assert.match(html, /<script src="\.\/chunks\/copilot\.bundle\.js"><\/script>/);
+  const chunkManifest = JSON.parse(readText(ROOT("../crates/consorsoffice-app/ui/chunks/manifest.json")));
+  const copilotChunk = (chunkManifest.chunks || []).find((c) => c.id === "copilot");
+  assert.ok(copilotChunk?.files?.includes("copilot-revisions.js"), "copilot chunk bundles copilot-revisions.js");
 
   const uiSource = readText(ROOT("../crates/consorsoffice-app/ui/copilot-ui.js"));
   assert.match(uiSource, /onAiEditCommitted\s*=\s*\(info\)\s*=>\s*revisionStore\?\.recordAiEdit\(info\)/);

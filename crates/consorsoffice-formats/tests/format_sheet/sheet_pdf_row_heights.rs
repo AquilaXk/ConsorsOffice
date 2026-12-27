@@ -13,8 +13,6 @@ fn height(points: &str, custom: bool) -> RowHeight {
     RowHeight::parse(points, custom).unwrap()
 }
 
-/// A sheet of `ROWS` rows whose cells each have a fill of their own (`0x000001 * (row + 1)` in the red channel steps),
-/// so the rectangle of each row can be found in the page.
 fn sheet(styling: SheetStyling) -> (Vec<OdsUnpacked>, SheetStyling) {
     let cells = (0..ROWS).map(|r| (r, 0, format!("r{r}"))).collect();
     let mut styling = styling;
@@ -36,7 +34,6 @@ fn pdf_text(styling: SheetStyling) -> String {
     String::from_utf8_lossy(&pdf).into_owned()
 }
 
-/// `(y, height)` in points of the fill rectangle of each row, from the page's drawing operators.
 fn row_rects(pdf: &str) -> Vec<(f64, f64)> {
     (0..ROWS)
         .map(|r| {
@@ -147,7 +144,6 @@ fn png() -> Vec<u8> {
     out
 }
 
-/// `(x, y, width, height)` of the image drawn as `/Im1`.
 fn image_box(pdf: &str) -> (f64, f64, f64, f64) {
     let end = pdf.find("/Im1 Do").expect("the image is drawn");
     let line = &pdf[..end];
@@ -156,7 +152,6 @@ fn image_box(pdf: &str) -> (f64, f64, f64, f64) {
         .split_whitespace()
         .filter_map(|s| s.parse().ok())
         .collect();
-    // `q w 0 0 h x y cm`
     (t[4], t[5], t[0], t[3])
 }
 
@@ -197,9 +192,7 @@ fn an_image_is_placed_and_sized_by_the_rows_it_spans() {
     };
     let tall = pdf_text(with_image(styling, 1, 4));
     let (_, y_tall, _, h_tall) = image_box(&tall);
-    // Rows 1, 2 and 3: 80 px, 20 px and 40 px.
     assert!((h_tall - 140.0 * PT_PER_PX).abs() < 0.011, "{h_tall}");
-    // The top of the image is the bottom of row 0, which is 40 px high instead of 22.
     let top_plain = y_plain + h_plain;
     let top_tall = y_tall + h_tall;
     assert!(

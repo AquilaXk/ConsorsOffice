@@ -258,20 +258,52 @@ impl RichBibliography {
 
     /// The parts a DOCX package adds for the list.
     pub(crate) fn docx_parts(&self) -> DocxBibliographyParts {
+        self.docx_parts_with_pool(None)
+    }
+
+    /// The parts a DOCX package adds for the list, allocating collision-free `customXml/itemN.xml`
+    /// and relationship IDs from `pool` when saving surgically against a preserved package.
+    pub(crate) fn docx_parts_with_pool(
+        &self,
+        pool: Option<&mut crate::docx_patcher::DocxIdPool>,
+    ) -> DocxBibliographyParts {
+        let (item_part, props_part, props_target, item_rels_part, rel_id) = match pool {
+            Some(p) => {
+                let n = p.alloc_custom_xml_index();
+                (
+                    format!("customXml/item{n}.xml"),
+                    format!("customXml/itemProps{n}.xml"),
+                    format!("itemProps{n}.xml"),
+                    format!("customXml/_rels/item{n}.xml.rels"),
+                    p.alloc_rel_id(),
+                )
+            }
+            None => (
+                ITEM_PART.to_string(),
+                PROPS_PART.to_string(),
+                "itemProps1.xml".to_string(),
+                ITEM_RELS_PART.to_string(),
+                DOCUMENT_REL_ID.to_string(),
+            ),
+        };
         let props = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?><ds:datastoreItem ds:itemID=\"{ITEM_ID}\" xmlns:ds=\"http://schemas.openxmlformats.org/officeDocument/2006/customXml\"><ds:schemaRefs><ds:schemaRef ds:uri=\"{NAMESPACE}\"/></ds:schemaRefs></ds:datastoreItem>"
         );
-        let item_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps\" Target=\"itemProps1.xml\"/></Relationships>";
+        let item_rels = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps\" Target=\"{props_target}\"/></Relationships>"
+        );
         DocxBibliographyParts {
             entries: vec![
-                (ITEM_PART.to_string(), self.to_xml().into_bytes()),
-                (PROPS_PART.to_string(), props.into_bytes()),
-                (ITEM_RELS_PART.to_string(), item_rels.as_bytes().to_vec()),
+                (item_part.clone(), self.to_xml().into_bytes()),
+                (props_part.clone(), props.into_bytes()),
+                (item_rels_part, item_rels.into_bytes()),
             ],
             document_relationship: format!(
-                "<Relationship Id=\"{DOCUMENT_REL_ID}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../{ITEM_PART}\"/>"
+                "<Relationship Id=\"{rel_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../{item_part}\"/>"
             ),
-            content_type_override: "<Override PartName=\"/customXml/itemProps1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.customXmlProperties+xml\"/>".to_string(),
+            content_type_override: format!(
+                "<Override PartName=\"/{props_part}\" ContentType=\"application/vnd.openxmlformats-officedocument.customXmlProperties+xml\"/>"
+            ),
         }
     }
 }

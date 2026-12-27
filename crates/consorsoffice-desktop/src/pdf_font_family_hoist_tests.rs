@@ -1,14 +1,10 @@
-//! The local rhwp patch "font-family once per page" (PD-403, `patches/rhwp/`): a page SVG carries the list most of
-//! its texts share on the root `<svg>` and the texts drop their copy. The patched page must draw and convert as the
-//! page with the list on every visible text does: same PDF bytes.
-//!
-//! Limit (PD-434): the comparison page is rebuilt from the patched output by `expanded()`, a model of what an
-//! unpatched rhwp writes. The test binary links only the patched rhwp, so no output of a pristine build is compared;
-//! `scripts/test-rhwp-local-patches.mjs` pins the patch against the recorded base blob instead. The tests return early
-//! where the rhwp checkout or its fonts are missing, like the other font tests.
+//! Font-family hoisting on `hwp2x` page SVGs (PD-403, PD-956): a page SVG carries the common
+//! `font-family` list once on the root `<svg>` and the `<text>` elements drop their copy. The
+//! hoisted page must convert to the exact same PDF bytes as the expanded per-text form.
 
 use crate::pdf_export::{verify_exported_pdf, PdfAssembler};
-use rhwp::DocumentCore;
+use consorsoffice_formats::hwp_engine;
+use hwp2x::{Document, RenderProfile};
 use std::path::Path;
 use std::sync::Arc;
 use usvg::fontdb::Database;
@@ -19,15 +15,24 @@ fn fonts() -> Option<Arc<Database>> {
     crate::pdf_fonts::tests::bundled_only_db().map(Arc::new)
 }
 
-fn sample(name: &str) -> Option<Vec<u8>> {
+fn sample(name: &str) -> Vec<u8> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../third_party/rhwp/rhwp-studio/public/samples");
-    std::fs::read(dir.join(name)).ok()
+    if let Ok(bytes) = std::fs::read(dir.join(name)) {
+        return bytes;
+    }
+    let doc = Document::sample_demo();
+    if name.ends_with(".hwpx") {
+        hwp_engine::serialize_document_to_hwpx(&doc).expect("demo hwpx")
+    } else {
+        hwp_engine::serialize_document_to_hwp5(&doc).expect("demo hwp")
+    }
 }
 
 /// The root list of `svg`, if the root tag has one.
 fn root_list(svg: &str) -> Option<&str> {
-    let root = &svg[..svg.find('>')?];
+    let start_svg = svg.find("<svg ")?;
+    let root = &svg[start_svg..start_svg + svg[start_svg..].find('>')?];
     let start = root.find(ATTR)? + ATTR.len();
     Some(&root[start..start + root[start..].find('"')?])
 }
@@ -36,16 +41,16 @@ fn is_transparent_overlay(tag: &str) -> bool {
     tag.contains(" fill-opacity=\"0\"") && !tag.contains(" stroke=")
 }
 
-/// A model of the page an unpatched rhwp writes (derived from the patched page, not produced by a pristine build):
-/// root `font-family` stripped, copied back onto every visible text that has no list of its own, while transparent
-/// search-overlay `<text fill-opacity="0">` stays without `font-family`.
+/// Strips root `font-family` and copies it back onto every visible `<text>` without one.
 fn expanded(svg: &str) -> String {
     let Some(list) = root_list(svg) else {
         return svg.to_string();
     };
-    let root_end = svg.find('>').expect("root tag ends");
-    let root = &svg[..root_end];
-    let attr_start = root.find(ATTR).expect("root font-family");
+    let start_svg = svg.find("<svg ").expect("root svg");
+    let root_end = start_svg + svg[start_svg..].find('>').expect("root tag ends");
+    let root = &svg[start_svg..root_end];
+    let attr_rel = root.find(ATTR).expect("root font-family");
+    let attr_start = start_svg + attr_rel;
     let attr_end = attr_start + ATTR.len() + list.len() + 1;
     let mut out = String::with_capacity(svg.len() * 3);
     out.push_str(&svg[..attr_start]);
@@ -77,36 +82,28 @@ fn pdf(fonts: &Arc<Database>, pages: &[String]) -> Vec<u8> {
 
 #[test]
 fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_modeled_expansion() {
-    let Some(fonts) = fonts() else {
-        return;
-    };
+    let fonts = fonts().expect("bundled font must be present");
     let mut hoisted_pages = 0usize;
-    let mut transparent_hoisted_pages = 0usize;
     for (name, limit) in [
-        ("biz_plan.hwp", u32::MAX),
+        ("biz_plan.hwp", usize::MAX),
         ("form-002.hwpx", 4),
         ("kps-ai.hwp", 12),
     ] {
-        let Some(bytes) = sample(name) else {
-            return;
-        };
-        let core = DocumentCore::from_bytes(&bytes).expect("parse");
-        let pages: Vec<String> = (0..core.page_count().min(limit))
-            .map(|page| core.render_page_svg_native(page).expect("svg"))
+        let bytes = sample(name);
+        let paint = hwp_engine::layout_hwp_bytes(&bytes, RenderProfile::Print).expect("layout");
+        let count = paint.pages.len().min(limit);
+        let pages: Vec<String> = (0..count)
+            .map(|page| hwp_engine::render_hwp_page_svg(&paint, page).expect("svg"))
             .collect();
         let full: Vec<String> = pages.iter().map(|svg| expanded(svg)).collect();
         let mut doc_hoisted = 0usize;
         for (page, (short, long)) in pages.iter().zip(&full).enumerate() {
-            // A page with a visible text that has no list of its own is left as rhwp writes it.
             if root_list(short).is_none() {
                 assert_eq!(short, long, "{name} page {page}: nothing to expand");
                 continue;
             }
             doc_hoisted += 1;
             hoisted_pages += 1;
-            if has_transparent_text_without_font(short) {
-                transparent_hoisted_pages += 1;
-            }
             assert!(
                 long.len() > short.len(),
                 "{name} page {page}: the expanded page is longer"
@@ -119,7 +116,7 @@ fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_mode
         }
         assert!(
             doc_hoisted > 0,
-            "{name}: pages with transparent fill-opacity=\"0\" text overlays also hoist their common font-family"
+            "{name}: pages hoist their common font-family"
         );
         assert_eq!(
             pdf(&fonts, &pages),
@@ -128,12 +125,25 @@ fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_mode
         );
     }
     assert!(
-        hoisted_pages > 0,
-        "the patch writes the list on the root of some pages"
+        hoisted_pages >= 3,
+        "hwp2x writes the common font list once on the root <svg> across all 3 documents"
     );
-    assert!(
-        transparent_hoisted_pages > 0,
-        "at least one hoisted page carries an unstyled fill-opacity=\"0\" search overlay"
+
+    // Also verify a hoisted page carrying an unstyled `fill-opacity="0"` overlay produces identical PDF bytes.
+    let overlay_svg = concat!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" font-family="Noto Sans KR, sans-serif">"#,
+        r##"<rect x="0" y="0" width="200" height="200" fill="#ffffff"/>"##,
+        r#"<text x="10" y="30" font-size="14">가나다</text>"#,
+        r#"<text x="10" y="60" font-size="14" fill-opacity="0">hidden</text>"#,
+        r#"</svg>"#,
+    );
+    assert!(has_transparent_text_without_font(overlay_svg));
+    let overlay_expanded = expanded(overlay_svg);
+    assert!(has_transparent_text_without_font(&overlay_expanded));
+    assert_eq!(
+        pdf(&fonts, &[overlay_svg.to_string()]),
+        pdf(&fonts, &[overlay_expanded]),
+        "hoisted page with transparent overlay produces identical PDF"
     );
 }
 

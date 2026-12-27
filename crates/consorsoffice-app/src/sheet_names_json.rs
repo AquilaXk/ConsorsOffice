@@ -7,11 +7,11 @@
 //! trimmed.
 
 use consorsoffice_formats::json_out::{push_json, Items};
+use consorsoffice_formats::sheet_engine::NameIssue;
 use consorsoffice_formats::{
     defined_name_problem, fold_name, ConsorsOfficeError, DefinedName, StrictJsonValue, MAX_NAMES,
     MAX_NAME_CHARS, MAX_NAME_COMMENT_CHARS, MAX_REFERS_TO_CHARS,
 };
-use consorsoffice_sheet::NameIssue;
 use serde::Serialize;
 
 type Fields = [(String, StrictJsonValue)];

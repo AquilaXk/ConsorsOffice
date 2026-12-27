@@ -1,4 +1,4 @@
-pub use crate::hwp5_codec::*;
+pub use crate::hwp_engine::hwp5::*;
 pub use crate::legacy_ole2_codec::*;
 pub(crate) use crate::rtf_xml_helpers::*;
 use crate::{ConsorsOfficeError, ContainerFamily, FormatDetector, Ole2SecurityGuard};
@@ -411,7 +411,12 @@ impl Ole2SecurityGuard {
         }
         let version = read_u32_le(header_bytes, 32)?;
         let flags = read_u32_le(header_bytes, 36)?;
-        if (flags & Self::HWP5_FLAG_ENCRYPTED) != 0 || (flags & Self::HWP5_FLAG_DISTRIBUTION) != 0 {
+        const PROTECTED_FLAGS: u32 = Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED
+            | Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION
+            | Ole2SecurityGuard::HWP5_FLAG_DRM
+            | Ole2SecurityGuard::HWP5_FLAG_CERT_ENCRYPTED
+            | Ole2SecurityGuard::HWP5_FLAG_CERT_DRM;
+        if (flags & PROTECTED_FLAGS) != 0 {
             return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 crate::DocumentFormat::Hwp,
             ));

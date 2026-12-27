@@ -4,13 +4,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
+use consorsoffice_formats::sheet_engine::{
+    CellMap, PackedCellCoordinate, SheetCellMeta, SheetLock, WorkbookEngine, WorkbookMeta,
+};
 use consorsoffice_formats::{
     code_within_bounds, is_known_builtin, normalize_runs, ConsorsOfficeError, DocumentFormat,
     HAlign, StrictJsonValue, CUSTOM_BASE, DEFAULT_COL_PX, MAX_COLUMN_PX, MAX_DIGIT_PX,
     MAX_NUM_FMTS, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
-};
-use consorsoffice_sheet::{
-    CellMap, PackedCellCoordinate, SheetCellMeta, SheetLock, WorkbookEngine, WorkbookMeta,
 };
 
 use crate::sheet_layout_json::parse_runs;
@@ -417,8 +417,12 @@ pub(crate) fn sheet_session_cell_meta(
             let next = by_sheet.remove(&name);
             match session.set_sheet_cell_meta(&name, next) {
                 Ok(_) => {}
-                Err(consorsoffice_sheet::RecalcError::Invalid(err)) => return Err(err),
-                Err(consorsoffice_sheet::RecalcError::OverBudget) => return Ok(REFUSED.to_string()),
+                Err(consorsoffice_formats::sheet_engine::RecalcError::Invalid(err)) => {
+                    return Err(err)
+                }
+                Err(consorsoffice_formats::sheet_engine::RecalcError::OverBudget) => {
+                    return Ok(REFUSED.to_string())
+                }
             }
         }
     }

@@ -131,7 +131,6 @@ fn wrapped_cell_breaks_lines_expands_row_height_and_shifts_following_rows() {
     let r1 = fill_rects(&pdf, 0x20_0000)[0];
     let r2 = fill_rects(&pdf, 0x30_0000)[0];
 
-    // Row 0 wraps into 3 lines (`Alpha`, `Beta`, `Gamma`): 3 * 13.5 + 4.5 = 45.0 pt.
     assert!((r0.3 - 45.0).abs() < 0.02, "row 0 height={}", r0.3);
     assert!((r1.3 - 16.5).abs() < 0.02, "row 1 height={}", r1.3);
     assert!((r0.1 - (r1.1 + r1.3)).abs() < 0.02);
@@ -181,7 +180,6 @@ fn single_line_wrap_keeps_base_row_height_while_large_wrapped_font_expands() {
         "10pt single-line wrap stays 16.5pt: {}",
         r0.3
     );
-    // 20pt * 1.275 = 25.5 pt > 16.5 pt.
     assert!(
         (r1.3 - 25.5).abs() < 0.02,
         "20pt single-line wrap grows to 25.5pt: {}",
@@ -237,7 +235,6 @@ fn custom_row_height_never_expands_and_clips_wrapped_overflow() {
         r1.3
     );
     assert!(pdf.contains("re W n\n"), "overflowing custom row must clip");
-    // Lines completely below clipped box ("Three", "Four") are culled while "One" stays visible.
     assert!(pdf.contains("(One) Tj"));
     assert!(!pdf.contains("(Four) Tj"));
 
@@ -361,7 +358,6 @@ fn vertical_and_horizontal_alignment_and_decorations_apply_per_wrapped_line() {
         "{top1:?} {mid1:?} {bot1:?}"
     );
 
-    // Left (col 0) < Center (col 1 - col width 90pt) < Right (col 2 - 2*col width).
     let col_w = 120.0 * PT_PER_PX;
     let rel_top = top1.0;
     let rel_mid = mid1.0 - col_w;
@@ -371,7 +367,6 @@ fn vertical_and_horizontal_alignment_and_decorations_apply_per_wrapped_line() {
         "{rel_top} {rel_mid} {rel_bot}"
     );
 
-    // Bold + underline emitted once per line (2 underline strokes).
     let stroke_lines = pdf
         .lines()
         .filter(|l| l.contains("0.60 w") && l.contains(" m "))
@@ -411,7 +406,6 @@ fn wrapped_korean_and_icon_set_narrow_width_and_page_scale_work_together() {
             ..CellShown::default()
         },
     );
-    // Col 0 width = 48pt; pad = 4+4=8pt; icon inset = 13.5pt -> room = 26.5pt (2 Korean chars/line!).
     let sheets: Vec<OdsUnpacked> = vec![(
         "IconWrap".to_string(),
         vec![(0, 0, "가나다라마바".to_string()), (0, 1, "OK".to_string())],
@@ -419,7 +413,6 @@ fn wrapped_korean_and_icon_set_narrow_width_and_page_scale_work_together() {
     let bytes = encode_sheet_pdf("icon-wrap", &sheets, &[styling], &[shown]).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
 
-    // 3 lines (`가나`, `다라`, `마바`) => 45.0 pt unscaled => 22.5 pt at 50% scale.
     let r0 = fill_rects(&pdf, 0xDDEEFF)[0];
     assert!(
         (r0.3 - 22.5).abs() < 0.02,
@@ -459,8 +452,6 @@ fn wrapped_rows_trigger_page_breaks_and_adjust_two_cell_vs_one_cell_overlays() {
         "30 four-line wrapped rows (30 * 58.5pt = 1755pt) must span >= 2 A4 pages, got {page_count}"
     );
 
-    // Overlay test: row 0 expands to 45pt; TwoCell image spanning rows 0..=2 stretches,
-    // while OneCell image anchored at row 1 keeps its pixel height (44px -> 33pt).
     let mut overlay_two = base_styling();
     overlay_two.columns = BTreeMap::from([(0, 64), (1, 100), (2, 100)]);
     overlay_two.cells.insert(
@@ -530,7 +521,6 @@ fn wrapped_rows_trigger_page_breaks_and_adjust_two_cell_vs_one_cell_overlays() {
     )
     .into_owned();
     let (_, _, _, h_two) = image_box(&pdf_two);
-    // Row 0 = 45pt + Row 1 = 16.5pt => 61.5pt.
     assert!(
         (h_two - 61.5).abs() < 0.05,
         "TwoCell stretched height={h_two}"
@@ -592,7 +582,6 @@ fn scaled_exact_fit_wrapped_line_does_not_split_and_clip_under_page_scale() {
             ..CellStyle::default()
         },
     );
-    // 4 Korean chars = 40.0 pt in 48.0 pt col (room = 40.0 pt): exact single-line fit.
     let sheets: Vec<OdsUnpacked> =
         vec![("Scale30".to_string(), vec![(0, 0, "가나다라".to_string())])];
     let bytes = encode_sheet_pdf("scale30", &sheets, &[styling], &[]).unwrap();
@@ -669,7 +658,6 @@ fn narrow_wrapped_cell_with_icon_and_right_align_never_overlaps_icon() {
         let pdf = String::from_utf8_lossy(&bytes);
         let cell_x = fill_rects(&pdf, 0xEEEEEE)[0].0;
         let tds = td_positions(&pdf);
-        // Icon sits in [cell_x + 4.0, cell_x + 14.5] with text_inset = 13.5 -> text starts >= cell_x + 17.5.
         assert!(
             tds[0].0 >= cell_x + 17.48,
             "wrapped text ({h_align:?}) overlapped icon: tx={} vs cell_x={cell_x} in {tds:?}",
@@ -680,7 +668,6 @@ fn narrow_wrapped_cell_with_icon_and_right_align_never_overlaps_icon() {
 
 #[test]
 fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() {
-    // 1) Absolute image at top_px = 44 stays at 44px = 33pt below sheet top even when row 0 wraps to 45pt.
     let mut abs_styling = base_styling();
     abs_styling.columns = BTreeMap::from([(0, 64), (1, 100)]);
     abs_styling.cells.insert(
@@ -726,7 +713,6 @@ fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() 
     );
     assert!((im_h - 40.0 * PT_PER_PX).abs() < 0.05);
 
-    // 2) Pixel-only chart (!has_explicit_grid()) at top_px = 44 stays at 33pt below sheet top.
     let mut px_chart_styling = base_styling();
     px_chart_styling.columns = BTreeMap::from([(0, 64), (1, 100)]);
     px_chart_styling.cells.insert(
@@ -774,8 +760,6 @@ fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() 
         r0_px.1 + r0_px.3
     );
 
-    // 3) Hidden row 1 between visible rows 0 and 2: TwoCell image spanning rows 0..=1 has height of row 0 (45pt),
-    // not stretching down to bottom of row 2!
     let mut hid_styling = base_styling();
     hid_styling.columns = BTreeMap::from([(0, 64), (1, 100)]);
     hid_styling.hidden_rows = vec![(1, 1)];
@@ -811,8 +795,6 @@ fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() 
         "TwoCell image ending at hidden row 1 should be 45pt, got {h_hid}"
     );
 
-    // 4) Non-zero print_area (B3:D6 -> area.r1=2, area.c1=1), mixed custom:false + custom:true,
-    // PageScale::Fit { width: 1, height: 1 }, zero-room narrow column with icon, and pixel-only image.
     let mut area_st = base_styling();
     area_st.columns = BTreeMap::from([(1, 24), (2, 64), (3, 100)]);
     area_st.row_heights = [
@@ -892,8 +874,6 @@ fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() 
         &encode_sheet_pdf("area-fit", &area_sheets, &[area_st], &[area_shown]).unwrap(),
     )
     .into_owned();
-    // Col 1 is 24px = 18pt, pad=4pt + icon_inset=13.5pt -> room=0pt -> SkipZeroRoom is omitted cleanly without expanding row 2;
-    // Col 2 expands row 2 to 45pt; row 3 has custom=true 20pt.
     assert!(!area_pdf.contains("SkipZeroRoom"));
     let r2 = fill_rects(&area_pdf, 0x222222)[0];
     let r3 = fill_rects(&area_pdf, 0x333333)[0];
@@ -908,8 +888,6 @@ fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() 
         "pixel-only image inside print_area rendered"
     );
 
-    // 5) Repeated title_rows = Some((0, 0)) across multiple pages with a TwoCell image spanning rows 1..=20:
-    // on page 2, y_top of /Im1 lies ABOVE row 20 (not collapsed to page bottom!).
     let mut title_st = base_styling();
     title_st.columns = BTreeMap::from([(0, 64), (1, 100)]);
     title_st.page.title_rows = Some((0, 0));
@@ -957,7 +935,6 @@ fn absolute_and_pixel_only_overlays_and_hidden_row_spans_respect_wrapped_rows() 
         .expect("row 20 fill on page 2");
     let (_, im2_y, _, im2_h) = image_box(&title_pdf[page2_split..]);
     let r20 = fill_rects(&title_pdf, 0x556677)[0];
-    // On page 2, image starts at row 1 (well above row 20's top) and ends at row 20's top.
     assert!(
         im2_y + im2_h > r20.1 + r20.3 + 50.0,
         "page 2 image top ({}) must sit above row 20 ({})",
@@ -979,7 +956,6 @@ fn hostile_multi_million_char_wrapped_cell_does_not_overflow_mixed_units() {
             ..CellStyle::default()
         },
     );
-    // 4.6M ASCII 'W' chars * 944 units = 4.34B > u32::MAX (panics in debug, wraps to small u32 in release!).
     let sheets: Vec<OdsUnpacked> = vec![("Huge".to_string(), vec![(0, 0, "W".repeat(4_600_000))])];
     let started = std::time::Instant::now();
     let bytes = encode_sheet_pdf("huge-cjk", &sheets, &[styling], &[]).unwrap();

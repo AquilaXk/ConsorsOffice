@@ -216,7 +216,7 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
     "crates/consorsoffice-formats/src/rich_read_hwpx/frame.rs",
     "crates/consorsoffice-formats/src/rich_char_fx_hwpx.rs",
     "crates/consorsoffice-formats/src/converter.rs",
-    "crates/consorsoffice-layout/src/domain.rs",
+    "crates/consorsoffice-app/src/shell_layout.rs",
   ]) {
     const triggerPlan = buildPushPlan({
       changedPaths: [hwpTrigger],
@@ -260,7 +260,7 @@ test("Rust engine changes enable rust_changed and impacted scopes", () => {
   const weights = loadWeights();
 
   const sheetRust = buildPushPlan({
-    changedPaths: ["crates/consorsoffice-sheet/src/functions.rs"],
+    changedPaths: ["crates/consorsoffice-formats/src/sheet_engine/workbook.rs"],
     allTestNames: allTests,
     weights,
   });

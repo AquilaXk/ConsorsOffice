@@ -18,17 +18,14 @@ flowchart TD
     end
     subgraph CoreLayer["Engine Layer (Rust)"]
         Formats["consorsoffice-formats\n- 20종 포맷 레지스트리, 매직 바이트 가드, 코덱"]
-        Sheet["consorsoffice-sheet\n- 314종 수식 엔진, 피벗"]
-        Layout["consorsoffice-layout\n- 조판 엔진"]
+        Sheet["consorsoffice-formats::sheet_engine\n- xlsx6 514종 수식 엔진, 피벗"]
     end
     Desktop --> App
     Desktop --> Formats
     Desktop --> Sheet
     App --> Formats
     App --> Sheet
-    App --> Layout
     Sheet --> Formats
-    Layout --> Formats
 ```
 
 ### 디렉터리 구조 (Directory Layout)
@@ -37,10 +34,8 @@ flowchart TD
 ConsorsOffice/
 ├── Cargo.toml                                     # Rust 멀티 크레이트 워크스페이스 매니페스트 (macOS / Windows / Linux 공통 코어)
 ├── crates/
-│   ├── consorsoffice-formats/                        # 20종 포맷 시그니처 검증(+ Pages(읽기, 실험적 쓰기 `pages_write`): IWA/Snappy 변형/protobuf 자체 디코더), ZIP/OLE2/HWP5/XML 보안 가드, CSV/MD/PDF 코덱
-│   ├── consorsoffice-sheet/                          # 64-bit 패킹 셀 좌표, 순환 참조 탐지 수식 파서/평가기, 피벗 요약 엔진
-│   ├── consorsoffice-layout/                         # 시그니처 라벤더 토큰, A4 다단/원고지, KS X 6101 공문서, 슬라이드/PDF 레이아웃
-│   ├── consorsoffice-app/                            # 15종 IPC 라우터, 루프백 HTTP 서버(--serve), C-ABI FFI, WebUI(ui/)
+│   ├── consorsoffice-formats/                        # 20종 포맷 시그니처 검증, ZIP/OLE2/HWP5/XML 보안 가드, CSV/MD/PDF 코덱, `sheet_engine/`(`xlsx6` 514종 수식·피벗·Solver·XLSX/ODS/XLS/PDF 어댑터, PD-958), `pages_engine/`(`pgx2`)
+│   ├── consorsoffice-app/                            # 15종 IPC 라우터, 조판 모델(`shell_layout.rs`), 루프백 HTTP 서버(--serve), C-ABI FFI, WebUI(ui/)
 │   └── consorsoffice-desktop/                        # 데스크톱 셸(Tauri v2, Windows WebView2 / macOS WKWebView): ConsorsOffice.exe + NSIS 설치 프로그램, ConsorsOffice.app + .dmg (PD-094)
 ├── apps/
 │   ├── hwp-studio/                                # 고정된 rhwp 업스트림 위의 한글 편집기 오버레이(임베드 전용)
@@ -86,11 +81,9 @@ ConsorsOffice/
 
 | 크레이트 | 역할 | 외부 의존 | 워크스페이스 내부 의존 |
 | :--- | :--- | :--- | :--- |
-| `consorsoffice-formats` | 포맷 레지스트리, 컨테이너·문서 코덱, 보안 가드, `native_package.rs` | 있음(기반 코덱 크레이트, 아래) | 없음 |
-| `consorsoffice-sheet` | 수식 엔진, 피벗, 재계산 DAG | 없음(아직) | formats |
-| `consorsoffice-layout` | 쪽·슬라이드 조판 모델(`domain.rs`) | 없음(아직) | formats |
-| `consorsoffice-app` | IPC 라우터, 코파일럿 엔진, 변환·열기, `--serve`, WebUI(`ui/`) | 있음(SSE 파서 크레이트) | formats, sheet, layout |
-| `consorsoffice-desktop` | Tauri v2 셸, OS 통합, PDF 내보내기·편집, 코파일럿 HTTP 전송 | 있음(아래) | app, formats, sheet |
+| `consorsoffice-formats` | 포맷 레지스트리, 컨테이너·문서 코덱, `sheet_engine`(`xlsx6` 수식·피벗·Solver·코덱, PD-958), `pages_engine`(`pgx2`), 보안 가드, `native_package.rs` | 있음(기반 코덱 크레이트, 아래) | 없음 |
+| `consorsoffice-app` | IPC 라우터, 조판 모델(`shell_layout.rs`), 코파일럿 엔진, 변환·열기, `--serve`, WebUI(`ui/`) | 있음(SSE 파서 크레이트) | formats |
+| `consorsoffice-desktop` | Tauri v2 셸, OS 통합, PDF 내보내기·편집, 코파일럿 HTTP 전송 | 있음(아래) | app, formats |
 
 - **엔진 크레이트도 허용 라이선스(MIT, Apache-2.0, BSD, Zlib)의 유지되는 크레이트를 그대로 씁니다**(PD-269가 PD-053·PD-095의 무의존 방침을 대체). 같은 기능을 직접 짠 코드와 크레이트를 두 벌 두지 않고, 원본의 버그 수정과 사양 변경은 업데이트로 받습니다. 크레이트 버전은 데스크톱 셸과 rhwp가 이미 푸는 버전에 맞춰 `Cargo.lock`에 중복 버전이 늘지 않게 하고, 루트 `Cargo.toml`의 `[workspace.dependencies]`에서 한곳에서 정합니다.
 - **크레이트는 얇은 어댑터 뒤에 둡니다.** 상한과 Fail-Closed(ZIP 폭탄·항목 수·총 해제 크기, 경로 순회·대소문자 충돌, XXE·DTD, JSON 깊이·크기)는 크레이트 바깥 래퍼에 남기고, 크레이트가 상한 없이 끝까지 읽는 경로(`zip`의 항목 읽기 등)는 쓰지 않거나 상한 있는 읽기로 감쌉니다. 1단계(PD-269)에서 바뀐 기반 코덱은 `formats`의 `crc32.rs`(crc32fast), `base64_codec.rs`(base64), `sha_digest.rs`(sha1·sha2), `cp949.rs`(문자 인코딩 크레이트), `deflate.rs`(DEFLATE·Adler-32 크레이트), `zip_codec.rs`(zip), `json_out.rs`(serde_json: JSON 출력의 이스케이프·직렬화 한곳, 입력 파서 `strict_json*.rs`는 보안 경계라 직접 유지)입니다. 2단계로 XLSX·XLS·ODS를 평가했으나 크레이트가 상한과 왕복 보존 항목을 다 지키지 못해 자체 코덱을 유지합니다(PD-269 7항). `app`의 SSE 해석은 SSE 파서 크레이트입니다. 3단계로 `xml_stream.rs`의 XML 스트림 읽기(XLSX·ODS·DOCX·ODT·PPTX·HWPX가 함께 씀)를 XML 읽기 크레이트 위의 어댑터로 바꿨습니다. 크레이트가 이벤트로만 주는 DOCTYPE은 래퍼가 거부하고, 이벤트 수(600만)와 중첩 깊이(100만) 상한, 속성 검사, 엔티티 규칙(5종과 XML 1.0 글자의 숫자 참조만 풀고 나머지는 그대로)은 래퍼에 남깁니다(PD-269 10항). 4단계로 PDF 쓰기(`pdf_writer.rs`, `pdf_image.rs`, `pdf_highlight.rs`의 객체·사전·상호참조 표)를 PDF 쓰기 크레이트로 바꾸고 시트·슬라이드 PDF의 둘째 문서 뼈대를 합쳤습니다. 쪽 배치, 줄 나누기, 글꼴 선택, 콘텐츠 스트림은 엔진 몫으로 남습니다. PDF 읽기는 바꾸지 않았습니다. 셸이 쓰는 PDF 읽기 크레이트는 상호참조·객체 스트림과 쪽 콘텐츠를 출력 상한 없이 해제해서(1 MB 파일이 1 GiB가 됨) 셸도 워커 프로세스 안에서만 쓰고, 엔진의 읽기는 같은 프로세스에서 돌기 때문에 Fail-Closed가 깨집니다. 엔진 읽기를 워커로 옮길지는 QA 결정입니다(PD-269 12항). 5단계(HWP 5.0 OLE2·HWPX)는 교체를 보류했습니다. 편집기(rhwp) 파서는 레코드 수·시간·섹터 공유에 상한이 없어서 2.6 MB HWP 파일이 상주 메모리 4.3 GB를, 1 MB HWPX가 쪽 배치 34초를 씁니다. 엔진의 HWP 구조와 `RichDocument`에 대응하는 편집기 모델도 없습니다. OLE2 쓰기와 상수는 편집기에 대응물이 있지만 엔진이 rhwp에 의존하는 빌드·Quick Look 비용이 커서 넣지 않았습니다(PD-269 13항).
@@ -121,11 +114,10 @@ macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 
    - 출력 작성기는 각 규격의 필수 파트를 기록합니다(`PD-071`): `ooxml_presentation`(PPTX 테마·`p:clrMap`·노트 슬라이드·`docProps/core.xml`), `ooxml_shared_parts`(코어 속성, DrawingML 테마, DOCX `w:tblPr`/`w:tblGrid`), `hwpx_codec`·`hwpx_parts`(HWPX `header.xml` 글꼴·모양·스타일, `version.xml`, `settings.xml`, `hp:secPr`, `hp:p > hp:run > hp:tbl`), `pdf_writer`(사전 정의 CJK 글꼴 `HYGoThic-Medium`/`UniKS-UCS2-H`, UTF-16BE+BOM `/Title`). XLSX 수식 캐시값은 순환 의존을 피하기 위해 앱 계층(`convert_ipc::compute_xlsx_formula_cache`)이 `consorsoffice-sheet`로 계산해 `OoxmlCodec::pack_xlsx_multi_with_formula_cache`에 전달하며, `.doc`/`.ppt`는 `legacy_doc_writer`·`legacy_ppt_writer`가 규격 기반 순수 Rust 바이트 조립으로 실제 MS-DOC·MS-PPT 구조를 기록하므로(`PD-090`, `PD-411`) `DocumentFormat::output_compatibility()`는 모든 형식을 `Standard`로 보고합니다.
    - `crates/consorsoffice-formats/tests/format_core/output_container_spec_validity.rs`는 출력 패키지를 풀어 필수 파트·요소의 존재와 비표준 속성의 부재를 검증합니다.
    - `rich_document`의 `RichDocument`(문단 런 굵게·기울임·밑줄·취소선·위/아래 첨자·크기(반포인트)·글꼴·글자 색·형광펜(`PD-077`, `PD-357`, 쓰기는 `rich_run_writers`, RTF 읽기는 `rich_read_rtf`), 정렬, 문단 앞/뒤 간격, 제목 수준, 목록 + 문서 내 위치의 표 블록과 `rich_table_cells.rs` 셀 문단·런 서식)는 구조화 저장 경로의 중간 모델이며(`PD-073`, `PD-357`), `rich_writers`와 `HwpxCodec::pack_rich`가 블록 순서대로 DOCX(`w:rPr`/`w:pPr`/`w:pStyle`, `word/styles.xml`), HWPX(서식별 `charPr`/`paraPr`, `개요 N` 스타일), ODT(자동 스타일), RTF(제어어), Markdown(`**`/`*`/`~~`/`#`), TXT·PDF(순서 보존 텍스트)를 기록합니다. `.pages` 읽기·실험적 쓰기는 `pages_table/`(`PD-355`)이 표 열 너비·셀 채우기·RLE 테두리를 상한 안에서 보존하며, 그 밖의 형식은 평탄화한 `UniversalDocumentModel`로 기록하고, 표 수식(`=SUM(ABOVE)` 등)은 `evaluate_table_formulas`가 계산값으로 바꿉니다.
-2. **`crates/consorsoffice-sheet` (64-bit 패킹 좌표·사전 컴파일 AST·비트셋 DAG 평가기)**
+2. **`crates/consorsoffice-formats/src/sheet_engine` (`xlsx6` 기반 514종 수식·DAG·피벗·Solver·포맷 어댑터, PD-958)**
    - `PackedCellCoordinate`는 `(row, col)` 32비트 쌍을 단일 `u64`에 패킹하고(`MAX_ROWS = 1,000,000`, `MAX_COLS = 16,384`), `CellRange::expand`는 단일 범위 확장 상한(`100,000`셀)을 강제합니다. 범위 참조 자체는 시트 경계까지 허용하며, 집계·조건부 집계 함수는 채워진 셀만 순회하고 조밀 순회는 평가 단계 예산(`MAX_EVAL_STEPS`)으로 제한합니다. 재계산·평가 한 번은 벽시계 마감(`MAX_EVAL_TIME`, 5초)에서 멈추고 못 닿은 칸은 보이던 값을 둔 채 다음 요청이 이어 계산합니다(PD-215). 순환 참조 셀은 표준 오류값 `#NUM!`로 표시되고 IPC 응답의 `circular` 플래그로 별도 보고됩니다.
-   - `tokenize_formula`는 `Vec<char>` 할당 없는 제로카피 바이트 슬라이스 스캐너로 동작하며, `SheetEngine::set_cell`이 수식 입력 시점에 `compiled_asts`로 AST를 사전 컴파일합니다.
-   - `EvalContext`는 시트 ID(대소문자 무시 16비트 FNV-1a)와 셀 좌표로 메모를 주소 지정합니다. `memo.rs`의 `MemoTable`은 기본 시트 앞 16열을 32x16 페이지 슬롯 인덱스(해시 없음)로, 나머지는 시드된 곱셈 해셔 맵으로 저장하고 방문 집합(1비트/셀)으로 순환 참조 탐지(`FormulaError::Cycle`)를 $O(1)$에 수행하며, 재귀 상한은 `MAX_RECURSION_DEPTH`로 유지합니다. `dag.rs`는 명시적 스택 DFS 사전 평가(2비트/셀 상태 비트셋, `u16` 시트 슬롯, 열별 수식 인덱스로 큰 범위의 빈 셀·리터럴 건너뛰기)와 편집 시 무효화되는 `RecalcPlan`(후위 순서 캐시)을 담당합니다(PD-082). ECMA-376 호환 314종 내장 함수, 다중 시트 워크북(`WorkbookEngine`), `PivotTableSummary` 집계를 제공합니다.
-3. **`crates/consorsoffice-layout` (시그니처 라벤더 토큰·조판 레이아웃)**
+   - `sheet_engine`(`xlsx6` 기반, `PD-958`)은 비트보드 희소 격자(`SparseSheet`), 증분 의존성 DAG, 동적 배열, 3D 참조, 구조적 참조, ECMA-376 호환 514종 내장 함수, 다중 시트 워크북(`WorkbookEngine`), `PivotTableSummary` 집계, Analysis ToolPak(19종), Simplex LP/GRG/진화 Solver 및 격리 `SharedFontDb` 기반 PDF 1.7/PNG 렌더링을 제공합니다.
+3. **`crates/consorsoffice-app/src/shell_layout.rs` (시그니처 라벤더 토큰·조판 레이아웃, PD-958)**
    - 슬라이드 덱 테마 `SlideDeckTheme`(5종, 기본 `SignatureLavender`는 채움 `#EEF0FF`·강조 `#5C6BC0`), 플랫폼 렌더러 식별자(`MacOsWkWebView` / `WindowsWebView2` / `LinuxWebView`), 리본 레이아웃 모드(`RibbonLayoutStyle`), 모듈별 자동 개체 도구 배지(`ContextualObjectToolKind`)를 정의합니다.
    - `DocumentPageLayout`(A4 가로/세로 스왑, 1~4단 다단 폭 계산, 200자 원고지 그리드, KS X 6101 행정 공문서 헤더 및 결재란)를 제공합니다.
 4. **`crates/consorsoffice-app` (15종 IPC 라우터·루프백 HTTP 서버·결정론적 벤치마크 하니스·140종 리본·C-ABI FFI·WebUI)**

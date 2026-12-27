@@ -204,6 +204,7 @@ test("BASE and BOARD context cut every text at a code point", () => {
   loadUiModule(UI("copilot-preview.js"), env);
   loadPerformParts(env);
   loadUiModule(UI("copilot-perform.js"), env);
+  loadUiModule(UI("base-board-runtime.js"), env);
   loadUiModule(UI("base-board-host.js"), env);
   env.__CONSORSOFFICE_BASE_BOARD_HOST__.init({ document: { getElementById: () => null }, env: { addEventListener() {} }, invokeIpc: async () => ({}) });
   const texts = (value) => JSON.stringify(value).match(/"[^"]*"/g).map((q) => JSON.parse(q));

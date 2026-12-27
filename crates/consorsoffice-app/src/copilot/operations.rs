@@ -21,8 +21,8 @@ use super::types::{
     DocBlock, DocCharFormat, DocParaFormat, DocReplacement, DocTableOperation, SheetWriteCell,
     MAX_CHART_HEIGHT, MAX_CHART_SERIES, MAX_CHART_TITLE_CHARS, MAX_CHART_WIDTH,
     MAX_DOC_APPEND_BLOCKS, MAX_DOC_TABLE_COLS, MAX_DOC_TABLE_ROWS, MAX_LLM_LOCATIONS,
-    MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES, MAX_SHEET_WRITE_CELLS, MAX_SLIDES,
-    MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
+    MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES, MAX_SHEET_WRITE_CELLS,
+    MAX_SINGLE_OPERATION_BYTES, MAX_SLIDES, MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
 };
 
 const MAX_PDF_MARKUP_CHARS: usize = 200;
@@ -71,6 +71,17 @@ pub fn validate_operations(
             );
             continue;
         };
+        if estimate_json_value_bytes(item, MAX_SINGLE_OPERATION_BYTES) > MAX_SINGLE_OPERATION_BYTES
+        {
+            push_reason(
+                &mut dropped_reasons,
+                format!(
+                    "연산 [{idx}]: 개별 연산 크기가 허용 상한({} KiB)을 초과했습니다.",
+                    MAX_SINGLE_OPERATION_BYTES / 1024
+                ),
+            );
+            continue;
+        }
         if let Some(op) = validate_single_operation(req, obj, known_slides) {
             if matches!(op, CopilotOperation::SlideAdd { .. }) {
                 if let Some(n) = &mut known_slides {
@@ -124,6 +135,8 @@ fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
                 "doc.append"
                     | "doc.replace_paragraphs"
                     | "doc.replace_span"
+                    | "doc.suggest_redline"
+                    | "doc.add_comment"
                     | "doc.format_span"
                     | "doc.format_paragraph"
                     | "doc.table"
@@ -227,6 +240,14 @@ fn restrict_to_command(
                     if req.command != Some(CopilotCommand::VisualizeTable) =>
                 {
                     (start..=end).contains(index)
+                }
+                CopilotOperation::DocSuggestRedline {
+                    paragraph_index, ..
+                }
+                | CopilotOperation::DocAddComment {
+                    paragraph_index, ..
+                } if req.command != Some(CopilotCommand::VisualizeTable) => {
+                    (start..=end).contains(paragraph_index)
                 }
                 CopilotOperation::DocReplaceRange {
                     start_index: Some(s),
@@ -990,12 +1011,7 @@ fn validate_doc_replace_span_op(
         return None;
     }
     if let Some(para_text) = effective_doc_para_text(req, index) {
-        let plain = strip_simple_inline_tags(para_text);
-        let plain_hits = plain.match_indices(search).count();
-        if plain_hits > 1 {
-            return None;
-        }
-        if plain_hits == 0 && para_text.match_indices(search).count() != 1 {
+        if !has_unique_span_match(para_text, search) {
             return None;
         }
     }
@@ -1003,6 +1019,174 @@ fn validate_doc_replace_span_op(
         index,
         search: search.to_string(),
         replace: replace.to_string(),
+    })
+}
+
+fn estimate_json_value_bytes(val: &StrictJsonValue, limit: usize) -> usize {
+    let mut total = 0usize;
+    let mut stack = vec![val];
+    while let Some(node) = stack.pop() {
+        let delta = match node {
+            StrictJsonValue::Null => 4,
+            StrictJsonValue::Bool(b) => {
+                if *b {
+                    4
+                } else {
+                    5
+                }
+            }
+            StrictJsonValue::Number(n) => n.len(),
+            StrictJsonValue::Str(s) => s.len().saturating_add(2),
+            StrictJsonValue::Array(items) => {
+                for child in items {
+                    stack.push(child);
+                }
+                items.len().saturating_add(2)
+            }
+            StrictJsonValue::Object(entries) => {
+                let mut overhead = 2usize;
+                for (k, v) in entries {
+                    overhead = overhead.saturating_add(k.len().saturating_add(4));
+                    stack.push(v);
+                }
+                overhead
+            }
+        };
+        total = total.saturating_add(delta);
+        if total > limit {
+            return total;
+        }
+    }
+    total
+}
+
+fn has_disallowed_xml_control(s: &str) -> bool {
+    s.chars().any(|c| {
+        (c.is_control() && !matches!(c, '\n' | '\r' | '\t')) || matches!(c, '\u{FFFE}' | '\u{FFFF}')
+    })
+}
+
+fn has_single_non_overlapping_or_overlapping_match(haystack: &str, needle: &str) -> bool {
+    let Some(first) = haystack.find(needle) else {
+        return false;
+    };
+    let step = haystack[first..].chars().next().map_or(1, char::len_utf8);
+    !haystack[first + step..].contains(needle)
+}
+
+fn has_unique_span_match(para_text: &str, needle: &str) -> bool {
+    let plain = strip_simple_inline_tags(para_text);
+    if plain.contains(needle) {
+        return has_single_non_overlapping_or_overlapping_match(&plain, needle);
+    }
+    has_single_non_overlapping_or_overlapping_match(para_text, needle)
+}
+
+fn parse_opt_comment_text(
+    obj: &[(String, StrictJsonValue)],
+    key: &str,
+    max_bytes: usize,
+) -> Option<Option<String>> {
+    match StrictJsonValue::get_field(obj, key) {
+        None | Some(StrictJsonValue::Null) => Some(None),
+        Some(StrictJsonValue::Str(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Some(None);
+            }
+            if trimmed.len() > max_bytes || has_disallowed_xml_control(trimmed) {
+                return None;
+            }
+            Some(Some(trimmed.to_string()))
+        }
+        Some(_) => None,
+    }
+}
+
+fn parse_opt_author(obj: &[(String, StrictJsonValue)]) -> Option<Option<String>> {
+    match StrictJsonValue::get_field(obj, "author") {
+        None | Some(StrictJsonValue::Null) => Some(None),
+        Some(StrictJsonValue::Str(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Some(None);
+            }
+            if trimmed.len() > 256
+                || trimmed.chars().any(char::is_control)
+                || has_disallowed_xml_control(trimmed)
+            {
+                return None;
+            }
+            Some(Some(trimmed.to_string()))
+        }
+        Some(_) => None,
+    }
+}
+
+fn validate_doc_suggest_redline_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let max_para = effective_doc_para_count(req);
+    let paragraph_index = opt_usize(obj, "paragraphIndex").or_else(|| opt_usize(obj, "index"))?;
+    if paragraph_index >= max_para {
+        return None;
+    }
+    let target_span = StrictJsonValue::get_str(obj, "targetSpan")?;
+    let replacement = StrictJsonValue::get_str(obj, "replacement")?;
+    if target_span.trim().is_empty()
+        || target_span.len() > 8_192
+        || replacement.len() > MAX_PROMPT_CONTEXT_BYTES
+        || has_disallowed_xml_control(replacement)
+    {
+        return None;
+    }
+    let rationale_comment = parse_opt_comment_text(obj, "rationaleComment", 8_192)?;
+    let author = parse_opt_author(obj)?;
+    if let Some(para_text) = effective_doc_para_text(req, paragraph_index) {
+        if !has_unique_span_match(para_text, target_span) {
+            return None;
+        }
+    }
+    Some(CopilotOperation::DocSuggestRedline {
+        paragraph_index,
+        target_span: target_span.to_string(),
+        replacement: replacement.to_string(),
+        rationale_comment,
+        author,
+    })
+}
+
+fn validate_doc_add_comment_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let max_para = effective_doc_para_count(req);
+    let paragraph_index = opt_usize(obj, "paragraphIndex").or_else(|| opt_usize(obj, "index"))?;
+    if paragraph_index >= max_para {
+        return None;
+    }
+    let target_span = StrictJsonValue::get_str(obj, "targetSpan")?;
+    let text = StrictJsonValue::get_str(obj, "text")?.trim();
+    if target_span.trim().is_empty()
+        || target_span.len() > 8_192
+        || text.is_empty()
+        || text.len() > 8_192
+        || has_disallowed_xml_control(text)
+    {
+        return None;
+    }
+    let author = parse_opt_author(obj)?;
+    if let Some(para_text) = effective_doc_para_text(req, paragraph_index) {
+        if !has_unique_span_match(para_text, target_span) {
+            return None;
+        }
+    }
+    Some(CopilotOperation::DocAddComment {
+        paragraph_index,
+        target_span: target_span.to_string(),
+        text: text.to_string(),
+        author,
     })
 }
 
@@ -1253,6 +1437,8 @@ fn validate_single_operation(
         "doc.append" => validate_doc_append_op(req, obj),
         "doc.replace_paragraphs" => validate_doc_replace_paragraphs_op(req, obj),
         "doc.replace_span" => validate_doc_replace_span_op(req, obj),
+        "doc.suggest_redline" => validate_doc_suggest_redline_op(req, obj),
+        "doc.add_comment" => validate_doc_add_comment_op(req, obj),
         "doc.format_span" => validate_doc_format_span_op(req, obj),
         "doc.format_paragraph" => validate_doc_format_paragraph_op(req, obj),
         "doc.table" => {

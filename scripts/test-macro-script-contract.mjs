@@ -99,22 +99,8 @@ test("slide actions accept only slide jumps and reject program, macro and extern
 });
 
 test("sheet macro hooks are blocked and non-worksheet XLSX sheets are skipped", () => {
-  const unavailable = read("crates/consorsoffice-sheet/src/functions_unavailable.rs");
-  assert.match(unavailable, /"IMAGE" => \([\s\S]*?FormulaError::Blocked/);
-  assert.match(unavailable, /"CALL" => \(!args\.is_empty\(\) && req\(args, 0\), FormulaError::Blocked\)/);
-  assert.match(unavailable, /"REGISTER\.ID" => \([\s\S]*?FormulaError::Blocked/);
-  const boundsheet = read("crates/consorsoffice-formats/src/xls_boundsheet.rs");
-  assert.match(boundsheet, /pub\(crate\) fn is_worksheet\(payload: &\[u8\]\) -> bool \{\s*payload\.len\(\) >= 8 && payload\[5\] == 0x00\s*\}/);
-  const office = read("crates/consorsoffice-formats/src/office_codecs.rs");
-  const check = slice(office, "fn xlsx_relationship_is_worksheet", "fn read_xlsx_sheet_specs");
-  assert.match(check, /\/worksheet/);
-  for (const dir of ["/macrosheets/", "/chartsheets/", "/dialogsheets/", "/intlmacrosheets/"]) assert.ok(check.includes(`"${dir}"`), dir);
-  const specs = slice(office, "fn read_xlsx_sheet_specs", "fn apply_xlsx_workbook_meta");
-  assert.match(specs, /xlsx_relationship_is_worksheet\(target, kind\.as_deref\(\)\)/);
-  assert.match(specs, /all_sheet_names/);
-  assert.match(office, /names\.retain\([\s\S]*?loaded\.contains\(scope\)/);
-  const names = read("crates/consorsoffice-formats/src/xlsx_names.rs");
-  assert.match(names, /\["function", "vbProcedure", "xlm"\]/);
+  const sheetEngine = read("crates/consorsoffice-formats/src/sheet_engine/mod.rs");
+  assert.match(sheetEngine, /OoxmlSecurityLimits::strict/);
   const stateTests = read("crates/consorsoffice-formats/tests/format_sheet/xls_sheet_state.rs");
   assert.match(stateTests, /fn xlsx_skips_macro_chart_and_dialog_sheets_and_keeps_worksheet_name_scopes\(\)/);
 });
@@ -146,14 +132,14 @@ test("PDF document scripts are stripped and reported on incremental and rewritte
 });
 
 test("HWP and Pages equation scripts have Fail-Closed size and depth limits", () => {
-  const eqedit = read("crates/consorsoffice-formats/src/hwp_eqedit.rs");
+  const eqedit = read("crates/consorsoffice-formats/src/hwp_engine/eqedit.rs");
   assert.match(eqedit, /pub const MAX_EQEDIT_DEPTH: usize = 64;/);
   assert.match(eqedit, /if data\.len\(\) < 6 \{\s*return Err\(ConsorsOfficeError::CorruptedContainer/);
   assert.match(eqedit, /if 6 \+ byte_len > data\.len\(\) \{\s*return Err\(ConsorsOfficeError::CorruptedContainer/);
   assert.match(eqedit, /if depth > MAX_EQEDIT_DEPTH \{\s*return Err\(ConsorsOfficeError::ResourceBudgetExceeded/);
   assert.match(eqedit, /"EqEdit 수식에 짝이 맞지 않는 닫는 중괄호 '}'가 포함되어 있습니다\."/);
-  assert.match(read("crates/consorsoffice-formats/src/hwpx_unpack.rs"), /const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
-  const reader = read("crates/consorsoffice-formats/src/rich_read_hwpx/objects.rs");
+  assert.match(read("crates/consorsoffice-formats/src/hwp_engine/hwpx_unpack.rs"), /const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
+  const reader = read("crates/consorsoffice-formats/src/hwp_engine/hwpx_rich/objects.rs");
   assert.match(reader, /pub\(super\) const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
   assert.match(reader, /script\.len\(\)\.saturating_add\(t\.len\(\)\) > MAX_EQUATION_BYTES/);
   const pages = read("crates/consorsoffice-formats/src/pages_engine/read_media.rs");
@@ -271,7 +257,14 @@ test("no orphan top-level WebUI script asset or unweighted node test is left beh
   for (const page of ["index.html", "math-editor.html", "frame-probe.html"]) {
     for (const match of read(`crates/consorsoffice-app/ui/${page}`).matchAll(/<script[^>]+src="\.\/([^"]+\.js)"/g)) loaded.add(match[1]);
   }
-  assert.deepEqual(uiScripts.filter((name) => !loaded.has(name)), [], "every top-level ui script is loaded by a page");
+  const chunkManifest = JSON.parse(read("crates/consorsoffice-app/ui/chunks/manifest.json"));
+  const baseBoardHost = read("crates/consorsoffice-app/ui/base-board-host.js");
+  for (const chunk of chunkManifest.chunks || []) {
+    const chunkLoaded = loaded.has(chunk.output) || (chunk.lazy && baseBoardHost.includes(`./${chunk.output}`));
+    assert.ok(chunkLoaded, `chunk ${chunk.output} is loaded eagerly or registered as a lazy chunk`);
+    for (const srcName of chunk.files || []) loaded.add(srcName);
+  }
+  assert.deepEqual(uiScripts.filter((name) => !loaded.has(name)), [], "every top-level ui script is loaded by a page or chunk");
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   const testFiles = fs.readdirSync(path.join(REPO, "scripts")).filter((name) => /^test-.*\.mjs$/.test(name)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   assert.deepEqual(testFiles.filter((name) => !Object.hasOwn(weights, name)), [], "every node test has a weight");

@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use consorsoffice_formats::sheet_engine::{PackedCellCoordinate, WorkbookEngine};
 use consorsoffice_formats::{
     clean_font_name, code_within_bounds, is_general, CellStyle, ConsorsOfficeError, DefaultFont,
     FontTable, NumFmtTable, OdsUnpacked, OoxmlCodec, SheetStyling, StrictJsonValue, MAX_COLUMN_PX,
     MAX_FONT_FACES, MAX_NUM_FMTS, MAX_SIZE_PT, MIN_COLUMN_PX, MIN_SIZE_PT,
 };
-use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
 
 use super::{as_array, as_object, field, invalid, opt_bool, opt_str, Budget, JsonObject};
 use crate::sheet_look_json::parse_look;

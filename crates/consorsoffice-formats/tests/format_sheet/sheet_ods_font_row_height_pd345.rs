@@ -559,7 +559,6 @@ fn hostile_untrusted_ods_xml_row_height_defaults_fail_closed() {
         .1;
     assert_eq!(back_capped.default_row_height, None);
 
-    // Nested default-style inside an untracked family (e.g. paragraph) and default-style outside <office:styles> must fail closed.
     let nested_in_other = styles
         .replace(
             r#"<style:default-style style:family="table-row"><style:table-row-properties style:row-height="15pt" style:use-optimal-row-height="true"/></style:default-style>"#,
@@ -602,7 +601,6 @@ fn hostile_untrusted_ods_xml_row_height_defaults_fail_closed() {
     .1;
     assert_eq!(back_wrapped.default_row_height, None);
 
-    // A stray closing tag inside <office:automatic-styles> must not break out of the ignored subtree.
     let stray_end_in_auto = styles
         .replace(
             r#"<style:default-style style:family="table-row"><style:table-row-properties style:row-height="15pt" style:use-optimal-row-height="true"/></style:default-style>"#,
@@ -622,7 +620,6 @@ fn hostile_untrusted_ods_xml_row_height_defaults_fail_closed() {
 
 #[test]
 fn partial_stylings_empty_sheets_boundary_heights_and_deep_auto_styles_behave_safely() {
-    // When stylings.len() < sheets.len(), omitted trailing sheets default to None and must not inherit styles.xml height.
     let two_sheets = vec![
         ("S1".to_string(), vec![(0, 0, "a".to_string())]),
         ("S2".to_string(), vec![(0, 0, "b".to_string())]),
@@ -641,7 +638,6 @@ fn partial_stylings_empty_sheets_boundary_heights_and_deep_auto_styles_behave_sa
     );
     assert_eq!(partial_back[1].1.default_row_height, None);
 
-    // Empty-cell sheets and min/max point boundaries (0.01pt, 409pt) round-trip cleanly with custom == false.
     for edge in [height("0.01", false), height("409", false)] {
         let empty_sheets = vec![("Empty".to_string(), Vec::new())];
         let st = vec![SheetStyling {
@@ -653,7 +649,6 @@ fn partial_stylings_empty_sheets_boundary_heights_and_deep_auto_styles_behave_sa
         assert_eq!(back[0].1.default_row_height, Some(edge));
     }
 
-    // Empty <style:default-style style:family="table-cell"/> keeps Latin fallback Calibri 11pt.
     let empty_cell_default = r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.2"><office:styles><style:default-style style:family="table-cell"/></office:styles></office:document-styles>"#;
     let base_none = pack_one_ods(&SheetStyling::default());
     let empty_cell_ods = replace_part(&base_none, "styles.xml", empty_cell_default);
@@ -664,7 +659,6 @@ fn partial_stylings_empty_sheets_boundary_heights_and_deep_auto_styles_behave_sa
     assert_eq!(back_font.default_font, DefaultFont::new("Calibri", 11.0));
     assert_eq!(back_font.default_row_height, None);
 
-    // Deeply nested elements inside <office:automatic-styles> in content.xml do not fail MAX_STYLE_XML_DEPTH when styles.xml omits table-row.
     let deep_open = "<a>".repeat(140);
     let deep_close = "</a>".repeat(140);
     let content = part(&base_none, "content.xml").replace(

@@ -217,6 +217,234 @@ impl PiiVault {
         }
     }
 
+    fn redact_opt(&mut self, val: &mut Option<String>) {
+        if let Some(s) = val {
+            *s = self.redact_text_sequential(s);
+        }
+    }
+
+    /// Redacts PII inside structured redline/comment operations symmetrically with
+    /// [`Self::restore_operation`].
+    pub fn redact_operation(&mut self, op: &mut CopilotOperation) {
+        match op {
+            CopilotOperation::DocSuggestRedline {
+                target_span,
+                replacement,
+                rationale_comment,
+                author,
+                ..
+            } => {
+                *target_span = self.redact_text_sequential(target_span);
+                *replacement = self.redact_text_sequential(replacement);
+                self.redact_opt(rationale_comment);
+                self.redact_opt(author);
+            }
+            CopilotOperation::DocAddComment {
+                target_span,
+                text,
+                author,
+                ..
+            } => {
+                *target_span = self.redact_text_sequential(target_span);
+                *text = self.redact_text_sequential(text);
+                self.redact_opt(author);
+            }
+            CopilotOperation::DocReplaceSpan {
+                search, replace, ..
+            } => {
+                *search = self.redact_text_sequential(search);
+                *replace = self.redact_text_sequential(replace);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn restore_operation(&self, op: &mut CopilotOperation) {
+        if !self.has_entries() {
+            return;
+        }
+        match op {
+            CopilotOperation::SheetWrite { cells, .. } => {
+                for c in cells {
+                    c.raw = self.restore_text(&c.raw);
+                }
+            }
+            CopilotOperation::SheetChart { title, .. } => {
+                *title = self.restore_text(title);
+            }
+            CopilotOperation::SheetTable { table_name, .. } => {
+                self.restore_opt(table_name);
+            }
+            CopilotOperation::SheetPivot {
+                row_field,
+                col_field,
+                value_field,
+                ..
+            } => {
+                *row_field = self.restore_text(row_field);
+                self.restore_opt(col_field);
+                *value_field = self.restore_text(value_field);
+            }
+            CopilotOperation::SheetCondFormat { value1, value2, .. } => {
+                self.restore_opt(value1);
+                self.restore_opt(value2);
+            }
+            CopilotOperation::SheetSortFilter { query, .. } => {
+                self.restore_opt(query);
+            }
+            CopilotOperation::SheetNote { text, .. } => {
+                *text = self.restore_text(text);
+            }
+            CopilotOperation::DocAppend { blocks }
+            | CopilotOperation::DocReplaceRange { blocks, .. } => {
+                self.restore_blocks(blocks);
+            }
+            CopilotOperation::DocReplaceParagraphs { replacements } => {
+                for r in replacements {
+                    r.text = self.restore_text(&r.text);
+                }
+            }
+            CopilotOperation::DocReplaceSpan {
+                search, replace, ..
+            } => {
+                *search = self.restore_text(search);
+                *replace = self.restore_text(replace);
+            }
+            CopilotOperation::DocSuggestRedline {
+                target_span,
+                replacement,
+                rationale_comment,
+                author,
+                ..
+            } => {
+                *target_span = self.restore_text(target_span);
+                *replacement = self.restore_text(replacement);
+                self.restore_opt(rationale_comment);
+                self.restore_opt(author);
+            }
+            CopilotOperation::DocAddComment {
+                target_span,
+                text,
+                author,
+                ..
+            } => {
+                *target_span = self.restore_text(target_span);
+                *text = self.restore_text(text);
+                self.restore_opt(author);
+            }
+            CopilotOperation::DocFormatSpan { search, .. } => {
+                if let Some(search) = search {
+                    *search = self.restore_text(search);
+                }
+            }
+            CopilotOperation::DocFormatParagraph { .. } => {}
+            CopilotOperation::DocTable(op) => {
+                if let Some(text) = &mut op.text {
+                    *text = self.restore_text(text);
+                }
+                if let Some(paragraphs) = &mut op.paragraphs {
+                    for paragraph in paragraphs {
+                        *paragraph = self.restore_text(paragraph);
+                    }
+                }
+                if let Some(cells) = &mut op.cells {
+                    for row in cells {
+                        for cell in row {
+                            *cell = self.restore_text(cell);
+                        }
+                    }
+                }
+            }
+            CopilotOperation::SlideAdd {
+                title,
+                bullets,
+                notes,
+                elements,
+                ..
+            } => {
+                *title = self.restore_text(title);
+                self.restore_vec(bullets);
+                *notes = self.restore_text(notes);
+                if let Some(els) = elements {
+                    for el in els {
+                        self.restore_slide_el(el);
+                    }
+                }
+            }
+            CopilotOperation::SlideUpdate {
+                title,
+                bullets,
+                notes,
+                elements,
+                ..
+            } => {
+                self.restore_opt(title);
+                if let Some(bs) = bullets {
+                    self.restore_vec(bs);
+                }
+                self.restore_opt(notes);
+                if let Some(els) = elements {
+                    for el in els {
+                        self.restore_slide_el(el);
+                    }
+                }
+            }
+            CopilotOperation::SlideAddElement { element, .. } => {
+                self.restore_slide_el(element);
+            }
+            CopilotOperation::BaseAddField { name, options, .. } => {
+                *name = self.restore_text(name);
+                self.restore_vec(options);
+            }
+            CopilotOperation::BaseAddRecords { records } => {
+                for row in records {
+                    for (k, v) in row {
+                        *k = self.restore_text(k);
+                        *v = self.restore_text(v);
+                    }
+                }
+            }
+            CopilotOperation::BaseUpdateRecords { updates } => {
+                for (_, row) in updates {
+                    for (k, v) in row {
+                        *k = self.restore_text(k);
+                        *v = self.restore_text(v);
+                    }
+                }
+            }
+            CopilotOperation::BaseSetView {
+                filter_field,
+                filter_value,
+                sort_field,
+                group_field,
+                ..
+            } => {
+                self.restore_opt(filter_field);
+                self.restore_opt(filter_value);
+                self.restore_opt(sort_field);
+                self.restore_opt(group_field);
+            }
+            CopilotOperation::BoardAddGraph { nodes, edges, .. } => {
+                for BoardGraphNode { text, .. } in nodes {
+                    *text = self.restore_text(text);
+                }
+                for BoardGraphEdge { label, .. } in edges {
+                    self.restore_opt(label);
+                }
+            }
+            CopilotOperation::PdfMarkup { text, .. } => {
+                *text = self.restore_text(text);
+            }
+            CopilotOperation::PdfStamp { text } | CopilotOperation::PdfWatermark { text } => {
+                *text = self.restore_text(text);
+            }
+            CopilotOperation::PdfRotate { .. }
+            | CopilotOperation::SheetFormat { .. }
+            | CopilotOperation::SheetStructure { .. }
+            | CopilotOperation::DocScrubPii => {}
+        }
+    }
+
     fn restore_opt(&self, val: &mut Option<String>) {
         if let Some(s) = val {
             *s = self.restore_text(s);
@@ -302,164 +530,7 @@ impl PiiVault {
             }
         }
         for op in &mut resp.operations {
-            match op {
-                CopilotOperation::SheetWrite { cells, .. } => {
-                    for c in cells {
-                        c.raw = self.restore_text(&c.raw);
-                    }
-                }
-                CopilotOperation::SheetChart { title, .. } => {
-                    *title = self.restore_text(title);
-                }
-                CopilotOperation::SheetTable { table_name, .. } => {
-                    self.restore_opt(table_name);
-                }
-                CopilotOperation::SheetPivot {
-                    row_field,
-                    col_field,
-                    value_field,
-                    ..
-                } => {
-                    *row_field = self.restore_text(row_field);
-                    self.restore_opt(col_field);
-                    *value_field = self.restore_text(value_field);
-                }
-                CopilotOperation::SheetCondFormat { value1, value2, .. } => {
-                    self.restore_opt(value1);
-                    self.restore_opt(value2);
-                }
-                CopilotOperation::SheetSortFilter { query, .. } => {
-                    self.restore_opt(query);
-                }
-                CopilotOperation::SheetNote { text, .. } => {
-                    *text = self.restore_text(text);
-                }
-                CopilotOperation::DocAppend { blocks }
-                | CopilotOperation::DocReplaceRange { blocks, .. } => {
-                    self.restore_blocks(blocks);
-                }
-                CopilotOperation::DocReplaceParagraphs { replacements } => {
-                    for r in replacements {
-                        r.text = self.restore_text(&r.text);
-                    }
-                }
-                CopilotOperation::DocReplaceSpan {
-                    search, replace, ..
-                } => {
-                    *search = self.restore_text(search);
-                    *replace = self.restore_text(replace);
-                }
-                CopilotOperation::DocFormatSpan { search, .. } => {
-                    if let Some(search) = search {
-                        *search = self.restore_text(search);
-                    }
-                }
-                CopilotOperation::DocFormatParagraph { .. } => {}
-                CopilotOperation::DocTable(op) => {
-                    if let Some(text) = &mut op.text {
-                        *text = self.restore_text(text);
-                    }
-                    if let Some(paragraphs) = &mut op.paragraphs {
-                        for paragraph in paragraphs {
-                            *paragraph = self.restore_text(paragraph);
-                        }
-                    }
-                    if let Some(cells) = &mut op.cells {
-                        for row in cells {
-                            for cell in row {
-                                *cell = self.restore_text(cell);
-                            }
-                        }
-                    }
-                }
-                CopilotOperation::SlideAdd {
-                    title,
-                    bullets,
-                    notes,
-                    elements,
-                    ..
-                } => {
-                    *title = self.restore_text(title);
-                    self.restore_vec(bullets);
-                    *notes = self.restore_text(notes);
-                    if let Some(els) = elements {
-                        for el in els {
-                            self.restore_slide_el(el);
-                        }
-                    }
-                }
-                CopilotOperation::SlideUpdate {
-                    title,
-                    bullets,
-                    notes,
-                    elements,
-                    ..
-                } => {
-                    self.restore_opt(title);
-                    if let Some(bs) = bullets {
-                        self.restore_vec(bs);
-                    }
-                    self.restore_opt(notes);
-                    if let Some(els) = elements {
-                        for el in els {
-                            self.restore_slide_el(el);
-                        }
-                    }
-                }
-                CopilotOperation::SlideAddElement { element, .. } => {
-                    self.restore_slide_el(element);
-                }
-                CopilotOperation::BaseAddField { name, options, .. } => {
-                    *name = self.restore_text(name);
-                    self.restore_vec(options);
-                }
-                CopilotOperation::BaseAddRecords { records } => {
-                    for row in records {
-                        for (k, v) in row {
-                            *k = self.restore_text(k);
-                            *v = self.restore_text(v);
-                        }
-                    }
-                }
-                CopilotOperation::BaseUpdateRecords { updates } => {
-                    for (_, row) in updates {
-                        for (k, v) in row {
-                            *k = self.restore_text(k);
-                            *v = self.restore_text(v);
-                        }
-                    }
-                }
-                CopilotOperation::BaseSetView {
-                    filter_field,
-                    filter_value,
-                    sort_field,
-                    group_field,
-                    ..
-                } => {
-                    self.restore_opt(filter_field);
-                    self.restore_opt(filter_value);
-                    self.restore_opt(sort_field);
-                    self.restore_opt(group_field);
-                }
-                CopilotOperation::BoardAddGraph { nodes, edges, .. } => {
-                    for BoardGraphNode { text, .. } in nodes {
-                        *text = self.restore_text(text);
-                    }
-                    for BoardGraphEdge { label, .. } in edges {
-                        self.restore_opt(label);
-                    }
-                }
-                CopilotOperation::PdfMarkup { text, .. } => {
-                    *text = self.restore_text(text);
-                }
-                CopilotOperation::PdfStamp { text } | CopilotOperation::PdfWatermark { text } => {
-                    *text = self.restore_text(text);
-                }
-                CopilotOperation::PdfRotate { .. }
-                | CopilotOperation::SheetFormat { .. }
-                | CopilotOperation::SheetStructure { .. }
-                | CopilotOperation::DocScrubPii => {}
-            }
+            self.restore_operation(op);
         }
     }
 }

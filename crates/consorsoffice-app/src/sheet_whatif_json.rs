@@ -7,12 +7,12 @@
 
 use std::fmt::Write;
 
+use consorsoffice_formats::sheet_engine::{shift_boxes, AxisEdit, PackedCellCoordinate};
 use consorsoffice_formats::{
     CellBox, ConsorsOfficeError, ScenarioCell, SheetDataTable, SheetScenario, SheetStyling,
     SheetWhatIf, StrictJsonValue, MAX_DATA_TABLES, MAX_DATA_TABLE_CELLS, MAX_SCENARIOS,
     MAX_SCENARIO_CELLS, MAX_SHEET_DATA_TABLE_CELLS, MAX_WHATIF_TEXT_CHARS,
 };
-use consorsoffice_sheet::{shift_boxes, AxisEdit, PackedCellCoordinate};
 
 type Entries = [(String, StrictJsonValue)];
 
@@ -365,8 +365,8 @@ mod tests {
     }
 
     fn edit(
-        axis: consorsoffice_sheet::Axis,
-        kind: consorsoffice_sheet::EditKind,
+        axis: consorsoffice_formats::sheet_engine::Axis,
+        kind: consorsoffice_formats::sheet_engine::EditKind,
         at: u32,
         count: u32,
     ) -> AxisEdit {
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn a_row_or_column_edit_moves_tables_and_scenarios_and_drops_what_it_breaks() {
-        use consorsoffice_sheet::{Axis, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, EditKind};
         let model = parse(
             r#"{"scenarios":[{"name":"a","cells":[{"ref":"B5","value":"1"}]},{"name":"b","cells":[{"ref":"B2","value":"1"}]}],
                 "dataTables":[{"top":3,"left":0,"bottom":6,"right":2,"rowInput":"H1","colInput":"H2"}]}"#,
@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn deleting_the_header_row_or_column_of_a_table_drops_the_table() {
-        use consorsoffice_sheet::{Axis, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, EditKind};
         // Box rows 3..6, columns 0..2: row 3 holds the values (or the formulas) and column 0 the other header.
         let two_d = parse(r#"{"dataTables":[{"top":3,"left":0,"bottom":6,"right":2,"rowInput":"H1","colInput":"H2"}]}"#).unwrap();
         let col_only =
@@ -473,7 +473,7 @@ mod tests {
 
     #[test]
     fn an_insert_inside_a_table_that_pushes_it_past_a_limit_drops_it() {
-        use consorsoffice_sheet::{Axis, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, EditKind};
         let tall = |top: u32, rows: u32| {
             format!(
                 "{{\"top\":{top},\"left\":0,\"bottom\":{},\"right\":1,\"colInput\":\"Z1\"}}",
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn a_block_edit_that_cuts_across_a_table_is_reported_and_one_that_covers_it_is_not() {
-        use consorsoffice_sheet::{Axis, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, EditKind};
         let model =
             parse(r#"{"dataTables":[{"top":3,"left":2,"bottom":6,"right":4,"colInput":"Z1"}]}"#)
                 .unwrap();

@@ -14,6 +14,10 @@ use crate::{CellBox, OdsUnpacked, OoxmlCodec};
 #[path = "sheet_chart_resolve.rs"]
 mod resolve;
 use resolve::data_range_within_points_budget;
+#[allow(
+    unused_imports,
+    reason = "helper re-exported for formula-style chart reference parsing"
+)]
 pub(crate) use resolve::is_r1c1_like;
 pub use resolve::{
     format_sheet_range_ref, parse_chart_number, parse_sheet_and_box, ref_point_count,

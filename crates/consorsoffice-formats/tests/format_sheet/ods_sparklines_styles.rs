@@ -204,14 +204,12 @@ fn ods_named_cell_styles_round_trip_including_overrides_and_multisheet() {
         fonts: Arc::new(vec!["Malgun Gothic".to_string(), "Georgia".to_string()]),
         ..SheetStyling::default()
     };
-    // Cell (0,0) carries style 1 verbatim (custom num_fmt id 164 = "#,##0.0").
     let mut c_full = named[0].style;
     c_full.cell_style = 1;
     c_full.num_fmt = 164;
     c_full.font = 1;
     s0.cells.insert((0, 0), c_full);
 
-    // Cell (1,1) keeps cell_style=1 reference but explicitly clears bold, fill, font, num_fmt, borders, alignment, and lock.
     let c_override = CellStyle {
         cell_style: 1,
         bold: false,
@@ -235,7 +233,6 @@ fn ods_named_cell_styles_round_trip_including_overrides_and_multisheet() {
     };
     s0.cells.insert((1, 1), c_override);
 
-    // Sheet 2 uses workbook named style 2 (`좋음`).
     let mut s1 = SheetStyling {
         fonts: Arc::new(vec!["Georgia".to_string()]),
         ..SheetStyling::default()
@@ -348,7 +345,6 @@ fn parses_external_odf_sparklines_and_named_styles_without_eo_attrs() {
     )
     .expect("base ods");
 
-    // External ODF styles.xml with named styles (no eo:* attrs, direct style:display-name).
     let ext_styles = r##"<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.3">
   <office:styles>
@@ -360,10 +356,6 @@ fn parses_external_odf_sparklines_and_named_styles_without_eo_attrs() {
   </office:styles>
 </office:document-styles>"##;
 
-    // External content.xml:
-    // - Cell A1 directly uses table:style-name="Heading_20_1"
-    // - Cell B1 uses automatic style ce1 inheriting from Heading_20_1 with italic override
-    // - ODF calcext sparklines with mm line-width and $Sheet1.$A$1:$E$1 syntax
     let ext_content = r##"<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.3">
   <office:automatic-styles>
@@ -460,7 +452,6 @@ fn direct_named_style_works_even_without_automatic_styles_block() {
 fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
 
-    // 1. Off-sheet sparkline cell
     let mut off = SheetStyling::default();
     off.sparklines.groups.push(SparklineGroup {
         sparklines: vec![Sparkline {
@@ -472,7 +463,6 @@ fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     });
     assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[off]).is_err());
 
-    // 2. Non-bounded data ref (whole column)
     let mut whole_col = SheetStyling::default();
     whole_col.sparklines.groups.push(SparklineGroup {
         sparklines: vec![Sparkline {
@@ -484,7 +474,6 @@ fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     });
     assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[whole_col]).is_err());
 
-    // 3. NaN manual bound
     let mut nan_bound = SheetStyling::default();
     nan_bound.sparklines.groups.push(SparklineGroup {
         min: AxisBound::Custom(f64::NAN),
@@ -497,7 +486,6 @@ fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     });
     assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[nan_bound]).is_err());
 
-    // 3b. Colour above 24 bits and a two-dimensional date axis
     let mut bad_color = SheetStyling::default();
     bad_color.sparklines.groups.push(SparklineGroup {
         colors: SparklineColors {
@@ -524,7 +512,6 @@ fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     });
     assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[square_axis]).is_err());
 
-    // 4. Dangling cell_style ref
     let mut dangling = SheetStyling::default();
     dangling.cells.insert(
         (0, 0),
@@ -535,7 +522,6 @@ fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     );
     assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[dangling]).is_err());
 
-    // 5. Duplicate named style (case-insensitive)
     let dup = SheetStyling {
         cell_styles: Arc::new(vec![
             NamedCellStyle {
@@ -565,7 +551,6 @@ fn ods_read_caps_hostile_sparklines_and_named_styles_without_failing_sheet() {
     )
     .expect("base ods");
 
-    // Sheet1: 4 hostile groups + 2 valid groups -> exact 4 rejected, 2 kept.
     let one_valid_s1 = r#"<calcext:sparkline-group calcext:id="ok" calcext:type="line"><calcext:sparklines><calcext:sparkline calcext:cell-address="Sheet1.B1" calcext:data-range="Sheet1.A1:Sheet1.A3"/></calcext:sparklines></calcext:sparkline-group>"#;
     let hostile_s1 = format!(
         concat!(
@@ -579,7 +564,6 @@ fn ods_read_caps_hostile_sparklines_and_named_styles_without_failing_sheet() {
         ),
         one_valid_s1, one_valid_s1
     );
-    // Sheet2: over-budget valid groups -> capped at MAX_SPARKLINE_GROUPS_PER_SHEET.
     let one_valid_s2 = r#"<calcext:sparkline-group calcext:id="ok" calcext:type="line"><calcext:sparklines><calcext:sparkline calcext:cell-address="Sheet2.B1" calcext:data-range="Sheet2.A1:Sheet2.A3"/></calcext:sparklines></calcext:sparkline-group>"#;
     let over_cap_s2 = format!(
         "<calcext:sparkline-groups>{}</calcext:sparkline-groups>",
@@ -598,7 +582,6 @@ fn ods_read_caps_hostile_sparklines_and_named_styles_without_failing_sheet() {
         &raw_content[second_end..]
     );
 
-    // Hostile styles.xml: reserved/duplicate/invalid-builtin/invalid-parts + over MAX_CELL_STYLES.
     let mut style_entries = String::from(concat!(
         r#"<style:style style:name="Default" style:family="table-cell"/>"#,
         r#"<style:style style:name="Normal" style:family="table-cell"/>"#,
@@ -623,7 +606,6 @@ fn ods_read_caps_hostile_sparklines_and_named_styles_without_failing_sheet() {
     );
     let (_, back) = OdfCodec::unpack_ods_with_styling(&patched).expect("hostile ods still opens");
     assert_eq!(back[0].1.sparklines.groups.len(), 2);
-    // 3 malformed groups + 1 malformed sparkline item + 1 empty-after-rejection group (matches XLSX).
     assert_eq!(back[0].1.sparklines.rejected, 5);
     assert_eq!(
         back[1].1.sparklines.groups.len(),
@@ -646,8 +628,6 @@ fn unused_named_styles_do_not_exhaust_font_or_numfmt_tables() {
     )
     .expect("base ods");
 
-    // 600 unused named styles (exceeds MAX_FONTS=512 and MAX_NUM_FMTS=512), each with its own
-    // custom font and number format. Real cells in content.xml must still keep their own font/format.
     let mut style_entries = String::new();
     for i in 0..600 {
         style_entries.push_str(&format!(
@@ -811,7 +791,6 @@ fn ods_sparklines_quote_special_sheet_names_and_reject_cross_sheet_or_bad_date_a
     let (_, back) = OdfCodec::unpack_ods_with_styling(&ods).expect("unpack special sheet names");
     assert_eq!(back[0].1.sparklines, s0.sparklines);
 
-    // Hostile cross-sheet cell-address, invalid date-axis range, and >1024 separate container blocks.
     let hostile_containers = format!(
         concat!(
             r#"<calcext:sparkline-groups><calcext:sparkline-group calcext:id="x1" calcext:type="line"><calcext:sparklines><calcext:sparkline calcext:cell-address="'Q1.2:O''Neil'.B1" calcext:data-range="'2026'.A1:'2026'.C1"/></calcext:sparklines></calcext:sparkline-group>"#,
@@ -834,8 +813,6 @@ fn ods_sparklines_quote_special_sheet_names_and_reject_cross_sheet_or_bad_date_a
         hostile_back[0].1.sparklines.groups.len(),
         MAX_SPARKLINE_GROUPS_PER_SHEET
     );
-    // x1 had cross-sheet cell-address rejected + empty group rejected, x2 had bad date-axis rejected,
-    // plus overflow container rejection.
     assert!(hostile_back[0].1.sparklines.rejected >= 4);
 }
 

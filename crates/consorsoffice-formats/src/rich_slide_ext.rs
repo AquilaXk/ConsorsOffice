@@ -75,6 +75,8 @@ pub const MAX_LINE_SPACING_PCT: u16 = 500;
 pub const MAX_SHADOW_PT: f64 = 100.0;
 pub const MAX_PARA_SPACE_PT: f64 = 200.0;
 pub const MAX_FOOTER_TEXT_BYTES: usize = 1_024;
+pub const MAX_MASTER_LAYOUT_ID_CHARS: usize = 128;
+pub const MAX_PLACEHOLDER_IDX: u32 = 1_024;
 
 macro_rules! str_enum {
     ($(#[$meta:meta])* $name:ident { $($var:ident => $text:literal),+ $(,)? }) => {
@@ -285,6 +287,8 @@ pub struct ElementFx {
     pub action: SlideAction,
     /// Shape-level effects (reflection, glow, soft edge, 3D top bevel), PD-488.
     pub shape_fx: Option<ShapeEffects>,
+    /// Optional PresentationML placeholder index (`<p:ph idx="..."/>`) binding this element to its slide layout.
+    pub placeholder_idx: Option<u32>,
 }
 
 impl ElementFx {
@@ -328,6 +332,7 @@ impl ElementFx {
             && self.text_cols.is_none()
             && self.action.is_none()
             && self.shape_fx.as_ref().is_none_or(ShapeEffects::is_empty)
+            && self.placeholder_idx.is_none()
     }
 
     fn validate(&self) -> Result<(), ConsorsOfficeError> {
@@ -411,6 +416,14 @@ impl ElementFx {
         }
         if let Some(sf) = &self.shape_fx {
             sf.validate()?;
+        }
+        if self
+            .placeholder_idx
+            .is_some_and(|idx| idx > MAX_PLACEHOLDER_IDX)
+        {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "슬라이드 자리표시자 인덱스(placeholder_idx)는 0~{MAX_PLACEHOLDER_IDX} 범위여야 합니다."
+            )));
         }
         self.para.map_or(Ok(()), |p| p.validate())
     }
@@ -511,6 +524,8 @@ pub struct SlideExt {
     pub bullet_levels: Vec<u8>,
     /// The 메모 of the slide in the order they were written, PD-449 (see `rich_slide_ext/comments.rs`).
     pub comments: Vec<SlideComment>,
+    /// Optional explicit master layout identifier (`slideLayout<N>` or layout preset name) bound to this slide.
+    pub master_layout_id: Option<String>,
 }
 
 /// Longest wait before an automatic advance (one day in milliseconds).
@@ -770,6 +785,21 @@ impl SlideExt {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 바닥글 길이가 상한({MAX_FOOTER_TEXT_BYTES}B)을 초과했습니다."
             )));
+        }
+        if let Some(mid) = &self.master_layout_id {
+            let trimmed = mid.trim();
+            if trimmed.is_empty()
+                || mid != trimmed
+                || trimmed.chars().count() > MAX_MASTER_LAYOUT_ID_CHARS
+                || trimmed
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+                || trimmed.contains("..")
+            {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "슬라이드 마스터 레이아웃 ID가 올바르지 않습니다: '{mid}'"
+                )));
+            }
         }
         Ok(())
     }

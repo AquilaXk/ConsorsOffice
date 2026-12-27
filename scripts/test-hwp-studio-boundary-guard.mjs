@@ -1046,3 +1046,23 @@ test("wasm-preflight: accepts HWP 5.0 trailing deflate padding under strict WebK
     globalThis.DecompressionStream = NativeDS;
   }
 });
+
+test("wasm-preflight: every real corpus HWP 5.0 and HWPX fixture passes (including trailing deflate padding)", async () => {
+  const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  const corpusDirs = [
+    path.join(REPO, "fixtures/real-corpus/hwp"),
+    path.join(REPO, "fixtures/real-corpus/hwpx"),
+  ];
+  let checked = 0;
+  for (const dir of corpusDirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir).sort((a, b) => a.localeCompare(b))) {
+      if (!/\.(hwp|hwpx)$/i.test(name)) continue;
+      const bytes = new Uint8Array(fs.readFileSync(path.join(dir, name)));
+      const result = await analyzeDocumentPreflight(bytes);
+      assert.equal(result.ok, true, `real corpus fixture ${name} must pass preflight (got ${result.reason}: ${result.message})`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 20, `expected >=20 real HWP/HWPX corpus fixtures, checked ${checked}`);
+});

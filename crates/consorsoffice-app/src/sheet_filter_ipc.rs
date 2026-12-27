@@ -20,17 +20,17 @@
 use crate::sheet_filter_json::parse_filter;
 use crate::sheet_layout_json::runs_json;
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::{
-    code_within_bounds, resolve_code, CellBox, ConsorsOfficeError, FilterColumn, FilterCriteria,
-    SheetFilter, SheetStyling, SheetTable, StrictJsonValue, MAX_FILTER_ROWS, MAX_FILTER_VALUES,
-};
-use consorsoffice_sheet::filter::{
+use consorsoffice_formats::sheet_engine::filter::{
     color_list, date_tree, hidden_bits_at, number_of, split_hidden_rows, tree_rows, utc_today,
     value_list, CellAux, ColumnText, DateTree, RowBits, FIRST_DAY_SERIAL, LAST_DAY_SERIAL,
     NO_COLOR,
 };
-use consorsoffice_sheet::{
+use consorsoffice_formats::sheet_engine::{
     code_shows_date, compile_for_page, format_typed_cell_value, general_display,
+};
+use consorsoffice_formats::{
+    code_within_bounds, resolve_code, CellBox, ConsorsOfficeError, FilterColumn, FilterCriteria,
+    SheetFilter, SheetStyling, SheetTable, StrictJsonValue, MAX_FILTER_ROWS, MAX_FILTER_VALUES,
 };
 use std::collections::HashMap;
 use std::fmt::Write;

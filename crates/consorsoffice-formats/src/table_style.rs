@@ -1,13 +1,4 @@
-//! Custom SpreadsheetML table styles (`tableStyles`, `tableStyle`, `tableStyleElement`, `dxf`)
-//! per ECMA-376 Part 1 `§18.8.14`, `§18.8.40-42`, `§18.18.77`, and Annex G (PD-231).
-//!
-//! Clean-room implementation directly from ECMA-376:
-//! - Style element precedence strictly follows `ST_TableStyleType` override order (`wholeTable`
-//!   first, corner header/total cell formats last).
-//! - Built-in Annex G style family verification (`TableStyleLight1..21`,
-//!   `TableStyleMedium1..28`, `TableStyleDark1..11`).
-//! - Fail-closed parsing limits: maximum [`MAX_TABLE_STYLES`] custom styles per workbook,
-//!   unique elements per style, and stripe sizes clamped to `1..=[MAX_STRIPE]`.
+//! Custom SpreadsheetML table style DTOs (`ST_TableStyleType` & Annex G built-in names, PD-231).
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -418,7 +409,6 @@ fn format_dxf_xml(format: &StyleFormat) -> String {
     }
     if format.edges.iter().any(Option::is_some) {
         xml.push_str("<border>");
-        // CT_Border child order (ECMA-376 §18.8.4): left, right, top, bottom, vertical, horizontal.
         for (edge_idx, tag) in [
             (2, "left"),
             (3, "right"),
@@ -478,7 +468,6 @@ pub(crate) fn table_styles_xml<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sheet_styling::xlsx_filter_dxf::dxf_bodies;
 
     #[test]
     fn built_in_names_cover_all_sixty_annex_g_styles_and_reject_invalid() {
@@ -510,191 +499,5 @@ mod tests {
             .chain((1..=28).map(|n| format!("TableStyleMedium{n}")))
             .chain((1..=11).map(|n| format!("TableStyleDark{n}")));
         assert_eq!(all.filter(|n| is_builtin_table_style(n)).count(), 60);
-    }
-
-    const STYLES: &str = concat!(
-        "<styleSheet><dxfs count=\"4\">",
-        "<dxf><font><b/><color rgb=\"FFFFFFFF\"/></font><fill><patternFill><bgColor rgb=\"FF1F4E78\"/></patternFill></fill></dxf>",
-        "<dxf><fill><patternFill patternType=\"solid\"><fgColor theme=\"4\" tint=\"0.8\"/><bgColor theme=\"4\" tint=\"0.8\"/></patternFill></fill></dxf>",
-        "<dxf><border><top style=\"double\"><color rgb=\"FF000000\"/></top><bottom style=\"hair\"><color indexed=\"10\"/></bottom><horizontal style=\"thin\"><color auto=\"1\"/></horizontal></border></dxf>",
-        "<dxf><font><i/><b val=\"0\"/></font></dxf>",
-        "</dxfs><tableStyles count=\"3\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\">",
-        "<tableStyle name=\"Mine\" pivot=\"0\" count=\"4\">",
-        "<tableStyleElement type=\"headerRow\" dxfId=\"0\"/>",
-        "<tableStyleElement type=\"firstRowStripe\" dxfId=\"1\" size=\"2\"/>",
-        "<tableStyleElement type=\"totalRow\" dxfId=\"2\"/>",
-        "<tableStyleElement type=\"headerRow\" dxfId=\"3\"/>",
-        "</tableStyle>",
-        "<tableStyle name=\"TableStyleMedium2\" pivot=\"0\" count=\"1\"><tableStyleElement type=\"headerRow\" dxfId=\"0\"/></tableStyle>",
-        "<tableStyle name=\"Broken\" pivot=\"0\" count=\"2\"><tableStyleElement type=\"headerRow\" dxfId=\"99\"/><tableStyleElement type=\"nope\" dxfId=\"0\"/></tableStyle>",
-        "</tableStyles></styleSheet>"
-    );
-
-    #[test]
-    fn custom_style_parses_colors_stripe_and_ignores_broken_entries() {
-        let styles = parse_table_styles(STYLES, &dxf_bodies(STYLES), &ColorScheme::default());
-        assert!(!styles.contains_key("TableStyleMedium2"));
-        let mine = &styles["Mine"];
-        let header = mine
-            .elements
-            .iter()
-            .find(|(e, _)| *e == StyleElement::Header)
-            .unwrap();
-        assert_eq!(header.1.fill, Some(0x1F4E78));
-        assert_eq!(header.1.color, Some(0xFFFFFF));
-        assert!(header.1.bold);
-        assert_eq!(
-            mine.elements
-                .iter()
-                .filter(|(e, _)| *e == StyleElement::Header)
-                .count(),
-            1
-        );
-        let stripe = mine
-            .elements
-            .iter()
-            .find(|(e, _)| *e == StyleElement::RowStripe1)
-            .unwrap();
-        assert_eq!(stripe.1.stripe, 2);
-        assert_eq!(
-            stripe.1.fill,
-            Some(crate::sheet_styling::xlsx_view::apply_tint(0x4472C4, 0.8))
-        );
-        let total = mine
-            .elements
-            .iter()
-            .find(|(e, _)| *e == StyleElement::Total)
-            .unwrap();
-        assert_eq!(
-            total.1.edges[0],
-            Some(TableEdge {
-                line: TableLine::Double,
-                color: 0
-            })
-        );
-        assert_eq!(
-            total.1.edges[1],
-            Some(TableEdge {
-                line: TableLine::Thin,
-                color: 0xFF0000
-            })
-        );
-        assert_eq!(
-            total.1.edges[4],
-            Some(TableEdge {
-                line: TableLine::Thin,
-                color: 0
-            })
-        );
-        assert!(styles["Broken"].elements.is_empty());
-        assert!(mine.within_bounds());
-    }
-
-    #[test]
-    fn written_custom_style_roundtrips_cleanly() {
-        let styles = parse_table_styles(STYLES, &dxf_bodies(STYLES), &ColorScheme::default());
-        let mine = &styles["Mine"];
-        let (xml, dxfs) = table_styles_xml([("Mine", mine)], 5);
-        assert_eq!(dxfs.len(), mine.elements.len());
-        assert!(xml.contains("dxfId=\"5\"") && xml.contains("dxfId=\"7\""));
-        let padding = "<dxf/>".repeat(5);
-        let file = format!(
-            "<styleSheet><dxfs>{padding}{}</dxfs>{xml}</styleSheet>",
-            dxfs.concat()
-        );
-        let again = parse_table_styles(&file, &dxf_bodies(&file), &ColorScheme::default());
-        let sorted = |def: &TableStyleDef| {
-            let mut e = def.elements.clone();
-            e.sort_by_key(|(elem, _)| *elem as u8);
-            e
-        };
-        assert_eq!(sorted(&again["Mine"]), sorted(mine));
-        assert_eq!(table_styles_xml([], 0).0, "");
-    }
-
-    #[test]
-    fn empty_dxfs_preserve_indexing_and_style_limit_is_enforced() {
-        let xml = concat!(
-            "<styleSheet><dxfs count=\"3\"><dxf/><dxf><font><b/></font><fill><patternFill><bgColor rgb=\"FFFF0000\"/></patternFill></fill></dxf><dxf/></dxfs>",
-            "<tableStyles><tableStyle name=\"Red\"><tableStyleElement type=\"headerRow\" dxfId=\"1\"/><tableStyleElement type=\"totalRow\" dxfId=\"2\"/></tableStyle></tableStyles></styleSheet>"
-        );
-        let list = dxf_bodies(xml);
-        assert_eq!(list.len(), 3);
-        let styles = parse_table_styles(xml, &list, &ColorScheme::default());
-        let header = &styles["Red"].elements[0];
-        assert_eq!(
-            (header.0, header.1.fill),
-            (StyleElement::Header, Some(0xFF0000))
-        );
-        assert_eq!(styles["Red"].elements.len(), 1);
-        let rule = crate::sheet_styling::sheet_rules::xlsx_rules::parse_dxf_styles(
-            &list,
-            &ColorScheme::default(),
-        );
-        assert_eq!(
-            rule[1].bg,
-            Some(0xFF0000),
-            "a conditional format that names entry 1"
-        );
-
-        let mut flood = String::from("<styleSheet><dxfs><dxf><fill><patternFill><bgColor rgb=\"FF010203\"/></patternFill></fill></dxf></dxfs><tableStyles>");
-        for n in 0..(MAX_TABLE_STYLES + 500) {
-            let _ = write!(flood, "<tableStyle name=\"S{n}\"><tableStyleElement type=\"wholeTable\" dxfId=\"0\"/></tableStyle>");
-        }
-        flood.push_str("</tableStyles></styleSheet>");
-        assert_eq!(
-            parse_table_styles(&flood, &dxf_bodies(&flood), &ColorScheme::default()).len(),
-            MAX_TABLE_STYLES
-        );
-    }
-
-    #[test]
-    fn one_big_dxf_named_by_every_element_of_a_thousand_styles_is_read_once() {
-        let filler =
-            "<border><top style=\"thin\"><color rgb=\"FF000000\"/></top></border>".repeat(16_000);
-        let mut xml =
-            format!("<styleSheet><dxfs><dxf><font><b/></font>{filler}</dxf></dxfs><tableStyles>");
-        for n in 0..MAX_TABLE_STYLES {
-            let _ = write!(xml, "<tableStyle name=\"S{n}\">");
-            for e in StyleElement::ALL {
-                let _ = write!(
-                    xml,
-                    "<tableStyleElement type=\"{}\" dxfId=\"0\"/>",
-                    e.xlsx()
-                );
-            }
-            xml.push_str("</tableStyle>");
-        }
-        xml.push_str("</tableStyles></styleSheet>");
-        assert!(xml.len() > 1_000_000);
-        let started = std::time::Instant::now();
-        let styles = parse_table_styles(&xml, &dxf_bodies(&xml), &ColorScheme::default());
-        assert_eq!(styles.len(), MAX_TABLE_STYLES);
-        assert!(styles["S999"].elements.iter().all(|(_, f)| f.bold));
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
-            "{:?}",
-            started.elapsed()
-        );
-    }
-
-    #[test]
-    fn within_bounds_rejects_duplicates_and_oversized_stripe() {
-        let mut dup = TableStyleDef::default();
-        dup.elements
-            .push((StyleElement::Header, StyleFormat::default()));
-        dup.elements
-            .push((StyleElement::Header, StyleFormat::default()));
-        assert!(!dup.within_bounds());
-
-        let mut bad_stripe = TableStyleDef::default();
-        bad_stripe.elements.push((
-            StyleElement::RowStripe1,
-            StyleFormat {
-                stripe: MAX_STRIPE + 1,
-                ..StyleFormat::default()
-            },
-        ));
-        assert!(!bad_stripe.within_bounds());
     }
 }

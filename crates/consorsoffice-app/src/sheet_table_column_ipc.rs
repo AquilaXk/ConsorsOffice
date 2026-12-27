@@ -12,12 +12,12 @@
 use crate::sheet_names_json::{names_field, names_json};
 use crate::sheet_table_json::tables_by_sheet;
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::PackedCellCoordinate;
 use consorsoffice_formats::{
     convert_table_refs, may_hold_structured_ref, rename_column_refs, rename_table_refs,
     rename_tables_refs, ConsorsOfficeError, DefinedName, SheetTable, StrictJsonValue, TableLookup,
     MAX_TABLES, MAX_TABLE_TEXT_CHARS,
 };
-use consorsoffice_sheet::PackedCellCoordinate;
 use std::collections::HashMap;
 
 type Entries = [(String, StrictJsonValue)];

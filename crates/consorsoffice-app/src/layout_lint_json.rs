@@ -10,11 +10,14 @@ use crate::ConsorsOfficeIpcRouter;
 pub(crate) fn write_layout_lint_property(out: &mut String, report: &LayoutLintReport) {
     let _ = write!(
         out,
-        "\"layoutLint\":{{\"issueCount\":{},\"overflowCount\":{},\"overlapCount\":{},\"emptyPlaceholderCount\":{},\"truncated\":{},\"issues\":[",
+        "\"layoutLint\":{{\"issueCount\":{},\"overflowCount\":{},\"overlapCount\":{},\"emptyPlaceholderCount\":{},\"densityBudgetCount\":{},\"fontFloorCount\":{},\"masterDriftCount\":{},\"truncated\":{},\"issues\":[",
         report.issues.len(),
         report.overflow_count,
         report.overlap_count,
         report.empty_placeholder_count,
+        report.density_budget_count,
+        report.font_floor_count,
+        report.master_drift_count,
         report.truncated,
     );
     for (idx, issue) in report.issues.iter().enumerate() {

@@ -131,7 +131,6 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `JSC_useWasmFastMemory` | 테스트 | `false` | 아니오 | WebKit DOM 실행에서 신호 기반 Wasm 메모리를 끈다. | `scripts/webkit-dom/support.mjs` |
 | `BENCH_CACHE` | 테스트 | `/tmp` | 아니오 | WebUI 벤치 캐시 폴더의 상위 폴더. | `scripts/bench-webui.mjs`, `scripts/bench-webui-numfmt.mjs` |
 | `BENCH_CDP_TIMEOUT_MS` | 테스트 | `120000ms` | 아니오 | WebUI 벤치 CDP 요청 제한 시간. | `scripts/bench-webui-support.mjs` |
-| `BENCH_FORMULAS` | 테스트 | `100000` | 아니오 | 시트 그래프 메모리 벤치가 만들 수식 개수. | `crates/consorsoffice-sheet/src/recalc/tests_bench.rs` |
 | `CONSORSOFFICE_BENCH_CASE` | 테스트 | 없음 | 조건부 | 벤치 케이스 이름. Rust 벤치 하네스 실행에 필요하다. | `crates/consorsoffice-app/src/perf_bench.rs`, `crates/consorsoffice-desktop/src/perf_bench.rs` |
 | `CONSORSOFFICE_BENCH_INPUT` | 테스트 | 없음 | 조건부 | 벤치 입력 문서나 SVG 폴더 경로. | `crates/consorsoffice-app/src/perf_bench.rs`, `crates/consorsoffice-desktop/src/perf_bench.rs` |
 | `CONSORSOFFICE_BENCH_REPEAT` | 테스트 | `1` | 아니오 | 한 프로세스에서 시간 측정 부분을 반복할 횟수. | `crates/consorsoffice-app/src/perf_bench.rs`, `crates/consorsoffice-desktop/src/perf_bench.rs` |
@@ -140,7 +139,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `CONSORSOFFICE_BENCH_DUMP` | 테스트 | 없음 | 아니오 | `open` 벤치 응답을 바이트 비교용으로 저장할 파일. | `crates/consorsoffice-app/src/perf_bench.rs` |
 | `CONSORSOFFICE_BENCH_PDF_OUT` | 테스트 | 없음 | 아니오 | PDF 벤치 결과를 저장할 파일. | `crates/consorsoffice-desktop/src/perf_bench.rs` |
 | `CONSORSOFFICE_BENCH_PDF_SETTINGS` | 테스트 | 빈 값 | 아니오 | PDF 벤치의 `rotation,watermark,stamp` 설정. | `crates/consorsoffice-desktop/src/perf_bench.rs` |
-| `PROPTEST_CASES` | 테스트 | `256` | 아니오 | 속성 시험이 한 속성마다 돌릴 케이스 수. | `crates/consorsoffice-formats/tests/format_core/proptest_roundtrip.rs`, `crates/consorsoffice-sheet/tests/sheet_core/proptest_sheet_roundtrip.rs` |
+| `PROPTEST_CASES` | 테스트 | `256` | 아니오 | 속성 시험이 한 속성마다 돌릴 케이스 수. | `crates/consorsoffice-formats/tests/format_core/proptest_roundtrip.rs` |
 | `CONSORSOFFICE_PREVIEW_DUMP` | 테스트 | 없음 | 아니오 | 미리보기·카드·PDF 카드 시험이 그림을 저장할 폴더. | `crates/consorsoffice-desktop/src/preview/card_tests.rs` |
 | `CONSORSOFFICE_PREVIEW_PDFS` | 테스트 | 없음 | 아니오 | PDF 미리보기 시험이 돌릴 PDF 경로 목록. `:`으로 구분한다. | `crates/consorsoffice-desktop/tests/desktop/pdf_preview.rs` |
 | `CONSORSOFFICE_PREVIEW_SAMPLES` | 테스트 | 없음 | 조건부 | 카드 시험이 쓸 실제 문서 폴더. 해당 무시 시험에 필요하다. | `crates/consorsoffice-desktop/src/preview/card_tests.rs` |

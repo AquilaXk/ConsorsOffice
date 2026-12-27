@@ -801,25 +801,223 @@
     return blockEl;
   }
 
-  function scrubDocPiiInEditor(editor, localScrubPii, locations) {
-    const blocks = docBlocksOf(editor);
-    let changedCount = 0;
+  const MAX_DOC_COMMENTS = 2000;
+
+  function ensureCommentsSection(document, editor) {
+    let sec = null;
+    for (const child of Array.from(editor.children || [])) {
+      if ((child.tagName || "").toLowerCase() === "section" && child.dataset?.eoComments !== undefined) {
+        sec = child;
+        break;
+      }
+    }
+    if (!sec) {
+      sec = document.createElement("section");
+      sec.dataset.eoComments = "";
+      sec.hidden = true;
+      let anchor = null;
+      for (const child of Array.from(editor.children || [])) {
+        const ds = child.dataset || {};
+        if (ds.eoHf !== undefined || child.id === "hwp-manuscript-preview" || (child.tagName || "").toLowerCase() === "footer") {
+          anchor = child;
+          break;
+        }
+      }
+      editor.insertBefore(sec, anchor);
+    }
+    return sec;
+  }
+
+  function addCommentOnSpan(document, editor, blockEl, targetSpan, commentText, author) {
+    const cleanSpan = String(targetSpan ?? "");
+    const cleanText = String(commentText ?? "").trim();
+    if (!cleanSpan.trim()) {
+      throw new Error("메모 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
+    }
+    if (!cleanText) {
+      throw new Error("메모 본문(text)은 비어 있을 수 없습니다.");
+    }
+    const entries = collectActiveTextEntries(blockEl);
+    const plain = entries.map((e) => e.text).join("");
+    const firstAt = plain.indexOf(cleanSpan);
+    if (firstAt < 0) {
+      throw new Error("메모 대상 문구를 문단에서 찾을 수 없습니다.");
+    }
+    if (plain.indexOf(cleanSpan, firstAt + 1) >= 0) {
+      throw new Error("동일한 문구가 여러 번 나타나 메모 위치를 특정할 수 없습니다.");
+    }
+    const endAt = firstAt + cleanSpan.length;
+
+    let maxId = 0;
+    let count = 0;
+    for (const el of Array.from(editor.querySelectorAll?.("[data-eo-comment-id]") || [])) {
+      maxId = Math.max(maxId, Number(el.dataset?.eoCommentId) || 0);
+      if ((el.tagName || "").toUpperCase() === "ARTICLE") count += 1;
+    }
+    if (count >= MAX_DOC_COMMENTS) {
+      throw new Error("문서 메모 개수가 허용 상한에 도달했습니다.");
+    }
+    const commentId = maxId + 1;
+
+    let offset = 0;
+    let wrappedAny = false;
+    for (const entry of entries) {
+      const len = entry.text.length;
+      const nStart = offset;
+      const nEnd = offset + len;
+      offset = nEnd;
+      if (nEnd <= firstAt || nStart >= endAt || entry.br || !entry.node) continue;
+      const node = entry.node;
+      const localStart = Math.max(0, firstAt - nStart);
+      const localEnd = Math.min(len, endAt - nStart);
+      const before = entry.text.slice(0, localStart);
+      const target = entry.text.slice(localStart, localEnd);
+      const after = entry.text.slice(localEnd);
+      if (!target) continue;
+      const holder = document.createElement("span");
+      if (before) holder.appendChild(document.createTextNode(before));
+      const span = document.createElement("span");
+      span.className = "eo-comment-range";
+      span.dataset.eoCommentId = String(commentId);
+      span.textContent = target;
+      holder.appendChild(span);
+      if (after) holder.appendChild(document.createTextNode(after));
+      swapNodeForChildren(node, holder);
+      wrappedAny = true;
+    }
+    if (!wrappedAny) {
+      throw new Error("메모 대상 구간에 앵커를 연결할 수 없습니다.");
+    }
+
+    const article = document.createElement("article");
+    article.dataset.eoCommentId = String(commentId);
+    article.dataset.eoAuthor = String(author || "ConsorsOffice Copilot").trim().slice(0, 128) || "ConsorsOffice Copilot";
+    article.dataset.eoDate = new Date().toISOString();
+    article.textContent = cleanText.slice(0, 8192);
+    ensureCommentsSection(document, editor).appendChild(article);
+    host.__CONSORSOFFICE_DOC_NOTES__?.syncCommentsDom?.(editor);
+    return commentId;
+  }
+
+  const MAX_SCRUB_BATCH_ITEMS = 4096;
+  const MAX_SCRUB_BATCH_BYTES = 3 * 1024 * 1024;
+
+  function utf8ByteLength(text) {
+    if (typeof host.TextEncoder === "function") {
+      return new host.TextEncoder().encode(text).length;
+    }
+    return text.length * 3;
+  }
+
+  function collectEditorTextNodes(blocks) {
+    const entries = [];
     blocks.forEach((blk, idx) => {
       const walk = (node) => {
         for (const child of node.childNodes) {
           if (child.nodeType === 3) {
-            const res = localScrubPii(child.data);
-            if (res && res.totalMasked > 0 && typeof res.scrubbedText === "string") {
-              child.data = res.scrubbedText;
-              changedCount += res.totalMasked;
-            }
+            entries.push({ block: blk, blockIdx: idx, node: child, text: String(child.data ?? "") });
           } else if (child.nodeType === 1) {
             walk(child);
           }
         }
       };
-      const before = blk.textContent;
       walk(blk);
+    });
+    return entries;
+  }
+
+  function assertScrubItemResult(res) {
+    if (
+      !res ||
+      typeof res !== "object" ||
+      typeof res.scrubbedText !== "string" ||
+      typeof res.totalMasked !== "number" ||
+      !Number.isInteger(res.totalMasked) ||
+      res.totalMasked < 0
+    ) {
+      throw new Error("개인정보 마스킹 응답 형식이 올바르지 않습니다.");
+    }
+    return res;
+  }
+
+  async function scrubTextsViaRustIpc(invokeIpc, texts) {
+    const out = [];
+    let batch = [];
+    let batchBytes = 0;
+
+    async function flushBatch() {
+      if (batch.length === 0) return;
+      const slice = batch;
+      batch = [];
+      batchBytes = 0;
+      const reply = await invokeIpc("scrub_pii", JSON.stringify({ texts: slice }));
+      if (!Array.isArray(reply?.results) || reply.results.length !== slice.length) {
+        throw new Error("개인정보 마스킹 배치 응답이 올바르지 않습니다.");
+      }
+      for (const item of reply.results) out.push(assertScrubItemResult(item));
+    }
+
+    for (const text of texts) {
+      const itemBytes = utf8ByteLength(text);
+      if (batch.length > 0 && (batch.length >= MAX_SCRUB_BATCH_ITEMS || batchBytes + itemBytes > MAX_SCRUB_BATCH_BYTES)) {
+        await flushBatch();
+      }
+      batch.push(text);
+      batchBytes += itemBytes;
+    }
+    await flushBatch();
+    return out;
+  }
+
+  function scrubDocPiiInEditor(editor, scrubOrIpc, locations, options) {
+    const blocks = docBlocksOf(editor);
+    const entries = collectEditorTextNodes(blocks);
+    const ipcFn =
+      typeof options?.invokeIpc === "function"
+        ? options.invokeIpc
+        : typeof host.__CONSORSOFFICE_INVOKE_BACKEND__ === "function"
+          ? host.__CONSORSOFFICE_INVOKE_BACKEND__
+          : null;
+
+    if (ipcFn) {
+      return (async () => {
+        if (entries.length === 0) return blocks.length > 0;
+        const beforeTexts = blocks.map((blk) => blk.textContent);
+        const results = await scrubTextsViaRustIpc(ipcFn, entries.map((e) => e.text));
+        let changedCount = 0;
+        const touchedBlocks = new Set();
+        for (let i = 0; i < entries.length; i += 1) {
+          const res = results[i];
+          if (res.totalMasked > 0) {
+            entries[i].node.data = res.scrubbedText;
+            changedCount += res.totalMasked;
+            touchedBlocks.add(entries[i].blockIdx);
+          }
+        }
+        blocks.forEach((blk, idx) => {
+          if (touchedBlocks.has(idx) && blk.textContent !== beforeTexts[idx]) {
+            locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
+          }
+        });
+        return changedCount > 0 || blocks.length > 0;
+      })();
+    }
+
+    if (typeof scrubOrIpc !== "function") {
+      throw new Error("개인정보 마스킹 백엔드(scrub_pii IPC)를 사용할 수 없습니다.");
+    }
+
+    let changedCount = 0;
+    blocks.forEach((blk, idx) => {
+      const before = blk.textContent;
+      for (const entry of entries) {
+        if (entry.blockIdx !== idx) continue;
+        const res = scrubOrIpc(entry.text);
+        if (res && res.totalMasked > 0 && typeof res.scrubbedText === "string") {
+          entry.node.data = res.scrubbedText;
+          changedCount += res.totalMasked;
+        }
+      }
       if (blk.textContent !== before) {
         locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
       }
@@ -827,7 +1025,7 @@
     return changedCount > 0 || blocks.length > 0;
   }
 
-  host.__CONSORSOFFICE_COPILOT_DOC_HTML__ = Object.freeze({
+  const docHtmlApi = Object.freeze({
     docBlocksOf,
     blockHasControls,
     serializeBlockForContext,
@@ -840,10 +1038,17 @@
     wrapBlockInserted,
     replaceParagraphContentWithTrackChanges,
     replaceSpanWithTrackChanges,
+    addCommentOnSpan,
     markBlockDeletedInPlace,
     scrubDocPiiInEditor,
     plainPreviewTextOfBlock,
     plainActiveTextOfBlock,
     parseHtmlTableString,
   });
+
+  if (host.__CONSORSOFFICE__?.registerModule) {
+    host.__CONSORSOFFICE__.registerModule("copilot", "docHtml", docHtmlApi, "__CONSORSOFFICE_COPILOT_DOC_HTML__");
+  } else {
+    host.__CONSORSOFFICE_COPILOT_DOC_HTML__ = docHtmlApi;
+  }
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -174,7 +174,17 @@ impl RichPagesNotes {
 /// `XE` is an index entry (17.16.5.76): it has no result, and the `INDEX` field collects the entries.
 /// `CITATION` is a citation of a source (17.16.5.12): its first word is the source's tag, and its result is the text the
 /// document's style gives the citation (PD-457).
-const FIELD_VERBS: [&str; 7] = ["DATE", "TIME", "REF", "SEQ", "PAGEREF", "XE", "CITATION"];
+/// `CLICK_HERE` is a Hangul click-here field (KS X 6101 `hp:fieldBegin type="CLICK_HERE"` with `Direction` prompt).
+const FIELD_VERBS: [&str; 8] = [
+    "DATE",
+    "TIME",
+    "REF",
+    "SEQ",
+    "PAGEREF",
+    "XE",
+    "CITATION",
+    "CLICK_HERE",
+];
 
 /// The instruction text of a field the document keeps: the verb (`DATE`, `TIME`, `REF`, `SEQ`, `PAGEREF`) and its switches with
 /// the white space collapsed. `None` for any other instruction, an over-long one, one with a control character and a

@@ -11,13 +11,13 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
 
+use consorsoffice_formats::sheet_engine::{
+    EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine, WorkbookEvalTarget,
+};
 use consorsoffice_formats::{
-    encode_sheet_pdf, encode_slide_pdf, CellValueKind, DecodedContent, DocumentFormat,
+    encode_sheet_pdf, encode_slide_pdf, hwp_engine, CellValueKind, DecodedContent, DocumentFormat,
     FormatDetector, OdsUnpacked, PdfWriteOptions, RichSlideDeck, SheetStyling,
     UniversalFormatConverter, XmlSanitizer,
-};
-use consorsoffice_sheet::{
-    EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine, WorkbookEvalTarget,
 };
 use hayro::hayro_interpret::font::{FontData, FontQuery};
 use hayro::hayro_interpret::hayro_cmap::CidFamily;
@@ -27,7 +27,7 @@ use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{render_into, RenderCache, RenderSettings};
-use rhwp::DocumentCore;
+use hwp2x::RenderProfile;
 use serde::Serialize;
 use usvg::fontdb::{Database, Family, Query};
 
@@ -547,57 +547,57 @@ fn render_svg_at_dpi(
     Ok((png, w_px, h_px))
 }
 
-enum RhwpStreamMsg {
+enum HwpStreamMsg {
     PageCount(usize),
     PageSvg { page: usize, svg: String },
     Error(ScreenshotError),
 }
 
-fn render_rhwp_pages(
+fn render_hwp_pages(
     bytes: &[u8],
     ctx: RenderCtx<'_>,
 ) -> Result<(usize, Vec<RenderedPageEntry>), ScreenshotError> {
     let spec_owned = ctx.pages.map(<[usize]>::to_vec);
     let deadline_copy = *ctx.deadline;
     thread::scope(|scope| {
-        let (tx, rx) = mpsc::sync_channel::<RhwpStreamMsg>(2);
+        let (tx, rx) = mpsc::sync_channel::<HwpStreamMsg>(2);
         let handle = thread::Builder::new()
-            .name("eo-screenshot-rhwp".into())
+            .name("eo-screenshot-hwp".into())
             .stack_size(WORKER_STACK_BYTES)
             .spawn_scoped(scope, move || {
-                let core = match DocumentCore::from_bytes(bytes) {
-                    Ok(c) => c,
+                let paint = match hwp_engine::layout_hwp_bytes(bytes, RenderProfile::Print) {
+                    Ok(p) => p,
                     Err(e) => {
-                        let _ = tx.send(RhwpStreamMsg::Error(ScreenshotError::rt(format!(
+                        let _ = tx.send(HwpStreamMsg::Error(ScreenshotError::rt(format!(
                             "HWP 문서를 배치하지 못했습니다: {e}"
                         ))));
                         return;
                     }
                 };
-                let page_count = core.page_count() as usize;
+                let page_count = paint.pages.len();
                 let selected = match resolve_requested_pages(spec_owned.as_deref(), page_count) {
                     Ok(s) => s,
                     Err(e) => {
-                        let _ = tx.send(RhwpStreamMsg::Error(e));
+                        let _ = tx.send(HwpStreamMsg::Error(e));
                         return;
                     }
                 };
-                if tx.send(RhwpStreamMsg::PageCount(page_count)).is_err() {
+                if tx.send(HwpStreamMsg::PageCount(page_count)).is_err() {
                     return;
                 }
                 for page in selected {
                     if let Err(msg) = deadline_copy.check() {
-                        let _ = tx.send(RhwpStreamMsg::Error(ScreenshotError::rt(msg)));
+                        let _ = tx.send(HwpStreamMsg::Error(ScreenshotError::rt(msg)));
                         return;
                     }
-                    match core.render_page_svg_native((page - 1) as u32) {
+                    match hwp_engine::render_hwp_page_svg(&paint, page - 1) {
                         Ok(svg) => {
-                            if tx.send(RhwpStreamMsg::PageSvg { page, svg }).is_err() {
+                            if tx.send(HwpStreamMsg::PageSvg { page, svg }).is_err() {
                                 return;
                             }
                         }
                         Err(e) => {
-                            let _ = tx.send(RhwpStreamMsg::Error(ScreenshotError::rt(format!(
+                            let _ = tx.send(HwpStreamMsg::Error(ScreenshotError::rt(format!(
                                 "{page}쪽 SVG 생성 실패: {e}"
                             ))));
                             return;
@@ -610,13 +610,13 @@ fn render_rhwp_pages(
         let (mut total_pages, mut rendered) = (None, Vec::new());
         for msg in rx {
             match msg {
-                RhwpStreamMsg::PageCount(n) => total_pages = Some(n),
-                RhwpStreamMsg::PageSvg { page, svg } => {
+                HwpStreamMsg::PageCount(n) => total_pages = Some(n),
+                HwpStreamMsg::PageSvg { page, svg } => {
                     ctx.deadline.check().map_err(ScreenshotError::Runtime)?;
                     let (png, w_px, h_px) = render_svg_at_dpi(&svg, ctx.fonts, ctx.dpi)?;
                     rendered.push(write_rendered_page(ctx.out_dir, page, w_px, h_px, &png)?);
                 }
-                RhwpStreamMsg::Error(err) => {
+                HwpStreamMsg::Error(err) => {
                     let _ = handle.join();
                     return Err(err);
                 }
@@ -868,7 +868,7 @@ fn render_rich_doc(
         return Err(ScreenshotError::rt("문서 모델을 읽지 못했습니다."));
     };
     if let Ok(hwpx) = UniversalFormatConverter::encode_rich(&rich, DocumentFormat::Hwpx, None) {
-        match render_rhwp_pages(&hwpx, ctx) {
+        match render_hwp_pages(&hwpx, ctx) {
             Ok(ok) => return Ok(ok),
             Err(ScreenshotError::Usage(msg)) => return Err(ScreenshotError::Usage(msg)),
             Err(ScreenshotError::Runtime(_)) => {}
@@ -902,7 +902,7 @@ fn run_cli(raw_args: &[OsString]) -> Result<String, ScreenshotError> {
 
     let (page_count, files) = match format {
         DocumentFormat::Hwp | DocumentFormat::Hwt | DocumentFormat::Hwpx | DocumentFormat::Hwtx => {
-            render_rhwp_pages(&bytes, ctx)?
+            render_hwp_pages(&bytes, ctx)?
         }
         DocumentFormat::Pdf => render_pdf_pages(bytes, ctx)?,
         DocumentFormat::Pptx | DocumentFormat::Ppsx | DocumentFormat::Odp | DocumentFormat::Ppt => {

@@ -9,8 +9,8 @@
 
 use crate::doc_pdf_marks::mark_page;
 use crate::pdf_export::{PdfAssembler, BATCH_PAGES, MAX_PAGES};
-use consorsoffice_formats::{DocumentFormat, PdfWriteOptions};
-use rhwp::DocumentCore;
+use consorsoffice_formats::{hwp_engine, DocumentFormat, PdfWriteOptions};
+use hwp2x::RenderProfile;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
@@ -150,11 +150,11 @@ fn try_draw_pages(
     options: &PdfWriteOptions,
     send: &SyncSender<Batch>,
 ) -> Result<(), String> {
-    let core = DocumentCore::from_bytes(hwpx).map_err(|err| {
+    let paint = hwp_engine::layout_hwp_bytes(hwpx, RenderProfile::Print).map_err(|err| {
         eprintln!("doc pdf: layout read failed: {err}");
         "문서를 배치하지 못했습니다.".to_string()
     })?;
-    let pages = core.page_count() as usize;
+    let pages = paint.pages.len();
     if pages == 0 || pages > MAX_PAGES {
         return Err(format!(
             "쪽 수({pages})가 PDF로 내보낼 수 있는 범위가 아닙니다."
@@ -162,7 +162,7 @@ fn try_draw_pages(
     }
     let mut batch = Vec::with_capacity(BATCH_PAGES);
     for page in 0..pages {
-        let mut svg = core.render_page_svg_native(page as u32).map_err(|err| {
+        let mut svg = hwp_engine::render_hwp_page_svg(&paint, page).map_err(|err| {
             eprintln!("doc pdf: page {} draw failed: {err}", page + 1);
             format!("{}쪽을 그리지 못했습니다.", page + 1)
         })?;

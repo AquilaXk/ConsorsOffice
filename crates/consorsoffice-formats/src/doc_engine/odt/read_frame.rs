@@ -897,6 +897,8 @@ pub(super) fn finalize_odt_document(
             theme: None,
             protection: None,
             language: None,
+            source_hwpx_package: None,
+            source_docx_package: None,
         },
         warnings,
     ))

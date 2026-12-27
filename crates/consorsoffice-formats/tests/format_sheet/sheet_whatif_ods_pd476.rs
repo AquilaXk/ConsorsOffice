@@ -45,7 +45,6 @@ fn ods_scenarios_and_all_three_data_table_shapes_roundtrip_without_extra_sheets(
                 },
             ],
             data_tables: vec![
-                // 1-var col input (result B2:B3, col input A1)
                 SheetDataTable {
                     first_row: 1,
                     first_col: 1,
@@ -54,7 +53,6 @@ fn ods_scenarios_and_all_three_data_table_shapes_roundtrip_without_extra_sheets(
                     row_input: None,
                     col_input: Some("A1".to_string()),
                 },
-                // 1-var row input (result E2:F2, row input D1)
                 SheetDataTable {
                     first_row: 1,
                     first_col: 4,
@@ -63,7 +61,6 @@ fn ods_scenarios_and_all_three_data_table_shapes_roundtrip_without_extra_sheets(
                     row_input: Some("D1".to_string()),
                     col_input: None,
                 },
-                // 2-var (result B6:C7, row input E1, col input E2)
                 SheetDataTable {
                     first_row: 5,
                     first_col: 1,
@@ -106,7 +103,6 @@ fn ods_scenarios_and_all_three_data_table_shapes_roundtrip_without_extra_sheets(
         "scenario tables must not leak as user sheets"
     );
     assert_eq!(sheets[0].0, "요약");
-    // Cached values of data table result cells stay as values (not raw MULTIPLE.OPERATIONS formulas).
     assert!(
         sheets[0]
             .1
@@ -132,7 +128,6 @@ fn ods_scenarios_and_all_three_data_table_shapes_roundtrip_without_extra_sheets(
     exp_tables.sort_by_key(|t| (t.first_row, t.first_col));
     assert_eq!(got_tables, exp_tables);
 
-    // `read_sheet_styling` / `unpack_ods_styling` must also exclude scenario tables and attach what_if identically.
     let style_only = read_sheet_styling(&bytes, DocumentFormat::Ods).expect("read_sheet_styling");
     assert_eq!(
         style_only.len(),
@@ -144,7 +139,6 @@ fn ods_scenarios_and_all_three_data_table_shapes_roundtrip_without_extra_sheets(
     style_only_tables.sort_by_key(|t| (t.first_row, t.first_col));
     assert_eq!(style_only_tables, exp_tables);
 
-    // Cross-format roundtrip: ODS -> XLSX -> readback preserves scenarios and data tables identically.
     let xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[stylings[0].1.clone()])
         .expect("pack xlsx from ods");
     let (_, xlsx_stylings) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx).expect("unpack xlsx");
@@ -182,17 +176,14 @@ fn ods_hostile_scenarios_past_limit_are_rejected_fail_closed() {
     assert_eq!(stylings[0].1.what_if.scenarios.len(), MAX_SCENARIOS);
     assert_eq!(stylings[0].1.what_if.rejected, 0);
 
-    // Hostile ODS with 257 scenario tables + a 33-cell scenario + invalid MULTIPLE.OPERATIONS at row 0:
     let mut extra_xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:eo=\"urn:consorsoffice:xmlns:1.0\" office:version=\"1.2\"><office:body><office:spreadsheet><table:table table:name=\"Sheet1\"><table:table-row><table:table-cell table:formula=\"of:=MULTIPLE.OPERATIONS([.A1];[.B1];[.A1])\" office:value-type=\"float\" office:value=\"1\"><text:p>1</text:p></table:table-cell></table:table-row></table:table>",
     );
-    // 33-cell scenario (past MAX_SCENARIO_CELLS=32 -> rejected)
     extra_xml.push_str("<table:table table:name=\"TooWide\" eo:scenario-host=\"Sheet1\"><table:scenario table:scenario-ranges=\"Sheet1.A1:Sheet1.A33\" table:is-active=\"false\"/>");
     for r in 0..33 {
         extra_xml.push_str(&format!("<table:table-row><table:table-cell office:value-type=\"float\" office:value=\"{r}\"><text:p>{r}</text:p></table:table-cell></table:table-row>"));
     }
     extra_xml.push_str("</table:table>");
-    // 258 valid scenarios -> only 256 kept, 2 rejected
     for i in 0..(MAX_SCENARIOS + 2) {
         extra_xml.push_str(&format!(
             "<table:table table:name=\"Sc{i}\" eo:scenario-host=\"Sheet1\"><table:scenario table:scenario-ranges=\"Sheet1.A1:Sheet1.A1\" table:is-active=\"false\"/><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"{i}\"><text:p>{i}</text:p></table:table-cell></table:table-row></table:table>"
@@ -217,7 +208,6 @@ fn ods_hostile_scenarios_past_limit_are_rejected_fail_closed() {
 
 #[test]
 fn ods_third_party_quoted_utf8_sheet_scenario_and_empty_multiop_flood_are_handled_safely() {
-    // 1. Third-party ODS without eo:scenario-host where scenario-ranges quotes a Korean sheet name with spaces.
     let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
 <office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
 xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" \
@@ -247,7 +237,6 @@ xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1
     assert_eq!(stylings[0].1.what_if.scenarios[0].name, "상향안");
     assert!(stylings[1].1.what_if.scenarios.is_empty());
 
-    // 2. Hostile ODS with empty MULTIPLE.OPERATIONS repeated past MAX_CELLS (200,000) must fail closed on cell budget!
     let flood_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
 <office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
 xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\"1.2\">\
@@ -268,8 +257,6 @@ xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\
         "empty MULTIPLE.OPERATIONS flood exceeding MAX_CELLS must fail closed"
     );
 
-    // 3. Moderate flood (20,500 valid MULTIPLE.OPERATIONS cells > MAX_SHEET_DATA_TABLE_CELLS=20,000, < MAX_CELLS)
-    // rejects data table cleanly without unbounded allocation.
     let mut overflow_xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
 <office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
@@ -300,7 +287,6 @@ xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\
 
 #[test]
 fn ods_dollar_quoted_scenario_non_dt_formula_and_side_by_side_1d_tables_stay_intact() {
-    // 1. Absolute quoted sheet ref ($'매출 요약'.A1) and a regular string formula mentioning MULTIPLE.OPERATIONS(
     let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
 <office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
 xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" \
@@ -331,8 +317,6 @@ xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1
     assert_eq!(stylings[0].1.what_if.scenarios[0].name, "절대참조안");
     assert!(stylings[1].1.what_if.scenarios.is_empty());
 
-    // 2. Two distinct 1D column-input data tables on the same row sharing col_input="A1" (B2:B3 and E2:E3)
-    //    must roundtrip as TWO separate tables instead of merging across columns C:D.
     let st = SheetStyling {
         what_if: SheetWhatIf {
             scenarios: Vec::new(),

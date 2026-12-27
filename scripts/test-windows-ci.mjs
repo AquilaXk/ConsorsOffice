@@ -749,7 +749,7 @@ test("the Windows full-gate feature wiring pins embed-hwp-studio arguments and t
   assert.match(features, /^default = \["embed-webui", "bench"\]$/m);
   assert.match(features, /^embed-webui = \[\]$/m);
   assert.match(features, /^embed-hwp-studio = \["embed-webui"\]$/m);
-  assert.match(features, /^bench = \["consorsoffice-formats\/bench", "consorsoffice-sheet\/bench"\]$/m);
+  assert.match(features, /^bench = \["consorsoffice-formats\/bench"\]$/m);
 
   const desktopManifest = read("crates/consorsoffice-desktop/Cargo.toml");
   assert.match(

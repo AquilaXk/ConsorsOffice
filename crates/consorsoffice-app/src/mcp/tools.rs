@@ -33,6 +33,14 @@ const MAX_BASE_LIMIT: usize = 50;
 const MAX_SLIDE_COUNT: usize = 20;
 /// Maximum UTF-8 bytes returned by a single tool execution.
 pub const MAX_MCP_TOOL_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+/// Default byte budget for `read_range` pagination.
+const DEFAULT_READ_RANGE_BYTES: usize = 64 * 1024;
+/// Maximum byte budget accepted by `read_range`.
+const MAX_READ_RANGE_BYTES: usize = 512 * 1024;
+/// Default outline items returned by `list_outline`.
+const DEFAULT_OUTLINE_ITEMS: usize = 200;
+/// Maximum outline items returned by `list_outline`.
+const MAX_OUTLINE_ITEMS: usize = 1_000;
 /// Maximum path length accepted in MCP tool arguments.
 const MAX_PATH_CHARS: u64 = 4096;
 
@@ -42,6 +50,36 @@ pub struct McpAccessPolicy {
     pub pinned_document: Option<PathBuf>,
     /// Optional directory root (`--allowed-root`). When set, all paths must resolve inside it.
     pub allowed_root: Option<PathBuf>,
+    /// Explicit opt-in flag (`--allow-write`) enabling write tools after dry-run approval token.
+    pub allow_write: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct McpToolAnnotations {
+    pub read_only_hint: bool,
+    pub destructive_hint: bool,
+    pub idempotent_hint: bool,
+    pub open_world_hint: bool,
+}
+
+impl McpToolAnnotations {
+    pub const fn read_only() -> Self {
+        Self {
+            read_only_hint: true,
+            destructive_hint: false,
+            idempotent_hint: true,
+            open_world_hint: false,
+        }
+    }
+
+    pub const fn write_non_destructive() -> Self {
+        Self {
+            read_only_hint: false,
+            destructive_hint: false,
+            idempotent_hint: false,
+            open_world_hint: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +88,7 @@ pub struct McpToolEntry {
     pub description: String,
     pub input_schema: Value,
     pub module: String,
+    pub annotations: McpToolAnnotations,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,14 +135,101 @@ fn build_mcp_schema(copilot_parameters_json: &str) -> Value {
     schema
 }
 
-/// Builds the full MCP tool list from the shared Copilot tool registry plus `inspect_document`.
+fn list_outline_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "maxItems": { "type": "integer", "minimum": 1, "maximum": MAX_OUTLINE_ITEMS }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn read_range_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "start": { "type": "integer", "minimum": 0 },
+            "limit": { "type": "integer", "minimum": 1, "maximum": MAX_DOC_BLOCKS_RETURNED },
+            "maxBytes": { "type": "integer", "minimum": 256, "maximum": MAX_READ_RANGE_BYTES }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn run_layout_lint_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn suggest_redlines_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "output_path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "dry_run": { "type": "boolean" },
+            "approval_token": { "type": "string", "minLength": 16, "maxLength": 160 },
+            "operations": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "paragraph_index": { "type": "integer", "minimum": 0 },
+                        "target_span": { "type": "string", "minLength": 1, "maxLength": 8192 },
+                        "replacement": { "type": "string", "maxLength": 24576 },
+                        "rationale_comment": { "type": "string", "maxLength": 8192 },
+                        "author": { "type": "string", "minLength": 1, "maxLength": 256 }
+                    },
+                    "required": ["paragraph_index", "target_span", "replacement"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["output_path", "operations"],
+        "additionalProperties": false
+    })
+}
+
+fn fill_template_fields_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "output_path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "dry_run": { "type": "boolean" },
+            "approval_token": { "type": "string", "minLength": 16, "maxLength": 160 },
+            "fields": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 256,
+                "additionalProperties": { "type": "string", "maxLength": 8192 }
+            }
+        },
+        "required": ["output_path", "fields"],
+        "additionalProperties": false
+    })
+}
+
+/// Builds the full MCP tool list from the shared Copilot tool registry plus `inspect_document`
+/// and the extended outline/range/lint/redline/template tools.
 pub fn build_mcp_tool_catalog() -> Vec<McpToolEntry> {
-    let mut tools = Vec::with_capacity(shared_read_tool_registry().len() + 1);
+    let mut tools = Vec::with_capacity(shared_read_tool_registry().len() + 6);
     tools.push(McpToolEntry {
         name: "inspect_document".to_string(),
         description: "문서·시트·슬라이드·HWP·PDF 파일의 구조와 요약 정보를 읽는다.".to_string(),
         input_schema: inspect_document_schema(),
         module: "ALL".to_string(),
+        annotations: McpToolAnnotations::read_only(),
     });
     for spec in shared_read_tool_registry() {
         tools.push(McpToolEntry {
@@ -111,8 +237,46 @@ pub fn build_mcp_tool_catalog() -> Vec<McpToolEntry> {
             description: spec.description.to_string(),
             input_schema: build_mcp_schema(spec.parameters_json),
             module: format!("{:?}", spec.module).to_ascii_uppercase(),
+            annotations: McpToolAnnotations::read_only(),
         });
     }
+    tools.push(McpToolEntry {
+        name: "list_outline".to_string(),
+        description:
+            "문서(DOCX/HWPX/ODT)의 제목·표 개요 또는 프레젠테이션(PPTX/ODP) 슬라이드 개요를 읽는다."
+                .to_string(),
+        input_schema: list_outline_schema(),
+        module: "DOC".to_string(),
+        annotations: McpToolAnnotations::read_only(),
+    });
+    tools.push(McpToolEntry {
+        name: "read_range".to_string(),
+        description: "문단 또는 슬라이드를 페이지네이션(start, limit, next_start, has_more)으로 바이트 상한 안에서 읽는다.".to_string(),
+        input_schema: read_range_schema(),
+        module: "DOC".to_string(),
+        annotations: McpToolAnnotations::read_only(),
+    });
+    tools.push(McpToolEntry {
+        name: "run_layout_lint".to_string(),
+        description: "문서 또는 프레젠테이션의 레이아웃 린트(넘침·겹침·빈 자리표시자 등)를 실행해 구조화 진단을 반환한다.".to_string(),
+        input_schema: run_layout_lint_schema(),
+        module: "ALL".to_string(),
+        annotations: McpToolAnnotations::read_only(),
+    });
+    tools.push(McpToolEntry {
+        name: "suggest_redlines".to_string(),
+        description: "문서에 결정적 변경 추적(DOCX w:del/w:ins, HWPX hp:trackChange)과 검토 메모를 제안·적용한다(기본 dry_run, 쓰기는 --allow-write·승인 토큰·별도 output_path 필요).".to_string(),
+        input_schema: suggest_redlines_schema(),
+        module: "DOC".to_string(),
+        annotations: McpToolAnnotations::write_non_destructive(),
+    });
+    tools.push(McpToolEntry {
+        name: "fill_template_fields".to_string(),
+        description: "문서의 {{key}} 자리표시자와 HWPX CLICK_HERE 누름틀 필드를 서식을 유지한 채 채운다(기본 dry_run, 쓰기는 --allow-write·승인 토큰·별도 output_path 필요).".to_string(),
+        input_schema: fill_template_fields_schema(),
+        module: "DOC".to_string(),
+        annotations: McpToolAnnotations::write_non_destructive(),
+    });
     tools
 }
 
@@ -169,7 +333,7 @@ fn parse_non_neg_usize_value(val: &Value, field: &str) -> Result<usize, McpToolE
     })
 }
 
-fn parse_required_non_neg_usize(
+pub(super) fn parse_required_non_neg_usize(
     args: &Map<String, Value>,
     field: &str,
 ) -> Result<usize, McpToolError> {
@@ -191,7 +355,7 @@ fn parse_optional_non_neg_usize(
     }
 }
 
-fn resolve_target_path(
+pub(super) fn resolve_target_path(
     args: &Map<String, Value>,
     policy: &McpAccessPolicy,
 ) -> Result<PathBuf, McpToolError> {
@@ -275,7 +439,7 @@ fn resolve_target_path(
     Ok(canonical)
 }
 
-fn read_target_bytes(path: &Path) -> Result<(Vec<u8>, Option<String>), McpToolError> {
+pub(super) fn read_target_bytes(path: &Path) -> Result<(Vec<u8>, Option<String>), McpToolError> {
     let bytes =
         read_bounded_regular_file(path, MAX_INSPECT_FILE_BYTES).map_err(McpToolError::Execution)?;
     let name = path
@@ -285,7 +449,7 @@ fn read_target_bytes(path: &Path) -> Result<(Vec<u8>, Option<String>), McpToolEr
     Ok((bytes, name))
 }
 
-fn clamp_output(text: String) -> Result<String, McpToolError> {
+pub(super) fn clamp_output(text: String) -> Result<String, McpToolError> {
     if text.len() > MAX_MCP_TOOL_OUTPUT_BYTES {
         return Err(McpToolError::Execution(format!(
             "도구 응답 크기({} 바이트)가 상한({} MiB)을 넘었습니다.",
@@ -600,6 +764,280 @@ fn exec_read_base_records(
     )
 }
 
+fn exec_list_outline(
+    args: &Map<String, Value>,
+    policy: &McpAccessPolicy,
+) -> Result<String, McpToolError> {
+    let max_items = parse_optional_non_neg_usize(args, "maxItems")?
+        .unwrap_or(DEFAULT_OUTLINE_ITEMS)
+        .clamp(1, MAX_OUTLINE_ITEMS);
+    let path = resolve_target_path(args, policy)?;
+    let (bytes, file_name) = read_target_bytes(&path)?;
+    let (decoded, _, deck_opt) =
+        UniversalFormatConverter::decode_rich_full(&bytes, file_name.as_deref())
+            .map_err(|err| McpToolError::Execution(err.to_string()))?;
+    let format_name = format!("{:?}", decoded.format).to_ascii_lowercase();
+    match decoded.content {
+        DecodedContent::Document(doc) => {
+            let mut items = Vec::new();
+            let mut truncated = false;
+            for (idx, block) in doc.blocks.iter().enumerate() {
+                let entry = match block {
+                    RichBlock::Paragraph(p) if p.heading_level > 0 => {
+                        let text: String = p.plain_text().chars().take(160).collect();
+                        Some(json!({
+                            "kind": "heading",
+                            "level": p.heading_level,
+                            "blockIndex": idx,
+                            "text": text,
+                        }))
+                    }
+                    RichBlock::Paragraph(p) if p.section_break.is_some() => {
+                        let text: String = p.plain_text().chars().take(120).collect();
+                        Some(json!({
+                            "kind": "section",
+                            "blockIndex": idx,
+                            "text": text,
+                        }))
+                    }
+                    RichBlock::Table(t) => {
+                        let rows = t.rows.len();
+                        let cols = t.rows.first().map_or(0, Vec::len);
+                        let preview: String = t
+                            .rows
+                            .first()
+                            .map(|r| r.join(" | "))
+                            .unwrap_or_default()
+                            .chars()
+                            .take(120)
+                            .collect();
+                        Some(json!({
+                            "kind": "table",
+                            "blockIndex": idx,
+                            "rows": rows,
+                            "cols": cols,
+                            "preview": preview,
+                        }))
+                    }
+                    _ => None,
+                };
+                if let Some(item) = entry {
+                    if items.len() >= max_items {
+                        truncated = true;
+                        break;
+                    }
+                    items.push(item);
+                }
+            }
+            clamp_output(
+                json!({
+                    "format": format_name,
+                    "title": doc.title,
+                    "totalBlocks": doc.blocks.len(),
+                    "truncated": truncated,
+                    "items": items,
+                })
+                .to_string(),
+            )
+        }
+        DecodedContent::Slides(slides) => {
+            let total = slides.len();
+            let truncated = total > max_items;
+            let mut items = Vec::new();
+            for (idx, (title, bullets, _)) in slides.iter().enumerate().take(max_items) {
+                let element_count = deck_opt
+                    .as_ref()
+                    .and_then(|d| d.slides.get(idx))
+                    .map_or(0, |s| s.elements.len());
+                items.push(json!({
+                    "kind": "slide",
+                    "slideIndex": idx,
+                    "title": title,
+                    "bulletCount": bullets.len(),
+                    "elementCount": element_count,
+                }));
+            }
+            clamp_output(
+                json!({
+                    "format": format_name,
+                    "totalSlides": total,
+                    "truncated": truncated,
+                    "items": items,
+                })
+                .to_string(),
+            )
+        }
+        _ => Err(McpToolError::Execution(
+            "list_outline은 문서(DOCX/HWPX/ODT 등) 또는 프레젠테이션(PPTX/ODP)에서만 실행할 수 있습니다."
+                .to_string(),
+        )),
+    }
+}
+
+fn exec_read_range(
+    args: &Map<String, Value>,
+    policy: &McpAccessPolicy,
+) -> Result<String, McpToolError> {
+    let start = parse_optional_non_neg_usize(args, "start")?.unwrap_or(0);
+    let limit = parse_optional_non_neg_usize(args, "limit")?
+        .unwrap_or(50)
+        .clamp(1, MAX_DOC_BLOCKS_RETURNED);
+    let max_bytes = parse_optional_non_neg_usize(args, "maxBytes")?
+        .unwrap_or(DEFAULT_READ_RANGE_BYTES)
+        .clamp(256, MAX_READ_RANGE_BYTES);
+    let path = resolve_target_path(args, policy)?;
+    let (bytes, file_name) = read_target_bytes(&path)?;
+    let (decoded, _, deck_opt) =
+        UniversalFormatConverter::decode_rich_full(&bytes, file_name.as_deref())
+            .map_err(|err| McpToolError::Execution(err.to_string()))?;
+    let format_name = format!("{:?}", decoded.format).to_ascii_lowercase();
+
+    match decoded.content {
+        DecodedContent::Document(doc) => {
+            let total = doc.blocks.len();
+            let mut items = Vec::new();
+            let mut used_bytes = 0usize;
+            for (offset, block) in doc.blocks.iter().enumerate().skip(start).take(limit) {
+                let text = block_plain_text(block);
+                let next_bytes = used_bytes.saturating_add(text.len());
+                if !items.is_empty() && next_bytes > max_bytes {
+                    break;
+                }
+                used_bytes = next_bytes;
+                let (kind, heading_level) = match block {
+                    RichBlock::Paragraph(p) if p.heading_level > 0 => {
+                        ("heading", Some(p.heading_level))
+                    }
+                    RichBlock::Paragraph(_) => ("paragraph", None),
+                    RichBlock::Table(_) => ("table", None),
+                    RichBlock::Image(_) | RichBlock::ExternalImage(_) => ("image", None),
+                    RichBlock::Chart(_) => ("chart", None),
+                };
+                items.push(json!({
+                    "index": offset,
+                    "kind": kind,
+                    "headingLevel": heading_level,
+                    "text": text,
+                }));
+            }
+            let returned = items.len();
+            let end_exclusive = start.saturating_add(returned);
+            let has_more = end_exclusive < total;
+            let next_start = if has_more {
+                json!(end_exclusive)
+            } else {
+                Value::Null
+            };
+            clamp_output(
+                json!({
+                    "format": format_name,
+                    "total": total,
+                    "start": start,
+                    "limit": limit,
+                    "returned": returned,
+                    "next_start": next_start,
+                    "has_more": has_more,
+                    "byte_length": used_bytes,
+                    "items": items,
+                })
+                .to_string(),
+            )
+        }
+        DecodedContent::Slides(slides) => {
+            let total = slides.len();
+            let mut items = Vec::new();
+            let mut used_bytes = 0usize;
+            for (offset, (title, bullets, fallback_notes)) in
+                slides.iter().enumerate().skip(start).take(limit)
+            {
+                let notes = deck_opt
+                    .as_ref()
+                    .and_then(|d| d.slides.get(offset))
+                    .map(|rs| rs.notes.as_str())
+                    .unwrap_or(fallback_notes.as_str());
+                let item_bytes = title.len()
+                    + notes.len()
+                    + bullets.iter().map(String::len).sum::<usize>();
+                let next_bytes = used_bytes.saturating_add(item_bytes);
+                if !items.is_empty() && next_bytes > max_bytes {
+                    break;
+                }
+                used_bytes = next_bytes;
+                items.push(json!({
+                    "index": offset,
+                    "title": title,
+                    "bullets": bullets,
+                    "notes": notes,
+                }));
+            }
+            let returned = items.len();
+            let end_exclusive = start.saturating_add(returned);
+            let has_more = end_exclusive < total;
+            let next_start = if has_more {
+                json!(end_exclusive)
+            } else {
+                Value::Null
+            };
+            clamp_output(
+                json!({
+                    "format": format_name,
+                    "total": total,
+                    "start": start,
+                    "limit": limit,
+                    "returned": returned,
+                    "next_start": next_start,
+                    "has_more": has_more,
+                    "byte_length": used_bytes,
+                    "items": items,
+                })
+                .to_string(),
+            )
+        }
+        _ => Err(McpToolError::Execution(
+            "read_range는 문서(DOCX/HWPX/ODT 등) 또는 프레젠테이션(PPTX/ODP)에서만 실행할 수 있습니다."
+                .to_string(),
+        )),
+    }
+}
+
+fn exec_run_layout_lint(
+    args: &Map<String, Value>,
+    policy: &McpAccessPolicy,
+) -> Result<String, McpToolError> {
+    let path = resolve_target_path(args, policy)?;
+    let (bytes, file_name) = read_target_bytes(&path)?;
+    let (decoded, _, deck_opt) =
+        UniversalFormatConverter::decode_rich_full(&bytes, file_name.as_deref())
+            .map_err(|err| McpToolError::Execution(err.to_string()))?;
+    let format_name = format!("{:?}", decoded.format).to_ascii_lowercase();
+    let report = match decoded.content {
+        DecodedContent::Document(doc) => consorsoffice_formats::lint_document(&doc),
+        DecodedContent::Slides(slides) => match deck_opt.as_ref() {
+            Some(deck) => consorsoffice_formats::lint_slide_deck(deck),
+            None => consorsoffice_formats::lint_legacy_slides(&slides),
+        },
+        _ => {
+            return Err(McpToolError::Execution(
+                "run_layout_lint는 문서(DOCX/HWPX/ODT 등) 또는 프레젠테이션(PPTX/ODP)에서만 실행할 수 있습니다."
+                    .to_string(),
+            ));
+        }
+    };
+    let mut wrapped = String::with_capacity(256);
+    wrapped.push('{');
+    crate::layout_lint_json::write_layout_lint_property(&mut wrapped, &report);
+    wrapped.push('}');
+    let mut obj: Value = serde_json::from_str(&wrapped)
+        .map_err(|err| McpToolError::Execution(format!("레이아웃 린트 직렬화 오류: {err}")))?;
+    let mut lint_obj = obj
+        .get_mut("layoutLint")
+        .and_then(Value::as_object_mut)
+        .cloned()
+        .unwrap_or_default();
+    lint_obj.insert("format".to_string(), Value::String(format_name));
+    clamp_output(Value::Object(lint_obj).to_string())
+}
+
 /// Validates tool arguments against the tool's JSON Schema and executes the tool.
 pub fn call_mcp_tool(
     catalog: &[McpToolEntry],
@@ -635,6 +1073,11 @@ pub fn call_mcp_tool(
         "search_pdf_pages" => exec_search_pdf_pages(args_obj, policy),
         "read_slides" => exec_read_slides(args_obj, policy),
         "read_base_records" => exec_read_base_records(args_obj, policy),
+        "list_outline" => exec_list_outline(args_obj, policy),
+        "read_range" => exec_read_range(args_obj, policy),
+        "run_layout_lint" => exec_run_layout_lint(args_obj, policy),
+        "suggest_redlines" => super::write_tools::exec_suggest_redlines(args_obj, policy),
+        "fill_template_fields" => super::write_tools::exec_fill_template_fields(args_obj, policy),
         other => Err(McpToolError::UnknownTool(format!(
             "알 수 없는 MCP 도구입니다: {other}"
         ))),
@@ -649,16 +1092,18 @@ mod tests {
     fn catalog_mirrors_shared_copilot_registry_with_strict_path_schema() {
         let catalog = build_mcp_tool_catalog();
         let shared = shared_read_tool_registry();
-        assert_eq!(catalog.len(), shared.len() + 1);
+        assert_eq!(catalog.len(), shared.len() + 6);
         assert_eq!(catalog[0].name, "inspect_document");
         assert_eq!(catalog[0].module, "ALL");
-        for (entry, spec) in catalog[1..].iter().zip(shared) {
+        assert!(catalog[0].annotations.read_only_hint);
+        for (entry, spec) in catalog[1..1 + shared.len()].iter().zip(shared) {
             assert_eq!(entry.name, spec.name);
             assert_eq!(entry.description, spec.description);
             assert_eq!(
                 entry.module,
                 format!("{:?}", spec.module).to_ascii_uppercase()
             );
+            assert!(entry.annotations.read_only_hint);
             let expected: Value = serde_json::from_str(spec.parameters_json).unwrap();
             let mut expected_props = expected
                 .get("properties")
@@ -676,6 +1121,23 @@ mod tests {
                 }
             }
         }
+        let extra = &catalog[1 + shared.len()..];
+        let extra_names: Vec<&str> = extra.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            extra_names,
+            vec![
+                "list_outline",
+                "read_range",
+                "run_layout_lint",
+                "suggest_redlines",
+                "fill_template_fields",
+            ]
+        );
+        assert!(extra[0].annotations.read_only_hint);
+        assert!(extra[1].annotations.read_only_hint);
+        assert!(extra[2].annotations.read_only_hint);
+        assert!(!extra[3].annotations.read_only_hint);
+        assert!(!extra[4].annotations.read_only_hint);
     }
 
     #[test]

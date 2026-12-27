@@ -80,8 +80,27 @@ pub fn register(woff2: &[u8]) -> Result<(), String> {
             "맑은 고딕",
             false,
             false,
-            slice_arc,
+            Arc::clone(&slice_arc),
         );
+        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+            "Noto Sans KR",
+            false,
+            false,
+            shared.as_slice(),
+        );
+        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+            "함초롬바탕",
+            false,
+            false,
+            shared.as_slice(),
+        );
+        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+            "맑은 고딕",
+            false,
+            false,
+            shared.as_slice(),
+        );
+        consorsoffice_formats::sheet_engine::register_host_sheet_font(slice_arc);
     }
     Ok(())
 }

@@ -150,7 +150,7 @@ pub unsafe extern "C" fn eo_ql_extract_embedded_thumbnail(
             EMBEDDED_DEADLINE,
             || Ok(input.to_vec()),
             |bytes| {
-                rhwp::parser::extract_thumbnail_only(&bytes)
+                consorsoffice_formats::hwp_engine::extract_embedded_thumbnail(&bytes)
                     .filter(|found| !found.data.is_empty())
                     // The system decoder allocates by the size in the picture's header, which the
                     // file controls: a picture over the thumbnail pixel limit (or with no readable

@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-957·PD-967·PD-995·PD-999 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
+// 모달 전수 매칭 배치 15(PD-601, PD-934·PD-959·PD-967·PD-995·PD-999 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·너비 규격·동작에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent(new Event(type, { bubbles: true }));

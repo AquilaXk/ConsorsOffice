@@ -8,7 +8,7 @@
 //! `\caps`, `\scaps`, `\v`, `\accdot`, `\acccomma`).
 //!
 //! DOCX, ODT and RTF carry them (the RTF underline colour has no word here). HWPX carries the double strikethrough, the
-//! underline shape and colour and the emphasis mark (`rich_char_fx_hwpx.rs`, PD-379), not the capitals or hidden text; Pages
+//! underline shape and colour and the emphasis mark (`hwp_engine/char_fx.rs`, PD-379), not the capitals or hidden text; Pages
 //! drops them.
 
 use crate::xml_stream::{attr, Attrs};

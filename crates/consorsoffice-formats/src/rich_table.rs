@@ -63,6 +63,8 @@ pub struct RichTable {
     pub cell_paragraphs: Vec<TableCellParagraphs>,
     /// The rows from the top that repeat at the top of every page the table runs onto (DOCX `w:tblHeader`).
     pub header_rows: u32,
+    /// Preserved raw DOCX `<w:tbl>` XML and cell fingerprints for surgical saves (ignored in `PartialEq`).
+    pub source_xml: crate::docx_patcher::PreservedTableXmlSlot,
 }
 
 impl From<Vec<Vec<String>>> for RichTable {
@@ -82,6 +84,7 @@ impl RichTable {
             cell_images: Vec::new(),
             cell_paragraphs: Vec::new(),
             header_rows: 0,
+            source_xml: crate::docx_patcher::PreservedTableXmlSlot::default(),
         }
     }
 
@@ -99,6 +102,7 @@ impl RichTable {
                 cell_images: Vec::new(),
                 cell_paragraphs: Vec::new(),
                 header_rows: 0,
+                source_xml: crate::docx_patcher::PreservedTableXmlSlot::default(),
             },
             dropped,
         )
@@ -123,6 +127,7 @@ impl RichTable {
                 cell_images: Vec::new(),
                 cell_paragraphs: Vec::new(),
                 header_rows: 0,
+                source_xml: crate::docx_patcher::PreservedTableXmlSlot::default(),
             },
             dropped_merges,
             dropped_links,

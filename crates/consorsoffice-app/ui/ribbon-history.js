@@ -181,6 +181,9 @@
 
     async function activatePaneInternal(mod, skipTabBufferSync, { source = "user" } = {}) {
       snapshotSourceOf(source);
+      if (mod === "BASE" || mod === "BOARD") {
+        await host.__CONSORSOFFICE_BASE_BOARD_HOST__?.ensureLoaded?.();
+      }
       const notifyModuleChange = source !== "internal-rollback";
       workspaceHistory.bumpEpoch();
       const sheetController = getSheetController();

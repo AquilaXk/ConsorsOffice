@@ -891,7 +891,7 @@
 #doc-field-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-field-dialog .doc-fld-codes-action { margin-right: auto; }
 
-/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-957·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
+/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-959·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
    five 38×40 equal-size neutral-line preset cards with blue-border-only selection, columns stepper + line-between check,
    width-and-spacing table with equal-column-width check alongside live preview, apply-to combo + start-new-column check,
    and Cancel/OK footer. */

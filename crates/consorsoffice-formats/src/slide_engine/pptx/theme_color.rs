@@ -2,10 +2,18 @@
 //! color transforms (`lumMod`, `lumOff`, `tint`, `shade`), and `<p:style>` ref resolution.
 
 use crate::rich_slide::{emu_to_pt, MAX_SLIDE_STROKE_PT};
-use crate::sheet_styling::xlsx_color::parse_argb;
-use crate::sheet_styling::xlsx_view::DEFAULT_THEME;
+use crate::sheet_styling::sheet_view::DEFAULT_THEME;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::ConsorsOfficeError;
+
+fn parse_argb(raw: &str) -> Option<u32> {
+    let s = raw.trim();
+    match s.len() {
+        6 => crate::hex_codec::parse_rgb_digits(s),
+        8 => crate::hex_codec::parse_rgb_digits(&s[2..]),
+        _ => None,
+    }
+}
 
 const MAX_THEME_XML_EVENTS: usize = 65_536;
 const MAX_FMT_STYLE_ENTRIES: usize = 16;

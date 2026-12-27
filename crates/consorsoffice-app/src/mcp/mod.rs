@@ -4,6 +4,7 @@ pub mod client;
 pub mod schema_validate;
 pub mod server;
 pub mod tools;
+pub mod write_tools;
 
 use std::io;
 use std::path::PathBuf;
@@ -14,13 +15,16 @@ pub const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-03-26", "2024-11-05"];
 
 pub use server::McpServer;
-pub use tools::{build_mcp_tool_catalog, mcp_registry_info_json, McpAccessPolicy};
+pub use tools::{
+    build_mcp_tool_catalog, mcp_registry_info_json, McpAccessPolicy, McpToolAnnotations,
+};
 
 /// Runs the MCP server over process stdin/stdout.
 pub fn run_mcp_stdio(args: &McpArgs) -> Result<(), String> {
     let policy = McpAccessPolicy {
         pinned_document: args.document.as_ref().map(PathBuf::from),
         allowed_root: args.allowed_root.as_ref().map(PathBuf::from),
+        allow_write: args.allow_write,
     };
     let mut server = McpServer::new(policy);
     let stdin = io::stdin();

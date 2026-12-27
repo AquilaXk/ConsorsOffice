@@ -5,12 +5,12 @@
 //! writes them into a new sheet. The command set stays at 15.
 
 use crate::{eval_limit, ConsorsOfficeIpcRouter};
-use consorsoffice_formats::{
-    ConsorsOfficeError, StrictJsonValue, MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES,
-};
-use consorsoffice_sheet::{
+use consorsoffice_formats::sheet_engine::{
     pivot_error_of, CellRange, DynamicPivotSpec, DynamicPivotSummary, PivotAggregation, PivotError,
     PivotFieldFilter, PivotSpec, MAX_PIVOT_FIELDS,
+};
+use consorsoffice_formats::{
+    ConsorsOfficeError, StrictJsonValue, MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write;

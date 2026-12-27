@@ -6,8 +6,82 @@ use std::fmt::Write;
 use super::presentation::PML_NS;
 use crate::ooxml_shared_parts::{PML_CLR_MAP, PML_SP_TREE_HEADER};
 use crate::rich_slide::{
-    RichSlide, SlideAspect, SlideBox, SlideMasterLayout, SlideOrientation, EMU_PER_PT,
+    RichSlide, SlideAspect, SlideBox, SlideMasterLayout, SlideOrientation, SlidePlaceholderRole,
+    EMU_PER_PT,
 };
+
+/// ECMA-376 standard chrome placeholder indices: date (`dt=10`), footer (`ftr=11`), slide number (`sldNum=12`).
+pub(crate) const FOOTER_PLACEHOLDER_INDICES: [u32; 3] = [10, 11, 12];
+
+/// Parses a canonical master layout identifier (`"twoColumn"`, `"twoObj"`, `"comparison"`, `"twoTxTwoObj"`).
+///
+/// Raw external part filenames (`"slideLayout5"`) are intentionally NOT mapped to ConsorsOffice's
+/// internal layout numbers because external producers number layouts differently (`5=Comparison` vs `5=Blank`).
+pub(crate) fn parse_master_layout_id(raw: &str) -> Option<SlideMasterLayout> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed == "ctrTitle" {
+        return Some(SlideMasterLayout::TitleSlide);
+    }
+    SlideMasterLayout::parse(trimmed)
+}
+
+/// Resolves the effective [`SlideMasterLayout`] for a slide, honoring a canonical `master_layout_id` when set.
+pub(crate) fn resolve_master_layout(
+    layout: SlideMasterLayout,
+    master_layout_id: Option<&str>,
+) -> SlideMasterLayout {
+    master_layout_id
+        .and_then(parse_master_layout_id)
+        .unwrap_or(layout)
+}
+
+/// Returns the valid content placeholder indices declared by [`build_slide_layout_xml`] for `layout`.
+pub(crate) const fn valid_placeholder_indices(layout: SlideMasterLayout) -> &'static [u32] {
+    match layout {
+        SlideMasterLayout::Blank => &[],
+        SlideMasterLayout::TitleOnly => &[0],
+        SlideMasterLayout::TitleSlide
+        | SlideMasterLayout::TitleAndContent
+        | SlideMasterLayout::SectionHeader => &[0, 1],
+        SlideMasterLayout::TwoColumn
+        | SlideMasterLayout::ContentWithCaption
+        | SlideMasterLayout::PictureWithCaption => &[0, 1, 2],
+        SlideMasterLayout::Comparison => &[0, 1, 2, 3, 4],
+    }
+}
+
+/// Formats `<p:ph type="..." idx="..."/>` for a positioned slide element bound to `idx`.
+pub(crate) fn placeholder_tag_xml(
+    role: Option<SlidePlaceholderRole>,
+    layout: SlideMasterLayout,
+    idx: u32,
+) -> String {
+    let ph_type = match role {
+        Some(SlidePlaceholderRole::Title) => {
+            if layout == SlideMasterLayout::TitleSlide {
+                "ctrTitle"
+            } else {
+                "title"
+            }
+        }
+        Some(SlidePlaceholderRole::Subtitle) => "subTitle",
+        Some(SlidePlaceholderRole::Body) => "body",
+        None => match idx {
+            0 if layout == SlideMasterLayout::TitleSlide => "ctrTitle",
+            0 => "title",
+            1 if layout == SlideMasterLayout::TitleSlide => "subTitle",
+            1 if layout == SlideMasterLayout::PictureWithCaption => "pic",
+            10 => "dt",
+            11 => "ftr",
+            12 => "sldNum",
+            _ => "body",
+        },
+    };
+    format!("<p:ph type=\"{ph_type}\" idx=\"{idx}\"/>")
+}
 
 const REF_16_9_W: f64 = 12_192_000.0;
 const REF_16_9_H: f64 = 6_858_000.0;
@@ -243,11 +317,23 @@ pub(crate) fn footer_placeholder_specs(emu_w: u64, emu_h: u64) -> [PlaceholderSp
     ]
 }
 
-/// Returns `(emit_title, emit_body)` visibility flags for slide placeholders.
+/// Returns `(emit_title, emit_body)` visibility flags for slide placeholders under `slide.layout`.
 #[inline]
 pub(crate) fn slide_placeholder_visibility(slide: &RichSlide) -> (bool, bool) {
+    slide_placeholder_visibility_for(slide, slide.layout)
+}
+
+/// Returns `(emit_title, emit_body)` visibility flags for legacy slide placeholders under `eff_layout`.
+///
+/// Non-empty `slide.title` / `slide.bullets` are never suppressed, preventing silent data loss when
+/// positioned elements also specify `placeholder_idx`.
+#[inline]
+pub(crate) fn slide_placeholder_visibility_for(
+    slide: &RichSlide,
+    eff_layout: SlideMasterLayout,
+) -> (bool, bool) {
     if matches!(
-        slide.layout,
+        eff_layout,
         SlideMasterLayout::Blank | SlideMasterLayout::TitleOnly
     ) {
         (!slide.title.is_empty(), !slide.bullets.is_empty())
@@ -257,6 +343,30 @@ pub(crate) fn slide_placeholder_visibility(slide: &RichSlide) -> (bool, bool) {
             !slide.bullets.is_empty() || slide.elements.is_empty(),
         )
     }
+}
+
+/// Returns `true` when legacy `slide.title` / `slide.bullets` placeholders emitted under `eff_layout`
+/// already occupy PresentationML placeholder `idx`, so a coexisting positioned element must omit
+/// `<p:ph idx="..."/>` rather than duplicating the slot or dropping the legacy text.
+#[inline]
+pub(crate) const fn is_legacy_placeholder_occupied(
+    eff_layout: SlideMasterLayout,
+    emit_title: bool,
+    emit_body: bool,
+    idx: u32,
+) -> bool {
+    if emit_title && idx == 0 {
+        return true;
+    }
+    if emit_body {
+        return match eff_layout {
+            SlideMasterLayout::TwoColumn => matches!(idx, 1 | 2),
+            SlideMasterLayout::Comparison => matches!(idx, 2 | 4),
+            SlideMasterLayout::PictureWithCaption => idx == 2,
+            _ => idx == 1,
+        };
+    }
+    false
 }
 
 /// Returns `(title_pt, body_pt, right_col_opt_pt)` for ODP layout frames and styles.

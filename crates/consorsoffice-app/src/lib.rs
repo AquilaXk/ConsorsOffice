@@ -1,9 +1,9 @@
-use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
-use consorsoffice_layout::{
+use crate::shell_layout::{
     DesktopPlatform, DocumentPageLayout, OfficeModuleKind, PageOrientation, PdfStudioLayout,
     RibbonLayoutStyle, SlideDeckTheme, SlideStageLayout,
 };
-use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
+use consorsoffice_formats::sheet_engine::{PackedCellCoordinate, WorkbookEngine};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
 /// Body ceiling for IPC payloads (both HTTP `POST /api/ipc` and direct desktop/FFI dispatch):
 /// whole workbooks on recalculation (20,000 numbers + 4,000 formulas is about 1.4 MB) and one
@@ -115,6 +115,7 @@ mod sheet_table_json;
 mod sheet_view_json;
 mod sheet_whatif_ipc;
 mod sheet_whatif_json;
+pub mod shell_layout;
 mod slide_action_json;
 mod slide_comments_json;
 mod slide_deck_json;
@@ -550,7 +551,7 @@ impl ConsorsOfficeIpcRouter {
         }
         let entries = Self::parse_rpc_json_object(payload)?;
         // The request calculates, formats and filters in the workbook's date system (PD-264).
-        let _date_system = consorsoffice_sheet::enter_date_system(matches!(
+        let _date_system = consorsoffice_formats::sheet_engine::enter_date_system(matches!(
             StrictJsonValue::get_field(&entries, "date1904"),
             Some(StrictJsonValue::Bool(true))
         ));

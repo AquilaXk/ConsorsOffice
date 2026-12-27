@@ -33,6 +33,7 @@ import { checkDocsSiteContract } from "./docs-site-contract.mjs";
 import { checkDocsDir } from "./docs-dir-contract.mjs";
 import { checkPolicyDecisions } from "./policy-decisions-contract.mjs";
 import { checkI18nLocaleContract } from "./i18n-locale-contract.mjs";
+import { checkAllChunks } from "./build-ui-chunks.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -56,11 +57,15 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "Cargo.toml",
   "clippy.toml",
   "crates/consorsoffice-formats/src/lib.rs",
-  "crates/consorsoffice-sheet/src/lib.rs",
-  "crates/consorsoffice-layout/src/lib.rs",
+  "crates/consorsoffice-formats/src/sheet_engine/mod.rs",
+  "crates/consorsoffice-app/src/shell_layout.rs",
   "crates/consorsoffice-app/src/lib.rs",
   "crates/consorsoffice-app/src/http_server.rs",
   "crates/consorsoffice-app/src/security_ipc.rs",
+  "crates/consorsoffice-app/ui/core-registry.js",
+  "crates/consorsoffice-app/ui/base-board-host.js",
+  "crates/consorsoffice-app/ui/base-board-runtime.js",
+  "crates/consorsoffice-app/ui/chunks/manifest.json",
   "crates/consorsoffice-app/ui/sheet-utils.js",
   "crates/consorsoffice-app/ui/pii-dom-scrubber.js",
   "crates/consorsoffice-app/ui/sheet-rules.js",
@@ -326,6 +331,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/verify-linux-pkg-install.mjs",
   "scripts/test-verify-linux-bundles.mjs",
   "scripts/test-verify-linux-pkg-install.mjs",
+  "scripts/build-ui-chunks.mjs",
+  "scripts/test-support/pii-local-scan.js",
   "scripts/test-support/offline-formula-ast.js",
   "scripts/test-support/offline-formula-eval.js",
   "scripts/test-support/offline-rpc.js",
@@ -679,6 +686,9 @@ try {
 }
 for (const fontError of checkFonts(ROOT)) errors.push(`bundled fonts: ${fontError}`);
 for (const vendorError of checkUiVendor(ROOT)) errors.push(`vendored page scripts: ${vendorError}`);
+for (const chunkError of checkAllChunks(path.join(ROOT, "crates/consorsoffice-app/ui"))) {
+  errors.push(`ui chunks: ${chunkError}`);
+}
 try {
   const generated = execFileSync(resolveGitExecutable(), ["ls-files", "--", "crates/consorsoffice-app/ui/hwp-studio"], {
     cwd: ROOT,
@@ -764,7 +774,7 @@ const webuiJsRels = fs.existsSync(webuiDir)
   ? fs
       .readdirSync(webuiDir)
       .filter((name) => name.endsWith(".js"))
-      .sort()
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
       .map((name) => `crates/consorsoffice-app/ui/${name}`)
   : [];
 
@@ -781,7 +791,7 @@ for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsof
     if (/\sstyle\s*=/i.test(uiText)) {
       errors.push(`Inline HTML style= attribute detected in ${uiRel} (violates CSP default-src 'self')`);
     }
-    if (/offline-(?:formula-ast|formula-eval|rpc)\.js/i.test(uiText)) {
+    if (/offline-(?:formula-ast|formula-eval|rpc)\.js|pii-local-scan\.js/i.test(uiText)) {
       errors.push(`Production HTML ${uiRel} must not load offline test-support scripts`);
     }
   }
@@ -957,13 +967,13 @@ for (const file of files) {
 }
 
 const formatsLibPath = path.join(ROOT, "crates/consorsoffice-formats/src/lib.rs");
-const rustSheetFunctionsPath = path.join(ROOT, "crates/consorsoffice-sheet/src/functions.rs");
+const rustSheetEnginePath = path.join(ROOT, "crates/consorsoffice-formats/src/sheet_engine/mod.rs");
 const ribbonCatalogJsPath = path.join(ROOT, "crates/consorsoffice-app/ui/ribbon-catalog.js");
 const rustIpcLibPath = path.join(ROOT, "crates/consorsoffice-app/src/lib.rs");
 
 if (
   fs.existsSync(formatsLibPath) &&
-  fs.existsSync(rustSheetFunctionsPath) &&
+  fs.existsSync(rustSheetEnginePath) &&
   fs.existsSync(ribbonCatalogJsPath) &&
   fs.existsSync(rustIpcLibPath)
 ) {
@@ -978,8 +988,18 @@ if (
   const readOnlyCount = Number((formatsLib.match(/EXPERIMENTAL_WRITE:\s*\[DocumentFormat;\s*(\d+)\]/) || [])[1] || 0);
   const formatCount = variantCount - readOnlyCount;
 
-  const rustFnMatch = readSourceLf(rustSheetFunctionsPath).match(/CANONICAL_FUNCTIONS:\s*\[&str;\s*(\d+)\]\s*=\s*\[([\s\S]*?)\];/);
-  const functionCount = rustFnMatch ? (rustFnMatch[2].match(/"[A-Z0-9.]+"/g) || []).length : 0;
+  const sheetEngineSrc = readSourceLf(rustSheetEnginePath);
+  const hasXlsx6Catalog =
+    sheetEngineSrc.includes("EXCEL_FN_CATALOG.len()") &&
+    sheetEngineSrc.includes("assert!(SUPPORTED_FUNCTION_COUNT == EXPECTED_SUPPORTED_FUNCTION_COUNT)");
+  const expectedFnMatch = sheetEngineSrc.match(
+    /pub const EXPECTED_SUPPORTED_FUNCTION_COUNT:\s*usize\s*=\s*(\d+);/
+  );
+  const functionCount = hasXlsx6Catalog && expectedFnMatch ? Number(expectedFnMatch[1]) : 0;
+  const selfTestPath = path.join(ROOT, "crates/consorsoffice-app/src/self_test.rs");
+  const selfTestSrc = fs.existsSync(selfTestPath) ? readSourceLf(selfTestPath) : "";
+  const selfTestFnMatch = selfTestSrc.match(/functions=(\d+)/);
+  const selfTestFnCount = selfTestFnMatch ? Number(selfTestFnMatch[1]) : 0;
 
   const ribbonCatalogJs = readSourceLf(ribbonCatalogJsPath);
   const commonSpecCount = (ribbonCatalogJs.match(/\{\s*suffix:\s*"/g) || []).length;
@@ -997,8 +1017,11 @@ if (
   if (formatCount !== 20) {
     errors.push(`Expected 20 read/write DocumentFormat variants in crates/consorsoffice-formats/src/lib.rs, found ${formatCount}`);
   }
-  if (functionCount !== 314) {
-    errors.push(`Expected 314 built-in functions in crates/consorsoffice-sheet/src/functions.rs, found ${functionCount}`);
+  if (!hasXlsx6Catalog || functionCount <= 0) {
+    errors.push("Expected compile-time verified xlsx6 EXCEL_FN_CATALOG count in crates/consorsoffice-formats/src/sheet_engine/mod.rs");
+  }
+  if (selfTestFnCount !== functionCount) {
+    errors.push(`self_test.rs reports functions=${selfTestFnCount}, expected ${functionCount} from sheet_engine/mod.rs`);
   }
   if (ribbonCommandCount !== 140) {
     errors.push(`Expected 140 ribbon commands in ribbon-catalog.js, found ${ribbonCommandCount}`);

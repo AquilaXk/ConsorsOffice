@@ -176,8 +176,11 @@ fn real_mcp_subprocess_executes_all_seven_tools_and_enforces_schema_and_root() {
         responses[0]["result"]["serverInfo"]["name"],
         "consorsoffice"
     );
-    // id 2: tools/list has all 7 tools
-    assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 7);
+    // id 2: tools/list has all 12 tools (7 original + 5 Phase 2 tools)
+    assert_eq!(
+        responses[1]["result"]["tools"].as_array().unwrap().len(),
+        12
+    );
     // id 3: inspect_document
     assert_eq!(responses[2]["result"]["isError"], false);
     assert!(responses[2]["result"]["content"][0]["text"]

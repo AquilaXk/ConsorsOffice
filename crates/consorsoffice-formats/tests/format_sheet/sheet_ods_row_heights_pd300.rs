@@ -49,7 +49,6 @@ fn replace_part(bytes: &[u8], path: &str, text: &str) -> Vec<u8> {
     ZipArchiveCodec::pack_compressed(&parts).unwrap()
 }
 
-/// A file whose first row holds a value (so the table has automatic styles to add to) and whose rows after it are `rows`.
 fn with_rows(rows: &str) -> SheetStyling {
     let base = ods(&SheetStyling {
         row_heights: [(0, height("20", true))].into(),
@@ -79,8 +78,6 @@ fn block(style: &str, count: u32) -> String {
 
 #[test]
 fn rows_with_the_default_height_do_not_use_up_the_budget_before_a_row_of_its_own_height() {
-    // Row 0 and 109,999 rows after it have the default height (more than the budget, in blocks that fill it exactly), then
-    // one row of 45 pt, then the band to the last row.
     let first_free = 110_000;
     let rows = format!(
         "{}{}{}{}{}",
@@ -97,7 +94,6 @@ fn rows_with_the_default_height_do_not_use_up_the_budget_before_a_row_of_its_own
         Some(&height("45", true)),
         "the row after the 110,000 default rows keeps its height"
     );
-    // Only the file's own row and that one (the first row has the default height, too, and is not a height of its own).
     assert_eq!(styling.row_heights.len(), 1, "{:?}", styling.row_heights);
 }
 
@@ -125,7 +121,6 @@ fn a_height_between_two_default_stretches_keeps_each_row_it_names() {
 
 #[test]
 fn hostile_alternating_heights_stay_inside_the_budget() {
-    // 300,000 rows that alternate between the default and another height: far more runs than the budget allows.
     let pair = format!("{}{}", block("dflt", 1), block("own", 1));
     let rows = format!(
         "{}{}",
@@ -147,7 +142,6 @@ fn hostile_alternating_heights_stay_inside_the_budget() {
 
 #[test]
 fn rows_of_one_height_without_a_default_still_stop_at_the_budget() {
-    // No band to the last row: no default, so every row is a height of its own, up to the budget.
     let rows = (0..101).map(|_| block("own", 1000)).collect::<String>();
     let styling = with_rows(&rows);
     assert!(styling.default_row_height.is_none());
@@ -157,7 +151,6 @@ fn rows_of_one_height_without_a_default_still_stop_at_the_budget() {
 }
 
 fn xlsx_read_styling() -> SheetStyling {
-    // What an XLSX read gives: the default row height follows the font (`customHeight` off).
     let sheet = r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>a</t></is></c></row><row r="3" ht="40" customHeight="1"><c r="A3" t="inlineStr"><is><t>b</t></is></c></row></sheetData></worksheet>"#;
     let base = OoxmlCodec::pack_xlsx_multi_styled(
         &[("Sheet1".to_string(), vec![(0, 0, "a".to_string())])],

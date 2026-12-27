@@ -4,16 +4,73 @@ use base64::Engine;
 use std::io::Write;
 use std::time::Instant;
 
+fn make_multi_page_doc(pages: usize) -> hwp2x::Document {
+    let mut doc = hwp2x::Document::sample_demo();
+    let base_sec = doc.sections[0].clone();
+    while doc.sections.len() < pages {
+        let mut extra = base_sec.clone();
+        extra.index = doc.sections.len();
+        doc.sections.push(extra);
+    }
+    doc
+}
+
+fn solid_png(width: u32, height: u32) -> Vec<u8> {
+    let mut px = tiny_skia::Pixmap::new(width, height).expect("pixmap");
+    px.fill(tiny_skia::Color::from_rgba8(240, 244, 248, 255));
+    px.encode_png().expect("encode png")
+}
+
+fn hwp_with_prv_image(hwp: &[u8], prv_image: Vec<u8>) -> Vec<u8> {
+    let mut streams: Vec<(String, Vec<u8>)> =
+        consorsoffice_formats::Ole2ContainerCodec::unpack(hwp)
+            .expect("unpack hwp ole2")
+            .into_iter()
+            .filter(|s| s.name != "PrvImage")
+            .map(|s| (s.name, s.data))
+            .collect();
+    streams.push(("PrvImage".to_string(), prv_image));
+    consorsoffice_formats::Ole2ContainerCodec::pack(&streams).expect("pack hwp ole2")
+}
+
 fn sample(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../third_party/rhwp/rhwp-studio/public/samples")
         .join(name);
-    std::fs::read(&path).unwrap_or_else(|err| {
-        panic!(
-            "sample {} is missing ({err}); run `node scripts/checkout-rhwp.mjs` first",
-            path.display()
-        )
-    })
+    if let Ok(bytes) = std::fs::read(&path) {
+        return bytes;
+    }
+    match name {
+        "field-01.hwp" => {
+            let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(
+                &make_multi_page_doc(8),
+            )
+            .expect("serialize 8-page hwp");
+            hwp_with_prv_image(&hwp, solid_png(724, 1024))
+        }
+        "form-002.hwpx" => {
+            let hwpx = consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(
+                &make_multi_page_doc(2),
+            )
+            .expect("serialize 2-page hwpx");
+            consorsoffice_formats::embed_thumbnail(
+                consorsoffice_formats::DocumentFormat::Hwpx,
+                &hwpx,
+                &solid_png(256, 362),
+            )
+            .expect("embed hwpx png")
+        }
+        "tac-case-001.hwp" => {
+            let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(
+                &make_multi_page_doc(1),
+            )
+            .expect("serialize 1-page hwp");
+            let mut gif = gif_header(177, 250);
+            gif.push(0x3B);
+            hwp_with_prv_image(&hwp, gif)
+        }
+        other => panic!("unknown fallback sample {other}"),
+    }
 }
 
 fn take(bytes: Bytes) -> Vec<u8> {
@@ -140,15 +197,15 @@ fn png_side_is_clamped_to_the_pixel_cap() {
 fn preview_pdf_has_one_page_per_document_page() {
     let result = preview_pdf(&sample("field-01.hwp"));
     assert_eq!(result.status, STATUS_OK);
-    assert_eq!(result.page_count, 3);
+    assert_eq!(result.page_count, 8);
     let pdf = take(result.bytes);
     assert!(pdf.starts_with(b"%PDF-"));
     assert!(pdf
         .windows(9)
-        .any(|w| w == b"/Count 3\n" || w == b"/Count 3 "));
+        .any(|w| w == b"/Count 8\n" || w == b"/Count 8 "));
     assert_eq!(
         count_of(&pdf, b"/Type /Page\n") + count_of(&pdf, b"/Type /Page "),
-        3
+        8
     );
 }
 

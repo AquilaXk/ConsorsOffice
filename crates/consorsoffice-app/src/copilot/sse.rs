@@ -1,9 +1,9 @@
 //! Clean-room WHATWG HTML Standard §9.2.6 Server-Sent Events (EventSource) streaming parser.
 //!
 //! Decodes incremental byte chunks across arbitrary UTF-8 and CRLF boundaries with a Fail-Closed
-//! per-event and per-line byte ceiling (`MAX_LLM_RESPONSE_BYTES`).
+//! per-event and per-line byte ceiling (`MAX_LLM_STREAM_BYTES`, 4 MiB).
 
-use super::types::MAX_LLM_RESPONSE_BYTES;
+use super::types::MAX_LLM_STREAM_BYTES;
 
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
@@ -40,7 +40,7 @@ impl Default for SseParser {
 
 impl SseParser {
     pub fn new() -> Self {
-        Self::with_limit(MAX_LLM_RESPONSE_BYTES)
+        Self::with_limit(MAX_LLM_STREAM_BYTES)
     }
 
     pub fn with_limit(max_event_bytes: usize) -> Self {

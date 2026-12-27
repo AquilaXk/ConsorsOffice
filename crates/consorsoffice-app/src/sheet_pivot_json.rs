@@ -3,12 +3,12 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
+use consorsoffice_formats::sheet_engine::{shift_boxes, Axis, AxisEdit};
 use consorsoffice_formats::{
     fold_name, CellBox, ConsorsOfficeError, PivotAggKind, PivotFilterCriteria, PivotSlicer,
     PivotValueField, SheetPivotTable, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
 };
-use consorsoffice_sheet::{shift_boxes, Axis, AxisEdit};
 
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;

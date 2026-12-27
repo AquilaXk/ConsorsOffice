@@ -10,13 +10,13 @@
 //! ceilings, path-traversal checks, and XXE/DTD rejection apply to every path.
 
 use consorsoffice_formats::native_package::PackageKind;
+use consorsoffice_formats::sheet_engine::PackedCellCoordinate;
 use consorsoffice_formats::{
     evaluate_table_formulas, CellMerge, CellStyle, ConsorsOfficeError, DecodedContent,
     DecodedDocument, DocumentFormat, OdsUnpacked, PdfWriteOptions, RichAlignment, RichBlock,
     RichField, RichImage, RichListKind, RichParagraph, RichRun, RichScript, RichSlideDeck,
     SheetStyling, StrictJsonValue, TableCellLink, UniversalFormatConverter,
 };
-use consorsoffice_sheet::PackedCellCoordinate;
 use std::collections::HashSet;
 use std::fmt::Write;
 

@@ -8,8 +8,17 @@
 //! manual hides (`SheetStyling::hidden_rows`) and auto-filter hides; [`Outline::split_collapsed`]
 //! and [`Outline::summary_marks`] translate cleanly to and from SpreadsheetML `<row hidden collapsed>` flags.
 
+use crate::sheet_styling::sheet_layout_runs::{
+    intersect_runs, normalize_runs, run_total, subtract_runs,
+};
 use crate::sheet_styling::SheetStyling;
-use crate::xlsx_layout::{intersect_runs, normalize_runs, run_total, subtract_runs};
+
+/// Office colours by SpreadsheetML theme index: light 1, dark 1, light 2, dark 2, six accents, the
+/// two hyperlink colours. The palette of a file without a theme part.
+pub const DEFAULT_THEME: [u32; 12] = [
+    0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5,
+    0x70AD47, 0x0563C1, 0x954F72,
+];
 
 /// Worksheet tab visibility state (ECMA-376 §18.18.68 `ST_SheetState`; BIFF8 `BoundSheet8` `hsState`).
 /// Unknown XML values normalize to [`Self::Visible`].
@@ -676,23 +685,6 @@ mod tests {
             ..Outline::default()
         };
         assert!(!past.within_bounds(100, 10));
-    }
-
-    #[test]
-    fn levels_are_collected_in_order_and_bounded() {
-        let (mut runs, mut total) = (Vec::new(), 0);
-        push_level(&mut runs, &mut total, 10, (1, 1), 1);
-        push_level(&mut runs, &mut total, 10, (2, 3), 1);
-        push_level(&mut runs, &mut total, 10, (4, 4), 2);
-        push_level(&mut runs, &mut total, 10, (3, 3), 1);
-        push_level(&mut runs, &mut total, 10, (9, 9), 8);
-        push_level(&mut runs, &mut total, 10, (9, 9), 0);
-        assert_eq!(runs, vec![(1, 3, 1), (4, 4, 2)]);
-        assert_eq!(total, 4);
-        push_level(&mut runs, &mut total, 5, (10, 10), 1);
-        assert_eq!((runs.len(), total), (3, 5));
-        push_level(&mut runs, &mut total, 5, (11, 12), 1);
-        assert_eq!((runs.len(), total), (3, 5));
     }
 
     #[test]

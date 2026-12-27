@@ -2,8 +2,8 @@
 //! save/open round trip of the page's rule JSON (PD-171).
 
 use super::*;
+use consorsoffice_formats::sheet_engine::{decode_visuals, CellVisual, PackedVisuals};
 use consorsoffice_formats::StrictJsonValue;
-use consorsoffice_sheet::{decode_visuals, CellVisual, PackedVisuals};
 
 fn dispatch(command: &str, payload: &str) -> String {
     ConsorsOfficeIpcRouter::dispatch(command, payload).unwrap()

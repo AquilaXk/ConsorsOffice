@@ -4,15 +4,15 @@
 
 use std::borrow::Cow;
 
+use consorsoffice_formats::sheet_engine::{
+    EvaluatedCellValue, PackedCellCoordinate, SpillArea, WorkbookEngine, WorkbookEvalTarget,
+};
 use consorsoffice_formats::{
     doc_save_loss, pages_write_loss, ppt_legacy_slides_loss, CellValueKind, ConsorsOfficeError,
     CsvCodec, DocumentFormat, HAlign, LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OdsUnpacked,
     OoxmlCodec, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun, RichSlideDeck,
     SheetShown, SheetStyling, SpillRef, UniversalDocumentModel, UniversalFormatConverter, VAlign,
     XlsxCachedValue, XlsxFormulaCache,
-};
-use consorsoffice_sheet::{
-    EvaluatedCellValue, PackedCellCoordinate, SpillArea, WorkbookEngine, WorkbookEvalTarget,
 };
 
 use crate::convert_hwp::{write_hwp, RichThumbnailRenderer, ShellWriters};
@@ -120,11 +120,11 @@ fn workbook_engine(
         let sheet_styling = stylings.get(index);
         if let Some(styling) = sheet_styling {
             sheet.set_spill_merges(styling.merges.clone());
-            sheet.set_cell_meta(Some(consorsoffice_sheet::SheetCellMeta::from_styling(
-                styling,
-            )));
+            sheet.set_cell_meta(Some(
+                consorsoffice_formats::sheet_engine::SheetCellMeta::from_styling(styling),
+            ));
         }
-        let set_one = |sheet: &mut consorsoffice_sheet::SheetEngine,
+        let set_one = |sheet: &mut consorsoffice_formats::sheet_engine::SheetEngine,
                        row: u32,
                        col: u32,
                        raw: &String| {
@@ -778,7 +778,7 @@ pub(crate) fn encode_target(
             if host_draws_pdf(format, source, options) {
                 match render_document(doc, title, options, render) {
                     Ok(pdf) => {
-                        warnings.extend(doc_save_loss(doc, DocumentFormat::Hwpx).warnings("PDF"));
+                        warnings.extend(doc_save_loss(doc, DocumentFormat::Doc).warnings("PDF"));
                         return Ok(pdf);
                     }
                     Err(reason) => warnings.push(render_fallback_warning(&reason)),
@@ -990,7 +990,7 @@ fn encode_structured_with_thumbnail(
         }
         StructuredContent::Workbook(page_sheets, stylings) => {
             // The values, displays and date filters of the workbook count from its own date system (PD-263).
-            let _date_system = consorsoffice_sheet::enter_date_system(
+            let _date_system = consorsoffice_formats::sheet_engine::enter_date_system(
                 stylings.first().is_some_and(|st| st.date1904),
             );
             let _calc_options = crate::sheet_calc_options_json::enter_from_stylings(stylings);

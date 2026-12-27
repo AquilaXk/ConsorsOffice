@@ -24,22 +24,23 @@ embed-webui = []
 embed-hwp-studio = ["embed-webui"]
 # Deterministic benchmark suites and their scalar baselines. On by default for the CLI and
 # `--self-test`; the desktop shell disables default features, so its release build leaves them out.
-bench = ["consorsoffice-formats/bench", "consorsoffice-sheet/bench"]
+bench = ["consorsoffice-formats/bench"]
 
 [dependencies]
 consorsoffice-formats = { path = "../consorsoffice-formats" }
-consorsoffice-sheet = { path = "../consorsoffice-sheet" }
-consorsoffice-layout = { path = "../consorsoffice-layout" }
+getrandom = { workspace = true }
+hmac = { workspace = true }
+xlsx6 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+subtle = { workspace = true }
 
 [build-dependencies]
 sha2 = { workspace = true }
 
 [dev-dependencies]
 consorsoffice-formats = { path = "../consorsoffice-formats", features = ["bench"] }
-consorsoffice-sheet = { path = "../consorsoffice-sheet", features = ["bench"] }
 
 [lints]
 workspace = true

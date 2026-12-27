@@ -266,11 +266,17 @@ export function patchedRhwpPath(rootManifestText) {
   return section ? (PATCH_RHWP_RE.exec(section[1])?.[1] ?? null) : null;
 }
 
-/** The shell must require the pinned rhwp version and the workspace must patch it to the checkout. */
+/** When the shell declares a Rust rhwp dependency or the workspace patches it, both must match the pin.
+ *  After PD-956 the Rust crates use hwp2x and neither manifest references rhwp (only the Studio WASM pin remains). */
 export function checkShellDeclaration(root, config) {
   const errors = [];
   const shell = readIfExists(path.join(root, SHELL_MANIFEST_REL));
   const declared = shell === null ? null : shellRhwpVersion(shell);
+  const manifest = readIfExists(path.join(root, ROOT_MANIFEST_REL));
+  const patched = manifest === null ? null : patchedRhwpPath(manifest);
+  if (declared === null && patched === null) {
+    return errors;
+  }
   if (declared === null) errors.push(`${SHELL_MANIFEST_REL}: no rhwp dependency with a version`);
   else if (declared !== config.version) {
     errors.push(
@@ -278,8 +284,6 @@ export function checkShellDeclaration(root, config) {
         + `(the [patch.crates-io] entry would not apply; run scripts/update-rhwp.mjs or set the version)`,
     );
   }
-  const manifest = readIfExists(path.join(root, ROOT_MANIFEST_REL));
-  const patched = manifest === null ? null : patchedRhwpPath(manifest);
   if (patched !== config.path) {
     errors.push(`${ROOT_MANIFEST_REL}: [patch.crates-io] rhwp must have path "${config.path}" (found ${patched === null ? "none" : `"${patched}"`})`);
   }

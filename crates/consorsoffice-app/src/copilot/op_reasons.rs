@@ -139,6 +139,55 @@ pub fn diagnose_dropped_op(
             }
             format!("doc.replace_span(index={index}): 형식이 유효하지 않습니다.")
         }
+        "doc.suggest_redline" | "doc.add_comment" => {
+            let max_para = effective_doc_para_count(req);
+            let Some(index) =
+                opt_usize_val(obj, "paragraphIndex").or_else(|| opt_usize_val(obj, "index"))
+            else {
+                return format!("{kind}: 'paragraphIndex'(문단 번호)가 빠졌거나 음수입니다.");
+            };
+            if index >= max_para {
+                return format!(
+                    "{kind}: 문단 인덱스 {index}가 문서 범위(0..{max_para})를 벗어났습니다."
+                );
+            }
+            let target_span = StrictJsonValue::get_str(obj, "targetSpan").unwrap_or("");
+            if target_span.trim().is_empty() || target_span.len() > MAX_DELTA_TEXT_BYTES {
+                return format!(
+                    "{kind}(paragraphIndex={index}): 'targetSpan'이 비어 있거나 너무 깁니다."
+                );
+            }
+            if kind == "doc.suggest_redline" {
+                let replacement = StrictJsonValue::get_str(obj, "replacement").unwrap_or("");
+                if replacement.len() > MAX_PROMPT_CONTEXT_BYTES {
+                    return format!(
+                        "{kind}(paragraphIndex={index}): 'replacement' 길이가 상한을 초과했습니다."
+                    );
+                }
+            } else {
+                let text = StrictJsonValue::get_str(obj, "text").unwrap_or("");
+                if text.trim().is_empty() || text.len() > MAX_DELTA_TEXT_BYTES {
+                    return format!(
+                        "{kind}(paragraphIndex={index}): 'text'가 비어 있거나 너무 깁니다."
+                    );
+                }
+            }
+            if let Some(para_text) = effective_doc_para_text(req, index) {
+                let (plain_hits, raw_hits) = plain_hits_fn(para_text, target_span);
+                let snippet = clip_snippet(target_span, 48);
+                if plain_hits > 1 || (plain_hits == 0 && raw_hits > 1) {
+                    return format!(
+                        "{kind}(paragraphIndex={index}): targetSpan='{snippet}'가 문단에서 여러 번 일치해 모호합니다."
+                    );
+                }
+                if plain_hits == 0 && raw_hits == 0 {
+                    return format!(
+                        "{kind}(paragraphIndex={index}): targetSpan='{snippet}'가 대상 문단에서 일치하지 않습니다."
+                    );
+                }
+            }
+            format!("{kind}(paragraphIndex={index}): 형식이 유효하지 않습니다.")
+        }
         "doc.replace_paragraphs" => {
             let max_para = effective_doc_para_count(req);
             if let Some(s) = opt_usize_val(obj, "startIndex") {

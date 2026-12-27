@@ -227,17 +227,17 @@ const DOCX_COMMENTS_PART: &str = "word/comments.xml";
 const DOCX_FOOTNOTES_REL_ID: &str = "rIdFootnotes";
 const DOCX_ENDNOTES_REL_ID: &str = "rIdEndnotes";
 const DOCX_COMMENTS_REL_ID: &str = "rIdComments";
-const DOCX_FOOTNOTES_REL_TYPE: &str =
+pub(crate) const DOCX_FOOTNOTES_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes";
-const DOCX_ENDNOTES_REL_TYPE: &str =
+pub(crate) const DOCX_ENDNOTES_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes";
-const DOCX_COMMENTS_REL_TYPE: &str =
+pub(crate) const DOCX_COMMENTS_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments";
-const DOCX_FOOTNOTES_CT: &str =
+pub(crate) const DOCX_FOOTNOTES_CT: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml";
-const DOCX_ENDNOTES_CT: &str =
+pub(crate) const DOCX_ENDNOTES_CT: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml";
-const DOCX_COMMENTS_CT: &str =
+pub(crate) const DOCX_COMMENTS_CT: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml";
 
 pub(super) struct DocxNoteParts {
@@ -253,7 +253,7 @@ fn validate_part_xml(xml: &str) -> Result<(), ConsorsOfficeError> {
         .map_err(super::map_xml_error)
 }
 
-fn build_docx_notes_xml(
+pub(crate) fn build_docx_notes_xml(
     root: &str,
     item_tag: &str,
     ref_tag: &str,
@@ -282,7 +282,7 @@ fn build_docx_notes_xml(
     xml
 }
 
-fn build_docx_comments_xml(doc: &RichDocument) -> Option<String> {
+pub(crate) fn build_docx_comments_xml(doc: &RichDocument) -> Option<String> {
     let comments = doc.validated_comments();
     if comments.is_empty() {
         return None;
@@ -448,36 +448,20 @@ pub(super) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
         let want_rev = run.revision.as_ref();
         let want_link = run.link.as_deref().and_then(safe_link_target);
 
-        if cur_link.is_some()
-            && (cur_link != want_link || cur_rev != want_rev || cur_comment != want_comment)
+        if cur_rev.is_some()
+            && (cur_rev != want_rev || cur_link != want_link || cur_comment != want_comment)
         {
+            close_revision(out, &mut cur_rev);
+        }
+        if cur_link.is_some() && (cur_link != want_link || cur_comment != want_comment) {
             out.push_str("</w:hyperlink>");
             cur_link = None;
-        }
-        if cur_rev.is_some() && (cur_rev != want_rev || cur_comment != want_comment) {
-            close_revision(out, &mut cur_rev);
         }
         if cur_comment != want_comment {
             close_comment(out, &mut cur_comment);
             if let Some(cid) = want_comment {
                 let _ = write!(out, "<w:commentRangeStart w:id=\"{cid}\"/>");
                 cur_comment = Some(cid);
-            }
-        }
-        if cur_rev != want_rev {
-            if let Some(rev) = want_rev {
-                let tag = match rev.kind {
-                    RichRevisionKind::Insert => "w:ins",
-                    RichRevisionKind::Delete => "w:del",
-                };
-                let author = XmlSanitizer::escape(&truncate_utf8(&rev.author, MAX_AUTHOR_BYTES));
-                let date = XmlSanitizer::escape(&truncate_utf8(&rev.date, MAX_DATE_BYTES));
-                let _ = write!(
-                    out,
-                    "<{tag} w:id=\"{}\" w:author=\"{author}\" w:date=\"{date}\">",
-                    rev.id
-                );
-                cur_rev = Some(rev);
             }
         }
         if cur_link != want_link {
@@ -499,6 +483,22 @@ pub(super) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
                     }
                 }
                 cur_link = Some(url);
+            }
+        }
+        if cur_rev != want_rev {
+            if let Some(rev) = want_rev {
+                let tag = match rev.kind {
+                    RichRevisionKind::Insert => "w:ins",
+                    RichRevisionKind::Delete => "w:del",
+                };
+                let author = XmlSanitizer::escape(&truncate_utf8(&rev.author, MAX_AUTHOR_BYTES));
+                let date = XmlSanitizer::escape(&truncate_utf8(&rev.date, MAX_DATE_BYTES));
+                let rev_id = links.resolve_revision_id(rev.id);
+                let _ = write!(
+                    out,
+                    "<{tag} w:id=\"{rev_id}\" w:author=\"{author}\" w:date=\"{date}\">"
+                );
+                cur_rev = Some(rev);
             }
         }
 
@@ -591,10 +591,10 @@ pub(super) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
     }
 
     close_field(out, &mut cur_field);
+    close_revision(out, &mut cur_rev);
     if cur_link.is_some() {
         out.push_str("</w:hyperlink>");
     }
-    close_revision(out, &mut cur_rev);
     close_comment(out, &mut cur_comment);
 }
 
@@ -610,6 +610,8 @@ pub(super) struct DocxTableContext<'a> {
     pub(super) first_image_rel: usize,
     pub(super) media_dir: &'a str,
     pub(super) text_width_twips: usize,
+    pub(super) preservation_ctx: Option<&'a crate::docx_lossless::DocxPreservationContext<'a>>,
+    pub(super) seen_para_ids: &'a mut HashSet<String>,
 }
 
 pub(crate) fn slice_cell_links<'a>(
@@ -815,13 +817,14 @@ fn push_docx_cell(
     }
     for ci in cell_images {
         let picture = ctx.media.add(ctx.media_dir, &ci.image);
-        let rel_id = format!("rId{}", picture.part + ctx.first_image_rel - 1);
+        let rel_id = ctx.links.image_rel_id(picture.part, ctx.first_image_rel);
+        let drawing_id = ctx.links.alloc_doc_pr_id(picture.ordinal);
         if picture.first_use {
             let target = picture.path.strip_prefix("word/").unwrap_or(&picture.path);
             ctx.image_rels
                 .push_str(&docx_image_relationship(&rel_id, target));
         }
-        out.push_str(&docx_image_paragraph(&ci.image, picture.ordinal, &rel_id));
+        out.push_str(&docx_image_paragraph(&ci.image, drawing_id, &rel_id));
     }
     out.push_str("</w:tc>");
 }
@@ -835,6 +838,17 @@ fn spanned_width_twips(col_widths: Option<&[u32]>, col: usize, col_span: u32) ->
 }
 
 pub(super) fn push_docx_table(out: &mut String, table: &RichTable, ctx: &mut DocxTableContext<'_>) {
+    if let Some(preserved) = table.source_xml.as_ref() {
+        if let Some(patched) = crate::docx_patcher::patch_docx_table_xml(
+            preserved,
+            table,
+            ctx.preservation_ctx,
+            ctx.seen_para_ids,
+        ) {
+            out.push_str(&patched);
+            return;
+        }
+    }
     let spans = table.span_map();
     let links = table.validated_links();
     let styles = table.validated_cell_styles();
@@ -1096,7 +1110,7 @@ pub(super) fn generated_role_from_name(name: &str, source: &RichTocSource) -> Op
     }
 }
 
-pub(super) fn docx_toc_styles_xml() -> String {
+pub(crate) fn docx_toc_styles_xml() -> String {
     let mut xml = String::from(
         "<w:style w:type=\"paragraph\" w:styleId=\"TOCHeading\"><w:name w:val=\"TOC Heading\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"240\" w:after=\"120\"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val=\"32\"/><w:szCs w:val=\"32\"/></w:rPr></w:style>",
     );

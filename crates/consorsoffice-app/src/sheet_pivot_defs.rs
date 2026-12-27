@@ -2,13 +2,13 @@
 //! `sheet_pivot_json::parse_pivot` (its bounds apply), as the definitions the engine registers.
 
 use crate::sheet_pivot_json::parse_pivot;
+use consorsoffice_formats::sheet_engine::{
+    CellRange, PackedCellCoordinate, PivotAggregation, PivotFieldFilter, PivotTableDef,
+    PivotValueDef, MAX_REGISTERED_PIVOTS, MAX_REGISTERED_PIVOT_BYTES,
+};
 use consorsoffice_formats::{
     parse_sheet_and_box, CellBox, ConsorsOfficeError, PivotAggKind, SheetPivotTable,
     StrictJsonValue, MAX_PIVOTS_PER_SHEET,
-};
-use consorsoffice_sheet::{
-    CellRange, PackedCellCoordinate, PivotAggregation, PivotFieldFilter, PivotTableDef,
-    PivotValueDef, MAX_REGISTERED_PIVOTS, MAX_REGISTERED_PIVOT_BYTES,
 };
 
 fn bad() -> ConsorsOfficeError {

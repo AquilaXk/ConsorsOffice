@@ -1,13 +1,53 @@
-//! Document and slide layout lint diagnostics (`PD-258`): overflow, overlap, and empty placeholders.
+//! Document and slide layout lint diagnostics (`PD-258`): overflow, overlap, empty placeholders,
+//! EMU canvas/text density budget, minimum font size floor, and master/theme style drift.
 
+use std::collections::HashSet;
+
+use crate::rich_document::normalize_hex_color;
 use crate::rich_notes::is_deleted_run;
+use crate::slide_engine::pptx::master::{
+    parse_master_layout_id, valid_placeholder_indices, FOOTER_PLACEHOLDER_INDICES,
+};
 use crate::{
-    DecodedSlide, RichBlock, RichDocument, RichPaper, RichParagraph, RichSlide, RichSlideDeck,
-    SlideElement, SlideMasterLayout, SlidePlaceholderRole, MAX_ELEMENTS_PER_SLIDE,
+    pt_to_emu, DecodedSlide, ElementFx, RichBlock, RichDocument, RichPaper, RichParagraph,
+    RichSlide, RichSlideDeck, SlideBullet, SlideElement, SlideMasterLayout, SlidePlaceholderRole,
+    MAX_ELEMENTS_PER_SLIDE,
 };
 
 /// Maximum lint issues collected per report before truncating fail-closed.
 pub const MAX_LINT_ISSUES: usize = 1_024;
+/// Default slide canvas non-background EMU area occupancy ceiling (60%).
+pub const DEFAULT_SLIDE_MAX_OCCUPANCY_PCT: f64 = 60.0;
+/// Default maximum word count on a single slide.
+pub const DEFAULT_SLIDE_MAX_WORDS: usize = 80;
+/// Default maximum bullet count on a single slide.
+pub const DEFAULT_SLIDE_MAX_BULLETS: usize = 7;
+/// Default minimum body/content font size in typographic points (14pt).
+pub const DEFAULT_SLIDE_MIN_FONT_PT: f64 = 14.0;
+/// Default maximum distinct explicit font families across a slide or deck.
+pub const DEFAULT_SLIDE_MAX_FONT_FAMILIES: usize = 3;
+
+/// Configurable thresholds for [`lint_slide_deck_with_config`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlideLintConfig {
+    pub max_occupancy_pct: f64,
+    pub max_words_per_slide: usize,
+    pub max_bullets_per_slide: usize,
+    pub min_font_pt: f64,
+    pub max_font_families: usize,
+}
+
+impl Default for SlideLintConfig {
+    fn default() -> Self {
+        Self {
+            max_occupancy_pct: DEFAULT_SLIDE_MAX_OCCUPANCY_PCT,
+            max_words_per_slide: DEFAULT_SLIDE_MAX_WORDS,
+            max_bullets_per_slide: DEFAULT_SLIDE_MAX_BULLETS,
+            min_font_pt: DEFAULT_SLIDE_MIN_FONT_PT,
+            max_font_families: DEFAULT_SLIDE_MAX_FONT_FAMILIES,
+        }
+    }
+}
 
 const DEFAULT_A4_MARGIN_PT: f64 = 56.7;
 const TWIPS_PER_PT: f64 = 20.0;
@@ -28,6 +68,9 @@ pub enum LayoutIssueKind {
     Overflow,
     Overlap,
     EmptyPlaceholder,
+    DensityBudgetExceeded,
+    FontFloorViolation,
+    MasterStyleDrift,
 }
 
 impl LayoutIssueKind {
@@ -36,6 +79,9 @@ impl LayoutIssueKind {
             Self::Overflow => "overflow",
             Self::Overlap => "overlap",
             Self::EmptyPlaceholder => "emptyPlaceholder",
+            Self::DensityBudgetExceeded => "densityBudgetExceeded",
+            Self::FontFloorViolation => "fontFloorViolation",
+            Self::MasterStyleDrift => "masterStyleDrift",
         }
     }
 }
@@ -55,6 +101,9 @@ pub struct LayoutLintReport {
     pub overflow_count: usize,
     pub overlap_count: usize,
     pub empty_placeholder_count: usize,
+    pub density_budget_count: usize,
+    pub font_floor_count: usize,
+    pub master_drift_count: usize,
     pub truncated: bool,
 }
 
@@ -69,6 +118,9 @@ impl LayoutLintReport {
             LayoutIssueKind::Overflow => self.overflow_count += 1,
             LayoutIssueKind::Overlap => self.overlap_count += 1,
             LayoutIssueKind::EmptyPlaceholder => self.empty_placeholder_count += 1,
+            LayoutIssueKind::DensityBudgetExceeded => self.density_budget_count += 1,
+            LayoutIssueKind::FontFloorViolation => self.font_floor_count += 1,
+            LayoutIssueKind::MasterStyleDrift => self.master_drift_count += 1,
         }
         self.issues.push(issue);
         true
@@ -403,11 +455,583 @@ fn lint_slide_element(
     true
 }
 
-/// Runs layout lint on a coordinate-based [`RichSlideDeck`].
+#[inline]
+fn is_numbered_chrome_placeholder(lower: &str, prefix: &str) -> bool {
+    lower
+        .strip_prefix(prefix)
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[inline]
+fn is_footer_placeholder_label(label: &str) -> bool {
+    let trimmed = label.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "footer"
+            | "ftr"
+            | "footer placeholder"
+            | "date"
+            | "dt"
+            | "date placeholder"
+            | "sldnum"
+            | "slide-number"
+            | "slide_number"
+            | "slidenumber"
+            | "slide number"
+            | "slide number placeholder"
+    ) || matches!(trimmed, "꼬리말" | "바닥글" | "슬라이드 번호" | "날짜")
+        || is_numbered_chrome_placeholder(&lower, "footer placeholder ")
+        || is_numbered_chrome_placeholder(&lower, "date placeholder ")
+        || is_numbered_chrome_placeholder(&lower, "slide number placeholder ")
+}
+
+/// Computes exact 2D union area (in EMU²) of clipped non-background rectangles `[x0, y0, x1, y1]`
+/// using a deterministic sweep-line so overlapping shapes are never double-counted.
+fn union_emu_area(rects: &[(u64, u64, u64, u64)]) -> u128 {
+    if rects.is_empty() {
+        return 0;
+    }
+    let mut xs: Vec<u64> = Vec::with_capacity(rects.len() * 2);
+    for &(x0, _, x1, _) in rects {
+        if x1 > x0 {
+            xs.push(x0);
+            xs.push(x1);
+        }
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    if xs.len() < 2 {
+        return 0;
+    }
+    let mut intervals: Vec<(u64, u64)> = Vec::with_capacity(rects.len());
+    let mut total: u128 = 0;
+    for pair in xs.windows(2) {
+        let (xa, xb) = (pair[0], pair[1]);
+        let dx = u128::from(xb - xa);
+        if dx == 0 {
+            continue;
+        }
+        intervals.clear();
+        for &(x0, y0, x1, y1) in rects {
+            if x0 <= xa && x1 >= xb && y1 > y0 {
+                intervals.push((y0, y1));
+            }
+        }
+        if intervals.is_empty() {
+            continue;
+        }
+        intervals.sort_unstable();
+        let mut covered_y: u128 = 0;
+        let (mut cur_s, mut cur_e) = intervals[0];
+        for &(s, e) in &intervals[1..] {
+            if s <= cur_e {
+                if e > cur_e {
+                    cur_e = e;
+                }
+            } else {
+                covered_y = covered_y.saturating_add(u128::from(cur_e - cur_s));
+                cur_s = s;
+                cur_e = e;
+            }
+        }
+        covered_y = covered_y.saturating_add(u128::from(cur_e - cur_s));
+        total = total.saturating_add(dx.saturating_mul(covered_y));
+    }
+    total
+}
+
+#[inline]
+fn is_footer_placeholder_element(el_id: &str, fx: Option<&ElementFx>) -> bool {
+    if fx
+        .and_then(|f| f.placeholder_idx)
+        .is_some_and(|idx| FOOTER_PLACEHOLDER_INDICES.contains(&idx))
+    {
+        return true;
+    }
+    if is_footer_placeholder_label(el_id) {
+        return true;
+    }
+    fx.and_then(|f| f.name.as_deref())
+        .is_some_and(is_footer_placeholder_label)
+}
+
+#[inline]
+fn is_explicit_font_name(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty() && !trimmed.starts_with('+')
+}
+
+fn check_slide_density(
+    report: &mut LayoutLintReport,
+    slide_no: usize,
+    slide: &RichSlide,
+    stage_w: f64,
+    stage_h: f64,
+    canvas_area_emu: u128,
+    config: SlideLintConfig,
+) -> bool {
+    let stage_area = stage_w * stage_h;
+    let mut clipped_rects: Vec<(u64, u64, u64, u64)> =
+        Vec::with_capacity(slide.elements.len().min(MAX_ELEMENTS_PER_SLIDE));
+    let mut word_count = slide.title.split_whitespace().count();
+    let mut bullet_count = 0usize;
+    for b in &slide.bullets {
+        if !b.trim().is_empty() {
+            bullet_count += 1;
+            word_count += b.split_whitespace().count();
+        }
+    }
+
+    for el in slide.elements.iter().take(MAX_ELEMENTS_PER_SLIDE) {
+        if slide.ext.is_element_hidden(el.id()) {
+            continue;
+        }
+        let r = el.rect();
+        if r.x.is_finite()
+            && r.y.is_finite()
+            && r.w.is_finite()
+            && r.h.is_finite()
+            && r.w > 0.0
+            && r.h > 0.0
+        {
+            let is_bg_layer = matches!(el, SlideElement::Shape { .. } | SlideElement::Image { .. })
+                && r.w * r.h >= stage_area * 0.90;
+            if !is_bg_layer {
+                let x0 = pt_to_emu(r.x.clamp(0.0, stage_w));
+                let y0 = pt_to_emu(r.y.clamp(0.0, stage_h));
+                let x1 = pt_to_emu((r.x + r.w).clamp(0.0, stage_w));
+                let y1 = pt_to_emu((r.y + r.h).clamp(0.0, stage_h));
+                if x1 > x0 && y1 > y0 {
+                    clipped_rects.push((x0, y0, x1, y1));
+                }
+            }
+        }
+
+        let fx = slide.ext.fx_of(el.id());
+        match el {
+            SlideElement::TextBox { text, .. } | SlideElement::Shape { text, .. } => {
+                if let Some(paras) = fx
+                    .filter(|f| !f.paragraphs.is_empty())
+                    .map(|f| &f.paragraphs)
+                {
+                    for p in paras {
+                        let mut has_text = false;
+                        for run in &p.runs {
+                            let w = run.text.split_whitespace().count();
+                            if w > 0 {
+                                has_text = true;
+                                word_count += w;
+                            }
+                        }
+                        if has_text
+                            && p.para
+                                .is_some_and(|pf| !matches!(pf.bullet, SlideBullet::None))
+                        {
+                            bullet_count += 1;
+                        }
+                    }
+                } else {
+                    word_count += text.split_whitespace().count();
+                    if fx
+                        .and_then(|f| f.para)
+                        .is_some_and(|pf| !matches!(pf.bullet, SlideBullet::None))
+                    {
+                        bullet_count += text.lines().filter(|l| !l.trim().is_empty()).count();
+                    }
+                }
+            }
+            SlideElement::Table { rows, .. } => {
+                for row in rows {
+                    for cell in row {
+                        word_count += cell.split_whitespace().count();
+                    }
+                }
+            }
+            SlideElement::Image { .. } | SlideElement::Chart { .. } => {}
+        }
+    }
+
+    let occupied_emu = union_emu_area(&clipped_rects);
+    if canvas_area_emu > 0 && config.max_occupancy_pct.is_finite() {
+        let occupancy_pct = (occupied_emu as f64 / canvas_area_emu as f64) * 100.0;
+        if occupancy_pct > config.max_occupancy_pct
+            && !report.push(LayoutIssue {
+                kind: LayoutIssueKind::DensityBudgetExceeded,
+                page_or_slide: slide_no,
+                block_index: None,
+                target_id: format!("slide-{slide_no}-density"),
+                message: format!(
+                    "슬라이드 {slide_no}의 개체 EMU 면적 점유율({occupancy_pct:.1}%)이 권장 상한({:.0}%)을 초과했습니다.",
+                    config.max_occupancy_pct
+                ),
+            })
+        {
+            return false;
+        }
+    }
+
+    if (word_count > config.max_words_per_slide || bullet_count > config.max_bullets_per_slide)
+        && !report.push(LayoutIssue {
+            kind: LayoutIssueKind::DensityBudgetExceeded,
+            page_or_slide: slide_no,
+            block_index: None,
+            target_id: format!("slide-{slide_no}-text-density"),
+            message: format!(
+                "슬라이드 {slide_no}의 텍스트 밀도({word_count}단어, 글머리 {bullet_count}개)가 권장 상한({}단어, {}개)을 초과했습니다.",
+                config.max_words_per_slide, config.max_bullets_per_slide
+            ),
+        })
+    {
+        return false;
+    }
+
+    true
+}
+
+fn check_slide_font_floor(
+    report: &mut LayoutLintReport,
+    slide_no: usize,
+    slide: &RichSlide,
+    config: SlideLintConfig,
+) -> bool {
+    if !config.min_font_pt.is_finite() || config.min_font_pt <= 0.0 {
+        return true;
+    }
+    for el in slide.elements.iter().take(MAX_ELEMENTS_PER_SLIDE) {
+        if slide.ext.is_element_hidden(el.id()) {
+            continue;
+        }
+        let fx = slide.ext.fx_of(el.id());
+        if is_footer_placeholder_element(el.id(), fx) {
+            continue;
+        }
+        let (id, text, base_pt) = match el {
+            SlideElement::TextBox {
+                id,
+                text,
+                font_size_pt,
+                ..
+            }
+            | SlideElement::Shape {
+                id,
+                text,
+                font_size_pt,
+                ..
+            } => (id, text, *font_size_pt),
+            SlideElement::Image { .. }
+            | SlideElement::Table { .. }
+            | SlideElement::Chart { .. } => continue,
+        };
+
+        let mut smallest_violating: Option<f64> = None;
+        if let Some(paras) = fx
+            .filter(|f| !f.paragraphs.is_empty())
+            .map(|f| &f.paragraphs)
+        {
+            for p in paras {
+                for run in &p.runs {
+                    if run.text.trim().is_empty() {
+                        continue;
+                    }
+                    let eff_pt = run.font_size_pt.unwrap_or(base_pt);
+                    if eff_pt.is_finite() && eff_pt > 0.0 && eff_pt < config.min_font_pt {
+                        smallest_violating =
+                            Some(smallest_violating.map_or(eff_pt, |cur| cur.min(eff_pt)));
+                    }
+                }
+            }
+        } else if !text.trim().is_empty()
+            && base_pt.is_finite()
+            && base_pt > 0.0
+            && base_pt < config.min_font_pt
+        {
+            smallest_violating = Some(base_pt);
+        }
+
+        if let Some(min_pt) = smallest_violating {
+            if !report.push(LayoutIssue {
+                kind: LayoutIssueKind::FontFloorViolation,
+                page_or_slide: slide_no,
+                block_index: None,
+                target_id: id.clone(),
+                message: format!(
+                    "슬라이드 {slide_no} 개체 '{id}'의 글꼴 크기({min_pt:.1}pt)가 최소 권장 크기({:.0}pt)보다 작습니다.",
+                    config.min_font_pt
+                ),
+            }) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn check_slide_master_drift(
+    report: &mut LayoutLintReport,
+    slide_no: usize,
+    slide: &RichSlide,
+    deck: &RichSlideDeck,
+    deck_fonts: &mut HashSet<String>,
+    config: SlideLintConfig,
+) -> bool {
+    let font_scheme = deck.settings.font_scheme.as_ref();
+    let color_scheme = deck.settings.color_scheme.as_ref();
+    let master_defaults = deck.settings.master_defaults.as_ref();
+
+    let mut slide_fonts: HashSet<String> = HashSet::new();
+    let mut seen_ph_indices: HashSet<u32> = HashSet::new();
+    let valid_ph = valid_placeholder_indices(slide.layout);
+    let mut has_any_placeholder_el = false;
+    let mut has_non_empty_text_el = false;
+
+    for el in slide.elements.iter().take(MAX_ELEMENTS_PER_SLIDE) {
+        if slide.ext.is_element_hidden(el.id()) {
+            continue;
+        }
+        let fx = slide.ext.fx_of(el.id());
+
+        if matches!(el, SlideElement::TextBox { role: Some(_), .. }) {
+            has_any_placeholder_el = true;
+        }
+        if matches!(
+            el,
+            SlideElement::TextBox { text, .. } | SlideElement::Shape { text, .. } if !text.trim().is_empty()
+        ) {
+            has_non_empty_text_el = true;
+        }
+
+        if let Some(ph_idx) = fx.and_then(|f| f.placeholder_idx) {
+            has_any_placeholder_el = true;
+            if !valid_ph.contains(&ph_idx) && !FOOTER_PLACEHOLDER_INDICES.contains(&ph_idx) {
+                if !report.push(LayoutIssue {
+                    kind: LayoutIssueKind::MasterStyleDrift,
+                    page_or_slide: slide_no,
+                    block_index: None,
+                    target_id: el.id().to_string(),
+                    message: format!(
+                        "슬라이드 {slide_no} 개체 '{}'의 자리표시자 인덱스({ph_idx})가 '{}' 레이아웃 정의와 맞지 않습니다.",
+                        el.id(),
+                        slide.layout.as_str()
+                    ),
+                }) {
+                    return false;
+                }
+            } else if !seen_ph_indices.insert(ph_idx)
+                && !report.push(LayoutIssue {
+                    kind: LayoutIssueKind::MasterStyleDrift,
+                    page_or_slide: slide_no,
+                    block_index: None,
+                    target_id: el.id().to_string(),
+                    message: format!(
+                        "슬라이드 {slide_no} 개체 '{}'가 이미 사용된 자리표시자 인덱스({ph_idx})를 중복 참조합니다.",
+                        el.id()
+                    ),
+                })
+            {
+                return false;
+            }
+        }
+
+        // Collect explicit fonts and check against theme font scheme if defined
+        let mut off_theme_font: Option<String> = None;
+        if let Some(fx) = fx {
+            let mut inspect_font = |f: &str| {
+                if !is_explicit_font_name(f) {
+                    return;
+                }
+                let key = f.trim().to_ascii_lowercase();
+                slide_fonts.insert(key.clone());
+                deck_fonts.insert(key);
+                if let Some(scheme) = font_scheme {
+                    let allowed = [
+                        scheme.major_latin.as_str(),
+                        scheme.major_ea.as_str(),
+                        scheme.minor_latin.as_str(),
+                        scheme.minor_ea.as_str(),
+                    ];
+                    if !allowed.iter().any(|a| a.eq_ignore_ascii_case(f.trim()))
+                        && off_theme_font.is_none()
+                    {
+                        off_theme_font = Some(f.trim().to_string());
+                    }
+                }
+            };
+            if let Some(f) = fx.font.as_deref() {
+                inspect_font(f);
+            }
+            if let Some(f) = fx.east_font.as_deref() {
+                inspect_font(f);
+            }
+            for p in &fx.paragraphs {
+                for r in &p.runs {
+                    if let Some(f) = r.font.as_deref() {
+                        inspect_font(f);
+                    }
+                    if let Some(f) = r.east_font.as_deref() {
+                        inspect_font(f);
+                    }
+                }
+            }
+        }
+        if let Some(bad_font) = off_theme_font {
+            if !report.push(LayoutIssue {
+                kind: LayoutIssueKind::MasterStyleDrift,
+                page_or_slide: slide_no,
+                block_index: None,
+                target_id: el.id().to_string(),
+                message: format!(
+                    "슬라이드 {slide_no} 개체 '{}'가 덱 테마 글꼴에 없는 글꼴('{bad_font}')을 사용합니다.",
+                    el.id()
+                ),
+            }) {
+                return false;
+            }
+        }
+
+        // Check explicit colors against deck color scheme if defined
+        if let Some(scheme) = color_scheme {
+            let color_in_theme = |raw: &str| -> bool {
+                let Some(hex) = normalize_hex_color(raw) else {
+                    return true;
+                };
+                scheme.colors.iter().any(|c| c.eq_ignore_ascii_case(&hex))
+                    || master_defaults
+                        .and_then(|d| d.title_color.as_deref())
+                        .and_then(normalize_hex_color)
+                        .is_some_and(|c| c.eq_ignore_ascii_case(&hex))
+                    || master_defaults
+                        .and_then(|d| d.body_color.as_deref())
+                        .and_then(normalize_hex_color)
+                        .is_some_and(|c| c.eq_ignore_ascii_case(&hex))
+            };
+            let mut off_theme_color: Option<String> = None;
+            let mut check_opt_clr = |opt: Option<&str>| {
+                if off_theme_color.is_some() {
+                    return;
+                }
+                if let Some(raw) = opt {
+                    if !color_in_theme(raw) {
+                        off_theme_color = normalize_hex_color(raw);
+                    }
+                }
+            };
+            match el {
+                SlideElement::TextBox { color, fill, .. } => {
+                    check_opt_clr(color.as_deref());
+                    check_opt_clr(fill.as_deref());
+                }
+                SlideElement::Shape {
+                    color,
+                    fill,
+                    stroke,
+                    ..
+                } => {
+                    check_opt_clr(color.as_deref());
+                    check_opt_clr(fill.as_deref());
+                    check_opt_clr(stroke.as_deref());
+                }
+                SlideElement::Table { fill, .. } => {
+                    check_opt_clr(fill.as_deref());
+                }
+                SlideElement::Image { .. } | SlideElement::Chart { .. } => {}
+            }
+            if let Some(fx) = fx {
+                for p in &fx.paragraphs {
+                    for r in &p.runs {
+                        check_opt_clr(r.color.as_deref());
+                    }
+                }
+            }
+            if let Some(bad_hex) = off_theme_color {
+                if !report.push(LayoutIssue {
+                    kind: LayoutIssueKind::MasterStyleDrift,
+                    page_or_slide: slide_no,
+                    block_index: None,
+                    target_id: el.id().to_string(),
+                    message: format!(
+                        "슬라이드 {slide_no} 개체 '{}'가 덱 테마 색상표에 없는 색('#{bad_hex}')을 사용합니다.",
+                        el.id()
+                    ),
+                }) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    if slide_fonts.len() > config.max_font_families
+        && !report.push(LayoutIssue {
+            kind: LayoutIssueKind::MasterStyleDrift,
+            page_or_slide: slide_no,
+            block_index: None,
+            target_id: format!("slide-{slide_no}-fonts"),
+            message: format!(
+                "슬라이드 {slide_no}에 서로 다른 글꼴 패밀리 {}종이 혼용되어 권장 상한({}종)을 초과했습니다.",
+                slide_fonts.len(),
+                config.max_font_families
+            ),
+        })
+    {
+        return false;
+    }
+
+    if let Some(mid) = slide.ext.master_layout_id.as_deref() {
+        let parsed = parse_master_layout_id(mid);
+        if parsed != Some(slide.layout)
+            && !report.push(LayoutIssue {
+                kind: LayoutIssueKind::MasterStyleDrift,
+                page_or_slide: slide_no,
+                block_index: None,
+                target_id: format!("slide-{slide_no}-master"),
+                message: format!(
+                    "슬라이드 {slide_no}의 마스터 레이아웃 ID('{mid}')가 선언된 레이아웃('{}')과 불일치합니다.",
+                    slide.layout.as_str()
+                ),
+            })
+        {
+            return false;
+        }
+        let has_legacy_ph =
+            !slide.title.trim().is_empty() || slide.bullets.iter().any(|b| !b.trim().is_empty());
+        if slide.layout != SlideMasterLayout::Blank
+            && !has_legacy_ph
+            && !has_any_placeholder_el
+            && has_non_empty_text_el
+            && !report.push(LayoutIssue {
+                kind: LayoutIssueKind::MasterStyleDrift,
+                page_or_slide: slide_no,
+                block_index: None,
+                target_id: format!("slide-{slide_no}-master"),
+                message: format!(
+                    "슬라이드 {slide_no}가 표준 레이아웃('{}')을 지정했지만 마스터 자리표시자에 바인딩된 텍스트 개체가 없습니다.",
+                    slide.layout.as_str()
+                ),
+            })
+        {
+            return false;
+        }
+    }
+
+    true
+}
+
+/// Runs layout lint on a coordinate-based [`RichSlideDeck`] using default thresholds.
 pub fn lint_slide_deck(deck: &RichSlideDeck) -> LayoutLintReport {
+    lint_slide_deck_with_config(deck, SlideLintConfig::default())
+}
+
+/// Runs layout lint on a coordinate-based [`RichSlideDeck`] with explicit [`SlideLintConfig`] thresholds.
+pub fn lint_slide_deck_with_config(
+    deck: &RichSlideDeck,
+    config: SlideLintConfig,
+) -> LayoutLintReport {
     let mut report = LayoutLintReport::default();
     let (stage_w, stage_h) = deck.stage_dimensions_pt();
     let stage_area = stage_w * stage_h;
+    let (emu_w, emu_h) = deck.stage_dimensions_emu();
+    let canvas_area_emu = u128::from(emu_w).saturating_mul(u128::from(emu_h));
+    let mut deck_fonts: HashSet<String> = HashSet::new();
 
     for (idx, s) in deck.slides.iter().enumerate() {
         let slide_no = idx + 1;
@@ -430,10 +1054,13 @@ pub fn lint_slide_deck(deck: &RichSlideDeck) -> LayoutLintReport {
                 matches!(
                     el,
                     SlideElement::TextBox {
-                        role: Some(SlidePlaceholderRole::Title),
+                        id,
+                        role,
                         text,
                         ..
                     } if !text.trim().is_empty()
+                        && (*role == Some(SlidePlaceholderRole::Title)
+                            || s.ext.fx_of(id).and_then(|f| f.placeholder_idx) == Some(0))
                 )
             });
 
@@ -488,7 +1115,40 @@ pub fn lint_slide_deck(deck: &RichSlideDeck) -> LayoutLintReport {
             }
             SlideMasterLayout::Blank => {}
         }
+
+        if !check_slide_density(
+            &mut report,
+            slide_no,
+            s,
+            stage_w,
+            stage_h,
+            canvas_area_emu,
+            config,
+        ) {
+            return report;
+        }
+        if !check_slide_font_floor(&mut report, slide_no, s, config) {
+            return report;
+        }
+        if !check_slide_master_drift(&mut report, slide_no, s, deck, &mut deck_fonts, config) {
+            return report;
+        }
     }
+
+    if deck.slides.len() > 1 && deck_fonts.len() > config.max_font_families {
+        let _ = report.push(LayoutIssue {
+            kind: LayoutIssueKind::MasterStyleDrift,
+            page_or_slide: 1,
+            block_index: None,
+            target_id: "deck-fonts".to_string(),
+            message: format!(
+                "프레젠테이션 전체에 서로 다른 글꼴 패밀리 {}종이 혼용되어 권장 상한({}종)을 초과했습니다.",
+                deck_fonts.len(),
+                config.max_font_families
+            ),
+        });
+    }
+
     report
 }
 

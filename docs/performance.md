@@ -304,7 +304,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 
 ### 4.5 시트 규칙 평가 결과 (PD-171)
 
-시트 하나의 조건부 서식 규칙을 엔진 세션이 평가한다(`crates/consorsoffice-sheet/src/rules/`). 셀 모양은 팔레트와 u32 단어 열(base64)로 보내고, 편집 뒤에는 바뀐 셀만 다시 판정해 달라진 셀만 돌려준다.
+시트 하나의 조건부 서식 규칙을 엔진 세션이 평가한다(`crates/consorsoffice-formats/src/sheet_engine/rules.rs`). 셀 모양은 팔레트와 u32 단어 열(base64)로 보내고, 편집 뒤에는 바뀐 셀만 다시 판정해 달라진 셀만 돌려준다.
 
 측정: 숫자 10만 셀(A1:J10000, 0~999 난수)에 규칙 5개를 모두 같은 범위에 걸고 `rules`로 한 번 설정(전체 평가)한 시간과 응답 바이트, 이어서 무작위 셀 1개를 바꾼 `apply` 30번의 중앙값. 기기 부하가 10~15였고(12코어) 세 번 잰 값의 폭을 적었다. `cargo test -p consorsoffice-app --release --lib -- --ignored --nocapture rules_bench`.
 

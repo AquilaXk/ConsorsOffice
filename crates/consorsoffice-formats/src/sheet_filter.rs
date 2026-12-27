@@ -392,7 +392,7 @@ impl SheetFilter {
     }
 
     pub fn hides(&self, row: u32) -> bool {
-        crate::sheet_styling::xlsx_layout::run_contains(&self.hidden, row)
+        crate::sheet_styling::sheet_layout_runs::run_contains(&self.hidden, row)
     }
 }
 

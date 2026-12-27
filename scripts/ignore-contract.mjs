@@ -270,7 +270,8 @@ export function isExpectedSemgrepIgnoredPath(rel) {
     segments.some((segment) => ["test", "tests", "testsuite", "fixtures", "vendor"].includes(segment)) ||
     segments[0] === "third_party" ||
     /\.min\.(?:js|css)$/.test(rel) ||
-    rel.startsWith("crates/consorsoffice-app/ui/hwp-studio/")
+    rel.startsWith("crates/consorsoffice-app/ui/hwp-studio/") ||
+    (rel.startsWith("crates/consorsoffice-app/ui/chunks/") && rel.endsWith(".bundle.js"))
   );
 }
 

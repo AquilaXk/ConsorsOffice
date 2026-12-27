@@ -264,11 +264,60 @@ impl SheetSparklines {
                 .all(|s| s.row < max_row && s.col < max_col && valid_data_ref(&s.data).is_some())
             && self.kept_ext.len() <= MAX_KEPT_EXTENSIONS
             && self.kept_ext.iter().map(String::len).sum::<usize>() <= MAX_KEPT_EXTENSION_BYTES
-            && self
-                .kept_ext
-                .iter()
-                .all(|xml| crate::sheet_styling::xlsx_sparklines::keepable(xml))
+            && self.kept_ext.iter().all(|xml| {
+                xml.len() <= MAX_KEPT_EXTENSION_BYTES
+                    && crate::XmlSanitizer::validate_safe_xml(xml).is_ok()
+                    && is_single_well_formed_ext(xml)
+            })
     }
+}
+
+fn is_single_well_formed_ext(xml: &str) -> bool {
+    use crate::xml_stream::{local_name, XmlEvent, XmlReader};
+    let trimmed = xml.trim();
+    if !(trimmed.starts_with("<ext ") || trimmed.starts_with("<ext>")) {
+        return false;
+    }
+    let mut reader = XmlReader::new(trimmed);
+    let mut depth = 0usize;
+    let mut saw_root = false;
+    let mut closed_root = false;
+    loop {
+        match reader.next_event() {
+            Ok(Some(XmlEvent::Start { name, .. })) => {
+                if closed_root {
+                    return false;
+                }
+                if depth == 0 {
+                    if local_name(name) != "ext" {
+                        return false;
+                    }
+                    saw_root = true;
+                }
+                depth += 1;
+            }
+            Ok(Some(XmlEvent::End(name))) => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+                if depth == 0 {
+                    if local_name(name) != "ext" {
+                        return false;
+                    }
+                    closed_root = true;
+                }
+            }
+            Ok(Some(XmlEvent::Text(t))) => {
+                if closed_root && !t.trim().is_empty() {
+                    return false;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => return false,
+        }
+    }
+    saw_root && closed_root && depth == 0
 }
 
 /// The sheet name part and the box of a data reference: `Sheet1!B2:F2`, `'My sheet'!$B$2:$F$2` or a range of the sheet that holds

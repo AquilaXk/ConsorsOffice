@@ -177,7 +177,10 @@
   }
 
   function localScrubPii(rawInput, metadataObj) {
-    return host.__CONSORSOFFICE_LOCAL_SCRUB_PII__?.(rawInput, metadataObj);
+    if (typeof host.__CONSORSOFFICE_LOCAL_SCRUB_PII__ === "function") {
+      return host.__CONSORSOFFICE_LOCAL_SCRUB_PII__(rawInput, metadataObj);
+    }
+    throw new Error("개인정보 마스킹은 Rust 백엔드(scrub_pii IPC)를 통해 수행해야 합니다.");
   }
 
   function serializeDomNode(node) {
@@ -570,7 +573,7 @@
   // The workbook counts its dates from 1904 (the file's own setting, PD-263); a save sends it back.
   let workbookDate1904 = false;
 
-  host.__CONSORSOFFICE_SHEET_UTILS__ = {
+  const sheetUtilsApi = {
     GRID_METRICS,
     CELL_INSET_PX,
     getDate1904: () => workbookDate1904,
@@ -597,4 +600,10 @@
     docImageUrl,
     releaseDocImageUrls,
   };
+
+  if (host.__CONSORSOFFICE__?.registerModule) {
+    host.__CONSORSOFFICE__.registerModule("sheet", "utils", sheetUtilsApi, "__CONSORSOFFICE_SHEET_UTILS__");
+  } else {
+    host.__CONSORSOFFICE_SHEET_UTILS__ = sheetUtilsApi;
+  }
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

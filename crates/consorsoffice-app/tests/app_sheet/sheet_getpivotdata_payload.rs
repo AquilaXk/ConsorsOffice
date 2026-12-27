@@ -4,11 +4,11 @@
 //! payloads are refused before anything is registered.
 
 use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::MAX_REGISTERED_PIVOTS;
 use consorsoffice_formats::{
     ConsorsOfficeError, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
 };
-use consorsoffice_sheet::MAX_REGISTERED_PIVOTS;
 
 fn call(payload: &str) -> Result<String, ConsorsOfficeError> {
     ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload)

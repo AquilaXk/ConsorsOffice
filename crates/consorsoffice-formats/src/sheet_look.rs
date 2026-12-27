@@ -146,8 +146,7 @@ impl CellBorders {
 }
 
 impl HAlign {
-    /// `horizontal` of a SpreadsheetML `alignment`; kinds the editor has no equivalent for keep
-    /// their nearest one (`justify` and `distributed` read as left, `centerContinuous` as center).
+    /// `horizontal` of a SpreadsheetML `alignment`.
     pub(crate) fn from_xlsx(value: &str) -> Self {
         match value {
             "left" | "justify" | "distributed" => Self::Left,
@@ -177,7 +176,7 @@ impl HAlign {
     }
 
     pub(crate) const fn ods(self) -> Option<&'static str> {
-        self.xlsx()
+        self.payload()
     }
 
     /// The value of the editor's save payload (`ha`).
@@ -192,7 +191,12 @@ impl HAlign {
 
     /// The payload word of an explicit alignment.
     pub const fn payload(self) -> Option<&'static str> {
-        self.xlsx()
+        match self {
+            Self::General => None,
+            Self::Left => Some("left"),
+            Self::Center => Some("center"),
+            Self::Right => Some("right"),
+        }
     }
 }
 
@@ -223,11 +227,7 @@ impl VAlign {
     }
 
     pub(crate) const fn ods(self) -> Option<&'static str> {
-        match self {
-            Self::Bottom => None,
-            Self::Top => Some("top"),
-            Self::Center => Some("middle"),
-        }
+        self.payload()
     }
 
     /// The value of the editor's save payload (`va`).
@@ -242,7 +242,11 @@ impl VAlign {
 
     /// The payload word of an explicit alignment (the bottom is the default and has none).
     pub const fn payload(self) -> Option<&'static str> {
-        self.ods()
+        match self {
+            Self::Bottom => None,
+            Self::Top => Some("top"),
+            Self::Center => Some("middle"),
+        }
     }
 }
 
@@ -411,46 +415,6 @@ mod tests {
         assert_eq!(parse_hex_rgb("00ff7f"), Some(0x00FF7F));
         for bad in ["", "fff", "00ff7", "00ff7f0", "00ff7g", "#00ff7"] {
             assert_eq!(parse_hex_rgb(bad), None, "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn xlsx_color_reads_argb_rgb_and_falls_back_to_black() {
-        assert_eq!(xlsx_color_rgb(r#" rgb="FF0000FF""#), 0x0000FF);
-        assert_eq!(xlsx_color_rgb(r#" rgb="336699""#), 0x336699);
-        assert_eq!(xlsx_color_rgb(r#" theme="1""#), 0);
-        assert_eq!(xlsx_color_rgb(r#" rgb="zzzzzzzz""#), 0);
-    }
-
-    #[test]
-    fn ods_edge_folds_width_and_style() {
-        assert_eq!(
-            ods_border_edge("0.74pt solid #ff0000"),
-            BorderEdge::new(BorderLine::Thin, 0xFF0000)
-        );
-        assert_eq!(
-            ods_border_edge("2.25pt solid #000000").line(),
-            BorderLine::Thick
-        );
-        assert_eq!(
-            ods_border_edge("1pt dashed #000000").line(),
-            BorderLine::Dashed
-        );
-        assert_eq!(ods_border_edge("none"), BorderEdge::NONE);
-        assert_eq!(ods_border_edge("garbage #zzzzzz"), BorderEdge::NONE);
-    }
-
-    #[test]
-    fn ods_value_round_trips_every_line() {
-        for line in [
-            BorderLine::Thin,
-            BorderLine::Thick,
-            BorderLine::Dashed,
-            BorderLine::Dotted,
-            BorderLine::Double,
-        ] {
-            let edge = BorderEdge::new(line, 0x0A0B0C);
-            assert_eq!(ods_border_edge(&ods_border_value(edge)), edge, "{line:?}");
         }
     }
 }

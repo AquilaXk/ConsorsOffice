@@ -161,10 +161,10 @@ impl McpServer {
                     "description": entry.description,
                     "inputSchema": entry.input_schema,
                     "annotations": {
-                        "readOnlyHint": true,
-                        "destructiveHint": false,
-                        "idempotentHint": true,
-                        "openWorldHint": false
+                        "readOnlyHint": entry.annotations.read_only_hint,
+                        "destructiveHint": entry.annotations.destructive_hint,
+                        "idempotentHint": entry.annotations.idempotent_hint,
+                        "openWorldHint": entry.annotations.open_world_hint
                     }
                 })
             })
@@ -425,6 +425,7 @@ mod tests {
         let mut server = McpServer::new(McpAccessPolicy {
             pinned_document: None,
             allowed_root: Some(dir.clone()),
+            allow_write: false,
         });
         let mut output = Vec::new();
         server
@@ -504,6 +505,7 @@ mod tests {
         let mut server = McpServer::new(McpAccessPolicy {
             pinned_document: None,
             allowed_root: Some(root.clone()),
+            allow_write: false,
         });
         let init = server
             .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
@@ -553,6 +555,7 @@ mod tests {
         let mut server = McpServer::new(McpAccessPolicy {
             pinned_document: Some(pinned.clone()),
             allowed_root: Some(dir.clone()),
+            allow_write: false,
         });
         assert!(server
             .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
@@ -661,6 +664,7 @@ mod tests {
         let mut outside_server = McpServer::new(McpAccessPolicy {
             pinned_document: Some(outside_doc.clone()),
             allowed_root: Some(dir.clone()),
+            allow_write: false,
         });
         let _ = outside_server
             .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);

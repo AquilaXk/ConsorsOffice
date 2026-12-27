@@ -3,9 +3,23 @@
 import { createWorkspaceHarness, flushAsyncTurns } from "../webui-dom-harness.mjs";
 import { REDUCED_MOTION, FULL_MOTION } from "./copilot-accept.mjs";
 
-export async function open({ run, module = "DOC", motion = false, streaming = false, extra = {}, shellCommands }) {
+const PREFS_KEY = "consorsoffice.copilot.prefs.v1";
+
+export async function open({ run, module = "DOC", motion = false, instantApply, streaming = false, extra = {}, shellCommands }) {
   const seen = [];
   const clock = { now: 0 };
+  const resolvedInstant = instantApply !== undefined ? Boolean(instantApply) : !motion;
+  const storageBacking = new Map();
+  if (!extra.localStorage) {
+    storageBacking.set(PREFS_KEY, JSON.stringify({ instantApply: resolvedInstant }));
+  } else if (typeof extra.localStorage.getItem === "function" && typeof extra.localStorage.setItem === "function" && !extra.localStorage.getItem(PREFS_KEY)) {
+    extra.localStorage.setItem(PREFS_KEY, JSON.stringify({ instantApply: resolvedInstant }));
+  }
+  const defaultLocalStorage = {
+    getItem: (k) => (storageBacking.has(k) ? storageBacking.get(k) : null),
+    setItem: (k, v) => storageBacking.set(k, String(v)),
+    removeItem: (k) => storageBacking.delete(k),
+  };
   const testIpc = async (command, payload, options) => {
     if (command === "run_smart_assistant") {
       const parsed = JSON.parse(payload);
@@ -29,7 +43,7 @@ export async function open({ run, module = "DOC", motion = false, streaming = fa
     search: `?module=${module}&win=w-copilot-268-${module}`,
     matchMedia: motion ? FULL_MOTION : REDUCED_MOTION,
     // The animation reads time from `performance.now`; the harness's timers are virtual, so the clock is advanced with them.
-    hostEnvExtras: { performance: { now: () => clock.now }, ...extra },
+    hostEnvExtras: { performance: { now: () => clock.now }, localStorage: defaultLocalStorage, ...extra },
     testIpc,
     ...(shellCommands ? { shellCommands } : {}),
   });

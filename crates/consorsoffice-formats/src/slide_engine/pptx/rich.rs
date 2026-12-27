@@ -10,7 +10,9 @@ use super::ext_write::{
     push_timing, run_effects, run_outline, xfrm_attrs,
 };
 use super::master::{
-    slide_placeholder_specs, slide_placeholder_visibility, split_placeholder_specs, PlaceholderSpec,
+    is_legacy_placeholder_occupied, placeholder_tag_xml, resolve_master_layout,
+    slide_placeholder_specs, slide_placeholder_visibility_for, split_placeholder_specs,
+    PlaceholderSpec,
 };
 use super::media::{relate_clip, PLAY_ON_CLICK};
 use super::parity_ext::{
@@ -25,7 +27,7 @@ use crate::ooxml_shared_parts::PML_SP_TREE_HEADER;
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{
     pt_to_emu, pt_to_signed_emu, RichSlideDeck, SlideBox, SlideChartSeries, SlideElement,
-    SlideTextAlign,
+    SlideMasterLayout, SlidePlaceholderRole, SlideTextAlign,
 };
 use crate::rich_slide_ext::{
     hex6, is_valid_src_pad, ElementFx, MediaPlaybackOpts, SlideDash, SlideExt, SlideMath,
@@ -132,6 +134,9 @@ fn write_placeholder(out: &mut String, sid: usize, spec: &PlaceholderSpec, lines
 struct SlideShapeEmitter<'a> {
     xml: String,
     sid: usize,
+    layout: SlideMasterLayout,
+    emit_title: bool,
+    emit_body: bool,
     ids: HashMap<String, usize>,
     text_shapes: HashSet<usize>,
     ext: &'a SlideExt,
@@ -184,40 +189,79 @@ impl SlideShapeEmitter<'_> {
         format!(">{children}</p:cNvPr>")
     }
 
-    fn open_graphic_frame(&mut self, sid: usize, id: &str, rect: SlideBox, uri: &str) {
+    fn effective_ph_idx(&self, id: &str) -> Option<u32> {
+        let idx = self.ext.fx_of(id).and_then(|f| f.placeholder_idx)?;
+        (!is_legacy_placeholder_occupied(self.layout, self.emit_title, self.emit_body, idx))
+            .then_some(idx)
+    }
+
+    fn open_graphic_frame(
+        &mut self,
+        sid: usize,
+        id: &str,
+        rect: SlideBox,
+        uri: &str,
+        ph_type: &str,
+    ) {
+        let fx = self.ext.fx_of(id);
         let attrs = self.cnv_attrs(id);
-        let descr = self
-            .ext
-            .fx_of(id)
+        let descr = fx
             .and_then(|f| f.alt.as_deref())
             .filter(|a| !a.is_empty())
             .map(|a| format!(" descr=\"{}\"", XmlSanitizer::escape(a)))
             .unwrap_or_default();
+        let nv_pr = self.effective_ph_idx(id).map_or_else(
+            || "<p:nvPr/>".to_string(),
+            |idx| format!("<p:nvPr><p:ph type=\"{ph_type}\" idx=\"{idx}\"/></p:nvPr>"),
+        );
         let end = self.cnv_end(id);
         let _ = write!(
             self.xml,
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{sid}\" {attrs}{descr}{end}\
-             <p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>"
+             <p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr>{nv_pr}</p:nvGraphicFramePr>"
         );
         write_xfrm(&mut self.xml, "p:xfrm", rect, None);
         let _ = write!(self.xml, "<a:graphic><a:graphicData uri=\"{uri}\">");
     }
 
-    fn open_shape(&mut self, sid: usize, id: &str, extra: &str, tx_box: &str, rect: SlideBox) {
+    fn open_shape(
+        &mut self,
+        sid: usize,
+        id: &str,
+        extra: &str,
+        tx_box: &str,
+        rect: SlideBox,
+        role: Option<SlidePlaceholderRole>,
+    ) {
         let fx = self.ext.fx_of(id);
+        let ph_idx = self.effective_ph_idx(id);
         let attrs = self.cnv_attrs(id);
         let descr = if extra.contains("descr=") {
             String::new()
+        } else if tx_box.is_empty() && ph_idx.is_some() {
+            match fx.and_then(|f| f.alt.as_deref()).filter(|a| !a.is_empty()) {
+                Some(a) => format!(" descr=\"eo-ph-shape:{}\"", XmlSanitizer::escape(a)),
+                None => " descr=\"eo-ph-shape\"".to_string(),
+            }
         } else {
             fx.and_then(|f| f.alt.as_deref())
                 .filter(|a| !a.is_empty())
                 .map(|a| format!(" descr=\"{}\"", XmlSanitizer::escape(a)))
                 .unwrap_or_default()
         };
+        let nv_pr = ph_idx.map_or_else(
+            || "<p:nvPr/>".to_string(),
+            |idx| {
+                format!(
+                    "<p:nvPr>{}</p:nvPr>",
+                    placeholder_tag_xml(role, self.layout, idx)
+                )
+            },
+        );
         let end = self.cnv_end(id);
         let _ = write!(
             self.xml,
-            "<p:sp><p:nvSpPr><p:cNvPr id=\"{sid}\" {attrs}{extra}{descr}{end}<p:cNvSpPr{tx_box}/><p:nvPr/></p:nvSpPr><p:spPr>"
+            "<p:sp><p:nvSpPr><p:cNvPr id=\"{sid}\" {attrs}{extra}{descr}{end}<p:cNvSpPr{tx_box}/>{nv_pr}</p:nvSpPr><p:spPr>"
         );
         write_xfrm(&mut self.xml, "a:xfrm", rect, fx);
     }
@@ -233,7 +277,7 @@ impl SlideShapeEmitter<'_> {
     ) {
         let sz = (pt * 100.0).round() as u32;
         self.xml.push_str(&alternate_open());
-        self.open_shape(sid, id, "", " txBox=\"1\"", rect);
+        self.open_shape(sid, id, "", " txBox=\"1\"", rect, None);
         let _ = write!(
             self.xml,
             "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>\
@@ -262,7 +306,7 @@ impl SlideShapeEmitter<'_> {
                     .push_str("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>");
             }
             None => {
-                self.open_shape(sid, id, "", " txBox=\"1\"", rect);
+                self.open_shape(sid, id, "", " txBox=\"1\"", rect, None);
                 self.xml.push_str(
                     "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>\
                      <p:txBody><a:bodyPr wrap=\"none\"/><a:lstStyle/>",
@@ -308,7 +352,7 @@ impl SlideShapeEmitter<'_> {
                 let extra = role
                     .map(|r| format!(" descr=\"eo-role:{}\"", r.as_str()))
                     .unwrap_or_default();
-                self.open_shape(sid, id, &extra, " txBox=\"1\"", *rect);
+                self.open_shape(sid, id, &extra, " txBox=\"1\"", *rect, *role);
                 self.xml
                     .push_str("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>");
                 write_element_fill(
@@ -382,7 +426,7 @@ impl SlideShapeEmitter<'_> {
                 align,
             } => {
                 self.text_shapes.insert(sid);
-                self.open_shape(sid, id, "", "", *rect);
+                self.open_shape(sid, id, "", "", *rect, None);
                 let _ = write!(
                     self.xml,
                     "<a:prstGeom prst=\"{}\"><a:avLst/></a:prstGeom>",
@@ -498,17 +542,29 @@ impl SlideShapeEmitter<'_> {
             ),
         ));
         let descr = if alt.is_empty() { image.alt() } else { alt };
+        let ph_idx = self.effective_ph_idx(id);
         let (click, nvpr) = match fx.and_then(|f| f.media.as_ref()) {
             Some(clip) => {
                 let refs = relate_clip(self.clips, clip, self.rels, &mut self.next_rel);
                 let opts = fx.and_then(|f| f.media_opts.clone());
                 self.clip_spids.push((sid, clip.kind(), opts.clone()));
-                (
-                    PLAY_ON_CLICK,
-                    media_nvpr_with_opts(clip.kind(), &refs, opts.as_ref()),
-                )
+                let mut nv = media_nvpr_with_opts(clip.kind(), &refs, opts.as_ref());
+                if let Some(idx) = ph_idx {
+                    nv = nv.replacen(
+                        "<p:nvPr>",
+                        &format!("<p:nvPr><p:ph type=\"pic\" idx=\"{idx}\"/>"),
+                        1,
+                    );
+                }
+                (PLAY_ON_CLICK, nv)
             }
-            None => ("", "<p:nvPr/>".to_string()),
+            None => (
+                "",
+                ph_idx.map_or_else(
+                    || "<p:nvPr/>".to_string(),
+                    |idx| format!("<p:nvPr><p:ph type=\"pic\" idx=\"{idx}\"/></p:nvPr>"),
+                ),
+            ),
         };
         // A picture that plays a clip keeps its play-on-click; any other picture takes the jumps of its action.
         let end = if click.is_empty() {
@@ -564,6 +620,7 @@ impl SlideShapeEmitter<'_> {
             id,
             rect,
             "http://schemas.openxmlformats.org/drawingml/2006/chart",
+            "chart",
         );
         let _ = write!(
             self.xml,
@@ -592,6 +649,7 @@ impl SlideShapeEmitter<'_> {
             id,
             rect,
             "http://schemas.openxmlformats.org/drawingml/2006/table",
+            "tbl",
         );
         let out = &mut self.xml;
         let _ = write!(
@@ -733,12 +791,13 @@ pub fn pack_pptx_rich(
 
     for (idx, slide) in deck.slides.iter().enumerate() {
         let n = idx + 1;
+        let eff_layout = resolve_master_layout(slide.layout, slide.ext.master_layout_id.as_deref());
         let mut s_rels = vec![(
             "rId1".to_string(),
             "slideLayout",
             format!(
                 "../slideLayouts/slideLayout{}.xml",
-                slide.layout.layout_index()
+                eff_layout.layout_index()
             ),
         )];
         let mut next_rel = 2usize;
@@ -751,8 +810,8 @@ pub fn pack_pptx_rich(
         }
         let _ = write!(s_xml, "<p:spTree>{PML_SP_TREE_HEADER}");
         let mut sid = 2usize;
-        let (t_spec, b_spec) = slide_placeholder_specs(slide.layout, emu_w, emu_h);
-        let (emit_title, emit_body) = slide_placeholder_visibility(slide);
+        let (t_spec, b_spec) = slide_placeholder_specs(eff_layout, emu_w, emu_h);
+        let (emit_title, emit_body) = slide_placeholder_visibility_for(slide, eff_layout);
 
         if emit_title {
             let lines: Vec<&str> = if slide.title.is_empty() {
@@ -764,8 +823,7 @@ pub fn pack_pptx_rich(
             sid += 1;
         }
         if emit_body {
-            if let Some((left_spec, right_spec)) =
-                split_placeholder_specs(slide.layout, emu_w, emu_h)
+            if let Some((left_spec, right_spec)) = split_placeholder_specs(eff_layout, emu_w, emu_h)
             {
                 let mid = slide.bullets.len().div_ceil(2);
                 let left: Vec<&str> = slide.bullets[..mid].iter().map(String::as_str).collect();
@@ -807,6 +865,9 @@ pub fn pack_pptx_rich(
         let mut emitter = SlideShapeEmitter {
             xml: s_xml,
             sid,
+            layout: eff_layout,
+            emit_title,
+            emit_body,
             ids: HashMap::new(),
             text_shapes: HashSet::new(),
             ext: &slide.ext,

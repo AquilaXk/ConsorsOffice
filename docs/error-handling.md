@@ -11,7 +11,7 @@
 | 데스크톱 IPC | `crates/consorsoffice-desktop/src/main.rs`·`window_commands.rs` | `IpcError`·`WindowError`는 `{"status":"error","message":...}`. 문장은 고정 한국어이고 경로·운영체제 오류·패닉 상세는 `eprintln!`에만 남긴다. |
 | C-ABI | `crates/consorsoffice-app/src/ffi.rs` | 성공은 명령 JSON, 거부는 `{"ok":false,"error":...}`, 패닉 경계는 고정 `PANIC_JSON`. |
 | MCP | `crates/consorsoffice-app/src/mcp/server.rs` | JSON-RPC 오류 코드 `-32700`(파싱)·`-32600`(잘못된 요청)·`-32601`(메서드 없음)·`-32602`(매개변수)·`-32002`(초기화 전). |
-| 셀 오류 값 | `crates/consorsoffice-sheet/src/types.rs` | 표준 오류 리터럴(`#REF!`·`#NAME?`·`#VALUE!`·`#DIV/0!`·`#NUM!`·`#N/A`·`#SPILL!`·`#CALC!` 등)과 차단 함수용 `#BLOCKED!`·`#CONNECT!`(PD-318). 순환 참조는 `#NUM!`로 표시하고 `circular` 플래그로 따로 알린다(PD-335). |
+| 셀 오류 값 | `crates/consorsoffice-formats/src/sheet_engine/types.rs` | 표준 오류 리터럴(`#REF!`·`#NAME?`·`#VALUE!`·`#DIV/0!`·`#NUM!`·`#N/A`·`#SPILL!`·`#CALC!` 등)과 차단 함수용 `#BLOCKED!`·`#CONNECT!`(PD-318). 순환 참조는 `#NUM!`로 표시하고 `circular` 플래그로 따로 알린다(PD-335). |
 
 ## 2. 사용자 노출 문구와 내부 오류 분리
 

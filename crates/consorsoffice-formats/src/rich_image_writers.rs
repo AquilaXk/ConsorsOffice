@@ -29,6 +29,8 @@ pub(crate) struct MediaParts {
     by_hash: HashMap<(usize, u64), Vec<usize>>,
     seed: u64,
     references: usize,
+    /// Starting numeric suffix for newly generated `image{N}` paths (1 by default).
+    part_num_offset: usize,
 }
 
 /// What one picture reference points to.
@@ -44,11 +46,16 @@ pub(crate) struct MediaRef {
 
 impl MediaParts {
     pub(crate) fn new() -> Self {
+        Self::with_start_index(1)
+    }
+
+    pub(crate) fn with_start_index(start: usize) -> Self {
         Self {
             parts: Vec::new(),
             by_hash: HashMap::new(),
             seed: random_seed(),
             references: 0,
+            part_num_offset: start.saturating_sub(1),
         }
     }
 
@@ -72,7 +79,8 @@ impl MediaParts {
             };
         }
         let part = self.parts.len() + 1;
-        let path = format!("{dir}/image{part}.{}", img.format().extension());
+        let path_num = self.part_num_offset + part;
+        let path = format!("{dir}/image{path_num}.{}", img.format().extension());
         self.by_hash.entry(key).or_default().push(part - 1);
         self.parts
             .push((path.clone(), bytes.to_vec(), img.format()));

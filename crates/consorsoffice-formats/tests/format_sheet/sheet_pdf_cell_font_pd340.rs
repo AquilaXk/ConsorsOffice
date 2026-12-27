@@ -318,17 +318,14 @@ fn cell_size_pt_scales_font_fit_right_alignment_fill_and_page_scale() {
 
     assert!(pdf.contains("/F1 16.00 Tf"), "{pdf}");
     assert!(pdf.contains("/F1 20.00 Tf"), "{pdf}");
-    // Bold outline and underline stroke widths scale with 16pt (16*0.03 = 0.48, 16*0.06 = 0.96).
     assert!(pdf.contains("2 Tr 0.48 w"), "{pdf}");
     assert!(pdf.contains("0.96 w"), "{pdf}");
 
-    // At 20pt in a 48pt (64px) column (room = 40pt), each 'W' is 18.88pt so at most 2 fit.
     assert!(
         pdf.contains("(WW) Tj") && !pdf.contains("(WWW) Tj"),
         "{pdf}"
     );
 
-    // Right-aligned 16pt "9" is farther left than a 10pt "9" would be inside the 75pt column.
     let x_big = text_x_of(&pdf, "16.00 Tf");
     let big_line = line_with(&pdf, "16.00 Tf")
         .into_iter()
@@ -344,7 +341,6 @@ fn cell_size_pt_scales_font_fit_right_alignment_fill_and_page_scale() {
     let small_words: Vec<&str> = small_line.split(' ').collect();
     let small_td = small_words.iter().position(|w| *w == "Td").unwrap();
     let small_x: f64 = small_words[small_td - 2].parse().unwrap();
-    // Col 0 width = 75pt, pad = 4pt -> right edge at x0 + 71; col 1 width = 48pt -> right edge at x0 + 119.
     let col0_right = x_big - 4.0 + 75.0 - 4.0;
     let col0_expected = col0_right - (556.0 * 16.0 / 1000.0);
     let col1_expected = (x_big - 4.0 + 75.0 + 48.0 - 4.0) - (556.0 * 10.0 / 1000.0);
@@ -357,7 +353,6 @@ fn cell_size_pt_scales_font_fit_right_alignment_fill_and_page_scale() {
         "{small_x} vs {col1_expected}"
     );
 
-    // Percent(50) page scale halves the 16pt cell font to 8.00 Tf.
     styling.page.scale = PageScale::Percent(50);
     let scaled_bytes = encode_sheet_pdf("scaled", &sheets, &[styling], &[]).unwrap();
     let scaled_pdf = String::from_utf8_lossy(&scaled_bytes);
@@ -502,12 +497,10 @@ fn oversized_cell_font_clips_inside_cell_and_hostile_sizes_fail_safe() {
         pdf.contains(&format!("/F1 {MIN_SIZE_PT:.2} Tf")),
         "sub-minimum finite size clamps to {MIN_SIZE_PT}"
     );
-    // Col 1 is 300pt wide, so 'h' (556 units) at 409pt is 227.4pt and fits 1 char.
     assert!(
         pdf.contains(&format!("/F1 {MAX_SIZE_PT:.2} Tf")),
         "oversized finite size clamps to {MAX_SIZE_PT}"
     );
-    // Balanced graphics state save/restore on the content stream.
     let q_count = pdf.lines().filter(|l| l.starts_with("q ")).count();
     let cap_q_count = pdf
         .lines()
@@ -567,8 +560,6 @@ fn underline_and_descender_near_row_height_clip_inside_cell() {
 
 #[test]
 fn small_page_scale_keeps_baseline_inside_cell_and_clips_italic_shear_overflow() {
-    // 1) At 10% scale, row height = 1.65pt and default 10pt font = 1.0pt.
-    // Baseline must stay inside cell_box without vertical overflow.
     let (sheets, mut styling) = sheet_with_cells(
         vec![(0, 0, "A".to_string()), (0, 1, "B".to_string())],
         vec![(
@@ -609,8 +600,6 @@ fn small_page_scale_keeps_baseline_inside_cell_and_clips_italic_shear_overflow()
         "16pt scaled to 1.6pt in 1.65pt row overflows descender/ascent and must clip:\n{scaled_pdf}"
     );
 
-    // 2) Tall 60pt row with 36pt text: upright "MMa" (79.99pt in 88.50pt col) fits without clipping,
-    // while 12-deg italic shear (0.21 * 0.9 * 36 = 6.80pt > 4pt pad) spills past x + w and must clip.
     let (tall_sheets, mut tall_styling) = sheet_with_cells(
         vec![(0, 0, "MMa".to_string()), (0, 1, "R".to_string())],
         vec![(

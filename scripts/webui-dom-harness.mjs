@@ -57,6 +57,7 @@ export function listWorkspaceScriptNames() {
 // RPC reads `__CONSORSOFFICE_SHEET_UTILS__`, and no page module before that point depends on it.
 const TEST_SUPPORT_AFTER = "sheet-utils.js";
 const TEST_SUPPORT_MODULES = [
+  "./test-support/pii-local-scan.js",
   "./test-support/offline-formula-ast.js",
   "./test-support/offline-formula-eval.js",
   "./test-support/offline-sort.js",
@@ -65,6 +66,11 @@ const TEST_SUPPORT_MODULES = [
   relPath,
   resolvedPath: cjsRequire.resolve(relPath),
 }));
+
+const LAZY_CHUNKS_DIR = path.resolve(path.dirname(INDEX_HTML_PATH), "chunks");
+const ALLOWED_LAZY_CHUNKS = new Map([
+  ["base-board", path.join(LAZY_CHUNKS_DIR, "base-board.bundle.js")],
+]);
 
 let cachedSolidRuntimePromise = null;
 function loadSolidRuntime() {
@@ -1492,6 +1498,27 @@ export async function createWorkspaceHarness(options = {}) {
 
   hostEnv.__CONSORSOFFICE_SOLID__ = await loadSolidRuntime();
 
+  const loadedLazyChunks = new Set();
+  hostEnv.__CONSORSOFFICE_ENSURE_LAZY_CHUNK__ = (chunkId) => {
+    const key = String(chunkId || "");
+    if (loadedLazyChunks.has(key)) return true;
+    const bundlePath = ALLOWED_LAZY_CHUNKS.get(key);
+    if (!bundlePath) {
+      throw new Error("Unknown lazy UI chunk: " + key);
+    }
+    const prevHostEnv = globalThis.__CONSORSOFFICE_HOST_ENV__;
+    globalThis.__CONSORSOFFICE_HOST_ENV__ = hostEnv;
+    try {
+      runCachedModule(bundlePath);
+      loadedLazyChunks.add(key);
+    } finally {
+      if (prevHostEnv === undefined) delete globalThis.__CONSORSOFFICE_HOST_ENV__;
+      else globalThis.__CONSORSOFFICE_HOST_ENV__ = prevHostEnv;
+    }
+    return true;
+  };
+  hostEnv.__CONSORSOFFICE_LOADED_LAZY_CHUNKS__ = loadedLazyChunks;
+
   globalThis.__CONSORSOFFICE_HOST_ENV__ = hostEnv;
   try {
     for (const mod of modulesToLoad) {
@@ -1504,6 +1531,7 @@ export async function createWorkspaceHarness(options = {}) {
   const sandbox = {
     setTimeout: hostEnv.setTimeout,
     clearTimeout: hostEnv.clearTimeout,
+    __CONSORSOFFICE__: hostEnv.__CONSORSOFFICE__,
     __CONSORSOFFICE_FORMULA_AST__: hostEnv.__CONSORSOFFICE_FORMULA_AST__,
     __CONSORSOFFICE_OFFLINE_FORMULA_EVAL__: hostEnv.__CONSORSOFFICE_OFFLINE_FORMULA_EVAL__,
     __CONSORSOFFICE_SHEET_UTILS__: hostEnv.__CONSORSOFFICE_SHEET_UTILS__,

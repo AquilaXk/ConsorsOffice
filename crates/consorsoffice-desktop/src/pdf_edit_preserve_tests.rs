@@ -17,20 +17,13 @@ use hayro_syntax::object::{
 use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CheckBoxState, FieldType};
 use pdf_writer::{Content, Finish, Name as WName, Pdf, Rect, Ref, Str, TextStr};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use usvg::fontdb::Database;
 
 fn korean_font_bytes() -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../third_party/rhwp/ttfs/opensource/NotoSansKR-Regular.ttf");
-    std::fs::read(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} is missing; run `node scripts/checkout-rhwp.mjs`",
-            path.display()
-        )
-    })
+    crate::pdf_fonts::tests::bundled_font_bytes()
+        .expect("bundled NotoSansKR-Regular font (assets/fonts/NotoSansKR-Regular.woff2)")
 }
 
 fn engine_with_korean_font() -> InProcessEngine {

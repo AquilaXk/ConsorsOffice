@@ -128,7 +128,7 @@ test("error contract: HTTP, desktop IPC, FFI and MCP error surfaces keep their s
   ]) {
     assert.ok(mcp.includes(`const ${name}: i64 = ${code};`), `MCP ${name} changed`);
   }
-  const sheetTypes = read("crates/consorsoffice-sheet/src/types.rs");
+  const sheetTypes = read("crates/consorsoffice-formats/src/sheet_engine/types.rs");
   for (const literal of ["#DIV/0!", "#REF!", "#NUM!", "#NAME?", "#VALUE!", "#N/A", "#SPILL!", "#CALC!", "#CONNECT!", "#BLOCKED!"]) {
     assert.ok(sheetTypes.includes(`"${literal}"`), `sheet error literal ${literal} missing`);
   }

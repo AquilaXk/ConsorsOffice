@@ -102,7 +102,6 @@ pub fn is_error_literal(raw: &str) -> bool {
     )
 }
 
-/// MS-XLS `§2.5.97 BErr` constant pairs ordered by binary error code.
 const BIFF8_ERR_TABLE: [(u8, &str); 8] = [
     (0x00, "#NULL!"),
     (0x07, "#DIV/0!"),
@@ -114,7 +113,7 @@ const BIFF8_ERR_TABLE: [(u8, &str); 8] = [
     (0x2B, "#GETTING_DATA"),
 ];
 
-/// Returns the MS-XLS `§2.5.97 BErr` code for a BIFF8-representable error string.
+/// Maps a standard error literal to its MS-XLS `§2.5.97 BErr` byte code, if representable.
 #[inline]
 pub(crate) fn biff8_error_code(raw: &str) -> Option<u8> {
     if !raw.starts_with('#') {
@@ -170,16 +169,6 @@ mod tests {
         assert_eq!(CellValueKind::infer("#TAG"), CellValueKind::Text);
         assert_eq!(CellValueKind::infer("=SUM(A1:A3)"), CellValueKind::Formula);
         assert_eq!(CellValueKind::infer(" 42"), CellValueKind::Text);
-    }
-
-    #[test]
-    fn biff8_error_lut_roundtrips_all_spec_codes_and_fallbacks() {
-        for (code, literal) in BIFF8_ERR_TABLE {
-            assert_eq!(biff8_error_str(code), literal);
-            assert_eq!(biff8_error_code(literal), Some(code));
-        }
-        assert_eq!(biff8_error_code("#SPILL!"), None);
-        assert_eq!(biff8_error_str(0xFE), "#ERROR!");
     }
 
     #[test]

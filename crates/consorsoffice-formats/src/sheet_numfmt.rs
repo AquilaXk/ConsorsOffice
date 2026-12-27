@@ -171,9 +171,7 @@ pub fn resolve_code(num_fmt: u16, custom: &[String]) -> Option<&str> {
     builtin_code(num_fmt)
 }
 
-/// Workbook-wide format ids of one sheet's cell format ids, resolved once per distinct id: a
-/// writer that numbers the codes of a whole workbook asks for every styled cell, and a hash of the
-/// code text per cell would be the cost of the format.
+/// Workbook-wide format ids of one sheet's cell format ids, resolved once per distinct id.
 pub(crate) struct IdMemo {
     num_fmts: Vec<u16>,
     fonts: Vec<u16>,
@@ -189,8 +187,6 @@ impl IdMemo {
         }
     }
 
-    /// The id for the cell id `num_fmt` of `styling`; `id_of` maps a code to its workbook-wide id
-    /// and runs once per distinct cell id.
     pub(crate) fn get(
         &mut self,
         num_fmt: u16,
@@ -210,7 +206,6 @@ impl IdMemo {
         self.num_fmts[at]
     }
 
-    /// Workbook-wide font family id for sheet-local `font` (`0` = default font), memoized in `O(1)`.
     pub(crate) fn font(
         &mut self,
         font: u16,

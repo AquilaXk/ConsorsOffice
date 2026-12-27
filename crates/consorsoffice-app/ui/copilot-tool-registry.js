@@ -159,6 +159,41 @@
       }, ["index", "search", "replace"]),
     },
     {
+      name: "doc.suggest_redline",
+      aliases: ["suggest_redline"],
+      title: "문단 변경 추적 제안",
+      description: "지정한 문단에서 일치하는 문구를 변경 추적(삭제/삽입)과 선택 메모로 제안합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        paragraphIndex: { type: "integer", minimum: 0 },
+        index: { type: "integer", minimum: 0 },
+        targetSpan: { type: "string", minLength: 1 },
+        replacement: { type: "string" },
+        rationaleComment: { type: "string" },
+        author: { type: "string" },
+      }, ["targetSpan", "replacement"]),
+    },
+    {
+      name: "doc.add_comment",
+      aliases: ["add_comment"],
+      title: "문단 검토 메모 추가",
+      description: "지정한 문단의 일치 구간에 검토 메모를 추가합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        paragraphIndex: { type: "integer", minimum: 0 },
+        index: { type: "integer", minimum: 0 },
+        targetSpan: { type: "string", minLength: 1 },
+        text: { type: "string", minLength: 1 },
+        author: { type: "string" },
+      }, ["targetSpan", "text"]),
+    },
+    {
       name: "doc.replace_paragraphs",
       aliases: ["replace_paragraphs"],
       title: "문단 교체",
@@ -732,6 +767,14 @@
     } else if (kind === "doc.replace_span") {
       if (!String(op.search ?? "").trim()) {
         issues.push(`연산 #${index + 1}(doc.replace_span): 검색 대상 문자열(search)이 비어 있습니다.`);
+      }
+    } else if (kind === "doc.suggest_redline") {
+      if (!String(op.targetSpan ?? "").trim()) {
+        issues.push(`연산 #${index + 1}(doc.suggest_redline): 대상 문구(targetSpan)가 비어 있습니다.`);
+      }
+    } else if (kind === "doc.add_comment") {
+      if (!String(op.targetSpan ?? "").trim() || !String(op.text ?? "").trim()) {
+        issues.push(`연산 #${index + 1}(doc.add_comment): 대상 문구(targetSpan)와 메모(text)가 필요합니다.`);
       }
     } else if (kind === "doc.insert_below") {
       if (!Array.isArray(op.inserts) || op.inserts.length === 0) {

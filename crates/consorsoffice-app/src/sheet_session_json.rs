@@ -7,12 +7,12 @@ use std::time::Instant;
 use crate::sheet_rules_json::visuals_json;
 use crate::sheet_session::{applied_json, registry, REFUSED};
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::{
-    parse_strict_json_borrowed, CellValueKind, ConsorsOfficeError, StrictJsonBorrow,
-};
-use consorsoffice_sheet::{
+use consorsoffice_formats::sheet_engine::{
     ChangedCell, EvaluatedCellValue, PackedCellCoordinate, RecalcOutcome, RecalcSession,
     TypedCellChange,
+};
+use consorsoffice_formats::{
+    parse_strict_json_borrowed, CellValueKind, ConsorsOfficeError, StrictJsonBorrow,
 };
 
 pub(crate) fn parse_cell_kind_tag(
@@ -182,7 +182,7 @@ pub(crate) fn try_fast_sheet_session_borrowed(
         return Ok(None);
     };
     // The request calculates in the workbook's date system (PD-264).
-    let _date_system = consorsoffice_sheet::enter_date_system(matches!(
+    let _date_system = consorsoffice_formats::sheet_engine::enter_date_system(matches!(
         StrictJsonBorrow::get_field(&entries, "date1904"),
         Some(StrictJsonBorrow::Bool(true))
     ));

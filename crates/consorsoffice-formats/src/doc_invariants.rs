@@ -6,7 +6,11 @@
 
 use std::collections::HashSet;
 
-use crate::docx_lossless::{is_valid_preserved_docx_paragraph, MAX_PRESERVED_DOC_XML_BYTES};
+use crate::docx_lossless::{
+    is_valid_preserved_docx_paragraph, is_valid_preserved_docx_paragraph_with_context,
+    DocxPreservationContext, MAX_PRESERVED_DOC_XML_BYTES,
+};
+use crate::docx_patcher::{is_valid_preserved_docx_table, MAX_PRESERVED_TABLE_XML_BYTES};
 use crate::rich_document::{
     normalize_hex_color, safe_link_target, RichBlock, RichDocument, RichParagraph,
     MAX_PARA_SPACING_TWIPS,
@@ -102,11 +106,16 @@ fn check_runs_invariants(
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "paragraph invariant check shares run/xml budgets and preservation context"
+)]
 fn check_paragraph_invariants(
     p: &RichParagraph,
     strict_text_and_extras: bool,
     run_total: &mut usize,
     preserved_xml_bytes: &mut usize,
+    preservation_ctx: Option<&DocxPreservationContext<'_>>,
     note_ids: &HashSet<(crate::rich_notes::RichNoteKind, u32)>,
     style_names: &HashSet<String>,
     advisories: &mut Vec<String>,
@@ -177,7 +186,11 @@ fn check_paragraph_invariants(
         }
     }
     if let Some(preserved) = p.word.source_xml.as_ref() {
-        if !is_valid_preserved_docx_paragraph(&preserved.raw_xml) {
+        let valid = match preservation_ctx {
+            Some(ctx) => is_valid_preserved_docx_paragraph_with_context(&preserved.raw_xml, ctx),
+            None => is_valid_preserved_docx_paragraph(&preserved.raw_xml),
+        };
+        if !valid {
             return Err(invariant_err(
                 "보존된 원본 문단 XML이 안전성·정형성 검사를 통과하지 못했습니다.",
             ));
@@ -204,6 +217,7 @@ fn check_paragraph_invariants(
                 strict_text_and_extras,
                 run_total,
                 preserved_xml_bytes,
+                preservation_ctx,
                 note_ids,
                 style_names,
                 advisories,
@@ -217,9 +231,30 @@ fn check_table_invariants(
     table: &crate::RichTable,
     strict_table_extras: bool,
     run_total: &mut usize,
+    preserved_xml_bytes: &mut usize,
+    preservation_ctx: Option<&DocxPreservationContext<'_>>,
     note_ids: &HashSet<(crate::rich_notes::RichNoteKind, u32)>,
     advisories: &mut Vec<String>,
 ) -> Result<(), ConsorsOfficeError> {
+    if let Some(preserved) = table.source_xml.as_ref() {
+        if preserved.raw_xml.len() > MAX_PRESERVED_TABLE_XML_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "보존된 원본 표 XML 크기({})가 허용 상한({MAX_PRESERVED_TABLE_XML_BYTES} bytes, 512 KiB)을 초과했습니다.",
+                preserved.raw_xml.len()
+            )));
+        }
+        if !is_valid_preserved_docx_table(&preserved.raw_xml, preservation_ctx) {
+            return Err(invariant_err(
+                "보존된 원본 표 XML이 안전성·정형성 검사를 통과하지 못했습니다.",
+            ));
+        }
+        *preserved_xml_bytes = preserved_xml_bytes.saturating_add(preserved.raw_xml.len());
+        if *preserved_xml_bytes > MAX_PRESERVED_DOC_XML_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "보존된 원본 본문·표 XML 합계 크기가 허용 상한(8 MiB)을 초과했습니다.".to_string(),
+            ));
+        }
+    }
     let row_count = table.rows.len();
     if table.header_rows as usize > row_count && row_count > 0 {
         return Err(invariant_err(format!(
@@ -363,6 +398,13 @@ fn check_rich_document_invariants_inner(
         style_names.insert(checked.name);
     }
 
+    if let Some(pkg) = doc.source_docx_package.as_deref() {
+        pkg.validate()?;
+    }
+    let preservation_ctx = doc
+        .source_docx_package
+        .as_deref()
+        .map(crate::docx_patcher::DocxPreservedPackage::preservation_context);
     let note_ids: HashSet<(crate::rich_notes::RichNoteKind, u32)> =
         doc.notes.iter().map(|n| (n.kind, n.id)).collect();
     let mut report = DocumentInvariantReport {
@@ -379,6 +421,7 @@ fn check_rich_document_invariants_inner(
                     strict_table_extras,
                     &mut report.runs_checked,
                     &mut preserved_xml_bytes,
+                    preservation_ctx.as_ref(),
                     &note_ids,
                     &style_names,
                     &mut report.advisories,
@@ -390,6 +433,8 @@ fn check_rich_document_invariants_inner(
                     table,
                     strict_table_extras,
                     &mut report.runs_checked,
+                    &mut preserved_xml_bytes,
+                    preservation_ctx.as_ref(),
                     &note_ids,
                     &mut report.advisories,
                 )?;
@@ -417,6 +462,7 @@ fn check_rich_document_invariants_inner(
                 strict_table_extras,
                 &mut report.runs_checked,
                 &mut preserved_xml_bytes,
+                preservation_ctx.as_ref(),
                 &note_ids,
                 &style_names,
                 &mut report.advisories,

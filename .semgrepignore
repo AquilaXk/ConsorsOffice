@@ -31,6 +31,10 @@ third_party/
 # The generated editor bundle (scripts/build-hwp-studio.mjs) is minified build output, not tracked.
 crates/consorsoffice-app/ui/hwp-studio/
 
+# Deterministic generated UI domain chunk bundles (scripts/build-ui-chunks.mjs); every source file
+# under crates/consorsoffice-app/ui/*.js is scanned directly and check-repo-hygiene verifies exact bytes.
+crates/consorsoffice-app/ui/chunks/*.bundle.js
+
 # Test inputs: sample documents and vectors, no executable code.
 fixtures/
 crates/consorsoffice-formats/tests/fixtures/

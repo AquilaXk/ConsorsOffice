@@ -322,6 +322,7 @@
         next.activeSlideIndex = 0;
       } else if (mod === "BASE" || mod === "BOARD") {
         // A package whose model is not valid is refused whole, before any state is replaced.
+        await host.__CONSORSOFFICE_BASE_BOARD_HOST__?.ensureLoaded?.();
         const decoded = host.__CONSORSOFFICE_BASE_BOARD_HOST__.decodePackage(res);
         Object.assign(next, decoded.fields);
         res.itemCount = decoded.itemCount;

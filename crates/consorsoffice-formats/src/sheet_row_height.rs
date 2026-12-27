@@ -58,8 +58,7 @@ impl RowHeight {
         Self::from_points(text.trim().parse().ok()?, custom)
     }
 
-    /// The default row height of an attribute pair (`defaultRowHeight`, `customHeight`): none for a missing value, a
-    /// value that is not a height or one longer than any height is written.
+    /// The default row height of an attribute pair (`defaultRowHeight`, `customHeight`).
     pub(crate) fn parse_default(height: Option<&str>, custom: Option<&str>) -> Option<Self> {
         let text = height.filter(|t| t.len() <= MAX_HEIGHT_TEXT)?;
         Self::parse(text, matches!(custom.map(str::trim), Some("1" | "true")))
@@ -151,8 +150,7 @@ impl SheetStyling {
         }
     }
 
-    /// Records the height of the `row` element `attrs` belong to (`ht`, `customHeight`). A value that is not a finite
-    /// height of 0..=409 pt is ignored, and the sheet takes no more than [`MAX_ROW_HEIGHTS`] rows.
+    /// Records the height of the `row` element `attrs` belong to (`ht`, `customHeight`).
     pub(crate) fn record_xlsx_row_height(&mut self, attrs: &Attrs<'_>, row: u32) {
         if self.row_heights.len() >= MAX_ROW_HEIGHTS {
             return;
@@ -182,7 +180,6 @@ pub(crate) fn xlsx_row_attrs(heights: &RowHeights, row: u32, xml: &mut String) {
     }
 }
 
-/// Maximum raw XML attribute bytes decoded before rejecting a length/boolean token (6x worst-case `&#x...;` per char).
 const MAX_RAW_HEIGHT_ATTR_BYTES: usize = MAX_HEIGHT_TEXT * 6;
 
 fn parse_ods_use_optimal(raw: Option<&str>) -> Option<bool> {
@@ -200,8 +197,6 @@ fn parse_ods_use_optimal(raw: Option<&str>) -> Option<bool> {
     }
 }
 
-/// Parses one raw XML row-height length attribute (`style:row-height` or `eo:default-row-height`)
-/// within the raw/decoded length budgets and `[0.01pt, 409pt]` bounds.
 pub(crate) fn parse_ods_row_height_attr(
     raw: &str,
     custom: bool,
@@ -217,9 +212,6 @@ pub(crate) fn parse_ods_row_height_attr(
     RowHeight::from_points(length_to_pt(&decoded)?, custom)
 }
 
-/// The height a `style:table-row-properties` element sets. It is `custom` when a user set it
-/// (`style:use-optimal-row-height="false"`); absent or `"true"` marks an automatic height, and any
-/// other value fails closed (`None`).
 pub(crate) fn read_ods_row_properties(
     props: &str,
     length_to_pt: impl Fn(&str) -> Option<f64>,
@@ -230,7 +222,6 @@ pub(crate) fn read_ods_row_properties(
     parse_ods_row_height_attr(text, custom, length_to_pt)
 }
 
-/// Single-pass `Attrs` variant of [`read_ods_row_properties`] for streaming `<style:table-row-properties>`.
 pub(crate) fn read_ods_row_properties_attrs(
     attrs: &crate::xml_stream::Attrs<'_>,
     length_to_pt: impl Fn(&str) -> Option<f64>,
@@ -248,7 +239,6 @@ pub(crate) fn read_ods_row_properties_attrs(
     parse_ods_row_height_attr(height_raw?, custom, length_to_pt)
 }
 
-/// The automatic style `ro<index>` of one distinct row height: `style:row-height` in points and whether the row follows its content.
 pub(crate) fn ods_row_style_xml(index: usize, height: RowHeight) -> String {
     format!(
         "<style:style style:name=\"ro{index}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{}pt\" style:use-optimal-row-height=\"{}\"/></style:style>",
@@ -257,18 +247,14 @@ pub(crate) fn ods_row_style_xml(index: usize, height: RowHeight) -> String {
     )
 }
 
-/// Rows a repeated band may have and still be read as rows of their own, not as the look of the whole sheet.
 pub(crate) const MAX_ROW_BLOCK: u32 = 1024;
 
-/// The rows `first..first + rows` of one table, all with `height`.
 pub(crate) struct HeightRun {
     pub(crate) first: u32,
     pub(crate) rows: u32,
     pub(crate) height: RowHeight,
 }
 
-/// Settles row height stretches at `table_end`, dropping rows whose height matches `default` and
-/// capping at [`MAX_ROW_HEIGHTS`].
 pub(crate) fn settle_heights(runs: Vec<HeightRun>, default: Option<RowHeight>) -> RowHeights {
     runs.into_iter()
         .filter(|run| Some(run.height) != default)
@@ -326,25 +312,11 @@ mod tests {
     }
 
     #[test]
-    fn default_row_centipt_and_normalization_follow_font() {
+    fn default_row_centipt_follows_font() {
         assert_eq!(default_row_centipt_for_font(None), 1650);
         let malgun_ascii = crate::DefaultFont::new("Malgun Gothic", 11.0);
         assert_eq!(default_row_centipt_for_font(malgun_ascii.as_ref()), 1650);
         let calibri = crate::DefaultFont::new("Calibri", 11.0);
         assert_eq!(default_row_centipt_for_font(calibri.as_ref()), 1500);
-
-        let implicit_165 = RowHeight::from_points(16.5, false);
-        assert_eq!(kept_default_row_height(implicit_165, None), None);
-        assert_eq!(
-            kept_default_row_height(implicit_165, calibri.as_ref()),
-            implicit_165
-        );
-        let custom_165 = RowHeight::from_points(16.5, true);
-        assert_eq!(kept_default_row_height(custom_165, None), custom_165);
-        let implicit_15 = RowHeight::from_points(15.0, false);
-        assert_eq!(
-            kept_default_row_height(implicit_15, calibri.as_ref()),
-            implicit_15
-        );
     }
 }

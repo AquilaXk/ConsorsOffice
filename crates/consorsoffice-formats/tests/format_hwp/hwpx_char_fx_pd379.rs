@@ -280,12 +280,21 @@ fn hwpx_to_hwpx_maps_all_thirteen_shapes_and_seven_marks_by_the_fixed_rule() {
             )
             .replace("symMark=\"NONE\"", &format!("symMark=\"{mark}\""))
         });
-        let doc = decode(&source, "a.hwpx");
+        let mut doc = decode(&source, "a.hwpx");
         assert_eq!(
             the_run(&doc, "x").advanced.fx.underline_color,
             Some(0x33_6699),
             "{shape}"
         );
+        // Preserved HWPX package keeps the original OWPML underline shape and emphasis mark verbatim.
+        let preserved_head = header(&encode(&doc, DocumentFormat::Hwpx));
+        assert!(
+            preserved_head.contains(&format!("shape=\"{shape}\""))
+                && preserved_head.contains(&format!("symMark=\"{mark}\"")),
+            "preserved HWPX must retain original shape={shape}, mark={mark}: {preserved_head}"
+        );
+        // Detached regeneration maps the 13 shapes and 7 marks via the writer's fixed table.
+        doc.source_hwpx_package = None;
         let head = header(&encode(&doc, DocumentFormat::Hwpx));
         assert_eq!(
             underline_element(&head),
@@ -302,7 +311,9 @@ fn hwpx_to_hwpx_maps_all_thirteen_shapes_and_seven_marks_by_the_fixed_rule() {
         let source = with_header(&base, |h| {
             h.replace("symMark=\"NONE\"", &format!("symMark=\"{mark}\""))
         });
-        let head = header(&encode(&decode(&source, "a.hwpx"), DocumentFormat::Hwpx));
+        let mut doc = decode(&source, "a.hwpx");
+        doc.source_hwpx_package = None;
+        let head = header(&encode(&doc, DocumentFormat::Hwpx));
         assert!(head.contains(&format!("symMark=\"{written}\"")), "{mark}");
     }
 }
@@ -408,22 +419,21 @@ fn a_middle_line_is_a_strikethrough_and_every_other_type_but_none_is_an_underlin
             assert_eq!(run.advanced.fx, TextFx::default(), "{kind}");
         }
     }
-    // Saved again it is a strikethrough with no underline.
-    let hwpx = encode(
-        &decode(
-            &with_header(
-                &encode(&underlined(0, None, 0), DocumentFormat::Hwpx),
-                |h| {
-                    h.replace(
-                        "<hh:underline type=\"BOTTOM\"",
-                        "<hh:underline type=\"CENTER\"",
-                    )
-                },
-            ),
-            "t.hwpx",
+    // Saved again (detached regeneration) it is a strikethrough with no underline.
+    let mut center_doc = decode(
+        &with_header(
+            &encode(&underlined(0, None, 0), DocumentFormat::Hwpx),
+            |h| {
+                h.replace(
+                    "<hh:underline type=\"BOTTOM\"",
+                    "<hh:underline type=\"CENTER\"",
+                )
+            },
         ),
-        DocumentFormat::Hwpx,
+        "t.hwpx",
     );
+    center_doc.source_hwpx_package = None;
+    let hwpx = encode(&center_doc, DocumentFormat::Hwpx);
     let head = header(&hwpx);
     assert!(head.contains("<hh:strikeout shape=\"SOLID\""), "{head}");
     assert!(!head.contains("<hh:underline type=\"BOTTOM\""), "{head}");

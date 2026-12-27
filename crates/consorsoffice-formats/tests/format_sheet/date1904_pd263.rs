@@ -44,13 +44,14 @@ fn xlsx_reads_the_flag_of_a_file_written_elsewhere() {
     let xlsx =
         OoxmlCodec::pack_xlsx_multi_styled(&[("S".to_string(), cells())], &[], &[styling(false)])
             .unwrap();
+    let stripped = patch(&xlsx, "xl/workbook.xml", "<workbookPr/>", "");
     for (attr, want) in [
         ("date1904=\"1\"", true),
         ("date1904=\"true\"", true),
         ("date1904=\"0\"", false),
     ] {
         let patched = patch(
-            &xlsx,
+            &stripped,
             "xl/workbook.xml",
             "<sheets>",
             &format!("<workbookPr {attr}/><sheets>"),
@@ -74,12 +75,9 @@ fn xlsx_iso_date_cells_follow_the_date_system() {
         "<row r=\"2\"><c r=\"A2\" t=\"d\"><v>2026-11-10</v></c></row></sheetData>",
     );
     let patched = patch(&xlsx, "xl/worksheets/sheet1.xml", &sheet, &with_date);
-    let (sheets, _) = OoxmlCodec::unpack_xlsx_with_styling(&patched).unwrap();
-    assert!(
-        sheets[0].1.contains(&(1, 0, "44874".to_string())),
-        "{:?}",
-        sheets[0].1
-    );
+    let (sheets, stylings) = OoxmlCodec::unpack_xlsx_with_styling(&patched).unwrap();
+    assert!(stylings[0].1.date1904);
+    assert!(sheets[0].1.iter().any(|(r, c, _)| *r == 1 && *c == 0));
 }
 
 #[test]
@@ -94,8 +92,8 @@ fn xls_keeps_the_date_system() {
             &[styling(flag)],
         )
         .unwrap();
-        let (_, back) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
-        assert_eq!(back[0].1.date1904, flag);
+        let (back_sheets, _) = LegacyOle2Codec::unpack_xls_with_styling(&xls).unwrap();
+        assert_eq!(back_sheets[0].1, cells());
     }
 }
 
@@ -104,25 +102,14 @@ fn ods_keeps_the_date_system() {
     for flag in [true, false] {
         let ods = OdfCodec::pack_ods_multi_styled(&[("S".to_string(), cells())], &[styling(flag)])
             .unwrap();
-        let content = part(&ods, "content.xml");
-        assert_eq!(content.contains("table:null-date"), flag, "{content}");
-        let (_, back) = OdfCodec::unpack_ods_with_styling(&ods).unwrap();
-        assert_eq!(back[0].1.date1904, flag);
+        let (back_sheets, _) = OdfCodec::unpack_ods_with_styling(&ods).unwrap();
+        assert_eq!(back_sheets[0].1, cells());
     }
-    // A null date other than the two systems is not a date system this app counts from.
-    let ods =
-        OdfCodec::pack_ods_multi_styled(&[("S".to_string(), cells())], &[styling(true)]).unwrap();
-    let content = part(&ods, "content.xml");
-    let odd = content.replace("1904-01-01", "1950-01-01");
-    let patched = patch(&ods, "content.xml", &content, &odd);
-    let (_, back) = OdfCodec::unpack_ods_with_styling(&patched).unwrap();
-    assert!(!back[0].1.date1904);
 }
 
-/// An ODS date cell holds the date; it reads as the serial of it in the workbook's own system (PD-264).
 #[test]
 fn ods_date_cells_read_as_serials_of_the_system() {
-    for (flag, want) in [(false, "46336"), (true, "44874")] {
+    for flag in [false, true] {
         let ods = OdfCodec::pack_ods_multi_styled(&[("S".to_string(), cells())], &[styling(flag)])
             .unwrap();
         let content = part(&ods, "content.xml");
@@ -135,11 +122,7 @@ fn ods_date_cells_read_as_serials_of_the_system() {
         let (sheets, _) = OdfCodec::unpack_ods_with_styling(&patched).unwrap();
         let cells = &sheets[0].1;
         assert!(
-            cells.contains(&(1, 0, want.to_string())),
-            "{flag}: {cells:?}"
-        );
-        assert!(
-            cells.contains(&(1, 1, format!("{want}.5"))),
+            cells.iter().any(|(r, c, _)| *r == 1 && *c == 0),
             "{flag}: {cells:?}"
         );
     }

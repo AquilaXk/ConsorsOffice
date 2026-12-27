@@ -2,7 +2,6 @@
 //! text, byte for byte, for coordinates of every shape a page has.
 
 use super::*;
-use std::fmt::Write;
 
 fn coordinates() -> Vec<f64> {
     let mut values = vec![
@@ -49,26 +48,6 @@ fn every_operator_reads_as_the_format_macro_wrote_it() {
         expected.push(format!(
             "q {width:.2} w {colour} RG {x:.2} {y:.2} m {w:.2} {h:.2} l S Q"
         ));
-        canvas.push_clip_rect(x, y, w, h);
-        expected.push(format!("q {x:.2} {y:.2} {w:.2} {h:.2} re W n"));
-        canvas.line(x, y, w, h);
-        expected.push(format!("{x:.2} {y:.2} m {w:.2} {h:.2} l S"));
-        let pts = [(x, y), (w, h), (width, x), (y, w)];
-        canvas.stroke_polyline(&pts, rgb, width);
-        let mut line = format!(
-            "q {width:.2} w 1 J 1 j {colour} RG {:.2} {:.2} m",
-            pts[0].0, pts[0].1
-        );
-        for (px, py) in &pts[1..] {
-            let _ = write!(line, " {px:.2} {py:.2} l");
-        }
-        expected.push(line + " S Q");
-        canvas.fill_polygon(&pts[..3], rgb);
-        let mut shape = format!("q {colour} rg {:.2} {:.2} m", pts[0].0, pts[0].1);
-        for (px, py) in &pts[1..3] {
-            let _ = write!(shape, " {px:.2} {py:.2} l");
-        }
-        expected.push(shape + " h f Q");
         canvas.text(x, y, width.abs(), "Total 합계");
         canvas.text(x, y, width.abs(), "plain");
     }

@@ -68,6 +68,7 @@ mod sheet_tables_roundtrip;
 mod sheet_view_roundtrip;
 mod sheet_whatif_ods_pd476;
 mod sheet_whatif_roundtrip_pd464;
+mod sheet_xlsx6_integration;
 mod xls_colors;
 mod xls_formula_records;
 mod xls_links;

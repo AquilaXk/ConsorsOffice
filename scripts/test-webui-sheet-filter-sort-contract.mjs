@@ -395,9 +395,8 @@ test("parity rows, policy decisions and third-party notices cross-reference exis
   const row = rows.find((line) => line.includes("ui/sheet-adv-filter.js"));
   assert.ok(row && row.includes("ui/sheet-store.js") && row.includes("PD-400"), "advanced filter row cites its modules and decision");
   assert.match(notices, /`crates\/consorsoffice-app\/ui\/sheet-adv-filter\.js` is cleanroom code/);
-  assert.match(notices, /`crates\/consorsoffice-sheet\/src\/filter`/);
   assert.equal(fs.existsSync(ROOT("crates/consorsoffice-app/ui/sheet-adv-filter.js")), true);
-  assert.equal(fs.existsSync(ROOT("crates/consorsoffice-sheet/src/filter")), true);
+  assert.equal(fs.existsSync(ROOT("crates/consorsoffice-formats/src/sheet_engine/filter.rs")), true);
   assert.match(policy, /^## PD-400[ :]/m);
   assert.match(policy, /^## PD-898[ :]/m);
 });

@@ -2,11 +2,11 @@
 
 use std::borrow::Cow;
 
+use consorsoffice_formats::sheet_engine::{enter_calc_options, CalcOptionsGuard};
 use consorsoffice_formats::{
     CalcMode, CalcOptions, ConsorsOfficeError, SheetStyling, StrictJsonBorrow, StrictJsonValue,
     DEFAULT_ITERATE_DELTA,
 };
-use consorsoffice_sheet::{enter_calc_options, CalcOptionsGuard};
 
 fn bad(msg: &str) -> ConsorsOfficeError {
     ConsorsOfficeError::InvalidArgument(format!("calcOptions 형식이 올바르지 않습니다: {msg}"))

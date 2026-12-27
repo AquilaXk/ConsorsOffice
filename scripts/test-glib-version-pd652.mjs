@@ -15,8 +15,6 @@ const read = (rel) => readText(path.join(REPO, rel));
 const WORKSPACE_PACKAGES = [
   "consorsoffice-desktop",
   "consorsoffice-formats",
-  "consorsoffice-sheet",
-  "consorsoffice-layout",
   "consorsoffice-app",
 ];
 

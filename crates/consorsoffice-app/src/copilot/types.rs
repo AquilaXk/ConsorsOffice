@@ -1,7 +1,7 @@
 //! 코파일럿 실행 요청 스키마·예산 상수·공급자 메타데이터 표 및 정규 JSON 이스케이프 유틸리티.
 
+use consorsoffice_formats::sheet_engine::{CellRange, PackedCellCoordinate};
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
-use consorsoffice_sheet::{CellRange, PackedCellCoordinate};
 use std::net::SocketAddr;
 
 use super::cancel::CancelHandle;

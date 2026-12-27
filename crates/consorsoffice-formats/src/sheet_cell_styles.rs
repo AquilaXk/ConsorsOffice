@@ -158,42 +158,6 @@ mod tests {
     }
 
     #[test]
-    fn the_style_id_packs_beside_the_colours_without_growing_the_key() {
-        use crate::sheet_styling::{CellBorders, StyleKey};
-        assert_eq!(
-            std::mem::size_of::<StyleKey>(),
-            2 * std::mem::size_of::<u64>() + std::mem::size_of::<CellBorders>()
-        );
-        let keys: Vec<StyleKey> = [0u16, 1, 999, 0x3FFF]
-            .into_iter()
-            .map(|id| {
-                let style = CellStyle {
-                    cell_style: id,
-                    fill: Some(0xFF_FFFF),
-                    font_color: Some(0x12_3456),
-                    ..CellStyle::default()
-                };
-                let key = style.key();
-                assert_eq!(key.cell_style(), id);
-                assert_eq!(
-                    (key.fill(), key.font_color()),
-                    (Some(0xFF_FFFF), Some(0x12_3456))
-                );
-                key
-            })
-            .collect();
-        assert!(
-            keys.windows(2).all(|w| w[0] != w[1]),
-            "each id is its own key"
-        );
-        assert!(
-            keys.windows(2)
-                .all(|w| w[0].font_part() == w[1].font_part()),
-            "the font part ignores the id"
-        );
-    }
-
-    #[test]
     fn the_list_has_a_limit() {
         let many: Vec<_> = (0..=MAX_CELL_STYLES)
             .map(|i| style(&format!("s{i}")))

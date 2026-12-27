@@ -2,11 +2,11 @@
 //! Each one is a deliberately plain version of an optimised path, kept so the A/B rounds in
 //! `benchmark.rs` have something to compare and cross-check.
 
-use consorsoffice_formats::{inflate_raw, ConsorsOfficeError};
-use consorsoffice_sheet::{
+use consorsoffice_formats::sheet_engine::{
     compile_formula_expr, BinaryOp, CellRange, EvaluatedCellValue, Expr, FormulaError,
     PackedCellCoordinate, SheetEngine,
 };
+use consorsoffice_formats::{inflate_raw, ConsorsOfficeError};
 use std::collections::{HashMap, HashSet};
 
 const CRC32_TABLE: [u32; 256] = {

@@ -23,16 +23,12 @@ const MANIFEST_FILES = [
   "crates/consorsoffice-app/Cargo.toml",
   "crates/consorsoffice-desktop/Cargo.toml",
   "crates/consorsoffice-formats/Cargo.toml",
-  "crates/consorsoffice-layout/Cargo.toml",
-  "crates/consorsoffice-sheet/Cargo.toml",
   "fuzz/Cargo.toml",
   "vendor/subsetter/Cargo.toml",
   "vendor/svg2pdf/Cargo.toml",
 ];
 const ROOT_MEMBER_MANIFESTS = [
   "crates/consorsoffice-formats/Cargo.toml",
-  "crates/consorsoffice-sheet/Cargo.toml",
-  "crates/consorsoffice-layout/Cargo.toml",
   "crates/consorsoffice-app/Cargo.toml",
   "crates/consorsoffice-desktop/Cargo.toml",
 ];
@@ -671,7 +667,7 @@ test("workspace members, local packages, patches and fuzz path packages match th
   });
 
   const expectedLocal = {
-    "Cargo.lock": ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "consorsoffice-layout", "consorsoffice-sheet", "subsetter", "svg2pdf"],
+    "Cargo.lock": ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "subsetter", "svg2pdf"],
     "apps/quicklook/rust/Cargo.lock": ["consorsoffice-formats", "consorsoffice-quicklook-ffi", "subsetter", "svg2pdf"],
     "fuzz/Cargo.lock": ["consorsoffice-formats", "consorsoffice-fuzz"],
   };

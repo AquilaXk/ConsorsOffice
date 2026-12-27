@@ -38,14 +38,14 @@ use crate::sheet_rules_json::{parse_rules, rules_json};
 use crate::sheet_session::{session_id, write_changed, Applied, EXPIRED, REFUSED};
 use crate::sheet_view_json::{outline_json, parse_outline};
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::{
-    CellBox, ConsorsOfficeError, RowOffsets, SheetGrid, SheetRules, SheetStyling, StrictJsonValue,
-    DELETE_COLUMNS, DELETE_ROWS, INSERT_COLUMNS, INSERT_ROWS, MAX_COLUMN_PX, MIN_COLUMN_PX,
-};
-use consorsoffice_sheet::{
+use consorsoffice_formats::sheet_engine::{
     shift_boxes, shift_filter, shift_outline, shift_row_heights, shift_rules, shift_runs,
     shift_tables, shift_widths, Axis, AxisEdit, AxisEditReport, EditKind, RecalcOutcome,
     RecalcSession,
+};
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, RowOffsets, SheetGrid, SheetRules, SheetStyling, StrictJsonValue,
+    DELETE_COLUMNS, DELETE_ROWS, INSERT_COLUMNS, INSERT_ROWS, MAX_COLUMN_PX, MIN_COLUMN_PX,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -241,7 +241,7 @@ fn moved_layout_json(
         let mut moved = shift_tables(&parsed, edit);
         for t in &mut moved {
             for formula in t.calculated_columns.iter_mut().flatten() {
-                if let Some(next) = consorsoffice_sheet::axis::rewrite_formula_refs(
+                if let Some(next) = consorsoffice_formats::sheet_engine::axis::rewrite_formula_refs(
                     formula, sheet, sheet, edit, false,
                 ) {
                     *formula = next;

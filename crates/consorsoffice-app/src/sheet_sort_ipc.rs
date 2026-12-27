@@ -6,7 +6,7 @@
 //! blank cell, a number, or a text) and the same number of rows in every key, plus
 //! `caseSensitive`. The answer is `{order: [i, ...]}`: the row that goes to position `n` is the
 //! one that was at `order[n]` (0-based, stable, blank keys last in both directions; the rules are
-//! in `consorsoffice_sheet::sort_keys`). Which rows may move (hidden and filtered rows stay) and how
+//! in `consorsoffice_formats::sheet_engine::sort_keys`). Which rows may move (hidden and filtered rows stay) and how
 //! the cells follow is the page's business.
 //!
 //! With `formulas: [[row, "=A2"], ...]` (`row` is the index of the row the formula sits in) the
@@ -15,8 +15,8 @@
 //! (the rule of PD-181: relative row references into the sorted rows follow, the rest stays).
 
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::{sort_order, sorted_formula, SortColumn, MAX_SORT_KEYS};
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
-use consorsoffice_sheet::{sort_order, sorted_formula, SortColumn, MAX_SORT_KEYS};
 use std::fmt::Write;
 
 /// Cells (rows times keys) one request may carry.

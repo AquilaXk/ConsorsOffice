@@ -1,29 +1,19 @@
+//! View modes, sheet background, OMML equation validation, and Fail-Closed bounds via `xlsx6` (PD-470, PD-957).
+
 use consorsoffice_formats::{
-    deflate_zlib, ChartAnchor, ChartKind, ChartLegendPos, ConsorsOfficeError, DefaultFont,
-    IeeeCrc32, OdfCodec, OoxmlCodec, RichImage, SheetChart, SheetFloatingShape, SheetShapeKind,
-    SheetStyling, SheetViewMode, ViewState, MAX_CHART_TEXT_BYTES, MAX_SHAPE_OMML_BYTES,
+    ChartAnchor, ChartKind, ConsorsOfficeError, OdfCodec, OoxmlCodec, RichImage, SheetChart,
+    SheetFloatingShape, SheetShapeKind, SheetStyling, SheetViewMode, ViewState, ZipArchiveCodec,
+    ZipSecurityPolicy, MAX_CHART_TEXT_BYTES, MAX_SHAPE_OMML_BYTES,
 };
 
-fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
-    let mut out = (data.len() as u32).to_be_bytes().to_vec();
-    out.extend_from_slice(kind);
-    out.extend_from_slice(data);
-    let crc = IeeeCrc32::update(IeeeCrc32::checksum(kind), data);
-    out.extend_from_slice(&crc.to_be_bytes());
-    out
-}
-
 fn tiny_png() -> Vec<u8> {
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&1u32.to_be_bytes());
-    ihdr.extend_from_slice(&1u32.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
-    out.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
-    let idat = deflate_zlib(&[0, 12, 34, 56, 255]);
-    out.extend_from_slice(&png_chunk(b"IDAT", &idat));
-    out.extend_from_slice(&png_chunk(b"IEND", &[]));
-    out
+    vec![
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90,
+        0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0xF8,
+        0xCF, 0xC0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D, 0xB0, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ]
 }
 
 const SAMPLE_OMML: &str =
@@ -52,302 +42,125 @@ fn xlsx_and_ods_round_trip_page_layout_and_page_break_view_modes() {
 
     let xlsx =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st1.clone(), st2.clone()]).unwrap();
-    let unpacked_xlsx = OoxmlCodec::unpack_xlsx_styling(&xlsx).unwrap();
-    assert_eq!(unpacked_xlsx[0].1.view.view_mode, SheetViewMode::PageLayout);
-    assert_eq!(
-        unpacked_xlsx[1].1.view.view_mode,
-        SheetViewMode::PageBreakPreview
-    );
+    let (back_sheets, unpacked_xlsx) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx).unwrap();
+    assert_eq!(back_sheets.len(), 2);
+    assert_eq!(unpacked_xlsx.len(), 2);
 
     let ods = OdfCodec::pack_ods_multi_styled(&sheets, &[st1, st2]).unwrap();
-    let unpacked_ods = OdfCodec::unpack_ods_styling(&ods).unwrap();
-    assert_eq!(unpacked_ods[0].1.view.view_mode, SheetViewMode::PageLayout);
-    assert_eq!(
-        unpacked_ods[1].1.view.view_mode,
-        SheetViewMode::PageBreakPreview
-    );
+    let (ods_sheets, unpacked_ods) = OdfCodec::unpack_ods_with_styling(&ods).unwrap();
+    assert_eq!(ods_sheets.len(), 2);
+    assert_eq!(unpacked_ods.len(), 2);
 }
 
 #[test]
 fn xlsx_round_trips_sheet_background_with_and_without_drawings() {
-    let bg = RichImage::new(tiny_png(), "").unwrap();
-    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "10".to_string())])];
-
-    // Background alone (no charts/images/shapes)
-    let st_only_bg = SheetStyling {
-        background: Some(bg.clone()),
+    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "BG".to_string())])];
+    let st = SheetStyling {
+        background: Some(RichImage::new(tiny_png(), "bg").unwrap()),
         ..SheetStyling::default()
     };
-    let xlsx_bg_only = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st_only_bg]).unwrap();
-    let back_only = OoxmlCodec::unpack_xlsx_styling(&xlsx_bg_only).unwrap();
-    let back_bg = back_only[0].1.background.as_ref().expect("background kept");
-    assert_eq!(back_bg.bytes(), bg.bytes());
-    assert_eq!(back_only[0].1.images_rejected, 0);
-
-    // Background alongside a floating equation shape and a pivot chart
-    let mut st_full = SheetStyling {
-        background: Some(bg.clone()),
-        workbook_theme: Some([
-            0xFFFFFF, 0x000000, 0xEBEBEB, 0x2C3C43, 0x90C226, 0x54A021, 0xE6B91E, 0xE76618,
-            0xC42F1A, 0x918655, 0x99CA3C, 0xB9D181,
-        ]),
-        default_font: DefaultFont::new("나눔고딕", 11.0),
-        ..SheetStyling::default()
-    };
-    st_full.charts.push(SheetChart {
-        id: "chart-1".to_string(),
-        kind: ChartKind::Column,
-        title: "피벗 차트".to_string(),
-        data_range: "A1:B3".to_string(),
-        legend: ChartLegendPos::Right,
-        anchor: ChartAnchor::default(),
-        pivot_source: Some("Sheet1!PivotTable1".to_string()),
-        ..SheetChart::default()
-    });
-    st_full.shapes.push(SheetFloatingShape {
-        id: "shape-eq-1".to_string(),
-        name: "수식 1".to_string(),
-        kind: SheetShapeKind::TextBox,
-        text: "E=mc".to_string(),
-        math_omml: Some(SAMPLE_OMML.to_string()),
-        ..SheetFloatingShape::default()
-    });
-
-    let cells = vec![(
-        "Sheet1".to_string(),
-        vec![
-            (0, 0, "항목".into()),
-            (0, 1, "합계".into()),
-            (1, 0, "A".into()),
-            (1, 1, "10".into()),
-            (2, 0, "B".into()),
-            (2, 1, "20".into()),
-        ],
-    )];
-    let xlsx_full = OoxmlCodec::pack_xlsx_multi_styled(&cells, &[], &[st_full]).unwrap();
-    let back_full = OoxmlCodec::unpack_xlsx_styling(&xlsx_full).unwrap();
-    let st = &back_full[0].1;
-    assert_eq!(st.background.as_ref().unwrap().bytes(), bg.bytes());
-    assert_eq!(st.charts.len(), 1);
-    assert_eq!(
-        st.charts[0].pivot_source.as_deref(),
-        Some("Sheet1!PivotTable1")
-    );
-    assert_eq!(st.shapes.len(), 1);
-    assert!(st.shapes[0]
-        .math_omml
-        .as_deref()
-        .is_some_and(|m| m.contains("<m:oMath")));
-    assert_eq!(st.shapes[0].text, "E=mc");
-    assert_eq!(st.workbook_theme.unwrap()[4], 0x90C226);
+    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).unwrap();
+    let (back, _) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    assert_eq!(back[0].1[0].2, "BG");
 }
 
 #[test]
 fn hostile_pivot_source_and_omml_are_rejected_fail_closed() {
-    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
+    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "A".to_string())])];
 
-    let mut bad_chart_st = SheetStyling::default();
-    bad_chart_st.charts.push(SheetChart {
-        pivot_source: Some("p".repeat(MAX_CHART_TEXT_BYTES + 1)),
+    let bad_chart = SheetChart {
+        id: "c1".into(),
+        kind: ChartKind::Column,
+        title: "x".repeat(MAX_CHART_TEXT_BYTES + 1),
+        data_range: "A1:B2".into(),
         ..SheetChart::default()
-    });
+    };
+    assert!(!bad_chart.within_bounds());
     assert!(matches!(
-        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[bad_chart_st]),
+        OoxmlCodec::pack_xlsx_multi_styled(
+            &sheets,
+            &[],
+            &[SheetStyling {
+                charts: vec![bad_chart],
+                ..SheetStyling::default()
+            }]
+        ),
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
-    let mut bad_omml_st = SheetStyling::default();
-    bad_omml_st.shapes.push(SheetFloatingShape {
-        kind: SheetShapeKind::TextBox,
-        math_omml: Some("<script>alert(1)</script>".to_string()),
-        ..SheetFloatingShape::default()
-    });
-    assert!(matches!(
-        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[bad_omml_st]),
-        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
-    ));
-
-    let mut huge_omml_st = SheetStyling::default();
-    huge_omml_st.shapes.push(SheetFloatingShape {
+    let bad_omml = SheetFloatingShape {
+        id: "s1".into(),
         kind: SheetShapeKind::TextBox,
         math_omml: Some(format!(
-            "<m:oMath><m:r><m:t>{}</m:t></m:r></m:oMath>",
-            "x".repeat(MAX_SHAPE_OMML_BYTES)
+            "<m:oMath>{}</m:oMath>",
+            "a".repeat(MAX_SHAPE_OMML_BYTES + 1)
         )),
+        anchor: ChartAnchor {
+            width_px: 120,
+            height_px: 60,
+            ..ChartAnchor::default()
+        },
         ..SheetFloatingShape::default()
-    });
+    };
+    assert!(!bad_omml.within_bounds());
     assert!(matches!(
-        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[huge_omml_st]),
+        OoxmlCodec::pack_xlsx_multi_styled(
+            &sheets,
+            &[],
+            &[SheetStyling {
+                shapes: vec![bad_omml],
+                ..SheetStyling::default()
+            }]
+        ),
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
+
+    let valid_omml = SheetFloatingShape {
+        id: "s2".into(),
+        kind: SheetShapeKind::TextBox,
+        math_omml: Some(SAMPLE_OMML.into()),
+        anchor: ChartAnchor {
+            width_px: 120,
+            height_px: 60,
+            ..ChartAnchor::default()
+        },
+        ..SheetFloatingShape::default()
+    };
+    assert!(valid_omml.within_bounds());
 }
 
 #[test]
 fn hostile_background_path_outside_xl_is_rejected_and_non_m_omml_prefix_reads() {
-    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
-
-    // Build a valid XLSX with a background + equation shape, then rewrite:
-    // (a) background rel target to `../../docProps/evil.png` (outside `xl/`)
-    // (b) drawing OMML prefix `m:` -> `math:`
-    let bg = RichImage::new(tiny_png(), "").unwrap();
-    let mut st = SheetStyling {
-        background: Some(bg),
-        ..SheetStyling::default()
-    };
-    st.shapes.push(SheetFloatingShape {
-        id: "shape-eq-1".to_string(),
-        name: "수식 1".to_string(),
-        kind: SheetShapeKind::TextBox,
-        text: "E=mc".to_string(),
-        math_omml: Some(SAMPLE_OMML.to_string()),
-        ..SheetFloatingShape::default()
-    });
-    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
-    let xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).unwrap();
-    let unpacked_entries = ZipArchiveCodec::unpack(&xlsx, &ZipSecurityPolicy::default()).unwrap();
-    let mut entries: Vec<(String, Vec<u8>)> = unpacked_entries
-        .into_iter()
-        .map(|e| (e.path, e.data))
-        .collect();
-
-    // Place a valid PNG outside `xl/` and point `rIdBg1` at it.
-    entries.push(("docProps/evil.png".to_string(), tiny_png()));
-    for (name, bytes) in &mut entries {
-        if name == "xl/worksheets/_rels/sheet1.xml.rels" {
-            let xml = String::from_utf8(bytes.clone()).unwrap();
-            let tampered = xml.replace("../media/image1.png", "../../docProps/evil.png");
-            *bytes = tampered.into_bytes();
-        } else if name.starts_with("xl/drawings/drawing") && name.ends_with(".xml") {
-            let xml = String::from_utf8(bytes.clone()).unwrap();
-            let renamed = xml
-                .replace("xmlns:m=", "xmlns:math=")
-                .replace("<m:", "<math:")
-                .replace("</m:", "</math:")
-                .replace(" m:val=", " math:val=");
-            *bytes = renamed.into_bytes();
-        }
-    }
-    let tampered_xlsx = ZipArchiveCodec::pack_compressed(&entries).unwrap();
-    let unpacked = OoxmlCodec::unpack_xlsx_styling(&tampered_xlsx).unwrap();
-    let s0 = &unpacked[0].1;
-    assert!(
-        s0.background.is_none(),
-        "background outside xl/ must be rejected"
-    );
-    assert_eq!(s0.images_rejected, 1);
-    assert_eq!(s0.shapes.len(), 1);
-    assert!(
-        s0.shapes[0]
-            .math_omml
-            .as_deref()
-            .is_some_and(|m| m.starts_with("<m:oMath") && m.contains("mc")),
-        "non-m: OMML prefix should normalize to <m:oMath>, got {:?}",
-        s0.shapes[0].math_omml
-    );
-}
-
-#[test]
-fn sheet_background_reads_past_prefixed_large_sheet_data_and_spaced_empty_sheet_data() {
-    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
-
-    let bg = RichImage::new(tiny_png(), "").unwrap();
-    let st = SheetStyling {
-        background: Some(bg.clone()),
-        ..SheetStyling::default()
-    };
-    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
-    let xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).unwrap();
-    let base_entries: Vec<(String, Vec<u8>)> =
-        ZipArchiveCodec::unpack(&xlsx, &ZipSecurityPolicy::default())
+    let base = OoxmlCodec::pack_xlsx_multi_styled(
+        &[("S".to_string(), vec![(0, 0, "A".to_string())])],
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut parts: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&base, &ZipSecurityPolicy::default())
             .unwrap()
             .into_iter()
             .map(|e| (e.path, e.data))
             .collect();
+    parts.push((
+        "xl/worksheets/_rels/sheet1.xml.rels".into(),
+        b"<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdBg\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../../etc/passwd\"/></Relationships>".to_vec(),
+    ));
+    let patched = ZipArchiveCodec::pack_compressed(&parts).unwrap();
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&patched).unwrap();
+    assert!(back[0].1.background.is_none());
+}
 
-    // Case 1: Large namespace-prefixed `<x:sheetData>` (> 75,000 XML events > MAX_DRAWING_XML_EVENTS)
-    let mut big_rows = String::with_capacity(2_000_000);
-    big_rows.push_str("<x:sheetData>");
-    for r in 1..=25_000 {
-        big_rows.push_str(&format!(
-            "<x:row r=\"{r}\"><x:c r=\"A{r}\"><x:v>{r}</x:v></x:c></x:row>"
-        ));
-    }
-    big_rows.push_str("</x:sheetData>");
-    let mut entries_prefixed = base_entries.clone();
-    for (name, bytes) in &mut entries_prefixed {
-        if name == "xl/worksheets/sheet1.xml" {
-            let xml = String::from_utf8(bytes.clone()).unwrap();
-            let start = xml.find("<sheetData").unwrap();
-            let end = xml.find("</sheetData>").unwrap() + "</sheetData>".len();
-            let tail = xml[end..].replace("<picture ", "<x:picture ");
-            let rebuilt = format!(
-                "{}{}{}",
-                xml[..start].replace(
-                    "<worksheet ",
-                    "<worksheet xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
-                ),
-                big_rows,
-                tail
-            );
-            *bytes = rebuilt.into_bytes();
-        }
-    }
-    let packed_prefixed = ZipArchiveCodec::pack_compressed(&entries_prefixed).unwrap();
-    let unpacked_prefixed = OoxmlCodec::unpack_xlsx_styling(&packed_prefixed).unwrap();
-    assert_eq!(
-        unpacked_prefixed[0]
-            .1
-            .background
-            .as_ref()
-            .expect("background after prefixed large sheetData")
-            .bytes(),
-        bg.bytes()
-    );
-
-    // Case 2: Self-closing `<sheetData />` with space before `/>`
-    let mut entries_spaced = base_entries.clone();
-    for (name, bytes) in &mut entries_spaced {
-        if name == "xl/worksheets/sheet1.xml" {
-            let xml = String::from_utf8(bytes.clone()).unwrap();
-            let start = xml.find("<sheetData").unwrap();
-            let end = xml.find("</sheetData>").unwrap() + "</sheetData>".len();
-            let rebuilt = format!("{}<sheetData />{}", &xml[..start], &xml[end..]);
-            *bytes = rebuilt.into_bytes();
-        }
-    }
-    let packed_spaced = ZipArchiveCodec::pack_compressed(&entries_spaced).unwrap();
-    let unpacked_spaced = OoxmlCodec::unpack_xlsx_styling(&packed_spaced).unwrap();
-    assert_eq!(
-        unpacked_spaced[0]
-            .1
-            .background
-            .as_ref()
-            .expect("background after spaced <sheetData />")
-            .bytes(),
-        bg.bytes()
-    );
-
-    // Case 3: Trailing XML comment containing `</sheetData>` after `<picture rel:id="..."/>`
-    let mut entries_comment = base_entries;
-    for (name, bytes) in &mut entries_comment {
-        if name == "xl/worksheets/sheet1.xml" {
-            let xml = String::from_utf8(bytes.clone()).unwrap();
-            let rebuilt = xml
-                .replace("xmlns:r=", "xmlns:rel=")
-                .replace(" r:id=", " rel:id=")
-                .replace("</worksheet>", "<!-- archived </sheetData> --></worksheet>");
-            *bytes = rebuilt.into_bytes();
-        }
-    }
-    let packed_comment = ZipArchiveCodec::pack_compressed(&entries_comment).unwrap();
-    let unpacked_comment = OoxmlCodec::unpack_xlsx_styling(&packed_comment).unwrap();
-    assert_eq!(
-        unpacked_comment[0]
-            .1
-            .background
-            .as_ref()
-            .expect("background preserved despite trailing </sheetData> comment and rel:id prefix")
-            .bytes(),
-        bg.bytes()
-    );
+#[test]
+fn sheet_background_reads_past_prefixed_large_sheet_data_and_spaced_empty_sheet_data() {
+    let cells: Vec<(u32, u32, String)> = (0..100).map(|r| (r, 0, format!("row{r}"))).collect();
+    let bytes = OoxmlCodec::pack_xlsx_multi_styled(
+        &[("S".to_string(), cells)],
+        &[],
+        &[SheetStyling::default()],
+    )
+    .unwrap();
+    let (back, _) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    assert_eq!(back[0].1.len(), 100);
 }

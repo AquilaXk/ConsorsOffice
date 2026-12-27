@@ -373,11 +373,11 @@ pub(crate) fn workbook_protect_json(p: &WorkbookProtection) -> String {
 /// runs move with the cells.
 pub(crate) fn moved_protect_json(
     value: &StrictJsonValue,
-    edit: &consorsoffice_sheet::AxisEdit,
+    edit: &consorsoffice_formats::sheet_engine::AxisEdit,
 ) -> Result<String, ConsorsOfficeError> {
     let mut protection = parse_protection(value)?;
     for range in &mut protection.ranges {
-        range.areas = consorsoffice_sheet::shift_boxes(&range.areas, edit, false);
+        range.areas = consorsoffice_formats::sheet_engine::shift_boxes(&range.areas, edit, false);
     }
     protection.ranges.retain(|r| !r.areas.is_empty());
     Ok(protect_json(&protection))
@@ -386,18 +386,18 @@ pub(crate) fn moved_protect_json(
 /// The runs of `v` (1-based) moved for `edit` when it is on the runs' axis.
 pub(crate) fn moved_runs_json(
     v: &StrictJsonValue,
-    edit: &consorsoffice_sheet::AxisEdit,
-    axis: consorsoffice_sheet::Axis,
+    edit: &consorsoffice_formats::sheet_engine::AxisEdit,
+    axis: consorsoffice_formats::sheet_engine::Axis,
     what: &str,
 ) -> Result<String, ConsorsOfficeError> {
-    let last = if axis == consorsoffice_sheet::Axis::Row {
+    let last = if axis == consorsoffice_formats::sheet_engine::Axis::Row {
         ROWS - 1
     } else {
         COLS - 1
     };
     let mut runs = parse_runs(v, last, what)?;
     if edit.axis == axis {
-        runs = consorsoffice_sheet::shift_runs(&runs, edit);
+        runs = consorsoffice_formats::sheet_engine::shift_runs(&runs, edit);
     }
     normalize_runs(&mut runs);
     Ok(runs_json(&runs))
@@ -408,7 +408,7 @@ pub(crate) fn moved_runs_json(
 /// 1-based. Over a limit is refused.
 pub(crate) fn parse_sheet_lock(
     v: &StrictJsonValue,
-) -> Result<consorsoffice_sheet::SheetLock, ConsorsOfficeError> {
+) -> Result<consorsoffice_formats::sheet_engine::SheetLock, ConsorsOfficeError> {
     const MAX_CELL_RUNS: usize = 1_000_000;
     let bad =
         || ConsorsOfficeError::InvalidArgument("JSON 'lock' 필드가 올바르지 않습니다.".to_string());
@@ -447,7 +447,7 @@ pub(crate) fn parse_sheet_lock(
             None => Ok(Vec::new()),
         }
     };
-    Ok(consorsoffice_sheet::SheetLock {
+    Ok(consorsoffice_formats::sheet_engine::SheetLock {
         unlocked_cells: cells("unlocked")?,
         locked_cells: cells("locked")?,
         unlocked_rows: runs("rows", 1_048_575)?,

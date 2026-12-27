@@ -5,11 +5,11 @@
 //! save where the format would have to hold the values (CSV, PDF, XLS values, documents).
 
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::ConsorsOfficeError;
-use consorsoffice_sheet::{
+use consorsoffice_formats::sheet_engine::{
     EvaluatedCellValue, SpillArea, WorkbookBatchEvaluation, WorkbookEngine, WorkbookEvalTarget,
     MAX_EVAL_TIME,
 };
+use consorsoffice_formats::ConsorsOfficeError;
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -64,7 +64,7 @@ impl Drop for LimitGuard {
 pub(crate) fn evaluate(
     wb: &WorkbookEngine,
     requests: &[(&str, &str)],
-    anchor: Option<consorsoffice_sheet::PackedCellCoordinate>,
+    anchor: Option<consorsoffice_formats::sheet_engine::PackedCellCoordinate>,
 ) -> WorkbookBatchEvaluation {
     let targets: Vec<WorkbookEvalTarget<'_>> = requests
         .iter()

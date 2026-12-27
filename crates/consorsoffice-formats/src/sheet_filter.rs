@@ -392,7 +392,7 @@ impl SheetFilter {
     }
 
     pub fn hides(&self, row: u32) -> bool {
-        crate::sheet_styling::xlsx_layout::run_contains(&self.hidden, row)
+        crate::sheet_styling::sheet_layout_runs::run_contains(&self.hidden, row)
     }
 }
 
@@ -438,18 +438,4 @@ fn criteria_within_bounds(c: &FilterCriteria, text_ok: impl Fn(&CustomCondition)
         FilterCriteria::Average { .. } | FilterCriteria::DynamicDate(_) => true,
         FilterCriteria::Color { color, .. } => color.is_none_or(|c| c <= 0xFF_FFFF),
     }
-}
-
-pub(crate) fn color_criteria(
-    columns: &[FilterColumn],
-) -> impl Iterator<Item = (bool, Option<u32>)> + '_ {
-    columns.iter().filter_map(|c| match c.criteria {
-        FilterCriteria::Color { font, color } => Some((font, color)),
-        _ => None,
-    })
-}
-
-#[inline]
-pub(crate) fn plain_number(text: &str) -> bool {
-    text.trim().parse::<f64>().is_ok_and(f64::is_finite)
 }

@@ -201,3 +201,95 @@ mod tests {
         assert_eq!(fold_name("Über"), fold_name("üBER"));
     }
 }
+
+/// Most UTF-16 units a worksheet tab name may have (ECMA-376 / BIFF8).
+pub const MAX_SHEET_NAME_UNITS: usize = 31;
+const FORBIDDEN_SHEET_NAME_CHARS: [char; 7] = [':', '\\', '/', '?', '*', '[', ']'];
+const RESERVED_SHEET_NAME: &str = "history";
+
+fn truncate_utf16_units(text: &str, max_units: usize) -> String {
+    let mut units = 0;
+    text.chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= max_units
+        })
+        .collect()
+}
+
+fn fit_sheet_name(text: &str, max_units: usize) -> String {
+    truncate_utf16_units(text, max_units)
+        .trim_end_matches('\'')
+        .to_string()
+}
+
+/// Sanitizes tab names to satisfy ECMA-376 / BIFF8 worksheet naming constraints.
+pub(crate) fn sanitize_sheet_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    let mut used = std::collections::HashSet::with_capacity(names.len() + 1);
+    used.insert(RESERVED_SHEET_NAME.to_string());
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let replaced: String = name
+                .as_ref()
+                .chars()
+                .map(|c| {
+                    if FORBIDDEN_SHEET_NAME_CHARS.contains(&c) {
+                        '_'
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let trimmed = replaced.trim_matches('\'');
+            let base = if trimmed.trim().is_empty() {
+                format!("Sheet{}", i + 1)
+            } else {
+                trimmed.to_string()
+            };
+            let mut candidate = fit_sheet_name(&base, MAX_SHEET_NAME_UNITS);
+            let mut n = 1u32;
+            while !used.insert(candidate.to_lowercase()) {
+                n += 1;
+                let suffix = format!("_{n}");
+                candidate = fit_sheet_name(&base, MAX_SHEET_NAME_UNITS - suffix.len()) + &suffix;
+            }
+            candidate
+        })
+        .collect()
+}
+
+/// Why a name cannot be a worksheet's tab name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetNameProblem {
+    Empty,
+    TooLong,
+    /// One of `: \ / ? * [ ]` or a control character.
+    ForbiddenChar(char),
+    /// Starts or ends with an apostrophe.
+    EdgeApostrophe,
+    /// Reserved workbook history sheet name (`History`).
+    Reserved,
+}
+
+/// Returns the first worksheet tab naming rule violated by `name`, if any.
+pub fn sheet_name_problem(name: &str) -> Option<SheetNameProblem> {
+    if name.trim().is_empty() {
+        return Some(SheetNameProblem::Empty);
+    }
+    if name.encode_utf16().count() > MAX_SHEET_NAME_UNITS {
+        return Some(SheetNameProblem::TooLong);
+    }
+    if let Some(c) = name
+        .chars()
+        .find(|c| FORBIDDEN_SHEET_NAME_CHARS.contains(c) || c.is_control())
+    {
+        return Some(SheetNameProblem::ForbiddenChar(c));
+    }
+    if name.starts_with('\'') || name.ends_with('\'') {
+        return Some(SheetNameProblem::EdgeApostrophe);
+    }
+    name.eq_ignore_ascii_case(RESERVED_SHEET_NAME)
+        .then_some(SheetNameProblem::Reserved)
+}

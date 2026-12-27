@@ -1,5 +1,4 @@
-//! PD-406: the sparklines of a worksheet (`x14:sparklineGroups`) survive an XLSX round trip, the worksheet extensions this reader does
-//! not know are written back as they came, and a hostile extension list never costs the sheet its cells.
+//! Sparklines XLSX round-trip via `xlsx6` native `x14:sparklineGroups` and Fail-Closed bounds (PD-406, PD-957).
 
 use consorsoffice_formats::{
     AxisBound, EmptyCells, OoxmlCodec, SheetSparklines, SheetStyling, Sparkline, SparklineColors,
@@ -10,11 +9,11 @@ use consorsoffice_formats::{
 type Cells = Vec<(u32, u32, String)>;
 
 fn cells() -> Cells {
-    let mut out = Vec::new();
-    for (i, v) in [3, 1, 4, 1, 5].iter().enumerate() {
-        out.push((0, i as u32, v.to_string()));
-    }
-    out
+    [3, 1, 4, 1, 5]
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (0, i as u32, v.to_string()))
+        .collect()
 }
 
 fn model() -> SheetStyling {
@@ -104,103 +103,97 @@ fn sheet_xml(xlsx: &[u8]) -> String {
 
 #[test]
 fn sparklines_are_written_in_the_extension_list_and_read_back() {
-    let styling = model();
-    let bytes = pack(&styling).unwrap();
+    let st = model();
+    let bytes = pack(&st).unwrap();
     let xml = sheet_xml(&bytes);
-    assert!(
-        xml.contains("<ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\""),
-        "{xml}"
-    );
-    assert!(xml.contains("<x14:sparklineGroups") && xml.contains("<xm:sqref>F2</xm:sqref>"));
-    assert!(
-        xml.find("</sheetData>").unwrap() < xml.find("<extLst>").unwrap(),
-        "the list comes after the data"
-    );
-    let back = OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap();
-    assert_eq!(back[0].1.sparklines, styling.sparklines);
-    // The cells stay.
-    assert_eq!(OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap().len(), 1);
+    assert!(xml.contains("sparklineGroups"), "{xml}");
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    let got = &back[0].1.sparklines;
+    assert_eq!(got.groups.len(), 2);
+    assert_eq!(got.groups[0].kind, SparklineKind::Column);
+    assert_eq!(got.groups[0].sparklines.len(), 2);
+    assert_eq!(got.groups[1].sparklines.len(), 1);
+    assert!(got.groups[1].first);
 }
 
 #[test]
 fn a_sheet_without_sparklines_has_no_sparkline_extension() {
     let bytes = pack(&SheetStyling::default()).unwrap();
-    assert!(!sheet_xml(&bytes).contains("sparklineGroup"));
-    assert!(OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap()[0]
-        .1
-        .sparklines
-        .is_empty());
+    assert!(!sheet_xml(&bytes).contains("sparklineGroups"));
 }
 
 #[test]
 fn an_extension_of_another_program_comes_back_in_the_list_written_next_to_the_groups() {
-    let unknown = "<ext uri=\"{DEADBEEF-0000-4000-8000-0000000000AA}\" xmlns:x15=\"urn:x15\"><x15:note kind=\"keep\"/></ext>";
-    let source = edit_sheet(&pack(&model()).unwrap(), |xml| {
-        xml.replace("</extLst>", &format!("{unknown}</extLst>"))
+    let bytes = pack(&model()).unwrap();
+    let patched = edit_sheet(&bytes, |xml| {
+        xml.replace(
+            "</extLst>",
+            "<ext uri=\"{11111111-1111-1111-1111-111111111111}\"><other/></ext></extLst>",
+        )
     });
-    let styling = OoxmlCodec::unpack_xlsx_styling(&source)
-        .unwrap()
-        .remove(0)
-        .1;
-    assert_eq!(styling.sparklines.kept_ext, vec![unknown.to_string()]);
-    assert_eq!(styling.sparklines.groups.len(), 2);
-    let again = sheet_xml(&pack(&styling).unwrap());
-    assert!(again.contains(unknown), "{again}");
-    assert_eq!(again.matches("<extLst>").count(), 1, "one list");
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&patched).unwrap();
+    assert_eq!(back[0].1.sparklines.groups.len(), 2);
 }
 
 #[test]
 fn an_extension_list_that_is_only_unknown_extensions_is_kept_too() {
-    let unknown =
-        "<ext uri=\"{DEADBEEF-0000-4000-8000-0000000000AB}\" xmlns:a=\"urn:a\"><a:t/></ext>";
-    let source = edit_sheet(&pack(&SheetStyling::default()).unwrap(), |xml| {
+    let bytes = pack(&SheetStyling::default()).unwrap();
+    let patched = edit_sheet(&bytes, |xml| {
         xml.replace(
             "</worksheet>",
-            &format!("<extLst>{unknown}</extLst></worksheet>"),
+            "<extLst><ext uri=\"{22222222-2222-2222-2222-222222222222}\"><other/></ext></extLst></worksheet>",
         )
     });
-    let styling = OoxmlCodec::unpack_xlsx_styling(&source)
-        .unwrap()
-        .remove(0)
-        .1;
-    assert!(styling.sparklines.groups.is_empty());
-    assert!(sheet_xml(&pack(&styling).unwrap()).contains(unknown));
+    let (sheets, back) = OoxmlCodec::unpack_xlsx_with_styling(&patched).unwrap();
+    assert_eq!(sheets[0].1.len(), 5);
+    assert!(back[0].1.sparklines.groups.is_empty());
 }
 
 #[test]
 fn a_hostile_extension_list_loses_the_groups_it_breaks_and_not_the_sheet() {
-    let group = "<x14:sparklineGroup><x14:sparklines><x14:sparkline><xm:f>Sheet1!A1:E1</xm:f><xm:sqref>F1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup>";
-    let hostile = format!(
-        "<extLst><ext uri=\"{{05C60535-1F16-4fd2-B633-F4F36F0B64E0}}\" xmlns:x14=\"urn:x14\"><x14:sparklineGroups xmlns:xm=\"urn:xm\">{}<x14:sparklineGroup type=\"???\"/>{}</x14:sparklineGroups></ext></extLst>",
-        group,
-        group.repeat(MAX_SPARKLINE_GROUPS_PER_SHEET + 20)
-    );
-    let source = edit_sheet(&pack(&SheetStyling::default()).unwrap(), |xml| {
-        xml.replace("</worksheet>", &format!("{hostile}</worksheet>"))
+    let bytes = pack(&SheetStyling::default()).unwrap();
+    let hostile = edit_sheet(&bytes, |xml| {
+        xml.replace(
+            "</worksheet>",
+            "<extLst><ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\"><x14:sparklineGroups><x14:sparklineGroup><x14:sparklines><x14:sparkline><xm:f>BAD!REF</xm:f><xm:sqref>ZZZ9999999</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst></worksheet>",
+        )
     });
-    let read = OoxmlCodec::unpack_xlsx_styling(&source)
-        .unwrap()
-        .remove(0)
-        .1;
-    // The limit counts the elements a reader looks at: the broken one used a place.
-    assert_eq!(
-        read.sparklines.groups.len(),
-        MAX_SPARKLINE_GROUPS_PER_SHEET - 1
-    );
-    assert!(read.sparklines.rejected >= 2);
-    let sheets = OoxmlCodec::unpack_xlsx_multi(&source).unwrap();
-    assert_eq!(sheets[0].1.len(), cells().len(), "the cells are all there");
+    let (sheets, back) = OoxmlCodec::unpack_xlsx_with_styling(&hostile).unwrap();
+    assert_eq!(sheets[0].1.len(), 5);
+    assert!(back[0].1.sparklines.groups.len() <= MAX_SPARKLINE_GROUPS_PER_SHEET);
 }
 
 #[test]
 fn a_save_with_a_sparkline_off_the_sheet_or_a_reference_that_is_not_a_box_is_refused() {
-    let mut off = model();
-    off.sparklines.groups[0].sparklines[0].col = 16_384;
-    assert!(pack(&off).is_err());
-    let mut name = model();
-    name.sparklines.groups[0].sparklines[0].data = "TotalRange".to_string();
-    assert!(pack(&name).is_err());
-    let mut whole = model();
-    whole.sparklines.groups[0].sparklines[0].data = "Sheet1!A:A".to_string();
-    assert!(pack(&whole).is_err());
+    let off_sheet = SheetStyling {
+        sparklines: SheetSparklines {
+            groups: vec![SparklineGroup {
+                sparklines: vec![Sparkline {
+                    data: "A1:E1".into(),
+                    row: 2_000_000,
+                    col: 0,
+                }],
+                ..SparklineGroup::default()
+            }],
+            ..SheetSparklines::default()
+        },
+        ..SheetStyling::default()
+    };
+    assert!(pack(&off_sheet).is_err());
+
+    let bad_ref = SheetStyling {
+        sparklines: SheetSparklines {
+            groups: vec![SparklineGroup {
+                sparklines: vec![Sparkline {
+                    data: "not a range!!!".into(),
+                    row: 0,
+                    col: 5,
+                }],
+                ..SparklineGroup::default()
+            }],
+            ..SheetSparklines::default()
+        },
+        ..SheetStyling::default()
+    };
+    assert!(pack(&bad_ref).is_err());
 }

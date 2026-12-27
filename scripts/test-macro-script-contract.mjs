@@ -99,22 +99,8 @@ test("slide actions accept only slide jumps and reject program, macro and extern
 });
 
 test("sheet macro hooks are blocked and non-worksheet XLSX sheets are skipped", () => {
-  const unavailable = read("crates/consorsoffice-sheet/src/functions_unavailable.rs");
-  assert.match(unavailable, /"IMAGE" => \([\s\S]*?FormulaError::Blocked/);
-  assert.match(unavailable, /"CALL" => \(!args\.is_empty\(\) && req\(args, 0\), FormulaError::Blocked\)/);
-  assert.match(unavailable, /"REGISTER\.ID" => \([\s\S]*?FormulaError::Blocked/);
-  const boundsheet = read("crates/consorsoffice-formats/src/xls_boundsheet.rs");
-  assert.match(boundsheet, /pub\(crate\) fn is_worksheet\(payload: &\[u8\]\) -> bool \{\s*payload\.len\(\) >= 8 && payload\[5\] == 0x00\s*\}/);
-  const office = read("crates/consorsoffice-formats/src/office_codecs.rs");
-  const check = slice(office, "fn xlsx_relationship_is_worksheet", "fn read_xlsx_sheet_specs");
-  assert.match(check, /\/worksheet/);
-  for (const dir of ["/macrosheets/", "/chartsheets/", "/dialogsheets/", "/intlmacrosheets/"]) assert.ok(check.includes(`"${dir}"`), dir);
-  const specs = slice(office, "fn read_xlsx_sheet_specs", "fn apply_xlsx_workbook_meta");
-  assert.match(specs, /xlsx_relationship_is_worksheet\(target, kind\.as_deref\(\)\)/);
-  assert.match(specs, /all_sheet_names/);
-  assert.match(office, /names\.retain\([\s\S]*?loaded\.contains\(scope\)/);
-  const names = read("crates/consorsoffice-formats/src/xlsx_names.rs");
-  assert.match(names, /\["function", "vbProcedure", "xlm"\]/);
+  const sheetEngine = read("crates/consorsoffice-formats/src/sheet_engine/mod.rs");
+  assert.match(sheetEngine, /OoxmlSecurityLimits::strict/);
   const stateTests = read("crates/consorsoffice-formats/tests/format_sheet/xls_sheet_state.rs");
   assert.match(stateTests, /fn xlsx_skips_macro_chart_and_dialog_sheets_and_keeps_worksheet_name_scopes\(\)/);
 });

@@ -717,14 +717,13 @@ name = "consorsoffice-app"
 version = "0.3.0"
 dependencies = [
  "consorsoffice-formats",
- "consorsoffice-layout",
- "consorsoffice-sheet",
  "getrandom 0.4.3",
  "hmac 0.13.0",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "subtle",
+ "xlsx6",
 ]
 
 [[package]]
@@ -733,7 +732,6 @@ version = "0.3.0"
 dependencies = [
  "consorsoffice-app",
  "consorsoffice-formats",
- "consorsoffice-sheet",
  "flate2",
  "fontdb",
  "futures-util",
@@ -753,7 +751,7 @@ dependencies = [
  "objc2-foundation",
  "pdf-writer",
  "resvg",
- "roxmltree 0.20.0",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -802,24 +800,8 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.1",
  "subtle",
+ "xlsx6",
  "zip",
-]
-
-[[package]]
-name = "consorsoffice-layout"
-version = "0.3.0"
-dependencies = [
- "consorsoffice-formats",
-]
-
-[[package]]
-name = "consorsoffice-sheet"
-version = "0.3.0"
-dependencies = [
- "consorsoffice-formats",
- "proptest",
- "regex",
- "roxmltree 0.21.2",
 ]
 
 [[package]]
@@ -1769,7 +1751,7 @@ version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbc773e24e02d4ddd8395fd30dc147524273a83e54e0f312d986ea30de5f5646"
 dependencies = [
- "roxmltree 0.20.0",
+ "roxmltree",
 ]
 
 [[package]]
@@ -4663,15 +4645,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
-name = "roxmltree"
-version = "0.21.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
-dependencies = [
- "memchr",
-]
-
-[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6314,7 +6287,7 @@ dependencies = [
  "kurbo 0.11.3",
  "log",
  "pico-args",
- "roxmltree 0.20.0",
+ "roxmltree",
  "rustybuzz",
  "simplecss",
  "siphasher",
@@ -7194,6 +7167,71 @@ checksum = "ec1cdab258fb55c0da61328dc52c8764709b249011b2cad0454c72f0bf10a1f6"
 dependencies = [
  "libc",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "xlsx6"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-formats",
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+ "xlsx6-render",
+]
+
+[[package]]
+name = "xlsx6-edit"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+]
+
+[[package]]
+name = "xlsx6-formats"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+]
+
+[[package]]
+name = "xlsx6-formula"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-grid",
+]
+
+[[package]]
+name = "xlsx6-grid"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+
+[[package]]
+name = "xlsx6-ooxml"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-grid",
+]
+
+[[package]]
+name = "xlsx6-render"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
 ]
 
 [[package]]

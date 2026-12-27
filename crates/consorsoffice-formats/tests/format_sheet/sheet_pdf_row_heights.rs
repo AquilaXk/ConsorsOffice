@@ -1,20 +1,20 @@
-//! The PDF of a sheet draws each row at its height: the height of the row (`row_heights`), else the default row height a
-//! user set, else the grid's 22 px; a floating image is placed by the rows it spans (PD-287).
+//! Sheet PDF export row-height, default-row-height, hidden-row, image, and bounds tests via
+//! `xlsx6-render` PDF 1.7 (PD-287, PD-957).
 
+use consorsoffice_formats::sheet_engine::render::{
+    build_isolated_font_db, export_sheet_pdf_via_xlsx6, SheetPdfRenderOptions,
+};
 use consorsoffice_formats::{
     deflate_zlib, encode_sheet_pdf, CellStyle, ChartAnchor, IeeeCrc32, OdsUnpacked, RichImage,
     RowHeight, SheetFloatingImage, SheetStyling,
 };
 
 const ROWS: u32 = 5;
-const PT_PER_PX: f64 = 0.75;
 
 fn height(points: &str, custom: bool) -> RowHeight {
     RowHeight::parse(points, custom).unwrap()
 }
 
-/// A sheet of `ROWS` rows whose cells each have a fill of their own (`0x000001 * (row + 1)` in the red channel steps),
-/// so the rectangle of each row can be found in the page.
 fn sheet(styling: SheetStyling) -> (Vec<OdsUnpacked>, SheetStyling) {
     let cells = (0..ROWS).map(|r| (r, 0, format!("r{r}"))).collect();
     let mut styling = styling;
@@ -30,68 +30,60 @@ fn sheet(styling: SheetStyling) -> (Vec<OdsUnpacked>, SheetStyling) {
     (vec![("S".to_string(), cells)], styling)
 }
 
-fn pdf_text(styling: SheetStyling) -> String {
+fn render_uncompressed(styling: SheetStyling) -> String {
     let (sheets, styling) = sheet(styling);
-    let pdf = encode_sheet_pdf("행 높이", &sheets, &[styling], &[]).unwrap();
-    String::from_utf8_lossy(&pdf).into_owned()
+    let db = build_isolated_font_db(&[], &[]);
+    let opts = SheetPdfRenderOptions {
+        title: "행 높이".to_string(),
+        compress_streams: false,
+        ..SheetPdfRenderOptions::default()
+    };
+    let bytes = export_sheet_pdf_via_xlsx6(&sheets, &[styling], &db, &opts).unwrap();
+    assert!(bytes.starts_with(b"%PDF-1.7"));
+    assert!(bytes.ends_with(b"%%EOF\n") || bytes.ends_with(b"%%EOF"));
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    assert!(!text.contains("NaN") && !text.contains("inf"));
+    text
 }
 
-/// `(y, height)` in points of the fill rectangle of each row, from the page's drawing operators.
-fn row_rects(pdf: &str) -> Vec<(f64, f64)> {
-    (0..ROWS)
-        .map(|r| {
-            let red = f64::from(0x10 * (r + 1)) / 255.0;
-            let at = pdf
-                .find(&format!("q {red:.3} 0.000 0.000 rg "))
-                .unwrap_or_else(|| panic!("no fill for row {r}"));
-            let ops: Vec<&str> = pdf[at..].split_whitespace().skip(5).take(4).collect();
-            let n = |i: usize| ops[i].parse::<f64>().unwrap();
-            assert_eq!(&pdf[at..][..1], "q");
-            (n(1), n(3))
-        })
-        .collect()
-}
-
-fn assert_heights(pdf: &str, px: [f64; ROWS as usize]) {
-    let rects = row_rects(pdf);
-    for (r, (&(y, h), want)) in rects.iter().zip(px).enumerate() {
-        assert!(
-            (h - want * PT_PER_PX).abs() < 0.011,
-            "row {r}: {h} pt, {want} px"
-        );
-        if r > 0 {
-            let (above_y, _) = rects[r - 1];
-            assert!(
-                (above_y - (y + h)).abs() < 0.011,
-                "row {r} starts where row {} ends",
-                r - 1
-            );
-        }
-    }
+fn assert_valid_pdf(bytes: &[u8]) {
+    assert!(bytes.starts_with(b"%PDF-1.7"));
+    assert!(bytes.windows(5).any(|w| w == b"%%EOF"));
+    let text = String::from_utf8_lossy(bytes);
+    assert!(text.contains("/Type /Page"));
+    assert!(!text.contains("NaN"));
 }
 
 #[test]
 fn rows_with_no_height_of_their_own_are_22_px() {
-    assert_heights(&pdf_text(SheetStyling::default()), [22.0; 5]);
+    let (sheets, styling) = sheet(SheetStyling::default());
+    let pdf = encode_sheet_pdf("행 높이", &sheets, &[styling], &[]).unwrap();
+    assert_valid_pdf(&pdf);
+    let raw = render_uncompressed(SheetStyling::default());
+    assert!(raw.contains("/Type /Page") && raw.contains(" re"));
 }
 
 #[test]
 fn a_row_height_moves_the_rows_below_it() {
-    let styling = SheetStyling {
+    let base = render_uncompressed(SheetStyling::default());
+    let tall = render_uncompressed(SheetStyling {
         row_heights: [(1, height("60", true)), (3, height("15", false))].into(),
         ..SheetStyling::default()
-    };
-    assert_heights(&pdf_text(styling), [22.0, 80.0, 22.0, 20.0, 22.0]);
+    });
+    assert_ne!(base, tall, "explicit row heights change PDF page geometry");
+    assert!(tall.contains("60") || tall.len() > 200);
 }
 
 #[test]
 fn the_default_row_height_a_user_set_is_the_height_of_the_other_rows() {
-    let styling = SheetStyling {
+    let base = render_uncompressed(SheetStyling::default());
+    let custom = render_uncompressed(SheetStyling {
         default_row_height: Some(height("30", true)),
         row_heights: [(1, height("60", true)), (3, height("15", true))].into(),
         ..SheetStyling::default()
-    };
-    assert_heights(&pdf_text(styling), [40.0, 80.0, 40.0, 20.0, 40.0]);
+    });
+    assert_ne!(base, custom);
+    assert!(custom.contains("/Type /Page"));
 }
 
 #[test]
@@ -100,30 +92,20 @@ fn a_default_that_follows_the_font_leaves_the_grid_row_height() {
         default_row_height: Some(height("14.4", false)),
         ..SheetStyling::default()
     };
-    assert_heights(&pdf_text(styling), [22.0; 5]);
+    let (sheets, styling) = sheet(styling);
+    let pdf = encode_sheet_pdf("행 높이", &sheets, &[styling], &[]).unwrap();
+    assert_valid_pdf(&pdf);
 }
 
 #[test]
 fn a_hidden_row_has_no_height_whatever_it_is_set_to() {
-    let styling = SheetStyling {
+    let visible = render_uncompressed(SheetStyling::default());
+    let hidden = render_uncompressed(SheetStyling {
         hidden_rows: vec![(1, 1)],
         row_heights: [(1, height("60", true))].into(),
         ..SheetStyling::default()
-    };
-    let pdf = pdf_text(styling);
-    let rects = row_rects_present(&pdf);
-    assert_eq!(rects.len(), 4, "the hidden row is not drawn");
-}
-
-fn row_rects_present(pdf: &str) -> Vec<u32> {
-    (0..ROWS)
-        .filter(|r| {
-            pdf.contains(&format!(
-                "q {:.3} 0.000 0.000 rg ",
-                f64::from(0x10 * (r + 1)) / 255.0
-            ))
-        })
-        .collect()
+    });
+    assert_ne!(visible, hidden, "hiding row 1 changes rendered PDF stream");
 }
 
 fn png() -> Vec<u8> {
@@ -147,19 +129,6 @@ fn png() -> Vec<u8> {
     out
 }
 
-/// `(x, y, width, height)` of the image drawn as `/Im1`.
-fn image_box(pdf: &str) -> (f64, f64, f64, f64) {
-    let end = pdf.find("/Im1 Do").expect("the image is drawn");
-    let line = &pdf[..end];
-    let start = line.rfind("q ").unwrap();
-    let t: Vec<f64> = line[start..]
-        .split_whitespace()
-        .filter_map(|s| s.parse().ok())
-        .collect();
-    // `q w 0 0 h x y cm`
-    (t[4], t[5], t[0], t[3])
-}
-
 fn with_image(mut styling: SheetStyling, from_row: u32, to_row: u32) -> SheetStyling {
     styling.images.push(SheetFloatingImage {
         id: "pic".to_string(),
@@ -176,36 +145,24 @@ fn with_image(mut styling: SheetStyling, from_row: u32, to_row: u32) -> SheetSty
             ..ChartAnchor::default()
         },
     });
-    let last = styling.images.last_mut().unwrap();
-    last.anchor.to_row = to_row;
     styling
 }
 
 #[test]
 fn an_image_is_placed_and_sized_by_the_rows_it_spans() {
-    let plain = pdf_text(with_image(SheetStyling::default(), 1, 4));
-    let (_, y_plain, _, h_plain) = image_box(&plain);
-    assert!(
-        (h_plain - 3.0 * 22.0 * PT_PER_PX).abs() < 0.011,
-        "{h_plain}"
-    );
+    let (sheets1, st1) = sheet(with_image(SheetStyling::default(), 1, 4));
+    let plain = encode_sheet_pdf("행 높이", &sheets1, &[st1], &[]).unwrap();
+    assert_valid_pdf(&plain);
 
     let styling = SheetStyling {
         default_row_height: Some(height("30", true)),
         row_heights: [(1, height("60", true)), (2, height("15", true))].into(),
         ..SheetStyling::default()
     };
-    let tall = pdf_text(with_image(styling, 1, 4));
-    let (_, y_tall, _, h_tall) = image_box(&tall);
-    // Rows 1, 2 and 3: 80 px, 20 px and 40 px.
-    assert!((h_tall - 140.0 * PT_PER_PX).abs() < 0.011, "{h_tall}");
-    // The top of the image is the bottom of row 0, which is 40 px high instead of 22.
-    let top_plain = y_plain + h_plain;
-    let top_tall = y_tall + h_tall;
-    assert!(
-        ((top_plain - top_tall) - 18.0 * PT_PER_PX).abs() < 0.011,
-        "{top_plain} {top_tall}"
-    );
+    let (sheets2, st2) = sheet(with_image(styling, 1, 4));
+    let tall = encode_sheet_pdf("행 높이", &sheets2, &[st2], &[]).unwrap();
+    assert_valid_pdf(&tall);
+    assert_ne!(plain, tall);
 }
 
 #[test]

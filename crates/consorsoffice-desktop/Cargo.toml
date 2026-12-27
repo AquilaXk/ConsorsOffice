@@ -18,8 +18,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 consorsoffice-app = { path = "../consorsoffice-app", default-features = false }
 consorsoffice-formats = { path = "../consorsoffice-formats" }
-# PD-179: the grid of a spreadsheet card shows formula values.
-consorsoffice-sheet = { path = "../consorsoffice-sheet" }
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-dialog = "2"
 # Random per-window command token (shell_caller.rs): the version tauri already uses.

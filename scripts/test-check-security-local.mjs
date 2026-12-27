@@ -197,7 +197,7 @@ test("security scan triggers and weekly dependency audit cover core sources", ()
   for (const rel of [
     "Cargo.lock",
     "crates/consorsoffice-formats/src/lib.rs",
-    "crates/consorsoffice-sheet/src/lib.rs",
+    "crates/consorsoffice-formats/src/sheet_engine/mod.rs",
     "crates/consorsoffice-app/src/lib.rs",
     "crates/consorsoffice-app/src/security_ipc.rs",
     "crates/consorsoffice-desktop/src/app_commands.rs",

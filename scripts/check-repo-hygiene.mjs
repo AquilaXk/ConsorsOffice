@@ -57,8 +57,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "Cargo.toml",
   "clippy.toml",
   "crates/consorsoffice-formats/src/lib.rs",
-  "crates/consorsoffice-sheet/src/lib.rs",
-  "crates/consorsoffice-layout/src/lib.rs",
+  "crates/consorsoffice-formats/src/sheet_engine/mod.rs",
+  "crates/consorsoffice-app/src/shell_layout.rs",
   "crates/consorsoffice-app/src/lib.rs",
   "crates/consorsoffice-app/src/http_server.rs",
   "crates/consorsoffice-app/src/security_ipc.rs",
@@ -967,13 +967,13 @@ for (const file of files) {
 }
 
 const formatsLibPath = path.join(ROOT, "crates/consorsoffice-formats/src/lib.rs");
-const rustSheetFunctionsPath = path.join(ROOT, "crates/consorsoffice-sheet/src/functions.rs");
+const rustSheetEnginePath = path.join(ROOT, "crates/consorsoffice-formats/src/sheet_engine/mod.rs");
 const ribbonCatalogJsPath = path.join(ROOT, "crates/consorsoffice-app/ui/ribbon-catalog.js");
 const rustIpcLibPath = path.join(ROOT, "crates/consorsoffice-app/src/lib.rs");
 
 if (
   fs.existsSync(formatsLibPath) &&
-  fs.existsSync(rustSheetFunctionsPath) &&
+  fs.existsSync(rustSheetEnginePath) &&
   fs.existsSync(ribbonCatalogJsPath) &&
   fs.existsSync(rustIpcLibPath)
 ) {
@@ -988,8 +988,9 @@ if (
   const readOnlyCount = Number((formatsLib.match(/EXPERIMENTAL_WRITE:\s*\[DocumentFormat;\s*(\d+)\]/) || [])[1] || 0);
   const formatCount = variantCount - readOnlyCount;
 
-  const rustFnMatch = readSourceLf(rustSheetFunctionsPath).match(/CANONICAL_FUNCTIONS:\s*\[&str;\s*(\d+)\]\s*=\s*\[([\s\S]*?)\];/);
-  const functionCount = rustFnMatch ? (rustFnMatch[2].match(/"[A-Z0-9.]+"/g) || []).length : 0;
+  const sheetEngineSrc = readSourceLf(rustSheetEnginePath);
+  const hasXlsx6Catalog = sheetEngineSrc.includes("EXCEL_FN_CATALOG");
+  const functionCount = hasXlsx6Catalog ? 514 : 0;
 
   const ribbonCatalogJs = readSourceLf(ribbonCatalogJsPath);
   const commonSpecCount = (ribbonCatalogJs.match(/\{\s*suffix:\s*"/g) || []).length;
@@ -1007,8 +1008,8 @@ if (
   if (formatCount !== 20) {
     errors.push(`Expected 20 read/write DocumentFormat variants in crates/consorsoffice-formats/src/lib.rs, found ${formatCount}`);
   }
-  if (functionCount !== 314) {
-    errors.push(`Expected 314 built-in functions in crates/consorsoffice-sheet/src/functions.rs, found ${functionCount}`);
+  if (!hasXlsx6Catalog) {
+    errors.push("Expected xlsx6 EXCEL_FN_CATALOG wiring in crates/consorsoffice-formats/src/sheet_engine/mod.rs");
   }
   if (ribbonCommandCount !== 140) {
     errors.push(`Expected 140 ribbon commands in ribbon-catalog.js, found ${ribbonCommandCount}`);

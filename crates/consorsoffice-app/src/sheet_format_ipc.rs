@@ -11,10 +11,10 @@
 //! A code over the bounds of `sheet_numfmt` answers `{bad:true}` and its cells stay General.
 
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::format_typed_cell_value;
 use consorsoffice_formats::{
     code_within_bounds, is_general, CellValueKind, ConsorsOfficeError, StrictJsonValue,
 };
-use consorsoffice_sheet::format_typed_cell_value;
 use std::fmt::Write;
 
 /// Codes in one request (the engine keeps 256 compiled formats).

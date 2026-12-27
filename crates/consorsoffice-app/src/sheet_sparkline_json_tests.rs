@@ -1,5 +1,5 @@
 use super::*;
-use consorsoffice_sheet::{Axis, EditKind};
+use consorsoffice_formats::sheet_engine::{Axis, EditKind};
 
 fn json(text: &str) -> StrictJsonValue {
     StrictJsonValue::parse(text).unwrap()

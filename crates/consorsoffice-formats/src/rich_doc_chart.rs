@@ -14,9 +14,13 @@ use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::rich_table::RichTable;
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::slide_engine::{AX_ID_CAT, AX_ID_VAL};
-use crate::xlsx_charts::{CHART_CONTENT_TYPE, CHART_REL_TYPE};
-use crate::xml_stream::{Attrs, XmlEvent};
+use crate::xml_stream::{attr, Attrs, XmlEvent};
 use crate::{ConsorsOfficeError, XmlSanitizer};
+
+pub(crate) const CHART_CONTENT_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+pub(crate) const CHART_REL_TYPE: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
 
 pub const MAX_DOC_CHARTS: usize = 64;
 pub const MAX_DOC_CHART_SERIES: usize = 32;

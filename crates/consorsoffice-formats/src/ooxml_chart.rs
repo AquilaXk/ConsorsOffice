@@ -8,12 +8,6 @@ use crate::ConsorsOfficeError;
 /// Upper bound on XML events read from one chart part before the parser fails closed.
 pub(crate) const MAX_CHART_XML_EVENTS: usize = 65_536;
 
-/// DrawingML boolean attribute value (`0`/`false`/`FALSE` are false, missing and the rest are true).
-#[inline]
-pub(crate) fn ooxml_bool_val(raw: Option<&str>) -> bool {
-    !matches!(raw.map(str::trim), Some("0" | "false" | "FALSE"))
-}
-
 /// Plot-area chart element families shared by the XLSX and DOCX chart readers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ChartPlotFamily {
@@ -83,18 +77,6 @@ mod tests {
         assert_eq!(plot_family("bubbleChart"), Some(ChartPlotFamily::Bubble));
         assert_eq!(plot_family("stockChart"), Some(ChartPlotFamily::Stock));
         assert_eq!(plot_family("ser"), None);
-    }
-
-    #[test]
-    fn ooxml_boolean_values_match_drawingml_rules() {
-        assert!(!ooxml_bool_val(Some("0")));
-        assert!(!ooxml_bool_val(Some(" 0 ")));
-        assert!(!ooxml_bool_val(Some("false")));
-        assert!(!ooxml_bool_val(Some("FALSE")));
-        assert!(ooxml_bool_val(Some("1")));
-        assert!(ooxml_bool_val(Some("true")));
-        assert!(ooxml_bool_val(Some("False")));
-        assert!(ooxml_bool_val(None));
     }
 
     #[test]

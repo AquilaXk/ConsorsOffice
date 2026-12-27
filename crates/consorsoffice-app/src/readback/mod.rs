@@ -5,7 +5,7 @@
 //! - `convert_document_format` with `"action": "inspect"` (or `"readback"`), on either binary
 //!   `"sourceBase64"` files or in-memory structured `"blocks"` / `"sheets"` / `"slides"` payloads;
 //! - `evaluate_sheet` with `"action": "inspect"` (stateless workbook) or
-//!   `"sessionAction": "inspect"` (live [`consorsoffice_sheet::RecalcSession`]);
+//!   `"sessionAction": "inspect"` (live [`consorsoffice_formats::sheet_engine::RecalcSession`]);
 //! - `consorsoffice-app --inspect <FILE>` (`--readback <FILE>`) CLI.
 
 pub(crate) mod doc_slide_pdf;
@@ -14,11 +14,11 @@ mod sheet;
 use std::fmt::Write;
 use std::time::Instant;
 
+use consorsoffice_formats::sheet_engine::{Budget, RecalcError, RecalcSession};
 use consorsoffice_formats::{
     CellBox, ConsorsOfficeError, DecodedContent, DocumentFormat, FormatDetector, PdfSerializer,
     PdfWriteOptions, StrictJsonValue, UniversalFormatConverter,
 };
-use consorsoffice_sheet::{Budget, RecalcError, RecalcSession};
 
 use crate::convert_structured::{parse_structured_content, StructuredContent};
 use crate::eval_limit::save_eval_time;

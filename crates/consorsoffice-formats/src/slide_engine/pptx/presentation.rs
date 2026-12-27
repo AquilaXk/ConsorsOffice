@@ -94,7 +94,7 @@ pub(crate) fn resolve_ppt(base: &str, target: &str) -> Result<String, ConsorsOff
             "허용되지 않는 PPTX 경로 구분자입니다: {target}"
         )));
     }
-    crate::sheet_styling::xlsx_parts::resolve_zip_target(base, target)
+    crate::ooxml_shared_parts::resolve_zip_target(base, target)
         .filter(|p| p.starts_with("ppt/"))
         .ok_or_else(|| {
             ConsorsOfficeError::SecurityViolation(format!(

@@ -8,14 +8,7 @@
 use std::collections::BTreeMap;
 
 use crate::rich_document::safe_link_target;
-use crate::CellBox;
-
-#[path = "ods_links.rs"]
-pub(crate) mod ods_links;
-#[path = "xls_links.rs"]
-pub(crate) mod xls_links;
-#[path = "xlsx_links.rs"]
-pub(crate) mod xlsx_links;
+use crate::{CellBox, MAX_BIFF8_RECORD_DATA_LEN};
 
 /// Maximum hyperlinks per worksheet (BIFF8 limit).
 pub const MAX_LINKS_PER_SHEET: usize = 65_530;
@@ -83,7 +76,28 @@ impl CellLink {
 
     /// Whether the link's records fit a BIFF8 record (PD-223); a longer one cannot be written to an XLS.
     pub fn fits_xls(&self) -> bool {
-        xls_links::fits(self)
+        const FIXED_HEADER_LEN: usize = 8 + 16;
+        const URL_MONIKER_CLSID_LEN: usize = 16;
+        const URL_MONIKER_TAIL_LEN: usize = 24;
+        let units = |s: &str| s.encode_utf16().count() + 1;
+        let link_len = match self.target.strip_prefix('#') {
+            Some(location) => FIXED_HEADER_LEN + 4 + 4 + 4 + units(location) * 2,
+            None => {
+                FIXED_HEADER_LEN
+                    + 4
+                    + 4
+                    + URL_MONIKER_CLSID_LEN
+                    + 4
+                    + units(&self.target) * 2
+                    + URL_MONIKER_TAIL_LEN
+            }
+        };
+        let tip_len = if self.tip.is_empty() {
+            0
+        } else {
+            12 + units(&self.tip) * 2
+        };
+        link_len.max(tip_len) <= MAX_BIFF8_RECORD_DATA_LEN
     }
 
     /// Whether the link jumps inside the workbook.

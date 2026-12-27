@@ -19,8 +19,8 @@
 use crate::sheet_rules_json::{parse_rules, rules_json};
 use crate::sheet_session::{session_id, Applied, EXPIRED, REFUSED};
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::{follow_sheet_change, SheetChange};
 use consorsoffice_formats::{ConsorsOfficeError, SheetRules, StrictJsonValue};
-use consorsoffice_sheet::{follow_sheet_change, SheetChange};
 use std::fmt::Write;
 use std::time::Instant;
 

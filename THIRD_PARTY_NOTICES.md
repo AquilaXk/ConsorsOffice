@@ -11383,6 +11383,36 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
+## xlsx6 (MIT OR Apache-2.0, PD-958)
+
+Source: https://github.com/AquilaXk/xlsx6 (pinned commit `1afc422c4ede32024a5e3e8be2733afacab056e2`, version 0.3.1).
+Pure-Rust, zero external dependencies (`#![forbid(unsafe_code)]`), dual-licensed under MIT OR Apache-2.0.
+Used by `crates/consorsoffice-formats/src/sheet_engine/` as the unified spreadsheet core engine (sparse bitboard grid, 514-function formula evaluator, incremental DAG, OOXML `.xlsx`/`.xlsm`/`.xltx` & Agile encryption, OpenDocument `.ods` parity codec, legacy BIFF8 `.xls`, RFC 4180 CSV/TSV, Analysis ToolPak, Simplex LP / GRG Nonlinear / Evolutionary Solver, Goal Seek, Data Tables, Scenarios, Pivot Tables, AutoFilter, Number Formatter, and PDF 1.7 / PNG renderer).
+
+```text
+MIT License
+
+Copyright (c) 2026 xlsx6 Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## HWP 공개 문서 고지
 
 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.

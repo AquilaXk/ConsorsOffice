@@ -1,11 +1,11 @@
+use consorsoffice_formats::sheet_engine::{
+    wildcard_match, wildcard_match_alloc_baseline, CellRange, EvaluatedCellValue,
+    PackedCellCoordinate, SheetEngine,
+};
 use consorsoffice_formats::{
     adler32, decode_utf16le_swar, decode_utf16le_vec_baseline, deflate_zlib,
     encode_utf16le_scalar_baseline, encode_utf16le_swar, inflate_zlib,
     unescape_xml_five_pass_baseline, unescape_xml_single_pass, CsvCodec, IeeeCrc32, XmlSanitizer,
-};
-use consorsoffice_sheet::{
-    wildcard_match, wildcard_match_alloc_baseline, CellRange, EvaluatedCellValue,
-    PackedCellCoordinate, SheetEngine,
 };
 use std::hint::black_box;
 use std::time::Instant;

@@ -14,7 +14,7 @@ import { readText } from "./test-support/read-text.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(ROOT, rel));
 const VERSION = "0.3.0";
-const WORKSPACE_CRATES = ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "consorsoffice-layout", "consorsoffice-sheet"];
+const WORKSPACE_CRATES = ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats"];
 const ICON_OUTPUTS = [
   "crates/consorsoffice-desktop/icons/32x32.png",
   "crates/consorsoffice-desktop/icons/128x128.png",

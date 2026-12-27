@@ -1,7 +1,4 @@
 pub mod base64_codec;
-mod biff8_formula;
-pub mod biff8_xls_codec;
-mod biff8_xls_reader;
 mod bytes_hash;
 mod cell_numbers;
 mod cell_type;
@@ -42,18 +39,12 @@ pub use text_pdf_codecs::pdf_crypto::{
     decrypt_pdf, encrypt_pdf_aes256, is_pdf_encrypted, verify_encrypted_pdf_structure,
 };
 mod ooxml_shared_parts;
-mod open_formula_syntax;
 mod output_compatibility;
 pub mod pages_engine;
-mod pdf_chart;
 mod pdf_fixed;
 mod pdf_highlight;
 mod pdf_image;
 mod pdf_laid;
-mod pdf_sheet_icons;
-mod pdf_sheet_media;
-mod pdf_sheet_rules;
-mod pdf_sheet_sparkline;
 mod pdf_stream_parser;
 mod pdf_text_wrap;
 mod pdf_writer;
@@ -101,6 +92,8 @@ pub mod rich_word_features;
 mod rich_xml;
 pub mod rtf_xml_helpers;
 mod sha_digest;
+pub mod sheet_engine;
+mod sheet_pdf_types;
 mod sheet_styling;
 pub mod slide_engine;
 pub mod strict_json;
@@ -110,12 +103,6 @@ mod text_decode;
 mod text_limits;
 pub mod text_pdf_codecs;
 pub mod utf16_swar;
-mod xls_boundsheet;
-mod xls_builtin_styles;
-mod xls_layout;
-mod xls_sheet_names;
-mod xls_sst_cursor;
-mod xls_styles;
 mod xml_decl_scan;
 mod xml_stream;
 pub mod zip_codec;
@@ -147,13 +134,15 @@ pub use layout_lint::{
     DEFAULT_SLIDE_MAX_FONT_FAMILIES, DEFAULT_SLIDE_MAX_OCCUPANCY_PCT, DEFAULT_SLIDE_MAX_WORDS,
     DEFAULT_SLIDE_MIN_FONT_PT, MAX_LINT_ISSUES,
 };
-pub use legacy_ole2_codec::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
+pub use legacy_ole2_codec::{
+    ppt_legacy_slides_loss, ppt_save_loss, LegacyDocPayload, LegacyOle2Codec, LegacyPptPayload,
+    LegacyPptSlide, LegacyXlsPayload, PptSaveLoss,
+};
 pub use office_codecs::*;
 pub use ole2_codec::*;
 pub use output_compatibility::OutputCompatibility;
 pub use pages_engine::{pages_write_loss, PagesWriteLoss};
 pub use pdf_highlight::{PdfHighlight, PdfHighlightKind, MAX_HIGHLIGHT_ANNOTATIONS};
-pub use pdf_sheet_rules::{plain_cell_numeric, CellRule, CellShown, SheetShown};
 pub use pdf_writer::PdfWriteOptions;
 pub use rich_char_adv::{
     char_kerning, char_position, char_scale, CharAdvanced, MAX_KERNING_HALF_PT,
@@ -230,6 +219,8 @@ pub use rich_word_features::MAX_PROPERTY_BYTES;
 #[cfg(any(test, feature = "bench"))]
 pub use rtf_xml_helpers::unescape_xml_five_pass_baseline;
 pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};
+pub use sheet_pdf_types::{plain_cell_numeric, CellRule, CellShown, SheetShown};
+pub use sheet_styling::sheet_names::{sheet_name_problem, SheetNameProblem, MAX_SHEET_NAME_UNITS};
 pub use sheet_styling::*;
 pub use slide_engine::{
     encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_ooxml_package,
@@ -247,7 +238,6 @@ pub use utf16_swar::{
 };
 #[cfg(any(test, feature = "bench"))]
 pub use utf16_swar::{decode_utf16le_vec_baseline, encode_utf16le_scalar_baseline};
-pub use xls_sheet_names::{sheet_name_problem, SheetNameProblem, MAX_SHEET_NAME_UNITS};
 pub use zip_codec::*;
 pub use zip_guard::{open_guarded, GuardedArchive, GuardedReader, OpenLimits};
 pub use zip_policy::*;

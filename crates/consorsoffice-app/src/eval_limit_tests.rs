@@ -4,8 +4,8 @@
 use crate::eval_limit::LimitGuard;
 use crate::sheet_session::{Applied, Limits, Registry, LIMITS};
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::{CellChange, PackedCellCoordinate};
 use consorsoffice_formats::{ConsorsOfficeError, ZipArchiveCodec, ZipSecurityPolicy};
-use consorsoffice_sheet::{CellChange, PackedCellCoordinate};
 use std::time::{Duration, Instant};
 
 /// A block of numbers and `heavy` formula cells that each read it many times.

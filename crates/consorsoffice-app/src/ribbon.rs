@@ -1,5 +1,5 @@
+use crate::shell_layout::{ContextualObjectToolKind, OfficeModuleKind, RibbonLayoutStyle};
 use consorsoffice_formats::ConsorsOfficeError;
-use consorsoffice_layout::{ContextualObjectToolKind, OfficeModuleKind, RibbonLayoutStyle};
 use std::collections::{HashMap, VecDeque};
 use std::sync::OnceLock;
 

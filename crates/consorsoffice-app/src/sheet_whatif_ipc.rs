@@ -13,23 +13,25 @@
 
 use crate::sheet_session::{registry, session_id, EXPIRED};
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue, MAX_WHATIF_TEXT_CHARS};
-use consorsoffice_sheet::whatif::analysis::{
+use consorsoffice_formats::sheet_engine::whatif::analysis::{
     self, AnalysisCell, AnalysisRequest, AnalysisTool, SheetRect,
 };
-use consorsoffice_sheet::whatif::data_table::{self, DataTableSpec};
-use consorsoffice_sheet::whatif::flash_fill::{
+use consorsoffice_formats::sheet_engine::whatif::data_table::{self, DataTableSpec};
+use consorsoffice_formats::sheet_engine::whatif::flash_fill::{
     self, Example, MAX_EXAMPLES as MAX_FLASH_EXAMPLES, MAX_ROWS as MAX_FLASH_ROWS,
 };
-use consorsoffice_sheet::whatif::scenario::{
+use consorsoffice_formats::sheet_engine::whatif::scenario::{
     self, ScenarioInput, MAX_CHANGING_CELLS, MAX_RESULT_CELLS, MAX_SCENARIOS,
 };
-use consorsoffice_sheet::whatif::solver::{
+use consorsoffice_formats::sheet_engine::whatif::solver::{
     self, Constraint, Goal, Method, Relation, Rhs, SolveStatus, SolverOptions, SolverProblem,
     SolverReport,
 };
-use consorsoffice_sheet::whatif::{CellAddr, WhatIfError};
-use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
+use consorsoffice_formats::sheet_engine::whatif::{CellAddr, WhatIfError};
+use consorsoffice_formats::sheet_engine::{
+    EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine,
+};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue, MAX_WHATIF_TEXT_CHARS};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -803,7 +805,7 @@ fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, Co
 #[cfg(test)]
 mod tests {
     use super::*;
-    use consorsoffice_sheet::whatif::solver::{SolveOutcome, SolveStatus};
+    use consorsoffice_formats::sheet_engine::whatif::solver::{SolveOutcome, SolveStatus};
 
     #[test]
     fn format_solve_outcome_sanitizes_non_finite_values_and_objective_to_json_null() {

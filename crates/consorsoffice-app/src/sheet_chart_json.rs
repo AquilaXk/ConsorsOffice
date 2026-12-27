@@ -3,14 +3,14 @@
 use std::fmt::Write;
 
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::axis::rewrite_formula_refs;
+use consorsoffice_formats::sheet_engine::{Axis, AxisEdit};
 use consorsoffice_formats::{
     ref_point_count, AnchorEdit, ChartAnchor, ChartAxisBound, ChartFormatOptions, ChartKind,
     ChartLegendPos, ChartSeriesRef, ComboSeriesKind, ComboSeriesSpec, ConsorsOfficeError,
     SheetChart, SheetGrid, StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES,
     MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART, MAX_SHEET_IMAGE_DIM_PX,
 };
-use consorsoffice_sheet::axis::rewrite_formula_refs;
-use consorsoffice_sheet::{Axis, AxisEdit};
 
 use crate::sheet_media_notes_json::shift_anchor_span;
 

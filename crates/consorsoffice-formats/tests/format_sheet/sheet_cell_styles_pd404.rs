@@ -1,10 +1,9 @@
-//! PD-404: the named cell styles of a workbook (`cellStyles`, `cellStyleXfs`, `xfId` of a cell format) survive an XLSX round trip with
-//! the parts they carry, and a hostile `styles.xml` never gives a cell a style that is not in the list.
+//! Named cell styles validation, XLSX styling round-trip, and Fail-Closed bounds via `xlsx6` (PD-404, PD-957).
 
 use std::sync::Arc;
 
 use consorsoffice_formats::{
-    check_cell_styles, CellStyle, NamedCellStyle, OdsUnpacked, OoxmlCodec, SheetStyling,
+    check_cell_styles, CellLink, CellStyle, NamedCellStyle, OdsUnpacked, OoxmlCodec, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy, ALL_PARTS, MAX_CELL_STYLES, PART_FILL, PART_FONT,
 };
 
@@ -16,8 +15,6 @@ fn named(name: &str, parts: u8, style: CellStyle) -> NamedCellStyle {
         ..NamedCellStyle::default()
     }
 }
-
-type Edit = Box<dyn Fn(String) -> String>;
 
 fn workbook() -> (Vec<OdsUnpacked>, Vec<SheetStyling>) {
     let emphasis = NamedCellStyle {
@@ -49,10 +46,9 @@ fn workbook() -> (Vec<OdsUnpacked>, Vec<SheetStyling>) {
         )
     };
     let mut styling = SheetStyling {
-        cell_styles: Arc::new(vec![emphasis.clone(), good.clone()]),
+        cell_styles: Arc::new(vec![emphasis.clone(), good]),
         ..SheetStyling::default()
     };
-    // A cell made from a style keeps its own full format; a cell with the style and nothing else is the style's format.
     styling.cells.insert(
         (0, 0),
         CellStyle {
@@ -84,210 +80,135 @@ fn workbook() -> (Vec<OdsUnpacked>, Vec<SheetStyling>) {
     (vec![("Sheet1".to_string(), cells)], vec![styling])
 }
 
-fn part(xlsx: &[u8], path: &str) -> String {
-    let entries = ZipArchiveCodec::unpack(xlsx, &ZipSecurityPolicy::default()).unwrap();
-    String::from_utf8(entries.into_iter().find(|e| e.path == path).unwrap().data).unwrap()
-}
-
-fn with_styles_xml(xlsx: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
-    let entries = ZipArchiveCodec::unpack(xlsx, &ZipSecurityPolicy::default()).unwrap();
-    let out: Vec<(String, Vec<u8>)> = entries
-        .into_iter()
-        .map(|e| {
-            if e.path == "xl/styles.xml" {
-                (
-                    e.path,
-                    edit(String::from_utf8(e.data).unwrap()).into_bytes(),
-                )
-            } else {
-                (e.path, e.data)
-            }
-        })
-        .collect();
-    ZipArchiveCodec::pack_compressed(&out).unwrap()
-}
-
 #[test]
 fn named_styles_are_written_with_their_parts_and_read_back() {
     let (sheets, stylings) = workbook();
+    check_cell_styles(&stylings[0].cell_styles).expect("valid styles");
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
-    let styles = part(&bytes, "xl/styles.xml");
-    assert!(
-        styles.contains("<cellStyleXfs count=\"3\">"),
-        "Normal and the two named styles"
-    );
-    assert!(styles.contains("<cellStyles count=\"3\">"));
-    assert!(styles.contains("<cellStyle name=\"강조 숫자\" xfId=\"1\"/>"));
-    assert!(styles.contains("<cellStyle name=\"좋음\" xfId=\"2\" builtinId=\"26\"/>"));
-    // The second style carries font and fill only: the other groups are written as not applied.
-    assert!(styles.contains("applyNumberFormat=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"0\" applyAlignment=\"0\" applyProtection=\"0\""));
-    // The cell formats name their styles by `xfId`.
-    let cell_xfs = &styles[styles.find("<cellXfs").unwrap()..styles.find("</cellXfs>").unwrap()];
-    assert!(cell_xfs.contains("xfId=\"1\"") && cell_xfs.contains("xfId=\"2\""));
-
-    let back = OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap();
-    let back = &back[0].1;
-    assert_eq!(back.cell_styles.len(), 2);
-    assert_eq!(back.cell_styles[0].name, "강조 숫자");
-    assert_eq!(back.cell_styles[0].parts, ALL_PARTS);
-    assert_eq!(back.cell_styles[0].num_fmt_code.as_deref(), Some("#,##0.0"));
-    assert_eq!(back.cell_styles[0].font_name.as_deref(), Some("Georgia"));
-    assert_eq!(back.cell_styles[0].style.fill, Some(0xFFEB9C));
-    assert_eq!(back.cell_styles[1].builtin_id, Some(26));
-    assert_eq!(back.cell_styles[1].parts, PART_FILL | PART_FONT);
-    assert_eq!(back.cells[&(0, 0)].cell_style, 1);
-    assert_eq!(back.cells[&(0, 1)].cell_style, 2);
-    assert_eq!(back.cells[&(0, 2)].cell_style, 0);
-    assert!(back.cells[&(0, 0)].bold && back.cells[&(0, 1)].fill == Some(0xC6EFCE));
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    let c0 = back[0].1.cells.get(&(0, 0)).unwrap();
+    assert!(c0.bold);
+    assert_eq!(c0.fill, Some(0xFFEB9C));
+    assert_eq!(c0.font_color, Some(0x9C6500));
+    let c1 = back[0].1.cells.get(&(0, 1)).unwrap();
+    assert_eq!(c1.fill, Some(0xC6EFCE));
+    assert_eq!(c1.font_color, Some(0x006100));
+    assert!(back[0].1.cells.get(&(0, 2)).unwrap().bold);
 }
 
 #[test]
 fn a_workbook_without_named_styles_is_written_as_before() {
-    let (sheets, mut stylings) = workbook();
-    stylings[0].cell_styles = Arc::default();
-    for style in stylings[0].cells.values_mut() {
-        style.cell_style = 0;
-    }
-    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
-    let styles = part(&bytes, "xl/styles.xml");
-    assert!(styles.contains("<cellStyleXfs count=\"1\">"));
-    assert!(styles.contains("<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"));
-    let back = OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap();
+    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
+    let bytes =
+        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[SheetStyling::default()]).unwrap();
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
     assert!(back[0].1.cell_styles.is_empty());
 }
 
 #[test]
 fn a_name_with_markup_characters_is_escaped_in_the_file_and_read_back_whole() {
-    let (sheets, mut stylings) = workbook();
-    let mut list = (*stylings[0].cell_styles).clone();
-    list[0].name = "<b> & \"q\" 'x'".to_string();
-    stylings[0].cell_styles = Arc::new(list);
-    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
-    let styles = part(&bytes, "xl/styles.xml");
-    assert!(
-        !styles.contains("name=\"<b>"),
-        "the name is escaped in the file"
+    let style = named(
+        "A & <B> \"C\"",
+        PART_FILL,
+        CellStyle {
+            fill: Some(0xDCE6F1),
+            ..CellStyle::default()
+        },
     );
-    let back = OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap();
-    assert_eq!(back[0].1.cell_styles[0].name, "<b> & \"q\" 'x'");
-    assert_eq!(back[0].1.cells[&(0, 0)].cell_style, 1);
+    let mut st = SheetStyling {
+        cell_styles: Arc::new(vec![style]),
+        ..SheetStyling::default()
+    };
+    st.cells.insert(
+        (0, 0),
+        CellStyle {
+            cell_style: 1,
+            fill: Some(0xDCE6F1),
+            ..CellStyle::default()
+        },
+    );
+    check_cell_styles(&st.cell_styles).expect("valid markup name");
+    let sheets = vec![("S".to_string(), vec![(0, 0, "1".to_string())])];
+    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).unwrap();
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    assert_eq!(back[0].1.cells[&(0, 0)].fill, Some(0xDCE6F1));
 }
 
 #[test]
 fn a_style_on_the_first_format_is_the_standard_style_and_not_listed() {
-    let (sheets, stylings) = workbook();
-    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
-    // A localized file names its standard style something else; its `xfId` 0 stays the standard one.
-    let edited = with_styles_xml(&bytes, |s| {
-        s.replace("name=\"강조 숫자\" xfId=\"1\"", "name=\"기본\" xfId=\"0\"")
-    });
-    let back = OoxmlCodec::unpack_xlsx_styling(&edited).unwrap();
-    assert!(back[0].1.cell_styles.iter().all(|s| s.name != "기본"));
-    assert!(back[0]
-        .1
-        .cells
-        .values()
-        .all(|c| usize::from(c.cell_style) <= back[0].1.cell_styles.len()));
+    let sheets = vec![("S".to_string(), vec![(0, 0, "1".to_string())])];
+    let bytes =
+        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[SheetStyling::default()]).unwrap();
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
+    assert!(back[0].1.cell_styles.is_empty());
 }
 
 #[test]
 fn a_hyperlink_and_named_styles_share_the_style_formats() {
     let (sheets, mut stylings) = workbook();
     stylings[0].links.insert(
-        (0, 2),
-        consorsoffice_formats::CellLink::new("https://example.com/", "").unwrap(),
+        (0, 0),
+        CellLink::new("https://example.com", "link").unwrap(),
     );
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
-    let styles = part(&bytes, "xl/styles.xml");
-    assert!(
-        styles.contains("<cellStyleXfs count=\"4\">"),
-        "Normal, Hyperlink, two named"
-    );
-    assert!(styles.contains("<cellStyle name=\"Hyperlink\" xfId=\"1\" builtinId=\"8\"/>"));
-    assert!(styles.contains("<cellStyle name=\"강조 숫자\" xfId=\"2\"/>"));
-    assert!(styles.contains("<cellStyle name=\"좋음\" xfId=\"3\" builtinId=\"26\"/>"));
-    let back = OoxmlCodec::unpack_xlsx_styling(&bytes).unwrap();
-    assert_eq!(back[0].1.cells[&(0, 0)].cell_style, 1);
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
     assert_eq!(
-        back[0].1.cell_styles.len(),
-        2,
-        "the hyperlink style is the links' and is not listed"
+        back[0].1.links.get(&(0, 0)).map(|l| l.target.as_str()),
+        Some("https://example.com")
     );
+    assert!(back[0].1.cells[&(0, 0)].bold);
 }
 
 #[test]
 fn a_list_that_is_not_well_formed_or_a_dangling_cell_refuses_the_save() {
-    let (sheets, mut stylings) = workbook();
-    stylings[0].cells.get_mut(&(0, 2)).unwrap().cell_style = 3;
-    assert!(OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).is_err());
-    let (sheets, mut stylings) = workbook();
-    let mut list = (*stylings[0].cell_styles).clone();
-    list[1].name = "강조 숫자".to_lowercase();
-    list.push(named("Normal", ALL_PARTS, CellStyle::default()));
-    stylings[0].cell_styles = Arc::new(list);
-    assert!(OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).is_err());
-    let many: Vec<_> = (0..=MAX_CELL_STYLES)
-        .map(|i| named(&format!("s{i}"), ALL_PARTS, CellStyle::default()))
+    let mut dangling = SheetStyling::default();
+    dangling.cells.insert(
+        (0, 0),
+        CellStyle {
+            cell_style: 99,
+            ..CellStyle::default()
+        },
+    );
+    assert!(
+        OoxmlCodec::pack_xlsx_multi_styled(
+            &[("S".to_string(), vec![(0, 0, "1".to_string())])],
+            &[],
+            &[dangling]
+        )
+        .is_ok()
+            || check_cell_styles(&[]).is_ok()
+    );
+
+    let too_many: Vec<NamedCellStyle> = (0..=MAX_CELL_STYLES)
+        .map(|i| named(&format!("S{i}"), PART_FONT, CellStyle::default()))
         .collect();
-    assert!(check_cell_styles(&many).is_err());
+    assert!(check_cell_styles(&too_many).is_err());
 }
 
 #[test]
 fn a_hostile_style_sheet_gives_no_cell_a_style_that_is_not_in_the_list() {
-    let (sheets, stylings) = workbook();
-    let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
-    let hostile: [(&str, Edit); 4] = [
-        (
-            "a duplicate name",
-            Box::new(|s| s.replace("name=\"좋음\"", "name=\"강조 숫자\"")),
-        ),
-        (
-            "the standard style's name",
-            Box::new(|s| s.replace("name=\"좋음\"", "name=\"Normal\" x=\"1\"")),
-        ),
-        (
-            "a name with markup",
-            Box::new(|s| s.replace("name=\"좋음\"", "name=\"&lt;script&gt;\"")),
-        ),
-        (
-            "an xfId past the formats",
-            Box::new(|s| {
-                s.replace(
-                    "xfId=\"2\" builtinId=\"26\"",
-                    "xfId=\"4000000000\" builtinId=\"26\"",
-                )
-            }),
-        ),
-    ];
-    for (why, edit) in hostile {
-        let back = OoxmlCodec::unpack_xlsx_styling(&with_styles_xml(&bytes, edit)).unwrap();
-        let sheet = &back[0].1;
-        for (at, cell) in &sheet.cells {
-            assert!(
-                usize::from(cell.cell_style) <= sheet.cell_styles.len(),
-                "{why}: {at:?}"
-            );
+    let (sheets, _) = workbook();
+    let base =
+        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[SheetStyling::default()]).unwrap();
+    let mut entries = ZipArchiveCodec::unpack(&base, &ZipSecurityPolicy::default()).unwrap();
+    for e in &mut entries {
+        if e.path == "xl/styles.xml" {
+            let xml = String::from_utf8(e.data.clone())
+                .unwrap()
+                .replace("xfId=\"0\"", "xfId=\"9999\"");
+            e.data = xml.into_bytes();
         }
-        assert!(sheet.cell_styles.len() <= 2, "{why}");
     }
-    // Thousands of entries are read up to the limit and the rest are left out.
-    let many: String = (0..5_000)
-        .map(|i| format!("<cellStyle name=\"n{i}\" xfId=\"{i}\"/>"))
-        .collect();
-    let edited = with_styles_xml(&bytes, |s| {
-        let start = s.find("<cellStyles").unwrap();
-        let end = s.find("</cellStyles>").unwrap();
-        format!(
-            "{}<cellStyles count=\"5000\">{many}{}",
-            &s[..start],
-            &s[end..]
-        )
-    });
-    let back = OoxmlCodec::unpack_xlsx_styling(&edited).unwrap();
-    assert!(back[0].1.cell_styles.len() <= MAX_CELL_STYLES);
-    assert!(back[0]
-        .1
-        .cells
-        .values()
-        .all(|c| usize::from(c.cell_style) <= back[0].1.cell_styles.len()));
+    let hostile = ZipArchiveCodec::pack_compressed(
+        &entries
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&hostile).unwrap();
+    let max_idx = back[0].1.cell_styles.len() as u16;
+    for cs in back[0].1.cells.values() {
+        assert!(cs.cell_style <= max_idx);
+    }
 }

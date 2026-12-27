@@ -8,13 +8,13 @@
 use crate::sheet_look_json::{parse_borders, write_borders};
 use crate::ConsorsOfficeIpcRouter;
 use consorsoffice_formats::base64_codec;
+use consorsoffice_formats::sheet_engine::{encode_visuals, CellVisual};
 use consorsoffice_formats::{
     format_sqref, icon_set_index, parse_sqref, CellBorders, CfBarAxis, CfBarDirection, CfKind,
     CfRule, CfStyle, CfValue, Cmp, ConsorsOfficeError, DataValidation, DvAlert, DvKind, SheetRules,
     StrictJsonValue, TextOp, TimePeriod, ValueKind, DEFAULT_BAR_AXIS_COLOR, DEFAULT_BAR_NEGATIVE,
     DEFAULT_BAR_POSITIVE, ICON_SETS, MAX_RULES_PER_SHEET, MAX_RULE_STOPS, MAX_RULE_TEXT_CHARS,
 };
-use consorsoffice_sheet::{encode_visuals, CellVisual};
 use std::fmt::Write;
 
 type Fields = [(String, StrictJsonValue)];
@@ -477,7 +477,7 @@ pub(crate) fn rules_json(rules: &SheetRules) -> String {
     out
 }
 
-/// `{"pal":[rgb..],"w":"<base64 of little-endian u32 words>"}` (layout in `consorsoffice_sheet`'s
+/// `{"pal":[rgb..],"w":"<base64 of little-endian u32 words>"}` (layout in `consorsoffice_formats::sheet_engine`'s
 /// packed visuals).
 pub(crate) fn visuals_json(visuals: &[CellVisual]) -> String {
     let packed = encode_visuals(visuals);
@@ -567,8 +567,8 @@ mod tests {
     #[test]
     #[ignore = "measurement harness"]
     fn border_size_report() {
+        use consorsoffice_formats::sheet_engine::PackedCellCoordinate;
         use consorsoffice_formats::{BorderEdge, BorderLine};
-        use consorsoffice_sheet::PackedCellCoordinate;
         // The model before the border: the fields it had.
         #[expect(dead_code, reason = "baseline struct kept for size_of regression test")]
         struct OldStyle(Option<u32>, Option<u32>, u8);

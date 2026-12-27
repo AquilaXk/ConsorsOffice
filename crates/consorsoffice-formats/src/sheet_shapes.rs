@@ -1,13 +1,5 @@
 //! Spreadsheet floating shapes and text boxes (`ECMA-376 Part 1 §20.5.2.29 <xdr:sp>`)
-//! with fail-closed resource budgets, XLSX DrawingML serialization/parsing, and PDF rendering (`PD-425`).
-
-#[path = "sheet_shapes_pdf.rs"]
-mod pdf;
-#[path = "sheet_shapes_xml.rs"]
-mod xml;
-
-pub(crate) use pdf::draw_sheet_floating_shapes;
-pub(crate) use xml::{emit_shape_anchor, emit_shape_sp, shape_emu_box, RawShapeState};
+//! with fail-closed resource budgets (`PD-425`).
 
 use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::sheet_styling::sheet_chart::ChartAnchor;

@@ -57,7 +57,7 @@ test("the six baseline helpers are gated and CsvCodec::parse_scalar_baseline sta
   assertBenchCfgBefore(utf16, "pub fn decode_utf16le_vec_baseline");
   assertBenchCfgBefore(utf16, "pub fn encode_utf16le_scalar_baseline");
   assertBenchCfgBefore(read("crates/consorsoffice-formats/src/xml_decl_scan.rs"), "pub fn validate_safe_xml_scalar_baseline");
-  assertBenchCfgBefore(read("crates/consorsoffice-sheet/src/coercion.rs"), "pub fn wildcard_match_alloc_baseline");
+  assertBenchCfgBefore(read("crates/consorsoffice-formats/src/sheet_engine/types.rs"), "pub fn wildcard_match_alloc_baseline");
 
   const csv = read("crates/consorsoffice-formats/src/csv_markdown_codecs.rs");
   const at = csv.indexOf("pub fn parse_scalar_baseline(");
@@ -67,14 +67,14 @@ test("the six baseline helpers are gated and CsvCodec::parse_scalar_baseline sta
 });
 
 test("the bench feature is on for the CLI default build and off for the desktop shell", () => {
-  for (const manifest of ["crates/consorsoffice-formats/Cargo.toml", "crates/consorsoffice-sheet/Cargo.toml"]) {
+  for (const manifest of ["crates/consorsoffice-formats/Cargo.toml"]) {
     assert.match(tomlSection(read(manifest), "features"), /^bench\s*=\s*\[\]$/m, `${manifest} exposes the bench feature`);
   }
   const appFeatures = tomlSection(read("crates/consorsoffice-app/Cargo.toml"), "features");
   assert.match(appFeatures, /^default\s*=\s*\["embed-webui", "bench"\]$/m);
   assert.match(
     appFeatures,
-    /^bench\s*=\s*\["consorsoffice-formats\/bench", "consorsoffice-sheet\/bench"\]$/m
+    /^bench\s*=\s*\["consorsoffice-formats\/bench"\]$/m
   );
   const desktopDeps = read("crates/consorsoffice-desktop/Cargo.toml");
   const appLine = desktopDeps.split("\n").find((line) => line.startsWith("consorsoffice-app = "));

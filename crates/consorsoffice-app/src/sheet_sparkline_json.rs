@@ -8,13 +8,13 @@
 
 use std::fmt::Write;
 
+use consorsoffice_formats::sheet_engine::axis::rewrite_formula_refs;
+use consorsoffice_formats::sheet_engine::{shift_boxes, AxisEdit};
 use consorsoffice_formats::{
     valid_data_ref, valid_date_axis_ref, AxisBound, CellBox, ConsorsOfficeError, EmptyCells,
     SheetSparklines, Sparkline, SparklineColors, SparklineGroup, SparklineKind, StrictJsonValue,
     MAX_SPARKLINES_PER_SHEET, MAX_SPARKLINE_GROUPS_PER_SHEET, MAX_SPARKLINE_REF_CHARS,
 };
-use consorsoffice_sheet::axis::rewrite_formula_refs;
-use consorsoffice_sheet::{shift_boxes, AxisEdit};
 
 const MAX_ROWS: u32 = 1_048_576;
 const MAX_COLS: u32 = 16_384;

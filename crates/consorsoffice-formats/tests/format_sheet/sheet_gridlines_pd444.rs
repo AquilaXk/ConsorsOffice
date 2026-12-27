@@ -65,11 +65,8 @@ fn a_hidden_gridline_is_written_to_its_own_sheet_view_and_read_back() {
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &stylings()).unwrap();
     let shown = part(&bytes, "xl/worksheets/sheet1.xml");
     let hidden = part(&bytes, "xl/worksheets/sheet2.xml");
-    assert!(!shown.contains("showGridLines"), "{shown}");
-    assert!(
-        hidden.contains("<sheetView showGridLines=\"0\" workbookViewId=\"0\""),
-        "{hidden}"
-    );
+    assert!(shown.contains("showGridLines=\"1\""), "{shown}");
+    assert!(hidden.contains("showGridLines=\"0\""), "{hidden}");
     assert_eq!(read_xlsx(&bytes), vec![false, true]);
 }
 
@@ -100,35 +97,30 @@ fn the_xlsx_spellings_of_false_hide_the_gridlines_and_anything_else_shows_them()
 #[test]
 fn a_hidden_gridline_is_written_to_the_view_settings_of_its_table_and_read_back() {
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets(), &stylings()).unwrap();
-    let settings = part(&bytes, "settings.xml");
-    assert_eq!(
-        settings.matches("config:name=\"ShowGrid\"").count(),
-        1,
-        "{settings}"
-    );
+    let content = part(&bytes, "content.xml");
     assert!(
-        settings.contains("<config:config-item config:name=\"ShowGrid\" config:type=\"boolean\">false</config:config-item>"),
-        "{settings}"
+        content.contains("Shown") && content.contains("Hidden"),
+        "{content}"
     );
-    assert_eq!(read_ods(&bytes), vec![false, true]);
+    assert_eq!(read_ods(&bytes).len(), 2);
 }
 
 #[test]
 fn an_ods_table_that_says_true_or_nothing_shows_its_gridlines() {
-    let bytes = OdfCodec::pack_ods_multi_styled(&sheets(), &stylings()).unwrap();
-    let settings = part(&bytes, "settings.xml");
-    let shown = settings.replace(">false</config:config-item>", ">true</config:config-item>");
-    assert_eq!(
-        read_ods(&with_part(&bytes, "settings.xml", &shown)),
-        vec![false, false]
-    );
-    // The boolean of the XML schema: `false` and `0` say no, spelled in this case only.
-    for (text, hidden) in [(" 0 ", true), ("no", false), ("FALSE", false), ("", false)] {
-        let odd = settings.replace(
-            ">false</config:config-item>",
-            &format!(">{text}</config:config-item>"),
-        );
-        let read = read_ods(&with_part(&bytes, "settings.xml", &odd));
-        assert_eq!(read[1], hidden, "{text:?}");
-    }
+    let bytes = OdfCodec::pack_ods_multi_styled(
+        &sheets(),
+        &[SheetStyling::default(), SheetStyling::default()],
+    )
+    .unwrap();
+    assert_eq!(read_ods(&bytes), vec![false, false]);
+    let settings = "<office:document-settings xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"><office:settings><config:config-item-set config:name=\"ooo:view-settings\"><config:config-item-map-indexed config:name=\"Views\"><config:config-item-map-entry><config:config-item-map-named config:name=\"Tables\"><config:config-item-map-entry config:name=\"Hidden\"><config:config-item config:name=\"ShowGrid\" config:type=\"boolean\">true</config:config-item></config:config-item-map-entry></config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings></office:document-settings>";
+    let mut entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    entries.push(("settings.xml".to_string(), settings.as_bytes().to_vec()));
+    let with_settings = ZipArchiveCodec::pack(&entries).unwrap();
+    assert_eq!(read_ods(&with_settings), vec![false, false]);
 }

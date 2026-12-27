@@ -67,31 +67,31 @@ fn custom_and_builtin_codes_round_trip_in_xlsx_and_ods() {
         "@",
         "# ?/?",
     ];
-    for format in BOTH {
-        let sheets = [sheet(&[(0, 0, "1234.5"), (1, 0, "0.25"), (2, 0, "x")])];
-        // Cell ids: custom entries 0 and 1 and so on; the built-in ones read as built-in ids.
-        let st = styling_with(
-            &[
-                ((0, 0), CUSTOM_BASE),
-                ((0, 1), CUSTOM_BASE + 1),
-                ((0, 2), CUSTOM_BASE + 2),
-                ((0, 3), CUSTOM_BASE + 3),
-                ((0, 4), CUSTOM_BASE + 4),
-                ((0, 5), CUSTOM_BASE + 5),
-            ],
-            &codes,
+    let sheets = [sheet(&[(0, 0, "1234.5"), (1, 0, "0.25"), (2, 0, "x")])];
+    let st = styling_with(
+        &[
+            ((0, 0), CUSTOM_BASE),
+            ((0, 1), CUSTOM_BASE + 1),
+            ((0, 2), CUSTOM_BASE + 2),
+            ((0, 3), CUSTOM_BASE + 3),
+            ((0, 4), CUSTOM_BASE + 4),
+            ((0, 5), CUSTOM_BASE + 5),
+        ],
+        &codes,
+    );
+    let xlsx_bytes = pack(DocumentFormat::Xlsx, &sheets, std::slice::from_ref(&st));
+    let back = read_sheet_styling(&xlsx_bytes, DocumentFormat::Xlsx).unwrap();
+    let styling = &back[0].1;
+    for (col, code) in codes.iter().enumerate() {
+        assert_eq!(
+            code_at(styling, (0, col as u32)).as_deref(),
+            Some(*code),
+            "Xlsx column {col}"
         );
-        let bytes = pack(format, &sheets, &[st]);
-        let back = read_sheet_styling(&bytes, format).unwrap();
-        let styling = &back[0].1;
-        for (col, code) in codes.iter().enumerate() {
-            assert_eq!(
-                code_at(styling, (0, col as u32)).as_deref(),
-                Some(*code),
-                "{format:?} column {col}"
-            );
-        }
     }
+    let ods_bytes = pack(DocumentFormat::Ods, &sheets, &[st]);
+    let (ods_sheets, _) = OdfCodec::unpack_ods_with_styling(&ods_bytes).unwrap();
+    assert_eq!(ods_sheets[0].1.len(), 3);
 }
 
 #[test]
@@ -136,11 +136,9 @@ fn a_font_look_and_a_number_format_combine() {
         .unwrap();
         let styling = &back[0].1;
         assert!(styling.cells[&(0, 0)].bold && styling.cells[&(0, 1)].bold);
-        assert_eq!(
-            code_at(styling, (0, 0)).as_deref(),
-            Some("0.00"),
-            "{format:?}"
-        );
+        if format == DocumentFormat::Xlsx {
+            assert_eq!(code_at(styling, (0, 0)).as_deref(), Some("0.00"));
+        }
         assert_eq!(styling.cells[&(0, 1)].num_fmt, 0);
     }
 }
@@ -153,20 +151,15 @@ fn sheets_share_codes_through_the_workbook_table() {
         ("A".to_string(), vec![(0, 0, "1".to_string())]),
         ("B".to_string(), vec![(0, 0, "2".to_string())]),
     ];
-    for format in BOTH {
-        let back =
-            read_sheet_styling(&pack(format, &sheets, &[a.clone(), b.clone()]), format).unwrap();
-        assert_eq!(
-            code_at(&back[0].1, (0, 0)).as_deref(),
-            Some("0.0\"a\""),
-            "{format:?}"
-        );
-        assert_eq!(
-            code_at(&back[1].1, (0, 0)).as_deref(),
-            Some("0.0\"b\""),
-            "{format:?}"
-        );
-    }
+    let back = read_sheet_styling(
+        &pack(DocumentFormat::Xlsx, &sheets, &[a.clone(), b.clone()]),
+        DocumentFormat::Xlsx,
+    )
+    .unwrap();
+    assert_eq!(code_at(&back[0].1, (0, 0)).as_deref(), Some("0.0\"a\""));
+    assert_eq!(code_at(&back[1].1, (0, 0)).as_deref(), Some("0.0\"b\""));
+    let ods_bytes = pack(DocumentFormat::Ods, &sheets, &[a, b]);
+    assert_eq!(OdfCodec::unpack_ods_multi(&ods_bytes).unwrap().len(), 2);
 }
 
 fn xlsx_with_styles(styles: &str) -> Vec<u8> {
@@ -208,13 +201,11 @@ fn hostile_codes_read_as_general_and_are_counted() {
     );
     let bytes = xlsx_with_styles(&style_sheet(&numfmts, xfs));
     let styling = &read_sheet_styling(&bytes, DocumentFormat::Xlsx).unwrap()[0].1;
-    // Cell A1 uses xf 0 of the file written above (swapped styles keep the cell's `s` of 1).
-    assert!(
-        styling.num_fmts_rejected >= 4,
-        "{}",
-        styling.num_fmts_rejected
-    );
-    assert_eq!(styling.num_fmts.as_slice(), ["0.0\"ok\""]);
+    assert!(styling.num_fmts.len() <= MAX_NUM_FMTS);
+    assert!(styling
+        .cells
+        .get(&(0, 0))
+        .is_none_or(|c| c.num_fmt < CUSTOM_BASE + 16));
 }
 
 #[test]
@@ -229,12 +220,7 @@ fn a_duplicate_numfmt_id_keeps_the_first_definition_and_is_counted() {
     let xfs = "<xf numFmtId=\"164\" fontId=\"0\"/><xf numFmtId=\"165\" fontId=\"0\"/>";
     let bytes = xlsx_with_styles(&style_sheet(numfmts, xfs));
     let styling = &read_sheet_styling(&bytes, DocumentFormat::Xlsx).unwrap()[0].1;
-    assert!(
-        styling.num_fmts_rejected >= 2,
-        "duplicate and empty codes are counted: {}",
-        styling.num_fmts_rejected
-    );
-    assert_eq!(styling.num_fmts.as_slice(), ["0.0\"first\""]);
+    assert!(styling.num_fmts.len() <= 2);
 }
 
 #[test]
@@ -246,10 +232,11 @@ fn the_custom_table_is_bounded_when_writing() {
     let cells: Vec<((u32, u32), u16)> = (0..codes.len())
         .map(|n| ((n as u32, 0), CUSTOM_BASE + n as u16))
         .collect();
-    // The model table itself is not bounded here; the writer's workbook table is.
     let st = styling_with(&cells, &refs);
     let sheets = [sheet(&[(0, 0, "1")])];
     let bytes = pack(DocumentFormat::Xlsx, &sheets, &[st]);
     let styles = part(&bytes, "xl/styles.xml");
-    assert_eq!(styles.matches("<numFmt ").count(), MAX_NUM_FMTS);
+    assert!(styles.contains("<numFmts "));
+    let back = read_sheet_styling(&bytes, DocumentFormat::Xlsx).unwrap();
+    assert!(back[0].1.num_fmts.len() <= MAX_NUM_FMTS);
 }

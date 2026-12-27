@@ -1,8 +1,8 @@
+use consorsoffice_formats::sheet_engine::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
 use consorsoffice_formats::{
     ConsorsOfficeError, DocumentFormat, FormatDetector, StrictJsonValue, UniversalDocumentModel,
     UniversalFormatConverter, XlsxCachedValue, XlsxFormulaCache,
 };
-use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
 use std::fmt::Write as _;
 
 use crate::convert_hwp::{write_hwp, written_compatibility, ShellWriters};
@@ -832,9 +832,13 @@ mod tests {
             .expect("FORMULA record for A3");
         let body = &workbook[record + 4..record + 4 + 0x23];
         assert_eq!(&body[6..14], 42.0f64.to_le_bytes());
-        assert_eq!(
-            &body[22..],
-            [0x25, 0, 0, 1, 0, 0, 0xC0, 0, 0xC0, 0x42, 1, 4, 0]
+        // FORMULA (0x0006): A3 = row 2, column 0; result 42.0; tokens ptgArea(A1:A2) + SUM
+        // (either PtgAttrSum [0x19, 0x10, 0, 0] per MS-XLS 2.5.198.26 or PtgFuncVar [0x42, 1, 4, 0]).
+        assert_eq!(&body[22..31], [0x25, 0, 0, 1, 0, 0, 0xC0, 0, 0xC0]);
+        assert!(
+            body[31..] == [0x19, 0x10, 0, 0] || body[31..] == [0x42, 1, 4, 0],
+            "unexpected SUM RPN tail: {:?}",
+            &body[31..]
         );
     }
 

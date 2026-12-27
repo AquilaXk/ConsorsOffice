@@ -256,13 +256,14 @@ fn page_json(page: &SheetPage) -> String {
 /// (a range the edit shrinks to nothing is left out, as a deleted row leaves a merge).
 pub(crate) fn moved_page_json(
     value: &StrictJsonValue,
-    edit: &consorsoffice_sheet::AxisEdit,
+    edit: &consorsoffice_formats::sheet_engine::AxisEdit,
 ) -> Result<String, ConsorsOfficeError> {
     let holder = vec![("page".to_string(), value.clone())];
     let mut styling = SheetStyling::default();
     parse_page(&holder, &mut styling)?;
     let page = &mut styling.page;
-    page.print_area = consorsoffice_sheet::shift_boxes(&page.print_area, edit, false);
+    page.print_area =
+        consorsoffice_formats::sheet_engine::shift_boxes(&page.print_area, edit, false);
     // A repeated run is one contiguous block: an insertion inside it widens the block, not splits it. A scoped cell
     // edit leaves it alone, as it leaves whole-line breaks.
     let on_axis = |run: Option<(u32, u32)>, axis| {
@@ -274,8 +275,14 @@ pub(crate) fn moved_page_json(
             }
         })
     };
-    page.title_rows = on_axis(page.title_rows, consorsoffice_sheet::Axis::Row);
-    page.title_cols = on_axis(page.title_cols, consorsoffice_sheet::Axis::Col);
+    page.title_rows = on_axis(
+        page.title_rows,
+        consorsoffice_formats::sheet_engine::Axis::Row,
+    );
+    page.title_cols = on_axis(
+        page.title_cols,
+        consorsoffice_formats::sheet_engine::Axis::Col,
+    );
     // A break sits before a line: it moves with the line and goes with it when the line is deleted. A column-bounded edit
     // leaves the breaks of whole lines alone. A break that lands on the first line (the lines above it were deleted) or past the
     // sheet is no break: the page reads its own output again, and only lines 2 and after are accepted.
@@ -286,7 +293,7 @@ pub(crate) fn moved_page_json(
         let mut out: Vec<u32> = breaks
             .iter()
             .filter_map(|&b| {
-                consorsoffice_sheet::shift_runs(&[(b, b)], edit)
+                consorsoffice_formats::sheet_engine::shift_runs(&[(b, b)], edit)
                     .first()
                     .map(|run| run.0)
             })
@@ -296,8 +303,16 @@ pub(crate) fn moved_page_json(
         out.dedup();
         out
     };
-    page.row_breaks = moved(&page.row_breaks, consorsoffice_sheet::Axis::Row, ROWS);
-    page.col_breaks = moved(&page.col_breaks, consorsoffice_sheet::Axis::Col, COLS);
+    page.row_breaks = moved(
+        &page.row_breaks,
+        consorsoffice_formats::sheet_engine::Axis::Row,
+        ROWS,
+    );
+    page.col_breaks = moved(
+        &page.col_breaks,
+        consorsoffice_formats::sheet_engine::Axis::Col,
+        COLS,
+    );
     if !page.within_bounds(ROWS, COLS) {
         return Err(bounds_error());
     }
@@ -422,7 +437,7 @@ mod tests {
 
     #[test]
     fn manual_breaks_move_with_their_lines_when_rows_or_columns_are_edited() {
-        use consorsoffice_sheet::{Axis, AxisEdit, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, AxisEdit, EditKind};
         let page = StrictJsonValue::parse(r#"{"rowBreaks":[11,21],"colBreaks":[5]}"#).unwrap();
         let moved = |axis, kind, at, count| {
             moved_page_json(&page, &AxisEdit::new(axis, kind, at, count).unwrap()).unwrap()
@@ -443,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_break_that_reaches_the_first_line_goes_so_the_answer_can_be_read_again() {
-        use consorsoffice_sheet::{Axis, AxisEdit, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, AxisEdit, EditKind};
         // rowBreaks [3] (before row 3), rows 1 and 2 deleted: the break would be before row 1
         let page = StrictJsonValue::parse(r#"{"rowBreaks":[3,9],"colBreaks":[3]}"#).unwrap();
         let moved = |axis, kind, at, count| {
@@ -466,7 +481,7 @@ mod tests {
 
     #[test]
     fn the_print_area_and_repeated_lines_follow_an_edit_of_the_rows_and_columns() {
-        use consorsoffice_sheet::{Axis, AxisEdit, EditKind};
+        use consorsoffice_formats::sheet_engine::{Axis, AxisEdit, EditKind};
         let page = StrictJsonValue::parse(
             r#"{"printArea":["B2:D10"],"titleRows":[1,2],"titleCols":[2,3],"landscape":true}"#,
         )

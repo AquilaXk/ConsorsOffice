@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use consorsoffice_formats::sheet_engine::{Axis, AxisEdit, EditKind, PackedCellCoordinate};
 use consorsoffice_formats::{
     base64_codec, pack_cell_pos, sync_image_grid_from_px, sync_image_px_from_grid, AnchorEdit,
     ChartAnchor, ConsorsOfficeError, RichImage, RichImageFormat, SheetCellNote, SheetFloatingImage,
@@ -11,7 +12,6 @@ use consorsoffice_formats::{
     MAX_SHEET_IMAGES_PER_SHEET, MAX_SHEET_IMAGE_ID_BYTES, MAX_SHEET_IMAGE_NAME_BYTES,
     MAX_SHEET_NOTE_TEXT_BYTES,
 };
-use consorsoffice_sheet::{Axis, AxisEdit, EditKind, PackedCellCoordinate};
 
 use crate::ConsorsOfficeIpcRouter;
 

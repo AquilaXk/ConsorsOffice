@@ -2,7 +2,7 @@
 //!
 //! The stateless `evaluate_sheet` command rebuilds the whole workbook and recomputes every formula
 //! on every call, so each edit ships every cell. A session keeps the workbook and its dependency
-//! graph in the process (`consorsoffice_sheet::RecalcSession`); the page sends only the cells that
+//! graph in the process (`consorsoffice_formats::sheet_engine::RecalcSession`); the page sends only the cells that
 //! changed and receives only the formula cells whose value changed (PD-164).
 //!
 //! The registry is bounded: a session count, sheets per session, cells, memory (raw text plus the
@@ -16,15 +16,15 @@
 use crate::sheet_refs_ipc::SheetOp;
 use crate::sheet_rules_json::{parse_rules, visuals_json};
 use crate::ConsorsOfficeIpcRouter;
+#[cfg(test)]
+use consorsoffice_formats::sheet_engine::CellChange;
+use consorsoffice_formats::sheet_engine::{
+    AxisBudget, AxisEdit, Budget, Footprint, PackedCellCoordinate, RecalcError, RecalcSession,
+    SheetLock, TypedCellChange, Verdict, WorkbookEngine, MAX_EVAL_TIME,
+};
 use consorsoffice_formats::{
     sheet_name_problem, ConsorsOfficeError, DvAlert, SheetNameProblem, SheetRules, StrictJsonValue,
     MAX_SHEET_NAME_UNITS,
-};
-#[cfg(test)]
-use consorsoffice_sheet::CellChange;
-use consorsoffice_sheet::{
-    AxisBudget, AxisEdit, Budget, Footprint, PackedCellCoordinate, RecalcError, RecalcSession,
-    SheetLock, TypedCellChange, Verdict, WorkbookEngine, MAX_EVAL_TIME,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -294,7 +294,7 @@ impl Registry {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
-        let Ok(mut session) = handle.lock() else {
+        let Ok(session) = handle.lock() else {
             lock(&self.inner).sessions.remove(id);
             return Ok(Applied::Expired);
         };
@@ -627,9 +627,10 @@ impl Registry {
             ));
         }
         out.push(']');
-        if let Some(followed) =
-            consorsoffice_sheet::follow_sheet_change_names(session.workbook().names(), change)
-        {
+        if let Some(followed) = consorsoffice_formats::sheet_engine::follow_sheet_change_names(
+            session.workbook().names(),
+            change,
+        ) {
             out.push_str(&ConsorsOfficeIpcRouter::names_answer_field(&followed));
         }
         out.push('}');

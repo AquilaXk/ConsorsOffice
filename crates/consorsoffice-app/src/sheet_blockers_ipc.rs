@@ -8,8 +8,8 @@ use crate::sheet_session::{
 };
 use crate::sheet_table_json::TablesField;
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::{PivotTableDef, RecalcError};
 use consorsoffice_formats::{CellBox, ConsorsOfficeError, StrictJsonValue};
-use consorsoffice_sheet::{PivotTableDef, RecalcError};
 use std::time::Instant;
 
 /// What `set_blockers` is told: the merged ranges of a sheet, its tables, or the rows it hides (PD-232).

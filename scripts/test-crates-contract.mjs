@@ -33,8 +33,6 @@ const CRATE_LAYOUT = {
     "tests",
   ],
   "crates/consorsoffice-formats": ["Cargo.toml", "src", "tests"],
-  "crates/consorsoffice-layout": ["Cargo.toml", "src"],
-  "crates/consorsoffice-sheet": ["Cargo.toml", "src", "tests"],
 };
 
 // Paths ignored by .gitignore that build tools may leave on disk between local runs.
@@ -348,6 +346,7 @@ test("crates/ inventory matches tracked files and disk with the expected crate l
   for (const [crateDir, expected] of Object.entries(CRATE_LAYOUT).sort(([a], [b]) => compareCodeUnits(a, b))) {
     const actual = fs.readdirSync(path.join(REPO, crateDir), { withFileTypes: true })
       .map((entry) => entry.name)
+      .filter((name) => !isIgnoredCratePath(path.posix.join(crateDir, name)))
       .sort(compareCodeUnits);
     assert.deepEqual(actual, [...expected].sort(compareCodeUnits), `${crateDir} top-level layout differs`);
   }
@@ -391,7 +390,7 @@ test("crates/ inventory matches tracked files and disk with the expected crate l
 
 test("every Rust module declaration resolves and every crate Rust file is reachable", () => {
   const rustEntries = CRATE_ENTRIES.filter(([rel]) => rel.endsWith(".rs"));
-  assert.ok(rustEntries.length > 1000, "crate Rust sources are discovered");
+  assert.ok(rustEntries.length > 800, "crate Rust sources are discovered");
   const problems = rustReferenceProblems(rustEntries, (rel) => TRACKED_REPO_SET.has(rel), SUBMODULES);
   assert.deepEqual(problems, []);
 });

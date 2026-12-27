@@ -68,31 +68,6 @@ pub(crate) fn parse_rgb_trimmed_hash(text: &str) -> Option<u32> {
     parse_rgb_digits(hex)
 }
 
-/// Parses an `AARRGGBB` (8-digit) or `RRGGBB` (6-digit) hex color string into `0xRRGGBB`.
-#[inline]
-pub(crate) fn parse_argb(text: &str) -> Option<u32> {
-    let raw = text.as_bytes();
-    let rgb = match raw.len() {
-        8 => {
-            let alpha = (HEX_NIBBLE_LUT[raw[0] as usize] | HEX_NIBBLE_LUT[raw[1] as usize]) & 0x80;
-            if alpha != 0 {
-                return None;
-            }
-            &raw[2..8]
-        }
-        6 => raw,
-        _ => return None,
-    };
-    let mut acc = 0u32;
-    let mut invalid = 0u8;
-    for &b in rgb {
-        let nib = HEX_NIBBLE_LUT[b as usize];
-        invalid |= nib & 0x80;
-        acc = (acc << 4) | u32::from(nib & 0x0F);
-    }
-    (invalid == 0).then_some(acc)
-}
-
 /// Appends six uppercase hex digits of `rgb` (low 24 bits) without allocating.
 #[inline]
 pub(crate) fn append_rgb_hex(rgb: u32, out: &mut String) {
@@ -126,11 +101,6 @@ mod tests {
         assert_eq!(parse_rgb(" #00FF7F "), Some(0x00FF7F));
         assert_eq!(parse_rgb("00ff7"), None);
         assert_eq!(parse_rgb("#+0ff7f"), None);
-        assert_eq!(parse_argb("FF00FF7F"), Some(0x00FF7F));
-        assert_eq!(parse_argb("00FF7F"), Some(0x00FF7F));
-        assert_eq!(parse_argb("GG00FF7F"), None);
-        assert_eq!(parse_argb("FZ00FF7F"), None);
-        assert_eq!(parse_argb("00FF7"), None);
         assert_eq!(format_rgb_hex(0x12ABEF), "12ABEF");
         assert_eq!(hex_nibble(b'f'), Some(15));
         assert_eq!(hex_nibble(b'G'), None);

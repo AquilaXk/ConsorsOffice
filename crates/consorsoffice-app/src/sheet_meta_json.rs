@@ -1,11 +1,11 @@
 //! Structured JSON encoding and strict Fail-Closed parsing for sheet `ignoredErrors`
 //! and workbook `watchList`, plus workbook root tail serialization (`PD-489`).
 
+use consorsoffice_formats::sheet_engine::PackedCellCoordinate;
 use consorsoffice_formats::{
     SheetIgnoredError, SheetStyling, StrictJsonValue, WorkbookWatchItem,
     MAX_IGNORED_ERRORS_PER_SHEET, MAX_WATCH_ITEMS,
 };
-use consorsoffice_sheet::PackedCellCoordinate;
 use std::fmt::Write;
 
 use crate::convert_structured::convert_structured_word;

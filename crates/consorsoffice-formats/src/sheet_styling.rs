@@ -7,37 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-// XLSX and ODS style tables live beside this module's model; they are internal to the crate.
-#[path = "ods_bounds.rs"]
-pub(crate) mod ods_bounds;
-#[path = "ods_cell_styles.rs"]
-pub(crate) mod ods_cell_styles;
-#[path = "ods_date_system.rs"]
-pub(crate) mod ods_date_system;
-#[path = "ods_default_style.rs"]
-pub(crate) mod ods_default_style;
-#[path = "ods_filter.rs"]
-pub(crate) mod ods_filter;
-#[path = "ods_grid.rs"]
-pub(crate) mod ods_grid;
-#[path = "ods_names.rs"]
-pub(crate) mod ods_names;
-#[path = "ods_numfmt.rs"]
-pub(crate) mod ods_numfmt;
-#[path = "ods_page.rs"]
-pub(crate) mod ods_page;
-#[path = "ods_protect.rs"]
-pub(crate) mod ods_protect;
-#[path = "ods_shapes.rs"]
-pub(crate) mod ods_shapes;
-#[path = "ods_sparklines.rs"]
-pub(crate) mod ods_sparklines;
-#[path = "ods_styles.rs"]
-pub(crate) mod ods_styles;
-#[path = "ods_view.rs"]
-pub(crate) mod ods_view;
-#[path = "ods_whatif.rs"]
-pub(crate) mod ods_whatif;
+// Pure DTO/helper modules live beside this module's model; all XLSX/ODS/XLS/CSV/PDF codecs are backed by `sheet_engine` (`xlsx6`).
 #[path = "sheet_anchor_edit.rs"]
 pub(crate) mod sheet_anchor_edit;
 #[path = "sheet_calc_options.rs"]
@@ -60,12 +30,16 @@ pub(crate) mod sheet_equation_omml;
 pub(crate) mod sheet_filter;
 #[path = "sheet_fonts.rs"]
 pub(crate) mod sheet_fonts;
+#[path = "sheet_layout_runs.rs"]
+pub(crate) mod sheet_layout_runs;
 #[path = "sheet_links.rs"]
 pub(crate) mod sheet_links;
 #[path = "sheet_look.rs"]
 pub(crate) mod sheet_look;
 #[path = "sheet_media_notes.rs"]
 pub(crate) mod sheet_media_notes;
+#[path = "sheet_meta.rs"]
+pub(crate) mod sheet_meta;
 #[path = "sheet_names.rs"]
 pub(crate) mod sheet_names;
 #[path = "sheet_numfmt.rs"]
@@ -74,6 +48,8 @@ pub(crate) mod sheet_numfmt;
 pub(crate) mod sheet_object_arrange;
 #[path = "sheet_page.rs"]
 pub(crate) mod sheet_page;
+#[path = "sheet_phonetic.rs"]
+pub(crate) mod sheet_phonetic;
 #[path = "sheet_pivot.rs"]
 pub(crate) mod sheet_pivot;
 #[path = "sheet_protect.rs"]
@@ -86,6 +62,8 @@ pub(crate) mod sheet_row_offsets;
 pub(crate) mod sheet_rules;
 #[path = "sheet_shapes.rs"]
 pub(crate) mod sheet_shapes;
+#[path = "sheet_slicer.rs"]
+pub(crate) mod sheet_slicer;
 #[path = "sheet_sparkline.rs"]
 pub(crate) mod sheet_sparkline;
 #[path = "sheet_spill.rs"]
@@ -96,80 +74,19 @@ pub(crate) mod sheet_table;
 pub(crate) mod sheet_view;
 #[path = "sheet_whatif.rs"]
 pub(crate) mod sheet_whatif;
-#[path = "structured_cells.rs"]
-pub(crate) mod structured_cells;
 #[path = "structured_edit.rs"]
 pub(crate) mod structured_edit;
 #[path = "structured_ref.rs"]
 pub(crate) mod structured_ref;
 #[path = "table_style.rs"]
 pub(crate) mod table_style;
-#[path = "xlsx_array_kind.rs"]
-pub(crate) mod xlsx_array_kind;
-#[path = "xlsx_bounds.rs"]
-pub(crate) mod xlsx_bounds;
-#[path = "xlsx_cell_styles.rs"]
-pub(crate) mod xlsx_cell_styles;
-#[path = "xlsx_charts.rs"]
-pub(crate) mod xlsx_charts;
-#[path = "xlsx_color.rs"]
-pub(crate) mod xlsx_color;
-#[path = "xlsx_comments.rs"]
-pub(crate) mod xlsx_comments;
-#[path = "xlsx_drawings.rs"]
-pub(crate) mod xlsx_drawings;
-#[path = "xlsx_dxf_border.rs"]
-pub(crate) mod xlsx_dxf_border;
-#[path = "xlsx_eta_funcs.rs"]
-pub(crate) mod xlsx_eta_funcs;
-#[path = "xlsx_filter.rs"]
-pub(crate) mod xlsx_filter;
-#[path = "xlsx_filter_dxf.rs"]
-pub(crate) mod xlsx_filter_dxf;
-#[path = "xlsx_formula_text.rs"]
-pub(crate) mod xlsx_formula_text;
-#[path = "xlsx_layout.rs"]
-pub(crate) mod xlsx_layout;
-#[path = "xlsx_names.rs"]
-pub(crate) mod xlsx_names;
-#[path = "xlsx_normal_font.rs"]
-pub(crate) mod xlsx_normal_font;
-#[path = "xlsx_page.rs"]
-pub(crate) mod xlsx_page;
-#[path = "xlsx_parts.rs"]
-pub(crate) mod xlsx_parts;
-#[path = "xlsx_phonetic.rs"]
-pub(crate) mod xlsx_phonetic;
-#[path = "xlsx_pivots.rs"]
-pub(crate) mod xlsx_pivots;
-#[path = "xlsx_protect.rs"]
-pub(crate) mod xlsx_protect;
-#[path = "xlsx_sheet.rs"]
-pub(crate) mod xlsx_sheet;
-#[path = "xlsx_sheet_meta.rs"]
-pub(crate) mod xlsx_sheet_meta;
-#[path = "xlsx_sheet_writer.rs"]
-pub(crate) mod xlsx_sheet_writer;
-#[path = "xlsx_single_operator.rs"]
-pub(crate) mod xlsx_single_operator;
-#[path = "xlsx_slicers.rs"]
-pub(crate) mod xlsx_slicers;
-#[path = "xlsx_sparklines.rs"]
-pub(crate) mod xlsx_sparklines;
-#[path = "xlsx_styles.rs"]
-pub(crate) mod xlsx_styles;
-#[cfg(test)]
-#[path = "xlsx_styles_tests.rs"]
-mod xlsx_styles_tests;
-#[path = "xlsx_view.rs"]
-pub(crate) mod xlsx_view;
 
+pub use crate::sheet_engine::codec_xlsx::{from_file_formula, to_file_formula};
 pub use sheet_anchor_edit::{AnchorCells, AnchorEdit};
 pub use sheet_calc_options::{
     CalcMode, CalcOptions, DEFAULT_ITERATE_COUNT, DEFAULT_ITERATE_DELTA, MAX_ITERATE_COUNT,
     MAX_ITERATE_DELTA,
 };
-pub(crate) use sheet_cell_style::StyleKey;
 pub use sheet_cell_style::{
     normalize_text_rotation, CellStyle, MAX_CELL_INDENT, MAX_TEXT_ROTATION, MIN_TEXT_ROTATION,
     STYLE_BOLD, STYLE_ITALIC, STYLE_STRIKE, STYLE_UNDERLINE, VERTICAL_TEXT_ROTATION,
@@ -187,15 +104,27 @@ pub use sheet_digit_width::{max_digit_px, MAX_DIGIT_PX};
 pub use sheet_equation_omml::{validate_sheet_omml, MAX_SHAPE_OMML_BYTES};
 pub use sheet_filter::*;
 pub use sheet_fonts::*;
+pub use sheet_layout_runs::{
+    intersect_runs, merges_overlap, merges_valid, normalize_runs, run_total, MAX_HIDDEN_ROWS,
+    MAX_MERGES,
+};
 pub use sheet_links::*;
 pub use sheet_look::{
     parse_hex_rgb, BorderEdge, BorderLine, CellBorders, HAlign, VAlign, BORDER_DEFAULT_RGB,
 };
 pub use sheet_media_notes::*;
+pub use sheet_meta::{
+    SheetIgnoredError, WorkbookWatchItem, MAX_IGNORED_ERRORS_PER_SHEET,
+    MAX_IGNORED_ERRORS_WORKBOOK, MAX_WATCH_ITEMS,
+};
 pub use sheet_names::*;
 pub use sheet_numfmt::*;
 pub use sheet_object_arrange::*;
 pub use sheet_page::*;
+pub use sheet_phonetic::{
+    CellPhonetic, PhoneticAlign, PhoneticKind, PhoneticRun, MAX_PHONETIC_RUNS_PER_CELL,
+    MAX_PHONETIC_TEXT_BYTES,
+};
 pub use sheet_pivot::*;
 pub use sheet_protect::*;
 pub use sheet_row_height::{
@@ -206,6 +135,10 @@ pub use sheet_row_height::{
 pub use sheet_row_offsets::{RowOffsets, SheetGrid};
 pub use sheet_rules::*;
 pub use sheet_shapes::*;
+pub use sheet_slicer::{
+    TableSlicer, MAX_SLICERS_PER_TABLE, MAX_SLICERS_TOTAL, MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX,
+    MIN_SLICER_DIM_PX,
+};
 pub use sheet_sparkline::*;
 pub use sheet_spill::*;
 pub use sheet_table::{
@@ -213,6 +146,7 @@ pub use sheet_table::{
     unique_table_names, workbook_tables_within_bounds, SheetTable, TableRegistry, MAX_TABLES,
     MAX_TABLE_COLUMNS_TOTAL, MAX_TABLE_TEXT_CHARS,
 };
+pub use sheet_view::DEFAULT_THEME;
 pub use sheet_view::*;
 pub use sheet_whatif::{
     ScenarioCell, SheetDataTable, SheetScenario, SheetWhatIf, MAX_DATA_TABLES,
@@ -225,24 +159,6 @@ pub use table_style::{
     is_builtin_table_style, StyleElement, StyleFormat, TableEdge, TableLine, TableStyleDef,
     EDGE_KEYS, MAX_STRIPE, MAX_TABLE_STYLES,
 };
-pub use xlsx_formula_text::{from_file_formula, to_file_formula};
-pub use xlsx_layout::{
-    intersect_runs, merges_overlap, merges_valid, normalize_runs, run_total, MAX_HIDDEN_ROWS,
-    MAX_MERGES,
-};
-pub use xlsx_phonetic::{
-    CellPhonetic, PhoneticAlign, PhoneticKind, PhoneticRun, MAX_PHONETIC_RUNS_PER_CELL,
-    MAX_PHONETIC_TEXT_BYTES,
-};
-pub use xlsx_sheet_meta::{
-    SheetIgnoredError, WorkbookWatchItem, MAX_IGNORED_ERRORS_PER_SHEET,
-    MAX_IGNORED_ERRORS_WORKBOOK, MAX_WATCH_ITEMS,
-};
-pub use xlsx_slicers::{
-    TableSlicer, MAX_SLICERS_PER_TABLE, MAX_SLICERS_TOTAL, MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX,
-    MIN_SLICER_DIM_PX,
-};
-pub use xlsx_view::DEFAULT_THEME;
 
 use crate::cell_type::{pack_cell_pos, CellValueKind};
 use crate::fast_map::FastU64Map;
@@ -410,15 +326,6 @@ impl SheetStyling {
         (hidden, filtered)
     }
 
-    /// `stylings` with the first sheet shown (see [`hides_every_sheet`]).
-    pub(crate) fn with_first_shown(stylings: &[SheetStyling]) -> Vec<SheetStyling> {
-        let mut shown = stylings.to_vec();
-        if let Some(first) = shown.first_mut() {
-            SheetState::Visible.apply(first);
-        }
-        shown
-    }
-
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
             && self.cell_types.is_empty()
@@ -485,28 +392,14 @@ impl SheetStyling {
             && run_total(&self.unlocked_rows) <= MAX_HIDDEN_ROWS
     }
 
-    /// Drops the "kept locked" mark of cells that no unlocked row or column covers: they are locked anyway and
-    /// a file writes the mark on every cell format that names `locked="1"` (PD-216).
-    pub(crate) fn normalize_locks(&mut self) {
-        let (rows, cols) = (&self.unlocked_rows, &self.unlocked_cols);
-        for (&(row, col), style) in &mut self.cells {
-            let covered =
-                xlsx_layout::run_contains(rows, row) || xlsx_layout::run_contains(cols, col);
-            if style.force_locked && !covered {
-                style.force_locked = false;
-            }
-        }
-        self.cells.retain(|_, style| !style.is_plain());
-    }
-
     /// Whether the cell at `(row, col)` may be changed on a protected sheet: its own format says unlocked,
     /// or it has none and its row or column is unlocked (PD-216).
     pub fn cell_unlocked(&self, row: u32, col: u32) -> bool {
         match self.cells.get(&(row, col)) {
             Some(style) => style.unlocked,
             None => {
-                xlsx_layout::run_contains(&self.unlocked_rows, row)
-                    || xlsx_layout::run_contains(&self.unlocked_cols, col)
+                sheet_layout_runs::run_contains(&self.unlocked_rows, row)
+                    || sheet_layout_runs::run_contains(&self.unlocked_cols, col)
             }
         }
     }
@@ -523,21 +416,13 @@ impl SheetStyling {
             })
     }
 
-    /// The runs of rows the filter and the tables' filters hide.
-    pub(crate) fn filter_hidden_runs(&self) -> impl Iterator<Item = &(u32, u32)> {
-        self.filter
-            .iter()
-            .flat_map(|f| f.hidden.iter())
-            .chain(self.tables.iter().flat_map(|t| t.filter_hidden.iter()))
-    }
-
     /// Whether the filter or a table's filter hides `row`.
     pub(crate) fn filter_hides(&self, row: u32) -> bool {
         self.filter.as_ref().is_some_and(|f| f.hides(row))
             || self
                 .tables
                 .iter()
-                .any(|t| xlsx_layout::run_contains(&t.filter_hidden, row))
+                .any(|t| sheet_layout_runs::run_contains(&t.filter_hidden, row))
     }
 
     /// Records an explicit cell value kind in sparse delta form (`kind != infer(raw)`), bounded by
@@ -596,8 +481,8 @@ impl SheetStyling {
 
     /// Whether the user, a folded group, the filter or a table's filter hides `row`.
     pub fn row_hidden(&self, row: u32) -> bool {
-        xlsx_layout::run_contains(&self.hidden_rows, row)
-            || xlsx_layout::run_contains(&self.outline.collapsed_rows, row)
+        sheet_layout_runs::run_contains(&self.hidden_rows, row)
+            || sheet_layout_runs::run_contains(&self.outline.collapsed_rows, row)
             || self.filter_hides(row)
     }
 }

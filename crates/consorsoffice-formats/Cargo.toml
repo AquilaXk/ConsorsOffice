@@ -29,6 +29,7 @@ miniz_oxide = { workspace = true }
 pdf-writer = { workspace = true }
 pgx2 = { workspace = true }
 pptx5 = { workspace = true }
+xlsx6 = { workspace = true }
 quick-xml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

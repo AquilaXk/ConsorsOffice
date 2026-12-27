@@ -175,7 +175,7 @@ fn read_slide_relations_and_comments(
     budget: &mut DecodeBudget,
 ) -> Result<SlideRelations, ConsorsOfficeError> {
     let (dir, _) = slide_path.rsplit_once('/').unwrap_or(("", slide_path));
-    let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(slide_path);
+    let rels_path = crate::ooxml_shared_parts::part_rels_path(slide_path);
     let (mut slide_rels, mut layout_path, mut notes) = (HashMap::new(), None, String::new());
     let mut legacy_comment_path: Option<String> = None;
     let mut modern_comment_paths: Vec<String> = Vec::new();

@@ -404,7 +404,6 @@ export function classifyChangedPaths(changedPaths) {
       p.startsWith("crates/consorsoffice-app/src/") ||
       p === "crates/consorsoffice-app/Cargo.toml" ||
       p.startsWith("crates/consorsoffice-formats/") ||
-      p.startsWith("crates/consorsoffice-layout/") ||
       p.startsWith("vendor/") ||
       p.startsWith("patches/")
     ) {
@@ -412,13 +411,6 @@ export function classifyChangedPaths(changedPaths) {
       webkitChanged = true;
       if (p !== "clippy.toml") hwpChanged = true;
       domains.add("all");
-      continue;
-    }
-
-    if (p.startsWith("crates/consorsoffice-sheet/")) {
-      rustChanged = true;
-      webkitChanged = true;
-      domains.add("sheet");
       continue;
     }
 

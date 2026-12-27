@@ -7,7 +7,7 @@
 //! `SUM` over the whole formula column in the last row.
 
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_sheet::{SortKey, WorkbookEngine};
+use consorsoffice_formats::sheet_engine::{SortKey, WorkbookEngine};
 use std::time::Instant;
 
 const CHUNK_CHANGES: usize = 20_000;

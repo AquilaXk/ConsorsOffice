@@ -186,6 +186,7 @@ dependencies = [
  "sha1",
  "sha2",
  "subtle",
+ "xlsx6",
  "zip",
 ]
 
@@ -1501,6 +1502,71 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
 dependencies = [
  "windows-link",
+]
+
+[[package]]
+name = "xlsx6"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-formats",
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+ "xlsx6-render",
+]
+
+[[package]]
+name = "xlsx6-edit"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+]
+
+[[package]]
+name = "xlsx6-formats"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+]
+
+[[package]]
+name = "xlsx6-formula"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-grid",
+]
+
+[[package]]
+name = "xlsx6-grid"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+
+[[package]]
+name = "xlsx6-ooxml"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-grid",
+]
+
+[[package]]
+name = "xlsx6-render"
+version = "0.3.1"
+source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
 ]
 
 [[package]]

@@ -17,10 +17,10 @@
 use crate::sheet_names_json::{issue_code, issues_json, names_field, names_json, parse_name};
 use crate::sheet_session::{recalc_answer, session_id, Applied, Registry, EXPIRED, REFUSED};
 use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::sheet_engine::{RecalcError, WorkbookEngine};
 use consorsoffice_formats::{
     defined_name_problem, ConsorsOfficeError, DefinedName, NameProblem, StrictJsonValue,
 };
-use consorsoffice_sheet::{RecalcError, WorkbookEngine};
 use std::time::Instant;
 
 type Entries = [(String, StrictJsonValue)];

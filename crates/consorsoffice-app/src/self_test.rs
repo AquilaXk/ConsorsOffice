@@ -1,16 +1,17 @@
+use crate::shell_layout::{
+    ContextualObjectToolKind, DesktopPlatform, DocumentPageLayout, LayoutRect, OfficeModuleKind,
+    PageOrientation, PdfStudioLayout, RibbonLayoutStyle, SlideDeckTheme, SlideStageLayout,
+};
+use consorsoffice_formats::sheet_engine::{
+    CellRange, EvaluatedCellValue, PivotAggregation, SheetEngine, WorkbookEngine,
+    SUPPORTED_FUNCTION_COUNT,
+};
 use consorsoffice_formats::{
     deflate_raw, inflate_raw, CommonMarkCodec, ConsorsOfficeError, CsvCodec, DocumentFormat,
     FormatDetector, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, Ole2SecurityGuard,
     PdfDocumentModel, PdfPageModel, PdfSerializer, UniversalDocumentModel,
     UniversalFormatConverter, XmlSanitizer, ZipEntryDescriptor, ZipSecurityGuard,
     ZipSecurityPolicy,
-};
-use consorsoffice_layout::{
-    ContextualObjectToolKind, DesktopPlatform, DocumentPageLayout, LayoutRect, OfficeModuleKind,
-    PageOrientation, PdfStudioLayout, RibbonLayoutStyle, SlideDeckTheme, SlideStageLayout,
-};
-use consorsoffice_sheet::{
-    CellRange, EvaluatedCellValue, PivotAggregation, SheetEngine, WorkbookEngine,
 };
 
 #[cfg(any(test, feature = "bench"))]
@@ -166,9 +167,9 @@ fn check_sheet_and_formats() -> Result<(), ConsorsOfficeError> {
             "피벗 총계 계산 불일치".to_string(),
         ));
     }
-    if SheetEngine::supported_function_names().len() != 314 {
+    if SheetEngine::supported_function_names().len() != SUPPORTED_FUNCTION_COUNT {
         return Err(ConsorsOfficeError::FormulaError(format!(
-            "지원 수식 함수 수가 314종이 아닙니다: {}",
+            "지원 수식 함수 수가 {SUPPORTED_FUNCTION_COUNT}종이 아닙니다: {}",
             SheetEngine::supported_function_names().len()
         )));
     }
@@ -337,7 +338,7 @@ pub fn run_self_test() -> Result<String, ConsorsOfficeError> {
     }
 
     let mut summary = format!(
-        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=314, ribbon_commands=140, ipc_commands=15",
+        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=514, ribbon_commands=140, ipc_commands=15",
         DesktopPlatform::current().os_label()
     );
     #[cfg(any(test, feature = "bench"))]

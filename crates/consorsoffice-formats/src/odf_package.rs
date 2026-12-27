@@ -14,8 +14,6 @@ use crate::rtf_xml_helpers::{
     extract_odf_blocks_in_order, extract_odf_inline_text, extract_tag_bodies, strip_tag_blocks,
 };
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
-use crate::sheet_styling::ods_view::read_views;
-use crate::sheet_styling::SheetStyling;
 use crate::slide_engine::pptx::master::odp_layout_boxes_pt;
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
 use crate::{
@@ -695,41 +693,5 @@ impl OdfCodec {
         let settings_xml = checked_part(&parts, "settings.xml").map(str::to_string);
         let styles_xml = checked_part(&parts, "styles.xml").map(str::to_string);
         Ok((xml.to_string(), meta_xml, settings_xml, styles_xml))
-    }
-
-    /// A workbook shows at least one sheet: a file that hides them all opens on its first.
-    pub(crate) fn show_one_sheet(stylings: &mut [(String, SheetStyling)]) {
-        if !stylings.is_empty() && stylings.iter().all(|(_, s)| s.hidden) {
-            crate::SheetState::Visible.apply(&mut stylings[0].1);
-        }
-    }
-
-    /// Gives each table the frozen pane and the view `settings.xml` names for its sheet.
-    pub(crate) fn apply_views(
-        stylings: &mut [(String, SheetStyling)],
-        settings: Option<&str>,
-    ) -> Result<(), ConsorsOfficeError> {
-        let Some(settings) = settings else {
-            return Ok(());
-        };
-        if let Some((_, first)) = stylings.first_mut() {
-            crate::sheet_styling::sheet_calc_options::read_ods_config_settings(
-                settings,
-                &mut first.calc_options,
-            );
-        }
-        crate::sheet_styling::xlsx_sheet_meta::read_ods_meta_config(
-            settings,
-            stylings,
-            Self::MAX_ROWS,
-            Self::MAX_COLS,
-        )?;
-        let mut views = read_views(settings);
-        for (name, styling) in stylings {
-            if let Some(table) = views.remove(name.as_str()) {
-                (styling.freeze, styling.view) = (table.freeze, table.view);
-            }
-        }
-        Ok(())
     }
 }

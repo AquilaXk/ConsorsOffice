@@ -11,10 +11,6 @@ pub(crate) const CORE_PROPERTIES_CONTENT_TYPE: &str =
 /// Relationship type from the package root to the core-properties part.
 pub(crate) const CORE_PROPERTIES_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
-/// `[Content_Types].xml` override for `docProps/core.xml`.
-pub(crate) const CORE_PROPERTIES_OVERRIDE_XML: &str = "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>";
-/// `_rels/.rels` relationship entry for `docProps/core.xml`.
-pub(crate) const CORE_PROPERTIES_REL_XML: &str = "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>";
 
 /// Maximum XML events scanned in `docProps/core.xml` or ODF `meta.xml` before failing closed.
 const MAX_META_XML_EVENTS: usize = 4_096;
@@ -23,6 +19,38 @@ const MAX_ODF_KEYWORDS: usize = 64;
 
 /// Text area width (twips) of an A4 page with 1-inch side margins.
 const DOCX_TEXT_WIDTH_TWIPS: usize = 9026;
+
+/// Resolves an OPC relationship `target` relative to directory `base` (e.g., `"ppt/slides"`),
+/// rejecting path traversal (`..` escaping the package root) Fail-Closed.
+pub(crate) fn resolve_zip_target(base: &str, target: &str) -> Option<String> {
+    if target.is_empty() || target.contains('\\') {
+        return None;
+    }
+    let mut parts: Vec<&str> = if target.starts_with('/') || base.is_empty() {
+        Vec::new()
+    } else {
+        base.split('/').filter(|s| !s.is_empty()).collect()
+    };
+    let rel = target.strip_prefix('/').unwrap_or(target);
+    for seg in rel.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Returns the OPC `.rels` path for `part_path` (e.g., `"ppt/slides/slide1.xml"` -> `"ppt/slides/_rels/slide1.xml.rels"`).
+pub(crate) fn part_rels_path(part_path: &str) -> String {
+    match part_path.rsplit_once('/') {
+        Some((dir, file)) => format!("{dir}/_rels/{file}.rels"),
+        None => format!("_rels/{part_path}.rels"),
+    }
+}
 
 /// `docProps/core.xml` carrying the document title (ECMA-376 Part 2 §11). A package with no
 /// author property does not invent a creator name (PD-395, PD-886).

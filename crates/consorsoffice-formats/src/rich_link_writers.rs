@@ -96,6 +96,15 @@ impl DocxLinks {
         }
     }
 
+    /// Allocates a collision-free `wp:docPr/@id` (and `pic:cNvPr/@id`) when saving surgically
+    /// against a preserved DOCX package, falling back to `fallback` for fresh saves.
+    pub(crate) fn alloc_doc_pr_id(&mut self, fallback: usize) -> usize {
+        match self.id_pool.as_mut() {
+            Some(pool) => pool.alloc_doc_pr_id() as usize,
+            None => fallback,
+        }
+    }
+
     pub(crate) fn has_new_links(&self) -> bool {
         !self.urls.is_empty()
     }

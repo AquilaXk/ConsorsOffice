@@ -133,9 +133,11 @@ impl DocxPreservationContext<'_> {
         match name {
             // Section properties inside paragraphs are always managed by section layout.
             "w:sectPr" => false,
+            // Embedded/linked OLE objects may carry external targets outside OPC rels.
+            "w:object" | "o:OLEObject" => false,
             "w:numPr" => self.has_numbering,
             "w:hyperlink" => self.preserved_rel_ids.is_some(),
-            "w:drawing" | "w:pict" | "w:object" => self.preserved_rel_ids.is_some(),
+            "w:drawing" | "w:pict" => self.preserved_rel_ids.is_some(),
             "w:bookmarkStart" | "w:bookmarkEnd" | "w:sdt" => self.has_preserved_package(),
             "w:footnoteReference" => self.has_footnotes,
             "w:endnoteReference" => self.has_endnotes,
@@ -145,12 +147,31 @@ impl DocxPreservationContext<'_> {
         }
     }
 
+    /// Rejects VML/Office external-reference attributes (`href`, `o:href`, `src`) and verifies
+    /// VML `o:relid` values against `preserved_rel_ids` / `blocked_rel_ids` (Fail-Closed).
+    pub(crate) fn attrs_allowed(&self, attrs: &[(String, String)]) -> bool {
+        for (k, v) in attrs {
+            let local = k.rsplit_once(':').map_or(k.as_str(), |(_, l)| l);
+            if matches!(local, "href" | "src") && !v.trim().is_empty() {
+                return false;
+            }
+            if local == "relid" && !self.rel_id_allowed(v) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(crate) fn pstyle_allowed(&self, attrs: &[(String, String)]) -> bool {
-        if self.preserved_style_ids.is_some() {
+        if let Some(style_ids) = self.preserved_style_ids {
             return attrs
                 .iter()
                 .find(|(k, _)| k == "w:val")
-                .is_some_and(|(_, v)| !v.is_empty());
+                .is_some_and(|(_, v)| {
+                    !v.is_empty()
+                        && (style_ids.contains(v.as_str())
+                            || GUARANTEED_BUILTIN_PARA_STYLES.contains(&v.as_str()))
+                });
         }
         pstyle_allowed(attrs)
     }
@@ -269,6 +290,9 @@ pub fn validate_preserved_docx_paragraph_with_context(
                     return None;
                 }
                 let attrs = attrs_of(e)?;
+                if !ctx.attrs_allowed(&attrs) {
+                    return None;
+                }
                 if name == "w:pStyle" && !ctx.pstyle_allowed(&attrs) {
                     return None;
                 }
@@ -300,6 +324,9 @@ pub fn validate_preserved_docx_paragraph_with_context(
                     return None;
                 }
                 let attrs = attrs_of(e)?;
+                if !ctx.attrs_allowed(&attrs) {
+                    return None;
+                }
                 if name == "w:pStyle" && !ctx.pstyle_allowed(&attrs) {
                     return None;
                 }

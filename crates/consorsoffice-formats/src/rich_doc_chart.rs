@@ -256,12 +256,12 @@ pub(crate) fn check_document_charts(doc: &crate::RichDocument) -> Result<(), Con
 }
 
 /// Emits `<w:p><w:r><w:drawing><wp:inline>...<c:chart r:id="..."/>...</w:p>` for a DOCX chart block.
-pub(crate) fn docx_chart_paragraph_xml(
+pub(crate) fn docx_chart_paragraph_xml_with_id(
     chart: &RichDocChart,
     ordinal: usize,
+    doc_pr_id: usize,
     rel_id: &str,
 ) -> String {
-    let doc_pr_id = 20_000usize.saturating_add(ordinal);
     let descr = chart
         .alt
         .as_deref()
@@ -290,14 +290,12 @@ pub(crate) fn docx_chart_paragraph_xml(
     )
 }
 
-/// Relationship XML and `[Content_Types].xml` override for `word/charts/chart{ordinal}.xml`.
-pub(crate) fn docx_chart_rel_and_type(ordinal: usize, rel_id: &str) -> (String, String, String) {
-    let part = format!("word/charts/chart{ordinal}.xml");
-    let rel = format!(
-        "<Relationship Id=\"{rel_id}\" Type=\"{CHART_REL_TYPE}\" Target=\"charts/chart{ordinal}.xml\"/>"
-    );
+fn docx_chart_rel_and_type_for_part(part: &str, rel_id: &str) -> (String, String, String) {
+    let target = part.strip_prefix("word/").unwrap_or(part);
+    let rel =
+        format!("<Relationship Id=\"{rel_id}\" Type=\"{CHART_REL_TYPE}\" Target=\"{target}\"/>");
     let ct = format!("<Override PartName=\"/{part}\" ContentType=\"{CHART_CONTENT_TYPE}\"/>");
-    (part, rel, ct)
+    (part.to_string(), rel, ct)
 }
 
 /// Accumulates native DOCX chart parts (`word/charts/chart*.xml`), relationships, and content types.
@@ -309,16 +307,33 @@ pub(crate) struct DocxCharts {
 }
 
 impl DocxCharts {
-    pub(crate) fn add(&mut self, chart: &RichDocChart) -> Result<String, ConsorsOfficeError> {
+    pub(crate) fn add_with_pool(
+        &mut self,
+        chart: &RichDocChart,
+        pool: Option<&mut crate::docx_patcher::DocxIdPool>,
+    ) -> Result<String, ConsorsOfficeError> {
         let ordinal = self.entries.len() + 1;
-        let rel_id = format!("rIdChart{ordinal}");
+        let (rel_id, part_path, doc_pr_id) = match pool {
+            Some(p) => (
+                p.alloc_rel_id(),
+                p.alloc_part_path("word/charts/chart", ".xml"),
+                p.alloc_doc_pr_id() as usize,
+            ),
+            None => (
+                format!("rIdChart{ordinal}"),
+                format!("word/charts/chart{ordinal}.xml"),
+                20_000usize.saturating_add(ordinal),
+            ),
+        };
         let chart_xml = chart.build_docx_chart_xml();
         XmlSanitizer::validate_safe_xml(&chart_xml)?;
-        let (part, rel, ct) = docx_chart_rel_and_type(ordinal, &rel_id);
+        let (part, rel, ct) = docx_chart_rel_and_type_for_part(&part_path, &rel_id);
         self.relationships.push_str(&rel);
         self.content_types.push_str(&ct);
         self.entries.push((part, chart_xml.into_bytes()));
-        Ok(docx_chart_paragraph_xml(chart, ordinal, &rel_id))
+        Ok(docx_chart_paragraph_xml_with_id(
+            chart, ordinal, doc_pr_id, &rel_id,
+        ))
     }
 }
 

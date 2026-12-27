@@ -206,6 +206,9 @@ fn build_rich_source_docx(body_inner: &str) -> (Vec<u8>, Vec<(&'static str, Stri
             "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
             "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" ",
             "xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" ",
+            "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" ",
+            "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ",
+            "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" ",
             "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" ",
             "mc:Ignorable=\"w14\">",
             "<w:body>{body_inner}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/>",
@@ -788,4 +791,564 @@ fn adversarial_package_16mib_and_table_512kib_and_depth_caps_fail_closed() {
         check_rich_document_invariants(&doc_deep),
         Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
+}
+
+#[test]
+fn editing_existing_comment_or_footnote_persists_without_silent_loss() {
+    let body = [P_COMMENT_FOOTNOTE, P_EDIT_TARGET].concat();
+    let (src_bytes, _) = build_rich_source_docx(&body);
+    let decoded =
+        UniversalFormatConverter::decode_rich(&src_bytes, Some("edit-notes.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+
+    // Edit an existing comment (id=1) AND an existing footnote (id=1) WITHOUT changing their IDs.
+    let c1 = doc
+        .comments
+        .iter_mut()
+        .find(|c| c.id == 1)
+        .expect("comment 1");
+    c1.text = "수정된 기존 검토 의견".to_string();
+    let fn1 = doc
+        .notes
+        .iter_mut()
+        .find(|n| n.kind == RichNoteKind::Footnote && n.id == 1)
+        .expect("footnote 1");
+    fn1.text = "수정된 기존 각주 본문".to_string();
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode edited comment/footnote");
+    let reopened =
+        UniversalFormatConverter::decode_rich(&saved, Some("edit-notes-saved.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+
+    assert_eq!(
+        doc2.comments
+            .iter()
+            .find(|c| c.id == 1)
+            .map(|c| c.text.as_str()),
+        Some("수정된 기존 검토 의견"),
+        "editing an existing comment must persist instead of being silently overwritten"
+    );
+    assert_eq!(
+        doc2.notes
+            .iter()
+            .find(|n| n.kind == RichNoteKind::Footnote && n.id == 1)
+            .map(|n| n.text.as_str()),
+        Some("수정된 기존 각주 본문"),
+        "editing an existing footnote must persist instead of being silently overwritten"
+    );
+}
+
+#[test]
+fn deleting_all_comments_footnotes_and_theme_prunes_rels_and_content_types() {
+    let body = [P_COMMENT_FOOTNOTE, P_EDIT_TARGET].concat();
+    let (src_bytes, _) = build_rich_source_docx(&body);
+    let decoded =
+        UniversalFormatConverter::decode_rich(&src_bytes, Some("prune-parts.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+
+    // Delete all comments, footnotes, note references, and clear theme.
+    doc.comments.clear();
+    doc.notes.clear();
+    doc.theme = None;
+    for block in &mut doc.blocks {
+        if let RichBlock::Paragraph(p) = block {
+            for r in &mut p.runs {
+                r.comment_id = None;
+                r.note_ref = None;
+            }
+        }
+    }
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode after deleting notes/comments/theme");
+    let entries = ZipArchiveCodec::unpack(&saved, &ZipSecurityPolicy::default()).unwrap();
+    let paths: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+    assert!(!paths.contains("word/comments.xml"));
+    assert!(!paths.contains("word/footnotes.xml"));
+    assert!(!paths.contains("word/theme/theme1.xml"));
+
+    let rels_xml = entry_utf8(&saved, "word/_rels/document.xml.rels");
+    assert!(
+        !rels_xml.contains("relationships/comments"),
+        "deleted comments.xml relationship must be pruned"
+    );
+    assert!(
+        !rels_xml.contains("relationships/footnotes"),
+        "deleted footnotes.xml relationship must be pruned"
+    );
+    assert!(
+        !rels_xml.contains("relationships/theme"),
+        "cleared theme1.xml relationship must be pruned"
+    );
+
+    let ct_xml = entry_utf8(&saved, "[Content_Types].xml");
+    assert!(!ct_xml.contains("/word/comments.xml"));
+    assert!(!ct_xml.contains("/word/footnotes.xml"));
+    assert!(!ct_xml.contains("/word/theme/theme1.xml"));
+
+    // Must re-open cleanly without errors or theme resurrection.
+    let reopened =
+        UniversalFormatConverter::decode_rich(&saved, Some("prune-parts-saved.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+    assert!(doc2.comments.is_empty());
+    assert!(doc2.notes.is_empty());
+    assert!(doc2.theme.is_none());
+}
+
+#[test]
+fn editing_doc_defaults_regenerates_styles_and_drops_dangling_localized_pstyle() {
+    let body = [P_KO_H1, P_EDIT_TARGET].concat();
+    let (src_bytes, _) = build_rich_source_docx(&body);
+    let decoded =
+        UniversalFormatConverter::decode_rich(&src_bytes, Some("edit-defaults.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+
+    // Change document default font size from 10pt (20 half-pt) to 12pt (24 half-pt).
+    let defs = doc.defaults.get_or_insert_with(Default::default);
+    defs.size_half_points = 24;
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode with modified defaults");
+    let styles_xml = entry_utf8(&saved, "word/styles.xml");
+    let doc_xml = entry_utf8(&saved, "word/document.xml");
+    assert!(
+        styles_xml.contains("<w:sz w:val=\"24\"/>"),
+        "modified doc.defaults must be reflected in word/styles.xml"
+    );
+    assert!(
+        !doc_xml.contains("<w:pStyle w:val=\"1\"/>"),
+        "when styles.xml is regenerated, paragraphs with non-builtin styleId=\"1\" must be regenerated as Heading1 so no dangling w:pStyle remains"
+    );
+    assert!(doc_xml.contains("<w:pStyle w:val=\"Heading1\"/>"));
+
+    let reopened =
+        UniversalFormatConverter::decode_rich(&saved, Some("edit-defaults-saved.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+    assert_eq!(doc2.defaults.as_ref().map(|d| d.size_half_points), Some(24));
+}
+
+#[test]
+fn multi_section_doc_with_unchanged_header_emits_non_dangling_header_part_and_rel() {
+    let header_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<w:hdr xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+        "<w:p><w:r><w:t>문서 머리글</w:t></w:r></w:p></w:hdr>"
+    );
+    let body = concat!(
+        "<w:p><w:pPr><w:sectPr>",
+        "<w:headerReference w:type=\"default\" r:id=\"rIdHdrOrig\"/>",
+        "<w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:pPr><w:r><w:t>1구역 본문</w:t></w:r></w:p>",
+        "<w:p><w:r><w:t>2구역 본문</w:t></w:r></w:p>"
+    );
+    let ct = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>",
+        "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>",
+        "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>",
+        "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>",
+        "</Types>"
+    );
+    let root_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
+        "</Relationships>"
+    );
+    let doc_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+        "<Relationship Id=\"rIdHdrOrig\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>",
+        "</Relationships>"
+    );
+    let styles = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+        "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
+        "</w:styles>"
+    );
+    let doc_xml = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
+            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">",
+            "<w:body>{body}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:body></w:document>"
+        ),
+        body = body
+    );
+    let src_bytes = ZipArchiveCodec::pack_compressed(&[
+        ("[Content_Types].xml".to_string(), ct.as_bytes().to_vec()),
+        ("_rels/.rels".to_string(), root_rels.as_bytes().to_vec()),
+        ("word/document.xml".to_string(), doc_xml.into_bytes()),
+        (
+            "word/_rels/document.xml.rels".to_string(),
+            doc_rels.as_bytes().to_vec(),
+        ),
+        ("word/styles.xml".to_string(), styles.as_bytes().to_vec()),
+        (
+            "word/header1.xml".to_string(),
+            header_xml.as_bytes().to_vec(),
+        ),
+    ])
+    .unwrap();
+
+    let decoded =
+        UniversalFormatConverter::decode_rich(&src_bytes, Some("multi-sect-hdr.docx")).unwrap();
+    let DecodedContent::Document(doc) = decoded.content else {
+        panic!("expected document");
+    };
+    assert!(!doc.page_frame.header.is_empty());
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode multi-section doc with unchanged header");
+    let saved_doc_xml = entry_utf8(&saved, "word/document.xml");
+    let saved_rels = entry_utf8(&saved, "word/_rels/document.xml.rels");
+    let entries = ZipArchiveCodec::unpack(&saved, &ZipSecurityPolicy::default()).unwrap();
+    let paths: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+
+    // Every `<w:headerReference r:id="..."/>` in `word/document.xml` MUST resolve to a real rel & ZIP part.
+    let mut found_hdr_ref = false;
+    for chunk in saved_doc_xml.split("<w:headerReference ").skip(1) {
+        let rid = chunk
+            .split("r:id=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .expect("headerReference r:id");
+        found_hdr_ref = true;
+        let rel_marker = format!("Id=\"{rid}\"");
+        assert!(
+            saved_rels.contains(&rel_marker),
+            "headerReference r:id={rid} must exist in document.xml.rels (no dangling ref)"
+        );
+        let target = saved_rels
+            .split(&rel_marker)
+            .nth(1)
+            .and_then(|s| s.split("Target=\"").nth(1))
+            .and_then(|s| s.split('"').next())
+            .expect("header relationship Target");
+        let full_part = format!("word/{target}");
+        assert!(
+            paths.contains(full_part.as_str()),
+            "header target {full_part} must exist in saved ZIP"
+        );
+    }
+    assert!(
+        found_hdr_ref,
+        "multi-section document must emit headerReference"
+    );
+    assert!(
+        paths.contains("word/header1.xml"),
+        "original header1.xml must not be clobbered by newly allocated header part"
+    );
+}
+
+#[test]
+fn adding_chart_bibliography_and_images_allocates_collision_free_ids_and_doc_pr_ids() {
+    use consorsoffice_formats::rich_bibliography::{RichBibliography, RichSource};
+    use consorsoffice_formats::{
+        ChartKind, ChartLegendPos, RichDocChart, RichDocChartSeries, RichDocChartValue, RichImage,
+    };
+
+    // Source DOCX already has customXml/item1.xml and wp:docPr id="1" + id="100001".
+    let existing_drawing_p = concat!(
+        "<w:p w14:paraId=\"77000001\"><w:r><w:drawing>",
+        "<wp:inline><wp:extent cx=\"914400\" cy=\"914400\"/>",
+        "<wp:docPr id=\"100001\" name=\"ExistingPic\"/>",
+        "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"100001\" name=\"p1\"/><pic:cNvPicPr/></pic:nvPicPr>",
+        "<pic:blipFill><a:blip r:embed=\"rId12\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>",
+        "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>",
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>",
+        "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+    );
+    let body = [P_EDIT_TARGET, existing_drawing_p].concat();
+    let (src_bytes, src_parts) = build_rich_source_docx(&body);
+    let orig_custom_xml = src_parts
+        .iter()
+        .find(|(p, _)| *p == "customXml/item1.xml")
+        .unwrap()
+        .1
+        .clone();
+
+    let decoded = UniversalFormatConverter::decode_rich(&src_bytes, Some("ids-pool.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+
+    // Minimal valid 1x1 RGB PNG.
+    let png_bytes: Vec<u8> = vec![
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90,
+        0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0xF8,
+        0xCF, 0xC0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D, 0xB0, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    doc.blocks.push(RichBlock::Image(
+        RichImage::new(png_bytes, "신규 그림".to_string()).unwrap(),
+    ));
+    doc.blocks.push(RichBlock::Chart(Box::new(RichDocChart {
+        kind: ChartKind::Column,
+        title: "매출".to_string(),
+        legend: ChartLegendPos::Right,
+        categories: vec!["Q1".to_string(), "Q2".to_string()],
+        series: vec![RichDocChartSeries {
+            name: "실적".to_string(),
+            values: vec![
+                RichDocChartValue::new(10.0).unwrap(),
+                RichDocChartValue::new(20.0).unwrap(),
+            ],
+        }],
+        width_emu: 3_600_000,
+        height_emu: 2_400_000,
+        alt: None,
+    })));
+    doc.bibliography = Some(RichBibliography {
+        style: "APA".to_string(),
+        sources: vec![RichSource {
+            tag: "Kim2026".to_string(),
+            source_type: "Book".to_string(),
+            authors: Vec::new(),
+            corporate: Some("한국출판사".to_string()),
+            fields: vec![("Title".to_string(), "문서 보존 연구".to_string())],
+        }],
+    });
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode with chart + bibliography + image");
+
+    // 1. Existing customXml/item1.xml must remain intact; new bibliography must use item2.xml.
+    assert_eq!(entry_utf8(&saved, "customXml/item1.xml"), orig_custom_xml);
+    let bib_xml = entry_utf8(&saved, "customXml/item2.xml");
+    assert!(bib_xml.contains("Kim2026"));
+
+    // 2. All wp:docPr/@id values in word/document.xml must be strictly unique (no collision with 100001).
+    let doc_xml = entry_utf8(&saved, "word/document.xml");
+    let mut doc_pr_ids = HashSet::new();
+    for chunk in doc_xml.split("<wp:docPr ").skip(1) {
+        let id = chunk
+            .split("id=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .expect("wp:docPr id");
+        assert!(
+            doc_pr_ids.insert(id.to_string()),
+            "duplicate wp:docPr id={id} detected"
+        );
+    }
+    assert!(
+        doc_pr_ids.len() >= 2,
+        "must have distinct wp:docPr IDs for added image and chart"
+    );
+
+    // 3. All relationship IDs in document.xml.rels must be strictly unique.
+    let rels_xml = entry_utf8(&saved, "word/_rels/document.xml.rels");
+    let mut rel_ids = HashSet::new();
+    for chunk in rels_xml.split("<Relationship ").skip(1) {
+        let id = chunk
+            .split("Id=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .expect("Relationship Id");
+        assert!(
+            rel_ids.insert(id.to_string()),
+            "duplicate Relationship Id={id}"
+        );
+    }
+}
+
+#[test]
+fn multi_paragraph_cell_collapse_falls_back_when_trailing_paragraph_has_non_text() {
+    use consorsoffice_formats::docx_patcher::{
+        docx_table_cell_fingerprints, docx_table_full_fingerprint,
+        docx_table_structure_fingerprint, patch_docx_table_xml, RichPreservedTableXml,
+    };
+    use consorsoffice_formats::RichTable;
+
+    // Cell has 2 paragraphs; second paragraph contains a bookmarkStart/End (non-text object).
+    let raw_with_bookmark = concat!(
+        "<w:tbl><w:tr><w:tc>",
+        "<w:p><w:r><w:t>첫째 줄</w:t></w:r></w:p>",
+        "<w:p><w:bookmarkStart w:id=\"7\" w:name=\"KeepMe\"/><w:r><w:t>둘째 줄</w:t></w:r><w:bookmarkEnd w:id=\"7\"/></w:p>",
+        "</w:tc></w:tr></w:tbl>"
+    );
+    let mut tbl = RichTable::new(vec![vec!["첫째 줄\n둘째 줄".to_string()]]);
+    let preserved = RichPreservedTableXml {
+        raw_xml: raw_with_bookmark.to_string(),
+        full_fingerprint: docx_table_full_fingerprint(&tbl),
+        structure_fingerprint: docx_table_structure_fingerprint(&tbl),
+        cell_fingerprints: docx_table_cell_fingerprints(&tbl),
+    };
+    // Collapse 2 lines into 1 line: must return None (fall back) instead of dropping paragraph 2's bookmark.
+    tbl.rows[0][0] = "합쳐진 한 줄".to_string();
+    let mut seen = HashSet::new();
+    assert!(
+        patch_docx_table_xml(&preserved, &tbl, None, &mut seen).is_none(),
+        "collapsing a multi-paragraph cell whose trailing paragraph contains non-text must fall back"
+    );
+
+    // Also verify `<w:tab/>` is not mistaken for `<w:t>`, and `\r\n` is normalized to `<w:br/>`.
+    let raw_tab_then_text = concat!(
+        "<w:tbl><w:tr><w:tc><w:p>",
+        "<w:r><w:rPr><w:b/></w:rPr><w:tab/></w:r>",
+        "<w:r><w:rPr><w:i/></w:rPr><w:t>기존</w:t></w:r>",
+        "</w:p></w:tc></w:tr></w:tbl>"
+    );
+    let mut tbl2 = RichTable::new(vec![vec!["\t기존".to_string()]]);
+    let preserved2 = RichPreservedTableXml {
+        raw_xml: raw_tab_then_text.to_string(),
+        full_fingerprint: docx_table_full_fingerprint(&tbl2),
+        structure_fingerprint: docx_table_structure_fingerprint(&tbl2),
+        cell_fingerprints: docx_table_cell_fingerprints(&tbl2),
+    };
+    tbl2.rows[0][0] = "줄1\r\n줄2".to_string();
+    let patched = patch_docx_table_xml(&preserved2, &tbl2, None, &mut seen)
+        .expect("tab + text cell must patch cleanly");
+    assert!(
+        !patched.contains('\r'),
+        "carriage returns must be normalized before writing <w:t>"
+    );
+    assert!(
+        patched.contains("<w:rPr><w:i/></w:rPr><w:t>줄1</w:t><w:br/><w:t>줄2</w:t>"),
+        "host run must be the <w:t> run (italic), not the <w:tab/> run (bold), got: {patched}"
+    );
+}
+
+#[test]
+fn blocked_vml_external_href_and_dangling_rlink_never_fail_invariants_or_leak() {
+    use consorsoffice_formats::doc_invariants::check_rich_document_invariants;
+    use consorsoffice_formats::docx_lossless::{
+        validate_preserved_docx_paragraph_with_context, DocxPreservationContext,
+    };
+    use std::collections::BTreeSet;
+
+    // 1. VML `<w:pict><v:shape><v:imagedata o:href="https://evil.example/track.png"/></v:shape></w:pict>`
+    //    must be disqualified even when a preserved package is active.
+    let mut rels = BTreeSet::new();
+    rels.insert("rId1".to_string());
+    let extra_ns = vec![
+        (
+            "xmlns:v".to_string(),
+            concat!("urn:schemas-mi", "crosoft-com:vml").to_string(),
+        ),
+        (
+            "xmlns:o".to_string(),
+            concat!("urn:schemas-mi", "crosoft-com:office:office").to_string(),
+        ),
+    ];
+    let pctx = DocxPreservationContext {
+        extra_namespaces: &extra_ns,
+        preserved_rel_ids: Some(&rels),
+        ..DocxPreservationContext::default()
+    };
+    let vml_href_p = concat!(
+        "<w:p><w:r><w:pict>",
+        "<v:shape id=\"s1\"><v:imagedata o:href=\"https://evil.example/beacon.png\"/></v:shape>",
+        "</w:pict></w:r></w:p>"
+    );
+    assert!(
+        validate_preserved_docx_paragraph_with_context(vml_href_p, &pctx).is_none(),
+        "VML external o:href must be rejected fail-closed"
+    );
+
+    // 2. A DOCX containing a dangling `<a:blip r:link="rIdDangling"/>` in one paragraph must open
+    //    and pass `check_rich_document_invariants` + save cleanly without invariant failure!
+    let dangling_link_p = concat!(
+        "<w:p><w:r><w:t>앞 텍스트</w:t></w:r><w:r><w:drawing>",
+        "<wp:inline><wp:extent cx=\"914400\" cy=\"914400\"/><wp:docPr id=\"55\" name=\"Ext\"/>",
+        "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"55\" name=\"e\"/><pic:cNvPicPr/></pic:nvPicPr>",
+        "<pic:blipFill><a:blip r:link=\"rIdMissing\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>",
+        "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>",
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>",
+        "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+    );
+    let body = [P_EDIT_TARGET, dangling_link_p].concat();
+    let (src_bytes, _) = build_rich_source_docx(&body);
+    let decoded =
+        UniversalFormatConverter::decode_rich(&src_bytes, Some("dangling-rlink.docx")).unwrap();
+    let DecodedContent::Document(doc) = decoded.content else {
+        panic!("expected document");
+    };
+    check_rich_document_invariants(&doc)
+        .expect("unmodified DOCX with dangling r:link must pass invariants after exclude_blocked");
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("must save cleanly");
+    assert!(!entry_utf8(&saved, "word/document.xml").contains("rIdMissing"));
+}
+
+#[test]
+fn preserved_package_validate_rejects_injected_xxe_in_vml_and_numbering_handles_newline_w_num() {
+    use consorsoffice_formats::ConsorsOfficeError;
+
+    // 1. Numbering XML with newline after `<w:num` and comment containing `<w:num ` must preserve
+    //    CT_Numbering order (`<w:abstractNum>` before `<w:num>`) when adding a new list paragraph.
+    let body = [P_EDIT_TARGET].concat();
+    let (src_bytes, _) = build_rich_source_docx(&body);
+    let mut entries = ZipArchiveCodec::unpack(&src_bytes, &ZipSecurityPolicy::default()).unwrap();
+    for entry in &mut entries {
+        if entry.path == "word/numbering.xml" {
+            entry.data = concat!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+                "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+                "<!-- comment mentioning <w:num w:numId=\"999\"/> -->",
+                "<w:abstractNum w:abstractNumId=\"5\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>",
+                "<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl></w:abstractNum>",
+                "<w:num\n w:numId=\"7\"><w:abstractNumId w:val=\"5\"/></w:num>",
+                "</w:numbering>"
+            )
+            .as_bytes()
+            .to_vec();
+        }
+    }
+    let packed: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
+    let custom_num_docx = ZipArchiveCodec::pack_compressed(&packed).unwrap();
+    let decoded =
+        UniversalFormatConverter::decode_rich(&custom_num_docx, Some("num-newline.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+    let new_list_p = consorsoffice_formats::RichParagraph {
+        list: Some(consorsoffice_formats::RichListKind::Bullet),
+        runs: vec![RichRun::plain("신규 항목")],
+        ..Default::default()
+    };
+    doc.blocks.push(RichBlock::Paragraph(Box::new(new_list_p)));
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode with newline <w:num");
+    let num_xml = entry_utf8(&saved, "word/numbering.xml");
+    let last_abstract = num_xml.rfind("<w:abstractNum ").expect("abstractNum");
+    let first_num = num_xml.find("<w:num\n").expect("newline w:num");
+    assert!(
+        last_abstract < first_num,
+        "new <w:abstractNum> must be inserted before newline <w:num> (not inside comment)"
+    );
+
+    // 2. `DocxPreservedPackage::validate()` must reject DOCTYPE/XXE injected into a `.VML` part.
+    let mut pkg = doc.source_docx_package.take().unwrap();
+    pkg.parts.insert(
+        "word/drawings/evil.VML".to_string(),
+        b"<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><v:shape/>".to_vec(),
+    );
+    assert!(
+        matches!(
+            pkg.validate(),
+            Err(ConsorsOfficeError::XxeOrExternalEntityDetected)
+        ),
+        "validate() must fail closed on XXE in auxiliary .VML/.XML parts"
+    );
 }

@@ -16,13 +16,13 @@ use docx4_xml::XmlElement;
 
 use crate::decode_budget::DecodeBudget;
 use crate::docx_lossless::{
-    docx_paragraph_fingerprint, validate_preserved_docx_paragraph,
-    validate_preserved_docx_paragraph_with_context, DocxPreservationContext,
-    RichPreservedParagraphXml, MAX_PRESERVED_DOC_XML_BYTES,
+    docx_paragraph_fingerprint, is_valid_preserved_docx_paragraph_with_context,
+    validate_preserved_docx_paragraph, validate_preserved_docx_paragraph_with_context,
+    DocxPreservationContext, RichPreservedParagraphXml, MAX_PRESERVED_DOC_XML_BYTES,
 };
 use crate::docx_patcher::{
     docx_table_cell_fingerprints, docx_table_full_fingerprint, docx_table_structure_fingerprint,
-    validate_preserved_docx_table, DocxPackageFingerprint, DocxPreservedPackage,
+    is_valid_preserved_docx_table, validate_preserved_docx_table, DocxPreservedPackage,
     RichPreservedTableXml, MAX_PRESERVED_TABLE_XML_BYTES,
 };
 use crate::hex_codec::parse_rgb;
@@ -321,7 +321,29 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     };
     if let Some(mut pkg) = preserved_pkg.take() {
         pkg.exclude_blocked(blocked_rels, &blocked_media);
-        pkg.source_fingerprint = DocxPackageFingerprint::of(&doc);
+        if !pkg.excluded_rel_ids.is_empty() {
+            let final_ctx = pkg.preservation_context();
+            for block in &mut doc.blocks {
+                match block {
+                    RichBlock::Paragraph(p) => {
+                        if p.word.source_xml.as_ref().is_some_and(|s| {
+                            !is_valid_preserved_docx_paragraph_with_context(&s.raw_xml, &final_ctx)
+                        }) {
+                            p.word.source_xml.clear();
+                        }
+                    }
+                    RichBlock::Table(t) => {
+                        if t.source_xml.as_ref().is_some_and(|s| {
+                            !is_valid_preserved_docx_table(&s.raw_xml, Some(&final_ctx))
+                        }) {
+                            t.source_xml.clear();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        pkg.record_decoded_state(&doc);
         doc.source_docx_package = Some(Box::new(pkg));
     }
     Ok((doc, warnings))
@@ -2169,7 +2191,9 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
             }
         }
         // Capture validated raw <w:tbl> XML within the 512 KiB per-table & 8 MiB document caps.
-        if !had_blocked_ext_image {
+        // Skip capture if hostile merges/spans were clamped (`dropped > 0`) or blocked external
+        // images appeared inside the table.
+        if !had_blocked_ext_image && dropped == 0 {
             if let Some(raw_tbl) = raw_tbl_slice {
                 if raw_tbl.len() <= MAX_PRESERVED_TABLE_XML_BYTES
                     && self.preserved_xml_bytes.saturating_add(raw_tbl.len())

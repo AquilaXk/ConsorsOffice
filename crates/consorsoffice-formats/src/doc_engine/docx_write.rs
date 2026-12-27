@@ -23,8 +23,9 @@ use crate::rich_list_writers::{
     plan_lists, push_docx_abstract_num_xml, push_docx_num_xml,
 };
 use crate::rich_page_frame::{
-    docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_page_number_start_xml,
-    docx_paper, docx_settings, page_text_width_twips, DocxFrameRefs, DOCX_SETTINGS_PART,
+    docx_cols_xml, docx_frame_parts_and_refs_with_pool, docx_line_numbers_xml,
+    docx_page_number_start_xml, docx_paper, docx_settings, page_text_width_twips, DocxFrameRefs,
+    DOCX_SETTINGS_PART,
 };
 use crate::rich_page_look::{docx_body_open, docx_section_margins_and_border};
 use crate::rich_word_blocks::{
@@ -152,7 +153,9 @@ impl<'a> SurgicalParagraphContext<'a> {
 
     fn resolve_heading_style_id(&self, level: u8) -> String {
         let canonical = format!("Heading{level}");
-        if self.pkg.style_ids.contains(&canonical) {
+        if self.preservation_ctx.preserved_style_ids.is_none()
+            || self.pkg.style_ids.contains(&canonical)
+        {
             return canonical;
         }
         let name_key = format!("heading {level}");
@@ -169,6 +172,9 @@ impl<'a> SurgicalParagraphContext<'a> {
         name: &str,
         links: &mut DocxLinks,
     ) -> Option<String> {
+        if self.preservation_ctx.preserved_style_ids.is_none() {
+            return docx_custom_style_id(styles, name);
+        }
         let lower = name.to_ascii_lowercase();
         if let Some(existing) = self.pkg.style_name_to_id.get(&lower) {
             return Some(existing.clone());
@@ -643,8 +649,20 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
     let mut external_img_seq = 0usize;
     let mut charts = DocxCharts::default();
     let mut seen_para_ids = HashSet::new();
-    let preservation_ctx_owned =
-        preserved_pkg.map(crate::docx_patcher::DocxPreservedPackage::preservation_context);
+    let cur_fp = preserved_pkg.map(|_| crate::docx_patcher::DocxPackageFingerprint::of(doc));
+    let preservation_ctx_owned = preserved_pkg.map(|pkg| {
+        let mut pctx = pkg.preservation_context();
+        // When `doc.defaults` or `doc.styles` changed, `word/styles.xml` will be regenerated;
+        // clear `preserved_style_ids` so paragraphs/tables referencing non-builtin styles are
+        // regenerated cleanly with valid style IDs instead of dangling.
+        if cur_fp
+            .as_ref()
+            .is_some_and(|fp| fp.styles_fp != pkg.source_fingerprint.styles_fp)
+        {
+            pctx.preserved_style_ids = None;
+        }
+        pctx
+    });
     let mut surgical_ctx = preserved_pkg
         .zip(preservation_ctx_owned.as_ref())
         .map(|(pkg, pctx)| SurgicalParagraphContext {
@@ -700,8 +718,31 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
     let mut section_start: Option<RichSectionBreak> = None;
     let mut cur_section_idx = 0usize;
     let text_width_twips = page_text_width_twips(&doc.page_frame);
-    let (frame_entries, frame) = docx_frame_parts_and_refs(&doc.page_frame);
     let first_section_end = section_end_cols.iter().position(Option::is_some);
+    let sect_unchanged = preserved_pkg.zip(cur_fp.as_ref()).is_some_and(|(pkg, fp)| {
+        fp.page_frame_fp == pkg.source_fingerprint.page_frame_fp
+            && fp.section_breaks_fp == pkg.source_fingerprint.section_breaks_fp
+    });
+    let needs_fresh_frame_parts = match preserved_pkg {
+        None => true,
+        Some(pkg) => {
+            !sect_unchanged || first_section_end.is_some() || pkg.source_trailing_sect_pr.is_none()
+        }
+    };
+    let (frame_entries, frame) = if needs_fresh_frame_parts {
+        docx_frame_parts_and_refs_with_pool(&doc.page_frame, links.id_pool_mut())
+    } else {
+        (
+            Vec::new(),
+            DocxFrameRefs {
+                section: String::new(),
+                title_pg: "",
+                relationships: String::new(),
+                content_types: String::new(),
+            },
+        )
+    };
+    let emitted_frame_refs = needs_fresh_frame_parts && !frame.section.is_empty();
 
     for (index, block) in doc.blocks.iter().enumerate() {
         toc_scope.enter(&mut body, &doc.blocks, index);
@@ -754,17 +795,18 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
             RichBlock::Image(img) => {
                 let picture = media.add(DOCX_MEDIA_DIR, img);
                 let rel_id = links.image_rel_id(picture.part, DOCX_FIRST_IMAGE_REL);
+                let drawing_id = links.alloc_doc_pr_id(picture.ordinal);
                 if picture.first_use {
                     let target = picture.path.strip_prefix("word/").unwrap_or(&picture.path);
                     image_rels.push_str(&docx_image_relationship(&rel_id, target));
                 }
-                body.push_str(&docx_image_paragraph(img, picture.ordinal, &rel_id));
+                body.push_str(&docx_image_paragraph(img, drawing_id, &rel_id));
             }
             RichBlock::ExternalImage(ext) => {
                 external_img_seq += 1;
                 let rel_id = links.external_image_rel_id(external_img_seq);
                 image_rels.push_str(&docx_external_image_relationship(&rel_id, ext.target()));
-                let drawing_id = 100_000 + external_img_seq;
+                let drawing_id = links.alloc_doc_pr_id(100_000 + external_img_seq);
                 body.push_str(&docx_external_image_paragraph(ext, drawing_id, &rel_id));
             }
             RichBlock::Table(table) => {
@@ -787,15 +829,12 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                 }
             }
             RichBlock::Chart(chart) => {
-                body.push_str(&charts.add(chart)?);
+                body.push_str(&charts.add_with_pool(chart, links.id_pool_mut())?);
             }
         }
     }
     toc_scope.enter(&mut body, &doc.blocks, doc.blocks.len());
     if let (Some(pkg), Some(sc)) = (preserved_pkg, surgical_ctx) {
-        let cur_fp = crate::docx_patcher::DocxPackageFingerprint::of(doc);
-        let sect_unchanged = cur_fp.page_frame_fp == pkg.source_fingerprint.page_frame_fp
-            && cur_fp.section_breaks_fp == pkg.source_fingerprint.section_breaks_fp;
         if let Some(raw_sect_pr) = pkg
             .source_trailing_sect_pr
             .as_deref()
@@ -871,6 +910,7 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                 frame_entries,
                 frame_rels: frame.relationships,
                 frame_content_types: frame.content_types,
+                emitted_frame_refs,
                 charts,
             },
         );

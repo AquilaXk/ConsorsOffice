@@ -818,12 +818,13 @@ fn push_docx_cell(
     for ci in cell_images {
         let picture = ctx.media.add(ctx.media_dir, &ci.image);
         let rel_id = ctx.links.image_rel_id(picture.part, ctx.first_image_rel);
+        let drawing_id = ctx.links.alloc_doc_pr_id(picture.ordinal);
         if picture.first_use {
             let target = picture.path.strip_prefix("word/").unwrap_or(&picture.path);
             ctx.image_rels
                 .push_str(&docx_image_relationship(&rel_id, target));
         }
-        out.push_str(&docx_image_paragraph(&ci.image, picture.ordinal, &rel_id));
+        out.push_str(&docx_image_paragraph(&ci.image, drawing_id, &rel_id));
     }
     out.push_str("</w:tc>");
 }

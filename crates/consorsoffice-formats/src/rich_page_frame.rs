@@ -434,8 +434,9 @@ pub(crate) struct DocxFrameRefs {
     pub content_types: String,
 }
 
-pub(crate) fn docx_frame_parts_and_refs(
+pub(crate) fn docx_frame_parts_and_refs_with_pool(
     frame: &crate::RichPageFrame,
+    mut pool: Option<&mut crate::docx_patcher::DocxIdPool>,
 ) -> (Vec<(String, Vec<u8>)>, DocxFrameRefs) {
     let mut entries = Vec::new();
     let mut refs = DocxFrameRefs {
@@ -494,7 +495,9 @@ pub(crate) fn docx_frame_parts_and_refs(
             "word/footer3.xml",
         ),
     ];
-    for (n, (paragraphs, enabled, is_header, ref_type, id, part)) in slots.into_iter().enumerate() {
+    for (n, (paragraphs, enabled, is_header, ref_type, default_id, default_part)) in
+        slots.into_iter().enumerate()
+    {
         if !enabled {
             continue;
         }
@@ -503,13 +506,28 @@ pub(crate) fn docx_frame_parts_and_refs(
         else {
             continue;
         };
-        let (tag, kind, content_type) = if is_header {
-            ("w:headerReference", "header", DOCX_HEADER_CONTENT_TYPE)
+        let (tag, kind, content_type, part_prefix) = if is_header {
+            (
+                "w:headerReference",
+                "header",
+                DOCX_HEADER_CONTENT_TYPE,
+                "word/header",
+            )
         } else {
-            ("w:footerReference", "footer", DOCX_FOOTER_CONTENT_TYPE)
+            (
+                "w:footerReference",
+                "footer",
+                DOCX_FOOTER_CONTENT_TYPE,
+                "word/footer",
+            )
+        };
+        let (id, part) = match pool.as_deref_mut() {
+            Some(p) => (p.alloc_rel_id(), p.alloc_part_path(part_prefix, ".xml")),
+            None => (default_id.to_string(), default_part.to_string()),
         };
         let _ = write!(refs.section, "<{tag} w:type=\"{ref_type}\" r:id=\"{id}\"/>");
-        let _ = write!(refs.relationships,
+        let _ = write!(
+            refs.relationships,
             "<Relationship Id=\"{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}\" Target=\"{}\"/>",
             part.trim_start_matches("word/")
         );
@@ -517,7 +535,7 @@ pub(crate) fn docx_frame_parts_and_refs(
             refs.content_types,
             "<Override PartName=\"/{part}\" ContentType=\"{content_type}\"/>"
         );
-        entries.push((part.to_string(), xml.into_bytes()));
+        entries.push((part, xml.into_bytes()));
     }
     if frame.first_page_different {
         refs.title_pg = "<w:titlePg/>";

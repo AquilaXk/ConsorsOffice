@@ -13,6 +13,7 @@
 //! - `dotnet/Open-XML-SDK` (MIT): package-wide `w:id` collision avoidance across revisions,
 //!   comments, and bookmarks.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write as _};
 
@@ -232,10 +233,16 @@ pub struct DocxPreservedPackage {
     pub excluded_rel_ids: BTreeSet<String>,
     /// Original comment IDs present in preserved `word/comments.xml`.
     pub source_comment_ids: BTreeSet<u32>,
+    /// Per-ID decoded content hashes of comments at read time (detects edits to existing comments).
+    pub source_comment_hashes: BTreeMap<u32, u64>,
     /// Original footnote IDs present in preserved `word/footnotes.xml`.
     pub source_footnote_ids: BTreeSet<u32>,
+    /// Per-ID decoded content hashes of footnotes at read time (detects edits to existing footnotes).
+    pub source_footnote_hashes: BTreeMap<u32, u64>,
     /// Original endnote IDs present in preserved `word/endnotes.xml`.
     pub source_endnote_ids: BTreeSet<u32>,
+    /// Per-ID decoded content hashes of endnotes at read time (detects edits to existing endnotes).
+    pub source_endnote_hashes: BTreeMap<u32, u64>,
     pub has_numbering: bool,
     pub has_document_rels: bool,
     pub has_footnotes: bool,
@@ -265,8 +272,29 @@ fn is_safe_archive_path(path: &str) -> bool {
             .any(|seg| seg.is_empty() || seg == "." || seg == "..")
 }
 
+fn local_xml_name(name: &str) -> &str {
+    name.rsplit_once(':').map_or(name, |(_, l)| l)
+}
+
 fn is_xml_archive_path(path: &str) -> bool {
-    path.ends_with(".xml") || path.ends_with(".rels")
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".xml") || lower.ends_with(".rels") || lower.ends_with(".vml")
+}
+
+fn hash_comment_entry(c: &RichComment) -> u64 {
+    let mut h = Fnv64::new();
+    h.u32(c.id);
+    h.str(&c.author);
+    h.str(&c.date);
+    h.str(&c.text);
+    h.finish()
+}
+
+fn hash_note_entry(id: u32, text: &str) -> u64 {
+    let mut h = Fnv64::new();
+    h.u32(id);
+    h.str(text);
+    h.finish()
 }
 
 impl DocxPreservedPackage {
@@ -368,8 +396,11 @@ impl DocxPreservedPackage {
             rel_ids,
             excluded_rel_ids,
             source_comment_ids,
+            source_comment_hashes: BTreeMap::new(),
             source_footnote_ids,
+            source_footnote_hashes: BTreeMap::new(),
             source_endnote_ids,
+            source_endnote_hashes: BTreeMap::new(),
             has_numbering,
             has_document_rels,
             has_footnotes,
@@ -409,8 +440,33 @@ impl DocxPreservedPackage {
         }
     }
 
-    /// Validates Fail-Closed bounds and archive path safety on a preserved package before save or
-    /// during document invariant verification.
+    /// Records post-decode semantic snapshots (`source_fingerprint` and per-ID note/comment content
+    /// hashes) so the surgical writer detects any edit to existing notes/comments/styles.
+    pub fn record_decoded_state(&mut self, doc: &RichDocument) {
+        self.source_fingerprint = DocxPackageFingerprint::of(doc);
+        self.source_comment_hashes.clear();
+        for c in &doc.comments {
+            self.source_comment_hashes
+                .insert(c.id, hash_comment_entry(c));
+        }
+        self.source_footnote_hashes.clear();
+        self.source_endnote_hashes.clear();
+        for n in &doc.notes {
+            match n.kind {
+                RichNoteKind::Footnote => {
+                    self.source_footnote_hashes
+                        .insert(n.id, hash_note_entry(n.id, &n.text));
+                }
+                RichNoteKind::Endnote => {
+                    self.source_endnote_hashes
+                        .insert(n.id, hash_note_entry(n.id, &n.text));
+                }
+            }
+        }
+    }
+
+    /// Validates Fail-Closed bounds, archive path safety, and XML safety on a preserved package
+    /// before save or during document invariant verification.
     pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if self.parts.len() > MAX_PRESERVED_PACKAGE_ENTRIES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
@@ -430,6 +486,11 @@ impl DocxPreservedPackage {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "보존된 DOCX 보조 파트 합계 크기가 허용 상한({MAX_PRESERVED_PACKAGE_BYTES} bytes, 16 MiB)을 초과했습니다."
                 )));
+            }
+            if is_xml_archive_path(path) {
+                let text = std::str::from_utf8(data)
+                    .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
+                XmlSanitizer::validate_safe_xml(text)?;
             }
         }
         if self.total_bytes > MAX_PRESERVED_PACKAGE_BYTES {
@@ -496,54 +557,33 @@ fn extract_document_root_attrs(doc_xml: &str) -> (Vec<(String, String)>, Option<
     (extra_ns, mc_ignorable)
 }
 
+/// Extracts the trailing direct-child `<w:sectPr>...</w:sectPr>` immediately preceding `</w:body>`
+/// in O(sectPr size) time without tokenizing the entire document body.
 fn extract_trailing_sect_pr(doc_xml: &str, extra_ns: &[(String, String)]) -> Option<String> {
-    let mut reader = strict_reader(doc_xml);
-    let mut depth = 0usize;
-    let mut in_body = false;
-    let mut sect_start: Option<usize> = None;
-    let mut last_sect: Option<&str> = None;
-
-    loop {
-        let ev_start = reader.buffer_position() as usize;
-        match reader.read_event() {
-            Ok(Event::Start(ref e)) => {
-                let name = e.name();
-                let tag = name.as_ref();
-                depth += 1;
-                if depth == 2 && tag == "w:body" {
-                    in_body = true;
-                } else if in_body && depth == 3 && tag == "w:sectPr" {
-                    sect_start = Some(ev_start);
-                }
-            }
-            Ok(Event::Empty(ref e)) => {
-                let name = e.name();
-                let tag = name.as_ref();
-                if in_body && depth == 2 && tag == "w:sectPr" {
-                    let ev_end = reader.buffer_position() as usize;
-                    last_sect = doc_xml.get(ev_start..ev_end);
-                }
-            }
-            Ok(Event::End(ref e)) => {
-                let name = e.name();
-                let tag = name.as_ref();
-                if in_body && depth == 3 && tag == "w:sectPr" {
-                    if let Some(start) = sect_start.take() {
-                        let ev_end = reader.buffer_position() as usize;
-                        last_sect = doc_xml.get(start..ev_end);
-                    }
-                } else if depth == 2 && tag == "w:body" {
-                    in_body = false;
-                }
-                depth = depth.saturating_sub(1);
-            }
-            Ok(Event::Eof) => break,
-            Err(_) => return None,
-            _ => {}
+    let body_end = doc_xml.rfind("</w:body>")?;
+    let trimmed = doc_xml.get(..body_end)?.trim_end();
+    let raw = if trimmed.ends_with("</w:sectPr>") {
+        let start = trimmed.rfind("<w:sectPr")?;
+        let after = *trimmed.as_bytes().get(start + 9)?;
+        if !matches!(after, b'>' | b' ' | b'\t' | b'\r' | b'\n') {
+            return None;
         }
-    }
-
-    let raw = last_sect?.trim();
+        trimmed.get(start..)?.trim()
+    } else if trimmed.ends_with("/>") {
+        let start = trimmed.rfind("<w:sectPr")?;
+        let candidate = trimmed.get(start..)?.trim();
+        let after = *candidate.as_bytes().get(9)?;
+        if !matches!(after, b'/' | b' ' | b'\t' | b'\r' | b'\n') {
+            return None;
+        }
+        // Ensure there is no earlier `>` between `<w:sectPr` and the closing `/>`.
+        if candidate.get(..candidate.len() - 2)?.contains('>') {
+            return None;
+        }
+        candidate
+    } else {
+        return None;
+    };
     if raw.is_empty()
         || raw.len() > 64 * 1024
         || has_forbidden_char(raw)
@@ -551,7 +591,7 @@ fn extract_trailing_sect_pr(doc_xml: &str, extra_ns: &[(String, String)]) -> Opt
     {
         return None;
     }
-    // Validate well-formedness & namespace binding.
+    // Validate well-formedness & namespace binding on the small trailing `<w:sectPr>` fragment only.
     let mut check = strict_reader(raw);
     let mut scopes = Scopes::default();
     let mut root_ns: Vec<(String, String)> = DOCX_ROOT_NAMESPACES
@@ -564,28 +604,63 @@ fn extract_trailing_sect_pr(doc_xml: &str, extra_ns: &[(String, String)]) -> Opt
         }
     }
     scopes.enter("w:document", &root_ns).ok()?;
+    let mut depth = 0usize;
+    let mut saw_root = false;
+    let mut root_closed = false;
     loop {
         match check.read_event() {
             Ok(Event::Start(ref e)) => {
+                if root_closed {
+                    return None;
+                }
+                let tag = e.name();
+                let name = tag.as_ref();
+                if !saw_root {
+                    if name != "w:sectPr" {
+                        return None;
+                    }
+                    saw_root = true;
+                }
                 let attrs = attrs_of(e)?;
-                scopes
-                    .enter_collecting_rels(e.name().as_ref(), &attrs)
-                    .ok()?;
+                scopes.enter_collecting_rels(name, &attrs).ok()?;
+                depth += 1;
             }
             Ok(Event::Empty(ref e)) => {
+                if root_closed {
+                    return None;
+                }
+                let tag = e.name();
+                let name = tag.as_ref();
+                if !saw_root {
+                    if name != "w:sectPr" {
+                        return None;
+                    }
+                    saw_root = true;
+                    root_closed = true;
+                }
                 let attrs = attrs_of(e)?;
-                scopes
-                    .enter_collecting_rels(e.name().as_ref(), &attrs)
-                    .ok()?;
+                scopes.enter_collecting_rels(name, &attrs).ok()?;
                 scopes.leave();
             }
-            Ok(Event::End(_)) => scopes.leave(),
+            Ok(Event::End(ref e)) => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+                scopes.leave();
+                if depth == 0 {
+                    if e.name().as_ref() != "w:sectPr" {
+                        return None;
+                    }
+                    root_closed = true;
+                }
+            }
             Ok(Event::Eof) => break,
             Ok(Event::Decl(_) | Event::PI(_) | Event::DocType(_)) | Err(_) => return None,
             _ => {}
         }
     }
-    Some(raw.to_string())
+    (saw_root && root_closed && depth == 0).then(|| raw.to_string())
 }
 
 fn extract_style_ids_and_names(styles_xml: &str) -> (BTreeSet<String>, BTreeMap<String, String>) {
@@ -661,7 +736,7 @@ fn extract_rel_ids(rels_xml: &str) -> BTreeSet<String> {
     loop {
         match reader.read_event() {
             Ok(Event::Start(ref e) | Event::Empty(ref e))
-                if e.name().as_ref() == "Relationship" =>
+                if local_xml_name(e.name().as_ref()) == "Relationship" =>
             {
                 if let Some(id) = attrs_of(e)
                     .and_then(|a| a.into_iter().find(|(k, _)| k == "Id"))
@@ -969,6 +1044,9 @@ pub fn validate_preserved_docx_table(
                     return None;
                 }
                 let attrs = attrs_of(e)?;
+                if !ctx.attrs_allowed(&attrs) {
+                    return None;
+                }
                 if name == "w:pStyle" && !ctx.pstyle_allowed(&attrs) {
                     return None;
                 }
@@ -1000,6 +1078,9 @@ pub fn validate_preserved_docx_table(
                     return None;
                 }
                 let attrs = attrs_of(e)?;
+                if !ctx.attrs_allowed(&attrs) {
+                    return None;
+                }
                 if name == "w:pStyle" && !ctx.pstyle_allowed(&attrs) {
                     return None;
                 }
@@ -1093,7 +1174,12 @@ fn format_docx_cell_text_runs(out: &mut String, text: &str) {
         out.push_str("<w:t/>");
         return;
     }
-    for (l_idx, line) in text.split('\n').enumerate() {
+    let normalized: Cow<'_, str> = if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
+    };
+    for (l_idx, line) in normalized.split('\n').enumerate() {
         if l_idx > 0 {
             out.push_str("<w:br/>");
         }
@@ -1112,6 +1198,91 @@ fn format_docx_cell_text_runs(out: &mut String, text: &str) {
                 out.push_str(&XmlSanitizer::escape(seg));
                 out.push_str("</w:t>");
             }
+        }
+    }
+}
+
+fn run_contains_w_t(run_xml: &str) -> bool {
+    let mut reader = strict_reader(run_xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e) | Event::Empty(ref e)) if e.name().as_ref() == "w:t" => {
+                return true;
+            }
+            Ok(Event::Eof) | Err(_) => return false,
+            _ => {}
+        }
+    }
+}
+
+/// Returns `true` only when `p_xml` contains exclusively `<w:pPr>` and plain text runs (`<w:r>`
+/// with only `<w:rPr>`, `<w:t>`, `<w:br>`, `<w:tab>`, `<w:cr>`), so dropping/merging trailing
+/// paragraphs during a multi-paragraph cell edit cannot silently discard drawings, bookmarks,
+/// comments, footnotes, or fields.
+fn para_is_pure_text(p_xml: &str) -> bool {
+    let mut reader = strict_reader(p_xml);
+    let mut depth = 0usize;
+    let mut in_ppr_or_rpr = 0usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e)) => {
+                let tag = e.name();
+                let name = tag.as_ref();
+                depth += 1;
+                if in_ppr_or_rpr > 0 {
+                    continue;
+                }
+                if depth == 1 {
+                    if name != "w:p" {
+                        return false;
+                    }
+                } else if depth == 2 {
+                    if name == "w:pPr" {
+                        in_ppr_or_rpr = depth;
+                    } else if name != "w:r" {
+                        return false;
+                    }
+                } else if depth == 3 {
+                    if name == "w:rPr" {
+                        in_ppr_or_rpr = depth;
+                    } else if !matches!(name, "w:t" | "w:br" | "w:tab" | "w:cr") {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            Ok(Event::Empty(ref e)) => {
+                let tag = e.name();
+                let name = tag.as_ref();
+                if in_ppr_or_rpr > 0 {
+                    continue;
+                }
+                if depth == 0 {
+                    if name != "w:p" {
+                        return false;
+                    }
+                } else if depth == 1 {
+                    if !matches!(name, "w:pPr" | "w:r") {
+                        return false;
+                    }
+                } else if depth == 2 {
+                    if !matches!(name, "w:rPr" | "w:t" | "w:br" | "w:tab" | "w:cr") {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            Ok(Event::End(_)) => {
+                if in_ppr_or_rpr == depth {
+                    in_ppr_or_rpr = 0;
+                }
+                depth = depth.saturating_sub(1);
+            }
+            Ok(Event::Eof) => return true,
+            Err(_) => return false,
+            _ => {}
         }
     }
 }
@@ -1249,12 +1420,20 @@ fn patch_single_cell_para_xml(p_xml: &str, new_text: &str) -> Option<String> {
                         run_start = Some(ev_start);
                     } else if matches!(
                         name,
-                        "w:hyperlink" | "w:ins" | "w:del" | "w:fldSimple" | "w:sdt"
+                        "w:hyperlink"
+                            | "w:ins"
+                            | "w:del"
+                            | "w:fldSimple"
+                            | "w:sdt"
+                            | "w:smartTag"
+                            | "w:moveFrom"
+                            | "w:moveTo"
+                            | "mc:AlternateContent"
                     ) {
                         // Complex inline wrapper in edited cell: fall back safely to full serializer.
                         return None;
                     }
-                } else if name == "w:fldChar" {
+                } else if matches!(name, "w:fldChar" | "mc:AlternateContent") {
                     return None;
                 }
             }
@@ -1270,7 +1449,19 @@ fn patch_single_cell_para_xml(p_xml: &str, new_text: &str) -> Option<String> {
                     open_tag_end = ev_end;
                 } else if depth == 1 && name == "w:r" {
                     run_spans.push((ev_start, ev_end));
-                } else if name == "w:fldChar" {
+                } else if matches!(
+                    name,
+                    "w:fldChar"
+                        | "w:hyperlink"
+                        | "w:ins"
+                        | "w:del"
+                        | "w:fldSimple"
+                        | "w:sdt"
+                        | "w:smartTag"
+                        | "w:moveFrom"
+                        | "w:moveTo"
+                        | "mc:AlternateContent"
+                ) {
                     return None;
                 }
             }
@@ -1310,10 +1501,10 @@ fn patch_single_cell_para_xml(p_xml: &str, new_text: &str) -> Option<String> {
         return Some(out);
     }
 
-    // Prefer the first run that already contains a `<w:t` element as the styled host run.
+    // Prefer the first run that already contains a `<w:t>` element (not `<w:tab/>`) as host run.
     let host_idx = run_spans
         .iter()
-        .position(|&(s, e)| p_xml.get(s..e).is_some_and(|slice| slice.contains("<w:t")))
+        .position(|&(s, e)| p_xml.get(s..e).is_some_and(run_contains_w_t))
         .unwrap_or(0);
 
     let mut out = String::with_capacity(p_xml.len() + new_text.len() + 32);
@@ -1390,6 +1581,17 @@ fn patch_single_tc_xml(tc_xml: &str, new_text: &str) -> Option<String> {
     let lines: Vec<&str> = new_text.split('\n').collect();
     let per_para_match = para_spans.len() > 1 && lines.len() == para_spans.len();
 
+    // When collapsing/merging a multi-paragraph cell, never discard trailing paragraphs that hold
+    // non-text objects (drawings, bookmarks, comments, footnotes, fields) — fall back cleanly.
+    if !per_para_match && para_spans.len() > 1 {
+        for &(ps, pe) in &para_spans[1..] {
+            let p_slice = tc_xml.get(ps..pe)?;
+            if !para_is_pure_text(p_slice) {
+                return None;
+            }
+        }
+    }
+
     let mut out = String::with_capacity(tc_xml.len() + new_text.len() + 32);
     let mut cursor = 0usize;
     for (idx, &(ps, pe)) in para_spans.iter().enumerate() {
@@ -1452,7 +1654,7 @@ pub fn patch_docx_table_xml(
         fp_map.insert((cf.row as usize, cf.col as usize), *cf);
     }
 
-    let mut edited_cells: HashMap<(usize, usize), &str> = HashMap::new();
+    let mut edited_cells: HashMap<(usize, usize), Cow<'_, str>> = HashMap::new();
     for (r, row) in table.rows.iter().enumerate() {
         for (c, cell_text) in row.iter().enumerate() {
             if has_forbidden_char(cell_text) {
@@ -1460,7 +1662,8 @@ pub fn patch_docx_table_xml(
             }
             let prev = fp_map.get(&(r, c))?;
             let cur_text_fp = hash_cell_text(cell_text);
-            let (cur_paras_fp, cur_style_fp) = match cur_paras_map.get(&(r as u32, c as u32)) {
+            let cur_cp = cur_paras_map.get(&(r as u32, c as u32)).copied();
+            let (cur_paras_fp, cur_style_fp) = match cur_cp {
                 Some(cp) => (
                     hash_cell_paragraphs(&cp.paragraphs),
                     hash_cell_paragraphs_style_only(&cp.paragraphs),
@@ -1476,7 +1679,27 @@ pub fn patch_docx_table_xml(
             if paras_changed && cur_style_fp != prev.paras_style_fp {
                 return None;
             }
-            edited_cells.insert((r, c), cell_text.as_str());
+            let effective_text: Cow<'_, str> = if !text_changed && paras_changed {
+                let cp = cur_cp?;
+                let joined = cp
+                    .paragraphs
+                    .iter()
+                    .map(|p| {
+                        p.runs
+                            .iter()
+                            .map(|run| run.text.as_str())
+                            .collect::<String>()
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if has_forbidden_char(&joined) {
+                    return None;
+                }
+                Cow::Owned(joined)
+            } else {
+                Cow::Borrowed(cell_text.as_str())
+            };
+            edited_cells.insert((r, c), effective_text);
         }
     }
 
@@ -1573,9 +1796,9 @@ pub fn patch_docx_table_xml(
                     "w:tc" if tbl_depth == 1 && in_tc => {
                         let coord = (row_idx, col_cursor);
                         if !tc_is_vmerge_cont {
-                            if let Some(&new_text) = edited_cells.get(&coord) {
+                            if let Some(new_text) = edited_cells.get(&coord) {
                                 let tc_slice = raw.get(tc_start..ev_end)?;
-                                let patched = patch_single_tc_xml(tc_slice, new_text)?;
+                                let patched = patch_single_tc_xml(tc_slice, new_text.as_ref())?;
                                 replacements.push((tc_start, ev_end, patched));
                                 patched_coords.insert(coord);
                             }
@@ -1641,6 +1864,7 @@ pub struct DocxIdPool {
     next_doc_pr_id: u32,
     next_media_num: usize,
     used_media_paths: HashSet<String>,
+    used_part_paths: HashSet<String>,
 }
 
 impl Default for DocxIdPool {
@@ -1658,6 +1882,7 @@ impl Default for DocxIdPool {
             next_doc_pr_id: 1,
             next_media_num: 1,
             used_media_paths: HashSet::new(),
+            used_part_paths: HashSet::new(),
         }
     }
 }
@@ -1667,8 +1892,11 @@ impl DocxIdPool {
     pub fn scan(pkg: &DocxPreservedPackage, doc: &RichDocument) -> Self {
         let mut pool = Self::default();
 
-        // 1. Relationships (`rIdN` and arbitrary IDs)
+        // 1. Relationships (`rIdN`, arbitrary IDs, and excluded/blocked IDs so they are never reused)
         for rid in &pkg.rel_ids {
+            pool.reserve_rel_id(rid);
+        }
+        for rid in &pkg.excluded_rel_ids {
             pool.reserve_rel_id(rid);
         }
 
@@ -1693,8 +1921,9 @@ impl DocxIdPool {
             pool.reserve_preserved_w_id(id);
         }
 
-        // 5. Media archive paths (`word/media/imageN.*`)
+        // 5. All preserved archive part paths + media paths (`word/media/imageN.*`)
         for path in pkg.parts.keys() {
+            pool.used_part_paths.insert(path.clone());
             if path.starts_with("word/media/") {
                 pool.reserve_media_path(path);
             }
@@ -1811,6 +2040,19 @@ impl DocxIdPool {
                         name,
                         "w:ins"
                             | "w:del"
+                            | "w:tcPrChange"
+                            | "w:trPrChange"
+                            | "w:rPrChange"
+                            | "w:pPrChange"
+                            | "w:tblPrChange"
+                            | "w:sectPrChange"
+                            | "w:tblGridChange"
+                            | "w:moveFrom"
+                            | "w:moveTo"
+                            | "w:moveFromRangeStart"
+                            | "w:moveFromRangeEnd"
+                            | "w:moveToRangeStart"
+                            | "w:moveToRangeEnd"
                             | "w:bookmarkStart"
                             | "w:bookmarkEnd"
                             | "w:commentRangeStart"
@@ -1931,8 +2173,43 @@ impl DocxIdPool {
             let candidate = format!("word/media/image{}.{ext}", self.next_media_num);
             self.next_media_num += 1;
             if self.used_media_paths.insert(candidate.clone()) {
+                self.used_part_paths.insert(candidate.clone());
                 return candidate;
             }
+        }
+    }
+
+    /// Allocates the next collision-free numbered archive part path (e.g. `word/header1.xml` or
+    /// `word/charts/chart1.xml`) that does not exist in the preserved package.
+    pub fn alloc_part_path(&mut self, prefix: &str, suffix: &str) -> String {
+        let mut n = 1usize;
+        loop {
+            let candidate = format!("{prefix}{n}{suffix}");
+            if self.used_part_paths.insert(candidate.clone()) {
+                return candidate;
+            }
+            n += 1;
+        }
+    }
+
+    /// Allocates the lowest positive index `n` where `customXml/item{n}.xml`,
+    /// `customXml/itemProps{n}.xml`, and `customXml/_rels/item{n}.xml.rels` are all unused.
+    pub fn alloc_custom_xml_index(&mut self) -> usize {
+        let mut n = 1usize;
+        loop {
+            let item = format!("customXml/item{n}.xml");
+            let props = format!("customXml/itemProps{n}.xml");
+            let rels = format!("customXml/_rels/item{n}.xml.rels");
+            if !self.used_part_paths.contains(&item)
+                && !self.used_part_paths.contains(&props)
+                && !self.used_part_paths.contains(&rels)
+            {
+                self.used_part_paths.insert(item);
+                self.used_part_paths.insert(props);
+                self.used_part_paths.insert(rels);
+                return n;
+            }
+            n += 1;
         }
     }
 
@@ -1982,23 +2259,34 @@ pub(crate) fn splice_before_closing_tag(
     Some(out)
 }
 
-/// Removes `<Relationship .../>` elements whose `Id` is in `excluded_ids` and appends
-/// `extra_rels_xml` before `</Relationships>`. Returns the original XML byte-for-byte when
-/// `excluded_ids` is empty and `extra_rels_xml` is empty.
+/// Removes `<Relationship .../>` elements whose `Id` is in `excluded_ids` or whose `Type` is in
+/// `removed_rel_types` and appends `extra_rels_xml` before `</Relationships>`. Returns the original
+/// XML byte-for-byte when nothing is pruned or appended.
 pub(crate) fn merge_document_rels(
     original_xml: &str,
     excluded_ids: &BTreeSet<String>,
+    removed_rel_types: &HashSet<&str>,
     extra_rels_xml: &str,
 ) -> Result<String, ConsorsOfficeError> {
-    if excluded_ids.is_empty() && extra_rels_xml.is_empty() {
+    if excluded_ids.is_empty() && removed_rel_types.is_empty() && extra_rels_xml.is_empty() {
         return Ok(original_xml.to_string());
     }
-    let pruned = if excluded_ids.is_empty() {
+    let pruned = if excluded_ids.is_empty() && removed_rel_types.is_empty() {
         original_xml.to_string()
     } else {
-        prune_relationships_by_id(original_xml, excluded_ids)?
+        prune_relationships(original_xml, excluded_ids, removed_rel_types)?
     };
     let merged = splice_before_closing_tag(&pruned, "</Relationships>", extra_rels_xml)
+        .or_else(|| {
+            // Support namespace-prefixed root closing tags such as `</rel:Relationships>`.
+            let end_pos = pruned.rfind(":Relationships>")?;
+            let lt_pos = pruned[..end_pos].rfind("</")?;
+            let mut out = String::with_capacity(pruned.len() + extra_rels_xml.len());
+            out.push_str(&pruned[..lt_pos]);
+            out.push_str(extra_rels_xml);
+            out.push_str(&pruned[lt_pos..]);
+            Some(out)
+        })
         .ok_or_else(|| {
             ConsorsOfficeError::CorruptedContainer(
                 "word/_rels/document.xml.rels 종료 태그를 찾을 수 없습니다.".to_string(),
@@ -2008,9 +2296,32 @@ pub(crate) fn merge_document_rels(
     Ok(merged)
 }
 
-fn prune_relationships_by_id(
+fn relationship_matches_prune(
+    e: &quick_xml::events::BytesStart<'_>,
+    excluded_ids: &BTreeSet<String>,
+    removed_rel_types: &HashSet<&str>,
+) -> bool {
+    let Some(attrs) = attrs_of(e) else {
+        return false;
+    };
+    let id_hit = attrs
+        .iter()
+        .find(|(k, _)| k == "Id")
+        .is_some_and(|(_, v)| excluded_ids.contains(v));
+    if id_hit {
+        return true;
+    }
+    !removed_rel_types.is_empty()
+        && attrs
+            .iter()
+            .find(|(k, _)| k == "Type")
+            .is_some_and(|(_, v)| removed_rel_types.contains(v.as_str()))
+}
+
+fn prune_relationships(
     rels_xml: &str,
     excluded_ids: &BTreeSet<String>,
+    removed_rel_types: &HashSet<&str>,
 ) -> Result<String, ConsorsOfficeError> {
     let mut reader = strict_reader(rels_xml);
     let mut drop_spans: Vec<(usize, usize)> = Vec::new();
@@ -2019,24 +2330,18 @@ fn prune_relationships_by_id(
     loop {
         let ev_start = reader.buffer_position() as usize;
         match reader.read_event() {
-            Ok(Event::Start(ref e)) if e.name().as_ref() == "Relationship" => {
-                let id_excluded = attrs_of(e)
-                    .and_then(|a| a.into_iter().find(|(k, _)| k == "Id"))
-                    .is_some_and(|(_, v)| excluded_ids.contains(&v));
-                if id_excluded {
+            Ok(Event::Start(ref e)) if local_xml_name(e.name().as_ref()) == "Relationship" => {
+                if relationship_matches_prune(e, excluded_ids, removed_rel_types) {
                     open_start = Some(ev_start);
                 }
             }
-            Ok(Event::Empty(ref e)) if e.name().as_ref() == "Relationship" => {
+            Ok(Event::Empty(ref e)) if local_xml_name(e.name().as_ref()) == "Relationship" => {
                 let ev_end = reader.buffer_position() as usize;
-                let id_excluded = attrs_of(e)
-                    .and_then(|a| a.into_iter().find(|(k, _)| k == "Id"))
-                    .is_some_and(|(_, v)| excluded_ids.contains(&v));
-                if id_excluded {
+                if relationship_matches_prune(e, excluded_ids, removed_rel_types) {
                     drop_spans.push((ev_start, ev_end));
                 }
             }
-            Ok(Event::End(ref e)) if e.name().as_ref() == "Relationship" => {
+            Ok(Event::End(ref e)) if local_xml_name(e.name().as_ref()) == "Relationship" => {
                 if let Some(s) = open_start.take() {
                     let ev_end = reader.buffer_position() as usize;
                     drop_spans.push((s, ev_end));
@@ -2071,7 +2376,7 @@ pub(crate) fn rels_has_type(rels_xml: &str, rel_type: &str) -> bool {
     loop {
         match reader.read_event() {
             Ok(Event::Start(ref e) | Event::Empty(ref e))
-                if e.name().as_ref() == "Relationship" =>
+                if local_xml_name(e.name().as_ref()) == "Relationship" =>
             {
                 if attrs_of(e)
                     .and_then(|a| a.into_iter().find(|(k, _)| k == "Type"))
@@ -2087,29 +2392,91 @@ pub(crate) fn rels_has_type(rels_xml: &str, rel_type: &str) -> bool {
     false
 }
 
-/// Surgically merges new `<Default>` extensions and `<Override>` part declarations into
-/// `[Content_Types].xml`. Returns the original XML byte-for-byte if all extensions/parts are
-/// already declared.
+fn prune_content_type_overrides(
+    ct_xml: &str,
+    removed_overrides: &HashSet<String>,
+) -> Result<String, ConsorsOfficeError> {
+    if removed_overrides.is_empty() {
+        return Ok(ct_xml.to_string());
+    }
+    let mut reader = strict_reader(ct_xml);
+    let mut drop_spans: Vec<(usize, usize)> = Vec::new();
+    let mut open_start: Option<usize> = None;
+    loop {
+        let ev_start = reader.buffer_position() as usize;
+        match reader.read_event() {
+            Ok(Event::Start(ref e)) if local_xml_name(e.name().as_ref()) == "Override" => {
+                let hit = attrs_of(e)
+                    .and_then(|a| a.into_iter().find(|(k, _)| k == "PartName"))
+                    .is_some_and(|(_, v)| removed_overrides.contains(&v));
+                if hit {
+                    open_start = Some(ev_start);
+                }
+            }
+            Ok(Event::Empty(ref e)) if local_xml_name(e.name().as_ref()) == "Override" => {
+                let ev_end = reader.buffer_position() as usize;
+                let hit = attrs_of(e)
+                    .and_then(|a| a.into_iter().find(|(k, _)| k == "PartName"))
+                    .is_some_and(|(_, v)| removed_overrides.contains(&v));
+                if hit {
+                    drop_spans.push((ev_start, ev_end));
+                }
+            }
+            Ok(Event::End(ref e)) if local_xml_name(e.name().as_ref()) == "Override" => {
+                if let Some(s) = open_start.take() {
+                    let ev_end = reader.buffer_position() as usize;
+                    drop_spans.push((s, ev_end));
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => {
+                return Err(ConsorsOfficeError::CorruptedContainer(
+                    "[Content_Types].xml 파싱 오류".to_string(),
+                ));
+            }
+            _ => {}
+        }
+    }
+    if drop_spans.is_empty() {
+        return Ok(ct_xml.to_string());
+    }
+    let mut out = String::with_capacity(ct_xml.len());
+    let mut cursor = 0usize;
+    for (s, e) in drop_spans {
+        out.push_str(&ct_xml[cursor..s]);
+        cursor = e;
+    }
+    out.push_str(&ct_xml[cursor..]);
+    Ok(out)
+}
+
+/// Surgically prunes `removed_overrides` and merges new `<Default>` extensions and `<Override>`
+/// part declarations into `[Content_Types].xml`. Returns the original XML byte-for-byte if nothing
+/// changed.
 pub(crate) fn merge_content_types(
     original_ct: &str,
+    removed_overrides: &HashSet<String>,
     needed_defaults: &[(&str, &str)],
     needed_overrides: &[(&str, &str)],
 ) -> Result<String, ConsorsOfficeError> {
+    let base_ct = prune_content_type_overrides(original_ct, removed_overrides)?;
+    let pruned_changed = base_ct.len() != original_ct.len();
     let mut existing_exts = HashSet::new();
     let mut existing_parts = HashSet::new();
-    let mut reader = strict_reader(original_ct);
+    let mut reader = strict_reader(&base_ct);
     loop {
         match reader.read_event() {
             Ok(Event::Start(ref e) | Event::Empty(ref e)) => {
                 let tag = e.name();
-                if tag.as_ref() == "Default" {
+                let local = local_xml_name(tag.as_ref());
+                if local == "Default" {
                     if let Some(ext) = attrs_of(e)
                         .and_then(|a| a.into_iter().find(|(k, _)| k == "Extension"))
                         .map(|(_, v)| v.to_ascii_lowercase())
                     {
                         existing_exts.insert(ext);
                     }
-                } else if tag.as_ref() == "Override" {
+                } else if local == "Override" {
                     if let Some(pn) = attrs_of(e)
                         .and_then(|a| a.into_iter().find(|(k, _)| k == "PartName"))
                         .map(|(_, v)| v)
@@ -2150,29 +2517,42 @@ pub(crate) fn merge_content_types(
         }
     }
 
-    if insert.is_empty() {
+    if insert.is_empty() && !pruned_changed {
         return Ok(original_ct.to_string());
     }
-    let merged = splice_before_closing_tag(original_ct, "</Types>", &insert).ok_or_else(|| {
-        ConsorsOfficeError::CorruptedContainer(
-            "[Content_Types].xml 종료 태그를 찾을 수 없습니다.".to_string(),
-        )
-    })?;
+    let merged = if insert.is_empty() {
+        base_ct
+    } else {
+        splice_before_closing_tag(&base_ct, "</Types>", &insert).ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(
+                "[Content_Types].xml 종료 태그를 찾을 수 없습니다.".to_string(),
+            )
+        })?
+    };
     validate_docx_xml_strict(&merged)?;
     Ok(merged)
 }
 
-/// Surgically appends newly added comments into preserved `word/comments.xml` when all original
-/// comments remain present. Returns `Ok(None)` if existing comments were removed/modified (caller
-/// should regenerate `word/comments.xml`).
+/// Surgically appends newly added comments into preserved `word/comments.xml` ONLY when every
+/// original comment remains present AND semantically unchanged. Returns `Ok(None)` if any existing
+/// comment was removed or edited so the caller regenerates `word/comments.xml` without data loss.
 pub(crate) fn merge_comments_xml(
     original_xml: &str,
     source_ids: &BTreeSet<u32>,
+    source_hashes: &BTreeMap<u32, u64>,
     validated_comments: &[RichComment],
 ) -> Result<Option<String>, ConsorsOfficeError> {
-    let cur_ids: BTreeSet<u32> = validated_comments.iter().map(|c| c.id).collect();
-    if !source_ids.is_subset(&cur_ids) {
-        return Ok(None);
+    let cur_by_id: HashMap<u32, &RichComment> =
+        validated_comments.iter().map(|c| (c.id, c)).collect();
+    for &sid in source_ids {
+        let Some(&cur) = cur_by_id.get(&sid) else {
+            return Ok(None);
+        };
+        if let Some(&orig_hash) = source_hashes.get(&sid) {
+            if hash_comment_entry(cur) != orig_hash {
+                return Ok(None);
+            }
+        }
     }
     let mut extra = String::new();
     for c in validated_comments {
@@ -2206,18 +2586,26 @@ pub(crate) fn merge_comments_xml(
 }
 
 /// Surgically appends newly added footnotes or endnotes into preserved `word/footnotes.xml` or
-/// `word/endnotes.xml` when all original notes remain present.
+/// `word/endnotes.xml` ONLY when every original note remains present AND semantically unchanged.
 pub(crate) fn merge_notes_xml(
     original_xml: &str,
     closing_tag: &str,
     item_tag: &str,
     ref_tag: &str,
     source_ids: &BTreeSet<u32>,
+    source_hashes: &BTreeMap<u32, u64>,
     notes: &[(u32, String)],
 ) -> Result<Option<String>, ConsorsOfficeError> {
-    let cur_ids: BTreeSet<u32> = notes.iter().map(|(id, _)| *id).collect();
-    if !source_ids.is_subset(&cur_ids) {
-        return Ok(None);
+    let cur_by_id: HashMap<u32, &str> = notes.iter().map(|(id, t)| (*id, t.as_str())).collect();
+    for &sid in source_ids {
+        let Some(&cur_text) = cur_by_id.get(&sid) else {
+            return Ok(None);
+        };
+        if let Some(&orig_hash) = source_hashes.get(&sid) {
+            if hash_note_entry(sid, cur_text) != orig_hash {
+                return Ok(None);
+            }
+        }
     }
     let mut extra = String::new();
     for (id, text) in notes {
@@ -2246,6 +2634,90 @@ pub(crate) fn merge_notes_xml(
     Ok(Some(merged))
 }
 
+/// Filters `<w:style w:styleId="...">...</w:style>` elements from `styles_fragment`, returning
+/// only those whose `w:styleId` is NOT already in `existing_ids`.
+fn filter_missing_styles(styles_fragment: &str, existing_ids: &BTreeSet<String>) -> String {
+    let wrapped = format!("<w:styles>{styles_fragment}</w:styles>");
+    let mut reader = strict_reader(&wrapped);
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut style_start: Option<usize> = None;
+    let mut keep_current = false;
+    loop {
+        let ev_start = reader.buffer_position() as usize;
+        match reader.read_event() {
+            Ok(Event::Start(ref e)) => {
+                depth += 1;
+                if depth == 2 && e.name().as_ref() == "w:style" {
+                    let sid = attrs_of(e)
+                        .and_then(|a| a.into_iter().find(|(k, _)| k == "w:styleId"))
+                        .map(|(_, v)| v);
+                    keep_current = sid.is_some_and(|id| !existing_ids.contains(&id));
+                    style_start = Some(ev_start);
+                }
+            }
+            Ok(Event::Empty(ref e)) => {
+                let ev_end = reader.buffer_position() as usize;
+                if depth == 1 && e.name().as_ref() == "w:style" {
+                    let sid = attrs_of(e)
+                        .and_then(|a| a.into_iter().find(|(k, _)| k == "w:styleId"))
+                        .map(|(_, v)| v);
+                    if sid.is_some_and(|id| !existing_ids.contains(&id)) {
+                        if let Some(slice) = wrapped.get(ev_start..ev_end) {
+                            out.push_str(slice);
+                        }
+                    }
+                }
+            }
+            Ok(Event::End(ref e)) => {
+                let ev_end = reader.buffer_position() as usize;
+                if depth == 2 && e.name().as_ref() == "w:style" {
+                    if let Some(s) = style_start.take() {
+                        if keep_current {
+                            if let Some(slice) = wrapped.get(s..ev_end) {
+                                out.push_str(slice);
+                            }
+                        }
+                    }
+                    keep_current = false;
+                }
+                depth = depth.saturating_sub(1);
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Locates the exact byte offset of the first direct child `<w:num>` inside `<w:numbering>` using
+/// `strict_reader` (resilient to whitespace/newlines after `<w:num` and XML comments).
+fn find_first_top_level_w_num_offset(xml: &str) -> Option<usize> {
+    let mut reader = strict_reader(xml);
+    let mut depth = 0usize;
+    loop {
+        let ev_start = reader.buffer_position() as usize;
+        match reader.read_event() {
+            Ok(Event::Start(ref e)) => {
+                depth += 1;
+                if depth == 2 && e.name().as_ref() == "w:num" {
+                    return Some(ev_start);
+                }
+            }
+            Ok(Event::Empty(ref e)) => {
+                if depth == 1 && e.name().as_ref() == "w:num" {
+                    return Some(ev_start);
+                }
+            }
+            Ok(Event::End(_)) => {
+                depth = depth.saturating_sub(1);
+            }
+            Ok(Event::Eof) | Err(_) => return None,
+            _ => {}
+        }
+    }
+}
+
 /// Splices extra `<w:style>` entries into preserved `word/styles.xml`.
 pub(crate) fn merge_styles_xml(
     original_xml: &str,
@@ -2264,7 +2736,7 @@ pub(crate) fn merge_styles_xml(
     Ok(merged)
 }
 
-/// Splices extra `<w:abstractNum>` (before the first `<w:num`) and `<w:num>` (before
+/// Splices extra `<w:abstractNum>` (before the first top-level `<w:num>`) and `<w:num>` (before
 /// `</w:numbering>`) into preserved `word/numbering.xml` preserving OOXML CT_Numbering schema order.
 pub(crate) fn merge_numbering_xml(
     original_xml: &str,
@@ -2276,7 +2748,7 @@ pub(crate) fn merge_numbering_xml(
     }
     let with_abstract = if extra_abstract_nums.is_empty() {
         original_xml.to_string()
-    } else if let Some(first_num) = original_xml.find("<w:num ") {
+    } else if let Some(first_num) = find_first_top_level_w_num_offset(original_xml) {
         let mut s = String::with_capacity(original_xml.len() + extra_abstract_nums.len());
         s.push_str(&original_xml[..first_num]);
         s.push_str(extra_abstract_nums);
@@ -2342,6 +2814,7 @@ pub(crate) struct PreservedDocxFinish<'a> {
     pub(crate) frame_entries: Vec<(String, Vec<u8>)>,
     pub(crate) frame_rels: String,
     pub(crate) frame_content_types: String,
+    pub(crate) emitted_frame_refs: bool,
     pub(crate) charts: crate::rich_doc_chart::DocxCharts,
 }
 
@@ -2424,6 +2897,8 @@ pub(crate) fn assemble_preserved_docx_entries(
     let orig_rels_str = input.pkg.part_str(WORD_DOC_RELS_PART);
     let mut out_parts: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut extra_rels = String::new();
+    let mut removed_rel_types: HashSet<&str> = HashSet::new();
+    let mut removed_overrides: HashSet<String> = HashSet::new();
     let mut needed_defaults: Vec<(&str, &str)> = Vec::new();
     let mut needed_overrides: Vec<(String, String)> = Vec::new();
 
@@ -2447,20 +2922,28 @@ pub(crate) fn assemble_preserved_docx_entries(
     // 2. word/document.xml
     out_parts.insert(WORD_DOCUMENT_PART.to_string(), input.body_xml.into_bytes());
 
-    // 3. word/styles.xml
-    if let Some(orig_styles) = input.pkg.part_str(WORD_STYLES_PART) {
+    // 3. word/styles.xml (regenerate when doc.defaults or doc.styles changed; preserve otherwise)
+    let styles_unchanged = cur_fp.styles_fp == src_fp.styles_fp;
+    if let Some(orig_styles) = input
+        .pkg
+        .part_str(WORD_STYLES_PART)
+        .filter(|_| styles_unchanged)
+    {
         let mut extra_styles = String::new();
         if input.links.has_new_links() && !input.pkg.style_ids.contains("Hyperlink") {
             extra_styles.push_str(DOCX_LINK_STYLE_XML);
         }
-        if input.has_toc && !input.pkg.style_ids.contains("TOC1") {
-            extra_styles.push_str(&docx_toc_styles_xml());
+        if input.has_toc {
+            extra_styles.push_str(&filter_missing_styles(
+                &docx_toc_styles_xml(),
+                &input.pkg.style_ids,
+            ));
         }
         extra_styles.push_str(&input.extra_custom_styles_xml);
         let styles_out = merge_styles_xml(orig_styles, &extra_styles)?;
         out_parts.insert(WORD_STYLES_PART.to_string(), styles_out.into_bytes());
     } else {
-        XmlSanitizer::validate_safe_xml(&input.fallback_styles_xml)?;
+        validate_docx_xml_strict(&input.fallback_styles_xml)?;
         out_parts.insert(
             WORD_STYLES_PART.to_string(),
             input.fallback_styles_xml.into_bytes(),
@@ -2486,7 +2969,7 @@ pub(crate) fn assemble_preserved_docx_entries(
         out_parts.insert(WORD_NUMBERING_PART.to_string(), num_out.into_bytes());
     } else if has_lists {
         let num_xml = docx_numbering_xml(input.lists);
-        XmlSanitizer::validate_safe_xml(&num_xml)?;
+        validate_docx_xml_strict(&num_xml)?;
         out_parts.insert(WORD_NUMBERING_PART.to_string(), num_xml.into_bytes());
         if orig_rels_str.is_some_and(|r| !rels_has_type(r, DOCX_NUMBERING_REL_TYPE)) {
             let rid = alloc_rel(&mut input.links, "rIdNumbering");
@@ -2506,13 +2989,16 @@ pub(crate) fn assemble_preserved_docx_entries(
         if cur_fp.theme_fp == src_fp.theme_fp {
             out_parts.insert(WORD_THEME_PART.to_string(), orig_theme.clone());
         } else if let Some(xml) = input.fallback_theme_xml {
-            XmlSanitizer::validate_safe_xml(&xml)?;
+            validate_docx_xml_strict(&xml)?;
             out_parts.insert(WORD_THEME_PART.to_string(), xml.into_bytes());
         } else {
-            out_parts.insert(WORD_THEME_PART.to_string(), orig_theme.clone());
+            // Theme was explicitly cleared (`doc.theme = None`): omit stale theme part and prune
+            // its relationship and content-type override so the OPC package stays valid.
+            removed_rel_types.insert(DOCX_THEME_REL_TYPE);
+            removed_overrides.insert(format!("/{WORD_THEME_PART}"));
         }
     } else if let Some(xml) = input.fallback_theme_xml {
-        XmlSanitizer::validate_safe_xml(&xml)?;
+        validate_docx_xml_strict(&xml)?;
         out_parts.insert(WORD_THEME_PART.to_string(), xml.into_bytes());
         if orig_rels_str.is_some_and(|r| !rels_has_type(r, DOCX_THEME_REL_TYPE)) {
             let rid = alloc_rel(&mut input.links, "rIdTheme1");
@@ -2529,7 +3015,7 @@ pub(crate) fn assemble_preserved_docx_entries(
         if cur_fp.settings_fp == src_fp.settings_fp {
             out_parts.insert(WORD_SETTINGS_PART.to_string(), orig_settings.clone());
         } else {
-            XmlSanitizer::validate_safe_xml(&input.fallback_settings_xml)?;
+            validate_docx_xml_strict(&input.fallback_settings_xml)?;
             out_parts.insert(
                 WORD_SETTINGS_PART.to_string(),
                 input.fallback_settings_xml.into_bytes(),
@@ -2558,14 +3044,14 @@ pub(crate) fn assemble_preserved_docx_entries(
         if cur_fp.properties_fp == src_fp.properties_fp {
             out_parts.insert(DOCPROPS_CORE_PART.to_string(), orig_core.clone());
         } else {
-            XmlSanitizer::validate_safe_xml(&input.fallback_core_xml)?;
+            validate_docx_xml_strict(&input.fallback_core_xml)?;
             out_parts.insert(
                 DOCPROPS_CORE_PART.to_string(),
                 input.fallback_core_xml.into_bytes(),
             );
         }
     } else {
-        XmlSanitizer::validate_safe_xml(&input.fallback_core_xml)?;
+        validate_docx_xml_strict(&input.fallback_core_xml)?;
         out_parts.insert(
             DOCPROPS_CORE_PART.to_string(),
             input.fallback_core_xml.into_bytes(),
@@ -2583,18 +3069,22 @@ pub(crate) fn assemble_preserved_docx_entries(
             "w:footnote",
             "w:footnoteRef",
             &input.pkg.source_footnote_ids,
+            &input.pkg.source_footnote_hashes,
             &footnotes,
         )? {
             out_parts.insert(WORD_FOOTNOTES_PART.to_string(), merged.into_bytes());
         } else if !footnotes.is_empty() {
             let xml =
                 build_docx_notes_xml("w:footnotes", "w:footnote", "w:footnoteRef", &footnotes);
-            XmlSanitizer::validate_safe_xml(&xml)?;
+            validate_docx_xml_strict(&xml)?;
             out_parts.insert(WORD_FOOTNOTES_PART.to_string(), xml.into_bytes());
+        } else {
+            removed_rel_types.insert(DOCX_FOOTNOTES_REL_TYPE);
+            removed_overrides.insert(format!("/{WORD_FOOTNOTES_PART}"));
         }
     } else if !footnotes.is_empty() {
         let xml = build_docx_notes_xml("w:footnotes", "w:footnote", "w:footnoteRef", &footnotes);
-        XmlSanitizer::validate_safe_xml(&xml)?;
+        validate_docx_xml_strict(&xml)?;
         out_parts.insert(WORD_FOOTNOTES_PART.to_string(), xml.into_bytes());
         if orig_rels_str.is_some_and(|r| !rels_has_type(r, DOCX_FOOTNOTES_REL_TYPE)) {
             let rid = alloc_rel(&mut input.links, "rIdFootnotes");
@@ -2618,17 +3108,21 @@ pub(crate) fn assemble_preserved_docx_entries(
             "w:endnote",
             "w:endnoteRef",
             &input.pkg.source_endnote_ids,
+            &input.pkg.source_endnote_hashes,
             &endnotes,
         )? {
             out_parts.insert(WORD_ENDNOTES_PART.to_string(), merged.into_bytes());
         } else if !endnotes.is_empty() {
             let xml = build_docx_notes_xml("w:endnotes", "w:endnote", "w:endnoteRef", &endnotes);
-            XmlSanitizer::validate_safe_xml(&xml)?;
+            validate_docx_xml_strict(&xml)?;
             out_parts.insert(WORD_ENDNOTES_PART.to_string(), xml.into_bytes());
+        } else {
+            removed_rel_types.insert(DOCX_ENDNOTES_REL_TYPE);
+            removed_overrides.insert(format!("/{WORD_ENDNOTES_PART}"));
         }
     } else if !endnotes.is_empty() {
         let xml = build_docx_notes_xml("w:endnotes", "w:endnote", "w:endnoteRef", &endnotes);
-        XmlSanitizer::validate_safe_xml(&xml)?;
+        validate_docx_xml_strict(&xml)?;
         out_parts.insert(WORD_ENDNOTES_PART.to_string(), xml.into_bytes());
         if orig_rels_str.is_some_and(|r| !rels_has_type(r, DOCX_ENDNOTES_REL_TYPE)) {
             let rid = alloc_rel(&mut input.links, "rIdEndnotes");
@@ -2647,16 +3141,22 @@ pub(crate) fn assemble_preserved_docx_entries(
     if let Some(orig_cm) = input.pkg.part_str(WORD_COMMENTS_PART) {
         if cur_fp.comments_fp == src_fp.comments_fp {
             out_parts.insert(WORD_COMMENTS_PART.to_string(), orig_cm.as_bytes().to_vec());
-        } else if let Some(merged) =
-            merge_comments_xml(orig_cm, &input.pkg.source_comment_ids, &validated_comments)?
-        {
+        } else if let Some(merged) = merge_comments_xml(
+            orig_cm,
+            &input.pkg.source_comment_ids,
+            &input.pkg.source_comment_hashes,
+            &validated_comments,
+        )? {
             out_parts.insert(WORD_COMMENTS_PART.to_string(), merged.into_bytes());
         } else if let Some(xml) = build_docx_comments_xml(input.doc) {
-            XmlSanitizer::validate_safe_xml(&xml)?;
+            validate_docx_xml_strict(&xml)?;
             out_parts.insert(WORD_COMMENTS_PART.to_string(), xml.into_bytes());
+        } else {
+            removed_rel_types.insert(DOCX_COMMENTS_REL_TYPE);
+            removed_overrides.insert(format!("/{WORD_COMMENTS_PART}"));
         }
     } else if let Some(xml) = build_docx_comments_xml(input.doc) {
-        XmlSanitizer::validate_safe_xml(&xml)?;
+        validate_docx_xml_strict(&xml)?;
         out_parts.insert(WORD_COMMENTS_PART.to_string(), xml.into_bytes());
         if orig_rels_str.is_some_and(|r| !rels_has_type(r, DOCX_COMMENTS_REL_TYPE)) {
             let rid = alloc_rel(&mut input.links, "rIdComments");
@@ -2671,12 +3171,12 @@ pub(crate) fn assemble_preserved_docx_entries(
         ));
     }
 
-    // 9. Headers / footers if page_frame changed
+    // 9. Headers / footers whenever page_frame changed OR regenerated inline/trailing sectPr references them
     let mut extra_ct_raw = String::new();
-    if !page_frame_unchanged {
+    if !page_frame_unchanged || input.emitted_frame_refs {
         for (path, part_bytes) in input.frame_entries {
             if let Ok(xml) = std::str::from_utf8(&part_bytes) {
-                XmlSanitizer::validate_safe_xml(xml)?;
+                validate_docx_xml_strict(xml)?;
             }
             out_parts.insert(path, part_bytes);
         }
@@ -2696,10 +3196,15 @@ pub(crate) fn assemble_preserved_docx_entries(
     extra_ct_raw.push_str(&input.charts.content_types);
 
     if cur_fp.bibliography_fp != src_fp.bibliography_fp {
-        if let Some(bib) = input.doc.bibliography.as_ref().map(|b| b.docx_parts()) {
+        if let Some(bib) = input
+            .doc
+            .bibliography
+            .as_ref()
+            .map(|b| b.docx_parts_with_pool(input.links.id_pool_mut()))
+        {
             for (path, part_bytes) in bib.entries {
                 if let Ok(xml) = std::str::from_utf8(&part_bytes) {
-                    XmlSanitizer::validate_safe_xml(xml)?;
+                    validate_docx_xml_strict(xml)?;
                 }
                 out_parts.insert(path, part_bytes);
             }
@@ -2722,7 +3227,7 @@ pub(crate) fn assemble_preserved_docx_entries(
         loop {
             match reader.read_event() {
                 Ok(Event::Start(ref e) | Event::Empty(ref e))
-                    if e.name().as_ref() == "Override" =>
+                    if local_xml_name(e.name().as_ref()) == "Override" =>
                 {
                     if let Some(attrs) = attrs_of(e) {
                         let pn = attrs
@@ -2746,7 +3251,12 @@ pub(crate) fn assemble_preserved_docx_entries(
 
     // 11. word/_rels/document.xml.rels
     if let Some(orig_rels) = orig_rels_str {
-        let merged_rels = merge_document_rels(orig_rels, &input.pkg.excluded_rel_ids, &extra_rels)?;
+        let merged_rels = merge_document_rels(
+            orig_rels,
+            &input.pkg.excluded_rel_ids,
+            &removed_rel_types,
+            &extra_rels,
+        )?;
         out_parts.insert(WORD_DOC_RELS_PART.to_string(), merged_rels.into_bytes());
     } else {
         let doc_rels = format!(
@@ -2759,7 +3269,7 @@ pub(crate) fn assemble_preserved_docx_entries(
             styles = DOCX_STYLES_REL_TYPE,
             extra = extra_rels
         );
-        XmlSanitizer::validate_safe_xml(&doc_rels)?;
+        validate_docx_xml_strict(&doc_rels)?;
         out_parts.insert(WORD_DOC_RELS_PART.to_string(), doc_rels.into_bytes());
     }
 
@@ -2779,7 +3289,12 @@ pub(crate) fn assemble_preserved_docx_entries(
             .iter()
             .map(|(p, c)| (p.as_str(), c.as_str()))
             .collect();
-        let merged_ct = merge_content_types(orig_ct, &needed_defaults, &override_refs)?;
+        let merged_ct = merge_content_types(
+            orig_ct,
+            &removed_overrides,
+            &needed_defaults,
+            &override_refs,
+        )?;
         out_parts.insert(CONTENT_TYPES_PART.to_string(), merged_ct.into_bytes());
     } else {
         let empty_media = crate::rich_image_writers::MediaParts::new();
@@ -2874,8 +3389,11 @@ mod tests {
             rel_ids,
             excluded_rel_ids: BTreeSet::new(),
             source_comment_ids: comment_ids,
+            source_comment_hashes: BTreeMap::new(),
             source_footnote_ids: BTreeSet::new(),
+            source_footnote_hashes: BTreeMap::new(),
             source_endnote_ids: BTreeSet::new(),
+            source_endnote_hashes: BTreeMap::new(),
             has_numbering: false,
             has_document_rels: true,
             has_footnotes: false,

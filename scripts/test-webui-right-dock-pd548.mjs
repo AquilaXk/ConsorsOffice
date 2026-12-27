@@ -119,6 +119,8 @@ test("PD-548: right dock CSS wraps narrow toolbars/rows and overrides outer :has
   assert.match(shellCss, /:root\[data-eo-right-dock-dense="true"\] \.workspace-stage-row:has\(> #print-preview-pane:not\(\[hidden\]\)\):has\(> #eo-copilot-shell:not\(\[hidden\]\)\) > \.print-preview-pane\s*\{\s*width:\s*clamp\(220px, 24vw, 286px\);/);
   assert.match(shellCss, /\.print-preview-group\s*\{[^}]*flex-wrap:\s*wrap;/);
   assert.match(shellCss, /:root\[data-eo-side-compact="true"\] \.pages-inspector \.doc-review-head,[^{]*:root\[data-eo-side-compact="true"\] \.doc-review-pane \.doc-review-head\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(shellCss, /:root\[data-eo-side-compact="true"\] \.pages-inspector \.pages-insp-tabs\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(shellCss, /:root\[data-eo-side-compact="true"\] \.pages-inspector \.pages-insp-tab\s*\{[^}]*flex:\s*1 0 auto;[^}]*max-width:\s*100%;/);
   assert.match(shellCss, /:root\[data-eo-side-tight="true"\] \.pages-inspector \.pages-insp-row\s*\{[^}]*flex-wrap:\s*wrap;/);
   assert.match(shellCss, /:root\[data-eo-right-dock-dense="true"\] :is\(#doc-select-dialog,[^)]*#sheet-watch-dialog\.sheet-watch-docked\) \.dialog-row\s*\{[^}]*flex-wrap:\s*wrap;/);
   assert.match(contentCss, /\.doc-review-pane \.doc-review-head\s*\{[^}]*flex-wrap:\s*wrap;[^}]*height:\s*auto;/);

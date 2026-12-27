@@ -41,16 +41,27 @@ async function measureRightPanelState(page, expected) {
         continue;
       }
       const rr = root.getBoundingClientRect();
-      let clipped = 0;
-      let truncated = 0;
+      const clippedEls = [];
+      const truncatedEls = [];
       for (const el of root.querySelectorAll(clipRoot[id])) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
-        if (r.left < rr.left - 1 || r.right > rr.right + 1) clipped += 1;
+        const label = el.id || el.className || el.tagName;
+        if (r.left < rr.left - 1 || r.right > rr.right + 1) clippedEls.push(`${label} (${Math.round(r.left)}..${Math.round(r.right)} vs ${Math.round(rr.left)}..${Math.round(rr.right)})`);
         const cs = getComputedStyle(el);
-        if ((cs.textOverflow === "ellipsis" || cs.overflowX === "hidden") && el.scrollWidth > el.clientWidth + 1) truncated += 1;
+        const textOverflowsBox = (() => {
+          if (!el.classList.contains("pages-insp-tab")) return false;
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const textW = range.getBoundingClientRect().width;
+          const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+          return textW > el.clientWidth - pad + 0.5;
+        })();
+        if ((cs.textOverflow === "ellipsis" || cs.overflowX === "hidden") && (el.scrollWidth > el.clientWidth + 1 || textOverflowsBox)) {
+          truncatedEls.push(`${label} "${(el.textContent || "").trim().slice(0, 24)}" (scroll ${el.scrollWidth} > client ${el.clientWidth})`);
+        }
       }
-      clip[id] = { clipped, truncated };
+      clip[id] = { clipped: clippedEls.length, truncated: truncatedEls.length, clippedEls, truncatedEls };
     }
     const canvas = document.querySelector(".canvas-stage")?.getBoundingClientRect();
     const scroll = document.querySelector(".doc-scroll-container")?.getBoundingClientRect();
@@ -76,8 +87,8 @@ async function measureRightPanelState(page, expected) {
   const widthsSum = state.panels.reduce((sum, p) => sum + p.w, 0);
   assert.ok(Math.abs(state.dockOffset - widthsSum) <= 2, `--right-dock-offset must equal the summed right panel widths (${state.dockOffset} vs ${widthsSum})`);
   for (const [id, counts] of Object.entries(state.clip)) {
-    assert.equal(counts.clipped, 0, `${id} controls must not clip horizontally`);
-    assert.equal(counts.truncated, 0, `${id} controls must not truncate horizontally`);
+    assert.equal(counts.clipped, 0, `${id} controls must not clip horizontally: ${JSON.stringify(counts.clippedEls || [])}`);
+    assert.equal(counts.truncated, 0, `${id} controls must not truncate horizontally: ${JSON.stringify(counts.truncatedEls || [])}`);
   }
   assert.ok(state.scrollWidth >= 100, `the page scroll area keeps usable width: ${state.scrollWidth}`);
   return state;

@@ -27,7 +27,7 @@ const HARNESSES = {
     sheet_openformula_conformance: { modules: 16, tests: 873 },
   },
   app: {
-    app_copilot: { modules: 27, tests: 139 },
+    app_copilot: { modules: 27, tests: 141 },
     app_doc: { modules: 39, tests: 163 },
     app_sheet: { modules: 46, tests: 229 },
   },
@@ -37,7 +37,7 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3610;
+const BASELINE_TESTS = 3612;
 const BASELINE_MODULES = 427;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

@@ -800,6 +800,104 @@
     return blockEl;
   }
 
+  const MAX_DOC_COMMENTS = 2000;
+
+  function ensureCommentsSection(document, editor) {
+    let sec = null;
+    for (const child of Array.from(editor.children || [])) {
+      if ((child.tagName || "").toLowerCase() === "section" && child.dataset?.eoComments !== undefined) {
+        sec = child;
+        break;
+      }
+    }
+    if (!sec) {
+      sec = document.createElement("section");
+      sec.dataset.eoComments = "";
+      sec.hidden = true;
+      let anchor = null;
+      for (const child of Array.from(editor.children || [])) {
+        const ds = child.dataset || {};
+        if (ds.eoHf !== undefined || child.id === "hwp-manuscript-preview" || (child.tagName || "").toLowerCase() === "footer") {
+          anchor = child;
+          break;
+        }
+      }
+      editor.insertBefore(sec, anchor);
+    }
+    return sec;
+  }
+
+  function addCommentOnSpan(document, editor, blockEl, targetSpan, commentText, author) {
+    const cleanSpan = String(targetSpan ?? "");
+    const cleanText = String(commentText ?? "").trim();
+    if (!cleanSpan.trim()) {
+      throw new Error("메모 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
+    }
+    if (!cleanText) {
+      throw new Error("메모 본문(text)은 비어 있을 수 없습니다.");
+    }
+    const entries = collectActiveTextEntries(blockEl);
+    const plain = entries.map((e) => e.text).join("");
+    const firstAt = plain.indexOf(cleanSpan);
+    if (firstAt < 0) {
+      throw new Error("메모 대상 문구를 문단에서 찾을 수 없습니다.");
+    }
+    if (plain.indexOf(cleanSpan, firstAt + 1) >= 0) {
+      throw new Error("동일한 문구가 여러 번 나타나 메모 위치를 특정할 수 없습니다.");
+    }
+    const endAt = firstAt + cleanSpan.length;
+
+    let maxId = 0;
+    let count = 0;
+    for (const el of Array.from(editor.querySelectorAll?.("[data-eo-comment-id]") || [])) {
+      maxId = Math.max(maxId, Number(el.dataset?.eoCommentId) || 0);
+      if ((el.tagName || "").toUpperCase() === "ARTICLE") count += 1;
+    }
+    if (count >= MAX_DOC_COMMENTS) {
+      throw new Error("문서 메모 개수가 허용 상한에 도달했습니다.");
+    }
+    const commentId = maxId + 1;
+
+    let offset = 0;
+    let wrappedAny = false;
+    for (const entry of entries) {
+      const len = entry.text.length;
+      const nStart = offset;
+      const nEnd = offset + len;
+      offset = nEnd;
+      if (nEnd <= firstAt || nStart >= endAt || entry.br || !entry.node) continue;
+      const node = entry.node;
+      const localStart = Math.max(0, firstAt - nStart);
+      const localEnd = Math.min(len, endAt - nStart);
+      const before = entry.text.slice(0, localStart);
+      const target = entry.text.slice(localStart, localEnd);
+      const after = entry.text.slice(localEnd);
+      if (!target) continue;
+      const holder = document.createElement("span");
+      if (before) holder.appendChild(document.createTextNode(before));
+      const span = document.createElement("span");
+      span.className = "eo-comment-range";
+      span.dataset.eoCommentId = String(commentId);
+      span.textContent = target;
+      holder.appendChild(span);
+      if (after) holder.appendChild(document.createTextNode(after));
+      swapNodeForChildren(node, holder);
+      wrappedAny = true;
+    }
+    if (!wrappedAny) {
+      throw new Error("메모 대상 구간에 앵커를 연결할 수 없습니다.");
+    }
+
+    const article = document.createElement("article");
+    article.dataset.eoCommentId = String(commentId);
+    article.dataset.eoAuthor = String(author || "ConsorsOffice Copilot").trim().slice(0, 128) || "ConsorsOffice Copilot";
+    article.dataset.eoDate = new Date().toISOString();
+    article.textContent = cleanText.slice(0, 8192);
+    ensureCommentsSection(document, editor).appendChild(article);
+    host.__CONSORSOFFICE_DOC_NOTES__?.syncCommentsDom?.(editor);
+    return commentId;
+  }
+
   function scrubDocPiiInEditor(editor, localScrubPii, locations) {
     const blocks = docBlocksOf(editor);
     let changedCount = 0;
@@ -839,6 +937,7 @@
     wrapBlockInserted,
     replaceParagraphContentWithTrackChanges,
     replaceSpanWithTrackChanges,
+    addCommentOnSpan,
     markBlockDeletedInPlace,
     scrubDocPiiInEditor,
     plainPreviewTextOfBlock,

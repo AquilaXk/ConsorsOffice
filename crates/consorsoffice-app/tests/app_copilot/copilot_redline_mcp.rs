@@ -11,6 +11,7 @@ use consorsoffice_app::copilot::operations::validate_operations;
 use consorsoffice_app::copilot::pii::PiiVault;
 use consorsoffice_app::copilot::redline::{
     apply_doc_redline_to_rich_document, apply_doc_redlines_to_rich_document,
+    apply_template_fields_to_rich_document,
 };
 use consorsoffice_app::copilot::sse::SseParser;
 use consorsoffice_app::copilot::stream::StreamAssembler;
@@ -20,9 +21,10 @@ use consorsoffice_app::copilot::types::{
 };
 use consorsoffice_app::mcp::{McpAccessPolicy, McpServer};
 use consorsoffice_formats::{
-    DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRevisionKind,
-    RichRun, RichSlide, RichSlideDeck, RichTable, SlideMasterLayout, StrictJsonValue,
-    UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
+    DecodedContent, DocumentFormat, RichBlock, RichCellParagraph, RichDocument, RichParagraph,
+    RichRevision, RichRevisionKind, RichRun, RichSlide, RichSlideDeck, RichTable,
+    SlideMasterLayout, StrictJsonValue, TableCellParagraphs, UniversalFormatConverter,
+    ZipArchiveCodec, ZipSecurityPolicy, MAX_REVISIONS_PER_DOCUMENT,
 };
 use serde_json::{json, Value};
 
@@ -980,4 +982,393 @@ fn mcp_fill_template_fields_fills_placeholders_and_hwpx_click_here_with_gate() {
     }));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn security_hardening_mcp_write_gates_case_overwrite_replay_pinned_and_schema() {
+    let dir = temp_dir("mcp-sec-gates");
+    let outside_dir = temp_dir("mcp-sec-outside");
+
+    let mut doc = RichDocument::default();
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("갑은 계약 금액 100만원을 지급한다.")],
+            ..Default::default()
+        })));
+    let docx_bytes =
+        UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
+    let input_path = dir.join("contract.docx");
+    fs::write(&input_path, &docx_bytes).unwrap();
+
+    // Pre-existing distinct file must never be overwritten (destructiveHint: false)
+    let existing_other = dir.join("existing.docx");
+    fs::write(&existing_other, &docx_bytes).unwrap();
+
+    let mut server = init_mcp_server(McpAccessPolicy {
+        pinned_document: None,
+        allowed_root: Some(dir.clone()),
+        allow_write: true,
+    });
+
+    // Schema check: fill_template_fields must bound fields with maxProperties: 256
+    let list_res = server
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "tools/list",
+            "params": {}
+        }))
+        .unwrap();
+    let tools = list_res["result"]["tools"].as_array().unwrap();
+    let tpl_tool = tools
+        .iter()
+        .find(|t| t["name"] == "fill_template_fields")
+        .unwrap();
+    assert_eq!(
+        tpl_tool["inputSchema"]["properties"]["fields"]["maxProperties"],
+        256
+    );
+
+    let ops = json!([{
+        "paragraph_index": 0,
+        "target_span": "100만원",
+        "replacement": "150만원"
+    }]);
+
+    // 1. Case-variant overwrite attempt (CONTRACT.DOCX vs contract.docx) rejected Fail-Closed
+    let upper_path = dir.join("CONTRACT.DOCX");
+    let upper_res = call_tool(
+        &mut server,
+        10,
+        "suggest_redlines",
+        json!({
+            "path": input_path.to_str().unwrap(),
+            "output_path": upper_path.to_str().unwrap(),
+            "operations": ops
+        }),
+    );
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        assert_eq!(upper_res["result"]["isError"], true, "{upper_res}");
+    }
+
+    // 2. Existing distinct file rejected Fail-Closed (no silent overwrite)
+    let existing_res = call_tool(
+        &mut server,
+        11,
+        "suggest_redlines",
+        json!({
+            "path": input_path.to_str().unwrap(),
+            "output_path": existing_other.to_str().unwrap(),
+            "operations": ops
+        }),
+    );
+    assert_eq!(existing_res["result"]["isError"], true, "{existing_res}");
+    assert!(existing_res["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("이미 존재"));
+
+    // 3. Approval token format (v2.<exp>.<nonce32>.<mac64>) + single-use replay rejection
+    let fresh_out = dir.join("contract-v2.docx");
+    let dry_res = call_tool(
+        &mut server,
+        12,
+        "suggest_redlines",
+        json!({
+            "path": input_path.to_str().unwrap(),
+            "output_path": fresh_out.to_str().unwrap(),
+            "operations": ops
+        }),
+    );
+    assert_eq!(dry_res["result"]["isError"], false, "{dry_res}");
+    let dry_body: Value =
+        serde_json::from_str(dry_res["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let token = dry_body["approvalToken"].as_str().unwrap();
+    let parts: Vec<&str> = token.split('.').collect();
+    assert_eq!(parts.len(), 4, "token must be v2.exp.nonce.mac: {token}");
+    assert_eq!(parts[0], "v2");
+    assert_eq!(parts[2].len(), 32);
+    assert_eq!(parts[3].len(), 64);
+    assert!(dry_body["approvalExpiresAt"].as_u64().unwrap() > 0);
+
+    // First apply succeeds
+    let apply_ok = call_tool(
+        &mut server,
+        13,
+        "suggest_redlines",
+        json!({
+            "path": input_path.to_str().unwrap(),
+            "output_path": fresh_out.to_str().unwrap(),
+            "operations": ops,
+            "dry_run": false,
+            "approval_token": token
+        }),
+    );
+    assert_eq!(apply_ok["result"]["isError"], false, "{apply_ok}");
+
+    // Remove output file and attempt to replay the exact same token -> MUST fail closed!
+    fs::remove_file(&fresh_out).unwrap();
+    let replay_res = call_tool(
+        &mut server,
+        14,
+        "suggest_redlines",
+        json!({
+            "path": input_path.to_str().unwrap(),
+            "output_path": fresh_out.to_str().unwrap(),
+            "operations": ops,
+            "dry_run": false,
+            "approval_token": token
+        }),
+    );
+    assert_eq!(replay_res["result"]["isError"], true, "{replay_res}");
+    assert!(replay_res["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("이미 사용되었거나 만료된"));
+    assert!(!fresh_out.exists(), "replayed token must not write output");
+
+    // 4. Pinned document without --allowed-root confines output_path to pinned parent dir
+    let mut pinned_server = init_mcp_server(McpAccessPolicy {
+        pinned_document: Some(input_path.clone()),
+        allowed_root: None,
+        allow_write: true,
+    });
+    let escaped_out = outside_dir.join("escape.docx");
+    let escape_res = call_tool(
+        &mut pinned_server,
+        15,
+        "suggest_redlines",
+        json!({
+            "output_path": escaped_out.to_str().unwrap(),
+            "operations": ops
+        }),
+    );
+    assert_eq!(escape_res["result"]["isError"], true, "{escape_res}");
+    assert!(escape_res["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("상위 디렉터리"));
+
+    let sibling_out = dir.join("pinned-sibling.docx");
+    let sibling_dry = call_tool(
+        &mut pinned_server,
+        16,
+        "suggest_redlines",
+        json!({
+            "output_path": sibling_out.to_str().unwrap(),
+            "operations": ops
+        }),
+    );
+    assert_eq!(sibling_dry["result"]["isError"], false, "{sibling_dry}");
+
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&outside_dir);
+}
+
+#[test]
+fn security_hardening_redline_template_dos_table_diffs_overlap_control_and_budget() {
+    // 1. Self-referential / cyclic / exponential / secondary-injection template values terminate in 1 pass
+    let mut dos_doc = RichDocument::default();
+    let mut click_run = RichRun::plain("초기값");
+    click_run.field_code = Some("CLICK_HERE fieldA".to_string());
+    dos_doc
+        .blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![
+                RichRun::plain("self={{a}} cyc={{b}} exp={{c}} ch="),
+                click_run,
+            ],
+            ..Default::default()
+        })));
+    let mut tbl = RichTable {
+        rows: vec![vec![
+            "plain {{a}}".to_string(),
+            "rich {{secret}}".to_string(),
+        ]],
+        ..Default::default()
+    };
+    tbl.cell_paragraphs.push(TableCellParagraphs {
+        row: 0,
+        col: 1,
+        paragraphs: vec![RichCellParagraph {
+            runs: vec![
+                RichRun::plain("rich "),
+                RichRun {
+                    text: "{{".to_string(),
+                    bold: true,
+                    ..Default::default()
+                },
+                RichRun {
+                    text: "secret}}".to_string(),
+                    bold: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+    });
+    dos_doc.blocks.push(RichBlock::Table(tbl));
+
+    let fields = vec![
+        ("a".to_string(), "{{a}}".to_string()),
+        ("b".to_string(), "{{a}}".to_string()),
+        ("c".to_string(), "{{c}}{{c}}".to_string()),
+        ("fieldA".to_string(), "{{secret}}".to_string()),
+        ("secret".to_string(), "TOP_SECRET".to_string()),
+    ];
+    let diffs = apply_template_fields_to_rich_document(&mut dos_doc, &fields).unwrap();
+
+    let RichBlock::Paragraph(p0) = &dos_doc.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    // Every replacement happened at most once; CLICK_HERE "{{secret}}" was NOT re-scanned!
+    assert_eq!(
+        p0.plain_text(),
+        "self={{a}} cyc={{a}} exp={{c}}{{c}} ch={{secret}}"
+    );
+    // Table cell_paragraphs diff MUST be recorded (never discarded into sink!) and synced to table.rows
+    let RichBlock::Table(t1) = &dos_doc.blocks[1] else {
+        panic!("expected table");
+    };
+    assert_eq!(t1.rows[0][0], "plain {{a}}");
+    assert_eq!(t1.rows[0][1], "rich TOP_SECRET");
+    assert!(
+        diffs.iter().any(|d| d.location == "table[1].cell[0,1]"
+            && d.field_key == "secret"
+            && d.after == "TOP_SECRET"),
+        "table.cell_paragraphs replacement must be recorded in diffs: {diffs:?}"
+    );
+
+    // 2. Duplicate trimmed keys rejected Fail-Closed
+    let dup_err = apply_template_fields_to_rich_document(
+        &mut dos_doc,
+        &[
+            ("k".to_string(), "1".to_string()),
+            (" k ".to_string(), "2".to_string()),
+        ],
+    );
+    assert!(
+        dup_err.is_err(),
+        "duplicate trimmed template keys must fail closed"
+    );
+
+    // 3. Overlapping ambiguous span ("aa" in "aaa") rejected in both operations.rs and redline.rs
+    let overlap_req_json = json!({
+        "action": "copilot_run",
+        "mode": "edit",
+        "module": "DOC",
+        "prompt": "검토",
+        "provider": {
+            "kind": "openai",
+            "baseUrl": "https://93.184.216.34/v1",
+            "model": "gpt-4o"
+        },
+        "context": {
+            "doc": {
+                "paragraphs": ["aaa"]
+            }
+        }
+    });
+    let overlap_req_val = StrictJsonValue::parse(&overlap_req_json.to_string()).unwrap();
+    let overlap_req = parse_run_request(overlap_req_val.as_object().unwrap()).unwrap();
+    let overlap_ops = StrictJsonValue::parse(
+        &json!([
+            {
+                "kind": "doc.suggest_redline",
+                "paragraphIndex": 0,
+                "targetSpan": "aa",
+                "replacement": "bb"
+            },
+            {
+                "kind": "doc.suggest_redline",
+                "paragraphIndex": 0,
+                "targetSpan": "aaa",
+                "replacement": "bad\u{000B}ctrl"
+            }
+        ])
+        .to_string(),
+    )
+    .unwrap();
+    let validated = validate_operations(&overlap_req, overlap_ops.as_array().unwrap());
+    assert!(
+        validated.operations.is_empty(),
+        "overlapping span and XML control chars in replacement must be rejected: {:?}",
+        validated.operations
+    );
+
+    let mut overlap_doc = RichDocument::default();
+    overlap_doc
+        .blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("aaa")],
+            ..Default::default()
+        })));
+    assert!(apply_doc_redline_to_rich_document(
+        &mut overlap_doc,
+        &CopilotOperation::DocSuggestRedline {
+            paragraph_index: 0,
+            target_span: "aa".to_string(),
+            replacement: "bb".to_string(),
+            rationale_comment: None,
+            author: None,
+        },
+    )
+    .is_err());
+    assert!(apply_doc_redline_to_rich_document(
+        &mut overlap_doc,
+        &CopilotOperation::DocSuggestRedline {
+            paragraph_index: 0,
+            target_span: "aaa".to_string(),
+            replacement: "bad\u{000B}ctrl".to_string(),
+            rationale_comment: None,
+            author: None,
+        },
+    )
+    .is_err());
+
+    // 4. MAX_REVISIONS_PER_DOCUMENT enforced including multi-run expansion BEFORE mutating
+    let mut cap_doc = RichDocument::default();
+    let mut existing_runs = Vec::with_capacity(MAX_REVISIONS_PER_DOCUMENT);
+    for i in 0..(MAX_REVISIONS_PER_DOCUMENT - 1) {
+        let mut r = RichRun::plain("x");
+        r.revision = Some(RichRevision {
+            id: (i as u32) + 1,
+            kind: RichRevisionKind::Insert,
+            author: "A".to_string(),
+            date: "2026-01-01T00:00:00Z".to_string(),
+        });
+        existing_runs.push(r);
+    }
+    cap_doc
+        .blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: existing_runs,
+            ..Default::default()
+        })));
+    cap_doc
+        .blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("foo"), RichRun::plain("bar")],
+            ..Default::default()
+        })));
+    let cap_before = cap_doc.clone();
+    // Replacing "foobar" across 2 runs creates 2 del runs + 1 ins run = 3 revisions -> exceeds MAX_REVISIONS_PER_DOCUMENT
+    let cap_err = apply_doc_redline_to_rich_document(
+        &mut cap_doc,
+        &CopilotOperation::DocSuggestRedline {
+            paragraph_index: 1,
+            target_span: "foobar".to_string(),
+            replacement: "baz".to_string(),
+            rationale_comment: None,
+            author: None,
+        },
+    );
+    assert!(
+        cap_err.is_err(),
+        "multi-run revision expansion exceeding MAX_REVISIONS_PER_DOCUMENT must fail closed"
+    );
+    assert_eq!(
+        cap_doc, cap_before,
+        "rejected redline must not partially mutate doc"
+    );
 }

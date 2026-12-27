@@ -148,4 +148,59 @@ test("workspace copilot defaults to instantApply=true (skips cursor animation ev
   await flushAsyncTurns(8);
   assert.equal(layerOf(redlineH.document), null, "accepting redline under instantApply=true must skip fake cursor");
   assert.ok(redlineH.editor.textContent.includes("수정"), "accepted redline replacement must appear in editor");
+
+  // 4. doc.add_comment wires into the real editor comment DOM (<span class="eo-comment-range"> + <section data-eo-comments><article>)
+  //    and rejects ambiguous/missing spans Fail-Closed (never silent no-op).
+  const commentH = await open({
+    module: "DOC",
+    motion: true,
+    instantApply: true,
+    run: () => answer([{
+      kind: "doc.add_comment",
+      paragraphIndex: 0,
+      targetSpan: "위약금",
+      text: "법무 검토가 필요한 조항입니다.",
+      author: "법무팀",
+    }]),
+  });
+  commentH.editor.children[0].textContent = "제5조 위약금 배상 조항";
+  await commentH.send("메모 달아 줘");
+  await acceptProposal(commentH.document, commentH.userClick);
+  await flushAsyncTurns(8);
+  const anchorSpan = commentH.editor.querySelector("span.eo-comment-range[data-eo-comment-id]");
+  const commentArticle = commentH.editor.querySelector("section[data-eo-comments] article[data-eo-comment-id]");
+  assert.ok(anchorSpan, "doc.add_comment must wrap targetSpan in span.eo-comment-range");
+  assert.equal(anchorSpan.textContent, "위약금");
+  assert.ok(commentArticle, "doc.add_comment must persist article inside section[data-eo-comments]");
+  assert.equal(commentArticle.dataset.eoCommentId, anchorSpan.dataset.eoCommentId);
+  assert.equal(commentArticle.dataset.eoAuthor, "법무팀");
+  assert.equal(commentArticle.textContent, "법무 검토가 필요한 조항입니다.");
+
+  // Overlapping ambiguous span ("aa" in "aaa") must fail closed (never silently add comment or return true)
+  const ambigCommentH = await open({
+    module: "DOC",
+    motion: true,
+    instantApply: true,
+    run: () => answer([{
+      kind: "doc.add_comment",
+      paragraphIndex: 0,
+      targetSpan: "aa",
+      text: "모호 테스트",
+      author: "검토자",
+    }]),
+  });
+  ambigCommentH.editor.children[0].textContent = "aaa";
+  await ambigCommentH.send("모호 메모 달아 줘");
+  await acceptProposal(ambigCommentH.document, ambigCommentH.userClick);
+  await flushAsyncTurns(8);
+  assert.equal(
+    ambigCommentH.editor.querySelector("span.eo-comment-range[data-eo-comment-id]"),
+    null,
+    "overlapping ambiguous span must fail closed without creating comment range",
+  );
+  assert.equal(
+    ambigCommentH.editor.querySelector("section[data-eo-comments] article[data-eo-comment-id]"),
+    null,
+    "overlapping ambiguous span must fail closed without creating comment article",
+  );
 });

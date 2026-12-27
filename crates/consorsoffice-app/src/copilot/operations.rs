@@ -1060,16 +1060,26 @@ fn estimate_json_value_bytes(val: &StrictJsonValue, limit: usize) -> usize {
     total
 }
 
+fn has_disallowed_xml_control(s: &str) -> bool {
+    s.chars().any(|c| {
+        (c.is_control() && !matches!(c, '\n' | '\r' | '\t')) || matches!(c, '\u{FFFE}' | '\u{FFFF}')
+    })
+}
+
+fn has_single_non_overlapping_or_overlapping_match(haystack: &str, needle: &str) -> bool {
+    let Some(first) = haystack.find(needle) else {
+        return false;
+    };
+    let step = haystack[first..].chars().next().map_or(1, char::len_utf8);
+    !haystack[first + step..].contains(needle)
+}
+
 fn has_unique_span_match(para_text: &str, needle: &str) -> bool {
     let plain = strip_simple_inline_tags(para_text);
-    let plain_hits = plain.match_indices(needle).take(2).count();
-    if plain_hits > 1 {
-        return false;
+    if plain.contains(needle) {
+        return has_single_non_overlapping_or_overlapping_match(&plain, needle);
     }
-    if plain_hits == 0 {
-        return para_text.match_indices(needle).take(2).count() == 1;
-    }
-    true
+    has_single_non_overlapping_or_overlapping_match(para_text, needle)
 }
 
 fn parse_opt_comment_text(
@@ -1084,11 +1094,7 @@ fn parse_opt_comment_text(
             if trimmed.is_empty() {
                 return Some(None);
             }
-            if trimmed.len() > max_bytes
-                || trimmed
-                    .chars()
-                    .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-            {
+            if trimmed.len() > max_bytes || has_disallowed_xml_control(trimmed) {
                 return None;
             }
             Some(Some(trimmed.to_string()))
@@ -1105,7 +1111,10 @@ fn parse_opt_author(obj: &[(String, StrictJsonValue)]) -> Option<Option<String>>
             if trimmed.is_empty() {
                 return Some(None);
             }
-            if trimmed.len() > 256 || trimmed.chars().any(char::is_control) {
+            if trimmed.len() > 256
+                || trimmed.chars().any(char::is_control)
+                || has_disallowed_xml_control(trimmed)
+            {
                 return None;
             }
             Some(Some(trimmed.to_string()))
@@ -1128,6 +1137,7 @@ fn validate_doc_suggest_redline_op(
     if target_span.trim().is_empty()
         || target_span.len() > 8_192
         || replacement.len() > MAX_PROMPT_CONTEXT_BYTES
+        || has_disallowed_xml_control(replacement)
     {
         return None;
     }
@@ -1162,9 +1172,7 @@ fn validate_doc_add_comment_op(
         || target_span.len() > 8_192
         || text.is_empty()
         || text.len() > 8_192
-        || text
-            .chars()
-            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        || has_disallowed_xml_control(text)
     {
         return None;
     }

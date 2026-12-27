@@ -176,7 +176,7 @@ fn suggest_redlines_schema() -> Value {
             "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
             "output_path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
             "dry_run": { "type": "boolean" },
-            "approval_token": { "type": "string", "minLength": 16, "maxLength": 128 },
+            "approval_token": { "type": "string", "minLength": 16, "maxLength": 160 },
             "operations": {
                 "type": "array",
                 "minItems": 1,
@@ -207,9 +207,11 @@ fn fill_template_fields_schema() -> Value {
             "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
             "output_path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
             "dry_run": { "type": "boolean" },
-            "approval_token": { "type": "string", "minLength": 16, "maxLength": 128 },
+            "approval_token": { "type": "string", "minLength": 16, "maxLength": 160 },
             "fields": {
                 "type": "object",
+                "minProperties": 1,
+                "maxProperties": 256,
                 "additionalProperties": { "type": "string", "maxLength": 8192 }
             }
         },

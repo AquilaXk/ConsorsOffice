@@ -7,7 +7,7 @@
 //! `hp:trackChangeBegin/End` + `hp:fieldBegin type="MEMO"`) writers emit valid, deterministic XML
 //! without the LLM ever touching raw XML.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use consorsoffice_formats::{
@@ -81,7 +81,14 @@ fn is_active_text_run(run: &RichRun) -> bool {
     run.note_ref.is_none() && !is_deleted_run(run)
 }
 
-fn next_revision_id(doc: &RichDocument) -> Result<u32, ConsorsOfficeError> {
+#[inline]
+fn has_disallowed_xml_control(s: &str) -> bool {
+    s.chars().any(|c| {
+        (c.is_control() && !matches!(c, '\n' | '\r' | '\t')) || matches!(c, '\u{FFFE}' | '\u{FFFF}')
+    })
+}
+
+fn revision_stats(doc: &RichDocument) -> (u32, usize) {
     let mut max_id = 0u32;
     let mut count = 0usize;
     for block in &doc.blocks {
@@ -95,14 +102,20 @@ fn next_revision_id(doc: &RichDocument) -> Result<u32, ConsorsOfficeError> {
             }
         }
     }
+    (max_id, count)
+}
+
+fn next_revision_id(doc: &RichDocument) -> Result<(u32, usize), ConsorsOfficeError> {
+    let (max_id, count) = revision_stats(doc);
     if count >= MAX_REVISIONS_PER_DOCUMENT {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "문서 변경 추적 개수가 허용 상한({MAX_REVISIONS_PER_DOCUMENT})에 도달했습니다."
         )));
     }
-    max_id.checked_add(1).ok_or_else(|| {
+    let next_id = max_id.checked_add(1).ok_or_else(|| {
         ConsorsOfficeError::ResourceBudgetExceeded("변경 추적 ID 범위를 초과했습니다.".to_string())
-    })
+    })?;
+    Ok((next_id, count))
 }
 
 fn next_comment_id(doc: &RichDocument) -> Result<u32, ConsorsOfficeError> {
@@ -136,17 +149,25 @@ struct ActiveRunSpan {
     end: usize,
 }
 
-fn collect_active_text(para: &RichParagraph) -> (String, Vec<ActiveRunSpan>) {
-    let total_len: usize = para
-        .runs
+fn collect_active_text_from_runs(
+    runs: &[RichRun],
+    excluded_runs: Option<&[bool]>,
+) -> (String, Vec<ActiveRunSpan>) {
+    let total_len: usize = runs
         .iter()
-        .filter(|r| is_active_text_run(r))
-        .map(|r| r.text.len())
+        .enumerate()
+        .filter(|(idx, r)| {
+            is_active_text_run(r)
+                && !excluded_runs.is_some_and(|ex| ex.get(*idx).copied().unwrap_or(false))
+        })
+        .map(|(_, r)| r.text.len())
         .sum();
     let mut active = String::with_capacity(total_len);
-    let mut spans = Vec::with_capacity(para.runs.len());
-    for (run_index, run) in para.runs.iter().enumerate() {
-        if !is_active_text_run(run) {
+    let mut spans = Vec::with_capacity(runs.len());
+    for (run_index, run) in runs.iter().enumerate() {
+        if !is_active_text_run(run)
+            || excluded_runs.is_some_and(|ex| ex.get(run_index).copied().unwrap_or(false))
+        {
             continue;
         }
         let start = active.len();
@@ -161,6 +182,10 @@ fn collect_active_text(para: &RichParagraph) -> (String, Vec<ActiveRunSpan>) {
     (active, spans)
 }
 
+fn collect_active_text(para: &RichParagraph) -> (String, Vec<ActiveRunSpan>) {
+    collect_active_text_from_runs(&para.runs, None)
+}
+
 fn find_unique_span(
     active: &str,
     target_span: &str,
@@ -171,13 +196,16 @@ fn find_unique_span(
             "문단 {paragraph_index}: target_span은 비어 있을 수 없습니다."
         )));
     }
-    let mut matches = active.match_indices(target_span);
-    let Some((first_start, _)) = matches.next() else {
+    let Some(first_start) = active.find(target_span) else {
         return Err(ConsorsOfficeError::InvalidArgument(format!(
             "문단 {paragraph_index}: 대상 문구(target_span)가 문단에서 일치하지 않습니다."
         )));
     };
-    if matches.next().is_some() {
+    let step = active[first_start..]
+        .chars()
+        .next()
+        .map_or(1, char::len_utf8);
+    if active[first_start + step..].contains(target_span) {
         return Err(ConsorsOfficeError::InvalidArgument(format!(
             "문단 {paragraph_index}: 대상 문구(target_span)가 문단에서 여러 번 일치해 모호합니다."
         )));
@@ -189,7 +217,10 @@ fn sanitize_author(raw: Option<&str>) -> Result<String, ConsorsOfficeError> {
     let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(DEFAULT_REDLINE_AUTHOR.to_string());
     };
-    if s.len() > MAX_AUTHOR_BYTES || s.chars().any(char::is_control) {
+    if s.len() > MAX_AUTHOR_BYTES
+        || s.chars().any(char::is_control)
+        || has_disallowed_xml_control(s)
+    {
         return Err(ConsorsOfficeError::InvalidArgument(
             "작성자(author) 값이 허용 길이를 초과했거나 제어 문자를 포함했습니다.".to_string(),
         ));
@@ -204,11 +235,7 @@ fn sanitize_comment_text(raw: &str) -> Result<String, ConsorsOfficeError> {
             "메모/댓글 본문은 비어 있을 수 없습니다.".to_string(),
         ));
     }
-    if trimmed.len() > MAX_NOTE_TEXT_BYTES
-        || trimmed
-            .chars()
-            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-    {
+    if trimmed.len() > MAX_NOTE_TEXT_BYTES || has_disallowed_xml_control(trimmed) {
         return Err(ConsorsOfficeError::InvalidArgument(
             "메모/댓글 본문이 허용 길이를 초과했거나 잘못된 제어 문자를 포함했습니다.".to_string(),
         ));
@@ -290,13 +317,18 @@ fn apply_suggest_redline(
     rationale_comment: Option<&str>,
     author: Option<&str>,
 ) -> Result<RedlineApplySummary, ConsorsOfficeError> {
+    if has_disallowed_xml_control(replacement) {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "치환 문구(replacement)에 허용되지 않은 XML 제어 문자가 포함되어 있습니다.".to_string(),
+        ));
+    }
     let author_clean = sanitize_author(author)?;
     let comment_clean = match rationale_comment.map(str::trim).filter(|s| !s.is_empty()) {
         Some(raw) => Some(sanitize_comment_text(raw)?),
         None => None,
     };
 
-    let del_rev_id = next_revision_id(doc)?;
+    let (del_rev_id, existing_doc_revs) = next_revision_id(doc)?;
     let ins_rev_id = if replacement.is_empty() {
         None
     } else {
@@ -398,6 +430,17 @@ fn apply_suggest_redline(
             suffix.bookmark_start = None;
             new_runs.push(suffix);
         }
+    }
+
+    let old_para_revs = para.runs.iter().filter(|r| r.revision.is_some()).count();
+    let new_para_revs = new_runs.iter().filter(|r| r.revision.is_some()).count();
+    let total_revs_after = existing_doc_revs
+        .saturating_sub(old_para_revs)
+        .saturating_add(new_para_revs);
+    if total_revs_after > MAX_REVISIONS_PER_DOCUMENT {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "문서 변경 추적 개수가 허용 상한({MAX_REVISIONS_PER_DOCUMENT})을 초과합니다."
+        )));
     }
 
     para.runs = new_runs;
@@ -517,14 +560,44 @@ fn extract_click_here_key(field_code: &str) -> Option<&str> {
     (!dir.is_empty()).then_some(dir)
 }
 
-fn replace_mustache_in_paragraph(
-    para: &mut RichParagraph,
+fn find_next_mustache_match(
+    text: &str,
+    start_pos: usize,
+    field_map: &HashMap<&str, &str>,
+) -> Option<(usize, usize, String)> {
+    let mut pos = start_pos;
+    while pos < text.len() {
+        let Some(open_rel) = text[pos..].find("{{") else {
+            break;
+        };
+        let open_start = pos + open_rel;
+        let inner_start = open_start + 2;
+        let close_rel = text[inner_start..].find("}}")?;
+        let close_start = inner_start + close_rel;
+        let inner = &text[inner_start..close_start];
+        if let Some(nested) = inner.find("{{") {
+            pos = inner_start + nested;
+            continue;
+        }
+        let key = inner.trim();
+        if !key.is_empty() && !key.contains(['\n', '\r']) && field_map.contains_key(key) {
+            return Some((open_start, close_start + 2, key.to_string()));
+        }
+        pos = close_start + 2;
+    }
+    None
+}
+
+fn replace_mustache_in_runs(
+    runs: &mut Vec<RichRun>,
     field_map: &HashMap<&str, &str>,
     location: &str,
     diffs: &mut Vec<TemplateFillDiff>,
 ) {
     // Pass 1: HWPX CLICK_HERE click-here fields (preserves run formatting and field_code).
-    for run in &mut para.runs {
+    // Runs filled in Pass 1 are marked excluded so Pass 2 never re-scans their inserted text.
+    let mut click_here_filled = vec![false; runs.len()];
+    for (idx, run) in runs.iter_mut().enumerate() {
         if !is_active_text_run(run) {
             continue;
         }
@@ -544,6 +617,7 @@ fn replace_mustache_in_paragraph(
             if let Some(&val) = field_map.get(key) {
                 let before = run.text.clone();
                 run.text = val.to_string();
+                click_here_filled[idx] = true;
                 diffs.push(TemplateFillDiff {
                     location: location.to_string(),
                     field_key: key.to_string(),
@@ -555,85 +629,89 @@ fn replace_mustache_in_paragraph(
         }
     }
 
-    // Pass 2: {{key}} mustache placeholders across single or split adjacent runs.
-    loop {
-        let (active, spans) = collect_active_text(para);
-        let Some((open_start, close_end, key)) = find_first_mustache_match(&active, field_map)
-        else {
-            break;
-        };
+    // Pass 2: Single forward pass for {{key}} mustache placeholders across single or split runs.
+    // Cursor advances strictly past each matched placeholder in the original active text, so
+    // replacement values are NEVER re-scanned (prevents infinite loops, OOM, and secondary injection).
+    let (active, spans) = collect_active_text_from_runs(runs, Some(&click_here_filled));
+    let mut matches: Vec<(usize, usize, String)> = Vec::new();
+    let mut cursor = 0usize;
+    while let Some((open_start, close_end, key)) =
+        find_next_mustache_match(&active, cursor, field_map)
+    {
+        matches.push((open_start, close_end, key));
+        cursor = close_end;
+    }
+    if matches.is_empty() {
+        return;
+    }
+
+    let mut span_by_run: HashMap<usize, (usize, usize)> = HashMap::with_capacity(spans.len());
+    for span in &spans {
+        span_by_run.insert(span.run_index, (span.start, span.end));
+    }
+
+    for (open_start, close_end, key) in &matches {
         let replacement = field_map[key.as_str()];
-        let before = active[open_start..close_end].to_string();
-
-        let mut span_by_run: HashMap<usize, (usize, usize)> = HashMap::with_capacity(spans.len());
-        for span in &spans {
-            span_by_run.insert(span.run_index, (span.start, span.end));
-        }
-
-        let mut new_runs: Vec<RichRun> = Vec::with_capacity(para.runs.len() + 1);
-        let mut emitted = false;
-        for (run_idx, run) in para.runs.iter().enumerate() {
-            let Some(&(r_start, r_end)) = span_by_run.get(&run_idx) else {
-                new_runs.push(run.clone());
-                continue;
-            };
-            if r_end <= open_start || r_start >= close_end {
-                new_runs.push(run.clone());
-                continue;
-            }
-            let local_start = open_start.saturating_sub(r_start);
-            let local_end = (close_end - r_start).min(run.text.len());
-            if local_start > 0 {
-                let mut prefix = run.clone();
-                prefix.text = run.text[..local_start].to_string();
-                prefix.bookmark_end = None;
-                new_runs.push(prefix);
-            }
-            if !emitted {
-                emitted = true;
-                let replaced = clone_run_slice(run, replacement.to_string());
-                new_runs.push(replaced);
-            }
-            if local_end < run.text.len() {
-                let mut suffix = run.clone();
-                suffix.text = run.text[local_end..].to_string();
-                suffix.bookmark_start = None;
-                new_runs.push(suffix);
-            }
-        }
-        para.runs = new_runs;
         diffs.push(TemplateFillDiff {
             location: location.to_string(),
-            field_key: key,
+            field_key: key.clone(),
             match_kind: "placeholder",
-            before,
+            before: active[*open_start..*close_end].to_string(),
             after: replacement.to_string(),
         });
     }
-}
 
-fn find_first_mustache_match(
-    text: &str,
-    field_map: &HashMap<&str, &str>,
-) -> Option<(usize, usize, String)> {
-    let mut pos = 0usize;
-    while let Some(open_rel) = text[pos..].find("{{") {
-        let open_start = pos + open_rel;
-        let inner_start = open_start + 2;
-        let close_rel = text[inner_start..].find("}}")?;
-        let close_start = inner_start + close_rel;
-        let inner = &text[inner_start..close_start];
-        if let Some(nested) = inner.find("{{") {
-            pos = inner_start + nested;
+    let mut new_runs: Vec<RichRun> = Vec::with_capacity(runs.len() + matches.len());
+    let mut match_idx = 0usize;
+    let mut emitted_match = vec![false; matches.len()];
+
+    for (run_idx, run) in runs.iter().enumerate() {
+        let Some(&(r_start, r_end)) = span_by_run.get(&run_idx) else {
+            new_runs.push(run.clone());
+            continue;
+        };
+        while match_idx < matches.len() && matches[match_idx].1 <= r_start {
+            match_idx += 1;
+        }
+        if match_idx >= matches.len() || matches[match_idx].0 >= r_end {
+            new_runs.push(run.clone());
             continue;
         }
-        let key = inner.trim();
-        if !key.is_empty() && !key.contains(['\n', '\r']) && field_map.contains_key(key) {
-            return Some((open_start, close_start + 2, key.to_string()));
+
+        let mut local_cursor = 0usize;
+        let mut scan_idx = match_idx;
+        while scan_idx < matches.len() && matches[scan_idx].0 < r_end {
+            let (m_start, m_end, ref key) = matches[scan_idx];
+            let local_start = m_start.saturating_sub(r_start);
+            let local_end = (m_end - r_start).min(run.text.len());
+
+            if local_start > local_cursor {
+                let mut prefix =
+                    clone_run_slice(run, run.text[local_cursor..local_start].to_string());
+                if local_cursor == 0 {
+                    prefix.bookmark_start = run.bookmark_start.clone();
+                }
+                new_runs.push(prefix);
+            }
+            if !emitted_match[scan_idx] {
+                emitted_match[scan_idx] = true;
+                let replacement = field_map[key.as_str()];
+                new_runs.push(clone_run_slice(run, replacement.to_string()));
+            }
+            local_cursor = local_end;
+            if m_end > r_end {
+                break;
+            }
+            scan_idx += 1;
         }
-        pos = close_start + 2;
+        if local_cursor < run.text.len() {
+            let mut suffix = clone_run_slice(run, run.text[local_cursor..].to_string());
+            suffix.bookmark_end = run.bookmark_end.clone();
+            new_runs.push(suffix);
+        }
     }
-    None
+
+    *runs = new_runs;
 }
 
 fn replace_mustache_in_plain_string(
@@ -642,20 +720,41 @@ fn replace_mustache_in_plain_string(
     location: &str,
     diffs: &mut Vec<TemplateFillDiff>,
 ) -> String {
-    let mut cur = raw.to_string();
-    while let Some((open_start, close_end, key)) = find_first_mustache_match(&cur, field_map) {
+    let mut out = String::with_capacity(raw.len());
+    let mut pos = 0usize;
+    while let Some((open_start, close_end, key)) = find_next_mustache_match(raw, pos, field_map) {
         let val = field_map[key.as_str()];
-        let before = cur[open_start..close_end].to_string();
-        cur.replace_range(open_start..close_end, val);
+        out.push_str(&raw[pos..open_start]);
+        out.push_str(val);
         diffs.push(TemplateFillDiff {
             location: location.to_string(),
             field_key: key,
             match_kind: "placeholder",
-            before,
+            before: raw[open_start..close_end].to_string(),
             after: val.to_string(),
         });
+        pos = close_end;
     }
-    cur
+    if pos == 0 {
+        return raw.to_string();
+    }
+    out.push_str(&raw[pos..]);
+    out
+}
+
+fn plain_text_of_cell_paragraphs(paras: &[consorsoffice_formats::RichCellParagraph]) -> String {
+    let mut out = String::new();
+    for (p_idx, p) in paras.iter().enumerate() {
+        if p_idx > 0 {
+            out.push('\n');
+        }
+        for run in &p.runs {
+            if is_active_text_run(run) {
+                out.push_str(&run.text);
+            }
+        }
+    }
+    out
 }
 
 /// Deterministically fills `{{key}}` placeholders and HWPX `CLICK_HERE` fields across paragraphs
@@ -677,7 +776,16 @@ pub fn apply_template_fields_to_rich_document(
                 "템플릿 필드 이름은 비어 있을 수 없습니다.".to_string(),
             ));
         }
-        field_map.insert(key, v.as_str());
+        if has_disallowed_xml_control(v) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "템플릿 필드 '{key}'의 값에 허용되지 않은 XML 제어 문자가 포함되어 있습니다."
+            )));
+        }
+        if field_map.insert(key, v.as_str()).is_some() {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "중복된 템플릿 필드 키('{key}')가 지정되었습니다."
+            )));
+        }
     }
 
     let mut diffs = Vec::new();
@@ -685,47 +793,37 @@ pub fn apply_template_fields_to_rich_document(
         match block {
             RichBlock::Paragraph(para) => {
                 let loc = format!("paragraph[{block_idx}]");
-                replace_mustache_in_paragraph(para, &field_map, &loc, &mut diffs);
+                replace_mustache_in_runs(&mut para.runs, &field_map, &loc, &mut diffs);
             }
             RichBlock::Table(table) => {
+                let mut rich_cells: HashSet<(usize, usize)> =
+                    HashSet::with_capacity(table.cell_paragraphs.len());
+                for cp in &mut table.cell_paragraphs {
+                    if cp.paragraphs.is_empty() {
+                        continue;
+                    }
+                    let r_idx = cp.row as usize;
+                    let c_idx = cp.col as usize;
+                    rich_cells.insert((r_idx, c_idx));
+                    let loc = format!("table[{block_idx}].cell[{r_idx},{c_idx}]");
+                    for para in &mut cp.paragraphs {
+                        replace_mustache_in_runs(&mut para.runs, &field_map, &loc, &mut diffs);
+                    }
+                    if let Some(cell_str) =
+                        table.rows.get_mut(r_idx).and_then(|row| row.get_mut(c_idx))
+                    {
+                        *cell_str = plain_text_of_cell_paragraphs(&cp.paragraphs);
+                    }
+                }
                 for (r_idx, row) in table.rows.iter_mut().enumerate() {
                     for (c_idx, cell) in row.iter_mut().enumerate() {
+                        if rich_cells.contains(&(r_idx, c_idx)) {
+                            continue;
+                        }
                         let loc = format!("table[{block_idx}].cell[{r_idx},{c_idx}]");
                         let replaced =
                             replace_mustache_in_plain_string(cell, &field_map, &loc, &mut diffs);
                         *cell = replaced;
-                    }
-                }
-                for cp in &mut table.cell_paragraphs {
-                    let loc = format!("table[{block_idx}].cell[{},{}]", cp.row, cp.col);
-                    for para in &mut cp.paragraphs {
-                        for run in &mut para.runs {
-                            if !is_active_text_run(run) {
-                                continue;
-                            }
-                            if let Some(key) = run
-                                .field_code
-                                .as_deref()
-                                .and_then(extract_click_here_key)
-                                .filter(|k| field_map.contains_key(*k))
-                            {
-                                let val = field_map[key];
-                                let before = run.text.clone();
-                                run.text = val.to_string();
-                                diffs.push(TemplateFillDiff {
-                                    location: loc.clone(),
-                                    field_key: key.to_string(),
-                                    match_kind: "click_here",
-                                    before,
-                                    after: val.to_string(),
-                                });
-                            } else {
-                                let mut sink = Vec::new();
-                                run.text = replace_mustache_in_plain_string(
-                                    &run.text, &field_map, &loc, &mut sink,
-                                );
-                            }
-                        }
                     }
                 }
             }

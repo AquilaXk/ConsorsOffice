@@ -579,6 +579,13 @@
         if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
           throw new Error("메모 대상 문단 번호가 범위를 벗어났습니다.");
         }
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const commentText = String(op?.text ?? "");
+        const author = op?.author != null ? String(op.author) : undefined;
+        if (!docHtml?.addCommentOnSpan) {
+          throw new Error("문서 메모 편집기를 사용할 수 없어 doc.add_comment를 적용할 수 없습니다.");
+        }
+        docHtml.addCommentOnSpan(document, editor, existing[idx], targetSpan, commentText, author);
         locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
         return true;
       }

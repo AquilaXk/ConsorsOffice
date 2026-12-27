@@ -30,9 +30,12 @@ bench = ["consorsoffice-formats/bench", "consorsoffice-sheet/bench"]
 consorsoffice-formats = { path = "../consorsoffice-formats" }
 consorsoffice-sheet = { path = "../consorsoffice-sheet" }
 consorsoffice-layout = { path = "../consorsoffice-layout" }
+getrandom = { workspace = true }
+hmac = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+subtle = { workspace = true }
 
 [build-dependencies]
 sha2 = { workspace = true }

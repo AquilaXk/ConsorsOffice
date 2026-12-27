@@ -90,11 +90,44 @@ fn a_text_gradient_survives_save_and_open_and_bad_values_are_refused() {
         blocks.contains("\"textGradient\":\"1E5EFF,0EA5E9,90\""),
         "{blocks}"
     );
+    // PD-1087: extended multi-stop, radial, rectangular, path and alpha gradients roundtrip cleanly.
+    for (input, expected) in [
+        (
+            "linear;135;0:ff0000,50:00ff00:60,100:0000ff",
+            "linear;135;0:FF0000,50:00FF00:60,100:0000FF",
+        ),
+        (
+            "radial;br;0:ffffff,100:1e5eff",
+            "radial;br;0:FFFFFF,100:1E5EFF",
+        ),
+        (
+            "rectangular;tl;10:ed7d31:90,90:4472c4",
+            "rectangular;tl;10:ED7D31:90,90:4472C4",
+        ),
+        (
+            "path;center;0:ffc000,50:ed7d31,100:70ad47:75",
+            "path;center;0:FFC000,50:ED7D31,100:70AD47:75",
+        ),
+    ] {
+        let raw = format!(",\"textGradient\":\"{input}\"");
+        let docx = save("docx", &raw).expect(input);
+        let opened = open("g-ext.docx", &docx);
+        let needle = format!("\"textGradient\":\"{expected}\"");
+        assert!(opened.contains(&needle), "expected {needle} in {opened}");
+    }
     for bad in [
         ",\"textGradient\":\"1e5eff,0ea5e9\"",
         ",\"textGradient\":\"1e5eff,0ea5e9,360\"",
         ",\"textGradient\":\"xyzxyz,0ea5e9,90\"",
         ",\"textGradient\":12",
+        ",\"textGradient\":\"linear;90;0:FF0000\"",
+        ",\"textGradient\":\"linear;360;0:FF0000,100:0000FF\"",
+        ",\"textGradient\":\"radial;north;0:FF0000,100:0000FF\"",
+        ",\"textGradient\":\"path;tl;0:FF0000,100:0000FF\"",
+        ",\"textGradient\":\"conic;center;0:FF0000,100:0000FF\"",
+        ",\"textGradient\":\"linear;90;0:FF0000,101:0000FF\"",
+        ",\"textGradient\":\"linear;90;0:FF0000:101,100:0000FF\"",
+        ",\"textGradient\":\"linear;90;0:000000,10:111111,20:222222,30:333333,40:444444,50:555555,60:666666,70:777777,80:888888,90:999999,100:AAAAAA\"",
     ] {
         assert!(save("docx", bad).is_err(), "{bad}");
     }

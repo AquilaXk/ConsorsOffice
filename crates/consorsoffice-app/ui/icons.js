@@ -611,6 +611,146 @@
         { d: "M15.8 12.2V22.5H1.8", fill: "none", stroke: "#151513", width: 1.3, join: "round" },
       ],
     },
+    // Batch 23 reference icons (PD-1087): navigation disclosure triangles, search+options combo, jump-to-top bar+triangle,
+    // 5-sector colour wheel for "다른 색…", and the 15 individual WordArt gallery illustrations matched to the reference screenshots.
+    "nav-disclosure-open": {
+      layers: [fill("M16.5 7.5V16.5H7.5Z", MUTED)],
+    },
+    "nav-disclosure-closed": {
+      layers: [{ d: "M8.5 6.5L15.5 12L8.5 17.5Z", fill: "none", stroke: MUTED, width: 1.6, join: "round" }],
+    },
+    "nav-search-options": {
+      layers: [
+        { d: circle(10.8, 9.4, 4.6), fill: "none", stroke: BLUE, width: 1.8 },
+        { d: "M7.5 12.7L3.4 16.8", fill: "none", stroke: BLUE, width: 2.1, cap: "round" },
+        fill("M16.4 10.6H21.6L19 13.8Z", MUTED),
+      ],
+    },
+    "nav-jump-top": {
+      layers: [
+        fill("M6.5 7.4H17.5V9.1H6.5Z", MUTED),
+        fill("M12 10.6L17.4 16.6H6.6Z", MUTED),
+      ],
+    },
+    "color-wheel-palette": {
+      layers: [
+        // 5 equal 72-degree sectors centered at (12, 12), r=9.2, matching the reference "다른 색…" colour wheel.
+        { d: "M12 12L12 2.8A9.2 9.2 0 0 1 20.75 9.16Z", fill: "#eab854", stroke: "#ffffff", width: 0.9, join: "round" },
+        { d: "M12 12L20.75 9.16A9.2 9.2 0 0 1 17.41 19.44Z", fill: "#5d9b82", stroke: "#ffffff", width: 0.9, join: "round" },
+        { d: "M12 12L17.41 19.44A9.2 9.2 0 0 1 6.59 19.44Z", fill: "#4472b8", stroke: "#ffffff", width: 0.9, join: "round" },
+        { d: "M12 12L6.59 19.44A9.2 9.2 0 0 1 3.25 9.16Z", fill: "#ca3e37", stroke: "#ffffff", width: 0.9, join: "round" },
+        { d: "M12 12L3.25 9.16A9.2 9.2 0 0 1 12 2.8Z", fill: "#e86d2c", stroke: "#ffffff", width: 0.9, join: "round" },
+        { d: circle(12, 12, 9.2), fill: "none", stroke: MUTED, width: 0.5, strokeOpacity: 0.35 },
+      ],
+    },
+  });
+
+  // 15 individual WordArt gallery illustrations (PD-1087), measured 1:1 against the reference 5×3 gallery screenshot.
+  const WA_A = "M10.65 3.1H13.35L19.55 20.7H16.8L15.18 15.9H8.82L7.2 20.7H4.45ZM12 6.35L9.65 13.55H14.35Z";
+  const WA_A_TOP = "M10.8 2.2H13.2L18.4 16.3H16.05L14.7 12.45H9.3L7.95 16.3H5.6ZM12 4.8L10 10.55H14Z";
+  const WA_A_REFL = "M5.6 17.1H7.95L9.3 20.95H14.7L16.05 17.1H18.4L16.6 22.2H14.1L13.2 19.6H10.8L9.9 22.2H7.4Z";
+  const waPath = (fillVal, extra = {}) => ({ d: WA_A, fill: fillVal, fillRule: "evenodd", ...extra });
+  Object.assign(COLOR_ICONS, {
+    // Row 1: Black shadow, Blue shadow, Peach/Orange outline, White/Blue outline+shadow, Gold soft bevel
+    "wordart-style-0": {
+      layers: [
+        waPath("#000000", { opacity: 0.28, transform: "translate(0.75, 1.05)" }),
+        waPath("#000000"),
+      ],
+    },
+    "wordart-style-1": {
+      layers: [
+        waPath("#2b4c7e", { opacity: 0.28, transform: "translate(0.75, 1.05)" }),
+        waPath("#5b9bd5"),
+      ],
+    },
+    "wordart-style-2": {
+      layers: [
+        waPath("#f8cbad", { stroke: "#ed7d31", width: 1.05, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-3": {
+      layers: [
+        waPath("#2b4c7e", { opacity: 0.26, transform: "translate(0.7, 1.0)" }),
+        waPath("#ffffff", { stroke: "#4472c4", width: 1.15, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-4": {
+      defs: [{ kind: "linear", id: "wa4", x1: "0%", y1: "0%", x2: "0%", y2: "100%", stops: [["0%", "#ffe699"], ["45%", "#ffc000"], ["100%", "#bf9000"]] }],
+      layers: [
+        waPath("#8f6b00", { opacity: 0.3, transform: "translate(0.7, 1.0)" }),
+        waPath("url(#wa4)", { stroke: "#bf9000", width: 0.9, join: "round", paintOrder: "stroke fill" }),
+        waPath("none", { stroke: "#fff2cc", width: 0.55, opacity: 0.85, transform: "translate(-0.25, -0.25)" }),
+      ],
+    },
+    // Row 2: Gray vertical gradient, Blue gradient + reflection, Yellow/Gold outline, White/Blue glow, Gray metallic bevel
+    "wordart-style-5": {
+      defs: [{ kind: "linear", id: "wa5", x1: "0%", y1: "0%", x2: "0%", y2: "100%", stops: [["0%", "#595959"], ["62%", "#9e9e9e"], ["100%", "#c8c8c8"]] }],
+      layers: [waPath("url(#wa5)")],
+    },
+    "wordart-style-6": {
+      defs: [
+        { kind: "linear", id: "wa6", x1: "0%", y1: "0%", x2: "0%", y2: "100%", stops: [["0%", "#2f5597"], ["100%", "#5b9bd5"]] },
+        { kind: "linear", id: "wa6r", x1: "0%", y1: "0%", x2: "0%", y2: "100%", stops: [["0%", "#5b9bd5", 0.55], ["100%", "#5b9bd5", 0.04]] },
+      ],
+      layers: [
+        { d: WA_A_REFL, fill: "url(#wa6r)", fillRule: "evenodd" },
+        { d: WA_A_TOP, fill: "url(#wa6)", fillRule: "evenodd" },
+      ],
+    },
+    "wordart-style-7": {
+      layers: [
+        waPath("#bf9000", { opacity: 0.25, transform: "translate(0.65, 0.95)" }),
+        waPath("#ffe699", { stroke: "#ffc000", width: 1.1, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-8": {
+      layers: [
+        waPath("none", { stroke: "#5b9bd5", width: 3.1, strokeOpacity: 0.26, join: "round" }),
+        waPath("none", { stroke: "#5b9bd5", width: 2.0, strokeOpacity: 0.42, join: "round" }),
+        waPath("#ffffff", { stroke: "#5b9bd5", width: 1.05, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-9": {
+      defs: [{ kind: "linear", id: "wa9", x1: "0%", y1: "0%", x2: "100%", y2: "100%", stops: [["0%", "#b8b8b8"], ["50%", "#7f7f7f"], ["100%", "#404040"]] }],
+      layers: [
+        waPath("#262626", { opacity: 0.42, transform: "translate(0.85, 0.9)" }),
+        waPath("url(#wa9)", { stroke: "#4a4a4a", width: 0.85, join: "round", paintOrder: "stroke fill" }),
+        waPath("none", { stroke: "#e5e5e5", width: 0.5, opacity: 0.75, transform: "translate(-0.25, -0.25)" }),
+      ],
+    },
+    // Row 3: Black+white outline+dark shadow, Black+white outline+blue shadow, Blue+white outline+shadow, Orange+white outline+shadow, Light silver embossed
+    "wordart-style-10": {
+      layers: [
+        waPath("#767676", { transform: "translate(1.0, 1.15)" }),
+        waPath("#000000", { stroke: "#ffffff", width: 1.6, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-11": {
+      layers: [
+        waPath("#4472c4", { stroke: "#4472c4", width: 0.9, join: "round", transform: "translate(0.9, 1.05)" }),
+        waPath("#000000", { stroke: "#ffffff", width: 1.6, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-12": {
+      layers: [
+        waPath("#8faadc", { transform: "translate(1.0, 1.15)" }),
+        waPath("#4472c4", { stroke: "#ffffff", width: 1.5, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-13": {
+      layers: [
+        waPath("none", { stroke: "#ed7d31", width: 2.6, strokeOpacity: 0.34, join: "round", transform: "translate(0.7, 0.85)" }),
+        waPath("#ffffff", { stroke: "#ed7d31", width: 1.5, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
+    "wordart-style-14": {
+      defs: [{ kind: "linear", id: "wa14", x1: "0%", y1: "0%", x2: "0%", y2: "100%", stops: [["0%", "#e2e2e2"], ["100%", "#cfcfcf"]] }],
+      layers: [
+        waPath("#9e9e9e", { opacity: 0.55, transform: "translate(0.7, 0.85)" }),
+        waPath("url(#wa14)", { stroke: "#b8b8b8", width: 0.7, join: "round", paintOrder: "stroke fill" }),
+      ],
+    },
   });
 
   // Ribbon drawings measured from the reference app's rendered icons: the multi-layer shapes below keep
@@ -973,6 +1113,7 @@
   }
 
   const ICON_TEMPLATES = new WeakMap();
+  let iconDefUid = 0;
 
   function buildIcon(document, name) {
     const colorSpec = COLOR_ICONS[name];
@@ -989,15 +1130,48 @@
       svg.setAttribute("aria-hidden", "true");
       svg.setAttribute("focusable", "false");
       svg.setAttribute("class", "eo-icon");
+      const idMap = new Map();
+      if (Array.isArray(colorSpec.defs) && colorSpec.defs.length > 0) {
+        const defs = make("defs");
+        for (const def of colorSpec.defs) {
+          iconDefUid += 1;
+          const uid = `eo-icon-${def.id}-${iconDefUid}`;
+          idMap.set(def.id, uid);
+          if (def.kind === "linear") {
+            const grad = make("linearGradient");
+            grad.setAttribute("id", uid);
+            grad.setAttribute("x1", def.x1 ?? "0%");
+            grad.setAttribute("y1", def.y1 ?? "0%");
+            grad.setAttribute("x2", def.x2 ?? "0%");
+            grad.setAttribute("y2", def.y2 ?? "100%");
+            for (const stopSpec of def.stops || []) {
+              const stop = make("stop");
+              stop.setAttribute("offset", stopSpec[0]);
+              stop.setAttribute("stop-color", stopSpec[1]);
+              if (stopSpec[2] != null) stop.setAttribute("stop-opacity", String(stopSpec[2]));
+              grad.appendChild(stop);
+            }
+            defs.appendChild(grad);
+          }
+        }
+        svg.appendChild(defs);
+      }
+      const resolveRef = (val) => {
+        if (typeof val !== "string" || !val.startsWith("url(#") || !val.endsWith(")")) return val;
+        const mapped = idMap.get(val.slice(5, -1));
+        return mapped ? `url(#${mapped})` : val;
+      };
       for (const layer of colorSpec.layers) {
         const path = make("path");
         path.setAttribute("d", layer.d);
-        if (layer.fill) path.setAttribute("fill", layer.fill);
-        if (layer.stroke) path.setAttribute("stroke", layer.stroke);
+        if (layer.fill) path.setAttribute("fill", resolveRef(layer.fill));
+        if (layer.fillRule) path.setAttribute("fill-rule", layer.fillRule);
+        if (layer.stroke) path.setAttribute("stroke", resolveRef(layer.stroke));
         if (layer.width != null) path.setAttribute("stroke-width", String(layer.width));
         if (layer.cap) path.setAttribute("stroke-linecap", layer.cap);
         if (layer.join) path.setAttribute("stroke-linejoin", layer.join);
         if (layer.dash) path.setAttribute("stroke-dasharray", layer.dash);
+        if (layer.paintOrder) path.setAttribute("paint-order", layer.paintOrder);
         if (layer.strokeOpacity != null) path.setAttribute("stroke-opacity", String(layer.strokeOpacity));
         if (layer.opacity != null) path.setAttribute("opacity", String(layer.opacity));
         if (layer.transform) path.setAttribute("transform", layer.transform);
@@ -1032,12 +1206,13 @@
 
   function createIcon(document, name) {
     ensureIconData();
-    if (document && typeof document === "object") {
+    const hasDefs = Boolean(COLOR_ICONS[name]?.defs?.length);
+    if (!hasDefs && document && typeof document === "object") {
       const template = ICON_TEMPLATES.get(document)?.get(name);
       if (template && typeof template.cloneNode === "function") return template.cloneNode(true);
     }
     const built = buildIcon(document, name);
-    if (document && typeof document === "object" && typeof built.cloneNode === "function") {
+    if (!hasDefs && document && typeof document === "object" && typeof built.cloneNode === "function") {
       let cache = ICON_TEMPLATES.get(document);
       if (!cache) { cache = new Map(); ICON_TEMPLATES.set(document, cache); }
       cache.set(name, built.cloneNode(true));
@@ -1075,7 +1250,12 @@
     setIcon(document, btn, dark ? "sun" : "moon");
   }
 
-  const ICONS_API = { createIcon, setIcon, applyIcons, syncThemeToggle };
+  function hasIcon(name) {
+    ensureIconData();
+    return Boolean(Object.hasOwn(COLOR_ICONS, name) || Object.hasOwn(ICONS, name));
+  }
+
+  const ICONS_API = { createIcon, setIcon, applyIcons, syncThemeToggle, hasIcon };
   Object.defineProperty(ICONS_API, "ICONS", { enumerable: true, get() { ensureIconData(); return ICONS; } });
   host.__CONSORSOFFICE_ICONS__ = ICONS_API;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -146,11 +146,11 @@ export const docPd457Steps = [
     await page.waitForSelector("#doc-wa-gallery[open]");
     const count = await page.$$eval("#doc-wa-grid button", (n) => n.length);
     assert.ok(count >= 10, "the gallery lists the styles: " + count);
-    // The preview draws the effects of the style (an outline and a shadow here).
-    const preview = await page.$eval("#doc-wa-grid button:nth-child(8) span", (s) => [getComputedStyle(s).webkitTextStrokeWidth, getComputedStyle(s).textShadow]);
+    // The preview draws the effects of the style (blue fill, white outline and shadow at slot 13 in the 5×3 gallery).
+    const preview = await page.$eval("#doc-wa-grid button:nth-child(13) span", (s) => [getComputedStyle(s).webkitTextStrokeWidth, getComputedStyle(s).textShadow]);
     assert.notEqual(preview[0], "0px", "the outline shows in the preview");
-    await page.click("#doc-wa-grid button:nth-child(8)");
-    assert.equal(await page.getAttribute("#doc-wa-grid button:nth-child(8)", "aria-pressed"), "true");
+    await page.click("#doc-wa-grid button:nth-child(13)");
+    assert.equal(await page.getAttribute("#doc-wa-grid button:nth-child(13)", "aria-pressed"), "true");
     await page.click("#btn-doc-wa-ok");
     await page.waitForSelector(`${EDITOR} .eo-textbox`);
     await settled(page);

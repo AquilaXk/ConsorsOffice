@@ -823,31 +823,9 @@ fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, ConsorsOfficeError> {
     fx.text_fill_color = opt_hex_u32("textFillColor")?;
     fx.text_gradient = match opt_str(run, "textGradient")?.filter(|g| !g.is_empty()) {
         None => None,
-        Some(raw) => {
-            let parts: Vec<&str> = raw.split(',').collect();
-            let bad = || {
-                invalid("구조화 저장: 'textGradient'는 'RRGGBB,RRGGBB,0~359' 형식이어야 합니다.")
-            };
-            if parts.len() != 3 {
-                return Err(bad());
-            }
-            let color = |s: &str| -> Result<u32, ConsorsOfficeError> {
-                normalize_hex_color(s)
-                    .and_then(|c| u32::from_str_radix(&c, 16).ok())
-                    .ok_or_else(bad)
-            };
-            let angle = parts[2]
-                .trim()
-                .parse::<u16>()
-                .ok()
-                .filter(|a| *a <= 359)
-                .ok_or_else(bad)?;
-            Some(consorsoffice_formats::TextGradient {
-                from: color(parts[0].trim())?,
-                to: color(parts[1].trim())?,
-                angle_deg: angle,
-            })
-        }
+        Some(raw) => Some(consorsoffice_formats::TextGradient::parse_wire(raw).ok_or_else(|| {
+            invalid("구조화 저장: 'textGradient'는 'RRGGBB,RRGGBB,0~359' 또는 다중 중지점 그라데이션 형식이어야 합니다.")
+        })?),
     };
     fx.text_outline_color = opt_hex_u32("textOutlineColor")?;
     fx.text_outline_width_qpt = opt_bounded(

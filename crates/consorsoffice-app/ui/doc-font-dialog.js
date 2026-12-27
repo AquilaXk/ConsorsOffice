@@ -640,6 +640,139 @@
   let styleFxCommit = null;
 
   const ALL_FX_EXT_KEYS = ["tfill", "tgrad", "toutline", "toutlinew", "tshadow", "tglow", "treflect"];
+  const LINEAR_GRAD_DIRS = [
+    ["45", "오른쪽 아래 대각선"],
+    ["90", "아래쪽"],
+    ["135", "왼쪽 아래 대각선"],
+    ["0", "오른쪽"],
+    ["180", "왼쪽"],
+    ["315", "오른쪽 위 대각선"],
+    ["270", "위쪽"],
+    ["225", "왼쪽 위 대각선"],
+  ];
+  const FOCUS_GRAD_DIRS = [
+    ["center", "가운데에서"],
+    ["tl", "왼쪽 위 모서리에서"],
+    ["tr", "오른쪽 위 모서리에서"],
+    ["bl", "왼쪽 아래 모서리에서"],
+    ["br", "오른쪽 아래 모서리에서"],
+  ];
+  const PATH_GRAD_DIRS = [["center", "가운데에서"]];
+
+  function defaultGradSpec() {
+    return {
+      kind: "linear",
+      direction: "center",
+      angleDeg: 90,
+      stops: [
+        { pos: 0, color: "1E5EFF", alpha: 100 },
+        { pos: 100, color: "0EA5E9", alpha: 100 },
+      ],
+      selectedStop: 0,
+    };
+  }
+
+  function cloneGradSpec(parsed) {
+    const base = parsed || defaultGradSpec();
+    return {
+      kind: base.kind || "linear",
+      direction: base.direction || "center",
+      angleDeg: Number.isInteger(base.angleDeg) ? base.angleDeg : 90,
+      stops: (base.stops || defaultGradSpec().stops).map((s) => ({
+        pos: Math.max(0, Math.min(100, Math.round(Number(s.pos) || 0))),
+        color: String(s.color || "1E5EFF").replace(/^#/, "").toUpperCase(),
+        alpha: s.alpha == null ? 100 : Math.max(0, Math.min(100, Math.round(Number(s.alpha)))),
+      })),
+      selectedStop: 0,
+    };
+  }
+
+  function setColorInputAndChip(document, inputId, hex6) {
+    const clean = String(hex6 || "").replace(/^#/, "").toUpperCase();
+    if (!/^[0-9A-F]{6}$/.test(clean)) return;
+    const input = document.getElementById(inputId);
+    if (input) input.value = "#" + clean.toLowerCase();
+    const chip = document.getElementById(inputId + "-host")?.querySelector?.(".dialog-swatch-chip");
+    if (chip) chip.style.background = "#" + clean;
+  }
+
+  function syncGradDirOptions(document, kind, value) {
+    const select = document.getElementById("doc-textfx-grad-dir");
+    if (!select) return;
+    const mode = kind === "linear" ? "linear" : kind === "path" ? "path" : "focus";
+    const list = mode === "linear" ? LINEAR_GRAD_DIRS : mode === "path" ? PATH_GRAD_DIRS : FOCUS_GRAD_DIRS;
+    if (select.dataset.gradDirMode !== mode) {
+      select.dataset.gradDirMode = mode;
+      select.replaceChildren();
+      for (const [val, label] of list) {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = label;
+        select.appendChild(opt);
+      }
+    }
+    select.disabled = mode === "path";
+    const match = list.some(([val]) => val === String(value));
+    if (match) select.value = String(value);
+    else if (list.length > 0) select.value = list[0][0];
+    host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select, { rebuild: true });
+  }
+
+  function syncGradUi(document) {
+    if (!current?.fxGrad) return;
+    const byId = (id) => document.getElementById(id);
+    const spec = current.fxGrad;
+    if (!Array.isArray(spec.stops) || spec.stops.length < 2) spec.stops = defaultGradSpec().stops;
+    spec.selectedStop = Math.max(0, Math.min(spec.stops.length - 1, spec.selectedStop || 0));
+    const kindEl = byId("doc-textfx-grad-kind");
+    if (kindEl) {
+      kindEl.value = spec.kind;
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(kindEl);
+    }
+    syncGradDirOptions(document, spec.kind, spec.kind === "linear" ? String(spec.angleDeg) : spec.direction);
+    const angleEl = byId("doc-textfx-grad-angle");
+    if (angleEl) {
+      angleEl.disabled = spec.kind !== "linear";
+      angleEl.value = String(spec.angleDeg);
+    }
+    setColorInputAndChip(document, "doc-textfx-grad-from", spec.stops[0].color);
+    setColorInputAndChip(document, "doc-textfx-grad-to", spec.stops[spec.stops.length - 1].color);
+    const preview = byId("doc-textfx-grad-preview");
+    if (preview) preview.style.backgroundImage = FX.gradientCss(spec);
+    const stopsHost = byId("doc-textfx-grad-stops");
+    if (stopsHost) {
+      stopsHost.replaceChildren();
+      spec.stops.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dialog-btn";
+        btn.dataset.stopIdx = String(idx);
+        btn.setAttribute("aria-pressed", idx === spec.selectedStop ? "true" : "false");
+        btn.setAttribute("aria-label", `중지점 ${idx + 1} (${s.pos}%)`);
+        const chip = document.createElement("span");
+        chip.className = "dialog-swatch-chip";
+        chip.setAttribute("aria-hidden", "true");
+        chip.style.background = "#" + s.color;
+        btn.appendChild(chip);
+        btn.appendChild(document.createTextNode(`${s.pos}%`));
+        btn.addEventListener("click", () => {
+          spec.selectedStop = idx;
+          syncGradUi(document);
+        });
+        stopsHost.appendChild(btn);
+      });
+    }
+    const addBtn = byId("btn-doc-textfx-grad-add");
+    const remBtn = byId("btn-doc-textfx-grad-remove");
+    if (addBtn) addBtn.disabled = spec.stops.length >= (FX.MAX_GRADIENT_STOPS || 10);
+    if (remBtn) remBtn.disabled = spec.stops.length <= 2;
+    const sel = spec.stops[spec.selectedStop];
+    setColorInputAndChip(document, "doc-textfx-grad-stop-color", sel.color);
+    const posEl = byId("doc-textfx-grad-stop-pos");
+    if (posEl) posEl.value = String(sel.pos);
+    const transEl = byId("doc-textfx-grad-stop-trans");
+    if (transEl) transEl.value = String(100 - sel.alpha);
+  }
 
   function markFxTouched(keys) {
     if (!current?.fxTouched) return;
@@ -650,6 +783,7 @@
     const byId = (id) => document.getElementById(id);
     const grid = byId("doc-textfx-gallery");
     const WA = host.__CONSORSOFFICE_SLIDE_WORDART__;
+    const icons = host.__CONSORSOFFICE_ICONS__;
     if (!grid || !WA?.STYLES || grid.children.length > 0) return;
     const stage = { w: 960 * 6 };
     WA.STYLES.forEach((style, idx) => {
@@ -661,24 +795,42 @@
       btn.setAttribute("aria-label", style.name);
       const sample = document.createElement("span");
       sample.className = "slide-wa-sample";
-      sample.textContent = "가";
       sample.style.color = "#" + style.fill;
       const css = WA.cssOf(style, stage);
       if (css.stroke) sample.style.webkitTextStroke = css.stroke;
       if (css.shadow) sample.style.textShadow = css.shadow;
+      const iconName = `wordart-style-${idx}`;
+      if (icons?.hasIcon?.(iconName)) {
+        const iconSpan = document.createElement("span");
+        iconSpan.className = "eo-icon";
+        iconSpan.setAttribute("aria-hidden", "true");
+        icons.setIcon(document, iconSpan, iconName);
+        sample.appendChild(iconSpan);
+        const sr = document.createElement("span");
+        sr.className = "visually-hidden";
+        sr.textContent = "A";
+        sample.appendChild(sr);
+      } else {
+        sample.textContent = "A";
+      }
       btn.appendChild(sample);
       btn.addEventListener("click", () => {
         const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
-        set("doc-textfx-fill-on", (e) => { e.checked = true; e.indeterminate = false; });
-        set("doc-textfx-fill", (e) => (e.value = "#" + style.fill.toLowerCase()));
-        set("doc-textfx-grad-on", (e) => { e.checked = false; e.indeterminate = false; });
+        const hasGrad = Boolean(style.gradient);
+        set("doc-textfx-fill-on", (e) => { e.checked = !hasGrad; e.indeterminate = false; });
+        setColorInputAndChip(document, "doc-textfx-fill", style.fill);
+        set("doc-textfx-grad-on", (e) => { e.checked = hasGrad; e.indeterminate = false; });
+        if (hasGrad && current) {
+          current.fxGrad = cloneGradSpec(FX.parseGradient(style.gradient));
+          syncGradUi(document);
+        }
         set("doc-textfx-outline-on", (e) => { e.checked = Boolean(style.outline); e.indeterminate = false; });
-        set("doc-textfx-outline", (e) => (e.value = "#" + (style.outline?.color || "1F2937").toLowerCase()));
+        setColorInputAndChip(document, "doc-textfx-outline", style.outline?.color || "1F2937");
         set("doc-textfx-outline-w", (e) => (e.value = String(style.outline?.widthPt || 1)));
         set("doc-textfx-shadow", (e) => { e.checked = Boolean(style.shadow); e.indeterminate = false; });
         set("doc-textfx-reflect", (e) => { e.checked = Boolean(style.reflection); e.indeterminate = false; });
         set("doc-textfx-glow-on", (e) => { e.checked = Boolean(style.glow); e.indeterminate = false; });
-        set("doc-textfx-glow", (e) => (e.value = "#" + (style.glow?.color || "FFC107").toLowerCase()));
+        setColorInputAndChip(document, "doc-textfx-glow", style.glow?.color || "FFC107");
         markFxTouched(ALL_FX_EXT_KEYS);
         for (const tile of grid.querySelectorAll("[data-textfx-preset]")) {
           tile.setAttribute("aria-pressed", tile.dataset.textfxPreset === String(idx) ? "true" : "false");
@@ -710,6 +862,7 @@
     const ext = current.fxExt;
     const touched = current.fxTouched || new Set();
     const init = current.fxInitial || {};
+    const spec = current.fxGrad || defaultGradSpec();
     const cleanHex = (id) => String(byId(id)?.value || "").replace(/^#/, "").toUpperCase();
     const fillOn = Boolean(byId("doc-textfx-fill-on")?.checked);
     const gradOn = Boolean(byId("doc-textfx-grad-on")?.checked);
@@ -720,15 +873,38 @@
     const fillHex = cleanHex("doc-textfx-fill");
     const gradFromHex = cleanHex("doc-textfx-grad-from");
     const gradToHex = cleanHex("doc-textfx-grad-to");
-    const gradAngle = Number(byId("doc-textfx-grad-angle")?.value ?? "");
+    const gradKindVal = byId("doc-textfx-grad-kind")?.value || spec.kind || "linear";
+    const gradAngleStr = String(byId("doc-textfx-grad-angle")?.value ?? "");
+    const gradAngle = Number(gradAngleStr);
     const outlineHex = cleanHex("doc-textfx-outline");
     const glowHex = cleanHex("doc-textfx-glow");
     const outlineWStr = String(byId("doc-textfx-outline-w")?.value ?? "");
     const rawPt = Number(outlineWStr);
 
+    // Sync direct programmatic value edits (without input/change events) into spec before formatting.
+    if (/^[0-9A-F]{6}$/.test(gradFromHex) && spec.stops[0] && gradFromHex !== spec.stops[0].color) {
+      spec.stops[0].color = gradFromHex;
+    }
+    if (/^[0-9A-F]{6}$/.test(gradToHex) && spec.stops.length >= 2 && gradToHex !== spec.stops[spec.stops.length - 1].color) {
+      spec.stops[spec.stops.length - 1].color = gradToHex;
+    }
+    if (gradKindVal && gradKindVal !== spec.kind) spec.kind = gradKindVal;
+    const dirVal = byId("doc-textfx-grad-dir")?.value;
+    if (spec.kind === "path") spec.direction = "center";
+    else if (spec.kind !== "linear" && dirVal && ["center", "tl", "tr", "bl", "br"].includes(dirVal)) spec.direction = dirVal;
+
     const wasMixedOutline = Boolean(current.fxMixed?.toutline);
     const fillDirty = touched.has("tfill") || fillOn !== init.fillOn || (fillOn && fillHex !== init.fill);
-    const gradDirty = touched.has("tgrad") || gradOn !== init.gradOn || (gradOn && (gradFromHex !== init.gradFrom || gradToHex !== init.gradTo || String(gradAngle) !== init.gradAngle));
+    if (gradOn && spec.kind === "linear" && (!Number.isInteger(gradAngle) || gradAngle < 0 || gradAngle > 359)) {
+      const st = byId("doc-textfx-status");
+      if (st) st.textContent = "그라데이션 각도는 0~359 정수여야 합니다";
+      return;
+    }
+    if (spec.kind === "linear" && Number.isInteger(gradAngle) && gradAngle >= 0 && gradAngle <= 359) {
+      spec.angleDeg = gradAngle;
+    }
+    const nextGradWire = gradOn ? (FX.formatGradient(spec) || "") : "";
+    const gradDirty = touched.has("tgrad") || gradOn !== init.gradOn || (gradOn && nextGradWire !== init.gradWire);
     const outlineColorDirty = touched.has("toutline") || outlineOn !== init.outlineOn || (outlineOn && outlineHex !== init.outline);
     const outlineWidthDirty = touched.has("toutlinew") || ((outlineOn || wasMixedOutline) && outlineWStr !== init.outlineW);
     const applyOutlineWidth = outlineWidthDirty && (outlineOn || (!outlineColorDirty && wasMixedOutline));
@@ -741,11 +917,6 @@
       if (st) st.textContent = "윤곽선 두께는 0.25~100pt 사이여야 합니다";
       return;
     }
-    if (gradOn && (!Number.isInteger(gradAngle) || gradAngle < 0 || gradAngle > 359)) {
-      const st = byId("doc-textfx-status");
-      if (st) st.textContent = "그라데이션 각도는 0~359 정수여야 합니다";
-      return;
-    }
     const dirtyKeys = [];
     if (fillDirty) {
       ext.tfill = fillOn ? fillHex : "";
@@ -753,7 +924,7 @@
       dirtyKeys.push("tfill");
     }
     if (gradDirty) {
-      ext.tgrad = gradOn ? `${gradFromHex},${gradToHex},${gradAngle}` : "";
+      ext.tgrad = nextGradWire;
       if (current.fxMixed) current.fxMixed.tgrad = false;
       dirtyKeys.push("tgrad");
     }
@@ -842,6 +1013,12 @@
       toggle.checked = true;
       toggle.indeterminate = false;
     };
+    const touchGrad = () => {
+      const on = byId("doc-textfx-grad-on");
+      if (on && !on.checked && !on.indeterminate) on.checked = true;
+      if (on) on.indeterminate = false;
+      markFxTouched(["tgrad"]);
+    };
     const bindTouch = (id, handler) => {
       const el = byId(id);
       if (!el) return;
@@ -860,14 +1037,105 @@
       el.indeterminate = false;
       markFxTouched(["tgrad"]);
     });
-    for (const id of ["doc-textfx-grad-from", "doc-textfx-grad-to", "doc-textfx-grad-angle"]) {
-      bindTouch(id, () => {
-        const on = byId("doc-textfx-grad-on");
-        if (on && !on.checked && !on.indeterminate) on.checked = true;
-        if (on) on.indeterminate = false;
-        markFxTouched(["tgrad"]);
-      });
-    }
+    bindTouch("doc-textfx-grad-kind", (el) => {
+      if (!current?.fxGrad) return;
+      current.fxGrad.kind = el.value || "linear";
+      if (current.fxGrad.kind === "path") current.fxGrad.direction = "center";
+      touchGrad();
+      syncGradUi(document);
+    });
+    bindTouch("doc-textfx-grad-dir", (el) => {
+      if (!current?.fxGrad) return;
+      if (current.fxGrad.kind === "linear") {
+        const n = Number(el.value);
+        if (Number.isInteger(n) && n >= 0 && n <= 359) current.fxGrad.angleDeg = n;
+      } else if (["center", "tl", "tr", "bl", "br"].includes(el.value)) {
+        current.fxGrad.direction = el.value;
+      }
+      touchGrad();
+      syncGradUi(document);
+    });
+    bindTouch("doc-textfx-grad-from", (el) => {
+      if (current?.fxGrad?.stops?.[0]) {
+        const hex = String(el.value || "").replace(/^#/, "").toUpperCase();
+        if (/^[0-9A-F]{6}$/.test(hex)) current.fxGrad.stops[0].color = hex;
+      }
+      touchGrad();
+      syncGradUi(document);
+    });
+    bindTouch("doc-textfx-grad-to", (el) => {
+      const stops = current?.fxGrad?.stops;
+      if (stops && stops.length >= 2) {
+        const hex = String(el.value || "").replace(/^#/, "").toUpperCase();
+        if (/^[0-9A-F]{6}$/.test(hex)) stops[stops.length - 1].color = hex;
+      }
+      touchGrad();
+      syncGradUi(document);
+    });
+    bindTouch("doc-textfx-grad-angle", (el) => {
+      const n = Number(el.value);
+      if (current?.fxGrad && Number.isInteger(n) && n >= 0 && n <= 359) {
+        current.fxGrad.angleDeg = n;
+        syncGradDirOptions(document, current.fxGrad.kind, String(n));
+        const preview = byId("doc-textfx-grad-preview");
+        if (preview) preview.style.backgroundImage = FX.gradientCss(current.fxGrad);
+      }
+      touchGrad();
+    });
+    byId("btn-doc-textfx-grad-add")?.addEventListener("click", () => {
+      const spec = current?.fxGrad;
+      if (!spec || spec.stops.length >= (FX.MAX_GRADIENT_STOPS || 10)) return;
+      const idx = Math.max(0, Math.min(spec.stops.length - 1, spec.selectedStop || 0));
+      const a = spec.stops[idx];
+      const b = spec.stops[Math.min(spec.stops.length - 1, idx + 1)];
+      const nextPos = idx < spec.stops.length - 1 ? Math.round((a.pos + b.pos) / 2) : Math.max(0, Math.min(100, a.pos - 10));
+      const created = { pos: nextPos, color: a.color, alpha: a.alpha };
+      spec.stops.splice(idx + 1, 0, created);
+      spec.stops.sort((x, y) => x.pos - y.pos);
+      spec.selectedStop = Math.max(0, spec.stops.indexOf(created));
+      touchGrad();
+      syncGradUi(document);
+    });
+    byId("btn-doc-textfx-grad-remove")?.addEventListener("click", () => {
+      const spec = current?.fxGrad;
+      if (!spec || spec.stops.length <= 2) return;
+      const idx = Math.max(0, Math.min(spec.stops.length - 1, spec.selectedStop || 0));
+      spec.stops.splice(idx, 1);
+      spec.selectedStop = Math.max(0, Math.min(spec.stops.length - 1, idx - 1));
+      touchGrad();
+      syncGradUi(document);
+    });
+    bindTouch("doc-textfx-grad-stop-color", (el) => {
+      const spec = current?.fxGrad;
+      const sel = spec?.stops?.[spec.selectedStop || 0];
+      if (!sel) return;
+      const hex = String(el.value || "").replace(/^#/, "").toUpperCase();
+      if (/^[0-9A-F]{6}$/.test(hex)) sel.color = hex;
+      touchGrad();
+      syncGradUi(document);
+    });
+    bindTouch("doc-textfx-grad-stop-pos", (el) => {
+      const spec = current?.fxGrad;
+      const sel = spec?.stops?.[spec.selectedStop || 0];
+      if (!sel) return;
+      const n = Number(el.value);
+      if (Number.isFinite(n)) sel.pos = Math.max(0, Math.min(100, Math.round(n)));
+      touchGrad();
+      const preview = byId("doc-textfx-grad-preview");
+      if (preview) preview.style.backgroundImage = FX.gradientCss(spec);
+      const btn = byId("doc-textfx-grad-stops")?.querySelector?.(`[data-stop-idx="${spec.selectedStop}"]`);
+      if (btn && btn.lastChild?.nodeType === 3) btn.lastChild.nodeValue = `${sel.pos}%`;
+    });
+    bindTouch("doc-textfx-grad-stop-trans", (el) => {
+      const spec = current?.fxGrad;
+      const sel = spec?.stops?.[spec.selectedStop || 0];
+      if (!sel) return;
+      const n = Number(el.value);
+      if (Number.isFinite(n)) sel.alpha = 100 - Math.max(0, Math.min(100, Math.round(n)));
+      touchGrad();
+      const preview = byId("doc-textfx-grad-preview");
+      if (preview) preview.style.backgroundImage = FX.gradientCss(spec);
+    });
     bindTouch("doc-textfx-outline-on", (el) => {
       el.indeterminate = false;
       if (!el.checked || !current?.fxMixed?.toutlinew) markFxTouched(["toutline", "toutlinew"]);
@@ -917,26 +1185,22 @@
     const ext = current.fxExt;
     const mixed = current.fxMixed || {};
     const fillHex = (ext.tfill || "1E88E5").toUpperCase();
-    const gradParts = String(ext.tgrad || "").split(",");
-    const gradFromHex = /^[0-9A-F]{6}$/i.test(gradParts[0] || "") ? gradParts[0].toUpperCase() : "1E5EFF";
-    const gradToHex = /^[0-9A-F]{6}$/i.test(gradParts[1] || "") ? gradParts[1].toUpperCase() : "0EA5E9";
-    const gradAngleStr = /^\d{1,3}$/.test(gradParts[2] || "") && Number(gradParts[2]) <= 359 ? String(Number(gradParts[2])) : "90";
+    const parsedGrad = FX.parseGradient(ext.tgrad || "");
+    current.fxGrad = cloneGradSpec(parsedGrad);
     const outlineHex = (ext.toutline || "1F2937").toUpperCase();
     const glowHex = (ext.tglow || "FFC107").toUpperCase();
     const outlineWStr = String((ext.toutlinew || 4) / 4);
     const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
     set("doc-textfx-fill-on", (e) => { e.checked = Boolean(ext.tfill); e.indeterminate = Boolean(mixed.tfill); });
-    set("doc-textfx-fill", (e) => (e.value = "#" + fillHex.toLowerCase()));
+    setColorInputAndChip(document, "doc-textfx-fill", fillHex);
     set("doc-textfx-grad-on", (e) => { e.checked = Boolean(ext.tgrad); e.indeterminate = Boolean(mixed.tgrad); });
-    set("doc-textfx-grad-from", (e) => (e.value = "#" + gradFromHex.toLowerCase()));
-    set("doc-textfx-grad-to", (e) => (e.value = "#" + gradToHex.toLowerCase()));
-    set("doc-textfx-grad-angle", (e) => (e.value = gradAngleStr));
+    syncGradUi(document);
     set("doc-textfx-outline-on", (e) => { e.checked = Boolean(ext.toutline); e.indeterminate = Boolean(mixed.toutline); });
-    set("doc-textfx-outline", (e) => (e.value = "#" + outlineHex.toLowerCase()));
+    setColorInputAndChip(document, "doc-textfx-outline", outlineHex);
     set("doc-textfx-outline-w", (e) => (e.value = outlineWStr));
     set("doc-textfx-shadow", (e) => { e.checked = Boolean(ext.tshadow); e.indeterminate = Boolean(mixed.tshadow); });
     set("doc-textfx-glow-on", (e) => { e.checked = Boolean(ext.tglow); e.indeterminate = Boolean(mixed.tglow); });
-    set("doc-textfx-glow", (e) => (e.value = "#" + glowHex.toLowerCase()));
+    setColorInputAndChip(document, "doc-textfx-glow", glowHex);
     set("doc-textfx-reflect", (e) => { e.checked = Boolean(ext.treflect); e.indeterminate = Boolean(mixed.treflect); });
     set("doc-textfx-status", (e) => (e.textContent = ""));
     current.fxTouched = new Set();
@@ -944,9 +1208,7 @@
       fillOn: Boolean(ext.tfill),
       fill: fillHex,
       gradOn: Boolean(ext.tgrad),
-      gradFrom: gradFromHex,
-      gradTo: gradToHex,
-      gradAngle: gradAngleStr,
+      gradWire: parsedGrad ? (FX.formatGradient(parsedGrad) || "") : "",
       outlineOn: Boolean(ext.toutline),
       outline: outlineHex,
       outlineW: outlineWStr,

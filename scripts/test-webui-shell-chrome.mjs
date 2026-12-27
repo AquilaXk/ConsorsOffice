@@ -98,10 +98,19 @@ test("icon registry: one frozen set of safe 24px stroke icons", () => {
       for (const d of spec) assert.match(d, /^[MmLlHhVvCcSsQqTtAaZz0-9\s.,-]+$/, `${name} path data is plain`);
     } else {
       assert.ok(Array.isArray(spec.layers) && spec.layers.length > 0, `${name} has colour layers`);
+      if (Array.isArray(spec.defs)) {
+        for (const def of spec.defs) {
+          assert.match(def.id, /^[a-z0-9-]+$/, `${name} gradient def id is safe`);
+          for (const stop of def.stops || []) {
+            const stopColor = Array.isArray(stop) ? stop[1] : stop.color;
+            assert.match(stopColor, /^#[0-9a-fA-F]{6}$/, `${name} gradient stop color is safe`);
+          }
+        }
+      }
       for (const layer of spec.layers) {
         assert.match(layer.d, /^[MmLlHhVvCcSsQqTtAaZz0-9\s.,-]+$/, `${name} colour path data is plain`);
         for (const paint of [layer.fill, layer.stroke]) {
-          if (paint) assert.match(paint, /^(?:#[0-9a-fA-F]{6}|none|var\(--ui-text(?:-muted)?\)|var\(--ui-surface\))$/, `${name} paints safely`);
+          if (paint) assert.match(paint, /^(?:#[0-9a-fA-F]{6}|none|var\(--ui-text(?:-muted)?\)|var\(--ui-surface\)|url\(#[a-z0-9-]+\))$/, `${name} paints safely`);
         }
       }
     }

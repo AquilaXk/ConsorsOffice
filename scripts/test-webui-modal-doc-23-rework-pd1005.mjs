@@ -96,14 +96,14 @@ test("PD-1005 outline navigation pane shows title/close, 3 tabs, shared search, 
   const toggle = rowsBefore[0].querySelector(".outline-disclosure");
   assert.ok(toggle);
   assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  assert.equal(toggle.querySelector(".eo-chevron").classList.contains("eo-chevron-right"), false);
+  assert.equal(toggle.querySelector("[data-icon]")?.dataset.icon, "nav-disclosure-open");
   h.userClick(toggle);
   await flushAsyncTurns(2);
   const rowsCollapsed = Array.from(byId(h, "outline-list").querySelectorAll(".outline-item"));
   assert.deepEqual(rowsCollapsed.map((el) => el.textContent), ["1장 개요", "2장 결론"]);
   const toggleAfter = rowsCollapsed[0].querySelector(".outline-disclosure");
   assert.equal(toggleAfter.getAttribute("aria-expanded"), "false");
-  assert.equal(toggleAfter.querySelector(".eo-chevron").classList.contains("eo-chevron-right"), true);
+  assert.equal(toggleAfter.querySelector("[data-icon]")?.dataset.icon, "nav-disclosure-closed");
   h.userClick(toggleAfter);
   await flushAsyncTurns(2);
   assert.equal(byId(h, "outline-list").querySelectorAll(".outline-item").length, 3);

@@ -1092,12 +1092,25 @@ input.sb-ls-select {
 
 .sb-hl-palette-actions button {
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--ui-border-strong);
   background: var(--color-surface);
   font-size: var(--font-size-sm);
   white-space: nowrap;
   cursor: pointer;
+}
+
+.sb-hl-palette-actions button .eo-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 
 .sb-hl-palette-actions button:hover {

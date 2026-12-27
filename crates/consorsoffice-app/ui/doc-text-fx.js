@@ -18,7 +18,141 @@
   const UNDERLINE_SHIFT = 7;
   const HIDDEN_OPACITY = "0.55";
   const HEAVY_THICKNESS = "2px";
-  const TGRAD_RE = /^([0-9a-f]{6}),([0-9a-f]{6}),(0|[1-9]\d{0,2})$/i;
+  const MAX_GRADIENT_STOPS = 10;
+  const LEGACY_TGRAD_RE = /^([0-9a-f]{6}),([0-9a-f]{6}),(0|[1-9]\d{0,2})$/i;
+  const GRAD_KINDS = new Set(["linear", "radial", "rectangular", "path"]);
+  const GRAD_DIRS = new Set(["center", "tl", "tr", "bl", "br"]);
+  const GRAD_DIR_CSS = {
+    center: "50% 50%",
+    tl: "0% 0%",
+    tr: "100% 0%",
+    bl: "0% 100%",
+    br: "100% 100%",
+  };
+
+  function parseGradient(raw) {
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
+    if (!text || text.length > 256) return null;
+    if (!text.includes(";")) {
+      const m = LEGACY_TGRAD_RE.exec(text);
+      if (!m) return null;
+      const angle = Number(m[3]);
+      if (!Number.isInteger(angle) || angle < 0 || angle > 359) return null;
+      return {
+        kind: "linear",
+        direction: "center",
+        angleDeg: angle,
+        stops: [
+          { pos: 0, color: m[1].toUpperCase(), alpha: 100 },
+          { pos: 100, color: m[2].toUpperCase(), alpha: 100 },
+        ],
+      };
+    }
+    const segs = text.split(";");
+    if (segs.length !== 3) return null;
+    const kind = segs[0].trim();
+    const param = segs[1].trim();
+    const stopList = segs[2].trim();
+    if (!GRAD_KINDS.has(kind) || !stopList) return null;
+    let direction = "center";
+    let angleDeg = 0;
+    if (kind === "linear") {
+      if (!/^(0|[1-9]\d{0,2})$/.test(param)) return null;
+      angleDeg = Number(param);
+      if (!Number.isInteger(angleDeg) || angleDeg < 0 || angleDeg > 359) return null;
+    } else if (kind === "path") {
+      if (param !== "center") return null;
+    } else {
+      if (!GRAD_DIRS.has(param)) return null;
+      direction = param;
+    }
+    const parts = stopList.split(",");
+    if (parts.length < 2 || parts.length > MAX_GRADIENT_STOPS) return null;
+    const stops = [];
+    for (const part of parts) {
+      const f = part.split(":");
+      if (f.length !== 2 && f.length !== 3) return null;
+      const posStr = f[0].trim();
+      const colorStr = f[1].trim();
+      if (!/^(0|[1-9]\d{0,2})$/.test(posStr) || !/^[0-9a-f]{6}$/i.test(colorStr)) return null;
+      const pos = Number(posStr);
+      if (pos < 0 || pos > 100) return null;
+      let alpha = 100;
+      if (f.length === 3) {
+        const aStr = f[2].trim();
+        if (!/^(0|[1-9]\d{0,2})$/.test(aStr)) return null;
+        alpha = Number(aStr);
+        if (alpha < 0 || alpha > 100) return null;
+      }
+      stops.push({ pos, color: colorStr.toUpperCase(), alpha });
+    }
+    stops.sort((a, b) => a.pos - b.pos);
+    return { kind, direction, angleDeg, stops };
+  }
+
+  function formatGradient(spec) {
+    if (!spec || !GRAD_KINDS.has(spec.kind) || !Array.isArray(spec.stops)) return null;
+    if (spec.stops.length < 2 || spec.stops.length > MAX_GRADIENT_STOPS) return null;
+    const stops = spec.stops.map((s) => ({
+      pos: Math.max(0, Math.min(100, Math.round(Number(s.pos) || 0))),
+      color: String(s.color || "").replace(/^#/, "").toUpperCase(),
+      alpha: s.alpha == null ? 100 : Math.max(0, Math.min(100, Math.round(Number(s.alpha)))),
+    }));
+    if (stops.some((s) => !/^[0-9A-F]{6}$/.test(s.color))) return null;
+    stops.sort((a, b) => a.pos - b.pos);
+    const angle = Math.max(0, Math.min(359, Math.round(Number(spec.angleDeg) || 0)));
+    const dir = spec.kind === "path" ? "center" : (GRAD_DIRS.has(spec.direction) ? spec.direction : "center");
+    if (
+      spec.kind === "linear"
+      && stops.length === 2
+      && stops[0].pos === 0
+      && stops[1].pos === 100
+      && stops[0].alpha === 100
+      && stops[1].alpha === 100
+    ) {
+      return `${stops[0].color},${stops[1].color},${angle}`;
+    }
+    const param = spec.kind === "linear" ? String(angle) : dir;
+    const encoded = stops
+      .map((s) => (s.alpha < 100 ? `${s.pos}:${s.color}:${s.alpha}` : `${s.pos}:${s.color}`))
+      .join(",");
+    return `${spec.kind};${param};${encoded}`;
+  }
+
+  function normalizeGradient(raw) {
+    const parsed = parseGradient(raw);
+    return parsed ? formatGradient(parsed) : undefined;
+  }
+
+  function stopColorCss(stop) {
+    if (stop.alpha >= 100) return `#${stop.color}`;
+    const r = parseInt(stop.color.slice(0, 2), 16);
+    const g = parseInt(stop.color.slice(2, 4), 16);
+    const b = parseInt(stop.color.slice(4, 6), 16);
+    const a = Math.round(stop.alpha) / 100;
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+  }
+
+  function gradientCss(rawOrSpec) {
+    const spec = typeof rawOrSpec === "string" ? parseGradient(rawOrSpec) : rawOrSpec;
+    if (!spec || !Array.isArray(spec.stops) || spec.stops.length < 2) return "";
+    const stops = [...spec.stops].sort((a, b) => (Number(a.pos) || 0) - (Number(b.pos) || 0));
+    const plainTwo = spec.kind === "linear"
+      && stops.length === 2
+      && stops[0].pos === 0
+      && stops[1].pos === 100
+      && stops[0].alpha === 100
+      && stops[1].alpha === 100;
+    if (plainTwo) {
+      return `linear-gradient(${spec.angleDeg}deg, #${stops[0].color}, #${stops[1].color})`;
+    }
+    const stopList = stops.map((s) => `${stopColorCss(s)} ${s.pos}%`).join(", ");
+    if (spec.kind === "linear") return `linear-gradient(${spec.angleDeg}deg, ${stopList})`;
+    const at = GRAD_DIR_CSS[spec.direction] || "50% 50%";
+    if (spec.kind === "radial") return `radial-gradient(circle at ${at}, ${stopList})`;
+    return `radial-gradient(closest-side at ${at}, ${stopList})`;
+  }
 
   // CSS `text-decoration-style` and whether the line is heavy, per underline style index.
   const UNDERLINE_CSS = [
@@ -85,9 +219,9 @@
       if (mark) [out.textEmphasisStyle, out.textEmphasisPosition] = mark;
     }
     if (fmt.tfill) out.webkitTextFillColor = `#${fmt.tfill}`;
-    const grad = TGRAD_RE.exec(fmt.tgrad ? String(fmt.tgrad) : "");
-    if (grad) {
-      out.backgroundImage = `linear-gradient(${Number(grad[3])}deg, #${grad[1].toUpperCase()}, #${grad[2].toUpperCase()})`;
+    const gradImage = fmt.tgrad ? gradientCss(String(fmt.tgrad)) : "";
+    if (gradImage) {
+      out.backgroundImage = gradImage;
       out.backgroundClip = "text";
       out.webkitBackgroundClip = "text";
       out.webkitTextFillColor = "transparent";
@@ -104,5 +238,8 @@
     return out;
   }
 
-  host.__CONSORSOFFICE_DOC_TEXT_FX__ = { MAX_PACKED, MAX_UNDERLINE_STYLE, valid, pack, parts, css, maskOf };
+  host.__CONSORSOFFICE_DOC_TEXT_FX__ = {
+    MAX_PACKED, MAX_UNDERLINE_STYLE, MAX_GRADIENT_STOPS, valid, pack, parts, css, maskOf,
+    parseGradient, formatGradient, normalizeGradient, gradientCss,
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

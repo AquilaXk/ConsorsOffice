@@ -75,7 +75,7 @@ fn parse_rgb_field(obj: &JsonObject, key: &str, scope: &str) -> Result<u32, Cons
                 "구조화 저장: '{scope}'에는 '{key}' 색이 필요합니다."
             ))
         })?;
-    parse_rgb(&raw).ok_or_else(|| {
+    parse_rgb(raw).ok_or_else(|| {
         invalid(format!(
             "구조화 저장: '{scope}'의 '{key}'는 RRGGBB 색이어야 합니다."
         ))
@@ -91,7 +91,7 @@ fn parse_page_fill(
         "gradient" => {
             let style = match opt_str(obj, "style")?.filter(|s| !s.is_empty()) {
                 None => RichPageGradientStyle::default(),
-                Some(name) => RichPageGradientStyle::from_wire_name(&name).ok_or_else(|| {
+                Some(name) => RichPageGradientStyle::from_wire_name(name).ok_or_else(|| {
                     invalid(format!(
                         "구조화 저장: 알 수 없는 페이지 그라데이션 스타일 '{name}'"
                     ))

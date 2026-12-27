@@ -8,14 +8,25 @@
   const MAX_NAV_PAGES = 500;
   const MAX_NAV_QUERY_CHARS = 256;
   const MAX_OUTLINE_ITEMS = 5000;
+  const MAX_WILDCARD_SPAN = 64;
   const SNIPPET_RADIUS = 24;
   const PAGE_EXCERPT_CHARS = 120;
   const NAV_SEARCH_DEBOUNCE_MS = 120;
+  const STORAGE_SEARCH_OPTS_KEY = "consorsoffice.doc.navSearchOptions";
+  const STORAGE_VISIBLE_LEVELS_KEY = "consorsoffice.doc.navVisibleLevels";
   const OUTLINE_KEY_STEP = { ArrowDown: 1, ArrowUp: -1 };
+  const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
   const OUTLINE_CANDIDATE_SELECTOR = "#doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor h4, #doc-editor h5, #doc-editor h6, #doc-editor [data-eo-outline]";
+  const OBJECT_SEARCH_SPECS = [
+    { key: "graphics", label: "그래픽(G)", shortLabel: "그래픽", selector: "img, figure[data-eo-shape], figure[data-eo-ext-img-target], figure[data-eo-chart], .eo-textbox" },
+    { key: "tables", label: "표(T)", shortLabel: "표", selector: "table" },
+    { key: "equations", label: "수식(E)", shortLabel: "수식", selector: "span[data-eo-omml], .eo-math" },
+    { key: "notes", label: "각주/미주(N)", shortLabel: "각주/미주", selector: 'sup[data-eo-note-kind="footnote"], sup[data-eo-note-kind="endnote"]' },
+    { key: "comments", label: "메모(C)", shortLabel: "메모", selector: "[data-eo-comment-id], .eo-comment-point" },
+  ];
 
-  // PD-1038: top-of-document button, previous/next result arrows, magnifier search button and the heading
-  // context menu (level change, insert heading/subtitle, delete, select heading and content, expand/collapse all).
+  // PD-1038 / PD-1087: top-of-document bar+arrow button, previous/next result arrows, magnifier+options dropdown,
+  // triangular disclosure toggles, heading drag-and-drop section reordering, and the 11-item heading context menu.
   // Non-modal docked navigation pane (PD-493): keeps the outline/results pane docked open on jump.
   function activateOutlineItem(listEl, li, item) {
     for (const el of listEl.querySelectorAll(".outline-item")) {
@@ -29,11 +40,16 @@
     if (typeof item.action === "function") item.action();
   }
 
-  // Arrow keys move between entries (roving tabindex), Home/End jump, Enter/Space pick.
+  // Arrow keys move between entries (roving tabindex), Alt+Shift+Up/Down reorders heading sections, Home/End jump, Enter/Space pick.
   function onOutlineKeydown(event, listEl) {
     const rows = Array.from(listEl.querySelectorAll(".outline-item"));
     const at = rows.indexOf(event.target);
     if (at < 0) return;
+    if (event.altKey && event.shiftKey && OUTLINE_KEY_STEP[event.key] && typeof listEl.__onKeyboardReorder === "function") {
+      event.preventDefault();
+      listEl.__onKeyboardReorder(at, OUTLINE_KEY_STEP[event.key]);
+      return;
+    }
     let next = null;
     if (OUTLINE_KEY_STEP[event.key]) next = rows[Math.max(0, Math.min(rows.length - 1, at + OUTLINE_KEY_STEP[event.key]))];
     else if (event.key === "Home") next = rows[0];
@@ -45,9 +61,19 @@
     next.focus();
   }
 
+  function clearDropIndicators(listEl) {
+    for (const row of listEl.querySelectorAll(".outline-item")) {
+      row.classList.remove("drop-before", "drop-after", "is-dragging");
+    }
+  }
+
   function renderListbox(document, listEl, items, options = {}) {
     const rows = (Array.isArray(items) ? items : []).filter((item) => item && typeof item === "object");
     const onToggle = typeof options.onToggleCollapse === "function" ? options.onToggleCollapse : null;
+    const onReorder = typeof options.onReorderHeading === "function" ? options.onReorderHeading : null;
+    const canDrop = typeof options.canDropHeading === "function" ? options.canDropHeading : null;
+    const icons = host.__CONSORSOFFICE_ICONS__;
+    listEl.__onKeyboardReorder = typeof options.onKeyboardReorder === "function" ? options.onKeyboardReorder : null;
     listEl.replaceChildren();
     listEl.setAttribute("role", "listbox");
     if (!listEl.getAttribute("aria-label") && !listEl.getAttribute("aria-labelledby")) {
@@ -58,6 +84,7 @@
       listEl.dataset.keysBound = "true";
       listEl.addEventListener("keydown", (event) => onOutlineKeydown(event, listEl));
     }
+    let draggedNode = null;
     const tabStop = Math.max(0, rows.findIndex((item) => item.active));
     for (const [index, item] of rows.entries()) {
       const li = document.createElement("li");
@@ -70,10 +97,13 @@
           btn.className = "outline-disclosure";
           btn.setAttribute("aria-expanded", item.collapsed ? "false" : "true");
           btn.setAttribute("aria-label", item.collapsed ? "하위 제목 펼치기" : "하위 제목 접기");
-          const chev = document.createElement("span");
-          chev.className = item.collapsed ? "eo-chevron eo-chevron-right" : "eo-chevron";
-          chev.setAttribute("aria-hidden", "true");
-          btn.appendChild(chev);
+          const iconName = item.collapsed ? "nav-disclosure-closed" : "nav-disclosure-open";
+          const iconEl = document.createElement("span");
+          iconEl.className = "eo-icon";
+          iconEl.dataset.icon = iconName;
+          iconEl.setAttribute("aria-hidden", "true");
+          icons?.setIcon?.(document, iconEl, iconName);
+          btn.appendChild(iconEl);
           btn.addEventListener("click", (ev) => {
             ev.stopPropagation?.();
             onToggle(item.node);
@@ -93,6 +123,42 @@
         li.textContent = labelText;
       }
       if (item.level) li.dataset.eoLevel = String(item.level);
+      if (onReorder && item.node) {
+        li.draggable = true;
+        li.dataset.outlineIdx = String(index);
+        li.addEventListener("dragstart", (ev) => {
+          draggedNode = item.node;
+          li.classList.add("is-dragging");
+          ev.dataTransfer?.setData?.("text/plain", String(index));
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+        });
+        li.addEventListener("dragover", (ev) => {
+          if (!draggedNode || draggedNode === item.node) return;
+          if (canDrop && !canDrop(draggedNode, item.node)) return;
+          ev.preventDefault?.();
+          if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+          const rect = li.getBoundingClientRect?.();
+          const mid = rect ? rect.top + rect.height / 2 : 0;
+          const after = rect ? (Number(ev.clientY) || 0) >= mid : false;
+          li.classList.toggle("drop-before", !after);
+          li.classList.toggle("drop-after", after);
+        });
+        li.addEventListener("dragleave", () => {
+          li.classList.remove("drop-before", "drop-after");
+        });
+        li.addEventListener("drop", (ev) => {
+          ev.preventDefault?.();
+          const src = draggedNode;
+          const after = li.classList.contains("drop-after");
+          draggedNode = null;
+          clearDropIndicators(listEl);
+          if (src && src !== item.node) onReorder(src, item.node, after ? "after" : "before");
+        });
+        li.addEventListener("dragend", () => {
+          draggedNode = null;
+          clearDropIndicators(listEl);
+        });
+      }
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", item.active ? "true" : "false");
       li.tabIndex = index === tabStop ? 0 : -1;
@@ -146,26 +212,96 @@
     return { node: last.node, offset: last.raw.length, rawPos: last.rawLo + last.raw.length };
   }
 
-  function flushBlockMatches(segments, needle, matches) {
+  function isWordBoundary(text, start, end) {
+    const prev = start > 0 ? text[start - 1] : "";
+    const next = end < text.length ? text[end] : "";
+    return (!prev || !WORD_CHAR_RE.test(prev)) && (!next || !WORD_CHAR_RE.test(next));
+  }
+
+  // Linear-time bounded wildcard matcher (`*` matches 0..MAX_WILDCARD_SPAN chars, `?` matches 1 char).
+  // No backtracking or RegExp construction: immune to ReDoS on adversarial input.
+  function matchWildcardAt(haystack, start, pattern, wholeWord = false) {
+    if (wholeWord && start > 0 && WORD_CHAR_RE.test(haystack[start - 1])) return -1;
+    const maxEnd = Math.min(haystack.length, start + pattern.length + MAX_WILDCARD_SPAN * 2);
+    let states = new Set([start]);
+    for (let pi = 0; pi < pattern.length; pi += 1) {
+      const ch = pattern[pi];
+      const next = new Set();
+      if (ch === "*") {
+        for (const pos of states) {
+          const limit = Math.min(maxEnd, pos + MAX_WILDCARD_SPAN);
+          for (let k = pos; k <= limit; k += 1) next.add(k);
+        }
+      } else if (ch === "?") {
+        for (const pos of states) {
+          if (pos < maxEnd) next.add(pos + 1);
+        }
+      } else {
+        for (const pos of states) {
+          if (pos < maxEnd && haystack[pos] === ch) next.add(pos + 1);
+        }
+      }
+      if (next.size === 0) return -1;
+      states = next;
+    }
+    let best = -1;
+    for (const pos of states) {
+      if (pos <= start) continue;
+      if (wholeWord && !isWordBoundary(haystack, start, pos)) continue;
+      if (best < 0 || pos < best) best = pos;
+    }
+    return best;
+  }
+
+  function flushBlockMatches(segments, needle, matches, options = {}) {
     if (segments.length === 0) return false;
-    let blockLower = "";
+    const matchCase = options.matchCase === true;
+    const wholeWord = options.wholeWord === true;
+    const useWildcards = options.useWildcards === true && (needle.includes("*") || needle.includes("?"));
+    let blockHay = "";
     let blockRaw = "";
     for (let i = 0; i < segments.length; i += 1) {
       const seg = segments[i];
-      seg.lo = blockLower.length;
+      seg.lo = blockHay.length;
       seg.rawLo = blockRaw.length;
-      blockLower += seg.lower;
+      blockHay += matchCase ? seg.raw : seg.lower;
       blockRaw += seg.raw;
-      seg.hi = blockLower.length;
+      seg.hi = blockHay.length;
+    }
+    if (useWildcards) {
+      let from = 0;
+      while (from < blockHay.length) {
+        const end = matchWildcardAt(blockHay, from, needle, wholeWord);
+        if (end <= from) {
+          from += 1;
+          continue;
+        }
+        if (matches.length >= MAX_NAV_MATCHES) return true;
+        const sLoc = locateInSegments(segments, from, false, matchCase);
+        const eLoc = locateInSegments(segments, end, true, matchCase);
+        matches.push({
+          node: sLoc.node,
+          start: sLoc.offset,
+          endNode: eLoc.node,
+          end: eLoc.offset,
+          snippet: buildSnippet(blockRaw, sLoc.rawPos, eLoc.rawPos),
+        });
+        from = end;
+      }
+      return false;
     }
     let from = 0;
-    while (from <= blockLower.length - needle.length) {
-      const at = blockLower.indexOf(needle, from);
+    while (from <= blockHay.length - needle.length) {
+      const at = blockHay.indexOf(needle, from);
       if (at < 0) break;
-      if (matches.length >= MAX_NAV_MATCHES) return true;
       const end = at + needle.length;
-      const sLoc = locateInSegments(segments, at, false);
-      const eLoc = locateInSegments(segments, end, true);
+      if (wholeWord && !isWordBoundary(blockHay, at, end)) {
+        from = at + 1;
+        continue;
+      }
+      if (matches.length >= MAX_NAV_MATCHES) return true;
+      const sLoc = locateInSegments(segments, at, false, matchCase);
+      const eLoc = locateInSegments(segments, end, true, matchCase);
       matches.push({
         node: sLoc.node,
         start: sLoc.offset,
@@ -178,15 +314,17 @@
     return false;
   }
 
-  function searchDocMatches(root, query, isExcluded) {
-    const needle = String(query || "").slice(0, MAX_NAV_QUERY_CHARS).trim().toLowerCase();
+  function searchDocMatches(root, query, isExcluded, options = {}) {
+    const matchCase = options?.matchCase === true;
+    const rawNeedle = String(query || "").slice(0, MAX_NAV_QUERY_CHARS).trim();
+    const needle = matchCase ? rawNeedle : rawNeedle.toLowerCase();
     if (!root || !needle) return { matches: [], truncated: false };
     const matches = [];
     let truncated = false;
     let segments = [];
     const flush = () => {
       if (segments.length === 0) return false;
-      const hitCap = flushBlockMatches(segments, needle, matches);
+      const hitCap = flushBlockMatches(segments, needle, matches, options);
       segments = [];
       if (hitCap) truncated = true;
       return hitCap;
@@ -195,14 +333,14 @@
     while (stack.length > 0) {
       const node = stack.pop();
       if (!node) continue;
-      if (node === null) continue;
       if (node.__flushBlock === true) {
         if (flush()) return { matches, truncated };
         continue;
       }
       if (node.nodeType === 1) {
-        if (isExcluded?.(node)) continue;
-        const isBlock = BLOCK_BREAK_RE.test((node.tagName || "").toUpperCase());
+        const tag = (node.tagName || "").toUpperCase();
+        if (tag === "SVG" || node.classList?.contains?.("doc-warp-layer") || isExcluded?.(node)) continue;
+        const isBlock = BLOCK_BREAK_RE.test(tag);
         if (isBlock && flush()) return { matches, truncated };
         const kids = node.childNodes;
         if (isBlock) stack.push({ __flushBlock: true });
@@ -214,8 +352,8 @@
       if (node.nodeType !== 3) continue;
       const raw = String(node.nodeValue ?? "");
       if (!raw) continue;
-      const lower = raw.toLowerCase();
-      segments.push({ node, raw, lower, map: buildLowerMap(raw, lower), lo: 0, hi: 0, rawLo: 0 });
+      const lower = matchCase ? raw : raw.toLowerCase();
+      segments.push({ node, raw, lower, map: matchCase ? null : buildLowerMap(raw, lower), lo: 0, hi: 0, rawLo: 0 });
     }
     flush();
     return { matches, truncated };
@@ -256,10 +394,65 @@
     let activeDocHeading = null;
     let collapsedHeadings = new WeakSet();
     const visibleHeadingLevels = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const navSearchOptions = { matchCase: false, wholeWord: false, useWildcards: false };
     let currentOutlineItems = [];
     let searchItems = [];
     let searchIndex = -1;
     let navMenuDismissBound = false;
+
+    function loadPersistedNavPrefs() {
+      try {
+        const rawOpts = host.localStorage?.getItem?.(STORAGE_SEARCH_OPTS_KEY);
+        if (rawOpts) {
+          const parsed = JSON.parse(rawOpts);
+          if (parsed && typeof parsed === "object") {
+            navSearchOptions.matchCase = parsed.matchCase === true;
+            navSearchOptions.wholeWord = parsed.wholeWord === true;
+            navSearchOptions.useWildcards = parsed.useWildcards === true;
+          }
+        }
+        const rawLevels = host.localStorage?.getItem?.(STORAGE_VISIBLE_LEVELS_KEY);
+        if (rawLevels) {
+          const arr = JSON.parse(rawLevels);
+          if (Array.isArray(arr)) {
+            const clean = arr.filter((n) => Number.isInteger(n) && n >= 1 && n <= 9);
+            if (clean.length > 0) {
+              visibleHeadingLevels.clear();
+              for (const n of clean) visibleHeadingLevels.add(n);
+            }
+          }
+        }
+      } catch {
+        // Ignore unavailable or malformed localStorage.
+      }
+    }
+
+    function saveNavSearchOptions() {
+      try {
+        host.localStorage?.setItem?.(STORAGE_SEARCH_OPTS_KEY, JSON.stringify(navSearchOptions));
+      } catch {
+        // Ignore quota/sandbox errors.
+      }
+    }
+
+    function saveVisibleHeadingLevels() {
+      try {
+        host.localStorage?.setItem?.(STORAGE_VISIBLE_LEVELS_KEY, JSON.stringify([...visibleHeadingLevels].sort((a, b) => a - b)));
+      } catch {
+        // Ignore quota/sandbox errors.
+      }
+    }
+
+    function syncSearchOptionCheckboxes() {
+      const c = document.getElementById("doc-nav-opt-case");
+      const w = document.getElementById("doc-nav-opt-word");
+      const r = document.getElementById("doc-nav-opt-wild");
+      if (c) c.checked = navSearchOptions.matchCase;
+      if (w) w.checked = navSearchOptions.wholeWord;
+      if (r) r.checked = navSearchOptions.useWildcards;
+    }
+
+    loadPersistedNavPrefs();
 
     function outlineRuns() {
       return host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ || null;
@@ -326,12 +519,85 @@
       return visible;
     }
 
+    function isMetadataTrailingSection(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (isExcludedDocNode?.(el)) return true;
+      if (el.id === "hwp-manuscript-preview") return true;
+      const ds = el.dataset;
+      return Boolean(ds && (ds.eoHf !== undefined || ds.eoNotes !== undefined || ds.eoComments !== undefined));
+    }
+
+    function sectionNodesOf(node) {
+      if (!node) return [];
+      const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+      const level = Math.max(1, model?.outlineLevelOf?.(node) || 1);
+      const out = [node];
+      let cur = nextElementOf(node);
+      while (cur) {
+        if (isMetadataTrailingSection(cur)) break;
+        const curLevel = model?.outlineLevelOf?.(cur) || 0;
+        if (curLevel > 0 && curLevel <= level) break;
+        out.push(cur);
+        cur = nextElementOf(cur);
+      }
+      return out;
+    }
+
+    function canDropHeading(sourceNode, targetNode) {
+      if (!sourceNode || !targetNode || sourceNode === targetNode) return false;
+      if (sourceNode.parentNode !== targetNode.parentNode) return false;
+      return !sectionNodesOf(sourceNode).includes(targetNode);
+    }
+
+    function reorderHeadingSection(sourceNode, targetNode, where) {
+      if (!canDropHeading(sourceNode, targetNode)) return false;
+      const parent = sourceNode.parentNode;
+      if (!parent) return false;
+      const moving = sectionNodesOf(sourceNode);
+      const anchor = where === "after"
+        ? (sectionNodesOf(targetNode).at(-1)?.nextSibling ?? null)
+        : targetNode;
+      if (anchor === sourceNode || moving.includes(anchor)) return false;
+      withOutlineUndo(() => {
+        for (const el of moving) parent.insertBefore(el, anchor);
+        return { changed: true };
+      });
+      activeDocHeading = sourceNode;
+      renderOutline(outlineModule, outlineWordDoc);
+      const fb = document.getElementById("status-command-feedback");
+      if (fb) fb.textContent = "제목 이동 완료";
+      return true;
+    }
+
+    function keyboardReorderHeading(at, delta) {
+      if (!outlineWordDoc) return;
+      const src = currentOutlineItems[at]?.node;
+      const dest = currentOutlineItems[at + delta]?.node;
+      if (!src || !dest) return;
+      if (!reorderHeadingSection(src, dest, delta > 0 ? "after" : "before")) return;
+      const listEl = document.getElementById("outline-list");
+      const nextIdx = currentOutlineItems.findIndex((item) => item.node === src);
+      if (nextIdx >= 0) listEl?.querySelectorAll(".outline-item")?.[nextIdx]?.focus?.();
+    }
+
     function renderOutline(mod, isWordDoc) {
       const outlineList = document.getElementById("outline-list");
       if (!outlineList) return [];
       const items = buildOutlineItems(mod, isWordDoc);
       currentOutlineItems = isWordDoc ? items : [];
-      renderListbox(document, outlineList, items, isWordDoc ? { onToggleCollapse: toggleHeadingCollapse } : undefined);
+      renderListbox(
+        document,
+        outlineList,
+        items,
+        isWordDoc
+          ? {
+            onToggleCollapse: toggleHeadingCollapse,
+            onReorderHeading: reorderHeadingSection,
+            canDropHeading,
+            onKeyboardReorder: keyboardReorderHeading,
+          }
+          : undefined,
+      );
       const topBtn = document.getElementById("doc-nav-top");
       if (topBtn) topBtn.hidden = !isWordDoc;
       return items;
@@ -625,6 +891,7 @@
               if (visibleHeadingLevels.has(level)) {
                 if (visibleHeadingLevels.size > 1) visibleHeadingLevels.delete(level);
               } else visibleHeadingLevels.add(level);
+              saveVisibleHeadingLevels();
               renderOutline(outlineModule, outlineWordDoc);
               const panel = document.querySelector("#doc-nav-menu .md-sub-panel");
               if (panel) {
@@ -936,6 +1203,145 @@
       searchItems[next]?.action?.();
     }
 
+    function closeSearchOptionsMenu(refocus) {
+      const menu = document.getElementById("doc-nav-search-options-menu");
+      const btn = document.getElementById("doc-nav-search-btn");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      if (!menu || menu.hidden) return;
+      menu.hidden = true;
+      if (refocus) btn?.focus?.();
+    }
+
+    function runObjectSearch(spec) {
+      const editor = document.getElementById("doc-editor");
+      const countEl = document.getElementById("doc-nav-search-count");
+      const listEl = document.getElementById("doc-nav-search-list");
+      if (!editor || !listEl) return;
+      activeNavTab = "results";
+      applyNavTab("results", false);
+      const found = [];
+      let truncated = false;
+      for (const el of editor.querySelectorAll(spec.selector)) {
+        if (isExcludedDocNode?.(el) || el.closest?.(".doc-warp-layer")) continue;
+        if (found.length >= MAX_NAV_MATCHES) {
+          truncated = true;
+          break;
+        }
+        found.push(el);
+      }
+      if (countEl) {
+        countEl.textContent = truncated
+          ? `${spec.shortLabel}: ${found.length}+개 결과`
+          : `${spec.shortLabel}: ${found.length}개 결과`;
+      }
+      searchItems = found.map((el, idx) => {
+        const preview = String(el.getAttribute?.("alt") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 36);
+        return {
+          label: preview ? `${spec.shortLabel} ${idx + 1}: ${preview}` : `${spec.shortLabel} ${idx + 1}`,
+          action: () => {
+            searchIndex = idx;
+            el.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+            el.focus?.();
+          },
+          active: idx === 0,
+        };
+      });
+      searchIndex = searchItems.length > 0 ? 0 : -1;
+      renderListbox(document, listEl, searchItems);
+      updateSearchNavButtons();
+    }
+
+    function triggerStudioCmd(cmd) {
+      const item = document.querySelector(`[data-studio-menu-cmd="${cmd}"]`);
+      if (item) item.click?.();
+    }
+
+    function openSearchOptionsMenu() {
+      const menu = document.getElementById("doc-nav-search-options-menu");
+      const btn = document.getElementById("doc-nav-search-btn");
+      if (!menu || !btn) return;
+      closeNavMenu(false);
+      menu.replaceChildren();
+      const appendOpt = (spec) => {
+        if (spec.sep) {
+          const sep = document.createElement("div");
+          sep.className = "md-sep";
+          menu.appendChild(sep);
+          return;
+        }
+        const row = document.createElement("div");
+        row.className = "md-item";
+        row.setAttribute("role", "menuitem");
+        row.tabIndex = -1;
+        const label = document.createElement("span");
+        label.className = "md-label";
+        label.textContent = spec.label;
+        row.appendChild(label);
+        row.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+        row.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          closeSearchOptionsMenu(false);
+          spec.run?.();
+        });
+        menu.appendChild(row);
+      };
+      appendOpt({
+        label: "옵션(O)…",
+        run: () => {
+          const panel = document.getElementById("doc-nav-search-opts-panel");
+          if (!panel) return;
+          panel.hidden = !panel.hidden;
+          syncSearchOptionCheckboxes();
+          if (!panel.hidden) document.getElementById("doc-nav-opt-case")?.focus?.();
+        },
+      });
+      appendOpt({ label: "고급 찾기(F)…", run: () => triggerStudioCmd("find") });
+      appendOpt({ label: "바꾸기(R)…", run: () => triggerStudioCmd("replace") });
+      appendOpt({
+        label: "이동(G)…",
+        run: () => {
+          const gotoItem = document.querySelector('[data-studio-menu-cmd="goto-page"]');
+          if (gotoItem) gotoItem.click?.();
+          else selectNavTab("pages");
+        },
+      });
+      appendOpt({ sep: true });
+      for (const spec of OBJECT_SEARCH_SPECS) {
+        appendOpt({ label: spec.label, run: () => runObjectSearch(spec) });
+      }
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      const rect = btn.getBoundingClientRect?.();
+      placeNavMenu(menu, rect ? Math.round(rect.left) : 40, rect ? Math.round(rect.bottom + 2) : 80);
+      menu.querySelector(".md-item")?.focus?.();
+    }
+
+    function onSearchOptionsMenuKeydown(ev) {
+      const menu = document.getElementById("doc-nav-search-options-menu");
+      if (!menu || menu.hidden) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeSearchOptionsMenu(true);
+        return;
+      }
+      const rows = Array.from(menu.querySelectorAll(":scope > .md-item"));
+      if (rows.length === 0) return;
+      const at = rows.indexOf(ev.target);
+      let next = null;
+      if (ev.key === "ArrowDown") next = rows[(at + 1 + rows.length) % rows.length];
+      else if (ev.key === "ArrowUp") next = rows[(at - 1 + rows.length) % rows.length];
+      else if (ev.key === "Home") next = rows[0];
+      else if (ev.key === "End") next = rows.at(-1);
+      else if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault?.();
+        ev.target.click?.();
+        return;
+      } else return;
+      ev.preventDefault?.();
+      next?.focus?.();
+    }
+
     function runDocSearchNow() {
       const input = document.getElementById("doc-nav-search-input");
       const countEl = document.getElementById("doc-nav-search-count");
@@ -952,7 +1358,7 @@
         updateSearchNavButtons();
         return;
       }
-      const { matches, truncated } = searchDocMatches(editor, q, isExcludedDocNode);
+      const { matches, truncated } = searchDocMatches(editor, q, isExcludedDocNode, navSearchOptions);
       if (countEl) countEl.textContent = truncated ? `${matches.length}+개 결과` : `${matches.length}개 결과`;
       searchItems = matches.map((m, idx) => ({
         label: m.snippet,
@@ -996,6 +1402,9 @@
       activeNavTab = "headings";
       outlineModule = null;
       outlineWordDoc = null;
+      closeSearchOptionsMenu(false);
+      const optsPanel = document.getElementById("doc-nav-search-opts-panel");
+      if (optsPanel) optsPanel.hidden = true;
       resetDocSearchState();
     }
 
@@ -1064,11 +1473,31 @@
         ev.preventDefault?.();
         runDocSearch();
       });
-      document.getElementById("doc-nav-search-btn")?.addEventListener("click", () => runDocSearch());
+      document.getElementById("doc-nav-search-btn")?.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        const q = String(document.getElementById("doc-nav-search-input")?.value || "").trim();
+        if (q) runDocSearch();
+        const optMenu = document.getElementById("doc-nav-search-options-menu");
+        if (optMenu && !optMenu.hidden) closeSearchOptionsMenu(false);
+        else openSearchOptionsMenu();
+      });
+      for (const [id, key] of [
+        ["doc-nav-opt-case", "matchCase"],
+        ["doc-nav-opt-word", "wholeWord"],
+        ["doc-nav-opt-wild", "useWildcards"],
+      ]) {
+        document.getElementById(id)?.addEventListener("change", (ev) => {
+          navSearchOptions[key] = Boolean(ev.target.checked);
+          saveNavSearchOptions();
+          if (String(document.getElementById("doc-nav-search-input")?.value || "").trim()) runDocSearch();
+        });
+      }
+      syncSearchOptionCheckboxes();
       document.getElementById("doc-nav-search-prev")?.addEventListener("click", () => pickSearchResult(searchIndex - 1));
       document.getElementById("doc-nav-search-next")?.addEventListener("click", () => pickSearchResult(searchIndex + 1));
       document.getElementById("doc-nav-top")?.addEventListener("click", goToTop);
       document.getElementById("btn-outline-ok")?.addEventListener("click", () => {
+        closeSearchOptionsMenu(false);
         document.getElementById("outline-dialog")?.close?.();
       });
       const outlineList = document.getElementById("outline-list");
@@ -1079,6 +1508,7 @@
         const rows = Array.from(outlineList.querySelectorAll(".outline-item"));
         const item = currentOutlineItems[rows.indexOf(row)];
         if (!item?.node) return;
+        closeSearchOptionsMenu(false);
         openNavMenu(ev, item.node);
       });
       const menu = document.getElementById("doc-nav-menu");
@@ -1086,14 +1516,29 @@
         menu.dataset.keysBound = "true";
         menu.addEventListener("keydown", onNavMenuKeydown);
       }
+      const optMenu = document.getElementById("doc-nav-search-options-menu");
+      if (optMenu && !optMenu.dataset.keysBound) {
+        optMenu.dataset.keysBound = "true";
+        optMenu.addEventListener("keydown", onSearchOptionsMenuKeydown);
+      }
       if (!navMenuDismissBound) {
         navMenuDismissBound = true;
         document.addEventListener("mousedown", (ev) => {
           const current = document.getElementById("doc-nav-menu");
           if (current && !current.hidden && !current.contains?.(ev.target)) closeNavMenu(false);
+          const opt = document.getElementById("doc-nav-search-options-menu");
+          const btn = document.getElementById("doc-nav-search-btn");
+          if (opt && !opt.hidden && !opt.contains?.(ev.target) && !btn?.contains?.(ev.target)) closeSearchOptionsMenu(false);
         }, true);
         document.addEventListener("keydown", (ev) => {
           if (ev.key !== "Escape") return;
+          const opt = document.getElementById("doc-nav-search-options-menu");
+          if (opt && !opt.hidden) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeSearchOptionsMenu(true);
+            return;
+          }
           const current = document.getElementById("doc-nav-menu");
           if (!current || current.hidden) return;
           ev.preventDefault?.();
@@ -1140,6 +1585,9 @@
       dialog?.classList.toggle("doc-outline", isWordDoc);
       if (tabs) tabs.hidden = !isWordDoc;
       if (searchRow) searchRow.hidden = !isWordDoc;
+      const optsPanel = document.getElementById("doc-nav-search-opts-panel");
+      if (optsPanel && !isWordDoc) optsPanel.hidden = true;
+      if (!isWordDoc) closeSearchOptionsMenu(false);
       if (title) title.textContent = isWordDoc ? "탐색" : "문서 개요";
       dialog?.setAttribute("aria-label", isWordDoc ? "탐색" : "문서 개요");
       applyNavTab(isWordDoc ? activeNavTab : "headings", false);

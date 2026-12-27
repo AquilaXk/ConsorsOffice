@@ -75,11 +75,12 @@ test("PD-1070 batch 23 dialogs keep the reference titles, tabs, controls and 취
   assert.match(dialogBlock("outline-dialog"), /id="outline-dialog-title">문서 개요</);
   assert.deepEqual(tabLabels("outline-dialog"), ["제목", "페이지", "결과"]);
   const outline = dialogBlock("outline-dialog");
-  assert.match(outline, /id="doc-nav-top"[^>]*data-icon="arrow-up"/);
-  assert.match(outline, /id="doc-nav-search-btn"[^>]*data-icon="search"/);
+  assert.match(outline, /id="doc-nav-top"[^>]*data-icon="nav-jump-top"/);
+  assert.match(outline, /id="doc-nav-search-btn"[^>]*data-icon="nav-search-options"/);
   assert.match(outline, /id="doc-nav-search-prev"[^>]*data-icon="arrow-up"/);
   assert.match(outline, /id="doc-nav-search-next"[^>]*data-icon="arrow-down"/);
   assert.match(HTML, /<div id="doc-nav-menu" class="context-menu" role="menu" aria-label="탐색 메뉴" hidden><\/div>/);
+  assert.match(HTML, /<div id="doc-nav-search-options-menu" class="context-menu" role="menu" aria-label="검색 옵션" hidden><\/div>/);
 });
 
 test("PD-1070 batch 23 dialogs use the shared inset, width and label-gap tokens with a single chevron-down", () => {
@@ -121,7 +122,7 @@ test("PD-1070 batch 23 dialogs use the shared inset, width and label-gap tokens 
     assert.equal(/class="eo-stepper"|class="dialog-unit"/.test(block), false, `#${id} has no stepper or unit box`);
   }
   const iconNames = [...new Set(BATCH23_DIALOGS.flatMap((id) => [...dialogBlock(id).matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1])))].sort((a, b) => a.localeCompare(b));
-  assert.deepEqual(iconNames, ["arrow-down", "arrow-up", "search"]);
+  assert.deepEqual(iconNames, ["arrow-down", "arrow-up", "nav-jump-top", "nav-search-options"]);
 });
 
 test("PD-1079 reopens WordArt gradient and text box warp with DOC model, writer and reader", () => {
@@ -152,9 +153,13 @@ test("PD-1079 navigation pane adds print and heading level submenu after the ver
   assert.match(NAV, /visibleHeadingLevels/);
   assert.match(NAV, /OFFICE_PRINT__\?\.print/);
   const outline = dialogBlock("outline-dialog");
-  assert.equal(/검색 옵션|search-options/.test(outline), false);
-  assert.equal((outline.match(/data-icon="search"/g) ?? []).length, 1);
-  assert.match(ICONS, /search:/);
+  assert.match(outline, /id="doc-nav-search-btn"[^>]*data-icon="nav-search-options"/);
+  assert.match(ICONS, /"nav-search-options":/);
+  assert.match(ICONS, /"nav-jump-top":/);
+  assert.match(ICONS, /"nav-disclosure-open":/);
+  assert.match(ICONS, /"nav-disclosure-closed":/);
+  assert.match(ICONS, /"color-wheel-palette":/);
+  assert.match(ICONS, /"wordart-style-0":/);
   assert.match(ICONS, /"arrow-up":/);
   assert.match(ICONS, /"arrow-down":/);
 });

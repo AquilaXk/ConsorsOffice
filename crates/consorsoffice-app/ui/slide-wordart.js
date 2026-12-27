@@ -40,24 +40,24 @@
     textCascadeUp: "위로 계단", textCascadeDown: "아래로 계단",
   });
 
-  // The styles of the gallery: the text color and the effects each sets (`fill` is the element's text color).
+  // The styles of the gallery: the 15 reference styles in 5×3 order (`fill`, optional `gradient`, `outline`, `shadow`, `reflection`, `glow`, PD-1087).
   const SHADOW = { color: "000000", alphaPct: 40, blurPt: 4, distPt: 3, angleDeg: 45 };
   const STYLES = Object.freeze([
-    { name: "채우기: 검정, 그림자", fill: "000000", shadow: SHADOW },
-    { name: "채우기: 파랑, 그림자", fill: "4472C4", shadow: SHADOW },
-    { name: "채우기: 주황, 그림자", fill: "ED7D31", shadow: SHADOW },
-    { name: "채우기: 금색, 그림자", fill: "FFC000", shadow: SHADOW },
-    { name: "채우기: 녹색, 그림자", fill: "70AD47", shadow: SHADOW },
-    { name: "채우기: 흰색, 윤곽선: 파랑", fill: "FFFFFF", outline: { color: "4472C4", widthPt: 1.5 } },
-    { name: "채우기: 흰색, 윤곽선: 주황", fill: "FFFFFF", outline: { color: "ED7D31", widthPt: 1.5 } },
-    { name: "채우기: 파랑, 윤곽선: 흰색", fill: "4472C4", outline: { color: "FFFFFF", widthPt: 1 }, shadow: SHADOW },
-    { name: "채우기: 검정, 윤곽선: 검정", fill: "000000", outline: { color: "000000", widthPt: 0.75 } },
-    { name: "채우기 없음: 파랑 윤곽선", fill: "FFFFFF", outline: { color: "4472C4", widthPt: 2 } },
-    { name: "채우기: 파랑, 반사", fill: "4472C4", reflection: { alphaPct: 50, sizePct: 55, distPt: 0 } },
-    { name: "채우기: 검정, 반사", fill: "000000", reflection: { alphaPct: 50, sizePct: 55, distPt: 0 } },
-    { name: "채우기: 금색, 네온", fill: "FFC000", glow: { color: "FFC000", radiusPt: 8, alphaPct: 60 } },
-    { name: "채우기: 파랑, 네온", fill: "4472C4", glow: { color: "5B9BD5", radiusPt: 8, alphaPct: 60 } },
-    { name: "채우기: 흰색, 네온: 파랑", fill: "FFFFFF", glow: { color: "2563EB", radiusPt: 10, alphaPct: 70 } },
+    { name: "채우기: 검정, 텍스트 색 1, 그림자", fill: "000000", shadow: SHADOW },
+    { name: "채우기: 파랑, 강조 색 1, 그림자", fill: "5B9BD5", shadow: SHADOW },
+    { name: "채우기: 주황, 강조 색 2, 윤곽선: 강조 색 2", fill: "F8CBAD", outline: { color: "ED7D31", widthPt: 1 } },
+    { name: "채우기: 흰색, 윤곽선: 강조 색 1, 그림자", fill: "FFFFFF", outline: { color: "4472C4", widthPt: 1.25 }, shadow: SHADOW },
+    { name: "채우기: 금색, 강조 색 4, 부드러운 입체 효과", fill: "FFC000", gradient: "linear;180;0:FFE699,50:FFC000,100:BF9000", outline: { color: "BF9000", widthPt: 0.75 }, shadow: SHADOW },
+    { name: "그라데이션 채우기: 회색", fill: "7F7F7F", gradient: "595959,C8C8C8,180" },
+    { name: "그라데이션 채우기: 파랑, 강조 색 1, 반사", fill: "4472C4", gradient: "2F5597,5B9BD5,180", reflection: { alphaPct: 50, sizePct: 55, distPt: 0 } },
+    { name: "채우기: 금색, 강조 색 4, 윤곽선: 강조 색 4, 그림자", fill: "FFE699", outline: { color: "FFC000", widthPt: 1.25 }, shadow: SHADOW },
+    { name: "채우기: 흰색, 윤곽선: 파랑, 네온: 파랑", fill: "FFFFFF", outline: { color: "5B9BD5", widthPt: 1.25 }, glow: { color: "5B9BD5", radiusPt: 8, alphaPct: 60 } },
+    { name: "그라데이션 채우기: 회색, 입체 효과", fill: "7F7F7F", gradient: "linear;135;0:B8B8B8,50:7F7F7F,100:404040", outline: { color: "404040", widthPt: 0.75 }, shadow: SHADOW },
+    { name: "채우기: 검정, 윤곽선: 흰색, 그림자", fill: "000000", outline: { color: "FFFFFF", widthPt: 1 }, shadow: SHADOW },
+    { name: "채우기: 검정, 윤곽선: 흰색, 파랑 그림자", fill: "000000", outline: { color: "FFFFFF", widthPt: 1 }, shadow: { color: "4472C4", alphaPct: 80, blurPt: 1, distPt: 2, angleDeg: 45 } },
+    { name: "채우기: 파랑, 강조 색 1, 윤곽선: 흰색, 그림자", fill: "4472C4", outline: { color: "FFFFFF", widthPt: 1 }, shadow: SHADOW },
+    { name: "채우기: 흰색, 윤곽선: 주황, 강조 색 2, 그림자", fill: "FFFFFF", outline: { color: "ED7D31", widthPt: 1.5 }, shadow: { color: "ED7D31", alphaPct: 60, blurPt: 2, distPt: 2, angleDeg: 45 } },
+    { name: "채우기: 회색, 내부 그림자", fill: "D9D9D9", outline: { color: "A6A6A6", widthPt: 0.75 }, shadow: SHADOW },
   ]);
 
   const hex6 = (raw, fallback) => host.__CONSORSOFFICE_SLIDE_FX__.hex6(raw, fallback);

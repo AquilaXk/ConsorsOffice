@@ -1,8 +1,8 @@
 use consorsoffice_formats::{
     CharAdvanced, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage,
     RichImageCrop, RichImageLayout, RichImageWrap, RichParagraph, RichRun, RichTable,
-    TableCellImage, TextFx, TextGradient, UniversalFormatConverter, MAX_IMAGE_POS_EMU,
-    MAX_TEXT_OUTLINE_QPT,
+    TableCellImage, TextFx, TextGradient, TextGradientDir, TextGradientKind, TextGradientStop,
+    UniversalFormatConverter, MAX_IMAGE_POS_EMU, MAX_TEXT_OUTLINE_QPT,
 };
 
 fn round_trip_docx(doc: &RichDocument) -> RichDocument {
@@ -69,11 +69,7 @@ fn docx_w14_text_gradient_roundtrips_through_text_fill() {
     let mut doc = RichDocument::default();
     let fx = TextFx {
         text_fill_color: Some(0x11_2233),
-        text_gradient: Some(TextGradient {
-            from: 0x1E_5EFF,
-            to: 0x0E_A5E9,
-            angle_deg: 90,
-        }),
+        text_gradient: Some(TextGradient::linear_two(0x1E_5EFF, 0x0E_A5E9, 90)),
         ..TextFx::default()
     };
     let mut run = RichRun::plain("그라데이션");
@@ -102,21 +98,14 @@ fn docx_w14_text_gradient_roundtrips_through_text_fill() {
     let got = p.runs[0].advanced.fx;
     assert_eq!(
         got.text_gradient,
-        Some(TextGradient {
-            from: 0x1E_5EFF,
-            to: 0x0E_A5E9,
-            angle_deg: 90,
-        })
+        Some(TextGradient::linear_two(0x1E_5EFF, 0x0E_A5E9, 90))
     );
     assert_eq!(got.text_fill_color, None);
 
     let mut angled = doc.clone();
     if let RichBlock::Paragraph(p) = &mut angled.blocks[0] {
-        p.runs[0].advanced.fx.text_gradient = Some(TextGradient {
-            from: 0xFF_0000,
-            to: 0x00_00FF,
-            angle_deg: 270,
-        });
+        p.runs[0].advanced.fx.text_gradient =
+            Some(TextGradient::linear_two(0xFF_0000, 0x00_00FF, 270));
     }
     let back = round_trip_docx(&angled);
     let RichBlock::Paragraph(p) = &back.blocks[0] else {
@@ -126,6 +115,98 @@ fn docx_w14_text_gradient_roundtrips_through_text_fill() {
         p.runs[0].advanced.fx.text_gradient.map(|g| g.angle_deg),
         Some(270)
     );
+
+    // PD-1087: multi-stop linear with alpha, radial with corner focus, rectangular and path gradients.
+    let cases = [
+        TextGradient::from_stops(
+            TextGradientKind::Linear,
+            TextGradientDir::Center,
+            135,
+            &[
+                TextGradientStop {
+                    pos_pct: 0,
+                    color: 0xFF_0000,
+                    alpha_pct: 100,
+                },
+                TextGradientStop {
+                    pos_pct: 45,
+                    color: 0x00_FF00,
+                    alpha_pct: 60,
+                },
+                TextGradientStop {
+                    pos_pct: 100,
+                    color: 0x00_00FF,
+                    alpha_pct: 80,
+                },
+            ],
+        )
+        .expect("3-stop linear"),
+        TextGradient::from_stops(
+            TextGradientKind::Radial,
+            TextGradientDir::BottomRight,
+            0,
+            &[
+                TextGradientStop {
+                    pos_pct: 0,
+                    color: 0xFF_FFFF,
+                    alpha_pct: 100,
+                },
+                TextGradientStop {
+                    pos_pct: 100,
+                    color: 0x1E_5EFF,
+                    alpha_pct: 100,
+                },
+            ],
+        )
+        .expect("radial br"),
+        TextGradient::from_stops(
+            TextGradientKind::Rectangular,
+            TextGradientDir::TopLeft,
+            0,
+            &[
+                TextGradientStop {
+                    pos_pct: 10,
+                    color: 0xED_7D31,
+                    alpha_pct: 90,
+                },
+                TextGradientStop {
+                    pos_pct: 90,
+                    color: 0x44_72C4,
+                    alpha_pct: 100,
+                },
+            ],
+        )
+        .expect("rectangular tl"),
+        TextGradient::from_stops(
+            TextGradientKind::Path,
+            TextGradientDir::Center,
+            0,
+            &[
+                TextGradientStop {
+                    pos_pct: 0,
+                    color: 0xFF_C000,
+                    alpha_pct: 100,
+                },
+                TextGradientStop {
+                    pos_pct: 100,
+                    color: 0x70_AD47,
+                    alpha_pct: 75,
+                },
+            ],
+        )
+        .expect("path"),
+    ];
+    for expected in cases {
+        let mut custom = doc.clone();
+        if let RichBlock::Paragraph(p) = &mut custom.blocks[0] {
+            p.runs[0].advanced.fx.text_gradient = Some(expected);
+        }
+        let round = round_trip_docx(&custom);
+        let RichBlock::Paragraph(p) = &round.blocks[0] else {
+            panic!("expected paragraph");
+        };
+        assert_eq!(p.runs[0].advanced.fx.text_gradient, Some(expected));
+    }
 }
 
 #[test]

@@ -70,6 +70,31 @@ export class HwpDocument {
         }
     }
     /**
+     * Applies registered style `style_id` to `(section_index, para_index)` (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} style_id
+     * @returns {string}
+     */
+    applyStyle(section_index, para_index, style_id) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_applyStyle(this.__wbg_ptr, section_index, para_index, style_id);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * @returns {Uint8Array}
      */
     autoFixHwpx() {
@@ -163,6 +188,43 @@ export class HwpDocument {
         return HwpDocument.__wrap(ret[0]);
     }
     /**
+     * Converts characters in-place inside a specific table cell paragraph (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @param {string} new_text
+     * @returns {string}
+     */
+    convertCellParagraphChars(section_index, para_index, table_index, row, col, cell_para, new_text) {
+        let deferred9_0;
+        let deferred9_1;
+        try {
+            const val2 = +section_index;
+            const val3 = +para_index;
+            const val4 = +table_index;
+            const val5 = +row;
+            const val6 = +col;
+            const val7 = +cell_para;
+            const ptr0 = passStringToWasm0(new_text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_convertCellParagraphChars(this.__wbg_ptr, val2, val3, val4, val5, val6, val7, ptr0, len0);
+            var ptr8 = ret[0];
+            var len8 = ret[1];
+            if (ret[3]) {
+                ptr8 = 0; len8 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred9_0 = ptr8;
+            deferred9_1 = len8;
+            return getStringFromWasm0(ptr8, len8);
+        } finally {
+            wasm.__wbindgen_free(deferred9_0, deferred9_1, 1);
+        }
+    }
+    /**
      * @param {number} section_idx
      * @param {number} para_idx
      * @param {string} new_text
@@ -208,11 +270,95 @@ export class HwpDocument {
         return HwpDocument.__wrap(ret);
     }
     /**
+     * Creates a section footer for `apply_page` (`"both"`, `"even"`, `"odd"`) (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {string} apply_page
+     * @returns {string}
+     */
+    createFooter(section_index, apply_page) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const val2 = +section_index;
+            const ptr0 = passStringToWasm0(apply_page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_createFooter(this.__wbg_ptr, val2, ptr0, len0);
+            var ptr3 = ret[0];
+            var len3 = ret[1];
+            if (ret[3]) {
+                ptr3 = 0; len3 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred4_0 = ptr3;
+            deferred4_1 = len3;
+            return getStringFromWasm0(ptr3, len3);
+        } finally {
+            wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+        }
+    }
+    /**
+     * Creates a section header for `apply_page` (`"both"`, `"even"`, `"odd"`) (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {string} apply_page
+     * @returns {string}
+     */
+    createHeader(section_index, apply_page) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const val2 = +section_index;
+            const ptr0 = passStringToWasm0(apply_page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_createHeader(this.__wbg_ptr, val2, ptr0, len0);
+            var ptr3 = ret[0];
+            var len3 = ret[1];
+            if (ret[3]) {
+                ptr3 = 0; len3 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred4_0 = ptr3;
+            deferred4_1 = len3;
+            return getStringFromWasm0(ptr3, len3);
+        } finally {
+            wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+        }
+    }
+    /**
      * @returns {HwpDocument}
      */
     static createSample() {
         const ret = wasm.hwpdocument_createSample();
         return HwpDocument.__wrap(ret);
+    }
+    /**
+     * Deletes `len` characters starting at `char_offset` inside a specific table cell paragraph (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @param {number} char_offset
+     * @param {number} len
+     * @returns {string}
+     */
+    deleteTextInCell(section_index, para_index, table_index, row, col, cell_para, char_offset, len) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_deleteTextInCell(this.__wbg_ptr, section_index, para_index, table_index, row, col, cell_para, char_offset, len);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
     }
     /**
      * @param {Uint8Array | number[]} other_bytes
@@ -248,6 +394,15 @@ export class HwpDocument {
         return v1;
     }
     /**
+     * Executes a serialized CQRS [`EditCommand`] JSON object (undo-tracked, Fail-Closed).
+     *
+     * Common externally-tagged JSON schemas:
+     * - `{"ToggleList": {"section": 0, "paragraph": 0, "kind": "Outline"|"Bullet"|"Number"|"None", "heading_id": 0, "level": 0}}`
+     * - `{"ReplaceAll": {"pattern": "old", "replacement": "new", "case_sensitive": false}}`
+     * - `{"InsertPicture": {"section": 0, "paragraph": 0, "bytes": [...], "ext": "png", "width_mm": 40.0, "height_mm": 30.0}}`
+     * - `{"InsertTable": {"section": 0, "paragraph_index": 0, "rows": 3, "cols": 3}}`
+     * - `{"MergeParagraph": {"section": 0, "paragraph": 0}}`
+     * - `{"SplitParagraph": {"section": 0, "paragraph": 0, "char_offset": 4}}`
      * @param {string} cmd_json
      */
     executeCommandJson(cmd_json) {
@@ -611,6 +766,29 @@ export class HwpDocument {
         return v2;
     }
     /**
+     * Returns all headers and footers configured on `section_index` as JSON (Fail-Closed).
+     * @param {number} section_index
+     * @returns {string}
+     */
+    getHeaderFooterJson(section_index) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getHeaderFooterJson(this.__wbg_ptr, section_index);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * @param {number} page_index
      * @returns {string}
      */
@@ -619,6 +797,29 @@ export class HwpDocument {
         let deferred2_1;
         try {
             const ret = wasm.hwpdocument_getPageLayerTree(this.__wbg_ptr, page_index);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * Queries the active section-level page number placement, format, start number, dash, and side_char.
+     * @param {number} section_index
+     * @returns {string}
+     */
+    getPageNumberPositionJson(section_index) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getPageNumberPositionJson(this.__wbg_ptr, section_index);
             var ptr1 = ret[0];
             var len1 = ret[1];
             if (ret[3]) {
@@ -643,6 +844,30 @@ export class HwpDocument {
         let deferred2_1;
         try {
             const ret = wasm.hwpdocument_getParaPropertiesJson(this.__wbg_ptr, section_index, para_index);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * Returns inline controls inside `(section_index, para_index)` with exact visible-text `char_offset`.
+     * @param {number} section_index
+     * @param {number} para_index
+     * @returns {string}
+     */
+    getParagraphControlsJson(section_index, para_index) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getParagraphControlsJson(this.__wbg_ptr, section_index, para_index);
             var ptr1 = ret[0];
             var len1 = ret[1];
             if (ret[3]) {
@@ -724,6 +949,31 @@ export class HwpDocument {
         }
     }
     /**
+     * Returns rendered cell bounding boxes (in mm) across all paginated slices of a table.
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @returns {string}
+     */
+    getTableCellBboxesJson(section_index, para_index, table_index) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getTableCellBboxesJson(this.__wbg_ptr, section_index, para_index, table_index);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * Queries metadata and text contents of a table cell (Fail-Closed on out-of-bounds indices).
      * @param {number} section_index
      * @param {number} para_index
@@ -737,6 +987,59 @@ export class HwpDocument {
         let deferred2_1;
         try {
             const ret = wasm.hwpdocument_getTableCellJson(this.__wbg_ptr, section_index, para_index, table_index, row, col);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * Returns plain text of paragraph `cell_para` inside table cell `(row, col)`.
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @returns {string}
+     */
+    getTableCellParaText(section_index, para_index, table_index, row, col, cell_para) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getTableCellParaText(this.__wbg_ptr, section_index, para_index, table_index, row, col, cell_para);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * Returns table dimensions `{ rows, cols, cell_count }` (Fail-Closed on out-of-bounds).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @returns {string}
+     */
+    getTableDimensionsJson(section_index, para_index, table_index) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getTableDimensionsJson(this.__wbg_ptr, section_index, para_index, table_index);
             var ptr1 = ret[0];
             var len1 = ret[1];
             if (ret[3]) {
@@ -828,6 +1131,51 @@ export class HwpDocument {
         }
     }
     /**
+     * Inserts a character overlap (`char_overlap`) control inside a specific table cell paragraph (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @param {number} char_offset
+     * @param {string} chars
+     * @param {number} border_shape
+     * @param {number} inner_size_step
+     * @param {boolean} overlap_inside_shape
+     * @returns {string}
+     */
+    insertCharOverlapInCell(section_index, para_index, table_index, row, col, cell_para, char_offset, chars, border_shape, inner_size_step, overlap_inside_shape) {
+        let deferred13_0;
+        let deferred13_1;
+        try {
+            const val2 = +section_index;
+            const val3 = +para_index;
+            const val4 = +table_index;
+            const val5 = +row;
+            const val6 = +col;
+            const val7 = +cell_para;
+            const val8 = +char_offset;
+            const val9 = +border_shape;
+            const val10 = +inner_size_step;
+            const val11 = +overlap_inside_shape;
+            const ptr0 = passStringToWasm0(chars, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_insertCharOverlapInCell(this.__wbg_ptr, val2, val3, val4, val5, val6, val7, val8, ptr0, len0, val9, val10, val11);
+            var ptr12 = ret[0];
+            var len12 = ret[1];
+            if (ret[3]) {
+                ptr12 = 0; len12 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred13_0 = ptr12;
+            deferred13_1 = len12;
+            return getStringFromWasm0(ptr12, len12);
+        } finally {
+            wasm.__wbindgen_free(deferred13_0, deferred13_1, 1);
+        }
+    }
+    /**
      * @param {number} section_idx
      * @param {number} para_idx
      * @param {number} char_offset
@@ -888,6 +1236,55 @@ export class HwpDocument {
         }
     }
     /**
+     * Inserts a `%dte` date/time code field inside a specific table cell paragraph (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @param {number} char_offset
+     * @param {string} command
+     * @param {string} text
+     * @returns {string}
+     */
+    insertDateFieldInCell(section_index, para_index, table_index, row, col, cell_para, char_offset, command, text) {
+        let deferred11_0;
+        let deferred11_1;
+        try {
+            const val3 = +section_index;
+            const val4 = +para_index;
+            const val5 = +table_index;
+            const val6 = +row;
+            const val7 = +col;
+            const val8 = +cell_para;
+            const val9 = +char_offset;
+            let ptr0, len0, ptr1, len1;
+            try {
+                ptr0 = passStringToWasm0(command, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len1 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            const ret = wasm.hwpdocument_insertDateFieldInCell(this.__wbg_ptr, val3, val4, val5, val6, val7, val8, val9, ptr0, len0, ptr1, len1);
+            var ptr10 = ret[0];
+            var len10 = ret[1];
+            if (ret[3]) {
+                ptr10 = 0; len10 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred11_0 = ptr10;
+            deferred11_1 = len10;
+            return getStringFromWasm0(ptr10, len10);
+        } finally {
+            wasm.__wbindgen_free(deferred11_0, deferred11_1, 1);
+        }
+    }
+    /**
      * @param {number} section_idx
      * @param {number} para_idx
      * @param {number} char_offset
@@ -928,6 +1325,78 @@ export class HwpDocument {
         }
     }
     /**
+     * Inserts an endnote at `(section_index, para_index, char_offset)` (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} char_offset
+     * @param {string} text
+     * @returns {string}
+     */
+    insertEndnote(section_index, para_index, char_offset, text) {
+        let deferred6_0;
+        let deferred6_1;
+        try {
+            const val2 = +section_index;
+            const val3 = +para_index;
+            const val4 = +char_offset;
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_insertEndnote(this.__wbg_ptr, val2, val3, val4, ptr0, len0);
+            var ptr5 = ret[0];
+            var len5 = ret[1];
+            if (ret[3]) {
+                ptr5 = 0; len5 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred6_0 = ptr5;
+            deferred6_1 = len5;
+            return getStringFromWasm0(ptr5, len5);
+        } finally {
+            wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+        }
+    }
+    /**
+     * Inserts a `%pat` (`$F`) filename code field inside a specific table cell paragraph (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @param {number} char_offset
+     * @param {boolean} editable
+     * @param {string} text
+     * @returns {string}
+     */
+    insertFileNameFieldInCell(section_index, para_index, table_index, row, col, cell_para, char_offset, editable, text) {
+        let deferred11_0;
+        let deferred11_1;
+        try {
+            const val2 = +section_index;
+            const val3 = +para_index;
+            const val4 = +table_index;
+            const val5 = +row;
+            const val6 = +col;
+            const val7 = +cell_para;
+            const val8 = +char_offset;
+            const val9 = +editable;
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_insertFileNameFieldInCell(this.__wbg_ptr, val2, val3, val4, val5, val6, val7, val8, val9, ptr0, len0);
+            var ptr10 = ret[0];
+            var len10 = ret[1];
+            if (ret[3]) {
+                ptr10 = 0; len10 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred11_0 = ptr10;
+            deferred11_1 = len10;
+            return getStringFromWasm0(ptr10, len10);
+        } finally {
+            wasm.__wbindgen_free(deferred11_0, deferred11_1, 1);
+        }
+    }
+    /**
      * @param {number} section_idx
      * @param {number} para_idx
      * @param {number} char_offset
@@ -957,6 +1426,76 @@ export class HwpDocument {
             return getStringFromWasm0(ptr6, len6);
         } finally {
             wasm.__wbindgen_free(deferred7_0, deferred7_1, 1);
+        }
+    }
+    /**
+     * Inserts a footnote at `(section_index, para_index, char_offset)` (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} char_offset
+     * @param {string} text
+     * @returns {string}
+     */
+    insertFootnote(section_index, para_index, char_offset, text) {
+        let deferred6_0;
+        let deferred6_1;
+        try {
+            const val2 = +section_index;
+            const val3 = +para_index;
+            const val4 = +char_offset;
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_insertFootnote(this.__wbg_ptr, val2, val3, val4, ptr0, len0);
+            var ptr5 = ret[0];
+            var len5 = ret[1];
+            if (ret[3]) {
+                ptr5 = 0; len5 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred6_0 = ptr5;
+            deferred6_1 = len5;
+            return getStringFromWasm0(ptr5, len5);
+        } finally {
+            wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+        }
+    }
+    /**
+     * Inserts `text` at `char_offset` inside a specific table cell paragraph (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {number} para_index
+     * @param {number} table_index
+     * @param {number} row
+     * @param {number} col
+     * @param {number} cell_para
+     * @param {number} char_offset
+     * @param {string} text
+     * @returns {string}
+     */
+    insertTextInCell(section_index, para_index, table_index, row, col, cell_para, char_offset, text) {
+        let deferred10_0;
+        let deferred10_1;
+        try {
+            const val2 = +section_index;
+            const val3 = +para_index;
+            const val4 = +table_index;
+            const val5 = +row;
+            const val6 = +col;
+            const val7 = +cell_para;
+            const val8 = +char_offset;
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_insertTextInCell(this.__wbg_ptr, val2, val3, val4, val5, val6, val7, val8, ptr0, len0);
+            var ptr9 = ret[0];
+            var len9 = ret[1];
+            if (ret[3]) {
+                ptr9 = 0; len9 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred10_0 = ptr9;
+            deferred10_1 = len9;
+            return getStringFromWasm0(ptr9, len9);
+        } finally {
+            wasm.__wbindgen_free(deferred10_0, deferred10_1, 1);
         }
     }
     /**
@@ -1514,6 +2053,45 @@ export class HwpDocument {
         }
     }
     /**
+     * Updates text of a section header or footer for `apply_page` (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {boolean} is_footer
+     * @param {string} apply_page
+     * @param {string} text
+     * @returns {string}
+     */
+    setHeaderFooterText(section_index, is_footer, apply_page, text) {
+        let deferred6_0;
+        let deferred6_1;
+        try {
+            const val3 = +section_index;
+            const val4 = +is_footer;
+            let ptr0, len0, ptr1, len1;
+            try {
+                ptr0 = passStringToWasm0(apply_page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len1 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            const ret = wasm.hwpdocument_setHeaderFooterText(this.__wbg_ptr, val3, val4, ptr0, len0, ptr1, len1);
+            var ptr5 = ret[0];
+            var len5 = ret[1];
+            if (ret[3]) {
+                ptr5 = 0; len5 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred6_0 = ptr5;
+            deferred6_1 = len5;
+            return getStringFromWasm0(ptr5, len5);
+        } finally {
+            wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+        }
+    }
+    /**
      * @param {number} numbering_id
      * @param {number} start
      * @param {string} formats_json
@@ -1539,6 +2117,34 @@ export class HwpDocument {
             return getStringFromWasm0(ptr4, len4);
         } finally {
             wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+        }
+    }
+    /**
+     * Configures section-level page numbering placement, format, start number, `dash` (`- I -`),
+     * and `side_char` from a JSON spec (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {string} spec_json
+     * @returns {string}
+     */
+    setPageNumberPositionJson(section_index, spec_json) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const val2 = +section_index;
+            const ptr0 = passStringToWasm0(spec_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_setPageNumberPositionJson(this.__wbg_ptr, val2, ptr0, len0);
+            var ptr3 = ret[0];
+            var len3 = ret[1];
+            if (ret[3]) {
+                ptr3 = 0; len3 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred4_0 = ptr3;
+            deferred4_1 = len3;
+            return getStringFromWasm0(ptr3, len3);
+        } finally {
+            wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
         }
     }
     /**
@@ -1578,6 +2184,33 @@ export class HwpDocument {
             return getStringFromWasm0(ptr5, len5);
         } finally {
             wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+        }
+    }
+    /**
+     * Updates section page definition, column layout, and text direction from JSON (undo-tracked, Fail-Closed).
+     * @param {number} section_index
+     * @param {string} spec_json
+     * @returns {string}
+     */
+    setSectionDefJson(section_index, spec_json) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const val2 = +section_index;
+            const ptr0 = passStringToWasm0(spec_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_setSectionDefJson(this.__wbg_ptr, val2, ptr0, len0);
+            var ptr3 = ret[0];
+            var len3 = ret[1];
+            if (ret[3]) {
+                ptr3 = 0; len3 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred4_0 = ptr3;
+            deferred4_1 = len3;
+            return getStringFromWasm0(ptr3, len3);
+        } finally {
+            wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
         }
     }
     /**

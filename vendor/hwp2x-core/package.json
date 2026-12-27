@@ -1,6 +1,6 @@
 {
   "name": "hwp2x",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "type": "module",
   "license": "Apache-2.0",
   "main": "hwp2x.js",

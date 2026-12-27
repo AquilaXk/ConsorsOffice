@@ -18,7 +18,7 @@ const PACKAGES = {
   "vendor/hwp2x-core": {
     manifest: "package.json",
     name: "hwp2x",
-    version: "0.5.3",
+    version: "0.5.4",
     license: "Apache-2.0",
     metadata: [
       "LICENSE",

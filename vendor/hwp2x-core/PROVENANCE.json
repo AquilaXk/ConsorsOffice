@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "package": "hwp2x",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "license": "Apache-2.0",
   "source": "https://github.com/AquilaXk/hwp2x",
-  "releaseUrl": "https://github.com/AquilaXk/hwp2x/releases/tag/v0.5.3",
-  "commit": "c0f291a24670271c81d0c53722304d9cc0e9e95a",
-  "tarballSha256": "09d8c94d79d7bf161d230dba60c577b71b5871e9451f431869b4ba1f322dbc31",
+  "releaseUrl": "https://github.com/AquilaXk/hwp2x/releases/tag/v0.5.4",
+  "commit": "b2e23ac2540ccd5a917bc6d053c3dc0745b72834",
+  "tarballSha256": "bcca2a8576953babc1142d87bf8e25ddf407d9063089f5fe41acf8f01a7a7306",
   "artifacts": {
     "LICENSE": {
       "bytes": 11357,
@@ -17,24 +17,24 @@
       "sha256": "18c30cd73753ae1695ac2d34bcac50b0465ed6691c374a0d2828dc4fc5add0cb"
     },
     "hwp2x.d.ts": {
-      "bytes": 21738,
-      "sha256": "a3cef8e630cdcf8a8b38e6cc125c22b6ebf67fd989b08cb7f0cd811fb0afecc9"
+      "bytes": 30434,
+      "sha256": "0b52c942e00a804a32713ff58b17c07496ea847e63b15a182bb4b3447e2ca938"
     },
     "hwp2x.js": {
-      "bytes": 77905,
-      "sha256": "11468bb00e3026b9de6ae354a7e7fc1c66e2f2495f58076e1576bdd3e99d82f6"
+      "bytes": 102408,
+      "sha256": "1efdce72b73b61cc277dba7c0b06e292abf827fc5c7ca9c661ae7dc1f34723fb"
     },
     "hwp2x_bg.wasm": {
-      "bytes": 9315932,
-      "sha256": "28ee9c4c7e97e8d098df170a9e57099278d157a0910b8e938d87d5ce9e6aa43a"
+      "bytes": 9436605,
+      "sha256": "1030e76cc9388edf2b46eb645fefae85bc0ca358b3d9dafee8f32eb0837918ce"
     },
     "hwp2x_bg.wasm.d.ts": {
-      "bytes": 11279,
-      "sha256": "bdcf0a8ab49f48cb47b2a7556e0ab5d95459b4fbbb4681f989a50c57f9a554bd"
+      "bytes": 14334,
+      "sha256": "bb581df863ef38698eb8ec73ccfea7d213b455eeff52318f36170b7bfe5c5320"
     },
     "package.json": {
       "bytes": 236,
-      "sha256": "3f4f553cb0acf124aabaa0ce443b66924773127acd2a49c9e631de78dc1a4a60"
+      "sha256": "ea4bd40acb96004c766ec4568ef8dbe5cc7d807ae3870bd2e69ad402bfb8fff6"
     }
   }
 }

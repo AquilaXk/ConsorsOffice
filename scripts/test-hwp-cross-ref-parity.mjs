@@ -27,7 +27,7 @@ test("hwp2x exposes field readers and outline list but no cross-reference insert
   }
   assert.deepEqual(
     methods.filter((name) => /^insert.*Field/.test(name)).sort((a, b) => a.localeCompare(b)),
-    ["insertDateField", "insertFileNameField"],
+    ["insertDateField", "insertDateFieldInCell", "insertFileNameField", "insertFileNameFieldInCell"],
   );
   assert.deepEqual(methods.filter((name) => /cross/i.test(name)), []);
 

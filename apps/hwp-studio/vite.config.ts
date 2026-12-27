@@ -1,5 +1,5 @@
 /**
- * ConsorsOffice self-contained build of apps/hwp-studio powered by vendored hwp2x v0.5.3 WASM
+ * ConsorsOffice self-contained build of apps/hwp-studio powered by vendored hwp2x v0.5.4 WASM
  * (vendor/hwp2x-core). Required MIT UI/editor sources live in ./src/upstream, ConsorsOffice
  * overlay/bridge modules live in ./src, and static assets live in ./static.
  *

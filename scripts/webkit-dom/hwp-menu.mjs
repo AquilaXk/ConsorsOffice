@@ -177,9 +177,8 @@ export const hwpMenuSteps = [
     await dialog.locator(".dialog-btn").last().click();
     await dialog.waitFor({ state: "detached" });
     // The engine's own text on the first page: - III - at the top (the start number 3 in roman capitals).
-    // The sample numbers its pages from its own 새 번호 (the engine draws that number); the shape is the dialog's: - I - at the top.
     const batch = await editorCall(page, "getPrintPages", { from: 0, count: 4 });
-    const shaped = batch.pages.some((p) => /<text[^>]*>-<\/text>\s*<text[^>]*>I<\/text>\s*<text[^>]*>-<\/text>/.test(p.svg));
+    const shaped = batch.pages.some((p) => /<text[^>]*>-<\/text>\s*<text[^>]*>III<\/text>\s*<text[^>]*>-<\/text>/.test(p.svg));
     assert.ok(shaped, "a page carries the number in roman capitals between two dashes");
   }],
 
@@ -727,8 +726,20 @@ export const hwpMenuSteps = [
       const bytes = new Uint8Array(await page.evaluate(async () => Array.from(new Uint8Array(await window.__eoCall("exportHwp", {})))));
       const doc = new engine.HwpDocument(bytes);
       try {
-        const para = Array.from({ length: doc.paragraphCount(0) }, (_, p) => p).find((p) => doc.getTextRange(0, p, 0, 20).toLowerCase() === "abcdefgh");
-        return { text: doc.getTextRange(0, para, 0, 20), controls: [] };
+        const cleanText = (p) => {
+          const rawText = doc.getTextRange(0, p, 0, 30);
+          const ctrls = JSON.parse(doc.getParagraphControlsJson(0, p));
+          const notes = ctrls.filter((c) => c.kind === "footnote" || c.kind === "endnote").sort((a, b) => b.char_offset - a.char_offset);
+          const chars = [...rawText];
+          for (const n of notes) {
+            const tail = chars.slice(n.char_offset).join("");
+            const m = /^\[\d+\]/.exec(tail);
+            if (m) chars.splice(n.char_offset, m[0].length);
+          }
+          return { text: chars.join(""), controls: ctrls.filter((c) => c.kind === "footnote").map((c) => c.char_offset) };
+        };
+        const para = Array.from({ length: doc.paragraphCount(0) }, (_, p) => p).find((p) => cleanText(p).text.toLowerCase() === "abcdefgh");
+        return cleanText(para);
       } finally {
         doc.free();
       }

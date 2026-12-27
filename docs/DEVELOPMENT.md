@@ -53,7 +53,7 @@ ConsorsOffice/
 ├── apps/hwp-studio/                  # 고정된 rhwp 위의 한글 편집기 오버레이
 ├── apps/quicklook/                   # macOS 빠른 보기 확장(별도 워크스페이스)
 ├── vendor/                           # 패치한 사본(각 폴더의 PATCHES.md 또는 RHWP_PATCHES.md), rhwp WASM(PROVENANCE.json)
-├── vendor/hwp2x-core/                # 고정 판본 hwp2x v0.5.3 WASM 패키지(Apache-2.0)
+├── vendor/hwp2x-core/                # 고정 판본 hwp2x v0.5.4 WASM 패키지(Apache-2.0)
 ├── scripts/                          # 위생 가드, 번들 계약 검사, 모듈별 WebUI·DOM·실제 Chrome/WebKit 회귀 시험(`test-webui-*.mjs`, `webkit-dom/`, `hwp-roundtrip-cdp.mjs`)
 └── docs/                             # 아키텍처, 포맷 지원, 성능, 정책 결정 기록(SSOT), 제품 명세
 ```

@@ -41,7 +41,7 @@ ConsorsOffice/
 │   ├── hwp-studio/                                # 고정된 rhwp 업스트림 위의 한글 편집기 오버레이(임베드 전용)
 │   └── quicklook/                                 # macOS Finder 빠른 보기 확장과 C ABI 크레이트(별도 워크스페이스)
 ├── vendor/                                        # 패치한 사본: svg2pdf(RHWP_PATCHES.md), 글꼴 부분집합 크레이트(PATCHES.md), rhwp WASM(PROVENANCE.json)
-├── vendor/hwp2x-core/                             # 고정 판본 hwp2x v0.5.3 WASM 패키지 (PD-958)
+├── vendor/hwp2x-core/                             # 고정 판본 hwp2x v0.5.4 WASM 패키지 (PD-963)
 ├── scripts/
 │   ├── check-repo-hygiene.mjs                     # 외부 서비스명·AI 흔적·수치 정합성·XSS·데스크톱 셸 권한 가드
 │   ├── generate-desktop-icons.mjs                 # ConsorsOffice 마스터 PNG 기반 데스크톱·문서 사이트·WebUI 아이콘(PNG/ICO/ICNS/SVG) 결정론적 생성기
@@ -168,11 +168,11 @@ macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 
 
 ## 5. HWP 편집기 WASM 및 UI 경계 (`vendor/hwp2x-core`, `apps/hwp-studio`, PD-958)
 
-HWP 5.0·HWPX 편집기 코어는 서브모듈 없이 `vendor/hwp2x-core/`에 벤더링한 `hwp2x v0.5.3` WebAssembly 패키지(Apache-2.0)와 자립형 `apps/hwp-studio/` 소스로 구성합니다.
+HWP 5.0·HWPX 편집기 코어는 서브모듈 없이 `vendor/hwp2x-core/`에 벤더링한 `hwp2x v0.5.4` WebAssembly 패키지(Apache-2.0)와 자립형 `apps/hwp-studio/` 소스로 구성합니다.
 
 ### 5.1 HWP 편집기 자산: 벤더 WASM·자립 번들·글꼴 (PD-081, PD-958)
 
-- `vendor/hwp2x-core/`는 `hwp2x v0.5.3` 사전 빌드 WASM 패키지(`hwp2x.js`, `hwp2x_bg.wasm`, `hwp2x.d.ts`, `LICENSE`, `THIRD_PARTY.md`, `PROVENANCE.json`)이며 파일별 크기·SHA-256과 WASM 헤더를 `scripts/verify-hwp2x-core.mjs`가 fail-closed로 검사합니다. CI는 WASM을 빌드하지 않습니다.
+- `vendor/hwp2x-core/`는 `hwp2x v0.5.4` 사전 빌드 WASM 패키지(`hwp2x.js`, `hwp2x_bg.wasm`, `hwp2x.d.ts`, `LICENSE`, `THIRD_PARTY.md`, `PROVENANCE.json`)이며 파일별 크기·SHA-256과 WASM 헤더를 `scripts/verify-hwp2x-core.mjs`가 fail-closed로 검사합니다. CI는 WASM을 빌드하지 않습니다.
 - `apps/hwp-studio`는 자립형 편집기 프로젝트입니다(`apps/hwp-studio/src/upstream/`의 MIT UI 셸과 `apps/hwp-studio/src/core/wasm-bridge.ts`의 `hwp2x` 브리지). `scripts/build-hwp-studio.mjs`가 `npm ci --ignore-scripts`와 `vite build`로 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않는 생성물)를 만들고 `scripts/check-hwp-studio-bundle.mjs`가 외부 URL·`eval`·`__TAURI`·인라인 스타일/스크립트·벤더 WASM 불일치·크기 예산(20 MiB)을 검사합니다. `scripts/hwp-studio-harness.mjs`가 번들 단독으로 임베드 프로토콜과 편집 왕복을 검증합니다.
 - `assets/fonts`는 SIL OFL 1.1 글꼴만 담고(`fonts.json`, `FONTS.md`, `licenses/`) `scripts/verify-fonts.mjs`가 라이선스·해시를 검사합니다. 위생 가드는 Git이 추적할 파일 기준으로 후보를 모으고 `vendor/hwp2x-core`·`ui/hwp-studio`를 내용 검사에서 제외하는 대신 위 해시·정적 검사로 대체합니다. 고지는 `THIRD_PARTY_NOTICES.md`, 설계 문서는 `docs/rhwp-integration-design.md`에 있습니다.
 

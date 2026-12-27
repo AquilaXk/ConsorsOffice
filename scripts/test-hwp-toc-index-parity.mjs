@@ -33,7 +33,7 @@ test("hwp2x exposes outline/style queries but no TOC or index-mark insertion API
   assert.equal(methods.some((name) => /^insert.*(?:toc|tableofcontents|indexmark)/i.test(name)), false);
   assert.deepEqual(
     methods.filter((name) => /^insert.*Field/.test(name)).sort((a, b) => a.localeCompare(b)),
-    ["insertDateField", "insertFileNameField"],
+    ["insertDateField", "insertDateFieldInCell", "insertFileNameField", "insertFileNameFieldInCell"],
   );
 
   const engine = await loadEngine();

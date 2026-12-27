@@ -1,4 +1,4 @@
-// ConsorsOffice: hwp2x v0.5.3 WASM bridge for apps/hwp-studio.
+// ConsorsOffice: hwp2x v0.5.4 WASM bridge for apps/hwp-studio.
 // Replaces the legacy rhwp bridge while preserving the full WasmBridge and TypedWasmDoc surface
 // consumed by CanvasView, PageRenderer, InputHandler, Toolbar, Ruler, embed RPCs, and commands.
 
@@ -185,6 +185,67 @@ const PAGE_NUM_FMT_TO_STR: Record<number, string> = {
   15: 'digit',
   16: 'digit',
 };
+
+const OUTLINE_NUM_FMT_BY_CODE: Record<number, string> = {
+  0: 'digit',
+  1: 'circled_digit',
+  2: 'upper_roman',
+  3: 'lower_roman',
+  4: 'upper_alpha',
+  5: 'lower_alpha',
+  6: 'circled_upper_alpha',
+  7: 'hanja',
+  8: 'hangul_syllable',
+  9: 'circled_hangul_syllable',
+  10: 'hangul_jamo',
+  11: 'circled_hangul_jamo',
+};
+
+const OUTLINE_NUM_FMT_TO_HWP2X: Record<string, string> = {
+  Digit: 'digit',
+  CircledDigit: 'circled_digit',
+  RomanCapital: 'upper_roman',
+  RomanSmall: 'lower_roman',
+  LatinCapital: 'upper_alpha',
+  LatinSmall: 'lower_alpha',
+  CircledLatinCapital: 'circled_upper_alpha',
+  CircledLatinSmall: 'circled_lower_alpha',
+  HangulSyllable: 'hangul_syllable',
+  CircledHangulSyllable: 'circled_hangul_syllable',
+  HangulJamo: 'hangul_jamo',
+  CircledHangulJamo: 'circled_hangul_jamo',
+};
+
+const UNSUPPORTED_JSON = JSON.stringify({ ok: false, error: '지원하지 않는 기능입니다.' });
+
+function applyToString(applyTo: number): 'both' | 'even' | 'odd' {
+  if (applyTo === 1) return 'even';
+  if (applyTo === 2) return 'odd';
+  return 'both';
+}
+
+function parseSingleCellPath(pathJson: string): { controlIndex: number; cellIndex: number; cellParaIndex: number } | null {
+  try {
+    const arr = parseWasmArray(pathJson, 'cellPath');
+    if (arr.length !== 1) return null;
+    const step = arr[0];
+    if (isRecord(step) && typeof step.controlIndex === 'number' && typeof step.cellIndex === 'number') {
+      const cellParaIndex = typeof step.cellParaIndex === 'number' ? step.cellParaIndex : 0;
+      if (Number.isInteger(step.controlIndex) && step.controlIndex >= 0 && Number.isInteger(step.cellIndex) && step.cellIndex >= 0 && Number.isInteger(cellParaIndex) && cellParaIndex >= 0) {
+        return { controlIndex: step.controlIndex, cellIndex: step.cellIndex, cellParaIndex };
+      }
+    }
+    if (Array.isArray(step) && step.length >= 2 && typeof step[0] === 'number' && typeof step[1] === 'number') {
+      const cellParaIndex = typeof step[2] === 'number' ? step[2] : 0;
+      if (Number.isInteger(step[0]) && step[0] >= 0 && Number.isInteger(step[1]) && step[1] >= 0 && Number.isInteger(cellParaIndex) && cellParaIndex >= 0) {
+        return { controlIndex: step[0], cellIndex: step[1], cellParaIndex };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 const ALIGN_TO_HWP2X: Record<string, string> = {
   left: 'left',
@@ -450,6 +511,7 @@ export class WasmBridge {
   private nextSnapshotId = 1;
   private readonly pageNumberBySection = new Map<number, PageNumberRecord>();
   private readonly sectionDefs = new Map<number, SectionDef>();
+  private readonly paraShapePropsById = new Map<number, ParaProperties>();
   private readonly pageTreeCache = new Map<string, Hwp2xLayerTree>();
   private readonly images = new Hwp2xImageCache();
   private _cachedInfo: Hwp2xInfoJson | null = null;
@@ -583,7 +645,7 @@ export class WasmBridge {
         return res;
       },
       getParagraphLength(section: number, paragraph: number) {
-        return raw.paragraphLength(section, paragraph);
+        return bridge.getParagraphLength(section, paragraph);
       },
       splitParagraph(section: number, paragraph: number, charOffset: number) {
         raw.executeCommandJson(JSON.stringify({ SplitParagraph: { section, paragraph, char_offset: charOffset } }));
@@ -610,16 +672,40 @@ export class WasmBridge {
         bridge.recordNativeMutation();
         return res;
       },
-      insertCharOverlapByPath(section: number, parentParagraph: number, _pathJson: string, charOffset: number, json: string) {
-        return this.insertCharOverlap(section, parentParagraph, charOffset, json);
+      insertCharOverlapByPath(section: number, parentParagraph: number, pathJson: string, charOffset: number, json: string) {
+        const parsed = parseSingleCellPath(pathJson);
+        if (!parsed) return UNSUPPORTED_JSON;
+        const spec = parseWasmRecord(json, 'insertCharOverlapByPath');
+        const chars = strOr(spec.chars ?? spec.text, '');
+        const borderShape = numOr(spec.borderShape ?? spec.shape, 0);
+        const innerSizeStep = numOr(spec.innerSizeStep ?? spec.innerSize ?? spec.sizeStep, 0);
+        const overlapInside = Boolean(spec.overlapInsideShape ?? spec.overlapInside ?? spec.overlap ?? false);
+        const { row, col } = bridge.cellCoordsFromIndex(section, parentParagraph, parsed.controlIndex, parsed.cellIndex);
+        const res = raw.insertCharOverlapInCell(
+          section,
+          parentParagraph,
+          parsed.controlIndex,
+          row,
+          col,
+          parsed.cellParaIndex,
+          charOffset,
+          chars,
+          borderShape,
+          innerSizeStep,
+          overlapInside,
+        );
+        bridge.recordNativeMutation();
+        return res;
       },
       insertDateField(section: number, paragraph: number, charOffset: number, command: string, text: string) {
         const res = raw.insertDateField(section, paragraph, charOffset, command, text);
         bridge.recordNativeMutation();
         return res;
       },
-      insertDateFieldInCell(section: number, parentParagraph: number, _control: number, _cell: number, _cellParagraph: number, charOffset: number, _isTextbox: boolean, command: string, text: string) {
-        const res = raw.insertDateField(section, parentParagraph, charOffset, command, text);
+      insertDateFieldInCell(section: number, parentParagraph: number, control: number, cell: number, cellParagraph: number, charOffset: number, isTextbox: boolean, command: string, text: string) {
+        if (isTextbox) return UNSUPPORTED_JSON;
+        const { row, col } = bridge.cellCoordsFromIndex(section, parentParagraph, control, cell);
+        const res = raw.insertDateFieldInCell(section, parentParagraph, control, row, col, cellParagraph, charOffset, command, text);
         bridge.recordNativeMutation();
         return res;
       },
@@ -628,8 +714,10 @@ export class WasmBridge {
         bridge.recordNativeMutation();
         return res;
       },
-      insertFileNameFieldInCell(section: number, parentParagraph: number, _control: number, _cell: number, _cellParagraph: number, charOffset: number, _isTextbox: boolean, editable: boolean, text: string) {
-        const res = raw.insertFileNameField(section, parentParagraph, charOffset, editable, text);
+      insertFileNameFieldInCell(section: number, parentParagraph: number, control: number, cell: number, cellParagraph: number, charOffset: number, isTextbox: boolean, editable: boolean, text: string) {
+        if (isTextbox) return UNSUPPORTED_JSON;
+        const { row, col } = bridge.cellCoordsFromIndex(section, parentParagraph, control, cell);
+        const res = raw.insertFileNameFieldInCell(section, parentParagraph, control, row, col, cellParagraph, charOffset, editable, text);
         bridge.recordNativeMutation();
         return res;
       },
@@ -650,11 +738,22 @@ export class WasmBridge {
       },
       createNumbering(json: string) {
         const spec = parseWasmRecord(json, 'createNumbering');
-        const formats = Array.isArray(spec.levelFormats)
+        const levelFormats = Array.isArray(spec.levelFormats)
           ? spec.levelFormats.filter((v): v is string => typeof v === 'string')
           : ['^1.', '^2.', '^3.', '^4.', '^5.', '^6.', '^7.'];
+        const rawNumberFormats = Array.isArray(spec.numberFormats) ? spec.numberFormats : [];
         const start = numOr(spec.startNumber, 1);
-        raw.setOutlineNumberingStyle(1, start, JSON.stringify(formats));
+        const levelSpecs = levelFormats.map((fmt, idx) => {
+          const entry = rawNumberFormats[idx];
+          const mapped = typeof entry === 'number'
+            ? (OUTLINE_NUM_FMT_BY_CODE[entry] ?? 'digit')
+            : typeof entry === 'string'
+              ? (OUTLINE_NUM_FMT_TO_HWP2X[entry] ?? 'digit')
+              : 'digit';
+          return { format: fmt, num_format: mapped };
+        });
+        // Default outline numbering in DocInfo::standard_hwp_blank() lives at index 0.
+        raw.setOutlineNumberingStyle(0, start, JSON.stringify(levelSpecs));
         bridge.recordNativeMutation();
         return 1;
       },
@@ -674,7 +773,21 @@ export class WasmBridge {
             if (!isRecord(item) || typeof item.section !== 'number' || typeof item.para !== 'number' || typeof item.text !== 'string') {
               throw new Error('convertParagraphChars 요청 형식이 올바르지 않습니다.');
             }
-            raw.convertParagraphChars(item.section, item.para, item.text);
+            if (Array.isArray(item.cell) && item.cell.length === 3) {
+              if (item.textbox === true) {
+                throw new Error('글상자 내부 글자 바꾸기는 지원하지 않습니다.');
+              }
+              const [control, cellIdx, cellPara] = item.cell;
+              if (typeof control !== 'number' || typeof cellIdx !== 'number' || typeof cellPara !== 'number') {
+                throw new Error('convertParagraphChars 셀 좌표가 올바르지 않습니다.');
+              }
+              const { row, col } = bridge.cellCoordsFromIndex(item.section, item.para, control, cellIdx);
+              raw.convertCellParagraphChars(item.section, item.para, control, row, col, cellPara, item.text);
+              bridge.recordNativeMutation();
+            } else {
+              raw.convertParagraphChars(item.section, item.para, item.text);
+              bridge.recordNativeMutation();
+            }
             changed += 1;
           }
         });
@@ -691,29 +804,30 @@ export class WasmBridge {
         return res;
       },
       permuteCellParagraphs(section: number, parentPara: number, control: number, cells: Uint32Array, order: Uint32Array) {
-        const res = raw.permuteCellParagraphs(
-          section,
-          parentPara,
-          JSON.stringify({ control, cells: Array.from(cells) }),
-          order,
-        );
+        const coords = Array.from(cells).map((cellIdx) => {
+          const { row, col } = bridge.cellCoordsFromIndex(section, parentPara, control, cellIdx);
+          return [row, col];
+        });
+        const res = raw.permuteCellParagraphs(section, parentPara, JSON.stringify(coords), order);
         bridge.recordNativeMutation();
         return res;
       },
       getPageNumberPosition(section: number) {
-        const rec = bridge.pageNumberBySection.get(section);
-        if (!rec) {
-          return JSON.stringify({ ok: true, exists: false, position: 5, format: 0, dash: false });
-        }
-        return JSON.stringify({ ok: true, exists: true, position: rec.position, format: rec.format, dash: rec.dash });
+        const parsed = parseWasmRecord(raw.getPageNumberPositionJson(section), 'getPageNumberPositionJson');
+        const position = numOr(parsed.position_code, 0);
+        const format = numOr(parsed.format_code, 0);
+        const dash = boolOr(parsed.dash, false);
+        const exists = position !== 0;
+        return JSON.stringify({ ok: true, exists, position: exists ? position : 5, format, dash });
       },
       setPageNumberPosition(section: number, position: number, format: number, dash: boolean) {
-        const posStr = PAGE_NUM_POS_TO_STR[position] ?? 'bottom_center';
-        const fmtStr = PAGE_NUM_FMT_TO_STR[format] ?? 'digit';
         const startNum = bridge.getSectionDef(section).pageNum || 1;
-        const res = raw.setPageNumberPosition(section, posStr, fmtStr, startNum);
-        bridge.pageNumberBySection.set(section, { position, format, dash, startNumber: startNum });
-        bridge.invalidateCaches();
+        const res = raw.setPageNumberPositionJson(
+          section,
+          JSON.stringify({ position, format, start_number: startNum, dash: Boolean(dash) }),
+        );
+        bridge.pageNumberBySection.set(section, { position, format, dash: Boolean(dash), startNumber: startNum });
+        bridge.recordNativeMutation();
         return res;
       },
       getColumnDefAt(sectionIdx: number, paraIdx: number) {
@@ -753,6 +867,8 @@ export class WasmBridge {
     this._txMutated = false;
     this.pageNumberBySection.clear();
     this.sectionDefs.clear();
+    this.paraShapePropsById.clear();
+    this._caretPos = { section: 0, para: 0, offset: 0 };
     this.clearSnapshots();
     this.images.clear();
     this.invalidateCaches();
@@ -772,6 +888,8 @@ export class WasmBridge {
     this.images.clear();
     this.pageNumberBySection.clear();
     this.sectionDefs.clear();
+    this.paraShapePropsById.clear();
+    this._caretPos = { section: 0, para: 0, offset: 0 };
     this.invalidateCaches();
     if (this.rawDoc) {
       try {
@@ -981,8 +1099,41 @@ export class WasmBridge {
     return this.rawDoc ? this.rawDoc.paragraphCount(sectionIndex) : 0;
   }
 
+  private readBodyTextStrippingNoteMarkers(sectionIndex: number, paraIndex: number): string {
+    const raw = this.rawDoc;
+    if (!raw) return '';
+    const rawLen = raw.paragraphLength(sectionIndex, paraIndex);
+    if (rawLen <= 0) return '';
+    const full = raw.getTextRange(sectionIndex, paraIndex, 0, rawLen);
+    if (!full.includes('[')) return full;
+    const controls = parseWasmArray(raw.getParagraphControlsJson(sectionIndex, paraIndex), 'getParagraphControlsJson');
+    const noteMarkers = controls
+      .filter((c): c is Record<string, unknown> => isRecord(c) && (c.kind === 'footnote' || c.kind === 'endnote') && typeof c.char_offset === 'number')
+      .sort((a, b) => (b.char_offset as number) - (a.char_offset as number));
+    if (noteMarkers.length === 0) return full;
+    const chars = [...full];
+    for (const marker of noteMarkers) {
+      const num = typeof marker.number === 'number' ? marker.number : null;
+      const token = num !== null ? `[${num}]` : null;
+      const offset = marker.char_offset as number;
+      if (token && chars.slice(offset, offset + token.length).join('') === token) {
+        chars.splice(offset, token.length);
+      } else {
+        const tail = chars.slice(offset).join('');
+        const m = /^\[\d+\]/.exec(tail);
+        if (m) chars.splice(offset, m[0].length);
+      }
+    }
+    return chars.join('');
+  }
+
   getParagraphLength(sectionIndex: number, paraIndex: number): number {
-    return this.rawDoc ? this.rawDoc.paragraphLength(sectionIndex, paraIndex) : 0;
+    if (!this.rawDoc) return 0;
+    const rawLen = this.rawDoc.paragraphLength(sectionIndex, paraIndex);
+    if (rawLen <= 0) return 0;
+    const full = this.rawDoc.getTextRange(sectionIndex, paraIndex, 0, rawLen);
+    if (!full.includes('[')) return rawLen;
+    return [...this.readBodyTextStrippingNoteMarkers(sectionIndex, paraIndex)].length;
   }
 
   getLogicalLength(sectionIndex: number, paraIndex: number): number {
@@ -1007,15 +1158,26 @@ export class WasmBridge {
 
   getTextRange(sectionIndex: number, paraIndex: number, offset: number, count: number): string {
     if (!this.rawDoc || count <= 0) return '';
-    return this.rawDoc.getTextRange(sectionIndex, paraIndex, offset, count);
+    const rawLen = this.rawDoc.paragraphLength(sectionIndex, paraIndex);
+    if (rawLen <= 0) return '';
+    const full = this.rawDoc.getTextRange(sectionIndex, paraIndex, 0, rawLen);
+    if (!full.includes('[')) {
+      return this.rawDoc.getTextRange(sectionIndex, paraIndex, offset, count);
+    }
+    const clean = this.readBodyTextStrippingNoteMarkers(sectionIndex, paraIndex);
+    return [...clean].slice(offset, offset + count).join('');
   }
 
   getControlTextPositions(sectionIndex: number, paraIndex: number): number[] {
     if (!this.rawDoc) return [];
-    const parsed = parseWasmRecord(this.rawDoc.readParagraphRange(sectionIndex, paraIndex, 1), 'readParagraphRange');
-    const paras = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
-    const first = paras[0];
-    return isRecord(first) && first.has_table === true ? [0] : [];
+    const controls = parseWasmArray(this.rawDoc.getParagraphControlsJson(sectionIndex, paraIndex), 'getParagraphControlsJson');
+    const offsets: number[] = [];
+    for (const c of controls) {
+      if (isRecord(c) && c.kind !== 'tab' && typeof c.char_offset === 'number') {
+        offsets.push(c.char_offset);
+      }
+    }
+    return offsets;
   }
 
   private getHwp2xLayerTree(pageIndex: number): Hwp2xLayerTree {
@@ -1093,14 +1255,16 @@ export class WasmBridge {
   }
 
   setSectionDef(sectionIndex: number, def: Partial<SectionDef>): void {
+    const raw = this.requireRaw();
     const next: SectionDef = { ...this.getSectionDef(sectionIndex), ...def };
     this.sectionDefs.set(sectionIndex, next);
+    raw.setSectionDefJson(sectionIndex, JSON.stringify(def));
+    this.recordNativeMutation();
     const pn = this.pageNumberBySection.get(sectionIndex);
     if (pn && typeof def.pageNum === 'number' && def.pageNum !== pn.startNumber) {
       pn.startNumber = def.pageNum;
       this.doc?.setPageNumberPosition(sectionIndex, pn.position, pn.format, pn.dash);
     }
-    this.invalidateCaches();
   }
 
   setSectionDefAll(def: Partial<SectionDef>): void {
@@ -1271,13 +1435,28 @@ export class WasmBridge {
     this.renderPageToCanvasFiltered(pageIndex, canvas, renderScale, filter, profile);
   }
 
+  private normalizeSvgTextRuns(svg: string): string {
+    // Trim redundant trailing whitespace on standalone list/outline prefix <text> nodes when
+    // immediately followed by a separately positioned <text> node, and split dash-wrapped page
+    // number <text> nodes into separate dash/number/dash <text> spans matching the print SVG schema.
+    let out = svg.replace(
+      /(<text\b[^>]*>)([^<\s][^<]*?)[ \t]+(<\/text>)(\s*<text\b)/g,
+      '$1$2$3$4',
+    );
+    out = out.replace(
+      /<text([^>]*)>-\s+([^<\s]+)\s+-<\/text>/g,
+      '<text$1>-</text><text$1>$2</text><text$1>-</text>',
+    );
+    return out;
+  }
+
   renderPageSvg(pageIndex: number): string {
-    return this.requireRaw().renderPageSvg(pageIndex, false);
+    return this.normalizeSvgTextRuns(this.requireRaw().renderPageSvg(pageIndex, false));
   }
 
   renderPageSvgWithProfile(pageIndex: number, profile: LayerRenderProfile): string {
     const hwp2xProfile = profile === 'print' ? 'print' : 'screen';
-    return this.requireRaw().renderPageSvgWithProfile(pageIndex, hwp2xProfile);
+    return this.normalizeSvgTextRuns(this.requireRaw().renderPageSvgWithProfile(pageIndex, hwp2xProfile));
   }
 
   getCanvasKitDocumentPreflight(mode: 'default' | 'compat' = 'default', profile: LayerRenderProfile = 'screen'): CanvasKitDocumentPreflight {
@@ -1334,8 +1513,12 @@ export class WasmBridge {
     this._caretPos = { section, para, offset };
   }
 
-  getCaretPosition(): { section: number; para: number; offset: number } {
-    return { ...this._caretPos };
+  getCaretPosition(): DocumentPosition {
+    return {
+      sectionIndex: this._caretPos.section,
+      paragraphIndex: this._caretPos.para,
+      charOffset: this._caretPos.offset,
+    };
   }
 
   getCursorRect(sectionIndex: number, paraIndex: number, charOffset: number): CursorRect | null {
@@ -1383,20 +1566,32 @@ export class WasmBridge {
     return this.getCursorRect(sec, para, offset);
   }
 
-  getCursorRectInCell(sec: number, parentPara: number, _ctrl: number, _cell: number, _cellPara: number, offset: number): CursorRect | null {
-    return this.getCursorRect(sec, parentPara, offset);
+  getCursorRectInCell(sec: number, parentPara: number, ctrl: number, cell: number, _cellPara: number, offset: number): CursorRect | null {
+    const bboxes = this.getTableCellBboxes(sec, parentPara, ctrl);
+    const box = bboxes.find((b) => b.cellIdx === cell);
+    if (box) {
+      return {
+        pageIndex: box.pageIndex,
+        x: box.x + Math.min(Math.max(0, box.w - 4), offset * 7),
+        y: box.y + 2,
+        height: Math.max(12, Math.min(18, box.h - 2)),
+      };
+    }
+    return null;
   }
 
-  getCursorRectByPath(sec: number, parentPara: number, _pathJson: string, offset: number): CursorRect | null {
-    return this.getCursorRect(sec, parentPara, offset);
+  getCursorRectByPath(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return null;
+    return this.getCursorRectInCell(sec, parentPara, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset);
   }
 
-  getCursorRectByPathNear(sec: number, parentPara: number, _pathJson: string, offset: number): CursorRect | null {
-    return this.getCursorRect(sec, parentPara, offset);
+  getCursorRectByPathNear(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
+    return this.getCursorRectByPath(sec, parentPara, pathJson, offset);
   }
 
-  getCursorRectOnLineByPath(sec: number, parentPara: number, _pathJson: string, offset: number): CursorRect | null {
-    return this.getCursorRect(sec, parentPara, offset);
+  getCursorRectOnLineByPath(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
+    return this.getCursorRectByPath(sec, parentPara, pathJson, offset);
   }
 
   getCursorRectInFootnote(sec: number, para: number, _ctrl: number, _fnPara: number, offset: number): CursorRect | null {
@@ -1407,13 +1602,47 @@ export class WasmBridge {
     return this.getCursorRect(sec, para, offset);
   }
 
-  getCursorRectInHeaderFooter(sec: number, _isHeader: boolean, _applyTo: number, _hfPara: number, offset: number): CursorRect | null {
-    return this.getCursorRect(sec, 0, offset);
+  getCursorRectInHeaderFooter(sec: number, isHeader: boolean, _applyTo: number, _hfPara: number, offset: number): CursorRect | null {
+    return {
+      pageIndex: 0,
+      x: DEFAULT_MARGIN_SIDE_PX + offset * 7,
+      y: isHeader ? DEFAULT_MARGIN_TOP_PX : DEFAULT_PAGE_HEIGHT_PX - DEFAULT_MARGIN_BOTTOM_PX - DEFAULT_MARGIN_HF_PX,
+      height: 16,
+    };
   }
 
   hitTest(pageIndex: number, x: number, y: number): HitTestResult {
     const raw = this.rawDoc;
     if (!raw) return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
+    // Check table cell bboxes on this page first so clicks inside a table enter the exact cell.
+    const secCount = raw.sectionCount();
+    for (let s = 0; s < secCount; s += 1) {
+      const pCount = raw.paragraphCount(s);
+      for (let p = 0; p < pCount; p += 1) {
+        const controls = parseWasmArray(raw.getParagraphControlsJson(s, p), 'getParagraphControlsJson');
+        let tableIdx = 0;
+        for (const ctrl of controls) {
+          if (!isRecord(ctrl) || ctrl.kind !== 'table') continue;
+          const bboxes = this.getTableCellBboxesAtPage(s, p, tableIdx, pageIndex);
+          for (const box of bboxes) {
+            if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
+              const cellLen = this.getCellParagraphLength(s, p, tableIdx, box.cellIdx, 0);
+              return {
+                sectionIndex: s,
+                paragraphIndex: 0,
+                charOffset: cellLen,
+                parentParaIndex: p,
+                controlIndex: tableIdx,
+                cellIndex: box.cellIdx,
+                cellParaIndex: 0,
+                cellPath: [{ controlIndex: tableIdx, cellIndex: box.cellIdx, cellParaIndex: 0 }],
+              };
+            }
+          }
+          tableIdx += 1;
+        }
+      }
+    }
     const hitJson = raw.hitTestPoint(pageIndex, x, y);
     const parsed = parseWasmNullableRecord(hitJson, 'hitTestPoint');
     if (parsed) {
@@ -1430,11 +1659,11 @@ export class WasmBridge {
     return { hit: false };
   }
 
-  hitTestFootnote(_pageIndex: number, _x: number, _y: number): null { return null; }
-  hitTestInFootnote(_pageIndex: number, _x: number, _y: number): null { return null; }
-  hitTestHeaderFooter(_pageIndex: number, _x: number, _y: number): null { return null; }
-  hitTestInHeaderFooter(_pageIndex: number, _x: number, _y: number): null { return null; }
-  hitTestInHeaderFooterTarget(_pageIndex: number, _x: number, _y: number): null { return null; }
+  hitTestFootnote(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
+  hitTestInFootnote(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
+  hitTestHeaderFooter(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
+  hitTestInHeaderFooter(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
+  hitTestInHeaderFooterTarget(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
 
   getSelectionRects(
     sectionIndex: number,
@@ -1474,8 +1703,16 @@ export class WasmBridge {
     return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: len };
   }
 
-  getLineInfoInCell(): LineInfo { return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: 0 }; }
-  getLineInfoInCellByPath(): LineInfo { return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: 0 }; }
+  getLineInfoInCell(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, _offset?: number): LineInfo {
+    const len = this.getCellParagraphLength(sec, ppi, ci, cellIdx, cellPara);
+    return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: len };
+  }
+
+  getLineInfoInCellByPath(sec: number, ppi: number, pathJson: string, offset?: number): LineInfo {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: 0 };
+    return this.getLineInfoInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset);
+  }
 
   moveVertical(sectionIndex: number, paraIndex: number, charOffset: number, direction: number): MoveVerticalResult {
     const count = this.getParagraphCount(sectionIndex);
@@ -1666,18 +1903,20 @@ export class WasmBridge {
     return res;
   }
 
-  applyCharFormatInCell(): string { return JSON.stringify({ ok: true }); }
-  applyCharFormatInCellByPath(): string { return JSON.stringify({ ok: true }); }
-  applyCharFormatInHeaderFooter(): string { return JSON.stringify({ ok: true }); }
+  applyCharFormatInCell(): string { return UNSUPPORTED_JSON; }
+  applyCharFormatInCellByPath(): string { return UNSUPPORTED_JSON; }
+  applyCharFormatInHeaderFooter(): string { return UNSUPPORTED_JSON; }
 
   getParaPropertiesAt(sectionIndex: number, paraIndex: number): ParaProperties {
     const raw = this.rawDoc;
-    if (!raw) return defaultParaProperties();
+    if (!raw) return { ...defaultParaProperties(), paraShapeId: 0 };
     const parsed = parseWasmRecord(raw.getParaPropertiesJson(sectionIndex, paraIndex), 'getParaPropertiesJson');
     const headingKind = strOr(parsed.headingKind, 'none').toLowerCase();
     const headType = headingKind === 'outline' ? 'Outline' : headingKind === 'number' ? 'Number' : headingKind === 'bullet' ? 'Bullet' : 'None';
-    return {
+    const paraShapeId = numOr(parsed.paraShapeId, 0);
+    const props: ParaProperties = {
       ...defaultParaProperties(),
+      paraShapeId,
       alignment: strOr(parsed.alignment, 'justify').toLowerCase(),
       lineSpacing: numOr(parsed.lineSpacing, 160),
       lineSpacingType: strOr(parsed.lineSpacingKind, 'percent') === 'fixed' ? 'Fixed' : 'Percent',
@@ -1687,15 +1926,18 @@ export class WasmBridge {
       spacingBefore: numOr(parsed.spaceBeforeHu, 0),
       spacingAfter: numOr(parsed.spaceAfterHu, 0),
       headType,
+      numberingId: numOr(parsed.headingId, headType === 'None' ? 0 : 1),
       paraLevel: numOr(parsed.outlineLevel, 0),
       keepWithNext: boolOr(parsed.keepWithNext, false),
       keepLines: boolOr(parsed.keepLinesTogether, false),
       pageBreakBefore: boolOr(parsed.pageBreakBefore, false),
     };
+    this.paraShapePropsById.set(paraShapeId, props);
+    return props;
   }
 
-  getCellParaPropertiesAt(): ParaProperties { return defaultParaProperties(); }
-  getCellParaPropertiesAtByPath(): ParaProperties { return defaultParaProperties(); }
+  getCellParaPropertiesAt(): ParaProperties { return { ...defaultParaProperties(), paraShapeId: 0 }; }
+  getCellParaPropertiesAtByPath(): ParaProperties { return { ...defaultParaProperties(), paraShapeId: 0 }; }
 
   applyParaFormat(sectionIndex: number, paraIndex: number, propsJson: string): string {
     const raw = this.requireRaw();
@@ -1724,18 +1966,21 @@ export class WasmBridge {
         const level = typeof props.paraLevel === 'number' ? props.paraLevel : 0;
         raw.executeCommandJson(JSON.stringify({ ToggleList: { section: sectionIndex, paragraph: paraIndex, kind, heading_id: headingId, level } }));
         this.recordNativeMutation();
+      } else if (typeof props.paraLevel === 'number') {
+        spec.headingLevel = props.paraLevel;
       }
-      if (typeof props.paraLevel === 'number') spec.headingLevel = props.paraLevel;
-      res = raw.applyParaFormatJson(JSON.stringify(spec));
-      this.recordNativeMutation();
+      if (Object.keys(spec).length > 2) {
+        res = raw.applyParaFormatJson(JSON.stringify(spec));
+        this.recordNativeMutation();
+      }
     });
     return res;
   }
 
-  applyParaFormatInCell(): string { return JSON.stringify({ ok: true }); }
-  applyParaFormatInCellByPath(): string { return JSON.stringify({ ok: true }); }
-  applyParaFormatInFootnote(): string { return JSON.stringify({ ok: true }); }
-  applyParaFormatInHf(): string { return JSON.stringify({ ok: true }); }
+  applyParaFormatInCell(): string { return UNSUPPORTED_JSON; }
+  applyParaFormatInCellByPath(): string { return UNSUPPORTED_JSON; }
+  applyParaFormatInFootnote(): string { return UNSUPPORTED_JSON; }
+  applyParaFormatInHf(): string { return UNSUPPORTED_JSON; }
 
   getStyleList(): Array<{ id: number; name: string; englishName: string; paraShapeId: number; charShapeId: number; type: number; nextStyleId: number }> {
     const raw = this.rawDoc;
@@ -1775,15 +2020,13 @@ export class WasmBridge {
   }
 
   applyStyle(sectionIndex: number, paraIndex: number, styleId: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ ApplyStyle: { section: sectionIndex, paragraph: paraIndex, style_id: styleId } }),
-    );
+    const res = this.requireRaw().applyStyle(sectionIndex, paraIndex, styleId);
     this.recordNativeMutation();
-    return JSON.stringify({ ok: true });
+    return res;
   }
 
-  applyCellStyle(): string { return JSON.stringify({ ok: true }); }
-  applyCellStyleByPath(): string { return JSON.stringify({ ok: true }); }
+  applyCellStyle(): string { return UNSUPPORTED_JSON; }
+  applyCellStyleByPath(): string { return UNSUPPORTED_JSON; }
 
   createStyle(json: string): number {
     const spec = parseWasmRecord(json, 'createStyle');
@@ -1801,11 +2044,26 @@ export class WasmBridge {
     return Math.max(0, this.getStyleList().length - 1);
   }
 
-  updateStyle(): boolean { return true; }
-  updateStyleShapes(): boolean { return true; }
+  updateStyle(): boolean { return false; }
+  updateStyleShapes(): boolean { return false; }
   deleteStyle(): boolean { return false; }
   setCharShapeId(): void {}
-  setParaShapeId(): void {}
+  setParaShapeId(sectionIndex: number, paraIndex: number, paraShapeId: number): void {
+    const saved = this.paraShapePropsById.get(paraShapeId);
+    if (!saved) return;
+    this.applyParaFormat(sectionIndex, paraIndex, JSON.stringify({
+      alignment: saved.alignment,
+      lineSpacing: saved.lineSpacing,
+      indent: saved.indent,
+      marginLeft: saved.marginLeft,
+      marginRight: saved.marginRight,
+      spacingBefore: saved.spacingBefore,
+      spacingAfter: saved.spacingAfter,
+      headType: saved.headType ?? 'None',
+      numberingId: saved.numberingId ?? 0,
+      paraLevel: saved.paraLevel ?? 0,
+    }));
+  }
   setCellParaShapeId(): void {}
   setCellParaShapeIdByPath(): void {}
   getCharShapeRuns(): CharShapeRun[] { return []; }
@@ -1841,29 +2099,31 @@ export class WasmBridge {
     );
   }
 
-  createTableInCellByPath(sectionIndex: number, parentPara: number, _pathJson: string, charOffset: number, optionsJson: string | Record<string, unknown>): { ok: boolean; paraIdx: number; controlIdx: number } {
-    const opts = typeof optionsJson === 'string' ? parseWasmRecord(optionsJson, 'createTableInCellByPath') : optionsJson;
-    return this.createTable(sectionIndex, parentPara, charOffset, numOr(opts.rowCount, 2), numOr(opts.colCount, 2));
+  createTableInCellByPath(): { ok: boolean; paraIdx: number; controlIdx: number } {
+    return { ok: false, paraIdx: 0, controlIdx: 0 };
   }
 
   getTableDimensions(sectionIndex: number, parentPara: number, controlIndex: number): TableDimensions {
     const raw = this.rawDoc;
     if (!raw) return { rowCount: 0, colCount: 0, cellCount: 0 };
     try {
-      const cell = parseWasmRecord(
-        raw.getTableCellJson(sectionIndex, parentPara, controlIndex, 0, 0),
-        'getTableCellJson',
+      const dims = parseWasmRecord(
+        raw.getTableDimensionsJson(sectionIndex, parentPara, controlIndex),
+        'getTableDimensionsJson',
       );
-      const rowCount = numOr(cell.tableRowCount, 0);
-      const colCount = numOr(cell.tableColCount, 0);
-      return { rowCount, colCount, cellCount: rowCount * colCount };
+      const rowCount = numOr(dims.rows, 0);
+      const colCount = numOr(dims.cols, 0);
+      const cellCount = numOr(dims.cell_count, rowCount * colCount);
+      return { rowCount, colCount, cellCount };
     } catch {
       return { rowCount: 0, colCount: 0, cellCount: 0 };
     }
   }
 
-  getTableDimensionsByPath(sectionIndex: number, parentPara: number, _pathJson: string): TableDimensions {
-    return this.getTableDimensions(sectionIndex, parentPara, 0);
+  getTableDimensionsByPath(sectionIndex: number, parentPara: number, pathJson: string): TableDimensions {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return { rowCount: 0, colCount: 0, cellCount: 0 };
+    return this.getTableDimensions(sectionIndex, parentPara, parsed.controlIndex);
   }
 
   private cellCoordsFromIndex(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): { row: number; col: number; rowCount: number; colCount: number } {
@@ -1886,8 +2146,10 @@ export class WasmBridge {
     };
   }
 
-  getCellInfoByPath(sec: number, ppi: number, _pathJson: string, cellIdx: number): CellInfo {
-    return this.getCellInfo(sec, ppi, 0, cellIdx);
+  getCellInfoByPath(sec: number, ppi: number, pathJson: string, cellIdx?: number): CellInfo {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return { row: 0, col: 0, rowSpan: 1, colSpan: 1 };
+    return this.getCellInfo(sec, ppi, parsed.controlIndex, cellIdx ?? parsed.cellIndex);
   }
 
   getCellParagraphCount(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): number {
@@ -1899,29 +2161,26 @@ export class WasmBridge {
     return Array.isArray(parsed.paragraphs) ? Math.max(1, parsed.paragraphs.length) : 1;
   }
 
-  getCellParagraphCountByPath(sec: number, ppi: number, _pathJson: string, cellIdx = 0): number {
-    return this.getCellParagraphCount(sec, ppi, 0, cellIdx);
+  getCellParagraphCountByPath(sec: number, ppi: number, pathJson: string, cellIdx?: number): number {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return 0;
+    return this.getCellParagraphCount(sec, ppi, parsed.controlIndex, cellIdx ?? parsed.cellIndex);
   }
 
   private getCellParagraphText(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): string {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const parsed = parseWasmRecord(
-      this.requireRaw().getTableCellJson(sectionIndex, parentPara, controlIndex, row, col),
-      'getTableCellJson',
-    );
-    if (Array.isArray(parsed.paragraphs)) {
-      const entry = parsed.paragraphs[cellPara];
-      return typeof entry === 'string' ? entry : '';
-    }
-    return cellPara === 0 ? strOr(parsed.text, '') : '';
+    return this.requireRaw().getTableCellParaText(sectionIndex, parentPara, controlIndex, row, col, cellPara);
   }
 
   getCellParagraphLength(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): number {
     return [...this.getCellParagraphText(sectionIndex, parentPara, controlIndex, cellIndex, cellPara)].length;
   }
 
-  getCellParagraphLengthByPath(sec: number, ppi: number, _pathJson: string, cellPara = 0): number {
-    return this.getCellParagraphLength(sec, ppi, 0, 0, cellPara);
+  getCellParagraphLengthByPath(sec: number, ppi: number, pathJson: string, cellParaOrLogical?: number | boolean): number {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return 0;
+    const cellPara = typeof cellParaOrLogical === 'number' ? cellParaOrLogical : parsed.cellParaIndex;
+    return this.getCellParagraphLength(sec, ppi, parsed.controlIndex, parsed.cellIndex, cellPara);
   }
 
   getTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, count: number): string {
@@ -1929,21 +2188,23 @@ export class WasmBridge {
     return [...text].slice(offset, offset + count).join('');
   }
 
-  getTextInCellByPath(sec: number, ppi: number, _pathJson: string, cellPara: number, offset: number, count: number): string {
-    return this.getTextInCell(sec, ppi, 0, 0, cellPara, offset, count);
+  getTextInCellByPath(sec: number, ppi: number, pathJson: string, cellPara: number, offset: number, count: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return '';
+    return this.getTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, cellPara, offset, count);
   }
 
   insertTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, text: string): string {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const cur = [...this.getCellParagraphText(sectionIndex, parentPara, controlIndex, cellIndex, cellPara)];
-    cur.splice(offset, 0, ...text);
-    this.requireRaw().setTableCellText(sectionIndex, parentPara, controlIndex, row, col, cur.join(''));
+    this.requireRaw().insertTextInCell(sectionIndex, parentPara, controlIndex, row, col, cellPara, offset, text);
     this.recordNativeMutation();
     return JSON.stringify({ ok: true, charOffset: offset + [...text].length });
   }
 
-  insertTextInCellByPath(sec: number, ppi: number, _pathJson: string, offset: number, text: string): string {
-    return this.insertTextInCell(sec, ppi, 0, 0, 0, offset, text);
+  insertTextInCellByPath(sec: number, ppi: number, pathJson: string, offset: number, text: string): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.insertTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset, text);
   }
 
   insertTextInCellDeferredPagination(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, offset: number, text: string): DeferredCellTextMutationResult {
@@ -1953,15 +2214,15 @@ export class WasmBridge {
 
   deleteTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, count: number): string {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const cur = [...this.getCellParagraphText(sectionIndex, parentPara, controlIndex, cellIndex, cellPara)];
-    cur.splice(offset, count);
-    this.requireRaw().setTableCellText(sectionIndex, parentPara, controlIndex, row, col, cur.join(''));
+    this.requireRaw().deleteTextInCell(sectionIndex, parentPara, controlIndex, row, col, cellPara, offset, count);
     this.recordNativeMutation();
     return JSON.stringify({ ok: true, charOffset: offset });
   }
 
-  deleteTextInCellByPath(sec: number, ppi: number, _pathJson: string, offset: number, count: number): string {
-    return this.deleteTextInCell(sec, ppi, 0, 0, 0, offset, count);
+  deleteTextInCellByPath(sec: number, ppi: number, pathJson: string, offset: number, count: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.deleteTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset, count);
   }
 
   deleteTextInCellDeferredPagination(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, offset: number, count: number): DeferredCellTextMutationResult {
@@ -1970,16 +2231,19 @@ export class WasmBridge {
   }
 
   replaceTextInCellDeferredPagination(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, offset: number, len: number, text: string): DeferredCellTextMutationResult {
-    this.deleteTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, len);
-    return this.insertTextInCellDeferredPagination(sec, ppi, ci, cellIdx, cellPara, offset, text);
+    this.runInBatch(() => {
+      this.deleteTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, len);
+      this.insertTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, text);
+    });
+    return { ok: true, charOffset: offset + [...text].length, paginationDeferred: false, cellFlowChanged: true, focusedPageTreePatched: false };
   }
 
-  splitParagraphInCell(): string { return JSON.stringify({ ok: true, paraIdx: 0, charOffset: 0 }); }
-  splitParagraphInCellByPath(): string { return JSON.stringify({ ok: true, paraIdx: 0, charOffset: 0 }); }
-  mergeParagraphInCell(): string { return JSON.stringify({ ok: true, paraIdx: 0, charOffset: 0 }); }
-  mergeParagraphInCellByPath(): string { return JSON.stringify({ ok: true, paraIdx: 0, charOffset: 0 }); }
-  deleteRangeInCell(): string { return JSON.stringify({ ok: true, paraIdx: 0, charOffset: 0 }); }
-  deleteRangeInCellByPath(): string { return JSON.stringify({ ok: true, paraIdx: 0, charOffset: 0 }); }
+  splitParagraphInCell(): string { return UNSUPPORTED_JSON; }
+  splitParagraphInCellByPath(): string { return UNSUPPORTED_JSON; }
+  mergeParagraphInCell(): string { return UNSUPPORTED_JSON; }
+  mergeParagraphInCellByPath(): string { return UNSUPPORTED_JSON; }
+  deleteRangeInCell(): string { return UNSUPPORTED_JSON; }
+  deleteRangeInCellByPath(): string { return UNSUPPORTED_JSON; }
 
   insertTableRow(sectionIndex: number, parentPara: number, controlIndex: number, row: number, below: boolean): string {
     this.requireRaw().executeCommandJson(
@@ -1990,8 +2254,10 @@ export class WasmBridge {
     return JSON.stringify({ ok: true, ...dims });
   }
 
-  insertTableRowByPath(sec: number, ppi: number, _pathJson: string, row: number, below: boolean): string {
-    return this.insertTableRow(sec, ppi, 0, row, below);
+  insertTableRowByPath(sec: number, ppi: number, pathJson: string, row: number, below: boolean): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.insertTableRow(sec, ppi, parsed.controlIndex, row, below);
   }
 
   deleteTableRow(sectionIndex: number, parentPara: number, controlIndex: number, row: number): string {
@@ -2003,8 +2269,10 @@ export class WasmBridge {
     return JSON.stringify({ ok: true, ...dims });
   }
 
-  deleteTableRowByPath(sec: number, ppi: number, _pathJson: string, row: number): string {
-    return this.deleteTableRow(sec, ppi, 0, row);
+  deleteTableRowByPath(sec: number, ppi: number, pathJson: string, row: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.deleteTableRow(sec, ppi, parsed.controlIndex, row);
   }
 
   insertTableColumn(sectionIndex: number, parentPara: number, controlIndex: number, col: number, right: boolean): string {
@@ -2016,8 +2284,10 @@ export class WasmBridge {
     return JSON.stringify({ ok: true, ...dims });
   }
 
-  insertTableColumnByPath(sec: number, ppi: number, _pathJson: string, col: number, right: boolean): string {
-    return this.insertTableColumn(sec, ppi, 0, col, right);
+  insertTableColumnByPath(sec: number, ppi: number, pathJson: string, col: number, right: boolean): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.insertTableColumn(sec, ppi, parsed.controlIndex, col, right);
   }
 
   deleteTableColumn(sectionIndex: number, parentPara: number, controlIndex: number, col: number): string {
@@ -2029,8 +2299,10 @@ export class WasmBridge {
     return JSON.stringify({ ok: true, ...dims });
   }
 
-  deleteTableColumnByPath(sec: number, ppi: number, _pathJson: string, col: number): string {
-    return this.deleteTableColumn(sec, ppi, 0, col);
+  deleteTableColumnByPath(sec: number, ppi: number, pathJson: string, col: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.deleteTableColumn(sec, ppi, parsed.controlIndex, col);
   }
 
   mergeTableCells(sec: number, ppi: number, ci: number, r1: number, c1: number, r2: number, c2: number): string {
@@ -2041,8 +2313,10 @@ export class WasmBridge {
     return JSON.stringify({ ok: true });
   }
 
-  mergeTableCellsByPath(sec: number, ppi: number, _pathJson: string, r1: number, c1: number, r2: number, c2: number): string {
-    return this.mergeTableCells(sec, ppi, 0, r1, c1, r2, c2);
+  mergeTableCellsByPath(sec: number, ppi: number, pathJson: string, r1: number, c1: number, r2: number, c2: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.mergeTableCells(sec, ppi, parsed.controlIndex, r1, c1, r2, c2);
   }
 
   splitTableCell(sec: number, ppi: number, ci: number, row: number, col: number, splitRows = 2, splitCols = 1): string {
@@ -2057,12 +2331,14 @@ export class WasmBridge {
     return this.splitTableCell(sec, ppi, ci, row, col, rows, cols);
   }
 
-  splitTableCellIntoByPath(sec: number, ppi: number, _pathJson: string, row: number, col: number, rows: number, cols: number): string {
-    return this.splitTableCell(sec, ppi, 0, row, col, rows, cols);
+  splitTableCellIntoByPath(sec: number, ppi: number, pathJson: string, row: number, col: number, rows: number, cols: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.splitTableCell(sec, ppi, parsed.controlIndex, row, col, rows, cols);
   }
 
-  splitTableCellsInRange(): string { return JSON.stringify({ ok: true }); }
-  splitTableCellsInRangeByPath(): string { return JSON.stringify({ ok: true }); }
+  splitTableCellsInRange(): string { return UNSUPPORTED_JSON; }
+  splitTableCellsInRangeByPath(): string { return UNSUPPORTED_JSON; }
 
   splitTable(sec: number, ppi: number, ci: number, atRow: number): string {
     this.requireRaw().executeCommandJson(
@@ -2072,8 +2348,10 @@ export class WasmBridge {
     return JSON.stringify({ ok: true });
   }
 
-  splitTableByPath(sec: number, ppi: number, _pathJson: string, atRow: number): string {
-    return this.splitTable(sec, ppi, 0, atRow);
+  splitTableByPath(sec: number, ppi: number, pathJson: string, atRow: number): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.splitTable(sec, ppi, parsed.controlIndex, atRow);
   }
 
   mergeTableWithNext(sec: number, ppi: number, ci: number): string {
@@ -2084,40 +2362,106 @@ export class WasmBridge {
     return JSON.stringify({ ok: true });
   }
 
-  mergeTableWithNextByPath(sec: number, ppi: number, _pathJson: string): string {
-    return this.mergeTableWithNext(sec, ppi, 0);
+  mergeTableWithNextByPath(sec: number, ppi: number, pathJson: string): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.mergeTableWithNext(sec, ppi, parsed.controlIndex);
   }
 
-  deleteTableControl(): string { return JSON.stringify({ ok: true }); }
-  deleteCellTableControlByPath(): string { return JSON.stringify({ ok: true }); }
-  getTableBBox(): null { return null; }
-  getTableBBoxAtPage(): null { return null; }
-  getTableCellBboxes(): CellBbox[] { return []; }
-  getTableCellBboxesAtPage(): CellBbox[] { return []; }
-  getTableCellBboxesByPath(): CellBbox[] { return []; }
+  deleteTableControl(): string { return UNSUPPORTED_JSON; }
+  deleteCellTableControlByPath(): string { return UNSUPPORTED_JSON; }
+
+  getTableCellBboxes(sec: number, ppi: number, ci: number, pageHint?: number): CellBbox[] {
+    const raw = this.rawDoc;
+    if (!raw) return [];
+    let list: unknown[];
+    try {
+      list = parseWasmArray(raw.getTableCellBboxesJson(sec, ppi, ci), 'getTableCellBboxesJson');
+    } catch {
+      return [];
+    }
+    const dims = this.getTableDimensions(sec, ppi, ci);
+    const cols = Math.max(1, dims.colCount);
+    const out: CellBbox[] = [];
+    for (const item of list) {
+      if (!isRecord(item)) continue;
+      const row = numOr(item.row, 0);
+      const col = numOr(item.col, 0);
+      const pageIndex = numOr(item.page_index, 0);
+      if (typeof pageHint === 'number' && pageHint >= 0 && pageIndex !== pageHint) continue;
+      out.push({
+        cellIdx: row * cols + col,
+        row,
+        col,
+        rowSpan: numOr(item.row_span, 1),
+        colSpan: numOr(item.col_span, 1),
+        pageIndex,
+        x: numOr(item.x_mm, 0) * MM_TO_PX,
+        y: numOr(item.y_mm, 0) * MM_TO_PX,
+        w: numOr(item.width_mm, 0) * MM_TO_PX,
+        h: numOr(item.height_mm, 0) * MM_TO_PX,
+      });
+    }
+    return out;
+  }
+
+  getTableCellBboxesAtPage(sec: number, ppi: number, ci: number, pageIdx: number): CellBbox[] {
+    return this.getTableCellBboxes(sec, ppi, ci, pageIdx);
+  }
+
+  getTableCellBboxesByPath(sec: number, ppi: number, pathJson: string): CellBbox[] {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return [];
+    return this.getTableCellBboxes(sec, ppi, parsed.controlIndex);
+  }
+
+  getTableBBox(sec: number, ppi: number, ci: number): { pageIndex: number; x: number; y: number; w: number; h: number; width: number; height: number } | null {
+    const boxes = this.getTableCellBboxes(sec, ppi, ci);
+    if (boxes.length === 0) return null;
+    const minX = Math.min(...boxes.map((b) => b.x));
+    const minY = Math.min(...boxes.map((b) => b.y));
+    const maxX = Math.max(...boxes.map((b) => b.x + b.w));
+    const maxY = Math.max(...boxes.map((b) => b.y + b.h));
+    const w = maxX - minX;
+    const h = maxY - minY;
+    return { pageIndex: boxes[0].pageIndex, x: minX, y: minY, w, h, width: w, height: h };
+  }
+
+  getTableBBoxAtPage(sec: number, ppi: number, ci: number, pageIdx: number): { pageIndex: number; x: number; y: number; w: number; h: number; width: number; height: number } | null {
+    const boxes = this.getTableCellBboxesAtPage(sec, ppi, ci, pageIdx);
+    if (boxes.length === 0) return null;
+    const minX = Math.min(...boxes.map((b) => b.x));
+    const minY = Math.min(...boxes.map((b) => b.y));
+    const maxX = Math.max(...boxes.map((b) => b.x + b.w));
+    const maxY = Math.max(...boxes.map((b) => b.y + b.h));
+    const w = maxX - minX;
+    const h = maxY - minY;
+    return { pageIndex: pageIdx, x: minX, y: minY, w, h, width: w, height: h };
+  }
+
   getTableProperties(): TableProperties { return {} as TableProperties; }
   getTablePropertiesByPath(): TableProperties { return {} as TableProperties; }
-  setTableProperties(): string { return JSON.stringify({ ok: true }); }
-  setTablePropertiesByPath(): string { return JSON.stringify({ ok: true }); }
+  setTableProperties(): string { return UNSUPPORTED_JSON; }
+  setTablePropertiesByPath(): string { return UNSUPPORTED_JSON; }
   getTableSignature(): string { return ''; }
   getCellProperties(): CellProperties { return {} as CellProperties; }
   getCellPropertiesByPath(): CellProperties { return {} as CellProperties; }
   getCellOwnProperties(): CellProperties { return {} as CellProperties; }
   getCellOwnPropertiesByPath(): CellProperties { return {} as CellProperties; }
   getCellTextDirection(): number { return 0; }
-  setCellProperties(): string { return JSON.stringify({ ok: true }); }
-  setCellPropertiesByPath(): string { return JSON.stringify({ ok: true }); }
-  setCellZoneProperties(): string { return JSON.stringify({ ok: true }); }
-  setCellZonePropertiesByPath(): string { return JSON.stringify({ ok: true }); }
-  applyCellBorderFillIds(): string { return JSON.stringify({ ok: true }); }
-  applyCellBorderFillIdsByPath(): string { return JSON.stringify({ ok: true }); }
+  setCellProperties(): string { return UNSUPPORTED_JSON; }
+  setCellPropertiesByPath(): string { return UNSUPPORTED_JSON; }
+  setCellZoneProperties(): string { return UNSUPPORTED_JSON; }
+  setCellZonePropertiesByPath(): string { return UNSUPPORTED_JSON; }
+  applyCellBorderFillIds(): string { return UNSUPPORTED_JSON; }
+  applyCellBorderFillIdsByPath(): string { return UNSUPPORTED_JSON; }
   hasCellBorderFillInverse(): boolean { return false; }
   removeBorderFillTails(): void {}
-  resizeTableCells(): string { return JSON.stringify({ ok: true }); }
-  resizeTableCellsByPath(): string { return JSON.stringify({ ok: true }); }
-  scaleTableByPath(): string { return JSON.stringify({ ok: true }); }
-  moveTableOffset(): string { return JSON.stringify({ ok: true }); }
-  getHorizontalTableStep(): null { return null; }
+  resizeTableCells(): string { return UNSUPPORTED_JSON; }
+  resizeTableCellsByPath(): string { return UNSUPPORTED_JSON; }
+  scaleTableByPath(): string { return UNSUPPORTED_JSON; }
+  moveTableOffset(): string { return UNSUPPORTED_JSON; }
+  getHorizontalTableStep(): { moved: false } { return { moved: false }; }
   evaluateTableFormula(): string { return JSON.stringify({ ok: false, error: 'not supported' }); }
   hasTableTransposeClipboard(): boolean { return this._hasTableTransposeClipboard; }
   copyTableCellsTransposed(): TableTransposeResult { return { ok: false, sourceRows: 0, sourceCols: 0, targetRows: 0, targetCols: 0 }; }
@@ -2201,8 +2545,8 @@ export class WasmBridge {
     this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
-  deleteBookmark(): string { return JSON.stringify({ ok: true }); }
-  renameBookmark(): string { return JSON.stringify({ ok: true }); }
+  deleteBookmark(): string { return UNSUPPORTED_JSON; }
+  renameBookmark(): string { return UNSUPPORTED_JSON; }
 
   getHyperlinkContext(_target: HyperlinkTarget): HyperlinkContext { return { text: '', links: [] }; }
   insertHyperlink(sec: number, para: number, _offset: number, url: string, text: string): string {
@@ -2212,55 +2556,94 @@ export class WasmBridge {
     this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
-  updateHyperlink(): string { return JSON.stringify({ ok: true }); }
-  replaceHyperlinkText(): string { return JSON.stringify({ ok: true }); }
-  removeHyperlink(): string { return JSON.stringify({ ok: true }); }
+  updateHyperlink(): string { return UNSUPPORTED_JSON; }
+  replaceHyperlinkText(): string { return UNSUPPORTED_JSON; }
+  removeHyperlink(): string { return UNSUPPORTED_JSON; }
 
   getOutlineNavigation(): string {
     return this.rawDoc ? this.rawDoc.readDocumentOutline(512, 32768) : '[]';
   }
 
-  insertFootnote(sec: number, para: number): string {
-    this.requireRaw().executeCommandJson(JSON.stringify({ InsertFootnote: { section: sec, paragraph: para, text: '' } }));
+  insertFootnote(sec: number, para: number, charOffset = 0, text = ''): { ok: boolean; paraIdx: number; controlIdx: number } {
+    const res = parseWasmRecord(this.requireRaw().insertFootnote(sec, para, charOffset, text), 'insertFootnote');
     this.recordNativeMutation();
-    return JSON.stringify({ ok: true });
+    return { ok: res.ok === true, paraIdx: para, controlIdx: 0 };
   }
-  insertEndnote(sec: number, para: number): string {
-    this.requireRaw().executeCommandJson(JSON.stringify({ InsertEndnote: { section: sec, paragraph: para, text: '' } }));
+  insertEndnote(sec: number, para: number, charOffset = 0, text = ''): { ok: boolean; paraIdx: number; controlIdx: number } {
+    const res = parseWasmRecord(this.requireRaw().insertEndnote(sec, para, charOffset, text), 'insertEndnote');
     this.recordNativeMutation();
-    return JSON.stringify({ ok: true });
+    return { ok: res.ok === true, paraIdx: para, controlIdx: 0 };
   }
   deleteFootnote(): DeleteFootnoteResult { return { ok: false, sectionIndex: 0, paragraphIndex: 0, controlIndex: 0, charOffset: 0, deletedNumber: 0 }; }
   getFootnoteAtCursor(): FootnoteAtCursorResult { return { hit: false }; }
   getFootnoteInfo(): null { return null; }
   getNoteEditInfo(): NoteEditInfo | null { return null; }
   getEndnoteShape(): EndnoteShapeSettings { return {} as EndnoteShapeSettings; }
-  applyEndnoteShape(): string { return JSON.stringify({ ok: true }); }
-  insertTextInFootnote(): string { return JSON.stringify({ ok: true }); }
-  deleteTextInFootnote(): string { return JSON.stringify({ ok: true }); }
-  splitParagraphInFootnote(): string { return JSON.stringify({ ok: true }); }
-  mergeParagraphInFootnote(): string { return JSON.stringify({ ok: true }); }
+  applyEndnoteShape(): string { return UNSUPPORTED_JSON; }
+  insertTextInFootnote(): string { return UNSUPPORTED_JSON; }
+  deleteTextInFootnote(): string { return UNSUPPORTED_JSON; }
+  splitParagraphInFootnote(): string { return UNSUPPORTED_JSON; }
+  mergeParagraphInFootnote(): string { return UNSUPPORTED_JSON; }
   pageHasFootnoteFootholds(): boolean { return false; }
 
-  createHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  deleteHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  applyHfTemplate(): string { return JSON.stringify({ ok: true }); }
-  getHeaderFooter(): null { return null; }
-  getHeaderFooterEditTarget(): null { return null; }
-  getHeaderFooterParaInfo(): null { return null; }
+  createHeaderFooter(sectionIndex: number, isHeader: boolean, applyTo = 0): string {
+    const raw = this.requireRaw();
+    const applyStr = applyToString(applyTo);
+    const res = isHeader ? raw.createHeader(sectionIndex, applyStr) : raw.createFooter(sectionIndex, applyStr);
+    this.recordNativeMutation();
+    return res;
+  }
+  deleteHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  applyHfTemplate(): string { return UNSUPPORTED_JSON; }
+  getHeaderFooter(sectionIndex: number, isHeader: boolean, applyTo = 0): string {
+    const raw = this.rawDoc;
+    if (!raw) return JSON.stringify({ exists: false });
+    const parsed = parseWasmRecord(raw.getHeaderFooterJson(sectionIndex), 'getHeaderFooterJson');
+    const applyStr = applyToString(applyTo);
+    const list = isHeader ? parsed.headers : parsed.footers;
+    if (Array.isArray(list)) {
+      const hit = list.find((item) => isRecord(item) && item.apply_page === applyStr && item.is_page_number !== true);
+      if (isRecord(hit)) {
+        return JSON.stringify({
+          exists: true,
+          applyTo,
+          text: strOr(hit.text, ''),
+          paragraphs: Array.isArray(hit.paragraphs) ? hit.paragraphs : [''],
+        });
+      }
+    }
+    return JSON.stringify({ exists: false });
+  }
+  getHeaderFooterEditTarget(_pageIndex: number, _isHeader: boolean): { sectionIndex: number; applyTo: number } {
+    return { sectionIndex: 0, applyTo: 0 };
+  }
+  getHeaderFooterParaInfo(sectionIndex: number, isHeader: boolean, applyTo = 0, paraIdx = 0): string {
+    const hf = parseWasmRecord(this.getHeaderFooter(sectionIndex, isHeader, applyTo), 'getHeaderFooter');
+    const paras = Array.isArray(hf.paragraphs) ? hf.paragraphs.filter((p): p is string => typeof p === 'string') : [];
+    const count = Math.max(1, paras.length);
+    const text = paras[paraIdx] ?? '';
+    return JSON.stringify({ ok: hf.exists === true, paraCount: count, charCount: [...text].length, text });
+  }
   getHeaderFooterPictureProperties(): null { return null; }
-  setHeaderFooterPictureProperties(): string { return JSON.stringify({ ok: true }); }
+  setHeaderFooterPictureProperties(): string { return UNSUPPORTED_JSON; }
   getHeaderFooterPreviewPage(): number { return 0; }
   navigateHeaderFooterByPage(): null { return null; }
   renderHeaderFooterEditPreviewToCanvas(): void {}
-  toggleHideHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  insertTextInHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  deleteTextInHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  splitParagraphInHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  mergeParagraphInHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  replaceRangeInHeaderFooter(): string { return JSON.stringify({ ok: true }); }
-  insertFieldInHf(): string { return JSON.stringify({ ok: true }); }
-  insertNewNumber(): string { return JSON.stringify({ ok: true }); }
+  toggleHideHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  insertTextInHeaderFooter(sectionIndex: number, isHeader: boolean, applyTo: number, _paraIdx: number, offset: number, text: string): string {
+    const hf = parseWasmRecord(this.getHeaderFooter(sectionIndex, isHeader, applyTo), 'getHeaderFooter');
+    const cur = [...strOr(hf.text, '')];
+    cur.splice(offset, 0, ...text);
+    const res = this.requireRaw().setHeaderFooterText(sectionIndex, !isHeader, applyToString(applyTo), cur.join(''));
+    this.recordNativeMutation();
+    return res;
+  }
+  deleteTextInHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  splitParagraphInHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  mergeParagraphInHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  replaceRangeInHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  insertFieldInHf(): string { return UNSUPPORTED_JSON; }
+  insertNewNumber(): string { return UNSUPPORTED_JSON; }
 
   // ── Pictures, Shapes, Equations, Charts, Memos, Forms, Controls ──────────
 
@@ -2284,35 +2667,35 @@ export class WasmBridge {
     this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
-  assignPictureImage(): string { return JSON.stringify({ ok: true }); }
-  deletePictureControl(): string { return JSON.stringify({ ok: true }); }
-  deleteCellPictureControlByPath(): string { return JSON.stringify({ ok: true }); }
+  assignPictureImage(): string { return UNSUPPORTED_JSON; }
+  deletePictureControl(): string { return UNSUPPORTED_JSON; }
+  deleteCellPictureControlByPath(): string { return UNSUPPORTED_JSON; }
   getPictureProperties(): null { return null; }
-  setPictureProperties(): string { return JSON.stringify({ ok: true }); }
+  setPictureProperties(): string { return UNSUPPORTED_JSON; }
   getCellPicturePropertiesByPath(): null { return null; }
-  setCellPicturePropertiesByPath(): string { return JSON.stringify({ ok: true }); }
-  relocateFloatingPicture(): string { return JSON.stringify({ ok: true }); }
+  setCellPicturePropertiesByPath(): string { return UNSUPPORTED_JSON; }
+  relocateFloatingPicture(): string { return UNSUPPORTED_JSON; }
   capturePictureTransform(): number { return 0; }
   swapPictureTransform(): void {}
   sealPictureTransform(): void {}
   discardPictureTransform(): void {}
 
-  createShapeControl(): string { return JSON.stringify({ ok: true }); }
-  deleteShapeControl(): string { return JSON.stringify({ ok: true }); }
-  deleteCellShapeControlByPath(): string { return JSON.stringify({ ok: true }); }
+  createShapeControl(): string { return UNSUPPORTED_JSON; }
+  deleteShapeControl(): string { return UNSUPPORTED_JSON; }
+  deleteCellShapeControlByPath(): string { return UNSUPPORTED_JSON; }
   getShapeBBox(): null { return null; }
   getShapeProperties(): null { return null; }
-  setShapeProperties(): string { return JSON.stringify({ ok: true }); }
+  setShapeProperties(): string { return UNSUPPORTED_JSON; }
   getCellShapePropertiesByPath(): null { return null; }
-  setCellShapePropertiesByPath(): string { return JSON.stringify({ ok: true }); }
+  setCellShapePropertiesByPath(): string { return UNSUPPORTED_JSON; }
   getShapeText(): string { return ''; }
-  changeShapeZOrder(): string { return JSON.stringify({ ok: true }); }
-  applyShapeZOrderPairs(): string { return JSON.stringify({ ok: true }); }
+  changeShapeZOrder(): string { return UNSUPPORTED_JSON; }
+  applyShapeZOrderPairs(): string { return UNSUPPORTED_JSON; }
   hasShapeZOrderInverse(): boolean { return false; }
-  groupShapes(): string { return JSON.stringify({ ok: true }); }
-  ungroupShape(): string { return JSON.stringify({ ok: true }); }
-  moveConnectorMidpoint(): string { return JSON.stringify({ ok: true }); }
-  moveLineEndpoint(): string { return JSON.stringify({ ok: true }); }
+  groupShapes(): string { return UNSUPPORTED_JSON; }
+  ungroupShape(): string { return UNSUPPORTED_JSON; }
+  moveConnectorMidpoint(): string { return UNSUPPORTED_JSON; }
+  moveLineEndpoint(): string { return UNSUPPORTED_JSON; }
   updateConnectorsInSection(): void {}
 
   insertEquation(sec: number, para: number, _offset: number, script: string): string {
@@ -2322,43 +2705,73 @@ export class WasmBridge {
     this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
-  deleteEquationControl(): string { return JSON.stringify({ ok: true }); }
+  deleteEquationControl(): string { return UNSUPPORTED_JSON; }
   getEquationProperties(): null { return null; }
-  setEquationProperties(): string { return JSON.stringify({ ok: true }); }
+  setEquationProperties(): string { return UNSUPPORTED_JSON; }
   getNoteEquationProperties(): null { return null; }
-  setNoteEquationProperties(): string { return JSON.stringify({ ok: true }); }
+  setNoteEquationProperties(): string { return UNSUPPORTED_JSON; }
   renderEquationPreview(): string { return ''; }
-  promoteOleEquation(): string { return JSON.stringify({ ok: false }); }
+  promoteOleEquation(): string { return UNSUPPORTED_JSON; }
 
   listCharts(): unknown[] { return []; }
   getChartDataByIndex(): null { return null; }
-  setChartDataByIndex(): string { return JSON.stringify({ ok: false }); }
+  setChartDataByIndex(): string { return UNSUPPORTED_JSON; }
 
   getMemos(): MemoInfo[] { return []; }
   getMemoAnchors(): MemoAnchor[] { return []; }
   getMemoDisplayPage(): number { return 0; }
   getMemoTarget(): null { return null; }
-  insertMemo(): string { return JSON.stringify({ ok: false }); }
-  insertMemoReply(): string { return JSON.stringify({ ok: false }); }
-  updateMemo(): string { return JSON.stringify({ ok: false }); }
-  removeMemo(): string { return JSON.stringify({ ok: false }); }
+  insertMemo(): string { return UNSUPPORTED_JSON; }
+  insertMemoReply(): string { return UNSUPPORTED_JSON; }
+  updateMemo(): string { return UNSUPPORTED_JSON; }
+  removeMemo(): string { return UNSUPPORTED_JSON; }
 
-  getFormObjectAt(): null { return null; }
-  getFormObjectInfo(): null { return null; }
+  getFormObjectAt(): { found: false } { return { found: false }; }
+  getFormObjectInfo(): { ok: false } { return { ok: false }; }
   getFormActionContext(): null { return null; }
   applyFormActionUpdates(): void {}
-  setFormValue(): string { return JSON.stringify({ ok: true }); }
-  setFormValueInCell(): string { return JSON.stringify({ ok: true }); }
+  setFormValue(): string { return UNSUPPORTED_JSON; }
+  setFormValueInCell(): string { return UNSUPPORTED_JSON; }
 
   getControls(): unknown[] { return []; }
   getControlImageData(): Uint8Array | null { return null; }
   getControlImageMime(): string { return 'image/png'; }
   getSourceImageBytes(): Uint8Array | null { return null; }
   getSourceFontBytes(): Uint8Array | null { return null; }
-  findNearestControlAt(_place: ControlPlace): NearestControl | null { return null; }
-  findNearestControlForward(): NearestControl | null { return null; }
-  findNearestControlBackward(): NearestControl | null { return null; }
-  navigateNextEditable(): NavContextEntry | null { return null; }
+  findNearestControlAt(_place: ControlPlace): { type: 'none' } { return { type: 'none' }; }
+  findNearestControlForward(): { type: 'none' } { return { type: 'none' }; }
+  findNearestControlBackward(): { type: 'none' } { return { type: 'none' }; }
+  navigateNextEditable(
+    sec: number,
+    para: number,
+    charOffset: number,
+    delta: number,
+    contextJson = '[]',
+  ): { type: 'text'; sec: number; para: number; charOffset: number; context: NavContextEntry[] } | { type: 'boundary' } {
+    if (!this.rawDoc) return { type: 'boundary' };
+    let context: NavContextEntry[] = [];
+    try {
+      const parsed = parseWasmArray(contextJson, 'navigateNextEditable');
+      if (parsed.length > 0) return { type: 'boundary' };
+    } catch {
+      return { type: 'boundary' };
+    }
+    const paraCount = this.getParagraphCount(sec);
+    if (para < 0 || para >= paraCount) return { type: 'boundary' };
+    const step = delta >= 0 ? 1 : -1;
+    const nextOffset = charOffset + step;
+    const paraLen = this.getParagraphLength(sec, para);
+    if (nextOffset >= 0 && nextOffset <= paraLen) {
+      return { type: 'text', sec, para, charOffset: nextOffset, context };
+    }
+    if (step > 0 && para + 1 < paraCount) {
+      return { type: 'text', sec, para: para + 1, charOffset: 0, context };
+    }
+    if (step < 0 && para > 0) {
+      return { type: 'text', sec, para: para - 1, charOffset: this.getParagraphLength(sec, para - 1), context };
+    }
+    return { type: 'boundary' };
+  }
 
   // ── Clipboard ────────────────────────────────────────────────────────────
 
@@ -2379,25 +2792,37 @@ export class WasmBridge {
     return JSON.stringify({ ok: true, text: this._clipboardText });
   }
 
-  copySelectionInCell(): string { return JSON.stringify({ ok: true, text: '' }); }
-  copySelectionInCellByPath(): string { return JSON.stringify({ ok: true, text: '' }); }
-  copySelectionInHeaderFooter(): string { return JSON.stringify({ ok: true, text: '' }); }
-  copyControl(): string { return JSON.stringify({ ok: true }); }
-  copyTableCellRangeByPath(): string { return JSON.stringify({ ok: true }); }
+  copySelectionInCell(): string { return UNSUPPORTED_JSON; }
+  copySelectionInCellByPath(): string { return UNSUPPORTED_JSON; }
+  copySelectionInHeaderFooter(): string { return UNSUPPORTED_JSON; }
+  copyControl(): string { return UNSUPPORTED_JSON; }
+  copyTableCellRangeByPath(): string { return UNSUPPORTED_JSON; }
   pasteInternal(sectionIndex: number, paraIndex: number, charOffset: number): string {
     if (!this._clipboardText) return JSON.stringify({ ok: false });
     return this.insertText(sectionIndex, paraIndex, charOffset, this._clipboardText);
   }
-  pasteInternalInCell(): string { return JSON.stringify({ ok: true }); }
-  pasteInternalInCellByPath(): string { return JSON.stringify({ ok: true }); }
-  pasteControl(): string { return JSON.stringify({ ok: false }); }
+  pasteInternalInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number): string {
+    if (!this._clipboardText) return JSON.stringify({ ok: false });
+    return this.insertTextInCell(sectionIndex, parentPara, controlIndex, cellIndex, cellPara, offset, this._clipboardText);
+  }
+  pasteInternalInCellByPath(sectionIndex: number, parentPara: number, pathJson: string, offset: number): string {
+    if (!this._clipboardText) return JSON.stringify({ ok: false });
+    return this.insertTextInCellByPath(sectionIndex, parentPara, pathJson, offset, this._clipboardText);
+  }
+  pasteControl(): string { return UNSUPPORTED_JSON; }
   pasteHtml(sectionIndex: number, paraIndex: number, charOffset: number, html: string): string {
     const plain = html.replace(/<[^>]+>/g, '');
     return this.insertText(sectionIndex, paraIndex, charOffset, plain);
   }
-  pasteHtmlInCell(): string { return JSON.stringify({ ok: true }); }
-  pasteHtmlInCellByPath(): string { return JSON.stringify({ ok: true }); }
-  pasteHwpJson(): string { return JSON.stringify({ ok: false }); }
+  pasteHtmlInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, html: string): string {
+    const plain = html.replace(/<[^>]+>/g, '');
+    return this.insertTextInCell(sectionIndex, parentPara, controlIndex, cellIndex, cellPara, offset, plain);
+  }
+  pasteHtmlInCellByPath(sectionIndex: number, parentPara: number, pathJson: string, offset: number, html: string): string {
+    const plain = html.replace(/<[^>]+>/g, '');
+    return this.insertTextInCellByPath(sectionIndex, parentPara, pathJson, offset, plain);
+  }
+  pasteHwpJson(): string { return UNSUPPORTED_JSON; }
   exportSelectionHtml(): string { return ''; }
   exportSelectionInCellHtml(): string { return ''; }
   exportSelectionInCellHtmlByPath(): string { return ''; }

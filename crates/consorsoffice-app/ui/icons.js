@@ -78,6 +78,14 @@
       "M9.25 9.25C9.25 7.6 10.5 6.5 12 6.5C13.6 6.5 14.75 7.6 14.75 9C14.75 10.5 12.75 11 12 12.5V13.25",
       "M12 16.75H12.01",
     ],
+    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086, measured 1:1 from reference captures).
+    "dialog-help": [
+      "M8.3 7.3C8.3 5.35 9.85 4.0 12.0 4.0C14.15 4.0 15.7 5.35 15.7 7.25C15.7 9.0 14.35 9.95 13.05 11.1C12.3 11.75 12 12.4 12 13.7V14.8",
+      "M12 18.8H12.01",
+    ],
+    "input-clear": ["M6.5 6.5L17.5 17.5", "M17.5 6.5L6.5 17.5"],
+    "sheet-refedit": ["M12 3L5.5 9.5", "M12 3L18.5 9.5", "M12 3V17", "M5.5 20H18.5"],
+    "sheet-refedit-expand": ["M5.5 4H18.5", "M12 21L5.5 14.5", "M12 21L18.5 14.5", "M12 21V7"],
     stop: ["M7 7h10v10H7z"],
     bold: ["M7 4h6a4 4 0 0 1 0 8H7z", "M7 12h7a4 4 0 0 1 0 8H7z"],
     italic: ["M10 4h8", "M6 20h8", "M15 4L9 20"],
@@ -859,6 +867,19 @@
     // No source counterpart: kept as the reference ribbon drawings.
     "currency-won": { layers: [shape(circle(12, 12, 8.5), PAL, BLUE, 1.6), ink2("M7.2 8.2L9.8 15.8L12 10.6L14.2 15.8L16.8 8.2", BLUE, 1.6), ink2("M8.3 11.4H15.7 M8.3 13.8H15.7", BLUE_L, 1.2)] },
     "even-odd": { layers: [shape("M4 5H10V11H4Z", BLUE_L, BLUE, 1.4), shape("M14 5H20V11H14Z", PAL, INK, 1.4), shape("M4 13H10V19H4Z", PAL, INK, 1.4), shape("M14 13H20V19H14Z", BLUE_L, BLUE, 1.4)] },
+    // PD-1086: filled RefEdit collapse/expand range-picker glyphs measured 1:1 from reference captures (9x13 proportions mapped onto 24x24).
+    "sheet-refedit": {
+      layers: [
+        fill("M12 2.25L5.25 9V11.25H8.25L9.75 9.75V17.25H14.25V9.75L15.75 11.25H18.75V9L12 2.25Z", INK),
+        fill("M5.25 18.75H18.75V21.75H5.25Z", INK),
+      ],
+    },
+    "sheet-refedit-expand": {
+      layers: [
+        fill("M5.25 2.25H18.75V5.25H5.25Z", INK),
+        fill("M9.75 6.75H14.25V14.25L15.75 12.75H18.75V15L12 21.75L5.25 15V12.75H8.25L9.75 14.25V6.75Z", INK),
+      ],
+    },
   };
 
   // The base64 + DEFLATE source payloads are large; decode them on first icon use (or first

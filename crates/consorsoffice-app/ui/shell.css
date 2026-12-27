@@ -1463,22 +1463,43 @@
 .tool-dialog .dialog-list .cf-row-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tool-dialog .dialog-list li .cfp { height: 18px; border: 1px solid var(--color-border-light); }
 #sheet-cfq-dialog { width: min(480px, calc(100vw - 32px)); }
+#sheet-cfq-dialog[data-cfq-kind="between"] { width: min(664px, calc(100vw - 32px)); }
 #sheet-cfq-dialog { overflow: visible; }
 #sheet-cfq-dialog .dialog-label[data-cfq-lead] { width: auto; min-width: var(--dialog-label-column); }
-/* PD-998 / PD-1001 / PD-1067: reference quick-rule layout — top condition label, single row with value control left and format
-   combo right, no separate "123" sample box, and neutral unstyled format dropdown options matching the reference capture. The
-   between variant keeps two rows: its captured single row (two md inputs 136px + "그리고" 31.14px + label 58.84px + lg combo
-   lower bound 200px + four 8px gaps) needs 593.98px inside the 480px dialog whose body is 454px wide, so one row would
-   truncate the combo or break the width tokens. */
+/* PD-998 / PD-1001 / PD-1067 / PD-1086: reference quick-rule layout — top condition label, single row across all 13
+   variants (including between widened to 664px so both md 136px inputs, "그리고", "적용할 서식:" and the ~244px format
+   combo stay on one 135px-tall row with zero truncation), titlebar help ? + close, inline input-clear and RefEdit buttons
+   inside value inputs, no separate "123" sample box, and neutral unstyled format dropdown options. */
 #sheet-cfq-dialog .dialog-body > .dialog-label[data-cfq-lead] { display: block; text-align: left; font-weight: 600; margin-bottom: var(--label-control-gap-above); }
 #sheet-cfq-dialog .sheet-cfq-main { display: flex; align-items: center; column-gap: var(--label-control-gap); row-gap: var(--dialog-row-gap); }
-#sheet-cfq-dialog[data-cfq-kind="between"] .sheet-cfq-main { flex-direction: column; align-items: stretch; }
 #sheet-cfq-dialog .sheet-cfq-cond-row:not([hidden]) { display: flex; align-items: center; flex: 0 0 auto; margin-bottom: 0; }
 #sheet-cfq-dialog .sheet-cfq-slot:not([hidden]) { display: flex; align-items: center; gap: var(--label-control-gap); }
+#sheet-cfq-dialog .sheet-cfq-input-field { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
+#sheet-cfq-dialog .sheet-cfq-input-field[hidden] { display: none; }
 #sheet-cfq-dialog .sheet-cfq-fmt-row { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
 #sheet-cfq-dialog .sheet-cfq-fmt-row > .dialog-label:first-child { width: auto; min-width: 0; text-align: left; }
 #sheet-cfq-dialog .sheet-cfq-inline-label { width: auto; min-width: 0; text-align: center; }
-#sheet-cfq-dialog .sheet-cfq-cond-row input[type="text"].dialog-input { width: var(--control-width-md); flex: 0 0 auto; }
+#sheet-cfq-dialog .sheet-cfq-cond-row input[type="text"].dialog-input { width: var(--control-width-md); flex: 0 0 auto; padding-right: calc(var(--control-height-sm) + var(--space-1)); }
+#sheet-cfq-dialog .sheet-cfq-input-field.has-value > input[type="text"].dialog-input { padding-right: calc(var(--control-height-sm) + var(--chevron-slot) + var(--space-1)); }
+#sheet-cfq-dialog .dialog-input-clear { position: absolute; top: 50%; right: calc(var(--control-height-sm) - var(--control-border-width)); transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: var(--chevron-slot); height: var(--chevron-slot); padding: 0; border: 0; background: transparent; color: var(--ui-text-muted); cursor: pointer; }
+#sheet-cfq-dialog .dialog-input-clear[hidden] { display: none; }
+#sheet-cfq-dialog .dialog-input-clear:hover { color: var(--ui-text); }
+#sheet-cfq-dialog .dialog-input-clear .eo-icon { width: var(--space-5); height: var(--space-5); }
+#sheet-cfq-dialog .dialog-refedit-btn { position: absolute; top: var(--control-border-width); right: var(--control-border-width); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); height: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); padding: 0; border: 0; border-left: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface-raised); color: var(--ui-text); cursor: pointer; }
+#sheet-cfq-dialog .dialog-refedit-btn:hover { background: var(--ui-hover); }
+#sheet-cfq-dialog .dialog-refedit-btn[aria-pressed="true"] { background: var(--ui-selected); }
+#sheet-cfq-dialog .dialog-refedit-btn .eo-icon { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }
+#sheet-cfq-dialog[data-cfq-refedit] { position: fixed; top: 28vh; left: 50%; transform: translateX(-50%); z-index: 1200; margin: 0; width: min(320px, calc(100vw - 32px)); }
+#sheet-cfq-dialog[data-cfq-refedit] .dialog-body > .dialog-label[data-cfq-lead],
+#sheet-cfq-dialog[data-cfq-refedit] .sheet-cfq-fmt-row,
+#sheet-cfq-dialog[data-cfq-refedit] .dialog-footer,
+#sheet-cfq-dialog[data-cfq-refedit] #sheet-cfq-and { display: none; }
+#sheet-cfq-dialog[data-cfq-refedit="sheet-cfq-a"] .sheet-cfq-input-field[data-cfq-field="b"],
+#sheet-cfq-dialog[data-cfq-refedit="sheet-cfq-b"] .sheet-cfq-input-field[data-cfq-field="a"] { display: none; }
+#sheet-cfq-dialog[data-cfq-refedit] .sheet-cfq-cond-row,
+#sheet-cfq-dialog[data-cfq-refedit] .sheet-cfq-slot,
+#sheet-cfq-dialog[data-cfq-refedit] .sheet-cfq-input-field { flex: 1 1 auto; width: var(--control-width-full); }
+#sheet-cfq-dialog[data-cfq-refedit] .sheet-cfq-cond-row input[type="text"].dialog-input { width: var(--control-width-full); }
 #sheet-cfq-dialog .sheet-cfq-cond-row .custom-select.dialog-select { width: var(--control-width-md); flex: 0 0 auto; }
 #sheet-cfq-dialog .sheet-cfq-fmt-row .custom-select.dialog-select { flex: 1 1 var(--control-width-lg); width: var(--control-width-full); min-width: var(--control-width-lg); }
 #sheet-pchart-dialog .dialog-select, #sheet-pivot-chart-dialog .dialog-select { width: var(--control-width-md); }

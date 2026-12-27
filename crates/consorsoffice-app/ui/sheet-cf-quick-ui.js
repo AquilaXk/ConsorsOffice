@@ -36,12 +36,24 @@
   };
 
   function createSheetCfQuickUi(deps) {
-    const { document, kit, rules, sheetDataStore, getActiveSheetName, getRange, selectionBoxes, selectionText, tableBox, pivotBox, syncClearMenu, commitRules, beginStep, finishStep, beginPreview, isBlocked, openManager } = deps;
+    const { document, kit, rules, sheetDataStore, getActiveSheetName, getRange, selectionBoxes, selectionText, tableBox, pivotBox, syncClearMenu, commitRules, beginStep, finishStep, beginPreview, isBlocked, openManager, onHelp } = deps;
     const P = host.__CONSORSOFFICE_SHEET_CF_PRESETS__;
     const PV = host.__CONSORSOFFICE_SHEET_CF_PREVIEW__;
     const { $, val, setVal, setSelect, openDialog, closeDialog, fillOptions } = kit;
     const iconMask = (shape) => rules.iconMask(shape);
     const paint = (el, rule) => PV.paint(el, rule, rules.ICON_SETS, iconMask);
+    const REFEDIT_FIELDS = ["sheet-cfq-a", "sheet-cfq-b", "sheet-cfq-text"];
+
+    // Formats a cell reference (e.g. "B2") as an absolute spreadsheet formula reference ("=$B$2").
+    function absoluteCellFormula(ref) {
+      const m = /^([A-Za-z]+)(\d+)$/.exec(String(ref ?? "").trim());
+      return m ? `=$${m[1].toUpperCase()}$${m[2]}` : "";
+    }
+
+    function activeCellFormula() {
+      const r = getRange();
+      return absoluteCellFormula(rules.refOf(r.r1 - 1, r.c1 - 1));
+    }
 
     // The text of the active cell, which fills the value of a comparison dialog (a formula's own text is not a value).
     function activeCellText() {
@@ -52,7 +64,7 @@
 
     // ---- the quick dialog -----------------------------------------------------------------------------------------------
 
-    const dialog = { ready: false, session: null };
+    const dialog = { ready: false, session: null, kind: "", refedit: null, helpActive: false, switchingModal: false };
 
     function formatById(id) {
       return P.FORMATS.find((f) => f.id === id) || P.CUSTOM_FORMAT;
@@ -64,9 +76,140 @@
       return values;
     }
 
+    function syncClearButton(inputId) {
+      const input = $(inputId);
+      const root = $("sheet-cfq-dialog");
+      if (!input || !root) return;
+      const nonEmpty = String(input.value ?? "") !== "";
+      const clearBtn = root.querySelector(`[data-cfq-clear="${inputId}"]`);
+      if (clearBtn) clearBtn.hidden = !nonEmpty;
+      const fieldWrap = input.closest?.(".sheet-cfq-input-field") || input.parentElement;
+      if (fieldWrap?.classList?.contains?.("sheet-cfq-input-field")) {
+        if (nonEmpty) fieldWrap.classList.add("has-value");
+        else fieldWrap.classList.remove("has-value");
+      }
+    }
+
+    function syncAllClearButtons() {
+      for (const id of REFEDIT_FIELDS) syncClearButton(id);
+    }
+
+    function syncEscapeGuard() {
+      const root = $("sheet-cfq-dialog");
+      if (!root) return;
+      if (dialog.refedit || dialog.helpActive) root.setAttribute("data-dialog-escape-guard", "true");
+      else root.removeAttribute("data-dialog-escape-guard");
+    }
+
+    function setHelpMode(active) {
+      const root = $("sheet-cfq-dialog");
+      const btn = $("btn-sheet-cfq-help");
+      dialog.helpActive = Boolean(active);
+      if (root) {
+        if (dialog.helpActive) root.dataset.cfqHelpActive = "true";
+        else delete root.dataset.cfqHelpActive;
+      }
+      if (btn) btn.setAttribute("aria-pressed", dialog.helpActive ? "true" : "false");
+      syncEscapeGuard();
+    }
+
+    function setDialogModalMode(modal) {
+      const root = $("sheet-cfq-dialog");
+      if (!root || !root.open) return;
+      if (modal && typeof root.showModal !== "function") return;
+      if (!modal && typeof root.show !== "function") return;
+      dialog.switchingModal = true;
+      try {
+        root.close();
+        if (modal) root.showModal();
+        else root.show();
+      } catch {
+        if (!root.open) openDialog("sheet-cfq-dialog");
+      } finally {
+        dialog.switchingModal = false;
+      }
+    }
+
+    function exitRefEdit(restorePrevious = false) {
+      const active = dialog.refedit;
+      if (!active) return;
+      dialog.refedit = null;
+      const root = $("sheet-cfq-dialog");
+      if (active.onCellClick) active.clickTarget?.removeEventListener?.("click", active.onCellClick, true);
+      if (root) delete root.dataset.cfqRefedit;
+      setDialogModalMode(true);
+      const btn = root?.querySelector(`[data-cfq-refedit="${active.inputId}"]`);
+      if (btn) {
+        btn.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-label", "셀 범위 선택");
+        btn.title = "셀 범위 선택";
+        host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, btn, "sheet-refedit");
+      }
+      if (restorePrevious) {
+        setVal(active.inputId, active.previousValue);
+        syncClearButton(active.inputId);
+        dialog.session?.refresh(true);
+      }
+      syncEscapeGuard();
+      $(active.inputId)?.focus?.();
+    }
+
+    function toggleRefEdit(inputId) {
+      const root = $("sheet-cfq-dialog");
+      if (!root) return;
+      if (dialog.refedit) {
+        const same = dialog.refedit.inputId === inputId;
+        if (same) {
+          const input = $(inputId);
+          if (input && String(input.value ?? "").trim() === "") {
+            const ref = activeCellFormula();
+            if (ref) {
+              setVal(inputId, ref);
+              syncClearButton(inputId);
+              dialog.session?.refresh(true);
+            }
+          }
+          exitRefEdit(false);
+          return;
+        }
+        exitRefEdit(false);
+      }
+      setHelpMode(false);
+      const previousValue = val(inputId);
+      const onCellClick = (ev) => {
+        const td = ev.target?.closest?.("td[data-cell]");
+        if (!td || !td.closest?.("#pane-sheet")) return;
+        const ref = absoluteCellFormula(td.dataset?.cell || td.getAttribute?.("data-cell"));
+        if (!ref) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        setVal(inputId, ref);
+        syncClearButton(inputId);
+        dialog.session?.refresh(true);
+        exitRefEdit(false);
+      };
+      const clickTarget = $("pane-sheet") || document;
+      dialog.refedit = { inputId, previousValue, onCellClick, clickTarget };
+      root.dataset.cfqRefedit = inputId;
+      syncEscapeGuard();
+      setDialogModalMode(false);
+      const btn = root.querySelector(`[data-cfq-refedit="${inputId}"]`);
+      if (btn) {
+        btn.setAttribute("aria-pressed", "true");
+        btn.setAttribute("aria-label", "대화상자 펼치기");
+        btn.title = "대화상자 펼치기";
+        host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, btn, "sheet-refedit-expand");
+      }
+      clickTarget?.addEventListener?.("click", onCellClick, true);
+      $(inputId)?.focus?.();
+    }
+
     // Shows the inputs of the kind and fills them.
     function arrange(kind) {
       const spec = P.QUICK[kind];
+      dialog.kind = kind;
+      exitRefEdit(false);
+      setHelpMode(false);
       const root = $("sheet-cfq-dialog");
       if (root) root.dataset.cfqKind = kind;
       $("sheet-cfq-title").textContent = spec.title;
@@ -79,8 +222,11 @@
         lead.textContent = spec.lead;
         lead.setAttribute?.("for", leadTarget);
       }
-      $("sheet-cfq-and").hidden = !spec.fields.includes("b");
-      $("sheet-cfq-b").hidden = !spec.fields.includes("b");
+      const hasB = spec.fields.includes("b");
+      $("sheet-cfq-and").hidden = !hasB;
+      $("sheet-cfq-b").hidden = !hasB;
+      const bWrap = $("sheet-cfq-b-wrap");
+      if (bWrap) bWrap.hidden = !hasB;
       if (spec.unit) {
         $("sheet-cfq-unit").textContent = spec.unit;
         const nInput = $("sheet-cfq-n");
@@ -92,6 +238,7 @@
       if (spec.fields[0] === "a" && spec.fields.length === 1 && cell !== "" && Number.isFinite(Number(cell))) values.a = cell;
       if (kind === "text") values.text = cell;
       for (const [field, id] of Object.entries(FIELD_IDS)) setVal(id, values[field]);
+      syncAllClearButtons();
     }
 
     // The dialog's controls are filled once, when the page starts.
@@ -103,17 +250,81 @@
       // PD-1001: keep format dropdown options on plain neutral combo styling (no per-preset fill/text/border styling).
       fillOptions("sheet-cfq-format-select", [...P.FORMATS, P.CUSTOM_FORMAT].map((f) => [f.id, f.label]));
       const root = $("sheet-cfq-dialog");
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, root);
       for (const id of Object.values(FIELD_IDS)) {
-        $(id)?.addEventListener("input", () => dialog.session?.refresh(false));
-        $(id)?.addEventListener("change", () => dialog.session?.refresh(true));
+        $(id)?.addEventListener("input", () => {
+          syncClearButton(id);
+          dialog.session?.refresh(false);
+        });
+        $(id)?.addEventListener("change", () => {
+          syncClearButton(id);
+          dialog.session?.refresh(true);
+        });
         $(id)?.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter" && !$("btn-sheet-cfq-ok").disabled) $("btn-sheet-cfq-ok").click();
+          if (ev.key === "Enter") {
+            if (dialog.refedit) {
+              ev.preventDefault?.();
+              exitRefEdit(false);
+            } else if (!$("btn-sheet-cfq-ok").disabled) {
+              $("btn-sheet-cfq-ok").click();
+            }
+          }
         });
       }
+      for (const clearBtn of Array.from(root?.querySelectorAll("[data-cfq-clear]") ?? [])) {
+        clearBtn.addEventListener("click", () => {
+          const targetId = clearBtn.dataset?.cfqClear || clearBtn.getAttribute?.("data-cfq-clear");
+          if (!targetId) return;
+          setVal(targetId, "");
+          syncClearButton(targetId);
+          dialog.session?.refresh(true);
+          $(targetId)?.focus?.();
+        });
+      }
+      for (const refBtn of Array.from(root?.querySelectorAll("[data-cfq-refedit]") ?? [])) {
+        refBtn.addEventListener("click", () => {
+          const targetId = refBtn.dataset?.cfqRefedit || refBtn.getAttribute?.("data-cfq-refedit");
+          if (targetId) toggleRefEdit(targetId);
+        });
+      }
+      $("btn-sheet-cfq-help")?.addEventListener("click", () => {
+        const next = !dialog.helpActive;
+        setHelpMode(next);
+        if (next) onHelp?.(dialog.kind);
+      });
+      const handleEscape = (ev) => {
+        if (ev.key !== "Escape" || !dialog.session) return;
+        if (dialog.refedit) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          exitRefEdit(true);
+        } else if (dialog.helpActive) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          setHelpMode(false);
+        }
+      };
+      document.addEventListener?.("keydown", handleEscape, true);
+      root?.addEventListener("keydown", handleEscape, true);
+      root?.addEventListener("cancel", (ev) => {
+        if (!dialog.session) return;
+        if (dialog.refedit) {
+          ev.preventDefault?.();
+          exitRefEdit(true);
+        } else if (dialog.helpActive) {
+          ev.preventDefault?.();
+          setHelpMode(false);
+        }
+      });
       $("sheet-cfq-format-select")?.addEventListener("change", () => dialog.session?.refresh(true));
       $("btn-sheet-cfq-ok")?.addEventListener("click", () => dialog.session?.accept());
       for (const closer of Array.from(root?.querySelectorAll("[data-dialog-close]") ?? [])) closer.addEventListener("click", () => dialog.session?.cancel());
-      root?.addEventListener("close", () => dialog.session?.cancel());
+      root?.addEventListener("close", () => {
+        if (dialog.switchingModal || root.open) return;
+        dialog.session?.cancel();
+      });
     }
 
     // Opens the dialog of a menu item. The rule shows on the sheet while the inputs are valid; accepting makes the one undo step,
@@ -146,6 +357,8 @@
       function end() {
         if (timer !== null) host.clearTimeout?.(timer);
         timer = null;
+        exitRefEdit(false);
+        setHelpMode(false);
         dialog.session = null;
         closeDialog("sheet-cfq-dialog");
       }

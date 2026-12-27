@@ -69,10 +69,11 @@ test("PD-1081 static wording fixes match the Korean reference captures", () => {
   assert.match(PRESETS, /PD-1081/);
 
   const html = cfqDialogHtml();
-  assert.doesNotMatch(html, /sheet-cfq-(?:help|refedit|clear)/, "missing icons are not invented");
-  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-direction: column; align-items: stretch; \}/);
-  assert.match(SHELL, /593\.98px/, "between one-row minimum width evidence is recorded");
-  assert.match(SHELL, /454px/, "between measured body width evidence is recorded");
+  assert.match(html, /id="btn-sheet-cfq-help"[^>]*data-icon="dialog-help"/, "PD-1086 implements the titlebar help icon");
+  assert.match(html, /data-cfq-refedit="sheet-cfq-a"[^>]*data-icon="sheet-refedit"/, "PD-1086 implements the RefEdit icon");
+  assert.match(html, /data-cfq-clear="sheet-cfq-a"[^>]*data-icon="input-clear"/, "PD-1086 implements the input clear icon");
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/, "PD-1086 widens between to 664px for one-row reference parity");
+  assert.match(SHELL, /PD-1086/, "PD-1086 rationale is recorded in shell.css");
 });
 
 test("PD-1081 runtime uses the fixed duplicate title and custom format label", async () => {

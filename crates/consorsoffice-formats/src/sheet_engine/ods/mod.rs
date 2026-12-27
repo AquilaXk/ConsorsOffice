@@ -465,7 +465,12 @@ fn apply_views(
             &mut first.calc_options,
         );
     }
-    meta::read_ods_meta_config(settings, stylings, OdfCodec::MAX_ROWS, OdfCodec::MAX_COLS)?;
+    crate::sheet_engine::xlsx::xlsx_sheet_meta::read_ods_meta_config(
+        settings,
+        stylings,
+        OdfCodec::MAX_ROWS,
+        OdfCodec::MAX_COLS,
+    )?;
     let mut views = read_views(settings);
     for (name, styling) in stylings {
         if let Some(table) = views.remove(name.as_str()) {

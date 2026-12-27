@@ -211,7 +211,8 @@ pub(crate) fn settings_xml(sheets: &[&str], stylings: &[SheetStyling]) -> Option
             )
         })
         .unwrap_or_default();
-    let meta_xml = super::meta::ods_meta_config_xml(sheets, stylings);
+    let meta_xml =
+        crate::sheet_engine::xlsx::xlsx_sheet_meta::ods_meta_config_xml(sheets, stylings);
     if viewed.is_empty() && config_xml.is_empty() && meta_xml.is_empty() {
         return None;
     }

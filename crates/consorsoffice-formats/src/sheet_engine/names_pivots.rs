@@ -379,18 +379,39 @@ fn normalize_key(v: &EvaluatedCellValue) -> (String, String) {
     (disp, canon)
 }
 
+fn populated_max_row(
+    sheet: &super::workbook::SheetEngine,
+    first_data_r: u32,
+    max_r: u32,
+    min_c: u32,
+    max_c: u32,
+) -> Option<u32> {
+    let mut best: Option<u32> = None;
+    for (&coord, raw) in sheet.raw_cells() {
+        if raw.is_empty() {
+            continue;
+        }
+        let r = coord.row();
+        let c = coord.col();
+        if r >= first_data_r && r <= max_r && c >= min_c && c <= max_c {
+            best = Some(best.map_or(r, |cur| cur.max(r)));
+        }
+    }
+    best
+}
+
 pub(crate) fn compute_simple_pivot(
     wb: &WorkbookEngine,
     sheet_name: &str,
     spec: &PivotSpec,
     limit: Duration,
 ) -> Result<PivotTableSummary, PivotError> {
-    let Some(_) = wb.sheet(sheet_name) else {
+    let Some(sheet) = wb.sheet(sheet_name) else {
         return Err(PivotError::NoSheet);
     };
     let start_time = Instant::now();
     let min_r = spec.range.start.row().min(spec.range.end.row());
-    let max_r = spec.range.start.row().max(spec.range.end.row());
+    let raw_max_r = spec.range.start.row().max(spec.range.end.row());
     let min_c = spec.range.start.col().min(spec.range.end.col());
     let max_c = spec.range.start.col().max(spec.range.end.col());
     let width = (max_c - min_c + 1) as usize;
@@ -401,6 +422,11 @@ pub(crate) fn compute_simple_pivot(
         min_r.saturating_add(1)
     } else {
         min_r
+    };
+    let max_r = if raw_max_r.saturating_sub(first_data_r) > 4096 {
+        populated_max_row(sheet, first_data_r, raw_max_r, min_c, max_c)
+    } else {
+        Some(raw_max_r)
     };
     let mut row_keys: Vec<String> = Vec::new();
     let mut row_idx: HashMap<String, usize> = HashMap::new();
@@ -417,44 +443,46 @@ pub(crate) fn compute_simple_pivot(
         col_acc.push(Accum::default());
     }
 
-    for r in first_data_r..=max_r {
-        if ((r - first_data_r) & 1023) == 0 && start_time.elapsed() > limit {
-            return Err(PivotError::TimedOut);
-        }
-        let rv = wb.eval_cell_coord(sheet_name, r, min_c + spec.row as u32);
-        let (r_disp, r_canon) = normalize_key(&rv);
-        let ri = if let Some(&i) = row_idx.get(&r_canon) {
-            i
-        } else {
-            let i = row_keys.len();
-            row_keys.push(r_disp);
-            row_idx.insert(r_canon, i);
-            row_acc.push(Accum::default());
-            i
-        };
-        let ci = if let Some(c_off) = spec.col {
-            let cv = wb.eval_cell_coord(sheet_name, r, min_c + c_off as u32);
-            let (c_disp, c_canon) = normalize_key(&cv);
-            if let Some(&i) = col_idx.get(&c_canon) {
+    if let Some(end_r) = max_r {
+        for r in first_data_r..=end_r {
+            if ((r - first_data_r) & 1023) == 0 && start_time.elapsed() > limit {
+                return Err(PivotError::TimedOut);
+            }
+            let rv = wb.eval_cell_coord(sheet_name, r, min_c + spec.row as u32);
+            let (r_disp, r_canon) = normalize_key(&rv);
+            let ri = if let Some(&i) = row_idx.get(&r_canon) {
                 i
             } else {
-                let i = col_keys.len();
-                col_keys.push(c_disp);
-                col_idx.insert(c_canon, i);
-                col_acc.push(Accum::default());
+                let i = row_keys.len();
+                row_keys.push(r_disp);
+                row_idx.insert(r_canon, i);
+                row_acc.push(Accum::default());
                 i
+            };
+            let ci = if let Some(c_off) = spec.col {
+                let cv = wb.eval_cell_coord(sheet_name, r, min_c + c_off as u32);
+                let (c_disp, c_canon) = normalize_key(&cv);
+                if let Some(&i) = col_idx.get(&c_canon) {
+                    i
+                } else {
+                    let i = col_keys.len();
+                    col_keys.push(c_disp);
+                    col_idx.insert(c_canon, i);
+                    col_acc.push(Accum::default());
+                    i
+                }
+            } else {
+                0
+            };
+            if row_keys.len().saturating_mul(col_keys.len()) > MAX_PIVOT_CELLS {
+                return Err(PivotError::TooLarge);
             }
-        } else {
-            0
-        };
-        if row_keys.len().saturating_mul(col_keys.len()) > MAX_PIVOT_CELLS {
-            return Err(PivotError::TooLarge);
+            let vv = wb.eval_cell_coord(sheet_name, r, min_c + spec.value as u32);
+            cells.entry((ri, ci)).or_default().push(&vv, spec.agg);
+            row_acc[ri].push(&vv, spec.agg);
+            col_acc[ci].push(&vv, spec.agg);
+            grand.push(&vv, spec.agg);
         }
-        let vv = wb.eval_cell_coord(sheet_name, r, min_c + spec.value as u32);
-        cells.entry((ri, ci)).or_default().push(&vv, spec.agg);
-        row_acc[ri].push(&vv, spec.agg);
-        col_acc[ci].push(&vv, spec.agg);
-        grand.push(&vv, spec.agg);
     }
 
     let mut matrix = vec![vec![0.0; col_keys.len()]; row_keys.len()];
@@ -477,12 +505,12 @@ pub(crate) fn compute_dynamic_pivot(
     spec: &DynamicPivotSpec,
     limit: Duration,
 ) -> Result<DynamicPivotSummary, PivotError> {
-    let Some(_) = wb.sheet(sheet_name) else {
+    let Some(sheet) = wb.sheet(sheet_name) else {
         return Err(PivotError::NoSheet);
     };
     let start_time = Instant::now();
     let min_r = spec.range.start.row().min(spec.range.end.row());
-    let max_r = spec.range.start.row().max(spec.range.end.row());
+    let raw_max_r = spec.range.start.row().max(spec.range.end.row());
     let min_c = spec.range.start.col().min(spec.range.end.col());
     let max_c = spec.range.start.col().max(spec.range.end.col());
     let width = (max_c - min_c + 1) as usize;
@@ -569,124 +597,131 @@ pub(crate) fn compute_dynamic_pivot(
     } else {
         min_r
     };
+    let max_r = if raw_max_r.saturating_sub(first_data_r) > 4096 {
+        populated_max_row(sheet, first_data_r, raw_max_r, min_c, max_c)
+    } else {
+        Some(raw_max_r)
+    };
 
-    for r in first_data_r..=max_r {
-        if ((r - first_data_r) & 1023) == 0 && start_time.elapsed() > limit {
-            return Err(PivotError::TimedOut);
-        }
-        let mut row_cache: HashMap<usize, (String, String, bool)> = HashMap::new();
-        for &c in &tracked_cols {
-            let v = wb.eval_cell_coord(sheet_name, r, min_c + c as u32);
-            let is_blank = matches!(v, EvaluatedCellValue::Empty)
-                || matches!(&v, EvaluatedCellValue::Text(s) if s.is_empty());
-            let (disp, canon) = normalize_key(&v);
-            if is_blank {
-                *field_blanks.entry(c).or_default() = true;
-            } else if all_seen
-                .get_mut(&c)
-                .is_some_and(|s| s.insert(canon.clone()))
-            {
-                all_items.entry(c).or_default().push(disp.clone());
+    if let Some(end_r) = max_r {
+        for r in first_data_r..=end_r {
+            if ((r - first_data_r) & 1023) == 0 && start_time.elapsed() > limit {
+                return Err(PivotError::TimedOut);
             }
-            row_cache.insert(c, (disp, canon, is_blank));
-        }
-
-        let passes_except = |skip_col: Option<usize>| -> bool {
-            for (fc, allowed, allow_blank) in &filter_sets {
-                if skip_col == Some(*fc) {
-                    continue;
-                }
-                let (_, canon, is_blank) = &row_cache[fc];
-                if *is_blank {
-                    if !*allow_blank {
-                        return false;
-                    }
-                } else if !allowed.contains(canon) {
-                    return false;
-                }
-            }
-            true
-        };
-
-        for &c in &tracked_cols {
-            if passes_except(Some(c)) {
-                let (disp, canon, is_blank) = &row_cache[&c];
-                if *is_blank {
-                    *avail_blanks.entry(c).or_default() = true;
-                } else if avail_seen
+            let mut row_cache: HashMap<usize, (String, String, bool)> = HashMap::new();
+            for &c in &tracked_cols {
+                let v = wb.eval_cell_coord(sheet_name, r, min_c + c as u32);
+                let is_blank = matches!(v, EvaluatedCellValue::Empty)
+                    || matches!(&v, EvaluatedCellValue::Text(s) if s.is_empty());
+                let (disp, canon) = normalize_key(&v);
+                if is_blank {
+                    *field_blanks.entry(c).or_default() = true;
+                } else if all_seen
                     .get_mut(&c)
                     .is_some_and(|s| s.insert(canon.clone()))
                 {
-                    avail_items.entry(c).or_default().push(disp.clone());
+                    all_items.entry(c).or_default().push(disp.clone());
+                }
+                row_cache.insert(c, (disp, canon, is_blank));
+            }
+
+            let passes_except = |skip_col: Option<usize>| -> bool {
+                for (fc, allowed, allow_blank) in &filter_sets {
+                    if skip_col == Some(*fc) {
+                        continue;
+                    }
+                    let (_, canon, is_blank) = &row_cache[fc];
+                    if *is_blank {
+                        if !*allow_blank {
+                            return false;
+                        }
+                    } else if !allowed.contains(canon) {
+                        return false;
+                    }
+                }
+                true
+            };
+
+            for &c in &tracked_cols {
+                if passes_except(Some(c)) {
+                    let (disp, canon, is_blank) = &row_cache[&c];
+                    if *is_blank {
+                        *avail_blanks.entry(c).or_default() = true;
+                    } else if avail_seen
+                        .get_mut(&c)
+                        .is_some_and(|s| s.insert(canon.clone()))
+                    {
+                        avail_items.entry(c).or_default().push(disp.clone());
+                    }
                 }
             }
-        }
 
-        if !passes_except(None) {
-            continue;
-        }
+            if !passes_except(None) {
+                continue;
+            }
 
-        let (r_disp, r_canon): (Vec<String>, Vec<String>) = if spec.row_fields.is_empty() {
-            (vec!["Total".to_string()], vec!["total".to_string()])
-        } else {
-            spec.row_fields
-                .iter()
-                .map(|c| {
-                    let (d, k, _) = &row_cache[c];
-                    (d.clone(), k.clone())
-                })
-                .unzip()
-        };
-        let ri = if let Some(&i) = row_idx.get(&r_canon) {
-            i
-        } else {
-            let i = row_tuples.len();
-            row_tuples.push(r_disp);
-            row_idx.insert(r_canon, i);
-            row_acc.push(vec![Accum::default(); n_vals]);
-            i
-        };
-
-        let ci = if spec.col_fields.is_empty() {
-            0
-        } else {
-            let (c_disp, c_canon): (Vec<String>, Vec<String>) = spec
-                .col_fields
-                .iter()
-                .map(|c| {
-                    let (d, k, _) = &row_cache[c];
-                    (d.clone(), k.clone())
-                })
-                .unzip();
-            if let Some(&i) = col_idx.get(&c_canon) {
+            let (r_disp, r_canon): (Vec<String>, Vec<String>) = if spec.row_fields.is_empty() {
+                (vec!["Total".to_string()], vec!["total".to_string()])
+            } else {
+                spec.row_fields
+                    .iter()
+                    .map(|c| {
+                        let (d, k, _) = &row_cache[c];
+                        (d.clone(), k.clone())
+                    })
+                    .unzip()
+            };
+            let ri = if let Some(&i) = row_idx.get(&r_canon) {
                 i
             } else {
-                let i = col_tuples.len();
-                col_tuples.push(c_disp);
-                col_idx.insert(c_canon, i);
-                col_acc.push(vec![Accum::default(); n_vals]);
+                let i = row_tuples.len();
+                row_tuples.push(r_disp);
+                row_idx.insert(r_canon, i);
+                row_acc.push(vec![Accum::default(); n_vals]);
                 i
+            };
+
+            let ci = if spec.col_fields.is_empty() {
+                0
+            } else {
+                let (c_disp, c_canon): (Vec<String>, Vec<String>) = spec
+                    .col_fields
+                    .iter()
+                    .map(|c| {
+                        let (d, k, _) = &row_cache[c];
+                        (d.clone(), k.clone())
+                    })
+                    .unzip();
+                if let Some(&i) = col_idx.get(&c_canon) {
+                    i
+                } else {
+                    let i = col_tuples.len();
+                    col_tuples.push(c_disp);
+                    col_idx.insert(c_canon, i);
+                    col_acc.push(vec![Accum::default(); n_vals]);
+                    i
+                }
+            };
+
+            if row_tuples
+                .len()
+                .saturating_mul(col_tuples.len())
+                .saturating_mul(n_vals)
+                > MAX_PIVOT_CELLS
+            {
+                return Err(PivotError::TooLarge);
             }
-        };
 
-        if row_tuples
-            .len()
-            .saturating_mul(col_tuples.len())
-            .saturating_mul(n_vals)
-            > MAX_PIVOT_CELLS
-        {
-            return Err(PivotError::TooLarge);
-        }
-
-        let cell_entry = cells
-            .entry((ri, ci))
-            .or_insert_with(|| vec![Accum::default(); n_vals]);
-        for (vi, &(v_col, agg)) in spec.value_fields.iter().enumerate() {
-            let vv = wb.eval_cell_coord(sheet_name, r, min_c + v_col as u32);
-            cell_entry[vi].push(&vv, agg);
-            row_acc[ri][vi].push(&vv, agg);
-            col_acc[ci][vi].push(&vv, agg);
-            grand[vi].push(&vv, agg);
+            let cell_entry = cells
+                .entry((ri, ci))
+                .or_insert_with(|| vec![Accum::default(); n_vals]);
+            for (vi, &(v_col, agg)) in spec.value_fields.iter().enumerate() {
+                let vv = wb.eval_cell_coord(sheet_name, r, min_c + v_col as u32);
+                cell_entry[vi].push(&vv, agg);
+                row_acc[ri][vi].push(&vv, agg);
+                col_acc[ci][vi].push(&vv, agg);
+                grand[vi].push(&vv, agg);
+            }
         }
     }
 

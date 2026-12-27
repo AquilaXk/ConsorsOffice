@@ -729,17 +729,23 @@ impl UniversalFormatConverter {
         formula_cache: Option<&XlsxFormulaCache>,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::doc_invariants::check_rich_document_encode_invariants(doc)?;
-        use crate::rich_writers as w;
         match format {
-            DocumentFormat::Docx => w::pack_docx_rich(doc),
+            DocumentFormat::Docx => crate::doc_engine::pack_docx_rich(doc),
+            DocumentFormat::Doc => crate::doc_engine::pack_doc_rich(doc),
             DocumentFormat::Hwpx | DocumentFormat::Hwtx => {
                 HwpxCodec::pack_rich(doc, format == DocumentFormat::Hwtx)
             }
-            DocumentFormat::Odt => w::pack_odt_rich(doc),
-            DocumentFormat::Rtf => Ok(crate::rich_rtf_writer::encode_rtf_rich(doc).into_bytes()),
-            DocumentFormat::Markdown => Ok(w::render_markdown_rich(doc).into_bytes()),
-            DocumentFormat::Txt => Ok(w::render_plain_text(doc, "\t", true).into_bytes()),
-            DocumentFormat::Pdf => Ok(w::serialize_pdf_rich(doc, &PdfWriteOptions::default()).0),
+            DocumentFormat::Odt => crate::doc_engine::pack_odt_rich(doc),
+            DocumentFormat::Rtf => crate::doc_engine::encode_rtf_rich(doc),
+            DocumentFormat::Markdown => {
+                Ok(crate::rich_markdown_writer::render_markdown_rich(doc).into_bytes())
+            }
+            DocumentFormat::Txt => {
+                Ok(crate::rich_plain_pdf::render_plain_text(doc, "\t", true).into_bytes())
+            }
+            DocumentFormat::Pdf => {
+                Ok(crate::rich_plain_pdf::serialize_pdf_rich(doc, &PdfWriteOptions::default()).0)
+            }
             DocumentFormat::Pages => crate::pages_engine::pack_pages(doc),
             _ => Self::encode_with_formula_cache(&doc.to_universal_model(), format, formula_cache),
         }
@@ -753,7 +759,7 @@ impl UniversalFormatConverter {
         doc: &RichDocument,
         options: &PdfWriteOptions,
     ) -> (Vec<u8>, Vec<String>) {
-        crate::rich_writers::serialize_pdf_rich(doc, options)
+        crate::rich_plain_pdf::serialize_pdf_rich(doc, options)
     }
 
     /// [`Self::encode_rich_pdf`] behind the engine's document invariant gate: refuses a broken
@@ -784,8 +790,8 @@ impl UniversalFormatConverter {
         };
         crate::check_thumbnail_png(png)?;
         let entries = match format {
-            DocumentFormat::Docx => Some(crate::rich_writers::docx_rich_entries(doc)?),
-            DocumentFormat::Odt => Some(crate::odt_rich_writer::odt_rich_entries(doc)?),
+            DocumentFormat::Docx => Some(crate::doc_engine::docx_rich_entries(doc)?),
+            DocumentFormat::Odt => Some(crate::doc_engine::odt_rich_entries(doc)?),
             DocumentFormat::Hwpx | DocumentFormat::Hwtx => Some(HwpxCodec::pack_rich_entries(
                 doc,
                 format == DocumentFormat::Hwtx,

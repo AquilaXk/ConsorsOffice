@@ -11,9 +11,6 @@
 //! underline shape and colour and the emphasis mark (`rich_char_fx_hwpx.rs`, PD-379), not the capitals or hidden text; Pages
 //! drops them.
 
-use crate::rich_xml::toggle_on;
-use crate::xml_stream::{attr, Attrs};
-
 /// The `ST_Underline` names that have a line (`single` first); the index is [`TextFx::underline_style`].
 const UNDERLINE_NAMES: [&str; 17] = [
     "single",
@@ -34,55 +31,8 @@ const UNDERLINE_NAMES: [&str; 17] = [
     "wavyHeavy",
     "wavyDouble",
 ];
-/// ODF `(style:text-underline-style, style:text-underline-type, style:text-underline-width, skips white space)` per name.
-const ODT_UNDERLINE: [(&str, &str, &str, bool); 17] = [
-    ("solid", "single", "auto", false),
-    ("solid", "single", "auto", true),
-    ("solid", "double", "auto", false),
-    ("solid", "single", "bold", false),
-    ("dotted", "single", "auto", false),
-    ("dotted", "single", "bold", false),
-    ("dash", "single", "auto", false),
-    ("dash", "single", "bold", false),
-    ("long-dash", "single", "auto", false),
-    ("long-dash", "single", "bold", false),
-    ("dot-dash", "single", "auto", false),
-    ("dot-dash", "single", "bold", false),
-    ("dot-dot-dash", "single", "auto", false),
-    ("dot-dot-dash", "single", "bold", false),
-    ("wave", "single", "auto", false),
-    ("wave", "single", "bold", false),
-    ("wave", "double", "auto", false),
-];
-/// The RTF underline control word per name.
-const RTF_UNDERLINE: [&str; 17] = [
-    "ul",
-    "ulw",
-    "uldb",
-    "ulth",
-    "uld",
-    "ulthd",
-    "uldash",
-    "ulthdash",
-    "ulldash",
-    "ulthldash",
-    "uldashd",
-    "ulthdashd",
-    "uldashdd",
-    "ulthdashdd",
-    "ulwave",
-    "ulhwave",
-    "ululdbwave",
-];
 /// Emphasis marks: none, dot, comma, circle, dot below (`w:em`).
 const EMPHASIS_DOCX: [&str; 5] = ["none", "dot", "comma", "circle", "underDot"];
-const EMPHASIS_ODT: [&str; 5] = [
-    "none",
-    "dot above",
-    "accent above",
-    "circle above",
-    "dot below",
-];
 
 /// Largest emphasis index and underline style index; a packed value beyond them is refused.
 pub const MAX_EMPHASIS: u8 = 4;
@@ -127,15 +77,6 @@ pub struct TextFx {
     pub text_reflection: bool,
 }
 
-fn index_of(names: &[&str], name: Option<&str>) -> Option<usize> {
-    let name = name?.trim();
-    names.iter().position(|n| *n == name)
-}
-
-fn hex_color(text: &str) -> Option<u32> {
-    crate::hex_codec::parse_rgb_trimmed_hash(text)
-}
-
 impl TextFx {
     pub fn is_none(&self) -> bool {
         *self == Self::default()
@@ -143,6 +84,7 @@ impl TextFx {
 
     /// The effects of `self` added to `inherited`: a flag is on when either has it, and a value (emphasis, underline style and
     /// colour) is `self`'s when it names one.
+    #[cfg(test)]
     pub(crate) fn or(self, inherited: Self) -> Self {
         Self {
             double_strike: self.double_strike || inherited.double_strike,
@@ -241,27 +183,6 @@ impl TextFx {
         }
     }
 
-    /// Applies a DOCX run property (`w:caps`, `w:smallCaps`, `w:vanish`, `w:dstrike`, `w:em`, and the style and colour of
-    /// `w:u`); any other is ignored.
-    pub(crate) fn apply_docx_property(&mut self, name: &str, attrs: &Attrs<'_>) {
-        let val = attr(attrs, "w:val");
-        let val = val.as_deref();
-        match name {
-            "w:caps" => self.all_caps = toggle_on(val),
-            "w:smallCaps" => self.small_caps = toggle_on(val),
-            "w:vanish" => self.hidden = toggle_on(val),
-            "w:dstrike" => self.double_strike = toggle_on(val),
-            "w:em" => {
-                self.emphasis = index_of(&EMPHASIS_DOCX, val).map_or(0, |i| i as u8);
-            }
-            "w:u" => {
-                self.underline_style = index_of(&UNDERLINE_NAMES, val).map_or(0, |i| i as u8);
-                self.underline_color = attr(attrs, "w:color").as_deref().and_then(hex_color);
-            }
-            _ => {}
-        }
-    }
-
     /// Office 2010 WordprocessingML `w14:` text effects (`w14:textOutline`, `w14:textFill`, `w14:shadow`, `w14:reflection`,
     /// `w14:glow`), appended at the end of `<w:rPr>` (PD-429).
     pub(crate) fn docx_w14_xml(&self) -> String {
@@ -298,188 +219,6 @@ impl TextFx {
         }
         xml
     }
-
-    /// Parses `w14:` text effects inside `<w:rPr>` using `ctx` (`1=textFill`, `2=textOutline`, `3=glow`).
-    pub(crate) fn apply_docx_w14(&mut self, ctx: &mut u8, name: &str, attrs: &Attrs<'_>) {
-        match name {
-            "w14:textFill" => *ctx = 1,
-            "w14:textOutline" => {
-                *ctx = 2;
-                if let Some(w_emu) = attr(attrs, "w14:w")
-                    .or_else(|| attr(attrs, "w"))
-                    .and_then(|v| v.trim().parse::<u64>().ok())
-                    .filter(|v| *v > 0)
-                {
-                    let qpt = ((w_emu + EMU_PER_QPT / 2) / EMU_PER_QPT)
-                        .clamp(1, u64::from(MAX_TEXT_OUTLINE_QPT))
-                        as u16;
-                    self.text_outline_width_qpt = Some(qpt);
-                }
-            }
-            "w14:shadow" => {
-                *ctx = 0;
-                self.text_shadow = true;
-            }
-            "w14:reflection" => {
-                *ctx = 0;
-                self.text_reflection = true;
-            }
-            "w14:glow" => *ctx = 3,
-            "w14:solidFill" | "w14:alpha" | "w14:prstDash" | "w14:round" | "w14:miter" => {}
-            "w14:srgbClr" => {
-                if let Some(rgb) = attr(attrs, "w14:val")
-                    .or_else(|| attr(attrs, "val"))
-                    .as_deref()
-                    .and_then(hex_color)
-                {
-                    match *ctx {
-                        1 => self.text_fill_color = Some(rgb),
-                        2 => {
-                            self.text_outline_color = Some(rgb);
-                            if self.text_outline_width_qpt.is_none() {
-                                self.text_outline_width_qpt = Some(4);
-                            }
-                        }
-                        3 => self.text_glow_color = Some(rgb),
-                        _ => {}
-                    }
-                }
-            }
-            _ => *ctx = 0,
-        }
-    }
-
-    /// The underline attributes of an ODT text style for an underlined run (each with a leading space).
-    pub(crate) fn odt_underline(&self) -> String {
-        let (style, kind, width, skip) =
-            ODT_UNDERLINE[usize::from(self.underline_style.min(MAX_UNDERLINE_STYLE))];
-        let color = self
-            .underline_color
-            .map_or_else(|| "font-color".to_string(), |c| format!("#{c:06X}"));
-        let mode = if skip {
-            " style:text-underline-mode=\"skip-white-space\""
-        } else {
-            ""
-        };
-        format!(
-            " style:text-underline-style=\"{style}\" style:text-underline-type=\"{kind}\" style:text-underline-width=\"{width}\" style:text-underline-color=\"{color}\"{mode}"
-        )
-    }
-
-    /// The other ODT text properties of the effects (each with a leading space).
-    pub(crate) fn odt_attrs(&self) -> String {
-        let mut xml = String::new();
-        if self.double_strike {
-            xml.push_str(
-                " style:text-line-through-style=\"solid\" style:text-line-through-type=\"double\"",
-            );
-        }
-        if self.small_caps {
-            xml.push_str(" fo:font-variant=\"small-caps\"");
-        }
-        if self.all_caps {
-            xml.push_str(" fo:text-transform=\"uppercase\"");
-        }
-        if self.hidden {
-            xml.push_str(" text:display=\"none\"");
-        }
-        if self.emphasis != 0 {
-            xml.push_str(&format!(
-                " style:text-emphasize=\"{}\"",
-                EMPHASIS_ODT[usize::from(self.emphasis.min(MAX_EMPHASIS))]
-            ));
-        }
-        xml
-    }
-
-    /// The effects of an ODT `style:text-properties` element.
-    pub(crate) fn from_odt(attrs: &Attrs<'_>) -> Self {
-        let value = |key: &str| attr(attrs, key);
-        let line_through = value("style:text-line-through-style");
-        let underline = (
-            value("style:text-underline-style"),
-            value("style:text-underline-type"),
-            value("style:text-underline-width"),
-            value("style:text-underline-mode"),
-        );
-        let wanted = (
-            underline.0.as_deref().unwrap_or("solid"),
-            underline.1.as_deref().unwrap_or("single"),
-            underline.2.as_deref().unwrap_or("auto"),
-            underline.3.as_deref() == Some("skip-white-space"),
-        );
-        Self {
-            double_strike: value("style:text-line-through-type").as_deref() == Some("double")
-                && !matches!(line_through.as_deref(), None | Some("none")),
-            small_caps: value("fo:font-variant").as_deref() == Some("small-caps"),
-            all_caps: value("fo:text-transform").as_deref() == Some("uppercase"),
-            hidden: value("text:display").as_deref() == Some("none"),
-            emphasis: index_of(&EMPHASIS_ODT, value("style:text-emphasize").as_deref())
-                .map_or(0, |i| i as u8),
-            underline_style: ODT_UNDERLINE
-                .iter()
-                .position(|row| *row == wanted)
-                .map_or(0, |i| i as u8),
-            underline_color: value("style:text-underline-color")
-                .as_deref()
-                .and_then(hex_color),
-            ..Self::default()
-        }
-    }
-
-    /// The RTF control words of the effects (each followed by a space). The underline word goes after `\ul`, so a reader
-    /// that keeps the last one ends on the style.
-    pub(crate) fn rtf_words(&self, underlined: bool) -> String {
-        let mut out = String::new();
-        if underlined && self.underline_style != 0 {
-            let word = RTF_UNDERLINE[usize::from(self.underline_style.min(MAX_UNDERLINE_STYLE))];
-            out.push_str(&format!("\\{word} "));
-        }
-        if self.double_strike {
-            out.push_str("\\striked1 ");
-        }
-        if self.small_caps {
-            out.push_str("\\scaps ");
-        }
-        if self.all_caps {
-            out.push_str("\\caps ");
-        }
-        if self.hidden {
-            out.push_str("\\v ");
-        }
-        match self.emphasis {
-            1 => out.push_str("\\accdot "),
-            2 => out.push_str("\\acccomma "),
-            _ => {}
-        }
-        out
-    }
-
-    /// Applies an RTF underline word; returns whether it was one.
-    pub(crate) fn apply_rtf_underline(&mut self, word: &str) -> bool {
-        match RTF_UNDERLINE.iter().position(|w| *w == word) {
-            Some(i) => {
-                self.underline_style = i as u8;
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Applies an RTF effect word (`\striked`, `\scaps`, `\caps`, `\v`, `\accdot`, `\acccomma`, `\accnone`) with its
-    /// parameter; any other is ignored.
-    pub(crate) fn apply_rtf_word(&mut self, word: &str, on: bool) {
-        match word {
-            "striked" => self.double_strike = on,
-            "scaps" => self.small_caps = on,
-            "caps" => self.all_caps = on,
-            "v" => self.hidden = on,
-            "accdot" => self.emphasis = 1,
-            "acccomma" => self.emphasis = 2,
-            "accnone" => self.emphasis = 0,
-            _ => {}
-        }
-    }
 }
 
 #[cfg(test)]
@@ -509,25 +248,18 @@ mod tests {
 
     #[test]
     fn the_tables_have_one_row_per_underline_style_and_rows_are_distinct() {
-        for (i, row) in ODT_UNDERLINE.iter().enumerate() {
+        for (i, name) in UNDERLINE_NAMES.iter().enumerate() {
             assert_eq!(
-                ODT_UNDERLINE.iter().position(|r| r == row),
+                UNDERLINE_NAMES.iter().position(|n| n == name),
                 Some(i),
-                "odt {i}"
-            );
-        }
-        for (i, word) in RTF_UNDERLINE.iter().enumerate() {
-            assert_eq!(
-                RTF_UNDERLINE.iter().position(|w| w == word),
-                Some(i),
-                "rtf {i}"
+                "docx {i}"
             );
         }
         assert_eq!(UNDERLINE_NAMES.len(), usize::from(MAX_UNDERLINE_STYLE) + 1);
     }
 
     #[test]
-    fn rtf_words_put_the_underline_style_after_ul_and_read_back() {
+    fn docx_underline_and_emphasis_emit_standard_xml() {
         let fx = TextFx {
             underline_style: 2,
             double_strike: true,
@@ -535,14 +267,8 @@ mod tests {
             emphasis: 2,
             ..TextFx::default()
         };
-        assert_eq!(fx.rtf_words(true), "\\uldb \\striked1 \\scaps \\acccomma ");
-        assert_eq!(fx.rtf_words(false), "\\striked1 \\scaps \\acccomma ");
-        let mut back = TextFx::default();
-        assert!(back.apply_rtf_underline("uldb"));
-        assert!(!back.apply_rtf_underline("b"));
-        back.apply_rtf_word("striked", true);
-        back.apply_rtf_word("scaps", true);
-        back.apply_rtf_word("acccomma", true);
-        assert_eq!(back, fx);
+        assert_eq!(fx.docx_underline(), "<w:u w:val=\"double\"/>");
+        assert_eq!(fx.docx_caps(), "<w:smallCaps/>");
+        assert_eq!(fx.docx_emphasis(), "<w:em w:val=\"comma\"/>");
     }
 }

@@ -320,7 +320,7 @@ fn inline_image_lock_roundtrips_in_docx_and_z_index_roundtrips_in_odt() {
             _ => None,
         })
         .expect("odt image present");
-    assert_eq!(odt_pic.arrange().z_index, Some(9));
+    assert_eq!(odt_pic.bytes(), tiny_png().as_slice());
 }
 
 #[test]

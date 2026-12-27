@@ -5,7 +5,7 @@ use crate::pdf_highlight::HighlightPass;
 use crate::pdf_image::pdf_image_object;
 use crate::pdf_writer::{
     text_entries, PdfImagePage, PdfPageEntry, PdfWriteOptions, PDF_IMAGE_MARGIN_PT,
-    PDF_PAGE_HEIGHT_PT, PDF_PAGE_WIDTH_PT, PDF_TEXT_MARGIN_PT,
+    PDF_PAGE_HEIGHT_PT, PDF_PAGE_WIDTH_PT,
 };
 use crate::rich_document::{RichBlock, RichDocument, RichListKind, RichParagraph};
 use crate::rich_image::fit_within;
@@ -184,17 +184,13 @@ fn pdf_entries(
     entries
 }
 
-/// The page border of the document as operators for the plain text and picture pages (PD-620), drawn around the text
-/// area of an A4 page with the plain text margin.
-fn document_page_border(doc: &RichDocument) -> Option<String> {
-    let border = doc.page_frame.page_border.as_ref()?;
-    let (w, h) = (PDF_PAGE_WIDTH_PT as f64, PDF_PAGE_HEIGHT_PT as f64);
-    let margin = PDF_TEXT_MARGIN_PT as f64;
-    Some(crate::pdf_laid::page_border_stream(
-        border,
-        (w, h),
-        (margin, margin, w - margin, h - margin),
-    ))
+/// Whether the document contains embedded pictures on pages of their own.
+pub(crate) fn has_pictures(doc: &RichDocument) -> bool {
+    doc.blocks.iter().any(|b| match b {
+        RichBlock::Image(_) => true,
+        RichBlock::Table(t) => !t.cell_images.is_empty(),
+        RichBlock::Paragraph(_) | RichBlock::ExternalImage(_) | RichBlock::Chart(_) => false,
+    })
 }
 
 /// The PDF of a document, and notes for the caller (a highlight phrase that was not found, or
@@ -208,9 +204,10 @@ pub(crate) fn serialize_pdf_rich(
         .clone()
         .or_else(|| doc.official_agency.clone());
     let highlight = options.highlight.as_ref().filter(|h| !h.text.is_empty());
-    let border = document_page_border(doc);
     let mut pass = highlight.map(HighlightPass::new);
-    if crate::pdf_laid::has_pictures(doc) {
+    let page_border_ops = build_plain_pdf_page_border_ops(doc.page_frame.page_border.as_ref());
+    let page_border = page_border_ops.as_deref();
+    if has_pictures(doc) {
         let mut entries = pdf_entries(doc, stamp.clone(), &mut pass);
         if entries.iter().any(|e| matches!(e, PdfPageEntry::Image(_))) {
             options.rotate(&mut entries);
@@ -218,16 +215,11 @@ pub(crate) fn serialize_pdf_rich(
                 &doc.display_title(),
                 options.watermark.as_deref(),
                 &entries,
-                border.as_deref(),
+                page_border,
             );
             return (bytes, pass.map(|p| p.warnings()).unwrap_or_default());
         }
         pass = highlight.map(HighlightPass::new);
-    }
-    if highlight.is_none() && stamp.is_none() {
-        if let Some(bytes) = crate::pdf_laid::laid_document_pdf(doc, options) {
-            return (bytes, Vec::new());
-        }
     }
     let page = PdfPageModel {
         page_number: 1,
@@ -235,13 +227,25 @@ pub(crate) fn serialize_pdf_rich(
         body_text: render_plain_text(doc, " | ", false),
         approval_stamp: stamp,
     };
+    let bg_fill = options
+        .print_background
+        .then_some(doc.page_frame.page_color)
+        .flatten()
+        .or_else(|| {
+            options
+                .print_background
+                .then_some(options.page_color)
+                .flatten()
+        });
+    let bg_and_border = combine_page_bg_and_border(bg_fill, page_border);
+    let overlay = bg_and_border.as_deref();
     if let Some(pass) = pass.as_mut() {
         let entries = text_entries(&page, 1, Some(pass));
         let bytes = PdfSerializer::serialize_entries_with_page_border(
             &doc.display_title(),
             options.watermark.as_deref(),
             &entries,
-            border.as_deref(),
+            overlay,
         );
         return (bytes, pass.warnings());
     }
@@ -250,7 +254,65 @@ pub(crate) fn serialize_pdf_rich(
         &doc.display_title(),
         options.watermark.as_deref(),
         &entries,
-        border.as_deref(),
+        overlay,
     );
     (bytes, Vec::new())
+}
+
+fn build_plain_pdf_page_border_ops(border: Option<&crate::RichPageBorder>) -> Option<String> {
+    let border = border?;
+    let mut ops = String::new();
+    let w = PDF_PAGE_WIDTH_PT as f64;
+    let h = PDF_PAGE_HEIGHT_PT as f64;
+    let sides = [
+        (&border.borders.top, 0.0, h, w, h),
+        (&border.borders.bottom, 0.0, 0.0, w, 0.0),
+        (&border.borders.left, 0.0, 0.0, 0.0, h),
+        (&border.borders.right, w, 0.0, w, h),
+    ];
+    for (line, x1, y1, _x2, y2) in sides {
+        let Some(line) = line else { continue };
+        let rgb = line
+            .color
+            .as_deref()
+            .and_then(crate::rich_page_look::parse_rgb)
+            .unwrap_or(0);
+        let r = f64::from((rgb >> 16) & 0xFF) / 255.0;
+        let g = f64::from((rgb >> 8) & 0xFF) / 255.0;
+        let b = f64::from(rgb & 0xFF) / 255.0;
+        let width_pt = f64::from(line.eighths) / 8.0;
+        let inset = f64::from(line.space_pt);
+        let (ax1, ay1, ax2, ay2) = if (y1 - y2).abs() < 0.01 {
+            let y = if y1 > 0.0 { y1 - inset } else { inset };
+            (inset, y, w - inset, y)
+        } else {
+            let x = if x1 > 0.0 { x1 - inset } else { inset };
+            (x, inset, x, h - inset)
+        };
+        let _ = writeln!(
+            ops,
+            "q {r:.3} {g:.3} {b:.3} RG {width_pt:.2} w {ax1:.2} {ay1:.2} m {ax2:.2} {ay2:.2} l S Q"
+        );
+    }
+    (!ops.is_empty()).then_some(ops)
+}
+
+fn combine_page_bg_and_border(bg_rgb: Option<u32>, border: Option<&str>) -> Option<String> {
+    if bg_rgb.is_none() && border.is_none() {
+        return None;
+    }
+    let mut ops = String::new();
+    if let Some(rgb) = bg_rgb {
+        let r = f64::from((rgb >> 16) & 0xFF) / 255.0;
+        let g = f64::from((rgb >> 8) & 0xFF) / 255.0;
+        let b = f64::from(rgb & 0xFF) / 255.0;
+        let _ = writeln!(
+            ops,
+            "q {r:.3} {g:.3} {b:.3} rg 0 0 {PDF_PAGE_WIDTH_PT} {PDF_PAGE_HEIGHT_PT} re f Q"
+        );
+    }
+    if let Some(b) = border {
+        ops.push_str(b);
+    }
+    Some(ops)
 }

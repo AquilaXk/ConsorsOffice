@@ -8,7 +8,7 @@
 //! page of the HWPX is drawn to a bounded PNG and embedded into formats that carry one.
 
 use consorsoffice_formats::{
-    embed_thumbnail, ConsorsOfficeError, DocumentFormat, OutputCompatibility,
+    embed_thumbnail, ConsorsOfficeError, DocumentFormat, OutputCompatibility, PdfWriteOptions,
 };
 
 use crate::convert_structured::RichPdfRenderer;
@@ -23,14 +23,21 @@ pub type RichHwpWriter<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 /// Exports a `.pages` document directly to PDF 1.7 via `pgx2-pdf` without an HWPX detour.
 pub type PagesPdfRenderer<'a> = dyn Fn(&[u8], Option<&str>) -> Result<Vec<u8>, String> + 'a;
 
+/// Exports a DOC-family document (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) directly to PDF 1.7
+/// via `docx4-layout` + `docx4-pdf` without an HWPX/`rhwp` detour (PD-956).
+pub type DocPdfRenderer<'a> =
+    dyn Fn(&[u8], DocumentFormat, Option<&str>, &PdfWriteOptions) -> Result<Vec<u8>, String> + 'a;
+
 /// Draws the first page of a document written as HWPX into a bounded PNG thumbnail (PD-239).
 pub type RichThumbnailRenderer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 
 /// What a host with the Hangul layout core adds to the engine's writers.
 #[derive(Clone, Copy, Default)]
 pub struct ShellWriters<'a> {
-    /// Draws a document as PDF pages (PD-167).
+    /// Draws a Hangul (`.hwp`/`.hwpx`/`.hwt`/`.hwtx`) document as PDF pages via `rhwp`.
     pub pdf: Option<&'a RichPdfRenderer<'a>>,
+    /// Exports a DOC-family document directly to PDF 1.7 via `docx4-pdf` (PD-956).
+    pub doc_pdf: Option<&'a DocPdfRenderer<'a>>,
     /// Exports a `.pages` document directly to PDF 1.7 via `pgx2-pdf`.
     pub pages_pdf: Option<&'a PagesPdfRenderer<'a>>,
     /// Writes a document as HWP 5.0 (PD-178).

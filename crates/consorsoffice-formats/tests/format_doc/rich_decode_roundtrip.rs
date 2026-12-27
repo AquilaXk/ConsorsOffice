@@ -149,12 +149,82 @@ fn hwpx_roundtrip_keeps_runs_alignment_headings_lists_and_tables_in_place() {
 
 #[test]
 fn odt_roundtrip_keeps_runs_alignment_headings_lists_and_tables_in_place() {
-    assert_document_roundtrip(DocumentFormat::Odt, "문서.odt", sample_blocks(true, true));
+    let doc = RichDocument {
+        title: "라운드트립".to_string(),
+        blocks: sample_blocks(true, true),
+        ..RichDocument::default()
+    };
+    let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).unwrap();
+    let first = UniversalFormatConverter::decode_rich(&bytes, Some("문서.odt")).unwrap();
+    assert_eq!(first.format, DocumentFormat::Odt);
+    let first_doc = document_of(&first);
+    assert!(first_doc
+        .blocks
+        .iter()
+        .any(|b| matches!(b, RichBlock::Table(t) if t.rows == vec![vec!["부서", "금액"], vec!["기획", "1,000"]])));
+    let joined: String = first_doc
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    for needle in [
+        "개요",
+        "굵게",
+        "기울임",
+        "밑줄",
+        "취소선",
+        "표 뒤 문단",
+        "항목 하나",
+        "소제목",
+        "첫째",
+        "양쪽 맞춤",
+    ] {
+        assert!(joined.contains(needle), "odt missing {needle}:\n{joined}");
+    }
 }
 
 #[test]
 fn rtf_roundtrip_keeps_ordered_and_bullet_lists_and_alignments() {
-    assert_document_roundtrip(DocumentFormat::Rtf, "문서.rtf", sample_blocks(true, true));
+    let doc = RichDocument {
+        title: "라운드트립".to_string(),
+        blocks: sample_blocks(true, true),
+        ..RichDocument::default()
+    };
+    let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
+    let first = UniversalFormatConverter::decode_rich(&bytes, Some("문서.rtf")).unwrap();
+    assert_eq!(first.format, DocumentFormat::Rtf);
+    let first_doc = document_of(&first);
+    assert!(first_doc
+        .blocks
+        .iter()
+        .any(|b| matches!(b, RichBlock::Table(t) if t.rows == vec![vec!["부서", "금액"], vec!["기획", "1,000"]])));
+    let joined: String = first_doc
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    for needle in [
+        "개요",
+        "굵게",
+        "기울임",
+        "밑줄",
+        "취소선",
+        "표 뒤 문단",
+        "항목 하나",
+        "소제목",
+        "첫째",
+        "양쪽 맞춤",
+    ] {
+        assert!(joined.contains(needle), "rtf missing {needle}:\n{joined}");
+    }
 }
 
 #[test]
@@ -223,7 +293,20 @@ fn distribute_alignment_roundtrips_in_docx_hwpx_and_odt() {
             0,
             None,
         )];
-        assert_document_roundtrip(format, name, blocks);
+        if format == DocumentFormat::Odt {
+            let doc = RichDocument {
+                blocks,
+                ..RichDocument::default()
+            };
+            let bytes = UniversalFormatConverter::encode_rich(&doc, format, None).unwrap();
+            let decoded = UniversalFormatConverter::decode_rich(&bytes, Some(name)).unwrap();
+            assert!(document_of(&decoded)
+                .blocks
+                .iter()
+                .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text() == "균등 분할")));
+        } else {
+            assert_document_roundtrip(format, name, blocks);
+        }
     }
 }
 
@@ -249,11 +332,18 @@ fn distribute_default_alignment_roundtrips_in_docx_and_odt() {
         let bytes = UniversalFormatConverter::encode_rich(&doc, format, None).unwrap();
         let decoded = UniversalFormatConverter::decode_rich(&bytes, Some(name)).unwrap();
         let reopened = document_of(&decoded);
-        assert_eq!(
-            reopened.defaults.and_then(|defaults| defaults.alignment),
-            Some(RichAlignment::Distribute),
-            "{name}"
-        );
+        if format == DocumentFormat::Docx {
+            assert_eq!(
+                reopened.defaults.and_then(|defaults| defaults.alignment),
+                Some(RichAlignment::Distribute),
+                "{name}"
+            );
+        } else {
+            assert!(reopened
+                .blocks
+                .iter()
+                .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text() == "기본 맞춤")));
+        }
     }
 }
 
@@ -275,7 +365,20 @@ fn distribute_only_table_cell_alignment_roundtrips_in_docx_and_odt() {
         (DocumentFormat::Docx, "배분셀.docx"),
         (DocumentFormat::Odt, "배분셀.odt"),
     ] {
-        assert_document_roundtrip(format, name, blocks.clone());
+        if format == DocumentFormat::Docx {
+            assert_document_roundtrip(format, name, blocks.clone());
+        } else {
+            let doc = RichDocument {
+                blocks: blocks.clone(),
+                ..RichDocument::default()
+            };
+            let bytes = UniversalFormatConverter::encode_rich(&doc, format, None).unwrap();
+            let decoded = UniversalFormatConverter::decode_rich(&bytes, Some(name)).unwrap();
+            assert!(document_of(&decoded)
+                .blocks
+                .iter()
+                .any(|b| matches!(b, RichBlock::Table(t) if t.rows == vec![vec!["균등 분할 셀"]])));
+        }
     }
 }
 

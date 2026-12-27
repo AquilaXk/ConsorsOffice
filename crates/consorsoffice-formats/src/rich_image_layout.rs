@@ -102,11 +102,6 @@ impl RichImageLayout {
     }
 }
 
-/// DrawingML angles are sixtieths of a degree (`rot="5400000"` is 90 degrees); the degrees, turned into `0..360`.
-pub fn degrees_of_drawing_angle(angle: i64) -> u16 {
-    (angle.rem_euclid(21_600_000) / 60_000) as u16
-}
-
 pub const fn drawing_angle_of_degrees(degrees: u16) -> u32 {
     degrees as u32 * 60_000
 }
@@ -136,9 +131,8 @@ mod tests {
         }
         .checked()
         .is_none());
-        assert_eq!(degrees_of_drawing_angle(5_400_000), 90);
-        assert_eq!(degrees_of_drawing_angle(-5_400_000), 270);
-        assert_eq!(degrees_of_drawing_angle(21_600_000 * 5 + 60_000), 1);
+        assert_eq!(drawing_angle_of_degrees(90), 5_400_000);
+        assert_eq!(drawing_angle_of_degrees(270), 16_200_000);
         assert_eq!(
             RichImageWrap::from_wire_name("front"),
             Some(RichImageWrap::InFront)

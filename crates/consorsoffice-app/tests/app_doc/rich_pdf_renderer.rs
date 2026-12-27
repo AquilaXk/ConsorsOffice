@@ -1,8 +1,10 @@
-//! A host with a page renderer (the desktop shell) takes over the PDF of a rich document: the
-//! engine hands it the document as HWPX and the page settings, and keeps its own PDF as the
-//! fallback when the renderer fails or when there is none (the `--serve` preview).
+//! A host with a page renderer (the desktop shell) takes over the PDF of a rich document:
+//! - DOC-family documents (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) go directly to the host's
+//!   `DocPdfRenderer` (`docx4-layout` + `docx4-pdf`, PD-956, zero HWPX detour),
+//! - native Hangul documents (`.hwp`/`.hwpx`) go unchanged to the host's `RichPdfRenderer` (`rhwp`),
+//! - and the engine keeps its own PDF as the fallback when the renderer fails or is absent.
 
-use consorsoffice_app::{ConsorsOfficeIpcRouter, RichPdfRenderer};
+use consorsoffice_app::{ConsorsOfficeIpcRouter, DocPdfRenderer, RichPdfRenderer};
 use consorsoffice_formats::{
     DocumentFormat, PdfSerializer, PdfWriteOptions, RichBlock, RichDocument, RichParagraph,
     RichRun, UniversalFormatConverter,
@@ -53,11 +55,29 @@ impl Recorder {
         };
         Ok(UniversalFormatConverter::encode_rich_pdf(&doc, &PdfWriteOptions::default()).0)
     }
+    fn render_doc(
+        &self,
+        bytes: &[u8],
+        _format: DocumentFormat,
+        _title: Option<&str>,
+        options: &PdfWriteOptions,
+    ) -> Result<Vec<u8>, String> {
+        self.render(bytes, options)
+    }
 }
 
 fn dispatch(payload: &str, renderer: &RichPdfRenderer<'_>) -> String {
     ConsorsOfficeIpcRouter::dispatch_with_pdf_renderer("convert_document_format", payload, renderer)
         .unwrap()
+}
+
+fn dispatch_doc(payload: &str, renderer: &DocPdfRenderer<'_>) -> String {
+    ConsorsOfficeIpcRouter::dispatch_with_doc_pdf_renderer(
+        "convert_document_format",
+        payload,
+        renderer,
+    )
+    .unwrap()
 }
 
 fn text_of(pdf: &[u8]) -> String {
@@ -75,7 +95,14 @@ fn a_document_saved_as_pdf_is_rendered_by_the_host_from_its_hwpx() {
     let payload = format!(
         r#"{{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서",{DOCUMENT},"pdf":{{"rotationDegrees":90,"watermark":"대외비","stamp":"승인필"}}}}"#
     );
-    let response = dispatch(&payload, &|hwpx, options| host.render(hwpx, options));
+    let response = dispatch_doc(&payload, &|bytes, fmt, title, options| {
+        assert_eq!(
+            fmt,
+            DocumentFormat::Docx,
+            "direct DOCX path without HWPX detour"
+        );
+        host.render_doc(bytes, fmt, title, options)
+    });
 
     assert_eq!(text_of(&pdf_of(&response)), "rendered by the host");
     assert!(
@@ -84,9 +111,9 @@ fn a_document_saved_as_pdf_is_rendered_by_the_host_from_its_hwpx() {
     );
     let seen = host.seen.borrow();
     assert_eq!(seen.len(), 1);
-    let (hwpx, options) = &seen[0];
-    assert_eq!(&hwpx[..2], b"PK", "an HWPX package");
-    let decoded = UniversalFormatConverter::decode_rich(hwpx, Some("hwpx")).unwrap();
+    let (docx, options) = &seen[0];
+    assert_eq!(&docx[..2], b"PK", "a DOCX package");
+    let decoded = UniversalFormatConverter::decode_rich(docx, Some("docx")).unwrap();
     assert_eq!(decoded.title, "보고서");
     assert_eq!(
         options,
@@ -104,7 +131,9 @@ fn a_document_saved_as_pdf_is_rendered_by_the_host_from_its_hwpx() {
 fn a_failing_host_falls_back_to_the_engine_pdf_with_a_notice() {
     let payload =
         format!(r#"{{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서",{DOCUMENT}}}"#);
-    let response = dispatch(&payload, &|_, _| Err("글꼴을 읽지 못했습니다".to_string()));
+    let response = dispatch_doc(&payload, &|_, _, _, _| {
+        Err("글꼴을 읽지 못했습니다".to_string())
+    });
 
     assert!(text_of(&pdf_of(&response)).contains("본문 문장"));
     assert!(response.contains("기본 PDF"), "{response}");
@@ -117,7 +146,7 @@ fn without_a_host_the_engine_pdf_is_written_unchanged() {
         format!(r#"{{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서",{DOCUMENT}}}"#);
     let plain = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let host = Recorder::new();
-    let hosted = dispatch(&payload, &|h, o| host.render(h, o));
+    let hosted = dispatch_doc(&payload, &|b, f, t, o| host.render_doc(b, f, t, o));
     assert_ne!(pdf_of(&plain), pdf_of(&hosted));
     assert!(text_of(&pdf_of(&plain)).contains("본문 문장"));
     assert!(!plain.contains("기본 PDF"), "{plain}");
@@ -127,16 +156,22 @@ fn without_a_host_the_engine_pdf_is_written_unchanged() {
 fn only_documents_that_do_not_come_from_a_pdf_use_the_host() {
     let host = Recorder::new();
     let render = |h: &[u8], o: &PdfWriteOptions| host.render(h, o);
+    let render_doc = |b: &[u8], f: DocumentFormat, t: Option<&str>, o: &PdfWriteOptions| {
+        host.render_doc(b, f, t, o)
+    };
     // The PDF studio saves its own pages: the engine keeps the page markers it reads back.
     let studio =
         format!(r#"{{"sourceFormat":"pdf","targetFormat":"pdf","title":"결재",{DOCUMENT}}}"#);
     dispatch(&studio, &render);
+    dispatch_doc(&studio, &render_doc);
     // Other targets and non-document content never reach the host.
     let docx =
         format!(r#"{{"sourceFormat":"docx","targetFormat":"odt","title":"문서",{DOCUMENT}}}"#);
     dispatch(&docx, &render);
+    dispatch_doc(&docx, &render_doc);
     let sheet = r#"{"sourceFormat":"xlsx","targetFormat":"pdf","title":"시트","sheets":[{"name":"S","cells":[{"ref":"A1","raw":"1"}]}]}"#;
     dispatch(sheet, &render);
+    dispatch_doc(sheet, &render_doc);
     assert!(host.seen.borrow().is_empty());
 }
 
@@ -148,7 +183,7 @@ fn a_highlight_request_stays_with_the_engine_writer() {
     let payload = format!(
         r##"{{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서",{DOCUMENT},"pdf":{{"highlight":{{"text":"본문","kind":"highlight","color":"#FFFF00"}}}}}}"##
     );
-    let response = dispatch(&payload, &|h, o| host.render(h, o));
+    let response = dispatch_doc(&payload, &|b, f, t, o| host.render_doc(b, f, t, o));
     assert!(host.seen.borrow().is_empty());
     let pdf = pdf_of(&response);
     assert!(
@@ -179,7 +214,7 @@ fn a_source_file_saved_as_pdf_is_rendered_by_the_host() {
         ConsorsOfficeIpcRouter::encode_base64(&docx)
     );
     let host = Recorder::new();
-    let response = dispatch(&payload, &|h, o| host.render(h, o));
+    let response = dispatch_doc(&payload, &|b, f, t, o| host.render_doc(b, f, t, o));
     assert_eq!(text_of(&pdf_of(&response)), "rendered by the host");
     assert_eq!(host.seen.borrow().len(), 1);
 }
@@ -244,9 +279,9 @@ fn page_settings_of_a_source_file_request_reach_the_host() {
         UniversalFormatConverter::encode_rich(&source_document(), DocumentFormat::Docx, None)
             .unwrap();
     let host = Recorder::new();
-    dispatch(
+    dispatch_doc(
         &source_pdf_request("파일.docx", &docx, PAGE_SETTINGS),
-        &|h, o| host.render(h, o),
+        &|b, f, t, o| host.render_doc(b, f, t, o),
     );
     assert_eq!(host.seen.borrow()[0].1, page_settings());
 }
@@ -275,7 +310,7 @@ fn host_pdf_renderer_reports_doc_save_loss_warnings() {
         r#""firstFooter":[{"type":"paragraph","runs":[{"text":"첫 바닥글"}]}],"#,
         r#""blocks":[{"type":"paragraph","runs":[{"text":"본문","commentId":1,"revision":{"id":1,"kind":"insert","author":"작성자","date":"2026-11-23T08:00:00Z"}}]}]}"#
     );
-    let response = dispatch(payload, &|h, o| host.render(h, o));
+    let response = dispatch_doc(payload, &|b, f, t, o| host.render_doc(b, f, t, o));
     assert_eq!(text_of(&pdf_of(&response)), "rendered by the host");
     assert!(
         response.contains("PDF 저장에서 빠진 메모 1개"),

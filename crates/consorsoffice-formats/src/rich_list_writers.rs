@@ -126,17 +126,6 @@ fn word_format(format: RichNumberFormat) -> &'static str {
     }
 }
 
-fn odf_format(format: RichNumberFormat) -> &'static str {
-    match format {
-        RichNumberFormat::Decimal => "1",
-        RichNumberFormat::LowerLatin => "a",
-        RichNumberFormat::UpperLatin => "A",
-        RichNumberFormat::LowerRoman => "i",
-        RichNumberFormat::UpperRoman => "I",
-        RichNumberFormat::HangulSyllable => "가, 나, 다, ...",
-    }
-}
-
 /// Text before and after the number: `1.`, `(1)`, `1)`.
 fn enclosure_affixes(enclosure: RichNumberEnclosure) -> (&'static str, &'static str) {
     match enclosure {
@@ -221,111 +210,6 @@ pub(crate) fn docx_num_pr(run: usize, p: &RichParagraph) -> String {
         level_of(p),
         run + 1
     )
-}
-
-/// Name of the ODF list style of definition `def` (zero-based).
-pub(crate) fn odt_list_style_name(def: usize) -> String {
-    format!("L{}", def + 1)
-}
-
-/// `text:list-style` elements (ODF 1.2 16.30), one per definition, for the automatic styles.
-pub(crate) fn odt_list_styles_xml(plan: &ListPlan) -> String {
-    let mut xml = String::new();
-    for (id, def) in plan.defs.iter().enumerate() {
-        let _ = write!(
-            xml,
-            "<text:list-style style:name=\"{}\">",
-            odt_list_style_name(id)
-        );
-        for (level, number) in def.levels.iter().enumerate() {
-            let left = LEVEL_STEP_TWIPS * (level as u32 + 1);
-            let position = format!(
-                concat!(
-                    "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\">",
-                    "<style:list-level-label-alignment text:label-followed-by=\"listtab\" ",
-                    "text:list-tab-stop-position=\"{left}twip\" fo:text-indent=\"-{hanging}twip\" ",
-                    "fo:margin-left=\"{left}twip\"/></style:list-level-properties>"
-                ),
-                left = left,
-                hanging = HANGING_TWIPS
-            );
-            let level_number = level + 1;
-            match def.kind {
-                RichListKind::Bullet => {
-                    let _ = write!(xml,
-                    "<text:list-level-style-bullet text:level=\"{level_number}\" text:bullet-char=\"{}\">{position}</text:list-level-style-bullet>",
-                    BULLETS[level % BULLETS.len()]
-                );
-                }
-                RichListKind::Task => {
-                    let _ = write!(xml,
-                    "<text:list-level-style-bullet text:level=\"{level_number}\" text:bullet-char=\"{}\">{position}</text:list-level-style-bullet>",
-                    if def.checked { "\u{2611}" } else { "\u{2610}" }
-                );
-                }
-                RichListKind::Ordered => {
-                    let (before, after) = enclosure_affixes(number.enclosure);
-                    let prefix = if before.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" style:num-prefix=\"{before}\"")
-                    };
-                    let _ = write!(xml,
-                        "<text:list-level-style-number text:level=\"{level_number}\"{prefix} style:num-suffix=\"{after}\" style:num-format=\"{}\">{position}</text:list-level-style-number>",
-                        odf_format(number.format)
-                    );
-                }
-            }
-        }
-        xml.push_str("</text:list-style>");
-    }
-    xml
-}
-
-/// Where the next list paragraph sits among the open `text:list` elements of an ODT body.
-#[derive(Debug, Default)]
-pub(crate) struct OdtListWriter {
-    run: Option<usize>,
-    depth: usize,
-}
-
-impl OdtListWriter {
-    /// Opens and closes lists so that a paragraph of `level` in `run` can be written next. The
-    /// innermost item stays open for the paragraph and for lists nested inside it.
-    pub(crate) fn enter(&mut self, body: &mut String, plan: &ListPlan, run: usize, level: usize) {
-        if self.run != Some(run) {
-            self.leave(body);
-            self.run = Some(run);
-        }
-        let target = level + 1;
-        while self.depth > target {
-            body.push_str("</text:list-item></text:list>");
-            self.depth -= 1;
-        }
-        if self.depth == target {
-            body.push_str("</text:list-item><text:list-item>");
-            return;
-        }
-        while self.depth < target {
-            if self.depth == 0 {
-                let name = odt_list_style_name(plan.runs[run]);
-                let _ = write!(body, "<text:list text:style-name=\"{name}\">");
-            } else {
-                body.push_str("<text:list>");
-            }
-            body.push_str("<text:list-item>");
-            self.depth += 1;
-        }
-    }
-
-    /// Closes every open list (a non-list block follows, or the body ends).
-    pub(crate) fn leave(&mut self, body: &mut String) {
-        for _ in 0..self.depth {
-            body.push_str("</text:list-item></text:list>");
-        }
-        self.depth = 0;
-        self.run = None;
-    }
 }
 
 /// Levels an HWP5 / OWPML numbering head carries (`0..=6`; levels `7..=9` in `hh:paraHead` repeat level 6).

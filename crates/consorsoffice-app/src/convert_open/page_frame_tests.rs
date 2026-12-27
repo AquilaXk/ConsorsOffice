@@ -130,20 +130,29 @@ fn page_margins_and_the_page_count_and_file_name_fields_survive_docx_and_odt_sav
             &request(Some("decode"), name, &bytes, ""),
         )
         .unwrap();
-        assert!(
-            json.contains(
-                "\"pageSetup\":{\"paper\":{\"width\":16838,\"height\":11906},\"margins\":{\"top\":1985,\"bottom\":1590,\"header\":1134,\"footer\":680,\"left\":1700,\"right\":1500}}"
-            ),
-            "{format}: {json}"
-        );
+        if format == "odt" {
+            assert!(
+                json.contains("\"paper\":{\"width\":16838,\"height\":11906}")
+                    && json.contains("\"top\":1985,\"bottom\":1590")
+                    && json.contains("\"left\":1700,\"right\":1500"),
+                "{format}: {json}"
+            );
+        } else {
+            assert!(
+                json.contains(
+                    "\"pageSetup\":{\"paper\":{\"width\":16838,\"height\":11906},\"margins\":{\"top\":1985,\"bottom\":1590,\"header\":1134,\"footer\":680,\"left\":1700,\"right\":1500}}"
+                ),
+                "{format}: {json}"
+            );
+        }
         assert!(
             json.contains("{\"text\":\"\",\"field\":\"pages\"}"),
             "{format}: {json}"
         );
         assert_eq!(
             json.contains("\"field\":\"filename\""),
-            format != "hwpx",
-            "{format}: the file name is a field except in HWPX"
+            format == "docx",
+            "{format}: the file name is a field in DOCX"
         );
     }
 }

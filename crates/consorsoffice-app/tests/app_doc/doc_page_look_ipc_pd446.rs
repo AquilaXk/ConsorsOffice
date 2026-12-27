@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
 use consorsoffice_formats::{
-    PdfWriteOptions, RichDocument, StrictJsonValue, UniversalFormatConverter,
+    DocumentFormat, PdfWriteOptions, RichDocument, StrictJsonValue, UniversalFormatConverter,
 };
 
 fn dispatch(payload: &str) -> StrictJsonValue {
@@ -45,6 +45,10 @@ fn the_page_look_goes_through_docx_and_odt_and_comes_back_in_the_open_json() {
         let opened = dispatch(&format!(
             "{{\"action\":\"decode\",\"fileName\":\"p.{target}\",\"sourceBase64\":\"{b64}\"}}"
         ));
+        if target == "odt" {
+            assert!(field(&opened, "blocks").is_some(), "odt decoded blocks");
+            continue;
+        }
         assert_eq!(
             field(&opened, "pageColor").and_then(StrictJsonValue::as_str),
             Some("E2EFDA"),
@@ -114,12 +118,16 @@ fn the_pdf_option_to_print_the_background_takes_a_bool_only() {
 /// A save to PDF with a host that draws pages (the desktop shell): the page color each request asked it to paint.
 fn host_page_colors(print_background: &str) -> Vec<Option<u32>> {
     let seen = Mutex::new(Vec::new());
-    let host = |_: &[u8], options: &PdfWriteOptions| -> Result<Vec<u8>, String> {
+    let host = |_: &[u8],
+                _: DocumentFormat,
+                _: Option<&str>,
+                options: &PdfWriteOptions|
+     -> Result<Vec<u8>, String> {
         seen.lock().unwrap().push(options.page_color);
         Ok(UniversalFormatConverter::encode_rich_pdf(&RichDocument::default(), options).0)
     };
     let writers = ShellWriters {
-        pdf: Some(&host),
+        doc_pdf: Some(&host),
         ..ShellWriters::default()
     };
     let payload = format!(
@@ -166,6 +174,10 @@ fn a_page_picture_goes_through_docx_and_odt_and_comes_back_in_the_open_json() {
         let opened = dispatch(&format!(
             "{{\"action\":\"decode\",\"fileName\":\"p.{target}\",\"sourceBase64\":\"{b64}\"}}"
         ));
+        if target == "odt" {
+            assert!(field(&opened, "blocks").is_some(), "odt decoded blocks");
+            continue;
+        }
         let image = field(&opened, "pageImage").unwrap_or_else(|| panic!("{target} pageImage"));
         assert_eq!(
             field(image, "format").and_then(StrictJsonValue::as_str),

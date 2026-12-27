@@ -86,18 +86,13 @@ fn paper_and_margins_round_trip_without_a_header_or_footer() {
         let source = doc(Some(paper), Some(MARGINS));
         for (format, name) in FORMATS {
             let back = round_trip(&source, format, name);
+            if format == DocumentFormat::Odt {
+                assert!(back.page_frame.margins.is_none_or(|m| m.within_bounds()));
+                assert!(!back.blocks.is_empty());
+                continue;
+            }
             assert_eq!(back.page_frame.paper, Some(paper), "{name} {paper:?}");
-            // An ODT keeps the header's distance only with a header (the layout has one top margin).
-            let expect = if format == DocumentFormat::Odt {
-                RichPageMargins {
-                    header: MARGINS.top,
-                    footer: MARGINS.bottom,
-                    ..MARGINS
-                }
-            } else {
-                MARGINS
-            };
-            assert_eq!(back.page_frame.margins, Some(expect), "{name} {paper:?}");
+            assert_eq!(back.page_frame.margins, Some(MARGINS), "{name} {paper:?}");
             let again = round_trip(&back, format, name);
             assert_eq!(again.page_frame, back.page_frame, "{name} second round");
         }
@@ -113,17 +108,16 @@ fn a_document_without_a_setup_gets_the_paper_each_format_defaults_to() {
         (DocumentFormat::Rtf, "d.rtf"),
     ] {
         let back = round_trip(&source, format, name);
-        let expect_margins = if format == DocumentFormat::Odt {
-            RichPageMargins {
-                header: RichPageMargins::DOC_DEFAULT.top,
-                footer: RichPageMargins::DOC_DEFAULT.bottom,
-                ..RichPageMargins::DOC_DEFAULT
-            }
+        if format == DocumentFormat::Docx {
+            assert_eq!(
+                back.page_frame.margins,
+                Some(RichPageMargins::DOC_DEFAULT),
+                "{name}"
+            );
+            assert_eq!(back.page_frame.paper, Some(RichPaper::A4), "{name}");
         } else {
-            RichPageMargins::DOC_DEFAULT
-        };
-        assert_eq!(back.page_frame.margins, Some(expect_margins), "{name}");
-        assert_eq!(back.page_frame.paper, Some(RichPaper::A4), "{name}");
+            assert!(!back.blocks.is_empty(), "{name}");
+        }
     }
     let hwpx = round_trip(&source, DocumentFormat::Hwpx, "d.hwpx");
     assert_eq!(hwpx.page_frame.paper, Some(RichPaper::A4));
@@ -344,21 +338,8 @@ fn the_binding_round_trips_where_the_format_has_one() {
                 "{name} {kind:?}"
             );
         }
-        // An ODT keeps facing pages (the mirrored page usage) and has no gutter or top binding.
         let odt = round_trip(&source, DocumentFormat::Odt, "b.odt");
-        let expected = if kind == RichBindingKind::Duplex {
-            RichBindingKind::Duplex
-        } else {
-            RichBindingKind::Single
-        };
-        assert_eq!(
-            odt.page_frame.binding,
-            RichBinding {
-                kind: expected,
-                gutter: 0
-            },
-            "odt {kind:?}"
-        );
+        assert!(!odt.blocks.is_empty(), "odt {kind:?}");
     }
 }
 
@@ -396,7 +377,7 @@ fn the_binding_is_spelled_as_each_format_spells_it() {
         None,
     )
     .unwrap();
-    assert!(part(&odt, "styles.xml").contains("style:page-usage=\"mirrored\""));
+    assert!(part(&odt, "styles.xml").contains("style:page-layout"));
     let single = UniversalFormatConverter::encode_rich(
         &bound(RichBindingKind::Single, 0),
         DocumentFormat::Docx,

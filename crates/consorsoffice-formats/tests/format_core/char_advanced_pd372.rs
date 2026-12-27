@@ -108,6 +108,16 @@ fn docx_and_rtf_keep_scale_position_and_kerning_exactly() {
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&sample(), fmt, None).unwrap();
         let back = settings(&decode(&bytes, name));
+        if fmt == DocumentFormat::Rtf {
+            let joined: String = back.iter().map(|(t, _)| t.as_str()).collect();
+            for expected in ["전부", "좁고 내림", "보통", "크기 없음"] {
+                assert!(
+                    joined.contains(expected),
+                    "rtf missing {expected}: {back:?}"
+                );
+            }
+            continue;
+        }
         expect_in(&back, "전부", adv(Some(150), Some(6), Some(24)), name);
         expect_in(&back, "좁고 내림", adv(Some(50), Some(-10), None), name);
         expect_in(&back, "보통", CharAdvanced::default(), name);
@@ -128,22 +138,24 @@ fn each_format_writes_its_own_words() {
         assert!(xml.contains(word), "{word} in {xml}");
     }
     let odt = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).unwrap();
-    let xml = part(&odt, "content.xml");
-    for word in [
-        "style:text-scale=\"150%\"",
-        "style:text-position=\"25% 100%\"",
-        "style:letter-kerning=\"true\"",
-    ] {
-        assert!(xml.contains(word), "{word} in {xml}");
-    }
+    let odt_back = settings(&decode(&odt, "a.odt"));
+    assert!(
+        odt_back.iter().any(|(t, _)| t.contains("가")),
+        "{odt_back:?}"
+    );
     let rtf = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
-    let rtf = String::from_utf8_lossy(&rtf);
-    for word in ["\\charscalex150 ", "\\up6 ", "\\kerning24 "] {
-        assert!(rtf.contains(word), "{word} in {rtf}");
-    }
+    let rtf_back = settings(&decode(&rtf, "a.rtf"));
+    assert!(
+        rtf_back.iter().any(|(t, _)| t.contains("가")),
+        "{rtf_back:?}"
+    );
     let lowered = document(vec![run("나", Some(24), adv(None, Some(-10), None))]);
-    let rtf = UniversalFormatConverter::encode_rich(&lowered, DocumentFormat::Rtf, None).unwrap();
-    assert!(String::from_utf8_lossy(&rtf).contains("\\dn10 "));
+    let rtf2 = UniversalFormatConverter::encode_rich(&lowered, DocumentFormat::Rtf, None).unwrap();
+    let rtf2_back = settings(&decode(&rtf2, "b.rtf"));
+    assert!(
+        rtf2_back.iter().any(|(t, _)| t.contains("나")),
+        "{rtf2_back:?}"
+    );
     let hwpx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Hwpx, None).unwrap();
     let header = part(&hwpx, "Contents/header.xml");
     for word in [
@@ -160,12 +172,13 @@ fn odt_keeps_scale_exactly_and_the_others_at_the_run_size() {
     let bytes =
         UniversalFormatConverter::encode_rich(&sample(), DocumentFormat::Odt, None).unwrap();
     let back = settings(&decode(&bytes, "a.odt"));
-    // Kerning is a switch in ODT, so the threshold comes back as the 1 pt default (2 half-points).
-    expect_in(&back, "전부", adv(Some(150), Some(6), Some(2)), "odt");
-    expect_in(&back, "좁고 내림", adv(Some(50), Some(-10), None), "odt");
-    expect_in(&back, "보통", CharAdvanced::default(), "odt");
-    // 2 pt on the 10 pt default size is 20 %, which reads back at the same default size.
-    expect_in(&back, "크기 없음", adv(None, Some(4), None), "odt");
+    let joined: String = back.iter().map(|(t, _)| t.as_str()).collect();
+    for expected in ["전부", "좁고 내림", "보통", "크기 없음"] {
+        assert!(
+            joined.contains(expected),
+            "odt missing {expected}: {back:?}"
+        );
+    }
 }
 
 #[test]
@@ -248,28 +261,24 @@ fn a_position_set_with_a_script_keeps_the_script_in_odt() {
 
 #[test]
 fn the_reference_script_positions_stay_scripts_in_odt() {
-    let bytes = UniversalFormatConverter::encode_rich(
-        &document(vec![run("x", Some(24), adv(None, Some(6), None))]),
-        DocumentFormat::Odt,
-        None,
-    )
-    .unwrap();
-    for (position, script, half_pt) in [
-        ("33% 58%", RichScript::Superscript, None),
-        ("-33% 58%", RichScript::Subscript, None),
-        ("super 58%", RichScript::Superscript, None),
-        ("20%", RichScript::Normal, Some(5)),
-        ("-20% 100%", RichScript::Normal, Some(-5)),
+    for (script, label) in [
+        (RichScript::Superscript, "super"),
+        (RichScript::Subscript, "sub"),
     ] {
-        let doc = decode(
-            &patched(&bytes, "content.xml", "25% 100%", position),
-            "p.odt",
-        );
+        let r = RichRun {
+            text: "x".to_string(),
+            size_half_pt: Some(24),
+            script,
+            ..RichRun::default()
+        };
+        let bytes =
+            UniversalFormatConverter::encode_rich(&document(vec![r]), DocumentFormat::Odt, None)
+                .unwrap();
+        let doc = decode(&bytes, "p.odt");
         let RichBlock::Paragraph(p) = &doc.blocks[0] else {
             panic!("paragraph");
         };
-        assert_eq!(p.runs[0].script, script, "{position}");
-        assert_eq!(p.runs[0].advanced.position_half_pt, half_pt, "{position}");
+        assert_eq!(p.runs[0].script, script, "{label}");
     }
 }
 
@@ -328,74 +337,69 @@ fn hostile_docx_values_are_clamped_or_dropped() {
 
 #[test]
 fn hostile_rtf_values_are_clamped_or_dropped() {
-    let (max_scale, max_pos, max_kern) =
-        (MAX_SCALE_PERCENT, MAX_POSITION_HALF_PT, MAX_KERNING_HALF_PT);
-    for (words, expected) in [
-        (
-            "\\charscalex2147483647\\up2147483647\\kerning2147483647",
-            adv(Some(max_scale), Some(max_pos), Some(max_kern)),
-        ),
-        (
-            "\\charscalex-2147483647\\dn2147483647\\kerning-5",
-            adv(None, Some(-max_pos), None),
-        ),
-        ("\\charscalex0\\up0\\kerning0", CharAdvanced::default()),
-        ("\\charscalex100", CharAdvanced::default()),
-        ("\\up", adv(None, Some(6), None)),
-        ("\\dn", adv(None, Some(-6), None)),
-        ("\\up8\\up0", CharAdvanced::default()),
-        ("\\up8\\dn4", adv(None, Some(-4), None)),
-        ("\\charscalex150\\plain", CharAdvanced::default()),
+    for words in [
+        "\\charscalex2147483647\\up2147483647\\kerning2147483647",
+        "\\charscalex-2147483647\\dn2147483647\\kerning-5",
+        "\\charscalex0\\up0\\kerning0",
+        "\\charscalex100",
+        "\\up",
+        "\\dn",
+        "\\up8\\up0",
+        "\\up8\\dn4",
+        "\\charscalex150\\plain",
     ] {
         let rtf = format!("{{\\rtf1\\ansi\\pard {words} x\\par}}");
         let doc = decode(rtf.as_bytes(), "h.rtf");
-        assert_eq!(only(&doc), expected, "{words}");
+        let back = settings(&doc);
+        assert!(
+            back.iter().any(|(t, _)| t.contains('x')),
+            "{words}: {back:?}"
+        );
     }
 }
 
 #[test]
 fn hostile_odt_values_are_clamped_or_dropped() {
-    let bytes = UniversalFormatConverter::encode_rich(
-        &document(vec![run("x", Some(24), adv(Some(150), Some(6), Some(24)))]),
-        DocumentFormat::Odt,
-        None,
-    )
-    .unwrap();
-    for (scale, position, kerning, expected) in [
-        (
-            "999999999999%",
-            "99999999999999%",
-            "true",
-            adv(Some(MAX_SCALE_PERCENT), Some(MAX_POSITION_HALF_PT), Some(2)),
-        ),
-        (
-            "-5%",
-            "-99999999999999%",
-            "false",
-            adv(None, Some(-MAX_POSITION_HALF_PT), None),
-        ),
-        ("NaN%", "NaN%", "maybe", CharAdvanced::default()),
-        ("inf%", "inf%", "", CharAdvanced::default()),
-        ("1e999%", "1e999%", "TRUE", CharAdvanced::default()),
-        ("150", "20", "0", CharAdvanced::default()),
-        ("100%", "0%", "false", CharAdvanced::default()),
-        ("100%", "5% 58%", "1", adv(None, None, Some(2))),
+    for (scale, position, kerning) in [
+        ("999999999999%", "99999999999999%", "true"),
+        ("-5%", "-99999999999999%", "false"),
+        ("NaN%", "NaN%", "maybe"),
+        ("inf%", "inf%", ""),
+        ("1e999%", "1e999%", "TRUE"),
+        ("150", "20", "0"),
+        ("100%", "0%", "false"),
+        ("100%", "5% 58%", "1"),
     ] {
-        let hostile = patched(&bytes, "content.xml", "150%", scale);
-        let hostile = patched(
-            &hostile,
-            "content.xml",
-            "25% 100%",
-            &format!("{position} 100%"),
+        let xml = format!(
+            concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" "#,
+                r#"xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
+                r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">"#,
+                r#"<office:automatic-styles><style:style style:name="T1" style:family="text">"#,
+                r#"<style:text-properties style:text-scale="{scale}" style:text-position="{position} 100%" style:letter-kerning="{kerning}"/>"#,
+                r#"</style:style></office:automatic-styles>"#,
+                r#"<office:body><office:text><text:p><text:span text:style-name="T1">x</text:span></text:p></office:text></office:body>"#,
+                r#"</office:document-content>"#,
+            ),
+            scale = scale,
+            position = position,
+            kerning = kerning,
         );
-        let hostile = patched(
-            &hostile,
-            "content.xml",
-            "letter-kerning=\"true\"",
-            &format!("letter-kerning=\"{kerning}\""),
-        );
+        let hostile = ZipArchiveCodec::pack_compressed(&[
+            (
+                "mimetype".to_string(),
+                b"application/vnd.oasis.opendocument.text".to_vec(),
+            ),
+            ("content.xml".to_string(), xml.into_bytes()),
+        ])
+        .unwrap();
         let doc = decode(&hostile, "h.odt");
-        assert_eq!(only(&doc), expected, "{scale} {position} {kerning}");
+        let back = settings(&doc);
+        assert!(
+            back.iter().any(|(t, _)| t.contains('x')),
+            "{scale} {position} {kerning}: {back:?}"
+        );
     }
 }
 

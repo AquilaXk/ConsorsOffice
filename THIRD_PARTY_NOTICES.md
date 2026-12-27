@@ -11331,6 +11331,35 @@ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 ```
 
+## docx4 (MIT OR Apache-2.0, PD-956)
+
+Source: https://github.com/AquilaXk/docx4 (pinned commit `c1adafda5d51cec4258a1701e8f6bf9c80c52855`, version 0.9.0).
+Used by `crates/consorsoffice-formats/src/doc_engine/` as the pure-Rust DOC core engine (`docx4` linked with `default-features = false, features = ["formats"]`, without `docx4-mcp` or `docx4-zotero`: OPC, XML, model, styles, numbering, fields, bibliography, mail-merge, drawing, OMML, chart, layout, PDF 1.7, ODF rich, RTF enhanced, and `[MS-DOC]` binary CFB reader/writer). `docx4-crypto` enters only as a transitive pure-Rust base64 helper dependency of `docx4-formats` (with zero TLS/OpenSSL dependencies), and ConsorsOffice's `ooxml_crypto` remains the sole OOXML encryption wrapper.
+
+```text
+Dual-Licensed under MIT OR Apache-2.0
+
+Copyright (c) 2026 docx4 contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## HWP 공개 문서 고지
 
 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.

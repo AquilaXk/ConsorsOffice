@@ -1,19 +1,15 @@
-//! Writers that keep [`RichDocument`] block order and run/paragraph formatting for DOCX
-//! (`w:rPr`/`w:pPr`/`w:pStyle` plus `word/styles.xml`), ODT (automatic styles), Markdown
-//! (`**`/`*`/`~~`/`#`), TXT, and PDF (ordered text); RTF lives in `rich_rtf_writer.rs`. User text
-//! is always escaped for the target syntax and never parsed.
-use std::fmt::Write;
+//! DOCX writer for [`RichDocument`] and [`OoxmlDocxPayload`] backed by `docx4-xml` validation
+//! and `docx4-opc` ZIP packaging.
 
-use crate::docx_default_xml::{docx_default_fonts, docx_default_paragraph};
-use crate::docx_notes_writer::{
-    build_docx_note_parts, push_docx_paragraph_runs, push_docx_text_tagged,
-};
-use crate::odt_notes_writer::{push_odt_paragraph_runs, OdtNotesContext};
+use std::collections::HashSet;
+use std::fmt::Write as _;
+
+use crate::office_codecs::OoxmlDocxPayload;
 use crate::rich_defaults::RichDefaults;
 use crate::rich_doc_chart::{check_document_charts, DocxCharts};
 use crate::rich_document::{
-    RichAlignment, RichBlock, RichColumns, RichDocument, RichLineSpacing, RichListKind,
-    RichParagraph, MAX_PARA_SPACING_TWIPS, TOC_BOOKMARK_PREFIX,
+    RichAlignment, RichBlock, RichColumns, RichDocument, RichListKind, RichParagraph,
+    TOC_BOOKMARK_PREFIX,
 };
 use crate::rich_external_image::check_document_external_images;
 use crate::rich_image::check_document_images;
@@ -25,40 +21,43 @@ use crate::rich_link_writers::{DocxLinks, DOCX_LINK_STYLE_XML};
 use crate::rich_list_writers::{
     docx_num_pr, docx_numbering_xml, has_docx_numbering, list_kind_of, plan_lists,
 };
-pub(crate) use crate::rich_markdown_writer::render_markdown_rich;
 use crate::rich_page_frame::{
     docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_page_number_start_xml,
     docx_paper, docx_settings, page_text_width_twips, DocxFrameRefs, DOCX_SETTINGS_PART,
 };
 use crate::rich_page_look::{docx_body_open, docx_section_margins_and_border};
-pub(crate) use crate::rich_plain_pdf::{render_plain_text, serialize_pdf_rich};
-use crate::rich_rtf_writer::line_spacing_240ths;
-use crate::rich_run_writers::OdtTextKey;
-use crate::rich_table_writers::{push_docx_table, DocxTableContext};
-use crate::rich_toc_writers::{
-    docx_field_edges_cached, docx_toc_page, docx_toc_style_id, docx_toc_styles_xml, docx_toc_tabs,
-    is_toc_block, odt_toc_page, odt_toc_paragraph_style, TocScope,
-};
 use crate::rich_word_blocks::{
     docx_borders_xml, docx_custom_style_id, docx_custom_styles_xml, docx_frame_pr_xml,
     docx_tab_stops_xml, docx_text_box_run, RichColumnLook, RichStyleDef,
 };
 use crate::rich_word_features::RichSectionBreak;
-use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
+use crate::ZipArchiveCodec;
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
-/// Heading font sizes in half-points for levels 1–6.
-const HEADING_HALF_POINTS: [u32; 6] = [32, 28, 26, 24, 22, 22];
-
-pub(crate) fn heading_half_points(level: u8) -> u32 {
-    HEADING_HALF_POINTS[usize::from(level.clamp(1, 6)) - 1]
-}
-
-// ---------------------------------------------------------------- DOCX
+use super::consorsoffice_xml_limits;
+use super::docx_write_helpers::{
+    build_docx_note_parts, docx_default_fonts, docx_default_paragraph, docx_field_edges_cached,
+    docx_paragraph_layout, docx_toc_page, docx_toc_style_id, docx_toc_styles_xml, docx_toc_tabs,
+    heading_half_points, is_toc_block, push_docx_paragraph_runs, push_docx_table, DocxTableContext,
+    DocxTocScope,
+};
 
 const DOCX_NUMBERING_REL_ID: &str = "rIdNumbering";
+const DOCX_FIRST_IMAGE_REL: usize = 2;
+const DOCX_MEDIA_DIR: &str = "word/media";
 
-/// The built-in caption style the captions of pictures, tables and figures use (9 pt italic, as the Word program's).
 const DOCX_CAPTION_STYLE_XML: &str = "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:spacing w:after=\"200\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:i/><w:iCs/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr></w:style>";
+
+fn validate_docx_xml(xml: &str) -> Result<(), ConsorsOfficeError> {
+    XmlSanitizer::validate_safe_xml(xml)?;
+    docx4_xml::parse_xml_bytes(xml.as_bytes(), &consorsoffice_xml_limits())
+        .map(|_| ())
+        .map_err(super::map_xml_error)
+}
+
+fn pack_opc_entries(entries: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>, ConsorsOfficeError> {
+    ZipArchiveCodec::pack_compressed(&entries)
+}
 
 fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDef]) -> String {
     let mut xml = format!(
@@ -76,7 +75,8 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
     );
     for level in 1..=6u8 {
         let size = heading_half_points(level);
-        let _ = write!(xml,
+        let _ = write!(
+            xml,
             concat!(
                 "<w:style w:type=\"paragraph\" w:styleId=\"Heading{l}\"><w:name w:val=\"heading {l}\"/>",
                 "<w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/>",
@@ -89,7 +89,8 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
         );
     }
     for (id, name) in [("ListBullet", "List Bullet"), ("ListNumber", "List Number")] {
-        let _ = write!(xml,
+        let _ = write!(
+            xml,
             "<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{name}\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:contextualSpacing/></w:pPr></w:style>"
         );
     }
@@ -104,68 +105,6 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
     xml
 }
 
-pub(crate) fn push_docx_text(out: &mut String, text: &str) {
-    push_docx_text_tagged(out, text, "w:t");
-}
-
-/// `w:line` and `w:lineRule` of a line spacing: `auto` counts 240ths of a line, `atLeast` and
-/// `exact` twips; the between-lines rule has no DOCX form and is written as its equal multiple.
-pub(crate) fn docx_line_attributes(spacing: RichLineSpacing) -> String {
-    let (line, rule) = match spacing {
-        RichLineSpacing::AtLeast(twips) => (u32::from(twips), "atLeast"),
-        RichLineSpacing::Exact(twips) => (u32::from(twips), "exact"),
-        other => (line_spacing_240ths(other.multiple_percent()), "auto"),
-    };
-    format!(" w:line=\"{line}\" w:lineRule=\"{rule}\"")
-}
-
-/// WordprocessingML `w:spacing` (line height, 240 = single) and `w:ind` for a paragraph, in
-/// schema order; empty when the paragraph inherits both.
-pub(crate) fn docx_paragraph_layout(p: &RichParagraph) -> String {
-    let mut xml = String::new();
-    if p.space_before_twips.is_some() || p.space_after_twips.is_some() || p.line_spacing.is_some() {
-        xml.push_str("<w:spacing");
-        if let Some(before) = p.space_before_twips {
-            xml.push_str(&format!(
-                " w:before=\"{}\"",
-                before.min(MAX_PARA_SPACING_TWIPS)
-            ));
-        }
-        if let Some(after) = p.space_after_twips {
-            xml.push_str(&format!(
-                " w:after=\"{}\"",
-                after.min(MAX_PARA_SPACING_TWIPS)
-            ));
-        }
-        if let Some(spacing) = p.line_spacing {
-            xml.push_str(&docx_line_attributes(spacing));
-        }
-        xml.push_str("/>");
-    }
-    if p.left_indent_twips.is_some()
-        || p.right_indent_twips.is_some()
-        || p.first_line_indent_twips.is_some()
-    {
-        xml.push_str("<w:ind");
-        if let Some(left) = p.left_indent_twips {
-            xml.push_str(&format!(" w:left=\"{left}\""));
-        }
-        if let Some(right) = p.right_indent_twips {
-            xml.push_str(&format!(" w:right=\"{right}\""));
-        }
-        match p.first_line_indent_twips {
-            Some(first) if first >= 0 => xml.push_str(&format!(" w:firstLine=\"{first}\"")),
-            Some(hanging) => {
-                xml.push_str(&format!(" w:hanging=\"{}\"", hanging.unsigned_abs()));
-            }
-            None => {}
-        }
-        xml.push_str("/>");
-    }
-    xml
-}
-
-/// `run` is the list (see `rich_list_writers`) a list paragraph belongs to.
 #[expect(
     clippy::too_many_arguments,
     reason = "single-pass DOCX paragraph writer shares links, styles, and paraId dedup state"
@@ -178,12 +117,8 @@ fn push_docx_paragraph(
     field: &(String, &str),
     sect_pr: Option<&str>,
     styles: &[RichStyleDef],
-    seen_para_ids: &mut std::collections::HashSet<String>,
+    seen_para_ids: &mut HashSet<String>,
 ) {
-    // Lossless preservation (PD-541): when the paragraph originated from DOCX, no semantic field
-    // changed since read, no structural wrapper (list numbering, section break, TOC, bookmark,
-    // text box) overrides it, and its `w14:paraId` has not already been emitted, re-emit the
-    // validated verbatim `<w:p>...</w:p>` bytes.
     if run.is_none()
         && field.0.is_empty()
         && field.1.is_empty()
@@ -245,7 +180,7 @@ fn push_docx_paragraph(
     let mut layout = docx_paragraph_layout(p);
     if is_task && p.left_indent_twips.is_none() && p.first_line_indent_twips.is_none() {
         let left = 720 * (u32::from(p.list_level.min(8)) + 1);
-        layout.push_str(&format!("<w:ind w:left=\"{left}\" w:hanging=\"360\"/>"));
+        let _ = write!(layout, "<w:ind w:left=\"{left}\" w:hanging=\"360\"/>");
     }
     let tabs = if p.toc.is_some() {
         docx_toc_tabs(p)
@@ -272,7 +207,7 @@ fn push_docx_paragraph(
     {
         out.push_str("<w:pPr>");
         if let Some(s) = style {
-            out.push_str(&format!("<w:pStyle w:val=\"{s}\"/>"));
+            let _ = write!(out, "<w:pStyle w:val=\"{s}\"/>");
         }
         if p.keep_next {
             out.push_str("<w:keepNext/>");
@@ -297,13 +232,14 @@ fn push_docx_paragraph(
         out.push_str(&tabs);
         out.push_str(&layout);
         if let Some(j) = jc {
-            out.push_str(&format!("<w:jc w:val=\"{j}\"/>"));
+            let _ = write!(out, "<w:jc w:val=\"{j}\"/>");
         }
         if (1..=9).contains(&p.word.outline_level) {
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 "<w:outlineLvl w:val=\"{}\"/>",
                 p.word.outline_level - 1
-            ));
+            );
         }
         if let Some(sp) = sect_pr {
             out.push_str(sp);
@@ -315,9 +251,10 @@ fn push_docx_paragraph(
         out.push_str("<w:r><w:br w:type=\"column\"/></w:r>");
     }
     if let Some(number) = p.bookmark {
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "<w:bookmarkStart w:id=\"{number}\" w:name=\"{TOC_BOOKMARK_PREFIX}{number}\"/>"
-        ));
+        );
     }
     if is_task {
         let (val, glyph) = if p.task_checked {
@@ -325,7 +262,8 @@ fn push_docx_paragraph(
         } else {
             ("0", "\u{2610}")
         };
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             concat!(
                 "<w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val=\"{val}\"/>",
                 "<w14:checkedState w14:val=\"2612\" w14:font=\"MS Gothic\"/>",
@@ -335,7 +273,7 @@ fn push_docx_paragraph(
             ),
             val = val,
             glyph = glyph,
-        ));
+        );
     }
     push_docx_paragraph_runs(out, p, links);
     for text_box in &p.word.text_boxes {
@@ -360,19 +298,10 @@ fn push_docx_paragraph(
     }
     out.push_str(&docx_toc_page(p));
     if let Some(number) = p.bookmark {
-        out.push_str(&format!("<w:bookmarkEnd w:id=\"{number}\"/>"));
+        let _ = write!(out, "<w:bookmarkEnd w:id=\"{number}\"/>");
     }
     out.push_str(field.1);
     out.push_str("</w:p>");
-}
-
-/// Relationship id offset of the first picture (`rId1` is the style sheet).
-const DOCX_FIRST_IMAGE_REL: usize = 2;
-const DOCX_MEDIA_DIR: &str = "word/media";
-
-pub(crate) fn pack_docx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let entries = docx_rich_entries(doc)?;
-    ZipArchiveCodec::pack_compressed(&entries)
 }
 
 #[expect(
@@ -443,14 +372,13 @@ fn finish_docx_package(
     let last_type = section_start.map_or(String::new(), |k| {
         format!("<w:type w:val=\"{}\"/>", k.wire_name())
     });
-    body.push_str(&format!(
-        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
-    ));
-    body.push_str("</w:body></w:document>");
+    let _ = write!(
+        body,
+        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr></w:body></w:document>"
+    );
 
     let has_lists = has_docx_numbering(lists);
     let numbering = has_lists.then(|| docx_numbering_xml(lists));
-    // The sources of the citations are a custom XML part with its own relationship and content type (PD-457).
     let bibliography = doc.bibliography.as_ref().map(|b| b.docx_parts());
     let content_types = docx_content_types(
         &media,
@@ -492,12 +420,12 @@ fn finish_docx_package(
         .into_iter()
         .chain(numbering.as_ref())
     {
-        XmlSanitizer::validate_safe_xml(xml)?;
+        validate_docx_xml(xml)?;
     }
     let bibliography_entries = bibliography.map(|b| b.entries).unwrap_or_default();
     for (_, part_bytes) in frame_entries.iter().chain(&bibliography_entries) {
         if let Ok(xml) = std::str::from_utf8(part_bytes) {
-            XmlSanitizer::validate_safe_xml(xml)?;
+            validate_docx_xml(xml)?;
         }
     }
 
@@ -518,10 +446,9 @@ fn finish_docx_package(
     if let Some(numbering) = numbering {
         entries.push(("word/numbering.xml".to_string(), numbering.into_bytes()));
     }
-    // The settings part holds fixed flags only, so it needs no scan.
     entries.push((DOCX_SETTINGS_PART.to_string(), settings.0.into_bytes()));
     if let Some(xml) = theme_xml {
-        XmlSanitizer::validate_safe_xml(&xml)?;
+        validate_docx_xml(&xml)?;
         entries.push((
             crate::rich_doc_design::DOCX_THEME_PART.to_string(),
             xml.into_bytes(),
@@ -535,9 +462,8 @@ fn finish_docx_package(
     Ok(entries)
 }
 
-pub(crate) fn docx_rich_entries(
-    doc: &RichDocument,
-) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
+/// Builds all validated OPC entries of a [`RichDocument`] as a `.docx` package.
+pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     check_document_images(doc)?;
     check_document_external_images(doc)?;
     crate::rich_form_controls::check_document_form_controls(doc)?;
@@ -547,7 +473,7 @@ pub(crate) fn docx_rich_entries(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
         "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
         "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
-        "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>",
+        "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>",
         "</Relationships>"
     );
     let core_xml = crate::ooxml_shared_parts::document_properties_xml(doc);
@@ -582,8 +508,8 @@ pub(crate) fn docx_rich_entries(
     let mut external_img_seq = 0usize;
     let mut charts = DocxCharts::default();
     let mut links = DocxLinks::default();
-    let mut seen_para_ids = std::collections::HashSet::new();
-    let mut toc_scope = TocScope::docx();
+    let mut seen_para_ids = HashSet::new();
+    let mut toc_scope = DocxTocScope::new();
     let mut toc_field_cache = None;
     let section_page_xml = |section_idx: usize| -> (String, String) {
         let (paper, margins, binding, border) = doc.page_frame.effective_section(section_idx);
@@ -592,7 +518,6 @@ pub(crate) fn docx_rich_entries(
             docx_section_margins_and_border(margins.as_ref(), binding, border),
         )
     };
-    // The column layout of a paragraph: the columns, their look and their individual widths and gaps (a change of any ends a section).
     type ColumnKey = (
         Option<RichColumns>,
         Option<RichColumnLook>,
@@ -614,7 +539,6 @@ pub(crate) fn docx_rich_entries(
             seen_later_para = Some(column_key(p));
         }
     }
-    // A section break ends a section at its paragraph, as a change of columns does.
     for (idx, block) in doc.blocks.iter().enumerate() {
         if let RichBlock::Paragraph(p) = block {
             if p.section_break.is_some() && section_end_cols[idx].is_none() {
@@ -624,14 +548,12 @@ pub(crate) fn docx_rich_entries(
     }
     let line_numbers_xml = docx_line_numbers_xml(doc.page_frame.line_numbers);
     let page_num_type_xml = docx_page_number_start_xml(doc.page_frame.page_start);
-    // How the section that the next `w:sectPr` closes began (the break before it); the first one starts the document.
     let mut section_start: Option<RichSectionBreak> = None;
     let mut cur_section_idx = 0usize;
     let text_width_twips = page_text_width_twips(&doc.page_frame);
     let (frame_entries, frame) = docx_frame_parts_and_refs(&doc.page_frame);
-    // The frame belongs to the first section: its references and `titlePg` go on the `sectPr` that ends it, the later sections
-    // inherit them (a section with none of its own would show no header at all).
     let first_section_end = section_end_cols.iter().position(Option::is_some);
+
     for (index, block) in doc.blocks.iter().enumerate() {
         toc_scope.enter(&mut body, &doc.blocks, index);
         match block {
@@ -657,8 +579,6 @@ pub(crate) fn docx_rich_entries(
                     } else {
                         ("", "", "")
                     };
-                    // A section break names how the section after it begins, which the `w:type` of that section's own
-                    // `w:sectPr` says: this one carries the type of the break before. A change of columns alone is continuous.
                     let kind = match p.section_break {
                         Some(next) => {
                             cur_section_idx += 1;
@@ -666,7 +586,8 @@ pub(crate) fn docx_rich_entries(
                         }
                         None => Some("continuous"),
                     };
-                    let type_xml = kind.map_or(String::new(), |k| format!("<w:type w:val=\"{k}\"/>"));
+                    let type_xml =
+                        kind.map_or(String::new(), |k| format!("<w:type w:val=\"{k}\"/>"));
                     format!("<w:sectPr>{refs}{type_xml}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{cols_xml}{title_pg}</w:sectPr>")
                 });
                 push_docx_paragraph(
@@ -693,7 +614,6 @@ pub(crate) fn docx_rich_entries(
                 external_img_seq += 1;
                 let rel_id = format!("rIdExtImg{external_img_seq}");
                 image_rels.push_str(&docx_external_image_relationship(&rel_id, ext.target()));
-                // Drawing IDs offset past embedded media ordinals to keep wp:docPr IDs unique.
                 let drawing_id = 100_000 + external_img_seq;
                 body.push_str(&docx_external_image_paragraph(ext, drawing_id, &rel_id));
             }
@@ -707,7 +627,6 @@ pub(crate) fn docx_rich_entries(
                     text_width_twips,
                 };
                 push_docx_table(&mut body, table, &mut ctx);
-                // A table cannot end the body or touch another table without a paragraph.
                 body.push_str("<w:p/>");
             }
             RichBlock::Chart(chart) => {
@@ -742,279 +661,70 @@ pub(crate) fn docx_rich_entries(
     )
 }
 
-// ---------------------------------------------------------------- ODT
-
-/// Interned automatic-style keys, in first-use order.
-pub(crate) struct StyleTable<K: Eq + std::hash::Hash + Clone> {
-    pub(crate) keys: Vec<K>,
-    pub(crate) index: std::collections::HashMap<K, usize>,
+/// Encodes a [`RichDocument`] into `.docx` bytes with DEFLATE and PD-262 ratio guard.
+pub fn pack_docx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let entries = docx_rich_entries(doc)?;
+    pack_opc_entries(entries)
 }
 
-impl<K: Eq + std::hash::Hash + Clone> StyleTable<K> {
-    pub(crate) fn new() -> Self {
-        Self {
-            keys: Vec::new(),
-            index: std::collections::HashMap::new(),
-        }
-    }
-
-    pub(crate) fn intern(&mut self, key: &K) -> usize {
-        if let Some(&pos) = self.index.get(key) {
-            return pos;
-        }
-        self.keys.push(key.clone());
-        let pos = self.keys.len();
-        self.index.insert(key.clone(), pos);
-        pos
-    }
-}
-
-/// Automatic paragraph style identity.
-#[derive(Clone, PartialEq, Eq, Hash, Default)]
-pub(crate) struct OdtParaKey {
-    pub(crate) align: Option<RichAlignment>,
-    pub(crate) level: u8,
-    pub(crate) left_twips: Option<u32>,
-    pub(crate) right_twips: Option<u32>,
-    pub(crate) first_line_twips: Option<i32>,
-    pub(crate) line_spacing: Option<RichLineSpacing>,
-    pub(crate) space_before_twips: Option<u32>,
-    pub(crate) space_after_twips: Option<u32>,
-    pub(crate) page_break: bool,
-    pub(crate) keep_next: bool,
-    pub(crate) keep_lines: bool,
-    pub(crate) widow_control: bool,
-    /// Optional 1-based section master-page switch (`style:master-page-name="Section{n}"`; PD-474).
-    pub(crate) master_page: Option<usize>,
-}
-
-pub(crate) fn push_odt_text(out: &mut String, text: &str) {
-    for (l_idx, line) in text.split('\n').enumerate() {
-        if l_idx > 0 {
-            out.push_str("<text:line-break/>");
-        }
-        for (t_idx, seg) in line.split('\t').enumerate() {
-            if t_idx > 0 {
-                out.push_str("<text:tab/>");
-            }
-            out.push_str(&XmlSanitizer::escape(seg));
-        }
-    }
-}
-
-pub(crate) fn push_odt_paragraph(
-    body: &mut String,
-    p: &RichParagraph,
-    para_styles: &mut StyleTable<OdtParaKey>,
-    text_styles: &mut StyleTable<OdtTextKey>,
-    notes_ctx: &mut OdtNotesContext,
-) {
-    let mut unused_toc_masters = Vec::new();
-    push_odt_paragraph_with_master(
-        body,
-        p,
-        None,
-        &mut unused_toc_masters,
-        para_styles,
-        text_styles,
-        notes_ctx,
+/// Encodes a flat [`OoxmlDocxPayload`] into `.docx` bytes via `docx4-opc` ZIP packing.
+pub fn pack_docx_flat(payload: &OoxmlDocxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let content_types = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>",
+        "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>",
+        "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>",
+        "</Types>"
     );
-}
-
-pub(crate) fn push_odt_paragraph_with_master(
-    body: &mut String,
-    p: &RichParagraph,
-    master_page: Option<usize>,
-    toc_master_styles: &mut Vec<(String, String, usize)>,
-    para_styles: &mut StyleTable<OdtParaKey>,
-    text_styles: &mut StyleTable<OdtTextKey>,
-    notes_ctx: &mut OdtNotesContext,
-) {
-    let outline_level = if (1..=9).contains(&p.word.outline_level) {
-        p.word.outline_level
-    } else if (1..=6).contains(&p.heading_level) {
-        p.heading_level
-    } else {
-        0
-    };
-    let level = if (1..=6).contains(&p.heading_level) {
-        p.heading_level
-    } else {
-        0
-    };
-    let key = OdtParaKey {
-        align: p.alignment,
-        level,
-        left_twips: p.left_indent_twips,
-        right_twips: p.right_indent_twips,
-        first_line_twips: p.first_line_indent_twips,
-        line_spacing: p.line_spacing,
-        space_before_twips: p.space_before_twips.map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
-        space_after_twips: p.space_after_twips.map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
-        page_break: p.page_break_before,
-        keep_next: p.keep_next,
-        keep_lines: p.keep_lines,
-        widow_control: p.widow_control,
-        master_page,
-    };
-    let style_attr = if let Some(role) = p.toc {
-        let base = odt_toc_paragraph_style(role, p);
-        if let Some(n) = master_page {
-            let derived = format!("{base}_20_Sec{n}");
-            if !toc_master_styles
-                .iter()
-                .any(|(name, _, _)| *name == derived)
-            {
-                toc_master_styles.push((derived.clone(), base, n));
-            }
-            format!(" text:style-name=\"{derived}\"")
-        } else {
-            format!(" text:style-name=\"{base}\"")
-        }
-    } else if key == OdtParaKey::default() {
-        String::new()
-    } else {
-        format!(" text:style-name=\"P{}\"", para_styles.intern(&key))
-    };
-    if outline_level > 0 {
-        body.push_str(&format!(
-            "<text:h text:outline-level=\"{outline_level}\"{style_attr}>"
-        ));
-    } else {
-        body.push_str(&format!("<text:p{style_attr}>"));
-    }
-    if let Some(number) = p.bookmark {
-        body.push_str(&format!(
-            "<text:bookmark-start text:name=\"{TOC_BOOKMARK_PREFIX}{number}\"/>"
-        ));
-    }
-    push_odt_paragraph_runs(body, p, text_styles, notes_ctx);
-    body.push_str(&odt_toc_page(p));
-    if let Some(number) = p.bookmark {
-        body.push_str(&format!(
-            "<text:bookmark-end text:name=\"{TOC_BOOKMARK_PREFIX}{number}\"/>"
-        ));
-    }
-    body.push_str(if level > 0 { "</text:h>" } else { "</text:p>" });
-}
-
-/// Twips as a point length with at most two decimals (`36pt`, `7.5pt`).
-pub(crate) fn odt_twips_to_pt(twips: i64) -> String {
-    let sign = if twips < 0 { "-" } else { "" };
-    let abs = twips.unsigned_abs();
-    let (whole, tenths_of_twip) = (abs / 20, abs % 20 * 5);
-    if tenths_of_twip == 0 {
-        format!("{sign}{whole}pt")
-    } else {
-        format!("{sign}{whole}.{tenths_of_twip:02}pt")
-    }
-}
-
-/// `style:style` XML of one paragraph style (1-based `number`).
-pub(crate) fn odt_para_style_xml(number: usize, key: &OdtParaKey) -> String {
-    let OdtParaKey {
-        align,
-        level,
-        left_twips,
-        right_twips,
-        first_line_twips,
-        line_spacing,
-        space_before_twips,
-        space_after_twips,
-        page_break,
-        keep_next,
-        keep_lines,
-        widow_control,
-        master_page,
-    } = key;
-    let master_attr = master_page.map_or_else(String::new, |n| {
-        format!(" style:master-page-name=\"Section{n}\"")
-    });
-    let mut styles = format!(
-        "<style:style style:name=\"P{number}\" style:family=\"paragraph\"{master_attr}><style:paragraph-properties"
+    let rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
+        "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>",
+        "</Relationships>"
     );
-    if let Some(a) = align {
-        let (v, justify_single_word) = match a {
-            RichAlignment::Left => ("start", false),
-            RichAlignment::Center => ("center", false),
-            RichAlignment::Right => ("end", false),
-            RichAlignment::Justify => ("justify", false),
-            RichAlignment::Distribute => ("justify", true),
-        };
-        styles.push_str(&format!(" fo:text-align=\"{v}\""));
-        if justify_single_word {
-            styles.push_str(" style:justify-single-word=\"true\"");
-        }
-    }
-    if let Some(before) = space_before_twips {
-        styles.push_str(&format!(
-            " fo:margin-top=\"{}\"",
-            odt_twips_to_pt(i64::from((*before).min(MAX_PARA_SPACING_TWIPS)))
-        ));
-    }
-    if let Some(after) = space_after_twips {
-        styles.push_str(&format!(
-            " fo:margin-bottom=\"{}\"",
-            odt_twips_to_pt(i64::from((*after).min(MAX_PARA_SPACING_TWIPS)))
-        ));
-    }
-    if let Some(left) = left_twips {
-        styles.push_str(&format!(
-            " fo:margin-left=\"{}\"",
-            odt_twips_to_pt(i64::from(*left))
-        ));
-    }
-    if let Some(right) = right_twips {
-        styles.push_str(&format!(
-            " fo:margin-right=\"{}\"",
-            odt_twips_to_pt(i64::from(*right))
-        ));
-    }
-    if let Some(first) = first_line_twips {
-        styles.push_str(&format!(
-            " fo:text-indent=\"{}\"",
-            odt_twips_to_pt(i64::from(*first))
-        ));
-    }
-    match line_spacing {
-        Some(RichLineSpacing::Multiple(percent)) => {
-            styles.push_str(&format!(" fo:line-height=\"{percent}%\""));
-        }
-        Some(RichLineSpacing::Exact(twips)) => styles.push_str(&format!(
-            " fo:line-height=\"{}\"",
-            odt_twips_to_pt(i64::from(*twips))
-        )),
-        Some(RichLineSpacing::AtLeast(twips)) => styles.push_str(&format!(
-            " style:line-height-at-least=\"{}\"",
-            odt_twips_to_pt(i64::from(*twips))
-        )),
-        Some(RichLineSpacing::Between(twips)) => styles.push_str(&format!(
-            " style:line-spacing=\"{}\"",
-            odt_twips_to_pt(i64::from(*twips))
-        )),
-        None => {}
-    }
-    if *page_break {
-        styles.push_str(" fo:break-before=\"page\"");
-    }
-    if *keep_next {
-        styles.push_str(" fo:keep-with-next=\"always\"");
-    }
-    if *keep_lines {
-        styles.push_str(" fo:keep-together=\"always\"");
-    }
-    if *widow_control {
-        styles.push_str(" fo:orphans=\"2\" fo:widows=\"2\"");
-    }
-    styles.push_str("/>");
-    if *level > 0 {
-        styles.push_str(&format!(
-            "<style:text-properties fo:font-size=\"{}pt\" fo:font-weight=\"bold\"/>",
-            heading_half_points(*level) / 2
-        ));
-    }
-    styles.push_str("</style:style>");
-    styles
-}
+    let core_xml = crate::ooxml_shared_parts::core_properties_xml(&payload.title);
 
-pub(crate) use crate::odt_rich_writer::pack_odt_rich;
+    let mut body = String::with_capacity(512);
+    body.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+    body.push_str(
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>",
+    );
+    for p in &payload.paragraphs {
+        body.push_str("<w:p><w:r><w:t xml:space=\"preserve\">");
+        body.push_str(&XmlSanitizer::escape(p));
+        body.push_str("</w:t></w:r></w:p>");
+    }
+    for tbl in &payload.tables {
+        body.push_str("<w:tbl>");
+        crate::ooxml_shared_parts::push_docx_table_properties(&mut body, tbl);
+        for row in tbl {
+            body.push_str("<w:tr>");
+            for cell in row {
+                body.push_str("<w:tc><w:p><w:r><w:t>");
+                body.push_str(&XmlSanitizer::escape(cell));
+                body.push_str("</w:t></w:r></w:p></w:tc>");
+            }
+            body.push_str("</w:tr>");
+        }
+        body.push_str("</w:tbl>");
+    }
+    body.push_str(
+        "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:body></w:document>",
+    );
+
+    validate_docx_xml(&body)?;
+    validate_docx_xml(&core_xml)?;
+
+    pack_opc_entries(vec![
+        (
+            "[Content_Types].xml".to_string(),
+            content_types.as_bytes().to_vec(),
+        ),
+        ("_rels/.rels".to_string(), rels.as_bytes().to_vec()),
+        ("word/document.xml".to_string(), body.into_bytes()),
+        ("docProps/core.xml".to_string(), core_xml.into_bytes()),
+    ])
+}

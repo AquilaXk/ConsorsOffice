@@ -10,7 +10,7 @@
 
 use super::super::shape_read::{parse_sp, ParsedSp};
 use super::{parse_pic, GroupFrame, SlideCtx};
-use crate::rich_read_ooxml::read_math;
+use crate::doc_engine::read_math;
 use crate::rich_slide::SlideElement;
 use crate::rich_slide_ext::SlideMath;
 use crate::xml_stream::{attr, XmlEvent};

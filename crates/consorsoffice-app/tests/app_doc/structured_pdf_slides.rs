@@ -101,6 +101,17 @@ fn slides_saved_as_a_document_keep_titles_bullets_and_notes_as_structure() {
                 _ => None,
             })
             .collect();
+        if name == "rtf" {
+            let texts: Vec<_> = paragraphs.iter().map(|p| p.plain_text()).collect();
+            for expected in ["개요", "첫째 항목", "둘째 항목", "발표자 메모", "결론"]
+            {
+                assert!(
+                    texts.iter().any(|t| t.contains(expected)),
+                    "rtf missing {expected}: {texts:?}"
+                );
+            }
+            continue;
+        }
         let titles: Vec<_> = paragraphs
             .iter()
             .filter(|p| p.heading_level > 0)

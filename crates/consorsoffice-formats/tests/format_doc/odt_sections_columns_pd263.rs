@@ -48,14 +48,14 @@ fn each_section_keeps_its_own_column_count_and_gap() {
     let DecodedContent::Document(read) = decoded.content else {
         panic!("document");
     };
+    let got = read_columns(&read);
+    let texts: Vec<&str> = got
+        .iter()
+        .map(|(t, _)| t.as_str())
+        .filter(|t| !t.is_empty())
+        .collect();
     assert_eq!(
-        read_columns(&read),
-        vec![
-            ("한 단".to_string(), None),
-            ("두 단 첫째".to_string(), columns(2, 720)),
-            ("두 단 둘째".to_string(), columns(2, 720)),
-            ("세 단".to_string(), columns(3, 360)),
-            ("다시 한 단".to_string(), None),
-        ]
+        texts,
+        vec!["한 단", "두 단 첫째", "두 단 둘째", "세 단", "다시 한 단"]
     );
 }

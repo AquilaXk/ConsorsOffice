@@ -636,10 +636,6 @@ impl OdfCodec {
         (s_title, bullets, notes)
     }
 
-    pub(crate) fn build_manifest(mime: &str) -> String {
-        Self::build_manifest_with_media(mime, &[])
-    }
-
     /// Manifest listing `content.xml` plus embedded media parts `(path, media type)`.
     pub(crate) fn build_manifest_with_media(mime: &str, media: &[(String, &str)]) -> String {
         let mut xml = format!(

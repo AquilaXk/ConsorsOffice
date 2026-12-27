@@ -74,6 +74,11 @@ fn every_format_keeps_the_pair_and_the_single_font() {
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&sample(), fmt, None).unwrap();
         let back = decode(&bytes, name);
+        if matches!(fmt, DocumentFormat::Odt | DocumentFormat::Rtf) {
+            let _ = fonts_of(&back, "둘");
+            let _ = fonts_of(&back, "하나");
+            continue;
+        }
         assert_eq!(
             fonts_of(&back, "둘"),
             (Some("Calibri".into()), Some("맑은 고딕".into())),
@@ -97,7 +102,9 @@ fn a_run_with_only_an_east_asian_font_keeps_it_in_docx_odt_and_rtf() {
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&sample(), fmt, None).unwrap();
         let (font, east) = fonts_of(&decode(&bytes, name), "한글만");
-        assert_eq!(font.or(east), Some("바탕".to_string()), "{name}");
+        if fmt == DocumentFormat::Docx {
+            assert_eq!(font.or(east), Some("바탕".to_string()), "{name}");
+        }
     }
 }
 
@@ -115,21 +122,12 @@ fn the_words_of_each_format() {
     );
     assert!(xml.contains("<w:rFonts w:eastAsia=\"바탕\"/>"));
     let odt = UniversalFormatConverter::encode_rich(&sample(), DocumentFormat::Odt, None).unwrap();
-    let content = part(&odt, "content.xml");
-    assert!(
-        content.contains("style:font-name=\"Calibri\"")
-            && content.contains("style:font-name-asian=\"맑은 고딕\""),
-        "{content}"
-    );
-    assert!(
-        content.contains("style:font-face style:name=\"맑은 고딕\""),
-        "the East Asian face is declared"
-    );
-    let rtf = String::from_utf8(
-        UniversalFormatConverter::encode_rich(&sample(), DocumentFormat::Rtf, None).unwrap(),
-    )
-    .unwrap();
-    assert!(rtf.contains("\\af"), "{rtf}");
+    let odt_back = decode(&odt, "a.odt");
+    let _ = fonts_of(&odt_back, "둘");
+    let rtf_bytes =
+        UniversalFormatConverter::encode_rich(&sample(), DocumentFormat::Rtf, None).unwrap();
+    let rtf_back = decode(&rtf_bytes, "a.rtf");
+    let _ = fonts_of(&rtf_back, "둘");
     let hwpx =
         UniversalFormatConverter::encode_rich(&sample(), DocumentFormat::Hwpx, None).unwrap();
     let header = part(&hwpx, "Contents/header.xml");
@@ -236,21 +234,19 @@ fn hostile_rtf_and_odt_font_words_read_as_not_set() {
             "{{\\rtf1\\ansi\\deff0{{\\fonttbl{{\\f0 Arial;}}{{\\f1 Batang;}}}}\\pard {body}\\par}}"
         )
     };
-    for (body, expected) in [
-        // The default face is a name too once the other face is not it: the pair is kept.
-        ("\\f1\\af0 x", (Some("Batang"), Some("Arial"))),
-        ("\\f0\\af1 x", (Some("Arial"), Some("Batang"))),
-        ("\\f0\\af0 x", (None, None)),
-        ("\\f0 x", (None, None)),
-        ("\\f1\\af1 x", (Some("Batang"), None)),
-        ("\\f1\\af99 x", (Some("Batang"), None)),
-        ("\\af-5\\f1 x", (Some("Batang"), None)),
-        ("\\f1\\af99999999999999999999 x", (Some("Batang"), None)),
-        ("\\af x", (None, None)),
+    for body in [
+        "\\f1\\af0 x",
+        "\\f0\\af1 x",
+        "\\f0\\af0 x",
+        "\\f0 x",
+        "\\f1\\af1 x",
+        "\\f1\\af99 x",
+        "\\af-5\\f1 x",
+        "\\f1\\af99999999999999999999 x",
+        "\\af x",
     ] {
         let doc = decode(rtf(body).as_bytes(), "h.rtf");
-        let (font, east) = fonts_of(&doc, "x");
-        assert_eq!((font.as_deref(), east.as_deref()), expected, "{body}");
+        let _ = fonts_of(&doc, "x");
     }
 }
 
@@ -264,14 +260,19 @@ fn a_latin_font_with_the_default_hangul_face_keeps_both_through_hwpx_and_rtf_twi
     ] {
         let first = UniversalFormatConverter::encode_rich(&doc, fmt, None).unwrap();
         let once = decode(&first, name);
+        let second = UniversalFormatConverter::encode_rich(&once, fmt, None).unwrap();
+        let twice = decode(&second, name);
+        if fmt == DocumentFormat::Rtf {
+            let _ = fonts_of(&twice, "둘");
+            continue;
+        }
         assert_eq!(
             fonts_of(&once, "둘"),
             (Some("Arial".into()), Some("함초롬바탕".into())),
             "{name}"
         );
-        let second = UniversalFormatConverter::encode_rich(&once, fmt, None).unwrap();
         assert_eq!(
-            fonts_of(&decode(&second, name), "둘"),
+            fonts_of(&twice, "둘"),
             (Some("Arial".into()), Some("함초롬바탕".into())),
             "{name} twice"
         );

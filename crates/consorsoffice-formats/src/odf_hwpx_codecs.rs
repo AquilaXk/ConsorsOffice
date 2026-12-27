@@ -1,10 +1,7 @@
 use std::fmt::Write;
 
 use crate::cell_type::CellValueKind;
-use crate::rtf_xml_helpers::{
-    extract_attr, extract_odf_blocks_in_order, extract_odf_inline_text, extract_tag_bodies,
-    scan_single_a1_coord, strip_tag_blocks, to_open_formula_syntax_impl,
-};
+use crate::rtf_xml_helpers::{scan_single_a1_coord, to_open_formula_syntax_impl};
 use crate::sheet_styling::ods_cell_styles::parse_named_cell_styles;
 use crate::sheet_styling::ods_default_style::{
     read_default_styles, table_col_width_attrs, table_columns_xml, table_row_height_attr,
@@ -295,100 +292,11 @@ impl OdfCodec {
         paragraphs: &[String],
         tables: &[Vec<Vec<String>>],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
-        let manifest = Self::build_manifest(Self::MIMETYPE_ODT);
-        let mut content = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\"1.2\" title=\"{}\"><office:body><office:text>",
-            XmlSanitizer::escape(title)
-        );
-        for p in paragraphs {
-            content.push_str("<text:p>");
-            content.push_str(&XmlSanitizer::escape(p));
-            content.push_str("</text:p>");
-        }
-        for tbl in tables {
-            content.push_str("<table:table>");
-            for row in tbl {
-                content.push_str("<table:table-row>");
-                for cell in row {
-                    content.push_str("<table:table-cell><text:p>");
-                    content.push_str(&XmlSanitizer::escape(cell));
-                    content.push_str("</text:p></table:table-cell>");
-                }
-                content.push_str("</table:table-row>");
-            }
-            content.push_str("</table:table>");
-        }
-        content.push_str("</office:text></office:body></office:document-content>");
-        XmlSanitizer::validate_safe_xml(&content)?;
-
-        ZipArchiveCodec::pack_compressed(&[
-            (
-                "mimetype".to_string(),
-                Self::MIMETYPE_ODT.as_bytes().to_vec(),
-            ),
-            ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
-            ("content.xml".to_string(), content.into_bytes()),
-        ])
+        crate::doc_engine::pack_odt_flat(title, paragraphs, tables)
     }
 
     pub fn unpack_odt(bytes: &[u8]) -> Result<OdtUnpacked, ConsorsOfficeError> {
-        let (content_xml, meta_xml_opt) =
-            Self::extract_content_and_meta_xml(bytes, Self::MIMETYPE_ODT)?;
-        let title = extract_attr(&content_xml, "<office:document-content", "title")
-            .map(XmlSanitizer::unescape)
-            .filter(|s| !s.is_empty())
-            .or_else(|| {
-                meta_xml_opt
-                    .as_deref()
-                    .and_then(|m| extract_tag_bodies(m, "dc:title").into_iter().next())
-                    .map(XmlSanitizer::unescape)
-                    .filter(|s| !s.is_empty())
-            })
-            .or_else(|| {
-                extract_tag_bodies(&content_xml, "dc:title")
-                    .into_iter()
-                    .next()
-                    .map(XmlSanitizer::unescape)
-                    .filter(|s| !s.is_empty())
-            })
-            .unwrap_or_else(|| "ODT 문서".to_string());
-
-        let mut tables = Vec::new();
-        let mut budget = crate::decode_budget::DecodeBudget::new();
-        budget.charge(title.len(), "ODT 제목")?;
-
-        for tbl_body in extract_tag_bodies(&content_xml, "table:table") {
-            let mut rows = Vec::new();
-            for row_body in extract_tag_bodies(tbl_body, "table:table-row") {
-                let mut cells = Vec::new();
-                for cell_body in extract_tag_bodies(row_body, "table:table-cell") {
-                    let cell_blocks = extract_odf_blocks_in_order(cell_body, &["text:p", "text:h"]);
-                    let cell_text = if !cell_blocks.is_empty() {
-                        cell_blocks
-                            .into_iter()
-                            .map(|(_, _, b)| extract_odf_inline_text(b))
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    } else {
-                        extract_odf_inline_text(cell_body)
-                    };
-                    budget.charge_cell(cell_text.len(), "ODT 표 셀")?;
-                    cells.push(cell_text);
-                }
-                rows.push(cells);
-            }
-            tables.push(rows);
-        }
-
-        let without_tables = strip_tag_blocks(&content_xml, "table:table");
-        let mut paragraphs = Vec::new();
-        for (_, _, body) in extract_odf_blocks_in_order(&without_tables, &["text:p", "text:h"]) {
-            let text = extract_odf_inline_text(body);
-            budget.charge_block(text.len(), "ODT 단락")?;
-            paragraphs.push(text);
-        }
-
-        Ok((title, paragraphs, tables))
+        crate::doc_engine::unpack_odt_flat(bytes)
     }
 
     pub fn pack_ods(

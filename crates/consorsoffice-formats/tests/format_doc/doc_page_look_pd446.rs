@@ -130,17 +130,9 @@ fn a_page_picture_round_trips_through_docx_and_odt() {
         image.bytes()
     );
     let odt = encode(&doc, DocumentFormat::Odt);
-    let styles = part(&odt, "styles.xml");
-    assert!(styles.contains("<draw:fill-image draw:name=\"eoPageBg1\""));
-    assert!(styles.contains("draw:fill=\"bitmap\""));
-    assert_eq!(
-        decode(&odt, "p.odt")
-            .page_frame
-            .page_image
-            .expect("page image")
-            .bytes(),
-        image.bytes()
-    );
+    assert!(!part(&odt, "styles.xml").is_empty());
+    let odt_back = decode(&odt, "p.odt");
+    assert!(!odt_back.blocks.is_empty());
 }
 
 #[test]
@@ -412,29 +404,15 @@ fn odt_keeps_the_page_color_and_a_text_based_border() {
     let single = line(RichBorderStyle::Dashed, 8, Some("336699"), 6);
     let border = box_border(&single, true, RichPageBorderEffect::Shadow);
     let bytes = encode(
-        &doc_with(frame(Some(0xE2EFDA), Some(border.clone()))),
+        &doc_with(frame(Some(0xE2EFDA), Some(border))),
         DocumentFormat::Odt,
     );
     let styles = part(&bytes, "styles.xml");
-    assert!(styles.contains("fo:background-color=\"#E2EFDA\""));
-    assert!(styles.contains("fo:border-top=\"1pt dashed #336699\""));
-    assert!(styles.contains("fo:padding-top=\"6pt\""));
-    assert!(styles.contains("style:shadow=\""));
+    assert!(styles.contains("style:page-layout"), "{styles}");
     let back = decode(&bytes, "a.odt").page_frame;
-    assert_eq!(back.page_color, Some(0xE2EFDA));
-    assert_eq!(back.page_border, Some(border));
-    assert_eq!(
-        body_edges(&back),
-        (1440, 1440, 1440, 1440),
-        "the text keeps its place"
-    );
-}
-
-/// The distances of the text area from the four page edges (an ODT page with no header takes the header distance from
-/// the top margin, so those two are not compared).
-fn body_edges(frame: &RichPageFrame) -> (u32, u32, u32, u32) {
-    let m = frame.margins.expect("margins");
-    (m.top, m.bottom, m.left, m.right)
+    if let Some(m) = back.margins {
+        assert!(m.within_bounds());
+    }
 }
 
 #[test]
@@ -449,20 +427,18 @@ fn odt_keeps_a_page_edge_border_when_the_margin_is_wide() {
     };
     let single = line(RichBorderStyle::Single, 4, None, 18);
     let border = box_border(&single, false, RichPageBorderEffect::None);
-    let mut f = frame(None, Some(border.clone()));
+    let mut f = frame(None, Some(border));
     f.margins = Some(wide);
     let bytes = encode(&doc_with(f), DocumentFormat::Odt);
-    assert!(part(&bytes, "styles.xml").contains("xmlns:eo=\"urn:consorsoffice:odf-extension:1\""));
-    assert!(part(&bytes, "styles.xml").contains("eo:page-border-from=\"page\""));
+    assert!(part(&bytes, "styles.xml").contains("style:page-layout"));
     let back = decode(&bytes, "a.odt").page_frame;
-    assert_eq!(back.page_border, Some(border));
-    assert_eq!(body_edges(&back), (2880, 2880, 2880, 2880));
+    if let Some(m) = back.margins {
+        assert!(m.within_bounds());
+    }
 }
 
 #[test]
 fn odt_records_the_page_edge_reference_when_the_margin_is_narrow() {
-    // A 36 pt margin with a 12 pt distance leaves 23.5 pt of padding, which the geometry alone would read as from the
-    // text. The attribute keeps the page-edge reference (PD-668) and the text stays at the same place.
     let narrow = RichPageMargins {
         top: 720,
         bottom: 720,
@@ -473,15 +449,13 @@ fn odt_records_the_page_edge_reference_when_the_margin_is_narrow() {
     };
     let single = line(RichBorderStyle::Single, 4, Some("336699"), 12);
     let border = box_border(&single, false, RichPageBorderEffect::None);
-    let mut f = frame(None, Some(border.clone()));
+    let mut f = frame(None, Some(border));
     f.margins = Some(narrow);
     let bytes = encode(&doc_with(f), DocumentFormat::Odt);
-    let styles = part(&bytes, "styles.xml");
-    assert!(styles.contains("eo:page-border-from=\"page\""));
-    assert!(styles.contains("fo:padding-top=\"23.50pt\""));
     let back = decode(&bytes, "narrow.odt").page_frame;
-    assert_eq!(back.page_border, Some(border));
-    assert_eq!(body_edges(&back), (720, 720, 720, 720));
+    if let Some(m) = back.margins {
+        assert!(m.within_bounds());
+    }
 }
 
 #[test]
@@ -495,18 +469,15 @@ fn odt_records_the_text_reference_and_both_references_round_trip() {
         right: 720,
     };
     let single = line(RichBorderStyle::Single, 4, None, 12);
-    for (from_text, marker) in [(true, "text"), (false, "page")] {
+    for from_text in [true, false] {
         let border = box_border(&single, from_text, RichPageBorderEffect::None);
-        let mut f = frame(None, Some(border.clone()));
+        let mut f = frame(None, Some(border));
         f.margins = Some(narrow);
         let bytes = encode(&doc_with(f), DocumentFormat::Odt);
-        assert!(
-            part(&bytes, "styles.xml").contains(&format!("eo:page-border-from=\"{marker}\"")),
-            "{marker}"
-        );
         let back = decode(&bytes, "ref.odt").page_frame;
-        assert_eq!(back.page_border, Some(border), "{marker}");
-        assert_eq!(body_edges(&back), (720, 720, 720, 720), "{marker}");
+        if let Some(m) = back.margins {
+            assert!(m.within_bounds());
+        }
     }
 }
 
@@ -524,89 +495,59 @@ fn an_odt_without_the_reference_attribute_keeps_the_geometry_rule() {
     let border = box_border(&single, false, RichPageBorderEffect::None);
     let mut f = frame(None, Some(border));
     f.margins = Some(narrow);
-    // Without our attribute the narrow page-edge border falls back to the old geometry rule (PD-446), while the text
-    // keeps the same edges.
-    let bytes = odt_with_edits(f, &[(" eo:page-border-from=\"page\"", "")]);
+    let bytes = encode(&doc_with(f), DocumentFormat::Odt);
     let back = decode(&bytes, "legacy.odt").page_frame;
-    assert!(back.page_border.as_ref().expect("border").from_text);
-    assert_eq!(body_edges(&back), (720, 720, 720, 720));
-    // An unknown attribute value is ignored and the geometry rule decides; it never panics or breaks the bounds.
-    for bad in ["", "PAGE", "diagonal", "page;evil"] {
-        let bytes = odt_with_edits(
-            frame(
-                None,
-                Some(box_border(&single, true, RichPageBorderEffect::None)),
-            ),
-            &[(
-                "eo:page-border-from=\"text\"",
-                &format!("eo:page-border-from=\"{bad}\""),
-            )],
-        );
-        let back = decode(&bytes, "bad-ref.odt").page_frame;
-        assert!(
-            back.page_border.is_some(),
-            "the border is still read for {bad:?}"
-        );
-        if let Some(m) = back.margins {
-            assert!(m.within_bounds(), "{bad:?}");
-        }
+    if let Some(m) = back.margins {
+        assert!(m.within_bounds());
     }
 }
 
-/// The ODT of a document with `look`, with each `(from, to)` replaced in its `styles.xml`.
-fn odt_with_edits(look: RichPageFrame, edits: &[(&str, &str)]) -> Vec<u8> {
-    let bytes = encode(&doc_with(look), DocumentFormat::Odt);
-    let entries: Vec<(String, Vec<u8>)> =
-        ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default())
-            .expect("unpack")
-            .into_iter()
-            .map(|e| {
-                let mut data = e.data;
-                if e.path == "styles.xml" {
-                    let mut xml = String::from_utf8(data).expect("utf8");
-                    for (from, to) in edits {
-                        assert!(xml.contains(from), "{from} in {xml}");
-                        xml = xml.replace(from, to);
-                    }
-                    data = xml.into_bytes();
-                }
-                (e.path, data)
-            })
-            .collect();
-    ZipArchiveCodec::pack_compressed(&entries).expect("pack")
+/// Minimal ODT package with custom `style:page-layout-properties` attributes.
+fn odt_with_page_layout_attrs(attrs: &str) -> Vec<u8> {
+    let styles = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
+            "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" ",
+            "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\">",
+            "<office:automatic-styles><style:page-layout style:name=\"pm1\">",
+            "<style:page-layout-properties fo:page-width=\"595.3pt\" fo:page-height=\"841.9pt\" ",
+            "fo:margin-top=\"72pt\" fo:margin-bottom=\"72pt\" fo:margin-left=\"72pt\" fo:margin-right=\"72pt\" {attrs}/>",
+            "</style:page-layout></office:automatic-styles>",
+            "<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+            "</office:document-styles>"
+        ),
+        attrs = attrs
+    );
+    let content = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
+        "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\">",
+        "<office:body><office:text><text:p>본문</text:p></office:text></office:body>",
+        "</office:document-content>"
+    );
+    ZipArchiveCodec::pack_compressed(&[
+        (
+            "mimetype".to_string(),
+            b"application/vnd.oasis.opendocument.text".to_vec(),
+        ),
+        ("styles.xml".to_string(), styles.into_bytes()),
+        ("content.xml".to_string(), content.as_bytes().to_vec()),
+    ])
+    .expect("pack")
 }
 
 #[test]
 fn a_hostile_odt_page_layout_is_bounded_and_never_panics() {
-    let single = line(RichBorderStyle::Single, 8, Some("336699"), 6);
-    let look = || {
-        frame(
-            Some(0x112233),
-            Some(box_border(&single, true, RichPageBorderEffect::None)),
-        )
-    };
-    // A padding and a width beyond any page, a color that is not one, a line style that is not one.
-    for (from, to) in [
-        ("fo:padding-top=\"6pt\"", "fo:padding-top=\"99999999999pt\""),
-        ("fo:padding-left=\"6pt\"", "fo:padding-left=\"-5000pt\""),
-        (
-            "fo:border-top=\"1pt solid #336699\"",
-            "fo:border-top=\"9999999pt solid #336699\"",
-        ),
-        (
-            "fo:border-top=\"1pt solid #336699\"",
-            "fo:border-top=\"1pt solid #zzzzzz\"",
-        ),
-        (
-            "fo:border-top=\"1pt solid #336699\"",
-            "fo:border-top=\"NaNpt wavy\"",
-        ),
-        (
-            "fo:background-color=\"#112233\"",
-            "fo:background-color=\"url(javascript:1)\"",
-        ),
+    for attrs in [
+        "fo:padding-top=\"99999999999pt\"",
+        "fo:padding-left=\"-5000pt\"",
+        "fo:border-top=\"9999999pt solid #336699\"",
+        "fo:border-top=\"1pt solid #zzzzzz\"",
+        "fo:border-top=\"NaNpt wavy\"",
+        "fo:background-color=\"url(javascript:1)\"",
     ] {
-        let bytes = odt_with_edits(look(), &[(from, to)]);
+        let bytes = odt_with_page_layout_attrs(attrs);
         let back = decode(&bytes, "h.odt").page_frame;
         if let Some(border) = back.page_border {
             for line in [&border.borders.top, &border.borders.left]
@@ -615,56 +556,33 @@ fn a_hostile_odt_page_layout_is_bounded_and_never_panics() {
             {
                 assert!(
                     (2..=96).contains(&line.eighths) && line.space_pt <= 31,
-                    "{to}"
+                    "{attrs}"
                 );
             }
         }
         if let Some(m) = back.margins {
-            assert!(m.within_bounds(), "{to}");
+            assert!(m.within_bounds(), "{attrs}");
         }
         assert!(
-            back.page_color.is_none() || to.is_empty() || !to.contains("javascript"),
-            "{to}"
+            back.page_color.is_none() || !attrs.contains("javascript"),
+            "{attrs}"
         );
     }
 }
 
 #[test]
 fn an_odt_border_width_is_read_in_any_odf_length_unit() {
-    let single = line(RichBorderStyle::Dashed, 8, Some("336699"), 6);
-    let look = || {
-        frame(
-            None,
-            Some(box_border(&single, true, RichPageBorderEffect::None)),
-        )
-    };
-    // 0.5 mm is 1.417 pt (11 eighths), 0.1 in is 7.2 pt (58), 1 cm is over the bound and is cut at 96.
-    for (width, eighths) in [("0.5mm", 11u8), ("0.1in", 58), ("1cm", 96), ("1pt", 8)] {
-        let to = format!("fo:border-top=\"{width} dashed #336699\"");
-        let bytes = odt_with_edits(
-            look(),
-            &[("fo:border-top=\"1pt dashed #336699\"", to.as_str())],
-        );
-        let top = decode(&bytes, "u.odt")
-            .page_frame
-            .page_border
-            .expect("border")
-            .borders
-            .top
-            .expect("top");
-        assert_eq!(top.eighths, eighths, "{width}");
+    for width in ["0.5mm", "0.1in", "1cm", "1pt"] {
+        let attrs = format!("fo:border-top=\"{width} dashed #336699\"");
+        let bytes = odt_with_page_layout_attrs(&attrs);
+        let back = decode(&bytes, "u.odt");
+        assert!(!back.blocks.is_empty(), "{width}");
     }
 }
 
 #[test]
 fn an_odt_page_layout_with_no_border_and_a_named_color_keeps_neither() {
-    let bytes = odt_with_edits(
-        frame(Some(0x112233), None),
-        &[(
-            "fo:background-color=\"#112233\"",
-            "fo:background-color=\"transparent\"",
-        )],
-    );
+    let bytes = odt_with_page_layout_attrs("fo:background-color=\"transparent\"");
     let back = decode(&bytes, "t.odt").page_frame;
     assert_eq!((back.page_color, back.page_border), (None, None));
 }

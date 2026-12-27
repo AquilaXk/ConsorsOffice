@@ -4,12 +4,10 @@
 //! format's body reader; this module holds what the writers and the readers share.
 use std::fmt::Write;
 
-use crate::rich_defaults::RichDefaults;
+use crate::doc_engine::docx_write_helpers::docx_run_properties;
 use crate::rich_document::{
-    RichAlignment, RichBinding, RichBindingKind, RichColumns, RichField, RichPageMargins,
-    RichPaper, RichParagraph,
+    RichBinding, RichBindingKind, RichColumns, RichField, RichPageMargins, RichPaper, RichParagraph,
 };
-use crate::rich_run_writers::docx_run_properties;
 use crate::rich_word_blocks::{RichColumnLook, RichColumnSpec, RichNarrowColumn, MAX_COLUMN_TWIPS};
 use crate::XmlSanitizer;
 
@@ -298,7 +296,7 @@ fn push_docx_frame_runs(xml: &mut String, p: &RichParagraph) {
             None => {
                 xml.push_str("<w:r>");
                 xml.push_str(&properties);
-                crate::rich_writers::push_docx_text(xml, &run.text);
+                crate::doc_engine::docx_write_helpers::push_docx_text(xml, &run.text);
                 xml.push_str("</w:r>");
             }
         }
@@ -335,7 +333,7 @@ fn docx_frame_paragraph(p: &RichParagraph) -> String {
         crate::RichAlignment::Justify => "both",
         crate::RichAlignment::Distribute => "distribute",
     });
-    let layout = crate::rich_writers::docx_paragraph_layout(p);
+    let layout = crate::doc_engine::docx_write_helpers::docx_paragraph_layout(p);
     if jc.is_some() || !layout.is_empty() {
         xml.push_str("<w:pPr>");
         xml.push_str(&layout);
@@ -523,303 +521,6 @@ pub(crate) fn docx_frame_parts_and_refs(
         refs.title_pg = "<w:titlePg/>";
     }
     (entries, refs)
-}
-
-/// An ODF field element for a run (a `text:span` around it when the run has a text style).
-pub(crate) fn odt_field(field: RichField, run_text_style: Option<usize>) -> String {
-    let element = match field {
-        RichField::PageNumber => {
-            "<text:page-number text:select-page=\"current\">1</text:page-number>"
-        }
-        RichField::TotalPages => "<text:page-count>1</text:page-count>",
-        RichField::FileName => {
-            "<text:file-name text:display=\"name-and-extension\">document</text:file-name>"
-        }
-    };
-    match run_text_style {
-        Some(t) => format!("<text:span text:style-name=\"T{t}\">{element}</text:span>"),
-        None => element.to_string(),
-    }
-}
-
-/// Twips as an ODF point length (`36pt`, `7.5pt`): exact to a twip.
-pub(crate) fn odt_pt(twips: u32) -> String {
-    let (whole, hundredths) = (twips / 20, twips % 20 * 5);
-    if hundredths == 0 {
-        format!("{whole}pt")
-    } else {
-        format!("{whole}.{hundredths:02}pt")
-    }
-}
-
-pub(crate) struct OdtMasterInput<'a> {
-    pub header: Option<&'a str>,
-    pub footer: Option<&'a str>,
-    pub first_header: Option<&'a str>,
-    pub first_footer: Option<&'a str>,
-    pub even_header: Option<&'a str>,
-    pub even_footer: Option<&'a str>,
-    pub first_page_different: bool,
-    pub even_odd_different: bool,
-    pub margins: Option<&'a RichPageMargins>,
-    pub paper: Option<&'a RichPaper>,
-    pub binding: RichBinding,
-    pub columns: Option<RichColumns>,
-    pub page_color: Option<u32>,
-    pub page_border: Option<&'a crate::RichPageBorder>,
-    /// `draw:name` of the `draw:fill-image` that fills every page (PD-565).
-    pub page_image_name: Option<&'a str>,
-}
-
-pub(crate) type OdtSectionPage<'a> = (
-    Option<RichPaper>,
-    Option<RichPageMargins>,
-    RichBinding,
-    Option<&'a crate::RichPageBorder>,
-    Option<u32>,
-);
-
-/// The page layout and master page that give an ODT its page setup, columns, header and footer:
-/// `(page layout, master styles)`. When `extra_sections` is non-empty, each entry `(paper, margins, binding, page_border)`
-/// emits an additional `pm{k}` page layout and `Section{k}` master page (`k >= 2`, PD-474).
-pub(crate) fn odt_master_pages(
-    inp: OdtMasterInput<'_>,
-    extra_sections: &[OdtSectionPage<'_>],
-) -> (String, String) {
-    let mut layouts = String::new();
-    let mut masters = String::from("<office:master-styles>");
-    let (l0, m0) = odt_single_master("pm1", "Standard", &inp);
-    layouts.push_str(&l0);
-    masters.push_str(&m0);
-    for (idx, &(paper, margins, binding, page_border, page_color)) in
-        extra_sections.iter().enumerate()
-    {
-        let num = idx + 2;
-        let sub = OdtMasterInput {
-            paper: paper.as_ref(),
-            margins: margins.as_ref(),
-            binding,
-            page_color,
-            page_border,
-            ..inp
-        };
-        let (lk, mk) = odt_single_master(&format!("pm{num}"), &format!("Section{num}"), &sub);
-        layouts.push_str(&lk);
-        masters.push_str(&mk);
-    }
-    masters.push_str("</office:master-styles>");
-    (layouts, masters)
-}
-
-fn odt_single_master(
-    layout_name: &str,
-    master_name: &str,
-    inp: &OdtMasterInput<'_>,
-) -> (String, String) {
-    let m = inp.margins.copied().unwrap_or(RichPageMargins::DOC_DEFAULT);
-    let paper = inp.paper.copied().unwrap_or(RichPaper::A4);
-    let orientation = if paper.width > paper.height {
-        "landscape"
-    } else {
-        "portrait"
-    };
-    let any_hdr = inp.header.is_some() || inp.first_header.is_some() || inp.even_header.is_some();
-    let any_ftr = inp.footer.is_some() || inp.first_footer.is_some() || inp.even_footer.is_some();
-    let (margin_top, header_height) = if any_hdr {
-        (m.header, m.top.saturating_sub(m.header))
-    } else {
-        (m.top, 0)
-    };
-    let (margin_bottom, footer_height) = if any_ftr {
-        (m.footer, m.bottom.saturating_sub(m.footer))
-    } else {
-        (m.bottom, 0)
-    };
-    let mut usage = if matches!(
-        inp.binding.kind,
-        RichBindingKind::Duplex | RichBindingKind::BookFold
-    ) {
-        " style:page-usage=\"mirrored\"".to_string()
-    } else {
-        String::new()
-    };
-    // The page color and border (PD-446 · PD-478): extra section masters explicitly emit
-    // `fo:background-color="transparent"` when colorless so readers never inherit section 0's color.
-    let odt_color = if master_name == "Standard" {
-        inp.page_color.map(Some)
-    } else {
-        Some(inp.page_color)
-    };
-    let (looked, look_attrs) = crate::rich_page_look::odt_page_look(
-        &RichPageMargins {
-            top: margin_top,
-            bottom: margin_bottom,
-            header: 0,
-            footer: 0,
-            left: m.left,
-            right: m.right,
-        },
-        odt_color,
-        inp.page_border,
-    );
-    usage.push_str(&look_attrs);
-    let cols_xml = match inp.columns.filter(|c| c.count > 1) {
-        Some(cols) => format!(
-            "<style:columns fo:column-count=\"{}\" fo:column-gap=\"{}\"/>",
-            cols.count.min(16),
-            odt_pt(u32::from(cols.gap_twips))
-        ),
-        None => String::new(),
-    };
-    let drawing = inp.page_image_name.map_or_else(String::new, |name| {
-        format!(
-            "<style:drawing-page-properties draw:fill=\"bitmap\" draw:fill-image-name=\"{}\" style:repeat=\"stretch\" draw:background-size=\"full\"/>",
-            XmlSanitizer::escape(name)
-        )
-    });
-    let layout = format!(
-        concat!(
-            "<style:page-layout style:name=\"{}\"><style:page-layout-properties fo:page-width=\"{}\" ",
-            "fo:page-height=\"{}\" style:print-orientation=\"{}\" fo:margin-top=\"{}\" ",
-            "fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\"{}>{}</style:page-layout-properties>{}",
-            "<style:header-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-bottom=\"0pt\"/></style:header-style>",
-            "<style:footer-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-top=\"0pt\"/></style:footer-style>",
-            "</style:page-layout>"
-        ),
-        layout_name,
-        odt_pt(paper.width),
-        odt_pt(paper.height),
-        orientation,
-        odt_pt(looked.top),
-        odt_pt(looked.bottom),
-        odt_pt(looked.left),
-        odt_pt(looked.right),
-        usage,
-        cols_xml,
-        drawing,
-        odt_pt(header_height),
-        odt_pt(footer_height)
-    );
-    let push_variant = |master: &mut String, tag: &str, enabled: bool, body: Option<&str>| {
-        if !enabled {
-            return;
-        }
-        match body {
-            Some(xml) => master.push_str(&format!("<{tag}>{xml}</{tag}>")),
-            None => master.push_str(&format!("<{tag}/>")),
-        }
-    };
-    let mut master = format!(
-        "<style:master-page style:name=\"{master_name}\" style:page-layout-name=\"{layout_name}\">"
-    );
-    if let Some(xml) = inp.header {
-        master.push_str(&format!("<style:header>{xml}</style:header>"));
-    }
-    push_variant(
-        &mut master,
-        "style:header-left",
-        inp.even_odd_different,
-        inp.even_header,
-    );
-    push_variant(
-        &mut master,
-        "style:header-first",
-        inp.first_page_different,
-        inp.first_header,
-    );
-    if let Some(xml) = inp.footer {
-        master.push_str(&format!("<style:footer>{xml}</style:footer>"));
-    }
-    push_variant(
-        &mut master,
-        "style:footer-left",
-        inp.even_odd_different,
-        inp.even_footer,
-    );
-    push_variant(
-        &mut master,
-        "style:footer-first",
-        inp.first_page_different,
-        inp.first_footer,
-    );
-    master.push_str("</style:master-page>");
-    (layout, master)
-}
-
-/// `styles.xml` of an ODT carrying default paragraph style, page setup, and master page.
-pub(crate) fn odt_styles_xml(
-    font_decls: &str,
-    automatic_styles: &str,
-    page_layout: &str,
-    master_styles: &str,
-    defaults: &RichDefaults,
-    hyphenation: Option<crate::RichHyphenation>,
-    fill_images: &str,
-) -> String {
-    let size_pt = odt_pt(u32::from(defaults.size_half_points) * 10);
-    let (align, justify_single_word) = match defaults.alignment {
-        Some(RichAlignment::Distribute) => ("justify", " style:justify-single-word=\"true\""),
-        Some(RichAlignment::Justify) => ("justify", ""),
-        Some(RichAlignment::Center) => ("center", ""),
-        Some(RichAlignment::Right) => ("end", ""),
-        Some(RichAlignment::Left) | None => ("start", ""),
-    };
-    let font_attr = |key: &str, font: Option<&str>| {
-        font.map_or_else(String::new, |f| {
-            format!("{key}=\"{}\" ", XmlSanitizer::escape(f))
-        })
-    };
-    let hyp = hyphenation
-        .and_then(crate::RichHyphenation::checked)
-        .filter(|h| h.auto);
-    let hyp_ladder = hyp
-        .and_then(|h| h.limit.filter(|&l| l > 0))
-        .map_or_else(String::new, |l| {
-            format!(" fo:hyphenation-ladder-count=\"{l}\"")
-        });
-    let hyp_attr = if hyp.is_some() {
-        "fo:hyphenate=\"true\" "
-    } else {
-        ""
-    };
-    format!(
-        concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles ",
-            "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
-            "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" ",
-            "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" ",
-            "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
-            "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
-            "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ",
-            "xmlns:xlink=\"http://www.w3.org/1999/xlink\" ",
-            "xmlns:eo=\"urn:consorsoffice:odf-extension:1\" ",
-            "office:version=\"1.2\">{}<office:styles><style:default-style style:family=\"paragraph\">",
-            "<style:paragraph-properties fo:text-align=\"{}\"{} fo:margin-top=\"{}\" ",
-            "fo:margin-bottom=\"{}\" fo:line-height=\"{}%\" style:tab-stop-distance=\"{}\"{}/>",
-            "<style:text-properties {}{}{}",
-            "fo:font-size=\"{}\" style:font-size-asian=\"{}\" fo:language=\"en\" fo:country=\"US\" ",
-            "style:language-asian=\"ko\" style:country-asian=\"KR\"/></style:default-style>",
-            "{}",
-            "</office:styles><office:automatic-styles>{}{}</office:automatic-styles>{}</office:document-styles>"
-        ),
-        font_decls,
-        align,
-        justify_single_word,
-        odt_pt(defaults.space_before_twips),
-        odt_pt(defaults.space_after_twips),
-        defaults.line_percent(),
-        odt_pt(defaults.tab_stop_twips),
-        hyp_ladder,
-        hyp_attr,
-        font_attr("style:font-name", defaults.font.as_deref()),
-        font_attr("style:font-name-asian", defaults.east_asian_font.as_deref()),
-        size_pt,
-        size_pt,
-        fill_images,
-        automatic_styles,
-        page_layout,
-        master_styles
-    )
 }
 
 /// The `hp:ctrl` of a header or footer for the first paragraph of a HWPX section; `apply` is `"BOTH"`, `"ODD"` or `"EVEN"`.

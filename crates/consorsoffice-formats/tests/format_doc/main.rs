@@ -18,6 +18,7 @@ mod convert_block_order;
 mod doc_bibliography_pd457;
 mod doc_core_enhancements_pd474;
 mod doc_defaults_roundtrip_pd363;
+mod doc_docx4_integration;
 mod doc_extensions_pd429;
 mod doc_fidelity_pd328;
 mod doc_generated_blocks_pd451;

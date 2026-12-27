@@ -516,7 +516,7 @@ pub fn docx_bytes_to_dotx(docx: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
 /// Packs a [`RichDocument`] as a WordprocessingML template (`.dotx`), setting the main part
 /// content type to `wordprocessingml.template.main+xml` (`PD-426`).
 pub fn pack_dotx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let mut entries = crate::rich_writers::docx_rich_entries(doc)?;
+    let mut entries = crate::doc_engine::docx_rich_entries(doc)?;
     for (name, bytes) in &mut entries {
         if name == "[Content_Types].xml" {
             let xml = String::from_utf8_lossy(bytes);

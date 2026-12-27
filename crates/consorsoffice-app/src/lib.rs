@@ -133,7 +133,7 @@ mod webui_assets;
 
 #[cfg(any(test, feature = "bench"))]
 pub use benchmark::*;
-pub use convert_hwp::{RichHwpWriter, RichThumbnailRenderer, ShellWriters};
+pub use convert_hwp::{DocPdfRenderer, RichHwpWriter, RichThumbnailRenderer, ShellWriters};
 pub use convert_structured::RichPdfRenderer;
 pub use copilot::{
     ChunkSink, ChunkSinkAction, CopilotAuditEvent, CopilotAuditSink, CopilotEnterpriseGuard,
@@ -181,6 +181,19 @@ impl ConsorsOfficeIpcRouter {
     ) -> Result<String, ConsorsOfficeError> {
         let writers = ShellWriters {
             pdf: Some(renderer),
+            ..ShellWriters::default()
+        };
+        Self::dispatch_inner(command, payload, "", writers)
+    }
+
+    /// [`Self::dispatch`] for a host that draws DOC-family PDFs directly via `docx4-pdf` (PD-956).
+    pub fn dispatch_with_doc_pdf_renderer(
+        command: &str,
+        payload: &str,
+        renderer: &DocPdfRenderer<'_>,
+    ) -> Result<String, ConsorsOfficeError> {
+        let writers = ShellWriters {
+            doc_pdf: Some(renderer),
             ..ShellWriters::default()
         };
         Self::dispatch_inner(command, payload, "", writers)

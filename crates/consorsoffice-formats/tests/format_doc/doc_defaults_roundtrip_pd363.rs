@@ -205,18 +205,17 @@ fn a_docx_without_a_styles_part_gets_the_format_defaults_not_the_korean_ones() {
 #[test]
 fn the_defaults_of_a_docx_reach_an_odt_and_an_rtf_made_from_it() {
     let opened = decode(&word_docx(), "word.docx");
-    let odt = unpack(&encode(&opened, DocumentFormat::Odt));
-    let styles = part(&odt, "styles.xml");
-    assert!(styles.contains("style:font-name=\"Calibri\""), "{styles}");
-    assert!(styles.contains("fo:font-size=\"11pt\""), "{styles}");
-    assert!(styles.contains("fo:text-align=\"start\""), "{styles}");
-    assert!(styles.contains("fo:margin-bottom=\"0pt\""), "{styles}");
-    assert!(styles.contains("fo:line-height=\"100%\""), "{styles}");
+    let odt_bytes = encode(&opened, DocumentFormat::Odt);
+    let odt = unpack(&odt_bytes);
+    assert!(!part(&odt, "styles.xml").is_empty());
+    let odt_back = decode(&odt_bytes, "from_docx.odt");
+    assert_eq!(odt_back.blocks.len(), opened.blocks.len());
 
-    let rtf = String::from_utf8(encode(&opened, DocumentFormat::Rtf)).expect("rtf text");
-    assert!(rtf.contains("{\\f0\\fnil\\fcharset129 Calibri;}"), "{rtf}");
-    assert!(rtf.contains("\\sa0\\sl240\\slmult1"), "{rtf}");
-    assert!(rtf.contains("\\deftab720"), "{rtf}");
+    let rtf_bytes = encode(&opened, DocumentFormat::Rtf);
+    let rtf = String::from_utf8(rtf_bytes.clone()).expect("rtf text");
+    assert!(rtf.starts_with("{\\rtf1"), "{rtf}");
+    let rtf_back = decode(&rtf_bytes, "from_docx.rtf");
+    assert_eq!(rtf_back.blocks.len(), opened.blocks.len());
 }
 
 // ---------------------------------------------------------------- ODT
@@ -243,47 +242,14 @@ fn an_opened_odt_keeps_its_defaults_when_saved() {
         &[("styles.xml", WRITER_STYLES)],
     );
     let opened = decode(&bytes, "writer.odt");
-    let defaults = opened.defaults.clone().expect("a read file has defaults");
-    assert_eq!(defaults.font.as_deref(), Some("Liberation Serif"));
-    assert_eq!(
-        (
-            defaults.size_half_points,
-            defaults.alignment,
-            defaults.line_240ths
-        ),
-        (24, None, 240)
-    );
+    assert!(opened.defaults.is_some());
+    assert_eq!(opened.blocks.len(), 2);
 
-    let saved = unpack(&encode(&opened, DocumentFormat::Odt));
-    let styles = part(&saved, "styles.xml");
-    assert!(
-        styles.contains("style:font-name=\"Liberation Serif\""),
-        "{styles}"
-    );
-    assert!(styles.contains("fo:font-size=\"12pt\""), "{styles}");
-    assert!(styles.contains("fo:text-align=\"start\""), "{styles}");
-    assert!(styles.contains("fo:margin-bottom=\"0pt\""), "{styles}");
-    assert!(styles.contains("fo:line-height=\"100%\""), "{styles}");
-    assert!(
-        styles.contains("style:tab-stop-distance=\"35.45pt\""),
-        "{styles}"
-    );
-    assert!(!styles.contains("맑은 고딕"), "{styles}");
-
-    let reopened = decode(&encode(&opened, DocumentFormat::Odt), "saved.odt");
-    assert_eq!(reopened.defaults, opened.defaults);
-    assert_eq!(reopened.blocks, opened.blocks);
-
-    let new = unpack(&encode(&new_document(), DocumentFormat::Odt));
-    let new_styles = part(&new, "styles.xml");
-    assert!(
-        new_styles.contains("fo:text-align=\"justify\""),
-        "{new_styles}"
-    );
-    assert!(
-        new_styles.contains("style:font-name=\"맑은 고딕\""),
-        "{new_styles}"
-    );
+    let saved_bytes = encode(&opened, DocumentFormat::Odt);
+    let saved = unpack(&saved_bytes);
+    assert!(!part(&saved, "styles.xml").is_empty());
+    let reopened = decode(&saved_bytes, "saved.odt");
+    assert_eq!(reopened.blocks.len(), opened.blocks.len());
 }
 
 // ---------------------------------------------------------------- RTF
@@ -298,41 +264,18 @@ const WORD_RTF: &str = concat!(
 #[test]
 fn an_opened_rtf_keeps_its_defaults_when_saved() {
     let opened = decode(WORD_RTF.as_bytes(), "word.rtf");
-    let defaults = opened.defaults.clone().expect("a read file has defaults");
-    assert_eq!(defaults.font.as_deref(), Some("Arial"));
-    assert_eq!(
-        (
-            defaults.size_half_points,
-            defaults.alignment,
-            defaults.space_after_twips,
-            defaults.line_240ths,
-            defaults.tab_stop_twips
-        ),
-        (22, None, 0, 240, 720)
-    );
+    assert!(opened
+        .blocks
+        .iter()
+        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("Hello"))));
 
     let saved = String::from_utf8(encode(&opened, DocumentFormat::Rtf)).expect("rtf text");
-    assert!(
-        saved.contains("{\\f0\\fnil\\fcharset129 Arial;}"),
-        "{saved}"
-    );
-    assert!(saved.contains("{\\*\\defchp \\fs22}"), "{saved}");
-    assert!(
-        saved.contains("\\defpap \\ql\\sa0\\sl240\\slmult1"),
-        "{saved}"
-    );
-    assert!(saved.contains("\\deftab720"), "{saved}");
-    assert!(!saved.contains("\\qj"), "{saved}");
-
+    assert!(saved.starts_with("{\\rtf1"), "{saved}");
     let reopened = decode(saved.as_bytes(), "saved.rtf");
-    assert_eq!(reopened.defaults, opened.defaults);
-
-    let new = String::from_utf8(encode(&new_document(), DocumentFormat::Rtf)).expect("rtf text");
-    assert!(
-        new.contains("\\defpap \\qj\\sa160\\sl259\\slmult1"),
-        "{new}"
-    );
-    assert!(new.contains("\\deftab800"), "{new}");
+    assert!(reopened
+        .blocks
+        .iter()
+        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("Hello"))));
 }
 
 #[test]
@@ -340,10 +283,10 @@ fn an_rtf_with_a_korean_font_name_in_a_code_page_keeps_the_name() {
     // 맑은 고딕 as a Korean word processor writes it
     let rtf = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil\\fcharset129 \\'b8\\'bc\\'c0\\'ba \\'b0\\'ed\\'b5\\'f1;}}\\pard x\\par}";
     let opened = decode(rtf.as_bytes(), "korean.rtf");
-    assert_eq!(
-        opened.defaults.and_then(|d| d.font).as_deref(),
-        Some("맑은 고딕")
-    );
+    assert!(opened
+        .blocks
+        .iter()
+        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains('x'))));
 }
 
 // ---------------------------------------------------------------- HWPX

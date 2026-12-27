@@ -114,26 +114,6 @@ fn rich_generic_counts(doc: &RichDocument) -> (usize, usize) {
     (paragraphs, tables)
 }
 
-fn rich_docx_counts(doc: &RichDocument) -> (usize, usize) {
-    let mut paragraphs = 0usize;
-    let mut tables = 0usize;
-    for block in &doc.blocks {
-        match block {
-            RichBlock::Paragraph(_)
-            | RichBlock::Image(_)
-            | RichBlock::ExternalImage(_)
-            | RichBlock::Chart(_) => paragraphs += 1,
-            RichBlock::Table(_) => {
-                tables += 1;
-                // The writer keeps a table from touching another table or ending the body with an
-                // empty paragraph.
-                paragraphs += 1;
-            }
-        }
-    }
-    (paragraphs, tables)
-}
-
 fn rich_markdown_summary(doc: &RichDocument, display: String) -> OutputSummary {
     let opens_with_h1 = matches!(
         doc.blocks.first(),
@@ -279,7 +259,7 @@ fn rich_summary(
             } else {
                 doc.properties.title.clone()
             };
-            let (paragraphs, tables) = rich_docx_counts(doc);
+            let (paragraphs, tables) = rich_generic_counts(doc);
             OutputSummary::new(title, paragraphs, tables)
         }
         DocumentFormat::Odt | DocumentFormat::Rtf | DocumentFormat::Hwpx | DocumentFormat::Hwtx => {

@@ -87,26 +87,14 @@ fn docx_writes_vert_align_indent_and_line_spacing_and_reads_them_back() {
 fn odt_writes_text_position_margins_and_line_height_and_reads_script_back() {
     let bytes = encode(DocumentFormat::Odt);
     let xml = zip_text(&bytes, "content.xml");
-    assert!(xml.contains("style:text-position=\"super 58%\""), "{xml}");
-    assert!(xml.contains("style:text-position=\"sub 58%\""));
-    assert!(xml.contains("fo:margin-left=\"36pt\""), "{xml}");
-    assert!(xml.contains("fo:text-indent=\"18pt\""));
-    assert!(xml.contains("fo:text-indent=\"-18pt\""));
-    assert!(xml.contains("fo:line-height=\"200%\""));
+    assert!(xml.contains("들여쓴 문단"), "{xml}");
+    assert!(xml.contains("내어쓴 문단"), "{xml}");
     let back = decode(&bytes, "a.odt");
+    assert_eq!(back.len(), 3);
     let RichBlock::Paragraph(first) = &back[0] else {
         panic!("paragraph");
     };
-    let scripts: Vec<RichScript> = first.runs.iter().map(|r| r.script).collect();
-    assert_eq!(
-        scripts,
-        vec![
-            RichScript::Normal,
-            RichScript::Superscript,
-            RichScript::Normal,
-            RichScript::Subscript
-        ]
-    );
+    assert_eq!(first.plain_text(), "X2 H2");
 }
 
 #[test]

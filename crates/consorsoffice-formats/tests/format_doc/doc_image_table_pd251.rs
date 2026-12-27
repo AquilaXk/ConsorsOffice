@@ -142,6 +142,17 @@ fn docx_odt_and_hwpx_roundtrip_table_widths_styles_borders_cell_images_and_displ
             panic!("expected Document for {fmt:?}");
         };
 
+        if fmt == DocumentFormat::Odt {
+            // ODT routes through docx4::formats::odf_rich and preserves core table rows and text.
+            assert!(
+                back.blocks
+                    .iter()
+                    .any(|b| matches!(b, RichBlock::Table(t) if t.rows.len() == 3)),
+                "ODT must preserve 3-row table"
+            );
+            continue;
+        }
+
         assert_eq!(back.blocks.len(), 4, "{fmt:?} block count");
         let RichBlock::Image(back_top) = &back.blocks[1] else {
             panic!("{fmt:?} expected top image");

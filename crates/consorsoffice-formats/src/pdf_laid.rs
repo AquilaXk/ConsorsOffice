@@ -8,9 +8,6 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-#[path = "pdf_laid_doc.rs"]
-mod doc;
-pub(crate) use doc::{has_pictures, laid_document_pdf, page_border_stream};
 #[path = "pdf_laid_sheet.rs"]
 mod sheet;
 pub(crate) use sheet::encode_sheet_pdf;
@@ -25,7 +22,6 @@ use crate::sheet_page::{PageScale, SheetPage};
 use crate::sheet_styling::DEFAULT_COL_PX;
 use crate::{ConsorsOfficeError, HAlign, SheetStyling, VAlign};
 
-const TWIPS_PER_PT: f64 = 20.0;
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const PT_PER_PX: f64 = 0.75;
 const PT_PER_MIL: f64 = 0.072;
@@ -288,11 +284,6 @@ impl Canvas {
         }
     }
 
-    /// The content stream of the operators collected so far, with adjacent styled runs merged.
-    pub(crate) fn finish_content(self) -> String {
-        pdf_sheet_rules::merge_styled(self.ops).join("\n")
-    }
-
     fn into_laid(self, rotation_degrees: u16) -> PdfLaidPage {
         PdfLaidPage {
             page_number: 0,
@@ -305,10 +296,6 @@ impl Canvas {
             icons: self.icons,
             deflate: false,
         }
-    }
-
-    fn finish(self, rotation_degrees: u16) -> PdfPageEntry {
-        PdfPageEntry::Laid(self.into_laid(rotation_degrees))
     }
 }
 
@@ -487,8 +474,14 @@ mod tests {
             },
             ..Default::default()
         };
-        let pages = doc::laid_document_pages(&doc, 0, false);
-        assert_eq!(pages.len(), 1);
+        let pdf = crate::doc_engine::export_rich_to_pdf(
+            &doc,
+            &crate::PdfWriteOptions::default(),
+            None,
+            None,
+        )
+        .expect("saturated margins still export a valid PDF");
+        assert!(pdf.starts_with(b"%PDF-"));
     }
 
     #[test]

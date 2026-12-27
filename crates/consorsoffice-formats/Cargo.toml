@@ -15,6 +15,11 @@ aes = { workspace = true }
 base64 = { workspace = true }
 cbc = { workspace = true }
 crc32fast = { workspace = true }
+docx4 = { workspace = true }
+docx4-docbin = { workspace = true }
+docx4-model = { workspace = true }
+docx4-opc = { workspace = true }
+docx4-xml = { workspace = true }
 encoding_rs = { workspace = true }
 getrandom = { workspace = true }
 hmac = { workspace = true }

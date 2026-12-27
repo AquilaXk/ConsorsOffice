@@ -12,7 +12,6 @@ use std::fmt::Write;
 
 use crate::rich_char_fx::TextFx;
 use crate::rich_char_open_type::OpenType;
-use crate::xml_stream::{attr, Attrs};
 
 /// Largest width scale in percent (`w:w` is 1 to 600).
 pub const MAX_SCALE_PERCENT: u16 = 600;
@@ -94,19 +93,19 @@ fn position_from_permille(permille: i64, size_half_pt: Option<u16>) -> Option<i1
     char_position((scaled + scaled.signum() * unit / 2) / unit)
 }
 
-/// An ODT percent (`150%`, `-33.5%`) as a number; `None` for another unit or a number that is not finite.
-fn odt_percent(token: &str) -> Option<f64> {
-    let n: f64 = token.trim().strip_suffix('%')?.trim().parse().ok()?;
-    n.is_finite().then_some(n)
-}
-
-/// A `style:text-position` that moves the text without shrinking it (`20%`, `-20% 100%`), in percent.
-/// A value that also sets another size (`33% 58%`) or a keyword (`super 58%`) is a script instead.
-pub(crate) fn odt_plain_position(value: &str) -> Option<f64> {
-    let mut parts = value.split_whitespace();
-    let position = odt_percent(parts.next()?)?;
-    let keeps_size = parts.next().is_none_or(|s| odt_percent(s) == Some(100.0));
-    (keeps_size && parts.next().is_none()).then_some(position)
+/// The settings of `self`, each filled from `inherited` where `self` names none.
+#[cfg(test)]
+impl CharAdvanced {
+    pub(crate) fn or(self, inherited: Self) -> Self {
+        Self {
+            scale_percent: self.scale_percent.or(inherited.scale_percent),
+            position_half_pt: self.position_half_pt.or(inherited.position_half_pt),
+            kerning_half_pt: self.kerning_half_pt.or(inherited.kerning_half_pt),
+            open_type: self.open_type.or(inherited.open_type),
+            grid_snap_off: self.grid_snap_off || inherited.grid_snap_off,
+            fx: self.fx.or(inherited.fx),
+        }
+    }
 }
 
 impl CharAdvanced {
@@ -157,49 +156,6 @@ impl CharAdvanced {
         }
     }
 
-    /// The settings of `self`, each filled from `inherited` where `self` names none.
-    pub(crate) fn or(self, inherited: Self) -> Self {
-        Self {
-            scale_percent: self.scale_percent.or(inherited.scale_percent),
-            position_half_pt: self.position_half_pt.or(inherited.position_half_pt),
-            kerning_half_pt: self.kerning_half_pt.or(inherited.kerning_half_pt),
-            open_type: self.open_type.or(inherited.open_type),
-            grid_snap_off: self.grid_snap_off || inherited.grid_snap_off,
-            fx: self.fx.or(inherited.fx),
-        }
-    }
-
-    /// Applies the RTF control word `word` (`\charscalex`, `\up`, `\dn`, `\kerning`); any other is ignored.
-    /// `\up` and `\dn` without a value mean 6 half-points, and the value 0 puts the text back on the baseline.
-    pub(crate) fn apply_rtf_word(&mut self, word: &str, param: Option<i32>) {
-        let lift = |sign: i64| char_position(sign * i64::from(param.unwrap_or(6)));
-        match word {
-            "charscalex" => self.scale_percent = param.and_then(|v| char_scale(i64::from(v))),
-            "kerning" => self.kerning_half_pt = param.and_then(|v| char_kerning(i64::from(v))),
-            "up" => self.position_half_pt = lift(1),
-            "dn" => self.position_half_pt = lift(-1),
-            _ => self.fx.apply_rtf_word(word, param != Some(0)),
-        }
-    }
-
-    /// The RTF control words of the settings, each followed by a space; `underlined` is whether the run has `\ul`.
-    pub(crate) fn rtf_words(&self, underlined: bool) -> String {
-        let mut out = String::new();
-        if let Some(scale) = self.scale_percent {
-            out.push_str(&format!("\\charscalex{scale} "));
-        }
-        match self.position_half_pt {
-            Some(up) if up > 0 => out.push_str(&format!("\\up{up} ")),
-            Some(down) => out.push_str(&format!("\\dn{} ", -i32::from(down))),
-            None => {}
-        }
-        if let Some(kerning) = self.kerning_half_pt {
-            out.push_str(&format!("\\kerning{kerning} "));
-        }
-        out.push_str(&self.fx.rtf_words(underlined));
-        out
-    }
-
     /// `w:snapToGrid` when the run turns the line grid off; it goes before `w:color` in `w:rPr`.
     pub(crate) fn docx_snap_xml(&self) -> &'static str {
         if self.grid_snap_off {
@@ -221,56 +177,6 @@ impl CharAdvanced {
         if let Some(position) = self.position_half_pt {
             xml.push_str(&format!("<w:position w:val=\"{position}\"/>"));
         }
-        xml
-    }
-
-    /// Applies a DOCX run property (`w:w`, `w:kern`, `w:position`, `w:snapToGrid`) with its `w:val`; any other is ignored.
-    pub(crate) fn apply_docx_property(&mut self, name: &str, val: Option<&str>) {
-        let number = val.and_then(|v| v.trim().parse::<i64>().ok());
-        match name {
-            "w:snapToGrid" => self.grid_snap_off = !crate::rich_xml::toggle_on(val),
-            "w:w" => self.scale_percent = number.and_then(char_scale),
-            "w:kern" => self.kerning_half_pt = number.and_then(char_kerning),
-            "w:position" => self.position_half_pt = number.and_then(char_position),
-            _ => {}
-        }
-    }
-
-    /// The settings of an ODT `style:text-properties` element; `size_half_pt` is the size the position
-    /// is measured against.
-    pub(crate) fn from_odt(attrs: &Attrs<'_>, size_half_pt: Option<u16>) -> Self {
-        let value = |key: &str| attr(attrs, key);
-        Self {
-            scale_percent: value("style:text-scale")
-                .as_deref()
-                .and_then(odt_percent)
-                .and_then(|p| char_scale(p.round() as i64)),
-            position_half_pt: value("style:text-position")
-                .as_deref()
-                .and_then(odt_plain_position)
-                .and_then(|p| position_from_permille((p * 10.0).round() as i64, size_half_pt)),
-            kerning_half_pt: matches!(value("style:letter-kerning").as_deref(), Some("true" | "1"))
-                .then_some(DEFAULT_KERNING_HALF_PT),
-            fx: TextFx::from_odt(attrs),
-            ..Self::default()
-        }
-    }
-
-    /// ODT `style:text-properties` attributes (each with a leading space). The position is left out when
-    /// `keep_position` is false, because the run's script already writes `style:text-position`.
-    pub(crate) fn odt_attrs(&self, size_half_pt: Option<u16>, keep_position: bool) -> String {
-        let mut xml = String::new();
-        if let Some(scale) = self.scale_percent {
-            xml.push_str(&format!(" style:text-scale=\"{scale}%\""));
-        }
-        if let Some(position) = self.position_half_pt.filter(|_| keep_position) {
-            let percent = position_to_permille(position, size_half_pt) as f64 / 10.0;
-            xml.push_str(&format!(" style:text-position=\"{percent}% 100%\""));
-        }
-        if self.kerning_half_pt.is_some() {
-            xml.push_str(" style:letter-kerning=\"true\"");
-        }
-        xml.push_str(&self.fx.odt_attrs());
         xml
     }
 
@@ -373,15 +279,17 @@ mod tests {
     }
 
     #[test]
-    fn rtf_words_read_back_and_default_the_lift_to_six_half_points() {
-        let mut adv = CharAdvanced::default();
-        adv.apply_rtf_word("charscalex", Some(150));
-        adv.apply_rtf_word("dn", None);
-        adv.apply_rtf_word("kerning", Some(24));
-        adv.apply_rtf_word("fs", Some(24));
-        assert_eq!(adv.rtf_words(false), "\\charscalex150 \\dn6 \\kerning24 ");
-        adv.apply_rtf_word("dn", Some(0));
-        assert_eq!(adv.position_half_pt, None);
+    fn docx_xml_emits_scale_kerning_and_position_in_schema_order() {
+        let adv = CharAdvanced {
+            scale_percent: Some(150),
+            position_half_pt: Some(-6),
+            kerning_half_pt: Some(24),
+            ..CharAdvanced::default()
+        };
+        assert_eq!(
+            adv.docx_xml(),
+            "<w:w w:val=\"150\"/><w:kern w:val=\"24\"/><w:position w:val=\"-6\"/>"
+        );
     }
 
     #[test]
@@ -403,23 +311,6 @@ mod tests {
             None,
             "a zero size does not divide"
         );
-    }
-
-    #[test]
-    fn odt_positions_that_resize_the_text_are_scripts() {
-        assert_eq!(odt_plain_position("20%"), Some(20.0));
-        assert_eq!(odt_plain_position("-20% 100%"), Some(-20.0));
-        for script in [
-            "33% 58%",
-            "super 58%",
-            "sub",
-            "20% 100% 5%",
-            "",
-            "NaN%",
-            "1e999%",
-        ] {
-            assert_eq!(odt_plain_position(script), None, "{script}");
-        }
     }
 
     #[test]

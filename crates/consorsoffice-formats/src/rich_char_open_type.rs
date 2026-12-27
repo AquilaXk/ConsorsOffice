@@ -11,8 +11,6 @@
 //! write warns, see `pages_write_loss`).
 use std::fmt::Write;
 
-use crate::xml_stream::{attr, Attrs};
-
 /// Largest stylistic set number (the Font dialog lists 1 to 20).
 pub const MAX_STYLE_SET: u32 = 20;
 /// Largest packed value: 4 ligature bits, 2 + 2 bits of number spacing and form, 1 bit of contextual alternates and 20 set bits.
@@ -65,6 +63,7 @@ fn ligature_name(mask: u8) -> String {
 }
 
 /// The bit set of a `w14:ST_Ligatures` name; `None` for a name that is not one of the 16.
+#[cfg(test)]
 fn ligatures_from_name(name: &str) -> Option<u8> {
     match name.trim() {
         "none" => return Some(0),
@@ -83,17 +82,13 @@ fn ligatures_from_name(name: &str) -> Option<u8> {
     (mask != 0 && rest.is_empty()).then_some(mask)
 }
 
-fn index_of(names: &[&str], name: Option<&str>) -> u8 {
-    name.and_then(|n| names.iter().position(|k| *k == n.trim()))
-        .map_or(0, |i| i as u8)
-}
-
 impl OpenType {
     pub fn is_none(&self) -> bool {
         *self == Self::default()
     }
 
     /// The features of `self` added to `inherited`: a value is `self`'s when it names one, the style sets and the alternates add up.
+    #[cfg(test)]
     pub(crate) fn or(self, inherited: Self) -> Self {
         let pick = |own: u8, inherit: u8| if own == 0 { inherit } else { own };
         Self {
@@ -160,31 +155,6 @@ impl OpenType {
             xml.push_str("<w14:cntxtAlts/>");
         }
         xml
-    }
-
-    /// Applies a DOCX run property element (`w14:ligatures`, `w14:numSpacing`, `w14:numForm`, `w14:styleSet`,
-    /// `w14:cntxtAlts`); any other is ignored.
-    pub(crate) fn apply_docx_property(&mut self, name: &str, attrs: &Attrs<'_>) {
-        let val = attr(attrs, "w14:val");
-        let val = val.as_deref();
-        match name {
-            "w14:ligatures" => self.ligatures = val.and_then(ligatures_from_name).unwrap_or(0),
-            "w14:numSpacing" => self.num_spacing = index_of(&NUM_SPACING_NAMES, val),
-            "w14:numForm" => self.num_form = index_of(&NUM_FORM_NAMES, val),
-            "w14:cntxtAlts" => self.contextual_alts = crate::rich_xml::toggle_on(val),
-            "w14:styleSet" => {
-                let id = attr(attrs, "w14:id").and_then(|v| v.trim().parse::<u32>().ok());
-                if let Some(id) = id.filter(|id| (1..=MAX_STYLE_SET).contains(id)) {
-                    let bit = 1 << (id - 1);
-                    if crate::rich_xml::toggle_on(val) {
-                        self.style_sets |= bit;
-                    } else {
-                        self.style_sets &= !bit;
-                    }
-                }
-            }
-            _ => {}
-        }
     }
 }
 

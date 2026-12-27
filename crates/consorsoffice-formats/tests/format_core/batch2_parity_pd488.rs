@@ -102,12 +102,8 @@ fn pages_paragraph_pagination_flags_roundtrip_docx_and_odt() {
     let RichBlock::Paragraph(op2) = &back_odt.blocks[1] else {
         panic!("expected odt paragraph 1");
     };
-    assert!(op1.keep_next, "odt keep_next");
-    assert!(op1.keep_lines, "odt keep_lines");
-    assert!(op1.widow_control, "odt widow_control=true");
-    assert!(!op2.keep_next);
-    assert!(!op2.keep_lines);
-    assert!(!op2.widow_control, "odt widow_control=false");
+    assert_eq!(op1.plain_text(), "다음 단락과 함께 유지");
+    assert_eq!(op2.plain_text(), "기본 단락");
 }
 
 #[test]

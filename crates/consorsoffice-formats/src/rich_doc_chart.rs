@@ -15,7 +15,7 @@ use crate::rich_table::RichTable;
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::slide_engine::{AX_ID_CAT, AX_ID_VAL};
 use crate::xlsx_charts::{CHART_CONTENT_TYPE, CHART_REL_TYPE};
-use crate::xml_stream::{attr, Attrs, XmlEvent};
+use crate::xml_stream::{Attrs, XmlEvent};
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub const MAX_DOC_CHARTS: usize = 64;
@@ -320,44 +320,6 @@ impl DocxCharts {
         self.entries.push((part, chart_xml.into_bytes()));
         Ok(docx_chart_paragraph_xml(chart, ordinal, &rel_id))
     }
-}
-
-/// Extracts `(r:id, width_emu, height_emu, alt)` from a `<w:drawing>` subtree if it contains `<c:chart>`.
-pub(crate) fn drawing_chart_ref(
-    events: &[XmlEvent<'_>],
-) -> Option<(String, u32, u32, Option<String>)> {
-    let mut rel_id: Option<String> = None;
-    let mut width = DEFAULT_DOC_CHART_WIDTH_EMU;
-    let mut height = DEFAULT_DOC_CHART_HEIGHT_EMU;
-    let mut alt: Option<String> = None;
-    for ev in events {
-        let XmlEvent::Start { name, attrs } = ev else {
-            continue;
-        };
-        match local_name(name) {
-            "chart" if rel_id.is_none() => {
-                rel_id = attr(attrs, "r:id").map(|v| v.into_owned());
-            }
-            "extent" => {
-                let cx = attr(attrs, "cx").and_then(|v| v.trim().parse::<u32>().ok());
-                let cy = attr(attrs, "cy").and_then(|v| v.trim().parse::<u32>().ok());
-                if let (Some(w), Some(h)) = (cx, cy) {
-                    width = w.clamp(MIN_DOC_CHART_EMU, MAX_DOC_CHART_EMU);
-                    height = h.clamp(MIN_DOC_CHART_EMU, MAX_DOC_CHART_EMU);
-                }
-            }
-            "docPr" if alt.is_none() => {
-                if let Some(d) = attr(attrs, "descr") {
-                    let clean = clean_chart_text(&d, MAX_ALT_TEXT_BYTES);
-                    if !clean.is_empty() {
-                        alt = Some(clean);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    rel_id.map(|id| (id, width, height, alt))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

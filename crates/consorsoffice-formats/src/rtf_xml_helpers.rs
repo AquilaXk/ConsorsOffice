@@ -1,4 +1,4 @@
-use crate::{ConsorsOfficeError, ContainerFamily, DocumentFormat, FormatDetector};
+use crate::ConsorsOfficeError;
 
 /// Rich Text Format (`RTF 1.9.1`) payload model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,90 +13,11 @@ pub struct RtfCodec;
 
 impl RtfCodec {
     pub fn encode(payload: &RtfPayload) -> Vec<u8> {
-        let mut lines: Vec<String> = Vec::with_capacity(payload.paragraphs.len() + 8);
-        lines.push("{\\rtf1\\ansi\\deff0".to_string());
-        lines.push(format!(
-            "{{\\info{{\\title {}}}}}",
-            Self::escape_rtf_text(&payload.title)
-        ));
-        for p in &payload.paragraphs {
-            lines.push(format!("\\pard {}\\par", Self::escape_rtf_text(p)));
-        }
-        for (t_idx, tbl) in payload.tables.iter().enumerate() {
-            for row in tbl {
-                let cells_str = row
-                    .iter()
-                    .map(|c| format!("\\cellx {}\\cell", Self::escape_rtf_text(c)))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                lines.push(format!(
-                    "{{\\trowd{{\\*\\tblidx {t_idx}}} {cells_str}\\row}}"
-                ));
-            }
-        }
-        lines.push("}".to_string());
-        lines.join("\n").into_bytes()
+        crate::doc_engine::encode_rtf_flat(payload)
     }
 
     pub fn decode(bytes: &[u8]) -> Result<RtfPayload, ConsorsOfficeError> {
-        let fmt = FormatDetector::detect(bytes, Some("rtf"))?;
-        if fmt != DocumentFormat::Rtf {
-            return Err(ConsorsOfficeError::SignatureMismatch {
-                expected: ContainerFamily::PlainTextUtf8,
-                detail: "RTF 시그니처 불일치".to_string(),
-            });
-        }
-        let raw_cow = match std::str::from_utf8(bytes) {
-            Ok(s) => std::borrow::Cow::Borrowed(s),
-            Err(_) => std::borrow::Cow::Owned(crate::cp949::decode_cp949_or_latin1_bytes(bytes)),
-        };
-        let raw = raw_cow.as_ref();
-
-        let mut title = "RTF 문서".to_string();
-        let mut paragraphs: Vec<String> = Vec::new();
-        let mut tables: Vec<(usize, Vec<Vec<String>>)> = Vec::new();
-        let mut budget = crate::decode_budget::DecodeBudget::new();
-
-        for raw_line in raw.lines() {
-            let line = raw_line.trim();
-            if let Some(rest) = line
-                .strip_prefix("{\\info{\\title ")
-                .and_then(|s| s.strip_suffix("}}"))
-            {
-                title = Self::unescape_rtf_text(rest);
-                budget.charge(title.len(), "RTF 플랫 제목")?;
-            } else if let Some(rest) = line
-                .strip_prefix("\\pard")
-                .and_then(|s| s.strip_suffix("\\par"))
-            {
-                let text = crate::rich_rtf_writer::strip_rtf_format_words(rest);
-                let unescaped = Self::unescape_rtf_text(&text);
-                budget.charge_block(unescaped.len(), "RTF 플랫 단락")?;
-                paragraphs.push(unescaped);
-            } else if line.starts_with("{\\trowd") && line.ends_with("\\row}") {
-                let tbl_idx = extract_between(line, "{\\*\\tblidx ", "}")
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .unwrap_or(0);
-                let raw_cells = crate::rich_rtf_table::flat_row_cells(line);
-                let mut row_cells = Vec::with_capacity(raw_cells.len());
-                for c in raw_cells {
-                    let unescaped = Self::unescape_rtf_text(&c);
-                    budget.charge_cell(unescaped.len(), "RTF 플랫 표 셀")?;
-                    row_cells.push(unescaped);
-                }
-                if let Some(last) = tables.last_mut().filter(|(idx, _)| *idx == tbl_idx) {
-                    last.1.push(row_cells);
-                } else {
-                    tables.push((tbl_idx, vec![row_cells]));
-                }
-            }
-        }
-
-        Ok(RtfPayload {
-            title,
-            paragraphs,
-            tables: tables.into_iter().map(|(_, rows)| rows).collect(),
-        })
+        crate::doc_engine::decode_rtf_flat(bytes)
     }
 
     pub fn escape_rtf_text(input: &str) -> String {
@@ -123,26 +44,24 @@ impl RtfCodec {
         if !input.contains('\\') && !input.contains('{') && !input.contains('}') {
             return input.trim().to_string();
         }
-        let units: Vec<u16> = input.encode_utf16().collect();
-        let mut out_units: Vec<u16> = Vec::with_capacity(units.len());
-        let mut i = 0usize;
-        let mut unicode_skip = crate::rtf_escape::DEFAULT_UNICODE_SKIP;
-
-        while i < units.len() {
-            if units[i] == crate::rtf_escape::RTF_BACKSLASH {
-                if let Some((decoded, next_i)) =
-                    crate::rtf_escape::decode_rtf_escape(&units, i, &mut unicode_skip)
-                {
-                    out_units.extend(decoded);
-                    i = next_i;
-                    continue;
+        let wrapped = format!("{{\\rtf1\\ansi\\ansicpg949\\uc1 {input}}}");
+        if let Ok(ir) = docx4::formats::parse_rtf_to_ir(
+            wrapped.as_bytes(),
+            crate::doc_engine::consorsoffice_rtf_limits(),
+        ) {
+            let mut out = String::new();
+            for blk in &ir.blocks {
+                if let docx4::formats::IrBlock::Paragraph { spans, .. } = blk {
+                    for sp in spans {
+                        out.push_str(&sp.text);
+                    }
                 }
             }
-            out_units.push(units[i]);
-            i += 1;
+            if !out.is_empty() {
+                return out;
+            }
         }
-
-        String::from_utf16_lossy(&out_units)
+        input.to_string()
     }
 }
 
@@ -297,12 +216,6 @@ pub(crate) fn parse_a1_zero_based(a1: &str) -> Option<(u32, u32)> {
     } else {
         None
     }
-}
-
-pub(crate) fn extract_between<'a>(src: &'a str, start_pat: &str, end_pat: &str) -> Option<&'a str> {
-    let start = src.find(start_pat)? + start_pat.len();
-    let end = src[start..].find(end_pat)? + start;
-    Some(&src[start..end])
 }
 
 #[inline]

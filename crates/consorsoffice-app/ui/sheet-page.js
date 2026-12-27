@@ -405,14 +405,14 @@
 
     function setHelpMode(dialogId, active) {
       const next = Boolean(active);
+      if (!next && !helpActive.get(dialogId)) return;
       helpActive.set(dialogId, next);
+      const dlg = byId(dialogId);
+      if (!dlg) return;
       const btn = byId(HELP_BUTTONS[dialogId]);
       if (btn) btn.setAttribute("aria-pressed", next ? "true" : "false");
-      const dlg = byId(dialogId);
-      if (dlg) {
-        if (next) dlg.dataset.dialogHelpActive = "true";
-        else delete dlg.dataset.dialogHelpActive;
-      }
+      if (next) dlg.dataset.dialogHelpActive = "true";
+      else delete dlg.dataset.dialogHelpActive;
       syncEscapeGuard(dialogId);
     }
 

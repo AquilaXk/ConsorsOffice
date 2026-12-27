@@ -23,14 +23,26 @@ function classicScriptNamesFromIndex() {
   return names;
 }
 
-function documentSignature(node) {
-  if (node.nodeType === 3) return ["#text", node.textContent];
+const SAVED_AT_TEXT_RE = /^\d{4}\.\d{1,2}\.\d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}에 마지막으로 저장되었습니다\.$/;
+const FIXED_CLOCK_MS = Date.UTC(2026, 11, 27, 12, 29, 59, 900);
+
+function documentSignature(node, parentId = "") {
+  if (node.nodeType === 3) {
+    const text = node.textContent;
+    if (parentId === "status-save-time" && SAVED_AT_TEXT_RE.test(text)) {
+      return ["#text", "<clock>에 마지막으로 저장되었습니다."];
+    }
+    return ["#text", text];
+  }
+  const id = node._attrs.get("id") || "";
   const attrs = [...node._attrs.entries()].map(([name, value]) =>
     name === "data-saved-at" ? [name, "<clock>"] : [name, value]
   );
-  const children = node.childNodes.map(documentSignature);
+  const children = node.childNodes.map((child) => documentSignature(child, id));
   const content =
-    node.tagName === "TEMPLATE" && node.content ? node.content.childNodes.map(documentSignature) : null;
+    node.tagName === "TEMPLATE" && node.content
+      ? node.content.childNodes.map((child) => documentSignature(child, ""))
+      : null;
   return [node.tagName, attrs, children, content];
 }
 
@@ -51,7 +63,8 @@ test("PD-714: the harness runs every classic index.html script in page order, in
   assert.equal(typeof h.host.__CONSORSOFFICE_SOLID__?.createSignal, "function", "Solid runtime is available");
 });
 
-test("PD-714: a cloned initial DOM matches a freshly parsed DOM and keeps its own nodes", async () => {
+test("PD-714: a cloned initial DOM matches a freshly parsed DOM and keeps its own nodes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: FIXED_CLOCK_MS });
   const parsedFirst = await createWorkspaceHarness();
   const cloned = await createWorkspaceHarness();
   const parsedAgain = await createWorkspaceHarness({ transformHtml: (html) => html });
@@ -71,4 +84,30 @@ test("PD-714: a cloned initial DOM matches a freshly parsed DOM and keeps its ow
   clonedStatus.textContent = "clone-only";
   assert.notEqual(parsedStatus.textContent, "clone-only");
   assert.equal(cloned.document.querySelector("#pane-sheet") !== null, parsedAgain.document.querySelector("#pane-sheet") !== null);
+});
+
+test("PD-714: minute-boundary save timestamps do not flake while real text differences still fail", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: FIXED_CLOCK_MS });
+  const beforeMinuteRoll = await createWorkspaceHarness();
+  t.mock.timers.tick(200); // crosses 21:29:59.900 -> 21:30:00.100 (KST) / 12:29:59.900 -> 12:30:00.100 (UTC)
+  const afterMinuteRoll = await createWorkspaceHarness({ transformHtml: (html) => html });
+
+  const beforeText = beforeMinuteRoll.document.getElementById("status-save-time").textContent;
+  const afterText = afterMinuteRoll.document.getElementById("status-save-time").textContent;
+  assert.match(beforeText, SAVED_AT_TEXT_RE);
+  assert.match(afterText, SAVED_AT_TEXT_RE);
+  assert.notEqual(beforeText, afterText, "minute boundary produces distinct formatted save times");
+
+  const expectedSig = documentSignature(afterMinuteRoll.document.documentElement);
+  assert.deepEqual(documentSignature(beforeMinuteRoll.document.documentElement), expectedSig);
+
+  // Normalization stays scoped to valid saved-time text inside #status-save-time.
+  beforeMinuteRoll.document.getElementById("status-save-time").textContent = "unexpected save text";
+  assert.notDeepEqual(documentSignature(beforeMinuteRoll.document.documentElement), expectedSig);
+
+  beforeMinuteRoll.document.getElementById("status-save-time").textContent = beforeText;
+  assert.deepEqual(documentSignature(beforeMinuteRoll.document.documentElement), expectedSig);
+
+  beforeMinuteRoll.document.getElementById("status-command-feedback").textContent = "drift";
+  assert.notDeepEqual(documentSignature(beforeMinuteRoll.document.documentElement), expectedSig);
 });

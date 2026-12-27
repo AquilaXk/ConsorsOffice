@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { verifyBumpWorkflowContract } from "./rhwp-bump-report.mjs";
 import { HWP_STUDIO_UPSTREAM_TESTS } from "./ci-select-scope.mjs";
 import { PLATFORMS } from "./release-assets.mjs";
 import { readText } from "./test-support/read-text.mjs";
@@ -441,14 +440,6 @@ test("workflow caches include lockfile or pinned tool versions and restore compi
   assert.equal(new Set(auditKeys).size, 1);
   assert.match(auditKeys[0], /env\.CARGO_AUDIT_VERSION/);
   assert.match(audit, /cargo install --locked cargo-audit --version "\$CARGO_AUDIT_VERSION"/);
-
-  const rhwp = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));
-  const wasmPackKeys = [...rhwp.matchAll(/^\s+key:\s*(wasm-pack-[^\n]+)$/gm)].map((match) => match[1]);
-  assert.equal(wasmPackKeys.length, 2, "wasm-pack restore and save use one key family");
-  assert.equal(new Set(wasmPackKeys).size, 1);
-  assert.match(wasmPackKeys[0], /steps\.probe\.outputs\.wasm_pack_version/);
-  assert.match(rhwp, /WASM_PACK_VERSION:\s*\$\{\{\s*steps\.probe\.outputs\.wasm_pack_version\s*\}\}/);
-  assert.match(rhwp, /cargo install --locked wasm-pack --version "\$WASM_PACK_VERSION"/);
 });
 
 test("workflow job dependency and release-guard trigger contracts hold", () => {
@@ -587,10 +578,10 @@ test("CI gate tiers keep push lightweight, full nightly/release, and HWP dedicat
   const splitJobs = (text) =>
     text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobOf = (text, name) => splitJobs(text).find((job) => job.startsWith(`  ${name}:`));
-  const artifacts = (job) => [...job.matchAll(/^\s+name:\s*(hwp-studio-bundle|rhwp-samples|consorsoffice-app-debug-linux)\s*$/gm)].map((m) => m[1]);
+  const artifacts = (job) => [...job.matchAll(/^\s+name:\s*(hwp-studio-bundle|consorsoffice-app-debug-linux)\s*$/gm)].map((m) => m[1]);
   const uploads = (job) => [...job.matchAll(/actions\/upload-artifact@[\s\S]*?^\s+name:\s*(\S+)\s*$/gm)].map((m) => m[1]);
   const downloads = (job) => [...job.matchAll(/actions\/download-artifact@[\s\S]*?^\s+name:\s*(\S+)\s*$/gm)].map((m) => m[1]);
-  const shared = ["hwp-studio-bundle", "rhwp-samples", "consorsoffice-app-debug-linux"];
+  const shared = ["hwp-studio-bundle", "consorsoffice-app-debug-linux"];
 
   // HWP-dedicated jobs in the push tier: one artifact producer and one full HWP WebKit job gated on HWP inputs.
   const ciHwpBundle = jobOf(ci, "hwp-bundle");
@@ -987,7 +978,7 @@ test("workflow artifact uploads declare bounded retention, unique names, no over
       allUploads.push({ ...upload, concreteNames });
     }
   }
-  assert.ok(allUploads.length >= 35, `expected the full workflow artifact inventory, found ${allUploads.length}`);
+  assert.ok(allUploads.length >= 29, `expected the full workflow artifact inventory, found ${allUploads.length}`);
 
   const releaseUploads = allUploads.filter((upload) => upload.rel === ".github/workflows/release.yml");
   const ciFullNames = new Set(
@@ -1053,10 +1044,6 @@ test("workflow artifact downloads resolve to workflow uploads and keep aligned p
       upload: "crates/consorsoffice-app/ui/hwp-studio",
       download: "crates/consorsoffice-app/ui/hwp-studio",
     },
-    "rhwp-samples": {
-      upload: "third_party/rhwp/rhwp-studio/public/samples",
-      download: "third_party/rhwp/rhwp-studio/public/samples",
-    },
     "consorsoffice-app-debug-linux": {
       upload: "target/debug/consorsoffice-app",
       download: "target/debug",
@@ -1104,35 +1091,9 @@ test("workflow artifact downloads resolve to workflow uploads and keep aligned p
     assert.ok(publishDownload.jobText.includes(command), `publish-release runs '${command}' on release-assets/`);
   }
   assert.doesNotMatch(publishDownload.jobText, /actions\/upload-artifact@/, "publish-release never uploads raw staging artifacts");
-
-  const upstream = byWorkflow.get(".github/workflows/rhwp-upstream-check.yml");
-  const upstreamDownload = (artifact) => upstream.downloads.find((entry) => entry.fields.name === artifact);
-  const candidateEngine = upstreamDownload("rhwp-candidate-engine");
-  assert.ok(candidateEngine, "candidate verification downloads the engine binary");
-  assert.equal(candidateEngine.paths[0], "${{ runner.temp }}/candidate-run", "candidate engine downloads into candidate-run/");
-  assert.match(candidateEngine.jobText, /chmod \+x "\$RUNNER_TEMP\/candidate-run\/consorsoffice-app"/, "candidate engine is made executable at the downloaded path");
-  assert.match(
-    candidateEngine.jobText,
-    /EO_APP:\s*\$\{\{\s*runner\.temp\s*\}\}\/candidate-run\/consorsoffice-app/,
-    "candidate WebKit suite points EO_APP at the downloaded engine",
-  );
-  const candidateBundle = upstreamDownload("rhwp-candidate-bundle");
-  assert.ok(candidateBundle, "candidate verification downloads the hwp-studio bundle");
-  assert.equal(candidateBundle.paths[0], "${{ runner.temp }}/candidate-run/ui/hwp-studio", "candidate bundle sits at ui/hwp-studio next to the engine");
-  const candidateSamples = upstreamDownload("rhwp-candidate-samples");
-  assert.ok(candidateSamples, "candidate verification downloads the HWP sample fixtures");
-  assert.equal(candidateSamples.paths[0], "third_party/rhwp/rhwp-studio/public/samples", "candidate samples land at the WebKit sample path");
-  const probeReport = upstreamDownload("rhwp-bump-probe-report");
-  assert.ok(probeReport, "candidate verification downloads the probe result");
-  assert.equal(probeReport.paths[0], "${{ runner.temp }}/probe-report", "probe report extracts into probe-report/");
-  assert.match(
-    probeReport.jobText,
-    /--result-json "\$RUNNER_TEMP\/probe-report\/rhwp-probe-result\.json"/,
-    "candidate report reads the probe result from its downloaded path",
-  );
 });
 
-test("hwp-bundle runs the pinned-upstream and built-bundle hwp-studio Node suites in both gates", () => {
+test("hwp-bundle runs the built-bundle hwp-studio Node suites in both gates", () => {
   const splitJobs = (text) =>
     text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobText = (rel, name) => {
@@ -1143,10 +1104,9 @@ test("hwp-bundle runs the pinned-upstream and built-bundle hwp-studio Node suite
 
   for (const rel of [".github/workflows/ci.yml", ".github/workflows/ci-full.yml"]) {
     const job = jobText(rel, "hwp-bundle");
-    const checkoutIndex = job.indexOf("node scripts/checkout-rhwp.mjs");
     const buildIndex = job.indexOf("node scripts/build-hwp-studio.mjs");
     const testLine = job.split("\n").find((line) => line.includes("node --test scripts/test-hwp-studio.mjs"));
-    assert.ok(checkoutIndex >= 0 && buildIndex > checkoutIndex, `${rel} hwp-bundle checks out upstream before building the bundle`);
+    assert.ok(buildIndex >= 0, `${rel} hwp-bundle builds the hwp-studio bundle`);
     assert.ok(testLine, `${rel} hwp-bundle runs the hwp-studio Node suites`);
     assert.ok(job.indexOf(testLine.trim()) > buildIndex, `${rel} hwp-bundle runs the hwp-studio Node suites after building the bundle`);
     assert.doesNotMatch(job, /continue-on-error/, `${rel} hwp-bundle must not soften the hwp-studio Node suites`);
@@ -1234,8 +1194,8 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.doesNotMatch(verify, /for ext in hwp hwpx docx odt xlsx ods pptx odp pdf/, "verify checks every association from tauri.conf through verify-macos-bundle, not a partial extension list (PD-661)");
   assert.match(verify, /verify-quicklook-runtime\.mjs target\/release\/bundle\/macos\/ConsorsOffice\.app/, "verify registers and renders the extensions");
   assert.match(verify, /--allow-runtime-unavailable/, "hosted verify bounds registration and render attempts instead of hanging");
-  assert.match(verify, /field-01\.hwp/);
-  assert.match(verify, /form-002\.hwpx/);
+  assert.match(verify, /hwp-008\.hwp/);
+  assert.match(verify, /hwpx-001\.hwpx/);
   assert.match(verify, /if: steps\.paths\.outputs\.run == 'true' && vars\.MACOS_SMOKE != 'off'/, "the smoke skip variable composes with the path gate");
   assert.match(
     verifyQl,
@@ -1379,7 +1339,6 @@ test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GL
       ".github/workflows/ci-full.yml:verify-linux",
       ".github/workflows/ci.yml:hwp-bundle",
       ".github/workflows/linux-gui-smoke.yml:linux-gui-smoke",
-      ".github/workflows/rhwp-upstream-check.yml:probe-and-build",
       ".github/workflows/size-probe.yml:probe-linux",
     ],
     "every Linux runner job that builds or uploads a binary is covered",
@@ -1412,7 +1371,6 @@ test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GL
     [".github/workflows/release.yml:build-linux-release", "target/release/ConsorsOffice"],
     [".github/workflows/linux-gui-smoke.yml:linux-gui-smoke", "target/release/ConsorsOffice"],
     [".github/workflows/size-probe.yml:probe-linux", "target/release/ConsorsOffice"],
-    [".github/workflows/rhwp-upstream-check.yml:probe-and-build", "target/debug/consorsoffice-app"],
     [".github/workflows/release-artifact-smoke.yml:linux-artifact-smoke", "/usr/bin/ConsorsOffice"],
   ];
   for (const [key, binary] of gatedLinuxJobs) assertHardGlibcGate(key, binary);
@@ -1429,17 +1387,6 @@ test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GL
   for (const rel of allCiYaml) {
     assert.doesNotMatch(readText(path.join(REPO, rel)), /^\s*continue-on-error:/m, `${rel} must not add continue-on-error to a gate`);
   }
-});
-
-test("rhwp-upstream-check workflow stays read-only, scheduled, and pinned to Ubuntu 22.04 WebKit HWP verification", () => {
-  assert.deepEqual(verifyBumpWorkflowContract(REPO), []);
-  const wf = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));
-  assert.match(wf, /^ {4}runs-on:\s*ubuntu-22\.04\s*$/m, "rhwp-upstream-check runs on ubuntu-22.04");
-  assert.doesNotMatch(wf, /ubuntu-latest/, "rhwp-upstream-check pins explicit Ubuntu runner image");
-  assert.match(wf, /key:\s*webkit-\$\{\{\s*runner\.os\s*\}\}-ubuntu-22\.04-\$\{\{\s*runner\.arch\s*\}\}-pw-\$\{\{\s*env\.PLAYWRIGHT_VERSION\s*\}\}/);
-  assert.match(wf, /--stage-bundle/, "rhwp-upstream-check stages isolated candidate hwp-studio bundle");
-  assert.match(wf, /--report-only/, "rhwp-upstream-check renders final verification report");
-  assert.match(wf, /--fail-on-candidate-failure/, "rhwp-upstream-check fails closed on candidate build or HWP test failure");
 });
 
 test("cross-platform Rust jobs cover Linux and Windows check, test and Clippy on the full gate", () => {
@@ -1526,7 +1473,6 @@ test("every workflow declares a concurrency group and cancel-in-progress policy 
     // Scheduled full-length verification keeps running instead of cancelling itself.
     ".github/workflows/fuzz-smoke.yml": { cancel: "false", group: /^fuzz-smoke-/ },
     ".github/workflows/linux-gui-smoke.yml": { cancel: "false", group: /^linux-gui-smoke-/ },
-    ".github/workflows/rhwp-upstream-check.yml": { cancel: "false", group: /^rhwp-upstream-check-/ },
     // Latest-release verification is superseded by the next release event.
     ".github/workflows/latest-guard.yml": { cancel: "true", group: /^latest-guard$/ },
     // Manual size probes are verification only, so a second probe on the same ref supersedes the old one.
@@ -1875,7 +1821,6 @@ test("scheduled workflows keep valid staggered cron triggers, manual dispatch, a
     ".github/workflows/latest-guard.yml",
     ".github/workflows/linux-gui-smoke.yml",
     ".github/workflows/release-artifact-smoke.yml",
-    ".github/workflows/rhwp-upstream-check.yml",
   ];
   const expectedTargets = {
     ".github/workflows/ci-full.yml": [
@@ -1904,7 +1849,6 @@ test("scheduled workflows keep valid staggered cron triggers, manual dispatch, a
       "windows-updater-verify",
       "macos-updater-verify",
     ],
-    ".github/workflows/rhwp-upstream-check.yml": ["probe-and-build", "verify-candidate-webkit-hwp"],
   };
   // Only the read-only short latest-guard check supersedes an overlapping run; every other schedule run is serialized or PR-only.
   const expectedScheduleCancel = {
@@ -1914,7 +1858,6 @@ test("scheduled workflows keep valid staggered cron triggers, manual dispatch, a
     ".github/workflows/latest-guard.yml": true,
     ".github/workflows/linux-gui-smoke.yml": false,
     ".github/workflows/release-artifact-smoke.yml": false,
-    ".github/workflows/rhwp-upstream-check.yml": false,
   };
 
   const scheduled = [];
@@ -2015,7 +1958,6 @@ test("network retry settings cover every workflow with Cargo, npm or pip network
     ".github/workflows/dependency-audit.yml",
     ".github/workflows/fuzz-smoke.yml",
     ".github/workflows/size-probe.yml",
-    ".github/workflows/rhwp-upstream-check.yml",
   ]) {
     assert.match(topEnv(rel), /^ {2}CARGO_NET_RETRY:\s*"10"\s*$/m, `${rel} retries Cargo network fetches`);
   }
@@ -2025,7 +1967,6 @@ test("network retry settings cover every workflow with Cargo, npm or pip network
     ".github/workflows/release.yml",
     ".github/workflows/dependency-audit.yml",
     ".github/workflows/size-probe.yml",
-    ".github/workflows/rhwp-upstream-check.yml",
     ".github/workflows/deploy-docs.yml",
   ]) {
     assert.match(topEnv(rel), /^ {2}npm_config_fetch_retries:\s*"10"\s*$/m, `${rel} retries npm network fetches`);
@@ -2278,11 +2219,6 @@ test("GITHUB_ENV and GITHUB_OUTPUT writer lines stay single-line and never inter
   }
   assert.ok(writerLines.length >= 10, `expected the workflow env/output writers to be audited, found ${writerLines.length}`);
 
-  const rhwpCheck = readText(path.join(REPO, "scripts/rhwp-bump-check.mjs"));
-  assert.match(rhwpCheck, /export function formatGithubOutputLine\(key, value\)/);
-  assert.match(rhwpCheck, /if \(\/\[\\r\\n\]\/\.test\(text\)\) throw new Error\(`GitHub output \$\{key\} must be a single line`\)/);
-  assert.match(rhwpCheck, /\.map\(\(\[key, value\]\) => formatGithubOutputLine\(key, value\)\)/);
-  assert.match(rhwpCheck, /candidateVersion !== null && !SEMVER_RE\.test\(candidateVersion\)/);
   const edgeDriver = readText(path.join(REPO, "scripts/install-msedgedriver.ps1"));
   assert.match(edgeDriver, /if \(\$runtimeVersion -notmatch '\^\\d\+\\\.\\d\+\\\.\\d\+\\\.\\d\+\$'\)/);
   assert.match(edgeDriver, /Add-Content -LiteralPath \$env:GITHUB_ENV -Value "EO_WEBVIEW2_VERSION=\$runtimeVersion"/);
@@ -2427,7 +2363,6 @@ test("workflow triggers stay on the explicit event allowlist without pull_reques
     ".github/workflows/linux-gui-smoke.yml": ["schedule", "workflow_dispatch"],
     ".github/workflows/release-artifact-smoke.yml": ["release", "schedule", "workflow_dispatch"],
     ".github/workflows/release.yml": ["push", "workflow_dispatch"],
-    ".github/workflows/rhwp-upstream-check.yml": ["schedule", "workflow_dispatch"],
     ".github/workflows/security.yml": ["push", "pull_request", "workflow_dispatch"],
     ".github/workflows/size-probe.yml": ["workflow_dispatch"],
   };
@@ -2528,9 +2463,6 @@ test("workflow_dispatch and workflow_call inputs are typed, env-passed and valid
     ".github/workflows/release.yml": {
       workflow_dispatch: { version: "string", publish: "boolean", release_draft: "boolean" },
     },
-    ".github/workflows/rhwp-upstream-check.yml": {
-      workflow_dispatch: { target_ref: "string", allow_same_commit: "boolean" },
-    },
     ".github/workflows/security.yml": { workflow_dispatch: {} },
     ".github/workflows/size-probe.yml": { workflow_dispatch: {} },
   };
@@ -2587,16 +2519,6 @@ test("workflow_dispatch and workflow_call inputs are typed, env-passed and valid
   assert.match(smoke, /--input-tag "\$INPUT_TAG"/, "artifact smoke hands the tag input to the resolver");
   const smokeScript = readText(path.join(REPO, "scripts/release-artifact-smoke.mjs"));
   assert.match(smokeScript, /const explicit = \(eventTag \|\| inputTag \|\| ""\)\.trim\(\);[\s\S]*?parseReleaseTag\(explicit\)/, "resolver validates an explicit tag before the API call");
-
-  const rhwp = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));
-  assert.match(rhwp, /^\s+TARGET_REF:\s*\$\{\{\s*inputs\.target_ref \|\| 'auto'\s*\}\}\s*$/m, "rhwp target_ref passes through env");
-  assert.match(rhwp, /^\s+ALLOW_SAME_COMMIT:\s*\$\{\{\s*inputs\.allow_same_commit\s*\}\}\s*$/m, "rhwp allow_same_commit passes through env");
-  assert.match(rhwp, /if \[ "\$\{ALLOW_SAME_COMMIT:-false\}" = "true" \]; then/, "rhwp boolean input is compared literally");
-  assert.match(rhwp, /--target "\$TARGET_REF"/, "rhwp target_ref is quoted from env");
-  assert.match(rhwp, /node scripts\/rhwp-bump-check\.mjs --verify-workflow-local/, "rhwp workflow verifies its own input contract");
-  const rhwpScript = readText(path.join(REPO, "scripts/rhwp-bump-check.mjs"));
-  assert.match(rhwpScript, /else if \(arg === "--target"\) opts\.target = validateTarget\(take\(i\+\+, arg\)\);/, "rhwp target_ref is validated by the CLI");
-  assert.match(rhwpScript, /if \(raw === "auto" \|\| raw === "main" \|\| TAG_RE\.test\(raw\) \|\| SHA_RE\.test\(raw\)\) return raw;/, "rhwp target_ref accepts only auto, main, version tags and 40-hex SHAs");
 });
 
 test("release tag triggers, release events and docs deployment align with version validation (PD-809)", () => {

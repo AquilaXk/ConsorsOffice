@@ -198,9 +198,9 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   const slideTableLabels = [...slide.document.querySelectorAll("#slide-table-dialog .dialog-label")].map((el) => el.textContent.trim());
   assert.deepEqual(slideTableLabels.slice(0, 2), ["열 개수:", "행 개수:"]);
 
-  const koOverrides = JSON.parse(fs.readFileSync(path.join(REPO, "config/rhwp-studio-ko-overrides.json"), "utf8"));
-  assert.equal(Object.values(koOverrides).includes("옅은 테두리"), true, "rhwp ko overrides patches 옅은 테두리");
-  assert.equal(Object.values(koOverrides).includes("열은 테두리"), false, "no 열은 테두리 typo");
+  const koLocale = fs.readFileSync(path.join(REPO, "apps/hwp-studio/src/upstream/i18n/locales/ko.ts"), "utf8");
+  assert.equal(koLocale.includes("옅은 테두리"), true, "hwp-studio ko locale uses 옅은 테두리");
+  assert.equal(koLocale.includes("열은 테두리"), false, "no 열은 테두리 typo");
 
   const shellCss = readUi("shell.css");
   const toolbarCss = readUi("toolbar.css");

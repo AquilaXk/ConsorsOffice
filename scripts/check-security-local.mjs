@@ -21,7 +21,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");

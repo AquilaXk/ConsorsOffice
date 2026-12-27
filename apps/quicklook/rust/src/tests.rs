@@ -34,12 +34,6 @@ fn hwp_with_prv_image(hwp: &[u8], prv_image: Vec<u8>) -> Vec<u8> {
 }
 
 fn sample(name: &str) -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../third_party/rhwp/rhwp-studio/public/samples")
-        .join(name);
-    if let Ok(bytes) = std::fs::read(&path) {
-        return bytes;
-    }
     match name {
         "field-01.hwp" => {
             let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(

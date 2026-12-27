@@ -10,7 +10,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { cargoVersion } from "./verify-rhwp-upstream.mjs";
+
+function cargoVersion(tomlText) {
+  const match = /^version\s*=\s*"([^"]+)"/m.exec(tomlText ?? "");
+  return match ? match[1] : "unknown";
+}
 
 export const SVG2PDF_DIR = "vendor/svg2pdf";
 /** Records the files of `vendor/svg2pdf` that carry an consorsoffice patch on top of rhwp's copy. */

@@ -8,7 +8,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // (rhwp-studio `engine/history.ts`): what a step is, how many are kept, and which one leaves first.
 
 const UI = (name) => fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
-const REF_CORE = fileURLToPath(new URL("../third_party/rhwp/src/document_core/commands/document.rs", import.meta.url));
+const REF_BRIDGE = fileURLToPath(new URL("../apps/hwp-studio/src/core/wasm-bridge.ts", import.meta.url));
 const MAX_STEPS = 5;
 const MAX_WEIGHT = 100;
 
@@ -188,13 +188,13 @@ test("the running weight equals the weight of the steps on both stacks after any
   assert.equal(h.sizes().bytes, h.sizes().redo + h.sizes().undo);
 });
 
-test("the workspace stacks keep as many steps as the reference core keeps snapshots", { skip: !fs.existsSync(REF_CORE) && "third_party/rhwp is not checked out" }, () => {
+test("the workspace stacks keep as many steps as the HWP editor bridge keeps snapshots", () => {
   const env = {};
   loadUiModule(UI("command-history.js"), env);
   loadUiModule(UI("sheet-refs.js"), env);
   loadUiModule(UI("sheet-delta.js"), env);
   loadUiModule(UI("workspace-history.js"), env);
-  const declared = /pub const MAX_SNAPSHOTS: usize = (\d+);/.exec(fs.readFileSync(REF_CORE, "utf8"));
-  assert.ok(declared, "MAX_SNAPSHOTS is declared in the pinned core");
+  const declared = /const SNAPSHOT_CAPACITY = (\d+);/.exec(fs.readFileSync(REF_BRIDGE, "utf8"));
+  assert.ok(declared, "SNAPSHOT_CAPACITY is declared in wasm-bridge.ts");
   assert.equal(env.__CONSORSOFFICE_HISTORY_LIMITS__.MAX_HISTORY_STEPS, Number(declared[1]));
 });

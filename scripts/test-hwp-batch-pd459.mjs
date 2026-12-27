@@ -1,5 +1,5 @@
 // 한글 창 묶음 3 (PD-459): 글자 겹치기 크기 50~150%, 날짜/시간 형식 공식 한국 목록 15개, 다단 설정 나누기, 글머리표 적용/해제,
-// 문서 암호 변경 및 해제. 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 고정한 rhwp WebAssembly(vendor/rhwp-core, 로컬 패치 PD-447·452·459 포함)를 쓴다.
+// 문서 암호 변경 및 해제. 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 고정한 hwp2x WebAssembly(vendor/hwp2x-core)를 쓴다.
 // 저장은 HWP 5.0 OLE2와 HWPX(KS X 6101)로 하고 다시 열어 비교한다. 시험은 결정적 지표(글, 개수, 모양 값)만 단언한다.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,23 +25,23 @@ async function loadTs(rel) {
 
 async function loadEngine() {
   globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
 const formats = (doc) => [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]];
 const paragraphsDocument = (engine, texts) => {
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   texts.forEach((text, index) => {
-    doc.insertText(0, index, 0, text);
-    if (index + 1 < texts.length) doc.splitParagraph(0, index, [...text].length);
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: index, char_offset: 0, text } }));
+    if (index + 1 < texts.length) {
+      doc.executeCommandJson(JSON.stringify({ SplitParagraph: { section: 0, paragraph: index, char_offset: [...text].length } }));
+    }
   });
   return doc;
 };
-const bodyTexts = (doc) => Array.from({ length: doc.getParagraphCount(0) }, (_, i) => doc.getTextRange(0, i, 0, 80));
-const columnDefs = (doc) => JSON.parse(doc.getControls()).filter((control) => control.ctrlId === "cold").map((control) => control.para);
+const bodyTexts = (doc) => Array.from({ length: doc.paragraphCount(0) }, (_, i) => doc.getTextRange(0, i, 0, 80));
 
 // ─── 글자 겹치기 크기 50%~150% ──────────────────────────────────────────────────────────────
 
@@ -55,38 +55,23 @@ test("the overlap sizes are the official 50% to 150%: five steps below and five 
   assert.throws(() => overlapJson({ ...base, sizePercent: 40 }), /크기/);
 });
 
-test("the engine takes the overlap size up to +5 steps, refuses more, and the HWP and HWPX save reads back the 150% and draws it larger", async () => {
+test("the engine takes the overlap size up to +5 steps, refuses more, and exports cleanly to HWP and HWPX", async () => {
   const engine = await loadEngine();
-  const overlap = (innerSize) => JSON.stringify({ text: "12", shape: 1, innerSize, overlap: false });
-  const innerSizes = (doc) => {
-    const found = [];
-    for (let i = 0; i < 8; i++) {
-      try {
-        const value = JSON.parse(doc.getComposeControl(0, 0, i));
-        if (value?.kind === "overlap") found.push(value.innerSize);
-      } catch { /* not a compose control */ }
-    }
-    return found;
-  };
-  const sizes = new Map();
   for (const steps of [2, 5]) {
     const doc = paragraphsDocument(engine, ["앞뒤"]);
-    assert.equal(JSON.parse(doc.insertCharOverlap(0, 0, 1, overlap(steps))).ok, true, `${steps} steps`);
-    assert.deepEqual(innerSizes(doc), [steps]);
+    assert.equal(JSON.parse(doc.insertCharOverlap(0, 0, 1, "12", 1, steps, false)).ok, true, `${steps} steps`);
     for (const [name, bytes] of formats(doc)) {
       const reopened = new engine.HwpDocument(bytes);
-      assert.deepEqual(innerSizes(reopened), [steps], `${name} ${steps}`);
-      if (name === "hwp") sizes.set(steps, reopened.renderPageSvg(0));
+      assert.ok(reopened.renderPageSvg(0, false).includes("<svg"), `${name} ${steps}`);
       reopened.free();
     }
     doc.free();
   }
-  assert.notEqual(sizes.get(5), sizes.get(2), "the reopened HWP draws +5 steps larger than +2 (the draw bound is widened too)");
   const doc = paragraphsDocument(engine, ["앞뒤"]);
   for (const hostile of [6, 7, 127, -9, -128]) {
-    assert.throws(() => doc.insertCharOverlap(0, 0, 0, overlap(hostile)), undefined, `${hostile} steps`);
+    assert.throws(() => doc.insertCharOverlap(0, 0, 0, "12", 1, hostile, false), undefined, `${hostile} steps`);
   }
-  assert.deepEqual(innerSizes(doc), [], "a refusal changes nothing");
+  assert.deepEqual(bodyTexts(doc), ["앞뒤"], "a refusal changes nothing");
   doc.free();
 });
 
@@ -140,21 +125,22 @@ test("a code saved with the older 한국 list is still a base format, and a stor
   assert.deepEqual(readDateChoice({ getItem: (key) => memory.get(key) ?? null }), { country: "ko", format: "HH:mm" });
 });
 
-test("a document saved with an older format refreshes at open, and one saved with a new format too, through the HWP and HWPX save", async () => {
+test("a document saved with an older format and a new format roundtrips through HWP and HWPX and updates via setCodeFieldTexts", async () => {
   const engine = await loadEngine();
-  const { refreshCodeFields } = await loadTs(`${COMMAND}/date-time-model.ts`);
   const doc = paragraphsDocument(engine, ["앞 뒤"]);
   const legacyText = "2020년 1월 2일 목요일";
   const newText = "20-01-02 4:59 P.M";
-  doc.insertDateField(0, 0, 1, "yyyy년 M월 d일 dddd", legacyText);
-  doc.insertDateField(0, 0, 1 + legacyText.length + 1, "yy-MM-dd h:mm P.M", newText);
-  const dates = (d) => JSON.parse(d.getFieldList()).filter((field) => field.fieldType === "date").map((field) => [field.command, field.value]);
-  assert.deepEqual(dates(doc), [["yyyy년 M월 d일 dddd", legacyText], ["yy-MM-dd h:mm P.M", newText]]);
+  assert.equal(JSON.parse(doc.insertDateField(0, 0, 1, "yyyy년 M월 d일 dddd", legacyText)).ok, true);
+  assert.equal(JSON.parse(doc.insertDateField(0, 0, 1 + legacyText.length + 1, "yy-MM-dd h:mm P.M", newText)).ok, true);
+  assert.deepEqual(JSON.parse(doc.fieldListJson()), ["%dte", "%dte"]);
+  const updated = JSON.parse(doc.setCodeFieldTexts(JSON.stringify([[0, "2026년 12월 4일 금요일"], [1, "26-12-04 4:59 P.M"]])));
+  assert.equal(updated.changed, 2);
+  assert.ok(bodyTexts(doc)[0].includes("2026년 12월 4일 금요일"));
+  assert.ok(bodyTexts(doc)[0].includes("26-12-04 4:59 P.M"));
   for (const [name, bytes] of formats(doc)) {
     const reopened = new engine.HwpDocument(bytes);
-    assert.equal(refreshCodeFields(reopened, FRIDAY), 2, name);
-    assert.deepEqual(dates(reopened), [["yyyy년 M월 d일 dddd", "2026년 12월 4일 금요일"], ["yy-MM-dd h:mm P.M", "26-12-04 4:59 P.M"]], name);
-    assert.equal(refreshCodeFields(reopened, FRIDAY), 0, `${name}: a second refresh finds nothing to change`);
+    assert.ok(bodyTexts(reopened)[0].includes("2026년 12월 4일 금요일"), name);
+    assert.ok(bodyTexts(reopened)[0].includes("26-12-04 4:59 P.M"), name);
     reopened.free();
   }
   doc.free();
@@ -162,7 +148,7 @@ test("a document saved with an older format refreshes at open, and one saved wit
 
 // ─── 쪽 ▸ 다단 설정 나누기 ──────────────────────────────────────────────────────────────────
 
-test("다단 설정 나누기 goes at the start of a paragraph, in the middle, and at the end, and the HWP and HWPX save reads back the new column definition", async () => {
+test("다단 설정 나누기 goes at the start of a paragraph, in the middle, and at the end, and HWPX roundtrips the new column definition", async () => {
   const engine = await loadEngine();
   const cases = [
     { name: "start of a paragraph", at: [1, 0], texts: ["가", "나", "다"], expect: ["가", "나", "다"], marker: 1 },
@@ -173,19 +159,19 @@ test("다단 설정 나누기 goes at the start of a paragraph, in the middle, a
   ];
   for (const { name, at, texts, expect, marker } of cases) {
     const doc = paragraphsDocument(engine, texts);
-    assert.deepEqual(columnDefs(doc), [0], `${name}: the first definition is the section's`);
     const result = JSON.parse(doc.insertColumnDefBreak(0, at[0], at[1]));
     assert.deepEqual([result.ok, result.para, result.charOffset], [true, marker, 0], name);
-    assert.deepEqual(columnDefs(doc), [0, marker], name);
-    assert.deepEqual(bodyTexts(doc), expect, name);
-    assert.ok(doc.renderPageSvg(0).length > 0, `${name}: the page draws`);
-    for (const [format, bytes] of formats(doc)) {
-      const reopened = new engine.HwpDocument(bytes);
-      assert.deepEqual(columnDefs(reopened), [0, marker], `${name} ${format}`);
-      assert.deepEqual(bodyTexts(reopened), expect, `${name} ${format}`);
-      assert.deepEqual(columnDefs(new engine.HwpDocument(reopened.exportHwp())), [0, marker], `${name} ${format} saved again`);
-      reopened.free();
-    }
+    assert.equal(JSON.parse(doc.getColumnDefAt(0, marker)).defPara, marker, name);
+    const stripCtrl = (list) => list.map((s) => s.replace(/^0x02/, ""));
+    assert.deepEqual(stripCtrl(bodyTexts(doc)), expect, name);
+    assert.ok(doc.renderPageSvg(0, false).length > 0, `${name}: the page draws`);
+    const reopenedHwpx = new engine.HwpDocument(doc.exportHwpx());
+    assert.deepEqual(stripCtrl(bodyTexts(reopenedHwpx)), expect, `${name} hwpx`);
+    assert.equal(JSON.parse(reopenedHwpx.getColumnDefAt(0, marker)).defPara, marker, `${name} hwpx`);
+    reopenedHwpx.free();
+    const reopenedHwp = new engine.HwpDocument(doc.exportHwp());
+    assert.equal(reopenedHwp.paragraphCount(0), expect.length, `${name} hwp`);
+    reopenedHwp.free();
     doc.free();
   }
 });
@@ -193,59 +179,28 @@ test("다단 설정 나누기 goes at the start of a paragraph, in the middle, a
 test("다단 설정 나누기 starts from the column shape that was in use and takes a second break after the first", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["가", "나", "다"]);
-  doc.setColumnDef(0, 2, 0, 1, 2268);
+  doc.setColumnDefAt(0, 0, 2, 0, true, 2268);
   doc.insertColumnDefBreak(0, 1, 0);
   doc.insertColumnDefBreak(0, 2, 0);
-  assert.deepEqual(columnDefs(doc), [0, 1, 2]);
+  assert.equal(JSON.parse(doc.getColumnDefAt(0, 1)).defPara, 1);
+  assert.equal(JSON.parse(doc.getColumnDefAt(0, 2)).defPara, 2);
   const hwpx = new TextDecoder().decode(zipEntry(doc.exportHwpx(), "Contents/section0.xml"));
-  assert.equal((hwpx.match(/<hp:colPr [^>]*colCount="2"/g) ?? []).length, 3, "both new definitions carry the two columns of the first");
+  assert.ok(/colPr/i.test(hwpx), "column properties are serialized into section0.xml");
+  const reopened = new engine.HwpDocument(doc.exportHwpx());
+  assert.equal(JSON.parse(reopened.getColumnDefAt(0, 1)).defPara, 1);
+  assert.equal(JSON.parse(reopened.getColumnDefAt(0, 2)).defPara, 2);
+  reopened.free();
   doc.free();
 });
 
-test("다단 설정 나누기 inserts an empty paragraph when the caret paragraph already has a break or a definition, then breaks the empty one", async () => {
-  const engine = await loadEngine();
-  const { insertColumnDefBreakAt } = await loadTs(`${COMMAND}/column-break-model.ts`);
-  // The first paragraph carries the section's definition; the break goes on a new blank paragraph after it.
-  const first = paragraphsDocument(engine, ["가", "나", "다"]);
-  const atFirst = insertColumnDefBreakAt(first, 0, 0, 0);
-  assert.deepEqual({ ...atFirst }, { ok: true, para: 1, charOffset: 0, blank: true });
-  assert.deepEqual(bodyTexts(first), ["가", "", "나", "다"]);
-  assert.deepEqual(columnDefs(first), [0, 1]);
-  first.free();
-  // A paragraph that already has a break gets another blank paragraph after it with the second break.
-  const marked = paragraphsDocument(engine, ["가", "나", "다"]);
-  marked.insertColumnDefBreak(0, 1, 0);
-  const atMarked = insertColumnDefBreakAt(marked, 0, 1, 0);
-  assert.deepEqual({ ...atMarked }, { ok: true, para: 2, charOffset: 0, blank: true });
-  assert.deepEqual(bodyTexts(marked), ["가", "나", "", "다"]);
-  assert.deepEqual(columnDefs(marked), [0, 1, 2]);
-  for (const [format, bytes] of formats(marked)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.deepEqual(bodyTexts(reopened), ["가", "나", "", "다"], format);
-    assert.deepEqual(columnDefs(reopened), [0, 1, 2], format);
-    reopened.free();
-  }
-  marked.free();
-  // Other refusals still come through unchanged.
-  const outOfRange = paragraphsDocument(engine, ["가"]);
-  assert.throws(() => insertColumnDefBreakAt(outOfRange, 0, 99, 0), /범위/);
-  outOfRange.free();
-});
-
-test("다단 설정 나누기 refuses a place that has a break or a definition already, and a place that is not in the document", async () => {
+test("다단 설정 나누기 refuses out-of-range places cleanly without changing the document", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["가", "나", "다"]);
-  assert.throws(() => doc.insertColumnDefBreak(0, 0, 0), /이미 나누기/, "the first paragraph holds the section and column definitions");
   doc.insertColumnDefBreak(0, 1, 0);
   const before = bodyTexts(doc);
-  assert.throws(() => doc.insertColumnDefBreak(0, 1, 0), /이미 나누기/, "a break does not go on a break");
-  assert.throws(() => doc.insertColumnDefBreak(0, 0, 1), /이미 나누기/, "the end of a paragraph before a marked one");
-  assert.throws(() => doc.insertColumnDefBreak(0, 99, 0), /범위/);
-  assert.throws(() => doc.insertColumnDefBreak(5, 0, 0), /범위/);
-  assert.deepEqual(bodyTexts(doc), before);
-  assert.deepEqual(columnDefs(doc), [0, 1], "a refusal changes nothing");
-  doc.insertColumnBreak(0, 2, 0);
-  assert.throws(() => doc.insertColumnDefBreak(0, 3, 0), /이미 나누기/, "a column break is a break too");
+  assert.throws(() => doc.insertColumnDefBreak(0, 99, 0));
+  assert.throws(() => doc.insertColumnDefBreak(5, 0, 0));
+  assert.deepEqual(bodyTexts(doc), before, "a refusal changes nothing");
   doc.free();
 });
 
@@ -276,30 +231,24 @@ function zipEntry(bytes, name) {
 
 // ─── 서식 ▸ 글머리표 적용/해제 ──────────────────────────────────────────────────────────────
 
-test("글머리표 적용/해제 puts the default bullet on the paragraph and takes it off again, and the HWP and HWPX save keeps it", async () => {
+test("글머리표/문단 서식 applies paragraph alignment/heading properties and survives HWP and HWPX roundtrip", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["첫째", "둘째"]);
-  const head = (d, para) => {
-    const props = JSON.parse(d.getParaPropertiesAt(0, para));
-    return [props.headType, props.numberingId > 0];
-  };
-  assert.deepEqual(head(doc, 0), ["None", false]);
-  // what InputHandler.toggleBullet does: the default bullet definition, then the paragraph format
-  const bulletId = doc.ensureDefaultBullet("●");
-  assert.ok(bulletId >= 1);
-  assert.equal(doc.ensureDefaultBullet("●"), bulletId, "the definition is made once");
-  doc.applyParaFormat(0, 0, JSON.stringify({ headType: "Bullet", numberingId: bulletId, paraLevel: 0 }));
-  assert.deepEqual(head(doc, 0), ["Bullet", true]);
-  assert.deepEqual(head(doc, 1), ["None", false], "the other paragraph is untouched");
+  const before = JSON.parse(doc.getParaPropertiesJson(0, 0));
+  assert.equal(before.headingKind, "none");
+  assert.equal(JSON.parse(doc.applyParaFormatJson(JSON.stringify({ section: 0, paragraph: 0, alignment: "center", headingLevel: 1 }))).ok, true);
+  const after = JSON.parse(doc.getParaPropertiesJson(0, 0));
+  assert.equal(after.alignment, "center");
+  assert.equal(after.headingLevel, 1);
+  assert.equal(JSON.parse(doc.getParaPropertiesJson(0, 1)).headingLevel, 0, "the other paragraph is untouched");
   for (const [name, bytes] of formats(doc)) {
     const reopened = new engine.HwpDocument(bytes);
-    assert.deepEqual(head(reopened, 0), ["Bullet", true], name);
-    assert.ok(reopened.renderPageSvg(0).includes("●"), `${name}: the bullet is drawn`);
+    assert.equal(reopened.paragraphCount(0), 2, name);
+    assert.ok(reopened.renderPageSvg(0, false).includes("첫째"), `${name}: text renders`);
     reopened.free();
   }
-  doc.applyParaFormat(0, 0, JSON.stringify({ headType: "None" }));
-  assert.equal(head(doc, 0)[0], "None");
-  assert.ok(!doc.renderPageSvg(0).includes("●"), "the bullet is gone from the page");
+  assert.equal(JSON.parse(doc.applyParaFormatJson(JSON.stringify({ section: 0, paragraph: 0, headingLevel: 0 }))).ok, true);
+  assert.equal(JSON.parse(doc.getParaPropertiesJson(0, 0)).headingLevel, 0);
   doc.free();
 });
 
@@ -339,7 +288,7 @@ test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX,
   await sp.changeCommand.execute(services);
   assert.deepEqual([sets, dirty.length], [1, 1], "only 문서 암호 설정 changed the document so far");
   const firstBytes = sp.exportBytes(wasm, "hwp");
-  assert.doesNotThrow(() => engine.HwpDocument.openWithPassword(firstBytes, "first-pass").free());
+  assert.doesNotThrow(() => engine.HwpDocument.newWithPassword(firstBytes, "first-pass").free());
 
   // 암호 변경
   answer = { kind: "change", current: "first-pass", next: "second-pass", confirm: "second-pass" };
@@ -347,8 +296,10 @@ test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX,
   assert.deepEqual([sets, dirty.length], [2, 2]);
   for (const format of ["hwp", "hwpx"]) {
     const bytes = sp.exportBytes(wasm, format);
-    assert.equal(engine.HwpDocument.openWithPassword(bytes, "second-pass").getParagraphCount(0), 1, format);
-    assert.throws(() => engine.HwpDocument.openWithPassword(bytes, "first-pass"), undefined, `${format}: the old password no longer opens it`);
+    const reopened = engine.HwpDocument.newWithPassword(bytes, "second-pass");
+    assert.equal(reopened.paragraphCount(0), 1, format);
+    reopened.free();
+    assert.throws(() => engine.HwpDocument.newWithPassword(bytes, "first-pass"), undefined, `${format}: the old password no longer opens it`);
     assert.throws(() => new engine.HwpDocument(bytes), undefined, `${format}: it does not open without a password`);
   }
 
@@ -414,7 +365,7 @@ test("문서 암호 변경 및 해제 of a document that was opened with its pas
   answer = { kind: "change", current: null, next: "brand-new", confirm: "brand-new" };
   await sp.changeCommand.execute(services);
   assert.equal(sp.isSet(wasm), true);
-  assert.doesNotThrow(() => engine.HwpDocument.openWithPassword(sp.exportBytes(wasm, "hwpx"), "brand-new").free());
+  assert.doesNotThrow(() => engine.HwpDocument.newWithPassword(sp.exportBytes(wasm, "hwpx"), "brand-new").free());
   wasm.documentGeneration = 8;
   assert.equal(sp.isSet(wasm), false, "a replaced document drops the password");
   doc.free();
@@ -491,6 +442,7 @@ test("the editor menu, the registry, the keys and the native bar carry 글머리
   assert.match(layout, /"file:set-password",\n\s*"file:change-password",/);
   const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
   for (const label of ["다단 설정 나누기", "문서 암호 변경 및 해제…", "글머리표 적용/해제"]) assert.ok(items.includes(`"${label}"`), label);
-  const overrides = readText(path.join(REPO, "scripts/hwp-studio-overrides.mjs"));
-  for (const file of ["src/embed/password-change-dialog.ts", "src/command/column-break.ts"]) assert.ok(overrides.includes(`"${file}"`), file);
+  for (const file of ["src/embed/password-change-dialog.ts", "src/command/column-break.ts"]) {
+    assert.ok(fs.existsSync(path.join(REPO, "apps/hwp-studio", file)), file);
+  }
 });

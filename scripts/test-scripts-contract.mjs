@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPTS = "scripts";
@@ -135,7 +135,12 @@ test("script paths named in docs and package manifests exist, and script globs m
   const tracked = trackedFiles();
   const trackedSet = new Set(tracked);
   const sources = tracked.filter(
-    (rel) => /(?:^|\/)package\.json$/.test(rel) || (rel.endsWith(".md") && rel !== "docs/policy-decisions.md" && rel !== "THIRD_PARTY_NOTICES.md"),
+    (rel) =>
+      /(?:^|\/)package\.json$/.test(rel) ||
+      (rel.endsWith(".md") &&
+        rel !== "docs/policy-decisions.md" &&
+        rel !== "THIRD_PARTY_NOTICES.md" &&
+        !rel.startsWith("vendor/")),
   );
   const problems = [];
   for (const rel of sources) {

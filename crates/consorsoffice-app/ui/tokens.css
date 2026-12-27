@@ -614,7 +614,7 @@
   --control-height-lg: 32px;
   --control-font-size: 12px;
   --control-padding-x: 9px;
-  /* PD-952 / PD-963 / PD-964: box-control text-start inset by control size token (from the box outer left edge). */
+  /* PD-952 / PD-1094 / PD-964: box-control text-start inset by control size token (from the box outer left edge). */
   --control-inset-sm: 10px;
   --control-inset-md: 12px;
   --control-inset-lg: 16px;
@@ -1324,7 +1324,7 @@
   --modal-goto-button-gap: 10px;
   --modal-goto-footer-padding-x: 10px;
 
-  /* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005):
+  /* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-1094, PD-1005):
      WordArt 갤러리(5×3, 15종)·페이지 색·문서 개요(탐색) 치수 토큰.
      내용 종류별 박스 너비 토큰: sm 88px, md 136px, lg 200px, 긴 텍스트 전체 100%. */
   --modal-doc-box-width-sm: 88px;

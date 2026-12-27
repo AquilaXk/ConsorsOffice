@@ -61,12 +61,10 @@ const EXPECTED_CACHE_KEYS = [
   "fuzz-nightly-${{ matrix.target }}",
   "macos-rust-fallback-${{ steps.rust.outputs.version }}-${{ steps.cargo-key.outputs.key }}",
   "npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/hwp-studio/package-lock.json', 'scripts/tauri-cli/package-lock.json') }}",
-  "rhwp-bump-${{ steps.rust.outputs.version }}",
   "rust-${{ steps.rust.outputs.version }}",
   "rust-${{ steps.rust.outputs.version }}-${{ inputs.cache-key }}",
   "rust-${{ steps.rust.outputs.version }}-quicklook",
   "tauri-tools-${{ runner.os }}-${{ runner.arch }}-cli-${{ inputs.tauri-cli-version }}",
-  "wasm-pack-${{ steps.probe.outputs.wasm_pack_version }}-${{ runner.os }}-${{ runner.arch }}",
   "webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}",
   "win-rust-fallback-${{ steps.rust.outputs.version }}-${{ steps.cargo-key.outputs.key }}",
 ];
@@ -90,10 +88,10 @@ test("the cache surface stays within the pinned key families and macOS keeps onl
     }
   }
   assert.deepEqual([...keys].sort(byCodeUnits), EXPECTED_CACHE_KEYS, "no new cache key family is added to the repository cache budget");
-  assert.equal(rustCacheCount, 13, "Rust cache declarations stay at the pinned count after folding the duplicate Linux job (PD-729)");
+  assert.equal(rustCacheCount, 12, "Rust cache declarations stay at the pinned count after removing rhwp-upstream-check");
   assert.equal(combinedCacheCount, 2, "combined cache actions stay at the pinned count");
-  assert.equal(cacheSaveCount, 7, "explicit cache save steps stay at the pinned count");
-  assert.equal(cacheRestoreCount, 11, "explicit cache restore steps stay at the pinned count");
+  assert.equal(cacheSaveCount, 6, "explicit cache save steps stay at the pinned count");
+  assert.equal(cacheRestoreCount, 9, "explicit cache restore steps stay at the pinned count");
 
   const jobs = Object.fromEntries(splitJobs(read(".github/workflows/ci-full.yml")).map((job) => [job.name, job.block]));
   const verify = jobs.verify;

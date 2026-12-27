@@ -96,7 +96,7 @@ test("root and Quick Look manifests wire the vendored subsetter patch and defaul
   const rootPatch = patchEntries(read("Cargo.toml"));
   assert.equal(rootPatch.get("svg2pdf"), '{ path = "vendor/svg2pdf" }');
   assert.equal(rootPatch.get("subsetter"), '{ path = "vendor/subsetter" }');
-  assert.equal(rootPatch.get("rhwp"), '{ path = "third_party/rhwp" }');
+  assert.equal(rootPatch.get("rhwp"), undefined);
 
   const quicklookPatch = patchEntries(read("apps/quicklook/rust/Cargo.toml"));
   assert.equal(quicklookPatch.get("svg2pdf"), '{ path = "../../../vendor/svg2pdf" }');
@@ -116,28 +116,26 @@ test("root and Quick Look manifests wire the vendored subsetter patch and defaul
   }
 });
 
-test("remaining renderer and font-stack duplicates match the pinned engine boundary", () => {
-  assert.deepEqual(versionsOf(rootLock, "usvg"), ["0.45.1", "0.47.0"]);
-  assert.deepEqual(versionsOf(rootLock, "resvg"), ["0.45.1", "0.47.0"]);
-  assert.deepEqual(versionsOf(rootLock, "tiny-skia"), ["0.11.4", "0.12.0"]);
-  assert.deepEqual(versionsOf(rootLock, "read-fonts"), ["0.41.0", "0.46.0", "0.47.0"]);
-  assert.deepEqual(versionsOf(rootLock, "skrifa"), ["0.44.0", "0.49.0", "0.50.0"]);
-  assert.deepEqual(versionsOf(rootLock, "write-fonts"), ["0.56.0"]);
+test("remaining renderer and font-stack versions stay deduplicated after hwp2x migration", () => {
+  assert.deepEqual(versionsOf(rootLock, "usvg"), ["0.45.1"]);
+  assert.deepEqual(versionsOf(rootLock, "resvg"), ["0.45.1"]);
+  assert.deepEqual(versionsOf(rootLock, "tiny-skia"), ["0.11.4"]);
+  assert.deepEqual(versionsOf(rootLock, "read-fonts"), ["0.41.0", "0.46.0"]);
+  assert.deepEqual(versionsOf(rootLock, "skrifa"), ["0.44.0", "0.49.0"]);
+  assert.deepEqual(versionsOf(rootLock, "write-fonts"), []);
   assert.deepEqual(versionsOf(rootLock, "font-types"), ["0.12.7"]);
 
-  assert.deepEqual(versionsOf(quicklookLock, "usvg"), ["0.45.1", "0.47.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "resvg"), ["0.45.1", "0.47.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "read-fonts"), ["0.47.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "skrifa"), ["0.50.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "write-fonts"), ["0.56.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "font-types"), ["0.12.7"]);
+  assert.deepEqual(versionsOf(quicklookLock, "usvg"), ["0.45.1"]);
+  assert.deepEqual(versionsOf(quicklookLock, "resvg"), ["0.45.1"]);
+  assert.deepEqual(versionsOf(quicklookLock, "tiny-skia"), ["0.11.4"]);
+  assert.deepEqual(versionsOf(quicklookLock, "read-fonts"), []);
+  assert.deepEqual(versionsOf(quicklookLock, "skrifa"), []);
+  assert.deepEqual(versionsOf(quicklookLock, "write-fonts"), []);
+  assert.deepEqual(versionsOf(quicklookLock, "font-types"), []);
 
   for (const [lockRel, packages] of [[ROOT_LOCK, rootLock], [QUICKLOOK_LOCK, quicklookLock]]) {
-    assert.equal(hasDependency(packages, "rhwp", "usvg 0.45.1"), true, `${lockRel}: pinned engine still parses PDF pages with usvg 0.45.1`);
-    assert.equal(hasDependency(packages, "rhwp", "resvg 0.47.0"), true, `${lockRel}: pinned engine draws metafiles with resvg 0.47.0`);
-    assert.equal(hasDependency(packages, "rhwp-svg2pdf", "usvg 0.45.1"), true, `${lockRel}: pinned engine's vendored PDF writer stays on usvg 0.45.1`);
-    assert.equal(hasDependency(packages, "rhwp-svg2pdf", "resvg 0.45.1"), true, `${lockRel}: pinned engine's vendored PDF writer stays on resvg 0.45.1`);
-    assert.equal(hasDependency(packages, "rhwp-svg2pdf", "subsetter"), true, `${lockRel}: pinned engine's vendored PDF writer uses the patched subsetter`);
+    assert.deepEqual(versionsOf(packages, "rhwp"), [], `${lockRel}: rhwp removed`);
+    assert.deepEqual(versionsOf(packages, "hwp2x"), ["0.5.2"], `${lockRel}: hwp2x pinned`);
     assert.equal(hasDependency(packages, "svg2pdf", "subsetter"), true, `${lockRel}: workspace PDF writer uses the patched subsetter`);
   }
 });

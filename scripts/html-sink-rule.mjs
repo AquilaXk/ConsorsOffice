@@ -40,6 +40,9 @@ export const PARSE_ALLOWED = new Map([
   ["crates/consorsoffice-app/ui/hwp-print.js", "page SVG, whitelist sanitizer"],
   ["crates/consorsoffice-app/ui/sheet-clip-html.js", "clipboard table, inert document, text and attributes are read and nothing is imported"],
   ["apps/hwp-studio/src/command/print-pages.ts", "editor print SVG page"],
+  ["apps/hwp-studio/src/upstream/command/print-memo.ts", "editor print memo SVG page"],
+  ["apps/hwp-studio/src/upstream/engine/office-clipboard-images.ts", "pasted clipboard HTML in an inert document, only img structure is rearranged"],
+  ["apps/hwp-studio/src/upstream/ui/dom-utils.ts", "trusted static SVG XML icon parsing via image/svg+xml"],
   ["crates/consorsoffice-app/ui/doc-paste-model.js", "pasted HTML in an inert document, only text and validated values are copied out"],
 ]);
 

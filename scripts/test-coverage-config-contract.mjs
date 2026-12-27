@@ -203,10 +203,6 @@ test("coverage exclusions are live, disjoint from instrumentation, and cover eve
     coverageExclusions.includes("scripts/linux-gui-smoke/**"),
     "scheduled GUI smoke harness stays out of the coverage denominator",
   );
-  assert.ok(
-    coverageExclusions.includes("apps/hwp-studio/vite.candidate.config.ts"),
-    "candidate Vite build config stays out of the coverage denominator",
-  );
   assert.deepEqual(
     validateCoverageContract({
       trackedFiles: listTrackedFiles(),

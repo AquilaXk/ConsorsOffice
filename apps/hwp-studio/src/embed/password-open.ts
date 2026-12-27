@@ -23,11 +23,15 @@ export function isDocumentOpenCancelled(error: unknown): error is DocumentOpenCa
 }
 
 function isPasswordRequiredError(error: unknown): boolean {
-  return String(error).includes(PASSWORD_REQUIRED_MESSAGE);
+  const text = String(error);
+  return text.includes(PASSWORD_REQUIRED_MESSAGE)
+    || /PasswordRequired|requires a password|Password-encrypted/i.test(text);
 }
 
 function isPasswordRejectedError(error: unknown): boolean {
-  return String(error).includes(PASSWORD_REJECTED_MESSAGE);
+  const text = String(error);
+  return text.includes(PASSWORD_REJECTED_MESSAGE)
+    || /WrongPassword|password verification failed|corrupt deflate stream/i.test(text);
 }
 
 function passwordOpenFailure(error: unknown): Error {

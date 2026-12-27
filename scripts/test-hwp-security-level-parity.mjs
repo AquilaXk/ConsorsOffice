@@ -16,47 +16,37 @@ const read = (rel) => readText(path.join(REPO, rel));
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
-test("rhwp exposes fixed password exports and openWithPassword but no security-level API", async () => {
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+test("hwp2x exposes fixed password exports and newWithPassword but no security-level API", async () => {
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...new Set([...dts.matchAll(/^    (?:static )?([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
   assert.deepEqual(
     methods.filter((name) => /password|encrypt/i.test(name)).sort((a, b) => a.localeCompare(b)),
     [
       "exportHwpWithPassword",
-      "exportHwpWithPasswordAndReport",
       "exportHwpxWithPassword",
-      "exportHwpxWithPasswordAndReport",
-      "openWithPassword",
+      "isPasswordProtected",
+      "newWithPassword",
     ].sort((a, b) => a.localeCompare(b)),
   );
   assert.deepEqual(methods.filter((name) => /security|encryptversion|encryptionlevel/i.test(name)), []);
-  assert.match(dts, /문서를 HWP5 EncryptVersion 4 비밀번호 문서로 내보낸다\./);
-  assert.match(dts, /문서를 ODF AES-256-CBC\/PBKDF2 비밀번호 보호 HWPX로 내보낸다\./);
-  assert.match(dts, /HWP5 EncryptVersion 4, 압축 HWP3와 ODF AES-256-CBC HWPX를 지원한다\./);
   assert.match(dts, /exportHwpWithPassword\(password: string\): Uint8Array;/);
   assert.match(dts, /exportHwpxWithPassword\(password: string\): Uint8Array;/);
-  assert.match(dts, /static openWithPassword\(data: Uint8Array, password: string\): HwpDocument;/);
+  assert.match(dts, /static newWithPassword\(bytes: Uint8Array \| number\[\], password: string\): HwpDocument;/);
 
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
-    for (const name of [
-      "exportHwpWithPassword",
-      "exportHwpWithPasswordAndReport",
-      "exportHwpxWithPassword",
-      "exportHwpxWithPasswordAndReport",
-    ]) {
+    for (const name of ["exportHwpWithPassword", "exportHwpxWithPassword"]) {
       assert.equal(typeof doc[name], "function", `${name} exists in the pinned engine`);
       assert.equal(doc[name].length, 1, `${name} takes only the password`);
     }
-    assert.equal(typeof engine.HwpDocument.openWithPassword, "function");
-    assert.equal(engine.HwpDocument.openWithPassword.length, 2, "openWithPassword takes data and password only");
+    assert.equal(typeof engine.HwpDocument.newWithPassword, "function");
+    assert.equal(engine.HwpDocument.newWithPassword.length, 2, "newWithPassword takes bytes and password only");
     for (const name of [
       "getSecurityLevel",
       "setSecurityLevel",
@@ -136,7 +126,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "apps/hwp-studio/src/embed/rpc-router.ts",
     "apps/hwp-studio/src/main.ts",
     "crates/consorsoffice-app/ui/hwp-session.js",
-    "vendor/rhwp-core/rhwp.d.ts",
+    "vendor/hwp2x-core/hwp2x.d.ts",
     "exportHwpWithPassword",
     "exportHwpxWithPassword",
     "EncryptVersion 4",

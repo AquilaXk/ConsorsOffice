@@ -1,5 +1,5 @@
 import { WasmBridge } from '@/core/wasm-bridge';
-import { HwpDocument, init_panic_hook } from '@wasm/rhwp.js';
+import { HwpDocument } from '@wasm/hwp2x.js';
 import { installDocumentTitle } from '@/ui/document-title';
 import type { PageInfo } from '@/core/types';
 import { EventBus } from '@/core/event-bus';
@@ -446,9 +446,6 @@ async function initialize(): Promise<void> {
     await loadWebFonts([], undefined, extensionViewerSettings);  // CSS @font-face 등록 + CRITICAL 폰트만 로드
     msg.textContent = 'WASM 로딩 중…';
     await wasm.initialize();
-    // A Rust panic in the engine aborts the WASM instance; without the hook it reaches the page as a
-    // bare RuntimeError and the first panic location is lost from the console and CI logs.
-    init_panic_hook();
     // ConsorsOffice: Canvas2D only (CanvasKit is not bundled).
     const renderBackendRequest = { backend: 'canvas2d' as const, source: 'default' as const };
     const canvaskitModeRequest = { mode: 'default' as const, source: 'default' as const };
@@ -818,7 +815,7 @@ installEmbedRuntime({
       return savePassword.verifyBytes(
         wasm,
         data,
-        (bytes, password) => HwpDocument.openWithPassword(bytes, password),
+        (bytes, password) => HwpDocument.newWithPassword(bytes, password),
         (bytes) => new HwpDocument(bytes),
       );
     },
@@ -1001,7 +998,7 @@ installEmbedRuntime({
       await initPromise;
       const probe = new HwpDocument(data);
       try {
-        return { ok: true, pageCount: probe.pageCount(), format: probe.getSourceFormat() };
+        return { ok: true, pageCount: probe.pageCount(), format: probe.sourceFormat() };
       } finally {
         probe.free();
       }

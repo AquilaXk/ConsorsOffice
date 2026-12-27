@@ -12,6 +12,8 @@ const read = (rel) => readText(fileURLToPath(new URL(`../${rel}`, import.meta.ur
 const INDEX = "crates/consorsoffice-app/ui/index.html";
 const DOCS_LICENSE = "docs-site/src/content/docs/project/license.md";
 const DOCS_LICENSE_EN = "docs-site/src/content/docs/en/project/license.md";
+const HWP_KO_LOCALE = "apps/hwp-studio/src/upstream/i18n/locales/ko.ts";
+const HWP_EN_LOCALE = "apps/hwp-studio/src/upstream/i18n/locales/en.ts";
 const NOTICES = "THIRD_PARTY_NOTICES.md";
 const [{ textB64, files }, { textB64: enTextB64, files: enFiles }] = NOTICE_EXCEPTIONS;
 const NOTICE = Buffer.from(textB64, "base64").toString("utf8");
@@ -74,8 +76,8 @@ test("the About dialog points to THIRD_PARTY_NOTICES.md as a label and carries n
 });
 
 test("the exception is the exact sentence in the About page, manual license pages, and THIRD_PARTY_NOTICES.md only", () => {
-  assert.deepEqual(files, [INDEX, DOCS_LICENSE, NOTICES]);
-  assert.deepEqual(enFiles, [DOCS_LICENSE_EN]);
+  assert.deepEqual(files, [INDEX, DOCS_LICENSE, NOTICES, HWP_KO_LOCALE]);
+  assert.deepEqual(enFiles, [DOCS_LICENSE_EN, HWP_EN_LOCALE]);
   assert.deepEqual(allowedNotices(INDEX), [NOTICE]);
   assert.deepEqual(allowedNotices(DOCS_LICENSE), [NOTICE]);
   assert.deepEqual(allowedNotices(DOCS_LICENSE_EN), [NOTICE_EN]);

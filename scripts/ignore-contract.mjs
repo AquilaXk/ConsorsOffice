@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isSemgrepIgnored, parseSemgrepIgnore } from "./check-security-local.mjs";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 // Local-only filenames and directories that must never be tracked by Git (Base64 encoded).
 // Kept encoded so this shared guard module does not repeat the local-only names it rejects.

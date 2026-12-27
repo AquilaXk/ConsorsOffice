@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 // Contract for the lint and format configuration: no JavaScript/TypeScript/CSS formatter or linter

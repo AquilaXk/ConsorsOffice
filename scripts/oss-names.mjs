@@ -119,6 +119,7 @@ export const STANDARD_IDENTIFIERS_B64 = [
   "aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS9vZmZpY2Uvd29yZC8yMDEwL3dvcmRtbA==",
   "dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTpvZmZpY2U6ZXhjZWw=",
   "dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTpvZmZpY2U6b2ZmaWNl",
+  "dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTpvZmZpY2U6d29yZA==",
   "ZXhjZWwuc2hlZXQ=",
   "ZXhjZWx3b3JrYm9vaw==",
   "bXNvLWV4Y2Vs",

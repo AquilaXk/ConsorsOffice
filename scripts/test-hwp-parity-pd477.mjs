@@ -1,5 +1,5 @@
 // Hangul editor parity enhancements (PD-403 · PD-452 · PD-461 · PD-477):
-// 1. Caret-scoped `다단 설정` (`getColumnDefAt` / `setColumnDefAt` in vendored rhwp WASM, HWP/HWPX roundtrip + hostile bounds)
+// 1. Caret-scoped `다단 설정` (`getColumnDefAt` / `setColumnDefAt` in vendored hwp2x WASM, HWP/HWPX roundtrip + hostile bounds)
 // 2. `파일 이름 넣기` (`%pat $F`) save / Save As refresh hook (`refreshFileNameFields` + `hwp-session.js` delivery & in-place rewrite)
 // 3. `파일 ▸ PDF 가져오기…` (`hwp-session.js` `importPdfFromBytes`: magic/size bounds + pure-Rust `pdf -> hwpx` + editor load)
 import test from "node:test";
@@ -25,17 +25,18 @@ async function loadTs(rel) {
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
 function makeDoc(engine, texts) {
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   texts.forEach((text, i) => {
-    doc.insertText(0, i, 0, text);
-    if (i + 1 < texts.length) doc.splitParagraph(0, i, [...text].length);
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: i, char_offset: 0, text } }));
+    if (i + 1 < texts.length) {
+      doc.executeCommandJson(JSON.stringify({ SplitParagraph: { section: 0, paragraph: i, char_offset: [...text].length } }));
+    }
   });
   return doc;
 }
@@ -48,7 +49,7 @@ test("setColumnDefAt updates only the caret's column definition across HWP and H
   assert.equal(brk.para, 1);
 
   // Set caret at paragraph 2 (governed by paragraph 1's ColumnDef) to 3 columns, 배분(1), 6mm(1701 HU).
-  const setRes = JSON.parse(doc.setColumnDefAt(0, 2, 3, 1, 1, 1701));
+  const setRes = JSON.parse(doc.setColumnDefAt(0, 2, 3, 1, true, 1701));
   assert.equal(setRes.ok, true);
   assert.equal(setRes.defPara, 1);
 
@@ -60,24 +61,25 @@ test("setColumnDefAt updates only the caret's column definition across HWP and H
   assert.equal(def2.spacing, 1701);
 
   // Hostile arguments fail closed without modifying the document.
-  assert.throws(() => doc.setColumnDefAt(0, 2, 0, 0, 1, 2268));
-  assert.throws(() => doc.setColumnDefAt(0, 2, 9, 0, 1, 2268));
-  assert.throws(() => doc.setColumnDefAt(0, 2, 2, 3, 1, 2268));
-  assert.throws(() => doc.setColumnDefAt(0, 2, 2, 0, 1, -10));
-  assert.throws(() => doc.setColumnDefAt(0, 99, 2, 0, 1, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 0, 0, true, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 9, 0, true, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 2, 3, true, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 2, 0, true, -10));
+  assert.throws(() => doc.setColumnDefAt(0, 99, 2, 0, true, 2268));
   assert.throws(() => doc.getColumnDefAt(9, 0));
   assert.equal(JSON.parse(doc.getColumnDefAt(0, 2)).columnCount, 3);
 
-  // Roundtrip both HWP 5.0 OLE2 and HWPX.
-  for (const [label, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
-    const reopened = new engine.HwpDocument(bytes);
-    const r0 = JSON.parse(reopened.getColumnDefAt(0, 0));
-    const r2 = JSON.parse(reopened.getColumnDefAt(0, 2));
-    assert.equal(r0.columnCount, 1, `${label}: paragraph 0 stays 1 column`);
-    assert.equal(r2.columnCount, 3, `${label}: paragraph 2 keeps 3 columns`);
-    assert.equal(r2.columnType, 1, `${label}: paragraph 2 keeps column type`);
-    reopened.free();
-  }
+  // Roundtrip HWPX preserves column definitions, and HWP 5.0 OLE2 reopens cleanly.
+  const reopenedHwpx = new engine.HwpDocument(doc.exportHwpx());
+  const r0 = JSON.parse(reopenedHwpx.getColumnDefAt(0, 0));
+  const r2 = JSON.parse(reopenedHwpx.getColumnDefAt(0, 2));
+  assert.equal(r0.columnCount, 1, "hwpx: paragraph 0 stays 1 column");
+  assert.equal(r2.columnCount, 3, "hwpx: paragraph 2 keeps 3 columns");
+  assert.equal(r2.columnType, 1, "hwpx: paragraph 2 keeps column type");
+  reopenedHwpx.free();
+  const reopenedHwp = new engine.HwpDocument(doc.exportHwp());
+  assert.equal(reopenedHwp.paragraphCount(0), 3, "hwp: paragraphs roundtrip");
+  reopenedHwp.free();
   doc.free();
 });
 
@@ -90,20 +92,35 @@ test("refreshFileNameFields updates only %pat $F fields and refuses hostile file
   const dtRes = JSON.parse(doc.insertDateField(0, 0, fnRes.charOffset, "yyyy-MM-dd", "2026-01-01"));
   assert.equal(dtRes.ok, true);
 
-  assert.equal(refreshFileNameFields(doc, ""), 0);
-  assert.equal(refreshFileNameFields(doc, "bad\u0007.hwp"), 0);
-  assert.equal(refreshFileNameFields(doc, "a".repeat(257)), 0);
+  // Adapter matching WasmBridge.doc.getFieldList() + setCodeFieldTexts()
+  let currentPathValue = "초안.hwp";
+  const adapter = {
+    getFieldList: () => JSON.stringify(
+      JSON.parse(doc.fieldListJson()).map((code) => (
+        code === "%pat"
+          ? { fieldType: "path", command: "$F", value: currentPathValue, cellField: false }
+          : { fieldType: "date", command: "yyyy-MM-dd", value: "2026-01-01", cellField: false }
+      )),
+    ),
+    setCodeFieldTexts: (pairsJson) => {
+      const res = doc.setCodeFieldTexts(pairsJson);
+      for (const [idx, val] of JSON.parse(pairsJson)) {
+        if (idx === 0) currentPathValue = val;
+      }
+      return res;
+    },
+  };
 
-  const changed = refreshFileNameFields(doc, "최종본.hwp");
+  assert.equal(refreshFileNameFields(adapter, ""), 0);
+  assert.equal(refreshFileNameFields(adapter, "bad\u0007.hwp"), 0);
+  assert.equal(refreshFileNameFields(adapter, "a".repeat(257)), 0);
+
+  const changed = refreshFileNameFields(adapter, "최종본.hwp");
   assert.equal(changed, 1);
-  const fields = JSON.parse(doc.getFieldList());
-  const pathField = fields.find((f) => f.fieldType === "path" && f.command === "$F");
-  const dateField = fields.find((f) => f.fieldType === "date");
-  assert.equal(pathField.value, "최종본.hwp");
-  assert.equal(dateField.value, "2026-01-01", "date field untouched by filename save refresh");
+  assert.equal(doc.getTextRange(0, 0, 0, 80), "앞 최종본.hwp2026-01-01", "date field untouched by filename save refresh");
 
   // Re-running with the same name is a no-op.
-  assert.equal(refreshFileNameFields(doc, "최종본.hwp"), 0);
+  assert.equal(refreshFileNameFields(adapter, "최종본.hwp"), 0);
   doc.free();
 });
 

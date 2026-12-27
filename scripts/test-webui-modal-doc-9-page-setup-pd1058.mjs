@@ -17,7 +17,8 @@ const OFFICE_PARITY = READ("docs/office-parity.md");
 const DOC_PARITY = READ("docs/parity/doc.md");
 const DESIGN_SYSTEM = READ("docs/design-system.md");
 const WEIGHTS = JSON.parse(READ("scripts/node-test-weights.json"));
-const RHWP = (rel) => READ(`third_party/rhwp/${rel}`);
+const HWP2X_DTS = READ("vendor/hwp2x-core/hwp2x.d.ts");
+const WASM_BRIDGE = READ("apps/hwp-studio/src/core/wasm-bridge.ts");
 
 test("PD-1058 static contract: full Node run, deferred WebKit suite, cross-compile limits and rhwp residual are recorded", () => {
   const { sections } = parsePolicyDecisions(POLICY);
@@ -35,7 +36,7 @@ test("PD-1058 static contract: full Node run, deferred WebKit suite, cross-compi
     "cairo-sys-rs",
     "pango-sys",
     "blake3",
-    "third_party/rhwp",
+    "rhwp",
     "unimplemented §2.12",
     "PD-1056",
   ]) {
@@ -49,44 +50,10 @@ test("PD-1058 static contract: full Node run, deferred WebKit suite, cross-compi
   assert.ok(!KNOWN_VACANT_PD_NUMBERS.has(1058), "PD-1058 is a real section");
 });
 
-test("PD-1058 rhwp evidence: section vertical writing and general grid pitch stay unimplemented", () => {
-  const frame = RHWP("src/renderer/layout_frame.rs");
-  assert.ok(frame.includes("`SectionDef::char_grid` and the paragraph `snapToGrid` gate remain the"));
-  assert.ok(frame.includes("unimplemented §2.12 builder/fill pitches"));
-
-  const layout = RHWP("src/renderer/layout.rs");
-  assert.match(layout, /pub struct CellPathEntry \{[\s\S]*?pub text_direction: u8,/);
-  assert.ok(layout.includes("pub fn text_direction(&self) -> Option<u8>"));
-  assert.ok(layout.includes("self.innermost().map(|e| e.text_direction)"));
-
-  const cellGrid = RHWP("src/renderer/cell_grid.rs");
-  assert.ok(cellGrid.includes("원고지 칸 조판"));
-  assert.ok(cellGrid.includes("wonggojiFormat"));
-
-  const document = RHWP("src/model/document.rs");
-  for (const token of [
-    "pub line_grid: HwpUnit16",
-    "pub char_grid: HwpUnit16",
-    "pub text_direction: u8",
-    "pub fn cell_grid(&self)",
-    "self.wonggoji_format() && self.line_grid > 0 && self.char_grid > 0",
-  ]) {
-    assert.ok(document.includes(token), `document.rs has ${token}`);
-  }
-
-  const rendering = RHWP("src/document_core/queries/rendering.rs");
-  for (const token of [
-    "get_section_def_native",
-    "apply_section_def_json",
-    "lineGrid",
-    "charGrid",
-    "wonggojiFormat",
-  ]) {
-    assert.ok(rendering.includes(token), `rendering.rs has ${token}`);
-  }
-
-  const bidi = RHWP("src/renderer/text_direction.rs");
-  assert.ok(bidi.includes("bidi_class"));
-  assert.ok(bidi.includes("VisualTextPositions"));
-  assert.ok(!bidi.includes("vertical-rl"), "text_direction.rs resolves bidi runs, not vertical writing");
+test("PD-1058 HWP engine transition: hwp2x replaces legacy rhwp while section def and format_doc roundtrips remain wired", () => {
+  assert.ok(HWP2X_DTS.includes("setSectionDefJson(section_index: number, spec_json: string): string;"));
+  assert.ok(WASM_BRIDGE.includes("raw.setSectionDefJson(sectionIndex, JSON.stringify(def))"));
+  assert.ok(WASM_BRIDGE.includes("function defaultSectionDef(): SectionDef"));
+  const pageSetup = READ("crates/consorsoffice-formats/tests/format_doc/page_setup.rs");
+  assert.ok(pageSetup.includes("text_direction_and_doc_grid_round_trip_in_hwpx"));
 });

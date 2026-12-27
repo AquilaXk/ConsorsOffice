@@ -12,7 +12,7 @@
 | OS | macOS 27.0.1 |
 | Rust | 로컬 rustc 1.98.1(릴리스 CI 고정값은 1.93.1이라 같지 않음), `cargo test --release`(기본 release 프로파일, 디버그 정보 없음) |
 | rhwp | 고정 커밋 `1a76570`(0.8.7). 참조 앱이 쓰는 rhwp도 같은 커밋이라 엔진은 같다 |
-| 입력 | `third_party/rhwp/rhwp-studio/public/samples`의 HWP·HWPX, 합성 300쪽 보고서(`pdf_export.rs`의 `report_page_svg`), 엔진용 합성 문서·시트·슬라이드 |
+| 입력 | `fixtures/real-corpus/hwp/`·`fixtures/real-corpus/hwpx/`의 HWP·HWPX, 합성 300쪽 보고서(`pdf_export.rs`의 `report_page_svg`), 엔진용 합성 문서·시트·슬라이드 |
 
 **측정 중 다른 세션이 같은 기기를 썼다.** 1차 측정은 load average 12~35, 2차는 40~57이었다(12코어). 벽시계 시간은 부하에 따라 흔들리고, 특히 여러 스레드를 쓰는 우리 PDF 경로가 더 크게 흔들린다. 그래서 두 번 잰 값을 모두 적고, 2차부터 `time -l`의 CPU 시간(user+sys)을 함께 적었다. CPU 시간은 부하의 영향을 덜 받는다. 한 줄 요약의 비율은 "부하가 낮을 때 벽시계 비"와 "CPU 시간 비"의 범위로 읽어야 한다.
 
@@ -41,7 +41,7 @@
 | 셸 UI 번들·시작·상호작용(실제 WebKit) | `scripts/bench-shell-ui.mjs` |
 
 ```bash
-node scripts/checkout-rhwp.mjs                         # 샘플 문서
+node scripts/build-hwp-studio.mjs                      # HWP 편집기 번들
 node scripts/bench-run.mjs --runs 5 --suite hwp --json out.json
 node scripts/bench-run.mjs --runs 5 --suite synthetic
 node scripts/bench-run.mjs --runs 5 --suite engine
@@ -527,7 +527,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 | 묶음 | 원본 | brotli 후 | 비고 |
 |---|---|---|---|
 | 글꼴 `hwp-studio/fonts` (woff2 28개) | 20.43 MB | 20.22 MB | 이미 woff2라 거의 안 줄어든다. 실행 파일의 약 1/3 |
-| `rhwp_bg.wasm` | 11.82 MB | 3.13 MB | `vendor/rhwp-core`의 미리 빌드한 산출물(해시 고정) |
+| `hwp2x_bg.wasm` | 9.32 MB | 3.02 MB | `vendor/hwp2x-core`의 미리 빌드한 산출물(해시 고정) |
 | 편집기 JS·CSS | 2.22 MB | 0.34 MB | |
 | 편집기 그림(`icon_small_ko*.svg` 2개 0.92 MB), HTML, 매니페스트 | 1.03 MB | 0.20 MB | |
 | 우리 UI(JS·CSS·HTML) | 3.49 MB | 0.85 MB | |
@@ -535,7 +535,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 글꼴 상위: D2Coding Bold·Regular 3.46 MB, NotoSerifKR 2.0 MB, Pretendard 9가중치 6.90 MB(가중치마다 0.69~0.80 MB), NanumGothicCoding 1.57 MB, NanumMyeongjo 1.87 MB, NotoSansKR 1.71 MB. 편집기 번들의 글꼴 이름 28개는 모두 코드가 참조한다(미사용 글꼴 없음).
 
-중복: 같은 파일이 둘로 들어가는 자산은 없다. 소스 트리에서 `third_party/rhwp/assets/fonts`와 `ui/hwp-studio/fonts`가 바이트 같은 사본이지만 앞쪽은 빌드 입력이라 설치본에 안 들어간다. NotoSansKR Regular만 형식을 달리해 둘이 들어간다. woff2 0.56 MB(UI)와 TTF 2.52 MB(`pdf-fonts/`, PDF 글꼴 대체용 리소스).
+중복: 같은 파일이 둘로 들어가는 자산은 없다. NotoSansKR Regular만 형식을 달리해 둘이 들어간다. woff2 0.56 MB(UI)와 TTF 2.52 MB(`pdf-fonts/`, PDF 글꼴 대체용 리소스).
 
 ### 8.3 설치본 (v0.2.1)
 

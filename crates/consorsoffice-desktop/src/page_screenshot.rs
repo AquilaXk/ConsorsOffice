@@ -353,18 +353,8 @@ fn screenshot_font_dirs() -> Vec<PathBuf> {
                     push_if_dir(parent.join(sub));
                 }
             }
-            let mut cur = Some(exe_dir);
-            for _ in 0..5 {
-                if let Some(dir) = cur {
-                    push_if_dir(dir.join("third_party/rhwp/ttfs/opensource"));
-                    cur = dir.parent();
-                }
-            }
         }
     }
-    push_if_dir(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/rhwp/ttfs/opensource"),
-    );
     #[cfg(target_os = "linux")]
     push_if_dir(PathBuf::from("/mnt/c/Windows/Fonts"));
     dirs

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -13,7 +13,6 @@ const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ROOT_CONFIG_FILES = [
   ".gitattributes",
   ".gitignore",
-  ".gitmodules",
   ".editorconfig",
   ".nvmrc",
   ".semgrepignore",
@@ -110,11 +109,10 @@ test(".gitattributes pins LF for root configuration and source files while keepi
   assert.equal(futureShell?.eol, "lf", "shell scripts must be checked out with LF");
 
   const rawPaths = [
-    "vendor/rhwp-core/rhwp.js",
+    "vendor/hwp2x-core/hwp2x.js",
     "assets/fonts/PretendardVariable.woff2",
     "assets/fonts/FONTS.md",
     "crates/consorsoffice-app/ui/vendor/mathlive/mathlive.mjs",
-    "patches/rhwp/column-def-break.patch",
   ];
   const rawAttrs = checkAttr(rawPaths);
   for (const rel of rawPaths) {
@@ -125,7 +123,7 @@ test(".gitattributes pins LF for root configuration and source files while keepi
 test("only the declared vendored, font and patch paths opt out of line ending conversion", () => {
   const tracked = git(["ls-files"]).stdout.split("\n").filter(Boolean);
   const output = git(["check-attr", "--stdin", "text"], { input: `${tracked.join("\n")}\n` }).stdout;
-  const allowedPrefixes = ["vendor/rhwp-core/", "assets/fonts/", "crates/consorsoffice-app/ui/vendor/", "patches/"];
+  const allowedPrefixes = ["vendor/hwp2x-core/", "assets/fonts/", "crates/consorsoffice-app/ui/vendor/"];
   const unset = [];
   for (const line of output.split("\n")) {
     const match = /^(.+): text: unset$/.exec(line);

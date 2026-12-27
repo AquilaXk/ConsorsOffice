@@ -274,28 +274,22 @@ pub(crate) mod tests {
     use super::*;
     use std::path::Path;
 
-    /// The bundled face, when the rhwp checkout that holds it is present. The CI jobs that build the
-    /// desktop shell check it out (`tauri.conf.json` ships it as `pdf-fonts/`), so there a missing
-    /// file fails the test; elsewhere (`CI` unset) the tests that need it fall back to the bundled
-    /// woff2 face or skip.
+    /// Directory containing the decoded bundled Noto Sans KR TTF face materialized once from
+    /// `assets/fonts/NotoSansKR-Regular.woff2` for test suites that scan a font directory.
     pub(crate) fn bundled_font_dir() -> Option<PathBuf> {
-        let dir =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/rhwp/ttfs/opensource");
-        let found = dir.join("NotoSansKR-Regular.ttf").is_file();
-        assert!(
-            found || std::env::var_os("CI").is_none(),
-            "CI must have the bundled font {}: run scripts/checkout-rhwp.mjs",
-            dir.display()
-        );
-        found.then_some(dir)
+        static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+        DIR.get_or_init(|| {
+            let ttf = bundled_font_bytes()?;
+            let dir = std::env::temp_dir()
+                .join(format!("consorsoffice-bundled-font-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).ok()?;
+            std::fs::write(dir.join("NotoSansKR-Regular.ttf"), ttf).ok()?;
+            Some(dir)
+        })
+        .clone()
     }
 
     pub(crate) fn bundled_font_bytes() -> Option<Vec<u8>> {
-        if let Some(dir) = bundled_font_dir() {
-            if let Ok(ttf) = std::fs::read(dir.join("NotoSansKR-Regular.ttf")) {
-                return Some(ttf);
-            }
-        }
         let woff2_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/fonts/NotoSansKR-Regular.woff2");
         let woff2 = std::fs::read(&woff2_path).ok()?;

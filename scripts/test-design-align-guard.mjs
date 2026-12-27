@@ -280,7 +280,11 @@ const SELECT_EXCEPTIONS = [
   { id: "doc-ps-source-first", className: "doc-ps-source-list", reason: "visible native listbox (size=2) for the first-page printer paper source" },
   { id: "doc-ps-source-other", className: "doc-ps-source-list", reason: "visible native listbox (size=2) for the other-pages printer paper source" },
 ];
-const DYNAMIC_SELECT_EXCEPTIONS = ["apps/hwp-studio/src/command/column-settings.ts"];
+const DYNAMIC_SELECT_EXCEPTIONS = [
+  "apps/hwp-studio/src/command/column-settings.ts",
+  "apps/hwp-studio/src/upstream/ui/column-settings-dialog.ts",
+  "apps/hwp-studio/src/upstream/ui/style-edit-dialog.ts",
+];
 
 test("selects without the shared custom-select layer are only the registered exceptions", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");

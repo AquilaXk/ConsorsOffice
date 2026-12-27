@@ -659,7 +659,7 @@ test("repository package manifests, engines, scripts and lockfiles satisfy the c
     "apps/hwp-studio/package-lock.json",
     "scripts/tauri-cli/package.json",
     "scripts/tauri-cli/package-lock.json",
-    "vendor/rhwp-core/package.json",
+    "vendor/hwp2x-core/package.json",
     ".nvmrc",
   ]) {
     assert.ok(fs.existsSync(path.join(REPO, rel)), `${rel} exists`);

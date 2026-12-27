@@ -40,12 +40,7 @@ fn ms(started: Instant) -> f64 {
 }
 
 fn bundled_font_dirs() -> Vec<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/rhwp/ttfs/opensource");
-    if dir.is_dir() {
-        vec![dir]
-    } else {
-        Vec::new()
-    }
+    Vec::new()
 }
 
 /// Parses and lays out HWP/HWPX bytes via `hwp2x` for benchmark runs.

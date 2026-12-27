@@ -63,6 +63,6 @@ test("the 한글 window's file menu and memo use the official names, and about o
     assert.match(html, new RegExp(`data-cmd="${cmd}"`), `HWP format menu has ${cmd}`);
   }
   assert.match(html, /data-cmd="format:para-num-shape"[\s\S]*?<span class="md-shortcut">Ctrl\+K,N<\/span>/);
-  const overrides = JSON.parse(read("config/rhwp-studio-ko-overrides.json"));
-  assert.equal(overrides["command.insert.comment.label"], "새 메모");
+  const koLocale = read("apps/hwp-studio/src/upstream/i18n/locales/ko.ts");
+  assert.match(koLocale, /["']command\.insert\.comment\.label["']:\s*["']새 메모["']/);
 });

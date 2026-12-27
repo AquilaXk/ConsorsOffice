@@ -12,7 +12,7 @@ fn main() {
         assert!(
             bundle.join(required).is_file(),
             "the hwp-studio editor bundle is missing ({} not found). Build it before the desktop shell: \
-             `node scripts/checkout-rhwp.mjs` then `node scripts/build-hwp-studio.mjs`, then run the build again.",
+             run `node scripts/build-hwp-studio.mjs`, then run the build again.",
             bundle.join(required).display()
         );
     }

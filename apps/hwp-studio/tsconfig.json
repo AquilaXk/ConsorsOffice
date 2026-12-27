@@ -11,11 +11,16 @@
     "useDefineForClassFields": true,
     "skipLibCheck": true,
     "paths": {
-      "@wasm/rhwp.js": ["../../vendor/rhwp-core/rhwp.js"],
-      "@upstream/*": ["../../third_party/rhwp/rhwp-studio/src/*"],
-      "@/*": ["../../third_party/rhwp/rhwp-studio/src/*"]
+      "@wasm/hwp2x.js": ["../../vendor/hwp2x-core/hwp2x.js"],
+      "@upstream/*": ["src/upstream/*"],
+      "@/*": ["src/upstream/*"]
     }
   },
   "include": ["src/**/*.ts", "vite.config.ts"],
-  "exclude": ["static/storage-shim.js", "vite.candidate.config.ts"]
+  "exclude": [
+    "src/upstream/embed/sdk/password-save-contract.js",
+    "static/locale-init.js",
+    "static/storage-shim.js",
+    "static/theme-init.js"
+  ]
 }

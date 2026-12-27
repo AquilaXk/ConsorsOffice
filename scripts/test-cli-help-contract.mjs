@@ -32,11 +32,10 @@ const LIBRARY_MODULES = new Set([
   "docs-meta-contract.mjs",
   "docs-site-contract.mjs",
   "desktop-file-associations.mjs",
+  "git-utils.mjs",
   "github-meta-contract.mjs",
   "html-sink-rule.mjs",
-  "hwp-studio-ko-overrides.mjs",
   "i18n-locale-contract.mjs",
-  "hwp-studio-overrides.mjs",
   "ignore-contract.mjs",
   "intake-rules.mjs",
   "oss-names.mjs",
@@ -45,8 +44,6 @@ const LIBRARY_MODULES = new Set([
   "prohibited-terms.mjs",
   "quicklook-config.mjs",
   "release-serve-rule.mjs",
-  "rhwp-bump-report.mjs",
-  "rhwp-local-patches.mjs",
   "rhwp-svg2pdf.mjs",
   "sort-comparator-rule.mjs",
   "tsconfig-contract.mjs",
@@ -97,7 +94,6 @@ const CLI_CONTRACT = {
   "check-security-local.mjs": {
     options: ["-h", "--help", "--npm-audit-only", "--semgrep-only", "--changed", "--base", "--sarif"],
   },
-  "checkout-rhwp.mjs": { options: ["--dry-run", "--skip-vendor-check", "--source"] },
   "ci-full-alert.mjs": {},
   "ci-select-scope.mjs": { options: ["--json", "--files", "--github-output", "--event", "--base", "--head", "--shard"] },
   "drop-suppressed-sarif.mjs": {},
@@ -123,20 +119,10 @@ const CLI_CONTRACT = {
   "release-notes.mjs": {},
   "release-timing-report.mjs": {},
   "retry-on-download-failure.mjs": {},
-  "rhwp-bump-check.mjs": {
-    options: [
-      "--verify-workflow-local", "--report-only", "--stage-bundle", "--prepare-branch", "--worktree-dir", "--target",
-      "--source", "--probe-dir", "--keep-checkout", "--allow-same-commit", "--fail-on-conflict",
-      "--fail-on-candidate-failure", "--json-out", "--markdown-out", "--github-output", "--github-summary",
-      "--result-json", "--wasm-built", "--bundle-checked", "--webkit-log", "--webkit-exit", "--candidate-checkout",
-      "--candidate-wasm", "--stage-dir", "--candidate-version", "--skip-install",
-    ],
-  },
   "run-quicklook-tests.mjs": {},
   "shard-node-tests.mjs": {},
-  "update-rhwp.mjs": { options: ["--dry-run", "--accept-overrides", "--sync-svg2pdf"] },
-  "vendor-rhwp-core.mjs": { options: ["--wasm-pack", "--wasm-opt", "--rustflags", "--host"] },
   "verify-fonts.mjs": {},
+  "verify-hwp2x-core.mjs": {},
   "verify-licenses.mjs": { options: ["--no-cargo"] },
   "verify-linux-appimage-smoke.mjs": { options: ["--log-dir"] },
   "verify-linux-bundles.mjs": { options: ["--signed", "--version"] },
@@ -145,8 +131,6 @@ const CLI_CONTRACT = {
   "verify-macos-launch.mjs": { options: ["--log-dir"] },
   "verify-quicklook-bundle.mjs": { options: ["--archs", "--plug-ins", "--require-developer-id", "--team-id"] },
   "verify-quicklook-runtime.mjs": { options: ["--allow-runtime-unavailable", "--plug-ins-dir"] },
-  "verify-rhwp-core.mjs": {},
-  "verify-rhwp-upstream.mjs": {},
   "windows-gui-smoke.mjs": {
     options: ["--app", "--driver", "--webview2-version", "--fixture", "--capture-dir", "--require-lowered"],
   },
@@ -323,17 +307,4 @@ test("macOS verifier argument parsers reject missing or flag-like values with ex
   assert.match(quicklookErrors.join("\n"), /usage: verify-quicklook-bundle\.mjs/);
 
   assert.throws(() => parseRuntimeArgs(["--unknown"]), /unknown option/);
-});
-
-test("vendor-rhwp-core guidance names every required flag wherever it appears", () => {
-  const sources = ["scripts/update-rhwp.mjs", "scripts/rhwp-bump-report.mjs", "scripts/vendor-rhwp-core.mjs"].map((rel) =>
-    fs.readFileSync(path.join(REPO, rel), "utf8"),
-  );
-  const lines = sources.flatMap((source) => [...source.matchAll(/vendor-rhwp-core\.mjs <outDir>[^\n"`]*/g)].map((match) => match[0]));
-  assert.ok(lines.length >= 3, "expected guidance in update-rhwp, rhwp-bump-report and the vendor script header");
-  for (const line of lines) {
-    for (const flag of ["--wasm-pack", "--wasm-opt", "--rustflags"]) {
-      assert.ok(line.includes(flag), `${flag} missing from: ${line}`);
-    }
-  }
 });

@@ -6,7 +6,7 @@
 //
 //   node scripts/hwp-roundtrip-cdp.mjs --app <consorsoffice-app.exe> --chrome <chrome.exe> [--port 8861] [--out <dir>]
 //
-// Needs `node scripts/checkout-rhwp.mjs && node scripts/build-hwp-studio.mjs` and a built consorsoffice-app.
+// Needs `node scripts/build-hwp-studio.mjs` and a built consorsoffice-app.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -31,9 +31,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---- rhwp WASM in Node (fixtures + verification) -----------------------------------------
 
 async function loadWasm() {
-  globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  await mod.default({ module_or_path: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  await mod.default({ module_or_path: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 

@@ -284,11 +284,8 @@ fn a_native_hangul_source_is_drawn_from_its_own_bytes() {
     verify_exported_pdf(&hwpx, 1, true).expect("one page");
     assert_searchable(&hwpx, "분기 보고서 Quarterly 초안");
 
-    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../third_party/rhwp/saved/blank2010.hwp");
-    let blank_hwp = std::fs::read(sample).unwrap_or_else(|_| {
-        hwp_engine::serialize_document_to_hwp5(&hwp2x::Document::new_blank()).expect("blank hwp")
-    });
+    let blank_hwp =
+        hwp_engine::serialize_document_to_hwp5(&hwp2x::Document::new_blank()).expect("blank hwp");
     let hwp = converted_source_pdf(&blank_hwp, "빈.hwp", &fonts);
     verify_exported_pdf(&hwp, 1, true).expect("one page");
     assert_searchable(&hwp, "초안");

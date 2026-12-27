@@ -5156,7 +5156,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-mailmerge-dialog .doc-mm-body > .dialog-pdf-note { min-height: var(--dialog-status-height); }
 #doc-mailmerge-dialog .dialog-footer { padding-top: var(--space-2); }
 #doc-mailmerge-dialog #btn-doc-mailmerge-all { margin-right: auto; }
-/* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005, PD-1038): WordArt 갤러리·페이지 색·문서 개요(탐색).
+/* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-1094, PD-1005, PD-1038): WordArt 갤러리·페이지 색·문서 개요(탐색).
    박스 컨트롤(색 선택 상자·문서 검색 입력)은 크기 토큰별 단일 인셋 --control-inset-sm 10px과
    내용 종류별 너비 토큰(sm 88px·md 136px·lg 200px·full 100%)만 쓴다. 화면별 패딩 리터럴은 두지 않는다.
    이 배치에는 숫자 입력·단위·스테퍼·콤보가 0개이며, 공통 단위·스테퍼(946)·인셋(952)·너비(960) 합류 시 치환한다. */

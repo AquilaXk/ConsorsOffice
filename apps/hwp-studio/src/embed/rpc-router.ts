@@ -1,5 +1,5 @@
 // ConsorsOffice fork of rhwp-studio/src/embed/rpc-router.ts: plugin.* methods are removed and
-// createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart and getCaretRect are added. See config/rhwp-studio-overrides.json.
+// createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart and getCaretRect are added for ConsorsOffice embed integration.
 import { parsePrintBatchRange, type PrintBatchResult } from './print-batch.ts';
 import {
   parseApplyCopilotEditsParams,

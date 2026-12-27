@@ -31,7 +31,7 @@ const keyText = (text) => text.replaceAll("⌥+fn+", "Alt+").replaceAll("⌘", "
 /** Runs `table:create` and fills the reference-aligned numeric dialog (PD-613): 열 개수(C): and 행 개수(R): boxes, then 확인. */
 async function createTable(page, studio, cols, rows) {
   void editorCall(page, "automation.execute", { id: "table:create", allowDialog: true }).catch(() => {});
-  const dialog = studio.locator(".hwp-tc-dialog");
+  const dialog = studio.locator(".dialog-wrap.hwp-tc-dialog");
   await dialog.waitFor();
   await dialog.locator("#hwp-tc-cols").fill(String(cols));
   await dialog.locator("#hwp-tc-rows").fill(String(rows));
@@ -199,9 +199,8 @@ export const hwpMenuSteps = [
     await dialog.locator(".dialog-btn").last().click();
     await dialog.waitFor({ state: "detached" });
     // The engine's own text on the first page: - III - at the top (the start number 3 in roman capitals).
-    // The sample numbers its pages from its own 새 번호 (the engine draws that number); the shape is the dialog's: - I - at the top.
     const batch = await editorCall(page, "getPrintPages", { from: 0, count: 4 });
-    const shaped = batch.pages.some((p) => /<text[^>]*>-<\/text>\s*<text[^>]*>I<\/text>\s*<text[^>]*>-<\/text>/.test(p.svg));
+    const shaped = batch.pages.some((p) => /<text[^>]*>-<\/text>\s*<text[^>]*>III<\/text>\s*<text[^>]*>-<\/text>/.test(p.svg));
     assert.ok(shaped, "a page carries the number in roman capitals between two dashes");
   }],
 
@@ -284,13 +283,16 @@ export const hwpMenuSteps = [
     const dated = (list) => list.filter((text) => dateText.test(text)).length;
     const before = await texts();
     assert.equal(dated(before), 0);
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    const firstLen = [...before[0]].length;
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: firstLen } });
+    await page.keyboard.press("Home");
     await editorCall(page, "automation.execute", { id: "insert:date-string" });
     const withString = await texts();
     assert.equal(dated(withString), 1, "the string is in the paragraph at the caret");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.deepEqual(await texts(), before, "one undo takes the string back");
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: firstLen } });
+    await page.keyboard.press("Home");
     await editorCall(page, "automation.execute", { id: "insert:date-code" });
     const withCode = await texts();
     assert.equal(dated(withCode), 1, "the code shows today's date as text");
@@ -298,7 +300,8 @@ export const hwpMenuSteps = [
     assert.deepEqual(await texts(), before, "one undo takes the code back");
     // the dialog: 국가 선택 and 기본 형식, the two buttons
     const dialog = studio.locator(".dialog-wrap").filter({ has: studio.locator(".dialog-title", { hasText: "날짜/시간 형식" }) });
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: firstLen } });
+    await page.keyboard.press("Home");
     void editorCall(page, "automation.execute", { id: "insert:date-format", allowDialog: true }).catch(() => {});
     await dialog.waitFor();
     assert.deepEqual(await dialog.locator("select.dialog-select option").allTextContents(), ["한국", "미국", "일본", "중국", "대만"]);
@@ -454,7 +457,8 @@ export const hwpMenuSteps = [
     assert.equal((await table.locator('[data-cmd="table:attach"] .md-label').textContent()).trim(), "표 붙이기");
     assert.equal(keyText(await table.locator('[data-cmd="table:split"] .md-shortcut').textContent()), "Ctrl+N,A");
     assert.equal(keyText(await table.locator('[data-cmd="table:attach"] .md-shortcut').textContent()), "Ctrl+N,Z");
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    const firstPara = (await editorCall(page, "readParagraphRange", { startIndex: 0, count: 1 })).paragraphs[0];
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: [...(firstPara?.text ?? "")].length } });
     assert.equal((await editorCall(page, "automation.execute", { id: "table:split" }).catch((err) => ({ ok: false, error: String(err) }))).ok, false, "outside a table the command is not run");
   }],
 
@@ -727,13 +731,25 @@ export const hwpMenuSteps = [
       const [{ default: fs }, { default: path }, { pathToFileURL, fileURLToPath }] = await Promise.all([import("node:fs"), import("node:path"), import("node:url")]);
       const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
       globalThis.measureTextWidth = (font, text) => text.length * 10;
-      const engine = await import(pathToFileURL(path.join(repo, "vendor/rhwp-core/rhwp.js")).href);
-      engine.initSync({ module: fs.readFileSync(path.join(repo, "vendor/rhwp-core/rhwp_bg.wasm")) });
+      const engine = await import(pathToFileURL(path.join(repo, "vendor/hwp2x-core/hwp2x.js")).href);
+      engine.initSync({ module: fs.readFileSync(path.join(repo, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
       const bytes = new Uint8Array(await page.evaluate(async () => Array.from(new Uint8Array(await window.__eoCall("exportHwp", {})))));
       const doc = new engine.HwpDocument(bytes);
       try {
-        const para = Array.from({ length: doc.getParagraphCount(0) }, (_, p) => p).find((p) => doc.getTextRange(0, p, 0, 20).toLowerCase() === "abcdefgh");
-        return { text: doc.getTextRange(0, para, 0, 20), controls: JSON.parse(doc.getControlTextPositions(0, para)) };
+        const cleanText = (p) => {
+          const rawText = doc.getTextRange(0, p, 0, 30);
+          const ctrls = JSON.parse(doc.getParagraphControlsJson(0, p));
+          const notes = ctrls.filter((c) => c.kind === "footnote" || c.kind === "endnote").sort((a, b) => b.char_offset - a.char_offset);
+          const chars = [...rawText];
+          for (const n of notes) {
+            const tail = chars.slice(n.char_offset).join("");
+            const m = /^\[\d+\]/.exec(tail);
+            if (m) chars.splice(n.char_offset, m[0].length);
+          }
+          return { text: chars.join(""), controls: ctrls.filter((c) => c.kind === "footnote").map((c) => c.char_offset) };
+        };
+        const para = Array.from({ length: doc.paragraphCount(0) }, (_, p) => p).find((p) => cleanText(p).text.toLowerCase() === "abcdefgh");
+        return cleanText(para);
       } finally {
         doc.free();
       }

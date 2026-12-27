@@ -29,7 +29,7 @@ test("한글 검토 ▸ 변경 내용 추적 행은 없음과 엔진 API 부재 
   assert.equal(row.ours, "—");
   assert.equal(row.status, "없음");
   assert.match(row.evidence, /apps\/hwp-studio\/index\.html/);
-  assert.match(row.evidence, /vendor\/rhwp-core\/rhwp\.d\.ts/);
+  assert.match(row.evidence, /vendor\/hwp2x-core\/hwp2x\.d\.ts/);
   assert.match(row.memo, /HWPTAG_TRACK_CHANGE/);
   assert.match(row.memo, /tracked_viewtext::project/);
   assert.match(row.memo, /DocInfo::track_change_flags/);
@@ -50,12 +50,12 @@ test("HWP 편집기 검토 메뉴에는 문서 이력·문서 비교만 있고 �
 });
 
 test("HWP WASM 공개 API에는 추적·수락·거부 메서드가 없고 DOC DOM 구현은 별도 모델이다", () => {
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]);
-  assert.ok(methods.includes("getDocumentInfo"), "expected engine API surface is present");
-  // getScreenLayerTreeRevision/getScreenQueryRevision are render-cache identities (rhwp 0.9.3), not change tracking.
+  assert.ok(methods.includes("infoJson"), "expected engine API surface is present");
+  // revision() is a monotonic document mutation counter (bigint), not change tracking.
   const tracking = methods.filter((name) => /track|accept|reject/i.test(name)
-    || (/revision/i.test(name) && !/^getScreen(?:LayerTree|Query)Revision$/.test(name)));
+    || (/revision/i.test(name) && name !== "revision"));
   assert.deepEqual(tracking, []);
   const docNotes = read("crates/consorsoffice-app/ui/doc-notes.js");
   assert.match(docNotes, /function resolveRevisionsDom\(/);

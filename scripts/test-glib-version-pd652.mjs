@@ -140,12 +140,7 @@ test("the dependency security workflow keeps the root Cargo.lock in scope", () =
   const workflow = read(".github/workflows/security.yml");
   const trivyJob = workflow.slice(workflow.indexOf("  trivy:"), workflow.indexOf("  semgrep:"));
   const skipFiles = /skip-files:\s*"([^"]*)"/.exec(trivyJob)?.[1] ?? "";
-  assert.ok(skipFiles, "the Trivy job names the skipped files");
-  assert.deepEqual(skipFiles.split(","), [
-    "third_party/rhwp/Cargo.lock",
-    "third_party/rhwp/vendor/rhwp-pdf-import-backend/Cargo.lock",
-  ]);
-  assert.equal(skipFiles.split(",").includes("Cargo.lock"), false, "the root Cargo.lock is scanned");
+  assert.equal(skipFiles.split(",").filter(Boolean).includes("Cargo.lock"), false, "the root Cargo.lock is scanned");
   assert.match(trivyJob, /severity:\s*CRITICAL,HIGH/);
   assert.match(trivyJob, /ignore-unfixed:\s*true/);
 });

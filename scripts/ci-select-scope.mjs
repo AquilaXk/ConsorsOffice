@@ -72,7 +72,6 @@ export const GUARD_TESTS = [
   "test-file-size-limits.mjs",
   "test-fixtures-contract.mjs",
   "test-gitignore-contract.mjs",
-  "test-gitmodules-contract.mjs",
   "test-html-sink-rule.mjs",
   "test-i18n-locale-contract.mjs",
   "test-intake-rules.mjs",
@@ -99,7 +98,6 @@ export const GUARD_TESTS = [
   "test-repo-json-guard.mjs",
   "test-retry-on-download-failure.mjs",
   "test-root-config-contract.mjs",
-  "test-rhwp-bump-check.mjs",
   "test-root-files-contract.mjs",
   "test-rust-toolchain-pin.mjs",
   "test-scripts-contract.mjs",
@@ -160,7 +158,7 @@ export const HWP_STUDIO_EXTRA_TESTS = [
   "test-webui-review-regressions.mjs",
 ];
 
-/** Suites with cases gated on the pinned rhwp checkout or built hwp-studio bundle; hwp-bundle runs them after building both. */
+/** Suites with cases gated on the built hwp-studio bundle; hwp-bundle runs them after building it. */
 export const HWP_STUDIO_UPSTREAM_TESTS = [
   "test-hwp-studio.mjs",
   "test-hwp-studio-ko-overrides.mjs",
@@ -351,17 +349,22 @@ export function classifyChangedPaths(changedPaths) {
     }
 
     if (
+      p === "scripts/rhwp-svg2pdf.mjs" ||
+      p === "config/svg2pdf-local-patches.json"
+    ) {
+      rustChanged = true;
+      domains.add("pdf");
+      extraTests.add("test-vendor-contract.mjs");
+      continue;
+    }
+
+    if (
       p.startsWith("apps/hwp-studio/") ||
-      p.startsWith("config/rhwp-") ||
-      p.startsWith("vendor/rhwp-core/") ||
+      p.startsWith("vendor/hwp2x-core/") ||
       p === "scripts/build-hwp-studio.mjs" ||
-      p === "scripts/checkout-rhwp.mjs" ||
       p === "scripts/check-hwp-studio-bundle.mjs" ||
-      p === "scripts/update-rhwp.mjs" ||
-      p.startsWith("scripts/rhwp-") ||
-      p.startsWith("scripts/hwp-") ||
-      p.startsWith("scripts/verify-rhwp-") ||
-      p.startsWith("scripts/vendor-rhwp-")
+      p === "scripts/verify-hwp2x-core.mjs" ||
+      p.startsWith("scripts/hwp-")
     ) {
       hwpChanged = true;
       webkitChanged = true;
@@ -370,7 +373,7 @@ export function classifyChangedPaths(changedPaths) {
         for (const hwpExtra of HWP_STUDIO_EXTRA_TESTS) extraTests.add(hwpExtra);
       }
       if (
-        p.startsWith("vendor/rhwp-core/") ||
+        p.startsWith("vendor/hwp2x-core/") ||
         p === "apps/hwp-studio/package.json" ||
         p === "apps/hwp-studio/package-lock.json"
       ) {
@@ -553,9 +556,7 @@ function matchesDomain(testName, domain) {
     case "hwp":
       return (
         testName.startsWith("test-hwp-") ||
-        testName.startsWith("test-webui-hwp-") ||
-        testName.startsWith("test-rhwp-") ||
-        testName === "test-update-rhwp.mjs"
+        testName.startsWith("test-webui-hwp-")
       );
     case "pdf":
       return testName.startsWith("test-webui-pdf-") || testName === "test-webui-ga-p0-pd494.mjs";

@@ -89,7 +89,7 @@ test("benchmark harness files and repository paths referenced by the performance
     "crates/consorsoffice-app/src/perf_bench_ooxml.rs",
     "crates/consorsoffice-app/src/perf_bench_sheet.rs",
     "apps/quicklook/rust/src/bench_tests.rs",
-    "scripts/checkout-rhwp.mjs",
+    "scripts/verify-hwp2x-core.mjs",
   ]) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `benchmark harness path ${rel} is missing`);
   }

@@ -4,7 +4,7 @@ Every font shipped with ConsorsOffice is licensed under the SIL Open Font Licens
 license reserves a font name (Nanum, D2Coding, Spoqa Han Sans, Pretendard) are the official distribution files
 of each family, either unchanged or with WOFF2 compression only (font tables identical to the official TTF
 except the `head` flags/checksum and the dropped `DSIG`, which WOFF2 requires; OFL FAQ 2.2.1, PD-092). The other
-families are copied byte for byte from the pinned rhwp checkout (`third_party/rhwp/assets/fonts`). File names
+families are official SIL OFL 1.1 font files vendored directly in `assets/fonts/`. File names
 match what the vendored editor's font catalog expects. The OFL text
 that accompanies each family is in `licenses/` and is also copied next to the fonts in the built editor
 bundle (`hwp-studio/fonts/licenses/`). Fonts are never sold on their own.

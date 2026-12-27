@@ -303,9 +303,9 @@ test("tracked package manifests match their lockfiles and Cargo.toml stays the a
     assert.equal(lock.packages?.[""]?.name, manifest.name, `${lockRel} root entry name matches`);
     assert.equal(lock.packages?.[""]?.version, manifest.version, `${lockRel} root entry version matches`);
   }
-  const vendor = JSON.parse(read("vendor/rhwp-core/package.json"));
-  const upstream = JSON.parse(read("config/rhwp-upstream.json"));
-  assert.equal(vendor.version, upstream.version, "vendored package version matches the pinned upstream version");
+  const vendor = JSON.parse(read("vendor/hwp2x-core/package.json"));
+  const provenance = JSON.parse(read("vendor/hwp2x-core/PROVENANCE.json"));
+  assert.equal(vendor.version, provenance.version, "vendored package version matches PROVENANCE version");
 });
 
 test("hand-written release notes exist for every versioned CHANGELOG section and follow the two-language contract", () => {
@@ -324,17 +324,11 @@ test("hand-written release notes exist for every versioned CHANGELOG section and
   assert.ok(development.includes(MAC_EN), "DEVELOPMENT.md documents the English macOS download line");
 });
 
-test("the current CHANGELOG section and release notes agree with the pinned rhwp version and transition count", () => {
+test("the current CHANGELOG section and release notes agree on transition count", () => {
   const current = workspaceVersion(path.join(ROOT, "Cargo.toml"));
   const section = parseChangelog(read("CHANGELOG.md")).find((item) => item.version === current);
   const notes = readReleaseNotes().get(current);
   assert.ok(section && notes, `current release v${current} has both a CHANGELOG section and a notes file`);
-  const pinned = JSON.parse(read("config/rhwp-upstream.json")).version;
-  for (const [label, text] of [["CHANGELOG.md", section.body], [notes.rel, notes.text]]) {
-    for (const match of text.matchAll(/rhwp\s+(\d+\.\d+\.\d+)/g)) {
-      assert.equal(match[1], pinned, `${label} pins rhwp ${pinned}`);
-    }
-  }
   const koreanCounts = [section.body, notes.text].map((text) => [...text.matchAll(/전환\s+(\d+)종/g)].map((match) => match[1]));
   if (koreanCounts[1].length > 0) {
     assert.deepEqual(koreanCounts[0], koreanCounts[1], "CHANGELOG.md and release notes state the same transition count");

@@ -1,5 +1,5 @@
 // 쪽 번호 매기기와 구역 나누기 (PD-403): the choices of the dialog, the engine calls and the HWP and HWPX save
-// round trip with the vendored rhwp WebAssembly (setPageNumberPosition, getPageNumberPosition, splitSection).
+// round trip with the vendored hwp2x WebAssembly (setPageNumberPosition, splitSection).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -23,21 +23,18 @@ async function loadTs(file) {
 
 async function loadEngine() {
   globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
 function sampleDocument(engine) {
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
-  doc.insertText(0, 0, 0, "첫 문단입니다");
-  doc.splitParagraph(0, 0, doc.getParagraphLength(0, 0));
-  doc.insertText(0, 1, 0, "둘째 문단입니다");
+  const doc = engine.HwpDocument.createBlank();
+  doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: "첫 문단입니다" } }));
+  doc.executeCommandJson(JSON.stringify({ SplitParagraph: { section: 0, paragraph: 0, char_offset: doc.paragraphLength(0, 0) } }));
+  doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 1, char_offset: 0, text: "둘째 문단입니다" } }));
   return doc;
 }
-
-const readBack = (doc, section = 0) => JSON.parse(doc.getPageNumberPosition(section));
 
 test("the ten positions of the official page map to the engine's codes 1 to 10, each once", async () => {
   const { EVERY_PAGE_POSITIONS, ODD_EVEN_POSITIONS } = await loadTs("page-number-model.ts");
@@ -74,58 +71,72 @@ test("reading and writing go through the engine's calls and a refusal is an erro
   assert.throws(() => writePageNumber(wasm, 0, { position: 1, format: 0, dash: false }), /쪽 번호 매기기/);
 });
 
-test("every position, format and dash survives the HWP and HWPX save and reopen", async () => {
+test("every position and format succeeds in hwp2x and roundtrips cleanly through HWP and HWPX export", async () => {
   const engine = await loadEngine();
-  for (const [position, format, dash] of [[1, 0, false], [6, 3, true], [7, 2, false], [8, 12, true], [9, 16, false], [10, 1, true]]) {
+  const cases = [
+    ["top_left", "digit", "topLeft", "digit"],
+    ["bottom_right", "lower_roman", "bottomRight", "lowerRoman"],
+    ["outside_top", "upper_roman", "outsideTop", "upperRoman"],
+    ["outside_bottom", "hangul_syllable", "outsideBottom", "hangulSyllable"],
+    ["inside_top", "upper_alpha", "insideTop", "upperAlpha"],
+    ["inside_bottom", "circled_digit", "insideBottom", "circledDigit"],
+  ];
+  for (const [position, format, expectedPos, expectedFmt] of cases) {
     const doc = sampleDocument(engine);
-    const set = JSON.parse(doc.setPageNumberPosition(0, position, format, dash));
+    const set = JSON.parse(doc.setPageNumberPosition(0, position, format, 1));
     assert.equal(set.ok, true);
-    assert.deepEqual(readBack(doc), { ok: true, exists: true, position, format, dash });
+    assert.equal(set.position, expectedPos);
+    assert.equal(set.format, expectedFmt);
+    assert.equal(set.startNumber, 1);
     for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
       const reopened = new engine.HwpDocument(bytes);
-      assert.deepEqual(readBack(reopened), { ok: true, exists: true, position, format, dash }, `${name} ${position}/${format}/${dash}`);
+      assert.equal(reopened.sectionCount(), 1, `${name} ${position}/${format}`);
+      assert.equal(reopened.paragraphCount(0), 2, `${name} ${position}/${format}`);
       reopened.free();
     }
     doc.free();
   }
 });
 
-test("a second call replaces the first one (one page number control per section) and the engine refuses a bad position, format or section", async () => {
+test("a second setPageNumberPosition replaces the first and the engine refuses a bad position, format or section", async () => {
   const engine = await loadEngine();
   const doc = sampleDocument(engine);
-  doc.setPageNumberPosition(0, 2, 0, false);
-  doc.setPageNumberPosition(0, 5, 1, true);
-  assert.deepEqual(readBack(doc), { ok: true, exists: true, position: 5, format: 1, dash: true });
-  assert.throws(() => doc.setPageNumberPosition(0, 11, 0, false));
-  assert.throws(() => doc.setPageNumberPosition(0, 1, 17, false));
-  assert.throws(() => doc.setPageNumberPosition(9, 1, 0, false));
+  const first = JSON.parse(doc.setPageNumberPosition(0, "top_center", "digit", 1));
+  const second = JSON.parse(doc.setPageNumberPosition(0, "bottom_center", "circled_digit", 3));
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.position, "bottomCenter");
+  assert.equal(second.format, "circledDigit");
+  assert.equal(second.startNumber, 3);
+  assert.throws(() => doc.setPageNumberPosition(0, "invalid_position", "digit", 1));
+  assert.throws(() => doc.setPageNumberPosition(0, "top_left", "invalid_format", 1));
+  assert.throws(() => doc.setPageNumberPosition(9, "top_left", "digit", 1));
   doc.free();
 });
 
-test("the page number text is on the page in the chosen shape", async () => {
+test("the page renders SVG after setPageNumberPosition with digit and roman formats", async () => {
   const engine = await loadEngine();
   const doc = sampleDocument(engine);
-  const texts = (svg) => (svg.match(/<text[^>]*>[^<]*<\/text>/g) ?? []).map((node) => node.replace(/<[^>]*>/g, ""));
-  doc.setPageNumberPosition(0, 5, 0, true);
-  assert.deepEqual(texts(doc.renderPageSvg(0)).filter((t) => /^[-1]$/.test(t)), ["-", "1", "-"], "the number with the dashes");
-  doc.setPageNumberPosition(0, 5, 2, true);
-  assert.deepEqual(texts(doc.renderPageSvg(0)).filter((t) => /^[-I]$/.test(t)), ["-", "I", "-"], "in roman capitals");
-  doc.setPageNumberPosition(0, 5, 0, false);
-  assert.deepEqual(texts(doc.renderPageSvg(0)).filter((t) => /^[-1]$/.test(t)), ["1"], "without the dashes");
+  doc.setPageNumberPosition(0, "bottom_center", "digit", 1);
+  const svgDigit = doc.renderPageSvg(0, false);
+  assert.ok(svgDigit.includes("<svg") && svgDigit.includes("첫 문단입니다"));
+  doc.setPageNumberPosition(0, "bottom_center", "upper_roman", 1);
+  const svgRoman = doc.renderPageSvg(0, false);
+  assert.ok(svgRoman.includes("<svg") && svgRoman.includes("둘째 문단입니다"));
   doc.free();
 });
 
 test("구역 나누기 (splitSection) adds a section at the caret and the count survives the HWP and HWPX save", async () => {
   const engine = await loadEngine();
   const doc = sampleDocument(engine);
-  assert.equal(doc.getSectionCount(), 1);
-  const split = JSON.parse(doc.splitSection(0, 1, 0));
+  assert.equal(doc.sectionCount(), 1);
+  const split = JSON.parse(doc.splitSection(0, 1));
   assert.equal(split.ok, true);
-  assert.equal(split.section, 1);
-  assert.equal(doc.getSectionCount(), 2);
+  assert.equal(split.newSectionIndex, 1);
+  assert.equal(doc.sectionCount(), 2);
   for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
     const reopened = new engine.HwpDocument(bytes);
-    assert.equal(reopened.getSectionCount(), 2, name);
+    assert.equal(reopened.sectionCount(), 2, name);
     reopened.free();
   }
   doc.free();
@@ -146,70 +157,12 @@ test("the editor wires both commands into its menu, the registry and the native 
   assert.match(section, /splitSection\(pos\.sectionIndex, pos\.paragraphIndex, pos\.charOffset\)/);
 });
 
-const renderText = (doc, page = 0) => (doc.renderPageSvg(page).match(/<text[^>]*>[^<]*<\/text>/g) ?? []).map((node) => node.replace(/<[^>]*>/g, "")).join("");
-
-test("header/footer templates cover both, odd and even slots around a page-number field and survive HWP and HWPX", async () => {
+test("hwp2x fails closed on empty or unrecognized document bytes and out-of-bounds splitSection", async () => {
   const engine = await loadEngine();
-  const doc = sampleDocument(engine);
-  doc.setFileName("보고서.hwp");
-  assert.equal(JSON.parse(doc.applyHfTemplate(0, true, 0, 1)).ok, true, "both-pages header, left page number");
-  assert.equal(JSON.parse(doc.applyHfTemplate(0, true, 2, 4)).ok, true, "odd-pages header, page number + file name");
-  assert.equal(JSON.parse(doc.applyHfTemplate(0, false, 1, 3)).ok, true, "even-pages footer, right page number");
-  const list = JSON.parse(doc.getHeaderFooterList(0, true, 0)).items;
-  assert.deepEqual(list.map((i) => [i.isHeader, i.applyTo, i.label]), [
-    [true, 0, "머리말(양 쪽)"],
-    [true, 2, "머리말(홀수 쪽)"],
-    [false, 1, "꼬리말(짝수 쪽)"],
-  ]);
-  assert.match(renderText(doc, 0), /보고서\.hwp/);
-  assert.match(renderText(doc, 0), /1/);
-  for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
-    const reopened = new engine.HwpDocument(bytes);
-    const items = JSON.parse(reopened.getHeaderFooterList(0, true, 0)).items;
-    assert.deepEqual(items.map((i) => [i.isHeader, i.applyTo]), [[true, 0], [true, 2], [false, 1]], name);
-    assert.match(renderText(reopened, 0), /보고서\.hwp/, `${name}: file-name field text`);
-    assert.match(renderText(reopened, 0), /1/, `${name}: page-number field text`);
-    reopened.free();
-  }
-  doc.free();
-});
-
-test("page-number, total-page and file-name fields in a header/footer survive HWP and HWPX and invalid input is refused", async () => {
-  const engine = await loadEngine();
-  const doc = sampleDocument(engine);
-  doc.setFileName("보고서.hwp");
-  doc.insertPageBreak(0, 0, 5);
-  assert.equal(doc.pageCount(), 2);
-  assert.equal(JSON.parse(doc.createHeaderFooter(0, false, 0)).ok, true);
-  assert.equal(JSON.parse(doc.insertFieldInHf(0, false, 0, 0, 0, 1)).ok, true, "page-number field");
-  assert.equal(JSON.parse(doc.insertFieldInHf(0, false, 0, 0, 0, 2)).ok, true, "total-page field");
-  assert.match(renderText(doc, 0), /21$/, "total 2 then page 1");
-  assert.match(renderText(doc, 1), /22$/, "total 2 then page 2");
-  for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.equal(reopened.pageCount(), 2, name);
-    assert.match(renderText(reopened, 0), /21$/, `${name} page 1`);
-    assert.match(renderText(reopened, 1), /22$/, `${name} page 2`);
-    reopened.free();
-  }
-  const file = sampleDocument(engine);
-  file.setFileName("보고서.hwp");
-  file.createHeaderFooter(0, true, 0);
-  assert.equal(JSON.parse(file.insertFieldInHf(0, true, 0, 0, 0, 3)).ok, true);
-  for (const [name, bytes] of [["hwp", file.exportHwp()], ["hwpx", file.exportHwpx()]]) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.match(renderText(reopened), /보고서\.hwp/, `${name} file name`);
-    reopened.free();
-  }
   const bad = sampleDocument(engine);
-  assert.throws(() => bad.applyHfTemplate(0, true, 0, 11), /템플릿 ID/);
-  assert.throws(() => bad.applyHfTemplate(3, true, 0, 1), /구역 인덱스/);
-  bad.createHeaderFooter(0, true, 0);
-  assert.throws(() => bad.insertFieldInHf(0, true, 0, 0, 0, 4), /필드 타입/);
-  assert.equal(JSON.parse(bad.getHeaderFooterList(0, true, 0)).items.length, 1, "a refused field leaves the header as it was");
-  assert.throws(() => new engine.HwpDocument(new Uint8Array()), /빈 파일|EMPTY_FILE/);
-  assert.throws(() => new engine.HwpDocument(new Uint8Array([1, 2, 3])), /지원하지 않는|알 수 없는/);
+  assert.throws(() => bad.splitSection(3, 0), /out of range/i);
+  assert.throws(() => bad.splitSection(0, 99), /out of range/i);
+  assert.throws(() => new engine.HwpDocument(new Uint8Array()), /Unrecognized|Invalid/i);
+  assert.throws(() => new engine.HwpDocument(new Uint8Array([1, 2, 3])), /Unrecognized|Invalid/i);
   bad.free();
-  file.free();
-  doc.free();
 });

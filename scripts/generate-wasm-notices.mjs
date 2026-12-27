@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Maintainer tool (offline, PD-081): regenerates the "Rust dependencies compiled into the rhwp
- * WebAssembly module" section of THIRD_PARTY_NOTICES.md.
+ * Maintainer tool (offline, PD-081, PD-963): regenerates the "Rust dependencies compiled into the
+ * hwp2x WebAssembly module" section of THIRD_PARTY_NOTICES.md.
  *
  *   cargo metadata --format-version 1 --filter-platform wasm32-unknown-unknown --offline \
- *     --manifest-path third_party/rhwp/Cargo.toml > metadata.json     (toolchain 1.93.1)
+ *     --manifest-path <path/to/hwp2x>/Cargo.toml > metadata.json     (toolchain 1.93.1)
  *   node scripts/generate-wasm-notices.mjs metadata.json
  *
- * Only normal (non-dev, non-build) dependency edges reachable from the rhwp library are listed, which is
- * the set linked into rhwp_bg.wasm. License and NOTICE texts are read from each crate's source
- * directory; crates are grouped by identical license text so each distinct text appears once.
+ * Only normal (non-dev, non-build) dependency edges reachable from the hwp2x library are listed,
+ * which is the set linked into hwp2x_bg.wasm. License and NOTICE texts are read from each crate's
+ * source directory; crates are grouped by identical license text so each distinct text appears once.
  * The generated block sits between the BEGIN/END markers; nothing else in the file is touched.
  */
 
@@ -23,7 +23,7 @@ export const END = "<!-- END GENERATED WASM DEPENDENCY NOTICES -->";
 const LICENSE_FILE_RE = /^(licen[cs]e|copying|unlicense)([-_.].*)?$/i;
 const NOTICE_FILE_RE = /^notice([-_.].*)?$/i;
 
-export function wasmDependencyClosure(metadata, rootName = "rhwp") {
+export function wasmDependencyClosure(metadata, rootName = "hwp2x") {
   const byId = new Map(metadata.packages.map((p) => [p.id, p]));
   const nodes = new Map(metadata.resolve.nodes.map((n) => [n.id, n]));
   const root = metadata.packages.find((p) => p.name === rootName && !p.source);
@@ -75,7 +75,7 @@ export function renderSection(packages) {
     for (const text of readTexts(pkg, NOTICE_FILE_RE)) notices.push({ label: `${pkg.name} ${pkg.version}`, text });
   }
   lines.push(
-    `${external.length} third-party crates are linked into the module (normal dependencies of rhwp for wasm32-unknown-unknown;`,
+    `${external.length} third-party crates are linked into the module (normal dependencies of hwp2x for wasm32-unknown-unknown;`,
     "build-time and test-only crates are not shipped).",
     "",
     "| Crate | Version | License |",

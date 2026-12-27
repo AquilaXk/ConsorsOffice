@@ -75,8 +75,7 @@ test("PD-992 wires HWP CharShapeDialog unit-stepper enhancement, SortDialog clas
   assert.match(SHELL, /\.pages-insp-row:has\(> \.custom-select \+ \.custom-select\) > \.custom-select\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
   assert.doesNotMatch(SHELL, /\.pages-insp-row:has\(> \.pages-insp-sublabel:first-child \+ \.pages-insp-num:last-child\) > \.pages-insp-num\s*\{\s*margin-inline-end:\s*calc\(18px \+ var\(--space-2\)\);/);
 
-  const overridesManifest = readText(path.join(REPO, "scripts/hwp-studio-overrides.mjs"));
-  assert.match(overridesManifest, /"src\/ui\/number-stepper\.ts"/);
+  assert.match(HWP_MAIN, /import\s*\{[^}]*enhanceCharShapeDialogs[^}]*\}\s*from\s*['"]\.\/ui\/number-stepper\.ts['"]/);
 });
 
 test("PD-992 runtime guards accept aligned HWP/Pages fields and catch regressions (7px drift, 0px border, 1px inset, 72px literal)", () => {

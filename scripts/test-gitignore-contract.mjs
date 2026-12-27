@@ -25,7 +25,7 @@ import {
 import { isSemgrepIgnored, loadSemgrepIgnoreRules } from "./check-security-local.mjs";
 import { classifyChangedPaths, selectNodeTests } from "./ci-select-scope.mjs";
 import { listTestFiles } from "./shard-node-tests.mjs";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readRepoText = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
@@ -80,7 +80,7 @@ test("tracked files never match .gitignore and .semgrepignore excludes only inte
 
 test("ignore file references and documented source paths exist in the repository", () => {
   for (const rel of [
-    "scripts/checkout-rhwp.mjs",
+    "scripts/verify-hwp2x-core.mjs",
     "scripts/build-hwp-studio.mjs",
     "scripts/tauri-cli/package-lock.json",
     "apps/hwp-studio/package-lock.json",

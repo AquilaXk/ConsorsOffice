@@ -89,7 +89,6 @@ test("the scheduled workflow builds the release shell and runs WebdriverIO throu
   assert.match(workflow, /^\s{4}timeout-minutes:\s+\d+\s*$/m);
   assert.match(workflow, /uses:\s*\.\/\.github\/actions\/install-linux-deps/);
   assert.match(workflow, /uses:\s*\.\/\.github\/actions\/setup-node-ci/);
-  assert.match(workflow, /node scripts\/checkout-rhwp\.mjs/);
   assert.match(workflow, /node scripts\/build-hwp-studio\.mjs/);
   assert.match(workflow, /CARGO_PROFILE_RELEASE_LTO:\s*"off"/, "the release build keeps the same codegen settings as verify-linux");
   assert.match(workflow, /CARGO_PROFILE_RELEASE_CODEGEN_UNITS:\s*"16"/);

@@ -7,10 +7,11 @@ import { REPO, StepSkip } from "./support.mjs";
 // WebKit: 아래에 삽입 (PD-386, `doc.insert_below` -> `insert_after`) and the pointer's caret lookup (PD-387, `focusTarget` and
 // `getCaretRect`). The model's answers are a fixture. The editor's answers are read over its own message port, which a hook installed
 // before the page loads keeps (`window.__eoCall`), so what is compared is what the editor reports, not what the shell remembers.
-// The document is a sample of the pinned rhwp checkout (`scripts/checkout-rhwp.mjs`); the editor bundle comes from
+// The document is a tracked fixture under `fixtures/real-corpus/`; the editor bundle comes from
 // `scripts/build-hwp-studio.mjs`.
 
-const SAMPLE = path.join(REPO, "third_party/rhwp/rhwp-studio/public/samples/biz_plan.hwp");
+const SAMPLE = path.join(REPO, "fixtures/real-corpus/hwp/hwp-011.hwp");
+const CONTROL_SAMPLE = path.join(REPO, "fixtures/real-corpus/hwpx/hwpx-016.hwpx");
 const UNDO_CHIP = "#copilot-thread .eo-copilot-undo-btn";
 const READY_MS = 40000;
 
@@ -54,7 +55,7 @@ async function documentOf(page) {
 }
 
 /** Opens the sample in the editor through the shell's own file input, with the panel's menu entry of the editor (도구 > 코파일럿) pressed. */
-export async function openSampleWithPanel(page) {
+export async function openSampleWithPanel(page, samplePath = SAMPLE) {
   // run.mjs installs `keepEditorPort` before `page.goto` for the HWP group so the iframe compiles
   // the WASM module once instead of reloading mid-compilation. Fall back only for standalone callers.
   const hooked = await page.evaluate(() => typeof window.__eoCall === "function");
@@ -77,7 +78,7 @@ export async function openSampleWithPanel(page) {
   await page.waitForFunction(() => document.querySelector(".hwp-host-status")?.hidden === true, undefined, { timeout: READY_MS });
   // The page is a managed window, which opens a file in a new window; without `open` the picker opens it in place.
   await page.evaluate(() => { window.open = undefined; });
-  await page.setInputFiles("#file-open-input", SAMPLE);
+  await page.setInputFiles("#file-open-input", samplePath);
   await page.waitForFunction(() => /열기 완료/.test(document.getElementById("status-command-feedback")?.textContent || ""), undefined, { timeout: READY_MS });
   const studio = page.frameLocator("#hwp-frame");
   await studio.locator('.menu-item[data-menu="tool"] .menu-title').click();
@@ -118,8 +119,8 @@ export const hwpInsertBelowSteps = [
   }],
 
   ["아래에 삽입 on a control paragraph is offered by the screen button and keeps the control whole", async (page) => {
-    const before = await openSampleWithPanel(page);
-    const at = textWithControl(before) >= 0 ? textWithControl(before) : emptyControlAnchor(before);
+    const before = await openSampleWithPanel(page, CONTROL_SAMPLE);
+    const at = textWithControl(before) >= 0 ? textWithControl(before) : before.paragraphs.findIndex((p) => p.hasControls);
     assert.ok(at >= 0 && before.paragraphs[at].hasControls, "the sample has a control paragraph");
     const answer = [{ op: "doc.replace_paragraphs", replacements: [{ index: at, text: "개체 문단 아래 새 글" }] }];
     await askCopilot(page, "다듬어 주세요", [answer]);
@@ -137,10 +138,10 @@ export const hwpInsertBelowSteps = [
   }],
 
   ["아래에 삽입 under a paragraph that holds a table or a control leaves that paragraph whole, in one undo step", async (page) => {
-    const before = await openSampleWithPanel(page);
+    const before = await openSampleWithPanel(page, CONTROL_SAMPLE);
+    const firstControl = before.paragraphs.findIndex((p) => p.hasControls);
     const targets = [
-      ["text and a control", textWithControl(before)],
-      ["an empty paragraph that anchors a control", emptyControlAnchor(before)],
+      ["a control paragraph", firstControl],
       ["the last paragraph of the document", before.total - 1],
     ];
     for (const [label, at] of targets) {
@@ -158,7 +159,7 @@ export const hwpInsertBelowSteps = [
   }],
 
   ["a text appended after a last paragraph that holds a control leaves the control where it was", async (page) => {
-    const before = await openSampleWithPanel(page);
+    const before = await openSampleWithPanel(page, CONTROL_SAMPLE);
     const last = before.total - 1;
     assert.ok(before.paragraphs[last].hasControls, "the sample ends with a control");
     await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["끝에 붙인 글"] }] });

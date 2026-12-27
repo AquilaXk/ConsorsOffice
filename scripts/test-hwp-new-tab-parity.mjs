@@ -32,7 +32,7 @@ test("한글 파일 ▸ 새 탭 행은 없음과 창 하나·문서 하나 근�
   for (const token of [
     "apps/hwp-studio/index.html",
     "apps/hwp-studio/src/embed/rpc-router.ts",
-    "vendor/rhwp-core/rhwp.d.ts",
+    "vendor/hwp2x-core/hwp2x.d.ts",
     "crates/consorsoffice-desktop/src/windows.rs",
     "PD-088",
     "openDocumentWindow",
@@ -118,9 +118,9 @@ test("HWP 편집기는 단일 WASM 문서 핸들이며 탭·다중 문서 API가
   const createNew = /async function createNewDocument\(\): Promise<void> \{([\s\S]*?)\n  \}/.exec(pipeline)?.[1] ?? "";
   assert.match(createNew, /wasm\.createNewDocument\(\)/);
 
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...dts.matchAll(/^\s{4}(?:static )?([A-Za-z][A-Za-z0-9_]*)\([^)]*\): /gm)].map((match) => match[1]);
-  assert.ok(methods.includes("createEmpty"), "HwpDocument.createEmpty is present");
+  assert.ok(methods.includes("createBlank"), "HwpDocument.createBlank is present");
   assert.equal(methods.some((name) => /^(?:openTab|closeTab|switchTab|createTab|listTabs|listDocuments|activeDocument)$/i.test(name)), false);
 
   const session = read("crates/consorsoffice-app/ui/hwp-session.js");

@@ -15,25 +15,25 @@ const read = (rel) => readText(path.join(REPO, rel));
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
-test("rhwp exposes password and plain exports plus convertToEditable but no distribution-document write API", async () => {
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+test("hwp2x exposes password and plain exports plus convertToEditable but no distribution-document write API", async () => {
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
-  for (const name of ["exportHwp", "exportHwpWithPassword", "exportHwpx", "exportHwpxWithPassword", "convertToEditable"]) {
+  for (const name of ["exportHwp", "exportHwpWithPassword", "exportHwpx", "exportHwpxWithPassword", "convertToEditable", "isDistribution"]) {
     assert.ok(methods.includes(name), `${name} is part of the public API`);
   }
-  assert.deepEqual(methods.filter((name) => /distribut/i.test(name)), []);
-  assert.deepEqual(methods.filter((name) => /^export.*(?:readonly|editable|viewtext)/i.test(name)), []);
+  // Only the read-only predicate isDistribution exists; no distribution export/write method exists.
+  assert.deepEqual(methods.filter((name) => /distribut/i.test(name)), ["isDistribution"]);
+  assert.deepEqual(methods.filter((name) => /^export.*(?:readonly|editable|viewtext|distribut)/i.test(name)), []);
 
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
-    for (const name of ["exportHwp", "exportHwpWithPassword", "exportHwpxWithPassword", "convertToEditable"]) {
+    for (const name of ["exportHwp", "exportHwpWithPassword", "exportHwpxWithPassword", "convertToEditable", "isDistribution"]) {
       assert.equal(typeof doc[name], "function", `${name} exists in the pinned engine`);
     }
     for (const name of [
@@ -46,7 +46,8 @@ test("rhwp exposes password and plain exports plus convertToEditable but no dist
     ]) {
       assert.equal(typeof doc[name], "undefined", `${name} must not exist in the pinned engine`);
     }
-    assert.equal(JSON.parse(doc.convertToEditable()).converted, false, "a plain document is already editable");
+    assert.equal(doc.isDistribution(), false, "a plain document is not a distribution document");
+    assert.equal(doc.convertToEditable(), false, "a plain document is already editable");
   } finally {
     doc.free();
   }
@@ -90,10 +91,13 @@ test("the HWP editor security menu has no save-as-distribution item and only con
 test("other modules keep only the distribution flag guard with no HWP distribution writer", () => {
   const formats = read("crates/consorsoffice-formats/src/lib.rs");
   assert.match(formats, /pub const HWP5_FLAG_DISTRIBUTION: u32 = 0x04;/);
+  const preflight = read("crates/consorsoffice-formats/src/hwp_engine/preflight.rs");
+  assert.match(preflight, /flags & Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION\) != 0/);
+  assert.match(preflight, /ConsorsOfficeError::EncryptedDocumentUnsupported\(/);
   const ole2 = read("crates/consorsoffice-formats/src/ole2_codec.rs");
-  assert.match(ole2, /flags & Self::HWP5_FLAG_DISTRIBUTION\) != 0/);
+  assert.match(ole2, /Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION/);
   assert.match(ole2, /ConsorsOfficeError::EncryptedDocumentUnsupported\(/);
-  assert.equal(/serialize.*distribution|write.*distribution/i.test(ole2), false, "the codec only rejects distribution documents");
+  assert.equal(/serialize.*distribution|write.*distribution/i.test(ole2 + preflight), false, "the codec only rejects distribution documents");
 });
 
 test("the parity row stays 없음 with source evidence and the summary remains consistent", () => {
@@ -107,7 +111,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "PD-396",
     "apps/hwp-studio/index.html",
     "apps/hwp-studio/src/embed/save-password.ts",
-    "vendor/rhwp-core/rhwp.d.ts",
+    "vendor/hwp2x-core/hwp2x.d.ts",
     "exportHwpWithPassword",
     "exportHwpxWithPassword",
     "convertToEditable",

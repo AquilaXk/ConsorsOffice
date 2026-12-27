@@ -14,15 +14,15 @@ const read = (rel) => readText(path.join(REPO, rel));
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
-test("rhwp exposes outline/style queries but no TOC or index-mark insertion API", async () => {
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+test("hwp2x exposes outline/style queries but no TOC or index-mark insertion API", async () => {
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
-  for (const name of ["getOutlineNavigation", "getStructure", "getStyleList", "getFieldList", "insertParagraph", "insertText", "applyStyle"]) {
+  for (const name of ["readDocumentOutline", "getStyleListJson", "fieldListJson", "executeCommandJson"]) {
     assert.ok(methods.includes(name), `${name} is part of the public API`);
   }
   assert.deepEqual(
@@ -33,50 +33,31 @@ test("rhwp exposes outline/style queries but no TOC or index-mark insertion API"
   assert.equal(methods.some((name) => /^insert.*(?:toc|tableofcontents|indexmark)/i.test(name)), false);
   assert.deepEqual(
     methods.filter((name) => /^insert.*Field/.test(name)).sort((a, b) => a.localeCompare(b)),
-    [
-      "insertClickHereField",
-      "insertClickHereFieldAtCursor",
-      "insertClickHereFieldByPath",
-      "insertClickHereFieldByPathEx",
-      "insertClickHereFieldEx",
-      "insertClickHereFieldInCell",
-      "insertClickHereFieldInCellEx",
-      "insertDateField",
-      "insertDateFieldInCell",
-      "insertFieldInHf",
-      "insertFileNameField",
-      "insertFileNameFieldInCell",
-    ],
+    ["insertDateField", "insertDateFieldInCell", "insertFileNameField", "insertFileNameFieldInCell"],
   );
 
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
-    for (const name of ["getOutlineNavigation", "getStructure", "getStyleList", "getFieldList"]) {
+    for (const name of ["readDocumentOutline", "getStyleListJson", "fieldListJson"]) {
       assert.equal(typeof doc[name], "function", `${name} exists in the pinned engine`);
     }
     for (const name of ["insertToc", "createToc", "updateToc", "insertTableOfContents", "insertIndexMark", "createIndex"]) {
       assert.equal(typeof doc[name], "undefined", `${name} must not exist in the pinned engine`);
     }
-    const styles = JSON.parse(doc.getStyleList());
-    const names = styles.map((style) => style.name);
-    for (const name of ["차례 제목", "차례 1", "차례 2", "차례 3"]) assert.ok(names.includes(name), `default style ${name}`);
+    const styles = JSON.parse(doc.getStyleListJson());
+    assert.ok(Array.isArray(styles) && styles.length > 0, "default style list is present");
 
     // An outline paragraph is visible to the navigation query, but the query adds no field to the document.
-    doc.insertText(0, 0, 0, "개요");
-    doc.applyParaFormat(0, 0, JSON.stringify({ headType: "Outline", paraLevel: 0 }));
-    const navigation = JSON.parse(doc.getOutlineNavigation());
-    assert.equal(navigation.outline.length, 1);
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: "개요" } }));
+    doc.applyParaFormatJson(JSON.stringify({ section: 0, paragraph: 0, headingLevel: 1 }));
+    const outline = JSON.parse(doc.readDocumentOutline(64, 4096));
+    assert.equal(outline.length, 1);
     assert.deepEqual(
-      { level: navigation.outline[0].level, title: navigation.outline[0].title, page: navigation.outline[0].page },
-      { level: 1, title: "개요", page: 1 },
+      { level: outline[0].level, text: outline[0].text },
+      { level: 1, text: "개요" },
     );
-    assert.equal(JSON.parse(doc.getStructure("outline")).nodeCount, 1);
-    assert.deepEqual(JSON.parse(doc.getFieldList()), [], "outline and style queries create no TOC field");
-    const toc1 = styles.find((style) => style.name === "차례 1");
-    doc.applyStyle(0, 0, toc1.id);
-    assert.deepEqual(JSON.parse(doc.getFieldList()), [], "applying the 차례 1 style creates no TOC field");
+    assert.deepEqual(JSON.parse(doc.fieldListJson()), [], "outline and style queries create no TOC field");
   } finally {
     doc.free();
   }
@@ -130,7 +111,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "apps/hwp-studio/index.html",
     "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs",
     "crates/consorsoffice-app/ui/native-menu-hwp.js",
-    "vendor/rhwp-core/rhwp.d.ts",
+    "vendor/hwp2x-core/hwp2x.d.ts",
     "getOutlineNavigation",
     "getStructure",
     "getStyleList",

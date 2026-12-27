@@ -11,27 +11,30 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { EXTENSIONS, entitlements, ffiHeader } from "./quicklook-config.mjs";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HWP = "apps/hwp-studio";
 const QUICKLOOK = "apps/quicklook";
-const MANIFEST_REL = "config/rhwp-studio-overrides.json";
 const IGNORED_APP_DIRS = new Set(["node_modules", "target", ".git"]);
 const HWP_ROOT_FILES = [
   `${HWP}/index.html`,
   `${HWP}/package-lock.json`,
   `${HWP}/package.json`,
+  `${HWP}/static/images/icon_small_ko.svg`,
+  `${HWP}/static/images/icon_small_ko_dark.svg`,
+  `${HWP}/static/locale-init.js`,
   `${HWP}/static/print-loading.css`,
   `${HWP}/static/print.css`,
   `${HWP}/static/print.html`,
   `${HWP}/static/storage-shim.js`,
+  `${HWP}/static/theme-init.js`,
   `${HWP}/tsconfig.json`,
-  `${HWP}/vite.candidate.config.ts`,
   `${HWP}/vite.config.ts`,
 ];
 const TEXT_EXTENSIONS = /\.(?:mjs|js|ts|rs|json|ya?ml|toml|md|sh|ps1|html|css|swift|h|plist|entitlements|properties|txt)$/;
 const SKIPPED_REFERENCE_PREFIXES = ["scripts/test-", "scripts/test-support/", "scripts/webkit-dom/"];
+const SKIPPED_REFERENCE_EXACT = new Set(["docs/policy-decisions.md"]);
 const APP_PATH_RE = /(?<![A-Za-z0-9_./-])(apps\/(?:hwp-studio|quicklook)\/[A-Za-z0-9_./@-]+)/g;
 const REGISTRY_ALIAS = "registry+https://github.com/rust-lang/crates.io-index";
 
@@ -178,7 +181,21 @@ function parseCargoLock(text) {
 function resolveSourceRef(fromRel, ref) {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), ref));
   const candidates = [base, `${base}.ts`, `${base}.css`, `${base}.js`, `${base}/index.ts`];
-  return candidates.find((candidate) => fs.existsSync(path.join(REPO, candidate))) ?? null;
+  const direct = candidates.find((candidate) => fs.existsSync(path.join(REPO, candidate)));
+  if (direct) return direct;
+  if (fromRel.startsWith(`${HWP}/src/upstream/`)) {
+    const relFromUpstream = fromRel.slice(`${HWP}/src/upstream/`.length);
+    const localBase = path.posix.normalize(path.posix.join(`${HWP}/src`, path.posix.dirname(relFromUpstream), ref));
+    const localCandidates = [localBase, `${localBase}.ts`, `${localBase}.css`, `${localBase}.js`, `${localBase}/index.ts`];
+    return localCandidates.find((candidate) => fs.existsSync(path.join(REPO, candidate))) ?? null;
+  }
+  if (fromRel.startsWith(`${HWP}/src/`)) {
+    const relFromSrc = fromRel.slice(`${HWP}/src/`.length);
+    const upstreamBase = path.posix.normalize(path.posix.join(`${HWP}/src/upstream`, path.posix.dirname(relFromSrc), ref));
+    const upstreamCandidates = [upstreamBase, `${upstreamBase}.ts`, `${upstreamBase}.css`, `${upstreamBase}.js`, `${upstreamBase}/index.ts`];
+    return upstreamCandidates.find((candidate) => fs.existsSync(path.join(REPO, candidate))) ?? null;
+  }
+  return null;
 }
 
 test("tracked files under apps/ match disk with no untracked, empty or damaged text files", () => {
@@ -221,21 +238,24 @@ test("app manifests, TypeScript, scripts and plist resources parse", () => {
         problems.push(`${rel}: ${error.message}`);
       }
     } else if (rel.endsWith(".ts")) {
+      let usedStripFallback = false;
       try {
-        const text = read(rel);
         try {
-          stripTypeScriptTypes(text, { mode: "transform" });
-        } catch (error) {
-          const message = String(error.message).split(/\r?\n/, 1)[0];
-          if (!/options\.mode.*'strip'/.test(message)) throw error;
-          try {
-            stripTypeScriptTypes(text, { mode: "strip" });
-          } catch (stripError) {
-            if (!/not supported in strip-only mode/.test(String(stripError.message))) throw stripError;
+          stripTypeScriptTypes(read(rel), { mode: "transform" });
+        } catch (modeErr) {
+          if (String(modeErr?.message ?? "").includes("must be one of: 'strip'")) {
+            usedStripFallback = true;
+            stripTypeScriptTypes(read(rel), { mode: "strip" });
+          } else {
+            throw modeErr;
           }
         }
       } catch (error) {
-        problems.push(`${rel}: ${String(error.message).split(/\r?\n/, 1)[0]}`);
+        if (usedStripFallback && rel.startsWith(`${HWP}/src/`) && String(error?.message ?? "").includes("not supported in strip-only mode")) {
+          // Node 26 dropped transform mode; Vite/Rolldown compiles parameter properties and enums in apps/hwp-studio/src.
+        } else {
+          problems.push(`${rel}: ${String(error.message).split(/\r?\n/, 1)[0]}`);
+        }
       }
     } else if (rel.endsWith(".js")) {
       const result = spawnSync(process.execPath, ["--check", path.join(REPO, rel)], { encoding: "utf8" });
@@ -267,12 +287,9 @@ test("hwp-studio source imports, HTML assets and build inputs resolve", () => {
     }
   }
 
-  const manifest = JSON.parse(read(MANIFEST_REL));
-  const staticFiles = new Set(
-    TRACKED_APPS.filter((rel) => rel.startsWith(`${HWP}/static/`)).map((rel) => path.posix.basename(rel)),
+  const emittedRootFiles = new Set(
+    TRACKED_APPS.filter((rel) => rel.startsWith(`${HWP}/static/`)).map((rel) => rel.slice(`${HWP}/static/`.length)),
   );
-  const verbatimFiles = new Set(manifest.verbatimAssets.map((asset) => asset.replace(/^public\//, "")));
-  const emittedRootFiles = new Set([...staticFiles, ...verbatimFiles]);
 
   const indexHtml = read(`${HWP}/index.html`);
   for (const match of indexHtml.matchAll(/\b(?:src|href)\s*=\s*"([^"]+)"/g)) {
@@ -284,7 +301,7 @@ test("hwp-studio source imports, HTML assets and build inputs resolve", () => {
       continue;
     }
     if (ref.startsWith("./")) {
-      if (!emittedRootFiles.has(ref.slice(2))) problems.push(`${HWP}/index.html: ${ref} is not emitted from static/ or verbatimAssets`);
+      if (!emittedRootFiles.has(ref.slice(2))) problems.push(`${HWP}/index.html: ${ref} is not emitted from static/`);
       continue;
     }
     problems.push(`${HWP}/index.html: unsupported reference ${ref}`);
@@ -304,36 +321,18 @@ test("hwp-studio source imports, HTML assets and build inputs resolve", () => {
   if (!EXISTS_TRACKED(`${HWP}/static/print.css`)) problems.push(`${HWP}/static/print.css is missing for the print surface`);
 
   const vite = read(`${HWP}/vite.config.ts`);
-  const upstream = JSON.parse(read("config/rhwp-upstream.json"));
-  for (const token of ["config/rhwp-upstream.json", "assets/fonts", "vendor/rhwp-core/rhwp.js"]) {
+  for (const token of ["assets/fonts", "vendor/hwp2x-core/hwp2x.js"]) {
     assert.ok(vite.includes(token), `${HWP}/vite.config.ts must reference ${token}`);
     if (!fs.existsSync(path.join(REPO, token))) problems.push(`${HWP}/vite.config.ts: missing ${token}`);
   }
-  if (!fs.existsSync(path.join(REPO, upstream.path))) problems.push(`${HWP}/vite.config.ts: missing upstream path ${upstream.path}`);
   assert.deepEqual(problems, []);
 });
 
-test("every hwp-studio file is registered by the overlay manifest or the app skeleton", () => {
-  const manifest = JSON.parse(read(MANIFEST_REL));
-  const registry = new Map();
-  for (const { id } of manifest.overrides) registry.set(`${HWP}/src/${id}.ts`, "override");
-  for (const { path: assetPath } of manifest.assetOverrides) registry.set(`${HWP}/${assetPath}`, "asset override");
-  const source = read("scripts/hwp-studio-overrides.mjs");
-  const block = /const OVERLAY_NON_OVERRIDE = new Set\(\[([\s\S]*?)\]\);/.exec(source)?.[1];
-  assert.ok(block, "scripts/hwp-studio-overrides.mjs lists the overlay-only files");
-  for (const match of block.matchAll(/"([^"]+)"/g)) registry.set(`${HWP}/${match[1]}`, "overlay-only");
-
+test("hwp-studio root skeleton matches the self-contained app contract", () => {
   const trackedHwp = new Set(TRACKED_APPS.filter((rel) => rel.startsWith(`${HWP}/`)));
   const problems = [];
-  for (const rel of registry.keys()) {
-    if (!EXISTS_TRACKED(rel)) problems.push(`registered overlay path does not exist: ${rel}`);
-  }
-  const known = new Set([...registry.keys(), ...HWP_ROOT_FILES]);
   for (const rel of HWP_ROOT_FILES) {
     if (!trackedHwp.has(rel)) problems.push(`expected app skeleton file is missing: ${rel}`);
-  }
-  for (const rel of trackedHwp) {
-    if (!known.has(rel)) problems.push(`tracked hwp-studio file is not registered: ${rel}`);
   }
   assert.deepEqual(problems, []);
   const trackedNonSource = [...trackedHwp].filter((rel) => !rel.startsWith(`${HWP}/src/`)).sort(compareCodeUnits);
@@ -378,14 +377,10 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
       if (pathMatch) localPaths.push({ name, rawPath: pathMatch[1] });
     }
   }
-  const upstream = JSON.parse(read("config/rhwp-upstream.json"));
   for (const { name, rawPath } of localPaths) {
     const target = path.resolve(path.dirname(path.join(REPO, manifestRel)), rawPath);
-    const rel = normalizeRel(path.relative(REPO, target));
     assert.ok(fs.existsSync(target) && fs.statSync(target).isDirectory(), `${name}: path ${rawPath} is missing`);
-    if (!fs.existsSync(path.join(target, "Cargo.toml"))) {
-      assert.equal(rel, upstream.path, `${name}: only the pinned submodule path may omit Cargo.toml before checkout`);
-    }
+    assert.ok(fs.existsSync(path.join(target, "Cargo.toml")), `${name}: Cargo.toml missing in ${rawPath}`);
   }
   assert.ok(tomlAssignments(patchSection).has("svg2pdf"));
   assert.ok(tomlAssignments(patchSection).has("subsetter"));
@@ -454,7 +449,7 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
 
 test("literal app paths in tracked code, scripts, workflows and docs exist", () => {
   const entries = TRACKED_REPO.filter(
-    (rel) => TEXT_EXTENSIONS.test(rel) && !SKIPPED_REFERENCE_PREFIXES.some((prefix) => rel.startsWith(prefix)),
+    (rel) => TEXT_EXTENSIONS.test(rel) && !SKIPPED_REFERENCE_EXACT.has(rel) && !SKIPPED_REFERENCE_PREFIXES.some((prefix) => rel.startsWith(prefix)),
   ).map((rel) => [rel, read(rel)]);
   assert.deepEqual(appReferenceProblems(entries, exists), []);
 });

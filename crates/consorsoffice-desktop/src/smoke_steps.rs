@@ -13,7 +13,7 @@
 //!
 //! The sample file is the rhwp `shift-return.hwp` fixture, found through the compile-time manifest
 //! directory. That is valid here because the smoke run exists only for CI, which builds and starts the
-//! binary in the same job and checkout (`ci.yml`, after `scripts/checkout-rhwp.mjs`); an installed
+//! binary in the same job and checkout (`ci.yml`); an installed
 //! copy never runs `--smoke`.
 
 use crate::pdf_export;
@@ -160,7 +160,7 @@ fn window_state_round_trip(dir: &Path) -> Result<String, String> {
 
 const PREVIEW_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../third_party/rhwp/rhwp-studio/public/samples/shift-return.hwp"
+    "/../../fixtures/real-corpus/hwpx/hwpx-002.hwpx"
 );
 const PREVIEW_ID: &str = "0123456789abcdef";
 
@@ -171,10 +171,7 @@ pub fn preview_step() -> Result<String, String> {
 
 fn preview_step_for(path: &Path) -> Result<String, String> {
     if !path.is_file() {
-        return Err(format!(
-            "미리보기 샘플 파일이 없습니다 (node scripts/checkout-rhwp.mjs로 받습니다): {}",
-            path.display()
-        ));
+        return Err(format!("미리보기 샘플 파일이 없습니다: {}", path.display()));
     }
     let found = preview::load_preview(&PreviewState::new(), PREVIEW_ID, path)
         .ok_or("샘플 파일에서 미리보기 그림을 찾지 못했습니다.")?;
@@ -509,7 +506,10 @@ mod tests {
     #[test]
     fn the_preview_step_reads_a_picture_from_a_hangul_file_and_names_a_missing_sample() {
         let missing = preview_step_for(Path::new("/nonexistent/sample.hwp")).unwrap_err();
-        assert!(missing.contains("checkout-rhwp"), "{missing}");
+        assert!(
+            missing.contains("미리보기 샘플 파일이 없습니다"),
+            "{missing}"
+        );
         let dir = scratch_dir("preview-test").unwrap();
         let plain = dir.join("plain.hwp");
         std::fs::write(&plain, b"not a hangul file").unwrap();
@@ -521,10 +521,6 @@ mod tests {
 
     #[test]
     fn the_checked_out_sample_has_a_preview_picture() {
-        let fixture = Path::new(PREVIEW_FIXTURE);
-        if !fixture.is_file() {
-            return; // the sparse rhwp checkout is optional for local test runs; CI has it
-        }
         let detail = preview_step().expect("preview step");
         assert!(detail.starts_with("image/"), "{detail}");
     }

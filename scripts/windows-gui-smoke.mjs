@@ -19,8 +19,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const WASM_JS = path.join(REPO, "vendor/rhwp-core/rhwp.js");
-const WASM_BIN = path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm");
+const WASM_JS = path.join(REPO, "vendor/hwp2x-core/hwp2x.js");
+const WASM_BIN = path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm");
 export const DEFAULT_FIXTURE = path.join(REPO, "fixtures/real-corpus/hwp/hwp-005.hwp");
 export const EDIT_MARKER = "winsmoke2026";
 export const FAILURE_JSON_NAME = "windows-gui-smoke-failure.json";
@@ -100,11 +100,11 @@ export async function readDocumentText(bytes) {
   const doc = new wasm.HwpDocument(new Uint8Array(bytes));
   try {
     const parts = [];
-    const sections = doc.getSectionCount();
+    const sections = doc.sectionCount();
     for (let section = 0; section < sections; section += 1) {
-      const paragraphs = doc.getParagraphCount(section);
+      const paragraphs = doc.paragraphCount(section);
       for (let paragraph = 0; paragraph < paragraphs; paragraph += 1) {
-        const length = doc.getParagraphLength(section, paragraph);
+        const length = doc.paragraphLength(section, paragraph);
         if (length > 0) parts.push(doc.getTextRange(section, paragraph, 0, length));
       }
     }

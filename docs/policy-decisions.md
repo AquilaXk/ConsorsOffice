@@ -16319,3 +16319,20 @@
 - **Alternatives rejected** WASM과 네이티브 엔진 병행 유지(이중 유지비·9.16 MiB 번들·`'wasm-unsafe-eval'` 잔존), iframe 샌드박스 해제 후 직접 Tauri IPC 노출(PD-083 격리 위반), JS 스냅숏 직렬화 유지(큰 문서에서 편집·되돌리기 지연 및 메모리 낭비), 테스트 단언문 약화·건너뛰기.
 - **Verified by** `node scripts/build-hwp-studio.mjs`(0 `.wasm`, 글꼴 제외 2.92 MiB), `cargo fmt --all -- --check`, `cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings`, `cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings`, `cargo run -p consorsoffice-app -- --self-test`, `cargo test -p consorsoffice-app --lib`, `cargo test -p consorsoffice-app --test app_copilot`, `cargo test -p consorsoffice-desktop`, `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-licenses.mjs`, HWP·WebUI-HWP·CSP·벤더·고지·정책·워크플로·계약 Node 시험 전수, 실제 WebKit DOM `EO_ONLY=hwp` 28/28 통과.
 - **Revisit when** `hwp2x` 크레이트 버전을 올리거나 `apps/hwp-studio`에서 추가 네이티브 세션 명령이 필요할 때, SVG 아이콘 스프라이트 경량화로 번들을 추가 축소할 때.
+
+## PD-1096: 컨트롤 갤러리 스크린샷 회귀 기준선 OS 분리(macOS·Linux) 및 0.050% 한계 유지
+
+- **Status** Implemented (QA 승인 2026-12-28; 선택 로직 `scripts/webkit-dom/control-gallery.mjs`, 단위·계약 가드 `scripts/test-webkit-dom-shard.mjs`, Linux CI 기준 이미지 `fixtures/design-controls/control-gallery-{light,dark}-linux.png`, 문서 `docs/{design-system.md,environment-variables.md,policy-decisions.md}`).
+- **Context** 기존 컨트롤 갤러리 스크린샷 회귀 기준선(`fixtures/design-controls/control-gallery-{light,dark}.png`)은 macOS WebKit에서 캡처된 단일 기준선이었다. Ubuntu 22.04 CI WebKit에서는 `--font-family-ui`의 macOS·Windows 글꼴이 없어 Linux 기본 `sans-serif`로 폴백되며, `.dialog-section-title` 줄 높이가 섹션마다 +2px씩 누적 이동하고 FreeType/Cairo와 CoreText의 래스터라이징 차이가 더해져 색 회귀 0건(빈 캔버스 0/80,100 차이, 표면·견본 RGB 전수 일치)임에도 다크 9.414%(45,751/486,000 px), 라이트 9.384%(45,607/486,000 px) 차이로 `0.050%` 한계를 초과해 실패했다.
+- **Decision (`PD-1096`)**
+  1. **OS별 기준선 분리**: `scripts/webkit-dom/control-gallery.mjs`에 `GALLERY_PLATFORM_BASELINES`와 `galleryBaselineFile(theme, platform = process.platform)`을 두고 플랫폼별로 기준 이미지를 선택한다.
+     - macOS(`darwin`): 기존 `fixtures/design-controls/control-gallery-light.png`·`control-gallery-dark.png` 유지.
+     - Linux CI(`linux`): Ubuntu 22.04 CI WebKit 아티팩트에서 확보한 `fixtures/design-controls/control-gallery-light-linux.png`(CI Full run `52177759174` `webkit-dom-captures-4`)·`control-gallery-dark-linux.png`(CI run `52174057893` `webkit-dom-captures-1`, CI Full run `52177759174` `webkit-dom-captures-1`과 SHA-256 비트 동일) 사용.
+     - 미지원 플랫폼(`win32` 등)이나 알 수 없는 테마는 다른 OS 기준선으로 폴백하지 않고 즉시 예외로 Fail-Closed 거부한다.
+  2. **허용 한계 유지**: `MAX_CHANNEL_DELTA = 3`, `MAX_MISMATCH_RATIO = 0.0005`(`0.050%`)는 전혀 완화하지 않으며, 테스트 삭제·스킵·시각 UI 변경도 하지 않는다.
+  3. **계약 가드 고정**: `scripts/test-webkit-dom-shard.mjs`가 `darwin`·`linux` 선택 규칙, 미지원 OS/테마 Fail-Closed 거부, 4장 PNG의 900×540 RGBA 무결성, 테마 간 차이, `darwin` vs `linux` 상호 비동일성(타 OS 기준선 복사 방지), `0.050%` 한계 상수를 모두 고정한다.
+- **Why** 0.050%(243 px) 정밀 회귀 감시를 유지하면서도 Ubuntu CI와 macOS 로컬 양쪽에서 글꼴 폴백·래스터라이저 차이로 인한 오탐 없이 0.000% 정밀 비교를 수행할 수 있다.
+- **Trade-offs** 의도적인 컨트롤 시각 변경 시 macOS와 Linux 기준선 2쌍(총 4장)을 각각 해당 OS WebKit에서 갱신해야 한다.
+- **Alternatives rejected** 허용 한계 완화(실제 시각 회귀를 놓침), Linux 단일 기준선으로 교체(macOS 로컬 `EO_ONLY=gallery` 상시 실패), macOS 러너로 갤러리 단독 분리(러너 비용 증가 및 Linux WebKit 검증 상실), macOS 캡처를 Linux 기준선으로 복사(근본 원인 미해결).
+- **Verified by** `node --test scripts/test-webkit-dom-shard.mjs scripts/test-policy-decisions-contract.mjs scripts/test-design-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, `EO_ONLY=gallery` macOS 로컬 실행(light/dark 모두 0/486,000 px, 0.000%), 전체 Node·전체 WebKit-DOM·Rust fmt/clippy(workspace·desktop).
+- **Revisit when** 컨트롤 갤러리 마크업·스타일을 의도적으로 변경하거나 CI WebKit 기반 OS·시스템 글꼴 패키지가 바뀔 때.

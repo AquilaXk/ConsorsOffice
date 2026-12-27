@@ -12,14 +12,22 @@ import {
   CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, caretGapViolations, layoutControlGallery, menuArrowGeometryViolations,
 } from "../test-support/control-gallery.mjs";
 
-// The control gallery screenshot regression (docs/design-system.md "가드 방식"): one page with the combo, stepper, unit,
-// colour, ribbon caret and menu controls, compared against the light and dark baseline PNGs in fixtures/design-controls/.
-// The baseline is refreshed only on an intended control change with EO_UPDATE_CONTROL_GALLERY=1 in the same WebKit build.
+// The control gallery screenshot regression (docs/design-system.md "가드 방식", PD-1096): one page with the combo,
+// stepper, unit, colour, ribbon caret and menu controls, compared against OS-specific light and dark baseline PNGs in
+// fixtures/design-controls/ (macOS: control-gallery-{light,dark}.png; Linux CI: control-gallery-{light,dark}-linux.png).
+// The baseline is refreshed only on an intended control change with EO_UPDATE_CONTROL_GALLERY=1 on that target platform.
 
 export const GALLERY_BASELINE_DIR = path.join(REPO, "fixtures/design-controls");
 export const GALLERY_BASELINES = Object.freeze({
   light: "control-gallery-light.png",
   dark: "control-gallery-dark.png",
+});
+export const GALLERY_PLATFORM_BASELINES = Object.freeze({
+  darwin: GALLERY_BASELINES,
+  linux: Object.freeze({
+    light: "control-gallery-light-linux.png",
+    dark: "control-gallery-dark-linux.png",
+  }),
 });
 export const MAX_CHANNEL_DELTA = 3;
 export const MAX_MISMATCH_RATIO = 0.0005;
@@ -125,7 +133,25 @@ export function comparePng(actualBuffer, baselineBuffer, options = {}) {
   };
 }
 
-export const galleryBaselinePath = (theme) => path.join(GALLERY_BASELINE_DIR, GALLERY_BASELINES[theme]);
+/** Resolves the OS-specific baseline PNG filename for `theme` and `platform`, failing closed on unsupported values. */
+export function galleryBaselineFile(theme, platform = process.platform) {
+  const table = Object.hasOwn(GALLERY_PLATFORM_BASELINES, platform) ? GALLERY_PLATFORM_BASELINES[platform] : null;
+  if (!table) {
+    throw new Error(
+      `unsupported control gallery baseline platform ${JSON.stringify(platform)} (supported: ${Object.keys(GALLERY_PLATFORM_BASELINES).join(", ")})`,
+    );
+  }
+  const file = Object.hasOwn(table, theme) ? table[theme] : null;
+  if (!file) {
+    throw new Error(
+      `unknown control gallery theme ${JSON.stringify(theme)} (supported: ${Object.keys(table).join(", ")})`,
+    );
+  }
+  return file;
+}
+
+export const galleryBaselinePath = (theme, platform = process.platform) =>
+  path.join(GALLERY_BASELINE_DIR, galleryBaselineFile(theme, platform));
 
 async function setTheme(page, theme) {
   await page.evaluate((mode) => {

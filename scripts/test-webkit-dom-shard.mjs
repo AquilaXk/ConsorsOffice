@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { keepEditorPort } from "./webkit-dom/hwp.mjs";
-import { GALLERY_BASELINES, comparePng, decodePng, galleryBaselinePath } from "./webkit-dom/control-gallery.mjs";
+import {
+  GALLERY_BASELINES,
+  GALLERY_PLATFORM_BASELINES,
+  MAX_CHANNEL_DELTA,
+  MAX_MISMATCH_RATIO,
+  comparePng,
+  decodePng,
+  galleryBaselineFile,
+  galleryBaselinePath,
+} from "./webkit-dom/control-gallery.mjs";
 import {
   MAX_SHARDS,
   WEBKIT_WASM_JSC_ENV,
@@ -89,21 +99,71 @@ test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, gallery, prepush, 
   }
 });
 
-test("the control gallery baselines exist as 900x540 PNGs and the comparison catches a different theme", () => {
-  const buffers = {};
-  for (const [theme, file] of Object.entries(GALLERY_BASELINES)) {
-    assert.equal(path.basename(galleryBaselinePath(theme)), file);
-    const buffer = fs.readFileSync(galleryBaselinePath(theme));
-    buffers[theme] = buffer;
-    const decoded = decodePng(buffer);
-    assert.deepEqual([decoded.width, decoded.height, decoded.channels], [900, 540, 4], `${theme} baseline dimensions`);
-    const same = comparePng(buffer, buffer);
-    assert.equal(same.ok, true);
-    assert.equal(same.mismatched, 0);
+test("the control gallery baselines exist as 900x540 PNGs per platform and keep OS separation and 0.050% threshold (PD-1096)", () => {
+  assert.equal(MAX_CHANNEL_DELTA, 3, "channel delta tolerance stays at 3");
+  assert.equal(MAX_MISMATCH_RATIO, 0.0005, "mismatch threshold stays at 0.050%");
+  assert.deepEqual(Object.keys(GALLERY_PLATFORM_BASELINES).sort((a, b) => a.localeCompare(b)), ["darwin", "linux"]);
+
+  // Explicit platform selection rules: darwin uses unsuffixed macOS baselines, linux uses -linux baselines.
+  assert.equal(galleryBaselineFile("light", "darwin"), "control-gallery-light.png");
+  assert.equal(galleryBaselineFile("dark", "darwin"), "control-gallery-dark.png");
+  assert.equal(galleryBaselineFile("light", "linux"), "control-gallery-light-linux.png");
+  assert.equal(galleryBaselineFile("dark", "linux"), "control-gallery-dark-linux.png");
+  assert.equal(path.basename(galleryBaselinePath("light", "darwin")), GALLERY_BASELINES.light);
+  assert.equal(path.basename(galleryBaselinePath("dark", "darwin")), GALLERY_BASELINES.dark);
+  assert.equal(path.basename(galleryBaselinePath("light", "linux")), "control-gallery-light-linux.png");
+  assert.equal(path.basename(galleryBaselinePath("dark", "linux")), "control-gallery-dark-linux.png");
+  if (Object.hasOwn(GALLERY_PLATFORM_BASELINES, process.platform)) {
+    assert.equal(galleryBaselinePath("light"), galleryBaselinePath("light", process.platform));
+    assert.equal(galleryBaselinePath("dark"), galleryBaselinePath("dark", process.platform));
   }
-  const different = comparePng(buffers.light, buffers.dark);
-  assert.equal(different.ok, false);
-  assert.ok(different.mismatched > 1000, "light and dark baselines differ");
+
+  // Fail closed on unsupported platforms or unknown themes (no silent cross-OS fallback).
+  for (const badPlatform of ["win32", "freebsd", "", null, "Linux", "Darwin", "toString"]) {
+    assert.throws(
+      () => galleryBaselinePath("dark", badPlatform),
+      /unsupported control gallery baseline platform/,
+      `expected rejection for platform ${JSON.stringify(badPlatform)}`,
+    );
+  }
+  for (const badTheme of ["sepia", "", null, "DARK", "toString"]) {
+    assert.throws(
+      () => galleryBaselinePath(badTheme, "linux"),
+      /unknown control gallery theme/,
+      `expected rejection for theme ${JSON.stringify(badTheme)}`,
+    );
+  }
+
+  const byPlatform = {};
+  for (const [platform, themes] of Object.entries(GALLERY_PLATFORM_BASELINES)) {
+    byPlatform[platform] = {};
+    for (const [theme, file] of Object.entries(themes)) {
+      const fullPath = galleryBaselinePath(theme, platform);
+      assert.equal(path.basename(fullPath), file);
+      const buffer = fs.readFileSync(fullPath);
+      byPlatform[platform][theme] = buffer;
+      const decoded = decodePng(buffer);
+      assert.deepEqual([decoded.width, decoded.height, decoded.channels], [900, 540, 4], `${platform}/${theme} baseline dimensions`);
+      const same = comparePng(buffer, buffer);
+      assert.equal(same.ok, true);
+      assert.equal(same.mismatched, 0);
+    }
+    const differentTheme = comparePng(byPlatform[platform].light, byPlatform[platform].dark);
+    assert.equal(differentTheme.ok, false);
+    assert.ok(differentTheme.mismatched > 1000, `${platform}: light and dark baselines differ`);
+  }
+
+  // Guard against copying macOS captures into Linux baselines: each OS keeps its native WebKit baseline.
+  const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+  for (const theme of Object.keys(GALLERY_BASELINES)) {
+    assert.notEqual(
+      sha256(byPlatform.darwin[theme]),
+      sha256(byPlatform.linux[theme]),
+      `${theme}: darwin and linux baselines must remain distinct OS captures`,
+    );
+    const crossOs = comparePng(byPlatform.darwin[theme], byPlatform.linux[theme]);
+    assert.equal(crossOs.ok, false, `${theme}: darwin and linux baselines differ across OS font stacks`);
+  }
 });
 
 test("selectShardGroups partitions multi-module steps with global round-robin, zero loss, and zero overlap", () => {

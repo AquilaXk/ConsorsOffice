@@ -685,7 +685,6 @@ fn write_split(
             Ok(())
         };
         session.render_batch(ranges, engine, deadline, &mut on_built)?;
-        drop(on_built);
         if index != names.len() {
             return Err("분할 결과가 요청한 파일 수보다 적습니다.".to_string());
         }

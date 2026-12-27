@@ -12,7 +12,10 @@ use consorsoffice_formats::{
 };
 
 use crate::convert_structured::RichPdfRenderer;
-use crate::copilot::{CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotStreamClient};
+use crate::copilot::{
+    CopilotAuditSink, CopilotEnterpriseGuard, CopilotEventSink, CopilotHost, CopilotLlmClient,
+    CopilotStreamClient,
+};
 
 /// Writes a document the engine wrote as HWPX out as HWP 5.0 bytes (PD-178).
 pub type RichHwpWriter<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
@@ -40,6 +43,10 @@ pub struct ShellWriters<'a> {
     pub llm_stream: Option<&'a CopilotStreamClient<'a>>,
     /// Receives the pieces of the model's text for the page (PD-268).
     pub copilot_events: Option<&'a CopilotEventSink<'a>>,
+    /// Enterprise security guard enforced fail-closed inside Copilot actions.
+    pub copilot_enterprise: Option<&'a CopilotEnterpriseGuard>,
+    /// Metadata-only audit event sink for Copilot actions.
+    pub copilot_audit: Option<&'a CopilotAuditSink<'a>>,
 }
 
 impl<'a> ShellWriters<'a> {
@@ -48,6 +55,8 @@ impl<'a> ShellWriters<'a> {
             llm: self.llm,
             llm_stream: self.llm_stream,
             events: self.copilot_events,
+            enterprise: self.copilot_enterprise,
+            audit_sink: self.copilot_audit,
         }
     }
 }

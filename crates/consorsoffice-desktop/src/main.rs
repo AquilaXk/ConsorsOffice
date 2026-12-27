@@ -6,6 +6,7 @@
 
 mod app_commands;
 mod app_quit;
+mod audit_log;
 mod confirm_dialog;
 mod conflict_recovery;
 mod copilot_http;
@@ -195,6 +196,15 @@ async fn ipc_dispatch(
                 copilot_http::send_stream_piece(channel, event);
             }
         };
+        let enterprise_guard = match enterprise_policy::runtime_policy() {
+            Ok(policy) => policy.copilot_guard(),
+            Err(err) => {
+                consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(err)
+            }
+        };
+        let audit_sink = |event: &consorsoffice_app::copilot::types::CopilotAuditEvent<'_>| {
+            audit_log::record_runtime_event(event);
+        };
         let writers = ShellWriters {
             pdf: Some(&draw),
             pages_pdf: Some(&draw_pages_pdf),
@@ -203,6 +213,8 @@ async fn ipc_dispatch(
             llm: Some(&copilot_http::complete),
             llm_stream: Some(&copilot_http::complete_stream),
             copilot_events: stream_channel.is_some().then_some(&emit as _),
+            copilot_enterprise: Some(&enterprise_guard),
+            copilot_audit: Some(&audit_sink),
         };
         ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             &command, &payload, &owner, writers,
@@ -646,8 +658,17 @@ fn main() {
         ])
         .setup(move |app| {
             let app_data_dir = app.path().app_data_dir().ok();
-            if let Err(err) = enterprise_policy::init_runtime(app_data_dir.as_deref()) {
-                eprintln!("enterprise policy: {err}");
+            match enterprise_policy::init_runtime(app_data_dir.as_deref()) {
+                Ok(policy) => {
+                    if let Err(err) =
+                        audit_log::init_runtime(app_data_dir.as_deref(), policy.audit_log)
+                    {
+                        eprintln!("audit log: {err}");
+                    }
+                }
+                Err(err) => {
+                    eprintln!("enterprise policy: {err}");
+                }
             }
             app.manage(shell_caller::ShellTokens::default());
             app.manage(if smoke_mode {

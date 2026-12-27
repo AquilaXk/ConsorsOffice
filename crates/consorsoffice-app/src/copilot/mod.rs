@@ -31,13 +31,24 @@ pub mod wire_error;
 
 pub use op_serialize::serialize_run_response;
 pub use types::{
-    ChunkSink, CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest,
-    CopilotStreamClient, CopilotStreamEvent, HttpMethod,
+    ChunkSink, CopilotAuditEvent, CopilotAuditSink, CopilotEnterpriseGuard, CopilotEventSink,
+    CopilotHost, CopilotLlmClient, CopilotLlmRequest, CopilotStreamClient, CopilotStreamEvent,
+    HttpMethod, NetworkMode, PiiMode,
 };
 pub use wire_error::{ChunkSinkAction, WireTransportError};
 
 use providers::{chat_endpoint_target, models_endpoint_target};
 use types::{parse_provider_config, parse_run_request};
+
+pub(super) fn audit_outcome_for_error(err: &ConsorsOfficeError) -> (&'static str, &'static str) {
+    match err {
+        ConsorsOfficeError::SecurityViolation(_) => ("blocked", "security_violation"),
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
+        | ConsorsOfficeError::PayloadTooLarge { .. } => ("blocked", "budget_exceeded"),
+        ConsorsOfficeError::InvalidArgument(_) => ("error", "invalid_argument"),
+        _ => ("error", "engine_error"),
+    }
+}
 
 pub fn handle_copilot_ipc(
     payload: &str,
@@ -64,10 +75,9 @@ pub(crate) fn handle_copilot_ipc_entries(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
 ) -> Result<String, ConsorsOfficeError> {
-    let llm = host.llm;
     match action {
-        "copilot_test_provider" => handle_test_provider(entries, llm),
-        "copilot_list_models" => handle_list_models(entries, llm),
+        "copilot_test_provider" => handle_test_provider(entries, host),
+        "copilot_list_models" => handle_list_models(entries, host),
         "copilot_run" => handle_run(entries, host),
         "copilot_compact_summary" => compact_summary::handle_compact_summary(entries, host),
         "copilot_suggest_next" => compact_summary::handle_suggest_next(entries, host),
@@ -82,75 +92,166 @@ pub(crate) fn handle_copilot_ipc_entries(
 
 fn handle_test_provider(
     entries: &[(String, StrictJsonValue)],
-    llm: Option<&CopilotLlmClient<'_>>,
+    host: CopilotHost<'_>,
 ) -> Result<String, ConsorsOfficeError> {
+    let default_guard = CopilotEnterpriseGuard::default();
+    let guard = host.enterprise.unwrap_or(&default_guard);
+    let llm = host.llm;
     let provider = parse_provider_config(entries)?;
-    if provider.model.trim().is_empty() {
-        let target = models_endpoint_target(&provider);
-        let endpoint = ssrf::validate_provider_target(
+    let mut host_label = String::new();
+    let mut zdr_applied = false;
+    let result: Result<String, ConsorsOfficeError> = (|| {
+        guard.validate_provider_lock(&provider, !provider.model.trim().is_empty())?;
+        if provider.model.trim().is_empty() {
+            let target = models_endpoint_target(&provider);
+            let endpoint = ssrf::validate_provider_target_with_mode(
+                provider.kind.is_local_loopback(),
+                &provider.base_url,
+                target,
+                guard.network_mode,
+            )?;
+            host_label = endpoint.host.clone();
+            guard.validate_host_allowed(&endpoint.host)?;
+            zdr_applied =
+                guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
+            return llm_client::test_provider_models_endpoint(&provider, &endpoint, None, llm);
+        }
+        // 모델이 지정된 경우에도 엔드포인트 보안 검증 후 무료 GET /models를 우선 확인한다.
+        let chat_target = chat_endpoint_target(&provider, false);
+        let chat_endpoint = ssrf::validate_provider_target_with_mode(
             provider.kind.is_local_loopback(),
             &provider.base_url,
-            target,
+            chat_target,
+            guard.network_mode,
         )?;
-        return llm_client::test_provider_models_endpoint(&provider, &endpoint, None, llm);
-    }
-    // 모델이 지정된 경우에도 엔드포인트 보안 검증 후 무료 GET /models를 우선 확인한다.
-    let chat_target = chat_endpoint_target(&provider, false);
-    let chat_endpoint = ssrf::validate_provider_target(
-        provider.kind.is_local_loopback(),
-        &provider.base_url,
-        chat_target,
-    )?;
-    let models_target = models_endpoint_target(&provider);
-    if let Ok(models_endpoint) = ssrf::validate_provider_target(
-        provider.kind.is_local_loopback(),
-        &provider.base_url,
-        models_target,
-    ) {
-        match llm_client::test_provider_models_endpoint(
-            &provider,
-            &models_endpoint,
-            Some(&provider.model),
-            llm,
+        host_label = chat_endpoint.host.clone();
+        guard.validate_host_allowed(&chat_endpoint.host)?;
+        zdr_applied = guard
+            .validate_zdr_host_and_addrs(&chat_endpoint.host, &chat_endpoint.resolved_addrs)?;
+        let models_target = models_endpoint_target(&provider);
+        if let Ok(models_endpoint) = ssrf::validate_provider_target_with_mode(
+            provider.kind.is_local_loopback(),
+            &provider.base_url,
+            models_target,
+            guard.network_mode,
         ) {
-            Ok(json) => return Ok(json),
-            Err(
-                err @ (ConsorsOfficeError::SecurityViolation(_)
-                | ConsorsOfficeError::ResourceBudgetExceeded(_)),
-            ) => return Err(err),
-            Err(err) if llm_client::should_fail_closed_on_test_error(&err) => return Err(err),
-            Err(_) => {}
+            match llm_client::test_provider_models_endpoint(
+                &provider,
+                &models_endpoint,
+                Some(&provider.model),
+                llm,
+            ) {
+                Ok(json) => return Ok(json),
+                Err(
+                    err @ (ConsorsOfficeError::SecurityViolation(_)
+                    | ConsorsOfficeError::ResourceBudgetExceeded(_)),
+                ) => return Err(err),
+                Err(err) if llm_client::should_fail_closed_on_test_error(&err) => return Err(err),
+                Err(_) => {}
+            }
         }
+        llm_client::test_provider_endpoint_with_zdr(
+            &provider,
+            &chat_endpoint,
+            llm,
+            guard.require_zdr,
+        )
+    })();
+    if let Some(sink) = host.audit_sink {
+        let (outcome, error_kind) = match &result {
+            Ok(_) => ("ok", None),
+            Err(err) => {
+                let (o, k) = audit_outcome_for_error(err);
+                (o, Some(k))
+            }
+        };
+        sink(&CopilotAuditEvent {
+            event: "copilot_test_provider",
+            module: None,
+            provider: provider.kind.as_id(),
+            model: provider.model.trim(),
+            host: &host_label,
+            network_mode: guard.network_mode,
+            pii_mode: guard.pii_mode,
+            pii_redacted_count: 0,
+            zdr_applied,
+            outcome,
+            error_kind,
+            in_tokens: None,
+            out_tokens: None,
+        });
     }
-    llm_client::test_provider_endpoint(&provider, &chat_endpoint, llm)
+    result
 }
 
 fn handle_list_models(
     entries: &[(String, StrictJsonValue)],
-    llm: Option<&CopilotLlmClient<'_>>,
+    host: CopilotHost<'_>,
 ) -> Result<String, ConsorsOfficeError> {
+    let default_guard = CopilotEnterpriseGuard::default();
+    let guard = host.enterprise.unwrap_or(&default_guard);
+    let llm = host.llm;
     let provider = parse_provider_config(entries)?;
     let optional = StrictJsonValue::get_field(entries, "optional")
         .and_then(StrictJsonValue::as_bool)
         .unwrap_or(false);
-    if optional && llm.is_none() && !provider.kind.is_local_loopback() {
-        return llm_client::discover_provider_models(&provider, None, llm);
+    let mut host_label = String::new();
+    let mut zdr_applied = false;
+    let result: Result<String, ConsorsOfficeError> = (|| {
+        guard.validate_provider_lock(&provider, false)?;
+        if optional && llm.is_none() && !provider.kind.is_local_loopback() {
+            return llm_client::discover_provider_models(&provider, None, llm);
+        }
+        let target = models_endpoint_target(&provider);
+        let endpoint = match ssrf::validate_provider_target_with_mode(
+            provider.kind.is_local_loopback(),
+            &provider.base_url,
+            target,
+            guard.network_mode,
+        ) {
+            Ok(ep) => ep,
+            Err(err @ ConsorsOfficeError::SecurityViolation(_)) => return Err(err),
+            Err(_) if optional => {
+                return llm_client::discover_provider_models(&provider, None, llm)
+            }
+            Err(e) => return Err(e),
+        };
+        host_label = endpoint.host.clone();
+        guard.validate_host_allowed(&endpoint.host)?;
+        zdr_applied =
+            guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
+        match llm_client::discover_provider_models(&provider, Some(&endpoint), llm) {
+            Ok(res) => Ok(res),
+            Err(err @ ConsorsOfficeError::SecurityViolation(_)) => Err(err),
+            Err(_) if optional => llm_client::discover_provider_models(&provider, None, llm),
+            Err(e) => Err(e),
+        }
+    })();
+    if let Some(sink) = host.audit_sink {
+        let (outcome, error_kind) = match &result {
+            Ok(_) => ("ok", None),
+            Err(err) => {
+                let (o, k) = audit_outcome_for_error(err);
+                (o, Some(k))
+            }
+        };
+        sink(&CopilotAuditEvent {
+            event: "copilot_list_models",
+            module: None,
+            provider: provider.kind.as_id(),
+            model: provider.model.trim(),
+            host: &host_label,
+            network_mode: guard.network_mode,
+            pii_mode: guard.pii_mode,
+            pii_redacted_count: 0,
+            zdr_applied,
+            outcome,
+            error_kind,
+            in_tokens: None,
+            out_tokens: None,
+        });
     }
-    let target = models_endpoint_target(&provider);
-    let endpoint = match ssrf::validate_provider_target(
-        provider.kind.is_local_loopback(),
-        &provider.base_url,
-        target,
-    ) {
-        Ok(ep) => ep,
-        Err(_) if optional => return llm_client::discover_provider_models(&provider, None, llm),
-        Err(e) => return Err(e),
-    };
-    match llm_client::discover_provider_models(&provider, Some(&endpoint), llm) {
-        Ok(res) => Ok(res),
-        Err(_) if optional => llm_client::discover_provider_models(&provider, None, llm),
-        Err(e) => Err(e),
-    }
+    result
 }
 
 fn stream_plan<'a>(
@@ -173,34 +274,92 @@ fn handle_run(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
 ) -> Result<String, ConsorsOfficeError> {
+    let default_guard = CopilotEnterpriseGuard::default();
+    let guard = host.enterprise.unwrap_or(&default_guard);
     let req = parse_run_request(entries)?;
-    let (cancel_handle, _registration) = match StrictJsonValue::get_str(entries, "requestId") {
-        Some(id) => {
-            let (handle, guard) = cancel::register(id)?;
-            (handle, Some(guard))
-        }
-        None => (cancel::CancelHandle::default(), None),
-    };
-    let stream = stream_plan(entries, host);
-    let target = chat_endpoint_target(&req.provider, stream.is_some());
-    let endpoint = ssrf::validate_provider_target(
-        req.provider.kind.is_local_loopback(),
-        &req.provider.base_url,
-        target,
-    )?;
-    let mut response =
-        llm_client::run_remote_or_local(&req, &endpoint, host.llm, stream, cancel_handle)?;
+    let mut host_label = String::new();
+    let mut zdr_applied = false;
+    let outcome: Result<types::CopilotRunResponse, ConsorsOfficeError> = (|| {
+        guard.validate_provider_lock(&req.provider, true)?;
+        guard.validate_pii_override(req.allow_pii_once)?;
+        let (cancel_handle, _registration) = match StrictJsonValue::get_str(entries, "requestId") {
+            Some(id) => {
+                let (handle, guard_reg) = cancel::register(id)?;
+                (handle, Some(guard_reg))
+            }
+            None => (cancel::CancelHandle::default(), None),
+        };
+        let stream = stream_plan(entries, host);
+        let target = chat_endpoint_target(&req.provider, stream.is_some());
+        let endpoint = ssrf::validate_provider_target_with_mode(
+            req.provider.kind.is_local_loopback(),
+            &req.provider.base_url,
+            target,
+            guard.network_mode,
+        )?;
+        host_label = endpoint.host.clone();
+        guard.validate_host_allowed(&endpoint.host)?;
+        zdr_applied =
+            guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
+        let mut response = llm_client::run_remote_or_local_with_guard(
+            &req,
+            &endpoint,
+            host.llm,
+            stream,
+            cancel_handle,
+            guard,
+        )?;
 
-    // Fail-closed read-only invariant across all providers.
-    if req.is_read_only() {
-        response.operations.clear();
-        response.dropped_operations = 0;
-        response.updated_in_place = false;
-    } else {
-        response.updated_in_place = !response.operations.is_empty();
+        // Fail-closed read-only invariant across all providers.
+        if req.is_read_only() {
+            response.operations.clear();
+            response.dropped_operations = 0;
+            response.updated_in_place = false;
+        } else {
+            response.updated_in_place = !response.operations.is_empty();
+        }
+        Ok(response)
+    })();
+
+    if let Some(sink) = host.audit_sink {
+        match &outcome {
+            Ok(resp) => sink(&CopilotAuditEvent {
+                event: "copilot_run",
+                module: Some(req.module.as_str()),
+                provider: req.provider.kind.as_id(),
+                model: req.provider.model.trim(),
+                host: &host_label,
+                network_mode: guard.network_mode,
+                pii_mode: guard.pii_mode,
+                pii_redacted_count: resp.pii_redacted_count,
+                zdr_applied,
+                outcome: "ok",
+                error_kind: None,
+                in_tokens: resp.usage.map(|u| u.input_tokens),
+                out_tokens: resp.usage.map(|u| u.output_tokens),
+            }),
+            Err(err) => {
+                let (out, kind) = audit_outcome_for_error(err);
+                sink(&CopilotAuditEvent {
+                    event: "copilot_run",
+                    module: Some(req.module.as_str()),
+                    provider: req.provider.kind.as_id(),
+                    model: req.provider.model.trim(),
+                    host: &host_label,
+                    network_mode: guard.network_mode,
+                    pii_mode: guard.pii_mode,
+                    pii_redacted_count: 0,
+                    zdr_applied,
+                    outcome: out,
+                    error_kind: Some(kind),
+                    in_tokens: None,
+                    out_tokens: None,
+                });
+            }
+        }
     }
 
-    Ok(serialize_run_response(&response))
+    outcome.map(|resp| serialize_run_response(&resp))
 }
 
 fn handle_cancel(entries: &[(String, StrictJsonValue)]) -> Result<String, ConsorsOfficeError> {

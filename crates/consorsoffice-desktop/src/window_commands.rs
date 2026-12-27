@@ -165,6 +165,10 @@ impl AppWindows {
     /// the window is no longer its owner, has no path to save to and holds none of its bytes.
     /// A save to a file of its own that finished first (the page may still have been asking about
     /// the open) is not the failed open's: that file and its claim stay.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "helper called by window_commands unit tests")
+    )]
     fn abandon_open(&self, label: &str) {
         self.abandon_open_keeping_recent(label, false);
     }

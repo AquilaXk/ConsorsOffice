@@ -796,3 +796,21 @@ fn connect_timeout_splits_budget_across_addresses_and_strips_ipv6_brackets() {
     // Already-expired deadline must fail closed before attempting any connect.
     assert!(connect_first_reachable(&[live_addr], Instant::now()).is_err());
 }
+
+#[test]
+fn update_check_blocks_external_github_requests_under_lan_only_and_loopback_only() {
+    use crate::enterprise_policy::EnterprisePolicy;
+    use consorsoffice_app::copilot::types::NetworkMode;
+
+    for mode in [NetworkMode::LanOnly, NetworkMode::LoopbackOnly] {
+        let policy = EnterprisePolicy {
+            network_mode: mode,
+            ..EnterprisePolicy::default()
+        };
+        let err = fetch_release_with_policy(RELEASES_API, true, "0.3.0", &policy).unwrap_err();
+        assert!(
+            err.contains("차단"),
+            "networkMode={mode:?} must fail-closed block GitHub release fetch: {err}"
+        );
+    }
+}

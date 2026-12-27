@@ -187,3 +187,70 @@ test("기업 정책은 기본 제공자만 지정할 수 있고 위조된 스냅
   assert.equal(badDocument.documentElement.innerHTML.includes("<img src=x>"), false);
   assert.equal(badDocument.getElementById("copilot-enterprise-summary").textContent.includes("evil.example/path"), false);
 });
+
+test("기업 정책의 piiMode가 mandatory 또는 block_egress이면 원문 다시 보내기 단추를 숨긴다", async () => {
+  for (const [piiMode, expectButton] of [
+    ["optional", true],
+    ["mandatory", false],
+    ["block_egress", false],
+  ]) {
+    const { shell } = createEnterpriseShell(
+      {
+        managed: true,
+        provider: "openai",
+        baseUrl: "https://api.openai.com/v1",
+        model: "gpt-4o",
+        lockProvider: false,
+        allowedHosts: [],
+        piiMode,
+        requireZdr: false,
+        zdrAttestedHosts: [],
+        networkMode: "cloud",
+        auditLogEnabled: false,
+        proxyConfigured: false,
+        caBundleConfigured: false,
+        source: "file",
+      },
+      {
+        activeProvider: "openai",
+        activeModel: "gpt-4o",
+        urlsByProvider: { openai: "https://api.openai.com/v1" },
+        modelsByProvider: { openai: "gpt-4o" },
+        keysByProvider: { openai: "sk-test" },
+        keyUrlsByProvider: { openai: "https://api.openai.com/v1" },
+      },
+    );
+    const harness = await createWorkspaceHarness({
+      search: `?module=DOC&win=w-enterprise-pii-${piiMode}`,
+      localStorage: createMemoryStorage(),
+      shellCommands: shell,
+      tauriInvoke: async (_cmd, { payload }) => {
+        const req = JSON.parse(payload || "{}");
+        if (req.action === "copilot_run") {
+          return {
+            status: "ok",
+            reply: "보호 응답",
+            operations: [],
+            locations: [],
+            piiProtected: true,
+            piiRedactedCount: 2,
+          };
+        }
+        return { status: "ok" };
+      },
+    });
+    await flushAsyncTurns(10);
+    const { document, userClick } = harness;
+    userClick(document.getElementById("btn-copilot-toggle"));
+    const input = document.getElementById("copilot-input");
+    input.value = "연락처 test@example.com 요약";
+    input.dispatchEvent({ type: "input", target: input });
+    userClick(document.getElementById("btn-copilot-send"));
+    await flushAsyncTurns(14);
+
+    const badge = document.querySelector(".eo-copilot-pii-badge");
+    assert.ok(badge, `pii badge rendered for ${piiMode}`);
+    const overrideBtn = document.querySelector(".eo-copilot-pii-override-btn");
+    assert.equal(Boolean(overrideBtn), expectButton, `override button visibility for piiMode=${piiMode}`);
+  }
+});

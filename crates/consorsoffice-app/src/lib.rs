@@ -136,8 +136,9 @@ pub use benchmark::*;
 pub use convert_hwp::{RichHwpWriter, RichThumbnailRenderer, ShellWriters};
 pub use convert_structured::RichPdfRenderer;
 pub use copilot::{
-    ChunkSink, ChunkSinkAction, CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest,
-    CopilotStreamClient, CopilotStreamEvent, WireTransportError,
+    ChunkSink, ChunkSinkAction, CopilotAuditEvent, CopilotAuditSink, CopilotEnterpriseGuard,
+    CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest, CopilotStreamClient,
+    CopilotStreamEvent, NetworkMode, PiiMode, WireTransportError,
 };
 pub use ffi::*;
 #[cfg(feature = "embed-webui")]
@@ -212,6 +213,7 @@ impl ConsorsOfficeIpcRouter {
 
     /// [`Self::dispatch_inner`] with a payload JSON object the transport already parsed, so
     /// `run_smart_assistant` does not parse the same payload a second time.
+    #[cfg(feature = "embed-webui")]
     pub(crate) fn dispatch_pre_parsed(
         command: &str,
         payload: &str,

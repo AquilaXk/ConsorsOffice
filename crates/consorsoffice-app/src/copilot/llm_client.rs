@@ -14,14 +14,15 @@ use super::operations::{
 use super::pii::{PiiVault, StreamingPiiRestorer};
 use super::prompt::build_prompt_bundle_for_llm;
 use super::providers::{
-    build_provider_chat_body_with_all_parts, build_provider_headers, build_provider_ping_body,
+    build_provider_chat_body_with_zdr, build_provider_headers, build_provider_ping_body_with_zdr,
     extract_provider_completion_full, parse_discovered_models, serialize_models_response,
 };
-use super::ssrf::ValidatedEndpoint;
+use super::ssrf::{is_exact_loopback_ip, ValidatedEndpoint};
 use super::stream::{StreamAssembler, StreamFinishError, StreamOutcome};
 use super::types::{
-    push_json_str, CopilotEventSink, CopilotLlmClient, CopilotLlmRequest, CopilotRunRequest,
-    CopilotRunResponse, CopilotStreamClient, CopilotStreamEvent, HttpMethod, ProviderConfig,
+    push_json_str, CopilotEnterpriseGuard, CopilotEventSink, CopilotLlmClient, CopilotLlmRequest,
+    CopilotRunRequest, CopilotRunResponse, CopilotStreamClient, CopilotStreamEvent, HttpMethod,
+    PiiMode, ProviderConfig,
 };
 use super::usage::TokenUsage;
 pub use super::wire::{send_local_http, send_local_http_streaming};
@@ -237,6 +238,15 @@ pub fn test_provider_endpoint(
     endpoint: &ValidatedEndpoint,
     host_llm: Option<&CopilotLlmClient<'_>>,
 ) -> Result<String, ConsorsOfficeError> {
+    test_provider_endpoint_with_zdr(provider, endpoint, host_llm, false)
+}
+
+pub fn test_provider_endpoint_with_zdr(
+    provider: &ProviderConfig,
+    endpoint: &ValidatedEndpoint,
+    host_llm: Option<&CopilotLlmClient<'_>>,
+    require_zdr: bool,
+) -> Result<String, ConsorsOfficeError> {
     let model = provider.model.trim();
     if model.is_empty() {
         return Err(ConsorsOfficeError::InvalidArgument(
@@ -244,7 +254,7 @@ pub fn test_provider_endpoint(
         ));
     }
     let headers = build_provider_headers(provider)?;
-    let body_json = build_provider_ping_body(provider);
+    let body_json = build_provider_ping_body_with_zdr(provider, require_zdr);
     let req = build_http_req(
         HttpMethod::Post,
         endpoint,
@@ -365,18 +375,40 @@ pub fn run_remote_or_local(
     stream: Option<StreamPlan<'_>>,
     cancel: CancelHandle,
 ) -> Result<CopilotRunResponse, ConsorsOfficeError> {
+    let default_guard = CopilotEnterpriseGuard::default();
+    run_remote_or_local_with_guard(req, endpoint, host_llm, stream, cancel, &default_guard)
+}
+
+pub fn run_remote_or_local_with_guard(
+    req: &CopilotRunRequest,
+    endpoint: &ValidatedEndpoint,
+    host_llm: Option<&CopilotLlmClient<'_>>,
+    stream: Option<StreamPlan<'_>>,
+    cancel: CancelHandle,
+    guard: &CopilotEnterpriseGuard,
+) -> Result<CopilotRunResponse, ConsorsOfficeError> {
     if req.provider.model.trim().is_empty() {
         return Err(ConsorsOfficeError::InvalidArgument(
             "모델 ID를 입력하세요.".to_string(),
         ));
     }
+    guard.validate_pii_override(req.allow_pii_once)?;
     let headers = build_provider_headers(&req.provider)?;
     let (system_prompt, raw_context_block, raw_volatile_state, raw_user_prompt) =
         build_prompt_bundle_for_llm(req)?;
     let one_shot = req.lightweight || req.command.is_some();
 
+    let is_loopback_target = req.provider.kind.is_local_loopback()
+        || (!endpoint.resolved_addrs.is_empty()
+            && endpoint
+                .resolved_addrs
+                .iter()
+                .all(|addr| is_exact_loopback_ip(addr.ip())));
     let mut vault = PiiVault::new();
-    let pii_protected = !req.provider.kind.is_local_loopback() && !req.allow_pii_once;
+    let pii_protected = match guard.pii_mode {
+        PiiMode::Optional => !is_loopback_target && !req.allow_pii_once,
+        PiiMode::Mandatory | PiiMode::BlockEgress => !is_loopback_target,
+    };
     let (history_to_send, ctx_to_send, volatile_to_send, prompt_to_send, steps_to_send) =
         if !pii_protected {
             (
@@ -401,6 +433,17 @@ pub fn run_remote_or_local(
             let redacted_volatile = vault.redact_text_sequential(&raw_volatile_state);
             let redacted_prompt = vault.redact_text_sequential(&raw_user_prompt);
             let redacted_steps = vault.redact_history_sequential(&req.loop_steps);
+            if guard.pii_mode == PiiMode::BlockEgress {
+                if !req.instructions.is_empty() {
+                    let _ = vault.redact_text_sequential(&req.instructions);
+                }
+                if vault.redacted_count() > 0 {
+                    return Err(ConsorsOfficeError::SecurityViolation(
+                        "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
+                            .to_string(),
+                    ));
+                }
+            }
             (
                 redacted_history,
                 redacted_ctx,
@@ -410,7 +453,7 @@ pub fn run_remote_or_local(
             )
         };
 
-    let body_json = build_provider_chat_body_with_all_parts(
+    let body_json = build_provider_chat_body_with_zdr(
         req,
         &history_to_send,
         &ctx_to_send,
@@ -419,6 +462,7 @@ pub fn run_remote_or_local(
         &steps_to_send,
         stream.is_some(),
         &system_prompt,
+        guard.require_zdr,
     )?;
     let mut http_req = build_http_req(HttpMethod::Post, endpoint, headers, body_json, cancel);
     let (content, reasoning, usage, truncated) = match stream {

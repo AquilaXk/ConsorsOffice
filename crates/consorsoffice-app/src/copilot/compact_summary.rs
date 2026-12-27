@@ -14,10 +14,11 @@ use super::pii::PiiVault;
 use super::providers::{
     build_provider_headers, chat_endpoint_target, extract_provider_completion_full,
 };
-use super::ssrf::validate_provider_target;
+use super::ssrf::{is_exact_loopback_ip, validate_provider_target_with_mode};
 use super::types::{
-    parse_provider_config, push_json_str, CopilotHost, HistoryMessage, HttpMethod, ProviderConfig,
-    ProviderKind, MAX_HISTORY_ITEM_BYTES, MAX_LLM_REQUEST_BYTES,
+    parse_provider_config, push_json_str, CopilotAuditEvent, CopilotEnterpriseGuard, CopilotHost,
+    HistoryMessage, HttpMethod, PiiMode, ProviderConfig, ProviderKind, MAX_HISTORY_ITEM_BYTES,
+    MAX_LLM_REQUEST_BYTES,
 };
 use super::usage::write_usage_json_field;
 
@@ -116,177 +117,311 @@ pub fn handle_compact_summary(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
 ) -> Result<String, ConsorsOfficeError> {
+    let default_guard = CopilotEnterpriseGuard::default();
+    let guard = host.enterprise.unwrap_or(&default_guard);
     let provider = parse_provider_config(entries)?;
-    if provider.model.trim().is_empty() {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "모델 ID를 입력하세요.".to_string(),
-        ));
-    }
-
-    let history = parse_bounded_history(
-        entries,
-        "copilot_compact_summary",
-        "압축 요약",
-        MAX_COMPACT_HISTORY_ITEMS,
-        MAX_COMPACT_TOTAL_BYTES,
-        Some(MAX_HISTORY_ITEM_BYTES),
-    )?;
-    if history.is_empty() {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "요약할 유효한 대화 내용이 없습니다.".to_string(),
-        ));
-    }
-
-    let prev_summary = StrictJsonValue::get_str(entries, "previousSummary")
-        .map(str::trim)
-        .unwrap_or("");
-    if prev_summary.len() > MAX_PREVIOUS_SUMMARY_BYTES {
-        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-            "이전 요약 크기가 허용 상한(16 KiB)을 초과했습니다.".to_string(),
-        ));
-    }
-
-    let (cancel_handle, _guard) = match StrictJsonValue::get_str(entries, "requestId") {
-        Some(id) => {
-            let (h, g) = super::cancel::register(id)?;
-            (h, Some(g))
+    let mut host_label = String::new();
+    let mut pii_count = 0usize;
+    let mut zdr_applied = false;
+    let outcome: Result<(String, Option<super::usage::TokenUsage>), ConsorsOfficeError> = (|| {
+        guard.validate_provider_lock(&provider, true)?;
+        let allow_pii_once = StrictJsonValue::get_field(entries, "allowPiiOnce")
+            .and_then(StrictJsonValue::as_bool)
+            .unwrap_or(false);
+        guard.validate_pii_override(allow_pii_once)?;
+        if provider.model.trim().is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "모델 ID를 입력하세요.".to_string(),
+            ));
         }
-        None => (CancelHandle::default(), None),
-    };
 
-    let target = chat_endpoint_target(&provider, false);
-    let endpoint = validate_provider_target(
-        provider.kind.is_local_loopback(),
-        &provider.base_url,
-        target,
-    )?;
+        let history = parse_bounded_history(
+            entries,
+            "copilot_compact_summary",
+            "압축 요약",
+            MAX_COMPACT_HISTORY_ITEMS,
+            MAX_COMPACT_TOTAL_BYTES,
+            Some(MAX_HISTORY_ITEM_BYTES),
+        )?;
+        if history.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "요약할 유효한 대화 내용이 없습니다.".to_string(),
+            ));
+        }
 
-    let mut vault = PiiVault::new();
-    let (redacted_history, redacted_prev) = if provider.kind.is_local_loopback() {
-        (history, prev_summary.to_string())
-    } else {
-        let h = vault.redact_history_sequential(&history);
-        let p = vault.redact_text_sequential(prev_summary);
-        (h, p)
-    };
+        let prev_summary = StrictJsonValue::get_str(entries, "previousSummary")
+            .map(str::trim)
+            .unwrap_or("");
+        if prev_summary.len() > MAX_PREVIOUS_SUMMARY_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "이전 요약 크기가 허용 상한(16 KiB)을 초과했습니다.".to_string(),
+            ));
+        }
 
-    let user_prompt = build_compaction_user_prompt(&redacted_history, &redacted_prev);
-    let body_json = build_lightweight_text_request_body(
+        let (cancel_handle, _guard) = match StrictJsonValue::get_str(entries, "requestId") {
+            Some(id) => {
+                let (h, g) = super::cancel::register(id)?;
+                (h, Some(g))
+            }
+            None => (CancelHandle::default(), None),
+        };
+
+        let target = chat_endpoint_target(&provider, false);
+        let endpoint = validate_provider_target_with_mode(
+            provider.kind.is_local_loopback(),
+            &provider.base_url,
+            target,
+            guard.network_mode,
+        )?;
+        host_label = endpoint.host.clone();
+        guard.validate_host_allowed(&endpoint.host)?;
+        zdr_applied =
+            guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
+
+        let is_loopback_target = provider.kind.is_local_loopback()
+            || (!endpoint.resolved_addrs.is_empty()
+                && endpoint
+                    .resolved_addrs
+                    .iter()
+                    .all(|addr| is_exact_loopback_ip(addr.ip())));
+        let mut vault = PiiVault::new();
+        let (redacted_history, redacted_prev) = if is_loopback_target {
+            (history, prev_summary.to_string())
+        } else {
+            let h = vault.redact_history_sequential(&history);
+            let p = vault.redact_text_sequential(prev_summary);
+            pii_count = vault.redacted_count();
+            if guard.pii_mode == PiiMode::BlockEgress && pii_count > 0 {
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
+                        .to_string(),
+                ));
+            }
+            (h, p)
+        };
+
+        let user_prompt = build_compaction_user_prompt(&redacted_history, &redacted_prev);
+        let body_json = build_lightweight_text_request_body(
+            &provider,
+            COMPACTION_SYSTEM_PROMPT,
+            &user_prompt,
+            COMPACT_SUMMARY_MAX_TOKENS,
+            guard.require_zdr,
+        )?;
+        let headers = build_provider_headers(&provider)?;
+        let http_req = build_http_req(
+            HttpMethod::Post,
+            &endpoint,
+            headers,
+            body_json,
+            cancel_handle,
+        );
+
+        let raw_response = dispatch_transport(&http_req, host.llm)?;
+        let ext = extract_provider_completion_full(provider.kind, &raw_response)?;
+        let restored = vault.restore_text(ext.content.trim());
+
+        let mut out = String::with_capacity(128 + restored.len());
+        out.push_str("{\"status\":\"ok\",\"summary\":");
+        push_json_str(&mut out, &restored);
+        if let Some(usage) = ext.usage {
+            write_usage_json_field(&mut out, usage);
+        }
+        out.push('}');
+        Ok((out, ext.usage))
+    })();
+
+    emit_compact_audit(
+        host.audit_sink,
+        guard,
+        "copilot_compact_summary",
         &provider,
-        COMPACTION_SYSTEM_PROMPT,
-        &user_prompt,
-        COMPACT_SUMMARY_MAX_TOKENS,
-    )?;
-    let headers = build_provider_headers(&provider)?;
-    let http_req = build_http_req(
-        HttpMethod::Post,
-        &endpoint,
-        headers,
-        body_json,
-        cancel_handle,
+        &host_label,
+        pii_count,
+        zdr_applied,
+        &outcome,
     );
-
-    let raw_response = dispatch_transport(&http_req, host.llm)?;
-    let ext = extract_provider_completion_full(provider.kind, &raw_response)?;
-    let restored = vault.restore_text(ext.content.trim());
-
-    let mut out = String::with_capacity(128 + restored.len());
-    out.push_str("{\"status\":\"ok\",\"summary\":");
-    push_json_str(&mut out, &restored);
-    if let Some(usage) = ext.usage {
-        write_usage_json_field(&mut out, usage);
-    }
-    out.push('}');
-    Ok(out)
+    outcome.map(|(json, _)| json)
 }
 
 pub fn handle_suggest_next(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
 ) -> Result<String, ConsorsOfficeError> {
+    let default_guard = CopilotEnterpriseGuard::default();
+    let guard = host.enterprise.unwrap_or(&default_guard);
     let provider = parse_provider_config(entries)?;
-    if provider.model.trim().is_empty() {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "모델 ID를 입력하세요.".to_string(),
-        ));
-    }
-    let history = parse_bounded_history(
-        entries,
-        "copilot_suggest_next",
-        "다음 질문 예측",
-        MAX_SUGGEST_HISTORY_ITEMS,
-        MAX_SUGGEST_TOTAL_BYTES,
-        None,
-    )?;
-    if history.is_empty() {
-        return Ok("{\"status\":\"ok\",\"suggestion\":\"\"}".to_string());
-    }
-
-    let endpoint = validate_provider_target(
-        provider.kind.is_local_loopback(),
-        &provider.base_url,
-        chat_endpoint_target(&provider, false),
-    )?;
-    let mut vault = PiiVault::new();
-    let redacted_history = if provider.kind.is_local_loopback() {
-        history
-    } else {
-        vault.redact_history_sequential(&history)
-    };
-    let mut user_prompt = String::with_capacity(1024);
-    for item in &redacted_history {
-        let label = if item.role == "assistant" {
-            "[Assistant]"
-        } else {
-            "[User]"
-        };
-        let _ = writeln!(user_prompt, "{label}: {}", item.text);
-    }
-    user_prompt.push_str("\n다음으로 이어질 짧은 한국어 후속 질문 한 줄만 작성하세요.");
-
-    let body_json = build_lightweight_text_request_body(
-        &provider,
-        SUGGEST_NEXT_SYSTEM_PROMPT,
-        &user_prompt,
-        SUGGEST_NEXT_MAX_TOKENS,
-    )?;
-    let headers = build_provider_headers(&provider)?;
-    let (cancel_handle, _guard) = match StrictJsonValue::get_str(entries, "requestId") {
-        Some(id) => {
-            let (h, g) = super::cancel::register(id)?;
-            (h, Some(g))
+    let mut host_label = String::new();
+    let mut pii_count = 0usize;
+    let mut zdr_applied = false;
+    let outcome: Result<(String, Option<super::usage::TokenUsage>), ConsorsOfficeError> = (|| {
+        guard.validate_provider_lock(&provider, true)?;
+        let allow_pii_once = StrictJsonValue::get_field(entries, "allowPiiOnce")
+            .and_then(StrictJsonValue::as_bool)
+            .unwrap_or(false);
+        guard.validate_pii_override(allow_pii_once)?;
+        if provider.model.trim().is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "모델 ID를 입력하세요.".to_string(),
+            ));
         }
-        None => (CancelHandle::default(), None),
-    };
-    let http_req = build_http_req(
-        HttpMethod::Post,
-        &endpoint,
-        headers,
-        body_json,
-        cancel_handle,
-    );
-    let raw_response = dispatch_transport_no_retry(&http_req, host.llm)?;
-    let ext = extract_provider_completion_full(provider.kind, &raw_response)?;
-    let restored = vault.restore_text(ext.content.trim());
-    let clean: String = restored
-        .lines()
-        .next()
-        .unwrap_or("")
-        .trim()
-        .trim_matches('"')
-        .trim_matches('\'')
-        .chars()
-        .take(MAX_SUGGEST_REPLY_CHARS)
-        .collect();
+        let history = parse_bounded_history(
+            entries,
+            "copilot_suggest_next",
+            "다음 질문 예측",
+            MAX_SUGGEST_HISTORY_ITEMS,
+            MAX_SUGGEST_TOTAL_BYTES,
+            None,
+        )?;
+        if history.is_empty() {
+            return Ok(("{\"status\":\"ok\",\"suggestion\":\"\"}".to_string(), None));
+        }
 
-    let mut out = String::with_capacity(96 + clean.len());
-    out.push_str("{\"status\":\"ok\",\"suggestion\":");
-    push_json_str(&mut out, &clean);
-    if let Some(usage) = ext.usage {
-        write_usage_json_field(&mut out, usage);
-    }
-    out.push('}');
-    Ok(out)
+        let endpoint = validate_provider_target_with_mode(
+            provider.kind.is_local_loopback(),
+            &provider.base_url,
+            chat_endpoint_target(&provider, false),
+            guard.network_mode,
+        )?;
+        host_label = endpoint.host.clone();
+        guard.validate_host_allowed(&endpoint.host)?;
+        zdr_applied =
+            guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
+
+        let is_loopback_target = provider.kind.is_local_loopback()
+            || (!endpoint.resolved_addrs.is_empty()
+                && endpoint
+                    .resolved_addrs
+                    .iter()
+                    .all(|addr| is_exact_loopback_ip(addr.ip())));
+        let mut vault = PiiVault::new();
+        let redacted_history = if is_loopback_target {
+            history
+        } else {
+            let h = vault.redact_history_sequential(&history);
+            pii_count = vault.redacted_count();
+            if guard.pii_mode == PiiMode::BlockEgress && pii_count > 0 {
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
+                        .to_string(),
+                ));
+            }
+            h
+        };
+        let mut user_prompt = String::with_capacity(1024);
+        for item in &redacted_history {
+            let label = if item.role == "assistant" {
+                "[Assistant]"
+            } else {
+                "[User]"
+            };
+            let _ = writeln!(user_prompt, "{label}: {}", item.text);
+        }
+        user_prompt.push_str("\n다음으로 이어질 짧은 한국어 후속 질문 한 줄만 작성하세요.");
+
+        let body_json = build_lightweight_text_request_body(
+            &provider,
+            SUGGEST_NEXT_SYSTEM_PROMPT,
+            &user_prompt,
+            SUGGEST_NEXT_MAX_TOKENS,
+            guard.require_zdr,
+        )?;
+        let headers = build_provider_headers(&provider)?;
+        let (cancel_handle, _guard) = match StrictJsonValue::get_str(entries, "requestId") {
+            Some(id) => {
+                let (h, g) = super::cancel::register(id)?;
+                (h, Some(g))
+            }
+            None => (CancelHandle::default(), None),
+        };
+        let http_req = build_http_req(
+            HttpMethod::Post,
+            &endpoint,
+            headers,
+            body_json,
+            cancel_handle,
+        );
+        let raw_response = dispatch_transport_no_retry(&http_req, host.llm)?;
+        let ext = extract_provider_completion_full(provider.kind, &raw_response)?;
+        let restored = vault.restore_text(ext.content.trim());
+        let clean: String = restored
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .trim_matches('"')
+            .trim_matches('\'')
+            .chars()
+            .take(MAX_SUGGEST_REPLY_CHARS)
+            .collect();
+
+        let mut out = String::with_capacity(96 + clean.len());
+        out.push_str("{\"status\":\"ok\",\"suggestion\":");
+        push_json_str(&mut out, &clean);
+        if let Some(usage) = ext.usage {
+            write_usage_json_field(&mut out, usage);
+        }
+        out.push('}');
+        Ok((out, ext.usage))
+    })();
+
+    emit_compact_audit(
+        host.audit_sink,
+        guard,
+        "copilot_suggest_next",
+        &provider,
+        &host_label,
+        pii_count,
+        zdr_applied,
+        &outcome,
+    );
+    outcome.map(|(json, _)| json)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "audit event helper forwards fixed metadata fields without allocating intermediate structs"
+)]
+fn emit_compact_audit(
+    audit_sink: Option<&super::types::CopilotAuditSink<'_>>,
+    guard: &CopilotEnterpriseGuard,
+    event_name: &str,
+    provider: &ProviderConfig,
+    host_label: &str,
+    pii_count: usize,
+    zdr_applied: bool,
+    result: &Result<(String, Option<super::usage::TokenUsage>), ConsorsOfficeError>,
+) {
+    let Some(sink) = audit_sink else {
+        return;
+    };
+    let (outcome, error_kind, in_tokens, out_tokens) = match result {
+        Ok((_, usage)) => (
+            "ok",
+            None,
+            usage.map(|u| u.input_tokens),
+            usage.map(|u| u.output_tokens),
+        ),
+        Err(err) => {
+            let (out, kind) = super::audit_outcome_for_error(err);
+            (out, Some(kind), None, None)
+        }
+    };
+    sink(&CopilotAuditEvent {
+        event: event_name,
+        module: None,
+        provider: provider.kind.as_id(),
+        model: provider.model.trim(),
+        host: host_label,
+        network_mode: guard.network_mode,
+        pii_mode: guard.pii_mode,
+        pii_redacted_count: pii_count,
+        zdr_applied,
+        outcome,
+        error_kind,
+        in_tokens,
+        out_tokens,
+    });
 }
 
 fn build_compaction_user_prompt(history: &[HistoryMessage], previous_summary: &str) -> String {
@@ -320,6 +455,7 @@ fn build_lightweight_text_request_body(
     system_prompt: &str,
     user_prompt: &str,
     max_tokens: u32,
+    require_zdr: bool,
 ) -> Result<String, ConsorsOfficeError> {
     let model = provider.model.trim();
     let mut out = String::with_capacity(user_prompt.len() + 512);
@@ -353,7 +489,15 @@ fn build_lightweight_text_request_body(
             push_json_str(&mut out, system_prompt);
             out.push_str("},{\"role\":\"user\",\"content\":");
             push_json_str(&mut out, user_prompt);
-            let _ = write!(out, "}}],\"{cap_key}\":{max_tokens}}}");
+            let _ = write!(out, "}}],\"{cap_key}\":{max_tokens}");
+            if require_zdr {
+                if kind == ProviderKind::OpenAi {
+                    out.push_str(",\"store\":false");
+                } else if kind == ProviderKind::OpenRouter {
+                    out.push_str(",\"provider\":{\"zdr\":true,\"data_collection\":\"deny\"}");
+                }
+            }
+            out.push('}');
         }
     }
     if out.len() > MAX_LLM_REQUEST_BYTES {

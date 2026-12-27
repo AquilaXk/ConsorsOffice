@@ -1719,7 +1719,7 @@ impl WorkbookEngine {
         let d1904 = self.effective_date_1904();
         let entry = guard.get_or_insert_with(|| {
             let (eng, _, _, _, spills, spill_rects) =
-                self.evaluate_cooperative_within(super::MAX_EVAL_TIME);
+                self.evaluate_cooperative_within(Duration::from_secs(30));
             (eng, spills, spill_rects)
         });
         if entry.0.is_date_1904() != d1904 {
@@ -1756,19 +1756,49 @@ impl WorkbookEngine {
             return HashMap::new();
         };
         let coords: Vec<PackedCellCoordinate> = sh.cells.keys().copied().collect();
-        self.with_xlsx6(|eng| {
-            let mut out = HashMap::with_capacity(coords.len());
-            let Some(sid) = eng.sheet_id(sheet) else {
-                return out;
-            };
-            for coord in coords {
-                if let Ok(addr) = coord.to_xlsx6_addr() {
-                    let v = eng.get_value(sid, addr);
-                    out.insert(coord, EvaluatedCellValue::from_xlsx6(v));
+        let mut guard = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let d1904 = self.effective_date_1904();
+        let entry = guard.get_or_insert_with(|| {
+            let (eng, _, _, _, spills, spill_rects) =
+                self.evaluate_cooperative_within(Duration::from_secs(30));
+            (eng, spills, spill_rects)
+        });
+        if entry.0.is_date_1904() != d1904 {
+            entry.0.set_date_1904(d1904);
+        }
+        let eng = &entry.0;
+        let spills = &entry.1;
+        let mut out = HashMap::with_capacity(coords.len());
+        let Some(sid) = eng.sheet_id(sheet) else {
+            return out;
+        };
+        for coord in coords {
+            if let Ok(addr) = coord.to_xlsx6_addr() {
+                let v = eng.get_value(sid, addr);
+                out.insert(coord, EvaluatedCellValue::from_xlsx6(v));
+            }
+        }
+        for sp in spills
+            .iter()
+            .filter(|s| !s.blocked && Self::is_same_sheet_identity(&s.sheet, sheet))
+        {
+            for dr in 0..sp.rows {
+                for dc in 0..sp.cols {
+                    if dr == 0 && dc == 0 {
+                        continue;
+                    }
+                    if let Ok(ghost) = PackedCellCoordinate::new(
+                        sp.anchor.row().saturating_add(dr as u32),
+                        sp.anchor.col().saturating_add(dc as u32),
+                    ) {
+                        if let Some(val) = sp.values.get(dr * sp.cols + dc) {
+                            out.insert(ghost, val.clone());
+                        }
+                    }
                 }
             }
-            out
-        })
+        }
+        out
     }
 
     pub(crate) fn collect_spill_areas(&self) -> Vec<SpillArea> {
@@ -1776,7 +1806,7 @@ impl WorkbookEngine {
         let d1904 = self.effective_date_1904();
         let entry = guard.get_or_insert_with(|| {
             let (eng, _, _, _, spills, spill_rects) =
-                self.evaluate_cooperative_within(super::MAX_EVAL_TIME);
+                self.evaluate_cooperative_within(Duration::from_secs(30));
             (eng, spills, spill_rects)
         });
         if entry.0.is_date_1904() != d1904 {

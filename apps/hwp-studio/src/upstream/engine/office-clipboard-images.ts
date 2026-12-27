@@ -356,10 +356,18 @@ export function liftImagesToBlockLevel(html: string): string {
       if (block.parentElement.tagName === 'TR' || block.parentElement.tagName === 'TABLE') continue;
       // 문단의 정렬·여백을 그림에 실어 보낸다 — 코어는 <img> 의 style 로 문단서식을 만든다.
       const blockStyle = block.getAttribute('style') ?? '';
+      const styleMap = new Map<string, string>();
+      for (const decl of blockStyle.split(';')) {
+        const colon = decl.indexOf(':');
+        if (colon < 0) continue;
+        const prop = decl.slice(0, colon).trim().toLowerCase();
+        const val = decl.slice(colon + 1).trim();
+        if (prop && val && !styleMap.has(prop)) styleMap.set(prop, val);
+      }
       const keep = ['text-align', 'margin-left', 'margin-right', 'text-indent', 'line-height']
         .map(prop => {
-          const m = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'i').exec(blockStyle);
-          return m ? `${prop}:${m[1].trim()}` : null;
+          const val = styleMap.get(prop);
+          return val ? `${prop}:${val}` : null;
         })
         .filter(Boolean)
         .join(';');

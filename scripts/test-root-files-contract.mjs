@@ -106,7 +106,7 @@ export function auditCargoLock(text, { workspaceVersion, memberNames = [] } = {}
     else if (!SEMVER_RE.test(version)) problems.push(`Cargo.lock line ${block.line}: invalid version "${version}"`);
     const isPinnedEngineGit =
       source !== null &&
-      /^git\+https:\/\/github\.com\/AquilaXk\/(?:pgx2|pptx5|docx4|xlsx6|hwp2x)(?:\.git)?\?rev=[0-9a-f]{40}#[0-9a-f]{40}$/.test(source);
+      /^git\+https:\/\/github\.com\/AquilaXk\/docx4(?:\.git)?\?rev=[0-9a-f]{40}#[0-9a-f]{40}$/.test(source);
     if (source !== null && checksum === null && !isPinnedEngineGit) {
       problems.push(`Cargo.lock line ${block.line}: sourced package ${name ?? "?"} has no checksum`);
     }

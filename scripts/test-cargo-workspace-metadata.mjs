@@ -27,11 +27,10 @@ const PROFILE_SCALAR_KEYS = new Set([
   "inherits",
 ]);
 const LINT_LEVELS = new Set(["allow", "warn", "deny", "forbid"]);
-// Two shell dependencies intentionally keep a direct version to match the crate the shell already
-// resolves through its SVG renderer (different major/minor line from the engine workspace entry).
+// Shell dependency intentionally keeps a direct version to match the crate the shell already
+// resolves through tauri (different major/minor line from the engine workspace entry).
 const DIRECT_WORKSPACE_EXCEPTIONS = new Map([
   ["crates/consorsoffice-desktop/Cargo.toml:getrandom", "0.3"],
-  ["crates/consorsoffice-desktop/Cargo.toml:roxmltree", "0.20"],
 ]);
 
 function tokenizeToml(text) {

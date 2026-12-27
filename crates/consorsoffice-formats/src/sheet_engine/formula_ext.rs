@@ -34,8 +34,32 @@ const fn host_system_token() -> &'static str {
     }
 }
 
+fn strip_xlfn_prefix(name: &str) -> &str {
+    if name.len() > 6 && name[..6].eq_ignore_ascii_case("_XLFN.") {
+        &name[6..]
+    } else {
+        name
+    }
+}
+
+fn unavailable_function_error(name: &str) -> Option<(usize, usize, bool, CalcError)> {
+    let bare = strip_xlfn_prefix(name);
+    if bare.eq_ignore_ascii_case("IMAGE") {
+        Some((1, 5, false, CalcError::Blocked))
+    } else if bare.eq_ignore_ascii_case("CALL") {
+        Some((1, usize::MAX, false, CalcError::Blocked))
+    } else if bare.eq_ignore_ascii_case("REGISTER.ID") {
+        Some((2, 3, true, CalcError::Blocked))
+    } else if bare.eq_ignore_ascii_case("STOCKHISTORY") {
+        Some((2, 11, true, CalcError::Connect))
+    } else {
+        None
+    }
+}
+
 /// Returns `true` when `expr` contains any ConsorsOffice extension (`SpillRef`, `GETPIVOTDATA`,
-/// `PHONETIC`, `CELL`, or `INFO`) that requires AST rewriting before `xlsx6` evaluation.
+/// `PHONETIC`, `CELL`, `INFO`, or offline-unavailable policy functions) that requires AST
+/// rewriting before `xlsx6` evaluation.
 pub(crate) fn expr_needs_ext_rewrite(expr: &Xlsx6Expr) -> bool {
     match expr {
         Xlsx6Expr::SpillRef(_, _) => true,
@@ -44,6 +68,7 @@ pub(crate) fn expr_needs_ext_rewrite(expr: &Xlsx6Expr) -> bool {
                 || name.eq_ignore_ascii_case("GETPIVOTDATA")
                 || name.eq_ignore_ascii_case("CELL")
                 || name.eq_ignore_ascii_case("INFO")
+                || unavailable_function_error(name).is_some()
             {
                 return true;
             }
@@ -163,6 +188,30 @@ pub(crate) fn rewrite_ext_expr(
         }
         Xlsx6Expr::Call(name, args) if name.eq_ignore_ascii_case("INFO") => {
             eval_info_expr(wb, eng, spill_rects, caller_sid, caller_addr, args, plan)
+        }
+        Xlsx6Expr::Call(name, args) if unavailable_function_error(name).is_some() => {
+            let (min_args, max_args, require_second, err) =
+                unavailable_function_error(name).unwrap();
+            let req = |idx: usize| {
+                args.get(idx)
+                    .is_some_and(|a| !matches!(a, Xlsx6Expr::Omitted))
+            };
+            let arity_ok = args.len() >= min_args
+                && args.len() <= max_args
+                && req(0)
+                && (!require_second || req(1));
+            if !arity_ok {
+                return Xlsx6Expr::ErrorLit(CalcError::Value);
+            }
+            for arg in args.iter().filter(|a| !matches!(a, Xlsx6Expr::Omitted)) {
+                let rw = rewrite_ext_expr(wb, eng, spill_rects, caller_sid, caller_addr, arg, plan);
+                if let CellValue::Error(e) =
+                    evaluate_cell_in_workbook(&rw, caller_sid, caller_addr, eng, plan).into_scalar()
+                {
+                    return Xlsx6Expr::ErrorLit(e);
+                }
+            }
+            Xlsx6Expr::ErrorLit(err)
         }
         Xlsx6Expr::Call(name, args) => Xlsx6Expr::Call(
             name.clone(),

@@ -429,9 +429,7 @@ test("logging contract: JS, HWP editor, and Quick Look log inventories stay boun
   }
   assert.deepEqual(uiConsole, [], "app WebUI must report through toasts, status lines and dialogs, not console");
 
-  const hwpFiles = walk("apps/hwp-studio/src", (_rel, name) => /\.(?:ts|js)$/.test(name)).filter(
-    (rel) => !rel.startsWith("apps/hwp-studio/src/upstream/"),
-  );
+  const hwpFiles = walk("apps/hwp-studio/src", (rel, name) => /\.(?:ts|js)$/.test(name) && !rel.startsWith("apps/hwp-studio/src/upstream/"));
   const hwpCalls = [];
   for (const rel of hwpFiles) {
     const source = read(rel);

@@ -737,7 +737,7 @@ test("lock files carry hwp2x without rhwp (PD-957, PD-963)", () => {
     assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-957`);
     const hwp2x = locks.get(rel).byName.get("hwp2x") ?? [];
     assert.equal(hwp2x.length, 1, `${rel}: one hwp2x package`);
-    assert.equal(hwp2x[0].version, "0.5.2", `${rel}: hwp2x pinned at 0.5.2`);
+    assert.equal(hwp2x[0].version, "0.5.4", `${rel}: hwp2x pinned at 0.5.4`);
   }
 });
 

@@ -137,10 +137,7 @@ test("script paths named in docs and package manifests exist, and script globs m
   const sources = tracked.filter(
     (rel) =>
       /(?:^|\/)package\.json$/.test(rel) ||
-      (rel.endsWith(".md") &&
-        rel !== "docs/policy-decisions.md" &&
-        rel !== "THIRD_PARTY_NOTICES.md" &&
-        !rel.startsWith("vendor/")),
+      (rel.endsWith(".md") && !rel.startsWith("vendor/") && rel !== "docs/policy-decisions.md" && rel !== "THIRD_PARTY_NOTICES.md"),
   );
   const problems = [];
   for (const rel of sources) {

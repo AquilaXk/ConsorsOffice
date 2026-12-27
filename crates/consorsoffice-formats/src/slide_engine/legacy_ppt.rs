@@ -138,19 +138,7 @@ pub fn pack_legacy_ppt(payload: &LegacyPptPayload) -> Result<Vec<u8>, ConsorsOff
     )
     .map_err(map_engine_error)?;
 
-    let slides_list: Vec<LegacyPptSlide> = if payload.slides.is_empty() {
-        vec![LegacyPptSlide {
-            title: payload.title.clone(),
-            bullets: Vec::new(),
-            notes: String::new(),
-            theme: "SignatureLavender".to_string(),
-            transition: "Fade".to_string(),
-        }]
-    } else {
-        payload.slides.clone()
-    };
-
-    for (idx, slide) in slides_list.iter().enumerate() {
+    for (idx, slide) in payload.slides.iter().enumerate() {
         let s_idx = if idx == 0 {
             0
         } else {
@@ -209,8 +197,8 @@ pub fn pack_legacy_ppt(payload: &LegacyPptPayload) -> Result<Vec<u8>, ConsorsOff
     let title_b = payload.title.as_bytes();
     meta.extend_from_slice(&(title_b.len() as u32).to_le_bytes());
     meta.extend_from_slice(title_b);
-    meta.extend_from_slice(&(slides_list.len() as u32).to_le_bytes());
-    for s in &slides_list {
+    meta.extend_from_slice(&(payload.slides.len() as u32).to_le_bytes());
+    for s in &payload.slides {
         let th = s.theme.as_bytes();
         let tr = s.transition.as_bytes();
         meta.extend_from_slice(&(th.len() as u32).to_le_bytes());
@@ -432,6 +420,15 @@ pub fn unpack_legacy_ppt(bytes: &[u8]) -> Result<LegacyPptPayload, ConsorsOffice
             theme,
             transition,
         });
+    }
+
+    if meta_opt.as_ref().is_some_and(|(_, per)| per.is_empty())
+        && slides.len() == 1
+        && slides[0].title.is_empty()
+        && slides[0].bullets.is_empty()
+        && slides[0].notes.is_empty()
+    {
+        slides.clear();
     }
 
     let title = meta_opt

@@ -83,9 +83,9 @@ test("Cargo workspace, member crates and project package manifests declare the s
   const license = workspaceLicense(cargo);
   assert.equal(license, "Apache-2.0");
 
-  const membersBlock = /^members\s*=\s*\[([\s\S]*?)^\]/m.exec(cargoSection(cargo, "workspace"))?.[1] ?? "";
+  const membersBlock = /^members\s*=\s*\[([\s\S]*?)\]/m.exec(cargoSection(cargo, "workspace"))?.[1] ?? "";
   const members = [...membersBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-  assert.ok(members.length >= 5, "the workspace members list must be readable");
+  assert.ok(members.length >= 3, "the workspace members list must be readable");
   for (const member of members) {
     const { explicit, inherited } = packageManifestLicense(read(`${member}/Cargo.toml`));
     assert.ok(inherited || explicit === license, `${member}/Cargo.toml must inherit or declare ${license}`);

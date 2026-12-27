@@ -135,7 +135,7 @@ test("remaining renderer and font-stack versions stay deduplicated after hwp2x m
 
   for (const [lockRel, packages] of [[ROOT_LOCK, rootLock], [QUICKLOOK_LOCK, quicklookLock]]) {
     assert.deepEqual(versionsOf(packages, "rhwp"), [], `${lockRel}: rhwp removed`);
-    assert.deepEqual(versionsOf(packages, "hwp2x"), ["0.5.2"], `${lockRel}: hwp2x pinned`);
+    assert.deepEqual(versionsOf(packages, "hwp2x"), ["0.5.4"], `${lockRel}: hwp2x pinned`);
     assert.equal(hasDependency(packages, "svg2pdf", "subsetter"), true, `${lockRel}: workspace PDF writer uses the patched subsetter`);
   }
 });

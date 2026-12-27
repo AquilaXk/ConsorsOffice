@@ -315,7 +315,6 @@ pub(crate) fn read_workbook_watch_ext(
     Ok(items)
 }
 
-#[allow(dead_code, reason = "used by ODS metadata config serialization")]
 pub(crate) fn ods_meta_config_xml(sheets: &[&str], stylings: &[SheetStyling]) -> String {
     let mut xml = String::new();
     let has_ignored = stylings.iter().any(|st| !st.ignored_errors.is_empty());
@@ -421,7 +420,6 @@ fn format_box(b: &CellBox) -> String {
     }
 }
 
-#[allow(dead_code, reason = "used by ODS metadata config parsing")]
 pub(crate) fn read_ods_meta_config(
     settings_xml: &str,
     stylings: &mut [(String, SheetStyling)],

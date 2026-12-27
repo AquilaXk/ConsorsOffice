@@ -1416,7 +1416,7 @@ SOFTWARE.
 
 ## hwp2x (Apache-2.0, PD-957, PD-958, PD-1095)
 
-Source: https://github.com/AquilaXk/hwp2x (crates.io version `0.5.5`, `Cargo.lock` checksum `a369f92ddc550026b6bd076d1189eb76b0995399f6daf38565e0d0d968824e4a`).
+Source: https://github.com/AquilaXk/hwp2x (crates.io version `0.5.6`, `Cargo.lock` checksum `024ab002507d49ad75f6f4af07fc1dd1f79a73e3b89e6e469d5631c92776b323`).
 Used natively by `crates/consorsoffice-formats/src/hwp_engine/`, `crates/consorsoffice-app/src/hwp_session.rs`, `crates/consorsoffice-desktop`, and `apps/quicklook/rust` as the pure-Rust HWP 5.0 / HWPX core engine (OLE2/CFB and KS X 6101 parser, serializer, encryption detection/decryption, stateful editor session, page layout, Paint IR v2, and native SVG/PNG/PDF 1.7 renderer). Its transitive dependencies are covered by the workspace `Cargo.lock` and verified by `scripts/verify-licenses.mjs`; the legacy vendored WebAssembly module was completely removed in PD-1095.
 
 ```text

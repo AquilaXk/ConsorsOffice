@@ -65,20 +65,21 @@ pub fn register(woff2: &[u8]) -> Result<(), String> {
         return Err("번들 글꼴에 영문 또는 한글 글자가 없습니다.".to_string());
     }
     let shared = Arc::new(font);
-    let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
-    consorsoffice_formats::slide_engine::register_host_slide_font(
-        "Noto Sans KR",
-        false,
-        false,
-        Arc::clone(&slice_arc),
-    );
-    consorsoffice_formats::slide_engine::register_host_slide_font(
-        "맑은 고딕",
-        false,
-        false,
-        slice_arc,
-    );
-    let _ = BUNDLED.set(shared);
+    if BUNDLED.set(Arc::clone(&shared)).is_ok() {
+        let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
+        consorsoffice_formats::slide_engine::register_host_slide_font(
+            "Noto Sans KR",
+            false,
+            false,
+            Arc::clone(&slice_arc),
+        );
+        consorsoffice_formats::slide_engine::register_host_slide_font(
+            "맑은 고딕",
+            false,
+            false,
+            slice_arc,
+        );
+    }
     Ok(())
 }
 

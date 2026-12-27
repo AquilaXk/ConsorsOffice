@@ -170,9 +170,9 @@ fn the_pdf_clips_a_cropped_picture_to_its_frame() {
     let pdf = encode_slide_pdf(&deck(Some(crop)), "자르기").unwrap();
     assert!(!pdf.is_empty());
     let text = String::from_utf8_lossy(&pdf);
-    // The frame is clipped (`re W n`) and the picture is drawn twice as wide as the frame (400 pt over 200 pt).
+    // The frame is clipped (`W n`) and the picture is drawn twice as wide as the frame (400 pt over 200 pt).
     assert!(
-        text.contains("re W n 400.00 0 0 100.00 "),
+        text.contains("W n\n400.0000 0.0000 0.0000 100.0000 "),
         "clip and full-size matrix"
     );
 }

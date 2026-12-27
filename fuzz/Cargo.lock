@@ -711,8 +711,8 @@ dependencies = [
 
 [[package]]
 name = "pptx5"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-engine",
  "pptx5-geom",
@@ -726,8 +726,8 @@ dependencies = [
 
 [[package]]
 name = "pptx5-engine"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -740,16 +740,16 @@ dependencies = [
 
 [[package]]
 name = "pptx5-geom"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-xml",
 ]
 
 [[package]]
 name = "pptx5-layout"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-geom",
  "pptx5-model",
@@ -758,8 +758,8 @@ dependencies = [
 
 [[package]]
 name = "pptx5-model"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-geom",
  "pptx5-xml",
@@ -767,13 +767,13 @@ dependencies = [
 
 [[package]]
 name = "pptx5-opc"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 
 [[package]]
 name = "pptx5-query"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -782,8 +782,8 @@ dependencies = [
 
 [[package]]
 name = "pptx5-raster"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -794,8 +794,8 @@ dependencies = [
 
 [[package]]
 name = "pptx5-xml"
-version = "0.9.1"
-source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 
 [[package]]
 name = "proc-macro2"

@@ -536,3 +536,102 @@ fn adversarial_pd262_zip_caps_traversal_duplicates_and_external_rel_quarantine()
     assert!(!sanitized_rels.contains("smb://corp.local/secret"));
     assert!(!sanitized_rels.contains("\\\\fileserver\\share"));
 }
+
+#[test]
+fn encrypted_slide_entry_points_and_repetitive_self_save_ratio_guard_work() {
+    // 1. Encrypted PPTX must return EncryptedDocumentUnsupported(Pptx) across PDF/PNG/THMX entry points.
+    let base_pptx = OoxmlCodec::pack_pptx_rich(&sample_deck(), false).expect("pack pptx");
+    let enc_pptx = encrypt_ooxml_agile(&base_pptx, "pw-slide-2026").expect("encrypt pptx");
+    assert!(matches!(
+        consorsoffice_formats::slide_engine::export_pptx_to_pdf(
+            &enc_pptx,
+            None,
+            consorsoffice_formats::slide_engine::SlideColorMode::Color,
+            None,
+        ),
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            consorsoffice_formats::DocumentFormat::Pptx
+        ))
+    ));
+    assert!(matches!(
+        consorsoffice_formats::slide_engine::render_slide_first_png(&enc_pptx, 72.0, None),
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            consorsoffice_formats::DocumentFormat::Pptx
+        ))
+    ));
+    let theme = consorsoffice_formats::slide_engine::ParsedTheme {
+        name: "T".to_string(),
+        colors: [0; 12],
+        major_font: "맑은 고딕".to_string(),
+        minor_font: "맑은 고딕".to_string(),
+    };
+    let thmx = consorsoffice_formats::slide_engine::write_thmx_theme(&theme).expect("write thmx");
+    assert!(matches!(
+        consorsoffice_formats::slide_engine::apply_thmx_to_pptx(&enc_pptx, &thmx),
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            consorsoffice_formats::DocumentFormat::Pptx
+        ))
+    ));
+
+    // 2. Encrypted ODP (META-INF/manifest.xml with <manifest:encryption-data>) must fail closed as
+    // EncryptedDocumentUnsupported(Odp) on open_odp_session and render_slide_first_png.
+    let odp_mime = b"application/vnd.oasis.opendocument.presentation";
+    let enc_manifest = br#"<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.presentation"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml">
+    <manifest:encryption-data manifest:checksum-type="SHA1/1K" manifest:checksum="AAAA">
+      <manifest:algorithm manifest:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>
+    </manifest:encryption-data>
+  </manifest:file-entry>
+</manifest:manifest>"#;
+    let enc_odp = ZipArchiveCodec::pack(&[
+        ("mimetype".to_string(), odp_mime.to_vec()),
+        ("META-INF/manifest.xml".to_string(), enc_manifest.to_vec()),
+        ("content.xml".to_string(), b"ciphertext".to_vec()),
+    ])
+    .expect("pack encrypted odp");
+    assert!(matches!(
+        consorsoffice_formats::slide_engine::odp::open_odp_session(&enc_odp),
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            consorsoffice_formats::DocumentFormat::Odp
+        ))
+    ));
+    assert!(matches!(
+        consorsoffice_formats::slide_engine::render_slide_first_png(&enc_odp, 72.0, None),
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            consorsoffice_formats::DocumentFormat::Odp
+        ))
+    ));
+
+    // 3. Large highly-repetitive deck (>64 KiB repetitive slide XML) packed by ConsorsOffice must
+    // reopen cleanly without triggering the 100:1 decompression bomb guard.
+    let mut big_deck = sample_deck();
+    let repeated_chunk = "A".repeat(4_000);
+    for idx in 0..24 {
+        big_deck.slides[0]
+            .elements
+            .push(consorsoffice_formats::SlideElement::TextBox {
+                id: format!("rep-{idx}"),
+                rect: consorsoffice_formats::SlideBox {
+                    x: 10.0,
+                    y: 10.0 + (idx as f64) * 10.0,
+                    w: 400.0,
+                    h: 20.0,
+                },
+                text: repeated_chunk.clone(),
+                font_size_pt: 12.0,
+                bold: false,
+                italic: false,
+                underline: false,
+                color: None,
+                fill: None,
+                align: consorsoffice_formats::SlideTextAlign::Left,
+                role: None,
+            });
+    }
+    let rep_pptx = OoxmlCodec::pack_pptx_rich(&big_deck, false).expect("pack repetitive pptx");
+    let reopened = OoxmlCodec::unpack_pptx_rich(&rep_pptx)
+        .expect("self-saved repetitive pptx must reopen without hitting 100:1 bomb guard");
+    assert!(reopened.slides[0].elements.len() >= 24);
+}

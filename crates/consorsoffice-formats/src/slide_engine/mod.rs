@@ -1,4 +1,4 @@
-//! ConsorsOffice SLIDE engine adapter backed by `pptx5` (v0.9.1).
+//! ConsorsOffice SLIDE engine adapter backed by `pptx5` (v0.9.2).
 //!
 //! All PresentationML (`.pptx`/`.ppsx`/`.potx`), OASIS ODF Presentation (`.odp`), legacy MS-PPT
 //! (`.ppt` OLE2/CFB), DrawingML theme package (`.thmx`), slide PDF 1.7 export (Slides / Notes /
@@ -73,7 +73,28 @@ pub(crate) fn should_store_opc_entry(path: &str) -> bool {
             | "mov"
             | "avi"
             | "wmv"
+            | "zip"
+            | "jar"
+            | "gz"
     )
+}
+
+/// Returns `true` when an OPC part should be stored uncompressed (`method = 0`) either because it
+/// is already compressed media/archive or because deflating a large repetitive XML part (>64 KiB)
+/// would exceed the 90:1 self-save ratio ceiling and risk tripping the 100:1 bomb guard on reopen.
+pub(crate) fn should_store_with_ratio_guard(path: &str, data: &[u8]) -> bool {
+    const MIN_RATIO_CHECK_BYTES: usize = 65_536;
+    const MAX_PACKED_RATIO: usize = 90;
+    if should_store_opc_entry(path) {
+        return true;
+    }
+    if data.len() > MIN_RATIO_CHECK_BYTES {
+        let compressed_len = miniz_oxide::deflate::compress_to_vec(data, 6).len();
+        if compressed_len == 0 || data.len() > compressed_len.saturating_mul(MAX_PACKED_RATIO) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Primary category axis DrawingML ID shared by chart writers.
@@ -124,6 +145,9 @@ struct InMemoryHostFontDb {
 
 impl InMemoryHostFontDb {
     fn register(&self, family: &str, bold: bool, italic: bool, bytes: Arc<[u8]>) {
+        if bytes.len() < 12 {
+            return;
+        }
         if let Ok(mut guard) = self.faces.write() {
             let key = family.trim().to_ascii_lowercase();
             if let Some(slot) = guard

@@ -5,7 +5,6 @@
 //! 128-character control-stripped sanitization) and Fail-Closed PD-262 bounds.
 
 use pptx5::engine::{read_thmx_bytes, write_thmx_bytes, ThemePackage};
-use pptx5::model::{RgbColor, ThemePalette};
 use pptx5::opc::{ExternalRelationshipPolicy, OpcPackage, ZipSecurityPolicy};
 use pptx5::xml::parse_xml;
 
@@ -219,7 +218,6 @@ pub fn write_thmx_theme(theme: &ParsedTheme) -> Result<Vec<u8>, ConsorsOfficeErr
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"{esc_name}\"><a:themeElements><a:clrScheme name=\"{esc_name}\">{clr}</a:clrScheme><a:fontScheme name=\"{esc_name}\"><a:majorFont><a:latin typeface=\"{esc_major}\"/><a:ea typeface=\"{esc_major}\"/><a:cs typeface=\"\"/><a:font script=\"Hang\" typeface=\"{esc_major}\"/></a:majorFont><a:minorFont><a:latin typeface=\"{esc_minor}\"/><a:ea typeface=\"{esc_minor}\"/><a:cs typeface=\"\"/><a:font script=\"Hang\" typeface=\"{esc_minor}\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Office\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w=\"9525\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"
     );
     let tp = pptx5::engine::parse_theme_xml_package(&xml).map_err(map_engine_error)?;
-    let _ = (RgbColor::BLACK, ThemePalette::default());
     write_thmx_bytes(&tp).map_err(map_engine_error)
 }
 
@@ -229,6 +227,11 @@ pub fn apply_thmx_to_pptx(
     pptx_bytes: &[u8],
     thmx_bytes: &[u8],
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
+    if crate::encrypted_container::is_ole2_offcrypto_encrypted(pptx_bytes) {
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            crate::DocumentFormat::Pptx,
+        ));
+    }
     let _ = read_thmx_bytes(thmx_bytes).map_err(map_engine_error)?;
     let mut sess = pptx5::engine::PresentationSession::open_with_options(
         pptx_bytes,

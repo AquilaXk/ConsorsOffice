@@ -11308,7 +11308,7 @@ SOFTWARE.
 
 ## pptx5 (MIT OR Apache-2.0, PD-955)
 
-Source: https://github.com/AquilaXk/pptx5 (pinned commit `1f87db02799055e95d151215afd5d7232cb9ce03`, version 0.9.1).
+Source: https://github.com/AquilaXk/pptx5 (pinned commit `48b73098aef8545dd57d40332e1089668f904905`, version 0.9.2).
 Used by `crates/consorsoffice-formats/src/slide_engine/` as the pure-Rust SLIDE core engine (OPC ZIP container, XML parser, geometry, model, layout, query, raster, vector PDF 1.7 export, legacy `.ppt` CFB, `.odp`, and `.thmx` theme package).
 
 ```text

@@ -24,7 +24,7 @@ pub(crate) mod transition;
 
 use pptx5::opc::OpcPackage;
 
-use super::{consorsoffice_pptx5_zip_policy, map_opc_error, should_store_opc_entry};
+use super::{consorsoffice_pptx5_zip_policy, map_opc_error, should_store_with_ratio_guard};
 use crate::{ConsorsOfficeError, OoxmlPptxPayload, RichSlideDeck, ZipArchiveEntry};
 
 /// Unpacks a ZIP container through `pptx5::opc::OpcPackage::from_bytes_with_policy` enforcing
@@ -61,7 +61,7 @@ pub(crate) fn pack_opc_entries(
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut pkg = OpcPackage::new_empty();
     for (path, data) in entries {
-        if should_store_opc_entry(path) {
+        if should_store_with_ratio_guard(path, data) {
             pkg.set_part_stored(path, data.clone());
         } else {
             pkg.set_part(path, data.clone());

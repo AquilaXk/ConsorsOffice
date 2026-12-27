@@ -104,7 +104,7 @@ fn parse_transition_name(name: &str) -> TransitionPreset52 {
 
 fn transition_to_name(preset: TransitionPreset52) -> String {
     match preset {
-        TransitionPreset52::None => "Fade".to_string(),
+        TransitionPreset52::None => "None".to_string(),
         TransitionPreset52::Cut => "Cut".to_string(),
         TransitionPreset52::Fade => "Fade".to_string(),
         TransitionPreset52::Push => "Push".to_string(),
@@ -131,9 +131,12 @@ pub fn pack_legacy_ppt(payload: &LegacyPptPayload) -> Result<Vec<u8>, ConsorsOff
             pptx5::engine::MAX_PPT_SLIDES
         )));
     }
-    let mut sess = PresentationSession::new_blank(Emu(12_192_000), Emu(6_858_000))
-        .map_err(map_engine_error)?;
-    sess.set_isolated_fonts(true);
+    let mut sess = PresentationSession::new_blank_with_options(
+        Emu(12_192_000),
+        Emu(6_858_000),
+        &consorsoffice_pptx5_open_options(),
+    )
+    .map_err(map_engine_error)?;
 
     let slides_list: Vec<LegacyPptSlide> = if payload.slides.is_empty() {
         vec![LegacyPptSlide {
@@ -251,9 +254,10 @@ fn parse_meta_stream(meta: &[u8]) -> Option<(String, Vec<(String, String)>)> {
     Some((title, per_slide))
 }
 
-/// Wraps a flat `RT_SlidePersistAtom` (`0x03F3`) delimited `"PowerPoint Document"` stream (without
-/// outer `RT_SlideContainer` `0x03EE` containers) into standard `RT_SlideContainer` records so
-/// `pptx5::engine::PresentationSession::open_ppt_with_options` decodes every slide cleanly.
+/// Wraps a flat `RT_SlidePersistAtom` (`0x03F3`) delimited legacy presentation document stream
+/// (without outer `RT_SlideContainer` `0x03EE` containers) into standard `RT_SlideContainer`
+/// records so `pptx5::engine::PresentationSession::open_ppt_with_options` decodes every slide
+/// cleanly.
 fn normalize_flat_ppt_stream(doc_stream: &[u8]) -> Option<Vec<u8>> {
     const RT_SLIDE: u16 = 0x03EE;
     const RT_SLIDE_PERSIST: u16 = 0x03F3;
@@ -339,6 +343,10 @@ pub fn unpack_legacy_ppt(bytes: &[u8]) -> Result<LegacyPptPayload, ConsorsOffice
     let sess = match PresentationSession::open_ppt_with_options(bytes, &open_opts) {
         Ok(s) => s,
         Err(first_err) => {
+            let mapped = map_engine_error(first_err);
+            if matches!(mapped, ConsorsOfficeError::EncryptedDocumentUnsupported(_)) {
+                return Err(mapped);
+            }
             if let Some(wrapped) = cfb
                 .get_stream(&ppt_stream_name())
                 .and_then(normalize_flat_ppt_stream)
@@ -346,7 +354,7 @@ pub fn unpack_legacy_ppt(bytes: &[u8]) -> Result<LegacyPptPayload, ConsorsOffice
                 PresentationSession::open_ppt_with_options(&wrapped, &open_opts)
                     .map_err(map_engine_error)?
             } else {
-                return Err(map_engine_error(first_err));
+                return Err(mapped);
             }
         }
     };

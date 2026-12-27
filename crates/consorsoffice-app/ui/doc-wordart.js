@@ -23,9 +23,10 @@
   const QUARTER_POINTS = 4;
   const WA = () => host.__CONSORSOFFICE_SLIDE_WORDART__;
 
-  // The run format of a style: the text color and fill, the outline, the shadow, the reflection and the glow.
+  // The run format of a style: the text color and fill (or gradient), the outline, the shadow, the reflection and the glow.
   function runFormat(style) {
     const patch = { size: SIZE_HALF_PT, bold: true, color: style.fill, tfill: style.fill };
+    if (style.gradient) patch.tgrad = style.gradient;
     if (style.outline) Object.assign(patch, { toutline: style.outline.color, toutlinew: Math.max(1, Math.round(style.outline.widthPt * QUARTER_POINTS)) });
     if (style.shadow) patch.tshadow = true;
     if (style.reflection) patch.treflect = true;
@@ -36,6 +37,7 @@
   function paintGallery(document) {
     const grid = document.getElementById("doc-wa-grid");
     if (!grid || grid.children.length > 0) return;
+    const icons = host.__CONSORSOFFICE_ICONS__;
     WA().STYLES.forEach((style, i) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -46,15 +48,16 @@
       button.setAttribute("aria-pressed", "false");
       const sample = document.createElement("span");
       sample.className = "slide-wa-sample";
-      sample.textContent = "A";
-      sample.style.color = "#" + style.fill;
+      const iconName = `wordart-style-${i}`;
+      sample.dataset.icon = iconName;
       const css = WA().cssOf(style, PREVIEW_STAGE);
-      if (css.stroke) {
-        sample.style.webkitTextStroke = css.stroke;
-        sample.style.paintOrder = "stroke fill";
-      }
+      if (css.stroke) sample.style.webkitTextStroke = css.stroke;
       if (css.shadow) sample.style.textShadow = css.shadow;
-      if (css.reflect) sample.style.webkitBoxReflect = css.reflect;
+      if (icons?.createIcon) sample.appendChild(icons.createIcon(document, iconName));
+      const a11yText = document.createElement("span");
+      a11yText.className = "visually-hidden";
+      a11yText.textContent = "A";
+      sample.appendChild(a11yText);
       button.appendChild(sample);
       grid.appendChild(button);
     });

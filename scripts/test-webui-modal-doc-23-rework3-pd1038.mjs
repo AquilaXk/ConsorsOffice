@@ -121,9 +121,9 @@ test("PD-1038 navigation pane adds top button, result arrows, search button and 
   const dialog = byId(h, "outline-dialog");
   assert.equal(dialog.open, true);
   assert.equal(byId(h, "doc-nav-top").hidden, false);
-  assert.equal(byId(h, "doc-nav-top").getAttribute("data-icon"), "arrow-up");
-  assert.equal(byId(h, "doc-nav-search-btn").getAttribute("data-icon"), "search");
-  assert.equal(byId(h, "doc-nav-search-btn").getAttribute("aria-label"), "검색");
+  assert.equal(byId(h, "doc-nav-top").getAttribute("data-icon"), "nav-jump-top");
+  assert.equal(byId(h, "doc-nav-search-btn").getAttribute("data-icon"), "nav-search-options");
+  assert.equal(byId(h, "doc-nav-search-btn").getAttribute("aria-label"), "검색 옵션");
   assert.deepEqual(
     Array.from(dialog.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()),
     ["취소", "확인"],

@@ -875,8 +875,8 @@
     function isExcludedNavSearchNode(el) {
       if (el?.nodeType !== 1) return false;
       const tag = (el.tagName || "").toUpperCase();
-      if (tag === "FOOTER" || el.id === "hwp-manuscript-preview") return true;
-      if (el.classList?.contains("doc-table-toolbar") || el.classList?.contains("eo-note-ref") || el.classList?.contains("eo-doc-note-num")) return true;
+      if (tag === "FOOTER" || tag === "SVG" || el.id === "hwp-manuscript-preview") return true;
+      if (el.classList?.contains("doc-table-toolbar") || el.classList?.contains("doc-warp-layer") || el.classList?.contains("eo-note-ref") || el.classList?.contains("eo-doc-note-num")) return true;
       return el.dataset?.eoComments !== undefined || el.dataset?.eoNotes !== undefined || el.dataset?.eoHf !== undefined;
     }
 

@@ -128,7 +128,10 @@
     if (prop === "font" || prop === "eastfont") return normalizeFont(value) ?? undefined;
     if (prop === "face") return typeof value === "string" && FACE_RE.test(value) ? value : undefined;
     if (prop === "tgrad") {
-      const m = typeof value === "string" ? /^([0-9a-f]{6}),([0-9a-f]{6}),(0|[1-9]\d{0,2})$/i.exec(value.trim()) : null;
+      if (typeof value !== "string") return undefined;
+      const fxApi = host.__CONSORSOFFICE_DOC_TEXT_FX__;
+      if (fxApi?.normalizeGradient) return fxApi.normalizeGradient(value);
+      const m = /^([0-9a-f]{6}),([0-9a-f]{6}),(0|[1-9]\d{0,2})$/i.exec(value.trim());
       return m && Number(m[3]) <= 359 ? `${m[1].toUpperCase()},${m[2].toUpperCase()},${Number(m[3])}` : undefined;
     }
     if (prop === "color" || prop === "highlight" || prop === "ucolor" || prop === "tfill" || prop === "toutline" || prop === "tglow") return normalizeColor(value) ?? undefined;

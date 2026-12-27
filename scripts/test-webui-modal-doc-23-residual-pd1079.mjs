@@ -178,13 +178,13 @@ test("PD-1079 navigation heading context menu prints and filters heading levels 
   assert.equal(submenuItem(h2, "1").getAttribute("aria-checked"), "true");
 });
 
-test("PD-1079 search options, drag reordering and the five missing icons stay absent", () => {
-  assert.equal(/검색 옵션|search-options/.test(NAV), false);
-  assert.equal(/dragstart|ondrop|draggable|\bdrop\b/.test(NAV), false);
+test("PD-1087 upgrades navigation search options, heading drag reordering and the five icons without inline SVG", () => {
+  assert.match(NAV, /doc-nav-search-options-menu/);
+  assert.match(NAV, /draggable\s*=\s*true/);
   assert.equal(/<svg[\s>]|createElementNS/.test(NAV), false, "the navigation pane adds no inline SVG");
-  assert.match(INDEX, /id="doc-nav-search-btn"[^>]*data-icon="search"|data-icon="search"[^>]*id="doc-nav-search-btn"/);
-  for (const icon of ["disclosure", "search-options", "arrow-up-bar", "wordart-illustration", "palette"]) {
-    assert.equal(new RegExp(`["']?${icon}["']?\\s*:`).test(ICONS), false, `${icon} is not invented`);
+  assert.match(INDEX, /id="doc-nav-search-btn"[^>]*data-icon="nav-search-options"|data-icon="nav-search-options"[^>]*id="doc-nav-search-btn"/);
+  for (const icon of ["nav-disclosure-open", "nav-disclosure-closed", "nav-search-options", "nav-jump-top", "color-wheel-palette", "wordart-style-0", "wordart-style-14"]) {
+    assert.match(ICONS, new RegExp(`"${icon}"\\s*:`), `${icon} is registered in icons.js`);
   }
 });
 

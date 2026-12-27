@@ -60,7 +60,7 @@ export const slideParitySteps = [
     await act(page, "insert-wordart");
     await page.waitForSelector("#slide-wa-gallery[open] .slide-wa-style");
     assert.equal(await page.locator("#slide-wa-grid .slide-wa-style").count(), 15);
-    await page.click("#slide-wa-grid .slide-wa-style:nth-child(6)");
+    await page.click("#slide-wa-grid .slide-wa-style:nth-child(4)");
     const el = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0]);
     assert.equal(el.text, "여기에 텍스트 입력");
     assert.equal(el.wordArt.outline.color, "4472C4");

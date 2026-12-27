@@ -183,21 +183,31 @@
     const paths = ev?.spec.paths.map((cmds) => flatten(cmds, ev.env)).filter((p) => p.pts.length > 1);
     if (!paths?.length) return null;
     const curves = paths.map((p) => curveOf(p.pts));
+    const closedTop = paths.length === 1 ? closedTopFrac(paths[0].pts) : null;
+    const seam = closedTop !== null ? (closedTop + 0.5) % 1 : 0;
     const out = [];
+    const explicitTracks = paths.length >= 3 && paths.length % 2 === 1;
     for (let k = 0; k < lines; k += 1) {
       const pts = [];
-      const s = paths.length === 1 ? 0 : ((k + 0.5) / lines) * (paths.length - 1);
+      const s = paths.length === 1
+        ? 0
+        : explicitTracks
+          ? (lines === 1 ? Math.floor(paths.length / 2) : (k / (lines - 1)) * (paths.length - 1))
+          : ((k + 0.5) / lines) * (paths.length - 1);
       const i = Math.min(paths.length - 2, Math.floor(s));
       const f = s - i;
       for (let j = 0; j < SAMPLES; j += 1) {
         const u = j / (SAMPLES - 1);
-        const a = curves[Math.max(0, i)](u);
+        const sampleU = closedTop !== null ? (j === SAMPLES - 1 ? seam : (seam + u) % 1) : u;
+        const a = curves[Math.max(0, i)](sampleU);
         const b = paths.length === 1 ? a : curves[i + 1](u);
         pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
       }
       const shift = paths.length === 1 ? (k - (lines - 1) / 2) * fontPx * LINE_FACTOR : 0;
       const d = pts.map((p, j) => {
-        const n = pts[Math.min(pts.length - 1, j + 1)], o = pts[Math.max(0, j - 1)];
+        const isClosedEnd = closedTop !== null && (j === 0 || j === pts.length - 1);
+        const n = isClosedEnd ? pts[1] : pts[Math.min(pts.length - 1, j + 1)];
+        const o = isClosedEnd ? pts[pts.length - 2] : pts[Math.max(0, j - 1)];
         const len = Math.hypot(n[0] - o[0], n[1] - o[1]) || 1;
         const x = p[0] - ((n[1] - o[1]) / len) * fontPx * BASELINE_DROP;
         const y = p[1] + ((n[0] - o[0]) / len) * fontPx * BASELINE_DROP + shift;
@@ -205,14 +215,13 @@
       }).join("");
       out.push(d);
     }
-    out.anchor = anchorOf(paths[0].pts);
+    out.anchor = closedTop !== null ? 0.5 : anchorOf(paths[0].pts);
     return out;
   }
 
-  // Where along a baseline the text is centred: the middle of an open path, the top of a path that closes on itself (a circle starts
-  // at the side its angle gives, and its text sits on the top).
-  function anchorOf(pts) {
-    let total = 0, along = 0, top = 0, topAt = 0;
+  // Returns the top-most arc-length fraction for a closed path (0..1), or null for an open path.
+  function closedTopFrac(pts) {
+    let total = 0, top = 0, topAt = 0;
     for (let i = 1; i < pts.length; i += 1) {
       total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       if (pts[i][1] < pts[top][1] - 1e-9) {
@@ -220,8 +229,14 @@
         topAt = total;
       }
     }
-    along = Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]);
-    return total > 0 && along < total * 0.01 ? topAt / total : 0.5;
+    const along = Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]);
+    return total > 0 && along < total * 0.01 ? topAt / total : null;
+  }
+
+  // Where along a baseline the text is centred: the middle of an open path, or the top of a closed path.
+  function anchorOf(pts) {
+    const top = closedTopFrac(pts);
+    return top !== null ? top : 0.5;
   }
 
   const svg = (document, name, attrs = {}) => {
@@ -333,36 +348,111 @@
     return /^[0-9a-fA-F]{6}$/.test(clean) ? clean : fallback;
   }
 
-  function addGradientDef(document, defs, id, fill) {
-    if (!fill || fill.kind !== "gradient") return null;
-    const rad = ((Number(fill.angleDeg) || 0) * Math.PI) / 180;
-    const dx = Math.cos(rad) * 50, dy = Math.sin(rad) * 50;
-    const grad = svg(document, "linearGradient", {
-      id, x1: fix(50 - dx) + "%", y1: fix(50 - dy) + "%", x2: fix(50 + dx) + "%", y2: fix(50 + dy) + "%",
-    });
-    grad.appendChild(svg(document, "stop", { offset: "0%", "stop-color": "#" + safeHex6(fill.from, "2563EB") }));
-    grad.appendChild(svg(document, "stop", { offset: "100%", "stop-color": "#" + safeHex6(fill.to, "7C3AED") }));
+  const RADIAL_CENTERS = {
+    center: ["50%", "50%"],
+    tl: ["0%", "0%"],
+    tr: ["100%", "0%"],
+    bl: ["0%", "100%"],
+    br: ["100%", "100%"],
+  };
+
+  function addGradientDef(document, defs, id, fill, userBox) {
+    if (!fill) return null;
+    const radOf = (deg) => ((Number(deg) || 0) * Math.PI) / 180;
+    const makeLinearAttrs = (deg) => {
+      const rad = radOf(deg);
+      if (userBox) {
+        const cx = (userBox.x0 + userBox.x1) / 2;
+        const cy = (userBox.y0 + userBox.y1) / 2;
+        const rx = (userBox.x1 - userBox.x0) / 2;
+        const ry = (userBox.y1 - userBox.y0) / 2;
+        const dx = Math.cos(rad) * rx;
+        const dy = Math.sin(rad) * ry;
+        return {
+          id,
+          gradientUnits: "userSpaceOnUse",
+          x1: fix(cx - dx),
+          y1: fix(cy - dy),
+          x2: fix(cx + dx),
+          y2: fix(cy + dy),
+        };
+      }
+      const dx = Math.cos(rad) * 50, dy = Math.sin(rad) * 50;
+      return { id, x1: fix(50 - dx) + "%", y1: fix(50 - dy) + "%", x2: fix(50 + dx) + "%", y2: fix(50 + dy) + "%" };
+    };
+    if (fill.kind === "gradient" && !Array.isArray(fill.stops)) {
+      const grad = svg(document, "linearGradient", makeLinearAttrs(fill.angleDeg));
+      grad.appendChild(svg(document, "stop", { offset: "0%", "stop-color": "#" + safeHex6(fill.from, "2563EB") }));
+      grad.appendChild(svg(document, "stop", { offset: "100%", "stop-color": "#" + safeHex6(fill.to, "7C3AED") }));
+      defs.appendChild(grad);
+      return `url(#${id})`;
+    }
+    if (!Array.isArray(fill.stops) || fill.stops.length < 2) return null;
+    const kind = fill.kind || "linear";
+    let grad;
+    if (kind === "linear") {
+      grad = svg(document, "linearGradient", makeLinearAttrs(fill.angleDeg));
+    } else if (userBox) {
+      const [px, py] = (RADIAL_CENTERS[fill.direction] || RADIAL_CENTERS.center).map((s) => parseFloat(s) / 100);
+      const cx = fix(userBox.x0 + (userBox.x1 - userBox.x0) * px);
+      const cy = fix(userBox.y0 + (userBox.y1 - userBox.y0) * py);
+      const r = fix(Math.max(userBox.x1 - userBox.x0, userBox.y1 - userBox.y0) * 0.72);
+      grad = svg(document, "radialGradient", { id, gradientUnits: "userSpaceOnUse", cx, cy, fx: cx, fy: cy, r });
+    } else {
+      const [cx, cy] = RADIAL_CENTERS[fill.direction] || RADIAL_CENTERS.center;
+      grad = svg(document, "radialGradient", { id, cx, cy, fx: cx, fy: cy, r: "75%" });
+    }
+    for (const s of fill.stops) {
+      const attrs = {
+        offset: `${Math.max(0, Math.min(100, Math.round(Number(s.pos) || 0)))}%`,
+        "stop-color": "#" + safeHex6(s.color, "2563EB"),
+      };
+      const alpha = s.alpha == null ? 100 : Math.max(0, Math.min(100, Number(s.alpha)));
+      if (alpha < 100) attrs["stop-opacity"] = String(Math.round(alpha) / 100);
+      grad.appendChild(svg(document, "stop", attrs));
+    }
     defs.appendChild(grad);
     return `url(#${id})`;
   }
 
+  function applyTextVisualAttrs(textEl, opts) {
+    if (!opts) return;
+    if (opts.fontFamily) textEl.setAttribute("font-family", opts.fontFamily);
+    if (opts.fontWeight) textEl.setAttribute("font-weight", String(opts.fontWeight));
+    if (opts.fontStyle) textEl.setAttribute("font-style", opts.fontStyle);
+    if (opts.stroke) {
+      textEl.setAttribute("stroke", opts.stroke);
+      textEl.setAttribute("stroke-width", String(opts.strokeWidth || 1));
+      textEl.setAttribute("paint-order", "stroke fill");
+      textEl.setAttribute("stroke-linejoin", "round");
+    }
+  }
+
   // The `svg` of `text` (a line per `\n`) warped to `preset` in a `w` x `h` box (the units of the slide, points); the text takes the
   // color and the typeface of the element it sits in (`currentColor`, `inherit`). Null when the preset gives no path.
-  function build(document, { preset, adj, w, h, text, fontPt, fill }) {
+  function build(document, { preset, adj, w, h, text, fontPt, fill, solidColor, stroke, strokeWidth, filter, fontFamily, fontWeight, fontStyle }) {
     const lines = String(text ?? "").split("\n");
     const safeFont = Math.max(1, finite(fontPt) || 18);
+    const visual = { fontFamily, fontWeight, fontStyle, stroke, strokeWidth };
     const glyphs = envelopeGlyphs(preset, w, h, adj, text, safeFont);
     if (glyphs && glyphs.length > 0) {
       const root = svg(document, "svg", {
         viewBox: `0 0 ${fix(w)} ${fix(h)}`, class: "slide-warp", "data-warp-mode": "envelope",
         "aria-hidden": "true", preserveAspectRatio: "none",
       });
+      if (filter) root.style.filter = filter;
       const defs = svg(document, "defs");
       root.appendChild(defs);
       uid += 1;
       const segId = `eo-warp-seg-${uid}`;
       defs.appendChild(svg(document, "path", { id: segId, d: "M-5000 0L5000 0" }));
-      const paint = addGradientDef(document, defs, `eo-warp-grad-${uid}`, fill) || "currentColor";
+      const paint = addGradientDef(
+        document,
+        defs,
+        `eo-warp-grad-${uid}`,
+        fill,
+        { x0: -safeFont * 0.45, y0: -safeFont * 0.45, x1: safeFont * 0.45, y1: safeFont * 0.45 },
+      ) || solidColor || "currentColor";
       for (const g of glyphs) {
         const group = svg(document, "g", {
           class: "slide-warp-glyph",
@@ -371,6 +461,7 @@
         const t = svg(document, "text", {
           "font-size": safeFont, fill: paint, "text-anchor": "middle", "dominant-baseline": "central",
         });
+        applyTextVisualAttrs(t, visual);
         const run = svg(document, "textPath", { href: "#" + segId, startOffset: "50%" });
         if (typeof run.setAttributeNS === "function") run.setAttributeNS(XLINK_NS, "xlink:href", "#" + segId);
         run.textContent = g.ch;
@@ -386,14 +477,22 @@
       viewBox: `0 0 ${fix(w)} ${fix(h)}`, class: "slide-warp", "data-warp-mode": "path",
       "aria-hidden": "true", preserveAspectRatio: "none",
     });
+    if (filter) root.style.filter = filter;
     const defs = svg(document, "defs");
     root.appendChild(defs);
     uid += 1;
-    const paint = addGradientDef(document, defs, `eo-warp-grad-${uid}`, fill) || "currentColor";
+    const paint = addGradientDef(
+      document,
+      defs,
+      `eo-warp-grad-${uid}`,
+      fill,
+      { x0: 0, y0: 0, x1: w, y1: h },
+    ) || solidColor || "currentColor";
     lines.forEach((line, k) => {
       const id = `eo-warp-${uid}-${k}`;
       defs.appendChild(svg(document, "path", { id, d: paths[k] }));
       const t = svg(document, "text", { "font-size": safeFont, fill: paint, "text-anchor": "middle" });
+      applyTextVisualAttrs(t, visual);
       const run = svg(document, "textPath", { href: "#" + id, startOffset: Math.round(paths.anchor * 1000) / 10 + "%" });
       if (typeof run.setAttributeNS === "function") run.setAttributeNS(XLINK_NS, "xlink:href", "#" + id);
       run.textContent = line;

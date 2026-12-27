@@ -40,6 +40,27 @@
     return button;
   }
 
+  function hydrateMoreColorsButton(document, button) {
+    if (!button || button.querySelector?.("[data-icon='color-wheel-palette']")) return;
+    const icon = document.createElement("span");
+    icon.className = "eo-icon";
+    icon.dataset.icon = "color-wheel-palette";
+    icon.setAttribute("aria-hidden", "true");
+    host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, icon, "color-wheel-palette");
+    button.insertBefore(icon, button.firstChild);
+    delete button.dataset.lazyMoreColor;
+  }
+
+  function makeMoreColorsButton(document, onClick, hydrateNow = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "다른 색…";
+    if (hydrateNow) hydrateMoreColorsButton(document, button);
+    else button.dataset.lazyMoreColor = "1";
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
   function makeSwatch(document, color, onSelect) {
     const swatch = makeButton(document, "", () => onSelect(color));
     swatch.className = "sb-hl-swatch";
@@ -192,6 +213,9 @@
     const open = () => {
       if (button.disabled) return;
       ACTIVE_POPUP.get(document)?.close();
+      for (const el of panel.querySelectorAll("[data-lazy-more-color]")) {
+        hydrateMoreColorsButton(document, el);
+      }
       setOpen(true);
       ACTIVE_POPUP.set(document, { host: hostEl, button, close });
     };
@@ -214,7 +238,7 @@
     const actions = document.createElement("div");
     actions.className = "sb-hl-palette-actions";
     actions.appendChild(makeButton(document, clearLabel, () => onSelect("")));
-    actions.appendChild(makeButton(document, "다른 색…", () => input.click()));
+    actions.appendChild(makeMoreColorsButton(document, () => input.click(), true));
     panel.appendChild(actions);
   }
 
@@ -331,12 +355,12 @@
       }));
     }
     if (typeof options.onMoreColors === "function") {
-      actions.appendChild(makeButton(document, "다른 색…", () => {
+      actions.appendChild(makeMoreColorsButton(document, () => {
         popup.close();
         options.onMoreColors(input);
       }));
     } else {
-      actions.appendChild(makeButton(document, "다른 색…", () => input.click()));
+      actions.appendChild(makeMoreColorsButton(document, () => input.click()));
     }
     panel.appendChild(actions);
     // Keeps the editor selection: pressing the picker must not move focus out of the document.

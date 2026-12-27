@@ -100,12 +100,320 @@ const FLAG_HIDDEN: u32 = 8;
 const EMPHASIS_SHIFT: u32 = 4;
 const UNDERLINE_SHIFT: u32 = 7;
 
-/// A two-stop linear gradient text fill (`w14:textFill/w14:gradFill`, PD-1079): the stop colours and the angle in degrees.
+/// Maximum number of gradient stops stored on one run (`w14:gradFill/w14:gsLst`, PD-1087).
+pub const MAX_TEXT_GRADIENT_STOPS: usize = 10;
+
+/// Gradient fill type (`w14:gradFill`: `<w14:lin>` vs `<w14:path w14:path="circle|rect|shape">`, PD-1087).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TextGradientKind {
+    #[default]
+    Linear,
+    Radial,
+    Rectangular,
+    Path,
+}
+
+impl TextGradientKind {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Linear => "linear",
+            Self::Radial => "radial",
+            Self::Rectangular => "rectangular",
+            Self::Path => "path",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        match name {
+            "linear" => Some(Self::Linear),
+            "radial" => Some(Self::Radial),
+            "rectangular" => Some(Self::Rectangular),
+            "path" => Some(Self::Path),
+            _ => None,
+        }
+    }
+
+    const fn docx_path_name(self) -> Option<&'static str> {
+        match self {
+            Self::Linear => None,
+            Self::Radial => Some("circle"),
+            Self::Rectangular => Some("rect"),
+            Self::Path => Some("shape"),
+        }
+    }
+}
+
+/// Focus direction for non-linear gradients (`w14:fillToRect`, PD-1087).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TextGradientDir {
+    #[default]
+    Center,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl TextGradientDir {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Center => "center",
+            Self::TopLeft => "tl",
+            Self::TopRight => "tr",
+            Self::BottomLeft => "bl",
+            Self::BottomRight => "br",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        match name {
+            "center" => Some(Self::Center),
+            "tl" => Some(Self::TopLeft),
+            "tr" => Some(Self::TopRight),
+            "bl" => Some(Self::BottomLeft),
+            "br" => Some(Self::BottomRight),
+            _ => None,
+        }
+    }
+
+    const fn docx_fill_to_rect(self) -> (u32, u32, u32, u32) {
+        match self {
+            Self::Center => (50_000, 50_000, 50_000, 50_000),
+            Self::TopLeft => (0, 0, 100_000, 100_000),
+            Self::TopRight => (100_000, 0, 0, 100_000),
+            Self::BottomLeft => (0, 100_000, 100_000, 0),
+            Self::BottomRight => (100_000, 100_000, 0, 0),
+        }
+    }
+
+    fn from_fill_to_rect(l: u32, t: u32, r: u32, b: u32) -> Self {
+        match (l, t, r, b) {
+            (0, 0, 100_000, 100_000) => Self::TopLeft,
+            (100_000, 0, 0, 100_000) => Self::TopRight,
+            (0, 100_000, 100_000, 0) => Self::BottomLeft,
+            (100_000, 100_000, 0, 0) => Self::BottomRight,
+            _ => Self::Center,
+        }
+    }
+}
+
+/// One stop of a gradient text fill (`w14:gs`): position 0..=100%, 0xRRGGBB color, opacity 0..=100%.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TextGradientStop {
+    pub pos_pct: u8,
+    pub color: u32,
+    pub alpha_pct: u8,
+}
+
+impl Default for TextGradientStop {
+    fn default() -> Self {
+        Self {
+            pos_pct: 0,
+            color: 0,
+            alpha_pct: 100,
+        }
+    }
+}
+
+/// Multi-stop gradient text fill (`w14:textFill/w14:gradFill`, PD-1079, extended PD-1087): stack-backed
+/// `Copy` buffer holding 2..=[`MAX_TEXT_GRADIENT_STOPS`] stops plus kind, direction and angle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TextGradient {
-    pub from: u32,
-    pub to: u32,
+    pub kind: TextGradientKind,
+    pub direction: TextGradientDir,
     pub angle_deg: u16,
+    pub stop_count: u8,
+    pub stops: [TextGradientStop; MAX_TEXT_GRADIENT_STOPS],
+}
+
+impl TextGradient {
+    /// Two-stop full-opacity linear gradient from `from` (0%) to `to` (100%) at `angle_deg` (0..=359).
+    pub fn linear_two(from: u32, to: u32, angle_deg: u16) -> Self {
+        let mut stops = [TextGradientStop::default(); MAX_TEXT_GRADIENT_STOPS];
+        stops[0] = TextGradientStop {
+            pos_pct: 0,
+            color: from & 0xFF_FFFF,
+            alpha_pct: 100,
+        };
+        stops[1] = TextGradientStop {
+            pos_pct: 100,
+            color: to & 0xFF_FFFF,
+            alpha_pct: 100,
+        };
+        Self {
+            kind: TextGradientKind::Linear,
+            direction: TextGradientDir::Center,
+            angle_deg: angle_deg % 360,
+            stop_count: 2,
+            stops,
+        }
+    }
+
+    /// Validated multi-stop gradient; returns `None` when any field is out of bounds.
+    pub fn from_stops(
+        kind: TextGradientKind,
+        direction: TextGradientDir,
+        angle_deg: u16,
+        input: &[TextGradientStop],
+    ) -> Option<Self> {
+        if !(2..=MAX_TEXT_GRADIENT_STOPS).contains(&input.len()) || angle_deg > 359 {
+            return None;
+        }
+        let mut stops = [TextGradientStop::default(); MAX_TEXT_GRADIENT_STOPS];
+        for (idx, stop) in input.iter().enumerate() {
+            if stop.pos_pct > 100 || stop.color > 0xFF_FFFF || stop.alpha_pct > 100 {
+                return None;
+            }
+            stops[idx] = *stop;
+        }
+        stops[..input.len()].sort_by_key(|s| s.pos_pct);
+        Some(Self {
+            kind,
+            direction: if kind == TextGradientKind::Path {
+                TextGradientDir::Center
+            } else {
+                direction
+            },
+            angle_deg: if kind == TextGradientKind::Linear {
+                angle_deg
+            } else {
+                0
+            },
+            stop_count: input.len() as u8,
+            stops,
+        })
+    }
+
+    pub fn stops(&self) -> &[TextGradientStop] {
+        let count = usize::from(self.stop_count).min(MAX_TEXT_GRADIENT_STOPS);
+        &self.stops[..count]
+    }
+
+    fn sorted_stops(&self) -> ([TextGradientStop; MAX_TEXT_GRADIENT_STOPS], usize) {
+        let count = usize::from(self.stop_count).min(MAX_TEXT_GRADIENT_STOPS);
+        let mut buf = self.stops;
+        buf[..count].sort_by_key(|s| s.pos_pct.min(100));
+        (buf, count)
+    }
+
+    /// Parses either the legacy two-stop wire format `"RRGGBB,RRGGBB,0~359"` or the extended format
+    /// `"<kind>;<dirOrAngle>;<pos>:<RRGGBB>[:<alpha>],..."` (fail-closed).
+    pub fn parse_wire(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.len() > 256 {
+            return None;
+        }
+        if !trimmed.contains(';') {
+            let mut parts = trimmed.split(',');
+            let from = hex_color(parts.next()?)?;
+            let to = hex_color(parts.next()?)?;
+            let angle = parts
+                .next()?
+                .trim()
+                .parse::<u16>()
+                .ok()
+                .filter(|a| *a <= 359)?;
+            if parts.next().is_some() {
+                return None;
+            }
+            return Some(Self::linear_two(from, to, angle));
+        }
+        let mut segs = trimmed.split(';');
+        let kind = TextGradientKind::from_wire_name(segs.next()?.trim())?;
+        let param = segs.next()?.trim();
+        let stop_str = segs.next()?.trim();
+        if segs.next().is_some() || stop_str.is_empty() {
+            return None;
+        }
+        let (direction, angle_deg) = match kind {
+            TextGradientKind::Linear => {
+                let ang = param.parse::<u16>().ok().filter(|a| *a <= 359)?;
+                (TextGradientDir::Center, ang)
+            }
+            TextGradientKind::Radial | TextGradientKind::Rectangular => {
+                (TextGradientDir::from_wire_name(param)?, 0)
+            }
+            TextGradientKind::Path => {
+                if param != "center" {
+                    return None;
+                }
+                (TextGradientDir::Center, 0)
+            }
+        };
+        let mut buf = [TextGradientStop::default(); MAX_TEXT_GRADIENT_STOPS];
+        let mut count = 0usize;
+        for part in stop_str.split(',') {
+            if count >= MAX_TEXT_GRADIENT_STOPS {
+                return None;
+            }
+            let mut fields = part.split(':');
+            let pos = fields
+                .next()?
+                .trim()
+                .parse::<u8>()
+                .ok()
+                .filter(|p| *p <= 100)?;
+            let color = hex_color(fields.next()?)?;
+            let alpha = match fields.next() {
+                None => 100,
+                Some(a) => a.trim().parse::<u8>().ok().filter(|v| *v <= 100)?,
+            };
+            if fields.next().is_some() {
+                return None;
+            }
+            buf[count] = TextGradientStop {
+                pos_pct: pos,
+                color,
+                alpha_pct: alpha,
+            };
+            count += 1;
+        }
+        Self::from_stops(kind, direction, angle_deg, &buf[..count])
+    }
+
+    /// Serializes to the canonical wire string (keeps `"RRGGBB,RRGGBB,angle"` for plain 2-stop linear).
+    pub fn to_wire(&self) -> String {
+        let (buf, count) = self.sorted_stops();
+        let stops = &buf[..count];
+        if self.kind == TextGradientKind::Linear
+            && stops.len() == 2
+            && stops[0].pos_pct == 0
+            && stops[1].pos_pct == 100
+            && stops[0].alpha_pct == 100
+            && stops[1].alpha_pct == 100
+        {
+            return format!(
+                "{:06X},{:06X},{}",
+                stops[0].color,
+                stops[1].color,
+                self.angle_deg.min(359)
+            );
+        }
+        let param = match self.kind {
+            TextGradientKind::Linear => self.angle_deg.min(359).to_string(),
+            TextGradientKind::Radial | TextGradientKind::Rectangular => {
+                self.direction.wire_name().to_string()
+            }
+            TextGradientKind::Path => "center".to_string(),
+        };
+        let mut out = format!("{};{};", self.kind.wire_name(), param);
+        for (idx, stop) in stops.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            if stop.alpha_pct < 100 {
+                out.push_str(&format!(
+                    "{}:{:06X}:{}",
+                    stop.pos_pct.min(100),
+                    stop.color,
+                    stop.alpha_pct
+                ));
+            } else {
+                out.push_str(&format!("{}:{:06X}", stop.pos_pct.min(100), stop.color));
+            }
+        }
+        out
+    }
 }
 
 /// The effects of one run; everything is off (zero, `None`) when the run inherits.
@@ -287,12 +595,35 @@ impl TextFx {
                 "<w14:textOutline w14:w=\"{emu}\"><w14:solidFill><w14:srgbClr w14:val=\"{color:06X}\"/></w14:solidFill></w14:textOutline>"
             ));
         }
-        if let Some(g) = self.text_gradient {
-            let ang = u32::from(g.angle_deg.min(359)) * 60_000;
-            xml.push_str(&format!(
-                "<w14:textFill><w14:gradFill><w14:gsLst><w14:gs w14:pos=\"0\"><w14:srgbClr w14:val=\"{:06X}\"/></w14:gs><w14:gs w14:pos=\"100000\"><w14:srgbClr w14:val=\"{:06X}\"/></w14:gs></w14:gsLst><w14:lin w14:ang=\"{ang}\" w14:scaled=\"0\"/></w14:gradFill></w14:textFill>",
-                g.from, g.to
-            ));
+        if let Some(g) = self.text_gradient.filter(|g| g.stop_count >= 2) {
+            let (buf, count) = g.sorted_stops();
+            xml.push_str("<w14:textFill><w14:gradFill><w14:gsLst>");
+            for stop in &buf[..count] {
+                let pos = u32::from(stop.pos_pct.min(100)) * 1_000;
+                if stop.alpha_pct < 100 {
+                    let alpha = u32::from(stop.alpha_pct) * 1_000;
+                    xml.push_str(&format!(
+                        "<w14:gs w14:pos=\"{pos}\"><w14:srgbClr w14:val=\"{:06X}\"><w14:alpha w14:val=\"{alpha}\"/></w14:srgbClr></w14:gs>",
+                        stop.color
+                    ));
+                } else {
+                    xml.push_str(&format!(
+                        "<w14:gs w14:pos=\"{pos}\"><w14:srgbClr w14:val=\"{:06X}\"/></w14:gs>",
+                        stop.color
+                    ));
+                }
+            }
+            xml.push_str("</w14:gsLst>");
+            if let Some(path_name) = g.kind.docx_path_name() {
+                let (l, t, r, b) = g.direction.docx_fill_to_rect();
+                xml.push_str(&format!(
+                    "<w14:path w14:path=\"{path_name}\"><w14:fillToRect w14:l=\"{l}\" w14:t=\"{t}\" w14:r=\"{r}\" w14:b=\"{b}\"/></w14:path>"
+                ));
+            } else {
+                let ang = u32::from(g.angle_deg.min(359)) * 60_000;
+                xml.push_str(&format!("<w14:lin w14:ang=\"{ang}\" w14:scaled=\"0\"/>"));
+            }
+            xml.push_str("</w14:gradFill></w14:textFill>");
         } else if let Some(color) = self.text_fill_color {
             xml.push_str(&format!(
                 "<w14:textFill><w14:solidFill><w14:srgbClr w14:val=\"{color:06X}\"/></w14:solidFill></w14:textFill>"
@@ -317,7 +648,7 @@ impl TextFx {
     }
 
     /// Parses `w14:` text effects inside `<w:rPr>` using `ctx` (`1=textFill`, `2=textOutline`, `3=glow`,
-    /// `4=gradFill before its first stop`, `5`/`6=the first/next gradient stop`).
+    /// `4=gradFill`, `5=active gradFill stop`, `6=gradFill path`).
     pub(crate) fn apply_docx_w14(&mut self, ctx: &mut u8, name: &str, attrs: &Attrs<'_>) {
         match name {
             "w14:textFill" => {
@@ -327,22 +658,89 @@ impl TextFx {
             "w14:gradFill" if *ctx == 1 => {
                 *ctx = 4;
                 self.text_gradient = Some(TextGradient {
-                    from: 0,
-                    to: 0,
+                    kind: TextGradientKind::Linear,
+                    direction: TextGradientDir::Center,
                     angle_deg: 90,
+                    stop_count: 0,
+                    stops: [TextGradientStop::default(); MAX_TEXT_GRADIENT_STOPS],
                 });
             }
             "w14:gs" if matches!(*ctx, 4..=6) => {
-                *ctx = if *ctx == 4 { 5 } else { 6 };
+                if let Some(g) = self.text_gradient.as_mut() {
+                    let idx = usize::from(g.stop_count);
+                    if idx < MAX_TEXT_GRADIENT_STOPS {
+                        let raw_pos = attr(attrs, "w14:pos")
+                            .or_else(|| attr(attrs, "pos"))
+                            .and_then(|v| v.trim().parse::<u32>().ok())
+                            .unwrap_or(if idx == 0 { 0 } else { 100_000 });
+                        let pos_pct = ((raw_pos.min(100_000) + 500) / 1_000).min(100) as u8;
+                        g.stops[idx] = TextGradientStop {
+                            pos_pct,
+                            color: 0,
+                            alpha_pct: 100,
+                        };
+                        g.stop_count += 1;
+                        *ctx = 5;
+                    } else {
+                        *ctx = 4;
+                    }
+                }
             }
             "w14:lin" if matches!(*ctx, 4..=6) => {
+                *ctx = 4;
                 if let Some(g) = self.text_gradient.as_mut() {
+                    g.kind = TextGradientKind::Linear;
                     if let Some(ang) = attr(attrs, "w14:ang")
                         .or_else(|| attr(attrs, "ang"))
                         .and_then(|v| v.trim().parse::<i64>().ok())
                     {
                         let deg = (ang.rem_euclid(21_600_000) + 30_000) / 60_000;
                         g.angle_deg = (deg % 360) as u16;
+                    }
+                }
+            }
+            "w14:path" if matches!(*ctx, 4..=6) => {
+                *ctx = 6;
+                if let Some(g) = self.text_gradient.as_mut() {
+                    let path_val = attr(attrs, "w14:path").or_else(|| attr(attrs, "path"));
+                    g.kind = match path_val.as_deref().map(str::trim) {
+                        Some("circle") => TextGradientKind::Radial,
+                        Some("rect") => TextGradientKind::Rectangular,
+                        Some("shape") => TextGradientKind::Path,
+                        _ => TextGradientKind::Radial,
+                    };
+                    g.angle_deg = 0;
+                    g.direction = TextGradientDir::Center;
+                }
+            }
+            "w14:fillToRect" if *ctx == 6 => {
+                if let Some(g) = self.text_gradient.as_mut() {
+                    let parse_side = |k1: &str, k2: &str| {
+                        attr(attrs, k1)
+                            .or_else(|| attr(attrs, k2))
+                            .and_then(|v| v.trim().parse::<u32>().ok())
+                            .unwrap_or(50_000)
+                    };
+                    if g.kind != TextGradientKind::Path {
+                        g.direction = TextGradientDir::from_fill_to_rect(
+                            parse_side("w14:l", "l"),
+                            parse_side("w14:t", "t"),
+                            parse_side("w14:r", "r"),
+                            parse_side("w14:b", "b"),
+                        );
+                    }
+                }
+            }
+            "w14:alpha" if *ctx == 5 => {
+                if let Some(g) = self.text_gradient.as_mut() {
+                    if let Some(idx) = usize::from(g.stop_count).checked_sub(1) {
+                        if let Some(raw) = attr(attrs, "w14:val")
+                            .or_else(|| attr(attrs, "val"))
+                            .and_then(|v| v.trim().parse::<u32>().ok())
+                        {
+                            g.stops[idx].alpha_pct =
+                                ((raw.min(100_000) + 500) / 1_000).min(100) as u8;
+                        }
                     }
                 }
             }
@@ -380,12 +778,9 @@ impl TextFx {
                         1 => self.text_fill_color = Some(rgb),
                         5 => {
                             if let Some(g) = self.text_gradient.as_mut() {
-                                g.from = rgb;
-                            }
-                        }
-                        6 => {
-                            if let Some(g) = self.text_gradient.as_mut() {
-                                g.to = rgb;
+                                if let Some(idx) = usize::from(g.stop_count).checked_sub(1) {
+                                    g.stops[idx].color = rgb;
+                                }
                             }
                         }
                         2 => {
@@ -598,5 +993,43 @@ mod tests {
         back.apply_rtf_word("scaps", true);
         back.apply_rtf_word("acccomma", true);
         assert_eq!(back, fx);
+    }
+
+    #[test]
+    fn docx_w14_unsorted_and_malformed_gradient_stops_canonicalize_safely() {
+        use crate::xml_stream::{XmlEvent, XmlReader};
+
+        let parse = |xml: &str| {
+            let mut fx = TextFx::default();
+            let mut ctx = 0u8;
+            for ev in XmlReader::new(xml) {
+                if let Ok(XmlEvent::Start { name, attrs }) = ev {
+                    fx.apply_docx_w14(&mut ctx, name, &attrs);
+                }
+            }
+            fx
+        };
+
+        // Unsorted stops (100% before 0%) still emit canonical 2-stop linear wire & sorted XML.
+        let fx = parse(
+            "<w14:textFill><w14:gradFill><w14:gsLst>\
+             <w14:gs w14:pos=\"100000\"><w14:srgbClr w14:val=\"0000FF\"/></w14:gs>\
+             <w14:gs w14:pos=\"0\"><w14:srgbClr w14:val=\"FF0000\"/></w14:gs>\
+             </w14:gsLst><w14:lin w14:ang=\"5400000\" w14:scaled=\"0\"/></w14:gradFill></w14:textFill>",
+        );
+        let g = fx.text_gradient.expect("gradient parsed");
+        assert_eq!(g.to_wire(), "FF0000,0000FF,90");
+        let xml = fx.docx_w14_xml();
+        let pos0 = xml.find("w14:pos=\"0\"").expect("0% stop");
+        let pos100 = xml.find("w14:pos=\"100000\"").expect("100% stop");
+        assert!(pos0 < pos100, "stops serialized in ascending order");
+
+        // Malformed single-stop gradFill is omitted on DOCX serialization.
+        let single = parse(
+            "<w14:textFill><w14:gradFill><w14:gsLst>\
+             <w14:gs w14:pos=\"0\"><w14:srgbClr w14:val=\"FF0000\"/></w14:gs>\
+             </w14:gsLst></w14:gradFill></w14:textFill>",
+        );
+        assert!(single.docx_w14_xml().is_empty());
     }
 }

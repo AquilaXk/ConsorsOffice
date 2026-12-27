@@ -42,6 +42,7 @@
     if (SKIP_TAGS.has(tag)) return true;
     if (el.id === "hwp-manuscript-preview") return true;
     if (el.classList?.contains("doc-table-toolbar")) return true;
+    if (el.classList?.contains("doc-warp-layer")) return true;
     // The header/footer and note/comment metadata sections are read apart from body blocks.
     const ds = el.dataset;
     if (ds && (ds.eoHf !== undefined || ds.eoNotes !== undefined || ds.eoComments !== undefined || ds.eoTextbox !== undefined)) return true;

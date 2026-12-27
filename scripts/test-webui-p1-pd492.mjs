@@ -39,7 +39,7 @@ test("PD-492 P1-1: zero visible native input[type=color], clean tooltips, custom
   assert.deepEqual(bare.map((el) => el.id), [], "every color input sits inside custom .sb-color-host");
 
   const autoHosts = [...document.querySelectorAll(".sb-color-host[data-color-auto='1']")];
-  assert.equal(autoHosts.length, 26, "all 26 converted color pickers register for eager initialization");
+  assert.equal(autoHosts.length, 27, "all 27 converted color pickers register for eager initialization");
   const unreadyAuto = autoHosts.filter((host) => {
     const inp = host.querySelector('input[type="color"]');
     return !(

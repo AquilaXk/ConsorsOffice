@@ -45,35 +45,38 @@
       return Promise.reject(new Error("BASE/BOARD 청크를 적재할 문서 환경이 없습니다."));
     }
     return new Promise((resolve, reject) => {
+      const fail = (el, err) => { el.remove?.(); loadPromise = null; reject(err); };
       const existing = doc.querySelector?.(`script[src="${CHUNK_SRC}"]`);
       if (existing?.dataset?.eoChunkLoaded === "1") {
-        if (hasRuntimeFactory() && (!deps || mountIfReady())) { resolve(true); return; }
+        if (hasRuntimeFactory()) {
+          try { if (!deps || mountIfReady()) { resolve(true); return; } } catch (err) { fail(existing, err); return; }
+        }
         existing.remove?.();
       }
       const script = doc.createElement("script");
       script.src = CHUNK_SRC;
       script.async = false;
       script.addEventListener("load", () => {
-        if (!hasRuntimeFactory() || (deps && !mountIfReady())) {
-          script.remove?.();
-          loadPromise = null;
-          reject(new Error("BASE/BOARD 런타임 팩토리가 등록되지 않았습니다: " + CHUNK_SRC));
-          return;
-        }
+        try {
+          if (!hasRuntimeFactory() || (deps && !mountIfReady())) {
+            fail(script, new Error("BASE/BOARD 런타임 팩토리가 등록되지 않았습니다: " + CHUNK_SRC));
+            return;
+          }
+        } catch (err) { fail(script, err); return; }
         if (script.dataset) script.dataset.eoChunkLoaded = "1";
         resolve(true);
       });
-      script.addEventListener("error", () => {
-        script.remove?.();
-        loadPromise = null;
-        reject(new Error("BASE/BOARD 지연 청크를 불러오지 못했습니다: " + CHUNK_SRC));
-      });
+      script.addEventListener("error", () => fail(script, new Error("BASE/BOARD 지연 청크를 불러오지 못했습니다: " + CHUNK_SRC)));
       (doc.head || doc.body || doc.documentElement).appendChild(script);
     });
   }
 
   function ensureLoaded() {
-    if (impl || ensureLoadedSync()) return Promise.resolve(api);
+    try {
+      if (impl || ensureLoadedSync()) return Promise.resolve(api);
+    } catch (err) {
+      return Promise.reject(err);
+    }
     if (!loadPromise) {
       loadPromise = loadChunkScript().then(() => { mountIfReady(); return api; }).catch((err) => { loadPromise = null; throw err; });
     }
@@ -98,10 +101,7 @@
 
   const ready = () => impl || ensureLoadedSync();
   const api = {
-    init,
-    ensureLoaded,
-    isLoaded: () => Boolean(impl),
-    chunkSrc: CHUNK_SRC,
+    init, ensureLoaded, isLoaded: () => Boolean(impl), chunkSrc: CHUNK_SRC,
     getBaseStudio: () => ready()?.getBaseStudio?.() || host.__CONSORSOFFICE_BASE_STUDIO__,
     getBoardStudio: () => ready()?.getBoardStudio?.() || host.__CONSORSOFFICE_BOARD_STUDIO__,
     captureSnapshotFields: () => (impl ? impl.captureSnapshotFields() : { baseState: null, boardState: null }),
@@ -110,9 +110,9 @@
       const t = ready();
       if (t) t.restoreSnapshotFields?.(snap);
       else {
-        const snapRef = snap;
-        pendingSnap = snapRef;
-        void ensureLoaded().catch(() => { if (pendingSnap === snapRef) pendingSnap = null; });
+        const ref = snap;
+        pendingSnap = ref;
+        void ensureLoaded().catch(() => { if (pendingSnap === ref) pendingSnap = null; });
       }
     },
     applyCellUndo: (rec) => ready()?.applyCellUndo?.(rec) || null,
@@ -123,11 +123,11 @@
     },
     decodePackage: (reply) => { const t = ready(); if (!t?.decodePackage) throw new Error("파일의 모델을 읽을 수 없습니다."); return t.decodePackage(reply); },
     buildPrintPages: (mod, doc, rules) => { const t = ready(); if (!t?.buildPrintPages) throw new Error("인쇄할 내용이 없습니다."); return t.buildPrintPages(mod, doc, rules); },
-    outlineItems: (mod) => (impl?.outlineItems ? impl.outlineItems(mod) : null),
-    extractPlainText: (mod) => (impl?.extractPlainText ? impl.extractPlainText(mod) : ""),
-    getCopilotSelectionLabel: (mod) => (impl?.getCopilotSelectionLabel ? impl.getCopilotSelectionLabel(mod) : ""),
+    outlineItems: (mod) => impl?.outlineItems?.(mod) ?? null,
+    extractPlainText: (mod) => impl?.extractPlainText?.(mod) || "",
+    getCopilotSelectionLabel: (mod) => impl?.getCopilotSelectionLabel?.(mod) || "",
     extractCopilotContext: (mod) => ready()?.extractCopilotContext?.(mod) || null,
-    readBaseRecordsTool: (args) => (impl?.readBaseRecordsTool ? impl.readBaseRecordsTool(args) : "베이스 데이터가 열려 있지 않습니다."),
+    readBaseRecordsTool: (args) => impl?.readBaseRecordsTool?.(args) || "베이스 데이터가 열려 있지 않습니다.",
     deliverExport: async (b64, name, ext) => (await ensureLoaded(), impl.deliverExport(b64, name, ext)),
   };
 

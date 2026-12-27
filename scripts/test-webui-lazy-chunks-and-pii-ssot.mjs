@@ -489,6 +489,18 @@ test("base-board-host removes failed/empty <script> tags, clears stale pendingSn
   assert.equal(emptyScript.dataset.eoChunkLoaded, undefined);
   assert.equal(bb.isLoaded(), false);
 
+  // 2b) Throwing createBaseBoardRuntime during load rejects cleanly (no deadlock), removes <script>, and allows retry.
+  const throwLoad = bb.ensureLoaded();
+  assert.equal(headChildren.length, 1);
+  const throwScript = headChildren[0];
+  env.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__ = () => { throw new Error("boom mount failure"); };
+  throwScript.emit("load");
+  await assert.rejects(throwLoad, /boom mount failure/);
+  assert.equal(throwScript.removed, true, "script removed when runtime mount throws");
+  assert.equal(throwScript.dataset.eoChunkLoaded, undefined);
+  assert.equal(bb.isLoaded(), false);
+  delete env.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__;
+
   // 3) Retry succeeds and stale pendingSnap from step 1 is NOT applied to the freshly mounted runtime.
   let restoredCalls = 0;
   const retry = bb.ensureLoaded();

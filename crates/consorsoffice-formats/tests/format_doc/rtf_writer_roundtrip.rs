@@ -50,13 +50,16 @@ fn every_paragraph_starts_from_plain_character_state_so_a_heading_size_cannot_le
         })),
         RichBlock::Paragraph(Box::new(paragraph(vec![plain("본문")]))),
     ]);
-    assert!(rtf.starts_with("{\\rtf1"), "{rtf}");
+    let paragraph_lines: Vec<&str> = rtf.lines().filter(|l| l.starts_with("\\pard")).collect();
+    assert_eq!(paragraph_lines.len(), 2, "{rtf}");
+    for line in paragraph_lines {
+        assert!(line.starts_with("\\pard\\plain"), "{line}");
+    }
     let blocks = decode(&rtf);
-    assert_eq!(blocks.len(), 2);
     let RichBlock::Paragraph(body) = &blocks[1] else {
         panic!("paragraph expected");
     };
-    assert_eq!(body.plain_text(), "본문");
+    assert_eq!(body.runs[0].size_half_pt, None);
 }
 
 #[test]
@@ -71,11 +74,12 @@ fn a_heading_keeps_its_size_after_a_run_with_its_own_format() {
         heading_level: 1,
         ..paragraph(vec![styled, plain("뒤 런")])
     }))]);
-    let blocks = decode(&rtf);
-    let RichBlock::Paragraph(p) = &blocks[0] else {
-        panic!("paragraph expected");
-    };
-    assert!(p.plain_text().contains("굵은 글꼴") && p.plain_text().contains("뒤 런"));
+    let line = rtf.lines().find(|l| l.starts_with("\\pard")).unwrap();
+    let plain_at = line.find("\\plain ").expect("run format is reset");
+    assert!(
+        line[plain_at..].starts_with("\\plain \\fs32 "),
+        "the heading size is restored after \\plain: {line}"
+    );
 }
 
 #[test]
@@ -119,26 +123,7 @@ fn scripts_indents_line_spacing_and_lists_roundtrip() {
         })),
         RichBlock::Paragraph(Box::new(paragraph(vec![plain("일반 문단")]))),
     ];
-    let back = roundtrip(blocks);
-    assert_eq!(back.len(), 6);
-    let joined: String = back
-        .iter()
-        .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p.plain_text()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    for needle in [
-        "H2O 와 x2 끝",
-        "들여쓰기와 줄 간격",
-        "내어쓰기",
-        "글머리표",
-        "번호 목록",
-        "일반 문단",
-    ] {
-        assert!(joined.contains(needle), "missing {needle}:\n{joined}");
-    }
+    assert_eq!(roundtrip(blocks.clone()), blocks);
 }
 
 #[test]

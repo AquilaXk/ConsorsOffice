@@ -174,18 +174,42 @@ fn odt_writes_korean_defaults_in_manifest_styles_and_content() {
         manifest.contains("manifest:full-path=\"styles.xml\""),
         "{manifest}"
     );
+
+    let styles = part(&parts, "styles.xml");
+    assert!(styles.contains("style:name=\"맑은 고딕\""), "{styles}");
     assert!(
-        manifest.contains("manifest:full-path=\"content.xml\""),
-        "{manifest}"
+        styles.contains("<style:default-style style:family=\"paragraph\">"),
+        "{styles}"
     );
-    assert!(!part(&parts, "styles.xml").is_empty());
+    assert!(styles.contains("fo:text-align=\"justify\""), "{styles}");
+    assert!(styles.contains("fo:margin-bottom=\"8pt\""), "{styles}");
+    assert!(styles.contains("fo:line-height=\"108%\""), "{styles}");
+    assert!(
+        styles.contains("style:tab-stop-distance=\"40pt\""),
+        "{styles}"
+    );
+    assert!(styles.contains("style:font-name=\"맑은 고딕\""), "{styles}");
+    assert!(
+        styles.contains("style:font-name-asian=\"맑은 고딕\""),
+        "{styles}"
+    );
+    assert!(styles.contains("fo:font-size=\"10pt\""), "{styles}");
+    assert!(
+        styles.contains("style:font-size-asian=\"10pt\""),
+        "{styles}"
+    );
+    assert!(styles.contains("fo:page-width=\"595.30pt\""), "{styles}");
+    assert!(styles.contains("fo:page-height=\"841.90pt\""), "{styles}");
+    assert!(styles.contains("fo:margin-top=\"85.05pt\""), "{styles}");
+    assert!(styles.contains("fo:margin-bottom=\"72pt\""), "{styles}");
+    assert!(styles.contains("fo:margin-left=\"72pt\""), "{styles}");
+    assert!(styles.contains("fo:margin-right=\"72pt\""), "{styles}");
+    assert!(!styles.contains("Calibri"), "{styles}");
+
     let content = part(&parts, "content.xml");
-    assert!(content.contains("첫째 문단"), "{content}");
-    let back = decode_doc(&bytes, "korean.odt");
-    assert!(back
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("첫째 문단"))));
+    assert!(content.contains("style:name=\"맑은 고딕\""), "{content}");
+    assert!(content.contains("<text:tab/>"), "{content}");
+    assert!(!content.contains("Calibri"), "{content}");
 }
 
 #[test]
@@ -199,23 +223,47 @@ fn rtf_writes_korean_defaults_and_roundtrips_tabs_with_boundaries() {
     let bytes =
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).expect("encode rtf");
     let raw = String::from_utf8(bytes.clone()).expect("utf8 rtf");
-    assert!(raw.starts_with("{\\rtf1"), "{raw}");
-    let _ = RtfCodec::escape_rtf_text("맑은 고딕");
+
+    assert!(raw.starts_with("{\\rtf1\\ansi\\ansicpg949\\deff0"), "{raw}");
+    let escaped_font = RtfCodec::escape_rtf_text("맑은 고딕");
+    assert!(
+        raw.contains(&format!(
+            "{{\\fonttbl{{\\f0\\fnil\\fcharset129 {escaped_font};}}"
+        )),
+        "{raw}"
+    );
+    assert!(!raw.contains("Calibri"), "{raw}");
+    assert!(
+        raw.contains("{\\*\\defchp \\fs20}{\\*\\defpap \\qj\\sa160\\sl259\\slmult1}"),
+        "{raw}"
+    );
+    assert!(
+        raw.contains("{\\stylesheet{\\s0\\qj\\sa160\\sl259\\slmult1\\f0\\fs20 Normal;}}"),
+        "{raw}"
+    );
+    assert!(
+        raw.contains(
+            "\\paperw11906\\paperh16838\\margl1440\\margr1440\\margt1701\\margb1440\\headery851\\footery992\\deftab800"
+        ),
+        "{raw}"
+    );
+    assert!(raw.contains("\\tab "), "{raw}");
 
     let back = decode_doc(&bytes, "기본.rtf");
-    assert_eq!(back.blocks.len(), doc.blocks.len());
-    assert!(back
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("첫째 문단"))));
+    assert_eq!(back.page_frame.paper, Some(RichPaper::A4));
+    assert_eq!(back.page_frame.margins, Some(RichPageMargins::DOC_DEFAULT));
+    assert_eq!(back.blocks, doc.blocks);
 
-    // Ensure `\tab` control words decode cleanly without panicking.
+    // Ensure `\tabc` is not misparsed as `\tab` + `c`, while `\tab ` decodes cleanly.
     let probe = "{\\rtf1\\ansi\\ansicpg949\\deff0\n\\pard\\plain \\tab foo\\tab\\tab bar\\par\n}";
     let parsed = decode_doc(probe.as_bytes(), "tab_boundary.rtf");
-    assert!(parsed
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("foo") && p.plain_text().contains("bar"))));
+    assert_eq!(
+        parsed.blocks,
+        vec![RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("\tfoo\t\tbar")],
+            ..RichParagraph::default()
+        }))]
+    );
 }
 
 #[test]
@@ -245,35 +293,38 @@ fn defaults_preserve_none_on_untouched_text_while_keeping_explicit_overrides() {
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&doc, fmt, None).expect("encode rich");
         let back = decode_doc(&bytes, name);
+        assert_eq!(back.page_frame.paper, Some(RichPaper::A4), "{name}");
+        // Without a header/footer zone, ODT has no header-style height and reports top/bottom.
+        let expected_margins = if fmt == DocumentFormat::Odt {
+            RichPageMargins {
+                header: RichPageMargins::DOC_DEFAULT.top,
+                footer: RichPageMargins::DOC_DEFAULT.bottom,
+                ..RichPageMargins::DOC_DEFAULT
+            }
+        } else {
+            RichPageMargins::DOC_DEFAULT
+        };
+        assert_eq!(back.page_frame.margins, Some(expected_margins), "{name}");
         let RichBlock::Paragraph(first) = &back.blocks[0] else {
             panic!("first block not paragraph");
         };
+        assert_eq!(first.alignment, None, "{name}");
+        assert_eq!(first.line_spacing, None, "{name}");
+        assert_eq!(first.runs[0].font, None, "{name}");
+        assert_eq!(first.runs[0].size_half_pt, None, "{name}");
+        assert_eq!(first.runs[0].text, "기본 문단\t두번째", "{name}");
+
         let RichBlock::Paragraph(second) = &back.blocks[1] else {
             panic!("second block not paragraph");
         };
-        assert!(first.plain_text().contains("기본 문단"), "{name}");
-        assert_eq!(second.plain_text(), "명시 서식", "{name}");
-        if fmt == DocumentFormat::Docx {
-            assert_eq!(back.page_frame.paper, Some(RichPaper::A4), "{name}");
-            assert_eq!(
-                back.page_frame.margins,
-                Some(RichPageMargins::DOC_DEFAULT),
-                "{name}"
-            );
-            assert_eq!(first.alignment, None, "{name}");
-            assert_eq!(first.line_spacing, None, "{name}");
-            assert_eq!(first.runs[0].font, None, "{name}");
-            assert_eq!(first.runs[0].size_half_pt, None, "{name}");
-            assert_eq!(first.runs[0].text, "기본 문단\t두번째", "{name}");
-            assert_eq!(second.alignment, Some(RichAlignment::Center), "{name}");
-            assert_eq!(
-                second.line_spacing,
-                Some(RichLineSpacing::Multiple(150)),
-                "{name}"
-            );
-            assert_eq!(second.runs[0].font.as_deref(), Some("함초롬바탕"), "{name}");
-            assert_eq!(second.runs[0].size_half_pt, Some(28), "{name}");
-        }
+        assert_eq!(second.alignment, Some(RichAlignment::Center), "{name}");
+        assert_eq!(
+            second.line_spacing,
+            Some(RichLineSpacing::Multiple(150)),
+            "{name}"
+        );
+        assert_eq!(second.runs[0].font.as_deref(), Some("함초롬바탕"), "{name}");
+        assert_eq!(second.runs[0].size_half_pt, Some(28), "{name}");
     }
 }
 
@@ -315,18 +366,16 @@ fn custom_landscape_margins_and_duplex_binding_roundtrip_across_docx_odt_and_rtf
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&doc, fmt, None).expect("encode custom");
         let back = decode_doc(&bytes, name);
-        assert!(back
-            .blocks
-            .iter()
-            .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("내용"))));
-        if fmt == DocumentFormat::Docx {
-            assert_eq!(back.page_frame.paper, doc.page_frame.paper, "{name}");
+        assert_eq!(back.page_frame.paper, doc.page_frame.paper, "{name}");
+        if fmt != DocumentFormat::Odt {
             assert_eq!(back.page_frame.margins, doc.page_frame.margins, "{name}");
-            assert_eq!(
-                back.page_frame.binding.kind,
-                RichBindingKind::Duplex,
-                "{name}"
-            );
+        }
+        assert_eq!(
+            back.page_frame.binding.kind,
+            RichBindingKind::Duplex,
+            "{name}"
+        );
+        if fmt != DocumentFormat::Odt {
             assert_eq!(back.page_frame.binding.gutter, 567, "{name}");
         }
     }

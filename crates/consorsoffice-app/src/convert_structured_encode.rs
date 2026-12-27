@@ -761,7 +761,7 @@ pub(crate) fn encode_target(
                         match render_doc(&docx_bytes, DocumentFormat::Docx, t, &effective_opts) {
                             Ok(pdf) => {
                                 warnings.extend(
-                                    doc_save_loss(doc, DocumentFormat::Hwpx).warnings("PDF"),
+                                    doc_save_loss(doc, DocumentFormat::Docx).warnings("PDF"),
                                 );
                                 return Ok(pdf);
                             }

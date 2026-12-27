@@ -2085,6 +2085,10 @@ pub(super) fn parse_textbox_props(
 
 /// Extracts exact UTF-8 `<w:p ...>...</w:p>` slices for every direct child `<w:p>` of `<w:body>`,
 /// aligned 1-to-1 with `Block::Paragraph` elements in `WordDocument::body.blocks`.
+///
+/// Uses a zero-allocation byte scanner (skipping XML comments, CDATA, PIs, and quoted attribute
+/// values) so large single-paragraph documents with hundreds of thousands of runs finish in
+/// milliseconds even in debug builds.
 pub(super) fn extract_top_level_body_p_slices(doc_xml: &str) -> Vec<&str> {
     let Some(body_open) = doc_xml.find("<w:body") else {
         return Vec::new();
@@ -2097,35 +2101,96 @@ pub(super) fn extract_top_level_body_p_slices(doc_xml: &str) -> Vec<&str> {
         .rfind("</w:body>")
         .map_or(doc_xml.len(), |r| body_start + r);
     let body = &doc_xml[body_start..body_end];
+    let bytes = body.as_bytes();
 
     let mut out = Vec::new();
-    let mut reader = XmlReader::new(body);
     let mut depth = 0usize;
     let mut active_p_start: Option<usize> = None;
+    let mut pos = 0usize;
 
-    while let Ok(Some(ev)) = reader.next_event() {
-        match ev {
-            XmlEvent::Start { name, .. } => {
+    while let Some(rel_lt) = body[pos..].find('<') {
+        let lt = pos + rel_lt;
+        let rest = &bytes[lt..];
+        if rest.starts_with(b"<!--") {
+            let Some(end_rel) = body[lt + 4..].find("-->") else {
+                break;
+            };
+            pos = lt + 4 + end_rel + 3;
+            continue;
+        }
+        if rest.starts_with(b"<![CDATA[") {
+            let Some(end_rel) = body[lt + 9..].find("]]>") else {
+                break;
+            };
+            pos = lt + 9 + end_rel + 3;
+            continue;
+        }
+        if rest.starts_with(b"<?") {
+            let Some(end_rel) = body[lt + 2..].find("?>") else {
+                break;
+            };
+            pos = lt + 2 + end_rel + 2;
+            continue;
+        }
+        if rest.starts_with(b"<!") {
+            let Some(gt) = find_tag_end(bytes, lt + 2) else {
+                break;
+            };
+            pos = gt + 1;
+            continue;
+        }
+        let Some(gt) = find_tag_end(bytes, lt + 1) else {
+            break;
+        };
+        if lt + 1 < gt && bytes[lt + 1] == b'/' {
+            let name = body[lt + 2..gt].trim();
+            depth = depth.saturating_sub(1);
+            if depth == 0 && name == "w:p" {
+                if let Some(start) = active_p_start.take() {
+                    out.push(&body[start..=gt]);
+                }
+            }
+        } else {
+            let mut name_end = lt + 1;
+            while name_end < gt && !bytes[name_end].is_ascii_whitespace() && bytes[name_end] != b'/'
+            {
+                name_end += 1;
+            }
+            let name = &body[lt + 1..name_end];
+            let self_closing = gt > lt + 1 && bytes[gt - 1] == b'/';
+            if self_closing {
                 if depth == 0 && name == "w:p" {
-                    active_p_start = Some(reader.last_event_span().start);
+                    out.push(&body[lt..=gt]);
+                }
+            } else {
+                if depth == 0 && name == "w:p" {
+                    active_p_start = Some(lt);
                 }
                 depth += 1;
             }
-            XmlEvent::End(name) => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 && name == "w:p" {
-                    if let Some(start) = active_p_start.take() {
-                        let end = reader.last_event_span().end;
-                        if let Some(slice) = body.get(start..end) {
-                            out.push(slice);
-                        }
-                    }
-                }
-            }
-            XmlEvent::Text(_) => {}
         }
+        pos = gt + 1;
     }
     out
+}
+
+fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start;
+    let mut quote: u8 = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if quote != 0 {
+            if b == quote {
+                quote = 0;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = b;
+        } else if b == b'>' {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
 }
 
 /// Checks if an `<w:sdt>` element contains a `<w14:checkbox>` and returns its checked state.

@@ -303,25 +303,35 @@ fn a_highlight_on_a_native_hangul_source_stays_with_the_engine_writer() {
 #[test]
 fn host_pdf_renderer_reports_doc_save_loss_warnings() {
     let host = Recorder::new();
-    let payload = concat!(
-        r#"{"sourceFormat":"docx","targetFormat":"pdf","title":"손실 점검","#,
+    let hwpx_payload = concat!(
+        r#"{"sourceFormat":"hwpx","targetFormat":"pdf","title":"손실 점검","#,
         r#""comments":[{"id":1,"author":"검토자","date":"2026-11-23T09:00:00Z","text":"메모 내용"}],"#,
         r#""firstHeader":[{"type":"paragraph","runs":[{"text":"첫 머리글"}]}],"#,
         r#""firstFooter":[{"type":"paragraph","runs":[{"text":"첫 바닥글"}]}],"#,
         r#""blocks":[{"type":"paragraph","runs":[{"text":"본문","commentId":1,"revision":{"id":1,"kind":"insert","author":"작성자","date":"2026-11-23T08:00:00Z"}}]}]}"#
     );
-    let response = dispatch_doc(payload, &|b, f, t, o| host.render_doc(b, f, t, o));
-    assert_eq!(text_of(&pdf_of(&response)), "rendered by the host");
+    let hwpx_response = dispatch(hwpx_payload, &|h, o| host.render(h, o));
+    assert_eq!(text_of(&pdf_of(&hwpx_response)), "rendered by the host");
     assert!(
-        response.contains("PDF 저장에서 빠진 메모 1개"),
-        "{response}"
+        hwpx_response.contains("PDF 저장에서 빠진 메모 1개"),
+        "{hwpx_response}"
     );
     assert!(
-        response.contains("PDF 저장에서 빠진 변경 추적 1곳"),
-        "{response}"
+        hwpx_response.contains("PDF 저장에서 빠진 변경 추적 1곳"),
+        "{hwpx_response}"
     );
     assert!(
-        response.contains("PDF 저장에서 빠진 첫 쪽 머리글·바닥글 2개"),
-        "{response}"
+        hwpx_response.contains("PDF 저장에서 빠진 첫 쪽 머리글·바닥글 2개"),
+        "{hwpx_response}"
+    );
+
+    // Direct DOCX PDF path (PD-956) uses doc_save_loss(Docx), so it must not emit false HWPX loss warnings.
+    let docx_payload =
+        hwpx_payload.replacen(r#""sourceFormat":"hwpx""#, r#""sourceFormat":"docx""#, 1);
+    let docx_response = dispatch_doc(&docx_payload, &|b, f, t, o| host.render_doc(b, f, t, o));
+    assert_eq!(text_of(&pdf_of(&docx_response)), "rendered by the host");
+    assert!(
+        !docx_response.contains("PDF 저장에서 빠진"),
+        "DOCX direct PDF should not report HWPX save-loss warnings: {docx_response}"
     );
 }

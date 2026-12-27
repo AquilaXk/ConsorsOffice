@@ -285,7 +285,9 @@ fn doc_image_flip_and_free_rotation_round_trip_odt() {
     let RichBlock::Image(read_img) = &back.blocks[0] else {
         panic!("expected image block");
     };
-    assert_eq!(read_img.bytes(), minimal_png().as_slice());
+    assert_eq!(read_img.layout().rotation_degrees, 37);
+    assert!(read_img.flip_h());
+    assert!(read_img.flip_v());
 }
 
 #[test]

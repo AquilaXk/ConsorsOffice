@@ -1,8 +1,6 @@
 //! Per-cell rich paragraph formatting (inner runs, alignment, and line spacing) for [`RichTable`].
 
-#[cfg(test)]
-use crate::RichParagraph;
-use crate::{RichAlignment, RichLineSpacing, RichRun, RichScript};
+use crate::{RichAlignment, RichLineSpacing, RichParagraph, RichRun, RichScript};
 
 /// Maximum cells carrying rich paragraph formatting per table.
 pub const MAX_CELL_PARAGRAPH_ENTRIES: usize = 50_000;
@@ -122,7 +120,6 @@ pub(crate) fn slice_cell_paragraphs<'a>(
 
 /// Additional heap-owned string bytes carried by one [`RichRun`] beyond `text` and `link`
 /// (which streaming walkers charge on push).
-#[cfg(test)]
 #[inline]
 pub(crate) fn run_extra_metadata_bytes(run: &RichRun) -> usize {
     let rev_bytes = run
@@ -138,7 +135,6 @@ pub(crate) fn run_extra_metadata_bytes(run: &RichRun) -> usize {
 }
 
 /// Estimates total struct and heap byte cost of one cell's rich paragraphs for `DecodeBudget`.
-#[cfg(test)]
 pub(crate) fn estimate_cell_paragraphs_bytes(paras: &[RichCellParagraph]) -> usize {
     let mut total = paras
         .len()
@@ -161,7 +157,6 @@ pub(crate) fn estimate_cell_paragraphs_bytes(paras: &[RichCellParagraph]) -> usi
 /// and (when non-default formatting fits within cell limits) the structured [`RichCellParagraph`] list.
 /// When a cell exceeds [`MAX_PARAGRAPHS_PER_CELL`] or any paragraph exceeds [`MAX_RUNS_PER_CELL_PARA`],
 /// structured formatting drops to `None` so plain `text` retains all paragraphs without silent truncation.
-#[cfg(test)]
 #[expect(
     clippy::type_complexity,
     reason = "returns plain text, optional runs, and paragraph breaks"

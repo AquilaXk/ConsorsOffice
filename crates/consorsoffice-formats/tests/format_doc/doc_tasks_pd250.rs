@@ -150,35 +150,13 @@ fn odt_hwpx_markdown_and_rtf_roundtrip_task_lists() {
             );
         }
         let (decoded, read_warnings) = decode_doc(&bytes, hint);
-        if matches!(fmt, DocumentFormat::Hwpx | DocumentFormat::Markdown) {
+        if fmt != DocumentFormat::Rtf {
             assert!(
                 read_warnings.is_empty(),
                 "{fmt:?} read warnings: {read_warnings:?}"
             );
-            assert_task_roundtrip(&decoded, max_lvl);
-        } else {
-            let joined: String = decoded
-                .blocks
-                .iter()
-                .filter_map(|b| match b {
-                    RichBlock::Paragraph(p) => Some(p.plain_text()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            for needle in [
-                "요구사항 정의서 검토",
-                "보안 경계 검증",
-                "악의적 입력 차단 테스트",
-                "일반 본문 문단",
-                "배포 전 최종 확인",
-            ] {
-                assert!(
-                    joined.contains(needle),
-                    "{fmt:?} missing {needle}:\n{joined}"
-                );
-            }
         }
+        assert_task_roundtrip(&decoded, max_lvl);
     }
 }
 

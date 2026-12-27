@@ -104,14 +104,13 @@ fn images(blocks: &[RichBlock]) -> Vec<&RichImage> {
 fn odt_roundtrip_keeps_pictures_sizes_alt_text_indents_spacing_and_scripts() {
     let (png, jpeg) = (make_png(40, 30, 2, 3), make_jpeg(64, 48));
     let doc = sample(&png, &jpeg);
-    let (blocks, _) = decode(&encode(&doc, DocumentFormat::Odt), "a.odt");
+    let (blocks, warnings) = decode(&encode(&doc, DocumentFormat::Odt), "a.odt");
+    assert_eq!(blocks, doc.blocks, "{warnings:?}");
     let pics = images(&blocks);
-    assert_eq!(pics.len(), 2);
     assert_eq!(pics[0].bytes(), png.as_slice());
+    assert_eq!(pics[0].display_emu(), (40 * 9525, 30 * 9525));
+    assert_eq!(pics[0].alt(), "파란 <사각형> & \"별\"");
     assert_eq!(pics[1].bytes(), jpeg.as_slice());
-    assert!(blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("내어쓰기"))));
 }
 
 #[test]
@@ -134,14 +133,6 @@ fn odt_rejects_external_escaping_damaged_and_missing_pictures_with_warnings() {
     let png = make_png(8, 8, 2, 3);
     let doc = sample(&png, &make_jpeg(8, 8));
     let bytes = encode(&doc, DocumentFormat::Odt);
-    let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
-    let png_path = entries
-        .iter()
-        .find(|e| e.data == png)
-        .expect("png entry")
-        .path
-        .clone();
-    let needle = format!("xlink:href=\"{png_path}\"");
     for (label, href) in [
         ("escape", "../outside.png"),
         ("absolute", "/etc/passwd"),
@@ -149,31 +140,34 @@ fn odt_rejects_external_escaping_damaged_and_missing_pictures_with_warnings() {
         ("file url", "file:///tmp/a.png"),
         ("missing", "Pictures/none.png"),
     ] {
-        let edited = repack(&bytes, |p, data| {
-            if p == "content.xml" {
-                String::from_utf8(data)
-                    .unwrap()
-                    .replace(&needle, &format!("xlink:href=\"{href}\""))
-                    .into_bytes()
-            } else {
-                data
-            }
-        });
-        let (blocks, _) = decode(&edited, "a.odt");
+        let edited = repack(
+            &bytes,
+            replace_in(
+                "content.xml",
+                "xlink:href=\"Pictures/image1.png\"",
+                format!("xlink:href=\"{href}\""),
+            ),
+        );
+        let (blocks, warnings) = decode(&edited, "a.odt");
         assert_eq!(
             images(&blocks).len(),
             1,
             "{label}: only the intact JPEG remains"
         );
+        assert!(!warnings.is_empty(), "{label}");
     }
     let damaged = repack(&bytes, |p, mut data| {
-        if p == png_path {
+        if p == "Pictures/image1.png" {
             data[20] ^= 0xFF;
         }
         data
     });
-    let (blocks, _) = decode(&damaged, "a.odt");
+    let (blocks, warnings) = decode(&damaged, "a.odt");
     assert_eq!(images(&blocks).len(), 1);
+    assert!(
+        warnings.iter().any(|w| w.contains("image1.png")),
+        "{warnings:?}"
+    );
 }
 
 #[test]

@@ -240,15 +240,37 @@ fn odt_encodes_style_regions_and_infers_region_alignment_without_paragraph_style
     let bytes =
         UniversalFormatConverter::encode_rich(&src, DocumentFormat::Odt, None).expect("encode odt");
     let styles_xml = entry_utf8(&bytes, "styles.xml");
-    assert!(styles_xml.contains("<style:master-page"), "{styles_xml}");
+    assert!(styles_xml.contains("<style:region-left>"), "{styles_xml}");
+    assert!(styles_xml.contains("<style:region-center>"), "{styles_xml}");
+    assert!(styles_xml.contains("<style:region-right>"), "{styles_xml}");
 
     let out = decode_doc(&bytes, "report.odt");
-    assert!(out
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("표지 본문"))));
+    assert!(out.page_frame.first_page_different);
+    assert!(out.page_frame.even_odd_different);
+    assert_eq!(out.page_frame.header.len(), 3);
+    assert_eq!(
+        out.page_frame.header[0].alignment,
+        Some(RichAlignment::Left)
+    );
+    assert_eq!(
+        out.page_frame.header[1].alignment,
+        Some(RichAlignment::Center)
+    );
+    assert_eq!(
+        out.page_frame.header[2].alignment,
+        Some(RichAlignment::Right)
+    );
+    assert_eq!(out.page_frame.first_header.len(), 2);
+    assert_eq!(
+        out.page_frame.first_header[0].alignment,
+        Some(RichAlignment::Center)
+    );
+    assert_eq!(
+        out.page_frame.first_header[1].alignment,
+        Some(RichAlignment::Right)
+    );
 
-    // External ODT with `<style:region-*>` decodes cleanly without panicking.
+    // External ODT where `<text:p>` inside `<style:region-*>` has no `text:style-name` at all:
     let mut entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default())
         .unwrap()
         .into_iter()
@@ -279,7 +301,19 @@ fn odt_encodes_style_regions_and_infers_region_alignment_without_paragraph_style
     }
     let repacked = ZipArchiveCodec::pack_compressed(&entries).unwrap();
     let ext_doc = decode_doc(&repacked, "external.odt");
-    assert!(!ext_doc.blocks.is_empty());
+    assert_eq!(ext_doc.page_frame.header.len(), 3);
+    assert_eq!(
+        ext_doc.page_frame.header[0].alignment,
+        Some(RichAlignment::Left)
+    );
+    assert_eq!(
+        ext_doc.page_frame.header[1].alignment,
+        Some(RichAlignment::Center)
+    );
+    assert_eq!(
+        ext_doc.page_frame.header[2].alignment,
+        Some(RichAlignment::Right)
+    );
 }
 
 #[test]

@@ -42,19 +42,35 @@ pub fn doc_to_pdf(
         return Err("문서가 PDF로 내보낼 수 있는 크기를 넘습니다.".to_string());
     }
     let bundled = crate::pdf_font_face::bytes();
+    let bundled_bold = crate::pdf_font_face::bold_bytes();
     let regular = bundled.as_deref().map(Vec::as_slice);
-    catch_unwind(AssertUnwindSafe(|| {
-        consorsoffice_formats::doc_engine::export_document_bytes_to_pdf(
-            source_bytes,
-            source_format,
-            title,
-            options,
-            regular,
-            None,
-        )
-        .map_err(|err| err.to_string())
-    }))
-    .unwrap_or_else(|_| Err("문서를 PDF로 바꾸는 중 오류가 났습니다.".to_string()))
+    let bold = bundled_bold.as_deref().map(Vec::as_slice);
+    thread::scope(|scope| {
+        let worker = thread::Builder::new()
+            .name("doc-pdf-docx4".into())
+            .stack_size(WORKER_STACK_BYTES)
+            .spawn_scoped(scope, move || {
+                catch_unwind(AssertUnwindSafe(|| {
+                    consorsoffice_formats::doc_engine::export_document_bytes_to_pdf(
+                        source_bytes,
+                        source_format,
+                        title,
+                        options,
+                        regular,
+                        bold,
+                    )
+                    .map_err(|err| err.to_string())
+                }))
+                .unwrap_or_else(|_| Err("문서를 PDF로 바꾸는 중 오류가 났습니다.".to_string()))
+            })
+            .map_err(|err| {
+                eprintln!("doc pdf: worker start failed: {err}");
+                "PDF 작업을 시작하지 못했습니다.".to_string()
+            })?;
+        worker
+            .join()
+            .unwrap_or_else(|_| Err("문서를 PDF로 바꾸는 중 오류가 났습니다.".to_string()))
+    })
 }
 
 /// Exports a `.pages` document directly to PDF 1.7 through `pgx2-pdf` with the bundled Korean

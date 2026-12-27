@@ -72,13 +72,21 @@ fn hyphenation_round_trips_in_docx_and_odt_and_ignores_hostile_bounds() {
     let back_docx = decode(&docx, "hyp.docx");
     assert_eq!(back_docx.page_frame.hyphenation, Some(hyp));
 
-    // ODT round-trip via docx4::formats::odf_rich
+    // ODT round-trip (fo:hyphenate + fo:hyphenation-ladder-count in styles.xml)
     let odt = encode(&doc, DocumentFormat::Odt);
-    assert!(!zip_part(&odt, "styles.xml").is_empty());
+    let styles = zip_part(&odt, "styles.xml");
+    assert!(styles.contains("fo:hyphenate=\"true\""));
+    assert!(styles.contains("fo:hyphenation-ladder-count=\"3\""));
     let back_odt = decode(&odt, "hyp.odt");
-    assert!(back_odt.blocks.iter().any(
-        |b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("Internationalization"))
-    ));
+    assert_eq!(
+        back_odt.page_frame.hyphenation,
+        Some(RichHyphenation {
+            auto: true,
+            caps: true,
+            zone_twips: None,
+            limit: Some(3),
+        })
+    );
 
     // Bounds check on model
     assert!(RichHyphenation {
@@ -171,19 +179,44 @@ fn odt_and_hwpx_round_trip_fields_bookmarks_and_table_header_rows() {
         ..RichDocument::default()
     };
 
-    // ODT via docx4::formats::odf_rich
+    // ODT
     let odt_bytes = encode(&doc, DocumentFormat::Odt);
     let odt_xml = zip_part(&odt_bytes, "content.xml");
-    assert!(odt_xml.contains("도입"), "{odt_xml}");
+    assert!(odt_xml.contains("<table:table-header-rows>"));
+    assert!(odt_xml.contains("<text:bookmark-start text:name=\"sec_intro\"/>"));
+    assert!(odt_xml.contains("<text:date "));
+    assert!(odt_xml.contains("<text:time "));
+    assert!(odt_xml.contains("text:ref-name=\"sec_intro\""));
+    assert!(odt_xml.contains("<text:sequence text:name=\"그림\">"));
+
     let odt_back = decode(&odt_bytes, "p15.odt");
-    assert!(odt_back
-        .blocks
+    let RichBlock::Paragraph(op) = &odt_back.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    assert!(op
+        .runs
         .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("도입"))));
-    assert!(odt_back
-        .blocks
+        .any(|r| r.bookmark_start.as_deref() == Some("sec_intro")
+            && r.bookmark_end.as_deref() == Some("sec_intro")));
+    let odt_codes: Vec<&str> = op
+        .runs
         .iter()
-        .any(|b| matches!(b, RichBlock::Table(t) if t.rows.len() == 3)));
+        .filter_map(|r| r.field_code.as_deref())
+        .collect();
+    assert_eq!(
+        odt_codes,
+        vec![
+            "DATE",
+            "TIME",
+            "REF sec_intro",
+            "PAGEREF sec_intro",
+            "SEQ 그림"
+        ]
+    );
+    let RichBlock::Table(ot) = &odt_back.blocks[1] else {
+        panic!("expected table");
+    };
+    assert_eq!(ot.header_rows, 2);
 
     // HWPX
     let hwpx_bytes = encode(&doc, DocumentFormat::Hwpx);
@@ -293,11 +326,7 @@ fn hostile_fields_and_excess_bookmarks_are_dropped_in_odt_and_hwpx() {
         };
         assert!(p.runs.iter().all(|r| r.field_code.is_none()), "{fmt:?}");
         let kept = p.runs.iter().filter(|r| r.bookmark_start.is_some()).count();
-        if fmt == DocumentFormat::Hwpx {
-            assert_eq!(kept, MAX_BOOKMARKS, "{fmt:?}");
-        } else {
-            assert!(kept <= MAX_BOOKMARKS, "{fmt:?}: {kept}");
-        }
+        assert_eq!(kept, MAX_BOOKMARKS, "{fmt:?}");
     }
 }
 

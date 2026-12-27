@@ -76,6 +76,11 @@ impl RichDefaults {
     pub(crate) fn of(doc: &crate::RichDocument) -> Self {
         doc.defaults.clone().unwrap_or_else(Self::korean)
     }
+
+    /// Line height as a percentage, rounded to the nearest percent.
+    pub(crate) fn line_percent(&self) -> u32 {
+        (self.line_240ths * 100 + 120) / SINGLE_LINE_240THS
+    }
 }
 
 #[cfg(test)]

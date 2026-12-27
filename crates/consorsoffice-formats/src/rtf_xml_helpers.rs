@@ -12,7 +12,7 @@ pub struct RtfPayload {
 pub struct RtfCodec;
 
 impl RtfCodec {
-    pub fn encode(payload: &RtfPayload) -> Vec<u8> {
+    pub fn encode(payload: &RtfPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::doc_engine::encode_rtf_flat(payload)
     }
 
@@ -41,27 +41,7 @@ impl RtfCodec {
     }
 
     pub fn unescape_rtf_text(input: &str) -> String {
-        if !input.contains('\\') && !input.contains('{') && !input.contains('}') {
-            return input.trim().to_string();
-        }
-        let wrapped = format!("{{\\rtf1\\ansi\\ansicpg949\\uc1 {input}}}");
-        if let Ok(ir) = docx4::formats::parse_rtf_to_ir(
-            wrapped.as_bytes(),
-            crate::doc_engine::consorsoffice_rtf_limits(),
-        ) {
-            let mut out = String::new();
-            for blk in &ir.blocks {
-                if let docx4::formats::IrBlock::Paragraph { spans, .. } = blk {
-                    for sp in spans {
-                        out.push_str(&sp.text);
-                    }
-                }
-            }
-            if !out.is_empty() {
-                return out;
-            }
-        }
-        input.to_string()
+        crate::doc_engine::rtf::unescape_rtf_text(input)
     }
 }
 

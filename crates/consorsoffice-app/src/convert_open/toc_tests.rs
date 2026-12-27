@@ -19,8 +19,8 @@ fn a_table_of_contents_survives_odt_save_and_reopen_and_a_bad_level_rejects_the_
         &request(Some("decode"), "목차.odt", &bytes, ""),
     )
     .unwrap();
-    assert!(json.contains("\"text\":\"목차\""), "{json}");
-    assert!(json.contains("\"text\":\"세부\""), "{json}");
+    assert!(json.contains("\"toc\":0"), "{json}");
+    assert!(json.contains("\"toc\":2"), "{json}");
     assert!(json.contains("\"heading\":2"), "{json}");
     let bad = payload.replace("\"toc\":2", "\"toc\":11");
     assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err());

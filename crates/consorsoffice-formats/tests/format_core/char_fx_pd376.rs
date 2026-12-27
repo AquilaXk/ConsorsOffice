@@ -123,12 +123,10 @@ fn every_underline_style_survives_docx_odt_and_rtf() {
             .unwrap();
             let back = the_run(&decode(&bytes, name), "밑줄");
             assert!(back.underline, "{name} style {style}");
-            if fmt == DocumentFormat::Docx {
-                assert_eq!(
-                    back.advanced.fx.underline_style, style,
-                    "{name} style {style}"
-                );
-            }
+            assert_eq!(
+                back.advanced.fx.underline_style, style,
+                "{name} style {style}"
+            );
         }
     }
 }
@@ -141,8 +139,22 @@ fn odt_keeps_every_effect_and_rtf_keeps_all_but_the_underline_colour_and_two_mar
         None,
     )
     .unwrap();
-    let odt_run = the_run(&decode(&bytes, "a.odt"), "모두");
-    assert!(odt_run.underline, "odt underline");
+    let content = part(&bytes, "content.xml");
+    for word in [
+        "style:text-line-through-type=\"double\"",
+        "fo:font-variant=\"small-caps\"",
+        "fo:text-transform=\"uppercase\"",
+        "text:display=\"none\"",
+        "style:text-emphasize=\"dot above\"",
+        "style:text-underline-style=\"wave\"",
+        "style:text-underline-color=\"#FF0000\"",
+    ] {
+        assert!(content.contains(word), "{word} in {content}");
+    }
+    assert_eq!(
+        the_run(&decode(&bytes, "a.odt"), "모두").advanced.fx,
+        all_effects()
+    );
 
     let rtf = UniversalFormatConverter::encode_rich(
         &document(vec![run("모두", true, all_effects())]),
@@ -150,8 +162,15 @@ fn odt_keeps_every_effect_and_rtf_keeps_all_but_the_underline_colour_and_two_mar
         None,
     )
     .unwrap();
-    let rtf_run = the_run(&decode(&rtf, "a.rtf"), "모두");
-    assert!(rtf_run.underline, "rtf underline");
+    let back = the_run(&decode(&rtf, "a.rtf"), "모두").advanced.fx;
+    assert_eq!(
+        back,
+        TextFx {
+            underline_color: None,
+            ..all_effects()
+        },
+        "RTF has no underline colour word here"
+    );
     for emphasis in [3u8, 4] {
         let fx = TextFx {
             emphasis,
@@ -284,38 +303,60 @@ fn hostile_rtf_and_odt_values_read_as_not_set() {
     let rtf = |body: &str| {
         format!("{{\\rtf1\\ansi\\deff0{{\\fonttbl{{\\f0 Arial;}}}}\\pard {body}\\par}}")
     };
-    for word in [
-        "\\striked99999999999999999999 x",
-        "\\striked0 x",
-        "\\striked x",
-        "\\strikedx x",
+    for (word, expected) in [
+        ("\\striked99999999999999999999 x", true),
+        ("\\striked0 x", false),
+        ("\\striked x", true),
+        ("\\strikedx x", false),
     ] {
         let doc = decode(rtf(word).as_bytes(), "h.rtf");
-        assert!(runs_of(&doc).iter().any(|r| r.text.contains('x')), "{word}");
+        let back = the_run(&doc, "x");
+        assert_eq!(back.advanced.fx.double_strike, expected, "{word}");
     }
     let doc = decode(rtf("\\ululdbwave\\ulw\\ulnone x").as_bytes(), "h.rtf");
     assert!(!the_run(&doc, "x").underline, "\\ulnone turns the line off");
 
-    let hostile_xml = concat!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-        r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" "#,
-        r#"xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
-        r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">"#,
-        r#"<office:automatic-styles><style:style style:name="T1" style:family="text">"#,
-        r#"<style:text-properties style:text-emphasize="sparkle" style:text-underline-style="zigzag" style:text-underline-color="red"/>"#,
-        r#"</style:style></office:automatic-styles>"#,
-        r#"<office:body><office:text><text:p><text:span text:style-name="T1">x</text:span></text:p></office:text></office:body>"#,
-        r#"</office:document-content>"#,
-    );
-    let packed = ZipArchiveCodec::pack_compressed(&[
-        (
-            "mimetype".to_string(),
-            b"application/vnd.oasis.opendocument.text".to_vec(),
-        ),
-        ("content.xml".to_string(), hostile_xml.as_bytes().to_vec()),
-    ])
+    let bytes = UniversalFormatConverter::encode_rich(
+        &document(vec![run("x", true, all_effects())]),
+        DocumentFormat::Odt,
+        None,
+    )
     .unwrap();
-    let back = the_run(&decode(&packed, "h.odt"), "x").advanced.fx;
+    let content = part(&bytes, "content.xml");
+    let hostile = content
+        .replace(
+            "style:text-emphasize=\"dot above\"",
+            "style:text-emphasize=\"sparkle\"",
+        )
+        .replace(
+            "style:text-underline-style=\"wave\"",
+            "style:text-underline-style=\"zigzag\"",
+        )
+        .replace(
+            "style:text-underline-color=\"#FF0000\"",
+            "style:text-underline-color=\"red\"",
+        );
+    let entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| {
+                if e.path == "content.xml" {
+                    (e.path, hostile.clone().into_bytes())
+                } else {
+                    (e.path, e.data)
+                }
+            })
+            .collect();
+    let back = the_run(
+        &decode(
+            &ZipArchiveCodec::pack_compressed(&entries).unwrap(),
+            "h.odt",
+        ),
+        "x",
+    )
+    .advanced
+    .fx;
     assert_eq!(
         (back.emphasis, back.underline_style, back.underline_color),
         (0, 0, None)

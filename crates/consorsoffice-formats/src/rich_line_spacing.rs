@@ -53,6 +53,17 @@ impl RichLineSpacing {
         build(u16::try_from(twips.min(i64::from(MAX_LINE_SPACING_TWIPS))).unwrap_or(0))
     }
 
+    /// RTF `\sl` with `\slmult`: a positive value is a multiple in 240ths of a line with `\slmult1`,
+    /// else at least that many twips; a negative value (with `\slmult0`) is exactly that many twips.
+    pub(crate) fn from_rtf(sl: i64, multiple: bool) -> Option<Self> {
+        match (multiple, sl.signum()) {
+            (true, 1) => Self::multiple((sl * 100 + 120) / 240),
+            (false, 1) => Self::from_twips(Self::AtLeast, sl),
+            (false, -1) => Self::from_twips(Self::Exact, -sl),
+            _ => None,
+        }
+    }
+
     /// The multiple a format without the between-lines rule writes instead: the space is added to
     /// one single line (12 pt). Other spacings return their own multiple or the length against
     /// that line.

@@ -111,14 +111,6 @@ fn ipc_decode_save_and_inspect_preserve_table_styles_widths_and_cell_images() {
         let blocks = field(&dec, "blocks")
             .and_then(StrictJsonValue::as_array)
             .expect("blocks");
-        if target == "odt" {
-            assert!(!blocks.is_empty(), "odt decoded blocks");
-            let insp = dispatch_json(&format!(
-                r#"{{"action":"inspect","fileName":"out.{target}","sourceBase64":"{b64}"}}"#
-            ));
-            assert!(field(&insp, "statistics").is_some(), "odt inspect stats");
-            continue;
-        }
         assert_eq!(blocks.len(), 2);
         let top_w = field(&blocks[0], "widthEmu")
             .and_then(StrictJsonValue::as_u64)

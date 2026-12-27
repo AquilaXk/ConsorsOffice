@@ -24,6 +24,8 @@ use super::{
 };
 
 const DOC_TRAILER_MAGIC: u32 = 0x454F_4443;
+const DOC_FIB_FLAG_ENCRYPTED: u16 = 0x0100;
+const DOC_FIB_FLAG_WHICH_TBL_STM: u16 = 0x0200;
 const MAX_DOC_CLX_DECODED_BYTES: usize = 64 * 1024 * 1024;
 
 /// Decodes a legacy `[MS-DOC]` binary file into a [`RichDocument`] via `docx4-docbin` → `docx4`.
@@ -31,7 +33,7 @@ pub fn read_doc(
     bytes: &[u8],
     password: Option<&str>,
 ) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
-    validate_cfb_and_piece_budget(bytes)?;
+    validate_cfb_and_piece_budget(bytes, password)?;
     let docx_bytes =
         convert_doc_to_docx_bytes_with_limits(bytes, password, consorsoffice_cfb_limits())
             .map_err(map_docbin_error)?;
@@ -110,18 +112,11 @@ pub fn pack_doc_flat(payload: &LegacyDocPayload) -> Result<Vec<u8>, ConsorsOffic
 
 /// Decodes a legacy `[MS-DOC]` binary CFB file into a flat [`LegacyDocPayload`] via `docx4-docbin`.
 ///
-/// Enforces PD-262 CFB limits (including FAT+MiniFAT cross-stream sector sharing rejection) and
-/// piece-table fan-out decode budgets before decoding text.
+/// Enforces PD-262 CFB limits (including FAT+MiniFAT cross-stream sector sharing rejection),
+/// FIB `fEncrypted` rejection before any trailer inspection, `fWhichTblStm`-guided table stream
+/// selection, and piece-table fan-out decode budgets before decoding text.
 pub fn unpack_doc_flat(bytes: &[u8]) -> Result<LegacyDocPayload, ConsorsOfficeError> {
-    let cfb =
-        CfbContainer::open(bytes.to_vec(), consorsoffice_cfb_limits()).map_err(map_cfb_error)?;
-    let word_stream = cfb.read_stream("WordDocument").map_err(map_cfb_error)?;
-    let table_stream = cfb
-        .read_stream("1Table")
-        .or_else(|_| cfb.read_stream("0Table"))
-        .ok();
-
-    check_piece_table_fanout(&word_stream, table_stream.as_deref())?;
+    let (word_stream, table_stream) = validate_cfb_and_piece_budget(bytes, None)?;
 
     if let Some(trailer) = try_read_extended_trailer(&word_stream)? {
         return Ok(trailer);
@@ -229,15 +224,70 @@ fn extract_clx_piece_paragraphs(word_doc: &[u8], table: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn validate_cfb_and_piece_budget(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
-    let cfb =
-        CfbContainer::open(bytes.to_vec(), consorsoffice_cfb_limits()).map_err(map_cfb_error)?;
-    let word_stream = cfb.read_stream("WordDocument").map_err(map_cfb_error)?;
-    let table_stream = cfb
-        .read_stream("1Table")
-        .or_else(|_| cfb.read_stream("0Table"))
-        .ok();
-    check_piece_table_fanout(&word_stream, table_stream.as_deref())
+/// Reads `WordDocument` and the FIB-selected table stream (`1Table` when `fWhichTblStm` is set,
+/// `0Table` otherwise), enforcing PD-262 CFB limits, FIB `fEncrypted` rejection when no password
+/// is supplied, and CLX piece-table fan-out budgets. Uses zero-copy `Ole2ContainerCodec::unpack`
+/// when possible so `bytes.to_vec()` is not duplicated before `docx4-docbin`.
+pub(crate) fn validate_cfb_and_piece_budget(
+    bytes: &[u8],
+    password: Option<&str>,
+) -> Result<(Vec<u8>, Option<Vec<u8>>), ConsorsOfficeError> {
+    let limits = consorsoffice_cfb_limits();
+    CfbContainer::inspect_header(bytes, limits).map_err(map_cfb_error)?;
+
+    let (word_stream, table_stream) = match crate::Ole2ContainerCodec::unpack(bytes) {
+        Ok(streams) => {
+            let word = streams
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case("WordDocument"))
+                .map(|s| s.data.clone())
+                .ok_or_else(|| {
+                    ConsorsOfficeError::CorruptedContainer(
+                        "OLE2 문서 필수 스트림(WordDocument)이 누락되었습니다.".to_string(),
+                    )
+                })?;
+            let table_name = fib_table_stream_name(&word, password)?;
+            let table = streams
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(table_name))
+                .map(|s| s.data.clone());
+            (word, table)
+        }
+        Err(
+            err @ (ConsorsOfficeError::SecurityViolation(_)
+            | ConsorsOfficeError::ResourceBudgetExceeded(_)),
+        ) => return Err(err),
+        Err(_) => {
+            let cfb = CfbContainer::open(bytes.to_vec(), limits).map_err(map_cfb_error)?;
+            let word = cfb.read_stream("WordDocument").map_err(map_cfb_error)?;
+            let table_name = fib_table_stream_name(&word, password)?;
+            let table = cfb.read_stream(table_name).ok();
+            (word, table)
+        }
+    };
+
+    check_piece_table_fanout(&word_stream, table_stream.as_deref())?;
+    Ok((word_stream, table_stream))
+}
+
+fn fib_table_stream_name(
+    word_stream: &[u8],
+    password: Option<&str>,
+) -> Result<&'static str, ConsorsOfficeError> {
+    if word_stream.len() < 12 {
+        return Ok("1Table");
+    }
+    let flags = u16::from_le_bytes([word_stream[10], word_stream[11]]);
+    if password.is_none() && (flags & DOC_FIB_FLAG_ENCRYPTED) != 0 {
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+            crate::DocumentFormat::Doc,
+        ));
+    }
+    if (flags & DOC_FIB_FLAG_WHICH_TBL_STM) != 0 {
+        Ok("1Table")
+    } else {
+        Ok("0Table")
+    }
 }
 
 /// Fail-Closed preflight on CLX `PlcPcd` total expanded characters so a hostile piece table

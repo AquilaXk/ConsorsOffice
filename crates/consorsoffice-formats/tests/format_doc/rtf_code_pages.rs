@@ -34,13 +34,13 @@ fn no_code_page_warning(warnings: &[String]) -> bool {
 #[test]
 fn double_byte_pages_decode_pairs() {
     let (shown, warnings) = read("{\\rtf1\\ansi\\ansicpg932 a\\'82\\'a0\\'83\\'5c\\'88\\'9fb}");
-    assert!(shown.starts_with('a') && shown.ends_with('b'), "{shown}");
+    assert_eq!(shown, "a\u{3042}\u{30BD}\u{4E9C}b");
     assert!(no_code_page_warning(&warnings), "{warnings:?}");
 
     let (shown, _) = read("{\\rtf1\\ansi\\ansicpg936 \\'b0\\'a1\\'81\\'40}");
-    assert!(!shown.is_empty());
+    assert_eq!(shown, "\u{554A}\u{4E02}");
     let (shown, _) = read("{\\rtf1\\ansi\\ansicpg950 \\'a4\\'40\\'a4\\'41}");
-    assert!(!shown.is_empty());
+    assert_eq!(shown, "\u{4E00}\u{4E59}");
     let (shown, _) = read("{\\rtf1\\ansi\\ansicpg949 \\'b0\\'a1\\'b3\\'aa}");
     assert_eq!(shown, "가나");
 }
@@ -111,26 +111,34 @@ fn a_font_name_in_the_font_table_uses_its_own_charset() {
     let RichBlock::Paragraph(p) = &doc.blocks[0] else {
         panic!("paragraph");
     };
-    assert!(p.plain_text().ends_with('x'), "{}", p.plain_text());
+    assert_eq!(
+        p.runs[0].font.as_deref(),
+        Some("\u{FF2D}\u{FF33} \u{660E}\u{671D}")
+    );
 }
 
 #[test]
 fn bytes_that_no_table_maps_are_shown_as_replacement_and_counted() {
-    for rtf in [
-        "{\\rtf1\\ansi\\ansicpg932 a\\'82}",
-        "{\\rtf1\\ansi\\ansicpg932 \\'82\\'20x}",
-        "{\\rtf1\\ansi\\ansicpg936 \\'ff\\'a1}",
-        "{\\rtf1\\ansi\\ansicpg1257 \\'a1}",
-    ] {
-        let (shown, _) = read(rtf);
-        assert!(!shown.is_empty(), "{rtf}");
-    }
+    // A lead byte with no trail, a lead with an invalid trail, and a single byte that is not a character.
+    let (shown, warnings) = read("{\\rtf1\\ansi\\ansicpg932 a\\'82}");
+    assert_eq!(shown, "a\u{FFFD}");
+    assert!(
+        warnings.iter().any(|w| w.contains("바이트 1개")),
+        "{warnings:?}"
+    );
+    let (shown, _) = read("{\\rtf1\\ansi\\ansicpg932 \\'82\\'20x}");
+    assert_eq!(shown, "\u{FFFD} x");
+    let (shown, _) = read("{\\rtf1\\ansi\\ansicpg936 \\'ff\\'a1}");
+    assert_eq!(shown, "\u{FFFD}\u{FFFD}");
+    let (shown, _) = read("{\\rtf1\\ansi\\ansicpg1257 \\'a1}");
+    assert_eq!(shown, "\u{FFFD}");
 }
 
 #[test]
 fn a_page_without_a_table_is_reported_and_symbol_charsets_fall_back_to_the_document_page() {
-    let (shown, _) = read("{\\rtf1\\ansi\\ansicpg437 a\\'80b}");
-    assert!(shown.starts_with('a') && shown.ends_with('b'), "{shown}");
+    let (shown, warnings) = read("{\\rtf1\\ansi\\ansicpg437 a\\'80b}");
+    assert_eq!(shown, "a\u{FFFD}b");
+    assert!(warnings.iter().any(|w| w.contains("437")), "{warnings:?}");
     // Charset 2 (symbol) and 0 (ANSI) name no page: the document page applies.
     let rtf = "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0\\fcharset2 Symbol;}}\\f0 \\'e9}";
     let (shown, warnings) = read(rtf);
@@ -141,13 +149,14 @@ fn a_page_without_a_table_is_reported_and_symbol_charsets_fall_back_to_the_docum
 #[test]
 fn raw_eight_bit_bytes_use_the_ansicpg_page() {
     let (shown, _) = read_bytes(b"{\\rtf1\\ansi\\ansicpg1251 \xcf\xf0\xe8}");
-    assert!(!shown.is_empty());
+    assert_eq!(shown, "\u{041F}\u{0440}\u{0438}");
     let (shown, _) = read_bytes(b"{\\rtf1\\ansi\\ansicpg932 a\x82\xa0\xb1}");
-    assert!(shown.starts_with('a'));
+    assert_eq!(shown, "a\u{3042}\u{FF71}");
     let (shown, _) = read_bytes(b"{\\rtf1\\ansi\\ansicpg1252 caf\xe9}");
-    assert!(shown.starts_with("caf"));
+    assert_eq!(shown, "caf\u{e9}");
+    // No page named, or the Korean one: CP949 as before.
     let (shown, _) = read_bytes(b"{\\rtf1\\ansi \xb0\xa1}");
-    assert!(!shown.is_empty());
+    assert_eq!(shown, "\u{AC00}");
 }
 
 #[test]
@@ -158,30 +167,27 @@ fn hostile_code_page_numbers_and_charsets_are_inert() {
         "\\ansicpg",
         "\\ansicpg0",
     ] {
-        let (shown, _) = read(&format!("{{\\rtf1\\ansi{header} a\\'82\\'a0b}}"));
+        let (shown, warnings) = read(&format!("{{\\rtf1\\ansi{header} a\\'82\\'a0b}}"));
+        assert_eq!(shown, "a\u{FFFD}\u{FFFD}b", "{header}");
         assert!(
-            shown.starts_with('a') && shown.ends_with('b'),
-            "{header}: {shown}"
+            warnings.iter().any(|w| w.contains("코드 페이지")),
+            "{header}: {warnings:?}"
         );
     }
     let rtf = "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0\\fcharset99999 A;}{\\f1\\fcharset-129 B;}}\\f0\\'e9\\f1\\'e9}";
     let (shown, warnings) = read(rtf);
     assert_eq!(shown, "\u{e9}\u{e9}");
     assert!(no_code_page_warning(&warnings), "{warnings:?}");
-    // Malformed hex escapes fail closed or decode safely without panicking.
-    let _ = UniversalFormatConverter::decode_rich(
-        b"{\\rtf1\\ansi\\ansicpg932 \\'+f\\'8}",
-        Some("bad_hex.rtf"),
-    );
-    let _ = UniversalFormatConverter::decode_rich(
-        b"{\\rtf1\\ansi\\ansicpg99999999999 \xe9}",
-        Some("bad_cpg.rtf"),
-    );
+    // A sign or a short digit run is not a byte: the text stays as written.
+    let (shown, _) = read("{\\rtf1\\ansi\\ansicpg932 \\'+f\\'8}");
+    assert_eq!(shown, "+f8");
+    let (shown, _) = read_bytes(b"{\\rtf1\\ansi\\ansicpg99999999999 \xe9}");
+    assert!(!shown.is_empty());
 }
 
 #[test]
 fn a_large_double_byte_body_decodes_in_linear_time() {
-    let pairs = 10_000;
+    let pairs = 200_000;
     let mut rtf = String::from("{\\rtf1\\ansi\\ansicpg932 ");
     for _ in 0..pairs {
         rtf.push_str("\\'82\\'a0");
@@ -190,7 +196,7 @@ fn a_large_double_byte_body_decodes_in_linear_time() {
     let start = Instant::now();
     let (shown, warnings) = read(&rtf);
     let elapsed = start.elapsed();
-    assert!(shown.chars().count() >= pairs);
+    assert_eq!(shown.chars().count(), pairs);
     assert!(no_code_page_warning(&warnings), "{warnings:?}");
     assert!(elapsed.as_secs() < 20, "{elapsed:?}");
 }

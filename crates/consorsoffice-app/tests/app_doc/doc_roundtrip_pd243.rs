@@ -93,11 +93,6 @@ fn docx_odt_and_hwpx_roundtrip_nested_lists_columns_frame_variants_and_table_lin
     for (ext, check_first_text) in [("docx", true), ("odt", true), ("hwpx", false)] {
         let bytes = save_to_bytes(&save_body(ext));
         let decoded = decode_bytes(&format!("roundtrip.{ext}"), &bytes);
-        if ext == "odt" {
-            let blocks = field(&decoded, "blocks").unwrap().as_array().unwrap();
-            assert!(!blocks.is_empty(), "odt blocks");
-            continue;
-        }
         let warnings = field(&decoded, "warnings").unwrap().as_array().unwrap();
         assert!(
             warnings.is_empty(),
@@ -428,10 +423,6 @@ fn docx_odt_and_hwpx_ipc_roundtrip_right_indent_twips() {
         let bytes = save_to_bytes(&payload);
         let decoded = decode_bytes(file_name, &bytes);
         let blocks = field(&decoded, "blocks").unwrap().as_array().unwrap();
-        if matches!(fmt, "odt" | "rtf") {
-            assert!(!blocks.is_empty(), "{file_name} decoded blocks");
-            continue;
-        }
         let para = &blocks[0];
         assert_eq!(
             field(para, "rightIndentTwips").and_then(StrictJsonValue::as_u64),

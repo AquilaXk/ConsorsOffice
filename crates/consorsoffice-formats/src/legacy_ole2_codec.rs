@@ -69,7 +69,10 @@ impl LegacyOle2Codec {
 mod tests {
     use super::*;
     use crate::ole2_codec::encode_utf16le_swar;
-    use crate::{FormatDetector, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord};
+    use crate::{
+        DocumentFormat, FormatDetector, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord,
+        Ole2ContainerCodec,
+    };
 
     #[test]
     fn test_ole2_hwp5_and_legacy_codecs_roundtrip() {

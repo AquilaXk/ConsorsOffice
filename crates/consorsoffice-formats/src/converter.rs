@@ -145,11 +145,11 @@ impl UniversalFormatConverter {
             DocumentFormat::Odt => {
                 OdfCodec::pack_odt(&title, &model.effective_paragraphs(), &model.tables)
             }
-            DocumentFormat::Rtf => Ok(RtfCodec::encode(&RtfPayload {
+            DocumentFormat::Rtf => RtfCodec::encode(&RtfPayload {
                 title,
                 paragraphs: model.effective_paragraphs(),
                 tables: model.tables.clone(),
-            })),
+            }),
             DocumentFormat::Markdown => {
                 let mut blocks = vec![MarkdownBlock::Heading {
                     level: 1,

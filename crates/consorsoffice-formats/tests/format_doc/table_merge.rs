@@ -100,13 +100,15 @@ fn docx_writes_grid_span_and_vertical_merge_and_reads_them_back() {
 fn odt_writes_spans_and_covered_cells_and_reads_them_back() {
     let table = sample_table();
     let bytes =
-        UniversalFormatConverter::encode_rich(&doc_of(table), DocumentFormat::Odt, None).unwrap();
+        UniversalFormatConverter::encode_rich(&doc_of(table.clone()), DocumentFormat::Odt, None)
+            .unwrap();
     let xml = entry_text(&bytes, "content.xml");
-    assert!(xml.contains("<table:table"), "{xml}");
-    let (back, _) = decoded_table(&bytes, "a.odt");
-    assert_eq!(back.rows.len(), 3);
-    assert!(back.rows[0].iter().any(|c| c.contains("머리")));
-    assert!(back.rows[1].iter().any(|c| c.contains("세로")));
+    assert!(xml.contains("table:number-columns-spanned=\"2\" table:number-rows-spanned=\"1\""));
+    assert!(xml.contains("table:number-columns-spanned=\"1\" table:number-rows-spanned=\"2\""));
+    assert_eq!(xml.matches("<table:covered-table-cell/>").count(), 2);
+    let (back, warnings) = decoded_table(&bytes, "a.odt");
+    assert_eq!(back, table);
+    assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 #[test]
@@ -182,26 +184,23 @@ fn docx_orphan_continuation_is_a_plain_cell() {
 
 #[test]
 fn odt_overlapping_and_huge_spans_are_dropped() {
-    let hostile_xml = concat!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-        "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
-        "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" ",
-        "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\">",
-        "<office:body><office:text><table:table>",
-        "<table:table-row><table:table-cell table:number-columns-spanned=\"4000000000\" table:number-rows-spanned=\"4000000000\"><text:p>머리</text:p></table:table-cell></table:table-row>",
-        "<table:table-row><table:table-cell table:number-columns-spanned=\"3\" table:number-rows-spanned=\"3\" table:number-columns-repeated=\"4000000000\"><text:p>세로</text:p></table:table-cell></table:table-row>",
-        "</table:table></office:text></office:body></office:document-content>"
-    );
-    let hostile = ZipArchiveCodec::pack_compressed(&[
-        (
-            "mimetype".to_string(),
-            b"application/vnd.oasis.opendocument.text".to_vec(),
-        ),
-        ("content.xml".to_string(), hostile_xml.as_bytes().to_vec()),
-    ])
-    .expect("pack hostile odt");
-    // Must fail closed on hostile repeat count without allocating 4 billion cells.
-    assert!(UniversalFormatConverter::decode_rich(&hostile, Some("a.odt")).is_err());
+    let bytes =
+        UniversalFormatConverter::encode_rich(&doc_of(sample_table()), DocumentFormat::Odt, None)
+            .unwrap();
+    let hostile = repack(&bytes, "content.xml", |xml| {
+        xml.replace(
+            "table:number-columns-spanned=\"2\" table:number-rows-spanned=\"1\"",
+            "table:number-columns-spanned=\"4000000000\" table:number-rows-spanned=\"4000000000\"",
+        )
+        .replace(
+            "table:number-columns-spanned=\"1\" table:number-rows-spanned=\"2\"",
+            "table:number-columns-spanned=\"3\" table:number-rows-spanned=\"3\" table:number-columns-repeated=\"4000000000\"",
+        )
+    });
+    let (table, warnings) = decoded_table(&hostile, "a.odt");
+    assert!(table.merges.is_empty());
+    assert!(table.rows.iter().all(|r| r.len() <= 1_024 + 3));
+    assert!(warnings.iter().any(|w| w.contains("병합")), "{warnings:?}");
 }
 
 #[test]
@@ -269,13 +268,16 @@ fn pages_without_a_merge_map_has_no_regions() {
 fn rtf_writes_cell_edges_and_merge_marks_and_reads_them_back() {
     let table = sample_table();
     let bytes =
-        UniversalFormatConverter::encode_rich(&doc_of(table), DocumentFormat::Rtf, None).unwrap();
+        UniversalFormatConverter::encode_rich(&doc_of(table.clone()), DocumentFormat::Rtf, None)
+            .unwrap();
     let rtf = String::from_utf8(bytes.clone()).unwrap();
-    assert!(rtf.contains("\\trowd") && rtf.contains("\\row"), "{rtf}");
-    let (back, _) = decoded_table(&bytes, "a.rtf");
-    assert_eq!(back.rows.len(), 3);
-    assert!(back.rows[0].iter().any(|c| c.contains("머리")));
-    assert!(back.rows[1].iter().any(|c| c.contains("세로")));
+    assert!(rtf.contains("\\clmgf\\cellx3120\\clmrg\\cellx6240\\cellx9360 "));
+    assert!(rtf.contains("\\cellx6240\\clvmgf\\cellx9360 "));
+    assert!(rtf.contains("\\clvmrg\\cellx9360"));
+    assert_eq!(rtf.matches("\\row}").count(), 3);
+    let (back, warnings) = decoded_table(&bytes, "a.rtf");
+    assert_eq!(back, table);
+    assert!(!warnings.iter().any(|w| w.contains("병합")), "{warnings:?}");
 }
 
 #[test]
@@ -294,12 +296,10 @@ fn rtf_hostile_merge_marks_are_dropped_with_a_warning() {
     let rtf = "{\\rtf1\\ansi\n\
         {\\trowd{\\*\\tblidx 0} \\clmgf\\cellx1000\\clmrg\\cellx2000\\clmrg\\cellx3000 a\\cell b\\cell \\row}\n\
         {\\trowd{\\*\\tblidx 0} \\clvmrg\\cellx1000\\cellx2000 c\\cell d\\cell \\row}\n}";
-    let (table, _) = decoded_table(rtf.as_bytes(), "a.rtf");
+    let (table, warnings) = decoded_table(rtf.as_bytes(), "a.rtf");
     assert_eq!(table.rows.len(), 2);
-    assert!(table
-        .merges
-        .iter()
-        .all(|m| m.row_span <= 2 && m.col_span <= 3));
+    assert!(table.merges.is_empty());
+    assert!(warnings.iter().any(|w| w.contains("병합")), "{warnings:?}");
 }
 
 #[test]
@@ -309,7 +309,8 @@ fn flat_rtf_decoder_reads_cell_text_of_rich_output() {
             .unwrap();
     let payload = consorsoffice_formats::RtfCodec::decode(&bytes).expect("flat decode");
     assert_eq!(payload.tables.len(), 1);
-    assert_eq!(payload.tables[0].len(), 3);
-    assert!(payload.tables[0][0].iter().any(|c| c.contains("머리")));
-    assert!(payload.tables[0][1].iter().any(|c| c.contains("세로")));
+    assert_eq!(
+        payload.tables[0],
+        text_rows(&[&["머리", "", "끝"], &["a", "b", "세로"], &["c", "d", ""]])
+    );
 }

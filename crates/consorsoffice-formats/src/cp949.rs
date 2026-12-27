@@ -5,14 +5,12 @@
 //! decode policies the readers use: one pair, strict whole text, and lenient raw bytes whose
 //! unmappable bytes become Latin-1.
 
-use encoding_rs::EUC_KR;
+use encoding_rs::{DecoderResult, EUC_KR};
 
 /// First byte of a CP949 two-byte pair; anything below is ASCII or unassigned.
-#[cfg(test)]
 const FIRST_LEAD: u8 = 0x81;
 
 /// Decodes a 2-byte CP949 (KS X 1001 / UHC) pair: Hangul, symbols, Compatibility Jamo or Hanja.
-#[cfg(test)]
 pub(crate) fn decode_cp949_pair(b1: u8, b2: u8) -> Option<char> {
     if b1 < FIRST_LEAD {
         return None;
@@ -27,9 +25,7 @@ pub(crate) fn decode_cp949_pair(b1: u8, b2: u8) -> Option<char> {
 /// Decodes raw RTF input bytes: whole UTF-8 buffers stay intact; otherwise valid CP949 pairs and
 /// ASCII decode as text, and a byte that starts no valid pair becomes its Latin-1 character (the
 /// byte after it is then tried as a lead of its own).
-#[cfg(test)]
 pub(crate) fn decode_cp949_or_latin1_bytes(bytes: &[u8]) -> String {
-    use encoding_rs::DecoderResult;
     if let Ok(s) = std::str::from_utf8(bytes) {
         return s.to_string();
     }

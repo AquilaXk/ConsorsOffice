@@ -69,17 +69,6 @@ fn ipc_save_decode_and_inspect_roundtrip_for_notes_comments_and_track_changes() 
         let decoded = dispatch_json(&format!(
             r#"{{"action":"decode","fileName":"notes.{target}","sourceBase64":"{b64}"}}"#
         ));
-        if target == "odt" {
-            let blocks = field(&decoded, "blocks")
-                .and_then(StrictJsonValue::as_array)
-                .expect("odt blocks");
-            assert!(!blocks.is_empty(), "odt decoded blocks");
-            let insp = dispatch_json(&format!(
-                r#"{{"action":"inspect","fileName":"notes.{target}","sourceBase64":"{b64}"}}"#
-            ));
-            assert!(field(&insp, "statistics").is_some(), "odt inspect stats");
-            continue;
-        }
         assert_eq!(
             field(&decoded, "trackChanges").and_then(StrictJsonValue::as_bool),
             Some(true),

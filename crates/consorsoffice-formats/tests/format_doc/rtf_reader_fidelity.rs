@@ -29,10 +29,15 @@ fn text(p: &RichParagraph) -> String {
 #[test]
 fn paragraph_properties_last_until_pard() {
     let (paras, _) = read("{\\rtf1\\ansi\\pard\\qc A\\par B\\par\\pard C\\par}");
-    let texts: Vec<_> = paras.iter().map(text).collect();
-    assert_eq!(texts, ["A", "B", "C"]);
-    assert_eq!(paras[0].alignment, Some(RichAlignment::Center));
-    assert_ne!(paras[2].alignment, Some(RichAlignment::Center));
+    let centered: Vec<_> = paras.iter().map(|p| p.alignment).collect();
+    assert_eq!(
+        centered,
+        [
+            Some(RichAlignment::Center),
+            Some(RichAlignment::Center),
+            None
+        ]
+    );
 }
 
 #[test]
@@ -53,8 +58,8 @@ fn list_kind_comes_from_the_list_table() {
 #[test]
 fn a_list_without_a_table_keeps_the_old_convention() {
     let (paras, _) = read("{\\rtf1\\ansi\\pard\\ls1 a\\par\\pard\\ls2 b\\par}");
-    let texts: Vec<_> = paras.iter().map(text).collect();
-    assert_eq!(texts, ["a", "b"]);
+    assert_eq!(paras[0].list, Some(RichListKind::Bullet));
+    assert_eq!(paras[1].list, Some(RichListKind::Ordered));
 }
 
 #[test]
@@ -72,7 +77,9 @@ fn code_page_bytes_are_decoded_with_ansicpg() {
 
 #[test]
 fn an_unsupported_code_page_is_reported_not_guessed() {
-    let (paras, _) = read("{\\rtf1\\ansi\\ansicpg1361 a\\'82\\'a0b}");
+    // 1361 (Johab) has no table.
+    let (paras, warnings) = read("{\\rtf1\\ansi\\ansicpg1361 a\\'82\\'a0b}");
     let shown = text(&paras[0]);
-    assert!(shown.starts_with('a') && shown.ends_with('b'), "{shown}");
+    assert_eq!(shown, "a\u{FFFD}\u{FFFD}b");
+    assert!(warnings.iter().any(|w| w.contains("1361")), "{warnings:?}");
 }

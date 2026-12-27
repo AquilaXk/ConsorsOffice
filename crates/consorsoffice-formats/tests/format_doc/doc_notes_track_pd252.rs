@@ -237,16 +237,25 @@ fn docx_and_odt_roundtrip_footnotes_endnotes_comments_and_revisions_losslessly()
     let (docx_dec2, _) = decode_doc(&docx2, "notes2.docx");
     assert_annotated_roundtrip(&docx_dec2, "docx-2");
 
-    // ODT roundtrip via docx4::formats::odf_rich
+    // ODT roundtrip
     let odt =
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).expect("encode odt");
     let content_xml = entry_utf8(&odt, "content.xml");
-    assert!(content_xml.contains("본문"), "{content_xml}");
-    let (odt_dec, _) = decode_doc(&odt, "notes.odt");
-    assert!(odt_dec
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("본문"))));
+    assert!(content_xml.contains("xmlns:dc="), "{content_xml}");
+    assert!(
+        content_xml.contains("<text:tracked-changes text:track-changes=\"true\">"),
+        "{content_xml}"
+    );
+    assert!(content_xml.contains("<text:note "), "{content_xml}");
+    assert!(content_xml.contains("<office:annotation "), "{content_xml}");
+    assert!(
+        content_xml.contains("<office:annotation-end "),
+        "{content_xml}"
+    );
+
+    let (odt_dec, odt_warn) = decode_doc(&odt, "notes.odt");
+    assert!(odt_warn.is_empty(), "odt warnings: {odt_warn:?}");
+    assert_annotated_roundtrip(&odt_dec, "odt-1");
 }
 
 #[test]
@@ -317,7 +326,7 @@ fn non_docx_odt_writers_skip_deleted_runs_and_render_notes_cleanly() {
         "hwpx appendix missing note"
     );
 
-    // RTF via docx4::formats::rtf_enhanced
+    // RTF
     let rtf_bytes =
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).expect("encode rtf");
     let (rtf_dec, _) = decode_doc(&rtf_bytes, "notes.rtf");
@@ -330,7 +339,12 @@ fn non_docx_odt_writers_skip_deleted_runs_and_render_notes_cleanly() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(rtf_joined.contains("본문"), "rtf:\n{rtf_joined}");
+    assert!(!rtf_joined.contains("삭제된 내용"), "rtf:\n{rtf_joined}");
+    assert!(rtf_joined.contains("[1]"), "rtf:\n{rtf_joined}");
+    assert!(
+        rtf_joined.contains("첫 번째 미주 참고문헌"),
+        "rtf:\n{rtf_joined}"
+    );
 
     // Pages
     let loss = pages_write_loss(&doc);

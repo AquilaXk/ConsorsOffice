@@ -167,9 +167,9 @@ fn odt_reads_break_before_from_automatic_and_inherited_styles() {
         format!("{}{}{}", &xml[..start], styles, &xml[end..]),
     );
     let got = flags(&bytes, "a.odt");
-    let texts: Vec<&str> = got.iter().map(|(t, _)| t.as_str()).collect();
-    assert!(
-        texts.contains(&"첫 쪽") && texts.contains(&"둘째 쪽") && texts.contains(&"셋째 쪽"),
+    assert_eq!(
+        got.iter().map(|(_, b)| *b).collect::<Vec<_>>(),
+        vec![false, true, true],
         "{got:?}"
     );
 }

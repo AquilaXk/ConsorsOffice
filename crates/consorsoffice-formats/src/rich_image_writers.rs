@@ -15,6 +15,7 @@ use crate::{RichImageFormat, XmlSanitizer};
 const EMU_PER_INCH: u64 = 914_400;
 /// HWPX length unit: 1/7200 inch.
 const EMU_PER_HWPUNIT: u64 = EMU_PER_INCH / 7_200;
+const POINT_DECIMALS_SCALE: u64 = 10_000;
 
 pub(crate) const DOCX_IMAGE_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
@@ -310,6 +311,82 @@ pub(crate) const DOCX_PICTURE_NAMESPACES: &str = concat!(
     " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"",
     " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"",
     " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\""
+);
+
+/// EMU as a point length with four decimals (`30.0000pt`), rounded, integer math only. A
+/// 96 dpi pixel is 0.75 pt, so pixel-based sizes are written exactly.
+fn emu_to_points_text(emu: u64) -> String {
+    let scaled = emu
+        .saturating_mul(POINT_DECIMALS_SCALE)
+        .saturating_add(EMU_PER_POINT / 2)
+        / EMU_PER_POINT;
+    format!(
+        "{}.{:04}pt",
+        scaled / POINT_DECIMALS_SCALE,
+        scaled % POINT_DECIMALS_SCALE
+    )
+}
+
+fn odt_image_transform_attr(img: &RichImage) -> String {
+    let deg = img.layout().rotation_degrees % 360;
+    let flip_h = img.flip_h();
+    let flip_v = img.flip_v();
+    if deg == 0 && !flip_h && !flip_v {
+        return String::new();
+    }
+    let mut parts = Vec::with_capacity(2);
+    if deg != 0 {
+        let rad = -(f64::from(deg)).to_radians();
+        parts.push(format!("rotate({rad:.6})"));
+    }
+    if flip_h || flip_v {
+        let sx = if flip_h { -1 } else { 1 };
+        let sy = if flip_v { -1 } else { 1 };
+        parts.push(format!("scale({sx} {sy})"));
+    }
+    format!(" draw:transform=\"{}\"", parts.join(" "))
+}
+
+/// An ODT paragraph holding one as-character picture frame (carrying positive `draw:z-index` when set).
+pub(crate) fn odt_image_paragraph(img: &RichImage, number: usize, href: &str) -> String {
+    odt_image_paragraph_with_style(img, number, href, None)
+}
+
+pub(crate) fn odt_image_paragraph_with_style(
+    img: &RichImage,
+    number: usize,
+    href: &str,
+    style_name: Option<&str>,
+) -> String {
+    let (cx, cy) = img.display_emu();
+    let z_attr = img
+        .arrange()
+        .z_index
+        .filter(|&z| z > 0)
+        .map_or(String::new(), |z| format!(" draw:z-index=\"{z}\""));
+    let tf_attr = odt_image_transform_attr(img);
+    let style_attr = style_name.map_or_else(String::new, |s| format!(" text:style-name=\"{s}\""));
+    format!(
+        concat!(
+            "<text:p{style_attr}><draw:frame draw:name=\"image{n}\" text:anchor-type=\"as-char\"{z_attr}{tf_attr} svg:width=\"{w}\" svg:height=\"{h}\">",
+            "<draw:image xlink:href=\"{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
+            "<svg:desc>{alt}</svg:desc></draw:frame></text:p>"
+        ),
+        style_attr = style_attr,
+        n = number,
+        z_attr = z_attr,
+        tf_attr = tf_attr,
+        w = emu_to_points_text(cx),
+        h = emu_to_points_text(cy),
+        href = XmlSanitizer::escape(href),
+        alt = XmlSanitizer::escape(img.alt())
+    )
+}
+
+/// Namespace declarations the ODT content needs for pictures.
+pub(crate) const ODT_PICTURE_NAMESPACES: &str = concat!(
+    "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ",
+    "xmlns:xlink=\"http://www.w3.org/1999/xlink\" "
 );
 
 /// An HWPX paragraph body (run) holding one inline picture; `item_id` is the manifest id.

@@ -534,7 +534,8 @@ fn equations_are_a_loss_for_the_formats_that_have_none_but_their_text_stays() {
         "{:?}",
         loss.warnings("ODT")
     );
-    let _odt = decode(&encode(&back, DocumentFormat::Odt), "e.odt");
+    let odt = decode(&encode(&back, DocumentFormat::Odt), "e.odt");
+    assert_eq!(paragraphs(&odt)[0].plain_text(), "12");
 }
 
 // ---- styles of the user

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use docx4::formats::{
     import_markdown_with_limits, import_odt_rich_to_docx, import_rtf_with_limits,
-    import_txt_bytes_with_limits, MarkdownLimits, PlainTextLimits,
+    import_txt_bytes_with_limits,
 };
 use docx4::{
     export_pages_to_pdf, Docx, DrawCmd, HalfPt, MarkupViewMode, PageDisplayList, PdfExportOptions,
@@ -21,8 +21,9 @@ use docx4_docbin::convert_doc_to_docx_bytes_with_limits;
 use crate::{ConsorsOfficeError, DocumentFormat, PdfWriteOptions, RichDocument};
 
 use super::{
-    consorsoffice_cfb_limits, consorsoffice_odf_limits, consorsoffice_rtf_limits, map_docbin_error,
-    map_docx_diagnostic, map_format_error, open_docx_checked, pack_docx_rich,
+    consorsoffice_cfb_limits, consorsoffice_markdown_limits, consorsoffice_odf_limits,
+    consorsoffice_plain_text_limits, consorsoffice_rtf_limits, map_docbin_error,
+    map_docx_diagnostic, map_format_error, open_docx_checked, open_opc_checked, pack_docx_rich,
 };
 
 /// Host-injected font database (`Send + Sync`) backed solely by caller-supplied TrueType bytes.
@@ -187,21 +188,24 @@ pub fn export_document_bytes_to_pdf(
     let docx_bytes = match source_format {
         DocumentFormat::Docx => source_bytes.to_vec(),
         DocumentFormat::Odt => {
+            let pkg = open_opc_checked(source_bytes)?;
+            super::odt::check_odt_pd262_budgets(&pkg, true)?;
             import_odt_rich_to_docx(source_bytes, None, consorsoffice_odf_limits())
                 .map_err(map_format_error)?
         }
         DocumentFormat::Rtf => import_rtf_with_limits(source_bytes, consorsoffice_rtf_limits())
             .map_err(map_format_error)?,
         DocumentFormat::Doc => {
+            super::docbin::validate_cfb_and_piece_budget(source_bytes, None)?;
             convert_doc_to_docx_bytes_with_limits(source_bytes, None, consorsoffice_cfb_limits())
                 .map_err(map_docbin_error)?
         }
         DocumentFormat::Markdown => {
-            import_markdown_with_limits(source_bytes, MarkdownLimits::default())
+            import_markdown_with_limits(source_bytes, consorsoffice_markdown_limits())
                 .map_err(map_format_error)?
         }
         DocumentFormat::Txt => {
-            import_txt_bytes_with_limits(source_bytes, PlainTextLimits::default(), false)
+            import_txt_bytes_with_limits(source_bytes, consorsoffice_plain_text_limits(), false)
                 .map_err(map_format_error)?
         }
         _ => {
@@ -224,7 +228,7 @@ fn normalize_rotation(deg: u16) -> u16 {
 fn apply_pdf_overlays(pages: &mut [PageDisplayList], options: &PdfWriteOptions) {
     let bg_hex = options
         .page_color
-        .filter(|_| options.print_background || options.page_color.is_some())
+        .filter(|_| options.print_background)
         .map(|rgb| format!("{:06X}FF", rgb & 0x00FF_FFFF));
     let watermark = options
         .watermark
@@ -258,7 +262,7 @@ fn apply_pdf_overlays(pages: &mut [PageDisplayList], options: &PdfWriteOptions) 
             let wm_x = Twip((page.width_twip.0 / 4).max(720));
             let wm_y = Twip((page.height_twip.0 / 2).max(1440));
             page.commands.push(DrawCmd::DrawGlyphCluster {
-                font_family: "맑은 고딕".to_string(),
+                font_family: "Noto Sans KR".to_string(),
                 size_hps: HalfPt(72),
                 bold: true,
                 italic: false,
@@ -282,7 +286,7 @@ fn apply_pdf_overlays(pages: &mut [PageDisplayList], options: &PdfWriteOptions) 
                 rgba_hex: "B91C1CFF".to_string(),
             });
             page.commands.push(DrawCmd::DrawGlyphCluster {
-                font_family: "맑은 고딕".to_string(),
+                font_family: "Noto Sans KR".to_string(),
                 size_hps: HalfPt(24),
                 bold: true,
                 italic: false,
@@ -296,7 +300,9 @@ fn apply_pdf_overlays(pages: &mut [PageDisplayList], options: &PdfWriteOptions) 
 }
 
 /// Inserts `/Rotate <deg>` into every `/Type /Page` object of a classic PDF 1.7 byte stream and
-/// rebuilds the classic xref table and `startxref` offset so the resulting PDF remains 100% valid.
+/// rebuilds the classic xref table and `startxref` offset. Object boundaries are parsed directly
+/// from the existing xref table so binary `stream ... endstream` payloads are never scanned or
+/// corrupted.
 fn apply_pdf_page_rotation(pdf: &[u8], rotation: u16) -> Vec<u8> {
     let Some(xref_pos) = find_subslice_rev(pdf, b"\nxref\n").map(|i| i + 1) else {
         return pdf.to_vec();
@@ -310,53 +316,60 @@ fn apply_pdf_page_rotation(pdf: &[u8], rotation: u16) -> Vec<u8> {
     };
     let trailer_dict = &pdf[trailer_pos..trailer_pos + startxref_rel];
 
-    let body = &pdf[..xref_pos];
-    let needle = b"<< /Type /Page /Parent ";
-    let replacement = format!("<< /Type /Page /Rotate {rotation} /Parent ");
-
-    // Parse object boundaries so we can rewrite only page dicts and compute exact xref offsets.
-    let mut out = Vec::with_capacity(pdf.len() + 256);
-    let mut offsets: Vec<(usize, usize)> = Vec::new();
-    // Copy header up to first object (`1 0 obj\n`).
-    let Some(first_obj) = find_subslice(body, b"1 0 obj\n") else {
+    let Some(mut live_objs) = parse_classic_xref(&pdf[xref_pos..trailer_pos], xref_pos) else {
         return pdf.to_vec();
     };
-    out.extend_from_slice(&body[..first_obj]);
-    let mut cursor = first_obj;
-
-    while cursor < body.len() {
-        let Some(nl_rel) = body[cursor..].iter().position(|&b| b == b'\n') else {
-            break;
-        };
-        let header_line = &body[cursor..cursor + nl_rel];
-        let Some(obj_num) = parse_obj_header_num(header_line) else {
-            return pdf.to_vec();
-        };
-        let Some(endobj_rel) = find_subslice(&body[cursor..], b"\nendobj\n") else {
-            return pdf.to_vec();
-        };
-        let obj_end = cursor + endobj_rel + b"\nendobj\n".len();
-        let obj_slice = &body[cursor..obj_end];
-        let new_offset = out.len();
-        offsets.push((obj_num, new_offset));
-
-        if let Some(hit) = find_subslice(obj_slice, needle) {
-            out.extend_from_slice(&obj_slice[..hit]);
-            out.extend_from_slice(replacement.as_bytes());
-            out.extend_from_slice(&obj_slice[hit + needle.len()..]);
-        } else {
-            out.extend_from_slice(obj_slice);
-        }
-        cursor = obj_end;
-    }
-
-    if offsets.is_empty() {
+    if live_objs.is_empty() {
         return pdf.to_vec();
     }
-    offsets.sort_by_key(|&(n, _)| n);
-    let max_id = offsets.last().map_or(0, |&(n, _)| n);
+    live_objs.sort_by_key(|&(_, off)| off);
+    // Reject overlapping or duplicate offsets.
+    if live_objs.windows(2).any(|w| w[0].1 >= w[1].1) {
+        return pdf.to_vec();
+    }
+
+    let first_offset = live_objs[0].1;
+    let mut out = Vec::with_capacity(pdf.len() + 256);
+    out.extend_from_slice(&pdf[..first_offset]);
+
+    let needle = b"/Type /Page";
+    let rotate_insert = format!(" /Rotate {rotation}");
+    let mut new_offsets: Vec<(usize, usize)> = Vec::with_capacity(live_objs.len());
+
+    for idx in 0..live_objs.len() {
+        let (obj_num, start) = live_objs[idx];
+        let end = if idx + 1 < live_objs.len() {
+            live_objs[idx + 1].1
+        } else {
+            xref_pos
+        };
+        let obj_slice = &pdf[start..end];
+        let new_offset = out.len();
+        new_offsets.push((obj_num, new_offset));
+
+        // Page dictionaries never contain a `stream`; skip any stream object untouched so binary
+        // stream bytes and `/Length` values can never be altered.
+        let is_stream_obj = find_subslice(obj_slice, b"\nstream\n").is_some()
+            || find_subslice(obj_slice, b"\nstream\r\n").is_some()
+            || find_subslice(obj_slice, b">>stream").is_some();
+        if !is_stream_obj {
+            if let Some(hit) = find_page_type_token(obj_slice, needle) {
+                if find_subslice(obj_slice, b"/Rotate").is_none() {
+                    let insert_at = hit + needle.len();
+                    out.extend_from_slice(&obj_slice[..insert_at]);
+                    out.extend_from_slice(rotate_insert.as_bytes());
+                    out.extend_from_slice(&obj_slice[insert_at..]);
+                    continue;
+                }
+            }
+        }
+        out.extend_from_slice(obj_slice);
+    }
+
+    new_offsets.sort_by_key(|&(n, _)| n);
+    let max_id = new_offsets.last().map_or(0, |&(n, _)| n);
     let mut table = vec![None; max_id + 1];
-    for (n, off) in offsets {
+    for (n, off) in new_offsets {
         if n < table.len() {
             table[n] = Some(off);
         }
@@ -380,13 +393,60 @@ fn apply_pdf_page_rotation(pdf: &[u8], rotation: u16) -> Vec<u8> {
     out
 }
 
-fn parse_obj_header_num(line: &[u8]) -> Option<usize> {
-    let text = std::str::from_utf8(line).ok()?;
-    let mut parts = text.split_ascii_whitespace();
-    let num = parts.next()?.parse::<usize>().ok()?;
-    let gen = parts.next()?;
-    let kw = parts.next()?;
-    (gen == "0" && kw == "obj" && parts.next().is_none()).then_some(num)
+/// Parses a classic PDF `xref` section into `(object_number, byte_offset)` pairs for live (`n`)
+/// objects whose offsets fall strictly within `0..xref_pos`.
+fn parse_classic_xref(xref_section: &[u8], xref_pos: usize) -> Option<Vec<(usize, usize)>> {
+    let text = std::str::from_utf8(xref_section).ok()?;
+    let mut lines = text.lines();
+    if lines.next()?.trim() != "xref" {
+        return None;
+    }
+    let mut entries = Vec::new();
+    while let Some(header) = lines.next() {
+        let header = header.trim();
+        if header.is_empty() {
+            continue;
+        }
+        let mut parts = header.split_ascii_whitespace();
+        let first_id = parts.next()?.parse::<usize>().ok()?;
+        let count = parts.next()?.parse::<usize>().ok()?;
+        if parts.next().is_some() {
+            return None;
+        }
+        for i in 0..count {
+            let row = lines.next()?;
+            let mut cols = row.split_ascii_whitespace();
+            let offset = cols.next()?.parse::<usize>().ok()?;
+            let _gen = cols.next()?.parse::<u16>().ok()?;
+            let kind = cols.next()?;
+            if kind == "n" {
+                if offset >= xref_pos {
+                    return None;
+                }
+                entries.push((first_id + i, offset));
+            } else if kind != "f" {
+                return None;
+            }
+        }
+    }
+    Some(entries)
+}
+
+/// Finds `/Type /Page` followed by a PDF delimiter/whitespace (so `/Type /Pages` does not match).
+fn find_page_type_token(obj_slice: &[u8], needle: &[u8]) -> Option<usize> {
+    let mut pos = 0;
+    while let Some(rel) = find_subslice(&obj_slice[pos..], needle) {
+        let idx = pos + rel;
+        let next = obj_slice.get(idx + needle.len()).copied();
+        if matches!(
+            next,
+            Some(b' ' | b'\n' | b'\r' | b'\t' | b'/' | b'>') | None
+        ) {
+            return Some(idx);
+        }
+        pos = idx + needle.len();
+    }
+    None
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {

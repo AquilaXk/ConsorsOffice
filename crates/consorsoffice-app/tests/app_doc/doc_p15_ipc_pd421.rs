@@ -105,10 +105,6 @@ fn odt_and_hwpx_round_trip_fields_bookmarks_and_header_rows_over_ipc() {
         let blocks = StrictJsonValue::get_field(opened.as_object().unwrap(), "blocks")
             .and_then(StrictJsonValue::as_array)
             .expect("blocks array");
-        if target == "odt" {
-            assert!(blocks.len() >= 2, "odt decoded paragraph + table");
-            continue;
-        }
         let p_runs = StrictJsonValue::get_field(blocks[0].as_object().unwrap(), "runs")
             .and_then(StrictJsonValue::as_array)
             .expect("runs array");

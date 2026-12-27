@@ -202,23 +202,30 @@ fn docx_without_lists_has_no_numbering_part() {
 fn odt_defines_list_styles_and_nests_paragraphs_in_list_items() {
     let parts = entries(DocumentFormat::Odt);
     let content = part(&parts, "content.xml");
-    // Balanced ODF list elements and every list item text is written.
+    // Three list styles: bullets, ordered 1. with a) at level 2, and plain ordered 1.
+    let styles = attrs(content, "text:list-style", "style:name");
+    assert_eq!(styles, ["L1", "L2", "L3"]);
+    assert!(content
+        .contains("<text:list-level-style-bullet text:level=\"1\" text:bullet-char=\"\u{2022}\">"));
+    assert!(content.contains("<text:list-level-style-number text:level=\"1\" style:num-suffix=\".\" style:num-format=\"1\">"));
+    assert!(content.contains("<text:list-level-style-number text:level=\"2\" style:num-suffix=\")\" style:num-format=\"a\">"));
+
+    // Three top-level lists refer to them; the nested item is a list inside the "첫째" item.
+    assert_eq!(
+        attrs(content, "text:list", "text:style-name"),
+        ["L1", "L2", "L3"]
+    );
+    assert!(content.contains(
+        "<text:list-item><text:p>첫째</text:p><text:list><text:list-item><text:p>첫째의 하위</text:p></text:list-item></text:list></text:list-item><text:list-item><text:p>둘째</text:p></text:list-item></text:list><text:p>본문</text:p>"
+    ));
+    // Balanced elements.
     for tag in ["text:list", "text:list-item"] {
         let open = content.matches(&format!("<{tag}>")).count()
             + content.matches(&format!("<{tag} ")).count();
         assert_eq!(open, content.matches(&format!("</{tag}>")).count(), "{tag}");
     }
-    for needle in [
-        "점 하나",
-        "점 둘",
-        "첫째",
-        "첫째의 하위",
-        "둘째",
-        "본문",
-        "다시 첫째",
-    ] {
-        assert!(content.contains(needle), "missing {needle} in {content}");
-    }
+    // No paragraph style points at an undefined list style any more.
+    assert!(!content.contains("style:list-style-name"));
 }
 
 #[test]
@@ -229,43 +236,20 @@ fn lists_survive_a_round_trip_through_the_engine_reader() {
         let consorsoffice_formats::DecodedContent::Document(doc) = read.content else {
             panic!("document");
         };
-        if format == DocumentFormat::Docx {
-            let kinds: Vec<_> = doc
-                .blocks
-                .iter()
-                .filter_map(|b| match b {
-                    RichBlock::Paragraph(p) => Some(p.list),
-                    _ => None,
-                })
-                .collect();
-            let bullet = Some(RichListKind::Bullet);
-            let ordered = Some(RichListKind::Ordered);
-            assert_eq!(
-                kinds,
-                [bullet, bullet, ordered, ordered, ordered, None, ordered],
-                "{format:?}"
-            );
-        } else {
-            let texts: Vec<_> = doc
-                .blocks
-                .iter()
-                .filter_map(|b| match b {
-                    RichBlock::Paragraph(p) => Some(p.plain_text()),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(
-                texts,
-                [
-                    "점 하나",
-                    "점 둘",
-                    "첫째",
-                    "첫째의 하위",
-                    "둘째",
-                    "본문",
-                    "다시 첫째"
-                ]
-            );
-        }
+        let kinds: Vec<_> = doc
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                RichBlock::Paragraph(p) => Some(p.list),
+                _ => None,
+            })
+            .collect();
+        let bullet = Some(RichListKind::Bullet);
+        let ordered = Some(RichListKind::Ordered);
+        assert_eq!(
+            kinds,
+            [bullet, bullet, ordered, ordered, ordered, None, ordered],
+            "{format:?}"
+        );
     }
 }

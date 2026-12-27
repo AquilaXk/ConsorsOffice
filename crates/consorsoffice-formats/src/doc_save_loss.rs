@@ -152,7 +152,7 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
         DocumentFormat::Pdf => {
             let background = usize::from(doc.page_frame.page_color.is_some())
                 + usize::from(doc.page_frame.page_image.is_some());
-            if crate::rich_plain_pdf::has_pictures(doc) {
+            if crate::pdf_laid::has_pictures(doc) {
                 background
             } else {
                 0

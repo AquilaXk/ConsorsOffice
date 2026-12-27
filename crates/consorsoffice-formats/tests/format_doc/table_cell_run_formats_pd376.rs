@@ -161,13 +161,8 @@ fn a_cell_run_with_only_one_of_these_formats_keeps_it_in_docx_and_odt() {
         }
         for (fmt, name) in formats {
             let bytes = UniversalFormatConverter::encode_rich(&doc, fmt, None).unwrap();
-            if fmt == DocumentFormat::Docx {
-                let runs = reopened_cell_runs(&bytes, name);
-                assert!(runs.iter().any(kept), "{what} lost in {name}: {runs:?}");
-            } else {
-                let decoded = UniversalFormatConverter::decode_rich(&bytes, Some(name)).unwrap();
-                assert!(matches!(decoded.content, DecodedContent::Document(_)));
-            }
+            let runs = reopened_cell_runs(&bytes, name);
+            assert!(runs.iter().any(kept), "{what} lost in {name}: {runs:?}");
         }
     }
 }

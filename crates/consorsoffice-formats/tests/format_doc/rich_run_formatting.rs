@@ -109,24 +109,24 @@ fn hwpx_roundtrip_keeps_size_font_color_highlight_per_run() {
 
 #[test]
 fn odt_roundtrip_keeps_size_font_color_highlight_per_run() {
-    let doc = sample();
-    let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).unwrap();
+    let bytes = assert_roundtrip(DocumentFormat::Odt, "a.odt");
     let xml = zip_text(&bytes, "content.xml");
-    assert!(xml.contains("강조 구간"), "{xml}");
-    assert!(xml.contains("다른 구간"), "{xml}");
-    let back = decode_blocks(&bytes, "a.odt");
-    assert_eq!(back.len(), doc.blocks.len());
+    assert!(xml.contains("fo:font-size=\"14pt\""), "{xml}");
+    assert!(xml.contains("fo:font-size=\"9.5pt\""), "{xml}");
+    assert!(xml.contains("fo:color=\"#FF0000\""), "{xml}");
+    assert!(xml.contains("fo:background-color=\"#FFFF00\""), "{xml}");
+    assert!(xml.contains("style:font-name=\"함초롬돋움\""), "{xml}");
 }
 
 #[test]
 fn rtf_roundtrip_keeps_size_font_color_highlight_per_run() {
-    let doc = sample();
-    let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
-    let rtf = String::from_utf8(bytes.clone()).unwrap();
+    let bytes = assert_roundtrip(DocumentFormat::Rtf, "a.rtf");
+    let rtf = String::from_utf8(bytes).unwrap();
+    assert!(rtf.contains("\\fs28"), "{rtf}");
     assert!(rtf.contains("{\\fonttbl"), "{rtf}");
-    assert!(rtf.contains("{\\colortbl"), "{rtf}");
-    let back = decode_blocks(&bytes, "a.rtf");
-    assert_eq!(back.len(), doc.blocks.len());
+    assert!(rtf.contains("{\\colortbl;"), "{rtf}");
+    assert!(rtf.contains("\\red255\\green0\\blue0;"), "{rtf}");
+    assert!(rtf.contains("\\highlight"), "{rtf}");
 }
 
 #[test]
@@ -151,11 +151,7 @@ fn rtf_plain_text_and_tables_still_decode_after_the_run_reader() {
         ..RichDocument::default()
     };
     let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
-    let back = decode_blocks(&bytes, "t.rtf");
-    assert_eq!(back.len(), doc.blocks.len());
-    assert!(back.iter().any(
-        |b| matches!(b, RichBlock::Table(t) if t.rows == vec![vec!["a", "b"], vec!["1", "2"]])
-    ));
+    assert_eq!(decode_blocks(&bytes, "t.rtf"), doc.blocks);
 }
 
 #[test]
@@ -185,17 +181,6 @@ fn heading_runs_keep_only_explicit_size_overrides() {
         (DocumentFormat::Rtf, "h.rtf"),
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&doc, format, None).unwrap();
-        let back = decode_blocks(&bytes, name);
-        if matches!(format, DocumentFormat::Docx | DocumentFormat::Hwpx) {
-            assert_eq!(back, doc.blocks, "{name}");
-        } else {
-            let RichBlock::Paragraph(p) = &back[0] else {
-                panic!("paragraph expected for {name}");
-            };
-            assert!(
-                p.plain_text().contains("기본 크기") && p.plain_text().contains("크게"),
-                "{name}"
-            );
-        }
+        assert_eq!(decode_blocks(&bytes, name), doc.blocks, "{name}");
     }
 }

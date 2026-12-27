@@ -1,9 +1,42 @@
-//! The page color and the page border of a document (design ▸ page background, PD-446), and their DOCX forms.
+//! The page color and the page border of a document (design ▸ page background, PD-446), and their DOCX and ODT forms.
 
 use std::fmt::Write;
 
+use crate::rich_image::EMU_PER_POINT;
 use crate::rich_page_setup::RichPageMargins;
-use crate::rich_word_blocks::{RichBorderLine, RichParaBorders};
+use crate::rich_word_blocks::{
+    RichBorderLine, RichBorderStyle, RichParaBorders, MAX_BORDER_SPACE_PT,
+};
+
+/// Foreign attribute of `style:page-layout-properties` naming the edge an ODT page border is measured from (`page` or
+/// `text`). It uses the `urn:consorsoffice:odf-extension:1` namespace declared by the ODT `styles.xml` writer, like the
+/// `eo:` attributes of ODS. Readers that do not know it ignore it and still see the border; a file without it is read by
+/// its geometry (PD-446 · PD-668).
+pub(crate) const ODT_PAGE_BORDER_FROM_ATTR: &str = "eo:page-border-from";
+
+/// Which edge an ODT page border's distance is measured from (`eo:page-border-from`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OdtPageBorderFrom {
+    Page,
+    Text,
+}
+
+impl OdtPageBorderFrom {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "page" => Some(Self::Page),
+            "text" => Some(Self::Text),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Text => "text",
+        }
+    }
+}
 
 /// A page border's added look: a shadow, or the frame effect (`w:frame`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -138,4 +171,199 @@ pub(crate) fn docx_page_borders_xml(border: Option<&RichPageBorder>) -> String {
     }
     xml.push_str("</w:pgBorders>");
     xml
+}
+
+// ---------------------------------------------------------------- ODT
+
+fn odt_line(line: &RichBorderLine) -> String {
+    // The width of a line is eighths of a point: 8 is 1 pt, 12 is 1.5 pt.
+    let w = f64::from(line.eighths) / 8.0;
+    let style = match line.style {
+        RichBorderStyle::Single => "solid",
+        RichBorderStyle::Double => "double",
+        RichBorderStyle::Dotted => "dotted",
+        RichBorderStyle::Dashed => "dashed",
+    };
+    let width = format!("{w:.3}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string();
+    format!(
+        "{width}pt {style} #{}",
+        line.color.as_deref().unwrap_or("000000")
+    )
+}
+
+/// The distance of the line inside the margin, in twips (a line is half a point wide at the narrowest).
+fn line_twips(line: &RichBorderLine) -> u32 {
+    u32::from(line.eighths) * 20 / 8
+}
+
+/// The page layout properties of the look: `(margins as the page layout holds them, attributes)`.
+pub(crate) fn odt_page_look(
+    margins: &RichPageMargins,
+    color: Option<Option<u32>>,
+    border: Option<&RichPageBorder>,
+) -> (RichPageMargins, String) {
+    let mut attrs = String::new();
+    match color {
+        Some(Some(c)) => {
+            let _ = write!(attrs, " fo:background-color=\"#{}\"", hex(c));
+        }
+        Some(None) => {
+            attrs.push_str(" fo:background-color=\"transparent\"");
+        }
+        None => {}
+    }
+    let Some(border) = border.filter(|b| !b.borders.is_empty()) else {
+        return (*margins, attrs);
+    };
+    let reference = if border.from_text {
+        OdtPageBorderFrom::Text
+    } else {
+        OdtPageBorderFrom::Page
+    };
+    let _ = write!(
+        attrs,
+        " {ODT_PAGE_BORDER_FROM_ATTR}=\"{}\"",
+        reference.as_str()
+    );
+    let mut layout = *margins;
+    for (side, name, margin, line) in [
+        ("top", "top", &mut layout.top, &border.borders.top),
+        ("right", "right", &mut layout.right, &border.borders.right),
+        (
+            "bottom",
+            "bottom",
+            &mut layout.bottom,
+            &border.borders.bottom,
+        ),
+        ("left", "left", &mut layout.left, &border.borders.left),
+    ] {
+        let Some(line) = line else { continue };
+        let whole = *margin;
+        let space = u32::from(line.space_pt) * 20;
+        let (outer, padding) = if border.from_text {
+            (whole.saturating_sub(space + line_twips(line)), space)
+        } else {
+            (space, whole.saturating_sub(space + line_twips(line)))
+        };
+        *margin = outer;
+        let _ = write!(
+            attrs,
+            " fo:border-{side}=\"{}\" fo:padding-{name}=\"{}\"",
+            odt_line(line),
+            crate::rich_page_frame::odt_pt(padding)
+        );
+    }
+    if border.effect == RichPageBorderEffect::Shadow {
+        attrs.push_str(" style:shadow=\"#808080 0.07in 0.07in\"");
+    }
+    (layout, attrs)
+}
+
+/// The page layout's own values of one side: margin and padding in twips, and the line.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct OdtSide {
+    pub margin: Option<i32>,
+    pub padding: i32,
+    pub line: Option<OdtLine>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct OdtLine {
+    pub eighths: u8,
+    pub style: RichBorderStyle,
+    pub rgb: Option<u32>,
+}
+
+/// `1pt dashed #336699` as a line (a width over the bounds is clamped; `none` and `hidden` are no line).
+pub(crate) fn parse_odt_line(raw: &str) -> Option<OdtLine> {
+    let mut width_pt: Option<f64> = None;
+    let mut style = RichBorderStyle::Single;
+    let mut rgb = None;
+    for tok in raw.split_whitespace() {
+        match tok.to_ascii_lowercase().as_str() {
+            "none" | "hidden" => return None,
+            "solid" => style = RichBorderStyle::Single,
+            "double" => style = RichBorderStyle::Double,
+            "dotted" => style = RichBorderStyle::Dotted,
+            "dashed" => style = RichBorderStyle::Dashed,
+            t => {
+                if let Some(c) = t.strip_prefix('#').and_then(parse_rgb) {
+                    rgb = Some(c);
+                } else if let Some(emu) = crate::doc_engine::odt::read::length_emu(t) {
+                    width_pt = Some(emu / EMU_PER_POINT as f64);
+                }
+            }
+        }
+    }
+    let eighths = (width_pt.unwrap_or(0.75).max(0.0) * 8.0)
+        .round()
+        .clamp(2.0, 96.0) as u8;
+    Some(OdtLine {
+        eighths,
+        style,
+        rgb: rgb.filter(|c| *c != 0),
+    })
+}
+
+/// The page border of a layout from its four sides, and the text margins it leaves: `(border, margins)`.
+pub(crate) fn odt_read_page_look(
+    sides: [OdtSide; 4],
+    shadow: bool,
+    reference: Option<OdtPageBorderFrom>,
+) -> (Option<RichPageBorder>, [Option<i32>; 4]) {
+    let widest = i32::from(MAX_BORDER_SPACE_PT) * 20;
+    let any_line = sides.iter().any(|s| s.line.is_some());
+    let from_page = any_line
+        && match reference {
+            Some(OdtPageBorderFrom::Page) => true,
+            Some(OdtPageBorderFrom::Text) => false,
+            None => sides
+                .iter()
+                .filter(|s| s.line.is_some())
+                .all(|s| s.padding > widest && s.margin.is_some_and(|m| m <= widest)),
+        };
+    let mut lines = [None, None, None, None];
+    let mut margins = [None; 4];
+    for (i, side) in sides.iter().enumerate() {
+        margins[i] = match (side.margin, side.line) {
+            (Some(m), Some(l)) => Some(
+                m.saturating_add(i32::from(l.eighths) * 20 / 8)
+                    .saturating_add(side.padding),
+            ),
+            (m, _) => m,
+        };
+        lines[i] = side.line.map(|l| {
+            let distance = if from_page {
+                side.margin.unwrap_or(0)
+            } else {
+                side.padding
+            };
+            RichBorderLine {
+                style: l.style,
+                eighths: l.eighths,
+                color: l.rgb.map(hex),
+                space_pt: (distance.max(0) / 20).min(i32::from(MAX_BORDER_SPACE_PT)) as u8,
+            }
+        });
+    }
+    let [top, right, bottom, left] = lines;
+    let border = RichPageBorder {
+        borders: RichParaBorders {
+            top,
+            right,
+            bottom,
+            left,
+        },
+        from_text: !from_page,
+        effect: if shadow {
+            RichPageBorderEffect::Shadow
+        } else {
+            RichPageBorderEffect::None
+        },
+    }
+    .checked();
+    (border, margins)
 }

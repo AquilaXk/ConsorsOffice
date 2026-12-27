@@ -311,14 +311,14 @@ test("navigation pane keeps same-module tab/search state and clears it on module
 test("engine outline level contract for internal JSON and DOCX/ODT roundtrip stays wired", () => {
   const wordBlocks = read("crates/consorsoffice-formats/src/rich_word_blocks.rs");
   assert.ok(wordBlocks.includes("pub outline_level: u8"));
-  const styles = read("crates/consorsoffice-formats/src/rich_read_ooxml/styles.rs");
-  assert.ok(styles.includes("word.outline_level = outline_level;"));
-  assert.ok(styles.includes("level.saturating_add(1)"));
-  const writers = read("crates/consorsoffice-formats/src/rich_writers.rs");
-  assert.ok(writers.includes("<w:outlineLvl w:val=\\\"{}\\\"/>"));
-  assert.ok(writers.includes("p.word.outline_level - 1"));
-  assert.ok(writers.includes("<text:h text:outline-level=\\\"{outline_level}\\\"{style_attr}>"));
-  const odt = read("crates/consorsoffice-formats/src/rich_read_odt.rs");
+  const docxRead = read("crates/consorsoffice-formats/src/doc_engine/docx_read.rs");
+  assert.ok(docxRead.includes("out_p.word.outline_level = ol + 1;"));
+  const docxWrite = read("crates/consorsoffice-formats/src/doc_engine/docx_write.rs");
+  assert.ok(docxWrite.includes("<w:outlineLvl w:val=\\\"{}\\\"/>"));
+  assert.ok(docxWrite.includes("p.word.outline_level - 1"));
+  const odtWrite = read("crates/consorsoffice-formats/src/doc_engine/odt/write_helpers.rs");
+  assert.ok(odtWrite.includes("<text:h text:outline-level=\\\"{outline_level}\\\"{style_attr}>"));
+  const odt = read("crates/consorsoffice-formats/src/doc_engine/odt/read.rs");
   assert.ok(odt.includes("const MAX_OUTLINE_LEVEL: u8 = 9;"));
   assert.ok(odt.includes("outline_level,"));
   const structured = read("crates/consorsoffice-app/src/convert_structured_blocks.rs");

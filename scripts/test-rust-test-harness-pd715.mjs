@@ -12,7 +12,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESSES = {
   formats: {
     format_core: { modules: 37, tests: 259 },
-    format_doc: { modules: 58, tests: 451 },
+    format_doc: { modules: 58, tests: 458 },
     format_hwp: { modules: 9, tests: 75 },
     format_pages: { modules: 23, tests: 179 },
     format_sheet: { modules: 72, tests: 509 },
@@ -37,7 +37,7 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3538;
+const BASELINE_TESTS = 3545;
 const BASELINE_MODULES = 421;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

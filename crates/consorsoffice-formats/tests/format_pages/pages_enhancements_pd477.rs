@@ -134,18 +134,18 @@ fn section_background_color_validates_bounds_and_round_trips_in_odt() {
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).expect("encode odt");
     let decoded =
         UniversalFormatConverter::decode_rich(&odt, Some("sections.odt")).expect("decode odt");
-    let back = match decoded.content {
-        DecodedContent::Document(doc) => doc,
+    let decoded_frame = match decoded.content {
+        DecodedContent::Document(doc) => doc.page_frame,
         other => panic!("expected rich document, got {other:?}"),
     };
-    assert!(back
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("첫째 섹션"))));
-    assert!(back
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("둘째 섹션"))));
+    assert_eq!(
+        decoded_frame.effective_section_background(0),
+        Some(0xFFF3CD)
+    );
+    assert_eq!(
+        decoded_frame.effective_section_background(1),
+        Some(0xD9EDF7)
+    );
 }
 
 #[test]
@@ -206,25 +206,42 @@ fn section_0_colored_and_section_1_colorless_does_not_leak_in_odt_roundtrip() {
             .expect("encode odt");
         let entries =
             ZipArchiveCodec::unpack(&odt, &ZipSecurityPolicy::default()).expect("extract odt zip");
-        assert!(entries.iter().any(|e| e.path == "styles.xml"), "{label}");
+        let styles_xml = std::str::from_utf8(
+            &entries
+                .iter()
+                .find(|e| e.path == "styles.xml")
+                .expect("styles.xml")
+                .data,
+        )
+        .expect("utf8 styles.xml");
+        assert!(
+            styles_xml.contains("fo:background-color=\"transparent\""),
+            "{label}: Section2 layout must emit explicit transparent background"
+        );
 
         let decoded = UniversalFormatConverter::decode_rich(&odt, Some("sec0_only_bg.odt"))
             .expect("decode odt");
-        let back = match decoded.content {
-            DecodedContent::Document(doc) => doc,
+        let decoded_frame = match decoded.content {
+            DecodedContent::Document(doc) => doc.page_frame,
             other => panic!("expected rich document, got {other:?}"),
         };
-        assert!(
-            back.blocks.iter().any(
-                |b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("1구역 유색"))
-            ),
+        assert_eq!(
+            decoded_frame.effective_section_background(0),
+            Some(0xFFF3CD),
             "{label}"
         );
-        assert!(
-            back.blocks.iter().any(
-                |b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("2구역 무색"))
-            ),
-            "{label}"
+        assert_eq!(
+            decoded_frame.effective_section_background(1),
+            None,
+            "{label}: section 1 must stay colorless after ODT roundtrip instead of inheriting section 0"
+        );
+        assert_eq!(
+            decoded_frame
+                .section_setups
+                .get(1)
+                .and_then(|s| s.background_color),
+            Some(None),
+            "{label}: decoded section 1 must preserve explicit Some(None) background"
         );
     }
 }
@@ -263,16 +280,43 @@ fn single_entry_section_setup_in_multi_section_doc_does_not_leak_bg_in_odt() {
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).expect("encode odt");
     let decoded =
         UniversalFormatConverter::decode_rich(&odt, Some("sec0_len1.odt")).expect("decode odt");
-    let back = match decoded.content {
-        DecodedContent::Document(doc) => doc,
+    let decoded_frame = match decoded.content {
+        DecodedContent::Document(doc) => doc.page_frame,
         other => panic!("expected rich document, got {other:?}"),
     };
-    assert!(back
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("1구역 유색"))));
-    assert!(back
-        .blocks
-        .iter()
-        .any(|b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("2구역 무색"))));
+    assert_eq!(
+        decoded_frame.effective_section_background(0),
+        Some(0xFFF3CD)
+    );
+    assert_eq!(
+        decoded_frame.effective_section_background(1),
+        None,
+        "section 1 must remain colorless when section_setups has length 1 in a 2-section doc"
+    );
+
+    // External ODT where Standard has #FFF3CD and Section2 omits fo:background-color entirely
+    // (no explicit transparent attribute) must also keep section 1 colorless.
+    let mut entries =
+        ZipArchiveCodec::unpack(&odt, &ZipSecurityPolicy::default()).expect("unpack odt");
+    let styles_entry = entries
+        .iter_mut()
+        .find(|e| e.path == "styles.xml")
+        .expect("styles.xml");
+    let styles_str = std::str::from_utf8(&styles_entry.data).expect("utf8");
+    let stripped_styles = styles_str.replace(" fo:background-color=\"transparent\"", "");
+    styles_entry.data = stripped_styles.into_bytes();
+    let packed: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
+    let external_odt = ZipArchiveCodec::pack_compressed(&packed).expect("repack external odt");
+    let ext_decoded = UniversalFormatConverter::decode_rich(&external_odt, Some("external.odt"))
+        .expect("decode external odt");
+    let ext_frame = match ext_decoded.content {
+        DecodedContent::Document(doc) => doc.page_frame,
+        other => panic!("expected rich document, got {other:?}"),
+    };
+    assert_eq!(ext_frame.effective_section_background(0), Some(0xFFF3CD));
+    assert_eq!(
+        ext_frame.effective_section_background(1),
+        None,
+        "external ODT omitting fo:background-color on Section2 must not inherit Standard color"
+    );
 }

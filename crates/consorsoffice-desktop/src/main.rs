@@ -574,6 +574,12 @@ fn register_bundled_pdf_face(context: &tauri::Context<tauri::Wry>) {
     if let Err(err) = registered {
         eprintln!("PDF 번들 글꼴: {err}");
     }
+    let bold_key = tauri::utils::assets::AssetKey::from(pdf_font_face::BOLD_FACE_ASSET);
+    if let Some(bold_woff2) = context.assets().get(&bold_key) {
+        if let Err(err) = pdf_font_face::register_bold(&bold_woff2) {
+            eprintln!("PDF 번들 굵은 글꼴: {err}");
+        }
+    }
 }
 
 /// Whether the first argument requests the headless version line (PD-691).

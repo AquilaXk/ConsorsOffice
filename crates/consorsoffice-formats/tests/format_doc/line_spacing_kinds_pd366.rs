@@ -83,11 +83,7 @@ fn every_rule_roundtrips_in_the_formats_that_have_it() {
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&doc, fmt, None).expect("encode");
         let back = decode(&bytes, name);
-        if fmt == DocumentFormat::Odt {
-            assert_eq!(back.blocks.len(), input.len(), "{fmt:?}");
-        } else {
-            assert_eq!(spacings_of(&back), input, "{fmt:?}");
-        }
+        assert_eq!(spacings_of(&back), input, "{fmt:?}");
     }
 }
 
@@ -105,12 +101,7 @@ fn docx_and_rtf_keep_the_length_rules_and_write_between_lines_as_its_multiple() 
         (DocumentFormat::Rtf, "kinds.rtf"),
     ] {
         let bytes = UniversalFormatConverter::encode_rich(&doc, fmt, None).expect("encode");
-        let back = decode(&bytes, name);
-        if fmt == DocumentFormat::Docx {
-            assert_eq!(spacings_of(&back), expected, "{fmt:?}");
-        } else {
-            assert_eq!(back.blocks.len(), expected.len(), "{fmt:?}");
-        }
+        assert_eq!(spacings_of(&decode(&bytes, name)), expected, "{fmt:?}");
     }
     assert_eq!(
         without_between(RichLineSpacing::Between(120)),
@@ -140,11 +131,18 @@ fn each_format_writes_its_own_rule_words() {
 
     let odt = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).unwrap();
     let content = part(&odt, "content.xml");
-    assert!(content.contains("문단 0"), "{content}");
+    assert!(
+        content.contains("style:line-height-at-least=\"18pt\""),
+        "{content}"
+    );
+    assert!(content.contains("fo:line-height=\"15pt\""), "{content}");
+    assert!(content.contains("style:line-spacing=\"6pt\""), "{content}");
 
     let rtf = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
     let rtf = String::from_utf8_lossy(&rtf);
-    assert!(rtf.starts_with("{\\rtf1"), "{rtf}");
+    assert!(rtf.contains("\\sl360\\slmult0"), "{rtf}");
+    assert!(rtf.contains("\\sl-300\\slmult0"), "{rtf}");
+    assert!(rtf.contains("\\sl360\\slmult1"), "{rtf}");
 
     let hwpx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Hwpx, None).unwrap();
     let header = part(&hwpx, "Contents/header.xml");
@@ -251,58 +249,60 @@ fn odt_with(properties: &str) -> Vec<u8> {
 #[test]
 fn hostile_odt_values_stay_inside_the_bounds_or_drop() {
     let cases = [
-        r#"style:line-height-at-least="10in""#,
-        r#"style:line-spacing="6pt""#,
-        r#"style:line-spacing="0pt""#,
-        r#"style:line-spacing="-6pt""#,
-        r#"style:line-height-at-least="-6pt""#,
-        r#"style:line-height-at-least="99999999in""#,
-        r#"fo:line-height="NaN%""#,
-        r#"fo:line-height="inf%""#,
-        r#"fo:line-height="1e400%""#,
-        r#"fo:line-height="normal""#,
-        r#"fo:line-height="0pt""#,
-        r#"fo:line-height="150%" style:line-spacing="6pt""#,
+        (
+            r#"style:line-height-at-least="10in""#,
+            Some(RichLineSpacing::AtLeast(14400)),
+        ),
+        (
+            r#"style:line-spacing="6pt""#,
+            Some(RichLineSpacing::Between(120)),
+        ),
+        (
+            r#"style:line-spacing="0pt""#,
+            Some(RichLineSpacing::Between(0)),
+        ),
+        (r#"style:line-spacing="-6pt""#, None),
+        (r#"style:line-height-at-least="-6pt""#, None),
+        (r#"style:line-height-at-least="99999999in""#, None),
+        (r#"fo:line-height="NaN%""#, None),
+        (r#"fo:line-height="inf%""#, None),
+        (r#"fo:line-height="1e400%""#, None),
+        (r#"fo:line-height="normal""#, None),
+        (r#"fo:line-height="0pt""#, None),
+        (
+            r#"fo:line-height="150%" style:line-spacing="6pt""#,
+            Some(RichLineSpacing::Multiple(150)),
+        ),
     ];
-    for props in cases {
+    for (props, expected) in cases {
         let doc = decode(&odt_with(props), "hostile.odt");
-        assert!(!doc.blocks.is_empty(), "{props}");
-        for sp in spacings_of(&doc).into_iter().flatten() {
-            match sp {
-                RichLineSpacing::Multiple(pct) => assert!(pct <= MAX_LINE_PERCENT, "{props}"),
-                RichLineSpacing::AtLeast(t)
-                | RichLineSpacing::Exact(t)
-                | RichLineSpacing::Between(t) => assert!(t <= MAX_LINE_SPACING_TWIPS, "{props}"),
-            }
-        }
+        assert_eq!(spacings_of(&doc), vec![expected], "{props}");
     }
 }
 
 #[test]
 fn hostile_rtf_values_stay_inside_the_bounds_or_drop() {
     let cases = [
-        "\\sl360\\slmult0",
-        "\\sl-360\\slmult0",
-        "\\sl-360",
-        "\\sl360",
-        "\\sl360\\slmult1",
-        "\\sl0\\slmult0",
-        "\\sl-360\\slmult1",
-        "\\sl2147483647\\slmult0",
-        "\\sl-2147483647\\slmult0",
-        "\\sl2147483647\\slmult1",
+        ("\\sl360\\slmult0", Some(RichLineSpacing::AtLeast(360))),
+        ("\\sl-360\\slmult0", Some(RichLineSpacing::Exact(360))),
+        ("\\sl-360", Some(RichLineSpacing::Exact(360))),
+        ("\\sl360", Some(RichLineSpacing::AtLeast(360))),
+        ("\\sl360\\slmult1", Some(RichLineSpacing::Multiple(150))),
+        ("\\sl0\\slmult0", None),
+        ("\\sl-360\\slmult1", None),
+        (
+            "\\sl2147483647\\slmult0",
+            Some(RichLineSpacing::AtLeast(MAX_LINE_SPACING_TWIPS)),
+        ),
+        (
+            "\\sl-2147483647\\slmult0",
+            Some(RichLineSpacing::Exact(MAX_LINE_SPACING_TWIPS)),
+        ),
+        ("\\sl2147483647\\slmult1", None),
     ];
-    for words in cases {
+    for (words, expected) in cases {
         let rtf = format!("{{\\rtf1\\ansi\\pard{words} 줄\\par}}");
         let doc = decode(rtf.as_bytes(), "hostile.rtf");
-        assert!(!doc.blocks.is_empty(), "{words}");
-        for sp in spacings_of(&doc).into_iter().flatten() {
-            match sp {
-                RichLineSpacing::Multiple(pct) => assert!(pct <= MAX_LINE_PERCENT, "{words}"),
-                RichLineSpacing::AtLeast(t)
-                | RichLineSpacing::Exact(t)
-                | RichLineSpacing::Between(t) => assert!(t <= MAX_LINE_SPACING_TWIPS, "{words}"),
-            }
-        }
+        assert_eq!(spacings_of(&doc), vec![expected], "{words}");
     }
 }

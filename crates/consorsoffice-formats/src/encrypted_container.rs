@@ -1,6 +1,9 @@
 //! Encrypted container detection for `[MS-OFFCRYPTO]` OLE2 wrappers,
 //! `ODF 1.3` / `KS X 6101` (`META-INF/manifest.xml`) packages, and ZIP XML part validation.
 
+use std::borrow::Cow;
+
+use crate::utf16_swar::{decode_utf16be_swar, decode_utf16le_swar};
 use crate::xml_stream::{unescape_cow, XmlEvent, XmlReader};
 use crate::{
     ConsorsOfficeError, DocumentFormat, FormatDetector, HwpxCodec, OdfCodec, Ole2ContainerCodec,
@@ -133,6 +136,40 @@ fn resolve_manifest_encrypted_format(
         .unwrap_or(DocumentFormat::Odt)
 }
 
+fn decode_manifest_xml<'a>(
+    bytes: &'a [u8],
+    path: &str,
+) -> Result<Cow<'a, str>, ConsorsOfficeError> {
+    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return std::str::from_utf8(rest).map(Cow::Borrowed).map_err(|_| {
+            ConsorsOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-8 오류: {path}"))
+        });
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        if !rest.len().is_multiple_of(2) {
+            return Err(ConsorsOfficeError::InvalidUtf8(format!(
+                "ZIP XML 엔트리 UTF-16LE 길이 오류: {path}"
+            )));
+        }
+        return decode_utf16le_swar(rest).map(Cow::Owned).map_err(|_| {
+            ConsorsOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-16LE 오류: {path}"))
+        });
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        if !rest.len().is_multiple_of(2) {
+            return Err(ConsorsOfficeError::InvalidUtf8(format!(
+                "ZIP XML 엔트리 UTF-16BE 길이 오류: {path}"
+            )));
+        }
+        return decode_utf16be_swar(rest).map(Cow::Owned).map_err(|_| {
+            ConsorsOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-16BE 오류: {path}"))
+        });
+    }
+    std::str::from_utf8(bytes)
+        .map(Cow::Borrowed)
+        .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-8 오류: {path}")))
+}
+
 /// Checks `META-INF/manifest.xml` inside `entries` for `<manifest:encryption-data` /
 /// `<encryption-data` elements (`ODF 1.3` Part 2 §3.4 / `KS X 6101`). When encrypted, returns
 /// `Err(ConsorsOfficeError::EncryptedDocumentUnsupported(fmt))` before any body XML UTF-8 checks run.
@@ -143,9 +180,8 @@ pub fn check_zip_manifest_encryption(
     let Some(manifest) = find_manifest_entry(entries) else {
         return Ok(());
     };
-    let xml = std::str::from_utf8(&manifest.data).map_err(|_| {
-        ConsorsOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-8 오류: {}", manifest.path))
-    })?;
+    let xml_cow = decode_manifest_xml(&manifest.data, &manifest.path)?;
+    let xml = xml_cow.as_ref();
     XmlSanitizer::validate_safe_xml(xml)?;
 
     let mut has_encryption = false;

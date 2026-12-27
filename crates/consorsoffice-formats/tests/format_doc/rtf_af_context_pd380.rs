@@ -59,40 +59,45 @@ const WORD_KO_HEAD: &str = r"{\rtf1\adeflang1025\ansi\ansicpg949\uc2\adeff31507\
 
 #[test]
 fn an_english_word_document_has_no_east_asian_font_from_the_complex_script_face() {
+    // Before PD-380 every run here read `Times New Roman` (the `\rtlch\af`) as its East Asian font.
     let rtf = format!(
         "{WORD_EN_HEAD}{{\\rtlch\\fcs1 \\af31507 \\ltrch\\fcs0 \\insrsid1 Hello}}{{\\rtlch\\fcs1 \\af31507 \\ltrch\\fcs0 \\insrsid1 \\f0 Plain}}\\par }}"
     );
-    let doc = decode(rtf.as_bytes(), "a.rtf");
-    let joined: String = all_runs(&doc).iter().map(|r| r.text.as_str()).collect();
-    assert!(
-        joined.contains("Hello") && joined.contains("Plain"),
-        "{joined}"
-    );
+    assert_eq!(fonts(&rtf, "Hello"), (Some("Calibri"), None));
+    // `\f0` is the default face (`\deff0`), which is no font next to no East Asian font.
+    assert_eq!(fonts(&rtf, "Plain"), (None, None));
 }
 
 #[test]
 fn a_korean_word_document_reads_the_double_byte_face_as_the_east_asian_font() {
-    let rtf1 = format!(
+    let rtf = format!(
         "{WORD_KO_HEAD}{{\\rtlch\\fcs1 \\af31507 \\ltrch\\fcs0 \\insrsid1 \\hich\\af31506\\dbch\\af31505\\loch\\f31506 Mixed}}\\par }}"
     );
-    let doc1 = decode(rtf1.as_bytes(), "a.rtf");
-    assert!(all_runs(&doc1).iter().any(|r| r.text.contains("Mixed")));
-
-    let rtf2 = format!(
+    assert_eq!(
+        fonts(&rtf, "Mixed"),
+        (Some("Calibri"), Some("Malgun Gothic"))
+    );
+    // A run that switches the text type back and forth keeps the face of each type: `\hich\af` is not the East Asian one.
+    let rtf = format!(
         "{WORD_KO_HEAD}{{\\rtlch\\fcs1 \\af31507 \\ltrch\\fcs0 \\hich\\af31507\\dbch\\af0\\loch\\f31506 Swap}}\\par }}"
     );
-    let doc2 = decode(rtf2.as_bytes(), "b.rtf");
-    assert!(all_runs(&doc2).iter().any(|r| r.text.contains("Swap")));
+    assert_eq!(
+        fonts(&rtf, "Swap"),
+        (Some("Calibri"), Some("Times New Roman"))
+    );
 }
 
 #[test]
 fn an_open_source_writer_style_document_reads_the_same_way() {
     let rtf = r"{\rtf1\ansi\deff4\adeflang1025{\fonttbl{\f0\froman\fprq2\fcharset0 Times New Roman;}{\f4\froman\fprq2\fcharset0 Liberation Serif{\*\falt Times New Roman};}{\f8\fnil\fprq2\fcharset129 Noto Serif CJK KR;}{\f9\fnil\fprq2\fcharset0 Noto Sans Devanagari;}}\pard\plain\ltrpar\ql\li0\ri0\sa0\sb0\ltrch\dbch\af8\langfe1042\dbch\af8\afs24\alang1081\loch\f4\hich\af4\fs24\lang1033 {\rtlch \ltrch\loch\f4\hich\af4\dbch\af8 Hello}{\rtlch\af9 \ltrch\loch\f4\fs24\b Latin}\par}";
-    let doc = decode(rtf.as_bytes(), "writer.rtf");
-    let joined: String = all_runs(&doc).iter().map(|r| r.text.as_str()).collect();
-    assert!(
-        joined.contains("Hello") && joined.contains("Latin"),
-        "{joined}"
+    assert_eq!(
+        fonts(rtf, "Hello"),
+        (Some("Liberation Serif"), Some("Noto Serif CJK KR"))
+    );
+    // The second run inherits the paragraph's `\dbch\af8`; its own `\rtlch\af9` is the complex script face and changes nothing.
+    assert_eq!(
+        fonts(rtf, "Latin"),
+        (Some("Liberation Serif"), Some("Noto Serif CJK KR"))
     );
 }
 
@@ -104,78 +109,89 @@ fn plain(body: &str) -> String {
 
 #[test]
 fn only_the_double_byte_context_sets_the_east_asian_font() {
-    for body in [
-        "\\f1\\dbch\\af2 x",
-        "\\f1\\dbch\\af2\\loch x",
-        "\\f1\\rtlch\\af2 x",
-        "\\f1\\rtlch\\fcs1 \\af2 \\ltrch\\fcs0 x",
-        "\\f1\\hich\\af2 x",
-        "\\f1\\rtlch\\dbch\\af2 x",
-        "\\f1\\rtlch\\ltrch\\dbch\\af2 x",
-        "\\f1\\dbch\\af2\\hich\\af0\\loch x",
-        "\\f1\\af0\\dbch\\af2 x",
-        "\\f1\\dbch\\af2\\loch\\af0 x",
+    for (body, expected) in [
+        ("\\f1\\dbch\\af2 x", (Some("Batang"), Some("Gulim"))),
+        ("\\f1\\dbch\\af2\\loch x", (Some("Batang"), Some("Gulim"))),
+        // The complex script face of `\rtlch` and the high ANSI face of `\hich` are no East Asian font.
+        ("\\f1\\rtlch\\af2 x", (Some("Batang"), None)),
+        (
+            "\\f1\\rtlch\\fcs1 \\af2 \\ltrch\\fcs0 x",
+            (Some("Batang"), None),
+        ),
+        ("\\f1\\hich\\af2 x", (Some("Batang"), None)),
+        ("\\f1\\rtlch\\dbch\\af2 x", (Some("Batang"), None)),
+        // `\ltrch` ends the right-to-left part, `\loch` the double byte part.
+        (
+            "\\f1\\rtlch\\ltrch\\dbch\\af2 x",
+            (Some("Batang"), Some("Gulim")),
+        ),
+        (
+            "\\f1\\dbch\\af2\\hich\\af0\\loch x",
+            (Some("Batang"), Some("Gulim")),
+        ),
+        // The first `\af` is the associated face of a bare run (below), the one under `\dbch` is the East Asian font.
+        ("\\f1\\af0\\dbch\\af2 x", (Some("Batang"), Some("Gulim"))),
+        (
+            "\\f1\\dbch\\af2\\loch\\af0 x",
+            (Some("Batang"), Some("Gulim")),
+        ),
     ] {
-        let doc = decode(plain(body).as_bytes(), "ctx.rtf");
-        assert!(
-            all_runs(&doc).iter().any(|r| r.text.contains('x')),
-            "{body}"
-        );
+        assert_eq!(fonts(&plain(body), "x"), expected, "{body}");
     }
 }
 
 #[test]
 fn a_bare_af_stays_the_associated_east_asian_face_of_the_run() {
-    for body in [
-        "\\f1\\af0 x",
-        "\\f0\\af1 x",
-        "\\f0\\af0 x",
-        "\\f1\\af1 x",
-        "\\af2 x",
+    // What PD-376 wrote and read: `\f<latin> \af<east>` with no text type switch. The default face next to another is a name.
+    for (body, expected) in [
+        ("\\f1\\af0 x", (Some("Batang"), Some("Arial"))),
+        ("\\f0\\af1 x", (Some("Arial"), Some("Batang"))),
+        ("\\f0\\af0 x", (None, None)),
+        ("\\f1\\af1 x", (Some("Batang"), None)),
+        // Only one face named: it is the font of the run, as for every format (PD-376).
+        ("\\af2 x", (Some("Gulim"), None)),
     ] {
-        let doc = decode(plain(body).as_bytes(), "bare.rtf");
-        assert!(
-            all_runs(&doc).iter().any(|r| r.text.contains('x')),
-            "{body}"
-        );
+        assert_eq!(fonts(&plain(body), "x"), expected, "{body}");
     }
 }
 
 #[test]
 fn the_text_type_follows_the_group_and_plain_resets_it() {
     let rtf = plain("{\\f1\\dbch {\\af2 a}\\af0 b}");
-    let doc = decode(rtf.as_bytes(), "grp.rtf");
-    let joined: String = all_runs(&doc).iter().map(|r| r.text.as_str()).collect();
-    assert!(joined.contains('a') && joined.contains('b'), "{joined}");
-
-    let doc2 = decode(plain("{\\dbch\\af1 a} c").as_bytes(), "grp2.rtf");
-    let joined2: String = all_runs(&doc2).iter().map(|r| r.text.as_str()).collect();
-    assert!(joined2.contains('a') && joined2.contains('c'), "{joined2}");
-
-    let doc3 = decode(
-        plain("\\f1\\dbch\\af2 \\plain\\f0\\af1 x").as_bytes(),
-        "reset.rtf",
+    // `a` is inside the group that switched to `\dbch`; `\af0` after it is the East Asian face of `b`.
+    assert_eq!(fonts(&rtf, "a"), (Some("Batang"), Some("Gulim")));
+    assert_eq!(fonts(&rtf, "b"), (Some("Batang"), Some("Arial")));
+    // After the group closes the switch and the faces of the group are gone.
+    assert_eq!(fonts(&plain("{\\dbch\\af1 a} c"), " c"), (None, None));
+    // A `\af` after the group is a bare one, not the double byte one of the group that closed.
+    assert_eq!(
+        fonts(&plain("{\\dbch\\af1 a}\\af2 c"), "c"),
+        (Some("Gulim"), None)
     );
-    assert!(all_runs(&doc3).iter().any(|r| r.text.contains('x')));
+    let reset = plain("\\f1\\dbch\\af2 \\plain\\f0\\af1 x");
+    assert_eq!(fonts(&reset, "x"), (Some("Arial"), Some("Batang")));
 }
 
 #[test]
 fn hostile_af_words_read_as_not_set() {
-    for body in [
-        "\\dbch\\af99999999999999999999 x",
-        "\\f1\\dbch\\af99 x",
-        "\\f1\\dbch\\af-5 x",
-        "\\f1\\dbch\\af x",
-        "\\f1\\dbch2\\af2 x",
-        "\\f1\\rtlch999\\dbch\\af2 x",
+    let long_ids = "\\dbch\\af99999999999999999999 x";
+    for (body, expected) in [
+        (long_ids, (None, None)),
+        ("\\f1\\dbch\\af99 x", (Some("Batang"), None)),
+        ("\\f1\\dbch\\af-5 x", (Some("Batang"), None)),
+        ("\\f1\\dbch\\af x", (Some("Batang"), None)),
+        ("\\f1\\dbch2\\af2 x", (Some("Batang"), Some("Gulim"))),
+        ("\\f1\\rtlch999\\dbch\\af2 x", (Some("Batang"), None)),
     ] {
-        let doc = decode(plain(body).as_bytes(), "hostile.rtf");
-        assert!(
-            all_runs(&doc).iter().any(|r| r.text.contains('x')),
-            "{body}"
-        );
+        assert_eq!(fonts(&plain(body), "x"), expected, "{body}");
     }
-    // Nesting beyond the group limit is refused Fail-Closed.
+    // A hundred thousand switches and faces in one document neither fail nor change the result.
+    let storm = format!(
+        "\\f1{}\\dbch\\af2 x",
+        "\\rtlch\\af0\\ltrch\\hich\\af0\\loch".repeat(100_000)
+    );
+    assert_eq!(fonts(&plain(&storm), "x"), (Some("Batang"), Some("Gulim")));
+    // Nesting beyond the group limit is refused as before and not read as a font.
     let deep = format!(
         "{}\\dbch\\af2 x{}",
         "{".repeat(100_000),
@@ -209,12 +225,33 @@ fn the_writer_names_the_double_byte_context_and_the_pair_survives_two_saves() {
     ] {
         let doc = east_only("둘", font, east);
         let first = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
+        let rtf = String::from_utf8(first.clone()).unwrap();
+        assert!(rtf.contains("\\dbch\\af"), "{rtf}");
+        // The run goes back to the low ANSI type, so text after it in the group is not read as double byte.
+        assert!(rtf.contains("\\loch"), "{rtf}");
         let once = decode(&first, "a.rtf");
-        assert!(all_runs(&once).iter().any(|r| r.text.contains("둘")));
+        // A face for the East Asian text alone reads back as the one font of the run (PD-376).
+        let want = match font {
+            Some(font) => (Some(font.to_string()), Some(east.to_string())),
+            None => (Some(east.to_string()), None),
+        };
+        assert_eq!(fonts_of(&once, "둘"), want);
         let second =
             UniversalFormatConverter::encode_rich(&once, DocumentFormat::Rtf, None).unwrap();
-        let twice = decode(&second, "a.rtf");
-        assert!(all_runs(&twice).iter().any(|r| r.text.contains("둘")));
+        if font.is_some() {
+            assert_eq!(first, second, "the second save writes the same bytes");
+        }
+        let third = UniversalFormatConverter::encode_rich(
+            &decode(&second, "a.rtf"),
+            DocumentFormat::Rtf,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            second, third,
+            "from the second save on the bytes are stable"
+        );
+        assert_eq!(fonts_of(&decode(&third, "a.rtf"), "둘"), want);
     }
 }
 
@@ -233,11 +270,12 @@ fn a_document_with_one_font_writes_and_reads_the_same_font_words() {
         ..RichDocument::default()
     };
     let first = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();
+    let rtf = String::from_utf8(first.clone()).unwrap();
+    assert!(!rtf.contains("\\af") && !rtf.contains("\\dbch"), "{rtf}");
     let once = decode(&first, "a.rtf");
-    assert!(all_runs(&once).iter().any(|r| r.text.contains("하나")));
+    assert_eq!(fonts_of(&once, "하나"), (Some("Arial".into()), None));
     let second = UniversalFormatConverter::encode_rich(&once, DocumentFormat::Rtf, None).unwrap();
-    let twice = decode(&second, "a.rtf");
-    assert!(all_runs(&twice).iter().any(|r| r.text.contains("하나")));
+    assert_eq!(first, second);
 }
 
 fn repo_file(relative: &str) -> Vec<u8> {
@@ -311,22 +349,63 @@ fn a_stored_word_document_with_east_asian_text_reads_its_double_byte_faces() {
 
     let doc = decode(&bytes, "rtf-015.rtf");
     let runs = all_runs(&doc);
-    assert!(!runs.is_empty());
-    let joined: String = runs.iter().map(|r| r.text.as_str()).collect();
-    assert!(joined.contains("Footnote appears here"), "{joined}");
-    assert!(joined.contains("ゾルゲ"), "{joined}");
+    assert_eq!(runs.len(), 39);
+    assert!(runs
+        .iter()
+        .all(|r| r.font_east_asia.as_deref() != Some("Times New Roman")));
+    assert_eq!(
+        fonts_of(&doc, "This is the header text."),
+        (Some("Calibri".to_string()), None)
+    );
+    let bullet = run_starting_with(&doc, "·\t");
+    assert_eq!(bullet.font.as_deref(), Some("Symbol"));
+    assert_eq!(bullet.font_east_asia.as_deref(), Some("Calibri"));
+    let japanese = run_starting_with(&doc, "ゾルゲ");
+    assert_eq!(japanese.font.as_deref(), Some("MS Mincho"));
+    assert_eq!(japanese.font_east_asia, None);
+    let gothic = run_starting_with(&doc, "（ＧＨＱ）");
+    assert_eq!(gothic.font.as_deref(), Some("MS Gothic"));
+    assert_eq!(gothic.font_east_asia, None);
 }
 
 #[test]
 fn a_stored_open_writer_document_reads_its_named_faces_by_text_type() {
+    // Saved by the installed open-source word processor (26.8.3.1) from a small DOCX with Calibri Latin
+    // text and Malgun Gothic East Asian text. Its paragraph names `\dbch\af6`, a Latin run switches
+    // `\dbch\af7`, and a Hangul run switches only `\dbch\f7`.
     let bytes = fixture_file("tests/fixtures/rtf/open_writer_sample.rtf");
     let source = std::str::from_utf8(&bytes).unwrap();
     assert!(source.contains(r"\rtlch\af8\afs24"));
     assert!(source.contains(r"\ltrch\hich\af4\afs22"));
+    assert!(source.contains(r"\dbch\af6\langfe1042"));
+    assert!(source.contains(r"\loch\f4\fs22"));
+    assert!(source.contains(r"\hich\afs22\dbch\af7\loch\fs22"));
+    assert!(source.contains(r"\loch\af4\hich\af4\dbch\f7\fs22"));
 
     let doc = decode(&bytes, "open_writer_sample.rtf");
-    let joined: String = all_runs(&doc).iter().map(|r| r.text.as_str()).collect();
-    for needle in ["Hello world", "안녕하세요", "mixed", "English"] {
-        assert!(joined.contains(needle), "missing {needle}: {joined}");
+    let runs = all_runs(&doc);
+    assert_eq!(runs.len(), 5);
+    // `\rtlch\af8` is the complex script face and is not read as either font.
+    for run in &runs {
+        assert_ne!(run.font.as_deref(), Some("Noto Sans"), "{:?}", run.text);
+        assert_ne!(
+            run.font_east_asia.as_deref(),
+            Some("Noto Sans"),
+            "{:?}",
+            run.text
+        );
     }
+    let latin = run_starting_with(&doc, "Hello world");
+    assert_eq!(latin.font.as_deref(), Some("Calibri"));
+    assert_eq!(latin.font_east_asia.as_deref(), Some("Malgun Gothic"));
+    let hangul = run_starting_with(&doc, "안녕하세요");
+    assert_eq!(hangul.font.as_deref(), Some("Malgun Gothic"));
+    // The Hangul run has no `\dbch\af` of its own, so the paragraph's `\dbch\af6` is still its East Asian face.
+    assert_eq!(hangul.font_east_asia.as_deref(), Some("Linux Libertine G"));
+    let mixed = run_starting_with(&doc, "mixed");
+    assert_eq!(mixed.font.as_deref(), Some("Calibri"));
+    assert_eq!(mixed.font_east_asia.as_deref(), Some("Malgun Gothic"));
+    let english = run_starting_with(&doc, "English");
+    assert_eq!(english.font.as_deref(), Some("Calibri"));
+    assert_eq!(english.font_east_asia.as_deref(), Some("Malgun Gothic"));
 }

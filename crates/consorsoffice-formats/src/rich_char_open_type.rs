@@ -88,7 +88,6 @@ impl OpenType {
     }
 
     /// The features of `self` added to `inherited`: a value is `self`'s when it names one, the style sets and the alternates add up.
-    #[cfg(test)]
     pub(crate) fn or(self, inherited: Self) -> Self {
         let pick = |own: u8, inherit: u8| if own == 0 { inherit } else { own };
         Self {

@@ -516,6 +516,15 @@ impl TableAssembler {
         self.rows.push(std::mem::take(&mut self.row));
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// Cells in the open row.
+    pub fn row_len(&self) -> usize {
+        self.row.len()
+    }
+
     /// Zero-based `(row, col)` of the cell about to be added.
     pub fn next_coord(&self) -> (u32, u32) {
         (self.rows.len() as u32, self.row.len() as u32)
@@ -547,6 +556,10 @@ impl TableAssembler {
         }
     }
 
+    pub fn cell_paragraphs_len(&self) -> usize {
+        self.cell_paragraphs.len()
+    }
+
     pub fn push_cell_paragraphs(&mut self, row: u32, col: u32, paragraphs: Vec<RichCellParagraph>) {
         if !paragraphs.is_empty()
             && cell_para_has_formatting(&paragraphs)
@@ -574,6 +587,10 @@ impl TableAssembler {
                 url: url.clone(),
             });
         }
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::default();
     }
 
     /// Pushes a cell and the covered cells of its column span. A span that is too wide is
@@ -617,7 +634,6 @@ impl TableAssembler {
     }
 
     /// Adds a plain cell.
-    #[cfg(test)]
     pub fn cell(
         &mut self,
         text: String,
@@ -627,9 +643,13 @@ impl TableAssembler {
         Ok(())
     }
 
+    /// Adds a covered cell (no text of its own); regions are declared by their anchor.
+    pub fn covered(&mut self, budget: &mut DecodeBudget) -> Result<(), ConsorsOfficeError> {
+        self.cell(String::new(), budget)
+    }
+
     /// Adds the anchor of a region whose covered cells follow as separate cells (ODF). A span
     /// that is too large is dropped (the cell is then plain) and counted.
-    #[cfg(test)]
     pub fn anchor(
         &mut self,
         text: String,

@@ -1,7 +1,9 @@
 //! Shared character format and run helpers of the DOCX, HWPX, and ODT readers. The XML event
 //! reader lives in [`crate::xml_stream`].
 
+use crate::rich_document::{RichToc, MAX_TOC_LEVEL, MAX_TOC_PAGE};
 use crate::rich_notes::RichRevision;
+use crate::xml_stream::{attr, Attrs};
 use crate::{ConsorsOfficeError, RichRun, RichScript};
 
 /// Deepest open-paragraph stack a reader keeps (a paragraph inside a text box inside a paragraph, and
@@ -71,6 +73,34 @@ impl CharFmt {
         }
     }
 
+    /// [`Self::set_fonts`] on a format built with no fonts.
+    pub(crate) fn with_fonts(mut self, latin: Option<String>, east_asia: Option<String>) -> Self {
+        self.set_fonts(latin, east_asia);
+        self
+    }
+
+    /// Sets the fonts from the attributes of one element: the first non-empty of `latin_keys` and of `east_keys`
+    /// (`unquote` strips the single quotes an ODT font family may carry).
+    pub(crate) fn set_fonts_from_attrs(
+        &mut self,
+        attrs: &Attrs<'_>,
+        (latin_keys, east_keys): (&[&str], &[&str]),
+        unquote: bool,
+    ) {
+        let named = |keys: &[&str]| {
+            keys.iter().find_map(|k| {
+                let name = attr(attrs, k)?;
+                let name = if unquote {
+                    name.trim().trim_matches('\'')
+                } else {
+                    name.trim()
+                };
+                (!name.is_empty()).then(|| name.to_string())
+            })
+        };
+        self.set_fonts(named(latin_keys), named(east_keys));
+    }
+
     #[inline]
     pub(crate) fn style_bits(&self) -> u8 {
         let script_bits = match self.script {
@@ -108,7 +138,12 @@ impl CharFmt {
     }
 }
 
-/// Appends `text` as a run inside a hyperlink: runs merge only when they share the same link.
+/// Appends `text` as a run, merging it into the previous run when the format is identical.
+pub(crate) fn push_run(runs: &mut Vec<RichRun>, text: &str, fmt: &CharFmt) {
+    push_linked_run(runs, text, fmt, None);
+}
+
+/// [`push_run`] for text inside a hyperlink: runs merge only when they share the same link.
 pub(crate) fn push_linked_run(
     runs: &mut Vec<RichRun>,
     text: &str,
@@ -205,6 +240,54 @@ pub(crate) fn push_marked_run(
         form_control: None,
         break_clear_all: false,
     });
+}
+
+/// Table-of-contents role from a style name or id: `TOC 2`, `TOC2`, `toc 2`, `Contents_20_2`, `Contents 2`
+/// (entry level 1–9) and `TOC Heading`, `Contents_20_Heading` (the block title).
+pub(crate) fn toc_role_from_name(name: &str) -> Option<RichToc> {
+    let s = name.trim();
+    let rest = ["toc", "contents"].iter().find_map(|p| {
+        s.get(..p.len())
+            .filter(|h| h.eq_ignore_ascii_case(p))
+            .map(|_| &s[p.len()..])
+    })?;
+    // `Contents_20_2` is "Contents 2" with ODF's `_20_` for the space; a trailing word (`Plain`) is a variant.
+    let tail = rest
+        .split(|c: char| c.is_whitespace() || c == '_')
+        .find(|t| !t.is_empty() && *t != "20")?;
+    if tail.eq_ignore_ascii_case("heading") {
+        return Some(RichToc::Title);
+    }
+    tail.parse::<u8>()
+        .ok()
+        .filter(|n| (1..=MAX_TOC_LEVEL).contains(n))
+        .map(RichToc::Entry)
+}
+
+/// Splits a trailing `<tab><digits>` (the page number of a table-of-contents entry, 1 to 7 digits) off the
+/// runs and returns the number.
+pub(crate) fn take_toc_page(runs: &mut Vec<RichRun>) -> Option<u32> {
+    let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+    let tab = text.rfind('\t')?;
+    let digits = &text[tab + 1..];
+    let page = digits
+        .parse::<u32>()
+        .ok()
+        .filter(|n| (1..=MAX_TOC_PAGE).contains(n) && digits.bytes().all(|b| b.is_ascii_digit()))?;
+    let mut drop = text[tab..].chars().count();
+    while drop > 0 {
+        let last = runs.last_mut()?;
+        let len = last.text.chars().count();
+        if len <= drop {
+            drop -= len;
+            runs.pop();
+        } else {
+            let keep: String = last.text.chars().take(len - drop).collect();
+            last.text = keep;
+            drop = 0;
+        }
+    }
+    Some(page)
 }
 
 /// Heading level from a style name such as `heading 2`, `Heading2`, `제목 3`, `개요 1`, `Title`.

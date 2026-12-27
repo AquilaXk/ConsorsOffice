@@ -45,10 +45,6 @@ fn the_page_look_goes_through_docx_and_odt_and_comes_back_in_the_open_json() {
         let opened = dispatch(&format!(
             "{{\"action\":\"decode\",\"fileName\":\"p.{target}\",\"sourceBase64\":\"{b64}\"}}"
         ));
-        if target == "odt" {
-            assert!(field(&opened, "blocks").is_some(), "odt decoded blocks");
-            continue;
-        }
         assert_eq!(
             field(&opened, "pageColor").and_then(StrictJsonValue::as_str),
             Some("E2EFDA"),
@@ -174,10 +170,6 @@ fn a_page_picture_goes_through_docx_and_odt_and_comes_back_in_the_open_json() {
         let opened = dispatch(&format!(
             "{{\"action\":\"decode\",\"fileName\":\"p.{target}\",\"sourceBase64\":\"{b64}\"}}"
         ));
-        if target == "odt" {
-            assert!(field(&opened, "blocks").is_some(), "odt decoded blocks");
-            continue;
-        }
         let image = field(&opened, "pageImage").unwrap_or_else(|| panic!("{target} pageImage"));
         assert_eq!(
             field(image, "format").and_then(StrictJsonValue::as_str),

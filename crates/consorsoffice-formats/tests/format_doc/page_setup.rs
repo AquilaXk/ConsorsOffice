@@ -601,14 +601,16 @@ fn text_direction_and_doc_grid_round_trip_in_hwpx() {
 
 #[test]
 fn section_flow_differences_make_section_setups_distinct() {
-    let mut frame = RichPageFrame::default();
-    frame.section_setups = vec![
-        RichSectionSetup::default(),
-        RichSectionSetup {
-            direction: Some(RichSectionDirection::RightToLeft),
-            ..RichSectionSetup::default()
-        },
-    ];
+    let mut frame = RichPageFrame {
+        section_setups: vec![
+            RichSectionSetup::default(),
+            RichSectionSetup {
+                direction: Some(RichSectionDirection::RightToLeft),
+                ..RichSectionSetup::default()
+            },
+        ],
+        ..RichPageFrame::default()
+    };
     assert!(frame.has_distinct_section_setups_for(2));
     assert_eq!(
         frame.effective_section_flow(1).1,

@@ -626,7 +626,7 @@ pub(crate) fn parse_doc_styles(
                 )))
             }
         };
-        let template_scope = match opt_str(obj, "scope")?.as_deref() {
+        let template_scope = match opt_str(obj, "scope")? {
             None | Some("document") => false,
             Some("template") => true,
             Some(_) => {

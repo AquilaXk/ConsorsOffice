@@ -493,7 +493,7 @@ fn parse_section_setups(
             })
             .transpose()?;
         let direction = crate::convert_structured::opt_str(obj, "direction")?
-            .map(|v| parse_direction(&v, "sectionSetups.direction"))
+            .map(|v| parse_direction(v, "sectionSetups.direction"))
             .transpose()?;
         let doc_grid = field(obj, "docGrid")
             .map(|v| {
@@ -502,7 +502,7 @@ fn parse_section_setups(
             })
             .transpose()?;
         let text_direction = crate::convert_structured::opt_str(obj, "textDirection")?
-            .map(|v| parse_text_direction(&v, "sectionSetups.textDirection"))
+            .map(|v| parse_text_direction(v, "sectionSetups.textDirection"))
             .transpose()?;
         let eff_p = paper.or(base_paper);
         let eff_m = margins.or(base_margins);
@@ -565,13 +565,13 @@ pub(crate) fn parse_page_setup(entries: &JsonObject) -> Result<ParsedSetup, Cons
                 )?;
             }
             if let Some(v) = crate::convert_structured::opt_str(setup, "direction")? {
-                direction = parse_direction(&v, "pageSetup.direction")?;
+                direction = parse_direction(v, "pageSetup.direction")?;
             }
             if let Some(v) = field(setup, "docGrid") {
                 doc_grid = parse_doc_grid(object(v, "pageSetup.docGrid")?, "pageSetup.docGrid")?;
             }
             if let Some(v) = crate::convert_structured::opt_str(setup, "textDirection")? {
-                text_direction = parse_text_direction(&v, "pageSetup.textDirection")?;
+                text_direction = parse_text_direction(v, "pageSetup.textDirection")?;
             }
             if let (Some(p), Some(m)) = (paper, margins) {
                 if !p.holds_bound(&m, binding) {

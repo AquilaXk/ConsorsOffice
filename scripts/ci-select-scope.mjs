@@ -349,6 +349,16 @@ export function classifyChangedPaths(changedPaths) {
     }
 
     if (
+      p === "scripts/rhwp-svg2pdf.mjs" ||
+      p === "config/svg2pdf-local-patches.json"
+    ) {
+      rustChanged = true;
+      domains.add("pdf");
+      extraTests.add("test-vendor-contract.mjs");
+      continue;
+    }
+
+    if (
       p.startsWith("apps/hwp-studio/") ||
       p.startsWith("vendor/hwp2x-core/") ||
       p === "scripts/build-hwp-studio.mjs" ||

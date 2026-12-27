@@ -35,6 +35,7 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 const SHA1_RE = /^[0-9a-f]{40}$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 const SAFE_NAME_RE = /^[A-Za-z0-9_.-]+$/;
+const EXPECTED_SOURCE_URL = "https://github.com/AquilaXk/hwp2x";
 const WASM_MAGIC_HEX = "0061736d";
 
 export function sha256File(file) {
@@ -47,8 +48,8 @@ function checkProvenanceFields(provenance) {
   if (provenance.package !== "hwp2x") errors.push(`${PROVENANCE_REL}: package must be 'hwp2x'`);
   if (!SEMVER_RE.test(String(provenance.version))) errors.push(`${PROVENANCE_REL}: version must be semver x.y.z`);
   if (provenance.license !== "Apache-2.0") errors.push(`${PROVENANCE_REL}: license must be 'Apache-2.0'`);
-  if (typeof provenance.source !== "string" || !provenance.source.startsWith("https://")) {
-    errors.push(`${PROVENANCE_REL}: source must be an https URL`);
+  if (provenance.source !== EXPECTED_SOURCE_URL) {
+    errors.push(`${PROVENANCE_REL}: source must be '${EXPECTED_SOURCE_URL}'`);
   }
   if (!SHA1_RE.test(String(provenance.commit))) errors.push(`${PROVENANCE_REL}: commit must be 40 lowercase hex`);
   if (!SHA256_RE.test(String(provenance.tarballSha256))) {
@@ -79,25 +80,44 @@ function checkArtifactEntries(artifacts) {
 
 function checkArtifactFiles(dir, artifacts) {
   const errors = [];
+  let dirStat;
+  try {
+    dirStat = fs.lstatSync(dir);
+  } catch {
+    return [`${VENDOR_DIR_REL} is missing`];
+  }
+  if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+    return [`${VENDOR_DIR_REL} must be a regular directory (symlinks are refused)`];
+  }
   for (const [name, entry] of Object.entries(artifacts)) {
     if (!SAFE_NAME_RE.test(name)) continue;
     const file = path.join(dir, name);
-    if (!fs.existsSync(file)) {
+    let stat;
+    try {
+      stat = fs.lstatSync(file);
+    } catch {
       errors.push(`${VENDOR_DIR_REL}/${name} is missing`);
       continue;
     }
-    const size = fs.statSync(file).size;
-    if (size !== entry.bytes) {
-      errors.push(`${VENDOR_DIR_REL}/${name} is ${size} bytes, PROVENANCE.json records ${entry.bytes}`);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      errors.push(`${VENDOR_DIR_REL}/${name} must be a regular file (symlinks are refused)`);
+      continue;
+    }
+    if (stat.size !== entry.bytes) {
+      errors.push(`${VENDOR_DIR_REL}/${name} is ${stat.size} bytes, PROVENANCE.json records ${entry.bytes}`);
       continue;
     }
     if (sha256File(file) !== entry.sha256) {
       errors.push(`${VENDOR_DIR_REL}/${name} SHA-256 differs from PROVENANCE.json`);
     }
   }
-  for (const name of fs.readdirSync(dir)) {
-    if (name !== "PROVENANCE.json" && !(name in artifacts)) {
-      errors.push(`${VENDOR_DIR_REL}/${name} is not listed in PROVENANCE.json`);
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      errors.push(`${VENDOR_DIR_REL}/${entry.name} must not be a symbolic link`);
+      continue;
+    }
+    if (entry.name !== "PROVENANCE.json" && !(entry.name in artifacts)) {
+      errors.push(`${VENDOR_DIR_REL}/${entry.name} is not listed in PROVENANCE.json`);
     }
   }
   return errors;
@@ -106,7 +126,15 @@ function checkArtifactFiles(dir, artifacts) {
 function checkPackageManifest(root, provenance) {
   const errors = [];
   const file = path.join(root, PACKAGE_JSON_REL);
-  if (!fs.existsSync(file)) return [`${PACKAGE_JSON_REL} is missing`];
+  let stat;
+  try {
+    stat = fs.lstatSync(file);
+  } catch {
+    return [`${PACKAGE_JSON_REL} is missing`];
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    return [`${PACKAGE_JSON_REL} must be a regular file (symlinks are refused)`];
+  }
   let pkg;
   try {
     pkg = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -152,7 +180,15 @@ function checkWasmAndJs(dir) {
 export function checkVendorHwp2xCore(root) {
   const dir = path.join(root, VENDOR_DIR_REL);
   const provenanceFile = path.join(root, PROVENANCE_REL);
-  if (!fs.existsSync(provenanceFile)) return [`${PROVENANCE_REL} is missing`];
+  let provStat;
+  try {
+    provStat = fs.lstatSync(provenanceFile);
+  } catch {
+    return [`${PROVENANCE_REL} is missing`];
+  }
+  if (provStat.isSymbolicLink() || !provStat.isFile()) {
+    return [`${PROVENANCE_REL} must be a regular file (symlinks are refused)`];
+  }
   let provenance;
   try {
     provenance = JSON.parse(fs.readFileSync(provenanceFile, "utf8"));

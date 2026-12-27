@@ -3,7 +3,12 @@ import {
   PasswordSaveError,
   isPasswordSaveMethod,
 } from './sdk/password-save-contract.js';
-import type { PasswordProtectedDocumentExport } from './sdk/index.js';
+
+interface PasswordProtectedDocumentExport {
+  bytes: Uint8Array;
+  format: 'hwp' | 'hwpx';
+  passwordProtected: boolean;
+}
 import { StudioCommandError } from '../core/command-error.ts';
 import {
   EMBED_PROTOCOL_VERSION,

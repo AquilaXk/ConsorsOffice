@@ -268,6 +268,9 @@ test("apps/hwp-studio/tsconfig.json enforces strict TS with Vite path aliases", 
 test("apps/hwp-studio/src has zero explicit any, zero as unknown as, and zero unchecked JSON.parse", () => {
   const files = listTsFiles(STUDIO_SRC, { excludeUpstream: true });
   assert.ok(files.length >= 66, `expected >= 66 TS files, found ${files.length}`);
+  const rels = new Set(files.map((file) => path.relative(STUDIO_DIR, file).split(path.sep).join("/")));
+  assert.ok(rels.has("src/core/wasm-bridge.ts"), "src/core/wasm-bridge.ts must be covered by the strict boundary guard");
+  assert.ok(rels.has("src/core/hwp2x-canvas.ts"), "src/core/hwp2x-canvas.ts must be covered by the strict boundary guard");
 
   const explicitAnyHits = [];
   const doubleCastHits = [];
@@ -291,6 +294,34 @@ test("apps/hwp-studio/src has zero explicit any, zero as unknown as, and zero un
   assert.deepEqual(doubleCastHits, [], `as unknown as remaining: ${doubleCastHits.join(", ")}`);
   assert.deepEqual(jsonParseAsHits, [], `JSON.parse(...) as remaining: ${jsonParseAsHits.join(", ")}`);
   assert.deepEqual(rawJsonParseHits, [], `raw JSON.parse outside wasm-boundary.ts: ${rawJsonParseHits.join(", ")}`);
+});
+
+test("apps/hwp-studio/src/upstream enforces real security boundaries (no eval, Function, external rhwp URL, or legacy rhwp imports)", () => {
+  const upstreamDir = path.join(STUDIO_SRC, "upstream");
+  const allUpstream = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".ts") || entry.name.endsWith(".js")) allUpstream.push(full);
+    }
+  };
+  walk(upstreamDir);
+  assert.ok(allUpstream.length > 50, `expected > 50 upstream UI shell files, found ${allUpstream.length}`);
+
+  const violations = [];
+  for (const file of allUpstream) {
+    const rel = path.relative(STUDIO_DIR, file).split(path.sep).join("/");
+    const raw = fs.readFileSync(file, "utf8");
+    const code = stripCommentsAndStrings(raw);
+    if (/\beval\s*\(/.test(code)) violations.push(`${rel}: eval()`);
+    if (/\bnew\s+Function\s*\(/.test(code)) violations.push(`${rel}: new Function()`);
+    if (/\bdocument\.write\s*\(/.test(code)) violations.push(`${rel}: document.write()`);
+    if (/\b__TAURI\b/.test(code)) violations.push(`${rel}: __TAURI reference`);
+    if (/https?:\/\/edwardkim\.github\.io\/rhwp/i.test(raw)) violations.push(`${rel}: external rhwp URL`);
+    if (/third_party\/rhwp|vendor\/rhwp-core/.test(raw)) violations.push(`${rel}: legacy rhwp path`);
+  }
+  assert.deepEqual(violations, [], `upstream boundary violations: ${violations.join(", ")}`);
 });
 
 // ─── 2. wasm-boundary.ts SSOT Unit Tests ──────────────────────────────────────

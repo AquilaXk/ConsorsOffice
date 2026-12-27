@@ -124,7 +124,7 @@ fn main() {
     let bundle = manifest.join("ui/hwp-studio");
     if !bundle.join("index.html").is_file() || !bundle.join("asset-manifest.json").is_file() {
         panic!(
-            "feature `embed-hwp-studio` needs the generated editor bundle at {}: run `node scripts/checkout-rhwp.mjs` and `node scripts/build-hwp-studio.mjs` first",
+            "feature `embed-hwp-studio` needs the generated editor bundle at {}: run `node scripts/build-hwp-studio.mjs` first",
             bundle.display()
         );
     }

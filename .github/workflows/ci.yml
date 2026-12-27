@@ -157,7 +157,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js for license and rhwp checkout scripts
+      - name: Setup Node.js for license and verification scripts
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
@@ -199,7 +199,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js for the editor bundle and rhwp checkout
+      - name: Setup Node.js for the hwp-studio editor bundle
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"

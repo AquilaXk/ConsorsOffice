@@ -7,7 +7,7 @@ import * as wasmExports from '@wasm/hwp2x.js';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { substituteCssFontFamily } from '@/core/font-substitution';
-import { parseWasmJson } from './wasm-boundary.ts';
+import { isRecord, parseWasmJson } from './wasm-boundary.ts';
 import type { FileSystemFileHandleLike } from '@/command/file-system-access';
 import type {
   BookmarkInfo,
@@ -150,7 +150,7 @@ const DEFAULT_MARGIN_SIDE_PX = 30 * MM_TO_PX;
 const DEFAULT_MARGIN_TOP_PX = 20 * MM_TO_PX;
 const DEFAULT_MARGIN_BOTTOM_PX = 15 * MM_TO_PX;
 const DEFAULT_MARGIN_HF_PX = 15 * MM_TO_PX;
-const SNAPSHOT_CAPACITY = 50;
+const SNAPSHOT_CAPACITY = 100;
 
 const PAGE_NUM_POS_TO_STR: Record<number, string> = {
   0: 'none',
@@ -261,6 +261,9 @@ interface PageNumberRecord {
 
 interface StoredSnapshot {
   bytes: Uint8Array;
+  sourceFormat: 'hwp' | 'hwpx' | 'hml';
+  undoDepth: number;
+  timelineId: number;
   pageNumbers: Array<[number, PageNumberRecord]>;
   sectionDefs: Array<[number, SectionDef]>;
   fileName: string;
@@ -377,13 +380,43 @@ function normalizeFormatName(raw: string): 'hwp' | 'hwpx' | 'hml' {
   return 'hwp';
 }
 
-function parseJsonSafe<T>(raw: string | undefined | null, fallback: T): T {
-  if (typeof raw !== 'string' || raw.length === 0) return fallback;
-  try {
-    return parseWasmJson<T>(raw, (_v): _v is T => true, 'hwp2x');
-  } catch {
-    return fallback;
-  }
+function isArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function isHwp2xLayerTree(value: unknown): value is Hwp2xLayerTree {
+  return isRecord(value) && typeof value.widthPx === 'number' && typeof value.heightPx === 'number' && Array.isArray(value.layers);
+}
+
+function isNullableRecord(value: unknown): value is Record<string, unknown> | null {
+  return value === null || isRecord(value);
+}
+
+function parseWasmRecord(raw: string | undefined | null, label: string): Record<string, unknown> {
+  if (typeof raw !== 'string' || raw.length === 0) return {};
+  return parseWasmJson(raw, isRecord, label);
+}
+
+function parseWasmNullableRecord(raw: string | undefined | null, label: string): Record<string, unknown> | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  return parseWasmJson(raw, isNullableRecord, label);
+}
+
+function parseWasmArray(raw: string | undefined | null, label: string): unknown[] {
+  if (typeof raw !== 'string' || raw.length === 0) return [];
+  return parseWasmJson(raw, isArray, label);
+}
+
+function numOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function strOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function boolOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
 }
 
 export class WasmBridge {
@@ -392,12 +425,17 @@ export class WasmBridge {
   private doc: TypedWasmDoc | null = null;
   private initialized = false;
   private _fileName = 'document.hwp';
+  private _sourceFormat: 'hwp' | 'hwpx' | 'hml' = 'hwp';
   private _currentFileHandle: FileSystemFileHandleLike | null = null;
   private _requiresPasswordForSave = false;
   private _loadedHwp3 = false;
   private _documentDigest: string | null = null;
   private _documentGeneration = 0;
   private _revision = 0;
+  private _undoDepth = 0;
+  private _timelineId = 1;
+  private _txDepth = 0;
+  private _txMutated = false;
   private _canvasFontGeneration = 0;
   private _showControlCodes = false;
   private _showParagraphMarks = false;
@@ -491,6 +529,18 @@ export class WasmBridge {
     this._cachedInfoRevision = -1;
   }
 
+  private recordNativeMutation(): void {
+    if (this._txDepth > 0) {
+      this._txMutated = true;
+    } else {
+      if (this.rawDoc?.canRedo()) {
+        this._timelineId += 1;
+      }
+      this._undoDepth += 1;
+    }
+    this.invalidateCaches();
+  }
+
   private clearSnapshots(): void {
     this.snapshots.clear();
   }
@@ -518,8 +568,8 @@ export class WasmBridge {
       },
       splitSection(section: number, paragraph: number, _charOffset: number) {
         const res = raw.splitSection(section, paragraph);
-        bridge.invalidateCaches();
-        const parsed = parseJsonSafe<Record<string, unknown>>(res, { ok: false });
+        bridge.recordNativeMutation();
+        const parsed = parseWasmRecord(res, 'splitSection');
         return JSON.stringify({
           ok: parsed.ok === true,
           section: typeof parsed.newSectionIndex === 'number' ? parsed.newSectionIndex : section + 1,
@@ -529,7 +579,7 @@ export class WasmBridge {
       },
       insertColumnDefBreak(section: number, paragraph: number, charOffset: number) {
         const res = raw.insertColumnDefBreak(section, paragraph, charOffset);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       getParagraphLength(section: number, paragraph: number) {
@@ -537,13 +587,11 @@ export class WasmBridge {
       },
       splitParagraph(section: number, paragraph: number, charOffset: number) {
         raw.executeCommandJson(JSON.stringify({ SplitParagraph: { section, paragraph, char_offset: charOffset } }));
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return JSON.stringify({ ok: true, paraIdx: paragraph + 1, charOffset: 0 });
       },
       mergeParagraph(section: number, paragraph: number) {
-        raw.executeCommandJson(JSON.stringify({ MergeParagraph: { section, paragraph } }));
-        bridge.invalidateCaches();
-        return JSON.stringify({ ok: true, paraIdx: Math.max(0, paragraph - 1), charOffset: 0 });
+        return bridge.mergeParagraph(section, paragraph);
       },
       getParaPropertiesAt(section: number, paragraph: number) {
         return JSON.stringify(bridge.getParaPropertiesAt(section, paragraph));
@@ -553,13 +601,13 @@ export class WasmBridge {
         return JSON.stringify({ ok: true });
       },
       insertCharOverlap(section: number, paragraph: number, charOffset: number, json: string) {
-        const spec = parseJsonSafe<{ chars?: string; borderShape?: number; innerSizeStep?: number; innerSize?: number; overlapInsideShape?: boolean; text?: string; shape?: number; sizeStep?: number; overlapInside?: boolean; overlap?: boolean }>(json, {});
-        const chars = spec.chars ?? spec.text ?? '';
-        const borderShape = spec.borderShape ?? spec.shape ?? 0;
-        const innerSizeStep = spec.innerSizeStep ?? spec.innerSize ?? spec.sizeStep ?? 0;
+        const spec = parseWasmRecord(json, 'insertCharOverlap');
+        const chars = strOr(spec.chars ?? spec.text, '');
+        const borderShape = numOr(spec.borderShape ?? spec.shape, 0);
+        const innerSizeStep = numOr(spec.innerSizeStep ?? spec.innerSize ?? spec.sizeStep, 0);
         const overlapInside = Boolean(spec.overlapInsideShape ?? spec.overlapInside ?? spec.overlap ?? false);
         const res = raw.insertCharOverlap(section, paragraph, charOffset, chars, borderShape, innerSizeStep, overlapInside);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       insertCharOverlapByPath(section: number, parentParagraph: number, _pathJson: string, charOffset: number, json: string) {
@@ -567,26 +615,26 @@ export class WasmBridge {
       },
       insertDateField(section: number, paragraph: number, charOffset: number, command: string, text: string) {
         const res = raw.insertDateField(section, paragraph, charOffset, command, text);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       insertDateFieldInCell(section: number, parentParagraph: number, _control: number, _cell: number, _cellParagraph: number, charOffset: number, _isTextbox: boolean, command: string, text: string) {
         const res = raw.insertDateField(section, parentParagraph, charOffset, command, text);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       insertFileNameField(section: number, paragraph: number, charOffset: number, editable: boolean, text: string) {
         const res = raw.insertFileNameField(section, paragraph, charOffset, editable, text);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       insertFileNameFieldInCell(section: number, parentParagraph: number, _control: number, _cell: number, _cellParagraph: number, charOffset: number, _isTextbox: boolean, editable: boolean, text: string) {
         const res = raw.insertFileNameField(section, parentParagraph, charOffset, editable, text);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       getFieldList() {
-        const parsed = parseJsonSafe<unknown[]>(raw.fieldListJson(), []);
+        const parsed = parseWasmArray(raw.fieldListJson(), 'fieldListJson');
         const normalized = parsed.map((entry) => {
           if (typeof entry === 'string') {
             return { fieldType: entry === '%dte' ? 'date' : entry === '%pat' ? 'path' : entry, command: entry === '%pat' ? '$F' : '', value: '' };
@@ -597,33 +645,39 @@ export class WasmBridge {
       },
       setCodeFieldTexts(pairsJson: string) {
         const res = raw.setCodeFieldTexts(pairsJson);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       createNumbering(json: string) {
-        const spec = parseJsonSafe<{ levelFormats?: string[]; startNumber?: number }>(json, {});
-        const formats = Array.isArray(spec.levelFormats) ? spec.levelFormats : ['^1.', '^2.', '^3.', '^4.', '^5.', '^6.', '^7.'];
-        const start = typeof spec.startNumber === 'number' ? spec.startNumber : 1;
+        const spec = parseWasmRecord(json, 'createNumbering');
+        const formats = Array.isArray(spec.levelFormats)
+          ? spec.levelFormats.filter((v): v is string => typeof v === 'string')
+          : ['^1.', '^2.', '^3.', '^4.', '^5.', '^6.', '^7.'];
+        const start = numOr(spec.startNumber, 1);
         raw.setOutlineNumberingStyle(1, start, JSON.stringify(formats));
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return 1;
       },
       setSectionDef(section: number, json: string) {
-        const patch = parseJsonSafe<Partial<SectionDef>>(json, {});
-        bridge.setSectionDef(section, { ...bridge.getSectionDef(section), ...patch });
+        const patch = parseWasmRecord(json, 'setSectionDef');
+        bridge.setSectionDef(section, { ...bridge.getSectionDef(section), ...(patch as Partial<SectionDef>) });
         return JSON.stringify({ ok: true });
       },
       getSectionCount() {
         return raw.sectionCount();
       },
       convertParagraphChars(requestsJson: string) {
-        const requests = parseJsonSafe<Array<{ section: number; para: number; text: string }>>(requestsJson, []);
+        const rawReqs = parseWasmArray(requestsJson, 'convertParagraphChars');
         let changed = 0;
-        for (const req of requests) {
-          raw.convertParagraphChars(req.section, req.para, req.text);
-          changed += 1;
-        }
-        bridge.invalidateCaches();
+        bridge.runInBatch(() => {
+          for (const item of rawReqs) {
+            if (!isRecord(item) || typeof item.section !== 'number' || typeof item.para !== 'number' || typeof item.text !== 'string') {
+              throw new Error('convertParagraphChars 요청 형식이 올바르지 않습니다.');
+            }
+            raw.convertParagraphChars(item.section, item.para, item.text);
+            changed += 1;
+          }
+        });
         return JSON.stringify({ ok: true, changed });
       },
       convertToEditable() {
@@ -633,7 +687,7 @@ export class WasmBridge {
       },
       permuteParagraphs(section: number, start: number, order: Uint32Array) {
         const res = raw.permuteParagraphs(section, start, order);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       permuteCellParagraphs(section: number, parentPara: number, control: number, cells: Uint32Array, order: Uint32Array) {
@@ -643,7 +697,7 @@ export class WasmBridge {
           JSON.stringify({ control, cells: Array.from(cells) }),
           order,
         );
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       getPageNumberPosition(section: number) {
@@ -667,7 +721,7 @@ export class WasmBridge {
       },
       setColumnDefAt(sectionIdx: number, paraIdx: number, columnCount: number, columnType: number, sameWidth: number, spacingHu: number) {
         const res = raw.setColumnDefAt(sectionIdx, paraIdx, columnCount, columnType, Boolean(sameWidth), spacingHu);
-        bridge.invalidateCaches();
+        bridge.recordNativeMutation();
         return res;
       },
       getOutlineNavigation() {
@@ -687,11 +741,16 @@ export class WasmBridge {
     this.rawDoc = nextRaw;
     this.doc = this.buildDocAdapter(nextRaw);
     this._fileName = fileName;
+    this._sourceFormat = normalizeFormatName(nextRaw.sourceFormat());
     this._currentFileHandle = null;
     this._requiresPasswordForSave = requiresPasswordForSave;
     this._loadedHwp3 = isHwp3;
     this._documentDigest = digestBytes ? `blake3:${bytesToHex(blake3(digestBytes))}` : null;
     this._documentGeneration += 1;
+    this._undoDepth = 0;
+    this._timelineId += 1;
+    this._txDepth = 0;
+    this._txMutated = false;
     this.pageNumberBySection.clear();
     this.sectionDefs.clear();
     this.clearSnapshots();
@@ -752,6 +811,11 @@ export class WasmBridge {
     } catch (error) {
       throw normalizeLoadError(error, true);
     }
+    try {
+      next.convertToEditable();
+    } catch {
+      /* optional on already-editable docs */
+    }
     this.installDocument(next, fileName, true, data, isHwp3Document(data));
   }
 
@@ -785,11 +849,24 @@ export class WasmBridge {
 
   classifyHyperlinkDestination(uri: string): LinkDestination | null {
     const trimmed = String(uri || '').trim();
-    if (!trimmed) return null;
-    if (trimmed.startsWith('#')) return { kind: 'anchor', uri: trimmed };
+    if (!trimmed || /[\x00-\x1f\x7f]/.test(trimmed)) return null;
+    if (trimmed.startsWith('#')) return { kind: 'documentAnchor', uri: trimmed };
     if (/^mailto:/i.test(trimmed)) return { kind: 'mail', uri: trimmed };
-    if (/^https?:\/\//i.test(trimmed)) return { kind: 'web', uri: trimmed };
-    return { kind: 'file', uri: trimmed };
+    if (/^https?:\/\//i.test(trimmed)) {
+      try {
+        const parsed = new URL(trimmed);
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname || parsed.username || parsed.password) {
+          return null;
+        }
+        return { kind: 'web', uri: parsed.href };
+      } catch {
+        return null;
+      }
+    }
+    // Fail-Closed: reject javascript:, data:, vbscript:, blob:, file:, and all other explicit schemes.
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return null;
+    if (trimmed.startsWith('//') || /(?:^|[/\\])\.\.(?:$|[/\\])/.test(trimmed)) return null;
+    return { kind: 'relativeFile', uri: trimmed };
   }
 
   get fileName(): string {
@@ -842,17 +919,31 @@ export class WasmBridge {
   }
 
   getSourceFormat(): 'hwp' | 'hwpx' | 'hml' {
-    return this.rawDoc ? normalizeFormatName(this.rawDoc.sourceFormat()) : 'hwp';
+    return this.rawDoc ? this._sourceFormat : 'hwp';
   }
 
   private readInfoJson(): Hwp2xInfoJson {
     if (this._cachedInfo && this._cachedInfoRevision === this._revision) return this._cachedInfo;
     const raw = this.rawDoc;
     if (!raw) return {};
-    const parsed = parseJsonSafe<Hwp2xInfoJson>(raw.infoJson(), {});
-    this._cachedInfo = parsed;
+    const parsed = parseWasmRecord(raw.infoJson(), 'infoJson');
+    const info: Hwp2xInfoJson = {
+      format: typeof parsed.format === 'string' ? parsed.format : undefined,
+      version: typeof parsed.version === 'string' ? parsed.version : undefined,
+      title: typeof parsed.title === 'string' ? parsed.title : undefined,
+      author: typeof parsed.author === 'string' ? parsed.author : undefined,
+      section_count: typeof parsed.section_count === 'number' ? parsed.section_count : undefined,
+      paragraph_count: typeof parsed.paragraph_count === 'number' ? parsed.paragraph_count : undefined,
+      table_count: typeof parsed.table_count === 'number' ? parsed.table_count : undefined,
+      equation_count: typeof parsed.equation_count === 'number' ? parsed.equation_count : undefined,
+      field_count: typeof parsed.field_count === 'number' ? parsed.field_count : undefined,
+      font_names: Array.isArray(parsed.font_names) ? parsed.font_names.filter((f): f is string => typeof f === 'string') : undefined,
+      page_width_mm: typeof parsed.page_width_mm === 'number' ? parsed.page_width_mm : undefined,
+      page_height_mm: typeof parsed.page_height_mm === 'number' ? parsed.page_height_mm : undefined,
+    };
+    this._cachedInfo = info;
     this._cachedInfoRevision = this._revision;
-    return parsed;
+    return info;
   }
 
   getDocumentInfo(): DocumentInfo {
@@ -879,7 +970,7 @@ export class WasmBridge {
   }
 
   getHmlSaveState(): HmlSaveState {
-    return { sourceFormat: this.sourceFormat, hmlSavable: false, blockers: [] };
+    return { sourceFormat: this.getSourceFormat(), hmlSavable: false, blockers: [] };
   }
 
   getSectionCount(): number {
@@ -921,11 +1012,10 @@ export class WasmBridge {
 
   getControlTextPositions(sectionIndex: number, paraIndex: number): number[] {
     if (!this.rawDoc) return [];
-    const parsed = parseJsonSafe<{ paragraphs?: Array<{ has_table?: boolean }> }>(
-      this.rawDoc.readParagraphRange(sectionIndex, paraIndex, 1),
-      {},
-    );
-    return parsed.paragraphs?.[0]?.has_table ? [0] : [];
+    const parsed = parseWasmRecord(this.rawDoc.readParagraphRange(sectionIndex, paraIndex, 1), 'readParagraphRange');
+    const paras = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
+    const first = paras[0];
+    return isRecord(first) && first.has_table === true ? [0] : [];
   }
 
   private getHwp2xLayerTree(pageIndex: number): Hwp2xLayerTree {
@@ -933,14 +1023,8 @@ export class WasmBridge {
     const cached = this.pageTreeCache.get(key);
     if (cached) return cached;
     const raw = this.requireRaw();
-    const tree = parseJsonSafe<Hwp2xLayerTree>(raw.getPageLayerTree(pageIndex), {
-      schemaVersion: 1,
-      revision: this._revision,
-      pageIndex,
-      widthPx: DEFAULT_PAGE_WIDTH_PX,
-      heightPx: DEFAULT_PAGE_HEIGHT_PX,
-      layers: [],
-    });
+    const rawTree = raw.getPageLayerTree(pageIndex);
+    const tree = parseWasmJson(rawTree, isHwp2xLayerTree, 'getPageLayerTree');
     if (this.pageTreeCache.size > 64) this.pageTreeCache.clear();
     this.pageTreeCache.set(key, tree);
     return tree;
@@ -1087,7 +1171,7 @@ export class WasmBridge {
   getPageOfPosition(sectionIndex: number, paraIndex: number): { ok: boolean; page?: number } {
     if (!this.rawDoc) return { ok: false };
     const rect = this.getCursorRect(sectionIndex, paraIndex, 0);
-    return { ok: true, page: rect.pageIndex };
+    return { ok: true, page: rect?.pageIndex ?? 0 };
   }
 
   getPositionOfPage(pageIndex: number): { ok: boolean; section?: number; paragraph?: number; charOffset?: number } {
@@ -1110,19 +1194,35 @@ export class WasmBridge {
   runInBatch<T>(fn: () => T): T {
     const raw = this.rawDoc;
     if (!raw) return fn();
-    raw.beginTransaction('batch');
+    const outer = this._txDepth === 0;
+    if (outer) {
+      raw.beginTransaction('batch');
+      this._txMutated = false;
+    }
+    this._txDepth += 1;
     try {
       const result = fn();
-      raw.commitTransaction();
-      this.invalidateCaches();
+      this._txDepth -= 1;
+      if (outer) {
+        raw.commitTransaction();
+        if (this._txMutated) {
+          this._txMutated = false;
+          this._undoDepth += 1;
+        }
+        this.invalidateCaches();
+      }
       return result;
     } catch (error) {
-      try {
-        raw.rollbackTransaction();
-      } catch {
-        /* ignore rollback failure */
+      this._txDepth = Math.max(0, this._txDepth - 1);
+      if (outer) {
+        this._txMutated = false;
+        try {
+          raw.rollbackTransaction();
+        } catch {
+          /* ignore rollback failure */
+        }
+        this.invalidateCaches();
       }
-      this.invalidateCaches();
       throw error;
     }
   }
@@ -1242,23 +1342,23 @@ export class WasmBridge {
     const raw = this.rawDoc;
     if (!raw) return null;
     const rawJson = raw.getCaretRect(sectionIndex, paraIndex, charOffset);
-    const parsed = parseJsonSafe<{ pageIdx?: number; x?: number; y?: number; height?: number } | null>(rawJson, null);
+    const parsed = parseWasmNullableRecord(rawJson, 'getCaretRect');
     if (parsed && typeof parsed.x === 'number' && typeof parsed.y === 'number') {
       return {
-        pageIndex: parsed.pageIdx ?? 0,
+        pageIndex: numOr(parsed.pageIdx, 0),
         x: parsed.x,
         y: parsed.y,
-        height: parsed.height && parsed.height > 0 ? parsed.height : 18,
+        height: typeof parsed.height === 'number' && parsed.height > 0 ? parsed.height : 18,
       };
     }
     const geom = raw.caretGeometry(sectionIndex, paraIndex, charOffset);
-    const parsedGeom = parseJsonSafe<{ pageIdx?: number; x?: number; y?: number; height?: number } | null>(geom, null);
+    const parsedGeom = parseWasmNullableRecord(geom, 'caretGeometry');
     if (parsedGeom && typeof parsedGeom.x === 'number' && typeof parsedGeom.y === 'number') {
       return {
-        pageIndex: parsedGeom.pageIdx ?? 0,
+        pageIndex: numOr(parsedGeom.pageIdx, 0),
         x: parsedGeom.x,
         y: parsedGeom.y,
-        height: parsedGeom.height && parsedGeom.height > 0 ? parsedGeom.height : 18,
+        height: typeof parsedGeom.height === 'number' && parsedGeom.height > 0 ? parsedGeom.height : 18,
       };
     }
     // Fallback to debugBox for empty paragraphs so caret is visible on blank documents.
@@ -1315,12 +1415,12 @@ export class WasmBridge {
     const raw = this.rawDoc;
     if (!raw) return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
     const hitJson = raw.hitTestPoint(pageIndex, x, y);
-    const parsed = parseJsonSafe<{ section?: number; paragraph?: number; charOffset?: number } | null>(hitJson, null);
+    const parsed = parseWasmNullableRecord(hitJson, 'hitTestPoint');
     if (parsed) {
       return {
-        sectionIndex: parsed.section ?? 0,
-        paragraphIndex: parsed.paragraph ?? 0,
-        charOffset: parsed.charOffset ?? 0,
+        sectionIndex: numOr(parsed.section, 0),
+        paragraphIndex: numOr(parsed.paragraph, 0),
+        charOffset: numOr(parsed.charOffset, 0),
       };
     }
     return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
@@ -1345,17 +1445,23 @@ export class WasmBridge {
   ): SelectionRect[] {
     const raw = this.rawDoc;
     if (!raw) return [];
-    const parsed = parseJsonSafe<Array<{ pageIdx?: number; x: number; y: number; width: number; height: number }>>(
+    const parsed = parseWasmArray(
       raw.selectionRects(sectionIndex, startPara, startOffset, sectionIndex, endPara, endOffset),
-      [],
+      'selectionRects',
     );
-    return parsed.map((r) => ({
-      pageIndex: r.pageIdx ?? 0,
-      x: r.x,
-      y: r.y,
-      width: r.width,
-      height: r.height,
-    }));
+    const out: SelectionRect[] = [];
+    for (const r of parsed) {
+      if (isRecord(r) && typeof r.x === 'number' && typeof r.y === 'number' && typeof r.width === 'number' && typeof r.height === 'number') {
+        out.push({
+          pageIndex: numOr(r.pageIdx, 0),
+          x: r.x,
+          y: r.y,
+          width: r.width,
+          height: r.height,
+        });
+      }
+    }
+    return out;
   }
 
   getSelectionRectsInCell(): SelectionRect[] { return []; }
@@ -1376,7 +1482,12 @@ export class WasmBridge {
     const nextPara = Math.max(0, Math.min(count - 1, paraIndex + (direction >= 0 ? 1 : -1)));
     const nextLen = this.getParagraphLength(sectionIndex, nextPara);
     const nextOffset = Math.min(charOffset, nextLen);
-    const caret = this.getCursorRect(sectionIndex, nextPara, nextOffset);
+    const caret = this.getCursorRect(sectionIndex, nextPara, nextOffset) ?? {
+      pageIndex: 0,
+      x: DEFAULT_MARGIN_SIDE_PX,
+      y: DEFAULT_MARGIN_TOP_PX + DEFAULT_MARGIN_HF_PX,
+      height: 18,
+    };
     return {
       sectionIndex,
       paragraphIndex: nextPara,
@@ -1398,7 +1509,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, text } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true, charOffset: charOffset + [...text].length });
   }
 
@@ -1410,7 +1521,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, char_len: count } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true, charOffset });
   }
 
@@ -1426,7 +1537,7 @@ export class WasmBridge {
         ReplaceText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, char_len: length, replacement: newText },
       }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return { ok: true, charOffset: charOffset + [...newText].length, newLength: this.getParagraphLength(sectionIndex, paraIndex) };
   }
 
@@ -1450,40 +1561,52 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ SplitParagraph: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true, paraIdx: paraIndex + 1, charOffset: 0 });
   }
 
   mergeParagraph(sectionIndex: number, paraIndex: number): string {
-    const prevLen = paraIndex > 0 ? this.getParagraphLength(sectionIndex, paraIndex - 1) : 0;
+    if (paraIndex <= 0) {
+      return JSON.stringify({ ok: false, error: '첫 번째 문단은 이전 문단과 합칠 수 없습니다.' });
+    }
+    const prevLen = this.getParagraphLength(sectionIndex, paraIndex - 1);
     this.requireRaw().executeCommandJson(
-      JSON.stringify({ MergeParagraph: { section: sectionIndex, paragraph: paraIndex } }),
+      JSON.stringify({ MergeParagraph: { section: sectionIndex, paragraph: paraIndex - 1 } }),
     );
-    this.invalidateCaches();
-    return JSON.stringify({ ok: true, paraIdx: Math.max(0, paraIndex - 1), charOffset: prevLen });
+    this.recordNativeMutation();
+    return JSON.stringify({ ok: true, paraIdx: paraIndex - 1, charOffset: prevLen });
   }
 
   deleteRange(sectionIndex: number, startPara: number, startOffset: number, endPara: number, endOffset: number): string {
-    const raw = this.requireRaw();
-    if (startPara === endPara) {
-      const len = Math.max(0, endOffset - startOffset);
-      if (len > 0) {
-        raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: len } }));
-      }
-    } else {
-      const firstLen = raw.paragraphLength(sectionIndex, startPara);
-      if (firstLen > startOffset) {
-        raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: firstLen - startOffset } }));
-      }
-      if (endOffset > 0) {
-        raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: endPara, char_offset: 0, char_len: endOffset } }));
-      }
-      for (let p = endPara - 1; p > startPara; p -= 1) {
-        raw.executeCommandJson(JSON.stringify({ DeleteParagraph: { section: sectionIndex, index: p } }));
-      }
-      raw.executeCommandJson(JSON.stringify({ MergeParagraph: { section: sectionIndex, paragraph: startPara + 1 } }));
+    if (startPara > endPara || (startPara === endPara && startOffset > endOffset)) {
+      return JSON.stringify({ ok: false, error: '삭제 범위가 올바르지 않습니다.' });
     }
-    this.invalidateCaches();
+    const raw = this.requireRaw();
+    this.runInBatch(() => {
+      if (startPara === endPara) {
+        const len = Math.max(0, endOffset - startOffset);
+        if (len > 0) {
+          raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: len } }));
+          this.recordNativeMutation();
+        }
+      } else {
+        const firstLen = raw.paragraphLength(sectionIndex, startPara);
+        if (firstLen > startOffset) {
+          raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: firstLen - startOffset } }));
+          this.recordNativeMutation();
+        }
+        if (endOffset > 0) {
+          raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: endPara, char_offset: 0, char_len: endOffset } }));
+          this.recordNativeMutation();
+        }
+        for (let p = endPara - 1; p > startPara; p -= 1) {
+          raw.executeCommandJson(JSON.stringify({ DeleteParagraph: { section: sectionIndex, index: p } }));
+          this.recordNativeMutation();
+        }
+        raw.executeCommandJson(JSON.stringify({ MergeParagraph: { section: sectionIndex, paragraph: startPara } }));
+        this.recordNativeMutation();
+      }
+    });
     return JSON.stringify({ ok: true, paraIdx: startPara, charOffset: startOffset });
   }
 
@@ -1491,7 +1614,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertControlCode: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, kind: 'PageBreak' } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1499,7 +1622,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertControlCode: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, kind: 'ColumnBreak' } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1524,7 +1647,7 @@ export class WasmBridge {
     endOffset: number,
     propsJson: string,
   ): string {
-    const props = parseJsonSafe<Record<string, unknown>>(propsJson, {});
+    const props = parseWasmRecord(propsJson, 'applyCharFormat');
     const spec: Record<string, unknown> = {
       section: sectionIndex,
       paragraph: paraIndex,
@@ -1539,7 +1662,7 @@ export class WasmBridge {
     if (typeof props.fontSize === 'number') spec.fontSizePt = props.fontSize / 100;
     if (typeof props.textColor === 'string') spec.colorHex = props.textColor;
     const res = this.requireRaw().applyCharFormatJson(JSON.stringify(spec));
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return res;
   }
 
@@ -1550,24 +1673,24 @@ export class WasmBridge {
   getParaPropertiesAt(sectionIndex: number, paraIndex: number): ParaProperties {
     const raw = this.rawDoc;
     if (!raw) return defaultParaProperties();
-    const parsed = parseJsonSafe<Record<string, unknown>>(raw.getParaPropertiesJson(sectionIndex, paraIndex), {});
-    const headingKind = String(parsed.headingKind ?? 'none').toLowerCase();
+    const parsed = parseWasmRecord(raw.getParaPropertiesJson(sectionIndex, paraIndex), 'getParaPropertiesJson');
+    const headingKind = strOr(parsed.headingKind, 'none').toLowerCase();
     const headType = headingKind === 'outline' ? 'Outline' : headingKind === 'number' ? 'Number' : headingKind === 'bullet' ? 'Bullet' : 'None';
     return {
       ...defaultParaProperties(),
-      alignment: String(parsed.alignment ?? 'justify').toLowerCase(),
-      lineSpacing: typeof parsed.lineSpacing === 'number' ? parsed.lineSpacing : 160,
-      lineSpacingType: String(parsed.lineSpacingKind ?? 'percent') === 'fixed' ? 'Fixed' : 'Percent',
-      indent: typeof parsed.indentHu === 'number' ? parsed.indentHu : 0,
-      marginLeft: typeof parsed.marginLeftHu === 'number' ? parsed.marginLeftHu : 0,
-      marginRight: typeof parsed.marginRightHu === 'number' ? parsed.marginRightHu : 0,
-      spacingBefore: typeof parsed.spaceBeforeHu === 'number' ? parsed.spaceBeforeHu : 0,
-      spacingAfter: typeof parsed.spaceAfterHu === 'number' ? parsed.spaceAfterHu : 0,
+      alignment: strOr(parsed.alignment, 'justify').toLowerCase(),
+      lineSpacing: numOr(parsed.lineSpacing, 160),
+      lineSpacingType: strOr(parsed.lineSpacingKind, 'percent') === 'fixed' ? 'Fixed' : 'Percent',
+      indent: numOr(parsed.indentHu, 0),
+      marginLeft: numOr(parsed.marginLeftHu, 0),
+      marginRight: numOr(parsed.marginRightHu, 0),
+      spacingBefore: numOr(parsed.spaceBeforeHu, 0),
+      spacingAfter: numOr(parsed.spaceAfterHu, 0),
       headType,
-      paraLevel: typeof parsed.outlineLevel === 'number' ? parsed.outlineLevel : 0,
-      keepWithNext: Boolean(parsed.keepWithNext),
-      keepLines: Boolean(parsed.keepLinesTogether),
-      pageBreakBefore: Boolean(parsed.pageBreakBefore),
+      paraLevel: numOr(parsed.outlineLevel, 0),
+      keepWithNext: boolOr(parsed.keepWithNext, false),
+      keepLines: boolOr(parsed.keepLinesTogether, false),
+      pageBreakBefore: boolOr(parsed.pageBreakBefore, false),
     };
   }
 
@@ -1576,37 +1699,36 @@ export class WasmBridge {
 
   applyParaFormat(sectionIndex: number, paraIndex: number, propsJson: string): string {
     const raw = this.requireRaw();
-    const props = parseJsonSafe<Record<string, unknown>>(propsJson, {});
+    const props = parseWasmRecord(propsJson, 'applyParaFormat');
     const spec: Record<string, unknown> = { section: sectionIndex, paragraph: paraIndex };
-    if (typeof props.alignment === 'string') {
-      const mapped = ALIGN_TO_HWP2X[props.alignment];
-      if (mapped) spec.alignment = mapped;
-      const variant = ALIGN_TO_CMD_VARIANT[props.alignment];
-      if (variant) {
-        try {
+    let res = JSON.stringify({ ok: true });
+    this.runInBatch(() => {
+      if (typeof props.alignment === 'string') {
+        const mapped = ALIGN_TO_HWP2X[props.alignment];
+        if (mapped) spec.alignment = mapped;
+        const variant = ALIGN_TO_CMD_VARIANT[props.alignment];
+        if (variant) {
           raw.executeCommandJson(JSON.stringify({ SetParagraphAlignment: { section: sectionIndex, paragraph: paraIndex, alignment: variant } }));
-        } catch {
-          /* fall through to applyParaFormatJson */
+          this.recordNativeMutation();
         }
       }
-    }
-    if (typeof props.lineSpacing === 'number') spec.lineSpacing = props.lineSpacing;
-    if (typeof props.indent === 'number') spec.indentHu = props.indent;
-    if (typeof props.marginLeft === 'number') spec.marginLeftHu = props.marginLeft;
-    if (typeof props.marginRight === 'number') spec.marginRightHu = props.marginRight;
-    if (typeof props.spacingBefore === 'number') spec.spaceBeforeHu = props.spacingBefore;
-    if (typeof props.spacingAfter === 'number') spec.spaceAfterHu = props.spacingAfter;
-    if (typeof props.headType === 'string') {
-      const kind = props.headType === 'Outline' ? 'Outline' : props.headType === 'Number' ? 'Number' : props.headType === 'Bullet' ? 'Bullet' : 'None';
-      try {
-        raw.executeCommandJson(JSON.stringify({ ToggleList: { section: sectionIndex, paragraph: paraIndex, kind } }));
-      } catch {
-        /* ignore if unsupported */
+      if (typeof props.lineSpacing === 'number') spec.lineSpacing = props.lineSpacing;
+      if (typeof props.indent === 'number') spec.indentHu = props.indent;
+      if (typeof props.marginLeft === 'number') spec.marginLeftHu = props.marginLeft;
+      if (typeof props.marginRight === 'number') spec.marginRightHu = props.marginRight;
+      if (typeof props.spacingBefore === 'number') spec.spaceBeforeHu = props.spacingBefore;
+      if (typeof props.spacingAfter === 'number') spec.spaceAfterHu = props.spacingAfter;
+      if (typeof props.headType === 'string') {
+        const kind = props.headType === 'Outline' ? 'Outline' : props.headType === 'Number' ? 'Number' : props.headType === 'Bullet' ? 'Bullet' : 'None';
+        const headingId = typeof props.numberingId === 'number' ? props.numberingId : (kind === 'None' ? 0 : 1);
+        const level = typeof props.paraLevel === 'number' ? props.paraLevel : 0;
+        raw.executeCommandJson(JSON.stringify({ ToggleList: { section: sectionIndex, paragraph: paraIndex, kind, heading_id: headingId, level } }));
+        this.recordNativeMutation();
       }
-    }
-    if (typeof props.paraLevel === 'number') spec.headingLevel = props.paraLevel;
-    const res = raw.applyParaFormatJson(JSON.stringify(spec));
-    this.invalidateCaches();
+      if (typeof props.paraLevel === 'number') spec.headingLevel = props.paraLevel;
+      res = raw.applyParaFormatJson(JSON.stringify(spec));
+      this.recordNativeMutation();
+    });
     return res;
   }
 
@@ -1618,23 +1740,28 @@ export class WasmBridge {
   getStyleList(): Array<{ id: number; name: string; englishName: string; paraShapeId: number; charShapeId: number; type: number; nextStyleId: number }> {
     const raw = this.rawDoc;
     if (!raw) return [];
-    const list = parseJsonSafe<Array<{ id: number; name: string; englishName?: string; paraShapeId?: number; charShapeId?: number }>>(raw.getStyleListJson(), []);
-    return list.map((s) => ({
-      id: s.id,
-      name: s.name,
-      englishName: s.englishName ?? '',
-      paraShapeId: s.paraShapeId ?? 0,
-      charShapeId: s.charShapeId ?? 0,
-      type: 0,
-      nextStyleId: s.id,
-    }));
+    const list = parseWasmArray(raw.getStyleListJson(), 'getStyleListJson');
+    const out: Array<{ id: number; name: string; englishName: string; paraShapeId: number; charShapeId: number; type: number; nextStyleId: number }> = [];
+    for (const item of list) {
+      if (!isRecord(item) || typeof item.id !== 'number' || typeof item.name !== 'string') continue;
+      out.push({
+        id: item.id,
+        name: item.name,
+        englishName: strOr(item.englishName, ''),
+        paraShapeId: numOr(item.paraShapeId, 0),
+        charShapeId: numOr(item.charShapeId, 0),
+        type: 0,
+        nextStyleId: item.id,
+      });
+    }
+    return out;
   }
 
   getStyleAt(sectionIndex: number, paraIndex: number): { id: number; name: string } {
     const raw = this.rawDoc;
     if (!raw) return { id: 0, name: '바탕글' };
-    const props = parseJsonSafe<{ styleId?: number }>(raw.getParaPropertiesJson(sectionIndex, paraIndex), {});
-    const styleId = props.styleId ?? 0;
+    const props = parseWasmRecord(raw.getParaPropertiesJson(sectionIndex, paraIndex), 'getParaPropertiesJson');
+    const styleId = numOr(props.styleId, 0);
     const match = this.getStyleList().find((s) => s.id === styleId);
     return { id: styleId, name: match?.name ?? '바탕글' };
   }
@@ -1651,7 +1778,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ ApplyStyle: { section: sectionIndex, paragraph: paraIndex, style_id: styleId } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1659,18 +1786,18 @@ export class WasmBridge {
   applyCellStyleByPath(): string { return JSON.stringify({ ok: true }); }
 
   createStyle(json: string): number {
-    const spec = parseJsonSafe<{ name?: string; englishName?: string; paraShapeId?: number; charShapeId?: number }>(json, {});
+    const spec = parseWasmRecord(json, 'createStyle');
     this.requireRaw().executeCommandJson(
       JSON.stringify({
         CreateStyle: {
-          name: spec.name ?? '새 스타일',
-          english_name: spec.englishName ?? '',
-          para_shape_id: spec.paraShapeId ?? 0,
-          char_shape_id: spec.charShapeId ?? 0,
+          name: strOr(spec.name, '새 스타일'),
+          english_name: strOr(spec.englishName, ''),
+          para_shape_id: numOr(spec.paraShapeId, 0),
+          char_shape_id: numOr(spec.charShapeId, 0),
         },
       }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return Math.max(0, this.getStyleList().length - 1);
   }
 
@@ -1695,34 +1822,40 @@ export class WasmBridge {
 
   // ── Tables ───────────────────────────────────────────────────────────────
 
-  createTable(sectionIndex: number, paraIndex: number, _charOffset: number, rowCount: number, colCount: number): string {
+  createTable(sectionIndex: number, paraIndex: number, _charOffset: number, rowCount: number, colCount: number): { ok: boolean; paraIdx: number; controlIdx: number } {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertTable: { section: sectionIndex, paragraph_index: paraIndex, rows: rowCount, cols: colCount } }),
     );
-    this.invalidateCaches();
-    return JSON.stringify({ ok: true, paraIdx: paraIndex, controlIdx: 0 });
+    this.recordNativeMutation();
+    return { ok: true, paraIdx: paraIndex, controlIdx: 0 };
   }
 
-  createTableEx(optionsJson: string): string {
-    const opts = parseJsonSafe<{ sectionIdx?: number; paraIdx?: number; charOffset?: number; rowCount?: number; colCount?: number }>(optionsJson, {});
-    return this.createTable(opts.sectionIdx ?? 0, opts.paraIdx ?? 0, opts.charOffset ?? 0, opts.rowCount ?? 2, opts.colCount ?? 2);
+  createTableEx(optionsJson: string | Record<string, unknown>): { ok: boolean; paraIdx: number; controlIdx: number } {
+    const opts = typeof optionsJson === 'string' ? parseWasmRecord(optionsJson, 'createTableEx') : optionsJson;
+    return this.createTable(
+      numOr(opts.sectionIdx, 0),
+      numOr(opts.paraIdx, 0),
+      numOr(opts.charOffset, 0),
+      numOr(opts.rowCount, 2),
+      numOr(opts.colCount, 2),
+    );
   }
 
-  createTableInCellByPath(sectionIndex: number, parentPara: number, _pathJson: string, charOffset: number, optionsJson: string): string {
-    const opts = parseJsonSafe<{ rowCount?: number; colCount?: number }>(optionsJson, {});
-    return this.createTable(sectionIndex, parentPara, charOffset, opts.rowCount ?? 2, opts.colCount ?? 2);
+  createTableInCellByPath(sectionIndex: number, parentPara: number, _pathJson: string, charOffset: number, optionsJson: string | Record<string, unknown>): { ok: boolean; paraIdx: number; controlIdx: number } {
+    const opts = typeof optionsJson === 'string' ? parseWasmRecord(optionsJson, 'createTableInCellByPath') : optionsJson;
+    return this.createTable(sectionIndex, parentPara, charOffset, numOr(opts.rowCount, 2), numOr(opts.colCount, 2));
   }
 
   getTableDimensions(sectionIndex: number, parentPara: number, controlIndex: number): TableDimensions {
     const raw = this.rawDoc;
     if (!raw) return { rowCount: 0, colCount: 0, cellCount: 0 };
     try {
-      const cell = parseJsonSafe<{ tableRowCount?: number; tableColCount?: number }>(
+      const cell = parseWasmRecord(
         raw.getTableCellJson(sectionIndex, parentPara, controlIndex, 0, 0),
-        {},
+        'getTableCellJson',
       );
-      const rowCount = cell.tableRowCount ?? 0;
-      const colCount = cell.tableColCount ?? 0;
+      const rowCount = numOr(cell.tableRowCount, 0);
+      const colCount = numOr(cell.tableColCount, 0);
       return { rowCount, colCount, cellCount: rowCount * colCount };
     } catch {
       return { rowCount: 0, colCount: 0, cellCount: 0 };
@@ -1741,15 +1874,15 @@ export class WasmBridge {
 
   getCellInfo(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): CellInfo {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const parsed = parseJsonSafe<{ row?: number; col?: number; rowSpan?: number; colSpan?: number; widthMm?: number; heightMm?: number }>(
+    const parsed = parseWasmRecord(
       this.requireRaw().getTableCellJson(sectionIndex, parentPara, controlIndex, row, col),
-      {},
+      'getTableCellJson',
     );
     return {
-      row: parsed.row ?? row,
-      col: parsed.col ?? col,
-      rowSpan: parsed.rowSpan ?? 1,
-      colSpan: parsed.colSpan ?? 1,
+      row: numOr(parsed.row, row),
+      col: numOr(parsed.col, col),
+      rowSpan: numOr(parsed.rowSpan, 1),
+      colSpan: numOr(parsed.colSpan, 1),
     };
   }
 
@@ -1759,9 +1892,9 @@ export class WasmBridge {
 
   getCellParagraphCount(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): number {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const parsed = parseJsonSafe<{ paragraphs?: string[] }>(
+    const parsed = parseWasmRecord(
       this.requireRaw().getTableCellJson(sectionIndex, parentPara, controlIndex, row, col),
-      {},
+      'getTableCellJson',
     );
     return Array.isArray(parsed.paragraphs) ? Math.max(1, parsed.paragraphs.length) : 1;
   }
@@ -1772,12 +1905,15 @@ export class WasmBridge {
 
   private getCellParagraphText(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): string {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const parsed = parseJsonSafe<{ paragraphs?: string[]; text?: string }>(
+    const parsed = parseWasmRecord(
       this.requireRaw().getTableCellJson(sectionIndex, parentPara, controlIndex, row, col),
-      {},
+      'getTableCellJson',
     );
-    if (Array.isArray(parsed.paragraphs)) return parsed.paragraphs[cellPara] ?? '';
-    return cellPara === 0 ? (parsed.text ?? '') : '';
+    if (Array.isArray(parsed.paragraphs)) {
+      const entry = parsed.paragraphs[cellPara];
+      return typeof entry === 'string' ? entry : '';
+    }
+    return cellPara === 0 ? strOr(parsed.text, '') : '';
   }
 
   getCellParagraphLength(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): number {
@@ -1802,7 +1938,7 @@ export class WasmBridge {
     const cur = [...this.getCellParagraphText(sectionIndex, parentPara, controlIndex, cellIndex, cellPara)];
     cur.splice(offset, 0, ...text);
     this.requireRaw().setTableCellText(sectionIndex, parentPara, controlIndex, row, col, cur.join(''));
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true, charOffset: offset + [...text].length });
   }
 
@@ -1820,7 +1956,7 @@ export class WasmBridge {
     const cur = [...this.getCellParagraphText(sectionIndex, parentPara, controlIndex, cellIndex, cellPara)];
     cur.splice(offset, count);
     this.requireRaw().setTableCellText(sectionIndex, parentPara, controlIndex, row, col, cur.join(''));
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true, charOffset: offset });
   }
 
@@ -1849,7 +1985,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertTableRow: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, at_row: below ? row + 1 : row } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
     return JSON.stringify({ ok: true, ...dims });
   }
@@ -1862,7 +1998,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ DeleteTableRow: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, row } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
     return JSON.stringify({ ok: true, ...dims });
   }
@@ -1875,7 +2011,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertTableColumn: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, at_col: right ? col + 1 : col } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
     return JSON.stringify({ ok: true, ...dims });
   }
@@ -1888,7 +2024,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ DeleteTableColumn: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, col } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
     return JSON.stringify({ ok: true, ...dims });
   }
@@ -1901,7 +2037,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ MergeTableCells: { section: sec, paragraph: ppi, table_index: ci, r1, c1, r2, c2 } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1913,7 +2049,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ SplitTableCell: { section: sec, paragraph: ppi, table_index: ci, row, col, split_rows: splitRows, split_cols: splitCols } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1932,7 +2068,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ SplitTable: { section: sec, paragraph: ppi, table_index: ci, at_row: atRow } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1944,7 +2080,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ MergeTableWithNext: { section: sec, paragraph: ppi, table_index: ci } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
 
@@ -1994,34 +2130,55 @@ export class WasmBridge {
   getColumnDef(sectionIndex = 0): { columnCount: number; columnType: number; sameWidth: boolean; spacing: number } {
     const raw = this.rawDoc;
     if (!raw) return { columnCount: 1, columnType: 0, sameWidth: true, spacing: 2268 };
-    return parseJsonSafe(raw.getColumnDefAt(sectionIndex, 0), { columnCount: 1, columnType: 0, sameWidth: true, spacing: 2268 });
+    const parsed = parseWasmRecord(raw.getColumnDefAt(sectionIndex, 0), 'getColumnDefAt');
+    return {
+      columnCount: numOr(parsed.columnCount, 1),
+      columnType: numOr(parsed.columnType, 0),
+      sameWidth: boolOr(parsed.sameWidth, true),
+      spacing: numOr(parsed.spacing, 2268),
+    };
   }
 
   setColumnDef(sectionIndex: number, columnCount: number, columnType: number, sameWidth: number, spacingHu: number): void {
     this.requireRaw().setColumnDefAt(sectionIndex, 0, columnCount, columnType, Boolean(sameWidth), spacingHu);
-    this.invalidateCaches();
+    this.recordNativeMutation();
   }
 
   searchText(query: string, ..._rest: unknown[]): unknown {
     const raw = this.rawDoc;
     if (!raw || !query) return { found: false, matches: [] };
-    const hits = parseJsonSafe<Array<{ section?: number; paragraph?: number; charOffset?: number; length?: number }>>(raw.searchJson(query), []);
-    if (!Array.isArray(hits) || hits.length === 0) return { found: false, matches: [] };
+    const rawHits = parseWasmArray(raw.searchJson(query), 'searchJson');
+    const hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }> = [];
+    for (const h of rawHits) {
+      if (!isRecord(h)) continue;
+      hits.push({
+        section: numOr(h.section, 0),
+        paragraph: numOr(h.paragraph, 0),
+        charOffset: numOr(h.charOffset ?? h.char_offset, 0),
+        length: numOr(h.length, [...query].length),
+      });
+    }
+    if (hits.length === 0) return { found: false, matches: [] };
     const first = hits[0];
     return {
       found: true,
-      sectionIndex: first.section ?? 0,
-      paragraphIndex: first.paragraph ?? 0,
-      charOffset: first.charOffset ?? 0,
-      length: first.length ?? [...query].length,
+      sectionIndex: first.section,
+      paragraphIndex: first.paragraph,
+      charOffset: first.charOffset,
+      length: first.length,
       matches: hits,
     };
   }
 
-  replaceAll(query: string, replacement: string): { count: number } {
-    this.requireRaw().executeCommandJson(JSON.stringify({ ReplaceAll: { query, replacement } }));
-    this.invalidateCaches();
-    return { count: 1 };
+  replaceAll(query: string, replacement: string, caseSensitive = true): { count: number } {
+    const raw = this.requireRaw();
+    if (!query) return { count: 0 };
+    const beforeHits = parseWasmArray(raw.searchJson(query), 'searchJson');
+    const count = beforeHits.length;
+    if (count === 0) return { count: 0 };
+    raw.executeCommandJson(JSON.stringify({ ReplaceAll: { pattern: query, replacement, case_sensitive: Boolean(caseSensitive) } }));
+    this.recordNativeMutation();
+    return { count };
   }
 
   getFieldList(): string {
@@ -2041,7 +2198,7 @@ export class WasmBridge {
   getBookmarks(): BookmarkInfo[] { return []; }
   addBookmark(sec: number, para: number, _offset: number, name: string): string {
     this.requireRaw().executeCommandJson(JSON.stringify({ InsertBookmark: { section: sec, paragraph: para, name } }));
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
   deleteBookmark(): string { return JSON.stringify({ ok: true }); }
@@ -2052,7 +2209,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertHyperlink: { section: sec, paragraph: para, url, display_text: text } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
   updateHyperlink(): string { return JSON.stringify({ ok: true }); }
@@ -2065,12 +2222,12 @@ export class WasmBridge {
 
   insertFootnote(sec: number, para: number): string {
     this.requireRaw().executeCommandJson(JSON.stringify({ InsertFootnote: { section: sec, paragraph: para, text: '' } }));
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
   insertEndnote(sec: number, para: number): string {
     this.requireRaw().executeCommandJson(JSON.stringify({ InsertEndnote: { section: sec, paragraph: para, text: '' } }));
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
   deleteFootnote(): DeleteFootnoteResult { return { ok: false, sectionIndex: 0, paragraphIndex: 0, controlIndex: 0, charOffset: 0, deletedNumber: 0 }; }
@@ -2107,11 +2264,24 @@ export class WasmBridge {
 
   // ── Pictures, Shapes, Equations, Charts, Memos, Forms, Controls ──────────
 
-  insertPicture(sec: number, para: number, _offset: number, bytes: Uint8Array, _w?: number, _h?: number, ext = 'png'): string {
+  insertPicture(sec: number, para: number, _offset: number, bytes: Uint8Array, w?: number, h?: number, ext = 'png'): string {
+    const widthMm = typeof w === 'number' && Number.isFinite(w) && w > 0 ? Math.min(500, w / MM_TO_HU) : 50;
+    const heightMm = typeof h === 'number' && Number.isFinite(h) && h > 0 ? Math.min(500, h / MM_TO_HU) : 40;
     this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertPicture: { section: sec, paragraph: para, bytes: Array.from(bytes), ext } }),
+      JSON.stringify({
+        InsertPicture: {
+          section: sec,
+          paragraph: para,
+          bytes: Array.from(bytes),
+          ext,
+          width_mm: widthMm,
+          height_mm: heightMm,
+          wrap_mode: 'Square',
+          alt_text: '',
+        },
+      }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
   assignPictureImage(): string { return JSON.stringify({ ok: true }); }
@@ -2149,7 +2319,7 @@ export class WasmBridge {
     this.requireRaw().executeCommandJson(
       JSON.stringify({ InsertEquation: { section: sec, paragraph_index: para, script } }),
     );
-    this.invalidateCaches();
+    this.recordNativeMutation();
     return JSON.stringify({ ok: true });
   }
   deleteEquationControl(): string { return JSON.stringify({ ok: true }); }
@@ -2233,23 +2403,67 @@ export class WasmBridge {
   exportSelectionInCellHtmlByPath(): string { return ''; }
   exportControlHtml(): string { return ''; }
 
-  // ── Snapshots, Batching & Deferred Pagination ────────────────────────────
+  // ── Native Undo / Redo & Snapshots ───────────────────────────────────────
+
+  canUndo(): boolean {
+    return this.rawDoc ? this.rawDoc.canUndo() : false;
+  }
+
+  canRedo(): boolean {
+    return this.rawDoc ? this.rawDoc.canRedo() : false;
+  }
+
+  undo(): boolean {
+    const raw = this.rawDoc;
+    if (!raw || !raw.canUndo()) return false;
+    const ok = raw.undo();
+    if (ok) {
+      this._undoDepth = Math.max(0, this._undoDepth - 1);
+      this.invalidateCaches();
+    }
+    return ok;
+  }
+
+  redo(): boolean {
+    const raw = this.rawDoc;
+    if (!raw || !raw.canRedo()) return false;
+    const ok = raw.redo();
+    if (ok) {
+      this._undoDepth += 1;
+      this.invalidateCaches();
+    }
+    return ok;
+  }
 
   snapshotCapacity(): number {
     return SNAPSHOT_CAPACITY;
+  }
+
+  private exportNativeSnapshotBytes(raw: HwpDocument): Uint8Array {
+    if (this._sourceFormat === 'hwp') {
+      try {
+        return raw.exportHwp();
+      } catch {
+        return raw.exportHwpx();
+      }
+    }
+    return raw.exportHwpx();
   }
 
   saveSnapshot(): number {
     const raw = this.requireRaw();
     const id = this.nextSnapshotId;
     this.nextSnapshotId += 1;
-    const bytes = raw.exportHwpx();
+    const bytes = this.exportNativeSnapshotBytes(raw);
     if (this.snapshots.size >= SNAPSHOT_CAPACITY) {
       const oldest = this.snapshots.keys().next().value;
       if (oldest !== undefined) this.snapshots.delete(oldest);
     }
     this.snapshots.set(id, {
       bytes,
+      sourceFormat: this._sourceFormat,
+      undoDepth: this._undoDepth,
+      timelineId: this._timelineId,
       pageNumbers: [...this.pageNumberBySection.entries()].map(([k, v]) => [k, { ...v }]),
       sectionDefs: [...this.sectionDefs.entries()].map(([k, v]) => [k, { ...v }]),
       fileName: this._fileName,
@@ -2260,16 +2474,50 @@ export class WasmBridge {
   restoreSnapshot(id: number): boolean {
     const snap = this.snapshots.get(id);
     if (!snap) return false;
+    const raw = this.rawDoc;
+    // Prefer native HwpDocument::undo()/redo() on the linear timeline so HWP 5.0 sourceFormat
+    // and in-memory state stay intact with zero HWPX conversion.
+    if (raw && snap.timelineId === this._timelineId && snap.undoDepth !== this._undoDepth) {
+      if (snap.undoDepth < this._undoDepth) {
+        let steps = this._undoDepth - snap.undoDepth;
+        let nativeOk = true;
+        while (steps > 0) {
+          if (!raw.canUndo() || !raw.undo()) {
+            nativeOk = false;
+            break;
+          }
+          this._undoDepth -= 1;
+          steps -= 1;
+        }
+        if (nativeOk && this._undoDepth === snap.undoDepth) {
+          this.restoreSnapshotMetadata(snap);
+          return true;
+        }
+      } else if (snap.undoDepth > this._undoDepth) {
+        let steps = snap.undoDepth - this._undoDepth;
+        let nativeOk = true;
+        while (steps > 0) {
+          if (!raw.canRedo() || !raw.redo()) {
+            nativeOk = false;
+            break;
+          }
+          this._undoDepth += 1;
+          steps -= 1;
+        }
+        if (nativeOk && this._undoDepth === snap.undoDepth) {
+          this.restoreSnapshotMetadata(snap);
+          return true;
+        }
+      }
+    }
     const restored = new HwpDocument(snap.bytes);
     const prevRaw = this.rawDoc;
     this.rawDoc = restored;
     this.doc = this.buildDocAdapter(restored);
-    this.pageNumberBySection.clear();
-    for (const [k, v] of snap.pageNumbers) this.pageNumberBySection.set(k, { ...v });
-    this.sectionDefs.clear();
-    for (const [k, v] of snap.sectionDefs) this.sectionDefs.set(k, { ...v });
-    this._fileName = snap.fileName;
-    this.invalidateCaches();
+    this._sourceFormat = snap.sourceFormat;
+    this._undoDepth = 0;
+    this._timelineId += 1;
+    this.restoreSnapshotMetadata(snap);
     if (prevRaw) {
       try {
         prevRaw.free();
@@ -2278,6 +2526,15 @@ export class WasmBridge {
       }
     }
     return true;
+  }
+
+  private restoreSnapshotMetadata(snap: StoredSnapshot): void {
+    this.pageNumberBySection.clear();
+    for (const [k, v] of snap.pageNumbers) this.pageNumberBySection.set(k, { ...v });
+    this.sectionDefs.clear();
+    for (const [k, v] of snap.sectionDefs) this.sectionDefs.set(k, { ...v });
+    this._fileName = snap.fileName;
+    this.invalidateCaches();
   }
 
   discardSnapshot(id: number): void {
@@ -2309,10 +2566,6 @@ export class WasmBridge {
   }
 
   discardBorderPaintUndo(_id: number): void {}
-
-  runInBatch<T>(operation: () => T): T {
-    return operation();
-  }
 
   refreshLayout(): void {
     this.invalidateCaches();

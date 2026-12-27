@@ -2,6 +2,9 @@
 // Renders background, behindText, body, and inFrontOfText planes directly to Canvas2D
 // with bounded LRU image decoding and zero external URLs or eval.
 
+import { blake3 } from '@noble/hashes/blake3.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+
 export interface Hwp2xColor {
   r: number;
   g: number;
@@ -63,19 +66,36 @@ export interface Hwp2xLayerTree {
 }
 
 const MAX_IMAGE_CACHE = 128;
-const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/svg+xml']);
+const MAX_IMAGE_BASE64_CHARS = 24 * 1024 * 1024;
+const MAX_IMAGE_SIDE_PX = 8192;
+const MAX_IMAGE_PIXELS = 32_000_000;
+const MAX_CANVAS_SIDE_PX = 8192;
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp']);
+const UTF8_ENCODER = new TextEncoder();
 
 export class Hwp2xImageCache {
   private readonly cache = new Map<string, HTMLImageElement>();
 
   get(mime: string, base64: string, onLoad?: () => void): HTMLImageElement | null {
-    if (!ALLOWED_IMAGE_MIMES.has(mime) || !base64) return null;
-    const key = `${mime}:${base64.length}:${base64.slice(0, 48)}`;
+    const normalizedMime = String(mime || '').toLowerCase();
+    if (!ALLOWED_IMAGE_MIMES.has(normalizedMime) || !base64 || base64.length > MAX_IMAGE_BASE64_CHARS) {
+      return null;
+    }
+    const digest = bytesToHex(blake3(UTF8_ENCODER.encode(base64)));
+    const key = `${normalizedMime}:${digest}`;
     const existing = this.cache.get(key);
     if (existing) {
       this.cache.delete(key);
       this.cache.set(key, existing);
-      return existing.complete && existing.naturalWidth > 0 ? existing : null;
+      if (!existing.complete || existing.naturalWidth <= 0 || existing.naturalHeight <= 0) return null;
+      if (
+        existing.naturalWidth > MAX_IMAGE_SIDE_PX
+        || existing.naturalHeight > MAX_IMAGE_SIDE_PX
+        || existing.naturalWidth * existing.naturalHeight > MAX_IMAGE_PIXELS
+      ) {
+        return null;
+      }
+      return existing;
     }
     if (typeof Image === 'undefined') return null;
     if (this.cache.size >= MAX_IMAGE_CACHE) {
@@ -83,10 +103,30 @@ export class Hwp2xImageCache {
       if (oldest !== undefined) this.cache.delete(oldest);
     }
     const img = new Image();
-    if (onLoad) img.addEventListener('load', onLoad, { once: true });
-    img.src = `data:${mime};base64,${base64}`;
+    if (onLoad) {
+      img.addEventListener('load', () => {
+        if (
+          img.naturalWidth > 0
+          && img.naturalHeight > 0
+          && img.naturalWidth <= MAX_IMAGE_SIDE_PX
+          && img.naturalHeight <= MAX_IMAGE_SIDE_PX
+          && img.naturalWidth * img.naturalHeight <= MAX_IMAGE_PIXELS
+        ) {
+          onLoad();
+        }
+      }, { once: true });
+    }
+    img.src = `data:${normalizedMime};base64,${base64}`;
     this.cache.set(key, img);
-    return img.complete && img.naturalWidth > 0 ? img : null;
+    if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) return null;
+    if (
+      img.naturalWidth > MAX_IMAGE_SIDE_PX
+      || img.naturalHeight > MAX_IMAGE_SIDE_PX
+      || img.naturalWidth * img.naturalHeight > MAX_IMAGE_PIXELS
+    ) {
+      return null;
+    }
+    return img;
   }
 
   clear(): void {
@@ -170,8 +210,13 @@ export function paintHwp2xLayerTree(
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const targetW = Math.max(1, Math.round(tree.widthPx * renderScale));
-  const targetH = Math.max(1, Math.round(tree.heightPx * renderScale));
+  const safeScale = Number.isFinite(renderScale) && renderScale > 0 ? renderScale : 1;
+  const rawW = Math.max(1, Math.round(tree.widthPx * safeScale));
+  const rawH = Math.max(1, Math.round(tree.heightPx * safeScale));
+  const clampFactor = Math.min(1, MAX_CANVAS_SIDE_PX / Math.max(rawW, rawH));
+  const targetW = Math.max(1, Math.min(MAX_CANVAS_SIDE_PX, Math.round(rawW * clampFactor)));
+  const targetH = Math.max(1, Math.min(MAX_CANVAS_SIDE_PX, Math.round(rawH * clampFactor)));
+  const effectiveScale = safeScale * clampFactor;
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
@@ -179,7 +224,7 @@ export function paintHwp2xLayerTree(
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.scale(renderScale, renderScale);
+  ctx.scale(effectiveScale, effectiveScale);
 
   for (const layer of tree.layers ?? []) {
     if (!matchesPlaneFilter(layer.plane, filter)) continue;

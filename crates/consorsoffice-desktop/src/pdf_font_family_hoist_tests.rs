@@ -5,7 +5,6 @@
 use crate::pdf_export::{verify_exported_pdf, PdfAssembler};
 use consorsoffice_formats::hwp_engine;
 use hwp2x::{Document, RenderProfile};
-use std::path::Path;
 use std::sync::Arc;
 use usvg::fontdb::Database;
 
@@ -16,11 +15,6 @@ fn fonts() -> Option<Arc<Database>> {
 }
 
 fn sample(name: &str) -> Vec<u8> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../third_party/rhwp/rhwp-studio/public/samples");
-    if let Ok(bytes) = std::fs::read(dir.join(name)) {
-        return bytes;
-    }
     let doc = Document::sample_demo();
     if name.ends_with(".hwpx") {
         hwp_engine::serialize_document_to_hwpx(&doc).expect("demo hwpx")

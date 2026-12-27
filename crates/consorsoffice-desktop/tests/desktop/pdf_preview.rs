@@ -104,16 +104,13 @@ fn the_first_page_is_drawn_at_the_card_size() {
     assert!(first.len() < 1_048_576);
 }
 
-/// The path of the bundled Korean font of the rhwp checkout (`node scripts/checkout-rhwp.mjs`).
+/// The bundled Korean font decoded from `assets/fonts/NotoSansKR-Regular.woff2`.
 fn korean_font() -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../third_party/rhwp/ttfs/opensource/NotoSansKR-Regular.ttf");
-    std::fs::read(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} is missing; run `node scripts/checkout-rhwp.mjs`",
-            path.display()
-        )
-    })
+        .join("../../assets/fonts/NotoSansKR-Regular.woff2");
+    let woff2 = std::fs::read(&path)
+        .unwrap_or_else(|_| panic!("{} is missing from assets/fonts", path.display()));
+    wuff::decompress_woff2(&woff2).expect("decode NotoSansKR-Regular.woff2")
 }
 
 /// One page of Hangul text in a font the file names but does not embed (what the shell's own

@@ -358,7 +358,7 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
     use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
     let bundled_fonts = Arc::new(
         crate::pdf_fonts::tests::bundled_only_db()
-            .expect("bundled NotoSansKR-Regular.ttf; run scripts/checkout-rhwp.mjs"),
+            .expect("bundled NotoSansKR-Regular.woff2 in assets/fonts"),
     );
     let bundled_dirs: Vec<std::path::PathBuf> = crate::pdf_fonts::tests::bundled_font_dir()
         .into_iter()

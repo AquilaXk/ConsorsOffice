@@ -728,8 +728,8 @@ test("duplicate package names are distinct versions with explicit dependency ref
   }
 });
 
-test("lock files carry hwp2x without rhwp (PD-957, PD-958)", () => {
-  assert.equal(exists("third_party/rhwp"), false, "third_party/rhwp submodule is removed (PD-958)");
+test("lock files carry hwp2x without rhwp (PD-957, PD-963)", () => {
+  assert.equal(exists("third_party/rhwp"), false, "third_party/rhwp submodule is removed (PD-963)");
   for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock", "fuzz/Cargo.lock"]) {
     const rhwp = locks.get(rel).byName.get("rhwp") ?? [];
     assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-957`);

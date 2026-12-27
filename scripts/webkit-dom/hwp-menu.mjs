@@ -262,13 +262,16 @@ export const hwpMenuSteps = [
     const dated = (list) => list.filter((text) => dateText.test(text)).length;
     const before = await texts();
     assert.equal(dated(before), 0);
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    const firstLen = [...before[0]].length;
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: firstLen } });
+    await page.keyboard.press("Home");
     await editorCall(page, "automation.execute", { id: "insert:date-string" });
     const withString = await texts();
     assert.equal(dated(withString), 1, "the string is in the paragraph at the caret");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.deepEqual(await texts(), before, "one undo takes the string back");
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: firstLen } });
+    await page.keyboard.press("Home");
     await editorCall(page, "automation.execute", { id: "insert:date-code" });
     const withCode = await texts();
     assert.equal(dated(withCode), 1, "the code shows today's date as text");
@@ -276,7 +279,8 @@ export const hwpMenuSteps = [
     assert.deepEqual(await texts(), before, "one undo takes the code back");
     // the dialog: 국가 선택 and 기본 형식, the two buttons
     const dialog = studio.locator(".dialog-wrap").filter({ has: studio.locator(".dialog-title", { hasText: "날짜/시간 형식" }) });
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: firstLen } });
+    await page.keyboard.press("Home");
     void editorCall(page, "automation.execute", { id: "insert:date-format", allowDialog: true }).catch(() => {});
     await dialog.waitFor();
     assert.deepEqual(await dialog.locator("select.dialog-select option").allTextContents(), ["한국", "미국", "일본", "중국", "대만"]);
@@ -347,8 +351,13 @@ export const hwpMenuSteps = [
     const studio = page.frameLocator("#hwp-frame");
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
     await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    const tableDlg = studio.locator(".dialog-wrap.hwp-tc-dialog");
     void editorCall(page, "automation.execute", { id: "table:create", allowDialog: true }).catch(() => {});
-    await studio.locator('div[data-row="3"][data-col="1"]').click();
+    await tableDlg.waitFor();
+    await tableDlg.locator("#hwp-tc-rows").fill("4");
+    await tableDlg.locator("#hwp-tc-cols").fill("2");
+    await tableDlg.locator(".dialog-btn-primary").click();
+    await tableDlg.waitFor({ state: "detached" });
     // A click into the first cell of the new table (the editor takes typed text into a cell only after a real click), then Tab goes
     // through the cells in order. The table starts at the top of the page, 3.1 cm from its left edge.
     await page.waitForTimeout(500);
@@ -433,7 +442,8 @@ export const hwpMenuSteps = [
     assert.equal((await table.locator('[data-cmd="table:attach"] .md-label').textContent()).trim(), "표 붙이기");
     assert.equal(keyText(await table.locator('[data-cmd="table:split"] .md-shortcut').textContent()), "Ctrl+N,A");
     assert.equal(keyText(await table.locator('[data-cmd="table:attach"] .md-shortcut').textContent()), "Ctrl+N,Z");
-    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    const firstPara = (await editorCall(page, "readParagraphRange", { startIndex: 0, count: 1 })).paragraphs[0];
+    await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: [...(firstPara?.text ?? "")].length } });
     assert.equal((await editorCall(page, "automation.execute", { id: "table:split" }).catch((err) => ({ ok: false, error: String(err) }))).ok, false, "outside a table the command is not run");
   }],
 
@@ -655,8 +665,13 @@ export const hwpMenuSteps = [
     const studio = page.frameLocator("#hwp-frame");
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
     await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
+    const tableDlg = studio.locator(".dialog-wrap.hwp-tc-dialog");
     void editorCall(page, "automation.execute", { id: "table:create", allowDialog: true }).catch(() => {});
-    await studio.locator('div[data-row="0"][data-col="1"]').click();
+    await tableDlg.waitFor();
+    await tableDlg.locator("#hwp-tc-rows").fill("1");
+    await tableDlg.locator("#hwp-tc-cols").fill("2");
+    await tableDlg.locator(".dialog-btn-primary").click();
+    await tableDlg.waitFor({ state: "detached" });
     await page.waitForTimeout(500);
     await studio.locator("#scroll-container").click({ position: { x: 200, y: 136 } });
     await page.keyboard.type("abcde");

@@ -16,6 +16,26 @@
 const EMR_SETDIBITSTODEVICE = 80;
 const EMR_STRETCHDIBITS = 81;
 const EMR_EOF = 14;
+const MAX_RTF_CHARS = 32 * 1024 * 1024;
+const MAX_RTF_PICTURES = 32;
+const MAX_EMF_PIECES = 256;
+const MAX_PIECE_PIXELS = 32 * 1024 * 1024;
+const MAX_EMF_TOTAL_PIXELS = 32 * 1024 * 1024;
+const MAX_EMF_BMP_BYTES = 32 * 1024 * 1024;
+const MAX_CANVAS_SIDE = 4000;
+const MAX_COMPOSE_SCALE = 4;
+const MIN_PICTURE_HEX_DIGITS = 32;
+const MIN_DIB_RECORD_BYTES = 64;
+
+const HEX_VALUE = new Int8Array(128).fill(-1);
+for (let i = 0; i < 10; i += 1) HEX_VALUE[0x30 + i] = i;
+for (let i = 0; i < 6; i += 1) {
+  HEX_VALUE[0x41 + i] = 10 + i;
+  HEX_VALUE[0x61 + i] = 10 + i;
+}
+
+const isAsciiLetter = (c: number): boolean => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
+const isAsciiDigit = (c: number): boolean => c >= 0x30 && c <= 0x39;
 
 export interface RtfPicture {
   bytes: Uint8Array;
@@ -23,11 +43,30 @@ export interface RtfPicture {
   mime: string;
 }
 
-function hexToBytes(hex: string): Uint8Array {
-  const len = hex.length >> 1;
-  const out = new Uint8Array(len);
-  for (let i = 0; i < len; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
-  return out;
+function pictureBytes(body: string): Uint8Array | null {
+  const out = new Uint8Array(body.length >> 1);
+  let count = 0;
+  let high = -1;
+  for (let i = 0; i < body.length; i += 1) {
+    const c = body.charCodeAt(i);
+    if (c === 0x5c && isAsciiLetter(body.charCodeAt(i + 1))) {
+      let j = i + 1;
+      while (isAsciiLetter(body.charCodeAt(j))) j += 1;
+      if (body.charCodeAt(j) === 0x2d) j += 1;
+      while (isAsciiDigit(body.charCodeAt(j))) j += 1;
+      i = j - 1;
+      continue;
+    }
+    const value = c < 128 ? HEX_VALUE[c] : -1;
+    if (value < 0) continue;
+    if (high < 0) high = value;
+    else {
+      out[count] = (high << 4) | value;
+      count += 1;
+      high = -1;
+    }
+  }
+  return count * 2 < MIN_PICTURE_HEX_DIGITS ? null : out.subarray(0, count);
 }
 
 interface EmfDib {
@@ -64,11 +103,13 @@ export function extractEmfDibs(emf: Uint8Array): { dibs: EmfDib[]; bounds: { x: 
     ? { x: bx, y: by, w: bx2 - bx + 1, h: by2 - by + 1 }
     : null;
   let offset = 0;
+  let totalBmpBytes = 0;
+  let totalPixels = 0;
   while (offset + 8 <= emf.byteLength) {
     const type = view.getUint32(offset, true);
     const size = view.getUint32(offset + 4, true);
     if (size < 8 || offset + size > emf.byteLength) break;
-    if (type === EMR_STRETCHDIBITS || type === EMR_SETDIBITSTODEVICE) {
+    if ((type === EMR_STRETCHDIBITS || type === EMR_SETDIBITSTODEVICE) && size >= MIN_DIB_RECORD_BYTES) {
       const xDest = view.getInt32(offset + 24, true);
       const yDest = view.getInt32(offset + 28, true);
       const offBmi = view.getUint32(offset + 48, true);
@@ -88,7 +129,14 @@ export function extractEmfDibs(emf: Uint8Array): { dibs: EmfDib[]; bounds: { x: 
         const bmiView = new DataView(bmi.buffer, bmi.byteOffset, bmi.byteLength);
         const srcW = Math.abs(bmiView.getInt32(4, true));
         const srcH = Math.abs(bmiView.getInt32(8, true));
-        if (srcW > 0 && srcH > 0) {
+        const piecePixels = srcW * srcH;
+        const pieceBytes = 14 + cbBmi + cbBits;
+        if (srcW > 0 && srcH > 0 && piecePixels <= MAX_PIECE_PIXELS) {
+          totalBmpBytes += pieceBytes;
+          totalPixels += piecePixels;
+          if (dibs.length >= MAX_EMF_PIECES || totalBmpBytes > MAX_EMF_BMP_BYTES || totalPixels > MAX_EMF_TOTAL_PIXELS) {
+            return { dibs: [], bounds };
+          }
           dibs.push({
             bmp: dibToBmpFile(bmi, bits),
             x: xDest, y: yDest,
@@ -120,12 +168,14 @@ async function emfToPngBlob(emf: Uint8Array): Promise<Blob | null> {
       }
     }
     if (bitmaps.length === 0) return null;
-    // 조각이 하나뿐이면 원본 픽셀 그대로 쓴다(재표본 없음).
+    // 조각이 하나뿐이면 원본 픽셀을 유지하되 MAX_CANVAS_SIDE 상한을 강제한다.
     if (bitmaps.length === 1 && dibs.length === 1) {
       const only = bitmaps[0];
+      const scale = Math.min(1, MAX_CANVAS_SIDE / Math.max(1, only.bmp.width, only.bmp.height));
       const canvas = document.createElement('canvas');
-      canvas.width = only.bmp.width; canvas.height = only.bmp.height;
-      canvas.getContext('2d')?.drawImage(only.bmp, 0, 0);
+      canvas.width = Math.max(1, Math.round(only.bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(only.bmp.height * scale));
+      canvas.getContext('2d')?.drawImage(only.bmp, 0, 0, canvas.width, canvas.height);
       return await new Promise<Blob | null>(r => canvas.toBlob(b => r(b), 'image/png'));
     }
     // 여러 조각: 목적 사각형 합집합(헤더 bounds 가 있으면 그것)을 캔버스로 삼는다.
@@ -141,10 +191,10 @@ async function emfToPngBlob(emf: Uint8Array): Promise<Blob | null> {
     // 조각의 원본 해상도를 잃지 않도록 배율을 잡는다(최대 4배, 4000px 상한).
     const natural = bitmaps.reduce((acc, { bmp, d }) =>
       Math.max(acc, d.w > 0 ? bmp.width / d.w : 1), 1);
-    const scale = Math.min(4, Math.max(1, natural), 4000 / Math.max(spanW, spanH));
+    const scale = Math.min(MAX_COMPOSE_SCALE, Math.max(1, natural), MAX_CANVAS_SIDE / Math.max(spanW, spanH));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(spanW * scale));
-    canvas.height = Math.max(1, Math.round(spanH * scale));
+    canvas.width = Math.max(1, Math.min(MAX_CANVAS_SIDE, Math.round(spanW * scale)));
+    canvas.height = Math.max(1, Math.min(MAX_CANVAS_SIDE, Math.round(spanH * scale)));
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     for (const { bmp, d } of bitmaps) {
@@ -181,23 +231,23 @@ export function imagePixelSize(bytes: Uint8Array): { w: number; h: number } | nu
   return null;
 }
 
-/** RTF 에서 그림을 문서 순서대로 뽑는다. */
+/** RTF 에서 그림을 문서 순서대로 뽑는다(선형 스캔 + 개수·크기 상한 Fail-Closed). */
 export function extractRtfPictures(rtf: string): RtfPicture[] {
+  if (!rtf || rtf.length > MAX_RTF_CHARS) return [];
   const pictures: RtfPicture[] = [];
-  const re = /\\pict([\s\S]*?)\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(rtf)) !== null) {
-    const body = m[1];
-    const isPng = /\\pngblip\b/.test(body);
-    const isJpeg = /\\jpegblip\b/.test(body);
-    const isMeta = /\\(?:wmetafile\d*|emfblip)\b/.test(body);
-    // 제어 단어(\picw3439 등)를 지우고 남는 16진수만 payload 다.
-    const hex = body.replace(/\\[a-zA-Z]+-?\d*\s?/g, '').replace(/[^0-9a-fA-F]/g, '');
-    if (hex.length < 32) continue;
-    const bytes = hexToBytes(hex.slice(0, hex.length - (hex.length % 2)));
-    if (isPng) pictures.push({ bytes, mime: 'image/png' });
-    else if (isJpeg) pictures.push({ bytes, mime: 'image/jpeg' });
-    else if (isMeta) pictures.push({ bytes, mime: 'image/emf' });
+  let from = 0;
+  while (pictures.length < MAX_RTF_PICTURES) {
+    const start = rtf.indexOf('\\pict', from);
+    if (start < 0) break;
+    const end = rtf.indexOf('}', start + 5);
+    if (end < 0) break;
+    const body = rtf.slice(start + 5, end);
+    from = end + 1;
+    const bytes = pictureBytes(body);
+    if (!bytes) pictures.push({ bytes: new Uint8Array(0), mime: '' });
+    else if (/\\pngblip\b/.test(body)) pictures.push({ bytes, mime: 'image/png' });
+    else if (/\\jpegblip\b/.test(body)) pictures.push({ bytes, mime: 'image/jpeg' });
+    else if (/\\(?:wmetafile\d*|emfblip)\b/.test(body)) pictures.push({ bytes, mime: 'image/emf' });
     else pictures.push({ bytes: new Uint8Array(0), mime: '' });
   }
   return pictures;
@@ -223,19 +273,25 @@ async function bytesToDataUrl(bytes: Uint8Array, mime: string): Promise<string |
 }
 
 async function bmpBlobToPng(blob: Blob): Promise<Blob | null> {
+  let bitmap: ImageBitmap | null = null;
   try {
-    const bitmap = await createImageBitmap(blob);
+    bitmap = await createImageBitmap(blob);
+    if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.width * bitmap.height > MAX_PIECE_PIXELS) {
+      return null;
+    }
+    const scale = Math.min(1, MAX_CANVAS_SIDE / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close?.();
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(b => resolve(b), 'image/png'));
   } catch (error) {
     console.warn('[paste] BMP → PNG 변환 실패:', error);
     return null;
+  } finally {
+    bitmap?.close?.();
   }
 }
 
@@ -244,7 +300,7 @@ async function bmpBlobToPng(blob: Blob): Promise<Blob | null> {
  * 이미 `data:` 인 것은 그대로 두고, 대응하는 그림이 없으면 그 `<img>` 만 남겨 둔다.
  */
 export async function inlineOfficeClipboardImages(html: string, rtf: string): Promise<string> {
-  if (!rtf || !/\\pict/.test(rtf)) return html;
+  if (!rtf || rtf.length > MAX_RTF_CHARS || !rtf.includes('\\pict')) return html;
   const pictures = extractRtfPictures(rtf);
   if (pictures.length === 0) return html;
 

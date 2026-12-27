@@ -1,6 +1,6 @@
 //! First-page renders for the start window's cards (PD-142): the picture, its limits, the worker
 //! bounds and the cache. The renderer is injected where the test is about the bounds, and real
-//! where it is about the picture (the rhwp samples need `node scripts/checkout-rhwp.mjs`).
+//! where it is about the picture (using synthesized `hwp2x` demo fixtures).
 
 use super::bounded::{self, Gate, RenderError};
 use super::card_tests::fonts;
@@ -12,27 +12,28 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Instant;
 
-const SAMPLES: &str = "../../third_party/rhwp/rhwp-studio/public/samples";
 const PNG_1X1: &[u8] = &[
     0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0,
     1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
 ];
 
+fn valid_png_1x1() -> Vec<u8> {
+    tiny_skia::Pixmap::new(1, 1)
+        .expect("1x1 pixmap")
+        .encode_png()
+        .expect("encode 1x1 png")
+}
+
 fn sample_bytes(name: &str) -> Vec<u8> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(SAMPLES)
-        .join(name);
-    if let Ok(bytes) = fs::read(&path) {
-        return bytes;
-    }
     let doc = hwp2x::Document::sample_demo();
+    let png = valid_png_1x1();
     if name.ends_with(".hwpx") {
         let hwpx = consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(&doc)
             .expect("serialize demo hwpx");
         consorsoffice_formats::embed_thumbnail(
             consorsoffice_formats::DocumentFormat::Hwpx,
             &hwpx,
-            PNG_1X1,
+            &png,
         )
         .expect("embed demo hwpx preview")
     } else {
@@ -41,7 +42,7 @@ fn sample_bytes(name: &str) -> Vec<u8> {
         consorsoffice_formats::embed_thumbnail(
             consorsoffice_formats::DocumentFormat::Hwp,
             &hwp,
-            PNG_1X1,
+            &png,
         )
         .expect("embed demo hwp preview")
     }

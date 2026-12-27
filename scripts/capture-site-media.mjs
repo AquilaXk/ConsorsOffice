@@ -3,7 +3,7 @@
 // `node scripts/capture-site-media.mjs [--only shots|clips] [--ids doc,sheet,copilot] [--scheme light|dark] [--include-copilot] [--no-dotenv] [--out dir]` (--ids redoes only the named shots or clips).
 // The app is the debug build of `consorsoffice-app --serve` driven in a real WebKit (the harness of scripts/webkit-dom), so what needs preparing is the
 // same: EO_APP or a build in target-193 / target, EO_PW_DIR with playwright-core, PLAYWRIGHT_BROWSERS_PATH, and the editor bundle
-// (node scripts/build-hwp-studio.mjs) and the rhwp checkout (node scripts/checkout-rhwp.mjs). The encoders are ffmpeg, cwebp and ImageMagick (see site-media/encode.mjs).
+// (node scripts/build-hwp-studio.mjs). The encoders are ffmpeg, cwebp and ImageMagick (see site-media/encode.mjs).
 // The `copilot` clip uses a real model: set GEMINI_API_KEY (or GOOGLE_API_KEY / GOOGLE_AI_API_KEY) in environment or repo-root `.env` (optional EO_GEMINI_MODEL),
 // or set EO_COPILOT_BASE_URL + EO_COPILOT_MODEL for a local loopback OpenAI-compatible server. Missing credentials fail closed when `copilot` is requested.
 // Output (default docs-site/public/media): shots/<module>-<light|dark>.webp and .png (the content part of the window cut to 16:10, 1280 px wide),

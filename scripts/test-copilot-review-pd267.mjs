@@ -223,13 +223,10 @@ function cssRules(file) {
 }
 
 test("a selection on paper (page, slide stage, PDF card) is the reference app's translucent blue in both themes", () => {
-  // `rhwp-studio/src/engine/selection-renderer.ts:94`: the selection overlay colour. The reference
-  // checkout is optional (CI `checks` has none), so the pinned value is checked against it only when present.
+  // `apps/hwp-studio/src/upstream/engine/selection-renderer.ts`: the selection overlay colour.
   const colour = "rgba(51,144,255,0.35)";
-  const referencePath = new URL("../third_party/rhwp/rhwp-studio/src/engine/selection-renderer.ts", import.meta.url);
-  if (fs.existsSync(referencePath)) {
-    assert.ok(fs.readFileSync(referencePath, "utf8").includes(`background:${colour}`), "the reference overlay colour is in the reference source");
-  }
+  const referencePath = new URL("../apps/hwp-studio/src/upstream/engine/selection-renderer.ts", import.meta.url);
+  assert.ok(fs.readFileSync(referencePath, "utf8").includes(`background:${colour}`), "the reference overlay colour is in the studio source");
   const rules = cssRules("content.css").filter((r) => r.selector.includes("::selection"));
   assert.ok(rules.length >= 1, "content.css paints the paper selection");
   const selectors = rules.flatMap((r) => r.selector.split(",").map((s) => s.trim()));

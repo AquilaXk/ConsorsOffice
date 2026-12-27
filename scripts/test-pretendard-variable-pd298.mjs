@@ -10,7 +10,7 @@ import { PRETENDARD_STATIC_WEIGHTS, PRETENDARD_VARIABLE_FILE, variableFaceFor } 
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FONTS = path.join(REPO, "assets/fonts");
-const SUPPLY = path.join(REPO, "third_party/rhwp/rhwp-studio/src/core/generated/font-rule-projections/webfont-supply.ts");
+const FONT_LOADER = path.join(REPO, "apps/hwp-studio/src/core/font-loader.ts");
 const VARIABLE_NAME = path.posix.basename(PRETENDARD_VARIABLE_FILE);
 
 test("the nine weight names of the upstream catalog map to weights 100 to 900 on the one variable file", () => {
@@ -26,10 +26,12 @@ test("the nine weight names of the upstream catalog map to weights 100 to 900 on
   assert.equal(variableFaceFor("fonts/Pretendard-Bold.woff2.evil"), null);
 });
 
-test("every Pretendard file the upstream catalog can request is mapped", { skip: !fs.existsSync(SUPPLY) && "rhwp checkout absent" }, () => {
-  const requested = new Set(readText(SUPPLY).match(/fonts\/Pretendard-[A-Za-z]+\.woff2/g));
-  assert.ok(requested.size >= 9, `expected the catalog to name the nine weights, found ${requested.size}`);
-  for (const file of requested) assert.ok(variableFaceFor(file), `${file} has no variable mapping`);
+test("font-loader routes all nine Pretendard weight names through pretendard-variable", () => {
+  const loader = readText(FONT_LOADER);
+  assert.ok(loader.includes("pretendard-variable"), "font-loader must import pretendard-variable");
+  for (const name of ["Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"]) {
+    assert.ok(variableFaceFor(`fonts/Pretendard-${name}.woff2`), `fonts/Pretendard-${name}.woff2 has no variable mapping`);
+  }
 });
 
 test("assets/fonts holds the variable file and no static Pretendard file", () => {

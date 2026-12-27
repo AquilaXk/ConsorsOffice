@@ -387,10 +387,10 @@ test("notices list every bundled font family, the bundled npm package and the ge
 test("wasm dependency closure follows normal edges only and section replacement keeps the rest", () => {
   const pkg = (name, source) => ({ id: name, name, version: "1.0.0", source, license: "MIT", manifest_path: path.join(os.tmpdir(), "missing", name, "Cargo.toml") });
   const metadata = {
-    packages: [pkg("rhwp", null), pkg("normal", "registry"), pkg("buildonly", "registry"), pkg("devonly", "registry"), pkg("transitive", "registry")],
+    packages: [pkg("hwp2x", null), pkg("normal", "registry"), pkg("buildonly", "registry"), pkg("devonly", "registry"), pkg("transitive", "registry")],
     resolve: {
       nodes: [
-        { id: "rhwp", deps: [
+        { id: "hwp2x", deps: [
           { pkg: "normal", dep_kinds: [{ kind: null }] },
           { pkg: "buildonly", dep_kinds: [{ kind: "build" }] },
           { pkg: "devonly", dep_kinds: [{ kind: "dev" }] },
@@ -400,7 +400,7 @@ test("wasm dependency closure follows normal edges only and section replacement 
       ],
     },
   };
-  assert.deepEqual(wasmDependencyClosure(metadata).map((p) => p.name), ["normal", "rhwp", "transitive"]);
+  assert.deepEqual(wasmDependencyClosure(metadata).map((p) => p.name), ["hwp2x", "normal", "transitive"]);
   assert.equal(replaceSection(`head\n${BEGIN}\nold\n${END}\ntail`, "new"), `head\n${BEGIN}\n\nnew\n${END}\ntail`);
   assert.throws(() => replaceSection("no markers", "x"));
 });

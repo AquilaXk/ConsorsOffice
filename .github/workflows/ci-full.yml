@@ -154,7 +154,7 @@ jobs:
         with:
           expected-sha: ${{ inputs.expected_sha }}
 
-      - name: Setup Node.js for license and rhwp checkout scripts
+      - name: Setup Node.js for license and verification scripts
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
@@ -209,7 +209,7 @@ jobs:
         shell: pwsh
         run: ./scripts/check-windows-webview2.ps1
 
-      - name: Setup Node.js for the editor bundle and the rhwp checkout script
+      - name: Setup Node.js for the hwp-studio editor bundle
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
@@ -717,7 +717,7 @@ jobs:
         with:
           expected-sha: ${{ inputs.expected_sha }}
 
-      - name: Setup Node.js for the editor bundle and rhwp checkout
+      - name: Setup Node.js for the hwp-studio editor bundle
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"

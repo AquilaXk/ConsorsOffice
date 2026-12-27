@@ -14,6 +14,14 @@ async function typeFirstParagraph(page, text) {
   await page.keyboard.type(text);
 }
 
+/** Toggles a checkbox that sits in the hidden compatibility layer, whose click point the visible dialog would take. */
+async function setHiddenCheckbox(page, selector, checked = true) {
+  await page.$eval(selector, (el, value) => {
+    el.checked = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }, checked);
+}
+
 async function caretCell(page) {
   return page.evaluate(() => {
     const node = getSelection().anchorNode;
@@ -133,7 +141,7 @@ export const docSteps = [
     await page.fill("#doc-font-scale", "150");
     await page.selectOption("#doc-font-position-kind", "raised");
     await page.fill("#doc-font-position-value", "4");
-    await page.check("#doc-font-kerning");
+    await setHiddenCheckbox(page, "#doc-font-kerning");
     await page.fill("#doc-font-kerning-value", "12");
     await page.click("#btn-doc-font-apply");
     await page.waitForSelector(`${EDITOR} .eo-run`);
@@ -183,7 +191,7 @@ export const docSteps = [
     await page.selectOption("#doc-font-num-spacing", "2");
     await page.selectOption("#doc-font-num-form", "1");
     await page.selectOption("#doc-font-style-set", "3");
-    await page.uncheck("#doc-font-grid");
+    await setHiddenCheckbox(page, "#doc-font-grid", false);
     await page.click("#btn-doc-font-apply");
     await page.waitForSelector(`${EDITOR} .eo-run`);
     const style = await page.$eval(`${EDITOR} .eo-run`, (el) => ({ numeric: getComputedStyle(el).fontVariantNumeric, features: getComputedStyle(el).fontFeatureSettings }));
@@ -198,61 +206,96 @@ export const docSteps = [
     assert.equal(hit[0].scalePercent, 150);
   }],
 
-  // PD-376, PD-378, PD-477: every field, combo box and color button of the 글꼴 dialog has the compact control box (24px high, 12px text), the three
-  // controls under 한글 글꼴, 글꼴 스타일 and 크기 start on one line with no empty area below them.
-  ["글꼴 대화상자의 모든 컨트롤이 콤팩트 규격의 높이·글자 크기를 쓰고 한글 글꼴·글꼴 스타일·크기가 한 줄에서 시작한다", async (page) => {
+  // PD-376, PD-378, PD-477, PD-597, PD-940, PD-953, PD-1084: every visible field, combo box and colour button of the 글꼴 dialog has the
+  // compact control box (24px high, 12px text). The reference layout pairs 영어 글꼴 with 크기 and 한글 글꼴 with 글꼴 색 on two rows,
+  // shows 글꼴 스타일 as the two glyph toggles in 효과 (the old style combo is hidden compatibility state), and puts the 고급 fields on
+  // the reference columns with their units inside the one-box stepper.
+  ["글꼴 대화상자의 보이는 컨트롤이 콤팩트 규격의 높이·글자 크기를 쓰고 참조 좌표에 놓인다", async (page) => {
     await typeFirstParagraph(page, "가나다라");
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="font-dialog"]').click());
     await page.waitForSelector("#doc-font-dialog[open]");
+    const visibleBoxes = async (pane) => page.$$eval(
+      `${pane} .eo-stepper, ${pane} .custom-select, ${pane} .sb-color-host`,
+      (els) => els.filter((el) => !el.closest(".visually-hidden, [hidden]")).map((el) => {
+        const text = el.matches(".custom-select") ? el.querySelector(".custom-select-value") : el.matches(".sb-color-host") ? el.querySelector(".dialog-swatch-text") : el.querySelector("input");
+        const rect = el.getBoundingClientRect();
+        return { id: el.id || el.dataset.selectId, left: rect.left, top: rect.top, width: rect.width, height: rect.height, font: getComputedStyle(text).fontSize };
+      }),
+    );
     for (const tab of ["font", "advanced"]) {
       await page.click(`#doc-font-tab-${tab}`);
-      const pane = `#doc-font-pane-${tab}`;
-      const boxes = await page.$$eval(`${pane} .eo-stepper, ${pane} .custom-select, ${pane} .dialog-swatch`, (els) => els.filter((el) => el.getBoundingClientRect().height > 0).map((el) => {
-        const text = el.matches(".custom-select") ? el.querySelector(".custom-select-value") : el.matches(".dialog-swatch") ? el.querySelector(".dialog-swatch-text") : el.querySelector("input");
-        return { id: el.id || el.dataset.selectId, height: el.getBoundingClientRect().height, font: getComputedStyle(text).fontSize };
-      }));
-      assert.ok(boxes.length >= 4, `${tab}: the controls are found`);
+      const boxes = await visibleBoxes(`#doc-font-pane-${tab}`);
+      assert.ok(boxes.length >= 4, `${tab}: the visible controls are found`);
       for (const box of boxes) assert.deepEqual([box.height, box.font], [24, "12px"], `${tab}: ${box.id}`);
+      for (let i = 0; i < boxes.length; i += 1) {
+        for (let j = i + 1; j < boxes.length; j += 1) {
+          const ox = Math.min(boxes[i].left + boxes[i].width, boxes[j].left + boxes[j].width) - Math.max(boxes[i].left, boxes[j].left);
+          const oy = Math.min(boxes[i].top + boxes[i].height, boxes[j].top + boxes[j].height) - Math.max(boxes[i].top, boxes[j].top);
+          assert.ok(ox <= 0.5 || oy <= 0.5, `${tab}: ${boxes[i].id} and ${boxes[j].id} overlap by ${ox}x${oy}px`);
+        }
+      }
     }
     await page.click("#doc-font-tab-font");
-    const tops = await page.$$eval('.custom-select[data-select-id="doc-font-family"], .custom-select[data-select-id="doc-font-style"], .eo-stepper:has(#doc-font-size)', (els) => els.map((el) => el.getBoundingClientRect().top));
-    assert.equal(new Set(tops).size, 1, `한글 글꼴, 글꼴 스타일 and 크기 start on one line: ${tops}`);
-    // 크기 is a 68px field (the 9px text padding on both sides, the 20px button cell and room for four characters such as 10.5) and its spin buttons sit inside it: nothing is cut. The block holds no empty rows: it ends where 영어 글꼴 ends.
-    const size = await page.$eval("#doc-font-size", (el) => ({ width: el.parentNode.getBoundingClientRect().width, clipped: el.scrollWidth > el.clientWidth }));
-    assert.deepEqual(size, { width: 68, clipped: false });
-    const block = await page.evaluate(() => ({
-      end: document.querySelector("#doc-font-pane-font .dialog-font-top").getBoundingClientRect().bottom,
-      latin: document.querySelector('.custom-select[data-select-id="doc-font-latin"]').getBoundingClientRect().bottom,
-      colors: document.querySelector("#doc-font-pane-font .dialog-font-colors").getBoundingClientRect().top,
-    }));
-    assert.deepEqual([block.end - block.latin, block.colors - block.end], [0, 12], "no empty area under 영어 글꼴, and the next row is a row gap (12px) below");
-    // Every group is the same distance from the next on both tabs, the last group of a tab from the preview group included.
-    for (const tab of ["font", "advanced"]) {
-      await page.click(`#doc-font-tab-${tab}`);
-      const gaps = await page.$$eval(`#doc-font-pane-${tab} > fieldset, #doc-font-dialog .doc-font-preview-body fieldset`, (els) => els.slice(1).map((el, i) => Math.round(el.getBoundingClientRect().top - els[i].getBoundingClientRect().bottom)));
-      assert.ok(gaps.length >= 1 && gaps.every((gap) => gap === 8), `${tab}: the gaps between groups are 8px (--dialog-group-gap): ${gaps}`);
-    }
-    // The 고급 tab's boxes all start at one left edge, the 글꼴 커닝 box (96px, like the 값 boxes) included, with its 포인트 이상 label right after it;
-    // the label column is as wide as its widest cell (the 글꼴 커닝 check box and label), so every label ends before the boxes start.
-    const edges = await page.evaluate(() => {
-      const left = (selector) => document.querySelector(selector).getBoundingClientRect().left;
-      const stepper = (id) => `#doc-font-pane-advanced .eo-stepper:has(#${id})`;
-      const combo = (id) => `#doc-font-pane-advanced .custom-select[data-select-id="${id}"]`;
-      const kern = document.querySelector(stepper("doc-font-kerning-value")).getBoundingClientRect();
-      const unit = document.querySelector("#doc-font-kerning-unit").getBoundingClientRect();
-      const value = document.querySelector(stepper("doc-font-spacing-value")).getBoundingClientRect();
-      const labels = [...document.querySelectorAll("#doc-font-pane-advanced .dialog-grid .dialog-label, #doc-font-pane-advanced .dialog-grid-wide .dialog-label")]
-        .filter((l) => l.getBoundingClientRect().width > 0 && l.parentElement.firstElementChild === l || l.matches("[for=doc-font-style-set]"));
+    const rows = await page.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const latin = rect('.custom-select[data-select-id="doc-font-latin"]');
+      const family = rect('.custom-select[data-select-id="doc-font-family"]');
+      const size = rect(".eo-stepper:has(#doc-font-size)");
+      const color = rect("#doc-font-color-host");
+      const underline = rect('.custom-select[data-select-id="doc-font-underline-style"]');
+      const underlineColor = rect("#doc-font-underline-color-host");
+      const emphasis = rect('.custom-select[data-select-id="doc-font-emphasis"]');
+      const styleSelect = document.querySelector('.custom-select[data-select-id="doc-font-style"]');
+      const glyphs = [...document.querySelectorAll("#doc-font-dialog .doc-font-glyph-option")].map((button) => {
+        const r = button.getBoundingClientRect();
+        return { id: button.id, visible: r.width > 0 && r.height > 0 && !button.closest(".visually-hidden, [hidden]") && getComputedStyle(button).visibility !== "hidden", height: r.height, top: r.top, bottom: r.bottom };
+      });
       return {
-        lefts: [stepper("doc-font-scale"), combo("doc-font-spacing-kind"), combo("doc-font-position-kind"), stepper("doc-font-kerning-value"), combo("doc-font-ligatures"), combo("doc-font-num-spacing"), combo("doc-font-style-set")].map(left),
-        kernWidth: [kern.width, value.width], unitGap: unit.left - kern.right,
-        labelEnds: labels.map((l) => { const r = document.createRange(); r.selectNodeContents(l); return left(stepper("doc-font-scale")) - r.getBoundingClientRect().right; }),
+        latin: { top: latin.top }, family: { top: family.top }, size: { top: size.top, width: size.width },
+        color: { top: color.top }, underline: { top: underline.top, bottom: underline.bottom },
+        underlineColor: { top: underlineColor.top }, emphasis: { top: emphasis.top },
+        styleHidden: Boolean(styleSelect?.closest(".visually-hidden")), glyphs,
       };
     });
-    assert.equal(new Set(edges.lefts.map((x) => Math.round(x * 2))).size, 1, `the boxes of the 고급 tab start at one left edge, the 글꼴 커닝 box included: ${edges.lefts}`);
-    assert.deepEqual(edges.kernWidth[0], edges.kernWidth[1], "the 글꼴 커닝 box is as wide as the 값 boxes");
-    assert.ok(Math.abs(edges.unitGap - 8) <= 1, `포인트 이상 follows the 글꼴 커닝 box by the 8px dialog gap: ${edges.unitGap}`);
-    assert.ok(edges.labelEnds.every((gap) => gap >= 8), `every label ends at least 8px before the boxes: ${edges.labelEnds}`);
+    assert.ok(Math.abs(rows.size.top - rows.latin.top) <= 1, `영어 글꼴 and 크기 start on one line: ${rows.latin.top} / ${rows.size.top}`);
+    assert.ok(Math.abs(rows.color.top - rows.family.top) <= 1, `한글 글꼴 and 글꼴 색 start on one line: ${rows.family.top} / ${rows.color.top}`);
+    assert.ok(Math.abs(rows.family.top - rows.latin.top - 50) <= 1, `the 한글 글꼴 row sits 50px below the 영어 글꼴 row: ${rows.family.top - rows.latin.top}`);
+    assert.ok([rows.underline.top, rows.underlineColor.top, rows.emphasis.top].every((top) => Math.abs(top - rows.underline.top) <= 1), "밑줄 스타일, 밑줄 색 and 강조점 share one row");
+    assert.ok(Math.abs(rows.underline.top - rows.family.top - 74.5) <= 1, `the underline row sits 74.5px below the 한글 글꼴 row: ${rows.underline.top - rows.family.top}`);
+    assert.equal(rows.styleHidden, true, "the old style combo stays hidden compatibility state");
+    const visibleGlyphs = rows.glyphs.filter((g) => g.visible);
+    assert.deepEqual(visibleGlyphs.map((g) => g.id), [
+      "btn-doc-font-bold", "btn-doc-font-italic", "btn-doc-font-strike-toggle", "btn-doc-font-dstrike-toggle", "btn-doc-font-sup-toggle", "btn-doc-font-sub-toggle",
+    ]);
+    for (const glyph of visibleGlyphs) assert.ok(Math.abs(glyph.height - 21) <= 0.5, `${glyph.id} is 21px high: ${glyph.height}`);
+    assert.ok(visibleGlyphs.every((g) => g.top > rows.underline.bottom), "the 효과 glyphs sit below the underline row");
+    assert.deepEqual([rows.size.width, rows.size.top], [117, rows.latin.top - 1], "크기 keeps the 117px one-box stepper form above the row");
+    await page.click("#doc-font-tab-advanced");
+    const edges = await page.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const stepper = (id) => rect(`#doc-font-pane-advanced .eo-stepper:has(#${id})`);
+      const combo = (id) => rect(`#doc-font-pane-advanced .custom-select[data-select-id="${id}"]`);
+      const scale = stepper("doc-font-scale");
+      const kind = combo("doc-font-spacing-kind");
+      const value = stepper("doc-font-spacing-value");
+      const pkind = combo("doc-font-position-kind");
+      const pvalue = stepper("doc-font-position-value");
+      return {
+        scale: { left: scale.left, top: scale.top, bottom: scale.bottom }, kind: { left: kind.left, top: kind.top },
+        value: { left: value.left, top: value.top }, pkind: { left: pkind.left, top: pkind.top }, pvalue: { left: pvalue.left, top: pvalue.top },
+        units: [
+          document.querySelector("#doc-font-pane-advanced .eo-stepper:has(#doc-font-spacing-value) > .dialog-unit").textContent,
+          document.querySelector("#doc-font-pane-advanced .eo-stepper:has(#doc-font-position-value) > .dialog-unit").textContent,
+        ],
+      };
+    });
+    assert.ok(Math.abs(edges.scale.left - edges.kind.left) <= 0.5 && Math.abs(edges.kind.left - edges.pkind.left) <= 0.5, `장평, 간격 and 위치 labels share the left edge: ${[edges.scale.left, edges.kind.left, edges.pkind.left]}`);
+    assert.ok(Math.abs(edges.value.left - edges.kind.left - 178) <= 1, `값 boxes sit 178px right of the label column: ${edges.value.left - edges.kind.left}`);
+    assert.ok(Math.abs(edges.value.top - edges.kind.top) <= 0.5, `간격 and 값 share one row: ${edges.kind.top} / ${edges.value.top}`);
+    assert.ok(Math.abs(edges.pvalue.top - edges.pkind.top) <= 0.5, `위치 and 값 share one row: ${edges.pkind.top} / ${edges.pvalue.top}`);
+    assert.ok(Math.abs(edges.pkind.top - edges.kind.top - 53) <= 1, `the 위치 row sits 53px below the 간격 row: ${edges.pkind.top - edges.kind.top}`);
+    assert.ok(edges.scale.bottom < edges.kind.top, "장평 sits above the 간격 row");
+    assert.deepEqual(edges.units, ["pt", "pt"], "값 steppers keep their pt unit inside the one-box stepper");
   }],
 
   // PD-377, PD-477, PD-946: the number field is one compact bordered box: the value and its unit sit together at
@@ -364,8 +407,8 @@ export const docSteps = [
     await page.selectOption("#doc-font-underline-style", "14");
     await page.click("#doc-font-underline-color-host [data-color-toggle]");
     await page.click('#doc-font-underline-color-host .sb-hl-swatch[aria-label="#0000ff"]');
-    await page.check("#doc-font-dstrike");
-    await page.check("#doc-font-allcaps");
+    await setHiddenCheckbox(page, "#doc-font-dstrike");
+    await setHiddenCheckbox(page, "#doc-font-allcaps");
     await page.selectOption("#doc-font-emphasis", "3");
     await page.selectOption("#doc-font-latin", "Pretendard");
     await page.selectOption("#doc-font-family", "바탕");
@@ -819,7 +862,7 @@ export const docSteps = [
     assert.deepEqual(merged, { text: "앞뒤굵게 초록", bold: true, colored: false, img: 0, pwned: 0 });
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="paste-special"]').click());
     await page.waitForSelector("#doc-paste-special-dialog[open]");
-    assert.deepEqual(await page.$$eval("#doc-ps-format option", (o) => o.map((x) => x.textContent)), ["HTML 형식", "서식 없는 텍스트"]);
+    assert.deepEqual(await page.$$eval("#doc-ps-format option", (o) => o.map((x) => x.textContent)), ["HTML 형식", "서식 없는 텍스트", "그림"], "HTML text can also be drawn as a picture (PD-591)");
     await page.evaluate(() => document.querySelector("#doc-paste-special-dialog [data-dialog-close]").click());
   }],
 

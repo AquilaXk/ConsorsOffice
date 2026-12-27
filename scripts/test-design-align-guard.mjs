@@ -235,9 +235,9 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const unitSelectorParts = unitRules.reduce((sum, rule) => sum + selectorParts(rule.selector).length, 0);
   assert.equal(unitSelectorParts, 10, "dialog-unit rules keep the common stepper, review-pane rules, hidden guard and the PD-1003 sheet page unit and disabled resets; the font advanced pane keeps its units inside the boxes");
-  const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
+  const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit:not([hidden]))");
   assert.ok(common, "the shared unit minimum-width rule exists");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden]))", "min-width"), "var(--control-unit-width)");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "border"), "var(--control-border-width) solid var(--color-border-input)");
@@ -254,14 +254,14 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   assert.equal(declaration(shell, ".eo-stepper-buttons", "background"), "transparent");
   assert.equal(declaration(shell, ".eo-stepper-buttons", "border-radius"), "0");
   assert.equal(declaration(shell, ".eo-stepper-buttons::after", "content"), undefined, "no separate divider rule");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "border-inline-end"), undefined, "the old split input border is gone");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden])) > .eo-stepper-input.eo-stepper-input", "border-inline-end"), undefined, "the old split input border is gone");
   const screenSpecific = unitRules.filter((rule) =>
-    rule.selector.includes(":has(> .dialog-unit)") && selectorParts(rule.selector).some((part) => part.trim().startsWith("#")));
+    rule.selector.includes(":has(> .dialog-unit") && selectorParts(rule.selector).some((part) => part.trim().startsWith("#")));
   for (const rule of screenSpecific) {
     assert.deepEqual(rule.declarations.map(([name]) => name), ["width"], `screen rule repeats shared unit layout: ${rule.selector}`);
   }
   assert.equal(
-    declaration(shell, "#slide-cols-dialog .eo-stepper:has(> .dialog-unit)", "width"),
+    declaration(shell, "#slide-cols-dialog .eo-stepper:has(> .dialog-unit:not([hidden]))", "width"),
     "var(--control-width-sm)",
   );
 });

@@ -1078,7 +1078,7 @@
   --modal-doc-para-line-height: 16px;
   --modal-doc-para-check-w: 71px;
   --modal-doc-para-check-wide: 123px;
-  --modal-doc-font-size: 13px;
+  --modal-doc-font-size: 12px;
   --modal-doc-font-dialog-width: 419px;
   --modal-doc-font-dialog-height: 516px;
   --modal-doc-font-pane-width: 373px;
@@ -1086,7 +1086,7 @@
   --modal-doc-font-tab-width: 102px;
   --modal-doc-font-tab-height: 24px;
   --modal-doc-font-button-width: 50px;
-  --modal-doc-font-button-height: 20px;
+  --modal-doc-font-button-height: 24px;
   --modal-doc-font-control-wide: 228px;
   --modal-doc-font-control-mid: 111px;
   --modal-doc-font-control-small: 110px;

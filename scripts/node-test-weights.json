@@ -205,6 +205,7 @@
   "test-webui-border-dialogs-pd576.mjs": 6,
   "test-webui-border-dialogs-pd591.mjs": 5,
   "test-webui-chart-kinds-pd402.mjs": 42,
+  "test-webui-ci-baseline-fix-pd1084.mjs": 1,
   "test-webui-color-picker.mjs": 47,
   "test-webui-context-base-alignment.mjs": 1,
   "test-webui-converter-source.mjs": 103,

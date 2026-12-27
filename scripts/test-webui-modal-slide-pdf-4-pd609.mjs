@@ -101,7 +101,7 @@ test("열 dialog puts cm beside the value inside the box and the chevrons inside
   assert.match(SLIDE_CSS, /\.eo-stepper\.eo-stepper \{[^}]*grid-template-columns: auto auto minmax\(0, 1fr\) var\(--stepper-width\);/);
   assert.match(SLIDE_CSS, /\.eo-stepper > \.eo-stepper-buttons \{ grid-area: 1 \/ 4; \}/);
   assert.match(SLIDE_CSS, /\.eo-stepper > \.dialog-unit \{[^}]*grid-area: 1 \/ 2;/);
-  assert.match(SLIDE_CSS, /#slide-cols-dialog \.eo-stepper:has\(> \.dialog-unit\) \{ width: var\(--control-width-sm\); \}/);
+  assert.match(SLIDE_CSS, /#slide-cols-dialog \.eo-stepper:has\(> \.dialog-unit:not\(\[hidden\]\)\) \{ width: var\(--control-width-sm\); \}/);
   assert.match(SLIDE_CSS, /#slide-cols-dialog \.dialog-footer \{[^}]*justify-content: flex-end;[^}]*gap: var\(--space-4\);/);
 });
 

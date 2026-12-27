@@ -1,5 +1,5 @@
-//! PD-263: a document saved to a format that holds no comments or tracked changes (HWPX, RTF, Markdown, text, PDF) says how
-//! many were left out, and an HWPX save says it leaves out the first-page header and footer.
+//! PD-263: a document saved to a format that holds no comments or tracked changes (RTF, Markdown, text, PDF) says how
+//! many were left out, while DOCX, ODT, and HWPX preserve comments, tracked changes, and first-page headers/footers.
 
 use consorsoffice_app::ConsorsOfficeIpcRouter;
 
@@ -26,13 +26,7 @@ fn warnings_of(target: &str, extra: &str) -> String {
 
 #[test]
 fn formats_without_comments_or_tracked_changes_count_what_they_leave_out() {
-    for (target, label) in [
-        ("hwpx", "HWPX"),
-        ("rtf", "RTF"),
-        ("md", "MD"),
-        ("txt", "TXT"),
-        ("pdf", "PDF"),
-    ] {
+    for (target, label) in [("rtf", "RTF"), ("md", "MD"), ("txt", "TXT"), ("pdf", "PDF")] {
         let w = warnings_of(target, "");
         assert!(
             w.contains(&format!("{label} 저장에서 빠진 메모 2개")),
@@ -47,22 +41,19 @@ fn formats_without_comments_or_tracked_changes_count_what_they_leave_out() {
 
 #[test]
 fn formats_that_hold_them_do_not_warn() {
-    for target in ["docx", "odt"] {
+    for target in ["docx", "odt", "hwpx"] {
         let w = warnings_of(target, "");
         assert!(!w.contains("저장에서 빠진"), "{target}: {w}");
     }
 }
 
 #[test]
-fn hwpx_says_it_leaves_out_the_first_page_header_and_footer() {
+fn hwpx_preserves_first_page_header_and_footer_without_loss_warning() {
     let frame = r#""header":[{"type":"paragraph","runs":[{"text":"머리글"}]}],
         "firstHeader":[{"type":"paragraph","runs":[{"text":"표지 머리글"}]}],
         "firstFooter":[{"type":"paragraph","runs":[{"text":"표지 바닥글"}]}],"#;
     let w = warnings_of("hwpx", frame);
-    assert!(
-        w.contains("HWPX 저장에서 빠진 첫 쪽 머리글·바닥글 2개"),
-        "{w}"
-    );
+    assert!(!w.contains("저장에서 빠진"), "{w}");
 }
 
 fn json_str_field(json: &str, key: &str) -> String {

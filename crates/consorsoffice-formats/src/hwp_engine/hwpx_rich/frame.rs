@@ -30,6 +30,23 @@ use crate::{
 
 /// Maximum simultaneously open track-change revision ranges while parsing a section.
 const MAX_ACTIVE_TRACK_CHANGE_RANGES: usize = 64;
+/// Maximum lines collected inside one `<hp:fieldBegin type="MEMO">` subList.
+const MAX_MEMO_LINES: usize = 1_024;
+/// Maximum raw byte length buffered for any field `Command` / `Direction` parameter.
+const MAX_FIELD_PARAM_BYTES: usize = 4_096;
+
+/// Appends at most `max_bytes` UTF-8 bytes from `src` into `dst` (staying on a char boundary).
+fn push_bounded(dst: &mut String, src: &str, max_bytes: usize) {
+    let rem = max_bytes.saturating_sub(dst.len());
+    if rem == 0 || src.is_empty() {
+        return;
+    }
+    if src.len() <= rem {
+        dst.push_str(src);
+    } else {
+        dst.push_str(&truncate_utf8(src, rem));
+    }
+}
 
 /// Header and footer controls that are not kept.
 #[derive(Default)]
@@ -427,10 +444,12 @@ impl SectionWalker {
         let mut begin: Option<(String, String, String, Option<u32>)> = None;
         let mut param_slot: Option<&'static str> = None;
         let mut command = String::new();
+        let mut direction = String::new();
         let mut memo_author = String::new();
         let mut memo_date = String::new();
         let mut memo_number: Option<u32> = None;
         let mut memo_lines: Vec<String> = Vec::new();
+        let mut memo_total_bytes = 0usize;
         let mut in_memo_sublist = 0usize;
         let mut in_memo_p = false;
         let mut in_memo_t = false;
@@ -448,20 +467,33 @@ impl SectionWalker {
                         } else if *name == "hp:t" && in_memo_p {
                             in_memo_t = true;
                         } else if *name == "hp:lineBreak" && in_memo_t {
-                            cur_memo_line.push('\n');
+                            let avail = MAX_NOTE_TEXT_BYTES.saturating_sub(memo_total_bytes);
+                            push_bounded(&mut cur_memo_line, "\n", avail);
                         } else if *name == "hp:tab" && in_memo_t {
-                            cur_memo_line.push('\t');
+                            let avail = MAX_NOTE_TEXT_BYTES.saturating_sub(memo_total_bytes);
+                            push_bounded(&mut cur_memo_line, "\t", avail);
                         }
                     }
                     XmlEvent::Text(text) if in_memo_t => {
-                        if cur_memo_line.len() < MAX_NOTE_TEXT_BYTES {
-                            cur_memo_line.push_str(text);
-                        }
+                        let avail = MAX_NOTE_TEXT_BYTES.saturating_sub(memo_total_bytes);
+                        push_bounded(&mut cur_memo_line, text, avail);
                     }
                     XmlEvent::End("hp:t") => in_memo_t = false,
                     XmlEvent::End("hp:p") => {
                         if in_memo_p {
-                            memo_lines.push(std::mem::take(&mut cur_memo_line));
+                            let line = std::mem::take(&mut cur_memo_line);
+                            if memo_lines.len() < MAX_MEMO_LINES
+                                && memo_total_bytes < MAX_NOTE_TEXT_BYTES
+                            {
+                                let sep = usize::from(!memo_lines.is_empty());
+                                let rem = MAX_NOTE_TEXT_BYTES
+                                    .saturating_sub(memo_total_bytes.saturating_add(sep));
+                                let kept = truncate_utf8(&line, rem);
+                                memo_total_bytes = memo_total_bytes
+                                    .saturating_add(sep)
+                                    .saturating_add(kept.len());
+                                memo_lines.push(kept);
+                            }
                             in_memo_p = false;
                         }
                     }
@@ -639,7 +671,8 @@ impl SectionWalker {
                     let pname = attr(attrs, "name");
                     param_slot =
                         match (begin.as_ref().map(|(ft, ..)| ft.as_str()), pname.as_deref()) {
-                            (Some("CLICK_HERE"), Some("Direction")) => Some("command"),
+                            (Some("CLICK_HERE"), Some("Direction")) => Some("direction"),
+                            (Some("CLICK_HERE"), _) => None,
                             (Some("MEMO"), Some("Author")) => Some("memo_author"),
                             (Some("MEMO"), Some("CreateDateTime" | "Date")) => Some("memo_date"),
                             (Some("MEMO"), Some("Number")) => Some("memo_number"),
@@ -685,9 +718,10 @@ impl SectionWalker {
                     self.frame.first_page_different = true;
                 }
                 XmlEvent::Text(text) => match param_slot {
-                    Some("command") => command.push_str(text),
-                    Some("memo_author") => memo_author.push_str(text),
-                    Some("memo_date") => memo_date.push_str(text),
+                    Some("command") => push_bounded(&mut command, text, MAX_FIELD_PARAM_BYTES),
+                    Some("direction") => push_bounded(&mut direction, text, MAX_FIELD_PARAM_BYTES),
+                    Some("memo_author") => push_bounded(&mut memo_author, text, MAX_AUTHOR_BYTES),
+                    Some("memo_date") => push_bounded(&mut memo_date, text, MAX_DATE_BYTES),
                     Some("memo_number") => {
                         if let Ok(n) = text.trim().parse::<u32>() {
                             if n > 0 {
@@ -744,15 +778,24 @@ impl SectionWalker {
                     } else {
                         command
                     };
+                    let body_bounded = truncate_utf8(&body, MAX_NOTE_TEXT_BYTES);
+                    self.text_budget
+                        .charge(body_bounded.len(), "HWPX 메모 본문")?;
                     if self.comment_ids_seen.insert(cid) {
                         self.comments.push(RichComment {
                             id: cid,
                             author: truncate_utf8(&memo_author, MAX_AUTHOR_BYTES),
                             date: truncate_utf8(&memo_date, MAX_DATE_BYTES),
-                            text: truncate_utf8(&body, MAX_NOTE_TEXT_BYTES),
+                            text: body_bounded,
                         });
                     }
                     self.active_memos.push((id, cid, false));
+                }
+                "CLICK_HERE" => {
+                    if let Some(code) = hwpx_field_code_from_begin("CLICK_HERE", &direction) {
+                        self.active_field_code = Some((id, code));
+                        self.field_code_emitted = false;
+                    }
                 }
                 other => {
                     if let Some(code) = hwpx_field_code_from_begin(other, &command) {

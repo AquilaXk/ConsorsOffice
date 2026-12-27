@@ -778,7 +778,7 @@ pub(crate) fn encode_target(
             if host_draws_pdf(format, source, options) {
                 match render_document(doc, title, options, render) {
                     Ok(pdf) => {
-                        warnings.extend(doc_save_loss(doc, DocumentFormat::Hwpx).warnings("PDF"));
+                        warnings.extend(doc_save_loss(doc, DocumentFormat::Doc).warnings("PDF"));
                         return Ok(pdf);
                     }
                     Err(reason) => warnings.push(render_fallback_warning(&reason)),

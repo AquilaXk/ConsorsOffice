@@ -18,12 +18,13 @@ use super::hwpx_parts::{
     HEADING_OUTLINE, HWPUNIT_PER_TWIP, LIST_LEFT_MARGIN, MAX_HWPX_BORDER_FILLS,
     MEMO_PROPERTIES_XML, NS_CORE, NS_PARAGRAPH, NS_SECTION, SETTINGS_XML, VERSION_XML,
 };
+pub(crate) use super::hwpx_unpack::section_xml;
+use crate::bytes_hash::{hash_bytes, random_seed};
+use crate::doc_engine::docx_write_helpers::slice_cell_links;
 use crate::hwpx_patcher::{
     hwpx_block_fingerprint, hwpx_page_frame_fingerprint, patch_header_xml, HwpxHeaderPatch,
     HwpxPreservedPackage,
 };
-pub(crate) use super::hwpx_unpack::section_xml;
-use crate::doc_engine::docx_write_helpers::slice_cell_links;
 use crate::office_codecs::checked_part;
 use crate::rich_char_spacing::MAX_SPACING_PERCENT;
 use crate::rich_document::{
@@ -31,14 +32,14 @@ use crate::rich_document::{
     RichDocument, RichField, RichPageMargins, RichPaper, RichParagraph,
 };
 use crate::rich_image::{check_document_images, RichImage};
-use crate::rich_image_writers::{hwpx_picture_run, MediaParts};
+use crate::rich_image_writers::hwpx_picture_run;
 use crate::rich_link_writers::{external_link_groups, hwpx_link_begin, hwpx_link_end};
 use crate::rich_list_writers::{
     hwpx_numberings_xml, hwpx_ordered_run_ids, list_kind_of, plan_lists, HWPX_MAX_LIST_LEVEL,
 };
 use crate::rich_notes::{
     is_deleted_run, RichComment, RichNoteKind, RichRevision, RichRevisionKind, MAX_AUTHOR_BYTES,
-    MAX_DATE_BYTES, MAX_REVISIONS_PER_DOCUMENT,
+    MAX_DATE_BYTES, MAX_NOTE_TEXT_BYTES, MAX_REVISIONS_PER_DOCUMENT,
 };
 use crate::rich_page_frame::{
     hwpx_frame_control_typed, hwpx_number_control, hwpx_page_hiding_control,
@@ -56,7 +57,7 @@ use crate::rtf_xml_helpers::{
     extract_attr, extract_attr_from_fragment, extract_tag_bodies, extract_tags_with_attrs,
 };
 use crate::text_limits::truncate_utf8;
-use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, RichImageFormat, XmlSanitizer, ZipArchiveCodec};
 
 /// OPF metadata entry marking a document as a template (`.hwtx`).
 pub const HWPX_TEMPLATE_META_MARKER: &str =
@@ -66,18 +67,119 @@ const HWPX_MEDIA_DIR: &str = "BinData";
 const META_AGENCY: &str = "officialAgency";
 const META_APPROVAL: &str = "approvalLines";
 
-fn hpf_media_items(media: &MediaParts) -> String {
-    media
-        .listing()
-        .iter()
-        .enumerate()
-        .map(|(idx, (path, mime))| {
-            format!(
-                "<opf:item id=\"image{}\" href=\"{path}\" media-type=\"{mime}\" isEmbeded=\"1\"/>",
-                idx + 1
-            )
-        })
-        .collect()
+struct HwpxMediaEntry {
+    item_id: String,
+    path: String,
+    bytes: Vec<u8>,
+    format: RichImageFormat,
+}
+
+struct HwpxMediaRef {
+    ordinal: usize,
+    item_id: String,
+}
+
+/// Collision-free HWPX media allocator shared by body images and table cell images.
+///
+/// Accounts for preserved `original_hpf_items` and `auxiliary_parts` so newly added pictures
+/// never reuse an existing OPF item ID or `BinData/*` ZIP path.
+struct HwpxMediaBag {
+    entries: Vec<HwpxMediaEntry>,
+    by_hash: HashMap<(usize, u64), Vec<usize>>,
+    used_ids: HashSet<String>,
+    used_paths: HashSet<String>,
+    next_num: usize,
+    seed: u64,
+    references: usize,
+}
+
+impl HwpxMediaBag {
+    fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+            by_hash: HashMap::new(),
+            used_ids: HashSet::new(),
+            used_paths: HashSet::new(),
+            next_num: 1,
+            seed: random_seed(),
+            references: 0,
+        }
+    }
+
+    fn bump_image_num(token: &str, next_num: &mut usize) {
+        let base = token.rsplit('/').next().unwrap_or(token);
+        let stem = base.split('.').next().unwrap_or(base);
+        if let Some(num) = stem
+            .strip_prefix("image")
+            .and_then(|digits| digits.parse::<usize>().ok())
+        {
+            *next_num = (*next_num).max(num.saturating_add(1));
+        }
+    }
+
+    fn from_preserved(preserved: Option<&HwpxPreservedPackage>) -> Self {
+        let mut bag = Self::new();
+        if let Some(pkg) = preserved {
+            for item in &pkg.original_hpf_items {
+                bag.used_ids.insert(item.id.clone());
+                bag.used_paths.insert(item.href.clone());
+                Self::bump_image_num(&item.id, &mut bag.next_num);
+                Self::bump_image_num(&item.href, &mut bag.next_num);
+            }
+            for (path, _) in &pkg.auxiliary_parts {
+                bag.used_paths.insert(path.clone());
+                Self::bump_image_num(path, &mut bag.next_num);
+            }
+            bag.references = pkg.original_hpf_items.len();
+        }
+        bag
+    }
+
+    fn add(&mut self, dir: &str, img: &RichImage) -> HwpxMediaRef {
+        self.references = self.references.saturating_add(1);
+        let ordinal = self.references;
+        let bytes = img.bytes();
+        let key = (bytes.len(), hash_bytes(bytes, self.seed));
+        let known = self
+            .by_hash
+            .get(&key)
+            .and_then(|cands| cands.iter().find(|&&at| self.entries[at].bytes == bytes));
+        if let Some(&at) = known {
+            return HwpxMediaRef {
+                ordinal,
+                item_id: self.entries[at].item_id.clone(),
+            };
+        }
+        let ext = img.format().extension();
+        let (item_id, path) = loop {
+            let k = self.next_num;
+            self.next_num = self.next_num.saturating_add(1);
+            let candidate_id = format!("image{k}");
+            let candidate_path = format!("{dir}/image{k}.{ext}");
+            if !self.used_ids.contains(&candidate_id) && !self.used_paths.contains(&candidate_path)
+            {
+                break (candidate_id, candidate_path);
+            }
+        };
+        self.used_ids.insert(item_id.clone());
+        self.used_paths.insert(path.clone());
+        let idx = self.entries.len();
+        self.by_hash.entry(key).or_default().push(idx);
+        self.entries.push(HwpxMediaEntry {
+            item_id: item_id.clone(),
+            path,
+            bytes: bytes.to_vec(),
+            format: img.format(),
+        });
+        HwpxMediaRef { ordinal, item_id }
+    }
+
+    fn into_entries(self) -> Vec<(String, Vec<u8>)> {
+        self.entries
+            .into_iter()
+            .map(|e| (e.path, e.bytes))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +202,7 @@ struct ShapeTables {
     para_map: HashMap<HwpxParaShape, usize>,
     para_id_offset: usize,
     styles: Vec<HwpxStyle>,
+    updated_styles: Vec<(usize, HwpxStyle)>,
     style_map: HashMap<u8, usize>,
     custom_style_map: HashMap<String, usize>,
     style_id_offset: usize,
@@ -196,10 +299,11 @@ fn hwpx_memo_begin(field_id: u32, comment: &RichComment, next_para_id: &mut u32)
     for line in comment.text.split('\n') {
         let pid = *next_para_id;
         *next_para_id = next_para_id.saturating_add(1);
+        let safe_line = clean_control_chars(line, MAX_NOTE_TEXT_BYTES);
         let _ = write!(
             paras,
             "<hp:p id=\"{pid}\" paraPrIDRef=\"0\" styleIDRef=\"0\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>{}</hp:t></hp:run></hp:p>",
-            XmlSanitizer::escape(line)
+            XmlSanitizer::escape(&safe_line)
         );
     }
     format!(
@@ -278,6 +382,7 @@ impl ShapeTables {
             para_map: HashMap::from([(HwpxParaShape::default(), 0)]),
             para_id_offset: 0,
             styles: Vec::new(),
+            updated_styles: Vec::new(),
             style_map: HashMap::new(),
             custom_style_map: HashMap::new(),
             style_id_offset: 1,
@@ -313,6 +418,7 @@ impl ShapeTables {
             para_map: HashMap::new(),
             para_id_offset: h.max_para_pr_id.saturating_add(1),
             styles: Vec::new(),
+            updated_styles: Vec::new(),
             style_map: HashMap::new(),
             custom_style_map: HashMap::new(),
             style_id_offset: h.max_style_id.saturating_add(1),
@@ -371,6 +477,11 @@ impl ShapeTables {
             .enumerate()
             .map(|(i, s)| style_xml(self.style_id_offset + i, s))
             .collect();
+        let updated_styles_xml = self
+            .updated_styles
+            .iter()
+            .map(|(id, s)| (*id, style_xml(*id, s)))
+            .collect();
         let memo_properties_xml = (self.has_memos && !pkg.header_ids.has_memo_properties)
             .then(|| MEMO_PROPERTIES_XML.to_string());
         let extra_track_changes_xml = self.track_changes.iter().map(track_change_xml).collect();
@@ -385,6 +496,7 @@ impl ShapeTables {
             extra_char_prs_xml,
             extra_para_prs_xml,
             extra_styles_xml,
+            updated_styles_xml,
             memo_properties_xml,
             extra_track_changes_xml,
             extra_track_change_authors_xml,
@@ -447,6 +559,47 @@ impl ShapeTables {
         )
     }
 
+    fn build_custom_style(&mut self, def: &RichStyleDef) -> HwpxStyle {
+        let font = def.font.as_deref().map_or(0, |f| self.font_index(f));
+        let char_shape = HwpxCharShape {
+            bold: def.bold,
+            italic: def.italic,
+            underline: def.underline,
+            height: def
+                .size_half_pt
+                .map_or(DEFAULT_CHAR_HEIGHT, |s| u32::from(s) * 50),
+            font,
+            font_east: font,
+            text_color: def.color.as_deref().and_then(hex_rgb),
+            ..HwpxCharShape::default()
+        };
+        let para_shape = HwpxParaShape {
+            align: hwpx_align_token(def.alignment),
+            left_margin: def
+                .left_indent_twips
+                .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+            intent: def
+                .first_line_indent_twips
+                .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP as i32)),
+            prev_margin: def
+                .space_before_twips
+                .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+            next_margin: def
+                .space_after_twips
+                .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+            line_spacing: def.line_spacing.unwrap_or(DEFAULT_LINE_SPACING),
+            ..HwpxParaShape::default()
+        };
+        let char_pr = self.intern_char(char_shape);
+        let para_pr = self.intern_para(para_shape);
+        HwpxStyle {
+            name: def.name.clone(),
+            eng_name: def.name.clone(),
+            para_pr,
+            char_pr,
+        }
+    }
+
     /// Registers custom user styles (`doc.styles`) into `<hh:styles>` with their own `paraPr` & `charPr`.
     fn register_custom_styles(&mut self, styles: &[RichStyleDef]) {
         for raw in styles.iter().take(MAX_CUSTOM_STYLES) {
@@ -459,46 +612,47 @@ impl ShapeTables {
             {
                 continue;
             }
-            let font = def.font.as_deref().map_or(0, |f| self.font_index(f));
-            let char_shape = HwpxCharShape {
-                bold: def.bold,
-                italic: def.italic,
-                underline: def.underline,
-                height: def
-                    .size_half_pt
-                    .map_or(DEFAULT_CHAR_HEIGHT, |s| u32::from(s) * 50),
-                font,
-                font_east: font,
-                text_color: def.color.as_deref().and_then(hex_rgb),
-                ..HwpxCharShape::default()
-            };
-            let para_shape = HwpxParaShape {
-                align: hwpx_align_token(def.alignment),
-                left_margin: def
-                    .left_indent_twips
-                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
-                intent: def
-                    .first_line_indent_twips
-                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP as i32)),
-                prev_margin: def
-                    .space_before_twips
-                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
-                next_margin: def
-                    .space_after_twips
-                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
-                line_spacing: def.line_spacing.unwrap_or(DEFAULT_LINE_SPACING),
-                ..HwpxParaShape::default()
-            };
-            let char_pr = self.intern_char(char_shape);
-            let para_pr = self.intern_para(para_shape);
+            let style = self.build_custom_style(&def);
             let style_id = self.style_id_offset + self.styles.len();
-            self.styles.push(HwpxStyle {
-                name: def.name.clone(),
-                eng_name: def.name.clone(),
-                para_pr,
-                char_pr,
-            });
+            self.styles.push(style);
             self.custom_style_map.insert(def.name, style_id);
+        }
+    }
+
+    /// Synchronizes `doc.styles` against preserved header styles during surgical patching:
+    /// maps unchanged styles to their original `styleIDRef`, patches modified styles in place,
+    /// and appends newly added styles with fresh IDs.
+    fn sync_preserved_custom_styles(
+        &mut self,
+        styles: &[RichStyleDef],
+        preserved: &[(usize, RichStyleDef)],
+    ) {
+        let preserved_by_name: HashMap<&str, (usize, &RichStyleDef)> = preserved
+            .iter()
+            .map(|(id, def)| (def.name.as_str(), (*id, def)))
+            .collect();
+        for raw in styles.iter().take(MAX_CUSTOM_STYLES) {
+            let Some(def) = raw.clone().checked() else {
+                continue;
+            };
+            if def.name == "바탕글"
+                || is_reserved_style_name(&def.name)
+                || self.custom_style_map.contains_key(&def.name)
+            {
+                continue;
+            }
+            if let Some(&(orig_sid, orig_def)) = preserved_by_name.get(def.name.as_str()) {
+                self.custom_style_map.insert(def.name.clone(), orig_sid);
+                if orig_def.clone().checked().as_ref() != Some(&def) {
+                    let style = self.build_custom_style(&def);
+                    self.updated_styles.push((orig_sid, style));
+                }
+            } else {
+                let style = self.build_custom_style(&def);
+                let style_id = self.style_id_offset + self.styles.len();
+                self.styles.push(style);
+                self.custom_style_map.insert(def.name, style_id);
+            }
         }
     }
 
@@ -942,10 +1096,10 @@ impl SectionWriter {
         }
     }
 
-    fn picture_paragraph(&mut self, img: &RichImage, ordinal: usize, part: usize) {
+    /// `ordinal` numbers this reference (the picture id); `item_id` is the manifest item of the bytes.
+    fn picture_paragraph(&mut self, img: &RichImage, ordinal: usize, item_id: &str) {
         self.open_paragraph();
-        self.xml
-            .push_str(&hwpx_picture_run(img, ordinal, &format!("image{part}")));
+        self.xml.push_str(&hwpx_picture_run(img, ordinal, item_id));
         self.xml.push_str("</hp:p>");
     }
 
@@ -1053,7 +1207,7 @@ impl SectionWriter {
         &mut self,
         table: &RichTable,
         shapes: &mut ShapeTables,
-        media: &mut MediaParts,
+        media: &mut HwpxMediaBag,
     ) -> Result<(), ConsorsOfficeError> {
         let spans = table.span_map();
         let links = table.validated_links();
@@ -1149,11 +1303,7 @@ impl SectionWriter {
                     let _ = write!(self.xml,
                         "<hp:p id=\"{}\" paraPrIDRef=\"0\" styleIDRef=\"0\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\">{}</hp:p>",
                         self.next_para_id,
-                        hwpx_picture_run(
-                            &ci.image,
-                            picture.ordinal,
-                            &format!("image{}", picture.part)
-                        ),
+                        hwpx_picture_run(&ci.image, picture.ordinal, &picture.item_id),
                     );
                     self.next_para_id += 1;
                 }
@@ -1191,7 +1341,7 @@ impl HwpxCodec {
     pub fn pack(payload: &HwpxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         let mut sec = SectionWriter::new();
         let mut shapes = ShapeTables::new();
-        let mut media = MediaParts::new();
+        let mut media = HwpxMediaBag::new();
         for p in &payload.paragraphs {
             sec.text_paragraph(p);
         }
@@ -1199,7 +1349,7 @@ impl HwpxCodec {
             let rich = RichTable::new(tbl.clone());
             sec.table_paragraph(&rich, &mut shapes, &mut media)?;
         }
-        Self::pack_package(payload, header_xml(), sec.finish(), MediaParts::new())
+        Self::pack_package(payload, header_xml(), sec.finish(), HwpxMediaBag::new())
     }
 
     pub fn pack_rich(doc: &RichDocument, is_template: bool) -> Result<Vec<u8>, ConsorsOfficeError> {
@@ -1220,7 +1370,7 @@ impl HwpxCodec {
             None => None,
         };
         let use_surgical = preserved_pkg.is_some_and(|pkg| pkg.original_header_xml.is_some());
-        let mut media = MediaParts::new();
+        let mut media = HwpxMediaBag::from_preserved(preserved_pkg);
         let mut sec = match preserved_pkg.filter(|_| use_surgical) {
             Some(pkg) => SectionWriter::from_preserved(pkg),
             None => SectionWriter::new(),
@@ -1242,20 +1392,8 @@ impl HwpxCodec {
         }
         if !use_surgical {
             shapes.register_custom_styles(&doc.styles);
-        } else {
-            // Only register custom styles not already declared in the preserved header.
-            if let Some(orig_hdr) = preserved_pkg.and_then(|p| p.original_header_xml.as_deref()) {
-                let missing: Vec<RichStyleDef> = doc
-                    .styles
-                    .iter()
-                    .filter(|s| {
-                        let marker = format!("name=\"{}\"", XmlSanitizer::escape(&s.name));
-                        !orig_hdr.contains(&marker)
-                    })
-                    .cloned()
-                    .collect();
-                shapes.register_custom_styles(&missing);
-            }
+        } else if let Some(pkg) = preserved_pkg {
+            shapes.sync_preserved_custom_styles(&doc.styles, &pkg.preserved_custom_styles);
         }
         sec.margins = doc.page_frame.margins;
         sec.paper = doc.page_frame.paper;
@@ -1381,7 +1519,7 @@ impl HwpxCodec {
                 }
                 RichBlock::Image(img) => {
                     let picture = media.add(HWPX_MEDIA_DIR, img);
-                    sec.picture_paragraph(img, picture.ordinal, picture.part);
+                    sec.picture_paragraph(img, picture.ordinal, &picture.item_id);
                 }
                 RichBlock::ExternalImage(ext) => {
                     let placeholder = RichParagraph {
@@ -1443,7 +1581,7 @@ impl HwpxCodec {
         payload: &HwpxPayload,
         header: String,
         section: String,
-        media: MediaParts,
+        media: HwpxMediaBag,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let entries = Self::package_entries(payload, header, section, media)?;
         ZipArchiveCodec::pack_compressed(&entries)
@@ -1453,7 +1591,7 @@ impl HwpxCodec {
         payload: &HwpxPayload,
         header: String,
         section: String,
-        media: MediaParts,
+        media: HwpxMediaBag,
     ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         Self::package_entries_with_preserved(payload, header, section, media, None)
     }
@@ -1462,7 +1600,7 @@ impl HwpxCodec {
         payload: &HwpxPayload,
         header: String,
         section: String,
-        media: MediaParts,
+        media: HwpxMediaBag,
         preserved: Option<&HwpxPreservedPackage>,
     ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         let mut metadata = format!(
@@ -1491,9 +1629,14 @@ impl HwpxCodec {
         if let Some(pkg) = preserved {
             for item in &pkg.original_hpf_items {
                 if seen_paths.insert(item.href.clone()) {
+                    let embedded_attr = item
+                        .is_embedded
+                        .as_deref()
+                        .map(|v| format!(" isEmbeded=\"{}\"", XmlSanitizer::escape(v)))
+                        .unwrap_or_default();
                     let _ = write!(
                         hpf_extra_items,
-                        "<opf:item id=\"{}\" href=\"{}\" media-type=\"{}\" isEmbeded=\"1\"/>",
+                        "<opf:item id=\"{}\" href=\"{}\" media-type=\"{}\"{embedded_attr}/>",
                         XmlSanitizer::escape(&item.id),
                         XmlSanitizer::escape(&item.href),
                         XmlSanitizer::escape(&item.media_type),
@@ -1502,19 +1645,17 @@ impl HwpxCodec {
                 }
             }
         }
-        let new_media_listing = media.listing();
-        for (idx, (path, mime)) in new_media_listing.iter().enumerate() {
-            if seen_paths.insert(path.clone()) {
+        for entry in &media.entries {
+            if seen_paths.insert(entry.path.clone()) {
+                let mime = entry.format.mime();
                 let _ = write!(
                     hpf_extra_items,
-                    "<opf:item id=\"image{}\" href=\"{path}\" media-type=\"{mime}\" isEmbeded=\"1\"/>",
-                    idx + 1
+                    "<opf:item id=\"{}\" href=\"{}\" media-type=\"{mime}\" isEmbeded=\"1\"/>",
+                    XmlSanitizer::escape(&entry.item_id),
+                    XmlSanitizer::escape(&entry.path),
                 );
-                manifest_media.push((path.clone(), *mime));
+                manifest_media.push((entry.path.clone(), mime));
             }
-        }
-        if preserved.is_none() {
-            hpf_extra_items = hpf_media_items(&media);
         }
 
         let content_hpf = format!(

@@ -21,9 +21,10 @@ use consorsoffice_formats::rich_word_blocks::{
 };
 use consorsoffice_formats::{
     doc_save_loss, ConsorsOfficeError, DecodedContent, DocumentFormat, RichAlignment, RichBlock,
-    RichComment, RichDocument, RichLineSpacing, RichPageFrame, RichParagraph, RichRevision,
-    RichRevisionKind, RichRun, UniversalFormatConverter, XmlSanitizer, ZipArchiveCodec,
-    ZipSecurityPolicy,
+    RichCellParagraph, RichComment, RichDocument, RichImage, RichLineSpacing, RichPageFrame,
+    RichParagraph, RichRevision, RichRevisionKind, RichRun, RichTable, TableCellImage,
+    TableCellParagraphs, UniversalFormatConverter, XmlSanitizer, ZipArchiveCodec,
+    ZipSecurityPolicy, MAX_NOTE_TEXT_BYTES,
 };
 
 fn unpack_zip(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
@@ -1000,4 +1001,449 @@ fn build_minimal_hwpx(header_xml: &str, section_body: &str) -> Vec<u8> {
         ),
     ])
     .expect("pack minimal hwpx")
+}
+
+#[test]
+fn hwpx_patcher_appends_fonts_without_corrupting_fontfaces_parent() {
+    let base_doc = RichDocument {
+        title: "글꼴 패치".to_string(),
+        blocks: vec![
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("첫 문단")],
+                ..RichParagraph::default()
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("둘째 문단")],
+                ..RichParagraph::default()
+            })),
+        ],
+        ..RichDocument::default()
+    };
+    let orig_bytes = encode_hwpx(&base_doc);
+    let (mut doc, _) = decode_hwpx(&orig_bytes);
+    let RichBlock::Paragraph(p1) = &mut doc.blocks[1] else {
+        panic!("expected p1");
+    };
+    p1.runs[0].font = Some("나눔명조".to_string());
+
+    let saved = encode_hwpx(&doc);
+    let entries = unpack_zip(&saved);
+    let hdr = zip_text(&entries, "Contents/header.xml");
+    assert!(
+        hdr.contains("<hh:fontfaces itemCnt=\"7\">"),
+        "parent <hh:fontfaces itemCnt=\"7\"> must not be corrupted:\n{hdr}"
+    );
+    assert_eq!(
+        hdr.matches("fontCnt=\"2\"").count(),
+        7,
+        "all 7 <hh:fontface> children must have fontCnt=2:\n{hdr}"
+    );
+    assert_eq!(
+        hdr.matches("face=\"나눔명조\"").count(),
+        7,
+        "new font must be appended to every <hh:fontface>:\n{hdr}"
+    );
+    let (back, warnings) = decode_hwpx(&saved);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let RichBlock::Paragraph(bp1) = &back.blocks[1] else {
+        panic!("bp1");
+    };
+    assert_eq!(bp1.runs[0].font.as_deref(), Some("나눔명조"));
+}
+
+#[test]
+fn hwpx_patcher_expands_self_closing_containers_and_validates_merged_xml() {
+    let header_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<hh:head xmlns:hh=\"http://www.owpml.org/owpml/2011/head\" xmlns:hc=\"http://www.owpml.org/owpml/2011/core\" version=\"1.4\" secCnt=\"1\">",
+        "<hh:refList>",
+        "<hh:fontfaces itemCnt=\"1\"><hh:fontface lang=\"HANGUL\" fontCnt=\"1\"><hh:font id=\"0\" face=\"함초롬바탕\" type=\"TTF\" isEmbedded=\"0\"/></hh:fontface></hh:fontfaces>",
+        "<hh:borderFills itemCnt=\"2\"><hh:borderFill id=\"1\"/><hh:borderFill id=\"2\"/></hh:borderFills>",
+        "<hh:charProperties itemCnt=\"1\"><hh:charPr id=\"0\" height=\"1000\" textColor=\"#000000\"/></hh:charProperties>",
+        "<hh:paraProperties itemCnt=\"1\"><hh:paraPr id=\"0\"/></hh:paraProperties>",
+        "<hh:styles itemCnt=\"0\"/>",
+        "<hh:memoProperties itemCnt=\"0\"/>",
+        "<hh:trackChanges itemCnt=\"0\"/>",
+        "<hh:trackChangeAuthors itemCnt=\"0\"/>",
+        "</hh:refList></hh:head>"
+    );
+    let sec_body = concat!(
+        "<hp:p id=\"0\" paraPrIDRef=\"0\" styleIDRef=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>원본 첫 문단</hp:t></hp:run></hp:p>",
+        "<hp:p id=\"1\" paraPrIDRef=\"0\" styleIDRef=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>원본 둘째 문단</hp:t></hp:run></hp:p>"
+    );
+    let orig = build_minimal_hwpx(header_xml, sec_body);
+    let (mut doc, _) = decode_hwpx(&orig);
+    doc.styles.push(RichStyleDef {
+        name: "새스타일".to_string(),
+        bold: true,
+        ..RichStyleDef::default()
+    });
+    doc.comments.push(RichComment {
+        id: 1,
+        author: "검토자".to_string(),
+        date: "2026-12-27T10:00:00Z".to_string(),
+        text: "자기닫힘 확장 메모".to_string(),
+    });
+    doc.track_changes = true;
+    let RichBlock::Paragraph(p1) = &mut doc.blocks[1] else {
+        panic!("p1");
+    };
+    p1.word.style_name = Some("새스타일".to_string());
+    p1.runs[0].comment_id = Some(1);
+    p1.runs[0].revision = Some(RichRevision {
+        id: 1,
+        kind: RichRevisionKind::Insert,
+        author: "작성자".to_string(),
+        date: "2026-12-27T10:05:00Z".to_string(),
+    });
+
+    let saved = encode_hwpx(&doc);
+    let entries = unpack_zip(&saved);
+    let hdr = zip_text(&entries, "Contents/header.xml");
+    assert_eq!(hdr.matches("<hh:styles").count(), 1, "{hdr}");
+    assert_eq!(hdr.matches("<hh:memoProperties").count(), 1, "{hdr}");
+    assert_eq!(hdr.matches("<hh:trackChanges").count(), 1, "{hdr}");
+    assert_eq!(hdr.matches("<hh:trackChangeAuthors").count(), 1, "{hdr}");
+    assert!(!hdr.contains("<hh:styles itemCnt=\"0\"/>"), "{hdr}");
+    assert!(!hdr.contains("<hh:trackChanges itemCnt=\"0\"/>"), "{hdr}");
+
+    let (back, warnings) = decode_hwpx(&saved);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(back.comments.len(), 1);
+    assert_eq!(back.styles.len(), 1);
+    assert_eq!(back.styles[0].name, "새스타일");
+    assert!(back.track_changes);
+}
+
+#[test]
+fn hwpx_patcher_allocates_collision_free_media_ids_for_body_and_table_images() {
+    let orig_img = make_png(8, 8, 2, 3);
+    let new_body_img = make_png(10, 10, 2, 3);
+    let new_cell_img = make_png(12, 12, 2, 3);
+    let meta_bin = b"non-embedded-aux-data".to_vec();
+
+    let header_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<hh:head xmlns:hh=\"http://www.owpml.org/owpml/2011/head\" xmlns:hc=\"http://www.owpml.org/owpml/2011/core\">",
+        "<hh:refList>",
+        "<hh:fontfaces itemCnt=\"1\"><hh:fontface lang=\"HANGUL\" fontCnt=\"1\"><hh:font id=\"0\" face=\"함초롬바탕\" type=\"TTF\" isEmbedded=\"0\"/></hh:fontface></hh:fontfaces>",
+        "<hh:borderFills itemCnt=\"2\"><hh:borderFill id=\"1\"/><hh:borderFill id=\"2\"/></hh:borderFills>",
+        "<hh:charProperties itemCnt=\"1\"><hh:charPr id=\"0\" height=\"1000\" textColor=\"#000000\"/></hh:charProperties>",
+        "<hh:paraProperties itemCnt=\"1\"><hh:paraPr id=\"0\"/></hh:paraProperties>",
+        "<hh:styles itemCnt=\"1\"><hh:style id=\"0\" type=\"PARA\" name=\"바탕글\" engName=\"Normal\" paraPrIDRef=\"0\" charPrIDRef=\"0\"/></hh:styles>",
+        "</hh:refList></hh:head>"
+    );
+    let sec_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<hs:sec xmlns:hs=\"http://www.owpml.org/owpml/2011/section\" xmlns:hp=\"http://www.owpml.org/owpml/2011/paragraph\" xmlns:hc=\"http://www.owpml.org/owpml/2011/core\">",
+        "<hp:p id=\"0\" paraPrIDRef=\"0\" styleIDRef=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>기존 그림 문서</hp:t></hp:run></hp:p>",
+        "</hs:sec>"
+    );
+    let hpf_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<opf:package xmlns:opf=\"http://www.idpf.org/2007/opf/\">",
+        "<opf:metadata><opf:title>이미지 충돌 방지</opf:title></opf:metadata>",
+        "<opf:manifest>",
+        "<opf:item id=\"header\" href=\"Contents/header.xml\" media-type=\"application/xml\"/>",
+        "<opf:item id=\"section0\" href=\"Contents/section0.xml\" media-type=\"application/xml\"/>",
+        "<opf:item id=\"image1\" href=\"BinData/image1.png\" media-type=\"image/png\" isEmbeded=\"1\"/>",
+        "<opf:item id=\"custom_meta\" href=\"BinData/meta.bin\" media-type=\"application/octet-stream\"/>",
+        "</opf:manifest></opf:package>"
+    );
+    let orig_bytes = ZipArchiveCodec::pack_compressed(&[
+        ("mimetype".to_string(), b"application/hwp+zip".to_vec()),
+        (
+            "Contents/content.hpf".to_string(),
+            hpf_xml.as_bytes().to_vec(),
+        ),
+        (
+            "Contents/header.xml".to_string(),
+            header_xml.as_bytes().to_vec(),
+        ),
+        (
+            "Contents/section0.xml".to_string(),
+            sec_xml.as_bytes().to_vec(),
+        ),
+        ("BinData/image1.png".to_string(), orig_img.clone()),
+        ("BinData/meta.bin".to_string(), meta_bin.clone()),
+    ])
+    .expect("pack orig");
+
+    let (mut doc, _) = decode_hwpx(&orig_bytes);
+    doc.blocks.push(RichBlock::Image(
+        RichImage::new(new_body_img.clone(), "신규 본문 그림").expect("valid png"),
+    ));
+    let mut tbl = RichTable::new(vec![vec!["셀".to_string()]]);
+    tbl.cell_images.push(TableCellImage {
+        row: 0,
+        col: 0,
+        image: RichImage::new(new_cell_img.clone(), "신규 셀 그림").expect("valid png"),
+    });
+    doc.blocks.push(RichBlock::Table(tbl));
+
+    let saved = encode_hwpx(&doc);
+    let entries = unpack_zip(&saved);
+    assert_eq!(
+        zip_part(&entries, "BinData/image1.png"),
+        orig_img.as_slice()
+    );
+    assert_eq!(zip_part(&entries, "BinData/meta.bin"), meta_bin.as_slice());
+
+    let saved_hpf = zip_text(&entries, "Contents/content.hpf");
+    assert_eq!(
+        saved_hpf.matches("id=\"image1\"").count(),
+        1,
+        "must not emit duplicate id=image1:\n{saved_hpf}"
+    );
+    assert!(
+        saved_hpf.contains("id=\"custom_meta\" href=\"BinData/meta.bin\" media-type=\"application/octet-stream\"/>"),
+        "non-embedded opf:item must preserve absent isEmbeded:\n{saved_hpf}"
+    );
+
+    let (back, warnings) = decode_hwpx(&saved);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let body_img_ok = back
+        .blocks
+        .iter()
+        .any(|b| matches!(b, RichBlock::Image(i) if i.bytes() == new_body_img.as_slice()));
+    assert!(
+        body_img_ok,
+        "newly added body image must survive without collision"
+    );
+    let cell_img_ok = back.blocks.iter().any(|b| {
+        matches!(b, RichBlock::Table(t) if t.cell_images.iter().any(|ci| ci.image.bytes() == new_cell_img.as_slice()))
+    });
+    assert!(
+        cell_img_ok,
+        "newly added table cell image must survive without collision"
+    );
+}
+
+#[test]
+fn hwpx_patcher_preserves_and_updates_custom_styles_on_surgical_edit() {
+    let style_def = RichStyleDef {
+        name: "인용강조".to_string(),
+        color: Some("112233".to_string()),
+        bold: false,
+        alignment: Some(RichAlignment::Center),
+        ..RichStyleDef::default()
+    };
+    let mut p0 = RichParagraph {
+        runs: vec![RichRun::plain("유지 문단")],
+        ..RichParagraph::default()
+    };
+    p0.word.style_name = Some("인용강조".to_string());
+    let mut p1 = RichParagraph {
+        runs: vec![RichRun::plain("편집할 문단")],
+        ..RichParagraph::default()
+    };
+    p1.word.style_name = Some("인용강조".to_string());
+
+    let orig_doc = RichDocument {
+        title: "스타일 보존".to_string(),
+        styles: vec![style_def],
+        blocks: vec![
+            RichBlock::Paragraph(Box::new(p0)),
+            RichBlock::Paragraph(Box::new(p1)),
+        ],
+        ..RichDocument::default()
+    };
+    let orig_bytes = encode_hwpx(&orig_doc);
+
+    // (a) Edit paragraph 1 text only: styleIDRef must remain "1", not drop to "0".
+    let (mut doc_a, _) = decode_hwpx(&orig_bytes);
+    if let RichBlock::Paragraph(p) = &mut doc_a.blocks[1] {
+        p.runs[0].text = "편집된 문단".to_string();
+    }
+    let saved_a = encode_hwpx(&doc_a);
+    let entries_a = unpack_zip(&saved_a);
+    let hdr_a = zip_text(&entries_a, "Contents/header.xml");
+    assert_eq!(
+        hdr_a.matches("name=\"인용강조\"").count(),
+        1,
+        "must not duplicate existing style:\n{hdr_a}"
+    );
+    let (back_a, _) = decode_hwpx(&saved_a);
+    let RichBlock::Paragraph(bp1) = &back_a.blocks[1] else {
+        panic!("bp1");
+    };
+    assert_eq!(
+        bp1.word.style_name.as_deref(),
+        Some("인용강조"),
+        "edited paragraph must keep existing custom styleIDRef"
+    );
+
+    // (b) Modify existing custom style definition + add a second custom style.
+    let (mut doc_b, _) = decode_hwpx(&orig_bytes);
+    doc_b.styles[0].bold = true;
+    doc_b.styles[0].color = Some("AA1122".to_string());
+    doc_b.styles.push(RichStyleDef {
+        name: "보조주석".to_string(),
+        italic: true,
+        ..RichStyleDef::default()
+    });
+    let saved_b = encode_hwpx(&doc_b);
+    let (back_b, _) = decode_hwpx(&saved_b);
+    assert_eq!(back_b.styles.len(), 2, "{:?}", back_b.styles);
+    assert!(back_b.styles[0].bold);
+    assert_eq!(back_b.styles[0].color.as_deref(), Some("AA1122"));
+    assert_eq!(back_b.styles[1].name, "보조주석");
+    assert!(back_b.styles[1].italic);
+}
+
+#[test]
+fn hwpx_patcher_invalidates_table_preservation_on_cell_paragraph_formatting_edit() {
+    let orig_doc = RichDocument {
+        title: "표 셀 서식 지문".to_string(),
+        blocks: vec![RichBlock::Table(RichTable::new(vec![vec![
+            "셀 텍스트".to_string()
+        ]]))],
+        ..RichDocument::default()
+    };
+    let orig_bytes = encode_hwpx(&orig_doc);
+    let (mut doc, _) = decode_hwpx(&orig_bytes);
+    assert!(doc.source_hwpx_package.is_some());
+
+    // Attach a harmless custom marker to preserved table XML to verify whether it was reused verbatim.
+    if let Some(pkg) = doc.source_hwpx_package.as_deref_mut() {
+        for pb in &mut pkg.preserved_blocks {
+            if pb.raw_xml.contains("<hp:tbl") {
+                pb.raw_xml = pb.raw_xml.replace("<hp:tbl ", "<hp:tbl eoProbe=\"stale\" ");
+            }
+        }
+    }
+
+    // Mutate ONLY table.cell_paragraphs without touching table.rows.
+    let RichBlock::Table(tbl) = &mut doc.blocks[0] else {
+        panic!("expected table");
+    };
+    tbl.cell_paragraphs.push(TableCellParagraphs {
+        row: 0,
+        col: 0,
+        paragraphs: vec![RichCellParagraph {
+            runs: vec![RichRun {
+                text: "셀 텍스트".to_string(),
+                bold: true,
+                ..RichRun::default()
+            }],
+            alignment: Some(RichAlignment::Center),
+            line_spacing: None,
+        }],
+    });
+
+    let saved = encode_hwpx(&doc);
+    let entries = unpack_zip(&saved);
+    let saved_sec = zip_text(&entries, "Contents/section0.xml");
+    assert!(
+        !saved_sec.contains("eoProbe=\"stale\""),
+        "edited table.cell_paragraphs must invalidate preserved table XML"
+    );
+    assert!(saved_sec.contains("<hp:tbl "));
+}
+
+#[test]
+fn hwpx_adversarial_safety_hardening_memo_dos_xml_aux_click_here_and_insert_ids() {
+    // 1. Malicious XML in auxiliary .xml part fails closed on encode.
+    let mut bad_aux = RichDocument {
+        title: "악의 보조 XML".to_string(),
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("본문")],
+            ..RichParagraph::default()
+        }))],
+        ..RichDocument::default()
+    };
+    let mut bad_pkg = HwpxPreservedPackage::default();
+    bad_pkg.auxiliary_parts.push((
+        "Preview/evil.xml".to_string(),
+        b"<?xml version=\"1.0\"?><!DOCTYPE foo><root/>".to_vec(),
+    ));
+    bad_aux.source_hwpx_package = Some(Box::new(bad_pkg));
+    assert!(UniversalFormatConverter::encode_rich(&bad_aux, DocumentFormat::Hwpx, None).is_err());
+
+    // 2. CLICK_HERE with both Direction and Command must NOT concatenate Command into Direction.
+    let click_sec = concat!(
+        "<hp:p id=\"0\" paraPrIDRef=\"0\"><hp:run charPrIDRef=\"0\"><hp:ctrl>",
+        "<hp:fieldBegin id=\"10\" type=\"CLICK_HERE\" name=\"\" editable=\"1\">",
+        "<hp:parameters cnt=\"2\" name=\"\">",
+        "<hp:stringParam name=\"Direction\">성명 입력</hp:stringParam>",
+        "<hp:stringParam name=\"Command\">IGNORED_CMD</hp:stringParam>",
+        "</hp:parameters></hp:fieldBegin></hp:ctrl></hp:run>",
+        "<hp:run charPrIDRef=\"0\"><hp:t>홍길동</hp:t></hp:run>",
+        "<hp:run charPrIDRef=\"0\"><hp:ctrl><hp:fieldEnd beginIDRef=\"10\"/></hp:ctrl></hp:run></hp:p>"
+    );
+    let click_zip = build_minimal_hwpx(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><hh:head xmlns:hh=\"http://www.owpml.org/owpml/2011/head\"><hh:refList/></hh:head>",
+        click_sec,
+    );
+    let (click_doc, _) = decode_hwpx(&click_zip);
+    let RichBlock::Paragraph(cp) = &click_doc.blocks[0] else {
+        panic!("cp");
+    };
+    assert_eq!(
+        cp.runs[0].field_code.as_deref(),
+        Some("CLICK_HERE 성명 입력"),
+        "CLICK_HERE must not concatenate Command param"
+    );
+
+    // 3. Memo text with control characters is sanitized before XML escaping.
+    let ctrl_doc = RichDocument {
+        title: "제어문자 메모".to_string(),
+        comments: vec![RichComment {
+            id: 1,
+            author: "a\u{7}b".to_string(),
+            date: "2026-12-27".to_string(),
+            text: "첫줄\u{0}안전\n둘째\u{7}줄".to_string(),
+        }],
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun {
+                text: "본문".to_string(),
+                comment_id: Some(1),
+                ..RichRun::default()
+            }],
+            ..RichParagraph::default()
+        }))],
+        ..RichDocument::default()
+    };
+    let ctrl_bytes = encode_hwpx(&ctrl_doc);
+    let ctrl_sec = zip_text(&unpack_zip(&ctrl_bytes), "Contents/section0.xml").to_string();
+    XmlSanitizer::validate_safe_xml(&ctrl_sec).expect("sanitized memo XML must be safe");
+    let (ctrl_back, _) = decode_hwpx(&ctrl_bytes);
+    assert_eq!(ctrl_back.comments[0].text, "첫줄안전\n둘째줄");
+
+    // 4. Huge MEMO with 2,500 lines stays strictly bounded <= MAX_NOTE_TEXT_BYTES.
+    let mut huge_memo_paras = String::new();
+    for _ in 0..2_500 {
+        huge_memo_paras.push_str(
+            "<hp:p><hp:run><hp:t>0123456789012345678901234567890123456789</hp:t></hp:run></hp:p>",
+        );
+    }
+    let huge_memo_sec = format!(
+        "<hp:p id=\"0\"><hp:run><hp:ctrl><hp:fieldBegin id=\"1\" type=\"MEMO\" fieldid=\"1\"><hp:parameters cnt=\"1\"><hp:stringParam name=\"Author\">a</hp:stringParam></hp:parameters><hp:subList>{huge_memo_paras}</hp:subList></hp:fieldBegin></hp:ctrl></hp:run><hp:run><hp:t>x</hp:t></hp:run><hp:run><hp:ctrl><hp:fieldEnd beginIDRef=\"1\"/></hp:ctrl></hp:run></hp:p>"
+    );
+    let huge_memo_zip = build_minimal_hwpx(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><hh:head xmlns:hh=\"http://www.owpml.org/owpml/2011/head\"><hh:refList/></hh:head>",
+        &huge_memo_sec,
+    );
+    let (huge_doc, _) = decode_hwpx(&huge_memo_zip);
+    assert!(huge_doc.comments[0].text.len() <= MAX_NOTE_TEXT_BYTES);
+
+    // 5. hp:insertBegin Id="500" must advance max_field_id so new controls never collide.
+    let ins_sec = "<hp:p id=\"0\"><hp:run><hp:insertBegin Id=\"500\" TcId=\"1\" paraend=\"0\"/><hp:t>기존</hp:t><hp:insertEnd Id=\"500\" TcId=\"1\"/></hp:run></hp:p>";
+    let ins_zip = build_minimal_hwpx(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<hh:head xmlns:hh=\"http://www.owpml.org/owpml/2011/head\">",
+            "<hh:refList><hh:trackChanges itemCnt=\"1\"><hh:trackChange id=\"1\" type=\"Insert\" date=\"2026-12-27\" authorID=\"1\" hide=\"0\"/></hh:trackChanges>",
+            "<hh:trackChangeAuthors itemCnt=\"1\"><hh:trackChangeAuthor id=\"1\" name=\"u\" mark=\"1\" color=\"#000000\"/></hh:trackChangeAuthors></hh:refList></hh:head>"
+        ),
+        ins_sec,
+    );
+    let (ins_doc, _) = decode_hwpx(&ins_zip);
+    assert!(
+        ins_doc
+            .source_hwpx_package
+            .as_deref()
+            .is_some_and(|pkg| pkg.max_field_id >= 500),
+        "hp:insertBegin Id=500 must be recorded in max_field_id"
+    );
 }

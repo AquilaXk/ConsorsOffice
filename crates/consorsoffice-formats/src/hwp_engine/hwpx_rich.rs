@@ -761,7 +761,11 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
             "HWPX 필수 엔트리 'Contents/section0.xml'이 누락되었습니다.".to_string(),
         ));
     }
-    let (custom_styles, custom_style_names) = header.extract_custom_styles();
+    let header::ExtractedCustomStyles {
+        defs: custom_styles,
+        defs_with_ids: custom_styles_with_ids,
+        id_to_name: custom_style_names,
+    } = header.extract_custom_styles();
     let single_section = sections.len() == 1;
     let mut blocks = Vec::new();
     let mut warnings = Vec::new();
@@ -846,6 +850,7 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
                 &walker.para_block_map,
                 &comments,
                 &custom_styles,
+                custom_styles_with_ids,
                 &page_frame,
             )
         });

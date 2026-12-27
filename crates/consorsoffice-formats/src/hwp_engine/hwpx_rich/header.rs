@@ -72,6 +72,13 @@ pub(super) struct Header {
     pub(super) track_change_authors: HashMap<String, String>,
 }
 
+/// Extracted non-built-in user paragraph styles from `Contents/header.xml`.
+pub(super) struct ExtractedCustomStyles {
+    pub(super) defs: Vec<RichStyleDef>,
+    pub(super) defs_with_ids: Vec<(usize, RichStyleDef)>,
+    pub(super) id_to_name: HashMap<String, String>,
+}
+
 impl Header {
     /// Resolves a `TcId` against `<hh:trackChanges>` + `<hh:trackChangeAuthors>`.
     pub(super) fn resolve_revision(
@@ -106,10 +113,11 @@ impl Header {
         })
     }
 
-    /// Extracts non-built-in user paragraph styles (`<hh:style>`) as [`RichStyleDef`] definitions
-    /// together with an `id -> name` map for attaching `p.word.style_name` on paragraphs.
-    pub(super) fn extract_custom_styles(&self) -> (Vec<RichStyleDef>, HashMap<String, String>) {
+    /// Extracts non-built-in user paragraph styles (`<hh:style>`) as `(style_id, RichStyleDef)`
+    /// definitions together with an `id -> name` map for attaching `p.word.style_name` on paragraphs.
+    pub(super) fn extract_custom_styles(&self) -> ExtractedCustomStyles {
         let mut defs = Vec::new();
+        let mut defs_with_ids = Vec::new();
         let mut id_to_name = HashMap::new();
         let mut seen_names = std::collections::HashSet::new();
         let default_half_pt = u16::try_from(DEFAULT_CHAR_HEIGHT / 50).ok();
@@ -172,10 +180,17 @@ impl Header {
             if let Some(valid) = def.checked() {
                 seen_names.insert(valid.name.clone());
                 id_to_name.insert(id.clone(), valid.name.clone());
+                if let Ok(num_id) = id.trim().parse::<usize>() {
+                    defs_with_ids.push((num_id, valid.clone()));
+                }
                 defs.push(valid);
             }
         }
-        (defs, id_to_name)
+        ExtractedCustomStyles {
+            defs,
+            defs_with_ids,
+            id_to_name,
+        }
     }
 }
 

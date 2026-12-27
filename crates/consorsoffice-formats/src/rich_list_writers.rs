@@ -153,6 +153,62 @@ pub(crate) fn has_docx_numbering(plan: &ListPlan) -> bool {
         .any(|&d| plan.defs[d].kind != RichListKind::Task)
 }
 
+/// Renders one `<w:abstractNum>` element with `abstract_id` for `def`.
+pub(crate) fn push_docx_abstract_num_xml(xml: &mut String, abstract_id: u32, def: &ListDef) {
+    let _ = write!(
+        xml,
+        "<w:abstractNum w:abstractNumId=\"{abstract_id}\"><w:multiLevelType w:val=\"hybridMultilevel\"/>"
+    );
+    for (level, number) in def.levels.iter().enumerate() {
+        let (format, text) = match def.kind {
+            RichListKind::Bullet => ("bullet", BULLETS[level % BULLETS.len()].to_string()),
+            RichListKind::Task => (
+                "bullet",
+                if def.checked { "\u{2611}" } else { "\u{2610}" }.to_string(),
+            ),
+            RichListKind::Ordered => {
+                let (before, after) = enclosure_affixes(number.enclosure);
+                (
+                    word_format(number.format),
+                    format!("{before}%{}{after}", level + 1),
+                )
+            }
+        };
+        let left = LEVEL_STEP_TWIPS * (level as u32 + 1);
+        let _ = write!(
+            xml,
+            concat!(
+                "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{format}\"/>",
+                "<w:lvlText w:val=\"{text}\"/><w:lvlJc w:val=\"left\"/>",
+                "<w:pPr><w:ind w:left=\"{left}\" w:hanging=\"{hanging}\"/></w:pPr></w:lvl>"
+            ),
+            level = level,
+            format = format,
+            text = text,
+            left = left,
+            hanging = HANGING_TWIPS
+        );
+    }
+    xml.push_str("</w:abstractNum>");
+}
+
+/// Renders one `<w:num>` element binding `num_id` to `abstract_id`.
+pub(crate) fn push_docx_num_xml(xml: &mut String, num_id: u32, abstract_id: u32, ordered: bool) {
+    let _ = write!(
+        xml,
+        "<w:num w:numId=\"{num_id}\"><w:abstractNumId w:val=\"{abstract_id}\"/>"
+    );
+    if ordered {
+        for level in 0..LIST_LEVELS {
+            let _ = write!(
+                xml,
+                "<w:lvlOverride w:ilvl=\"{level}\"><w:startOverride w:val=\"1\"/></w:lvlOverride>"
+            );
+        }
+    }
+    xml.push_str("</w:num>");
+}
+
 /// `word/numbering.xml` (ECMA-376 17.9): one `w:abstractNum` per definition, then one `w:num` per
 /// run (`numId` = run index + 1). Ordered runs restart at 1 on every level.
 pub(crate) fn docx_numbering_xml(plan: &ListPlan) -> String {
@@ -161,66 +217,31 @@ pub(crate) fn docx_numbering_xml(plan: &ListPlan) -> String {
         "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
     ));
     for (id, def) in plan.defs.iter().enumerate() {
-        let _ = write!(xml,
-            "<w:abstractNum w:abstractNumId=\"{id}\"><w:multiLevelType w:val=\"hybridMultilevel\"/>"
-        );
-        for (level, number) in def.levels.iter().enumerate() {
-            let (format, text) = match def.kind {
-                RichListKind::Bullet => ("bullet", BULLETS[level % BULLETS.len()].to_string()),
-                RichListKind::Task => (
-                    "bullet",
-                    if def.checked { "\u{2611}" } else { "\u{2610}" }.to_string(),
-                ),
-                RichListKind::Ordered => {
-                    let (before, after) = enclosure_affixes(number.enclosure);
-                    (
-                        word_format(number.format),
-                        format!("{before}%{}{after}", level + 1),
-                    )
-                }
-            };
-            let left = LEVEL_STEP_TWIPS * (level as u32 + 1);
-            let _ = write!(xml,
-                concat!(
-                    "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{format}\"/>",
-                    "<w:lvlText w:val=\"{text}\"/><w:lvlJc w:val=\"left\"/>",
-                    "<w:pPr><w:ind w:left=\"{left}\" w:hanging=\"{hanging}\"/></w:pPr></w:lvl>"
-                ),
-                level = level,
-                format = format,
-                text = text,
-                left = left,
-                hanging = HANGING_TWIPS
-            );
-        }
-        xml.push_str("</w:abstractNum>");
+        push_docx_abstract_num_xml(&mut xml, id as u32, def);
     }
-    for (run, def) in plan.runs.iter().enumerate() {
-        let _ = write!(
-            xml,
-            "<w:num w:numId=\"{}\"><w:abstractNumId w:val=\"{def}\"/>",
-            run + 1
+    for (run, &def) in plan.runs.iter().enumerate() {
+        push_docx_num_xml(
+            &mut xml,
+            (run + 1) as u32,
+            def as u32,
+            plan.defs[def].kind == RichListKind::Ordered,
         );
-        if plan.defs[*def].kind == RichListKind::Ordered {
-            for level in 0..LIST_LEVELS {
-                let _ = write!(xml,
-                    "<w:lvlOverride w:ilvl=\"{level}\"><w:startOverride w:val=\"1\"/></w:lvlOverride>"
-                );
-            }
-        }
-        xml.push_str("</w:num>");
     }
     xml.push_str("</w:numbering>");
     xml
 }
 
+/// The `w:numPr` of a list paragraph with explicit 1-based `num_id`.
+pub(crate) fn docx_num_pr_with_id(num_id: u32, p: &RichParagraph) -> String {
+    format!(
+        "<w:numPr><w:ilvl w:val=\"{}\"/><w:numId w:val=\"{num_id}\"/></w:numPr>",
+        level_of(p),
+    )
+}
+
 /// The `w:numPr` of a list paragraph of run `run` (zero-based).
 pub(crate) fn docx_num_pr(run: usize, p: &RichParagraph) -> String {
-    format!(
-        "<w:numPr><w:ilvl w:val=\"{}\"/><w:numId w:val=\"{}\"/></w:numPr>",
-        level_of(p),
-        run + 1
-    )
+    docx_num_pr_with_id((run + 1) as u32, p)
 }
 
 /// Name of the ODF list style of definition `def` (zero-based).

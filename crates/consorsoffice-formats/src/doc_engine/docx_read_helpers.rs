@@ -2,7 +2,7 @@
 //! `docx4-style`/`docx4-numbering`, settings/core-props/page-setup/background extraction, and
 //! media/drawing/chart/textbox resolution from `docx4-opc`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use docx4::{
@@ -1547,6 +1547,10 @@ pub(super) struct DocxMediaResolver<'a> {
     image_cache: HashMap<String, RichImage>,
     pub(super) links: HashMap<String, String>,
     pub(super) external_images: HashMap<String, String>,
+    blocked_rels: BTreeSet<String>,
+    blocked_media: BTreeSet<String>,
+    kept_embed_rels: HashSet<String>,
+    kept_media: HashSet<String>,
     pub(super) warnings: Vec<String>,
 }
 
@@ -1605,15 +1609,53 @@ impl<'a> DocxMediaResolver<'a> {
             image_cache: HashMap::new(),
             links,
             external_images,
+            blocked_rels: BTreeSet::new(),
+            blocked_media: BTreeSet::new(),
+            kept_embed_rels: HashSet::new(),
+            kept_media: HashSet::new(),
             warnings,
         }
     }
 
-    pub(super) fn load_page_image(&self, rel_id: &str) -> Option<RichImage> {
+    /// Relationship IDs that point to external images (and must never be preserved verbatim).
+    pub(super) fn initial_external_rel_ids(&self) -> BTreeSet<String> {
+        let mut out: BTreeSet<String> = self.external_images.keys().cloned().collect();
+        if let Some(store) = self.pkg.rels.get(&self.main_rels_key) {
+            for (rid, _) in &store.quarantined_external {
+                out.insert(rid.clone());
+            }
+        }
+        out
+    }
+
+    /// Returns `(excluded_rel_ids, excluded_media_paths)` for blocked external drawings and their
+    /// unreferenced embedded fallback media after body decoding completes.
+    pub(super) fn blocked_exclusions(&self) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut rels = self.initial_external_rel_ids();
+        for rid in &self.blocked_rels {
+            if !self.kept_embed_rels.contains(rid) {
+                rels.insert(rid.clone());
+            }
+        }
+        let media = self
+            .blocked_media
+            .iter()
+            .filter(|p| !self.kept_media.contains(*p))
+            .cloned()
+            .collect();
+        (rels, media)
+    }
+
+    pub(super) fn load_page_image(&mut self, rel_id: &str) -> Option<RichImage> {
         let raw = self
             .pkg
             .resolve_media_bytes_for_part(&self.main_part, rel_id)?;
-        RichImage::new(raw.to_vec(), String::new()).ok()
+        let img = RichImage::new(raw.to_vec(), String::new()).ok()?;
+        self.kept_embed_rels.insert(rel_id.to_string());
+        if let Some(path) = self.resolve_hf_rel(rel_id) {
+            self.kept_media.insert(path);
+        }
+        Some(img)
     }
 
     pub(super) fn try_parse_chart(
@@ -1676,6 +1718,13 @@ impl<'a> DocxMediaResolver<'a> {
                     .filter(|rid| self.external_images.contains_key(*rid))
             });
         if let Some(link_rid) = ext_rid {
+            self.blocked_rels.insert(link_rid.to_string());
+            if let Some(embed_rid) = blip.attr("r:embed") {
+                self.blocked_rels.insert(embed_rid.to_string());
+                if let Some(media_path) = self.resolve_hf_rel(embed_rid) {
+                    self.blocked_media.insert(media_path);
+                }
+            }
             if let Some(target) = self.external_images.get(link_rid).cloned() {
                 if self.external_image_count >= MAX_EXTERNAL_IMAGES_PER_DOCUMENT {
                     return Err(ConsorsOfficeError::ResourceBudgetExceeded(
@@ -1700,7 +1749,14 @@ impl<'a> DocxMediaResolver<'a> {
             }
             return Ok(None);
         }
-        if blip.attr("r:link").is_some() {
+        if let Some(dangling_link_rid) = blip.attr("r:link") {
+            self.blocked_rels.insert(dangling_link_rid.to_string());
+            if let Some(embed_rid) = blip.attr("r:embed") {
+                self.blocked_rels.insert(embed_rid.to_string());
+                if let Some(media_path) = self.resolve_hf_rel(embed_rid) {
+                    self.blocked_media.insert(media_path);
+                }
+            }
             return Ok(None);
         }
 
@@ -1743,6 +1799,10 @@ impl<'a> DocxMediaResolver<'a> {
         };
         if let (Some(w), Some(h)) = (w_emu, h_emu) {
             let _ = img.set_display_emu(w, h);
+        }
+        self.kept_embed_rels.insert(embed_rid.to_string());
+        if let Some(path) = self.resolve_hf_rel(embed_rid) {
+            self.kept_media.insert(path);
         }
         apply_drawing_layout_and_arrange(drawing_el, &mut img);
         Ok(Some(DrawingImageResult::Embedded(img)))
@@ -2083,18 +2143,19 @@ pub(super) fn parse_textbox_props(
 
 // ---------------------------------------------------------------- Top-level verbatim <w:p> scanner (PD-541 / PD-710)
 
-/// Extracts exact UTF-8 `<w:p ...>...</w:p>` slices for every direct child `<w:p>` of `<w:body>`,
-/// aligned 1-to-1 with `Block::Paragraph` elements in `WordDocument::body.blocks`.
+/// Extracts exact UTF-8 `<w:p ...>...</w:p>` and `<w:tbl ...>...</w:tbl>` slices for every
+/// direct child `<w:p>` and `<w:tbl>` of `<w:body>`, aligned 1-to-1 with top-level
+/// `Block::Paragraph` and `Block::Table` elements in `WordDocument::body.blocks`.
 ///
 /// Uses a zero-allocation byte scanner (skipping XML comments, CDATA, PIs, and quoted attribute
 /// values) so large single-paragraph documents with hundreds of thousands of runs finish in
 /// milliseconds even in debug builds.
-pub(super) fn extract_top_level_body_p_slices(doc_xml: &str) -> Vec<&str> {
+pub(super) fn extract_top_level_body_slices(doc_xml: &str) -> (Vec<&str>, Vec<&str>) {
     let Some(body_open) = doc_xml.find("<w:body") else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let Some(gt_rel) = doc_xml[body_open..].find('>') else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let body_start = body_open + gt_rel + 1;
     let body_end = doc_xml[body_start..]
@@ -2103,9 +2164,11 @@ pub(super) fn extract_top_level_body_p_slices(doc_xml: &str) -> Vec<&str> {
     let body = &doc_xml[body_start..body_end];
     let bytes = body.as_bytes();
 
-    let mut out = Vec::new();
+    let mut out_p = Vec::new();
+    let mut out_tbl = Vec::new();
     let mut depth = 0usize;
     let mut active_p_start: Option<usize> = None;
+    let mut active_tbl_start: Option<usize> = None;
     let mut pos = 0usize;
 
     while let Some(rel_lt) = body[pos..].find('<') {
@@ -2147,7 +2210,11 @@ pub(super) fn extract_top_level_body_p_slices(doc_xml: &str) -> Vec<&str> {
             depth = depth.saturating_sub(1);
             if depth == 0 && name == "w:p" {
                 if let Some(start) = active_p_start.take() {
-                    out.push(&body[start..=gt]);
+                    out_p.push(&body[start..=gt]);
+                }
+            } else if depth == 0 && name == "w:tbl" {
+                if let Some(start) = active_tbl_start.take() {
+                    out_tbl.push(&body[start..=gt]);
                 }
             }
         } else {
@@ -2160,18 +2227,22 @@ pub(super) fn extract_top_level_body_p_slices(doc_xml: &str) -> Vec<&str> {
             let self_closing = gt > lt + 1 && bytes[gt - 1] == b'/';
             if self_closing {
                 if depth == 0 && name == "w:p" {
-                    out.push(&body[lt..=gt]);
+                    out_p.push(&body[lt..=gt]);
+                } else if depth == 0 && name == "w:tbl" {
+                    out_tbl.push(&body[lt..=gt]);
                 }
             } else {
                 if depth == 0 && name == "w:p" {
                     active_p_start = Some(lt);
+                } else if depth == 0 && name == "w:tbl" {
+                    active_tbl_start = Some(lt);
                 }
                 depth += 1;
             }
         }
         pos = gt + 1;
     }
-    out
+    (out_p, out_tbl)
 }
 
 fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {

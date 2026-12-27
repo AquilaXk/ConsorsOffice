@@ -190,16 +190,32 @@ fn docx_lossless_falls_back_cleanly_for_custom_styled_paragraphs() {
     let DecodedContent::Document(doc) = decoded.content else {
         panic!("expected document");
     };
+    // With preserved source package, original word/styles.xml and LegacyCustomStyle stay paired byte-for-byte.
     let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
     let out_doc_xml = entry_utf8(&saved, "word/document.xml");
     let out_styles_xml = entry_utf8(&saved, "word/styles.xml");
     assert!(
-        !out_doc_xml.contains("LegacyCustomStyle"),
-        "must not emit orphaned original custom styleId; got:\n{out_doc_xml}"
+        out_doc_xml.contains("LegacyCustomStyle") && out_styles_xml.contains("LegacyCustomStyle"),
+        "preserved package must keep LegacyCustomStyle in both document.xml and styles.xml"
+    );
+
+    // Without preserved source package, fallback must regenerate EoStyle1 and never orphan LegacyCustomStyle.
+    let mut detached = doc.clone();
+    detached.source_docx_package = None;
+    if let RichBlock::Paragraph(p) = &mut detached.blocks[0] {
+        p.word.source_xml.clear();
+    }
+    let saved_fb =
+        UniversalFormatConverter::encode_rich(&detached, DocumentFormat::Docx, None).unwrap();
+    let fb_doc_xml = entry_utf8(&saved_fb, "word/document.xml");
+    let fb_styles_xml = entry_utf8(&saved_fb, "word/styles.xml");
+    assert!(
+        !fb_doc_xml.contains("LegacyCustomStyle"),
+        "fallback without preserved styles must not emit orphaned original custom styleId; got:\n{fb_doc_xml}"
     );
     assert!(
-        out_doc_xml.contains("EoStyle1") && out_styles_xml.contains("EoStyle1"),
-        "custom-styled paragraph must bind to regenerated EoStyle1"
+        fb_doc_xml.contains("EoStyle1") && fb_styles_xml.contains("EoStyle1"),
+        "custom-styled paragraph must bind to regenerated EoStyle1 on fallback"
     );
 }
 
@@ -436,19 +452,36 @@ fn docx_lossless_regenerates_localized_heading_style_and_deduplicates_para_id() 
 
     let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
     let out_doc_xml = entry_utf8(&saved, "word/document.xml");
+    let out_styles_xml = entry_utf8(&saved, "word/styles.xml");
 
+    // With preserved package, localized styleId="1" stays valid alongside preserved word/styles.xml,
+    // while duplicate w14:paraId is still deduplicated.
     assert!(
-        !out_doc_xml.contains("w:pStyle w:val=\"1\""),
-        "must not emit orphaned localized styleId; got:\n{out_doc_xml}"
-    );
-    assert!(
-        out_doc_xml.contains("w:pStyle w:val=\"Heading1\""),
-        "heading must bind to regenerated Heading1 style; got:\n{out_doc_xml}"
+        out_doc_xml.contains("w:pStyle w:val=\"1\"") && out_styles_xml.contains("w:styleId=\"1\""),
+        "preserved package must keep localized styleId=\"1\" paired with preserved styles.xml; got:\n{out_doc_xml}"
     );
     assert_eq!(
         out_doc_xml.matches("w14:paraId=\"1A2B3C4D\"").count(),
         1,
         "duplicate w14:paraId must never be emitted twice; got:\n{out_doc_xml}"
+    );
+
+    // Without preserved package, strict mode rejects localized styleId="1" and regenerates Heading1.
+    let mut detached = doc.clone();
+    detached.source_docx_package = None;
+    let saved_fb = UniversalFormatConverter::encode_rich(&detached, DocumentFormat::Docx, None);
+    // Strict invariant rejects preserved <w:pStyle w:val="1"/> once source_docx_package is removed.
+    assert!(saved_fb.is_err());
+    if let RichBlock::Paragraph(p0) = &mut detached.blocks[0] {
+        p0.word.source_xml.clear();
+    }
+    let saved_fb_ok =
+        UniversalFormatConverter::encode_rich(&detached, DocumentFormat::Docx, None).unwrap();
+    let fb_doc_xml = entry_utf8(&saved_fb_ok, "word/document.xml");
+    assert!(
+        !fb_doc_xml.contains("w:pStyle w:val=\"1\"")
+            && fb_doc_xml.contains("w:pStyle w:val=\"Heading1\""),
+        "fallback without preserved styles must bind to Heading1; got:\n{fb_doc_xml}"
     );
 
     // Re-opening must preserve heading_level == 1 and both copies of the paragraph text.

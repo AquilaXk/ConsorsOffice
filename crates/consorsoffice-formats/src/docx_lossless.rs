@@ -7,6 +7,8 @@
 //! original `<w:p>...</w:p>` bytes are emitted verbatim without loss; any edited paragraph
 //! mismatches the fingerprint and is regenerated cleanly from the semantic model.
 
+use std::collections::BTreeSet;
+
 use quick_xml::events::Event;
 
 use crate::rich_document::{
@@ -27,8 +29,8 @@ pub const MAX_PRESERVED_DOC_XML_BYTES: usize = 8 * 1024 * 1024;
 /// Maximum XML element nesting depth inside a preserved `<w:p>` fragment.
 pub const MAX_PRESERVED_PARA_DEPTH: usize = 32;
 
-/// Root namespace bindings always emitted on `<w:document>` by `rich_writers::docx_rich_entries`.
-const DOCX_ROOT_NAMESPACES: [(&str, &str); 7] = [
+/// Root namespace bindings always emitted on `<w:document>` by `docx_write::docx_rich_entries`.
+pub(crate) const DOCX_ROOT_NAMESPACES: [(&str, &str); 7] = [
     (
         "xmlns:w",
         "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
@@ -87,6 +89,73 @@ const DISQUALIFYING_ELEMENTS: [&str; 15] = [
     "w:rStyle",
 ];
 
+/// Context describing which auxiliary parts of the source DOCX package are preserved, allowing
+/// package-bound XML elements (`w:pStyle`, `w:rStyle`, `w:numPr`, `w:hyperlink`, bookmarks,
+/// notes, comments, SDTs, and drawings with valid non-blocked relationships) to pass validation.
+#[derive(Debug, Clone, Default)]
+pub struct DocxPreservationContext<'a> {
+    /// Additional root namespace bindings declared on `<w:document>` beyond [`DOCX_ROOT_NAMESPACES`].
+    pub extra_namespaces: &'a [(String, String)],
+    /// Style IDs present in preserved `word/styles.xml` (`None` when `styles.xml` is regenerated).
+    pub preserved_style_ids: Option<&'a BTreeSet<String>>,
+    /// Whether preserved `word/numbering.xml` is retained.
+    pub has_numbering: bool,
+    /// Relationship IDs present in preserved `word/_rels/document.xml.rels` (`None` when regenerated).
+    pub preserved_rel_ids: Option<&'a BTreeSet<String>>,
+    /// Relationship IDs blocked for security (e.g. external image links/fallbacks) that must never
+    /// be referenced from verbatim XML.
+    pub blocked_rel_ids: Option<&'a BTreeSet<String>>,
+    /// Whether preserved `word/footnotes.xml` is retained.
+    pub has_footnotes: bool,
+    /// Whether preserved `word/endnotes.xml` is retained.
+    pub has_endnotes: bool,
+    /// Whether preserved `word/comments.xml` is retained.
+    pub has_comments: bool,
+}
+
+impl DocxPreservationContext<'_> {
+    pub(crate) fn has_preserved_package(&self) -> bool {
+        self.preserved_style_ids.is_some() || self.preserved_rel_ids.is_some()
+    }
+
+    pub(crate) fn rel_id_allowed(&self, rel_id: &str) -> bool {
+        let Some(rel_ids) = self.preserved_rel_ids else {
+            return false;
+        };
+        if !rel_ids.contains(rel_id) {
+            return false;
+        }
+        self.blocked_rel_ids
+            .is_none_or(|blocked| !blocked.contains(rel_id))
+    }
+
+    pub(crate) fn element_allowed(&self, name: &str) -> bool {
+        match name {
+            // Section properties inside paragraphs are always managed by section layout.
+            "w:sectPr" => false,
+            "w:numPr" => self.has_numbering,
+            "w:hyperlink" => self.preserved_rel_ids.is_some(),
+            "w:drawing" | "w:pict" | "w:object" => self.preserved_rel_ids.is_some(),
+            "w:bookmarkStart" | "w:bookmarkEnd" | "w:sdt" => self.has_preserved_package(),
+            "w:footnoteReference" => self.has_footnotes,
+            "w:endnoteReference" => self.has_endnotes,
+            "w:commentRangeStart" | "w:commentRangeEnd" | "w:commentReference" => self.has_comments,
+            "w:rStyle" => self.preserved_style_ids.is_some(),
+            _ => !DISQUALIFYING_ELEMENTS.contains(&name),
+        }
+    }
+
+    pub(crate) fn pstyle_allowed(&self, attrs: &[(String, String)]) -> bool {
+        if self.preserved_style_ids.is_some() {
+            return attrs
+                .iter()
+                .find(|(k, _)| k == "w:val")
+                .is_some_and(|(_, v)| !v.is_empty());
+        }
+        pstyle_allowed(attrs)
+    }
+}
+
 fn pstyle_allowed(attrs: &[(String, String)]) -> bool {
     attrs
         .iter()
@@ -136,8 +205,18 @@ impl PreservedParagraphXmlSlot {
 }
 
 /// Validates that `raw` is a single self-contained, well-formed `<w:p>...</w:p>` XML fragment
-/// safe for verbatim emission inside `<w:document><w:body>`.
+/// safe for verbatim emission inside `<w:document><w:body>` without preserved auxiliary parts.
 pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
+    validate_preserved_docx_paragraph_with_context(raw, &DocxPreservationContext::default())
+}
+
+/// Validates that `raw` is a single well-formed `<w:p>...</w:p>` XML fragment safe for verbatim
+/// emission under `ctx` (relaxing style/numbering/rels/note disqualifiers only when the
+/// corresponding auxiliary parts of the source DOCX package are preserved).
+pub fn validate_preserved_docx_paragraph_with_context(
+    raw: &str,
+    ctx: &DocxPreservationContext<'_>,
+) -> Option<String> {
     if raw.is_empty()
         || raw.len() > MAX_PRESERVED_PARA_XML_BYTES
         || has_forbidden_char(raw)
@@ -156,10 +235,15 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
 
     let mut reader = strict_reader(trimmed);
     let mut scopes = Scopes::default();
-    let root_ns: Vec<(String, String)> = DOCX_ROOT_NAMESPACES
+    let mut root_ns: Vec<(String, String)> = DOCX_ROOT_NAMESPACES
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
         .collect();
+    for (k, v) in ctx.extra_namespaces {
+        if !root_ns.iter().any(|(existing, _)| existing == k) {
+            root_ns.push((k.clone(), v.clone()));
+        }
+    }
     if scopes.enter("w:document", &root_ns).is_err() {
         return None;
     }
@@ -181,16 +265,19 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
                         return None;
                     }
                     saw_root = true;
-                } else if DISQUALIFYING_ELEMENTS.contains(&name) {
+                } else if !ctx.element_allowed(name) {
                     return None;
                 }
                 let attrs = attrs_of(e)?;
-                if name == "w:pStyle" && !pstyle_allowed(&attrs) {
+                if name == "w:pStyle" && !ctx.pstyle_allowed(&attrs) {
                     return None;
                 }
-                match scopes.enter(name, &attrs) {
-                    Ok(()) => {}
+                let rel_vals = match scopes.enter_collecting_rels(name, &attrs) {
+                    Ok(vals) => vals,
                     Err(NameProblem::Undeclared | NameProblem::Relationship) => return None,
+                };
+                if rel_vals.iter().any(|r| !ctx.rel_id_allowed(r)) {
+                    return None;
                 }
                 depth += 1;
                 if depth > MAX_PRESERVED_PARA_DEPTH {
@@ -209,16 +296,20 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
                     }
                     saw_root = true;
                     root_closed = true;
-                } else if DISQUALIFYING_ELEMENTS.contains(&name) {
+                } else if !ctx.element_allowed(name) {
                     return None;
                 }
                 let attrs = attrs_of(e)?;
-                if name == "w:pStyle" && !pstyle_allowed(&attrs) {
+                if name == "w:pStyle" && !ctx.pstyle_allowed(&attrs) {
                     return None;
                 }
-                match scopes.enter(name, &attrs) {
-                    Ok(()) => scopes.leave(),
+                let rel_vals = match scopes.enter_collecting_rels(name, &attrs) {
+                    Ok(vals) => vals,
                     Err(NameProblem::Undeclared | NameProblem::Relationship) => return None,
+                };
+                scopes.leave();
+                if rel_vals.iter().any(|r| !ctx.rel_id_allowed(r)) {
+                    return None;
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -269,9 +360,17 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
     (saw_root && root_closed && depth == 0).then(|| trimmed.to_string())
 }
 
-/// Returns `true` when `raw` is a validated preserved `<w:p>` fragment.
+/// Returns `true` when `raw` is a validated self-contained preserved `<w:p>` fragment.
 pub fn is_valid_preserved_docx_paragraph(raw: &str) -> bool {
     validate_preserved_docx_paragraph(raw).is_some()
+}
+
+/// Returns `true` when `raw` is a validated preserved `<w:p>` fragment under `ctx`.
+pub fn is_valid_preserved_docx_paragraph_with_context(
+    raw: &str,
+    ctx: &DocxPreservationContext<'_>,
+) -> bool {
+    validate_preserved_docx_paragraph_with_context(raw, ctx).is_some()
 }
 
 /// Extracts the opening `<w:p>` element's `w14:paraId` attribute (uppercased for case-insensitive
@@ -308,7 +407,7 @@ pub fn parse_fingerprint_hex(hex: &str) -> Option<u64> {
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
 
-struct Fnv64(u64);
+pub(crate) struct Fnv64(u64);
 
 impl std::hash::Hasher for Fnv64 {
     fn write(&mut self, bytes: &[u8]) {
@@ -321,55 +420,55 @@ impl std::hash::Hasher for Fnv64 {
 }
 
 impl Fnv64 {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self(FNV_OFFSET_BASIS)
     }
 
-    fn write_bytes(&mut self, bytes: &[u8]) {
+    pub(crate) fn write_bytes(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.0 ^= u64::from(b);
             self.0 = self.0.wrapping_mul(FNV_PRIME);
         }
     }
 
-    fn tag(&mut self, t: u8) {
+    pub(crate) fn tag(&mut self, t: u8) {
         self.write_bytes(&[t]);
     }
 
-    fn bool(&mut self, v: bool) {
+    pub(crate) fn bool(&mut self, v: bool) {
         self.tag(u8::from(v));
     }
 
-    fn u8(&mut self, v: u8) {
+    pub(crate) fn u8(&mut self, v: u8) {
         self.tag(v);
     }
 
-    fn u16(&mut self, v: u16) {
+    pub(crate) fn u16(&mut self, v: u16) {
         self.write_bytes(&v.to_le_bytes());
     }
 
-    fn i16(&mut self, v: i16) {
+    pub(crate) fn i16(&mut self, v: i16) {
         self.write_bytes(&v.to_le_bytes());
     }
 
-    fn u32(&mut self, v: u32) {
+    pub(crate) fn u32(&mut self, v: u32) {
         self.write_bytes(&v.to_le_bytes());
     }
 
-    fn i32(&mut self, v: i32) {
+    pub(crate) fn i32(&mut self, v: i32) {
         self.write_bytes(&v.to_le_bytes());
     }
 
-    fn usize(&mut self, v: usize) {
+    pub(crate) fn usize(&mut self, v: usize) {
         self.write_bytes(&(v as u64).to_le_bytes());
     }
 
-    fn str(&mut self, s: &str) {
+    pub(crate) fn str(&mut self, s: &str) {
         self.usize(s.len());
         self.write_bytes(s.as_bytes());
     }
 
-    fn opt_str(&mut self, s: Option<&str>) {
+    pub(crate) fn opt_str(&mut self, s: Option<&str>) {
         match s {
             Some(v) => {
                 self.tag(1);
@@ -379,7 +478,7 @@ impl Fnv64 {
         }
     }
 
-    fn opt_u16(&mut self, v: Option<u16>) {
+    pub(crate) fn opt_u16(&mut self, v: Option<u16>) {
         match v {
             Some(n) => {
                 self.tag(1);
@@ -389,7 +488,7 @@ impl Fnv64 {
         }
     }
 
-    fn opt_i16(&mut self, v: Option<i16>) {
+    pub(crate) fn opt_i16(&mut self, v: Option<i16>) {
         match v {
             Some(n) => {
                 self.tag(1);
@@ -399,7 +498,7 @@ impl Fnv64 {
         }
     }
 
-    fn opt_u32(&mut self, v: Option<u32>) {
+    pub(crate) fn opt_u32(&mut self, v: Option<u32>) {
         match v {
             Some(n) => {
                 self.tag(1);
@@ -409,7 +508,7 @@ impl Fnv64 {
         }
     }
 
-    fn opt_i32(&mut self, v: Option<i32>) {
+    pub(crate) fn opt_i32(&mut self, v: Option<i32>) {
         match v {
             Some(n) => {
                 self.tag(1);
@@ -419,9 +518,13 @@ impl Fnv64 {
         }
     }
 
-    fn finish(self) -> u64 {
+    pub(crate) fn finish(self) -> u64 {
         self.0
     }
+}
+
+pub(crate) fn hash_run_into(h: &mut Fnv64, r: &RichRun) {
+    hash_run(h, r);
 }
 
 fn hash_border_line(h: &mut Fnv64, line: Option<&RichBorderLine>) {

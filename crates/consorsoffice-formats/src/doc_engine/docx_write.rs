@@ -19,7 +19,8 @@ use crate::rich_image_writers::{
 };
 use crate::rich_link_writers::{DocxLinks, DOCX_LINK_STYLE_XML};
 use crate::rich_list_writers::{
-    docx_num_pr, docx_numbering_xml, has_docx_numbering, list_kind_of, plan_lists,
+    docx_num_pr, docx_num_pr_with_id, docx_numbering_xml, has_docx_numbering, list_kind_of,
+    plan_lists, push_docx_abstract_num_xml, push_docx_num_xml,
 };
 use crate::rich_page_frame::{
     docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_page_number_start_xml,
@@ -105,9 +106,93 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
     xml
 }
 
+struct SurgicalParagraphContext<'a> {
+    pkg: &'a crate::docx_patcher::DocxPreservedPackage,
+    preservation_ctx: &'a crate::docx_lossless::DocxPreservationContext<'a>,
+    lists: &'a crate::rich_list_writers::ListPlan,
+    run_num_ids: std::collections::HashMap<usize, u32>,
+    def_abstract_ids: std::collections::HashMap<usize, u32>,
+    extra_numbering_abstract: String,
+    extra_numbering_nums: String,
+    new_custom_style_ids: std::collections::HashMap<String, String>,
+    extra_custom_styles_xml: String,
+}
+
+impl<'a> SurgicalParagraphContext<'a> {
+    fn resolve_num_id(&mut self, run_idx: usize, links: &mut DocxLinks) -> u32 {
+        if let Some(&id) = self.run_num_ids.get(&run_idx) {
+            return id;
+        }
+        let def_idx = self.lists.runs[run_idx];
+        let def = &self.lists.defs[def_idx];
+        let abstract_id = if let Some(&aid) = self.def_abstract_ids.get(&def_idx) {
+            aid
+        } else {
+            let aid = links.id_pool_mut().map_or(
+                (def_idx + 1) as u32,
+                crate::docx_patcher::DocxIdPool::alloc_abstract_num_id,
+            );
+            push_docx_abstract_num_xml(&mut self.extra_numbering_abstract, aid, def);
+            self.def_abstract_ids.insert(def_idx, aid);
+            aid
+        };
+        let num_id = links.id_pool_mut().map_or(
+            (run_idx + 1) as u32,
+            crate::docx_patcher::DocxIdPool::alloc_num_id,
+        );
+        push_docx_num_xml(
+            &mut self.extra_numbering_nums,
+            num_id,
+            abstract_id,
+            def.kind == RichListKind::Ordered,
+        );
+        self.run_num_ids.insert(run_idx, num_id);
+        num_id
+    }
+
+    fn resolve_heading_style_id(&self, level: u8) -> String {
+        let canonical = format!("Heading{level}");
+        if self.pkg.style_ids.contains(&canonical) {
+            return canonical;
+        }
+        let name_key = format!("heading {level}");
+        self.pkg
+            .style_name_to_id
+            .get(&name_key)
+            .cloned()
+            .unwrap_or(canonical)
+    }
+
+    fn resolve_custom_style_id(
+        &mut self,
+        styles: &[RichStyleDef],
+        name: &str,
+        links: &mut DocxLinks,
+    ) -> Option<String> {
+        let lower = name.to_ascii_lowercase();
+        if let Some(existing) = self.pkg.style_name_to_id.get(&lower) {
+            return Some(existing.clone());
+        }
+        if let Some(created) = self.new_custom_style_ids.get(&lower) {
+            return Some(created.clone());
+        }
+        let def = styles.iter().find(|s| s.name.eq_ignore_ascii_case(name))?;
+        let sid = links.id_pool_mut().map_or_else(
+            || docx_custom_style_id(styles, name).unwrap_or_else(|| "EoStyle1".to_string()),
+            crate::docx_patcher::DocxIdPool::alloc_style_id,
+        );
+        let single_xml = docx_custom_styles_xml(std::slice::from_ref(def));
+        let patched =
+            single_xml.replacen("w:styleId=\"EoStyle1\"", &format!("w:styleId=\"{sid}\""), 1);
+        self.extra_custom_styles_xml.push_str(&patched);
+        self.new_custom_style_ids.insert(lower, sid.clone());
+        Some(sid)
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "single-pass DOCX paragraph writer shares links, styles, and paraId dedup state"
+    reason = "single-pass DOCX paragraph writer shares links, styles, surgical context, and paraId dedup state"
 )]
 fn push_docx_paragraph(
     out: &mut String,
@@ -118,20 +203,35 @@ fn push_docx_paragraph(
     sect_pr: Option<&str>,
     styles: &[RichStyleDef],
     seen_para_ids: &mut HashSet<String>,
+    mut surgical: Option<&mut SurgicalParagraphContext<'_>>,
 ) {
-    if run.is_none()
+    let (allow_run, allow_style_name, allow_bookmark) = match surgical.as_deref() {
+        Some(sc) => (
+            sc.preservation_ctx.has_numbering,
+            sc.preservation_ctx.preserved_style_ids.is_some(),
+            sc.preservation_ctx.has_preserved_package(),
+        ),
+        None => (false, false, false),
+    };
+    if (run.is_none() || allow_run)
         && field.0.is_empty()
         && field.1.is_empty()
         && sect_pr.is_none()
         && p.toc.is_none()
-        && p.bookmark.is_none()
+        && (p.bookmark.is_none() || allow_bookmark)
         && p.word.text_boxes.is_empty()
-        && p.word.style_name.is_none()
+        && (p.word.style_name.is_none() || allow_style_name)
         && !p.word.column_break_before
     {
         if let Some(preserved) = p.word.source_xml.as_ref() {
-            if preserved.fingerprint == crate::docx_lossless::docx_paragraph_fingerprint(p)
-                && crate::docx_lossless::is_valid_preserved_docx_paragraph(&preserved.raw_xml)
+            let valid = match surgical.as_deref() {
+                Some(sc) => crate::docx_lossless::is_valid_preserved_docx_paragraph_with_context(
+                    &preserved.raw_xml,
+                    sc.preservation_ctx,
+                ),
+                None => crate::docx_lossless::is_valid_preserved_docx_paragraph(&preserved.raw_xml),
+            };
+            if preserved.fingerprint == crate::docx_lossless::docx_paragraph_fingerprint(p) && valid
             {
                 let para_id = crate::docx_lossless::extract_docx_para_id(&preserved.raw_xml);
                 let id_unique = para_id
@@ -153,16 +253,17 @@ fn push_docx_paragraph(
     let style = if let Some(role) = p.toc {
         Some(docx_toc_style_id(role, p.block_source()))
     } else if (1..=6).contains(&p.heading_level) {
-        Some(format!("Heading{}", p.heading_level))
+        Some(match surgical.as_deref() {
+            Some(sc) => sc.resolve_heading_style_id(p.heading_level),
+            None => format!("Heading{}", p.heading_level),
+        })
     } else if p.caption {
         Some("Caption".to_string())
-    } else if let Some(id) = p
-        .word
-        .style_name
-        .as_deref()
-        .and_then(|n| docx_custom_style_id(styles, n))
-    {
-        Some(id)
+    } else if let Some(name) = p.word.style_name.as_deref() {
+        match surgical.as_deref_mut() {
+            Some(sc) => sc.resolve_custom_style_id(styles, name, links),
+            None => docx_custom_style_id(styles, name),
+        }
     } else {
         list_kind.and_then(|kind| match kind {
             RichListKind::Bullet => Some("ListBullet".to_string()),
@@ -223,7 +324,14 @@ fn push_docx_paragraph(
             out.push_str("<w:widowControl/>");
         }
         if let Some(run) = num_run {
-            out.push_str(&docx_num_pr(run, p));
+            let num_pr = match surgical {
+                Some(sc) if sc.pkg.has_numbering => {
+                    let nid = sc.resolve_num_id(run, links);
+                    docx_num_pr_with_id(nid, p)
+                }
+                _ => docx_num_pr(run, p),
+            };
+            out.push_str(&num_pr);
         }
         if p.word.suppress_line_numbers {
             out.push_str("<w:suppressLineNumbers/>");
@@ -289,6 +397,7 @@ fn push_docx_paragraph(
                 None,
                 styles,
                 seen_para_ids,
+                None,
             );
         }
         if text_box.paragraphs.is_empty() {
@@ -469,6 +578,10 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
     crate::rich_form_controls::check_document_form_controls(doc)?;
     crate::rich_word_blocks::check_document_text_boxes(doc)?;
     check_document_charts(doc)?;
+    let preserved_pkg = doc.source_docx_package.as_deref();
+    if let Some(pkg) = preserved_pkg {
+        pkg.validate()?;
+    }
     let rels = concat!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
         "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
@@ -478,8 +591,21 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
     );
     let core_xml = crate::ooxml_shared_parts::document_properties_xml(doc);
     let defaults = RichDefaults::of(doc);
-    let styles = docx_styles_xml(doc.blocks.iter().any(is_toc_block), &defaults, &doc.styles);
+    let has_toc = doc.blocks.iter().any(is_toc_block);
+    let styles = docx_styles_xml(has_toc, &defaults, &doc.styles);
     let lists = plan_lists(&doc.blocks);
+
+    let (mut links, mut media) = match preserved_pkg {
+        Some(pkg) => {
+            let pool = crate::docx_patcher::DocxIdPool::scan(pkg, doc);
+            let next_media = pool.next_media_num();
+            (
+                DocxLinks::with_id_pool(pool),
+                MediaParts::with_start_index(next_media),
+            )
+        }
+        None => (DocxLinks::default(), MediaParts::new()),
+    };
 
     let mut body = String::with_capacity(1024);
     body.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -487,14 +613,23 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
         "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"",
     );
     body.push_str(DOCX_PICTURE_NAMESPACES);
-    if doc.page_frame.page_image.is_some() {
+    if let Some(pkg) = preserved_pkg {
+        for (k, v) in &pkg.document_namespaces {
+            let _ = write!(body, " {k}=\"{}\"", XmlSanitizer::escape(v));
+        }
+        if let Some(ign) = pkg.mc_ignorable.as_deref() {
+            let _ = write!(body, " mc:Ignorable=\"{}\"", XmlSanitizer::escape(ign));
+        }
+    }
+    if doc.page_frame.page_image.is_some()
+        && !preserved_pkg.is_some_and(|p| p.document_namespaces.iter().any(|(k, _)| k == "xmlns:v"))
+    {
         body.push_str(crate::rich_page_look::DOCX_BACKGROUND_NAMESPACES);
     }
-    let mut media = MediaParts::new();
     let mut image_rels = String::new();
     let page_image_rel = doc.page_frame.page_image.as_ref().map(|img| {
         let picture = media.add(DOCX_MEDIA_DIR, img);
-        let rel_id = format!("rId{}", picture.part + DOCX_FIRST_IMAGE_REL - 1);
+        let rel_id = links.image_rel_id(picture.part, DOCX_FIRST_IMAGE_REL);
         if picture.first_use {
             let target = picture.path.strip_prefix("word/").unwrap_or(&picture.path);
             image_rels.push_str(&docx_image_relationship(&rel_id, target));
@@ -507,8 +642,22 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
     ));
     let mut external_img_seq = 0usize;
     let mut charts = DocxCharts::default();
-    let mut links = DocxLinks::default();
     let mut seen_para_ids = HashSet::new();
+    let preservation_ctx_owned =
+        preserved_pkg.map(crate::docx_patcher::DocxPreservedPackage::preservation_context);
+    let mut surgical_ctx = preserved_pkg
+        .zip(preservation_ctx_owned.as_ref())
+        .map(|(pkg, pctx)| SurgicalParagraphContext {
+            pkg,
+            preservation_ctx: pctx,
+            lists: &lists,
+            run_num_ids: std::collections::HashMap::new(),
+            def_abstract_ids: std::collections::HashMap::new(),
+            extra_numbering_abstract: String::new(),
+            extra_numbering_nums: String::new(),
+            new_custom_style_ids: std::collections::HashMap::new(),
+            extra_custom_styles_xml: String::new(),
+        });
     let mut toc_scope = DocxTocScope::new();
     let mut toc_field_cache = None;
     let section_page_xml = |section_idx: usize| -> (String, String) {
@@ -599,11 +748,12 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                     inline_sect.as_deref(),
                     &doc.styles,
                     &mut seen_para_ids,
+                    surgical_ctx.as_mut(),
                 );
             }
             RichBlock::Image(img) => {
                 let picture = media.add(DOCX_MEDIA_DIR, img);
-                let rel_id = format!("rId{}", picture.part + DOCX_FIRST_IMAGE_REL - 1);
+                let rel_id = links.image_rel_id(picture.part, DOCX_FIRST_IMAGE_REL);
                 if picture.first_use {
                     let target = picture.path.strip_prefix("word/").unwrap_or(&picture.path);
                     image_rels.push_str(&docx_image_relationship(&rel_id, target));
@@ -612,7 +762,7 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
             }
             RichBlock::ExternalImage(ext) => {
                 external_img_seq += 1;
-                let rel_id = format!("rIdExtImg{external_img_seq}");
+                let rel_id = links.external_image_rel_id(external_img_seq);
                 image_rels.push_str(&docx_external_image_relationship(&rel_id, ext.target()));
                 let drawing_id = 100_000 + external_img_seq;
                 body.push_str(&docx_external_image_paragraph(ext, drawing_id, &rel_id));
@@ -625,9 +775,16 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                     first_image_rel: DOCX_FIRST_IMAGE_REL,
                     media_dir: DOCX_MEDIA_DIR,
                     text_width_twips,
+                    preservation_ctx: preservation_ctx_owned.as_ref(),
+                    seen_para_ids: &mut seen_para_ids,
                 };
                 push_docx_table(&mut body, table, &mut ctx);
-                body.push_str("<w:p/>");
+                let needs_trailing_p = preserved_pkg.is_none()
+                    || index + 1 == doc.blocks.len()
+                    || matches!(doc.blocks.get(index + 1), Some(RichBlock::Table(_)));
+                if needs_trailing_p {
+                    body.push_str("<w:p/>");
+                }
             }
             RichBlock::Chart(chart) => {
                 body.push_str(&charts.add(chart)?);
@@ -635,6 +792,89 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
         }
     }
     toc_scope.enter(&mut body, &doc.blocks, doc.blocks.len());
+    if let (Some(pkg), Some(sc)) = (preserved_pkg, surgical_ctx) {
+        let cur_fp = crate::docx_patcher::DocxPackageFingerprint::of(doc);
+        let sect_unchanged = cur_fp.page_frame_fp == pkg.source_fingerprint.page_frame_fp
+            && cur_fp.section_breaks_fp == pkg.source_fingerprint.section_breaks_fp;
+        if let Some(raw_sect_pr) = pkg
+            .source_trailing_sect_pr
+            .as_deref()
+            .filter(|_| sect_unchanged)
+        {
+            body.push_str(raw_sect_pr);
+        } else {
+            let (last_paper, last_margins, last_binding, last_border) =
+                doc.page_frame.effective_section(cur_section_idx);
+            let pg_sz = docx_paper(last_paper.as_ref());
+            let pg_mar =
+                docx_section_margins_and_border(last_margins.as_ref(), last_binding, last_border);
+            let last_cols_xml = docx_cols_xml(
+                last_para_cols.0,
+                last_para_cols.1,
+                last_para_cols.2.as_deref(),
+                last_paper.as_ref(),
+                last_margins.as_ref(),
+            );
+            let (refs, title_pg, pg_num_xml) = if first_section_end.is_none() {
+                (
+                    frame.section.as_str(),
+                    frame.title_pg,
+                    page_num_type_xml.as_str(),
+                )
+            } else {
+                ("", "", "")
+            };
+            let last_type = section_start.map_or(String::new(), |k| {
+                format!("<w:type w:val=\"{}\"/>", k.wire_name())
+            });
+            let _ = write!(
+                body,
+                "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
+            );
+        }
+        body.push_str("</w:body></w:document>");
+        let pf = &doc.page_frame;
+        let settings = docx_settings(
+            pf.binding,
+            pf.even_odd_different,
+            doc.track_changes,
+            defaults.tab_stop_twips,
+            pf.hyphenation,
+            pf.page_color.is_some() || pf.page_image.is_some(),
+            doc.protection.as_deref(),
+        );
+        let mut dummy_rels = String::new();
+        let mut dummy_ct = String::new();
+        let theme_xml = crate::rich_doc_design::register_docx_theme(
+            doc.theme.as_deref(),
+            &mut dummy_rels,
+            &mut dummy_ct,
+        );
+        return crate::docx_patcher::assemble_preserved_docx_entries(
+            crate::docx_patcher::PreservedDocxFinish {
+                doc,
+                pkg,
+                body_xml: body,
+                fallback_root_rels: rels,
+                fallback_core_xml: core_xml,
+                fallback_styles_xml: styles,
+                fallback_settings_xml: settings.0,
+                fallback_theme_xml: theme_xml,
+                lists: &lists,
+                extra_numbering_abstract: sc.extra_numbering_abstract,
+                extra_numbering_nums: sc.extra_numbering_nums,
+                extra_custom_styles_xml: sc.extra_custom_styles_xml,
+                has_toc,
+                links,
+                media,
+                image_rels,
+                frame_entries,
+                frame_rels: frame.relationships,
+                frame_content_types: frame.content_types,
+                charts,
+            },
+        );
+    }
     finish_docx_package(
         doc,
         body,

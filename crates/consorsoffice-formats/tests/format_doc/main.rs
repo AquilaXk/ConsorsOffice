@@ -39,6 +39,7 @@ mod docx_list_levels;
 mod docx_lossless_byte_contract_pd710;
 mod docx_lossless_extimg_gate_pd529;
 mod docx_sections_frame_pd263;
+mod docx_surgical_patcher;
 mod double_strike_writers_pd376;
 mod embedded_thumbnail;
 mod letter_spacing_pd367;

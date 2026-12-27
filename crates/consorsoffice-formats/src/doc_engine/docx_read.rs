@@ -5,7 +5,7 @@
 //! `docx4` AST nodes into ConsorsOffice's [`RichDocument`] IR while preserving untouched
 //! top-level `<w:p>` raw XML slices for lossless round-trip (PD-541 / PD-710).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use docx4::{
     Block, Docx, HeaderFooterSlot, HeaderFooterStory, InlineNode, NotesStory, Paragraph, Run,
@@ -16,8 +16,14 @@ use docx4_xml::XmlElement;
 
 use crate::decode_budget::DecodeBudget;
 use crate::docx_lossless::{
-    docx_paragraph_fingerprint, validate_preserved_docx_paragraph, RichPreservedParagraphXml,
-    MAX_PRESERVED_DOC_XML_BYTES,
+    docx_paragraph_fingerprint, validate_preserved_docx_paragraph,
+    validate_preserved_docx_paragraph_with_context, DocxPreservationContext,
+    RichPreservedParagraphXml, MAX_PRESERVED_DOC_XML_BYTES,
+};
+use crate::docx_patcher::{
+    docx_table_cell_fingerprints, docx_table_full_fingerprint, docx_table_structure_fingerprint,
+    validate_preserved_docx_table, DocxPackageFingerprint, DocxPreservedPackage,
+    RichPreservedTableXml, MAX_PRESERVED_TABLE_XML_BYTES,
 };
 use crate::hex_codec::parse_rgb;
 use crate::office_codecs::OoxmlDocxPayload;
@@ -53,7 +59,7 @@ pub use super::docx_read_helpers::checked_omml;
 pub(crate) use super::docx_read_helpers::read_math;
 
 use super::docx_read_helpers::{
-    binding_of, classify_style_role, extract_header_watermark, extract_top_level_body_p_slices,
+    binding_of, classify_style_role, extract_header_watermark, extract_top_level_body_slices,
     find_descendant, fitting_setup, map_drop_cap, map_justification, map_line_spacing,
     map_para_borders_with_raw, map_run_props, map_tab_stops, omml_element_to_checked,
     parse_sect_pr, parse_style_names_and_customs, parse_textbox_props, read_core_properties,
@@ -72,7 +78,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         .part_bytes(&main_part)
         .and_then(|b| std::str::from_utf8(b).ok())
         .unwrap_or("");
-    let raw_p_slices = extract_top_level_body_p_slices(main_xml_str);
+    let (raw_p_slices, raw_tbl_slices) = extract_top_level_body_slices(main_xml_str);
 
     let styles_xml = docx.package.part_bytes("word/styles.xml");
     let style_meta = parse_style_names_and_customs(styles_xml, &docx.styles);
@@ -100,6 +106,23 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         }
     }
 
+    let mut preserved_pkg = match DocxPreservedPackage::from_part_slices_strict(
+        docx.package
+            .entries
+            .iter()
+            .map(|(p, v)| (p.as_str(), v.bytes())),
+        main_xml_str,
+        media.initial_external_rel_ids(),
+        &BTreeSet::new(),
+    ) {
+        Ok(pkg) => Some(pkg),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => None,
+        Err(e) => return Err(e),
+    };
+    let preservation_ctx_owned = preserved_pkg
+        .as_ref()
+        .map(DocxPreservedPackage::preservation_context);
+
     let (bibliography, bib_warnings) = read_docx_bibliography_from_pkg(&docx);
     warnings.extend(bib_warnings);
 
@@ -111,6 +134,9 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         blocks: Vec::new(),
         raw_p_slices: &raw_p_slices,
         top_p_cursor: 0,
+        raw_tbl_slices: &raw_tbl_slices,
+        top_tbl_cursor: 0,
+        preservation_ctx: preservation_ctx_owned.as_ref(),
         preserved_xml_bytes: 0,
         pending_page_break: false,
         pending_column_break: false,
@@ -125,7 +151,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         sect_block_start: 0,
     };
 
-    ctx.convert_blocks(&docx.document.body.blocks, None)?;
+    ctx.convert_blocks(&docx.document.body.blocks, None, true)?;
     if ctx.index_marks_dropped > 0 {
         ctx.warnings.push(format!(
             "색인 항목 {}개는 문서 한도({MAX_INDEX_MARKS})를 넘어 건너뛰었습니다.",
@@ -263,6 +289,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     page_frame.page_color = bg_color;
     page_frame.page_image = bg_image;
     warnings.extend(bg_notes);
+    let (blocked_rels, blocked_media) = media.blocked_exclusions();
     warnings.extend(media.warnings);
 
     // Notes & comments
@@ -275,7 +302,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     }
     let comments = collect_comments(&docx);
 
-    let doc = RichDocument {
+    let mut doc = RichDocument {
         title,
         blocks,
         official_agency: None,
@@ -290,7 +317,13 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         theme: theme.map(Box::new),
         protection: settings_extras.protection.map(Box::new),
         source_hwpx_package: None,
+        source_docx_package: None,
     };
+    if let Some(mut pkg) = preserved_pkg.take() {
+        pkg.exclude_blocked(blocked_rels, &blocked_media);
+        pkg.source_fingerprint = DocxPackageFingerprint::of(&doc);
+        doc.source_docx_package = Some(Box::new(pkg));
+    }
     Ok((doc, warnings))
 }
 
@@ -801,6 +834,9 @@ struct ReadCtx<'a, 'b> {
     blocks: Vec<RichBlock>,
     raw_p_slices: &'a [&'a str],
     top_p_cursor: usize,
+    raw_tbl_slices: &'a [&'a str],
+    top_tbl_cursor: usize,
+    preservation_ctx: Option<&'a DocxPreservationContext<'a>>,
     preserved_xml_bytes: usize,
     pending_page_break: bool,
     pending_column_break: bool,
@@ -834,13 +870,14 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
         &mut self,
         blocks: &[Block],
         toc_source_override: Option<&RichTocSource>,
+        is_top_level: bool,
     ) -> Result<(), ConsorsOfficeError> {
         let mut active_gen_source = toc_source_override.cloned();
         let mut gen_field_depth = 0usize;
         for blk in blocks {
             match blk {
                 Block::Paragraph(p) => {
-                    let raw_slice = if toc_source_override.is_none() {
+                    let raw_slice = if is_top_level && toc_source_override.is_none() {
                         let s = self.raw_p_slices.get(self.top_p_cursor).copied();
                         self.top_p_cursor += 1;
                         s
@@ -855,7 +892,14 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                     )?;
                 }
                 Block::Table(t) => {
-                    let table = self.convert_table(t)?;
+                    let raw_tbl_slice = if is_top_level && toc_source_override.is_none() {
+                        let s = self.raw_tbl_slices.get(self.top_tbl_cursor).copied();
+                        self.top_tbl_cursor += 1;
+                        s
+                    } else {
+                        None
+                    };
+                    let table = self.convert_table(t, raw_tbl_slice)?;
                     self.blocks.push(RichBlock::Table(table));
                 }
                 Block::Sdt(sdt) => {
@@ -865,7 +909,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                             .is_some_and(|v| v.eq_ignore_ascii_case("Table of Contents"))
                     });
                     let src = is_toc.then_some(RichTocSource::Headings);
-                    self.convert_blocks(&sdt.blocks, src.as_ref().or(toc_source_override))?;
+                    self.convert_blocks(&sdt.blocks, src.as_ref().or(toc_source_override), false)?;
                 }
                 Block::Opaque(el)
                     if el.local_name() == "oMath" || el.local_name() == "oMathPara" =>
@@ -1071,18 +1115,25 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
             if let Some(ref sec) = inline_sect {
                 out_p.section_break = Some(sec.break_kind);
             }
-            // Lossless verbatim <w:p> capture (PD-541 / PD-710)
+            // Lossless verbatim <w:p> capture (PD-541 / PD-710 / Phase 1)
             if extra_blocks.is_empty() && inline_sect.is_none() {
                 if let Some(raw_xml) = raw_p_slice {
                     if self.preserved_xml_bytes.saturating_add(raw_xml.len())
                         <= MAX_PRESERVED_DOC_XML_BYTES
-                        && validate_preserved_docx_paragraph(raw_xml).is_some()
                     {
-                        self.preserved_xml_bytes += raw_xml.len();
-                        out_p.word.source_xml.set(RichPreservedParagraphXml {
-                            raw_xml: raw_xml.to_string(),
-                            fingerprint: docx_paragraph_fingerprint(&out_p),
-                        });
+                        let validated = match self.preservation_ctx {
+                            Some(pctx) => {
+                                validate_preserved_docx_paragraph_with_context(raw_xml, pctx)
+                            }
+                            None => validate_preserved_docx_paragraph(raw_xml),
+                        };
+                        if let Some(clean_xml) = validated {
+                            self.preserved_xml_bytes += clean_xml.len();
+                            out_p.word.source_xml.set(RichPreservedParagraphXml {
+                                raw_xml: clean_xml,
+                                fingerprint: docx_paragraph_fingerprint(&out_p),
+                            });
+                        }
                     }
                 }
             }
@@ -1954,9 +2005,14 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
         .checked())
     }
 
-    fn convert_table(&mut self, t: &Table) -> Result<RichTable, ConsorsOfficeError> {
+    fn convert_table(
+        &mut self,
+        t: &Table,
+        raw_tbl_slice: Option<&str>,
+    ) -> Result<RichTable, ConsorsOfficeError> {
         let mut assembler = TableAssembler::default();
         let mut budget = DecodeBudget::new();
+        let mut had_blocked_ext_image = false;
         let col_widths: Vec<u32> = t
             .tbl_grid
             .iter()
@@ -2035,6 +2091,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                                 &mut cell_runs,
                                 &mut cell_links_local,
                                 &mut cell_images_local,
+                                &mut had_blocked_ext_image,
                             )?;
                         }
                         if !plain_parts.is_empty() {
@@ -2111,6 +2168,30 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                 table.col_widths_twips = col_widths;
             }
         }
+        // Capture validated raw <w:tbl> XML within the 512 KiB per-table & 8 MiB document caps.
+        if !had_blocked_ext_image {
+            if let Some(raw_tbl) = raw_tbl_slice {
+                if raw_tbl.len() <= MAX_PRESERVED_TABLE_XML_BYTES
+                    && self.preserved_xml_bytes.saturating_add(raw_tbl.len())
+                        <= MAX_PRESERVED_DOC_XML_BYTES
+                {
+                    if let Some(clean_xml) =
+                        validate_preserved_docx_table(raw_tbl, self.preservation_ctx)
+                    {
+                        self.preserved_xml_bytes += clean_xml.len();
+                        let full_fp = docx_table_full_fingerprint(&table);
+                        let struct_fp = docx_table_structure_fingerprint(&table);
+                        let cell_fps = docx_table_cell_fingerprints(&table);
+                        table.source_xml.set(RichPreservedTableXml {
+                            raw_xml: clean_xml,
+                            full_fingerprint: full_fp,
+                            structure_fingerprint: struct_fp,
+                            cell_fingerprints: cell_fps,
+                        });
+                    }
+                }
+            }
+        }
         Ok(table)
     }
 
@@ -2129,6 +2210,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
         cell_runs: &mut Vec<RichRun>,
         cell_links: &mut Vec<TableCellLink>,
         cell_images: &mut Vec<TableCellImage>,
+        had_blocked_ext_image: &mut bool,
     ) -> Result<(), ConsorsOfficeError> {
         match inl {
             InlineNode::Run(r) => {
@@ -2148,6 +2230,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                                     });
                                 }
                                 Some(DrawingImageResult::External(_)) => {
+                                    *had_blocked_ext_image = true;
                                     let note =
                                         "표 안의 외부 연결 그림의 자동 다운로드를 차단했으며 저장 시 유지되지 않습니다."
                                             .to_string();
@@ -2200,6 +2283,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                         cell_runs,
                         cell_links,
                         cell_images,
+                        had_blocked_ext_image,
                     )?;
                 }
             }
@@ -2215,6 +2299,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                         cell_runs,
                         cell_links,
                         cell_images,
+                        had_blocked_ext_image,
                     )?;
                 }
             }

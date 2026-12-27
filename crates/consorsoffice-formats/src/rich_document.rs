@@ -626,6 +626,9 @@ pub struct RichDocument {
     pub protection: Option<Box<crate::rich_doc_design::RichDocumentProtection>>,
     /// Preserved original HWPX package parts and untouched body blocks for lossless HWPX re-save.
     pub source_hwpx_package: Option<Box<crate::hwpx_patcher::HwpxPreservedPackage>>,
+    /// Preserved raw auxiliary ZIP parts from the source DOCX package for surgical byte-preserving
+    /// saves (Phase 1). Skipped in semantic equality (`PartialEq`/`Eq`).
+    pub source_docx_package: Option<Box<crate::docx_patcher::DocxPreservedPackage>>,
 }
 
 impl PartialEq for RichDocument {

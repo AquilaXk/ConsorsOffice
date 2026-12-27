@@ -16,6 +16,7 @@ pub mod doc_engine;
 pub mod doc_invariants;
 mod doc_save_loss;
 pub mod docx_lossless;
+pub mod docx_patcher;
 pub mod embedded_thumbnail;
 pub mod encrypted_container;
 mod error;

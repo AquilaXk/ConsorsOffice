@@ -110,6 +110,21 @@ impl Scopes {
         name: &str,
         attrs: &[(String, String)],
     ) -> Result<(), NameProblem> {
+        let rels = self.enter_collecting_rels(name, attrs)?;
+        if !rels.is_empty() {
+            return Err(NameProblem::Relationship);
+        }
+        Ok(())
+    }
+
+    /// Enters an element like [`Self::enter`], returning the values of any attributes whose prefix
+    /// resolves to an OOXML relationships namespace instead of rejecting them outright.
+    /// Still rejects undeclared namespace prefixes fail-closed.
+    pub(crate) fn enter_collecting_rels(
+        &mut self,
+        name: &str,
+        attrs: &[(String, String)],
+    ) -> Result<Vec<String>, NameProblem> {
         let declared = attrs
             .iter()
             .filter_map(|(k, v)| {
@@ -128,7 +143,8 @@ impl Scopes {
                 return Err(NameProblem::Undeclared);
             }
         }
-        for (key, _) in attrs {
+        let mut rel_values = Vec::new();
+        for (key, value) in attrs {
             let Some((prefix, _)) = key.split_once(':') else {
                 continue;
             };
@@ -142,10 +158,10 @@ impl Scopes {
                 .resolve(prefix)
                 .is_some_and(|uri| RELATIONSHIP_NAMESPACES.contains(&uri))
             {
-                return Err(NameProblem::Relationship);
+                rel_values.push(value.clone());
             }
         }
-        Ok(())
+        Ok(rel_values)
     }
 
     pub(crate) fn leave(&mut self) {

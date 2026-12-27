@@ -78,6 +78,11 @@
       "M9.25 9.25C9.25 7.6 10.5 6.5 12 6.5C13.6 6.5 14.75 7.6 14.75 9C14.75 10.5 12.75 11 12 12.5V13.25",
       "M12 16.75H12.01",
     ],
+    // Reference dialog title-bar bare help question mark (PD-1088, measured 6x10px ratio 0.60, 1px hairline stroke).
+    "dialog-help": [
+      "M7 7.6C7 5.1 9.2 3.8 12 3.8C14.8 3.8 17 5.3 17 7.8C17 10.6 13.4 11.6 12.2 13.5C11.9 14.1 11.8 14.9 11.8 16.4",
+      "M11.8 20.7V21.3",
+    ],
     stop: ["M7 7h10v10H7z"],
     bold: ["M7 4h6a4 4 0 0 1 0 8H7z", "M7 12h7a4 4 0 0 1 0 8H7z"],
     italic: ["M10 4h8", "M6 20h8", "M15 4L9 20"],

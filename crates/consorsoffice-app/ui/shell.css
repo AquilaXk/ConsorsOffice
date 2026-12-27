@@ -878,13 +878,14 @@
 #doc-field-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-field-dialog .doc-fld-codes-action { margin-right: auto; }
 
-/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-955·PD-967·PD-995·PD-999): 478px window (title 32px),
+/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-955·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
    five 38×40 equal-size neutral-line preset cards with blue-border-only selection, columns stepper + line-between check,
    width-and-spacing table with equal-column-width check alongside live preview, apply-to combo + start-new-column check,
    and Cancel/OK footer. */
 #doc-columns-dialog .dialog-wrap { position: relative; display: flex; flex-direction: column; border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); overflow: visible; }
 #doc-columns-dialog .dialog-title { flex: 0 0 var(--modal-doc-title-height); min-height: var(--modal-doc-title-height); height: var(--modal-doc-title-height); position: relative; justify-content: center; }
 #doc-columns-dialog .dialog-title .dialog-close { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }
+#doc-columns-dialog .dialog-title .dialog-help { position: absolute; right: calc(var(--space-2) + var(--control-height-sm) + var(--space-1)); top: 50%; transform: translateY(-50%); }
 #doc-columns-dialog .dialog-body { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--dialog-padding) var(--dialog-padding) var(--space-4); overflow: visible; }
 #doc-columns-dialog .doc-col-group { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--radius-sm); }
 #doc-columns-dialog .doc-col-group > legend { padding: 0 var(--space-2); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: var(--space-8); }

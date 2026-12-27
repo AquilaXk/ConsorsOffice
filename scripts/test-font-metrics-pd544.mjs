@@ -90,11 +90,17 @@ test("CSS defaults, script order and rendering line factors use the shared metri
   assert.match(css, new RegExp(`var\\(--doc-line-metric,\\s*${data.DEFAULT_LINE_METRIC}\\)`));
 
   const html = readText(UI("index.html"));
+  const chunkManifest = JSON.parse(readText(UI("chunks/manifest.json")));
+  const chunkBySource = new Map();
+  for (const chunk of chunkManifest.chunks || []) {
+    for (const file of chunk.files || []) chunkBySource.set(file, chunk.output);
+  }
   const dataAt = html.indexOf('<script src="./font-metrics-data.js"></script>');
   assert.ok(dataAt > 0, "index.html loads the metrics data table");
   for (const consumer of ["doc-line-spacing.js", "sheet-size-dialogs.js", "sheet-row-fit.js", "slide-fx.js", "slide-textwarp.js", "layout-lint-engine.js"]) {
-    const at = html.indexOf(`<script src="./${consumer}"></script>`);
-    assert.ok(at > dataAt, `${consumer} loads after the metrics data table`);
+    const scriptRef = chunkBySource.get(consumer) || consumer;
+    const at = html.indexOf(`<script src="./${scriptRef}"></script>`);
+    assert.ok(at > dataAt, `${consumer} (via ./${scriptRef}) loads after the metrics data table`);
   }
 
   const lint = readText(UI("layout-lint-engine.js"));

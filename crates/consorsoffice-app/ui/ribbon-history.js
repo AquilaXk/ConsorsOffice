@@ -210,6 +210,9 @@
         host.__CONSORSOFFICE_SLIDE_CANVAS__?.onLeaveModule?.();
       }
       if (!skipTabBufferSync && (curMod === "DOC" || curMod === "HWP") && mod !== curMod) workspacePanels.saveActiveDocTabState();
+      if (mod === "BASE" || mod === "BOARD") {
+        await host.__CONSORSOFFICE_BASE_BOARD_HOST__?.ensureLoaded?.();
+      }
       applyModuleAccent(mod, notifyModuleChange, source);
       const panes = {
         DOC: document.getElementById("pane-doc"),

@@ -199,7 +199,23 @@
   }
 
   function createPiiDomScrubber(ctx) {
-    const { document, localScrubPii } = ctx;
+    const { document, invokeIpc } = ctx || {};
+
+    function resolveIpc() {
+      if (typeof invokeIpc === "function") return invokeIpc;
+      if (typeof host.__CONSORSOFFICE_INVOKE_BACKEND__ === "function") {
+        return host.__CONSORSOFFICE_INVOKE_BACKEND__;
+      }
+      return null;
+    }
+
+    async function scrubViaIpc(payload) {
+      const fn = resolveIpc();
+      if (!fn) {
+        throw new Error("개인정보 마스킹 백엔드(scrub_pii IPC)를 사용할 수 없습니다.");
+      }
+      return fn("scrub_pii", payload);
+    }
 
     function resolveScrubSpans(origText, res) {
       if (Array.isArray(res?.spans) && res.spans.length > 0) {
@@ -221,12 +237,6 @@
         });
         if (valid) return res.spans;
         return deriveSingleDiffSpan(origText, res.scrubbedText);
-      }
-      if (typeof localScrubPii === "function") {
-        const localRes = localScrubPii(origText);
-        if (localRes.scrubbedText === res.scrubbedText && localRes.spans.length > 0) {
-          return localRes.spans;
-        }
       }
       return deriveSingleDiffSpan(origText, res.scrubbedText);
     }
@@ -397,8 +407,18 @@
       collectActiveScrubGroups,
       applyScrubResultsToGroups,
       tokenizeFormulaStringLiterals,
+      scrubViaIpc,
     };
   }
 
-  host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__ = createPiiDomScrubber;
+  if (host.__CONSORSOFFICE__?.registerModule) {
+    host.__CONSORSOFFICE__.registerModule(
+      "security",
+      "createPiiDomScrubber",
+      createPiiDomScrubber,
+      "__CONSORSOFFICE_CREATE_PII_SCRUBBER__"
+    );
+  } else {
+    host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__ = createPiiDomScrubber;
+  }
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

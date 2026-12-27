@@ -45,13 +45,12 @@
   }
 
   const { parseCellRefParts, normalizeFormattedNumericCell, localScrubPii } = host.__CONSORSOFFICE_SHEET_UTILS__;
-  const {
-    isExcludedDocChromeElement, extractEditableDocumentText, collectActiveScrubGroups, applyScrubResultsToGroups, tokenizeFormulaStringLiterals,
-  } = host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__({ document, localScrubPii });
-
   const { invokeIpc, canStream: canStreamIpc } = host.__CONSORSOFFICE_CREATE_IPC_TRANSPORT__({ document, host, desktopBridge });
   const pdfEdit = host.__CONSORSOFFICE_CREATE_PDF_EDIT__({ document, desktopBridge, getPdfRotationDeg: () => pdfRotationDeg });
   host.__CONSORSOFFICE_INVOKE_BACKEND__ = invokeIpc;
+  const {
+    isExcludedDocChromeElement, extractEditableDocumentText, collectActiveScrubGroups, applyScrubResultsToGroups, tokenizeFormulaStringLiterals,
+  } = host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__({ document, invokeIpc });
 
   let sheetController = null, workspacePanels = null, slideStudio = null, shellChrome = null;
   const snapshotDomSheetCells = () => sheetController.snapshotDomSheetCells();
@@ -958,7 +957,7 @@
     host.__CONSORSOFFICE_PAGES_UI__ = host.__CONSORSOFFICE_CREATE_PAGES_UI__?.({ document, getDocRuns: () => docRunsUi, systemFonts: desktopBridge.isAvailable() ? desktopBridge.systemFonts : null });
     host.__CONSORSOFFICE_PAGES_UI__?.bind?.();
     host.__CONSORSOFFICE_DOC_RUNS_UI__ = docRunsUi;
-    host.__CONSORSOFFICE_BASE_BOARD_HOST__?.init({ document, env: host, invokeIpc, desktopBridge, shellChrome, getActiveModule: () => activeModule, getWindowBridge: () => windowBridge, setFeedback: (t) => setStatusFeedback(t), recordUndo: () => ribbonHistory.pushUndoSnapshot(false), captureUndo: () => ribbonHistory.captureWorkspaceSnapshot(false), commitUndo: ribbonHistory.commitDeferredUndoSnapshot, noteActivity: () => workspaceSession?.noteActivity() });
+    host.__CONSORSOFFICE_BASE_BOARD_HOST__?.init({ document, env: host, invokeIpc, desktopBridge, shellChrome, defer: true, getActiveModule: () => activeModule, getWindowBridge: () => windowBridge, setFeedback: (t) => setStatusFeedback(t), recordUndo: () => ribbonHistory.pushUndoSnapshot(false), captureUndo: () => ribbonHistory.captureWorkspaceSnapshot(false), commitUndo: ribbonHistory.commitDeferredUndoSnapshot, noteActivity: () => workspaceSession?.noteActivity() });
     workspacePanels.renderSlideDeck(0);
     activeShortcutModifier = workspaceSession.applyPlatformChrome(
       host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__.guessClientPlatform()

@@ -1,9 +1,10 @@
 //! Shape-checked card, bank account, passport, driver's licence, and business
 //! registration number matchers used by the PII scrubber.
 //!
-//! The rules mirror the JS engine (`ui/sheet-utils.js`); `fixtures/pii-scrub-vectors.json`
-//! keeps both in agreement. Every matcher inspects a bounded window, so the
-//! scrubber stays linear in the input length.
+//! This Rust implementation is the single production PII scrubbing engine (invoked via
+//! the `scrub_pii` IPC); `fixtures/pii-scrub-vectors.json` keeps the offline test-support
+//! mirror (`scripts/test-support/pii-local-scan.js`) in agreement. Every matcher inspects
+//! a bounded window, so the scrubber stays linear in the input length.
 
 /// Hyphen-separated digit layouts of Korean bank account numbers.
 const BANK_ACCOUNT_GROUPS: [&[usize]; 9] = [

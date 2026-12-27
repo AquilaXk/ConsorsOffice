@@ -33,6 +33,7 @@ import { checkDocsSiteContract } from "./docs-site-contract.mjs";
 import { checkDocsDir } from "./docs-dir-contract.mjs";
 import { checkPolicyDecisions } from "./policy-decisions-contract.mjs";
 import { checkI18nLocaleContract } from "./i18n-locale-contract.mjs";
+import { checkAllChunks } from "./build-ui-chunks.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -61,6 +62,10 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/consorsoffice-app/src/lib.rs",
   "crates/consorsoffice-app/src/http_server.rs",
   "crates/consorsoffice-app/src/security_ipc.rs",
+  "crates/consorsoffice-app/ui/core-registry.js",
+  "crates/consorsoffice-app/ui/base-board-host.js",
+  "crates/consorsoffice-app/ui/base-board-runtime.js",
+  "crates/consorsoffice-app/ui/chunks/manifest.json",
   "crates/consorsoffice-app/ui/sheet-utils.js",
   "crates/consorsoffice-app/ui/pii-dom-scrubber.js",
   "crates/consorsoffice-app/ui/sheet-rules.js",
@@ -326,6 +331,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/verify-linux-pkg-install.mjs",
   "scripts/test-verify-linux-bundles.mjs",
   "scripts/test-verify-linux-pkg-install.mjs",
+  "scripts/build-ui-chunks.mjs",
+  "scripts/test-support/pii-local-scan.js",
   "scripts/test-support/offline-formula-ast.js",
   "scripts/test-support/offline-formula-eval.js",
   "scripts/test-support/offline-rpc.js",
@@ -679,6 +686,9 @@ try {
 }
 for (const fontError of checkFonts(ROOT)) errors.push(`bundled fonts: ${fontError}`);
 for (const vendorError of checkUiVendor(ROOT)) errors.push(`vendored page scripts: ${vendorError}`);
+for (const chunkError of checkAllChunks(path.join(ROOT, "crates/consorsoffice-app/ui"))) {
+  errors.push(`ui chunks: ${chunkError}`);
+}
 try {
   const generated = execFileSync(resolveGitExecutable(), ["ls-files", "--", "crates/consorsoffice-app/ui/hwp-studio"], {
     cwd: ROOT,
@@ -764,7 +774,7 @@ const webuiJsRels = fs.existsSync(webuiDir)
   ? fs
       .readdirSync(webuiDir)
       .filter((name) => name.endsWith(".js"))
-      .sort()
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
       .map((name) => `crates/consorsoffice-app/ui/${name}`)
   : [];
 
@@ -781,7 +791,7 @@ for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsof
     if (/\sstyle\s*=/i.test(uiText)) {
       errors.push(`Inline HTML style= attribute detected in ${uiRel} (violates CSP default-src 'self')`);
     }
-    if (/offline-(?:formula-ast|formula-eval|rpc)\.js/i.test(uiText)) {
+    if (/offline-(?:formula-ast|formula-eval|rpc)\.js|pii-local-scan\.js/i.test(uiText)) {
       errors.push(`Production HTML ${uiRel} must not load offline test-support scripts`);
     }
   }

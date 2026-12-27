@@ -68,6 +68,7 @@
     const addOpt = (sel, value, text) => { const o = el("option", "", text); o.value = value; sel.appendChild(o); return o; };
     const setAttr = (node, k, v) => { node.setAttribute(k, v); return node; };
 
+    if (typeof host.__CONSORSOFFICE_CREATE_BASE_CELL_SELECT__ !== "function") host.__CONSORSOFFICE_ENSURE_LAZY_CHUNK__?.("base-board");
     const activeTable = () => M.getTable(state, state.activeTableId);
     const qCache = host.__CONSORSOFFICE_CREATE_BASE_QUERY_CACHE__?.(M) || null;
     const queryOf = (id) => (qCache ? qCache.query(state, id) : M.queryTableView(state, id));

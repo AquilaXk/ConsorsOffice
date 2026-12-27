@@ -898,25 +898,97 @@
     return commentId;
   }
 
-  function scrubDocPiiInEditor(editor, localScrubPii, locations) {
-    const blocks = docBlocksOf(editor);
-    let changedCount = 0;
+  const MAX_SCRUB_BATCH_ITEMS = 4096;
+
+  function collectEditorTextNodes(blocks) {
+    const entries = [];
     blocks.forEach((blk, idx) => {
       const walk = (node) => {
         for (const child of node.childNodes) {
           if (child.nodeType === 3) {
-            const res = localScrubPii(child.data);
-            if (res && res.totalMasked > 0 && typeof res.scrubbedText === "string") {
-              child.data = res.scrubbedText;
-              changedCount += res.totalMasked;
-            }
+            entries.push({ block: blk, blockIdx: idx, node: child, text: String(child.data ?? "") });
           } else if (child.nodeType === 1) {
             walk(child);
           }
         }
       };
-      const before = blk.textContent;
       walk(blk);
+    });
+    return entries;
+  }
+
+  function assertScrubItemResult(res) {
+    if (!res || typeof res !== "object" || typeof res.scrubbedText !== "string" || !Number.isInteger(Number(res.totalMasked)) || Number(res.totalMasked) < 0) {
+      throw new Error("개인정보 마스킹 응답 형식이 올바르지 않습니다.");
+    }
+    return res;
+  }
+
+  async function scrubTextsViaRustIpc(invokeIpc, texts) {
+    const out = [];
+    for (let start = 0; start < texts.length; start += MAX_SCRUB_BATCH_ITEMS) {
+      const slice = texts.slice(start, start + MAX_SCRUB_BATCH_ITEMS);
+      const reply = await invokeIpc("scrub_pii", JSON.stringify({ texts: slice }));
+      if (Array.isArray(reply?.results) && reply.results.length === slice.length) {
+        for (const item of reply.results) out.push(assertScrubItemResult(item));
+      } else {
+        for (const text of slice) {
+          out.push(assertScrubItemResult(await invokeIpc("scrub_pii", text)));
+        }
+      }
+    }
+    return out;
+  }
+
+  function scrubDocPiiInEditor(editor, scrubOrIpc, locations, options) {
+    const blocks = docBlocksOf(editor);
+    const entries = collectEditorTextNodes(blocks);
+    const ipcFn =
+      typeof options?.invokeIpc === "function"
+        ? options.invokeIpc
+        : typeof host.__CONSORSOFFICE_INVOKE_BACKEND__ === "function"
+          ? host.__CONSORSOFFICE_INVOKE_BACKEND__
+          : null;
+
+    if (ipcFn) {
+      return (async () => {
+        if (entries.length === 0) return blocks.length > 0;
+        const beforeTexts = blocks.map((blk) => blk.textContent);
+        const results = await scrubTextsViaRustIpc(ipcFn, entries.map((e) => e.text));
+        let changedCount = 0;
+        const touchedBlocks = new Set();
+        for (let i = 0; i < entries.length; i += 1) {
+          const res = results[i];
+          if (res.totalMasked > 0) {
+            entries[i].node.data = res.scrubbedText;
+            changedCount += res.totalMasked;
+            touchedBlocks.add(entries[i].blockIdx);
+          }
+        }
+        blocks.forEach((blk, idx) => {
+          if (touchedBlocks.has(idx) && blk.textContent !== beforeTexts[idx]) {
+            locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
+          }
+        });
+        return changedCount > 0 || blocks.length > 0;
+      })();
+    }
+
+    if (typeof scrubOrIpc !== "function") {
+      throw new Error("개인정보 마스킹 백엔드(scrub_pii IPC)를 사용할 수 없습니다.");
+    }
+
+    let changedCount = 0;
+    blocks.forEach((blk, idx) => {
+      const before = blk.textContent;
+      for (const entry of entries) {
+        if (entry.blockIdx !== idx) continue;
+        const res = scrubOrIpc(entry.text);
+        if (res && res.totalMasked > 0 && typeof res.scrubbedText === "string") {
+          entry.node.data = res.scrubbedText;
+          changedCount += res.totalMasked;
+        }
+      }
       if (blk.textContent !== before) {
         locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
       }
@@ -924,7 +996,7 @@
     return changedCount > 0 || blocks.length > 0;
   }
 
-  host.__CONSORSOFFICE_COPILOT_DOC_HTML__ = Object.freeze({
+  const docHtmlApi = Object.freeze({
     docBlocksOf,
     blockHasControls,
     serializeBlockForContext,
@@ -944,4 +1016,10 @@
     plainActiveTextOfBlock,
     parseHtmlTableString,
   });
+
+  if (host.__CONSORSOFFICE__?.registerModule) {
+    host.__CONSORSOFFICE__.registerModule("copilot", "docHtml", docHtmlApi, "__CONSORSOFFICE_COPILOT_DOC_HTML__");
+  } else {
+    host.__CONSORSOFFICE_COPILOT_DOC_HTML__ = docHtmlApi;
+  }
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

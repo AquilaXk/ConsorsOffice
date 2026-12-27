@@ -271,7 +271,14 @@ test("no orphan top-level WebUI script asset or unweighted node test is left beh
   for (const page of ["index.html", "math-editor.html", "frame-probe.html"]) {
     for (const match of read(`crates/consorsoffice-app/ui/${page}`).matchAll(/<script[^>]+src="\.\/([^"]+\.js)"/g)) loaded.add(match[1]);
   }
-  assert.deepEqual(uiScripts.filter((name) => !loaded.has(name)), [], "every top-level ui script is loaded by a page");
+  const chunkManifest = JSON.parse(read("crates/consorsoffice-app/ui/chunks/manifest.json"));
+  const baseBoardHost = read("crates/consorsoffice-app/ui/base-board-host.js");
+  for (const chunk of chunkManifest.chunks || []) {
+    const chunkLoaded = loaded.has(chunk.output) || (chunk.lazy && baseBoardHost.includes(`./${chunk.output}`));
+    assert.ok(chunkLoaded, `chunk ${chunk.output} is loaded eagerly or registered as a lazy chunk`);
+    for (const srcName of chunk.files || []) loaded.add(srcName);
+  }
+  assert.deepEqual(uiScripts.filter((name) => !loaded.has(name)), [], "every top-level ui script is loaded by a page or chunk");
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   const testFiles = fs.readdirSync(path.join(REPO, "scripts")).filter((name) => /^test-.*\.mjs$/.test(name)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   assert.deepEqual(testFiles.filter((name) => !Object.hasOwn(weights, name)), [], "every node test has a weight");

@@ -4,7 +4,7 @@
   // 필드 dialog (PD-599, PD-1004): three-column standard word processor field dialog over the fields the document model keeps
   // (`DATE`, `TIME`, `SEQ`, `REF`, `PAGEREF`). Column 1 filters categories with a combo (`(모두)` + categories) and lists field names;
   // column 2 shows field properties; column 3 shows field options; a checkbox preserves formatting during updates (`\* MERGEFORMAT`),
-  // and the bottom-left button toggles the advanced field-code editor (`필드 코드(C)` / `코드 숨기기(H)`).
+  // and the bottom-left button toggles the advanced field-code editor (`필드 코드(O)` / `코드 숨기기(H)`).
 
   const DATE_FIELD = Object.freeze({ name: "Date", code: "DATE", desc: "오늘 날짜를 삽입합니다.", prop: "dateFormat", syntax: 'DATE [\\@ "Date-Time-Picture"] [\\* MERGEFORMAT]' });
   const TIME_FIELD = Object.freeze({ name: "Time", code: "TIME", desc: "현재 시간을 삽입합니다.", prop: "timeFormat", syntax: 'TIME [\\@ "Date-Time-Picture"] [\\* MERGEFORMAT]' });
@@ -197,7 +197,7 @@
       if (normalPanes) normalPanes.hidden = open;
       if (codePane) codePane.hidden = !open;
       if (codesBtn) {
-        codesBtn.textContent = open ? "코드 숨기기(H)" : "필드 코드(C)";
+        codesBtn.textContent = open ? "코드 숨기기(H)" : "필드 코드(O)";
         codesBtn.setAttribute("aria-pressed", open ? "true" : "false");
       }
     };

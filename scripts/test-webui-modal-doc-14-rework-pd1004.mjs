@@ -14,7 +14,7 @@ import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 //  2) doc-toc-dialog: live Print/Web previews, right-align page numbers, 4 tab leaders, hyperlinks toggle, 7 formats,
 //     1..6 level stepper, and official labels (`수준 표시(L):`, `탭 채움선(B):`, `서식(T):`).
 //  3) doc-field-dialog: 3-column layout (`범주(C):` combo + field list, `필드 속성`, `필드 옵션`), `업데이트 시 서식 유지(P)`
-//     (`\* MERGEFORMAT`), and working `필드 코드(C)` / `코드 숨기기(H)` toggle.
+//     (`\* MERGEFORMAT`), and working `필드 코드(O)` / `코드 숨기기(H)` toggle.
 //  4) doc-toc-update-dialog: fixed spacing ("목차를 업데이트합니다.").
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -178,7 +178,7 @@ test("PD-1004 field dialog wires 3-column options, preserve-format switch and fi
   byId(h, "btn-doc-fld-codes").click();
   assert.equal(byId(h, "doc-fld-normal-panes").hidden, false);
   assert.equal(byId(h, "doc-fld-code-pane").hidden, true);
-  assert.equal(byId(h, "btn-doc-fld-codes").textContent.trim(), "필드 코드(C)");
+  assert.equal(byId(h, "btn-doc-fld-codes").textContent.trim(), "필드 코드(O)");
 
   // Verify MERGEFORMAT behavior during updateFields.
   h.userClick(byId(h, "btn-doc-fld-ok"));

@@ -114,7 +114,7 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
   assert.match(shellCss, /\.tool-dialog \.doc-nt-choice > \.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--space-2\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);
   assert.match(shellCss, /\.eo-stepper > input\[type="number"\]\.eo-stepper-input\.eo-stepper-input\s*\{[^}]*text-align:\s*left[^}]*font-variant-numeric:\s*tabular-nums/);
   assert.match(shellCss, /\.eo-stepper-buttons\s*\{[^}]*border-radius:\s*0[^}]*background:\s*transparent/);
-  assert.doesNotMatch(shellCss, /\.eo-stepper-buttons::after\s*\{/);
+  for (const m of shellCss.matchAll(/\.eo-stepper-buttons::after\s*\{([^}]*)\}/g)) assert.match(m[1], /content:\s*none/, "the shared stepper divider is disabled");
   assert.match(shellCss, /#doc-datetime-dialog \.doc-dt-default\s*\{[^}]*height:\s*var\(--modal-dt-default-height\)/);
 });
 

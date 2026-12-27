@@ -127,9 +127,9 @@ test("Pages style edit dialog uses 단락·서체·정렬 terms and restores the
   assert.equal(labelFor(word, "doc-st-font"), "글꼴(F)");
   assert.equal(labelFor(word, "doc-st-bold"), "굵게(G)");
   assert.equal(labelFor(word, "doc-st-italic"), "기울임꼴(I)");
-  assert.equal(labelFor(word, "doc-st-underline"), "밑줄(U)");
+  assert.equal(labelFor(word, "doc-st-underline"), "밑줄");
   assert.equal(labelFor(word, "doc-st-color-on"), "글꼴 색(C)");
-  assert.equal(labelFor(word, "doc-st-next"), "다음 단락의 스타일(S):");
+  assert.equal(labelFor(word, "doc-st-next"), "다음 단락의 스타일(X):");
   assert.equal(labelFor(word, "doc-st-align"), "맞춤(A)");
   assert.equal(word.document.querySelector('#doc-st-align option[value="justify"]').textContent, "양쪽");
   assert.equal(labelFor(word, "doc-st-left"), "왼쪽 들여쓰기");

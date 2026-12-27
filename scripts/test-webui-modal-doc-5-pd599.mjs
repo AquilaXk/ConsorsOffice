@@ -188,7 +188,7 @@ test("field dialog lists categories and names, exposes field properties and inse
   assert.deepEqual(Array.from(byId(h, "doc-fld-names").querySelectorAll("li"), (el) => el.textContent), ["Date", "PageRef", "Ref", "Seq", "Time"]);
   assert.equal(byId(h, "doc-fld-code").value, 'DATE \\@ "yyyy-MM-dd" \\* MERGEFORMAT');
   assert.equal(byId(h, "doc-fld-desc").textContent, "오늘 날짜를 삽입합니다.");
-  assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["필드 코드(C)", "취소", "확인"]);
+  assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["필드 코드(O)", "취소", "확인"]);
 
   byId(h, "doc-fld-category").value = "1";
   fire(byId(h, "doc-fld-category"));

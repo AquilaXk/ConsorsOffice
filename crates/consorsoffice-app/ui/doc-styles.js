@@ -598,7 +598,7 @@
     };
     setLabelText("doc-st-type", isPages ? "스타일 종류(T)" : "스타일 형식:");
     setLabelText("doc-st-based-on", isPages ? "기준 스타일(B)" : "스타일 기준:");
-    setLabelText("doc-st-next", isPages ? "다음 단락 스타일(X)" : "다음 단락의 스타일(S):");
+    setLabelText("doc-st-next", isPages ? "다음 단락 스타일(X)" : "다음 단락의 스타일(X):");
     setLabelText("doc-st-align", isPages ? "정렬(A)" : "맞춤(A)");
     setLabelText("doc-st-left", isPages ? "왼쪽" : "왼쪽 들여쓰기");
     setLabelText("doc-st-first", isPages ? "첫 번째" : "첫 줄");
@@ -606,7 +606,7 @@
     if (alignJustify) alignJustify.textContent = isPages ? "좌우 정렬" : "양쪽";
     setLabelForInput("doc-st-bold", isPages ? "볼드체(G)" : "굵게(G)");
     setLabelForInput("doc-st-italic", isPages ? "이탤릭체(I)" : "기울임꼴(I)");
-    setLabelForInput("doc-st-underline", isPages ? "밑줄체(U)" : "밑줄(U)");
+    setLabelForInput("doc-st-underline", isPages ? "밑줄체(U)" : "밑줄");
     setLabelForInput("doc-st-color-on", isPages ? "텍스트 색상(C)" : "글꼴 색(C)");
     const colorWord = isPages ? "텍스트 색상" : "글꼴 색";
     for (const el of [document?.getElementById?.("doc-st-color"), document?.querySelector?.("#doc-st-color-host [data-color-toggle]")]) {

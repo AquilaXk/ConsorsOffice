@@ -975,6 +975,21 @@
           });
         }
       }
+      $("btn-doc-cell-border-ok")?.addEventListener("click", confirmBorderBgDialog);
+      $("doc-cell-border-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $("doc-cell-border-dialog").close?.()));
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-grad-preset]")) {
+        btn.addEventListener("click", () => {
+          for (const other of document.querySelectorAll("#doc-cell-border-dialog [data-grad-preset]")) other.setAttribute("aria-pressed", String(other === btn));
+          if (hwpBgType === "gradient") hwpFillTouched = true;
+        });
+      }
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-bg-type]")) {
+        btn.addEventListener("click", () => {
+          hwpBgType = btn.dataset.hwpBgType || "fill";
+          for (const other of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-bg-type]")) other.setAttribute("aria-pressed", String(other === btn));
+          hwpFillTouched = true;
+        });
+      }
       $("doc-hwp-pic-file")?.addEventListener("click", () => $("doc-hwp-pic-file-input")?.click?.());
       $("doc-hwp-pic-file-input")?.addEventListener("change", (ev) => {
         const file = ev.target?.files?.[0];

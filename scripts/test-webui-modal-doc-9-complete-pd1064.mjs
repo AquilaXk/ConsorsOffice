@@ -83,7 +83,7 @@ test("PD-1064 page setup width and reference labels match the settled measuremen
   assert.match(SHELL, /\.hwp-gradient-fields \.dialog-input \{[^}]*width:\s*var\(--control-width-sm\)/);
   assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper\.eo-stepper,[^{]*\{[^}]*width:\s*var\(--control-width-sm\)/);
   assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper > \.eo-stepper-buttons::after,[^{]*\{\s*content:\s*none;/);
-  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper-button \.eo-chevron,[^{]*\{[^}]*inline-size:\s*var\(--modal-doc-stepper-glyph-width\)/);
+  assert.match(SHELL, /#doc-cell-border-dialog \.hwp-shade-gradient \.eo-stepper-button \.eo-chevron,[^{]*\{[^}]*inline-size:\s*var\(--stepper-glyph-width\)/);
 });
 
 test("PD-1064 rhwp source keeps section vertical writing and general grid layout unimplemented", () => {

@@ -199,10 +199,10 @@ test("the unit sits with the value at the left of one bordered box and the chevr
   assert.doesNotMatch(CSS, /\.hwp-stepper\s*\{/);
   assert.doesNotMatch(CSS, /\.hwp-stepper::after/);
   assert.doesNotMatch(CSS, /\.hwp-step::before/);
-  // The shared common layer stays intact for the rest of the HWP dialogs until the shared unit/stepper update lands.
-  assert.match(MODAL_CSS, /\.hwp-stepper \{[^}]*width: (?:var\(--stepper-width\)|20px);[^}]*height: (?:var\(--control-height-sm\)|24px);/);
-  assert.match(MODAL_CSS, /\.hwp-stepper::after \{[^}]*height: var\(--stepper-divider-width\);/);
-  assert.match(MODAL_CSS, /\.hwp-step::before \{[^}]*mask: var\(--stepper-down-mask\)/);
+  // The shared unit/stepper layer (PD-946) now supplies the one-box tokens without a divider.
+  assert.match(MODAL_CSS, /\.hwp-stepper \{[^}]*width: var\(--stepper-width\);[^}]*height: var\(--control-height-sm\);/);
+  assert.doesNotMatch(MODAL_CSS, /\.hwp-stepper::after/);
+  assert.match(MODAL_CSS, /\.hwp-step::before \{[^}]*width: var\(--stepper-glyph-width\);[^}]*height: var\(--stepper-glyph-height\);[^}]*mask: var\(--stepper-down-mask\)/);
   // Every unit field pins its single box width; the old box + gap + stepper footprint plus 8px room for the 13px unit.
   for (const [field, width] of [
     ["hwp-pg-width-field", 88], ["hwp-pg-height-field", 88],

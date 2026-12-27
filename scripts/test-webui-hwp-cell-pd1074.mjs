@@ -175,7 +175,7 @@ test("PD-1074 one-box stepper block covers gradient and picture sections with no
   for (const section of [".hwp-shade-gradient", ".hwp-shade-picture"]) {
     const prefix = `#doc-cell-border-dialog ${section}`;
     const wrapper = declarations(`${prefix} .eo-stepper.eo-stepper`);
-    assert.equal(wrapper.get("grid-template-columns"), "auto auto minmax(0, 1fr) var(--modal-doc-stepper-width)");
+    assert.equal(wrapper.get("grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
     assert.equal(wrapper.get("width"), "var(--control-width-sm)");
     assert.equal(wrapper.get("height"), "var(--control-height-sm)");
     assert.equal(wrapper.get("padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
@@ -201,7 +201,7 @@ test("PD-1074 one-box stepper block covers gradient and picture sections with no
 
     const buttons = declarations(`${prefix} .eo-stepper > .eo-stepper-buttons`);
     assert.equal(buttons.get("grid-area"), "1 / 4");
-    assert.equal(buttons.get("inline-size"), "var(--modal-doc-stepper-width)");
+    assert.equal(buttons.get("inline-size"), "var(--stepper-width)");
     assert.equal(buttons.get("border"), "0");
     assert.equal(buttons.get("border-radius"), "0");
     assert.equal(buttons.get("background"), "transparent");
@@ -210,8 +210,8 @@ test("PD-1074 one-box stepper block covers gradient and picture sections with no
     assert.equal(divider.get("content"), "none");
 
     const glyph = declarations(`${prefix} .eo-stepper-button .eo-chevron`);
-    assert.equal(glyph.get("inline-size"), "var(--modal-doc-stepper-glyph-width)");
-    assert.equal(glyph.get("block-size"), "var(--modal-doc-stepper-glyph-height)");
+    assert.equal(glyph.get("inline-size"), "var(--stepper-glyph-width)");
+    assert.equal(glyph.get("block-size"), "var(--stepper-glyph-height)");
     assert.equal(glyph.get("transform"), "none");
   }
 });
@@ -426,7 +426,7 @@ test("PD-1074 policy entry, weights and vacant numbers are registered consistent
     "PD-1074 test weight is registered",
   );
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1074), false, "PD-1074 is used, not vacant");
-  for (const n of [1062, 1063, 1065]) {
+  for (const n of [1062, 1063, 1070, 1071, 1072]) {
     assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n), `PD-${n} remains reserved vacant`);
   }
 });

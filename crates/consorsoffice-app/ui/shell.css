@@ -702,11 +702,11 @@
 #doc-style-edit-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-style-edit-dialog .doc-st-format-wrap { position: relative; margin-right: auto; }
 #doc-style-edit-dialog .doc-st-format-trigger { display: inline-flex; align-items: center; gap: var(--space-2); }
-#doc-style-edit-dialog .doc-st-format-trigger .eo-chevron { width: var(--chevron-size); height: var(--chevron-size); }
+#doc-style-edit-dialog .doc-st-format-trigger .eo-chevron { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }
 #doc-style-edit-dialog .doc-st-format-menu { position: absolute; left: 0; bottom: calc(100% + var(--space-1)); z-index: 20; display: flex; flex-direction: column; min-width: var(--modal-style-fmt-menu-width); padding: var(--space-1) 0; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); box-shadow: var(--shadow-dropdown); }
 #doc-style-edit-dialog .doc-st-format-menu[hidden] { display: none; }
 #doc-style-edit-dialog .doc-st-format-item { display: block; width: var(--control-width-full); padding: var(--space-2) var(--space-4); border: 0; background: transparent; color: var(--color-text); font-size: var(--font-size-sm); text-align: left; cursor: pointer; }
-#doc-style-edit-dialog .doc-st-format-item:hover { background: var(--ui-surface-hover); }
+#doc-style-edit-dialog .doc-st-format-item:hover { background: var(--color-hover-bg); }
 .doc-st-subdialog { width: min(var(--modal-st-subdialog-width, 420px), calc(100vw - 32px)); overflow: visible; }
 .doc-st-subdialog .dialog-wrap { border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
 .doc-st-subdialog .dialog-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--dialog-padding) var(--space-3); }
@@ -4592,7 +4592,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #doc-cell-border-dialog .hwp-shade-gradient .eo-stepper.eo-stepper,
 #doc-cell-border-dialog .hwp-shade-picture .eo-stepper.eo-stepper {
   display: inline-grid;
-  grid-template-columns: auto auto minmax(0, 1fr) var(--modal-doc-stepper-width);
+  grid-template-columns: auto auto minmax(0, 1fr) var(--stepper-width);
   grid-template-rows: minmax(0, 1fr);
   align-items: center;
   box-sizing: border-box;
@@ -4641,7 +4641,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   display: grid;
   grid-template-rows: repeat(2, minmax(0, 1fr));
   box-sizing: border-box;
-  inline-size: var(--modal-doc-stepper-width);
+  inline-size: var(--stepper-width);
   block-size: 100%;
   min-block-size: 0;
   border: 0;
@@ -4653,8 +4653,8 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #doc-cell-border-dialog .hwp-shade-picture .eo-stepper > .eo-stepper-buttons::after { content: none; }
 #doc-cell-border-dialog .hwp-shade-gradient .eo-stepper-button .eo-chevron,
 #doc-cell-border-dialog .hwp-shade-picture .eo-stepper-button .eo-chevron {
-  inline-size: var(--modal-doc-stepper-glyph-width);
-  block-size: var(--modal-doc-stepper-glyph-height);
+  inline-size: var(--stepper-glyph-width);
+  block-size: var(--stepper-glyph-height);
   transform: none;
 }
 #doc-cell-border-dialog .hwp-shade-gradient .eo-stepper-button:hover:not(:disabled),

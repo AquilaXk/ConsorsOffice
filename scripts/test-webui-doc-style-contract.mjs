@@ -103,14 +103,17 @@ test("style dialog rejects dead references, tampered edit names and case duplica
   assert.match(byId(h, "doc-st-status").textContent, /다음 단락 스타일/);
   byId(h, "doc-style-edit-dialog").close();
 
-  // Tampering with the read-only name while editing cannot rename or create a style.
+  // Editing the name renames the style and moves references in one undo step (PD-1078).
   byId(h, "doc-styles-list").value = "부모";
   h.userClick(byId(h, "btn-doc-styles-edit"));
+  assert.equal(byId(h, "doc-st-name").readOnly, false);
   byId(h, "doc-st-name").value = "다른이름";
   h.userClick(byId(h, "btn-doc-st-ok"));
-  assert.equal(byId(h, "doc-style-edit-dialog").open, true);
-  assert.match(byId(h, "doc-st-status").textContent, /이름/);
-  byId(h, "doc-style-edit-dialog").close();
+  assert.equal(byId(h, "doc-style-edit-dialog").open, false);
+  const renamed = h.host.__CONSORSOFFICE_DOC_STYLES__.stylesOf(h.editor);
+  assert.equal(renamed.some((s) => s.name === "부모"), false);
+  assert.equal(renamed.some((s) => s.name === "다른이름"), true);
+  assert.equal(renamed.find((s) => s.name === "자식")?.basedOn, "다른이름");
 
   // Duplicate names differ only by ASCII case are refused.
   h.userClick(byId(h, "btn-doc-styles-new"));
@@ -132,10 +135,10 @@ test("style dialog rejects dead references, tampered edit names and case duplica
   assert.equal(h.document.querySelector('#doc-styles-gallery [data-style-name="표준"]').getAttribute("aria-pressed"), "true");
 
   // Deleting the parent removes the dangling basedOn from the child.
-  byId(h, "doc-styles-list").value = "부모";
+  byId(h, "doc-styles-list").value = "다른이름";
   h.userClick(byId(h, "btn-doc-styles-delete"));
   const afterDelete = h.host.__CONSORSOFFICE_DOC_STYLES__.stylesOf(h.editor);
-  assert.equal(afterDelete.some((s) => s.name === "부모"), false);
+  assert.equal(afterDelete.some((s) => s.name === "다른이름"), false);
   assert.equal(afterDelete.find((s) => s.name === "자식")?.basedOn, undefined);
 });
 

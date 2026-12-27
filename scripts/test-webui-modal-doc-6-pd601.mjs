@@ -66,7 +66,7 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
   assert.doesNotMatch(shellCss, /#doc-columns-dialog \.custom-select-arrow::before/);
   assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*auto auto minmax\(0, 1fr\) var\(--stepper-width\)/);
   assert.match(shellCss, /\.eo-stepper-buttons\s*\{[^}]*background:\s*transparent/);
-  assert.doesNotMatch(shellCss, /\.eo-stepper-buttons::after/);
+  for (const m of shellCss.matchAll(/\.eo-stepper-buttons::after\s*\{([^}]*)\}/g)) assert.match(m[1], /content:\s*none/, "the shared stepper divider is disabled");
   assert.doesNotMatch(shellCss, /#doc-col-count-row \.eo-stepper > \.eo-stepper-buttons/);
   assert.match(shellCss, /#office-open-password-dialog \.open-pwd-footer\s*\{[^}]*height:\s*var\(--modal-openpwd-footer-height\)/);
 });

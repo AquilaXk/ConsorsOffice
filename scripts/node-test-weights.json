@@ -625,5 +625,6 @@
   "test-theme-appearance-contract.mjs": 1,
   "test-autocorrect-contract.mjs": 5,
   "test-label-gap-token-contract-pd912.mjs": 1,
-  "test-webui-modal-doc-12-unit-stepper-pd953.mjs": 1
+  "test-webui-modal-doc-12-unit-stepper-pd953.mjs": 1,
+  "test-webui-ci-baseline-fix-pd1084.mjs": 1
 }

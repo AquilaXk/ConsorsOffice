@@ -219,22 +219,22 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
   assert.equal(selectorParts, 24, "dialog-unit rules keep the common stepper, focus/hover/disabled and review-pane rules plus the PD-953 doc screen unit and disabled resets and the hidden guard");
-  const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
+  const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit:not([hidden]))");
   assert.ok(common, "the shared unit-in-box stepper rule exists");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width)");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "calc(var(--control-unit-width) + var(--stepper-gap) + var(--stepper-width))");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden]))", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width)");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden]))", "min-width"), "calc(var(--control-unit-width) + var(--stepper-gap) + var(--stepper-width))");
   assert.equal(declaration(shell, ".dialog-unit[hidden]", "display"), "none !important");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons", "grid-area"), "1 / 4");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "padding-inline"), "var(--space-2)");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .dialog-unit", "grid-area"), "1 / 2");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden])) > .eo-stepper-buttons", "grid-area"), "1 / 4");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden])) > .eo-stepper-input.eo-stepper-input", "padding-inline"), "var(--space-2)");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit:not([hidden])) > .dialog-unit", "grid-area"), "1 / 2");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper:focus-within > .eo-stepper-input.eo-stepper-input", "border-color"), "var(--color-focus-border)");
   const screenSpecific = unitRules.filter((rule) =>
-    rule.selector.includes(":has(> .dialog-unit)") && rule.selector.split(",").some((part) => part.trim().startsWith("#")));
+    rule.selector.includes(":has(> .dialog-unit") && rule.selector.split(",").some((part) => part.trim().startsWith("#")));
   for (const rule of screenSpecific) {
     assert.deepEqual(rule.declarations.map(([name]) => name), ["width"], `screen rule repeats shared unit layout: ${rule.selector}`);
   }
   assert.equal(
-    declaration(shell, "#slide-cols-dialog .eo-stepper:has(> .dialog-unit)", "width"),
+    declaration(shell, "#slide-cols-dialog .eo-stepper:has(> .dialog-unit:not([hidden]))", "width"),
     "var(--modal-cols-spacing-width)",
   );
 });

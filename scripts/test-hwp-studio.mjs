@@ -1188,6 +1188,8 @@ test("on macOS the shortcut text reads with the Mac modifier symbols", async () 
   assert.equal(macShortcutLabel("Ctrl+F"), "⌘F");
   assert.equal(macShortcutLabel("Alt+Shift+V"), "⌥⇧V");
   assert.equal(macShortcutLabel("Ctrl+Shift+H"), "⌘⇧H");
+  assert.equal(macShortcutLabel("Alt+Delete"), "⌥+fn+Delete", "Delete is Backspace on a Mac, so the forward delete key carries fn");
+  assert.equal(macShortcutLabel("줄/칸 지우기 (Alt+Delete)"), "줄/칸 지우기 (⌥+fn+Delete)");
   assert.equal(macShortcutLabel("확대 (Ctrl++)"), "확대 (⌘+)");
   assert.equal(macShortcutLabel("⌘F"), "⌘F", "an already converted label is unchanged");
   assert.equal(macShortcutLabel("찾기(F)"), "찾기(F)");

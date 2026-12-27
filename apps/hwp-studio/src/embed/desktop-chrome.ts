@@ -9,9 +9,11 @@
 export const NON_EDITOR_CHROME_SELECTOR = '#menu-bar, #icon-toolbar, #style-bar, #status-bar';
 const SHORTCUT_TEXT_SELECTOR = '.md-shortcut, .tb-split-shortcut';
 
-/** `Ctrl+Shift+H` reads `⌘⇧H` (same replacement as the editor's own menu labels). */
+/** `Ctrl+Shift+H` reads `⌘⇧H` (same replacement as the editor's own menu labels). On a Mac the Delete key is
+ *  Backspace, so the forward delete key of `Alt+Delete` is written `fn+Delete` (`⌥+fn+Delete`). */
 export function macShortcutLabel(label: string): string {
   return label
+    .replace(/\bAlt\+Delete\b/g, '⌥+fn+Delete')
     .replace(/\bCtrl\+/g, '⌘')
     .replace(/\bAlt\+/g, '⌥')
     .replace(/\bOption\+/g, '⌥')

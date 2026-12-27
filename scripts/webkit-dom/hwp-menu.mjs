@@ -14,8 +14,20 @@ async function connectedEditor(page) {
   return page.frameLocator("#hwp-frame");
 }
 
-/** A menu item's text with the Mac modifier symbols turned back into names (WebKit on a Mac shows ⌘ and ⌥). */
-const keyText = (text) => text.replaceAll("⌘", "Ctrl+").replaceAll("⌥", "Alt+").replaceAll("⇧", "Shift+");
+/** A menu item's text with the Mac modifier symbols turned back into names (WebKit on a Mac shows ⌘ and ⌥; Alt+Delete
+ *  is written ⌥+fn+Delete on a Mac because Delete is Backspace there). */
+const keyText = (text) => text.replaceAll("⌥+fn+", "Alt+").replaceAll("⌘", "Ctrl+").replaceAll("⌥", "Alt+").replaceAll("⇧", "Shift+");
+
+/** Runs `table:create` and fills the reference-aligned numeric dialog (PD-613): 열 개수(C): and 행 개수(R): boxes, then 확인. */
+async function createTable(page, studio, cols, rows) {
+  void editorCall(page, "automation.execute", { id: "table:create", allowDialog: true }).catch(() => {});
+  const dialog = studio.locator(".hwp-tc-dialog");
+  await dialog.waitFor();
+  await dialog.locator("#hwp-tc-cols").fill(String(cols));
+  await dialog.locator("#hwp-tc-rows").fill(String(rows));
+  await dialog.locator(".dialog-btn-primary").click();
+  await dialog.waitFor({ state: "detached" });
+}
 
 export const hwpMenuSteps = [
   ["the editor's menu row is the window's menu bar outside the macOS desktop app, with the official menus and keys", async (page) => {
@@ -347,8 +359,7 @@ export const hwpMenuSteps = [
     const studio = page.frameLocator("#hwp-frame");
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
     await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
-    void editorCall(page, "automation.execute", { id: "table:create", allowDialog: true }).catch(() => {});
-    await studio.locator('div[data-row="3"][data-col="1"]').click();
+    await createTable(page, studio, 2, 4);
     // A click into the first cell of the new table (the editor takes typed text into a cell only after a real click), then Tab goes
     // through the cells in order. The table starts at the top of the page, 3.1 cm from its left edge.
     await page.waitForTimeout(500);
@@ -655,8 +666,7 @@ export const hwpMenuSteps = [
     const studio = page.frameLocator("#hwp-frame");
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
     await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: 0 } });
-    void editorCall(page, "automation.execute", { id: "table:create", allowDialog: true }).catch(() => {});
-    await studio.locator('div[data-row="0"][data-col="1"]').click();
+    await createTable(page, studio, 2, 1);
     await page.waitForTimeout(500);
     await studio.locator("#scroll-container").click({ position: { x: 200, y: 136 } });
     await page.keyboard.type("abcde");

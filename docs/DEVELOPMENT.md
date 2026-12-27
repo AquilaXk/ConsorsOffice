@@ -53,7 +53,7 @@ ConsorsOffice/
 ├── apps/hwp-studio/                  # 고정된 rhwp 위의 한글 편집기 오버레이
 ├── apps/quicklook/                   # macOS 빠른 보기 확장(별도 워크스페이스)
 ├── vendor/                           # 패치한 사본(각 폴더의 PATCHES.md 또는 RHWP_PATCHES.md), rhwp WASM(PROVENANCE.json)
-├── third_party/rhwp/                 # 고정 커밋의 sparse 체크아웃(추적하지 않음)
+├── vendor/hwp2x-core/                # 고정 판본 hwp2x v0.5.3 WASM 패키지(Apache-2.0)
 ├── scripts/                          # 위생 가드, 번들 계약 검사, 모듈별 WebUI·DOM·실제 Chrome/WebKit 회귀 시험(`test-webui-*.mjs`, `webkit-dom/`, `hwp-roundtrip-cdp.mjs`)
 └── docs/                             # 아키텍처, 포맷 지원, 성능, 정책 결정 기록(SSOT), 제품 명세
 ```
@@ -134,17 +134,15 @@ cargo test -p consorsoffice-desktop
 
 ### 한글 편집기 번들 준비
 
-데스크톱 셸 빌드와 한글 편집기 시험은 생성된 번들 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않음)가 필요합니다. 고정 커밋은 `config/rhwp-upstream.json`이 정합니다.
+데스크톱 셸 빌드와 한글 편집기 시험은 생성된 번들 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않음)가 필요합니다. WASM 엔진 출처와 해시는 `vendor/hwp2x-core/PROVENANCE.json`이 고정합니다.
 
 ```bash
-node scripts/checkout-rhwp.mjs      # third_party/rhwp를 고정 커밋으로 얕은 sparse 체크아웃(약 5.3 GB 전체는 받지 않음)
-node scripts/build-hwp-studio.mjs   # apps/hwp-studio 오버레이를 빌드해 ui/hwp-studio에 생성
+node scripts/verify-hwp2x-core.mjs  # vendor/hwp2x-core WASM 무결성·해시 검사
+node scripts/build-hwp-studio.mjs   # apps/hwp-studio 번들을 ui/hwp-studio에 생성
 cargo run -p consorsoffice-desktop     # 데스크톱 셸 실행
 ```
 
-루트 `Cargo.toml`의 `[patch.crates-io]`가 `third_party/rhwp`를 가리키므로 체크아웃이 없으면 `cargo` 명령이 `third_party/rhwp/Cargo.toml`을 읽지 못하고 실패합니다(`--self-test`도 마찬가지). worktree를 새로 만들면 체크아웃을 다시 받습니다. 번들 `ui/hwp-studio/`가 없으면 데스크톱 셸의 `build.rs`가 빌드를 실패시킵니다. 개발 전용 로컬 WebUI는 `cargo run -p consorsoffice-app -- --serve 8787`입니다.
-
-네트워크 fetch가 실패하면 `checkout-rhwp.mjs`가 로컬 메인 체크아웃(공용 `.git`의 본 체크아웃과 상위 경로)의 `third_party/rhwp`를 찾아 고정 커밋과 작업 트리 상태가 정확히 맞을 때만 그 저장소를 읽기 전용 fetch 원본으로 재사용합니다(PD-717). 재사용 경로와 커밋은 콘솔에 출력하고, 불일치·수정·경로 부재면 기존처럼 fetch 실패로 끝납니다. 원본 체크아웃은 바꾸지 않습니다.
+번들 `ui/hwp-studio/`가 없으면 데스크톱 셸의 `build.rs`가 빌드를 실패시킵니다. 개발 전용 로컬 WebUI는 `cargo run -p consorsoffice-app -- --serve 8787`입니다.
 
 ### 오픈소스 이식 규칙
 

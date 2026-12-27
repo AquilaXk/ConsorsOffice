@@ -55,6 +55,7 @@ export const NOTICE_EXCEPTIONS = [
       "crates/consorsoffice-app/ui/index.html",
       "docs-site/src/content/docs/project/license.md",
       "THIRD_PARTY_NOTICES.md",
+      "apps/hwp-studio/src/upstream/i18n/locales/ko.ts",
     ],
   },
   {
@@ -62,6 +63,7 @@ export const NOTICE_EXCEPTIONS = [
     textB64: "VGhpcyBwcm9kdWN0IHdhcyBkZXZlbG9wZWQgd2l0aCByZWZlcmVuY2UgdG8gSGFuY29tJ3MgcHVibGljIGRvY3VtZW50YXRpb24gb2YgdGhlIEhhbmd1bCBkb2N1bWVudCBmaWxlIGZvcm1hdCAoLmh3cCku",
     files: [
       "docs-site/src/content/docs/en/project/license.md",
+      "apps/hwp-studio/src/upstream/i18n/locales/en.ts",
     ],
   },
 ];

@@ -465,22 +465,12 @@ function resolvedDependencies(manifestRel) {
   return entries;
 }
 
-const pinned = JSON.parse(read("config/rhwp-upstream.json"));
-const PINNED_PATH = path.posix.normalize(pinned.path);
-
 function checkPathDependency(manifestRel, dep, lock, lockedPkg) {
   if (typeof dep.spec.path !== "string") return null;
   const dir = path.posix.normalize(path.posix.join(path.posix.dirname(manifestRel), dep.spec.path));
   const manifestRelAtPath = dir === "." ? "Cargo.toml" : `${dir}/Cargo.toml`;
-  const isPinnedCheckout = dir === PINNED_PATH;
   assert.ok(exists(dir), `${manifestRel}: path dependency ${dep.key} points at missing ${dir}`);
-  if (!exists(manifestRelAtPath)) {
-    assert.ok(isPinnedCheckout, `${manifestRel}: path dependency ${dep.key} has no ${manifestRelAtPath}`);
-    if (lockedPkg) {
-      assert.equal(lockedPkg.version, pinned.version, `${manifestRel}: pinned ${dir} lock version must match config/rhwp-upstream.json`);
-    }
-    return { dir, manifestRelAtPath, version: null, pinned: true };
-  }
+  assert.ok(exists(manifestRelAtPath), `${manifestRel}: path dependency ${dep.key} has no ${manifestRelAtPath}`);
   const target = packageIdentity(manifestRelAtPath, workspaceRootFor(manifestRelAtPath));
   assert.equal(target.name, dep.name, `${manifestRel}: path dependency ${dep.key} resolves to package ${target.name}`);
   if (lockedPkg) {
@@ -738,12 +728,8 @@ test("duplicate package names are distinct versions with explicit dependency ref
   }
 });
 
-test("pinned engine checkout identity matches config and lock files carry hwp2x without rhwp (PD-957)", () => {
-  if (exists("third_party/rhwp/Cargo.toml")) {
-    const identity = packageIdentity("third_party/rhwp/Cargo.toml", null);
-    assert.equal(identity.name, pinned.name);
-    assert.equal(identity.version, pinned.version);
-  }
+test("lock files carry hwp2x without rhwp (PD-957, PD-958)", () => {
+  assert.equal(exists("third_party/rhwp"), false, "third_party/rhwp submodule is removed (PD-958)");
   for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock", "fuzz/Cargo.lock"]) {
     const rhwp = locks.get(rel).byName.get("rhwp") ?? [];
     assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-957`);

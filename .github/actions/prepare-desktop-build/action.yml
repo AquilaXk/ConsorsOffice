@@ -1,7 +1,7 @@
 name: Prepare desktop release build
 description: >-
   Gates and inputs every release build runs before bundling: repository hygiene, the bundle contract and
-  WebUI suites, the pinned rhwp checkout and editor bundle (generated, not tracked, PD-081 and PD-083),
+  WebUI suites, the hwp-studio editor bundle (generated, not tracked, PD-081 and PD-083),
   then the Rust workspace tests and the engine self-test. Needs a checkout; Linux also needs the
   install-linux-deps action first.
 
@@ -71,11 +71,9 @@ runs:
 
     # The desktop shell embeds the editor bundle and fails to build without it, so it is built before
     # any Rust step.
-    - name: Check out the pinned rhwp upstream and build the hwp-studio editor bundle
+    - name: Build the hwp-studio editor bundle
       shell: bash
-      run: |
-        node scripts/checkout-rhwp.mjs
-        node scripts/build-hwp-studio.mjs
+      run: node scripts/build-hwp-studio.mjs
 
     - name: Cache Rust dependencies and build artifacts
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

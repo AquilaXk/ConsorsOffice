@@ -53,7 +53,6 @@ const PINNED_RUST_WORKFLOWS = [
   ".github/workflows/release.yml",
   ".github/workflows/dependency-audit.yml",
   ".github/workflows/linux-gui-smoke.yml",
-  ".github/workflows/rhwp-upstream-check.yml",
   ".github/workflows/size-probe.yml",
 ];
 
@@ -223,23 +222,10 @@ test("no step installs or switches a Rust toolchain on its own", () => {
       ]);
     } else if (file === ".github/workflows/fuzz-smoke.yml") {
       assert.deepEqual(hits, ["rustup toolchain install nightly --profile minimal", "rustup default nightly"]);
-    } else if (file === ".github/workflows/rhwp-upstream-check.yml") {
-      assert.deepEqual(hits, [
-        'rustup toolchain install "$CANDIDATE_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown',
-      ]);
     } else {
       assert.deepEqual(hits, [], `${file} must not install or switch a Rust toolchain on its own`);
     }
   }
-  const rhwp = readText(repo(".github/workflows/rhwp-upstream-check.yml"));
-  assert.ok(
-    rhwp.includes(String.raw`if [[ ! "$CANDIDATE_TOOLCHAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then`),
-    "the candidate rhwp toolchain must be an exact x.y.z",
-  );
-  assert.ok(
-    rhwp.includes(String.raw`if [ "$CANDIDATE_TOOLCHAIN" != "$PINNED_TOOLCHAIN" ]; then`),
-    "rhwp-upstream-check installs a candidate toolchain only when it differs from the pinned one",
-  );
 });
 
 test("workflows install exactly the extra targets their Rust builds cross-compile to", () => {
@@ -267,10 +253,6 @@ test("workflows install exactly the extra targets their Rust builds cross-compil
   assert.match(releaseMacos, /rust-targets:\s*\$\{\{\s*matrix\.target\s*\}\}/);
   assert.match(releaseMacos, /build-quicklook-macos\.mjs --arch "\$ARCHS"/);
   assert.match(releaseMacos, /--target "\$TARGET"/);
-
-  const rhwp = jobNamed(readText(repo(".github/workflows/rhwp-upstream-check.yml")), "probe-and-build");
-  assert.match(rhwp, /uses:\s*\.\/\.github\/actions\/setup-rust[\s\S]{0,160}?targets:\s*wasm32-unknown-unknown/);
-  assert.ok(rhwp.includes("--target wasm32-unknown-unknown"));
 });
 
 test("every pinned Rust cache is keyed by the pinned version", () => {
@@ -297,7 +279,7 @@ test("every pinned Rust cache is keyed by the pinned version", () => {
       );
     }
   }
-  assert.ok(pinnedCaches >= 12, `expected >= 12 pinned Rust caches, found ${pinnedCaches}`);
+  assert.ok(pinnedCaches >= 11, `expected >= 11 pinned Rust caches, found ${pinnedCaches}`);
 });
 
 test("documented toolchain requirements and MSRV match the manifests and pinned version", () => {
@@ -558,7 +540,7 @@ test("the only Cargo config is the Windows x64 static CRT target flag with no al
   assert.ok(fs.existsSync(repo("scripts/audit-windows-pe-imports.mjs")), "the PE audit named by .cargo/config.toml exists");
 });
 
-test("the pinned toolchain satisfies every manifest MSRV and the pinned rhwp toolchain", () => {
+test("the pinned toolchain satisfies every manifest MSRV", () => {
   const pinned = version.split(".");
   const manifests = [
     "Cargo.toml",
@@ -577,20 +559,6 @@ test("the pinned toolchain satisfies every manifest MSRV and the pinned rhwp too
     checked += 1;
   }
   assert.ok(checked >= 3, "workspace, desktop and Quick Look manifests declare rust-version");
-  const upstream = JSON.parse(readText(repo("config/rhwp-upstream.json")));
-  const provenance = JSON.parse(readText(repo("vendor/rhwp-core/PROVENANCE.json")));
-  assert.equal(upstream.rustToolchain, version, "config/rhwp-upstream.json rustToolchain matches the CI pin");
-  assert.equal(provenance.rustToolchain, version, "vendor/rhwp-core/PROVENANCE.json rustToolchain matches the CI pin");
-});
-
-test("the rhwp candidate check installs only the validated candidate toolchain after the pin", () => {
-  const file = ".github/workflows/rhwp-upstream-check.yml";
-  const text = readText(repo(file));
-  const installs = [...text.matchAll(/rustup toolchain install[^\n]*/g)].map((match) => match[0]);
-  assert.deepEqual(installs, ['rustup toolchain install "$CANDIDATE_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown'], "only the candidate version is installed on demand");
-  assert.doesNotMatch(text, /rustup (?:default|update|target)\b|dtolnay\/rust-toolchain/);
-  assert.match(text, /Invalid candidate Rust toolchain:/);
-  assert.match(text, /PINNED_TOOLCHAIN:\s*\$\{\{\s*steps\.rust\.outputs\.version\s*\}\}/);
 });
 
 test("only the fuzz smoke workflow installs an unpinned nightly toolchain", () => {

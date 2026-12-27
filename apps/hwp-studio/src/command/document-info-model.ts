@@ -7,7 +7,10 @@ import type { WasmBridge } from '@/core/wasm-bridge';
 import { isRecord, parseWasmJson, readWasmFileName, tryWasmDoc } from '../core/wasm-boundary.ts';
 
 export interface DocumentInfoEngine {
-  getDocumentInfo(): string;
+  getDocumentInfo?: () => string;
+  infoJson?: () => string;
+  pageCount?: () => number;
+  isPasswordProtected?: () => boolean;
 }
 
 export interface DocumentInfoSummary {
@@ -27,7 +30,7 @@ export const DOCUMENT_INFO_MAX_FONTS = 64;
 export const DOCUMENT_INFO_MAX_FONT_NAME = 64;
 
 const engineOf = (wasm: WasmBridge): DocumentInfoEngine | null =>
-  tryWasmDoc(wasm, ['getDocumentInfo']);
+  tryWasmDoc(wasm, ['getDocumentInfo']) ?? tryWasmDoc(wasm, ['infoJson']);
 
 function textOf(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
@@ -68,14 +71,15 @@ export function parseDocumentInfo(raw: string, fileName: string): DocumentInfoSu
   } catch {
     throw new Error('문서 정보를 읽을 수 없습니다.');
   }
+  const formatText = textOf(info.format, 16).toLowerCase();
   return {
     fileName: baseNameOf(fileName),
     version: textOf(info.version, DOCUMENT_INFO_MAX_VERSION),
-    sectionCount: countOf(info.sectionCount),
-    pageCount: countOf(info.pageCount),
+    sectionCount: countOf(info.sectionCount ?? info.section_count),
+    pageCount: countOf(info.pageCount ?? info.page_count),
     encrypted: info.encrypted === true,
-    hwp3Variant: info.hwp3Variant === true,
-    fontsUsed: fontsOf(info.fontsUsed),
+    hwp3Variant: info.hwp3Variant === true || formatText === 'hwp3',
+    fontsUsed: fontsOf(info.fontsUsed ?? info.font_names),
     fontSubstitutions: Array.isArray(info.fontSubstitutions) ? info.fontSubstitutions.length : 0,
   };
 }
@@ -84,7 +88,16 @@ export function parseDocumentInfo(raw: string, fileName: string): DocumentInfoSu
 export function readDocumentInfo(wasm: WasmBridge): DocumentInfoSummary {
   const engine = engineOf(wasm);
   if (!engine) throw new Error('문서 정보를 읽을 수 없습니다.');
-  return parseDocumentInfo(engine.getDocumentInfo(), readWasmFileName(wasm));
+  if (typeof engine.getDocumentInfo === 'function') {
+    return parseDocumentInfo(engine.getDocumentInfo(), readWasmFileName(wasm));
+  }
+  if (typeof engine.infoJson !== 'function') {
+    throw new Error('문서 정보를 읽을 수 없습니다.');
+  }
+  const base = parseDocumentInfo(engine.infoJson(), readWasmFileName(wasm));
+  const pageCount = base.pageCount || (typeof engine.pageCount === 'function' ? countOf(engine.pageCount()) : 0);
+  const encrypted = base.encrypted || (typeof engine.isPasswordProtected === 'function' && engine.isPasswordProtected() === true);
+  return { ...base, pageCount, encrypted };
 }
 
 /** The label/value rows of the dialog; the order is the order the dialog shows them. */

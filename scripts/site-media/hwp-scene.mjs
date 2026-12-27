@@ -1,10 +1,10 @@
-// The Hangul scene: a sample document of the pinned rhwp checkout (placeholder text only) opened with 파일 > 열기 in the embedded editor, and a few
+// The Hangul scene: a tracked sample document opened with 파일 > 열기 in the embedded editor, and a few
 // words typed into its title line. The editor is a frame of its own, so its menu is reached through the frame.
 import path from "node:path";
 import { REPO } from "../webkit-dom/support.mjs";
 import { press, sleep, typeKeys } from "./lib.mjs";
 
-export const HWP_SAMPLE = path.join(REPO, "third_party/rhwp/rhwp-studio/public/samples/biz_plan.hwp");
+export const HWP_SAMPLE = path.join(REPO, "fixtures/real-corpus/hwp/hwp-019.hwp");
 const READY_MS = 40000;
 
 export const waitHwpReady = (page) => page.waitForFunction(() => document.querySelector(".hwp-host-status")?.hidden === true, undefined, { timeout: READY_MS });

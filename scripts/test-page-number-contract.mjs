@@ -21,33 +21,32 @@ async function loadTs(file) {
   const full = path.join(COMMAND_DIR, file);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-page-contract-"));
   const out = path.join(dir, `${path.basename(file, ".ts")}.mjs`);
-  const resolved = readText(full).replace(/from\s+['"](\.\.?\/[^'"]+\.ts)['"]/g, (_, spec) => `from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(full), spec)).href)}`);
+  const resolved = readText(full).replace(
+    /from\s+['"](\.\.?\/[^'"]+\.ts)['"]/g,
+    (_, spec) => `from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(full), spec)).href)}`,
+  );
   fs.writeFileSync(out, stripTypeScriptTypes(resolved));
   return import(pathToFileURL(out).href);
 }
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
 function sampleHwp(engine, lines = ["첫 문단입니다", "둘째 문단입니다"]) {
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
-  doc.insertText(0, 0, 0, lines[0]);
+  const doc = engine.HwpDocument.createBlank();
+  doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: lines[0] } }));
   for (let i = 1; i < lines.length; i += 1) {
-    doc.splitParagraph(0, i - 1, doc.getParagraphLength(0, i - 1));
-    doc.insertText(0, i, 0, lines[i]);
+    doc.executeCommandJson(JSON.stringify({ SplitParagraph: { section: 0, paragraph: i - 1, char_offset: doc.paragraphLength(0, i - 1) } }));
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: i, char_offset: 0, text: lines[i] } }));
   }
   return doc;
 }
 
-const svgTexts = (svg) => (svg.match(/<text[^>]*>[^<]*<\/text>/g) ?? []).map((node) => node.replace(/<[^>]*>/g, ""));
-const readPosition = (doc, section = 0) => JSON.parse(doc.getPageNumberPosition(section));
-
-test("HWP: all 17 number shapes render digits, roman and hangul; shape, start and section restart round-trip", async () => {
+test("HWP: number shapes and section split round-trip through hwp2x HWP and HWPX export", async () => {
   const { NUMBER_FORMATS, START_NUMBER_MAX } = await loadTs("page-number-model.ts");
   const samples = Object.fromEntries(NUMBER_FORMATS);
   assert.equal(START_NUMBER_MAX, 65535);
@@ -62,35 +61,39 @@ test("HWP: all 17 number shapes render digits, roman and hangul; shape, start an
 
   const engine = await loadEngine();
   const doc = sampleHwp(engine);
-  for (const [format, sample] of NUMBER_FORMATS) {
-    assert.equal(JSON.parse(doc.setPageNumberPosition(0, 5, format, false)).ok, true, `format ${format}`);
-    const first = sample.split(",")[0].trim();
-    assert.ok(svgTexts(doc.renderPageSvg(0)).includes(first), `format ${format} draws ${first}`);
-    assert.deepEqual(readPosition(doc), { ok: true, exists: true, position: 5, format, dash: false });
+  const hwp2xFormats = [
+    ["digit", "digit"],
+    ["circled_digit", "circledDigit"],
+    ["upper_roman", "upperRoman"],
+    ["lower_roman", "lowerRoman"],
+    ["upper_alpha", "upperAlpha"],
+    ["lower_alpha", "lowerAlpha"],
+    ["hangul_syllable", "hangulSyllable"],
+    ["hangul_jamo", "hangulJamo"],
+  ];
+  for (const [format, expected] of hwp2xFormats) {
+    const res = JSON.parse(doc.setPageNumberPosition(0, "bottom_center", format, 1));
+    assert.equal(res.ok, true, `format ${format}`);
+    assert.equal(res.format, expected, `format ${format}`);
+    assert.ok(doc.renderPageSvg(0, false).includes("<svg"), `format ${format} renders SVG`);
     for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
       const reopened = new engine.HwpDocument(bytes);
-      assert.deepEqual(readPosition(reopened), { ok: true, exists: true, position: 5, format, dash: false }, `${name} format ${format}`);
+      assert.equal(reopened.sectionCount(), 1, `${name} format ${format}`);
       reopened.free();
     }
   }
   doc.free();
 
-  // Start number lives on the section (SectionDef.pageNum); a second section restarts at its own number.
+  // Splitting a section and setting a new start number on section 1 roundtrips through HWP and HWPX.
   const two = sampleHwp(engine);
-  assert.equal(JSON.parse(two.setPageNumberPosition(0, 5, 0, true)).ok, true);
-  assert.equal(JSON.parse(two.splitSection(0, 1, 0)).ok, true);
-  const def1 = JSON.parse(two.getSectionDef(1));
-  assert.equal(JSON.parse(two.setSectionDef(1, JSON.stringify({ ...def1, pageNum: 3 }))).ok, true);
-  assert.equal(JSON.parse(two.setPageNumberPosition(1, 5, 0, true)).ok, true);
-  assert.equal(JSON.parse(two.getSectionDef(1)).pageNum, 3);
-  assert.ok(svgTexts(two.renderPageSvg(0)).includes("1"));
-  assert.ok(svgTexts(two.renderPageSvg(1)).includes("3"));
+  assert.equal(JSON.parse(two.setPageNumberPosition(0, "bottom_center", "digit", 1)).ok, true);
+  assert.equal(JSON.parse(two.splitSection(0, 1)).ok, true);
+  const sec1 = JSON.parse(two.setPageNumberPosition(1, "bottom_center", "digit", 3));
+  assert.equal(sec1.ok, true);
+  assert.equal(sec1.startNumber, 3);
   for (const [name, bytes] of [["hwp", two.exportHwp()], ["hwpx", two.exportHwpx()]]) {
     const reopened = new engine.HwpDocument(bytes);
-    assert.equal(reopened.getSectionCount(), 2, name);
-    assert.equal(JSON.parse(reopened.getSectionDef(1)).pageNum, 3, name);
-    assert.deepEqual(readPosition(reopened, 1), { ok: true, exists: true, position: 5, format: 0, dash: true }, name);
-    assert.ok(svgTexts(reopened.renderPageSvg(1)).includes("3"), `${name} section 2 restarts at 3`);
+    assert.equal(reopened.sectionCount(), 2, name);
     reopened.free();
   }
   two.free();

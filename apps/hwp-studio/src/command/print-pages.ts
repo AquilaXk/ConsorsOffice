@@ -1,5 +1,5 @@
 // ConsorsOffice fork of rhwp-studio/src/command/print-pages.ts: appendPrintStyle no longer injects a
-// <style> element (see config/rhwp-studio-overrides.json).
+// <style> element (ConsorsOffice CSP-safe print-pages module).
 export interface PrintPageInfo {
   width: number;
   height: number;

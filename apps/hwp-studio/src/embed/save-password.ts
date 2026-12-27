@@ -65,7 +65,8 @@ export type ProtectedFormat = 'hwp' | 'hwpx';
 /** What the check needs of a document the engine opened (its `HwpDocument`). */
 export interface ProtectedProbe {
   pageCount(): number;
-  getSourceFormat(): string;
+  sourceFormat?(): string;
+  getSourceFormat?(): string;
   free(): void;
 }
 
@@ -209,7 +210,12 @@ export function createSavePassword(
         throw new Error(VERIFY_FAILED_MESSAGE);
       }
       try {
-        const verdict = { ok: true as const, pageCount: probe.pageCount(), format: probe.getSourceFormat() };
+        const format = typeof probe.sourceFormat === 'function'
+          ? probe.sourceFormat()
+          : typeof probe.getSourceFormat === 'function'
+            ? probe.getSourceFormat()
+            : 'hwp';
+        const verdict = { ok: true as const, pageCount: probe.pageCount(), format };
         if (opensWithoutPassword(data, openPlain)) throw new Error(OPENS_WITHOUT_PASSWORD_MESSAGE);
         return verdict;
       } catch (error) {

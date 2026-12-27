@@ -9,16 +9,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkBundle, BUDGET_BYTES } from "./check-hwp-studio-bundle.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
-import {
-  UPSTREAM_CHECKOUT_SKIP_REASON,
-  checkManifestStructure,
-  checkUpstreamBaseline,
-  normalizedSha256,
-  readManifest,
-  verifyOverrides,
-} from "./hwp-studio-overrides.mjs";
-import { checkVendorCore } from "./verify-rhwp-core.mjs";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { checkVendorHwp2xCore } from "./verify-hwp2x-core.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { stripTypeScriptTypes } from "node:module";
 import { BEGIN, END, replaceSection, wasmDependencyClosure } from "./generate-wasm-notices.mjs";
@@ -26,7 +18,6 @@ import { readText } from "./test-support/read-text.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
-const CONFIG = JSON.parse(readText(path.join(REPO, "config/rhwp-upstream.json")));
 
 function tmp(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -171,46 +162,17 @@ test("a missing bundle is reported", () => {
   }
 });
 
-// ---- override manifest ------------------------------------------------------------------------
+// ---- build entry points -----------------------------------------------------------------------
 
-function makeOverlay() {
-  const dir = tmp("eo-overlay-");
-  const manifest = {
-    schemaVersion: 1,
-    upstream: { version: CONFIG.version, commit: CONFIG.commit, counterparts: { "core/font-loader": "a".repeat(64) }, assets: { "index.html": "b".repeat(64) } },
-    overrides: [{ id: "core/font-loader", strategy: "fork", reason: "test" }],
-    assetOverrides: [{ path: "index.html", upstream: "index.html", strategy: "fork", reason: "test" }],
-    verbatimAssets: [],
-  };
-  write(dir, "apps/hwp-studio/src/core/font-loader.ts", "export {};");
-  write(dir, "apps/hwp-studio/index.html", "<html></html>");
-  write(dir, "apps/hwp-studio/src/style.css", "");
-  return { dir, manifest };
-}
-
-test("the real override manifest is consistent with the overlay", () => {
-  assert.deepEqual(checkManifestStructure(REPO, readManifest(REPO)), []);
-  assert.deepEqual(verifyOverrides(REPO, CONFIG), []);
-});
-
-test("the hwp-studio build entry points reference existing scripts, configs and overlay files", () => {
+test("the hwp-studio build entry points reference existing scripts, configs and assets", () => {
   const scripts = [
     "scripts/build-hwp-studio.mjs",
-    "scripts/verify-rhwp-upstream.mjs",
-    "scripts/verify-rhwp-core.mjs",
+    "scripts/git-utils.mjs",
+    "scripts/verify-hwp2x-core.mjs",
     "scripts/verify-fonts.mjs",
-    "scripts/hwp-studio-overrides.mjs",
-    "scripts/hwp-studio-ko-overrides.mjs",
     "scripts/check-hwp-studio-bundle.mjs",
-    "scripts/rhwp-local-patches.mjs",
     "scripts/rhwp-svg2pdf.mjs",
-    "scripts/checkout-rhwp.mjs",
-    "scripts/update-rhwp.mjs",
-    "scripts/rhwp-bump-check.mjs",
-    "scripts/rhwp-bump-report.mjs",
-    "scripts/vendor-rhwp-core.mjs",
     "apps/hwp-studio/vite.config.ts",
-    "apps/hwp-studio/vite.candidate.config.ts",
   ];
   for (const rel of scripts) {
     const full = path.join(REPO, rel);
@@ -221,69 +183,20 @@ test("the hwp-studio build entry points reference existing scripts, configs and 
     }
   }
   for (const rel of [
-    "config/rhwp-upstream.json",
-    "config/rhwp-local-patches.json",
     "config/svg2pdf-local-patches.json",
-    "config/rhwp-studio-overrides.json",
-    "config/rhwp-studio-ko-overrides.json",
     "apps/hwp-studio/index.html",
     "apps/hwp-studio/package.json",
     "apps/hwp-studio/static/print.html",
     "apps/hwp-studio/static/storage-shim.js",
-    "vendor/rhwp-core/rhwp.js",
-    "vendor/rhwp-core/rhwp_bg.wasm",
+    "apps/hwp-studio/static/theme-init.js",
+    "apps/hwp-studio/static/locale-init.js",
+    "vendor/hwp2x-core/hwp2x.js",
+    "vendor/hwp2x-core/hwp2x_bg.wasm",
+    "vendor/hwp2x-core/PROVENANCE.json",
     "assets/fonts/fonts.json",
   ]) {
     assert.ok(fs.existsSync(path.join(REPO, rel)), `${rel} exists`);
   }
-});
-
-test("manifest structure: unlisted overlay files, missing files and bad entries fail", () => {
-  const { dir, manifest } = makeOverlay();
-  try {
-    assert.deepEqual(checkManifestStructure(dir, manifest), []);
-    write(dir, "apps/hwp-studio/src/core/extra.ts", "export {};");
-    assert.ok(checkManifestStructure(dir, manifest).some((e) => e.includes("extra.ts is not listed")));
-    fs.rmSync(path.join(dir, "apps/hwp-studio/src/core/extra.ts"));
-    fs.rmSync(path.join(dir, "apps/hwp-studio/src/core/font-loader.ts"));
-    assert.ok(checkManifestStructure(dir, manifest).some((e) => e.includes("has no overlay file")));
-    write(dir, "apps/hwp-studio/src/core/font-loader.ts", "export {};");
-    const bad = structuredClone(manifest);
-    bad.overrides[0].strategy = "rewrite";
-    assert.ok(checkManifestStructure(dir, bad).some((e) => e.includes("invalid strategy")));
-    bad.overrides[0] = { id: "../escape", strategy: "fork", reason: "x" };
-    assert.ok(checkManifestStructure(dir, bad).some((e) => e.includes("invalid or duplicate")));
-    const noReason = structuredClone(manifest);
-    noReason.overrides[0].reason = " ";
-    assert.ok(checkManifestStructure(dir, noReason).some((e) => e.includes("needs a reason")));
-  } finally {
-    cleanup(dir);
-  }
-});
-
-test("upstream baseline: pin mismatch and missing counterpart hashes fail", () => {
-  const { manifest, dir } = makeOverlay();
-  try {
-    assert.deepEqual(checkUpstreamBaseline(dir, manifest, CONFIG), []);
-    const wrongPin = structuredClone(manifest);
-    wrongPin.upstream.commit = "0".repeat(40);
-    assert.ok(checkUpstreamBaseline(dir, wrongPin, CONFIG).some((e) => e.includes("differ from config")));
-    const missing = structuredClone(manifest);
-    delete missing.upstream.counterparts["core/font-loader"];
-    assert.ok(checkUpstreamBaseline(dir, missing, CONFIG).some((e) => e.includes("missing 'core/font-loader'")));
-  } finally {
-    cleanup(dir);
-  }
-});
-
-test("upstream baseline hashes line endings normalised and detect drift when checked out", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/.git")) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
-  const manifest = readManifest(REPO);
-  assert.deepEqual(checkUpstreamBaseline(REPO, manifest, CONFIG), []);
-  const drifted = structuredClone(manifest);
-  drifted.upstream.counterparts["core/font-loader"] = "0".repeat(64);
-  assert.ok(checkUpstreamBaseline(REPO, drifted, CONFIG).some((e) => e.includes("changed since its override was written")));
-  const sample = path.join(REPO, "third_party/rhwp/rhwp-studio/src/core/font-loader.ts");
-  assert.equal(normalizedSha256(sample), manifest.upstream.counterparts["core/font-loader"]);
 });
 
 // ---- fonts ------------------------------------------------------------------------------------
@@ -370,8 +283,8 @@ test("font guard: a reserved font name requires the official file or WOFF2 compr
   }
 });
 
-test("vendored WASM check is wired for the real repository", () => {
-  assert.deepEqual(checkVendorCore(REPO, CONFIG), []);
+test("vendored hwp2x WASM check is wired for the real repository", () => {
+  assert.deepEqual(checkVendorHwp2xCore(REPO), []);
 });
 
 // ---- repository hygiene integration -----------------------------------------------------------
@@ -678,11 +591,9 @@ test("the password stays inside the open flow: no storage, logs, embed port or s
 });
 
 test("a real protected HWP and HWPX open only with the password, and a wrong password asks again with the retry text (PD-100)", async () => {
-  globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const engine = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  engine.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
-  const source = engine.HwpDocument.createEmpty();
-  source.createBlankDocument();
+  const engine = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  engine.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
+  const source = engine.HwpDocument.createBlank();
   const bytesByFormat = [
     ["hwp", source.exportHwpWithPassword("right-pass")],
     ["hwpx", source.exportHwpxWithPassword("right-pass")],
@@ -697,7 +608,7 @@ test("a real protected HWP and HWPX open only with the password, and a wrong pas
           return { pageCount: 1 };
         },
         loadDocumentWithPassword: (data, password) => {
-          const opened = engine.HwpDocument.openWithPassword(data, password);
+          const opened = engine.HwpDocument.newWithPassword(data, password);
           opened.free();
           return opened;
         },
@@ -714,8 +625,8 @@ test("a real protected HWP and HWPX open only with the password, and a wrong pas
   }
 });
 
-test("the pinned engine exports the password open", () => {
-  assert.match(readText(path.join(REPO, "vendor/rhwp-core/rhwp.d.ts")), /static openWithPassword\(data: Uint8Array, password: string\): HwpDocument/);
+test("the pinned hwp2x engine exports the password open", () => {
+  assert.match(readText(path.join(REPO, "vendor/hwp2x-core/hwp2x.d.ts")), /static newWithPassword\(bytes: Uint8Array \| number\[\], password: string\): HwpDocument/);
 });
 
 const BUILT_ASSETS = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio/assets");
@@ -803,14 +714,15 @@ test("the editor tells the shell whether the document was opened with a password
   }
 });
 
-const UPSTREAM_BRIDGE = path.join(REPO, "third_party/rhwp/rhwp-studio/src/core/wasm-bridge.ts");
+const LOCAL_BRIDGE = path.join(REPO, "apps/hwp-studio/src/core/wasm-bridge.ts");
 
-test("upstream bridge: the password open sets the save flag, every other load clears it", { skip: !fs.existsSync(UPSTREAM_BRIDGE) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
-  const bridge = readText(UPSTREAM_BRIDGE);
-  assert.match(bridge, /loadDocumentWithPassword\([^)]*\): void \{\s+this\.loadDocumentAtomically\(\s+data,\s+fileName,\s+true,/);
-  assert.match(bridge, /loadDocument\(data: Uint8Array, fileName\?: string\): DocumentInfo \{[^}]*?this\.loadDocumentAtomically\(\s+data,\s+fileName,\s+false,/);
+test("hwp2x bridge: the password open sets the save flag, every other load clears it", () => {
+  const bridge = readText(LOCAL_BRIDGE);
+  assert.match(bridge, /installDocument\([\s\S]*?this\._requiresPasswordForSave = requiresPasswordForSave;/);
+  assert.match(bridge, /loadDocumentWithPassword\([\s\S]*?installDocument\([^)]*,\s*true,/);
+  assert.match(bridge, /loadDocument\([\s\S]*?installDocument\([^)]*,\s*false,/);
   assert.match(bridge, /releaseDocument\(\): void \{[\s\S]*?this\._requiresPasswordForSave = false;/);
-  assert.match(bridge, /createNewDocument\(\): DocumentInfo \{[\s\S]*?this\._requiresPasswordForSave = false;/);
+  assert.match(bridge, /createNewDocument\(\): DocumentInfo \{[\s\S]*?installDocument\([^)]*,\s*false,/);
 });
 
 // ---- toolbar labels toggle (PD-105) -------------------------------------------------------------
@@ -873,9 +785,7 @@ test("the toolbar labels item, command, CSS and manifest agree", () => {
   const block = css.slice(css.indexOf(':root[data-toolbar-labels="hidden"] #icon-toolbar .tb-label'));
   assert.ok(block.includes("#style-bar .sb-ribbon-label") && block.includes("height: 32px"));
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgb/.test(block), "the rules use no colours");
-  const manifest = readText(path.join(REPO, "config/rhwp-studio-overrides.json"));
-  assert.ok(manifest.includes("view:toolbar-labels") && manifest.includes("src/ui/toolbar-labels.ts"));
-  assert.ok(readText(path.join(REPO, "THIRD_PARTY_NOTICES.md")).includes("src/ui/toolbar-labels.ts"));
+  assert.ok(fs.existsSync(path.join(REPO, "apps/hwp-studio/src/ui/toolbar-labels.ts")));
 });
 
 test("the 표 menu has the two row/column dialogs, not the six direct commands, and 저장 as shows Ctrl+Shift+S (PD-396)", () => {
@@ -911,9 +821,9 @@ test("the line-spacing combo hides its tiny arrow cell and keeps the value area 
   assert.match(overrides, /\.sb-arrow::before\s*\{[^}]*width:\s*var\(--chevron-glyph-sm\)[^}]*height:\s*var\(--chevron-glyph-sm\)/, "HWP stepper arrows use the shared 12px chevron glyph");
 });
 
-test("the line-spacing value box and the stacked up/down arrow box have the same height", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css")) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
+test("the line-spacing value box and the stacked up/down arrow box have the same height", () => {
   const combo = readText(path.join(REPO, "apps/hwp-studio/src/styles/custom-select.css"));
-  const styleBar = readText(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css"));
+  const styleBar = readText(path.join(REPO, "apps/hwp-studio/src/upstream/styles/style-bar.css"));
   const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));
   const block = (css, selector) => {
     const start = css.indexOf(`${selector} {`);
@@ -1615,10 +1525,10 @@ test("dropped pictures keep the document image limits before decoding or inserti
   assert.ok(source.indexOf("droppedImageProblem(data.length, width, height)") < source.indexOf("insertDroppedImageAtClientPoint("));
 });
 
-test("the editor installs the engine panic hook after the WASM module is initialised", () => {
+test("the editor imports HwpDocument from the vendored hwp2x WASM entry", () => {
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
-  assert.match(main, /import \{ HwpDocument, init_panic_hook \} from '@wasm\/rhwp\.js';/);
-  assert.match(main, /await wasm\.initialize\(\);[\s\S]{0,400}?init_panic_hook\(\);/);
+  assert.match(main, /import \{ HwpDocument \} from '@wasm\/hwp2x\.js';/);
+  assert.match(main, /await wasm\.initialize\(\);/);
 });
 
 test("host fonts: a request ends on abort and on timeout, and leaves nothing waiting", async () => {

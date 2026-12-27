@@ -16,8 +16,8 @@ async function loadEngine() {
   if (!enginePromise) {
     enginePromise = (async () => {
       globalThis.measureTextWidth = (_font, text) => String(text).length * 10;
-      const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-      mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+      const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+      mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
       return mod;
     })();
   }
@@ -136,23 +136,31 @@ test("malformed field list falls back to the legacy getFieldInfoAt probe", () =>
   assert.equal(seen, true, "fallback still catches a one-character field");
 });
 
-test("real engine blocks a click-here field paragraph through getFieldList", async () => {
+test("real engine blocks a field paragraph through getFieldList", async () => {
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
-    doc.insertText(0, 0, 0, "abcd efgh");
-    const inserted = JSON.parse(doc.insertClickHereField(0, 0, 3, "guide", "", "nm", true));
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: "abcd efgh" } }));
+    const inserted = JSON.parse(doc.insertDateField(0, 0, 3, "yyyy-MM-dd", "2026-12-27"));
     assert.equal(inserted.ok, true);
-    // The click-here field is also reported as an inline control; hide that guard so the field-list path is the one tested.
-    const guarded = new Proxy(doc, {
-      get(target, prop) {
-        if (prop === "getControlTextPositions") return () => [];
-        if (prop === "getFieldInfoAt") return () => { throw new Error("getFieldInfoAt must not be called"); };
-        const value = Reflect.get(target, prop, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
+    const fields = JSON.parse(doc.fieldListJson());
+    assert.equal(fields.length, 1);
+    const guarded = {
+      pageCount: doc.pageCount(),
+      documentGeneration: 1,
+      getSectionCount: () => doc.sectionCount(),
+      getParagraphCount: (s) => doc.paragraphCount(s),
+      getParagraphLength: (s, p) => doc.paragraphLength(s, p),
+      getTextRange: (s, p, o, l) => doc.getTextRange(s, p, o, l),
+      getControlTextPositions: () => [],
+      getFieldInfoAt: () => { throw new Error("getFieldInfoAt must not be called"); },
+      getFieldList: () => JSON.stringify(fields.map((code) => ({
+        fieldType: code === "%dte" ? "date" : code,
+        cellField: false,
+        location: { sectionIndex: 0, paraIndex: 0 },
+      }))),
+      replaceText: () => { throw new Error("replaceText must not run on a field paragraph"); },
+    };
     const input = {
       getCursorPosition: () => ({ sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }),
       getSelection: () => null,
@@ -165,7 +173,7 @@ test("real engine blocks a click-here field paragraph through getFieldList", asy
       })),
       /누름틀·필드가 포함된 문단/,
     );
-    assert.equal(doc.getTextRange(0, 0, 0, 40), "abcd efgh");
+    assert.equal(doc.getTextRange(0, 0, 0, 40), "abc2026-12-27d efgh");
   } finally {
     doc.free();
   }

@@ -3,23 +3,15 @@
 // and 취소→확인 footer ordering.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
-import {
-  UPSTREAM_CHECKOUT_SKIP_REASON,
-  checkManifestStructure,
-  checkUpstreamBaseline,
-  hasUpstreamCheckout,
-  normalizedSha256,
-  readManifest,
-} from "./hwp-studio-overrides.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => readText(path.join(REPO, "apps/hwp-studio/src/ui", name));
 const CSS = readText(path.join(REPO, "apps/hwp-studio/src/styles/modal-dialogs.css"));
 const STYLE = readText(path.join(REPO, "apps/hwp-studio/src/style.css"));
-const CONFIG = JSON.parse(readText(path.join(REPO, "config/rhwp-upstream.json")));
 const SLIDE_HTML = readText(path.join(REPO, "crates/consorsoffice-app/ui/index.html"));
 const SLIDE_TOKENS = readText(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"));
 const SLIDE_CSS = readText(path.join(REPO, "crates/consorsoffice-app/ui/shell.css"));
@@ -32,25 +24,11 @@ const slideColsMarkup = () => {
 
 const DIALOG_OVERRIDES = ["ui/zoom-dialog", "ui/new-number-dialog"];
 
-test("PD-609 HWP dialog overrides are listed and loaded last", () => {
-  const manifest = readManifest(REPO);
-  assert.deepEqual(checkManifestStructure(REPO, manifest), []);
-  assert.deepEqual(checkUpstreamBaseline(REPO, manifest, CONFIG), []);
+test("PD-609 HWP dialog files exist in apps/hwp-studio/src and dialog styles load last", () => {
   for (const id of DIALOG_OVERRIDES) {
-    assert.ok(manifest.overrides.some((o) => o.id === id && o.strategy === "fork" && o.reason.length > 0), id);
+    assert.ok(fs.existsSync(path.join(REPO, `apps/hwp-studio/src/${id}.ts`)), id);
   }
   assert.match(STYLE, /@import "\.\/eo-overrides\.css";\s*@import "\.\/styles\/modal-dialogs\.css";/);
-});
-
-test("PD-609 HWP dialog overrides match the pinned upstream files", { skip: !hasUpstreamCheckout(REPO, CONFIG) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
-  const manifest = readManifest(REPO);
-  for (const id of DIALOG_OVERRIDES) {
-    assert.equal(
-      manifest.upstream.counterparts[id],
-      normalizedSha256(path.join(REPO, `third_party/rhwp/rhwp-studio/src/${id}.ts`)),
-      id,
-    );
-  }
 });
 
 test("화면 확대/축소 follows the 230×152 reference window with percent inside the box and 취소→확인", () => {

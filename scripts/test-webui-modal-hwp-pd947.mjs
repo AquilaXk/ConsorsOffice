@@ -3,44 +3,22 @@
 // inline unit steppers inside one bordered box, and 취소→확인 footer ordering.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
-import {
-  checkManifestStructure,
-  checkUpstreamBaseline,
-  hasUpstreamCheckout,
-  normalizedSha256,
-  readManifest,
-  UPSTREAM_CHECKOUT_SKIP_REASON,
-} from "./hwp-studio-overrides.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => readText(path.join(REPO, "apps/hwp-studio/src/ui", name));
 const CSS = readText(path.join(REPO, "apps/hwp-studio/src/styles/align-dialogs.css"));
 const MODAL_CSS = readText(path.join(REPO, "apps/hwp-studio/src/styles/modal-dialogs.css"));
 const STYLE = readText(path.join(REPO, "apps/hwp-studio/src/style.css"));
-const CONFIG = JSON.parse(readText(path.join(REPO, "config/rhwp-upstream.json")));
 
-test("PD-947 dialog overrides are pinned to the upstream files and loaded last", () => {
-  const manifest = readManifest(REPO);
-  assert.deepEqual(checkManifestStructure(REPO, manifest), []);
-  assert.deepEqual(checkUpstreamBaseline(REPO, manifest, CONFIG), []);
-  for (const id of ["ui/page-setup-dialog", "ui/section-settings-dialog", "ui/formula-dialog"]) {
-    assert.ok(manifest.overrides.some((o) => o.id === id && o.strategy === "fork" && o.reason.length > 0), id);
+test("PD-947 dialog files exist in apps/hwp-studio/src/ui and dialog styles load last", () => {
+  for (const name of ["page-setup-dialog.ts", "section-settings-dialog.ts", "formula-dialog.ts"]) {
+    assert.ok(fs.existsSync(path.join(REPO, "apps/hwp-studio/src/ui", name)), name);
   }
   assert.match(STYLE, /@import "\.\/eo-overrides\.css";\s*(?:@import "\.\/styles\/modal-dialogs\.css";\s*)?@import "\.\/styles\/align-dialogs\.css";/);
-});
-
-test("PD-947 upstream counterpart hashes match the sparse checkout", { skip: !hasUpstreamCheckout(REPO, CONFIG) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
-  const manifest = readManifest(REPO);
-  for (const id of ["ui/page-setup-dialog", "ui/section-settings-dialog", "ui/formula-dialog"]) {
-    assert.equal(
-      manifest.upstream.counterparts[id],
-      normalizedSha256(path.join(REPO, `third_party/rhwp/rhwp-studio/src/${id}.ts`)),
-      id,
-    );
-  }
 });
 
 test("편집 용지 follows the 540×640 reference window with tabs, mm at the left of inline-stepper boxes and 취소→확인", () => {

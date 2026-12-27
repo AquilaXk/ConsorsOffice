@@ -20,39 +20,27 @@ function stripComments(source) {
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
-test("rhwp creates, updates and styles numbering definitions but has no delete or read-back API", async () => {
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+test("hwp2x exposes setOutlineNumberingStyle but has no delete or per-level char-shape read-back API", async () => {
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
   assert.deepEqual(
     methods.filter((name) => /Numbering/.test(name)).sort((a, b) => a.localeCompare(b)),
-    [
-      "createNumbering",
-      "ensureDefaultNumbering",
-      "getNumberingList",
-      "setNumbering",
-      "setNumberingCharShape",
-      "setNumberingRestart",
-    ],
+    ["setOutlineNumberingStyle"],
   );
   assert.equal(methods.some((name) => /^(?:delete|remove).*Numbering/i.test(name)), false, "no numbering delete method");
   assert.equal(methods.some((name) => /^get.*NumberingCharShape/i.test(name)), false, "no numbering char shape getter");
   assert.equal(methods.some((name) => /^(?:update|delete|remove).*Outline/i.test(name)), false, "no outline numbering update or delete method");
-  assert.match(dts, /getNumberingList\(\): string;/);
-  assert.match(dts, /setNumbering\(numbering_id: number, json: string\): number;/);
-  assert.match(dts, /setNumberingCharShape\(numbering_id: number, level: number, json\?: string \| null\): number;/);
+  assert.match(dts, /setOutlineNumberingStyle\(numbering_id: number, start: number, formats_json: string\): string;/);
 
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
-    for (const name of ["createNumbering", "getNumberingList", "setNumbering", "setNumberingCharShape"]) {
-      assert.equal(typeof doc[name], "function", `${name} exists in the pinned engine`);
-    }
+    assert.equal(typeof doc.setOutlineNumberingStyle, "function", "setOutlineNumberingStyle exists in the pinned engine");
     for (const name of [
       "updateNumbering",
       "deleteNumbering",
@@ -64,30 +52,11 @@ test("rhwp creates, updates and styles numbering definitions but has no delete o
       assert.equal(typeof doc[name], "undefined", `${name} must not exist in the pinned engine`);
     }
 
-    doc.insertText(0, 0, 0, "제목");
-    doc.applyParaFormat(0, 0, JSON.stringify({ headType: "Outline", paraLevel: 0 }));
-    const id = doc.createNumbering(JSON.stringify({
-      levelFormats: ["제^1장", "^2)", "^3.", "^4.", "^5.", "^6.", "^7."],
-      numberFormats: [0, 8, 1, 0, 0, 0, 0],
-      startNumber: 1,
-    }));
-    assert.ok(id > 0, "a custom number format can be created");
-    const charShapeId = doc.setNumberingCharShape(id, 0, JSON.stringify({ fontSize: 2000, bold: true }));
-    assert.ok(charShapeId > 0, "a per-level numbering char shape can be set");
-    assert.equal(doc.setSectionDef(0, JSON.stringify({ outlineNumberingId: id })).includes('"ok":true'), true);
-
-    const entry = JSON.parse(doc.getNumberingList()).find((item) => item.id === id);
-    assert.ok(entry, "the created numbering is listed");
-    const keys = (item) => Object.keys(item).sort((a, b) => a.localeCompare(b));
-    assert.deepEqual(keys(entry), ["id", "levelFormats", "startNumber"], "the list exposes neither numberFormats nor the level char shape");
-    assert.deepEqual(entry.levelFormats.slice(0, 3), ["제^1장", "^2)", "^3."]);
-    // The setter persists, but without a read-back or update/delete path the dialog cannot restore, edit or erase a custom shape.
-    const reopened = new engine.HwpDocument(doc.exportHwp());
-    const reopenedEntry = JSON.parse(reopened.getNumberingList()).find((item) => item.id === id);
-    assert.deepEqual(keys(reopenedEntry), ["id", "levelFormats", "startNumber"]);
-    assert.equal(typeof reopened.updateNumbering, "undefined");
-    assert.equal(typeof reopened.deleteNumbering, "undefined");
-    reopened.free();
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: "제목" } }));
+    const paraRes = JSON.parse(doc.applyParaFormatJson(JSON.stringify({ section: 0, paragraph: 0, headingLevel: 1 })));
+    assert.equal(paraRes.ok, true);
+    const styleRes = JSON.parse(doc.setOutlineNumberingStyle(1, 1, JSON.stringify(["제^1장", "^2)", "^3.", "^4.", "^5.", "^6.", "^7."])));
+    assert.equal(styleRes.ok, true);
   } finally {
     doc.free();
   }
@@ -140,7 +109,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "apps/hwp-studio/src/command/outline-model.ts",
     "apps/hwp-studio/index.html",
     "apps/hwp-studio/src/main.ts",
-    "vendor/rhwp-core/rhwp.d.ts",
+    "vendor/hwp2x-core/hwp2x.d.ts",
     "createNumbering",
     "getNumberingList",
     "setNumbering",

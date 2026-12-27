@@ -13,7 +13,7 @@
  *              repository) that takes `<case> <input>` and prints the same `BENCH ...` line; the
  *              in-repo `ref-repro` cases run without it.
  *
- * Needs the rhwp checkout (`node scripts/checkout-rhwp.mjs`) for the sample documents. Cases are
+ * Uses tracked fixtures under fixtures/real-corpus/ for HWP documents. Cases are
  * defined in crates/consorsoffice-desktop/src/perf_bench.rs,
  * crates/consorsoffice-app/src/perf_bench.rs, crates/consorsoffice-app/src/perf_bench_ooxml.rs,
  * crates/consorsoffice-app/src/perf_bench_sheet.rs and apps/quicklook/rust/src/bench_tests.rs.
@@ -28,19 +28,16 @@ import { fileURLToPath } from "node:url";
 import { testBinary } from "./bench-support.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SAMPLES = path.join(root, "third_party/rhwp/rhwp-studio/public/samples");
-const BLANK = path.join(root, "third_party/rhwp/saved/blank2010.hwp");
+const SAMPLES = path.join(root, "fixtures/real-corpus/hwp");
+const HWPX_SAMPLES = path.join(root, "fixtures/real-corpus/hwpx");
 
 /** The Hangul documents measured: small, medium, many pages, table heavy and picture heavy. */
 const HWP_INPUTS = [
-  { label: "작은 것", file: path.join(SAMPLES, "shift-return.hwp") },
-  { label: "빈 문서", file: BLANK },
-  { label: "보통(6쪽)", file: path.join(SAMPLES, "biz_plan.hwp") },
-  { label: "HWPX 표(10쪽)", file: path.join(SAMPLES, "form-002.hwpx") },
-  { label: "긴 문서(77쪽)", file: path.join(SAMPLES, "kps-ai.hwp") },
-  { label: "표 많음(115쪽)", file: path.join(SAMPLES, "issue1949_giant_cell_nested_tables_perf.hwp") },
-  { label: "그림 많음", file: path.join(SAMPLES, "basic/KTX.hwp") },
-  { label: "그림 많음 2", file: path.join(SAMPLES, "number-bullet.hwp") },
+  { label: "작은 것", file: path.join(SAMPLES, "hwp-001.hwp") },
+  { label: "보통", file: path.join(SAMPLES, "hwp-008.hwp") },
+  { label: "HWPX 표", file: path.join(HWPX_SAMPLES, "hwpx-001.hwpx") },
+  { label: "긴 문서", file: path.join(SAMPLES, "hwp-017.hwp") },
+  { label: "복합 문서", file: path.join(SAMPLES, "hwp-019.hwp") },
 ];
 
 const SUITES = new Set(["hwp", "synthetic", "engine", "docpdf", "quicklook", "all"]);

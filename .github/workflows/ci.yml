@@ -101,12 +101,9 @@ jobs:
           fi
           node scripts/check-commit-messages.mjs "$BASE_SHA" "$HEAD_SHA"
 
-      - name: Verify rhwp upstream pin (no submodule checkout)
-        run: node scripts/verify-rhwp-upstream.mjs
-
-      - name: Verify vendored rhwp WASM provenance and bundled fonts (no WASM build in CI)
+      - name: Verify vendored hwp2x WASM provenance and bundled fonts (no WASM build in CI)
         run: |
-          node scripts/verify-rhwp-core.mjs
+          node scripts/verify-hwp2x-core.mjs
           node scripts/verify-fonts.mjs
 
   # Impacted Node suites selected by `scripts/ci-select-scope.mjs` (always includes structural guards,
@@ -165,10 +162,6 @@ jobs:
         with:
           node-version: "22"
 
-      # Cargo reads the manifest of every workspace dependency, including the desktop shell's rhwp path (PD-142).
-      - name: Check out the pinned rhwp upstream (sparse, shallow)
-        run: node scripts/checkout-rhwp.mjs
-
       - name: Set up the pinned Rust toolchain (PD-147)
         id: rust
         uses: ./.github/actions/setup-rust
@@ -212,9 +205,6 @@ jobs:
           node-version: "22"
           cache: "true"
 
-      - name: Check out the pinned rhwp upstream (sparse, shallow)
-        run: node scripts/checkout-rhwp.mjs
-
       - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
         run: node scripts/build-hwp-studio.mjs
 
@@ -254,14 +244,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Upload rhwp HWP sample fixtures for webkit-dom
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: rhwp-samples
-          path: third_party/rhwp/rhwp-studio/public/samples
-          retention-days: 1
-          if-no-files-found: error
-
       - name: Upload prebuilt Linux debug engine binary for webkit-dom
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -297,12 +279,6 @@ jobs:
         with:
           name: hwp-studio-bundle
           path: crates/consorsoffice-app/ui/hwp-studio
-
-      - name: Download rhwp HWP sample fixtures
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: rhwp-samples
-          path: third_party/rhwp/rhwp-studio/public/samples
 
       - name: Download prebuilt Linux debug engine binary
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -408,12 +384,6 @@ jobs:
         with:
           name: hwp-studio-bundle
           path: crates/consorsoffice-app/ui/hwp-studio
-
-      - name: Download rhwp HWP sample fixtures
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: rhwp-samples
-          path: third_party/rhwp/rhwp-studio/public/samples
 
       - name: Download prebuilt Linux debug engine binary
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0

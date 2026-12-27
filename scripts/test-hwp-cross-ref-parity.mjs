@@ -14,54 +14,36 @@ const read = (rel) => readText(path.join(REPO, rel));
 
 async function loadEngine() {
   globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
-test("rhwp exposes field readers and bookmark/outline lists but no cross-reference insertion API", async () => {
-  const dts = read("vendor/rhwp-core/rhwp.d.ts");
+test("hwp2x exposes field readers and outline list but no cross-reference insertion API", async () => {
+  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
   const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
-  for (const name of ["getBookmarks", "getOutlineNavigation", "getControls", "getObjects", "getFieldList"]) {
+  for (const name of ["readDocumentOutline", "fieldListJson", "insertDateField", "insertFileNameField"]) {
     assert.ok(methods.includes(name), `${name} is part of the public API`);
   }
   assert.deepEqual(
     methods.filter((name) => /^insert.*Field/.test(name)).sort((a, b) => a.localeCompare(b)),
-    [
-      "insertClickHereField",
-      "insertClickHereFieldAtCursor",
-      "insertClickHereFieldByPath",
-      "insertClickHereFieldByPathEx",
-      "insertClickHereFieldEx",
-      "insertClickHereFieldInCell",
-      "insertClickHereFieldInCellEx",
-      "insertDateField",
-      "insertDateFieldInCell",
-      "insertFieldInHf",
-      "insertFileNameField",
-      "insertFileNameFieldInCell",
-    ],
+    ["insertDateField", "insertFileNameField"],
   );
   assert.deepEqual(methods.filter((name) => /cross/i.test(name)), []);
-  assert.deepEqual(methods.filter((name) => /caption/i.test(name)).sort((a, b) => a.localeCompare(b)), ["attachCaptionAt", "detachCaptionAt"]);
 
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
-    for (const name of ["getBookmarks", "getOutlineNavigation", "getControls", "getObjects", "getFieldList"]) {
+    for (const name of ["readDocumentOutline", "fieldListJson", "insertDateField", "insertFileNameField"]) {
       assert.equal(typeof doc[name], "function", `${name} exists in the pinned engine`);
     }
     for (const name of ["insertCrossRefField", "insertCrossReference", "insertField", "insertFieldAt"]) {
       assert.equal(typeof doc[name], "undefined", `${name} must not exist in the pinned engine`);
     }
-    assert.deepEqual(JSON.parse(doc.getBookmarks()), []);
-    assert.deepEqual(JSON.parse(doc.getObjects()), []);
-    assert.deepEqual(JSON.parse(doc.getFieldList()), []);
-    // An existing date code lists through getFieldList; the engine reads fields but only inserts date/file/click-here fields.
+    assert.deepEqual(JSON.parse(doc.fieldListJson()), []);
+    // An existing date code lists through fieldListJson; the engine only inserts date/file-name fields.
     assert.equal(JSON.parse(doc.insertDateField(0, 0, 0, "yyyy-MM-dd", "2026-12-23")).ok, true);
-    assert.deepEqual(JSON.parse(doc.getFieldList()).map((field) => field.fieldType), ["date"]);
-    assert.throws(() => doc.insertFieldInHf(0, true, 0, 0, 0, 4), "insertFieldInHf only accepts its 1..3 markers");
+    assert.deepEqual(JSON.parse(doc.fieldListJson()), ["%dte"]);
   } finally {
     doc.free();
   }
@@ -92,7 +74,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
   for (const token of [
     "PD-452",
     "apps/hwp-studio/index.html",
-    "vendor/rhwp-core/rhwp.d.ts",
+    "vendor/hwp2x-core/hwp2x.d.ts",
     "FieldType::CrossRef",
     "FIELD_CROSSREF",
     "%xrf",

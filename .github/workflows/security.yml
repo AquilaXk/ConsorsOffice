@@ -46,7 +46,6 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           skip-dirs: "**/target,**/node_modules"
-          skip-files: "third_party/rhwp/Cargo.lock,third_party/rhwp/vendor/rhwp-pdf-import-backend/Cargo.lock"
           cache-dir: ${{ runner.temp }}/trivy-cache
           format: sarif
           limit-severities-for-sarif: true

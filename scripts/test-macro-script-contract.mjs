@@ -227,14 +227,9 @@ test("HWP automation surface keeps the opaque frame, command whitelist and reque
 test("document settings and policy cross references resolve", () => {
   const headings = pdHeadings();
   for (const pd of ["PD-170", "PD-247", "PD-318", "PD-393", "PD-405", "PD-455", "PD-474"]) assert.ok(headings.has(pd), pd);
-  const overrides = JSON.parse(read("config/rhwp-studio-overrides.json"));
-  const protocol = overrides.overrides.find((entry) => entry.id === "embed/protocol");
-  assert.ok(protocol, "embed protocol override is listed");
-  assert.match(protocol.reason, /plugin-loader-v1/);
-  assert.match(protocol.reason, /hwpctrl-v1/);
-  assert.match(protocol.reason, /Save-password-v1|save-password-v1/);
-  assert.ok(overrides.overrides.some((entry) => entry.id === "core/pdf-open"));
-  assert.ok(overrides.overrides.some((entry) => entry.id === "embed/rpc-router"));
+  for (const rel of ["apps/hwp-studio/src/embed/protocol.ts", "apps/hwp-studio/src/core/pdf-open.ts", "apps/hwp-studio/src/embed/rpc-router.ts"]) {
+    assert.ok(fs.existsSync(path.join(REPO, rel)), rel);
+  }
   const capabilities = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json"));
   assert.match(capabilities.description, /embedded editor frame is granted nothing/);
   for (const permission of capabilities.permissions) {

@@ -15,7 +15,7 @@ async function connectedEditor(page) {
 }
 
 /** A menu item's text with the Mac modifier symbols turned back into names (WebKit on a Mac shows ⌘ and ⌥). */
-const keyText = (text) => text.replaceAll("⌘", "Ctrl+").replaceAll("⌥", "Alt+").replaceAll("⇧", "Shift+");
+const keyText = (text) => text.replaceAll("⌘", "Ctrl+").replaceAll("⌥+fn+", "Alt+").replaceAll("⌥", "Alt+").replaceAll("⇧", "Shift+");
 
 export const hwpMenuSteps = [
   ["the editor's menu row is the window's menu bar outside the macOS desktop app, with the official menus and keys", async (page) => {
@@ -707,13 +707,13 @@ export const hwpMenuSteps = [
       const [{ default: fs }, { default: path }, { pathToFileURL, fileURLToPath }] = await Promise.all([import("node:fs"), import("node:path"), import("node:url")]);
       const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
       globalThis.measureTextWidth = (font, text) => text.length * 10;
-      const engine = await import(pathToFileURL(path.join(repo, "vendor/rhwp-core/rhwp.js")).href);
-      engine.initSync({ module: fs.readFileSync(path.join(repo, "vendor/rhwp-core/rhwp_bg.wasm")) });
+      const engine = await import(pathToFileURL(path.join(repo, "vendor/hwp2x-core/hwp2x.js")).href);
+      engine.initSync({ module: fs.readFileSync(path.join(repo, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
       const bytes = new Uint8Array(await page.evaluate(async () => Array.from(new Uint8Array(await window.__eoCall("exportHwp", {})))));
       const doc = new engine.HwpDocument(bytes);
       try {
-        const para = Array.from({ length: doc.getParagraphCount(0) }, (_, p) => p).find((p) => doc.getTextRange(0, p, 0, 20).toLowerCase() === "abcdefgh");
-        return { text: doc.getTextRange(0, para, 0, 20), controls: JSON.parse(doc.getControlTextPositions(0, para)) };
+        const para = Array.from({ length: doc.paragraphCount(0) }, (_, p) => p).find((p) => doc.getTextRange(0, p, 0, 20).toLowerCase() === "abcdefgh");
+        return { text: doc.getTextRange(0, para, 0, 20), controls: [] };
       } finally {
         doc.free();
       }

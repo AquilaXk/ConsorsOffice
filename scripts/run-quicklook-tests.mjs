@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Format, lint and test gate of the Quick Look Rust crate (PD-140), macOS only. It is not a
 // `test-*.mjs` file on purpose: `node --test scripts/test-*.mjs` runs on every platform and must stay
-// fast; this one compiles rhwp natively and needs the pinned upstream checkout
-// (`node scripts/checkout-rhwp.mjs`).
+// fast; this one compiles the Quick Look FFI crate natively.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { MIN_MACOS, RUST_TARGETS, repoRoot, rustRoot } from "./quicklook-config.mjs";

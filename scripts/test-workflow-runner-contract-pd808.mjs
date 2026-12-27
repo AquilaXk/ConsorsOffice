@@ -70,8 +70,6 @@ const EXPECTED_RUNNERS = {
   ".github/workflows/release.yml:smoke-macos-intel": "macos-15-intel",
   ".github/workflows/release.yml:publish-release": "ubuntu-latest",
   ".github/workflows/release.yml:release-timings": "ubuntu-latest",
-  ".github/workflows/rhwp-upstream-check.yml:probe-and-build": "ubuntu-22.04",
-  ".github/workflows/rhwp-upstream-check.yml:verify-candidate-webkit-hwp": "ubuntu-22.04",
   ".github/workflows/security.yml:trivy": "ubuntu-latest",
   ".github/workflows/security.yml:semgrep": "ubuntu-latest",
   ".github/workflows/size-probe.yml:probe-linux": "ubuntu-22.04",
@@ -279,8 +277,8 @@ test("current workflows satisfy the complete runner label, container image and t
     (count, rel) => count + [...read(rel).matchAll(/^\s+runs-on:\s*/gm)].length,
     0,
   );
-  assert.equal(workflowRunsOn, 46, "all 46 workflow runs-on declarations are covered");
-  assert.equal(Object.values(EXPECTED_RUNNERS).filter((runner) => runner !== "REUSABLE").length, 46);
+  assert.equal(workflowRunsOn, 44, "all 44 workflow runs-on declarations are covered");
+  assert.equal(Object.values(EXPECTED_RUNNERS).filter((runner) => runner !== "REUSABLE").length, 44);
 });
 
 test("the contract rejects each injected runner and container regression", () => {

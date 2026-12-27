@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GIT = resolveGitExecutable();
@@ -19,7 +19,6 @@ const REQUIRED_ROOT_FILES = [
   ".env.example",
   ".gitattributes",
   ".gitignore",
-  ".gitmodules",
   ".nvmrc",
   ".semgrepignore",
   "CHANGELOG.md",
@@ -57,9 +56,16 @@ function git(args) {
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 function rootFilesOnDisk() {
+  const ignored = new Set(
+    git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"])
+      .split("\0")
+      .filter(Boolean)
+      .map((rel) => rel.replace(/\/$/, ""))
+      .filter((rel) => !rel.includes("/")),
+  );
   return fs
     .readdirSync(REPO, { withFileTypes: true })
-    .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && entry.name !== ".git")
+    .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && entry.name !== ".git" && !ignored.has(entry.name))
     .map((entry) => entry.name)
     .sort(compareCodeUnits);
 }

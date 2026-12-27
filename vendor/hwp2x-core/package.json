@@ -1,0 +1,14 @@
+{
+  "name": "hwp2x",
+  "version": "0.5.3",
+  "type": "module",
+  "license": "Apache-2.0",
+  "main": "hwp2x.js",
+  "types": "hwp2x.d.ts",
+  "files": [
+    "hwp2x.d.ts",
+    "hwp2x.js",
+    "hwp2x_bg.wasm",
+    "hwp2x_bg.wasm.d.ts"
+  ]
+}

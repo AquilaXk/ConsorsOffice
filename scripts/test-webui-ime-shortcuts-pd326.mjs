@@ -10,7 +10,6 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
-import { UPSTREAM_CHECKOUT_SKIP_REASON } from "./hwp-studio-overrides.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -354,8 +353,6 @@ test("host command palette focuses #cmd-search-input on Ctrl+ㄹ (KeyF) and Ctrl
   assert.notEqual(document.activeElement, input);
 });
 
-const HAS_UPSTREAM = fs.existsSync(path.join(REPO, "third_party/rhwp/rhwp-studio/src/command/shortcut-map.ts"));
-
 function buildTempHwpModules() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-hwp-ime-"));
   const writeTs = (relOut, srcRel, transform = (s) => s) => {
@@ -365,9 +362,9 @@ function buildTempHwpModules() {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, js);
   };
-  writeTs("upstream/engine/navigation-keymap.mjs", "third_party/rhwp/rhwp-studio/src/engine/navigation-keymap.ts");
-  writeTs("upstream/command/document-shortcut-guard.mjs", "third_party/rhwp/rhwp-studio/src/command/document-shortcut-guard.ts");
-  writeTs("upstream/command/shortcut-map.mjs", "third_party/rhwp/rhwp-studio/src/command/shortcut-map.ts", (s) =>
+  writeTs("upstream/engine/navigation-keymap.mjs", "apps/hwp-studio/src/upstream/engine/navigation-keymap.ts");
+  writeTs("upstream/command/document-shortcut-guard.mjs", "apps/hwp-studio/src/upstream/command/document-shortcut-guard.ts");
+  writeTs("upstream/command/shortcut-map.mjs", "apps/hwp-studio/src/upstream/command/shortcut-map.ts", (s) =>
     s.replace("../engine/navigation-keymap.ts", "../engine/navigation-keymap.mjs")
   );
   writeTs("embed/shell-shortcuts.mjs", "apps/hwp-studio/src/embed/shell-shortcuts.ts");
@@ -390,7 +387,7 @@ function buildTempHwpModules() {
   return dir;
 }
 
-test("hwp-studio shortcut-map and global-shortcuts normalize Korean 2-beolsik and Process while protecting composing, Dvorak and AltGr", { skip: !HAS_UPSTREAM && UPSTREAM_CHECKOUT_SKIP_REASON }, async () => {
+test("hwp-studio shortcut-map and global-shortcuts normalize Korean 2-beolsik and Process while protecting composing, Dvorak and AltGr", async () => {
   const dir = buildTempHwpModules();
   try {
     const { defaultShortcuts, matchShortcut } = await import(pathToFileURL(path.join(dir, "command/shortcut-map.mjs")).href);

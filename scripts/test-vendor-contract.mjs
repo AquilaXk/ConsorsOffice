@@ -1,6 +1,6 @@
 // Contract tests for the vendor/ directory: tracked inventory, package manifests, license/notice
 // metadata, reference closure, and intact files. Per-package license and provenance validators stay
-// in verify-licenses.mjs and verify-rhwp-core.mjs; this suite pins the directory boundary and the
+// in verify-licenses.mjs and verify-hwp2x-core.mjs; this suite pins the directory boundary and the
 // cross-file references.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,26 +8,27 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GIT = resolveGitExecutable();
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const PACKAGES = {
-  "vendor/rhwp-core": {
+  "vendor/hwp2x-core": {
     manifest: "package.json",
-    name: "rhwp",
-    version: "0.9.3",
-    license: "MIT",
+    name: "hwp2x",
+    version: "0.5.3",
+    license: "Apache-2.0",
     metadata: [
       "LICENSE",
       "PROVENANCE.json",
+      "THIRD_PARTY.md",
+      "hwp2x.d.ts",
+      "hwp2x.js",
+      "hwp2x_bg.wasm",
+      "hwp2x_bg.wasm.d.ts",
       "package.json",
-      "rhwp.d.ts",
-      "rhwp.js",
-      "rhwp_bg.wasm",
-      "rhwp_bg.wasm.d.ts",
     ],
     note: "PROVENANCE.json",
     rust: false,
@@ -344,33 +345,30 @@ test("vendor directory matches Git and every package has its declared metadata f
 });
 
 test("vendor manifests, provenance record, patch notes, and notices agree", () => {
-  const config = JSON.parse(fs.readFileSync(path.join(REPO, "config/rhwp-upstream.json"), "utf8"));
   const notices = fs.readFileSync(path.join(REPO, "THIRD_PARTY_NOTICES.md"), "utf8");
 
-  const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "vendor/rhwp-core/package.json"), "utf8"));
-  assert.equal(pkg.name, PACKAGES["vendor/rhwp-core"].name);
-  assert.equal(pkg.version, config.version);
-  assert.equal(pkg.license, config.license);
-  assert.equal(pkg.repository?.url, String(config.url).replace(/\.git$/, ""));
-  assert.equal(pkg.main, "rhwp.js");
-  assert.equal(pkg.types, "rhwp.d.ts");
-  assert.deepEqual([...pkg.files].sort(compareCodeUnits), ["rhwp.d.ts", "rhwp.js", "rhwp_bg.wasm"]);
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/package.json"), "utf8"));
+  assert.equal(pkg.name, PACKAGES["vendor/hwp2x-core"].name);
+  assert.equal(pkg.version, PACKAGES["vendor/hwp2x-core"].version);
+  assert.equal(pkg.license, PACKAGES["vendor/hwp2x-core"].license);
+  assert.equal(pkg.main, "hwp2x.js");
+  assert.equal(pkg.types, "hwp2x.d.ts");
+  assert.deepEqual([...pkg.files].sort(compareCodeUnits), ["hwp2x.d.ts", "hwp2x.js", "hwp2x_bg.wasm", "hwp2x_bg.wasm.d.ts"]);
   for (const file of [pkg.main, pkg.types, ...pkg.files]) {
-    assert.equal(fs.existsSync(path.join(REPO, "vendor/rhwp-core", file)), true, `vendor/rhwp-core/${file} must exist`);
+    assert.equal(fs.existsSync(path.join(REPO, "vendor/hwp2x-core", file)), true, `vendor/hwp2x-core/${file} must exist`);
   }
 
-  const provenance = JSON.parse(fs.readFileSync(path.join(REPO, "vendor/rhwp-core/PROVENANCE.json"), "utf8"));
+  const provenance = JSON.parse(fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/PROVENANCE.json"), "utf8"));
   assert.equal(provenance.schemaVersion, 1);
-  for (const key of ["source", "version", "commit", "rustToolchain", "wasmPackVersion", "wasmOptVersion"]) {
+  for (const key of ["package", "source", "releaseUrl", "version", "license", "commit", "tarballSha256"]) {
     assert.equal(typeof provenance[key], "string", `PROVENANCE.json ${key} must be a string`);
     assert.ok(provenance[key].length > 0, `PROVENANCE.json ${key} must not be empty`);
   }
-  assert.equal(provenance.version, config.version);
-  assert.equal(provenance.commit, config.commit);
-  assert.ok(Array.isArray(provenance.localPatches), "PROVENANCE.json localPatches must be an array");
+  assert.equal(provenance.version, pkg.version);
+  assert.equal(provenance.license, pkg.license);
   assert.deepEqual(
     Object.keys(provenance.artifacts).sort(compareCodeUnits),
-    PACKAGES["vendor/rhwp-core"].metadata.filter((name) => name !== "PROVENANCE.json").sort(compareCodeUnits),
+    PACKAGES["vendor/hwp2x-core"].metadata.filter((name) => name !== "PROVENANCE.json").sort(compareCodeUnits),
   );
   for (const [name, entry] of Object.entries(provenance.artifacts)) {
     assert.ok(isPlainObject(entry) && Number.isInteger(entry.bytes) && entry.bytes > 0, `${name} bytes must be a positive integer`);
@@ -392,9 +390,7 @@ test("vendor manifests, provenance record, patch notes, and notices agree", () =
   for (const [rel, spec] of Object.entries(PACKAGES)) {
     assert.ok(notices.includes(rel), `THIRD_PARTY_NOTICES.md must mention ${rel}`);
     assert.ok(notices.includes(spec.license), `THIRD_PARTY_NOTICES.md must include license '${spec.license}' for ${rel}`);
-    if (rel !== "vendor/rhwp-core") {
-      assert.ok(notices.split(/\b/).includes(spec.name), `THIRD_PARTY_NOTICES.md must name ${spec.name}`);
-    }
+    assert.ok(notices.split(/\b/).includes(spec.name), `THIRD_PARTY_NOTICES.md must name ${spec.name}`);
   }
 });
 
@@ -405,8 +401,8 @@ test("vendor files are intact and every Rust source file is reachable from its p
     const problem = validateVendorBytes(rel, bytes);
     assert.equal(problem, null, problem ?? "");
   }
-  const jsCheck = spawnSync(process.execPath, ["--check", path.join(REPO, "vendor/rhwp-core/rhwp.js")], { encoding: "utf8" });
-  assert.equal(jsCheck.status, 0, `vendor/rhwp-core/rhwp.js failed node --check: ${jsCheck.stderr}`);
+  const jsCheck = spawnSync(process.execPath, ["--check", path.join(REPO, "vendor/hwp2x-core/hwp2x.js")], { encoding: "utf8" });
+  assert.equal(jsCheck.status, 0, `vendor/hwp2x-core/hwp2x.js failed node --check: ${jsCheck.stderr}`);
 
   for (const [rel, spec] of Object.entries(PACKAGES)) {
     if (!spec.rust) continue;

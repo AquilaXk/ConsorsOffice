@@ -1,5 +1,5 @@
 /**
- * ConsorsOffice fork of rhwp-studio/src/core/font-loader.ts (config/rhwp-studio-overrides.json).
+ * ConsorsOffice font-loader (local OFL bundled fonts via FontFace API).
  *
  * Differences from upstream:
  *   - fonts are registered only through the FontFace API (document.fonts.add); no <style>

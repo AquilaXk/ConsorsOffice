@@ -148,7 +148,7 @@ function checkWasm(dir, files, vendorWasm, errors) {
     return;
   }
   if (sha256(fs.readFileSync(path.join(dir, wasmFiles[0]))) !== sha256(fs.readFileSync(vendorWasm))) {
-    errors.push(`${wasmFiles[0]} differs from vendor/rhwp-core/rhwp_bg.wasm`);
+    errors.push(`${wasmFiles[0]} differs from vendor/hwp2x-core/hwp2x_bg.wasm`);
   }
 }
 
@@ -164,7 +164,7 @@ function scanTextFile(rel, text, errors) {
 }
 
 /** Returns { errors, stats } for a built bundle directory. */
-export function checkBundle(dir, { vendorWasm = path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm"), budget = BUDGET_BYTES } = {}) {
+export function checkBundle(dir, { vendorWasm = path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm"), budget = BUDGET_BYTES } = {}) {
   const errors = [];
   if (!fs.existsSync(path.join(dir, "index.html"))) {
     return { errors: [`${dir}: index.html is missing (build first)`], stats: null };

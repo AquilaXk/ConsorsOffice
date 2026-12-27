@@ -10,18 +10,21 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const OVERRIDES_REL = "config/rhwp-studio-ko-overrides.json";
 export const DOCS_NAV_REL = "docs-site/src/data/nav.ts";
 export const DOCS_FORMATS_REL = "docs-site/src/data/formats.ts";
 export const DOCS_ASTRO_CONFIG_REL = "docs-site/astro.config.mjs";
 export const DOCS_CONTENT_CONFIG_REL = "docs-site/src/content.config.ts";
 export const DOCS_I18N_DIR_REL = "docs-site/src/content/i18n";
-export const UPSTREAM_LOCALES_REL = "third_party/rhwp/rhwp-studio/src/i18n/locales";
+export const UPSTREAM_LOCALES_REL = "apps/hwp-studio/src/upstream/i18n/locales";
 export const HWP_INDEX_REL = "apps/hwp-studio/index.html";
 export const HWP_SRC_REL = "apps/hwp-studio/src";
-export const UPSTREAM_CHECKOUT_SKIP_REASON = "third_party/rhwp is not checked out";
 
-export const REQUIRED_LOCALE_FILES = [OVERRIDES_REL, DOCS_NAV_REL, DOCS_FORMATS_REL];
+export const REQUIRED_LOCALE_FILES = [
+  DOCS_NAV_REL,
+  DOCS_FORMATS_REL,
+  `${UPSTREAM_LOCALES_REL}/ko.ts`,
+  `${UPSTREAM_LOCALES_REL}/en.ts`,
+];
 
 const KEY_RE = /^[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*$/;
 const LOCALE_RE = /^[a-z]{2}(?:-[A-Za-z]{2})?$/;
@@ -525,25 +528,7 @@ function checkDocsSite(root, problems, summary) {
   }
 }
 
-function checkOverrides(root, problems, summary) {
-  const text = readText(root, OVERRIDES_REL);
-  if (text === null) {
-    problems.push(`${OVERRIDES_REL}: missing required locale file`);
-    return null;
-  }
-  if (!text.trim()) {
-    problems.push(`${OVERRIDES_REL}: empty file`);
-    return null;
-  }
-  const entries = parseJsonCatalog(text, OVERRIDES_REL, problems);
-  if (entries) {
-    summary.overrideKeys = entries.size;
-    for (const key of entries.keys()) if (!KEY_RE.test(key)) problems.push(`${OVERRIDES_REL}: key ${JSON.stringify(key)} is malformed`);
-  }
-  return entries;
-}
-
-function checkUpstream(root, overrides, problems, summary) {
+function checkUpstream(root, problems, summary) {
   const dir = path.join(root, ...UPSTREAM_LOCALES_REL.split("/"));
   const koPath = path.join(dir, "ko.ts");
   const enPath = path.join(dir, "en.ts");
@@ -561,20 +546,6 @@ function checkUpstream(root, overrides, problems, summary) {
   summary.upstreamKeys = ko.size;
   compareLocalePair(ko, en, koRel, enRel, problems);
 
-  if (overrides) {
-    for (const [key, value] of overrides) {
-      const where = `${OVERRIDES_REL}: key ${JSON.stringify(key)}`;
-      if (!ko.has(key)) problems.push(`${where}: missing from ${koRel}`);
-      else if (typeof value === "string" && typeof ko.get(key) === "string" && !samePlaceholders(value, ko.get(key))) {
-        problems.push(`${where}: placeholder mismatch with ${koRel}`);
-      }
-      if (!en.has(key)) problems.push(`${where}: missing from ${enRel}`);
-      else if (typeof value === "string" && typeof en.get(key) === "string" && !samePlaceholders(value, en.get(key))) {
-        problems.push(`${where}: placeholder mismatch with ${enRel}`);
-      }
-    }
-  }
-
   const indexText = readText(root, HWP_INDEX_REL);
   if (indexText !== null) {
     const keys = new Set();
@@ -589,7 +560,7 @@ function checkUpstream(root, overrides, problems, summary) {
     const rel = `${HWP_SRC_REL}/${path.relative(srcDir, file).split(path.sep).join("/")}`;
     const text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
     if (!/from\s+['"](?:@\/i18n\/index|(?:\.\.?\/)+i18n\/index)(?:\.ts)?['"]/.test(text)) continue;
-    for (const match of text.matchAll(/\bt\(\s*(['"])([^'"]+)\1/g)) {
+    for (const match of text.matchAll(/\bt\(\s*(['"])([^'"]+)\1(?=\s*[,)])/g)) {
       const key = match[2];
       if (!ko.has(key)) problems.push(`${rel}: t() key ${JSON.stringify(key)} is missing from ${koRel}`);
     }
@@ -604,14 +575,12 @@ export function auditI18nLocaleContract(root) {
     bilingualObjects: 0,
     locales: [],
     configuredLocales: [],
-    overrideKeys: 0,
     i18nFiles: [],
     upstreamChecked: false,
     upstreamKeys: 0,
   };
   checkDocsSite(root, problems, summary);
-  const overrides = checkOverrides(root, problems, summary);
-  checkUpstream(root, overrides, problems, summary);
+  checkUpstream(root, problems, summary);
   return { problems: [...new Set(problems)].sort(compareCodeUnits), summary };
 }
 

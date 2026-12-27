@@ -25,8 +25,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 const BUNDLE = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio");
-const WASM_JS = path.join(REPO, "vendor/rhwp-core/rhwp.js");
-const WASM_BIN = path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm");
+const WASM_JS = path.join(REPO, "vendor/hwp2x-core/hwp2x.js");
+const WASM_BIN = path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm");
 
 export const STUDIO_CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
@@ -41,8 +41,8 @@ const MIME = {
   ".json": "application/json",
 };
 
-/** A real font the fake shell serves as the installed face (present when the rhwp checkout is). */
-const HOST_FONT_FILE = path.join(REPO, "third_party/rhwp/ttfs/opensource/NotoSansKR-Regular.ttf");
+/** A real font the fake shell serves as the installed face when present. */
+const HOST_FONT_FILE = path.join(REPO, "assets/fonts/NotoSansKR-Regular.woff2");
 const TYPED_TEXT = "안녕하세요 한글 편집기";
 const SELECTED_CHARS = 3;
 const BIG_PT = 20;

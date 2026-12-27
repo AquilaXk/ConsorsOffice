@@ -7,7 +7,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 - 셸 공통 키: `crates/consorsoffice-app/ui/ribbon-catalog.js`의 `WORKSPACE_SHORTCUT_BINDINGS`
 - macOS 메뉴 막대 가속키: `crates/consorsoffice-desktop/src/native_menu/`
 - 한글 편집기에서 셸로 넘기는 키: `crates/consorsoffice-app/ui/workspace-session.js`(`forwardFromEditor` 표시가 있는 항목)
-- 한글 편집기 자체 키: `third_party/rhwp/rhwp-studio/src/command/shortcut-map.ts`
+- 한글 편집기 자체 키: `apps/hwp-studio/src/upstream/command/shortcut-map.ts`
 
 ## 셸 공통
 

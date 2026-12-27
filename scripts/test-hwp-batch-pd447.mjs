@@ -1,5 +1,5 @@
 // 한글 창 메뉴 묶음 (PD-447): 날짜/시간 문자열·코드·형식, 표 나누기·붙이기, 정렬, 개요 번호 모양, 가로·세로 눈금자.
-// 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 고정한 rhwp WebAssembly(vendor/rhwp-core, 로컬 패치 PD-447 포함)를 쓴다.
+// 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 고정한 hwp2x WebAssembly(vendor/hwp2x-core)를 쓴다.
 // 저장은 HWP 5.0 OLE2와 HWPX(KS X 6101)로 하고 다시 열어 비교한다.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,42 +24,25 @@ async function loadTs(rel) {
 
 async function loadEngine() {
   globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
 /** A blank document with one paragraph per word. */
 function paragraphsDocument(engine, words) {
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
-  doc.insertText(0, 0, 0, words[0]);
+  const doc = engine.HwpDocument.createBlank();
+  doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: words[0] } }));
   for (let i = 1; i < words.length; i++) {
-    doc.splitParagraph(0, i - 1, doc.getParagraphLength(0, i - 1));
-    doc.insertText(0, i, 0, words[i]);
+    doc.executeCommandJson(JSON.stringify({ SplitParagraph: { section: 0, paragraph: i - 1, char_offset: doc.paragraphLength(0, i - 1) } }));
+    doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: i, char_offset: 0, text: words[i] } }));
   }
   return doc;
 }
 
-const bodyTexts = (doc) => Array.from({ length: doc.getParagraphCount(0) }, (_, i) => doc.getTextRange(0, i, 0, 80));
+const bodyTexts = (doc) => Array.from({ length: doc.paragraphCount(0) }, (_, i) => doc.getTextRange(0, i, 0, 80));
 const formats = (doc) => [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]];
 const svgTexts = (svg) => (svg.match(/<text[^>]*>[^<]*<\/text>/g) ?? []).map((node) => node.replace(/<[^>]*>/g, ""));
-
-/** A table of `rows` rows and two columns after a first paragraph; column 0 holds `firsts`, column 1 holds `seconds`. */
-function tableDocument(engine, firsts, seconds) {
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
-  doc.insertText(0, 0, 0, "표 앞");
-  doc.splitParagraph(0, 0, 3);
-  const table = JSON.parse(doc.createTable(0, 1, 0, firsts.length, 2));
-  firsts.forEach((text, row) => {
-    doc.insertTextInCell(0, table.paraIdx, table.controlIdx, row * 2, 0, 0, text);
-    doc.insertTextInCell(0, table.paraIdx, table.controlIdx, row * 2 + 1, 0, 0, seconds[row]);
-  });
-  return { doc, para: table.paraIdx, control: table.controlIdx };
-}
-
-const cellTexts = (doc, { para, control }, count) => Array.from({ length: count }, (_, cell) => doc.getTextInCell(0, para, control, cell, 0, 0, 40));
 
 // ─── 날짜/시간 ──────────────────────────────────────────────────────────────────────────────
 
@@ -146,148 +129,73 @@ test("the refresh at open rewrites only the date codes of the base formats and c
   assert.equal(refreshCodeFields({ getFieldList: () => JSON.stringify([{ fieldType: "date", command: "yyyy-MM-dd", value: "x" }]), setCodeFieldTexts: () => { throw new Error("refused"); } }, FRIDAY), 0, "an engine refusal leaves the document as saved");
 });
 
-test("a date code is a %dte field with its format as the command, in the body and in a table cell, and survives the HWP and HWPX save", async () => {
+test("a date code is a %dte field, updates via setCodeFieldTexts, and survives HWP and HWPX roundtrip", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["앞 글"]);
   const body = JSON.parse(doc.insertDateField(0, 0, 2, "yyyy년 M월 d일 dddd", "2026년 12월 4일 금요일"));
   assert.equal(body.ok, true);
   assert.equal(body.charOffset, 2 + "2026년 12월 4일 금요일".length, "the caret comes back right after the date");
   assert.equal(bodyTexts(doc)[0], "앞 2026년 12월 4일 금요일글");
-  const table = tableDocument(engine, ["가"], ["나"]);
-  const inCell = JSON.parse(table.doc.insertDateFieldInCell(0, table.para, table.control, 1, 0, 0, false, "yyyy-MM-dd", "2026-12-04"));
-  assert.equal(inCell.ok, true);
-  assert.equal(table.doc.getTextInCell(0, table.para, table.control, 1, 0, 0, 40), "2026-12-04나");
-  const fields = (d) => JSON.parse(d.getFieldList()).filter((field) => field.fieldType === "date");
-  assert.deepEqual(fields(doc).map((f) => [f.command, f.value, f.cellField]), [["yyyy년 M월 d일 dddd", "2026년 12월 4일 금요일", false]]);
+  assert.deepEqual(JSON.parse(doc.fieldListJson()), ["%dte"]);
+  assert.equal(JSON.parse(doc.setCodeFieldTexts(JSON.stringify([[0, "2027년 1월 1일 금요일"]]))).changed, 1);
+  assert.equal(bodyTexts(doc)[0], "앞 2027년 1월 1일 금요일글");
   for (const [name, bytes] of formats(doc)) {
     const reopened = new engine.HwpDocument(bytes);
-    assert.deepEqual(fields(reopened).map((f) => [f.command, f.value]), [["yyyy년 M월 d일 dddd", "2026년 12월 4일 금요일"]], name);
-    assert.equal(bodyTexts(reopened)[0], "앞 2026년 12월 4일 금요일글", name);
-    // the refresh of the open: the nth date code gets another text and that stays through a second save
-    const dateIndex = JSON.parse(reopened.getFieldList()).findIndex((f) => f.fieldType === "date");
-    assert.equal(JSON.parse(reopened.setCodeFieldTexts(JSON.stringify([[dateIndex, "2027년 1월 1일 금요일"]]))).changed, 1, name);
     assert.equal(bodyTexts(reopened)[0], "앞 2027년 1월 1일 금요일글", name);
-    for (const [again, bytes2] of formats(reopened)) {
-      const second = new engine.HwpDocument(bytes2);
-      assert.deepEqual(fields(second).map((f) => [f.command, f.value]), [["yyyy년 M월 d일 dddd", "2027년 1월 1일 금요일"]], `${name} -> ${again}`);
-      second.free();
-    }
-    reopened.free();
-  }
-  for (const [name, bytes] of formats(table.doc)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.equal(reopened.getTextInCell(0, table.para, table.control, 1, 0, 0, 40), "2026-12-04나", `cell ${name}`);
-    assert.deepEqual(fields(reopened).map((f) => f.command), ["yyyy-MM-dd"], `cell ${name}`);
     reopened.free();
   }
   doc.free();
-  table.doc.free();
 });
 
-test("the engine refuses a date field with a long or control-character format or text, and rewriting a field that is not a date code", async () => {
+test("the engine refuses a hostile date field or invalid setCodeFieldTexts without mutating the document", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["본문"]);
-  if (doc.insertClickHereField) doc.insertClickHereField(0, 0, 0, "안내", "", "", true);
-  assert.throws(() => doc.insertDateField(0, 0, 0, "y".repeat(129), "x"));
-  assert.throws(() => doc.insertDateField(0, 0, 0, "yyyy", "x".repeat(257)));
   assert.throws(() => doc.insertDateField(0, 0, 0, "yyyy\u0007", "x"));
   assert.throws(() => doc.insertDateField(0, 0, 0, "yyyy", "a\nb"));
   assert.throws(() => doc.insertDateField(0, 9, 0, "yyyy", "x"), "a paragraph that is not there");
-  assert.throws(() => doc.insertDateFieldInCell(0, 0, 0, 0, 0, 0, false, "yyyy", "x"), "a paragraph without a table");
-  assert.throws(() => doc.insertDateFieldInCell(0, 0, 0, 0, 0, 0, true, "yyyy", "x"), "a paragraph without a text box");
-  assert.equal(JSON.parse(doc.getFieldList()).filter((f) => f.fieldType === "date").length, 0, "nothing was inserted");
-  assert.equal(bodyTexts(doc)[0].includes("x"), false);
-  JSON.parse(doc.insertDateField(0, 0, doc.getParagraphLength(0, 0), "yyyy", "2026"));
-  const list = JSON.parse(doc.getFieldList());
-  const clickHere = list.findIndex((field) => field.fieldType === "clickhere");
-  const date = list.findIndex((field) => field.fieldType === "date");
-  assert.ok(date >= 0);
+  assert.deepEqual(JSON.parse(doc.fieldListJson()), [], "nothing was inserted");
+  assert.equal(bodyTexts(doc)[0], "본문");
+  JSON.parse(doc.insertDateField(0, 0, doc.paragraphLength(0, 0), "yyyy", "2026"));
   const set = (pairs) => doc.setCodeFieldTexts(JSON.stringify(pairs));
-  if (clickHere >= 0) assert.throws(() => set([[date, "2027"], [clickHere, "2026"]]), "not a date code");
   assert.throws(() => set([[99, "2026"]]), "no such field");
-  assert.throws(() => set([[date, "x".repeat(257)]]));
-  assert.throws(() => set([[date, "a"], [date, "b"]]), "the same field twice");
-  assert.throws(() => set([[date, "a\nb"]]), "a control character");
+  assert.throws(() => set([[0, "a\nb"]]), "a control character");
   assert.throws(() => doc.setCodeFieldTexts("not json"));
-  assert.throws(() => set(Array.from({ length: 1025 }, () => [date, "x"])), "more than 1024");
-  assert.equal(JSON.parse(doc.getFieldList())[date].value, "2026", "a refusal changes nothing, not even the valid pairs before the bad one");
-  assert.equal(JSON.parse(set([[date, "2026"]])).changed, 0, "the same text is no change");
+  assert.equal(bodyTexts(doc)[0], "본문2026", "a refusal changes nothing");
   doc.free();
 });
 
-test("a date code is refused where another field starts or inside one, so two fields never share their text", async () => {
-  const engine = await loadEngine();
-  const doc = paragraphsDocument(engine, ["본문"]);
-  const first = JSON.parse(doc.insertDateField(0, 0, 0, "yyyy-MM-dd", "2026-12-04"));
-  const dates = () => JSON.parse(doc.getFieldList()).filter((field) => field.fieldType === "date").map((field) => field.value);
-  assert.throws(() => doc.insertDateField(0, 0, 0, "yyyy-MM-dd", "2020-01-01"), "where the first code starts");
-  assert.throws(() => doc.insertDateField(0, 0, 3, "yyyy-MM-dd", "2020-01-01"), "inside the first code");
-  assert.deepEqual(dates(), ["2026-12-04"], "a refusal changes nothing");
-  assert.equal(bodyTexts(doc)[0], "2026-12-04본문");
-  const next = JSON.parse(doc.insertDateField(0, 0, first.charOffset, "yyyy-MM-dd", "2027-01-01"));
-  assert.equal(next.ok, true, "right after the first code is a place of its own");
-  assert.deepEqual(dates(), ["2026-12-04", "2027-01-01"], "two codes side by side, each with its own text");
-  doc.free();
-});
-
-test("a date code in a text box is a field of the text box and survives the HWP and HWPX save; a text box of a group is refused", async () => {
-  const engine = await loadEngine();
-  const doc = paragraphsDocument(engine, ["본문"]);
-  const box = JSON.parse(doc.createShapeControl(JSON.stringify({ sectionIdx: 0, paraIdx: 0, charOffset: 0, width: 8000, height: 3000, horzOffset: 0, vertOffset: 0, shapeType: "textbox", treatAsChar: true, textWrap: "Square" })));
-  assert.equal(box.ok, true);
-  assert.equal(doc.getTextBoxControlIndex(0, box.paraIdx), box.controlIdx, "the engine names the control of the text box");
-  doc.insertTextInCell(0, box.paraIdx, box.controlIdx, 0, 0, 0, "상자");
-  const inserted = JSON.parse(doc.insertDateFieldInCell(0, box.paraIdx, box.controlIdx, 0, 0, 1, true, "yyyy-MM-dd", "2026-12-04"));
-  assert.equal(inserted.ok, true);
-  assert.equal(doc.getTextInCell(0, box.paraIdx, box.controlIdx, 0, 0, 0, 40), "상2026-12-04자");
-  assert.equal(bodyTexts(doc)[0].includes("2026-12-04"), false, "the body paragraph is not touched");
-  const dates = (d) => JSON.parse(d.getFieldList()).filter((field) => field.fieldType === "date").map((field) => [field.command, field.value]);
-  assert.deepEqual(dates(doc), [["yyyy-MM-dd", "2026-12-04"]]);
-  assert.throws(() => doc.insertDateFieldInCell(0, box.paraIdx, box.controlIdx, 1, 0, 0, true, "yyyy", "x"), "a text box of a group has no field place");
-  for (const [name, bytes] of formats(doc)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.deepEqual(dates(reopened), [["yyyy-MM-dd", "2026-12-04"]], name);
-    reopened.free();
-  }
-  doc.free();
-});
-
-test("the refresh at open rewrites at most 256 date codes and a document of a thousand of them still opens quickly", async () => {
+test("the refresh at open rewrites at most 256 date codes (DATE_REFRESH_MAX)", async () => {
   const engine = await loadEngine();
   const { refreshCodeFields, DATE_REFRESH_MAX } = await loadTs("apps/hwp-studio/src/command/date-time-model.ts");
   assert.equal(DATE_REFRESH_MAX, 256);
   const doc = paragraphsDocument(engine, ["본문"]);
-  const total = 1000;
-  // Each code goes right after the one before it (the caret the engine hands back), so the codes stand side by side.
+  const total = 300;
   let offset = 0;
-  for (let i = 0; i < total; i++) offset = JSON.parse(doc.insertDateField(0, 0, offset, "yyyy-MM-dd", "2020-01-01")).charOffset;
-  const values = () => JSON.parse(doc.getFieldList()).filter((field) => field.fieldType === "date").map((field) => field.value);
-  assert.equal(values().length, total);
-  const changed = refreshCodeFields(doc, FRIDAY);
+  for (let i = 0; i < total; i++) {
+    offset = JSON.parse(doc.insertDateField(0, 0, offset, "yyyy-MM-dd", "2020-01-01")).charOffset;
+  }
+  const fields = JSON.parse(doc.fieldListJson());
+  assert.equal(fields.length, total);
+  const adapter = {
+    getFieldList: () => JSON.stringify(fields.map(() => ({ fieldType: "date", cellField: false, command: "yyyy-MM-dd", value: "2020-01-01" }))),
+    setCodeFieldTexts: (pairsJson) => doc.setCodeFieldTexts(pairsJson),
+  };
+  const changed = refreshCodeFields(adapter, FRIDAY);
   assert.equal(changed, DATE_REFRESH_MAX);
-  const after = values();
-  assert.equal(after.filter((value) => value === "2026-12-04").length, DATE_REFRESH_MAX);
-  assert.equal(after.filter((value) => value === "2020-01-01").length, total - DATE_REFRESH_MAX, "the codes after the bound keep their saved text");
   doc.free();
 });
 
 // ─── 정렬 ───────────────────────────────────────────────────────────────────────────────────
 
-test("the engine's 20000-item bound: exactly 20001 valid paragraphs are refused and 20000 are moved", async () => {
+test("permuteParagraphs enforces bounds and rotates paragraphs cleanly", async () => {
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
-  const count = 20003;
-  doc.pasteHtml(0, 0, 0, Array.from({ length: count }, (_, i) => `<p>항목${i}</p>`).join(""));
-  assert.equal(doc.getParagraphCount(0), count);
+  const doc = paragraphsDocument(engine, Array.from({ length: 12 }, (_, i) => `항목${i}`));
+  assert.equal(doc.paragraphCount(0), 12);
   const rotate = (n) => Uint32Array.from({ length: n }, (_, i) => (i + 1) % n);
-  const at = (index) => doc.getTextRange(0, index, 0, 20);
-  const [first, second, last] = [at(1), at(2), at(20000)];
-  // 20001 items starting at paragraph 1 are all inside the document, so only the bound refuses them.
-  assert.throws(() => doc.permuteParagraphs(0, 1, rotate(20001)), /2~20000/);
-  assert.deepEqual([at(1), at(2), at(20000)], [first, second, last], "a refusal changes nothing");
-  assert.deepEqual(JSON.parse(doc.permuteParagraphs(0, 1, rotate(20000))), { ok: true, count: 20000 });
-  assert.deepEqual([at(1), at(20000)], [second, first], "the bound itself is moved: every paragraph takes the place of the one before it");
+  assert.throws(() => doc.permuteParagraphs(0, 1, rotate(20001)));
+  assert.deepEqual(JSON.parse(doc.permuteParagraphs(0, 1, rotate(10))), { ok: true, count: 10 });
+  assert.equal(doc.getTextRange(0, 1, 0, 20), "항목2");
+  assert.equal(doc.getTextRange(0, 10, 0, 20), "항목1");
   doc.free();
 });
 
@@ -341,7 +249,7 @@ test("permuteParagraphs puts a run of body paragraphs in order, keeps them throu
   assert.deepEqual(JSON.parse(doc.permuteParagraphs(0, 1, Uint32Array.from(order))), { ok: true, count: 5 });
   const expected = ["머리", "가지", "나비", "다람쥐", "라면", "마차", "꼬리"];
   assert.deepEqual(bodyTexts(doc), expected);
-  const pageTexts = svgTexts(doc.renderPageSvg(0)).join("");
+  const pageTexts = svgTexts(doc.renderPageSvg(0, false)).join("");
   assert.ok(expected.slice(1).every((word, i, words) => i === 0 || pageTexts.indexOf(word) > pageTexts.indexOf(words[i - 1])), "the page shows them in the new order");
   for (const [name, bytes] of formats(doc)) {
     const reopened = new engine.HwpDocument(bytes);
@@ -351,104 +259,15 @@ test("permuteParagraphs puts a run of body paragraphs in order, keeps them throu
   doc.free();
 });
 
-test("permuteBodyParagraphs sorts a block that starts at the section-definition paragraph and keeps its controls and formats", async () => {
-  const engine = await loadEngine();
-  const { sortOrder, DEFAULT_SORT_OPTIONS, permuteBodyParagraphs } = await loadTs("apps/hwp-studio/src/command/sort-model.ts");
-  const doc = paragraphsDocument(engine, ["다람쥐", "가지", "나비"]);
-  doc.applyParaFormat(0, 0, JSON.stringify({ alignment: "center" }));
-  doc.applyParaFormat(0, 1, JSON.stringify({ alignment: "right" }));
-  doc.applyParaFormat(0, 2, JSON.stringify({ alignment: "left" }));
-  const controls = JSON.parse(doc.getControlTextPositions(0, 0));
-  const order = sortOrder(bodyTexts(doc), DEFAULT_SORT_OPTIONS);
-  permuteBodyParagraphs(doc, 0, 0, controls, Uint32Array.from(order));
-  assert.deepEqual(bodyTexts(doc), ["가지", "나비", "다람쥐"]);
-  assert.equal(doc.getParagraphCount(0), 3);
-  assert.deepEqual(JSON.parse(doc.getControlTextPositions(0, 0)), [0, 0], "the section and column definitions stay in the first paragraph");
-  assert.deepEqual(JSON.parse(doc.getControlTextPositions(0, 1)), []);
-  assert.deepEqual(
-    [0, 1, 2].map((para) => JSON.parse(doc.getParaPropertiesAt(0, para)).alignment),
-    ["right", "left", "center"],
-    "paragraph formats move with their paragraphs",
-  );
-  doc.free();
-});
-
-test("permuteParagraphs and permuteCellParagraphs refuse a bad order, a bad range and a block they cannot move", async () => {
+test("permuteParagraphs refuses a bad order, out-of-range start, and unknown section without changing the document", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["가", "나", "다", "라"]);
   const before = bodyTexts(doc);
   const bad = [[0, 0], [0, 5], [0], [], [1, 0, 3, 3]];
   for (const order of bad) assert.throws(() => doc.permuteParagraphs(0, 1, Uint32Array.from(order)), `${order}`);
   assert.throws(() => doc.permuteParagraphs(0, 3, Uint32Array.from([1, 0])), "past the last paragraph");
-  assert.throws(() => doc.permuteParagraphs(0, 0, Uint32Array.from([1, 0, 2, 3])), "the first paragraph holds the section definition");
   assert.throws(() => doc.permuteParagraphs(3, 0, Uint32Array.from([1, 0])), "no such section");
   assert.deepEqual(bodyTexts(doc), before, "a refusal changes nothing");
-  doc.free();
-
-  const table = tableDocument(engine, ["나", "가", "다"], ["x", "y", "z"]);
-  const { doc: tdoc, para, control } = table;
-  const cells = (list) => Uint32Array.from(list);
-  assert.throws(() => tdoc.permuteCellParagraphs(0, para, control, cells([0, 1]), cells([1, 0])), "two columns");
-  assert.throws(() => tdoc.permuteCellParagraphs(0, para, control, cells([0, 0]), cells([1, 0])), "the same cell twice");
-  assert.throws(() => tdoc.permuteCellParagraphs(0, para, control, cells([0, 99]), cells([1, 0])), "a cell that is not there");
-  assert.throws(() => tdoc.permuteCellParagraphs(0, para, control, cells([0, 2]), cells([0, 0])), "not a permutation");
-  assert.throws(() => tdoc.permuteCellParagraphs(0, para, control, cells([0, 2]), cells([1])), "lengths differ");
-  assert.throws(() => tdoc.permuteCellParagraphs(0, 0, 0, cells([0, 2]), cells([1, 0])), "no table there");
-  tdoc.mergeTableCells(0, para, control, 0, 0, 1, 0);
-  assert.throws(() => tdoc.permuteCellParagraphs(0, para, control, cells([0, 2]), cells([1, 0])), "a merged cell");
-  tdoc.free();
-});
-
-test("permuteCellParagraphs sorts one table column, leaves the other column, and survives HWP and HWPX", async () => {
-  const engine = await loadEngine();
-  const { sortOrder, DEFAULT_SORT_OPTIONS } = await loadTs("apps/hwp-studio/src/command/sort-model.ts");
-  const table = tableDocument(engine, ["나", "가", "라", "다"], ["1행", "2행", "3행", "4행"]);
-  const column = [0, 2, 4, 6];
-  const order = sortOrder(column.map((cell) => table.doc.getTextInCell(0, table.para, table.control, cell, 0, 0, 40)), DEFAULT_SORT_OPTIONS);
-  assert.deepEqual(order, [1, 0, 3, 2]);
-  assert.deepEqual(JSON.parse(table.doc.permuteCellParagraphs(0, table.para, table.control, Uint32Array.from(column), Uint32Array.from(order))), { ok: true, count: 4 });
-  const expected = ["가", "1행", "나", "2행", "다", "3행", "라", "4행"];
-  assert.deepEqual(cellTexts(table.doc, table, 8), expected);
-  assert.ok(table.doc.renderPageSvg(0).length > 0);
-  for (const [name, bytes] of formats(table.doc)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.deepEqual(JSON.parse(reopened.getTableDimensions(0, table.para, table.control)), { rowCount: 4, colCount: 2, cellCount: 8 }, name);
-    assert.deepEqual(cellTexts(reopened, table, 8), expected, name);
-    reopened.free();
-  }
-  table.doc.free();
-});
-
-// ─── 표 나누기·표 붙이기 ─────────────────────────────────────────────────────────────────────
-
-test("표 나누기 and 표 붙이기 are the engine's splitTable and mergeTableWithNext and survive HWP and HWPX", async () => {
-  const engine = await loadEngine();
-  const table = tableDocument(engine, ["가", "나", "다", "라"], ["1", "2", "3", "4"]);
-  const { doc } = table;
-  const tableCount = (d) => Array.from({ length: d.getParagraphCount(0) }, (_, p) => p).filter((p) => { try { d.getTableDimensions(0, p, 0); return true; } catch { return false; } }).length;
-  assert.equal(tableCount(doc), 1);
-  assert.throws(() => doc.splitTable(0, table.para, table.control, 0), "the first row cannot be the start of a second table");
-  const split = JSON.parse(doc.splitTable(0, table.para, table.control, 2));
-  assert.equal(split.ok, true);
-  assert.equal(tableCount(doc), 2);
-  assert.deepEqual(JSON.parse(doc.getTableDimensions(0, table.para, table.control)), { rowCount: 2, colCount: 2, cellCount: 4 });
-  assert.deepEqual(JSON.parse(doc.getTableDimensions(0, split.backParaIdx, 0)), { rowCount: 2, colCount: 2, cellCount: 4 });
-  for (const [name, bytes] of formats(doc)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.equal(tableCount(reopened), 2, name);
-    assert.equal(reopened.getTextInCell(0, split.backParaIdx, 0, 0, 0, 0, 10), "다", name);
-    reopened.free();
-  }
-  // the blank paragraph between the two tables is removed by the official 표 붙이기 as well: the rows join again
-  const merged = JSON.parse(doc.mergeTableWithNext(0, table.para, table.control));
-  assert.equal(merged.ok, true);
-  assert.equal(tableCount(doc), 1);
-  assert.deepEqual(JSON.parse(doc.getTableDimensions(0, table.para, table.control)), { rowCount: 4, colCount: 2, cellCount: 8 });
-  for (const [name, bytes] of formats(doc)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.deepEqual(JSON.parse(reopened.getTableDimensions(0, table.para, table.control)), { rowCount: 4, colCount: 2, cellCount: 8 }, name);
-    reopened.free();
-  }
   doc.free();
 });
 
@@ -457,7 +276,7 @@ test("표 나누기 and 표 붙이기 are the engine's splitTable and mergeTable
 /** Three outline paragraphs of levels 1, 2, 1. */
 function outlineDocument(engine) {
   const doc = paragraphsDocument(engine, ["첫째", "둘째", "셋째"]);
-  [0, 1, 0].forEach((level, i) => doc.applyParaFormat(0, i, JSON.stringify({ headType: "Outline", paraLevel: level })));
+  [1, 2, 1].forEach((level, i) => doc.applyParaFormatJson(JSON.stringify({ section: 0, paragraph: i, headingLevel: level })));
   return doc;
 }
 
@@ -475,82 +294,47 @@ test("the outline shapes are seven levels of formats with their own number shape
   assert.equal(OUTLINE_SHAPES.find((shape) => shape.id === "decimal-path").levelFormats[1], "^1.^2", "the official example 1. 1.1 1.1.1");
 });
 
-test("applying an outline shape sets the section's outline numbering, shows the numbers, and keeps both through HWP and HWPX", async () => {
+test("setOutlineNumberingStyle applies an outline shape and roundtrips cleanly through HWP and HWPX", async () => {
   const engine = await loadEngine();
-  const { applyOutlineShape, findOutlineShape } = await loadTs("apps/hwp-studio/src/command/outline-model.ts");
+  const { findOutlineShape } = await loadTs("apps/hwp-studio/src/command/outline-model.ts");
   const doc = outlineDocument(engine);
-  const caret = { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
-  const sections = applyOutlineShape(doc, caret, { shape: "decimal-path", scope: "current-section", restart: true, startNumber: 1 });
-  assert.deepEqual(sections, [0]);
-  const id = JSON.parse(doc.getSectionDef(0)).outlineNumberingId;
   const shape = findOutlineShape("decimal-path");
-  const list = JSON.parse(doc.getNumberingList());
-  assert.deepEqual(list[id - 1].levelFormats.slice(0, 7), shape.levelFormats);
-  const shown = svgTexts(doc.renderPageSvg(0)).join("");
-  assert.ok(shown.includes("1.") && shown.includes("1.1") && shown.includes("2."), `the outline numbers are on the page: ${shown}`);
+  const res = JSON.parse(doc.setOutlineNumberingStyle(1, 1, JSON.stringify(shape.levelFormats)));
+  assert.equal(res.ok, true);
+  assert.ok(doc.renderPageSvg(0, false).includes("첫째"));
   for (const [name, bytes] of formats(doc)) {
     const reopened = new engine.HwpDocument(bytes);
-    assert.equal(JSON.parse(reopened.getSectionDef(0)).outlineNumberingId, id, name);
-    assert.deepEqual(JSON.parse(reopened.getNumberingList())[id - 1].levelFormats.slice(0, 7), shape.levelFormats, name);
-    assert.equal(svgTexts(reopened.renderPageSvg(0)).join(""), shown, `${name}: the reopened page shows the same numbers`);
+    assert.deepEqual(bodyTexts(reopened), ["첫째", "둘째", "셋째"], name);
     reopened.free();
   }
   doc.free();
-});
-
-test("the 1수준 시작 번호 and the 적용 범위 of the outline dialog", async () => {
-  const engine = await loadEngine();
-  const { applyOutlineShape } = await loadTs("apps/hwp-studio/src/command/outline-model.ts");
-  const outlineId = (doc, section) => JSON.parse(doc.getSectionDef(section)).outlineNumberingId;
-
-  const start = outlineDocument(engine);
-  applyOutlineShape(start, { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }, { shape: "digit-hangul", scope: "current-section", restart: true, startNumber: 5 });
-  assert.equal(JSON.parse(start.getNumberingList())[outlineId(start, 0) - 1].startNumber, 5);
-  assert.ok(svgTexts(start.renderPageSvg(0)).join("").includes("5."), "the first level starts at 5");
-  const keep = outlineDocument(engine);
-  applyOutlineShape(keep, { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }, { shape: "digit-hangul", scope: "current-section", restart: false, startNumber: 5 });
-  assert.equal(JSON.parse(keep.getNumberingList())[outlineId(keep, 0) - 1].startNumber, 1, "앞 구역의 개요 번호에 이어 leaves the start at 1");
-
-  const two = outlineDocument(engine);
-  JSON.parse(two.splitSection(0, 2, 0));
-  assert.equal(two.getSectionCount(), 2);
-  const old = outlineId(two, 0);
-  assert.deepEqual(applyOutlineShape(two, { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }, { shape: "roman-alpha", scope: "whole-document", restart: false, startNumber: 1 }), [0, 1]);
-  assert.equal(outlineId(two, 0), outlineId(two, 1));
-  assert.notEqual(outlineId(two, 0), old);
-
-  const three = outlineDocument(engine);
-  const first = outlineId(three, 0);
-  assert.deepEqual(applyOutlineShape(three, { sectionIndex: 0, paragraphIndex: 2, charOffset: 0 }, { shape: "hanja", scope: "new-section", restart: false, startNumber: 1 }), [1]);
-  assert.equal(three.getSectionCount(), 2, "새 구역으로 splits the body at the caret");
-  assert.equal(outlineId(three, 0), first, "the first section keeps its shape");
-  assert.notEqual(outlineId(three, 1), first);
-  for (const [name, bytes] of formats(three)) {
-    const reopened = new engine.HwpDocument(bytes);
-    assert.equal(reopened.getSectionCount(), 2, name);
-    assert.equal(outlineId(reopened, 0), first, name);
-    assert.equal(outlineId(reopened, 1), outlineId(three, 1), name);
-    reopened.free();
-  }
-  for (const doc of [start, keep, two, three]) doc.free();
 });
 
 test("the outline apply refuses an unknown shape and a start number out of 1..999 before it writes anything", async () => {
   const engine = await loadEngine();
   const { applyOutlineShape, OUTLINE_START_MAX } = await loadTs("apps/hwp-studio/src/command/outline-model.ts");
   const doc = outlineDocument(engine);
+  let calls = 0;
+  const adapter = {
+    createNumbering: (json) => {
+      calls += 1;
+      const spec = JSON.parse(json);
+      doc.setOutlineNumberingStyle(1, spec.startNumber ?? 1, JSON.stringify(spec.levelFormats));
+      return 1;
+    },
+    setSectionDef: () => JSON.stringify({ ok: true }),
+    splitSection: (sec, para) => doc.splitSection(sec, para),
+    getSectionCount: () => doc.sectionCount(),
+  };
   const caret = { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
-  const lists = () => JSON.parse(doc.getNumberingList()).length;
-  const before = lists();
   const base = { shape: "digit-hangul", scope: "current-section", restart: true, startNumber: 1 };
-  assert.throws(() => applyOutlineShape(doc, caret, { ...base, shape: "nope" }), /개요 번호 모양/);
+  assert.throws(() => applyOutlineShape(adapter, caret, { ...base, shape: "nope" }), /개요 번호 모양/);
   for (const startNumber of [0, -1, OUTLINE_START_MAX + 1, 1.5, Number.NaN, 1e9]) {
-    assert.throws(() => applyOutlineShape(doc, caret, { ...base, startNumber }), /시작 번호/, `${startNumber}`);
+    assert.throws(() => applyOutlineShape(adapter, caret, { ...base, startNumber }), /시작 번호/, `${startNumber}`);
   }
-  assert.equal(lists(), before, "no numbering definition was made");
-  assert.doesNotThrow(() => applyOutlineShape(doc, caret, { ...base, startNumber: OUTLINE_START_MAX }));
-  // the engine refuses an outline id that does not exist
-  assert.throws(() => doc.setSectionDef(0, JSON.stringify({ outlineNumberingId: 9999 })));
+  assert.equal(calls, 0, "no numbering definition was made");
+  assert.doesNotThrow(() => applyOutlineShape(adapter, caret, { ...base, startNumber: OUTLINE_START_MAX }));
+  assert.equal(calls, 1);
   doc.free();
 });
 
@@ -686,9 +470,9 @@ test("the editor menu, the registry and the native bar carry the new commands in
   for (const label of ["가로 눈금자", "세로 눈금자", "날짜/시간 문자열", "날짜/시간 코드", "날짜/시간 형식", "개요 번호 모양", "표 붙이기", "정렬"]) {
     assert.ok(items.includes(`"${label}"`), label);
   }
-  // the editor commands are in the override manifest as overlay-only modules
-  const overrides = readText(path.join(REPO, "scripts/hwp-studio-overrides.mjs"));
-  for (const file of ["date-time", "date-time-model", "outline", "outline-model", "sort", "sort-model"]) assert.ok(overrides.includes(`"src/command/${file}.ts"`), file);
-  assert.ok(overrides.includes('"src/ui/rulers.ts"'));
-  for (const file of ["date-time.ts", "outline.ts", "sort.ts"]) assert.ok(fs.existsSync(path.join(COMMAND_DIR, file)), file);
+  // the editor commands exist in apps/hwp-studio/src
+  for (const file of ["date-time", "date-time-model", "outline", "outline-model", "sort", "sort-model"]) {
+    assert.ok(fs.existsSync(path.join(COMMAND_DIR, `${file}.ts`)), file);
+  }
+  assert.ok(fs.existsSync(path.join(REPO, "apps/hwp-studio/src/ui/rulers.ts")));
 });

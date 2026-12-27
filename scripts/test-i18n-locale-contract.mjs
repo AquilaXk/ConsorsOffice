@@ -6,18 +6,14 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  UPSTREAM_CHECKOUT_SKIP_REASON,
   UPSTREAM_LOCALES_REL,
   auditI18nLocaleContract,
   extractPlaceholders,
   parseBilingualSource,
   parseJsonCatalog,
 } from "./i18n-locale-contract.mjs";
-import { applyKoOverrides } from "./hwp-studio-ko-overrides.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const VALID_OVERRIDES = `${JSON.stringify({ "ui.label": "라벨 {p1}", "ui.plain": "평문" }, null, 2)}\n`;
 const VALID_ASTRO = [
   "export default {",
   "  locales: {",
@@ -82,7 +78,6 @@ function write(root, rel, content) {
 
 function makeFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "eo-i18n-locale-"));
-  write(root, "config/rhwp-studio-ko-overrides.json", VALID_OVERRIDES);
   write(root, "docs-site/astro.config.mjs", VALID_ASTRO);
   write(root, "docs-site/src/data/nav.ts", VALID_NAV);
   write(root, "docs-site/src/data/formats.ts", VALID_FORMATS);
@@ -112,11 +107,12 @@ function addUpstream(root) {
 test("tracked locale sources satisfy the key contract", () => {
   const audit = auditI18nLocaleContract(REPO);
   assert.deepEqual(audit.problems, []);
-  assert.equal(audit.summary.requiredFiles, 3);
-  assert.equal(audit.summary.overrideKeys, 40);
+  assert.equal(audit.summary.requiredFiles, 4);
   assert.equal(audit.summary.bilingualObjects, 35);
   assert.deepEqual(audit.summary.locales, ["ko", "en"]);
   assert.deepEqual(audit.summary.configuredLocales, ["ko", "en"]);
+  assert.equal(audit.summary.upstreamChecked, true);
+  assert.ok(audit.summary.upstreamKeys > 0);
 });
 
 test("valid fixture passes and counts locale objects", () => {
@@ -124,7 +120,6 @@ test("valid fixture passes and counts locale objects", () => {
     const audit = auditI18nLocaleContract(root);
     assert.deepEqual(audit.problems, []);
     assert.equal(audit.summary.bilingualObjects, 3);
-    assert.equal(audit.summary.overrideKeys, 2);
     assert.equal(audit.summary.upstreamChecked, false);
   });
 });
@@ -147,13 +142,6 @@ test("JSON catalogs reject duplicates, wrong types, malformed keys and empty val
     assert.ok(problems.some((problem) => pattern.test(problem)), `${JSON.stringify(text)} -> ${problems.join(" | ")}`);
   }
   assert.deepEqual(extractPlaceholders("값 {p2} {p1} {p2}"), ["p1", "p2", "p2"]);
-
-  const errors = [];
-  withFixture((root) => {
-    write(root, "config/rhwp-studio-ko-overrides.json", '{"ui.label":"a","ui.label":"b"}\n');
-    errors.push(...auditI18nLocaleContract(root).problems);
-  });
-  assert.ok(errors.some((error) => /duplicate key "ui\.label"/.test(error)));
 });
 
 test("bilingual TS sources reject missing, extra, duplicate, empty and placeholder-mismatched keys", () => {
@@ -222,20 +210,13 @@ test("docs-site i18n JSON files check locale codes, loader wiring and cross-loca
   });
 });
 
-test("upstream locale catalogs check key parity, overrides, placeholders and static references", () => {
+test("upstream locale catalogs check key parity, placeholders and static references", () => {
   withFixture((root) => {
     addUpstream(root);
     const audit = auditI18nLocaleContract(root);
     assert.deepEqual(audit.problems, []);
     assert.equal(audit.summary.upstreamChecked, true);
     assert.equal(audit.summary.upstreamKeys, 2);
-  });
-  withFixture((root) => {
-    addUpstream(root);
-    write(root, "config/rhwp-studio-ko-overrides.json", `${JSON.stringify({ "ui.label": "라벨", "ui.missing": "없음" }, null, 2)}\n`);
-    const problems = auditI18nLocaleContract(root).problems;
-    assert.ok(problems.some((problem) => /key "ui\.label": placeholder mismatch with third_party\/rhwp\/rhwp-studio\/src\/i18n\/locales\/ko\.ts/.test(problem)));
-    assert.ok(problems.some((problem) => /key "ui\.missing": missing from third_party\/rhwp\/rhwp-studio\/src\/i18n\/locales\/ko\.ts/.test(problem)));
   });
   withFixture((root) => {
     addUpstream(root);
@@ -275,26 +256,9 @@ test("upstream locale catalogs check key parity, overrides, placeholders and sta
   });
 });
 
-test("applyKoOverrides matches keys literally and preserves placeholders", () => {
-  const catalog = 'const c = {\n  "aXb": "wrong",\n  "a.b": "값 {p1}",\n};\n';
-  assert.equal(
-    applyKoOverrides(catalog, { "a.b": "{p1} 바뀜" }),
-    'const c = {\n  "aXb": "wrong",\n  "a.b": "{p1} 바뀜",\n};\n',
-  );
-  assert.throws(() => applyKoOverrides('const c = {\n  "aXb": "wrong",\n};\n', { "a.b": "바뀜" }), /matched 0 times/);
-  assert.throws(() => applyKoOverrides(catalog, { "a.b": "바뀜" }), /changes placeholders/);
-  assert.throws(() => applyKoOverrides(catalog, { "a.b": "{p2} 바뀜" }), /changes placeholders/);
-  assert.throws(() => applyKoOverrides(catalog, { "a.b": "{p1} {p1} 바뀜" }), /changes placeholders/);
+test("bundled hwp-studio catalog passes the key and placeholder contract", () => {
+  const audit = auditI18nLocaleContract(REPO);
+  assert.deepEqual(audit.problems, []);
+  assert.equal(audit.summary.upstreamChecked, true);
+  assert.ok(audit.summary.upstreamKeys > 0);
 });
-
-const UPSTREAM_KO = path.join(REPO, ...UPSTREAM_LOCALES_REL.split("/"), "ko.ts");
-test(
-  "pinned upstream catalog passes the key and placeholder contract",
-  { skip: !fs.existsSync(UPSTREAM_KO) && UPSTREAM_CHECKOUT_SKIP_REASON },
-  () => {
-    const audit = auditI18nLocaleContract(REPO);
-    assert.deepEqual(audit.problems, []);
-    assert.equal(audit.summary.upstreamChecked, true);
-    assert.ok(audit.summary.upstreamKeys > 0);
-  },
-);

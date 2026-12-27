@@ -46,7 +46,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `DESKTOP_STARTUP_ID` | Linux | 없음 | 아니오 | X11 시작 ID. `XDG_ACTIVATION_TOKEN` 다음 후보로 읽는다. | `crates/consorsoffice-desktop/src/single_instance/mod.rs` |
 | `XDG_RUNTIME_DIR` | Linux | 없음 | 아니오 | Flatpak 밖에서 단일 인스턴스 잠금 파일을 둘 런타임 폴더. | `crates/consorsoffice-desktop/src/single_instance/unix.rs` |
 | `FLATPAK_ID` | Linux | 없음 | 아니오 | 값이 있으면 단일 인스턴스 잠금 경로를 Flatpak 규칙으로 고른다. | `crates/consorsoffice-desktop/src/single_instance/unix.rs` |
-| `PATH` | 표준 | OS 기본값 | 아니오 | 실행 파일 탐색 경로. 보안 검사·git 탐색·테스트 하위 프로세스에서 읽는다. | `scripts/check-security-local.mjs`, `scripts/verify-rhwp-upstream.mjs` |
+| `PATH` | 표준 | OS 기본값 | 아니오 | 실행 파일 탐색 경로. 보안 검사·git 탐색·테스트 하위 프로세스에서 읽는다. | `scripts/check-security-local.mjs`, `scripts/git-utils.mjs` |
 | `APPDATA` | 표준 | OS 제공 | 아니오 | Windows 설치기 스모크가 시작 메뉴 경로를 계산할 때 읽는다. | `scripts/smoke-windows-installer.ps1` |
 | `LOCALAPPDATA` | 표준 | OS 제공 | 아니오 | Windows 설치기 스모크가 설치 폴더를 계산할 때 읽는다. | `scripts/smoke-windows-installer.ps1` |
 | `SystemRoot` | 표준 | OS 제공 | 아니오 | Windows GUI 스모크가 `runas.exe` 경로를 만들 때 읽는다. | `scripts/run-windows-gui-smoke.ps1` |
@@ -71,10 +71,6 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `MACOSX_DEPLOYMENT_TARGET` | 빌드 | `12.0` | 아니오 | Quick Look 확장 빌드와 시험의 최소 macOS 버전. | `scripts/quicklook-config.mjs`, `scripts/build-quicklook-macos.mjs` |
 | `CONSORSOFFICE_QUICKLOOK_TARGETS` | 빌드 | 호스트 아키텍처 | 아니오 | Quick Look 빌드 대상 Rust target 목록을 쉼표로 직접 지정한다. | `scripts/quicklook-config.mjs` |
 | `CONSORSOFFICE_VERSION` | 빌드 | `Cargo.toml` 워크스페이스 버전 | 아니오 | Quick Look 빌드가 쓸 앱 버전을 덮어쓴다. 릴리스 워크플로가 넘긴다. | `scripts/quicklook-config.mjs`, `.github/workflows/release.yml` |
-| `EO_RHWP_CANDIDATE_UPSTREAM_DIR` | 빌드 | 없음 | 조건부 | 후보 rhwp 스튜디오 체크아웃의 절대 경로. 후보 번들 빌드에서만 필요하다. | `apps/hwp-studio/vite.candidate.config.ts` |
-| `EO_RHWP_CANDIDATE_WASM_DIR` | 빌드 | 없음 | 조건부 | 후보 WASM 파일이 든 절대 경로. 후보 번들 빌드에서만 필요하다. | `apps/hwp-studio/vite.candidate.config.ts` |
-| `EO_RHWP_CANDIDATE_OUT_DIR` | 빌드 | 없음 | 조건부 | 후보 번들을 내보낼 절대 경로. 후보 번들 빌드에서만 필요하다. | `apps/hwp-studio/vite.candidate.config.ts` |
-| `EO_RHWP_CANDIDATE_VERSION` | 빌드 | 없음 | 조건부 | 후보 번들의 `x.y.z` 버전. 후보 번들 빌드에서만 필요하다. | `apps/hwp-studio/vite.candidate.config.ts` |
 | `EO_COPILOT_BASE_URL` | 빌드 | 없음 | 아니오 | 미디어 캡처 모델 연결을 로컬 루프백 OpenAI 호환 서버로 돌린다. | `scripts/site-media/copilot-bridge.mjs` |
 | `EO_COPILOT_MODEL` | 빌드 | 없음 | 조건부 | `EO_COPILOT_BASE_URL`을 쓸 때 필요한 모델 이름. | `scripts/site-media/copilot-bridge.mjs` |
 | `EO_GEMINI_MODEL` | 빌드 | `gemini-3-flash-preview` | 아니오 | 미디어 캡처 모델 이름을 덮어쓴다. | `scripts/site-media/copilot-bridge.mjs` |
@@ -94,7 +90,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `npm_config_fund` | 빌드 | 없음 | 아니오 | 편집기 번들 설치에서 후원 안내를 끄려고 `false`로 넘긴다. | `scripts/build-hwp-studio.mjs` |
 | `LC_ALL` | 빌드 | 없음 | 아니오 | git 명령 출력과 메시지를 `C` 로케일로 고정한다. | `scripts/rhwp-bump-check.mjs` |
 | `LANG` | 빌드 | 없음 | 아니오 | git 명령 로케일을 `C`로 맞춘다. | `scripts/rhwp-bump-check.mjs` |
-| `GIT_EXECUTABLE` | 빌드 | 고정 설치 경로 | 아니오 | git 탐색에서 먼저 볼 절대 경로. | `scripts/verify-rhwp-upstream.mjs` |
+| `GIT_EXECUTABLE` | 빌드 | 고정 설치 경로 | 아니오 | git 탐색에서 먼저 볼 절대 경로. | `scripts/git-utils.mjs` |
 | `SEMGREP_BIN` | 빌드 | `PATH` 또는 고정 경로 | 아니오 | 로컬 보안 검사가 쓸 정적 분석 실행 파일 경로. | `scripts/check-security-local.mjs` |
 | `RETRY_BASE_DELAY_MS` | 빌드 | `15000ms` | 아니오 | 다운로드 실패 재시도의 첫 대기 시간(ms). 두 번째는 두 배다. | `scripts/retry-on-download-failure.mjs` |
 | `PR_TITLE` | 빌드 | 없음 | 아니오 | 커밋 메시지 검사에서 스쿼시 제목으로 검사할 문자열. | `scripts/check-commit-messages.mjs` |

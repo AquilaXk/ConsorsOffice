@@ -13,11 +13,12 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STUDIO_DIR = path.join(REPO, "apps/hwp-studio");
 const STUDIO_SRC = path.join(STUDIO_DIR, "src");
 
-function listTsFiles(dir) {
+function listTsFiles(dir, { excludeUpstream = false } = {}) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (excludeUpstream && entry.isDirectory() && entry.name === "upstream") continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...listTsFiles(full));
+    if (entry.isDirectory()) out.push(...listTsFiles(full, { excludeUpstream }));
     else if (entry.name.endsWith(".ts")) out.push(full);
   }
   return out.sort((a, b) => a.localeCompare(b));
@@ -242,8 +243,8 @@ async function loadRealEngine() {
   if (!enginePromise) {
     enginePromise = (async () => {
       globalThis.measureTextWidth = (_font, text) => String(text).length * 10;
-      const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-      mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+      const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+      mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
       return mod;
     })();
   }
@@ -261,11 +262,11 @@ test("apps/hwp-studio/tsconfig.json enforces strict TS with Vite path aliases", 
   assert.equal(config.compilerOptions.isolatedModules, true);
   assert.ok(config.compilerOptions.paths["@/*"], "missing @/* path alias");
   assert.ok(config.compilerOptions.paths["@upstream/*"], "missing @upstream/* path alias");
-  assert.ok(config.compilerOptions.paths["@wasm/rhwp.js"], "missing @wasm/rhwp.js path alias");
+  assert.ok(config.compilerOptions.paths["@wasm/hwp2x.js"], "missing @wasm/hwp2x.js path alias");
 });
 
 test("apps/hwp-studio/src has zero explicit any, zero as unknown as, and zero unchecked JSON.parse", () => {
-  const files = listTsFiles(STUDIO_SRC);
+  const files = listTsFiles(STUDIO_SRC, { excludeUpstream: true });
   assert.ok(files.length >= 66, `expected >= 66 TS files, found ${files.length}`);
 
   const explicitAnyHits = [];
@@ -380,9 +381,8 @@ test("wasm-boundary: parseWasmJson and parseOkResponse enforce size, syntax, and
 test("wasm-preflight: normal real HWP 5.0 and HWPX documents pass preflight", async () => {
   const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
   const engine = await loadRealEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
-  doc.insertText(0, 0, 0, "정상 한글 문서 사전 점검 테스트");
+  const doc = engine.HwpDocument.createBlank();
+  doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: "정상 한글 문서 사전 점검 테스트" } }));
   try {
     const hwpBytes = doc.exportHwp();
     const hwpxBytes = doc.exportHwpx();

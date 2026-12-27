@@ -193,7 +193,7 @@ Apple M4 Pro release 빌드 실측 수치입니다. 주요 수치는 아래와 �
 <summary><b>빌드·실행·검증 명령</b></summary>
 
 ```sh
-node scripts/checkout-rhwp.mjs && node scripts/build-hwp-studio.mjs   # 한글 편집기 번들 준비
+node scripts/build-hwp-studio.mjs   # 한글 편집기 번들 준비
 cargo run -p consorsoffice-desktop                                        # 데스크톱 셸 실행
 cargo run -p consorsoffice-app -- --self-test                             # 엔진 자체 시험과 벤치마크
 ```

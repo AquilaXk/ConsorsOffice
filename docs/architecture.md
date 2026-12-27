@@ -41,7 +41,7 @@ ConsorsOffice/
 │   ├── hwp-studio/                                # 고정된 rhwp 업스트림 위의 한글 편집기 오버레이(임베드 전용)
 │   └── quicklook/                                 # macOS Finder 빠른 보기 확장과 C ABI 크레이트(별도 워크스페이스)
 ├── vendor/                                        # 패치한 사본: svg2pdf(RHWP_PATCHES.md), 글꼴 부분집합 크레이트(PATCHES.md), rhwp WASM(PROVENANCE.json)
-├── third_party/rhwp/                              # 고정 커밋의 얕은 sparse 체크아웃(추적하지 않음, PD-076)
+├── vendor/hwp2x-core/                             # 고정 판본 hwp2x v0.5.3 WASM 패키지 (PD-958)
 ├── scripts/
 │   ├── check-repo-hygiene.mjs                     # 외부 서비스명·AI 흔적·수치 정합성·XSS·데스크톱 셸 권한 가드
 │   ├── generate-desktop-icons.mjs                 # ConsorsOffice 마스터 PNG 기반 데스크톱·문서 사이트·WebUI 아이콘(PNG/ICO/ICNS/SVG) 결정론적 생성기
@@ -94,7 +94,7 @@ ConsorsOffice/
   - 네트워크: `ureq` + OS TLS(`native-tls`). 번들 TLS 라이브러리는 없습니다(PD-103, PD-253).
   - OS별: macOS `objc2*`, Windows `windows-sys`, Unix `libc`.
 - 새 외부 의존은 전이 의존의 라이선스(MIT·Apache-2.0·BSD·Zlib 등)를 확인한 뒤 `THIRD_PARTY_NOTICES.md`에 올립니다(PD-101 3항).
-- 워크스페이스 `[patch.crates-io]`(루트 `Cargo.toml`)는 세 곳을 바꿉니다. SVG→PDF 변환기는 `vendor/svg2pdf`(PD-101), 글꼴 부분집합 크레이트는 `vendor/` 아래 패치 사본(PD-762, 바꾼 곳은 그 폴더의 `PATCHES.md`), rhwp는 `third_party/rhwp`(PD-142)입니다. 엔진 크레이트는 이 셋을 링크하지 않습니다.
+- 워크스페이스 `[patch.crates-io]`(루트 `Cargo.toml`)는 두 곳을 바꿉니다. SVG→PDF 변환기는 `vendor/svg2pdf`(PD-101), 글꼴 부분집합 크레이트는 `vendor/` 아래 패치 사본(PD-762, 바꾼 곳은 그 폴더의 `PATCHES.md`)입니다. 엔진 크레이트는 이 둘을 링크하지 않습니다.
 - `apps/quicklook/rust`는 별도 워크스페이스라 위 표에 들어가지 않습니다(`apps/quicklook/rust/Cargo.toml`의 `[workspace]`와 별도 `Cargo.lock`). 데스크톱과 공유하는 SVG·글꼴 가드 3파일(`raster_budget.rs`·`svg_budget.rs`·`pdf_font_fallbacks.rs`)만 `#[path]`로 포함하고, 그 밖의 크레이트 경계를 넘는 `#[path]`는 허용하지 않습니다(`scripts/test-quicklook-config.mjs`가 고정).
 
 ---
@@ -158,7 +158,7 @@ macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 
 ## 4. macOS·Windows·Linux 릴리스 패키징 파이프라인 (`.github/workflows/release.yml`, PD-094, PD-086)
 
 릴리스 발행 시 `prepare`(버전·태그·드래프트 결정, 태그와 워크스페이스 버전 검사)가 먼저 돌고, macOS(`release-macos`: arm64와 x64 매트릭스, PD-297)·Windows(`build-windows-release`: x64 전용, PD-707)·Linux(`build-linux-release`: x64와 arm64 매트릭스) 빌드가 병렬로 같은 Tauri 데스크톱 셸(`crates/consorsoffice-desktop`)을 각 OS에서 번들링합니다.
-1. 모든 빌드 잡은 공용 composite action `prepare-desktop-build`로 위생 가드, 번들 계약·WebUI 회귀 묶음, 편집기 번들(`checkout-rhwp.mjs`, `build-hwp-studio.mjs`) 빌드, Rust 테스트·자체 시험을 먼저 실행합니다(Intel macOS 잡만 Rust 테스트를 건너뜁니다, PD-301). Linux는 그 앞에 `install-linux-deps`(WebKitGTK 4.1, GTK 3, libxdo, 패키징 도구)를 실행합니다.
+1. 모든 빌드 잡은 공용 composite action `prepare-desktop-build`로 위생 가드, 번들 계약·WebUI 회귀 묶음, 편집기 번들(`build-hwp-studio.mjs`) 빌드, Rust 테스트·자체 시험을 먼저 실행합니다(Intel macOS 잡만 Rust 테스트를 건너뜁니다, PD-301). Linux는 그 앞에 `install-linux-deps`(WebKitGTK 4.1, GTK 3, libxdo, 패키징 도구)를 실행합니다.
 2. Windows는 `npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles nsis`로 NSIS 설치 프로그램을, macOS는 잡마다 자기 대상(`aarch64-apple-darwin`·`x86_64-apple-darwin` 둘 다 `macos-15` arm64 러너에서 크로스컴파일, PD-689) 하나를 `rustup target add`로 더하고 `build --target <대상> --bundles app,dmg`로 그 아키텍처의 `.app`과 `.dmg`를, Linux x64는 `--bundles appimage,deb,rpm`, arm64는 `--bundles deb`로 패키지를 만듭니다. `--bundles` 값은 `scripts/release-assets.mjs bundles <플랫폼>`이 알려 주며 릴리스 버전은 `--config`로 번들 버전을 덮어씁니다.
 3. macOS 번들은 자격증명이 없으면 ad-hoc 서명(`APPLE_SIGNING_IDENTITY` 시크릿이 없으면 `-`)만 하며 공증하지 않습니다(PD-094, PD-143, PD-658). Developer ID 시크릿이 모두 있으면 `scripts/macos-signing.mjs`가 인증서 주입과 preflight를 하고 API 키로 앱과 `.dmg` 자체를 공증·staple하며, 검증기는 `--require-developer-id`로 Developer ID authority·Team ID·hardened runtime·stapler·`spctl` 하드 게이트를 겁니다(PD-692). 실제 호스팅 러너 실행은 미확인입니다. 파일 연결(`CFBundleDocumentTypes`, Linux `.desktop`의 `MimeType=`)과 최소 시스템 버전, Linux 패키지 의존성, 고지 파일 리소스는 `tauri.conf.json`에서 오고, `scripts/desktop-file-associations.mjs`가 정적으로 검사합니다. 처음 실행 방법은 README에 있습니다.
 4. macOS·Windows 잡은 빌드한 실행 파일을 `--smoke`로 실행해 임베드된 WebUI·IPC·한글 편집기 왕복을 확인합니다(macOS는 저장소 변수 `MACOS_SMOKE=off`로 건너뛸 수 있음). macOS arm64는 빌드 잡에서 바로 실행하고, x64는 `smoke-macos-intel` 잡이 `macos-15-intel` 러너에서 `release-macos-x64` 아티팩트를 받아 실행합니다(PD-689). Linux 잡은 GUI를 실행하지 않고 `scripts/verify-linux-bundles.mjs`로 AppImage 추출, deb·rpm 메타데이터, `.desktop`, 고지 파일을 확인합니다. 세 OS 모두 산출물 안에 `THIRD_PARTY_NOTICES.md`가 있는지 확인합니다.
@@ -166,15 +166,15 @@ macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 
 
 ---
 
-## 5. 서드파티 upstream 경계 (`third_party/rhwp`, PD-076)
+## 5. HWP 편집기 WASM 및 UI 경계 (`vendor/hwp2x-core`, `apps/hwp-studio`, PD-958)
 
-HWP 엔진·편집기의 기반인 rhwp는 수정하지 않는 읽기 전용 서브모듈로만 가져옵니다. 고정 커밋·버전·sparse 목록은 `config/rhwp-upstream.json`이 기준이고, `scripts/verify-rhwp-upstream.mjs`가 `.gitmodules` URL, gitlink 커밋, 작업 트리 clean 상태, 버전 일치를 fail-closed로 검사합니다(체크아웃이 없는 CI 기본 상태에서도 통과). `scripts/checkout-rhwp.mjs`는 약 5.3 GB인 upstream을 얕은·부분 체크아웃으로만 받으며, 위생 가드(`scripts/check-repo-hygiene.mjs`)는 디스크 순회에서 `third_party/rhwp`(루트 기준) 하나만 제외합니다. 이 단계는 런타임 동작을 바꾸지 않으며, 고지는 `THIRD_PARTY_NOTICES.md`, 설계 전문은 `docs/rhwp-integration-design.md`에 있습니다.
+HWP 5.0·HWPX 편집기 코어는 서브모듈 없이 `vendor/hwp2x-core/`에 벤더링한 `hwp2x v0.5.3` WebAssembly 패키지(Apache-2.0)와 자립형 `apps/hwp-studio/` 소스로 구성합니다.
 
-### 5.1 HWP 편집기 자산: 벤더 WASM·오버레이 번들·글꼴 (PD-081)
+### 5.1 HWP 편집기 자산: 벤더 WASM·자립 번들·글꼴 (PD-081, PD-958)
 
-- `vendor/rhwp-core/`는 고정 커밋에서 미리 빌드한 WASM 패키지(Rust 1.93.1, wasm-pack 0.14.0)이며 `PROVENANCE.json`의 파일별 크기·SHA-256을 `scripts/verify-rhwp-core.mjs`가 검사합니다. CI는 WASM을 빌드하지 않습니다.
-- `apps/hwp-studio`는 `third_party/rhwp/rhwp-studio` 위의 임베드 전용 오버레이입니다(Vite 별칭 + `config/rhwp-studio-overrides.json`의 오버라이드 목록과 원본 해시). `scripts/build-hwp-studio.mjs`가 `npm ci --ignore-scripts`와 `vite build`로 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않는 생성물)를 만들고 `scripts/check-hwp-studio-bundle.mjs`가 외부 URL·`eval`·`__TAURI`·인라인 스타일/스크립트·벤더 WASM 불일치·크기 예산을 검사합니다. `scripts/hwp-studio-harness.mjs`가 번들 단독으로 임베드 프로토콜과 편집 왕복을 검증합니다.
-- `assets/fonts`는 SIL OFL 1.1 글꼴만 담고(`fonts.json`, `FONTS.md`, `licenses/`) `scripts/verify-fonts.mjs`가 라이선스·해시를 검사합니다. 위생 가드는 Git이 추적할 파일 기준으로 후보를 모으고 `vendor/rhwp-core`·`ui/hwp-studio`를 내용 검사에서 제외하는 대신 위 해시·정적 검사로 대체합니다.
+- `vendor/hwp2x-core/`는 `hwp2x v0.5.3` 사전 빌드 WASM 패키지(`hwp2x.js`, `hwp2x_bg.wasm`, `hwp2x.d.ts`, `LICENSE`, `THIRD_PARTY.md`, `PROVENANCE.json`)이며 파일별 크기·SHA-256과 WASM 헤더를 `scripts/verify-hwp2x-core.mjs`가 fail-closed로 검사합니다. CI는 WASM을 빌드하지 않습니다.
+- `apps/hwp-studio`는 자립형 편집기 프로젝트입니다(`apps/hwp-studio/src/upstream/`의 MIT UI 셸과 `apps/hwp-studio/src/core/wasm-bridge.ts`의 `hwp2x` 브리지). `scripts/build-hwp-studio.mjs`가 `npm ci --ignore-scripts`와 `vite build`로 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않는 생성물)를 만들고 `scripts/check-hwp-studio-bundle.mjs`가 외부 URL·`eval`·`__TAURI`·인라인 스타일/스크립트·벤더 WASM 불일치·크기 예산(20 MiB)을 검사합니다. `scripts/hwp-studio-harness.mjs`가 번들 단독으로 임베드 프로토콜과 편집 왕복을 검증합니다.
+- `assets/fonts`는 SIL OFL 1.1 글꼴만 담고(`fonts.json`, `FONTS.md`, `licenses/`) `scripts/verify-fonts.mjs`가 라이선스·해시를 검사합니다. 위생 가드는 Git이 추적할 파일 기준으로 후보를 모으고 `vendor/hwp2x-core`·`ui/hwp-studio`를 내용 검사에서 제외하는 대신 위 해시·정적 검사로 대체합니다. 고지는 `THIRD_PARTY_NOTICES.md`, 설계 문서는 `docs/rhwp-integration-design.md`에 있습니다.
 
 - **한글 패널 임베딩 (PD-083)**: `ui/hwp-host.js`가 한글 모듈 첫 활성화 때 `#pane-hwp`에 `ui/hwp-studio` 번들을 `sandbox="allow-scripts allow-modals"` iframe(`allow-same-origin` 없음, 불투명 출처)으로 지연 생성하고 MessagePort로 rhwp 임베드 프로토콜을 호출합니다(IPC 권한 없음). 데스크톱 셸은 번들을 `frontendDist`로 내장하고(번들이 없으면 `build.rs`가 빌드 실패, CI·릴리스는 `scripts/build-hwp-studio.mjs`를 Tauri 빌드 전에 실행) CSP에는 `script-src 'self' 'wasm-unsafe-eval'`·`img-src 'self' data: blob:`·`media-src 'self' blob:`·`frame-src 'self'`·`connect-src 'self' ipc: http://ipc.localhost`를 두고 `base-uri`·`object-src`·`form-action`을 `'none'`, `frame-ancestors`를 `'self'`로 고정합니다(전체 값은 `tauri.conf.json`). `--serve`는 `/hwp-studio/*`를 바이너리·정확한 MIME·전용 CSP로 제공하며(`src/hwp_bundle.rs`, 경로 순회 차단) 번들은 cargo 기능 `embed-hwp-studio`로 실행 파일에 내장하거나 디스크에서 읽습니다. 번들이 없으면 기존 텍스트 전용 편집기로 폴백합니다.
 - **한글 인쇄 (PD-104)**: 편집기 iframe은 팝업이 막혀 있어 자체 인쇄 창을 열 수 없으므로, 파일 메뉴의 `인쇄…`(페이지 동작 `print`, 데스크톱 인쇄는 `print_webview` 셸 명령)와 `Ctrl+P`(한글 모듈 한정)가 `ui/hwp-print.js`를 부릅니다. 이 모듈이 임베드 RPC `getPrintPages`(capability `print-pages-v1`)로 쪽을 10쪽씩 받아 정리한 SVG를 창의 숨은 루트 `#eo-print-root`에 쌓고, 용지 크기별 `@page`는 생성형 스타일시트로 더한 뒤 데스크톱 셸에서는 `print_webview` 명령(`print_webview.rs`, 인수 없음, PD-139)으로 웹뷰를 네이티브 인쇄하고, `--serve`에서는 웹 `window.print()`를 부릅니다(macOS 웹뷰에서는 `window.print()`가 동작하지 않음). 진행 문구와 취소 단추가 있습니다.

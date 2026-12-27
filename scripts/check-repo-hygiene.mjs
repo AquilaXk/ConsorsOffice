@@ -14,10 +14,9 @@ import path from "node:path";
 import { prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { ossNameHits } from "./oss-names.mjs";
 import { execFileSync, spawn } from "node:child_process";
-import { readConfig, resolveGitExecutable, verifyUpstream } from "./verify-rhwp-upstream.mjs";
-import { checkRhwpPatchDirCoverage, checkRhwpPatchRecord, loadRhwpPatches } from "./rhwp-local-patches.mjs";
+import { resolveGitExecutable } from "./git-utils.mjs";
+import { checkVendorHwp2xCore } from "./verify-hwp2x-core.mjs";
 import { checkSvg2pdfPatchRecord, loadLocalPatches } from "./rhwp-svg2pdf.mjs";
-import { verifyOverrides } from "./hwp-studio-overrides.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
 import { checkUiVendor, VENDOR_DIR_REL } from "./verify-ui-vendor.mjs";
 import { findBareSorts, isSortRuleScoped } from "./sort-comparator-rule.mjs";
@@ -284,7 +283,6 @@ const REQUIRED_TRACKED_CONTRACTS = [
   ".github/workflows/release.yml",
   ".github/workflows/dependency-audit.yml",
   ".github/workflows/latest-guard.yml",
-  ".github/workflows/rhwp-upstream-check.yml",
   ".github/actions/assert-sha/action.yml",
   ".github/actions/setup-node-ci/action.yml",
   ".github/actions/install-linux-deps/action.yml",
@@ -357,7 +355,6 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-webui-hwp-shortcuts.mjs",
   "scripts/test-support/modules.mjs",
   "apps/hwp-studio/src/embed/shell-shortcuts.ts",
-  ".gitmodules",
   ".gitattributes",
   ".gitignore",
   ".editorconfig",
@@ -368,22 +365,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   ".cargo/config.toml",
   "clippy.toml",
   "sonar-project.properties",
-  "config/rhwp-upstream.json",
-  "config/rhwp-local-patches.json",
   "config/svg2pdf-local-patches.json",
-  "config/rhwp-studio-ko-overrides.json",
-  "scripts/verify-rhwp-upstream.mjs",
-  "scripts/rhwp-local-patches.mjs",
-  "scripts/checkout-rhwp.mjs",
-  "scripts/test-gitmodules-contract.mjs",
-  "scripts/test-rhwp-upstream.mjs",
-  "scripts/test-rhwp-local-patches.mjs",
-  "scripts/test-rhwp-checkout.mjs",
-  "scripts/update-rhwp.mjs",
-  "scripts/test-update-rhwp.mjs",
-  "scripts/rhwp-bump-check.mjs",
-  "scripts/rhwp-bump-report.mjs",
-  "scripts/test-rhwp-bump-check.mjs",
+  "scripts/git-utils.mjs",
   "THIRD_PARTY_NOTICES.md",
   "docs/rhwp-integration-design.md",
   "scripts/docs-dir-contract.mjs",
@@ -393,11 +376,9 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-webui-doc-toc.mjs",
   "scripts/test-webui-doc-pages.mjs",
   "scripts/test-webui-sheet-editing.mjs",
-  "vendor/rhwp-core/PROVENANCE.json",
-  "vendor/rhwp-core/rhwp_bg.wasm",
-  "scripts/verify-rhwp-core.mjs",
-  "scripts/vendor-rhwp-core.mjs",
-  "config/rhwp-studio-overrides.json",
+  "vendor/hwp2x-core/PROVENANCE.json",
+  "vendor/hwp2x-core/hwp2x_bg.wasm",
+  "scripts/verify-hwp2x-core.mjs",
   "apps/hwp-studio/package.json",
   "apps/hwp-studio/package-lock.json",
   "docs-site/package.json",
@@ -406,11 +387,9 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/tauri-cli/package-lock.json",
   "scripts/test-package-manifest-contract.mjs",
   "apps/hwp-studio/vite.config.ts",
-  "apps/hwp-studio/vite.candidate.config.ts",
   "apps/hwp-studio/src/main.ts",
   "assets/fonts/fonts.json",
   "assets/fonts/FONTS.md",
-  "scripts/hwp-studio-overrides.mjs",
   "scripts/verify-fonts.mjs",
   "scripts/build-hwp-studio.mjs",
   "scripts/check-hwp-studio-bundle.mjs",
@@ -454,14 +433,13 @@ const IGNORED_ROOT_FILES = new Set(FORBIDDEN_GIT_PATHS);
 
 // Root-relative paths excluded from the content and JS syntax scans (PD-076, PD-081). None of them is
 // hand-written ConsorsOffice source, and each is pinned another way instead:
-//  - third_party/rhwp: read-only upstream submodule (scripts/verify-rhwp-upstream.mjs),
-//  - vendor/rhwp-core: prebuilt WASM package, size and SHA-256 per file (scripts/verify-rhwp-core.mjs),
+//  - vendor/hwp2x-core: prebuilt WASM package, size and SHA-256 per file (scripts/verify-hwp2x-core.mjs),
 //  - crates/consorsoffice-app/ui/hwp-studio: generated editor bundle, never tracked (checked below) and
 //    statically checked after every build (scripts/check-hwp-studio-bundle.mjs),
 //  - crates/consorsoffice-app/ui/vendor: third-party browser builds as published, size and SHA-256 per file and an allowed
 //    license (scripts/verify-ui-vendor.mjs, PD-405).
 // Forbidden local-only files are still rejected anywhere by the tracked-file check.
-const IGNORED_ROOT_PATHS = new Set(["third_party/rhwp", "vendor/rhwp-core", "crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL]);
+const IGNORED_ROOT_PATHS = new Set(["vendor/hwp2x-core", "crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL]);
 
 const TEXT_EXTENSIONS = new Set([
   ".md",
@@ -656,16 +634,8 @@ try {
   // Ignore if git is not initialized
 }
 
-for (const upstreamError of verifyUpstream(ROOT)) {
-  errors.push(`rhwp upstream: ${upstreamError}`);
-}
-try {
-  const rhwpPatches = loadRhwpPatches(ROOT);
-  for (const patchError of [...checkRhwpPatchRecord(ROOT, rhwpPatches), ...checkRhwpPatchDirCoverage(ROOT, rhwpPatches)]) {
-    errors.push(`rhwp local patches: ${patchError}`);
-  }
-} catch (err) {
-  errors.push(`rhwp local patches: ${err.message}`);
+for (const hwp2xError of checkVendorHwp2xCore(ROOT)) {
+  errors.push(`hwp2x core: ${hwp2xError}`);
 }
 try {
   const svg2pdfPatches = loadLocalPatches(ROOT);
@@ -676,14 +646,6 @@ try {
   errors.push(`svg2pdf local patches: ${err.message}`);
 }
 
-// PD-081: hwp-studio overlay inputs. The override manifest and the bundled fonts are checked here
-// (structure and hashes; upstream baselines only when the sparse checkout exists); the generated
-// editor bundle must never be committed.
-try {
-  for (const overlayError of verifyOverrides(ROOT, readConfig(ROOT))) errors.push(`hwp-studio overrides: ${overlayError}`);
-} catch (err) {
-  errors.push(`hwp-studio overrides: ${err.message}`);
-}
 for (const fontError of checkFonts(ROOT)) errors.push(`bundled fonts: ${fontError}`);
 for (const vendorError of checkUiVendor(ROOT)) errors.push(`vendored page scripts: ${vendorError}`);
 for (const chunkError of checkAllChunks(path.join(ROOT, "crates/consorsoffice-app/ui"))) {

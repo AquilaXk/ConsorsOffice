@@ -1,6 +1,5 @@
-// Contract tests for the hwp-studio WASM bundle: vendored artifact paths, loader wiring, budget,
-// CI build order, and documentation cross-references. File contents and hashes remain owned by
-// verify-rhwp-core.mjs, check-repo-hygiene.mjs and the existing bundle/schema suites.
+// Contract tests for the hwp-studio WASM bundle: vendored hwp2x artifact paths, loader wiring,
+// budget, CI build order, and documentation cross-references.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,9 +10,9 @@ import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLE_DIR_REL = "crates/consorsoffice-app/ui/hwp-studio";
-const VENDOR_DIR_REL = "vendor/rhwp-core";
-const WASM_REL = `${VENDOR_DIR_REL}/rhwp_bg.wasm`;
-const LOADER_REL = `${VENDOR_DIR_REL}/rhwp.js`;
+const VENDOR_DIR_REL = "vendor/hwp2x-core";
+const WASM_REL = `${VENDOR_DIR_REL}/hwp2x_bg.wasm`;
+const LOADER_REL = `${VENDOR_DIR_REL}/hwp2x.js`;
 const PROVENANCE_REL = `${VENDOR_DIR_REL}/PROVENANCE.json`;
 const BUDGET_BYTES_EXPECTED = 20 * 1024 * 1024;
 const CONTRACT_FILES = [
@@ -21,15 +20,12 @@ const CONTRACT_FILES = [
   ".github/workflows/ci.yml",
   ".github/workflows/ci-full.yml",
   ".github/workflows/release.yml",
-  ".github/workflows/rhwp-upstream-check.yml",
   "README.md",
   "apps/hwp-studio/index.html",
   "apps/hwp-studio/package-lock.json",
   "apps/hwp-studio/package.json",
   "apps/hwp-studio/src/main.ts",
-  "apps/hwp-studio/vite.candidate.config.ts",
   "apps/hwp-studio/vite.config.ts",
-  "config/rhwp-upstream.json",
   "crates/consorsoffice-app/Cargo.toml",
   "crates/consorsoffice-app/build.rs",
   "crates/consorsoffice-app/src/hwp_bundle.rs",
@@ -42,12 +38,8 @@ const CONTRACT_FILES = [
   "docs/rhwp-integration-design.md",
   "scripts/build-hwp-studio.mjs",
   "scripts/check-hwp-studio-bundle.mjs",
-  "scripts/checkout-rhwp.mjs",
   "scripts/hwp-studio-harness.mjs",
-  "scripts/rhwp-bump-check.mjs",
-  "scripts/vendor-rhwp-core.mjs",
-  "scripts/verify-rhwp-core.mjs",
-  "scripts/verify-rhwp-upstream.mjs",
+  "scripts/verify-hwp2x-core.mjs",
   LOADER_REL,
   PROVENANCE_REL,
   WASM_REL,
@@ -98,20 +90,20 @@ test("every WASM bundle contract file exists, is readable, and is not empty", ()
   }
 });
 
-test("the vendored WASM loader, Vite alias, build output, harness, and Rust serving paths agree", () => {
+test("the vendored hwp2x WASM loader, Vite alias, build output, harness, and Rust serving paths agree", () => {
   assert.equal(DEFAULT_BUNDLE_DIR, path.join(REPO, BUNDLE_DIR_REL));
   assert.equal(ASSET_MANIFEST, "asset-manifest.json");
   assert.equal(BUDGET_BYTES, BUDGET_BYTES_EXPECTED);
 
   const loader = read(LOADER_REL);
   const loaderWasm = /module_or_path = new URL\('([^']+\.wasm)', import\.meta\.url\);/.exec(loader)?.[1];
-  assert.equal(loaderWasm, "rhwp_bg.wasm", "the vendored loader must resolve the vendored WASM by relative URL");
+  assert.equal(loaderWasm, "hwp2x_bg.wasm", "the vendored loader must resolve the vendored WASM by relative URL");
   assert.ok(fs.existsSync(path.join(REPO, VENDOR_DIR_REL, loaderWasm)));
 
   const vite = read("apps/hwp-studio/vite.config.ts");
-  assert.match(vite, /vendorWasm: resolve\(repoRoot, 'vendor\/rhwp-core\/rhwp\.js'\)/);
+  assert.match(vite, /vendorWasm: resolve\(repoRoot, 'vendor\/hwp2x-core\/hwp2x\.js'\)/);
   assert.match(vite, /outDir: resolve\(repoRoot, 'crates\/consorsoffice-app\/ui\/hwp-studio'\)/);
-  assert.match(vite, /\{\s*find:\s*'@wasm\/rhwp\.js',\s*replacement:\s*vendorWasm\s*\}/);
+  assert.match(vite, /\{\s*find:\s*'@wasm\/hwp2x\.js',\s*replacement:\s*vendorWasm\s*\}/);
   assert.match(vite, /fs:\s*\{\s*allow:\s*\[[^\]]*resolve\(vendorWasm, '\.\.'\)/);
 
   const wasmImports = new Set();
@@ -120,20 +112,10 @@ test("the vendored WASM loader, Vite alias, build output, harness, and Rust serv
     const source = read(path.join("apps/hwp-studio/src", entry));
     for (const match of source.matchAll(/from\s+['"](@wasm\/[^'"]+)['"]/g)) wasmImports.add(match[1]);
   }
-  assert.deepEqual([...wasmImports].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), ["@wasm/rhwp.js"], "every @wasm import must use the aliased entry");
-
-  const candidate = read("apps/hwp-studio/vite.candidate.config.ts");
-  assert.match(candidate, /buildStudioViteConfig/);
-  assert.match(candidate, /const vendorWasm = resolve\(candidateWasmDir, 'rhwp\.js'\);/);
-  assert.match(candidate, /EO_RHWP_CANDIDATE_WASM_DIR/);
-  assert.match(candidate, /verifyBaseline: false/);
-  const bumpCheck = read("scripts/rhwp-bump-check.mjs");
-  for (const key of ["EO_RHWP_CANDIDATE_UPSTREAM_DIR", "EO_RHWP_CANDIDATE_WASM_DIR", "EO_RHWP_CANDIDATE_OUT_DIR", "EO_RHWP_CANDIDATE_VERSION"]) {
-    assert.ok(bumpCheck.includes(`${key}:`), `candidate staging must pass ${key}`);
-  }
+  assert.deepEqual([...wasmImports].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), ["@wasm/hwp2x.js"], "every @wasm import must use the aliased entry");
 
   const checker = read("scripts/check-hwp-studio-bundle.mjs");
-  assert.ok(checker.includes('path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")'));
+  assert.ok(checker.includes('path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")'));
   assert.match(checker, /checkWasm\(dir, files, vendorWasm, errors\)/);
   assert.match(checker, /rel\.startsWith\("fonts\/"\)/);
 
@@ -143,7 +125,7 @@ test("the vendored WASM loader, Vite alias, build output, harness, and Rust serv
 
   const harness = read("scripts/hwp-studio-harness.mjs");
   assert.ok(harness.includes('path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio")'));
-  assert.ok(harness.includes('path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")'));
+  assert.ok(harness.includes('path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")'));
   assert.match(harness, /\.wasm": "application\/wasm"/);
   assert.match(harness, /url\.pathname\.startsWith\("\/hwp-studio\/"\)/);
 
@@ -185,7 +167,7 @@ test("the vendored WASM loader, Vite alias, build output, harness, and Rust serv
 test("the bundle budget is exactly 20 MiB excluding fonts and bounds the vendored WASM", () => {
   assert.equal(BUDGET_BYTES, BUDGET_BYTES_EXPECTED);
   const provenance = JSON.parse(read(PROVENANCE_REL));
-  const wasmEntry = provenance.artifacts?.["rhwp_bg.wasm"];
+  const wasmEntry = provenance.artifacts?.["hwp2x_bg.wasm"];
   assert.ok(wasmEntry, "PROVENANCE.json must list the WASM artifact");
   assert.equal(wasmEntry.bytes, fs.statSync(path.join(REPO, WASM_REL)).size);
   assert.ok(wasmEntry.bytes < BUDGET_BYTES, `vendored WASM ${wasmEntry.bytes} must stay under the ${BUDGET_BYTES} budget`);
@@ -197,7 +179,7 @@ test("the bundle budget is exactly 20 MiB excluding fonts and bounds the vendore
   assert.ok(design.includes(groupDigits(wasmEntry.bytes)), "the design document must record the current vendored WASM byte count");
 });
 
-test("every CI bundle build follows checkout, fails closed, and runs the static bundle check", () => {
+test("every CI bundle build fails closed and runs the static bundle check", () => {
   const files = [
     ".github/actions/prepare-desktop-build/action.yml",
     ".github/workflows/ci.yml",
@@ -212,8 +194,6 @@ test("every CI bundle build follows checkout, fails closed, and runs the static 
         const buildIndex = block.indexOf("node scripts/build-hwp-studio.mjs", cursor);
         if (buildIndex < 0) break;
         buildSteps += 1;
-        const checkoutIndex = block.lastIndexOf("node scripts/checkout-rhwp.mjs", buildIndex);
-        assert.ok(checkoutIndex >= 0, `${rel} ${name}: build-hwp-studio must be preceded by checkout-rhwp`);
         const buildLine = block.slice(block.lastIndexOf("\n", buildIndex) + 1, block.indexOf("\n", buildIndex));
         assert.doesNotMatch(buildLine, /--no-check\b/, `${rel} ${name}: CI must not skip the static bundle check`);
         cursor = buildIndex + 1;
@@ -226,7 +206,7 @@ test("every CI bundle build follows checkout, fails closed, and runs the static 
     const jobs = new Map(jobBlocksOf(rel));
     const checks = jobs.get("checks");
     assert.ok(checks, `${rel} defines checks`);
-    assert.match(checks, /node scripts\/verify-rhwp-core\.mjs/, `${rel} checks must verify the vendored WASM`);
+    assert.match(checks, /node scripts\/verify-hwp2x-core\.mjs/, `${rel} checks must verify the vendored hwp2x WASM`);
     assert.match(checks, /node scripts\/verify-fonts\.mjs/, `${rel} checks must verify the bundled fonts`);
 
     const hwpBundle = jobs.get("hwp-bundle");
@@ -258,11 +238,6 @@ test("every CI bundle build follows checkout, fails closed, and runs the static 
     assert.ok(actionIndex >= 0, `${jobName} runs prepare-desktop-build`);
     assert.ok(tauriIndex > actionIndex, `${jobName} prepares the editor bundle before the Tauri build`);
   }
-
-  const upstreamCheck = read(".github/workflows/rhwp-upstream-check.yml");
-  assert.match(upstreamCheck, /--stage-bundle/, "the upstream bump check stages a candidate bundle");
-  assert.match(upstreamCheck, /--candidate-wasm/, "the upstream bump check uses the candidate WASM");
-  assert.doesNotMatch(upstreamCheck, /node scripts\/build-hwp-studio\.mjs/, "the upstream bump check must not build into the pinned bundle");
 });
 
 test("bundle paths referenced in active documentation exist and stale bundle references stay removed", () => {
@@ -281,7 +256,6 @@ test("bundle paths referenced in active documentation exist and stale bundle ref
   ]) {
     assert.equal(design.includes(stale), false, `stale bundle reference remains in docs/rhwp-integration-design.md: ${stale}`);
   }
-  assert.ok(design.includes(".github/workflows/rhwp-upstream-check.yml"), "the design document names the actual candidate check workflow");
   assert.ok(design.includes("embed-hwp-studio"), "the design document names the actual embedding feature");
 
   const problems = docPathProblems(

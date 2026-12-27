@@ -23,8 +23,8 @@ async function loadModel() {
 
 async function loadEngine() {
   globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
   return mod;
 }
 
@@ -81,11 +81,10 @@ test("malformed or missing engine data fails closed and the file name is a base 
   assert.deepEqual(readDocumentInfo({ fileName: "/tmp/a.hwp", doc: { getDocumentInfo: () => "{\"version\":\"5.1.0.1\"}" } }).fileName, "a.hwp");
 });
 
-test("a real blank document's getDocumentInfo() feeds the dialog summary", async () => {
+test("a real blank document's infoJson() feeds the dialog summary", async () => {
   const { readDocumentInfo, documentInfoRows } = await loadModel();
   const engine = await loadEngine();
-  const doc = engine.HwpDocument.createEmpty();
-  doc.createBlankDocument();
+  const doc = engine.HwpDocument.createBlank();
   try {
     const summary = readDocumentInfo({ doc, fileName: "빈 문서.hwp" });
     assert.equal(summary.fileName, "빈 문서.hwp");

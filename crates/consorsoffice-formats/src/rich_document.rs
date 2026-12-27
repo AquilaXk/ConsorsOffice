@@ -598,7 +598,7 @@ pub enum RichBlock {
 }
 
 /// Ordered, formatted document.
-#[derive(Debug, Clone, Eq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct RichDocument {
     pub title: String,
     pub blocks: Vec<RichBlock>,
@@ -648,6 +648,8 @@ impl PartialEq for RichDocument {
             && self.protection == other.protection
     }
 }
+
+impl Eq for RichDocument {}
 
 /// The headings of the header and footer appendix, and the prefixes it puts before first-page and even-page text.
 const COPY_HEADINGS: [&str; 4] = ["머리글", "바닥글", "머리말", "꼬리말"];

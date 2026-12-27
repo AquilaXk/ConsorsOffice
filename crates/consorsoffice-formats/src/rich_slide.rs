@@ -568,6 +568,35 @@ impl Default for RichSlide {
     }
 }
 
+impl RichSlide {
+    /// Returns the optional master layout identifier bound to this slide.
+    pub fn master_layout_id(&self) -> Option<&str> {
+        self.ext.master_layout_id.as_deref()
+    }
+
+    /// Sets or clears the master layout identifier bound to this slide.
+    pub fn set_master_layout_id(&mut self, id: Option<String>) {
+        self.ext.master_layout_id = id;
+    }
+
+    /// Returns the PresentationML placeholder index (`<p:ph idx="..."/>`) bound to `element_id`, if any.
+    pub fn element_placeholder_idx(&self, element_id: &str) -> Option<u32> {
+        self.ext.fx_of(element_id).and_then(|f| f.placeholder_idx)
+    }
+
+    /// Sets or clears the PresentationML placeholder index (`<p:ph idx="..."/>`) for `element_id`.
+    pub fn set_element_placeholder_idx(&mut self, element_id: &str, idx: Option<u32>) {
+        if let Some(i) = idx {
+            self.ext.fx_mut(element_id).placeholder_idx = Some(i);
+        } else if let Some(fx) = self.ext.fx.iter_mut().find(|f| f.id == element_id) {
+            fx.placeholder_idx = None;
+            if fx.is_default() {
+                self.ext.fx.retain(|f| f.id != element_id);
+            }
+        }
+    }
+}
+
 /// Presentation deck carrying aspect ratio, slideshow mode, and rich slides.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RichSlideDeck {

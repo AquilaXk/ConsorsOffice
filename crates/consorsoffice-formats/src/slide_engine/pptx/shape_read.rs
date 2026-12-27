@@ -362,7 +362,10 @@ pub(crate) fn parse_sp(
         }
     }
 
-    if has_ph && !tx_box {
+    let is_eo_ph_shape = descr
+        .as_deref()
+        .is_some_and(|d| d == "eo-ph-shape" || d.starts_with("eo-ph-shape:"));
+    if has_ph && !tx_box && !is_eo_ph_shape {
         let _ = &ph_idx;
         if let Some(t @ ("dt" | "ftr" | "sldNum")) = ph_type.as_deref() {
             return Ok(ParsedSp::Footer {

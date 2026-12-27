@@ -30,7 +30,11 @@ pub use pdf::{
     export_pptx_to_pdf_with_layout, render_slide_first_png, SlideColorMode, SlidePdfLayout,
     SlidePdfOptions,
 };
-pub use pptx::{pack_pptx, pack_pptx_rich, unpack_pptx, unpack_pptx_rich};
+pub use pptx::{
+    pack_pptx, pack_pptx_rich, unpack_pptx, unpack_pptx_rich, validate_ooxml_package,
+    OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport, OoxmlPackageKind,
+    MAX_INTEGRITY_ISSUES,
+};
 pub use thmx::{
     apply_thmx_to_pptx, read_thmx_theme, write_thmx_theme, ParsedTheme, MAX_THMX_BYTES,
     MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,

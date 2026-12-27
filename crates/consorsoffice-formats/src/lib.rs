@@ -142,8 +142,10 @@ pub use hwp_engine::{
     HWP5_PUA_BMP_SYMBOLS, HWPTAG_EQEDIT, HWPX_TEMPLATE_META_MARKER, MAX_EQEDIT_DEPTH,
 };
 pub use layout_lint::{
-    lint_document, lint_legacy_slides, lint_slide_deck, LayoutIssue, LayoutIssueKind,
-    LayoutLintReport, MAX_LINT_ISSUES,
+    lint_document, lint_legacy_slides, lint_slide_deck, lint_slide_deck_with_config, LayoutIssue,
+    LayoutIssueKind, LayoutLintReport, SlideLintConfig, DEFAULT_SLIDE_MAX_BULLETS,
+    DEFAULT_SLIDE_MAX_FONT_FAMILIES, DEFAULT_SLIDE_MAX_OCCUPANCY_PCT, DEFAULT_SLIDE_MAX_WORDS,
+    DEFAULT_SLIDE_MIN_FONT_PT, MAX_LINT_ISSUES,
 };
 pub use legacy_ole2_codec::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
 pub use office_codecs::*;
@@ -230,9 +232,10 @@ pub use rtf_xml_helpers::unescape_xml_five_pass_baseline;
 pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};
 pub use sheet_styling::*;
 pub use slide_engine::{
-    encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_view_props,
-    ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions, MAX_THMX_BYTES, MAX_THMX_ENTRIES,
-    MAX_THMX_XML_BYTES,
+    encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_ooxml_package,
+    validate_view_props, OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport,
+    OoxmlPackageKind, ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions,
+    MAX_INTEGRITY_ISSUES, MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
 };
 pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;

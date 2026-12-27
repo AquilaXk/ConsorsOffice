@@ -7,6 +7,7 @@ pub(crate) mod comments;
 pub(crate) mod deck_settings;
 pub(crate) mod ext_read;
 pub(crate) mod ext_write;
+pub mod integrity;
 pub(crate) mod master;
 pub(crate) mod master_ext;
 pub(crate) mod media;
@@ -26,6 +27,11 @@ use pptx5::opc::OpcPackage;
 
 use super::{consorsoffice_pptx5_zip_policy, map_opc_error, should_store_with_ratio_guard};
 use crate::{ConsorsOfficeError, OoxmlPptxPayload, RichSlideDeck, ZipArchiveEntry};
+
+pub use integrity::{
+    validate_ooxml_package, OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport,
+    OoxmlPackageKind, MAX_INTEGRITY_ISSUES,
+};
 
 /// Unpacks a ZIP container through `pptx5::opc::OpcPackage::from_bytes_with_policy` enforcing
 /// ConsorsOffice PD-262 limits (`max_entries <= 4096`, `max_single_entry_bytes <= 64 MiB`,

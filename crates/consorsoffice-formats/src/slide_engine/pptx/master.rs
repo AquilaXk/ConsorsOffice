@@ -6,8 +6,110 @@ use std::fmt::Write;
 use super::presentation::PML_NS;
 use crate::ooxml_shared_parts::{PML_CLR_MAP, PML_SP_TREE_HEADER};
 use crate::rich_slide::{
-    RichSlide, SlideAspect, SlideBox, SlideMasterLayout, SlideOrientation, EMU_PER_PT,
+    RichSlide, SlideAspect, SlideBox, SlideMasterLayout, SlideOrientation, SlidePlaceholderRole,
+    EMU_PER_PT,
 };
+
+/// ECMA-376 standard chrome placeholder indices: date (`dt=10`), footer (`ftr=11`), slide number (`sldNum=12`).
+pub(crate) const FOOTER_PLACEHOLDER_INDICES: [u32; 3] = [10, 11, 12];
+
+/// Parses an explicit master layout identifier (`"slideLayout4"`, `"slideLayout4.xml"`, `"twoColumn"`, `"twoObj"`).
+pub(crate) fn parse_master_layout_id(raw: &str) -> Option<SlideMasterLayout> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(parsed) = SlideMasterLayout::parse(trimmed) {
+        return Some(parsed);
+    }
+    let stem = trimmed
+        .strip_suffix(".xml")
+        .or_else(|| trimmed.strip_suffix(".XML"))
+        .unwrap_or(trimmed);
+    let lower = stem.to_ascii_lowercase();
+    if let Some(num_str) = lower.strip_prefix("slidelayout") {
+        if let Ok(idx) = num_str.parse::<usize>() {
+            return SlideMasterLayout::ALL
+                .into_iter()
+                .find(|l| l.layout_index() == idx);
+        }
+    }
+    None
+}
+
+/// Resolves the effective [`SlideMasterLayout`] for a slide, honoring `master_layout_id` when recognized.
+pub(crate) fn resolve_master_layout(
+    layout: SlideMasterLayout,
+    master_layout_id: Option<&str>,
+) -> SlideMasterLayout {
+    master_layout_id
+        .and_then(parse_master_layout_id)
+        .unwrap_or(layout)
+}
+
+/// Extracts the layout part stem (e.g. `"slideLayout4"`) from an OPC path like `"ppt/slideLayouts/slideLayout4.xml"`.
+pub(crate) fn layout_id_from_path(layout_path: &str) -> Option<String> {
+    let file = layout_path.rsplit('/').next().unwrap_or(layout_path).trim();
+    let stem = file
+        .strip_suffix(".xml")
+        .or_else(|| file.strip_suffix(".XML"))
+        .unwrap_or(file);
+    if stem.is_empty()
+        || stem.chars().count() > crate::rich_slide_ext::MAX_MASTER_LAYOUT_ID_CHARS
+        || stem
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+        || stem.contains("..")
+    {
+        return None;
+    }
+    Some(stem.to_string())
+}
+
+/// Returns the valid content placeholder indices declared by [`build_slide_layout_xml`] for `layout`.
+pub(crate) const fn valid_placeholder_indices(layout: SlideMasterLayout) -> &'static [u32] {
+    match layout {
+        SlideMasterLayout::Blank => &[],
+        SlideMasterLayout::TitleOnly => &[0],
+        SlideMasterLayout::TitleSlide
+        | SlideMasterLayout::TitleAndContent
+        | SlideMasterLayout::SectionHeader => &[0, 1],
+        SlideMasterLayout::TwoColumn
+        | SlideMasterLayout::ContentWithCaption
+        | SlideMasterLayout::PictureWithCaption => &[0, 1, 2],
+        SlideMasterLayout::Comparison => &[0, 1, 2, 3, 4],
+    }
+}
+
+/// Formats `<p:ph type="..." idx="..."/>` for a positioned slide element bound to `idx`.
+pub(crate) fn placeholder_tag_xml(
+    role: Option<SlidePlaceholderRole>,
+    layout: SlideMasterLayout,
+    idx: u32,
+) -> String {
+    let ph_type = match role {
+        Some(SlidePlaceholderRole::Title) => {
+            if layout == SlideMasterLayout::TitleSlide {
+                "ctrTitle"
+            } else {
+                "title"
+            }
+        }
+        Some(SlidePlaceholderRole::Subtitle) => "subTitle",
+        Some(SlidePlaceholderRole::Body) => "body",
+        None => match idx {
+            0 if layout == SlideMasterLayout::TitleSlide => "ctrTitle",
+            0 => "title",
+            1 if layout == SlideMasterLayout::TitleSlide => "subTitle",
+            1 if layout == SlideMasterLayout::PictureWithCaption => "pic",
+            10 => "dt",
+            11 => "ftr",
+            12 => "sldNum",
+            _ => "body",
+        },
+    };
+    format!("<p:ph type=\"{ph_type}\" idx=\"{idx}\"/>")
+}
 
 const REF_16_9_W: f64 = 12_192_000.0;
 const REF_16_9_H: f64 = 6_858_000.0;

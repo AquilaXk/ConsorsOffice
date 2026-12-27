@@ -7,6 +7,7 @@ export const COPILOT_MAX_READ_PARAGRAPHS = 200;
 export const COPILOT_MAX_READ_BYTES = 64 * 1024;
 export const COPILOT_MAX_OUTLINE_ITEMS = 512;
 export const COPILOT_MAX_OUTLINE_BYTES = 32 * 1024;
+export const COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS = 5_000;
 export const COPILOT_OUTLINE_TITLE_MAX_CHARS = 120;
 export const COPILOT_MAX_SELECTION_BYTES = 16 * 1024;
 export const COPILOT_MAX_PARAGRAPH_CHARS = 8_000;
@@ -970,12 +971,8 @@ function asOkResult(value: unknown, label: string): void {
     throw new Error(`${label} failed`);
   }
   if (typeof value === 'string' && value.trimStart().startsWith('{')) {
-    try {
-      const parsed = parseWasmJson(value, isRecord, label);
-      if (parsed.ok === false) throw new Error(`${label} failed`);
-    } catch (err) {
-      if (err instanceof Error && err.message === `${label} failed`) throw err;
-    }
+    const parsed = parseWasmJson(value, isRecord, label);
+    if (parsed.ok === false) throw new Error(`${label} failed`);
   }
 }
 
@@ -1424,6 +1421,7 @@ export function readDocumentOutline(wasm: CopilotWasmSource): DocumentOutlineRes
   const outlineNav = parseOutlineNavigationIndex(wasm);
   const styleLevels = parseStyleHeadingLevels(wasm);
   let totalParagraphs = 0;
+  let scannedParagraphs = 0;
   let usedBytes = 0;
   let truncated = false;
 
@@ -1450,6 +1448,11 @@ export function readDocumentOutline(wasm: CopilotWasmSource): DocumentOutlineRes
     if (truncated) continue;
 
     for (let para = 0; para < paraCount; para += 1) {
+      if (scannedParagraphs >= COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS) {
+        truncated = true;
+        break;
+      }
+      scannedParagraphs += 1;
       const flatIndex = startParagraphIndex + para;
       const level = headingLevelAt(wasm, sec, para, outlineNav, styleLevels);
       if (level > 0) {

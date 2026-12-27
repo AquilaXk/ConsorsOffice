@@ -121,8 +121,8 @@ function buildSyntheticZip(entries) {
   return new Uint8Array(Buffer.concat([...localParts, cdBuf, eocd]));
 }
 
-/** Build a minimal valid OLE2 CFB (HWP 5.0) container with FileHeader + Section0 streams. */
-function buildSyntheticHwp5(section0Payload, { compressed = true } = {}) {
+/** Build a minimal valid OLE2 CFB (HWP 5.0) container with one or more Section streams. */
+function buildSyntheticHwp5Multi(streams, { compressed = true, corruptFatCycle = false, corruptDifatCycle = false, corruptMiniFatCycle = false, inflatedEntrySize = null } = {}) {
   const SECTOR = 512;
   const ENDOFCHAIN = 0xfffffffe;
   const FREESECT = 0xffffffff;
@@ -134,38 +134,41 @@ function buildSyntheticHwp5(section0Payload, { compressed = true } = {}) {
   fileHeader.writeUInt32LE(0x05010000, 32); // version 5.1.0.0
   fileHeader.writeUInt32LE(compressed ? 1 : 0, 36); // bit 0 = compressed
 
-  // Ensure Section0 >= 4096 bytes padded in regular FAT (real stream size preserved in dir entry, or >= 4096)
-  const secBytes = Buffer.from(section0Payload);
-  const secPaddedLen = Math.max(4096, Math.ceil(secBytes.length / SECTOR) * SECTOR);
-  const secSectors = secPaddedLen / SECTOR;
   const fhSectors = fileHeader.length / SECTOR; // 8 sectors
+  const preparedStreams = streams.map((s) => {
+    const buf = Buffer.from(s.payload);
+    // Keep exact byte size in directory entry (so raw-deflate has zero trailing padding bytes)
+    // and ensure >= 4096 allocation by setting miniStreamCutoff = 0 when needed
+    const sectors = Math.max(1, Math.ceil(buf.length / SECTOR));
+    return { name: s.name, buf, sectors, declaredSize: s.declaredSize ?? buf.length };
+  });
 
-  // Layout:
-  // Sector 0: Directory (4 entries x 128B = 512B)
-  // Sector 1..8: FileHeader (8 sectors)
-  // Sector 9..(9+secSectors-1): Section0
-  // FAT sectors placed right after Section0
-  const dataSectors = 1 + fhSectors + secSectors;
-  const fatSectorsNeeded = Math.ceil((dataSectors + 2) / (SECTOR / 4));
+  const dirSectors = Math.max(1, Math.ceil((2 + preparedStreams.length) * 128 / SECTOR));
+  const streamSectorsTotal = preparedStreams.reduce((acc, s) => acc + s.sectors, 0);
+  const dataSectors = dirSectors + fhSectors + streamSectorsTotal;
+  const fatSectorsNeeded = Math.ceil((dataSectors + 4) / (SECTOR / 4));
   const totalSectors = dataSectors + fatSectorsNeeded;
 
   const out = Buffer.alloc((1 + totalSectors) * SECTOR);
-  // Header (first 512 bytes)
   Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).copy(out, 0);
-  out.writeUInt16LE(0x003e, 24); // minor
-  out.writeUInt16LE(0x0003, 26); // v3
-  out.writeUInt16LE(0xfffe, 28); // little endian
-  out.writeUInt16LE(9, 30); // sector shift = 512B
-  out.writeUInt16LE(6, 32); // mini sector shift = 64B
-  out.writeUInt32LE(fatSectorsNeeded, 44); // total FAT sectors
-  out.writeUInt32LE(0, 48); // first directory sector = 0
-  out.writeUInt32LE(4096, 56); // mini stream cutoff
-  out.writeUInt32LE(ENDOFCHAIN, 60); // first mini FAT
-  out.writeUInt32LE(0, 64); // mini FAT count
-  out.writeUInt32LE(ENDOFCHAIN, 68); // first DIFAT
-  out.writeUInt32LE(0, 72); // DIFAT count
+  out.writeUInt16LE(0x003e, 24);
+  out.writeUInt16LE(0x0003, 26);
+  out.writeUInt16LE(0xfffe, 28);
+  out.writeUInt16LE(9, 30);
+  out.writeUInt16LE(6, 32);
+  out.writeUInt32LE(corruptDifatCycle ? 120 : fatSectorsNeeded, 44);
+  out.writeUInt32LE(0, 48); // first directory sector
+  out.writeUInt32LE(corruptMiniFatCycle ? 4096 : 0, 56); // mini stream cutoff (0 keeps small streams in regular FAT)
+  out.writeUInt32LE(corruptMiniFatCycle ? dirSectors : ENDOFCHAIN, 60); // first mini FAT
+  out.writeUInt32LE(corruptMiniFatCycle ? 1 : 0, 64); // mini FAT count
+  out.writeUInt32LE(corruptDifatCycle ? 0 : ENDOFCHAIN, 68); // first DIFAT
+  out.writeUInt32LE(corruptDifatCycle ? 2 : 0, 72); // DIFAT count
   for (let i = 0; i < 109; i += 1) {
     out.writeUInt32LE(i < fatSectorsNeeded ? dataSectors + i : FREESECT, 76 + i * 4);
+  }
+  if (corruptDifatCycle) {
+    // Make DIFAT sector 0 point back to itself in its next-DIFAT slot
+    out.writeUInt32LE(0, SECTOR * (1 + 0) + (SECTOR - 4));
   }
 
   const writeDirEntry = (idx, name, type, startSector, size, child = 0xffffffff, left = 0xffffffff, right = 0xffffffff) => {
@@ -174,7 +177,7 @@ function buildSyntheticHwp5(section0Payload, { compressed = true } = {}) {
     nameBuf.copy(out, base);
     out.writeUInt16LE(nameBuf.length, base + 64);
     out.writeUInt8(type, base + 66);
-    out.writeUInt8(1, base + 67); // black
+    out.writeUInt8(1, base + 67);
     out.writeUInt32LE(left >>> 0, base + 68);
     out.writeUInt32LE(right >>> 0, base + 72);
     out.writeUInt32LE(child >>> 0, base + 76);
@@ -182,23 +185,43 @@ function buildSyntheticHwp5(section0Payload, { compressed = true } = {}) {
     out.writeUInt32LE(size >>> 0, base + 120);
   };
 
-  writeDirEntry(0, "Root Entry", 5, ENDOFCHAIN, 0, 1);
-  writeDirEntry(1, "FileHeader", 2, 1, 4096, 0xffffffff, 0xffffffff, 2);
-  writeDirEntry(2, "Section0", 2, 1 + fhSectors, Math.max(secBytes.length, 4096));
+  writeDirEntry(0, "Root Entry", 5, corruptMiniFatCycle ? dirSectors : ENDOFCHAIN, corruptMiniFatCycle ? 512 : 0, 1);
+  writeDirEntry(1, "FileHeader", 2, dirSectors, 4096, 0xffffffff, 0xffffffff, 2);
 
-  fileHeader.copy(out, SECTOR * (1 + 1));
-  secBytes.copy(out, SECTOR * (1 + 1 + fhSectors));
+  let nextSect = dirSectors + fhSectors;
+  const streamStarts = [];
+  for (let i = 0; i < preparedStreams.length; i += 1) {
+    const s = preparedStreams[i];
+    streamStarts.push(nextSect);
+    const size = inflatedEntrySize !== null && i === 0 ? inflatedEntrySize : s.declaredSize;
+    writeDirEntry(2 + i, s.name, 2, nextSect, size);
+    s.buf.copy(out, SECTOR * (1 + nextSect));
+    nextSect += s.sectors;
+  }
 
-  // Write FAT
+  fileHeader.copy(out, SECTOR * (1 + dirSectors));
+
   const fat = new Uint32Array(fatSectorsNeeded * (SECTOR / 4));
   fat.fill(FREESECT);
-  fat[0] = ENDOFCHAIN; // directory
-  for (let i = 0; i < fhSectors; i += 1) {
-    fat[1 + i] = i + 1 < fhSectors ? 1 + i + 1 : ENDOFCHAIN;
+  for (let i = 0; i < dirSectors; i += 1) {
+    fat[i] = i + 1 < dirSectors ? i + 1 : ENDOFCHAIN;
   }
-  const secStart = 1 + fhSectors;
-  for (let i = 0; i < secSectors; i += 1) {
-    fat[secStart + i] = i + 1 < secSectors ? secStart + i + 1 : ENDOFCHAIN;
+  for (let i = 0; i < fhSectors; i += 1) {
+    fat[dirSectors + i] = i + 1 < fhSectors ? dirSectors + i + 1 : ENDOFCHAIN;
+  }
+  for (let idx = 0; idx < preparedStreams.length; idx += 1) {
+    const start = streamStarts[idx];
+    const count = preparedStreams[idx].sectors;
+    for (let i = 0; i < count; i += 1) {
+      fat[start + i] = i + 1 < count ? start + i + 1 : ENDOFCHAIN;
+    }
+  }
+  if (corruptFatCycle && streamStarts.length > 0) {
+    // Point stream's first sector back to itself -> FAT cycle!
+    fat[streamStarts[0]] = streamStarts[0];
+  }
+  if (corruptMiniFatCycle) {
+    fat[dirSectors] = dirSectors; // cycle on miniFAT / root miniContainer sector
   }
   for (let i = 0; i < fatSectorsNeeded; i += 1) {
     fat[dataSectors + i] = FATSECT;
@@ -208,6 +231,10 @@ function buildSyntheticHwp5(section0Payload, { compressed = true } = {}) {
     out.writeUInt32LE(fat[i], fatOffset + i * 4);
   }
   return new Uint8Array(out);
+}
+
+function buildSyntheticHwp5(section0Payload, { compressed = true } = {}) {
+  return buildSyntheticHwp5Multi([{ name: "Section0", payload: section0Payload }], { compressed });
 }
 
 let enginePromise = null;
@@ -655,4 +682,262 @@ test("rpc-router: exposes readDocumentOutline and forwards aroundCursor on readP
   assert.match(routerSrc, /case 'readDocumentOutline':/);
   assert.match(routerSrc, /readDocumentOutline\(\): Promise<DocumentOutlineResult>/);
   assert.match(mainSrc, /async readDocumentOutline\(\)/);
+});
+
+// ─── 5. Security Review Regression Tests (Fail-Closed Preflight & Hardening) ─
+
+test("security-fix #1: corrupt deflate stream and missing DecompressionStream fail closed in HWP5 preflight", async () => {
+  const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+
+  // 1a. Corrupt / invalid raw-deflate payload in compressed HWP5 stream must fail closed
+  const corruptHwp5 = buildSyntheticHwp5(Buffer.from([0xff, 0xff, 0xff, 0x00, 0xde, 0xad, 0xbe, 0xef]), { compressed: true });
+  const corruptRes = await analyzeDocumentPreflight(corruptHwp5);
+  assert.equal(corruptRes.ok, false, "corrupt deflate stream must not fail open");
+  assert.equal(corruptRes.reason, "OLE2_MALFORMED");
+  assert.equal(corruptRes.fallbackMode, "readonly-lightweight");
+
+  // 1b. Missing DecompressionStream runtime must fail closed (never skip bomb check!)
+  const validDeflated = zlib.deflateRawSync(Buffer.from([66, 0, 0, 0]));
+  const validHwp5 = buildSyntheticHwp5(validDeflated, { compressed: true });
+  const origDS = globalThis.DecompressionStream;
+  globalThis.DecompressionStream = undefined;
+  try {
+    const noDsRes = await analyzeDocumentPreflight(validHwp5);
+    assert.equal(noDsRes.ok, false, "missing DecompressionStream must fail closed");
+    assert.equal(noDsRes.reason, "UNSUPPORTED_RUNTIME");
+  } finally {
+    globalThis.DecompressionStream = origDS;
+  }
+});
+
+test("security-fix #2: HWP5 stream exceeding MAX_HWP5_STREAM_READ_BYTES fails closed (no silent truncation)", async () => {
+  const { analyzeDocumentPreflight, MAX_HWP5_STREAM_READ_BYTES } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  const tiny = zlib.deflateRawSync(Buffer.from([66, 0, 0, 0]));
+  const oversizedStreamHwp5 = buildSyntheticHwp5Multi(
+    [{ name: "Section0", payload: tiny, declaredSize: MAX_HWP5_STREAM_READ_BYTES + 4096 }],
+    { compressed: true },
+  );
+  const res = await analyzeDocumentPreflight(oversizedStreamHwp5);
+  assert.equal(res.ok, false, "stream > MAX_HWP5_STREAM_READ_BYTES must fail closed, not truncate");
+  assert.ok(
+    res.reason === "HWP5_UNCOMPRESSED_LIMIT" || res.reason === "OLE2_MALFORMED",
+    `expected HWP5_UNCOMPRESSED_LIMIT or OLE2_MALFORMED, got ${res.reason}`,
+  );
+});
+
+test("security-fix #3: OLE2 FAT, MiniFAT, and DIFAT cycles fail closed with OLE2_MALFORMED", async () => {
+  const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  const validPayload = zlib.deflateRawSync(Buffer.from([66, 0, 0, 0]));
+
+  const fatCycleHwp5 = buildSyntheticHwp5Multi([{ name: "Section0", payload: validPayload }], {
+    compressed: true,
+    corruptFatCycle: true,
+  });
+  const fatRes = await analyzeDocumentPreflight(fatCycleHwp5);
+  assert.equal(fatRes.ok, false, "FAT cycle must fail closed");
+  assert.equal(fatRes.reason, "OLE2_MALFORMED");
+
+  const difatCycleHwp5 = buildSyntheticHwp5Multi([{ name: "Section0", payload: validPayload }], {
+    compressed: true,
+    corruptDifatCycle: true,
+  });
+  const difatRes = await analyzeDocumentPreflight(difatCycleHwp5);
+  assert.equal(difatRes.ok, false, "DIFAT cycle must fail closed");
+  assert.equal(difatRes.reason, "OLE2_MALFORMED");
+
+  const miniCycleHwp5 = buildSyntheticHwp5Multi([{ name: "Section0", payload: validPayload }], {
+    compressed: true,
+    corruptMiniFatCycle: true,
+  });
+  const miniRes = await analyzeDocumentPreflight(miniCycleHwp5);
+  assert.equal(miniRes.ok, false, "MiniFAT cycle must fail closed");
+  assert.equal(miniRes.reason, "OLE2_MALFORMED");
+});
+
+test("security-fix #4: inspectZip rejects corrupt CD signature, entry mismatch, orphan ZIP64 sentinel, and forged-header deflate bomb", async () => {
+  const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+
+  // 4a. Corrupt CD signature must fail closed (not break with parsedEntries=0 -> ok:true!)
+  const badCd = buildSyntheticZip([{ name: "a.xml", payload: Buffer.from("ok"), method: 0 }]);
+  const cdSigOffset = badCd.indexOf(0x50, 30);
+  // Find 0x02014b50 signature
+  let cdPos = -1;
+  for (let i = 0; i + 4 <= badCd.length; i += 1) {
+    if (badCd[i] === 0x50 && badCd[i + 1] === 0x4b && badCd[i + 2] === 0x01 && badCd[i + 3] === 0x02) {
+      cdPos = i;
+      break;
+    }
+  }
+  assert.ok(cdPos > 0 && cdSigOffset >= 0);
+  badCd[cdPos] = 0x00;
+  const badCdRes = await analyzeDocumentPreflight(badCd);
+  assert.equal(badCdRes.ok, false, "corrupt CD signature must fail closed");
+  assert.equal(badCdRes.reason, "ZIP_MALFORMED");
+
+  // 4b. Orphan ZIP64 sentinel (0xffff entries with no ZIP64 EOCD locator) must fail closed
+  const orphanZ64 = buildSyntheticZip([{ name: "a.xml", payload: Buffer.from("ok"), method: 0 }]);
+  const eocdPos = orphanZ64.length - 22;
+  orphanZ64[eocdPos + 10] = 0xff;
+  orphanZ64[eocdPos + 11] = 0xff;
+  const orphanRes = await analyzeDocumentPreflight(orphanZ64);
+  assert.equal(orphanRes.ok, false, "ZIP64 sentinel without locator must fail closed");
+  assert.equal(orphanRes.reason, "ZIP_MALFORMED");
+
+  // 4c. Forged CD claiming 100B uncompressed while actual deflate stream expands to 2 MiB (ratio > 100:1!)
+  const realExpanded = Buffer.alloc(2 * 1024 * 1024, 0x41);
+  const deflatedBomb = zlib.deflateRawSync(realExpanded, { level: 9 });
+  assert.ok(deflatedBomb.length < 10 * 1024, "deflated payload is tiny");
+  const forgedZip = buildSyntheticZip([
+    {
+      name: "Contents/section0.xml",
+      payload: deflatedBomb,
+      method: 8,
+      compressedSize: deflatedBomb.length,
+      uncompressedSize: 100, // FORGED tiny header!
+    },
+  ]);
+  const forgedRes = await analyzeDocumentPreflight(forgedZip);
+  assert.equal(forgedRes.ok, false, "forged CD header hiding deflate bomb must be caught by streaming deflate verification");
+  assert.ok(
+    forgedRes.reason === "ZIP_BOMB_RATIO" || forgedRes.reason === "ZIP_UNCOMPRESSED_LIMIT" || forgedRes.reason === "ZIP_MALFORMED",
+    `expected ZIP bomb/malformed rejection, got ${forgedRes.reason}`,
+  );
+});
+
+test("security-fix #5: HWP5 expansion ratio is enforced per stream (incompressible Section0 cannot mask Section1 bomb)", async () => {
+  const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  // Section0: 1 MiB incompressible pseudo-random bytes wrapped as one valid HWP5 extended-size record
+  const section0Raw = Buffer.alloc(1024 * 1024);
+  // Header: tag=66, level=0, size=0xfff (extended) -> 4 bytes + 4 bytes extSize = 8 bytes header
+  const payloadLen = section0Raw.length - 8;
+  section0Raw.writeUInt32LE(((0xfff << 20) | 66) >>> 0, 0);
+  section0Raw.writeUInt32LE(payloadLen, 4);
+  // Fill with deterministic LCG bytes so deflate cannot compress it (~1 MiB compressed)
+  let seed = 0x12345678;
+  for (let i = 8; i < section0Raw.length; i += 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    section0Raw[i] = (seed >>> 24) & 0xff;
+  }
+  const sec0Deflated = zlib.deflateRawSync(section0Raw, { level: 1 });
+  assert.ok(sec0Deflated.length > 900 * 1024, "Section0 must be incompressible ~1 MiB");
+
+  // Section1: 2 MiB of zero-filled valid single record -> compresses to ~2 KiB (1000:1 ratio!)
+  // Under cumulative ratio: (1 MiB + 2 MiB) / (1 MiB + 2 KiB) = 3:1 (would bypass!)
+  // Under per-stream ratio: 2 MiB / 2 KiB = ~1000:1 > 100:1 -> MUST REJECT!
+  const section1Raw = Buffer.alloc(2 * 1024 * 1024);
+  section1Raw.writeUInt32LE(((0xfff << 20) | 66) >>> 0, 0);
+  section1Raw.writeUInt32LE(section1Raw.length - 8, 4);
+  const sec1Deflated = zlib.deflateRawSync(section1Raw, { level: 9 });
+  assert.ok(sec1Deflated.length < 10 * 1024, "Section1 must compress tightly");
+
+  const maskedBomb = buildSyntheticHwp5Multi(
+    [
+      { name: "Section0", payload: sec0Deflated },
+      { name: "Section1", payload: sec1Deflated },
+    ],
+    { compressed: true },
+  );
+  const res = await analyzeDocumentPreflight(maskedBomb);
+  assert.equal(res.ok, false, "Section1 bomb must not be masked by incompressible Section0");
+  assert.equal(res.reason, "HWP5_EXPANSION_BOMB");
+});
+
+test("hardening: wasm-guard Proxy does not wrap Object.prototype methods and caches own RPC wrappers", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const guarded = guardEmbedRpcHandlers({
+    ready: async () => true,
+  }, { wasm: {}, refreshDocument: () => {} });
+
+  // Prototype methods must stay synchronous and NOT become async RPC Promises
+  assert.equal(typeof guarded.toString(), "string");
+  assert.equal(guarded.hasOwnProperty("ready"), true);
+  assert.equal(guarded.hasOwnProperty("nonexistent"), false);
+  // Wrapper caching: repeated property access returns identical function reference
+  assert.equal(guarded.ready, guarded.ready);
+  assert.equal(await guarded.ready(), true);
+});
+
+test("hardening: copilot-bridge bounds fallback outline scan and fails closed on malformed JSON in asOkResult", async () => {
+  const {
+    readDocumentOutline,
+    applyCopilotEdits,
+    parseApplyCopilotEditsParams,
+    COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS,
+  } = await import("../apps/hwp-studio/src/embed/copilot-bridge.ts");
+
+  assert.ok(Number.isInteger(COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS) && COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS > 600);
+
+  // Huge doc without getOutlineNavigation must stop probing after COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS
+  let propCalls = 0;
+  const totalParas = COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS + 500;
+  const hugeWasm = {
+    pageCount: 1000,
+    documentGeneration: 1,
+    getSectionCount: () => 1,
+    getParagraphCount: () => totalParas,
+    getParagraphLength: () => 4,
+    getTextRange: () => "text",
+    getControlTextPositions: () => [],
+    getParaPropertiesAt: () => {
+      propCalls += 1;
+      return '{"headType":"None","paraLevel":0}';
+    },
+    replaceText: () => ({ ok: true }),
+    insertText: () => ({ ok: true }),
+    deleteText: () => ({ ok: true }),
+    splitParagraph: () => ({ ok: true }),
+    mergeParagraph: () => ({ ok: true }),
+  };
+  const outline = readDocumentOutline(hugeWasm);
+  assert.equal(outline.totalParagraphs, totalParas);
+  assert.equal(outline.truncated, true);
+  assert.equal(propCalls, COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS);
+
+  // asOkResult must NOT silently swallow malformed JSON (e.g. truncated/corrupt `{bad`)
+  const badFormatWasm = {
+    ...makeMultiSectionMockWasm([["hello"]]),
+    applyParaFormat: () => "{malformed-json",
+  };
+  const input = {
+    getCursorPosition: () => ({ sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }),
+    getSelection: () => null,
+    executeOperation: (desc) => desc.operation(badFormatWasm),
+  };
+  assert.throws(
+    () => applyCopilotEdits(badFormatWasm, input, parseApplyCopilotEditsParams({
+      steps: [{ kind: "format_paragraph", index: 0, format: { alignment: "center" } }],
+    })),
+    /INVALID_JSON/,
+  );
+});
+
+test("hardening: preflight event history is capped at MAX_PREFLIGHT_EVENT_HISTORY (64) and formula-dialog rejects missing result", async () => {
+  const { assertWasmPreflight, MAX_PREFLIGHT_EVENT_HISTORY } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  assert.equal(MAX_PREFLIGHT_EVENT_HISTORY, 64);
+
+  const prevWindow = globalThis.window;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const mockWindow = { dispatchEvent: () => true };
+  globalThis.window = mockWindow;
+  globalThis.CustomEvent = class MockCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
+  try {
+    for (let i = 0; i < 80; i += 1) {
+      await assert.rejects(() => assertWasmPreflight(new Uint8Array(64), `f${i}.hwp`, { maxFileBytes: 16 }));
+    }
+    assert.equal(mockWindow.__eoWasmPreflightEvents.length, 64);
+    assert.equal(mockWindow.__eoWasmPreflightEvents[0].fileName, "f16.hwp");
+    assert.equal(mockWindow.__eoWasmPreflightEvents[63].fileName, "f79.hwp");
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.CustomEvent = prevCustomEvent;
+  }
+
+  // Verify formula-dialog fail-closed guard rejects `{ ok: true }` without finite numeric `result`
+  const formulaSrc = fs.readFileSync(path.join(STUDIO_SRC, "ui/formula-dialog.ts"), "utf8");
+  assert.match(formulaSrc, /if \(value\.ok\)[\s\S]*typeof value\.result === 'number' && Number\.isFinite\(value\.result\)/);
 });

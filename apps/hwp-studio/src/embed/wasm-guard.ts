@@ -198,11 +198,19 @@ export function guardEmbedRpcHandlers(
     return wrapped as EmbedRpcHandlers[K];
   };
 
+  const wrapperCache = new Map<string, { orig: unknown; wrapped: EmbedRpcHandlers[keyof EmbedRpcHandlers] }>();
+
   return new Proxy(handlers, {
     get(target, prop, receiver) {
       const value: unknown = Reflect.get(target, prop, receiver);
-      if (typeof prop !== 'string' || typeof value !== 'function') return value;
-      return wrapMethod(prop as keyof EmbedRpcHandlers, value as EmbedRpcHandlers[keyof EmbedRpcHandlers]);
+      if (typeof prop !== 'string' || !Object.hasOwn(target, prop) || typeof value !== 'function') {
+        return value;
+      }
+      const cached = wrapperCache.get(prop);
+      if (cached && cached.orig === value) return cached.wrapped;
+      const wrapped = wrapMethod(prop as keyof EmbedRpcHandlers, value as EmbedRpcHandlers[keyof EmbedRpcHandlers]);
+      wrapperCache.set(prop, { orig: value, wrapped });
+      return wrapped;
     },
   });
 }

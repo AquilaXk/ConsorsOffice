@@ -23,15 +23,16 @@ interface FormulaContext {
   cellIndex: number;
 }
 
-interface FormulaEvalResult {
-  ok: boolean;
-  result?: number;
-  error?: string;
-}
+type FormulaEvalResult =
+  | { ok: true; result: number; error?: string }
+  | { ok: false; result?: number; error?: string };
 
 function isFormulaEvalResult(value: unknown): value is FormulaEvalResult {
   if (!isRecord(value) || typeof value.ok !== 'boolean') return false;
-  if (value.result !== undefined && typeof value.result !== 'number') return false;
+  if (value.ok) {
+    return typeof value.result === 'number' && Number.isFinite(value.result);
+  }
+  if (value.result !== undefined && (typeof value.result !== 'number' || !Number.isFinite(value.result))) return false;
   if (value.error !== undefined && typeof value.error !== 'string') return false;
   return true;
 }
@@ -240,16 +241,14 @@ export class FormulaDialog extends ModalDialog {
       }
 
       // 형식 + 쉼표 문자열은 dry-run 결과만으로 산출 가능 → 뮤테이션 전에 계산.
-      let displayValue = validated.result;
+      let displayValue: number = validated.result;
       const fmt = this.formatSelect.value;
-      if (typeof displayValue === 'number') {
-        if (fmt === 'integer') displayValue = Math.round(displayValue);
-        else if (fmt === 'decimal1') displayValue = Number(displayValue.toFixed(1));
-        else if (fmt === 'decimal2') displayValue = Number(displayValue.toFixed(2));
-      }
+      if (fmt === 'integer') displayValue = Math.round(displayValue);
+      else if (fmt === 'decimal1') displayValue = Number(displayValue.toFixed(1));
+      else if (fmt === 'decimal2') displayValue = Number(displayValue.toFixed(2));
 
       let formatted: string | null = null;
-      if (this.commaCheck.checked && typeof displayValue === 'number') {
+      if (this.commaCheck.checked) {
         const parts = displayValue.toString().split('.');
         parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         formatted = parts.join('.');

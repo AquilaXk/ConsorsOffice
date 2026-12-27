@@ -5360,10 +5360,10 @@
         <div class="dialog-title"><span id="sheet-link-dialog-title">하이퍼링크 삽입</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <span class="dialog-label sheet-link-targets-label" id="sheet-link-targets-label">연결 대상:</span>
         <div class="sheet-link-targets" role="tablist" aria-orientation="vertical" aria-labelledby="sheet-link-targets-label">
-          <button type="button" class="dialog-tab active" role="tab" id="sheet-link-tab-web" aria-selected="true" aria-controls="sheet-link-pane-web" data-sheet-link-tab="web" data-accesskey="x">기존 파일/<br>웹 페이지(<span class="dialog-key">X</span>)</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-doc" aria-selected="false" aria-controls="sheet-link-pane-doc" tabindex="-1" data-sheet-link-tab="doc" data-accesskey="a">현재 문서(<span class="dialog-key">A</span>)</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-new" aria-selected="false" aria-controls="sheet-link-pane-new" tabindex="-1" data-sheet-link-tab="new" data-accesskey="n">새 문서 <br>만들기(<span class="dialog-key">N</span>)</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-email" aria-selected="false" aria-controls="sheet-link-pane-email" tabindex="-1" data-sheet-link-tab="email" data-accesskey="m">전자 메일 <br>주소(<span class="dialog-key">M</span>)</button>
+          <button type="button" class="dialog-tab active" role="tab" id="sheet-link-tab-web" aria-selected="true" aria-controls="sheet-link-pane-web" data-sheet-link-tab="web" data-accesskey="x"><span class="sheet-link-target-icon" data-icon="sheet-link-target-web" aria-hidden="true"></span><span class="sheet-link-target-text">기존 파일/<br>웹 페이지(<span class="dialog-key">X</span>)</span></button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-doc" aria-selected="false" aria-controls="sheet-link-pane-doc" tabindex="-1" data-sheet-link-tab="doc" data-accesskey="a"><span class="sheet-link-target-icon" data-icon="sheet-link-target-doc" aria-hidden="true"></span><span class="sheet-link-target-text">현재 문서(<span class="dialog-key">A</span>)</span></button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-new" aria-selected="false" aria-controls="sheet-link-pane-new" tabindex="-1" data-sheet-link-tab="new" data-accesskey="n"><span class="sheet-link-target-icon" data-icon="sheet-link-target-new" aria-hidden="true"></span><span class="sheet-link-target-text">새 문서 <br>만들기(<span class="dialog-key">N</span>)</span></button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-link-tab-email" aria-selected="false" aria-controls="sheet-link-pane-email" tabindex="-1" data-sheet-link-tab="email" data-accesskey="m"><span class="sheet-link-target-icon" data-icon="sheet-link-target-email" aria-hidden="true"></span><span class="sheet-link-target-text">전자 메일 <br>주소(<span class="dialog-key">M</span>)</span></button>
         </div>
         <div class="dialog-body doc-link-body sheet-link-body">
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-web" role="tabpanel" aria-labelledby="sheet-link-tab-web" data-sheet-link-pane="web">
@@ -5408,12 +5408,14 @@
             <label class="dialog-label doc-link-second" for="sheet-link-new-name">새 문서 이름(<span class="dialog-key">D</span>):</label>
             <input id="sheet-link-new-name" class="dialog-text-input" type="text" maxlength="200" autocomplete="off" spellcheck="false" data-accesskey="d" />
             <span class="dialog-label sheet-link-new-path-label" id="sheet-link-new-path-label">전체 경로:</span>
-            <input id="sheet-link-new-path" class="dialog-text-input" type="text" readonly aria-describedby="sheet-link-new-path-label" />
-            <button type="button" class="dialog-btn" id="btn-sheet-link-new-change">변경…</button>
+            <div class="sheet-link-new-path-row">
+              <input id="sheet-link-new-path" class="dialog-text-input" type="text" readonly aria-describedby="sheet-link-new-path-label" />
+              <button type="button" class="dialog-btn" id="btn-sheet-link-new-change" data-accesskey="c">변경(<span class="dialog-key">C</span>)…</button>
+            </div>
             <span class="dialog-label sheet-link-new-edit-label" id="sheet-link-new-edit-label">문서 편집:</span>
             <div class="sheet-link-new-edit" role="radiogroup" aria-labelledby="sheet-link-new-edit-label">
-              <label class="dialog-checkbox"><input id="sheet-link-new-edit-later" type="radio" name="sheet-link-new-edit" value="later" checked />문서를 나중에 편집</label>
-              <label class="dialog-checkbox"><input id="sheet-link-new-edit-now" type="radio" name="sheet-link-new-edit" value="now" />문서를 지금 편집</label>
+              <label class="dialog-checkbox"><input id="sheet-link-new-edit-later" type="radio" name="sheet-link-new-edit" value="later" data-accesskey="l" checked /><span>문서를 나중에 편집(<span class="dialog-key">L</span>)</span></label>
+              <label class="dialog-checkbox"><input id="sheet-link-new-edit-now" type="radio" name="sheet-link-new-edit" value="now" data-accesskey="e" /><span>문서를 지금 편집(<span class="dialog-key">E</span>)</span></label>
             </div>
           </div>
           <div class="dialog-tab-panel doc-link-pane" id="sheet-link-pane-email" role="tabpanel" aria-labelledby="sheet-link-tab-email" data-sheet-link-pane="email" hidden>

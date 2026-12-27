@@ -1,22 +1,25 @@
-//! New-document hyperlinks of the worksheet link dialog (PD-1071).
+//! New-document hyperlinks of the worksheet link dialog (PD-1071, PD-1085).
 //!
-//! "새 문서 만들기" creates a new XLSX workbook in a folder the user picks in the native folder
-//! dialog and links to it with a plain local `file:///` address. The page proposes a document name
-//! only; the folder is kept here between the pick and the create, and the link target is computed
-//! from the file actually written. Opening a `file:` link goes through this command as well, so the
-//! page can neither choose the folder nor hand an arbitrary path to the OS.
+//! "새 문서 만들기" creates a new blank document of any supported office format (defaulting to XLSX
+//! when no extension is typed) in a location the user picks in the native save dialog and links to
+//! it with a plain local `file:///` address. The page proposes a document name only; the folder is
+//! kept here between the pick and the create, and the link target is computed from the file
+//! actually written. Opening a `file:` link goes through this command as well, so the page can
+//! neither choose the folder nor hand an arbitrary path to the OS.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use consorsoffice_app::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::file_link_target;
+use consorsoffice_formats::{
+    file_link_target, DocumentFormat, UniversalDocumentModel, UniversalFormatConverter,
+};
 use serde::Serialize;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::save_file;
+use crate::save_verify::verify_document_bytes;
 use crate::shell_caller::ShellCaller;
 use crate::window_commands::{self, OpenOutcome};
 use crate::IpcError;
@@ -100,9 +103,45 @@ pub struct CreatedNewDocument {
     name: String,
 }
 
-/// Checks the proposed new document name and returns the XLSX file name: no separators or control
-/// characters, an extension of `xlsx` (appended when absent), the bounds of `save_file::split_file_name`
-/// and no Windows reserved stem.
+/// Document formats the shell can create blank, verify with `verify_document_bytes`, and open via
+/// `WindowKind::for_path` (PD-1085). Listed in the native "새 문서 만들기" save dialog filter order,
+/// with XLSX first as the spreadsheet default when no extension is typed.
+pub const SUPPORTED_NEW_DOCUMENT_FORMATS: &[(&str, &str)] = &[
+    ("xlsx", "통합 문서 (*.xlsx)"),
+    ("xls", "통합 문서 97-2003 (*.xls)"),
+    ("ods", "OpenDocument 스프레드시트 (*.ods)"),
+    ("csv", "CSV 쉼표로 분리 (*.csv)"),
+    ("tsv", "TSV 탭으로 분리 (*.tsv)"),
+    ("docx", "문서 (*.docx)"),
+    ("doc", "문서 97-2003 (*.doc)"),
+    ("odt", "OpenDocument 문서 (*.odt)"),
+    ("rtf", "서식 있는 텍스트 (*.rtf)"),
+    ("md", "마크다운 (*.md)"),
+    ("markdown", "마크다운 (*.markdown)"),
+    ("txt", "텍스트 문서 (*.txt)"),
+    ("hwpx", "한글 문서 (*.hwpx)"),
+    ("hwp", "한글 5.0 문서 (*.hwp)"),
+    ("pptx", "프레젠테이션 (*.pptx)"),
+    ("ppt", "프레젠테이션 97-2003 (*.ppt)"),
+    ("ppsx", "프레젠테이션 쇼 (*.ppsx)"),
+    ("odp", "OpenDocument 프레젠테이션 (*.odp)"),
+    ("pdf", "PDF 문서 (*.pdf)"),
+];
+
+/// Returns the `DocumentFormat` for a supported new-document extension, or `None` when unsupported.
+fn supported_new_document_format(ext: &str) -> Option<DocumentFormat> {
+    if !SUPPORTED_NEW_DOCUMENT_FORMATS
+        .iter()
+        .any(|(candidate, _)| *candidate == ext)
+    {
+        return None;
+    }
+    DocumentFormat::from_extension(ext)
+}
+
+/// Checks the proposed new document name and returns the normalized file name: no separators or
+/// control characters, an extension in `SUPPORTED_NEW_DOCUMENT_FORMATS` (`xlsx` appended when
+/// absent), the bounds of `save_file::split_file_name`, and no Windows reserved stem.
 pub fn new_document_file_name(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -127,8 +166,8 @@ pub fn new_document_file_name(raw: &str) -> Result<String, String> {
         format!("{trimmed}.xlsx")
     };
     let (base, ext) = save_file::split_file_name(&candidate)?;
-    if ext != "xlsx" {
-        return Err("새 문서는 XLSX 문서로만 만들 수 있습니다.".to_string());
+    if supported_new_document_format(&ext).is_none() {
+        return Err("지원하지 않는 새 문서 형식입니다.".to_string());
     }
     let Some((stem, _)) = base.rsplit_once('.') else {
         return Err("저장할 수 없는 파일 이름입니다.".to_string());
@@ -136,50 +175,59 @@ pub fn new_document_file_name(raw: &str) -> Result<String, String> {
     if stem.starts_with('.') {
         return Err("새 문서 이름에 사용할 수 없는 문자가 있습니다.".to_string());
     }
-    Ok(format!("{stem}.xlsx"))
+    Ok(format!("{stem}.{ext}"))
 }
 
-/// An empty one-sheet workbook encoded as XLSX by the engine's own converter.
-fn blank_workbook_xlsx(stem: &str) -> Result<Vec<u8>, IpcError> {
-    let payload = serde_json::json!({
-        "sourceFormat": "xlsx",
-        "targetFormat": "xlsx",
-        "title": stem,
-        "acceptPasswordLoss": true,
-        "sheets": [{ "name": "Sheet1", "cells": [] }],
-    })
-    .to_string();
-    let response = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
-        .map_err(|_| IpcError::new("새 문서를 만들지 못했습니다."))?;
-    let value: serde_json::Value = serde_json::from_str(&response)
-        .map_err(|_| IpcError::new("새 문서를 만들지 못했습니다."))?;
-    let Some(base64) = value
-        .get("convertedBase64")
-        .and_then(serde_json::Value::as_str)
-    else {
-        return Err(IpcError::new("새 문서를 만들지 못했습니다."));
+/// Generates a valid blank document of `format` and verifies it fail-closed before touching disk.
+fn blank_document_bytes(
+    format: DocumentFormat,
+    ext: &str,
+    stem: &str,
+) -> Result<Vec<u8>, IpcError> {
+    let title = match format {
+        DocumentFormat::Xlsx
+        | DocumentFormat::Xls
+        | DocumentFormat::Ods
+        | DocumentFormat::Csv
+        | DocumentFormat::Tsv => "Sheet1".to_string(),
+        _ => stem.to_string(),
     };
-    ConsorsOfficeIpcRouter::decode_base64(base64)
-        .filter(|bytes| !bytes.is_empty())
-        .ok_or_else(|| IpcError::new("새 문서를 만들지 못했습니다."))
+    let model = UniversalDocumentModel {
+        title,
+        paragraphs: vec![String::new()],
+        tables: Vec::new(),
+        sheet_cells: Vec::new(),
+        slides: vec![(String::new(), Vec::new(), String::new())],
+        official_agency: None,
+    };
+    let bytes = UniversalFormatConverter::encode(&model, format)
+        .map_err(|_| IpcError::new("새 문서를 만들지 못했습니다."))?;
+    if bytes.is_empty() {
+        return Err(IpcError::new("새 문서를 만들지 못했습니다."));
+    }
+    verify_document_bytes(ext, &bytes)
+        .map_err(|_| IpcError::new("새 문서를 만들지 못했습니다."))?;
+    Ok(bytes)
 }
 
-/// Writes the empty workbook `name` into `folder` without replacing an existing file and returns
+/// Writes the empty document `name` into `folder` without replacing an existing file and returns
 /// its `file:///` link target and final file name.
 pub fn create_new_document(
     folder: &Path,
     name: &str,
 ) -> Result<(PathBuf, String, String), IpcError> {
     let name = new_document_file_name(name).map_err(IpcError::new)?;
-    let (base, _) = save_file::split_file_name(&name).map_err(IpcError::new)?;
+    let (base, ext) = save_file::split_file_name(&name).map_err(IpcError::new)?;
     let Some((stem, _)) = base.rsplit_once('.') else {
         return Err(IpcError::new("새 문서를 만들지 못했습니다."));
     };
+    let format = supported_new_document_format(&ext)
+        .ok_or_else(|| IpcError::new("지원하지 않는 새 문서 형식입니다."))?;
     let path = folder.join(&name);
     if path.symlink_metadata().is_ok() {
         return Err(IpcError::new("같은 이름의 파일이 이미 있습니다."));
     }
-    let bytes = blank_workbook_xlsx(stem)?;
+    let bytes = blank_document_bytes(format, &ext, stem)?;
     save_file::write_document_bytes(&path, &bytes)
         .map_err(|_| IpcError::new("새 문서를 만들지 못했습니다."))?;
     let target = file_target_of(&path)?;
@@ -194,8 +242,9 @@ fn file_target_of(path: &Path) -> Result<String, IpcError> {
     file_link_target(url.as_str()).ok_or_else(|| IpcError::new("새 문서를 만들지 못했습니다."))
 }
 
-/// Shows the folder dialog for a new document. The answer carries the chosen folder (shown in the
-/// dialog) and the XLSX file name the name box should hold; nothing is written yet.
+/// Shows the native "새 문서 만들기" save dialog with format filters so the user chooses folder,
+/// file name and format together (matching the reference app's `변경…` dialog, PD-1085). Nothing is
+/// written yet; the chosen folder stays in `NewDocumentFolders` until `create_new_document_link`.
 #[tauri::command]
 pub async fn pick_new_document_path(
     _caller: ShellCaller,
@@ -204,36 +253,49 @@ pub async fn pick_new_document_path(
     file_name: String,
     folders: State<'_, NewDocumentFolders>,
 ) -> Result<PickedNewDocument, IpcError> {
-    let name = if file_name.trim().is_empty() {
+    let initial_name = if file_name.trim().is_empty() {
         "새 문서.xlsx".to_string()
     } else {
         new_document_file_name(&file_name).map_err(IpcError::new)?
     };
     let (tx, rx) = std::sync::mpsc::channel();
-    app.dialog()
+    let mut dialog = app
+        .dialog()
         .file()
         .set_parent(&window)
-        .set_title("새 문서를 저장할 폴더 선택")
-        .pick_folder(move |picked| {
-            let _ = tx.send(picked);
-        });
+        .set_title("새 문서 만들기")
+        .set_file_name(&initial_name);
+    for &(ext, label) in SUPPORTED_NEW_DOCUMENT_FORMATS {
+        dialog = dialog.add_filter(label, &[ext]);
+    }
+    dialog.save_file(move |picked| {
+        let _ = tx.send(picked);
+    });
     let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
         .await
         .map_err(|err| {
-            eprintln!("new document: folder dialog task failed: {err}");
-            IpcError::new("폴더 대화상자를 열지 못했습니다.")
+            eprintln!("new document: save dialog task failed: {err}");
+            IpcError::new("파일 대화상자를 열지 못했습니다.")
         })?;
     let Some(picked) = picked else {
         return Ok(PickedNewDocument::cancelled());
     };
-    let folder = picked
+    let picked_path = picked
         .into_path()
-        .map_err(|_| IpcError::new("선택한 폴더를 확인할 수 없습니다."))?;
+        .map_err(|_| IpcError::new("선택한 경로를 확인할 수 없습니다."))?;
+    let raw_name = picked_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| IpcError::new("선택한 파일 이름을 확인할 수 없습니다."))?;
+    let name = new_document_file_name(raw_name).map_err(IpcError::new)?;
+    let parent = picked_path
+        .parent()
+        .ok_or_else(|| IpcError::new("선택한 폴더를 확인할 수 없습니다."))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "internal symlink boundary for the picked folder before linking a new workbook"
+        reason = "internal symlink boundary for the picked folder before linking a new document"
     )]
-    let folder = std::fs::canonicalize(&folder)
+    let folder = std::fs::canonicalize(parent)
         .map_err(|_| IpcError::new("선택한 폴더를 확인할 수 없습니다."))?;
     if !folder.is_dir() {
         return Err(IpcError::new("선택한 폴더를 확인할 수 없습니다."));
@@ -391,7 +453,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_document_name_is_a_single_xlsx_file_name() {
+    fn a_new_document_name_accepts_supported_formats_and_defaults_to_xlsx() {
         assert_eq!(new_document_file_name("예산안").unwrap(), "예산안.xlsx");
         assert_eq!(new_document_file_name(" 예산안 ").unwrap(), "예산안.xlsx");
         assert_eq!(
@@ -399,6 +461,15 @@ mod tests {
             "Report.xlsx"
         );
         assert_eq!(new_document_file_name("a.b.xlsx").unwrap(), "a.b.xlsx");
+        assert_eq!(
+            new_document_file_name("보고서.DOCX").unwrap(),
+            "보고서.docx"
+        );
+        assert_eq!(new_document_file_name("발표.pptx").unwrap(), "발표.pptx");
+        assert_eq!(new_document_file_name("표.ods").unwrap(), "표.ods");
+        assert_eq!(new_document_file_name("공문.hwpx").unwrap(), "공문.hwpx");
+        assert_eq!(new_document_file_name("메모.txt").unwrap(), "메모.txt");
+        assert_eq!(new_document_file_name("문서.pdf").unwrap(), "문서.pdf");
         for bad in [
             "",
             "   ",
@@ -412,15 +483,42 @@ mod tests {
             ".hidden.xlsx",
             "trailing.",
             "Report.xlsm",
-            "Report.xlsx.txt",
+            "Report.docm",
+            "Report.pptm",
+            "index.html",
+            "run.exe",
+            "script.sh",
             "CON",
             "CON.xlsx",
-            "LPT1.xlsx",
+            "LPT1.docx",
         ] {
             assert!(new_document_file_name(bad).is_err(), "{bad:?}");
         }
         assert!(new_document_file_name(&"가".repeat(200)).is_ok());
         assert!(new_document_file_name(&"가".repeat(201)).is_err());
+    }
+
+    #[test]
+    fn creating_a_new_document_supports_every_listed_format_and_passes_save_and_open_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        for &(ext, _) in SUPPORTED_NEW_DOCUMENT_FORMATS {
+            let input = format!("sample_{ext}.{ext}");
+            let (path, target, name) = create_new_document(dir.path(), &input)
+                .unwrap_or_else(|err| panic!("failed to create .{ext}: {err:?}"));
+            assert_eq!(name, input);
+            assert_eq!(path, dir.path().join(&input));
+            assert!(target.starts_with("file:///"), "{target}");
+            assert!(target.ends_with(&format!(".{ext}")), "{target}");
+            assert_eq!(file_link_target(&target).as_deref(), Some(target.as_str()));
+            assert!(
+                crate::windows::WindowKind::for_path(&path).is_some(),
+                ".{ext} must be openable by WindowKind::for_path"
+            );
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(!bytes.is_empty(), ".{ext} must not be empty");
+            verify_document_bytes(ext, &bytes)
+                .unwrap_or_else(|err| panic!(".{ext} failed verify_document_bytes: {err}"));
+        }
     }
 
     #[test]

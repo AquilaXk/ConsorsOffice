@@ -372,24 +372,24 @@ fn enterprise_security_fields_parse_with_defaults_view_and_env_overrides() {
     assert_eq!(view.audit_log_max_file_bytes, 5 * 1024 * 1024);
     assert_eq!(view.audit_log_max_files, 10);
 
-    // Env overrides take precedence over file values.
+    // Env overrides can only STRICTEN policy file settings (mandatory -> block_egress, lan_only -> loopback_only).
     let env = EnterpriseEnv {
         copilot_pii_mode: Some("block_egress".into()),
-        copilot_require_zdr: Some("false".into()),
+        copilot_require_zdr: Some("true".into()),
         copilot_zdr_attested_hosts: Some("gateway.corp.example".into()),
         network_mode: Some("loopback_only".into()),
-        audit_log_enabled: Some("false".into()),
+        audit_log_enabled: Some("true".into()),
         ..EnterpriseEnv::default()
     };
     let overridden = load_enterprise_policy(&env, Some(&dir.0)).unwrap();
     assert_eq!(overridden.copilot.pii_mode, PiiMode::BlockEgress);
-    assert!(!overridden.copilot.require_zdr);
+    assert!(overridden.copilot.require_zdr);
     assert_eq!(
         overridden.copilot.zdr_attested_hosts,
         vec!["gateway.corp.example"]
     );
     assert_eq!(overridden.network_mode, NetworkMode::LoopbackOnly);
-    assert!(!overridden.audit_log.enabled);
+    assert!(overridden.audit_log.enabled);
     assert!(
         overridden.proxy_for("api.example.com", 443, true).is_err()
             || overridden
@@ -397,6 +397,43 @@ fn enterprise_security_fields_parse_with_defaults_view_and_env_overrides() {
                 .unwrap()
                 .is_none()
     );
+
+    // Env overrides MUST fail closed when attempting to WEAKEN any loaded policy file security setting.
+    for (label, weaken_env) in [
+        (
+            "weaken piiMode",
+            EnterpriseEnv {
+                copilot_pii_mode: Some("optional".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+        (
+            "disable requireZdr",
+            EnterpriseEnv {
+                copilot_require_zdr: Some("false".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+        (
+            "weaken networkMode",
+            EnterpriseEnv {
+                network_mode: Some("cloud".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+        (
+            "disable auditLog",
+            EnterpriseEnv {
+                audit_log_enabled: Some("false".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+    ] {
+        assert!(
+            load_enterprise_policy(&weaken_env, Some(&dir.0)).is_err(),
+            "env override must not weaken policy file ({label})"
+        );
+    }
 }
 
 #[test]

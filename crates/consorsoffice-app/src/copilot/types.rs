@@ -373,7 +373,8 @@ pub struct CopilotAuditEvent<'a> {
     pub out_tokens: Option<u64>,
 }
 
-pub type CopilotAuditSink<'a> = dyn Fn(&CopilotAuditEvent<'_>) + 'a;
+pub type CopilotAuditSink<'a> =
+    dyn Fn(&CopilotAuditEvent<'_>) -> Result<(), ConsorsOfficeError> + 'a;
 
 /// 코파일럿이 호스트(데스크톱 셸)에 기대는 것: 일반 전송, 스트림 전송, 스트림 조각 통로, 기업 보안 정책, 감사 로그 싱크.
 #[derive(Clone, Copy, Default)]

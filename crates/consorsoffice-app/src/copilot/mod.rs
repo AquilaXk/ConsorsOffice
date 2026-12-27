@@ -165,7 +165,7 @@ fn handle_test_provider(
                 (o, Some(k))
             }
         };
-        sink(&CopilotAuditEvent {
+        let audit_res = sink(&CopilotAuditEvent {
             event: "copilot_test_provider",
             module: None,
             provider: provider.kind.as_id(),
@@ -180,6 +180,9 @@ fn handle_test_provider(
             in_tokens: None,
             out_tokens: None,
         });
+        if result.is_ok() {
+            audit_res?;
+        }
     }
     result
 }
@@ -235,7 +238,7 @@ fn handle_list_models(
                 (o, Some(k))
             }
         };
-        sink(&CopilotAuditEvent {
+        let audit_res = sink(&CopilotAuditEvent {
             event: "copilot_list_models",
             module: None,
             provider: provider.kind.as_id(),
@@ -250,6 +253,9 @@ fn handle_list_models(
             in_tokens: None,
             out_tokens: None,
         });
+        if result.is_ok() {
+            audit_res?;
+        }
     }
     result
 }
@@ -279,6 +285,7 @@ fn handle_run(
     let req = parse_run_request(entries)?;
     let mut host_label = String::new();
     let mut zdr_applied = false;
+    let mut pii_detected_count = 0usize;
     let outcome: Result<types::CopilotRunResponse, ConsorsOfficeError> = (|| {
         guard.validate_provider_lock(&req.provider, true)?;
         guard.validate_pii_override(req.allow_pii_once)?;
@@ -301,13 +308,14 @@ fn handle_run(
         guard.validate_host_allowed(&endpoint.host)?;
         zdr_applied =
             guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
-        let mut response = llm_client::run_remote_or_local_with_guard(
+        let mut response = llm_client::run_remote_or_local_with_guard_tracked(
             &req,
             &endpoint,
             host.llm,
             stream,
             cancel_handle,
             guard,
+            &mut pii_detected_count,
         )?;
 
         // Fail-closed read-only invariant across all providers.
@@ -337,10 +345,10 @@ fn handle_run(
                 error_kind: None,
                 in_tokens: resp.usage.map(|u| u.input_tokens),
                 out_tokens: resp.usage.map(|u| u.output_tokens),
-            }),
+            })?,
             Err(err) => {
                 let (out, kind) = audit_outcome_for_error(err);
-                sink(&CopilotAuditEvent {
+                let _ = sink(&CopilotAuditEvent {
                     event: "copilot_run",
                     module: Some(req.module.as_str()),
                     provider: req.provider.kind.as_id(),
@@ -348,7 +356,7 @@ fn handle_run(
                     host: &host_label,
                     network_mode: guard.network_mode,
                     pii_mode: guard.pii_mode,
-                    pii_redacted_count: 0,
+                    pii_redacted_count: pii_detected_count,
                     zdr_applied,
                     outcome: out,
                     error_kind: Some(kind),

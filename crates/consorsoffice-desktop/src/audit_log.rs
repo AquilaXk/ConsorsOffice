@@ -14,7 +14,7 @@ use consorsoffice_app::copilot::types::CopilotAuditEvent;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -263,10 +263,17 @@ fn open_append_secure(path: &Path) -> Result<fs::File, String> {
     let file = opts
         .open(path)
         .map_err(|_| "감사 로그 파일을 열지 못했습니다.".to_string())?;
+    let meta = file
+        .metadata()
+        .map_err(|_| "감사 로그 파일 메타데이터를 확인할 수 없습니다.".to_string())?;
+    if !meta.is_file() {
+        return Err("감사 로그 파일은 일반 파일이어야 합니다.".to_string());
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|_| "감사 로그 파일 권한(0600)을 설정하지 못했습니다.".to_string())?;
     }
     Ok(file)
 }
@@ -284,8 +291,41 @@ fn open_read_secure(path: &Path) -> Result<fs::File, String> {
         use std::os::unix::fs::OpenOptionsExt;
         opts.custom_flags(libc::O_NOFOLLOW);
     }
-    opts.open(path)
-        .map_err(|_| "감사 로그 파일을 읽지 못했습니다.".to_string())
+    let file = opts
+        .open(path)
+        .map_err(|_| "감사 로그 파일을 읽지 못했습니다.".to_string())?;
+    let meta = file
+        .metadata()
+        .map_err(|_| "감사 로그 파일 메타데이터를 확인할 수 없습니다.".to_string())?;
+    if !meta.is_file() || meta.len() > MAX_VERIFY_FILE_BYTES {
+        return Err("감사 로그 파일 검증에 실패했습니다.".to_string());
+    }
+    Ok(file)
+}
+
+fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+) -> Result<Option<String>, String> {
+    buf.clear();
+    let limit = (MAX_AUDIT_LINE_BYTES + 1) as u64;
+    let n = reader
+        .by_ref()
+        .take(limit)
+        .read_until(b'\n', buf)
+        .map_err(|_| "감사 로그를 읽지 못했습니다.".to_string())?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if buf.len() > MAX_AUDIT_LINE_BYTES {
+        return Err("감사 로그 줄 크기가 허용 상한을 초과했습니다.".to_string());
+    }
+    while matches!(buf.last(), Some(b'\n' | b'\r')) {
+        buf.pop();
+    }
+    String::from_utf8(buf.clone())
+        .map(Some)
+        .map_err(|_| "감사 로그가 올바른 UTF-8 형식이 아닙니다.".to_string())
 }
 
 fn rotated_path(dir: &Path, index: u8) -> PathBuf {
@@ -306,13 +346,10 @@ fn read_last_chain_tip(dir: &Path, max_files: u8) -> Result<(u64, String), Strin
             continue;
         }
         let file = open_read_secure(&path)?;
-        let reader = BufReader::new(file);
+        let mut reader = BufReader::new(file);
+        let mut line_buf = Vec::new();
         let mut last_line: Option<String> = None;
-        for line_res in reader.lines() {
-            let line = line_res.map_err(|_| "기존 감사 로그를 읽지 못했습니다.".to_string())?;
-            if line.len() > MAX_AUDIT_LINE_BYTES {
-                return Err("감사 로그 줄 크기가 허용 상한을 초과했습니다.".to_string());
-            }
+        while let Some(line) = read_bounded_line(&mut reader, &mut line_buf)? {
             if !line.trim().is_empty() {
                 last_line = Some(line);
             }
@@ -513,13 +550,10 @@ pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, String> {
 
     for path in &files {
         let file = open_read_secure(path)?;
-        let reader = BufReader::new(file);
+        let mut reader = BufReader::new(file);
+        let mut line_buf = Vec::new();
         let mut lines_in_file = 0usize;
-        for line_res in reader.lines() {
-            let line = line_res.map_err(|_| "감사 로그를 읽지 못했습니다.".to_string())?;
-            if line.len() > MAX_AUDIT_LINE_BYTES {
-                return Err("감사 로그 줄 크기가 허용 상한을 초과했습니다.".to_string());
-            }
+        while let Some(line) = read_bounded_line(&mut reader, &mut line_buf)? {
             if line.trim().is_empty() {
                 continue;
             }
@@ -582,27 +616,61 @@ pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, String> {
     })
 }
 
-static RUNTIME_AUDIT_LOGGER: OnceLock<Option<AuditLogger>> = OnceLock::new();
+static RUNTIME_AUDIT_LOGGER: OnceLock<Result<Option<AuditLogger>, String>> = OnceLock::new();
 
 /// Initializes the process audit logger once at desktop setup when `config.enabled == true`.
+/// Stores initialization failures fail-closed so subsequent Copilot IPC requests are refused.
 pub fn init_runtime(app_data_dir: Option<&Path>, config: AuditLogConfig) -> Result<(), String> {
     if !config.enabled {
-        let _ = RUNTIME_AUDIT_LOGGER.set(None);
+        let _ = RUNTIME_AUDIT_LOGGER.set(Ok(None));
         return Ok(());
     }
-    let dir = app_data_dir
-        .ok_or_else(|| "감사 로그용 앱 데이터 디렉터리를 확인할 수 없습니다.".to_string())?;
-    let logger = AuditLogger::open_under_app_data(dir, config)?;
-    let _ = RUNTIME_AUDIT_LOGGER.set(Some(logger));
-    Ok(())
+    let result = match app_data_dir {
+        Some(dir) => AuditLogger::open_under_app_data(dir, config).map(Some),
+        None => Err("감사 로그용 앱 데이터 디렉터리를 확인할 수 없습니다.".to_string()),
+    };
+    let status = result.as_ref().map(|_| ()).map_err(Clone::clone);
+    let _ = RUNTIME_AUDIT_LOGGER.set(result);
+    status
 }
 
-/// Appends a metadata-only copilot event to the runtime audit log when enabled.
-pub fn record_runtime_event(event: &CopilotAuditEvent<'_>) {
-    if let Some(Some(logger)) = RUNTIME_AUDIT_LOGGER.get() {
-        if let Err(err) = logger.append_event(event) {
-            eprintln!("audit log: {err}");
+fn check_runtime_state(
+    state: Option<&Result<Option<AuditLogger>, String>>,
+    audit_required: bool,
+) -> Result<Option<&AuditLogger>, String> {
+    match state {
+        Some(Ok(Some(logger))) => Ok(Some(logger)),
+        Some(Ok(None)) => {
+            if audit_required {
+                Err("감사 로그가 활성화되었으나 비활성 상태로 초기화되었습니다.".to_string())
+            } else {
+                Ok(None)
+            }
         }
+        Some(Err(err)) => Err(err.clone()),
+        None => {
+            if audit_required {
+                Err("감사 로그가 초기화되지 않았습니다.".to_string())
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}
+
+/// Checks whether the runtime audit logger is ready when `auditLog.enabled == true`.
+pub fn runtime_status_for_enabled() -> Result<(), String> {
+    check_runtime_state(RUNTIME_AUDIT_LOGGER.get(), true).map(|_| ())
+}
+
+/// Appends a metadata-only copilot event to the runtime audit log when enabled, failing closed on error.
+pub fn record_runtime_event(
+    event: &CopilotAuditEvent<'_>,
+    audit_required: bool,
+) -> Result<(), String> {
+    match check_runtime_state(RUNTIME_AUDIT_LOGGER.get(), audit_required)? {
+        Some(logger) => logger.append_event(event).map(|_| ()),
+        None => Ok(()),
     }
 }
 
@@ -749,5 +817,38 @@ mod tests {
             assert!(AuditLogger::open_under_app_data(&sym_root.0, cfg).is_err());
             assert!(verify_audit_chain(&sym_audit_dir).is_err());
         }
+    }
+
+    #[test]
+    fn bounded_line_reader_rejects_oversized_unterminated_line_without_unbounded_allocation() {
+        let root = TempAuditDir::new("oversize-line");
+        let audit_dir = root.0.join(AUDIT_DIR_NAME);
+        fs::create_dir_all(&audit_dir).unwrap();
+        let hostile = "A".repeat(MAX_AUDIT_LINE_BYTES + 2048);
+        fs::write(audit_dir.join(AUDIT_ACTIVE_FILE), hostile.as_bytes()).unwrap();
+        let cfg = AuditLogConfig {
+            enabled: true,
+            max_file_bytes: 1024 * 1024,
+            max_files: 3,
+        };
+        assert!(
+            AuditLogger::open_under_app_data(&root.0, cfg).is_err(),
+            "open must fail closed on oversized unterminated line"
+        );
+        assert!(
+            verify_audit_chain(&audit_dir).is_err(),
+            "verify must fail closed on oversized unterminated line"
+        );
+
+        // Runtime audit state fails closed when required and uninitialized, disabled, or init errored.
+        assert!(check_runtime_state(None, true).is_err());
+        assert!(check_runtime_state(None, false).unwrap().is_none());
+        let disabled: Result<Option<AuditLogger>, String> = Ok(None);
+        assert!(check_runtime_state(Some(&disabled), true).is_err());
+        assert!(check_runtime_state(Some(&disabled), false)
+            .unwrap()
+            .is_none());
+        let failed: Result<Option<AuditLogger>, String> = Err("symlink rejected".to_string());
+        assert!(check_runtime_state(Some(&failed), true).is_err());
     }
 }

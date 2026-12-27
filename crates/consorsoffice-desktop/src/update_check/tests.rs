@@ -812,5 +812,11 @@ fn update_check_blocks_external_github_requests_under_lan_only_and_loopback_only
             err.contains("차단"),
             "networkMode={mode:?} must fail-closed block GitHub release fetch: {err}"
         );
+        assert!(!should_spawn_background_check(Ok(&policy), false));
     }
+    // Policy load error must also suppress background update thread (fail-closed).
+    assert!(!should_spawn_background_check(Err("bad policy"), false));
+    let cloud = EnterprisePolicy::default();
+    assert!(should_spawn_background_check(Ok(&cloud), false));
+    assert!(!should_spawn_background_check(Ok(&cloud), true));
 }

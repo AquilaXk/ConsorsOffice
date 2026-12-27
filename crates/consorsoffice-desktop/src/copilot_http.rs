@@ -235,8 +235,9 @@ fn validate_locked_provider(
                 .trim()
                 .strip_prefix("models/")
                 .unwrap_or(locked_model.trim());
-            let expected_marker = format!("/models/{model_seg}:");
-            if !req.path.contains(&expected_marker) {
+            let gen_suffix = format!("/models/{model_seg}:generateContent");
+            let stream_suffix = format!("/models/{model_seg}:streamGenerateContent");
+            if !(req.path.ends_with(&gen_suffix) || req.path.ends_with(&stream_suffix)) {
                 return Err(WireTransportError::Security(
                     "관리자 정책에 의해 고정된 모델 ID와 일치하지 않습니다.".to_string(),
                 ));
@@ -561,6 +562,21 @@ fn run_with_policy(
     complete_https(req, &pinned_addrs, sink, policy)
 }
 
+fn proxy_connect_target_for_mode(
+    req_host: &str,
+    req_port: u16,
+    pinned_addrs: &[SocketAddr],
+    network_mode: NetworkMode,
+) -> Result<(String, u16), WireTransportError> {
+    if network_mode == NetworkMode::LanOnly {
+        let pinned = pinned_addrs.first().ok_or_else(|| {
+            WireTransportError::Protocol("확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string())
+        })?;
+        return Ok((pinned.ip().to_string(), pinned.port()));
+    }
+    Ok((req_host.to_string(), req_port))
+}
+
 fn complete_https(
     req: &CopilotLlmRequest,
     pinned_addrs: &[SocketAddr],
@@ -579,14 +595,22 @@ fn complete_https(
             WireTransportError::Security(format!("사내 프록시 설정이 올바르지 않습니다: {message}"))
         })?;
     let tcp = match proxy {
-        Some(proxy) => connect_proxy_tunnel_for_mode(
-            &proxy,
-            &req.host,
-            req.port,
-            Instant::now() + CONNECT_TIMEOUT,
-            &req.cancel,
-            policy.network_mode,
-        )?,
+        Some(proxy) => {
+            let (connect_host, connect_port) = proxy_connect_target_for_mode(
+                &req.host,
+                req.port,
+                pinned_addrs,
+                policy.network_mode,
+            )?;
+            connect_proxy_tunnel_for_mode(
+                &proxy,
+                &connect_host,
+                connect_port,
+                Instant::now() + CONNECT_TIMEOUT,
+                &req.cancel,
+                policy.network_mode,
+            )?
+        }
         None => connect_pinned_tcp(pinned_addrs, &req.cancel)?,
     };
     let tls_host = strip_ipv6_brackets(&req.host);
@@ -1138,5 +1162,94 @@ mod tests {
         };
         let err = run_with_policy(&bad_host, None, &lan_proxy_policy).unwrap_err();
         assert!(matches!(err, WireTransportError::Security(_)), "{err:?}");
+
+        // LanOnly proxy CONNECT must send the verified pinned IP literal (never the unpinned hostname).
+        let (target_v4, port_v4) = proxy_connect_target_for_mode(
+            "llm.corp.internal",
+            8443,
+            &[SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(10, 10, 0, 5)),
+                8443,
+            )],
+            NetworkMode::LanOnly,
+        )
+        .unwrap();
+        assert_eq!(target_v4, "10.10.0.5");
+        assert_eq!(port_v4, 8443);
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy_addr = listener.local_addr().unwrap();
+        let srv = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let _ = sock.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = [0u8; 512];
+            let n = sock.read(&mut buf).unwrap_or(0);
+            let _ = sock.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let proxy = ProxyEndpoint {
+            host: "127.0.0.1".to_string(),
+            port: proxy_addr.port(),
+            authorization: None,
+        };
+        let (ipv6_target, ipv6_port) = proxy_connect_target_for_mode(
+            "llm.corp.internal",
+            8443,
+            &[SocketAddr::new(
+                IpAddr::V6("fd12::1".parse().unwrap()),
+                8443,
+            )],
+            NetworkMode::LanOnly,
+        )
+        .unwrap();
+        let _sock = connect_proxy_tunnel_for_mode(
+            &proxy,
+            &ipv6_target,
+            ipv6_port,
+            Instant::now() + Duration::from_secs(3),
+            &CancelHandle::default(),
+            NetworkMode::LanOnly,
+        )
+        .unwrap();
+        let wire = srv.join().unwrap();
+        assert!(
+            wire.starts_with("CONNECT [fd12::1]:8443 HTTP/1.1\r\n"),
+            "LanOnly CONNECT must pin IP literal: {wire:?}"
+        );
+        assert!(!wire.contains("llm.corp.internal"));
+
+        // Google lock_provider must require exact :generateContent / :streamGenerateContent suffix.
+        let mut google_locked = EnterprisePolicy::default();
+        google_locked.copilot.provider = Some("google".to_string());
+        google_locked.copilot.base_url =
+            Some("https://generativelanguage.googleapis.com/v1beta".to_string());
+        google_locked.copilot.model = Some("gemini-2.5-pro".to_string());
+        google_locked.copilot.lock_provider = true;
+
+        let mut g_ok = base_local_req(443);
+        g_ok.is_https = true;
+        g_ok.host = "generativelanguage.googleapis.com".to_string();
+        g_ok.path = "/v1beta/models/gemini-2.5-pro:generateContent".to_string();
+        g_ok.url = format!("https://{}{}", g_ok.host, g_ok.path);
+        assert!(validate_locked_provider(&g_ok, &google_locked).is_ok());
+
+        let mut g_stream_ok = g_ok.clone();
+        g_stream_ok.path = "/v1beta/models/gemini-2.5-pro:streamGenerateContent".to_string();
+        g_stream_ok.url = format!("https://{}{}", g_stream_ok.host, g_stream_ok.path);
+        assert!(validate_locked_provider(&g_stream_ok, &google_locked).is_ok());
+
+        for bad_path in [
+            "/v1beta/models/gemini-2.5-pro:generateContent/extra",
+            "/v1beta/models/gemini-2.5-pro:otherAction",
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+        ] {
+            let mut g_bad = g_ok.clone();
+            g_bad.path = bad_path.to_string();
+            g_bad.url = format!("https://{}{}", g_bad.host, g_bad.path);
+            assert!(
+                validate_locked_provider(&g_bad, &google_locked).is_err(),
+                "must reject {bad_path}"
+            );
+        }
     }
 }

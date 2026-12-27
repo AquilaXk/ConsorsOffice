@@ -231,7 +231,7 @@ pub fn handle_compact_summary(
         Ok((out, ext.usage))
     })();
 
-    emit_compact_audit(
+    let audit_res = emit_compact_audit(
         host.audit_sink,
         guard,
         "copilot_compact_summary",
@@ -241,7 +241,13 @@ pub fn handle_compact_summary(
         zdr_applied,
         &outcome,
     );
-    outcome.map(|(json, _)| json)
+    match outcome {
+        Ok((json, _)) => {
+            audit_res?;
+            Ok(json)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 pub fn handle_suggest_next(
@@ -365,7 +371,7 @@ pub fn handle_suggest_next(
         Ok((out, ext.usage))
     })();
 
-    emit_compact_audit(
+    let audit_res = emit_compact_audit(
         host.audit_sink,
         guard,
         "copilot_suggest_next",
@@ -375,7 +381,13 @@ pub fn handle_suggest_next(
         zdr_applied,
         &outcome,
     );
-    outcome.map(|(json, _)| json)
+    match outcome {
+        Ok((json, _)) => {
+            audit_res?;
+            Ok(json)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 #[expect(
@@ -391,9 +403,9 @@ fn emit_compact_audit(
     pii_count: usize,
     zdr_applied: bool,
     result: &Result<(String, Option<super::usage::TokenUsage>), ConsorsOfficeError>,
-) {
+) -> Result<(), ConsorsOfficeError> {
     let Some(sink) = audit_sink else {
-        return;
+        return Ok(());
     };
     let (outcome, error_kind, in_tokens, out_tokens) = match result {
         Ok((_, usage)) => (
@@ -421,7 +433,7 @@ fn emit_compact_audit(
         error_kind,
         in_tokens,
         out_tokens,
-    });
+    })
 }
 
 fn build_compaction_user_prompt(history: &[HistoryMessage], previous_summary: &str) -> String {

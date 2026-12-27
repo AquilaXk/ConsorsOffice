@@ -487,6 +487,7 @@ fn require_zdr_injects_wire_flags_and_blocks_unattested_or_google_ai_studio() {
             ev.outcome.to_string(),
             ev.zdr_applied,
         ));
+        Ok(())
     };
     let writers = ShellWriters {
         llm: Some(&llm),
@@ -568,4 +569,161 @@ fn require_zdr_injects_wire_flags_and_blocks_unattested_or_google_ai_studio() {
             .any(|(e, o, z)| e == "copilot_run" && o == "ok" && *z),
         "allowed ZDR event must be audited with zdr_applied=true: {audits:?}"
     );
+}
+
+#[test]
+fn mandatory_redacts_instructions_and_block_egress_audits_detected_count_and_fails_closed_on_audit_error(
+) {
+    // 1. PiiMode::Mandatory must mask PII inside req.instructions (embedded into system_prompt).
+    let mandatory_guard = CopilotEnterpriseGuard {
+        pii_mode: PiiMode::Mandatory,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let captured_bodies: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let llm_capture = |req: &CopilotLlmRequest| {
+        captured_bodies.lock().unwrap().push(req.body_json.clone());
+        Ok(ok_openai_reply("확인"))
+    };
+    let mandatory_writers = ShellWriters {
+        llm: Some(&llm_capture),
+        copilot_enterprise: Some(&mandatory_guard),
+        ..ShellWriters::default()
+    };
+    let payload_with_instruction_pii = r#"{
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약해 줘",
+        "instructions": "담당자 secret-owner@corp.example 와 010-2222-3333 으로 회신",
+        "provider": {
+            "kind": "openai",
+            "baseUrl": "https://1.1.1.1/v1",
+            "model": "gpt-4o",
+            "apiKey": "sk-test"
+        }
+    }"#;
+    assert!(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            payload_with_instruction_pii,
+            "w1",
+            mandatory_writers,
+        )
+        .is_ok()
+    );
+    let sent = &captured_bodies.lock().unwrap()[0];
+    assert!(
+        !sent.contains("secret-owner@corp.example"),
+        "mandatory mode must redact email inside instructions: {sent}"
+    );
+    assert!(
+        !sent.contains("010-2222-3333"),
+        "mandatory mode must redact phone inside instructions: {sent}"
+    );
+    assert!(
+        sent.contains("[PII_EMAIL_"),
+        "redacted placeholder must appear in system prompt: {sent}"
+    );
+
+    // 2. PiiMode::BlockEgress must block on instructions PII with 0 egress and report actual count in audit event.
+    let block_guard = CopilotEnterpriseGuard {
+        pii_mode: PiiMode::BlockEgress,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let calls = AtomicUsize::new(0);
+    let audited_counts: Mutex<Vec<(String, usize)>> = Mutex::new(Vec::new());
+    let llm_count = |_req: &CopilotLlmRequest| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok(ok_openai_reply("ok"))
+    };
+    let audit_capture = |ev: &CopilotAuditEvent<'_>| {
+        audited_counts
+            .lock()
+            .unwrap()
+            .push((ev.outcome.to_string(), ev.pii_redacted_count));
+        Ok(())
+    };
+    let block_writers = ShellWriters {
+        llm: Some(&llm_count),
+        copilot_enterprise: Some(&block_guard),
+        copilot_audit: Some(&audit_capture),
+        ..ShellWriters::default()
+    };
+    let err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        payload_with_instruction_pii,
+        "w1",
+        block_writers,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ConsorsOfficeError::SecurityViolation(_)));
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        0,
+        "zero egress on instruction PII"
+    );
+    let counts = audited_counts.lock().unwrap();
+    assert_eq!(
+        counts.as_slice(),
+        &[("blocked".to_string(), 2)],
+        "audit event must record actual detected PII count on BlockEgress rejection"
+    );
+
+    // 3. Failing audit sink must fail closed on copilot_run.
+    let failing_audit = |_ev: &CopilotAuditEvent<'_>| {
+        Err(ConsorsOfficeError::SecurityViolation(
+            "audit write failed".to_string(),
+        ))
+    };
+    let fail_audit_writers = ShellWriters {
+        llm: Some(&llm_count),
+        copilot_audit: Some(&failing_audit),
+        ..ShellWriters::default()
+    };
+    let clean_payload = r#"{
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약",
+        "provider": {
+            "kind": "openai",
+            "baseUrl": "https://1.1.1.1/v1",
+            "model": "gpt-4o",
+            "apiKey": "sk-test"
+        }
+    }"#;
+    let err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        clean_payload,
+        "w1",
+        fail_audit_writers,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ConsorsOfficeError::SecurityViolation(_)));
+
+    // 4. run_remote_or_local_with_guard directly enforces check_policy_loaded().
+    let broken_guard = CopilotEnterpriseGuard::from_load_error("bad policy".to_string());
+    let req = make_run_request("openai", "https://1.1.1.1/v1", "gpt-4o");
+    let ep = validate_provider_target_with_mode(
+        false,
+        "https://1.1.1.1/v1",
+        EndpointTarget::OpenAiChat {
+            default_prefix: "/v1",
+        },
+        NetworkMode::Cloud,
+    )
+    .unwrap();
+    let direct_err = consorsoffice_app::copilot::llm_client::run_remote_or_local_with_guard(
+        &req,
+        &ep,
+        Some(&llm_count),
+        None,
+        consorsoffice_app::copilot::cancel::CancelHandle::default(),
+        &broken_guard,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        direct_err,
+        ConsorsOfficeError::SecurityViolation(_)
+    ));
 }

@@ -574,15 +574,30 @@ pub fn load_enterprise_policy(
         }
     }
 
-    let raw_pii_mode = env
+    let file_pii_mode = PiiMode::parse(file_policy.copilot.pii_mode.trim()).ok_or_else(|| {
+        "기업 정책의 piiMode는 optional, mandatory, block_egress 중 하나여야 합니다.".to_string()
+    })?;
+    policy.copilot.pii_mode = match env
         .copilot_pii_mode
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(file_policy.copilot.pii_mode.trim());
-    policy.copilot.pii_mode = PiiMode::parse(raw_pii_mode).ok_or_else(|| {
-        "기업 정책의 piiMode는 optional, mandatory, block_egress 중 하나여야 합니다.".to_string()
-    })?;
+    {
+        Some(raw) => {
+            let env_mode = PiiMode::parse(raw).ok_or_else(|| {
+                "기업 정책의 piiMode는 optional, mandatory, block_egress 중 하나여야 합니다."
+                    .to_string()
+            })?;
+            if used_file && pii_mode_rank(env_mode) < pii_mode_rank(file_pii_mode) {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 개인정보 보호 수준(piiMode)을 완화할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_mode
+        }
+        None => file_pii_mode,
+    };
 
     policy.copilot.require_zdr = match env
         .copilot_require_zdr
@@ -590,7 +605,16 @@ pub fn load_enterprise_policy(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(raw) => parse_env_bool(raw, "requireZdr")?,
+        Some(raw) => {
+            let env_zdr = parse_env_bool(raw, "requireZdr")?;
+            if used_file && file_policy.copilot.require_zdr && !env_zdr {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 ZDR 요구(requireZdr)를 해제할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_zdr
+        }
         None => file_policy.copilot.require_zdr,
     };
 
@@ -624,15 +648,32 @@ pub fn load_enterprise_policy(
         }
     }
 
-    let raw_network_mode = env
+    let file_network_mode = NetworkMode::parse(file_policy.network.network_mode.trim())
+        .ok_or_else(|| {
+            "기업 정책의 networkMode는 cloud, lan_only, loopback_only 중 하나여야 합니다."
+                .to_string()
+        })?;
+    policy.network_mode = match env
         .network_mode
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(file_policy.network.network_mode.trim());
-    policy.network_mode = NetworkMode::parse(raw_network_mode).ok_or_else(|| {
-        "기업 정책의 networkMode는 cloud, lan_only, loopback_only 중 하나여야 합니다.".to_string()
-    })?;
+    {
+        Some(raw) => {
+            let env_mode = NetworkMode::parse(raw).ok_or_else(|| {
+                "기업 정책의 networkMode는 cloud, lan_only, loopback_only 중 하나여야 합니다."
+                    .to_string()
+            })?;
+            if used_file && network_mode_rank(env_mode) < network_mode_rank(file_network_mode) {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 네트워크 분리 수준(networkMode)을 완화할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_mode
+        }
+        None => file_network_mode,
+    };
 
     let audit_enabled = match env
         .audit_log_enabled
@@ -640,7 +681,16 @@ pub fn load_enterprise_policy(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(raw) => parse_env_bool(raw, "auditLog.enabled")?,
+        Some(raw) => {
+            let env_enabled = parse_env_bool(raw, "auditLog.enabled")?;
+            if used_file && file_policy.audit_log.enabled && !env_enabled {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 감사 로그(auditLog.enabled)를 끌 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_enabled
+        }
         None => file_policy.audit_log.enabled,
     };
     policy.audit_log = AuditLogConfig {
@@ -727,6 +777,22 @@ pub fn load_enterprise_policy(
         PolicySource::None
     };
     Ok(policy)
+}
+
+fn pii_mode_rank(mode: PiiMode) -> u8 {
+    match mode {
+        PiiMode::Optional => 0,
+        PiiMode::Mandatory => 1,
+        PiiMode::BlockEgress => 2,
+    }
+}
+
+fn network_mode_rank(mode: NetworkMode) -> u8 {
+    match mode {
+        NetworkMode::Cloud => 0,
+        NetworkMode::LanOnly => 1,
+        NetworkMode::LoopbackOnly => 2,
+    }
 }
 
 fn parse_env_bool(raw: &str, label: &str) -> Result<bool, String> {

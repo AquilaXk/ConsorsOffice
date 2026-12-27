@@ -196,14 +196,33 @@ async fn ipc_dispatch(
                 copilot_http::send_stream_piece(channel, event);
             }
         };
-        let enterprise_guard = match enterprise_policy::runtime_policy() {
-            Ok(policy) => policy.copilot_guard(),
-            Err(err) => {
-                consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(err)
+        let (enterprise_guard, audit_required) = match enterprise_policy::runtime_policy() {
+            Ok(policy) => {
+                if policy.audit_log.enabled {
+                    match audit_log::runtime_status_for_enabled() {
+                        Ok(()) => (policy.copilot_guard(), true),
+                        Err(err) => (
+                            consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(
+                                format!("감사 로그 초기화 실패: {err}"),
+                            ),
+                            true,
+                        ),
+                    }
+                } else {
+                    (policy.copilot_guard(), false)
+                }
             }
+            Err(err) => (
+                consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(err),
+                false,
+            ),
         };
         let audit_sink = |event: &consorsoffice_app::copilot::types::CopilotAuditEvent<'_>| {
-            audit_log::record_runtime_event(event);
+            audit_log::record_runtime_event(event, audit_required).map_err(|err| {
+                consorsoffice_formats::ConsorsOfficeError::SecurityViolation(format!(
+                    "감사 로그 기록에 실패하여 요청이 차단되었습니다: {err}"
+                ))
+            })
         };
         let writers = ShellWriters {
             pdf: Some(&draw),

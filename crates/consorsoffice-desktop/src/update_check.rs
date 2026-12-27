@@ -858,6 +858,18 @@ fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+fn should_spawn_background_check(
+    policy_res: Result<&crate::enterprise_policy::EnterprisePolicy, &str>,
+    smoke_mode: bool,
+) -> bool {
+    !smoke_mode
+        && matches!(
+            policy_res,
+            Ok(policy)
+                if policy.network_mode == consorsoffice_app::copilot::types::NetworkMode::Cloud
+        )
+}
+
 /// Creates the service (the page can always ask for its state) and, unless this is the smoke run,
 /// starts the background check.
 pub fn start(app: &AppHandle, smoke_mode: bool) {
@@ -869,10 +881,8 @@ pub fn start(app: &AppHandle, smoke_mode: bool) {
         current_version(&app_version),
     ));
     app.manage(Arc::clone(&service));
-    if smoke_mode
-        || crate::enterprise_policy::runtime_policy()
-            .is_ok_and(|p| p.network_mode != consorsoffice_app::copilot::types::NetworkMode::Cloud)
-    {
+    let policy_res = crate::enterprise_policy::runtime_policy();
+    if !should_spawn_background_check(policy_res.as_ref().map_err(String::as_str), smoke_mode) {
         return;
     }
     std::thread::spawn(move || {

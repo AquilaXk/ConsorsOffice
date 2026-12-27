@@ -12,7 +12,7 @@ use super::operations::{
     validate_locations, validate_operations, validate_tool_calls, ValidatedOperations,
 };
 use super::pii::{PiiVault, StreamingPiiRestorer};
-use super::prompt::build_prompt_bundle_for_llm;
+use super::prompt::build_prompt_bundle_for_llm_with_instructions;
 use super::providers::{
     build_provider_chat_body_with_zdr, build_provider_headers, build_provider_ping_body_with_zdr,
     extract_provider_completion_full, parse_discovered_models, serialize_models_response,
@@ -387,6 +387,28 @@ pub fn run_remote_or_local_with_guard(
     cancel: CancelHandle,
     guard: &CopilotEnterpriseGuard,
 ) -> Result<CopilotRunResponse, ConsorsOfficeError> {
+    let mut pii_redacted_out = 0usize;
+    run_remote_or_local_with_guard_tracked(
+        req,
+        endpoint,
+        host_llm,
+        stream,
+        cancel,
+        guard,
+        &mut pii_redacted_out,
+    )
+}
+
+pub(super) fn run_remote_or_local_with_guard_tracked(
+    req: &CopilotRunRequest,
+    endpoint: &ValidatedEndpoint,
+    host_llm: Option<&CopilotLlmClient<'_>>,
+    stream: Option<StreamPlan<'_>>,
+    cancel: CancelHandle,
+    guard: &CopilotEnterpriseGuard,
+    pii_redacted_out: &mut usize,
+) -> Result<CopilotRunResponse, ConsorsOfficeError> {
+    guard.check_policy_loaded()?;
     if req.provider.model.trim().is_empty() {
         return Err(ConsorsOfficeError::InvalidArgument(
             "모델 ID를 입력하세요.".to_string(),
@@ -394,8 +416,6 @@ pub fn run_remote_or_local_with_guard(
     }
     guard.validate_pii_override(req.allow_pii_once)?;
     let headers = build_provider_headers(&req.provider)?;
-    let (system_prompt, raw_context_block, raw_volatile_state, raw_user_prompt) =
-        build_prompt_bundle_for_llm(req)?;
     let one_shot = req.lightweight || req.command.is_some();
 
     let is_loopback_target = req.provider.kind.is_local_loopback()
@@ -409,6 +429,13 @@ pub fn run_remote_or_local_with_guard(
         PiiMode::Optional => !is_loopback_target && !req.allow_pii_once,
         PiiMode::Mandatory | PiiMode::BlockEgress => !is_loopback_target,
     };
+    let instructions_to_send = if pii_protected && !req.instructions.is_empty() {
+        vault.redact_text_sequential(&req.instructions)
+    } else {
+        req.instructions.clone()
+    };
+    let (system_prompt, raw_context_block, raw_volatile_state, raw_user_prompt) =
+        build_prompt_bundle_for_llm_with_instructions(req, &instructions_to_send)?;
     let (history_to_send, ctx_to_send, volatile_to_send, prompt_to_send, steps_to_send) =
         if !pii_protected {
             (
@@ -423,7 +450,7 @@ pub fn run_remote_or_local_with_guard(
                 req.loop_steps.clone(),
             )
         } else {
-            // 실제 배치 순서(Tier 2 문서 -> Tier 3 priorHistory -> Tier 4 가변/질문 -> Tier 5 loopSteps)대로 순차 예약·치환한다.
+            // 실제 배치 순서(Tier 1 지시문 -> Tier 2 문서 -> Tier 3 priorHistory -> Tier 4 가변/질문 -> Tier 5 loopSteps)대로 순차 예약·치환한다.
             let redacted_ctx = vault.redact_text_sequential(&raw_context_block);
             let redacted_history = if one_shot {
                 Vec::new()
@@ -433,16 +460,13 @@ pub fn run_remote_or_local_with_guard(
             let redacted_volatile = vault.redact_text_sequential(&raw_volatile_state);
             let redacted_prompt = vault.redact_text_sequential(&raw_user_prompt);
             let redacted_steps = vault.redact_history_sequential(&req.loop_steps);
-            if guard.pii_mode == PiiMode::BlockEgress {
-                if !req.instructions.is_empty() {
-                    let _ = vault.redact_text_sequential(&req.instructions);
-                }
-                if vault.redacted_count() > 0 {
-                    return Err(ConsorsOfficeError::SecurityViolation(
-                        "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
-                            .to_string(),
-                    ));
-                }
+            let detected = vault.redacted_count();
+            *pii_redacted_out = detected;
+            if guard.pii_mode == PiiMode::BlockEgress && detected > 0 {
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
+                        .to_string(),
+                ));
             }
             (
                 redacted_history,

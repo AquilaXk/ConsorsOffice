@@ -2983,15 +2983,41 @@ export class WasmBridge {
     this.requireSessionId();
     if (!query) return { ok: true, count: 0 };
     let count = 0;
-    const flags = caseSensitive ? 'g' : 'gi';
-    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(escaped, flags);
+    const needle = caseSensitive ? query : query.toLowerCase();
     for (const sec of this._sections) {
       for (const p of sec.paragraphs) {
-        const matches = p.text.match(re);
-        if (matches && matches.length > 0) {
-          count += matches.length;
-          p.text = p.text.replace(re, replacement);
+        const text = p.text;
+        const hay = caseSensitive ? text : text.toLowerCase();
+        if (hay.length === text.length) {
+          let idx = hay.indexOf(needle);
+          if (idx < 0) continue;
+          let out = '';
+          let last = 0;
+          while (idx >= 0) {
+            out += text.slice(last, idx) + replacement;
+            last = idx + needle.length;
+            count += 1;
+            idx = hay.indexOf(needle, last);
+          }
+          p.text = out + text.slice(last);
+        } else {
+          let out = '';
+          let i = 0;
+          let replacedHere = 0;
+          while (i <= text.length - query.length) {
+            if (text.slice(i, i + query.length).toLowerCase() === needle) {
+              out += replacement;
+              i += query.length;
+              replacedHere += 1;
+            } else {
+              out += text[i];
+              i += 1;
+            }
+          }
+          if (replacedHere > 0) {
+            count += replacedHere;
+            p.text = out + text.slice(i);
+          }
         }
       }
     }

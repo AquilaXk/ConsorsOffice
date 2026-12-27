@@ -22,7 +22,7 @@ const DOC_PARITY = readText(path.join(REPO, "docs/parity/doc.md"));
 const POLICY = readText(path.join(REPO, "docs/policy-decisions.md"));
 const WEIGHTS = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
 const SECTION_MODEL = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_page_setup.rs"));
-const OOXML_READER = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_read_ooxml.rs"));
+const OOXML_READER = readText(path.join(REPO, "crates/consorsoffice-formats/src/doc_engine/docx_read_helpers.rs"));
 const OOXML_WRITER = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_page_frame.rs"));
 const PRINT_WEBVIEW = readText(path.join(REPO, "crates/consorsoffice-desktop/src/print_webview.rs"));
 
@@ -49,9 +49,14 @@ test("PD-1036 engine evidence: PD-1041 adds the paper source, section direction 
   for (const field of ["paper_source", "direction", "doc_grid", "text_direction"]) {
     assert.equal(struct[1].includes(field), true, `RichSectionSetup has ${field}`);
   }
-  for (const token of ["w:paperSrc", "w:bidi", "w:docGrid", "w:textDirection"]) {
-    assert.ok(OOXML_READER.includes(token), `DOCX reader reads ${token}`);
-    assert.ok(OOXML_WRITER.includes(token) || OOXML_WRITER.includes("w:docGrid"), `DOCX writer emits ${token}`);
+  for (const [local, wire] of [
+    ["paperSrc", "w:paperSrc"],
+    ["bidi", "w:bidi"],
+    ["docGrid", "w:docGrid"],
+    ["textDirection", "w:textDirection"],
+  ]) {
+    assert.ok(OOXML_READER.includes(`"${local}"`), `DOCX reader reads ${wire}`);
+    assert.ok(OOXML_WRITER.includes(wire) || OOXML_WRITER.includes("w:docGrid"), `DOCX writer emits ${wire}`);
   }
   assert.match(PRINT_WEBVIEW, /pub fn print_webview\(_caller: ShellCaller, window: WebviewWindow\)/);
 });

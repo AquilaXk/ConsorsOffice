@@ -36,8 +36,8 @@ const POLICY = readText(path.join(REPO, "docs/policy-decisions.md"));
 const WEIGHTS = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
 const SECTION_MODEL = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_page_setup.rs"));
 const PAGE_FRAME = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_document.rs"));
-const READER = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_read_page_setup.rs"));
-const OOXML_READER = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_read_ooxml.rs"));
+const READER = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_page_setup.rs"));
+const OOXML_READER = readText(path.join(REPO, "crates/consorsoffice-formats/src/doc_engine/docx_read_helpers.rs"));
 const WRITER = readText(path.join(REPO, "crates/consorsoffice-formats/src/rich_page_frame.rs"));
 const JSON_LAYER = readText(path.join(REPO, "crates/consorsoffice-app/src/page_setup_json.rs"));
 const CONVERT = readText(path.join(REPO, "crates/consorsoffice-app/src/convert_structured.rs"));
@@ -92,9 +92,14 @@ test("PD-1041 static contract: engine model, DOCX/JSON round-trip, UI controls a
     assert.ok(PAGE_FRAME.includes(field), `RichPageFrame has ${field}`);
   }
   assert.ok(PAGE_FRAME.includes("effective_section_flow"));
-  for (const token of ["w:paperSrc", "w:bidi", "w:docGrid", "w:textDirection"]) {
-    assert.ok(READER.includes(token) || OOXML_READER.includes(token), `DOCX reader reads ${token}`);
-    assert.ok(WRITER.includes(token), `DOCX writer emits ${token}`);
+  for (const [local, wire] of [
+    ["paperSrc", "w:paperSrc"],
+    ["bidi", "w:bidi"],
+    ["docGrid", "w:docGrid"],
+    ["textDirection", "w:textDirection"],
+  ]) {
+    assert.ok(READER.includes(wire) || OOXML_READER.includes(`"${local}"`), `DOCX reader reads ${wire}`);
+    assert.ok(WRITER.includes(wire), `DOCX writer emits ${wire}`);
   }
   for (const token of ["paperSource", "docGrid", "textDirection", "paper_source", "doc_grid", "text_direction"]) {
     assert.ok(JSON_LAYER.includes(token), `page_setup_json has ${token}`);

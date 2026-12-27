@@ -134,8 +134,8 @@ test("PD-1069 tokens, engine wiring, docs and policy stay registered", () => {
   assert.match(engine, /w:autoRedefine/);
   assert.match(engine, /eo:scope="template"/);
   assert.match(engine, /pub enum RichStyleType/);
-  const reader = read("crates/consorsoffice-formats/src/rich_read_ooxml/word_blocks.rs");
-  assert.match(reader, /w:autoRedefine/);
+  const reader = read("crates/consorsoffice-formats/src/doc_engine/docx_read_helpers.rs");
+  assert.match(reader, /autoRedefine/);
   assert.match(reader, /eo:scope/);
   const structured = read("crates/consorsoffice-app/src/convert_structured_blocks.rs");
   assert.match(structured, /autoUpdate/);

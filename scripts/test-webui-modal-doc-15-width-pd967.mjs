@@ -135,7 +135,7 @@ test("PD-967 policy entry, PD-779 amendment, parity rows, weights and vacant num
   assert.equal((PARITY.match(/PD-967/g) ?? []).length >= 3, true, "columns, protect and open-password parity rows record PD-967");
   assert.equal(PARITY.includes("임시 인셋"), false, "parity rows no longer describe a temporary inset");
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-15-width-pd967.mjs"]) && WEIGHTS["test-webui-modal-doc-15-width-pd967.mjs"] >= 1);
-  for (const reserved of [956, 957, 958, 959, 966]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [955, 960]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const reserved of [958, 959, 966]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [955, 956, 957, 960]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(967), false, "PD-967 is used, not vacant");
 });

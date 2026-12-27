@@ -166,7 +166,7 @@ test("PD-960 policy, PD-779 rule, weights and vacant numbers are registered", ()
   assert.match(section779, /136×28 CSS px/);
   assert.match(section779, /125px/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-box-width-token-pd960.mjs"]) && WEIGHTS["test-webui-box-width-token-pd960.mjs"] >= 1);
-  for (const reserved of [956, 957, 958, 959]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [953, 954, 955]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const reserved of [958, 959]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [953, 954, 955, 956, 957]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(960), false, "PD-960 is used, not vacant");
 });

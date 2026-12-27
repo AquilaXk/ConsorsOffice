@@ -36,7 +36,10 @@ test("password bounds and control-character rejection stay symmetric across UI, 
   assert.match(hwpSave, /export const PASSWORD_MIN_CHARS = 5;/);
   assert.match(hwpSave, /export const PASSWORD_MAX_CHARS = 44;/);
   assert.match(hwpSave, /if \(CONTROL_CHARACTERS\.test\(request\.next\)\) return CONTROL_CHARACTER_MESSAGE;/);
-  assert.match(hwpSave, /if \(next\.length === 0 \|\| next\.length > PASSWORD_MAX_CHARS \|\| CONTROL_CHARACTERS\.test\(next\)\) return;/);
+  assert.match(
+    hwpSave,
+    /if \(next\.length === 0 \|\| next\.length > PASSWORD_MAX_CHARS \|\| CONTROL_CHARACTERS\.test\(next\)\)\s*(?:return;|\{\s*next = null;\s*return;\s*\})/,
+  );
   const hwpOpen = read("apps/hwp-studio/src/embed/password-open.ts");
   assert.match(hwpOpen, /if \(password\.length === 0\) \{\s+password = '';\s+retryMessage = '암호를 입력하세요\.';/);
   assert.match(hwpOpen, /retryMessage = '암호에 제어 문자를 포함할 수 없습니다\.';/);

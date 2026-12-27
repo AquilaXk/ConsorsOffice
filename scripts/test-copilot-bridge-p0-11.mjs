@@ -9,19 +9,12 @@ import {
   readParagraphRange,
 } from "../apps/hwp-studio/src/embed/copilot-bridge.ts";
 
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-let enginePromise = null;
 
 async function loadEngine() {
-  if (!enginePromise) {
-    enginePromise = (async () => {
-      globalThis.measureTextWidth = (_font, text) => String(text).length * 10;
-      const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-      mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-      return mod;
-    })();
-  }
-  return enginePromise;
+  return loadNativeHwpEngine();
 }
 
 function paragraphHarness(paragraphs) {

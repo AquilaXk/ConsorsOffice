@@ -303,9 +303,7 @@ test("tracked package manifests match their lockfiles and Cargo.toml stays the a
     assert.equal(lock.packages?.[""]?.name, manifest.name, `${lockRel} root entry name matches`);
     assert.equal(lock.packages?.[""]?.version, manifest.version, `${lockRel} root entry version matches`);
   }
-  const vendor = JSON.parse(read("vendor/hwp2x-core/package.json"));
-  const provenance = JSON.parse(read("vendor/hwp2x-core/PROVENANCE.json"));
-  assert.equal(vendor.version, provenance.version, "vendored package version matches PROVENANCE version");
+  assert.equal(fs.existsSync(path.join(ROOT, "vendor", "hwp2x-core")), false, "hwp2x-core WASM package is removed (PD-1095)");
 });
 
 test("hand-written release notes exist for every versioned CHANGELOG section and follow the two-language contract", () => {

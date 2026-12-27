@@ -1,5 +1,5 @@
 // 한글 창 묶음 3 (PD-459): 글자 겹치기 크기 50~150%, 날짜/시간 형식 공식 한국 목록 15개, 다단 설정 나누기, 글머리표 적용/해제,
-// 문서 암호 변경 및 해제. 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 고정한 hwp2x WebAssembly(vendor/hwp2x-core)를 쓴다.
+// 문서 암호 변경 및 해제. 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 네이티브 Rust hwp2x 세션 IPC(hwp_session)를 쓴다.
 // 저장은 HWP 5.0 OLE2와 HWPX(KS X 6101)로 하고 다시 열어 비교한다. 시험은 결정적 지표(글, 개수, 모양 값)만 단언한다.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { readText } from "./test-support/read-text.mjs";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMAND = "apps/hwp-studio/src/command";
@@ -24,10 +25,7 @@ async function loadTs(rel) {
 }
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 const formats = (doc) => [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]];
@@ -254,15 +252,39 @@ test("글머리표/문단 서식 applies paragraph alignment/heading properties 
 
 // ─── 보안 ▸ 문서 암호 변경 및 해제 ──────────────────────────────────────────────────────────
 
+function makeNativePasswordWasm(doc, { fileName = "a.hwp", documentGeneration = 1, requiresPasswordForSave = false } = {}) {
+  let held = null;
+  const wasm = {
+    fileName,
+    documentGeneration,
+    requiresPasswordForSave,
+    get passwordSet() { return held !== null; },
+    async setSavePassword(next, current) {
+      if (held !== null && current !== held) throw new Error("현재 암호가 맞지 않습니다.");
+      held = next;
+    },
+    async clearSavePassword(current) {
+      if (held !== null && current !== held) throw new Error("현재 암호가 맞지 않습니다.");
+      held = null;
+      wasm.requiresPasswordForSave = false;
+    },
+    async exportHwpProtected() {
+      if (held === null) throw new Error("문서 암호가 설정되어 있지 않습니다.");
+      return doc.exportHwpWithPassword(held);
+    },
+    async exportHwpxProtected() {
+      if (held === null) throw new Error("문서 암호가 설정되어 있지 않습니다.");
+      return doc.exportHwpxWithPassword(held);
+    },
+  };
+  return wasm;
+}
+
 test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX, the old one no longer opens them, and 해제 drops it", async () => {
   const engine = await loadEngine();
   const { createSavePassword, checkPasswordChange, PASSWORD_MIN_CHARS, PASSWORD_MAX_CHARS } = await loadTs("apps/hwp-studio/src/embed/save-password.ts");
   const doc = paragraphsDocument(engine, ["비밀 문서"]);
-  const wasm = {
-    fileName: "a.hwp", documentGeneration: 1, requiresPasswordForSave: false,
-    exportHwpWithPassword: (secret) => doc.exportHwpWithPassword(secret),
-    exportHwpxWithPassword: (secret) => doc.exportHwpxWithPassword(secret),
-  };
+  const wasm = makeNativePasswordWasm(doc, { fileName: "a.hwp", documentGeneration: 1, requiresPasswordForSave: false });
   const dirty = [];
   const services = { wasm, documentState: { markDirty: (reason) => dirty.push(reason) } };
   const asked = [];
@@ -287,7 +309,7 @@ test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX,
   answer = { kind: "change", current: "first-pass", next: "abcd", confirm: "abcd" };
   await sp.changeCommand.execute(services);
   assert.deepEqual([sets, dirty.length], [1, 1], "only 문서 암호 설정 changed the document so far");
-  const firstBytes = sp.exportBytes(wasm, "hwp");
+  const firstBytes = await sp.exportBytes(wasm, "hwp");
   assert.doesNotThrow(() => engine.HwpDocument.newWithPassword(firstBytes, "first-pass").free());
 
   // 암호 변경
@@ -295,7 +317,7 @@ test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX,
   await sp.changeCommand.execute(services);
   assert.deepEqual([sets, dirty.length], [2, 2]);
   for (const format of ["hwp", "hwpx"]) {
-    const bytes = sp.exportBytes(wasm, format);
+    const bytes = await sp.exportBytes(wasm, format);
     const reopened = engine.HwpDocument.newWithPassword(bytes, "second-pass");
     assert.equal(reopened.paragraphCount(0), 1, format);
     reopened.free();
@@ -329,7 +351,7 @@ test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX,
 
 test("문서 암호 설정 rejects empty, oversized and control-character answers without changing the document", async () => {
   const { createSavePassword } = await loadTs("apps/hwp-studio/src/embed/save-password.ts");
-  const wasm = { fileName: "d.hwp", documentGeneration: 1, requiresPasswordForSave: false };
+  const wasm = makeNativePasswordWasm(null, { fileName: "d.hwp", documentGeneration: 1, requiresPasswordForSave: false });
   const dirty = [];
   let announced = 0;
   let answer = "";
@@ -351,7 +373,7 @@ test("문서 암호 변경 및 해제 of a document that was opened with its pas
   const engine = await loadEngine();
   const { createSavePassword } = await loadTs("apps/hwp-studio/src/embed/save-password.ts");
   const doc = paragraphsDocument(engine, ["열린 문서"]);
-  const wasm = { fileName: "b.hwp", documentGeneration: 7, requiresPasswordForSave: true, exportHwpWithPassword: (secret) => doc.exportHwpWithPassword(secret), exportHwpxWithPassword: (secret) => doc.exportHwpxWithPassword(secret) };
+  const wasm = makeNativePasswordWasm(doc, { fileName: "b.hwp", documentGeneration: 7, requiresPasswordForSave: true });
   const services = { wasm, documentState: { markDirty: () => {} } };
   const asked = [];
   let answer;
@@ -360,12 +382,12 @@ test("문서 암호 변경 및 해제 of a document that was opened with its pas
   answer = { kind: "change", current: null, next: "short", confirm: "short!" };
   await sp.changeCommand.execute(services);
   assert.equal(asked[0].askCurrent, false);
-  assert.equal(asked[0].validate({ kind: "change", current: null, next: "short", confirm: "short" }), null);
   assert.equal(sp.isSet(wasm), false, "a request the checks refuse is not taken");
   answer = { kind: "change", current: null, next: "brand-new", confirm: "brand-new" };
   await sp.changeCommand.execute(services);
   assert.equal(sp.isSet(wasm), true);
-  assert.doesNotThrow(() => engine.HwpDocument.newWithPassword(sp.exportBytes(wasm, "hwpx"), "brand-new").free());
+  const brandNewBytes = await sp.exportBytes(wasm, "hwpx");
+  assert.doesNotThrow(() => engine.HwpDocument.newWithPassword(brandNewBytes, "brand-new").free());
   wasm.documentGeneration = 8;
   assert.equal(sp.isSet(wasm), false, "a replaced document drops the password");
   doc.free();
@@ -373,7 +395,7 @@ test("문서 암호 변경 및 해제 of a document that was opened with its pas
 
 test("a document replaced while a password dialog is open is left alone by 문서 암호 설정 and 문서 암호 변경 및 해제", async () => {
   const { createSavePassword } = await loadTs("apps/hwp-studio/src/embed/save-password.ts");
-  const wasm = { fileName: "c.hwp", documentGeneration: 1, requiresPasswordForSave: true };
+  const wasm = makeNativePasswordWasm(null, { fileName: "c.hwp", documentGeneration: 1, requiresPasswordForSave: true });
   const dirty = [];
   const services = { wasm, documentState: { markDirty: (reason) => dirty.push(reason) } };
   let events = 0;

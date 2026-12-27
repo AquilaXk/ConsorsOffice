@@ -1,5 +1,4 @@
 import { WasmBridge } from '@/core/wasm-bridge';
-import { HwpDocument } from '@wasm/hwp2x.js';
 import { installDocumentTitle } from '@/ui/document-title';
 import type { PageInfo } from '@/core/types';
 import { EventBus } from '@/core/event-bus';
@@ -83,6 +82,7 @@ import {
   type CopilotInputBridge,
 } from './embed/copilot-bridge.ts';
 import { createShellFontBridge } from './embed/host-fonts.ts';
+import { createShellHwpRpcBridge } from './embed/native-hwp-rpc.ts';
 import { initToolbarLabels, onToolbarLabelsToggle, setToolbarLabels, toolbarLabelsCommand } from './ui/toolbar-labels.ts';
 import { cellSelectionEnterCommand } from './command/cell-selection.ts';
 import { createSavePassword } from './embed/save-password.ts';
@@ -105,7 +105,7 @@ import { sortCommand } from './command/sort.ts';
 import { horizontalRulerCommand, initRulers, verticalRulerCommand } from './ui/rulers.ts';
 import { showHwpSavePasswordDialog } from '@/ui/hwp-password-dialog';
 import { safeCopyCommand, safeCutCommand } from './command/safe-cut.ts';
-import type { EmbedRendererRuntimeRequestV1 } from '@/embed/rpc-router';
+import { serializeEmbedRpcHandlers, type EmbedRendererRuntimeRequestV1 } from '@/embed/rpc-router';
 import { enrichFontDecisionTrace } from '@/core/font-decision-trace';
 import { DocumentAgentController } from '@/document-agent/controller';
 import { initI18n, t } from '@/i18n/index.ts';
@@ -113,7 +113,6 @@ import { applyMacShortcutPresentation, installNonEditorContextMenuGuards } from 
 import { setupGlobalShortcuts } from './embed/global-shortcuts.ts';
 import { setupFileInput } from './embed/file-drop.ts';
 import { createOpenPipeline, type OpenViewState } from './embed/open-pipeline.ts';
-import { guardEmbedRpcHandlers } from './embed/wasm-guard.ts';
 import { setupZoomControls } from './ui/zoom-controls.ts';
 import { wireToolbars } from './ui/toolbar-wiring.ts';
 import { wireContextToolbarGroups } from './ui/context-toolbar-groups.ts';
@@ -122,9 +121,13 @@ import { wireContextToolbarGroups } from './ui/context-toolbar-groups.ts';
 // 원문(ko)으로 물러나므로 번역이 없는 상태에서도 화면은 도입 전과 같다.
 initI18n();
 
-const wasm = new WasmBridge();
+const shellHwpRpcBridge = createShellHwpRpcBridge();
+const wasm = new WasmBridge(shellHwpRpcBridge);
 installDocumentTitle(wasm);
 const eventBus = new EventBus();
+wasm.onViewSyncNeeded = () => {
+  eventBus.emit('document-view-changed');
+};
 const documentState = new DocumentDirtyState(eventBus);
 documentState.installBeforeUnload(window);
 // ConsorsOffice: the shell's theme (light, dark or system) is applied before the first paint.
@@ -149,11 +152,13 @@ initStyleToolbarOverflow(document.getElementById('style-bar'));
  */
 async function refreshFileNameFieldsInEditor(fileName?: string): Promise<{ changed: number }> {
   if (!fileName) return { changed: 0 };
+  await wasm.flushPendingOps();
   wasm.fileName = fileName;
   const codeEngine = tryWasmDoc(wasm, ['getFieldList', 'setCodeFieldTexts']);
   const changed = codeEngine ? refreshFileNameFields(codeEngine, fileName) : 0;
-  if (changed > 0 && canvasView) {
-    await canvasView.loadDocument();
+  if (changed > 0) {
+    await wasm.flushPendingOps();
+    if (canvasView) await canvasView.loadDocument();
   }
   return { changed };
 }
@@ -336,8 +341,14 @@ registry.registerAll(formatCommands);
 registry.registerAll(insertCommands);
 registry.registerAll(tableCommands);
 registry.register(cellSelectionEnterCommand);
-// 보안 ▸ 문서 암호 설정·해제·배포용 문서 편집: the password stays in this closure; a replaced document drops it (PD-396, PD-431).
-const savePassword = createSavePassword(showHwpSavePasswordDialog, () => { eventBus.emit('document-password-set'); eventBus.emit('command-state-changed'); }, () => eventBus.emit('command-state-changed'), () => wasm.requiresPasswordForSave, () => wasm.documentGeneration, showChangePasswordDialog);
+// 보안 ▸ 문서 암호 설정·해제·배포용 문서 편집: passwords live only in native Rust HwpEditorSession (PD-396, PD-431, PD-1095).
+const savePassword = createSavePassword(
+  showHwpSavePasswordDialog,
+  () => { eventBus.emit('document-password-set'); eventBus.emit('command-state-changed'); },
+  () => eventBus.emit('command-state-changed'),
+  () => wasm.requiresPasswordForSave || wasm.passwordSet,
+  () => wasm.documentGeneration,
+  showChangePasswordDialog);
 registry.register(savePassword.command);
 registry.register(savePassword.clearCommand);
 registry.register(savePassword.changeCommand);
@@ -444,7 +455,7 @@ async function initialize(): Promise<void> {
       ? '로컬 폰트 준비 중…'
       : '웹폰트 로딩 중…';
     await loadWebFonts([], undefined, extensionViewerSettings);  // CSS @font-face 등록 + CRITICAL 폰트만 로드
-    msg.textContent = 'WASM 로딩 중…';
+    msg.textContent = '편집기 준비 중…';
     await wasm.initialize();
     // ConsorsOffice: Canvas2D only (CanvasKit is not bundled).
     const renderBackendRequest = { backend: 'canvas2d' as const, source: 'default' as const };
@@ -588,8 +599,8 @@ async function initialize(): Promise<void> {
     rendererInitialized = true;
   } catch (error) {
     rendererInitializationError = error instanceof Error ? error.message : String(error);
-    msg.textContent = `WASM 초기화 실패: ${error}`;
-    console.error('[main] WASM 초기화 실패:', error);
+    msg.textContent = `편집기 초기화 실패: ${error}`;
+    console.error('[main] 편집기 초기화 실패:', error);
   }
 }
 
@@ -764,6 +775,7 @@ installEmbedRuntime({
       observeChromeInsets(listener),
       onToolbarLabelsToggle((visible) => listener({ schemaVersion: 1, reason: SHELL_TOOLBAR_LABELS_REASON, visible })),
       shellFontBridge.relay.add((request) => listener({ ...request })),
+      shellHwpRpcBridge.relay.add((request) => listener({ ...request })),
       eventBus.on('document-agent-changed', listener),
       eventBus.on('document-dirty-changed', (change) => {
         listener({ schemaVersion: 1, reason: 'dirty_changed', dirty: (change as { dirty?: boolean })?.dirty === true });
@@ -777,13 +789,14 @@ installEmbedRuntime({
     ];
     return () => offs.forEach((off) => off());
   },
-  handlers: guardEmbedRpcHandlers({
+  handlers: serializeEmbedRpcHandlers({
     async ready() {
       await initPromise;
       return true;
     },
     async loadFile(data, fileName, skipUnsavedGuard, suppressDialogs) {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!await canReplaceCurrentDocument(skipUnsavedGuard)) {
         throw new Error('문서 열기가 취소되었습니다.');
       }
@@ -792,16 +805,15 @@ installEmbedRuntime({
     },
     async pageCount() {
       await initPromise;
+      await wasm.flushPendingOps();
       return wasm.pageCount;
     },
-    // ConsorsOffice extension (save-protection-v1): the editor exports plain bytes, so a document that
-    // was opened with a password would be saved without it. Only this flag crosses the port.
+    // ConsorsOffice extension (save-protection-v1): native Rust session reports protection flags only (never the password).
     async getSaveProtection() {
       await initPromise;
-      return { passwordProtected: wasm.requiresPasswordForSave, passwordSet: savePassword.isSet(wasm) };
+      return wasm.getSaveProtection();
     },
-    // ConsorsOffice extension (save-password-v1): bytes written with the password set by 문서 암호 설정, and the check
-    // that reads them back with it. The password itself never crosses the port.
+    // ConsorsOffice extension (save-password-v1): native Rust session encrypts and verifies using its stored ZeroizingSecret.
     async exportHwpProtected() {
       await initPromise;
       return savePassword.exportBytes(wasm, 'hwp');
@@ -812,16 +824,11 @@ installEmbedRuntime({
     },
     async verifyProtectedBytes(data) {
       await initPromise;
-      return savePassword.verifyBytes(
-        wasm,
-        data,
-        (bytes, password) => HwpDocument.newWithPassword(bytes, password),
-        (bytes) => new HwpDocument(bytes),
-      );
+      return savePassword.verifyBytes(wasm, data);
     },
     async clearSaveProtection() {
       await initPromise;
-      wasm.requiresPasswordForSave = false;
+      await wasm.clearSavePassword().catch(() => { wasm.requiresPasswordForSave = false; });
       return { cleared: true as const };
     },
     // ConsorsOffice extension (host-fonts-v1): the shell lists the installed fonts and reads one on
@@ -835,6 +842,9 @@ installEmbedRuntime({
     async hostFontsReply(params) {
       return shellFontBridge.reply(params);
     },
+    async hwpSessionReply(params) {
+      return shellHwpRpcBridge.reply(params);
+    },
     // ConsorsOffice extension (drag-over-v1): the shell tells the editor a droppable file is over the window.
     async setDragOver(active) {
       document.getElementById('scroll-container')?.classList.toggle('drag-over', active);
@@ -843,15 +853,20 @@ installEmbedRuntime({
     // ConsorsOffice extension (copilot-v1): bounded paragraph range reading, outline scan, and single-snapshot batch edits.
     async readParagraphRange(params) {
       await initPromise;
+      await wasm.flushPendingOps();
+      await wasm.ensureParagraphsCached(0, params.startIndex, params.count);
       return readParagraphRange(wasm, toCopilotInputBridge(inputHandler), params);
     },
     async readDocumentOutline() {
       await initPromise;
+      await wasm.flushPendingOps();
       return readDocumentOutline(wasm);
     },
     async applyCopilotEdits(params) {
       await initPromise;
+      await wasm.flushPendingOps();
       const result = applyCopilotEdits(wasm, toCopilotInputBridge(inputHandler), params);
+      await wasm.flushPendingOps();
       if (canvasView) {
         sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });
       }
@@ -859,7 +874,9 @@ installEmbedRuntime({
     },
     async previewCopilotText(params) {
       await initPromise;
+      await wasm.flushPendingOps();
       const result = previewCopilotText(wasm, toCopilotInputBridge(inputHandler), params);
+      await wasm.flushPendingOps();
       if (params.render !== false) {
         eventBus.emit('document-changed', 'copilot-preview');
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -869,11 +886,13 @@ installEmbedRuntime({
     // ConsorsOffice extension (selection-start-v1): where the selection starts, or the caret when there is none (read only).
     async getSelectionStart() {
       await initPromise;
+      await wasm.flushPendingOps();
       return readSelectionStart(wasm, toCopilotInputBridge(inputHandler));
     },
     // ConsorsOffice extension (caret-rect-v1): where the caret is, read only (the Copilot pointer of the shell goes there).
     async getCaretRect() {
       await initPromise;
+      await wasm.flushPendingOps();
       return readCaretRect(document);
     },
     async getRendererDiagnostics(pageIndex) {
@@ -889,17 +908,16 @@ installEmbedRuntime({
         selection,
         page: {
           index: pageIndex,
-          canvaskit: canvasView?.getCanvasKitRenderDiagnostics(pageIndex) ?? null,
+          canvaskit: null,
         },
       };
     },
     async getFontDecisionTrace(pageIndex, maxCharacters) {
       await initPromise;
       return enrichFontDecisionTrace(
-        wasm.getFontDecisionTrace(pageIndex, maxCharacters),
+        JSON.stringify(wasm.getFontDecisionTrace(pageIndex, maxCharacters)),
         {
-          canvasKitEvidence: record =>
-            canvasView?.getCanvasKitFontDecisionEvidence(pageIndex, record) ?? null,
+          canvasKitEvidence: () => null,
         },
       );
     },
@@ -931,7 +949,7 @@ installEmbedRuntime({
     },
     async exportHwpVerify() {
       await initPromise;
-      return parseWasmJson(wasm.exportHwpVerify(), isRecord, 'exportHwpVerify');
+      return parseWasmJson(await wasm.exportHwpVerify(), isRecord, 'exportHwpVerify');
     },
     async notifySaved(fileName) {
       await initPromise;
@@ -943,65 +961,74 @@ installEmbedRuntime({
     },
     async getDocumentState() {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!documentAgent) throw new Error('Document agent is not initialized');
       return documentAgent.getDocumentState();
     },
     async getSelectionContext() {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!documentAgent) throw new Error('Document agent is not initialized');
       return documentAgent.getSelectionContext();
     },
     async applyTextCommand(command) {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!documentAgent) throw new Error('Document agent is not initialized');
-      return documentAgent.applyTextCommand(command);
+      const receipt = await documentAgent.applyTextCommand(command);
+      await wasm.flushPendingOps();
+      return receipt;
     },
     async revertTextCommand(command) {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!documentAgent) throw new Error('Document agent is not initialized');
-      return documentAgent.revertTextCommand(command);
+      const receipt = await documentAgent.revertTextCommand(command);
+      await wasm.flushPendingOps();
+      return receipt;
     },
     async focusTarget(target) {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!documentAgent) throw new Error('Document agent is not initialized');
+      await Promise.all([
+        wasm.prefetchCaretRect(target.section, target.paragraph, 0),
+        wasm.prefetchCaretRect(target.section, target.paragraph, target.length),
+        wasm.prefetchSelectionRects(target.section, target.paragraph, 0, target.paragraph, target.length),
+      ]);
       return documentAgent.focusTarget(target);
     },
 
     // ── 브리지 확장 (P4) — 자동화·플러그인·창 제어 ─────────
-    // 부모가 보내는 것은 데이터뿐이다. 함수를 받는 표면(확장 커맨드 등록)은 iframe 안의
-    // 플러그인만 쓸 수 있고, 그래서 RPC 에 없다.
     async automationList() { await initPromise; return automation.listCommands(); },
     async automationMenuModel() { await initPromise; return automation.getMenuModel(); },
-    async automationIsEnabled(id) { await initPromise; return automation.isEnabled(id); },
+    async automationIsEnabled(id) { await initPromise; await wasm.flushPendingOps(); return automation.isEnabled(id); },
     async automationExecute(id, params, options) {
       await initPromise;
-      // A dialog's text field with the focus takes the shell's edit commands (never the document).
-      return runEditCommand(
+      await wasm.flushPendingOps();
+      const result = await runEditCommand(
         id,
         document.activeElement,
         (name) => document.execCommand(name),
         () => automation.execute(id, params, options),
       );
+      await wasm.flushPendingOps();
+      return result;
     },
-    async automationContext() { await initPromise; return automation.getContext(); },
+    async automationContext() { await initPromise; await wasm.flushPendingOps(); return automation.getContext(); },
     async createBlankDocument(skipUnsavedGuard) {
       await initPromise;
+      await wasm.flushPendingOps();
       if (!await canReplaceCurrentDocument(skipUnsavedGuard)) {
         throw new Error('문서 열기가 취소되었습니다.');
       }
       await createNewDocument();
       return { pageCount: wasm.pageCount };
     },
-    // ConsorsOffice extension (verify-bytes-v1): parse exported bytes in a throw-away document so the
-    // host can refuse to deliver a file that this build cannot read back.
+    // ConsorsOffice extension (verify-bytes-v1): statelessly verify exported bytes in native Rust.
     async verifyBytes(data) {
       await initPromise;
-      const probe = new HwpDocument(data);
-      try {
-        return { ok: true, pageCount: probe.pageCount(), format: probe.sourceFormat() };
-      } finally {
-        probe.free();
-      }
+      return wasm.verifyBytes(data);
     },
     // ConsorsOffice extension (shell-context-v1): one theme and a recent-documents list from the shell.
     setShellContext(raw) {
@@ -1025,5 +1052,5 @@ installEmbedRuntime({
     },
     async chromeGet() { return getChromeVisibility(); },
     async chromeSet(next) { return setChromeVisibility(next as Partial<ChromeVisibility>); },
-  }, { wasm, refreshDocument: () => canvasView?.loadDocument() }),
+  }),
 });

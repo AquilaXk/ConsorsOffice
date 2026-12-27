@@ -35,9 +35,16 @@ pub const MAX_HWP_SESSION_INITIAL_TREES: usize = 16;
 pub const MAX_HWP_SESSION_DELTA_TREES: usize = EditorSession::MAX_DELTA_DIRTY_PAGES;
 /// Maximum character count accepted for a document save password.
 pub const MAX_HWP_SAVE_PASSWORD_CHARS: usize = 44;
+/// Maximum in-memory document snapshots retained per session for O(1) undo/redo restore.
+pub const MAX_HWP_SESSION_SNAPSHOTS: usize = 100;
 
 const DEFAULT_SNAPSHOT_OUTLINE_MAX_ITEMS: usize = 256;
 const DEFAULT_SNAPSHOT_OUTLINE_MAX_BYTES: usize = 65_536;
+const MAX_CACHE_SECTIONS: usize = 64;
+const MAX_CACHE_PARAS: usize = 512;
+const MAX_CACHE_TEXT_BYTES: usize = 256 * 1024;
+const MAX_CACHE_TABLES: usize = 64;
+const MAX_CACHE_CELLS_PER_TABLE: usize = 256;
 const BASELINE_SESSION_BYTES: usize = 64 * 1024;
 const SAMPLE_SESSION_BYTES: usize = 128 * 1024;
 const DEFAULT_PAGE_WIDTH_PX: f64 = 793.700_787_4;
@@ -245,6 +252,49 @@ pub struct HwpCaretQuery {
     pub offset: usize,
 }
 
+/// Cached table geometry and cell texts for O(1) frontend hit-test and editing.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpCachedTable {
+    pub table_index: usize,
+    pub dims: Value,
+    pub bboxes: Value,
+    pub cells: Vec<Value>,
+}
+
+/// Cached paragraph text, controls, properties, and embedded tables.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpCachedParagraph {
+    pub raw_len: usize,
+    pub text: String,
+    pub controls: Value,
+    pub para_props: Value,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<HwpCachedTable>,
+}
+
+/// Cached section paragraph list.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpCachedSection {
+    pub total_paragraphs: usize,
+    pub paragraphs: Vec<HwpCachedParagraph>,
+}
+
+/// Bounded O(1) read-cache hydrated on open/create and synced on structural mutations.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpEditorCache {
+    pub sections: Vec<HwpCachedSection>,
+    pub fields: Value,
+    pub column_defs: BTreeMap<String, Value>,
+    pub page_number_positions: BTreeMap<usize, Value>,
+    pub header_footers: BTreeMap<usize, Value>,
+    pub outline: Value,
+    pub truncated: bool,
+}
+
 /// Coalesced state delta returned after every mutating operation.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -266,6 +316,10 @@ pub struct HwpEditTurnDelta {
     pub para_counts: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caret_rect: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_infos: Option<Vec<HwpPageInfo>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_cache: Option<HwpEditorCache>,
 }
 
 /// Full initial snapshot returned by `createBlank`, `createSample`, `openBytes`, and `getSnapshot`.
@@ -294,6 +348,7 @@ pub struct HwpSessionSnapshot {
     pub header_footer: Value,
     pub outline: Value,
     pub initial_layer_trees: BTreeMap<usize, Value>,
+    pub editor_cache: HwpEditorCache,
 }
 
 /// Stateful native HWP editing session owned by the process-wide `HwpSessionRegistry`.
@@ -305,6 +360,8 @@ pub struct HwpEditorSession {
     doc_digest: Option<String>,
     base_bytes: usize,
     estimated_bytes: usize,
+    snapshots: BTreeMap<u64, (Document, usize)>,
+    next_snapshot_id: u64,
 }
 
 impl HwpEditorSession {
@@ -312,14 +369,20 @@ impl HwpEditorSession {
     pub fn create_blank(file_name: Option<String>) -> Self {
         let inner = EditorSession::create_blank(host_hwp_font_env());
         let estimated_bytes = estimate_document_bytes(inner.document(), BASELINE_SESSION_BYTES);
+        let doc_digest = inner
+            .export_hwp()
+            .ok()
+            .map(|bytes| sha256_digest_hex(&bytes));
         Self {
             inner,
             save_password: None,
             requires_password_for_save: false,
             file_name: clean_file_name(file_name),
-            doc_digest: None,
+            doc_digest,
             base_bytes: BASELINE_SESSION_BYTES,
             estimated_bytes,
+            snapshots: BTreeMap::new(),
+            next_snapshot_id: 1,
         }
     }
 
@@ -327,14 +390,20 @@ impl HwpEditorSession {
     pub fn create_sample(file_name: Option<String>) -> Self {
         let inner = EditorSession::create_sample(host_hwp_font_env());
         let estimated_bytes = estimate_document_bytes(inner.document(), SAMPLE_SESSION_BYTES);
+        let doc_digest = inner
+            .export_hwp()
+            .ok()
+            .map(|bytes| sha256_digest_hex(&bytes));
         Self {
             inner,
             save_password: None,
             requires_password_for_save: false,
             file_name: clean_file_name(file_name),
-            doc_digest: None,
+            doc_digest,
             base_bytes: SAMPLE_SESSION_BYTES,
             estimated_bytes,
+            snapshots: BTreeMap::new(),
+            next_snapshot_id: 1,
         }
     }
 
@@ -365,6 +434,8 @@ impl HwpEditorSession {
             doc_digest: Some(digest),
             base_bytes,
             estimated_bytes,
+            snapshots: BTreeMap::new(),
+            next_snapshot_id: 1,
         })
     }
 
@@ -375,8 +446,62 @@ impl HwpEditorSession {
 
     /// Recomputes and returns the approximate memory footprint after a mutation.
     pub fn refresh_estimated_bytes(&mut self) -> usize {
-        self.estimated_bytes = estimate_document_bytes(self.inner.document(), self.base_bytes);
+        let doc_bytes = estimate_document_bytes(self.inner.document(), self.base_bytes);
+        let snap_bytes = self
+            .snapshots
+            .values()
+            .fold(0usize, |acc, (_, b)| acc.saturating_add(*b));
+        self.estimated_bytes = doc_bytes.saturating_add(snap_bytes);
         self.estimated_bytes
+    }
+
+    /// Saves a lossless in-memory clone of the current document for fast snapshot undo/redo.
+    pub fn save_snapshot(&mut self, requested_id: Option<u64>) -> u64 {
+        let id = match requested_id.filter(|v| *v > 0) {
+            Some(explicit) => {
+                if explicit >= self.next_snapshot_id {
+                    self.next_snapshot_id = explicit.saturating_add(1);
+                }
+                explicit
+            }
+            None => {
+                let assigned = self.next_snapshot_id;
+                self.next_snapshot_id = self.next_snapshot_id.saturating_add(1);
+                assigned
+            }
+        };
+        if self.snapshots.len() >= MAX_HWP_SESSION_SNAPSHOTS && !self.snapshots.contains_key(&id) {
+            if let Some(&oldest) = self.snapshots.keys().next() {
+                self.snapshots.remove(&oldest);
+            }
+        }
+        let cloned = self.inner.document().clone();
+        let bytes = estimate_document_bytes(&cloned, 4096);
+        self.snapshots.insert(id, (cloned, bytes));
+        let _ = self.refresh_estimated_bytes();
+        id
+    }
+
+    /// Restores a previously saved in-memory document snapshot while preserving session security state.
+    pub fn restore_snapshot(&mut self, id: u64) -> bool {
+        let Some((doc, _)) = self.snapshots.get(&id).cloned() else {
+            return false;
+        };
+        let format_override = self.inner.source_format();
+        let protected = self.inner.is_password_protected();
+        self.inner =
+            EditorSession::from_document(doc, &format_override, protected, host_hwp_font_env());
+        let _ = self.refresh_estimated_bytes();
+        true
+    }
+
+    /// Discards a saved in-memory document snapshot and frees its memory.
+    pub fn discard_snapshot(&mut self, id: u64) -> bool {
+        let removed = self.snapshots.remove(&id).is_some();
+        if removed {
+            let _ = self.refresh_estimated_bytes();
+        }
+        removed
     }
 
     /// Borrows the underlying [`EditorSession`].
@@ -419,7 +544,6 @@ impl HwpEditorSession {
             existing.clear();
         }
         self.save_password = Some(ZeroizingSecret::new(password));
-        self.requires_password_for_save = true;
         Ok(self.save_protection())
     }
 
@@ -597,11 +721,16 @@ impl HwpEditorSession {
         &self,
         initial_layer_trees_max: usize,
     ) -> Result<HwpSessionSnapshot, ConsorsOfficeError> {
-        let doc_info = parse_inner_json(self.inner.info_json())?;
+        let page_count = self.inner.page_count();
+        let mut doc_info = parse_inner_json(self.inner.info_json())?;
+        if let Some(map) = doc_info.as_object_mut() {
+            if map.get("pageCount").and_then(Value::as_u64).unwrap_or(0) == 0 && page_count > 0 {
+                map.insert("pageCount".to_string(), Value::from(page_count));
+            }
+        }
         let styles = parse_inner_json(self.inner.get_style_list_json())?;
         let section_count = self.inner.section_count();
         let para_counts = self.para_counts();
-        let page_count = self.inner.page_count();
         let tree_cap = initial_layer_trees_max.min(MAX_HWP_SESSION_INITIAL_TREES);
         let mut initial_layer_trees = BTreeMap::new();
         let mut page_infos = Vec::with_capacity(page_count);
@@ -668,6 +797,7 @@ impl HwpEditorSession {
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
             .unwrap_or_else(|| Value::Array(Vec::new()));
         let protection = self.save_protection();
+        let editor_cache = self.build_editor_cache();
         Ok(HwpSessionSnapshot {
             doc_info,
             styles,
@@ -689,7 +819,175 @@ impl HwpEditorSession {
             header_footer,
             outline,
             initial_layer_trees,
+            editor_cache,
         })
+    }
+
+    /// Builds a bounded O(1) frontend read-cache snapshot (paragraphs, controls, tables, fields,
+    /// column defs, page number positions, header/footer metadata, and document outline).
+    pub fn build_editor_cache(&self) -> HwpEditorCache {
+        let section_count = self.inner.section_count();
+        let mut sections = Vec::with_capacity(section_count.min(MAX_CACHE_SECTIONS));
+        let mut column_defs = BTreeMap::new();
+        let mut page_number_positions = BTreeMap::new();
+        let mut header_footers = BTreeMap::new();
+        let mut total_paras_cached = 0usize;
+        let mut total_text_bytes = 0usize;
+        let mut total_tables_cached = 0usize;
+        let mut truncated = section_count > MAX_CACHE_SECTIONS;
+
+        for s in 0..section_count.min(MAX_CACHE_SECTIONS) {
+            if let Ok(raw) = self.inner.get_page_number_position_json(s) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    page_number_positions.insert(s, val);
+                }
+            }
+            if let Ok(raw) = self.inner.get_header_footer_json(s) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    header_footers.insert(s, val);
+                }
+            }
+            if let Ok(raw) = self.inner.get_column_def_at(s, 0) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    column_defs.insert(format!("{s}:0"), val);
+                }
+            }
+            let p_count = self.inner.paragraph_count(s).unwrap_or(0);
+            let mut paragraphs = Vec::new();
+            for p in 0..p_count {
+                if total_paras_cached >= MAX_CACHE_PARAS || total_text_bytes >= MAX_CACHE_TEXT_BYTES
+                {
+                    truncated = true;
+                    break;
+                }
+                let raw_len = self.inner.paragraph_length(s, p).unwrap_or(0);
+                let text = if raw_len > 0 {
+                    self.inner
+                        .get_text_range(s, p, 0, raw_len)
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                total_text_bytes = total_text_bytes.saturating_add(text.len());
+                let controls = self
+                    .inner
+                    .get_paragraph_controls_json(s, p)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                    .unwrap_or_else(|| Value::Array(Vec::new()));
+                let para_props = self
+                    .inner
+                    .get_para_properties_json(s, p)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+                let mut tables = Vec::new();
+                if let Some(arr) = controls.as_array() {
+                    let mut table_idx = 0usize;
+                    for ctrl in arr {
+                        let kind = ctrl.get("kind").and_then(Value::as_str);
+                        if kind == Some("col_def") || kind == Some("column_def") {
+                            if let Ok(raw) = self.inner.get_column_def_at(s, p) {
+                                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                                    column_defs.insert(format!("{s}:{p}"), val);
+                                }
+                            }
+                        }
+                        if kind == Some("table") {
+                            if total_tables_cached < MAX_CACHE_TABLES {
+                                let dims = self
+                                    .inner
+                                    .get_table_dimensions_json(s, p, table_idx)
+                                    .ok()
+                                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+                                let bboxes = self
+                                    .inner
+                                    .get_table_cell_bboxes_json(s, p, table_idx)
+                                    .ok()
+                                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                                    .unwrap_or_else(|| Value::Array(Vec::new()));
+                                let rows = dims
+                                    .get("rows")
+                                    .and_then(Value::as_u64)
+                                    .and_then(|v| usize::try_from(v).ok())
+                                    .unwrap_or(0);
+                                let cols = dims
+                                    .get("cols")
+                                    .and_then(Value::as_u64)
+                                    .and_then(|v| usize::try_from(v).ok())
+                                    .unwrap_or(0);
+                                let mut cells = Vec::new();
+                                let cell_cap =
+                                    rows.saturating_mul(cols).min(MAX_CACHE_CELLS_PER_TABLE);
+                                let mut seen_cells = 0usize;
+                                'rows: for r in 0..rows {
+                                    for c in 0..cols {
+                                        if seen_cells >= cell_cap {
+                                            break 'rows;
+                                        }
+                                        seen_cells += 1;
+                                        if let Ok(raw) =
+                                            self.inner.get_table_cell_json(s, p, table_idx, r, c)
+                                        {
+                                            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                                                cells.push(val);
+                                            }
+                                        }
+                                    }
+                                }
+                                tables.push(HwpCachedTable {
+                                    table_index: table_idx,
+                                    dims,
+                                    bboxes,
+                                    cells,
+                                });
+                                total_tables_cached += 1;
+                            }
+                            table_idx += 1;
+                        }
+                    }
+                }
+                paragraphs.push(HwpCachedParagraph {
+                    raw_len,
+                    text,
+                    controls,
+                    para_props,
+                    tables,
+                });
+                total_paras_cached += 1;
+            }
+            sections.push(HwpCachedSection {
+                total_paragraphs: p_count,
+                paragraphs,
+            });
+        }
+
+        let fields = self
+            .inner
+            .field_list_json()
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        let outline = self
+            .inner
+            .read_document_outline(
+                DEFAULT_SNAPSHOT_OUTLINE_MAX_ITEMS,
+                DEFAULT_SNAPSHOT_OUTLINE_MAX_BYTES,
+            )
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+
+        HwpEditorCache {
+            sections,
+            fields,
+            column_defs,
+            page_number_positions,
+            header_footers,
+            outline,
+            truncated,
+        }
     }
 
     /// Builds a coalesced [`HwpEditTurnDelta`] after a mutation.
@@ -698,13 +996,19 @@ impl HwpEditorSession {
         result: Option<Value>,
         include_dirty_pages_max: usize,
         caret_query: Option<HwpCaretQuery>,
+        include_cache_sync: bool,
     ) -> HwpEditTurnDelta {
         let page_count = self.inner.page_count();
         let dirty_pages = self.inner.dirty_pages();
         let dirty_layer_trees = if include_dirty_pages_max > 0 {
             let cap = include_dirty_pages_max.min(MAX_HWP_SESSION_DELTA_TREES);
             let mut map = BTreeMap::new();
-            for &page_idx in dirty_pages.iter().take(cap) {
+            let pages_to_fetch: Vec<usize> = if dirty_pages.is_empty() && page_count > 0 {
+                (0..page_count.min(cap)).collect()
+            } else {
+                dirty_pages.iter().copied().take(cap).collect()
+            };
+            for page_idx in pages_to_fetch {
                 if let Ok(raw) = self.inner.get_page_layer_tree_json(page_idx) {
                     if let Ok(val) = serde_json::from_str::<Value>(&raw) {
                         map.insert(page_idx, val);
@@ -717,9 +1021,47 @@ impl HwpEditorSession {
         };
         let caret_rect = caret_query.and_then(|q| {
             self.inner
-                .caret_geometry_json(q.section, q.para, q.offset)
+                .get_caret_rect_json(q.section, q.para, q.offset)
+                .ok()
                 .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                .or_else(|| {
+                    self.inner
+                        .caret_geometry_json(q.section, q.para, q.offset)
+                        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                })
         });
+        let page_infos = if include_cache_sync {
+            let mut infos = Vec::with_capacity(page_count);
+            for page_idx in 0..page_count {
+                let (width, height) = dirty_layer_trees
+                    .as_ref()
+                    .and_then(|m| m.get(&page_idx))
+                    .map(|v| {
+                        (
+                            v.get("widthPx")
+                                .or_else(|| v.get("width_px"))
+                                .and_then(Value::as_f64)
+                                .unwrap_or(DEFAULT_PAGE_WIDTH_PX),
+                            v.get("heightPx")
+                                .or_else(|| v.get("height_px"))
+                                .and_then(Value::as_f64)
+                                .unwrap_or(DEFAULT_PAGE_HEIGHT_PX),
+                        )
+                    })
+                    .unwrap_or((DEFAULT_PAGE_WIDTH_PX, DEFAULT_PAGE_HEIGHT_PX));
+                infos.push(HwpPageInfo {
+                    page_index: page_idx,
+                    page_number: page_idx + 1,
+                    width,
+                    height,
+                    section_index: 0,
+                });
+            }
+            Some(infos)
+        } else {
+            None
+        };
+        let editor_cache = include_cache_sync.then(|| self.build_editor_cache());
         let protection = self.save_protection();
         HwpEditTurnDelta {
             ok: true,
@@ -736,6 +1078,8 @@ impl HwpEditorSession {
             dirty_layer_trees,
             para_counts: self.para_counts(),
             caret_rect,
+            page_infos,
+            editor_cache,
         }
     }
 }

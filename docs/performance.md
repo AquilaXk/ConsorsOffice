@@ -527,7 +527,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 | 묶음 | 원본 | brotli 후 | 비고 |
 |---|---|---|---|
 | 글꼴 `hwp-studio/fonts` (woff2 28개) | 20.43 MB | 20.22 MB | 이미 woff2라 거의 안 줄어든다. 실행 파일의 약 1/3 |
-| `hwp2x_bg.wasm` | 9.32 MB | 3.02 MB | `vendor/hwp2x-core`의 미리 빌드한 산출물(해시 고정) |
+| `hwp2x_bg.wasm` | 0 B (제거, PD-1095; 이전 9.32 MB) | 0 B (이전 3.02 MB) | PD-1095에서 WASM 완전 제거 후 네이티브 Rust `hwp2x 0.5.5` IPC로 전환(글꼴 제외 번들 12.00 MiB → 2.92 MiB) |
 | 편집기 JS·CSS | 2.22 MB | 0.34 MB | |
 | 편집기 그림(`icon_small_ko*.svg` 2개 0.92 MB), HTML, 매니페스트 | 1.03 MB | 0.20 MB | |
 | 우리 UI(JS·CSS·HTML) | 3.49 MB | 0.85 MB | |

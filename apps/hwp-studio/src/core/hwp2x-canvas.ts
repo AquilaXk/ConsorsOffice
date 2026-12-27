@@ -2,8 +2,7 @@
 // Renders background, behindText, body, and inFrontOfText planes directly to Canvas2D
 // with bounded LRU image decoding and zero external URLs or eval.
 
-import { blake3 } from '@noble/hashes/blake3.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { sha256Hex } from './sha256.ts';
 
 export interface Hwp2xColor {
   r: number;
@@ -71,7 +70,6 @@ const MAX_IMAGE_SIDE_PX = 8192;
 const MAX_IMAGE_PIXELS = 32_000_000;
 const MAX_CANVAS_SIDE_PX = 8192;
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp']);
-const UTF8_ENCODER = new TextEncoder();
 
 export class Hwp2xImageCache {
   private readonly cache = new Map<string, HTMLImageElement>();
@@ -81,7 +79,7 @@ export class Hwp2xImageCache {
     if (!ALLOWED_IMAGE_MIMES.has(normalizedMime) || !base64 || base64.length > MAX_IMAGE_BASE64_CHARS) {
       return null;
     }
-    const digest = bytesToHex(blake3(UTF8_ENCODER.encode(base64)));
+    const digest = sha256Hex(base64);
     const key = `${normalizedMime}:${digest}`;
     const existing = this.cache.get(key);
     if (existing) {

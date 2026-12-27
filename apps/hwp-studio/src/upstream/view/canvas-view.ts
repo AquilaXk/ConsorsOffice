@@ -10,9 +10,7 @@ import { PageRenderer, type PageRenderContext, type PageRenderResult } from './p
 import { ViewportManager } from './viewport-manager';
 import { CoordinateSystem } from './coordinate-system';
 import { scrollByPageStep, type PageScrollDirection } from './page-scroll';
-import type { CanvasKitRenderDiagnostics } from './canvaskit-renderer';
 import type { FontDecisionTraceRecordV1 } from '@/core/font-decision-trace';
-import { CanvasKitImageCapacityError } from './canvaskit/browser-image-decoder.ts';
 import { clampRenderScale, type RenderBackend } from './render-backend';
 import {
   RendererSession,
@@ -1882,8 +1880,7 @@ export class CanvasView {
       this.pageRenderer.removePageLayers(this.scrollContent, pageIdx);
       this.removeGridOverlay(pageIdx);
       if (this.pageRenderer.getBackend() === 'canvaskit' && rendererDecisionKey) {
-        this.scheduleCanvasKitFallback(e, rendererDecisionKey,
-          e instanceof CanvasKitImageCapacityError ? 'capacity' : 'resource');
+        this.scheduleCanvasKitFallback(e, rendererDecisionKey, 'resource');
       } else if (this.pageRenderer.getBackend() === 'canvas2d') {
         this.scheduleCanvasMetricRecovery(e);
       }

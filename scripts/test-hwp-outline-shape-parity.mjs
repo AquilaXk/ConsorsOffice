@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
 
@@ -19,15 +21,12 @@ function stripComments(source) {
 }
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 test("hwp2x exposes setOutlineNumberingStyle but has no delete or per-level char-shape read-back API", async () => {
-  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
-  const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
+  const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");
+  const methods = [...new Set([...sessionRs.matchAll(/^\s*"([A-Za-z0-9_]+)"\s*=>/gm)].map((match) => match[1]))];
   assert.deepEqual(
     methods.filter((name) => /Numbering/.test(name)).sort((a, b) => a.localeCompare(b)),
     ["setOutlineNumberingStyle"],
@@ -35,7 +34,7 @@ test("hwp2x exposes setOutlineNumberingStyle but has no delete or per-level char
   assert.equal(methods.some((name) => /^(?:delete|remove).*Numbering/i.test(name)), false, "no numbering delete method");
   assert.equal(methods.some((name) => /^get.*NumberingCharShape/i.test(name)), false, "no numbering char shape getter");
   assert.equal(methods.some((name) => /^(?:update|delete|remove).*Outline/i.test(name)), false, "no outline numbering update or delete method");
-  assert.match(dts, /setOutlineNumberingStyle\(numbering_id: number, start: number, formats_json: string\): string;/);
+  assert.match(sessionRs, /"setOutlineNumberingStyle"\s*=>/);
 
   const engine = await loadEngine();
   const doc = engine.HwpDocument.createBlank();
@@ -109,7 +108,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "apps/hwp-studio/src/command/outline-model.ts",
     "apps/hwp-studio/index.html",
     "apps/hwp-studio/src/main.ts",
-    "vendor/hwp2x-core/hwp2x.d.ts",
+    "crates/consorsoffice-app/src/hwp_session.rs",
     "createNumbering",
     "getNumberingList",
     "setNumbering",

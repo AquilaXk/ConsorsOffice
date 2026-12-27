@@ -10,24 +10,23 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 test("hwp2x exposes password and plain exports plus convertToEditable but no distribution-document write API", async () => {
-  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
-  const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
-  for (const name of ["exportHwp", "exportHwpWithPassword", "exportHwpx", "exportHwpxWithPassword", "convertToEditable", "isDistribution"]) {
+  const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");
+  const methods = [...new Set([...sessionRs.matchAll(/^\s*"([A-Za-z0-9_]+)"\s*=>/gm)].map((match) => match[1]))];
+  for (const name of ["exportHwp", "exportHwpProtected", "exportHwpx", "exportHwpxProtected", "convertToEditable"]) {
     assert.ok(methods.includes(name), `${name} is part of the public API`);
   }
-  // Only the read-only predicate isDistribution exists; no distribution export/write method exists.
-  assert.deepEqual(methods.filter((name) => /distribut/i.test(name)), ["isDistribution"]);
+  // No distribution export/write method exists on the native session IPC.
+  assert.deepEqual(methods.filter((name) => /distribut/i.test(name)), []);
   assert.deepEqual(methods.filter((name) => /^export.*(?:readonly|editable|viewtext|distribut)/i.test(name)), []);
 
   const engine = await loadEngine();
@@ -66,9 +65,9 @@ test("the HWP editor security menu has no save-as-distribution item and only con
   assert.equal(/data-cmd="[^"]*(?:distribut|read-?only|viewtext)[^"]*"/i.test(security), false);
 
   const savePassword = read("apps/hwp-studio/src/embed/save-password.ts");
-  assert.match(savePassword, /wasm\.exportHwpWithPassword\(secret\)/);
-  assert.match(savePassword, /wasm\.exportHwpxWithPassword\(secret\)/);
-  assert.equal(/\b(?:exportHwpWithPassword|exportHwpxWithPassword|exportBytes)\b/.test(savePassword), true);
+  assert.match(savePassword, /wasm\.exportHwpProtected\(\)/);
+  assert.match(savePassword, /wasm\.exportHwpxProtected\(\)/);
+  assert.equal(/\b(?:exportHwpProtected|exportHwpxProtected|exportBytes)\b/.test(savePassword), true);
   assert.equal(/distribut|viewtext/i.test(savePassword), false, "password export has no distribution path");
 
   const convert = read("apps/hwp-studio/src/command/convert-editable.ts");
@@ -111,7 +110,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "PD-396",
     "apps/hwp-studio/index.html",
     "apps/hwp-studio/src/embed/save-password.ts",
-    "vendor/hwp2x-core/hwp2x.d.ts",
+    "crates/consorsoffice-app/src/hwp_session.rs",
     "exportHwpWithPassword",
     "exportHwpxWithPassword",
     "convertToEditable",

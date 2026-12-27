@@ -13,7 +13,8 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { spawn } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, cur, i, all) => (cur.startsWith("--") ? [...acc, [cur.slice(2), all[i + 1]]] : acc), []));
@@ -28,12 +29,10 @@ fs.mkdirSync(OUT, { recursive: true });
 let downloadDir = DOWNLOADS;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- rhwp WASM in Node (fixtures + verification) -----------------------------------------
+// ---- native Rust hwp2x session in Node (fixtures + verification) -------------------------
 
 async function loadWasm() {
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  await mod.default({ module_or_path: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 function buildFixtureDoc(mod) {

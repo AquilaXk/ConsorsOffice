@@ -8,7 +8,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { resolveGitExecutable } from "./git-utils.mjs";
-import { PROVENANCE_REL, checkVendorHwp2xCore } from "./verify-hwp2x-core.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GIT = resolveGitExecutable();
@@ -103,15 +102,13 @@ test("no tracked code, script, workflow, or active doc retains a live third_part
   assert.deepEqual(legacyReferenceProblems(sources), []);
 });
 
-test("THIRD_PARTY_NOTICES.md matches vendor/hwp2x-core provenance and ejected MIT UI shell attribution", () => {
-  assert.deepEqual(checkVendorHwp2xCore(REPO), []);
-  const provenance = JSON.parse(fs.readFileSync(path.join(REPO, PROVENANCE_REL), "utf8"));
+test("THIRD_PARTY_NOTICES.md matches native Cargo.lock hwp2x pin and ejected MIT UI shell attribution", () => {
+  assert.equal(fs.existsSync(path.join(REPO, "vendor/hwp2x-core")), false, "vendor/hwp2x-core WASM artifacts are removed (PD-1095)");
+  const cargoLock = fs.readFileSync(path.join(REPO, "Cargo.lock"), "utf8");
+  assert.match(cargoLock, /name = "hwp2x"/, "Cargo.lock must pin native Rust hwp2x");
   const notices = fs.readFileSync(path.join(REPO, NOTICE_REL), "utf8");
-  assert.ok(notices.includes("vendor/hwp2x-core"), `${NOTICE_REL} must document vendor/hwp2x-core`);
-  assert.ok(notices.includes(provenance.version), `${NOTICE_REL} must state hwp2x version ${provenance.version}`);
-  assert.ok(notices.includes(provenance.commit), `${NOTICE_REL} must state hwp2x commit ${provenance.commit}`);
-  assert.ok(notices.includes(provenance.source), `${NOTICE_REL} must state hwp2x source ${provenance.source}`);
-  assert.ok(notices.includes(provenance.license), `${NOTICE_REL} must record ${provenance.license} for hwp2x`);
+  assert.ok(notices.includes("https://github.com/AquilaXk/hwp2x"), `${NOTICE_REL} must state hwp2x source`);
+  assert.ok(notices.includes("Apache-2.0"), `${NOTICE_REL} must record Apache-2.0 for hwp2x`);
   assert.ok(notices.includes("apps/hwp-studio/src/upstream"), `${NOTICE_REL} must attribute ejected MIT UI files`);
 });
 

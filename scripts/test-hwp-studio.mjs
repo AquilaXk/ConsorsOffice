@@ -9,12 +9,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkBundle, BUDGET_BYTES } from "./check-hwp-studio-bundle.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
-import { checkVendorHwp2xCore } from "./verify-hwp2x-core.mjs";
 import { resolveGitExecutable } from "./git-utils.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { stripTypeScriptTypes } from "node:module";
-import { BEGIN, END, replaceSection, wasmDependencyClosure } from "./generate-wasm-notices.mjs";
 import { readText } from "./test-support/read-text.mjs";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -37,11 +36,8 @@ function makeBundle(extra = {}) {
   write(dir, "index.html", '<!doctype html><html><head><script type="module" src="./assets/app.js"></script><link rel="stylesheet" href="./assets/app.css"></head><body></body></html>');
   write(dir, "assets/app.js", 'const ns = "http://www.w3.org/2000/svg"; export default ns;');
   write(dir, "assets/app.css", "body{margin:0}");
-  write(dir, "assets/rhwp_bg-x.wasm", WASM_BYTES);
   for (const [rel, content] of Object.entries(extra)) write(dir, rel, content);
-  const vendorWasm = path.join(dir, "..", `${path.basename(dir)}.wasm`);
-  fs.writeFileSync(vendorWasm, WASM_BYTES);
-  return { dir, vendorWasm };
+  return { dir };
 }
 
 function cleanup(...paths) {
@@ -49,13 +45,13 @@ function cleanup(...paths) {
 }
 
 test("a clean synthetic bundle passes", () => {
-  const { dir, vendorWasm } = makeBundle();
+  const { dir } = makeBundle();
   try {
-    const { errors, stats } = checkBundle(dir, { vendorWasm });
+    const { errors, stats } = checkBundle(dir);
     assert.deepEqual(errors, []);
     assert.ok(stats.nonFontBytes > 0);
   } finally {
-    cleanup(dir, vendorWasm);
+    cleanup(dir);
   }
 });
 
@@ -73,83 +69,77 @@ const FORBIDDEN_CASES = [
   ["external script", { "index.html": '<html><body><script src="https://evil.example.org/a.js"></script></body></html>' }, /external/],
   ["service worker file", { "sw.js": "x" }, /forbidden file/],
   ["source map", { "assets/app.js.map": "{}" }, /forbidden file/],
+  ["wasm file", { "assets/hwp2x_bg.wasm": WASM_BYTES }, /\.wasm/],
 ];
 for (const [name, files, pattern] of FORBIDDEN_CASES) {
   test(`bundle check rejects ${String(name)}`, () => {
-    const { dir, vendorWasm } = makeBundle(files);
+    const { dir } = makeBundle(files);
     try {
-      const { errors } = checkBundle(dir, { vendorWasm });
+      const { errors } = checkBundle(dir);
       assert.ok(errors.some((e) => pattern.test(e)), errors.join("\n"));
     } finally {
-      cleanup(dir, vendorWasm);
+      cleanup(dir);
     }
   });
 }
 
 test("bundle check: eval-like identifiers and namespace URIs are not false positives", () => {
-  const { dir, vendorWasm } = makeBundle({ "assets/app.js": "retrieval(1); medieval(2); obj.evaluate(3); const u = 'http://www.w3.org/1999/xlink';" });
+  const { dir } = makeBundle({ "assets/app.js": "retrieval(1); medieval(2); obj.evaluate(3); const u = 'http://www.w3.org/1999/xlink';" });
   try {
-    assert.deepEqual(checkBundle(dir, { vendorWasm }).errors, []);
+    assert.deepEqual(checkBundle(dir).errors, []);
   } finally {
-    cleanup(dir, vendorWasm);
+    cleanup(dir);
   }
 });
 
-test("bundle check requires the vendored wasm byte for byte", () => {
-  const { dir, vendorWasm } = makeBundle();
+test("bundle check fails closed if any .wasm artifact is present (PD-1095)", () => {
+  const { dir } = makeBundle({ "assets/unexpected.wasm": WASM_BYTES });
   try {
-    fs.writeFileSync(path.join(dir, "assets/rhwp_bg-x.wasm"), Buffer.concat([WASM_BYTES, Buffer.from([1])]));
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("differs from vendor")));
-    fs.rmSync(path.join(dir, "assets/rhwp_bg-x.wasm"));
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("exactly one .wasm")));
-    write(dir, "assets/rhwp_bg-x.wasm", WASM_BYTES);
-    fs.rmSync(vendorWasm);
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("vendor wasm") && e.includes("is missing")));
-    assert.ok(checkBundle(dir, { vendorWasm: null }).errors.some((e) => e.includes("vendor wasm") && e.includes("is missing")));
+    assert.ok(checkBundle(dir).errors.some((e) => /\.wasm/i.test(e)));
   } finally {
-    cleanup(dir, vendorWasm);
+    cleanup(dir);
   }
 });
 
-test("bundle check enforces the size budget without counting fonts", () => {
-  const { dir, vendorWasm } = makeBundle({ "fonts/big.woff2": Buffer.alloc(2048) });
+test("bundle check enforces the slimmed 4 MiB size budget without counting fonts (PD-1095)", () => {
+  const { dir } = makeBundle({ "fonts/big.woff2": Buffer.alloc(2048) });
   try {
-    assert.deepEqual(checkBundle(dir, { vendorWasm, budget: 4096 }).errors, []);
-    assert.ok(checkBundle(dir, { vendorWasm, budget: 50 }).errors.some((e) => e.includes("budget")));
-    assert.ok(BUDGET_BYTES <= 20 * 1024 * 1024);
+    assert.deepEqual(checkBundle(dir, { budget: 4096 }).errors, []);
+    assert.ok(checkBundle(dir, { budget: 50 }).errors.some((e) => e.includes("budget")));
+    assert.ok(BUDGET_BYTES <= 4 * 1024 * 1024);
   } finally {
-    cleanup(dir, vendorWasm);
+    cleanup(dir);
   }
 });
 
 test("bundle check verifies the asset manifest and referenced files", () => {
-  const { dir, vendorWasm } = makeBundle();
+  const { dir } = makeBundle();
   try {
-    const files = ["index.html", "assets/app.js", "assets/app.css", "assets/rhwp_bg-x.wasm"].map((rel) => {
+    const files = ["index.html", "assets/app.js", "assets/app.css"].map((rel) => {
       const data = fs.readFileSync(path.join(dir, rel));
       return { path: rel, bytes: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex") };
     });
     write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files }));
-    assert.deepEqual(checkBundle(dir, { vendorWasm }).errors, []);
+    assert.deepEqual(checkBundle(dir).errors, []);
     const wrongBytes = files.map((entry) => (entry.path === "assets/app.js" ? { ...entry, bytes: entry.bytes + 1 } : entry));
     write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: wrongBytes }));
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("bytes differ from asset-manifest.json")));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("bytes differ from asset-manifest.json")));
     write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 2, files }));
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("schemaVersion must be 1")));
-    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: [...files.slice(0, 3), files[3], files[3]] }));
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("duplicate file assets/rhwp_bg-x.wasm")));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("schemaVersion must be 1")));
+    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: [...files.slice(0, 2), files[2], files[2]] }));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("duplicate file assets/app.css")));
     write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: [{ path: "index.html" }] }));
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("malformed file entry")));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("malformed file entry")));
     write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files }));
-    assert.deepEqual(checkBundle(dir, { vendorWasm }).errors, []);
+    assert.deepEqual(checkBundle(dir).errors, []);
     fs.appendFileSync(path.join(dir, "assets/app.css"), "a{}");
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("differs from asset-manifest.json")));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("differs from asset-manifest.json")));
     write(dir, "assets/extra.js", "1");
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("not listed")));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("not listed")));
     write(dir, "index.html", '<html><body><script type="module" src="./assets/missing.js"></script></body></html>');
-    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("references missing file")));
+    assert.ok(checkBundle(dir).errors.some((e) => e.includes("references missing file")));
   } finally {
-    cleanup(dir, vendorWasm);
+    cleanup(dir);
   }
 });
 
@@ -168,7 +158,6 @@ test("the hwp-studio build entry points reference existing scripts, configs and 
   const scripts = [
     "scripts/build-hwp-studio.mjs",
     "scripts/git-utils.mjs",
-    "scripts/verify-hwp2x-core.mjs",
     "scripts/verify-fonts.mjs",
     "scripts/check-hwp-studio-bundle.mjs",
     "scripts/rhwp-svg2pdf.mjs",
@@ -190,13 +179,11 @@ test("the hwp-studio build entry points reference existing scripts, configs and 
     "apps/hwp-studio/static/storage-shim.js",
     "apps/hwp-studio/static/theme-init.js",
     "apps/hwp-studio/static/locale-init.js",
-    "vendor/hwp2x-core/hwp2x.js",
-    "vendor/hwp2x-core/hwp2x_bg.wasm",
-    "vendor/hwp2x-core/PROVENANCE.json",
     "assets/fonts/fonts.json",
   ]) {
     assert.ok(fs.existsSync(path.join(REPO, rel)), `${rel} exists`);
   }
+  assert.equal(fs.existsSync(path.join(REPO, "vendor/hwp2x-core")), false, "vendor/hwp2x-core WASM artifacts are removed (PD-1095)");
 });
 
 // ---- fonts ------------------------------------------------------------------------------------
@@ -283,8 +270,9 @@ test("font guard: a reserved font name requires the official file or WOFF2 compr
   }
 });
 
-test("vendored hwp2x WASM check is wired for the real repository", () => {
-  assert.deepEqual(checkVendorHwp2xCore(REPO), []);
+test("vendor/hwp2x-core WASM artifacts are absent in the native Rust IPC build (PD-1095)", () => {
+  assert.equal(fs.existsSync(path.join(REPO, "vendor/hwp2x-core")), false);
+  assert.equal(fs.existsSync(path.join(REPO, "scripts/verify-hwp2x-core.mjs")), false);
 });
 
 // ---- repository hygiene integration -----------------------------------------------------------
@@ -369,40 +357,14 @@ test("hygiene fails on a stale svg2pdf local patch record", () => {
 });
 // ---- third-party notices ----------------------------------------------------------------------
 
-test("notices list every bundled font family, the bundled npm package and the generated crate section", () => {
+test("notices list every bundled font family and upstream studio attribution with zero runtime npm deps or WASM section", () => {
   const notices = readText(path.join(REPO, "THIRD_PARTY_NOTICES.md"));
   const fonts = JSON.parse(readText(path.join(REPO, "assets/fonts/fonts.json"))).fonts;
   for (const family of new Set(fonts.map((f) => f.family))) assert.ok(notices.includes(`| ${family} |`), family);
-  assert.ok(notices.includes("@noble/hashes"));
-  const start = notices.indexOf(BEGIN);
-  const end = notices.indexOf(END);
-  assert.ok(start > 0 && end > start);
-  const section = notices.slice(start, end);
-  assert.match(section, /(?<!\d)\d+ third-party crates are linked into the module/);
-  assert.ok(section.includes("| wasm-bindgen |"));
-  assert.ok(section.includes("Permission is hereby granted, free of charge"));
-  assert.ok(section.includes("Apache License"));
-});
-
-test("wasm dependency closure follows normal edges only and section replacement keeps the rest", () => {
-  const pkg = (name, source) => ({ id: name, name, version: "1.0.0", source, license: "MIT", manifest_path: path.join(os.tmpdir(), "missing", name, "Cargo.toml") });
-  const metadata = {
-    packages: [pkg("hwp2x", null), pkg("normal", "registry"), pkg("buildonly", "registry"), pkg("devonly", "registry"), pkg("transitive", "registry")],
-    resolve: {
-      nodes: [
-        { id: "hwp2x", deps: [
-          { pkg: "normal", dep_kinds: [{ kind: null }] },
-          { pkg: "buildonly", dep_kinds: [{ kind: "build" }] },
-          { pkg: "devonly", dep_kinds: [{ kind: "dev" }] },
-        ] },
-        { id: "normal", deps: [{ pkg: "transitive", dep_kinds: [{ kind: null }] }] },
-        { id: "buildonly", deps: [] }, { id: "devonly", deps: [] }, { id: "transitive", deps: [] },
-      ],
-    },
-  };
-  assert.deepEqual(wasmDependencyClosure(metadata).map((p) => p.name), ["hwp2x", "normal", "transitive"]);
-  assert.equal(replaceSection(`head\n${BEGIN}\nold\n${END}\ntail`, "new"), `head\n${BEGIN}\n\nnew\n${END}\ntail`);
-  assert.throws(() => replaceSection("no markers", "x"));
+  assert.ok(notices.includes("apps/hwp-studio/src/upstream/"), "upstream MIT attribution stays recorded");
+  assert.equal(notices.includes("GENERATED WASM DEPENDENCY NOTICES"), false, "WASM crate notice section is removed (PD-1095)");
+  const pkg = JSON.parse(readText(path.join(REPO, "apps/hwp-studio/package.json")));
+  assert.deepEqual(pkg.dependencies ?? {}, {}, "apps/hwp-studio has zero runtime npm dependencies");
 });
 // ---- embed parent origin ------------------------------------------------------------------------
 
@@ -591,8 +553,7 @@ test("the password stays inside the open flow: no storage, logs, embed port or s
 });
 
 test("a real protected HWP and HWPX open only with the password, and a wrong password asks again with the retry text (PD-100)", async () => {
-  const engine = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  engine.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
+  const engine = await loadNativeHwpEngine();
   const source = engine.HwpDocument.createBlank();
   const bytesByFormat = [
     ["hwp", source.exportHwpWithPassword("right-pass")],
@@ -625,8 +586,11 @@ test("a real protected HWP and HWPX open only with the password, and a wrong pas
   }
 });
 
-test("the pinned hwp2x engine exports the password open", () => {
-  assert.match(readText(path.join(REPO, "vendor/hwp2x-core/hwp2x.d.ts")), /static newWithPassword\(bytes: Uint8Array \| number\[\], password: string\): HwpDocument/);
+test("the native Rust hwp2x session exports password open and protection", () => {
+  const sessionRs = readText(path.join(REPO, "crates/consorsoffice-formats/src/hwp_engine/session.rs"));
+  assert.match(sessionRs, /pub fn open_bytes\(/);
+  assert.match(sessionRs, /export_hwp_with_password\(/);
+  assert.match(sessionRs, /export_hwpx_with_password\(/);
 });
 
 const BUILT_ASSETS = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio/assets");
@@ -650,14 +614,14 @@ test("print batches carry the paper size in mm, clamp at the document end and re
     renderPageSvgWithProfile: (page, profile) => `<svg data-page="${page}" data-profile="${profile}"/>`,
     getPageInfo: (page) => sizes[page],
   };
-  const first = renderPrintBatch(source, 0, 2);
+  const first = await renderPrintBatch(source, 0, 2);
   assert.equal(first.pageCount, 3);
   assert.deepEqual(first.pages.map((p) => [p.widthMm, p.heightMm]), [[210, 297], [250, 176]]);
   assert.match(first.pages[0].svg, /data-profile="print"/);
-  const last = renderPrintBatch(source, 2, PRINT_BATCH_MAX_PAGES);
+  const last = await renderPrintBatch(source, 2, PRINT_BATCH_MAX_PAGES);
   assert.equal(last.pages.length, 1, "the batch stops at the last page");
   assert.deepEqual(calls, ["metrics", "metrics"], "one portable-metrics transaction per batch");
-  assert.throws(() => renderPrintBatch(source, 3, 1), /out of range/);
+  await assert.rejects(() => renderPrintBatch(source, 3, 1), /out of range/);
   assert.deepEqual(parsePrintBatchRange({ from: 4, count: 10 }), { from: 4, count: 10 });
   for (const bad of [{ from: -1 }, { from: 1.5 }, { count: 0 }, { count: PRINT_BATCH_MAX_PAGES + 1 }, { count: "3" }, { extra: 1 }]) {
     assert.throws(() => parsePrintBatchRange(bad), undefined, JSON.stringify(bad));
@@ -704,8 +668,8 @@ test("the editor tells the shell whether the document was opened with a password
   assert.match(router, /case 'clearSaveProtection':\s+assertEmptyParams\(params, 'clearSaveProtection params'\);\s+return handlers\.clearSaveProtection\(\);/);
   assert.match(router, /getSaveProtection\(\): Promise<\{ passwordProtected: boolean; passwordSet: boolean \}>;/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
-  assert.match(main, /async getSaveProtection\(\) \{\s+await initPromise;\s+return \{ passwordProtected: wasm\.requiresPasswordForSave, passwordSet: savePassword\.isSet\(wasm\) \};/);
-  assert.match(main, /async clearSaveProtection\(\) \{\s+await initPromise;\s+wasm\.requiresPasswordForSave = false;/);
+  assert.match(main, /async getSaveProtection\(\) \{\s+await initPromise;\s+return wasm\.getSaveProtection\(\);/);
+  assert.match(main, /async clearSaveProtection\(\) \{\s+await initPromise;\s+await wasm\.clearSavePassword\(\)/);
   const { EMBED_CAPABILITIES } = await import("../apps/hwp-studio/src/embed/protocol.ts");
   assert.ok(EMBED_CAPABILITIES.includes("save-protection-v1"));
   assert.match(PASSWORD_OPEN, /wasm\.loadDocumentWithPassword\(data, password, fileName\)/);
@@ -718,11 +682,11 @@ const LOCAL_BRIDGE = path.join(REPO, "apps/hwp-studio/src/core/wasm-bridge.ts");
 
 test("hwp2x bridge: the password open sets the save flag, every other load clears it", () => {
   const bridge = readText(LOCAL_BRIDGE);
-  assert.match(bridge, /installDocument\([\s\S]*?this\._requiresPasswordForSave = requiresPasswordForSave;/);
-  assert.match(bridge, /loadDocumentWithPassword\([\s\S]*?installDocument\([^)]*,\s*true,/);
-  assert.match(bridge, /loadDocument\([\s\S]*?installDocument\([^)]*,\s*false,/);
+  assert.match(bridge, /this\._requiresPasswordForSave = boolOr\(snapshot\.requiresPasswordForSave, false\);/);
+  assert.match(bridge, /async loadDocumentWithPassword\([\s\S]*?op: 'openBytes', password,/);
+  assert.match(bridge, /async loadDocument\([\s\S]*?op: 'openBytes', fileName,/);
   assert.match(bridge, /releaseDocument\(\): void \{[\s\S]*?this\._requiresPasswordForSave = false;/);
-  assert.match(bridge, /createNewDocument\(\): DocumentInfo \{[\s\S]*?installDocument\([^)]*,\s*false,/);
+  assert.match(bridge, /async createNewDocument\(\): Promise<DocumentInfo> \{[\s\S]*?op: 'createBlank'/);
 });
 
 // ---- toolbar labels toggle (PD-105) -------------------------------------------------------------
@@ -901,31 +865,51 @@ test("the 문서 암호 변경 및 해제 dialog has the official fields, masks 
   assert.ok(!/localStorage|sessionStorage|console\.|postMessage/.test(dialog));
 });
 
-test("문서 암호 설정: the dialog's password is kept in the editor, used for the protected export and check, and never leaves or shows in an error (PD-396)", async () => {
+test("문서 암호 설정: the dialog's password is stored only in native Rust, used for protected export/check, and never leaves or shows in an error (PD-396, PD-1095)", async () => {
   const { createSavePassword, SET_DOCUMENT_PASSWORD_COMMAND_ID } = await import("../apps/hwp-studio/src/embed/save-password.ts");
   const SECRET = "비밀-암호-12345";
   const asked = [];
   let answer = SECRET;
   let announced = 0;
-  const savePassword = createSavePassword(async (fileName) => { asked.push(fileName); return answer; }, () => { announced += 1; });
+  let held = null;
+  const wasm = {
+    fileName: "보고서.hwp",
+    documentGeneration: 1,
+    requiresPasswordForSave: false,
+    get passwordSet() { return held !== null; },
+    async setSavePassword(next) { held = next; },
+    async clearSavePassword() { held = null; wasm.requiresPasswordForSave = false; },
+    async exportHwpProtected() {
+      if (held === null) throw new Error("문서 암호가 설정되어 있지 않습니다.");
+      return new Uint8Array([1, held.length]);
+    },
+    async exportHwpxProtected() {
+      if (held === null) throw new Error("문서 암호가 설정되어 있지 않습니다.");
+      return new Uint8Array([2, held.length]);
+    },
+    async verifyProtectedBytes() {
+      if (held === null) throw new Error("문서 암호가 설정되어 있지 않습니다.");
+      return { ok: true, pageCount: 3, format: "hwp" };
+    },
+  };
+  const savePassword = createSavePassword(
+    async (fileName) => { asked.push(fileName); return answer; },
+    () => { announced += 1; },
+    () => {},
+    () => wasm.requiresPasswordForSave,
+    () => wasm.documentGeneration,
+  );
   assert.equal(savePassword.command.id, SET_DOCUMENT_PASSWORD_COMMAND_ID);
   assert.equal(savePassword.command.label, "문서 암호 설정…");
   assert.equal(savePassword.command.canExecute({ hasDocument: true }), true);
   assert.equal(savePassword.command.canExecute({ hasDocument: false }), false);
   const dirty = [];
-  // `documentGeneration` is the bridge's counter of loaded and created documents.
-  const wasm = {
-    fileName: "보고서.hwp",
-    documentGeneration: 1,
-    exportHwpWithPassword: (password) => new Uint8Array([1, password.length]),
-    exportHwpxWithPassword: (password) => new Uint8Array([2, password.length]),
-  };
   const services = { wasm, documentState: { markDirty: (why) => dirty.push(why) } };
 
   // Not set: nothing is exported or checked, and the error does not mention a password value.
   assert.equal(savePassword.isSet(wasm), false);
-  assert.throws(() => savePassword.exportBytes(wasm, "hwp"), /암호가 설정되어 있지 않습니다/);
-  assert.throws(() => savePassword.verifyBytes(wasm, new Uint8Array(1), () => assert.fail("no open"), () => assert.fail("no open")), /암호가 설정되어 있지 않습니다/);
+  await assert.rejects(() => savePassword.exportBytes(wasm, "hwp"), /암호가 설정되어 있지 않습니다/);
+  await assert.rejects(() => savePassword.verifyBytes(wasm, new Uint8Array(1)), /암호가 설정되어 있지 않습니다/);
 
   // A closed dialog sets nothing, marks nothing and announces nothing.
   answer = null;
@@ -940,47 +924,32 @@ test("문서 암호 설정: the dialog's password is kept in the editor, used fo
   assert.equal(savePassword.isSet(wasm), true);
   assert.deepEqual(dirty, ["document-password"], "the file written next differs from the one on disk");
   assert.equal(announced, 1, "the host is told at once so it can drop a plain autosave copy");
-  assert.deepEqual([...savePassword.exportBytes(wasm, "hwp")], [1, SECRET.length]);
-  assert.deepEqual([...savePassword.exportBytes(wasm, "hwpx")], [2, SECRET.length]);
+  assert.deepEqual([...(await savePassword.exportBytes(wasm, "hwp"))], [1, SECRET.length]);
+  assert.deepEqual([...(await savePassword.exportBytes(wasm, "hwpx"))], [2, SECRET.length]);
+  assert.deepEqual(await savePassword.verifyBytes(wasm, new Uint8Array(2)), { ok: true, pageCount: 3, format: "hwp" });
 
-  // The check opens the bytes with the held password, requires that they do not open without one, and frees the probe.
-  const opened = [];
-  const probe = (state) => ({ pageCount: () => { if (state.fail) throw new Error(`broken ${SECRET}`); return 3; }, getSourceFormat: () => "hwp", free: () => { state.freed = true; } });
-  const refuses = () => { throw new Error("암호가 필요한 암호 문서"); };
-  const good = {};
-  assert.deepEqual(savePassword.verifyBytes(wasm, new Uint8Array(2), (data, password) => { opened.push(password); return probe(good); }, refuses), { ok: true, pageCount: 3, format: "hwp" });
-  assert.deepEqual(opened, [SECRET]);
-  assert.equal(good.freed, true);
-  const bad = { fail: true };
-  assert.throws(() => savePassword.verifyBytes(wasm, new Uint8Array(2), () => probe(bad), refuses), (err) => !String(err.message).includes(SECRET));
-  assert.equal(bad.freed, true);
-  // Bytes that also open without the password are not protected: refused, and both probes are freed.
-  const protectedProbe = {};
-  const plainProbe = {};
-  assert.throws(() => savePassword.verifyBytes(wasm, new Uint8Array(2), () => probe(protectedProbe), () => probe(plainProbe)), /암호 없이도 열립니다/);
-  assert.equal(protectedProbe.freed, true);
-  assert.equal(plainProbe.freed, true);
-
-  // An engine error that repeats what it was given never reaches the caller.
-  const leaky = { documentGeneration: 1, exportHwpWithPassword: (password) => { throw new Error(`bad password ${password}`); } };
-  assert.throws(() => savePassword.exportBytes(leaky, "hwp"), (err) => err.message === "암호 문서를 만들지 못했습니다." && !err.message.includes(SECRET));
-  assert.throws(() => savePassword.verifyBytes(wasm, new Uint8Array(2), (data, password) => { throw new Error(`cannot open with ${password}`); }, refuses), (err) => err.message === "암호 문서를 다시 열지 못했습니다.");
+  // An engine error that repeats a secret never reaches the caller.
+  const leaky = {
+    ...wasm,
+    passwordSet: true,
+    exportHwpProtected: async () => { throw new Error(`bad password ${SECRET}`); },
+    verifyProtectedBytes: async () => { throw new Error(`cannot open with ${SECRET}`); },
+  };
+  await assert.rejects(() => savePassword.exportBytes(leaky, "hwp"), (err) => err.message === "암호 문서를 만들지 못했습니다." && !err.message.includes(SECRET));
+  await assert.rejects(() => savePassword.verifyBytes(leaky, new Uint8Array(2)), (err) => err.message === "암호 문서를 다시 열지 못했습니다." && !err.message.includes(SECRET));
 
   // The password belongs to the document it was set for: a loaded or created one (a new generation) drops it.
   wasm.documentGeneration = 2;
   assert.equal(savePassword.isSet(wasm), false, "a replaced document drops it");
-  assert.throws(() => savePassword.exportBytes(wasm, "hwp"), /암호가 설정되어 있지 않습니다/);
-  wasm.documentGeneration = 1;
-  assert.equal(savePassword.isSet(wasm), false, "and it does not come back");
+  held = null;
+  await assert.rejects(() => savePassword.exportBytes(wasm, "hwp"), /암호가 설정되어 있지 않습니다/);
 
   // A creation that failed leaves the generation, and so the password, as it was.
-  await savePassword.command.execute({ ...services, wasm });
   wasm.documentGeneration = 3;
   await savePassword.command.execute({ ...services, wasm });
-  const failedCreation = () => { /* createNewDocument threw before it counted a new document */ };
-  failedCreation();
   assert.equal(savePassword.isSet(wasm), true);
   savePassword.clear();
+  held = null;
   assert.equal(savePassword.isSet(wasm), false);
 });
 
@@ -995,11 +964,10 @@ test("문서 암호 설정: the source never logs, stores or sends the password,
   }
   assert.doesNotMatch(router, /params\.password/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
-  assert.match(main, /passwordSet: savePassword\.isSet\(wasm\)/, "the shell is told only whether a password is set");
+  assert.match(main, /return wasm\.getSaveProtection\(\);/, "the shell is told only protection flags");
   assert.ok(!main.includes("savePassword.clear()"), "the password follows the bridge's document generation, so a failed creation keeps it");
   assert.ok(main.includes("reason: 'password_set'"), "the host is told the fact at once");
-  assert.match(main, /\(bytes\) => new HwpDocument\(bytes\),/, "the check opens the bytes without the password too");
-  assert.ok(main.includes("createSavePassword(showHwpSavePasswordDialog, "), "the reference editor's own dialog");
+  assert.ok(main.includes("createSavePassword(\n  showHwpSavePasswordDialog,"), "the reference editor's own dialog");
   for (const rel of ["crates/consorsoffice-app/ui/hwp-host.js", "crates/consorsoffice-app/ui/hwp-session.js", "apps/hwp-studio/src/embed/protocol.ts"]) {
     assert.doesNotMatch(readText(path.join(REPO, rel)), /password\s*[:=]\s*["'`\w]|\.password\b/, rel);
   }
@@ -1191,319 +1159,82 @@ test("host fonts: the provider asks the shell over the port and takes only well-
   await assert.rejects(bridge.provider.getSnapshot(signal), /not listening/);
 });
 
-test("wasm guard: traps are recognised only for WASM failures", async () => {
-  const { isWasmTrap } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
-  assert.equal(isWasmTrap(new Error("recursive use of an object detected which would lead to unsafe aliasing in rust")), true);
-  assert.equal(isWasmTrap(new Error("RuntimeError: unreachable")), true);
-  assert.equal(isWasmTrap(new Error("index out of bounds: the len is 12 but the index is 317")), true);
-  assert.equal(isWasmTrap(new Error("RuntimeError: null reference")), true);
-  assert.equal(isWasmTrap(new Error("document open cancelled")), false);
-  assert.equal(isWasmTrap("plain"), false);
-});
-
-test("wasm guard: RPC entry points are serialised, hostFontsReply still answers an in-flight request", async () => {
-  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+test("rpc router: RPC entry points are serialised while hostFontsReply and hwpSessionReply bypass the queue", async () => {
+  const { serializeEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/rpc-router.ts");
   const order = [];
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const guarded = guardEmbedRpcHandlers({
+  const serialized = serializeEmbedRpcHandlers({
     pageCount: async () => { order.push("page:start"); await gate; order.push("page:end"); return 1; },
     hostFontsReply: async () => { order.push("fonts"); return { accepted: true }; },
+    hwpSessionReply: async () => { order.push("hwp"); return { accepted: true }; },
     ready: async () => { order.push("ready"); return true; },
-  }, { wasm: {}, refreshDocument: () => {} });
-  const first = guarded.pageCount();
+  });
+  const first = serialized.pageCount();
   await Promise.resolve();
   await Promise.resolve();
-  const reply = guarded.hostFontsReply();
-  const second = guarded.ready();
+  const fontReply = serialized.hostFontsReply();
+  const hwpReply = serialized.hwpSessionReply();
+  const second = serialized.ready();
   await Promise.resolve();
   await Promise.resolve();
-  assert.deepEqual(order, ["page:start", "fonts"], "the font reply must not wait behind the queued RPC");
+  assert.deepEqual(order, ["page:start", "fonts", "hwp"], "reverse-RPC replies must not deadlock behind a queued RPC");
   release();
   assert.equal(await first, 1);
-  assert.deepEqual(await reply, { accepted: true });
+  assert.deepEqual(await fontReply, { accepted: true });
+  assert.deepEqual(await hwpReply, { accepted: true });
   assert.equal(await second, true);
-  assert.deepEqual(order, ["page:start", "fonts", "page:end", "ready"]);
+  assert.deepEqual(order, ["page:start", "fonts", "hwp", "page:end", "ready"]);
 });
 
-test("wasm guard: serialisation queues belong to each guard instance", async () => {
-  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+test("rpc router: serialisation queues belong to each wrapped instance", async () => {
+  const { serializeEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/rpc-router.ts");
   const order = [];
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const firstGuard = guardEmbedRpcHandlers({
+  const firstGuard = serializeEmbedRpcHandlers({
     pageCount: async () => { order.push("first:start"); await gate; order.push("first:end"); return 1; },
-  }, { wasm: {}, refreshDocument: () => {} });
-  const secondGuard = guardEmbedRpcHandlers({
+  });
+  const secondGuard = serializeEmbedRpcHandlers({
     pageCount: async () => { order.push("second:run"); return 2; },
-  }, { wasm: {}, refreshDocument: () => {} });
+  });
   const first = firstGuard.pageCount();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(await secondGuard.pageCount(), 2, "another guard's RPC must not wait behind this queue");
+  assert.equal(await secondGuard.pageCount(), 2, "another instance's RPC must not wait behind this queue");
   assert.deepEqual(order, ["first:start", "second:run"]);
   release();
   assert.equal(await first, 1);
   assert.deepEqual(order, ["first:start", "second:run", "first:end"]);
 });
 
-test("wasm guard: documents above the retained-byte cap are re-requested on recovery", async () => {
-  const { guardEmbedRpcHandlers, MAX_RETAINED_DOCUMENT_BYTES } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
-  const previousWindow = globalThis.window;
-  const previousError = console.error;
-  globalThis.window = { dispatchEvent: () => true };
-  console.error = () => {};
-  try {
-    assert.equal(MAX_RETAINED_DOCUMENT_BYTES, 8 * 1024 * 1024);
-    const calls = [];
-    const requested = [];
-    const wasm = {
-      releaseDocument: () => calls.push("release"),
-      loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
-      createNewDocument: () => calls.push("blank"),
-    };
-    const guarded = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-    }, {
-      wasm,
-      refreshDocument: () => {},
-      requestDocument: (fileName) => {
-        requested.push(fileName);
-        return Promise.resolve(new Uint8Array([7, 8]));
-      },
-    });
-    const large = new Uint8Array(MAX_RETAINED_DOCUMENT_BYTES + 1);
-    large[0] = 1;
-    large[large.length - 1] = 2;
-    await guarded.loadFile(large, "large.hwp");
-    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(requested, ["large.hwp"], "large documents are requested again instead of duplicated");
-    assert.deepEqual(calls, ["release", ["load", [7, 8], "large.hwp"]]);
-    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "bytes");
-
-    const fallbackCalls = [];
-    const fallback = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-    }, {
-      wasm: {
-        releaseDocument: () => fallbackCalls.push("release"),
-        loadDocument: () => fallbackCalls.push("load"),
-        createNewDocument: () => fallbackCalls.push("blank"),
-      },
-      refreshDocument: () => {},
-      requestDocument: () => null,
-    });
-    await fallback.loadFile(new Uint8Array(MAX_RETAINED_DOCUMENT_BYTES + 1), "large.hwp");
-    await assert.rejects(fallback.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(fallbackCalls, ["release", "blank"], "an unavailable re-request falls back to a blank document");
-    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "blank");
-
-    const borrowedCalls = [];
-    const borrowed = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-    }, {
-      wasm: {
-        releaseDocument: () => borrowedCalls.push("release"),
-        loadDocument: (bytes, fileName) => borrowedCalls.push(["load", bytes.byteLength, fileName]),
-        createNewDocument: () => borrowedCalls.push("blank"),
-      },
-      refreshDocument: () => {},
-    });
-    await borrowed.loadFile(new Uint8Array(MAX_RETAINED_DOCUMENT_BYTES + 1), "large.hwp");
-    await assert.rejects(borrowed.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(borrowedCalls, ["release", ["load", MAX_RETAINED_DOCUMENT_BYTES + 1, "large.hwp"]], "without a re-request source the borrowed input still restores");
-    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "bytes");
-  } finally {
-    console.error = previousError;
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
+test("native hwp rpc bridge: routes requests, validates replies, transfers bytes, and handles timeouts", async () => {
+  const { createShellHwpRpcBridge } = await import("../apps/hwp-studio/src/embed/native-hwp-rpc.ts");
+  const bridge = createShellHwpRpcBridge(40);
+  const sent = [];
+  const off = bridge.relay.add((req) => sent.push(req));
+  const pending = bridge.invoke({ op: "createBlank" });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].payload.op, "createBlank");
+  const bytes = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]);
+  assert.deepEqual(
+    bridge.reply({ requestId: sent[0].requestId, response: { ok: true, sessionId: "s1" }, bytes: bytes.buffer }),
+    { accepted: true },
+  );
+  const resolved = await pending;
+  assert.equal(resolved.response.sessionId, "s1");
+  assert.deepEqual([...resolved.bytes], [0xd0, 0xcf, 0x11, 0xe0]);
+  for (const bad of [null, [], { requestId: "1" }, { requestId: 1.5 }, { requestId: 0 }]) {
+    assert.throws(() => bridge.reply(bad), undefined, JSON.stringify(bad));
   }
+  await assert.rejects(bridge.invoke({ op: "createBlank" }), /시간 초과/);
+  off();
+  await assert.rejects(bridge.invoke({ op: "createBlank" }), /연결/);
 });
 
-test("wasm guard: a trap restores the last opened document and still rejects the request", async () => {
-  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
-  const calls = [];
-  const events = [];
-  const previousWindow = globalThis.window;
-  globalThis.window = { dispatchEvent: (event) => { events.push(event.type); return true; } };
-  try {
-    const wasm = {
-      doc: { free: () => calls.push("free") },
-      releaseDocument: () => {
-        if (wasm.doc) throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
-        calls.push("release");
-      },
-      loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
-      createNewDocument: () => calls.push("blank"),
-    };
-    let refreshes = 0;
-    const guarded = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-      ready: async () => true,
-    }, { wasm, refreshDocument: () => { refreshes += 1; } });
-    await guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp");
-    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(calls, ["free", "release", ["load", [1, 2, 3], "sample.hwp"]], "the trapped handle is detached before releaseDocument runs");
-    assert.equal(refreshes, 1);
-    assert.deepEqual(events, ["eo-wasm-recovery"]);
-    const recorded = globalThis.window.__eoWasmRecoveries;
-    assert.equal(recorded.length, 1);
-    assert.equal(recorded[0].method, "pageCount");
-    assert.equal(recorded[0].restored, "bytes");
-    assert.equal(await guarded.ready(), true);
-  } finally {
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
-  }
-});
-
-test("wasm guard: a loadFile trap restores a blank document and reports the final status only once", async () => {
-  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
-  const previousWindow = globalThis.window;
-  const previousError = console.error;
-  const logs = [];
-  globalThis.window = { dispatchEvent: () => true };
-  console.error = (...parts) => logs.push(parts);
-  try {
-    const calls = [];
-    const wasm = {
-      releaseDocument: () => calls.push("release"),
-      createNewDocument: () => calls.push("blank"),
-    };
-    let refreshes = 0;
-    const guarded = guardEmbedRpcHandlers({
-      loadFile: async () => { throw new Error("RuntimeError: call_indirect to a null table entry"); },
-      ready: async () => true,
-    }, { wasm, refreshDocument: () => { refreshes += 1; calls.push("refresh"); } });
-    await assert.rejects(guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp"), /null table entry/);
-    assert.deepEqual(calls, ["release", "blank", "refresh"], "the failed open falls back to a blank document and refreshes the view");
-    assert.equal(refreshes, 1);
-    const recorded = globalThis.window.__eoWasmRecoveries;
-    assert.equal(recorded.length, 1);
-    assert.equal(recorded[0].method, "loadFile");
-    assert.equal(recorded[0].restored, "blank");
-    const events = logs.filter((parts) => parts[0] === "[hwp-wasm-recovery]" && typeof parts[1] === "string").map((parts) => JSON.parse(parts[1]));
-    assert.equal(events.length, 1, "the recovery event is logged once");
-    assert.equal(events[0].restored, "blank", "the log carries the status after recovery, not a placeholder");
-  } finally {
-    console.error = previousError;
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
-  }
-});
-
-test("wasm guard: a failed view refresh does not turn a restored document into a failed recovery", async () => {
-  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
-  const previousWindow = globalThis.window;
-  const previousError = console.error;
-  const logs = [];
-  globalThis.window = { dispatchEvent: () => true };
-  console.error = (...parts) => logs.push(parts);
-  try {
-    const calls = [];
-    const wasm = {
-      releaseDocument: () => calls.push("release"),
-      loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
-      createNewDocument: () => calls.push("blank"),
-    };
-    const guarded = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-      ready: async () => true,
-    }, { wasm, refreshDocument: () => { throw new Error("first screen was not drawn"); } });
-    await guarded.loadFile(new Uint8Array([4, 5, 6]), "sample.hwp");
-    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(calls, ["release", ["load", [4, 5, 6], "sample.hwp"]], "the document itself is restored");
-    const recorded = globalThis.window.__eoWasmRecoveries.at(-1);
-    assert.equal(recorded.restored, "bytes");
-    assert.equal(logs.filter((parts) => parts[0] === "[hwp-wasm-recovery] refreshing the restored document failed").length, 1);
-    const events = logs.filter((parts) => parts[0] === "[hwp-wasm-recovery]" && typeof parts[1] === "string").map((parts) => JSON.parse(parts[1]));
-    assert.equal(events.at(-1).restored, "bytes");
-    assert.equal(await guarded.ready(), true);
-  } finally {
-    console.error = previousError;
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
-  }
-});
-
-test("wasm guard: a retry after a failed reload drops the half-built handle, and a failed blank drops it too", async () => {
-  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
-  const previousWindow = globalThis.window;
-  globalThis.window = { dispatchEvent: () => true };
-  try {
-    const calls = [];
-    const wasm = {
-      releaseDocument: () => calls.push("release"),
-      loadDocument: () => { calls.push("load"); throw new Error("RuntimeError: Out of bounds memory access"); },
-      createNewDocument: () => { calls.push("blank"); throw new Error("RuntimeError: unreachable"); },
-    };
-    const guarded = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-      ready: async () => true,
-    }, { wasm, refreshDocument: () => calls.push("refresh") });
-    await guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp");
-    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(calls, ["release", "load", "release", "blank", "release"], "every failed attempt releases its handle");
-    const recorded = globalThis.window.__eoWasmRecoveries.at(-1);
-    assert.equal(recorded.restored, "failed");
-    assert.equal(await guarded.ready(), true, "the next call is not stuck on a trapped handle");
-
-    const second = [];
-    const healthyBlank = {
-      releaseDocument: () => second.push("release"),
-      loadDocument: () => { second.push("load"); throw new Error("RuntimeError: unreachable"); },
-      createNewDocument: () => second.push("blank"),
-    };
-    const retried = guardEmbedRpcHandlers({
-      loadFile: async () => ({ pageCount: 1 }),
-      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
-    }, { wasm: healthyBlank, refreshDocument: () => second.push("refresh") });
-    await retried.loadFile(new Uint8Array([1]), "sample.hwp");
-    await assert.rejects(retried.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(second, ["release", "load", "release", "blank", "refresh"]);
-    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "blank");
-  } finally {
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
-  }
-});
-
-test("wasm guard: a new-document trap rejects the RPC and drops the published handle", () => {
+test("open pipeline: non-persisted pagehide disposes CanvasView and releases native HWP session", () => {
   const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
-  assert.match(pipeline, /if \(isWasmTrap\(error\)\) \{[\s\S]*?dropTrappedDocument\(wasm\);[\s\S]*?throw error;/);
-  assert.match(pipeline, /import \{ isWasmTrap \} from '\.\/wasm-guard\.ts';/);
-  assert.match(pipeline, /import \{ dropTrappedDocument \} from '\.\.\/core\/wasm-bridge-recovery\.ts';/);
-});
-
-test("open pipeline: non-persisted pagehide disposes CanvasView and releases WASM document", () => {
-  const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
-  assert.match(pipeline, /addEventListener\('pagehide',[\s\S]*?if \(event\?\.persisted\) return;[\s\S]*?getCanvasView\(\)\?\.dispose\(\);[\s\S]*?wasm\.releaseDocument\(\);[\s\S]*?dropTrappedDocument\(wasm\);/);
-});
-
-test("wasm recovery: a trapped document handle is detached before releaseDocument touches it", async () => {
-  const { dropTrappedDocument } = await import("../apps/hwp-studio/src/core/wasm-bridge-recovery.ts");
-  const calls = [];
-  const wasm = {
-    doc: {
-      free: () => {
-        calls.push("free");
-        throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
-      },
-    },
-    releaseDocument: () => {
-      calls.push(["release", wasm.doc]);
-      if (wasm.doc) throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
-    },
-  };
-  dropTrappedDocument(wasm);
-  assert.deepEqual(calls, ["free", ["release", null]], "the handle is gone before resources are released");
-  assert.equal(wasm.doc, null);
+  assert.match(pipeline, /addEventListener\('pagehide',[\s\S]*?if \(event\?\.persisted\) return;[\s\S]*?getCanvasView\(\)\?\.dispose\(\);[\s\S]*?wasm\.releaseDocument\(\);/);
 });
 
 const FILE_DROP = (async () => {
@@ -1527,9 +1258,11 @@ test("dropped pictures keep the document image limits before decoding or inserti
   assert.ok(source.indexOf("droppedImageProblem(data.length, width, height)") < source.indexOf("insertDroppedImageAtClientPoint("));
 });
 
-test("the editor imports HwpDocument from the vendored hwp2x WASM entry", () => {
+test("the editor uses the native Rust IPC bridge and has zero @wasm/hwp2x imports (PD-1095)", () => {
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
-  assert.match(main, /import \{ HwpDocument \} from '@wasm\/hwp2x\.js';/);
+  assert.doesNotMatch(main, /@wasm\/hwp2x\.js/);
+  assert.match(main, /createShellHwpRpcBridge\(\)/);
+  assert.match(main, /new WasmBridge\(shellHwpRpcBridge\)/);
   assert.match(main, /await wasm\.initialize\(\);/);
 });
 

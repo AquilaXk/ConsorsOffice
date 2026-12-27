@@ -72,7 +72,21 @@ test("PD-431: HWP security commands file:clear-password and file:convert-editabl
   assert.equal(CONVERT_EDITABLE_COMMAND_ID, "file:convert-editable");
 
   let clearedCount = 0;
-  const wasm = { fileName: "sample.hwp", documentGeneration: 1, requiresPasswordForSave: false };
+  const wasm = {
+    fileName: "sample.hwp",
+    documentGeneration: 1,
+    requiresPasswordForSave: false,
+    passwordSet: false,
+    async setSavePassword(_pw, _cur) {
+      wasm.passwordSet = true;
+      return { ok: true, passwordSet: true, requiresPasswordForSave: wasm.requiresPasswordForSave };
+    },
+    async clearSavePassword() {
+      wasm.passwordSet = false;
+      wasm.requiresPasswordForSave = false;
+      return { ok: true, passwordSet: false, requiresPasswordForSave: false };
+    },
+  };
   const dirtyReasons = [];
   const services = {
     wasm,
@@ -87,7 +101,7 @@ test("PD-431: HWP security commands file:clear-password and file:convert-editabl
   assert.equal(sp.isSet(wasm), true);
   assert.equal(sp.clearCommand.canExecute({ hasDocument: true }), true);
 
-  sp.clearCommand.execute(services);
+  await sp.clearCommand.execute(services);
   assert.equal(sp.isSet(wasm), false);
   assert.equal(clearedCount, 1);
   assert.equal(sp.clearCommand.canExecute({ hasDocument: true }), false);
@@ -95,7 +109,7 @@ test("PD-431: HWP security commands file:clear-password and file:convert-editabl
   // Also clears opened-with-password state
   wasm.requiresPasswordForSave = true;
   assert.equal(sp.clearCommand.canExecute({ hasDocument: true }), true);
-  sp.clearCommand.execute(services);
+  await sp.clearCommand.execute(services);
   assert.equal(wasm.requiresPasswordForSave, false);
   assert.equal(clearedCount, 2);
 

@@ -17,10 +17,10 @@ use std::sync::OnceLock;
 pub const BUNDLE_URL_PREFIX: &str = "/hwp-studio/";
 const MAX_REL_LEN: usize = 160;
 
-/// Content-Security-Policy of every `/hwp-studio/*` response. `wasm-unsafe-eval` is the only
-/// relaxation (WebAssembly compilation); there is no inline script or style, no remote origin and
-/// no `unsafe-eval`. Only the app's own origin may embed the document.
-pub const STUDIO_CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+/// Content-Security-Policy of every `/hwp-studio/*` response. There is no `wasm-unsafe-eval`,
+/// no inline script or style, no remote origin and no `unsafe-eval`. Only the app's own origin
+/// may embed the document.
+pub const STUDIO_CSP: &str = "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 /// [`STUDIO_CSP`] with every `'self'` written as the explicit `origin` (`scheme://authority`).
 ///
@@ -311,7 +311,7 @@ pub fn is_embedded() -> bool {
     cfg!(feature = "embed-hwp-studio")
 }
 
-/// Verifies the embedded bundle has the entry point and the WebAssembly module; used by `--self-test`.
+/// Verifies the embedded bundle has the entry point, manifest, and zero `.wasm` artifacts; used by `--self-test`.
 #[cfg(feature = "embed-hwp-studio")]
 pub fn embedded_integrity_error() -> Option<String> {
     let has = |suffix: &str| {
@@ -319,9 +319,14 @@ pub fn embedded_integrity_error() -> Option<String> {
             .iter()
             .any(|(n, _, b)| n.ends_with(suffix) && !b.is_empty())
     };
-    if !has("index.html") || !has(".wasm") || !has("asset-manifest.json") {
+    if !has("index.html") || !has("asset-manifest.json") {
         return Some(
-            "내장 HWP 편집기 번들에 index.html/.wasm/asset-manifest.json이 없습니다".to_string(),
+            "내장 HWP 편집기 번들에 index.html/asset-manifest.json이 없습니다".to_string(),
+        );
+    }
+    if embedded::FILES.iter().any(|(n, _, _)| n.ends_with(".wasm")) {
+        return Some(
+            "내장 HWP 편집기 번들에 허용되지 않은 .wasm 파일이 포함되어 있습니다".to_string(),
         );
     }
     None
@@ -362,10 +367,11 @@ mod tests {
         let csp = studio_csp_for_origin("tauri://localhost").unwrap();
         assert_eq!(
             csp,
-            "default-src tauri://localhost; script-src tauri://localhost 'wasm-unsafe-eval'; \
+            "default-src tauri://localhost; script-src tauri://localhost; \
              img-src tauri://localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
              frame-ancestors tauri://localhost"
         );
+        assert!(!csp.contains("wasm-unsafe-eval"));
         assert_eq!(
             studio_csp_for_origin("http://tauri.localhost").unwrap(),
             STUDIO_CSP.replace("'self'", "http://tauri.localhost")

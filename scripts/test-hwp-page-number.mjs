@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { readText } from "./test-support/read-text.mjs";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMAND_DIR = path.join(REPO, "apps/hwp-studio/src/command");
@@ -22,10 +23,7 @@ async function loadTs(file) {
 }
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 function sampleDocument(engine) {
@@ -162,7 +160,7 @@ test("hwp2x fails closed on empty or unrecognized document bytes and out-of-boun
   const bad = sampleDocument(engine);
   assert.throws(() => bad.splitSection(3, 0), /out of range/i);
   assert.throws(() => bad.splitSection(0, 99), /out of range/i);
-  assert.throws(() => new engine.HwpDocument(new Uint8Array()), /Unrecognized|Invalid/i);
+  assert.throws(() => new engine.HwpDocument(new Uint8Array()), /Unrecognized|Invalid|비어 있어/i);
   assert.throws(() => new engine.HwpDocument(new Uint8Array([1, 2, 3])), /Unrecognized|Invalid/i);
   bad.free();
 });

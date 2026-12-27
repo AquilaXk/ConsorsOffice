@@ -435,7 +435,7 @@ test("editor frame: the window capability is local-only, global Tauri stays off 
   assert.equal(conf.app.security.csp["frame-src"], "'self'");
   // PD-405: the app policy has no inline style allowance; only the equation page's own policy has one (below).
   assert.equal(conf.app.security.csp["style-src"], undefined);
-  assert.equal(conf.app.security.csp["script-src"], "'self' 'wasm-unsafe-eval'");
+  assert.equal(conf.app.security.csp["script-src"], "'self'");
   assert.equal(conf.app.security.csp["img-src"], "'self' data: blob:");
   assert.equal(conf.app.security.csp["media-src"], "'self' blob:");
   assert.equal(conf.app.security.csp["connect-src"], "'self' ipc: http://ipc.localhost");

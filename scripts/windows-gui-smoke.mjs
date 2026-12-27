@@ -16,11 +16,10 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const WASM_JS = path.join(REPO, "vendor/hwp2x-core/hwp2x.js");
-const WASM_BIN = path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm");
 export const DEFAULT_FIXTURE = path.join(REPO, "fixtures/real-corpus/hwp/hwp-005.hwp");
 export const EDIT_MARKER = "winsmoke2026";
 export const FAILURE_JSON_NAME = "windows-gui-smoke-failure.json";
@@ -82,16 +81,8 @@ export function parseArgs(argv) {
   return out;
 }
 
-let wasmPromise = null;
 async function loadVendoredWasm() {
-  if (!wasmPromise) {
-    wasmPromise = (async () => {
-      const mod = await import(pathToFileURL(WASM_JS).href);
-      mod.initSync({ module: fs.readFileSync(WASM_BIN) });
-      return mod;
-    })();
-  }
-  return wasmPromise;
+  return loadNativeHwpEngine();
 }
 
 /** All top-level paragraph text of a saved HWP file, read with the vendored engine WASM. */

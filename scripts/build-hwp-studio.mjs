@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Builds apps/hwp-studio (powered by vendor/hwp2x-core) into crates/consorsoffice-app/ui/hwp-studio.
+ * Builds apps/hwp-studio (native Rust hwp2x IPC, zero WASM) into crates/consorsoffice-app/ui/hwp-studio.
  *
  *   node scripts/build-hwp-studio.mjs [--skip-install] [--no-check]
  *
- * 1. verifies vendor/hwp2x-core provenance/hashes and bundled OFL fonts,
+ * 1. verifies bundled OFL fonts,
  * 2. npm ci --ignore-scripts in apps/hwp-studio (lockfile only, no install scripts),
- * 3. vite build (WASM is the committed vendor/hwp2x-core package; nothing is compiled),
+ * 3. vite build (zero WASM artifacts),
  * 4. writes asset-manifest.json (path, bytes, SHA-256 per file) and runs the static bundle check.
  * Child processes are spawned by absolute path (node itself, npm-cli.js, vite's bin script).
  */
@@ -15,7 +15,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { checkVendorHwp2xCore } from "./verify-hwp2x-core.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
 import { ASSET_MANIFEST, DEFAULT_BUNDLE_DIR, checkBundle, listFiles, sha256 } from "./check-hwp-studio-bundle.mjs";
 
@@ -65,7 +64,6 @@ function writeAssetManifest(dir) {
 
 function main() {
   const args = new Set(process.argv.slice(2));
-  failIf(checkVendorHwp2xCore(REPO), "hwp2x vendored WASM verification failed");
   failIf(checkFonts(REPO), "font verification failed");
   if (!args.has("--skip-install")) run("npm ci --ignore-scripts", [findNpmCli(), "ci", "--ignore-scripts"]);
   run("vite build", [path.join(APP_DIR, "node_modules/vite/bin/vite.js"), "build"]);

@@ -460,7 +460,7 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
     const name = job.match(/^ {2}([\w-]+):/)[1];
     if (name === "changes" || name === "checks") {
       assert.doesNotMatch(job, /^\s{4}needs:/m, `ci.yml job '${name}' must start immediately without needs:`);
-    } else if (name === "node-tests" || name === "rust-clippy" || name === "hwp-bundle") {
+    } else if (name === "rust-clippy" || name === "hwp-bundle") {
       assert.match(job, /^\s{4}needs:\s*\[changes\]/m, `ci.yml job '${name}' must depend on changes`);
     } else {
       assert.match(job, /^\s{4}needs:\s*\[changes,\s*hwp-bundle\]/m, `ci.yml job '${name}' must reuse prebuilt hwp-bundle`);
@@ -478,7 +478,7 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
     const name = job.match(/^ {2}([\w-]+):/)[1];
     if (name === "sonar") {
       assert.match(job, /^\s{4}needs:\s*\[checks,\s*checks-rust,\s*node-tests\]/m, "ci-full.yml sonar must wait on checks, checks-rust and node-tests");
-    } else if (name === "webkit-dom" || name === "webkit-dom-linux") {
+    } else if (name === "node-tests" || name === "webkit-dom" || name === "webkit-dom-linux") {
       assert.match(job, /^\s{4}needs:\s*\[hwp-bundle\]/m, `ci-full.yml job '${name}' must consume the prebuilt hwp-bundle artifact`);
     } else if (name === "notify-failure") {
       assert.match(job, /^\s{4}if:\s*always\(\)\s*&&\s*\(contains\(needs\.\*\.result,\s*'failure'\)\s*\|\|\s*contains\(needs\.\*\.result,\s*'cancelled'\)\)/m, "notify-failure runs on any failed or cancelled full-gate job");
@@ -1664,7 +1664,7 @@ test("every strategy matrix is non-empty, unique and aligned with job, artifact 
   const changes = splitJobs(ci).find((job) => job.startsWith("  changes:"));
   assert.match(changes, /^\s{6}node_shards:\s*\$\{\{\s*steps\.scope\.outputs\.node_shards\s*\}\}\s*$/m, "changes exposes node_shards");
   assert.match(changes, /^\s{6}node_shard_total:\s*\$\{\{\s*steps\.scope\.outputs\.node_shard_total\s*\}\}\s*$/m, "changes exposes node_shard_total");
-  assert.match(pushNode.jobText, /^\s{4}needs:\s*\[changes\]\s*$/m, "node-tests waits for the scope outputs");
+  assert.match(pushNode.jobText, /^\s{4}needs:\s*\[changes,\s*hwp-bundle\]\s*$/m, "node-tests waits for the scope outputs and optional prebuilt native engine");
   assert.match(
     pushNode.jobText.match(/^ {4}name:\s*(.+)$/m)?.[1] ?? "",
     /\$\{\{\s*matrix\.shard\s*\}\}\/\$\{\{\s*needs\.changes\.outputs\.node_shard_total\s*\}\}/,

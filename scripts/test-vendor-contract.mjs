@@ -1,7 +1,6 @@
 // Contract tests for the vendor/ directory: tracked inventory, package manifests, license/notice
-// metadata, reference closure, and intact files. Per-package license and provenance validators stay
-// in verify-licenses.mjs and verify-hwp2x-core.mjs; this suite pins the directory boundary and the
-// cross-file references.
+// metadata, reference closure, and intact files. Per-package license validators stay in
+// verify-licenses.mjs; this suite pins the directory boundary and cross-file references.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -15,24 +14,6 @@ const GIT = resolveGitExecutable();
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const PACKAGES = {
-  "vendor/hwp2x-core": {
-    manifest: "package.json",
-    name: "hwp2x",
-    version: "0.5.4",
-    license: "Apache-2.0",
-    metadata: [
-      "LICENSE",
-      "PROVENANCE.json",
-      "THIRD_PARTY.md",
-      "hwp2x.d.ts",
-      "hwp2x.js",
-      "hwp2x_bg.wasm",
-      "hwp2x_bg.wasm.d.ts",
-      "package.json",
-    ],
-    note: "PROVENANCE.json",
-    rust: false,
-  },
   "vendor/subsetter": {
     manifest: "Cargo.toml",
     name: "subsetter",
@@ -346,34 +327,7 @@ test("vendor directory matches Git and every package has its declared metadata f
 
 test("vendor manifests, provenance record, patch notes, and notices agree", () => {
   const notices = fs.readFileSync(path.join(REPO, "THIRD_PARTY_NOTICES.md"), "utf8");
-
-  const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/package.json"), "utf8"));
-  assert.equal(pkg.name, PACKAGES["vendor/hwp2x-core"].name);
-  assert.equal(pkg.version, PACKAGES["vendor/hwp2x-core"].version);
-  assert.equal(pkg.license, PACKAGES["vendor/hwp2x-core"].license);
-  assert.equal(pkg.main, "hwp2x.js");
-  assert.equal(pkg.types, "hwp2x.d.ts");
-  assert.deepEqual([...pkg.files].sort(compareCodeUnits), ["hwp2x.d.ts", "hwp2x.js", "hwp2x_bg.wasm", "hwp2x_bg.wasm.d.ts"]);
-  for (const file of [pkg.main, pkg.types, ...pkg.files]) {
-    assert.equal(fs.existsSync(path.join(REPO, "vendor/hwp2x-core", file)), true, `vendor/hwp2x-core/${file} must exist`);
-  }
-
-  const provenance = JSON.parse(fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/PROVENANCE.json"), "utf8"));
-  assert.equal(provenance.schemaVersion, 1);
-  for (const key of ["package", "source", "releaseUrl", "version", "license", "commit", "tarballSha256"]) {
-    assert.equal(typeof provenance[key], "string", `PROVENANCE.json ${key} must be a string`);
-    assert.ok(provenance[key].length > 0, `PROVENANCE.json ${key} must not be empty`);
-  }
-  assert.equal(provenance.version, pkg.version);
-  assert.equal(provenance.license, pkg.license);
-  assert.deepEqual(
-    Object.keys(provenance.artifacts).sort(compareCodeUnits),
-    PACKAGES["vendor/hwp2x-core"].metadata.filter((name) => name !== "PROVENANCE.json").sort(compareCodeUnits),
-  );
-  for (const [name, entry] of Object.entries(provenance.artifacts)) {
-    assert.ok(isPlainObject(entry) && Number.isInteger(entry.bytes) && entry.bytes > 0, `${name} bytes must be a positive integer`);
-    assert.match(String(entry.sha256), /^[0-9a-f]{64}$/, `${name} sha256 must be 64 lowercase hex`);
-  }
+  assert.equal(fs.existsSync(path.join(REPO, "vendor/hwp2x-core")), false, "vendor/hwp2x-core WASM package must remain absent (PD-1095)");
 
   for (const rel of ["vendor/subsetter", "vendor/svg2pdf"]) {
     const manifest = fs.readFileSync(path.join(REPO, rel, "Cargo.toml"), "utf8");
@@ -401,8 +355,6 @@ test("vendor files are intact and every Rust source file is reachable from its p
     const problem = validateVendorBytes(rel, bytes);
     assert.equal(problem, null, problem ?? "");
   }
-  const jsCheck = spawnSync(process.execPath, ["--check", path.join(REPO, "vendor/hwp2x-core/hwp2x.js")], { encoding: "utf8" });
-  assert.equal(jsCheck.status, 0, `vendor/hwp2x-core/hwp2x.js failed node --check: ${jsCheck.stderr}`);
 
   for (const [rel, spec] of Object.entries(PACKAGES)) {
     if (!spec.rust) continue;

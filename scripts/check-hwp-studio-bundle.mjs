@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Static checks for the built hwp-studio bundle (PD-081).
+ * Static checks for the built hwp-studio bundle (PD-081, PD-1095).
  *
  * Fails closed on: external URLs, eval / new Function, Tauri references, service worker or PWA
- * leftovers, inline scripts / styles / handlers in HTML, a wasm that differs from the vendored one,
+ * leftovers, inline scripts / styles / handlers in HTML, ANY `.wasm` artifact in the bundle,
  * files that are not listed in asset-manifest.json (or differ from it), and a size over budget.
  * Usage: node scripts/check-hwp-studio-bundle.mjs [bundleDir]
  */
@@ -18,7 +18,7 @@ const REPO = path.resolve(HERE, "..");
 export const DEFAULT_BUNDLE_DIR = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio");
 export const ASSET_MANIFEST = "asset-manifest.json";
 /** Size budget for everything except fonts/ (the bundled fonts are accounted separately). */
-export const BUDGET_BYTES = 20 * 1024 * 1024;
+export const BUDGET_BYTES = 4 * 1024 * 1024;
 
 const TEXT_EXT = new Set([".html", ".js", ".css", ".json", ".txt"]);
 // Namespace identifiers (not network locations) and one placeholder shown in an input field.
@@ -32,7 +32,7 @@ const FORBIDDEN_PATTERNS = [
   [/importScripts\s*\(/, "importScripts"],
   [/chrome\.runtime|chrome\.storage|chrome\.tabs/, "browser extension API"],
 ];
-const FORBIDDEN_FILES = [/^sw\.js$/, /manifest\.webmanifest$/, /workbox/i, /canvaskit.*\.wasm$/i, /\.map$/];
+const FORBIDDEN_FILES = [/^sw\.js$/, /manifest\.webmanifest$/, /workbox/i, /\.wasm$/i, /\.map$/];
 
 export function sha256(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
@@ -136,19 +136,10 @@ function checkManifest(dir, files, errors) {
   }
 }
 
-function checkWasm(dir, files, vendorWasm, errors) {
-  const wasmFiles = files.filter((name) => name.endsWith(".wasm"));
-  if (wasmFiles.length !== 1) {
-    errors.push(`expected exactly one .wasm file, found ${wasmFiles.length}`);
-    return;
-  }
-  if (!vendorWasm || !fs.existsSync(vendorWasm)) {
-    const missing = vendorWasm ? path.relative(REPO, vendorWasm).split(path.sep).join("/") : "(unspecified)";
-    errors.push(`${wasmFiles[0]}: vendor wasm ${missing} is missing; cannot verify it matches the vendored module`);
-    return;
-  }
-  if (sha256(fs.readFileSync(path.join(dir, wasmFiles[0]))) !== sha256(fs.readFileSync(vendorWasm))) {
-    errors.push(`${wasmFiles[0]} differs from vendor/hwp2x-core/hwp2x_bg.wasm`);
+function checkNoWasm(files, errors) {
+  const wasmFiles = files.filter((name) => name.toLowerCase().endsWith(".wasm"));
+  if (wasmFiles.length > 0) {
+    errors.push(`forbidden .wasm artifacts in native IPC studio bundle: ${wasmFiles.join(", ")}`);
   }
 }
 
@@ -164,7 +155,7 @@ function scanTextFile(rel, text, errors) {
 }
 
 /** Returns { errors, stats } for a built bundle directory. */
-export function checkBundle(dir, { vendorWasm = path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm"), budget = BUDGET_BYTES } = {}) {
+export function checkBundle(dir, { budget = BUDGET_BYTES } = {}) {
   const errors = [];
   if (!fs.existsSync(path.join(dir, "index.html"))) {
     return { errors: [`${dir}: index.html is missing (build first)`], stats: null };
@@ -182,7 +173,7 @@ export function checkBundle(dir, { vendorWasm = path.join(REPO, "vendor/hwp2x-co
   }
   checkReferencedAssets(dir, files, errors);
   checkManifest(dir, files, errors);
-  checkWasm(dir, files, vendorWasm, errors);
+  checkNoWasm(files, errors);
   if (nonFontBytes > budget) errors.push(`bundle is ${nonFontBytes} bytes without fonts, budget ${budget}`);
   return { errors, stats: { files: files.length, nonFontBytes, fontBytes } };
 }

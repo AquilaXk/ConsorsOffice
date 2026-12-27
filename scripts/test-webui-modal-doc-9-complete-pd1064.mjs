@@ -19,7 +19,7 @@ const WEIGHTS = JSON.parse(READ("scripts/node-test-weights.json"));
 const INDEX = READ("crates/consorsoffice-app/ui/index.html");
 const TOKENS = READ("crates/consorsoffice-app/ui/tokens.css");
 const SHELL = READ("crates/consorsoffice-app/ui/shell.css");
-const HWP2X_DTS = READ("vendor/hwp2x-core/hwp2x.d.ts");
+const HWP_SESSION_RS = READ("crates/consorsoffice-app/src/hwp_session.rs");
 const WASM_BRIDGE = READ("apps/hwp-studio/src/core/wasm-bridge.ts");
 
 test("PD-1064 static contract: policy, docs, weights, vacancy and the 540 page setup width are recorded", () => {
@@ -88,8 +88,8 @@ test("PD-1064 page setup width and reference labels match the settled measuremen
 });
 
 test("PD-1064 HWP engine transition keeps section def wiring in hwp2x and format_doc roundtrip tests", () => {
-  assert.ok(HWP2X_DTS.includes("setSectionDefJson(section_index: number, spec_json: string): string;"));
-  assert.ok(WASM_BRIDGE.includes("raw.setSectionDefJson(sectionIndex, JSON.stringify(def))"));
+  assert.ok(HWP_SESSION_RS.includes('"setSectionDef"'));
+  assert.ok(WASM_BRIDGE.includes("enqueueMutationOp('setSectionDef'"));
   assert.ok(WASM_BRIDGE.includes("function defaultSectionDef(): SectionDef"));
   const pageSetup = READ("crates/consorsoffice-formats/tests/format_doc/page_setup.rs");
   for (const token of [

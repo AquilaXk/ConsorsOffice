@@ -20,22 +20,20 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 const BUNDLE = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio");
-const WASM_JS = path.join(REPO, "vendor/hwp2x-core/hwp2x.js");
-const WASM_BIN = path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm");
 
 export const STUDIO_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const PARENT_CSP = "default-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'";
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
-  ".wasm": "application/wasm",
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
   ".json": "application/json",
@@ -316,9 +314,7 @@ async function waitFor(check, label, timeoutMs = 30000) {
 }
 
 async function loadVendoredWasm() {
-  const mod = await import(pathToFileURL(WASM_JS).href);
-  mod.initSync({ module: fs.readFileSync(WASM_BIN) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 /** Character shapes (font size per UTF-16 offset) and text of the first paragraph. */

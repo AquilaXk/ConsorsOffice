@@ -70,7 +70,7 @@ async function openPasswordProtectedDocument(wasm: WasmBridge, data: Uint8Array,
     }
 
     try {
-      wasm.loadDocumentWithPassword(data, password, fileName);
+      await wasm.loadDocumentWithPassword(data, password, fileName);
       return;
     } catch (error) {
       // CFB 암호문은 인증 태그가 없으므로 오입력과 암호화 데이터 손상을 완전히 구분할 수
@@ -91,7 +91,7 @@ async function openPasswordProtectedDocument(wasm: WasmBridge, data: Uint8Array,
 
 export async function loadDocumentForOpen(wasm: WasmBridge, data: Uint8Array, fileName: string): Promise<DocumentInfo> {
   try {
-    return wasm.loadDocument(data, fileName);
+    return await wasm.loadDocument(data, fileName);
   } catch (error) {
     if (!isPasswordRequiredError(error)) throw error;
     await openPasswordProtectedDocument(wasm, data, fileName);

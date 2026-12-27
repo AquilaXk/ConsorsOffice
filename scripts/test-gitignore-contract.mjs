@@ -80,7 +80,6 @@ test("tracked files never match .gitignore and .semgrepignore excludes only inte
 
 test("ignore file references and documented source paths exist in the repository", () => {
   for (const rel of [
-    "scripts/verify-hwp2x-core.mjs",
     "scripts/build-hwp-studio.mjs",
     "scripts/tauri-cli/package-lock.json",
     "apps/hwp-studio/package-lock.json",

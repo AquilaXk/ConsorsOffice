@@ -728,17 +728,33 @@ export const hwpMenuSteps = [
     await editorCall(page, "automation.execute", { id: "insert:footnote" });
     await editorCall(page, "automation.execute", { id: "insert:note-close" });
     const savedControls = async () => {
-      const [{ default: fs }, { default: path }, { pathToFileURL, fileURLToPath }] = await Promise.all([import("node:fs"), import("node:path"), import("node:url")]);
-      const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-      globalThis.measureTextWidth = (font, text) => text.length * 10;
-      const engine = await import(pathToFileURL(path.join(repo, "vendor/hwp2x-core/hwp2x.js")).href);
-      engine.initSync({ module: fs.readFileSync(path.join(repo, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-      const bytes = new Uint8Array(await page.evaluate(async () => Array.from(new Uint8Array(await window.__eoCall("exportHwp", {})))));
-      const doc = new engine.HwpDocument(bytes);
+      const bytesBase64 = await page.evaluate(async () => {
+        const bytes = new Uint8Array(await window.__eoCall("exportHwp", {}));
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + 0x8000)));
+        }
+        return btoa(bin);
+      });
+      const baseUrl = new URL(page.url()).origin;
+      const rpc = async (payload) => {
+        const res = await fetch(`${baseUrl}/api/ipc`, {
+          method: "POST",
+          headers: { "X-ConsorsOffice-Ipc": "1", "Content-Type": "application/json" },
+          body: JSON.stringify({ command: "hwp_session", payload: JSON.stringify(payload) }),
+        });
+        assert.equal(res.ok, true, `hwp_session HTTP ${res.status}`);
+        const raw = await res.json();
+        const parsed = typeof raw.result === "string" ? JSON.parse(raw.result) : raw;
+        assert.equal(parsed.ok, true, `hwp_session ${payload.op} failed: ${JSON.stringify(parsed)}`);
+        return parsed;
+      };
+      const opened = await rpc({ op: "openBytes", bytesBase64, initialLayerTreesMax: 0 });
+      const sessionId = opened.sessionId;
       try {
-        const cleanText = (p) => {
-          const rawText = doc.getTextRange(0, p, 0, 30);
-          const ctrls = JSON.parse(doc.getParagraphControlsJson(0, p));
+        const cleanText = async (p) => {
+          const { text: rawText } = await rpc({ op: "getTextRange", sessionId, section: 0, para: p, startChar: 0, lenChars: 30 });
+          const { controls: ctrls } = await rpc({ op: "getParagraphControls", sessionId, section: 0, para: p });
           const notes = ctrls.filter((c) => c.kind === "footnote" || c.kind === "endnote").sort((a, b) => b.char_offset - a.char_offset);
           const chars = [...rawText];
           for (const n of notes) {
@@ -748,10 +764,14 @@ export const hwpMenuSteps = [
           }
           return { text: chars.join(""), controls: ctrls.filter((c) => c.kind === "footnote").map((c) => c.char_offset) };
         };
-        const para = Array.from({ length: doc.paragraphCount(0) }, (_, p) => p).find((p) => cleanText(p).text.toLowerCase() === "abcdefgh");
-        return cleanText(para);
+        const { count } = await rpc({ op: "paragraphCount", sessionId, section: 0 });
+        for (let p = 0; p < count; p += 1) {
+          const entry = await cleanText(p);
+          if (entry.text.toLowerCase() === "abcdefgh") return entry;
+        }
+        throw new Error("abcdefgh paragraph not found in exported HWP");
       } finally {
-        doc.free();
+        await rpc({ op: "close", sessionId }).catch(() => {});
       }
     };
     const before = await savedControls();

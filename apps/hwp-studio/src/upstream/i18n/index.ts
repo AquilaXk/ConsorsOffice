@@ -9,7 +9,6 @@
  */
 
 import koCatalog from './locales/ko.ts';
-import enCatalog from './locales/en.ts';
 import { getLocale, registerCatalog, setLocale, type Locale } from './core.ts';
 import { applyI18nToDom } from './dom.ts';
 import { collectBrowserSources, resolveLocale, storeLocale } from './resolve.ts';
@@ -36,14 +35,13 @@ export { LOCALE_QUERY_PARAM, resolveLocale } from './resolve.ts';
 // 모듈만 직접 부르는 경우 등)에서 t() 가 원문 대신 키를 낸다. 원문 폴백은
 // 초기화 여부와 무관하게 언제나 살아 있어야 한다.
 registerCatalog('ko', koCatalog as Record<string, string>);
-registerCatalog('en', enCatalog as Record<string, string>);
-
-// 로케일도 이 시점에 정한다.
-//
-// 모듈 최상위에서 t() 를 부르는 코드(상수 표 등)는 initI18n() 보다 먼저 평가된다.
-// 그때 로케일이 아직 기본값이면 그 표만 영어 화면에서 한국어로 남는다.
-// 로케일 결정은 DOM 이 필요 없으므로(질의 문자열·저장값·브라우저 설정) 여기서 해도 된다.
 setLocale(resolveLocale(collectBrowserSources()));
+if (getLocale() === 'en') {
+  void import('./locales/en.ts').then((mod) => {
+    registerCatalog('en', mod.default as Record<string, string>);
+    if (typeof document !== 'undefined') applyI18nToDom();
+  });
+}
 
 /**
  * 정적 마크업을 결정된 로케일로 갱신한다. 두 번 불러도 안전하다.

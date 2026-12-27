@@ -95,7 +95,8 @@ test("all CSP policies keep the same strict boundary and shared copies stay equa
   }
 
   const desktop = directiveMap(desktopCsp);
-  assert.equal(desktop.get("script-src"), "'self' 'wasm-unsafe-eval'");
+  assert.equal(desktop.get("script-src"), "'self'");
+  assert.equal(desktopCsp.includes("wasm-unsafe-eval"), false, "desktop CSP must not allow wasm-unsafe-eval (PD-1095)");
   assert.equal(desktop.get("connect-src"), "'self' ipc: http://ipc.localhost");
   assert.equal(desktop.get("frame-src"), "'self'");
   assert.equal(desktop.get("media-src"), "'self' blob:");
@@ -107,7 +108,8 @@ test("all CSP policies keep the same strict boundary and shared copies stay equa
   assert.equal(main.has("connect-src"), false, "the main page inherits self for connections");
 
   const studio = directiveMap(studioCsp);
-  assert.equal(studio.get("script-src"), "'self' 'wasm-unsafe-eval'");
+  assert.equal(studio.get("script-src"), "'self'");
+  assert.equal(studioCsp.includes("wasm-unsafe-eval"), false, "studio CSP must not allow wasm-unsafe-eval (PD-1095)");
   assert.equal(studio.get("frame-ancestors"), "'self'");
   assert.equal(studio.has("connect-src"), false);
   assert.equal(studioCsp.includes("ipc"), false);

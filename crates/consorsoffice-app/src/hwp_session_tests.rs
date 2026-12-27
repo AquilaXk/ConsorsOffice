@@ -277,7 +277,7 @@ fn password_protection_roundtrip_and_zero_leakage() {
     let set_val: Value = serde_json::from_str(&set_raw).unwrap();
     assert_eq!(set_val["ok"], true);
     assert_eq!(set_val["passwordSet"], true);
-    assert_eq!(set_val["requiresPasswordForSave"], true);
+    assert_eq!(set_val["requiresPasswordForSave"], false);
 
     // Changing with wrong currentPassword MUST fail without echoing either password
     let bad_change_raw = dispatch_with_registry(

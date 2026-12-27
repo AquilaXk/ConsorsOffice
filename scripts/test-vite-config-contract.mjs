@@ -58,7 +58,7 @@ test("Vite config files parse and keep the self-contained hwp2x build defaults",
   assert.match(vite, /import\s*\{[^}]*\bdefineConfig\b[^}]*\bnormalizePath\b/);
   assert.match(vite, /export function buildStudioViteConfig\(opts: StudioViteOptions\): UserConfig/);
   const defaultConfig = vite.slice(vite.indexOf("export default defineConfig"));
-  assert.match(defaultConfig, /vendor\/hwp2x-core\/hwp2x\.js/);
+  assert.equal(defaultConfig.includes("vendor/hwp2x-core"), false, "no WASM vendor path in default Vite config");
   assert.match(defaultConfig, /crates\/consorsoffice-app\/ui\/hwp-studio/);
 
   for (const pattern of [
@@ -74,9 +74,6 @@ test("Vite config files parse and keep the self-contained hwp2x build defaults",
     assert.match(vite, pattern);
   }
   for (const rel of [
-    "vendor/hwp2x-core/hwp2x.js",
-    "vendor/hwp2x-core/hwp2x_bg.wasm",
-    "vendor/hwp2x-core/PROVENANCE.json",
     `${APP}/static`,
     `${APP}/src/upstream`,
     `${APP}/src/vite-env.d.ts`,
@@ -117,8 +114,6 @@ test("Vite aliases stay ordered, complete, and backed by real targets", () => {
   const aliasBlock = /alias:\s*\[([\s\S]*?)\n      \],/.exec(vite)?.[1];
   assert.ok(aliasBlock, "alias array");
   const entries = [
-    "{ find: '@wasm/hwp2x.js', replacement: vendorWasm }",
-    "{ find: /^@noble\\/hashes\\/(.*)$/, replacement: `${resolve(here, 'node_modules/@noble/hashes')}/$1` }",
     "{ find: '@upstream', replacement: upstreamSrc }",
     "{ find: '@', replacement: upstreamSrc }",
   ];
@@ -129,12 +124,12 @@ test("Vite aliases stay ordered, complete, and backed by real targets", () => {
 
   const manifest = JSON.parse(read(`${APP}/package.json`));
   const lock = JSON.parse(read(`${APP}/package-lock.json`));
-  assert.match(manifest.dependencies["@noble/hashes"], /^\^2\.4\.0$/);
-  assert.equal(lock.packages[""].dependencies["@noble/hashes"], manifest.dependencies["@noble/hashes"]);
+  assert.deepEqual(manifest.dependencies ?? {}, {}, "zero runtime npm dependencies (PD-1095)");
+  assert.equal(lock.packages[""].dependencies, undefined, "lockfile has zero runtime dependencies");
   assert.equal(lock.packages[""].devDependencies.vite, manifest.devDependencies.vite);
   assert.ok(lock.packages["node_modules/vite"], "vite is locked");
-  assert.ok(exists("vendor/hwp2x-core/hwp2x.js"), "pinned hwp2x WASM entry exists");
-  assert.match(read(`${APP}/src/main.ts`), /from '@wasm\/hwp2x\.js'/);
+  assert.equal(exists("vendor/hwp2x-core"), false, "vendor/hwp2x-core WASM artifacts are removed (PD-1095)");
+  assert.doesNotMatch(read(`${APP}/src/main.ts`), /from '@wasm\/hwp2x\.js'/);
   assert.match(read(`${APP}/src/command/shortcut-map.ts`), /from '@upstream\/command\/shortcut-map'/);
   assert.match(read(`${APP}/src/style.css`), /@import "@upstream\/style\.css"/);
   assert.match(read(`${APP}/src/ui/toolbar-labels.ts`), /from '@\//);
@@ -178,7 +173,7 @@ test("dev server stays loopback-only and allows only local app, vendor wasm and 
   assert.ok(serverBlock, "server block");
   assert.match(serverBlock, /host: '127\.0\.0\.1'/);
   assert.match(serverBlock, /port: 7711/);
-  assert.match(serverBlock, /fs: \{ allow: \[here, resolve\(vendorWasm, '\.\.'\), fontsDir\] \}/);
+  assert.match(serverBlock, /fs: \{ allow: \[here, fontsDir\] \}/);
   assert.doesNotMatch(serverBlock, /allow:\s*\[[^\]]*['"]\/['"]/, "no filesystem root allow entry");
 });
 

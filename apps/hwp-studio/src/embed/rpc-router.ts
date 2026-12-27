@@ -23,7 +23,7 @@ import {
   parseApplyTextCommand,
   parseBodyParagraphTarget,
   parseRevertTextCommand,
-} from '@/document-agent/contract.ts';
+} from '../upstream/document-agent/contract.ts';
 import type {
   RhwpApplyTextCommandV1,
   RhwpBodyParagraphTargetV1,
@@ -77,6 +77,8 @@ export interface EmbedRpcHandlers {
   enableHostFonts(): Promise<{ enabled: true }>;
   /** ConsorsOffice extension (host-fonts-v1): the shell's answer to a `shell_fonts` event. */
   hostFontsReply(params: Record<string, unknown>): Promise<{ accepted: boolean }>;
+  /** ConsorsOffice extension (native-hwp-rpc-v1): the shell's answer to a `shell_hwp_rpc` event. */
+  hwpSessionReply(params: Record<string, unknown>): Promise<{ accepted: boolean }>;
   /** ConsorsOffice extension (drag-over-v1): show or hide the drop highlight (`drag-over` class) on the scroll container. */
   setDragOver(active: boolean): Promise<{ applied: true }>;
   /** ConsorsOffice extension (copilot-v1): bounded plain-text paragraph range read for Copilot context and tools. */
@@ -244,6 +246,7 @@ export async function routeEmbedRequest(
       assertEmptyParams(params, 'enableHostFonts params');
       return handlers.enableHostFonts();
     case 'hostFontsReply': return handlers.hostFontsReply(params);
+    case 'hwpSessionReply': return handlers.hwpSessionReply(params);
     case 'setDragOver':
       assertOnlyKeys(params, ['active'], 'setDragOver params');
       if (typeof params.active !== 'boolean') throw new Error('active must be a boolean');
@@ -328,4 +331,35 @@ export async function routeEmbedRequest(
     case 'chrome.set': return handlers.chromeSet(asParams(params.visibility));
     default: throw new Error(`Unknown method: ${method}`);
   }
+}
+
+/** Reverse-RPC replies that resolve an in-flight handler's pending promise and must never deadlock behind the queue. */
+export const QUEUE_BYPASS: ReadonlySet<string> = new Set(['hostFontsReply', 'hwpSessionReply']);
+
+/** Serializes embed RPC handlers per connection while bypassing reverse-RPC reply handlers. */
+export function serializeEmbedRpcHandlers(handlers: EmbedRpcHandlers): EmbedRpcHandlers {
+  let queueTail: Promise<unknown> = Promise.resolve();
+  const serialize = <T>(operation: () => Promise<T> | T): Promise<T> => {
+    const run = () => Promise.resolve().then(operation);
+    const next = queueTail.then(run, run);
+    queueTail = next.then(() => undefined, () => undefined);
+    return next;
+  };
+  const wrapperCache = new Map<string, { orig: unknown; wrapped: EmbedRpcHandlers[keyof EmbedRpcHandlers] }>();
+  return new Proxy(handlers, {
+    get(target, prop, receiver) {
+      const value: unknown = Reflect.get(target, prop, receiver);
+      if (typeof prop !== 'string' || !Object.hasOwn(target, prop) || typeof value !== 'function') {
+        return value;
+      }
+      const cached = wrapperCache.get(prop);
+      if (cached && cached.orig === value) return cached.wrapped;
+      const wrapped = (...args: unknown[]) => {
+        const invoke = () => Promise.resolve().then(() => Reflect.apply(value as (...a: unknown[]) => unknown, handlers, args));
+        return QUEUE_BYPASS.has(prop) ? invoke() : serialize(invoke);
+      };
+      wrapperCache.set(prop, { orig: value, wrapped: wrapped as EmbedRpcHandlers[keyof EmbedRpcHandlers] });
+      return wrapped;
+    },
+  });
 }

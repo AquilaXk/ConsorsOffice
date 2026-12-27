@@ -10,7 +10,7 @@ export const PRINT_BATCH_MAX_PAGES = 10;
 export interface PrintBatchSource {
   readonly pageCount: number;
   withPortableMetrics<T>(operation: () => T): T;
-  renderPageSvgWithProfile(page: number, profile: 'print'): string;
+  renderPageSvgWithProfile(page: number, profile: 'print'): string | Promise<string>;
   getPageInfo(page: number): PrintPageInfo;
 }
 
@@ -50,16 +50,16 @@ export function parsePrintBatchRange(params: Record<string, unknown>): PrintBatc
 }
 
 /** Renders pages `from..from+count` (clamped to the document). An out-of-range start is an error. */
-export function renderPrintBatch(source: PrintBatchSource, from: number, count: number): PrintBatchResult {
+export async function renderPrintBatch(source: PrintBatchSource, from: number, count: number): Promise<PrintBatchResult> {
   const pageCount = source.pageCount;
   if (from >= pageCount && !(from === 0 && pageCount === 0)) {
     throw new Error('page is out of range');
   }
   const end = Math.min(pageCount, from + count);
-  const pages = source.withPortableMetrics(() => {
+  const pages = await source.withPortableMetrics(async () => {
     const batch: PrintBatchPage[] = [];
     for (let index = from; index < end; index++) {
-      const svg = source.renderPageSvgWithProfile(index, 'print');
+      const svg = await source.renderPageSvgWithProfile(index, 'print');
       const page = createPrintPage(svg, source.getPageInfo(index), index);
       batch.push({ svg, widthMm: page.widthMm, heightMm: page.heightMm });
     }

@@ -11,32 +11,32 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 test("hwp2x exposes fixed password exports and newWithPassword but no security-level API", async () => {
-  const dts = read("vendor/hwp2x-core/hwp2x.d.ts");
-  const methods = [...new Set([...dts.matchAll(/^    (?:static )?([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
+  const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");
+  const methods = [...new Set([...sessionRs.matchAll(/^\s*"([A-Za-z0-9_]+)"\s*=>/gm)].map((match) => match[1]))];
   assert.deepEqual(
-    methods.filter((name) => /password|encrypt/i.test(name)).sort((a, b) => a.localeCompare(b)),
+    methods.filter((name) => /password|encrypt|protected/i.test(name)).sort((a, b) => a.localeCompare(b)),
     [
-      "exportHwpWithPassword",
-      "exportHwpxWithPassword",
-      "isPasswordProtected",
-      "newWithPassword",
+      "clearSavePassword",
+      "exportHwpProtected",
+      "exportHwpxProtected",
+      "setSavePassword",
+      "verifyProtectedBytes",
     ].sort((a, b) => a.localeCompare(b)),
   );
   assert.deepEqual(methods.filter((name) => /security|encryptversion|encryptionlevel/i.test(name)), []);
-  assert.match(dts, /exportHwpWithPassword\(password: string\): Uint8Array;/);
-  assert.match(dts, /exportHwpxWithPassword\(password: string\): Uint8Array;/);
-  assert.match(dts, /static newWithPassword\(bytes: Uint8Array \| number\[\], password: string\): HwpDocument;/);
+  const engineSessionRs = read("crates/consorsoffice-formats/src/hwp_engine/session.rs");
+  assert.match(engineSessionRs, /export_hwp_with_password\(/);
+  assert.match(engineSessionRs, /export_hwpx_with_password\(/);
 
   const engine = await loadEngine();
   const doc = engine.HwpDocument.createBlank();
@@ -84,12 +84,12 @@ test("the HWP editor security menu, password dialogs and shell carry only a pass
 
   const savePassword = read("apps/hwp-studio/src/embed/save-password.ts");
   assert.equal(/보안\s*수준|보안\s*종류|security\s*level|securityLevel|\blevel\b/i.test(savePassword), false);
-  assert.match(savePassword, /wasm\.exportHwpWithPassword\(secret\)/);
-  assert.match(savePassword, /wasm\.exportHwpxWithPassword\(secret\)/);
-  assert.equal(/export(?:Hwp|Hwpx)WithPassword\([^)]*,/.test(savePassword), false, "no level argument is passed");
+  assert.match(savePassword, /wasm\.exportHwpProtected\(\)/);
+  assert.match(savePassword, /wasm\.exportHwpxProtected\(\)/);
+  assert.equal(/export(?:Hwp|Hwpx)Protected\([^)]*,/.test(savePassword), false, "no level argument is passed");
 
   const main = read("apps/hwp-studio/src/main.ts");
-  assert.match(main, /return \{ passwordProtected: wasm\.requiresPasswordForSave, passwordSet: savePassword\.isSet\(wasm\) \};/);
+  assert.match(main, /return wasm\.getSaveProtection\(\);/);
   assert.equal(/보안\s*수준|보안\s*종류|security\s*level|securityLevel/i.test(main), false);
   const router = read("apps/hwp-studio/src/embed/rpc-router.ts");
   assert.match(router, /getSaveProtection\(\): Promise<\{ passwordProtected: boolean; passwordSet: boolean \}>;/);
@@ -126,7 +126,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "apps/hwp-studio/src/embed/rpc-router.ts",
     "apps/hwp-studio/src/main.ts",
     "crates/consorsoffice-app/ui/hwp-session.js",
-    "vendor/hwp2x-core/hwp2x.d.ts",
+    "crates/consorsoffice-app/src/hwp_session.rs",
     "exportHwpWithPassword",
     "exportHwpxWithPassword",
     "EncryptVersion 4",

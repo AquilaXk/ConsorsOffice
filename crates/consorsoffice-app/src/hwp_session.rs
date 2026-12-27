@@ -569,6 +569,10 @@ fn parse_include_dirty_max(obj: &Map<String, Value>) -> usize {
     get_usize(obj, &["includeDirtyPagesMax", "include_dirty_pages_max"]).unwrap_or(0)
 }
 
+fn parse_include_cache_sync(obj: &Map<String, Value>) -> bool {
+    get_bool(obj, &["includeCacheSync", "include_cache_sync"]).unwrap_or(false)
+}
+
 fn handle_create_blank(
     reg: &Registry,
     obj: &mut Map<String, Value>,
@@ -795,20 +799,27 @@ fn run_session_json(
     }
 }
 
+#[derive(Clone, Copy)]
+struct MutationDeltaOpts {
+    dirty_max: usize,
+    caret: Option<HwpCaretQuery>,
+    cache_sync: bool,
+}
+
 fn run_mutation(
     reg: &Registry,
     session_id: &str,
     owner: &str,
     now: Instant,
-    include_dirty_max: usize,
-    caret: Option<HwpCaretQuery>,
+    opts: MutationDeltaOpts,
     work: impl FnOnce(&mut HwpEditorSession) -> Result<Option<Value>, ConsorsOfficeError>
         + Send
         + 'static,
 ) -> String {
     run_session_json(reg, session_id, owner, now, move |session| {
         let result = work(session)?;
-        let delta = session.build_edit_turn_delta(result, include_dirty_max, caret);
+        let delta =
+            session.build_edit_turn_delta(result, opts.dirty_max, opts.caret, opts.cache_sync);
         serde_json::to_value(&delta).map_err(|err| {
             ConsorsOfficeError::CorruptedContainer(format!("델타 직렬화 오류: {err}"))
         })
@@ -1663,6 +1674,50 @@ fn try_dispatch_query(
             let report = parse_raw_json_value(&raw)?;
             Ok(json!({ "ok": true, "report": report }))
         })),
+        "getEditorCache" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let cache = session.build_editor_cache();
+            Ok(json!({ "ok": true, "editorCache": cache }))
+        })),
+        "saveSnapshot" => {
+            let requested_id = obj
+                .get("snapshotId")
+                .or_else(|| obj.get("snapshot_id"))
+                .and_then(Value::as_u64);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let id = session.save_snapshot(requested_id);
+                    Ok(json!({ "ok": true, "snapshotId": id }))
+                },
+            ))
+        }
+        "discardSnapshot" => {
+            let snapshot_id = match obj
+                .get("snapshotId")
+                .or_else(|| obj.get("snapshot_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'snapshotId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let removed = session.discard_snapshot(snapshot_id);
+                    Ok(json!({ "ok": true, "discarded": removed }))
+                },
+            ))
+        }
         "undoStackSummary" => Some(run_session_json(reg, session_id, owner, now, |session| {
             let raw = session
                 .editor()
@@ -1683,10 +1738,35 @@ fn try_dispatch_mutation(
     owner: &str,
     now: Instant,
 ) -> Option<String> {
-    let dirty_max = parse_include_dirty_max(obj);
-    let caret = parse_caret_query(obj);
+    let delta_opts = MutationDeltaOpts {
+        dirty_max: parse_include_dirty_max(obj),
+        caret: parse_caret_query(obj),
+        cache_sync: parse_include_cache_sync(obj),
+    };
 
     match op {
+        "restoreSnapshot" => {
+            let snapshot_id = match obj
+                .get("snapshotId")
+                .or_else(|| obj.get("snapshot_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'snapshotId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| Ok(Some(Value::Bool(session.restore_snapshot(snapshot_id)))),
+            ))
+        }
         "executeCommand" => {
             let cmd_json = match req_json_string_or_value(obj, &["command", "cmd", "commandJson"]) {
                 Ok(s) => s,
@@ -1697,8 +1777,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     session
                         .editor_mut()
@@ -1723,8 +1802,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     session.execute_batch(&label, &cmds)?;
                     Ok(Some(json!({ "executed": cmds.len() })))
@@ -1740,8 +1818,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     session.editor_mut().begin_transaction(&label);
                     Ok(None)
@@ -1753,8 +1830,7 @@ fn try_dispatch_mutation(
             session_id,
             owner,
             now,
-            dirty_max,
-            caret,
+            delta_opts,
             |session| {
                 let committed = session
                     .editor_mut()
@@ -1768,8 +1844,7 @@ fn try_dispatch_mutation(
             session_id,
             owner,
             now,
-            dirty_max,
-            caret,
+            delta_opts,
             |session| {
                 let rolled_back = session
                     .editor_mut()
@@ -1783,8 +1858,7 @@ fn try_dispatch_mutation(
             session_id,
             owner,
             now,
-            dirty_max,
-            caret,
+            delta_opts,
             |session| Ok(Some(Value::Bool(session.editor_mut().undo()))),
         )),
         "redo" => Some(run_mutation(
@@ -1792,8 +1866,7 @@ fn try_dispatch_mutation(
             session_id,
             owner,
             now,
-            dirty_max,
-            caret,
+            delta_opts,
             |session| Ok(Some(Value::Bool(session.editor_mut().redo()))),
         )),
         "convertToEditable" => Some(run_mutation(
@@ -1801,8 +1874,7 @@ fn try_dispatch_mutation(
             session_id,
             owner,
             now,
-            dirty_max,
-            caret,
+            delta_opts,
             |session| {
                 let changed = session
                     .editor_mut()
@@ -1831,8 +1903,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -1852,8 +1923,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -1873,8 +1943,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -1897,8 +1966,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -1922,8 +1990,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -1963,8 +2030,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -1992,8 +2058,7 @@ fn try_dispatch_mutation(
                     session_id,
                     owner,
                     now,
-                    dirty_max,
-                    caret,
+                    delta_opts,
                     move |session| {
                         let raw = session
                             .editor_mut()
@@ -2030,8 +2095,7 @@ fn try_dispatch_mutation(
                         session_id,
                         owner,
                         now,
-                        dirty_max,
-                        caret,
+                        delta_opts,
                         move |session| {
                             let raw = session
                                 .editor_mut()
@@ -2046,8 +2110,7 @@ fn try_dispatch_mutation(
                         session_id,
                         owner,
                         now,
-                        dirty_max,
-                        caret,
+                        delta_opts,
                         move |session| {
                             let raw = session
                                 .editor_mut()
@@ -2073,8 +2136,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2106,8 +2168,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2127,8 +2188,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     session
                         .editor_mut()
@@ -2158,8 +2218,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2187,8 +2246,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2208,8 +2266,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2244,8 +2301,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2277,8 +2333,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2302,8 +2357,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2330,8 +2384,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2360,8 +2413,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2396,8 +2448,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = if is_endnote {
                         session
@@ -2427,8 +2478,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = if is_footer {
                         session.editor_mut().create_footer(section, &apply_page)
@@ -2457,8 +2507,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2490,8 +2539,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2529,8 +2577,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2577,8 +2624,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2623,8 +2669,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2678,8 +2723,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2732,8 +2776,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2782,8 +2825,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let raw = session
                         .editor_mut()
@@ -2814,8 +2856,7 @@ fn try_dispatch_mutation(
                 session_id,
                 owner,
                 now,
-                dirty_max,
-                caret,
+                delta_opts,
                 move |session| {
                     let ok = session
                         .editor_mut()

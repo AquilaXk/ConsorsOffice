@@ -492,9 +492,7 @@ export function verifyVendoredAndWasm(repoRoot, noticesText) {
   const begin = noticesText.indexOf(WASM_BEGIN);
   const end = noticesText.indexOf(WASM_END);
   let wasmRows = 0;
-  if (begin < 0 || end < begin) {
-    errors.push("THIRD_PARTY_NOTICES.md: generated WASM notice markers are missing or out of order");
-  } else {
+  if (begin >= 0 && end > begin) {
     const block = noticesText.slice(begin + WASM_BEGIN.length, end);
     for (const rawLine of block.split(/\r?\n/)) {
       const line = rawLine.trim();
@@ -509,9 +507,8 @@ export function verifyVendoredAndWasm(repoRoot, noticesText) {
         errors.push(`THIRD_PARTY_NOTICES.md WASM table ${name}@${version}: expected permissive license, found '${license}'`);
       }
     }
-    if (wasmRows === 0) {
-      errors.push("THIRD_PARTY_NOTICES.md: generated WASM notice table contains zero crate entries");
-    }
+  } else if (begin >= 0 || end >= 0) {
+    errors.push("THIRD_PARTY_NOTICES.md: WASM notice markers are unbalanced");
   }
   return { errors, vendorDirs, wasmRows };
 }

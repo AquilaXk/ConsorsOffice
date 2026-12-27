@@ -34,11 +34,13 @@ pub use render::{
 };
 pub use session::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
-    register_session_host_font, session_parse_limits, verify_hwp_bytes, HwpCaretQuery,
-    HwpEditTurnDelta, HwpEditorSession, HwpPageInfo, HwpSaveProtection, HwpSessionSnapshot,
-    HwpVerifyReport, ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
+    register_session_host_font, session_parse_limits, verify_hwp_bytes, HwpCachedParagraph,
+    HwpCachedSection, HwpCachedTable, HwpCaretQuery, HwpEditTurnDelta, HwpEditorCache,
+    HwpEditorSession, HwpPageInfo, HwpSaveProtection, HwpSessionSnapshot, HwpVerifyReport,
+    ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
     MAX_HWP_SESSION_BATCH_COMMANDS, MAX_HWP_SESSION_DELTA_TREES, MAX_HWP_SESSION_FONT_BASE64_LEN,
     MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INITIAL_TREES, MAX_HWP_SESSION_INPUT_BYTES,
+    MAX_HWP_SESSION_SNAPSHOTS,
 };
 
 use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector};

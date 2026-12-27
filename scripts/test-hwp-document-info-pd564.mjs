@@ -13,9 +13,11 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMAND_DIR = path.join(REPO, "apps/hwp-studio/src/command");
 
 async function loadModel() {
+  const file = path.join(COMMAND_DIR, "document-info-model.ts");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-document-info-"));
   const out = path.join(dir, "document-info-model.mjs");
-  fs.writeFileSync(out, stripTypeScriptTypes(readText(path.join(COMMAND_DIR, "document-info-model.ts"))));
+  const resolved = readText(file).replace(/from\s+['"](\.\.?\/[^'"]+\.ts)['"]/g, (_, spec) => `from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(file), spec)).href)}`);
+  fs.writeFileSync(out, stripTypeScriptTypes(resolved));
   return import(pathToFileURL(out).href);
 }
 

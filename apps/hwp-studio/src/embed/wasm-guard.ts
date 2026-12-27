@@ -8,6 +8,7 @@
 import type { EmbedRpcHandlers } from './rpc-router.ts';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import { dropTrappedDocument } from '../core/wasm-bridge-recovery.ts';
+import { isWasmPreflightError } from './wasm-preflight.ts';
 
 export interface WasmRecoveryEvent {
   at: string;
@@ -60,6 +61,7 @@ const TRAP_PATTERNS = [
 const QUEUE_BYPASS = new Set(['hostFontsReply']);
 
 export function isWasmTrap(error: unknown): boolean {
+  if (isWasmPreflightError(error)) return false;
   const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   return TRAP_PATTERNS.some((pattern) => text.includes(pattern));
 }
@@ -169,16 +171,11 @@ export function guardEmbedRpcHandlers(
     window.dispatchEvent(new CustomEvent('eo-wasm-recovery', { detail: event }));
   };
 
-  const guarded: Record<string, unknown> = {};
-  for (const [method, value] of Object.entries(handlers)) {
-    if (typeof value !== 'function') {
-      guarded[method] = value;
-      continue;
-    }
-    guarded[method] = (...args: unknown[]) => {
-      const invoke = async () => {
+  const wrapMethod = <K extends keyof EmbedRpcHandlers>(method: K, fn: EmbedRpcHandlers[K]): EmbedRpcHandlers[K] => {
+    const wrapped = (...args: Parameters<EmbedRpcHandlers[K]>): Promise<Awaited<ReturnType<EmbedRpcHandlers[K]>>> => {
+      const invoke = async (): Promise<Awaited<ReturnType<EmbedRpcHandlers[K]>>> => {
         try {
-          const result = await (value as (...input: unknown[]) => unknown)(...args);
+          const result = await Reflect.apply(fn, handlers, args) as Awaited<ReturnType<EmbedRpcHandlers[K]>>;
           if (method === 'loadFile' && args[0] instanceof Uint8Array && typeof args[1] === 'string') {
             const keepSnapshot = args[0].byteLength <= MAX_RETAINED_DOCUMENT_BYTES;
             lastDocument = {
@@ -192,12 +189,20 @@ export function guardEmbedRpcHandlers(
           }
           return result;
         } catch (error) {
-          if (isWasmTrap(error)) await recover(method, error);
+          if (isWasmTrap(error)) await recover(String(method), error);
           throw error;
         }
       };
-      return QUEUE_BYPASS.has(method) ? invoke() : serialize(invoke);
+      return QUEUE_BYPASS.has(String(method)) ? invoke() : serialize(invoke);
     };
-  }
-  return guarded as unknown as EmbedRpcHandlers;
+    return wrapped as EmbedRpcHandlers[K];
+  };
+
+  return new Proxy(handlers, {
+    get(target, prop, receiver) {
+      const value: unknown = Reflect.get(target, prop, receiver);
+      if (typeof prop !== 'string' || typeof value !== 'function') return value;
+      return wrapMethod(prop as keyof EmbedRpcHandlers, value as EmbedRpcHandlers[keyof EmbedRpcHandlers]);
+    },
+  });
 }

@@ -4,15 +4,12 @@
 // the page break. The official command has no dialog.
 import type { CommandDef } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { parseOkResponse, requireWasmDoc } from '../core/wasm-boundary.ts';
 
 export const SECTION_BREAK_COMMAND_ID = 'page:section-break';
 
-interface SplitSectionEngine {
-  splitSection(section: number, paragraph: number, charOffset: number): string;
-}
-
-const engineOf = (wasm: WasmBridge): SplitSectionEngine =>
-  (wasm as unknown as { doc: SplitSectionEngine | null }).doc as SplitSectionEngine;
+const engineOf = (wasm: WasmBridge) =>
+  requireWasmDoc(wasm, ['splitSection'], 'page:section-break');
 
 export const sectionBreakCommand: CommandDef = {
   id: SECTION_BREAK_COMMAND_ID,
@@ -27,11 +24,15 @@ export const sectionBreakCommand: CommandDef = {
         kind: 'snapshot',
         operationType: 'splitSection',
         operation: (wasm) => {
-          const result = JSON.parse(engineOf(wasm).splitSection(pos.sectionIndex, pos.paragraphIndex, pos.charOffset)) as {
-            ok?: boolean; section?: number; para?: number; charOffset?: number;
-          };
+          const result = parseOkResponse(
+            engineOf(wasm).splitSection(pos.sectionIndex, pos.paragraphIndex, pos.charOffset),
+            'splitSection',
+          );
           if (result.ok !== true) return pos;
-          return { sectionIndex: result.section ?? pos.sectionIndex + 1, paragraphIndex: result.para ?? 0, charOffset: result.charOffset ?? 0 };
+          const section = typeof result.section === 'number' ? result.section : pos.sectionIndex + 1;
+          const para = typeof result.para === 'number' ? result.para : 0;
+          const charOffset = typeof result.charOffset === 'number' ? result.charOffset : 0;
+          return { sectionIndex: section, paragraphIndex: para, charOffset };
         },
         meta: { actionId: SECTION_BREAK_COMMAND_ID, domain: 'page', refresh: 'full', dirtyScope: 'document' },
       });

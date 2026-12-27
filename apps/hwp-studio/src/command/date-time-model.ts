@@ -9,6 +9,8 @@
 // The refresh only rewrites a code whose command is one of the base formats below; a command of another program is
 // left as saved.
 
+import { isRecord, isUnknownArray, parseWasmJson } from '../core/wasm-boundary.ts';
+
 const WEEKDAYS_SHORT_ZH: readonly string[] = ['日', '一', '二', '三', '四', '五', '六'];
 const WEEKDAYS_SHORT_JA: readonly string[] = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -193,9 +195,13 @@ export interface CodeFieldEngine {
  * rewritten only when its command is one of the base formats, a file name code only when its command is `$F`; the codes
  * of another program are left as saved. Returns how many codes changed.
  */
+function isFieldList(value: unknown): value is FieldListEntry[] {
+  return isUnknownArray(value) && value.every((item) => isRecord(item));
+}
+
 function parseFieldList(engine: CodeFieldEngine): FieldListEntry[] | null {
   try {
-    return JSON.parse(engine.getFieldList()) as FieldListEntry[];
+    return parseWasmJson(engine.getFieldList(), isFieldList, 'getFieldList');
   } catch {
     return null;
   }
@@ -216,7 +222,8 @@ function commitFieldRewrites(
   if (rewrites.length === 0) return 0;
   try {
     // One engine call for all of them: the engine reads the fields once and draws each paragraph and section once.
-    return (JSON.parse(engine.setCodeFieldTexts(JSON.stringify(rewrites))) as { changed?: number }).changed ?? 0;
+    const parsed = parseWasmJson(engine.setCodeFieldTexts(JSON.stringify(rewrites)), isRecord, 'setCodeFieldTexts');
+    return typeof parsed.changed === 'number' ? parsed.changed : 0;
   } catch (err) {
     console.warn(failureMessage, err);
     return 0;
@@ -270,8 +277,10 @@ export const DATE_CHOICE_STORAGE_KEY = 'date-time-format';
 /** The stored choice when it is a country with one of its own base formats; otherwise the default. */
 export function readDateChoice(storage: Pick<Storage, 'getItem'> | null = browserStorage()): DateFormatChoice {
   try {
-    const stored = JSON.parse(storage?.getItem(DATE_CHOICE_STORAGE_KEY) ?? 'null') as Partial<DateFormatChoice> | null;
-    if (stored && typeof stored.country === 'string' && typeof stored.format === 'string') {
+    const raw = storage?.getItem(DATE_CHOICE_STORAGE_KEY);
+    if (!raw) return DEFAULT_DATE_CHOICE;
+    const stored = parseWasmJson(raw, isRecord, 'dateTimeFormatStorage', 4096);
+    if (typeof stored.country === 'string' && typeof stored.format === 'string') {
       const country = DATE_COUNTRIES.find((candidate) => candidate.id === stored.country);
       if (country?.formats.includes(stored.format)) return { country: country.id, format: stored.format };
     }

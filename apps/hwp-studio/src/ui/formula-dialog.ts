@@ -12,6 +12,8 @@ import { ModalDialog } from '@/ui/dialog';
 import { makeOption } from '@/ui/dom-utils';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
+import type { WasmBridge } from '@/core/wasm-bridge';
+import { isRecord, parseWasmJson } from '../core/wasm-boundary.ts';
 
 import { t } from '@/i18n/index.ts';
 interface FormulaContext {
@@ -19,6 +21,28 @@ interface FormulaContext {
   ppi: number;
   ci: number;
   cellIndex: number;
+}
+
+interface FormulaEvalResult {
+  ok: boolean;
+  result?: number;
+  error?: string;
+}
+
+function isFormulaEvalResult(value: unknown): value is FormulaEvalResult {
+  if (!isRecord(value) || typeof value.ok !== 'boolean') return false;
+  if (value.result !== undefined && typeof value.result !== 'number') return false;
+  if (value.error !== undefined && typeof value.error !== 'string') return false;
+  return true;
+}
+
+function readColCount(props: unknown): number {
+  if (!isRecord(props)) return 1;
+  const colCount = props.colCount;
+  if (typeof colCount === 'number' && colCount > 0) return colCount;
+  const cols = props.cols;
+  if (typeof cols === 'number' && cols > 0) return cols;
+  return 1;
 }
 
 const FUNCTIONS = [
@@ -63,7 +87,7 @@ const FORMATS = [
 ];
 
 export class FormulaDialog extends ModalDialog {
-  private wasm: any;
+  private wasm: WasmBridge;
   private eventBus: EventBus;
   private ctx: FormulaContext;
   private formulaInput!: HTMLInputElement;
@@ -72,7 +96,7 @@ export class FormulaDialog extends ModalDialog {
   private commaCheck!: HTMLInputElement;
   private errorMsg!: HTMLDivElement;
 
-  constructor(wasm: any, eventBus: EventBus, ctx: FormulaContext, private services?: CommandServices) {
+  constructor(wasm: WasmBridge, eventBus: EventBus, ctx: FormulaContext, private services?: CommandServices) {
     super(t('dialog.formula.title'), 331);
     this.wasm = wasm;
     this.eventBus = eventBus;
@@ -196,7 +220,7 @@ export class FormulaDialog extends ModalDialog {
       let colCount = 1;
       try {
         const props = this.wasm.getTableProperties(this.ctx.sec, this.ctx.ppi, this.ctx.ci);
-        colCount = props.colCount || props.cols || 1;
+        colCount = readColCount(props);
       } catch {
         colCount = Math.max(1, this.ctx.cellIndex + 1);
       }
@@ -208,7 +232,7 @@ export class FormulaDialog extends ModalDialog {
         this.ctx.sec, this.ctx.ppi, this.ctx.ci,
         row, col, formula, false,
       );
-      const validated = JSON.parse(validateResult);
+      const validated = parseWasmJson(validateResult, isFormulaEvalResult, 'evaluateTableFormula');
 
       if (!validated.ok) {
         this.showError(validated.error || t('dialog.formula.onConfirm.label'));
@@ -218,9 +242,11 @@ export class FormulaDialog extends ModalDialog {
       // 형식 + 쉼표 문자열은 dry-run 결과만으로 산출 가능 → 뮤테이션 전에 계산.
       let displayValue = validated.result;
       const fmt = this.formatSelect.value;
-      if (fmt === 'integer') displayValue = Math.round(displayValue);
-      else if (fmt === 'decimal1') displayValue = Number(displayValue.toFixed(1));
-      else if (fmt === 'decimal2') displayValue = Number(displayValue.toFixed(2));
+      if (typeof displayValue === 'number') {
+        if (fmt === 'integer') displayValue = Math.round(displayValue);
+        else if (fmt === 'decimal1') displayValue = Number(displayValue.toFixed(1));
+        else if (fmt === 'decimal2') displayValue = Number(displayValue.toFixed(2));
+      }
 
       let formatted: string | null = null;
       if (this.commaCheck.checked && typeof displayValue === 'number') {
@@ -273,8 +299,9 @@ export class FormulaDialog extends ModalDialog {
         this.eventBus.emit('document-changed');
       }
       return true; // 성공 → 대화상자 닫기
-    } catch (e: any) {
-      this.showError(t('dialog.formula.showError.label.xe4e00d') + (e.message || e));
+    } catch (e: unknown) {
+      const detail = e instanceof Error ? e.message : String(e);
+      this.showError(t('dialog.formula.showError.label.xe4e00d') + detail);
       return false; // 실패 → 대화상자 유지
     }
   }

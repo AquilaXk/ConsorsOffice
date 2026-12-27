@@ -8,20 +8,13 @@ import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { DocumentPosition } from '@/core/types';
+import { parseOkResponse, requireWasmDoc } from '../core/wasm-boundary.ts';
 import { FILE_NAME_TEXT_MAX_CHARS } from './date-time-model.ts';
 
 export const FILE_NAME_COMMAND_ID = 'insert:file-name';
 
-interface FileNameEngine {
-  insertFileNameField(section: number, paragraph: number, charOffset: number, editable: boolean, text: string): string;
-  insertFileNameFieldInCell(
-    section: number, parentParagraph: number, control: number, cell: number, cellParagraph: number,
-    charOffset: number, isTextbox: boolean, editable: boolean, text: string,
-  ): string;
-}
-
-const engineOf = (services: CommandServices): FileNameEngine =>
-  (services.wasm as unknown as { doc: FileNameEngine }).doc;
+const engineOf = (services: CommandServices) =>
+  requireWasmDoc(services.wasm, ['insertFileNameField', 'insertFileNameFieldInCell'], 'insert:file-name');
 
 const SEPARATE_SPACE_MESSAGE = '머리말·꼬리말·각주 안에는 파일 이름을 넣을 수 없습니다.';
 
@@ -57,9 +50,10 @@ export function insertFileName(services: CommandServices, editableInFormMode: bo
         const raw = isFirstLevelCell(pos)
           ? engine.insertFileNameFieldInCell(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, pos.cellIndex!, pos.cellParaIndex!, pos.charOffset, pos.isTextBox === true, editableInFormMode, text)
           : engine.insertFileNameField(pos.sectionIndex, pos.paragraphIndex, pos.charOffset, editableInFormMode, text);
-        const result = JSON.parse(raw) as { ok?: boolean; charOffset?: number };
+        const result = parseOkResponse(raw, 'insertFileNameField');
         if (result.ok !== true) throw new Error('insertFileNameField not ok');
-        return { ...pos, charOffset: result.charOffset ?? pos.charOffset };
+        const nextOffset = typeof result.charOffset === 'number' ? result.charOffset : pos.charOffset;
+        return { ...pos, charOffset: nextOffset };
       },
     });
   } catch (err) {

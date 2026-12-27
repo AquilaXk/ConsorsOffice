@@ -1,12 +1,7 @@
 // ConsorsOffice: the choices and the engine calls of 쪽 > 쪽 번호 매기기 (PD-403), apart from the dialog so that a test can load them.
 // The engine calls are the reference editor's WASM `setPageNumberPosition` and `getPageNumberPosition` (rhwp 0.9, MIT).
 import type { WasmBridge } from '@/core/wasm-bridge';
-
-/** The engine's page number calls (the bridge has no wrapper for them; `doc` is the bridge's WASM document). */
-interface PageNumberEngine {
-  setPageNumberPosition(section: number, position: number, format: number, dash: boolean): string;
-  getPageNumberPosition(section: number): string;
-}
+import { isRecord, parseOkResponse, parseWasmJson, requireWasmDoc } from '../core/wasm-boundary.ts';
 
 /** 0 is "no page number" in the engine; the dialog offers the ten positions of the official page. */
 export type PageNumberPosition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -59,8 +54,8 @@ export interface PageNumberSetting {
   dash: boolean;
 }
 
-const engineOf = (wasm: WasmBridge): PageNumberEngine =>
-  (wasm as unknown as { doc: PageNumberEngine | null }).doc as PageNumberEngine;
+const engineOf = (wasm: WasmBridge) =>
+  requireWasmDoc(wasm, ['getPageNumberPosition', 'setPageNumberPosition'], 'page-number');
 
 export function isPageNumberPosition(value: unknown): value is PageNumberPosition {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10;
@@ -84,14 +79,12 @@ export function parsePageNumberStart(raw: string | number): number | null {
 
 /** What the section has now; the dialog's defaults when it has no page number control. */
 export function readPageNumber(wasm: WasmBridge, section: number): PageNumberSetting {
-  let parsed: unknown;
+  let read: Record<string, unknown>;
   try {
-    parsed = JSON.parse(engineOf(wasm).getPageNumberPosition(section));
+    read = parseWasmJson(engineOf(wasm).getPageNumberPosition(section), isRecord, 'getPageNumberPosition');
   } catch {
     throw new Error('쪽 번호 설정을 읽지 못했습니다.');
   }
-  if (!parsed || typeof parsed !== 'object') throw new Error('쪽 번호 설정을 읽지 못했습니다.');
-  const read = parsed as { ok?: boolean; exists?: boolean; position?: unknown; format?: unknown; dash?: unknown };
   if (read.ok === false) throw new Error('쪽 번호 설정을 읽지 못했습니다.');
   if (!read.exists) return { position: DEFAULT_POSITION, format: DEFAULT_FORMAT, dash: false };
   if (!isPageNumberPosition(read.position)) throw new Error('쪽 번호 설정이 올바르지 않습니다.');
@@ -105,11 +98,14 @@ export function writePageNumber(wasm: WasmBridge, section: number, setting: Page
   if (!Number.isInteger(section) || section < 0 || !isValidPageNumberSetting(setting)) {
     throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
   }
-  let result: { ok?: boolean };
+  let ok = false;
   try {
-    result = JSON.parse(engineOf(wasm).setPageNumberPosition(section, setting.position, setting.format, setting.dash)) as { ok?: boolean };
+    ok = parseOkResponse(
+      engineOf(wasm).setPageNumberPosition(section, setting.position, setting.format, setting.dash),
+      'setPageNumberPosition',
+    ).ok === true;
   } catch {
     throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
   }
-  if (!result || result.ok !== true) throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
+  if (!ok) throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
 }

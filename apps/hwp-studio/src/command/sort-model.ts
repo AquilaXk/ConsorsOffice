@@ -7,6 +7,8 @@
 // The official dialog has no ascending/descending choice on its help page, so there is none here (the 뒤에서 앞으로 비교 option and
 // the 되돌리기 are the official ways to get another order).
 
+import { parseOkResponse } from '../core/wasm-boundary.ts';
+
 export type SortFormat = 'hangul' | 'code';
 export type SortDelimiter = 'space' | 'tab' | 'comma' | 'symbol';
 
@@ -147,13 +149,13 @@ export interface SortEngine {
 }
 
 export function requireEngineOk(raw: string, label: string): void {
-  let parsed: { ok?: boolean } | null = null;
+  let ok = false;
   try {
-    parsed = JSON.parse(raw) as { ok?: boolean };
+    ok = parseOkResponse(raw, label).ok === true;
   } catch {
-    parsed = null;
+    ok = false;
   }
-  if (parsed?.ok !== true) throw new Error(`${label} not ok`);
+  if (!ok) throw new Error(`${label} not ok`);
 }
 
 /** The first paragraph of a section always carries its SectionDef and ColumnDef controls at offset 0. */

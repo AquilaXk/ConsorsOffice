@@ -8,6 +8,7 @@ import {
   type ApplyCopilotEditsParams,
   type ApplyCopilotEditsResult,
   type CaretRect,
+  type DocumentOutlineResult,
   type HwpSelectionStart,
   type PreviewCopilotTextParams,
   type PreviewCopilotTextResult,
@@ -80,6 +81,8 @@ export interface EmbedRpcHandlers {
   setDragOver(active: boolean): Promise<{ applied: true }>;
   /** ConsorsOffice extension (copilot-v1): bounded plain-text paragraph range read for Copilot context and tools. */
   readParagraphRange(params: ReadParagraphRangeParams): Promise<ReadParagraphRangeResult>;
+  /** ConsorsOffice extension (copilot-v1): single-pass lightweight document outline (headings, tables, sections). */
+  readDocumentOutline(): Promise<DocumentOutlineResult>;
   /** ConsorsOffice extension (copilot-v1): single-snapshot batch paragraph replacement/append for Copilot. */
   applyCopilotEdits(params: ApplyCopilotEditsParams): Promise<ApplyCopilotEditsResult>;
   /** ConsorsOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
@@ -247,6 +250,9 @@ export async function routeEmbedRequest(
       return handlers.setDragOver(params.active);
     case 'readParagraphRange':
       return handlers.readParagraphRange(parseReadParagraphRangeParams(params));
+    case 'readDocumentOutline':
+      assertEmptyParams(params, 'readDocumentOutline params');
+      return handlers.readDocumentOutline();
     case 'applyCopilotEdits':
       return handlers.applyCopilotEdits(parseApplyCopilotEditsParams(params));
     case 'previewCopilotText':

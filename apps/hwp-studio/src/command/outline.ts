@@ -7,6 +7,7 @@ import { applyThroughRouter } from '@/ui/dialog-apply';
 import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { requireWasmDoc } from '../core/wasm-boundary.ts';
 import {
   OUTLINE_SHAPES,
   OUTLINE_START_MAX,
@@ -18,7 +19,8 @@ import {
 
 export const OUTLINE_SHAPE_COMMAND_ID = 'format:outline-shape';
 
-const engineOf = (wasm: WasmBridge): OutlineEngine => (wasm as unknown as { doc: OutlineEngine }).doc;
+const engineOf = (wasm: WasmBridge): OutlineEngine =>
+  requireWasmDoc(wasm, ['createNumbering', 'setSectionDef', 'splitSection', 'getSectionCount'], 'format:outline-shape');
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);

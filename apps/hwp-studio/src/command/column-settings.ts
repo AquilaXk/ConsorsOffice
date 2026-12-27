@@ -12,22 +12,11 @@ import type { WasmBridge } from '@/core/wasm-bridge';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandDef, CommandServices } from '@/command/types';
 import { t } from '@/i18n/index.ts';
+import { isRecord, parseWasmJson, tryWasmDoc } from '../core/wasm-boundary.ts';
 
 const HWPUNIT_PER_MM = 7200 / 25.4;
 const DEFAULT_SPACING_HU = 2268; // 8 mm
 const LABEL_MIN_W = '80px';
-
-interface ColumnDefAtEngine {
-  getColumnDefAt?(sectionIdx: number, paraIdx: number): string;
-  setColumnDefAt?(
-    sectionIdx: number,
-    paraIdx: number,
-    columnCount: number,
-    columnType: number,
-    sameWidth: number,
-    spacingHu: number,
-  ): string;
-}
 
 interface ParsedColumnDef {
   columnCount: number;
@@ -35,6 +24,14 @@ interface ParsedColumnDef {
   sameWidth: boolean;
   spacing: number;
   defPara?: number | null;
+}
+
+function isParsedColumnDef(value: unknown): value is ParsedColumnDef {
+  if (!isRecord(value)) return false;
+  return typeof value.columnCount === 'number'
+    && typeof value.columnType === 'number'
+    && typeof value.sameWidth === 'boolean'
+    && typeof value.spacing === 'number';
 }
 
 function hwpunitToMm(hu: number): number {
@@ -45,14 +42,10 @@ function mmToHwpunit(mm: number): number {
   return Math.round(mm * HWPUNIT_PER_MM);
 }
 
-function engineOf(wasm: WasmBridge): ColumnDefAtEngine | null {
-  return (wasm as unknown as { doc: ColumnDefAtEngine | null }).doc;
-}
-
 export function readCaretColumnDef(wasm: WasmBridge, sectionIdx: number, paraIdx: number): ParsedColumnDef {
-  const doc = engineOf(wasm);
-  if (doc && typeof doc.getColumnDefAt === 'function') {
-    return JSON.parse(doc.getColumnDefAt(sectionIdx, paraIdx)) as ParsedColumnDef;
+  const doc = tryWasmDoc(wasm, ['getColumnDefAt']);
+  if (doc) {
+    return parseWasmJson(doc.getColumnDefAt(sectionIdx, paraIdx), isParsedColumnDef, 'getColumnDefAt');
   }
   return wasm.getColumnDef(sectionIdx);
 }
@@ -66,8 +59,8 @@ export function writeCaretColumnDef(
   sameWidth: number,
   spacingHu: number,
 ): void {
-  const doc = engineOf(wasm);
-  if (doc && typeof doc.setColumnDefAt === 'function') {
+  const doc = tryWasmDoc(wasm, ['setColumnDefAt']);
+  if (doc) {
     doc.setColumnDefAt(sectionIdx, paraIdx, columnCount, columnType, sameWidth, spacingHu);
     return;
   }

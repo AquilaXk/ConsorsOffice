@@ -76,6 +76,7 @@ import {
   createCopilotToggleRelay,
   previewCopilotText,
   readCaretRect,
+  readDocumentOutline,
   readParagraphRange,
   readSelectionStart,
   type CopilotInputBridge,
@@ -92,7 +93,8 @@ import { sectionBreakCommand } from './command/section-break.ts';
 import { columnDefBreakCommand } from './command/column-break.ts';
 import { columnSettingsCommands } from './command/column-settings.ts';
 import { dateCodeCommand, dateFormatCommand, dateStringCommand } from './command/date-time.ts';
-import { refreshFileNameFields, type CodeFieldEngine } from './command/date-time-model.ts';
+import { refreshFileNameFields } from './command/date-time-model.ts';
+import { isRecord, parseWasmJson, tryWasmDoc } from './core/wasm-boundary.ts';
 import { outlineShapeCommand } from './command/outline.ts';
 import { outlineToggleCommand } from './command/outline-toggle.ts';
 import { fileNameCommand } from './command/file-name.ts';
@@ -147,12 +149,29 @@ initStyleToolbarOverflow(document.getElementById('style-bar'));
 async function refreshFileNameFieldsInEditor(fileName?: string): Promise<{ changed: number }> {
   if (!fileName) return { changed: 0 };
   wasm.fileName = fileName;
-  const codeEngine = (wasm as unknown as { doc: CodeFieldEngine | null }).doc;
+  const codeEngine = tryWasmDoc(wasm, ['getFieldList', 'setCodeFieldTexts']);
   const changed = codeEngine ? refreshFileNameFields(codeEngine, fileName) : 0;
   if (changed > 0 && canvasView) {
     await canvasView.loadDocument();
   }
   return { changed };
+}
+
+function toCopilotInputBridge(ih: InputHandler | null): CopilotInputBridge | null {
+  if (!ih) return null;
+  return {
+    getCursorPosition: () => ih.getCursorPosition(),
+    getSelection: () => ih.getSelection(),
+    moveCursorTo: (pos) => ih.moveCursorTo(pos),
+    executeOperation: (desc) => {
+      ih.executeOperation({
+        kind: desc.kind,
+        operationType: desc.operationType,
+        operation: (bridge) => desc.operation(bridge) ?? ih.getCursorPosition(),
+        meta: desc.meta,
+      });
+    },
+  };
 }
 
 function completeHostSave(fileName?: string): Promise<{ ok: true; wasDirty: boolean }> {
@@ -822,14 +841,18 @@ installEmbedRuntime({
       document.getElementById('scroll-container')?.classList.toggle('drag-over', active);
       return { applied: true as const };
     },
-    // ConsorsOffice extension (copilot-v1): bounded paragraph range reading and single-snapshot batch edits.
+    // ConsorsOffice extension (copilot-v1): bounded paragraph range reading, outline scan, and single-snapshot batch edits.
     async readParagraphRange(params) {
       await initPromise;
-      return readParagraphRange(wasm, inputHandler as unknown as CopilotInputBridge | null, params);
+      return readParagraphRange(wasm, toCopilotInputBridge(inputHandler), params);
+    },
+    async readDocumentOutline() {
+      await initPromise;
+      return readDocumentOutline(wasm);
     },
     async applyCopilotEdits(params) {
       await initPromise;
-      const result = applyCopilotEdits(wasm, inputHandler as unknown as CopilotInputBridge | null, params);
+      const result = applyCopilotEdits(wasm, toCopilotInputBridge(inputHandler), params);
       if (canvasView) {
         sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });
       }
@@ -837,7 +860,7 @@ installEmbedRuntime({
     },
     async previewCopilotText(params) {
       await initPromise;
-      const result = previewCopilotText(wasm, inputHandler as unknown as CopilotInputBridge | null, params);
+      const result = previewCopilotText(wasm, toCopilotInputBridge(inputHandler), params);
       if (params.render !== false) {
         eventBus.emit('document-changed', 'copilot-preview');
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -847,7 +870,7 @@ installEmbedRuntime({
     // ConsorsOffice extension (selection-start-v1): where the selection starts, or the caret when there is none (read only).
     async getSelectionStart() {
       await initPromise;
-      return readSelectionStart(wasm, inputHandler as unknown as CopilotInputBridge | null);
+      return readSelectionStart(wasm, toCopilotInputBridge(inputHandler));
     },
     // ConsorsOffice extension (caret-rect-v1): where the caret is, read only (the Copilot pointer of the shell goes there).
     async getCaretRect() {
@@ -909,7 +932,7 @@ installEmbedRuntime({
     },
     async exportHwpVerify() {
       await initPromise;
-      return JSON.parse(wasm.exportHwpVerify());
+      return parseWasmJson(wasm.exportHwpVerify(), isRecord, 'exportHwpVerify');
     },
     async notifySaved(fileName) {
       await initPromise;

@@ -83,6 +83,7 @@ const CLI_CONTRACT = {
   },
   "build-hwp-studio.mjs": { options: ["--skip-install", "--no-check"] },
   "build-quicklook-macos.mjs": { options: ["--arch", "--universal"] },
+  "build-ui-chunks.mjs": { options: ["--check"] },
   "capture-site-media.mjs": { options: ["--only", "--ids", "--scheme", "--include-copilot", "--no-dotenv", "--out"] },
   "cargo-audit-report.mjs": { options: ["--report", "--allowlist"] },
   "cargo-cache-key.mjs": {},

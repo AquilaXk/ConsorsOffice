@@ -37720,9 +37720,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 ;
 
 /* === module: sheet-select-pane.js === */
-// 참조 구현 (reference implementation): ConsorsOffice `slide-select-pane.js` (PD-445)
-// adapted for worksheet floating objects Selection Pane (`#sheet-select-dialog`; PD-468).
-
+/* source header preserved in ui/sheet-select-pane.js and THIRD_PARTY_NOTICES.md */
 (function (host) {
   "use strict";
 
@@ -37995,10 +37993,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 ;
 
 /* === module: sheet-object-arrange.js === */
-// 참조 구현 (reference implementation): ConsorsOffice `slide-select-pane.js` (PD-445),
-// `slide-select-objects.js` (PD-465), `slide-group.js` (PD-394), and `slide-context-menu.js`
-// (same-repo permissive modules) adapted for worksheet floating objects (charts, pictures, shapes; PD-468).
-
+/* source header preserved in ui/sheet-object-arrange.js and THIRD_PARTY_NOTICES.md */
 (function (host) {
   "use strict";
 

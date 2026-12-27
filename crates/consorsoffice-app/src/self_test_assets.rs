@@ -440,15 +440,28 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         include_str!("../ui/copilot-prefs.js"),
         "__CONSORSOFFICE_COPILOT_PREFS__",
     ),
-    (include_str!("../ui/index.html"), "./copilot-prefs.js"),
+    (
+        include_str!("../ui/index.html"),
+        "./chunks/copilot.bundle.js",
+    ),
+    (
+        include_str!("../ui/chunks/copilot.bundle.js"),
+        "__CONSORSOFFICE_COPILOT_PREFS__",
+    ),
     (
         include_str!("../ui/copilot-keychain-ui.js"),
         "__CONSORSOFFICE_COPILOT_KEYCHAIN_UI__",
     ),
-    (include_str!("../ui/index.html"), "./copilot-keychain-ui.js"),
+    (
+        include_str!("../ui/chunks/copilot.bundle.js"),
+        "__CONSORSOFFICE_COPILOT_KEYCHAIN_UI__",
+    ),
     (
         include_str!("../ui/copilot-threads.js"),
         "__CONSORSOFFICE_COPILOT_THREADS__",
     ),
-    (include_str!("../ui/index.html"), "./copilot-threads.js"),
+    (
+        include_str!("../ui/chunks/copilot.bundle.js"),
+        "__CONSORSOFFICE_COPILOT_THREADS__",
+    ),
 ];

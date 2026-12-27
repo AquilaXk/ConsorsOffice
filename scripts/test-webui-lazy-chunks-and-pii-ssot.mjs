@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkAllChunks, UI_CHUNKS } from "./build-ui-chunks.mjs";
+import { stripCommentsAndStrings } from "./sort-comparator-rule.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
@@ -18,12 +19,13 @@ test("index.html eliminates eager BASE/BOARD and pii-local-scan scripts and redu
   const scripts = [...html.matchAll(/<script\b[^>]*src="\.\/([^"]+)"/g)].map((m) => m[1]);
 
   // Baseline before Phase 3 was 463 <script> tags.
-  assert.ok(scripts.length <= 220, `expected <=220 script tags after chunking, got ${scripts.length}`);
+  assert.ok(scripts.length <= 160, `expected <=160 script tags after chunking, got ${scripts.length}`);
   assert.ok(scripts.includes("core-registry.js"), "core-registry.js is loaded eagerly");
   assert.ok(scripts.includes("base-board-host.js"), "base-board-host.js lazy facade is loaded eagerly");
   assert.ok(scripts.includes("chunks/doc-core.bundle.js"), "doc-core eager chunk is loaded");
   assert.ok(scripts.includes("chunks/slide.bundle.js"), "slide eager chunk is loaded");
   assert.ok(scripts.includes("chunks/sheet-workbench.bundle.js"), "sheet-workbench eager chunk is loaded");
+  assert.ok(scripts.includes("chunks/copilot.bundle.js"), "copilot eager chunk is loaded");
   assert.equal(scripts.includes("chunks/base-board.bundle.js"), false, "base-board chunk must NOT be eagerly loaded");
   assert.equal(scripts.includes("pii-local-scan.js"), false, "pii-local-scan.js must NOT be in production index.html");
 
@@ -56,12 +58,12 @@ test("build-ui-chunks.mjs --check verifies deterministic zero-drift chunks with 
   assert.match(stdout, /UI chunk check passed/);
 
   for (const chunk of UI_CHUNKS) {
-    const bundleText = readRel(`crates/consorsoffice-app/ui/${chunk.output}`);
-    assert.doesNotMatch(bundleText, /\beval\s*\(/, `${chunk.output} contains no eval(`);
-    assert.doesNotMatch(bundleText, /\bnew\s+Function\s*\(/, `${chunk.output} contains no new Function(`);
-    assert.doesNotMatch(bundleText, /\.innerHTML\s*=/, `${chunk.output} contains no innerHTML sink`);
-    assert.doesNotMatch(bundleText, /\.outerHTML\s*=/, `${chunk.output} contains no outerHTML sink`);
-    assert.doesNotMatch(bundleText, /\.insertAdjacentHTML\s*\(/, `${chunk.output} contains no insertAdjacentHTML sink`);
+    const bundleCode = stripCommentsAndStrings(readRel(`crates/consorsoffice-app/ui/${chunk.output}`));
+    assert.doesNotMatch(bundleCode, /\beval\s*\(/, `${chunk.output} contains no eval(`);
+    assert.doesNotMatch(bundleCode, /\bnew\s+Function\s*\(/, `${chunk.output} contains no new Function(`);
+    assert.doesNotMatch(bundleCode, /\.innerHTML\s*=(?!=)/, `${chunk.output} contains no innerHTML sink`);
+    assert.doesNotMatch(bundleCode, /\.outerHTML\s*=(?!=)/, `${chunk.output} contains no outerHTML sink`);
+    assert.doesNotMatch(bundleCode, /\.insertAdjacentHTML\s*\(/, `${chunk.output} contains no insertAdjacentHTML sink`);
   }
 });
 
@@ -267,6 +269,7 @@ test("core-registry.js consolidates domain modules under host.__CONSORSOFFICE__ 
   assert.equal(wsReg.isChunkLoaded("doc-core"), true);
   assert.equal(wsReg.isChunkLoaded("slide"), true);
   assert.equal(wsReg.isChunkLoaded("sheet-workbench"), true);
+  assert.equal(wsReg.isChunkLoaded("copilot"), true);
   assert.equal(wsReg.isChunkLoaded("base-board"), false);
   const stats = wsReg.stats();
   assert.ok(stats.moduleCount >= 100, `expected >=100 consolidated modules, got ${stats.moduleCount}`);

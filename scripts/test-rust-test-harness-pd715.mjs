@@ -16,7 +16,7 @@ const HARNESSES = {
     format_hwp: { modules: 9, tests: 75 },
     format_pages: { modules: 23, tests: 179 },
     format_sheet: { modules: 72, tests: 509 },
-    format_slide: { modules: 22, tests: 165 },
+    format_slide: { modules: 23, tests: 175 },
     format_zip: { modules: 2, tests: 3 },
   },
   sheet: {
@@ -38,7 +38,7 @@ const HARNESSES = {
 
 const MAX_TARGETS = 16;
 const BASELINE_TESTS = 3538;
-const BASELINE_MODULES = 419;
+const BASELINE_MODULES = 420;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

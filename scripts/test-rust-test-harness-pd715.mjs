@@ -27,7 +27,7 @@ const HARNESSES = {
     sheet_openformula_conformance: { modules: 16, tests: 873 },
   },
   app: {
-    app_copilot: { modules: 25, tests: 127 },
+    app_copilot: { modules: 26, tests: 133 },
     app_doc: { modules: 39, tests: 163 },
     app_sheet: { modules: 46, tests: 229 },
   },
@@ -37,8 +37,8 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3545;
-const BASELINE_MODULES = 421;
+const BASELINE_TESTS = 3551;
+const BASELINE_MODULES = 422;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

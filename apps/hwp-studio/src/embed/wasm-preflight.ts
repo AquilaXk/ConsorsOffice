@@ -1283,8 +1283,12 @@ export async function runWasmPreflight(
     maxHwp5StreamBytes: limits.maxHwp5StreamBytes,
   };
 
-  // Fallback for non-Worker test environments when no explicit workerFactory is supplied.
-  if (!options?.workerFactory && typeof Worker === 'undefined') {
+  // Fallback for non-Worker test environments and opaque-origin sandboxed iframes (where
+  // `new Worker(sameAppUrl)` throws `SecurityError` because sandbox without `allow-same-origin`
+  // has origin `'null'`). Runs the full Fail-Closed binary analyzer under the same timeout race.
+  const isOpaqueSandbox = (typeof self !== 'undefined' && Reflect.get(self, 'origin') === 'null')
+    || (typeof location !== 'undefined' && location.origin === 'null');
+  if (!options?.workerFactory && (typeof Worker === 'undefined' || isOpaqueSandbox)) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([

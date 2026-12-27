@@ -26,6 +26,7 @@ const HWP_ROOT_FILES = [
   `${HWP}/static/print.css`,
   `${HWP}/static/print.html`,
   `${HWP}/static/storage-shim.js`,
+  `${HWP}/tsconfig.json`,
   `${HWP}/vite.candidate.config.ts`,
   `${HWP}/vite.config.ts`,
 ];

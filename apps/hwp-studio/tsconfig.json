@@ -16,5 +16,6 @@
       "@/*": ["../../third_party/rhwp/rhwp-studio/src/*"]
     }
   },
-  "include": ["src/**/*.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "vite.config.ts"],
+  "exclude": ["static/storage-shim.js", "vite.candidate.config.ts"]
 }

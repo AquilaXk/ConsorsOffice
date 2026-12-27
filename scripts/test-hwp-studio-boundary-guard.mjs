@@ -941,3 +941,31 @@ test("hardening: preflight event history is capped at MAX_PREFLIGHT_EVENT_HISTOR
   const formulaSrc = fs.readFileSync(path.join(STUDIO_SRC, "ui/formula-dialog.ts"), "utf8");
   assert.match(formulaSrc, /if \(value\.ok\)[\s\S]*typeof value\.result === 'number' && Number\.isFinite\(value\.result\)/);
 });
+
+test("wasm-preflight: opaque sandbox origin skips cross-origin Worker and still enforces fail-closed bomb limits", async () => {
+  const { runWasmPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  const prevWorker = globalThis.Worker;
+  const prevLocation = globalThis.location;
+  let workerConstructed = false;
+  globalThis.Worker = class ForbiddenCrossOriginWorker {
+    constructor() {
+      workerConstructed = true;
+      throw new Error("SecurityError: opaque origin cannot spawn cross-origin module worker");
+    }
+  };
+  globalThis.location = { origin: "null" };
+  try {
+    const valid = await runWasmPreflight(new Uint8Array([0x48, 0x57, 0x50, 0x20]), "sample.txt");
+    assert.equal(valid.ok, true);
+    assert.equal(workerConstructed, false);
+
+    // Must still fail-closed on malformed/oversized payload under opaque sandbox origin.
+    const blocked = await runWasmPreflight(new Uint8Array(64), "too-big.hwp", { maxFileBytes: 16 });
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.reason, "FILE_TOO_LARGE");
+    assert.equal(workerConstructed, false);
+  } finally {
+    globalThis.Worker = prevWorker;
+    globalThis.location = prevLocation;
+  }
+});

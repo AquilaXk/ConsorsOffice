@@ -22,7 +22,7 @@ use consorsoffice_formats::rich_word_blocks::{
     STYLE_FRAME_V_ANCHORS, STYLE_FRAME_WRAPS, STYLE_NUMBERING_KINDS, STYLE_NUMBERING_STYLES,
 };
 use consorsoffice_formats::{
-    CharAdvanced, ConsorsOfficeError, RichAlignment, RichDocument, RichDocumentLanguage,
+    CharAdvanced, ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichDocumentLanguage,
     RichImageWrap, RichParagraph, RichRun, StrictJsonValue,
 };
 

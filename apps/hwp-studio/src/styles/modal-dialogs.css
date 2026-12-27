@@ -778,7 +778,31 @@
   pointer-events: none;
 }
 
-/* PD-992: HWP 정렬 대화상자 기호 입력 상자를 공용 sm·인셋 토큰에 맞춘다. */
+/* PD-992: HWP 정렬 대화상자 기호 입력 상자를 공용 sm·인셋 토큰과 두 번째 콤보 시작선에 맞춘다. */
+.hwp-sort-dialog .dialog-row {
+  gap: var(--label-control-gap);
+}
+
+.hwp-sort-dialog .dialog-row > .dialog-label {
+  flex: 0 0 44px;
+  min-width: 44px;
+  white-space: nowrap;
+}
+
+.hwp-sort-dialog .dialog-radio-group {
+  display: grid;
+  grid-template-columns: calc(44px + var(--label-control-gap) + var(--control-width-md)) var(--control-width-sm);
+  column-gap: var(--label-control-gap);
+  align-items: center;
+}
+
+.hwp-sort-dialog .hwp-sort-delimiters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 .hwp-sort-dialog .dialog-input {
   width: var(--control-width-sm);
   height: var(--control-height-sm);

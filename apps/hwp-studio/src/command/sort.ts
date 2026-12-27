@@ -205,6 +205,7 @@ export class SortDialog extends ModalDialog {
     const delimiter = el('div', 'dialog-section');
     delimiter.appendChild(el('div', 'dialog-section-title', '필드 구분'));
     const group = el('div', 'dialog-radio-group');
+    const radios = el('div', 'hwp-sort-delimiters');
     for (const [value, label] of DELIMITER_LABELS) {
       const item = el('label');
       const radio = el('input');
@@ -216,8 +217,9 @@ export class SortDialog extends ModalDialog {
       radio.addEventListener('change', () => { this.symbolsInput.disabled = inCells || value !== 'symbol'; });
       this.delimiters.set(value, radio);
       item.append(radio, el('span', undefined, label));
-      group.appendChild(item);
+      radios.appendChild(item);
     }
+    group.appendChild(radios);
     this.symbolsInput = el('input', 'dialog-input');
     this.symbolsInput.type = 'text';
     this.symbolsInput.maxLength = SORT_MAX_SYMBOLS;

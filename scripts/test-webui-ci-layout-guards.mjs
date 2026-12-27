@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { readText } from "./test-support/read-text.mjs";
+
+// Regression guards for the cross-OS CI WebKit layout fixes:
+// - #find-dialog .find-row keeps full-body width (inset: 0) and explicit [hidden] collapse
+// - #sheet-sort-dialog allocates --control-width-md for the order select column
+// - #sheet-shape-dialog restricts the fixed 64px label column to first-column labels only
+// - #doc-font-dialog right-column controls fit inside --modal-doc-font-pane-width with single-line swatch text
+// - #pages-inspector 4-col margin inputs and compact/tight controls cap to container width
+// - #slide-options-dialog uses --control-width-lg for slide-opt-aspect and widened label column for Linux fonts
+// - .hwp-sort-dialog aligns its delimiter input column with the second sort-key select across OS fonts
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SHELL = readText(path.join(REPO, "crates/consorsoffice-app/ui/shell.css"));
+const HWP_MODAL = readText(path.join(REPO, "apps/hwp-studio/src/styles/modal-dialogs.css"));
+const HWP_SORT = readText(path.join(REPO, "apps/hwp-studio/src/command/sort.ts"));
+
+test("find-dialog fixed layouts keep full-width .find-row geometry and [hidden] collapse", () => {
+  assert.match(
+    SHELL,
+    /#find-dialog\[data-find-layout="word"\] \.find-row,[\s\S]*?\{[^}]*position:\s*absolute;\s*inset:\s*0;[^}]*pointer-events:\s*none;/,
+  );
+  assert.match(
+    SHELL,
+    /#find-dialog\[data-find-layout="word"\] \.find-row\[hidden\],[\s\S]*?\{\s*display:\s*none;\s*\}/,
+  );
+  assert.doesNotMatch(
+    SHELL,
+    /#find-dialog\[data-find-layout="word"\] \.find-row[^{]*\{[^}]*width:\s*0;\s*height:\s*0;/,
+  );
+});
+
+test("sheet sort, sheet shape, doc font, doc columns, pages inspector and slide options keep non-clipping token geometry", () => {
+  assert.match(SHELL, /#sheet-sort-dialog \.sheet-sort-head \{[^}]*grid-template-columns:\s*70px minmax\(0, 1fr\) var\(--control-width-md\);/);
+  assert.match(SHELL, /#sheet-sort-dialog \.sheet-sort-row \{[^}]*grid-template-columns:\s*70px minmax\(0, 1fr\) var\(--control-width-md\);/);
+
+  assert.match(SHELL, /#sheet-shape-dialog \.dialog-row > \.dialog-label:first-child \{[^}]*width:\s*64px;/);
+  assert.match(SHELL, /#sheet-shape-dialog \.dialog-row > \.dialog-label:not\(:first-child\) \{[^}]*width:\s*auto;\s*min-width:\s*0;/);
+
+  assert.match(SHELL, /#doc-font-dialog \.eo-stepper:has\(#doc-font-size\) \{[^}]*left:\s*221px;[^}]*width:\s*var\(--control-width-md\);/);
+  assert.match(SHELL, /#doc-font-dialog #doc-font-color-host \{[^}]*left:\s*221px;[^}]*width:\s*var\(--control-width-md\);/);
+  assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-emphasis"\] \{[^}]*left:\s*256px;[^}]*width:\s*var\(--control-width-sm\);/);
+  assert.match(SHELL, /#doc-font-dialog \.dialog-swatch-text \{[^}]*white-space:\s*nowrap;/);
+
+  assert.match(SHELL, /#doc-col-ws-table tbody tr:first-child \.doc-col-ws-cell \{[^}]*margin-top:\s*calc\(var\(--space-1\) \* -1\);/);
+
+  assert.match(SHELL, /#pages-document-sidebar \.pages-insp-row:has\([^\n{]+\) \.eo-stepper \{[^}]*width:\s*100%;\s*max-width:\s*var\(--control-width-sm\);/);
+  assert.match(SHELL, /:root\[data-eo-side-compact="true"\] \.pages-inspector \.pages-insp-row \.custom-select,[\s\S]*?\{[^}]*max-width:\s*100%;/);
+
+  assert.match(SHELL, /\.tool-dialog \.custom-select\.dialog-select\[data-select-id="slide-opt-aspect"\]\s*\{\s*width:\s*var\(--control-width-lg\);/);
+  assert.match(SHELL, /#slide-options-dialog \.dialog-row > \.dialog-label \{[^}]*width:\s*calc\(var\(--dialog-label-column\) \+ var\(--space-8\)\);/);
+});
+
+test("HWP SortDialog aligns delimiter input to the second combo start column across OS fonts", () => {
+  assert.match(HWP_SORT, /el\('div', 'hwp-sort-delimiters'\)/);
+  assert.match(
+    HWP_MODAL,
+    /\.hwp-sort-dialog \.dialog-radio-group\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*calc\(44px \+ var\(--label-control-gap\) \+ var\(--control-width-md\)\) var\(--control-width-sm\);/s,
+  );
+});

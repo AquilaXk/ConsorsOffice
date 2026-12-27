@@ -184,7 +184,7 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   assert.equal(declared(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(declared(shell, ".eo-stepper.eo-stepper", "border"), "var(--control-border-width) solid var(--color-border-input)");
   assert.equal(declared(shell, ".eo-stepper.eo-stepper", "background"), "var(--color-surface)");
-  assert.equal(declared(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
+  assert.equal(declared(shell, ".eo-stepper:has(> .dialog-unit:not([hidden]))", "min-width"), "var(--control-unit-width)");
   assert.equal(declared(shell, ".eo-stepper > .eo-stepper-buttons", "grid-area"), "1 / 4");
   assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "grid-area"), "1 / 2");
   assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "border"), "0");
@@ -198,7 +198,7 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   assert.equal(declared(shell, ".eo-stepper-buttons::after", "content"), undefined, "the separate stepper divider is gone");
   assert.equal(declared(shell, ".eo-stepper::after", "content"), undefined, "no pseudo divider on the field");
   const stepperInputStart = shell.indexOf(".eo-stepper > input[type=\"number\"].eo-stepper-input.eo-stepper-input");
-  const stepperInputRule = shell.slice(stepperInputStart, shell.indexOf(".eo-stepper:has(> .dialog-unit)", stepperInputStart));
+  const stepperInputRule = shell.slice(stepperInputStart, shell.indexOf(".eo-stepper:has(> .dialog-unit:not([hidden]))", stepperInputStart));
   assert.match(stepperInputRule, /text-align:\s*left/);
   assert.match(stepperInputRule, /field-sizing:\s*content/);
   for (const selector of [".eo-stepper-button .eo-chevron", ".sb-step-btn .eo-chevron"]) {

@@ -78,7 +78,8 @@ test("PD-1075 gives VML shape maps collision-free ranges and keeps policy number
   }
 
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1075), false);
-  for (const n of [1070, 1071, 1072]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), true, `PD-${n}`);
+  for (const n of [1070, 1071]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used by the merged work`);
+  for (const n of [1072]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), true, `PD-${n} stays registered as vacant`);
   assert.match(POLICY, /^## PD-1075: /m);
   assert.match(PARITY, /PD-1075/);
   assert.equal(WEIGHTS["test-webui-modal-sheet-page-setup-pd1075.mjs"], 2);

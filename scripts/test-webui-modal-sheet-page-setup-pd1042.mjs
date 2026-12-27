@@ -137,5 +137,6 @@ test("PD-1042 policy entry, parity notes, weights and vacant range are registere
   assert.ok(Number.isInteger(WEIGHTS["test-webui-modal-sheet-page-setup-pd1042.mjs"]) && WEIGHTS["test-webui-modal-sheet-page-setup-pd1042.mjs"] >= 1);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1042), false, "PD-1042 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1041), false, "PD-1041 is used by the merged doc-9 page setup work");
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1038), true, "vacant range starts after the previous policy number");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1038), false, "PD-1038 is used by the merged doc-23 work");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1039), true, "reserved gap 1039 stays registered");
 });

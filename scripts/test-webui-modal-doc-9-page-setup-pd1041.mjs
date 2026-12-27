@@ -126,7 +126,7 @@ test("PD-1041 static contract: engine model, DOCX/JSON round-trip, UI controls a
   assert.match(DOC_PARITY, /PD-1041/);
   assert.equal(WEIGHTS["test-webui-modal-doc-9-page-setup-pd1041.mjs"], 1);
   assert.ok(!KNOWN_VACANT_PD_NUMBERS.has(1041), "PD-1041 is a real section");
-  assert.ok(KNOWN_VACANT_PD_NUMBERS.has(1038) && KNOWN_VACANT_PD_NUMBERS.has(1039) && KNOWN_VACANT_PD_NUMBERS.has(1040), "remaining gap 1038..1040 registered");
+  assert.ok(!KNOWN_VACANT_PD_NUMBERS.has(1038) && KNOWN_VACANT_PD_NUMBERS.has(1039) && !KNOWN_VACANT_PD_NUMBERS.has(1040), "only gap 1039 stays vacant after the merged doc-23 and sheet work");
 });
 
 test("PD-1041: paper source, direction and character grid apply to eoWordMeta, sync editor datasets and travel in pageSetup", async () => {

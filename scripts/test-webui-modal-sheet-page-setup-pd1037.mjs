@@ -158,5 +158,5 @@ test("PD-1037 policy entry, parity notes, weights and vacant range are registere
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1037), false, "PD-1037 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1036), false, "PD-1036 is used by the merged doc-9 page setup work");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1004), false, "PD-1004 is used by the merged doc-14 work");
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1005), true, "reserved gap 1005 stays registered");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1005), false, "PD-1005 is used by the merged doc-23 work");
 });

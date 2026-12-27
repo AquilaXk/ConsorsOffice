@@ -228,21 +228,36 @@ interface ZipEntryMeta {
   readonly localHeaderOffset: number;
 }
 
+function isTrailingJunkAfterStreamEnd(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code: unknown = Reflect.get(error, 'code');
+  if (code === 'ERR_TRAILING_JUNK_AFTER_STREAM_END') return true;
+  const message: unknown = Reflect.get(error, 'message');
+  return typeof message === 'string'
+    && /trailing|junk|extra\s+bytes|past\s+the\s+end/i.test(message);
+}
+
 /**
  * Streams a raw-deflate buffer through `DecompressionStream('deflate-raw')` in 32 KiB slices.
  * Fails closed (`UNSUPPORTED_RUNTIME` or `malformedReason`) if runtime support is missing or
  * the compressed stream is corrupt/truncated.
+ *
+ * When `allowTrailingPaddingAtBoundary` returns `true` (used strictly for HWP 5.0 OLE2 streams
+ * whose writers append sector/checksum padding after `BFINAL` while already at a clean record
+ * boundary), trailing-junk-after-EOS errors after valid emitted bytes are treated as clean EOF.
  */
 async function streamDeflateRaw(
   compressed: Uint8Array,
   onChunk: (chunk: Uint8Array) => WasmPreflightReason | null,
   malformedReason: WasmPreflightReason,
+  allowTrailingPaddingAtBoundary?: () => boolean,
 ): Promise<WasmPreflightReason | null> {
   if (typeof DecompressionStream !== 'function' || typeof ReadableStream !== 'function') {
     return 'UNSUPPORTED_RUNTIME';
   }
   const SLICE = 32 * 1024;
   let offset = 0;
+  let emittedBytes = 0;
   const source = new ReadableStream<Uint8Array>({
     pull(controller) {
       if (offset >= compressed.byteLength) {
@@ -261,6 +276,7 @@ async function streamDeflateRaw(
       const { done, value } = await reader.read();
       if (done) break;
       if (!value || value.byteLength === 0) continue;
+      emittedBytes += value.byteLength;
       const failure = onChunk(value);
       if (failure) {
         await reader.cancel().catch(() => undefined);
@@ -268,8 +284,15 @@ async function streamDeflateRaw(
       }
     }
     return null;
-  } catch {
+  } catch (error) {
     await reader.cancel().catch(() => undefined);
+    if (
+      emittedBytes > 0
+      && allowTrailingPaddingAtBoundary?.() === true
+      && isTrailingJunkAfterStreamEnd(error)
+    ) {
+      return null;
+    }
     return malformedReason;
   }
 }
@@ -768,6 +791,7 @@ async function scanDeflatedHwp5Stream(
     compressed,
     (chunk) => feedHwp5Bytes(chunk, state, limits),
     'OLE2_MALFORMED',
+    () => state.phase === 'header' && state.bufLen === 0 && state.payloadRemaining === 0 && state.recordCount > 0,
   );
 }
 

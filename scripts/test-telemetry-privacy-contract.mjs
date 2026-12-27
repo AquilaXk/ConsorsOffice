@@ -92,7 +92,8 @@ test("privacy notices list only copilot requests and the daily update check, and
   const recordAt = update.indexOf("record.last_check = now;");
   const fetchAt = update.indexOf("let found = match fetch()?");
   assert.ok(recordAt > 0 && fetchAt > recordAt, "the attempt time is stored before the network fetch");
-  assert.ok(update.includes("if smoke_mode {\n        return;\n    }"));
+  assert.ok(update.includes("if !should_spawn_background_check(policy_res.as_ref().map_err(String::as_str), smoke_mode) {\n        return;\n    }"));
+  assert.ok(update.includes("!smoke_mode"));
   assert.ok(update.includes("std::thread::spawn(move || {"));
 
   const html = read("crates/consorsoffice-app/ui/index.html");
@@ -198,7 +199,8 @@ test("privacy notices describe text-only placeholder masking, image limits, and 
   assert.ok(copilotEn.includes("[Privacy and offline](/en/project/privacy/)"));
 
   const llmClient = read("crates/consorsoffice-app/src/copilot/llm_client.rs");
-  assert.ok(llmClient.includes("let pii_protected = !req.provider.kind.is_local_loopback() && !req.allow_pii_once;"));
+  assert.ok(llmClient.includes("PiiMode::Optional => !is_loopback_target && !req.allow_pii_once,"));
+  assert.ok(llmClient.includes("PiiMode::Mandatory | PiiMode::BlockEgress => !is_loopback_target,"));
   for (const call of [
     "vault.redact_text_sequential(&raw_context_block)",
     "vault.redact_history_sequential(&req.history)",

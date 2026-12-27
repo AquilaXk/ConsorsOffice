@@ -111,8 +111,10 @@ test("PD-1067 static markup, CSS and presets match the captured Korean quick dia
   assert.match(html, /id="sheet-cfq-and"[^>]*hidden>그리고<\/span>/, "between joins values with 그리고");
   assert.match(html, /id="sheet-cfq-period-select"[^>]*aria-label="발생 날짜"/);
   assert.match(html, /id="sheet-cfq-dup-select"[^>]*aria-label="중복 또는 고유"/);
-  assert.doesNotMatch(html, /sheet-cfq-(?:sample|help|refedit)/, "no sample box or invented help/RefEdit controls");
-  assert.doesNotMatch(html, /시트 범위 지우기|sheet-cfq-clear/, "no invented clear icon");
+  assert.doesNotMatch(html, /sheet-cfq-sample/, "no sample box in quick dialog");
+  assert.match(html, /id="btn-sheet-cfq-help"[^>]*data-icon="dialog-help"/, "PD-1086 adds reusable titlebar help icon");
+  assert.match(html, /data-cfq-refedit="sheet-cfq-a"[^>]*data-icon="sheet-refedit"/, "PD-1086 adds RefEdit range-picker icon");
+  assert.match(html, /data-cfq-clear="sheet-cfq-a"[^>]*data-icon="input-clear"/, "PD-1086 adds input clear icon");
   assert.doesNotMatch(html, /class="cfp"/, "no 123 preview box in the quick dialog");
   const footerMatch = html.match(/<div class="dialog-footer">([\s\S]*?)<\/div>/);
   assert.ok(footerMatch);
@@ -123,7 +125,7 @@ test("PD-1067 static markup, CSS and presets match the captured Korean quick dia
   assert.match(SHELL, /#sheet-cfq-dialog \{ overflow: visible; \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \.dialog-body > \.dialog-label\[data-cfq-lead\] \{[^}]*margin-bottom: var\(--label-control-gap-above\);/);
   assert.match(TOKENS, /--label-control-gap-above: var\(--space-5\);/);
-  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-direction: column; align-items: stretch; \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \.sheet-cfq-fmt-row \.custom-select\.dialog-select \{ flex: 1 1 var\(--control-width-lg\); width: var\(--control-width-full\); min-width: var\(--control-width-lg\); \}/);
   assert.doesNotMatch(SHELL, /#sheet-cfq-dialog[^\n]*sheet-cfq-format-select[^\n]*custom-select-option/);
   assert.doesNotMatch(SHELL, /--cfq-(?:opt|bg|fg|bd)-/);

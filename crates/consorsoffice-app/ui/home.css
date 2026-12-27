@@ -1229,6 +1229,14 @@
   cursor: move;
 }
 
+.dialog-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.dialog-help,
 .dialog-close {
   display: inline-flex;
   align-items: center;
@@ -1247,7 +1255,24 @@
   cursor: pointer;
 }
 
+.dialog-help .eo-icon,
+.dialog-close .eo-icon {
+  width: var(--chevron-glyph-sm);
+  height: var(--chevron-glyph-sm);
+}
+
+.dialog-help .eo-icon {
+  stroke-width: 2.25;
+}
+
+.dialog-help:hover,
 .dialog-close:hover {
+  background: var(--ui-hover);
+  color: var(--color-text);
+}
+
+.dialog-help[aria-pressed="true"] {
+  background: var(--ui-selected);
   color: var(--color-text);
 }
 

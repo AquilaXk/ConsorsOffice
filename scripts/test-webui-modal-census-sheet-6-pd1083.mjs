@@ -84,7 +84,7 @@ function ruleBody(css, selector) {
       assert.ok(end > pos, `shell.css has an unclosed rule ${selector}`);
       return css.slice(pos + 1, end);
     }
-    cursor = idx + selector.length;
+    cursor = idx + Math.max(selector.length, 1);
   }
   assert.fail(`shell.css is missing the rule ${selector}`);
 }

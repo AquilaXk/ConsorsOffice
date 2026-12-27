@@ -4,31 +4,48 @@
 //! `THIRD_PARTY_NOTICES.md`)를 수정 없이 사용한다. 서비스명은 앱 번들 식별자와 같고 계정명은 검증된
 //! 공급자 ID다. 저장 실패·잠금·접근 거부는 모두 오류로 돌려주며 평문 파일로 떨어뜨리지 않는다.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, Mutex};
 
-use keyring_core::{Entry, Error as KeyringError};
+use keyring_core::{CredentialStore, Entry, Error as KeyringError};
 
 pub const KEYCHAIN_SERVICE: &str = "com.aquilaxk.consorsoffice.copilot";
 const AVAILABILITY_PROBE_ACCOUNT: &str = "__availability_probe__";
 
-static DEFAULT_STORE_INIT: LazyLock<Result<(), ()>> = LazyLock::new(init_default_store);
+static STORE_CACHE: Mutex<Option<Arc<CredentialStore>>> = Mutex::new(None);
 
-fn init_default_store() -> Result<(), ()> {
+fn create_platform_store() -> keyring_core::Result<Arc<CredentialStore>> {
     #[cfg(target_os = "macos")]
-    let store = apple_native_keyring_store::keychain::Store::new().map_err(|_| ())?;
-    #[cfg(target_os = "windows")]
-    let store = windows_native_keyring_store::Store::new().map_err(|_| ())?;
-    #[cfg(target_os = "linux")]
-    let store = zbus_secret_service_keyring_store::Store::new().map_err(|_| ())?;
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        keyring_core::set_default_store(store);
-        Ok(())
+        Ok(apple_native_keyring_store::keychain::Store::new()?)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Ok(windows_native_keyring_store::Store::new()?)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Ok(zbus_secret_service_keyring_store::Store::new()?)
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
-        Err(())
+        Err(KeyringError::NoDefaultStore)
     }
+}
+
+fn ensure_store_with<F>(
+    cache: &Mutex<Option<Arc<CredentialStore>>>,
+    create: F,
+) -> KeychainResult<Arc<CredentialStore>>
+where
+    F: FnOnce() -> keyring_core::Result<Arc<CredentialStore>>,
+{
+    let mut guard = cache.lock().map_err(|_| KeychainError::Unavailable)?;
+    if let Some(store) = guard.as_ref() {
+        return Ok(Arc::clone(store));
+    }
+    let store = create().map_err(map_error)?;
+    *guard = Some(Arc::clone(&store));
+    Ok(store)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,10 +74,8 @@ fn map_error(err: KeyringError) -> KeychainError {
 }
 
 fn entry_for(service: &str, account: &str) -> KeychainResult<Entry> {
-    if DEFAULT_STORE_INIT.is_err() {
-        return Err(KeychainError::Unavailable);
-    }
-    Entry::new(service, account).map_err(map_error)
+    let store = ensure_store_with(&STORE_CACHE, create_platform_store)?;
+    Entry::new_in_store(&store, service, account).map_err(map_error)
 }
 
 fn get_for(service: &str, account: &str) -> KeychainResult<Option<String>> {
@@ -103,5 +118,65 @@ impl KeychainBackend for OsKeychainBackend {
 
     fn delete(&self, provider: &str) -> KeychainResult<()> {
         delete_for(KEYCHAIN_SERVICE, provider)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    #[test]
+    fn transient_store_init_failure_retries_and_caches_once_ready() {
+        let cache: Mutex<Option<Arc<CredentialStore>>> = Mutex::new(None);
+        let attempts = AtomicUsize::new(0);
+
+        let first = ensure_store_with(&cache, || {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            Err(KeyringError::NoStorageAccess("locked".into()))
+        });
+        assert_eq!(first.unwrap_err(), KeychainError::Unavailable);
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+
+        let second = ensure_store_with(&cache, || {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            Ok(keyring_core::mock::Store::new()?)
+        })
+        .expect("store initializes after transient failure");
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+
+        let third = ensure_store_with(&cache, || {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            Ok(keyring_core::mock::Store::new()?)
+        })
+        .expect("cached store is reused");
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        assert!(Arc::ptr_eq(&second, &third));
+
+        let entry = Entry::new_in_store(&third, KEYCHAIN_SERVICE, "openai").unwrap();
+        entry.set_password("sk-retry-ok").unwrap();
+        assert_eq!(entry.get_password().unwrap(), "sk-retry-ok");
+        entry.delete_credential().unwrap();
+    }
+
+    #[test]
+    fn map_error_classifies_unavailable_vs_failed() {
+        assert_eq!(
+            map_error(KeyringError::NoDefaultStore),
+            KeychainError::Unavailable
+        );
+        assert_eq!(
+            map_error(KeyringError::NoStorageAccess("locked".into())),
+            KeychainError::Unavailable
+        );
+        assert_eq!(
+            map_error(KeyringError::PlatformFailure("dbus down".into())),
+            KeychainError::Unavailable
+        );
+        assert_eq!(
+            map_error(KeyringError::Invalid("account".into(), "empty".into())),
+            KeychainError::Failed
+        );
     }
 }

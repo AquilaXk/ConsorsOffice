@@ -746,7 +746,7 @@ test("lock files keep zbus at >=6.9.0 to prevent RUSTSEC-2026-0724 regressions",
     const zbusPackages = locks.get(rel).byName.get("zbus") ?? [];
     for (const pkg of zbusPackages) {
       assert.equal(
-        satisfies(pkg.version, ">=6.9.0") || satisfies(pkg.version, "6.9.0"),
+        satisfies(pkg.version, ">=6.9.0"),
         true,
         `${rel}: zbus@${pkg.version} is vulnerable to RUSTSEC-2026-0724 (patched >=6.9.0)`,
       );

@@ -23,6 +23,7 @@ docx4-xml = { workspace = true }
 encoding_rs = { workspace = true }
 getrandom = { workspace = true }
 hmac = { workspace = true }
+hwp2x = { workspace = true }
 image = { workspace = true }
 miniz_oxide = { workspace = true }
 pdf-writer = { workspace = true }

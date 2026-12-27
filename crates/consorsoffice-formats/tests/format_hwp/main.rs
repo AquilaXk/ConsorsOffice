@@ -13,6 +13,7 @@ mod image_fixture;
 mod pages_fixture;
 
 mod hwp_defaults_pd311;
+mod hwp_hwp2x_integration;
 mod hwp_reader_boundary_pd269;
 mod hwpx_char_fx_pd379;
 mod hwpx_codec_pd247;

@@ -44,7 +44,8 @@ fn run(case: &str, input: &Path) -> String {
             }
         }
         "ql_embedded" => {
-            let found = rhwp::parser::extract_thumbnail_only(&bytes).expect("embedded picture");
+            let found = consorsoffice_formats::hwp_engine::extract_embedded_thumbnail(&bytes)
+                .expect("embedded picture");
             (found.data.len(), 0)
         }
         other => panic!("unknown case {other}"),

@@ -1,12 +1,13 @@
-//! A rich document as an HWP 5.0 file written by rhwp (PD-178).
+//! A rich document as an HWP 5.0 file written by `hwp2x` (PD-178, PD-956).
 //!
-//! The engine writes the document as HWPX; rhwp parses it and serializes the HWP records
-//! (DocInfo mappings, shapes, 22-byte paragraph headers) the way the editor saves a document
-//! opened from HWPX. The bytes are read back with rhwp before they are handed out, so a document
-//! the next open would refuse is an error here and never a file.
+//! The engine writes the document as HWPX; `hwp2x` parses it under PD-262 limits and serializes
+//! compliant HWP 5.0 OLE2 records (`FileHeader`, `DocInfo`, `BodyText/Section*`). The serialized
+//! bytes are read back and laid out before they are handed out, so a document the next open would
+//! refuse is an error here and never a file.
 
 use crate::doc_pdf::MAX_HWPX_BYTES;
-use rhwp::DocumentCore;
+use consorsoffice_formats::hwp_engine;
+use hwp2x::RenderProfile;
 use std::thread;
 
 /// Parsing recurses with the document's nesting (same size as the PDF layout thread).
@@ -33,22 +34,22 @@ pub fn hwpx_to_hwp(hwpx: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn write_and_check(hwpx: &[u8]) -> Result<Vec<u8>, String> {
-    let hwp = DocumentCore::from_bytes(hwpx)
-        .map_err(|err| {
-            eprintln!("doc hwp: read failed: {err}");
-            "문서를 읽지 못했습니다.".to_string()
-        })?
-        .export_hwp_with_adapter_snapshot()
-        .map_err(|err| {
-            eprintln!("doc hwp: write failed: {err}");
-            "HWP를 쓰지 못했습니다.".to_string()
-        })?;
-    // The next open must accept what is written (the save check of the reference app).
-    let reread = DocumentCore::from_bytes(&hwp).map_err(|err| {
+    let doc =
+        hwp_engine::parse_hwp_bytes_with_limits(hwpx, None, &hwp_engine::render_parse_limits())
+            .map_err(|err| {
+                eprintln!("doc hwp: read failed: {err}");
+                "문서를 읽지 못했습니다.".to_string()
+            })?;
+    let hwp = hwp_engine::serialize_document_to_hwp5(&doc).map_err(|err| {
+        eprintln!("doc hwp: write failed: {err}");
+        "HWP를 쓰지 못했습니다.".to_string()
+    })?;
+    // The next open must accept what is written.
+    let paint = hwp_engine::layout_hwp_bytes(&hwp, RenderProfile::Print).map_err(|err| {
         eprintln!("doc hwp: reread failed: {err}");
         "쓴 HWP를 다시 열지 못했습니다.".to_string()
     })?;
-    if reread.page_count() == 0 {
+    if paint.pages.is_empty() {
         return Err("쓴 HWP에 쪽이 없습니다.".to_string());
     }
     Ok(hwp)

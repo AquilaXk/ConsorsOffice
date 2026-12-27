@@ -23,12 +23,7 @@ mod fast_map;
 mod hex_codec;
 pub mod ingest_gate;
 pub use error::ConsorsOfficeError;
-pub mod hwp5_codec;
-pub mod hwp_eqedit;
-mod hwp_eqedit_tokens;
-pub mod hwpx_codec;
-mod hwpx_parts;
-mod hwpx_unpack;
+pub mod hwp_engine;
 mod iso_serial;
 pub mod json_out;
 pub mod layout_lint;
@@ -63,7 +58,6 @@ mod pdf_writer;
 pub mod rich_bibliography;
 mod rich_char_adv;
 mod rich_char_fx;
-mod rich_char_fx_hwpx;
 mod rich_char_open_type;
 mod rich_char_spacing;
 mod rich_defaults;
@@ -86,7 +80,6 @@ mod rich_page_frame;
 pub mod rich_page_look;
 mod rich_page_setup;
 mod rich_plain_pdf;
-mod rich_read_hwpx;
 mod rich_read_text;
 pub mod rich_readers;
 pub mod rich_slide;
@@ -140,7 +133,12 @@ pub use embedded_thumbnail::{
     check_thumbnail_png, embed_thumbnail, is_password_protected, read_thumbnail,
     supports_thumbnail, MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_PNG_BYTES, MAX_THUMBNAIL_SIDE_PX,
 };
-pub use hwp_eqedit::*;
+pub use hwp_engine::{
+    convert_eqedit_to_latex, decode_hwp5_eqedit_script, decode_hwp5_para_text_bytes,
+    hwp5_symbol_to_plane15, plane15_to_hwp5_symbol, DocumentCodecPayload, Hwp5Codec,
+    Hwp5DocumentPayload, Hwp5ParagraphRecord, Hwp5TableGrid, HwpxCodec, HwpxPayload,
+    HWP5_PUA_BMP_SYMBOLS, HWPTAG_EQEDIT, HWPX_TEMPLATE_META_MARKER, MAX_EQEDIT_DEPTH,
+};
 pub use layout_lint::{
     lint_document, lint_legacy_slides, lint_slide_deck, LayoutIssue, LayoutIssueKind,
     LayoutLintReport, MAX_LINT_ISSUES,
@@ -468,7 +466,7 @@ impl FormatDetector {
     }
 
     fn detect_hwpx_family(bytes: &[u8], cd_opt: Option<&[u8]>) -> DocumentFormat {
-        let template_meta = hwpx_codec::HWPX_TEMPLATE_META_MARKER.as_bytes();
+        let template_meta = hwp_engine::HWPX_TEMPLATE_META_MARKER.as_bytes();
         let is_template = Self::zip_header_contains(bytes, cd_opt, b"isTemplate=\"1\"")
             || Self::zip_header_contains(bytes, cd_opt, template_meta)
             || ZipArchiveCodec::any_selected_entry(

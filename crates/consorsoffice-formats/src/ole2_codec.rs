@@ -1,4 +1,4 @@
-pub use crate::hwp5_codec::*;
+pub use crate::hwp_engine::hwp5::*;
 pub use crate::legacy_ole2_codec::*;
 pub(crate) use crate::rtf_xml_helpers::*;
 use crate::{ConsorsOfficeError, ContainerFamily, FormatDetector, Ole2SecurityGuard};

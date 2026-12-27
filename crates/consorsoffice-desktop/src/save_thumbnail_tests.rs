@@ -576,23 +576,20 @@ fn generic_fallback_draws_ink_even_when_bundled_noto_is_absent() {
 // first page in plain text next to the encrypted content, and rewriting an HWPX package packs its
 // entries again, which no longer matches what the manifest records, so the file would not open.
 
-const PASSWORD: &[u8] = b"12345";
+const PASSWORD: &str = "12345";
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-/// A blank document written by the Hangul core itself (the editor's own export path), with a password.
+/// A blank document written by `hwp2x`, with a password.
 fn protected_hwp() -> Vec<u8> {
-    let mut blank = rhwp::DocumentCore::new_empty();
-    blank.create_blank_document_native().unwrap();
-    blank
-        .export_hwp_with_adapter_with_password(PASSWORD)
+    let opts = hwp2x::EncryptOptions::deterministic_test([0x11; 32]);
+    hwp_engine::serialize_hwp5_encrypted_bytes(&hwp2x::Document::new_blank(), PASSWORD, &opts)
         .unwrap()
 }
 
 fn protected_hwpx() -> Vec<u8> {
-    rhwp::DocumentCore::from_bytes(&hwpx())
-        .unwrap()
-        .export_hwpx_native_with_password(PASSWORD)
-        .unwrap()
+    let doc = hwp_engine::parse_hwp_bytes(&hwpx()).unwrap();
+    let opts = hwp2x::EncryptOptions::deterministic_test([0x22; 32]);
+    hwp_engine::serialize_hwpx_encrypted_bytes(&doc, PASSWORD, &opts).unwrap()
 }
 
 #[test]
@@ -624,7 +621,7 @@ fn a_password_hwpx_keeps_its_bytes_through_both_preview_steps_and_still_opens_wi
         .with_drawn_thumbnail(&[]);
     assert_eq!(again.bytes(), document.as_slice(), "with_drawn_thumbnail");
     assert!(
-        rhwp::DocumentCore::from_bytes_with_password(drawn.bytes(), PASSWORD).is_ok(),
+        hwp_engine::parse_hwp_bytes_with_password(drawn.bytes(), Some(PASSWORD)).is_ok(),
         "the file opens with its password"
     );
     // The embedding itself refuses too, so no other caller can rewrite the package.
@@ -660,7 +657,7 @@ fn a_password_hwp_gets_no_plain_picture() {
             .count()
     };
     assert_eq!(plain_pictures(drawn.bytes()), plain_pictures(&document));
-    assert!(rhwp::DocumentCore::from_bytes_with_password(drawn.bytes(), PASSWORD).is_ok());
+    assert!(hwp_engine::parse_hwp_bytes_with_password(drawn.bytes(), Some(PASSWORD)).is_ok());
     assert!(embed_thumbnail(
         DocumentFormat::Hwp,
         &document,

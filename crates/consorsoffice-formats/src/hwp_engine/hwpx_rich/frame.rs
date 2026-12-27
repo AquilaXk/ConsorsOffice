@@ -1,17 +1,11 @@
-//! Header and footer controls (`hp:header` / `hp:footer`: `BOTH`/`ODD`/`EVEN` slots, extras
-//! reported), section page setup (`hp:secPr` / `hp:pagePr`), footnote/endnote property controls
-//! (`hp:footNotePr` / `hp:endNotePr`), and inline controls (`hp:bookmark`, `hp:fieldBegin` /
-//! `hp:fieldEnd`, `hp:colPr`, `hp:pageHiding`) of a HWPX section (`PD-247`).
-//!
-//! 참조 구현: `rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim; see `THIRD_PARTY_NOTICES.md`),
-//! `src/parser/hwpx/section.rs` (`parse_page_pr` 465-497행, landscape `NARROWLY` 470-479행;
-//! `parse_note_pr_children` 1375-1640행).
+//! Header/footer controls, section page setup, footnote/endnote property controls, and inline
+//! controls of an HWPX section (`PD-247`).
 
 use std::borrow::Cow;
 
+use super::super::hwpx_parts::HWPUNIT_PER_TWIP;
 use super::objects::{decode_note_deco, NoteNumKind};
 use super::{Header, SectionWalker};
-use crate::hwpx_parts::HWPUNIT_PER_TWIP;
 use crate::rich_document::{
     frame_paragraph, safe_link_target, RichColumns, MAX_PAGE_FRAME_PARAGRAPHS,
 };
@@ -23,28 +17,19 @@ use crate::{
     ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichField, RichPaper, RichRun,
 };
 
-/// Header and footer controls that are not kept.
 #[derive(Default)]
 pub(super) struct FrameLeftOut {
-    /// Odd-page, even-page controls.
     pub(super) pages: bool,
-    /// A second `BOTH` control of the same kind (another section).
     pub(super) sections: bool,
-    /// Tables, pictures and shapes inside the header or footer.
     pub(super) objects: bool,
-    /// More paragraphs than [`MAX_PAGE_FRAME_PARAGRAPHS`].
     pub(super) long: bool,
 }
 
-/// HWPUNIT as twips, to the nearest twip (the reference editor's A4 is 59528 by 84188 HWPUNIT).
 fn to_twips(hwpunit: u32) -> u32 {
     hwpunit.saturating_add(HWPUNIT_PER_TWIP / 2) / HWPUNIT_PER_TWIP
 }
 
 impl SectionWalker {
-    /// The page setup of a section (`hp:secPr > hp:pagePr` and its `hp:margin`, events span `hp:secPr` to its
-    /// end); the first section that gives a setup that fits its paper wins. The paper is stored upright and
-    /// swapped when the page is landscape (`NARROWLY`, `rhwp` `src/parser/hwpx/section.rs:470-479`).
     pub(super) fn on_section_properties(&mut self, events: &[XmlEvent<'_>]) {
         let first_setup = self.margins.is_none();
         let (mut paper, mut landscape) = (None, false);
@@ -198,7 +183,6 @@ impl SectionWalker {
         }
     }
 
-    /// A page-number field of a header or footer paragraph, in the format of the open run.
     pub(super) fn push_page_field(
         &mut self,
         header: &Header,
@@ -233,8 +217,6 @@ impl SectionWalker {
         Ok(())
     }
 
-    /// Reads the `hp:header` or `hp:footer` of a control (events span `hp:ctrl` to its end) into the page
-    /// frame; returns false when the control holds neither.
     pub(super) fn on_frame_control(
         &mut self,
         events: &[XmlEvent<'_>],
@@ -347,7 +329,6 @@ impl SectionWalker {
         Ok(true)
     }
 
-    /// Reads inline controls (`HYPERLINK`/`BOOKMARK`/coded fields, `hp:bookmark`, `hp:colPr`, `hp:pageHiding`).
     pub(super) fn on_ctrl(
         &mut self,
         events: &[XmlEvent<'_>],
@@ -528,8 +509,6 @@ impl SectionWalker {
     }
 }
 
-/// The address of a hyperlink field's `Command`: the plain address, `HYPERLINK "address"`, or the form the
-/// word processor writes (`http\://host/path;1;0;0;`, colons escaped and four numbers behind a `;`).
 pub(super) fn link_from_command(command: &str) -> Option<String> {
     let command = command.trim();
     let quoted = command
@@ -541,7 +520,6 @@ pub(super) fn link_from_command(command: &str) -> Option<String> {
     safe_link_target(&address).map(str::to_string)
 }
 
-/// `address;n;n;n;` with backslash escapes becomes `address`; anything else is returned as it is.
 fn strip_link_flags(command: &str) -> String {
     let flags = command.strip_suffix(';').and_then(|rest| {
         let mut parts = rest.rsplitn(4, ';');

@@ -3,8 +3,15 @@
 use super::*;
 use consorsoffice_formats::base64_codec;
 
-const SAMPLE_JPEG: &[u8] =
-    include_bytes!("../../../third_party/rhwp/rhwp-studio/public/samples/images/younghi.jpg");
+fn sample_jpeg() -> Vec<u8> {
+    let img = image::RgbImage::from_fn(32, 32, |x, y| {
+        image::Rgb([(x * 7) as u8, (y * 7) as u8, 128])
+    });
+    let mut buf = Vec::new();
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 85);
+    enc.encode_image(&img).expect("encode jpeg");
+    buf
+}
 
 fn fonts() -> Arc<Database> {
     crate::pdf_fonts::shared_font_db(&[])
@@ -38,7 +45,8 @@ fn a_png_inside_the_page_is_drawn() {
 
 #[test]
 fn a_jpeg_inside_the_page_is_drawn() {
-    let png = render_png(&page_with("image/jpeg", SAMPLE_JPEG), &fonts()).unwrap();
+    let jpeg = sample_jpeg();
+    let png = render_png(&page_with("image/jpeg", &jpeg), &fonts()).unwrap();
     let drawn = (0..png_width(&png)).any(|x| !is_white(&png, x, png_width(&png) / 2));
     assert!(drawn, "the photo is a white box");
 }
@@ -82,7 +90,8 @@ fn a_gif_with_a_huge_frame_in_a_tiny_screen_is_dropped_without_exhausting_memory
 /// of them panics or fails the thumbnail.
 #[test]
 fn damaged_pictures_never_fail_the_thumbnail() {
-    let cut = SAMPLE_JPEG[..SAMPLE_JPEG.len() / 2].to_vec();
+    let jpeg = sample_jpeg();
+    let cut = jpeg[..jpeg.len() / 2].to_vec();
     render_png(&page_with("image/jpeg", &cut), &fonts()).unwrap();
     let mut junk = vec![0xFF, 0xD8, 0xFF, 0xE0];
     junk.extend((0..2_000u32).map(|i| (i * 31) as u8));

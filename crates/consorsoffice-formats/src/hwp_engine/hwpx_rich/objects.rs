@@ -1,25 +1,17 @@
-//! Shapes (`hp:rect`, `hp:ellipse`, `hp:polygon`, `hp:curve`, `hp:arc`, `hp:line`,
-//! `hp:connectLine`, `hp:container`, `hp:textart`), captions (`hp:caption`), equations
-//! (`hp:equation` -> `hp:script`), table-cell pictures (`hp:tc` -> `hp:pic`) and footnotes/endnotes
-//! (`hp:ctrl` -> `hp:footNote` / `hp:endNote`) for the HWPX rich reader (`PD-247`).
-//!
-//! 참조 구현: `rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim; see `THIRD_PARTY_NOTICES.md`),
-//! `src/parser/hwpx/section.rs` (`parse_draw_text` 4615-4719행, `parse_shape_object` 4724-5079행,
-//! `parse_container` 5102-5219행, `parse_caption` 2823-2880행, `parse_ctrl_footnote`·`parse_ctrl_endnote`
-//! 5815-5950행, `parse_equation` 6909-7054행, `parse_note_pr_children` 1375-1640행).
+//! Shapes, captions, equations, table-cell pictures, and footnotes/endnotes for the HWPX rich
+//! reader (`PD-247`).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use super::super::eqedit::convert_eqedit_to_latex;
 use super::{push_text, Header, SectionWalker, EMU_PER_HWPUNIT};
-use crate::hwp_eqedit::convert_eqedit_to_latex;
 use crate::rich_image::safe_package_path;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
     ConsorsOfficeError, RichBlock, RichImage, RichParagraph, RichRun, RichScript, ZipArchiveEntry,
 };
 
-/// Binary item id -> package entry, from the `opf:item` manifest of `Contents/content.hpf`.
 pub(super) struct HwpxMedia<'a> {
     pub(super) by_id: HashMap<String, &'a ZipArchiveEntry>,
 }
@@ -52,7 +44,6 @@ impl<'a> HwpxMedia<'a> {
     }
 }
 
-/// Fields of one `hp:pic`.
 #[derive(Default)]
 struct PictureFields<'e> {
     item: Option<Cow<'e, str>>,
@@ -167,9 +158,6 @@ impl Default for NoteFormatSpec {
     }
 }
 
-/// Decodes an OWPML decoration character attribute (`prefixChar`, `suffixChar`, `userChar`),
-/// accepting either decimal UTF-16 code units (`"41"` = `')'`, `"47928"` = `'문'`) or literal
-/// single-character strings (`")"`).
 pub(super) fn decode_note_deco(raw: Option<&str>, default: Option<char>) -> Option<char> {
     let Some(s) = raw.map(str::trim) else {
         return default;
@@ -272,7 +260,6 @@ fn build_note_label(attrs: &Attrs<'_>, spec: &NoteFormatSpec, fallback_number: u
     out
 }
 
-/// Exclusive end index of the balanced subtree starting at `events[start]`.
 pub(super) fn subtree_end(events: &[XmlEvent<'_>], start: usize) -> usize {
     let mut depth = 0usize;
     for (idx, ev) in events[start..].iter().enumerate() {
@@ -326,8 +313,6 @@ fn plain_text_of_blocks(blocks: &[RichBlock]) -> String {
 }
 
 impl SectionWalker {
-    /// Walks an arbitrary `<hp:subList>` slice with `nest_depth + 1`, sharing all document budgets
-    /// and note collections.
     pub(super) fn walk_sublist(
         &mut self,
         events: &[XmlEvent<'_>],
@@ -370,7 +355,6 @@ impl SectionWalker {
         Ok(out)
     }
 
-    /// Processes a balanced slice of XML events using the same dispatch rules as `read_section`.
     pub(super) fn walk_slice(
         &mut self,
         events: &[XmlEvent<'_>],
@@ -523,7 +507,6 @@ impl SectionWalker {
         }
     }
 
-    /// Reads an `hp:pic` into the open paragraph, or into `table_images` when inside a table cell.
     pub(super) fn on_picture(
         &mut self,
         events: &[XmlEvent<'_>],
@@ -597,7 +580,6 @@ impl SectionWalker {
         Ok(())
     }
 
-    /// Reads `<hp:equation>` (`<hp:script>` -> `$$LaTeX$$`) into the active run/paragraph/cell.
     pub(super) fn on_equation(
         &mut self,
         events: &[XmlEvent<'_>],
@@ -791,8 +773,6 @@ impl SectionWalker {
         Ok(())
     }
 
-    /// Reads `<hp:footNote>` or `<hp:endNote>` inside `<hp:ctrl>`, inserting the superscript mark
-    /// at the anchor and appending the formatted note paragraphs to `footnotes` / `endnotes`.
     pub(super) fn on_note_control(
         &mut self,
         events: &[XmlEvent<'_>],

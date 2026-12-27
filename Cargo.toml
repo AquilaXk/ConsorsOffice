@@ -49,6 +49,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # an output limit, so the engine's in-process readers do not use them, see PD-269 item 11). One
 # version each, so the lock file holds one copy of every PDF crate the workspace names.
 pdf-writer = "0.12"
+hwp2x = { git = "https://github.com/AquilaXk/hwp2x.git", rev = "d54c443021100ea407423e451285a8426114c159", default-features = false }
 pgx2 = { git = "https://github.com/AquilaXk/pgx2", rev = "c1e02d8d8bef8244510e3817084add1a3e0048e3", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
 pptx5 = { git = "https://github.com/AquilaXk/pptx5", rev = "48b73098aef8545dd57d40332e1089668f904905", default-features = false, features = ["engine"] }
 docx4 = { git = "https://github.com/AquilaXk/docx4", rev = "c1adafda5d51cec4258a1701e8f6bf9c80c52855", default-features = false, features = ["formats"] }
@@ -123,14 +124,6 @@ svg2pdf = { path = "vendor/svg2pdf" }
 # `GlyphRemapper`; the vendored copy keeps the code but turns off the optional variable-fonts
 # default feature so skrifa/write-fonts and their read-fonts chain stay out of the lock files.
 subsetter = { path = "vendor/subsetter" }
-# PD-682: rhwp 0.9.3 leaves `ureq` behind the optional `native-webfont-download` feature; the desktop shell
-# depends on rhwp without default features, so no HTTP client or TLS crate is in the lock file (PD-403 stand-in
-# removed).
-# PD-142: the shell draws the first page of a Hangul document with the pinned rhwp checkout
-# (`config/rhwp-upstream.json`; the crates.io release is a different version). It is a patch, not
-# a `path` dependency, because `cargo fmt --all` follows path dependencies into the sparse checkout
-# and fails there, while it skips registry ones.
-rhwp = { path = "third_party/rhwp" }
 
 # PD-269: the engine's parsers and codecs are crates now. Unoptimised (debug) builds of them made the
 # linear-time budget tests in `amplification_budget_pd262.rs` several times slower than the code they

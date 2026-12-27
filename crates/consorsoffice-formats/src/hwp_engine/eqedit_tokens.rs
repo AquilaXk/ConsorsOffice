@@ -1,4 +1,4 @@
-//! EqEdit formula tokenizer and keyword table (`hwp_eqedit` submodule).
+//! EqEdit formula tokenizer and keyword table (`hwp_engine::eqedit` submodule).
 
 use crate::ConsorsOfficeError;
 

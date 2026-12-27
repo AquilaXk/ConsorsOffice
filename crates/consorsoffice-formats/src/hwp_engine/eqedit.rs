@@ -1,4 +1,6 @@
-use crate::hwp_eqedit_tokens::{tokenize_eqedit, EqToken};
+//! Fail-Closed EqEdit formula converter and HWP 5.0 PUA/WCHAR text decoder.
+
+use super::eqedit_tokens::{tokenize_eqedit, EqToken};
 use crate::ConsorsOfficeError;
 
 pub const HWPTAG_EQEDIT: u16 = 88;

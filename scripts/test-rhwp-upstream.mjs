@@ -97,19 +97,20 @@ test("a temporary repository with the pinned gitlink passes", () => {
   }
 });
 
-test("the shell's rhwp requirement, the workspace patch and Cargo.lock agree with the pinned commit's version", () => {
-  const config = JSON.parse(fs.readFileSync(path.join(REPO, "config/rhwp-upstream.json"), "utf8"));
+test("after PD-956 the Rust workspace manifests and Cargo.lock have no rhwp crate dependency", () => {
   const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
-  assert.equal(shellRhwpVersion(read(SHELL_MANIFEST_REL)), config.version);
-  assert.equal(patchedRhwpPath(read(ROOT_MANIFEST_REL)), config.path);
-  assert.equal(lockRhwpVersion(read("Cargo.lock")), config.version);
+  assert.equal(shellRhwpVersion(read(SHELL_MANIFEST_REL)), null);
+  assert.equal(patchedRhwpPath(read(ROOT_MANIFEST_REL)), null);
+  assert.equal(lockRhwpVersion(read("Cargo.lock")), null);
 });
 
 test("a shell that requires another rhwp version than the pin fails", () => {
   const dir = makeRepo();
   try {
     const shell = path.join(dir, SHELL_MANIFEST_REL);
-    fs.writeFileSync(shell, fs.readFileSync(shell, "utf8").replace(/(rhwp = \{ version = ")[^"]+/, "$10.8.6"));
+    const root = path.join(dir, ROOT_MANIFEST_REL);
+    fs.writeFileSync(root, '[patch.crates-io]\nrhwp = { path = "third_party/rhwp" }\n');
+    fs.writeFileSync(shell, '[dependencies]\nrhwp = { version = "0.8.6", default-features = false }\n');
     const errs = verifyUpstream(dir);
     assert.ok(errs.some((e) => e.includes(SHELL_MANIFEST_REL) && e.includes('"0.8.6"')), errs.join("\n"));
     fs.writeFileSync(shell, "[dependencies]\n");
@@ -119,14 +120,15 @@ test("a shell that requires another rhwp version than the pin fails", () => {
   }
 });
 
-test("a workspace without the rhwp patch to the checkout fails", () => {
+test("a workspace without the rhwp patch to the checkout fails when the shell declares rhwp", () => {
   const dir = makeRepo();
   try {
+    const shell = path.join(dir, SHELL_MANIFEST_REL);
     const root = path.join(dir, ROOT_MANIFEST_REL);
-    const text = fs.readFileSync(root, "utf8");
-    fs.writeFileSync(root, text.replace('rhwp = { path = "third_party/rhwp" }', 'rhwp = { path = "elsewhere/rhwp" }'));
+    fs.writeFileSync(shell, `[dependencies]\nrhwp = { version = "${VERSION}", default-features = false }\n`);
+    fs.writeFileSync(root, '[patch.crates-io]\nrhwp = { path = "elsewhere/rhwp" }\n');
     assert.ok(verifyUpstream(dir).some((e) => e.includes("[patch.crates-io] rhwp must have path")));
-    fs.writeFileSync(root, text.replace('rhwp = { path = "third_party/rhwp" }', ""));
+    fs.writeFileSync(root, "[workspace]\n");
     assert.ok(verifyUpstream(dir).some((e) => e.includes("found none")));
   } finally {
     cleanup(dir);

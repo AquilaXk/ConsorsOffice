@@ -60,7 +60,7 @@ fn hwpx_or_hwtx(
     entries: &[ZipArchiveEntry],
     fallback_fmt: Option<DocumentFormat>,
 ) -> DocumentFormat {
-    let template_meta = crate::hwpx_codec::HWPX_TEMPLATE_META_MARKER.as_bytes();
+    let template_meta = crate::hwp_engine::HWPX_TEMPLATE_META_MARKER.as_bytes();
     let is_template = entries.iter().any(|e| {
         let path = e.path.trim_start_matches('/');
         (path == "Contents/header.xml"

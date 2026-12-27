@@ -4,9 +4,9 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use super::super::char_fx::HwpxLine;
+use super::super::hwpx_parts::{DEFAULT_FONT_FACE, HWPUNIT_PER_TWIP};
 use super::table_style::BorderFillReader;
-use crate::hwpx_parts::{DEFAULT_FONT_FACE, HWPUNIT_PER_TWIP};
-use crate::rich_char_fx_hwpx::HwpxLine;
 use crate::rich_char_spacing::{from_permille, MAX_SPACING_PERCENT};
 use crate::rich_document::normalize_hex_color;
 use crate::rich_list_writers::HwpxNumberingReader;
@@ -24,9 +24,7 @@ pub(super) struct ParaShape {
     pub(super) checked: bool,
     pub(super) left: u32,
     pub(super) right: u32,
-    /// First-line indent (`hc:intent`), HWPUNIT.
     pub(super) intent: i32,
-    /// `hh:lineSpacing` with its type.
     pub(super) line_spacing: Option<RichLineSpacing>,
 }
 
@@ -40,9 +38,7 @@ pub(super) struct StyleInfo {
 
 #[derive(Default)]
 pub(super) struct Header {
-    /// Hangul-slot font faces by id (the writer repeats the same face in every language slot).
     pub(super) fonts: HashMap<String, String>,
-    /// Latin-slot font faces by id.
     pub(super) latin_fonts: HashMap<String, String>,
     pub(super) chars: HashMap<String, CharFmt>,
     pub(super) paras: HashMap<String, ParaShape>,
@@ -51,8 +47,6 @@ pub(super) struct Header {
     pub(super) numberings: HwpxNumberingReader,
 }
 
-/// `hh:lineSpacing`: `PERCENT` is a multiple, the other types count HWPUNIT (`FIXED` exact,
-/// `AT_LEAST` minimum, `BETWEEN_LINES` the margin between lines).
 fn parse_line_spacing(attrs: &Attrs<'_>) -> Option<RichLineSpacing> {
     let raw: i64 = attr(attrs, "value")?.trim().parse().ok()?;
     let twips = raw / i64::from(HWPUNIT_PER_TWIP);
@@ -65,7 +59,6 @@ fn parse_line_spacing(attrs: &Attrs<'_>) -> Option<RichLineSpacing> {
     }
 }
 
-/// Base character format of a `hh:charPr` element (size, text and shade colours).
 fn char_fmt_from_attrs(attrs: &Attrs<'_>) -> CharFmt {
     let mut fx = TextFx::default();
     fx.read_hwpx_sym_mark(attr(attrs, "symMark").as_deref());
@@ -92,12 +85,10 @@ fn char_fmt_from_attrs(attrs: &Attrs<'_>) -> CharFmt {
     }
 }
 
-/// The percent in the Hangul slot of a per-language element (`hh:ratio`, `hh:offset`, `hh:spacing`).
 fn hangul_percent(attrs: &Attrs<'_>) -> Option<i64> {
     attr(attrs, "hangul").and_then(|v| v.trim().parse().ok())
 }
 
-/// Parsing state while reading `Contents/header.xml`.
 #[derive(Default)]
 struct HeaderBuilder {
     header: Header,
@@ -105,7 +96,6 @@ struct HeaderBuilder {
     cur_char: Option<(String, CharFmt)>,
     cur_para: Option<(String, ParaShape, bool)>,
     intent_seen: bool,
-    /// The language slot of the `hh:fontface` being read: `Some(true)` Hangul, `Some(false)` Latin, `None` another.
     font_slot: Option<bool>,
 }
 
@@ -127,7 +117,6 @@ impl HeaderBuilder {
         Ok(())
     }
 
-    /// Fonts and character shapes; `false` when `name` is not one of them.
     fn on_char_start(&mut self, name: &str, attrs: &Attrs<'_>) -> bool {
         match name {
             "hh:fontface" => {
@@ -152,8 +141,6 @@ impl HeaderBuilder {
                     attr(attrs, "id").map(|id| (id.to_string(), char_fmt_from_attrs(attrs)))
             }
             "hh:fontRef" => {
-                // The Latin slot names the Latin face and the Hangul slot the East Asian one; a file that
-                // declares no Latin table (an older writer) repeats the Hangul one.
                 let face = |slot: &str, table: &HashMap<String, String>| {
                     attr(attrs, slot)
                         .as_deref()
@@ -167,7 +154,6 @@ impl HeaderBuilder {
                     &self.header.latin_fonts
                 };
                 let latin = face("latin", latin_table);
-                // The default face is no font only when both slots are it; next to another face it is a name like any other.
                 let is_default =
                     |f: &Option<String>| f.as_deref().is_none_or(|f| f == DEFAULT_FONT_FACE);
                 let (latin, east) = if is_default(&latin) && is_default(&east) {
@@ -180,7 +166,6 @@ impl HeaderBuilder {
                 }
             }
             "hh:spacing" => {
-                // Percent of the font size in the Hangul slot (the writer repeats it in every slot).
                 let percent = hangul_percent(attrs);
                 if let Some(f) = self.char_fmt_mut() {
                     f.letter_spacing_twips = percent.and_then(|p| {
@@ -218,14 +203,11 @@ impl HeaderBuilder {
                 if let Some(f) = self.char_fmt_mut() {
                     let line = f.advanced.fx.read_hwpx_underline(attrs, f.color.as_deref());
                     f.underline = line == HwpxLine::Underline;
-                    // `CENTER` is the line through the middle of the text: a strikethrough (the strikeout may come before or
-                    // after, so neither clears the other).
                     f.strike |= line == HwpxLine::Through;
                 }
             }
             "hh:strikeout" => {
                 if let Some(f) = self.char_fmt_mut() {
-                    // `DOUBLE_SLIM` is the double line of the reference parser's line shape table; any other shape but NONE is a line.
                     let shape = attr(attrs, "shape");
                     f.advanced.fx.double_strike = shape.as_deref() == Some("DOUBLE_SLIM");
                     f.strike |= shape.is_some_and(|t| t != "NONE") && !f.advanced.fx.double_strike;
@@ -246,7 +228,6 @@ impl HeaderBuilder {
         true
     }
 
-    /// Paragraph shapes and styles.
     fn on_para_start(&mut self, name: &str, attrs: &Attrs<'_>) {
         match name {
             "hh:paraPr" => {

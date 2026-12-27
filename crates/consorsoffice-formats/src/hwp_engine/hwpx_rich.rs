@@ -1,6 +1,4 @@
-//! HWPX reader producing a [`RichDocument`]: character shapes (`hh:charPr`) become run formats,
-//! paragraph shapes (`hh:paraPr`) alignment and list kind, styles (`hh:style`, "개요 N") heading
-//! levels, and `hp:tbl` tables keep their position in the section.
+//! HWPX rich reader producing a ConsorsOffice [`RichDocument`] under `hwp_engine`.
 
 use std::borrow::Cow;
 
@@ -12,11 +10,11 @@ mod table_style;
 use self::header::{read_header, Header};
 use self::objects::{is_drawing_shape, HwpxMedia, NoteFormatSpec, OLE_SKIP_WARNING};
 
-use crate::decode_budget::DecodeBudget;
-use crate::hwpx_codec::section_xml;
-use crate::hwpx_parts::{
+use super::hwpx::section_xml;
+use super::hwpx_parts::{
     DEFAULT_CHAR_HEIGHT, DEFAULT_LINE_SPACING, HWPUNIT_PER_TWIP, LIST_LEFT_MARGIN,
 };
+use crate::decode_budget::DecodeBudget;
 use crate::office_codecs::checked_zip_xml_entries_for;
 use crate::rich_document::RichColumns;
 use crate::rich_image::ImageBudget;
@@ -33,7 +31,6 @@ use crate::{
     RichParagraph, RichRun, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
-/// EMU per HWPUNIT (1/7200 inch).
 pub(super) const EMU_PER_HWPUNIT: u64 = 127;
 
 #[derive(Default)]
@@ -56,7 +53,6 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
     let style_heading = style.map_or(0, |s| {
         heading_level_from_name(&s.name).max(heading_level_from_name(&s.eng_name))
     });
-    // The paragraph's own shape wins; fall back to the style's shape.
     let shape = header
         .paras
         .get(&p.para_pr)
@@ -121,8 +117,6 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
         Some("DISTRIBUTE" | "DISTRIBUTE_SPACE") => Some(RichAlignment::Distribute),
         _ => None,
     };
-    // Heading styles are bold and sized by definition, so those are not user formatting there;
-    // body text at the writer's default height inherits the default size.
     let style_fmt = style.and_then(|s| header.chars.get(&s.char_pr));
     let style_bold = style_fmt.is_some_and(|f| f.bold);
     let inherited_size = if heading > 0 {
@@ -193,14 +187,12 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
     }
 }
 
-/// A non-negative integer attribute (`default` when absent or unreadable, saturating when huge).
 fn count_attr(attrs: &Attrs<'_>, name: &str, default: u32) -> u32 {
     attr(attrs, name)
         .and_then(|v| v.trim().parse::<u64>().ok())
         .map_or(default, |v| u32::try_from(v).unwrap_or(u32::MAX))
 }
 
-/// Walker state for one `Contents/section*.xml`.
 #[derive(Default)]
 struct SectionWalker {
     paras: Vec<ParaState>,
@@ -217,8 +209,6 @@ struct SectionWalker {
     placed: Vec<PlacedCell>,
     table_images: Vec<RichImage>,
     table_captions: Vec<RichBlock>,
-    /// Index of the open `hp:tr` and the column after the previous cell (positions of cells
-    /// that carry no `hp:cellAddr`).
     tr_index: u32,
     next_col: u32,
     cell_addr: Option<(u32, u32)>,
@@ -226,30 +216,23 @@ struct SectionWalker {
     cell_border_fill_id: Option<String>,
     cell_sz_width: Option<u32>,
     cell_images: Vec<RichImage>,
-    /// Merged regions and cells dropped as invalid, reported once per document.
     dropped_merges: usize,
     cell_paras: Vec<Vec<RichRun>>,
     budget: ImageBudget,
     text_budget: DecodeBudget,
-    /// Address of the open hyperlink field (`hp:fieldBegin type="HYPERLINK"` to `hp:fieldEnd`).
     link: Option<String>,
     link_id: Option<String>,
-    /// Open coded field (`DATE`, `DOC_DATE`, `CROSSREF`, `FORMULA`) with its `fieldBegin/@id`.
     active_field_code: Option<(String, String)>,
-    /// Open bookmark ranges `(fieldBegin/@id, name)` and pending bookmark start for the next run.
     active_bookmarks: Vec<(String, String)>,
     pending_bookmark_start: Option<String>,
     bookmark_count: usize,
     current_columns: Option<RichColumns>,
-    /// The header and footer of the page (`BOTH`/`ODD`/`EVEN` controls) and what was left out.
     frame: RichPageFrame,
     frame_found: [bool; 6],
-    /// Page setup of the first section that gives one.
     margins: Option<RichPageMargins>,
     paper: Option<RichPaper>,
     binding: RichBinding,
     left_out: frame::FrameLeftOut,
-    /// Footnote and endnote formatting + collected appendix blocks across sections.
     footnote_spec: NoteFormatSpec,
     endnote_spec: NoteFormatSpec,
     next_footnote: usize,
@@ -451,7 +434,6 @@ impl SectionWalker {
         Ok(())
     }
 
-    /// Moves the text of the open run into the paragraph, as a run of the open hyperlink if there is one.
     pub(super) fn flush_run(&mut self, header: &Header) -> Result<(), ConsorsOfficeError> {
         let (Some(run), Some(top)) = (self.runs.last_mut(), self.paras.last_mut()) else {
             return Ok(());
@@ -493,10 +475,6 @@ impl SectionWalker {
         push_paragraph_blocks(header, p, blocks, &mut self.text_budget)
     }
 
-    /// A table is written inside the paragraph that holds it, but the paragraph is only complete
-    /// at its end tag, after the table. The text (and pictures) before the table become their
-    /// own paragraph now, so the table block follows them; what comes after the table is read
-    /// as a paragraph of its own.
     fn flush_text_before_table(
         &mut self,
         header: &Header,
@@ -518,7 +496,6 @@ impl SectionWalker {
     }
 }
 
-/// The paragraph block (when it has text), its pictures and any trailing caption blocks.
 fn push_paragraph_blocks(
     header: &Header,
     mut p: ParaState,
@@ -610,7 +587,6 @@ fn read_section(
     Ok(())
 }
 
-/// The page frame read, with the page setup of the first section.
 fn finish_frame(walker: &mut SectionWalker) -> RichPageFrame {
     let mut frame = std::mem::take(&mut walker.frame);
     frame.margins = walker.margins;
@@ -631,7 +607,6 @@ fn push_text(
     Ok(())
 }
 
-/// Decodes every `Contents/section*.xml` of a HWPX/HWTX package in order.
 pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     let parts = checked_zip_xml_entries_for(&entries, Some(DocumentFormat::Hwpx))?;
@@ -730,5 +705,5 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
 use frame::link_from_command;
 
 #[cfg(test)]
-#[path = "rich_read_hwpx/tests.rs"]
+#[path = "hwpx_rich/tests.rs"]
 mod tests;

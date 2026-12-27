@@ -2,7 +2,7 @@
 //!
 //! Hangul saves send the first page as SVG next to the bytes (the print-profile SVG the PDF export
 //! uses); non-Hangul saves (`DOCX`, `ODT`, `XLSX`, `ODS`, `PPTX`, `PPSX`, `ODP`, and converted
-//! `HWP`/`HWPX`) draw their first page in Rust: `rhwp`'s page layout for documents, and the
+//! `HWP`/`HWPX`) draw their first page in Rust: `hwp2x`'s page layout for documents, and the
 //! structured sheet/slide card (`preview::card`) for workbooks and presentations. Every step can
 //! fail without costing the save: the caller keeps the document as it was built.
 
@@ -13,10 +13,10 @@ use crate::preview::{card, card_source, extract_thumbnail, zip as preview_zip};
 use crate::raster_budget::RasterBudget;
 use crate::save_verify::verify_document_bytes;
 use consorsoffice_formats::{
-    embed_thumbnail, DecodedContent, DocumentFormat, RichDocument, UniversalFormatConverter,
-    XmlSanitizer, MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_SIDE_PX,
+    embed_thumbnail, hwp_engine, DecodedContent, DocumentFormat, RichDocument,
+    UniversalFormatConverter, XmlSanitizer, MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_SIDE_PX,
 };
-use rhwp::DocumentCore;
+use hwp2x::RenderProfile;
 use std::io::Cursor;
 use std::sync::Arc;
 use std::thread;
@@ -25,7 +25,7 @@ use usvg::fontdb::Database;
 /// Largest page SVG drawn. A page of text is tens of KB; one with embedded pictures a few MB. The
 /// PDF export accepts 64MiB a page, but a preview that costs that much is not worth the wait.
 pub const MAX_THUMBNAIL_SVG_BYTES: usize = 16 * 1_048_576;
-/// Stack size for `rhwp` page layout, which recurses with document nesting (same as `doc_pdf.rs`).
+/// Stack size for `hwp2x` page layout, which recurses with document nesting (same as `doc_pdf.rs`).
 const WORKER_STACK_BYTES: usize = 32 * 1024 * 1024;
 const ZIP_MAGIC: [u8; 4] = *b"PK\x03\x04";
 const PNG_IHDR_PREFIX: [u8; 16] = [
@@ -105,8 +105,8 @@ pub fn render_png_sized(svg: &str, fonts: &Arc<Database>, side: u32) -> Result<V
         .map_err(|err| format!("미리보기 그림을 PNG로 만들지 못했습니다: {err}"))
 }
 
-/// Lays out page 1 of an HWP or HWPX document with `rhwp` on a bounded-stack worker thread and
-/// rasterizes it to a [`MAX_THUMBNAIL_SIDE_PX`] PNG (PD-239).
+/// Lays out page 1 of an HWP or HWPX document with `hwp2x` on a bounded-stack worker thread and
+/// rasterizes it to a [`MAX_THUMBNAIL_SIDE_PX`] PNG (PD-239, PD-956).
 pub fn render_hwpx_first_page_png(hwpx: &[u8], fonts: &Arc<Database>) -> Result<Vec<u8>, String> {
     if hwpx.is_empty() || hwpx.len() > MAX_HWPX_BYTES {
         return Err("문서가 첫 쪽 미리보기로 그릴 수 있는 크기를 넘습니다.".to_string());
@@ -116,12 +116,12 @@ pub fn render_hwpx_first_page_png(hwpx: &[u8], fonts: &Arc<Database>) -> Result<
             .name("eo-thumb-layout".into())
             .stack_size(WORKER_STACK_BYTES)
             .spawn_scoped(scope, || -> Result<String, String> {
-                let core = DocumentCore::from_bytes(hwpx)
+                let paint = hwp_engine::layout_hwp_bytes(hwpx, RenderProfile::Print)
                     .map_err(|err| format!("문서를 배치하지 못했습니다: {err}"))?;
-                if core.page_count() == 0 {
+                if paint.pages.is_empty() {
                     return Err("문서에 그릴 쪽이 없습니다.".to_string());
                 }
-                core.render_page_svg_native(0)
+                hwp_engine::render_hwp_page_svg(&paint, 0)
                     .map_err(|err| format!("첫 쪽을 그리지 못했습니다: {err}"))
             })
             .map_err(|err| format!("미리보기 작업을 시작하지 못했습니다: {err}"))?
@@ -131,7 +131,7 @@ pub fn render_hwpx_first_page_png(hwpx: &[u8], fonts: &Arc<Database>) -> Result<
     render_png(&svg, fonts)
 }
 
-/// Keeps only the blocks a first page can show (`card::MAX_BLOCKS`): `rhwp` lays out the whole
+/// Keeps only the blocks a first page can show (`card::MAX_BLOCKS`): `hwp2x` lays out the whole
 /// document it is given, so a long document is cut before it is converted for the first page.
 fn slice_first_page(rich: &mut RichDocument) {
     rich.blocks.truncate(card::MAX_BLOCKS);

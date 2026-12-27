@@ -23,9 +23,10 @@ use crate::preview::extract_thumbnail;
 use crate::save_thumbnail::{render_png_sized, with_first_page};
 use crate::save_verify::verify_document_bytes;
 use consorsoffice_formats::{
-    DecodedContent, PdfWriteOptions, RichDocument, UniversalFormatConverter,
+    hwp_engine, DecodedContent, DocumentFormat, PdfWriteOptions, RichDocument,
+    UniversalFormatConverter,
 };
-use rhwp::DocumentCore;
+use hwp2x::{PdfRenderOptions, RenderProfile};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -48,24 +49,18 @@ fn bundled_font_dirs() -> Vec<PathBuf> {
     }
 }
 
-/// The reference app's `editable_core_from_bytes`: parse, then convert to the editable form.
-fn editable_core(bytes: &[u8]) -> DocumentCore {
-    let mut core = DocumentCore::from_bytes(bytes).expect("parse");
-    core.convert_to_editable_native().expect("convert");
-    core
+/// Parses and lays out HWP/HWPX bytes via `hwp2x` for benchmark runs.
+fn layout_hwp(bytes: &[u8]) -> hwp2x::PaintDocument {
+    hwp_engine::layout_hwp_bytes(bytes, RenderProfile::Print).expect("layout")
 }
 
-/// The reference app's PDF step: rhwp's own page converter with the bundled face as every fallback.
-fn rhwp_pdf(pages: &[String]) -> Vec<u8> {
-    let options = rhwp::renderer::pdf::PdfExportOptions {
-        fallback_serif: "Noto Sans KR".to_string(),
-        fallback_sans: "Noto Sans KR".to_string(),
-        fallback_mono: "Noto Sans KR".to_string(),
-        font_paths: bundled_font_dirs(),
-        embed_text: true,
-        ..Default::default()
+/// Direct `hwp2x` PDF 1.7 render benchmark helper.
+fn hwp2x_native_pdf(bytes: &[u8]) -> Vec<u8> {
+    let opts = PdfRenderOptions {
+        compress_streams: true,
+        ..PdfRenderOptions::default()
     };
-    rhwp::renderer::pdf::svgs_to_pdf_with_options(pages, &options).expect("pdf")
+    hwp_engine::render_hwp_to_pdf(bytes, &opts, &hwp_engine::host_hwp_font_env()).expect("pdf")
 }
 
 /// The reference app writes the PDF through a temporary file in the target folder.
@@ -184,44 +179,37 @@ fn run_reference_case(case: &str, input: &Path) -> Line {
             let bytes = std::fs::read(input).expect("read");
             phases.push(("read", ms(started)));
             let t = Instant::now();
-            let core = editable_core(&bytes);
+            let paint = layout_hwp(&bytes);
             phases.push(("open", ms(t)));
             let out_bytes = if case == "preview" {
                 let t = Instant::now();
-                let svg = core.render_page_svg_native(0).expect("svg");
+                let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("svg");
                 phases.push(("svg0", ms(t)));
                 svg.len()
             } else {
                 bytes.len()
             };
-            (out_bytes, core.page_count() as usize)
+            (out_bytes, paint.pages.len())
         }
         "pdf" => {
             let bytes = std::fs::read(input).expect("read");
             let t = Instant::now();
-            let core = editable_core(&bytes);
+            let paint = layout_hwp(&bytes);
             phases.push(("open", ms(t)));
             let t = Instant::now();
-            let pages: Vec<String> = (0..core.page_count())
-                .map(|page| {
-                    let svg = core.render_page_svg_native(page).expect("svg");
-                    add_font_fallbacks(&svg).into_owned()
-                })
-                .collect();
-            phases.push(("svg", ms(t)));
-            let t = Instant::now();
-            let pdf = rhwp_pdf(&pages);
+            let pdf = hwp2x_native_pdf(&bytes);
             phases.push(("pdf", ms(t)));
             phases.push(("write", write_beside(input, &pdf)));
-            (pdf.len(), pages.len())
+            (pdf.len(), paint.pages.len())
         }
         "pdf_svgs" => {
             let pages = page_svgs(input);
             let t = Instant::now();
+            let fonts = shared_font_db(&bundled_font_dirs());
             let pages = with_fallbacks(&pages);
             phases.push(("fallbacks", ms(t)));
             let t = Instant::now();
-            let pdf = rhwp_pdf(&pages);
+            let pdf = run_pdf(&pages, &fonts);
             phases.push(("pdf", ms(t)));
             phases.push(("write", write_beside(&input.join("pages.pdf"), &pdf)));
             (pdf.len(), pages.len())
@@ -281,10 +269,10 @@ fn run_case(case: &str, input: &Path) -> Line {
             let fonts = shared_font_db(&bundled_font_dirs());
             phases.push(("fonts", ms(t)));
             let t = Instant::now();
-            let core = DocumentCore::from_bytes(&bytes).expect("parse");
+            let paint = layout_hwp(&bytes);
             phases.push(("parse", ms(t)));
             let t = Instant::now();
-            let svg = core.render_page_svg_native(0).expect("svg");
+            let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("svg");
             phases.push(("svg0", ms(t)));
             let t = Instant::now();
             let png = render_png_sized(&svg, &fonts, CARD_SIDE_PX).expect("png");
@@ -297,10 +285,10 @@ fn run_case(case: &str, input: &Path) -> Line {
             let fonts = shared_font_db(&bundled_font_dirs());
             phases.push(("fonts", ms(t)));
             let t = Instant::now();
-            let core = DocumentCore::from_bytes(&bytes).expect("parse");
+            let paint = layout_hwp(&bytes);
             phases.push(("parse", ms(t)));
             let t = Instant::now();
-            let svg = core.render_page_svg_native(0).expect("svg");
+            let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("svg");
             phases.push(("svg0", ms(t)));
             let t = Instant::now();
             let embedded = with_first_page(&extension, &bytes, &svg, &fonts).expect("embedded");
@@ -313,12 +301,10 @@ fn run_case(case: &str, input: &Path) -> Line {
             let fonts = shared_font_db(&bundled_font_dirs());
             phases.push(("fonts", ms(t)));
             let t = Instant::now();
-            let core = DocumentCore::from_bytes(&bytes).expect("parse");
+            let paint = layout_hwp(&bytes);
             phases.push(("open", ms(t)));
             let t = Instant::now();
-            let pages: Vec<String> = (0..core.page_count())
-                .map(|page| core.render_page_svg_native(page).expect("svg"))
-                .collect();
+            let pages = hwp2x::render_paint_document_to_svg(&paint);
             phases.push(("svg", ms(t)));
             let t = Instant::now();
             let pages = with_fallbacks(&pages);

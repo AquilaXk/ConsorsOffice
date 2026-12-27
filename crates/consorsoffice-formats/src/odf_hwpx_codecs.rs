@@ -863,4 +863,4 @@ impl OdfCodec {
     }
 }
 
-pub use crate::hwpx_codec::{HwpxCodec, HwpxPayload};
+pub use crate::hwp_engine::{HwpxCodec, HwpxPayload};

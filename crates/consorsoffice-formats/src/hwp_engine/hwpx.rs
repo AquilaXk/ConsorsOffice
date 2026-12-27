@@ -1,22 +1,16 @@
-//! KS X 6101 (OWPML) HWPX container codec for `.hwpx` and `.hwtx`.
-//!
-//! The writer stores `mimetype` first (uncompressed), lists every part in both
-//! `META-INF/manifest.xml` and `Contents/content.hpf`, writes a populated `header.xml`
-//! (fonts, character/paragraph shapes, styles), `version.xml`, and `settings.xml`, places
-//! `hp:secPr` in the first paragraph of `section0.xml`, references shape IDs from every paragraph
-//! and run, and wraps tables as `hp:p > hp:run > hp:tbl` with `hp:tc > hp:subList > hp:p` cells.
-//! Document metadata (template flag, issuing agency, approval lines) lives in OPF `opf:meta`.
+//! KS X 6101 (OWPML) HWPX container codec for `.hwpx` and `.hwtx` under `hwp_engine`.
+
 use std::fmt::Write;
 
 use crate::doc_engine::docx_write_helpers::slice_cell_links;
-use crate::hwpx_parts::{
+use super::hwpx_parts::{
     header_xml, header_xml_with_all, hwpx_col_ctrl_xml, manifest_xml, section_properties_xml,
     text_width, HwpxCharShape, HwpxParaShape, HwpxStyle, CELL_HEIGHT, CONTAINER_XML,
     DEFAULT_CHAR_HEIGHT, DEFAULT_FONT_FACE, DEFAULT_LINE_SPACING, HEADING_BULLET, HEADING_NONE,
     HEADING_NUMBER, HEADING_OUTLINE, HWPUNIT_PER_TWIP, LIST_LEFT_MARGIN, MAX_HWPX_BORDER_FILLS,
     NS_CORE, NS_PARAGRAPH, NS_SECTION, SETTINGS_XML, VERSION_XML,
 };
-pub(crate) use crate::hwpx_unpack::section_xml;
+pub(crate) use super::hwpx_unpack::section_xml;
 use crate::office_codecs::checked_part;
 use crate::rich_char_spacing::MAX_SPACING_PERCENT;
 use crate::rich_document::{
@@ -44,10 +38,10 @@ use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
 pub const HWPX_TEMPLATE_META_MARKER: &str =
     "<opf:meta name=\"isTemplate\" content=\"text\">1</opf:meta>";
 
-/// Directory of embedded pictures inside the package.
 const HWPX_MEDIA_DIR: &str = "BinData";
+const META_AGENCY: &str = "officialAgency";
+const META_APPROVAL: &str = "approvalLines";
 
-/// `opf:item` manifest entries for embedded pictures (`image1`, `image2`, ...).
 fn hpf_media_items(media: &MediaParts) -> String {
     media
         .listing()
@@ -62,9 +56,6 @@ fn hpf_media_items(media: &MediaParts) -> String {
         .collect()
 }
 
-const META_AGENCY: &str = "officialAgency";
-const META_APPROVAL: &str = "approvalLines";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HwpxPayload {
     pub title: String,
@@ -75,8 +66,6 @@ pub struct HwpxPayload {
     pub tables: Vec<Vec<Vec<String>>>,
 }
 
-/// The shape tables of `header.xml` (fonts, character and paragraph shapes, styles) and the paragraph
-/// writer that fills them.
 struct ShapeTables {
     char_shapes: Vec<HwpxCharShape>,
     char_map: std::collections::HashMap<HwpxCharShape, usize>,
@@ -89,12 +78,10 @@ struct ShapeTables {
     border_fills: Vec<(CellFill, TableCellBorders)>,
     border_fill_map: std::collections::HashMap<(CellFill, TableCellBorders), u32>,
     next_field_id: u32,
-    /// Text a file-name field is written as.
     file_text: String,
     notes_by_key: std::collections::HashMap<(RichNoteKind, u32), String>,
 }
 
-/// `hh:spacing` of a run: its letter spacing as a percent of the size the run is drawn at.
 fn hwpx_spacing_percent(run: &crate::RichRun, base_height: u32) -> i8 {
     let size = run
         .size_half_pt
@@ -110,7 +97,6 @@ fn hex_rgb(hex: &str) -> Option<u32> {
     u32::from_str_radix(hex, 16).ok()
 }
 
-/// Index of `item` in `table`, added when it is new.
 fn intern<T: Eq + std::hash::Hash + Copy>(
     table: &mut Vec<T>,
     map: &mut std::collections::HashMap<T, usize>,
@@ -166,7 +152,6 @@ impl ShapeTables {
         Ok(id)
     }
 
-    /// Index (1-based, 0 is the default face) of a font name.
     fn font_index(&mut self, name: &str) -> usize {
         if name == DEFAULT_FONT_FACE {
             return 0;
@@ -336,7 +321,6 @@ impl ShapeTables {
                 };
                 let char_pr = intern(&mut self.char_shapes, &mut self.char_map, shape);
                 if let Some(key) = run.note_ref {
-                    // The first reference takes the body; a repeat is written empty (PD-262).
                     let note_text = self.notes_by_key.remove(&key).unwrap_or_default();
                     sec.note_run(char_pr, key.0, &note_text);
                 } else if let Some(field) = run.field {
@@ -375,7 +359,6 @@ impl ShapeTables {
 
 pub struct HwpxCodec;
 
-/// Incrementing paragraph-ID writer for `section0.xml`.
 struct SectionWriter {
     xml: String,
     next_para_id: u32,
@@ -383,9 +366,7 @@ struct SectionWriter {
     sec_pr_pending: bool,
     track_columns: bool,
     current_columns: Option<RichColumns>,
-    /// `hp:ctrl` header and footer of the page, written into the run that holds the section properties.
     frame_controls: String,
-    /// Page margins and paper of the section (`hp:pagePr`); the defaults when `None`.
     margins: Option<RichPageMargins>,
     paper: Option<RichPaper>,
     binding: RichBinding,
@@ -409,7 +390,6 @@ impl SectionWriter {
         }
     }
 
-    /// Paragraphs written apart from the section (a header or footer), numbered from `first_para_id`.
     fn fragment(first_para_id: u32) -> Self {
         Self {
             xml: String::new(),
@@ -427,7 +407,6 @@ impl SectionWriter {
 
     fn finish(mut self) -> String {
         if self.sec_pr_pending {
-            // Empty document: a carrier paragraph still holds the section properties.
             self.open_paragraph();
             self.xml.push_str("</hp:p>");
         }
@@ -472,7 +451,6 @@ impl SectionWriter {
         }
     }
 
-    /// `ordinal` numbers this reference (the picture id); `part` is the manifest item of the bytes.
     fn picture_paragraph(&mut self, img: &RichImage, ordinal: usize, part: usize) {
         self.open_paragraph();
         self.xml
@@ -512,8 +490,6 @@ impl SectionWriter {
         self.xml.push_str("</hp:t></hp:run>");
     }
 
-    /// A run holding a page-number or page-count field; the file name has no field that reads back, so it
-    /// is the text `file_name`.
     fn field_run(&mut self, char_pr: usize, field: RichField, file_name: &str) {
         let inner = match field {
             RichField::PageNumber => format!("{}<hp:t/>", hwpx_number_control("PAGE")),
@@ -641,7 +617,6 @@ impl SectionWriter {
                 {
                     CellSpan::Plain => (1, 1),
                     CellSpan::Anchor { row_span, col_span } => (row_span, col_span),
-                    // The anchor's cell covers this position.
                     CellSpan::Covered { .. } => continue,
                 };
                 let cl = slice_cell_links(&links, &mut link_cursor, r_idx, c_idx);
@@ -736,9 +711,6 @@ impl HwpxCodec {
         Self::pack_package(payload, header_xml(), sec.finish(), MediaParts::new())
     }
 
-    /// Writes a [`RichDocument`] in block order: each distinct run format becomes a `charPr`,
-    /// each distinct alignment/indent a `paraPr`, and heading levels use "개요 N" styles. The header and
-    /// footer are controls of the first paragraph.
     pub fn pack_rich(doc: &RichDocument, is_template: bool) -> Result<Vec<u8>, ConsorsOfficeError> {
         let entries = Self::pack_rich_entries(doc, is_template)?;
         ZipArchiveCodec::pack_compressed(&entries)
@@ -942,10 +914,9 @@ impl HwpxCodec {
         Ok(entries)
     }
 
-    /// Validates XML entries, extracts `Contents/header.xml`, and parses package metadata.
     #[expect(
         clippy::type_complexity,
-        reason = "HWPX parser returns document, styles, and warnings"
+        reason = "HWPX parser returns header, title, template flag, agency, and approval lines"
     )]
     pub(crate) fn extract_header_and_metadata<'a>(
         parts: &[(&str, &'a str)],
@@ -969,7 +940,6 @@ impl HwpxCodec {
                 .map(|(_, value)| value.clone())
                 .filter(|s| !s.is_empty())
         };
-        // Legacy ConsorsOffice output stored metadata as attributes on `hh:head`; still read it.
         let legacy = |attr: &str| {
             extract_attr(header_xml, "<hh:head", attr)
                 .map(XmlSanitizer::unescape)
@@ -997,6 +967,6 @@ impl HwpxCodec {
     }
 
     pub fn unpack(bytes: &[u8]) -> Result<HwpxPayload, ConsorsOfficeError> {
-        crate::hwpx_unpack::unpack_hwpx_bytes(bytes)
+        super::hwpx_unpack::unpack_hwpx_bytes(bytes)
     }
 }

@@ -32,20 +32,12 @@ const KOREAN: &str = "분기 실적 보고서 첫 문단입니다. 매출은 전
 pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: std::sync::OnceLock<Arc<usvg::fontdb::Database>> = std::sync::OnceLock::new();
     Arc::clone(FONTS.get_or_init(|| {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(BUNDLED_FONT_DIR);
-        let mut db = usvg::fontdb::Database::new();
-        db.load_fonts_dir(&dir);
-        assert!(
-            db.faces().next().is_some(),
-            "no font in {}; run `node scripts/checkout-rhwp.mjs` first",
-            dir.display()
-        );
-        crate::pdf_fonts::set_generic_families(&mut db);
-        Arc::new(db)
+        Arc::new(
+            crate::pdf_fonts::tests::bundled_only_db()
+                .expect("bundled NotoSansKR-Regular font (assets/fonts/NotoSansKR-Regular.woff2)"),
+        )
     }))
 }
-
-const BUNDLED_FONT_DIR: &str = "../../third_party/rhwp/ttfs/opensource";
 
 fn png_size(png: &[u8]) -> (u32, u32) {
     assert!(png.starts_with(&[0x89, b'P', b'N', b'G']), "not a PNG");

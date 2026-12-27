@@ -366,7 +366,8 @@ test("root Cargo.lock header, package blocks, checksums, dependencies and worksp
   assert.ok(memberNames.length >= 5, "workspace members resolve to package names");
   const lock = read("Cargo.lock");
   assert.deepEqual(auditCargoLock(lock, { workspaceVersion: version, memberNames }), []);
-  assert.match(lock, /^name = "rhwp"$/m, "the pinned rhwp package is present in the root lock file");
+  assert.doesNotMatch(lock, /^name = "rhwp"$/m, "root Cargo.lock must not depend on rhwp after PD-956");
+  assert.match(lock, /^name = "hwp2x"$/m, "the pinned hwp2x package is present in the root lock file");
 });
 
 test("root Markdown documents have balanced fences, valid tables and document-specific structure", () => {

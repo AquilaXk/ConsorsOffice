@@ -8,7 +8,7 @@ import { studioItem, switchModule } from "./test-support/modules.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT_CSS = readText(path.join(REPO, "crates/consorsoffice-app/ui/content.css"));
-const HWPX_PARTS_RS = readText(path.join(REPO, "crates/consorsoffice-formats/src/hwpx_parts.rs"));
+const HWPX_PARTS_RS = readText(path.join(REPO, "crates/consorsoffice-formats/src/hwp_engine/hwpx_parts.rs"));
 
 test("HWP mode CSS sets 함초롬바탕, 1.6 line-height, zero para margin, and 30/20/15mm padding while keeping DOC isolated", () => {
   const docRule = /#doc-editor\s*\{([^}]*padding:\s*113\.4px 96px 96px[^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";

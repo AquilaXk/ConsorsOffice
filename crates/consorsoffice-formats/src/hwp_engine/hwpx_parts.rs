@@ -1,9 +1,5 @@
-//! Static KS X 6101 (OWPML) package parts used by the HWPX writer.
-//!
-//! `header.xml` defines one font per language slot, the character shapes (`charPr`, id 0 is the
-//! default), paragraph shapes (`paraPr`, id 0 is the default), two border fills, and the default
-//! style (`style id="0"`) plus optional heading styles; every paragraph and run in
-//! `section0.xml` refers to these IDs.
+//! Static KS X 6101 (OWPML) package part builders used by the ConsorsOffice `RichDocument` HWPX adapter.
+
 use std::fmt::Write;
 
 use crate::rich_table_style::{CellFill, TableBorderEdge, TableBorderKind, TableCellBorders};
@@ -25,28 +21,18 @@ const PAGE_HEIGHT: u32 = 84_188;
 const MARGIN_SIDE: u32 = 8_504;
 const MARGIN_TOP: u32 = 5_668;
 const MARGIN_OTHER: u32 = 4_252;
-/// Left margin (HWPUNIT) the writer gives list paragraphs; the reader treats it as the list marker.
 pub(crate) const LIST_LEFT_MARGIN: u32 = 2_000;
-/// Single-spacing-relative line spacing written when a paragraph sets none (percent).
 pub(crate) const DEFAULT_LINE_PERCENT: u32 = 160;
-/// The same as a line spacing, which a paragraph that sets none gets and the reader leaves unset.
 pub(crate) const DEFAULT_LINE_SPACING: RichLineSpacing =
     RichLineSpacing::Multiple(DEFAULT_LINE_PERCENT as u16);
-/// HWPUNIT is 1/100 point and a twip is 1/20 point, so one twip is five HWPUNIT.
 pub(crate) const HWPUNIT_PER_TWIP: u32 = 5;
-/// Default cell height for generated tables.
 pub(crate) const CELL_HEIGHT: u32 = 1_000;
 
-/// `hh:heading` type of a paragraph that is no list item.
 pub(crate) const HEADING_NONE: &str = "NONE";
-/// `hh:heading` type of an outline heading paragraph.
 pub(crate) const HEADING_OUTLINE: &str = "OUTLINE";
-/// Heading types of list items; each names the one definition below by `idRef="1"`.
 pub(crate) const HEADING_BULLET: &str = "BULLET";
 pub(crate) const HEADING_NUMBER: &str = "NUMBER";
 
-/// The one numbering (`1.`, `2.`, ... at level 1) and the one bullet (`•`) a list paragraph refers
-/// to. Without a definition a layout engine has no marker to draw for the item.
 const NUMBERING_XML: &str = concat!(
     "<hh:numberings itemCnt=\"1\"><hh:numbering id=\"1\" start=\"0\">",
     "<hh:paraHead start=\"1\" level=\"1\" align=\"LEFT\" useInstWidth=\"1\" autoIndent=\"1\" widthAdjust=\"0\" textOffsetType=\"PERCENT\" textOffset=\"50\" numFormat=\"DIGIT\" charPrIDRef=\"4294967295\" checkable=\"0\">^1.</hh:paraHead>",
@@ -62,7 +48,6 @@ const FONT_LANGS: [&str; 7] = [
     "HANGUL", "LATIN", "HANJA", "JAPANESE", "OTHER", "SYMBOL", "USER",
 ];
 pub(crate) const DEFAULT_FONT_FACE: &str = "함초롬바탕";
-/// Body text height (1/100 pt) of the default character shape: 10 pt, the HWP default.
 pub(crate) const DEFAULT_CHAR_HEIGHT: u32 = 1000;
 
 fn per_lang_attrs(value: &str) -> String {
@@ -130,32 +115,23 @@ fn custom_border_fill_xml(id: usize, fill: CellFill, borders: TableCellBorders) 
     xml
 }
 
-/// Character shape (`hh:charPr`) written to `header.xml`; `height` is in 1/100 pt, `font` indexes
-/// the font table (0 is the default face), and the colors are `0xRRGGBB`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct HwpxCharShape {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
     pub strike: bool,
-    /// The strikethrough is the double line (`DOUBLE_SLIM`); only meaningful with `strike`.
     pub strike_double: bool,
     pub height: u32,
     pub font: usize,
-    /// Font table index of the East Asian (Hangul, Hanja, Japanese) slots; the same as `font` for one font.
     pub font_east: usize,
     pub text_color: Option<u32>,
     pub shade_color: Option<u32>,
     pub script: RichScript,
-    /// Character spacing (`hh:spacing`) in percent of the font size.
     pub spacing_percent: i8,
-    /// Character width ratio (`hh:ratio`) in percent, 10 to 200.
     pub ratio_percent: u16,
-    /// Relative position (`hh:offset`) in percent of the font size, -100 to 100.
     pub offset_percent: i8,
-    /// Pair kerning (`useKerning`).
     pub kerning: bool,
-    /// The underline shape and colour and the emphasis mark; see `TextFx::hwpx_kept`.
     pub fx: TextFx,
 }
 
@@ -182,7 +158,6 @@ impl Default for HwpxCharShape {
     }
 }
 
-/// Paragraph shape (`hh:paraPr`): OWPML horizontal alignment, list heading type/id/level, and left margin (HWPUNIT).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct HwpxParaShape {
     pub align: Option<&'static str>,
@@ -192,9 +167,7 @@ pub(crate) struct HwpxParaShape {
     pub checked: bool,
     pub left_margin: u32,
     pub right_margin: u32,
-    /// First-line indent (`hc:intent`), HWPUNIT; negative for a hanging indent.
     pub intent: i32,
-    /// Line spacing (`hh:lineSpacing`).
     pub line_spacing: RichLineSpacing,
 }
 
@@ -214,7 +187,6 @@ impl Default for HwpxParaShape {
     }
 }
 
-/// Paragraph style (`hh:style`) referencing a paragraph and a character shape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HwpxStyle {
     pub name: String,
@@ -234,7 +206,6 @@ fn char_pr_xml(id: usize, shape: &HwpxCharShape) -> String {
         u8::from(shape.kerning),
         shape.fx.hwpx_sym_mark()
     );
-    // The Hangul, Hanja and Japanese slots take the East Asian face, the others the Latin one (the same for one font).
     let (latin, east) = (shape.font.to_string(), shape.font_east.to_string());
     xml.push_str(&format!(
         "<hh:fontRef hangul=\"{east}\" latin=\"{latin}\" hanja=\"{east}\" japanese=\"{east}\" other=\"{latin}\" symbol=\"{latin}\" user=\"{latin}\"/>"
@@ -258,7 +229,6 @@ fn char_pr_xml(id: usize, shape: &HwpxCharShape) -> String {
     if shape.bold {
         xml.push_str("<hh:bold/>");
     }
-    // The automatic colour is the text colour, which a file has no word for.
     let (kind, line, color) = if shape.underline {
         (
             "BOTTOM",
@@ -340,42 +310,13 @@ fn para_pr_xml(id: usize, shape: &HwpxParaShape) -> String {
     )
 }
 
-/// `Contents/header.xml` with the default shapes only (`charPr`/`paraPr`/`style` id 0).
 pub(crate) fn header_xml() -> String {
-    header_xml_with(
+    header_xml_with_all(
         &[HwpxCharShape::default()],
         &[HwpxParaShape::default()],
         &[],
         &[],
-    )
-}
-
-/// `Contents/header.xml` with font faces, the given character/paragraph shape tables (index =
-/// ID; index 0 is the default), and the default style followed by `extra_styles`. `extra_fonts`
-/// are declared after the default face (font ids 1..).
-pub(crate) fn header_xml_with(
-    char_shapes: &[HwpxCharShape],
-    para_shapes: &[HwpxParaShape],
-    extra_styles: &[HwpxStyle],
-    extra_fonts: &[String],
-) -> String {
-    header_xml_with_lists(char_shapes, para_shapes, extra_styles, extra_fonts, None)
-}
-
-/// [`header_xml_with`] with explicit `hh:numberings` XML when `numberings_xml` is `Some`.
-pub(crate) fn header_xml_with_lists(
-    char_shapes: &[HwpxCharShape],
-    para_shapes: &[HwpxParaShape],
-    extra_styles: &[HwpxStyle],
-    extra_fonts: &[String],
-    numberings_xml: Option<&str>,
-) -> String {
-    header_xml_with_all(
-        char_shapes,
-        para_shapes,
-        extra_styles,
-        extra_fonts,
-        numberings_xml,
+        None,
         &[],
     )
 }
@@ -486,9 +427,6 @@ pub(crate) fn header_xml_with_all(
     xml
 }
 
-/// The page as `hp:pagePr` keeps it: the paper in HWPUNIT stored upright (the reader of the reference editor
-/// swaps the sides when the page is landscape, `rhwp` `src/parser/hwpx/section.rs:450-458`: `NARROWLY` is
-/// landscape, `WIDELY` portrait) and the side margins.
 fn page_box(
     margins: Option<&RichPageMargins>,
     paper: Option<&RichPaper>,
@@ -510,7 +448,6 @@ fn page_box(
     (width, height, landscape, left, right)
 }
 
-/// `gutterType` of `hp:pagePr` for a binding (`rhwp` `src/parser/hwpx/section.rs`: one-sided, facing pages, top).
 pub(crate) fn gutter_type(kind: RichBindingKind) -> &'static str {
     match kind {
         RichBindingKind::Single => "LEFT_ONLY",
@@ -519,7 +456,6 @@ pub(crate) fn gutter_type(kind: RichBindingKind) -> &'static str {
     }
 }
 
-/// Usable text width of the page in HWPUNIT (the width of a table that spans the page).
 pub(crate) fn text_width(
     margins: Option<&RichPageMargins>,
     paper: Option<&RichPaper>,
@@ -539,7 +475,6 @@ pub(crate) fn text_width(
         .max(1)
 }
 
-/// Column definition control (`hp:colPr`) inside a paragraph run.
 pub(crate) fn hwpx_col_ctrl_xml(columns: Option<RichColumns>) -> String {
     let (count, same_sz, gap_hwp) = match columns {
         Some(c) if c.count > 1 => (
@@ -554,8 +489,6 @@ pub(crate) fn hwpx_col_ctrl_xml(columns: Option<RichColumns>) -> String {
     )
 }
 
-/// Section properties (`hp:secPr`) plus the column control; must sit in the first run of the
-/// first paragraph of each section.
 pub(crate) fn section_properties_xml(
     margins: Option<&RichPageMargins>,
     paper: Option<&RichPaper>,
@@ -605,14 +538,12 @@ pub(crate) fn section_properties_xml(
     )
 }
 
-/// `version.xml` (document format version record).
 pub(crate) const VERSION_XML: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
     "<hv:HCFVersion xmlns:hv=\"http://www.owpml.org/owpml/2011/version\" tagetApplication=\"WORDPROCESSOR\" ",
     "major=\"5\" minor=\"1\" micro=\"0\" buildNumber=\"0\" os=\"1\" xmlVersion=\"1.4\" application=\"ConsorsOffice\" appVersion=\"1.0.0\"/>"
 );
 
-/// `settings.xml` (application settings: caret position).
 pub(crate) const SETTINGS_XML: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
     "<ha:HWPApplicationSetting xmlns:ha=\"http://www.owpml.org/owpml/2011/app\" ",
@@ -620,7 +551,6 @@ pub(crate) const SETTINGS_XML: &str = concat!(
     "<ha:CaretPosition listIDRef=\"0\" paraIDRef=\"0\" pos=\"0\"/></ha:HWPApplicationSetting>"
 );
 
-/// `META-INF/container.xml` pointing at the OPF package document.
 pub(crate) const CONTAINER_XML: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
     "<ocf:container xmlns:ocf=\"urn:oasis:names:tc:opendocument:xmlns:container\">",
@@ -628,7 +558,6 @@ pub(crate) const CONTAINER_XML: &str = concat!(
     "</ocf:container>"
 );
 
-/// `META-INF/manifest.xml` listing every part in the package.
 pub(crate) fn manifest_xml(mime: &str, parts: &[&str], media: &[(String, &str)]) -> String {
     let mut xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><odf:manifest xmlns:odf=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"><odf:file-entry odf:full-path=\"/\" odf:media-type=\"{mime}\"/>"

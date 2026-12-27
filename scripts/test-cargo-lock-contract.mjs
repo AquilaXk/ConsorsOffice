@@ -622,17 +622,10 @@ test("workspace members, local packages, patches and fuzz path packages match th
   }
 
   const rootPatches = patchEntries("Cargo.toml");
-  assert.deepEqual(rootPatches.map((entry) => entry.name).sort(compareCodeUnits), ["rhwp", "subsetter", "svg2pdf"]);
-  const pinnedPatch = rootPatches.find((entry) => entry.name === "rhwp");
-  assert.equal(pinnedPatch.dir, PINNED_PATH);
+  assert.deepEqual(rootPatches.map((entry) => entry.name).sort(compareCodeUnits), ["subsetter", "svg2pdf"]);
   for (const patch of rootPatches) {
     assert.ok(exists(patch.dir), `root patch ${patch.name} points at missing ${patch.dir}`);
     const manifestRelAtPath = path.posix.join(patch.dir, "Cargo.toml");
-    if (patch.name === "rhwp") {
-      const rhwp = (rootLock.byName.get("rhwp") ?? [])[0];
-      assert.ok(rhwp && rhwp.source === null && rhwp.version === pinned.version);
-      if (!exists(manifestRelAtPath)) continue;
-    }
     const identity = packageIdentity(manifestRelAtPath, workspaceRootFor(manifestRelAtPath));
     assert.equal(identity.name, patch.name, `root patch ${patch.name} manifest name mismatch`);
     for (const [label, lock] of [["root", rootLock], ["quicklook", quicklookLock]]) {
@@ -678,8 +671,8 @@ test("workspace members, local packages, patches and fuzz path packages match th
   });
 
   const expectedLocal = {
-    "Cargo.lock": ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "consorsoffice-layout", "consorsoffice-sheet", "rhwp", "subsetter", "svg2pdf"],
-    "apps/quicklook/rust/Cargo.lock": ["consorsoffice-formats", "consorsoffice-quicklook-ffi", "rhwp", "subsetter", "svg2pdf"],
+    "Cargo.lock": ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "consorsoffice-layout", "consorsoffice-sheet", "subsetter", "svg2pdf"],
+    "apps/quicklook/rust/Cargo.lock": ["consorsoffice-formats", "consorsoffice-quicklook-ffi", "subsetter", "svg2pdf"],
     "fuzz/Cargo.lock": ["consorsoffice-formats", "consorsoffice-fuzz"],
   };
   for (const rel of LOCK_FILES) {
@@ -749,17 +742,18 @@ test("duplicate package names are distinct versions with explicit dependency ref
   }
 });
 
-test("pinned engine checkout identity matches config and both lock files when checked out", {
-  skip: !exists("third_party/rhwp/Cargo.toml") && "third_party/rhwp is not checked out",
-}, () => {
-  const identity = packageIdentity("third_party/rhwp/Cargo.toml", null);
-  assert.equal(identity.name, pinned.name);
-  assert.equal(identity.version, pinned.version);
-  for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock"]) {
+test("pinned engine checkout identity matches config and lock files carry hwp2x without rhwp (PD-956)", () => {
+  if (exists("third_party/rhwp/Cargo.toml")) {
+    const identity = packageIdentity("third_party/rhwp/Cargo.toml", null);
+    assert.equal(identity.name, pinned.name);
+    assert.equal(identity.version, pinned.version);
+  }
+  for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock", "fuzz/Cargo.lock"]) {
     const rhwp = locks.get(rel).byName.get("rhwp") ?? [];
-    assert.equal(rhwp.length, 1, `${rel}: one rhwp package`);
-    assert.equal(rhwp[0].source, null, `${rel}: rhwp comes from the pinned path`);
-    assert.equal(rhwp[0].version, identity.version, `${rel}: rhwp version matches the checkout`);
+    assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-956`);
+    const hwp2x = locks.get(rel).byName.get("hwp2x") ?? [];
+    assert.equal(hwp2x.length, 1, `${rel}: one hwp2x package`);
+    assert.equal(hwp2x[0].version, "0.5.2", `${rel}: hwp2x pinned at 0.5.2`);
   }
 });
 

@@ -6,8 +6,8 @@
 //! [`crate::XmlSanitizer::validate_safe_xml`] (DOCTYPE/entity/XXE) before any content is read.
 
 use crate::doc_engine::{read_doc, read_docx, read_odt, read_rtf};
+use crate::hwp_engine::read_hwpx;
 use crate::pages_engine::{is_encrypted_pages, read_pages, read_pages_with_password};
-use crate::rich_read_hwpx::read_hwpx;
 use crate::rich_read_text::{read_markdown, read_plain_text};
 use crate::text_decode::decode_text;
 use crate::{

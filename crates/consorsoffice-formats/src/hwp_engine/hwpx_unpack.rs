@@ -2,8 +2,9 @@
 //! shape (`hp:drawText`, `hp:caption`, `hp:textart`) and footnote/endnote (`hp:footNote`,
 //! `hp:endNote`) separation under [`DecodeBudget`].
 
+use super::eqedit::convert_eqedit_to_latex;
+use super::hwpx::{HwpxCodec, HwpxPayload};
 use crate::decode_budget::DecodeBudget;
-use crate::hwpx_codec::{HwpxCodec, HwpxPayload};
 use crate::office_codecs::{checked_part, checked_zip_xml_entries_for};
 use crate::rtf_xml_helpers::{
     extract_attr_from_fragment, extract_tag_bodies, extract_tags_or_self_closing_with_attrs,
@@ -66,7 +67,6 @@ fn unescape_hp_t(raw: &str) -> String {
     out
 }
 
-/// A `Contents/section*.xml` part of a package whose XML entries were checked as a whole.
 pub(crate) fn section_xml<'a>(
     parts: &[(&str, &'a str)],
     path: &str,
@@ -229,7 +229,6 @@ fn extract_paragraph_with_nested(
     Ok(())
 }
 
-/// A paragraph that only anchors a table/shape or carries section/column properties has no text.
 fn is_structural_carrier(p_body: &str, had_anchored_object: bool) -> bool {
     let carries_props = p_body.contains("<hp:secPr") || p_body.contains("<hp:ctrl");
     (had_anchored_object || carries_props)
@@ -341,7 +340,7 @@ fn append_hwpx_equations(
             let script = XmlSanitizer::unescape(raw_script);
             let trimmed = script.trim();
             if !trimmed.is_empty() {
-                let latex = crate::hwp_eqedit::convert_eqedit_to_latex(trimmed)?;
+                let latex = convert_eqedit_to_latex(trimmed)?;
                 let formatted = format!("$${latex}$$");
                 budget.charge(formatted.len(), "HWPX 수식 텍스트")?;
                 out.push(formatted);

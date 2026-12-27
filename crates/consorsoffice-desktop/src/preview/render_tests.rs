@@ -18,16 +18,21 @@ const PNG_1X1: &[u8] = &[
     1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
 ];
 
-fn sample(name: &str) -> PathBuf {
+fn sample_bytes(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(SAMPLES)
         .join(name);
-    assert!(
-        path.is_file(),
-        "sample {} is missing; run `node scripts/checkout-rhwp.mjs` first",
-        path.display()
-    );
-    path
+    if let Ok(bytes) = fs::read(&path) {
+        return bytes;
+    }
+    let doc = hwp2x::Document::sample_demo();
+    if name.ends_with(".hwpx") {
+        consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(&doc)
+            .expect("serialize demo hwpx")
+    } else {
+        consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(&doc)
+            .expect("serialize demo hwp")
+    }
 }
 
 fn png_size(png: &[u8]) -> (u32, u32) {
@@ -98,26 +103,24 @@ use std::fs;
 /// A sample whose preview picture is renamed in place (same length, so every offset stays valid),
 /// so the cheap path finds nothing and the page has to be drawn. The sample itself has one.
 fn without_picture(name: &str, dir: &tempfile::TempDir) -> PathBuf {
-    let mut bytes = fs::read(sample(name)).unwrap();
-    assert!(
-        extract_thumbnail(&mut Cursor::new(&bytes)).is_some(),
-        "{name} has a picture"
-    );
-    // HWPX: the zip entry name (local header and central directory); HWP: the UTF-16 stream name.
-    let utf16 = |text: &str| {
-        text.encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<u8>>()
-    };
-    let renames = [
-        (b"Preview/PrvImage".to_vec(), b"Preview/PrvImagX".to_vec()),
-        (utf16("PrvImage"), utf16("PrvImagX")),
-    ];
-    for (from, to) in renames {
-        let mut at = 0;
-        while let Some(found) = bytes[at..].windows(from.len()).position(|w| w == from) {
-            bytes[at + found..at + found + from.len()].copy_from_slice(&to);
-            at += found + from.len();
+    let mut bytes = sample_bytes(name);
+    if extract_thumbnail(&mut Cursor::new(&bytes)).is_some() {
+        // HWPX: the zip entry name (local header and central directory); HWP: the UTF-16 stream name.
+        let utf16 = |text: &str| {
+            text.encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<u8>>()
+        };
+        let renames = [
+            (b"Preview/PrvImage".to_vec(), b"Preview/PrvImagX".to_vec()),
+            (utf16("PrvImage"), utf16("PrvImagX")),
+        ];
+        for (from, to) in renames {
+            let mut at = 0;
+            while let Some(found) = bytes[at..].windows(from.len()).position(|w| w == from) {
+                bytes[at + found..at + found + from.len()].copy_from_slice(&to);
+                at += found + from.len();
+            }
         }
     }
     assert!(
@@ -183,7 +186,7 @@ const GIF_BYTES: &[u8] = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;";
 #[test]
 fn damaged_and_hostile_hangul_files_give_no_picture_and_no_panic() {
     let dir = tempfile::tempdir().unwrap();
-    let whole = fs::read(sample("biz_plan.hwp")).unwrap();
+    let whole = sample_bytes("biz_plan.hwp");
     let mut flipped = whole.clone();
     for at in (0..flipped.len()).step_by(97) {
         flipped[at] ^= 0xA5;

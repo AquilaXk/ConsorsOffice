@@ -146,14 +146,14 @@ test("PDF document scripts are stripped and reported on incremental and rewritte
 });
 
 test("HWP and Pages equation scripts have Fail-Closed size and depth limits", () => {
-  const eqedit = read("crates/consorsoffice-formats/src/hwp_eqedit.rs");
+  const eqedit = read("crates/consorsoffice-formats/src/hwp_engine/eqedit.rs");
   assert.match(eqedit, /pub const MAX_EQEDIT_DEPTH: usize = 64;/);
   assert.match(eqedit, /if data\.len\(\) < 6 \{\s*return Err\(ConsorsOfficeError::CorruptedContainer/);
   assert.match(eqedit, /if 6 \+ byte_len > data\.len\(\) \{\s*return Err\(ConsorsOfficeError::CorruptedContainer/);
   assert.match(eqedit, /if depth > MAX_EQEDIT_DEPTH \{\s*return Err\(ConsorsOfficeError::ResourceBudgetExceeded/);
   assert.match(eqedit, /"EqEdit 수식에 짝이 맞지 않는 닫는 중괄호 '}'가 포함되어 있습니다\."/);
-  assert.match(read("crates/consorsoffice-formats/src/hwpx_unpack.rs"), /const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
-  const reader = read("crates/consorsoffice-formats/src/rich_read_hwpx/objects.rs");
+  assert.match(read("crates/consorsoffice-formats/src/hwp_engine/hwpx_unpack.rs"), /const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
+  const reader = read("crates/consorsoffice-formats/src/hwp_engine/hwpx_rich/objects.rs");
   assert.match(reader, /pub\(super\) const MAX_EQUATION_BYTES: usize = 64 \* 1024;/);
   assert.match(reader, /script\.len\(\)\.saturating_add\(t\.len\(\)\) > MAX_EQUATION_BYTES/);
   const pages = read("crates/consorsoffice-formats/src/pages_engine/read_media.rs");

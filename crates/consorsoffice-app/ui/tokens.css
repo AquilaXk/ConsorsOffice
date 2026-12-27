@@ -159,6 +159,7 @@
   --page-setup-source-row-width: calc(var(--control-width-md) + 24px);
   --page-setup-source-row-height: 104px;
   --page-setup-source-list-height: 84px;
+  --modal-drawing-grid-dialog-width: 348px;
   /* Modal parity batch 9 (PD-589): reference frames of the size, sheet protection and workbook protection windows. */
   --sheet-size-dialog-width: 271px;
   --sheet-size-dialog-height: 91px;

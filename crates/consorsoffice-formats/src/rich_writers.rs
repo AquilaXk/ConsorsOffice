@@ -428,6 +428,7 @@ fn finish_docx_package(
         pf.hyphenation,
         pf.page_color.is_some() || pf.page_image.is_some() || pf.page_fill.is_some(),
         doc.protection.as_deref(),
+        pf.drawing_grid,
     );
     frame.relationships.push_str(&settings.1);
     frame.content_types.push_str(&settings.2);

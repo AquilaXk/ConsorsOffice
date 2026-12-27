@@ -258,6 +258,7 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
     page_frame.direction = walker.first_direction;
     page_frame.doc_grid =
         derive_doc_grid(walker.first_doc_grid, page_frame.paper, page_frame.margins);
+    page_frame.drawing_grid = settings.drawing_grid;
     page_frame.text_direction = walker.first_text_direction;
     let look = walker
         .page_look

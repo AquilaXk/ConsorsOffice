@@ -6,7 +6,8 @@ use super::{rgb_ops, width_pt, Canvas, TWIPS_PER_PT};
 use crate::pdf_text_wrap::wrap_spans;
 use crate::pdf_writer::{PdfPageEntry, PDF_TEXT_FONT_PT};
 use crate::rich_document::{
-    RichAlignment, RichBindingKind, RichBlock, RichDocument, RichField, RichParagraph,
+    RichAlignment, RichBindingKind, RichBlock, RichDocGridKind, RichDocument, RichField,
+    RichParagraph, RichSectionDirection, RichTextDirection,
 };
 use crate::rich_page_look::parse_rgb;
 use crate::rich_word_blocks::{RichBorderLine, RichBorderStyle};
@@ -39,13 +40,16 @@ fn frame_text(p: &RichParagraph, number: usize, total: usize, title: &str) -> St
     out
 }
 
-/// Whether the engine's document PDF has to lay the pages out itself: the document has a header, a footer, a page setup, a
-/// page color (when the options print it) or a page border.
+/// Whether the engine's document PDF has to lay the pages out itself: the document has a header, a footer, a page setup,
+/// vertical text or character grid or RTL direction (PD-1091), a page color (when the options print it) or a page border.
 pub(crate) fn needs_laid_pages(doc: &RichDocument, print_background: bool) -> bool {
     let f = &doc.page_frame;
     !f.is_empty()
         || f.margins.is_some()
         || f.paper.is_some()
+        || f.text_direction == RichTextDirection::Vertical
+        || !f.doc_grid.is_default()
+        || f.direction == RichSectionDirection::RightToLeft
         || (print_background
             && (f.page_color.is_some() || f.page_image.is_some() || f.page_fill.is_some()))
         || f.page_border.is_some()
@@ -215,8 +219,55 @@ pub(crate) fn laid_document_pdf(
     })
 }
 
+/// Line pitch in points for a document page: uses `doc_grid` when active (explicit `line_pitch` twips
+/// or `span_pt / lines_per_page`), falling back to `BODY_LINE_PITCH_PT` (PD-1091).
+fn doc_line_pitch_pt(frame: &RichPageFrame, span_pt: f64) -> f64 {
+    if frame.doc_grid.kind != RichDocGridKind::Default {
+        if frame.doc_grid.line_pitch > 0 {
+            return (f64::from(frame.doc_grid.line_pitch) / TWIPS_PER_PT)
+                .max(PDF_TEXT_FONT_PT as f64);
+        }
+        if frame.doc_grid.lines_per_page > 0 && span_pt > 0.0 {
+            return (span_pt / f64::from(frame.doc_grid.lines_per_page))
+                .max(PDF_TEXT_FONT_PT as f64);
+        }
+    }
+    BODY_LINE_PITCH_PT
+}
+
+/// Character advance in points for vertical East Asian columns (PD-1091).
+fn vertical_char_step_pt(frame: &RichPageFrame) -> f64 {
+    if frame.doc_grid.kind != RichDocGridKind::Default && frame.doc_grid.char_space > 0 {
+        return (f64::from(frame.doc_grid.char_space as u16) / TWIPS_PER_PT)
+            .max(PDF_TEXT_FONT_PT as f64);
+    }
+    PDF_TEXT_FONT_PT as f64 + 1.5
+}
+
+/// Breaks `text` into vertical columns of at most `chars_per_col` characters each (one paragraph per
+/// column start, wrapping long paragraphs across subsequent columns; PD-1091).
+fn vertical_columns(text: &str, chars_per_col: usize) -> Vec<Vec<char>> {
+    let cap = chars_per_col.max(1);
+    let mut cols: Vec<Vec<char>> = Vec::new();
+    for para in text.split('\n') {
+        let chars: Vec<char> = para.chars().collect();
+        if chars.is_empty() {
+            cols.push(Vec::new());
+            continue;
+        }
+        for slice in chars.chunks(cap) {
+            cols.push(slice.to_vec());
+        }
+    }
+    if cols.is_empty() {
+        cols.push(Vec::new());
+    }
+    cols
+}
+
 /// The pages of a document on its own paper and margins with its header, footer and page numbers; the page color only with
-/// `print_background`, the page border always.
+/// `print_background`, the page border always. Respects `doc_grid`, `text_direction` (vertical right-to-left columns)
+/// and `direction` (RTL horizontal alignment) (PD-1091).
 pub(crate) fn laid_document_pages(
     doc: &RichDocument,
     rotation_degrees: u16,
@@ -242,26 +293,57 @@ pub(crate) fn laid_document_pages(
     let (body_left, body_right) = (to_pt(left.saturating_add(side_gutter)), w - to_pt(right));
     let (body_top, body_bottom) = (h - to_pt(top.saturating_add(top_gutter)), to_pt(bottom));
     let text_width = (body_right - body_left).max(1.0);
-    let units =
-        ((text_width / PDF_TEXT_FONT_PT as f64) * 1000.0).clamp(1.0, u32::MAX as f64) as u32;
+    let body_height = (body_top - body_bottom).max(1.0);
     let text = render_plain_text(doc, " | ", false);
-    let mut lines: Vec<&str> = Vec::new();
-    for line in text.split('\n') {
-        let spans = wrap_spans(line, units.max(1));
-        lines.extend(spans.into_iter().map(|r| &line[r]));
-    }
-    let per_page = ((body_top - body_bottom) / BODY_LINE_PITCH_PT)
-        .floor()
-        .clamp(1.0, usize::MAX as f64) as usize;
-    let chunks: Vec<&[&str]> = if lines.is_empty() {
+    let is_vertical = frame.text_direction == RichTextDirection::Vertical;
+
+    let (vert_cols, vert_pages, col_pitch, char_step) = if is_vertical {
+        let cp = doc_line_pitch_pt(frame, text_width);
+        let cs = vertical_char_step_pt(frame);
+        let chars_per_col = (body_height / cs).floor().clamp(1.0, usize::MAX as f64) as usize;
+        let cols_per_page = (text_width / cp).floor().clamp(1.0, usize::MAX as f64) as usize;
+        let cols = vertical_columns(&text, chars_per_col);
+        let total_pages = cols.len().div_ceil(cols_per_page).max(1);
+        (cols, (cols_per_page, total_pages), cp, cs)
+    } else {
+        (
+            Vec::new(),
+            (1, 1),
+            BODY_LINE_PITCH_PT,
+            PDF_TEXT_FONT_PT as f64,
+        )
+    };
+
+    let (horiz_lines, line_pitch, per_page) = if is_vertical {
+        (Vec::new(), BODY_LINE_PITCH_PT, 1usize)
+    } else {
+        let units =
+            ((text_width / PDF_TEXT_FONT_PT as f64) * 1000.0).clamp(1.0, u32::MAX as f64) as u32;
+        let mut lines: Vec<&str> = Vec::new();
+        for line in text.split('\n') {
+            let spans = wrap_spans(line, units.max(1));
+            lines.extend(spans.into_iter().map(|r| &line[r]));
+        }
+        let lp = doc_line_pitch_pt(frame, body_height);
+        let pp = (body_height / lp).floor().clamp(1.0, usize::MAX as f64) as usize;
+        (lines, lp, pp)
+    };
+
+    let horiz_chunks: Vec<&[&str]> = if is_vertical {
+        Vec::new()
+    } else if horiz_lines.is_empty() {
         vec![&[][..]]
     } else {
-        lines.chunks(per_page).collect()
+        horiz_lines.chunks(per_page).collect()
     };
-    let total = chunks.len();
+    let total = if is_vertical {
+        vert_pages.1
+    } else {
+        horiz_chunks.len()
+    };
     let title = doc.display_title();
     let mut pages = Vec::with_capacity(total);
-    for (i, chunk) in chunks.iter().enumerate() {
+    for i in 0..total {
         let mut canvas = Canvas::new(w, h);
         let page_image = print_background
             .then_some(frame.page_image.as_ref())
@@ -283,13 +365,34 @@ pub(crate) fn laid_document_pages(
                 .filter(|_| print_background),
             page_image.as_ref().map(|_| "ImBg"),
         );
-        for (n, line) in chunk.iter().enumerate() {
-            canvas.text(
-                body_left,
-                body_top - PDF_TEXT_FONT_PT as f64 - n as f64 * BODY_LINE_PITCH_PT,
-                PDF_TEXT_FONT_PT as f64,
-                line,
-            );
+        if is_vertical {
+            let cols_per_page = vert_pages.0;
+            let start = i * cols_per_page;
+            let end = (start + cols_per_page).min(vert_cols.len());
+            let mut buf = [0u8; 4];
+            for (c_idx, col) in vert_cols[start..end].iter().enumerate() {
+                let x = (body_right - PDF_TEXT_FONT_PT as f64 - c_idx as f64 * col_pitch)
+                    .max(body_left);
+                for (r_idx, &ch) in col.iter().enumerate() {
+                    let y = body_top - PDF_TEXT_FONT_PT as f64 - r_idx as f64 * char_step;
+                    canvas.text(x, y, PDF_TEXT_FONT_PT as f64, ch.encode_utf8(&mut buf));
+                }
+            }
+        } else if let Some(chunk) = horiz_chunks.get(i) {
+            let rtl = frame.direction == RichSectionDirection::RightToLeft;
+            for (n, line) in chunk.iter().enumerate() {
+                let x = if rtl {
+                    (body_right - width_pt(line, PDF_TEXT_FONT_PT as f64)).max(body_left)
+                } else {
+                    body_left
+                };
+                canvas.text(
+                    x,
+                    body_top - PDF_TEXT_FONT_PT as f64 - n as f64 * line_pitch,
+                    PDF_TEXT_FONT_PT as f64,
+                    line,
+                );
+            }
         }
         let place = |canvas: &mut Canvas, p: &RichParagraph, y: f64| {
             let t = frame_text(p, i + 1, total, &title);

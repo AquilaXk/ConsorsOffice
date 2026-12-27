@@ -5543,7 +5543,7 @@
 
     <dialog id="doc-page-setup-dialog" class="tool-dialog" aria-labelledby="doc-page-setup-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-page-setup-title">페이지 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="doc-page-setup-title">페이지 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button><button id="btn-doc-ps-help" type="button" class="dialog-help doc-ps-doc-only" data-dialog-help="page-setup" data-icon="dialog-help" title="도움말" aria-label="도움말" aria-pressed="false" hidden></button></div>
         <div id="doc-ps-tabs" class="dialog-tabs" role="tablist" aria-label="페이지 설정" hidden>
           <button type="button" class="dialog-tab active" role="tab" id="doc-ps-tab-margins" aria-selected="true" data-ps-tab="margins">여백</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-ps-tab-paper" aria-selected="false" tabindex="-1" data-ps-tab="paper">용지</button>
@@ -5632,10 +5632,11 @@
               <label class="dialog-checkbox doc-ps-radio"><input type="radio" name="doc-ps-text-direction" value="vertical" />세로(V)</label>
             </div>
             <div id="doc-ps-grid-columns-row" class="dialog-row doc-ps-doc-only" hidden>
-              <label id="doc-ps-grid-columns-label" class="dialog-label" for="doc-ps-grid-columns">단 계수(C):</label>
-              <input id="doc-ps-grid-columns" class="dialog-input doc-ps-unitless" type="number" min="1" max="4" step="1" value="1" disabled />
+              <label id="doc-ps-grid-columns-label" class="dialog-label" for="doc-ps-grid-columns">단 개수(C):</label>
+              <input id="doc-ps-grid-columns" class="dialog-input doc-ps-unitless" type="number" min="1" max="12" step="1" value="1" />
             </div>
             <div id="doc-ps-grid-rule-label" class="doc-ps-sub-label doc-ps-doc-only" hidden>눈금</div>
+            <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-grid-rule" aria-hidden="true" hidden></span>
             <div id="doc-ps-grid-kind-group" class="doc-ps-doc-only" hidden>
               <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-left1"><input type="radio" name="doc-ps-grid-kind" value="default" />기본 문자 수와 줄 수 사용(눈금 사용 안 함)(N)</label>
               <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-left2"><input type="radio" name="doc-ps-grid-kind" value="lines" />줄 눈금만 지정(O)</label>
@@ -5643,6 +5644,7 @@
               <label class="dialog-checkbox doc-ps-radio doc-ps-grid-kind-right2"><input type="radio" name="doc-ps-grid-kind" value="snapToChars" />문자 눈금에 텍스트 맞춤(X)</label>
             </div>
             <div id="doc-ps-grid-chars-title" class="doc-ps-sub-label doc-ps-doc-only" hidden>문자 수</div>
+            <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-grid-chars" aria-hidden="true" hidden></span>
             <div id="doc-ps-grid-chars-row" class="dialog-row doc-ps-doc-only" hidden>
               <label id="doc-ps-grid-chars-label" class="dialog-label" for="doc-ps-grid-chars">한 줄당(E):</label>
               <input id="doc-ps-grid-chars" class="dialog-input doc-ps-unitless" type="number" min="1" max="45" step="1" value="35" />
@@ -5653,8 +5655,9 @@
             </div>
             <label id="doc-ps-grid-default-spacing-label" class="dialog-checkbox doc-ps-grid-spacing doc-ps-doc-only" hidden><input id="doc-ps-grid-default-spacing" type="checkbox" checked disabled />기본 간격 사용(A)</label>
             <div id="doc-ps-grid-lines-title" class="doc-ps-sub-label doc-ps-doc-only" hidden>줄 수</div>
+            <span class="doc-ps-rule doc-ps-doc-only" id="doc-ps-rule-grid-lines" aria-hidden="true" hidden></span>
             <div id="doc-ps-grid-lines-row" class="dialog-row doc-ps-doc-only" hidden>
-              <label id="doc-ps-grid-lines-label" class="dialog-label" for="doc-ps-grid-lines">한 페이지당(B):</label>
+              <label id="doc-ps-grid-lines-label" class="dialog-label" for="doc-ps-grid-lines">한 페이지당(R):</label>
               <input id="doc-ps-grid-lines" class="dialog-input doc-ps-unitless" type="number" min="1" max="50" step="1" value="25" />
               <span id="doc-ps-grid-lines-range" class="doc-ps-range">(1-50)</span>
               <label id="doc-ps-grid-line-interval-label" class="dialog-label" for="doc-ps-grid-line-interval">간격(T):</label>
@@ -5676,7 +5679,7 @@
             <button id="btn-doc-ps-linenum" type="button" class="dialog-btn doc-ps-doc-only" hidden>줄 번호(N)…</button>
             <button id="btn-doc-ps-border" type="button" class="dialog-btn doc-ps-doc-only" hidden>테두리(B)…</button>
             <button id="btn-doc-ps-gridlines" type="button" class="dialog-btn doc-ps-doc-only" hidden>눈금 그리기(W)…</button>
-            <button id="btn-doc-ps-gridfont" type="button" class="dialog-btn doc-ps-doc-only" hidden>글꼴 설정(E)…</button>
+            <button id="btn-doc-ps-gridfont" type="button" class="dialog-btn doc-ps-doc-only" hidden>글꼴 설정(F)…</button>
           </div>
           <div class="dialog-status-row"><span id="doc-page-setup-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
@@ -5684,6 +5687,36 @@
           <button id="btn-doc-ps-default" type="button" class="dialog-btn doc-ps-doc-only" hidden>기본값으로 설정(D)</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-drawing-grid-dialog" class="tool-dialog" aria-labelledby="doc-dg-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-dg-title">그리드 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button><button id="btn-doc-dg-help" type="button" class="dialog-help" data-dialog-help="drawing-grid" data-icon="dialog-help" title="도움말" aria-label="도움말" aria-pressed="false"></button></div>
+        <div class="dialog-body">
+          <div class="dialog-section">
+            <div class="dialog-section-title">눈금 간격</div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-dg-h-spacing">가로 간격:</label><input id="doc-dg-h-spacing" class="dialog-input" type="number" step="0.1" min="0.1" max="558.8" value="3.2" /><span class="dialog-unit">mm</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-dg-v-spacing">세로 간격:</label><input id="doc-dg-v-spacing" class="dialog-input" type="number" step="0.1" min="0.1" max="558.8" value="3.2" /><span class="dialog-unit">mm</span></div>
+          </div>
+          <div class="dialog-section">
+            <div class="dialog-section-title">눈금 원점</div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-dg-use-margins" type="checkbox" checked />여백 사용</label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-dg-h-origin">가로 원점:</label><input id="doc-dg-h-origin" class="dialog-input" type="number" step="0.1" min="0" max="558.8" value="0.0" disabled /><span class="dialog-unit">mm</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-dg-v-origin">세로 원점:</label><input id="doc-dg-v-origin" class="dialog-input" type="number" step="0.1" min="0" max="558.8" value="0.0" disabled /><span class="dialog-unit">mm</span></div>
+          </div>
+          <div class="dialog-section">
+            <div class="dialog-section-title">눈금선 표시</div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-dg-display" type="checkbox" />화면에 눈금선 표시</label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-dg-v-every">세로 간격마다:</label><input id="doc-dg-v-every" class="dialog-input" type="number" step="1" min="0" max="30" value="1" disabled /></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-dg-h-every">가로 간격마다:</label><input id="doc-dg-h-every" class="dialog-input" type="number" step="1" min="0" max="30" value="2" disabled /></div>
+          </div>
+          <div class="dialog-status-row"><span id="doc-dg-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-dg-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

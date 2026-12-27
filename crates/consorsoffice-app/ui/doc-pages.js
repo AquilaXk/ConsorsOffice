@@ -24,7 +24,7 @@
   const SPLIT_DISPLAYS = new Set(["block", "list-item", "flow-root"]);
   const MAX_VERIFY_ROUNDS = 3;
   const VERIFY_TOLERANCE_PX = 0.5;
-  const WATCHED_ATTRS = ["style", "class", "dir", "data-eo-text-direction", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation", "data-eo-vertical-align", "data-eo-suppress-endnotes"];
+  const WATCHED_ATTRS = ["style", "class", "dir", "data-eo-text-direction", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation", "data-eo-vertical-align", "data-eo-suppress-endnotes", "data-eo-drawing-grid-display", "data-eo-drawing-grid-use-margins", "data-eo-drawing-grid-h", "data-eo-drawing-grid-v", "data-eo-drawing-grid-origin-x", "data-eo-drawing-grid-origin-y", "data-eo-drawing-grid-every-h", "data-eo-drawing-grid-every-v"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
   const sectionBreakOf = (el) => el?.dataset?.eoSectionBreak ?? el?.dataset?.eoColTailBreak;
   const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(sectionBreakOf(el.previousElementSibling));
@@ -275,6 +275,39 @@
       };
       set("--doc-grid-line-pitch", linePitch);
       set("--doc-grid-char-pitch", charPitch);
+      // Drawing grid pitch & origin in CSS px (PD-1091; 15 twips = 1 px).
+      const drawDisplay = editor.dataset?.eoDrawingGridDisplay === "true";
+      if (drawDisplay) {
+        const hTwips = Math.max(1, Number(editor.dataset.eoDrawingGridH) || 180);
+        const vTwips = Math.max(1, Number(editor.dataset.eoDrawingGridV) || 180);
+        const rawEveryH = editor.dataset.eoDrawingGridEveryH;
+        const rawEveryV = editor.dataset.eoDrawingGridEveryV;
+        const everyH = rawEveryH !== undefined && rawEveryH !== "" ? Math.max(0, Number(rawEveryH)) : 2;
+        const everyV = rawEveryV !== undefined && rawEveryV !== "" ? Math.max(0, Number(rawEveryV)) : 1;
+        const useMargins = editor.dataset.eoDrawingGridUseMargins !== "false";
+        const originX = useMargins ? 0 : Math.max(0, Number(editor.dataset.eoDrawingGridOriginX) || 0) / 15;
+        const originY = useMargins ? 0 : Math.max(0, Number(editor.dataset.eoDrawingGridOriginY) || 0) / 15;
+        if (everyV > 0) {
+          set("--doc-draw-grid-x", (hTwips * everyV) / 15);
+          editor.style.removeProperty("--doc-draw-grid-x-color");
+        } else {
+          editor.style.setProperty("--doc-draw-grid-x", "12px");
+          editor.style.setProperty("--doc-draw-grid-x-color", "transparent");
+        }
+        if (everyH > 0) {
+          set("--doc-draw-grid-y", (vTwips * everyH) / 15);
+          editor.style.removeProperty("--doc-draw-grid-y-color");
+        } else {
+          editor.style.setProperty("--doc-draw-grid-y", "24px");
+          editor.style.setProperty("--doc-draw-grid-y-color", "transparent");
+        }
+        editor.style.setProperty("--doc-draw-grid-origin-x", originX + "px");
+        editor.style.setProperty("--doc-draw-grid-origin-y", originY + "px");
+      } else {
+        for (const prop of ["--doc-draw-grid-x", "--doc-draw-grid-y", "--doc-draw-grid-x-color", "--doc-draw-grid-y-color", "--doc-draw-grid-origin-x", "--doc-draw-grid-origin-y"]) {
+          editor.style.removeProperty(prop);
+        }
+      }
     }
 
     // ---- paper layer ------------------------------------------------------------------------

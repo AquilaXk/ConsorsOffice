@@ -46,6 +46,10 @@
     const setups = Array.isArray(source?.sectionSetups) ? source.sectionSetups : [];
     const defaultDir = source?.direction === "rtl" ? "rtl" : "ltr";
     const defaultText = source?.textDirection === "vertical" ? "vertical" : "horizontal";
+    const rootVertical = (setups[0]?.textDirection || defaultText) === "vertical";
+    const hasMixedText = rootVertical && setups.some((entry) => entry?.textDirection === "horizontal");
+    if (hasMixedText) root.dataset.eoMixedTextDirection = "true";
+    else delete root.dataset.eoMixedTextDirection;
     let sec = 0;
     for (const child of Array.from(root.children || [])) {
       const tag = String(child.tagName || "").toUpperCase();
@@ -61,7 +65,7 @@
     }
   }
 
-  // The section direction, character grid and text direction the editor shows from `eoWordMeta` (PD-1041 · PD-1045).
+  // The section direction, character grid, text direction and drawing grid the editor shows from `eoWordMeta` (PD-1041 · PD-1045 · PD-1091).
   function syncPageExtras(root, settings) {
     if (!root) return;
     const source = typeof settings === "string" ? meta().readWordMeta(settings) : (settings || {});
@@ -69,8 +73,9 @@
     const direction = sec0?.direction || source.direction;
     const textDirection = sec0?.textDirection || source.textDirection;
     const grid = sec0?.docGrid || source.docGrid;
+    const dg = source.drawingGrid;
     const set = (key, value) => {
-      if (value) root.dataset[key] = String(value);
+      if (value !== "" && value !== undefined && value !== null) root.dataset[key] = String(value);
       else delete root.dataset[key];
     };
     set("eoSectionDirection", direction === "rtl" ? "rtl" : "");
@@ -81,6 +86,21 @@
     set("eoDocGridLinesPerPage", activeGrid ? grid.linesPerPage : "");
     set("eoDocGridLinePitch", activeGrid && Number(grid.linePitch) > 0 ? grid.linePitch : "");
     set("eoDocGridCharSpace", activeGrid && Number(grid.charSpace) > 0 ? grid.charSpace : "");
+    if (dg && typeof dg === "object") {
+      set("eoDrawingGridDisplay", dg.display ? "true" : "");
+      set("eoDrawingGridUseMargins", dg.useMargins === false ? "false" : "");
+      set("eoDrawingGridH", Number(dg.horizontalSpacing) > 0 ? dg.horizontalSpacing : "");
+      set("eoDrawingGridV", Number(dg.verticalSpacing) > 0 ? dg.verticalSpacing : "");
+      set("eoDrawingGridOriginX", Number(dg.horizontalOrigin) > 0 ? dg.horizontalOrigin : "");
+      set("eoDrawingGridOriginY", Number(dg.verticalOrigin) > 0 ? dg.verticalOrigin : "");
+      set("eoDrawingGridEveryH", Number.isInteger(dg.horizontalEvery) ? dg.horizontalEvery : "");
+      set("eoDrawingGridEveryV", Number.isInteger(dg.verticalEvery) ? dg.verticalEvery : "");
+      if (dg.display) set("eoDocGridLines", "true");
+    } else {
+      for (const k of ["eoDrawingGridDisplay", "eoDrawingGridUseMargins", "eoDrawingGridH", "eoDrawingGridV", "eoDrawingGridOriginX", "eoDrawingGridOriginY", "eoDrawingGridEveryH", "eoDrawingGridEveryV"]) {
+        delete root.dataset[k];
+      }
+    }
     syncSectionFlow(root, source);
   }
 

@@ -1251,6 +1251,38 @@
   color: var(--color-text);
 }
 
+.dialog-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-height-sm);
+  width: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  padding: 0;
+  cursor: pointer;
+}
+
+.dialog-help:hover,
+.dialog-help[aria-pressed="true"] {
+  color: var(--color-text);
+}
+
+.dialog-help:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  border-radius: var(--control-radius);
+}
+
+.dialog-help .eo-icon {
+  width: var(--chevron-glyph-sm);
+  height: var(--chevron-glyph-sm);
+  stroke-width: 2.25;
+}
+
 .dialog-body {
   padding: var(--space-6);
 }

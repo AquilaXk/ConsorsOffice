@@ -347,3 +347,78 @@ fn cell_fills_and_font_colours_are_drawn_in_the_sheet_pdf() {
     );
     assert_eq!(out.matches(" re f").count(), 3, "one box per filled cell");
 }
+
+/// Extracts `(x, y)` coordinates from PDF `Tm` / `Td` text positioning operators in content streams.
+fn text_positions(pdf: &str) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    for line in pdf.lines() {
+        let trimmed = line.trim();
+        if let Some(prefix) = trimmed.strip_suffix(" Td") {
+            let nums: Vec<f64> = prefix
+                .split_whitespace()
+                .filter_map(|t| t.parse::<f64>().ok())
+                .collect();
+            if nums.len() >= 2 {
+                out.push((nums[nums.len() - 2], nums[nums.len() - 1]));
+            }
+        } else if let Some(idx) = trimmed.find(" Td ") {
+            let nums: Vec<f64> = trimmed[..idx]
+                .split_whitespace()
+                .filter_map(|t| t.parse::<f64>().ok())
+                .collect();
+            if nums.len() >= 2 {
+                out.push((nums[nums.len() - 2], nums[nums.len() - 1]));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_vertical_document_pdf_lays_out_right_to_left_columns_and_respects_doc_grid_pitch() {
+    let payload = concat!(
+        r#"{"sourceFormat":"docx","targetFormat":"pdf","title":"세로","blocks":["#,
+        r#"{"type":"paragraph","runs":[{"text":"가나다"}]},"#,
+        r#"{"type":"paragraph","runs":[{"text":"라마바"}]}"#,
+        r#"],"pageSetup":{"paper":{"width":11906,"height":16838},"#,
+        r#""margins":{"top":1701,"bottom":1440,"header":851,"footer":992,"left":1440,"right":1440},"#,
+        r#""textDirection":"vertical","docGrid":{"type":"lines","charsPerLine":35,"linesPerPage":25,"linePitch":600}}}"#
+    );
+    let out = pdf(payload).unwrap();
+    let boxes = media_boxes(&out);
+    assert_eq!(boxes.len(), 1);
+    let pos = text_positions(&out);
+    // 6 characters across 2 vertical columns: first 3 share column 0 X (near right margin),
+    // descending in Y; next 3 share column 1 X stepped left by linePitch (600 twips = 30 pt).
+    assert!(pos.len() >= 6, "positions: {pos:?}");
+    assert!((pos[0].0 - pos[1].0).abs() < 0.05 && (pos[1].0 - pos[2].0).abs() < 0.05);
+    assert!(
+        pos[0].1 > pos[1].1 && pos[1].1 > pos[2].1,
+        "chars descend vertically: {pos:?}"
+    );
+    assert!(
+        (pos[0].0 - pos[3].0 - 30.0).abs() < 0.5,
+        "second column steps right-to-left by 30pt docGrid linePitch: {pos:?}"
+    );
+    assert!(pos[3].1 > pos[4].1 && pos[4].1 > pos[5].1);
+}
+
+#[test]
+fn horizontal_doc_grid_line_pitch_controls_pdf_line_spacing_and_page_count() {
+    let body = (0..30)
+        .map(|i| format!(r#"{{"type":"paragraph","runs":[{{"text":"줄{i}"}}]}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let tight = format!(
+        r#"{{"sourceFormat":"docx","targetFormat":"pdf","title":"g1","blocks":[{body}],"pageSetup":{{"docGrid":{{"type":"lines","charsPerLine":35,"linesPerPage":40,"linePitch":320}}}}}}"#
+    );
+    let wide = format!(
+        r#"{{"sourceFormat":"docx","targetFormat":"pdf","title":"g2","blocks":[{body}],"pageSetup":{{"docGrid":{{"type":"lines","charsPerLine":35,"linesPerPage":15,"linePitch":900}}}}}}"#
+    );
+    let pages_tight = media_boxes(&pdf(&tight).unwrap()).len();
+    let pages_wide = media_boxes(&pdf(&wide).unwrap()).len();
+    assert!(
+        pages_wide > pages_tight,
+        "wider docGrid linePitch (45pt) must span more pages than tighter pitch (16pt): tight={pages_tight}, wide={pages_wide}"
+    );
+}

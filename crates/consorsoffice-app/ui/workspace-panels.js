@@ -85,7 +85,7 @@
     editor.style.fontSize = ls.fontSize || "";
     editor.style.lineHeight = ls.lineHeight || "";
     editor.style.textAlign = ls.textAlign || "";
-    ["paperSize", "eoPage", "eoFirstPage", "eoEvenOdd", "eoVerticalAlign", "eoSuppressEndnotes", "eoTrackChanges", "eoDefaults", "eoWordMeta", "eoWatermarkText", "eoDocFlavor", "eoSectionDirection", "eoTextDirection", "eoDocGridKind", "eoDocGridChars", "eoDocGridLinesPerPage", "eoDocGridLines", "styleRole", "showCtrlMarks", "showParaMarks"].forEach((k) => {
+    ["paperSize", "eoPage", "eoFirstPage", "eoEvenOdd", "eoVerticalAlign", "eoSuppressEndnotes", "eoTrackChanges", "eoDefaults", "eoWordMeta", "eoWatermarkText", "eoDocFlavor", "eoSectionDirection", "eoTextDirection", "eoDocGridKind", "eoDocGridChars", "eoDocGridLinesPerPage", "eoDocGridLines", "eoDrawingGridDisplay", "eoDrawingGridUseMargins", "eoDrawingGridH", "eoDrawingGridV", "eoDrawingGridOriginX", "eoDrawingGridOriginY", "eoDrawingGridEveryH", "eoDrawingGridEveryV", "styleRole", "showCtrlMarks", "showParaMarks"].forEach((k) => {
       if (ls[k]) {
         editor.dataset[k] = ls[k];
       } else {

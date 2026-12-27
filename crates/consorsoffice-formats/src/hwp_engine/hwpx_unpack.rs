@@ -203,7 +203,8 @@ fn strip_nested_containers(xml: &str) -> String {
     s = strip_tag_blocks(&s, "hp:drawText");
     s = strip_tag_blocks(&s, "hp:caption");
     s = strip_tag_blocks(&s, "hp:header");
-    strip_tag_blocks(&s, "hp:footer")
+    s = strip_tag_blocks(&s, "hp:footer");
+    strip_tag_blocks(&s, "hp:fieldBegin")
 }
 
 fn extract_paragraph_with_nested(

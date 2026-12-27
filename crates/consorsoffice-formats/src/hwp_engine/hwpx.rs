@@ -1,13 +1,26 @@
 //! KS X 6101 (OWPML) HWPX container codec for `.hwpx` and `.hwtx` under `hwp_engine`.
-
+//!
+//! The writer stores `mimetype` first (uncompressed), lists every part in both
+//! `META-INF/manifest.xml` and `Contents/content.hpf`, writes a populated `header.xml`
+//! (fonts, character/paragraph shapes, styles), `version.xml`, and `settings.xml`, places
+//! `hp:secPr` in the first paragraph of `section0.xml`, references shape IDs from every paragraph
+//! and run, and wraps tables as `hp:p > hp:run > hp:tbl` with `hp:tc > hp:subList > hp:p` cells.
+//! Document metadata (template flag, issuing agency, approval lines) lives in OPF `opf:meta`.
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
 
 use super::hwpx_parts::{
-    header_xml, header_xml_with_all, hwpx_col_ctrl_xml, manifest_xml, section_properties_xml,
-    text_width, HwpxCharShape, HwpxParaShape, HwpxStyle, CELL_HEIGHT, CONTAINER_XML,
-    DEFAULT_CHAR_HEIGHT, DEFAULT_FONT_FACE, DEFAULT_LINE_SPACING, HEADING_BULLET, HEADING_NONE,
-    HEADING_NUMBER, HEADING_OUTLINE, HWPUNIT_PER_TWIP, LIST_LEFT_MARGIN, MAX_HWPX_BORDER_FILLS,
-    NS_CORE, NS_PARAGRAPH, NS_SECTION, SETTINGS_XML, VERSION_XML,
+    char_pr_xml, custom_border_fill_xml, header_xml, header_xml_with_review, hwpx_col_ctrl_xml,
+    manifest_xml, para_pr_xml, section_properties_xml, style_xml, text_width,
+    track_change_author_xml, track_change_xml, HwpxCharShape, HwpxParaShape, HwpxStyle,
+    HwpxTrackChangeAuthor, HwpxTrackChangeEntry, CELL_HEIGHT, CONTAINER_XML, DEFAULT_CHAR_HEIGHT,
+    DEFAULT_FONT_FACE, DEFAULT_LINE_SPACING, HEADING_BULLET, HEADING_NONE, HEADING_NUMBER,
+    HEADING_OUTLINE, HWPUNIT_PER_TWIP, LIST_LEFT_MARGIN, MAX_HWPX_BORDER_FILLS,
+    MEMO_PROPERTIES_XML, NS_CORE, NS_PARAGRAPH, NS_SECTION, SETTINGS_XML, VERSION_XML,
+};
+use crate::hwpx_patcher::{
+    hwpx_block_fingerprint, hwpx_page_frame_fingerprint, patch_header_xml, HwpxHeaderPatch,
+    HwpxPreservedPackage,
 };
 pub(crate) use super::hwpx_unpack::section_xml;
 use crate::doc_engine::docx_write_helpers::slice_cell_links;
@@ -23,15 +36,26 @@ use crate::rich_link_writers::{external_link_groups, hwpx_link_begin, hwpx_link_
 use crate::rich_list_writers::{
     hwpx_numberings_xml, hwpx_ordered_run_ids, list_kind_of, plan_lists, HWPX_MAX_LIST_LEVEL,
 };
-use crate::rich_notes::{is_deleted_run, RichNoteKind};
+use crate::rich_notes::{
+    is_deleted_run, RichComment, RichNoteKind, RichRevision, RichRevisionKind, MAX_AUTHOR_BYTES,
+    MAX_DATE_BYTES, MAX_REVISIONS_PER_DOCUMENT,
+};
 use crate::rich_page_frame::{
     hwpx_frame_control_typed, hwpx_number_control, hwpx_page_hiding_control,
 };
 use crate::rich_table::{CellSpan, RichTable, TableCellLink};
-use crate::rich_table_style::{next_cell_style, slice_cell_images, CellFill, TableCellBorders};
+use crate::rich_table_style::{
+    next_cell_style, slice_cell_images, CellFill, TableBorderEdge, TableBorderKind,
+    TableCellBorders,
+};
+use crate::rich_word_blocks::{
+    is_reserved_style_name, RichBorderLine, RichBorderStyle, RichParagraphWord, RichStyleDef,
+    MAX_CUSTOM_STYLES,
+};
 use crate::rtf_xml_helpers::{
     extract_attr, extract_attr_from_fragment, extract_tag_bodies, extract_tags_with_attrs,
 };
+use crate::text_limits::truncate_utf8;
 use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
 
 /// OPF metadata entry marking a document as a template (`.hwtx`).
@@ -66,20 +90,151 @@ pub struct HwpxPayload {
     pub tables: Vec<Vec<Vec<String>>>,
 }
 
+/// The shape tables of `header.xml` (fonts, character and paragraph shapes, styles, memos,
+/// track changes) and the paragraph writer that fills them.
 struct ShapeTables {
     char_shapes: Vec<HwpxCharShape>,
-    char_map: std::collections::HashMap<HwpxCharShape, usize>,
+    char_map: HashMap<HwpxCharShape, usize>,
+    char_id_offset: usize,
     para_shapes: Vec<HwpxParaShape>,
-    para_map: std::collections::HashMap<HwpxParaShape, usize>,
+    para_map: HashMap<HwpxParaShape, usize>,
+    para_id_offset: usize,
     styles: Vec<HwpxStyle>,
-    style_map: std::collections::HashMap<u8, usize>,
+    style_map: HashMap<u8, usize>,
+    custom_style_map: HashMap<String, usize>,
+    style_id_offset: usize,
     fonts: Vec<String>,
-    font_map: std::collections::HashMap<String, usize>,
+    font_map: HashMap<String, usize>,
+    font_id_offset: usize,
     border_fills: Vec<(CellFill, TableCellBorders)>,
-    border_fill_map: std::collections::HashMap<(CellFill, TableCellBorders), u32>,
+    border_fill_map: HashMap<(CellFill, TableCellBorders), u32>,
+    border_fill_id_offset: u32,
     next_field_id: u32,
     file_text: String,
-    notes_by_key: std::collections::HashMap<(RichNoteKind, u32), String>,
+    notes_by_key: HashMap<(RichNoteKind, u32), String>,
+    comments_by_id: HashMap<u32, RichComment>,
+    has_memos: bool,
+    track_changes: Vec<HwpxTrackChangeEntry>,
+    track_change_map: HashMap<(u32, bool, String, String), u32>,
+    used_tc_ids: HashSet<u32>,
+    next_tc_id: u32,
+    tc_id_offset: u32,
+    track_change_authors: Vec<HwpxTrackChangeAuthor>,
+    track_change_author_map: HashMap<String, u32>,
+    tc_author_id_offset: u32,
+}
+
+fn hwpx_align_token(align: Option<RichAlignment>) -> Option<&'static str> {
+    match align {
+        None => None,
+        Some(RichAlignment::Left) => Some("LEFT"),
+        Some(RichAlignment::Center) => Some("CENTER"),
+        Some(RichAlignment::Right) => Some("RIGHT"),
+        Some(RichAlignment::Justify) => Some("JUSTIFY"),
+        Some(RichAlignment::Distribute) => Some("DISTRIBUTE"),
+    }
+}
+
+fn para_border_edge(line: Option<&RichBorderLine>) -> (TableBorderEdge, u32) {
+    let Some(line) = line.and_then(|l| l.clone().checked()) else {
+        return (TableBorderEdge::NONE, 0);
+    };
+    let rgb = line.color.as_deref().and_then(hex_rgb).unwrap_or(0);
+    let kind = match line.style {
+        RichBorderStyle::Double => TableBorderKind::Double,
+        RichBorderStyle::Dashed => TableBorderKind::Dashed,
+        RichBorderStyle::Dotted => TableBorderKind::Dotted,
+        RichBorderStyle::Single => {
+            if line.eighths >= 8 {
+                TableBorderKind::Thick
+            } else {
+                TableBorderKind::Thin
+            }
+        }
+    };
+    (
+        TableBorderEdge::new(kind, rgb),
+        u32::from(line.space_pt) * 100,
+    )
+}
+
+fn para_border_fill(w: &RichParagraphWord) -> Option<(CellFill, TableCellBorders, [u32; 4])> {
+    let fill = w
+        .shading
+        .as_deref()
+        .and_then(CellFill::from_hex)
+        .unwrap_or_else(CellFill::none);
+    let bdr = w.borders.as_ref().filter(|b| !b.is_empty());
+    if fill.is_none() && bdr.is_none() {
+        return None;
+    }
+    let (left, ol) = para_border_edge(bdr.and_then(|b| b.left.as_ref()));
+    let (right, or) = para_border_edge(bdr.and_then(|b| b.right.as_ref()));
+    let (top, ot) = para_border_edge(bdr.and_then(|b| b.top.as_ref()));
+    let (bottom, ob) = para_border_edge(bdr.and_then(|b| b.bottom.as_ref()));
+    Some((
+        fill,
+        TableCellBorders {
+            top,
+            right,
+            bottom,
+            left,
+        },
+        [ol, or, ot, ob],
+    ))
+}
+
+fn clean_control_chars(raw: &str, max_bytes: usize) -> String {
+    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    truncate_utf8(&cleaned, max_bytes)
+}
+
+fn hwpx_memo_begin(field_id: u32, comment: &RichComment, next_para_id: &mut u32) -> String {
+    let author = XmlSanitizer::escape(&clean_control_chars(&comment.author, MAX_AUTHOR_BYTES));
+    let date = XmlSanitizer::escape(&clean_control_chars(&comment.date, MAX_DATE_BYTES));
+    let mut paras = String::new();
+    for line in comment.text.split('\n') {
+        let pid = *next_para_id;
+        *next_para_id = next_para_id.saturating_add(1);
+        let _ = write!(
+            paras,
+            "<hp:p id=\"{pid}\" paraPrIDRef=\"0\" styleIDRef=\"0\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>{}</hp:t></hp:run></hp:p>",
+            XmlSanitizer::escape(line)
+        );
+    }
+    format!(
+        concat!(
+            "<hp:run charPrIDRef=\"0\"><hp:ctrl>",
+            "<hp:fieldBegin id=\"{fid}\" type=\"MEMO\" name=\"\" editable=\"0\" dirty=\"0\" zorder=\"-1\" fieldid=\"{cid}\">",
+            "<hp:parameters cnt=\"4\" name=\"\">",
+            "<hp:stringParam name=\"Author\">{author}</hp:stringParam>",
+            "<hp:stringParam name=\"CreateDateTime\">{date}</hp:stringParam>",
+            "<hp:integerParam name=\"Number\">{cid}</hp:integerParam>",
+            "<hp:stringParam name=\"MemoShapeIDRef\">1</hp:stringParam>",
+            "</hp:parameters>",
+            "<hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"TOP\" ",
+            "linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" ",
+            "hasTextRef=\"0\" hasNumRef=\"0\">{paras}</hp:subList>",
+            "</hp:fieldBegin></hp:ctrl></hp:run>"
+        ),
+        fid = field_id,
+        cid = comment.id,
+        author = author,
+        date = date,
+        paras = paras,
+    )
+}
+
+fn hwpx_tc_begin(mark_id: u32, tc_id: u32) -> String {
+    format!(
+        "<hp:run charPrIDRef=\"0\"><hp:ctrl><hp:trackChangeBegin id=\"{mark_id}\" TcId=\"{tc_id}\" paraend=\"0\"/></hp:ctrl></hp:run>"
+    )
+}
+
+fn hwpx_tc_end(mark_id: u32, tc_id: u32) -> String {
+    format!(
+        "<hp:run charPrIDRef=\"0\"><hp:ctrl><hp:trackChangeEnd id=\"{mark_id}\" TcId=\"{tc_id}\"/></hp:ctrl></hp:run>"
+    )
 }
 
 fn hwpx_spacing_percent(run: &crate::RichRun, base_height: u32) -> i8 {
@@ -97,36 +252,142 @@ fn hex_rgb(hex: &str) -> Option<u32> {
     u32::from_str_radix(hex, 16).ok()
 }
 
-fn intern<T: Eq + std::hash::Hash + Copy>(
+/// Index of `item` in `table` offset by `id_offset`, added when it is new.
+fn intern_with_offset<T: Eq + std::hash::Hash + Copy>(
     table: &mut Vec<T>,
-    map: &mut std::collections::HashMap<T, usize>,
+    map: &mut HashMap<T, usize>,
+    id_offset: usize,
     item: T,
 ) -> usize {
-    if let Some(&idx) = map.get(&item) {
-        return idx;
+    if let Some(&id) = map.get(&item) {
+        return id;
     }
-    let idx = table.len();
+    let id = id_offset + table.len();
     table.push(item);
-    map.insert(item, idx);
-    idx
+    map.insert(item, id);
+    id
 }
 
 impl ShapeTables {
     fn new() -> Self {
         Self {
             char_shapes: vec![HwpxCharShape::default()],
-            char_map: std::collections::HashMap::from([(HwpxCharShape::default(), 0)]),
+            char_map: HashMap::from([(HwpxCharShape::default(), 0)]),
+            char_id_offset: 0,
             para_shapes: vec![HwpxParaShape::default()],
-            para_map: std::collections::HashMap::from([(HwpxParaShape::default(), 0)]),
+            para_map: HashMap::from([(HwpxParaShape::default(), 0)]),
+            para_id_offset: 0,
             styles: Vec::new(),
-            style_map: std::collections::HashMap::new(),
+            style_map: HashMap::new(),
+            custom_style_map: HashMap::new(),
+            style_id_offset: 1,
             fonts: Vec::new(),
-            font_map: std::collections::HashMap::new(),
+            font_map: HashMap::new(),
+            font_id_offset: 1,
             border_fills: Vec::new(),
-            border_fill_map: std::collections::HashMap::new(),
+            border_fill_map: HashMap::new(),
+            border_fill_id_offset: 3,
             next_field_id: 0,
             file_text: String::new(),
-            notes_by_key: std::collections::HashMap::new(),
+            notes_by_key: HashMap::new(),
+            comments_by_id: HashMap::new(),
+            has_memos: false,
+            track_changes: Vec::new(),
+            track_change_map: HashMap::new(),
+            used_tc_ids: HashSet::new(),
+            next_tc_id: 1,
+            tc_id_offset: 0,
+            track_change_authors: Vec::new(),
+            track_change_author_map: HashMap::new(),
+            tc_author_id_offset: 0,
+        }
+    }
+
+    fn from_preserved(pkg: &HwpxPreservedPackage) -> Self {
+        let h = pkg.header_ids;
+        Self {
+            char_shapes: Vec::new(),
+            char_map: HashMap::new(),
+            char_id_offset: h.max_char_pr_id.saturating_add(1),
+            para_shapes: Vec::new(),
+            para_map: HashMap::new(),
+            para_id_offset: h.max_para_pr_id.saturating_add(1),
+            styles: Vec::new(),
+            style_map: HashMap::new(),
+            custom_style_map: HashMap::new(),
+            style_id_offset: h.max_style_id.saturating_add(1),
+            fonts: Vec::new(),
+            font_map: HashMap::new(),
+            font_id_offset: h.max_font_id.saturating_add(1),
+            border_fills: Vec::new(),
+            border_fill_map: HashMap::new(),
+            border_fill_id_offset: h.max_border_fill_id.saturating_add(1),
+            next_field_id: pkg.max_field_id,
+            file_text: String::new(),
+            notes_by_key: HashMap::new(),
+            comments_by_id: HashMap::new(),
+            has_memos: false,
+            track_changes: Vec::new(),
+            track_change_map: HashMap::new(),
+            used_tc_ids: HashSet::new(),
+            next_tc_id: h.max_tc_id.saturating_add(1),
+            tc_id_offset: h.max_tc_id,
+            track_change_authors: Vec::new(),
+            track_change_author_map: HashMap::new(),
+            tc_author_id_offset: h.max_tc_author_id,
+        }
+    }
+
+    fn to_header_patch(&self, pkg: &HwpxPreservedPackage) -> HwpxHeaderPatch {
+        let extra_fonts = self
+            .fonts
+            .iter()
+            .enumerate()
+            .map(|(i, face)| (self.font_id_offset + i, face.clone()))
+            .collect();
+        let extra_border_fills_xml = self
+            .border_fills
+            .iter()
+            .enumerate()
+            .map(|(i, &(fill, borders))| {
+                custom_border_fill_xml(self.border_fill_id_offset as usize + i, fill, borders)
+            })
+            .collect();
+        let extra_char_prs_xml = self
+            .char_shapes
+            .iter()
+            .enumerate()
+            .map(|(i, s)| char_pr_xml(self.char_id_offset + i, s))
+            .collect();
+        let extra_para_prs_xml = self
+            .para_shapes
+            .iter()
+            .enumerate()
+            .map(|(i, s)| para_pr_xml(self.para_id_offset + i, s))
+            .collect();
+        let extra_styles_xml = self
+            .styles
+            .iter()
+            .enumerate()
+            .map(|(i, s)| style_xml(self.style_id_offset + i, s))
+            .collect();
+        let memo_properties_xml = (self.has_memos && !pkg.header_ids.has_memo_properties)
+            .then(|| MEMO_PROPERTIES_XML.to_string());
+        let extra_track_changes_xml = self.track_changes.iter().map(track_change_xml).collect();
+        let extra_track_change_authors_xml = self
+            .track_change_authors
+            .iter()
+            .map(track_change_author_xml)
+            .collect();
+        HwpxHeaderPatch {
+            extra_fonts,
+            extra_border_fills_xml,
+            extra_char_prs_xml,
+            extra_para_prs_xml,
+            extra_styles_xml,
+            memo_properties_xml,
+            extra_track_changes_xml,
+            extra_track_change_authors_xml,
         }
     }
 
@@ -146,12 +407,15 @@ impl ShapeTables {
                 "HWPX 테두리·배경 정의 수가 한도({MAX_HWPX_BORDER_FILLS})를 초과했습니다."
             )));
         }
+        let id = self
+            .border_fill_id_offset
+            .saturating_add(self.border_fills.len() as u32);
         self.border_fills.push((fill, borders));
-        let id = (self.border_fills.len() + 2) as u32;
         self.border_fill_map.insert((fill, borders), id);
         Ok(id)
     }
 
+    /// Index (0 is the default face) of a font name.
     fn font_index(&mut self, name: &str) -> usize {
         if name == DEFAULT_FONT_FACE {
             return 0;
@@ -159,10 +423,130 @@ impl ShapeTables {
         if let Some(&idx) = self.font_map.get(name) {
             return idx;
         }
+        let id = self.font_id_offset + self.fonts.len();
         self.fonts.push(name.to_string());
-        let idx = self.fonts.len();
-        self.font_map.insert(name.to_string(), idx);
-        idx
+        self.font_map.insert(name.to_string(), id);
+        id
+    }
+
+    fn intern_char(&mut self, shape: HwpxCharShape) -> usize {
+        intern_with_offset(
+            &mut self.char_shapes,
+            &mut self.char_map,
+            self.char_id_offset,
+            shape,
+        )
+    }
+
+    fn intern_para(&mut self, shape: HwpxParaShape) -> usize {
+        intern_with_offset(
+            &mut self.para_shapes,
+            &mut self.para_map,
+            self.para_id_offset,
+            shape,
+        )
+    }
+
+    /// Registers custom user styles (`doc.styles`) into `<hh:styles>` with their own `paraPr` & `charPr`.
+    fn register_custom_styles(&mut self, styles: &[RichStyleDef]) {
+        for raw in styles.iter().take(MAX_CUSTOM_STYLES) {
+            let Some(def) = raw.clone().checked() else {
+                continue;
+            };
+            if def.name == "바탕글"
+                || is_reserved_style_name(&def.name)
+                || self.custom_style_map.contains_key(&def.name)
+            {
+                continue;
+            }
+            let font = def.font.as_deref().map_or(0, |f| self.font_index(f));
+            let char_shape = HwpxCharShape {
+                bold: def.bold,
+                italic: def.italic,
+                underline: def.underline,
+                height: def
+                    .size_half_pt
+                    .map_or(DEFAULT_CHAR_HEIGHT, |s| u32::from(s) * 50),
+                font,
+                font_east: font,
+                text_color: def.color.as_deref().and_then(hex_rgb),
+                ..HwpxCharShape::default()
+            };
+            let para_shape = HwpxParaShape {
+                align: hwpx_align_token(def.alignment),
+                left_margin: def
+                    .left_indent_twips
+                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+                intent: def
+                    .first_line_indent_twips
+                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP as i32)),
+                prev_margin: def
+                    .space_before_twips
+                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+                next_margin: def
+                    .space_after_twips
+                    .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+                line_spacing: def.line_spacing.unwrap_or(DEFAULT_LINE_SPACING),
+                ..HwpxParaShape::default()
+            };
+            let char_pr = self.intern_char(char_shape);
+            let para_pr = self.intern_para(para_shape);
+            let style_id = self.style_id_offset + self.styles.len();
+            self.styles.push(HwpxStyle {
+                name: def.name.clone(),
+                eng_name: def.name.clone(),
+                para_pr,
+                char_pr,
+            });
+            self.custom_style_map.insert(def.name, style_id);
+        }
+    }
+
+    fn intern_track_change(&mut self, rev: &RichRevision) -> Option<u32> {
+        let is_delete = rev.kind == RichRevisionKind::Delete;
+        let author = clean_control_chars(&rev.author, MAX_AUTHOR_BYTES);
+        let date = clean_control_chars(&rev.date, MAX_DATE_BYTES);
+        let key = (rev.id, is_delete, author.clone(), date.clone());
+        if let Some(&tc_id) = self.track_change_map.get(&key) {
+            return Some(tc_id);
+        }
+        if self.track_changes.len() >= MAX_REVISIONS_PER_DOCUMENT {
+            return None;
+        }
+        let author_id = if let Some(&aid) = self.track_change_author_map.get(&author) {
+            aid
+        } else {
+            let aid = self
+                .tc_author_id_offset
+                .saturating_add(self.track_change_authors.len() as u32)
+                .saturating_add(1);
+            self.track_change_authors.push(HwpxTrackChangeAuthor {
+                id: aid,
+                name: author.clone(),
+            });
+            self.track_change_author_map.insert(author, aid);
+            aid
+        };
+        let tc_id =
+            if rev.id >= 1 && rev.id > self.tc_id_offset && !self.used_tc_ids.contains(&rev.id) {
+                rev.id
+            } else {
+                while self.used_tc_ids.contains(&self.next_tc_id) || self.next_tc_id == 0 {
+                    self.next_tc_id = self.next_tc_id.saturating_add(1);
+                }
+                let id = self.next_tc_id;
+                self.next_tc_id = self.next_tc_id.saturating_add(1);
+                id
+            };
+        self.used_tc_ids.insert(tc_id);
+        self.track_changes.push(HwpxTrackChangeEntry {
+            id: tc_id,
+            is_delete,
+            date,
+            author_id,
+        });
+        self.track_change_map.insert(key, tc_id);
+        Some(tc_id)
     }
 
     fn write_paragraph(
@@ -170,7 +554,7 @@ impl ShapeTables {
         sec: &mut SectionWriter,
         p: &RichParagraph,
         ordered_run_id: Option<u32>,
-    ) {
+    ) -> Result<(), ConsorsOfficeError> {
         let level = if (1..=6).contains(&p.heading_level) {
             p.heading_level
         } else {
@@ -202,15 +586,12 @@ impl ShapeTables {
         } else {
             list_lvl
         };
+        let (border_fill_id, border_offsets) = match para_border_fill(&p.word) {
+            Some((fill, borders, offsets)) => (self.border_fill_id(fill, borders)?, offsets),
+            None => (1, [0; 4]),
+        };
         let para = HwpxParaShape {
-            align: match p.alignment {
-                None => None,
-                Some(RichAlignment::Left) => Some("LEFT"),
-                Some(RichAlignment::Center) => Some("CENTER"),
-                Some(RichAlignment::Right) => Some("RIGHT"),
-                Some(RichAlignment::Justify) => Some("JUSTIFY"),
-                Some(RichAlignment::Distribute) => Some("DISTRIBUTE"),
-            },
+            align: hwpx_align_token(p.alignment),
             heading_type,
             heading_id_ref,
             heading_level,
@@ -229,9 +610,17 @@ impl ShapeTables {
             intent: p
                 .first_line_indent_twips
                 .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP as i32)),
+            prev_margin: p
+                .space_before_twips
+                .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
+            next_margin: p
+                .space_after_twips
+                .map_or(0, |t| t.saturating_mul(HWPUNIT_PER_TWIP)),
             line_spacing: p.line_spacing.unwrap_or(DEFAULT_LINE_SPACING),
+            border_fill_id,
+            border_offsets,
         };
-        let para_pr = intern(&mut self.para_shapes, &mut self.para_map, para);
+        let para_pr = self.intern_para(para);
         let base = HwpxCharShape {
             bold: level > 0,
             height: [1600, 1400, 1300, 1200, 1100, 1000]
@@ -241,43 +630,110 @@ impl ShapeTables {
             ..HwpxCharShape::default()
         };
         let style = if level > 0 {
-            let char_pr = intern(&mut self.char_shapes, &mut self.char_map, base);
-            let idx = *self.style_map.entry(level).or_insert_with(|| {
+            let char_pr = self.intern_char(base);
+            if let Some(&sid) = self.style_map.get(&level) {
+                sid
+            } else {
+                let sid = self.style_id_offset + self.styles.len();
                 self.styles.push(HwpxStyle {
                     name: format!("개요 {level}"),
                     eng_name: format!("Outline {level}"),
                     para_pr,
                     char_pr,
                 });
-                self.styles.len() - 1
-            });
-            idx + 1
+                self.style_map.insert(level, sid);
+                sid
+            }
         } else {
-            0
+            p.word
+                .style_name
+                .as_deref()
+                .and_then(|name| self.custom_style_map.get(name).copied())
+                .unwrap_or_default()
         };
         sec.open_paragraph_with_cols(para_pr, style, p.columns);
+
         let groups = external_link_groups(&p.runs);
-        let mut wrote_run = false;
+        let mut wrote_visible_run = false;
         if groups.is_empty() {
-            let char_pr = intern(&mut self.char_shapes, &mut self.char_map, base);
+            let char_pr = self.intern_char(base);
             sec.run(char_pr, "");
-            wrote_run = true;
+            wrote_visible_run = true;
         }
+
+        // Strict LIFO nesting: link (outer) -> memo (middle) -> revision (inner).
+        let mut active_link: Option<(&str, u32)> = None;
+        let mut active_memo: Option<(u32, u32)> = None;
+        let mut active_tc: Option<(u32, u32)> = None;
         let mut open_bookmarks: Vec<(String, u32)> = Vec::new();
-        for (link, group) in groups {
-            let visible: Vec<&crate::RichRun> =
-                group.into_iter().filter(|r| !is_deleted_run(r)).collect();
-            if visible.is_empty() {
-                continue;
-            }
-            let field_id = link.map(|url| {
-                self.next_field_id += 1;
-                sec.xml.push_str(&hwpx_link_begin(self.next_field_id, url));
-                self.next_field_id
-            });
-            for run in visible {
+
+        for (group_link, group) in groups {
+            for run in group {
+                let deleted = is_deleted_run(run);
+                let want_link = if deleted { None } else { group_link };
+                let want_memo = run
+                    .comment_id
+                    .filter(|cid| self.comments_by_id.contains_key(cid));
+                let want_tc = run
+                    .revision
+                    .as_ref()
+                    .and_then(|rev| self.intern_track_change(rev));
+
+                let link_changed = active_link.map(|(u, _)| u) != want_link;
+                let memo_changed = link_changed || active_memo.map(|(c, _)| c) != want_memo;
+                let tc_changed = memo_changed || active_tc.map(|(t, _)| t) != want_tc;
+
+                if tc_changed {
+                    if let Some((tc_id, mark_id)) = active_tc.take() {
+                        sec.xml.push_str(&hwpx_tc_end(mark_id, tc_id));
+                    }
+                }
+                if memo_changed {
+                    if let Some((_, fid)) = active_memo.take() {
+                        sec.xml
+                            .push_str(&crate::rich_word_codec::hwpx_field_end(fid));
+                    }
+                }
+                if link_changed {
+                    if let Some((_, fid)) = active_link.take() {
+                        sec.xml.push_str(&hwpx_link_end(fid));
+                    }
+                }
+
+                if let Some(url) = want_link {
+                    if active_link.is_none() {
+                        self.next_field_id = self.next_field_id.saturating_add(1);
+                        let fid = self.next_field_id;
+                        sec.xml.push_str(&hwpx_link_begin(fid, url));
+                        active_link = Some((url, fid));
+                    }
+                }
+                if let Some(cid) = want_memo {
+                    if active_memo.is_none() {
+                        if let Some(comment) = self.comments_by_id.get(&cid).cloned() {
+                            self.next_field_id = self.next_field_id.saturating_add(1);
+                            let fid = self.next_field_id;
+                            self.has_memos = true;
+                            sec.xml.push_str(&hwpx_memo_begin(
+                                fid,
+                                &comment,
+                                &mut sec.next_para_id,
+                            ));
+                            active_memo = Some((cid, fid));
+                        }
+                    }
+                }
+                if let Some(tc_id) = want_tc {
+                    if active_tc.is_none() {
+                        self.next_field_id = self.next_field_id.saturating_add(1);
+                        let mark_id = self.next_field_id;
+                        sec.xml.push_str(&hwpx_tc_begin(mark_id, tc_id));
+                        active_tc = Some((tc_id, mark_id));
+                    }
+                }
+
                 if let Some(bm) = run.bookmark_start.as_deref() {
-                    let next = self.next_field_id + 1;
+                    let next = self.next_field_id.saturating_add(1);
                     if let Some(xml) = crate::rich_word_codec::hwpx_bookmark_begin(next, bm) {
                         self.next_field_id = next;
                         sec.xml.push_str(&xml);
@@ -285,7 +741,7 @@ impl ShapeTables {
                     }
                 }
                 let coded_id = run.field_code.as_deref().and_then(|code| {
-                    let next = self.next_field_id + 1;
+                    let next = self.next_field_id.saturating_add(1);
                     crate::rich_word_codec::hwpx_coded_field_begin(next, code).map(|xml| {
                         self.next_field_id = next;
                         sec.xml.push_str(&xml);
@@ -319,7 +775,7 @@ impl ShapeTables {
                     kerning,
                     fx: run.advanced.fx.hwpx_kept(run.underline),
                 };
-                let char_pr = intern(&mut self.char_shapes, &mut self.char_map, shape);
+                let char_pr = self.intern_char(shape);
                 if let Some(key) = run.note_ref {
                     let note_text = self.notes_by_key.remove(&key).unwrap_or_default();
                     sec.note_run(char_pr, key.0, &note_text);
@@ -339,21 +795,31 @@ impl ShapeTables {
                             .push_str(&crate::rich_word_codec::hwpx_field_end(id));
                     }
                 }
-                wrote_run = true;
-            }
-            if let Some(id) = field_id {
-                sec.xml.push_str(&hwpx_link_end(id));
+                if !deleted {
+                    wrote_visible_run = true;
+                }
             }
         }
         while let Some((_, id)) = open_bookmarks.pop() {
             sec.xml
                 .push_str(&crate::rich_word_codec::hwpx_field_end(id));
         }
-        if !wrote_run {
+        if let Some((tc_id, mark_id)) = active_tc.take() {
+            sec.xml.push_str(&hwpx_tc_end(mark_id, tc_id));
+        }
+        if let Some((_, fid)) = active_memo.take() {
+            sec.xml
+                .push_str(&crate::rich_word_codec::hwpx_field_end(fid));
+        }
+        if let Some((_, fid)) = active_link.take() {
+            sec.xml.push_str(&hwpx_link_end(fid));
+        }
+        if !wrote_visible_run {
             sec.xml
                 .push_str("<hp:run charPrIDRef=\"0\"><hp:t/></hp:run>");
         }
         sec.xml.push_str("</hp:p>");
+        Ok(())
     }
 }
 
@@ -370,6 +836,7 @@ struct SectionWriter {
     margins: Option<RichPageMargins>,
     paper: Option<RichPaper>,
     binding: RichBinding,
+    memo_shape_id_ref: u32,
 }
 
 impl SectionWriter {
@@ -387,6 +854,28 @@ impl SectionWriter {
             margins: None,
             paper: None,
             binding: RichBinding::default(),
+            memo_shape_id_ref: 0,
+        }
+    }
+
+    fn from_preserved(pkg: &HwpxPreservedPackage) -> Self {
+        let open_tag = pkg.section_open_tag.as_deref().unwrap_or(concat!(
+            "<hs:sec xmlns:hs=\"http://www.owpml.org/owpml/2011/section\" ",
+            "xmlns:hp=\"http://www.owpml.org/owpml/2011/paragraph\" ",
+            "xmlns:hc=\"http://www.owpml.org/owpml/2011/core\">"
+        ));
+        Self {
+            xml: format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>{open_tag}"),
+            next_para_id: pkg.max_para_id.saturating_add(1),
+            next_table_id: pkg.max_table_id.saturating_add(1).max(1),
+            sec_pr_pending: true,
+            track_columns: true,
+            current_columns: None,
+            frame_controls: String::new(),
+            margins: None,
+            paper: None,
+            binding: RichBinding::default(),
+            memo_shape_id_ref: 0,
         }
     }
 
@@ -402,6 +891,7 @@ impl SectionWriter {
             margins: None,
             paper: None,
             binding: RichBinding::default(),
+            memo_shape_id_ref: 0,
         }
     }
 
@@ -439,6 +929,7 @@ impl SectionWriter {
                 self.paper.as_ref(),
                 self.binding,
                 cols,
+                self.memo_shape_id_ref,
             ));
             self.xml.push_str(&self.frame_controls);
             self.xml.push_str("</hp:run>");
@@ -721,12 +1212,50 @@ impl HwpxCodec {
         is_template: bool,
     ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         check_document_images(doc)?;
+        let preserved_pkg = match doc.source_hwpx_package.as_deref() {
+            Some(pkg) => {
+                pkg.validate()?;
+                Some(pkg)
+            }
+            None => None,
+        };
+        let use_surgical = preserved_pkg.is_some_and(|pkg| pkg.original_header_xml.is_some());
         let mut media = MediaParts::new();
-        let mut sec = SectionWriter::new();
-        let mut shapes = ShapeTables::new();
+        let mut sec = match preserved_pkg.filter(|_| use_surgical) {
+            Some(pkg) => SectionWriter::from_preserved(pkg),
+            None => SectionWriter::new(),
+        };
+        let mut shapes = match preserved_pkg.filter(|_| use_surgical) {
+            Some(pkg) => ShapeTables::from_preserved(pkg),
+            None => ShapeTables::new(),
+        };
         shapes.file_text = doc.display_title();
         for note in doc.validated_notes() {
             shapes.notes_by_key.insert((note.kind, note.id), note.text);
+        }
+        let validated_comments = doc.validated_comments();
+        for comment in &validated_comments {
+            shapes.comments_by_id.insert(comment.id, comment.clone());
+        }
+        if !validated_comments.is_empty() {
+            sec.memo_shape_id_ref = 1;
+        }
+        if !use_surgical {
+            shapes.register_custom_styles(&doc.styles);
+        } else {
+            // Only register custom styles not already declared in the preserved header.
+            if let Some(orig_hdr) = preserved_pkg.and_then(|p| p.original_header_xml.as_deref()) {
+                let missing: Vec<RichStyleDef> = doc
+                    .styles
+                    .iter()
+                    .filter(|s| {
+                        let marker = format!("name=\"{}\"", XmlSanitizer::escape(&s.name));
+                        !orig_hdr.contains(&marker)
+                    })
+                    .cloned()
+                    .collect();
+                shapes.register_custom_styles(&missing);
+            }
         }
         sec.margins = doc.page_frame.margins;
         sec.paper = doc.page_frame.paper;
@@ -736,38 +1265,107 @@ impl HwpxCodec {
         let numberings_xml = hwpx_numberings_xml(&list_plan);
         let pf = &doc.page_frame;
         let eo = pf.even_odd_different;
-        let mut ctrl_id = 0u32;
-        for (header, apply, paragraphs) in [
-            (true, if eo { "ODD" } else { "BOTH" }, &pf.header),
-            (true, "EVEN", &pf.even_header),
-            (false, if eo { "ODD" } else { "BOTH" }, &pf.footer),
-            (false, "EVEN", &pf.even_footer),
-        ] {
-            if (apply == "EVEN" && !eo) || paragraphs.is_empty() {
-                continue;
+        let frame_unchanged = preserved_pkg
+            .is_some_and(|pkg| hwpx_page_frame_fingerprint(pf) == pkg.page_frame_fingerprint);
+        if !use_surgical || !frame_unchanged {
+            let mut ctrl_id = 0u32;
+            for (header, apply, paragraphs) in [
+                (true, if eo { "ODD" } else { "BOTH" }, &pf.header),
+                (true, "EVEN", &pf.even_header),
+                (true, "FIRST", &pf.first_header),
+                (false, if eo { "ODD" } else { "BOTH" }, &pf.footer),
+                (false, "EVEN", &pf.even_footer),
+                (false, "FIRST", &pf.first_footer),
+            ] {
+                if (apply == "EVEN" && !eo)
+                    || (apply == "FIRST" && !pf.first_page_different)
+                    || paragraphs.is_empty()
+                {
+                    continue;
+                }
+                let mut fragment = SectionWriter::fragment(sec.next_para_id);
+                for p in paragraphs {
+                    shapes.write_paragraph(&mut fragment, &frame_paragraph(p), None)?;
+                }
+                sec.next_para_id = fragment.next_para_id;
+                ctrl_id += 1;
+                sec.frame_controls.push_str(&hwpx_frame_control_typed(
+                    header,
+                    ctrl_id,
+                    apply,
+                    &fragment.xml,
+                ));
             }
-            let mut fragment = SectionWriter::fragment(sec.next_para_id);
-            for p in paragraphs {
-                shapes.write_paragraph(&mut fragment, &frame_paragraph(p), None);
+            if pf.first_page_different {
+                let hide_hdr = pf.first_header.is_empty() && pf.has_any_header();
+                let hide_ftr = pf.first_footer.is_empty() && pf.has_any_footer();
+                if hide_hdr || hide_ftr {
+                    sec.frame_controls
+                        .push_str(&hwpx_page_hiding_control(hide_hdr, hide_ftr));
+                }
             }
-            sec.next_para_id = fragment.next_para_id;
-            ctrl_id += 1;
-            sec.frame_controls.push_str(&hwpx_frame_control_typed(
-                header,
-                ctrl_id,
-                apply,
-                &fragment.xml,
-            ));
         }
-        if pf.first_page_different {
-            let hide_hdr = pf.first_header.is_empty() && pf.has_any_header();
-            let hide_ftr = pf.first_footer.is_empty() && pf.has_any_footer();
-            if hide_hdr || hide_ftr {
-                sec.frame_controls
-                    .push_str(&hwpx_page_hiding_control(hide_hdr, hide_ftr));
+
+        // Build O(1) lookup for preserved top-level `<hp:p>` blocks when surgical patching is active.
+        let comments_ref: HashMap<u32, &RichComment> =
+            validated_comments.iter().map(|c| (c.id, c)).collect();
+        let styles_ref: HashMap<&str, &RichStyleDef> =
+            doc.styles.iter().map(|s| (s.name.as_str(), s)).collect();
+        let mut exact_by_idx: HashMap<usize, usize> = HashMap::new();
+        let mut by_fp: HashMap<u64, VecDeque<usize>> = HashMap::new();
+        let mut used_preserved: Vec<bool> = Vec::new();
+        if let Some(pkg) = preserved_pkg.filter(|_| use_surgical) {
+            used_preserved.resize(pkg.preserved_blocks.len(), false);
+            for (pi, pb) in pkg.preserved_blocks.iter().enumerate() {
+                exact_by_idx.entry(pb.block_index).or_insert(pi);
+                by_fp.entry(pb.fingerprint).or_default().push_back(pi);
             }
         }
+
         for (idx, block) in doc.blocks.iter().enumerate() {
+            if let Some(pkg) = preserved_pkg.filter(|_| use_surgical) {
+                let fp = hwpx_block_fingerprint(block, &comments_ref, &styles_ref);
+                let matched_pi = exact_by_idx
+                    .get(&idx)
+                    .copied()
+                    .filter(|&pi| {
+                        let pb = &pkg.preserved_blocks[pi];
+                        !used_preserved[pi]
+                            && pb.fingerprint == fp
+                            && if idx == 0 {
+                                pb.has_sec_pr && frame_unchanged
+                            } else {
+                                !pb.has_sec_pr
+                            }
+                    })
+                    .or_else(|| {
+                        let queue = by_fp.get_mut(&fp)?;
+                        while let Some(pi) = queue.pop_front() {
+                            if used_preserved[pi] {
+                                continue;
+                            }
+                            let pb = &pkg.preserved_blocks[pi];
+                            let ok = if idx == 0 {
+                                pb.has_sec_pr && frame_unchanged
+                            } else {
+                                !pb.has_sec_pr
+                            };
+                            if ok {
+                                return Some(pi);
+                            }
+                        }
+                        None
+                    });
+                if let Some(pi) = matched_pi {
+                    used_preserved[pi] = true;
+                    let pb = &pkg.preserved_blocks[pi];
+                    if idx == 0 && pb.has_sec_pr {
+                        sec.sec_pr_pending = false;
+                    }
+                    sec.xml.push_str(&pb.raw_xml);
+                    continue;
+                }
+            }
             match block {
                 RichBlock::Paragraph(p) => {
                     let ordered_id = list_plan
@@ -776,7 +1374,7 @@ impl HwpxCodec {
                         .copied()
                         .flatten()
                         .and_then(|run| ordered_ids.get(run).copied());
-                    shapes.write_paragraph(&mut sec, p, ordered_id);
+                    shapes.write_paragraph(&mut sec, p, ordered_id)?;
                 }
                 RichBlock::Table(table) => {
                     sec.table_paragraph(table, &mut shapes, &mut media)?;
@@ -790,26 +1388,38 @@ impl HwpxCodec {
                         runs: vec![crate::RichRun::plain(ext.fallback_text())],
                         ..RichParagraph::default()
                     };
-                    shapes.write_paragraph(&mut sec, &placeholder, None);
+                    shapes.write_paragraph(&mut sec, &placeholder, None)?;
                 }
                 RichBlock::Chart(chart) => {
                     let title_para = RichParagraph {
                         runs: vec![crate::RichRun::plain(chart.fallback_title())],
                         ..RichParagraph::default()
                     };
-                    shapes.write_paragraph(&mut sec, &title_para, None);
+                    shapes.write_paragraph(&mut sec, &title_para, None)?;
                     sec.table_paragraph(&chart.fallback_table(), &mut shapes, &mut media)?;
                 }
             }
         }
-        let header = header_xml_with_all(
-            &shapes.char_shapes,
-            &shapes.para_shapes,
-            &shapes.styles,
-            &shapes.fonts,
-            Some(&numberings_xml),
-            &shapes.border_fills,
-        );
+        let header = match preserved_pkg
+            .filter(|_| use_surgical)
+            .and_then(|pkg| pkg.original_header_xml.as_deref().map(|h| (pkg, h)))
+        {
+            Some((pkg, orig_hdr)) => {
+                let patch = shapes.to_header_patch(pkg);
+                patch_header_xml(orig_hdr, &patch)?
+            }
+            None => header_xml_with_review(
+                &shapes.char_shapes,
+                &shapes.para_shapes,
+                &shapes.styles,
+                &shapes.fonts,
+                Some(&numberings_xml),
+                &shapes.border_fills,
+                shapes.has_memos,
+                &shapes.track_changes,
+                &shapes.track_change_authors,
+            ),
+        };
         let meta = HwpxPayload {
             title: doc.display_title(),
             is_template,
@@ -818,7 +1428,7 @@ impl HwpxCodec {
             paragraphs: Vec::new(),
             tables: Vec::new(),
         };
-        Self::package_entries(&meta, header, sec.finish(), media)
+        Self::package_entries_with_preserved(&meta, header, sec.finish(), media, preserved_pkg)
     }
 
     pub(crate) fn default_approval_lines(agency: Option<&str>) -> Vec<String> {
@@ -845,6 +1455,16 @@ impl HwpxCodec {
         section: String,
         media: MediaParts,
     ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
+        Self::package_entries_with_preserved(payload, header, section, media, None)
+    }
+
+    fn package_entries_with_preserved(
+        payload: &HwpxPayload,
+        header: String,
+        section: String,
+        media: MediaParts,
+        preserved: Option<&HwpxPreservedPackage>,
+    ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         let mut metadata = format!(
             "<opf:title>{}</opf:title><opf:language>ko</opf:language><opf:meta name=\"creator\" content=\"text\">ConsorsOffice</opf:meta>",
             XmlSanitizer::escape(&payload.title)
@@ -864,6 +1484,39 @@ impl HwpxCodec {
                 XmlSanitizer::escape(&payload.approval_lines.join("|"))
             ));
         }
+
+        let mut hpf_extra_items = String::new();
+        let mut manifest_media: Vec<(String, &str)> = Vec::new();
+        let mut seen_paths: HashSet<String> = HashSet::new();
+        if let Some(pkg) = preserved {
+            for item in &pkg.original_hpf_items {
+                if seen_paths.insert(item.href.clone()) {
+                    let _ = write!(
+                        hpf_extra_items,
+                        "<opf:item id=\"{}\" href=\"{}\" media-type=\"{}\" isEmbeded=\"1\"/>",
+                        XmlSanitizer::escape(&item.id),
+                        XmlSanitizer::escape(&item.href),
+                        XmlSanitizer::escape(&item.media_type),
+                    );
+                    manifest_media.push((item.href.clone(), item.media_type.as_str()));
+                }
+            }
+        }
+        let new_media_listing = media.listing();
+        for (idx, (path, mime)) in new_media_listing.iter().enumerate() {
+            if seen_paths.insert(path.clone()) {
+                let _ = write!(
+                    hpf_extra_items,
+                    "<opf:item id=\"image{}\" href=\"{path}\" media-type=\"{mime}\" isEmbeded=\"1\"/>",
+                    idx + 1
+                );
+                manifest_media.push((path.clone(), *mime));
+            }
+        }
+        if preserved.is_none() {
+            hpf_extra_items = hpf_media_items(&media);
+        }
+
         let content_hpf = format!(
             concat!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
@@ -878,7 +1531,7 @@ impl HwpxCodec {
                 "</opf:package>"
             ),
             metadata,
-            hpf_media_items(&media)
+            hpf_extra_items
         );
 
         let part_names = [
@@ -888,29 +1541,48 @@ impl HwpxCodec {
             "Contents/section0.xml",
             "settings.xml",
         ];
-        let manifest = manifest_xml(Self::MIMETYPE_HWPX, &part_names, &media.listing());
+        let manifest = manifest_xml(Self::MIMETYPE_HWPX, &part_names, &manifest_media);
 
         for xml in [&content_hpf, &header, &section, &manifest] {
             XmlSanitizer::validate_safe_xml(xml)?;
         }
+
+        let version_bytes = preserved
+            .and_then(|p| p.auxiliary_part("version.xml"))
+            .map_or_else(|| VERSION_XML.as_bytes().to_vec(), |b| b.to_vec());
+        let container_bytes = preserved
+            .and_then(|p| p.auxiliary_part("META-INF/container.xml"))
+            .map_or_else(|| CONTAINER_XML.as_bytes().to_vec(), |b| b.to_vec());
+        let settings_bytes = preserved
+            .and_then(|p| p.auxiliary_part("settings.xml"))
+            .map_or_else(|| SETTINGS_XML.as_bytes().to_vec(), |b| b.to_vec());
 
         let mut entries = vec![
             (
                 "mimetype".to_string(),
                 Self::MIMETYPE_HWPX.as_bytes().to_vec(),
             ),
-            ("version.xml".to_string(), VERSION_XML.as_bytes().to_vec()),
-            (
-                "META-INF/container.xml".to_string(),
-                CONTAINER_XML.as_bytes().to_vec(),
-            ),
+            ("version.xml".to_string(), version_bytes),
+            ("META-INF/container.xml".to_string(), container_bytes),
             ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
             ("Contents/content.hpf".to_string(), content_hpf.into_bytes()),
             ("Contents/header.xml".to_string(), header.into_bytes()),
             ("Contents/section0.xml".to_string(), section.into_bytes()),
-            ("settings.xml".to_string(), SETTINGS_XML.as_bytes().to_vec()),
+            ("settings.xml".to_string(), settings_bytes),
         ];
-        entries.extend(media.into_entries());
+        let mut written_paths: HashSet<String> = entries.iter().map(|(p, _)| p.clone()).collect();
+        if let Some(pkg) = preserved {
+            for (path, data) in &pkg.auxiliary_parts {
+                if written_paths.insert(path.clone()) {
+                    entries.push((path.clone(), data.clone()));
+                }
+            }
+        }
+        for (path, data) in media.into_entries() {
+            if written_paths.insert(path.clone()) {
+                entries.push((path, data));
+            }
+        }
         Ok(entries)
     }
 

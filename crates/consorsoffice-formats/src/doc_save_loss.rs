@@ -70,8 +70,13 @@ impl DocSaveLoss {
     }
 }
 
-/// How many of the paragraph and block items of PD-401 a document holds.
-fn word_blocks(doc: &RichDocument) -> usize {
+/// How many of the paragraph and block items of PD-401 a document holds that `format` leaves out.
+///
+/// HWPX/HWTX preserve paragraph borders/shading and custom user styles; the remaining Word-only
+/// block items (tab stops, drop caps, column breaks/looks, text boxes, OMML math, bibliography)
+/// are still counted as lost.
+fn word_blocks(doc: &RichDocument, format: DocumentFormat) -> usize {
+    let keeps_borders_and_styles = matches!(format, DocumentFormat::Hwpx | DocumentFormat::Hwtx);
     let in_text: usize = doc
         .blocks
         .iter()
@@ -79,7 +84,9 @@ fn word_blocks(doc: &RichDocument) -> usize {
             RichBlock::Paragraph(p) => {
                 let w = &p.word;
                 usize::from(!w.tab_stops.is_empty())
-                    + usize::from(w.borders.is_some() || w.shading.is_some())
+                    + usize::from(
+                        !keeps_borders_and_styles && (w.borders.is_some() || w.shading.is_some()),
+                    )
                     + usize::from(w.drop_cap.is_some())
                     + usize::from(
                         w.column_break_before || w.column_look.is_some() || w.suppress_line_numbers,
@@ -90,7 +97,12 @@ fn word_blocks(doc: &RichDocument) -> usize {
             _ => 0,
         })
         .sum();
-    in_text + doc.styles.len() + doc.bibliography.as_ref().map_or(0, |b| b.sources.len())
+    let styles_lost = if keeps_borders_and_styles {
+        0
+    } else {
+        doc.styles.len()
+    };
+    in_text + styles_lost + doc.bibliography.as_ref().map_or(0, |b| b.sources.len())
 }
 
 /// How many of the Word-style items of PD-395 / PD-421 a format leaves out.
@@ -191,15 +203,14 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
 pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss {
     let marks_lost = matches!(
         format,
-        DocumentFormat::Hwpx
-            | DocumentFormat::Hwtx
-            | DocumentFormat::Doc
+        DocumentFormat::Doc
             | DocumentFormat::Rtf
             | DocumentFormat::Markdown
             | DocumentFormat::Txt
             | DocumentFormat::Pdf
     );
-    // DOCX and the formats that are not documents keep or never had them; ODT/HWPX keep fields, bookmarks, and header rows.
+    // DOCX and the formats that are not documents keep or never had them; ODT/HWPX keep fields, bookmarks, and header rows,
+    // and HWPX/HWTX additionally preserve memos, track changes, first-page frames, para borders/shading, and custom styles.
     let (word_features, word_blocks, doc_theme, doc_protection) = if matches!(
         format,
         DocumentFormat::Docx | DocumentFormat::Xlsx | DocumentFormat::Pptx
@@ -208,7 +219,7 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
     } else {
         (
             word_features(doc, format),
-            word_blocks(doc),
+            word_blocks(doc, format),
             usize::from(doc.theme.is_some()),
             usize::from(doc.protection.is_some()),
         )
@@ -231,10 +242,7 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
         })
         .sum();
     let frame = &doc.page_frame;
-    let first_page_frames = if matches!(
-        format,
-        DocumentFormat::Hwpx | DocumentFormat::Hwtx | DocumentFormat::Doc
-    ) {
+    let first_page_frames = if matches!(format, DocumentFormat::Doc) {
         frame.first_header.len() + frame.first_footer.len()
     } else {
         0

@@ -97,7 +97,11 @@ fn push_border_edge_xml(xml: &mut String, side: &str, edge: TableBorderEdge) {
     xml.push_str("\"/>");
 }
 
-fn custom_border_fill_xml(id: usize, fill: CellFill, borders: TableCellBorders) -> String {
+pub(crate) fn custom_border_fill_xml(
+    id: usize,
+    fill: CellFill,
+    borders: TableCellBorders,
+) -> String {
     let mut xml = format!(
         "<hh:borderFill id=\"{id}\" threeD=\"0\" shadow=\"0\" centerLine=\"NONE\" breakCellSeparateLine=\"0\"><hh:slash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/><hh:backSlash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/>"
     );
@@ -158,6 +162,8 @@ impl Default for HwpxCharShape {
     }
 }
 
+/// Paragraph shape (`hh:paraPr`): OWPML horizontal alignment, list heading type/id/level, margins,
+/// line spacing, and paragraph border/shading reference (`hh:border/@borderFillIDRef`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct HwpxParaShape {
     pub align: Option<&'static str>,
@@ -168,7 +174,16 @@ pub(crate) struct HwpxParaShape {
     pub left_margin: u32,
     pub right_margin: u32,
     pub intent: i32,
+    /// Space before paragraph (`hc:prev`), HWPUNIT.
+    pub prev_margin: u32,
+    /// Space after paragraph (`hc:next`), HWPUNIT.
+    pub next_margin: u32,
+    /// Line spacing (`hh:lineSpacing`).
     pub line_spacing: RichLineSpacing,
+    /// Dynamic `hh:borderFill` ID for paragraph borders/shading (`1` = none).
+    pub border_fill_id: u32,
+    /// `[left, right, top, bottom]` offsets of the paragraph border from text, in HWPUNIT.
+    pub border_offsets: [u32; 4],
 }
 
 impl Default for HwpxParaShape {
@@ -182,7 +197,11 @@ impl Default for HwpxParaShape {
             left_margin: 0,
             right_margin: 0,
             intent: 0,
+            prev_margin: 0,
+            next_margin: 0,
             line_spacing: DEFAULT_LINE_SPACING,
+            border_fill_id: 1,
+            border_offsets: [0; 4],
         }
     }
 }
@@ -195,7 +214,59 @@ pub(crate) struct HwpxStyle {
     pub char_pr: usize,
 }
 
-fn char_pr_xml(id: usize, shape: &HwpxCharShape) -> String {
+/// One `<hh:trackChange>` header entry (KS X 6101).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HwpxTrackChangeEntry {
+    pub id: u32,
+    pub is_delete: bool,
+    pub date: String,
+    pub author_id: u32,
+}
+
+/// One `<hh:trackChangeAuthor>` header entry (KS X 6101).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HwpxTrackChangeAuthor {
+    pub id: u32,
+    pub name: String,
+}
+
+/// Default `<hh:memoProperties>` table defining memo shape ID 1.
+pub(crate) const MEMO_PROPERTIES_XML: &str = concat!(
+    "<hh:memoProperties itemCnt=\"1\">",
+    "<hh:memoShape id=\"1\" width=\"0\" lineWidth=\"0.12 mm\" lineType=\"SOLID\" ",
+    "lineColor=\"#000000\" fillColor=\"#FFFF99\" activeColor=\"#FFFF00\" memoType=\"NORMAL\"/>",
+    "</hh:memoProperties>"
+);
+
+pub(crate) fn style_xml(id: usize, style: &HwpxStyle) -> String {
+    format!(
+        "<hh:style id=\"{id}\" type=\"PARA\" name=\"{}\" engName=\"{}\" paraPrIDRef=\"{}\" charPrIDRef=\"{}\" nextStyleIDRef=\"0\" langID=\"1042\" lockForm=\"0\"/>",
+        XmlSanitizer::escape(&style.name),
+        XmlSanitizer::escape(&style.eng_name),
+        style.para_pr,
+        style.char_pr
+    )
+}
+
+pub(crate) fn track_change_xml(entry: &HwpxTrackChangeEntry) -> String {
+    let kind = if entry.is_delete { "DELETE" } else { "INSERT" };
+    format!(
+        "<hh:trackChange id=\"{}\" type=\"{kind}\" date=\"{}\" authorID=\"{}\" hide=\"0\"/>",
+        entry.id,
+        XmlSanitizer::escape(&entry.date),
+        entry.author_id
+    )
+}
+
+pub(crate) fn track_change_author_xml(author: &HwpxTrackChangeAuthor) -> String {
+    format!(
+        "<hh:trackChangeAuthor id=\"{}\" name=\"{}\" mark=\"1\" color=\"#000000\"/>",
+        author.id,
+        XmlSanitizer::escape(&author.name)
+    )
+}
+
+pub(crate) fn char_pr_xml(id: usize, shape: &HwpxCharShape) -> String {
     let shade = shape
         .shade_color
         .map_or_else(|| "none".to_string(), |c| format!("#{c:06X}"));
@@ -262,7 +333,7 @@ fn char_pr_xml(id: usize, shape: &HwpxCharShape) -> String {
     xml
 }
 
-fn para_pr_xml(id: usize, shape: &HwpxParaShape) -> String {
+pub(crate) fn para_pr_xml(id: usize, shape: &HwpxParaShape) -> String {
     let align_xml = match shape.align {
         Some(a) => format!("<hh:align horizontal=\"{a}\" vertical=\"BASELINE\"/>"),
         None if id == 0 => "<hh:align horizontal=\"JUSTIFY\" vertical=\"BASELINE\"/>".to_string(),
@@ -282,6 +353,8 @@ fn para_pr_xml(id: usize, shape: &HwpxParaShape) -> String {
     } else {
         shape.heading_id_ref.max(1)
     };
+    let bf_id = shape.border_fill_id.max(1);
+    let [ol, or, ot, ob] = shape.border_offsets;
     format!(
         concat!(
             "<hh:paraPr id=\"{id}\" tabPrIDRef=\"{tab_pr}\" condense=\"0\" fontLineHeight=\"0\" snapToGrid=\"1\" suppressLineNumbers=\"0\" checked=\"{checked}\">",
@@ -290,9 +363,9 @@ fn para_pr_xml(id: usize, shape: &HwpxParaShape) -> String {
             "<hh:breakSetting breakLatinWord=\"KEEP_WORD\" breakNonLatinWord=\"KEEP_WORD\" widowOrphan=\"0\" keepWithNext=\"0\" keepLines=\"0\" pageBreakBefore=\"0\" lineWrap=\"BREAK\"/>",
             "<hh:autoSpacing eAsianEng=\"0\" eAsianNum=\"0\"/>",
             "<hh:margin><hc:intent value=\"{intent}\" unit=\"HWPUNIT\"/><hc:left value=\"{left}\" unit=\"HWPUNIT\"/>",
-            "<hc:right value=\"{right}\" unit=\"HWPUNIT\"/><hc:prev value=\"0\" unit=\"HWPUNIT\"/><hc:next value=\"0\" unit=\"HWPUNIT\"/></hh:margin>",
+            "<hc:right value=\"{right}\" unit=\"HWPUNIT\"/><hc:prev value=\"{prev}\" unit=\"HWPUNIT\"/><hc:next value=\"{next}\" unit=\"HWPUNIT\"/></hh:margin>",
             "<hh:lineSpacing type=\"{line_type}\" value=\"{line}\" unit=\"HWPUNIT\"/>",
-            "<hh:border borderFillIDRef=\"1\" offsetLeft=\"0\" offsetRight=\"0\" offsetTop=\"0\" offsetBottom=\"0\" connect=\"0\" ignoreMargin=\"0\"/>",
+            "<hh:border borderFillIDRef=\"{bf_id}\" offsetLeft=\"{ol}\" offsetRight=\"{or}\" offsetTop=\"{ot}\" offsetBottom=\"{ob}\" connect=\"0\" ignoreMargin=\"0\"/>",
             "</hh:paraPr>"
         ),
         id = id,
@@ -305,8 +378,15 @@ fn para_pr_xml(id: usize, shape: &HwpxParaShape) -> String {
         left = shape.left_margin,
         right = shape.right_margin,
         intent = shape.intent,
+        prev = shape.prev_margin,
+        next = shape.next_margin,
         line_type = line_type,
-        line = line
+        line = line,
+        bf_id = bf_id,
+        ol = ol,
+        or = or,
+        ot = ot,
+        ob = ob
     )
 }
 
@@ -328,6 +408,34 @@ pub(crate) fn header_xml_with_all(
     extra_fonts: &[String],
     numberings_xml: Option<&str>,
     extra_border_fills: &[(CellFill, TableCellBorders)],
+) -> String {
+    header_xml_with_review(
+        char_shapes,
+        para_shapes,
+        extra_styles,
+        extra_fonts,
+        numberings_xml,
+        extra_border_fills,
+        false,
+        &[],
+        &[],
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "OWPML header refList aggregates distinct shape, style, memo, and track-change tables"
+)]
+pub(crate) fn header_xml_with_review(
+    char_shapes: &[HwpxCharShape],
+    para_shapes: &[HwpxParaShape],
+    extra_styles: &[HwpxStyle],
+    extra_fonts: &[String],
+    numberings_xml: Option<&str>,
+    extra_border_fills: &[(CellFill, TableCellBorders)],
+    has_memos: bool,
+    track_changes: &[HwpxTrackChangeEntry],
+    track_change_authors: &[HwpxTrackChangeAuthor],
 ) -> String {
     let mut xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><hh:head xmlns:hh=\"{NS_HEAD}\" xmlns:hc=\"{NS_CORE}\" version=\"1.4\" secCnt=\"1\">"
@@ -409,17 +517,32 @@ pub(crate) fn header_xml_with_all(
     ));
     xml.push_str("<hh:style id=\"0\" type=\"PARA\" name=\"바탕글\" engName=\"Normal\" paraPrIDRef=\"0\" charPrIDRef=\"0\" nextStyleIDRef=\"0\" langID=\"1042\" lockForm=\"0\"/>");
     for (idx, style) in extra_styles.iter().enumerate() {
-        let _ = write!(xml,
-            "<hh:style id=\"{}\" type=\"PARA\" name=\"{}\" engName=\"{}\" paraPrIDRef=\"{}\" charPrIDRef=\"{}\" nextStyleIDRef=\"0\" langID=\"1042\" lockForm=\"0\"/>",
-            idx + 1,
-            XmlSanitizer::escape(&style.name),
-            XmlSanitizer::escape(&style.eng_name),
-            style.para_pr,
-            style.char_pr
+        xml.push_str(&style_xml(idx + 1, style));
+    }
+    xml.push_str("</hh:styles>");
+    if has_memos {
+        xml.push_str(MEMO_PROPERTIES_XML);
+    }
+    if !track_changes.is_empty() {
+        let _ = write!(xml, "<hh:trackChanges itemCnt=\"{}\">", track_changes.len());
+        for entry in track_changes {
+            xml.push_str(&track_change_xml(entry));
+        }
+        xml.push_str("</hh:trackChanges>");
+    }
+    if !track_change_authors.is_empty() {
+        let _ = write!(
+            xml,
+            "<hh:trackChangeAuthors itemCnt=\"{}\">",
+            track_change_authors.len()
         );
+        for author in track_change_authors {
+            xml.push_str(&track_change_author_xml(author));
+        }
+        xml.push_str("</hh:trackChangeAuthors>");
     }
     xml.push_str(concat!(
-        "</hh:styles></hh:refList>",
+        "</hh:refList>",
         "<hh:compatibleDocument targetProgram=\"HWP201X\"><hh:layoutCompatibility/></hh:compatibleDocument>",
         "<hh:docOption><hh:linkinfo path=\"\" pageInherit=\"0\" footnoteInherit=\"0\"/></hh:docOption>",
         "</hh:head>"
@@ -494,6 +617,7 @@ pub(crate) fn section_properties_xml(
     paper: Option<&RichPaper>,
     binding: RichBinding,
     columns: Option<RichColumns>,
+    memo_shape_id_ref: u32,
 ) -> String {
     let (header, footer, top, bottom) = match margins {
         Some(m) if *m != RichPageMargins::HWP_DEFAULT => {
@@ -508,7 +632,7 @@ pub(crate) fn section_properties_xml(
     let col_ctrl = hwpx_col_ctrl_xml(columns);
     format!(
         concat!(
-            "<hp:secPr id=\"\" textDirection=\"HORIZONTAL\" spaceColumns=\"1134\" tabStop=\"8000\" tabStopVal=\"4000\" tabStopUnit=\"HWPUNIT\" outlineShapeIDRef=\"1\" memoShapeIDRef=\"0\" textVerticalWidthHead=\"0\" masterPageCnt=\"0\">",
+            "<hp:secPr id=\"\" textDirection=\"HORIZONTAL\" spaceColumns=\"1134\" tabStop=\"8000\" tabStopVal=\"4000\" tabStopUnit=\"HWPUNIT\" outlineShapeIDRef=\"1\" memoShapeIDRef=\"{memo_shape}\" textVerticalWidthHead=\"0\" masterPageCnt=\"0\">",
             "<hp:grid lineGrid=\"0\" charGrid=\"0\" wonggojiFormat=\"0\"/>",
             "<hp:startNum pageStartsOn=\"BOTH\" page=\"0\" pic=\"0\" tbl=\"0\" equation=\"0\"/>",
             "<hp:visibility hideFirstHeader=\"0\" hideFirstFooter=\"0\" hideFirstMasterPage=\"0\" border=\"SHOW_ALL\" fill=\"SHOW_ALL\" hideFirstPageNum=\"0\" hideFirstEmptyLine=\"0\" showLineNumber=\"0\"/>",
@@ -523,6 +647,7 @@ pub(crate) fn section_properties_xml(
             "<hp:pageBorderFill type=\"ODD\" borderFillIDRef=\"1\" textBorder=\"PAPER\" headerInside=\"0\" footerInside=\"0\" fillArea=\"PAPER\"><hp:offset left=\"1417\" right=\"1417\" top=\"1417\" bottom=\"1417\"/></hp:pageBorderFill>",
             "</hp:secPr>{col_ctrl}"
         ),
+        memo_shape = memo_shape_id_ref,
         orientation = orientation,
         width = width,
         height = height,

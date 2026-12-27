@@ -249,7 +249,15 @@ pub(crate) fn hwpx_bookmark_begin(field_id: u32, name: &str) -> Option<String> {
 /// `<hp:fieldBegin>` opening a coded field in HWPX using strictly valid OWPML `FieldType` values.
 pub(crate) fn hwpx_coded_field_begin(field_id: u32, code: &str) -> Option<String> {
     let safe = safe_field_code(code)?;
-    let field_type = match field_code_verb(&safe) {
+    let verb = field_code_verb(&safe);
+    if verb == "CLICK_HERE" {
+        let direction = safe.strip_prefix("CLICK_HERE").unwrap_or("").trim();
+        return Some(format!(
+            "<hp:run charPrIDRef=\"0\"><hp:ctrl><hp:fieldBegin id=\"{field_id}\" type=\"CLICK_HERE\" name=\"\" editable=\"1\" dirty=\"0\"><hp:parameters cnt=\"1\" name=\"\"><hp:stringParam name=\"Direction\">{}</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl></hp:run>",
+            XmlSanitizer::escape(direction)
+        ));
+    }
+    let field_type = match verb {
         "DATE" | "TIME" => "DATE",
         "REF" | "PAGEREF" => "CROSSREF",
         "SEQ" => "FORMULA",
@@ -268,13 +276,22 @@ pub(crate) fn hwpx_field_end(field_id: u32) -> String {
     )
 }
 
-/// Validates and recovers a safe field code from an HWPX `hp:fieldBegin` type and `Command` param.
-pub(crate) fn hwpx_field_code_from_begin(field_type: &str, command: &str) -> Option<String> {
+/// Validates and recovers a safe field code from an HWPX `hp:fieldBegin` type and parameter text
+/// (`Direction` for `CLICK_HERE`, `Command` for all other coded fields).
+pub(crate) fn hwpx_field_code_from_begin(field_type: &str, param: &str) -> Option<String> {
+    if field_type == "CLICK_HERE" {
+        let trimmed = param.trim();
+        return if trimmed.is_empty() {
+            Some("CLICK_HERE".to_string())
+        } else {
+            safe_field_code(&format!("CLICK_HERE {trimmed}"))
+        };
+    }
     if !matches!(field_type, "DATE" | "DOC_DATE" | "CROSSREF" | "FORMULA") {
         return None;
     }
-    safe_field_code(command).or_else(|| {
-        (matches!(field_type, "DATE" | "DOC_DATE") && command.trim().is_empty())
+    safe_field_code(param).or_else(|| {
+        (matches!(field_type, "DATE" | "DOC_DATE") && param.trim().is_empty())
             .then(|| "DATE".to_string())
     })
 }

@@ -15,14 +15,23 @@ use super::{Header, SectionWalker};
 use crate::rich_document::{
     frame_paragraph, safe_link_target, RichColumns, MAX_PAGE_FRAME_PARAGRAPHS,
 };
+use crate::rich_notes::{
+    RichComment, RichRevisionKind, MAX_ACTIVE_COMMENT_RANGES, MAX_AUTHOR_BYTES,
+    MAX_COMMENTS_PER_DOCUMENT, MAX_DATE_BYTES, MAX_NOTE_TEXT_BYTES,
+};
 use crate::rich_page_frame::margins_from_hwpx;
 use crate::rich_word_codec::hwpx_field_code_from_begin;
 use crate::rich_word_features::{safe_bookmark_name, MAX_BOOKMARKS};
-use crate::xml_stream::{attr, XmlEvent};
+use crate::text_limits::truncate_utf8;
+use crate::xml_stream::{attr, Attrs, XmlEvent};
 use crate::{
     ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichField, RichPaper, RichRun,
 };
 
+/// Maximum simultaneously open track-change revision ranges while parsing a section.
+const MAX_ACTIVE_TRACK_CHANGE_RANGES: usize = 64;
+
+/// Header and footer controls that are not kept.
 #[derive(Default)]
 pub(super) struct FrameLeftOut {
     pub(super) pages: bool,
@@ -246,6 +255,7 @@ impl SectionWalker {
             "" | "BOTH" => base,
             "ODD" => 2 + base,
             "EVEN" => 4 + base,
+            "FIRST" => 6 + base,
             _ => {
                 self.left_out.pages = true;
                 return Ok(true);
@@ -256,8 +266,10 @@ impl SectionWalker {
             return Ok(true);
         }
         self.frame_found[slot] = true;
-        if slot >= 2 {
+        if matches!(slot, 2..=5) {
             self.frame.even_odd_different = true;
+        } else if matches!(slot, 6..=7) {
+            self.frame.first_page_different = true;
         }
         let mut walker = SectionWalker {
             text_budget: self.text_budget.clone(),
@@ -326,6 +338,8 @@ impl SectionWalker {
         match (slot, is_header) {
             (4, _) => self.frame.even_header = paragraphs,
             (5, _) => self.frame.even_footer = paragraphs,
+            (6, _) => self.frame.first_header = paragraphs,
+            (7, _) => self.frame.first_footer = paragraphs,
             (0, _) if self.frame_found[2] => {}
             (1, _) if self.frame_found[3] => {}
             (_, true) => self.frame.header = paragraphs,
@@ -335,15 +349,142 @@ impl SectionWalker {
         Ok(true)
     }
 
+    pub(super) fn on_track_change_begin(
+        &mut self,
+        tag: &str,
+        attrs: &Attrs<'_>,
+        header: &Header,
+    ) -> Result<(), ConsorsOfficeError> {
+        self.flush_run(header)?;
+        if self.active_revisions.len() >= MAX_ACTIVE_TRACK_CHANGE_RANGES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "HWPX 변경 추적 중첩 깊이가 한도({MAX_ACTIVE_TRACK_CHANGE_RANGES})를 초과했습니다."
+            )));
+        }
+        let mark_id = attr(attrs, "id")
+            .or_else(|| attr(attrs, "Id"))
+            .unwrap_or_default()
+            .into_owned();
+        let tc_id = attr(attrs, "TcId")
+            .or_else(|| attr(attrs, "tcId"))
+            .unwrap_or_default()
+            .into_owned();
+        let fallback_kind = match tag {
+            "hp:insertBegin" => Some(RichRevisionKind::Insert),
+            "hp:deleteBegin" => Some(RichRevisionKind::Delete),
+            _ => None,
+        };
+        if let Some(rev) = header.resolve_revision(&tc_id, fallback_kind) {
+            self.saw_track_changes = true;
+            self.active_revisions.push((mark_id, tc_id, rev));
+        }
+        Ok(())
+    }
+
+    pub(super) fn on_track_change_end(
+        &mut self,
+        attrs: &Attrs<'_>,
+        header: &Header,
+    ) -> Result<(), ConsorsOfficeError> {
+        self.flush_run(header)?;
+        let mark_id = attr(attrs, "id")
+            .or_else(|| attr(attrs, "Id"))
+            .unwrap_or_default();
+        let tc_id = attr(attrs, "TcId")
+            .or_else(|| attr(attrs, "tcId"))
+            .unwrap_or_default();
+        if !mark_id.is_empty() {
+            if let Some(pos) = self
+                .active_revisions
+                .iter()
+                .rposition(|(m, _, _)| m == mark_id.as_ref())
+            {
+                self.active_revisions.remove(pos);
+                return Ok(());
+            }
+        }
+        if !tc_id.is_empty() {
+            if let Some(pos) = self
+                .active_revisions
+                .iter()
+                .rposition(|(_, tc, _)| tc == tc_id.as_ref())
+            {
+                self.active_revisions.remove(pos);
+                return Ok(());
+            }
+        }
+        self.active_revisions.pop();
+        Ok(())
+    }
+
+    /// Reads inline controls (`HYPERLINK`/`BOOKMARK`/`MEMO`/`CLICK_HERE`/coded fields, `hp:bookmark`,
+    /// `hp:trackChangeBegin`/`End`, `hp:colPr`, `hp:pageHiding`).
     pub(super) fn on_ctrl(
         &mut self,
         events: &[XmlEvent<'_>],
         header: &Header,
     ) -> Result<(), ConsorsOfficeError> {
-        let mut begin: Option<(String, String, String)> = None;
-        let (mut in_command, mut command) = (false, String::new());
+        let mut begin: Option<(String, String, String, Option<u32>)> = None;
+        let mut param_slot: Option<&'static str> = None;
+        let mut command = String::new();
+        let mut memo_author = String::new();
+        let mut memo_date = String::new();
+        let mut memo_number: Option<u32> = None;
+        let mut memo_lines: Vec<String> = Vec::new();
+        let mut in_memo_sublist = 0usize;
+        let mut in_memo_p = false;
+        let mut in_memo_t = false;
+        let mut cur_memo_line = String::new();
+
         for event in events {
+            if in_memo_sublist > 0 {
+                match event {
+                    XmlEvent::Start { name, .. } => {
+                        if *name == "hp:subList" {
+                            in_memo_sublist += 1;
+                        } else if *name == "hp:p" {
+                            in_memo_p = true;
+                            cur_memo_line.clear();
+                        } else if *name == "hp:t" && in_memo_p {
+                            in_memo_t = true;
+                        } else if *name == "hp:lineBreak" && in_memo_t {
+                            cur_memo_line.push('\n');
+                        } else if *name == "hp:tab" && in_memo_t {
+                            cur_memo_line.push('\t');
+                        }
+                    }
+                    XmlEvent::Text(text) if in_memo_t => {
+                        if cur_memo_line.len() < MAX_NOTE_TEXT_BYTES {
+                            cur_memo_line.push_str(text);
+                        }
+                    }
+                    XmlEvent::End("hp:t") => in_memo_t = false,
+                    XmlEvent::End("hp:p") => {
+                        if in_memo_p {
+                            memo_lines.push(std::mem::take(&mut cur_memo_line));
+                            in_memo_p = false;
+                        }
+                    }
+                    XmlEvent::End("hp:subList") => {
+                        in_memo_sublist = in_memo_sublist.saturating_sub(1);
+                    }
+                    _ => {}
+                }
+                continue;
+            }
             match event {
+                XmlEvent::Start {
+                    name: name @ ("hp:trackChangeBegin" | "hp:insertBegin" | "hp:deleteBegin"),
+                    attrs,
+                } => {
+                    self.on_track_change_begin(name, attrs, header)?;
+                }
+                XmlEvent::Start {
+                    name: "hp:trackChangeEnd" | "hp:insertEnd" | "hp:deleteEnd",
+                    attrs,
+                } => {
+                    self.on_track_change_end(attrs, header)?;
+                }
                 XmlEvent::Start {
                     name: "hp:bookmark",
                     attrs,
@@ -369,15 +510,35 @@ impl SectionWalker {
                     attrs,
                 } => {
                     let ft = attr(attrs, "type").unwrap_or_default().into_owned();
+                    let canonical = if ft == "CLICKHERE" {
+                        "CLICK_HERE".to_string()
+                    } else {
+                        ft
+                    };
                     if matches!(
-                        ft.as_str(),
-                        "HYPERLINK" | "BOOKMARK" | "DATE" | "DOC_DATE" | "CROSSREF" | "FORMULA"
+                        canonical.as_str(),
+                        "HYPERLINK"
+                            | "BOOKMARK"
+                            | "DATE"
+                            | "DOC_DATE"
+                            | "CROSSREF"
+                            | "FORMULA"
+                            | "CLICK_HERE"
+                            | "MEMO"
                     ) {
                         self.flush_run(header)?;
                         let id = attr(attrs, "id").unwrap_or_default().into_owned();
                         let name = attr(attrs, "name").unwrap_or_default().into_owned();
-                        begin = Some((ft, id, name));
+                        let field_id_num = attr(attrs, "fieldid")
+                            .and_then(|v| v.trim().parse::<u32>().ok())
+                            .filter(|&n| n > 0);
+                        begin = Some((canonical, id, name, field_id_num));
                     }
+                }
+                XmlEvent::Start {
+                    name: "hp:subList", ..
+                } if begin.as_ref().is_some_and(|(ft, ..)| ft == "MEMO") => {
+                    in_memo_sublist = 1;
                 }
                 XmlEvent::Start {
                     name: "hp:fieldEnd",
@@ -392,7 +553,43 @@ impl SectionWalker {
                             .as_ref()
                             .is_some_and(|(id, _)| id == end_ref.as_ref())
                         {
-                            self.active_field_code = None;
+                            if let Some((_, code)) = self.active_field_code.take() {
+                                if !self.field_code_emitted {
+                                    if let Some(top) = self.paras.last_mut() {
+                                        top.runs.push(RichRun {
+                                            field_code: Some(code),
+                                            comment_id: self
+                                                .active_memos
+                                                .last()
+                                                .map(|(_, cid, _)| *cid),
+                                            revision: self
+                                                .active_revisions
+                                                .last()
+                                                .map(|(_, _, r)| r.clone()),
+                                            ..RichRun::default()
+                                        });
+                                        if let Some(m) = self.active_memos.last_mut() {
+                                            m.2 = true;
+                                        }
+                                    }
+                                }
+                                self.field_code_emitted = false;
+                            }
+                            matched = true;
+                        } else if let Some(pos) = self
+                            .active_memos
+                            .iter()
+                            .rposition(|(id, _, _)| id == end_ref.as_ref())
+                        {
+                            let (_, cid, emitted) = self.active_memos.remove(pos);
+                            if !emitted {
+                                if let Some(top) = self.paras.last_mut() {
+                                    top.runs.push(RichRun {
+                                        comment_id: Some(cid),
+                                        ..RichRun::default()
+                                    });
+                                }
+                            }
                             matched = true;
                         } else if let Some(pos) = self
                             .active_bookmarks
@@ -431,15 +628,25 @@ impl SectionWalker {
                         self.link_id = None;
                         if end_ref.is_empty() {
                             self.active_field_code = None;
+                            self.field_code_emitted = false;
                         }
                     }
                 }
                 XmlEvent::Start {
-                    name: "hp:stringParam",
+                    name: "hp:stringParam" | "hp:integerParam",
                     attrs,
                 } => {
-                    in_command =
-                        begin.is_some() && attr(attrs, "name").as_deref() == Some("Command");
+                    let pname = attr(attrs, "name");
+                    param_slot =
+                        match (begin.as_ref().map(|(ft, ..)| ft.as_str()), pname.as_deref()) {
+                            (Some("CLICK_HERE"), Some("Direction")) => Some("command"),
+                            (Some("MEMO"), Some("Author")) => Some("memo_author"),
+                            (Some("MEMO"), Some("CreateDateTime" | "Date")) => Some("memo_date"),
+                            (Some("MEMO"), Some("Number")) => Some("memo_number"),
+                            (Some("MEMO"), Some("Memo")) => Some("command"),
+                            (Some(_), Some("Command")) => Some("command"),
+                            _ => None,
+                        };
                 }
                 XmlEvent::Start {
                     name: "hp:colPr",
@@ -477,12 +684,24 @@ impl SectionWalker {
                 {
                     self.frame.first_page_different = true;
                 }
-                XmlEvent::Text(text) if in_command => command.push_str(text),
-                XmlEvent::End("hp:stringParam") => in_command = false,
+                XmlEvent::Text(text) => match param_slot {
+                    Some("command") => command.push_str(text),
+                    Some("memo_author") => memo_author.push_str(text),
+                    Some("memo_date") => memo_date.push_str(text),
+                    Some("memo_number") => {
+                        if let Ok(n) = text.trim().parse::<u32>() {
+                            if n > 0 {
+                                memo_number = Some(n);
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+                XmlEvent::End("hp:stringParam" | "hp:integerParam") => param_slot = None,
                 _ => {}
             }
         }
-        if let Some((ft, id, name)) = begin {
+        if let Some((ft, id, name, field_id_num)) = begin {
             match ft.as_str() {
                 "HYPERLINK" => {
                     self.link = link_from_command(&command);
@@ -504,9 +723,41 @@ impl SectionWalker {
                         }
                     }
                 }
+                "MEMO" => {
+                    if self.active_memos.len() >= MAX_ACTIVE_COMMENT_RANGES {
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                            "HWPX 메모 중첩 깊이가 한도({MAX_ACTIVE_COMMENT_RANGES})를 초과했습니다."
+                        )));
+                    }
+                    if self.comments.len() >= MAX_COMMENTS_PER_DOCUMENT {
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                            "HWPX 메모 수가 한도({MAX_COMMENTS_PER_DOCUMENT})를 초과했습니다."
+                        )));
+                    }
+                    let cid = memo_number.or(field_id_num).unwrap_or_else(|| {
+                        self.next_comment_id = self.next_comment_id.saturating_add(1).max(1);
+                        self.next_comment_id
+                    });
+                    self.next_comment_id = self.next_comment_id.max(cid);
+                    let body = if !memo_lines.is_empty() {
+                        memo_lines.join("\n")
+                    } else {
+                        command
+                    };
+                    if self.comment_ids_seen.insert(cid) {
+                        self.comments.push(RichComment {
+                            id: cid,
+                            author: truncate_utf8(&memo_author, MAX_AUTHOR_BYTES),
+                            date: truncate_utf8(&memo_date, MAX_DATE_BYTES),
+                            text: truncate_utf8(&body, MAX_NOTE_TEXT_BYTES),
+                        });
+                    }
+                    self.active_memos.push((id, cid, false));
+                }
                 other => {
                     if let Some(code) = hwpx_field_code_from_begin(other, &command) {
                         self.active_field_code = Some((id, code));
+                        self.field_code_emitted = false;
                     }
                 }
             }

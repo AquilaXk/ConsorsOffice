@@ -289,6 +289,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         bibliography,
         theme: theme.map(Box::new),
         protection: settings_extras.protection.map(Box::new),
+        source_hwpx_package: None,
     };
     Ok((doc, warnings))
 }

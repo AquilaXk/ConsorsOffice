@@ -317,6 +317,7 @@ pub(crate) fn parse_structured_content(
             bibliography: convert_structured_bibliography::parse_bibliography(entries)?,
             theme: convert_structured_design::parse_doc_theme(entries)?.map(Box::new),
             protection: convert_structured_design::parse_doc_protection(entries)?.map(Box::new),
+            source_hwpx_package: None,
         };
         check_document_images(&doc)?;
         convert_structured_blocks::check_document_style_refs(&doc)?;

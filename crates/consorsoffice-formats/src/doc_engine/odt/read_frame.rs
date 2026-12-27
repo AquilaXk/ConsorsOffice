@@ -784,6 +784,7 @@ pub(super) fn finalize_odt_document(
             bibliography: None,
             theme: None,
             protection: None,
+            source_hwpx_package: None,
         },
         warnings,
     ))

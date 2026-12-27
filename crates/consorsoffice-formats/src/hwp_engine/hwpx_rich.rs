@@ -1,6 +1,7 @@
 //! HWPX rich reader producing a ConsorsOffice [`RichDocument`] under `hwp_engine`.
 
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 mod frame;
 mod header;
@@ -15,13 +16,15 @@ use super::hwpx_parts::{
     DEFAULT_CHAR_HEIGHT, DEFAULT_LINE_SPACING, HWPUNIT_PER_TWIP, LIST_LEFT_MARGIN,
 };
 use crate::decode_budget::DecodeBudget;
-use crate::office_codecs::checked_zip_xml_entries_for;
+use crate::office_codecs::{checked_part, checked_zip_xml_entries_for};
 use crate::rich_document::RichColumns;
 use crate::rich_image::ImageBudget;
+use crate::rich_notes::{RichComment, RichRevision};
 use crate::rich_table::{join_cell_paragraphs, table_from_placed_with_layout, PlacedCell};
 use crate::rich_table_style::{CellFill, TableCellBorders};
+use crate::rich_word_blocks::{RichParagraphWord, MAX_BORDER_SPACE_PT};
 use crate::rich_xml::{
-    check_paragraph_depth, heading_level_from_name, push_linked_run, push_marked_run, CharFmt,
+    check_paragraph_depth, heading_level_from_name, push_annotated_run, push_marked_run, CharFmt,
     RunMarks,
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
@@ -48,7 +51,11 @@ struct RunState {
     text: String,
 }
 
-fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
+fn finish_paragraph(
+    header: &Header,
+    custom_style_names: &HashMap<String, String>,
+    p: ParaState,
+) -> RichParagraph {
     let style = header.styles.get(&p.style);
     let style_heading = style.map_or(0, |s| {
         heading_level_from_name(&s.name).max(heading_level_from_name(&s.eng_name))
@@ -144,6 +151,7 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
             || r.field_code.is_some()
             || r.bookmark_start.is_some()
             || r.bookmark_end.is_some()
+            || (r.text.is_empty() && r.comment_id.is_some())
         {
             runs.push(RichRun {
                 text: r.text,
@@ -164,10 +172,49 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
                 field_code: r.field_code,
                 bookmark_start: r.bookmark_start,
                 bookmark_end: r.bookmark_end,
+                comment_id: r.comment_id,
+                revision: r.revision,
                 ..RichRun::default()
             });
         } else {
-            push_linked_run(&mut runs, &r.text, &fmt, r.link.as_deref());
+            push_annotated_run(
+                &mut runs,
+                &r.text,
+                &fmt,
+                r.link.as_deref(),
+                r.comment_id,
+                r.revision.as_ref(),
+            );
+        }
+    }
+    let mut word = RichParagraphWord::default();
+    if let Some(bf_id) = shape.border_fill_id.as_deref().filter(|id| *id != "1") {
+        if let Some((shading, borders)) = header.para_border_fills.get(bf_id) {
+            word.shading = shading.clone();
+            if !borders.is_empty() {
+                let mut b = borders.clone();
+                let to_pt = |hu: u32| {
+                    ((hu.saturating_add(50)) / 100).min(u32::from(MAX_BORDER_SPACE_PT)) as u8
+                };
+                if let Some(l) = b.left.as_mut() {
+                    l.space_pt = to_pt(shape.border_offsets[0]);
+                }
+                if let Some(r) = b.right.as_mut() {
+                    r.space_pt = to_pt(shape.border_offsets[1]);
+                }
+                if let Some(t) = b.top.as_mut() {
+                    t.space_pt = to_pt(shape.border_offsets[2]);
+                }
+                if let Some(bt) = b.bottom.as_mut() {
+                    bt.space_pt = to_pt(shape.border_offsets[3]);
+                }
+                word.borders = Some(b);
+            }
+        }
+    }
+    if heading == 0 {
+        if let Some(style_name) = custom_style_names.get(&p.style) {
+            word.style_name = Some(style_name.clone());
         }
     }
     RichParagraph {
@@ -183,6 +230,7 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
         first_line_indent_twips,
         line_spacing,
         columns: p.columns,
+        word,
         ..RichParagraph::default()
     }
 }
@@ -222,13 +270,33 @@ struct SectionWalker {
     text_budget: DecodeBudget,
     link: Option<String>,
     link_id: Option<String>,
+    /// Open coded field (`DATE`, `DOC_DATE`, `CROSSREF`, `FORMULA`, `CLICK_HERE`) with its `fieldBegin/@id`.
     active_field_code: Option<(String, String)>,
+    field_code_emitted: bool,
+    /// Open memo ranges `(fieldBegin/@id, comment_id, emitted_any_run)`.
+    active_memos: Vec<(String, u32, bool)>,
+    comments: Vec<RichComment>,
+    comment_ids_seen: HashSet<u32>,
+    next_comment_id: u32,
+    /// Open tracked-change ranges `(mark_id, tc_id, revision)`.
+    active_revisions: Vec<(String, String, RichRevision)>,
+    saw_track_changes: bool,
+    /// Custom style `id -> name` map derived from `header.xml`.
+    custom_style_names: HashMap<String, String>,
+    /// 1-to-1 `(top_level_para_ordinal, block_index)` pairs in `section0.xml` for lossless preservation.
+    top_para_ordinal: usize,
+    top_para_block_start: usize,
+    para_block_map: Vec<(usize, usize)>,
+    track_top_paras: bool,
+    /// Open bookmark ranges `(fieldBegin/@id, name)` and pending bookmark start for the next run.
     active_bookmarks: Vec<(String, String)>,
     pending_bookmark_start: Option<String>,
     bookmark_count: usize,
     current_columns: Option<RichColumns>,
+    /// The header and footer of the page (`BOTH`/`ODD`/`EVEN`/`FIRST` controls) and what was left out.
     frame: RichPageFrame,
-    frame_found: [bool; 6],
+    frame_found: [bool; 8],
+    /// Page setup of the first section that gives one.
     margins: Option<RichPageMargins>,
     paper: Option<RichPaper>,
     binding: RichBinding,
@@ -255,6 +323,13 @@ impl SectionWalker {
         match name {
             "hp:p" => {
                 check_paragraph_depth(self.paras.len())?;
+                if self.track_top_paras
+                    && self.paras.is_empty()
+                    && self.tbl_depth == 0
+                    && !self.in_note
+                {
+                    self.top_para_block_start = blocks.len();
+                }
                 self.paras.push(ParaState {
                     runs: Vec::new(),
                     para_pr: attr(attrs, "paraPrIDRef").unwrap_or_default().into_owned(),
@@ -265,6 +340,12 @@ impl SectionWalker {
                         .then_some(self.current_columns)
                         .flatten(),
                 });
+            }
+            "hp:trackChangeBegin" | "hp:insertBegin" | "hp:deleteBegin" => {
+                self.on_track_change_begin(name, attrs, header)?;
+            }
+            "hp:trackChangeEnd" | "hp:insertEnd" | "hp:deleteEnd" => {
+                self.on_track_change_end(attrs, header)?;
             }
             "hp:run" => self.runs.push(RunState {
                 char_pr: attr(attrs, "charPrIDRef").unwrap_or_default().into_owned(),
@@ -368,11 +449,34 @@ impl SectionWalker {
                         });
                     }
                 }
+                for (_, cid, emitted) in self.active_memos.drain(..) {
+                    if !emitted {
+                        if let Some(top) = self.paras.last_mut() {
+                            top.runs.push(RichRun {
+                                comment_id: Some(cid),
+                                ..RichRun::default()
+                            });
+                        }
+                    }
+                }
                 self.link = None;
                 self.link_id = None;
                 self.active_field_code = None;
+                self.field_code_emitted = false;
                 self.active_bookmarks.clear();
+                self.active_revisions.clear();
+                let is_top = self.track_top_paras
+                    && self.paras.len() == 1
+                    && self.tbl_depth == 0
+                    && !self.in_note;
                 self.finish_paragraph(header, blocks)?;
+                if is_top {
+                    if blocks.len() == self.top_para_block_start + 1 {
+                        self.para_block_map
+                            .push((self.top_para_ordinal, self.top_para_block_start));
+                    }
+                    self.top_para_ordinal += 1;
+                }
             }
             "hp:tc" if self.tbl_depth == 1 => {
                 self.in_cell = false;
@@ -447,13 +551,21 @@ impl SectionWalker {
                 field_code: self.active_field_code.as_ref().map(|(_, c)| c.as_str()),
                 bookmark_start: self.pending_bookmark_start.take(),
             };
+            let comment_id = self.active_memos.last().map(|(_, cid, _)| *cid);
+            let revision = self.active_revisions.last().map(|(_, _, r)| r);
+            if let Some(m) = self.active_memos.last_mut() {
+                m.2 = true;
+            }
+            if self.active_field_code.is_some() {
+                self.field_code_emitted = true;
+            }
             push_marked_run(
                 &mut top.runs,
                 &text,
                 &fmt,
                 self.link.as_deref(),
-                None,
-                None,
+                comment_id,
+                revision,
                 marks,
             );
         }
@@ -472,7 +584,13 @@ impl SectionWalker {
             self.cell_paras.push(p.runs);
             return Ok(());
         }
-        push_paragraph_blocks(header, p, blocks, &mut self.text_budget)
+        push_paragraph_blocks(
+            header,
+            &self.custom_style_names,
+            p,
+            blocks,
+            &mut self.text_budget,
+        )
     }
 
     fn flush_text_before_table(
@@ -492,12 +610,19 @@ impl SectionWalker {
             after_blocks: std::mem::take(&mut top.after_blocks),
             columns: top.columns,
         };
-        push_paragraph_blocks(header, before, blocks, &mut self.text_budget)
+        push_paragraph_blocks(
+            header,
+            &self.custom_style_names,
+            before,
+            blocks,
+            &mut self.text_budget,
+        )
     }
 }
 
 fn push_paragraph_blocks(
     header: &Header,
+    custom_style_names: &HashMap<String, String>,
     mut p: ParaState,
     blocks: &mut Vec<RichBlock>,
     text_budget: &mut DecodeBudget,
@@ -509,10 +634,16 @@ fn push_paragraph_blocks(
             || r.field_code.is_some()
             || r.bookmark_start.is_some()
             || r.bookmark_end.is_some()
+            || r.comment_id.is_some()
+            || r.revision.is_some()
             || !r.text.trim().is_empty()
     }) {
         text_budget.charge_block(0, "HWPX 문단")?;
-        blocks.push(RichBlock::Paragraph(Box::new(finish_paragraph(header, p))));
+        blocks.push(RichBlock::Paragraph(Box::new(finish_paragraph(
+            header,
+            custom_style_names,
+            p,
+        ))));
     }
     blocks.extend(images.into_iter().map(RichBlock::Image));
     blocks.extend(after_blocks);
@@ -630,12 +761,22 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
             "HWPX 필수 엔트리 'Contents/section0.xml'이 누락되었습니다.".to_string(),
         ));
     }
+    let (custom_styles, custom_style_names) = header.extract_custom_styles();
+    let single_section = sections.len() == 1;
     let mut blocks = Vec::new();
     let mut warnings = Vec::new();
     let media = HwpxMedia::load(&entries)?;
-    let mut walker = SectionWalker::default();
+    let mut walker = SectionWalker {
+        custom_style_names,
+        track_top_paras: single_section,
+        ..SectionWalker::default()
+    };
+    let mut first_section_xml: Option<&str> = None;
     for (_, entry) in sections {
         let xml = section_xml(&parts, &entry.path)?;
+        if first_section_xml.is_none() {
+            first_section_xml = Some(xml);
+        }
         read_section(
             xml,
             &header,
@@ -689,12 +830,35 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
     if official_agency.is_some() {
         warnings.push("기관명 등 공문서 메타데이터는 저장 시 다시 기록되지 않습니다.".to_string());
     }
+    let page_frame = finish_frame(&mut walker);
+    let comments = std::mem::take(&mut walker.comments);
+    let track_changes = walker.saw_track_changes || !header.track_changes.is_empty();
+    let hpf_xml = checked_part(&parts, "Contents/content.hpf").unwrap_or_default();
+    let source_hwpx_package = first_section_xml
+        .filter(|_| single_section)
+        .and_then(|sec0| {
+            crate::hwpx_patcher::capture_hwpx_package(
+                &entries,
+                header_xml,
+                hpf_xml,
+                sec0,
+                &blocks,
+                &walker.para_block_map,
+                &comments,
+                &custom_styles,
+                &page_frame,
+            )
+        });
     Ok((
         RichDocument {
-            page_frame: finish_frame(&mut walker),
+            page_frame,
             title,
             blocks,
             official_agency,
+            comments,
+            track_changes,
+            styles: custom_styles,
+            source_hwpx_package,
             ..RichDocument::default()
         },
         warnings,

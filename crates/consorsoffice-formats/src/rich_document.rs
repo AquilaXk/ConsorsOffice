@@ -598,7 +598,7 @@ pub enum RichBlock {
 }
 
 /// Ordered, formatted document.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Eq, Default)]
 pub struct RichDocument {
     pub title: String,
     pub blocks: Vec<RichBlock>,
@@ -624,6 +624,26 @@ pub struct RichDocument {
     pub theme: Option<Box<crate::rich_doc_design::RichDocTheme>>,
     /// Document edit restriction (`word/settings.xml` `<w:documentProtection>`, PD-471); only DOCX carries it.
     pub protection: Option<Box<crate::rich_doc_design::RichDocumentProtection>>,
+    /// Preserved original HWPX package parts and untouched body blocks for lossless HWPX re-save.
+    pub source_hwpx_package: Option<Box<crate::hwpx_patcher::HwpxPreservedPackage>>,
+}
+
+impl PartialEq for RichDocument {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
+            && self.blocks == other.blocks
+            && self.official_agency == other.official_agency
+            && self.page_frame == other.page_frame
+            && self.notes == other.notes
+            && self.comments == other.comments
+            && self.track_changes == other.track_changes
+            && self.defaults == other.defaults
+            && self.properties == other.properties
+            && self.styles == other.styles
+            && self.bibliography == other.bibliography
+            && self.theme == other.theme
+            && self.protection == other.protection
+    }
 }
 
 /// The headings of the header and footer appendix, and the prefixes it puts before first-page and even-page text.

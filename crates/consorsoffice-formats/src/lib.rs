@@ -24,6 +24,7 @@ mod hex_codec;
 pub mod ingest_gate;
 pub use error::ConsorsOfficeError;
 pub mod hwp_engine;
+pub mod hwpx_patcher;
 mod iso_serial;
 pub mod json_out;
 pub mod layout_lint;

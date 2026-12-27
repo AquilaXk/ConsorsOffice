@@ -17,6 +17,7 @@ mod hwp_hwp2x_integration;
 mod hwp_reader_boundary_pd269;
 mod hwpx_char_fx_pd379;
 mod hwpx_codec_pd247;
+mod hwpx_ksx6101_lossless;
 mod hwpx_list_definitions;
 mod hwpx_pages_ppt_pd332;
 mod hwpx_table_in_run;

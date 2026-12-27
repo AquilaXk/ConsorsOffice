@@ -1289,7 +1289,7 @@ export function boxWidthViolations(css, file = "", tokensCss = "") {
     if (/^var\(--([a-z0-9-]+)\)$/.test(v)) {
       const resolved = resolveToken(tokenMap, `--${/^var\(--([a-z0-9-]+)\)$/.exec(v)[1]}`);
       if (resolved && sharedValues.has(resolved)) return true;
-      if (["--dialog-label-column", "--dialog-swatch-width", "--ribbon-home-size-width"].includes(/^var\(--([a-z0-9-]+)\)$/.exec(v)[1])) return true;
+      if (["--dialog-label-column", "--dialog-swatch-width", "--ribbon-home-size-width", "modal-slink-lookin-width"].includes(/^var\(--([a-z0-9-]+)\)$/.exec(v)[1])) return true;
       if (resolved && sharedPx.has(Number.parseFloat(resolved)) && /px$/.test(resolved)) return true;
     }
     if (/^(?:auto|0|100%|none)$/.test(v)) return true;

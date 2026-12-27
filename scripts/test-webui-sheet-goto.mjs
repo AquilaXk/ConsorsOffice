@@ -37,14 +37,14 @@ async function goTo(h, text) {
   return dialog;
 }
 
-test("the 편집 menu has 이동… with the Control key shortcut, and the dialog is the names list, the 참조 field and 옵션…", async () => {
+test("the 편집 menu has 이동… with the Control key shortcut, and the dialog is the names list, the 참조 field and 옵션(S)…", async () => {
   const h = await openSheet();
   const item = h.document.querySelector('.md-item[data-sheet-act="goto"]');
   assert.equal(item.querySelector(".md-label").textContent, "이동…");
   const dialog = await openGoto(h);
   assert.equal(dialog.open, true);
-  assert.deepEqual([...dialog.querySelectorAll(".dialog-footer button")].map((b) => b.textContent), ["옵션…", "취소", "확인"]);
-  assert.deepEqual([...dialog.querySelectorAll("label.dialog-label")].map((l) => l.textContent), ["참조:"]);
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-footer button")].map((b) => b.textContent), ["옵션(S)…", "취소", "확인"]);
+  assert.deepEqual([...dialog.querySelectorAll("label.dialog-label")].map((l) => l.textContent), ["참조(R):"]);
 });
 
 test("a reference selects its range and closes; a bad one keeps the dialog open and says so", async () => {

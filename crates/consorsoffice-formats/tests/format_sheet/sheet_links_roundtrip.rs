@@ -148,7 +148,7 @@ fn ods_unsafe_and_banded_links_are_turned_away() {
             e.data = text
                 .replace(
                     "xlink:href=\"mailto:me@example.com\"",
-                    "xlink:href=\"file:///etc/passwd\"",
+                    "xlink:href=\"javascript:alert(1)\"",
                 )
                 .replace(
                     "<table:table-row>",

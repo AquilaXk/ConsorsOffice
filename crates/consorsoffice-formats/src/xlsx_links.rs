@@ -245,7 +245,7 @@ mod tests {
             </hyperlinks>"#,
             &[
                 ("rId1", "javascript:alert(1)"),
-                ("rId2", "file:///etc/passwd"),
+                ("rId2", "file://server/share/passwd"),
                 ("rId3", "../other.xlsx"),
                 ("rId4", "https://ok.example/"),
             ],
@@ -275,12 +275,16 @@ mod tests {
             (3, 0),
             CellLink::new("https://example.com/p#top", "").unwrap(),
         );
+        links.insert(
+            (4, 0),
+            CellLink::new("file:///C:/Users/me/New%20Book.xlsx", "새 문서").unwrap(),
+        );
         let (xml, rels) = links_xml(&links);
         let rels = rels.unwrap();
         assert!(
             xml.contains("ref=\"AB2\"") && xml.contains("location=\"&apos;Sheet 2&apos;!A1:B3\"")
         );
-        assert_eq!(rels.matches("TargetMode=\"External\"").count(), 3);
+        assert_eq!(rels.matches("TargetMode=\"External\"").count(), 4);
         assert!(
             rels.contains("Target=\"https://example.com/p\"") && xml.contains("location=\"top\"")
         );

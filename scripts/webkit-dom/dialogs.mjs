@@ -328,6 +328,9 @@ export const SHEET_DIALOGS = [
   ["피벗 테이블", "sheet-pivot-dialog", [typeColumn, click('[data-studio-menu-cmd="sheet-mod-pivot"]')]],
   ["차트", "sheet-chart-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-chart"]')]],
   ["하이퍼링크", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]')]],
+  ["하이퍼링크 화면 설명", "sheet-link-tip-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-tip-web")]],
+  ["하이퍼링크 책갈피", "sheet-link-bookmark-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-bookmark")]],
+  ["하이퍼링크 새 문서", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#sheet-link-tab-new")]],
   ["메모", "sheet-note-dialog", [click('[data-sheet-act="note-insert"]')]],
   ["이름 정의", "sheet-name-edit-dialog", [click('[data-sheet-act="name-define"]')]],
   ["선택 영역에서 이름 만들기", "sheet-name-create-dialog", [typeColumn, (page) => page.click('#pane-sheet td[data-cell="A3"]', { modifiers: ["Shift"] }), click('[data-sheet-act="name-create"]')]],
@@ -656,6 +659,46 @@ export const BOARD_DIALOGS = [
 
 export const sheetDialogSteps = [
   ...SHEET_DIALOGS.map(layoutStep),
+  // PD-1083: the places tree and recent email list scroll long addresses horizontally with no row ellipsis or clipping.
+  ["하이퍼링크 주소 목록: 긴 주소는 말줄임 없이 가로로 스크롤된다", async (page) => {
+    await page.waitForSelector('#pane-sheet td[data-cell]');
+    const long = {
+      pages: "https://example.com/guide/very-long-path/with/segments?query=hyperlinks&lang=ko",
+      files: "file:///Users/me/Documents/very-long-folder-name/very-long-workbook-name.xlsx",
+      emails: "mailto:team@example.com?subject=very-long-subject-line-for-the-horizontal-scroll-guard",
+    };
+    await page.evaluate((seed) => {
+      localStorage.setItem("consorsoffice.sheet.recentLinkPages", JSON.stringify([seed.pages]));
+      localStorage.setItem("consorsoffice.sheet.recentLinkFiles", JSON.stringify([seed.files]));
+      localStorage.setItem("consorsoffice.sheet.recentLinkEmails", JSON.stringify([seed.emails]));
+    }, long);
+    await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="insert-link"]').click());
+    await page.waitForSelector("#sheet-link-dialog[open]");
+    const measure = (listId) => page.evaluate((id) => {
+      const ul = document.getElementById(id);
+      const li = ul.querySelector("li");
+      const cs = getComputedStyle(li);
+      ul.scrollLeft = ul.scrollWidth;
+      const reached = ul.scrollLeft;
+      ul.scrollLeft = 0;
+      return { text: li.textContent, style: [cs.whiteSpace, cs.overflowX, cs.textOverflow], list: [ul.clientWidth, ul.scrollWidth], reached };
+    }, listId);
+    await page.evaluate(() => document.getElementById("sheet-link-place-pages").click());
+    const pages = await measure("sheet-link-web-entries");
+    assert.equal(pages.text, long.pages, "the row keeps the whole URL");
+    assert.deepEqual(pages.style, ["nowrap", "visible", "clip"], "the row is one line with no hidden overflow or ellipsis");
+    assert.ok(pages.list[1] > pages.list[0] + 50 && pages.reached > 50, "the places list scrolls horizontally to reveal the whole URL");
+    await page.evaluate(() => document.getElementById("sheet-link-place-files").click());
+    const files = await measure("sheet-link-web-entries");
+    assert.equal(files.text, long.files, "the row keeps the whole file path");
+    assert.deepEqual(files.style, ["nowrap", "visible", "clip"]);
+    assert.ok(files.list[1] > files.list[0] + 50 && files.reached > 50, "the places list scrolls long file paths horizontally");
+    await page.evaluate(() => document.getElementById("sheet-link-tab-email").click());
+    const email = await measure("sheet-link-email-recent");
+    assert.equal(email.text, long.emails, "the row keeps the whole mailto target");
+    assert.deepEqual(email.style, ["nowrap", "visible", "clip"]);
+    assert.ok(email.list[1] > email.list[0] + 50 && email.reached > 50, "the recent email list scrolls horizontally");
+  }],
   ["대화상자 키: 셀 서식 입력칸 Enter가 확인을 실행한다", async (page) => {
     await page.waitForSelector("#pane-sheet td[data-cell]");
     await page.click('#pane-sheet td[data-cell="B2"]');

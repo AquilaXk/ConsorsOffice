@@ -193,10 +193,10 @@ test("PD-1079 policy entry, weight, vacant numbers and parity/design docs are re
   assert.match(POLICY, /- \*\*Decision \(`PD-1079`\)\*\*/);
   assert.equal((POLICY.match(/PD-1079/g) ?? []).length >= 4, true);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1079), false, "PD-1079 is used, not vacant");
-  for (const n of [1071, 1072]) {
+  for (const n of [1072]) {
     assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), true, `${n} is reserved vacant`);
   }
-  for (const n of [1073, 1074, 1075, 1076, 1077, 1078]) {
+  for (const n of [1071, 1073, 1074, 1075, 1076, 1077, 1078]) {
     assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `${n} is used, not vacant`);
   }
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-23-residual-pd1079.mjs"]) && WEIGHTS["test-webui-modal-doc-23-residual-pd1079.mjs"] >= 1);

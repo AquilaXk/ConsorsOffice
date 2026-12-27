@@ -292,13 +292,14 @@ test("PD-1038 policy entry, weight, vacant numbers and parity/design docs are re
   assert.match(DESIGN_SYSTEM, /PD-1038/);
   for (let n = 1006; n <= 1037; n += 1) {
     if (n === 1010) continue;
-    if (n >= 1033) {
+    if (n === 1032 || n >= 1033) {
       assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used, not vacant`);
     } else {
       assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n), `PD-${n} is registered vacant`);
     }
   }
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1010), false, "PD-1010 is used, not vacant");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1032), false, "PD-1032 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1038), false, "PD-1038 is used, not vacant");
   const shell = UI("shell.css");
   assert.match(shell, /#doc-color-select-dialog/);

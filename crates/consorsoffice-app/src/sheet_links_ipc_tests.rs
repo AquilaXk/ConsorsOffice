@@ -135,7 +135,7 @@ fn an_xls_save_leaves_out_an_address_too_long_for_a_record_and_keeps_the_rest() 
 fn a_save_with_an_unsafe_address_is_refused() {
     for bad in [
         "{\"ref\":\"A1\",\"target\":\"javascript:alert(1)\"}",
-        "{\"ref\":\"A1\",\"target\":\"file:///etc/passwd\"}",
+        "{\"ref\":\"A1\",\"target\":\"file://server/share/a.xlsx\"}",
         "{\"ref\":\"A1\",\"target\":\"data:text/html,x\"}",
         "{\"ref\":\"A1\",\"target\":\"\"}",
     ] {
@@ -161,7 +161,7 @@ fn links_a_file_could_not_keep_open_with_a_warning() {
         if e.path.ends_with("sheet1.xml.rels") {
             e.data = String::from_utf8(e.data.clone())
                 .unwrap()
-                .replace("mailto:me@example.com", "file:///etc/passwd")
+                .replace("mailto:me@example.com", "file://server/share/a.xlsx")
                 .into_bytes();
         }
     }

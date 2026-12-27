@@ -169,12 +169,13 @@ export function widgetRegistry() {
  * `message` carries the measured values.
  */
 export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens(), boxInset: boxInsetTokens(), boxWidth: boxWidthTokens() }, registry = widgetRegistry()) {
+  const allowed = { height: tokens.height ?? tokenSizes("control-height-"), font: tokens.font ?? tokenSizes("control-font-size") };
   const out = [];
   const { dialogId, controls, clipped } = raw;
   const add = (rule, element, message) => out.push({ key: `${dialogId} ${rule} ${element}`, message: `#${dialogId} ${rule} ${element}: ${message}` });
   for (const c of controls) {
-    if (!tokens.height.some((t) => near(t, c.height))) add("height", c.name, `${fmt(c.height)}px is none of the control heights ${tokens.height.join("/")}`);
-    if (!tokens.font.some((t) => near(t, c.fontSize))) add("font", c.name, `font-size ${fmt(c.fontSize)}px is none of the sizes ${tokens.font.join("/")}`);
+    if (!allowed.height.some((t) => near(t, c.height))) add("height", c.name, `${fmt(c.height)}px is none of the control heights ${allowed.height.join("/")}`);
+    if (!allowed.font.some((t) => near(t, c.fontSize))) add("font", c.name, `font-size ${fmt(c.fontSize)}px is none of the sizes ${allowed.font.join("/")}`);
   }
   const rows = new Map();
   // A row laid out as a column (the buttons beside the fields of the sheet hyperlink dialog) stacks its controls on purpose.

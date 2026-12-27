@@ -426,7 +426,10 @@ test("PD-1074 policy entry, weights and vacant numbers are registered consistent
     "PD-1074 test weight is registered",
   );
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1074), false, "PD-1074 is used, not vacant");
-  for (const n of [1062, 1063, 1070, 1071, 1072]) {
+  for (const n of [1062, 1063, 1072]) {
     assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n), `PD-${n} remains reserved vacant`);
+  }
+  for (const n of [1070, 1071]) {
+    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used, not vacant`);
   }
 });

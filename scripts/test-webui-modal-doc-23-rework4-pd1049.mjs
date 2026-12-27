@@ -163,7 +163,7 @@ test("PD-1049 policy entry, weight, vacant numbers and parity/design docs are re
   assert.equal((PARITY.match(/PD-1049/g) ?? []).length >= 2, true);
   assert.match(PARITY, /그라데이션·질감·패턴 5탭/);
   assert.match(DESIGN_SYSTEM, /PD-1049/);
-  for (const n of [1039, 1040, 1043, 1044, 1047, 1048]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n), `PD-${n} is registered vacant`);
-  for (const n of [1041, 1042, 1045, 1046]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used, not vacant`);
+  for (const n of [1039, 1043, 1044, 1047, 1048]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n), `PD-${n} is registered vacant`);
+  for (const n of [1040, 1041, 1042, 1045, 1046]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1049), false, "PD-1049 is used, not vacant");
 });

@@ -64,6 +64,13 @@
     install: "install_update",
   });
   const OPEN_LINK_COMMAND = "open_link";
+  // 새 문서 하이퍼링크(PD-1071): 사용자가 고른 폴더에 빈 XLSX 문서를 만들고 그 `file:` 주소를 돌려준다.
+  const NEW_DOCUMENT_COMMANDS = Object.freeze({
+    pick: "pick_new_document_path",
+    pickFile: "pick_file_link",
+    create: "create_new_document_link",
+    openFile: "open_file_link",
+  });
   // Window commands (PD-088). None of them takes or returns a file system path: the Rust side owns
   // the native dialogs, file reads and the path registry; the page only sees names, kinds and bytes.
   const WINDOW_COMMANDS = Object.freeze({
@@ -322,6 +329,17 @@
   // Opens the web or mail address of a sheet link (PD-218) in the system's program. The shell applies the address policy
   // again, so it is the one command that takes an address from the page and refuses anything but `http`, `https` and `mailto`.
   const openLink = (url) => callShell(OPEN_LINK_COMMAND, { url: String(url) });
+  // Shows the folder dialog for a new document link; resolves `{ status: "chosen", folder, name }` or
+  // `{ status: "cancelled" }`. The folder is shown to the user only; the page never sends it back.
+  const pickNewDocumentPath = (fileName) => callShell(NEW_DOCUMENT_COMMANDS.pick, { fileName: String(fileName ?? "") });
+  // Shows the file dialog for an existing file to link to (파일 위치 찾기); resolves `{ status: "chosen", target, name }`
+  // or `{ status: "cancelled" }`. The target is the plain local `file:` address; the page never receives the path.
+  const pickFileLink = () => callShell(NEW_DOCUMENT_COMMANDS.pickFile, {});
+  // Creates the empty XLSX in the folder picked by this window and resolves
+  // `{ status: "created", target, name }`; `editNow` opens the new file in its own window.
+  const createNewDocumentLink = (fileName, editNow) => callShell(NEW_DOCUMENT_COMMANDS.create, { fileName: String(fileName), editNow: Boolean(editNow) });
+  // Opens a local `file:` link target (a new document created from a sheet link) in the shell.
+  const openFileLink = (url) => callShell(NEW_DOCUMENT_COMMANDS.openFile, { url: String(url) });
 
   // Resolves whether the user accepted the named confirmation. Never true without an answer: a
   // refused call rejects, an unknown kind or a missing browser dialog answers no.
@@ -340,5 +358,5 @@
     return callShell(command, args || {});
   }
 
-  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, mcpClient, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
+  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, mcpClient, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, pickNewDocumentPath, pickFileLink, createNewDocumentLink, openFileLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

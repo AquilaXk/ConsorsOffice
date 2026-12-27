@@ -1058,6 +1058,21 @@ fn validate_ooxml_package_hardened_xml_entities_root_text_external_and_graph_byp
         i.check == OoxmlIntegrityCheck::XmlWellFormedness && i.code == "invalid_entity_ref"
     }));
 
+    // Leading '+' in numeric character references (`&#+65;`, `&#x+41;`) is invalid XML 1.0
+    for bad_ref in ["&#+65;", "&#x+41;"] {
+        let plus_ref = mutate_zip(&base_pptx, |pairs| {
+            if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/slides/slide1.xml") {
+                let xml = String::from_utf8(data.clone()).unwrap();
+                *data = xml.replace("개요", &format!("개요 {bad_ref}")).into_bytes();
+            }
+        });
+        let r_plus = validate_ooxml_package(&plus_ref).expect("plus char ref report");
+        assert!(!r_plus.valid, "must reject {bad_ref}");
+        assert!(r_plus.issues.iter().any(|i| {
+            i.check == OoxmlIntegrityCheck::XmlWellFormedness && i.code == "invalid_entity_ref"
+        }));
+    }
+
     let root_text = mutate_zip(&base_pptx, |pairs| {
         if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/slides/slide1.xml") {
             data.extend_from_slice(b"trailing_junk");
@@ -1288,7 +1303,8 @@ fn layout_lint_union_occupancy_background_image_strict_footer_and_no_dup_ph() {
         i.kind == LayoutIssueKind::FontFloorViolation && i.target_id == "footer-disclaimer"
     }));
 
-    // Coexisting legacy bullets + element with placeholder_idx: Some(1) must not emit duplicate idx="1"
+    // Coexisting legacy bullets + element with placeholder_idx: Some(1) must preserve BOTH legacy
+    // bullets AND the element while emitting at most one idx="1" placeholder (zero data loss!).
     let mut s_nodup = RichSlide {
         title: "중복 방지".into(),
         bullets: vec!["레거시 항목".into()],
@@ -1303,12 +1319,38 @@ fn layout_lint_union_occupancy_background_image_strict_footer_and_no_dup_ph() {
         ..RichSlide::default()
     };
     s_nodup.set_element_placeholder_idx("bound-body", Some(1));
+
+    // PictureWithCaption: legacy body occupies idx="2", so a picture element with placeholder_idx: Some(1)
+    // must keep BOTH legacy bullets (idx="2") AND <p:ph type="pic" idx="1"/> with zero data loss!
+    let pic_img = RichImage::new(make_png(40, 40), "캡션 그림").expect("png");
+    let mut s_pic_cap = RichSlide {
+        title: "그림 캡션".into(),
+        bullets: vec!["캡션 설명 문구".into()],
+        layout: SlideMasterLayout::PictureWithCaption,
+        elements: vec![SlideElement::Image {
+            id: "cap-pic".into(),
+            rect: SlideBox {
+                x: 410.0,
+                y: 80.0,
+                w: 460.0,
+                h: 360.0,
+            },
+            image: pic_img,
+            alt: "캡션 그림".into(),
+        }],
+        ..RichSlide::default()
+    };
+    s_pic_cap.set_element_placeholder_idx("cap-pic", Some(1));
+
     let nodup_deck = RichSlideDeck {
         title: "중복 자리표시자 방지".into(),
-        slides: vec![s_nodup],
+        slides: vec![s_nodup, s_pic_cap],
         ..RichSlideDeck::default()
     };
     let pptx = OoxmlCodec::pack_pptx_rich(&nodup_deck, false).expect("pack nodup");
+    let integrity = validate_ooxml_package(&pptx).expect("validate nodup");
+    assert!(integrity.valid, "{:?}", integrity.issues);
+
     let entries = ZipArchiveCodec::unpack(&pptx, &ZipSecurityPolicy::default()).expect("unpack");
     let s1_xml = std::str::from_utf8(
         &entries
@@ -1322,6 +1364,40 @@ fn layout_lint_union_occupancy_background_image_strict_footer_and_no_dup_ph() {
         s1_xml.matches("idx=\"1\"").count(),
         1,
         "must emit at most one idx=1 placeholder: {s1_xml}"
+    );
+    let s2_xml = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|e| e.path == "ppt/slides/slide2.xml")
+            .unwrap()
+            .data,
+    )
+    .unwrap();
+    assert!(
+        s2_xml.contains("<p:ph type=\"pic\" idx=\"1\"/>"),
+        "PictureWithCaption image must keep pic idx=1: {s2_xml}"
+    );
+    assert!(
+        s2_xml.contains("idx=\"2\""),
+        "PictureWithCaption body must keep idx=2: {s2_xml}"
+    );
+    assert_eq!(s2_xml.matches("idx=\"1\"").count(), 1);
+    assert_eq!(s2_xml.matches("idx=\"2\"").count(), 1);
+
+    let reopened = OoxmlCodec::unpack_pptx_rich(&pptx).expect("unpack nodup");
+    assert_eq!(reopened.slides[0].title, "중복 방지");
+    assert_eq!(reopened.slides[0].bullets, vec!["레거시 항목".to_string()]);
+    assert!(reopened.slides[0].elements.iter().any(|el| {
+        matches!(el, SlideElement::TextBox { id, text, .. } if id == "bound-body" && text == "바인딩 본문")
+    }));
+    assert_eq!(reopened.slides[1].title, "그림 캡션");
+    assert_eq!(
+        reopened.slides[1].bullets,
+        vec!["캡션 설명 문구".to_string()]
+    );
+    assert_eq!(
+        reopened.slides[1].element_placeholder_idx("cap-pic"),
+        Some(1)
     );
 
     // Padded whitespace in master_layout_id must fail validation closed

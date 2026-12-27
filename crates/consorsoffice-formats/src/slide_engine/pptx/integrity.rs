@@ -305,9 +305,11 @@ fn is_valid_xml_general_ref(name: &str) -> bool {
     }
     if let Some(rest) = name.strip_prefix('#') {
         let parsed = if let Some(hex) = rest.strip_prefix('x') {
-            (!hex.is_empty()).then(|| u32::from_str_radix(hex, 16).ok())
+            (!hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| u32::from_str_radix(hex, 16).ok())
         } else {
-            (!rest.is_empty()).then(|| rest.parse::<u32>().ok())
+            (!rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| rest.parse::<u32>().ok())
         };
         if let Some(Some(cp)) = parsed {
             return is_valid_xml10_char(cp);

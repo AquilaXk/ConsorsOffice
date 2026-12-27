@@ -323,14 +323,16 @@ pub(crate) fn slide_placeholder_visibility(slide: &RichSlide) -> (bool, bool) {
     slide_placeholder_visibility_for(slide, slide.layout)
 }
 
-/// Returns `(emit_title, emit_body)` visibility flags for legacy slide placeholders under `eff_layout`,
-/// suppressing duplicate legacy placeholders when positioned elements already bind those indices.
+/// Returns `(emit_title, emit_body)` visibility flags for legacy slide placeholders under `eff_layout`.
+///
+/// Non-empty `slide.title` / `slide.bullets` are never suppressed, preventing silent data loss when
+/// positioned elements also specify `placeholder_idx`.
 #[inline]
 pub(crate) fn slide_placeholder_visibility_for(
     slide: &RichSlide,
     eff_layout: SlideMasterLayout,
 ) -> (bool, bool) {
-    let (base_title, base_body) = if matches!(
+    if matches!(
         eff_layout,
         SlideMasterLayout::Blank | SlideMasterLayout::TitleOnly
     ) {
@@ -340,17 +342,31 @@ pub(crate) fn slide_placeholder_visibility_for(
             !slide.title.is_empty() || slide.elements.is_empty(),
             !slide.bullets.is_empty() || slide.elements.is_empty(),
         )
-    };
-    let elem_binds_title = slide.ext.fx.iter().any(|f| f.placeholder_idx == Some(0));
-    let elem_binds_body = slide.ext.fx.iter().any(|f| match eff_layout {
-        SlideMasterLayout::TwoColumn => matches!(f.placeholder_idx, Some(1 | 2)),
-        SlideMasterLayout::Comparison => matches!(f.placeholder_idx, Some(2 | 4)),
-        _ => f.placeholder_idx == Some(1),
-    });
-    (
-        base_title && !elem_binds_title,
-        base_body && !elem_binds_body,
-    )
+    }
+}
+
+/// Returns `true` when legacy `slide.title` / `slide.bullets` placeholders emitted under `eff_layout`
+/// already occupy PresentationML placeholder `idx`, so a coexisting positioned element must omit
+/// `<p:ph idx="..."/>` rather than duplicating the slot or dropping the legacy text.
+#[inline]
+pub(crate) const fn is_legacy_placeholder_occupied(
+    eff_layout: SlideMasterLayout,
+    emit_title: bool,
+    emit_body: bool,
+    idx: u32,
+) -> bool {
+    if emit_title && idx == 0 {
+        return true;
+    }
+    if emit_body {
+        return match eff_layout {
+            SlideMasterLayout::TwoColumn => matches!(idx, 1 | 2),
+            SlideMasterLayout::Comparison => matches!(idx, 2 | 4),
+            SlideMasterLayout::PictureWithCaption => idx == 2,
+            _ => idx == 1,
+        };
+    }
+    false
 }
 
 /// Returns `(title_pt, body_pt, right_col_opt_pt)` for ODP layout frames and styles.

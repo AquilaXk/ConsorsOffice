@@ -10,8 +10,9 @@ use super::ext_write::{
     push_timing, run_effects, run_outline, xfrm_attrs,
 };
 use super::master::{
-    placeholder_tag_xml, resolve_master_layout, slide_placeholder_specs,
-    slide_placeholder_visibility_for, split_placeholder_specs, PlaceholderSpec,
+    is_legacy_placeholder_occupied, placeholder_tag_xml, resolve_master_layout,
+    slide_placeholder_specs, slide_placeholder_visibility_for, split_placeholder_specs,
+    PlaceholderSpec,
 };
 use super::media::{relate_clip, PLAY_ON_CLICK};
 use super::parity_ext::{
@@ -134,6 +135,8 @@ struct SlideShapeEmitter<'a> {
     xml: String,
     sid: usize,
     layout: SlideMasterLayout,
+    emit_title: bool,
+    emit_body: bool,
     ids: HashMap<String, usize>,
     text_shapes: HashSet<usize>,
     ext: &'a SlideExt,
@@ -186,6 +189,12 @@ impl SlideShapeEmitter<'_> {
         format!(">{children}</p:cNvPr>")
     }
 
+    fn effective_ph_idx(&self, id: &str) -> Option<u32> {
+        let idx = self.ext.fx_of(id).and_then(|f| f.placeholder_idx)?;
+        (!is_legacy_placeholder_occupied(self.layout, self.emit_title, self.emit_body, idx))
+            .then_some(idx)
+    }
+
     fn open_graphic_frame(
         &mut self,
         sid: usize,
@@ -201,7 +210,7 @@ impl SlideShapeEmitter<'_> {
             .filter(|a| !a.is_empty())
             .map(|a| format!(" descr=\"{}\"", XmlSanitizer::escape(a)))
             .unwrap_or_default();
-        let nv_pr = fx.and_then(|f| f.placeholder_idx).map_or_else(
+        let nv_pr = self.effective_ph_idx(id).map_or_else(
             || "<p:nvPr/>".to_string(),
             |idx| format!("<p:nvPr><p:ph type=\"{ph_type}\" idx=\"{idx}\"/></p:nvPr>"),
         );
@@ -225,7 +234,7 @@ impl SlideShapeEmitter<'_> {
         role: Option<SlidePlaceholderRole>,
     ) {
         let fx = self.ext.fx_of(id);
-        let ph_idx = fx.and_then(|f| f.placeholder_idx);
+        let ph_idx = self.effective_ph_idx(id);
         let attrs = self.cnv_attrs(id);
         let descr = if extra.contains("descr=") {
             String::new()
@@ -533,7 +542,7 @@ impl SlideShapeEmitter<'_> {
             ),
         ));
         let descr = if alt.is_empty() { image.alt() } else { alt };
-        let ph_idx = fx.and_then(|f| f.placeholder_idx);
+        let ph_idx = self.effective_ph_idx(id);
         let (click, nvpr) = match fx.and_then(|f| f.media.as_ref()) {
             Some(clip) => {
                 let refs = relate_clip(self.clips, clip, self.rels, &mut self.next_rel);
@@ -857,6 +866,8 @@ pub fn pack_pptx_rich(
             xml: s_xml,
             sid,
             layout: eff_layout,
+            emit_title,
+            emit_body,
             ids: HashMap::new(),
             text_shapes: HashSet::new(),
             ext: &slide.ext,

@@ -47,11 +47,11 @@ pdf-writer = "0.12"
 hwp2x = { version = "0.5.4", default-features = false }
 pgx2 = { version = "1.1.2", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
 pptx5 = { version = "0.9.2", default-features = false, features = ["engine"] }
-docx4 = { git = "https://github.com/AquilaXk/docx4", rev = "c1adafda5d51cec4258a1701e8f6bf9c80c52855", default-features = false, features = ["formats"] }
-docx4-docbin = { git = "https://github.com/AquilaXk/docx4", rev = "c1adafda5d51cec4258a1701e8f6bf9c80c52855" }
-docx4-opc = { git = "https://github.com/AquilaXk/docx4", rev = "c1adafda5d51cec4258a1701e8f6bf9c80c52855" }
-docx4-model = { git = "https://github.com/AquilaXk/docx4", rev = "c1adafda5d51cec4258a1701e8f6bf9c80c52855" }
-docx4-xml = { git = "https://github.com/AquilaXk/docx4", rev = "c1adafda5d51cec4258a1701e8f6bf9c80c52855" }
+docx4 = { version = "0.9.1", default-features = false, features = ["formats"] }
+docx4-docbin = "0.9.1"
+docx4-opc = "0.9.1"
+docx4-model = "0.9.1"
+docx4-xml = "0.9.1"
 xlsx6 = "0.3.1"
 hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
 hayro = "0.9"

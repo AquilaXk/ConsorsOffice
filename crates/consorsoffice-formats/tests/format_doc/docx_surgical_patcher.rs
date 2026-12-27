@@ -1352,3 +1352,190 @@ fn preserved_package_validate_rejects_injected_xxe_in_vml_and_numbering_handles_
         "validate() must fail closed on XXE in auxiliary .VML/.XML parts"
     );
 }
+
+fn build_docx_with_existing_bibliography_and_unrelated_custom_xml() -> (Vec<u8>, String) {
+    let unrelated_custom_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<contractMeta xmlns=\"urn:example:contract\"><docId>KEEP-ME-99</docId></contractMeta>"
+    )
+    .to_string();
+    let orig_bib_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>",
+        "<b:Sources SelectedStyle=\"\\APA.XSL\" StyleName=\"APA\" Version=\"6\" ",
+        "xmlns:b=\"http://schemas.openxmlformats.org/officeDocument/2006/bibliography\" ",
+        "xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/bibliography\">",
+        "<b:Source><b:Tag>Orig2025</b:Tag><b:SourceType>Book</b:SourceType>",
+        "<b:Author><b:Author><b:Corporate>원본출판사</b:Corporate></b:Author></b:Author>",
+        "<b:Title>원본 참고문헌</b:Title></b:Source></b:Sources>"
+    );
+    let bib_props = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>",
+        "<ds:datastoreItem ds:itemID=\"{B061717A-7F12-4F8C-9C2F-2B26B8A3D501}\" ",
+        "xmlns:ds=\"http://schemas.openxmlformats.org/officeDocument/2006/customXml\">",
+        "<ds:schemaRefs><ds:schemaRef ds:uri=\"http://schemas.openxmlformats.org/officeDocument/2006/bibliography\"/></ds:schemaRefs>",
+        "</ds:datastoreItem>"
+    );
+    let bib_item_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps\" Target=\"itemProps1.xml\"/>",
+        "</Relationships>"
+    );
+
+    let (base_bytes, _) = build_rich_source_docx(P_EDIT_TARGET);
+    let mut entries = ZipArchiveCodec::unpack(&base_bytes, &ZipSecurityPolicy::default()).unwrap();
+    for e in &mut entries {
+        if e.path == "customXml/item1.xml" {
+            e.data = orig_bib_xml.as_bytes().to_vec();
+        } else if e.path == "word/_rels/document.xml.rels" {
+            let s = String::from_utf8(e.data.clone()).unwrap();
+            let patched = s.replace(
+                "</Relationships>",
+                "<Relationship Id=\"rId99\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/item2.xml\"/></Relationships>",
+            );
+            e.data = patched.into_bytes();
+        } else if e.path == "[Content_Types].xml" {
+            let s = String::from_utf8(e.data.clone()).unwrap();
+            let patched = s.replace(
+                "</Types>",
+                "<Override PartName=\"/customXml/itemProps1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.customXmlProperties+xml\"/></Types>",
+            );
+            e.data = patched.into_bytes();
+        }
+    }
+    let mut packed: Vec<(String, Vec<u8>)> =
+        entries.into_iter().map(|e| (e.path, e.data)).collect();
+    packed.push((
+        "customXml/itemProps1.xml".to_string(),
+        bib_props.as_bytes().to_vec(),
+    ));
+    packed.push((
+        "customXml/_rels/item1.xml.rels".to_string(),
+        bib_item_rels.as_bytes().to_vec(),
+    ));
+    packed.push((
+        "customXml/item2.xml".to_string(),
+        unrelated_custom_xml.as_bytes().to_vec(),
+    ));
+    (
+        ZipArchiveCodec::pack_compressed(&packed).unwrap(),
+        unrelated_custom_xml,
+    )
+}
+
+#[test]
+fn editing_existing_bibliography_replaces_stale_sources_part_and_keeps_unrelated_custom_xml() {
+    use consorsoffice_formats::rich_bibliography::RichSource;
+
+    let (src_bytes, unrelated_custom_xml) =
+        build_docx_with_existing_bibliography_and_unrelated_custom_xml();
+    let decoded = UniversalFormatConverter::decode_rich(&src_bytes, Some("edit-bib.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+    assert_eq!(
+        doc.bibliography
+            .as_ref()
+            .expect("source bibliography")
+            .sources[0]
+            .tag,
+        "Orig2025"
+    );
+
+    // Edit existing bibliography in place.
+    let bib = doc.bibliography.as_mut().unwrap();
+    bib.sources = vec![RichSource {
+        tag: "Edited2026".to_string(),
+        source_type: "Book".to_string(),
+        authors: Vec::new(),
+        corporate: Some("개정출판사".to_string()),
+        fields: vec![("Title".to_string(), "개정 참고문헌".to_string())],
+    }];
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode edited bibliography");
+
+    // Stale item1.xml / itemProps1.xml / _rels/item1.xml.rels must be pruned; unrelated item2.xml intact!
+    let entries = ZipArchiveCodec::unpack(&saved, &ZipSecurityPolicy::default()).unwrap();
+    let paths: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+    assert!(
+        !paths.contains("customXml/item1.xml"),
+        "stale bibliography customXml/item1.xml must be removed so it cannot mask the edit"
+    );
+    assert!(!paths.contains("customXml/itemProps1.xml"));
+    assert!(!paths.contains("customXml/_rels/item1.xml.rels"));
+    assert_eq!(
+        entry_utf8(&saved, "customXml/item2.xml"),
+        unrelated_custom_xml
+    );
+    assert!(paths.contains("customXml/item3.xml"));
+
+    let rels_xml = entry_utf8(&saved, "word/_rels/document.xml.rels");
+    assert!(
+        !rels_xml.contains("../customXml/item1.xml"),
+        "stale bibliography relationship must be pruned"
+    );
+    assert!(rels_xml.contains("../customXml/item2.xml"));
+    assert!(rels_xml.contains("../customXml/item3.xml"));
+
+    let ct_xml = entry_utf8(&saved, "[Content_Types].xml");
+    assert!(!ct_xml.contains("/customXml/itemProps1.xml"));
+    assert!(ct_xml.contains("/customXml/itemProps3.xml"));
+
+    // Reopen must return the edited bibliography, never the stale original!
+    let reopened =
+        UniversalFormatConverter::decode_rich(&saved, Some("edit-bib-saved.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+    let bib2 = doc2.bibliography.expect("edited bibliography must persist");
+    assert_eq!(bib2.sources.len(), 1);
+    assert_eq!(bib2.sources[0].tag, "Edited2026");
+    assert_eq!(bib2.sources[0].corporate.as_deref(), Some("개정출판사"));
+}
+
+#[test]
+fn deleting_existing_bibliography_prunes_sources_part_rels_and_overrides_without_resurrection() {
+    let (src_bytes, unrelated_custom_xml) =
+        build_docx_with_existing_bibliography_and_unrelated_custom_xml();
+    let decoded =
+        UniversalFormatConverter::decode_rich(&src_bytes, Some("delete-bib.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+    assert!(doc.bibliography.is_some());
+
+    // Delete bibliography completely.
+    doc.bibliography = None;
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode deleted bibliography");
+    let entries = ZipArchiveCodec::unpack(&saved, &ZipSecurityPolicy::default()).unwrap();
+    let paths: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+    assert!(!paths.contains("customXml/item1.xml"));
+    assert!(!paths.contains("customXml/itemProps1.xml"));
+    assert!(!paths.contains("customXml/_rels/item1.xml.rels"));
+    assert_eq!(
+        entry_utf8(&saved, "customXml/item2.xml"),
+        unrelated_custom_xml,
+        "unrelated customXml part must remain untouched byte-for-byte"
+    );
+
+    let rels_xml = entry_utf8(&saved, "word/_rels/document.xml.rels");
+    assert!(!rels_xml.contains("../customXml/item1.xml"));
+    assert!(rels_xml.contains("../customXml/item2.xml"));
+
+    let ct_xml = entry_utf8(&saved, "[Content_Types].xml");
+    assert!(!ct_xml.contains("/customXml/itemProps1.xml"));
+
+    // Reopen must NOT resurrect the deleted bibliography.
+    let reopened =
+        UniversalFormatConverter::decode_rich(&saved, Some("delete-bib-saved.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+    assert!(
+        doc2.bibliography.is_none(),
+        "deleted bibliography must not resurrect on reopen"
+    );
+}

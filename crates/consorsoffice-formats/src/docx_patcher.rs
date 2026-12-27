@@ -2773,6 +2773,119 @@ pub(crate) fn merge_numbering_xml(
     Ok(merged)
 }
 
+/// Identifies preserved `customXml/item{N}.xml` parts whose root is an OOXML bibliography
+/// (`<b:Sources>`), returning `(item_path, numeric_suffix)` pairs.
+fn find_preserved_bibliography_parts(parts: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for (path, bytes) in parts {
+        let Some(suffix) = path
+            .strip_prefix("customXml/item")
+            .and_then(|rest| rest.strip_suffix(".xml"))
+            .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let Ok(xml) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        if matches!(
+            crate::rich_bibliography::RichBibliography::parse(xml),
+            Ok(Some(_))
+        ) {
+            found.push((path.clone(), suffix.to_string()));
+        }
+    }
+    found
+}
+
+/// Resolves a `word/_rels/document.xml.rels` relative `Target` (e.g. `../customXml/item1.xml`)
+/// into a normalized archive path.
+fn resolve_doc_rel_target(target: &str) -> String {
+    if let Some(stripped) = target.strip_prefix('/') {
+        stripped.to_string()
+    } else if let Some(parent) = target.strip_prefix("../") {
+        parent.to_string()
+    } else {
+        format!("word/{target}")
+    }
+}
+
+/// Finds all `<Relationship Id="...">` entries in `word/_rels/document.xml.rels` targeting any
+/// normalized archive path in `target_parts`.
+fn find_rel_ids_targeting_parts(
+    rels_xml: &str,
+    target_parts: &HashSet<String>,
+) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    if target_parts.is_empty() {
+        return ids;
+    }
+    let mut reader = strict_reader(rels_xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e) | Event::Empty(ref e))
+                if local_xml_name(e.name().as_ref()) == "Relationship" =>
+            {
+                if let Some(attrs) = attrs_of(e) {
+                    let is_ext = attrs
+                        .iter()
+                        .find(|(k, _)| k == "TargetMode")
+                        .is_some_and(|(_, v)| v.eq_ignore_ascii_case("external"));
+                    if is_ext {
+                        continue;
+                    }
+                    let id = attrs
+                        .iter()
+                        .find(|(k, _)| k == "Id")
+                        .map(|(_, v)| v.as_str());
+                    let target = attrs
+                        .iter()
+                        .find(|(k, _)| k == "Target")
+                        .map(|(_, v)| v.as_str());
+                    if let (Some(id), Some(target)) = (id, target) {
+                        if target_parts.contains(&resolve_doc_rel_target(target)) {
+                            ids.insert(id.to_string());
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    ids
+}
+
+/// Extracts `customXml/<target>` paths referenced by `customXml/_rels/itemN.xml.rels`.
+fn find_custom_xml_props_targets(item_rels_xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut reader = strict_reader(item_rels_xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e) | Event::Empty(ref e))
+                if local_xml_name(e.name().as_ref()) == "Relationship" =>
+            {
+                if let Some(target) = attrs_of(e)
+                    .and_then(|a| a.into_iter().find(|(k, _)| k == "Target"))
+                    .map(|(_, v)| v)
+                {
+                    let resolved = if let Some(stripped) = target.strip_prefix('/') {
+                        stripped.to_string()
+                    } else if target.starts_with("customXml/") {
+                        target
+                    } else {
+                        format!("customXml/{target}")
+                    };
+                    out.push(resolved);
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Checks if a preserved package part path is managed explicitly by the surgical writer
 /// (all other auxiliary parts are copied through byte-for-byte).
 pub(crate) fn is_managed_auxiliary_part(path: &str) -> bool {
@@ -2897,6 +3010,7 @@ pub(crate) fn assemble_preserved_docx_entries(
     let orig_rels_str = input.pkg.part_str(WORD_DOC_RELS_PART);
     let mut out_parts: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut extra_rels = String::new();
+    let mut pruned_rel_ids: BTreeSet<String> = input.pkg.excluded_rel_ids.clone();
     let mut removed_rel_types: HashSet<&str> = HashSet::new();
     let mut removed_overrides: HashSet<String> = HashSet::new();
     let mut needed_defaults: Vec<(&str, &str)> = Vec::new();
@@ -3196,6 +3310,33 @@ pub(crate) fn assemble_preserved_docx_entries(
     extra_ct_raw.push_str(&input.charts.content_types);
 
     if cur_fp.bibliography_fp != src_fp.bibliography_fp {
+        let stale_bibs = find_preserved_bibliography_parts(&input.pkg.parts);
+        if !stale_bibs.is_empty() {
+            let mut stale_item_paths: HashSet<String> = HashSet::new();
+            for (item_path, suffix) in stale_bibs {
+                out_parts.remove(&item_path);
+                removed_overrides.insert(format!("/{item_path}"));
+                stale_item_paths.insert(item_path);
+
+                let rels_path = format!("customXml/_rels/item{suffix}.xml.rels");
+                if let Some(item_rels_str) = input.pkg.part_str(&rels_path) {
+                    for props_path in find_custom_xml_props_targets(item_rels_str) {
+                        out_parts.remove(&props_path);
+                        removed_overrides.insert(format!("/{props_path}"));
+                    }
+                }
+                out_parts.remove(&rels_path);
+
+                let default_props = format!("customXml/itemProps{suffix}.xml");
+                out_parts.remove(&default_props);
+                removed_overrides.insert(format!("/{default_props}"));
+            }
+            if let Some(orig_rels) = orig_rels_str {
+                for rid in find_rel_ids_targeting_parts(orig_rels, &stale_item_paths) {
+                    pruned_rel_ids.insert(rid);
+                }
+            }
+        }
         if let Some(bib) = input
             .doc
             .bibliography
@@ -3251,12 +3392,8 @@ pub(crate) fn assemble_preserved_docx_entries(
 
     // 11. word/_rels/document.xml.rels
     if let Some(orig_rels) = orig_rels_str {
-        let merged_rels = merge_document_rels(
-            orig_rels,
-            &input.pkg.excluded_rel_ids,
-            &removed_rel_types,
-            &extra_rels,
-        )?;
+        let merged_rels =
+            merge_document_rels(orig_rels, &pruned_rel_ids, &removed_rel_types, &extra_rels)?;
         out_parts.insert(WORD_DOC_RELS_PART.to_string(), merged_rels.into_bytes());
     } else {
         let doc_rels = format!(

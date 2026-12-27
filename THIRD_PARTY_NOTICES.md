@@ -5357,7 +5357,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
 ## docx4 (MIT OR Apache-2.0, PD-956)
 
-Source: https://github.com/AquilaXk/docx4 (pinned commit `c1adafda5d51cec4258a1701e8f6bf9c80c52855`, version 0.9.0).
+Source: https://github.com/AquilaXk/docx4 (crates.io version 0.9.1).
 Used by `crates/consorsoffice-formats/src/doc_engine/` as the pure-Rust DOC core engine (`docx4` linked with `default-features = false, features = ["formats"]`, without `docx4-mcp` or `docx4-zotero`: OPC, XML, model, styles, numbering, fields, bibliography, mail-merge, drawing, OMML, chart, layout, PDF 1.7, ODF rich, RTF enhanced, and `[MS-DOC]` binary CFB reader/writer). `docx4-crypto` enters only as a transitive pure-Rust base64 helper dependency of `docx4-formats` (with zero TLS/OpenSSL dependencies), and ConsorsOffice's `ooxml_crypto` remains the sole OOXML encryption wrapper.
 
 ```text

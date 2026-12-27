@@ -261,7 +261,7 @@ test("the PDF export face travels from the tracked editor woff2 to the embedded 
   // The editor build emits every assets/fonts/*.woff2 under fonts/ in the Tauri frontendDist.
   const vite = readRepo("apps/hwp-studio/vite.config.ts");
   assert.match(vite, /const fontsDir = resolve\(repoRoot, 'assets\/fonts'\)/);
-  assert.match(vite, /for \(const name of listFiles\(fontsDir, '\.woff2'\)\) emit\(this, `fonts\/\$\{name\}`, resolve\(fontsDir, name\)\);/);
+  assert.match(vite, /for \(const name of listFiles\(fontsDir, '\.woff2'\)\)\s*\{?\s*emit\(this, `fonts\/\$\{name\}`, resolve\(fontsDir, name\)\);/);
   const conf = load();
   assert.equal(conf.build.frontendDist, "../consorsoffice-app/ui");
   assert.equal(conf.bundle.resources[`../../assets/fonts/${face.licenseFile}`], "pdf-fonts/NotoSansKR-OFL.txt");

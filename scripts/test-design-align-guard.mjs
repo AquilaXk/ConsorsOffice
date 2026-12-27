@@ -251,7 +251,11 @@ const SELECT_EXCEPTIONS = [
   { id: "slide-hf-date-kind", className: "", reason: "hidden state holder for the handout date radios" },
   { id: "doc-tab-list", className: "sb-combo dialog-select", reason: "native multi-row listbox (size=5, data-native-select=true)" },
 ];
-const DYNAMIC_SELECT_EXCEPTIONS = ["apps/hwp-studio/src/command/column-settings.ts"];
+const DYNAMIC_SELECT_EXCEPTIONS = [
+  "apps/hwp-studio/src/command/column-settings.ts",
+  "apps/hwp-studio/src/upstream/ui/column-settings-dialog.ts",
+  "apps/hwp-studio/src/upstream/ui/style-edit-dialog.ts",
+];
 
 test("selects without the shared custom-select layer are only the registered exceptions", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");

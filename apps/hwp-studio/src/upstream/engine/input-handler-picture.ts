@@ -1,5 +1,4 @@
 /** input-handler picture/shape methods — extracted from InputHandler class */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { ResizeObjectCommand } from './command';
 import type { ObjectResizeTarget } from './command';

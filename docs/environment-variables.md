@@ -85,11 +85,9 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `CHROME_PATH` | 빌드 | 알려진 설치 경로 | 아니오 | HWP 편집기 하네스가 쓸 Chromium 계열 실행 파일의 절대 경로. | `scripts/hwp-studio-harness.mjs` |
 | `CHROME` | 빌드 | 알려진 설치 경로 | 아니오 | HWP 왕복 CDP 시험이 쓸 브라우저 실행 파일. | `scripts/hwp-roundtrip-cdp.mjs` |
 | `EO_CHROME` | 빌드 | 알려진 설치 경로 | 아니오 | `CHROME`보다 먼저 보는 HWP 왕복 CDP 브라우저 실행 파일. | `scripts/hwp-roundtrip-cdp.mjs` |
-| `npm_execpath` | 빌드 | 없음 | 아니오 | npm이 넘기는 npm CLI 스크립트 경로. 편집기 번들 설치에 재사용한다. | `scripts/build-hwp-studio.mjs`, `scripts/rhwp-bump-check.mjs` |
+| `npm_execpath` | 빌드 | 없음 | 아니오 | npm이 넘기는 npm CLI 스크립트 경로. 편집기 번들 설치에 재사용한다. | `scripts/build-hwp-studio.mjs` |
 | `npm_config_audit` | 빌드 | 없음 | 아니오 | 편집기 번들 설치에서 감사 호출을 끄려고 `false`로 넘긴다. | `scripts/build-hwp-studio.mjs` |
 | `npm_config_fund` | 빌드 | 없음 | 아니오 | 편집기 번들 설치에서 후원 안내를 끄려고 `false`로 넘긴다. | `scripts/build-hwp-studio.mjs` |
-| `LC_ALL` | 빌드 | 없음 | 아니오 | git 명령 출력과 메시지를 `C` 로케일로 고정한다. | `scripts/rhwp-bump-check.mjs` |
-| `LANG` | 빌드 | 없음 | 아니오 | git 명령 로케일을 `C`로 맞춘다. | `scripts/rhwp-bump-check.mjs` |
 | `GIT_EXECUTABLE` | 빌드 | 고정 설치 경로 | 아니오 | git 탐색에서 먼저 볼 절대 경로. | `scripts/git-utils.mjs` |
 | `SEMGREP_BIN` | 빌드 | `PATH` 또는 고정 경로 | 아니오 | 로컬 보안 검사가 쓸 정적 분석 실행 파일 경로. | `scripts/check-security-local.mjs` |
 | `RETRY_BASE_DELAY_MS` | 빌드 | `15000ms` | 아니오 | 다운로드 실패 재시도의 첫 대기 시간(ms). 두 번째는 두 배다. | `scripts/retry-on-download-failure.mjs` |
@@ -147,13 +145,8 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 
 | 변수 | 분류 | 기본값 | 필수 | 용도 | 소스 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `ALLOW_SAME_COMMIT` | CI | `false` | 아니오 | 업스트림 탐색 입력. 고정 커밋과 같아도 기준 검사를 돌린다. | `.github/workflows/rhwp-upstream-check.yml` |
 | `ARCHS` | CI | 행렬 값 | 아니오 | macOS 릴리스 빌드의 아키텍처 목록. | `.github/workflows/release.yml` |
 | `BASE_SHA` | CI | 이벤트 base | 아니오 | 영향 범위와 커밋 검사의 기준 커밋. | `.github/workflows/ci.yml`, `scripts/ci-select-scope.mjs` |
-| `BUNDLE_CHECKED` | CI | 단계 결과 | 아니오 | 후보 번들 단계 성공 여부를 잡 사이에 넘긴다. | `.github/workflows/rhwp-upstream-check.yml` |
-| `CANDIDATE_DIR` | CI | 탐색 결과 | 아니오 | 후보 체크아웃 폴더 경로. | `.github/workflows/rhwp-upstream-check.yml` |
-| `CANDIDATE_TOOLCHAIN` | CI | 탐색 결과 | 아니오 | 후보가 요구하는 Rust 툴체인 버전. | `.github/workflows/rhwp-upstream-check.yml` |
-| `CANDIDATE_VERSION` | CI | 탐색 결과 | 아니오 | 후보 rhwp 버전. | `.github/workflows/rhwp-upstream-check.yml` |
 | `CARGO_AUDIT_VERSION` | CI | `0.23.0` | 아니오 | 감사 도구 고정 버전과 캐시 키. | `.github/workflows/dependency-audit.yml` |
 | `CARGO_NET_RETRY` | CI | `10` | 아니오 | Cargo 네트워크 재시도 횟수. | `.github/workflows/ci.yml` |
 | `CARGO_PROFILE_DEV_DEBUG` | CI | `0` | 아니오 | 개발 프로필 디버그 정보를 꺼 빌드 산출물을 줄인다. | `.github/workflows/ci.yml` |
@@ -190,7 +183,6 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `MSEDGEDRIVER_PATH` | CI | 설치 결과 | 아니오 | Windows GUI 스모크가 쓸 드라이버 경로. 설치 스크립트가 남긴다. | `scripts/install-msedgedriver.ps1`, `.github/workflows/ci-full.yml` |
 | `NEEDS_JSON` | CI | 선행 잡 JSON | 아니오 | 야간 실패 알림이 어느 잡이 실패했는지 읽는다. | `.github/workflows/ci-full.yml`, `scripts/ci-full-alert.mjs` |
 | `npm_config_fetch_retries` | CI | `10` | 아니오 | npm 네트워크 재시도 횟수. | `.github/workflows/ci.yml` |
-| `PINNED_TOOLCHAIN` | CI | 툴체인 버전 | 아니오 | 고정 Rust 툴체인 버전. 후보 툴체인과 비교한다. | `.github/workflows/rhwp-upstream-check.yml` |
 | `PLATFORM` | CI | 행렬 값 | 아니오 | 릴리스 빌드 플랫폼 이름. | `.github/workflows/release.yml` |
 | `PLAYWRIGHT_VERSION` | CI | `1.56.1` | 아니오 | 브라우저 구동 패키지 고정 버전과 캐시 키. | `.github/workflows/ci.yml` |
 | `PR_BASE_SHA` | CI | PR base SHA | 아니오 | PR 영향 범위의 기준 커밋. | `.github/workflows/ci-full.yml` |
@@ -210,16 +202,12 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `TAG_VERSION` | CI | 메타 출력 | 아니오 | 릴리스 태그를 만든 버전. | `.github/workflows/release.yml` |
 | `TARGET` | CI | 행렬 값 | 아니오 | 빌드 대상·fuzz 대상 이름. | `.github/workflows/release.yml`, `.github/workflows/fuzz-smoke.yml` |
 | `TARGETS` | CI | 입력값 | 아니오 | setup-rust가 설치할 Rust target 목록. | `.github/actions/setup-rust/action.yml` |
-| `TARGET_REF` | CI | `auto` | 아니오 | 업스트림 탐색 입력 ref. | `.github/workflows/rhwp-upstream-check.yml` |
 | `TARGET_SHA` | CI | 커밋 SHA | 아니오 | 릴리스 자산 보고서가 기록할 커밋. | `.github/workflows/release.yml` |
 | `TAURI_DRIVER_VERSION` | CI | `2.2.0` | 아니오 | Linux GUI 스모크용 드라이버 고정 버전. | `.github/workflows/linux-gui-smoke.yml` |
 | `TAURI_SIGNING_PRIVATE_KEY` | 비밀 | 값 없음 | 조건부 | 업데이터 패키지 서명 비밀 키. 릴리스 빌드마다 필요하다. | `.github/workflows/release.yml` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 비밀 | 값 없음 | 조건부 | 업데이터 서명 키 암호. 릴리스 빌드마다 필요하다. | `.github/workflows/release.yml` |
 | `VERSION` | CI | 해석 결과 | 아니오 | 릴리스·자산 스모크가 확인할 버전. | `.github/workflows/release-artifact-smoke.yml` |
-| `WASM_BUILT` | CI | 단계 결과 | 아니오 | 후보 WASM 빌드 성공 여부. | `.github/workflows/rhwp-upstream-check.yml` |
-| `WASM_PACK_VERSION` | CI | 탐색 결과 | 아니오 | 후보 빌드가 요구하는 `wasm-pack` 버전. | `.github/workflows/rhwp-upstream-check.yml` |
 | `WDIO_VERSION` | CI | `10.2.0` | 아니오 | Linux GUI 스모크용 드라이버 패키지 고정 버전. | `.github/workflows/linux-gui-smoke.yml` |
-| `WEBKIT_EXIT` | CI | 단계 출력 | 아니오 | 후보 HWP WebKit 시험의 종료 코드. | `.github/workflows/rhwp-upstream-check.yml` |
 | `WINDOWS_ASSET` | CI | 해석 결과 | 아니오 | 확인할 Windows 릴리스 자산 이름. | `.github/workflows/release-artifact-smoke.yml` |
 | `CI_ALERT_WEBHOOK_URL` | 비밀 | 값 없음 | 아니오 | 야간 전체 게이트 실패 알림을 보낼 웹훅 주소. | `scripts/ci-full-alert.mjs` |
 | `GH_TOKEN` | 비밀 | 값 없음 | 조건부 | 공개 릴리스 조회·자산 스모크·알림에 쓰는 토큰. 없으면 `GITHUB_TOKEN`을 본다. | `scripts/latest-guard.mjs`, `scripts/release-artifact-smoke.mjs` |

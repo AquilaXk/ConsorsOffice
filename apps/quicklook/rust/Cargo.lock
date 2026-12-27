@@ -714,8 +714,9 @@ dependencies = [
 
 [[package]]
 name = "hwp2x"
-version = "0.5.2"
-source = "git+https://github.com/AquilaXk/hwp2x.git?rev=d54c443021100ea407423e451285a8426114c159#d54c443021100ea407423e451285a8426114c159"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bd316853eb07e8354ca9d4c0a46d9ab37234e36e29a5a4d79c83f27387899ad"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -934,7 +935,8 @@ dependencies = [
 [[package]]
 name = "pgx2"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a3efc6ee4eeecdc3ff97c839b286a581adb1890f6e0b992f518fc406f6e216a"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -960,7 +962,8 @@ dependencies = [
 [[package]]
 name = "pgx2-calc"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "265f1228814291fa8f650c8025bd518a07b59464c24d5fe557662cf4c917776e"
 dependencies = [
  "pgx2-contracts",
 ]
@@ -968,7 +971,8 @@ dependencies = [
 [[package]]
 name = "pgx2-chart"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ddd3f800329c0efb2d693c2e028f96934c9b5e35c9e9ac6063022551943cbdb5"
 dependencies = [
  "pgx2-calc",
  "pgx2-contracts",
@@ -978,7 +982,8 @@ dependencies = [
 [[package]]
 name = "pgx2-container"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0cd7caf67e144990c296ab3390d1b10e6a44834bd8b9115ca6f14150e746674"
 dependencies = [
  "pgx2-contracts",
  "pgx2-snappy",
@@ -988,12 +993,14 @@ dependencies = [
 [[package]]
 name = "pgx2-contracts"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a6af09d005707f733fefef45ea1ed9de71a2ce276beafef05666d76d2577054"
 
 [[package]]
 name = "pgx2-crypto"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14dbd55e2cae314e945f6c299fa369d254899395b8dacce9f90d94569d57a7af"
 dependencies = [
  "pgx2-contracts",
 ]
@@ -1001,7 +1008,8 @@ dependencies = [
 [[package]]
 name = "pgx2-drawable"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b95a1e4b80987655631b5276d62d957afbd74648898d6ac378a19598807a26bf"
 dependencies = [
  "pgx2-contracts",
  "pgx2-image",
@@ -1011,7 +1019,8 @@ dependencies = [
 [[package]]
 name = "pgx2-edit"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5cec56c10d3205e7352f6c78539ebef030f6f9130b837becd7500eb87362e6c"
 dependencies = [
  "pgx2-model",
  "pgx2-wire",
@@ -1020,7 +1029,8 @@ dependencies = [
 [[package]]
 name = "pgx2-equation"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e224cbb8d15887b729e313a6ccb3d824fab090fdceb1794d18b1074e60fe0b4e"
 dependencies = [
  "pgx2-contracts",
 ]
@@ -1028,7 +1038,8 @@ dependencies = [
 [[package]]
 name = "pgx2-font"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92768a77325b2fc7c967f2927fa71b39582bdfe45ff9485fb984fcc513a71c10"
 dependencies = [
  "pgx2-contracts",
 ]
@@ -1036,7 +1047,8 @@ dependencies = [
 [[package]]
 name = "pgx2-image"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4c28112bbd02fd9bbf04bf8bf155f7ef6ec5db3152772a970ede92119324700"
 dependencies = [
  "pgx2-contracts",
 ]
@@ -1044,7 +1056,8 @@ dependencies = [
 [[package]]
 name = "pgx2-layout"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39182cdb6f88532a8fa9249fe3a9b28314242305a48880c3cad27409e88e89ba"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -1063,7 +1076,8 @@ dependencies = [
 [[package]]
 name = "pgx2-legacy09"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39f18ea265473ab9d2fa09bbc49f3b2862b85913c02cb6090c773da192ed55ae"
 dependencies = [
  "pgx2-chart",
  "pgx2-container",
@@ -1076,7 +1090,8 @@ dependencies = [
 [[package]]
 name = "pgx2-model"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df1d97930448d3328fb47a3557db95e78e59bad20ac2abc4e8086716d419e61d"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -1092,7 +1107,8 @@ dependencies = [
 [[package]]
 name = "pgx2-pdf"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af179220682c5d228c3cdb8d6cf0c1134f42f49b86d1d3ca6af47e9bafd2f677"
 dependencies = [
  "pgx2-chart",
  "pgx2-contracts",
@@ -1109,7 +1125,8 @@ dependencies = [
 [[package]]
 name = "pgx2-raster"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28ea392d6eabbefeea2d6a433b55689bbb0557d92913445d454fc089fc9f11eb"
 dependencies = [
  "pgx2-chart",
  "pgx2-contracts",
@@ -1126,7 +1143,8 @@ dependencies = [
 [[package]]
 name = "pgx2-shaping"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22c49d1535522a99a51d3090e0d0480515a0036ed11945c59653d0b6c84a6f1d"
 dependencies = [
  "pgx2-contracts",
  "pgx2-font",
@@ -1135,12 +1153,14 @@ dependencies = [
 [[package]]
 name = "pgx2-snappy"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ecf89eee027c4c24340702df8587ef7c9916765ad2da8840d46ac7365c8e454"
 
 [[package]]
 name = "pgx2-table"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ed66362ff775a7b5669d00682a50baeb159fce48e133e4a2590527197b09599"
 dependencies = [
  "pgx2-calc",
  "pgx2-contracts",
@@ -1150,7 +1170,8 @@ dependencies = [
 [[package]]
 name = "pgx2-wire"
 version = "1.1.2"
-source = "git+https://github.com/AquilaXk/pgx2?rev=c1e02d8d8bef8244510e3817084add1a3e0048e3#c1e02d8d8bef8244510e3817084add1a3e0048e3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d410871a6a27cb0ddf8e88532abd1be9835829e1211c38044cbe0370858aa36"
 dependencies = [
  "pgx2-snappy",
 ]
@@ -1196,7 +1217,8 @@ dependencies = [
 [[package]]
 name = "pptx5"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da937feaac04cc0178fadbb07d4528c460a58a38e7833b5bec32cadd2a287b20"
 dependencies = [
  "pptx5-engine",
  "pptx5-geom",
@@ -1211,7 +1233,8 @@ dependencies = [
 [[package]]
 name = "pptx5-engine"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4734401e6a64d07892ef68e36838d9546099e745202cefc27249d13c1433c61c"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -1225,7 +1248,8 @@ dependencies = [
 [[package]]
 name = "pptx5-geom"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0715b4f9adab8f2a4246c853f10268b3271f845453b1fe3ac80acdef5369c3c5"
 dependencies = [
  "pptx5-xml",
 ]
@@ -1233,7 +1257,8 @@ dependencies = [
 [[package]]
 name = "pptx5-layout"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36f228d3874de943732b7235d05e1892bba585a026bf8fed066e7020c7900c50"
 dependencies = [
  "pptx5-geom",
  "pptx5-model",
@@ -1243,7 +1268,8 @@ dependencies = [
 [[package]]
 name = "pptx5-model"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6eb5f41f419490b64b7333d4870a4617e1181ae9edd574d77af25f76da3b6df2"
 dependencies = [
  "pptx5-geom",
  "pptx5-xml",
@@ -1252,12 +1278,14 @@ dependencies = [
 [[package]]
 name = "pptx5-opc"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d59c8b5d9dc506aa4a7199c09b9cec9ccedfb96184eec867da85a47300f3a7d1"
 
 [[package]]
 name = "pptx5-query"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a552a0a600c3ba6db2c9d7cae1c53f062adfc7d47b512a2dbb5bdf03aa0fdb06"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -1267,7 +1295,8 @@ dependencies = [
 [[package]]
 name = "pptx5-raster"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "655440a9f0d0cc73eed44137609d46472190f7472f392e2fbc7bb359861c562b"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -1279,7 +1308,8 @@ dependencies = [
 [[package]]
 name = "pptx5-xml"
 version = "0.9.2"
-source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75497a64cf48cc9c726c2e6b09d930f3cc95fbfda0ccbba049e8f4566a5c47ce"
 
 [[package]]
 name = "proc-macro2"
@@ -1839,7 +1869,8 @@ dependencies = [
 [[package]]
 name = "xlsx6"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b2a700d259f335041cf65e6de7319704d77f14f52be3cb59db2f00c907f80f9"
 dependencies = [
  "xlsx6-edit",
  "xlsx6-formats",
@@ -1852,7 +1883,8 @@ dependencies = [
 [[package]]
 name = "xlsx6-edit"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4262e0d77f46e355f4a11d64e7f9683cfac23abf89e64753e92544596063f002"
 dependencies = [
  "xlsx6-formula",
  "xlsx6-grid",
@@ -1862,7 +1894,8 @@ dependencies = [
 [[package]]
 name = "xlsx6-formats"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d4fb5a2a592ff9de50973a6ff278d9ffb25af6dd98091661b2a153e4d6c4a03"
 dependencies = [
  "xlsx6-edit",
  "xlsx6-formula",
@@ -1873,7 +1906,8 @@ dependencies = [
 [[package]]
 name = "xlsx6-formula"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f02eca21ef1212d03c294060a43c7a2a30909990fe5217d5626319fec39f384e"
 dependencies = [
  "xlsx6-grid",
 ]
@@ -1881,12 +1915,14 @@ dependencies = [
 [[package]]
 name = "xlsx6-grid"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2632a19014e6fcdf22ecbc4734abb8a4813b07b7ee1bb7de75d6f10c5ffe2f8f"
 
 [[package]]
 name = "xlsx6-ooxml"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8194ce11d3b0f5381d107d1c6941dfddceaf1ca34497f075d0298ac68f76b000"
 dependencies = [
  "xlsx6-grid",
 ]
@@ -1894,7 +1930,8 @@ dependencies = [
 [[package]]
 name = "xlsx6-render"
 version = "0.3.1"
-source = "git+https://github.com/AquilaXk/xlsx6?rev=1afc422c4ede32024a5e3e8be2733afacab056e2#1afc422c4ede32024a5e3e8be2733afacab056e2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3887d7972d643a5f4f8f2dc61c732abb94558d8e8a69b96da709b273ef64d745"
 dependencies = [
  "xlsx6-edit",
  "xlsx6-grid",

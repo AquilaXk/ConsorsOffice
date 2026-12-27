@@ -308,17 +308,36 @@ fn non_docx_odt_writers_skip_deleted_runs_and_render_notes_cleanly() {
         "pdf:\n{pdf_text}"
     );
 
-    // HWPX
+    // HWPX (KS X 6101 preserves tracked changes, memos, and native footnotes/endnotes)
     let hwpx_bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Hwpx, None)
         .expect("encode hwpx");
     let sec0 = entry_utf8(&hwpx_bytes, "Contents/section0.xml");
     assert!(
-        !sec0.contains("삭제된 내용"),
-        "deleted text leaked to hwpx:\n{sec0}"
+        sec0.contains("<hp:trackChangeBegin ") || sec0.contains("<hp:deleteBegin "),
+        "hwpx must wrap deleted runs in KS X 6101 track-change markup:\n{sec0}"
     );
     assert!(sec0.contains("<hp:footNote>"), "hwpx:\n{sec0}");
     assert!(sec0.contains("<hp:endNote>"), "hwpx:\n{sec0}");
+    assert!(sec0.contains("type=\"MEMO\""), "hwpx:\n{sec0}");
     let (hwpx_dec, _) = decode_doc(&hwpx_bytes, "notes.hwpx");
+    let RichBlock::Paragraph(hwpx_p0) = &hwpx_dec.blocks[0] else {
+        panic!("hwpx p0");
+    };
+    assert!(
+        !hwpx_p0.plain_text().contains("삭제된 내용"),
+        "deleted text leaked to hwpx plain_text: {}",
+        hwpx_p0.plain_text()
+    );
+    assert!(
+        hwpx_p0.runs.iter().any(|r| {
+            r.text == "삭제된 내용"
+                && r.revision
+                    .as_ref()
+                    .is_some_and(|rv| rv.kind == RichRevisionKind::Delete)
+        }),
+        "hwpx delete revision missing in {:?}",
+        hwpx_p0.runs
+    );
     assert!(
         hwpx_dec.blocks.iter().any(
             |b| matches!(b, RichBlock::Paragraph(p) if p.plain_text().contains("첫 번째 각주"))

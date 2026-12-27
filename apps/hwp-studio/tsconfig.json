@@ -17,5 +17,10 @@
     }
   },
   "include": ["src/**/*.ts", "vite.config.ts"],
-  "exclude": ["static/storage-shim.js"]
+  "exclude": [
+    "src/upstream/embed/sdk/password-save-contract.js",
+    "static/locale-init.js",
+    "static/storage-shim.js",
+    "static/theme-init.js"
+  ]
 }

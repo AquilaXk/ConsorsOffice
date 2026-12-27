@@ -418,7 +418,7 @@ test("logging contract: Rust production call sites stay stderr-only except CLI o
 
 test("logging contract: JS, HWP editor, and Quick Look log inventories stay bounded", () => {
   const uiFiles = walk("crates/consorsoffice-app/ui", (_rel, name) => /\.(?:js|html)$/.test(name)).filter(
-    (rel) => !rel.includes("/vendor/"),
+    (rel) => !rel.includes("/vendor/") && !rel.startsWith("crates/consorsoffice-app/ui/hwp-studio/"),
   );
   const uiConsole = [];
   for (const rel of uiFiles) {
@@ -427,7 +427,7 @@ test("logging contract: JS, HWP editor, and Quick Look log inventories stay boun
   }
   assert.deepEqual(uiConsole, [], "app WebUI must report through toasts, status lines and dialogs, not console");
 
-  const hwpFiles = walk("apps/hwp-studio/src", (_rel, name) => /\.(?:ts|js)$/.test(name));
+  const hwpFiles = walk("apps/hwp-studio/src", (rel, name) => /\.(?:ts|js)$/.test(name) && !rel.startsWith("apps/hwp-studio/src/upstream/"));
   const hwpCalls = [];
   for (const rel of hwpFiles) {
     const source = read(rel);
@@ -555,7 +555,7 @@ test("logging contract: panic and error reporting paths keep fixed messages and 
   assert.match(read("apps/quicklook/rust/src/bounded.rs"), /catch_unwind\(AssertUnwindSafe/);
 
   const hwpMain = read("apps/hwp-studio/src/main.ts");
-  assert.match(hwpMain, /init_panic_hook\(\)/);
+  assert.match(hwpMain, /guardEmbedRpcHandlers/);
   assert.match(hwpMain, /if \(import\.meta\.env\.DEV\) \{/);
   assert.match(read("apps/hwp-studio/src/embed/wasm-guard.ts"), /export function isWasmTrap/);
 

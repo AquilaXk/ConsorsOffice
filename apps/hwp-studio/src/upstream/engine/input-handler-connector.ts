@@ -1,6 +1,5 @@
 import { isBodyControl } from './picture-hit-policy.ts';
 /** 연결선 드로잉 모드 — input-handler에서 호출되는 헬퍼 함수 */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 /** 개체의 4방향 연결점 (상/우/하/좌 중점) */
 export interface ConnectionPoint {

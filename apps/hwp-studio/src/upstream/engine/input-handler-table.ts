@@ -1,6 +1,5 @@
 import { isBodyControl } from './picture-hit-policy';
 /** input-handler table methods — extracted from InputHandler class */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { MoveTableCommand, MovePictureCommand, MoveShapeCommand } from './command';
 import { getObjectProperties, setObjectProperties } from './input-handler-picture';

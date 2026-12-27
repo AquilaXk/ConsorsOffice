@@ -404,8 +404,8 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
         pkg.name === "svg2pdf" ||
         pkg.name === "subsetter";
       if (!allowedLocal) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected local package without source`);
-    } else if (/^git\+https:\/\/github\.com\/AquilaXk\/(?:pgx2|pptx5|docx4|xlsx6|hwp2x)(?:\.git)?\?rev=[0-9a-f]{40}#[0-9a-f]{40}$/.test(pkg.source)) {
-      // PD-954..PD-956: pinned full-SHA git dependencies for pure-Rust core engines pending crates.io publication (Cargo omits checksum for git sources).
+    } else if (/^git\+https:\/\/github\.com\/AquilaXk\/docx4(?:\.git)?\?rev=[0-9a-f]{40}#[0-9a-f]{40}$/.test(pkg.source)) {
+      // PD-954..PD-956: pinned full-SHA git dependency for docx4 pending full crates.io publication (Cargo omits checksum for git sources).
     } else {
       if (pkg.source !== REGISTRY_ALIAS) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected source ${pkg.source}`);
       if (!/^[0-9a-f]{64}$/.test(pkg.checksum ?? "")) lockProblems.push(`${pkg.name} ${pkg.version}: missing crates.io checksum`);
@@ -436,7 +436,7 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
   const rootWorkspaceVersion = tomlStringValue(tomlSection(read("Cargo.toml"), "workspace.package"), "version");
   assert.equal(singleLockPackage("consorsoffice-formats").version, rootWorkspaceVersion);
   assert.equal(byName.has("rhwp"), false, "Quick Look Cargo.lock must not depend on rhwp after PD-956");
-  assert.equal(singleLockPackage("hwp2x").version, "0.5.2");
+  assert.equal(singleLockPackage("hwp2x").version, "0.5.4");
   assert.equal(
     singleLockPackage("svg2pdf").version,
     tomlStringValue(tomlSection(read("vendor/svg2pdf/Cargo.toml"), "workspace.package"), "version"),

@@ -100,11 +100,11 @@ export async function readDocumentText(bytes) {
   const doc = new wasm.HwpDocument(new Uint8Array(bytes));
   try {
     const parts = [];
-    const sections = doc.getSectionCount();
+    const sections = doc.sectionCount();
     for (let section = 0; section < sections; section += 1) {
-      const paragraphs = doc.getParagraphCount(section);
+      const paragraphs = doc.paragraphCount(section);
       for (let paragraph = 0; paragraph < paragraphs; paragraph += 1) {
-        const length = doc.getParagraphLength(section, paragraph);
+        const length = doc.paragraphLength(section, paragraph);
         if (length > 0) parts.push(doc.getTextRange(section, paragraph, 0, length));
       }
     }

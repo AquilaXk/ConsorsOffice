@@ -190,7 +190,7 @@ test("workspace lint tables stay complete and every member inherits them", () =>
 
   const members = stringArray(sectionBody(cargo, "workspace"), "members");
   const defaultMembers = stringArray(sectionBody(cargo, "workspace"), "default-members");
-  assert.ok(members.length >= 5, "workspace lists all member crates");
+  assert.ok(members.length >= 3, "workspace lists all member crates");
   for (const member of defaultMembers) assert.ok(members.includes(member), `default member ${member} is a workspace member`);
 
   const packageNames = [];

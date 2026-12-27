@@ -1,5 +1,4 @@
 /** input-handler text methods — extracted from InputHandler class */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { fieldInfoAt } from './control-place';
 import { CursorState } from './cursor';

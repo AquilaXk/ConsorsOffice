@@ -84,7 +84,7 @@ test("WebKit captures are uploaded only on failure and workflows carry no visual
       assert.match(step, /path:\s*\$\{\{\s*runner\.temp\s*\}\}\/webkit-dom/, `${rel}:${i + 1} uploads the WebKit capture directory`);
     }
   }
-  assert.equal(captureUploads, 5, "ci.yml (2) and ci-full.yml (3) keep their failure-only WebKit capture uploads");
+  assert.equal(captureUploads, 4, "ci.yml (2) and ci-full.yml (2) keep their failure-only WebKit capture uploads");
 
   const support = read("scripts/webkit-dom/support.mjs");
   assert.match(

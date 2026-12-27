@@ -1,5 +1,4 @@
 /** input-handler mouse methods — extracted from InputHandler class */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { clearHyperlinkHover, hyperlinkAtPointer, hoverHyperlink, rememberHyperlinkClick, followHyperlinkClick } from './input-handler-hyperlink';
 import { hyperlinkTarget } from '@/core/hyperlink';

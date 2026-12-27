@@ -50,7 +50,7 @@ fn sample(name: &str) -> Vec<u8> {
             consorsoffice_formats::embed_thumbnail(
                 consorsoffice_formats::DocumentFormat::Hwpx,
                 &hwpx,
-                &solid_png(256, 362),
+                &solid_png(181, 256),
             )
             .expect("embed hwpx png")
         }

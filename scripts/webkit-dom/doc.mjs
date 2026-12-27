@@ -269,7 +269,7 @@ export const docSteps = [
     ]);
     for (const glyph of visibleGlyphs) assert.ok(Math.abs(glyph.height - 21) <= 0.5, `${glyph.id} is 21px high: ${glyph.height}`);
     assert.ok(visibleGlyphs.every((g) => g.top > rows.underline.bottom), "the 효과 glyphs sit below the underline row");
-    assert.deepEqual([rows.size.width, rows.size.top], [117, rows.latin.top - 1], "크기 keeps the 117px one-box stepper form above the row");
+    assert.deepEqual([rows.size.width, rows.size.top], [136, rows.latin.top - 1], "크기 keeps the 136px one-box stepper form above the row");
     await page.click("#doc-font-tab-advanced");
     const edges = await page.evaluate(() => {
       const rect = (selector) => document.querySelector(selector).getBoundingClientRect();

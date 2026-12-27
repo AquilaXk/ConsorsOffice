@@ -15,7 +15,7 @@ const read = (rel) => readText(path.join(REPO, rel));
 const HTML = read("crates/consorsoffice-app/ui/index.html");
 const TOKENS = read("crates/consorsoffice-app/ui/tokens.css");
 const SHELL = read("crates/consorsoffice-app/ui/shell.css");
-const WRITER = read("crates/consorsoffice-formats/src/xlsx_drawings/writer.rs");
+const WRITER = read("crates/consorsoffice-formats/src/sheet_engine/xlsx/xlsx_drawings/writer.rs");
 const POLICY = read(POLICY_REL);
 const PARITY = read("docs/parity/sheet.md");
 const WEIGHTS = JSON.parse(read("scripts/node-test-weights.json"));

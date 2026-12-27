@@ -78,6 +78,6 @@ test("PD-1084 policy entry, parity rows, weights and vacant numbers are register
   }
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isFinite(weights["test-webui-ci-baseline-fix-pd1084.mjs"]) && weights["test-webui-ci-baseline-fix-pd1084.mjs"] >= 1);
-  for (const reserved of [948, 958, 1006, 1072]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [953, 954, 955, 956, 957, 1082, 1083, 1084]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const reserved of [948, 961, 1006, 1072]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [953, 954, 955, 956, 957, 958, 959, 1082, 1083, 1084]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
 });

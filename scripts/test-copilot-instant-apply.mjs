@@ -203,4 +203,28 @@ test("workspace copilot defaults to instantApply=true (skips cursor animation ev
     null,
     "overlapping ambiguous span must fail closed without creating comment article",
   );
+
+  // 5. Updating localStorage instantApply=false AFTER panel init switches live controller into pointer playback (used by webkit-dom helpers)
+  const liveBacking = new Map();
+  const liveStorage = {
+    getItem: (k) => (liveBacking.has(k) ? liveBacking.get(k) : null),
+    setItem: (k, v) => liveBacking.set(k, String(v)),
+    removeItem: (k) => liveBacking.delete(k),
+  };
+  const liveSwitchH = await open({
+    module: "DOC",
+    motion: true,
+    instantApply: true,
+    extra: { localStorage: liveStorage },
+    run: () => answer([{ kind: "doc.append", blocks: ["실시간 전환 재생 문단"] }]),
+  });
+  liveStorage.setItem(
+    "consorsoffice.copilot.prefs.v1",
+    JSON.stringify({ instantApply: false }),
+  );
+  await liveSwitchH.send("재생 모드로 추가해 줘", 6);
+  await liveSwitchH.play(150);
+  assert.ok(layerOf(liveSwitchH.document), "live localStorage instantApply=false must re-enable pointer playback");
+  await liveSwitchH.play(6000);
+  assert.equal(layerOf(liveSwitchH.document), null, "pointer cleans up after live-switched playback");
 });

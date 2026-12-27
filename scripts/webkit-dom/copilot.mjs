@@ -11,8 +11,27 @@ const ACCEPT = '#copilot-thread button[data-copilot-action="accept"]';
 const KEEP = '#copilot-thread button[data-copilot-action="keep"]';
 const REVIEW_BUTTONS = `${ACCEPT}, ${KEEP}`;
 const CURSOR = "#eo-copilot-cursor-layer";
+const COPILOT_PREFS_KEY = "consorsoffice.copilot.prefs.v1";
 const FULL_RUN_MS = 25000;
 const TICK = { timeout: 20000 };
+
+/** Opts WebKit pointer-playback tests into animated mode (`instantApply: false`) while keeping the real product default (`true`). */
+async function enablePointerPlayback(page) {
+  await page.evaluate((key) => {
+    let prefs = {};
+    try {
+      const raw = window.localStorage?.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) prefs = parsed;
+      }
+    } catch {}
+    prefs.instantApply = false;
+    try {
+      window.localStorage?.setItem(key, JSON.stringify(prefs));
+    } catch {}
+  }, COPILOT_PREFS_KEY);
+}
 
 /** Answers the copilot's requests from `answers` (one per `copilot_run`, in order). */
 async function fakeProvider(page, answers) {
@@ -27,6 +46,7 @@ async function fakeProvider(page, answers) {
 
 /** Opens the panel and picks a local provider (no key needed); leaves the panel ready for a prompt. */
 export async function openCopilotPanel(page) {
+  await enablePointerPlayback(page);
   if (!(await page.isVisible(PANEL_MODEL))) await page.click("#btn-copilot-toggle");
   const configured = await page.$eval(PANEL_MODEL, (el) => !/모델 선택/.test(el.textContent));
   if (!configured) {
@@ -62,6 +82,7 @@ export async function acceptChange(page) {
 
 /** Clicks 수락 for a previewed edit and waits until the replayed pointer is on screen with the preview still shown. */
 export async function beginAcceptPlayback(page, preview = PREVIEW_SELECTOR) {
+  await enablePointerPlayback(page);
   assert.ok(await page.$(ACCEPT), "a previewed change is waiting for 수락");
   await page.click(ACCEPT);
   await page.waitForSelector(`${CURSOR}:not([hidden]) .eo-copilot-label`, { timeout: FULL_RUN_MS });
@@ -84,6 +105,7 @@ export async function acceptChangeAnimated(page, preview = PREVIEW_SELECTOR) {
 
 /** Accepts a previewed edit that may leave the legacy fallback at once, recording the pointer layer with a page observer. */
 export async function acceptChangeReplayed(page) {
+  await enablePointerPlayback(page);
   await page.evaluate(() => {
     const seen = { attached: false, visible: false, label: "" };
     window.__copilotCursorSeen = seen;

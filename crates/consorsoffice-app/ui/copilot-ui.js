@@ -33,12 +33,28 @@
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);
     const prefsApi = host.__CONSORSOFFICE_COPILOT_PREFS__;
     const uiPrefsStore = prefsApi?.createCopilotPrefsStore?.({ catalog: host.__CONSORSOFFICE_COPILOT_CATALOG__ }) || null;
-    let instantApply = uiPrefsStore ? uiPrefsStore.getInstantApply() : (prefsApi?.DEFAULT_INSTANT_APPLY ?? true);
-    const isInstantApply = () => instantApply;
+    let instantApplyOverride = null;
+    const readStoredInstantApply = () => {
+      try {
+        const key = prefsApi?.FALLBACK_PREFS_KEY || "consorsoffice.copilot.prefs.v1";
+        const raw = host.localStorage?.getItem?.(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (typeof parsed?.instantApply === "boolean") return parsed.instantApply;
+        }
+      } catch {}
+      return null;
+    };
+    const isInstantApply = () => {
+      if (instantApplyOverride !== null) return instantApplyOverride;
+      const stored = readStoredInstantApply();
+      if (stored !== null) return stored;
+      return uiPrefsStore ? uiPrefsStore.getInstantApply() : (prefsApi?.DEFAULT_INSTANT_APPLY ?? true);
+    };
     const setInstantApply = (next) => {
-      instantApply = Boolean(next);
-      void uiPrefsStore?.setInstantApply?.(instantApply);
-      return instantApply;
+      instantApplyOverride = Boolean(next);
+      void uiPrefsStore?.setInstantApply?.(instantApplyOverride);
+      return instantApplyOverride;
     };
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply });
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;

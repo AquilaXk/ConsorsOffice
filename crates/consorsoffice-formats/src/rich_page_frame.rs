@@ -8,8 +8,8 @@ use crate::doc_engine::docx_write_helpers::docx_run_properties;
 use crate::rich_defaults::RichDefaults;
 use crate::rich_document::{
     RichAlignment, RichBinding, RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind,
-    RichField, RichPageMargins, RichPaper, RichPaperSource, RichParagraph, RichSectionDirection,
-    RichTextDirection,
+    RichDrawingGrid, RichField, RichPageMargins, RichPaper, RichPaperSource, RichParagraph,
+    RichSectionDirection, RichTextDirection,
 };
 use crate::rich_word_blocks::{RichColumnLook, RichColumnSpec, RichNarrowColumn, MAX_COLUMN_TWIPS};
 use crate::XmlSanitizer;
@@ -273,7 +273,11 @@ pub(crate) fn page_text_width_twips(frame: &crate::RichPageFrame) -> usize {
         .max(1) as usize
 }
 
-/// `word/settings.xml` carrying binding/header/revision/hyphenation flags and the default tab stop, in `CT_Settings` schema order, together with its relationship and content-type override.
+/// `word/settings.xml` carrying binding/header/revision/hyphenation/drawing-grid flags and the default tab stop, in `CT_Settings` schema order, together with its relationship and content-type override.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "mirrors distinct CT_Settings XML flags emitted in schema order"
+)]
 pub(crate) fn docx_settings(
     binding: RichBinding,
     even_odd_different: bool,
@@ -282,6 +286,7 @@ pub(crate) fn docx_settings(
     hyphenation: Option<crate::RichHyphenation>,
     page_color: bool,
     protection: Option<&crate::RichDocumentProtection>,
+    drawing_grid: Option<RichDrawingGrid>,
 ) -> (String, String, String) {
     let mut flags = String::new();
     // `displayBackgroundShape` comes before `mirrorMargins` in `CT_Settings`.
@@ -321,6 +326,35 @@ pub(crate) fn docx_settings(
     // `bookFoldPrinting` follows `evenAndOddHeaders` in `CT_Settings`.
     if binding.kind == RichBindingKind::BookFold {
         flags.push_str("<w:bookFoldPrinting/>");
+    }
+    if let Some(grid) = drawing_grid.and_then(RichDrawingGrid::checked) {
+        if !grid.is_default() {
+            let _ = write!(
+                flags,
+                "<w:drawingGridHorizontalSpacing w:val=\"{}\"/><w:drawingGridVerticalSpacing w:val=\"{}\"/><w:displayHorizontalDrawingGridEvery w:val=\"{}\"/><w:displayVerticalDrawingGridEvery w:val=\"{}\"/>",
+                grid.horizontal_spacing,
+                grid.vertical_spacing,
+                grid.horizontal_every,
+                grid.vertical_every
+            );
+            if !grid.use_margins {
+                flags.push_str("<w:doNotUseMarginsForDrawingGridOrigin/>");
+            }
+            if grid.horizontal_origin > 0 {
+                let _ = write!(
+                    flags,
+                    "<w:drawingGridHorizontalOrigin w:val=\"{}\"/>",
+                    grid.horizontal_origin
+                );
+            }
+            if grid.vertical_origin > 0 {
+                let _ = write!(
+                    flags,
+                    "<w:drawingGridVerticalOrigin w:val=\"{}\"/>",
+                    grid.vertical_origin
+                );
+            }
+        }
     }
     let xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">{flags}</w:settings>"

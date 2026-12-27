@@ -827,6 +827,9 @@
         dialog.querySelector?.(".custom-select.open, .sb-hl-palette:not([hidden])")
         || dialog.hasAttribute?.("data-dialog-escape-guard")
       );
+      const hasActiveHelp = () => Boolean(
+        dialog.querySelector?.('.dialog-help[aria-pressed="true"]')
+      );
       const isTopActive = () => {
         if (!dialog.open) return false;
         const top = topOpenDialog();
@@ -852,7 +855,7 @@
       const capture = (ev) => {
         if (!isTopActive() || ev.isComposing) return;
         if (ev.key === "Escape") {
-          if (ev.defaultPrevented || hasOpenNestedPopup()) {
+          if (ev.defaultPrevented || hasOpenNestedPopup() || hasActiveHelp()) {
             popupEscapeEvents?.add(ev);
             return;
           }
@@ -889,7 +892,7 @@
         if (!isTopActive() || ev.defaultPrevented) return;
         if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !hasOpenNestedPopup() && host.__CONSORSOFFICE_DIALOG_LAZY__?.handleAccessKey?.(ev, dialog)) return;
         if (ev.key === "Escape") {
-          if (escapeOnPopup || hasOpenNestedPopup()) return;
+          if (escapeOnPopup || hasOpenNestedPopup() || hasActiveHelp()) return;
           ev.preventDefault();
           dialog.close();
           return;

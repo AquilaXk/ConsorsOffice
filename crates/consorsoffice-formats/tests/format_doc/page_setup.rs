@@ -632,3 +632,59 @@ fn section_flow_differences_make_section_setups_distinct() {
     frame.section_setups[1] = RichSectionSetup::default();
     assert!(!frame.has_distinct_section_setups_for(2));
 }
+
+#[test]
+fn docx_round_trips_drawing_grid_settings_in_word_settings_xml() {
+    use consorsoffice_formats::RichDrawingGrid;
+
+    let mut d = doc(Some(RichPaper::A4), Some(MARGINS));
+    d.page_frame.drawing_grid = Some(RichDrawingGrid {
+        horizontal_spacing: 283,
+        vertical_spacing: 340,
+        use_margins: false,
+        horizontal_origin: 567,
+        vertical_origin: 425,
+        display: false,
+        horizontal_every: 3,
+        vertical_every: 2,
+    });
+    let bytes = UniversalFormatConverter::encode_rich(&d, DocumentFormat::Docx, None).unwrap();
+    let settings = part(&bytes, "word/settings.xml");
+    assert!(
+        settings.contains(r#"<w:drawingGridHorizontalSpacing w:val="283"/>"#),
+        "{settings}"
+    );
+    assert!(
+        settings.contains(r#"<w:drawingGridVerticalSpacing w:val="340"/>"#),
+        "{settings}"
+    );
+    assert!(
+        settings.contains(r#"<w:displayHorizontalDrawingGridEvery w:val="3"/>"#),
+        "{settings}"
+    );
+    assert!(
+        settings.contains(r#"<w:displayVerticalDrawingGridEvery w:val="2"/>"#),
+        "{settings}"
+    );
+    assert!(
+        settings.contains("<w:doNotUseMarginsForDrawingGridOrigin/>"),
+        "{settings}"
+    );
+    assert!(
+        settings.contains(r#"<w:drawingGridHorizontalOrigin w:val="567"/>"#),
+        "{settings}"
+    );
+    assert!(
+        settings.contains(r#"<w:drawingGridVerticalOrigin w:val="425"/>"#),
+        "{settings}"
+    );
+
+    let back = round_trip(&d, DocumentFormat::Docx, "drawing-grid.docx");
+    assert_eq!(back.page_frame.drawing_grid, d.page_frame.drawing_grid);
+
+    let default_doc = doc(Some(RichPaper::A4), Some(MARGINS));
+    let plain =
+        UniversalFormatConverter::encode_rich(&default_doc, DocumentFormat::Docx, None).unwrap();
+    let plain_settings = part(&plain, "word/settings.xml");
+    assert!(!plain_settings.contains("drawingGridHorizontalSpacing"));
+}

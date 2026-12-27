@@ -78,7 +78,7 @@
       "M9.25 9.25C9.25 7.6 10.5 6.5 12 6.5C13.6 6.5 14.75 7.6 14.75 9C14.75 10.5 12.75 11 12 12.5V13.25",
       "M12 16.75H12.01",
     ],
-    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086/PD-1088/PD-1089/PD-1090, measured 1:1 from reference captures; adopted PD-1086 paths: dialog-help cosine 0.916/IoU 0.725, sheet-refedit cosine 0.959/IoU 0.852).
+    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086/PD-1088/PD-1089/PD-1090/PD-1091, measured 1:1 from reference captures; adopted PD-1086 paths: dialog-help cosine 0.916/IoU 0.725, sheet-refedit cosine 0.959/IoU 0.852).
     "dialog-help": [
       "M9.2 5.9C9.6 4.7 10.6 4.2 12.1 4.2C13.85 4.2 14.8 5.25 14.8 6.95C14.8 8.45 13.75 9.45 12.65 10.65C11.95 11.4 11.7 12.2 11.7 13.6V14.5",
       "M11.7 18.8H11.71",

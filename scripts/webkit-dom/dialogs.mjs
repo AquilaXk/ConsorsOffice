@@ -481,6 +481,8 @@ export const DOC_DIALOGS = [
   ["페이지 설정 여백 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-margins")]],
   ["페이지 설정 용지 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-paper")]],
   ["페이지 설정 레이아웃 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-layout")]],
+  ["페이지 설정 문자 수/줄 수 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-grid")]],
+  ["그리드 설정", "doc-drawing-grid-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-grid"), click("#btn-doc-ps-gridlines")]],
   ["날짜 및 시간", "doc-datetime-dialog", [selectDocText, DOC_MENU("insert-datetime")]],
   ["필드", "doc-field-dialog", [selectDocText, DOC_MENU("insert-field")]],
   ["각주 및 미주", "doc-note-dialog", [selectDocText, DOC_MENU("mod-footnote")]],

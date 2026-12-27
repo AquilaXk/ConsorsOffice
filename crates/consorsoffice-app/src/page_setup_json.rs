@@ -11,9 +11,11 @@ use consorsoffice_formats::json_out::push_json;
 use consorsoffice_formats::rich_page_look::parse_rgb;
 use consorsoffice_formats::rich_word_features::MAX_SECTION_BREAKS;
 use consorsoffice_formats::{
-    ConsorsOfficeError, RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind, RichPageFrame,
-    RichPageMargins, RichPaper, RichPaperSource, RichSectionDirection, RichSectionSetup,
-    RichTextDirection, MAX_GRID_CHARS_PER_LINE, MAX_GRID_LINES_PER_PAGE, MAX_PAGE_MARGIN_TWIPS,
+    ConsorsOfficeError, RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind,
+    RichDrawingGrid, RichPageFrame, RichPageMargins, RichPaper, RichPaperSource,
+    RichSectionDirection, RichSectionSetup, RichTextDirection, DEFAULT_DRAWING_GRID_SPACING_TWIPS,
+    MAX_DRAWING_GRID_EVERY, MAX_GRID_CHARS_PER_LINE, MAX_GRID_LINES_PER_PAGE,
+    MAX_PAGE_MARGIN_TWIPS,
 };
 
 use crate::convert_structured::{field, invalid, opt_bounded, JsonObject};
@@ -71,6 +73,25 @@ fn is_zero_i16(value: &i16) -> bool {
 }
 
 #[derive(Serialize)]
+struct DrawingGridOut {
+    #[serde(rename = "horizontalSpacing")]
+    horizontal_spacing: u32,
+    #[serde(rename = "verticalSpacing")]
+    vertical_spacing: u32,
+    #[serde(rename = "useMargins")]
+    use_margins: bool,
+    #[serde(rename = "horizontalOrigin")]
+    horizontal_origin: u32,
+    #[serde(rename = "verticalOrigin")]
+    vertical_origin: u32,
+    display: bool,
+    #[serde(rename = "horizontalEvery")]
+    horizontal_every: u8,
+    #[serde(rename = "verticalEvery")]
+    vertical_every: u8,
+}
+
+#[derive(Serialize)]
 struct PageSetupOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     paper: Option<PaperOut>,
@@ -86,6 +107,22 @@ struct PageSetupOut {
     doc_grid: Option<DocGridOut>,
     #[serde(rename = "textDirection", skip_serializing_if = "Option::is_none")]
     text_direction: Option<&'static str>,
+    #[serde(rename = "drawingGrid", skip_serializing_if = "Option::is_none")]
+    drawing_grid: Option<DrawingGridOut>,
+}
+
+fn drawing_grid_out(grid: Option<RichDrawingGrid>) -> Option<DrawingGridOut> {
+    let g = grid.and_then(RichDrawingGrid::checked)?;
+    (!g.is_default()).then_some(DrawingGridOut {
+        horizontal_spacing: g.horizontal_spacing,
+        vertical_spacing: g.vertical_spacing,
+        use_margins: g.use_margins,
+        horizontal_origin: g.horizontal_origin,
+        vertical_origin: g.vertical_origin,
+        display: g.display,
+        horizontal_every: g.horizontal_every,
+        vertical_every: g.vertical_every,
+    })
 }
 
 fn paper_source_out(source: RichPaperSource) -> Option<PaperSourceOut> {
@@ -137,12 +174,14 @@ fn binding_out(binding: RichBinding) -> Option<BindingOut> {
 
 /// `"pageSetup":{…},` (and `"sectionSetups":[…],` when distinct per-section setups exist) for the open JSON.
 pub(crate) fn write_page_setup(out: &mut String, frame: &RichPageFrame) {
+    let drawing_grid = drawing_grid_out(frame.drawing_grid);
     if frame.margins.is_some()
         || frame.paper.is_some()
         || !frame.paper_source.is_default()
         || frame.direction != RichSectionDirection::LeftToRight
         || !frame.doc_grid.is_default()
         || frame.text_direction != RichTextDirection::Horizontal
+        || drawing_grid.is_some()
     {
         let setup = PageSetupOut {
             paper: frame.paper.map(|p| PaperOut {
@@ -162,6 +201,7 @@ pub(crate) fn write_page_setup(out: &mut String, frame: &RichPageFrame) {
             direction: direction_out(frame.direction),
             doc_grid: doc_grid_out(frame.doc_grid),
             text_direction: text_direction_out(frame.text_direction),
+            drawing_grid,
         };
         out.push_str("\"pageSetup\":");
         push_json(out, &setup);
@@ -363,6 +403,61 @@ pub(crate) struct ParsedSetup {
     pub direction: RichSectionDirection,
     pub doc_grid: RichDocGrid,
     pub text_direction: RichTextDirection,
+    pub drawing_grid: Option<RichDrawingGrid>,
+}
+
+fn parse_drawing_grid(
+    obj: &JsonObject,
+    scope: &str,
+) -> Result<RichDrawingGrid, ConsorsOfficeError> {
+    let horizontal_spacing = opt_bounded(
+        obj,
+        "horizontalSpacing",
+        1,
+        i64::from(MAX_PAGE_MARGIN_TWIPS),
+    )?
+    .map(|v| v as u32)
+    .unwrap_or(DEFAULT_DRAWING_GRID_SPACING_TWIPS);
+    let vertical_spacing =
+        opt_bounded(obj, "verticalSpacing", 1, i64::from(MAX_PAGE_MARGIN_TWIPS))?
+            .map(|v| v as u32)
+            .unwrap_or(DEFAULT_DRAWING_GRID_SPACING_TWIPS);
+    let use_margins = match field(obj, "useMargins") {
+        None => true,
+        Some(v) => v.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: '{scope}.useMargins'는 불리언이어야 합니다."
+            ))
+        })?,
+    };
+    let horizontal_origin =
+        opt_bounded(obj, "horizontalOrigin", 0, i64::from(MAX_PAGE_MARGIN_TWIPS))?.unwrap_or(0)
+            as u32;
+    let vertical_origin = opt_bounded(obj, "verticalOrigin", 0, i64::from(MAX_PAGE_MARGIN_TWIPS))?
+        .unwrap_or(0) as u32;
+    let display = match field(obj, "display") {
+        None => false,
+        Some(v) => v.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: '{scope}.display'는 불리언이어야 합니다."
+            ))
+        })?,
+    };
+    let horizontal_every =
+        opt_bounded(obj, "horizontalEvery", 0, i64::from(MAX_DRAWING_GRID_EVERY))?.unwrap_or(2)
+            as u8;
+    let vertical_every =
+        opt_bounded(obj, "verticalEvery", 0, i64::from(MAX_DRAWING_GRID_EVERY))?.unwrap_or(1) as u8;
+    Ok(RichDrawingGrid {
+        horizontal_spacing,
+        vertical_spacing,
+        use_margins,
+        horizontal_origin,
+        vertical_origin,
+        display,
+        horizontal_every,
+        vertical_every,
+    })
 }
 
 fn parse_paper_source(
@@ -544,6 +639,7 @@ pub(crate) fn parse_page_setup(entries: &JsonObject) -> Result<ParsedSetup, Cons
     let mut direction = RichSectionDirection::LeftToRight;
     let mut doc_grid = RichDocGrid::default();
     let mut text_direction = RichTextDirection::Horizontal;
+    let mut drawing_grid = None;
     let (margins, paper, binding) = match field(entries, "pageSetup") {
         None => (None, None, RichBinding::default()),
         Some(value) => {
@@ -573,6 +669,15 @@ pub(crate) fn parse_page_setup(entries: &JsonObject) -> Result<ParsedSetup, Cons
             if let Some(v) = crate::convert_structured::opt_str(setup, "textDirection")? {
                 text_direction = parse_text_direction(v, "pageSetup.textDirection")?;
             }
+            if let Some(v) = field(setup, "drawingGrid") {
+                let parsed = parse_drawing_grid(
+                    object(v, "pageSetup.drawingGrid")?,
+                    "pageSetup.drawingGrid",
+                )?;
+                if !parsed.is_default() {
+                    drawing_grid = Some(parsed);
+                }
+            }
             if let (Some(p), Some(m)) = (paper, margins) {
                 if !p.holds_bound(&m, binding) {
                     return Err(invalid("구조화 저장: 여백이 커서 본문이 남지 않습니다."));
@@ -591,6 +696,7 @@ pub(crate) fn parse_page_setup(entries: &JsonObject) -> Result<ParsedSetup, Cons
         direction,
         doc_grid,
         text_direction,
+        drawing_grid,
     })
 }
 
@@ -747,6 +853,55 @@ mod tests {
             r#"{"pageSetup":{"docGrid":{"type":"lines","charsPerLine":46}}}"#,
             r#"{"pageSetup":{"docGrid":{"type":"lines","linesPerPage":51}}}"#,
             r#"{"pageSetup":{"paperSource":{"first":-1,"other":0}}}"#,
+        ] {
+            let value = StrictJsonValue::parse(bad).unwrap();
+            assert!(
+                parse_page_setup(value.as_object().unwrap()).is_err(),
+                "refuse {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn drawing_grid_round_trips_in_json_and_refuses_out_of_bounds_values() {
+        let frame = RichPageFrame {
+            drawing_grid: Some(RichDrawingGrid {
+                horizontal_spacing: 283,
+                vertical_spacing: 340,
+                use_margins: false,
+                horizontal_origin: 567,
+                vertical_origin: 425,
+                display: true,
+                horizontal_every: 3,
+                vertical_every: 2,
+            }),
+            ..RichPageFrame::default()
+        };
+        let mut json = String::from("{");
+        write_page_setup(&mut json, &frame);
+        json.push_str("\"ok\":true}");
+        assert!(json.contains(r#""drawingGrid":{"#), "{json}");
+        assert!(json.contains(r#""horizontalSpacing":283"#), "{json}");
+        assert!(json.contains(r#""verticalSpacing":340"#), "{json}");
+        assert!(json.contains(r#""useMargins":false"#), "{json}");
+        assert!(json.contains(r#""horizontalOrigin":567"#), "{json}");
+        assert!(json.contains(r#""verticalOrigin":425"#), "{json}");
+        assert!(json.contains(r#""display":true"#), "{json}");
+        assert!(json.contains(r#""horizontalEvery":3"#), "{json}");
+        assert!(json.contains(r#""verticalEvery":2"#), "{json}");
+
+        let parsed = StrictJsonValue::parse(&json).expect("valid strict json");
+        let parsed = parse_page_setup(parsed.as_object().expect("obj")).expect("parse dg");
+        assert_eq!(parsed.drawing_grid, frame.drawing_grid);
+
+        for bad in [
+            r#"{"pageSetup":{"drawingGrid":{"horizontalSpacing":0}}}"#,
+            r#"{"pageSetup":{"drawingGrid":{"verticalSpacing":40000}}}"#,
+            r#"{"pageSetup":{"drawingGrid":{"horizontalOrigin":-1}}}"#,
+            r#"{"pageSetup":{"drawingGrid":{"horizontalEvery":31}}}"#,
+            r#"{"pageSetup":{"drawingGrid":{"verticalEvery":99}}}"#,
+            r#"{"pageSetup":{"drawingGrid":{"useMargins":"yes"}}}"#,
+            r#"{"pageSetup":{"drawingGrid":{"display":1}}}"#,
         ] {
             let value = StrictJsonValue::parse(bad).unwrap();
             assert!(

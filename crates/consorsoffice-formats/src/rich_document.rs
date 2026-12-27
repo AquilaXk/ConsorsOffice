@@ -213,9 +213,10 @@ pub enum RichField {
 }
 
 pub use crate::rich_page_setup::{
-    RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind, RichPageMargins, RichPaper,
-    RichPaperSource, RichSectionDirection, RichSectionSetup, RichTextDirection,
-    MAX_GRID_CHARS_PER_LINE, MAX_GRID_LINES_PER_PAGE, MAX_PAGE_MARGIN_TWIPS, MIN_PAGE_BODY_TWIPS,
+    RichBinding, RichBindingKind, RichDocGrid, RichDocGridKind, RichDrawingGrid, RichPageMargins,
+    RichPaper, RichPaperSource, RichSectionDirection, RichSectionSetup, RichTextDirection,
+    DEFAULT_DRAWING_GRID_SPACING_TWIPS, MAX_DRAWING_GRID_EVERY, MAX_GRID_CHARS_PER_LINE,
+    MAX_GRID_LINES_PER_PAGE, MAX_PAGE_MARGIN_TWIPS, MIN_PAGE_BODY_TWIPS,
 };
 pub use crate::rich_toc_source::RichTocSource;
 pub use crate::rich_word_features::{
@@ -280,6 +281,8 @@ pub struct RichPageFrame {
     pub doc_grid: RichDocGrid,
     /// Text flow of the first section (DOCX `w:textDirection`).
     pub text_direction: RichTextDirection,
+    /// Document drawing grid settings (DOCX `word/settings.xml` `w:drawingGrid*`, PD-1091).
+    pub drawing_grid: Option<RichDrawingGrid>,
 }
 
 impl RichPageFrame {

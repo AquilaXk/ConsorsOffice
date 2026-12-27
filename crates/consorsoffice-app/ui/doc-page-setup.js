@@ -56,6 +56,18 @@
   const DIRECTIONS = ["ltr", "rtl"];
   const TEXT_DIRECTIONS = ["horizontal", "vertical"];
   const DEFAULT_GRID = { type: "default", charsPerLine: 35, linesPerPage: 25 };
+  const DEFAULT_DRAWING_GRID = {
+    horizontalSpacing: 180,
+    verticalSpacing: 180,
+    useMargins: true,
+    horizontalOrigin: 0,
+    verticalOrigin: 0,
+    display: false,
+    horizontalEvery: 2,
+    verticalEvery: 1,
+  };
+  const MAX_DRAWING_GRID_EVERY = 30;
+  const MAX_GRID_COLUMNS = 12;
   const GRID_MAX_CHARS = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_CHARS_PER_LINE ?? 45;
   const GRID_MAX_LINES = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_LINES_PER_PAGE ?? 50;
   const GRID_MAX_LINE_PITCH = host.__CONSORSOFFICE_DOC_PAGES_CORE__?.MAX_GRID_LINE_PITCH ?? 65535;
@@ -80,12 +92,20 @@
       setup.binding = Number.isInteger(raw.binding) && raw.binding >= 0 && raw.binding < BINDING_KINDS.length ? raw.binding : 0;
       if (violation(setup, "DOC", false) !== null) return null;
       const verticalAlign = VERTICAL_ALIGNS.includes(raw.verticalAlign) ? raw.verticalAlign : "top";
+      const direction = DIRECTIONS.includes(raw.direction) ? raw.direction : "ltr";
+      const textDirection = TEXT_DIRECTIONS.includes(raw.textDirection) ? raw.textDirection : "horizontal";
+      const docGrid = raw.docGrid ? cleanGrid(raw.docGrid) : null;
+      const drawingGrid = raw.drawingGrid ? cleanDrawingGrid(raw.drawingGrid) : null;
       return {
         setup,
         evenOdd: raw.evenOdd === true,
         firstPage: raw.firstPage === true,
         suppressEndnotes: raw.suppressEndnotes === true,
         verticalAlign,
+        direction,
+        textDirection,
+        ...(docGrid && docGrid.type !== "default" ? { docGrid } : {}),
+        ...(drawingGrid && !isDefaultDrawingGrid(drawingGrid) ? { drawingGrid } : {}),
       };
     } catch {
       return null;
@@ -94,13 +114,18 @@
 
   function saveStoredDocDefault(env, entry) {
     try {
-      env?.localStorage?.setItem?.(DEFAULT_STORAGE_KEY, JSON.stringify({
+      const payload = {
         ...Object.fromEntries([...KEYS, ...BINDING_KEYS].map((k) => [k, entry.setup[k] ?? 0])),
         evenOdd: Boolean(entry.evenOdd),
         firstPage: Boolean(entry.firstPage),
         suppressEndnotes: Boolean(entry.suppressEndnotes),
         verticalAlign: VERTICAL_ALIGNS.includes(entry.verticalAlign) ? entry.verticalAlign : "top",
-      }));
+      };
+      if (entry.direction === "rtl") payload.direction = "rtl";
+      if (entry.textDirection === "vertical") payload.textDirection = "vertical";
+      if (entry.docGrid && entry.docGrid.type !== "default") payload.docGrid = payloadDocGrid(entry.docGrid);
+      if (entry.drawingGrid && !isDefaultDrawingGrid(entry.drawingGrid)) payload.drawingGrid = cleanDrawingGrid(entry.drawingGrid);
+      env?.localStorage?.setItem?.(DEFAULT_STORAGE_KEY, JSON.stringify(payload));
       return true;
     } catch {
       return false;
@@ -262,13 +287,55 @@
     return out;
   }
 
-  // The frame-level flow fields of `eoWordMeta` that travel in `pageSetup` (PD-1041 · PD-1045).
+  function cleanDrawingGrid(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...DEFAULT_DRAWING_GRID };
+    const hSpacing = Number.isInteger(raw.horizontalSpacing) && raw.horizontalSpacing >= 1 && raw.horizontalSpacing <= MAX_TWIPS
+      ? raw.horizontalSpacing
+      : DEFAULT_DRAWING_GRID.horizontalSpacing;
+    const vSpacing = Number.isInteger(raw.verticalSpacing) && raw.verticalSpacing >= 1 && raw.verticalSpacing <= MAX_TWIPS
+      ? raw.verticalSpacing
+      : DEFAULT_DRAWING_GRID.verticalSpacing;
+    const useMargins = raw.useMargins !== false;
+    const hOrigin = Number.isInteger(raw.horizontalOrigin) && raw.horizontalOrigin >= 0 && raw.horizontalOrigin <= MAX_TWIPS ? raw.horizontalOrigin : 0;
+    const vOrigin = Number.isInteger(raw.verticalOrigin) && raw.verticalOrigin >= 0 && raw.verticalOrigin <= MAX_TWIPS ? raw.verticalOrigin : 0;
+    const display = raw.display === true;
+    const hEvery = Number.isInteger(raw.horizontalEvery) && raw.horizontalEvery >= 0 && raw.horizontalEvery <= MAX_DRAWING_GRID_EVERY ? raw.horizontalEvery : DEFAULT_DRAWING_GRID.horizontalEvery;
+    const vEvery = Number.isInteger(raw.verticalEvery) && raw.verticalEvery >= 0 && raw.verticalEvery <= MAX_DRAWING_GRID_EVERY ? raw.verticalEvery : DEFAULT_DRAWING_GRID.verticalEvery;
+    return {
+      horizontalSpacing: hSpacing,
+      verticalSpacing: vSpacing,
+      useMargins,
+      horizontalOrigin: hOrigin,
+      verticalOrigin: vOrigin,
+      display,
+      horizontalEvery: hEvery,
+      verticalEvery: vEvery,
+    };
+  }
+
+  function isDefaultDrawingGrid(grid) {
+    const g = cleanDrawingGrid(grid);
+    return g.horizontalSpacing === DEFAULT_DRAWING_GRID.horizontalSpacing
+      && g.verticalSpacing === DEFAULT_DRAWING_GRID.verticalSpacing
+      && g.useMargins === DEFAULT_DRAWING_GRID.useMargins
+      && g.horizontalOrigin === DEFAULT_DRAWING_GRID.horizontalOrigin
+      && g.verticalOrigin === DEFAULT_DRAWING_GRID.verticalOrigin
+      && g.display === DEFAULT_DRAWING_GRID.display
+      && g.horizontalEvery === DEFAULT_DRAWING_GRID.horizontalEvery
+      && g.verticalEvery === DEFAULT_DRAWING_GRID.verticalEvery;
+  }
+
+  // The frame-level flow fields of `eoWordMeta` that travel in `pageSetup` (PD-1041 · PD-1045 · PD-1091).
   function payloadExtrasOf(meta) {
     const out = {};
     if (meta?.paperSource) out.paperSource = { first: meta.paperSource.first, other: meta.paperSource.other };
     if (meta?.direction === "rtl") out.direction = "rtl";
     if (meta?.docGrid) out.docGrid = payloadDocGrid(meta.docGrid);
     if (meta?.textDirection === "vertical") out.textDirection = "vertical";
+    if (meta?.drawingGrid) {
+      const dg = cleanDrawingGrid(meta.drawingGrid);
+      if (!isDefaultDrawingGrid(dg)) out.drawingGrid = dg;
+    }
     return out;
   }
 
@@ -411,6 +478,19 @@
       const botY = wide ? 74 : 84;
       const lines = Array.from(linesGroup.querySelectorAll("line"));
       const count = lines.length;
+      const isVertical = !isHwp() && !isPages() && radioValue("doc-ps-text-direction", TEXT_DIRECTIONS, "horizontal") === "vertical";
+      if (isVertical) {
+        const stepX = count > 1 ? (x2 - x1) / (count - 1) : 0;
+        const midY = Math.round((topY + (botY - topY) * 0.62) * 10) / 10;
+        lines.forEach((line, idx) => {
+          const x = Math.round((x2 - idx * stepX) * 10) / 10;
+          line.setAttribute("x1", String(x));
+          line.setAttribute("x2", String(x));
+          line.setAttribute("y1", String(topY));
+          line.setAttribute("y2", String(idx === count - 1 ? midY : botY));
+        });
+        return;
+      }
       const valign = kit.val("doc-ps-valign") || "top";
       const baseGap = wide ? 6 : 8.5;
       const blockH = (count - 1) * baseGap;
@@ -695,12 +775,12 @@
       setTxt("doc-ps-preview-title", "미리 보기");
       setTxt("doc-ps-grid-title", "텍스트 방향");
       setTxt("doc-ps-grid-direction-label", "방향:");
-      setTxt("doc-ps-grid-columns-label", "단 계수(C):");
+      setTxt("doc-ps-grid-columns-label", "단 개수(C):");
       setTxt("doc-ps-grid-rule-label", "눈금");
       setTxt("doc-ps-grid-chars-title", "문자 수");
       setTxt("doc-ps-grid-lines-title", "줄 수");
       setTxt("doc-ps-grid-chars-label", "한 줄당(E):");
-      setTxt("doc-ps-grid-lines-label", "한 페이지당(B):");
+      setTxt("doc-ps-grid-lines-label", "한 페이지당(R):");
       setTxt("doc-ps-grid-char-interval-label", "간격(I):");
       setTxt("doc-ps-grid-line-interval-label", "간격(T):");
       setTxt("doc-ps-supply-title", "용지 공급");
@@ -794,6 +874,134 @@
       return merged;
     }
 
+    const HELP_BY_PANE = {
+      margins: "도움말: 위·아래·좌·우 여백, 제본용 여백 및 용지 방향(세로/가로)과 여러 페이지 배치를 설정합니다.",
+      paper: "도움말: 용지 크기(너비/높이)와 첫 페이지·다른 페이지의 용지 공급 용지함을 설정합니다.",
+      layout: "도움말: 구역 시작·방향, 머리글/바닥글 위치, 페이지 세로 맞춤, 줄 번호와 테두리를 설정합니다.",
+      grid: "도움말: 텍스트 방향(가로/세로), 단 개수, 문자 수/줄 수 눈금 및 그리드 설정을 지정합니다.",
+    };
+    const DG_HELP_TEXT = "도움말: 화면 눈금선의 가로·세로 간격, 여백 기준 원점 및 눈금선 표시 빈도를 설정합니다.";
+
+    function setHelpState(btnId, statusId, on, message) {
+      const btn = byId(btnId);
+      if (btn) btn.setAttribute("aria-pressed", on ? "true" : "false");
+      kit.note(statusId, on ? message : "");
+    }
+
+    function clearPageSetupHelp() {
+      const btn = byId("btn-doc-ps-help");
+      if (btn?.getAttribute("aria-pressed") === "true") {
+        btn.setAttribute("aria-pressed", "false");
+        kit.note("doc-page-setup-status", "");
+      }
+    }
+
+    function togglePageSetupHelp() {
+      const btn = byId("btn-doc-ps-help");
+      if (!btn || btn.hidden) return false;
+      const next = btn.getAttribute("aria-pressed") !== "true";
+      const pane = dlg()?.dataset?.psActivePane || "margins";
+      setHelpState("btn-doc-ps-help", "doc-page-setup-status", next, HELP_BY_PANE[pane] || HELP_BY_PANE.margins);
+      return true;
+    }
+
+    function currentColumnCount(editor) {
+      if (!editor) return 1;
+      const styleCount = Number.parseInt(editor.style?.columnCount, 10);
+      if (Number.isInteger(styleCount) && styleCount >= 1 && styleCount <= MAX_GRID_COLUMNS) return styleCount;
+      return 1;
+    }
+
+    function syncDrawingGridControls() {
+      const useMargins = kit.checked("doc-dg-use-margins");
+      const display = kit.checked("doc-dg-display");
+      for (const id of ["doc-dg-h-origin", "doc-dg-v-origin"]) {
+        const el = byId(id);
+        if (el) el.disabled = useMargins;
+      }
+      for (const id of ["doc-dg-v-every", "doc-dg-h-every"]) {
+        const el = byId(id);
+        if (el) el.disabled = !display;
+      }
+    }
+
+    function openDrawingGrid() {
+      const editor = byId("doc-editor");
+      if (!editor) return false;
+      const docMeta = host.__CONSORSOFFICE_SAVE_DOC_META__;
+      const meta = docMeta?.readWordMeta?.(editor.dataset.eoWordMeta);
+      const dg = cleanDrawingGrid(meta?.drawingGrid);
+      const dgDlg = byId("doc-drawing-grid-dialog");
+      if (!dgDlg) return false;
+      kit.openDialog("doc-drawing-grid-dialog");
+      kit.setVal("doc-dg-h-spacing", twipsToMm(dg.horizontalSpacing).toFixed(1));
+      kit.setVal("doc-dg-v-spacing", twipsToMm(dg.verticalSpacing).toFixed(1));
+      kit.setChecked("doc-dg-use-margins", dg.useMargins);
+      kit.setVal("doc-dg-h-origin", twipsToMm(dg.horizontalOrigin).toFixed(1));
+      kit.setVal("doc-dg-v-origin", twipsToMm(dg.verticalOrigin).toFixed(1));
+      kit.setChecked("doc-dg-display", dg.display || editor.dataset.eoDocGridLines === "true");
+      kit.setVal("doc-dg-v-every", String(dg.verticalEvery));
+      kit.setVal("doc-dg-h-every", String(dg.horizontalEvery));
+      syncDrawingGridControls();
+      setHelpState("btn-doc-dg-help", "doc-dg-status", false, "");
+      byId("doc-dg-h-spacing")?.focus?.();
+      return true;
+    }
+
+    function applyDrawingGrid() {
+      const editor = byId("doc-editor");
+      if (!editor) return false;
+      const maxMm = round1(MAX_TWIPS / TWIPS_PER_MM);
+      const hMm = Number.parseFloat(kit.val("doc-dg-h-spacing"));
+      const vMm = Number.parseFloat(kit.val("doc-dg-v-spacing"));
+      const hOrigMm = Number.parseFloat(kit.val("doc-dg-h-origin"));
+      const vOrigMm = Number.parseFloat(kit.val("doc-dg-v-origin"));
+      const vEvery = Number.parseInt(kit.val("doc-dg-v-every"), 10);
+      const hEvery = Number.parseInt(kit.val("doc-dg-h-every"), 10);
+      if (!Number.isFinite(hMm) || hMm <= 0 || hMm > maxMm || !Number.isFinite(vMm) || vMm <= 0 || vMm > maxMm) {
+        kit.note("doc-dg-status", "눈금 간격은 0.1mm 이상 " + maxMm + "mm 이하여야 합니다.");
+        return false;
+      }
+      if (!Number.isFinite(hOrigMm) || hOrigMm < 0 || hOrigMm > maxMm || !Number.isFinite(vOrigMm) || vOrigMm < 0 || vOrigMm > maxMm) {
+        kit.note("doc-dg-status", "눈금 원점은 0mm 이상 " + maxMm + "mm 이하여야 합니다.");
+        return false;
+      }
+      if (!Number.isInteger(vEvery) || vEvery < 0 || vEvery > MAX_DRAWING_GRID_EVERY || !Number.isInteger(hEvery) || hEvery < 0 || hEvery > MAX_DRAWING_GRID_EVERY) {
+        kit.note("doc-dg-status", "간격 빈도는 0~" + MAX_DRAWING_GRID_EVERY + " 사이 정수여야 합니다.");
+        return false;
+      }
+      const next = {
+        horizontalSpacing: Math.max(1, Math.min(MAX_TWIPS, mmToTwips(hMm))),
+        verticalSpacing: Math.max(1, Math.min(MAX_TWIPS, mmToTwips(vMm))),
+        useMargins: kit.checked("doc-dg-use-margins"),
+        horizontalOrigin: Math.max(0, Math.min(MAX_TWIPS, mmToTwips(hOrigMm))),
+        verticalOrigin: Math.max(0, Math.min(MAX_TWIPS, mmToTwips(vOrigMm))),
+        display: kit.checked("doc-dg-display"),
+        horizontalEvery: hEvery,
+        verticalEvery: vEvery,
+      };
+      const docMeta = host.__CONSORSOFFICE_SAVE_DOC_META__;
+      const run = () => {
+        const before = editor.dataset.eoWordMeta ?? "";
+        const meta = docMeta?.readWordMeta?.(before) ?? {};
+        if (isDefaultDrawingGrid(next)) delete meta.drawingGrid;
+        else meta.drawingGrid = next;
+        const packed = docMeta?.packWordMeta?.(meta) ?? "";
+        if (packed) editor.dataset.eoWordMeta = packed;
+        else delete editor.dataset.eoWordMeta;
+        if (next.display) editor.dataset.eoDocGridLines = "true";
+        else delete editor.dataset.eoDocGridLines;
+        host.__CONSORSOFFICE_DOC_WORD_LAYOUT__?.syncPageExtras?.(editor, meta);
+        host.__CONSORSOFFICE_DOC_PAGES__?.schedule?.();
+        return { changed: true };
+      };
+      if (withUndo) withUndo(run);
+      else run();
+      kit.closeDialog("doc-drawing-grid-dialog");
+      kit.note("doc-page-setup-status", next.display ? "눈금 표시" : "눈금 숨김");
+      return true;
+    }
+
     function open() {
       const editor = byId("doc-editor");
       if (!editor) {
@@ -821,10 +1029,15 @@
       kit.setSelect("doc-ps-apply-to", !isHwp() && !isPages() && (activeSectionIndex > 0 || hasSectionOverride) ? "section" : "whole");
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
-      if (!isHwp() && !isPages()) writeExtraFields(extraOf(meta, secEntry));
-      if (!isHwp() && !isPages()) refreshPaperSources();
       if (!isHwp() && !isPages()) {
         const stored = !editor.dataset.eoPage ? loadStoredDocDefault(env) : null;
+        const extraInit = extraOf(meta, secEntry);
+        if (stored && !meta?.direction && !secEntry?.direction && stored.direction === "rtl") extraInit.direction = "rtl";
+        if (stored && !meta?.textDirection && !secEntry?.textDirection && stored.textDirection === "vertical") extraInit.textDirection = "vertical";
+        if (stored && !meta?.docGrid && !secEntry?.docGrid && stored.docGrid) extraInit.docGrid = cleanGrid(stored.docGrid);
+        writeExtraFields(extraInit);
+        kit.setVal("doc-ps-grid-columns", String(currentColumnCount(editor)));
+        refreshPaperSources();
         byId("doc-ps-even-odd").checked = editor.dataset.eoEvenOdd !== undefined
           ? editor.dataset.eoEvenOdd === "true"
           : Boolean(stored?.evenOdd);
@@ -841,7 +1054,7 @@
         kit.setSelect("doc-ps-section-start", sectionStartKind(editor, activeSectionIndex));
         updatePreview();
       }
-      kit.note("doc-page-setup-status", "");
+      setHelpState("btn-doc-ps-help", "doc-page-setup-status", false, "");
       kit.openDialog("doc-page-setup-dialog");
       const firstSelect = !isHwp() && !isPages() ? byId("doc-ps-gutter-pos") : byId("doc-ps-paper");
       (firstSelect?.closest?.(".custom-select")?.querySelector?.(".custom-select-trigger") || firstSelect)?.focus?.();
@@ -904,6 +1117,13 @@
           if (prevVAlign !== vAlign) {
             if (vAlign === "top") delete editor.dataset.eoVerticalAlign;
             else editor.dataset.eoVerticalAlign = vAlign;
+            extraChanged = true;
+          }
+          const rawCols = Number.parseInt(byId("doc-ps-grid-columns")?.value, 10);
+          const wantedCols = Number.isInteger(rawCols) ? Math.max(1, Math.min(MAX_GRID_COLUMNS, rawCols)) : 1;
+          if (wantedCols !== currentColumnCount(editor)) {
+            editor.style.columnCount = wantedCols > 1 ? String(wantedCols) : "";
+            host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.sync?.(editor);
             extraChanged = true;
           }
           if (activeSectionIndex > 0) {
@@ -1021,12 +1241,19 @@
         kit.note("doc-page-setup-status", refused);
         return false;
       }
+      const extra = readExtraFields();
+      const docMeta = host.__CONSORSOFFICE_SAVE_DOC_META__;
+      const meta = docMeta?.readWordMeta?.(editor.dataset.eoWordMeta);
       saveStoredDocDefault(env, {
         setup,
         evenOdd: kit.checked("doc-ps-even-odd"),
         firstPage: kit.checked("doc-ps-first-diff"),
         suppressEndnotes: kit.checked("doc-ps-suppress-endnotes"),
         verticalAlign: kit.val("doc-ps-valign") || "top",
+        direction: extra.direction,
+        textDirection: extra.textDirection,
+        docGrid: extra.docGrid,
+        drawingGrid: meta?.drawingGrid,
       });
       return apply(MSG_DEFAULT_SAVED);
     }
@@ -1111,7 +1338,13 @@
         for (const id of ["doc-ps-portrait", "doc-ps-landscape"]) byId(id)?.addEventListener("change", onOrientChange);
         for (const id of [...BINDING_IDS, "doc-ps-gutter-pos", "doc-ps-facing"]) byId(id)?.addEventListener("change", markBinding);
         byId("doc-ps-multi")?.addEventListener("change", onMultiChange);
-        for (const tab of byId("doc-page-setup-dialog")?.querySelectorAll("[data-ps-tab]") ?? []) tab.addEventListener("click", () => showPane(tab.dataset.psTab));
+        for (const tab of byId("doc-page-setup-dialog")?.querySelectorAll("[data-ps-tab]") ?? []) {
+          tab.addEventListener("click", () => {
+            clearPageSetupHelp();
+            showPane(tab.dataset.psTab);
+          });
+        }
+        byId("btn-doc-ps-help")?.addEventListener("click", () => togglePageSetupHelp());
         byId("btn-doc-ps-view-options")?.addEventListener("click", () => {
           kit.closeDialog("doc-page-setup-dialog");
           document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="doc-options"]')?.click();
@@ -1125,7 +1358,20 @@
           document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="layout-linenumbers"]')?.click();
         });
         for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-grid-kind"]') ?? []) input.addEventListener("change", () => syncGridFields());
-        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) input.addEventListener("change", () => syncGridFields());
+        for (const input of dlg()?.querySelectorAll?.('input[name="doc-ps-text-direction"]') ?? []) {
+          input.addEventListener("change", () => {
+            syncGridFields();
+            updatePreview();
+          });
+        }
+        const colsInput = byId("doc-ps-grid-columns");
+        if (colsInput) {
+          colsInput.addEventListener("change", () => {
+            const v = Number.parseInt(colsInput.value, 10);
+            colsInput.value = String(Number.isInteger(v) ? Math.max(1, Math.min(MAX_GRID_COLUMNS, v)) : 1);
+            updatePreview();
+          });
+        }
         for (const id of ["doc-ps-grid-chars", "doc-ps-grid-lines"]) {
           const input = byId(id);
           input?.addEventListener("input", () => syncGridFields());
@@ -1137,18 +1383,63 @@
           input?.addEventListener("input", () => id === "doc-ps-grid-char-interval" ? onCharIntervalInput() : onLineIntervalInput());
           input?.addEventListener("change", () => id === "doc-ps-grid-char-interval" ? onCharIntervalInput() : onLineIntervalInput());
         }
-        byId("btn-doc-ps-gridlines")?.addEventListener("click", () => {
-          const editor = byId("doc-editor");
-          if (!editor) return;
-          if (editor.dataset.eoDocGridLines === "true") delete editor.dataset.eoDocGridLines;
-          else editor.dataset.eoDocGridLines = "true";
-          host.__CONSORSOFFICE_DOC_PAGES__?.schedule?.();
-          kit.note("doc-page-setup-status", editor.dataset.eoDocGridLines === "true" ? "눈금 표시" : "눈금 숨김");
-        });
+        byId("btn-doc-ps-gridlines")?.addEventListener("click", () => openDrawingGrid());
         byId("btn-doc-ps-gridfont")?.addEventListener("click", () => {
           kit.closeDialog("doc-page-setup-dialog");
           document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="font-dialog"]')?.click();
         });
+        const dialogEl = dlg();
+        dialogEl?.addEventListener("keydown", (ev) => {
+          if (ev.key === "F1" && !isHwp() && !isPages()) {
+            ev.preventDefault?.();
+            togglePageSetupHelp();
+            return;
+          }
+          if (ev.key === "Escape") {
+            if (dialogEl.querySelector(".custom-select.open")) return;
+            if (byId("btn-doc-ps-help")?.getAttribute("aria-pressed") === "true") {
+              ev.preventDefault?.();
+              ev.stopImmediatePropagation?.();
+              ev.stopPropagation?.();
+              clearPageSetupHelp();
+            }
+            return;
+          }
+          if (!ev.altKey || ev.ctrlKey || ev.metaKey || isHwp() || isPages()) return;
+          const k = String(ev.key || "").toLowerCase();
+          if (!/^[a-z]$/.test(k)) return;
+          const pane = dialogEl.dataset.psActivePane || "margins";
+          const byPane = {
+            margins: { t: "doc-ps-top", b: "doc-ps-bottom", l: "doc-ps-left", r: "doc-ps-right", g: "doc-ps-gutter", u: "doc-ps-gutter-pos", p: "doc-ps-portrait", s: "doc-ps-landscape", m: "doc-ps-multi" },
+            paper: { r: "doc-ps-paper", w: "doc-ps-width", e: "doc-ps-height", f: "doc-ps-source-first", o: "doc-ps-source-other", t: "btn-doc-ps-view-options" },
+            layout: { r: "doc-ps-section-start", c: "doc-ps-direction", u: "doc-ps-suppress-endnotes", o: "doc-ps-even-odd", p: "doc-ps-first-diff", h: "doc-ps-header", f: "doc-ps-footer", v: "doc-ps-valign", n: "btn-doc-ps-linenum", b: "btn-doc-ps-border" },
+            grid: { z: 'input[name="doc-ps-text-direction"][value="horizontal"]', v: 'input[name="doc-ps-text-direction"][value="vertical"]', c: "doc-ps-grid-columns", n: 'input[name="doc-ps-grid-kind"][value="default"]', o: 'input[name="doc-ps-grid-kind"][value="lines"]', h: 'input[name="doc-ps-grid-kind"][value="linesAndChars"]', x: 'input[name="doc-ps-grid-kind"][value="snapToChars"]', e: "doc-ps-grid-chars", i: "doc-ps-grid-char-interval", a: "doc-ps-grid-default-spacing", r: "doc-ps-grid-lines", t: "doc-ps-grid-line-interval", w: "btn-doc-ps-gridlines", f: "btn-doc-ps-gridfont" },
+          };
+          const common = { y: "doc-ps-apply-to", d: "btn-doc-ps-default" };
+          const targetSpec = byPane[pane]?.[k] || common[k];
+          if (!targetSpec) return;
+          const el = targetSpec.startsWith("input[") ? dialogEl.querySelector(targetSpec) : byId(targetSpec);
+          if (!el || el.disabled || el.hidden) return;
+          ev.preventDefault?.();
+          if (el.tagName === "BUTTON") {
+            el.click();
+          } else if (el.type === "radio" || el.type === "checkbox") {
+            if (el.type === "radio") el.checked = true;
+            else el.checked = !el.checked;
+            el.dispatchEvent?.({ type: "change", target: el, bubbles: true });
+            el.focus?.();
+          } else {
+            (el.closest?.(".custom-select")?.querySelector?.(".custom-select-trigger") || el).focus?.();
+          }
+        }, true);
+        dialogEl?.addEventListener("cancel", (ev) => {
+          if (dialogEl.querySelector(".custom-select.open")) return;
+          if (byId("btn-doc-ps-help")?.getAttribute("aria-pressed") === "true") {
+            ev.preventDefault?.();
+            clearPageSetupHelp();
+          }
+        });
+        dialogEl?.addEventListener("close", () => clearPageSetupHelp());
         // A field cannot go below zero or past the engine's bound (the reference clamps the minimum on `change`).
         const max = round1(MAX_TWIPS / TWIPS_PER_MM);
         for (const id of Object.values(FIELD_IDS)) {
@@ -1161,14 +1452,68 @@
           });
         }
       };
+      const bindDrawingGridDialog = () => {
+        byId("doc-dg-use-margins")?.addEventListener("change", syncDrawingGridControls);
+        byId("doc-dg-display")?.addEventListener("change", syncDrawingGridControls);
+        byId("btn-doc-dg-apply")?.addEventListener("click", () => applyDrawingGrid());
+        byId("btn-doc-dg-help")?.addEventListener("click", () => {
+          const btn = byId("btn-doc-dg-help");
+          const next = btn?.getAttribute("aria-pressed") !== "true";
+          setHelpState("btn-doc-dg-help", "doc-dg-status", next, DG_HELP_TEXT);
+        });
+        const dgEl = byId("doc-drawing-grid-dialog");
+        dgEl?.addEventListener("keydown", (ev) => {
+          if (ev.key === "F1") {
+            ev.preventDefault?.();
+            const btn = byId("btn-doc-dg-help");
+            const next = btn?.getAttribute("aria-pressed") !== "true";
+            setHelpState("btn-doc-dg-help", "doc-dg-status", next, DG_HELP_TEXT);
+          } else if (ev.key === "Escape" && byId("btn-doc-dg-help")?.getAttribute("aria-pressed") === "true") {
+            ev.preventDefault?.();
+            ev.stopImmediatePropagation?.();
+            ev.stopPropagation?.();
+            setHelpState("btn-doc-dg-help", "doc-dg-status", false, "");
+          }
+        }, true);
+        dgEl?.addEventListener("cancel", (ev) => {
+          if (byId("btn-doc-dg-help")?.getAttribute("aria-pressed") === "true") {
+            ev.preventDefault?.();
+            setHelpState("btn-doc-dg-help", "doc-dg-status", false, "");
+          }
+        });
+        dgEl?.addEventListener("close", () => setHelpState("btn-doc-dg-help", "doc-dg-status", false, ""));
+      };
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Escape" || ev.defaultPrevented) return;
+        const dgEl = byId("doc-drawing-grid-dialog");
+        if (dgEl?.open && byId("btn-doc-dg-help")?.getAttribute("aria-pressed") === "true") {
+          ev.preventDefault?.();
+          ev.stopImmediatePropagation?.();
+          ev.stopPropagation?.();
+          setHelpState("btn-doc-dg-help", "doc-dg-status", false, "");
+          return;
+        }
+        const psEl = dlg();
+        if (psEl?.open && !psEl.querySelector(".custom-select.open") && byId("btn-doc-ps-help")?.getAttribute("aria-pressed") === "true") {
+          ev.preventDefault?.();
+          ev.stopImmediatePropagation?.();
+          ev.stopPropagation?.();
+          clearPageSetupHelp();
+        }
+      }, true);
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazy?.onHydrate) lazy.onHydrate("doc-page-setup-dialog", bindDialog, document);
-      else bindDialog();
+      if (lazy?.onHydrate) {
+        lazy.onHydrate("doc-page-setup-dialog", bindDialog, document);
+        lazy.onHydrate("doc-drawing-grid-dialog", bindDrawingGridDialog, document);
+      } else {
+        bindDialog();
+        bindDrawingGridDialog();
+      }
     }
 
-    return { open, apply, bind, current, turn, nextMargins };
+    return { open, apply, bind, current, turn, nextMargins, openDrawingGrid, applyDrawingGrid };
   }
 
-  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, GRID_TYPES, DIRECTIONS, TEXT_DIRECTIONS, DEFAULT_GRID, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, payloadExtrasOf, cleanGrid, payloadDocGrid, applyToEditor };
+  host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__ = { PRESETS, KEYS, MAX_TWIPS, MIN_BODY_TWIPS, HWP_DEFAULT_SIDE, DEFAULT_STORAGE_KEY, VERTICAL_ALIGNS, GRID_TYPES, DIRECTIONS, TEXT_DIRECTIONS, DEFAULT_GRID, DEFAULT_DRAWING_GRID, MAX_DRAWING_GRID_EVERY, loadStoredDocDefault, saveStoredDocDefault, twipsToMm, mmToTwips, matchPreset, parse, encode, violation, toFields, fromFields, fromDecoded, layoutFields, payloadOf, payloadExtrasOf, cleanGrid, cleanDrawingGrid, isDefaultDrawingGrid, payloadDocGrid, applyToEditor };
   host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__ = createDocPageSetup;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

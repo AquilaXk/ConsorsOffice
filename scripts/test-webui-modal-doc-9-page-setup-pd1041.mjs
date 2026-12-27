@@ -83,8 +83,8 @@ test("PD-1041 static contract: engine model, DOCX/JSON round-trip, UI controls a
   assert.match(SHELL, /#doc-ps-grid-chars-row \{ left: 0; top: 194px; width: 100%; \}/);
   assert.match(SHELL, /#doc-ps-grid-lines-row \{ left: 0; top: 266px; width: 100%; \}/);
   assert.match(SHELL, /#doc-ps-grid-title \{ left: 14px; top: 3px; width: 70px; \}/);
-  assert.match(SHELL, /#btn-doc-ps-gridlines \{ position: absolute; left: 300px; top: 451px;/);
-  assert.match(SHELL, /#btn-doc-ps-gridfont \{ position: absolute; left: 400px; top: 451px;/);
+  assert.match(SHELL, /#btn-doc-ps-gridlines \{ position: absolute; left: 292px; top: 451px;/);
+  assert.match(SHELL, /#btn-doc-ps-gridfont \{ position: absolute; left: 404px; top: 451px;/);
   assert.match(SHELL, /\[data-ps-active-pane="grid"\] #doc-ps-preview-title \{ top: 302px; \}/);
 
   for (const field of ["paper_source", "direction", "doc_grid", "text_direction"]) {
@@ -243,16 +243,27 @@ test("PD-1041: a stored paper source populates the lists and survives section-sc
   }
 });
 
-test("PD-1041: gridlines toggle, grid font hand-off and HWP hides the DOC-only tab and controls", async () => {
+test("PD-1041: gridlines dialog, grid font hand-off and HWP hides the DOC-only tab and controls", async () => {
   const h = await openDoc("w-pd1041-tools");
   h.userClick(studioItem(h.document, "layout-paper"));
   await flushAsyncTurns(6);
   h.userClick(byId(h, "doc-ps-tab-grid"));
   h.userClick(byId(h, "btn-doc-ps-gridlines"));
+  const dg = byId(h, "doc-drawing-grid-dialog");
+  assert.equal(dg.open, true, "PD-1091: 눈금 그리기 opens the 그리드 설정 sub-dialog");
+  byId(h, "doc-dg-display").checked = true;
+  fire(byId(h, "doc-dg-display"));
+  h.userClick(byId(h, "btn-doc-dg-apply"));
+  assert.equal(dg.open, false);
   assert.equal(h.editor.dataset.eoDocGridLines, "true");
+  assert.equal(h.editor.dataset.eoDrawingGridDisplay, "true");
   h.userClick(byId(h, "btn-doc-ps-gridlines"));
+  byId(h, "doc-dg-display").checked = false;
+  fire(byId(h, "doc-dg-display"));
+  h.userClick(byId(h, "btn-doc-dg-apply"));
   assert.equal(h.editor.dataset.eoDocGridLines, undefined);
-  assert.equal(byId(h, "btn-doc-ps-gridfont").textContent.trim(), "글꼴 설정(E)…");
+  assert.equal(h.editor.dataset.eoDrawingGridDisplay, undefined);
+  assert.equal(byId(h, "btn-doc-ps-gridfont").textContent.trim(), "글꼴 설정(F)…");
   byId(h, "doc-page-setup-dialog").close();
 
   switchModule(h.document, "HWP");

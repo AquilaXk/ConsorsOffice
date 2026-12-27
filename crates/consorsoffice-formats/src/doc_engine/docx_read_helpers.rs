@@ -23,11 +23,12 @@ use crate::rich_doc_chart::{parse_docx_chart_xml, RichDocChart, MAX_DOC_CHARTS};
 use crate::rich_doc_design::{RichDocumentProtection, RichImageArrange, RichImageMask};
 use crate::rich_document::{
     highlight_name_to_hex, normalize_hex_color, safe_link_target, RichAlignment, RichBinding,
-    RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind, RichHyphenation,
+    RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind, RichDrawingGrid, RichHyphenation,
     RichLineNumberRestart, RichLineNumbers, RichLineSpacing, RichListKind, RichListNumber,
     RichNumberEnclosure, RichNumberFormat, RichPageMargins, RichPaper, RichPaperSource,
     RichProperties, RichRun, RichScript, RichSectionBreak, RichSectionDirection, RichToc,
-    RichTocSource, MAX_PAGE_MARGIN_TWIPS, MAX_PAGE_START, MAX_PARA_SPACING_TWIPS, MAX_TOC_LEVEL,
+    RichTocSource, MAX_DRAWING_GRID_EVERY, MAX_PAGE_MARGIN_TWIPS, MAX_PAGE_START,
+    MAX_PARA_SPACING_TWIPS, MAX_TOC_LEVEL,
 };
 use crate::rich_external_image::{RichExternalImage, MAX_EXTERNAL_IMAGES_PER_DOCUMENT};
 use crate::rich_image::{RichImage, MAX_IMAGES_PER_DOCUMENT, MAX_TOTAL_IMAGE_BYTES};
@@ -1121,6 +1122,7 @@ pub(super) struct DocxSettingsExtras {
     pub(super) display_background: bool,
     pub(super) hyphenation: Option<RichHyphenation>,
     pub(super) protection: Option<RichDocumentProtection>,
+    pub(super) drawing_grid: Option<RichDrawingGrid>,
 }
 
 fn on_off_attr(el: &XmlElement) -> bool {
@@ -1134,6 +1136,8 @@ pub(super) fn read_settings_extras(settings: &DocumentSettings) -> DocxSettingsE
     let mut hyph_zone: Option<u16> = None;
     let mut hyph_limit: Option<u8> = None;
     let mut hyph_caps = true;
+    let mut grid = RichDrawingGrid::default();
+    let mut has_grid = false;
 
     for el in settings.raw_root.child_elements() {
         match el.local_name() {
@@ -1163,8 +1167,75 @@ pub(super) fn read_settings_extras(settings: &DocumentSettings) -> DocxSettingsE
                     }
                 }
             }
+            "drawingGridHorizontalSpacing" => {
+                if let Some(v) = el
+                    .attr("w:val")
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .filter(|v| (1..=MAX_PAGE_MARGIN_TWIPS).contains(v))
+                {
+                    grid.horizontal_spacing = v;
+                    has_grid = true;
+                }
+            }
+            "drawingGridVerticalSpacing" => {
+                if let Some(v) = el
+                    .attr("w:val")
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .filter(|v| (1..=MAX_PAGE_MARGIN_TWIPS).contains(v))
+                {
+                    grid.vertical_spacing = v;
+                    has_grid = true;
+                }
+            }
+            "displayHorizontalDrawingGridEvery" => {
+                if let Some(v) = el
+                    .attr("w:val")
+                    .and_then(|s| s.trim().parse::<u8>().ok())
+                    .filter(|v| *v <= MAX_DRAWING_GRID_EVERY)
+                {
+                    grid.horizontal_every = v;
+                    has_grid = true;
+                }
+            }
+            "displayVerticalDrawingGridEvery" => {
+                if let Some(v) = el
+                    .attr("w:val")
+                    .and_then(|s| s.trim().parse::<u8>().ok())
+                    .filter(|v| *v <= MAX_DRAWING_GRID_EVERY)
+                {
+                    grid.vertical_every = v;
+                    has_grid = true;
+                }
+            }
+            "doNotUseMarginsForDrawingGridOrigin" => {
+                grid.use_margins = !on_off_attr(el);
+                has_grid = true;
+            }
+            "drawingGridHorizontalOrigin" => {
+                if let Some(v) = el
+                    .attr("w:val")
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .filter(|v| *v <= MAX_PAGE_MARGIN_TWIPS)
+                {
+                    grid.horizontal_origin = v;
+                    has_grid = true;
+                }
+            }
+            "drawingGridVerticalOrigin" => {
+                if let Some(v) = el
+                    .attr("w:val")
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .filter(|v| *v <= MAX_PAGE_MARGIN_TWIPS)
+                {
+                    grid.vertical_origin = v;
+                    has_grid = true;
+                }
+            }
             _ => {}
         }
+    }
+    if has_grid {
+        out.drawing_grid = grid.checked();
     }
     if auto_hyph {
         out.hyphenation = RichHyphenation {

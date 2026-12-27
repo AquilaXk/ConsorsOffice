@@ -173,6 +173,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     let mut page_frame = RichPageFrame {
         even_odd_different: docx.settings.even_and_odd_headers,
         hyphenation: settings_extras.hyphenation,
+        drawing_grid: settings_extras.drawing_grid,
         ..RichPageFrame::default()
     };
 

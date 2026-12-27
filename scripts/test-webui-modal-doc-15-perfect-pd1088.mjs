@@ -111,12 +111,14 @@ test("PD-1088 shared dialog-help icon asset keeps 24x24 bare question-mark paths
   assert.deepEqual(boxWidthViolations(SHELL_CSS, "shell.css", TOKENS), []);
   assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
 
-  // Audit all dialogs in index.html: only verified dialogs (PD-1086/1088/1089/1090) carry .dialog-help.
+  // Audit all dialogs in index.html: only verified dialogs (PD-1086/1088/1089/1090/1091) carry .dialog-help.
   const dialogsWithHelp = [...HTML.matchAll(/<dialog\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/dialog>/g)]
     .filter(([, , body]) => body.includes("dialog-help"))
     .map(([, id]) => id);
   assert.deepEqual(dialogsWithHelp, [
     "doc-columns-dialog",
+    "doc-page-setup-dialog",
+    "doc-drawing-grid-dialog",
     "sheet-page-dialog",
     "sheet-hf-edit-dialog",
     "sheet-hf-picture-dialog",

@@ -87,7 +87,31 @@
   const MAX_GRID_LINES = 50;
   const MAX_GRID_LINE_PITCH = 65535;
   const MAX_GRID_CHAR_SPACE = 32767;
+  const DEFAULT_DRAWING_GRID_SPACING = 180;
+  const MAX_DRAWING_GRID_EVERY = 30;
   const MAX_TRAY = 65535;
+  function cleanDrawingGrid(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const hSpacing = Number.isInteger(raw.horizontalSpacing) && raw.horizontalSpacing >= 1 && raw.horizontalSpacing <= MAX_TWIPS ? raw.horizontalSpacing : DEFAULT_DRAWING_GRID_SPACING;
+    const vSpacing = Number.isInteger(raw.verticalSpacing) && raw.verticalSpacing >= 1 && raw.verticalSpacing <= MAX_TWIPS ? raw.verticalSpacing : DEFAULT_DRAWING_GRID_SPACING;
+    const useMargins = raw.useMargins !== false;
+    const hOrigin = Number.isInteger(raw.horizontalOrigin) && raw.horizontalOrigin >= 0 && raw.horizontalOrigin <= MAX_TWIPS ? raw.horizontalOrigin : 0;
+    const vOrigin = Number.isInteger(raw.verticalOrigin) && raw.verticalOrigin >= 0 && raw.verticalOrigin <= MAX_TWIPS ? raw.verticalOrigin : 0;
+    const display = raw.display === true;
+    const hEvery = Number.isInteger(raw.horizontalEvery) && raw.horizontalEvery >= 0 && raw.horizontalEvery <= MAX_DRAWING_GRID_EVERY ? raw.horizontalEvery : 2;
+    const vEvery = Number.isInteger(raw.verticalEvery) && raw.verticalEvery >= 0 && raw.verticalEvery <= MAX_DRAWING_GRID_EVERY ? raw.verticalEvery : 1;
+    if (hSpacing === DEFAULT_DRAWING_GRID_SPACING && vSpacing === DEFAULT_DRAWING_GRID_SPACING && useMargins && hOrigin === 0 && vOrigin === 0 && !display && hEvery === 2 && vEvery === 1) return null;
+    return {
+      horizontalSpacing: hSpacing,
+      verticalSpacing: vSpacing,
+      useMargins,
+      horizontalOrigin: hOrigin,
+      verticalOrigin: vOrigin,
+      display,
+      horizontalEvery: hEvery,
+      verticalEvery: vEvery,
+    };
+  }
   function cleanPaperSource(raw) {
     if (!raw || typeof raw !== "object") return null;
     const first = Number.isInteger(raw.first) && raw.first >= 0 && raw.first <= MAX_TRAY ? raw.first : null;
@@ -358,6 +382,8 @@
     const docGrid = cleanDocGrid(raw.docGrid);
     if (docGrid) meta.docGrid = docGrid;
     if (raw.textDirection === "vertical") meta.textDirection = "vertical";
+    const drawingGrid = cleanDrawingGrid(raw.drawingGrid);
+    if (drawingGrid) meta.drawingGrid = drawingGrid;
     // PD-401: the styles of the user and the look of the document's columns (`doc-word-blocks.js` checks them).
     const blocks = host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
     const styles = blocks?.cleanStyles(raw.styles) ?? [];
@@ -494,7 +520,7 @@
       }
     }
     const pageSetup = res?.pageSetup || {};
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, language: res?.language, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageFill: res?.pageFill, pageBorder: res?.pageBorder, paperSource: pageSetup.paperSource, direction: pageSetup.direction, docGrid: pageSetup.docGrid, textDirection: pageSetup.textDirection, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, language: res?.language, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageFill: res?.pageFill, pageBorder: res?.pageBorder, paperSource: pageSetup.paperSource, direction: pageSetup.direction, docGrid: pageSetup.docGrid, textDirection: pageSetup.textDirection, drawingGrid: pageSetup.drawingGrid, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {

@@ -450,6 +450,7 @@ fn parse_page_frame(
         direction: parsed.direction,
         doc_grid: parsed.doc_grid,
         text_direction: parsed.text_direction,
+        drawing_grid: parsed.drawing_grid,
     })
 }
 

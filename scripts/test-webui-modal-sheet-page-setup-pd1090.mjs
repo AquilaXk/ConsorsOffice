@@ -244,6 +244,6 @@ test("PD-1090 policy entry, design-system kit classes, parity notes, weights and
     assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used, not vacant`);
   }
   const stats = policyDecisionStats(REPO);
-  assert.equal(stats.max, 1090);
+  assert.ok(stats.max >= 1091);
   assert.deepEqual(checkPolicyDecisions(REPO), []);
 });

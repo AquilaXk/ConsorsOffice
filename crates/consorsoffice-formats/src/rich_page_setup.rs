@@ -117,6 +117,61 @@ pub struct RichDocGrid {
 pub const MAX_GRID_CHARS_PER_LINE: u8 = 45;
 pub const MAX_GRID_LINES_PER_PAGE: u16 = 50;
 
+/// Default drawing grid spacing in twips (0.125 in = 180 twips ≈ 3.2 mm).
+pub const DEFAULT_DRAWING_GRID_SPACING_TWIPS: u32 = 180;
+/// Maximum display frequency step for drawing gridlines (`w:display*DrawingGridEvery`).
+pub const MAX_DRAWING_GRID_EVERY: u8 = 30;
+
+/// Drawing grid settings of a document (`word/settings.xml`: `w:drawingGridHorizontalSpacing`,
+/// `w:drawingGridVerticalSpacing`, `w:displayHorizontalDrawingGridEvery`,
+/// `w:displayVerticalDrawingGridEvery`, `w:doNotUseMarginsForDrawingGridOrigin`,
+/// `w:drawingGridHorizontalOrigin`, `w:drawingGridVerticalOrigin`; PD-1091).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RichDrawingGrid {
+    pub horizontal_spacing: u32,
+    pub vertical_spacing: u32,
+    pub use_margins: bool,
+    pub horizontal_origin: u32,
+    pub vertical_origin: u32,
+    pub display: bool,
+    pub horizontal_every: u8,
+    pub vertical_every: u8,
+}
+
+impl Default for RichDrawingGrid {
+    fn default() -> Self {
+        Self {
+            horizontal_spacing: DEFAULT_DRAWING_GRID_SPACING_TWIPS,
+            vertical_spacing: DEFAULT_DRAWING_GRID_SPACING_TWIPS,
+            use_margins: true,
+            horizontal_origin: 0,
+            vertical_origin: 0,
+            display: false,
+            horizontal_every: 2,
+            vertical_every: 1,
+        }
+    }
+}
+
+impl RichDrawingGrid {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn within_bounds(&self) -> bool {
+        (1..=MAX_PAGE_MARGIN_TWIPS).contains(&self.horizontal_spacing)
+            && (1..=MAX_PAGE_MARGIN_TWIPS).contains(&self.vertical_spacing)
+            && self.horizontal_origin <= MAX_PAGE_MARGIN_TWIPS
+            && self.vertical_origin <= MAX_PAGE_MARGIN_TWIPS
+            && self.horizontal_every <= MAX_DRAWING_GRID_EVERY
+            && self.vertical_every <= MAX_DRAWING_GRID_EVERY
+    }
+
+    pub fn checked(self) -> Option<Self> {
+        self.within_bounds().then_some(self)
+    }
+}
+
 impl RichDocGrid {
     pub fn is_default(&self) -> bool {
         self.kind == RichDocGridKind::Default

@@ -181,6 +181,9 @@ export const pagesPd453Steps = [
     });
     await menu(page, "pages-template-save");
     await page.waitForSelector("#pages-template-dialog[open]");
+    // WebKit 2215 drops Input.insertText if page.fill runs before the newly promoted modal dialog paints;
+    // clicking the input waits for top-layer hit-test stability before filling.
+    await page.click("#pages-template-name");
     await page.fill("#pages-template-name", "../WebKit 표본.template");
     const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.click("#btn-pages-template-file")]);
     assert.equal(download.suggestedFilename().normalize("NFC"), "WebKit 표본.template", "the name is cleaned and the extension is not doubled");

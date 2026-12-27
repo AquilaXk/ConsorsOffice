@@ -2215,9 +2215,9 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hwp2x"
-version = "0.5.4"
+version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bd316853eb07e8354ca9d4c0a46d9ab37234e36e29a5a4d79c83f27387899ad"
+checksum = "a369f92ddc550026b6bd076d1189eb76b0995399f6daf38565e0d0d968824e4a"
 dependencies = [
  "aes",
  "base64 0.23.1",

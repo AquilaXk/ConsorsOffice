@@ -622,6 +622,7 @@ fn attach_handlers(app: &AppHandle, window: &WebviewWindow) {
         }
         WindowEvent::Destroyed => {
             consorsoffice_app::close_sheet_sessions_of(&label);
+            consorsoffice_app::close_hwp_sessions_of(&label);
             app.state::<shell_caller::ShellTokens>().forget(&label);
             app.state::<std::sync::Arc<crate::pdf_job::PdfExports>>()
                 .forget(&label);

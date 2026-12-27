@@ -159,7 +159,7 @@ impl IpcError {
     }
 }
 
-/// Single engine entry point for the WebView: the same 15 commands the `--serve` mode exposes
+/// Single engine entry point for the WebView: the same 16 commands the `--serve` mode exposes
 /// over `POST /api/ipc`. Runs on a blocking worker so long engine calls never freeze the window.
 #[tauri::command]
 async fn ipc_dispatch(
@@ -171,8 +171,13 @@ async fn ipc_dispatch(
     on_stream: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<String, IpcError> {
     let probe_command = command.clone();
-    let probe_payload = app.try_state::<SmokeProbe>().map(|_| payload.clone());
-    // The window label owns the sheet sessions the command opens; they close with the window.
+    // Never pass raw `hwp_session` payloads (which may carry save/open passwords or document bytes)
+    // into `SmokeProbe::observe`.
+    let probe_payload = app
+        .try_state::<SmokeProbe>()
+        .filter(|_| command != "hwp_session")
+        .map(|_| payload.clone());
+    // The window label owns the sheet and HWP sessions the command opens; they close with the window.
     let owner = window.label().to_string();
     let font_dirs = pdf_job::pdf_font_dirs(&app);
     // The page's channel for the copilot's streamed text (PD-268). A request that names none gets its answer whole.

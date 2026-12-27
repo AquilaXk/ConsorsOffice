@@ -988,8 +988,8 @@ if (
   if (ribbonCommandCount !== 140) {
     errors.push(`Expected 140 ribbon commands in ribbon-catalog.js, found ${ribbonCommandCount}`);
   }
-  if (ipcCommandCount !== 15) {
-    errors.push(`Expected 15 IPC dispatch arms in crates/consorsoffice-app/src/lib.rs, found ${ipcCommandCount}`);
+  if (ipcCommandCount !== 16) {
+    errors.push(`Expected 16 IPC dispatch arms in crates/consorsoffice-app/src/lib.rs, found ${ipcCommandCount}`);
   }
 
   const STALE_DOC_TOKENS = [

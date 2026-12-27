@@ -122,6 +122,24 @@ pub fn register_bold(woff2: &[u8]) -> Result<(), String> {
             false,
             slice_arc,
         );
+        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+            "Noto Sans KR",
+            true,
+            false,
+            shared.as_slice(),
+        );
+        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+            "함초롬바탕",
+            true,
+            false,
+            shared.as_slice(),
+        );
+        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+            "맑은 고딕",
+            true,
+            false,
+            shared.as_slice(),
+        );
     }
     Ok(())
 }

@@ -45,6 +45,7 @@ pub mod ffi;
 #[cfg(feature = "embed-webui")]
 pub mod http_server;
 pub mod hwp_bundle;
+mod hwp_session;
 pub mod inspect_cli;
 mod layout_lint_json;
 mod line_spacing_json;
@@ -147,12 +148,13 @@ pub use http_server::{
     serve_http_on_listener, serve_http_on_listener_with_handler, serve_webui, ConnectionSlotGuard,
     MAX_CONCURRENT_HTTP_THREADS, MAX_CONNECTION_DURATION,
 };
+pub use hwp_session::close_hwp_sessions_of;
 pub use ribbon::*;
 pub use self_test::run_self_test;
 pub use sheet_session::close_sheet_sessions_of;
 pub use smart_tools::*;
 
-/// IPC router dispatching the 15 workspace commands to the pure Rust engines. Shared by the Windows
+/// IPC router dispatching the 16 workspace commands to the pure Rust engines. Shared by the Windows
 /// desktop shell (`crates/consorsoffice-desktop`, in-process `ipc_dispatch`) and the `--serve`
 /// developer preview (`POST /api/ipc`).
 pub struct ConsorsOfficeIpcRouter;
@@ -272,6 +274,7 @@ impl ConsorsOfficeIpcRouter {
             "scrub_pii" => Self::handle_scrub_pii(payload),
             "convert_document_format" => Self::handle_convert_document_format(payload, writers),
             "get_ribbon_category_commands" => Self::handle_get_ribbon_category_commands(payload),
+            "hwp_session" => hwp_session::dispatch(payload, owner),
             #[cfg(any(test, feature = "bench"))]
             "run_engine_benchmark" => Self::handle_run_engine_benchmark(payload),
             other => Err(ConsorsOfficeError::InvalidArgument(format!(

@@ -1,13 +1,7 @@
 import { WasmBridge, type DeferredFocusedPagePatch } from '@/core/wasm-bridge';
 import type { LayerRenderProfile, PageLayerTree } from '@/core/types';
 import type { FontDecisionTraceRecordV1 } from '@/core/font-decision-trace';
-import { CanvasKitImageCapacityError } from './canvaskit/browser-image-decoder.ts';
-import { layerPaintOpReplayPlane } from './canvaskit/replay-plane';
-import type {
-  CanvasKitFontDecisionEvidence,
-  CanvasKitLayerRenderer,
-  CanvasKitRenderDiagnostics,
-} from './canvaskit-renderer';
+import type { LayerInfo, LayerPaintOp } from '@/core/types';
 import {
   cacheableImageKeySignature,
   collectImagePrefetchDataUrls,
@@ -97,7 +91,6 @@ export class PageRenderer {
   private layerSummaryCache = new Map<number, LayerSummaryCacheEntry>();
   /** zoom과 무관한 페이지별 Canvas surface 상한. 문서/revision 경계에서만 무효화한다. */
   private surfaceLayerCountCache = new Map<number, number>();
-  private canvaskitDiagnosticsByPage = new Map<number, CanvasKitRenderDiagnostics>();
   /**
    * prefetch 를 끝낸 페이지의 그림 서명 (Task #3315).
    *
@@ -131,28 +124,25 @@ export class PageRenderer {
     private wasm: WasmBridge,
     private backend: RenderBackend = 'canvas2d',
     private renderProfile: LayerRenderProfile = 'screen',
-    private canvaskitRenderer: CanvasKitLayerRenderer | null = null,
+    _canvaskitRenderer: unknown = null,
   ) {}
 
   configure(
     backend: RenderBackend,
     renderProfile: LayerRenderProfile,
-    canvaskitRenderer: CanvasKitLayerRenderer | null,
-    preserveCanvasKitDiagnostics = false,
+    _canvaskitRenderer: unknown = null,
+    _preserveCanvasKitDiagnostics = false,
   ): boolean {
     const changed =
       this.backend !== backend
-      || this.renderProfile !== renderProfile
-      || this.canvaskitRenderer !== canvaskitRenderer;
+      || this.renderProfile !== renderProfile;
     if (!changed) return false;
 
     this.cancelAll();
-    if (!preserveCanvasKitDiagnostics) this.releaseAllPageDiagnostics();
     this.layerSummaryCache.clear();
     this.surfaceLayerCountCache.clear();
     this.backend = backend;
     this.renderProfile = renderProfile;
-    this.canvaskitRenderer = canvaskitRenderer;
     return true;
   }
 
@@ -218,14 +208,8 @@ export class PageRenderer {
     displayScale: number,
     dpr: number,
     context: PageRenderContext = {},
-    preparedTree?: PageLayerTree,
+    _preparedTree?: PageLayerTree,
   ): PageRenderResult {
-    if (this.backend === 'canvaskit') {
-      this.layerSummaryCache.delete(pageIdx);
-      this.surfaceLayerCountCache.set(pageIdx, 1);
-      const renderedCanvas = this.renderPageCanvasKit(pageIdx, canvas, renderScale, displayScale, preparedTree);
-      return { needsTextEditStaticLayerVerification: false, renderedCanvas };
-    }
 
     if (
       context.reason === 'text-edit'
@@ -343,52 +327,11 @@ export class PageRenderer {
       + (layers.hasFront ? 1 : 0);
   }
 
-  getCanvasKitRenderDiagnostics(pageIdx: number): CanvasKitRenderDiagnostics | null {
-    const diagnostics = this.canvaskitDiagnosticsByPage.get(pageIdx);
-    if (!diagnostics) return null;
-    return {
-      ...diagnostics,
-      lastUnsupportedOps: [...diagnostics.lastUnsupportedOps],
-      lastExpectedUnsupportedOps: [...diagnostics.lastExpectedUnsupportedOps],
-      lastUnexpectedUnsupportedOps: [...diagnostics.lastUnexpectedUnsupportedOps],
-      readinessBlockers: [...diagnostics.readinessBlockers],
-      replayFeatureCounts: { ...diagnostics.replayFeatureCounts },
-    };
-  }
-
-  /** DEV baseline용 renderer-global counter의 최신 snapshot을 반환한다. */
-  getCurrentCanvasKitRenderDiagnostics(): CanvasKitRenderDiagnostics | null {
-    if (!this.canvaskitRenderer) return null;
-    const diagnostics = this.canvaskitRenderer.diagnostics();
-    return {
-      ...diagnostics,
-      lastUnsupportedOps: [...diagnostics.lastUnsupportedOps],
-      lastExpectedUnsupportedOps: [...diagnostics.lastExpectedUnsupportedOps],
-      lastUnexpectedUnsupportedOps: [...diagnostics.lastUnexpectedUnsupportedOps],
-      readinessBlockers: [...diagnostics.readinessBlockers],
-      replayFeatureCounts: { ...diagnostics.replayFeatureCounts },
-    };
-  }
-
-  getCanvasKitFontDecisionEvidence(
-    pageIndex: number,
-    record: FontDecisionTraceRecordV1,
-  ): CanvasKitFontDecisionEvidence | null {
-    const diagnostics = this.canvaskitDiagnosticsByPage.get(pageIndex);
-    if (!diagnostics) return null;
-    return this.canvaskitRenderer?.fontDecisionEvidence(
-      record,
-      diagnostics.replayFeatureCounts.glyphRuns > 0,
-    ) ?? null;
-  }
-
-  releasePageDiagnostics(pageIdx: number): void {
-    this.canvaskitDiagnosticsByPage.delete(pageIdx);
-  }
-
-  releaseAllPageDiagnostics(): void {
-    this.canvaskitDiagnosticsByPage.clear();
-  }
+  getCanvasKitRenderDiagnostics(_pageIdx: number): null { return null; }
+  getCurrentCanvasKitRenderDiagnostics(): null { return null; }
+  getCanvasKitFontDecisionEvidence(_pageIndex: number, _record: FontDecisionTraceRecordV1): null { return null; }
+  releasePageDiagnostics(_pageIdx: number): void {}
+  releaseAllPageDiagnostics(): void {}
 
   /** 비동기 이미지/RawSvg 보정까지 끝난 surface만 완성 cache entry로 승격한다. */
   isPageSurfaceComplete(parent: HTMLElement, pageIdx: number): boolean {
@@ -419,77 +362,8 @@ export class PageRenderer {
     for (const element of elements) parent.appendChild(element);
   }
 
-  prepareCanvasKitPageResources(pageIdx: number): { tree: PageLayerTree; pending: Promise<void> | null } {
-    if (!this.canvaskitRenderer) throw new Error('CanvasKit renderer가 초기화되지 않았습니다');
-    const tree = this.wasm.getPageLayerTreeObject(pageIdx, this.renderProfile, { forScreenReplay: true });
-    const pending = this.canvaskitRenderer.preparePageResources(
-      tree, key => this.wasm.getSourceImageBytes(key), this.wasm.documentGeneration,
-      true, // wasm-bindgen transfers a new Uint8Array, exclusively owned by this replay.
-    );
-    return { tree, pending };
-  }
-
-  private renderPageCanvasKit(
-    pageIdx: number,
-    canvas: HTMLCanvasElement,
-    renderScale: number,
-    displayScale: number,
-    preparedTree?: PageLayerTree,
-  ): HTMLCanvasElement {
-    this.canvaskitDiagnosticsByPage.delete(pageIdx);
-    if (!this.canvaskitRenderer) {
-      throw new Error('CanvasKit renderer가 초기화되지 않았습니다');
-    }
-
-    const parent = canvas.parentElement;
-    const canvasChildIndex = parent
-      ? Array.prototype.indexOf.call(parent.children, canvas)
-      : -1;
-    if (parent) {
-      this.removePageLayers(parent, pageIdx);
-    }
-
-    let renderStarted = false;
-    try {
-      const pageInfo = this.wasm.getPageInfo(pageIdx);
-      const tree = preparedTree ?? this.wasm.getPageLayerTreeObject(pageIdx, this.renderProfile, { forScreenReplay: true });
-      // 인쇄 종이는 원본 조판 상자와 다를 수 있다. Canvas2D와 같은 공통
-      // paint 결과의 크기를 소비하고, 편집·여백 정보는 원본 pageInfo로 유지한다.
-      const width = Math.max(1, Math.ceil(tree.pageWidth * renderScale));
-      const height = Math.max(1, Math.ceil(tree.pageHeight * renderScale));
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      renderStarted = true;
-      const renderedCanvas = this.canvaskitRenderer.renderPage(
-        tree,
-        canvas,
-        renderScale,
-        pageInfo,
-        key => this.wasm.getSourceFontBytes(key),
-        this.wasm.documentGeneration,
-        key => this.wasm.getSourceImageBytes(key),
-        { edges: this.pageMarginGuideEdges, displayScale },
-        preparedTree !== undefined,
-      );
-      this.canvaskitDiagnosticsByPage.set(pageIdx, this.canvaskitRenderer.diagnostics());
-      this.cancelReRender(pageIdx);
-      this.imageRetryCounts.delete(pageIdx);
-      return renderedCanvas;
-    } catch (error) {
-      this.canvaskitRenderer.recordRenderFailure(error, !renderStarted);
-      this.canvaskitDiagnosticsByPage.set(pageIdx, this.canvaskitRenderer.diagnostics());
-      console.error(`[PageRenderer] CanvasKit 페이지 렌더링 실패 (page=${pageIdx}):`, error);
-      this.cancelReRender(pageIdx);
-      this.imageRetryCounts.delete(pageIdx);
-      if (!renderStarted || error instanceof CanvasKitImageCapacityError) throw error;
-      const replacement = parent && canvasChildIndex >= 0
-        ? parent.children.item(canvasChildIndex)
-        : null;
-      if (canvas.parentElement !== parent && replacement instanceof HTMLCanvasElement) {
-        return replacement;
-      }
-      return canvas;
-    }
+  prepareCanvasKitPageResources(_pageIdx: number): { tree: PageLayerTree; pending: Promise<void> | null } {
+    throw new Error('CanvasKit is not bundled in ConsorsOffice');
   }
 
   /**
@@ -1481,7 +1355,6 @@ export class PageRenderer {
     this.prefetchRequestTokens.clear();
     this.layerSummaryCache.clear();
     this.surfaceLayerCountCache.clear();
-    this.canvaskitDiagnosticsByPage.clear();
   }
 
   dispose(): void {
@@ -1491,10 +1364,8 @@ export class PageRenderer {
     this.prefetchRequestTokens.clear();
     this.layerSummaryCache.clear();
     this.surfaceLayerCountCache.clear();
-    this.canvaskitDiagnosticsByPage.clear();
     this.flowImageUrls.releaseAll();
     this.documentScope = null;
-    this.canvaskitRenderer = null;
   }
 }
 
@@ -1606,10 +1477,16 @@ function collectLayerPlaneSummary(
   }
 }
 
-// #2318: 로컬 중복 구현을 제거하고 공유 분류기(replay-plane.ts)로 통일 —
-// masterPage provenance cap 을 포함한 단일 진실 원천.
-function layerReplayPlane(op: any, layer: any): 'background' | 'behindText' | 'flow' | 'inFrontOfText' {
-  return layerPaintOpReplayPlane(op, layer);
+function layerReplayPlane(op: LayerPaintOp, layer?: LayerInfo | null): 'background' | 'behindText' | 'flow' | 'inFrontOfText' {
+  if (op.type === 'pageBackground') return 'background';
+  let plane: 'background' | 'behindText' | 'flow' | 'inFrontOfText' = 'flow';
+  if (layer?.textWrap === 'behindText') plane = 'behindText';
+  else if (layer?.textWrap === 'inFrontOfText') plane = 'inFrontOfText';
+  else if (op.type === 'image') {
+    if (op.wrap === 'behindText') plane = 'behindText';
+    else if (op.wrap === 'inFrontOfText') plane = 'inFrontOfText';
+  }
+  return layer?.masterPage === true ? 'behindText' : plane;
 }
 
 function applyFlowImageCrop(

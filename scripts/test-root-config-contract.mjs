@@ -109,7 +109,6 @@ test(".gitattributes pins LF for root configuration and source files while keepi
   assert.equal(futureShell?.eol, "lf", "shell scripts must be checked out with LF");
 
   const rawPaths = [
-    "vendor/hwp2x-core/hwp2x.js",
     "assets/fonts/PretendardVariable.woff2",
     "assets/fonts/FONTS.md",
     "crates/consorsoffice-app/ui/vendor/mathlive/mathlive.mjs",
@@ -123,7 +122,7 @@ test(".gitattributes pins LF for root configuration and source files while keepi
 test("only the declared vendored, font and patch paths opt out of line ending conversion", () => {
   const tracked = git(["ls-files"]).stdout.split("\n").filter(Boolean);
   const output = git(["check-attr", "--stdin", "text"], { input: `${tracked.join("\n")}\n` }).stdout;
-  const allowedPrefixes = ["vendor/hwp2x-core/", "assets/fonts/", "crates/consorsoffice-app/ui/vendor/"];
+  const allowedPrefixes = ["assets/fonts/", "crates/consorsoffice-app/ui/vendor/"];
   const unset = [];
   for (const line of output.split("\n")) {
     const match = /^(.+): text: unset$/.exec(line);

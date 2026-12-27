@@ -44,7 +44,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # an output limit, so the engine's in-process readers do not use them, see PD-269 item 11). One
 # version each, so the lock file holds one copy of every PDF crate the workspace names.
 pdf-writer = "0.12"
-hwp2x = { version = "0.5.4", default-features = false }
+hwp2x = { version = "0.5.5", default-features = false }
 pgx2 = { version = "1.1.2", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
 pptx5 = { version = "0.9.2", default-features = false, features = ["engine"] }
 docx4 = { version = "0.9.1", default-features = false, features = ["formats"] }

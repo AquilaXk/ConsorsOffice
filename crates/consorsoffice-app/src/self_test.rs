@@ -303,6 +303,22 @@ fn check_ipc_responses() -> Result<(), ConsorsOfficeError> {
             "IPC 부트스트랩 응답 검증 실패".to_string(),
         ));
     }
+    let hwp_created = ConsorsOfficeIpcRouter::dispatch("hwp_session", r#"{"op":"createBlank"}"#)?;
+    if !hwp_created.contains("\"ok\":true") || !hwp_created.contains("\"sessionId\":\"hs") {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "IPC HWP 세션 생성 검증 실패".to_string(),
+        ));
+    }
+    if let Some(start) = hwp_created.find("\"sessionId\":\"") {
+        let rest = &hwp_created[start + "\"sessionId\":\"".len()..];
+        if let Some(end) = rest.find('"') {
+            let sid = &rest[..end];
+            let _ = ConsorsOfficeIpcRouter::dispatch(
+                "hwp_session",
+                &format!(r#"{{"op":"close","sessionId":"{sid}"}}"#),
+            );
+        }
+    }
     Ok(())
 }
 
@@ -338,7 +354,7 @@ pub fn run_self_test() -> Result<String, ConsorsOfficeError> {
     }
 
     let mut summary = format!(
-        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=514, ribbon_commands=140, ipc_commands=15",
+        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=514, ribbon_commands=140, ipc_commands=16",
         DesktopPlatform::current().os_label()
     );
     #[cfg(any(test, feature = "bench"))]

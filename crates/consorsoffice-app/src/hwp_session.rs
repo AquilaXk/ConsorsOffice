@@ -1,0 +1,2889 @@
+//! Stateful native `hwp2x` editing sessions (`command: "hwp_session"`).
+//!
+//! Mirrors `sheet_session.rs` ownership and resource bounds while isolating every recursive
+//! `hwp2x::EditorSession` parse/layout/render/mutation call on a persistent 2-thread 32 MiB-stack
+//! worker pool guarded by `std::panic::catch_unwind`.
+//!
+//! Security & isolation invariants:
+//! - Bounded registry: `MAX_SESSIONS = 16`, `IDLE_TTL = 30 min`, `MAX_INPUT_BYTES = 64 MiB`,
+//!   `MAX_TOTAL_BYTES = 512 MiB` with LRU eviction.
+//! - 128-bit random hex `sessionId` pinned to `owner` (`window.label()` in Tauri, `""` in
+//!   `--serve`); `close_hwp_sessions_of(owner)` releases all sessions on window close.
+//! - Each entry owns `Arc<Mutex<Option<HwpEditorSession>>>`. Before running an op inside
+//!   `catch_unwind`, the session is `.take()`n out of the mutex; on panic the session drops
+//!   immediately (zeroing any stored save password) and the mutex stays unlocked with `None`,
+//!   returning `{"ok":false,"expired":true,"error":"engine trap recovered"}` while the worker
+//!   thread remains healthy.
+//! - Passwords are held only in `ZeroizingSecret` inside native Rust memory and are never echoed
+//!   in responses, errors, or logs.
+
+use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use consorsoffice_formats::hwp_engine::{
+    decode_bounded_base64, encode_standard_base64, map_session_command_error,
+    register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, ZeroizingSecret,
+    MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES,
+    MAX_HWP_SESSION_INPUT_BYTES,
+};
+use consorsoffice_formats::ConsorsOfficeError;
+use serde_json::{json, Map, Value};
+
+/// Registry bounds for process-wide native HWP sessions.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Limits {
+    pub max_sessions: usize,
+    pub max_total_bytes: usize,
+    pub idle_ttl: Duration,
+}
+
+pub(crate) const LIMITS: Limits = Limits {
+    max_sessions: 16,
+    max_total_bytes: 512 * 1024 * 1024,
+    idle_ttl: Duration::from_secs(30 * 60),
+};
+
+const WORKER_POOL_THREADS: usize = 2;
+const WORKER_STACK_BYTES: usize = 32 * 1024 * 1024;
+const WORKER_QUEUE_CAP: usize = 64;
+const DEFAULT_INITIAL_LAYER_TREES: usize = 4;
+
+const EXPIRED_JSON: &str = r#"{"ok":false,"expired":true,"error":"session expired"}"#;
+const TRAP_RECOVERED_JSON: &str = r#"{"ok":false,"expired":true,"error":"engine trap recovered"}"#;
+
+type BoxedJob = Box<dyn FnOnce() + Send + 'static>;
+
+/// Persistent 2-thread 32 MiB-stack worker pool for recursive `hwp2x` operations.
+struct HwpWorkerPool {
+    tx: SyncSender<BoxedJob>,
+}
+
+impl HwpWorkerPool {
+    fn new() -> Self {
+        let (tx, rx) = mpsc::sync_channel::<BoxedJob>(WORKER_QUEUE_CAP);
+        let shared_rx = Arc::new(Mutex::new(rx));
+        for idx in 0..WORKER_POOL_THREADS {
+            let rx_clone = Arc::clone(&shared_rx);
+            let builder = thread::Builder::new()
+                .name(format!("hwp-session-worker-{idx}"))
+                .stack_size(WORKER_STACK_BYTES);
+            let spawn_res = builder.spawn(move || loop {
+                let next = {
+                    let guard = rx_clone.lock().unwrap_or_else(PoisonError::into_inner);
+                    guard.recv()
+                };
+                match next {
+                    Ok(job) => {
+                        let _ = catch_unwind(AssertUnwindSafe(job));
+                    }
+                    Err(_) => break,
+                }
+            });
+            if let Err(err) = spawn_res {
+                eprintln!("hwp_session: worker thread {idx} spawn failed: {err}");
+            }
+        }
+        Self { tx }
+    }
+
+    fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Result<T, ()> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel::<Result<T, ()>>(1);
+        let job: BoxedJob = Box::new(move || {
+            let outcome = catch_unwind(AssertUnwindSafe(work)).map_err(|_| ());
+            let _ = reply_tx.send(outcome);
+        });
+        if self.tx.send(job).is_err() {
+            return Err(());
+        }
+        reply_rx.recv().unwrap_or(Err(()))
+    }
+}
+
+fn worker_pool() -> &'static HwpWorkerPool {
+    static POOL: OnceLock<HwpWorkerPool> = OnceLock::new();
+    POOL.get_or_init(HwpWorkerPool::new)
+}
+
+struct Entry {
+    slot: Arc<Mutex<Option<HwpEditorSession>>>,
+    owner: String,
+    last_used: Instant,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct Inner {
+    sessions: HashMap<String, Entry>,
+    counter: u64,
+}
+
+pub(crate) struct Registry {
+    limits: Limits,
+    inner: Mutex<Inner>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn fresh_session_id(counter: u64) -> String {
+    let mut random_bytes = [0u8; 16];
+    if getrandom::fill(&mut random_bytes).is_ok() {
+        let hi = u64::from_be_bytes([
+            random_bytes[0],
+            random_bytes[1],
+            random_bytes[2],
+            random_bytes[3],
+            random_bytes[4],
+            random_bytes[5],
+            random_bytes[6],
+            random_bytes[7],
+        ]);
+        let lo = u64::from_be_bytes([
+            random_bytes[8],
+            random_bytes[9],
+            random_bytes[10],
+            random_bytes[11],
+            random_bytes[12],
+            random_bytes[13],
+            random_bytes[14],
+            random_bytes[15],
+        ]);
+        return format!("hs{hi:016x}{lo:016x}");
+    }
+    use std::hash::{BuildHasher, RandomState};
+    let hi = RandomState::new().hash_one(counter);
+    let lo = RandomState::new().hash_one(hi ^ counter.rotate_left(32));
+    format!("hs{hi:016x}{lo:016x}")
+}
+
+enum SessionExec<T> {
+    Done { value: T, bytes: usize },
+    Expired,
+    TrapRecovered,
+}
+
+impl Registry {
+    pub(crate) fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            inner: Mutex::new(Inner::default()),
+        }
+    }
+
+    fn drop_idle(&self, inner: &mut Inner, now: Instant) {
+        let ttl = self.limits.idle_ttl;
+        inner
+            .sessions
+            .retain(|_, entry| now.saturating_duration_since(entry.last_used) < ttl);
+    }
+
+    fn evict_oldest(inner: &mut Inner, except: Option<&str>) -> bool {
+        let oldest = inner
+            .sessions
+            .iter()
+            .filter(|(id, _)| Some(id.as_str()) != except)
+            .min_by_key(|(_, entry)| entry.last_used)
+            .map(|(id, _)| id.clone());
+        oldest.is_some_and(|id| inner.sessions.remove(&id).is_some())
+    }
+
+    fn reserve_total_locked(
+        &self,
+        inner: &mut Inner,
+        except: Option<&str>,
+        projected_bytes: usize,
+    ) -> bool {
+        loop {
+            let existing: usize = inner
+                .sessions
+                .iter()
+                .filter(|(id, _)| Some(id.as_str()) != except)
+                .map(|(_, entry)| entry.bytes)
+                .fold(0usize, usize::saturating_add);
+            if existing.saturating_add(projected_bytes) <= self.limits.max_total_bytes {
+                return true;
+            }
+            if !Self::evict_oldest(inner, except) {
+                return false;
+            }
+        }
+    }
+
+    pub(crate) fn insert(
+        &self,
+        session: HwpEditorSession,
+        owner: &str,
+        now: Instant,
+    ) -> Result<String, ConsorsOfficeError> {
+        let bytes = session.estimated_bytes();
+        if bytes > self.limits.max_total_bytes {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "HWP 세션 메모리 한도를 초과했습니다.".to_string(),
+            ));
+        }
+        let mut inner = lock(&self.inner);
+        self.drop_idle(&mut inner, now);
+        while inner.sessions.len() >= self.limits.max_sessions {
+            if !Self::evict_oldest(&mut inner, None) {
+                break;
+            }
+        }
+        if !self.reserve_total_locked(&mut inner, None, bytes) {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "전역 HWP 세션 메모리 한도를 초과했습니다.".to_string(),
+            ));
+        }
+        inner.counter = inner.counter.saturating_add(1);
+        let mut id = fresh_session_id(inner.counter);
+        while inner.sessions.contains_key(&id) {
+            inner.counter = inner.counter.saturating_add(1);
+            id = fresh_session_id(inner.counter);
+        }
+        inner.sessions.insert(
+            id.clone(),
+            Entry {
+                slot: Arc::new(Mutex::new(Some(session))),
+                owner: owner.to_string(),
+                last_used: now,
+                bytes,
+            },
+        );
+        Ok(id)
+    }
+
+    fn checkout(
+        &self,
+        id: &str,
+        owner: &str,
+        now: Instant,
+    ) -> Option<Arc<Mutex<Option<HwpEditorSession>>>> {
+        let mut inner = lock(&self.inner);
+        self.drop_idle(&mut inner, now);
+        let entry = inner.sessions.get_mut(id).filter(|e| e.owner == owner)?;
+        entry.last_used = now;
+        Some(Arc::clone(&entry.slot))
+    }
+
+    fn remove_session(&self, id: &str) {
+        lock(&self.inner).sessions.remove(id);
+    }
+
+    fn record_bytes(&self, id: &str, bytes: usize) {
+        let mut inner = lock(&self.inner);
+        if let Some(entry) = inner.sessions.get_mut(id) {
+            entry.bytes = bytes;
+        }
+        // Evict only OTHER idle/LRU sessions to stay within max_total_bytes; NEVER silently
+        // delete the active session `id` after its call already returned Ok(...).
+        let _ = self.reserve_total_locked(&mut inner, Some(id), bytes);
+    }
+
+    pub(crate) fn close(&self, id: &str, owner: &str) -> bool {
+        let mut inner = lock(&self.inner);
+        if inner.sessions.get(id).is_some_and(|e| e.owner == owner) {
+            inner.sessions.remove(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn close_owner(&self, owner: &str) -> usize {
+        let mut inner = lock(&self.inner);
+        let before = inner.sessions.len();
+        inner.sessions.retain(|_, e| e.owner != owner);
+        before - inner.sessions.len()
+    }
+
+    /// Executes `work` on the 32 MiB-stack worker pool with `.take()` + `catch_unwind` recovery.
+    pub(crate) fn exec_on_pool<T: Send + 'static>(
+        &self,
+        id: &str,
+        owner: &str,
+        now: Instant,
+        work: impl FnOnce(&mut HwpEditorSession) -> T + Send + 'static,
+    ) -> Result<T, &'static str> {
+        let Some(slot) = self.checkout(id, owner, now) else {
+            return Err(EXPIRED_JSON);
+        };
+        let pool_res = worker_pool().run(move || {
+            let mut guard = match slot.lock() {
+                Ok(g) => g,
+                Err(poisoned) => {
+                    let mut g = poisoned.into_inner();
+                    let _ = g.take();
+                    return SessionExec::TrapRecovered;
+                }
+            };
+            let Some(mut session) = guard.take() else {
+                return SessionExec::Expired;
+            };
+            match catch_unwind(AssertUnwindSafe(move || {
+                let value = work(&mut session);
+                let bytes = session.refresh_estimated_bytes();
+                (session, value, bytes)
+            })) {
+                Ok((session, value, bytes)) => {
+                    *guard = Some(session);
+                    SessionExec::Done { value, bytes }
+                }
+                Err(_) => {
+                    // `session` dropped during unwind (zeroing any password); slot stays `None`.
+                    SessionExec::TrapRecovered
+                }
+            }
+        });
+        match pool_res {
+            Ok(SessionExec::Done { value, bytes }) => {
+                self.record_bytes(id, bytes);
+                Ok(value)
+            }
+            Ok(SessionExec::Expired) => {
+                self.remove_session(id);
+                Err(EXPIRED_JSON)
+            }
+            Ok(SessionExec::TrapRecovered) | Err(()) => {
+                self.remove_session(id);
+                Err(TRAP_RECOVERED_JSON)
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        lock(&self.inner).sessions.len()
+    }
+}
+
+pub(crate) fn registry() -> &'static Registry {
+    static REGISTRY: OnceLock<Registry> = OnceLock::new();
+    REGISTRY.get_or_init(|| Registry::new(LIMITS))
+}
+
+/// Closes every HWP session owned by `owner` (a desktop window label); returns how many.
+pub fn close_hwp_sessions_of(owner: &str) -> usize {
+    registry().close_owner(owner)
+}
+
+/// Entry point for `ConsorsOfficeIpcRouter` command `"hwp_session"`.
+pub(crate) fn dispatch(payload: &str, owner: &str) -> Result<String, ConsorsOfficeError> {
+    dispatch_with_registry(registry(), payload, owner, Instant::now())
+}
+
+pub(crate) fn dispatch_with_registry(
+    reg: &Registry,
+    payload: &str,
+    owner: &str,
+    now: Instant,
+) -> Result<String, ConsorsOfficeError> {
+    let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
+    let root: Value = serde_json::from_str(trimmed).map_err(|err| {
+        ConsorsOfficeError::InvalidArgument(format!("HWP 세션 JSON 파싱 실패: {err}"))
+    })?;
+    let mut obj = match root {
+        Value::Object(map) => map,
+        _ => {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "HWP 세션 페이로드 루트는 JSON 객체여야 합니다.".to_string(),
+            ));
+        }
+    };
+    let op = obj
+        .get("op")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("JSON 'op' 필드가 필요합니다.".to_string())
+        })?
+        .to_string();
+
+    match op.as_str() {
+        "createBlank" => Ok(handle_create_blank(reg, &mut obj, owner, now)),
+        "createSample" => Ok(handle_create_sample(reg, &mut obj, owner, now)),
+        "openBytes" => Ok(handle_open_bytes(reg, &mut obj, owner, now)),
+        "close" => Ok(handle_close(reg, &obj, owner)),
+        "verifyBytes" => Ok(handle_verify_bytes(&mut obj)),
+        "registerHostFont" => Ok(handle_register_host_font(reg, &obj, owner, now)),
+        _ => dispatch_session_op(reg, &op, &mut obj, owner, now),
+    }
+}
+
+fn error_json(err: &ConsorsOfficeError) -> String {
+    let code = match err {
+        ConsorsOfficeError::EmptyPayload => "empty_payload",
+        ConsorsOfficeError::PayloadTooLarge { .. } => "payload_too_large",
+        ConsorsOfficeError::ResourceBudgetExceeded(_) => "budget_exceeded",
+        ConsorsOfficeError::DecompressionBombDetected { .. } => "decompression_bomb",
+        ConsorsOfficeError::SecurityViolation(_)
+        | ConsorsOfficeError::XxeOrExternalEntityDetected => "security_violation",
+        ConsorsOfficeError::EncryptedDocumentUnsupported(_) => "password_required",
+        ConsorsOfficeError::WrongPassword => "wrong_password",
+        ConsorsOfficeError::InvalidArgument(_) => "invalid_argument",
+        _ => "corrupted",
+    };
+    let mut out = Map::new();
+    out.insert("ok".to_string(), Value::Bool(false));
+    out.insert("code".to_string(), Value::String(code.to_string()));
+    out.insert("error".to_string(), Value::String(err.to_string()));
+    if matches!(err, ConsorsOfficeError::EncryptedDocumentUnsupported(_)) {
+        out.insert("passwordRequired".to_string(), Value::Bool(true));
+    }
+    if matches!(err, ConsorsOfficeError::WrongPassword) {
+        out.insert("wrongPassword".to_string(), Value::Bool(true));
+    }
+    Value::Object(out).to_string()
+}
+
+fn ok_json(val: Value) -> String {
+    val.to_string()
+}
+
+fn take_secret_field(obj: &mut Map<String, Value>, key: &str) -> Option<ZeroizingSecret> {
+    match obj.remove(key) {
+        Some(Value::String(s)) => Some(ZeroizingSecret::from_owned(s)),
+        _ => None,
+    }
+}
+
+fn get_str<'a>(obj: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a str> {
+    for &key in keys {
+        if let Some(s) = obj.get(key).and_then(Value::as_str) {
+            return Some(s);
+        }
+    }
+    None
+}
+
+fn req_str<'a>(obj: &'a Map<String, Value>, keys: &[&str]) -> Result<&'a str, ConsorsOfficeError> {
+    get_str(obj, keys).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!("JSON '{}' 문자열 필드가 필요합니다.", keys[0]))
+    })
+}
+
+fn get_usize(obj: &Map<String, Value>, keys: &[&str]) -> Option<usize> {
+    for &key in keys {
+        if let Some(n) = obj.get(key).and_then(Value::as_u64) {
+            return usize::try_from(n).ok();
+        }
+    }
+    None
+}
+
+fn req_usize(obj: &Map<String, Value>, keys: &[&str]) -> Result<usize, ConsorsOfficeError> {
+    get_usize(obj, keys).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "JSON '{}' 음이 아닌 정수 필드가 필요합니다.",
+            keys[0]
+        ))
+    })
+}
+
+fn get_i64(obj: &Map<String, Value>, keys: &[&str]) -> Option<i64> {
+    for &key in keys {
+        if let Some(n) = obj.get(key).and_then(Value::as_i64) {
+            return Some(n);
+        }
+    }
+    None
+}
+
+fn req_f64(obj: &Map<String, Value>, keys: &[&str]) -> Result<f64, ConsorsOfficeError> {
+    for &key in keys {
+        if let Some(n) = obj.get(key).and_then(Value::as_f64) {
+            if n.is_finite() {
+                return Ok(n);
+            }
+        }
+    }
+    Err(ConsorsOfficeError::InvalidArgument(format!(
+        "JSON '{}' 유한 숫자 필드가 필요합니다.",
+        keys[0]
+    )))
+}
+
+fn get_bool(obj: &Map<String, Value>, keys: &[&str]) -> Option<bool> {
+    for &key in keys {
+        if let Some(b) = obj.get(key).and_then(Value::as_bool) {
+            return Some(b);
+        }
+    }
+    None
+}
+
+fn req_u32_vec(obj: &Map<String, Value>, key: &str) -> Result<Vec<u32>, ConsorsOfficeError> {
+    let arr = obj.get(key).and_then(Value::as_array).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!("JSON '{key}' 배열이 필요합니다."))
+    })?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let n = item
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "JSON '{key}' 항목은 32비트 음이 아닌 정수여야 합니다."
+                ))
+            })?;
+        out.push(n);
+    }
+    Ok(out)
+}
+
+fn req_json_string_or_value(
+    obj: &Map<String, Value>,
+    keys: &[&str],
+) -> Result<String, ConsorsOfficeError> {
+    for &key in keys {
+        if let Some(val) = obj.get(key) {
+            if let Some(s) = val.as_str() {
+                return Ok(s.to_string());
+            }
+            return Ok(val.to_string());
+        }
+    }
+    Err(ConsorsOfficeError::InvalidArgument(format!(
+        "JSON '{}' 필드가 필요합니다.",
+        keys[0]
+    )))
+}
+
+fn parse_caret_query(obj: &Map<String, Value>) -> Option<HwpCaretQuery> {
+    let caret = obj.get("caretPos")?.as_object()?;
+    let section = get_usize(caret, &["section", "sectionIndex", "sectionIdx"])?;
+    let para = get_usize(caret, &["para", "paraIndex", "paraIdx", "paragraph"])?;
+    let offset = get_usize(caret, &["offset", "charOffset", "char_offset"])?;
+    Some(HwpCaretQuery {
+        section,
+        para,
+        offset,
+    })
+}
+
+fn parse_include_dirty_max(obj: &Map<String, Value>) -> usize {
+    get_usize(obj, &["includeDirtyPagesMax", "include_dirty_pages_max"]).unwrap_or(0)
+}
+
+fn parse_include_cache_sync(obj: &Map<String, Value>) -> bool {
+    get_bool(obj, &["includeCacheSync", "include_cache_sync"]).unwrap_or(false)
+}
+
+fn handle_create_blank(
+    reg: &Registry,
+    obj: &mut Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> String {
+    let file_name = get_str(obj, &["fileName", "file_name"]).map(str::to_string);
+    let initial_trees = get_usize(obj, &["initialLayerTreesMax", "initial_layer_trees_max"])
+        .unwrap_or(DEFAULT_INITIAL_LAYER_TREES);
+    let built = worker_pool().run(move || {
+        let session = HwpEditorSession::create_blank(file_name);
+        let snapshot = session.build_snapshot(initial_trees)?;
+        Ok::<_, ConsorsOfficeError>((session, snapshot))
+    });
+    match built {
+        Ok(Ok((session, snapshot))) => match reg.insert(session, owner, now) {
+            Ok(session_id) => ok_json(json!({
+                "ok": true,
+                "sessionId": session_id,
+                "snapshot": snapshot,
+            })),
+            Err(err) => error_json(&err),
+        },
+        Ok(Err(err)) => error_json(&err),
+        Err(()) => TRAP_RECOVERED_JSON.to_string(),
+    }
+}
+
+fn handle_create_sample(
+    reg: &Registry,
+    obj: &mut Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> String {
+    let file_name = get_str(obj, &["fileName", "file_name"]).map(str::to_string);
+    let initial_trees = get_usize(obj, &["initialLayerTreesMax", "initial_layer_trees_max"])
+        .unwrap_or(DEFAULT_INITIAL_LAYER_TREES);
+    let built = worker_pool().run(move || {
+        let session = HwpEditorSession::create_sample(file_name);
+        let snapshot = session.build_snapshot(initial_trees)?;
+        Ok::<_, ConsorsOfficeError>((session, snapshot))
+    });
+    match built {
+        Ok(Ok((session, snapshot))) => match reg.insert(session, owner, now) {
+            Ok(session_id) => ok_json(json!({
+                "ok": true,
+                "sessionId": session_id,
+                "snapshot": snapshot,
+            })),
+            Err(err) => error_json(&err),
+        },
+        Ok(Err(err)) => error_json(&err),
+        Err(()) => TRAP_RECOVERED_JSON.to_string(),
+    }
+}
+
+fn handle_open_bytes(
+    reg: &Registry,
+    obj: &mut Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> String {
+    let b64 = match req_str(obj, &["bytesBase64", "bytes_base64"]) {
+        Ok(s) => s,
+        Err(err) => return error_json(&err),
+    };
+    let bytes = match decode_bounded_base64(
+        b64,
+        MAX_HWP_SESSION_BASE64_LEN,
+        MAX_HWP_SESSION_INPUT_BYTES,
+        "HWP 문서",
+    ) {
+        Ok(b) => b,
+        Err(err) => return error_json(&err),
+    };
+    let password = take_secret_field(obj, "password");
+    let file_name = get_str(obj, &["fileName", "file_name"]).map(str::to_string);
+    let initial_trees = get_usize(obj, &["initialLayerTreesMax", "initial_layer_trees_max"])
+        .unwrap_or(DEFAULT_INITIAL_LAYER_TREES);
+    let built = worker_pool().run(move || {
+        let session = HwpEditorSession::open_bytes(
+            &bytes,
+            password.as_ref().map(ZeroizingSecret::as_str),
+            file_name,
+        )?;
+        let snapshot = session.build_snapshot(initial_trees)?;
+        Ok::<_, ConsorsOfficeError>((session, snapshot))
+    });
+    match built {
+        Ok(Ok((session, snapshot))) => match reg.insert(session, owner, now) {
+            Ok(session_id) => ok_json(json!({
+                "ok": true,
+                "sessionId": session_id,
+                "snapshot": snapshot,
+            })),
+            Err(err) => error_json(&err),
+        },
+        Ok(Err(err)) => error_json(&err),
+        Err(()) => TRAP_RECOVERED_JSON.to_string(),
+    }
+}
+
+fn handle_close(reg: &Registry, obj: &Map<String, Value>, owner: &str) -> String {
+    let session_id = match req_str(obj, &["sessionId", "session_id"]) {
+        Ok(s) => s,
+        Err(err) => return error_json(&err),
+    };
+    let closed = reg.close(session_id, owner);
+    ok_json(json!({
+        "ok": true,
+        "closed": closed,
+    }))
+}
+
+fn handle_verify_bytes(obj: &mut Map<String, Value>) -> String {
+    let b64 = match req_str(obj, &["bytesBase64", "bytes_base64"]) {
+        Ok(s) => s,
+        Err(err) => return error_json(&err),
+    };
+    let bytes = match decode_bounded_base64(
+        b64,
+        MAX_HWP_SESSION_BASE64_LEN,
+        MAX_HWP_SESSION_INPUT_BYTES,
+        "HWP 문서",
+    ) {
+        Ok(b) => b,
+        Err(err) => return error_json(&err),
+    };
+    let password = take_secret_field(obj, "password");
+    let verified = worker_pool()
+        .run(move || verify_hwp_bytes(&bytes, password.as_ref().map(ZeroizingSecret::as_str)));
+    match verified {
+        Ok(Ok(report)) => ok_json(json!({
+            "ok": true,
+            "pageCount": report.page_count,
+            "sectionCount": report.section_count,
+            "sourceFormat": report.source_format,
+            "format": report.format,
+            "isDistribution": report.is_distribution,
+            "isPasswordProtected": report.is_password_protected,
+        })),
+        Ok(Err(err)) => error_json(&err),
+        Err(()) => TRAP_RECOVERED_JSON.to_string(),
+    }
+}
+
+fn handle_register_host_font(
+    reg: &Registry,
+    obj: &Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> String {
+    let session_id = match req_str(obj, &["sessionId", "session_id"]) {
+        Ok(id) => id,
+        Err(err) => return error_json(&err),
+    };
+    if reg.checkout(session_id, owner, now).is_none() {
+        return EXPIRED_JSON.to_string();
+    }
+    let family = match req_str(obj, &["family"]) {
+        Ok(f) => f.to_string(),
+        Err(err) => return error_json(&err),
+    };
+    let bold = get_bool(obj, &["bold"]).unwrap_or(false);
+    let italic = get_bool(obj, &["italic"]).unwrap_or(false);
+    let b64 = match req_str(obj, &["bytesBase64", "bytes_base64"]) {
+        Ok(s) => s,
+        Err(err) => return error_json(&err),
+    };
+    let bytes = match decode_bounded_base64(
+        b64,
+        MAX_HWP_SESSION_FONT_BASE64_LEN,
+        MAX_HWP_SESSION_FONT_BYTES,
+        "글꼴",
+    ) {
+        Ok(b) => b,
+        Err(err) => return error_json(&err),
+    };
+    match register_session_host_font(&family, bold, italic, &bytes) {
+        Ok(()) => ok_json(json!({ "ok": true })),
+        Err(err) => error_json(&err),
+    }
+}
+
+fn parse_raw_json_value(raw: &str) -> Result<Value, ConsorsOfficeError> {
+    serde_json::from_str(raw).map_err(|err| {
+        ConsorsOfficeError::CorruptedContainer(format!("엔진 JSON 직렬화 오류: {err}"))
+    })
+}
+
+fn dispatch_session_op(
+    reg: &Registry,
+    op: &str,
+    obj: &mut Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> Result<String, ConsorsOfficeError> {
+    let session_id = req_str(obj, &["sessionId", "session_id"])?.to_string();
+
+    if let Some(res) = try_dispatch_password_or_export(reg, &session_id, op, obj, owner, now) {
+        return Ok(res);
+    }
+    if let Some(res) = try_dispatch_query(reg, &session_id, op, obj, owner, now) {
+        return Ok(res);
+    }
+    if let Some(res) = try_dispatch_mutation(reg, &session_id, op, obj, owner, now) {
+        return Ok(res);
+    }
+
+    Err(ConsorsOfficeError::InvalidArgument(format!(
+        "알 수 없는 HWP 세션 작업입니다: {op}"
+    )))
+}
+
+fn run_session_json(
+    reg: &Registry,
+    session_id: &str,
+    owner: &str,
+    now: Instant,
+    work: impl FnOnce(&mut HwpEditorSession) -> Result<Value, ConsorsOfficeError> + Send + 'static,
+) -> String {
+    match reg.exec_on_pool(session_id, owner, now, work) {
+        Ok(Ok(val)) => ok_json(val),
+        Ok(Err(err)) => error_json(&err),
+        Err(expired_or_trap) => expired_or_trap.to_string(),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct MutationDeltaOpts {
+    dirty_max: usize,
+    caret: Option<HwpCaretQuery>,
+    cache_sync: bool,
+}
+
+fn run_mutation(
+    reg: &Registry,
+    session_id: &str,
+    owner: &str,
+    now: Instant,
+    opts: MutationDeltaOpts,
+    work: impl FnOnce(&mut HwpEditorSession) -> Result<Option<Value>, ConsorsOfficeError>
+        + Send
+        + 'static,
+) -> String {
+    let max_total_bytes = reg.limits.max_total_bytes;
+    run_session_json(reg, session_id, owner, now, move |session| {
+        let result = work(session)?;
+        if session.refresh_estimated_bytes() > max_total_bytes {
+            let _ = session.editor_mut().undo();
+            let _ = session.refresh_estimated_bytes();
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "HWP 세션 메모리 한도를 초과해 변경을 취소했습니다.".to_string(),
+            ));
+        }
+        let delta =
+            session.build_edit_turn_delta(result, opts.dirty_max, opts.caret, opts.cache_sync);
+        serde_json::to_value(&delta).map_err(|err| {
+            ConsorsOfficeError::CorruptedContainer(format!("델타 직렬화 오류: {err}"))
+        })
+    })
+}
+
+fn try_dispatch_password_or_export(
+    reg: &Registry,
+    session_id: &str,
+    op: &str,
+    obj: &mut Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> Option<String> {
+    match op {
+        "getSaveProtection" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let p = session.save_protection();
+            Ok(json!({
+                "ok": true,
+                "passwordSet": p.password_set,
+                "requiresPasswordForSave": p.requires_password_for_save,
+                "isPasswordProtected": p.is_password_protected,
+            }))
+        })),
+        "setSavePassword" => {
+            let Some(password) = take_secret_field(obj, "password") else {
+                return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                    "JSON 'password' 문자열 필드가 필요합니다.".to_string(),
+                )));
+            };
+            let current = take_secret_field(obj, "currentPassword")
+                .or_else(|| take_secret_field(obj, "current_password"));
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let p = session.set_save_password(
+                        password.as_str(),
+                        current.as_ref().map(ZeroizingSecret::as_str),
+                    )?;
+                    Ok(json!({
+                        "ok": true,
+                        "passwordSet": p.password_set,
+                        "requiresPasswordForSave": p.requires_password_for_save,
+                        "isPasswordProtected": p.is_password_protected,
+                    }))
+                },
+            ))
+        }
+        "clearSavePassword" => {
+            let current = take_secret_field(obj, "currentPassword")
+                .or_else(|| take_secret_field(obj, "current_password"));
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let p = session
+                        .clear_save_password(current.as_ref().map(ZeroizingSecret::as_str))?;
+                    Ok(json!({
+                        "ok": true,
+                        "passwordSet": p.password_set,
+                        "requiresPasswordForSave": p.requires_password_for_save,
+                        "isPasswordProtected": p.is_password_protected,
+                    }))
+                },
+            ))
+        }
+        "exportHwpProtected" => {
+            let override_pw = take_secret_field(obj, "password");
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let bytes = session
+                        .export_hwp_protected(override_pw.as_ref().map(ZeroizingSecret::as_str))?;
+                    Ok(json!({
+                        "ok": true,
+                        "bytesBase64": encode_standard_base64(&bytes),
+                        "byteLength": bytes.len(),
+                        "format": "hwp",
+                    }))
+                },
+            ))
+        }
+        "exportHwpxProtected" => {
+            let override_pw = take_secret_field(obj, "password");
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let bytes = session
+                        .export_hwpx_protected(override_pw.as_ref().map(ZeroizingSecret::as_str))?;
+                    Ok(json!({
+                        "ok": true,
+                        "bytesBase64": encode_standard_base64(&bytes),
+                        "byteLength": bytes.len(),
+                        "format": "hwpx",
+                    }))
+                },
+            ))
+        }
+        "verifyProtectedBytes" => {
+            let b64 = match req_str(obj, &["bytesBase64", "bytes_base64"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let bytes = match decode_bounded_base64(
+                b64,
+                MAX_HWP_SESSION_BASE64_LEN,
+                MAX_HWP_SESSION_INPUT_BYTES,
+                "HWP 암호 문서",
+            ) {
+                Ok(b) => b,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let report = session.verify_protected_bytes(&bytes)?;
+                    Ok(json!({
+                        "ok": true,
+                        "pageCount": report.page_count,
+                        "sectionCount": report.section_count,
+                        "sourceFormat": report.source_format,
+                        "format": report.format,
+                        "isDistribution": report.is_distribution,
+                        "isPasswordProtected": report.is_password_protected,
+                    }))
+                },
+            ))
+        }
+        "exportHwp" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let bytes = session.export_hwp()?;
+            Ok(json!({
+                "ok": true,
+                "bytesBase64": encode_standard_base64(&bytes),
+                "byteLength": bytes.len(),
+                "format": "hwp",
+            }))
+        })),
+        "exportHwpx" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let bytes = session.export_hwpx()?;
+            Ok(json!({
+                "ok": true,
+                "bytesBase64": encode_standard_base64(&bytes),
+                "byteLength": bytes.len(),
+                "format": "hwpx",
+            }))
+        })),
+        "exportPdf" => {
+            let text_as_paths = get_bool(obj, &["textAsPaths", "text_as_paths"]).unwrap_or(false);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let bytes = session.editor().export_pdf(text_as_paths);
+                    Ok(json!({
+                        "ok": true,
+                        "bytesBase64": encode_standard_base64(&bytes),
+                        "byteLength": bytes.len(),
+                        "format": "pdf",
+                    }))
+                },
+            ))
+        }
+        "exportHtmlFixed" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let html = session.editor().export_html_fixed();
+            Ok(json!({ "ok": true, "html": html }))
+        })),
+        "exportHtmlSemantic" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let html = session
+                .editor()
+                .export_html_semantic()
+                .map_err(map_session_command_error)?;
+            Ok(json!({ "ok": true, "html": html }))
+        })),
+        "exportMarkdown" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let markdown = session
+                .editor()
+                .export_markdown()
+                .map_err(map_session_command_error)?;
+            Ok(json!({ "ok": true, "markdown": markdown }))
+        })),
+        "toHtml" => {
+            let include_css = get_bool(obj, &["includeCss", "include_css"]).unwrap_or(true);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let html = session.editor().to_html(include_css);
+                    Ok(json!({ "ok": true, "html": html }))
+                },
+            ))
+        }
+        "toMarkdown" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let markdown = session.editor().to_markdown();
+            Ok(json!({ "ok": true, "markdown": markdown }))
+        })),
+        _ => None,
+    }
+}
+
+fn try_dispatch_query(
+    reg: &Registry,
+    session_id: &str,
+    op: &str,
+    obj: &Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> Option<String> {
+    match op {
+        "getSnapshot" => {
+            let initial_trees =
+                get_usize(obj, &["initialLayerTreesMax", "initial_layer_trees_max"])
+                    .unwrap_or(DEFAULT_INITIAL_LAYER_TREES);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let snapshot = session.build_snapshot(initial_trees)?;
+                    let mut val = serde_json::to_value(&snapshot).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!("스냅샷 직렬화 오류: {err}"))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(val)
+                },
+            ))
+        }
+        "getPageLayerTree" => {
+            let page_index = match req_usize(obj, &["pageIndex", "page_index", "page"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_page_layer_tree_json(page_index)
+                        .map_err(map_session_command_error)?;
+                    let layer_tree = parse_raw_json_value(&raw)?;
+                    Ok(json!({
+                        "ok": true,
+                        "pageIndex": page_index,
+                        "revision": session.editor().revision(),
+                        "layerTree": layer_tree,
+                    }))
+                },
+            ))
+        }
+        "renderPageSvg" => {
+            let page_index = match req_usize(obj, &["pageIndex", "page_index", "page"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let debug_overlay = get_bool(obj, &["debugOverlay", "debug_overlay"]).unwrap_or(false);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let svg = session
+                        .editor()
+                        .render_page_svg(page_index, debug_overlay)
+                        .map_err(map_session_command_error)?;
+                    Ok(json!({
+                        "ok": true,
+                        "pageIndex": page_index,
+                        "svg": svg,
+                    }))
+                },
+            ))
+        }
+        "renderPageSvgWithProfile" => {
+            let page_index = match req_usize(obj, &["pageIndex", "page_index", "page"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let profile = get_str(obj, &["profile"]).unwrap_or("screen").to_string();
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let svg = session
+                        .editor()
+                        .render_page_svg_with_profile(page_index, &profile)
+                        .map_err(map_session_command_error)?;
+                    Ok(json!({
+                        "ok": true,
+                        "pageIndex": page_index,
+                        "profile": profile,
+                        "svg": svg,
+                    }))
+                },
+            ))
+        }
+        "getPrintPages" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session
+                .editor()
+                .get_print_pages_json()
+                .map_err(map_session_command_error)?;
+            let pages = parse_raw_json_value(&raw)?;
+            Ok(json!({ "ok": true, "pages": pages }))
+        })),
+        "getPrintPagesRange" => {
+            let from_page = match req_usize(obj, &["fromPage", "from_page", "start"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let count = match req_usize(obj, &["count"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_print_pages_range_json(from_page, count)
+                        .map_err(map_session_command_error)?;
+                    let mut val = parse_raw_json_value(&raw)?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                        Ok(val)
+                    } else {
+                        Ok(json!({ "ok": true, "result": val }))
+                    }
+                },
+            ))
+        }
+        "getTextRange" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let start_char = get_usize(obj, &["startChar", "start_char", "start"]).unwrap_or(0);
+            let len_chars = match req_usize(obj, &["lenChars", "len_chars", "len", "length"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let text = session
+                        .editor()
+                        .get_text_range(section, para, start_char, len_chars)
+                        .map_err(map_session_command_error)?;
+                    Ok(json!({ "ok": true, "text": text }))
+                },
+            ))
+        }
+        "readParagraphRange" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let start = get_usize(obj, &["start"]).unwrap_or(0);
+            let count = match req_usize(obj, &["count"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .read_paragraph_range(section, start, count)
+                        .map_err(map_session_command_error)?;
+                    let mut val = parse_raw_json_value(&raw)?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                        Ok(val)
+                    } else {
+                        Ok(json!({ "ok": true, "result": val }))
+                    }
+                },
+            ))
+        }
+        "readDocumentOutline" => {
+            let max_items = get_usize(obj, &["maxItems", "max_items"]).unwrap_or(256);
+            let max_bytes = get_usize(obj, &["maxBytes", "max_bytes"]).unwrap_or(65_536);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .read_document_outline(max_items, max_bytes)
+                        .map_err(map_session_command_error)?;
+                    let outline = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "outline": outline }))
+                },
+            ))
+        }
+        "getStyleList" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session
+                .editor()
+                .get_style_list_json()
+                .map_err(map_session_command_error)?;
+            let styles = parse_raw_json_value(&raw)?;
+            Ok(json!({ "ok": true, "styles": styles }))
+        })),
+        "getParaProperties" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_para_properties_json(section, para)
+                        .map_err(map_session_command_error)?;
+                    let properties = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "properties": properties }))
+                },
+            ))
+        }
+        "getParagraphLength" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let length = session
+                        .editor()
+                        .paragraph_length(section, para)
+                        .map_err(map_session_command_error)?;
+                    Ok(json!({ "ok": true, "length": length }))
+                },
+            ))
+        }
+        "paragraphCount" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let count = session
+                        .editor()
+                        .paragraph_count(section)
+                        .map_err(map_session_command_error)?;
+                    Ok(json!({ "ok": true, "count": count }))
+                },
+            ))
+        }
+        "getColumnDefAt" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_column_def_at(section, para)
+                        .map_err(map_session_command_error)?;
+                    let column_def = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "columnDef": column_def }))
+                },
+            ))
+        }
+        "getPageNumberPosition" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_page_number_position_json(section)
+                        .map_err(map_session_command_error)?;
+                    let pos = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "pageNumberPosition": pos }))
+                },
+            ))
+        }
+        "getHeaderFooter" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_header_footer_json(section)
+                        .map_err(map_session_command_error)?;
+                    let header_footer = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "headerFooter": header_footer }))
+                },
+            ))
+        }
+        "getParagraphControls" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_paragraph_controls_json(section, para)
+                        .map_err(map_session_command_error)?;
+                    let controls = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "controls": controls }))
+                },
+            ))
+        }
+        "fieldList" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session
+                .editor()
+                .field_list_json()
+                .map_err(map_session_command_error)?;
+            let fields = parse_raw_json_value(&raw)?;
+            Ok(json!({ "ok": true, "fields": fields }))
+        })),
+        "getFieldText" => {
+            let name = match req_str(obj, &["name"]) {
+                Ok(v) => v.to_string(),
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let text = session.editor().get_field_text(&name);
+                    Ok(json!({ "ok": true, "text": text }))
+                },
+            ))
+        }
+        "getTableCell" => {
+            let (section, para, table_index, row, col) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c)) => (s, p, t, r, c),
+                (Err(e), _, _, _, _)
+                | (_, Err(e), _, _, _)
+                | (_, _, Err(e), _, _)
+                | (_, _, _, Err(e), _)
+                | (_, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_table_cell_json(section, para, table_index, row, col)
+                        .map_err(map_session_command_error)?;
+                    let cell = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "cell": cell }))
+                },
+            ))
+        }
+        "getTableDimensions" => {
+            let (section, para, table_index) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t)) => (s, p, t),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_table_dimensions_json(section, para, table_index)
+                        .map_err(map_session_command_error)?;
+                    let dimensions = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "dimensions": dimensions }))
+                },
+            ))
+        }
+        "getTableCellBboxes" => {
+            let (section, para, table_index) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t)) => (s, p, t),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_table_cell_bboxes_json(section, para, table_index)
+                        .map_err(map_session_command_error)?;
+                    let bboxes = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "bboxes": bboxes }))
+                },
+            ))
+        }
+        "getTableCellParaText" => {
+            let (section, para, table_index, row, col, cell_para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp)) => (s, p, t, r, c, cp),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let text = session
+                        .editor()
+                        .get_table_cell_para_text(section, para, table_index, row, col, cell_para)
+                        .map_err(map_session_command_error)?;
+                    Ok(json!({ "ok": true, "text": text }))
+                },
+            ))
+        }
+        "search" => {
+            let query = match req_str(obj, &["query"]) {
+                Ok(v) => v.to_string(),
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .search_json(&query)
+                        .map_err(map_session_command_error)?;
+                    let hits = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "hits": hits }))
+                },
+            ))
+        }
+        "caretGeometry" | "getCaretRect" => {
+            let (section, para, offset) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["offset", "charOffset", "char_offset"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o)) => (s, p, o),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .get_caret_rect_json(section, para, offset)
+                        .map_err(map_session_command_error)?;
+                    let rect = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "rect": rect }))
+                },
+            ))
+        }
+        "hitTestPoint" => {
+            let (page, x, y) = match (
+                req_usize(obj, &["page", "pageIndex", "page_index"]),
+                req_f64(obj, &["x"]),
+                req_f64(obj, &["y"]),
+            ) {
+                (Ok(p), Ok(x), Ok(y)) => (p, x, y),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let pos = match session.editor().hit_test_point_json(page, x, y) {
+                        Some(raw) => parse_raw_json_value(&raw)?,
+                        None => Value::Null,
+                    };
+                    Ok(json!({ "ok": true, "pos": pos }))
+                },
+            ))
+        }
+        "selectionRects" => {
+            let (s1, p1, o1, s2, p2, o2) = match (
+                req_usize(obj, &["s1", "startSection"]),
+                req_usize(obj, &["p1", "startPara"]),
+                req_usize(obj, &["o1", "startOffset"]),
+                req_usize(obj, &["s2", "endSection"]),
+                req_usize(obj, &["p2", "endPara"]),
+                req_usize(obj, &["o2", "endOffset"]),
+            ) {
+                (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e), Ok(f)) => (a, b, c, d, e, f),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .selection_rects_json(s1, p1, o1, s2, p2, o2)
+                        .map_err(map_session_command_error)?;
+                    let rects = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "rects": rects }))
+                },
+            ))
+        }
+        "validate" => {
+            let profile = get_str(obj, &["profile"])
+                .unwrap_or("structural")
+                .to_string();
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session
+                        .editor()
+                        .validate_json(&profile)
+                        .map_err(map_session_command_error)?;
+                    let report = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "report": report }))
+                },
+            ))
+        }
+        "scanThreats" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session
+                .editor()
+                .scan_threats_json()
+                .map_err(map_session_command_error)?;
+            let report = parse_raw_json_value(&raw)?;
+            Ok(json!({ "ok": true, "report": report }))
+        })),
+        "getEditorCache" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let cache = session.build_editor_cache();
+            Ok(json!({ "ok": true, "editorCache": cache }))
+        })),
+        "saveSnapshot" => {
+            let requested_id = obj
+                .get("snapshotId")
+                .or_else(|| obj.get("snapshot_id"))
+                .and_then(Value::as_u64);
+            let max_total_bytes = reg.limits.max_total_bytes;
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let doc_bytes = session.document_estimated_bytes();
+                    let snap_budget = max_total_bytes.saturating_sub(doc_bytes);
+                    let id = session.save_snapshot_with_budget(requested_id, snap_budget)?;
+                    Ok(json!({ "ok": true, "snapshotId": id }))
+                },
+            ))
+        }
+        "discardSnapshot" => {
+            let snapshot_id = match obj
+                .get("snapshotId")
+                .or_else(|| obj.get("snapshot_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'snapshotId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let removed = session.discard_snapshot(snapshot_id);
+                    Ok(json!({ "ok": true, "discarded": removed }))
+                },
+            ))
+        }
+        "undoStackSummary" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session
+                .editor()
+                .undo_stack_summary_json()
+                .map_err(map_session_command_error)?;
+            let frames = parse_raw_json_value(&raw)?;
+            Ok(json!({ "ok": true, "frames": frames }))
+        })),
+        _ => None,
+    }
+}
+
+fn try_dispatch_mutation(
+    reg: &Registry,
+    session_id: &str,
+    op: &str,
+    obj: &Map<String, Value>,
+    owner: &str,
+    now: Instant,
+) -> Option<String> {
+    let delta_opts = MutationDeltaOpts {
+        dirty_max: parse_include_dirty_max(obj),
+        caret: parse_caret_query(obj),
+        cache_sync: parse_include_cache_sync(obj),
+    };
+
+    match op {
+        "restoreSnapshot" => {
+            let snapshot_id = match obj
+                .get("snapshotId")
+                .or_else(|| obj.get("snapshot_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'snapshotId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| Ok(Some(Value::Bool(session.restore_snapshot(snapshot_id)))),
+            ))
+        }
+        "executeCommand" => {
+            let cmd_json = match req_json_string_or_value(obj, &["command", "cmd", "commandJson"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session
+                        .editor_mut()
+                        .execute_command_json(&cmd_json)
+                        .map_err(map_session_command_error)?;
+                    Ok(None)
+                },
+            ))
+        }
+        "executeBatch" => {
+            let cmds = match obj.get("commands").and_then(Value::as_array) {
+                Some(arr) => arr.clone(),
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'commands' 배열 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            let label = get_str(obj, &["label"]).unwrap_or("batch").to_string();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.execute_batch(&label, &cmds)?;
+                    Ok(Some(json!({ "executed": cmds.len() })))
+                },
+            ))
+        }
+        "beginTransaction" => {
+            let label = get_str(obj, &["label"])
+                .unwrap_or("transaction")
+                .to_string();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.editor_mut().begin_transaction(&label);
+                    Ok(None)
+                },
+            ))
+        }
+        "commitTransaction" => Some(run_mutation(
+            reg,
+            session_id,
+            owner,
+            now,
+            delta_opts,
+            |session| {
+                let committed = session
+                    .editor_mut()
+                    .commit_transaction()
+                    .map_err(map_session_command_error)?;
+                Ok(Some(Value::Bool(committed)))
+            },
+        )),
+        "rollbackTransaction" => Some(run_mutation(
+            reg,
+            session_id,
+            owner,
+            now,
+            delta_opts,
+            |session| {
+                let rolled_back = session
+                    .editor_mut()
+                    .rollback_transaction()
+                    .map_err(map_session_command_error)?;
+                Ok(Some(Value::Bool(rolled_back)))
+            },
+        )),
+        "undo" => Some(run_mutation(
+            reg,
+            session_id,
+            owner,
+            now,
+            delta_opts,
+            |session| Ok(Some(Value::Bool(session.editor_mut().undo()))),
+        )),
+        "redo" => Some(run_mutation(
+            reg,
+            session_id,
+            owner,
+            now,
+            delta_opts,
+            |session| Ok(Some(Value::Bool(session.editor_mut().redo()))),
+        )),
+        "convertToEditable" => Some(run_mutation(
+            reg,
+            session_id,
+            owner,
+            now,
+            delta_opts,
+            |session| {
+                let changed = session
+                    .editor_mut()
+                    .convert_to_editable()
+                    .map_err(map_session_command_error)?;
+                Ok(Some(Value::Bool(changed)))
+            },
+        )),
+        "applyStyle" => {
+            let (section, para, style_id) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["styleId", "style_id"]).and_then(|v| {
+                    u16::try_from(v).map_err(|_| {
+                        ConsorsOfficeError::InvalidArgument(
+                            "styleId는 0..=65535 범위여야 합니다.".to_string(),
+                        )
+                    })
+                }),
+            ) {
+                (Ok(s), Ok(p), Ok(id)) => (s, p, id),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .apply_style(section, para, style_id)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "applyCharFormat" => {
+            let spec_json = match req_json_string_or_value(obj, &["spec", "specJson", "format"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .apply_char_format_json(&spec_json)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "applyParaFormat" => {
+            let spec_json = match req_json_string_or_value(obj, &["spec", "specJson", "format"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .apply_para_format_json(&spec_json)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "splitSection" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .split_section(section, para)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertColumnDefBreak" => {
+            let (section, para, char_offset) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o)) => (s, p, o),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_column_def_break(section, para, char_offset)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setColumnDefAt" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let column_count =
+                match req_usize(obj, &["columnCount", "column_count"]).and_then(|v| {
+                    u16::try_from(v).map_err(|_| {
+                        ConsorsOfficeError::InvalidArgument("columnCount 범위 오류".to_string())
+                    })
+                }) {
+                    Ok(v) => v,
+                    Err(err) => return Some(error_json(&err)),
+                };
+            let column_type = get_usize(obj, &["columnType", "column_type"])
+                .and_then(|v| u8::try_from(v).ok())
+                .unwrap_or(0);
+            let same_width = get_bool(obj, &["sameWidth", "same_width"]).unwrap_or(true);
+            let spacing_hu = get_i64(obj, &["spacingHu", "spacing_hu"])
+                .and_then(|v| i32::try_from(v).ok())
+                .unwrap_or(0);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .set_column_def_at(
+                            section,
+                            para,
+                            column_count,
+                            column_type,
+                            same_width,
+                            spacing_hu,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setPageNumberPosition" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            if let Ok(spec_json) = req_json_string_or_value(obj, &["spec", "specJson"]) {
+                Some(run_mutation(
+                    reg,
+                    session_id,
+                    owner,
+                    now,
+                    delta_opts,
+                    move |session| {
+                        let raw = session
+                            .editor_mut()
+                            .set_page_number_position_json(section, &spec_json)
+                            .map_err(map_session_command_error)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    },
+                ))
+            } else {
+                let position = match req_str(obj, &["position"]) {
+                    Ok(v) => v.to_string(),
+                    Err(err) => return Some(error_json(&err)),
+                };
+                let format = get_str(obj, &["format"]).unwrap_or("digit").to_string();
+                let start_number = get_usize(obj, &["startNumber", "start_number"])
+                    .and_then(|v| u32::try_from(v).ok())
+                    .unwrap_or(1);
+                let dash = get_bool(obj, &["dash"]);
+                let side_char = get_str(obj, &["sideChar", "side_char"]).map(str::to_string);
+                if dash.is_some() || side_char.is_some() {
+                    let mut spec = Map::new();
+                    spec.insert("position".to_string(), Value::String(position));
+                    spec.insert("format".to_string(), Value::String(format));
+                    spec.insert("startNumber".to_string(), json!(start_number));
+                    if let Some(d) = dash {
+                        spec.insert("dash".to_string(), Value::Bool(d));
+                    }
+                    if let Some(sc) = side_char {
+                        spec.insert("sideChar".to_string(), Value::String(sc));
+                    }
+                    let spec_json = Value::Object(spec).to_string();
+                    Some(run_mutation(
+                        reg,
+                        session_id,
+                        owner,
+                        now,
+                        delta_opts,
+                        move |session| {
+                            let raw = session
+                                .editor_mut()
+                                .set_page_number_position_json(section, &spec_json)
+                                .map_err(map_session_command_error)?;
+                            Ok(Some(parse_raw_json_value(&raw)?))
+                        },
+                    ))
+                } else {
+                    Some(run_mutation(
+                        reg,
+                        session_id,
+                        owner,
+                        now,
+                        delta_opts,
+                        move |session| {
+                            let raw = session
+                                .editor_mut()
+                                .set_page_number_position(section, &position, &format, start_number)
+                                .map_err(map_session_command_error)?;
+                            Ok(Some(parse_raw_json_value(&raw)?))
+                        },
+                    ))
+                }
+            }
+        }
+        "setSectionDef" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let spec_json = match req_json_string_or_value(obj, &["spec", "specJson"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .set_section_def_json(section, &spec_json)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setOutlineNumberingStyle" => {
+            let numbering_id =
+                match req_usize(obj, &["numberingId", "numbering_id"]).and_then(|v| {
+                    u16::try_from(v).map_err(|_| {
+                        ConsorsOfficeError::InvalidArgument("numberingId 범위 오류".to_string())
+                    })
+                }) {
+                    Ok(v) => v,
+                    Err(err) => return Some(error_json(&err)),
+                };
+            let start = get_usize(obj, &["start"])
+                .and_then(|v| u16::try_from(v).ok())
+                .unwrap_or(1);
+            let formats_json = match req_json_string_or_value(obj, &["formats", "formatsJson"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .set_outline_numbering_style(numbering_id, start, &formats_json)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "putFieldText" => {
+            let (name, text) = match (req_str(obj, &["name"]), req_str(obj, &["text"])) {
+                (Ok(n), Ok(t)) => (n.to_string(), t.to_string()),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session
+                        .editor_mut()
+                        .put_field_text(&name, &text)
+                        .map_err(map_session_command_error)?;
+                    Ok(None)
+                },
+            ))
+        }
+        "insertDateField" => {
+            let (section, para, char_offset, command, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["command", "format"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o), Ok(c), Ok(t)) => (s, p, o, c.to_string(), t.to_string()),
+                (Err(e), _, _, _, _)
+                | (_, Err(e), _, _, _)
+                | (_, _, Err(e), _, _)
+                | (_, _, _, Err(e), _)
+                | (_, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_date_field(section, para, char_offset, &command, &text)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertFileNameField" => {
+            let (section, para, char_offset, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o), Ok(t)) => (s, p, o, t.to_string()),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            let editable = get_bool(obj, &["editable"]).unwrap_or(false);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_filename_field(section, para, char_offset, editable, &text)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setCodeFieldTexts" => {
+            let pairs_json = match req_json_string_or_value(obj, &["pairs", "pairsJson"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .set_code_field_texts(&pairs_json)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertCharOverlap" => {
+            let (section, para, char_offset, chars) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["chars"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o), Ok(c)) => (s, p, o, c.to_string()),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            let border_shape = get_usize(obj, &["borderShape", "border_shape"])
+                .and_then(|v| u8::try_from(v).ok())
+                .unwrap_or(0);
+            let inner_size_step = get_i64(obj, &["innerSizeStep", "inner_size_step"])
+                .and_then(|v| i8::try_from(v).ok())
+                .unwrap_or(0);
+            let overlap_inside_shape =
+                get_bool(obj, &["overlapInsideShape", "overlap_inside_shape"]).unwrap_or(false);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_char_overlap(
+                            section,
+                            para,
+                            char_offset,
+                            &chars,
+                            border_shape,
+                            inner_size_step,
+                            overlap_inside_shape,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "convertParagraphChars" => {
+            let (section, para, new_text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_str(obj, &["newText", "new_text", "text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t)) => (s, p, t.to_string()),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .convert_paragraph_chars(section, para, &new_text)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "permuteParagraphs" => {
+            let (section, start, order) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["start"]),
+                req_u32_vec(obj, "order"),
+            ) {
+                (Ok(s), Ok(st), Ok(o)) => (s, st, o),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .permute_paragraphs(section, start, &order)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "permuteCellParagraphs" => {
+            let (section, para, cells_json, order) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_json_string_or_value(obj, &["cells", "cellsJson"]),
+                req_u32_vec(obj, "order"),
+            ) {
+                (Ok(s), Ok(p), Ok(c), Ok(o)) => (s, p, c, o),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .permute_cell_paragraphs(section, para, &cells_json, &order)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "sortParagraphsKorean" => {
+            let (section, start, end) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["start"]),
+                req_usize(obj, &["end"]),
+            ) {
+                (Ok(s), Ok(st), Ok(en)) => (s, st, en),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Some(error_json(&e)),
+            };
+            let order_kind = get_str(obj, &["orderKind", "order_kind"])
+                .unwrap_or("syllable")
+                .to_string();
+            let descending = get_bool(obj, &["descending"]).unwrap_or(false);
+            let reverse_chars = get_bool(obj, &["reverseChars", "reverse_chars"]).unwrap_or(false);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .sort_paragraphs_korean(
+                            section,
+                            start,
+                            end,
+                            &order_kind,
+                            descending,
+                            reverse_chars,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertFootnote" | "insertEndnote" => {
+            let is_endnote = op == "insertEndnote";
+            let (section, para, char_offset, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o), Ok(t)) => (s, p, o, t.to_string()),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = if is_endnote {
+                        session
+                            .editor_mut()
+                            .insert_endnote(section, para, char_offset, &text)
+                    } else {
+                        session
+                            .editor_mut()
+                            .insert_footnote(section, para, char_offset, &text)
+                    }
+                    .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "createHeader" | "createFooter" => {
+            let is_footer = op == "createFooter";
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let apply_page = get_str(obj, &["applyPage", "apply_page"])
+                .unwrap_or("both")
+                .to_string();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = if is_footer {
+                        session.editor_mut().create_footer(section, &apply_page)
+                    } else {
+                        session.editor_mut().create_header(section, &apply_page)
+                    }
+                    .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setHeaderFooterText" => {
+            let (section, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(t)) => (s, t.to_string()),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let is_footer = get_bool(obj, &["isFooter", "is_footer"]).unwrap_or(false);
+            let apply_page = get_str(obj, &["applyPage", "apply_page"])
+                .unwrap_or("both")
+                .to_string();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .set_header_footer_text(section, is_footer, &apply_page, &text)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setTableCellText" => {
+            let (section, para, table_index, row, col, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(txt)) => (s, p, t, r, c, txt.to_string()),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .set_table_cell_text(section, para, table_index, row, col, &text)
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertTextInCell" => {
+            let (section, para, table_index, row, col, cell_para, char_offset, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(o), Ok(txt)) => {
+                    (s, p, t, r, c, cp, o, txt.to_string())
+                }
+                (Err(e), _, _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _, _)
+                | (_, _, _, Err(e), _, _, _, _)
+                | (_, _, _, _, Err(e), _, _, _)
+                | (_, _, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_text_in_cell(
+                            section,
+                            para,
+                            table_index,
+                            row,
+                            col,
+                            cell_para,
+                            char_offset,
+                            &text,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "deleteTextInCell" => {
+            let (section, para, table_index, row, col, cell_para, char_offset, len) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_usize(obj, &["len", "length"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(o), Ok(l)) => {
+                    (s, p, t, r, c, cp, o, l)
+                }
+                (Err(e), _, _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _, _)
+                | (_, _, _, Err(e), _, _, _, _)
+                | (_, _, _, _, Err(e), _, _, _)
+                | (_, _, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .delete_text_in_cell(
+                            section,
+                            para,
+                            table_index,
+                            row,
+                            col,
+                            cell_para,
+                            char_offset,
+                            len,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "convertCellParagraphChars" => {
+            let (section, para, table_index, row, col, cell_para, new_text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_str(obj, &["newText", "new_text", "text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(txt)) => {
+                    (s, p, t, r, c, cp, txt.to_string())
+                }
+                (Err(e), _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _)
+                | (_, _, _, Err(e), _, _, _)
+                | (_, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .convert_cell_paragraph_chars(
+                            section,
+                            para,
+                            table_index,
+                            row,
+                            col,
+                            cell_para,
+                            &new_text,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertCharOverlapInCell" => {
+            let (section, para, table_index, row, col, cell_para, char_offset, chars) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["chars"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(o), Ok(ch)) => {
+                    (s, p, t, r, c, cp, o, ch.to_string())
+                }
+                (Err(e), _, _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _, _)
+                | (_, _, _, Err(e), _, _, _, _)
+                | (_, _, _, _, Err(e), _, _, _)
+                | (_, _, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            let border_shape = get_usize(obj, &["borderShape", "border_shape"])
+                .and_then(|v| u8::try_from(v).ok())
+                .unwrap_or(0);
+            let inner_size_step = get_i64(obj, &["innerSizeStep", "inner_size_step"])
+                .and_then(|v| i8::try_from(v).ok())
+                .unwrap_or(0);
+            let overlap_inside_shape =
+                get_bool(obj, &["overlapInsideShape", "overlap_inside_shape"]).unwrap_or(false);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_char_overlap_in_cell(
+                            section,
+                            para,
+                            table_index,
+                            row,
+                            col,
+                            cell_para,
+                            char_offset,
+                            &chars,
+                            border_shape,
+                            inner_size_step,
+                            overlap_inside_shape,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertDateFieldInCell" => {
+            let (section, para, table_index, row, col, cell_para, char_offset, command, text) =
+                match (
+                    req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                    req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                    req_usize(obj, &["tableIndex", "table_index", "table"]),
+                    req_usize(obj, &["row"]),
+                    req_usize(obj, &["col"]),
+                    req_usize(obj, &["cellPara", "cell_para"]),
+                    req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                    req_str(obj, &["command", "format"]),
+                    req_str(obj, &["text"]),
+                ) {
+                    (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(o), Ok(cmd), Ok(txt)) => {
+                        (s, p, t, r, c, cp, o, cmd.to_string(), txt.to_string())
+                    }
+                    (Err(e), _, _, _, _, _, _, _, _)
+                    | (_, Err(e), _, _, _, _, _, _, _)
+                    | (_, _, Err(e), _, _, _, _, _, _)
+                    | (_, _, _, Err(e), _, _, _, _, _)
+                    | (_, _, _, _, Err(e), _, _, _, _)
+                    | (_, _, _, _, _, Err(e), _, _, _)
+                    | (_, _, _, _, _, _, Err(e), _, _)
+                    | (_, _, _, _, _, _, _, Err(e), _)
+                    | (_, _, _, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+                };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_date_field_in_cell(
+                            section,
+                            para,
+                            table_index,
+                            row,
+                            col,
+                            cell_para,
+                            char_offset,
+                            &command,
+                            &text,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertFileNameFieldInCell" => {
+            let (section, para, table_index, row, col, cell_para, char_offset, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(o), Ok(txt)) => {
+                    (s, p, t, r, c, cp, o, txt.to_string())
+                }
+                (Err(e), _, _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _, _)
+                | (_, _, _, Err(e), _, _, _, _)
+                | (_, _, _, _, Err(e), _, _, _)
+                | (_, _, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            let editable = get_bool(obj, &["editable"]).unwrap_or(false);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session
+                        .editor_mut()
+                        .insert_filename_field_in_cell(
+                            section,
+                            para,
+                            table_index,
+                            row,
+                            col,
+                            cell_para,
+                            char_offset,
+                            editable,
+                            &text,
+                        )
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "runHwpctlAction" => {
+            let action = match req_str(obj, &["action"]) {
+                Ok(a) => a.to_string(),
+                Err(err) => return Some(error_json(&err)),
+            };
+            let params_json = req_json_string_or_value(obj, &["params", "paramsJson"]).ok();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let ok = session
+                        .editor_mut()
+                        .run_hwpctl_action(&action, params_json.as_deref())
+                        .map_err(map_session_command_error)?;
+                    Ok(Some(Value::Bool(ok)))
+                },
+            ))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "hwp_session_tests.rs"]
+mod tests;

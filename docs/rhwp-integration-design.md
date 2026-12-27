@@ -13,10 +13,10 @@
 
 1. **rhwp는 HWP/HWPX/HWP3/HML 전용**이다. DOCX·ODT·DOC 문서 본문을 읽거나 쓰는 코드가 없다(`src/`에서 `wordprocessingml`·`.docx`·`odt` 0건). `third_party/rhwp/crates/rhwp-ooxml-chart`는 HWPX 안에 든 차트 XML만 처리한다. 따라서 **HWP 모듈만 rhwp로 바꾸고, DOC 모듈은 ConsorsOffice 엔진을 유지**하되 문자 런(run) 모델을 보강한다(§2.6, 작업 항목 7).
 2. **임베딩 방식: 샌드박스 `<iframe>` 격리 + MessagePort RPC**를 권장한다(PD-083 개정: 처음의 같은 출처 iframe은 셸의 Tauri IPC를 물려받는 것이 실측돼 `allow-same-origin` 없는 불투명 출처로 바꿨다. PD-083 5항). rhwp-studio에 이미 있는 임베드 프로토콜(`rhwp-studio/src/embed/{protocol,runtime,rpc-router}.ts`: `loadFile`, `exportHwp`, `exportHwpx`, `notifySaved`, `getDocumentState`, `automation.execute`, `chrome.set`, `document-change-events-v1`)을 그대로 쓴다. iframe 안의 편집기에는 **Tauri IPC 권한을 주지 않는다**. 파일 I/O는 모두 기존 부모 셸(`desktop-bridge.js` → `save_document_file`, #111 `openDocumentFromBytes`)이 맡는다.
-3. **참조 앱에서 가져올 것은 "패턴"이다**: 벤더 WASM 출처 증명(`vendor/hwp2x-core/PROVENANCE.json`, `scripts/verify-hwp2x-core.mjs`), Vite 번들 격리(`apps/hwp-studio/vite.config.ts`), 단계식 원자적 저장(`state.rs` `atomic_write`, `commit_staged_hwp_save`), 단일 인스턴스와 파일 열기 이벤트(`pending_open.rs`), 글꼴 카탈로그 정책(`assets/fonts/FONTS.md`, `font-catalog.ts`). (PD-963로 서브모듈과 오버라이드 매니페스트를 제거하고 `vendor/hwp2x-core` v0.5.4 + 자립형 `apps/hwp-studio`로 전환 완료.)
+3. **참조 앱에서 가져올 것은 "패턴"이다**: Vite 번들 격리(`apps/hwp-studio/vite.config.ts`), 단계식 원자적 저장(`state.rs` `atomic_write`, `commit_staged_hwp_save`), 단일 인스턴스와 파일 열기 이벤트(`pending_open.rs`), 글꼴 카탈로그 정책(`assets/fonts/FONTS.md`, `font-catalog.ts`). (PD-963로 서브모듈과 오버라이드 매니페스트를 제거했고, PD-1095로 벤더 WASM을 완전 제거하고 네이티브 Rust `hwp2x` `hwp_session` IPC + 자립형 무-WASM `apps/hwp-studio`로 전환 완료.)
    - 참조 앱의 권한 모델(`fs:allow-write`·`fs:allow-remove`를 WebView에 주고 경로를 JS가 다루는 방식)은 ConsorsOffice PD-074의 fail-closed 경계와 맞지 않으므로 **가져오지 않는다**.
-4. **빌드: rhwp는 ConsorsOffice Cargo 워크스페이스에 넣지 않는다**(1단계~5단계).
-   - WASM은 `vendor/hwp2x-core/`에 커밋하고 `scripts/verify-hwp2x-core.mjs`로 SHA-256을 검증한다.
+4. **빌드: HWP 엔진은 네이티브 Rust 크레이트(`hwp2x`, `Cargo.lock` 고정)로 링크한다(PD-1095)**.
+   - 편집기 번들에는 `.wasm` 파일이 0개이며 `scripts/check-hwp-studio-bundle.mjs`가 `.wasm` 포함 시 Fail-Closed로 거부한다.
    - 편집기 번들은 `apps/hwp-studio/`(Vite)에서 빌드해 `crates/consorsoffice-app/ui/hwp-studio/`(gitignore 대상)로 출력한다.
    - 그러면 엔진 크레이트 MSRV 1.85와 데스크톱 1.90은 그대로 유지된다.
 5. **위생 가드의 최소 변경**: 파일 시스템 순회에서 `third_party/rhwp`(서브모듈 작업 트리)와 빌드 산출물 `ui/hwp-studio/`를 루트 기준 경로로 제외한다. 대신 "gitlink 고정 커밋·원격 URL·`.gitmodules` 허용 목록"을 새 검사로 추가한다.
@@ -64,10 +64,7 @@
 
 | 참조 앱 경로 | 가져올 것 | 버릴 것 / 바꿀 것 |
 |---|---|---|
-| 고정 판본 출처 증명 (`vendor/hwp2x-core/PROVENANCE.json`) | 단일 원천(SSOT) 해시 고정 파일 | `cargoPatches`는 사용하지 않음 |
-| `scripts/verify-hwp2x-core.mjs`, `docs/operations/RHWP_UPDATE.md` | 검증 항목 전체: 파일 크기·SHA-256, WASM 헤더, JS 구문 검사 | Node 내장 모듈만 사용(ConsorsOffice 스크립트 관례) |
-| `apps/studio-host/vite.config.ts`, `apps/hwp-studio/vite.config.ts` | 자립형 Vite 빌드, alias 순서는 `@wasm/hwp2x.js` → `@noble/hashes/*` → `@upstream` → `@` | 참조 앱의 데스크톱 전용 오버라이드(`tauri-bridge.ts`, `chunked-fs.ts`, `home-screen`, `recent-documents`, `update-notice`)는 쓰지 않음. ConsorsOffice는 부모 셸이 그 역할을 함 |
-| `vendor/hwp2x-core/` (`hwp2x.js`, `hwp2x_bg.wasm`, `hwp2x.d.ts`, `package.json`, `LICENSE`, `PROVENANCE.json`) | 사전 빌드 WASM 산출물 벤더링 + 출처 증명. CI는 WASM을 다시 빌드하지 않고 해시만 검증 | 경로는 `vendor/hwp2x-core/`(저장소 루트, PD-963) |
+| `apps/studio-host/vite.config.ts`, `apps/hwp-studio/vite.config.ts` | 자립형 Vite 빌드, alias 순서는 `@upstream` → `@` (PD-1095에서 WASM·런타임 npm 의존성 완전 제거) | 참조 앱의 데스크톱 전용 오버라이드(`tauri-bridge.ts`, `chunked-fs.ts`, `home-screen`, `recent-documents`, `update-notice`)는 쓰지 않음. ConsorsOffice는 부모 셸이 그 역할을 함 |
 | `apps/studio-host/src/core/font-loader.ts`(fork), `font-catalog.ts`, `font-authoring-policy.ts`, `assets/fonts/FONTS.md` | HWP 글꼴명을 번들 OFL woff2에 대응. 제한 글꼴(HY*, 휴먼명조 등)을 작성 단계에서 차단. `FontFace` API 사용 | `<style>` 주입을 없애도록 fork 범위를 정함(§4) |
 | `apps/studio-host/src/core/document-open.ts` | `loadDocument(bytes, fileName)` + 비밀번호 재시도 루프(`showHwpPasswordDialog`) | — |
 | `apps/studio-host/src/ui/print-dialog.ts` | 모든 쪽을 `renderPageSvg(i)`로 숨은 루트에 그린 뒤 `@media print`로 인쇄하고, 5쪽마다 양보 | 셸 창에서 `print_webview` 명령(PD-139; `--serve`는 `window.print()`) |
@@ -208,16 +205,16 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 
 ## 3. 빌드 파이프라인
 
-### 3.1 디렉터리 배치 (PD-963 자립형 구조)
+### 3.1 디렉터리 배치 (PD-963, PD-1095 자립형 네이티브 IPC 구조)
 
 ```
-vendor/hwp2x-core/                  # hwp2x.js, hwp2x_bg.wasm(9,436,605 B, PD-963), hwp2x.d.ts, package.json, LICENSE, THIRD_PARTY.md, PROVENANCE.json
-apps/hwp-studio/                    # 자립형 Vite 앱 (package.json, package-lock.json, vite.config.ts, index.html, static/**, src/**)
+apps/hwp-studio/                    # 자립형 Vite 앱 (package.json, package-lock.json, vite.config.ts, index.html, static/**, src/**; 런타임 npm 의존 0개, WASM 0개)
+crates/consorsoffice-app/src/hwp_session.rs  # 네이티브 hwp2x 0.5.5 세션 IPC 라우터 (32 MiB 스택 워커 풀 + catch_unwind)
 assets/fonts/                       # OFL 글꼴만 (FONTS.md에 출처·라이선스)
-scripts/verify-hwp2x-core.mjs       # Node 내장 모듈만 사용 (PROVENANCE 해시·WASM 헤더 검증)
 scripts/build-hwp-studio.mjs        # npm ci --ignore-scripts && vite build → crates/consorsoffice-app/ui/hwp-studio/
+scripts/check-hwp-studio-bundle.mjs # .wasm 금지 + 글꼴 제외 4 MiB(4,194,304 B) 예산·정적 보안 검사
 crates/consorsoffice-app/ui/hwp-studio/  # 빌드 산출물 (.gitignore)
-THIRD_PARTY_NOTICES.md              # hwp2x Apache-2.0, 추출 MIT UI 셸, WASM 내 Rust 의존성, 글꼴 OFL
+THIRD_PARTY_NOTICES.md              # hwp2x Apache-2.0, 추출 MIT UI 셸, 워크스페이스 Rust 의존성, 글꼴 OFL
 ```
 
 ### 3.2 서브모듈 크기 문제 (중요)
@@ -235,7 +232,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 
 참조 앱 CI는 `submodules: true`로 전체를 받는다. ConsorsOffice는 다음처럼 대응한다.
 
-- **PD-963 최종 전환**: 5.3 GB 서브모듈 체크아웃을 완전히 제거하고, 필요한 MIT UI 셸만 `apps/hwp-studio/src/upstream/`에 포함하며 WASM 코어는 `vendor/hwp2x-core/`(v0.5.4, Apache-2.0)로 벤더링했다. CI·로컬 빌드 모두 외부 서브모듈 체크아웃 없이 동작한다.
+- **PD-963·PD-1095 최종 전환**: 5.3 GB 서브모듈 체크아웃을 제거하고 MIT UI 셸만 `apps/hwp-studio/src/upstream/`에 포함했으며, PD-1095에서 WASM 코어까지 완전 제거하고 네이티브 Rust `hwp2x 0.5.5`(Apache-2.0, `Cargo.lock` 고정) IPC로 전환했다. CI·로컬 빌드 모두 외부 서브모듈 체크아웃이나 WASM 빌드 없이 동작한다.
 
 ### 3.3 Rust 툴체인 분리
 
@@ -246,13 +243,13 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 | rhwp WASM | **1.93.1** + `wasm32-unknown-unknown` + wasm-pack 0.14.0 | `third_party/rhwp/rust-toolchain.toml` |
 | (선택) `consorsoffice-rhwp-adapter` | `rust-version = "1.93"`, `default-members` 제외 | 6단계 이후. 이 크레이트에 의존하는 순간 desktop도 1.93 이상이 됨 |
 
-- **WASM은 커밋된 벤더 산출물을 쓴다(`vendor/hwp2x-core/`, PD-963).** CI는 `vendor/hwp2x-core/*` 크기와 SHA-256을 `PROVENANCE.json`과 대조(`scripts/verify-hwp2x-core.mjs`)할 뿐 다시 빌드하지 않는다. `hwp2x_bg.wasm`은 9,436,605 B로 글꼴 제외 번들 20 MiB(20,971,520 B) 예산 안에 여유 있게 들어간다.
+- **WASM 완전 제거 및 번들 예산 축소(PD-1095):** `hwp2x` 엔진은 네이티브 Rust 워크스페이스 크레이트(`Cargo.lock` 고정)로 컴파일되며 편집기 번들에는 `.wasm` 파일이 0개다. 글꼴 제외 번들 예산은 4 MiB(4,194,304 B)로 축소했고 실측은 2.92 MiB다.
 - 로컬 패치 목록은 PDF Studio용 `config/svg2pdf-local-patches.json`만 유지한다.
 
 ### 3.4 프런트엔드 번들과 자산 포함
 
 - `apps/hwp-studio/`는 참조 앱 `apps/studio-host`의 축소판이다.
-  - 의존성: devDependencies `vite ^8.4.4`, 런타임 `@noble/hashes ^2.4.0`. Vite가 TypeScript를 변환하므로 `typescript` 패키지는 두지 않는다. `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
+  - 의존성: devDependencies `vite ^8.4.4`, 런타임 의존성 0개(PD-1095에서 `@noble/hashes` 제거). Vite가 TypeScript를 변환하므로 `typescript` 패키지는 두지 않는다. `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
   - `canvaskit-wasm`, `vite-plugin-pwa`, `puppeteer-core`는 제외한다. `renderer-session` 정책을 `canvas2d` 고정으로 두는 참조 앱 방식이다. canvaskit을 빼면 wasm 7 MB와 BSD 고지가 줄어든다 `[추정 크기]`.
   - 빌드 상수: `__APP_VERSION__`(고정 버전), `__EO_BUNDLED_FONT_FILES__`(번들 글꼴 목록). 외부 글꼴 차단과 hwpctrl 제외는 환경 변수 스위치가 아니라 오버레이 포크(`font-loader`, `main`, `embed/protocol`)가 맡고, `envPrefix: []`로 클라이언트에 환경 변수를 싣지 않는다.
   - 패키지 관리자는 npm(`package-lock.json`, `npm ci --ignore-scripts`). ConsorsOffice는 이미 Node 22 + `npx`를 쓰므로 pnpm을 새로 도입하지 않는다.
@@ -271,8 +268,8 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 
 | 작업 | 변경 | 추가 시간 `[추정]` |
 |---|---|---|
-| `ci-full.yml` `verify`(macos-15) | 1) 위생 가드가 `vendor/hwp2x-core` 해시 검증(`scripts/verify-hwp2x-core.mjs`)<br>2) `node --test scripts/test-webui-hwp-host.mjs`(가짜 iframe·MessagePort로 부모 프로토콜 검증) 추가 | +10~20초 |
-| `ci-full.yml` `verify-windows`(windows-latest, 제한 50분) | 1) `node scripts/verify-hwp2x-core.mjs`<br>2) `npm ci --ignore-scripts` + `vite build`(`scripts/build-hwp-studio.mjs`): +1.5~3분, npm 캐시 사용<br>3) 번들 정적 검사(외부 URL·`eval`·`new Function`): +수 초<br>4) Tauri 빌드: 9.3 MB wasm brotli 압축·내장 +0.5~1분<br>5) `--smoke` 확장(HWP 패널 iframe `ready` → `createBlankDocument` → `exportHwp` 왕복): +10~20초<br>6) `cargo test -p consorsoffice-app --features embed-hwp-studio`와 `--self-test`로 내장 번들 검증 | **합계 +3~5분** → 제한 50분 유지 |
+| `ci-full.yml` `verify`(macos-15) | `node --test scripts/test-webui-hwp-host.mjs`(가짜 iframe·MessagePort로 부모 프로토콜 검증) 추가 | +10~20초 |
+| `ci-full.yml` `verify-windows`(windows-latest, 제한 50분) | 1) `npm ci --ignore-scripts` + `vite build`(`scripts/build-hwp-studio.mjs`): +1.5~3분, npm 캐시 사용<br>2) 번들 정적 검사(외부 URL·`eval`·`new Function`·`.wasm` 금지): +수 초<br>3) Tauri 빌드(WASM 제거로 brotli 압축·내장 비용 축소)<br>4) `--smoke` 확장(HWP 패널 iframe `ready` → `createBlankDocument` → `exportHwp` 왕복): +10~20초<br>5) `cargo test -p consorsoffice-app --features embed-hwp-studio`와 `--self-test`로 내장 번들 검증 | **합계 +2~4분** → 제한 50분 유지 |
 | `release.yml` Windows | CI와 같은 단계 + `THIRD_PARTY_NOTICES.md`·글꼴 OFL 텍스트를 NSIS 리소스로 포함 | +3~5분 |
 | `release.yml` macOS | 변경 없음(§8 Q1 결정 전) | 0 |
 
@@ -288,7 +285,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 "csp": {
   "default-src": "'self'",
   "connect-src": "'self' ipc: http://ipc.localhost",
-  "script-src": "'self' 'wasm-unsafe-eval'",
+  "script-src": "'self'",
   "img-src": "'self' data: blob:",
   "media-src": "'self' blob:",
   "frame-src": "'self'",
@@ -303,7 +300,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 | 지시어 | 이유 |
 |---|---|
-| `'wasm-unsafe-eval'` | wasm-bindgen `--target web`의 `init()`은 `WebAssembly.instantiateStreaming`/`instantiate`를 호출하므로 CSP3 브라우저(Chromium 기반 WebView2 포함)에서 필요하다. **JS `eval`은 여전히 금지**된다. 참조 앱은 `'unsafe-eval'`까지 넣었지만 rhwp-studio 소스에는 `eval(`·`new Function`이 0건이다 `[확인]`. 따라서 `'unsafe-eval'`은 넣지 않는다. |
+| `script-src 'self'` | PD-1095에서 WASM을 완전 제거해 `'wasm-unsafe-eval'`과 `'unsafe-eval'` 모두 불필요하며 금지된다. `apps/hwp-studio` 소스에는 `eval(`·`new Function`·`WebAssembly` 호출이 0건이다 `[확인]`. |
 | `img-src data: blob:` | HWP 내장 이미지는 Blob/Data URL로 그려진다(참조 앱 CSP와 동일). |
 | `frame-src 'self'` | `default-src 'self'`로도 같은 출처 iframe은 허용되지만 명시해 둔다. |
 | `font-src` | 미지정, 즉 `default-src 'self'`. 번들 woff2만 허용한다. `FontFace(name, arrayBuffer)`는 `font-src` 대상이 아니다. CDN 글꼴은 빌드에서 비활성하고 CSP로도 차단된다(이중 방어). |
@@ -315,7 +312,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 ### 4.2 `--serve` CSP
 
 - `/`, `/index.html` 및 기존 자산은 `http_server.rs`의 `MAIN_CSP`(`default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'`)다. CI 스모크가 정확값을 검사한다.
-- `/hwp-studio/*` 응답에만 `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`를 준다.
+- `/hwp-studio/*` 응답에만 `default-src 'self'; script-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`를 준다(PD-1095에서 `'wasm-unsafe-eval'` 제거).
   - iframe 문서의 CSP는 그 문서 응답 헤더로 결정되므로 부모 페이지는 엄격한 정책을 유지한다.
   - CI 스모크에 `/hwp-studio/index.html` 헤더 검사를 추가한다.
 
@@ -354,14 +351,13 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 ### 5.2 최소 정책 변경 (PD-076 제안)
 
-1. **루트 기준 제외 경로**: `IGNORED_ROOT_PATHS = new Set(["vendor/hwp2x-core", "crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL])`. 순회 중 `relPath`가 이 경로이거나 그 하위이면 건너뛴다.
-   - 벤더 WASM과 빌드 산출물은 ConsorsOffice가 수작업 편집하는 파일이 아니고, 아래 2항의 해시·정적 검사로 무결성을 고정하기 때문이다.
+1. **루트 기준 제외 경로**: `IGNORED_ROOT_PATHS = new Set(["crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL])`. 순회 중 `relPath`가 이 경로이거나 그 하위이면 건너뛴다.
+   - 빌드 산출물은 ConsorsOffice가 수작업 편집하는 파일이 아니고, `scripts/check-hwp-studio-bundle.mjs`의 무-WASM·정적 보안 검사로 무결성을 고정하기 때문이다.
 2. **새 검사(fail-closed)**:
-   - `vendor/hwp2x-core/*`의 크기·SHA-256이 `vendor/hwp2x-core/PROVENANCE.json`과 같고 다른 파일이 없을 것(`scripts/verify-hwp2x-core.mjs`).
+   - `ui/hwp-studio/`에 `.wasm` 파일이 0개이고 글꼴 제외 4 MiB(4,194,304 B) 예산 이내일 것(`scripts/check-hwp-studio-bundle.mjs`, PD-1095).
    - `ui/hwp-studio/`가 git에 추적되지 않을 것(빌드 산출물 커밋 방지).
 3. **ConsorsOffice 소유 파일 규칙은 그대로 적용**한다. `apps/hwp-studio/src/**`, `config/*.json`, `THIRD_PARTY_NOTICES.md`가 대상이다.
-   - `vendor/hwp2x-core/hwp2x.js`(ESM)의 `node --check`는 `vendor/hwp2x-core/package.json`의 `"type": "module"`로 해결된다.
-4. **문서 정합성**: `README*`, `docs/architecture.md`의 수치 계약(20종 포맷, 314종 함수, 140종 리본, 15종 IPC)은 변하지 않는다. 데스크톱 명령 허용 목록(`DESKTOP_SHELL_PERMISSIONS`)과 `REQUIRED_TRACKED_CONTRACTS`에는 `hwp-host.js`, `vendor/hwp2x-core/PROVENANCE.json`, `scripts/verify-hwp2x-core.mjs`를 유지한다.
+4. **문서 정합성**: `README*`, `docs/architecture.md`의 수치 계약과 데스크톱 명령 허용 목록(`DESKTOP_SHELL_PERMISSIONS`)·`REQUIRED_TRACKED_CONTRACTS`(`hwp-host.js` 등)를 유지한다.
 5. **개발자 작업 트리 주의**: rhwp 체크아웃에는 `.mcp.json`(`rhwp mcp-serve` 실행)과 여러 AI 도구 규칙 파일이 있다. 이 저장소에서 AI 도구를 쓰는 개발자는 해당 도구가 서브모듈의 `.mcp.json`이나 규칙 파일을 자동으로 읽지 않는지 확인해야 한다. sparse 체크아웃 목록에서 이 파일들을 빼면 **디스크에도 생기지 않으므로** 권장 목록(§3.2)에서 제외되어 있다.
 
 ---
@@ -372,7 +368,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 | 구간 | 관찰 | 근거 |
 |---|---|---|
-| WASM 로드 | `hwp2x_bg.wasm` 9,436,605 B(v0.5.4, PD-963). WebView2는 코드 캐시가 있어 두 번째 실행부터 빠름. 첫 컴파일은 수백 ms 수준 `[추정]` | `vendor/hwp2x-core/PROVENANCE.json` |
+| 네이티브 IPC 로드 | PD-1095에서 WASM을 완전 제거하고 네이티브 Rust `hwp2x 0.5.5` `hwp_session` IPC로 전환해 WASM 컴파일 지연을 제거했다. 글꼴 제외 번들은 12.00 MiB → 2.92 MiB로 축소 | `crates/consorsoffice-app/src/hwp_session.rs` |
 | 파싱 | rhwp 자체 벤치(`mydocs/tech/benchmark_vs_alternatives.md`)는 **debug 빌드** CLI로 export-text 중앙값 2234 ms, info 584 ms. 릴리스 WASM은 훨씬 빠를 것 `[추정]`. 세션 재사용 시 호출당 82.1 ms → 0.68 ms(×120.6, `track_f_scale_perf.md` R52), 즉 "한 번 파싱 후 메모리 문서 유지"가 핵심 | rhwp 문서 |
 | 렌더 | 쪽 단위 Canvas2D, 가상 스크롤, LRU 표면, 유휴 시간 프리페치 스케줄러(`page-render-scheduler.ts`, `canvas-pool.ts`, `page-surface-lru.ts`, `render-surface-budget.ts`). 큰 문서에서도 보이는 쪽만 그림 | rhwp-studio |
 | 텍스트 측정 | WASM과 네이티브가 같은 `EmbeddedTextMeasurer`(내장 글꼴 메트릭)를 사용(`src/renderer/layout/text_measurement.rs:810`). 글자마다 JS `measureText`를 왕복하지 않음 | rhwp 소스 |
@@ -457,14 +453,13 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 각 단계는 독립적으로 병합 가능하고 병합 시점에 동작하는 결과물을 낸다. 1→2→3→4→5는 순차이고, 6·7·8은 병행 가능하다.
 
-### 작업 1. HWP WASM 벤더링·위생 가드·라이선스 기반 (PD-076, PD-963)
+### 작업 1. HWP 네이티브 IPC·위생 가드·라이선스 기반 (PD-076, PD-963, PD-1095)
 
 - **범위**
-  - `vendor/hwp2x-core/` + `PROVENANCE.json`(hwp2x v0.5.4, Apache-2.0, 파일별 크기·SHA-256)
-  - `scripts/verify-hwp2x-core.mjs`(출처·해시·WASM 헤더·JS 구문 검증)
+  - `crates/consorsoffice-app/src/hwp_session.rs`(네이티브 Rust `hwp2x 0.5.5` 세션 IPC, PD-1095)
   - `scripts/check-repo-hygiene.mjs`
   - `THIRD_PARTY_NOTICES.md`
-  - `docs/policy-decisions.md` PD-076, PD-963
+  - `docs/policy-decisions.md` PD-076, PD-963, PD-1095
 
 ### 작업 2. 자립형 `apps/hwp-studio` 빌드
 
@@ -473,8 +468,8 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - `assets/fonts/`(OFL만) + `FONTS.md`
   - `scripts/build-hwp-studio.mjs`, `scripts/check-hwp-studio-bundle.mjs`
 - **수용 기준**
-  - 번들 정적 검사 통과(외부 URL / eval / `__TAURI` 0건).
-  - 번들 예산은 글꼴 제외 20 MiB(20,971,520 B)이며 `hwp2x` v0.5.4 WASM은 9,436,605 B다(PD-963).
+  - 번들 정적 검사 통과(외부 URL / eval / `__TAURI` / `.wasm` 0건).
+  - 번들 예산은 글꼴 제외 4 MiB(4,194,304 B)이며 실측은 2.92 MiB다(PD-1095).
 
 ### 작업 3. HWP 패널 iframe 임베딩 (셸·`--serve`) — 새 문서 편집
 

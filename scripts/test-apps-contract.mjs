@@ -321,10 +321,11 @@ test("hwp-studio source imports, HTML assets and build inputs resolve", () => {
   if (!EXISTS_TRACKED(`${HWP}/static/print.css`)) problems.push(`${HWP}/static/print.css is missing for the print surface`);
 
   const vite = read(`${HWP}/vite.config.ts`);
-  for (const token of ["assets/fonts", "vendor/hwp2x-core/hwp2x.js"]) {
+  for (const token of ["assets/fonts"]) {
     assert.ok(vite.includes(token), `${HWP}/vite.config.ts must reference ${token}`);
     if (!fs.existsSync(path.join(REPO, token))) problems.push(`${HWP}/vite.config.ts: missing ${token}`);
   }
+  assert.equal(vite.includes("vendor/hwp2x-core"), false, `${HWP}/vite.config.ts must not reference removed WASM vendor`);
   assert.deepEqual(problems, []);
 });
 
@@ -434,7 +435,7 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
   const rootWorkspaceVersion = tomlStringValue(tomlSection(read("Cargo.toml"), "workspace.package"), "version");
   assert.equal(singleLockPackage("consorsoffice-formats").version, rootWorkspaceVersion);
   assert.equal(byName.has("rhwp"), false, "Quick Look Cargo.lock must not depend on rhwp after PD-956");
-  assert.equal(singleLockPackage("hwp2x").version, "0.5.4");
+  assert.equal(singleLockPackage("hwp2x").version, "0.5.5");
   assert.equal(
     singleLockPackage("svg2pdf").version,
     tomlStringValue(tomlSection(read("vendor/svg2pdf/Cargo.toml"), "workspace.package"), "version"),

@@ -8,20 +8,19 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (_font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 test("hwp2x engine exposes no chart insertion API", async () => {
-  const dts = readText(path.join(REPO, "vendor/hwp2x-core/hwp2x.d.ts"));
-  const methods = [...dts.matchAll(/^\s{4}([A-Za-z][A-Za-z0-9_]*)\([^)]*\): /gm)].map((match) => match[1]);
-  const chartMethods = [...new Set(methods.filter((name) => /chart/i.test(name)))].sort((a, b) => a.localeCompare(b));
-  assert.equal(chartMethods.some((name) => /^(insert|create|add|new).*chart|chart.*(insert|create|add)/i.test(name)), false);
+  const sessionRs = readText(path.join(REPO, "crates/consorsoffice-app/src/hwp_session.rs"));
+  const ops = [...sessionRs.matchAll(/^\s*"([A-Za-z][A-Za-z0-9_]*)"\s*=>/gm)].map((match) => match[1]);
+  const chartOps = [...new Set(ops.filter((name) => /chart/i.test(name)))].sort((a, b) => a.localeCompare(b));
+  assert.equal(chartOps.some((name) => /^(insert|create|add|new).*chart|chart.*(insert|create|add)/i.test(name)), false);
 
   const engine = await loadEngine();
   const doc = engine.HwpDocument.createBlank();
@@ -56,7 +55,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
   assert.equal(cells.length, 6);
   assert.deepEqual(cells.slice(0, 4), ["입력", "차트", "—", "없음"]);
   for (const token of [
-    "vendor/hwp2x-core/hwp2x.d.ts",
+    "crates/consorsoffice-app/src/hwp_session.rs",
     "insertChart",
     "createChart",
     "apps/hwp-studio/index.html",

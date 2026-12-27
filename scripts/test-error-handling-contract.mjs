@@ -216,8 +216,8 @@ test("error contract: panic and exception boundaries turn into fixed sentences",
   assert.match(quicklook, /catch_unwind\(AssertUnwindSafe/);
   assert.match(read("apps/quicklook/rust/src/bounded.rs"), /catch_unwind\(AssertUnwindSafe/);
   assert.match(read("crates/consorsoffice-app/src/ffi.rs"), /std::panic::catch_unwind\(std::panic::AssertUnwindSafe/);
-  assert.match(read("apps/hwp-studio/src/main.ts"), /guardEmbedRpcHandlers/);
-  assert.match(read("apps/hwp-studio/src/embed/wasm-guard.ts"), /TRAP_PATTERNS = \[[\s\S]*'panicked at'/);
+  assert.match(read("apps/hwp-studio/src/main.ts"), /serializeEmbedRpcHandlers/);
+  assert.match(read("crates/consorsoffice-app/src/hwp_session.rs"), /catch_unwind/);
 });
 
 test("error contract: failure paths preserve data or roll back", () => {

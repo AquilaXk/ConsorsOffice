@@ -17,7 +17,7 @@ const OFFICE_PARITY = READ("docs/office-parity.md");
 const DOC_PARITY = READ("docs/parity/doc.md");
 const DESIGN_SYSTEM = READ("docs/design-system.md");
 const WEIGHTS = JSON.parse(READ("scripts/node-test-weights.json"));
-const HWP2X_DTS = READ("vendor/hwp2x-core/hwp2x.d.ts");
+const HWP_SESSION_RS = READ("crates/consorsoffice-app/src/hwp_session.rs");
 const WASM_BRIDGE = READ("apps/hwp-studio/src/core/wasm-bridge.ts");
 
 test("PD-1058 static contract: full Node run, deferred WebKit suite, cross-compile limits and rhwp residual are recorded", () => {
@@ -51,8 +51,8 @@ test("PD-1058 static contract: full Node run, deferred WebKit suite, cross-compi
 });
 
 test("PD-1058 HWP engine transition: hwp2x replaces legacy rhwp while section def and format_doc roundtrips remain wired", () => {
-  assert.ok(HWP2X_DTS.includes("setSectionDefJson(section_index: number, spec_json: string): string;"));
-  assert.ok(WASM_BRIDGE.includes("raw.setSectionDefJson(sectionIndex, JSON.stringify(def))"));
+  assert.ok(HWP_SESSION_RS.includes('"setSectionDef"'));
+  assert.ok(WASM_BRIDGE.includes("enqueueMutationOp('setSectionDef'"));
   assert.ok(WASM_BRIDGE.includes("function defaultSectionDef(): SectionDef"));
   const pageSetup = READ("crates/consorsoffice-formats/tests/format_doc/page_setup.rs");
   assert.ok(pageSetup.includes("text_direction_and_doc_grid_round_trip_in_hwpx"));

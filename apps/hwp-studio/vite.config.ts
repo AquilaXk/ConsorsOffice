@@ -1,7 +1,8 @@
 /**
- * ConsorsOffice self-contained build of apps/hwp-studio powered by vendored hwp2x v0.5.4 WASM
- * (vendor/hwp2x-core). Required MIT UI/editor sources live in ./src/upstream, ConsorsOffice
- * overlay/bridge modules live in ./src, and static assets live in ./static.
+ * ConsorsOffice self-contained build of apps/hwp-studio powered by the native Rust hwp2x IPC
+ * backend (zero WASM, zero runtime npm dependencies, PD-1095). Required MIT UI/editor sources
+ * live in ./src/upstream, ConsorsOffice overlay/bridge modules live in ./src, and static assets
+ * live in ./static.
  *
  * Output: crates/consorsoffice-app/ui/hwp-studio (generated, not tracked).
  */
@@ -39,7 +40,6 @@ const bundledFontFiles = listFiles(fontsDir, '.woff2').map((name) => `fonts/${na
 
 export interface StudioViteOptions {
   upstreamSrc: string;
-  vendorWasm: string;
   outDir: string;
   version: string;
 }
@@ -145,7 +145,6 @@ function consorsOfficeStaticAssets(): Plugin {
 
 export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
   const upstreamSrc = resolve(opts.upstreamSrc);
-  const vendorWasm = resolve(opts.vendorWasm);
   const outDir = resolve(opts.outDir);
 
   return {
@@ -166,8 +165,6 @@ export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
     },
     resolve: {
       alias: [
-        { find: '@wasm/hwp2x.js', replacement: vendorWasm },
-        { find: /^@noble\/hashes\/(.*)$/, replacement: `${resolve(here, 'node_modules/@noble/hashes')}/$1` },
         { find: '@upstream', replacement: upstreamSrc },
         { find: '@', replacement: upstreamSrc },
       ],
@@ -182,17 +179,16 @@ export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
     server: {
       host: '127.0.0.1',
       port: 7711,
-      fs: { allow: [here, resolve(vendorWasm, '..'), fontsDir] },
+      fs: { allow: [here, fontsDir] },
     },
   };
 }
 
 export default defineConfig(() => {
-  const hwp2xPkg = JSON.parse(readFileSync(resolve(repoRoot, 'vendor/hwp2x-core/package.json'), 'utf-8'));
+  const studioPkg = JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf-8'));
   return buildStudioViteConfig({
     upstreamSrc: upstreamSrcDefault,
-    vendorWasm: resolve(repoRoot, 'vendor/hwp2x-core/hwp2x.js'),
     outDir: resolve(repoRoot, 'crates/consorsoffice-app/ui/hwp-studio'),
-    version: String(hwp2xPkg.version),
+    version: String(studioPkg.version),
   });
 });

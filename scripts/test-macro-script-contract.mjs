@@ -221,7 +221,7 @@ test("HWP automation surface keeps the opaque frame, command whitelist and reque
   assert.doesNotMatch(protocol, /'plugin-loader-v1'|'hwpctrl-v1'/);
   const main = read("apps/hwp-studio/src/main.ts");
   assert.match(main, /const automation = new AutomationHost\(/);
-  assert.match(main, /async automationExecute\(id, params, options\) \{\s*await initPromise;[\s\S]*?return runEditCommand\(/);
+  assert.match(main, /async automationExecute\(id, params, options\) \{\s*await initPromise;[\s\S]*?(?:return|await) runEditCommand\(/);
 });
 
 test("document settings and policy cross references resolve", () => {

@@ -6,17 +6,18 @@
 
 - **Rust 실행 파일**: 별도 로깅 크레이트(`log`·`tracing` 등)를 쓰지 않는다. 표준 출력(`println!`)은 사용자가 요청한 CLI 결과와 스모크 요약에만 쓰고, 진단·실패 문구는 표준 오류(`eprintln!`)로 보낸다. 로그 수준 필터와 타임스탬프는 없다.
 - **앱 WebUI (`crates/consorsoffice-app/ui/`, `vendor/` 제외)**: `console.*` 호출이 0건이다. 사용자에게 보여 줄 실패는 토스트·상태 표시줄·대화상자로 전달한다.
-- **한글 편집기 프레임 (`apps/hwp-studio/src/`)**: 복구 가능한 실패만 `console.warn` 19회, `console.error` 11회로 남긴다(17개 파일, 총 30회). `console.log`·`console.info`·`console.debug`·`console.trace`는 쓰지 않는다.
+- **한글 편집기 프레임 (`apps/hwp-studio/src/`)**: 복구 가능한 실패만 `console.warn` 20회, `console.error` 4회로 남긴다(16개 파일, 총 24회). `console.log`·`console.info`·`console.debug`·`console.trace`는 쓰지 않는다.
 - **macOS Quick Look 확장 (`apps/quicklook/Sources/`)**: OSLog `Logger` 2개로 3회 기록한다. `info`는 미리보기 준비의 쪽 수·바이트 수, `warning`은 건너뛴 이유 코드만 남기며 모두 `privacy: .public` 스칼라다. `print`·`NSLog`·`os_log` 직접 호출은 없고 파일 이름·경로·문서 내용은 기록하지 않는다.
 - **PDF 편집 워커**: 자식 프로세스의 표준 오류는 `Stdio::null()`로 버리고, 셸은 고정 문장만 받는다(PD-170). 워커 안의 파서 오류 상세는 페이지나 로그로 나가지 않는다.
 
 ### Rust 실행 파일
 
-Rust 실행 파일의 로그·CLI 출력 지점은 35개 파일이다.
+Rust 실행 파일의 로그·CLI 출력 지점은 36개 파일이다.
 
 | 파일 | 채널 |
 | :--- | :--- |
 | `crates/consorsoffice-app/src/http_server.rs` | stdout(`--serve` 주소·안내), stderr(바인드 오류) |
+| `crates/consorsoffice-app/src/hwp_session.rs` | stderr(네이티브 HWP 워커 패닉 격리) |
 | `crates/consorsoffice-app/src/main.rs` | stdout(도움말·자체 점검·검사 JSON·부트스트랩), stderr(사용법·명령 오류) |
 | `crates/consorsoffice-desktop/src/confirm_dialog.rs` | stderr |
 | `crates/consorsoffice-desktop/src/copilot_shared.rs` | stderr |
@@ -70,13 +71,12 @@ stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `
 | `apps/hwp-studio/src/command/section-break.ts` | 1 | 0 |
 | `apps/hwp-studio/src/command/sort.ts` | 1 | 0 |
 | `apps/hwp-studio/src/core/font-loader.ts` | 1 | 0 |
-| `apps/hwp-studio/src/core/wasm-bridge-recovery.ts` | 0 | 1 |
+| `apps/hwp-studio/src/core/wasm-bridge.ts` | 1 | 0 |
 | `apps/hwp-studio/src/embed/file-drop.ts` | 1 | 0 |
 | `apps/hwp-studio/src/embed/open-pipeline.ts` | 3 | 3 |
-| `apps/hwp-studio/src/embed/wasm-guard.ts` | 0 | 6 |
 | `apps/hwp-studio/src/main.ts` | 1 | 1 |
 
-17개 파일 30회(`warn` 19, `error` 11)다. WASM 트랩 복구 진단은 `apps/hwp-studio/src/embed/wasm-guard.ts`의 `WasmRecoveryEvent`(`at`·`method`·`message`·`stack`·`restored`)로 한정하고 `window.__eoWasmRecoveries` 메모리에만 쌓는다. 문서 바이트·파일 이름·문서 내용은 넣지 않는다. 렌더러 진단 전역(`window.__renderBackend`·`__renderBackendFallbackReason`·`__rendererSelection`)은 `apps/hwp-studio/src/main.ts`의 `import.meta.env.DEV` 분기 안에서만 설정한다.
+16개 파일 24회(`warn` 20, `error` 4)다. 한글 엔진은 네이티브 Rust 세션(`crates/consorsoffice-app/src/hwp_session.rs`)에서 `catch_unwind`로 패닉을 격리하고 구조화된 오류 코드만 반환한다(PD-1095). 문서 바이트·파일 이름·문서 내용은 넣지 않는다. 렌더러 진단 전역(`window.__renderBackend`·`__renderBackendFallbackReason`·`__rendererSelection`)은 `apps/hwp-studio/src/main.ts`의 `import.meta.env.DEV` 분기 안에서만 설정한다.
 
 ### macOS Quick Look
 
@@ -132,7 +132,7 @@ Rust 패닉은 기본 패닉 훅이 스레드 이름·위치·메시지를 표�
 | PDF 편집 워커 패닉 | `crates/consorsoffice-desktop/src/pdf_edit_worker.rs`·`crates/consorsoffice-desktop/src/pdf_edit_supervisor.rs`의 `catch_unwind` | 고정 `MSG_PANIC`·작업자 종료 문장 |
 | 최근 문서 미리보기 작업자 패닉 | `crates/consorsoffice-desktop/src/preview/bounded.rs` | `RenderError::Panicked`, 카드 없음 |
 | Quick Look Rust 패닉 | `apps/quicklook/rust/src/lib.rs`의 `guarded`, `apps/quicklook/rust/src/bounded.rs`의 `catch_unwind` | `STATUS_RENDER_FAILED`, 시스템 기본 아이콘·미리보기 |
-| 한글 WASM 패닉 | `apps/hwp-studio/src/main.ts`의 `init_panic_hook`, `apps/hwp-studio/src/embed/wasm-guard.ts`의 `isWasmTrap`·`guardEmbedRpcHandlers` | 트랩 복구 이벤트와 RPC 오류 |
+| 한글 네이티브 세션 패닉 | `crates/consorsoffice-app/src/hwp_session.rs`의 `std::panic::catch_unwind`, `apps/hwp-studio/src/embed/rpc-router.ts`의 `serializeEmbedRpcHandlers` | 워커 패닉 격리와 RPC 오류 |
 | 앱 WebUI 오류 | 토스트·상태 표시줄·대화상자 | 사용자 문장, 경로 없음 |
 
 PDF 편집 워커의 파서 오류는 `crates/consorsoffice-desktop/src/pdf_edit_inspect.rs`에서 고정 문장(`MSG_ENCRYPTED`·`MSG_UNREADABLE`)으로 바꾼다. 워커 표준 오류를 버리므로 상세를 로그에 남기지 않는다.
@@ -145,7 +145,7 @@ PDF 편집 워커의 파서 오류는 `crates/consorsoffice-desktop/src/pdf_edit
 - 최근 문서 미리보기 작업자 경계: PD-142
 - PDF 편집 워커와 고정 오류 문장: PD-170
 - API 키 비노출과 원격 개인정보 치환: PD-264, PD-360, `crates/consorsoffice-app/src/copilot/wire_error.rs`
-- 한글 편집기 WASM 복구·암호 비노출: `apps/hwp-studio/src/embed/wasm-guard.ts`, `apps/hwp-studio/src/embed/password-open.ts`, `apps/hwp-studio/src/embed/save-password.ts`
+- 한글 편집기 네이티브 세션 격리·암호 비노출: `crates/consorsoffice-app/src/hwp_session.rs`, `apps/hwp-studio/src/embed/password-open.ts`, `apps/hwp-studio/src/embed/save-password.ts`
 - 계약 시험: `scripts/test-logging-contract.mjs`
 
 ## 변경 규칙

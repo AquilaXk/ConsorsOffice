@@ -34,7 +34,7 @@
 | PDF 내보내기 | `crates/consorsoffice-desktop/src/pdf_job.rs`·`pdf_export.rs` | `guarded`가 변환 패닉을 `MSG_CONVERT_PANICKED`로 바꾸고 작업을 정리한다. 쪽 변환 스레드가 패닉해도 내보내기 실패로 끝난다. |
 | 첫 쪽 미리보기 | `crates/consorsoffice-desktop/src/save_file.rs`·`save_thumbnail.rs`·`preview/bounded.rs` | 미리보기 생성 패닉은 저장을 실패시키지 않고 원본 바이트로 저장한다. 시작 창 카드 렌더는 `RenderError::Panicked`로 실패한다. |
 | macOS 빠른 보기 | `apps/quicklook/rust/src/lib.rs`·`bounded.rs` | 모든 C 경계를 `catch_unwind`로 막고 `STATUS_RENDER_FAILED`를 돌려준다. 릴리스 프로필은 `panic = "abort"`를 쓰지 않는다. |
-| 한글 편집기 WASM | `apps/hwp-studio/src/main.ts`·`src/embed/wasm-guard.ts` | `init_panic_hook()`으로 패닉 위치를 남기고, WASM 트랩은 `isWasmTrap`으로 복구한다(PD-774). |
+| 한글 편집기 네이티브 세션 | `crates/consorsoffice-app/src/hwp_session.rs`·`apps/hwp-studio/src/embed/rpc-router.ts` | 네이티브 `hwp_session` 명령은 32 MiB 스택 워커 풀의 `catch_unwind` 경계와 세션 소유자 격리로 막고, 임베드 RPC는 `serializeEmbedRpcHandlers`로 직렬화한다(PD-1095). |
 
 ## 4. 실패 시 데이터 보존과 롤백
 
@@ -60,7 +60,7 @@
 | 모듈 | 열기 실패 | 저장·내보내기 실패 | 참고 |
 | :--- | :--- | :--- | :--- |
 | DOC·SHEET·SLIDE | `파일 열기 실패: 파일 이름 — 사유` | `문서 저장 실패 (<형식>): 사유`, 취소는 `문서 저장 취소 (<형식>): 저장 위치를 선택하지 않았습니다` | `workspace-tools.js`·`app.js`·`export-dialog.js`. 실패·취소 시 저장 기준선을 갱신하지 않는다(PD-073). |
-| HWP | `파일 열기 실패: 파일 이름 — 사유`, 취소는 `파일 열기를 취소했습니다 (파일 이름)` | `문서 저장 실패 (HWP): 사유`, 검증 실패는 HWP 대체 저장을 묻고, 비밀번호 문서 원본 덮어쓰기는 다른 이름으로 저장을 안내 | `hwp-session.js`. 저장할 바이트를 편집기 WASM으로 다시 읽어 검증한 뒤에만 전달하고, 실패·취소 시 수정 상태와 자동 저장본을 유지한다(PD-085, PD-120). |
+| HWP | `파일 열기 실패: 파일 이름 — 사유`, 취소는 `파일 열기를 취소했습니다 (파일 이름)` | `문서 저장 실패 (HWP): 사유`, 검증 실패는 HWP 대체 저장을 묻고, 비밀번호 문서 원본 덮어쓰기는 다른 이름으로 저장을 안내 | `hwp-session.js`. 저장할 바이트를 네이티브 `hwp_session` IPC(`verifyBytes`)로 다시 읽어 검증한 뒤에만 전달하고, 실패·취소 시 수정 상태와 자동 저장본을 유지한다(PD-085, PD-120, PD-1095). |
 | PDF | 원본 객체 편집이 거부되면 `원본 PDF 편집 불가: 사유 (읽어 온 텍스트만 편집합니다)`를 상태줄에 붙이고 텍스트 모델로 계속한다 | `문서 저장 실패 (PDF): 사유`, 검색 가능 PDF 내보내기는 `PDF 내보내기 실패: 사유` | `pdf-edit.js`·`pdf_job.rs`·`pdf_edit_budget.rs`. 암호화·한도 초과·손상 사유는 고정 문장으로 돌려주고 파일 이름·경로를 넣지 않는다(PD-170). |
 | BASE·BOARD | 패키지 모델이 틀리면 `파일 열기 실패: 파일 이름 — 사유`이고 교체하기 전에 전체를 검증한다 | `문서 저장 실패 (EOBASE/EOBOARD): 사유`, 내보내기는 `내보내기 실패 (<형식>): 사유` | `base-board-host.js`·`base-import.js`·`base-studio.js`·`board-studio.js`. 가져오기는 새 테이블·추가·바꾸기 모두 검증을 마친 뒤에만 상태를 바꾼다(PD-265, PD-357). |
 

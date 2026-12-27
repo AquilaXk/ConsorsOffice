@@ -1,5 +1,4 @@
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { bytesToHex, sha256 } from '@/core/sha256';
 
 import type { EventBus } from '../core/event-bus.ts';
 import type { DocumentPosition, FieldInfoResult } from '../core/types.ts';
@@ -53,6 +52,8 @@ export interface DocumentAgentWasm {
   setParaShapeId(section: number, paragraph: number, paraShapeId: number): string;
   getPageOfPosition(section: number, paragraph: number): { ok: boolean; page?: number };
   borrowDocumentHandle(): ExportableDocument | null;
+  exportHwp?(): Promise<Uint8Array> | Uint8Array;
+  exportHwpx?(): Promise<Uint8Array> | Uint8Array;
   beginDeferredPagination?(): void;
   flushDeferredPagination?(): void;
   cancelDeferredPagination?(): void;
@@ -272,7 +273,13 @@ function nonTargetManifestSha256(
   }));
 }
 
-function exportDocumentSha256(wasm: DocumentAgentWasm, format: 'hwp' | 'hwpx'): string {
+async function exportDocumentSha256(wasm: DocumentAgentWasm, format: 'hwp' | 'hwpx'): Promise<string> {
+  if (format === 'hwpx' && typeof wasm.exportHwpx === 'function') {
+    return digestBytes(await wasm.exportHwpx());
+  }
+  if (format === 'hwp' && typeof wasm.exportHwp === 'function') {
+    return digestBytes(await wasm.exportHwp());
+  }
   const document = wasm.borrowDocumentHandle();
   if (!document) throw new DocumentAgentError('TARGET_NOT_FOUND', '문서가 로드되지 않았습니다.');
   return digestBytes(format === 'hwpx' ? document.exportHwpx() : document.exportHwp());
@@ -343,7 +350,7 @@ export class DocumentAgentController {
     return { documentEpoch: this.documentEpoch, changeSeq: this.changeSeq };
   }
 
-  getDocumentState(): RhwpDocumentStateV1 {
+  async getDocumentState(): Promise<RhwpDocumentStateV1> {
     const revision = this.getDocumentRevision();
     const format = this.currentFormat();
     return {
@@ -352,7 +359,7 @@ export class DocumentAgentController {
       ...revision,
       dirty: this.deps.isDirty(),
       pageCount: this.deps.wasm.pageCount,
-      documentSha256: exportDocumentSha256(this.deps.wasm, format),
+      documentSha256: await exportDocumentSha256(this.deps.wasm, format),
     };
   }
 
@@ -424,7 +431,7 @@ export class DocumentAgentController {
     if (replay) {
       if (replay.status === 'applied'
           && replay.applyBindingSha256 === binding
-          && this.isCurrentReceiptState(
+          && await this.isCurrentReceiptState(
             replay.applyReceipt,
             replay.afterTarget,
             replay.applyReceipt.afterTextSha256,
@@ -438,7 +445,7 @@ export class DocumentAgentController {
     }
 
     const startedAt = this.now();
-    const state = this.getDocumentState();
+    const state = await this.getDocumentState();
     this.assertApplyFence(command, state);
     const beforeEvidence = collectTargetEvidence(this.deps.wasm, command.target);
     if (beforeEvidence.textSha256 !== command.expectedBeforeSha256) {
@@ -514,7 +521,6 @@ export class DocumentAgentController {
             if (wasm.pageCount !== state.pageCount) {
               throw new DocumentAgentError('PAGE_COUNT_CHANGED', '문서 페이지 수가 변경되었습니다.');
             }
-            afterDocumentSha256 = exportDocumentSha256(wasm, state.format);
             this.assertWithinBudget(startedAt);
             return {
               sectionIndex: afterTarget.section,
@@ -536,6 +542,7 @@ export class DocumentAgentController {
           selection: 'moveToResult',
         },
       }, async () => {
+        afterDocumentSha256 = await exportDocumentSha256(this.deps.wasm, state.format);
         await this.deps.render();
         this.assertWithinBudget(startedAt);
       });
@@ -598,7 +605,7 @@ export class DocumentAgentController {
     if (entry?.status === 'reverted') {
       if (entry.revertBindingSha256 === binding
           && entry.revertReceipt
-          && this.isCurrentReceiptState(
+          && await this.isCurrentReceiptState(
             entry.revertReceipt,
             entry.beforeTarget,
             entry.revertReceipt.afterTextSha256,
@@ -614,7 +621,7 @@ export class DocumentAgentController {
     }
 
     const startedAt = this.now();
-    const state = this.getDocumentState();
+    const state = await this.getDocumentState();
     if (command.expectedDocumentEpoch !== state.documentEpoch) {
       throw new DocumentAgentError('DOCUMENT_EPOCH_MISMATCH', 'document epoch가 다릅니다.');
     }
@@ -693,7 +700,6 @@ export class DocumentAgentController {
             if (wasm.pageCount !== entry.applyReceipt.pageCountBefore) {
               throw new DocumentAgentError('PAGE_COUNT_CHANGED', 'revert 뒤 페이지 수가 다릅니다.');
             }
-            afterDocumentSha256 = exportDocumentSha256(wasm, state.format);
             this.assertWithinBudget(startedAt);
             return {
               sectionIndex: entry.beforeTarget.section,
@@ -715,6 +721,7 @@ export class DocumentAgentController {
           selection: 'moveToResult',
         },
       }, async () => {
+        afterDocumentSha256 = await exportDocumentSha256(this.deps.wasm, state.format);
         await this.deps.render();
         this.assertWithinBudget(startedAt);
       });
@@ -861,13 +868,13 @@ export class DocumentAgentController {
     );
   }
 
-  private isCurrentReceiptState(
+  private async isCurrentReceiptState(
     receipt: RhwpTextCommandReceiptV1,
     target: RhwpBodyParagraphTargetV1,
     expectedTextSha256: string,
-  ): boolean {
+  ): Promise<boolean> {
     try {
-      const state = this.getDocumentState();
+      const state = await this.getDocumentState();
       if (state.documentEpoch !== receipt.documentEpoch
           || state.changeSeq !== receipt.afterChangeSeq
           || state.documentSha256 !== receipt.afterDocumentSha256) return false;

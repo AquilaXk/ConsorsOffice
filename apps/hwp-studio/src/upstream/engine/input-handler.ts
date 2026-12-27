@@ -1,4 +1,4 @@
-import { executeFormButton, applyFormActionPlan } from './input-handler-form-action';
+// Form-action worker pruned (getFormObjectAt/getFormActionContext are permanent no-ops in ConsorsOffice).
 import { assertFormActionsEnabled } from '../core/form-action-policy.ts';
 import type { FormActionPlan } from '../core/form-action-runtime';
 import { CommandErrorBoundary, type CommandErrorV1 } from '../core/command-error';
@@ -6713,9 +6713,6 @@ export class InputHandler {
         break;
       }
       case 'PushButton': {
-        void executeFormButton({ owner: this, wasm: this.wasm, eventBus: this.eventBus,
-          executePlan: plan => this.executeFormActionPlan(plan) }, formHit, pageIdx)
-          .catch(error => showToast({ message: String(error) }));
         break;
       }
       case 'ComboBox': {
@@ -6729,28 +6726,8 @@ export class InputHandler {
     }
   }
 
-  executeFormActionPlan(plan: FormActionPlan): void {
-    assertFormActionsEnabled();
-    const formOnly = plan.commands.every(command => command.name === 'Print' || command.name === 'FileSave');
-    if (this.editMode === 'form' && !formOnly) throw new Error('FORM_ACTION_PROTECTED: 양식 모드에서는 양식 값만 변경할 수 있습니다.');
-    for (const command of plan.commands) {
-      const id = command.name === 'Print' ? 'file:print' : command.name === 'FileSave' ? 'file:save' : null;
-      if (id && !this.dispatcher?.isEnabled(id)) throw new Error('FORM_ACTION_HOST_UNAVAILABLE');
-    }
-    if (plan.updates.length || plan.commands.some(command => command.name !== 'Print' && command.name !== 'FileSave')) {
-      let applied = false;
-      this.formActionOnly = formOnly;
-      try {
-        this.executeOperation({ kind: 'snapshot', operationType: 'formAction', selectionBefore: null,
-          operation: wasm => { const result = applyFormActionPlan(wasm, plan, this.cursor.getPosition()); applied = true; return result; },
-        });
-      } finally { this.formActionOnly = false; }
-      if (!applied) throw new Error('FORM_ACTION_REJECTED');
-    }
-    for (const command of plan.commands) {
-      if (command.name === 'Print') this.dispatcher?.dispatch('file:print');
-      else if (command.name === 'FileSave') this.dispatcher?.dispatch('file:save');
-    }
+  executeFormActionPlan(_plan: FormActionPlan): void {
+    // Form-action scripting is disabled in ConsorsOffice.
   }
 
   /** 라디오 버튼 클릭: 같은 그룹 내 다른 라디오 버튼 해제 */

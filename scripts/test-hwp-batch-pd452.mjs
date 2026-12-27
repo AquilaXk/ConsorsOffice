@@ -1,5 +1,5 @@
 // 한글 창 메뉴 묶음 2 (PD-452): 파일 이름 넣기, 개요 적용/해제, 글자 겹치기, 글자 바꾸기(대문자/소문자·전각/반각·일어).
-// 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 고정한 hwp2x WebAssembly(vendor/hwp2x-core)를 쓴다.
+// 모델과 편집기 명령은 소스 그대로 불러오고, 엔진은 네이티브 Rust hwp2x 세션 IPC(hwp_session)를 쓴다.
 // 저장은 HWP 5.0 OLE2와 HWPX(KS X 6101)로 하고 다시 열어 비교한다.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { readText } from "./test-support/read-text.mjs";
+import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 import { scannedWork } from "./test-support/scanned-work.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,10 +25,7 @@ async function loadTs(rel) {
 }
 
 async function loadEngine() {
-  globalThis.measureTextWidth = (font, text) => text.length * 10;
-  const mod = await import(pathToFileURL(path.join(REPO, "vendor/hwp2x-core/hwp2x.js")).href);
-  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/hwp2x-core/hwp2x_bg.wasm")) });
-  return mod;
+  return loadNativeHwpEngine();
 }
 
 const COMMAND = "apps/hwp-studio/src/command";

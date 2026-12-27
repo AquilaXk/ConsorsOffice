@@ -337,24 +337,41 @@ fn test_bundle_files_are_binary_exact_with_mime_and_iframe_csp() {
     )));
     assert_eq!(body, std::fs::read(bundle.join("index.html")).unwrap());
 
-    let wasm = std::fs::read_dir(bundle.join("assets"))
+    let has_wasm = std::fs::read_dir(bundle.join("assets"))
         .unwrap()
         .filter_map(Result::ok)
-        .find(|e| e.file_name().to_string_lossy().ends_with(".wasm"))
-        .expect("bundle has a wasm module");
+        .any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .ends_with(".wasm")
+        });
+    assert!(
+        !has_wasm,
+        "native Rust IPC bundle must contain zero .wasm modules (PD-1095)"
+    );
+
+    let js_asset = std::fs::read_dir(bundle.join("assets"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|e| e.file_name().to_string_lossy().ends_with(".js"))
+        .expect("bundle has a js module");
     let (head, body) = split_response(&get(
         port,
-        &format!("/hwp-studio/assets/{}", wasm.file_name().to_string_lossy()),
+        &format!(
+            "/hwp-studio/assets/{}",
+            js_asset.file_name().to_string_lossy()
+        ),
     ));
     assert!(
-        head.contains("Content-Type: application/wasm\r\n"),
+        head.contains("Content-Type: text/javascript; charset=utf-8\r\n")
+            || head.contains("Content-Type: application/javascript; charset=utf-8\r\n"),
         "{head}"
     );
-    assert_eq!(&body[..4], b"\0asm");
     assert_eq!(
         body,
-        std::fs::read(wasm.path()).unwrap(),
-        "binary body must be byte exact"
+        std::fs::read(js_asset.path()).unwrap(),
+        "bundle js body must be byte exact"
     );
 
     let font = std::fs::read_dir(bundle.join("fonts"))
@@ -362,11 +379,16 @@ fn test_bundle_files_are_binary_exact_with_mime_and_iframe_csp() {
         .filter_map(Result::ok)
         .find(|e| e.file_name().to_string_lossy().ends_with(".woff2"))
         .expect("bundle has a font");
-    let (head, _) = split_response(&get(
+    let (head, body) = split_response(&get(
         port,
         &format!("/hwp-studio/fonts/{}", font.file_name().to_string_lossy()),
     ));
     assert!(head.contains("Content-Type: font/woff2\r\n"), "{head}");
+    assert_eq!(
+        body,
+        std::fs::read(font.path()).unwrap(),
+        "binary font body must be byte exact"
+    );
 
     let (head, _) = split_response(&get(port, "/"));
     assert!(
@@ -665,10 +687,11 @@ fn test_editor_csp_names_the_page_origin_not_self() {
     let by_name = get_with_host(port, "/hwp-studio/nope.js", &format!("localhost:{port}"));
     assert!(
         by_name.contains(&format!(
-            "default-src http://localhost:{port}; script-src http://localhost:{port} 'wasm-unsafe-eval'"
+            "default-src http://localhost:{port}; script-src http://localhost:{port};"
         )),
         "{by_name}"
     );
+    assert!(!by_name.contains("wasm-unsafe-eval"), "{by_name}");
     let ipv6 = get_with_host(port, "/hwp-studio/nope.js", &format!("[::1]:{port}"));
     assert!(
         ipv6.contains(&format!("default-src http://[::1]:{port};")),

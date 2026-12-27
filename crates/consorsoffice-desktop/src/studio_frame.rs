@@ -127,7 +127,7 @@ pub(crate) fn harden_studio_response(
 mod tests {
     use super::*;
 
-    const APP_CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'";
+    const APP_CSP: &str = "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'";
 
     fn request(uri: &str) -> Request<Vec<u8>> {
         Request::builder().uri(uri).body(Vec::new()).unwrap()
@@ -165,14 +165,14 @@ mod tests {
             assert!(!csp.contains("ipc"), "{uri}: {csp}");
             assert_eq!(html.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], "*", "{uri}");
         }
-        let mut wasm = response("application/wasm");
+        let mut asset = response("text/javascript; charset=utf-8");
         harden_studio_response(
-            &request("tauri://localhost/hwp-studio/assets/rhwp_bg.wasm"),
-            &mut wasm,
+            &request("tauri://localhost/hwp-studio/assets/index.js"),
+            &mut asset,
         );
-        assert_eq!(wasm.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        assert_eq!(asset.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], "*");
         assert_eq!(
-            wasm.headers()[CONTENT_SECURITY_POLICY],
+            asset.headers()[CONTENT_SECURITY_POLICY],
             APP_CSP,
             "only documents get the editor CSP"
         );
@@ -185,17 +185,19 @@ mod tests {
         let windows = studio_csp_value(app_origin(true));
         assert_eq!(
             windows.to_str().unwrap(),
-            "default-src http://tauri.localhost; script-src http://tauri.localhost 'wasm-unsafe-eval'; \
+            "default-src http://tauri.localhost; script-src http://tauri.localhost; \
              img-src http://tauri.localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
              frame-ancestors http://tauri.localhost"
         );
         let mac = studio_csp_value(app_origin(false));
         assert_eq!(
             mac.to_str().unwrap(),
-            "default-src tauri://localhost; script-src tauri://localhost 'wasm-unsafe-eval'; \
+            "default-src tauri://localhost; script-src tauri://localhost; \
              img-src tauri://localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
              frame-ancestors tauri://localhost"
         );
+        assert!(!windows.to_str().unwrap().contains("wasm-unsafe-eval"));
+        assert!(!mac.to_str().unwrap().contains("wasm-unsafe-eval"));
         // Both are origins the shell accepts for navigation, i.e. the ones its pages are served from.
         for windows in [true, false] {
             let url = tauri::Url::parse(&format!("{}/index.html", app_origin(windows))).unwrap();

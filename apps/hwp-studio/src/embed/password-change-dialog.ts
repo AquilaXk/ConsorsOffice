@@ -98,11 +98,32 @@ class ChangePasswordDialog extends ModalDialog {
       : { kind: 'clear', current };
   }
 
+  private validating = false;
+
   protected onConfirm(): boolean {
+    if (this.validating) return false;
     const request = this.request();
-    const message = this.options.validate(request);
-    if (message !== null) {
-      this.error.textContent = message;
+    const outcome = this.options.validate(request);
+    if (outcome instanceof Promise) {
+      this.validating = true;
+      void outcome.then((message) => {
+        this.validating = false;
+        if (message !== null) {
+          this.error.textContent = message;
+          this.error.hidden = false;
+          return;
+        }
+        this.resolve(request);
+        this.hide();
+      }, () => {
+        this.validating = false;
+        this.error.textContent = '현재 암호가 맞지 않습니다.';
+        this.error.hidden = false;
+      });
+      return false;
+    }
+    if (outcome !== null) {
+      this.error.textContent = outcome;
       this.error.hidden = false;
       return false;
     }

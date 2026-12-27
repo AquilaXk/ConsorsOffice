@@ -34,7 +34,7 @@ function packageManifestLicense(cargoText) {
 }
 
 function projectPackageFiles(dir = ROOT, rel = "", out = []) {
-  const skip = new Set([".git", ".worktrees", "node_modules", "target", "dist", ".build", ".astro", "third_party", "vendor"]);
+  const skip = new Set([".git", ".scratch", ".worktrees", "node_modules", "target", "target-193", "dist", ".build", ".astro", "third_party", "vendor"]);
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (!skip.has(entry.name)) projectPackageFiles(path.join(dir, entry.name), rel ? `${rel}/${entry.name}` : entry.name, out);
@@ -120,7 +120,7 @@ test("THIRD_PARTY_NOTICES names every vendored directory and every referenced ve
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  assert.ok(vendorDirs.length >= 3);
+  assert.ok(vendorDirs.length >= 2);
   const referenced = new Set();
   for (const match of notices.matchAll(/(?:^|[`\s])vendor\/([A-Za-z0-9._-]+)(?=[/`\s.,;)]|$)/gm)) {
     referenced.add(match[1]);

@@ -1,11 +1,8 @@
-// ConsorsOffice: hwp2x v0.5.4 WASM bridge for apps/hwp-studio.
-// Replaces the legacy rhwp bridge while preserving the full WasmBridge and TypedWasmDoc surface
-// consumed by CanvasView, PageRenderer, InputHandler, Toolbar, Ruler, embed RPCs, and commands.
+// ConsorsOffice: Native Rust hwp2x 0.5.5 IPC bridge for apps/hwp-studio (PD-1095).
+// Replaces the legacy WASM bridge with zero WebAssembly and zero runtime npm dependencies,
+// using coalesced EditTurnDelta + O(1) client read-cache + serialized async FIFO edit queue
+// over the sandbox-preserving MessagePort reverse-RPC transport.
 
-import init, { HwpDocument } from '@wasm/hwp2x.js';
-import * as wasmExports from '@wasm/hwp2x.js';
-import { blake3 } from '@noble/hashes/blake3.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
 import { substituteCssFontFamily } from '@/core/font-substitution';
 import { isRecord, parseWasmJson } from './wasm-boundary.ts';
 import type { FileSystemFileHandleLike } from '@/command/file-system-access';
@@ -14,7 +11,6 @@ import type {
   CanvasKitDocumentPreflight,
   CellBbox,
   CellInfo,
-  CellPathLike,
   CellProperties,
   CharProperties,
   CharShapeRun,
@@ -31,7 +27,6 @@ import type {
   LineInfo,
   MoveVerticalResult,
   NavContextEntry,
-  NearestControl,
   NoteEditInfo,
   PageBorderFillSettings,
   PageDef,
@@ -53,6 +48,7 @@ import type { BodyParagraphAddress } from '@/core/canvas-metric-session';
 import type { EmbedFontDecisionTraceV1 } from '@/core/font-decision-trace';
 import type { LocalBodyTextReplaceResult } from '@/core/local-text-replace-result';
 import type { TypedWasmDoc } from './wasm-boundary.ts';
+import type { ShellHwpRpcBridge } from '../embed/native-hwp-rpc.ts';
 import { Hwp2xImageCache, paintHwp2xLayerTree, type Hwp2xLayerTree } from './hwp2x-canvas.ts';
 
 export type RemovedParaMeta = Record<string, unknown>;
@@ -151,69 +147,31 @@ const DEFAULT_MARGIN_TOP_PX = 20 * MM_TO_PX;
 const DEFAULT_MARGIN_BOTTOM_PX = 15 * MM_TO_PX;
 const DEFAULT_MARGIN_HF_PX = 15 * MM_TO_PX;
 const SNAPSHOT_CAPACITY = 100;
-
-const PAGE_NUM_POS_TO_STR: Record<number, string> = {
-  0: 'none',
-  1: 'top_left',
-  2: 'top_center',
-  3: 'top_right',
-  4: 'bottom_left',
-  5: 'bottom_center',
-  6: 'bottom_right',
-  7: 'outside_top',
-  8: 'outside_bottom',
-  9: 'inside_top',
-  10: 'inside_bottom',
-};
-
-const PAGE_NUM_FMT_TO_STR: Record<number, string> = {
-  0: 'digit',
-  1: 'circled_digit',
-  2: 'upper_roman',
-  3: 'lower_roman',
-  4: 'upper_alpha',
-  5: 'lower_alpha',
-  6: 'upper_alpha',
-  7: 'lower_alpha',
-  8: 'hangul_syllable',
-  9: 'hangul_syllable',
-  10: 'hangul_jamo',
-  11: 'hangul_jamo',
-  12: 'hangul_syllable',
-  13: 'digit',
-  14: 'circled_digit',
-  15: 'digit',
-  16: 'digit',
-};
+const PAGE_TREE_CACHE_LIMIT = 64;
 
 const OUTLINE_NUM_FMT_BY_CODE: Record<number, string> = {
-  0: 'digit',
-  1: 'circled_digit',
-  2: 'upper_roman',
-  3: 'lower_roman',
-  4: 'upper_alpha',
-  5: 'lower_alpha',
-  6: 'circled_upper_alpha',
-  7: 'hanja',
-  8: 'hangul_syllable',
-  9: 'circled_hangul_syllable',
-  10: 'hangul_jamo',
-  11: 'circled_hangul_jamo',
+  0: 'digit', 1: 'circled_digit', 2: 'upper_roman', 3: 'lower_roman',
+  4: 'upper_alpha', 5: 'lower_alpha', 6: 'circled_upper_alpha', 7: 'hanja',
+  8: 'hangul_syllable', 9: 'circled_hangul_syllable', 10: 'hangul_jamo', 11: 'circled_hangul_jamo',
 };
 
 const OUTLINE_NUM_FMT_TO_HWP2X: Record<string, string> = {
-  Digit: 'digit',
-  CircledDigit: 'circled_digit',
-  RomanCapital: 'upper_roman',
-  RomanSmall: 'lower_roman',
-  LatinCapital: 'upper_alpha',
-  LatinSmall: 'lower_alpha',
-  CircledLatinCapital: 'circled_upper_alpha',
-  CircledLatinSmall: 'circled_lower_alpha',
-  HangulSyllable: 'hangul_syllable',
-  CircledHangulSyllable: 'circled_hangul_syllable',
-  HangulJamo: 'hangul_jamo',
-  CircledHangulJamo: 'circled_hangul_jamo',
+  Digit: 'digit', CircledDigit: 'circled_digit', RomanCapital: 'upper_roman', RomanSmall: 'lower_roman',
+  LatinCapital: 'upper_alpha', LatinSmall: 'lower_alpha', CircledLatinCapital: 'circled_upper_alpha',
+  CircledLatinSmall: 'circled_lower_alpha', HangulSyllable: 'hangul_syllable',
+  CircledHangulSyllable: 'circled_hangul_syllable', HangulJamo: 'hangul_jamo', CircledHangulJamo: 'circled_hangul_jamo',
+};
+
+const ALIGN_TO_HWP2X: Record<string, string> = {
+  left: 'left', center: 'center', right: 'right', justify: 'justify',
+  distribute: 'distribute', split: 'distribute_space', division: 'distribute_space',
+  Left: 'left', Center: 'center', Right: 'right', Justify: 'justify',
+  Distribute: 'distribute', DistributeSpace: 'distribute_space',
+};
+
+const ALIGN_TO_CMD_VARIANT: Record<string, string> = {
+  left: 'Left', center: 'Center', right: 'Right', justify: 'Justify',
+  distribute: 'Distribute', split: 'DistributeSpace', division: 'DistributeSpace',
 };
 
 const UNSUPPORTED_JSON = JSON.stringify({ ok: false, error: '지원하지 않는 기능입니다.' });
@@ -222,6 +180,21 @@ function applyToString(applyTo: number): 'both' | 'even' | 'odd' {
   if (applyTo === 1) return 'even';
   if (applyTo === 2) return 'odd';
   return 'both';
+}
+
+function isArray(value: unknown): value is unknown[] { return Array.isArray(value); }
+function numOr(value: unknown, fallback: number): number { return typeof value === 'number' && Number.isFinite(value) ? value : fallback; }
+function strOr(value: unknown, fallback: string): string { return typeof value === 'string' ? value : fallback; }
+function boolOr(value: unknown, fallback: boolean): boolean { return typeof value === 'boolean' ? value : fallback; }
+
+function parseWasmRecord(raw: string | undefined | null, label: string): Record<string, unknown> {
+  if (typeof raw !== 'string' || raw.length === 0) return {};
+  return parseWasmJson(raw, isRecord, label);
+}
+
+function parseWasmArray(raw: string | undefined | null, label: string): unknown[] {
+  if (typeof raw !== 'string' || raw.length === 0) return [];
+  return parseWasmJson(raw, isArray, label);
 }
 
 function parseSingleCellPath(pathJson: string): { controlIndex: number; cellIndex: number; cellParaIndex: number } | null {
@@ -247,33 +220,16 @@ function parseSingleCellPath(pathJson: string): { controlIndex: number; cellInde
   return null;
 }
 
-const ALIGN_TO_HWP2X: Record<string, string> = {
-  left: 'left',
-  center: 'center',
-  right: 'right',
-  justify: 'justify',
-  distribute: 'distribute',
-  split: 'distribute_space',
-  division: 'distribute_space',
-  Left: 'left',
-  Center: 'center',
-  Right: 'right',
-  Justify: 'justify',
-  Distribute: 'distribute',
-  DistributeSpace: 'distribute_space',
-};
+function isHwp2xLayerTree(value: unknown): value is Hwp2xLayerTree {
+  return isRecord(value) && typeof value.widthPx === 'number' && typeof value.heightPx === 'number' && Array.isArray(value.layers);
+}
 
-const ALIGN_TO_CMD_VARIANT: Record<string, string> = {
-  left: 'Left',
-  center: 'Center',
-  right: 'Right',
-  justify: 'Justify',
-  distribute: 'Distribute',
-  split: 'DistributeSpace',
-  division: 'DistributeSpace',
-};
-
-let canvasFontSubstitutionInstalled = false;
+function normalizeFormatName(raw: string): 'hwp' | 'hwpx' | 'hml' {
+  const lower = String(raw || '').toLowerCase();
+  if (lower === 'hwpx') return 'hwpx';
+  if (lower === 'hml') return 'hml';
+  return 'hwp';
+}
 
 function isHwp3Document(data: Uint8Array): boolean {
   if (data.byteLength < 20) return false;
@@ -284,6 +240,8 @@ function isHwp3Document(data: Uint8Array): boolean {
   return true;
 }
 
+let canvasFontSubstitutionInstalled = false;
+
 function installCanvasFontSubstitution(): void {
   if (canvasFontSubstitutionInstalled || typeof CanvasRenderingContext2D === 'undefined') return;
   const proto = CanvasRenderingContext2D.prototype;
@@ -292,25 +250,48 @@ function installCanvasFontSubstitution(): void {
   Object.defineProperty(proto, 'font', {
     configurable: true,
     enumerable: descriptor.enumerable,
-    get() {
-      return descriptor.get!.call(this);
-    },
-    set(value: string) {
-      descriptor.set!.call(this, substituteCssFontFamily(String(value)));
-    },
+    get() { return descriptor.get!.call(this); },
+    set(value: string) { descriptor.set!.call(this, substituteCssFontFamily(String(value))); },
   });
   canvasFontSubstitutionInstalled = true;
 }
 
-function normalizeLoadError(error: unknown, withPassword: boolean): Error {
-  const raw = error instanceof Error ? error.message : String(error);
-  if (/PasswordRequired|requires a password|Password-encrypted/i.test(raw)) {
-    return new Error('비밀번호가 필요한 암호 문서입니다.');
-  }
-  if (withPassword && /WrongPassword|password verification failed|corrupt deflate stream|decrypt/i.test(raw)) {
-    return new Error('비밀번호가 일치하지 않거나 암호화 데이터가 손상되었습니다.');
-  }
-  return error instanceof Error ? error : new Error(raw);
+function defaultSectionDef(): SectionDef {
+  return {
+    outlineNumberingId: 1, pageNum: 1, pageNumType: 0, pictureNum: 1, tableNum: 1, equationNum: 1,
+    columnSpacing: 2268, defaultTabSpacing: 8000, hideHeader: false, hideFooter: false,
+    hideMasterPage: false, hideBorder: false, hideFill: false, hideEmptyLine: false,
+  };
+}
+
+function defaultPageDef(widthMm = 210, heightMm = 297): PageDef {
+  return {
+    width: Math.round(widthMm * MM_TO_HU), height: Math.round(heightMm * MM_TO_HU),
+    marginLeft: Math.round(30 * MM_TO_HU), marginRight: Math.round(30 * MM_TO_HU),
+    marginTop: Math.round(20 * MM_TO_HU), marginBottom: Math.round(15 * MM_TO_HU),
+    marginHeader: Math.round(15 * MM_TO_HU), marginFooter: Math.round(15 * MM_TO_HU),
+    marginGutter: 0, landscape: widthMm > heightMm, binding: 0,
+  };
+}
+
+function defaultCharProperties(): CharProperties {
+  return {
+    fontSize: 1000, bold: false, italic: false, underline: false, underlineType: 'None',
+    underlineShape: 0, underlineColor: '#000000', strikethrough: false, strikeShape: 0,
+    strikeColor: '#000000', textColor: '#000000', shadeColor: 'none', fontFamily: '함초롬바탕',
+    fontId: 0, superscript: false, subscript: false, emboss: false, engrave: false,
+    outlineType: 0, shadowType: 0, shadowColor: '#808080', shadowOffsetX: 10, shadowOffsetY: 10,
+    emphasisDot: 0, kerning: false, ratio: 100, spacing: 0, relSize: 100, offset: 0,
+  };
+}
+
+function defaultParaProperties(): ParaProperties {
+  return {
+    alignment: 'justify', lineSpacing: 160, lineSpacingType: 'Percent', indent: 0,
+    marginLeft: 0, marginRight: 0, spacingBefore: 0, spacingAfter: 0,
+    headType: 'None', paraLevel: 0, numberingId: 0, widowOrphan: false,
+    keepWithNext: false, keepLines: false, pageBreakBefore: false,
+  };
 }
 
 interface PageNumberRecord {
@@ -318,16 +299,6 @@ interface PageNumberRecord {
   format: number;
   dash: boolean;
   startNumber: number;
-}
-
-interface StoredSnapshot {
-  bytes: Uint8Array;
-  sourceFormat: 'hwp' | 'hwpx' | 'hml';
-  undoDepth: number;
-  timelineId: number;
-  pageNumbers: Array<[number, PageNumberRecord]>;
-  sectionDefs: Array<[number, SectionDef]>;
-  fileName: string;
 }
 
 interface Hwp2xInfoJson {
@@ -345,158 +316,210 @@ interface Hwp2xInfoJson {
   page_height_mm?: number;
 }
 
-function defaultSectionDef(): SectionDef {
-  return {
-    outlineNumberingId: 1,
-    pageNum: 1,
-    pageNumType: 0,
-    pictureNum: 1,
-    tableNum: 1,
-    equationNum: 1,
-    columnSpacing: 2268,
-    defaultTabSpacing: 8000,
-    hideHeader: false,
-    hideFooter: false,
-    hideMasterPage: false,
-    hideBorder: false,
-    hideFill: false,
-    hideEmptyLine: false,
+interface CachedCell {
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+  paragraphs: string[];
+}
+
+interface CachedTable {
+  tableIndex: number;
+  rowCount: number;
+  colCount: number;
+  cellCount: number;
+  bboxes: CellBbox[];
+  cells: Map<string, CachedCell>;
+}
+
+interface CachedParagraph {
+  text: string;
+  controls: Array<Record<string, unknown>>;
+  paraProps: ParaProperties;
+  styleId: number;
+  tables: Map<number, CachedTable>;
+}
+
+interface CachedSection {
+  totalParagraphs: number;
+  paragraphs: CachedParagraph[];
+}
+
+interface StyleEntry {
+  id: number;
+  name: string;
+  englishName: string;
+  paraShapeId: number;
+  charShapeId: number;
+  type: number;
+  nextStyleId: number;
+}
+
+interface LocalSnapshotEntry {
+  sections: CachedSection[];
+  paraCounts: number[];
+  pageCount: number;
+  sectionCount: number;
+  pageNumbers: Array<[number, PageNumberRecord]>;
+  sectionDefs: Array<[number, SectionDef]>;
+  headerFooters: Array<[number, Record<string, unknown>]>;
+  columnDefs: Array<[string, Record<string, unknown>]>;
+  fields: unknown[];
+  outline: unknown[];
+  fileName: string;
+}
+
+function stripNoteMarkers(full: string, controls: ReadonlyArray<Record<string, unknown>>): string {
+  if (!full.includes('[')) return full;
+  const noteMarkers = controls
+    .filter((c) => (c.kind === 'footnote' || c.kind === 'endnote') && typeof c.char_offset === 'number')
+    .sort((a, b) => (b.char_offset as number) - (a.char_offset as number));
+  if (noteMarkers.length === 0) return full;
+  const chars = [...full];
+  for (const marker of noteMarkers) {
+    const num = typeof marker.number === 'number' ? marker.number : null;
+    const token = num !== null ? `[${num}]` : null;
+    const offset = marker.char_offset as number;
+    if (token && chars.slice(offset, offset + token.length).join('') === token) {
+      chars.splice(offset, token.length);
+    } else {
+      const tail = chars.slice(offset).join('');
+      const m = /^\[\d+\]/.exec(tail);
+      if (m) chars.splice(offset, m[0].length);
+    }
+  }
+  return chars.join('');
+}
+
+function logicalOffsetToRawTextOffset(
+  full: string,
+  controls: ReadonlyArray<Record<string, unknown>>,
+  logicalOffset: number,
+): number {
+  const chars = [...full];
+  if (logicalOffset <= 0) return 0;
+  if (!full.includes('[')) return Math.min(logicalOffset, chars.length);
+  const noteMarkers = controls
+    .filter((c) => (c.kind === 'footnote' || c.kind === 'endnote') && typeof c.char_offset === 'number')
+    .sort((a, b) => (a.char_offset as number) - (b.char_offset as number));
+  if (noteMarkers.length === 0) return Math.min(logicalOffset, chars.length);
+  const spans: Array<{ start: number; len: number }> = [];
+  for (const marker of noteMarkers) {
+    const start = marker.char_offset as number;
+    const num = typeof marker.number === 'number' ? marker.number : null;
+    const token = num !== null ? `[${num}]` : null;
+    let len = 0;
+    if (token && chars.slice(start, start + token.length).join('') === token) {
+      len = token.length;
+    } else {
+      const m = /^\[\d+\]/.exec(chars.slice(start).join(''));
+      if (m) len = m[0].length;
+    }
+    if (len > 0) spans.push({ start, len });
+  }
+  let raw = 0;
+  let logical = 0;
+  let spanIdx = 0;
+  while (raw < chars.length && logical < logicalOffset) {
+    if (spanIdx < spans.length && raw === spans[spanIdx].start) {
+      raw += spans[spanIdx].len;
+      spanIdx += 1;
+      continue;
+    }
+    raw += 1;
+    logical += 1;
+  }
+  while (spanIdx < spans.length && raw === spans[spanIdx].start) {
+    raw += spans[spanIdx].len;
+    spanIdx += 1;
+  }
+  return Math.min(raw, chars.length);
+}
+
+function parseParaPropsRecord(parsed: Record<string, unknown>): { props: ParaProperties; styleId: number } {
+  const headingKind = strOr(parsed.headingKind, 'none').toLowerCase();
+  const headType = headingKind === 'outline' ? 'Outline' : headingKind === 'number' ? 'Number' : headingKind === 'bullet' ? 'Bullet' : 'None';
+  const paraShapeId = numOr(parsed.paraShapeId, 0);
+  const props: ParaProperties = {
+    ...defaultParaProperties(),
+    paraShapeId,
+    alignment: strOr(parsed.alignment, 'justify').toLowerCase(),
+    lineSpacing: numOr(parsed.lineSpacing, 160),
+    lineSpacingType: strOr(parsed.lineSpacingKind, 'percent') === 'fixed' ? 'Fixed' : 'Percent',
+    indent: numOr(parsed.indentHu, 0),
+    marginLeft: numOr(parsed.marginLeftHu, 0),
+    marginRight: numOr(parsed.marginRightHu, 0),
+    spacingBefore: numOr(parsed.spaceBeforeHu, 0),
+    spacingAfter: numOr(parsed.spaceAfterHu, 0),
+    headType,
+    numberingId: numOr(parsed.headingId, headType === 'None' ? 0 : 1),
+    paraLevel: numOr(parsed.outlineLevel, 0),
+    keepWithNext: boolOr(parsed.keepWithNext, false),
+    keepLines: boolOr(parsed.keepLinesTogether, false),
+    pageBreakBefore: boolOr(parsed.pageBreakBefore, false),
   };
+  return { props, styleId: numOr(parsed.styleId, 0) };
 }
 
-function defaultPageDef(widthMm = 210, heightMm = 297): PageDef {
-  return {
-    width: Math.round(widthMm * MM_TO_HU),
-    height: Math.round(heightMm * MM_TO_HU),
-    marginLeft: Math.round(30 * MM_TO_HU),
-    marginRight: Math.round(30 * MM_TO_HU),
-    marginTop: Math.round(20 * MM_TO_HU),
-    marginBottom: Math.round(15 * MM_TO_HU),
-    marginHeader: Math.round(15 * MM_TO_HU),
-    marginFooter: Math.round(15 * MM_TO_HU),
-    marginGutter: 0,
-    landscape: widthMm > heightMm,
-    binding: 0,
-  };
+function cloneSections(sections: CachedSection[]): CachedSection[] {
+  return sections.map((sec) => ({
+    totalParagraphs: sec.totalParagraphs,
+    paragraphs: sec.paragraphs.map((p) => {
+      const tables = new Map<number, CachedTable>();
+      for (const [k, t] of p.tables) {
+        const cells = new Map<string, CachedCell>();
+        for (const [ck, c] of t.cells) {
+          cells.set(ck, { ...c, paragraphs: c.paragraphs.slice() });
+        }
+        tables.set(k, { ...t, bboxes: t.bboxes.map((b) => ({ ...b })), cells });
+      }
+      return {
+        text: p.text,
+        controls: p.controls.map((c) => ({ ...c })),
+        paraProps: { ...p.paraProps },
+        styleId: p.styleId,
+        tables,
+      };
+    }),
+  }));
 }
 
-function defaultCharProperties(): CharProperties {
-  return {
-    fontSize: 1000,
-    bold: false,
-    italic: false,
-    underline: false,
-    underlineType: 'None',
-    underlineShape: 0,
-    underlineColor: '#000000',
-    strikethrough: false,
-    strikeShape: 0,
-    strikeColor: '#000000',
-    textColor: '#000000',
-    shadeColor: 'none',
-    fontFamily: '함초롬바탕',
-    fontId: 0,
-    superscript: false,
-    subscript: false,
-    emboss: false,
-    engrave: false,
-    outlineType: 0,
-    shadowType: 0,
-    shadowColor: '#808080',
-    shadowOffsetX: 10,
-    shadowOffsetY: 10,
-    emphasisDot: 0,
-    kerning: false,
-    ratio: 100,
-    spacing: 0,
-    relSize: 100,
-    offset: 0,
-  };
-}
-
-function defaultParaProperties(): ParaProperties {
-  return {
-    alignment: 'justify',
-    lineSpacing: 160,
-    lineSpacingType: 'Percent',
-    indent: 0,
-    marginLeft: 0,
-    marginRight: 0,
-    spacingBefore: 0,
-    spacingAfter: 0,
-    headType: 'None',
-    paraLevel: 0,
-    numberingId: 0,
-    widowOrphan: false,
-    keepWithNext: false,
-    keepLines: false,
-    pageBreakBefore: false,
-  };
-}
-
-function normalizeFormatName(raw: string): 'hwp' | 'hwpx' | 'hml' {
-  const lower = String(raw || '').toLowerCase();
-  if (lower === 'hwpx') return 'hwpx';
-  if (lower === 'hml') return 'hml';
-  return 'hwp';
-}
-
-function isArray(value: unknown): value is unknown[] {
-  return Array.isArray(value);
-}
-
-function isHwp2xLayerTree(value: unknown): value is Hwp2xLayerTree {
-  return isRecord(value) && typeof value.widthPx === 'number' && typeof value.heightPx === 'number' && Array.isArray(value.layers);
-}
-
-function isNullableRecord(value: unknown): value is Record<string, unknown> | null {
-  return value === null || isRecord(value);
-}
-
-function parseWasmRecord(raw: string | undefined | null, label: string): Record<string, unknown> {
-  if (typeof raw !== 'string' || raw.length === 0) return {};
-  return parseWasmJson(raw, isRecord, label);
-}
-
-function parseWasmNullableRecord(raw: string | undefined | null, label: string): Record<string, unknown> | null {
-  if (typeof raw !== 'string' || raw.length === 0) return null;
-  return parseWasmJson(raw, isNullableRecord, label);
-}
-
-function parseWasmArray(raw: string | undefined | null, label: string): unknown[] {
-  if (typeof raw !== 'string' || raw.length === 0) return [];
-  return parseWasmJson(raw, isArray, label);
-}
-
-function numOr(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
-function strOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value : fallback;
-}
-
-function boolOr(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback;
+function normalizeRpcError(response: Record<string, unknown>, withPassword: boolean): Error {
+  const code = typeof response.code === 'string' ? response.code : '';
+  const msg = typeof response.error === 'string' && response.error ? response.error : 'HWP 네이티브 엔진 오류가 발생했습니다.';
+  if (response.passwordRequired === true || code === 'password_required') {
+    return new Error('비밀번호가 필요한 암호 문서입니다.');
+  }
+  if (response.wrongPassword === true || code === 'wrong_password' || (withPassword && /password|decrypt/i.test(msg))) {
+    return new Error('비밀번호가 일치하지 않거나 암호화 데이터가 손상되었습니다.');
+  }
+  return new Error(msg);
 }
 
 export class WasmBridge {
-  private rawDoc: HwpDocument | null = null;
-  /** Exposed TypedWasmDoc facade for `requireWasmDoc` / `tryWasmDoc` / `detachWasmDoc`. */
+  private rpc: ShellHwpRpcBridge | null = null;
+  private sessionId: string | null = null;
+  /** Exposed TypedWasmDoc facade for `requireWasmDoc` / `tryWasmDoc`. */
   private doc: TypedWasmDoc | null = null;
   private initialized = false;
   private _fileName = 'document.hwp';
   private _sourceFormat: 'hwp' | 'hwpx' | 'hml' = 'hwp';
+  private _rawSourceFormat = 'blank';
   private _currentFileHandle: FileSystemFileHandleLike | null = null;
   private _requiresPasswordForSave = false;
+  private _passwordSet = false;
+  private _isPasswordProtected = false;
+  private _isDistribution = false;
   private _loadedHwp3 = false;
   private _documentDigest: string | null = null;
   private _documentGeneration = 0;
   private _revision = 0;
-  private _undoDepth = 0;
-  private _timelineId = 1;
-  private _txDepth = 0;
-  private _txMutated = false;
+  private _pageCount = 0;
+  private _sectionCount = 0;
+  private _paraCounts: number[] = [];
+  private _canUndo = false;
+  private _canRedo = false;
   private _canvasFontGeneration = 0;
   private _showControlCodes = false;
   private _showParagraphMarks = false;
@@ -505,152 +528,984 @@ export class WasmBridge {
   private _clipboardText = '';
   private _clipboardHtml = '';
   private _hasTableTransposeClipboard = false;
-  private _wasmLinearMemory: WebAssembly.Memory | null = null;
   private _caretPos = { section: 0, para: 0, offset: 0 };
-  private readonly snapshots = new Map<number, StoredSnapshot>();
-  private nextSnapshotId = 1;
+
+  // O(1) client read-caches
+  private _info: Hwp2xInfoJson = {};
+  private _styles: StyleEntry[] = [];
+  private _pageInfos: PageInfo[] = [];
+  private _sections: CachedSection[] = [];
+  private _cacheTruncated = false;
+  private _fields: unknown[] = [];
+  private _outline: unknown[] = [];
+  private readonly pageTreeCache = new Map<number, Hwp2xLayerTree>();
+  private readonly pageTreeRevisions = new Map<number, number>();
+  private readonly inFlightPageTrees = new Set<number>();
+  private readonly inFlightPageTreeEpochs = new Map<number, number>();
+  private pageCacheEpoch = 0;
+  private readonly tailParaCache = new Map<string, string>();
+  private readonly inFlightTailParas = new Set<string>();
+  private readonly caretRectCache = new Map<string, CursorRect>();
+  private readonly selectionRectCache = new Map<string, SelectionRect[]>();
   private readonly pageNumberBySection = new Map<number, PageNumberRecord>();
+  private readonly headerFooterBySection = new Map<number, Record<string, unknown>>();
+  private readonly columnDefs = new Map<string, Record<string, unknown>>();
   private readonly sectionDefs = new Map<number, SectionDef>();
   private readonly paraShapePropsById = new Map<number, ParaProperties>();
-  private readonly pageTreeCache = new Map<string, Hwp2xLayerTree>();
+  private readonly localSnapshots = new Map<number, LocalSnapshotEntry>();
+  private nextSnapshotId = 1;
   private readonly images = new Hwp2xImageCache();
-  private _cachedInfo: Hwp2xInfoJson | null = null;
-  private _cachedInfoRevision = -1;
+
+  // Serialized async FIFO queue for all session mutations
+  private opQueue: Promise<void> = Promise.resolve();
+  private pendingOpsCount = 0;
+  private needsTailCacheSync = false;
+  private queueFailure: Error | null = null;
+  private txDepth = 0;
+  private txCommandBuffer: Array<Record<string, unknown>> | null = null;
 
   onRecoveryProtectionChanged?: () => void;
   onExternalImagesInjected?: (injected: number) => void;
   onFileNameChanged?: (fileName: string) => void;
   onBeforeExport?: () => void;
+  onViewSyncNeeded?: () => void;
+
+  constructor(rpc?: ShellHwpRpcBridge) {
+    if (rpc) this.rpc = rpc;
+  }
+
+  attachRpc(rpc: ShellHwpRpcBridge): void {
+    this.rpc = rpc;
+  }
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
     installCanvasFontSubstitution();
-    const wasmModule = (await init()) as { memory?: WebAssembly.Memory };
-    this._wasmLinearMemory = wasmModule?.memory ?? null;
     this.initialized = true;
   }
 
-  getWasmModuleExports(): object {
-    return wasmExports;
+  private requireRpc(): ShellHwpRpcBridge {
+    if (!this.rpc) throw new Error('HWP 네이티브 IPC 브리지가 초기화되지 않았습니다.');
+    return this.rpc;
   }
 
-  getWasmLinearMemoryBytes(): number | null {
-    return this._wasmLinearMemory?.buffer.byteLength ?? null;
+  private requireSessionId(): string {
+    if (!this.sessionId) throw new Error('문서가 로드되지 않았습니다.');
+    return this.sessionId;
   }
 
-  get canvasMetricFontGeneration(): number {
-    return this._canvasFontGeneration;
+  private async invokeRaw(payload: Record<string, unknown>, bytes?: Uint8Array): Promise<{ response: Record<string, unknown>; bytes?: Uint8Array }> {
+    const rpc = this.requireRpc();
+    const res = await rpc.invoke(payload, bytes);
+    if (res.response.ok !== true) {
+      throw normalizeRpcError(res.response, payload.password !== undefined);
+    }
+    return res;
   }
 
-  get hasHostFontLayoutEnvironment(): boolean {
-    return false;
+  private async resyncSessionFromRust(sid: string, gen: number): Promise<void> {
+    if (!this.rpc || gen !== this._documentGeneration || this.sessionId !== sid) return;
+    try {
+      const { response } = await this.rpc.invoke({ op: 'getSnapshot', sessionId: sid, initialLayerTreesMax: 4 });
+      if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+      if (response.ok === true && isRecord(response.snapshot)) {
+        this.hydrateSnapshot(response.snapshot);
+        this.onViewSyncNeeded?.();
+      } else if (response.expired === true) {
+        this.sessionId = null;
+        this.doc = null;
+      }
+    } catch {
+      // Best-effort resync; queueFailure already preserves the fail-closed error for flush/export.
+    }
   }
 
-  invalidateCanvasMetricFonts(): void {
-    this._canvasFontGeneration += 1;
-    this.invalidateCaches();
+  private recordQueueFailure(op: unknown, err: Error): void {
+    this.queueFailure = err;
+    console.warn(`[NativeHwpBridge] op ${String(op)} failed:`, err.message);
   }
 
-  invalidateCanvasMetrics(): void {
-    this.invalidateCaches();
+  /** Serializes a native session RPC onto the FIFO edit queue. */
+  private enqueueSessionOp(
+    opPayload: Record<string, unknown>,
+    options: { applyDelta?: boolean; notifyView?: boolean } = {},
+  ): void {
+    const sid = this.sessionId;
+    if (!sid || !this.rpc) return;
+    const gen = this._documentGeneration;
+    if (opPayload.includeCacheSync === true) {
+      this.needsTailCacheSync = true;
+    }
+    this.pendingOpsCount += 1;
+    const task = async () => {
+      let decremented = false;
+      try {
+        if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        const payload: Record<string, unknown> = { ...opPayload, sessionId: sid };
+        if (this.pendingOpsCount === 1 && payload.includeCacheSync === false && (this.needsTailCacheSync || this._cacheTruncated)) {
+          payload.includeCacheSync = true;
+        }
+        const { response } = await this.rpc!.invoke(payload);
+        if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        this.pendingOpsCount = Math.max(0, this.pendingOpsCount - 1);
+        decremented = true;
+        if (this.pendingOpsCount === 0) {
+          this.needsTailCacheSync = false;
+        }
+        if (response.ok === true) {
+          if (options.applyDelta !== false) {
+            this.applyEditTurnDelta(response);
+            if (options.notifyView !== false) {
+              this.onViewSyncNeeded?.();
+            }
+          }
+          return;
+        }
+        if (response.expired === true) {
+          this.sessionId = null;
+          this.doc = null;
+          this.recordQueueFailure(opPayload.op, new Error('HWP 세션이 만료되었습니다. 문서를 다시 열어 주세요.'));
+          return;
+        }
+        this.recordQueueFailure(opPayload.op, normalizeRpcError(response, false));
+        await this.resyncSessionFromRust(sid, gen);
+      } catch (err) {
+        this.recordQueueFailure(opPayload.op, err instanceof Error ? err : new Error(String(err || 'HWP 세션 IPC 오류')));
+        if (gen === this._documentGeneration && this.sessionId === sid) {
+          await this.resyncSessionFromRust(sid, gen);
+        }
+      } finally {
+        if (!decremented) {
+          this.pendingOpsCount = Math.max(0, this.pendingOpsCount - 1);
+          if (this.pendingOpsCount === 0) {
+            this.needsTailCacheSync = false;
+          }
+        }
+      }
+    };
+    this.opQueue = this.opQueue.then(task, task);
   }
 
-  async prepareCanvasMetrics(
-    _backend: string,
-    _isCurrent: () => boolean = () => true,
-    _editedPage: number | null = null,
-    _bodyParagraph?: BodyParagraphAddress,
-  ): Promise<boolean> {
-    return false;
+  async flushPendingOps(): Promise<void> {
+    await this.opQueue;
+    if (this.queueFailure !== null) {
+      const err = this.queueFailure;
+      this.queueFailure = null;
+      throw err;
+    }
   }
 
-  releaseCanvasFontResources(): void {
-    this.invalidateCaches();
+  private enqueueCommand(cmd: Record<string, unknown>, syncCache = false): void {
+    if (this.txDepth > 0 && this.txCommandBuffer !== null) {
+      this.txCommandBuffer.push(cmd);
+      return;
+    }
+    this.enqueueSessionOp({
+      op: 'executeCommand',
+      command: cmd,
+      includeDirtyPagesMax: 4,
+      includeCacheSync: syncCache,
+      caretPos: { ...this._caretPos },
+    });
   }
 
-  getHostCanvasFontDiagnostics(): { loaded: number; pending: number; failed: number } {
-    return { loaded: 0, pending: 0, failed: 0 };
+  private flushTxBufferIfNeeded(): void {
+    if (this.txCommandBuffer && this.txCommandBuffer.length > 0) {
+      const commands = this.txCommandBuffer;
+      this.txCommandBuffer = null;
+      this.enqueueSessionOp({
+        op: 'executeBatch',
+        label: 'batch',
+        commands,
+        includeDirtyPagesMax: 4,
+        includeCacheSync: true,
+        caretPos: { ...this._caretPos },
+      });
+    } else {
+      this.txCommandBuffer = null;
+    }
   }
 
-  prepareOrdinaryTextFont(_data: ArrayBuffer, _faceIndex = 0): ArrayBuffer | null {
+  private enqueueMutationOp(op: string, params: Record<string, unknown>, syncCache = true): void {
+    // If we were buffering pure EditCommands inside a batch, flush them first to preserve order.
+    if (this.txDepth > 0 && this.txCommandBuffer && this.txCommandBuffer.length > 0) {
+      this.flushTxBufferIfNeeded();
+    }
+    this.enqueueSessionOp({
+      op,
+      ...params,
+      includeDirtyPagesMax: 4,
+      includeCacheSync: syncCache,
+      caretPos: { ...this._caretPos },
+    });
+  }
+
+  private hydrateStyles(raw: unknown): void {
+    const out: StyleEntry[] = [];
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (!isRecord(item) || typeof item.name !== 'string') continue;
+        const id = typeof item.id === 'number'
+          ? item.id
+          : (typeof item.index === 'number' ? item.index : -1);
+        if (id < 0) continue;
+        out.push({
+          id,
+          name: item.name,
+          englishName: strOr(item.englishName, ''),
+          paraShapeId: numOr(item.paraShapeId, 0),
+          charShapeId: numOr(item.charShapeId, 0),
+          type: 0,
+          nextStyleId: id,
+        });
+      }
+    }
+    this._styles = out;
+  }
+
+  private hydrateInfo(raw: unknown): void {
+    if (!isRecord(raw)) { this._info = {}; return; }
+    this._info = {
+      format: typeof raw.format === 'string' ? raw.format : undefined,
+      version: typeof raw.version === 'string' ? raw.version : undefined,
+      title: typeof raw.title === 'string' ? raw.title : undefined,
+      author: typeof raw.author === 'string' ? raw.author : undefined,
+      section_count: typeof raw.section_count === 'number' ? raw.section_count : undefined,
+      paragraph_count: typeof raw.paragraph_count === 'number' ? raw.paragraph_count : undefined,
+      table_count: typeof raw.table_count === 'number' ? raw.table_count : undefined,
+      equation_count: typeof raw.equation_count === 'number' ? raw.equation_count : undefined,
+      field_count: typeof raw.field_count === 'number' ? raw.field_count : undefined,
+      font_names: Array.isArray(raw.font_names) ? raw.font_names.filter((f): f is string => typeof f === 'string') : undefined,
+      page_width_mm: typeof raw.page_width_mm === 'number' ? raw.page_width_mm : undefined,
+      page_height_mm: typeof raw.page_height_mm === 'number' ? raw.page_height_mm : undefined,
+    };
+  }
+
+  private hydratePageInfos(raw: unknown, pageCount: number): void {
+    const list: PageInfo[] = [];
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (!isRecord(item)) continue;
+        const pageIndex = numOr(item.pageIndex, list.length);
+        const width = numOr(item.width, DEFAULT_PAGE_WIDTH_PX);
+        const height = numOr(item.height, DEFAULT_PAGE_HEIGHT_PX);
+        list.push({
+          pageIndex,
+          pageNumber: numOr(item.pageNumber, pageIndex + 1),
+          width,
+          height,
+          sectionIndex: numOr(item.sectionIndex, 0),
+          marginLeft: DEFAULT_MARGIN_SIDE_PX,
+          marginRight: DEFAULT_MARGIN_SIDE_PX,
+          marginTop: DEFAULT_MARGIN_TOP_PX,
+          marginBottom: DEFAULT_MARGIN_BOTTOM_PX,
+          marginHeader: DEFAULT_MARGIN_HF_PX,
+          marginFooter: DEFAULT_MARGIN_HF_PX,
+          bodyLeft: DEFAULT_MARGIN_SIDE_PX,
+          bodyRight: Math.max(DEFAULT_MARGIN_SIDE_PX + 100, width - DEFAULT_MARGIN_SIDE_PX),
+        });
+      }
+    }
+    while (list.length < pageCount) {
+      const idx = list.length;
+      list.push({
+        pageIndex: idx,
+        pageNumber: idx + 1,
+        width: DEFAULT_PAGE_WIDTH_PX,
+        height: DEFAULT_PAGE_HEIGHT_PX,
+        sectionIndex: 0,
+        marginLeft: DEFAULT_MARGIN_SIDE_PX,
+        marginRight: DEFAULT_MARGIN_SIDE_PX,
+        marginTop: DEFAULT_MARGIN_TOP_PX,
+        marginBottom: DEFAULT_MARGIN_BOTTOM_PX,
+        marginHeader: DEFAULT_MARGIN_HF_PX,
+        marginFooter: DEFAULT_MARGIN_HF_PX,
+        bodyLeft: DEFAULT_MARGIN_SIDE_PX,
+        bodyRight: DEFAULT_PAGE_WIDTH_PX - DEFAULT_MARGIN_SIDE_PX,
+      });
+    }
+    this._pageInfos = list;
+  }
+
+  private storeLayerTree(pageIndex: number, rawTree: unknown, revision = this._revision): void {
+    if (!isHwp2xLayerTree(rawTree)) return;
+    const cachedRev = this.pageTreeRevisions.get(pageIndex);
+    if (cachedRev !== undefined && revision < cachedRev) return;
+    if (this.pageTreeCache.size >= PAGE_TREE_CACHE_LIMIT && !this.pageTreeCache.has(pageIndex)) {
+      const oldest = this.pageTreeCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.pageTreeCache.delete(oldest);
+        this.pageTreeRevisions.delete(oldest);
+      }
+    }
+    this.pageTreeCache.set(pageIndex, rawTree);
+    this.pageTreeRevisions.set(pageIndex, revision);
+    if (this._pageInfos[pageIndex]) {
+      const w = rawTree.widthPx || DEFAULT_PAGE_WIDTH_PX;
+      const h = rawTree.heightPx || DEFAULT_PAGE_HEIGHT_PX;
+      this._pageInfos[pageIndex].width = w;
+      this._pageInfos[pageIndex].height = h;
+      this._pageInfos[pageIndex].bodyRight = Math.max(DEFAULT_MARGIN_SIDE_PX + 100, w - DEFAULT_MARGIN_SIDE_PX);
+    }
+  }
+
+  private hydrateEditorCache(raw: unknown): void {
+    if (!isRecord(raw)) return;
+    this._cacheTruncated = Boolean(raw.truncated);
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
+    if (Array.isArray(raw.sections)) {
+      const nextSections: CachedSection[] = [];
+      for (const rawSec of raw.sections) {
+        if (!isRecord(rawSec)) continue;
+        const rawParas = Array.isArray(rawSec.paragraphs) ? rawSec.paragraphs : [];
+        const paragraphs: CachedParagraph[] = [];
+        for (const rp of rawParas) {
+          if (!isRecord(rp)) continue;
+          const controls = Array.isArray(rp.controls)
+            ? rp.controls.filter((c): c is Record<string, unknown> => isRecord(c))
+            : [];
+          const { props, styleId } = parseParaPropsRecord(isRecord(rp.paraProps) ? rp.paraProps : {});
+          this.paraShapePropsById.set(props.paraShapeId ?? 0, props);
+          const tables = new Map<number, CachedTable>();
+          if (Array.isArray(rp.tables)) {
+            for (const rt of rp.tables) {
+              if (!isRecord(rt)) continue;
+              const tableIndex = numOr(rt.tableIndex, tables.size);
+              const dims = isRecord(rt.dims) ? rt.dims : {};
+              const rowCount = numOr(dims.rows, 0);
+              const colCount = numOr(dims.cols, 0);
+              const cellCount = numOr(dims.cell_count, rowCount * colCount);
+              const cols = Math.max(1, colCount);
+              const bboxes: CellBbox[] = [];
+              if (Array.isArray(rt.bboxes)) {
+                for (const b of rt.bboxes) {
+                  if (!isRecord(b)) continue;
+                  const row = numOr(b.row, 0);
+                  const col = numOr(b.col, 0);
+                  bboxes.push({
+                    cellIdx: row * cols + col,
+                    row,
+                    col,
+                    rowSpan: numOr(b.row_span, 1),
+                    colSpan: numOr(b.col_span, 1),
+                    pageIndex: numOr(b.page_index, 0),
+                    x: numOr(b.x_mm, 0) * MM_TO_PX,
+                    y: numOr(b.y_mm, 0) * MM_TO_PX,
+                    w: numOr(b.width_mm, 0) * MM_TO_PX,
+                    h: numOr(b.height_mm, 0) * MM_TO_PX,
+                  });
+                }
+              }
+              const cells = new Map<string, CachedCell>();
+              if (Array.isArray(rt.cells)) {
+                for (const c of rt.cells) {
+                  if (!isRecord(c)) continue;
+                  const row = numOr(c.row, 0);
+                  const col = numOr(c.col, 0);
+                  const paras = Array.isArray(c.paragraphs)
+                    ? c.paragraphs.map((s) => (typeof s === 'string' ? s : ''))
+                    : [''];
+                  cells.set(`${row}:${col}`, {
+                    row,
+                    col,
+                    rowSpan: numOr(c.rowSpan, 1),
+                    colSpan: numOr(c.colSpan, 1),
+                    paragraphs: paras.length > 0 ? paras : [''],
+                  });
+                }
+              }
+              tables.set(tableIndex, { tableIndex, rowCount, colCount, cellCount, bboxes, cells });
+            }
+          }
+          paragraphs.push({
+            text: strOr(rp.text, ''),
+            controls,
+            paraProps: props,
+            styleId,
+            tables,
+          });
+        }
+        nextSections.push({
+          totalParagraphs: numOr(rawSec.totalParagraphs, paragraphs.length),
+          paragraphs,
+        });
+      }
+      this._sections = nextSections;
+    }
+    if (Array.isArray(raw.fields)) {
+      this._fields = raw.fields.map((entry) => {
+        if (typeof entry === 'string') {
+          return { fieldType: entry === '%dte' ? 'date' : entry === '%pat' ? 'path' : entry, command: entry === '%pat' ? '$F' : '', value: '' };
+        }
+        return entry;
+      });
+    }
+    if (isRecord(raw.columnDefs)) {
+      this.columnDefs.clear();
+      for (const [k, v] of Object.entries(raw.columnDefs)) {
+        if (isRecord(v)) this.columnDefs.set(k, v);
+      }
+    }
+    if (isRecord(raw.pageNumberPositions)) {
+      this.pageNumberBySection.clear();
+      for (const [k, v] of Object.entries(raw.pageNumberPositions)) {
+        const sec = Number(k);
+        if (!Number.isInteger(sec) || !isRecord(v)) continue;
+        this.pageNumberBySection.set(sec, {
+          position: numOr(v.position_code, 0),
+          format: numOr(v.format_code, 0),
+          dash: boolOr(v.dash, false),
+          startNumber: numOr(v.start_number, 1),
+        });
+      }
+    }
+    if (isRecord(raw.headerFooters)) {
+      this.headerFooterBySection.clear();
+      for (const [k, v] of Object.entries(raw.headerFooters)) {
+        const sec = Number(k);
+        if (Number.isInteger(sec) && isRecord(v)) this.headerFooterBySection.set(sec, v);
+      }
+    }
+    if (Array.isArray(raw.outline)) {
+      this._outline = raw.outline;
+    }
+  }
+
+  private hydrateSnapshot(snapshot: Record<string, unknown>): void {
+    this.hydrateInfo(snapshot.docInfo);
+    this.hydrateStyles(snapshot.styles);
+    this._sectionCount = numOr(snapshot.sectionCount, 1);
+    this._pageCount = numOr(snapshot.pageCount, 1);
+    this._paraCounts = Array.isArray(snapshot.paraCounts)
+      ? snapshot.paraCounts.map((n) => numOr(n, 0))
+      : [];
+    this._rawSourceFormat = strOr(snapshot.sourceFormat, 'hwp');
+    this._sourceFormat = normalizeFormatName(this._rawSourceFormat);
+    this._isDistribution = boolOr(snapshot.isDistribution, false);
+    this._isPasswordProtected = boolOr(snapshot.isPasswordProtected, false);
+    this._passwordSet = boolOr(snapshot.passwordSet, false);
+    this._requiresPasswordForSave = boolOr(snapshot.requiresPasswordForSave, false);
+    this._canUndo = boolOr(snapshot.canUndo, false);
+    this._canRedo = boolOr(snapshot.canRedo, false);
+    this._revision = numOr(snapshot.revision, 0);
+    this._documentDigest = typeof snapshot.docDigest === 'string' ? snapshot.docDigest : null;
+    this.hydratePageInfos(snapshot.pageInfos, this._pageCount);
+    this.pageTreeCache.clear();
+    this.inFlightPageTrees.clear();
+    this.caretRectCache.clear();
+    this.selectionRectCache.clear();
+    if (isRecord(snapshot.initialLayerTrees)) {
+      for (const [k, v] of Object.entries(snapshot.initialLayerTrees)) {
+        const idx = Number(k);
+        if (Number.isInteger(idx)) this.storeLayerTree(idx, v);
+      }
+    }
+    if (Array.isArray(snapshot.outline)) {
+      this._outline = snapshot.outline;
+    }
+    this.hydrateEditorCache(snapshot.editorCache);
+  }
+
+  private applyEditTurnDelta(delta: Record<string, unknown>): void {
+    if (typeof delta.revision === 'number') this._revision = delta.revision;
+    if (typeof delta.pageCount === 'number') this._pageCount = delta.pageCount;
+    if (typeof delta.sectionCount === 'number') this._sectionCount = delta.sectionCount;
+    if (typeof delta.canUndo === 'boolean') this._canUndo = delta.canUndo;
+    if (typeof delta.canRedo === 'boolean') this._canRedo = delta.canRedo;
+    if (typeof delta.isDistribution === 'boolean') this._isDistribution = delta.isDistribution;
+    if (typeof delta.isPasswordProtected === 'boolean') this._isPasswordProtected = delta.isPasswordProtected;
+    if (typeof delta.sourceFormat === 'string') {
+      this._rawSourceFormat = delta.sourceFormat;
+      this._sourceFormat = normalizeFormatName(delta.sourceFormat);
+    }
+    if (Array.isArray(delta.paraCounts)) {
+      this._paraCounts = delta.paraCounts.map((n) => numOr(n, 0));
+    }
+    if (Array.isArray(delta.pageInfos)) {
+      this.hydratePageInfos(delta.pageInfos, this._pageCount);
+    } else if (this._pageInfos.length !== this._pageCount) {
+      this.hydratePageInfos(this._pageInfos, this._pageCount);
+    }
+    if (Array.isArray(delta.dirtyPages)) {
+      this.pageCacheEpoch += 1;
+      for (const p of delta.dirtyPages) {
+        if (typeof p === 'number') {
+          this.pageTreeCache.delete(p);
+          this.pageTreeRevisions.delete(p);
+          this.inFlightPageTreeEpochs.delete(p);
+        }
+      }
+    }
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
+    if (isRecord(delta.dirtyLayerTrees)) {
+      for (const [k, v] of Object.entries(delta.dirtyLayerTrees)) {
+        const idx = Number(k);
+        if (Number.isInteger(idx)) this.storeLayerTree(idx, v, this._revision);
+      }
+    }
+    this.caretRectCache.clear();
+    this.selectionRectCache.clear();
+    if (isRecord(delta.caretRect) && typeof delta.caretRect.x === 'number' && typeof delta.caretRect.y === 'number') {
+      const key = `${this._caretPos.section}:${this._caretPos.para}:${this._caretPos.offset}`;
+      this.caretRectCache.set(key, {
+        pageIndex: numOr(delta.caretRect.pageIdx, 0),
+        x: delta.caretRect.x,
+        y: delta.caretRect.y,
+        height: typeof delta.caretRect.height === 'number' && delta.caretRect.height > 0 ? delta.caretRect.height : 18,
+      });
+    }
+    if (isRecord(delta.editorCache) && this.pendingOpsCount === 0) {
+      this.hydrateEditorCache(delta.editorCache);
+    }
+  }
+
+  private installSession(
+    nextSessionId: string,
+    snapshot: Record<string, unknown>,
+    fileName: string,
+    isHwp3: boolean,
+  ): void {
+    const prevSessionId = this.sessionId;
+    this.sessionId = nextSessionId;
+    this.doc = this.buildDocAdapter();
+    this._fileName = fileName;
+    this._currentFileHandle = null;
+    this._loadedHwp3 = isHwp3;
+    this._documentGeneration += 1;
+    this.queueFailure = null;
+    this.needsTailCacheSync = false;
+    this._cacheTruncated = false;
+    this.pageCacheEpoch += 1;
+    this.pageTreeRevisions.clear();
+    this.inFlightPageTreeEpochs.clear();
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
+    this.txDepth = 0;
+    this.txCommandBuffer = null;
+    this.sectionDefs.clear();
+    this.paraShapePropsById.clear();
+    this.localSnapshots.clear();
+    this._caretPos = { section: 0, para: 0, offset: 0 };
+    this.images.clear();
+    this.hydrateSnapshot(snapshot);
+    if (prevSessionId && prevSessionId !== nextSessionId && this.rpc) {
+      void this.rpc.invoke({ op: 'close', sessionId: prevSessionId }).catch(() => {});
+    }
+    this.onFileNameChanged?.(this._fileName);
+  }
+
+  async loadDocument(data: Uint8Array, fileName = 'document.hwp'): Promise<DocumentInfo> {
+    const { response } = await this.invokeRaw(
+      { op: 'openBytes', fileName, initialLayerTreesMax: 4 },
+      data,
+    );
+    const sid = strOr(response.sessionId, '');
+    if (!sid || !isRecord(response.snapshot)) {
+      throw new Error('HWP 세션 스냅샷을 받지 못했습니다.');
+    }
+    this.installSession(sid, response.snapshot, fileName, isHwp3Document(data));
+    return this.getDocumentInfo();
+  }
+
+  async loadDocumentWithPassword(data: Uint8Array, password: string, fileName = 'document.hwp'): Promise<DocumentInfo> {
+    const { response } = await this.invokeRaw(
+      { op: 'openBytes', password, fileName, initialLayerTreesMax: 4 },
+      data,
+    );
+    const sid = strOr(response.sessionId, '');
+    if (!sid || !isRecord(response.snapshot)) {
+      throw new Error('HWP 세션 스냅샷을 받지 못했습니다.');
+    }
+    this.installSession(sid, response.snapshot, fileName, isHwp3Document(data));
+    return this.getDocumentInfo();
+  }
+
+  async createNewDocument(): Promise<DocumentInfo> {
+    const { response } = await this.invokeRaw({
+      op: 'createBlank',
+      fileName: '새 문서.hwp',
+      initialLayerTreesMax: 4,
+    });
+    const sid = strOr(response.sessionId, '');
+    if (!sid || !isRecord(response.snapshot)) {
+      throw new Error('새 HWP 세션 스냅샷을 받지 못했습니다.');
+    }
+    this.installSession(sid, response.snapshot, '새 문서.hwp', false);
+    return this.getDocumentInfo();
+  }
+
+  releaseDocument(): void {
+    const prev = this.sessionId;
+    this.sessionId = null;
+    this.doc = null;
+    this._documentGeneration += 1;
+    this._pageCount = 0;
+    this._sectionCount = 0;
+    this._paraCounts = [];
+    this._sections = [];
+    this._cacheTruncated = false;
+    this._pageInfos = [];
+    this._fields = [];
+    this._outline = [];
+    this.pageTreeCache.clear();
+    this.pageTreeRevisions.clear();
+    this.inFlightPageTrees.clear();
+    this.inFlightPageTreeEpochs.clear();
+    this.pageCacheEpoch += 1;
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
+    this.queueFailure = null;
+    this.needsTailCacheSync = false;
+    this.caretRectCache.clear();
+    this.selectionRectCache.clear();
+    this.localSnapshots.clear();
+    this.images.clear();
+    this.pageNumberBySection.clear();
+    this.headerFooterBySection.clear();
+    this.columnDefs.clear();
+    this.sectionDefs.clear();
+    this.paraShapePropsById.clear();
+    this._caretPos = { section: 0, para: 0, offset: 0 };
+    this._currentFileHandle = null;
+    this._requiresPasswordForSave = false;
+    this._passwordSet = false;
+    this._isPasswordProtected = false;
+    this._loadedHwp3 = false;
+    this._documentDigest = null;
+    if (prev && this.rpc) {
+      void this.rpc.invoke({ op: 'close', sessionId: prev }).catch(() => {});
+    }
+  }
+
+  async verifyBytes(data: Uint8Array, password?: string): Promise<{ ok: true; pageCount: number; format: string }> {
+    const payload: Record<string, unknown> = { op: 'verifyBytes' };
+    if (password !== undefined) payload.password = password;
+    const { response } = await this.invokeRaw(payload, data);
+    return {
+      ok: true,
+      pageCount: numOr(response.pageCount, 0),
+      format: strOr(response.format ?? response.sourceFormat, 'hwp'),
+    };
+  }
+
+  async getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean }> {
+    await this.flushPendingOps();
+    if (!this.sessionId) {
+      return { passwordProtected: false, passwordSet: false };
+    }
+    const { response } = await this.invokeRaw({ op: 'getSaveProtection', sessionId: this.sessionId });
+    this._passwordSet = boolOr(response.passwordSet, false);
+    this._requiresPasswordForSave = boolOr(response.requiresPasswordForSave, false);
+    this._isPasswordProtected = boolOr(response.isPasswordProtected, false);
+    return {
+      passwordProtected: this._requiresPasswordForSave,
+      passwordSet: this._passwordSet,
+    };
+  }
+
+  async setSavePassword(
+    password: string,
+    currentPassword?: string,
+  ): Promise<{ passwordSet: boolean; requiresPasswordForSave: boolean; isPasswordProtected: boolean }> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const payload: Record<string, unknown> = { op: 'setSavePassword', sessionId: sid, password };
+    if (currentPassword !== undefined) payload.currentPassword = currentPassword;
+    const { response } = await this.invokeRaw(payload);
+    this._passwordSet = boolOr(response.passwordSet, true);
+    this._requiresPasswordForSave = boolOr(response.requiresPasswordForSave, true);
+    this._isPasswordProtected = boolOr(response.isPasswordProtected, true);
+    return {
+      passwordSet: this._passwordSet,
+      requiresPasswordForSave: this._requiresPasswordForSave,
+      isPasswordProtected: this._isPasswordProtected,
+    };
+  }
+
+  async clearSavePassword(
+    currentPassword?: string,
+  ): Promise<{ passwordSet: boolean; requiresPasswordForSave: boolean; isPasswordProtected: boolean }> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const payload: Record<string, unknown> = { op: 'clearSavePassword', sessionId: sid };
+    if (currentPassword !== undefined) payload.currentPassword = currentPassword;
+    const { response } = await this.invokeRaw(payload);
+    this._passwordSet = boolOr(response.passwordSet, false);
+    this._requiresPasswordForSave = boolOr(response.requiresPasswordForSave, false);
+    this._isPasswordProtected = boolOr(response.isPasswordProtected, false);
+    return {
+      passwordSet: this._passwordSet,
+      requiresPasswordForSave: this._requiresPasswordForSave,
+      isPasswordProtected: this._isPasswordProtected,
+    };
+  }
+
+  async exportHwpProtected(): Promise<Uint8Array> {
+    this.onBeforeExport?.();
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { bytes } = await this.invokeRaw({ op: 'exportHwpProtected', sessionId: sid });
+    if (!bytes) throw new Error('암호 문서를 만들지 못했습니다.');
+    return bytes;
+  }
+
+  async exportHwpxProtected(): Promise<Uint8Array> {
+    this.onBeforeExport?.();
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { bytes } = await this.invokeRaw({ op: 'exportHwpxProtected', sessionId: sid });
+    if (!bytes) throw new Error('암호 문서를 만들지 못했습니다.');
+    return bytes;
+  }
+
+  async verifyProtectedBytes(data: Uint8Array): Promise<{ ok: true; pageCount: number; format: string }> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'verifyProtectedBytes', sessionId: sid }, data);
+    return {
+      ok: true,
+      pageCount: numOr(response.pageCount, 0),
+      format: strOr(response.format ?? response.sourceFormat, 'hwp'),
+    };
+  }
+
+  async prefetchCaretRect(section: number, para: number, offset: number): Promise<CursorRect | null> {
+    await this.flushPendingOps();
+    if (!this.sessionId || !this.rpc) return null;
+    const key = `${section}:${para}:${offset}`;
+    const existing = this.caretRectCache.get(key);
+    if (existing) return existing;
+    try {
+      const { response } = await this.invokeRaw({
+        op: 'getCaretRect',
+        sessionId: this.sessionId,
+        section,
+        para,
+        offset,
+      });
+      const r = isRecord(response.rect) ? response.rect : null;
+      if (r && typeof r.x === 'number' && typeof r.y === 'number') {
+        const rect: CursorRect = {
+          pageIndex: numOr(r.pageIdx, 0),
+          x: r.x,
+          y: r.y,
+          height: typeof r.height === 'number' && r.height > 0 ? r.height : 18,
+        };
+        this.caretRectCache.set(key, rect);
+        return rect;
+      }
+    } catch {
+      /* fallback to layer tree */
+    }
     return null;
   }
 
-  withPortableMetrics<T>(operation: () => T): T {
-    return operation();
-  }
-
-  withPrintJobContext<T>(operation: () => T): T {
-    return this.withPortableMetrics(operation);
-  }
-
-  private invalidateCaches(): void {
-    this._revision += 1;
-    this.pageTreeCache.clear();
-    this._cachedInfo = null;
-    this._cachedInfoRevision = -1;
-  }
-
-  private recordNativeMutation(): void {
-    if (this._txDepth > 0) {
-      this._txMutated = true;
-    } else {
-      if (this.rawDoc?.canRedo()) {
-        this._timelineId += 1;
+  async prefetchSelectionRects(
+    section: number,
+    startPara: number,
+    startOffset: number,
+    endPara: number,
+    endOffset: number,
+  ): Promise<SelectionRect[]> {
+    await this.flushPendingOps();
+    if (!this.sessionId || !this.rpc) return [];
+    const key = `${section}:${startPara}:${startOffset}:${endPara}:${endOffset}`;
+    const existing = this.selectionRectCache.get(key);
+    if (existing) return existing;
+    try {
+      const { response } = await this.invokeRaw({
+        op: 'selectionRects',
+        sessionId: this.sessionId,
+        s1: section, p1: startPara, o1: startOffset,
+        s2: section, p2: endPara, o2: endOffset,
+      });
+      const out: SelectionRect[] = [];
+      if (Array.isArray(response.rects)) {
+        for (const r of response.rects) {
+          if (isRecord(r) && typeof r.x === 'number' && typeof r.y === 'number' && typeof r.width === 'number' && typeof r.height === 'number') {
+            out.push({ pageIndex: numOr(r.pageIdx, 0), x: r.x, y: r.y, width: r.width, height: r.height });
+          }
+        }
       }
-      this._undoDepth += 1;
+      this.selectionRectCache.set(key, out);
+      return out;
+    } catch {
+      return [];
     }
-    this.invalidateCaches();
   }
 
-  private clearSnapshots(): void {
-    this.snapshots.clear();
+  async refreshEditorCache(): Promise<void> {
+    await this.flushPendingOps();
+    if (!this.sessionId || !this.rpc) return;
+    const { response } = await this.invokeRaw({ op: 'getEditorCache', sessionId: this.sessionId });
+    if (isRecord(response.editorCache)) {
+      this.hydrateEditorCache(response.editorCache);
+    }
   }
 
-  private requireRaw(): HwpDocument {
-    if (!this.rawDoc) throw new Error('문서가 로드되지 않았습니다.');
-    return this.rawDoc;
+  async ensureParagraphsCached(section: number, start: number, count: number): Promise<void> {
+    await this.flushPendingOps();
+    const sec = this._sections[section];
+    if (sec && sec.paragraphs.length >= Math.min(sec.totalParagraphs, start + count)) return;
+    if (!this.sessionId || !this.rpc) return;
+    const { response } = await this.invokeRaw({
+      op: 'readParagraphRange',
+      sessionId: this.sessionId,
+      section,
+      start,
+      count,
+    });
+    if (!Array.isArray(response.paragraphs)) return;
+    while (this._sections.length <= section) {
+      this._sections.push({ totalParagraphs: 0, paragraphs: [] });
+    }
+    const targetSec = this._sections[section];
+    targetSec.totalParagraphs = Math.max(targetSec.totalParagraphs, numOr(response.total, start + response.paragraphs.length));
+    for (let i = 0; i < response.paragraphs.length; i += 1) {
+      const idx = start + i;
+      const item = response.paragraphs[i];
+      const text = typeof item === 'string' ? item : isRecord(item) ? strOr(item.text, '') : '';
+      while (targetSec.paragraphs.length <= idx) {
+        targetSec.paragraphs.push({ text: '', controls: [], paraProps: defaultParaProperties(), styleId: 0, tables: new Map() });
+      }
+      targetSec.paragraphs[idx].text = text;
+    }
   }
 
-  private buildDocAdapter(raw: HwpDocument): TypedWasmDoc {
+  private ensureCachedParagraph(section: number, para: number): CachedParagraph {
+    while (this._sections.length <= section) {
+      this._sections.push({ totalParagraphs: 0, paragraphs: [] });
+    }
+    const sec = this._sections[section];
+    while (sec.paragraphs.length <= para) {
+      sec.paragraphs.push({ text: '', controls: [], paraProps: defaultParaProperties(), styleId: 0, tables: new Map() });
+    }
+    sec.totalParagraphs = Math.max(sec.totalParagraphs, sec.paragraphs.length);
+    this._sectionCount = Math.max(this._sectionCount, this._sections.length);
+    while (this._paraCounts.length < this._sections.length) this._paraCounts.push(0);
+    this._paraCounts[section] = Math.max(this._paraCounts[section], sec.totalParagraphs);
+    return sec.paragraphs[para];
+  }
+
+  private optimisticInsertText(sec: number, para: number, offset: number, text: string): void {
+    const p = this.ensureCachedParagraph(sec, para);
+    const chars = [...p.text];
+    const at = logicalOffsetToRawTextOffset(p.text, p.controls, offset);
+    chars.splice(at, 0, ...text);
+    p.text = chars.join('');
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+  }
+
+  private optimisticDeleteText(sec: number, para: number, offset: number, count: number): void {
+    const p = this.ensureCachedParagraph(sec, para);
+    const chars = [...p.text];
+    const at = logicalOffsetToRawTextOffset(p.text, p.controls, offset);
+    chars.splice(at, Math.max(0, count));
+    p.text = chars.join('');
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+  }
+
+  private optimisticSplitParagraph(sec: number, para: number, offset: number): void {
+    const p = this.ensureCachedParagraph(sec, para);
+    const chars = [...p.text];
+    const at = logicalOffsetToRawTextOffset(p.text, p.controls, offset);
+    const head = chars.slice(0, at).join('');
+    const tail = chars.slice(at).join('');
+    p.text = head;
+    const secObj = this._sections[sec];
+    secObj.paragraphs.splice(para + 1, 0, {
+      text: tail,
+      controls: [],
+      paraProps: { ...p.paraProps },
+      styleId: p.styleId,
+      tables: new Map(),
+    });
+    secObj.totalParagraphs += 1;
+    this._paraCounts[sec] = secObj.totalParagraphs;
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+  }
+
+  private optimisticMergeParagraph(sec: number, para: number): number {
+    if (para <= 0) return 0;
+    const prev = this.ensureCachedParagraph(sec, para - 1);
+    const cur = this.ensureCachedParagraph(sec, para);
+    const prevLen = [...stripNoteMarkers(prev.text, prev.controls)].length;
+    prev.text += cur.text;
+    const secObj = this._sections[sec];
+    secObj.paragraphs.splice(para, 1);
+    secObj.totalParagraphs = Math.max(1, secObj.totalParagraphs - 1);
+    this._paraCounts[sec] = secObj.totalParagraphs;
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+    return prevLen;
+  }
+
+  private fetchPageLayerTreeAsync(pageIndex: number): void {
+    if (!this.sessionId || !this.rpc || this.inFlightPageTrees.has(pageIndex)) return;
+    const sid = this.sessionId;
+    const gen = this._documentGeneration;
+    const startRev = this._revision;
+    const epoch = this.pageCacheEpoch;
+    this.inFlightPageTrees.add(pageIndex);
+    this.inFlightPageTreeEpochs.set(pageIndex, epoch);
+    void this.rpc.invoke({ op: 'getPageLayerTree', sessionId: sid, pageIndex })
+      .then(({ response }) => {
+        if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        if (this.inFlightPageTreeEpochs.get(pageIndex) !== epoch) return;
+        const respRev = typeof response.revision === 'number' ? response.revision : startRev;
+        if (respRev < this._revision) return;
+        if (response.ok === true && response.layerTree) {
+          this.storeLayerTree(pageIndex, response.layerTree, respRev);
+          this.onViewSyncNeeded?.();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.inFlightPageTrees.delete(pageIndex);
+        if (this.inFlightPageTreeEpochs.get(pageIndex) === epoch) {
+          this.inFlightPageTreeEpochs.delete(pageIndex);
+        }
+      });
+  }
+
+  private buildDocAdapter(): TypedWasmDoc {
     const bridge = this;
     return {
       free() {
-        try {
-          raw.free();
-        } catch {
-          /* ignore double free on trapped handle */
-        }
-        if (bridge.rawDoc === raw) {
-          bridge.rawDoc = null;
-        }
+        bridge.releaseDocument();
       },
       getDocumentInfo() {
         return JSON.stringify(bridge.getDocumentInfo());
       },
       splitSection(section: number, paragraph: number, _charOffset: number) {
-        const res = raw.splitSection(section, paragraph);
-        bridge.recordNativeMutation();
-        const parsed = parseWasmRecord(res, 'splitSection');
-        return JSON.stringify({
-          ok: parsed.ok === true,
-          section: typeof parsed.newSectionIndex === 'number' ? parsed.newSectionIndex : section + 1,
-          para: 0,
-          charOffset: 0,
+        const nextSec = section + 1;
+        bridge._sectionCount += 1;
+        bridge._sections.splice(nextSec, 0, {
+          totalParagraphs: 1,
+          paragraphs: [{ text: '', controls: [], paraProps: defaultParaProperties(), styleId: 0, tables: new Map() }],
         });
+        bridge._paraCounts.splice(nextSec, 0, 1);
+        bridge.enqueueMutationOp('splitSection', { section, para: paragraph }, true);
+        return JSON.stringify({ ok: true, section: nextSec, para: 0, charOffset: 0 });
       },
       insertColumnDefBreak(section: number, paragraph: number, charOffset: number) {
-        const res = raw.insertColumnDefBreak(section, paragraph, charOffset);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('insertColumnDefBreak', { section, para: paragraph, charOffset }, true);
+        return JSON.stringify({ ok: true });
       },
       getParagraphLength(section: number, paragraph: number) {
         return bridge.getParagraphLength(section, paragraph);
       },
       splitParagraph(section: number, paragraph: number, charOffset: number) {
-        raw.executeCommandJson(JSON.stringify({ SplitParagraph: { section, paragraph, char_offset: charOffset } }));
-        bridge.recordNativeMutation();
-        return JSON.stringify({ ok: true, paraIdx: paragraph + 1, charOffset: 0 });
+        return bridge.splitParagraph(section, paragraph, charOffset);
       },
       mergeParagraph(section: number, paragraph: number) {
         return bridge.mergeParagraph(section, paragraph);
@@ -667,10 +1522,12 @@ export class WasmBridge {
         const chars = strOr(spec.chars ?? spec.text, '');
         const borderShape = numOr(spec.borderShape ?? spec.shape, 0);
         const innerSizeStep = numOr(spec.innerSizeStep ?? spec.innerSize ?? spec.sizeStep, 0);
-        const overlapInside = Boolean(spec.overlapInsideShape ?? spec.overlapInside ?? spec.overlap ?? false);
-        const res = raw.insertCharOverlap(section, paragraph, charOffset, chars, borderShape, innerSizeStep, overlapInside);
-        bridge.recordNativeMutation();
-        return res;
+        const overlapInsideShape = Boolean(spec.overlapInsideShape ?? spec.overlapInside ?? spec.overlap ?? false);
+        bridge.optimisticInsertText(section, paragraph, charOffset, chars);
+        bridge.enqueueMutationOp('insertCharOverlap', {
+          section, para: paragraph, charOffset, chars, borderShape, innerSizeStep, overlapInsideShape,
+        }, true);
+        return JSON.stringify({ ok: true, charOffset: charOffset + [...chars].length });
       },
       insertCharOverlapByPath(section: number, parentParagraph: number, pathJson: string, charOffset: number, json: string) {
         const parsed = parseSingleCellPath(pathJson);
@@ -679,62 +1536,47 @@ export class WasmBridge {
         const chars = strOr(spec.chars ?? spec.text, '');
         const borderShape = numOr(spec.borderShape ?? spec.shape, 0);
         const innerSizeStep = numOr(spec.innerSizeStep ?? spec.innerSize ?? spec.sizeStep, 0);
-        const overlapInside = Boolean(spec.overlapInsideShape ?? spec.overlapInside ?? spec.overlap ?? false);
+        const overlapInsideShape = Boolean(spec.overlapInsideShape ?? spec.overlapInside ?? spec.overlap ?? false);
         const { row, col } = bridge.cellCoordsFromIndex(section, parentParagraph, parsed.controlIndex, parsed.cellIndex);
-        const res = raw.insertCharOverlapInCell(
-          section,
-          parentParagraph,
-          parsed.controlIndex,
-          row,
-          col,
-          parsed.cellParaIndex,
-          charOffset,
-          chars,
-          borderShape,
-          innerSizeStep,
-          overlapInside,
-        );
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('insertCharOverlapInCell', {
+          section, para: parentParagraph, tableIndex: parsed.controlIndex,
+          row, col, cellPara: parsed.cellParaIndex, charOffset, chars, borderShape, innerSizeStep, overlapInsideShape,
+        }, true);
+        return JSON.stringify({ ok: true, charOffset: charOffset + [...chars].length });
       },
       insertDateField(section: number, paragraph: number, charOffset: number, command: string, text: string) {
-        const res = raw.insertDateField(section, paragraph, charOffset, command, text);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.optimisticInsertText(section, paragraph, charOffset, text);
+        bridge.enqueueMutationOp('insertDateField', { section, para: paragraph, charOffset, command, text }, true);
+        return JSON.stringify({ ok: true, charOffset: charOffset + [...text].length });
       },
       insertDateFieldInCell(section: number, parentParagraph: number, control: number, cell: number, cellParagraph: number, charOffset: number, isTextbox: boolean, command: string, text: string) {
         if (isTextbox) return UNSUPPORTED_JSON;
         const { row, col } = bridge.cellCoordsFromIndex(section, parentParagraph, control, cell);
-        const res = raw.insertDateFieldInCell(section, parentParagraph, control, row, col, cellParagraph, charOffset, command, text);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('insertDateFieldInCell', {
+          section, para: parentParagraph, tableIndex: control, row, col, cellPara: cellParagraph, charOffset, command, text,
+        }, true);
+        return JSON.stringify({ ok: true, charOffset: charOffset + [...text].length });
       },
       insertFileNameField(section: number, paragraph: number, charOffset: number, editable: boolean, text: string) {
-        const res = raw.insertFileNameField(section, paragraph, charOffset, editable, text);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.optimisticInsertText(section, paragraph, charOffset, text);
+        bridge.enqueueMutationOp('insertFileNameField', { section, para: paragraph, charOffset, editable, text }, true);
+        return JSON.stringify({ ok: true, charOffset: charOffset + [...text].length });
       },
       insertFileNameFieldInCell(section: number, parentParagraph: number, control: number, cell: number, cellParagraph: number, charOffset: number, isTextbox: boolean, editable: boolean, text: string) {
         if (isTextbox) return UNSUPPORTED_JSON;
         const { row, col } = bridge.cellCoordsFromIndex(section, parentParagraph, control, cell);
-        const res = raw.insertFileNameFieldInCell(section, parentParagraph, control, row, col, cellParagraph, charOffset, editable, text);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('insertFileNameFieldInCell', {
+          section, para: parentParagraph, tableIndex: control, row, col, cellPara: cellParagraph, charOffset, editable, text,
+        }, true);
+        return JSON.stringify({ ok: true, charOffset: charOffset + [...text].length });
       },
       getFieldList() {
-        const parsed = parseWasmArray(raw.fieldListJson(), 'fieldListJson');
-        const normalized = parsed.map((entry) => {
-          if (typeof entry === 'string') {
-            return { fieldType: entry === '%dte' ? 'date' : entry === '%pat' ? 'path' : entry, command: entry === '%pat' ? '$F' : '', value: '' };
-          }
-          return entry;
-        });
-        return JSON.stringify(normalized);
+        return JSON.stringify(bridge._fields);
       },
       setCodeFieldTexts(pairsJson: string) {
-        const res = raw.setCodeFieldTexts(pairsJson);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('setCodeFieldTexts', { pairsJson }, true);
+        const pairs = parseWasmArray(pairsJson, 'setCodeFieldTexts');
+        return JSON.stringify({ ok: true, changed: pairs.length });
       },
       createNumbering(json: string) {
         const spec = parseWasmRecord(json, 'createNumbering');
@@ -752,9 +1594,9 @@ export class WasmBridge {
               : 'digit';
           return { format: fmt, num_format: mapped };
         });
-        // Default outline numbering in DocInfo::standard_hwp_blank() lives at index 0.
-        raw.setOutlineNumberingStyle(0, start, JSON.stringify(levelSpecs));
-        bridge.recordNativeMutation();
+        bridge.enqueueMutationOp('setOutlineNumberingStyle', {
+          numberingId: 0, start, formatsJson: JSON.stringify(levelSpecs),
+        }, true);
         return 1;
       },
       setSectionDef(section: number, json: string) {
@@ -763,207 +1605,121 @@ export class WasmBridge {
         return JSON.stringify({ ok: true });
       },
       getSectionCount() {
-        return raw.sectionCount();
+        return bridge.getSectionCount();
       },
       convertParagraphChars(requestsJson: string) {
         const rawReqs = parseWasmArray(requestsJson, 'convertParagraphChars');
         let changed = 0;
-        bridge.runInBatch(() => {
-          for (const item of rawReqs) {
-            if (!isRecord(item) || typeof item.section !== 'number' || typeof item.para !== 'number' || typeof item.text !== 'string') {
-              throw new Error('convertParagraphChars 요청 형식이 올바르지 않습니다.');
-            }
-            if (Array.isArray(item.cell) && item.cell.length === 3) {
-              if (item.textbox === true) {
-                throw new Error('글상자 내부 글자 바꾸기는 지원하지 않습니다.');
-              }
-              const [control, cellIdx, cellPara] = item.cell;
-              if (typeof control !== 'number' || typeof cellIdx !== 'number' || typeof cellPara !== 'number') {
-                throw new Error('convertParagraphChars 셀 좌표가 올바르지 않습니다.');
-              }
-              const { row, col } = bridge.cellCoordsFromIndex(item.section, item.para, control, cellIdx);
-              raw.convertCellParagraphChars(item.section, item.para, control, row, col, cellPara, item.text);
-              bridge.recordNativeMutation();
-            } else {
-              raw.convertParagraphChars(item.section, item.para, item.text);
-              bridge.recordNativeMutation();
-            }
-            changed += 1;
+        for (const item of rawReqs) {
+          if (!isRecord(item) || typeof item.section !== 'number' || typeof item.para !== 'number' || typeof item.text !== 'string') {
+            throw new Error('convertParagraphChars 요청 형식이 올바르지 않습니다.');
           }
-        });
+          if (Array.isArray(item.cell) && item.cell.length === 3) {
+            if (item.textbox === true) throw new Error('글상자 내부 글자 바꾸기는 지원하지 않습니다.');
+            const [control, cellIdx, cellPara] = item.cell;
+            if (typeof control !== 'number' || typeof cellIdx !== 'number' || typeof cellPara !== 'number') {
+              throw new Error('convertParagraphChars 셀 좌표가 올바르지 않습니다.');
+            }
+            const { row, col } = bridge.cellCoordsFromIndex(item.section, item.para, control, cellIdx);
+            bridge.enqueueMutationOp('convertCellParagraphChars', {
+              section: item.section, para: item.para, tableIndex: control, row, col, cellPara, newText: item.text,
+            }, true);
+          } else {
+            const cached = bridge.ensureCachedParagraph(item.section, item.para);
+            cached.text = item.text;
+            bridge.enqueueMutationOp('convertParagraphChars', {
+              section: item.section, para: item.para, newText: item.text,
+            }, true);
+          }
+          changed += 1;
+        }
         return JSON.stringify({ ok: true, changed });
       },
       convertToEditable() {
-        const converted = raw.convertToEditable();
-        bridge.invalidateCaches();
-        return JSON.stringify({ ok: true, converted });
+        bridge._isDistribution = false;
+        bridge.enqueueMutationOp('convertToEditable', {}, true);
+        return JSON.stringify({ ok: true, converted: true });
       },
       permuteParagraphs(section: number, start: number, order: Uint32Array) {
-        const res = raw.permuteParagraphs(section, start, order);
-        bridge.recordNativeMutation();
-        return res;
+        const sec = bridge._sections[section];
+        if (sec && start + order.length <= sec.paragraphs.length) {
+          const slice = sec.paragraphs.slice(start, start + order.length);
+          for (let i = 0; i < order.length; i += 1) {
+            const src = order[i];
+            if (src < slice.length) sec.paragraphs[start + i] = slice[src];
+          }
+        }
+        bridge.enqueueMutationOp('permuteParagraphs', { section, start, order: Array.from(order) }, true);
+        return JSON.stringify({ ok: true, count: order.length });
       },
       permuteCellParagraphs(section: number, parentPara: number, control: number, cells: Uint32Array, order: Uint32Array) {
         const coords = Array.from(cells).map((cellIdx) => {
           const { row, col } = bridge.cellCoordsFromIndex(section, parentPara, control, cellIdx);
           return [row, col];
         });
-        const res = raw.permuteCellParagraphs(section, parentPara, JSON.stringify(coords), order);
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('permuteCellParagraphs', {
+          section, para: parentPara, cellsJson: JSON.stringify(coords), order: Array.from(order),
+        }, true);
+        return JSON.stringify({ ok: true, count: order.length });
       },
       getPageNumberPosition(section: number) {
-        const parsed = parseWasmRecord(raw.getPageNumberPositionJson(section), 'getPageNumberPositionJson');
-        const position = numOr(parsed.position_code, 0);
-        const format = numOr(parsed.format_code, 0);
-        const dash = boolOr(parsed.dash, false);
+        const rec = bridge.pageNumberBySection.get(section);
+        const position = rec?.position ?? 0;
+        const format = rec?.format ?? 0;
+        const dash = rec?.dash ?? false;
         const exists = position !== 0;
         return JSON.stringify({ ok: true, exists, position: exists ? position : 5, format, dash });
       },
       setPageNumberPosition(section: number, position: number, format: number, dash: boolean) {
         const startNum = bridge.getSectionDef(section).pageNum || 1;
-        const res = raw.setPageNumberPositionJson(
-          section,
-          JSON.stringify({ position, format, start_number: startNum, dash: Boolean(dash) }),
-        );
         bridge.pageNumberBySection.set(section, { position, format, dash: Boolean(dash), startNumber: startNum });
-        bridge.recordNativeMutation();
-        return res;
+        bridge.enqueueMutationOp('setPageNumberPosition', {
+          section,
+          specJson: JSON.stringify({ position, format, start_number: startNum, dash: Boolean(dash) }),
+        }, true);
+        return JSON.stringify({ ok: true });
       },
       getColumnDefAt(sectionIdx: number, paraIdx: number) {
-        return raw.getColumnDefAt(sectionIdx, paraIdx);
+        const exact = bridge.columnDefs.get(`${sectionIdx}:${paraIdx}`);
+        if (exact) return JSON.stringify(exact);
+        const secDef = bridge.columnDefs.get(`${sectionIdx}:0`);
+        if (secDef) return JSON.stringify(secDef);
+        return JSON.stringify({ ok: true, columnCount: 1, columnType: 0, sameWidth: true, spacing: 2268 });
       },
       setColumnDefAt(sectionIdx: number, paraIdx: number, columnCount: number, columnType: number, sameWidth: number, spacingHu: number) {
-        const res = raw.setColumnDefAt(sectionIdx, paraIdx, columnCount, columnType, Boolean(sameWidth), spacingHu);
-        bridge.recordNativeMutation();
-        return res;
+        const record = { ok: true, columnCount, columnType, sameWidth: Boolean(sameWidth), spacing: spacingHu };
+        bridge.columnDefs.set(`${sectionIdx}:${paraIdx}`, record);
+        if (paraIdx === 0) bridge.columnDefs.set(`${sectionIdx}:0`, record);
+        bridge.enqueueMutationOp('setColumnDefAt', {
+          section: sectionIdx, para: paraIdx, columnCount, columnType, sameWidth: Boolean(sameWidth), spacingHu,
+        }, true);
+        return JSON.stringify(record);
       },
       getOutlineNavigation() {
-        return raw.readDocumentOutline(512, 32768);
+        return JSON.stringify(bridge._outline);
       },
     };
   }
 
-  private installDocument(
-    nextRaw: HwpDocument,
-    fileName: string,
-    requiresPasswordForSave: boolean,
-    digestBytes: Uint8Array | null,
-    isHwp3: boolean,
-  ): void {
-    const prevRaw = this.rawDoc;
-    this.rawDoc = nextRaw;
-    this.doc = this.buildDocAdapter(nextRaw);
-    this._fileName = fileName;
-    this._sourceFormat = normalizeFormatName(nextRaw.sourceFormat());
-    this._currentFileHandle = null;
-    this._requiresPasswordForSave = requiresPasswordForSave;
-    this._loadedHwp3 = isHwp3;
-    this._documentDigest = digestBytes ? `blake3:${bytesToHex(blake3(digestBytes))}` : null;
-    this._documentGeneration += 1;
-    this._undoDepth = 0;
-    this._timelineId += 1;
-    this._txDepth = 0;
-    this._txMutated = false;
-    this.pageNumberBySection.clear();
-    this.sectionDefs.clear();
-    this.paraShapePropsById.clear();
-    this._caretPos = { section: 0, para: 0, offset: 0 };
-    this.clearSnapshots();
-    this.images.clear();
-    this.invalidateCaches();
-    if (prevRaw) {
-      try {
-        prevRaw.free();
-      } catch {
-        /* ignore cleanup errors */
-      }
-    }
-    this.onFileNameChanged?.(this._fileName);
-  }
+  // ── State & Diagnostics Getters ──────────────────────────────────────────
 
-  releaseDocument(): void {
-    this._documentGeneration += 1;
-    this.clearSnapshots();
-    this.images.clear();
-    this.pageNumberBySection.clear();
-    this.sectionDefs.clear();
-    this.paraShapePropsById.clear();
-    this._caretPos = { section: 0, para: 0, offset: 0 };
-    this.invalidateCaches();
-    if (this.rawDoc) {
-      try {
-        this.rawDoc.free();
-      } catch {
-        /* noop */
-      }
-      this.rawDoc = null;
-    }
-    this.doc = null;
-    this._currentFileHandle = null;
-    this._requiresPasswordForSave = false;
-    this._loadedHwp3 = false;
-    this._documentDigest = null;
-  }
+  getWasmModuleExports(): object { return {}; }
+  getWasmLinearMemoryBytes(): number | null { return null; }
+  get canvasMetricFontGeneration(): number { return this._canvasFontGeneration; }
+  get hasHostFontLayoutEnvironment(): boolean { return true; }
+  invalidateCanvasMetricFonts(): void { this._canvasFontGeneration += 1; this._revision += 1; }
+  invalidateCanvasMetrics(): void { this._revision += 1; }
+  async prepareCanvasMetrics(_b: string, _c: () => boolean = () => true, _e: number | null = null, _p?: BodyParagraphAddress): Promise<boolean> { return false; }
+  releaseCanvasFontResources(): void { this._revision += 1; }
+  getHostCanvasFontDiagnostics(): { loaded: number; pending: number; failed: number } { return { loaded: 0, pending: 0, failed: 0 }; }
+  prepareOrdinaryTextFont(_data: ArrayBuffer, _faceIndex = 0): ArrayBuffer | null { return null; }
+  withPortableMetrics<T>(operation: () => T): T { return operation(); }
+  withPrintJobContext<T>(operation: () => T): T { return this.withPortableMetrics(operation); }
 
-  loadDocument(data: Uint8Array, fileName = 'document.hwp'): DocumentInfo {
-    let next: HwpDocument;
-    try {
-      next = new HwpDocument(data);
-    } catch (error) {
-      throw normalizeLoadError(error, false);
-    }
-    try {
-      next.convertToEditable();
-    } catch {
-      /* optional on already-editable docs */
-    }
-    this.installDocument(next, fileName, false, data, isHwp3Document(data));
-    return this.getDocumentInfo();
-  }
-
-  loadDocumentWithPassword(data: Uint8Array, password: string, fileName = 'document.hwp'): void {
-    let next: HwpDocument;
-    try {
-      next = HwpDocument.newWithPassword(data, password);
-    } catch (error) {
-      throw normalizeLoadError(error, true);
-    }
-    try {
-      next.convertToEditable();
-    } catch {
-      /* optional on already-editable docs */
-    }
-    this.installDocument(next, fileName, true, data, isHwp3Document(data));
-  }
-
-  createNewDocument(): DocumentInfo {
-    const next = HwpDocument.createBlank();
-    let digestBytes: Uint8Array | null = null;
-    try {
-      digestBytes = next.exportHwp();
-    } catch {
-      digestBytes = null;
-    }
-    this.installDocument(next, '새 문서.hwp', false, digestBytes, false);
-    return this.getDocumentInfo();
-  }
-
-  hasLoadedDocument(): boolean {
-    return this.rawDoc !== null;
-  }
-
-  isNewDocument(): boolean {
-    return this.rawDoc?.sourceFormat() === 'blank';
-  }
-
-  hasPdfImportCapability(): boolean {
-    return false;
-  }
-
-  hasHmlExportCapability(): boolean {
-    return false;
-  }
+  hasLoadedDocument(): boolean { return this.sessionId !== null; }
+  isNewDocument(): boolean { return this._rawSourceFormat === 'blank'; }
+  hasPdfImportCapability(): boolean { return false; }
+  hasHmlExportCapability(): boolean { return false; }
 
   classifyHyperlinkDestination(uri: string): LinkDestination | null {
     const trimmed = String(uri || '').trim();
@@ -973,243 +1729,157 @@ export class WasmBridge {
     if (/^https?:\/\//i.test(trimmed)) {
       try {
         const parsed = new URL(trimmed);
-        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname || parsed.username || parsed.password) {
-          return null;
-        }
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname || parsed.username || parsed.password) return null;
         return { kind: 'web', uri: parsed.href };
-      } catch {
-        return null;
-      }
+      } catch { return null; }
     }
-    // Fail-Closed: reject javascript:, data:, vbscript:, blob:, file:, and all other explicit schemes.
     if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return null;
     if (trimmed.startsWith('//') || /(?:^|[/\\])\.\.(?:$|[/\\])/.test(trimmed)) return null;
     return { kind: 'relativeFile', uri: trimmed };
   }
 
-  get fileName(): string {
-    return this._fileName;
-  }
-
-  set fileName(name: string) {
-    this._fileName = name;
-    this.onFileNameChanged?.(name);
-  }
-
-  get documentDigest(): string | null {
-    return this._documentDigest;
-  }
-
-  get documentGeneration(): number {
-    return this._documentGeneration;
-  }
-
-  get currentFileHandle(): FileSystemFileHandleLike | null {
-    return this._currentFileHandle;
-  }
-
-  set currentFileHandle(handle: FileSystemFileHandleLike | null) {
-    this._currentFileHandle = handle;
-  }
-
-  get requiresPasswordForSave(): boolean {
-    return this._requiresPasswordForSave;
-  }
-
-  set requiresPasswordForSave(value: boolean) {
-    this._requiresPasswordForSave = Boolean(value);
-  }
-
-  get recoveryCipher(): null {
-    return null;
-  }
-
-  setRecoveryCipher(_cipher: unknown): void {
-    // No recovery cipher in embed mode.
-  }
-
-  borrowDocumentHandle(): TypedWasmDoc | null {
-    return this.doc;
-  }
-
-  get pageCount(): number {
-    return this.rawDoc ? this.rawDoc.pageCount() : 0;
-  }
-
-  getSourceFormat(): 'hwp' | 'hwpx' | 'hml' {
-    return this.rawDoc ? this._sourceFormat : 'hwp';
-  }
-
-  private readInfoJson(): Hwp2xInfoJson {
-    if (this._cachedInfo && this._cachedInfoRevision === this._revision) return this._cachedInfo;
-    const raw = this.rawDoc;
-    if (!raw) return {};
-    const parsed = parseWasmRecord(raw.infoJson(), 'infoJson');
-    const info: Hwp2xInfoJson = {
-      format: typeof parsed.format === 'string' ? parsed.format : undefined,
-      version: typeof parsed.version === 'string' ? parsed.version : undefined,
-      title: typeof parsed.title === 'string' ? parsed.title : undefined,
-      author: typeof parsed.author === 'string' ? parsed.author : undefined,
-      section_count: typeof parsed.section_count === 'number' ? parsed.section_count : undefined,
-      paragraph_count: typeof parsed.paragraph_count === 'number' ? parsed.paragraph_count : undefined,
-      table_count: typeof parsed.table_count === 'number' ? parsed.table_count : undefined,
-      equation_count: typeof parsed.equation_count === 'number' ? parsed.equation_count : undefined,
-      field_count: typeof parsed.field_count === 'number' ? parsed.field_count : undefined,
-      font_names: Array.isArray(parsed.font_names) ? parsed.font_names.filter((f): f is string => typeof f === 'string') : undefined,
-      page_width_mm: typeof parsed.page_width_mm === 'number' ? parsed.page_width_mm : undefined,
-      page_height_mm: typeof parsed.page_height_mm === 'number' ? parsed.page_height_mm : undefined,
-    };
-    this._cachedInfo = info;
-    this._cachedInfoRevision = this._revision;
-    return info;
-  }
+  get fileName(): string { return this._fileName; }
+  set fileName(name: string) { this._fileName = name; this.onFileNameChanged?.(name); }
+  get documentDigest(): string | null { return this._documentDigest; }
+  get documentGeneration(): number { return this._documentGeneration; }
+  get currentFileHandle(): FileSystemFileHandleLike | null { return this._currentFileHandle; }
+  set currentFileHandle(handle: FileSystemFileHandleLike | null) { this._currentFileHandle = handle; }
+  get requiresPasswordForSave(): boolean { return this._requiresPasswordForSave; }
+  set requiresPasswordForSave(value: boolean) { this._requiresPasswordForSave = Boolean(value); }
+  get passwordSet(): boolean { return this._passwordSet; }
+  get recoveryCipher(): null { return null; }
+  setRecoveryCipher(_cipher: unknown): void {}
+  borrowDocumentHandle(): TypedWasmDoc | null { return this.doc; }
+  get pageCount(): number { return this.sessionId ? this._pageCount : 0; }
+  getSourceFormat(): 'hwp' | 'hwpx' | 'hml' { return this.sessionId ? this._sourceFormat : 'hwp'; }
 
   getDocumentInfo(): DocumentInfo {
-    const raw = this.requireRaw();
-    const info = this.readInfoJson();
+    this.requireSessionId();
     return {
-      version: info.version || '5.1.0.1',
-      sectionCount: raw.sectionCount(),
-      pageCount: raw.pageCount(),
-      encrypted: this._requiresPasswordForSave || raw.isPasswordProtected(),
-      hwp3Variant: this._loadedHwp3 || raw.sourceFormat() === 'hwp3',
+      version: this._info.version || '5.1.0.1',
+      sectionCount: this._sectionCount,
+      pageCount: this._pageCount,
+      encrypted: this._requiresPasswordForSave || this._isPasswordProtected,
+      hwp3Variant: this._loadedHwp3 || this._rawSourceFormat === 'hwp3',
       fallbackFont: '함초롬바탕',
-      fontsUsed: Array.isArray(info.font_names) ? info.font_names : ['함초롬바탕', '함초롬돋움'],
+      fontsUsed: Array.isArray(this._info.font_names) ? this._info.font_names : ['함초롬바탕', '함초롬돋움'],
       fontSubstitutions: [],
     };
   }
 
-  getDocumentFontCandidates(): string[] {
-    return this.getDocumentInfo().fontsUsed;
-  }
+  getDocumentFontCandidates(): string[] { return this.getDocumentInfo().fontsUsed; }
+  getHmlOpenMetadata(): HmlOpenMetadata | null { return null; }
+  getHmlSaveState(): HmlSaveState { return { sourceFormat: this.getSourceFormat(), hmlSavable: false, blockers: [] }; }
 
-  getHmlOpenMetadata(): HmlOpenMetadata | null {
-    return null;
-  }
+  // ── O(1) Synchronous Cached Document Reads ───────────────────────────────
 
-  getHmlSaveState(): HmlSaveState {
-    return { sourceFormat: this.getSourceFormat(), hmlSavable: false, blockers: [] };
-  }
-
-  getSectionCount(): number {
-    return this.rawDoc ? this.rawDoc.sectionCount() : 0;
-  }
+  getSectionCount(): number { return this.sessionId ? this._sectionCount : 0; }
 
   getParagraphCount(sectionIndex: number): number {
-    return this.rawDoc ? this.rawDoc.paragraphCount(sectionIndex) : 0;
+    if (!this.sessionId) return 0;
+    const sec = this._sections[sectionIndex];
+    if (sec) return sec.totalParagraphs;
+    return this._paraCounts[sectionIndex] ?? 0;
   }
 
-  private readBodyTextStrippingNoteMarkers(sectionIndex: number, paraIndex: number): string {
-    const raw = this.rawDoc;
-    if (!raw) return '';
-    const rawLen = raw.paragraphLength(sectionIndex, paraIndex);
-    if (rawLen <= 0) return '';
-    const full = raw.getTextRange(sectionIndex, paraIndex, 0, rawLen);
-    if (!full.includes('[')) return full;
-    const controls = parseWasmArray(raw.getParagraphControlsJson(sectionIndex, paraIndex), 'getParagraphControlsJson');
-    const noteMarkers = controls
-      .filter((c): c is Record<string, unknown> => isRecord(c) && (c.kind === 'footnote' || c.kind === 'endnote') && typeof c.char_offset === 'number')
-      .sort((a, b) => (b.char_offset as number) - (a.char_offset as number));
-    if (noteMarkers.length === 0) return full;
-    const chars = [...full];
-    for (const marker of noteMarkers) {
-      const num = typeof marker.number === 'number' ? marker.number : null;
-      const token = num !== null ? `[${num}]` : null;
-      const offset = marker.char_offset as number;
-      if (token && chars.slice(offset, offset + token.length).join('') === token) {
-        chars.splice(offset, token.length);
-      } else {
-        const tail = chars.slice(offset).join('');
-        const m = /^\[\d+\]/.exec(tail);
-        if (m) chars.splice(offset, m[0].length);
-      }
+  get isCacheTruncated(): boolean { return this._cacheTruncated; }
+
+  private prefetchTailParagraph(sectionIndex: number, paraIndex: number): void {
+    if (!this.sessionId || !this.rpc) return;
+    const key = `${sectionIndex}:${paraIndex}`;
+    if (this.inFlightTailParas.has(key) || this.tailParaCache.has(key)) return;
+    const sid = this.sessionId;
+    const gen = this._documentGeneration;
+    this.inFlightTailParas.add(key);
+    void this.rpc.invoke({ op: 'getParagraphLength', sessionId: sid, section: sectionIndex, para: paraIndex })
+      .then(async ({ response }) => {
+        if (gen !== this._documentGeneration || this.sessionId !== sid || response.ok !== true) return;
+        const len = numOr(response.length, 0);
+        if (len <= 0) {
+          this.tailParaCache.set(key, '');
+          return;
+        }
+        const tr = await this.rpc!.invoke({ op: 'getTextRange', sessionId: sid, section: sectionIndex, para: paraIndex, start: 0, count: len });
+        if (gen !== this._documentGeneration || this.sessionId !== sid || tr.response.ok !== true) return;
+        if (this.tailParaCache.size >= 256) {
+          const oldest = this.tailParaCache.keys().next().value;
+          if (oldest !== undefined) this.tailParaCache.delete(oldest);
+        }
+        this.tailParaCache.set(key, strOr(tr.response.text, ''));
+        this.onViewSyncNeeded?.();
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.inFlightTailParas.delete(key);
+      });
+  }
+
+  async getParagraphTextAsync(sectionIndex: number, paraIndex: number): Promise<string> {
+    await this.flushPendingOps();
+    const p = this._sections[sectionIndex]?.paragraphs[paraIndex];
+    if (p) return stripNoteMarkers(p.text, p.controls);
+    const sid = this.requireSessionId();
+    const lenRes = await this.invokeRaw({ op: 'getParagraphLength', sessionId: sid, section: sectionIndex, para: paraIndex });
+    const len = numOr(lenRes.response.length, 0);
+    if (len <= 0) return '';
+    const textRes = await this.invokeRaw({ op: 'getTextRange', sessionId: sid, section: sectionIndex, para: paraIndex, start: 0, count: len });
+    const text = strOr(textRes.response.text, '');
+    this.tailParaCache.set(`${sectionIndex}:${paraIndex}`, text);
+    return text;
+  }
+
+  private getCleanParagraphText(sectionIndex: number, paraIndex: number): string {
+    const sec = this._sections[sectionIndex];
+    const p = sec?.paragraphs[paraIndex];
+    if (p) return stripNoteMarkers(p.text, p.controls);
+    if (this._cacheTruncated && paraIndex >= 0 && paraIndex < this.getParagraphCount(sectionIndex)) {
+      const key = `${sectionIndex}:${paraIndex}`;
+      const cachedTail = this.tailParaCache.get(key);
+      if (cachedTail !== undefined) return cachedTail;
+      this.prefetchTailParagraph(sectionIndex, paraIndex);
     }
-    return chars.join('');
+    return '';
   }
 
   getParagraphLength(sectionIndex: number, paraIndex: number): number {
-    if (!this.rawDoc) return 0;
-    const rawLen = this.rawDoc.paragraphLength(sectionIndex, paraIndex);
-    if (rawLen <= 0) return 0;
-    const full = this.rawDoc.getTextRange(sectionIndex, paraIndex, 0, rawLen);
-    if (!full.includes('[')) return rawLen;
-    return [...this.readBodyTextStrippingNoteMarkers(sectionIndex, paraIndex)].length;
+    if (!this.sessionId) return 0;
+    return [...this.getCleanParagraphText(sectionIndex, paraIndex)].length;
   }
 
-  getLogicalLength(sectionIndex: number, paraIndex: number): number {
-    return this.getParagraphLength(sectionIndex, paraIndex);
-  }
-
-  logicalToTextOffset(_sectionIndex: number, _paraIndex: number, logical: number): number {
-    return logical;
-  }
-
-  textToLogicalOffset(_sectionIndex: number, _paraIndex: number, textOffset: number): number {
-    return textOffset;
-  }
-
-  textOffsetAtCaret(_sectionIndex: number, _paraIndex: number, offset: number): number {
-    return offset;
-  }
-
-  hasBodyInlineCaretSlots(_sectionIndex: number, _paraIndex: number): boolean {
-    return false;
-  }
+  getLogicalLength(sectionIndex: number, paraIndex: number): number { return this.getParagraphLength(sectionIndex, paraIndex); }
+  logicalToTextOffset(_s: number, _p: number, logical: number): number { return logical; }
+  textToLogicalOffset(_s: number, _p: number, textOffset: number): number { return textOffset; }
+  textOffsetAtCaret(_s: number, _p: number, offset: number): number { return offset; }
+  hasBodyInlineCaretSlots(_s: number, _p: number): boolean { return false; }
 
   getTextRange(sectionIndex: number, paraIndex: number, offset: number, count: number): string {
-    if (!this.rawDoc || count <= 0) return '';
-    const rawLen = this.rawDoc.paragraphLength(sectionIndex, paraIndex);
-    if (rawLen <= 0) return '';
-    const full = this.rawDoc.getTextRange(sectionIndex, paraIndex, 0, rawLen);
-    if (!full.includes('[')) {
-      return this.rawDoc.getTextRange(sectionIndex, paraIndex, offset, count);
-    }
-    const clean = this.readBodyTextStrippingNoteMarkers(sectionIndex, paraIndex);
+    if (!this.sessionId || count <= 0) return '';
+    const clean = this.getCleanParagraphText(sectionIndex, paraIndex);
     return [...clean].slice(offset, offset + count).join('');
   }
 
   getControlTextPositions(sectionIndex: number, paraIndex: number): number[] {
-    if (!this.rawDoc) return [];
-    const controls = parseWasmArray(this.rawDoc.getParagraphControlsJson(sectionIndex, paraIndex), 'getParagraphControlsJson');
+    const p = this._sections[sectionIndex]?.paragraphs[paraIndex];
+    if (!p) return [];
     const offsets: number[] = [];
-    for (const c of controls) {
-      if (isRecord(c) && c.kind !== 'tab' && typeof c.char_offset === 'number') {
-        offsets.push(c.char_offset);
-      }
+    for (const c of p.controls) {
+      if (c.kind !== 'tab' && typeof c.char_offset === 'number') offsets.push(c.char_offset);
     }
     return offsets;
   }
 
-  private getHwp2xLayerTree(pageIndex: number): Hwp2xLayerTree {
-    const key = `${this._documentGeneration}:${this._revision}:${pageIndex}`;
-    const cached = this.pageTreeCache.get(key);
-    if (cached) return cached;
-    const raw = this.requireRaw();
-    const rawTree = raw.getPageLayerTree(pageIndex);
-    const tree = parseWasmJson(rawTree, isHwp2xLayerTree, 'getPageLayerTree');
-    if (this.pageTreeCache.size > 64) this.pageTreeCache.clear();
-    this.pageTreeCache.set(key, tree);
-    return tree;
-  }
-
   getPageInfo(pageIndex: number): PageInfo {
-    const tree = this.getHwp2xLayerTree(pageIndex);
-    const width = tree.widthPx || DEFAULT_PAGE_WIDTH_PX;
-    const height = tree.heightPx || DEFAULT_PAGE_HEIGHT_PX;
+    const cached = this._pageInfos[pageIndex];
+    if (cached) return cached;
+    const tree = this.pageTreeCache.get(pageIndex);
+    const width = tree?.widthPx || DEFAULT_PAGE_WIDTH_PX;
+    const height = tree?.heightPx || DEFAULT_PAGE_HEIGHT_PX;
     return {
-      pageIndex,
-      pageNumber: pageIndex + 1,
-      width,
-      height,
-      sectionIndex: 0,
-      marginLeft: DEFAULT_MARGIN_SIDE_PX,
-      marginRight: DEFAULT_MARGIN_SIDE_PX,
-      marginTop: DEFAULT_MARGIN_TOP_PX,
-      marginBottom: DEFAULT_MARGIN_BOTTOM_PX,
-      marginHeader: DEFAULT_MARGIN_HF_PX,
-      marginFooter: DEFAULT_MARGIN_HF_PX,
-      bodyLeft: DEFAULT_MARGIN_SIDE_PX,
-      bodyRight: Math.max(DEFAULT_MARGIN_SIDE_PX + 100, width - DEFAULT_MARGIN_SIDE_PX),
+      pageIndex, pageNumber: pageIndex + 1, width, height, sectionIndex: 0,
+      marginLeft: DEFAULT_MARGIN_SIDE_PX, marginRight: DEFAULT_MARGIN_SIDE_PX,
+      marginTop: DEFAULT_MARGIN_TOP_PX, marginBottom: DEFAULT_MARGIN_BOTTOM_PX,
+      marginHeader: DEFAULT_MARGIN_HF_PX, marginFooter: DEFAULT_MARGIN_HF_PX,
+      bodyLeft: DEFAULT_MARGIN_SIDE_PX, bodyRight: Math.max(DEFAULT_MARGIN_SIDE_PX + 100, width - DEFAULT_MARGIN_SIDE_PX),
     };
   }
 
@@ -1219,12 +1889,11 @@ export class WasmBridge {
   }
 
   getPageDef(_sectionIndex = 0): PageDef {
-    const info = this.readInfoJson();
-    return defaultPageDef(info.page_width_mm ?? 210, info.page_height_mm ?? 297);
+    return defaultPageDef(this._info.page_width_mm ?? 210, this._info.page_height_mm ?? 297);
   }
 
   setPageDef(sectionIndex: number, def: Partial<PageDef>): void {
-    const raw = this.requireRaw();
+    this.requireSessionId();
     const cmd: Record<string, unknown> = { section: sectionIndex };
     if (typeof def.width === 'number') cmd.width_hu = def.width;
     if (typeof def.height === 'number') cmd.height_hu = def.height;
@@ -1235,8 +1904,7 @@ export class WasmBridge {
     if (typeof def.marginHeader === 'number') cmd.margin_header_hu = def.marginHeader;
     if (typeof def.marginFooter === 'number') cmd.margin_footer_hu = def.marginFooter;
     if (typeof def.landscape === 'boolean') cmd.landscape = def.landscape;
-    raw.executeCommandJson(JSON.stringify({ SetPageSetup: cmd }));
-    this.invalidateCaches();
+    this.enqueueCommand({ SetPageSetup: cmd }, true);
   }
 
   setPageMargin(_pageIndex: number, marginKind: string, hwpunit: number): void {
@@ -1250,16 +1918,13 @@ export class WasmBridge {
     this.setPageDef(0, patch);
   }
 
-  getSectionDef(sectionIndex = 0): SectionDef {
-    return this.sectionDefs.get(sectionIndex) ?? defaultSectionDef();
-  }
+  getSectionDef(sectionIndex = 0): SectionDef { return this.sectionDefs.get(sectionIndex) ?? defaultSectionDef(); }
 
   setSectionDef(sectionIndex: number, def: Partial<SectionDef>): void {
-    const raw = this.requireRaw();
+    this.requireSessionId();
     const next: SectionDef = { ...this.getSectionDef(sectionIndex), ...def };
     this.sectionDefs.set(sectionIndex, next);
-    raw.setSectionDefJson(sectionIndex, JSON.stringify(def));
-    this.recordNativeMutation();
+    this.enqueueMutationOp('setSectionDef', { section: sectionIndex, specJson: JSON.stringify(def) }, true);
     const pn = this.pageNumberBySection.get(sectionIndex);
     if (pn && typeof def.pageNum === 'number' && def.pageNum !== pn.startNumber) {
       pn.startNumber = def.pageNum;
@@ -1274,136 +1939,73 @@ export class WasmBridge {
 
   getPageBorderFill(_sectionIndex = 0): PageBorderFillSettings {
     return {
-      attr: 0,
-      basis: 'page',
-      spacingLeft: 0,
-      spacingRight: 0,
-      spacingTop: 0,
-      spacingBottom: 0,
-      borderFillId: 0,
-      headerInside: false,
-      footerInside: false,
-      fillArea: 'page',
-      hideBorder: true,
-      hideFill: true,
-      borderLeft: { type: 0, width: 0, color: '#000000' },
-      borderRight: { type: 0, width: 0, color: '#000000' },
-      borderTop: { type: 0, width: 0, color: '#000000' },
-      borderBottom: { type: 0, width: 0, color: '#000000' },
-      fillType: 'none',
-      fillColor: '#ffffff',
-      patternColor: '#000000',
-      patternType: 0,
-      applyPage: 'all',
+      attr: 0, basis: 'page', spacingLeft: 0, spacingRight: 0, spacingTop: 0, spacingBottom: 0,
+      borderFillId: 0, headerInside: false, footerInside: false, fillArea: 'page', hideBorder: true,
+      hideFill: true, borderLeft: { type: 0, width: 0, color: '#000000' }, borderRight: { type: 0, width: 0, color: '#000000' },
+      borderTop: { type: 0, width: 0, color: '#000000' }, borderBottom: { type: 0, width: 0, color: '#000000' },
+      fillType: 'none', fillColor: '#ffffff', patternColor: '#000000', patternType: 0, applyPage: 'all',
     };
   }
+  setPageBorderFill(_s: number, _settings: Partial<PageBorderFillSettings>): void {}
 
-  setPageBorderFill(_sectionIndex: number, _settings: Partial<PageBorderFillSettings>): void {
-    this.invalidateCaches();
-  }
-
-  // ── Rendering (Canvas2D & SVG) ───────────────────────────────────────────
+  // ── Rendering (Canvas2D & Async Native SVG) ──────────────────────────────
 
   getPageLayerTree(pageIndex: number, profile: LayerRenderProfile = 'screen'): string {
     return JSON.stringify(this.getPageLayerTreeObject(pageIndex, profile));
   }
-
-  getPageControlLayout(_pageIndex: number): { controls: never[] } {
-    return { controls: [] };
-  }
-
-  getPageFlowImageOps(_pageIndex: number): string | null {
-    return null;
-  }
-
-  getPageFootnoteInfo(_pageIndex: number): string {
-    return '[]';
-  }
-
-  getPageOverlayImages(_pageIndex: number): string {
-    return '[]';
-  }
-
-  getPageSourceImageKeys(_pageIndex: number): string {
-    return '[]';
-  }
-
-  getScreenPageChanges(_previousRevision: string): null {
-    return null;
-  }
+  getPageControlLayout(_p: number): { controls: never[] } { return { controls: [] }; }
+  getPageFlowImageOps(_p: number): string | null { return null; }
+  getPageFootnoteInfo(_p: number): string { return '[]'; }
+  getPageOverlayImages(_p: number): string { return '[]'; }
+  getPageSourceImageKeys(_p: number): string { return '[]'; }
+  getScreenPageChanges(_prev: string): null { return null; }
 
   getPageOfPosition(sectionIndex: number, paraIndex: number): { ok: boolean; page?: number } {
-    if (!this.rawDoc) return { ok: false };
+    if (!this.sessionId) return { ok: false };
     const rect = this.getCursorRect(sectionIndex, paraIndex, 0);
     return { ok: true, page: rect?.pageIndex ?? 0 };
   }
 
   getPositionOfPage(pageIndex: number): { ok: boolean; section?: number; paragraph?: number; charOffset?: number } {
-    if (!this.rawDoc) return { ok: false };
+    if (!this.sessionId) return { ok: false };
     const hit = this.hitTest(pageIndex, 0, 0);
-    if (hit) {
-      return { ok: true, section: hit.sectionIndex, paragraph: hit.paragraphIndex, charOffset: hit.charOffset };
-    }
-    return { ok: true, section: 0, paragraph: 0, charOffset: 0 };
+    return { ok: true, section: hit.sectionIndex, paragraph: hit.paragraphIndex, charOffset: hit.charOffset };
   }
 
-  getParaPropertiesInFootnote(): ParaProperties {
-    return defaultParaProperties();
-  }
-
-  getParaPropertiesInHf(): ParaProperties {
-    return defaultParaProperties();
-  }
+  getParaPropertiesInFootnote(): ParaProperties { return defaultParaProperties(); }
+  getParaPropertiesInHf(): ParaProperties { return defaultParaProperties(); }
 
   runInBatch<T>(fn: () => T): T {
-    const raw = this.rawDoc;
-    if (!raw) return fn();
-    const outer = this._txDepth === 0;
+    if (!this.sessionId) return fn();
+    const outer = this.txDepth === 0;
     if (outer) {
-      raw.beginTransaction('batch');
-      this._txMutated = false;
+      this.txCommandBuffer = [];
     }
-    this._txDepth += 1;
+    this.txDepth += 1;
     try {
       const result = fn();
-      this._txDepth -= 1;
+      this.txDepth -= 1;
       if (outer) {
-        raw.commitTransaction();
-        if (this._txMutated) {
-          this._txMutated = false;
-          this._undoDepth += 1;
-        }
-        this.invalidateCaches();
+        this.flushTxBufferIfNeeded();
       }
       return result;
     } catch (error) {
-      this._txDepth = Math.max(0, this._txDepth - 1);
+      this.txDepth = Math.max(0, this.txDepth - 1);
       if (outer) {
-        this._txMutated = false;
-        try {
-          raw.rollbackTransaction();
-        } catch {
-          /* ignore rollback failure */
-        }
-        this.invalidateCaches();
+        this.txCommandBuffer = null;
       }
       throw error;
     }
   }
 
   getPageLayerTreeObject(pageIndex: number, profile: LayerRenderProfile = 'screen', _opts?: unknown): PageLayerTree {
-    const tree = this.getHwp2xLayerTree(pageIndex);
+    const tree = this.pageTreeCache.get(pageIndex);
+    const info = this.getPageInfo(pageIndex);
     return {
-      schemaVersion: 1,
-      unit: 'px',
-      profile,
-      pageWidth: tree.widthPx,
-      pageHeight: tree.heightPx,
-      root: {
-        kind: 'group',
-        id: `page-${tree.pageIndex}`,
-        children: [],
-      },
+      schemaVersion: 1, unit: 'px', profile,
+      pageWidth: tree?.widthPx ?? info.width,
+      pageHeight: tree?.heightPx ?? info.height,
+      root: { kind: 'group', id: `page-${pageIndex}`, children: [] },
     };
   }
 
@@ -1414,8 +2016,22 @@ export class WasmBridge {
     filter?: string,
     _profile?: LayerRenderProfile,
   ): void {
-    if (!this.rawDoc) return;
-    const tree = this.getHwp2xLayerTree(pageIndex);
+    if (!this.sessionId) return;
+    const tree = this.pageTreeCache.get(pageIndex);
+    if (!tree) {
+      this.fetchPageLayerTreeAsync(pageIndex);
+      const info = this.getPageInfo(pageIndex);
+      const emptyTree: Hwp2xLayerTree = {
+        schemaVersion: 2,
+        revision: this._revision,
+        pageIndex,
+        widthPx: info.width,
+        heightPx: info.height,
+        layers: [{ plane: 'background', ops: [{ op: 'fillRect', x: 0, y: 0, width: info.width, height: info.height, color: { r: 255, g: 255, b: 255 } }] }],
+      };
+      paintHwp2xLayerTree(emptyTree, canvas, renderScale, filter, this.images);
+      return;
+    }
     paintHwp2xLayerTree(tree, canvas, renderScale, filter, this.images, () => {
       paintHwp2xLayerTree(tree, canvas, renderScale, filter, this.images);
     });
@@ -1425,77 +2041,45 @@ export class WasmBridge {
     this.renderPageToCanvasFiltered(pageIndex, canvas, renderScale, 'all', 'screen');
   }
 
-  renderPagePatchToCanvasFiltered(
-    pageIndex: number,
-    canvas: HTMLCanvasElement,
-    renderScale: number,
-    filter?: string,
-    profile?: LayerRenderProfile,
-  ): void {
+  renderPagePatchToCanvasFiltered(pageIndex: number, canvas: HTMLCanvasElement, renderScale: number, filter?: string, profile?: LayerRenderProfile): void {
     this.renderPageToCanvasFiltered(pageIndex, canvas, renderScale, filter, profile);
   }
 
   private normalizeSvgTextRuns(svg: string): string {
-    // Trim redundant trailing whitespace on standalone list/outline prefix <text> nodes when
-    // immediately followed by a separately positioned <text> node, and split dash-wrapped page
-    // number <text> nodes into separate dash/number/dash <text> spans matching the print SVG schema.
-    let out = svg.replace(
-      /(<text\b[^>]*>)([^<\s][^<]*?)[ \t]+(<\/text>)(\s*<text\b)/g,
-      '$1$2$3$4',
-    );
-    out = out.replace(
-      /<text([^>]*)>-\s+([^<\s]+)\s+-<\/text>/g,
-      '<text$1>-</text><text$1>$2</text><text$1>-</text>',
-    );
+    let out = svg.replace(/(<text\b[^>]*>)([^<\s][^<]*?)[ \t]+(<\/text>)(\s*<text\b)/g, '$1$2$3$4');
+    out = out.replace(/<text([^>]*)>-\s+([^<\s]+)\s+-<\/text>/g, '<text$1>-</text><text$1>$2</text><text$1>-</text>');
     return out;
   }
 
-  renderPageSvg(pageIndex: number): string {
-    return this.normalizeSvgTextRuns(this.requireRaw().renderPageSvg(pageIndex, false));
+  async renderPageSvg(pageIndex: number): Promise<string> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'renderPageSvg', sessionId: sid, pageIndex, debugOverlay: false });
+    return this.normalizeSvgTextRuns(strOr(response.svg, ''));
   }
 
-  renderPageSvgWithProfile(pageIndex: number, profile: LayerRenderProfile): string {
+  async renderPageSvgWithProfile(pageIndex: number, profile: LayerRenderProfile): Promise<string> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
     const hwp2xProfile = profile === 'print' ? 'print' : 'screen';
-    return this.normalizeSvgTextRuns(this.requireRaw().renderPageSvgWithProfile(pageIndex, hwp2xProfile));
+    const { response } = await this.invokeRaw({ op: 'renderPageSvgWithProfile', sessionId: sid, pageIndex, profile: hwp2xProfile });
+    return this.normalizeSvgTextRuns(strOr(response.svg, ''));
   }
 
   getCanvasKitDocumentPreflight(mode: 'default' | 'compat' = 'default', profile: LayerRenderProfile = 'screen'): CanvasKitDocumentPreflight {
     return {
-      schemaVersion: 1,
-      mode,
-      profile,
-      status: 'ineligible',
-      eligible: false,
-      complete: true,
-      pageCount: this.pageCount,
-      scannedPages: 0,
-      scannedWorkUnits: 0,
+      schemaVersion: 1, mode, profile, status: 'ineligible', eligible: false, complete: true,
+      pageCount: this.pageCount, scannedPages: 0, scannedWorkUnits: 0,
       limits: { maxPages: 0, maxWorkUnits: 0, maxBlockers: 0, maxRequiredFontFamilies: 0 },
-      summary: {
-        totalItems: 0,
-        directItems: 0,
-        directRequiredItems: 0,
-        compatOverlayItems: 0,
-        textFallbackItems: 0,
-        unsupportedItems: 0,
-        hiddenOverlayViolations: 0,
-      },
-      blockers: [],
-      requiredFontFamilies: [],
-      capabilityDigest: 'hwp2x-canvas2d',
+      summary: { totalItems: 0, directItems: 0, directRequiredItems: 0, compatOverlayItems: 0, textFallbackItems: 0, unsupportedItems: 0, hiddenOverlayViolations: 0 },
+      blockers: [], requiredFontFamilies: [], capabilityDigest: 'hwp2x-native-canvas2d',
     };
   }
 
   getFontDecisionTrace(pageIndex: number, _maxCharacters: number): EmbedFontDecisionTraceV1 {
     return {
-      schemaVersion: 1,
-      status: 'canvas2d-only',
-      pageIndex,
-      records: [],
-      backendSummary: {},
-      reasons: [],
-      layoutHash: { algorithm: 'sha256', value: null },
-      normalizedHash: { algorithm: 'sha256', value: null },
+      schemaVersion: 1, status: 'canvas2d-only', pageIndex, records: [], backendSummary: {}, reasons: [],
+      layoutHash: { algorithm: 'sha256', value: null }, normalizedHash: { algorithm: 'sha256', value: null },
     };
   }
 
@@ -1507,59 +2091,40 @@ export class WasmBridge {
   setShowTransparentBorders(value: boolean): void { this._showTransparentBorders = Boolean(value); }
   setClipEnabled(value: boolean): void { this._clipEnabled = Boolean(value); }
 
-  // ── Caret, Selection, Hit-Test ───────────────────────────────────────────
+  // ── Caret, Selection, Hit-Test (O(1) Cached) ─────────────────────────────
 
   setCaretPosition(section: number, para: number, offset: number): void {
     this._caretPos = { section, para, offset };
   }
 
   getCaretPosition(): DocumentPosition {
-    return {
-      sectionIndex: this._caretPos.section,
-      paragraphIndex: this._caretPos.para,
-      charOffset: this._caretPos.offset,
-    };
+    return { sectionIndex: this._caretPos.section, paragraphIndex: this._caretPos.para, charOffset: this._caretPos.offset };
   }
 
   getCursorRect(sectionIndex: number, paraIndex: number, charOffset: number): CursorRect | null {
-    const raw = this.rawDoc;
-    if (!raw) return null;
-    const rawJson = raw.getCaretRect(sectionIndex, paraIndex, charOffset);
-    const parsed = parseWasmNullableRecord(rawJson, 'getCaretRect');
-    if (parsed && typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-      return {
-        pageIndex: numOr(parsed.pageIdx, 0),
-        x: parsed.x,
-        y: parsed.y,
-        height: typeof parsed.height === 'number' && parsed.height > 0 ? parsed.height : 18,
-      };
-    }
-    const geom = raw.caretGeometry(sectionIndex, paraIndex, charOffset);
-    const parsedGeom = parseWasmNullableRecord(geom, 'caretGeometry');
-    if (parsedGeom && typeof parsedGeom.x === 'number' && typeof parsedGeom.y === 'number') {
-      return {
-        pageIndex: numOr(parsedGeom.pageIdx, 0),
-        x: parsedGeom.x,
-        y: parsedGeom.y,
-        height: typeof parsedGeom.height === 'number' && parsedGeom.height > 0 ? parsedGeom.height : 18,
-      };
-    }
-    // Fallback to debugBox for empty paragraphs so caret is visible on blank documents.
-    const count = raw.pageCount();
+    if (!this.sessionId) return null;
+    const key = `${sectionIndex}:${paraIndex}:${charOffset}`;
+    const cached = this.caretRectCache.get(key);
+    if (cached) return cached;
     const targetPrefix = `s${sectionIndex}:pi=${paraIndex}`;
-    for (let pageIdx = 0; pageIdx < count; pageIdx += 1) {
-      const tree = this.getHwp2xLayerTree(pageIdx);
-      const hit = tree.debugOps?.find((op) => typeof op.label === 'string' && op.label.startsWith(targetPrefix));
+    for (let pageIdx = 0; pageIdx < this._pageCount; pageIdx += 1) {
+      const tree = this.pageTreeCache.get(pageIdx);
+      const hit = tree?.debugOps?.find((op) => typeof op.label === 'string' && op.label.startsWith(targetPrefix));
       if (hit && typeof hit.x === 'number' && typeof hit.y === 'number') {
         return {
           pageIndex: pageIdx,
-          x: hit.x,
+          x: hit.x + Math.min(Math.max(0, (hit.width ?? 600) - 4), charOffset * 7),
           y: hit.y,
           height: hit.height && hit.height > 0 ? hit.height : 18,
         };
       }
     }
-    return { pageIndex: 0, x: DEFAULT_MARGIN_SIDE_PX, y: DEFAULT_MARGIN_TOP_PX + DEFAULT_MARGIN_HF_PX, height: 18 };
+    return {
+      pageIndex: 0,
+      x: DEFAULT_MARGIN_SIDE_PX + charOffset * 7,
+      y: DEFAULT_MARGIN_TOP_PX + DEFAULT_MARGIN_HF_PX + paraIndex * 22,
+      height: 18,
+    };
   }
 
   getCursorRectOnLine(sec: number, para: number, offset: number, _lineHint?: number): CursorRect | null {
@@ -1569,15 +2134,13 @@ export class WasmBridge {
   getCursorRectInCell(sec: number, parentPara: number, ctrl: number, cell: number, _cellPara: number, offset: number): CursorRect | null {
     const bboxes = this.getTableCellBboxes(sec, parentPara, ctrl);
     const box = bboxes.find((b) => b.cellIdx === cell);
-    if (box) {
-      return {
-        pageIndex: box.pageIndex,
-        x: box.x + Math.min(Math.max(0, box.w - 4), offset * 7),
-        y: box.y + 2,
-        height: Math.max(12, Math.min(18, box.h - 2)),
-      };
-    }
-    return null;
+    if (!box) return null;
+    return {
+      pageIndex: box.pageIndex,
+      x: box.x + Math.min(Math.max(0, box.w - 4), offset * 7),
+      y: box.y + 2,
+      height: Math.max(12, Math.min(18, box.h - 2)),
+    };
   }
 
   getCursorRectByPath(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
@@ -1585,24 +2148,19 @@ export class WasmBridge {
     if (!parsed) return null;
     return this.getCursorRectInCell(sec, parentPara, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset);
   }
-
   getCursorRectByPathNear(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
     return this.getCursorRectByPath(sec, parentPara, pathJson, offset);
   }
-
   getCursorRectOnLineByPath(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
     return this.getCursorRectByPath(sec, parentPara, pathJson, offset);
   }
-
   getCursorRectInFootnote(sec: number, para: number, _ctrl: number, _fnPara: number, offset: number): CursorRect | null {
     return this.getCursorRect(sec, para, offset);
   }
-
   getCursorRectInNote(sec: number, para: number, _ctrl: number, _fnPara: number, offset: number): CursorRect | null {
     return this.getCursorRect(sec, para, offset);
   }
-
-  getCursorRectInHeaderFooter(sec: number, isHeader: boolean, _applyTo: number, _hfPara: number, offset: number): CursorRect | null {
+  getCursorRectInHeaderFooter(_sec: number, isHeader: boolean, _applyTo: number, _hfPara: number, offset: number): CursorRect | null {
     return {
       pageIndex: 0,
       x: DEFAULT_MARGIN_SIDE_PX + offset * 7,
@@ -1612,19 +2170,15 @@ export class WasmBridge {
   }
 
   hitTest(pageIndex: number, x: number, y: number): HitTestResult {
-    const raw = this.rawDoc;
-    if (!raw) return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
-    // Check table cell bboxes on this page first so clicks inside a table enter the exact cell.
-    const secCount = raw.sectionCount();
-    for (let s = 0; s < secCount; s += 1) {
-      const pCount = raw.paragraphCount(s);
-      for (let p = 0; p < pCount; p += 1) {
-        const controls = parseWasmArray(raw.getParagraphControlsJson(s, p), 'getParagraphControlsJson');
-        let tableIdx = 0;
-        for (const ctrl of controls) {
-          if (!isRecord(ctrl) || ctrl.kind !== 'table') continue;
-          const bboxes = this.getTableCellBboxesAtPage(s, p, tableIdx, pageIndex);
-          for (const box of bboxes) {
+    if (!this.sessionId) return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
+    // Check cached table cell bboxes first so clicks inside a table enter the exact cell in O(1).
+    for (let s = 0; s < this._sections.length; s += 1) {
+      const sec = this._sections[s];
+      for (let p = 0; p < sec.paragraphs.length; p += 1) {
+        const para = sec.paragraphs[p];
+        for (const [tableIdx, table] of para.tables) {
+          for (const box of table.bboxes) {
+            if (box.pageIndex !== pageIndex) continue;
             if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
               const cellLen = this.getCellParagraphLength(s, p, tableIdx, box.cellIdx, 0);
               return {
@@ -1639,31 +2193,45 @@ export class WasmBridge {
               };
             }
           }
-          tableIdx += 1;
         }
       }
     }
-    const hitJson = raw.hitTestPoint(pageIndex, x, y);
-    const parsed = parseWasmNullableRecord(hitJson, 'hitTestPoint');
-    if (parsed) {
-      return {
-        sectionIndex: numOr(parsed.section, 0),
-        paragraphIndex: numOr(parsed.paragraph, 0),
-        charOffset: numOr(parsed.charOffset, 0),
-      };
+    // Check debugOps on the cached PageLayerTree for body paragraph hit.
+    const tree = this.pageTreeCache.get(pageIndex);
+    if (tree?.debugOps) {
+      let best: { s: number; p: number; dist: number; x: number; w: number } | null = null;
+      for (const op of tree.debugOps) {
+        if (typeof op.label !== 'string' || typeof op.x !== 'number' || typeof op.y !== 'number') continue;
+        const m = /^s(\d+):pi=(\d+)/.exec(op.label);
+        if (!m) continue;
+        const h = op.height && op.height > 0 ? op.height : 18;
+        const w = op.width && op.width > 0 ? op.width : 400;
+        const dy = y < op.y ? op.y - y : y > op.y + h ? y - (op.y + h) : 0;
+        const dx = x < op.x ? op.x - x : x > op.x + w ? x - (op.x + w) : 0;
+        const dist = dy * 10 + dx;
+        if (!best || dist < best.dist) {
+          best = { s: Number(m[1]), p: Number(m[2]), dist, x: op.x, w };
+        }
+      }
+      if (best) {
+        const pLen = this.getParagraphLength(best.s, best.p);
+        const ratio = best.w > 0 ? Math.max(0, Math.min(1, (x - best.x) / best.w)) : 0;
+        return {
+          sectionIndex: best.s,
+          paragraphIndex: best.p,
+          charOffset: Math.round(ratio * pLen),
+        };
+      }
     }
     return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
   }
 
-  hitTestBodyFootnoteMarker(_pageIndex: number, _x: number, _y: number): BodyFootnoteMarkerHit {
-    return { hit: false };
-  }
-
-  hitTestFootnote(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
-  hitTestInFootnote(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
-  hitTestHeaderFooter(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
-  hitTestInHeaderFooter(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
-  hitTestInHeaderFooterTarget(_pageIndex: number, _x: number, _y: number): { hit: false } { return { hit: false }; }
+  hitTestBodyFootnoteMarker(): BodyFootnoteMarkerHit { return { hit: false }; }
+  hitTestFootnote(): { hit: false } { return { hit: false }; }
+  hitTestInFootnote(): { hit: false } { return { hit: false }; }
+  hitTestHeaderFooter(): { hit: false } { return { hit: false }; }
+  hitTestInHeaderFooter(): { hit: false } { return { hit: false }; }
+  hitTestInHeaderFooterTarget(): { hit: false } { return { hit: false }; }
 
   getSelectionRects(
     sectionIndex: number,
@@ -1672,22 +2240,18 @@ export class WasmBridge {
     endPara: number,
     endOffset: number,
   ): SelectionRect[] {
-    const raw = this.rawDoc;
-    if (!raw) return [];
-    const parsed = parseWasmArray(
-      raw.selectionRects(sectionIndex, startPara, startOffset, sectionIndex, endPara, endOffset),
-      'selectionRects',
-    );
+    if (!this.sessionId) return [];
+    const key = `${sectionIndex}:${startPara}:${startOffset}:${endPara}:${endOffset}`;
+    const cached = this.selectionRectCache.get(key);
+    if (cached) return cached;
     const out: SelectionRect[] = [];
-    for (const r of parsed) {
-      if (isRecord(r) && typeof r.x === 'number' && typeof r.y === 'number' && typeof r.width === 'number' && typeof r.height === 'number') {
-        out.push({
-          pageIndex: numOr(r.pageIdx, 0),
-          x: r.x,
-          y: r.y,
-          width: r.width,
-          height: r.height,
-        });
+    for (let p = startPara; p <= endPara; p += 1) {
+      const startRect = this.getCursorRect(sectionIndex, p, p === startPara ? startOffset : 0);
+      const pLen = this.getParagraphLength(sectionIndex, p);
+      const endOff = p === endPara ? endOffset : pLen;
+      if (startRect) {
+        const width = Math.max(4, (endOff - (p === startPara ? startOffset : 0)) * 7);
+        out.push({ pageIndex: startRect.pageIndex, x: startRect.x, y: startRect.y, width, height: startRect.height });
       }
     }
     return out;
@@ -1702,16 +2266,14 @@ export class WasmBridge {
     const len = this.getParagraphLength(sectionIndex, paraIndex);
     return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: len };
   }
-
-  getLineInfoInCell(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, _offset?: number): LineInfo {
+  getLineInfoInCell(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number): LineInfo {
     const len = this.getCellParagraphLength(sec, ppi, ci, cellIdx, cellPara);
     return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: len };
   }
-
-  getLineInfoInCellByPath(sec: number, ppi: number, pathJson: string, offset?: number): LineInfo {
+  getLineInfoInCellByPath(sec: number, ppi: number, pathJson: string): LineInfo {
     const parsed = parseSingleCellPath(pathJson);
     if (!parsed) return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: 0 };
-    return this.getLineInfoInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset);
+    return this.getLineInfoInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex);
   }
 
   moveVertical(sectionIndex: number, paraIndex: number, charOffset: number, direction: number): MoveVerticalResult {
@@ -1720,34 +2282,26 @@ export class WasmBridge {
     const nextLen = this.getParagraphLength(sectionIndex, nextPara);
     const nextOffset = Math.min(charOffset, nextLen);
     const caret = this.getCursorRect(sectionIndex, nextPara, nextOffset) ?? {
-      pageIndex: 0,
-      x: DEFAULT_MARGIN_SIDE_PX,
-      y: DEFAULT_MARGIN_TOP_PX + DEFAULT_MARGIN_HF_PX,
-      height: 18,
+      pageIndex: 0, x: DEFAULT_MARGIN_SIDE_PX, y: DEFAULT_MARGIN_TOP_PX + DEFAULT_MARGIN_HF_PX, height: 18,
     };
     return {
-      sectionIndex,
-      paragraphIndex: nextPara,
-      charOffset: nextOffset,
-      pageIndex: caret.pageIndex,
-      x: caret.x,
-      y: caret.y,
-      height: caret.height,
+      sectionIndex, paragraphIndex: nextPara, charOffset: nextOffset,
+      pageIndex: caret.pageIndex, x: caret.x, y: caret.y, height: caret.height,
     };
   }
-
   moveVerticalByPath(sectionIndex: number, parentPara: number, _pathJson: string, charOffset: number, direction: number): MoveVerticalResult {
     return this.moveVertical(sectionIndex, parentPara, charOffset, direction);
   }
 
-  // ── Text Editing ─────────────────────────────────────────────────────────
+  // ── Text Editing (Optimistic Cache + Serialized FIFO Queue) ──────────────
 
   insertText(sectionIndex: number, paraIndex: number, charOffset: number, text: string): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, text } }),
-    );
-    this.recordNativeMutation();
-    return JSON.stringify({ ok: true, charOffset: charOffset + [...text].length });
+    this.requireSessionId();
+    this.optimisticInsertText(sectionIndex, paraIndex, charOffset, text);
+    const nextOffset = charOffset + [...text].length;
+    this._caretPos = { section: sectionIndex, para: paraIndex, offset: nextOffset };
+    this.enqueueCommand({ InsertText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, text } }, false);
+    return JSON.stringify({ ok: true, charOffset: nextOffset });
   }
 
   insertTextLogical(sectionIndex: number, paraIndex: number, charOffset: number, text: string): string {
@@ -1755,62 +2309,42 @@ export class WasmBridge {
   }
 
   deleteText(sectionIndex: number, paraIndex: number, charOffset: number, count: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, char_len: count } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.optimisticDeleteText(sectionIndex, paraIndex, charOffset, count);
+    this._caretPos = { section: sectionIndex, para: paraIndex, offset: charOffset };
+    this.enqueueCommand({ DeleteText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, char_len: count } }, false);
     return JSON.stringify({ ok: true, charOffset });
   }
 
-  replaceText(
-    sectionIndex: number,
-    paraIndex: number,
-    charOffset: number,
-    length: number,
-    newText: string,
-  ): { ok: boolean; charOffset?: number; newLength?: number } {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({
-        ReplaceText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, char_len: length, replacement: newText },
-      }),
-    );
-    this.recordNativeMutation();
-    return { ok: true, charOffset: charOffset + [...newText].length, newLength: this.getParagraphLength(sectionIndex, paraIndex) };
+  replaceText(sectionIndex: number, paraIndex: number, charOffset: number, length: number, newText: string): { ok: boolean; charOffset?: number; newLength?: number } {
+    this.requireSessionId();
+    this.optimisticDeleteText(sectionIndex, paraIndex, charOffset, length);
+    this.optimisticInsertText(sectionIndex, paraIndex, charOffset, newText);
+    const nextOffset = charOffset + [...newText].length;
+    this._caretPos = { section: sectionIndex, para: paraIndex, offset: nextOffset };
+    this.enqueueCommand({ ReplaceText: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, char_len: length, replacement: newText } }, false);
+    return { ok: true, charOffset: nextOffset, newLength: this.getParagraphLength(sectionIndex, paraIndex) };
   }
 
-  replaceBodyTextLocal(
-    sectionIndex: number,
-    paraIndex: number,
-    charOffset: number,
-    length: number,
-    newText: string,
-  ): LocalBodyTextReplaceResult {
+  replaceBodyTextLocal(sectionIndex: number, paraIndex: number, charOffset: number, length: number, newText: string): LocalBodyTextReplaceResult {
     const res = this.replaceText(sectionIndex, paraIndex, charOffset, length, newText);
-    return {
-      ok: true,
-      charOffset: res.charOffset ?? charOffset,
-      documentPaginationPending: false,
-      flowChanged: true,
-    };
+    return { ok: true, charOffset: res.charOffset ?? charOffset, documentPaginationPending: false, flowChanged: true };
   }
 
   splitParagraph(sectionIndex: number, paraIndex: number, charOffset: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ SplitParagraph: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.optimisticSplitParagraph(sectionIndex, paraIndex, charOffset);
+    this._caretPos = { section: sectionIndex, para: paraIndex + 1, offset: 0 };
+    this.enqueueCommand({ SplitParagraph: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset } }, true);
     return JSON.stringify({ ok: true, paraIdx: paraIndex + 1, charOffset: 0 });
   }
 
   mergeParagraph(sectionIndex: number, paraIndex: number): string {
-    if (paraIndex <= 0) {
-      return JSON.stringify({ ok: false, error: '첫 번째 문단은 이전 문단과 합칠 수 없습니다.' });
-    }
-    const prevLen = this.getParagraphLength(sectionIndex, paraIndex - 1);
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ MergeParagraph: { section: sectionIndex, paragraph: paraIndex - 1 } }),
-    );
-    this.recordNativeMutation();
+    if (paraIndex <= 0) return JSON.stringify({ ok: false, error: '첫 번째 문단은 이전 문단과 합칠 수 없습니다.' });
+    this.requireSessionId();
+    const prevLen = this.optimisticMergeParagraph(sectionIndex, paraIndex);
+    this._caretPos = { section: sectionIndex, para: paraIndex - 1, offset: prevLen };
+    this.enqueueCommand({ MergeParagraph: { section: sectionIndex, paragraph: paraIndex - 1 } }, true);
     return JSON.stringify({ ok: true, paraIdx: paraIndex - 1, charOffset: prevLen });
   }
 
@@ -1818,48 +2352,46 @@ export class WasmBridge {
     if (startPara > endPara || (startPara === endPara && startOffset > endOffset)) {
       return JSON.stringify({ ok: false, error: '삭제 범위가 올바르지 않습니다.' });
     }
-    const raw = this.requireRaw();
+    this.requireSessionId();
     this.runInBatch(() => {
       if (startPara === endPara) {
         const len = Math.max(0, endOffset - startOffset);
-        if (len > 0) {
-          raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: len } }));
-          this.recordNativeMutation();
-        }
+        if (len > 0) this.deleteText(sectionIndex, startPara, startOffset, len);
       } else {
-        const firstLen = raw.paragraphLength(sectionIndex, startPara);
+        const firstLen = this.getParagraphLength(sectionIndex, startPara);
         if (firstLen > startOffset) {
-          raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: firstLen - startOffset } }));
-          this.recordNativeMutation();
+          this.optimisticDeleteText(sectionIndex, startPara, startOffset, firstLen - startOffset);
+          this.enqueueCommand({ DeleteText: { section: sectionIndex, paragraph: startPara, char_offset: startOffset, char_len: firstLen - startOffset } }, false);
         }
         if (endOffset > 0) {
-          raw.executeCommandJson(JSON.stringify({ DeleteText: { section: sectionIndex, paragraph: endPara, char_offset: 0, char_len: endOffset } }));
-          this.recordNativeMutation();
+          this.optimisticDeleteText(sectionIndex, endPara, 0, endOffset);
+          this.enqueueCommand({ DeleteText: { section: sectionIndex, paragraph: endPara, char_offset: 0, char_len: endOffset } }, false);
         }
         for (let p = endPara - 1; p > startPara; p -= 1) {
-          raw.executeCommandJson(JSON.stringify({ DeleteParagraph: { section: sectionIndex, index: p } }));
-          this.recordNativeMutation();
+          const sec = this._sections[sectionIndex];
+          if (sec && p < sec.paragraphs.length) {
+            sec.paragraphs.splice(p, 1);
+            sec.totalParagraphs = Math.max(1, sec.totalParagraphs - 1);
+            this._paraCounts[sectionIndex] = sec.totalParagraphs;
+          }
+          this.enqueueCommand({ DeleteParagraph: { section: sectionIndex, index: p } }, false);
         }
-        raw.executeCommandJson(JSON.stringify({ MergeParagraph: { section: sectionIndex, paragraph: startPara } }));
-        this.recordNativeMutation();
+        this.optimisticMergeParagraph(sectionIndex, startPara + 1);
+        this.enqueueCommand({ MergeParagraph: { section: sectionIndex, paragraph: startPara } }, true);
       }
     });
     return JSON.stringify({ ok: true, paraIdx: startPara, charOffset: startOffset });
   }
 
   insertPageBreak(sectionIndex: number, paraIndex: number, charOffset: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertControlCode: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, kind: 'PageBreak' } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ InsertControlCode: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, kind: 'PageBreak' } }, true);
     return JSON.stringify({ ok: true });
   }
 
   insertColumnBreak(sectionIndex: number, paraIndex: number, charOffset: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertControlCode: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, kind: 'ColumnBreak' } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ InsertControlCode: { section: sectionIndex, paragraph: paraIndex, char_offset: charOffset, kind: 'ColumnBreak' } }, true);
     return JSON.stringify({ ok: true });
   }
 
@@ -1869,28 +2401,15 @@ export class WasmBridge {
 
   // ── Formatting & Styles ──────────────────────────────────────────────────
 
-  getCharPropertiesAt(_sectionIndex: number, _paraIndex: number, _charOffset: number): CharProperties {
-    return defaultCharProperties();
-  }
-
+  getCharPropertiesAt(): CharProperties { return defaultCharProperties(); }
   getCellCharPropertiesAt(): CharProperties { return defaultCharProperties(); }
   getCellCharPropertiesAtByPath(): CharProperties { return defaultCharProperties(); }
   getCharPropertiesInHeaderFooter(): CharProperties { return defaultCharProperties(); }
 
-  applyCharFormat(
-    sectionIndex: number,
-    paraIndex: number,
-    startOffset: number,
-    endOffset: number,
-    propsJson: string,
-  ): string {
+  applyCharFormat(sectionIndex: number, paraIndex: number, startOffset: number, endOffset: number, propsJson: string): string {
+    this.requireSessionId();
     const props = parseWasmRecord(propsJson, 'applyCharFormat');
-    const spec: Record<string, unknown> = {
-      section: sectionIndex,
-      paragraph: paraIndex,
-      startChar: startOffset,
-      endChar: endOffset,
-    };
+    const spec: Record<string, unknown> = { section: sectionIndex, paragraph: paraIndex, startChar: startOffset, endChar: endOffset };
     if (typeof props.bold === 'boolean') spec.bold = props.bold;
     if (typeof props.italic === 'boolean') spec.italic = props.italic;
     if (typeof props.underline === 'boolean') spec.underline = props.underline;
@@ -1898,9 +2417,8 @@ export class WasmBridge {
     if (typeof props.fontName === 'string') spec.fontName = props.fontName;
     if (typeof props.fontSize === 'number') spec.fontSizePt = props.fontSize / 100;
     if (typeof props.textColor === 'string') spec.colorHex = props.textColor;
-    const res = this.requireRaw().applyCharFormatJson(JSON.stringify(spec));
-    this.recordNativeMutation();
-    return res;
+    this.enqueueMutationOp('applyCharFormat', { specJson: JSON.stringify(spec) }, false);
+    return JSON.stringify({ ok: true });
   }
 
   applyCharFormatInCell(): string { return UNSUPPORTED_JSON; }
@@ -1908,73 +2426,44 @@ export class WasmBridge {
   applyCharFormatInHeaderFooter(): string { return UNSUPPORTED_JSON; }
 
   getParaPropertiesAt(sectionIndex: number, paraIndex: number): ParaProperties {
-    const raw = this.rawDoc;
-    if (!raw) return { ...defaultParaProperties(), paraShapeId: 0 };
-    const parsed = parseWasmRecord(raw.getParaPropertiesJson(sectionIndex, paraIndex), 'getParaPropertiesJson');
-    const headingKind = strOr(parsed.headingKind, 'none').toLowerCase();
-    const headType = headingKind === 'outline' ? 'Outline' : headingKind === 'number' ? 'Number' : headingKind === 'bullet' ? 'Bullet' : 'None';
-    const paraShapeId = numOr(parsed.paraShapeId, 0);
-    const props: ParaProperties = {
-      ...defaultParaProperties(),
-      paraShapeId,
-      alignment: strOr(parsed.alignment, 'justify').toLowerCase(),
-      lineSpacing: numOr(parsed.lineSpacing, 160),
-      lineSpacingType: strOr(parsed.lineSpacingKind, 'percent') === 'fixed' ? 'Fixed' : 'Percent',
-      indent: numOr(parsed.indentHu, 0),
-      marginLeft: numOr(parsed.marginLeftHu, 0),
-      marginRight: numOr(parsed.marginRightHu, 0),
-      spacingBefore: numOr(parsed.spaceBeforeHu, 0),
-      spacingAfter: numOr(parsed.spaceAfterHu, 0),
-      headType,
-      numberingId: numOr(parsed.headingId, headType === 'None' ? 0 : 1),
-      paraLevel: numOr(parsed.outlineLevel, 0),
-      keepWithNext: boolOr(parsed.keepWithNext, false),
-      keepLines: boolOr(parsed.keepLinesTogether, false),
-      pageBreakBefore: boolOr(parsed.pageBreakBefore, false),
-    };
-    this.paraShapePropsById.set(paraShapeId, props);
-    return props;
+    const p = this._sections[sectionIndex]?.paragraphs[paraIndex];
+    if (p) return { ...p.paraProps };
+    return { ...defaultParaProperties(), paraShapeId: 0 };
   }
-
   getCellParaPropertiesAt(): ParaProperties { return { ...defaultParaProperties(), paraShapeId: 0 }; }
   getCellParaPropertiesAtByPath(): ParaProperties { return { ...defaultParaProperties(), paraShapeId: 0 }; }
 
   applyParaFormat(sectionIndex: number, paraIndex: number, propsJson: string): string {
-    const raw = this.requireRaw();
+    this.requireSessionId();
     const props = parseWasmRecord(propsJson, 'applyParaFormat');
     const spec: Record<string, unknown> = { section: sectionIndex, paragraph: paraIndex };
-    let res = JSON.stringify({ ok: true });
-    this.runInBatch(() => {
-      if (typeof props.alignment === 'string') {
-        const mapped = ALIGN_TO_HWP2X[props.alignment];
-        if (mapped) spec.alignment = mapped;
-        const variant = ALIGN_TO_CMD_VARIANT[props.alignment];
-        if (variant) {
-          raw.executeCommandJson(JSON.stringify({ SetParagraphAlignment: { section: sectionIndex, paragraph: paraIndex, alignment: variant } }));
-          this.recordNativeMutation();
-        }
-      }
-      if (typeof props.lineSpacing === 'number') spec.lineSpacing = props.lineSpacing;
-      if (typeof props.indent === 'number') spec.indentHu = props.indent;
-      if (typeof props.marginLeft === 'number') spec.marginLeftHu = props.marginLeft;
-      if (typeof props.marginRight === 'number') spec.marginRightHu = props.marginRight;
-      if (typeof props.spacingBefore === 'number') spec.spaceBeforeHu = props.spacingBefore;
-      if (typeof props.spacingAfter === 'number') spec.spaceAfterHu = props.spacingAfter;
-      if (typeof props.headType === 'string') {
-        const kind = props.headType === 'Outline' ? 'Outline' : props.headType === 'Number' ? 'Number' : props.headType === 'Bullet' ? 'Bullet' : 'None';
-        const headingId = typeof props.numberingId === 'number' ? props.numberingId : (kind === 'None' ? 0 : 1);
-        const level = typeof props.paraLevel === 'number' ? props.paraLevel : 0;
-        raw.executeCommandJson(JSON.stringify({ ToggleList: { section: sectionIndex, paragraph: paraIndex, kind, heading_id: headingId, level } }));
-        this.recordNativeMutation();
-      } else if (typeof props.paraLevel === 'number') {
-        spec.headingLevel = props.paraLevel;
-      }
-      if (Object.keys(spec).length > 2) {
-        res = raw.applyParaFormatJson(JSON.stringify(spec));
-        this.recordNativeMutation();
-      }
-    });
-    return res;
+    const cached = this.ensureCachedParagraph(sectionIndex, paraIndex);
+    if (typeof props.alignment === 'string') {
+      const mapped = ALIGN_TO_HWP2X[props.alignment];
+      if (mapped) { spec.alignment = mapped; cached.paraProps.alignment = mapped; }
+    }
+    if (typeof props.lineSpacing === 'number') { spec.lineSpacing = props.lineSpacing; cached.paraProps.lineSpacing = props.lineSpacing; }
+    if (typeof props.indent === 'number') { spec.indentHu = props.indent; cached.paraProps.indent = props.indent; }
+    if (typeof props.marginLeft === 'number') { spec.marginLeftHu = props.marginLeft; cached.paraProps.marginLeft = props.marginLeft; }
+    if (typeof props.marginRight === 'number') { spec.marginRightHu = props.marginRight; cached.paraProps.marginRight = props.marginRight; }
+    if (typeof props.spacingBefore === 'number') { spec.spaceBeforeHu = props.spacingBefore; cached.paraProps.spacingBefore = props.spacingBefore; }
+    if (typeof props.spacingAfter === 'number') { spec.spaceAfterHu = props.spacingAfter; cached.paraProps.spacingAfter = props.spacingAfter; }
+    if (typeof props.headType === 'string') {
+      const kind = props.headType === 'Outline' ? 'Outline' : props.headType === 'Number' ? 'Number' : props.headType === 'Bullet' ? 'Bullet' : 'None';
+      const headingId = typeof props.numberingId === 'number' ? props.numberingId : (kind === 'None' ? 0 : 1);
+      const level = typeof props.paraLevel === 'number' ? props.paraLevel : 0;
+      cached.paraProps.headType = kind;
+      cached.paraProps.numberingId = headingId;
+      cached.paraProps.paraLevel = level;
+      this.enqueueCommand({ ToggleList: { section: sectionIndex, paragraph: paraIndex, kind, heading_id: headingId, level } }, true);
+    } else if (typeof props.paraLevel === 'number') {
+      spec.headingLevel = props.paraLevel;
+      cached.paraProps.paraLevel = props.paraLevel;
+    }
+    if (Object.keys(spec).length > 2) {
+      this.enqueueMutationOp('applyParaFormat', { specJson: JSON.stringify(spec) }, true);
+    }
+    return JSON.stringify({ ok: true });
   }
 
   applyParaFormatInCell(): string { return UNSUPPORTED_JSON; }
@@ -1982,66 +2471,44 @@ export class WasmBridge {
   applyParaFormatInFootnote(): string { return UNSUPPORTED_JSON; }
   applyParaFormatInHf(): string { return UNSUPPORTED_JSON; }
 
-  getStyleList(): Array<{ id: number; name: string; englishName: string; paraShapeId: number; charShapeId: number; type: number; nextStyleId: number }> {
-    const raw = this.rawDoc;
-    if (!raw) return [];
-    const list = parseWasmArray(raw.getStyleListJson(), 'getStyleListJson');
-    const out: Array<{ id: number; name: string; englishName: string; paraShapeId: number; charShapeId: number; type: number; nextStyleId: number }> = [];
-    for (const item of list) {
-      if (!isRecord(item) || typeof item.id !== 'number' || typeof item.name !== 'string') continue;
-      out.push({
-        id: item.id,
-        name: item.name,
-        englishName: strOr(item.englishName, ''),
-        paraShapeId: numOr(item.paraShapeId, 0),
-        charShapeId: numOr(item.charShapeId, 0),
-        type: 0,
-        nextStyleId: item.id,
-      });
-    }
-    return out;
-  }
+  getStyleList(): StyleEntry[] { return this._styles.slice(); }
 
   getStyleAt(sectionIndex: number, paraIndex: number): { id: number; name: string } {
-    const raw = this.rawDoc;
-    if (!raw) return { id: 0, name: '바탕글' };
-    const props = parseWasmRecord(raw.getParaPropertiesJson(sectionIndex, paraIndex), 'getParaPropertiesJson');
-    const styleId = numOr(props.styleId, 0);
-    const match = this.getStyleList().find((s) => s.id === styleId);
+    const p = this._sections[sectionIndex]?.paragraphs[paraIndex];
+    const styleId = p?.styleId ?? 0;
+    const match = this._styles.find((s) => s.id === styleId);
     return { id: styleId, name: match?.name ?? '바탕글' };
   }
-
   getCellStyleAt(): { id: number; name: string } { return { id: 0, name: '바탕글' }; }
   getCellStyleAtByPath(): { id: number; name: string } { return { id: 0, name: '바탕글' }; }
-
   getStyleDetail(styleId: number): Record<string, unknown> {
-    const found = this.getStyleList().find((s) => s.id === styleId);
-    return found ?? { id: styleId, name: '바탕글', englishName: 'Normal', type: 0, nextStyleId: 0, paraShapeId: 0, charShapeId: 0 };
+    return this._styles.find((s) => s.id === styleId)
+      ?? { id: styleId, name: '바탕글', englishName: 'Normal', type: 0, nextStyleId: 0, paraShapeId: 0, charShapeId: 0 };
   }
 
   applyStyle(sectionIndex: number, paraIndex: number, styleId: number): string {
-    const res = this.requireRaw().applyStyle(sectionIndex, paraIndex, styleId);
-    this.recordNativeMutation();
-    return res;
+    this.requireSessionId();
+    const cached = this.ensureCachedParagraph(sectionIndex, paraIndex);
+    cached.styleId = styleId;
+    this.enqueueMutationOp('applyStyle', { section: sectionIndex, para: paraIndex, styleId }, true);
+    return JSON.stringify({ ok: true });
   }
-
   applyCellStyle(): string { return UNSUPPORTED_JSON; }
   applyCellStyleByPath(): string { return UNSUPPORTED_JSON; }
 
   createStyle(json: string): number {
+    this.requireSessionId();
     const spec = parseWasmRecord(json, 'createStyle');
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({
-        CreateStyle: {
-          name: strOr(spec.name, '새 스타일'),
-          english_name: strOr(spec.englishName, ''),
-          para_shape_id: numOr(spec.paraShapeId, 0),
-          char_shape_id: numOr(spec.charShapeId, 0),
-        },
-      }),
-    );
-    this.recordNativeMutation();
-    return Math.max(0, this.getStyleList().length - 1);
+    const name = strOr(spec.name, '새 스타일');
+    const englishName = strOr(spec.englishName, '');
+    const paraShapeId = numOr(spec.paraShapeId, 0);
+    const charShapeId = numOr(spec.charShapeId, 0);
+    const id = this._styles.length;
+    this._styles.push({ id, name, englishName, paraShapeId, charShapeId, type: 0, nextStyleId: id });
+    this.enqueueCommand({
+      CreateStyle: { name, english_name: englishName, para_shape_id: paraShapeId, char_shape_id: charShapeId },
+    }, true);
+    return id;
   }
 
   updateStyle(): boolean { return false; }
@@ -2052,16 +2519,10 @@ export class WasmBridge {
     const saved = this.paraShapePropsById.get(paraShapeId);
     if (!saved) return;
     this.applyParaFormat(sectionIndex, paraIndex, JSON.stringify({
-      alignment: saved.alignment,
-      lineSpacing: saved.lineSpacing,
-      indent: saved.indent,
-      marginLeft: saved.marginLeft,
-      marginRight: saved.marginRight,
-      spacingBefore: saved.spacingBefore,
-      spacingAfter: saved.spacingAfter,
-      headType: saved.headType ?? 'None',
-      numberingId: saved.numberingId ?? 0,
-      paraLevel: saved.paraLevel ?? 0,
+      alignment: saved.alignment, lineSpacing: saved.lineSpacing, indent: saved.indent,
+      marginLeft: saved.marginLeft, marginRight: saved.marginRight, spacingBefore: saved.spacingBefore,
+      spacingAfter: saved.spacingAfter, headType: saved.headType ?? 'None',
+      numberingId: saved.numberingId ?? 0, paraLevel: saved.paraLevel ?? 0,
     }));
   }
   setCellParaShapeId(): void {}
@@ -2070,60 +2531,53 @@ export class WasmBridge {
   getCharShapeRunsInCellByPath(): CharShapeRun[] { return []; }
   setCharShapeRuns(): void {}
   setCharShapeRunsInCellByPath(): void {}
-  findOrCreateFontId(_name: string): number { return 0; }
-  findOrCreateFontIdForLang(_name: string, _lang?: number): number { return 0; }
+  findOrCreateFontId(): number { return 0; }
+  findOrCreateFontIdForLang(): number { return 0; }
   resolveFontSlotIds(): number[] { return [0, 0, 0, 0, 0, 0, 0]; }
   ensureDefaultBullet(): number { return 1; }
   ensureDefaultNumbering(): number { return 1; }
   createNumbering(json: string): number { return this.doc?.createNumbering(json) ?? 1; }
   getBulletList(): unknown[] { return []; }
 
-  // ── Tables ───────────────────────────────────────────────────────────────
+  // ── Tables (O(1) Cached Reads + Native Mutations) ────────────────────────
 
   createTable(sectionIndex: number, paraIndex: number, _charOffset: number, rowCount: number, colCount: number): { ok: boolean; paraIdx: number; controlIdx: number } {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertTable: { section: sectionIndex, paragraph_index: paraIndex, rows: rowCount, cols: colCount } }),
-    );
-    this.recordNativeMutation();
-    return { ok: true, paraIdx: paraIndex, controlIdx: 0 };
+    this.requireSessionId();
+    const para = this.ensureCachedParagraph(sectionIndex, paraIndex);
+    const controlIdx = para.tables.size;
+    const cells = new Map<string, CachedCell>();
+    for (let r = 0; r < rowCount; r += 1) {
+      for (let c = 0; c < colCount; c += 1) {
+        cells.set(`${r}:${c}`, { row: r, col: c, rowSpan: 1, colSpan: 1, paragraphs: [''] });
+      }
+    }
+    para.controls.push({ kind: 'table', char_offset: 0 });
+    para.tables.set(controlIdx, { tableIndex: controlIdx, rowCount, colCount, cellCount: rowCount * colCount, bboxes: [], cells });
+    this.enqueueCommand({ InsertTable: { section: sectionIndex, paragraph_index: paraIndex, rows: rowCount, cols: colCount } }, true);
+    return { ok: true, paraIdx: paraIndex, controlIdx };
   }
 
   createTableEx(optionsJson: string | Record<string, unknown>): { ok: boolean; paraIdx: number; controlIdx: number } {
     const opts = typeof optionsJson === 'string' ? parseWasmRecord(optionsJson, 'createTableEx') : optionsJson;
     return this.createTable(
-      numOr(opts.sectionIdx, 0),
-      numOr(opts.paraIdx, 0),
-      numOr(opts.charOffset, 0),
-      numOr(opts.rowCount, 2),
-      numOr(opts.colCount, 2),
+      numOr(opts.sectionIdx, 0), numOr(opts.paraIdx, 0), numOr(opts.charOffset, 0),
+      numOr(opts.rowCount, 2), numOr(opts.colCount, 2),
     );
   }
+  createTableInCellByPath(): { ok: boolean; paraIdx: number; controlIdx: number } { return { ok: false, paraIdx: 0, controlIdx: 0 }; }
 
-  createTableInCellByPath(): { ok: boolean; paraIdx: number; controlIdx: number } {
-    return { ok: false, paraIdx: 0, controlIdx: 0 };
+  private getCachedTable(sec: number, ppi: number, ci: number): CachedTable | undefined {
+    return this._sections[sec]?.paragraphs[ppi]?.tables.get(ci);
   }
 
   getTableDimensions(sectionIndex: number, parentPara: number, controlIndex: number): TableDimensions {
-    const raw = this.rawDoc;
-    if (!raw) return { rowCount: 0, colCount: 0, cellCount: 0 };
-    try {
-      const dims = parseWasmRecord(
-        raw.getTableDimensionsJson(sectionIndex, parentPara, controlIndex),
-        'getTableDimensionsJson',
-      );
-      const rowCount = numOr(dims.rows, 0);
-      const colCount = numOr(dims.cols, 0);
-      const cellCount = numOr(dims.cell_count, rowCount * colCount);
-      return { rowCount, colCount, cellCount };
-    } catch {
-      return { rowCount: 0, colCount: 0, cellCount: 0 };
-    }
+    const t = this.getCachedTable(sectionIndex, parentPara, controlIndex);
+    return t ? { rowCount: t.rowCount, colCount: t.colCount, cellCount: t.cellCount } : { rowCount: 0, colCount: 0, cellCount: 0 };
   }
 
   getTableDimensionsByPath(sectionIndex: number, parentPara: number, pathJson: string): TableDimensions {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return { rowCount: 0, colCount: 0, cellCount: 0 };
-    return this.getTableDimensions(sectionIndex, parentPara, parsed.controlIndex);
+    return parsed ? this.getTableDimensions(sectionIndex, parentPara, parsed.controlIndex) : { rowCount: 0, colCount: 0, cellCount: 0 };
   }
 
   private cellCoordsFromIndex(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): { row: number; col: number; rowCount: number; colCount: number } {
@@ -2134,16 +2588,8 @@ export class WasmBridge {
 
   getCellInfo(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): CellInfo {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const parsed = parseWasmRecord(
-      this.requireRaw().getTableCellJson(sectionIndex, parentPara, controlIndex, row, col),
-      'getTableCellJson',
-    );
-    return {
-      row: numOr(parsed.row, row),
-      col: numOr(parsed.col, col),
-      rowSpan: numOr(parsed.rowSpan, 1),
-      colSpan: numOr(parsed.colSpan, 1),
-    };
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    return { row, col, rowSpan: cell?.rowSpan ?? 1, colSpan: cell?.colSpan ?? 1 };
   }
 
   getCellInfoByPath(sec: number, ppi: number, pathJson: string, cellIdx?: number): CellInfo {
@@ -2154,11 +2600,8 @@ export class WasmBridge {
 
   getCellParagraphCount(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): number {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    const parsed = parseWasmRecord(
-      this.requireRaw().getTableCellJson(sectionIndex, parentPara, controlIndex, row, col),
-      'getTableCellJson',
-    );
-    return Array.isArray(parsed.paragraphs) ? Math.max(1, parsed.paragraphs.length) : 1;
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    return cell ? Math.max(1, cell.paragraphs.length) : 1;
   }
 
   getCellParagraphCountByPath(sec: number, ppi: number, pathJson: string, cellIdx?: number): number {
@@ -2169,7 +2612,8 @@ export class WasmBridge {
 
   private getCellParagraphText(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): string {
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    return this.requireRaw().getTableCellParaText(sectionIndex, parentPara, controlIndex, row, col, cellPara);
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    return cell?.paragraphs[cellPara] ?? '';
   }
 
   getCellParagraphLength(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): number {
@@ -2195,9 +2639,18 @@ export class WasmBridge {
   }
 
   insertTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, text: string): string {
+    this.requireSessionId();
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    this.requireRaw().insertTextInCell(sectionIndex, parentPara, controlIndex, row, col, cellPara, offset, text);
-    this.recordNativeMutation();
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    if (cell) {
+      while (cell.paragraphs.length <= cellPara) cell.paragraphs.push('');
+      const chars = [...cell.paragraphs[cellPara]];
+      chars.splice(Math.max(0, Math.min(chars.length, offset)), 0, ...text);
+      cell.paragraphs[cellPara] = chars.join('');
+    }
+    this.enqueueMutationOp('insertTextInCell', {
+      section: sectionIndex, para: parentPara, tableIndex: controlIndex, row, col, cellPara, charOffset: offset, text,
+    }, true);
     return JSON.stringify({ ok: true, charOffset: offset + [...text].length });
   }
 
@@ -2213,9 +2666,17 @@ export class WasmBridge {
   }
 
   deleteTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, count: number): string {
+    this.requireSessionId();
     const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
-    this.requireRaw().deleteTextInCell(sectionIndex, parentPara, controlIndex, row, col, cellPara, offset, count);
-    this.recordNativeMutation();
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    if (cell && cellPara < cell.paragraphs.length) {
+      const chars = [...cell.paragraphs[cellPara]];
+      chars.splice(Math.max(0, Math.min(chars.length, offset)), Math.max(0, count));
+      cell.paragraphs[cellPara] = chars.join('');
+    }
+    this.enqueueMutationOp('deleteTextInCell', {
+      section: sectionIndex, para: parentPara, tableIndex: controlIndex, row, col, cellPara, charOffset: offset, len: count,
+    }, true);
     return JSON.stringify({ ok: true, charOffset: offset });
   }
 
@@ -2231,10 +2692,8 @@ export class WasmBridge {
   }
 
   replaceTextInCellDeferredPagination(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, offset: number, len: number, text: string): DeferredCellTextMutationResult {
-    this.runInBatch(() => {
-      this.deleteTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, len);
-      this.insertTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, text);
-    });
+    this.deleteTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, len);
+    this.insertTextInCell(sec, ppi, ci, cellIdx, cellPara, offset, text);
     return { ok: true, charOffset: offset + [...text].length, paginationDeferred: false, cellFlowChanged: true, focusedPageTreePatched: false };
   }
 
@@ -2246,196 +2705,131 @@ export class WasmBridge {
   deleteRangeInCellByPath(): string { return UNSUPPORTED_JSON; }
 
   insertTableRow(sectionIndex: number, parentPara: number, controlIndex: number, row: number, below: boolean): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertTableRow: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, at_row: below ? row + 1 : row } }),
-    );
-    this.recordNativeMutation();
-    const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
-    return JSON.stringify({ ok: true, ...dims });
+    this.requireSessionId();
+    const t = this.getCachedTable(sectionIndex, parentPara, controlIndex);
+    if (t) { t.rowCount += 1; t.cellCount = t.rowCount * t.colCount; }
+    this.enqueueCommand({ InsertTableRow: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, at_row: below ? row + 1 : row } }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensions(sectionIndex, parentPara, controlIndex) });
   }
-
   insertTableRowByPath(sec: number, ppi: number, pathJson: string, row: number, below: boolean): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.insertTableRow(sec, ppi, parsed.controlIndex, row, below);
+    return parsed ? this.insertTableRow(sec, ppi, parsed.controlIndex, row, below) : UNSUPPORTED_JSON;
   }
 
   deleteTableRow(sectionIndex: number, parentPara: number, controlIndex: number, row: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ DeleteTableRow: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, row } }),
-    );
-    this.recordNativeMutation();
-    const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
-    return JSON.stringify({ ok: true, ...dims });
+    this.requireSessionId();
+    const t = this.getCachedTable(sectionIndex, parentPara, controlIndex);
+    if (t && t.rowCount > 1) { t.rowCount -= 1; t.cellCount = t.rowCount * t.colCount; }
+    this.enqueueCommand({ DeleteTableRow: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, row } }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensions(sectionIndex, parentPara, controlIndex) });
   }
-
   deleteTableRowByPath(sec: number, ppi: number, pathJson: string, row: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.deleteTableRow(sec, ppi, parsed.controlIndex, row);
+    return parsed ? this.deleteTableRow(sec, ppi, parsed.controlIndex, row) : UNSUPPORTED_JSON;
   }
 
   insertTableColumn(sectionIndex: number, parentPara: number, controlIndex: number, col: number, right: boolean): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertTableColumn: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, at_col: right ? col + 1 : col } }),
-    );
-    this.recordNativeMutation();
-    const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
-    return JSON.stringify({ ok: true, ...dims });
+    this.requireSessionId();
+    const t = this.getCachedTable(sectionIndex, parentPara, controlIndex);
+    if (t) { t.colCount += 1; t.cellCount = t.rowCount * t.colCount; }
+    this.enqueueCommand({ InsertTableColumn: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, at_col: right ? col + 1 : col } }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensions(sectionIndex, parentPara, controlIndex) });
   }
-
   insertTableColumnByPath(sec: number, ppi: number, pathJson: string, col: number, right: boolean): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.insertTableColumn(sec, ppi, parsed.controlIndex, col, right);
+    return parsed ? this.insertTableColumn(sec, ppi, parsed.controlIndex, col, right) : UNSUPPORTED_JSON;
   }
 
   deleteTableColumn(sectionIndex: number, parentPara: number, controlIndex: number, col: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ DeleteTableColumn: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, col } }),
-    );
-    this.recordNativeMutation();
-    const dims = this.getTableDimensions(sectionIndex, parentPara, controlIndex);
-    return JSON.stringify({ ok: true, ...dims });
+    this.requireSessionId();
+    const t = this.getCachedTable(sectionIndex, parentPara, controlIndex);
+    if (t && t.colCount > 1) { t.colCount -= 1; t.cellCount = t.rowCount * t.colCount; }
+    this.enqueueCommand({ DeleteTableColumn: { section: sectionIndex, paragraph: parentPara, table_index: controlIndex, col } }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensions(sectionIndex, parentPara, controlIndex) });
   }
-
   deleteTableColumnByPath(sec: number, ppi: number, pathJson: string, col: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.deleteTableColumn(sec, ppi, parsed.controlIndex, col);
+    return parsed ? this.deleteTableColumn(sec, ppi, parsed.controlIndex, col) : UNSUPPORTED_JSON;
   }
 
   mergeTableCells(sec: number, ppi: number, ci: number, r1: number, c1: number, r2: number, c2: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ MergeTableCells: { section: sec, paragraph: ppi, table_index: ci, r1, c1, r2, c2 } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ MergeTableCells: { section: sec, paragraph: ppi, table_index: ci, r1, c1, r2, c2 } }, true);
     return JSON.stringify({ ok: true });
   }
-
   mergeTableCellsByPath(sec: number, ppi: number, pathJson: string, r1: number, c1: number, r2: number, c2: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.mergeTableCells(sec, ppi, parsed.controlIndex, r1, c1, r2, c2);
+    return parsed ? this.mergeTableCells(sec, ppi, parsed.controlIndex, r1, c1, r2, c2) : UNSUPPORTED_JSON;
   }
 
   splitTableCell(sec: number, ppi: number, ci: number, row: number, col: number, splitRows = 2, splitCols = 1): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ SplitTableCell: { section: sec, paragraph: ppi, table_index: ci, row, col, split_rows: splitRows, split_cols: splitCols } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ SplitTableCell: { section: sec, paragraph: ppi, table_index: ci, row, col, split_rows: splitRows, split_cols: splitCols } }, true);
     return JSON.stringify({ ok: true });
   }
-
   splitTableCellInto(sec: number, ppi: number, ci: number, row: number, col: number, rows: number, cols: number): string {
     return this.splitTableCell(sec, ppi, ci, row, col, rows, cols);
   }
-
   splitTableCellIntoByPath(sec: number, ppi: number, pathJson: string, row: number, col: number, rows: number, cols: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.splitTableCell(sec, ppi, parsed.controlIndex, row, col, rows, cols);
+    return parsed ? this.splitTableCell(sec, ppi, parsed.controlIndex, row, col, rows, cols) : UNSUPPORTED_JSON;
   }
-
   splitTableCellsInRange(): string { return UNSUPPORTED_JSON; }
   splitTableCellsInRangeByPath(): string { return UNSUPPORTED_JSON; }
 
   splitTable(sec: number, ppi: number, ci: number, atRow: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ SplitTable: { section: sec, paragraph: ppi, table_index: ci, at_row: atRow } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ SplitTable: { section: sec, paragraph: ppi, table_index: ci, at_row: atRow } }, true);
     return JSON.stringify({ ok: true });
   }
-
   splitTableByPath(sec: number, ppi: number, pathJson: string, atRow: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.splitTable(sec, ppi, parsed.controlIndex, atRow);
+    return parsed ? this.splitTable(sec, ppi, parsed.controlIndex, atRow) : UNSUPPORTED_JSON;
   }
 
   mergeTableWithNext(sec: number, ppi: number, ci: number): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ MergeTableWithNext: { section: sec, paragraph: ppi, table_index: ci } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ MergeTableWithNext: { section: sec, paragraph: ppi, table_index: ci } }, true);
     return JSON.stringify({ ok: true });
   }
-
   mergeTableWithNextByPath(sec: number, ppi: number, pathJson: string): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.mergeTableWithNext(sec, ppi, parsed.controlIndex);
+    return parsed ? this.mergeTableWithNext(sec, ppi, parsed.controlIndex) : UNSUPPORTED_JSON;
   }
-
   deleteTableControl(): string { return UNSUPPORTED_JSON; }
   deleteCellTableControlByPath(): string { return UNSUPPORTED_JSON; }
 
   getTableCellBboxes(sec: number, ppi: number, ci: number, pageHint?: number): CellBbox[] {
-    const raw = this.rawDoc;
-    if (!raw) return [];
-    let list: unknown[];
-    try {
-      list = parseWasmArray(raw.getTableCellBboxesJson(sec, ppi, ci), 'getTableCellBboxesJson');
-    } catch {
-      return [];
+    const t = this.getCachedTable(sec, ppi, ci);
+    if (!t) return [];
+    if (typeof pageHint === 'number' && pageHint >= 0) {
+      return t.bboxes.filter((b) => b.pageIndex === pageHint);
     }
-    const dims = this.getTableDimensions(sec, ppi, ci);
-    const cols = Math.max(1, dims.colCount);
-    const out: CellBbox[] = [];
-    for (const item of list) {
-      if (!isRecord(item)) continue;
-      const row = numOr(item.row, 0);
-      const col = numOr(item.col, 0);
-      const pageIndex = numOr(item.page_index, 0);
-      if (typeof pageHint === 'number' && pageHint >= 0 && pageIndex !== pageHint) continue;
-      out.push({
-        cellIdx: row * cols + col,
-        row,
-        col,
-        rowSpan: numOr(item.row_span, 1),
-        colSpan: numOr(item.col_span, 1),
-        pageIndex,
-        x: numOr(item.x_mm, 0) * MM_TO_PX,
-        y: numOr(item.y_mm, 0) * MM_TO_PX,
-        w: numOr(item.width_mm, 0) * MM_TO_PX,
-        h: numOr(item.height_mm, 0) * MM_TO_PX,
-      });
-    }
-    return out;
+    return t.bboxes.slice();
   }
-
   getTableCellBboxesAtPage(sec: number, ppi: number, ci: number, pageIdx: number): CellBbox[] {
     return this.getTableCellBboxes(sec, ppi, ci, pageIdx);
   }
-
   getTableCellBboxesByPath(sec: number, ppi: number, pathJson: string): CellBbox[] {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return [];
-    return this.getTableCellBboxes(sec, ppi, parsed.controlIndex);
+    return parsed ? this.getTableCellBboxes(sec, ppi, parsed.controlIndex) : [];
   }
-
   getTableBBox(sec: number, ppi: number, ci: number): { pageIndex: number; x: number; y: number; w: number; h: number; width: number; height: number } | null {
     const boxes = this.getTableCellBboxes(sec, ppi, ci);
     if (boxes.length === 0) return null;
     const minX = Math.min(...boxes.map((b) => b.x));
     const minY = Math.min(...boxes.map((b) => b.y));
-    const maxX = Math.max(...boxes.map((b) => b.x + b.w));
-    const maxY = Math.max(...boxes.map((b) => b.y + b.h));
-    const w = maxX - minX;
-    const h = maxY - minY;
+    const w = Math.max(...boxes.map((b) => b.x + b.w)) - minX;
+    const h = Math.max(...boxes.map((b) => b.y + b.h)) - minY;
     return { pageIndex: boxes[0].pageIndex, x: minX, y: minY, w, h, width: w, height: h };
   }
-
   getTableBBoxAtPage(sec: number, ppi: number, ci: number, pageIdx: number): { pageIndex: number; x: number; y: number; w: number; h: number; width: number; height: number } | null {
     const boxes = this.getTableCellBboxesAtPage(sec, ppi, ci, pageIdx);
     if (boxes.length === 0) return null;
     const minX = Math.min(...boxes.map((b) => b.x));
     const minY = Math.min(...boxes.map((b) => b.y));
-    const maxX = Math.max(...boxes.map((b) => b.x + b.w));
-    const maxY = Math.max(...boxes.map((b) => b.y + b.h));
-    const w = maxX - minX;
-    const h = maxY - minY;
+    const w = Math.max(...boxes.map((b) => b.x + b.w)) - minX;
+    const h = Math.max(...boxes.map((b) => b.y + b.h)) - minY;
     return { pageIndex: pageIdx, x: minX, y: minY, w, h, width: w, height: h };
   }
 
@@ -2472,9 +2866,8 @@ export class WasmBridge {
   // ── Column Def, Search, Fields, Bookmarks, Hyperlinks, Notes, Headers ────
 
   getColumnDef(sectionIndex = 0): { columnCount: number; columnType: number; sameWidth: boolean; spacing: number } {
-    const raw = this.rawDoc;
-    if (!raw) return { columnCount: 1, columnType: 0, sameWidth: true, spacing: 2268 };
-    const parsed = parseWasmRecord(raw.getColumnDefAt(sectionIndex, 0), 'getColumnDefAt');
+    const parsed = this.columnDefs.get(`${sectionIndex}:0`);
+    if (!parsed) return { columnCount: 1, columnType: 0, sameWidth: true, spacing: 2268 };
     return {
       columnCount: numOr(parsed.columnCount, 1),
       columnType: numOr(parsed.columnType, 0),
@@ -2484,51 +2877,177 @@ export class WasmBridge {
   }
 
   setColumnDef(sectionIndex: number, columnCount: number, columnType: number, sameWidth: number, spacingHu: number): void {
-    this.requireRaw().setColumnDefAt(sectionIndex, 0, columnCount, columnType, Boolean(sameWidth), spacingHu);
-    this.recordNativeMutation();
+    this.doc?.setColumnDefAt(sectionIndex, 0, columnCount, columnType, sameWidth, spacingHu);
   }
 
-  searchText(query: string, ..._rest: unknown[]): unknown {
-    const raw = this.rawDoc;
-    if (!raw || !query) return { found: false, matches: [] };
-    const rawHits = parseWasmArray(raw.searchJson(query), 'searchJson');
-    const hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }> = [];
-    for (const h of rawHits) {
-      if (!isRecord(h)) continue;
-      hits.push({
-        section: numOr(h.section, 0),
-        paragraph: numOr(h.paragraph, 0),
-        charOffset: numOr(h.charOffset ?? h.char_offset, 0),
-        length: numOr(h.length, [...query].length),
-      });
+  private pickSearchHit(
+    hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }>,
+    fromSec: number,
+    fromPara: number,
+    fromChar: number,
+    forward: boolean,
+  ): Record<string, unknown> {
+    if (hits.length === 0) return { found: false, totalMatchCount: 0, matches: [] };
+    const cmp = (h: { section: number; paragraph: number; charOffset: number }) =>
+      h.section !== fromSec ? h.section - fromSec : h.paragraph !== fromPara ? h.paragraph - fromPara : h.charOffset - fromChar;
+    let chosen = hits[0];
+    let wrapped = false;
+    if (forward) {
+      const next = hits.find((h) => cmp(h) >= 0);
+      if (next) { chosen = next; } else { chosen = hits[0]; wrapped = true; }
+    } else {
+      let prev: (typeof hits)[number] | null = null;
+      for (let i = hits.length - 1; i >= 0; i -= 1) {
+        if (cmp(hits[i]) < 0) { prev = hits[i]; break; }
+      }
+      if (prev) { chosen = prev; } else { chosen = hits[hits.length - 1]; wrapped = true; }
     }
-    if (hits.length === 0) return { found: false, matches: [] };
-    const first = hits[0];
     return {
       found: true,
-      sectionIndex: first.section,
-      paragraphIndex: first.paragraph,
-      charOffset: first.charOffset,
-      length: first.length,
+      sec: chosen.section,
+      para: chosen.paragraph,
+      sectionIndex: chosen.section,
+      paragraphIndex: chosen.paragraph,
+      charOffset: chosen.charOffset,
+      length: chosen.length,
+      totalMatchCount: hits.length,
+      wrapped,
       matches: hits,
     };
   }
 
-  replaceAll(query: string, replacement: string, caseSensitive = true): { count: number } {
-    const raw = this.requireRaw();
-    if (!query) return { count: 0 };
-    const beforeHits = parseWasmArray(raw.searchJson(query), 'searchJson');
-    const count = beforeHits.length;
-    if (count === 0) return { count: 0 };
-    raw.executeCommandJson(JSON.stringify({ ReplaceAll: { pattern: query, replacement, case_sensitive: Boolean(caseSensitive) } }));
-    this.recordNativeMutation();
-    return { count };
+  searchText(
+    query: string,
+    fromSec = 0,
+    fromPara = 0,
+    fromChar = 0,
+    forward = true,
+    caseSensitive = true,
+    _includeTables = true,
+  ): Record<string, unknown> {
+    if (!this.sessionId || !query) return { found: false, totalMatchCount: 0, matches: [] };
+    const qLen = [...query].length;
+    const needle = caseSensitive ? query : query.toLowerCase();
+    const hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }> = [];
+    for (let s = 0; s < this._sections.length; s += 1) {
+      const sec = this._sections[s];
+      for (let p = 0; p < sec.paragraphs.length; p += 1) {
+        const text = this.getCleanParagraphText(s, p);
+        const hay = caseSensitive ? text : text.toLowerCase();
+        let idx = 0;
+        while (idx <= hay.length) {
+          const found = hay.indexOf(needle, idx);
+          if (found < 0) break;
+          const charOffset = [...text.slice(0, found)].length;
+          hits.push({ section: s, paragraph: p, charOffset, length: qLen });
+          idx = found + Math.max(1, needle.length);
+        }
+      }
+    }
+    return this.pickSearchHit(hits, fromSec, fromPara, fromChar, forward);
   }
 
-  getFieldList(): string {
-    return this.doc?.getFieldList() ?? '[]';
+  async searchTextAsync(
+    query: string,
+    fromSec = 0,
+    fromPara = 0,
+    fromChar = 0,
+    forward = true,
+    caseSensitive = true,
+  ): Promise<Record<string, unknown>> {
+    if (!this.sessionId || !query) return { found: false, totalMatchCount: 0, matches: [] };
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({
+      op: 'search',
+      sessionId: sid,
+      query,
+      caseSensitive: Boolean(caseSensitive),
+    });
+    const rawMatches = Array.isArray(response.matches) ? response.matches : [];
+    const qLen = [...query].length;
+    const hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }> = [];
+    for (const m of rawMatches) {
+      if (!isRecord(m)) continue;
+      hits.push({
+        section: numOr(m.section, numOr(m.sectionIndex, 0)),
+        paragraph: numOr(m.paragraph, numOr(m.paragraphIndex, 0)),
+        charOffset: numOr(m.charOffset, numOr(m.offset, 0)),
+        length: numOr(m.length, qLen),
+      });
+    }
+    return this.pickSearchHit(hits, fromSec, fromPara, fromChar, forward);
   }
 
+  replaceAll(query: string, replacement: string, caseSensitive = true): { ok: boolean; count: number } {
+    this.requireSessionId();
+    if (!query) return { ok: true, count: 0 };
+    let count = 0;
+    const needle = caseSensitive ? query : query.toLowerCase();
+    for (const sec of this._sections) {
+      for (const p of sec.paragraphs) {
+        const text = p.text;
+        const hay = caseSensitive ? text : text.toLowerCase();
+        if (hay.length === text.length) {
+          let idx = hay.indexOf(needle);
+          if (idx < 0) continue;
+          let out = '';
+          let last = 0;
+          while (idx >= 0) {
+            out += text.slice(last, idx) + replacement;
+            last = idx + needle.length;
+            count += 1;
+            idx = hay.indexOf(needle, last);
+          }
+          p.text = out + text.slice(last);
+        } else {
+          let out = '';
+          let i = 0;
+          let replacedHere = 0;
+          while (i <= text.length - query.length) {
+            if (text.slice(i, i + query.length).toLowerCase() === needle) {
+              out += replacement;
+              i += query.length;
+              replacedHere += 1;
+            } else {
+              out += text[i];
+              i += 1;
+            }
+          }
+          if (replacedHere > 0) {
+            count += replacedHere;
+            p.text = out + text.slice(i);
+          }
+        }
+      }
+    }
+    if (count > 0 || this._cacheTruncated) {
+      this.enqueueCommand({ ReplaceAll: { pattern: query, replacement, case_sensitive: Boolean(caseSensitive) } }, true);
+    }
+    return { ok: true, count };
+  }
+
+  async replaceAllAsync(query: string, replacement: string, caseSensitive = true): Promise<{ ok: boolean; count: number }> {
+    this.requireSessionId();
+    if (!query) return { ok: true, count: 0 };
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({
+      op: 'executeCommand',
+      sessionId: sid,
+      command: { ReplaceAll: { pattern: query, replacement, case_sensitive: Boolean(caseSensitive) } },
+      includeDirtyPagesMax: 4,
+      includeCacheSync: true,
+      caretPos: { ...this._caretPos },
+    });
+    this.applyEditTurnDelta(response);
+    this.onViewSyncNeeded?.();
+    const rawResult = isRecord(response.result) ? response.result : {};
+    const count = numOr(rawResult.count, numOr(rawResult.replaced, numOr(response.result, 0)));
+    return { ok: true, count };
+  }
+
+  getFieldList(): string { return JSON.stringify(this._fields); }
   getFieldInfoAt(): FieldInfoResult { return { inField: false }; }
   getFieldInfoForControlAt(): FieldInfoResult { return { inField: false }; }
   clearActiveField(): void {}
@@ -2541,8 +3060,8 @@ export class WasmBridge {
 
   getBookmarks(): BookmarkInfo[] { return []; }
   addBookmark(sec: number, para: number, _offset: number, name: string): string {
-    this.requireRaw().executeCommandJson(JSON.stringify({ InsertBookmark: { section: sec, paragraph: para, name } }));
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ InsertBookmark: { section: sec, paragraph: para, name } }, true);
     return JSON.stringify({ ok: true });
   }
   deleteBookmark(): string { return UNSUPPORTED_JSON; }
@@ -2550,29 +3069,25 @@ export class WasmBridge {
 
   getHyperlinkContext(_target: HyperlinkTarget): HyperlinkContext { return { text: '', links: [] }; }
   insertHyperlink(sec: number, para: number, _offset: number, url: string, text: string): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertHyperlink: { section: sec, paragraph: para, url, display_text: text } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ InsertHyperlink: { section: sec, paragraph: para, url, display_text: text } }, true);
     return JSON.stringify({ ok: true });
   }
   updateHyperlink(): string { return UNSUPPORTED_JSON; }
   replaceHyperlinkText(): string { return UNSUPPORTED_JSON; }
   removeHyperlink(): string { return UNSUPPORTED_JSON; }
 
-  getOutlineNavigation(): string {
-    return this.rawDoc ? this.rawDoc.readDocumentOutline(512, 32768) : '[]';
-  }
+  getOutlineNavigation(): string { return JSON.stringify(this._outline); }
 
   insertFootnote(sec: number, para: number, charOffset = 0, text = ''): { ok: boolean; paraIdx: number; controlIdx: number } {
-    const res = parseWasmRecord(this.requireRaw().insertFootnote(sec, para, charOffset, text), 'insertFootnote');
-    this.recordNativeMutation();
-    return { ok: res.ok === true, paraIdx: para, controlIdx: 0 };
+    this.requireSessionId();
+    this.enqueueMutationOp('insertFootnote', { section: sec, para, charOffset, text }, true);
+    return { ok: true, paraIdx: para, controlIdx: 0 };
   }
   insertEndnote(sec: number, para: number, charOffset = 0, text = ''): { ok: boolean; paraIdx: number; controlIdx: number } {
-    const res = parseWasmRecord(this.requireRaw().insertEndnote(sec, para, charOffset, text), 'insertEndnote');
-    this.recordNativeMutation();
-    return { ok: res.ok === true, paraIdx: para, controlIdx: 0 };
+    this.requireSessionId();
+    this.enqueueMutationOp('insertEndnote', { section: sec, para, charOffset, text }, true);
+    return { ok: true, paraIdx: para, controlIdx: 0 };
   }
   deleteFootnote(): DeleteFootnoteResult { return { ok: false, sectionIndex: 0, paragraphIndex: 0, controlIndex: 0, charOffset: 0, deletedNumber: 0 }; }
   getFootnoteAtCursor(): FootnoteAtCursorResult { return { hit: false }; }
@@ -2587,18 +3102,25 @@ export class WasmBridge {
   pageHasFootnoteFootholds(): boolean { return false; }
 
   createHeaderFooter(sectionIndex: number, isHeader: boolean, applyTo = 0): string {
-    const raw = this.requireRaw();
-    const applyStr = applyToString(applyTo);
-    const res = isHeader ? raw.createHeader(sectionIndex, applyStr) : raw.createFooter(sectionIndex, applyStr);
-    this.recordNativeMutation();
-    return res;
+    this.requireSessionId();
+    const applyPage = applyToString(applyTo);
+    const cur = this.headerFooterBySection.get(sectionIndex) ?? { headers: [], footers: [] };
+    const key = isHeader ? 'headers' : 'footers';
+    const list = Array.isArray(cur[key]) ? (cur[key] as Array<Record<string, unknown>>) : [];
+    if (!list.some((item) => item.apply_page === applyPage && item.is_page_number !== true)) {
+      list.push({ apply_page: applyPage, text: '', paragraphs: [''], is_page_number: false });
+    }
+    this.headerFooterBySection.set(sectionIndex, { ...cur, [key]: list });
+    this.enqueueMutationOp(isHeader ? 'createHeader' : 'createFooter', { section: sectionIndex, applyPage }, true);
+    return JSON.stringify({ ok: true });
   }
   deleteHeaderFooter(): string { return UNSUPPORTED_JSON; }
   applyHfTemplate(): string { return UNSUPPORTED_JSON; }
+
   getHeaderFooter(sectionIndex: number, isHeader: boolean, applyTo = 0): string {
-    const raw = this.rawDoc;
-    if (!raw) return JSON.stringify({ exists: false });
-    const parsed = parseWasmRecord(raw.getHeaderFooterJson(sectionIndex), 'getHeaderFooterJson');
+    if (!this.sessionId) return JSON.stringify({ exists: false });
+    const parsed = this.headerFooterBySection.get(sectionIndex);
+    if (!parsed) return JSON.stringify({ exists: false });
     const applyStr = applyToString(applyTo);
     const list = isHeader ? parsed.headers : parsed.footers;
     if (Array.isArray(list)) {
@@ -2614,15 +3136,12 @@ export class WasmBridge {
     }
     return JSON.stringify({ exists: false });
   }
-  getHeaderFooterEditTarget(_pageIndex: number, _isHeader: boolean): { sectionIndex: number; applyTo: number } {
-    return { sectionIndex: 0, applyTo: 0 };
-  }
+  getHeaderFooterEditTarget(): { sectionIndex: number; applyTo: number } { return { sectionIndex: 0, applyTo: 0 }; }
   getHeaderFooterParaInfo(sectionIndex: number, isHeader: boolean, applyTo = 0, paraIdx = 0): string {
     const hf = parseWasmRecord(this.getHeaderFooter(sectionIndex, isHeader, applyTo), 'getHeaderFooter');
     const paras = Array.isArray(hf.paragraphs) ? hf.paragraphs.filter((p): p is string => typeof p === 'string') : [];
-    const count = Math.max(1, paras.length);
     const text = paras[paraIdx] ?? '';
-    return JSON.stringify({ ok: hf.exists === true, paraCount: count, charCount: [...text].length, text });
+    return JSON.stringify({ ok: hf.exists === true, paraCount: Math.max(1, paras.length), charCount: [...text].length, text });
   }
   getHeaderFooterPictureProperties(): null { return null; }
   setHeaderFooterPictureProperties(): string { return UNSUPPORTED_JSON; }
@@ -2630,13 +3149,21 @@ export class WasmBridge {
   navigateHeaderFooterByPage(): null { return null; }
   renderHeaderFooterEditPreviewToCanvas(): void {}
   toggleHideHeaderFooter(): string { return UNSUPPORTED_JSON; }
+
   insertTextInHeaderFooter(sectionIndex: number, isHeader: boolean, applyTo: number, _paraIdx: number, offset: number, text: string): string {
+    this.requireSessionId();
     const hf = parseWasmRecord(this.getHeaderFooter(sectionIndex, isHeader, applyTo), 'getHeaderFooter');
     const cur = [...strOr(hf.text, '')];
     cur.splice(offset, 0, ...text);
-    const res = this.requireRaw().setHeaderFooterText(sectionIndex, !isHeader, applyToString(applyTo), cur.join(''));
-    this.recordNativeMutation();
-    return res;
+    const nextText = cur.join('');
+    const applyPage = applyToString(applyTo);
+    const secHf = this.headerFooterBySection.get(sectionIndex) ?? { headers: [], footers: [] };
+    const key = isHeader ? 'headers' : 'footers';
+    const list = Array.isArray(secHf[key]) ? (secHf[key] as Array<Record<string, unknown>>) : [];
+    const hit = list.find((item) => item.apply_page === applyPage && item.is_page_number !== true);
+    if (hit) { hit.text = nextText; hit.paragraphs = [nextText]; }
+    this.enqueueMutationOp('setHeaderFooterText', { section: sectionIndex, isFooter: !isHeader, applyPage, text: nextText }, true);
+    return JSON.stringify({ ok: true });
   }
   deleteTextInHeaderFooter(): string { return UNSUPPORTED_JSON; }
   splitParagraphInHeaderFooter(): string { return UNSUPPORTED_JSON; }
@@ -2648,23 +3175,12 @@ export class WasmBridge {
   // ── Pictures, Shapes, Equations, Charts, Memos, Forms, Controls ──────────
 
   insertPicture(sec: number, para: number, _offset: number, bytes: Uint8Array, w?: number, h?: number, ext = 'png'): string {
+    this.requireSessionId();
     const widthMm = typeof w === 'number' && Number.isFinite(w) && w > 0 ? Math.min(500, w / MM_TO_HU) : 50;
     const heightMm = typeof h === 'number' && Number.isFinite(h) && h > 0 ? Math.min(500, h / MM_TO_HU) : 40;
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({
-        InsertPicture: {
-          section: sec,
-          paragraph: para,
-          bytes: Array.from(bytes),
-          ext,
-          width_mm: widthMm,
-          height_mm: heightMm,
-          wrap_mode: 'Square',
-          alt_text: '',
-        },
-      }),
-    );
-    this.recordNativeMutation();
+    this.enqueueCommand({
+      InsertPicture: { section: sec, paragraph: para, bytes: Array.from(bytes), ext, width_mm: widthMm, height_mm: heightMm, wrap_mode: 'Square', alt_text: '' },
+    }, true);
     return JSON.stringify({ ok: true });
   }
   assignPictureImage(): string { return UNSUPPORTED_JSON; }
@@ -2699,10 +3215,8 @@ export class WasmBridge {
   updateConnectorsInSection(): void {}
 
   insertEquation(sec: number, para: number, _offset: number, script: string): string {
-    this.requireRaw().executeCommandJson(
-      JSON.stringify({ InsertEquation: { section: sec, paragraph_index: para, script } }),
-    );
-    this.recordNativeMutation();
+    this.requireSessionId();
+    this.enqueueCommand({ InsertEquation: { section: sec, paragraph_index: para, script } }, true);
     return JSON.stringify({ ok: true });
   }
   deleteEquationControl(): string { return UNSUPPORTED_JSON; }
@@ -2741,6 +3255,7 @@ export class WasmBridge {
   findNearestControlAt(_place: ControlPlace): { type: 'none' } { return { type: 'none' }; }
   findNearestControlForward(): { type: 'none' } { return { type: 'none' }; }
   findNearestControlBackward(): { type: 'none' } { return { type: 'none' }; }
+
   navigateNextEditable(
     sec: number,
     para: number,
@@ -2748,28 +3263,18 @@ export class WasmBridge {
     delta: number,
     contextJson = '[]',
   ): { type: 'text'; sec: number; para: number; charOffset: number; context: NavContextEntry[] } | { type: 'boundary' } {
-    if (!this.rawDoc) return { type: 'boundary' };
-    let context: NavContextEntry[] = [];
+    if (!this.sessionId) return { type: 'boundary' };
     try {
-      const parsed = parseWasmArray(contextJson, 'navigateNextEditable');
-      if (parsed.length > 0) return { type: 'boundary' };
-    } catch {
-      return { type: 'boundary' };
-    }
+      if (parseWasmArray(contextJson, 'navigateNextEditable').length > 0) return { type: 'boundary' };
+    } catch { return { type: 'boundary' }; }
     const paraCount = this.getParagraphCount(sec);
     if (para < 0 || para >= paraCount) return { type: 'boundary' };
     const step = delta >= 0 ? 1 : -1;
     const nextOffset = charOffset + step;
     const paraLen = this.getParagraphLength(sec, para);
-    if (nextOffset >= 0 && nextOffset <= paraLen) {
-      return { type: 'text', sec, para, charOffset: nextOffset, context };
-    }
-    if (step > 0 && para + 1 < paraCount) {
-      return { type: 'text', sec, para: para + 1, charOffset: 0, context };
-    }
-    if (step < 0 && para > 0) {
-      return { type: 'text', sec, para: para - 1, charOffset: this.getParagraphLength(sec, para - 1), context };
-    }
+    if (nextOffset >= 0 && nextOffset <= paraLen) return { type: 'text', sec, para, charOffset: nextOffset, context: [] };
+    if (step > 0 && para + 1 < paraCount) return { type: 'text', sec, para: para + 1, charOffset: 0, context: [] };
+    if (step < 0 && para > 0) return { type: 'text', sec, para: para - 1, charOffset: this.getParagraphLength(sec, para - 1), context: [] };
     return { type: 'boundary' };
   }
 
@@ -2791,258 +3296,152 @@ export class WasmBridge {
     this._clipboardText = parts.join('\n');
     return JSON.stringify({ ok: true, text: this._clipboardText });
   }
-
   copySelectionInCell(): string { return UNSUPPORTED_JSON; }
   copySelectionInCellByPath(): string { return UNSUPPORTED_JSON; }
   copySelectionInHeaderFooter(): string { return UNSUPPORTED_JSON; }
   copyControl(): string { return UNSUPPORTED_JSON; }
   copyTableCellRangeByPath(): string { return UNSUPPORTED_JSON; }
-  pasteInternal(sectionIndex: number, paraIndex: number, charOffset: number): string {
-    if (!this._clipboardText) return JSON.stringify({ ok: false });
-    return this.insertText(sectionIndex, paraIndex, charOffset, this._clipboardText);
-  }
-  pasteInternalInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number): string {
-    if (!this._clipboardText) return JSON.stringify({ ok: false });
-    return this.insertTextInCell(sectionIndex, parentPara, controlIndex, cellIndex, cellPara, offset, this._clipboardText);
-  }
-  pasteInternalInCellByPath(sectionIndex: number, parentPara: number, pathJson: string, offset: number): string {
-    if (!this._clipboardText) return JSON.stringify({ ok: false });
-    return this.insertTextInCellByPath(sectionIndex, parentPara, pathJson, offset, this._clipboardText);
-  }
+  pasteInternal(s: number, p: number, o: number): string { return this._clipboardText ? this.insertText(s, p, o, this._clipboardText) : JSON.stringify({ ok: false }); }
+  pasteInternalInCell(s: number, p: number, c: number, cell: number, cp: number, o: number): string { return this._clipboardText ? this.insertTextInCell(s, p, c, cell, cp, o, this._clipboardText) : JSON.stringify({ ok: false }); }
+  pasteInternalInCellByPath(s: number, p: number, path: string, o: number): string { return this._clipboardText ? this.insertTextInCellByPath(s, p, path, o, this._clipboardText) : JSON.stringify({ ok: false }); }
   pasteControl(): string { return UNSUPPORTED_JSON; }
-  pasteHtml(sectionIndex: number, paraIndex: number, charOffset: number, html: string): string {
-    const plain = html.replace(/<[^>]+>/g, '');
-    return this.insertText(sectionIndex, paraIndex, charOffset, plain);
-  }
-  pasteHtmlInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, html: string): string {
-    const plain = html.replace(/<[^>]+>/g, '');
-    return this.insertTextInCell(sectionIndex, parentPara, controlIndex, cellIndex, cellPara, offset, plain);
-  }
-  pasteHtmlInCellByPath(sectionIndex: number, parentPara: number, pathJson: string, offset: number, html: string): string {
-    const plain = html.replace(/<[^>]+>/g, '');
-    return this.insertTextInCellByPath(sectionIndex, parentPara, pathJson, offset, plain);
-  }
+  pasteHtml(s: number, p: number, o: number, html: string): string { return this.insertText(s, p, o, html.replace(/<[^>]+>/g, '')); }
+  pasteHtmlInCell(s: number, p: number, c: number, cell: number, cp: number, o: number, html: string): string { return this.insertTextInCell(s, p, c, cell, cp, o, html.replace(/<[^>]+>/g, '')); }
+  pasteHtmlInCellByPath(s: number, p: number, path: string, o: number, html: string): string { return this.insertTextInCellByPath(s, p, path, o, html.replace(/<[^>]+>/g, '')); }
   pasteHwpJson(): string { return UNSUPPORTED_JSON; }
   exportSelectionHtml(): string { return ''; }
   exportSelectionInCellHtml(): string { return ''; }
   exportSelectionInCellHtmlByPath(): string { return ''; }
   exportControlHtml(): string { return ''; }
 
-  // ── Native Undo / Redo & Snapshots ───────────────────────────────────────
+  // ── Native Undo / Redo & In-Memory Rust Snapshots ────────────────────────
 
-  canUndo(): boolean {
-    return this.rawDoc ? this.rawDoc.canUndo() : false;
-  }
-
-  canRedo(): boolean {
-    return this.rawDoc ? this.rawDoc.canRedo() : false;
-  }
+  canUndo(): boolean { return this.sessionId !== null && this._canUndo; }
+  canRedo(): boolean { return this.sessionId !== null && this._canRedo; }
 
   undo(): boolean {
-    const raw = this.rawDoc;
-    if (!raw || !raw.canUndo()) return false;
-    const ok = raw.undo();
-    if (ok) {
-      this._undoDepth = Math.max(0, this._undoDepth - 1);
-      this.invalidateCaches();
-    }
-    return ok;
+    if (!this.sessionId) return false;
+    this.enqueueMutationOp('undo', {}, true);
+    return true;
   }
 
   redo(): boolean {
-    const raw = this.rawDoc;
-    if (!raw || !raw.canRedo()) return false;
-    const ok = raw.redo();
-    if (ok) {
-      this._undoDepth += 1;
-      this.invalidateCaches();
-    }
-    return ok;
+    if (!this.sessionId) return false;
+    this.enqueueMutationOp('redo', {}, true);
+    return true;
   }
 
-  snapshotCapacity(): number {
-    return SNAPSHOT_CAPACITY;
-  }
-
-  private exportNativeSnapshotBytes(raw: HwpDocument): Uint8Array {
-    if (this._sourceFormat === 'hwp') {
-      try {
-        return raw.exportHwp();
-      } catch {
-        return raw.exportHwpx();
-      }
-    }
-    return raw.exportHwpx();
-  }
+  snapshotCapacity(): number { return SNAPSHOT_CAPACITY; }
 
   saveSnapshot(): number {
-    const raw = this.requireRaw();
+    this.requireSessionId();
     const id = this.nextSnapshotId;
     this.nextSnapshotId += 1;
-    const bytes = this.exportNativeSnapshotBytes(raw);
-    if (this.snapshots.size >= SNAPSHOT_CAPACITY) {
-      const oldest = this.snapshots.keys().next().value;
-      if (oldest !== undefined) this.snapshots.delete(oldest);
+    if (this.localSnapshots.size >= SNAPSHOT_CAPACITY) {
+      const oldest = this.localSnapshots.keys().next().value;
+      if (oldest !== undefined) this.localSnapshots.delete(oldest);
     }
-    this.snapshots.set(id, {
-      bytes,
-      sourceFormat: this._sourceFormat,
-      undoDepth: this._undoDepth,
-      timelineId: this._timelineId,
+    this.localSnapshots.set(id, {
+      sections: cloneSections(this._sections),
+      paraCounts: this._paraCounts.slice(),
+      pageCount: this._pageCount,
+      sectionCount: this._sectionCount,
       pageNumbers: [...this.pageNumberBySection.entries()].map(([k, v]) => [k, { ...v }]),
       sectionDefs: [...this.sectionDefs.entries()].map(([k, v]) => [k, { ...v }]),
+      headerFooters: [...this.headerFooterBySection.entries()].map(([k, v]) => [k, structuredClone(v)]),
+      columnDefs: [...this.columnDefs.entries()].map(([k, v]) => [k, { ...v }]),
+      fields: structuredClone(this._fields),
+      outline: structuredClone(this._outline),
       fileName: this._fileName,
     });
+    this.enqueueSessionOp({ op: 'saveSnapshot', snapshotId: id }, { applyDelta: false, notifyView: false });
     return id;
   }
 
   restoreSnapshot(id: number): boolean {
-    const snap = this.snapshots.get(id);
-    if (!snap) return false;
-    const raw = this.rawDoc;
-    // Prefer native HwpDocument::undo()/redo() on the linear timeline so HWP 5.0 sourceFormat
-    // and in-memory state stay intact with zero HWPX conversion.
-    if (raw && snap.timelineId === this._timelineId && snap.undoDepth !== this._undoDepth) {
-      if (snap.undoDepth < this._undoDepth) {
-        let steps = this._undoDepth - snap.undoDepth;
-        let nativeOk = true;
-        while (steps > 0) {
-          if (!raw.canUndo() || !raw.undo()) {
-            nativeOk = false;
-            break;
-          }
-          this._undoDepth -= 1;
-          steps -= 1;
-        }
-        if (nativeOk && this._undoDepth === snap.undoDepth) {
-          this.restoreSnapshotMetadata(snap);
-          return true;
-        }
-      } else if (snap.undoDepth > this._undoDepth) {
-        let steps = snap.undoDepth - this._undoDepth;
-        let nativeOk = true;
-        while (steps > 0) {
-          if (!raw.canRedo() || !raw.redo()) {
-            nativeOk = false;
-            break;
-          }
-          this._undoDepth += 1;
-          steps -= 1;
-        }
-        if (nativeOk && this._undoDepth === snap.undoDepth) {
-          this.restoreSnapshotMetadata(snap);
-          return true;
-        }
-      }
-    }
-    const restored = new HwpDocument(snap.bytes);
-    const prevRaw = this.rawDoc;
-    this.rawDoc = restored;
-    this.doc = this.buildDocAdapter(restored);
-    this._sourceFormat = snap.sourceFormat;
-    this._undoDepth = 0;
-    this._timelineId += 1;
-    this.restoreSnapshotMetadata(snap);
-    if (prevRaw) {
-      try {
-        prevRaw.free();
-      } catch {
-        /* noop */
-      }
-    }
-    return true;
-  }
-
-  private restoreSnapshotMetadata(snap: StoredSnapshot): void {
+    const snap = this.localSnapshots.get(id);
+    if (!snap || !this.sessionId) return false;
+    this._sections = cloneSections(snap.sections);
+    this._paraCounts = snap.paraCounts.slice();
+    this._pageCount = snap.pageCount;
+    this._sectionCount = snap.sectionCount;
     this.pageNumberBySection.clear();
     for (const [k, v] of snap.pageNumbers) this.pageNumberBySection.set(k, { ...v });
     this.sectionDefs.clear();
     for (const [k, v] of snap.sectionDefs) this.sectionDefs.set(k, { ...v });
+    this.headerFooterBySection.clear();
+    for (const [k, v] of snap.headerFooters) this.headerFooterBySection.set(k, structuredClone(v));
+    this.columnDefs.clear();
+    for (const [k, v] of snap.columnDefs) this.columnDefs.set(k, { ...v });
+    this._fields = structuredClone(snap.fields);
+    this._outline = structuredClone(snap.outline);
     this._fileName = snap.fileName;
-    this.invalidateCaches();
+    this._revision += 1;
+    this.caretRectCache.clear();
+    this.selectionRectCache.clear();
+    this.enqueueMutationOp('restoreSnapshot', { snapshotId: id }, true);
+    return true;
   }
 
   discardSnapshot(id: number): void {
-    this.snapshots.delete(id);
+    this.localSnapshots.delete(id);
+    if (this.sessionId) {
+      this.enqueueSessionOp({ op: 'discardSnapshot', snapshotId: id }, { applyDelta: false, notifyView: false });
+    }
   }
 
-  captureDeleteRange(_sec: number, _startPara: number, _endPara: number): number {
-    return this.saveSnapshot();
-  }
+  captureDeleteRange(): number { return this.saveSnapshot(); }
+  restoreDeleteFragment(id: number): boolean { return this.restoreSnapshot(id); }
+  discardDeleteFragment(id: number): void { this.discardSnapshot(id); }
+  captureSectionRaw(): number { return this.saveSnapshot(); }
+  restoreSectionRaw(id: number): boolean { return this.restoreSnapshot(id); }
+  discardSectionRaw(id: number): void { this.discardSnapshot(id); }
+  discardBorderPaintUndo(): void {}
+  refreshLayout(): void { this._revision += 1; }
 
-  restoreDeleteFragment(id: number): boolean {
-    return this.restoreSnapshot(id);
-  }
-
-  discardDeleteFragment(id: number): void {
-    this.discardSnapshot(id);
-  }
-
-  captureSectionRaw(_sec: number): number {
-    return this.saveSnapshot();
-  }
-
-  restoreSectionRaw(id: number): boolean {
-    return this.restoreSnapshot(id);
-  }
-
-  discardSectionRaw(id: number): void {
-    this.discardSnapshot(id);
-  }
-
-  discardBorderPaintUndo(_id: number): void {}
-
-  refreshLayout(): void {
-    this.invalidateCaches();
-  }
-
-  beginDeferredPagination(_budget?: number): DeferredPaginationResult {
+  beginDeferredPagination(): DeferredPaginationResult {
     return { ok: true, status: 'complete', revision: this._revision, fragmentsProcessed: 0, pageCount: this.pageCount };
   }
-
   flushDeferredPagination(): DeferredPaginationResult {
     return { ok: true, status: 'complete', revision: this._revision, fragmentsProcessed: 0, pageCount: this.pageCount };
   }
+  cancelDeferredPagination(): boolean { return false; }
 
-  cancelDeferredPagination(): boolean {
-    return false;
+  // ── Native Async Exports ─────────────────────────────────────────────────
+
+  async exportHwp(): Promise<Uint8Array> {
+    this.onBeforeExport?.();
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { bytes } = await this.invokeRaw({ op: 'exportHwp', sessionId: sid });
+    if (!bytes) throw new Error('HWP 바이트를 내보내지 못했습니다.');
+    return bytes;
   }
 
-  // ── Export ───────────────────────────────────────────────────────────────
-
-  exportHwp(): Uint8Array {
+  async exportHwpx(): Promise<Uint8Array> {
     this.onBeforeExport?.();
-    return this.requireRaw().exportHwp();
-  }
-
-  exportHwpx(): Uint8Array {
-    this.onBeforeExport?.();
-    return this.requireRaw().exportHwpx();
-  }
-
-  exportHwpWithPassword(password: string): Uint8Array {
-    this.onBeforeExport?.();
-    return this.requireRaw().exportHwpWithPassword(password);
-  }
-
-  exportHwpxWithPassword(password: string): Uint8Array {
-    this.onBeforeExport?.();
-    return this.requireRaw().exportHwpxWithPassword(password);
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { bytes } = await this.invokeRaw({ op: 'exportHwpx', sessionId: sid });
+    if (!bytes) throw new Error('HWPX 바이트를 내보내지 못했습니다.');
+    return bytes;
   }
 
   exportHml(): Uint8Array {
     throw new Error('HML export is not supported in this build.');
   }
 
-  exportHwpVerify(): string {
-    const bytes = this.exportHwp();
+  async exportHwpVerify(): Promise<string> {
+    const bytes = await this.exportHwp();
     const before = this.pageCount;
-    const probe = new HwpDocument(bytes);
-    try {
-      const after = probe.pageCount();
-      return JSON.stringify({ bytesLen: bytes.length, pageCountBefore: before, pageCountAfter: after, recovered: after > 0 });
-    } finally {
-      probe.free();
-    }
+    const verdict = await this.verifyBytes(bytes);
+    return JSON.stringify({
+      bytesLen: bytes.length,
+      pageCountBefore: before,
+      pageCountAfter: verdict.pageCount,
+      recovered: verdict.pageCount > 0,
+    });
   }
 }
+
+export { WasmBridge as NativeHwpBridge };

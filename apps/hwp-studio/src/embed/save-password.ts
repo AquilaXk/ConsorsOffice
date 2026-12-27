@@ -1,15 +1,10 @@
-// ConsorsOffice: 보안 ▸ 문서 암호 설정 (PD-396). The dialog is the reference editor's own save-password dialog
-// (rhwp-studio `ui/hwp-password-dialog.ts` `showHwpSavePasswordDialog`, MIT) and the export is its WASM
-// `exportHwpWithPassword` / `exportHwpxWithPassword` (HWP 5.0 EncryptVersion 4, ODF AES-256-CBC HWPX). The editor
-// has no file system here: the shell saves, so the shell asks this frame for the bytes (`exportHwpProtected`,
-// `exportHwpxProtected`) and checks them with `verifyProtectedBytes`. main.ts passes the dialog in.
-//
-// The password is typed in this frame, kept in one closure variable and used only by the export and the check.
-// It is never returned, stored, logged, put in an error message or sent over the embed port; the shell learns
-// only whether a password is set (`passwordSet`). It belongs to the document it was set for: a new, replaced or
-// opened document (a new `documentGeneration` of the bridge) drops it, and a creation that failed does not.
+// ConsorsOffice: 보안 ▸ 문서 암호 설정 (PD-396, PD-1095).
+// Passwords are never returned, stored, logged, or retained in JavaScript memory: every
+// set/change/clear/export/verify request routes directly to the native Rust `HwpEditorSession`
+// (`ZeroizingSecret`).
 import type { CommandDef } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { sha256Hex } from '../core/sha256.ts';
 
 export const SET_DOCUMENT_PASSWORD_COMMAND_ID = 'file:set-password';
 export const CLEAR_DOCUMENT_PASSWORD_COMMAND_ID = 'file:clear-password';
@@ -19,22 +14,14 @@ export const CHANGE_DOCUMENT_PASSWORD_COMMAND_ID = 'file:change-password';
 export const PASSWORD_MIN_CHARS = 5;
 export const PASSWORD_MAX_CHARS = 44;
 
-/**
- * What the 문서 암호 변경 및 해제 dialog hands over: 암호 변경 (현재 암호, 새 암호, 암호 확인) or 암호 해제 (현재 암호).
- * `current` is null when the dialog did not ask for it (see `PasswordChangeOptions.askCurrent`).
- */
 export type PasswordChange =
   | { readonly kind: 'change'; readonly current: string | null; readonly next: string; readonly confirm: string }
   | { readonly kind: 'clear'; readonly current: string | null };
 
 export interface PasswordChangeOptions {
-  /**
-   * True when this frame knows the document's password (it was set here, so the current one can be checked). A document that was
-   * opened with its password does not keep it (password-open.ts), and the open already proved it, so the dialog does not ask again.
-   */
   readonly askCurrent: boolean;
-  /** The message to show and keep the dialog open for, or null when the request is acceptable. Never repeats a password. */
-  readonly validate: (request: PasswordChange) => string | null;
+  /** Returns an error message to keep the dialog open, or null when accepted (supports async Rust check). */
+  readonly validate: (request: PasswordChange) => string | null | Promise<string | null>;
 }
 
 const WRONG_CURRENT_MESSAGE = '현재 암호가 맞지 않습니다.';
@@ -44,7 +31,7 @@ const TOO_LONG_MESSAGE = `새 암호는 ${PASSWORD_MAX_CHARS}자까지입니다.
 const MISMATCH_MESSAGE = '새 암호와 암호 확인이 같지 않습니다.';
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** The check of a request against the password this frame holds (null when it holds none). */
+/** Validates format rules of a password change request (used by unit tests and client pre-validation). */
 export function checkPasswordChange(request: PasswordChange, held: string | null): string | null {
   if (held !== null && request.current !== held) return WRONG_CURRENT_MESSAGE;
   if (request.kind === 'clear') return null;
@@ -55,48 +42,62 @@ export function checkPasswordChange(request: PasswordChange, held: string | null
 }
 
 const NOT_SET_MESSAGE = '문서 암호가 설정되어 있지 않습니다.';
-// The engine's own message may repeat what it was given, so the real one is never passed on.
 const EXPORT_FAILED_MESSAGE = '암호 문서를 만들지 못했습니다.';
 const VERIFY_FAILED_MESSAGE = '암호 문서를 다시 열지 못했습니다.';
 const OPENS_WITHOUT_PASSWORD_MESSAGE = '암호 문서가 암호 없이도 열립니다.';
 
 export type ProtectedFormat = 'hwp' | 'hwpx';
 
-/** What the check needs of a document the engine opened (its `HwpDocument`). */
-export interface ProtectedProbe {
-  pageCount(): number;
-  sourceFormat?(): string;
-  getSourceFormat?(): string;
-  free(): void;
-}
-
-/** The part of the bridge a password belongs to. */
-type DocumentBridge = Pick<WasmBridge, 'documentGeneration'>;
+type NativePasswordBridge = Pick<
+  WasmBridge,
+  | 'documentGeneration'
+  | 'fileName'
+  | 'passwordSet'
+  | 'requiresPasswordForSave'
+  | 'setSavePassword'
+  | 'clearSavePassword'
+  | 'exportHwpProtected'
+  | 'exportHwpxProtected'
+  | 'verifyProtectedBytes'
+>;
 
 export interface SavePassword {
   readonly command: CommandDef;
   readonly clearCommand: CommandDef;
   readonly changeCommand: CommandDef;
-  isSet(wasm: DocumentBridge): boolean;
+  isSet(wasm: Pick<NativePasswordBridge, 'passwordSet'>): boolean;
   clear(): void;
-  exportBytes(wasm: WasmBridge, format: ProtectedFormat): Uint8Array;
-  /**
-   * Reads `data` back with the password (`open`) and requires that it does not open without one
-   * (`openPlain` must throw): a file that opens without the password is not protected.
-   */
-  verifyBytes(
-    wasm: DocumentBridge,
-    data: Uint8Array,
-    open: (data: Uint8Array, password: string) => ProtectedProbe,
-    openPlain: (data: Uint8Array) => ProtectedProbe,
-  ): { ok: true; pageCount: number; format: string };
+  exportBytes(wasm: NativePasswordBridge, format: ProtectedFormat): Promise<Uint8Array>;
+  verifyBytes(wasm: NativePasswordBridge, data: Uint8Array): Promise<{ ok: true; pageCount: number; format: string }>;
 }
 
-/**
- * `ask` is the reference editor's `showHwpSavePasswordDialog` (main.ts passes it): it takes the file name and
- * answers the new password once it was typed twice, or null when the dialog was closed. `onSet` runs after a
- * password was set (main.ts tells the shell, which drops its plain autosave copy at once).
- */
+function newVerifierNonce(): string {
+  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+    throw new Error('안전한 난수 생성기를 사용할 수 없습니다.');
+  }
+  const buf = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(buf);
+  let out = '';
+  for (let i = 0; i < buf.length; i += 1) out += buf[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+}
+
+function makeVerifier(secret: string, generation: number): { nonce: string; hash: string; generation: number } {
+  const nonce = newVerifierNonce();
+  return { nonce, hash: sha256Hex(`${nonce}:${secret}`), generation };
+}
+
 export function createSavePassword(
   ask: (fileName: string) => Promise<string | null>,
   onSet: () => void = () => {},
@@ -105,26 +106,16 @@ export function createSavePassword(
   getGeneration?: () => number,
   askChange: (options: PasswordChangeOptions) => Promise<PasswordChange | null> = () => Promise.resolve(null),
 ): SavePassword {
-  let held: { password: string; generation: number } | null = null;
+  let verifier: { nonce: string; hash: string; generation: number } | null = null;
 
-  const hasCurrentHeld = (): boolean => {
-    if (held === null) return false;
-    if (getGeneration && held.generation !== getGeneration()) {
-      held = null;
-      return false;
+  const activeVerifier = () => {
+    if (verifier !== null && getGeneration && verifier.generation !== getGeneration()) {
+      verifier = null;
     }
-    return true;
+    return verifier;
   };
 
-  const passwordOf = (wasm: DocumentBridge): string | null => {
-    if (held !== null && held.generation !== wasm.documentGeneration) held = null;
-    return held === null ? null : held.password;
-  };
-  const requirePassword = (wasm: DocumentBridge): string => {
-    const password = passwordOf(wasm);
-    if (password === null) throw new Error(NOT_SET_MESSAGE);
-    return password;
-  };
+  const isCurrentlySet = (): boolean => activeVerifier() !== null;
 
   const command: CommandDef = {
     id: SET_DOCUMENT_PASSWORD_COMMAND_ID,
@@ -133,12 +124,23 @@ export function createSavePassword(
     canExecute: (ctx) => ctx.hasDocument,
     async execute(services) {
       const generation = services.wasm.documentGeneration;
-      const next = await ask(services.wasm.fileName);
-      // A document opened or created while the dialog was up is not the one the password was typed for.
-      if (next === null || services.wasm.documentGeneration !== generation) return;
-      if (next.length === 0 || next.length > PASSWORD_MAX_CHARS || CONTROL_CHARACTERS.test(next)) return;
-      held = { password: next, generation };
-      // The file written next differs from the one on disk, so the document counts as changed.
+      let next = await ask(services.wasm.fileName);
+      if (next === null || services.wasm.documentGeneration !== generation) {
+        next = null;
+        return;
+      }
+      if (next.length === 0 || next.length > PASSWORD_MAX_CHARS || CONTROL_CHARACTERS.test(next)) {
+        next = null;
+        return;
+      }
+      let nextVerifier: { nonce: string; hash: string; generation: number } | null = null;
+      try {
+        await services.wasm.setSavePassword(next);
+        nextVerifier = makeVerifier(next, generation);
+      } finally {
+        next = null;
+      }
+      verifier = nextVerifier;
       services.documentState.markDirty('document-password');
       onSet();
     },
@@ -147,11 +149,11 @@ export function createSavePassword(
   const clearCommand: CommandDef = {
     id: CLEAR_DOCUMENT_PASSWORD_COMMAND_ID,
     label: '문서 암호 해제',
-    canExecute: (ctx) => ctx.hasDocument && (hasCurrentHeld() || hasOpenedProtection()),
-    execute(services) {
-      const wasProtected = passwordOf(services.wasm) !== null || services.wasm.requiresPasswordForSave;
-      held = null;
-      services.wasm.requiresPasswordForSave = false;
+    canExecute: (ctx) => ctx.hasDocument && (isCurrentlySet() || hasOpenedProtection()),
+    async execute(services) {
+      const wasProtected = services.wasm.passwordSet || services.wasm.requiresPasswordForSave || isCurrentlySet();
+      await services.wasm.clearSavePassword();
+      verifier = null;
       if (wasProtected) {
         services.documentState.markDirty('document-password');
         onClear();
@@ -159,7 +161,6 @@ export function createSavePassword(
     },
   };
 
-  // 보안 ▸ 문서 암호 변경 및 해제: 암호 변경 keeps the new password the way 문서 암호 설정 does, 암호 해제 is the clear command.
   const changeCommand: CommandDef = {
     id: CHANGE_DOCUMENT_PASSWORD_COMMAND_ID,
     label: '문서 암호 변경 및 해제…',
@@ -167,21 +168,60 @@ export function createSavePassword(
     canExecute: clearCommand.canExecute,
     async execute(services) {
       const generation = services.wasm.documentGeneration;
-      const request = await askChange({
-        askCurrent: hasCurrentHeld(),
-        validate: (candidate) => checkPasswordChange(candidate, passwordOf(services.wasm)),
-      });
-      // The dialog checks before it closes; this is the check of whatever answered, so a request that skipped it changes nothing.
-      // A document replaced while the dialog was up is left alone too.
+      const currentVerifier = activeVerifier();
+      const askCurrent = services.wasm.passwordSet || currentVerifier !== null;
+      let appliedKind: 'change' | 'clear' | null = null;
+      let nextVerifier: { nonce: string; hash: string; generation: number } | null = currentVerifier;
+
+      const validate = (candidate: PasswordChange): string | null | Promise<string | null> => {
+        if (askCurrent) {
+          if (candidate.current === null) return WRONG_CURRENT_MESSAGE;
+          if (currentVerifier !== null && !constantTimeEqual(sha256Hex(`${currentVerifier.nonce}:${candidate.current}`), currentVerifier.hash)) {
+            return WRONG_CURRENT_MESSAGE;
+          }
+        }
+        const formatErr = checkPasswordChange(candidate, null);
+        if (formatErr !== null) return formatErr;
+        if (services.wasm.documentGeneration !== generation) return null;
+        return (async () => {
+          try {
+            if (candidate.kind === 'clear') {
+              await services.wasm.clearSavePassword(candidate.current ?? undefined);
+              appliedKind = 'clear';
+              nextVerifier = null;
+            } else {
+              await services.wasm.setSavePassword(candidate.next, candidate.current ?? undefined);
+              appliedKind = 'change';
+              nextVerifier = makeVerifier(candidate.next, generation);
+            }
+            return null;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (/현재 암호|비밀번호가 일치하지 않|WrongPassword/i.test(msg)) {
+              return WRONG_CURRENT_MESSAGE;
+            }
+            return msg || WRONG_CURRENT_MESSAGE;
+          }
+        })();
+      };
+
+      const request = await askChange({ askCurrent, validate });
       if (request === null || services.wasm.documentGeneration !== generation) return;
-      if (checkPasswordChange(request, passwordOf(services.wasm)) !== null) return;
-      if (request.kind === 'clear') {
-        clearCommand.execute(services);
+      if (appliedKind === null) {
+        const outcome = await validate(request);
+        if (outcome !== null || services.wasm.documentGeneration !== generation) return;
+      }
+      if (appliedKind === 'clear') {
+        verifier = null;
+        services.documentState.markDirty('document-password');
+        onClear();
         return;
       }
-      held = { password: request.next, generation };
-      services.documentState.markDirty('document-password');
-      onSet();
+      if (appliedKind === 'change') {
+        verifier = nextVerifier;
+        services.documentState.markDirty('document-password');
+        onSet();
+      }
     },
   };
 
@@ -189,50 +229,35 @@ export function createSavePassword(
     command,
     clearCommand,
     changeCommand,
-    isSet: (wasm) => passwordOf(wasm) !== null,
-    clear() {
-      held = null;
+    isSet: (wasm) => {
+      if (getGeneration && verifier !== null && verifier.generation !== getGeneration()) {
+        verifier = null;
+        return false;
+      }
+      return Boolean(wasm.passwordSet) && (verifier !== null || !getGeneration);
     },
-    exportBytes(wasm, format) {
-      const secret = requirePassword(wasm);
+    clear() {
+      verifier = null;
+    },
+    async exportBytes(wasm, format) {
+      if (!wasm.passwordSet) throw new Error(NOT_SET_MESSAGE);
       try {
-        return format === 'hwpx' ? wasm.exportHwpxWithPassword(secret) : wasm.exportHwpWithPassword(secret);
-      } catch {
+        return format === 'hwpx' ? await wasm.exportHwpxProtected() : await wasm.exportHwpProtected();
+      } catch (err) {
+        if (err instanceof Error && err.message === NOT_SET_MESSAGE) throw err;
         throw new Error(EXPORT_FAILED_MESSAGE);
       }
     },
-    verifyBytes(wasm, data, open, openPlain) {
-      const secret = requirePassword(wasm);
-      let probe: ProtectedProbe;
+    async verifyBytes(wasm, data) {
+      if (!wasm.passwordSet) throw new Error(NOT_SET_MESSAGE);
       try {
-        probe = open(data, secret);
-      } catch {
+        return await wasm.verifyProtectedBytes(data);
+      } catch (err) {
+        if (err instanceof Error && (err.message === NOT_SET_MESSAGE || err.message === OPENS_WITHOUT_PASSWORD_MESSAGE)) {
+          throw err;
+        }
         throw new Error(VERIFY_FAILED_MESSAGE);
-      }
-      try {
-        const format = typeof probe.sourceFormat === 'function'
-          ? probe.sourceFormat()
-          : typeof probe.getSourceFormat === 'function'
-            ? probe.getSourceFormat()
-            : 'hwp';
-        const verdict = { ok: true as const, pageCount: probe.pageCount(), format };
-        if (opensWithoutPassword(data, openPlain)) throw new Error(OPENS_WITHOUT_PASSWORD_MESSAGE);
-        return verdict;
-      } catch (error) {
-        if (error instanceof Error && error.message === OPENS_WITHOUT_PASSWORD_MESSAGE) throw error;
-        throw new Error(VERIFY_FAILED_MESSAGE);
-      } finally {
-        probe.free();
       }
     },
   };
-}
-
-function opensWithoutPassword(data: Uint8Array, openPlain: (data: Uint8Array) => ProtectedProbe): boolean {
-  try {
-    openPlain(data).free();
-    return true;
-  } catch {
-    return false;
-  }
 }

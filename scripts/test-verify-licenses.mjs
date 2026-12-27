@@ -232,8 +232,8 @@ test("Vendored & WASM table verifier rejects MPL/GPL in vendor/ or WASM notices 
     assert.ok(res.errors.some((e) => e.includes("missing LICENSE/COPYING file")));
     assert.ok(res.errors.some((e) => e.includes("expected permissive license, found 'GPL-2.0-only'")));
 
-    const markerless = verifyVendoredAndWasm(tmp, "no generated markers");
-    assert.ok(markerless.errors.some((e) => e.includes("generated WASM notice markers are missing or out of order")));
+    const unbalanced = verifyVendoredAndWasm(tmp, "<!-- BEGIN GENERATED WASM DEPENDENCY NOTICES -->\n| pkg | 0.1.0 | MIT |");
+    assert.ok(unbalanced.errors.some((e) => e.includes("WASM notice markers are unbalanced")));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -299,7 +299,7 @@ test("Repository lockfiles, vendored crates, MPL-2.0 notices, and WASM notices p
   assert.deepEqual(errors, [], errors.join("\n"));
   assert.ok(summary.npmLockfiles >= 2);
   assert.ok(summary.vendorDirs >= 2);
-  assert.ok(summary.wasmRows > 0);
+  assert.equal(summary.wasmRows, 0);
   assert.equal(summary.mplNotices, 5);
 });
 

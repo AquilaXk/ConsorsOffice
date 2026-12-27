@@ -7,7 +7,7 @@
 ## 핵심 특징
 
 - **macOS·Windows·Linux 단일 코드베이스**: Rust 엔진(`crates/`), WebUI(`crates/consorsoffice-app/ui/`), Tauri v2 데스크톱 셸(`crates/consorsoffice-desktop`, macOS는 WKWebView·Windows는 WebView2·Linux는 WebKitGTK). 문서마다 개별 창으로 열리고 시작 창에서 새 문서·최근 문서·열기를 고릅니다. 단일 인스턴스, 외부 변경 감지가 있는 제자리 원자적 저장, 파일 연결은 Rust가 처리하며 WebView는 파일 경로를 받지 않습니다.
-- **한글(HWP/HWPX) 편집기**: rhwp 엔진(`0.9.3`, MIT, 고정된 upstream 서브모듈, `PD-403`)을 불투명 출처 샌드박스 iframe(`allow-scripts allow-modals`, `allow-same-origin` 없음) 편집기로 띄워 HWP/HWPX 열기, 저장 전 검증, 수정 상태, IndexedDB 자동 저장, 쪽 번호 매기기·구역 나누기·미리 보기를 지원하고, 셸이 파일 메뉴·macOS 네이티브 메뉴·테마·상태 표시줄을 맡습니다(`PD-396`, `PD-403`).
+- **한글(HWP/HWPX) 편집기**: 순수 Rust `hwp2x` 네이티브 엔진(`0.5.5`, Apache-2.0, `Cargo.lock` 고정)을 `hwp_session` IPC와 불투명 출처 샌드박스 iframe(`allow-scripts allow-modals`, `allow-same-origin` 없음, WASM 0개) 편집기(`apps/hwp-studio`)로 연결해 HWP/HWPX 열기, 저장 전 검증, 수정 상태, IndexedDB 자동 저장, 쪽 번호 매기기·구역 나누기·미리 보기를 지원하고, 셸이 파일 메뉴·macOS 네이티브 메뉴·테마·상태 표시줄을 맡습니다(`PD-396`, `PD-957`, `PD-1095`).
 - **읽기·쓰기 20종 + Pages(읽기·실험적 쓰기)**:
   - ZIP 컨테이너(`ZipArchiveCodec`, `ZipSecurityGuard`): `OoxmlCodec`(`.docx`, `.xlsx`, `.pptx`, `.ppsx`), `OdfCodec`(`.odt`, `.ods`, `.odp`), `HwpxCodec`(`.hwpx`, `.hwtx`).
   - OLE2 복합 파일(`Ole2ContainerCodec`, `Ole2SecurityGuard`): `Hwp5Codec`(`.hwp`, `.hwt`), 실제 MS-DOC·MS-PPT 구조와 BIFF8 `.xls`를 쓰는 `LegacyOle2Codec`.
@@ -50,10 +50,9 @@ ConsorsOffice/
 ├── crates/consorsoffice-formats/src/sheet_engine/  # `xlsx6` 기반 시트 어댑터(514종 내장 함수, 피벗, Solver, XLSX/ODS/XLS/CSV/PDF, `PD-958`)
 ├── crates/consorsoffice-app/            # IPC 라우터, 코파일럿 엔진, 쪽·슬라이드 조판 모델(`shell_layout.rs`), `--serve`, `--self-test`, `ui/` 모듈화 WebUI(`PD-375` 디자인 가드)
 ├── crates/consorsoffice-desktop/        # Tauri v2 셸: 창, 저장, PDF 내보내기·편집 워커, 코파일럿 전송, macOS 네이티브 메뉴 (`native_menu/`)
-├── apps/hwp-studio/                  # 고정된 rhwp 위의 한글 편집기 오버레이
+├── apps/hwp-studio/                  # 자립형 한글 편집기 프런트엔드(네이티브 `hwp_session` IPC, 런타임 npm 의존 0개, PD-1095)
 ├── apps/quicklook/                   # macOS 빠른 보기 확장(별도 워크스페이스)
-├── vendor/                           # 패치한 사본(각 폴더의 PATCHES.md 또는 RHWP_PATCHES.md), rhwp WASM(PROVENANCE.json)
-├── vendor/hwp2x-core/                # 고정 판본 hwp2x v0.5.4 WASM 패키지(Apache-2.0)
+├── vendor/                           # 패치한 사본(각 폴더의 PATCHES.md 또는 RHWP_PATCHES.md)
 ├── scripts/                          # 위생 가드, 번들 계약 검사, 모듈별 WebUI·DOM·실제 Chrome/WebKit 회귀 시험(`test-webui-*.mjs`, `webkit-dom/`, `hwp-roundtrip-cdp.mjs`)
 └── docs/                             # 아키텍처, 포맷 지원, 성능, 정책 결정 기록(SSOT), 제품 명세
 ```
@@ -109,7 +108,7 @@ cargo test -p consorsoffice-desktop
 
 ### CI/CD 워크플로 구성
 
-- **`.github/workflows/ci.yml` (Push/PR 경량 게이트, PD-536)**: `changes`(`scripts/ci-select-scope.mjs`, 순수 `git diff` 기반 Fail-Open 영향 범위 판정)와 `checks`(위생 가드, 디자인 가드, 커밋 메시지 검사, 핀 검증)가 병렬 시작되고, 이어서 영향 범위 `node-tests`(동적 1~6샤드), Rust 변경 시 `rust-clippy`, UI/HWP 변경 시 `hwp-bundle`(WASM 에디터 번들·리눅스 엔진 바이너리 1회 사전 빌드와 고정 upstream·번들 의존 `hwp-studio` Node 시험 6파일 실행) → `webkit-dom` 대표 샤드(`1/4`) 및 HWP 변경 시 `webkit-dom-hwp`(`EO_ONLY=hwp`)가 사전 빌드 아티팩트를 공유해 실행합니다. `ci-full.yml`과 릴리스 빌드의 Tauri CLI는 `scripts/tauri-cli` lockfile에서 설치한 경로를 씁니다.
+- **`.github/workflows/ci.yml` (Push/PR 경량 게이트, PD-536)**: `changes`(`scripts/ci-select-scope.mjs`, 순수 `git diff` 기반 Fail-Open 영향 범위 판정)와 `checks`(위생 가드, 디자인 가드, 커밋 메시지 검사, 핀 검증)가 병렬 시작되고, 이어서 영향 범위 `node-tests`(동적 1~6샤드), Rust 변경 시 `rust-clippy`, UI/HWP 변경 시 `hwp-bundle`(한글 편집기 번들·리눅스 엔진 바이너리 1회 사전 빌드와 번들 의존 `hwp-studio` Node 시험 6파일 실행) → `webkit-dom` 대표 샤드(`1/4`) 및 HWP 변경 시 `webkit-dom-hwp`(`EO_ONLY=hwp`)가 사전 빌드 아티팩트를 공유해 실행합니다. `ci-full.yml`과 릴리스 빌드의 Tauri CLI는 `scripts/tauri-cli` lockfile에서 설치한 경로를 씁니다.
 - **`.github/workflows/ci-full.yml` (야간·릴리스 전 전체 게이트, PD-536)**: 매일 야간 스케줄(`0 18 * * *`, 03:00 KST), 수동 실행(`workflow_dispatch`), 릴리스 전 필수 호출(`workflow_call`)로 전체 게이트(`checks`, 10샤드 `node-tests`+`sonar` 커버리지 병합, Linux 엔진 `fmt`·라이선스·Clippy·시험·자체 점검을 통합한 `checks-rust`, `rust-windows`, `verify`, `verify-quicklook`, `hwp-bundle` → 4샤드 `webkit-dom`+`webkit-dom-linux`, `verify-linux`, `verify-windows`)를 빠짐없이 실행합니다. 어느 잡이든 실패·취소되면 `notify-failure`(`scripts/ci-full-alert.mjs`)가 요약·주석·선택적 HTTPS 웹훅·야간 단일 알림 이슈로 통지합니다. PR 실행에서는 `setup-node-ci`·`cache-tauri-tools`·`rust-cache`·WebKit 캐시를 읽기 전용으로 복원해 기본 브랜치 캐시 축출을 막습니다. `verify-quicklook`은 universal Quick Look 확장을 빌드한 뒤 `scripts/verify-quicklook-runtime.mjs --plug-ins-dir target/quicklook/PlugIns`로 `.appex` 존재·codesign·`pluginkit` 등록·`qlmanage -t -x` 썸네일 PNG를 하드 게이트로 검증합니다(PD-683, PD-792). `--plug-ins-dir`은 확장을 데스크톱 번들의 문서 형식·내보내는 UTI를 담은 임시 컨테이너 앱에 넣어 서명·등록하고, 렌더가 끝나면 임시 앱과 `pluginkit`·`lsregister` 등록을 정리합니다. `verify-linux`와 릴리스 Linux 잡은 `scripts/verify-linux-bundles.mjs`로 AppImage·deb·rpm의 정확히 하나 일치, 패키지 목록의 필수 경로, 추출 바이너리의 `--version`·`ldd`·GLIBC 상한·`.desktop` 메타데이터를 하드 게이트로 확인합니다(PD-522, PD-694). 릴리스 Linux 빌드는 `--signed`로 각 패키지 옆의 비어 있지 않은 `.sig`까지 확인하고, 공개 릴리스의 Linux 패키지·서명·매니페스트는 `release-artifact-smoke.yml`의 `linux-updater-verify` 잡이 공개 키로 검증합니다(PD-789).
 - **Linux 패키지 클린 컨테이너 설치 검증 (PD-697)**: `ci-full.yml`의 `verify-linux`가 빌드한 deb와 rpm을 각각 `ubuntu:22.04`·`fedora:44`의 새 컨테이너에 설치해 의존성 해결·설치 파일·실행 권한·데스크톱/MIME 등록을 확인하고 제거 뒤 파일·자원 디렉터리·데스크톱 데이터베이스 참조 잔재가 없어야 통과합니다(`scripts/verify-linux-pkg-install.mjs`). 구조·제어 필드·GLIBC 검사는 기존 `verify-linux-bundles.mjs`를 그대로 쓰고, 실패 시 `linux-pkg-install-logs/`를 `consorsoffice-linux-pkg-install-logs` 아티팩트로 올립니다. push 게이트에는 넣지 않습니다.
 - **Windows Authenticode 서명 상태 게이트 (PD-523, PD-701)**: `ci-full.yml`의 `verify-windows`와 `release.yml`의 `build-windows-release`가 빌드 직후 `scripts/verify-windows-signing.ps1`로 `ConsorsOffice.exe`와 NSIS 설치기의 Authenticode 상태를 검사합니다. 현재 기대값은 `NotSigned` 한 줄이며, 서명을 켜면 그 줄을 `Valid`로 바꿔 상태 `Valid`·서명 인증서·timestamp 인증서를 모두 요구합니다. 빈 경로·파일 누락·도구 부재·상태 불일치·`NotSigned`의 서명 흔적은 모두 실패로 끝나고 단계는 `continue-on-error`나 `|| true` 없이 실행됩니다.
@@ -134,11 +133,10 @@ cargo test -p consorsoffice-desktop
 
 ### 한글 편집기 번들 준비
 
-데스크톱 셸 빌드와 한글 편집기 시험은 생성된 번들 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않음)가 필요합니다. WASM 엔진 출처와 해시는 `vendor/hwp2x-core/PROVENANCE.json`이 고정합니다.
+데스크톱 셸 빌드와 한글 편집기 시험은 생성된 번들 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않음, WASM 없음, 글꼴 제외 4 MiB 예산, `PD-1095`)가 필요합니다. HWP 엔진은 Rust 워크스페이스 `hwp2x` 크레이트로 네이티브 컴파일되며 `hwp_session` IPC로 통신합니다.
 
 ```bash
-node scripts/verify-hwp2x-core.mjs  # vendor/hwp2x-core WASM 무결성·해시 검사
-node scripts/build-hwp-studio.mjs   # apps/hwp-studio 번들을 ui/hwp-studio에 생성
+node scripts/build-hwp-studio.mjs   # apps/hwp-studio 번들을 ui/hwp-studio에 생성 및 정적·무-WASM 검사
 cargo run -p consorsoffice-desktop     # 데스크톱 셸 실행
 ```
 

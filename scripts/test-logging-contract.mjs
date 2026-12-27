@@ -25,7 +25,7 @@ const PATH_LOG_FILES = [
   "crates/consorsoffice-desktop/src/save_error.rs",
 ];
 
-const HWP_CONSOLE_COUNTS = { files: 17, calls: 30, warn: 19, error: 11 };
+const HWP_CONSOLE_COUNTS = { files: 16, calls: 24, warn: 20, error: 4 };
 
 const SENSITIVE_EXPRESSION_RE =
   /\b(?:api_?key|apikey|authorization|bearer|password|passwd|secret|token|payload|content|document_content|base64|raw_?bytes|bytes|body|document)\b/i;
@@ -397,7 +397,7 @@ test("logging contract: Rust production call sites stay stderr-only except CLI o
   );
 
   const emittingFiles = [...new Set(sites.map((site) => site.file))].sort(compareCodeUnits);
-  assert.equal(emittingFiles.length, 35, `unexpected Rust emitting file count: ${emittingFiles.join(", ")}`);
+  assert.equal(emittingFiles.length, 36, `unexpected Rust emitting file count: ${emittingFiles.join(", ")}`);
   const doc = read("docs/logging.md");
   const rustSection = docBetween(doc, "### Rust 실행 파일", ["### 한글 편집기", "### macOS Quick Look", "## "]);
   assert.deepEqual(tablePaths(rustSection), emittingFiles, "docs/logging.md Rust inventory drifted from source");
@@ -456,18 +456,11 @@ test("logging contract: JS, HWP editor, and Quick Look log inventories stay boun
     [...new Set(hwpCalls.map((call) => call.file))].sort(compareCodeUnits),
     "docs/logging.md HWP console inventory drifted from source",
   );
-  assert.match(hwpSection, /17개 파일/);
-  assert.match(hwpSection, /30회/);
+  assert.match(hwpSection, /16개 파일/);
+  assert.match(hwpSection, /24회/);
 
-  const guardSource = read("apps/hwp-studio/src/embed/wasm-guard.ts");
-  const eventBody = /export interface WasmRecoveryEvent \{([\s\S]*?)\n\}/.exec(guardSource)?.[1];
-  assert.ok(eventBody, "WasmRecoveryEvent interface must exist");
-  assert.deepEqual(
-    [...eventBody.matchAll(/^\s*([A-Za-z_][A-Za-z0-9_]*)\??:/gm)].map((match) => match[1]),
-    ["at", "method", "message", "stack", "restored"],
-    "WASM recovery diagnostics must not carry document bytes or file names",
-  );
-  assert.match(guardSource, /TRAP_PATTERNS = \[[\s\S]*'panicked at'/);
+  const sessionSource = read("crates/consorsoffice-app/src/hwp_session.rs");
+  assert.match(sessionSource, /catch_unwind/);
 
   const swiftFiles = walk("apps/quicklook/Sources", (_rel, name) => name.endsWith(".swift"));
   const swiftCalls = [];
@@ -557,9 +550,9 @@ test("logging contract: panic and error reporting paths keep fixed messages and 
   assert.match(read("apps/quicklook/rust/src/bounded.rs"), /catch_unwind\(AssertUnwindSafe/);
 
   const hwpMain = read("apps/hwp-studio/src/main.ts");
-  assert.match(hwpMain, /guardEmbedRpcHandlers/);
+  assert.match(hwpMain, /serializeEmbedRpcHandlers/);
   assert.match(hwpMain, /if \(import\.meta\.env\.DEV\) \{/);
-  assert.match(read("apps/hwp-studio/src/embed/wasm-guard.ts"), /export function isWasmTrap/);
+  assert.match(read("crates/consorsoffice-app/src/hwp_session.rs"), /catch_unwind/);
 
   const wireError = read("crates/consorsoffice-app/src/copilot/wire_error.rs");
   assert.match(wireError, /pub fn mask_secrets/);

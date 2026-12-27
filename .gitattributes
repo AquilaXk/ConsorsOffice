@@ -23,7 +23,6 @@ Cargo.lock text eol=lf
 /.githooks/* text eol=lf
 # Later rules win: the vendored and generated artifacts below stay byte-exact.
 # Vendored and generated artifacts are hashed byte-for-byte (PD-076, PD-081); never normalise line endings.
-vendor/hwp2x-core/** -text
 assets/fonts/** -text
 crates/consorsoffice-app/ui/vendor/** -text
 # The bundler and Linux packagers read these templates on Linux; keep their line ends LF on every checkout.

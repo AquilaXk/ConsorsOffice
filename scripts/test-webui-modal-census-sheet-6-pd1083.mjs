@@ -157,6 +157,6 @@ test("PD-1083 policy, design system, parity, contract and weights stay in sync",
   assert.match(PARITY, /가로 스크롤/);
   assert.match(CONTRACT, /1063, 1072/);
   assert.doesNotMatch(CONTRACT, /\b1082\b/);
-  assert.match(CONTRACT_TEST, /assert\.equal\(stats\.max, 1094\)/);
+  assert.match(CONTRACT_TEST, /assert\.equal\(stats\.max, 1095\)/);
   assert.ok(WEIGHTS["test-webui-modal-census-sheet-6-pd1083.mjs"] >= 1);
 });

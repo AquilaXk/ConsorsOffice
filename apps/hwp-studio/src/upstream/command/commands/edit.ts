@@ -147,6 +147,13 @@ export const editCommands: CommandDef[] = [
         const ih = services.getInputHandler();
         if (!ih) return;
         const pos = ih.getCursorPosition();
+        if (services.wasm.isCacheTruncated) {
+          void services.wasm.searchTextAsync(
+            FindDialog.lastQuery, pos.sectionIndex, pos.paragraphIndex,
+            pos.charOffset, true, FindDialog.lastCaseSensitive,
+          ).then((res) => navigateToSearchHit(ih, res as unknown as Parameters<typeof navigateToSearchHit>[1])).catch(() => {});
+          return;
+        }
         const result = services.wasm.searchText(
           FindDialog.lastQuery, pos.sectionIndex, pos.paragraphIndex,
           pos.charOffset, true, FindDialog.lastCaseSensitive,
@@ -155,7 +162,7 @@ export const editCommands: CommandDef[] = [
           true,
         );
         // 이동 규칙도 대화상자와 공유한다(셀 매치는 셀 좌표로 간다).
-        navigateToSearchHit(ih, result);
+        navigateToSearchHit(ih, result as unknown as Parameters<typeof navigateToSearchHit>[1]);
       }
     },
   },

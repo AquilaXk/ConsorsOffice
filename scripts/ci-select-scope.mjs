@@ -322,6 +322,7 @@ export function classifyChangedPaths(changedPaths) {
 
     if (p === "THIRD_PARTY_NOTICES.md") {
       rustChanged = true;
+      hwpChanged = true;
       domains.add("guards");
       for (const noticeTest of NOTICE_TESTS) extraTests.add(noticeTest);
       continue;
@@ -360,10 +361,8 @@ export function classifyChangedPaths(changedPaths) {
 
     if (
       p.startsWith("apps/hwp-studio/") ||
-      p.startsWith("vendor/hwp2x-core/") ||
       p === "scripts/build-hwp-studio.mjs" ||
       p === "scripts/check-hwp-studio-bundle.mjs" ||
-      p === "scripts/verify-hwp2x-core.mjs" ||
       p.startsWith("scripts/hwp-")
     ) {
       hwpChanged = true;
@@ -373,7 +372,6 @@ export function classifyChangedPaths(changedPaths) {
         for (const hwpExtra of HWP_STUDIO_EXTRA_TESTS) extraTests.add(hwpExtra);
       }
       if (
-        p.startsWith("vendor/hwp2x-core/") ||
         p === "apps/hwp-studio/package.json" ||
         p === "apps/hwp-studio/package-lock.json"
       ) {
@@ -442,13 +440,22 @@ export function classifyChangedPaths(changedPaths) {
     if (/^scripts\/test-[^/]+\.mjs$/.test(p)) {
       const baseName = path.posix.basename(p);
       extraTests.add(baseName);
-      if (HWP_STUDIO_UPSTREAM_TESTS.includes(baseName)) hwpChanged = true;
+      if (
+        HWP_STUDIO_UPSTREAM_TESTS.includes(baseName) ||
+        baseName.startsWith("test-hwp-") ||
+        baseName === "test-page-number-contract.mjs" ||
+        baseName === "test-copilot-bridge-p0-11.mjs" ||
+        baseName === "test-copilot-hwp-rich-table.mjs"
+      ) {
+        hwpChanged = true;
+      }
       continue;
     }
 
     if (p === "scripts/test-support/control-gallery.mjs") {
       domains.add("all");
       webkitChanged = true;
+      hwpChanged = true;
       extraTests.add("test-webkit-dom-shard.mjs");
       continue;
     }
@@ -459,6 +466,7 @@ export function classifyChangedPaths(changedPaths) {
       p.startsWith("scripts/test-support/")
     ) {
       domains.add("all");
+      hwpChanged = true;
       continue;
     }
 

@@ -477,3 +477,80 @@ fn copilot_sse_client_disconnect_cancels_upstream_stream_and_releases_worker() {
         "upstream stream must stop before sending all 200 chunks once client disconnects"
     );
 }
+
+#[test]
+fn post_api_ipc_hwp_session_roundtrip() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || serve_http_on_listener(listener, server_stop));
+
+    let post_ipc = |payload: serde_json::Value| -> serde_json::Value {
+        let body = serde_json::json!({
+            "command": "hwp_session",
+            "payload": payload,
+        })
+        .to_string();
+        let req = format!(
+            "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        let end = out
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("HTTP header end")
+            + 4;
+        let head = String::from_utf8_lossy(&out[..end]);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        serde_json::from_slice(&out[end..]).expect("JSON response body")
+    };
+
+    let created =
+        post_ipc(serde_json::json!({ "op": "createBlank", "fileName": "http-test.hwpx" }));
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+
+    let edited = post_ipc(serde_json::json!({
+        "op": "executeCommand",
+        "sessionId": sid,
+        "command": {
+            "InsertText": {
+                "section": 0,
+                "paragraph": 0,
+                "char_offset": 0,
+                "text": "HTTP IPC 왕복 검증"
+            }
+        },
+        "includeDirtyPagesMax": 2
+    }));
+    assert_eq!(edited["ok"], true, "{edited}");
+    assert_eq!(edited["canUndo"], true);
+    assert!(edited["dirtyLayerTrees"].is_object(), "{edited}");
+
+    let text = post_ipc(serde_json::json!({
+        "op": "getTextRange",
+        "sessionId": sid,
+        "section": 0,
+        "para": 0,
+        "startChar": 0,
+        "lenChars": 32
+    }));
+    assert_eq!(text["text"], "HTTP IPC 왕복 검증");
+
+    let closed = post_ipc(serde_json::json!({ "op": "close", "sessionId": sid }));
+    assert_eq!(closed["ok"], true);
+    assert_eq!(closed["closed"], true);
+
+    stop.store(true, Ordering::Release);
+    let _ = TcpStream::connect(("127.0.0.1", port));
+    handle.join().unwrap();
+}

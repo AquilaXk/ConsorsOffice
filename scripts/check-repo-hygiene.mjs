@@ -15,7 +15,6 @@ import { prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { ossNameHits } from "./oss-names.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { resolveGitExecutable } from "./git-utils.mjs";
-import { checkVendorHwp2xCore } from "./verify-hwp2x-core.mjs";
 import { checkSvg2pdfPatchRecord, loadLocalPatches } from "./rhwp-svg2pdf.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
 import { checkUiVendor, VENDOR_DIR_REL } from "./verify-ui-vendor.mjs";
@@ -376,9 +375,6 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-webui-doc-toc.mjs",
   "scripts/test-webui-doc-pages.mjs",
   "scripts/test-webui-sheet-editing.mjs",
-  "vendor/hwp2x-core/PROVENANCE.json",
-  "vendor/hwp2x-core/hwp2x_bg.wasm",
-  "scripts/verify-hwp2x-core.mjs",
   "apps/hwp-studio/package.json",
   "apps/hwp-studio/package-lock.json",
   "docs-site/package.json",
@@ -431,15 +427,14 @@ const IGNORED_DIRS = new Set([
 
 const IGNORED_ROOT_FILES = new Set(FORBIDDEN_GIT_PATHS);
 
-// Root-relative paths excluded from the content and JS syntax scans (PD-076, PD-081). None of them is
+// Root-relative paths excluded from the content and JS syntax scans (PD-076, PD-081, PD-1095). None of them is
 // hand-written ConsorsOffice source, and each is pinned another way instead:
-//  - vendor/hwp2x-core: prebuilt WASM package, size and SHA-256 per file (scripts/verify-hwp2x-core.mjs),
 //  - crates/consorsoffice-app/ui/hwp-studio: generated editor bundle, never tracked (checked below) and
 //    statically checked after every build (scripts/check-hwp-studio-bundle.mjs),
 //  - crates/consorsoffice-app/ui/vendor: third-party browser builds as published, size and SHA-256 per file and an allowed
 //    license (scripts/verify-ui-vendor.mjs, PD-405).
 // Forbidden local-only files are still rejected anywhere by the tracked-file check.
-const IGNORED_ROOT_PATHS = new Set(["vendor/hwp2x-core", "crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL]);
+const IGNORED_ROOT_PATHS = new Set(["crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL]);
 
 const TEXT_EXTENSIONS = new Set([
   ".md",
@@ -634,8 +629,8 @@ try {
   // Ignore if git is not initialized
 }
 
-for (const hwp2xError of checkVendorHwp2xCore(ROOT)) {
-  errors.push(`hwp2x core: ${hwp2xError}`);
+if (fs.existsSync(path.join(ROOT, "vendor", "hwp2x-core"))) {
+  errors.push("hwp2x-core WASM vendor directory must not exist after native Rust IPC migration (PD-1095)");
 }
 try {
   const svg2pdfPatches = loadLocalPatches(ROOT);
@@ -801,11 +796,12 @@ const readIfThere = (rel) => (fs.existsSync(path.join(ROOT, rel)) ? fs.readFileS
 
 const DESKTOP_SHELL_MANIFEST = "crates/consorsoffice-desktop/Cargo.toml";
 const DESKTOP_SHELL_CONFIG = "crates/consorsoffice-desktop/tauri.conf.json";
-// PD-083: the embedded editor needs WebAssembly compilation (`wasm-unsafe-eval`, never `unsafe-eval`),
-// `data:`/`blob:` images and a same-origin frame; there is still no inline script/style allowance.
+// PD-083 / PD-1095: native Rust IPC removes WebAssembly from the editor (`script-src 'self'`,
+// never `unsafe-eval` or `wasm-unsafe-eval`), keeping `data:`/`blob:` images and a same-origin frame;
+// there is still no inline script/style allowance.
 const DESKTOP_SHELL_CSP = {
   "default-src": "'self'",
-  "script-src": "'self' 'wasm-unsafe-eval'",
+  "script-src": "'self'",
   "img-src": "'self' data: blob:",
   // PD-404: a slide's audio and video play from `blob:` URLs of the bytes the page holds.
   "media-src": "'self' blob:",
@@ -988,8 +984,8 @@ if (
   if (ribbonCommandCount !== 140) {
     errors.push(`Expected 140 ribbon commands in ribbon-catalog.js, found ${ribbonCommandCount}`);
   }
-  if (ipcCommandCount !== 15) {
-    errors.push(`Expected 15 IPC dispatch arms in crates/consorsoffice-app/src/lib.rs, found ${ipcCommandCount}`);
+  if (ipcCommandCount !== 16) {
+    errors.push(`Expected 16 IPC dispatch arms in crates/consorsoffice-app/src/lib.rs, found ${ipcCommandCount}`);
   }
 
   const STALE_DOC_TOKENS = [

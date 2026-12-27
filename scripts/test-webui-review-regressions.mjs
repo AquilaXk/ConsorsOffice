@@ -401,7 +401,14 @@ test("Review #13: removing subtotals clears old subtotal page breaks across the 
 
 test("Review #14: HWP clearCommand respects documentGeneration and global-shortcuts runs chords while editing", async () => {
   const { createSavePassword } = await loadTsWithAliases("apps/hwp-studio/src/embed/save-password.ts");
-  const wasm = { fileName: "a.hwp", documentGeneration: 1, requiresPasswordForSave: false };
+  const wasm = {
+    fileName: "a.hwp",
+    documentGeneration: 1,
+    requiresPasswordForSave: false,
+    passwordSet: false,
+    async setSavePassword() { this.passwordSet = true; },
+    async clearSavePassword() { this.passwordSet = false; this.requiresPasswordForSave = false; },
+  };
   const sp = createSavePassword(
     async () => "pw-1",
     () => {},

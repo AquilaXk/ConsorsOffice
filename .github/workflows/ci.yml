@@ -101,9 +101,8 @@ jobs:
           fi
           node scripts/check-commit-messages.mjs "$BASE_SHA" "$HEAD_SHA"
 
-      - name: Verify vendored hwp2x WASM provenance and bundled fonts (no WASM build in CI)
+      - name: Verify bundled fonts
         run: |
-          node scripts/verify-hwp2x-core.mjs
           node scripts/verify-fonts.mjs
 
   # Impacted Node suites selected by `scripts/ci-select-scope.mjs` (always includes structural guards,
@@ -111,7 +110,8 @@ jobs:
   # coverage runs in ci-full.yml.
   node-tests:
     name: node-tests (${{ matrix.shard }}/${{ needs.changes.outputs.node_shard_total }} ${{ needs.changes.outputs.scope_summary }})
-    needs: [changes]
+    needs: [changes, hwp-bundle]
+    if: always() && needs.changes.result == 'success' && (needs.hwp-bundle.result == 'success' || needs.hwp-bundle.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -130,12 +130,24 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Download prebuilt Linux debug engine binary for native HWP IPC tests
+        if: needs.hwp-bundle.result == 'success'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: consorsoffice-app-debug-linux
+          path: target/debug
+
+      - name: Mark downloaded Linux debug engine binary executable
+        if: needs.hwp-bundle.result == 'success'
+        run: chmod +x target/debug/consorsoffice-app
+
       - name: Run impacted Node test suites (shard ${{ matrix.shard }}/${{ needs.changes.outputs.node_shard_total }})
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
           SHARD_SPEC: ${{ matrix.shard }}/${{ needs.changes.outputs.node_shard_total }}
+          EO_APP: ${{ needs.hwp-bundle.result == 'success' && format('{0}/target/debug/consorsoffice-app', github.workspace) || '' }}
         run: |
           set -euo pipefail
           out="$(node scripts/ci-select-scope.mjs --files)"
@@ -208,14 +220,11 @@ jobs:
       - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
         run: node scripts/build-hwp-studio.mjs
 
-      - name: Run the hwp-studio Node suites with the pinned upstream and built bundle
-        run: node --test scripts/test-hwp-studio.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-hwp-stylebar-combo-height.mjs scripts/test-webui-ime-shortcuts-pd326.mjs scripts/test-webui-modal-slide-pdf-4-pd609.mjs scripts/test-webui-modal-slide-pdf-5-pd613.mjs
-
       - name: Record the hwp-studio bundle size
         run: |
           node scripts/check-hwp-studio-bundle.mjs | tee hwp-bundle-size.txt
           {
-            echo "### Prebuilt hwp-studio WASM Bundle"
+            echo "### Prebuilt hwp-studio Bundle (Native Rust IPC)"
             echo ""
             cat hwp-bundle-size.txt
           } >> "$GITHUB_STEP_SUMMARY"
@@ -232,6 +241,11 @@ jobs:
 
       - name: Build the engine binary (debug)
         run: cargo build --locked -p consorsoffice-app
+
+      - name: Run the hwp-studio Node suites with the built bundle and native HWP IPC engine
+        env:
+          EO_APP: ${{ github.workspace }}/target/debug/consorsoffice-app
+        run: node --test scripts/test-hwp-studio.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-hwp-stylebar-combo-height.mjs scripts/test-webui-ime-shortcuts-pd326.mjs scripts/test-webui-modal-slide-pdf-4-pd609.mjs scripts/test-webui-modal-slide-pdf-5-pd613.mjs
 
       - name: Assert the Linux debug engine requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/debug/consorsoffice-app

@@ -650,6 +650,10 @@ pub(crate) struct OdtMasterInput<'a> {
     pub page_border: Option<&'a crate::RichPageBorder>,
     /// `draw:name` of the `draw:fill-image` that fills every page (PD-565).
     pub page_image_name: Option<&'a str>,
+    /// Whether the page picture repeats instead of stretching (the 질감 tab; PD-1049).
+    pub page_image_tile: bool,
+    /// A gradient or pattern filling every page (the 그라데이션 and 패턴 tabs; PD-1049).
+    pub page_fill: Option<&'a crate::RichPageFill>,
 }
 
 pub(crate) type OdtSectionPage<'a> = (
@@ -726,8 +730,13 @@ fn odt_single_master(
     };
     // The page color and border (PD-446 · PD-478): extra section masters explicitly emit
     // `fo:background-color="transparent"` when colorless so readers never inherit section 0's color.
+    let fill_background = inp.page_fill.map(|fill| match fill {
+        crate::RichPageFill::Gradient(g) => g.color1,
+        crate::RichPageFill::Pattern(p) => p.background,
+    });
+    let base_color = fill_background.or(inp.page_color);
     let odt_color = if master_name == "Standard" {
-        inp.page_color.map(Some)
+        base_color.map(Some)
     } else {
         Some(inp.page_color)
     };
@@ -752,12 +761,27 @@ fn odt_single_master(
         ),
         None => String::new(),
     };
-    let drawing = inp.page_image_name.map_or_else(String::new, |name| {
+    let drawing = if let Some(name) = inp.page_image_name {
+        let repeat = if inp.page_image_tile {
+            "repeat"
+        } else {
+            "stretch"
+        };
         format!(
-            "<style:drawing-page-properties draw:fill=\"bitmap\" draw:fill-image-name=\"{}\" style:repeat=\"stretch\" draw:background-size=\"full\"/>",
+            "<style:drawing-page-properties draw:fill=\"bitmap\" draw:fill-image-name=\"{}\" style:repeat=\"{repeat}\" draw:background-size=\"full\"/>",
             XmlSanitizer::escape(name)
         )
-    });
+    } else {
+        match inp.page_fill {
+            Some(crate::RichPageFill::Gradient(_)) => {
+                "<style:drawing-page-properties draw:fill=\"gradient\" draw:fill-gradient-name=\"eoPageGrad\"/>".to_string()
+            }
+            Some(crate::RichPageFill::Pattern(_)) => {
+                "<style:drawing-page-properties draw:fill=\"hatch\" draw:fill-hatch-name=\"eoPageHatch\"/>".to_string()
+            }
+            None => String::new(),
+        }
+    };
     let layout = format!(
         concat!(
             "<style:page-layout style:name=\"{}\"><style:page-layout-properties fo:page-width=\"{}\" ",

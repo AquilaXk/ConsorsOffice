@@ -258,6 +258,11 @@ pub struct RichPageFrame {
     pub page_color: Option<u32>,
     /// The picture filling every page (DOCX `w:background` VML fill, ODT page layout `style:background-image`).
     pub page_image: Option<RichImage>,
+    /// Whether the page picture repeats across the page (the 질감 tab; DOCX VML `type="tile"`, ODT
+    /// `style:repeat="repeat"`) instead of being stretched.
+    pub page_image_tile: bool,
+    /// A gradient or pattern filling every page (the 그라데이션 and 패턴 tabs; PD-1049).
+    pub page_fill: Option<crate::RichPageFill>,
     /// The border around every page (DOCX `w:pgBorders`, ODT page layout `fo:border-*`).
     pub page_border: Option<crate::RichPageBorder>,
     /// Per-section page setup overrides (paper, margins, binding, page border; PD-474).

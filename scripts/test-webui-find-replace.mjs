@@ -462,17 +462,27 @@ test("the dragged position of a dialog stays after it is closed; the find dialog
   }
 });
 
-test("combo boxes in dialogs have no fixed or stretched width anywhere, so they size to their content like the reference", async () => {
+test("combo boxes in dialogs have no fixed or stretched width anywhere except content-kind box width tokens, so they size to their content like the reference", async () => {
   const { readFileSync, readdirSync } = await import("node:fs");
   const dir = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
   const offenders = [];
   // Dialogs whose rows hold one column of equal-width fields (QA 2026-11-12): the cell format and sort dialogs stretch their combo boxes like the reference's `.formula-select` (`flex: 1`). The reference-aligned validation, conditional format, page setup and slide size dialogs (PD-579/594/582) and the BASE·BOARD dialog rows keep the explicit widths measured from their reference windows.
-  const EQUAL_WIDTH_DIALOGS = ["#sheet-numfmt-dialog", "#sheet-sort-dialog", "#sheet-dv-dialog", "#sheet-cf-dialog", "#sheet-page-dialog", "#sheet-hf-text-format-dialog", "#sheet-cfq-dialog .sheet-cfq-cond-row", "#sheet-cfq-dialog .sheet-cfq-fmt-row", "#sheet-pchart-dialog", "#sheet-pivot-chart-dialog", "#slide-size-dialog", ".board-dialog", ".tool-dialog .custom-select.dialog-select"];
+const EQUAL_WIDTH_DIALOGS = ["#sheet-numfmt-dialog", "#sheet-sort-dialog", "#sheet-dv-dialog", "#sheet-cf-dialog", "#sheet-page-dialog", "#sheet-hf-text-format-dialog", "#sheet-cfq-dialog .sheet-cfq-cond-row", "#sheet-cfq-dialog .sheet-cfq-fmt-row", "#sheet-pchart-dialog", "#sheet-pivot-chart-dialog", "#slide-size-dialog", ".board-dialog", ".tool-dialog .custom-select.dialog-select"];
+  // Batch 23 (PD-963/PD-1005) gives box controls content-kind width tokens; PD-1049 uses `--modal-doc-box-width-md` 136px for the page colour dialog combos. Any other width is an offender.
+  const CONTENT_WIDTH_TOKENS = new Set(["var(--modal-doc-box-width-sm)", "var(--modal-doc-box-width-md)", "var(--modal-doc-box-width-lg)", "var(--modal-doc-box-width-full)"]);
   for (const name of readdirSync(dir).filter((n) => n.endsWith(".css"))) {
     const css = readFileSync(new URL(name, dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selector, body] of css.matchAll(/([^{}]*dialog-select[^{}]*)\{([^}]*)\}/g)) {
       if (EQUAL_WIDTH_DIALOGS.some((id) => selector.trim().startsWith(id))) continue;
-      if (/(^|;)\s*(width|min-width|max-width|flex(-grow|-basis)?)\s*:/.test(body)) offenders.push(name + ": " + selector.trim());
+      const declarations = body.split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
+        const at = part.indexOf(":");
+        return at < 0 ? null : [part.slice(0, at).trim(), part.slice(at + 1).trim()];
+      }).filter(Boolean);
+      const fixed = declarations.some(([prop, value]) => {
+        if (prop === "width" && CONTENT_WIDTH_TOKENS.has(value)) return false;
+        return /^(?:width|min-width|max-width|flex|flex-grow|flex-basis)$/.test(prop);
+      });
+      if (fixed) offenders.push(name + ": " + selector.trim());
     }
   }
   assert.deepEqual(offenders, []);

@@ -1532,6 +1532,7 @@
       />
       <input id="doc-image-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
       <input id="doc-pc-file-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="페이지 그림" />
+      <input id="doc-pc-texture-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="질감 그림" />
       <input id="sheet-image-file-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
       <input id="slide-image-file-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
       <input id="slide-video-file-input" type="file" hidden accept=".mp4,.m4v,.mov,video/mp4,video/x-m4v,video/quicktime" aria-label="내 PC의 비디오" />
@@ -4005,6 +4006,7 @@
         </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-wa-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -4675,22 +4677,59 @@
         <div class="dialog-tabs" role="tablist" aria-label="페이지 색">
           <button type="button" class="dialog-tab active" role="tab" id="doc-pc-tab-solid" aria-selected="true" aria-controls="doc-pc-pane-solid" data-pc-tab="solid">단색</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-picture" aria-selected="false" aria-controls="doc-pc-pane-picture" data-pc-tab="picture" tabindex="-1">그림</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-gradient" aria-selected="false" aria-controls="doc-pc-pane-gradient" data-pc-tab="gradient" tabindex="-1">그라데이션</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-texture" aria-selected="false" aria-controls="doc-pc-pane-texture" data-pc-tab="texture" tabindex="-1">질감</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-pc-tab-pattern" aria-selected="false" aria-controls="doc-pc-pane-pattern" data-pc-tab="pattern" tabindex="-1">패턴</button>
         </div>
         <div class="dialog-body">
           <div id="doc-pc-pane-solid" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-solid">
-            <div class="dialog-row" id="doc-pc-color-row"><span class="dialog-label">색(C):</span><div id="doc-pc-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="페이지 색" aria-label="페이지 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-color" type="color" value="#ffffff" aria-label="페이지 색" /><div id="doc-pc-color-palette" class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row" id="doc-pc-color-row"><span class="dialog-label">색(C):</span><div id="doc-pc-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="페이지 색" aria-label="페이지 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-color" type="color" value="#ffffff" aria-label="페이지 색" /><div id="doc-pc-color-palette" class="sb-hl-palette" hidden></div></div><button id="btn-doc-pc-none" type="button" class="dialog-btn" aria-pressed="false">색 없음</button></div>
           </div>
           <div id="doc-pc-pane-picture" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-picture" hidden>
-            <div class="dialog-row" id="doc-pc-picture-row" hidden><span class="dialog-label">그림 삽입:</span><button id="btn-doc-pc-file" type="button" class="dialog-btn">파일…</button><button id="btn-doc-pc-clear" type="button" class="dialog-btn">그림 지우기</button></div>
+            <div class="dialog-row" id="doc-pc-picture-row" hidden><span class="dialog-label">그림:</span><button id="btn-doc-pc-file" type="button" class="dialog-btn">그림 선택…</button><button id="btn-doc-pc-clear" type="button" class="dialog-btn">그림 지우기</button></div>
             <div class="dialog-row" id="doc-pc-picture-name-row" hidden><span class="dialog-label">파일:</span><span id="doc-pc-file-name" class="doc-pc-file-name">선택된 그림 없음</span></div>
-            <div class="dialog-row" id="doc-pc-preview-row" hidden><span class="dialog-label">보기:</span><div id="doc-pc-preview" class="doc-pc-preview" role="img" aria-label="페이지 그림 미리 보기" hidden></div></div>
+            <div class="dialog-row" id="doc-pc-preview-row" hidden><span class="dialog-label">예제:</span><div id="doc-pc-preview" class="doc-pc-preview" role="img" aria-label="페이지 그림 미리 보기" hidden></div></div>
           </div>
-          <select id="doc-pc-mode" hidden><option value="solid">단색</option><option value="picture">그림</option></select>
+          <div id="doc-pc-pane-gradient" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-gradient" hidden>
+            <div class="dialog-row"><span class="dialog-label">색 1:</span><div id="doc-pc-grad1-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="색 1" aria-label="색 1"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-grad1" type="color" value="#ffffff" aria-label="색 1" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><span class="dialog-label">색 2:</span><div id="doc-pc-grad2-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="색 2" aria-label="색 2"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-grad2" type="color" value="#1f4e79" aria-label="색 2" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-pc-grad-style">음영 스타일:</label><select id="doc-pc-grad-style" class="sb-combo dialog-select" aria-label="음영 스타일"><option value="corner">모서리에서</option><option value="diagonalDown">하향 대각선</option><option value="horizontal">가로</option><option value="fromCenter">가운데에서</option><option value="diagonalUp">상향 대각선</option><option value="vertical">세로</option></select></div>
+            <div class="dialog-row"><span class="dialog-label">예제:</span><div id="doc-pc-grad-preview" class="doc-pc-preview" role="img" aria-label="그라데이션 미리 보기"></div></div>
+          </div>
+          <div id="doc-pc-pane-texture" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-texture" hidden>
+            <div class="dialog-row"><span class="dialog-label">질감:</span><button id="btn-doc-pc-texture" type="button" class="dialog-btn">질감 선택…</button><button id="btn-doc-pc-texture-clear" type="button" class="dialog-btn">질감 지우기</button></div>
+            <div class="dialog-row"><span class="dialog-label">파일:</span><span id="doc-pc-texture-name" class="doc-pc-file-name">선택된 질감 없음</span></div>
+            <div class="dialog-row"><span class="dialog-label">예제:</span><div id="doc-pc-texture-preview" class="doc-pc-preview" role="img" aria-label="질감 미리 보기" hidden></div></div>
+          </div>
+          <div id="doc-pc-pane-pattern" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-pattern" hidden>
+            <div class="dialog-row"><label class="dialog-label" for="doc-pc-pattern">무늬:</label><select id="doc-pc-pattern" class="sb-combo dialog-select" aria-label="무늬"></select></div>
+            <div class="dialog-row"><span class="dialog-label">전경색:</span><div id="doc-pc-pat-fg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="전경색" aria-label="전경색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-pat-fg" type="color" value="#000000" aria-label="전경색" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><span class="dialog-label">배경색:</span><div id="doc-pc-pat-bg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="배경색" aria-label="배경색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-pat-bg" type="color" value="#ffffff" aria-label="배경색" /><div class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><span class="dialog-label">예제:</span><div id="doc-pc-pattern-preview" class="doc-pc-preview" role="img" aria-label="무늬 미리 보기"></div></div>
+          </div>
+          <select id="doc-pc-mode" hidden><option value="solid">단색</option><option value="picture">그림</option><option value="gradient">그라데이션</option><option value="texture">질감</option><option value="pattern">패턴</option></select>
           <p id="doc-pc-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-pc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-color-select-dialog" class="tool-dialog" aria-labelledby="doc-cs-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-cs-title">색 선택</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-cs-hex">색(H):</label><input id="doc-cs-hex" class="dialog-text-input" type="text" maxlength="7" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-cs-r">빨강(R):</label><input id="doc-cs-r" class="dialog-text-input" type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-cs-g">녹색(G):</label><input id="doc-cs-g" class="dialog-text-input" type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-cs-b">파랑(B):</label><input id="doc-cs-b" class="dialog-text-input" type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><span class="dialog-label">미리 보기:</span><span id="doc-cs-preview" class="doc-cs-preview" aria-hidden="true"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-cs-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -5168,6 +5207,15 @@
             <div class="doc-textfx-fields">
               <label class="dialog-checkbox"><input id="doc-textfx-fill-on" type="checkbox" /><span>텍스트 채우기</span></label>
               <div id="doc-textfx-fill-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 채우기 색" aria-label="텍스트 채우기 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-fill" type="color" value="#1e88e5" aria-label="텍스트 채우기 색" /><div id="doc-textfx-fill-palette" class="sb-hl-palette" hidden></div></div>
+            <label class="dialog-checkbox"><input id="doc-textfx-grad-on" type="checkbox" /><span>그라데이션 채우기</span></label>
+            <div class="doc-textfx-grad-controls">
+              <span class="dialog-label">시작 색</span>
+              <div id="doc-textfx-grad-from-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라데이션 시작 색" aria-label="그라데이션 시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-from" type="color" value="#1e5eff" aria-label="그라데이션 시작 색" /><div id="doc-textfx-grad-from-palette" class="sb-hl-palette" hidden></div></div>
+              <span class="dialog-label">끝 색</span>
+              <div id="doc-textfx-grad-to-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라데이션 끝 색" aria-label="그라데이션 끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-to" type="color" value="#0ea5e9" aria-label="그라데이션 끝 색" /><div id="doc-textfx-grad-to-palette" class="sb-hl-palette" hidden></div></div>
+              <label class="dialog-label" for="doc-textfx-grad-angle">각도</label>
+              <input id="doc-textfx-grad-angle" type="number" min="0" max="359" step="1" value="90" class="dialog-input" /><span class="dialog-unit">°</span>
+            </div>
               <label class="dialog-checkbox"><input id="doc-textfx-outline-on" type="checkbox" /><span>텍스트 윤곽선</span></label>
               <div class="doc-textfx-outline-controls">
                 <div id="doc-textfx-outline-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 윤곽선 색" aria-label="텍스트 윤곽선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-outline" type="color" value="#1f2937" aria-label="텍스트 윤곽선 색" /><div id="doc-textfx-outline-palette" class="sb-hl-palette" hidden></div></div>
@@ -7699,24 +7747,39 @@
     <dialog id="outline-dialog" class="tool-dialog" aria-labelledby="outline-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="outline-dialog-title">문서 개요</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div id="doc-nav-search-row" class="dialog-row" hidden>
+          <label class="dialog-label" for="doc-nav-search-input">문서 검색</label>
+          <div class="doc-nav-search-field">
+            <input id="doc-nav-search-input" class="dialog-text-input" type="text" autocomplete="off" />
+            <button id="doc-nav-search-btn" type="button" class="doc-nav-search-btn" data-icon="search" aria-label="검색" title="검색"></button>
+          </div>
+        </div>
         <div id="doc-nav-tabs" class="dialog-tabs" role="tablist" aria-label="탐색" hidden>
           <button type="button" class="dialog-tab active" role="tab" id="doc-nav-tab-headings" aria-selected="true" aria-controls="doc-nav-pane-headings" data-nav-tab="headings">제목</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-nav-tab-pages" aria-selected="false" aria-controls="doc-nav-pane-pages" tabindex="-1" data-nav-tab="pages">페이지</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-nav-tab-results" aria-selected="false" aria-controls="doc-nav-pane-results" tabindex="-1" data-nav-tab="results">결과</button>
         </div>
         <div class="dialog-body">
           <div id="doc-nav-pane-headings" role="tabpanel" aria-labelledby="doc-nav-tab-headings">
+            <button id="doc-nav-top" type="button" class="doc-nav-top" data-icon="arrow-up" aria-label="맨 위로 이동" title="맨 위로 이동" hidden></button>
             <ul id="outline-list"></ul>
           </div>
+          <div id="doc-nav-pane-pages" role="tabpanel" aria-labelledby="doc-nav-tab-pages" hidden>
+            <ul id="doc-nav-pages-list"></ul>
+          </div>
           <div id="doc-nav-pane-results" role="tabpanel" aria-labelledby="doc-nav-tab-results" hidden>
-            <div class="dialog-row">
-              <label class="dialog-label" for="doc-nav-search-input">문서 검색</label>
-              <input id="doc-nav-search-input" class="dialog-text-input" type="text" autocomplete="off" />
+            <div class="dialog-status-row doc-nav-results-nav">
+              <span id="doc-nav-search-count" class="dialog-status" role="status" aria-live="polite"></span>
+              <button id="doc-nav-search-prev" type="button" class="dialog-btn doc-nav-result-btn" data-icon="arrow-up" aria-label="이전 결과" title="이전 결과" disabled></button>
+              <button id="doc-nav-search-next" type="button" class="dialog-btn doc-nav-result-btn" data-icon="arrow-down" aria-label="다음 결과" title="다음 결과" disabled></button>
             </div>
-            <div class="dialog-status-row"><span id="doc-nav-search-count" class="dialog-status" role="status" aria-live="polite"></span></div>
             <ul id="doc-nav-search-list"></ul>
           </div>
         </div>
-        <div class="dialog-footer"><button type="button" class="dialog-btn" data-dialog-close>닫기</button></div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-outline-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
       </div>
     </template></dialog>
 
@@ -8533,6 +8596,7 @@
           <div class="dialog-section" id="slide-fmt-dir-section">
             <div class="dialog-section-title">텍스트 상자</div>
             <div class="dialog-row"><label class="dialog-label" for="slide-fmt-dir">텍스트 방향</label><select id="slide-fmt-dir" class="sb-combo dialog-select"><option value="horizontal" selected>가로</option><option value="rotate90">모든 텍스트를 90° 회전</option><option value="rotate270">모든 텍스트를 270° 회전</option></select></div>
+            <div class="dialog-row" id="slide-fmt-warp-row"><label class="dialog-label" for="slide-fmt-warp">텍스트 변환</label><select id="slide-fmt-warp" class="sb-combo dialog-select"><option value="" selected>변환 없음</option><option value="textStop">정지</option><option value="textTriangle">삼각형</option><option value="textTriangleInverted">역삼각형</option><option value="textChevron">갈매기형 수장</option><option value="textChevronInverted">역갈매기형 수장</option><option value="textRingInside">링: 안쪽</option><option value="textRingOutside">링: 바깥쪽</option><option value="textArchUp">아치: 위로</option><option value="textArchDown">아치: 아래로</option><option value="textCircle">원</option><option value="textButton">단추</option><option value="textArchUpPour">아치 위로: 채우기</option><option value="textArchDownPour">아치 아래로: 채우기</option><option value="textCirclePour">원: 채우기</option><option value="textButtonPour">단추: 채우기</option><option value="textCurveUp">곡선: 위로</option><option value="textCurveDown">곡선: 아래로</option><option value="textCanUp">원통: 위로</option><option value="textCanDown">원통: 아래로</option><option value="textWave1">물결 1</option><option value="textWave2">물결 2</option><option value="textDoubleWave1">이중 물결 1</option><option value="textWave4">물결 4</option><option value="textInflate">부풀리기</option><option value="textDeflate">수축</option><option value="textInflateBottom">아래쪽 부풀리기</option><option value="textDeflateBottom">아래쪽 수축</option><option value="textInflateTop">위쪽 부풀리기</option><option value="textDeflateTop">위쪽 수축</option><option value="textDeflateInflate">수축 후 부풀리기</option><option value="textDeflateInflateDeflate">수축 부풀리기 수축</option><option value="textFadeRight">오른쪽으로 페이드</option><option value="textFadeLeft">왼쪽으로 페이드</option><option value="textFadeUp">위로 페이드</option><option value="textFadeDown">아래로 페이드</option><option value="textSlantUp">위로 기울이기</option><option value="textSlantDown">아래로 기울이기</option><option value="textCascadeUp">위로 계단</option><option value="textCascadeDown">아래로 계단</option></select></div>
           </div>
           <div class="dialog-section" id="slide-fmt-shadow-section">
             <div class="dialog-section-title">그림자</div>
@@ -8554,8 +8618,8 @@
           <p id="slide-fmt-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9173,6 +9237,7 @@
     </div>
 
     <div id="doc-context-menu" class="context-menu" role="menu" aria-label="문서 메뉴" hidden></div>
+    <div id="doc-nav-menu" class="context-menu" role="menu" aria-label="탐색 메뉴" hidden></div>
     <div id="slide-context-menu" class="slide-context-menu context-menu" role="menu" aria-label="슬라이드 메뉴" hidden>
       <div id="slide-ctx-thumb-group">
         <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="cut"><span class="md-label">잘라내기</span><span class="md-shortcut">Ctrl+X</span></button>

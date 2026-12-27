@@ -814,3 +814,77 @@ fn the_formats_without_page_looks_count_them_as_lost() {
     assert!(rtf.word_features >= 2);
     assert_eq!((docx.word_features, odt.word_features), (0, 0));
 }
+
+#[test]
+fn a_page_gradient_and_pattern_round_trip_through_docx_and_odt() {
+    use consorsoffice_formats::{
+        RichPageFill, RichPageGradient, RichPageGradientStyle, RichPagePattern,
+    };
+    let gradient = RichPageFill::Gradient(RichPageGradient {
+        color1: 0xFFFFFF,
+        color2: 0x1F4E79,
+        style: RichPageGradientStyle::DiagonalDown,
+    });
+    let doc = doc_with(RichPageFrame {
+        page_fill: Some(gradient.clone()),
+        ..RichPageFrame::default()
+    });
+    let docx = encode(&doc, DocumentFormat::Docx);
+    let document = part(&docx, "word/document.xml");
+    assert!(document.contains("<v:fill type=\"gradient\""));
+    assert!(document.contains("color=\"#FFFFFF\" color2=\"#1F4E79\""));
+    assert!(document.contains("angle=\"45\""));
+    assert_eq!(
+        decode(&docx, "g.docx").page_frame.page_fill,
+        Some(gradient.clone())
+    );
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("<draw:gradient draw:name=\"eoPageGrad\""));
+    assert!(styles.contains("draw:fill=\"gradient\""));
+    assert_eq!(decode(&odt, "g.odt").page_frame.page_fill, Some(gradient));
+
+    let pattern = RichPageFill::Pattern(RichPagePattern {
+        pattern: 37,
+        foreground: 0x112233,
+        background: 0xFFFFFF,
+    });
+    let doc = doc_with(RichPageFrame {
+        page_fill: Some(pattern.clone()),
+        ..RichPageFrame::default()
+    });
+    let docx = encode(&doc, DocumentFormat::Docx);
+    let document = part(&docx, "word/document.xml");
+    assert!(document.contains("type=\"pattern\""));
+    assert!(document.contains("eo:pattern=\"37\""));
+    assert_eq!(
+        decode(&docx, "p.docx").page_frame.page_fill,
+        Some(pattern.clone())
+    );
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("<draw:hatch draw:name=\"eoPageHatch\""));
+    assert!(styles.contains("draw:fill=\"hatch\""));
+    assert_eq!(decode(&odt, "p.odt").page_frame.page_fill, Some(pattern));
+}
+
+#[test]
+fn a_tiled_page_texture_round_trips_through_docx_and_odt() {
+    let image = consorsoffice_formats::RichImage::new(image_fixture::make_png(2, 2, 2, 3), "질감")
+        .expect("png");
+    let doc = doc_with(RichPageFrame {
+        page_image: Some(image),
+        page_image_tile: true,
+        ..RichPageFrame::default()
+    });
+    let docx = encode(&doc, DocumentFormat::Docx);
+    assert!(part(&docx, "word/document.xml").contains("type=\"tile\""));
+    let back = decode(&docx, "t.docx").page_frame;
+    assert!(back.page_image_tile);
+    assert!(back.page_image.is_some());
+    let odt = encode(&doc, DocumentFormat::Odt);
+    assert!(part(&odt, "styles.xml").contains("style:repeat=\"repeat\""));
+    let back = decode(&odt, "t.odt").page_frame;
+    assert!(back.page_image_tile);
+    assert!(back.page_image.is_some());
+}

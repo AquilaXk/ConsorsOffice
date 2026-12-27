@@ -65,7 +65,7 @@ pub const MAX_GLOW_PT: f64 = 150.0;
 pub const MAX_REFLECTION_DIST_PT: f64 = 100.0;
 
 /// The warp of the text (`a:prstTxWarp`): a preset and its adjust values by name.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TextWarp {
     pub preset: String,
     pub adj: Vec<(String, i32)>,

@@ -176,7 +176,38 @@
     const gapPx = lineNumbers && lineNumbers.distance > 0
       ? Math.round((lineNumbers.distance / TWIPS_PER_PX) * 100) / 100
       : DEFAULT_LINE_GAP_PX;
-    return { watermark, lineNumbers, gapPx, pageBorder: settings.pageBorder || null, sectionSetups: settings.sectionSetups || null, pageColor: settings.pageColor || "", pageImage: settings.pageImage || null };
+    return { watermark, lineNumbers, gapPx, pageBorder: settings.pageBorder || null, sectionSetups: settings.sectionSetups || null, pageColor: settings.pageColor || "", pageImage: settings.pageImage || null, pageFill: settings.pageFill || null, pageImageTile: settings.pageImage?.tile === true };
+  }
+
+  function gradientCss(style, c1, c2) {
+    switch (style) {
+      case "vertical": return "linear-gradient(to bottom, " + c1 + ", " + c2 + ")";
+      case "horizontal": return "linear-gradient(to right, " + c1 + ", " + c2 + ")";
+      case "diagonalDown": return "linear-gradient(to bottom right, " + c1 + ", " + c2 + ")";
+      case "diagonalUp": return "linear-gradient(to top right, " + c1 + ", " + c2 + ")";
+      case "corner": return "radial-gradient(circle at 0% 0%, " + c1 + ", " + c2 + ")";
+      default: return "radial-gradient(circle at center, " + c1 + ", " + c2 + ")";
+    }
+  }
+
+  function fillBackground(fill) {
+    if (!fill || typeof fill !== "object") return null;
+    if (fill.kind === "gradient") {
+      const c1 = "#" + String(fill.color1 || "ffffff").toLowerCase();
+      const c2 = "#" + String(fill.color2 || "000000").toLowerCase();
+      return { color: c1, image: gradientCss(fill.style, c1, c2) };
+    }
+    if (fill.kind === "pattern") {
+      const bg = "#" + String(fill.background || "ffffff").toLowerCase();
+      const css = host.__CONSORSOFFICE_BORDER_STYLES__?.fillPatternCss?.("f" + fill.pattern, fill.foreground) || "";
+      return { color: bg, image: css };
+    }
+    return null;
+  }
+
+  function pageFillCss(fill) {
+    const bg = fillBackground(fill);
+    return bg ? bg.image : "";
   }
 
   // PD-565: the page picture (a document-wide image-store entry) as a URL, or "".
@@ -191,19 +222,33 @@
     return stored?.base64 ? "data:image/" + (stored.format === "jpg" ? "jpeg" : "png") + ";base64," + stored.base64 : "";
   }
 
-  function paintPageImage(page, url) {
+  function paintPageImage(page, url, tile) {
     if (!page?.style) return;
     if (url) {
       page.style.backgroundImage = 'url("' + url + '")';
-      page.style.backgroundSize = "100% 100%";
-      page.style.backgroundRepeat = "no-repeat";
-      page.style.backgroundPosition = "center";
+      page.style.backgroundSize = tile ? "auto" : "100% 100%";
+      page.style.backgroundRepeat = tile ? "repeat" : "no-repeat";
+      page.style.backgroundPosition = tile ? "left top" : "center";
     } else {
       page.style.backgroundImage = "";
       page.style.backgroundSize = "";
       page.style.backgroundRepeat = "";
       page.style.backgroundPosition = "";
     }
+  }
+
+  function paintPageFill(page, fill) {
+    const bg = fillBackground(fill);
+    if (!bg) return false;
+    if (page?.style) {
+      const tile = fill.kind === "pattern";
+      page.style.backgroundColor = bg.color;
+      page.style.backgroundImage = bg.image;
+      page.style.backgroundSize = tile ? "12px 12px" : "100% 100%";
+      page.style.backgroundRepeat = tile ? "repeat" : "no-repeat";
+      page.style.backgroundPosition = tile ? "left top" : "center";
+    }
+    return true;
   }
 
   function sectionIndicesByPage(plan, pageCount) {
@@ -246,7 +291,7 @@
     if (!editor || !layer) return;
     const document = editor.ownerDocument || host.document;
     if (!document) return;
-    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor, pageImage } = overlaySettings(editor);
+    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor, pageImage, pageFill, pageImageTile } = overlaySettings(editor);
     const imageUrl = pageImageUrl(pageImage);
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const sheets = Array.from(layer.children || []);
@@ -256,10 +301,15 @@
       clearOverlays(sheet);
       const secIdx = pageSecs ? pageSecs[k] : 0;
       const bg = backgroundForPage(pageColor, sectionSetups, secIdx);
-      if (bg) sheet.style.backgroundColor = "#" + bg;
-      else if (pageColor) sheet.style.backgroundColor = "var(--doc-paper)";
-      else sheet.style.backgroundColor = "";
-      paintPageImage(sheet, imageUrl);
+      if (pageFill) {
+        paintPageImage(sheet, "");
+        paintPageFill(sheet, pageFill);
+      } else {
+        if (bg) sheet.style.backgroundColor = "#" + bg;
+        else if (pageColor) sheet.style.backgroundColor = "var(--doc-paper)";
+        else sheet.style.backgroundColor = "";
+        paintPageImage(sheet, imageUrl, pageImageTile);
+      }
       const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
       appendOverlaysToPage(document, sheet, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
     }
@@ -267,7 +317,7 @@
 
   function renderPrintOverlays(document, editor, plan, pages) {
     if (!document || !editor || !Array.isArray(pages)) return;
-    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor: docPageColor, pageImage } = overlaySettings(editor);
+    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor: docPageColor, pageImage, pageFill, pageImageTile } = overlaySettings(editor);
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const pageSecs = sectionSetups ? sectionIndicesByPage(plan, pages.length) : null;
     const hyp = editor.dataset?.eoHyphenation || "";
@@ -282,9 +332,14 @@
       const effBg = backgroundForPage(docPageColor, sectionSetups, secIdx);
       // Pages section background shows on thumbnails/print; document-wide page color follows 옵션 ▸ 표시 ▸ 배경색 및 이미지 인쇄.
       const color = (isPages && hasExplicitSecBg) ? effBg : (printBg ? effBg : "");
-      if (color) page.style.backgroundColor = "#" + color;
-      else page.style.backgroundColor = "";
-      paintPageImage(page, printBg ? pageImageUrl(pageImage) : "");
+      if (pageFill && printBg) {
+        paintPageImage(page, "");
+        paintPageFill(page, pageFill);
+      } else {
+        if (color) page.style.backgroundColor = "#" + color;
+        else page.style.backgroundColor = "";
+        paintPageImage(page, printBg ? pageImageUrl(pageImage) : "", pageImageTile);
+      }
       if (hyp) {
         page.dataset.eoHyphenation = hyp;
         if (hypLimit) {
@@ -303,6 +358,8 @@
     sectionIndicesByPage,
     backgroundForPage,
     pageImageUrl,
+    pageFillCss,
+    fillBackground,
     renderSheetOverlays,
     renderPrintOverlays,
     WM_CLASS,

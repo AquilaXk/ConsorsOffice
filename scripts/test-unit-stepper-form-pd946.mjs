@@ -184,8 +184,8 @@ test("PD-946 policy entry, weights and vacant numbers are registered without tak
   assert.match(POLICY, /scripts\/test-unit-stepper-form-pd946\.mjs/);
   assert.match(POLICY, /scripts\/webkit-dom\/audit-unit-stepper\.mjs/);
   assert.ok(Number.isFinite(WEIGHTS["test-unit-stepper-form-pd946.mjs"]) && WEIGHTS["test-unit-stepper-form-pd946.mjs"] >= 1);
-  for (const reserved of [948, 949, 950]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const reserved of [948, 949]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(951), false, "PD-951 is used, not vacant");
-  for (const used of [940, 941, 942, 943, 944, 945, 947, 952]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const used of [940, 941, 942, 943, 944, 945, 947, 950, 952]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(946), false, "PD-946 is used, not vacant");
 });

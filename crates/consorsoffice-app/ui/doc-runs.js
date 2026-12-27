@@ -12,7 +12,7 @@
   const RUN_CLASS = "eo-run";
   const BOOL_PROPS = ["bold", "italic", "underline", "strike", "superscript", "subscript", "tshadow", "treflect"];
   const BOOL_PROP_SET = new Set(BOOL_PROPS);
-  const VALUE_PROPS = ["size", "font", "eastfont", "face", "color", "highlight", "spacing", "scale", "position", "kerning", "opentype", "nogrid", "textfx", "ucolor", "tfill", "toutline", "toutlinew", "tglow"];
+  const VALUE_PROPS = ["size", "font", "eastfont", "face", "color", "highlight", "spacing", "scale", "position", "kerning", "opentype", "nogrid", "textfx", "ucolor", "tfill", "tgrad", "toutline", "toutlinew", "tglow"];
   const PROPS = [...VALUE_PROPS, ...BOOL_PROPS];
   // Letter spacing (`spacing`): twips added after each character, either way up to 1,584 pt (PD-367).
   const MAX_SPACING_TWIPS = 31680;
@@ -28,7 +28,7 @@
   const DATA_KEY = {
     size: "eoSize", font: "eoFont", eastfont: "eoEastfont", face: "eoFace", color: "eoColor", highlight: "eoHighlight", spacing: "eoSpacing",
     scale: "eoScale", position: "eoPosition", kerning: "eoKerning", opentype: "eoOpentype", nogrid: "eoNogrid", textfx: "eoTextfx", ucolor: "eoUcolor",
-    tfill: "eoTfill", toutline: "eoToutline", toutlinew: "eoToutlinew", tglow: "eoTglow", tshadow: "eoTshadow", treflect: "eoTreflect",
+    tfill: "eoTfill", tgrad: "eoTgrad", toutline: "eoToutline", toutlinew: "eoToutlinew", tglow: "eoTglow", tshadow: "eoTshadow", treflect: "eoTreflect",
     bold: "eoBold", italic: "eoItalic", underline: "eoUnderline", strike: "eoStrike",
     superscript: "eoSuperscript", subscript: "eoSubscript",
   };
@@ -127,6 +127,10 @@
     if (ADVANCED_RANGE[prop]) return advancedValue(prop, value);
     if (prop === "font" || prop === "eastfont") return normalizeFont(value) ?? undefined;
     if (prop === "face") return typeof value === "string" && FACE_RE.test(value) ? value : undefined;
+    if (prop === "tgrad") {
+      const m = typeof value === "string" ? /^([0-9a-f]{6}),([0-9a-f]{6}),(0|[1-9]\d{0,2})$/i.exec(value.trim()) : null;
+      return m && Number(m[3]) <= 359 ? `${m[1].toUpperCase()},${m[2].toUpperCase()},${Number(m[3])}` : undefined;
+    }
     if (prop === "color" || prop === "highlight" || prop === "ucolor" || prop === "tfill" || prop === "toutline" || prop === "tglow") return normalizeColor(value) ?? undefined;
     return undefined;
   }
@@ -190,6 +194,8 @@
       const c = normalizeColor(el.dataset[DATA_KEY[p]]);
       if (c) fmt[p] = c;
     });
+    const tgrad = normalizeProp("tgrad", el.dataset[DATA_KEY.tgrad]);
+    if (tgrad) fmt.tgrad = tgrad;
     return fmt;
   }
 
@@ -330,7 +336,7 @@
 
   function fromModelRun(run) {
     const patch = normalizePatch({
-      size: run?.sizeHalfPt, spacing: run?.letterSpacingTwips, scale: run?.scalePercent, position: run?.positionHalfPt, kerning: run?.kerningHalfPt, opentype: modelNumber(run?.openType), nogrid: run?.snapToGrid === false ? 1 : undefined, textfx: modelNumber(run?.textFx), ucolor: run?.underlineColor, tfill: run?.textFillColor, toutline: run?.textOutlineColor, toutlinew: modelNumber(run?.textOutlineWidthQpt), tglow: run?.textGlowColor, tshadow: run?.textShadow === true ? true : undefined, treflect: run?.textReflection === true ? true : undefined, font: run?.font, eastfont: run?.fontEastAsia, face: run?.fontFace, color: run?.color, highlight: run?.highlight,
+      size: run?.sizeHalfPt, spacing: run?.letterSpacingTwips, scale: run?.scalePercent, position: run?.positionHalfPt, kerning: run?.kerningHalfPt, opentype: modelNumber(run?.openType), nogrid: run?.snapToGrid === false ? 1 : undefined, textfx: modelNumber(run?.textFx), ucolor: run?.underlineColor, tfill: run?.textFillColor, tgrad: typeof run?.textGradient === "string" ? run.textGradient : undefined, toutline: run?.textOutlineColor, toutlinew: modelNumber(run?.textOutlineWidthQpt), tglow: run?.textGlowColor, tshadow: run?.textShadow === true ? true : undefined, treflect: run?.textReflection === true ? true : undefined, font: run?.font, eastfont: run?.fontEastAsia, face: run?.fontFace, color: run?.color, highlight: run?.highlight,
       bold: run?.bold === true ? true : undefined, italic: run?.italic === true ? true : undefined,
       underline: run?.underline === true ? true : undefined, strike: run?.strike === true ? true : undefined,
       superscript: run?.superscript === true || run?.script === "superscript" ? true : undefined,
@@ -646,6 +652,7 @@
       (a.textfx || 0) === (b.textfx || 0) &&
       (a.ucolor || "") === (b.ucolor || "") &&
       (a.tfill || "") === (b.tfill || "") &&
+      (a.tgrad || "") === (b.tgrad || "") &&
       (a.toutline || "") === (b.toutline || "") &&
       (a.toutlinew || 0) === (b.toutlinew || 0) &&
       (a.tglow || "") === (b.tglow || "") &&

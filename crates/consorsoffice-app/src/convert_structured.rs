@@ -296,11 +296,12 @@ pub(crate) fn parse_structured_content(
         page_frame.hyphenation = word_meta.hyphenation;
         page_frame.pages_notes = word_meta.pages_notes;
         page_frame.page_start = word_meta.page_start;
-        let (page_color, page_border, page_image) =
-            crate::page_look_json::parse_page_look(entries)?;
-        page_frame.page_color = page_color;
-        page_frame.page_border = page_border;
-        page_frame.page_image = page_image;
+        let look = crate::page_look_json::parse_page_look(entries)?;
+        page_frame.page_color = look.color;
+        page_frame.page_border = look.border;
+        page_frame.page_image = look.image;
+        page_frame.page_image_tile = look.image_tile;
+        page_frame.page_fill = look.fill;
         let doc = RichDocument {
             page_frame,
             properties: word_meta.properties,
@@ -440,6 +441,8 @@ fn parse_page_frame(
         page_color: None,
         page_border: None,
         page_image: None,
+        page_image_tile: false,
+        page_fill: None,
         section_setups: parsed.section_setups,
         pages_notes: None,
         page_start: None,
@@ -818,6 +821,34 @@ fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, ConsorsOfficeError> {
         .and_then(|packed| TextFx::unpack(packed, underline_color))
         .ok_or_else(|| invalid("구조화 저장: 'textFx'의 칸 값이 범위를 벗어났습니다."))?;
     fx.text_fill_color = opt_hex_u32("textFillColor")?;
+    fx.text_gradient = match opt_str(run, "textGradient")?.filter(|g| !g.is_empty()) {
+        None => None,
+        Some(raw) => {
+            let parts: Vec<&str> = raw.split(',').collect();
+            let bad = || {
+                invalid("구조화 저장: 'textGradient'는 'RRGGBB,RRGGBB,0~359' 형식이어야 합니다.")
+            };
+            if parts.len() != 3 {
+                return Err(bad());
+            }
+            let color = |s: &str| -> Result<u32, ConsorsOfficeError> {
+                normalize_hex_color(s)
+                    .and_then(|c| u32::from_str_radix(&c, 16).ok())
+                    .ok_or_else(bad)
+            };
+            let angle = parts[2]
+                .trim()
+                .parse::<u16>()
+                .ok()
+                .filter(|a| *a <= 359)
+                .ok_or_else(bad)?;
+            Some(consorsoffice_formats::TextGradient {
+                from: color(parts[0].trim())?,
+                to: color(parts[1].trim())?,
+                angle_deg: angle,
+            })
+        }
+    };
     fx.text_outline_color = opt_hex_u32("textOutlineColor")?;
     fx.text_outline_width_qpt = opt_bounded(
         run,

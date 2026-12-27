@@ -1,7 +1,8 @@
 use consorsoffice_formats::{
     CharAdvanced, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage,
     RichImageCrop, RichImageLayout, RichImageWrap, RichParagraph, RichRun, RichTable,
-    TableCellImage, TextFx, UniversalFormatConverter, MAX_IMAGE_POS_EMU, MAX_TEXT_OUTLINE_QPT,
+    TableCellImage, TextFx, TextGradient, UniversalFormatConverter, MAX_IMAGE_POS_EMU,
+    MAX_TEXT_OUTLINE_QPT,
 };
 
 fn round_trip_docx(doc: &RichDocument) -> RichDocument {
@@ -61,6 +62,70 @@ fn docx_w14_text_effects_roundtrip_fill_outline_shadow_glow_reflection() {
     assert!(got.text_shadow);
     assert_eq!(got.text_glow_color, Some(0xFF_C107));
     assert!(got.text_reflection);
+}
+
+#[test]
+fn docx_w14_text_gradient_roundtrips_through_text_fill() {
+    let mut doc = RichDocument::default();
+    let fx = TextFx {
+        text_fill_color: Some(0x11_2233),
+        text_gradient: Some(TextGradient {
+            from: 0x1E_5EFF,
+            to: 0x0E_A5E9,
+            angle_deg: 90,
+        }),
+        ..TextFx::default()
+    };
+    let mut run = RichRun::plain("그라데이션");
+    run.advanced = CharAdvanced {
+        fx,
+        ..CharAdvanced::default()
+    };
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![run],
+            ..RichParagraph::default()
+        })));
+
+    let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode docx");
+    let decoded = match UniversalFormatConverter::decode_rich(&bytes, Some("test.docx"))
+        .expect("decode docx")
+        .content
+    {
+        DecodedContent::Document(d) => d,
+        _ => panic!("expected document"),
+    };
+    let RichBlock::Paragraph(p) = &decoded.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    let got = p.runs[0].advanced.fx;
+    assert_eq!(
+        got.text_gradient,
+        Some(TextGradient {
+            from: 0x1E_5EFF,
+            to: 0x0E_A5E9,
+            angle_deg: 90,
+        })
+    );
+    assert_eq!(got.text_fill_color, None);
+
+    let mut angled = doc.clone();
+    if let RichBlock::Paragraph(p) = &mut angled.blocks[0] {
+        p.runs[0].advanced.fx.text_gradient = Some(TextGradient {
+            from: 0xFF_0000,
+            to: 0x00_00FF,
+            angle_deg: 270,
+        });
+    }
+    let back = round_trip_docx(&angled);
+    let RichBlock::Paragraph(p) = &back.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    assert_eq!(
+        p.runs[0].advanced.fx.text_gradient.map(|g| g.angle_deg),
+        Some(270)
+    );
 }
 
 #[test]

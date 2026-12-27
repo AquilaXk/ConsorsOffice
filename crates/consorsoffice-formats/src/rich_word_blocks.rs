@@ -340,6 +340,8 @@ pub struct RichBoxFormat {
     /// The line of the outline: `Single` (solid), `Dashed` or `Dotted`; the double line is not one a box has.
     pub outline_dash: RichBorderStyle,
     pub direction: RichTextDirection,
+    /// Text warp of the box (`a:prstTxWarp`, PD-1079); `None` is a straight text.
+    pub warp: Option<crate::rich_slide_ext::TextWarp>,
     /// Accessibility alternative text (`v:shape/@alt`, `wp:docPr/@descr`).
     pub alt: Option<String>,
 }
@@ -354,6 +356,9 @@ impl RichBoxFormat {
                 .outline_eighths
                 .is_none_or(|w| (2..=MAX_BORDER_EIGHTHS).contains(&w))
             && self.outline_dash != RichBorderStyle::Double
+            && self.warp.as_ref().is_none_or(|w| {
+                crate::rich_slide_ext::TextWarp::checked(&w.preset, &w.adj).as_ref() == Some(w)
+            })
             && self.alt.as_deref().is_none_or(|a| {
                 a.len() <= crate::rich_image::MAX_ALT_TEXT_BYTES && !a.chars().any(char::is_control)
             })
@@ -1072,6 +1077,26 @@ pub(crate) fn docx_text_box_run(index: usize, b: &RichTextBox, paragraphs: &str)
         RichTextDirection::Rotate90 => " vert=\"vert\"",
         RichTextDirection::Rotate270 => " vert=\"vert270\"",
     };
+    // The warp of the text (`a:bodyPr/a:prstTxWarp`, PD-1079): the preset and its adjust values.
+    let warp_xml = f.warp.as_ref().map_or_else(String::new, |w| {
+        let mut adj = String::new();
+        for (name, value) in &w.adj {
+            let _ = write!(adj, "<a:gd name=\"{name}\" fmla=\"val {value}\"/>");
+        }
+        format!(
+            "<a:prstTxWarp prst=\"{}\"><a:avLst>{adj}</a:avLst></a:prstTxWarp>",
+            w.preset
+        )
+    });
+    let wps_body = if warp_xml.is_empty() {
+        format!(
+            "<wps:bodyPr{wps_vert} wrap=\"square\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\"/>"
+        )
+    } else {
+        format!(
+            "<wps:bodyPr{wps_vert} wrap=\"square\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\">{warp_xml}</wps:bodyPr>"
+        )
+    };
     let descr_attr = f
         .alt
         .as_deref()
@@ -1125,7 +1150,7 @@ pub(crate) fn docx_text_box_run(index: usize, b: &RichTextBox, paragraphs: &str)
             "<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>",
             "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>{wps_fill}{wps_ln}</wps:spPr>",
             "<wps:txbx><w:txbxContent>{paras}</w:txbxContent></wps:txbx>",
-            "<wps:bodyPr{wps_vert} wrap=\"square\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\"/>",
+            "{wps_body}",
             "</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>",
             "<mc:Fallback><w:pict xmlns:v=\"{vml}\" xmlns:o=\"{office}\" xmlns:w10=\"{w10}\">",
             "<v:shapetype id=\"_x0000_t202\" coordsize=\"21600,21600\" o:spt=\"202\" path=\"m,l,21600r21600,l21600,xe\">",
@@ -1146,7 +1171,7 @@ pub(crate) fn docx_text_box_run(index: usize, b: &RichTextBox, paragraphs: &str)
         descr_attr = descr_attr,
         wps_fill = wps_fill,
         wps_ln = wps_ln,
-        wps_vert = wps_vert,
+        wps_body = wps_body,
         vml = VML_NAMESPACE,
         office = OFFICE_NAMESPACE,
         w10 = WORD_VML_NAMESPACE,

@@ -3,7 +3,7 @@
 //! Paragraph: `"tabs"` (`[{"pos","align","leader"}]`), `"border"` (`top`/`right`/`bottom`/`left` of `{"style","eighths",
 //! "color","space"}`), `"shade"` (fill color), `"dropCap"` (`{"lines","margin","distance"}`, the distance in twips), `"columnBreak"`, `"columnLook"`
 //! (`{"separator","narrow"}`), `"textBoxes"` (`[{"widthEmu","heightEmu","wrap","fill","border","outlineColor",
-//! "outlineEighths","outlineDash","direction","paragraphs"}]`) and
+//! "outlineEighths","outlineDash","direction","warp","paragraphs"}]`) and
 //! `"styleName"`. Run: `"math"` (the OMML of an equation). Document: `"styles"` (the styles of the user) and
 //! `"docColumnSeparator"` / `"docColumnNarrow"` next to `"docColumns"`. A value that is not one the formats keep (see
 //! `consorsoffice_formats::rich_word_blocks`) rejects the save instead of being dropped.
@@ -435,6 +435,30 @@ fn parse_text_box(
     let side = |key: &str| -> Result<u32, ConsorsOfficeError> {
         Ok(opt_bounded(item, key, 0, i64::from(MAX_TEXT_BOX_EMU))?.unwrap_or(0) as u32)
     };
+    let warp = match field(item, "warp") {
+        None => None,
+        Some(v) => {
+            let obj = as_object(v, "warp")?;
+            let preset = opt_str(obj, "preset")?.unwrap_or("");
+            let mut adj = Vec::new();
+            if let Some(adj_val) = field(obj, "adj") {
+                let adj_obj = as_object(adj_val, "warp.adj")?;
+                for (name, value) in adj_obj {
+                    let StrictJsonValue::Number(text) = value else {
+                        return Err(invalid("구조화 저장: 'warp.adj'의 값은 정수여야 합니다."));
+                    };
+                    let n = text
+                        .parse::<i32>()
+                        .map_err(|_| invalid("구조화 저장: 'warp.adj'의 값은 정수여야 합니다."))?;
+                    adj.push((name.clone(), n));
+                }
+            }
+            Some(
+                consorsoffice_formats::TextWarp::checked(preset, &adj)
+                    .ok_or_else(|| invalid("구조화 저장: 'warp'가 허용 범위를 벗어났습니다."))?,
+            )
+        }
+    };
     let alt = match opt_str(item, "alt")? {
         None => None,
         Some(s) if s.len() > consorsoffice_formats::MAX_ALT_TEXT_BYTES => {
@@ -463,6 +487,7 @@ fn parse_text_box(
                 .unwrap_or_default(),
             direction: enum_of(item, "direction", RichTextDirection::from_wire_name)?
                 .unwrap_or_default(),
+            warp,
             alt,
         },
     }
@@ -936,6 +961,22 @@ pub(crate) fn write_paragraph_blocks(
             }
             if f.direction != RichTextDirection::Horizontal {
                 let _ = write!(out, ",\"direction\":\"{}\"", f.direction.wire_name());
+            }
+            if let Some(warp) = &f.warp {
+                out.push_str(",\"warp\":{\"preset\":");
+                push_json_str(out, &warp.preset);
+                if !warp.adj.is_empty() {
+                    out.push_str(",\"adj\":{");
+                    for (i, (name, value)) in warp.adj.iter().enumerate() {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        push_json_str(out, name);
+                        let _ = write!(out, ":{value}");
+                    }
+                    out.push('}');
+                }
+                out.push('}');
             }
             if let Some(alt) = f.alt.as_deref().filter(|a| !a.is_empty()) {
                 out.push_str(",\"alt\":");

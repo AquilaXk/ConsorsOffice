@@ -255,6 +255,9 @@ test("WordArt puts a text box without outline whose run carries the style's effe
   // The first styles with an outline and a shadow.
   const index = styles.findIndex((s) => s.outline && s.shadow);
   buttons[index].dispatchEvent({ type: "click", target: buttons[index], bubbles: true });
+  await flushAsyncTurns(2);
+  assert.equal(byId(h, "doc-wa-gallery").open, true);
+  h.userClick(byId(h, "btn-doc-wa-ok"));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-wa-gallery").open, false);
   const box = h.editor.querySelector(".eo-textbox");

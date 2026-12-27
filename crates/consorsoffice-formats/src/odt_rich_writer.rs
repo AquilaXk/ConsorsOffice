@@ -202,16 +202,43 @@ fn finish_odt_package(
             page_color: page.effective_section_background(0),
             page_border: s0_border,
             page_image_name: page_fill.as_ref().map(|(name, _)| name.as_str()),
+            page_image_tile: page.page_image_tile,
+            page_fill: page.page_fill.as_ref(),
         },
         &extra_sections,
     );
-    let fill_images = page_fill.as_ref().map_or_else(String::new, |(name, path)| {
+    let mut fill_images = page_fill.as_ref().map_or_else(String::new, |(name, path)| {
         format!(
             "<draw:fill-image draw:name=\"{}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
             XmlSanitizer::escape(name),
             XmlSanitizer::escape(path)
         )
     });
+    match page.page_fill.as_ref() {
+        Some(crate::RichPageFill::Gradient(g)) => {
+            let radial = g.style == crate::RichPageGradientStyle::FromCenter;
+            let style = if radial { "radial" } else { "linear" };
+            let angle = g.style.odt_angle().unwrap_or(90);
+            let _ = write!(
+                fill_images,
+                "<draw:gradient draw:name=\"eoPageGrad\" draw:style=\"{style}\" draw:start-color=\"#{:06X}\" draw:end-color=\"#{:06X}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:angle=\"{angle}deg\" draw:border=\"0%\" eo:style=\"{}\"/>",
+                g.color1 & 0xFF_FFFF,
+                g.color2 & 0xFF_FFFF,
+                g.style.wire_name()
+            );
+        }
+        Some(crate::RichPageFill::Pattern(p)) => {
+            let _ = write!(
+                fill_images,
+                "<draw:hatch draw:name=\"eoPageHatch\" draw:style=\"{}\" draw:color=\"#{:06X}\" draw:distance=\"0.05in\" eo:pattern=\"{}\" eo:background=\"{:06X}\"/>",
+                p.odt_hatch_style(),
+                p.foreground & 0xFF_FFFF,
+                p.pattern,
+                p.background & 0xFF_FFFF
+            );
+        }
+        None => {}
+    }
     let styles_xml = odt_styles_xml(
         &font_decls,
         &run_styles,

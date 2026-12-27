@@ -143,7 +143,7 @@ test("PD-955 policy entry, weights and vacant numbers are registered", () => {
   assert.match(POLICY, /- \*\*Decision \(`PD-955`\)\*\*/);
   assert.match(POLICY, /scripts\/test-webui-modal-doc-15-unit-stepper-pd955\.mjs/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-15-unit-stepper-pd955.mjs"]) && WEIGHTS["test-webui-modal-doc-15-unit-stepper-pd955.mjs"] >= 1);
-  for (const reserved of [948, 949, 950, 956, 957, 958, 959]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [934, 940, 946, 952, 953, 954]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const reserved of [948, 949, 956, 957, 958, 959]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [934, 940, 946, 950, 952, 953, 954]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(955), false, "PD-955 is used, not vacant");
 });

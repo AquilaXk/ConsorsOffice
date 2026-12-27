@@ -123,6 +123,35 @@
   const TB_DIRECTIONS = ["rotate90", "rotate270"];
   const TB_DASH_CSS = { dashed: "dashed", dotted: "dotted" };
   const TB_WRITING = { rotate90: ["vertical-rl", "sideways"], rotate270: ["sideways-lr", "mixed"] };
+  const TB_WARPS = ["textPlain", "textStop", "textTriangle", "textTriangleInverted", "textChevron", "textChevronInverted", "textRingInside", "textRingOutside", "textArchUp", "textArchDown", "textCircle", "textButton", "textArchUpPour", "textArchDownPour", "textCirclePour", "textButtonPour", "textCurveUp", "textCurveDown", "textCanUp", "textCanDown", "textWave1", "textWave2", "textDoubleWave1", "textWave4", "textInflate", "textDeflate", "textInflateBottom", "textDeflateBottom", "textInflateTop", "textDeflateTop", "textDeflateInflate", "textDeflateInflateDeflate", "textFadeRight", "textFadeLeft", "textFadeUp", "textFadeDown", "textSlantUp", "textSlantDown", "textCascadeUp", "textCascadeDown"];
+  const TB_WARP_SET = new Set(TB_WARPS);
+  const TB_WARP_ADJ = new Set(["adj", "adj1", "adj2"]);
+  const MAX_WARP_ADJ = 21600000;
+  const parseWarpAdj = (raw) => {
+    const out = [];
+    if (typeof raw === "string") {
+      for (const part of raw.split(",")) {
+        const [name, value] = part.split(":");
+        const n = Number(value);
+        if (!TB_WARP_ADJ.has(name) || !int(n) || Math.abs(n) > MAX_WARP_ADJ) continue;
+        if (out.some(([k]) => k === name) || out.length >= 2) continue;
+        out.push([name, n]);
+      }
+    } else if (raw && typeof raw === "object") {
+      for (const [name, value] of Object.entries(raw)) {
+        if (!TB_WARP_ADJ.has(name) || !int(value) || Math.abs(value) > MAX_WARP_ADJ) continue;
+        if (out.some(([k]) => k === name) || out.length >= 2) continue;
+        out.push([name, value]);
+      }
+    }
+    return out;
+  };
+  const warpOf = (value) => {
+    if (!value) return null;
+    if (typeof value === "string") return TB_WARP_SET.has(value) ? { preset: value, adj: [] } : null;
+    if (typeof value !== "object" || !TB_WARP_SET.has(value.preset)) return null;
+    return { preset: value.preset, adj: parseWarpAdj(value.adj) };
+  };
 
   // The checked look of a box from its payload entry (`outlineColor`, `outlineEighths`, `outlineDash`, `direction`).
   function boxLook(entry) {
@@ -131,6 +160,8 @@
     if (int(entry.outlineEighths) && entry.outlineEighths >= 2 && entry.outlineEighths <= 96) look.eighths = entry.outlineEighths;
     if (TB_DASHES.includes(entry.outlineDash)) look.dash = entry.outlineDash;
     if (TB_DIRECTIONS.includes(entry.direction)) look.direction = entry.direction;
+    const warp = warpOf(entry.warp);
+    if (warp) look.warp = { preset: warp.preset, adj: typeof entry.warp === "string" ? parseWarpAdj(entry.warpAdj) : warp.adj };
     return look;
   }
 
@@ -140,6 +171,8 @@
     eoTbLineW: look.eighths ? String(look.eighths) : "",
     eoTbDash: look.dash ?? "",
     eoTbDir: look.direction ?? "",
+    eoTbWarp: look.warp?.preset ?? "",
+    eoTbWarpAdj: (look.warp?.adj || []).map(([name, value]) => `${name}:${value}`).join(","),
   });
 
   // The inline style of a box for its look and whether it has an outline (without a color the stylesheet's outline stays).
@@ -235,11 +268,15 @@
     if (!int(w) || !int(h) || w < MIN_TEXT_BOX_EMU || h < MIN_TEXT_BOX_EMU || w > MAX_TEXT_BOX_EMU || h > MAX_TEXT_BOX_EMU) return null;
     const entry = { widthEmu: w, heightEmu: h, wrap: WRAPS.includes(d.eoTbWrap) ? d.eoTbWrap : "square", border: d.eoTbBorder === "1" };
     if (hex(d.eoTbFill)) entry.fill = hex(d.eoTbFill);
-    const look = boxLook({ outlineColor: d.eoTbLine, outlineEighths: Number(d.eoTbLineW), outlineDash: d.eoTbDash, direction: d.eoTbDir });
+    const look = boxLook({ outlineColor: d.eoTbLine, outlineEighths: Number(d.eoTbLineW), outlineDash: d.eoTbDash, direction: d.eoTbDir, warp: d.eoTbWarp, warpAdj: d.eoTbWarpAdj });
     if (look.color) entry.outlineColor = look.color;
     if (look.eighths) entry.outlineEighths = look.eighths;
     if (look.dash) entry.outlineDash = look.dash;
     if (look.direction) entry.direction = look.direction;
+    if (look.warp) {
+      entry.warp = { preset: look.warp.preset };
+      if (look.warp.adj.length > 0) entry.warp.adj = Object.fromEntries(look.warp.adj);
+    }
     const cleanAlt = host.__CONSORSOFFICE_A11Y_CORE__?.cleanAltText || host.__CONSORSOFFICE_SAVE_PAYLOAD_TABLE__?.cleanAltText;
     const altOut = typeof d.eoAlt === "string" ? (cleanAlt ? cleanAlt(d.eoAlt) : d.eoAlt.trim().slice(0, 1024)) : "";
     if (altOut) entry.alt = altOut;

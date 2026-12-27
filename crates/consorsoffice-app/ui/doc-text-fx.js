@@ -18,6 +18,7 @@
   const UNDERLINE_SHIFT = 7;
   const HIDDEN_OPACITY = "0.55";
   const HEAVY_THICKNESS = "2px";
+  const TGRAD_RE = /^([0-9a-f]{6}),([0-9a-f]{6}),(0|[1-9]\d{0,2})$/i;
 
   // CSS `text-decoration-style` and whether the line is heavy, per underline style index.
   const UNDERLINE_CSS = [
@@ -62,6 +63,7 @@
       textDecoration: "", textDecorationStyle: "", textDecorationColor: "", textDecorationThickness: "", fontVariantCaps: "",
       textTransform: "", opacity: "", textEmphasisStyle: "", textEmphasisPosition: "",
       webkitTextFillColor: "", webkitTextStroke: "", textShadow: "",
+      backgroundImage: "", backgroundClip: "", webkitBackgroundClip: "",
     };
     const packed = valid(fmt.textfx || 0) ? fmt.textfx || 0 : 0;
     if (packed !== 0 || fmt.ucolor) {
@@ -83,6 +85,13 @@
       if (mark) [out.textEmphasisStyle, out.textEmphasisPosition] = mark;
     }
     if (fmt.tfill) out.webkitTextFillColor = `#${fmt.tfill}`;
+    const grad = TGRAD_RE.exec(fmt.tgrad ? String(fmt.tgrad) : "");
+    if (grad) {
+      out.backgroundImage = `linear-gradient(${Number(grad[3])}deg, #${grad[1].toUpperCase()}, #${grad[2].toUpperCase()})`;
+      out.backgroundClip = "text";
+      out.webkitBackgroundClip = "text";
+      out.webkitTextFillColor = "transparent";
+    }
     if (fmt.toutline) {
       const pt = Math.max(0.25, Math.min(100, (Number(fmt.toutlinew) || 4) / 4));
       out.webkitTextStroke = `${pt}pt #${fmt.toutline}`;

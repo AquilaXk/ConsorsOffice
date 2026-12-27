@@ -10,11 +10,14 @@ use std::fmt::Write;
 use consorsoffice_formats::rich_page_look::parse_rgb;
 use consorsoffice_formats::{
     base64_codec, ConsorsOfficeError, RichImage, RichPageBorder, RichPageBorderEffect,
-    RichPageFrame, MAX_IMAGE_BYTES,
+    RichPageFill, RichPageFrame, RichPageGradient, RichPageGradientStyle, RichPagePattern,
+    MAX_IMAGE_BYTES, MAX_PAGE_PATTERN,
 };
 
 use crate::convert_structured::convert_structured_blocks::{parse_border_side, write_line};
-use crate::convert_structured::{as_object, field, invalid, opt_bool, opt_str, JsonObject};
+use crate::convert_structured::{
+    as_object, field, invalid, opt_bool, opt_bounded, opt_str, JsonObject,
+};
 use consorsoffice_formats::rich_word_blocks::RichParaBorders;
 
 pub(crate) fn parse_page_border_obj(
@@ -64,9 +67,72 @@ fn parse_page_image(
     RichImage::new(bytes, opt_str(obj, "alt")?.unwrap_or(""))
 }
 
-type ParsedPageLook = (Option<u32>, Option<RichPageBorder>, Option<RichImage>);
+fn parse_rgb_field(obj: &JsonObject, key: &str, scope: &str) -> Result<u32, ConsorsOfficeError> {
+    let raw = opt_str(obj, key)?
+        .filter(|c| !c.is_empty())
+        .ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: '{scope}'에는 '{key}' 색이 필요합니다."
+            ))
+        })?;
+    parse_rgb(&raw).ok_or_else(|| {
+        invalid(format!(
+            "구조화 저장: '{scope}'의 '{key}'는 RRGGBB 색이어야 합니다."
+        ))
+    })
+}
 
-/// `pageColor`, `pageImage` and `pageBorder` of a document payload.
+fn parse_page_fill(
+    value: &consorsoffice_formats::StrictJsonValue,
+) -> Result<RichPageFill, ConsorsOfficeError> {
+    let obj = as_object(value, "pageFill")?;
+    let kind = opt_str(obj, "kind")?.unwrap_or_default();
+    let fill = match kind {
+        "gradient" => {
+            let style = match opt_str(obj, "style")?.filter(|s| !s.is_empty()) {
+                None => RichPageGradientStyle::default(),
+                Some(name) => RichPageGradientStyle::from_wire_name(&name).ok_or_else(|| {
+                    invalid(format!(
+                        "구조화 저장: 알 수 없는 페이지 그라데이션 스타일 '{name}'"
+                    ))
+                })?,
+            };
+            RichPageFill::Gradient(RichPageGradient {
+                color1: parse_rgb_field(obj, "color1", "pageFill")?,
+                color2: parse_rgb_field(obj, "color2", "pageFill")?,
+                style,
+            })
+        }
+        "pattern" => {
+            let pattern = opt_bounded(obj, "pattern", 1, i64::from(MAX_PAGE_PATTERN))?
+                .ok_or_else(|| invalid("구조화 저장: 'pageFill'에는 'pattern'이 필요합니다."))?
+                as u8;
+            RichPageFill::Pattern(RichPagePattern {
+                pattern,
+                foreground: parse_rgb_field(obj, "foreground", "pageFill")?,
+                background: parse_rgb_field(obj, "background", "pageFill")?,
+            })
+        }
+        other => {
+            return Err(invalid(format!(
+                "구조화 저장: 알 수 없는 페이지 채우기 종류 '{other}'"
+            )))
+        }
+    };
+    fill.checked()
+        .ok_or_else(|| invalid("구조화 저장: 'pageFill'의 값이 범위를 벗어났습니다."))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ParsedPageLook {
+    pub color: Option<u32>,
+    pub border: Option<RichPageBorder>,
+    pub image: Option<RichImage>,
+    pub image_tile: bool,
+    pub fill: Option<RichPageFill>,
+}
+
+/// `pageColor`, `pageImage`, `pageImage.tile`, `pageFill` and `pageBorder` of a document payload.
 pub(crate) fn parse_page_look(entries: &JsonObject) -> Result<ParsedPageLook, ConsorsOfficeError> {
     let color = match opt_str(entries, "pageColor")?.filter(|c| !c.is_empty()) {
         None => None,
@@ -78,10 +144,23 @@ pub(crate) fn parse_page_look(entries: &JsonObject) -> Result<ParsedPageLook, Co
     let image = field(entries, "pageImage")
         .map(parse_page_image)
         .transpose()?;
+    let image_tile = match field(entries, "pageImage") {
+        Some(value) => opt_bool(as_object(value, "pageImage")?, "tile")?,
+        None => false,
+    };
+    let fill = field(entries, "pageFill")
+        .map(parse_page_fill)
+        .transpose()?;
     let border = field(entries, "pageBorder")
         .map(|value| parse_page_border_obj(value, "pageBorder"))
         .transpose()?;
-    Ok((color, border, image))
+    Ok(ParsedPageLook {
+        color,
+        border,
+        image,
+        image_tile,
+        fill,
+    })
 }
 
 pub(crate) fn write_page_border_value(out: &mut String, border: &RichPageBorder) {
@@ -113,7 +192,32 @@ pub(crate) fn write_page_look(out: &mut String, frame: &RichPageFrame) {
     if let Some(image) = frame.page_image.as_ref() {
         out.push_str(",\"pageImage\":{");
         crate::convert_structured::convert_structured_table::write_image_fields(out, image);
+        if frame.page_image_tile {
+            out.push_str(",\"tile\":true");
+        }
         out.push('}');
+    }
+    if let Some(fill) = frame.page_fill.as_ref() {
+        match fill {
+            RichPageFill::Gradient(g) => {
+                let _ = write!(
+                    out,
+                    ",\"pageFill\":{{\"kind\":\"gradient\",\"color1\":\"{:06X}\",\"color2\":\"{:06X}\",\"style\":\"{}\"}}",
+                    g.color1 & 0xFF_FFFF,
+                    g.color2 & 0xFF_FFFF,
+                    g.style.wire_name()
+                );
+            }
+            RichPageFill::Pattern(p) => {
+                let _ = write!(
+                    out,
+                    ",\"pageFill\":{{\"kind\":\"pattern\",\"pattern\":{},\"foreground\":\"{:06X}\",\"background\":\"{:06X}\"}}",
+                    p.pattern,
+                    p.foreground & 0xFF_FFFF,
+                    p.background & 0xFF_FFFF
+                );
+            }
+        }
     }
     let Some(border) = frame.page_border.as_ref() else {
         return;
@@ -141,18 +245,20 @@ mod tests {
 
     #[test]
     fn a_color_and_a_border_are_read_and_written_back() {
-        let (color, border, image) = parse(
+        let parsed = parse(
             r##"{"pageColor":"fff2cc","pageBorder":{"top":{"style":"double","eighths":12,"color":"1F4E79","space":24},"left":{"style":"single","eighths":4,"space":0},"fromText":true,"effect":"shadow"}}"##,
         )
         .expect("parsed");
-        assert!(image.is_none());
-        assert_eq!(color, Some(0xFFF2CC));
-        let border = border.expect("border");
+        assert!(parsed.image.is_none());
+        assert!(parsed.fill.is_none());
+        assert!(!parsed.image_tile);
+        assert_eq!(parsed.color, Some(0xFFF2CC));
+        let border = parsed.border.expect("border");
         assert!(border.from_text);
         assert_eq!(border.effect, RichPageBorderEffect::Shadow);
         assert!(border.borders.right.is_none());
         let frame = RichPageFrame {
-            page_color: color,
+            page_color: parsed.color,
             page_border: Some(border),
             page_image: Some(
                 RichImage::new(base64_codec::decode(PNG_B64).expect("png"), "배경").expect("png"),
@@ -163,10 +269,13 @@ mod tests {
         write_page_look(&mut out, &frame);
         out.push('}');
         let again = StrictJsonValue::parse(&out).expect("the open JSON is JSON");
-        let (c2, b2, i2) = parse_page_look(again.as_object().unwrap()).expect("and reads back");
-        assert_eq!((c2, b2), (frame.page_color, frame.page_border));
+        let again = parse_page_look(again.as_object().unwrap()).expect("and reads back");
         assert_eq!(
-            i2.expect("image").bytes(),
+            (again.color, again.border),
+            (frame.page_color, frame.page_border)
+        );
+        assert_eq!(
+            again.image.expect("image").bytes(),
             frame.page_image.as_ref().unwrap().bytes()
         );
     }
@@ -189,18 +298,71 @@ mod tests {
             r##"{"pageImage":{"base64":"not base64!","format":"png"}}"##,
             r##"{"pageImage":{"base64":"aGVsbG8=","format":"png"}}"##,
             r##"{"pageImage":"x"}"##,
+            r##"{"pageFill":{"kind":"gradient","color1":"fff","color2":"000000"}}"##,
+            r##"{"pageFill":{"kind":"gradient","color1":"FFFFFF","color2":"000000","style":"spiral"}}"##,
+            r##"{"pageFill":{"kind":"pattern","pattern":0,"foreground":"000000","background":"FFFFFF"}}"##,
+            r##"{"pageFill":{"kind":"pattern","pattern":49,"foreground":"000000","background":"FFFFFF"}}"##,
+            r##"{"pageFill":{"kind":"pattern","pattern":3,"foreground":"000000"}}"##,
+            r##"{"pageFill":{"kind":"texture","foreground":"000000"}}"##,
+            r##"{"pageFill":"gradient"}"##,
         ] {
             assert!(parse(json).is_err(), "{json}");
         }
     }
 
     #[test]
-    fn no_page_look_is_none_and_writes_nothing() {
-        assert_eq!(parse("{}").expect("parsed"), (None, None, None));
+    fn a_page_fill_and_a_tiled_picture_are_read_and_written_back() {
+        let parsed = parse(
+            r##"{"pageFill":{"kind":"gradient","color1":"FFFFFF","color2":"1F4E79","style":"diagonalDown"},"pageImage":{"format":"png","base64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==","tile":true}}"##,
+        )
+        .expect("parsed");
+        assert!(parsed.image_tile);
         assert_eq!(
-            parse(r##"{"pageColor":""}"##).expect("parsed"),
-            (None, None, None)
+            parsed.fill,
+            Some(RichPageFill::Gradient(RichPageGradient {
+                color1: 0xFFFFFF,
+                color2: 0x1F4E79,
+                style: RichPageGradientStyle::DiagonalDown,
+            }))
         );
+        let pattern = parse(
+            r##"{"pageFill":{"kind":"pattern","pattern":48,"foreground":"112233","background":"FFFFFF"}}"##,
+        )
+        .expect("parsed");
+        assert_eq!(
+            pattern.fill,
+            Some(RichPageFill::Pattern(RichPagePattern {
+                pattern: 48,
+                foreground: 0x112233,
+                background: 0xFFFFFF,
+            }))
+        );
+        let frame = RichPageFrame {
+            page_fill: pattern.fill,
+            page_image_tile: true,
+            page_image: parsed.image,
+            ..RichPageFrame::default()
+        };
+        let mut out = String::from("{\"x\":1");
+        write_page_look(&mut out, &frame);
+        out.push('}');
+        let again = StrictJsonValue::parse(&out).expect("the open JSON is JSON");
+        let back = parse_page_look(again.as_object().unwrap()).expect("and reads back");
+        assert_eq!(back.fill, frame.page_fill);
+        assert!(back.image_tile);
+    }
+
+    #[test]
+    fn no_page_look_is_none_and_writes_nothing() {
+        let empty = ParsedPageLook {
+            color: None,
+            border: None,
+            image: None,
+            image_tile: false,
+            fill: None,
+        };
+        assert_eq!(parse("{}").expect("parsed"), empty);
+        assert_eq!(parse(r##"{"pageColor":""}"##).expect("parsed"), empty);
         let mut out = String::new();
         write_page_look(&mut out, &RichPageFrame::default());
         assert!(out.is_empty());

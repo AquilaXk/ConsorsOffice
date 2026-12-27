@@ -7,16 +7,17 @@ export const POLICY_REL = "docs/policy-decisions.md";
 // Legacy numbers left unassigned when concurrent branches were merged with unique IDs.
 // A new gap outside this list means a heading was dropped or misnumbered.
 export const KNOWN_VACANT_PD_NUMBERS = new Set([
-  295, 497, 578, 580, 583, 584, 585, 587, 588, 598, 600, 603, 604, 605, 606, 610, 675, 678,
-  906, 907, 908, 909, 910, 911, 913, 932, 933, 935, 936, 938, 939,
-  948, 949, 950, 956, 957, 958, 959,
-  961, 962, 963, 964, 966, 968, 969, 970, 971, 972, 973, 974, 975, 976, 977, 978,
-  979, 980, 981, 982, 983, 984, 985, 986, 987, 988, 989, 990, 993, 997, 1005, 1006, 1007, 1008,
-  1009, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024,
-  1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1038, 1039, 1040,
-  1043, 1044, 1047, 1048, 1049, 1051, 1052, 1054, 1057,
-  1059, 1062, 1063, 1070, 1071, 1072,
-  1079, 1080]);
+  295, 497, 578, 580, 583, 584, 585, 587, 588, 598, 600, 603,
+  604, 605, 606, 610, 675, 678, 906, 907, 908, 909, 910, 911,
+  913, 932, 933, 935, 936, 938, 939, 948, 949, 956, 957, 958,
+  959, 961, 962, 964, 966, 968, 969, 970, 971, 972, 973, 974,
+  975, 976, 977, 978, 979, 980, 981, 982, 983, 984, 985, 986,
+  987, 988, 989, 990, 993, 997, 1006, 1007, 1008, 1009, 1011, 1012,
+  1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024,
+  1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1039, 1040, 1043, 1044,
+  1047, 1048, 1051, 1052, 1054, 1057, 1059, 1062, 1063, 1071, 1072, 1080
+]);
+
 // Test-only identifiers that are not policy decision numbers.
 const FIXTURE_PD_REFS = new Map([
   ["scripts/test-rhwp-bump-check.mjs", new Set([901, 902])],
@@ -31,11 +32,11 @@ const BINARY_EXTENSIONS = new Set([
   ".exe", ".dmg", ".deb", ".rpm", ".appimage", ".rlib", ".mp4", ".webm",
 ]);
 
-const HEADING_RE = /^## PD-(\d{3,})([:.] | — )(.+)$/;
+const HEADING_RE = /^## PD-(\d{3,4})([:.] | — )(.+)$/;
 const LOOSE_HEADING_RE = /^## PD-\d/;
 const DECISION_LABEL_RE =
   /^- \*\*Decision\s*\(\s*(?:`?PD-\d+`?(?:\s*[/,&]\s*`?PD-\d+`?)*)\s*\)\*\*/;
-const PD_REF_RE = /PD-(\d{3,})(?!\d)/g;
+const PD_REF_RE = /PD-(\d{3,4})(?!\d)/g;
 const pad = (n) => String(n).padStart(3, "0");
 const toPosix = (value) => value.split(path.sep).join("/");
 
@@ -68,7 +69,8 @@ function collectLegacyIds(lines, start, end) {
     const line = lines[i];
     if (line.startsWith("### ")) {
       inLegacyHeading = true;
-      for (const match of line.matchAll(/PD-(\d{3,})\s*~\s*PD-(\d{3,})/g)) {        const from = Number(match[1]);
+      for (const match of line.matchAll(/PD-(\d{3,4})\s*~\s*PD-(\d{3,4})/g)) {
+        const from = Number(match[1]);
         const to = Number(match[2]);
         for (let n = from; n <= to; n += 1) ids.add(n);
       }

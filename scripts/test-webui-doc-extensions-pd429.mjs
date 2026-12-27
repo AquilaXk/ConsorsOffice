@@ -16,6 +16,7 @@ test("PD-429 DOC text effects dialog, scaleX character scaling, and save-payload
   runs.applyFormat(editor, range, {
     scale: 150,
     tfill: "1E88E5",
+    tgrad: "1e5eff,0ea5e9,90",
     toutline: "D32F2F",
     toutlinew: 6,
     tshadow: true,
@@ -26,7 +27,9 @@ test("PD-429 DOC text effects dialog, scaleX character scaling, and save-payload
   assert.ok(span);
   assert.equal(span.style.display, "inline-block");
   assert.equal(span.style.transform, "scaleX(1.5)");
-  assert.equal(span.style.webkitTextFillColor, "#1E88E5");
+  assert.equal(span.style.webkitTextFillColor, "transparent");
+  assert.match(span.style.backgroundImage, /linear-gradient\(90deg, #1E5EFF, #0EA5E9\)/);
+  assert.equal(span.style.webkitBackgroundClip || span.style.backgroundClip, "text");
   assert.equal(span.style.webkitTextStroke, "1.5pt #D32F2F");
   assert.match(span.style.textShadow, /#FFC107/);
 
@@ -34,6 +37,7 @@ test("PD-429 DOC text effects dialog, scaleX character scaling, and save-payload
   const runJson = blocks[0].runs[0];
   assert.equal(runJson.scalePercent, 150);
   assert.equal(runJson.textFillColor, "1E88E5");
+  assert.equal(runJson.textGradient, "1E5EFF,0EA5E9,90");
   assert.equal(runJson.textOutlineColor, "D32F2F");
   assert.equal(runJson.textOutlineWidthQpt, 6);
   assert.equal(runJson.textShadow, true);

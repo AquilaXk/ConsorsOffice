@@ -11,8 +11,8 @@
   const SKIP_TAGS = new Set(["FOOTER", "SCRIPT", "STYLE", "BUTTON", "TEMPLATE", "NOSCRIPT", "SVG"]);
   const CSS_ALIGN = { left: "left", start: "left", center: "center", right: "right", end: "right", justify: "justify", distribute: "distribute" };
   const BOOL_KEYS = ["bold", "italic", "underline", "strike", "tshadow", "treflect"];
-  const VALUE_KEYS = ["size", "spacing", "scale", "position", "kerning", "opentype", "nogrid", "textfx", "ucolor", "tfill", "toutline", "toutlinew", "tglow", "font", "eastfont", "face", "color", "highlight"];
-  const RUN_FIELDS = { size: "sizeHalfPt", spacing: "letterSpacingTwips", scale: "scalePercent", position: "positionHalfPt", kerning: "kerningHalfPt", opentype: "openType", nogrid: "snapToGrid", textfx: "textFx", ucolor: "underlineColor", tfill: "textFillColor", toutline: "textOutlineColor", toutlinew: "textOutlineWidthQpt", tglow: "textGlowColor", tshadow: "textShadow", treflect: "textReflection", font: "font", eastfont: "fontEastAsia", face: "fontFace", color: "color", highlight: "highlight" };
+  const VALUE_KEYS = ["size", "spacing", "scale", "position", "kerning", "opentype", "nogrid", "textfx", "ucolor", "tfill", "tgrad", "toutline", "toutlinew", "tglow", "font", "eastfont", "face", "color", "highlight"];
+  const RUN_FIELDS = { size: "sizeHalfPt", spacing: "letterSpacingTwips", scale: "scalePercent", position: "positionHalfPt", kerning: "kerningHalfPt", opentype: "openType", nogrid: "snapToGrid", textfx: "textFx", ucolor: "underlineColor", tfill: "textFillColor", tgrad: "textGradient", toutline: "textOutlineColor", toutlinew: "textOutlineWidthQpt", tglow: "textGlowColor", tshadow: "textShadow", treflect: "textReflection", font: "font", eastfont: "fontEastAsia", face: "fontFace", color: "color", highlight: "highlight" };
   const SCRIPT_TAGS = { SUP: "superscript", SUB: "subscript" };
   const LAYOUT_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "ASIDE"]);
   const TWIPS_PER_PX = 15; // 1 px = 3/4 pt = 15 twips
@@ -208,7 +208,7 @@
         !a.breakClearAll &&
         !a._keepEmpty &&
         runFlags(a) === runFlags(b) &&
-        a.sizeHalfPt === b.size && a.letterSpacingTwips === b.spacing && a.scalePercent === b.scale && a.positionHalfPt === b.position && a.kerningHalfPt === b.kerning && a.openType === b.opentype && (a.snapToGrid === false) === Boolean(b.nogrid) && a.textFx === b.textfx && a.underlineColor === b.ucolor && a.textFillColor === b.tfill && a.textOutlineColor === b.toutline && a.textOutlineWidthQpt === b.toutlinew && a.textGlowColor === b.tglow && Boolean(a.textShadow) === Boolean(b.tshadow) && Boolean(a.textReflection) === Boolean(b.treflect) &&
+        a.sizeHalfPt === b.size && a.letterSpacingTwips === b.spacing && a.scalePercent === b.scale && a.positionHalfPt === b.position && a.kerningHalfPt === b.kerning && a.openType === b.opentype && (a.snapToGrid === false) === Boolean(b.nogrid) && a.textFx === b.textfx && a.underlineColor === b.ucolor && a.textFillColor === b.tfill && a.textGradient === b.tgrad && a.textOutlineColor === b.toutline && a.textOutlineWidthQpt === b.toutlinew && a.textGlowColor === b.tglow && Boolean(a.textShadow) === Boolean(b.tshadow) && Boolean(a.textReflection) === Boolean(b.treflect) &&
         a.font === b.font && a.fontEastAsia === b.eastfont && a.fontFace === b.face &&
         a.color === b.color &&
         a.highlight === b.highlight &&

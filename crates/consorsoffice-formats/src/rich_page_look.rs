@@ -8,6 +8,7 @@
 //! `text`) rides in the foreign attribute [`ODT_PAGE_BORDER_FROM_ATTR`] so a small margin does not change it on a round
 //! trip (PD-668).
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use crate::rich_image::EMU_PER_POINT;
@@ -118,24 +119,77 @@ fn hex(rgb: u32) -> String {
 // ---------------------------------------------------------------- DOCX
 
 /// The XML namespaces of the VML background fill (`v:background`, `v:fill` and `o:` attributes), for the
-/// `w:document` root when the page has a picture.
+/// `w:document` root when the page has a picture or a fill effect. `eo` carries the pattern tile index our writer
+/// adds to `v:fill` (readers that do not know it ignore it and still see the solid fallback).
 pub(crate) const DOCX_BACKGROUND_NAMESPACES: &str = concat!(
     " xmlns:v=\"urn:schemas-mi",
     "crosoft-com:vml\" xmlns:o=\"urn:schemas-mi",
-    "crosoft-com:office:office\""
+    "crosoft-com:office:office\" xmlns:eo=\"urn:consorsoffice:doc-page-fill:1\""
 );
 
-/// The end of the `w:document` start tag and the start of the body: `<w:background>` comes between them. A page picture is
-/// the VML fill of the background (`v:fill@r:id`), the relationship id given by the caller.
-pub(crate) fn docx_body_open(color: Option<u32>, page_image_rel: Option<&str>) -> String {
-    let background = match (color, page_image_rel) {
-        (_, Some(rel)) => format!(
-            "<w:background w:color=\"{}\"><v:background id=\"_x0000_s1025\" o:bwmode=\"white\" o:targetscreensize=\"1024,768\"><v:fill r:id=\"{}\" o:title=\"\" recolor=\"t\" rotate=\"t\" type=\"frame\"/></v:background></w:background>",
-            hex(color.unwrap_or(0xFF_FFFF)),
+fn vml_fill_xml(
+    page_image_rel: Option<&str>,
+    page_image_tile: bool,
+    fill: Option<&crate::RichPageFill>,
+) -> String {
+    if let Some(rel) = page_image_rel {
+        let kind = if page_image_tile { "tile" } else { "frame" };
+        return format!(
+            "<v:fill r:id=\"{}\" o:title=\"\" recolor=\"t\" rotate=\"t\" type=\"{kind}\"/>",
             crate::XmlSanitizer::escape(rel)
+        );
+    }
+    match fill {
+        Some(crate::RichPageFill::Gradient(g)) => {
+            let (kind, focus) = match g.style {
+                crate::RichPageGradientStyle::FromCenter => (
+                    "gradientRadial",
+                    " focus=\"100%\" focusposition=\"0.5,0.5\" focussize=\"0,0\"".to_string(),
+                ),
+                _ => (
+                    "gradient",
+                    format!(
+                        " focus=\"100%\" focusposition=\"0,0\" angle=\"{}\"",
+                        g.style.docx_angle().unwrap_or(90)
+                    ),
+                ),
+            };
+            format!(
+                "<v:fill type=\"{kind}\" color=\"#{}\" color2=\"#{}\"{focus} method=\"linear\" rotate=\"t\" o:title=\"\"/>",
+                hex(g.color1),
+                hex(g.color2)
+            )
+        }
+        Some(crate::RichPageFill::Pattern(p)) => format!(
+            "<v:fill type=\"pattern\" color=\"#{}\" color2=\"#{}\" eo:pattern=\"{}\" rotate=\"t\" o:title=\"\"/>",
+            hex(p.foreground),
+            hex(p.background),
+            p.pattern
         ),
-        (Some(c), None) => format!("<w:background w:color=\"{}\"/>", hex(c)),
-        (None, None) => String::new(),
+        None => String::new(),
+    }
+}
+
+/// The end of the `w:document` start tag and the start of the body: `<w:background>` comes between them. A page picture is
+/// the VML fill of the background (`v:fill@r:id`), the relationship id given by the caller; a gradient or pattern is
+/// the VML fill of the same background (`type="gradient"` / `"pattern"`).
+pub(crate) fn docx_body_open(
+    color: Option<u32>,
+    page_image_rel: Option<&str>,
+    page_image_tile: bool,
+    page_fill: Option<&crate::RichPageFill>,
+) -> String {
+    let fill_xml = vml_fill_xml(page_image_rel, page_image_tile, page_fill);
+    let base = color.or_else(|| page_fill.map(crate::RichPageFill::fallback_color));
+    let background = if !fill_xml.is_empty() {
+        format!(
+            "<w:background w:color=\"{}\"><v:background id=\"_x0000_s1025\" o:bwmode=\"white\" o:targetscreensize=\"1024,768\">{fill_xml}</v:background></w:background>",
+            hex(base.unwrap_or(0xFF_FFFF))
+        )
+    } else if let Some(c) = base {
+        format!("<w:background w:color=\"{}\"/>", hex(c))
+    } else {
+        String::new()
     };
     format!(">{background}<w:body>")
 }
@@ -192,6 +246,12 @@ pub(crate) struct DocxPageBorderReader {
     /// A `v:background` fill was seen, and the relationship id of a `v:fill` picture when it names one.
     fill_seen: bool,
     fill_rel: Option<String>,
+    /// The `v:fill` type (`gradient`, `pattern`, `tile`, `frame`, ...) and its colors, angle and pattern tile.
+    fill_type: Option<String>,
+    fill_color: Option<u32>,
+    fill_color2: Option<u32>,
+    fill_angle: Option<i32>,
+    fill_pattern: Option<u8>,
     in_v_background: bool,
     open: Option<RichPageBorder>,
     section: Option<RichPageBorder>,
@@ -219,6 +279,17 @@ impl DocxPageBorderReader {
                 if let Some(id) = attr(attrs, "r:id").or_else(|| attr(attrs, "o:relid")) {
                     self.fill_rel = Some(id.into_owned());
                 }
+                self.fill_type = attr(attrs, "type").map(Cow::into_owned);
+                let color = |key: &str| {
+                    attr(attrs, key).and_then(|raw| parse_rgb(raw.trim_start_matches('#')))
+                };
+                self.fill_color = color("color");
+                self.fill_color2 = color("color2");
+                self.fill_angle =
+                    attr(attrs, "angle").and_then(|raw| raw.trim().parse::<i32>().ok());
+                self.fill_pattern = attr(attrs, "eo:pattern")
+                    .and_then(|raw| raw.trim().parse::<u8>().ok())
+                    .filter(|n| (1..=crate::MAX_PAGE_PATTERN).contains(n));
             }
             "w:pgBorders" if in_sect_pr => self.begin(attrs),
             "w:top" | "w:left" | "w:bottom" | "w:right" => self.side(name, attrs, parse_side),
@@ -269,8 +340,49 @@ impl DocxPageBorderReader {
         if display_background {
             if let Some(rel) = self.fill_rel.as_deref() {
                 match media.page_picture(rel) {
-                    Some(Ok(image)) => frame.page_image = Some(image),
+                    Some(Ok(image)) => {
+                        frame.page_image = Some(image);
+                        frame.page_image_tile = self.fill_type.as_deref() == Some("tile");
+                    }
                     _ => notes.push("페이지 배경 그림을 가져오지 않았습니다.".to_string()),
+                }
+            } else if matches!(
+                self.fill_type.as_deref(),
+                Some("gradient" | "gradientRadial")
+            ) {
+                let style = if self.fill_type.as_deref() == Some("gradientRadial") {
+                    crate::RichPageGradientStyle::FromCenter
+                } else {
+                    match self.fill_angle.unwrap_or(90) {
+                        0 => crate::RichPageGradientStyle::Horizontal,
+                        45 => crate::RichPageGradientStyle::DiagonalDown,
+                        90 => crate::RichPageGradientStyle::Vertical,
+                        135 => crate::RichPageGradientStyle::DiagonalUp,
+                        _ => crate::RichPageGradientStyle::Vertical,
+                    }
+                };
+                match (self.fill_color, self.fill_color2) {
+                    (Some(color1), Some(color2)) => {
+                        frame.page_fill = crate::RichPageFill::Gradient(crate::RichPageGradient {
+                            color1,
+                            color2,
+                            style,
+                        })
+                        .checked();
+                    }
+                    _ => notes.push("페이지 배경 그라데이션을 가져오지 않았습니다.".to_string()),
+                }
+            } else if self.fill_type.as_deref() == Some("pattern") {
+                match (self.fill_pattern, self.fill_color, self.fill_color2) {
+                    (Some(pattern), Some(foreground), Some(background)) => {
+                        frame.page_fill = crate::RichPageFill::Pattern(crate::RichPagePattern {
+                            pattern,
+                            foreground,
+                            background,
+                        })
+                        .checked();
+                    }
+                    _ => notes.push("페이지 배경 무늬를 가져오지 않았습니다.".to_string()),
                 }
             } else if self.fill_seen {
                 notes.push(

@@ -503,6 +503,7 @@ fn box_look(events: &[XmlEvent<'_>]) -> BoxLook {
     };
     let (mut behind, mut none_wrap, mut in_ln, mut in_solid_fill, mut no_fill, mut seen_shape) =
         (false, false, 0usize, 0usize, false, false);
+    let (mut in_warp, mut warp_preset, mut warp_adj) = (0usize, None::<String>, Vec::new());
     // The content of the box is not its look: what lies between `w:txbxContent` and its end is skipped (the shape's own `w10:wrap`
     // and the `a:bodyPr` of a drawing come after it).
     let mut in_content = 0usize;
@@ -573,6 +574,22 @@ fn box_look(events: &[XmlEvent<'_>]) -> BoxLook {
                 {
                     look.fill = attr(attrs, "val").as_deref().and_then(normalize_hex_color)
                 }
+                "a:prstTxWarp" => {
+                    in_warp += 1;
+                    if warp_preset.is_none() {
+                        warp_preset = attr(attrs, "prst").map(Cow::into_owned);
+                    }
+                }
+                "a:gd" if in_warp > 0 => {
+                    if let (Some(name), Some(fmla)) = (attr(attrs, "name"), attr(attrs, "fmla")) {
+                        if let Some(value) = fmla
+                            .strip_prefix("val ")
+                            .and_then(|v| v.trim().parse::<i32>().ok())
+                        {
+                            warp_adj.push((name.into_owned(), value));
+                        }
+                    }
+                }
                 "a:bodyPr" | "wps:bodyPr" => {
                     look.format.direction = flow_direction(None, attr(attrs, "vert").as_deref());
                 }
@@ -622,6 +639,7 @@ fn box_look(events: &[XmlEvent<'_>]) -> BoxLook {
             },
             XmlEvent::End("a:ln") => in_ln = in_ln.saturating_sub(1),
             XmlEvent::End("a:solidFill") => in_solid_fill = in_solid_fill.saturating_sub(1),
+            XmlEvent::End("a:prstTxWarp") => in_warp = in_warp.saturating_sub(1),
             _ => {}
         }
     }
@@ -631,6 +649,9 @@ fn box_look(events: &[XmlEvent<'_>]) -> BoxLook {
         } else {
             RichImageWrap::InFront
         };
+    }
+    if let Some(preset) = warp_preset {
+        look.format.warp = crate::rich_slide_ext::TextWarp::checked(&preset, &warp_adj);
     }
     look
 }

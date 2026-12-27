@@ -669,6 +669,7 @@
 #doc-textfx-dialog .doc-textfx-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--dialog-padding) var(--space-3); }
 #doc-textfx-dialog .doc-textfx-group { margin: 0; }
 #doc-textfx-dialog .doc-textfx-fields { display: grid; grid-template-columns: var(--modal-st-subdialog-label-col, 132px) minmax(0, 1fr); gap: var(--space-3) var(--label-control-gap); align-items: center; }
+#doc-textfx-dialog .doc-textfx-grad-controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--label-control-gap); }
 #doc-textfx-dialog .doc-textfx-outline-controls { display: flex; align-items: center; gap: var(--label-control-gap); }
 #doc-textfx-dialog .doc-textfx-outline-controls .dialog-label { min-width: 0; margin-left: var(--space-2); text-align: right; }
 #doc-textfx-dialog .dialog-color-host { width: var(--control-width-md); }
@@ -5006,15 +5007,26 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-mailmerge-dialog .doc-mm-body > .dialog-pdf-note { min-height: var(--dialog-status-height); }
 #doc-mailmerge-dialog .dialog-footer { padding-top: var(--space-2); }
 #doc-mailmerge-dialog #btn-doc-mailmerge-all { margin-right: auto; }
-/* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자. */
-/* WordArt 갤러리: 참조 POSubMenuCollection.nib 221×133과 52×54 항목(그림 32×32) 격자, 4열·스크롤. */
+/* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005, PD-1038): WordArt 갤러리·페이지 색·문서 개요(탐색).
+   박스 컨트롤(색 선택 상자·문서 검색 입력)은 크기 토큰별 단일 인셋 --control-inset-sm 10px과
+   내용 종류별 너비 토큰(sm 88px·md 136px·lg 200px·full 100%)만 쓴다. 화면별 패딩 리터럴은 두지 않는다.
+   이 배치에는 숫자 입력·단위·스테퍼·콤보가 0개이며, 공통 단위·스테퍼(946)·인셋(952)·너비(960) 합류 시 치환한다. */
+/* WordArt 갤러리: 5열×3행(15종), 미리 보기 문자 "A", 제목 줄 닫기·취소→확인 단추·바깥 클릭·Esc 닫기. */
 #doc-wa-gallery { width: min(var(--modal-wa-dialog-width), calc(100vw - 32px)); }
-#doc-wa-gallery .dialog-body { padding: 0; }
-#doc-wa-gallery #doc-wa-grid { box-sizing: border-box; display: grid; width: 100%; height: var(--modal-wa-gallery-height); margin: 0; padding: 0; grid-template-columns: repeat(4, var(--modal-wa-tile-width)); justify-content: space-between; align-content: start; column-gap: 0; row-gap: var(--space-1); overflow-y: auto; }
-#doc-wa-gallery .slide-wa-style { box-sizing: border-box; width: var(--modal-wa-tile-width); height: var(--modal-wa-tile-height); min-height: 0; padding: 0; }
-#doc-wa-gallery .slide-wa-sample { display: flex; align-items: center; justify-content: center; width: var(--modal-wa-preview-size); height: var(--modal-wa-preview-size); overflow: hidden; font-size: var(--modal-wa-preview-font-size); line-height: 1; white-space: nowrap; }
-/* 페이지 색: 단색·그림 탭, 색(C):, 그림 삽입:/파일:/보기:, 취소→확인. */
+#doc-wa-gallery .dialog-body { padding: var(--dialog-padding); }
+#doc-wa-gallery #doc-wa-grid { box-sizing: border-box; display: grid; width: 100%; margin: 0; padding: 0; grid-template-columns: repeat(5, var(--modal-wa-tile-width)); justify-content: center; gap: var(--modal-wa-grid-gap); }
+#doc-wa-gallery .slide-wa-style { box-sizing: border-box; container-type: inline-size; display: flex; align-items: center; justify-content: center; width: var(--modal-wa-tile-width); height: var(--modal-wa-tile-height); min-height: 0; margin: 0; padding: 0; border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--doc-paper); overflow: hidden; cursor: pointer; }
+#doc-wa-gallery .slide-wa-style:hover, #doc-wa-gallery .slide-wa-style:focus-visible, #doc-wa-gallery .slide-wa-style.active, #doc-wa-gallery .slide-wa-style[aria-pressed="true"] { border-color: var(--accent-strong); box-shadow: inset 0 0 0 var(--control-border-width) var(--accent-strong); outline: none; }
+#doc-wa-gallery .slide-wa-sample { display: inline-flex; align-items: center; justify-content: center; font-size: var(--modal-wa-preview-font-size); font-weight: 700; line-height: 1; white-space: nowrap; }
+/* 페이지 색: 360px, 단색·그림 탭, 색(C): + 색 없음 직접 단추, 그림:/파일:/예제:, 취소→확인.
+   라벨은 52px 한 열에 오른쪽 정렬하고 색 단추는 sm 88px 너비·단일 인셋 10px·단일 chevron-down을 쓴다. */
 #doc-page-color-dialog { width: min(var(--modal-pc-dialog-width), calc(100vw - 32px)); }
+#doc-page-color-dialog .dialog-label { width: var(--modal-pc-label-width); min-width: var(--modal-pc-label-width); }
+#doc-page-color-dialog .custom-select.dialog-select { width: var(--modal-doc-box-width-md); }
+#doc-page-color-dialog .dialog-color-host .dialog-swatch { display: grid; grid-template-columns: minmax(0, 1fr) var(--chevron-slot); gap: 0 var(--picker-text-gap); align-items: center; box-sizing: border-box; width: var(--modal-doc-box-width-sm); padding: 0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
+#doc-page-color-dialog .dialog-color-host .dialog-swatch-chip { width: 100%; }
+#doc-page-color-dialog .dialog-swatch .eo-chevron { justify-self: center; }
+#doc-page-color-dialog #btn-doc-pc-none[aria-pressed="true"] { background: var(--ui-selected); border-color: var(--accent-strong); color: var(--color-primary-dark); }
 #doc-page-color-dialog .dialog-tabs { margin: var(--space-4) var(--dialog-padding) 0; }
 #doc-page-color-dialog .dialog-body { padding: var(--space-4) var(--dialog-padding) var(--space-2); }
 #doc-page-color-dialog .doc-pc-pane[hidden] { display: none; }
@@ -5022,22 +5034,57 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-page-color-dialog .doc-pc-preview { flex: 1 1 auto; width: auto; min-width: 0; height: var(--modal-pc-preview-height); }
 #doc-page-color-dialog #doc-pc-status { margin-top: var(--space-2); }
 #doc-page-color-dialog #doc-pc-status:empty { display: none; }
-/* 문서 개요(탐색): 참조 POOutlineViewPanelController.nib 내용 480×272, 목록 행 24px·수준 들여쓰기 13px. */
+/* 색 선택 대화 상자: 페이지 색 `다른 색…`의 자체 구성 RGB/HEX 창. 참조 실캡처가 없어 문구·배치는 미확인이다. */
+#doc-color-select-dialog { width: min(var(--modal-pc-dialog-width), calc(100vw - 32px)); }
+#doc-color-select-dialog .dialog-label { width: var(--modal-pc-label-width); min-width: var(--modal-pc-label-width); }
+#doc-color-select-dialog .dialog-row .dialog-text-input { flex: 1 1 auto; width: auto; min-width: 0; }
+#doc-color-select-dialog .doc-cs-preview { box-sizing: border-box; width: var(--modal-doc-box-width-sm); height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border-dark); border-radius: var(--control-radius); }
+/* 문서 개요(탐색): 제목 줄과 닫기 단추 표시, 공유 문서 검색 줄, 3탭(제목·페이지·결과), disclosure, 페이지 카드, 취소→확인 푸터. */
 #outline-dialog.doc-outline { width: min(var(--modal-ol-dialog-width), calc(100vw - var(--right-dock-offset) - 32px)); }
+#outline-dialog.doc-outline .dialog-wrap { border: 0; box-shadow: inset 0 0 0 var(--control-border-width) var(--color-primary-subtle), var(--shadow-dropdown); overflow: hidden; }
+#outline-dialog.doc-outline #doc-nav-search-row { margin: var(--space-3) var(--dialog-padding) 0; align-items: center; }
+#outline-dialog.doc-outline #doc-nav-search-row[hidden] { display: none; }
+#outline-dialog.doc-outline #doc-nav-search-row .dialog-label { flex: 0 0 auto; width: auto; min-width: 0; }
+#outline-dialog.doc-outline #doc-nav-search-input { flex: 1 1 auto; box-sizing: border-box; min-width: 0; width: var(--modal-doc-box-width-full); padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); padding-right: calc(var(--control-inset-sm) + var(--space-6)); }
+#outline-dialog.doc-outline .doc-nav-search-field { position: relative; flex: 1 1 auto; min-width: 0; }
+#outline-dialog.doc-outline .doc-nav-search-btn { position: absolute; top: 50%; right: var(--space-1); transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; background: transparent; color: var(--ui-text-muted); cursor: pointer; }
+#outline-dialog.doc-outline .doc-nav-search-btn .eo-icon { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }
+#outline-dialog.doc-outline #doc-nav-tabs { margin: var(--space-3) var(--dialog-padding) 0; }
 #outline-dialog.doc-outline .dialog-body { padding: 0; }
 #outline-dialog.doc-outline .dialog-body > [role="tabpanel"] { box-sizing: border-box; height: var(--modal-ol-list-height); overflow: hidden; }
-#outline-dialog.doc-outline #outline-list, #outline-dialog.doc-outline #doc-nav-search-list { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 1px solid var(--ui-border-light); overflow-y: auto; }
-#outline-dialog.doc-outline .outline-item { display: block; min-height: var(--modal-ol-row-height); padding: 0 var(--space-3) 0 var(--modal-ol-indent-1); font-size: var(--font-size-sm); line-height: var(--modal-ol-row-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#outline-dialog.doc-outline #doc-nav-pane-headings { display: flex; flex-direction: column; }
+#outline-dialog.doc-outline #doc-nav-top { box-sizing: border-box; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 100%; height: var(--modal-ol-row-height); padding: 0; border: var(--control-border-width) solid var(--ui-border-light); border-bottom: 0; background: var(--ui-bg); color: var(--ui-text-muted); cursor: pointer; }
+#outline-dialog.doc-outline #doc-nav-top[hidden] { display: none; }
+#outline-dialog.doc-outline #doc-nav-top.active { background: var(--ui-selected); border-color: var(--accent-strong); color: var(--color-primary-dark); }
+#outline-dialog.doc-outline #doc-nav-top .eo-icon { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }
+#outline-dialog.doc-outline #outline-list, #outline-dialog.doc-outline #doc-nav-search-list { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: var(--control-border-width) solid var(--ui-border-light); overflow-y: auto; overflow-x: hidden; list-style: none; }
+#outline-dialog.doc-outline #outline-list { flex: 1 1 auto; min-height: 0; height: auto; border-top: 0; }
+#outline-dialog.doc-outline .outline-item { display: flex; align-items: center; gap: var(--modal-ol-disclosure-gap); box-sizing: border-box; height: var(--modal-ol-row-height); padding: 0 var(--modal-ol-pad-right) 0 var(--modal-ol-indent-1); font-size: var(--modal-ol-font-size); line-height: var(--modal-ol-row-height); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="2"] { padding-left: var(--modal-ol-indent-2); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="3"] { padding-left: var(--modal-ol-indent-3); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="4"] { padding-left: var(--modal-ol-indent-4); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="5"] { padding-left: var(--modal-ol-indent-5); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="6"] { padding-left: var(--modal-ol-indent-6); }
+#outline-dialog.doc-outline .outline-disclosure { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: var(--modal-ol-disclosure-size); height: var(--modal-ol-disclosure-size); padding: 0; border: 0; background: transparent; color: var(--ui-text-muted); cursor: pointer; }
+#outline-dialog.doc-outline .outline-disclosure .eo-chevron { display: block; width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); background: currentColor; -webkit-mask: var(--chevron-down-mask) center / contain no-repeat; mask: var(--chevron-down-mask) center / contain no-repeat; }
+#outline-dialog.doc-outline .outline-disclosure .eo-chevron-right { -webkit-mask-image: var(--chevron-right-mask); mask-image: var(--chevron-right-mask); }
+#outline-dialog.doc-outline .outline-disclosure-spacer { flex: 0 0 auto; width: var(--modal-ol-disclosure-size); height: var(--modal-ol-disclosure-size); }
+#outline-dialog.doc-outline .outline-item-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#outline-dialog.doc-outline #doc-nav-pages-list { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--modal-ol-page-gap); width: 100%; height: 100%; margin: 0; padding: var(--modal-ol-page-pad); border: var(--control-border-width) solid var(--ui-border-light); overflow-y: auto; overflow-x: hidden; list-style: none; }
+#outline-dialog.doc-outline .outline-page-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); cursor: pointer; }
+#outline-dialog.doc-outline .outline-page-thumb { box-sizing: border-box; width: var(--modal-ol-page-thumb-width); height: var(--modal-ol-page-thumb-height); padding: var(--modal-ol-page-pad); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--doc-page-color, var(--doc-paper)); color: var(--caret-color); overflow: hidden; }
+#outline-dialog.doc-outline .outline-page-item.active .outline-page-thumb { border-color: var(--accent-strong); box-shadow: inset 0 0 0 var(--control-border-width) var(--accent-strong); }
+#outline-dialog.doc-outline .outline-page-excerpt { display: block; font-size: var(--font-size-xs); line-height: 1.35; overflow: hidden; word-break: break-word; }
+#outline-dialog.doc-outline .outline-page-num { font-size: var(--font-size-xs); line-height: 1.2; color: var(--color-text-secondary); }
+#outline-dialog.doc-outline .outline-page-item.active .outline-page-num { color: var(--accent-strong); font-weight: 600; }
 #outline-dialog.doc-outline #doc-nav-pane-results { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
 #outline-dialog.doc-outline #doc-nav-pane-results[hidden] { display: none; }
+#outline-dialog.doc-outline .doc-nav-results-nav { display: flex; align-items: center; gap: var(--space-1); }
+#outline-dialog.doc-outline .doc-nav-results-nav .dialog-status { margin-right: auto; }
+#outline-dialog.doc-outline .doc-nav-result-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: var(--control-height-sm); min-width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; }
+#outline-dialog.doc-outline .doc-nav-result-btn:disabled { opacity: 0.45; cursor: default; }
 #outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-list { flex: 1 1 auto; min-height: 0; height: auto; }
-#outline-dialog.doc-outline #doc-nav-pane-results .dialog-row { margin-bottom: 0; }
-#outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-input { flex: 1 1 auto; min-width: 0; width: auto; }
+/* 공통 규칙: 배치 23 이후 합류한 대화상자·스테퍼 스타일. */
 /* PD-960 / PD-991: long-choice combos in compact/standard dialogs take the full row (--control-width-full) with the label column kept. */
 .custom-select[data-select-id="sheet-pchart-source"],
 .custom-select[data-select-id="slide-colors-fonts"],

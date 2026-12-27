@@ -142,6 +142,7 @@
           run.textFx !== undefined ||
           run.underlineColor !== undefined ||
           run.textFillColor !== undefined ||
+          run.textGradient !== undefined ||
           run.textOutlineColor !== undefined ||
           run.textShadow ||
           run.textGlowColor !== undefined ||

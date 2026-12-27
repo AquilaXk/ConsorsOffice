@@ -1242,26 +1242,38 @@
   --modal-goto-button-gap: 10px;
   --modal-goto-footer-inset: 9px;
 
-  /* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자 치수.
-     WordArt는 참조 POSubMenuCollection.nib 221×133과 POSubMenuCollectionViewItem.nib 52×54(그림 32×32),
-     문서 개요는 참조 POOutlineViewPanelController.nib 내용 480×272(목록 478×270·행 24px·수준 들여쓰기 13px) 기준. */
-  --modal-wa-dialog-width: 221px;
-  --modal-wa-gallery-height: 133px;
-  --modal-wa-tile-width: 52px;
-  --modal-wa-tile-height: 54px;
-  --modal-wa-preview-size: 32px;
-  --modal-wa-preview-font-size: 10px;
+  /* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-963, PD-1005):
+     WordArt 갤러리(5×3, 15종)·페이지 색·문서 개요(탐색) 치수 토큰.
+     내용 종류별 박스 너비 토큰: sm 88px, md 136px, lg 200px, 긴 텍스트 전체 100%. */
+  --modal-doc-box-width-sm: 88px;
+  --modal-doc-box-width-md: 136px;
+  --modal-doc-box-width-lg: 200px;
+  --modal-doc-box-width-full: 100%;
+  --modal-wa-dialog-width: 328px;
+  --modal-wa-grid-gap: 6px;
+  --modal-wa-tile-width: 56px;
+  --modal-wa-tile-height: 52px;
+  --modal-wa-preview-font-size: 28px;
   --modal-pc-dialog-width: 360px;
+  --modal-pc-label-width: 64px;
   --modal-pc-preview-height: 96px;
-  --modal-ol-dialog-width: 480px;
-  --modal-ol-list-height: 272px;
+  --modal-ol-dialog-width: 320px;
+  --modal-ol-list-height: 320px;
   --modal-ol-row-height: 24px;
-  --modal-ol-indent-1: 6px;
-  --modal-ol-indent-2: 19px;
+  --modal-ol-font-size: 13px;
+  --modal-ol-pad-right: 12px;
+  --modal-ol-disclosure-size: 16px;
+  --modal-ol-disclosure-gap: 4px;
+  --modal-ol-indent-1: 8px;
+  --modal-ol-indent-2: 20px;
   --modal-ol-indent-3: 32px;
-  --modal-ol-indent-4: 45px;
-  --modal-ol-indent-5: 58px;
-  --modal-ol-indent-6: 71px;
+  --modal-ol-indent-4: 44px;
+  --modal-ol-indent-5: 56px;
+  --modal-ol-indent-6: 68px;
+  --modal-ol-page-thumb-width: 144px;
+  --modal-ol-page-thumb-height: 186px;
+  --modal-ol-page-gap: 10px;
+  --modal-ol-page-pad: 10px;
 
   /* 모달 전수 매칭 배치24(PD-612): 표 만들기 298×151, 이동 옵션 522×323(참조 nib 실측), 사용자 지정 자동 필터(대응 창 없음). */
   --modal-tbl-dialog-width: 298px;

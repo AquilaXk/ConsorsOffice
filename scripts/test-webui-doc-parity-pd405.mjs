@@ -227,13 +227,13 @@ test("도형 서식 of a text box sets the fill, the outline and the text direct
   assert.equal(dialog.dataset.eoOwner, "doc");
   assert.equal(byId(h, "slide-fmt-line-mode").value, "solid", "a new box has its outline");
   assert.equal(byId(h, "slide-fmt-dir").value, "horizontal");
-  for (const [id, value] of [["slide-fmt-fill-mode", "solid"], ["slide-fmt-fill", "#ffeeaa"], ["slide-fmt-line-mode", "dash"], ["slide-fmt-line", "#2563eb"], ["slide-fmt-line-w", "1.5"], ["slide-fmt-dir", "rotate270"]]) byId(h, id).value = value;
+  for (const [id, value] of [["slide-fmt-fill-mode", "solid"], ["slide-fmt-fill", "#ffeeaa"], ["slide-fmt-line-mode", "dash"], ["slide-fmt-line", "#2563eb"], ["slide-fmt-line-w", "1.5"], ["slide-fmt-dir", "rotate270"], ["slide-fmt-warp", "textWave1"]]) byId(h, id).value = value;
   click(h, "btn-slide-fmt-ok");
   await flushAsyncTurns(8);
   assert.equal(dialog.open, false);
   assert.deepEqual(
-    [box.dataset.eoTbFill, box.dataset.eoTbLine, box.dataset.eoTbLineW, box.dataset.eoTbDash, box.dataset.eoTbDir, box.dataset.eoTbBorder],
-    ["FFEEAA", "2563EB", "12", "dashed", "rotate270", "1"]
+    [box.dataset.eoTbFill, box.dataset.eoTbLine, box.dataset.eoTbLineW, box.dataset.eoTbDash, box.dataset.eoTbDir, box.dataset.eoTbWarp, box.dataset.eoTbBorder],
+    ["FFEEAA", "2563EB", "12", "dashed", "rotate270", "textWave1", "1"]
   );
   assert.equal(box.style.backgroundColor, "#FFEEAA");
   assert.deepEqual([box.style.borderColor, box.style.borderWidth, box.style.borderStyle, box.style.writingMode], ["#2563EB", "2px", "dashed", "sideways-lr"]);
@@ -242,17 +242,21 @@ test("도형 서식 of a text box sets the fill, the outline and the text direct
     [saved.fill, saved.border, saved.outlineColor, saved.outlineEighths, saved.outlineDash, saved.direction],
     ["FFEEAA", true, "2563EB", 12, "dashed", "rotate270"]
   );
+  assert.deepEqual(saved.warp, { preset: "textWave1" });
   // The dialog shows it again, 선 없음 takes the outline away, and the whole change is one undo.
   await run(h, "format-textbox");
-  assert.deepEqual([byId(h, "slide-fmt-line-mode").value, byId(h, "slide-fmt-line-w").value, byId(h, "slide-fmt-dir").value], ["dash", "1.5", "rotate270"]);
+  assert.deepEqual([byId(h, "slide-fmt-line-mode").value, byId(h, "slide-fmt-line-w").value, byId(h, "slide-fmt-dir").value, byId(h, "slide-fmt-warp").value], ["dash", "1.5", "rotate270", "textWave1"]);
   byId(h, "slide-fmt-line-mode").value = "none";
   byId(h, "slide-fmt-dir").value = "horizontal";
+  byId(h, "slide-fmt-warp").value = "";
   click(h, "btn-slide-fmt-ok");
   await flushAsyncTurns(8);
   const after = blocksOf(h)[0].textBoxes[0];
   assert.equal(after.border, false);
   assert.equal(after.outlineColor, undefined);
   assert.equal(after.direction, undefined);
+  assert.equal(after.warp, undefined);
+  assert.equal(box.dataset.eoTbWarp, undefined);
   assert.equal(box.style.writingMode, "");
 });
 
@@ -276,6 +280,9 @@ test("a text box opened from a file draws its outline and direction, and a hosti
   assert.deepEqual(api.boxLook({ outlineColor: "ff0000", outlineEighths: 12, outlineDash: "dotted", direction: "rotate90" }), { color: "FF0000", eighths: 12, dash: "dotted", direction: "rotate90" });
   assert.deepEqual(api.boxLook({ outlineColor: "red", outlineEighths: 1, outlineDash: "double", direction: "upside-down" }), {});
   assert.deepEqual(api.boxLook({ outlineEighths: 97 }), {});
+  assert.deepEqual(api.boxLook({ warp: { preset: "textWave1", adj: { adj1: 18000, adj2: 5000 } } }).warp, { preset: "textWave1", adj: [["adj1", 18000], ["adj2", 5000]] });
+  assert.deepEqual(api.boxLook({ warp: { preset: "textEvil" } }), {});
+  assert.deepEqual(api.boxLook({ warp: { preset: "textWave1", adj: { x: 1, adj1: 99999999, adj2: 4, adj: 5 } } }).warp, { preset: "textWave1", adj: [["adj2", 4], ["adj", 5]] });
   assert.equal(api.boxStyle({ color: "FF0000", eighths: 12, dash: "dotted", direction: "rotate90" }, true).borderStyle, "dotted");
   assert.equal(api.boxStyle({ color: "FF0000" }, false).borderColor, "", "no outline, no outline style");
   assert.deepEqual(api.boxStyle({ direction: "rotate90" }, false), { borderColor: "", borderWidth: "", borderStyle: "", writingMode: "vertical-rl", textOrientation: "sideways" });

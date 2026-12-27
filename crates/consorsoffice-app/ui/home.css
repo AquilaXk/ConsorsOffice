@@ -1276,6 +1276,12 @@
   color: var(--color-text);
 }
 
+.dialog-help:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  border-radius: var(--control-radius);
+}
+
 .dialog-body {
   padding: var(--space-6);
 }

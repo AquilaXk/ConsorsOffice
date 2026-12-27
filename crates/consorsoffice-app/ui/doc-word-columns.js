@@ -403,7 +403,7 @@
     return { widthsMm: widths.map(roundMm), gapsMm: gaps.map(roundMm) };
   }
 
-  function setColumns(env, { count, gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo = "whole", startNewColumn = false }) {
+  function setColumns(env, { count, gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo = "whole", startNewColumn = false, activeBlock = null }) {
     const root = env.editor;
     const dims = cleanColumnDims(count, widthsMm, gapsMm);
     if (widthsMm !== undefined || gapsMm !== undefined) {
@@ -412,7 +412,8 @@
     const effectiveGap = dims ? toTwips(dims.gapsMm[0]) : gap;
     if (applyTo === "section" || applyTo === "point") {
       const range = env.runs.currentRange?.();
-      const active = range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0];
+      const liveActive = range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0];
+      const active = liveActive || (activeBlock && root.contains?.(activeBlock) ? activeBlock : null);
       let blocks;
       let before = null;
       if (applyTo === "point") {
@@ -424,11 +425,18 @@
       }
       if (blocks.length === 0) return false;
       const secNarrow = count === 2 && (narrow === "first" || narrow === "last") ? narrow : "none";
+      const twoCustom = count === 2 && secNarrow !== "none"
+        && Number.isFinite(w1Mm) && w1Mm >= MIN_WIDTH_MM && w1Mm <= MAX_WIDTH_MM
+        && Number.isFinite(w2Mm) && w2Mm >= MIN_WIDTH_MM && w2Mm <= MAX_WIDTH_MM;
       const eqBit = dims ? 0 : secNarrow === "none" ? 1 : 0;
       const colsAttr = `${count},${eqBit},${effectiveGap}`;
       const lookAttr = sep || secNarrow !== "none" ? `${sep ? 1 : 0},${secNarrow}` : "";
-      const widthsAttr = dims ? dims.widthsMm.map(toTwips).join(",") : "";
-      const gapsAttr = dims ? dims.gapsMm.map(toTwips).join(",") : "";
+      const widthsAttr = dims
+        ? dims.widthsMm.map(toTwips).join(",")
+        : twoCustom ? `${toTwips(roundMm(w1Mm))},${toTwips(roundMm(w2Mm))}` : "";
+      const gapsAttr = dims
+        ? dims.gapsMm.map(toTwips).join(",")
+        : twoCustom ? `${effectiveGap},0` : "";
       env.runs.withUndo(() => {
         if (before && !before.dataset.eoSectionBreak) before.dataset.eoSectionBreak = "continuous";
         if (applyTo === "point" && startNewColumn) blocks[0].dataset.eoColBreak = "1";
@@ -660,6 +668,7 @@
       w.setAttribute("max", String(MAX_WIDTH_MM));
       w.setAttribute("step", "0.5");
       w.setAttribute("aria-label", i + "단 너비");
+      if (i === 1) w.setAttribute("data-accesskey", "c");
       const wUnit = doc.createElement("span");
       wUnit.className = "dialog-unit";
       wUnit.textContent = "mm";
@@ -680,6 +689,7 @@
       g.setAttribute("max", String(DIM_MAX_SPACING_MM));
       g.setAttribute("step", "0.1");
       g.setAttribute("aria-label", i + "단 간격");
+      if (i === 1) g.setAttribute("data-accesskey", "s");
       const gUnit = doc.createElement("span");
       gUnit.className = "dialog-unit";
       gUnit.textContent = "mm";
@@ -898,10 +908,50 @@
     item?.click();
   }
 
+  const HELP_NOTE = "단 설정 도움말: 미리 설정·개수(1~12)·너비/간격(mm)·적용 대상";
+  let openedActiveBlock = null;
+
+  function clearHelpState(doc) {
+    doc.getElementById("btn-doc-col-help")?.setAttribute("aria-pressed", "false");
+  }
+
+  function activeBlockOf(env) {
+    const root = env.editor;
+    const range = env.runs?.currentRange?.();
+    return (range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0]) || null;
+  }
+
+  function activeSectionColumns(env, activeOverride = null) {
+    const active = activeOverride || activeBlockOf(env);
+    if (!active) return null;
+    const block = active.dataset?.eoCols
+      ? active
+      : (isSectionWrap(active) ? Array.from(active.children || []).find((c) => c.dataset?.eoCols) : active.closest?.("[data-eo-cols]"));
+    if (!block?.dataset?.eoCols) return null;
+    const m = SECTION_COLS_RE.exec(String(block.dataset.eoCols));
+    if (!m) return null;
+    const count = Math.max(1, Math.min(MAX_COLUMNS, Number.parseInt(m[1], 10) || 1));
+    const gap = Number.parseInt(m[3], 10);
+    const look = String(block.dataset.eoColLook || block.dataset.eoColsLook || "");
+    const lookParts = look.split(",");
+    const sep = lookParts[0] === "1";
+    const dims = count >= 2 ? sectionDims(block, count) : null;
+    const w1Mm = count === 2 && dims ? mmOfTwips(dims.widths[0]) : undefined;
+    const w2Mm = count === 2 && dims ? mmOfTwips(dims.widths[1]) : undefined;
+    const narrow = count === 2
+      ? (lookParts[1] === "first" || lookParts[1] === "last" ? lookParts[1] : narrowOf(w1Mm, w2Mm))
+      : "none";
+    const widthsMm = count >= 3 && dims ? dims.widths.map(mmOfTwips) : undefined;
+    const gapsMm = count >= 3 && dims ? dims.gaps.map(mmOfTwips) : undefined;
+    return { count, columns: { gap: Number.isFinite(gap) ? gap : DEFAULT_GAP, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } };
+  }
+
   function openDialog(env, kit) {
     const root = env.editor;
-    const count = Math.max(1, Number.parseInt(root.style.columnCount || "1", 10) || 1);
-    const columns = columnsOf(root);
+    openedActiveBlock = activeBlockOf(env);
+    const sectionState = activeSectionColumns(env, openedActiveBlock);
+    const count = sectionState ? sectionState.count : Math.max(1, Number.parseInt(root.style.columnCount || "1", 10) || 1);
+    const columns = sectionState ? sectionState.columns : columnsOf(root);
     const { gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } = columns;
     const gapMm = mmOfTwips(gap);
     const resolvedW1 = w1Mm || (narrow === "first" ? 50 : narrow === "last" ? 100 : defaultWidthMm(2, gapMm));
@@ -920,12 +970,13 @@
     const wsTable = env.document.getElementById("doc-col-ws-table");
     if (wsTable) wsTable.dataset.wsEdited = "0";
     syncWsTable(env.document, { count, equalWidth, gapMm, w1Mm: resolvedW1, w2Mm: resolvedW2, widthsMm, gapsMm });
-    kit.setSelect("doc-col-apply-to", "whole");
+    kit.setSelect("doc-col-apply-to", sectionState ? "section" : "whole");
     kit.setChecked("doc-col-start-new", false);
     syncStartNewColumn(env.document);
     syncPresetCards(env.document, count, narrow);
     syncOrientationChoice(env.document, root);
     paintColumnPreview(env.document);
+    clearHelpState(env.document);
     kit.note("doc-col-status", "");
     kit.openDialog("doc-columns-dialog");
   }
@@ -985,7 +1036,9 @@
     const applyTo = applyValue === "point" ? "point" : applyValue === "section" ? "section" : "whole";
     const startNewColumn = applyTo === "point" && kit.checked("doc-col-start-new");
     const landscape = doc.getElementById("doc-col-orient-landscape")?.checked === true;
-    setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo, startNewColumn });
+    const activeBlock = openedActiveBlock;
+    openedActiveBlock = null;
+    setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo, startNewColumn, activeBlock });
     setPageOrientation(env, landscape);
     kit.closeDialog("doc-columns-dialog");
     feedback(env, count > 1 ? "단 " + count + "개 적용 완료" : "한 단으로 되돌렸습니다");
@@ -1009,7 +1062,41 @@
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(env0.document);
     let env = env0;
     const doc = env0.document;
-    doc.getElementById("btn-doc-col-ok")?.addEventListener("click", () => applyDialog(env, kit));
+    const toggleHelp = () => {
+      const btn = doc.getElementById("btn-doc-col-help");
+      const dlg = doc.getElementById("doc-columns-dialog");
+      const active = btn?.getAttribute("aria-pressed") === "true";
+      if (active) {
+        clearHelpState(doc);
+        kit.note("doc-col-status", "");
+        return;
+      }
+      btn?.setAttribute("aria-pressed", "true");
+      kit.note("doc-col-status", HELP_NOTE);
+      if (dlg) {
+        const EventCtor = doc.defaultView?.CustomEvent || host.CustomEvent;
+        const ev = typeof EventCtor === "function"
+          ? new EventCtor("eo-dialog-help", { bubbles: true, detail: { dialogId: "doc-columns-dialog", topic: "columns" } })
+          : { type: "eo-dialog-help", bubbles: true, detail: { dialogId: "doc-columns-dialog", topic: "columns" } };
+        dlg.dispatchEvent(ev);
+      }
+    };
+    doc.getElementById("btn-doc-col-help")?.addEventListener("click", toggleHelp);
+    doc.getElementById("doc-columns-dialog")?.addEventListener("close", () => {
+      if (doc.getElementById("doc-columns-dialog")?.open) return;
+      openedActiveBlock = null;
+      clearHelpState(doc);
+    });
+    doc.getElementById("doc-columns-dialog")?.addEventListener("keydown", (ev) => {
+      if (ev.key === "F1" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
+        ev.preventDefault?.();
+        toggleHelp();
+      }
+    });
+    doc.getElementById("btn-doc-col-ok")?.addEventListener("click", () => {
+      clearHelpState(doc);
+      applyDialog(env, kit);
+    });
     const syncVisible = () => {
       const count = Math.max(1, Math.round(Number(kit.val("doc-col-count"))) || 1);
       const narrow = count === 2 ? kit.val("doc-col-narrow") || "none" : "none";
@@ -1038,6 +1125,7 @@
       syncWsTable(doc, { count, equalWidth, gapMm, w1Mm, w2Mm, widthsMm: widthsMm.length === count ? widthsMm : undefined, gapsMm: gapsMm.length === count ? gapsMm : undefined });
     };
     const updateDims = (equalOverride) => {
+      clearHelpState(doc);
       kit.note("doc-col-status", "");
       const count = Math.max(1, Math.round(parseNum(kit.val("doc-col-count"))) || 1);
       if (count !== 2 || equalOverride === true) kit.setSelect("doc-col-narrow", "none");
@@ -1055,6 +1143,7 @@
     const applyPresetChoice = (value) => {
       const choice = PRESET_CHOICES[value];
       if (!choice) return;
+      clearHelpState(doc);
       kit.note("doc-col-status", "");
       const curGap = parseNum(kit.val("doc-col-gap"));
       if (!Number.isFinite(curGap) || curGap < 0 || toTwips(curGap) > MAX_GAP_TWIPS) {
@@ -1074,9 +1163,13 @@
     presetGroup?.addEventListener("change", (ev) => applyPresetChoice(ev.target?.value));
     presetGroup?.addEventListener("click", (ev) => {
       const input = ev.target?.matches?.('input[name="doc-col-preset"]') ? ev.target : null;
-      if (input?.checked) applyPresetChoice(input.value);
+      if (input) {
+        input.checked = true;
+        applyPresetChoice(input.value);
+      }
     });
     doc.getElementById("doc-col-equal-width")?.addEventListener("change", (ev) => {
+      clearHelpState(doc);
       kit.note("doc-col-status", "");
       const equal = Boolean(ev.target?.checked);
       const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(parseNum(kit.val("doc-col-count"))) || 1));
@@ -1120,6 +1213,7 @@
       const target = ev.target;
       const kind = target?.dataset?.eoWsKind;
       if (kind !== "width" && kind !== "spacing") return;
+      clearHelpState(doc);
       kit.note("doc-col-status", "");
       const wsTable = doc.getElementById("doc-col-ws-table");
       if (wsTable) wsTable.dataset.wsEdited = "1";
@@ -1201,13 +1295,23 @@
     wsBody?.addEventListener("input", onWsField);
     wsBody?.addEventListener("change", onWsField);
     doc.getElementById("doc-col-apply-to")?.addEventListener("change", () => {
+      clearHelpState(doc);
+      kit.note("doc-col-status", "");
       syncStartNewColumn(doc);
       paintColumnPreview(doc);
+    });
+    doc.getElementById("doc-col-start-new")?.addEventListener("change", () => {
+      clearHelpState(doc);
+      kit.note("doc-col-status", "");
     });
     for (const input of doc.querySelectorAll('input[name="doc-col-orient"]')) {
       input.addEventListener("change", () => paintColumnPreview(doc));
     }
-    doc.getElementById("doc-col-sep")?.addEventListener("change", () => paintColumnPreview(doc));
+    doc.getElementById("doc-col-sep")?.addEventListener("change", () => {
+      clearHelpState(doc);
+      kit.note("doc-col-status", "");
+      paintColumnPreview(doc);
+    });
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
     for (const [cmd, preset] of Object.entries(PRESETS)) {
       commands.register(cmd, (e) => {

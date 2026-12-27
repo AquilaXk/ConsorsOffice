@@ -969,3 +969,80 @@ test("wasm-preflight: opaque sandbox origin skips cross-origin Worker and still 
     globalThis.location = prevLocation;
   }
 });
+
+test("wasm-preflight: accepts HWP 5.0 trailing deflate padding under strict WebKit DecompressionStream while rejecting truncated streams", async () => {
+  const { analyzeDocumentPreflight } = await import("../apps/hwp-studio/src/embed/wasm-preflight.ts");
+  const samplePath = path.join(REPO, "third_party/rhwp/rhwp-studio/public/samples/biz_plan.hwp");
+  if (!fs.existsSync(samplePath)) return;
+  const bizPlan = new Uint8Array(fs.readFileSync(samplePath));
+
+  // Simulate WebKit DecompressionStream('deflate-raw'), which drops the chunk and throws
+  // `TypeError: Extra bytes past the end.` when trailing bytes follow BFINAL or on truncated EOF.
+  const NativeDS = globalThis.DecompressionStream;
+  globalThis.DecompressionStream = class StrictWebKitDeflateRaw {
+    constructor(format) {
+      if (format !== "deflate-raw") return new NativeDS(format);
+      const chunks = [];
+      let readableController = null;
+      this.readable = new ReadableStream({
+        start(controller) {
+          readableController = controller;
+        },
+      });
+      this.writable = new WritableStream({
+        write(chunk) {
+          chunks.push(new Uint8Array(chunk));
+        },
+        close() {
+          const all = Buffer.concat(chunks);
+          if (all.length === 0) {
+            readableController.error(new TypeError("Extra bytes past the end."));
+            return;
+          }
+          const inf = zlib.createInflateRaw();
+          const out = [];
+          let finished = false;
+          inf.on("data", (d) => out.push(d));
+          inf.on("end", () => {
+            finished = true;
+            if (inf.bytesWritten < all.length) {
+              readableController.error(new TypeError("Extra bytes past the end."));
+              return;
+            }
+            if (out.length > 0) readableController.enqueue(new Uint8Array(Buffer.concat(out)));
+            readableController.close();
+          });
+          inf.on("error", () => {
+            if (!finished) readableController.error(new TypeError("Failed to Decode Data."));
+          });
+          inf.end(all);
+        },
+      });
+    }
+  };
+  try {
+    const res = await analyzeDocumentPreflight(bizPlan);
+    assert.equal(res.ok, true, `biz_plan.hwp must pass under strict WebKit deflate-raw (got ${res.reason}: ${res.message})`);
+    assert.ok((res.stats.recordCount ?? 0) > 100, "full decompressed records were scanned after trimming trailer");
+
+    // A truncated HWP 5.0 compressed stream must still fail closed even though WebKit throws the same message.
+    const rawPayload = Buffer.alloc(512);
+    for (let i = 0; i < rawPayload.length; i += 1) rawPayload[i] = (i * 37 + 13) & 0xff;
+    const fullDeflated = zlib.deflateRawSync(rawPayload);
+    const truncated = buildSyntheticHwp5(fullDeflated.subarray(0, Math.max(4, Math.floor(fullDeflated.length / 2))), { compressed: true });
+    const truncRes = await analyzeDocumentPreflight(truncated);
+    assert.equal(truncRes.ok, false);
+    assert.equal(truncRes.reason, "OLE2_MALFORMED");
+
+    // An OOM record-bomb stream with an 8-byte trailer must still fail closed with HWP5_TOO_MANY_RECORDS.
+    const manyRecords = Buffer.alloc(4 * 256, 0);
+    for (let i = 0; i < 256; i += 1) manyRecords.writeUInt32LE(66, i * 4);
+    const bombWithTrailer = Buffer.concat([zlib.deflateRawSync(manyRecords), Buffer.from([1, 2, 3, 4, 5, 6, 0, 0])]);
+    const bombHwp5 = buildSyntheticHwp5(bombWithTrailer, { compressed: true });
+    const bombRes = await analyzeDocumentPreflight(bombHwp5, { maxHwp5Records: 100 });
+    assert.equal(bombRes.ok, false);
+    assert.equal(bombRes.reason, "HWP5_TOO_MANY_RECORDS");
+  } finally {
+    globalThis.DecompressionStream = NativeDS;
+  }
+});

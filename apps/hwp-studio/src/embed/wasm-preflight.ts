@@ -228,21 +228,43 @@ interface ZipEntryMeta {
   readonly localHeaderOffset: number;
 }
 
+interface DeflateRawPassResult {
+  readonly reason: WasmPreflightReason | null;
+  readonly emittedBytes: number;
+  readonly trailingJunk: boolean;
+  readonly errorCode: string | null;
+}
+
+function getTrailingJunkErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null;
+  const code: unknown = Reflect.get(error, 'code');
+  return typeof code === 'string' ? code : null;
+}
+
+function isTrailingJunkAfterStreamEnd(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if (getTrailingJunkErrorCode(error) === 'ERR_TRAILING_JUNK_AFTER_STREAM_END') return true;
+  const message: unknown = Reflect.get(error, 'message');
+  return typeof message === 'string'
+    && /trailing|junk|extra\s+bytes|past\s+the\s+end/i.test(message);
+}
+
 /**
- * Streams a raw-deflate buffer through `DecompressionStream('deflate-raw')` in 32 KiB slices.
+ * Runs one pass of raw-deflate streaming through `DecompressionStream('deflate-raw')` in 32 KiB slices.
  * Fails closed (`UNSUPPORTED_RUNTIME` or `malformedReason`) if runtime support is missing or
  * the compressed stream is corrupt/truncated.
  */
-async function streamDeflateRaw(
+async function runDeflateRawOnce(
   compressed: Uint8Array,
   onChunk: (chunk: Uint8Array) => WasmPreflightReason | null,
   malformedReason: WasmPreflightReason,
-): Promise<WasmPreflightReason | null> {
+): Promise<DeflateRawPassResult> {
   if (typeof DecompressionStream !== 'function' || typeof ReadableStream !== 'function') {
-    return 'UNSUPPORTED_RUNTIME';
+    return { reason: 'UNSUPPORTED_RUNTIME', emittedBytes: 0, trailingJunk: false, errorCode: null };
   }
   const SLICE = 32 * 1024;
   let offset = 0;
+  let emittedBytes = 0;
   const source = new ReadableStream<Uint8Array>({
     pull(controller) {
       if (offset >= compressed.byteLength) {
@@ -261,17 +283,32 @@ async function streamDeflateRaw(
       const { done, value } = await reader.read();
       if (done) break;
       if (!value || value.byteLength === 0) continue;
+      emittedBytes += value.byteLength;
       const failure = onChunk(value);
       if (failure) {
         await reader.cancel().catch(() => undefined);
-        return failure;
+        return { reason: failure, emittedBytes, trailingJunk: false, errorCode: null };
       }
     }
-    return null;
-  } catch {
+    return { reason: null, emittedBytes, trailingJunk: false, errorCode: null };
+  } catch (error) {
     await reader.cancel().catch(() => undefined);
-    return malformedReason;
+    return {
+      reason: malformedReason,
+      emittedBytes,
+      trailingJunk: isTrailingJunkAfterStreamEnd(error),
+      errorCode: getTrailingJunkErrorCode(error),
+    };
   }
+}
+
+async function streamDeflateRaw(
+  compressed: Uint8Array,
+  onChunk: (chunk: Uint8Array) => WasmPreflightReason | null,
+  malformedReason: WasmPreflightReason,
+): Promise<WasmPreflightReason | null> {
+  const pass = await runDeflateRawOnce(compressed, onChunk, malformedReason);
+  return pass.reason;
 }
 
 async function inspectZip(data: Uint8Array, limits: ResolvedLimits): Promise<WasmPreflightResult> {
@@ -759,16 +796,111 @@ function feedHwp5Bytes(
   return null;
 }
 
+const MAX_HWP5_TRAILING_PADDING_BYTES = 512;
+const MAX_HWP5_TRAILING_SCAN_LEN = 32;
+const MAX_HWP5_TRAILING_RETRY_BYTES = 4 * 1024 * 1024;
+
+function isCleanHwp5RecordBoundary(state: Hwp5ScanState, baseRecordCount: number): boolean {
+  return state.phase === 'header'
+    && state.bufLen === 0
+    && state.payloadRemaining === 0
+    && state.recordCount > baseRecordCount;
+}
+
+function buildHwp5TrailingTrimCandidates(compressed: Uint8Array): number[] {
+  const len = compressed.byteLength;
+  const seen = new Set<number>();
+  const candidates: number[] = [];
+  const push = (trim: number) => {
+    if (trim <= 0 || trim >= len || seen.has(trim)) return;
+    seen.add(trim);
+    candidates.push(trim);
+  };
+
+  // Most real HWP 5.0 writers append an 8-byte trailer after raw-deflate BFINAL; try it first.
+  push(8);
+  let trailingZeros = 0;
+  const zeroLimit = Math.min(len - 1, MAX_HWP5_TRAILING_PADDING_BYTES);
+  while (trailingZeros < zeroLimit && compressed[len - 1 - trailingZeros] === 0) {
+    trailingZeros += 1;
+  }
+  if (trailingZeros > 0) {
+    push(trailingZeros);
+    if (trailingZeros + 8 <= MAX_HWP5_TRAILING_PADDING_BYTES) push(trailingZeros + 8);
+  }
+  for (const common of [4, 2, 12, 16]) push(common);
+  if (len <= 256 * 1024) {
+    for (let trim = 1; trim <= MAX_HWP5_TRAILING_SCAN_LEN; trim += 1) push(trim);
+  }
+  return candidates;
+}
+
 async function scanDeflatedHwp5Stream(
   compressed: Uint8Array,
   state: Hwp5ScanState,
   limits: ResolvedLimits,
 ): Promise<WasmPreflightReason | null> {
-  return streamDeflateRaw(
+  const baseRecordCount = state.recordCount;
+  const baseUncompressedBytes = state.totalUncompressedBytes;
+  const baseMaxRatio = state.maxStreamRatio;
+
+  const firstPass = await runDeflateRawOnce(
     compressed,
     (chunk) => feedHwp5Bytes(chunk, state, limits),
     'OLE2_MALFORMED',
   );
+  if (firstPass.reason === null) return null;
+  if (firstPass.reason !== 'OLE2_MALFORMED' || !firstPass.trailingJunk) {
+    return firstPass.reason;
+  }
+
+  const firstPassRecordCount = state.recordCount;
+  const firstPassUncompressed = state.totalUncompressedBytes;
+  const firstPassMaxRatio = state.maxStreamRatio;
+  const firstPassCleanBoundary = isCleanHwp5RecordBoundary(state, baseRecordCount);
+
+  // WebKit's DecompressionStream('deflate-raw') rejects the whole chunk containing trailing
+  // trailer/padding bytes (emitting 0 bytes for <=32 KiB streams) with "Extra bytes past the end.".
+  // Re-verify by trimming known HWP 5.0 trailing padding so 100% of decompressed bytes are scanned
+  // while truncated/corrupt streams still fail closed.
+  let retriedBytes = 0;
+  for (const trim of buildHwp5TrailingTrimCandidates(compressed)) {
+    const trimmedLen = compressed.byteLength - trim;
+    if (retriedBytes > 0 && retriedBytes + trimmedLen > MAX_HWP5_TRAILING_RETRY_BYTES) break;
+    retriedBytes += trimmedLen;
+
+    state.recordCount = baseRecordCount;
+    state.totalUncompressedBytes = baseUncompressedBytes;
+    state.maxStreamRatio = baseMaxRatio;
+    resetStreamParser(state, trimmedLen);
+
+    const retry = await runDeflateRawOnce(
+      compressed.subarray(0, trimmedLen),
+      (chunk) => feedHwp5Bytes(chunk, state, limits),
+      'OLE2_MALFORMED',
+    );
+    if (retry.reason === null) {
+      if (isCleanHwp5RecordBoundary(state, baseRecordCount)) return null;
+      continue;
+    }
+    if (retry.reason !== 'OLE2_MALFORMED') return retry.reason;
+  }
+
+  if (
+    firstPass.errorCode === 'ERR_TRAILING_JUNK_AFTER_STREAM_END'
+    && firstPass.emittedBytes > 0
+    && firstPassCleanBoundary
+  ) {
+    state.recordCount = firstPassRecordCount;
+    state.totalUncompressedBytes = firstPassUncompressed;
+    state.maxStreamRatio = firstPassMaxRatio;
+    return null;
+  }
+
+  state.recordCount = baseRecordCount;
+  state.totalUncompressedBytes = baseUncompressedBytes;
+  state.maxStreamRatio = baseMaxRatio;
+  return 'OLE2_MALFORMED';
 }
 
 function readOle2Chain(

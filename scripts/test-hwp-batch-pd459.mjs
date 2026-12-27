@@ -383,6 +383,8 @@ test("문서 암호 변경 및 해제 of a document that was opened with its pas
   await sp.changeCommand.execute(services);
   assert.equal(asked[0].askCurrent, false);
   assert.equal(sp.isSet(wasm), false, "a request the checks refuse is not taken");
+  assert.equal(await asked[0].validate({ kind: "change", current: null, next: "short", confirm: "short" }), null, "5-char password meets minimum length boundary");
+  await wasm.clearSavePassword("short");
   answer = { kind: "change", current: null, next: "brand-new", confirm: "brand-new" };
   await sp.changeCommand.execute(services);
   assert.equal(sp.isSet(wasm), true);

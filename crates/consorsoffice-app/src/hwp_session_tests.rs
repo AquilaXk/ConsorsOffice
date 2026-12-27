@@ -615,3 +615,213 @@ fn worker_pool_panic_recovery_drops_session_and_keeps_pool_healthy() {
     );
     assert_eq!(outline["ok"], true, "{outline}");
 }
+
+#[test]
+fn snapshot_memory_budget_fifo_eviction_and_active_session_preservation() {
+    use consorsoffice_formats::hwp_engine::HwpEditorSession;
+
+    // 1. Recursive byte estimator counts table cell text (not just top-level paragraph runs).
+    let mut sess = HwpEditorSession::create_blank(None);
+    let base_est = sess.document_estimated_bytes();
+    let table_cmd = json!({
+        "InsertTable": { "section": 0, "paragraph_index": 0, "rows": 2, "cols": 2 }
+    });
+    sess.editor_mut()
+        .execute_command_json(&table_cmd.to_string())
+        .unwrap();
+    let payload_text = "가".repeat(40_000); // ~120 KiB UTF-8 inside a table cell
+    sess.editor_mut()
+        .set_table_cell_text(0, 0, 0, 0, 0, &payload_text)
+        .unwrap();
+    let with_table_est = sess.document_estimated_bytes();
+    assert!(
+        with_table_est >= base_est + 100_000,
+        "table cell text must be counted in document_estimated_bytes: base={base_est}, with_table={with_table_est}"
+    );
+
+    // 2. FIFO insertion-order eviction (evicts oldest inserted ID 50, NOT numerically smallest ID 10).
+    let snap_size = with_table_est.max(4096);
+    let two_snap_budget = snap_size.saturating_mul(2).saturating_add(4096);
+    assert_eq!(
+        sess.save_snapshot_with_budget(Some(50), two_snap_budget)
+            .unwrap(),
+        50
+    );
+    assert_eq!(
+        sess.save_snapshot_with_budget(Some(10), two_snap_budget)
+            .unwrap(),
+        10
+    );
+    assert_eq!(
+        sess.save_snapshot_with_budget(Some(20), two_snap_budget)
+            .unwrap(),
+        20
+    );
+    assert!(
+        !sess.restore_snapshot(50),
+        "oldest inserted snapshot (50) must be evicted first in FIFO order"
+    );
+    assert!(
+        sess.restore_snapshot(10),
+        "newer snapshot (10) must survive FIFO eviction"
+    );
+
+    // 3. Single snapshot exceeding budget fails closed BEFORE cloning without wiping existing snapshots.
+    let err = sess
+        .save_snapshot_with_budget(Some(99), 1024)
+        .expect_err("oversized snapshot must fail closed");
+    assert!(
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+        "expected ResourceBudgetExceeded, got {err:?}"
+    );
+    assert!(
+        sess.restore_snapshot(20),
+        "existing snapshot must remain intact after failed save_snapshot"
+    );
+
+    // 4. Registry NEVER evicts the active session when snapshot or mutation hits max_total_bytes.
+    let tight = Limits {
+        max_sessions: 4,
+        max_total_bytes: 160 * 1024,
+        idle_ttl: Duration::from_secs(60),
+    };
+    let reg = Registry::new(tight);
+    let now = Instant::now();
+    let created = call(&reg, "win-budget", json!({ "op": "createBlank" }), now);
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+    assert_eq!(reg.len(), 1);
+
+    // Attempt a mutation that exceeds max_total_bytes (200 KiB text > 160 KiB cap).
+    let huge = "A".repeat(200_000);
+    let over_mut = call(
+        &reg,
+        "win-budget",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": huge } }
+        }),
+        now,
+    );
+    assert_eq!(over_mut["ok"], false, "oversized mutation must fail closed");
+    assert_eq!(
+        over_mut["code"], "budget_exceeded",
+        "expected budget_exceeded error code, got: {over_mut}"
+    );
+    // Active session MUST still exist and remain usable (never silently deleted!).
+    assert_eq!(
+        reg.len(),
+        1,
+        "active session must never be silently evicted"
+    );
+    let snap_after = call(
+        &reg,
+        "win-budget",
+        json!({ "op": "getSnapshot", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(
+        snap_after["ok"], true,
+        "active session must remain alive after rejected mutation: {snap_after}"
+    );
+    assert_eq!(
+        snap_after["editorCache"]["sections"][0]["paragraphs"][0]["text"], "",
+        "oversized mutation must be rolled back"
+    );
+
+    // getPageLayerTree must return authoritative revision alongside layerTree.
+    let page_tree = call(
+        &reg,
+        "win-budget",
+        json!({ "op": "getPageLayerTree", "sessionId": sid, "pageIndex": 0 }),
+        now,
+    );
+    assert_eq!(page_tree["ok"], true, "{page_tree}");
+    assert!(
+        page_tree["revision"].is_u64(),
+        "getPageLayerTree must include numeric revision: {page_tree}"
+    );
+}
+
+#[test]
+fn register_host_font_requires_owned_session_and_protects_builtins_and_cap() {
+    use consorsoffice_formats::hwp_engine::encode_standard_base64;
+
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let fake_sfnt_b64 = encode_standard_base64(&[0, 1, 0, 0, 0, 1, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+    // 1. Missing sessionId is rejected (no owner bypass!).
+    let no_sid = call(
+        &reg,
+        "win-a",
+        json!({
+            "op": "registerHostFont",
+            "family": "CustomTestFontA",
+            "bytesBase64": fake_sfnt_b64
+        }),
+        now,
+    );
+    assert_eq!(no_sid["ok"], false, "missing sessionId must fail: {no_sid}");
+
+    let created = call(&reg, "win-a", json!({ "op": "createBlank" }), now);
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    // 2. Wrong owner is rejected.
+    let wrong_owner = call(
+        &reg,
+        "win-b",
+        json!({
+            "op": "registerHostFont",
+            "sessionId": sid,
+            "family": "CustomTestFontA",
+            "bytesBase64": fake_sfnt_b64
+        }),
+        now,
+    );
+    assert_eq!(wrong_owner["ok"], false);
+    assert_eq!(wrong_owner["expired"], true);
+
+    // 3. Overwriting protected built-in families is rejected Fail-Closed.
+    for builtin in ["Noto Sans KR", "noto sans kr", "함초롬바탕", "맑은 고딕"] {
+        let res = call(
+            &reg,
+            "win-a",
+            json!({
+                "op": "registerHostFont",
+                "sessionId": sid,
+                "family": builtin,
+                "bytesBase64": fake_sfnt_b64
+            }),
+            now,
+        );
+        assert_eq!(
+            res["ok"], false,
+            "overwriting builtin family {builtin} must be forbidden: {res}"
+        );
+    }
+
+    // 4. Exceeding MAX_HOST_HWP_FONTS (32) fails closed.
+    let mut hit_cap = false;
+    for idx in 0..40 {
+        let res = call(
+            &reg,
+            "win-a",
+            json!({
+                "op": "registerHostFont",
+                "sessionId": sid,
+                "family": format!("CapTestFont_{idx}"),
+                "bytesBase64": fake_sfnt_b64
+            }),
+            now,
+        );
+        if res["ok"] == false {
+            hit_cap = true;
+            break;
+        }
+    }
+    assert!(
+        hit_cap,
+        "registerHostFont must fail closed past MAX_HOST_HWP_FONTS"
+    );
+}

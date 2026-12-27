@@ -278,9 +278,9 @@ impl Registry {
         if let Some(entry) = inner.sessions.get_mut(id) {
             entry.bytes = bytes;
         }
-        if !self.reserve_total_locked(&mut inner, Some(id), bytes) {
-            inner.sessions.remove(id);
-        }
+        // Evict only OTHER idle/LRU sessions to stay within max_total_bytes; NEVER silently
+        // delete the active session `id` after its call already returned Ok(...).
+        let _ = self.reserve_total_locked(&mut inner, Some(id), bytes);
     }
 
     pub(crate) fn close(&self, id: &str, owner: &str) -> bool {
@@ -725,10 +725,12 @@ fn handle_register_host_font(
     owner: &str,
     now: Instant,
 ) -> String {
-    if let Some(session_id) = get_str(obj, &["sessionId", "session_id"]).filter(|s| !s.is_empty()) {
-        if reg.checkout(session_id, owner, now).is_none() {
-            return EXPIRED_JSON.to_string();
-        }
+    let session_id = match req_str(obj, &["sessionId", "session_id"]) {
+        Ok(id) => id,
+        Err(err) => return error_json(&err),
+    };
+    if reg.checkout(session_id, owner, now).is_none() {
+        return EXPIRED_JSON.to_string();
     }
     let family = match req_str(obj, &["family"]) {
         Ok(f) => f.to_string(),
@@ -816,8 +818,16 @@ fn run_mutation(
         + Send
         + 'static,
 ) -> String {
+    let max_total_bytes = reg.limits.max_total_bytes;
     run_session_json(reg, session_id, owner, now, move |session| {
         let result = work(session)?;
+        if session.refresh_estimated_bytes() > max_total_bytes {
+            let _ = session.editor_mut().undo();
+            let _ = session.refresh_estimated_bytes();
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "HWP 세션 메모리 한도를 초과해 변경을 취소했습니다.".to_string(),
+            ));
+        }
         let delta =
             session.build_edit_turn_delta(result, opts.dirty_max, opts.caret, opts.cache_sync);
         serde_json::to_value(&delta).map_err(|err| {
@@ -1086,6 +1096,7 @@ fn try_dispatch_query(
                     Ok(json!({
                         "ok": true,
                         "pageIndex": page_index,
+                        "revision": session.editor().revision(),
                         "layerTree": layer_tree,
                     }))
                 },
@@ -1683,13 +1694,16 @@ fn try_dispatch_query(
                 .get("snapshotId")
                 .or_else(|| obj.get("snapshot_id"))
                 .and_then(Value::as_u64);
+            let max_total_bytes = reg.limits.max_total_bytes;
             Some(run_session_json(
                 reg,
                 session_id,
                 owner,
                 now,
                 move |session| {
-                    let id = session.save_snapshot(requested_id);
+                    let doc_bytes = session.document_estimated_bytes();
+                    let snap_budget = max_total_bytes.saturating_sub(doc_bytes);
+                    let id = session.save_snapshot_with_budget(requested_id, snap_budget)?;
                     Ok(json!({ "ok": true, "snapshotId": id }))
                 },
             ))

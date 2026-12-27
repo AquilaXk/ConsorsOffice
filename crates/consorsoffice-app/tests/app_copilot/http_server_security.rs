@@ -340,7 +340,12 @@ fn test_bundle_files_are_binary_exact_with_mime_and_iframe_csp() {
     let has_wasm = std::fs::read_dir(bundle.join("assets"))
         .unwrap()
         .filter_map(Result::ok)
-        .any(|e| e.file_name().to_string_lossy().ends_with(".wasm"));
+        .any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .ends_with(".wasm")
+        });
     assert!(
         !has_wasm,
         "native Rust IPC bundle must contain zero .wasm modules (PD-1095)"

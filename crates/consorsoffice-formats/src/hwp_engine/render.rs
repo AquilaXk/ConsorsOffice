@@ -1,7 +1,7 @@
 //! `hwp2x` layout, SVG, PNG, and PDF 1.7 rendering helpers with isolated host font injection.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use hwp2x::model::{HeadingKind, Run};
 use hwp2x::{
@@ -21,15 +21,36 @@ use crate::{ConsorsOfficeError, FormatDetector, ZipArchiveCodec};
 
 /// Maximum rasterized PNG pixel count per page (16 Mpixel = 4096 x 4096).
 pub const MAX_HWP_PNG_PIXELS: u64 = 16_777_216;
+/// Maximum distinct user-supplied host fonts accepted via IPC `registerHostFont`.
+pub const MAX_HOST_HWP_FONTS: usize = 32;
+/// Maximum cumulative bytes of user-supplied host fonts accepted via IPC `registerHostFont` (64 MiB).
+pub const MAX_HOST_HWP_FONT_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+const PROTECTED_BUILTIN_FONT_FAMILIES: [&str; 3] = ["noto sans kr", "함초롬바탕", "맑은 고딕"];
+
+#[derive(Default)]
+struct UserHostFontTracker {
+    entries: HashMap<(String, bool, bool), usize>,
+    total_bytes: usize,
+}
 
 static HOST_HWP_FONT_DB: OnceLock<SharedFontDb> = OnceLock::new();
+static USER_HOST_FONT_TRACKER: OnceLock<Mutex<UserHostFontTracker>> = OnceLock::new();
 
 fn host_font_db() -> SharedFontDb {
     HOST_HWP_FONT_DB.get_or_init(SharedFontDb::new).clone()
 }
 
-/// Registers bundled/host TrueType or OpenType font bytes into the isolated `hwp2x` [`SharedFontDb`]
-/// so layout and PDF rendering never probe the system filesystem implicitly.
+fn user_host_font_tracker() -> &'static Mutex<UserHostFontTracker> {
+    USER_HOST_FONT_TRACKER.get_or_init(|| Mutex::new(UserHostFontTracker::default()))
+}
+
+fn is_protected_builtin_family(family: &str) -> bool {
+    let lower = family.trim().to_ascii_lowercase();
+    PROTECTED_BUILTIN_FONT_FAMILIES.contains(&lower.as_str())
+}
+
+/// Registers trusted bundled/desktop TrueType or OpenType font bytes into the isolated `hwp2x`
+/// [`SharedFontDb`] so layout and PDF rendering never probe the system filesystem implicitly.
 pub fn register_host_hwp_font(family: &str, bold: bool, italic: bool, sfnt_bytes: &[u8]) {
     if sfnt_bytes.len() < 12 {
         return;
@@ -47,6 +68,51 @@ pub fn register_host_hwp_font(family: &str, bold: bool, italic: bool, sfnt_bytes
             let _ = db.register_category_bytes(category, bold, italic, sfnt_bytes.to_vec(), 0);
         }
     }
+}
+
+/// Registers an untrusted session/IPC-supplied host font into the shared [`SharedFontDb`] under
+/// strict count (32), cumulative byte (64 MiB), and built-in family protection bounds.
+pub fn register_user_host_hwp_font(
+    family: &str,
+    bold: bool,
+    italic: bool,
+    sfnt_bytes: &[u8],
+) -> Result<(), ConsorsOfficeError> {
+    if sfnt_bytes.len() < 12 {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "글꼴 데이터가 너무 작습니다.".to_string(),
+        ));
+    }
+    let trimmed = family.trim();
+    if is_protected_builtin_family(trimmed) {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "기본 내장 글꼴 패밀리는 덮어쓸 수 없습니다.".to_string(),
+        ));
+    }
+    let key = (trimmed.to_ascii_lowercase(), bold, italic);
+    let mut tracker = user_host_font_tracker()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let prev_bytes = tracker.entries.get(&key).copied().unwrap_or(0);
+    if prev_bytes == 0 && tracker.entries.len() >= MAX_HOST_HWP_FONTS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "등록 가능한 사용자 글꼴 수 상한({MAX_HOST_HWP_FONTS}개)을 초과했습니다."
+        )));
+    }
+    let projected = tracker
+        .total_bytes
+        .saturating_sub(prev_bytes)
+        .saturating_add(sfnt_bytes.len());
+    if projected > MAX_HOST_HWP_FONT_TOTAL_BYTES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+            "등록 가능한 사용자 글꼴 누적 메모리 상한(64 MiB)을 초과했습니다.".to_string(),
+        ));
+    }
+    let db = host_font_db();
+    let _ = db.register_font_bytes(trimmed, bold, italic, sfnt_bytes.to_vec());
+    tracker.entries.insert(key, sfnt_bytes.len());
+    tracker.total_bytes = projected;
+    Ok(())
 }
 
 /// Returns an isolated [`FontEnvironment`] backed by the registered host [`SharedFontDb`].

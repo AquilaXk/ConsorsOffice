@@ -21,7 +21,12 @@ async function loadEngine() {
 
 test("hwp2x exposes password and plain exports plus convertToEditable but no distribution-document write API", async () => {
   const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");
-  const methods = [...new Set([...sessionRs.matchAll(/^\s*"([A-Za-z0-9_]+)"\s*=>/gm)].map((match) => match[1]))];
+  const methods = [
+    ...new Set(
+      [...sessionRs.matchAll(/^\s*((?:"[A-Za-z0-9_]+"(?:\s*\|\s*"[A-Za-z0-9_]+")*))\s*=>/gm)]
+        .flatMap((match) => [...match[1].matchAll(/"([A-Za-z0-9_]+)"/g)].map((m) => m[1])),
+    ),
+  ];
   for (const name of ["exportHwp", "exportHwpProtected", "exportHwpx", "exportHwpxProtected", "convertToEditable"]) {
     assert.ok(methods.includes(name), `${name} is part of the public API`);
   }

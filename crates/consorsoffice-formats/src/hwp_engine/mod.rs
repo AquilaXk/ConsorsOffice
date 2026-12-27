@@ -29,8 +29,9 @@ pub(crate) use hwpx_rich::read_hwpx;
 pub use preflight::MAX_HWP_COMPRESSION_RATIO;
 pub use render::{
     font_env_with_ttf, host_hwp_font_env, layout_hwp_bytes, register_host_hwp_font,
-    render_hwp_first_page_png, render_hwp_page_svg, render_hwp_to_pdf, render_hwp_to_pdf_default,
-    render_hwp_to_pngs, render_hwp_to_svgs,
+    register_user_host_hwp_font, render_hwp_first_page_png, render_hwp_page_svg, render_hwp_to_pdf,
+    render_hwp_to_pdf_default, render_hwp_to_pngs, render_hwp_to_svgs, MAX_HOST_HWP_FONTS,
+    MAX_HOST_HWP_FONT_TOTAL_BYTES,
 };
 pub use session::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
@@ -40,7 +41,7 @@ pub use session::{
     ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
     MAX_HWP_SESSION_BATCH_COMMANDS, MAX_HWP_SESSION_DELTA_TREES, MAX_HWP_SESSION_FONT_BASE64_LEN,
     MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INITIAL_TREES, MAX_HWP_SESSION_INPUT_BYTES,
-    MAX_HWP_SESSION_SNAPSHOTS,
+    MAX_HWP_SESSION_SNAPSHOTS, MAX_HWP_SESSION_SNAPSHOT_BYTES,
 };
 
 use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector};

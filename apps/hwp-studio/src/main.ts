@@ -828,7 +828,7 @@ installEmbedRuntime({
     },
     async clearSaveProtection() {
       await initPromise;
-      await wasm.clearSavePassword().catch(() => { wasm.requiresPasswordForSave = false; });
+      await wasm.clearSavePassword();
       return { cleared: true as const };
     },
     // ConsorsOffice extension (host-fonts-v1): the shell lists the installed fonts and reads one on

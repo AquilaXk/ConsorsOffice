@@ -392,6 +392,51 @@ function stripNoteMarkers(full: string, controls: ReadonlyArray<Record<string, u
   return chars.join('');
 }
 
+function logicalOffsetToRawTextOffset(
+  full: string,
+  controls: ReadonlyArray<Record<string, unknown>>,
+  logicalOffset: number,
+): number {
+  const chars = [...full];
+  if (logicalOffset <= 0) return 0;
+  if (!full.includes('[')) return Math.min(logicalOffset, chars.length);
+  const noteMarkers = controls
+    .filter((c) => (c.kind === 'footnote' || c.kind === 'endnote') && typeof c.char_offset === 'number')
+    .sort((a, b) => (a.char_offset as number) - (b.char_offset as number));
+  if (noteMarkers.length === 0) return Math.min(logicalOffset, chars.length);
+  const spans: Array<{ start: number; len: number }> = [];
+  for (const marker of noteMarkers) {
+    const start = marker.char_offset as number;
+    const num = typeof marker.number === 'number' ? marker.number : null;
+    const token = num !== null ? `[${num}]` : null;
+    let len = 0;
+    if (token && chars.slice(start, start + token.length).join('') === token) {
+      len = token.length;
+    } else {
+      const m = /^\[\d+\]/.exec(chars.slice(start).join(''));
+      if (m) len = m[0].length;
+    }
+    if (len > 0) spans.push({ start, len });
+  }
+  let raw = 0;
+  let logical = 0;
+  let spanIdx = 0;
+  while (raw < chars.length && logical < logicalOffset) {
+    if (spanIdx < spans.length && raw === spans[spanIdx].start) {
+      raw += spans[spanIdx].len;
+      spanIdx += 1;
+      continue;
+    }
+    raw += 1;
+    logical += 1;
+  }
+  while (spanIdx < spans.length && raw === spans[spanIdx].start) {
+    raw += spans[spanIdx].len;
+    spanIdx += 1;
+  }
+  return Math.min(raw, chars.length);
+}
+
 function parseParaPropsRecord(parsed: Record<string, unknown>): { props: ParaProperties; styleId: number } {
   const headingKind = strOr(parsed.headingKind, 'none').toLowerCase();
   const headType = headingKind === 'outline' ? 'Outline' : headingKind === 'number' ? 'Number' : headingKind === 'bullet' ? 'Bullet' : 'None';
@@ -490,10 +535,16 @@ export class WasmBridge {
   private _styles: StyleEntry[] = [];
   private _pageInfos: PageInfo[] = [];
   private _sections: CachedSection[] = [];
+  private _cacheTruncated = false;
   private _fields: unknown[] = [];
   private _outline: unknown[] = [];
   private readonly pageTreeCache = new Map<number, Hwp2xLayerTree>();
+  private readonly pageTreeRevisions = new Map<number, number>();
   private readonly inFlightPageTrees = new Set<number>();
+  private readonly inFlightPageTreeEpochs = new Map<number, number>();
+  private pageCacheEpoch = 0;
+  private readonly tailParaCache = new Map<string, string>();
+  private readonly inFlightTailParas = new Set<string>();
   private readonly caretRectCache = new Map<string, CursorRect>();
   private readonly selectionRectCache = new Map<string, SelectionRect[]>();
   private readonly pageNumberBySection = new Map<number, PageNumberRecord>();
@@ -508,6 +559,8 @@ export class WasmBridge {
   // Serialized async FIFO queue for all session mutations
   private opQueue: Promise<void> = Promise.resolve();
   private pendingOpsCount = 0;
+  private needsTailCacheSync = false;
+  private queueFailure: Error | null = null;
   private txDepth = 0;
   private txCommandBuffer: Array<Record<string, unknown>> | null = null;
 
@@ -550,6 +603,28 @@ export class WasmBridge {
     return res;
   }
 
+  private async resyncSessionFromRust(sid: string, gen: number): Promise<void> {
+    if (!this.rpc || gen !== this._documentGeneration || this.sessionId !== sid) return;
+    try {
+      const { response } = await this.rpc.invoke({ op: 'getSnapshot', sessionId: sid, initialLayerTreesMax: 4 });
+      if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+      if (response.ok === true && isRecord(response.snapshot)) {
+        this.hydrateSnapshot(response.snapshot);
+        this.onViewSyncNeeded?.();
+      } else if (response.expired === true) {
+        this.sessionId = null;
+        this.doc = null;
+      }
+    } catch {
+      // Best-effort resync; queueFailure already preserves the fail-closed error for flush/export.
+    }
+  }
+
+  private recordQueueFailure(op: unknown, err: Error): void {
+    this.queueFailure = err;
+    console.warn(`[NativeHwpBridge] op ${String(op)} failed:`, err.message);
+  }
+
   /** Serializes a native session RPC onto the FIFO edit queue. */
   private enqueueSessionOp(
     opPayload: Record<string, unknown>,
@@ -558,30 +633,53 @@ export class WasmBridge {
     const sid = this.sessionId;
     if (!sid || !this.rpc) return;
     const gen = this._documentGeneration;
+    if (opPayload.includeCacheSync === true) {
+      this.needsTailCacheSync = true;
+    }
     this.pendingOpsCount += 1;
     const task = async () => {
       let decremented = false;
       try {
         if (gen !== this._documentGeneration || this.sessionId !== sid) return;
         const payload: Record<string, unknown> = { ...opPayload, sessionId: sid };
-        if (this.pendingOpsCount === 1 && payload.includeCacheSync === false) {
+        if (this.pendingOpsCount === 1 && payload.includeCacheSync === false && (this.needsTailCacheSync || this._cacheTruncated)) {
           payload.includeCacheSync = true;
         }
         const { response } = await this.rpc!.invoke(payload);
         if (gen !== this._documentGeneration || this.sessionId !== sid) return;
         this.pendingOpsCount = Math.max(0, this.pendingOpsCount - 1);
         decremented = true;
-        if (response.ok === true && options.applyDelta !== false) {
-          this.applyEditTurnDelta(response);
-          if (options.notifyView !== false) {
-            this.onViewSyncNeeded?.();
-          }
+        if (this.pendingOpsCount === 0) {
+          this.needsTailCacheSync = false;
         }
+        if (response.ok === true) {
+          if (options.applyDelta !== false) {
+            this.applyEditTurnDelta(response);
+            if (options.notifyView !== false) {
+              this.onViewSyncNeeded?.();
+            }
+          }
+          return;
+        }
+        if (response.expired === true) {
+          this.sessionId = null;
+          this.doc = null;
+          this.recordQueueFailure(opPayload.op, new Error('HWP 세션이 만료되었습니다. 문서를 다시 열어 주세요.'));
+          return;
+        }
+        this.recordQueueFailure(opPayload.op, normalizeRpcError(response, false));
+        await this.resyncSessionFromRust(sid, gen);
       } catch (err) {
-        console.warn(`[NativeHwpBridge] op ${String(opPayload.op)} failed:`, err);
+        this.recordQueueFailure(opPayload.op, err instanceof Error ? err : new Error(String(err || 'HWP 세션 IPC 오류')));
+        if (gen === this._documentGeneration && this.sessionId === sid) {
+          await this.resyncSessionFromRust(sid, gen);
+        }
       } finally {
         if (!decremented) {
           this.pendingOpsCount = Math.max(0, this.pendingOpsCount - 1);
+          if (this.pendingOpsCount === 0) {
+            this.needsTailCacheSync = false;
+          }
         }
       }
     };
@@ -590,6 +688,11 @@ export class WasmBridge {
 
   async flushPendingOps(): Promise<void> {
     await this.opQueue;
+    if (this.queueFailure !== null) {
+      const err = this.queueFailure;
+      this.queueFailure = null;
+      throw err;
+    }
   }
 
   private enqueueCommand(cmd: Record<string, unknown>, syncCache = false): void {
@@ -724,13 +827,19 @@ export class WasmBridge {
     this._pageInfos = list;
   }
 
-  private storeLayerTree(pageIndex: number, rawTree: unknown): void {
+  private storeLayerTree(pageIndex: number, rawTree: unknown, revision = this._revision): void {
     if (!isHwp2xLayerTree(rawTree)) return;
+    const cachedRev = this.pageTreeRevisions.get(pageIndex);
+    if (cachedRev !== undefined && revision < cachedRev) return;
     if (this.pageTreeCache.size >= PAGE_TREE_CACHE_LIMIT && !this.pageTreeCache.has(pageIndex)) {
       const oldest = this.pageTreeCache.keys().next().value;
-      if (oldest !== undefined) this.pageTreeCache.delete(oldest);
+      if (oldest !== undefined) {
+        this.pageTreeCache.delete(oldest);
+        this.pageTreeRevisions.delete(oldest);
+      }
     }
     this.pageTreeCache.set(pageIndex, rawTree);
+    this.pageTreeRevisions.set(pageIndex, revision);
     if (this._pageInfos[pageIndex]) {
       const w = rawTree.widthPx || DEFAULT_PAGE_WIDTH_PX;
       const h = rawTree.heightPx || DEFAULT_PAGE_HEIGHT_PX;
@@ -742,6 +851,9 @@ export class WasmBridge {
 
   private hydrateEditorCache(raw: unknown): void {
     if (!isRecord(raw)) return;
+    this._cacheTruncated = Boolean(raw.truncated);
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
     if (Array.isArray(raw.sections)) {
       const nextSections: CachedSection[] = [];
       for (const rawSec of raw.sections) {
@@ -916,14 +1028,21 @@ export class WasmBridge {
       this.hydratePageInfos(this._pageInfos, this._pageCount);
     }
     if (Array.isArray(delta.dirtyPages)) {
+      this.pageCacheEpoch += 1;
       for (const p of delta.dirtyPages) {
-        if (typeof p === 'number') this.pageTreeCache.delete(p);
+        if (typeof p === 'number') {
+          this.pageTreeCache.delete(p);
+          this.pageTreeRevisions.delete(p);
+          this.inFlightPageTreeEpochs.delete(p);
+        }
       }
     }
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
     if (isRecord(delta.dirtyLayerTrees)) {
       for (const [k, v] of Object.entries(delta.dirtyLayerTrees)) {
         const idx = Number(k);
-        if (Number.isInteger(idx)) this.storeLayerTree(idx, v);
+        if (Number.isInteger(idx)) this.storeLayerTree(idx, v, this._revision);
       }
     }
     this.caretRectCache.clear();
@@ -955,6 +1074,14 @@ export class WasmBridge {
     this._currentFileHandle = null;
     this._loadedHwp3 = isHwp3;
     this._documentGeneration += 1;
+    this.queueFailure = null;
+    this.needsTailCacheSync = false;
+    this._cacheTruncated = false;
+    this.pageCacheEpoch += 1;
+    this.pageTreeRevisions.clear();
+    this.inFlightPageTreeEpochs.clear();
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
     this.txDepth = 0;
     this.txCommandBuffer = null;
     this.sectionDefs.clear();
@@ -1018,11 +1145,19 @@ export class WasmBridge {
     this._sectionCount = 0;
     this._paraCounts = [];
     this._sections = [];
+    this._cacheTruncated = false;
     this._pageInfos = [];
     this._fields = [];
     this._outline = [];
     this.pageTreeCache.clear();
+    this.pageTreeRevisions.clear();
     this.inFlightPageTrees.clear();
+    this.inFlightPageTreeEpochs.clear();
+    this.pageCacheEpoch += 1;
+    this.tailParaCache.clear();
+    this.inFlightTailParas.clear();
+    this.queueFailure = null;
+    this.needsTailCacheSync = false;
     this.caretRectCache.clear();
     this.selectionRectCache.clear();
     this.localSnapshots.clear();
@@ -1257,7 +1392,7 @@ export class WasmBridge {
   private optimisticInsertText(sec: number, para: number, offset: number, text: string): void {
     const p = this.ensureCachedParagraph(sec, para);
     const chars = [...p.text];
-    const at = Math.max(0, Math.min(chars.length, offset));
+    const at = logicalOffsetToRawTextOffset(p.text, p.controls, offset);
     chars.splice(at, 0, ...text);
     p.text = chars.join('');
     this._revision += 1;
@@ -1268,7 +1403,7 @@ export class WasmBridge {
   private optimisticDeleteText(sec: number, para: number, offset: number, count: number): void {
     const p = this.ensureCachedParagraph(sec, para);
     const chars = [...p.text];
-    const at = Math.max(0, Math.min(chars.length, offset));
+    const at = logicalOffsetToRawTextOffset(p.text, p.controls, offset);
     chars.splice(at, Math.max(0, count));
     p.text = chars.join('');
     this._revision += 1;
@@ -1279,7 +1414,7 @@ export class WasmBridge {
   private optimisticSplitParagraph(sec: number, para: number, offset: number): void {
     const p = this.ensureCachedParagraph(sec, para);
     const chars = [...p.text];
-    const at = Math.max(0, Math.min(chars.length, offset));
+    const at = logicalOffsetToRawTextOffset(p.text, p.controls, offset);
     const head = chars.slice(0, at).join('');
     const tail = chars.slice(at).join('');
     p.text = head;
@@ -1318,18 +1453,27 @@ export class WasmBridge {
     if (!this.sessionId || !this.rpc || this.inFlightPageTrees.has(pageIndex)) return;
     const sid = this.sessionId;
     const gen = this._documentGeneration;
+    const startRev = this._revision;
+    const epoch = this.pageCacheEpoch;
     this.inFlightPageTrees.add(pageIndex);
+    this.inFlightPageTreeEpochs.set(pageIndex, epoch);
     void this.rpc.invoke({ op: 'getPageLayerTree', sessionId: sid, pageIndex })
       .then(({ response }) => {
         if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        if (this.inFlightPageTreeEpochs.get(pageIndex) !== epoch) return;
+        const respRev = typeof response.revision === 'number' ? response.revision : startRev;
+        if (respRev < this._revision) return;
         if (response.ok === true && response.layerTree) {
-          this.storeLayerTree(pageIndex, response.layerTree);
+          this.storeLayerTree(pageIndex, response.layerTree, respRev);
           this.onViewSyncNeeded?.();
         }
       })
       .catch(() => {})
       .finally(() => {
         this.inFlightPageTrees.delete(pageIndex);
+        if (this.inFlightPageTreeEpochs.get(pageIndex) === epoch) {
+          this.inFlightPageTreeEpochs.delete(pageIndex);
+        }
       });
   }
 
@@ -1638,10 +1782,63 @@ export class WasmBridge {
     return this._paraCounts[sectionIndex] ?? 0;
   }
 
-  private getCleanParagraphText(sectionIndex: number, paraIndex: number): string {
+  get isCacheTruncated(): boolean { return this._cacheTruncated; }
+
+  private prefetchTailParagraph(sectionIndex: number, paraIndex: number): void {
+    if (!this.sessionId || !this.rpc) return;
+    const key = `${sectionIndex}:${paraIndex}`;
+    if (this.inFlightTailParas.has(key) || this.tailParaCache.has(key)) return;
+    const sid = this.sessionId;
+    const gen = this._documentGeneration;
+    this.inFlightTailParas.add(key);
+    void this.rpc.invoke({ op: 'getParagraphLength', sessionId: sid, section: sectionIndex, para: paraIndex })
+      .then(async ({ response }) => {
+        if (gen !== this._documentGeneration || this.sessionId !== sid || response.ok !== true) return;
+        const len = numOr(response.length, 0);
+        if (len <= 0) {
+          this.tailParaCache.set(key, '');
+          return;
+        }
+        const tr = await this.rpc!.invoke({ op: 'getTextRange', sessionId: sid, section: sectionIndex, para: paraIndex, start: 0, count: len });
+        if (gen !== this._documentGeneration || this.sessionId !== sid || tr.response.ok !== true) return;
+        if (this.tailParaCache.size >= 256) {
+          const oldest = this.tailParaCache.keys().next().value;
+          if (oldest !== undefined) this.tailParaCache.delete(oldest);
+        }
+        this.tailParaCache.set(key, strOr(tr.response.text, ''));
+        this.onViewSyncNeeded?.();
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.inFlightTailParas.delete(key);
+      });
+  }
+
+  async getParagraphTextAsync(sectionIndex: number, paraIndex: number): Promise<string> {
+    await this.flushPendingOps();
     const p = this._sections[sectionIndex]?.paragraphs[paraIndex];
-    if (!p) return '';
-    return stripNoteMarkers(p.text, p.controls);
+    if (p) return stripNoteMarkers(p.text, p.controls);
+    const sid = this.requireSessionId();
+    const lenRes = await this.invokeRaw({ op: 'getParagraphLength', sessionId: sid, section: sectionIndex, para: paraIndex });
+    const len = numOr(lenRes.response.length, 0);
+    if (len <= 0) return '';
+    const textRes = await this.invokeRaw({ op: 'getTextRange', sessionId: sid, section: sectionIndex, para: paraIndex, start: 0, count: len });
+    const text = strOr(textRes.response.text, '');
+    this.tailParaCache.set(`${sectionIndex}:${paraIndex}`, text);
+    return text;
+  }
+
+  private getCleanParagraphText(sectionIndex: number, paraIndex: number): string {
+    const sec = this._sections[sectionIndex];
+    const p = sec?.paragraphs[paraIndex];
+    if (p) return stripNoteMarkers(p.text, p.controls);
+    if (this._cacheTruncated && paraIndex >= 0 && paraIndex < this.getParagraphCount(sectionIndex)) {
+      const key = `${sectionIndex}:${paraIndex}`;
+      const cachedTail = this.tailParaCache.get(key);
+      if (cachedTail !== undefined) return cachedTail;
+      this.prefetchTailParagraph(sectionIndex, paraIndex);
+    }
+    return '';
   }
 
   getParagraphLength(sectionIndex: number, paraIndex: number): number {
@@ -2244,8 +2441,6 @@ export class WasmBridge {
     if (typeof props.alignment === 'string') {
       const mapped = ALIGN_TO_HWP2X[props.alignment];
       if (mapped) { spec.alignment = mapped; cached.paraProps.alignment = mapped; }
-      const variant = ALIGN_TO_CMD_VARIANT[props.alignment];
-      if (variant) this.enqueueCommand({ SetParagraphAlignment: { section: sectionIndex, paragraph: paraIndex, alignment: variant } }, false);
     }
     if (typeof props.lineSpacing === 'number') { spec.lineSpacing = props.lineSpacing; cached.paraProps.lineSpacing = props.lineSpacing; }
     if (typeof props.indent === 'number') { spec.indentHu = props.indent; cached.paraProps.indent = props.indent; }
@@ -2685,39 +2880,108 @@ export class WasmBridge {
     this.doc?.setColumnDefAt(sectionIndex, 0, columnCount, columnType, sameWidth, spacingHu);
   }
 
-  searchText(query: string, ..._rest: unknown[]): unknown {
-    if (!this.sessionId || !query) return { found: false, matches: [] };
+  private pickSearchHit(
+    hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }>,
+    fromSec: number,
+    fromPara: number,
+    fromChar: number,
+    forward: boolean,
+  ): Record<string, unknown> {
+    if (hits.length === 0) return { found: false, totalMatchCount: 0, matches: [] };
+    const cmp = (h: { section: number; paragraph: number; charOffset: number }) =>
+      h.section !== fromSec ? h.section - fromSec : h.paragraph !== fromPara ? h.paragraph - fromPara : h.charOffset - fromChar;
+    let chosen = hits[0];
+    let wrapped = false;
+    if (forward) {
+      const next = hits.find((h) => cmp(h) >= 0);
+      if (next) { chosen = next; } else { chosen = hits[0]; wrapped = true; }
+    } else {
+      let prev: (typeof hits)[number] | null = null;
+      for (let i = hits.length - 1; i >= 0; i -= 1) {
+        if (cmp(hits[i]) < 0) { prev = hits[i]; break; }
+      }
+      if (prev) { chosen = prev; } else { chosen = hits[hits.length - 1]; wrapped = true; }
+    }
+    return {
+      found: true,
+      sec: chosen.section,
+      para: chosen.paragraph,
+      sectionIndex: chosen.section,
+      paragraphIndex: chosen.paragraph,
+      charOffset: chosen.charOffset,
+      length: chosen.length,
+      totalMatchCount: hits.length,
+      wrapped,
+      matches: hits,
+    };
+  }
+
+  searchText(
+    query: string,
+    fromSec = 0,
+    fromPara = 0,
+    fromChar = 0,
+    forward = true,
+    caseSensitive = true,
+    _includeTables = true,
+  ): Record<string, unknown> {
+    if (!this.sessionId || !query) return { found: false, totalMatchCount: 0, matches: [] };
     const qLen = [...query].length;
+    const needle = caseSensitive ? query : query.toLowerCase();
     const hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }> = [];
     for (let s = 0; s < this._sections.length; s += 1) {
       const sec = this._sections[s];
       for (let p = 0; p < sec.paragraphs.length; p += 1) {
         const text = this.getCleanParagraphText(s, p);
+        const hay = caseSensitive ? text : text.toLowerCase();
         let idx = 0;
-        while (idx <= text.length) {
-          const found = text.indexOf(query, idx);
+        while (idx <= hay.length) {
+          const found = hay.indexOf(needle, idx);
           if (found < 0) break;
           const charOffset = [...text.slice(0, found)].length;
           hits.push({ section: s, paragraph: p, charOffset, length: qLen });
-          idx = found + Math.max(1, query.length);
+          idx = found + Math.max(1, needle.length);
         }
       }
     }
-    if (hits.length === 0) return { found: false, matches: [] };
-    const first = hits[0];
-    return {
-      found: true,
-      sectionIndex: first.section,
-      paragraphIndex: first.paragraph,
-      charOffset: first.charOffset,
-      length: first.length,
-      matches: hits,
-    };
+    return this.pickSearchHit(hits, fromSec, fromPara, fromChar, forward);
   }
 
-  replaceAll(query: string, replacement: string, caseSensitive = true): { count: number } {
+  async searchTextAsync(
+    query: string,
+    fromSec = 0,
+    fromPara = 0,
+    fromChar = 0,
+    forward = true,
+    caseSensitive = true,
+  ): Promise<Record<string, unknown>> {
+    if (!this.sessionId || !query) return { found: false, totalMatchCount: 0, matches: [] };
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({
+      op: 'search',
+      sessionId: sid,
+      query,
+      caseSensitive: Boolean(caseSensitive),
+    });
+    const rawMatches = Array.isArray(response.matches) ? response.matches : [];
+    const qLen = [...query].length;
+    const hits: Array<{ section: number; paragraph: number; charOffset: number; length: number }> = [];
+    for (const m of rawMatches) {
+      if (!isRecord(m)) continue;
+      hits.push({
+        section: numOr(m.section, numOr(m.sectionIndex, 0)),
+        paragraph: numOr(m.paragraph, numOr(m.paragraphIndex, 0)),
+        charOffset: numOr(m.charOffset, numOr(m.offset, 0)),
+        length: numOr(m.length, qLen),
+      });
+    }
+    return this.pickSearchHit(hits, fromSec, fromPara, fromChar, forward);
+  }
+
+  replaceAll(query: string, replacement: string, caseSensitive = true): { ok: boolean; count: number } {
     this.requireSessionId();
-    if (!query) return { count: 0 };
+    if (!query) return { ok: true, count: 0 };
     let count = 0;
     const flags = caseSensitive ? 'g' : 'gi';
     const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2731,10 +2995,30 @@ export class WasmBridge {
         }
       }
     }
-    if (count > 0) {
+    if (count > 0 || this._cacheTruncated) {
       this.enqueueCommand({ ReplaceAll: { pattern: query, replacement, case_sensitive: Boolean(caseSensitive) } }, true);
     }
-    return { count };
+    return { ok: true, count };
+  }
+
+  async replaceAllAsync(query: string, replacement: string, caseSensitive = true): Promise<{ ok: boolean; count: number }> {
+    this.requireSessionId();
+    if (!query) return { ok: true, count: 0 };
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({
+      op: 'executeCommand',
+      sessionId: sid,
+      command: { ReplaceAll: { pattern: query, replacement, case_sensitive: Boolean(caseSensitive) } },
+      includeDirtyPagesMax: 4,
+      includeCacheSync: true,
+      caretPos: { ...this._caretPos },
+    });
+    this.applyEditTurnDelta(response);
+    this.onViewSyncNeeded?.();
+    const rawResult = isRecord(response.result) ? response.result : {};
+    const count = numOr(rawResult.count, numOr(rawResult.replaced, numOr(response.result, 0)));
+    return { ok: true, count };
   }
 
   getFieldList(): string { return JSON.stringify(this._fields); }

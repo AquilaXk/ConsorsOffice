@@ -324,7 +324,10 @@ pub fn embedded_integrity_error() -> Option<String> {
             "내장 HWP 편집기 번들에 index.html/asset-manifest.json이 없습니다".to_string(),
         );
     }
-    if embedded::FILES.iter().any(|(n, _, _)| n.ends_with(".wasm")) {
+    if embedded::FILES
+        .iter()
+        .any(|(n, _, _)| n.to_ascii_lowercase().ends_with(".wasm"))
+    {
         return Some(
             "내장 HWP 편집기 번들에 허용되지 않은 .wasm 파일이 포함되어 있습니다".to_string(),
         );

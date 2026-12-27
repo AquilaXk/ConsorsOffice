@@ -403,6 +403,42 @@ export class FindDialog {
     }
 
     const hadHit = Boolean(this.currentHit?.found);
+    const applySearchResult = (result: SearchResult): void => {
+      if (result.found) {
+        this.currentHit = result;
+        if (typeof result.totalMatchCount === 'number') {
+          this.showMatchCount(result.totalMatchCount);
+        } else {
+          this.clearMatchCount();
+        }
+        this.navigateToHit(result);
+        const wrapped = result.wrapped && hadHit;
+        this.statusLabel.dataset.state = wrapped ? 'wrapped' : '';
+        if (wrapped) {
+          this.statusLabel.textContent = forward ? t('dialog.find.statusLabel.text') : t('dialog.find.statusLabel.text.x2dd4d3');
+        } else {
+          this.statusLabel.textContent = '';
+        }
+      } else {
+        this.currentHit = null;
+        this.showMatchCount(0);
+        this.statusLabel.dataset.state = '';
+        this.statusLabel.textContent = t('dialog.find.statusLabel.text.x88cec1');
+      }
+    };
+
+    if (this.services.wasm.isCacheTruncated) {
+      void this.services.wasm.searchTextAsync(
+        query,
+        fromSec,
+        fromPara,
+        fromChar,
+        forward,
+        this.caseSensitiveCheck.checked,
+      ).then((res) => applySearchResult(res as unknown as SearchResult)).catch(() => {});
+      return;
+    }
+
     const result = this.services.wasm.searchText(
       query,
       fromSec,
@@ -413,38 +449,28 @@ export class FindDialog {
       // [#3865] 표 셀 안 텍스트도 찾는다. 아래 navigateToHit 이 cellContext 를 셀 좌표로
       // 옮길 수 있으므로 켤 수 있다 — 못 옮기면 "찾았다는데 화면은 안 움직임"이 된다.
       true,
-    );
-
-    if (result.found) {
-      this.currentHit = result;
-      if (typeof result.totalMatchCount === 'number') {
-        this.showMatchCount(result.totalMatchCount);
-      } else {
-        this.clearMatchCount();
-      }
-      this.navigateToHit(result);
-      const wrapped = result.wrapped && hadHit;
-      this.statusLabel.dataset.state = wrapped ? 'wrapped' : '';
-      if (wrapped) {
-        this.statusLabel.textContent = forward ? t('dialog.find.statusLabel.text') : t('dialog.find.statusLabel.text.x2dd4d3');
-      } else {
-        this.statusLabel.textContent = '';
-      }
-    } else {
-      this.currentHit = null;
-      this.showMatchCount(0);
-      this.statusLabel.dataset.state = '';
-      this.statusLabel.textContent = t('dialog.find.statusLabel.text.x88cec1');
-    }
+    ) as unknown as SearchResult;
+    applySearchResult(result);
   }
 
   /** 편집 후 count만 갱신한다. 검색 히트 선택이나 본문 커서를 움직이지 않는다. */
   private refreshMatchCount(): void {
     const query = this.queryInput.value;
     if (!query) { this.clearMatchCount(); return; }
+    if (this.services.wasm.isCacheTruncated) {
+      void this.services.wasm.searchTextAsync(query, 0, 0, 0, true, this.caseSensitiveCheck.checked)
+        .then((res) => {
+          const result = res as unknown as SearchResult;
+          if (!result.found) this.showMatchCount(0);
+          else if (typeof result.totalMatchCount === 'number') this.showMatchCount(result.totalMatchCount);
+          else this.clearMatchCount();
+        })
+        .catch(() => {});
+      return;
+    }
     const result = this.services.wasm.searchText(
       query, 0, 0, 0, true, this.caseSensitiveCheck.checked, true,
-    );
+    ) as unknown as SearchResult;
     if (!result.found) this.showMatchCount(0);
     else if (typeof result.totalMatchCount === 'number') this.showMatchCount(result.totalMatchCount);
     else this.clearMatchCount();
@@ -519,6 +545,20 @@ export class FindDialog {
     if (!query) return;
 
     const newText = this.replaceInput.value;
+
+    if (this.services.wasm.isCacheTruncated) {
+      void this.services.wasm.replaceAllAsync(query, newText, this.caseSensitiveCheck.checked)
+        .then((res) => {
+          this.services.eventBus.emit('document-changed');
+          if (res.ok) {
+            this.statusLabel.textContent = t('dialog.find.statusLabel.text.xf6f3e3', { p1: res.count });
+            this.currentHit = null;
+            this.clearMatchCount();
+          }
+        })
+        .catch(() => {});
+      return;
+    }
 
     // 모두 바꾸기는 문서 전역 치환 — snapshot 으로 기록해야 Ctrl+Z 로
     // 한 번에 되돌릴 수 있다.

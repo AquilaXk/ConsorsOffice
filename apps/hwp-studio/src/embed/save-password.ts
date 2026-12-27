@@ -72,15 +72,25 @@ export interface SavePassword {
 }
 
 function newVerifierNonce(): string {
-  const buf = new Uint8Array(16);
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(buf);
-  } else {
-    for (let i = 0; i < buf.length; i += 1) buf[i] = Math.floor(Math.random() * 256);
+  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+    throw new Error('안전한 난수 생성기를 사용할 수 없습니다.');
   }
+  const buf = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(buf);
   let out = '';
   for (let i = 0; i < buf.length; i += 1) out += buf[i].toString(16).padStart(2, '0');
   return out;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
 }
 
 function makeVerifier(secret: string, generation: number): { nonce: string; hash: string; generation: number } {
@@ -142,12 +152,8 @@ export function createSavePassword(
     canExecute: (ctx) => ctx.hasDocument && (isCurrentlySet() || hasOpenedProtection()),
     async execute(services) {
       const wasProtected = services.wasm.passwordSet || services.wasm.requiresPasswordForSave || isCurrentlySet();
+      await services.wasm.clearSavePassword();
       verifier = null;
-      try {
-        await services.wasm.clearSavePassword();
-      } catch {
-        services.wasm.requiresPasswordForSave = false;
-      }
       if (wasProtected) {
         services.documentState.markDirty('document-password');
         onClear();
@@ -170,7 +176,7 @@ export function createSavePassword(
       const validate = (candidate: PasswordChange): string | null | Promise<string | null> => {
         if (askCurrent) {
           if (candidate.current === null) return WRONG_CURRENT_MESSAGE;
-          if (currentVerifier !== null && sha256Hex(`${currentVerifier.nonce}:${candidate.current}`) !== currentVerifier.hash) {
+          if (currentVerifier !== null && !constantTimeEqual(sha256Hex(`${currentVerifier.nonce}:${candidate.current}`), currentVerifier.hash)) {
             return WRONG_CURRENT_MESSAGE;
           }
         }

@@ -941,13 +941,46 @@ test("문서 암호 설정: the dialog's password is stored only in native Rust,
   // The password belongs to the document it was set for: a loaded or created one (a new generation) drops it.
   wasm.documentGeneration = 2;
   assert.equal(savePassword.isSet(wasm), false, "a replaced document drops it");
+  wasm.documentGeneration = 1;
+  assert.equal(savePassword.isSet(wasm), false, "and it does not come back");
   held = null;
   await assert.rejects(() => savePassword.exportBytes(wasm, "hwp"), /암호가 설정되어 있지 않습니다/);
 
   // A creation that failed leaves the generation, and so the password, as it was.
   wasm.documentGeneration = 3;
   await savePassword.command.execute({ ...services, wasm });
+  const failedCreation = () => { /* createNewDocument threw before it counted a new document */ };
+  failedCreation();
   assert.equal(savePassword.isSet(wasm), true);
+
+  // clearCommand MUST NOT fake clear or drop verifier when native clearSavePassword rejects (Defect #5).
+  let clearedCount = 0;
+  const failingWasm = {
+    ...wasm,
+    documentGeneration: 4,
+    passwordSet: true,
+    requiresPasswordForSave: true,
+    setSavePassword: async () => { failingWasm.passwordSet = true; },
+    clearSavePassword: async () => { throw new Error("WrongPassword: 현재 암호가 맞지 않습니다."); },
+  };
+  const spFail = createSavePassword(
+    async () => SECRET,
+    () => {},
+    () => { clearedCount += 1; },
+    () => failingWasm.requiresPasswordForSave,
+    () => failingWasm.documentGeneration,
+  );
+  const failDirty = [];
+  await spFail.command.execute({ wasm: failingWasm, documentState: { markDirty: (r) => failDirty.push(r) } });
+  assert.equal(spFail.isSet(failingWasm), true);
+  await assert.rejects(
+    () => spFail.clearCommand.execute({ wasm: failingWasm, documentState: { markDirty: (r) => failDirty.push(r) } }),
+    /WrongPassword|현재 암호/,
+  );
+  assert.equal(spFail.isSet(failingWasm), true, "verifier must remain intact when clearSavePassword fails");
+  assert.equal(failingWasm.requiresPasswordForSave, true, "requiresPasswordForSave must not be faked false on failure");
+  assert.equal(clearedCount, 0, "onClear must not fire when clearSavePassword fails");
+
   savePassword.clear();
   held = null;
   assert.equal(savePassword.isSet(wasm), false);

@@ -1,11 +1,12 @@
 //! Stateful native `hwp2x` editing session adapter with PD-262 Fail-Closed bounds,
 //! shared host font database injection, and zeroizing save-password storage.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::atomic::{compiler_fence, Ordering};
 
 use base64::Engine as _;
+use hwp2x::model::{InlineControl, Paragraph};
 use hwp2x::{Document, EditCommand, EditorSession, Hwp2xError, ParseLimits};
 use serde::Serialize;
 use serde_json::Value;
@@ -14,7 +15,7 @@ use subtle::ConstantTimeEq as _;
 
 use super::{
     host_hwp_font_env, infer_hwp_format, is_hwp_encrypted, map_hwp2x_error,
-    parse_hwp_bytes_with_limits, pd262_parse_limits, register_host_hwp_font,
+    parse_hwp_bytes_with_limits, pd262_parse_limits, register_user_host_hwp_font,
     repack_hwpx_with_ratio_guard,
 };
 use crate::{ConsorsOfficeError, DocumentFormat};
@@ -37,6 +38,9 @@ pub const MAX_HWP_SESSION_DELTA_TREES: usize = EditorSession::MAX_DELTA_DIRTY_PA
 pub const MAX_HWP_SAVE_PASSWORD_CHARS: usize = 44;
 /// Maximum in-memory document snapshots retained per session for O(1) undo/redo restore.
 pub const MAX_HWP_SESSION_SNAPSHOTS: usize = 100;
+/// Maximum cumulative bytes of in-memory snapshots retained per session (128 MiB).
+pub const MAX_HWP_SESSION_SNAPSHOT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_ESTIMATE_DEPTH: usize = 16;
 
 const DEFAULT_SNAPSHOT_OUTLINE_MAX_ITEMS: usize = 256;
 const DEFAULT_SNAPSHOT_OUTLINE_MAX_BYTES: usize = 65_536;
@@ -185,8 +189,7 @@ pub fn register_session_host_font(
             max: MAX_HWP_SESSION_FONT_BYTES,
         });
     }
-    register_host_hwp_font(family, bold, italic, sfnt_bytes);
-    Ok(())
+    register_user_host_hwp_font(family, bold, italic, sfnt_bytes)
 }
 
 /// Result of a stateless document verification (`verifyBytes` / `verifyProtectedBytes`).
@@ -360,7 +363,8 @@ pub struct HwpEditorSession {
     doc_digest: Option<String>,
     base_bytes: usize,
     estimated_bytes: usize,
-    snapshots: BTreeMap<u64, (Document, usize)>,
+    snapshots: VecDeque<(u64, Document, usize)>,
+    snapshot_bytes: usize,
     next_snapshot_id: u64,
 }
 
@@ -381,7 +385,8 @@ impl HwpEditorSession {
             doc_digest,
             base_bytes: BASELINE_SESSION_BYTES,
             estimated_bytes,
-            snapshots: BTreeMap::new(),
+            snapshots: VecDeque::new(),
+            snapshot_bytes: 0,
             next_snapshot_id: 1,
         }
     }
@@ -402,7 +407,8 @@ impl HwpEditorSession {
             doc_digest,
             base_bytes: SAMPLE_SESSION_BYTES,
             estimated_bytes,
-            snapshots: BTreeMap::new(),
+            snapshots: VecDeque::new(),
+            snapshot_bytes: 0,
             next_snapshot_id: 1,
         }
     }
@@ -434,7 +440,8 @@ impl HwpEditorSession {
             doc_digest: Some(digest),
             base_bytes,
             estimated_bytes,
-            snapshots: BTreeMap::new(),
+            snapshots: VecDeque::new(),
+            snapshot_bytes: 0,
             next_snapshot_id: 1,
         })
     }
@@ -444,19 +451,40 @@ impl HwpEditorSession {
         self.estimated_bytes
     }
 
+    /// Returns the approximate memory footprint of the active document (excluding snapshots).
+    pub fn document_estimated_bytes(&self) -> usize {
+        estimate_document_bytes(self.inner.document(), self.base_bytes)
+    }
+
     /// Recomputes and returns the approximate memory footprint after a mutation.
     pub fn refresh_estimated_bytes(&mut self) -> usize {
         let doc_bytes = estimate_document_bytes(self.inner.document(), self.base_bytes);
-        let snap_bytes = self
-            .snapshots
-            .values()
-            .fold(0usize, |acc, (_, b)| acc.saturating_add(*b));
-        self.estimated_bytes = doc_bytes.saturating_add(snap_bytes);
+        self.estimated_bytes = doc_bytes.saturating_add(self.snapshot_bytes);
         self.estimated_bytes
     }
 
-    /// Saves a lossless in-memory clone of the current document for fast snapshot undo/redo.
-    pub fn save_snapshot(&mut self, requested_id: Option<u64>) -> u64 {
+    /// Saves a lossless in-memory clone of the current document under the default per-session
+    /// snapshot budget (`MAX_HWP_SESSION_SNAPSHOT_BYTES`), evicting oldest entries in FIFO order.
+    pub fn save_snapshot(&mut self, requested_id: Option<u64>) -> Result<u64, ConsorsOfficeError> {
+        self.save_snapshot_with_budget(requested_id, MAX_HWP_SESSION_SNAPSHOT_BYTES)
+    }
+
+    /// Saves a lossless in-memory clone of the current document under `max_snapshot_bytes`
+    /// (clamped to `MAX_HWP_SESSION_SNAPSHOT_BYTES`). Fails closed BEFORE cloning when a single
+    /// snapshot exceeds the budget, and evicts oldest snapshots in strict FIFO insertion order.
+    pub fn save_snapshot_with_budget(
+        &mut self,
+        requested_id: Option<u64>,
+        max_snapshot_bytes: usize,
+    ) -> Result<u64, ConsorsOfficeError> {
+        let effective_cap = MAX_HWP_SESSION_SNAPSHOT_BYTES.min(max_snapshot_bytes);
+        let needed = estimate_document_bytes(self.inner.document(), 4096);
+        if needed > effective_cap {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "HWP 세션 스냅숏 메모리 한도를 초과했습니다.".to_string(),
+            ));
+        }
+
         let id = match requested_id.filter(|v| *v > 0) {
             Some(explicit) => {
                 if explicit >= self.next_snapshot_id {
@@ -470,23 +498,35 @@ impl HwpEditorSession {
                 assigned
             }
         };
-        if self.snapshots.len() >= MAX_HWP_SESSION_SNAPSHOTS && !self.snapshots.contains_key(&id) {
-            if let Some(&oldest) = self.snapshots.keys().next() {
-                self.snapshots.remove(&oldest);
+
+        if let Some(pos) = self.snapshots.iter().position(|(sid, _, _)| *sid == id) {
+            if let Some((_, _, old_bytes)) = self.snapshots.remove(pos) {
+                self.snapshot_bytes = self.snapshot_bytes.saturating_sub(old_bytes);
             }
         }
+
+        while self.snapshots.len() >= MAX_HWP_SESSION_SNAPSHOTS
+            || self.snapshot_bytes.saturating_add(needed) > effective_cap
+        {
+            let Some((_, _, evicted_bytes)) = self.snapshots.pop_front() else {
+                break;
+            };
+            self.snapshot_bytes = self.snapshot_bytes.saturating_sub(evicted_bytes);
+        }
+
         let cloned = self.inner.document().clone();
-        let bytes = estimate_document_bytes(&cloned, 4096);
-        self.snapshots.insert(id, (cloned, bytes));
+        self.snapshots.push_back((id, cloned, needed));
+        self.snapshot_bytes = self.snapshot_bytes.saturating_add(needed);
         let _ = self.refresh_estimated_bytes();
-        id
+        Ok(id)
     }
 
     /// Restores a previously saved in-memory document snapshot while preserving session security state.
     pub fn restore_snapshot(&mut self, id: u64) -> bool {
-        let Some((doc, _)) = self.snapshots.get(&id).cloned() else {
+        let Some((_, doc, _)) = self.snapshots.iter().find(|(sid, _, _)| *sid == id) else {
             return false;
         };
+        let doc = doc.clone();
         let format_override = self.inner.source_format();
         let protected = self.inner.is_password_protected();
         self.inner =
@@ -497,11 +537,16 @@ impl HwpEditorSession {
 
     /// Discards a saved in-memory document snapshot and frees its memory.
     pub fn discard_snapshot(&mut self, id: u64) -> bool {
-        let removed = self.snapshots.remove(&id).is_some();
-        if removed {
+        let Some(pos) = self.snapshots.iter().position(|(sid, _, _)| *sid == id) else {
+            return false;
+        };
+        if let Some((_, _, old_bytes)) = self.snapshots.remove(pos) {
+            self.snapshot_bytes = self.snapshot_bytes.saturating_sub(old_bytes);
             let _ = self.refresh_estimated_bytes();
+            true
+        } else {
+            false
         }
-        removed
     }
 
     /// Borrows the underlying [`EditorSession`].
@@ -869,6 +914,9 @@ impl HwpEditorSession {
                     String::new()
                 };
                 total_text_bytes = total_text_bytes.saturating_add(text.len());
+                if total_text_bytes > MAX_CACHE_TEXT_BYTES {
+                    truncated = true;
+                }
                 let controls = self
                     .inner
                     .get_paragraph_controls_json(s, p)
@@ -918,8 +966,11 @@ impl HwpEditorSession {
                                     .and_then(|v| usize::try_from(v).ok())
                                     .unwrap_or(0);
                                 let mut cells = Vec::new();
-                                let cell_cap =
-                                    rows.saturating_mul(cols).min(MAX_CACHE_CELLS_PER_TABLE);
+                                let total_cells = rows.saturating_mul(cols);
+                                if total_cells > MAX_CACHE_CELLS_PER_TABLE {
+                                    truncated = true;
+                                }
+                                let cell_cap = total_cells.min(MAX_CACHE_CELLS_PER_TABLE);
                                 let mut seen_cells = 0usize;
                                 'rows: for r in 0..rows {
                                     for c in 0..cols {
@@ -943,6 +994,8 @@ impl HwpEditorSession {
                                     cells,
                                 });
                                 total_tables_cached += 1;
+                            } else {
+                                truncated = true;
                             }
                             table_idx += 1;
                         }
@@ -1163,14 +1216,88 @@ fn sha256_digest_hex(bytes: &[u8]) -> String {
     out
 }
 
+fn estimate_paragraphs_bytes(paragraphs: &[Paragraph], depth: usize) -> usize {
+    if depth >= MAX_ESTIMATE_DEPTH {
+        return paragraphs.len().saturating_mul(128);
+    }
+    let mut total = paragraphs.len().saturating_mul(128);
+    for para in paragraphs {
+        for run in &para.runs {
+            total = total.saturating_add(64).saturating_add(run.text.len());
+            if let Some(ctrl) = &run.control {
+                total = total.saturating_add(estimate_control_bytes(ctrl, depth + 1));
+            }
+        }
+    }
+    total
+}
+
+fn estimate_control_bytes(ctrl: &InlineControl, depth: usize) -> usize {
+    match ctrl {
+        InlineControl::Table(table) => {
+            let mut total = 256usize;
+            for row in &table.rows {
+                total = total.saturating_add(32);
+                for cell in &row.cells {
+                    total = total.saturating_add(96);
+                    if let Some(formula) = &cell.formula {
+                        total = total.saturating_add(formula.len());
+                    }
+                    total = total
+                        .saturating_add(estimate_paragraphs_bytes(&cell.paragraphs, depth + 1));
+                }
+            }
+            total
+        }
+        InlineControl::Equation(eq) => 64usize.saturating_add(eq.script.len()),
+        InlineControl::Shape(shape) => 128usize
+            .saturating_add(shape.points.len().saturating_mul(16))
+            .saturating_add(estimate_paragraphs_bytes(&shape.paragraphs, depth + 1)),
+        InlineControl::TextBox(tb) => {
+            96usize.saturating_add(estimate_paragraphs_bytes(&tb.paragraphs, depth + 1))
+        }
+        InlineControl::Field(field) => 64usize
+            .saturating_add(field.name.len())
+            .saturating_add(field.command.len())
+            .saturating_add(field.instruction.len())
+            .saturating_add(field.text.len()),
+        InlineControl::Footnote(note) => {
+            64usize.saturating_add(estimate_paragraphs_bytes(&note.paragraphs, depth + 1))
+        }
+        InlineControl::Chart(chart) => {
+            let mut total = 128usize.saturating_add(chart.title.len());
+            for cat in &chart.categories {
+                total = total.saturating_add(24).saturating_add(cat.len());
+            }
+            for s in &chart.series {
+                total = total
+                    .saturating_add(32)
+                    .saturating_add(s.name.len())
+                    .saturating_add(s.values.len().saturating_mul(8));
+            }
+            total
+        }
+        InlineControl::Picture(_)
+        | InlineControl::Emf(_)
+        | InlineControl::Tab
+        | InlineControl::LineBreak
+        | InlineControl::PageBreak
+        | InlineControl::ColumnBreak => 64,
+    }
+}
+
 fn estimate_document_bytes(doc: &Document, floor: usize) -> usize {
     let mut total: usize = BASELINE_SESSION_BYTES;
     for section in &doc.sections {
-        total = total.saturating_add(section.paragraphs.len().saturating_mul(128));
-        for para in &section.paragraphs {
-            for run in &para.runs {
-                total = total.saturating_add(64).saturating_add(run.text.len());
-            }
+        total = total.saturating_add(estimate_paragraphs_bytes(&section.paragraphs, 0));
+        for hf in &section.headers {
+            total = total.saturating_add(estimate_paragraphs_bytes(&hf.paragraphs, 0));
+        }
+        for hf in &section.footers {
+            total = total.saturating_add(estimate_paragraphs_bytes(&hf.paragraphs, 0));
+        }
+        for mp in &section.master_pages {
+            total = total.saturating_add(estimate_paragraphs_bytes(&mp.paragraphs, 0));
         }
     }
     for bin in &doc.doc_info.bin_data {

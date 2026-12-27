@@ -667,3 +667,55 @@ test("fonts: a file read again is the last one to leave the cache", async () => 
   }
   assert.deepEqual(reads, [1, 2, 3, 4], "file 2 was used again and again, so it stayed while the idle files left");
 });
+
+const sendHwpRpcEvent = (studio, payload) =>
+  studio.state.port2.postMessage({
+    type: "rhwp-event",
+    version: 1,
+    sessionId: "session-1",
+    event: "documentChanged",
+    payload: { schemaVersion: 1, reason: "shell_hwp_rpc", ...payload },
+  });
+const hwpRpcReplies = (studio) => studio.requests.filter((r) => r.method === "hwpSessionReply");
+
+test("hwp_session reverse-RPC enforces op allowlist, in-flight cap/dedup, and closes orphan sessions on reconnect race", async () => {
+  const ipcCalls = [];
+  let releaseCreate = null;
+  const invokeIpc = (command, payloadStr) => {
+    const req = JSON.parse(payloadStr);
+    ipcCalls.push({ command, req });
+    if (req.op === "createBlank") {
+      return new Promise((resolve) => {
+        releaseCreate = () => resolve(JSON.stringify({ ok: true, sessionId: "orphan-sid-1", snapshot: {} }));
+      });
+    }
+    return Promise.resolve(JSON.stringify({ ok: true }));
+  };
+  const { hostApi, studio } = loadHost({ extraDeps: { invokeIpc } });
+  await hostApi.onModuleActivated("HWP");
+  await settle();
+
+  // 1. Disallowed op is rejected before reaching invokeIpc.
+  sendHwpRpcEvent(studio, { requestId: 1, payload: { op: "evilArbitraryOp" } });
+  await settle();
+  assert.equal(ipcCalls.length, 0, "disallowed op must not call invokeIpc");
+  assert.match(hwpRpcReplies(studio)[0].params.error, /허용되지 않/);
+
+  // 2. Duplicate active requestId is rejected while first request is still in flight.
+  sendHwpRpcEvent(studio, { requestId: 2, payload: { op: "createBlank" } });
+  sendHwpRpcEvent(studio, { requestId: 2, payload: { op: "getSnapshot", sessionId: "s1" } });
+  await settle();
+  assert.equal(ipcCalls.length, 1, "duplicate active requestId must not reach invokeIpc");
+  assert.ok(hwpRpcReplies(studio).some((r) => r.params.requestId === 2 && /중복/.test(r.params.error)));
+
+  // 3. Reconnect (resetHwpRpc) before createBlank resolves must immediately close the orphan session.
+  const reconn = hostApi.reconnect();
+  await settle();
+  releaseCreate();
+  await settle();
+  await reconn;
+  assert.ok(
+    ipcCalls.some((c) => c.command === "hwp_session" && c.req.op === "close" && c.req.sessionId === "orphan-sid-1"),
+    "orphan session created across resetHwpRpc() must be closed immediately",
+  );
+});

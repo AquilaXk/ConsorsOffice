@@ -28,7 +28,33 @@
   const SHORT_TIMEOUT_MS = 15000;
   const LONG_TIMEOUT_MS = 60000;
   const CONNECT_TIMEOUT_MS = 60000;
-  // Scripts are required (the editor is an app bundle with WASM); modals keep alert/confirm dialogs
+  const HWP_RPC_MAX_IN_FLIGHT = 64;
+  const ALLOWED_HWP_SESSION_OPS = new Set([
+    "createBlank", "createSample", "openBytes", "close", "verifyBytes", "registerHostFont",
+    "getSaveProtection", "setSavePassword", "clearSavePassword",
+    "exportHwpProtected", "exportHwpxProtected", "verifyProtectedBytes",
+    "exportHwp", "exportHwpx", "exportPdf", "exportHtmlFixed", "exportHtmlSemantic", "exportMarkdown",
+    "toHtml", "toMarkdown",
+    "getSnapshot", "getPageLayerTree", "renderPageSvg", "renderPageSvgWithProfile",
+    "getPrintPages", "getPrintPagesRange", "getTextRange", "readParagraphRange", "readDocumentOutline",
+    "getStyleList", "getParaProperties", "getParagraphLength", "paragraphCount",
+    "getColumnDefAt", "getPageNumberPosition", "getHeaderFooter", "getParagraphControls",
+    "fieldList", "getFieldText", "getTableCell", "getTableDimensions", "getTableCellBboxes",
+    "getTableCellParaText", "search", "caretGeometry", "getCaretRect", "hitTestPoint",
+    "selectionRects", "validate", "scanThreats", "getEditorCache",
+    "saveSnapshot", "discardSnapshot", "undoStackSummary", "restoreSnapshot",
+    "executeCommand", "executeBatch", "beginTransaction", "commitTransaction", "rollbackTransaction",
+    "undo", "redo", "convertToEditable",
+    "applyStyle", "applyCharFormat", "applyParaFormat", "splitSection", "insertColumnDefBreak",
+    "setColumnDefAt", "setPageNumberPosition", "setSectionDef", "setOutlineNumberingStyle",
+    "putFieldText", "insertDateField", "insertFileNameField", "setCodeFieldTexts",
+    "insertCharOverlap", "convertParagraphChars", "permuteParagraphs", "permuteCellParagraphs",
+    "sortParagraphsKorean", "insertFootnote", "insertEndnote", "createHeader", "createFooter",
+    "setHeaderFooterText", "setTableCellText", "insertTextInCell", "deleteTextInCell",
+    "convertCellParagraphChars", "insertCharOverlapInCell", "insertDateFieldInCell",
+    "insertFileNameFieldInCell", "runHwpctlAction",
+  ]);
+  // Scripts are required (the editor is a bundled web app with zero WASM); modals keep alert/confirm dialogs
   // working. `allow-same-origin` is deliberately absent: with it the frame would share this
   // window's origin and could call `window.parent.__TAURI_INTERNALS__.invoke` (and, on Windows, its
   // own injected copy) against every command the window may call. Without it the frame gets an
@@ -180,7 +206,7 @@
     const systemFonts = deps.systemFonts || null;
     const fonts = { active: false, generation: 0, listing: null, revision: "", files: new Map(), cache: new Map(), cacheBytes: 0 };
     // Native HWP session reverse-RPC state (PD-1095).
-    const hwpRpc = { generation: 0, sessions: new Set() };
+    const hwpRpc = { generation: 0, sessions: new Set(), inFlight: new Set() };
 
     function pane() {
       return document.getElementById("pane-hwp");
@@ -445,6 +471,7 @@
 
     function resetHwpRpc() {
       hwpRpc.generation += 1;
+      hwpRpc.inFlight.clear();
       if (typeof deps.invokeIpc === "function" && hwpRpc.sessions.size > 0) {
         for (const sid of hwpRpc.sessions) {
           Promise.resolve(deps.invokeIpc("hwp_session", JSON.stringify({ op: "close", sessionId: sid }))).catch(() => {});
@@ -466,11 +493,19 @@
         reply({ error: "HWP 네이티브 IPC를 사용할 수 없습니다." });
         return;
       }
+      if (hwpRpc.inFlight.has(requestId)) {
+        reply({ error: "중복된 HWP 세션 요청 ID입니다." });
+        return;
+      }
+      if (hwpRpc.inFlight.size >= HWP_RPC_MAX_IN_FLIGHT) {
+        reply({ error: "동시 HWP 세션 요청 한도를 초과했습니다." });
+        return;
+      }
       const reqObj = payload.payload && typeof payload.payload === "object" && !Array.isArray(payload.payload)
         ? { ...payload.payload }
         : null;
-      if (!reqObj || typeof reqObj.op !== "string" || !reqObj.op) {
-        reply({ error: "올바르지 않은 HWP 세션 요청입니다." });
+      if (!reqObj || typeof reqObj.op !== "string" || !ALLOWED_HWP_SESSION_OPS.has(reqObj.op)) {
+        reply({ error: "허용되지 않거나 올바르지 않은 HWP 세션 요청입니다." });
         return;
       }
       try {
@@ -484,7 +519,9 @@
         return;
       }
       const op = reqObj.op;
+      const createsSession = op === "createBlank" || op === "createSample" || op === "openBytes";
       const closingId = op === "close" && typeof reqObj.sessionId === "string" ? reqObj.sessionId : null;
+      hwpRpc.inFlight.add(requestId);
       Promise.resolve()
         .then(() => deps.invokeIpc("hwp_session", JSON.stringify(reqObj)))
         .then((raw) => {
@@ -493,9 +530,13 @@
             reply({ error: "HWP 세션 응답 형식이 올바르지 않습니다." });
             return;
           }
-          if (parsed.ok === true && typeof parsed.sessionId === "string" && (op === "createBlank" || op === "createSample" || op === "openBytes")) {
+          if (parsed.ok === true && typeof parsed.sessionId === "string" && createsSession) {
+            if (generation !== hwpRpc.generation) {
+              Promise.resolve(deps.invokeIpc("hwp_session", JSON.stringify({ op: "close", sessionId: parsed.sessionId }))).catch(() => {});
+              return;
+            }
             hwpRpc.sessions.add(parsed.sessionId);
-          } else if (closingId) {
+          } else if (closingId && generation === hwpRpc.generation) {
             hwpRpc.sessions.delete(closingId);
           }
           if (typeof parsed.bytesBase64 === "string") {
@@ -511,6 +552,11 @@
         .catch((err) => {
           const message = err instanceof Error ? err.message : String(err || "HWP 세션 IPC 오류");
           reply({ error: message });
+        })
+        .finally(() => {
+          if (generation === hwpRpc.generation) {
+            hwpRpc.inFlight.delete(requestId);
+          }
         });
     }
 

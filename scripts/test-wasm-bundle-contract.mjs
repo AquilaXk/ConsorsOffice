@@ -135,7 +135,7 @@ test("native Rust IPC studio bundle has zero WASM artifacts and keeps build, har
   assert.ok(bundleRs.includes('pub const BUNDLE_URL_PREFIX: &str = "/hwp-studio/";'));
   assert.equal(bundleRs.includes("'wasm-unsafe-eval'"), false, "STUDIO_CSP must not include wasm-unsafe-eval");
   assert.match(bundleRs, /if !has\("index\.html"\) \|\| !has\("asset-manifest\.json"\)/);
-  assert.match(bundleRs, /n\.ends_with\("\.wasm"\)/);
+  assert.match(bundleRs, /to_ascii_lowercase\(\)\.ends_with\("\.wasm"\)/);
   assert.match(bundleRs, /roots\.push\(Path::new\(env!\("CARGO_MANIFEST_DIR"\)\)\.join\("ui\/hwp-studio"\)\);/);
 
   const serve = read("crates/consorsoffice-app/src/http_server.rs");

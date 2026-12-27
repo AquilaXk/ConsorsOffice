@@ -42,7 +42,7 @@
 
   function createCopilotActions(deps) {
     const {
-      document, sheetDataStore, sheetRowCounts, slideDeckState, getActiveModule,
+      document, invokeIpc, sheetDataStore, sheetRowCounts, slideDeckState, getActiveModule,
       getActiveSheetName, getActiveSlideIndex, getSheetController, getWorkspacePanels, getPdfEdit,
       activatePane, captureWorkspaceSnapshot, restoreWorkspaceSnapshot, commitDeferredUndoSnapshot, performWorkspaceUndo,
       getHistoryMutationEpoch, beginHistoryGroup, endHistoryGroup, noteActivity,
@@ -513,7 +513,9 @@
       const editor = document.getElementById("doc-editor");
       if (!editor) throw new Error("문서 편집 영역을 찾을 수 없습니다.");
       if (kind === "doc.scrub_pii") {
-        if (docHtml?.scrubDocPiiInEditor) return docHtml.scrubDocPiiInEditor(editor, localScrubPii, locations);
+        if (docHtml?.scrubDocPiiInEditor) {
+          return docHtml.scrubDocPiiInEditor(editor, localScrubPii, locations, { invokeIpc });
+        }
         return false;
       }
 
@@ -826,7 +828,7 @@
               else if (kind === "sheet.chart") executeSheetChart(op, sheetName, derivedLocations);
               else sheetOps.executeExtendedSheetOp(kind, op, { sheetName, sheetDataStore, sheetRowCounts, locations: derivedLocations });
             } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.scrub_pii" || kind === editMode.INSERT_BELOW_KIND) {
-              touchedDoc = executeDocOperation(kind, op, derivedLocations) || touchedDoc;
+              touchedDoc = (await executeDocOperation(kind, op, derivedLocations)) || touchedDoc;
             } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
               focusSlideIdx = executeSlideOperation(kind, op, derivedLocations);
             } else {

@@ -899,6 +899,14 @@
   }
 
   const MAX_SCRUB_BATCH_ITEMS = 4096;
+  const MAX_SCRUB_BATCH_BYTES = 3 * 1024 * 1024;
+
+  function utf8ByteLength(text) {
+    if (typeof host.TextEncoder === "function") {
+      return new host.TextEncoder().encode(text).length;
+    }
+    return text.length * 3;
+  }
 
   function collectEditorTextNodes(blocks) {
     const entries = [];
@@ -918,7 +926,14 @@
   }
 
   function assertScrubItemResult(res) {
-    if (!res || typeof res !== "object" || typeof res.scrubbedText !== "string" || !Number.isInteger(Number(res.totalMasked)) || Number(res.totalMasked) < 0) {
+    if (
+      !res ||
+      typeof res !== "object" ||
+      typeof res.scrubbedText !== "string" ||
+      typeof res.totalMasked !== "number" ||
+      !Number.isInteger(res.totalMasked) ||
+      res.totalMasked < 0
+    ) {
       throw new Error("개인정보 마스킹 응답 형식이 올바르지 않습니다.");
     }
     return res;
@@ -926,17 +941,30 @@
 
   async function scrubTextsViaRustIpc(invokeIpc, texts) {
     const out = [];
-    for (let start = 0; start < texts.length; start += MAX_SCRUB_BATCH_ITEMS) {
-      const slice = texts.slice(start, start + MAX_SCRUB_BATCH_ITEMS);
+    let batch = [];
+    let batchBytes = 0;
+
+    async function flushBatch() {
+      if (batch.length === 0) return;
+      const slice = batch;
+      batch = [];
+      batchBytes = 0;
       const reply = await invokeIpc("scrub_pii", JSON.stringify({ texts: slice }));
-      if (Array.isArray(reply?.results) && reply.results.length === slice.length) {
-        for (const item of reply.results) out.push(assertScrubItemResult(item));
-      } else {
-        for (const text of slice) {
-          out.push(assertScrubItemResult(await invokeIpc("scrub_pii", text)));
-        }
+      if (!Array.isArray(reply?.results) || reply.results.length !== slice.length) {
+        throw new Error("개인정보 마스킹 배치 응답이 올바르지 않습니다.");
       }
+      for (const item of reply.results) out.push(assertScrubItemResult(item));
     }
+
+    for (const text of texts) {
+      const itemBytes = utf8ByteLength(text);
+      if (batch.length > 0 && (batch.length >= MAX_SCRUB_BATCH_ITEMS || batchBytes + itemBytes > MAX_SCRUB_BATCH_BYTES)) {
+        await flushBatch();
+      }
+      batch.push(text);
+      batchBytes += itemBytes;
+    }
+    await flushBatch();
     return out;
   }
 

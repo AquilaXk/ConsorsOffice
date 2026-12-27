@@ -275,3 +275,257 @@ test("core-registry.js consolidates domain modules under host.__CONSORSOFFICE__ 
   assert.ok(stats.moduleCount >= 100, `expected >=100 consolidated modules, got ${stats.moduleCount}`);
   assert.ok(stats.legacyBridgeCount >= 100, `expected >=100 legacy bridges, got ${stats.legacyBridgeCount}`);
 });
+
+test("doc.scrub_pii awaits Rust IPC atomically, rolls back on IPC failure without unhandledRejection, and fails closed on coerced/mismatched replies", async () => {
+  const env = { document: {}, TextEncoder };
+  loadUiModule(path.join(UI_DIR, "core-registry.js"), env);
+  loadUiModule(path.join(UI_DIR, "copilot-doc-html.js"), env);
+  const docHtml = env.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+
+  const makeEditor = (texts) => {
+    const ed = { childNodes: [], children: [] };
+    for (const t of texts) {
+      const tn = { nodeType: 3, data: t };
+      const p = { nodeType: 1, tagName: "P", parentElement: ed, childNodes: [tn], get textContent() { return tn.data; } };
+      ed.childNodes.push(p);
+      ed.children.push(p);
+    }
+    return ed;
+  };
+
+  // Coercible non-number totalMasked (null/false/""/[]) must fail closed, never pass as 0.
+  for (const badMasked of [null, false, "", [], "1", -1, 1.5, NaN]) {
+    const ed = makeEditor(["연락처 010-1234-5678"]);
+    await assert.rejects(
+      () => docHtml.scrubDocPiiInEditor(ed, null, [], {
+        invokeIpc: async () => ({ results: [{ scrubbedText: "연락처 010-1234-5678", totalMasked: badMasked }] }),
+      }),
+      /응답 형식이 올바르지 않습니다/,
+      `totalMasked=${JSON.stringify(badMasked)} must fail closed`
+    );
+  }
+
+  // Missing or mismatched batch results array must fail closed (no single-call raw fallback).
+  const fallbackCalls = [];
+  await assert.rejects(
+    () => docHtml.scrubDocPiiInEditor(makeEditor(["a", "b"]), null, [], {
+      invokeIpc: async (cmd, payload) => {
+        fallbackCalls.push({ cmd, payload });
+        return { scrubbedText: "a", totalMasked: 0 };
+      },
+    }),
+    /배치 응답이 올바르지 않습니다/
+  );
+  assert.equal(fallbackCalls.length, 1, "must fail closed without issuing single-text fallback IPCs");
+
+  // UTF-8 byte-budget splitting splits >3 MiB across multiple scrub_pii IPC batches.
+  const bigStr = "가".repeat(600000); // ~1.8 MB UTF-8 each -> 2 items exceed 3 MiB budget
+  const batchSizes = [];
+  const bigEd = makeEditor([bigStr, bigStr]);
+  await docHtml.scrubDocPiiInEditor(bigEd, null, [], {
+    invokeIpc: async (_cmd, payload) => {
+      const parsed = JSON.parse(payload);
+      batchSizes.push(parsed.texts.length);
+      return { results: parsed.texts.map((t) => ({ scrubbedText: t, totalMasked: 0 })) };
+    },
+  });
+  assert.deepEqual(batchSizes, [1, 1], "items exceeding 3 MiB UTF-8 batch budget split into separate IPC calls");
+
+  // End-to-end copilotActions.applyOperations awaits delayed async doc.scrub_pii and rolls back cleanly on rejection.
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const h = await createWorkspaceHarness();
+    const editor = h.document.getElementById("doc-editor");
+    editor.innerHTML = "<p>연락처 010-1234-5678</p><p>유지 문장</p>";
+    const savedTexts = [];
+    let restoredHtml = null;
+    const beforeHtml = editor.innerHTML;
+
+    const actionsOk = h.host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+      document: h.document,
+      invokeIpc: async (cmd, payload) => {
+        assert.equal(cmd, "scrub_pii");
+        await new Promise((r) => setTimeout(r, 15));
+        const { texts } = JSON.parse(payload);
+        return {
+          results: texts.map((t) =>
+            t.includes("010-1234-5678")
+              ? { scrubbedText: t.replace("010-1234-5678", "010-****-****"), totalMasked: 1 }
+              : { scrubbedText: t, totalMasked: 0 }
+          ),
+        };
+      },
+      sheetDataStore: {},
+      sheetRowCounts: {},
+      slideDeckState: [],
+      getActiveModule: () => "DOC",
+      getActiveSheetName: () => "Sheet1",
+      getActiveSlideIndex: () => 0,
+      getSheetController: () => null,
+      getWorkspacePanels: () => ({
+        saveActiveDocTabState: () => savedTexts.push(editor.textContent),
+        computeSmartStats: () => {},
+        renderModuleOutline: () => {},
+      }),
+      getPdfEdit: () => null,
+      activatePane: async () => {},
+      captureWorkspaceSnapshot: () => ({ docHtml: editor.innerHTML }),
+      restoreWorkspaceSnapshot: async (snap) => { restoredHtml = snap.docHtml; editor.innerHTML = snap.docHtml; },
+      commitDeferredUndoSnapshot: () => {},
+      performWorkspaceUndo: async () => {},
+      getHistoryMutationEpoch: () => 1,
+      beginHistoryGroup: () => {},
+      endHistoryGroup: () => {},
+      noteActivity: () => {},
+      extractEditableDocumentText: () => editor.textContent,
+      localScrubPii: () => { throw new Error("must not call local JS PII fallback"); },
+    });
+
+    const applied = await actionsOk.applyOperations("DOC", "edit", [{ kind: "doc.scrub_pii" }], "turn-1");
+    assert.equal(applied.applied, true);
+    assert.equal(applied.locations.length, 1);
+    assert.equal(applied.locations[0].label, "문단 1");
+    assert.match(editor.textContent, /010-\*\*\*\*-\*\*\*\*/);
+    assert.equal(savedTexts.length, 1);
+    assert.match(savedTexts[0], /010-\*\*\*\*-\*\*\*\*/, "saveActiveDocTabState ran AFTER async scrub_pii completed");
+
+    // Now test IPC rejection after a prior doc.append in the same turn -> must roll back atomically!
+    editor.innerHTML = beforeHtml;
+    const actionsFail = h.host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+      document: h.document,
+      invokeIpc: async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        throw new Error("IPC scrub_pii unavailable");
+      },
+      sheetDataStore: {},
+      sheetRowCounts: {},
+      slideDeckState: [],
+      getActiveModule: () => "DOC",
+      getActiveSheetName: () => "Sheet1",
+      getActiveSlideIndex: () => 0,
+      getSheetController: () => null,
+      getWorkspacePanels: () => ({ saveActiveDocTabState: () => {}, computeSmartStats: () => {}, renderModuleOutline: () => {} }),
+      getPdfEdit: () => null,
+      activatePane: async () => {},
+      captureWorkspaceSnapshot: () => ({ docHtml: editor.innerHTML }),
+      restoreWorkspaceSnapshot: async (snap) => { restoredHtml = snap.docHtml; editor.innerHTML = snap.docHtml; },
+      commitDeferredUndoSnapshot: () => {},
+      performWorkspaceUndo: async () => {},
+      getHistoryMutationEpoch: () => 1,
+      beginHistoryGroup: () => {},
+      endHistoryGroup: () => {},
+      noteActivity: () => {},
+      extractEditableDocumentText: () => editor.textContent,
+      localScrubPii: () => { throw new Error("must not call local JS PII fallback"); },
+    });
+
+    await assert.rejects(
+      () => actionsFail.applyOperations("DOC", "edit", [{ kind: "doc.append", text: "추가 문단" }, { kind: "doc.scrub_pii" }], "turn-2"),
+      /IPC scrub_pii unavailable/
+    );
+    await flushAsyncTurns(5);
+    assert.equal(restoredHtml, beforeHtml, "prior doc.append rolled back atomically when doc.scrub_pii IPC failed");
+    assert.equal(editor.innerHTML, beforeHtml);
+    assert.equal(unhandled.length, 0, "zero unhandledRejection events");
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
+
+test("base-board-host removes failed/empty <script> tags, clears stale pendingSnap on failure, and ribbon-history preserves previous module on load failure", async () => {
+  const headChildren = [];
+  const doc = {
+    head: {
+      appendChild(el) {
+        headChildren.push(el);
+        return el;
+      },
+    },
+    getElementById: () => null,
+    querySelector: (sel) => headChildren.find((el) => sel.includes(el.src)) || null,
+    createElement(tag) {
+      const listeners = new Map();
+      const el = {
+        tagName: tag.toUpperCase(),
+        src: "",
+        async: false,
+        dataset: {},
+        removed: false,
+        remove() {
+          this.removed = true;
+          const idx = headChildren.indexOf(this);
+          if (idx >= 0) headChildren.splice(idx, 1);
+        },
+        addEventListener(type, fn) { listeners.set(type, fn); },
+        emit(type) { listeners.get(type)?.(); },
+      };
+      return el;
+    },
+  };
+  const env = { document: doc, addEventListener() {} };
+  loadUiModule(path.join(UI_DIR, "core-registry.js"), env);
+  loadUiModule(path.join(UI_DIR, "base-board-host.js"), env);
+  const bb = env.__CONSORSOFFICE_BASE_BOARD_HOST__;
+  bb.init({ document: doc, env, defer: true, getActiveModule: () => "DOC" });
+
+  // 1) Error event removes <script> tag and clears stale pendingSnap.
+  bb.restoreSnapshotFields({ baseState: { tables: [{ id: "stale" }] } });
+  assert.equal(headChildren.length, 1);
+  const firstScript = headChildren[0];
+  firstScript.emit("error");
+  await flushAsyncTurns(5);
+  assert.equal(firstScript.removed, true, "failed <script> tag is removed from DOM");
+  assert.equal(headChildren.length, 0);
+
+  // 2) Load event without factory registration rejects, removes <script>, and does NOT set eoChunkLoaded.
+  const emptyLoad = bb.ensureLoaded();
+  assert.equal(headChildren.length, 1);
+  const emptyScript = headChildren[0];
+  emptyScript.emit("load");
+  await assert.rejects(emptyLoad, /런타임 팩토리가 등록되지 않았습니다/);
+  assert.equal(emptyScript.removed, true, "broken <script> tag without factory is removed");
+  assert.equal(emptyScript.dataset.eoChunkLoaded, undefined);
+  assert.equal(bb.isLoaded(), false);
+
+  // 3) Retry succeeds and stale pendingSnap from step 1 is NOT applied to the freshly mounted runtime.
+  let restoredCalls = 0;
+  const retry = bb.ensureLoaded();
+  assert.equal(headChildren.length, 1);
+  const goodScript = headChildren[0];
+  env.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__ = () => ({
+    getBaseStudio: () => ({ id: "fresh" }),
+    getBoardStudio: () => ({ id: "fresh-board" }),
+    captureSnapshotFields: () => ({ baseState: null, boardState: null }),
+    restoreSnapshotFields: () => { restoredCalls += 1; },
+  });
+  goodScript.emit("load");
+  await retry;
+  assert.equal(bb.isLoaded(), true);
+  assert.equal(goodScript.dataset.eoChunkLoaded, "1");
+  assert.equal(restoredCalls, 0, "stale pendingSnap from failed load was cleared and not applied");
+
+  // 4) Failed BASE lazy load in ribbon-history.activatePane leaves previous module intact without bumping epoch.
+  const h = await createWorkspaceHarness();
+  const paneDoc = h.document.getElementById("pane-doc");
+  const paneBase = h.document.getElementById("pane-base");
+  const origEnsure = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.ensureLoaded;
+  h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.ensureLoaded = () => Promise.reject(new Error("simulated chunk failure"));
+  try {
+    let leftDocCount = 0;
+    const docEditor = h.document.getElementById("doc-editor");
+    const docBefore = docEditor.innerHTML;
+    const modBefore = h.document.getElementById("app").dataset.module;
+    h.host.__CONSORSOFFICE_DOC_READING_MODE__ = { close: () => { leftDocCount += 1; } };
+    switchModule(h.document, "BASE");
+    await flushAsyncTurns(8);
+    assert.equal(h.document.getElementById("app").dataset.module, modBefore, "active module stays DOC on failed lazy load");
+    assert.equal(paneDoc.hidden, false, "DOC pane stays visible");
+    assert.equal(paneBase.hidden, true, "BASE pane stays hidden");
+    assert.equal(leftDocCount, 0, "previous module teardown did not run before failed lazy load");
+    assert.equal(docEditor.innerHTML, docBefore);
+  } finally {
+    h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.ensureLoaded = origEnsure;
+  }
+});

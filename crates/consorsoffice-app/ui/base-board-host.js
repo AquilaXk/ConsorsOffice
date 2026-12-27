@@ -35,6 +35,10 @@
     return null;
   }
 
+  function hasRuntimeFactory() {
+    return typeof host.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__ === "function";
+  }
+
   function loadChunkScript() {
     const doc = deps?.document || host.document;
     if (!doc || typeof doc.createElement !== "function") {
@@ -43,17 +47,25 @@
     return new Promise((resolve, reject) => {
       const existing = doc.querySelector?.(`script[src="${CHUNK_SRC}"]`);
       if (existing?.dataset?.eoChunkLoaded === "1") {
-        resolve(true);
-        return;
+        if (hasRuntimeFactory() && (!deps || mountIfReady())) { resolve(true); return; }
+        existing.remove?.();
       }
       const script = doc.createElement("script");
       script.src = CHUNK_SRC;
       script.async = false;
       script.addEventListener("load", () => {
+        if (!hasRuntimeFactory() || (deps && !mountIfReady())) {
+          script.remove?.();
+          loadPromise = null;
+          reject(new Error("BASE/BOARD 런타임 팩토리가 등록되지 않았습니다: " + CHUNK_SRC));
+          return;
+        }
         if (script.dataset) script.dataset.eoChunkLoaded = "1";
         resolve(true);
       });
       script.addEventListener("error", () => {
+        script.remove?.();
+        loadPromise = null;
         reject(new Error("BASE/BOARD 지연 청크를 불러오지 못했습니다: " + CHUNK_SRC));
       });
       (doc.head || doc.body || doc.documentElement).appendChild(script);
@@ -63,15 +75,7 @@
   function ensureLoaded() {
     if (impl || ensureLoadedSync()) return Promise.resolve(api);
     if (!loadPromise) {
-      loadPromise = loadChunkScript()
-        .then(() => {
-          mountIfReady();
-          return api;
-        })
-        .catch((err) => {
-          loadPromise = null;
-          throw err;
-        });
+      loadPromise = loadChunkScript().then(() => { mountIfReady(); return api; }).catch((err) => { loadPromise = null; throw err; });
     }
     return loadPromise;
   }
@@ -86,10 +90,7 @@
     }
     for (const id of DIALOG_IDS) {
       const dlg = d.document?.getElementById?.(id);
-      if (dlg && d.shellChrome) {
-        d.shellChrome.enableDialogDrag?.(dlg);
-        d.shellChrome.enableDialogKeys?.(dlg);
-      }
+      if (dlg && d.shellChrome) { d.shellChrome.enableDialogDrag?.(dlg); d.shellChrome.enableDialogKeys?.(dlg); }
     }
     if (d?.defer !== true) mountIfReady();
     return api;
@@ -109,28 +110,19 @@
       const t = ready();
       if (t) t.restoreSnapshotFields?.(snap);
       else {
-        pendingSnap = snap;
-        void ensureLoaded().catch(() => {});
+        const snapRef = snap;
+        pendingSnap = snapRef;
+        void ensureLoaded().catch(() => { if (pendingSnap === snapRef) pendingSnap = null; });
       }
     },
     applyCellUndo: (rec) => ready()?.applyCellUndo?.(rec) || null,
     buildConversionContent: (mod, title) => ready().buildConversionContent(mod, title),
     savePackage: async (mod, deliver, fileBase) => {
       const t = ready();
-      return t?.savePackage
-        ? t.savePackage(mod, deliver, fileBase)
-        : { ok: false, failure: mod === "BASE" ? "데이터베이스를 사용할 수 없습니다." : "보드를 사용할 수 없습니다." };
+      return t?.savePackage ? t.savePackage(mod, deliver, fileBase) : { ok: false, failure: mod === "BASE" ? "데이터베이스를 사용할 수 없습니다." : "보드를 사용할 수 없습니다." };
     },
-    decodePackage: (reply) => {
-      const t = ready();
-      if (!t?.decodePackage) throw new Error("파일의 모델을 읽을 수 없습니다.");
-      return t.decodePackage(reply);
-    },
-    buildPrintPages: (mod, doc, rules) => {
-      const t = ready();
-      if (!t?.buildPrintPages) throw new Error("인쇄할 내용이 없습니다.");
-      return t.buildPrintPages(mod, doc, rules);
-    },
+    decodePackage: (reply) => { const t = ready(); if (!t?.decodePackage) throw new Error("파일의 모델을 읽을 수 없습니다."); return t.decodePackage(reply); },
+    buildPrintPages: (mod, doc, rules) => { const t = ready(); if (!t?.buildPrintPages) throw new Error("인쇄할 내용이 없습니다."); return t.buildPrintPages(mod, doc, rules); },
     outlineItems: (mod) => (impl?.outlineItems ? impl.outlineItems(mod) : null),
     extractPlainText: (mod) => (impl?.extractPlainText ? impl.extractPlainText(mod) : ""),
     getCopilotSelectionLabel: (mod) => (impl?.getCopilotSelectionLabel ? impl.getCopilotSelectionLabel(mod) : ""),

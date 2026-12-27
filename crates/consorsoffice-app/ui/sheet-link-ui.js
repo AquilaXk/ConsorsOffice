@@ -3,8 +3,9 @@
 // The dialog is the reference editor's hyperlink dialog (표시할 텍스트, 연결 대상 with its tabs, 넣기 / 고치기) with the
 // targets of the Korean spreadsheet help: 웹 주소 and 현재 문서 (입력 > 하이퍼링크: 연결 대상 현재 문서 · 웹 주소 ·
 // 전자 우편 주소, 넣기), whose 시트 and 셀 참조 follow the help's 이 문서에 배치 (셀 참조, 정의된 이름). A mail address goes
-// in the 웹 주소 field, as in the document editor. A new document (새 문서 만들기, PD-1071) is created as an empty XLSX in a
-// folder the user picks in the shell and linked with its `file:///` address. A link cell opens on a click (the help: one
+// in the 웹 주소 field, as in the document editor. A new document (새 문서 만들기, PD-1071, PD-1085) is created as a blank
+// document of the requested supported format (defaulting to XLSX when no extension is typed) in a location the user picks
+// in the shell and linked with its `file:///` address. A link cell opens on a click (the help: one
 // click of the left button follows the link, holding the button down selects the cell instead); a cell that is part of a
 // larger selection or clicked with a modifier only selects. Applying and removing are one undo step each and go through
 // the cell writer, so the protection of the sheet decides (the flag 하이퍼링크 삽입 and the lock of the cell). Ctrl+K
@@ -28,8 +29,13 @@
   };
   // PD-1040: the email tab's 제목(U) field splits from and appends to a mailto target's subject query.
   const MAIL_UNSAFE_RE = /[\s\u007f-\u009f]/;
-  // PD-1071: the dialog's 최근 lists keep the last used mailto targets, browsed pages and local files.
-  const RECENT_LIMIT = 8;
+  // PD-1071, PD-1085: align the dialog's 최근 lists with the reference app's caps (25 typed email/web URLs, 50 recent files).
+  const RECENT_LIMITS = Object.freeze({
+    emails: 25,
+    pages: 25,
+    files: 50,
+  });
+  const recentLimitOf = (kind) => RECENT_LIMITS[kind] ?? 25;
 
   function encodeMailSubject(raw) {
     let out = "";
@@ -95,12 +101,13 @@
     function cleanRecent(kind, items) {
       const rule = RECENT[kind];
       if (!rule || !Array.isArray(items)) return [];
+      const limit = recentLimitOf(kind);
       const out = [];
       for (const item of items) {
         if (typeof item !== "string") continue;
         const kept = links.normalizeTarget(item.trim());
         if (kept !== null && rule.accepts(kept) && !out.includes(kept)) out.push(kept);
-        if (out.length >= RECENT_LIMIT) break;
+        if (out.length >= limit) break;
       }
       return out;
     }
@@ -132,7 +139,7 @@
       if (!kind) return;
       const clean = cleanRecent(kind, [target])[0];
       if (!clean) return;
-      storeRecent(kind, [clean, ...readRecent(kind).filter((item) => item !== clean)].slice(0, RECENT_LIMIT));
+      storeRecent(kind, [clean, ...readRecent(kind).filter((item) => item !== clean)].slice(0, recentLimitOf(kind)));
     }
 
     function forgetRecent(kind, target) {
@@ -516,6 +523,7 @@
           const index = key === "Home" ? 0 : key === "End" ? items.length - 1 : at < 0 ? (step > 0 ? 0 : items.length - 1) : Math.min(items.length - 1, Math.max(0, at + step));
           ev.preventDefault?.();
           selectOption(list, items[index]);
+          items[index].scrollIntoView?.({ block: "nearest" });
           items[index].focus?.();
           pick?.(items[index]);
           return;

@@ -699,6 +699,47 @@ export const sheetDialogSteps = [
     assert.deepEqual(email.style, ["nowrap", "visible", "clip"]);
     assert.ok(email.list[1] > email.list[0] + 50 && email.reached > 50, "the recent email list scrolls horizontally");
   }],
+  // PD-1085: the four target icons render at 20x20 inside the vertical menu and recent lists hold 25/50 entries with vertical+horizontal scroll.
+  ["하이퍼링크 연결 대상 아이콘 4종과 최근 주소 25/50 상한이 렌더되고 스크롤된다", async (page) => {
+    await page.waitForSelector('#pane-sheet td[data-cell]');
+    await page.evaluate(() => {
+      const pages = Array.from({ length: 30 }, (_, i) => `https://example.org/long-segment-path/page-${String(i + 1).padStart(2, "0")}?q=hyperlink-scroll`);
+      const files = Array.from({ length: 60 }, (_, i) => `file:///Users/me/Documents/reports/workbook-${String(i + 1).padStart(2, "0")}.xlsx`);
+      const emails = Array.from({ length: 30 }, (_, i) => `mailto:member${String(i + 1).padStart(2, "0")}@example.com?subject=weekly-report-review`);
+      localStorage.setItem("consorsoffice.sheet.recentLinkPages", JSON.stringify(pages));
+      localStorage.setItem("consorsoffice.sheet.recentLinkFiles", JSON.stringify(files));
+      localStorage.setItem("consorsoffice.sheet.recentLinkEmails", JSON.stringify(emails));
+    });
+    await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="insert-link"]').click());
+    await page.waitForSelector("#sheet-link-dialog[open]");
+    const icons = await page.evaluate(() => ["web", "doc", "new", "email"].map((k) => {
+      const box = document.querySelector(`#sheet-link-tab-${k} .sheet-link-target-icon`);
+      const svg = box?.querySelector("svg.eo-icon");
+      const r = box?.getBoundingClientRect();
+      return { k, hasSvg: Boolean(svg), paths: svg?.querySelectorAll("path").length ?? 0, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0) };
+    }));
+    for (const ic of icons) {
+      assert.equal(ic.hasSvg, true, `${ic.k} target icon rendered`);
+      assert.ok(ic.paths >= 6, `${ic.k} icon has multi-layer paths`);
+      assert.deepEqual([ic.w, ic.h], [20, 20], `${ic.k} icon is 20x20`);
+    }
+    await page.evaluate(() => document.getElementById("sheet-link-place-files").click());
+    const fileStats = await page.evaluate(() => {
+      const ul = document.getElementById("sheet-link-web-entries");
+      return { count: ul.children.length, scrollH: ul.scrollHeight, clientH: ul.clientHeight, scrollW: ul.scrollWidth, clientW: ul.clientWidth };
+    });
+    assert.equal(fileStats.count, 50, "recent files caps at 50");
+    assert.ok(fileStats.scrollH > fileStats.clientH + 200 && fileStats.scrollW > fileStats.clientW + 50, "recent files scrolls both axes");
+    await page.evaluate(() => document.getElementById("sheet-link-place-pages").click());
+    assert.equal(await page.evaluate(() => document.getElementById("sheet-link-web-entries").children.length), 25, "browsed pages caps at 25");
+    await page.evaluate(() => document.getElementById("sheet-link-tab-email").click());
+    const emailStats = await page.evaluate(() => {
+      const ul = document.getElementById("sheet-link-email-recent");
+      return { count: ul.children.length, scrollH: ul.scrollHeight, clientH: ul.clientHeight, scrollW: ul.scrollWidth, clientW: ul.clientWidth };
+    });
+    assert.equal(emailStats.count, 25, "recent emails caps at 25");
+    assert.ok(emailStats.scrollH > emailStats.clientH + 100 && emailStats.scrollW > emailStats.clientW + 50, "recent emails scrolls both axes");
+  }],
   ["대화상자 키: 셀 서식 입력칸 Enter가 확인을 실행한다", async (page) => {
     await page.waitForSelector("#pane-sheet td[data-cell]");
     await page.click('#pane-sheet td[data-cell="B2"]');

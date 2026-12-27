@@ -124,7 +124,7 @@ test("PD-1071 adds 화면 설명(P)… buttons, the recent lists, access key und
   assert.equal(dlg.querySelectorAll(".dialog-tab").length, 4);
   assert.equal(dlg.textContent.includes("새 문서 만들기"), true, "the new-document target is implemented (PD-1071)");
   assert.equal(lazy.resolveAccessKey(dlg, "n")?.target, byId(h, "sheet-link-tab-new"));
-  assert.equal(dlg.querySelectorAll(".dialog-key").length, 24, "each access key letter is underlined through .dialog-key");
+  assert.equal(dlg.querySelectorAll(".dialog-key").length, 27, "each access key letter is underlined through .dialog-key (PD-1071 + PD-1085)");
   assert.match(SHELL_CSS, /\.tool-dialog \.dialog-key \{ text-decoration: underline; \}/);
   dlg.close();
 });
@@ -227,44 +227,33 @@ test("PD-1071 recent e-mail addresses persist, fill the fields and order newest 
   assert.equal(recent.children[0].getAttribute("aria-selected"), "true", "deleting keeps a neighbour selected");
 });
 
-test("PD-1071 recent lists drop unsafe or wrong-kind entries, keep eight and work without storage", async () => {
+test("PD-1071 recent lists drop unsafe or wrong-kind entries, enforce PD-1085 reference caps and work without storage", async () => {
   const storedEmails = JSON.stringify([
-    "mailto:a@example.com", "https://example.com/", "mailto:b@example.com", "not a target",
-    "mailto:a@example.com", "mailto:c@example.com", "mailto:d@example.com", "mailto:e@example.com",
-    "mailto:f@example.com", "mailto:g@example.com", "mailto:h@example.com", "mailto:i@example.com", 5,
+    "mailto:a01@example.com", "https://example.com/", "not a target", "mailto:a01@example.com", 5,
+    ...Array.from({ length: 26 }, (_, i) => `mailto:a${String(i + 2).padStart(2, "0")}@example.com`),
   ]);
   const storedPages = JSON.stringify([
-    "https://a.example/1", "file:///Users/me/a.xlsx", "mailto:me@example.com", "javascript:alert(1)",
-    "https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4",
-    "https://a.example/5", "https://a.example/6", "https://a.example/7", "https://a.example/8", "https://a.example/9",
+    "https://a.example/01", "file:///Users/me/a.xlsx", "mailto:me@example.com", "javascript:alert(1)",
+    "https://a.example/01",
+    ...Array.from({ length: 26 }, (_, i) => `https://a.example/${String(i + 2).padStart(2, "0")}`),
   ]);
   const storedFiles = JSON.stringify([
-    "file:///Users/me/a.xlsx", "file://server/share/a.xlsx", "file:///Users/me/a/../b.xlsx", "https://a.example/",
-    "file:///Users/me/a.xlsx", "file:///Users/me/b.xlsx", "file:///Users/me/c.xlsx", "file:///Users/me/d.xlsx",
-    "file:///Users/me/e.xlsx", "file:///Users/me/f.xlsx", "file:///Users/me/g.xlsx", "file:///Users/me/h.xlsx",
-    "file:///Users/me/i.xlsx",
+    "file:///Users/me/f01.xlsx", "file://server/share/a.xlsx", "file:///Users/me/a/../b.xlsx", "https://a.example/",
+    "file:///Users/me/f01.xlsx",
+    ...Array.from({ length: 52 }, (_, i) => `file:///Users/me/f${String(i + 2).padStart(2, "0")}.xlsx`),
   ]);
+  const expectedEmails = Array.from({ length: 25 }, (_, i) => `mailto:a${String(i + 1).padStart(2, "0")}@example.com`);
+  const expectedPages = Array.from({ length: 25 }, (_, i) => `https://a.example/${String(i + 1).padStart(2, "0")}`);
+  const expectedFiles = Array.from({ length: 50 }, (_, i) => `file:///Users/me/f${String(i + 1).padStart(2, "0")}.xlsx`);
   const h = await openSheet(memoryStorage({ [RECENT_EMAILS]: storedEmails, [RECENT_PAGES]: storedPages, [RECENT_FILES]: storedFiles }));
   await openDialog(h);
-  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), [
-    "file:///Users/me/a.xlsx", "file:///Users/me/b.xlsx", "file:///Users/me/c.xlsx", "file:///Users/me/d.xlsx",
-    "file:///Users/me/e.xlsx", "file:///Users/me/f.xlsx", "file:///Users/me/g.xlsx", "file:///Users/me/h.xlsx",
-  ], "현재 폴더 holds the files of the chosen folder");
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), expectedFiles, "현재 폴더 holds up to 50 files of the chosen folder (PD-1085)");
   byId(h, "sheet-link-place-pages").click();
-  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), [
-    "https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4",
-    "https://a.example/5", "https://a.example/6", "https://a.example/7", "https://a.example/8",
-  ], "열어 본 웹 페이지 holds the stored pages");
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), expectedPages, "열어 본 웹 페이지 holds up to 25 stored pages (PD-1085)");
   byId(h, "sheet-link-place-files").click();
-  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), [
-    "file:///Users/me/a.xlsx", "file:///Users/me/b.xlsx", "file:///Users/me/c.xlsx", "file:///Users/me/d.xlsx",
-    "file:///Users/me/e.xlsx", "file:///Users/me/f.xlsx", "file:///Users/me/g.xlsx", "file:///Users/me/h.xlsx",
-  ], "최근에 사용한 파일 holds the stored files");
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-web-entries")), expectedFiles, "최근에 사용한 파일 holds up to 50 stored files (PD-1085)");
   byId(h, "sheet-link-tab-email").click();
-  assert.deepEqual(valuesOf(byId(h, "sheet-link-email-recent")), [
-    "mailto:a@example.com", "mailto:b@example.com", "mailto:c@example.com", "mailto:d@example.com",
-    "mailto:e@example.com", "mailto:f@example.com", "mailto:g@example.com", "mailto:h@example.com",
-  ]);
+  assert.deepEqual(valuesOf(byId(h, "sheet-link-email-recent")), expectedEmails, "최근에 사용한 전자 메일 주소 holds up to 25 addresses (PD-1085)");
   byId(h, "sheet-link-dialog").close();
 
   const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };

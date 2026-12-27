@@ -237,7 +237,7 @@ test("PD-949 dialogs keep the modal-scope box alignment and do not override shar
   const h = await openSheet();
   for (const [open, id, svgs, selectors, shownSelects] of [
     ['.md-item[data-sheet-act="fill-series"]', "sheet-series-dialog", 0, 0, 0],
-    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 3, 1, 1],
+    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 7, 1, 1],
     ['.md-item[data-sheet-act="goto"]', "sheet-goto-dialog", 0, 0, 0],
   ]) {
     await clickMenu(h, open);

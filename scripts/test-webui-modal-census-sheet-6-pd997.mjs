@@ -130,8 +130,7 @@ test("PD-997 sheet-link-dialog uses monochrome currentColor folder SVG, unified 
   }
   assert.equal(lastDecl("#sheet-link-pane-web #sheet-link-address", "top"), "var(--modal-slink-address-input-top)");
   assert.equal(lastDecl("#sheet-link-pane-email #sheet-link-email-subject", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
-  assert.equal(lastDecl("#sheet-link-pane-new #sheet-link-new-path", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
-  assert.equal(lastDecl("#sheet-link-dialog #btn-sheet-link-new-change", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
+  assert.equal(lastDecl("#sheet-link-pane-new .sheet-link-new-path-row", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
   assert.equal(lastDecl("#sheet-link-dialog #sheet-link-list", "top"), "calc(var(--modal-slink-row3-top) + var(--modal-slink-label-height) + var(--label-control-gap-above))");
   for (const labelSel of [
     '#sheet-link-pane-web label[for="sheet-link-text"]',

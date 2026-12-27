@@ -635,7 +635,7 @@
   --chevron-slot: 16px;
   --picker-padding-end: 5.5px;
   --picker-text-gap: 5px;
-  /* PD-960 / PD-994: 박스 컨트롤 너비 규격(참조 캡처 2x 환산 136px, 숫자·단위 공통 88px, 긴 선택지 콤보 실측 최소 191px→8px 격자 200px).
+  /* PD-1093 / PD-994: 박스 컨트롤 너비 규격(참조 캡처 2x 환산 136px, 숫자·단위 공통 88px, 긴 선택지 콤보 실측 최소 191px→8px 격자 200px).
      숫자·단위 필드는 sm, 일반 콤보는 md, 와이드 모달·도구줄·리본의 긴 선택지 콤보는 lg, 이름·긴 텍스트 필드는 full을 쓴다. */
   --control-width-sm: 88px;
   --control-width-md: 136px;
@@ -667,7 +667,7 @@
   --dialog-tab-padding-x: 12px;
   --dialog-label-min-width: 40px;
   --dialog-label-width: 70px;
-  /* PD-960: 라벨 열과 박스 시작 정렬선을 맞추는 공통 라벨 열(참조 캡처 실측 133 CSS px = 열 125 + 간격 8). */
+  /* PD-1093: 라벨 열과 박스 시작 정렬선을 맞추는 공통 라벨 열(참조 캡처 실측 133 CSS px = 열 125 + 간격 8). */
   --dialog-label-column: 125px;
   --dialog-swatch-width: 58px;
   --dialog-status-height: 18px;
@@ -1130,7 +1130,7 @@
   --modal-doc-tabs-sep-width: 308px;
   --modal-doc-sep-height: 1px;
 
-  /* 모달 전수 매칭 배치 15(PD-601, PD-934·PD-959·PD-967·PD-995·PD-999 재작업): 단(참조 앱 구조: 미리 설정·단 개수·경계선·
+  /* 모달 전수 매칭 배치 15(PD-601, PD-934·PD-1092·PD-967·PD-995·PD-999 재작업): 단(참조 앱 구조: 미리 설정·단 개수·경계선·
      너비와 간격·미리 보기·적용 대상·새 단 시작·취소/확인) 478px, 문서 보호 380×240, 열기 암호 380×152.
      프리셋 아이콘 38×40·선택 2px 파란 테두리·중립 페이지/텍스트 색을 쓰며 색·글꼴·24px 컨트롤은 기존 토큰을 유지한다. */
   --modal-doc-label-height: 17px;

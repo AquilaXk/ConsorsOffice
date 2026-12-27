@@ -16,7 +16,7 @@ import {
 } from "./webkit-dom/box-truncation.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
-// Default and expanded value truncation guard (PD-991, extends PD-779 / PD-960): every visible
+// Default and expanded value truncation guard (PD-991, extends PD-779 / PD-1093): every visible
 // box control keeps its default and expanded values unclipped inside the shared width token
 // (`--control-width-sm` / `--control-width-md` / `--control-width-full`) without screen-specific
 // literal px widths or overly wide stretching.

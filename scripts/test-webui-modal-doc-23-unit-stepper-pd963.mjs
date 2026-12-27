@@ -139,10 +139,10 @@ test("PD-963 policy entry, weights, vacant numbers and the three doc parity rows
   assert.match(POLICY, /- \*\*Decision \(`PD-963`\)\*\*/);
   assert.match(POLICY, /scripts\/test-webui-modal-doc-23-unit-stepper-pd963\.mjs/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-23-unit-stepper-pd963.mjs"]) && WEIGHTS["test-webui-modal-doc-23-unit-stepper-pd963.mjs"] >= 1);
-  for (const reserved of [948, 961, 962]) {
+  for (const reserved of [948, 966]) {
     assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
   }
-  for (const used of [946, 947, 949, 950, 952, 953, 954, 955, 956, 957, 958, 959, 960, 963, 964]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const used of [946, 947, 949, 950, 952, 953, 954, 955, 956, 957, 958, 959, 960, 961, 962, 963, 964]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal((PARITY.match(/PD-963/g) ?? []).length >= 3, true, "WordArt, page colour and outline rows record PD-963");
   assert.match(DESIGN_SYSTEM, /배치 23.*PD-963/);
 });

@@ -1,4 +1,4 @@
-// Box-control width and alignment measurement (PD-960): every visible box control (input, textarea,
+// Box-control width and alignment measurement (PD-1093): every visible box control (input, textarea,
 // combo, stepper/unit field, HWP field, colour chip) is measured for its width token and its place in
 // the modal's label column and box start/end alignment lines. `collectBoxWidths` runs in the page and
 // returns plain geometry only; `analyzeBoxWidths` judges it in Node with the shared width tokens and the
@@ -228,7 +228,7 @@ export function measuredWidthClass(item, tokens = { sm: 88, md: 136, lg: 200 }, 
   return "other";
 }
 
-/** Violations of one scoped collection: `{ rule, key, message }` for PD-960 / PD-994. */
+/** Violations of one scoped collection: `{ rule, key, message }` for PD-1093 / PD-994. */
 export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136, lg: 200, full: "100%" }) {
   const out = [];
   const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));

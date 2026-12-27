@@ -1225,5 +1225,5 @@ input.sb-ls-select {
 #slide-ctx-thumb-group { display: flex; flex-direction: column; gap: 0; }
 #slide-ctx-thumb-group[hidden], #slide-ctx-canvas-group[hidden] { display: none; }
 .eo-search-hit { outline: 2px solid var(--focus-ring); outline-offset: 2px; background-color: var(--selection-fill); }
-/* PD-960: the line-spacing combo fills its medium-width field box instead of carrying its own width. */
+/* PD-1093: the line-spacing combo fills its medium-width field box instead of carrying its own width. */
 #doc-style-bar .sb-ls-group .custom-select[data-select-id="doc-linespacing-select"] { width: 100%; }

@@ -891,7 +891,7 @@
 #doc-field-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-field-dialog .doc-fld-codes-action { margin-right: auto; }
 
-/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-959·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
+/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-1092·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
    five 38×40 equal-size neutral-line preset cards with blue-border-only selection, columns stepper + line-between check,
    width-and-spacing table with equal-column-width check alongside live preview, apply-to combo + start-new-column check,
    and Cancel/OK footer. */
@@ -5247,7 +5247,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #outline-dialog.doc-outline .doc-nav-result-btn:disabled { opacity: 0.45; cursor: default; }
 #outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-list { flex: 1 1 auto; min-height: 0; height: auto; }
 /* 공통 규칙: 배치 23 이후 합류한 대화상자·스테퍼 스타일. */
-/* PD-960 / PD-991: long-choice combos in compact/standard dialogs take the full row (--control-width-full) with the label column kept. */
+/* PD-1093 / PD-991: long-choice combos in compact/standard dialogs take the full row (--control-width-full) with the label column kept. */
 .custom-select[data-select-id="sheet-pchart-source"],
 .custom-select[data-select-id="slide-colors-fonts"],
 .custom-select[data-select-id="sheet-spark-min-mode"],
@@ -5273,7 +5273,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-numfmt-dialog .custom-select.dialog-select[data-select-id="sheet-font-family-select"],
 .tool-dialog .custom-select.dialog-select[data-select-id="sheet-shape-kind"],
 .tool-dialog .custom-select.dialog-select[data-select-id="slide-fmt-dir"] { width: var(--control-width-lg); }
-/* PD-960: colour swatch width is one token; the checkbox prefix of an effect row keeps the same label column. */
+/* PD-1093: colour swatch width is one token; the checkbox prefix of an effect row keeps the same label column. */
 .tool-dialog .dialog-swatch { width: var(--dialog-swatch-width); }
 #slide-fmt-dialog .dialog-row:has(> .dialog-checkbox:first-child + .dialog-label) > .dialog-checkbox:first-child { flex: 0 0 calc(var(--dialog-label-column) - var(--dialog-label-width) - var(--label-control-gap)); width: calc(var(--dialog-label-column) - var(--dialog-label-width) - var(--label-control-gap)); }
 #slide-wa-dialog .dialog-row:has(> .dialog-label[aria-hidden="true"] + .dialog-checkbox) > .dialog-checkbox { flex: 0 0 var(--dialog-swatch-width); width: var(--dialog-swatch-width); }

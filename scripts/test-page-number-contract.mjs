@@ -18,9 +18,11 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMAND_DIR = path.join(REPO, "apps/hwp-studio/src/command");
 
 async function loadTs(file) {
+  const full = path.join(COMMAND_DIR, file);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-page-contract-"));
   const out = path.join(dir, `${path.basename(file, ".ts")}.mjs`);
-  fs.writeFileSync(out, stripTypeScriptTypes(readText(path.join(COMMAND_DIR, file))));
+  const resolved = readText(full).replace(/from\s+['"](\.\.?\/[^'"]+\.ts)['"]/g, (_, spec) => `from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(full), spec)).href)}`);
+  fs.writeFileSync(out, stripTypeScriptTypes(resolved));
   return import(pathToFileURL(out).href);
 }
 

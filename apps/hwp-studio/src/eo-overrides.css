@@ -36,7 +36,7 @@
   --stepper-glyph-width: 6px;
   --stepper-glyph-height: 3.5px;
   --stepper-glyph-color: #767676;
-  /* PD-960 / PD-994: main tokens.css와 같은 박스 컨트롤 너비 토큰. */
+  /* PD-1093 / PD-994: main tokens.css와 같은 박스 컨트롤 너비 토큰. */
   --control-width-sm: 88px;
   --control-width-md: 136px;
   --control-width-lg: 200px;

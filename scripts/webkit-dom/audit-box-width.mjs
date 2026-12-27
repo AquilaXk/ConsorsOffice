@@ -1,4 +1,4 @@
-// Box-control width and alignment audit (PD-960) over every dialog step plus every main ribbon, popup,
+// Box-control width and alignment audit (PD-1093) over every dialog step plus every main ribbon, popup,
 // inspector, filter panel, toolbar and control-gallery surface, in both light and dark themes. Each step
 // measures all visible box controls (width token, start/end alignment, label column), plus the earlier
 // text-start inset (PD-952), unit/stepper form (PD-946) and label gap (PD-912) rules.

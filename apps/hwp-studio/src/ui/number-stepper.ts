@@ -1,6 +1,6 @@
 // ConsorsOffice: PD-992 unified unit/stepper and width-token enhancement for HWP CharShapeDialog (.cs-dialog).
 // Wraps `.cs-dialog input[type="number"]` (+ adjacent `.dialog-unit`) into the shared `.hwp-unit-field` /
-// `.hwp-stepper` form (PD-946/PD-952/PD-960) and tags short/full combo wrappers (`langSelect` / `ulPosSelect` -> sm,
+// `.hwp-stepper` form (PD-946/PD-952/PD-1093) and tags short/full combo wrappers (`langSelect` / `ulPosSelect` -> sm,
 // `fontSelect` -> full) via locale-independent DOM/option structure without modifying upstream sources.
 
 const ENHANCED_INPUTS = new WeakSet<HTMLInputElement>();

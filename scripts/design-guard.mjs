@@ -1256,7 +1256,7 @@ const BOX_WIDTH_SKIP_SELECTOR = /svg|::before|::after|\.custom-select-(?:menu|op
 const SHARED_WIDTH_TOKENS = ["--control-width-sm", "--control-width-md", "--control-width-lg", "--control-width-full"];
 
 /**
- * Box-control width token guard (PD-960, PD-994). The four width tokens (sm/md/lg/full) are defined once in
+ * Box-control width token guard (PD-1093, PD-994). The four width tokens (sm/md/lg/full) are defined once in
  * tokens.css and mirrored in the HWP bundle; shared rules use them; no box-control rule keeps a literal px
  * width or a per-screen width token. A token whose resolved value matches the shared value (for example
  * --control-unit-width aliasing --control-width-sm) is accepted. Returns `[{ file, selector, property, reason }]`.

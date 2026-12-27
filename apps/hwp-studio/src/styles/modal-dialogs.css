@@ -664,7 +664,7 @@
   outline: none;
 }
 
-/* PD-992: shared unit/stepper wrapper (.hwp-unit-field) for HWP dialogs (char-shape), reusing .hwp-stepper (PD-946/PD-952/PD-960). */
+/* PD-992: shared unit/stepper wrapper (.hwp-unit-field) for HWP dialogs (char-shape), reusing .hwp-stepper (PD-946/PD-952/PD-1093). */
 .hwp-unit-field {
   position: relative;
   display: inline-grid;

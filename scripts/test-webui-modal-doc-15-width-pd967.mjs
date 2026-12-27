@@ -9,7 +9,7 @@ import { analyzeBoxWidths, collectBoxWidths, measuredWidthClass } from "./webkit
 import { analyzeDialog } from "./webkit-dom/dialog-layout.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
-// PD-967: modal-doc-15 box-width specification. PD-960 has joined, so the temporary --modal-doc15-box-width-*
+// PD-967: modal-doc-15 box-width specification. PD-1093 has joined, so the temporary --modal-doc15-box-width-*
 // tokens and the modal-doc-15-only runtime guard are retired; the three dialogs use the shared
 // --control-width-{sm,md,full} tokens and the shared static/runtime box-width guards.
 
@@ -96,7 +96,7 @@ const box = (overrides = {}) => ({
 
 test("the shared runtime box-width guard covers modal-doc-15 without a scoped module", () => {
   assert.equal(BOX_WIDTH.includes("MODAL_DOC15_DIALOGS"), false, "box-width.mjs no longer carries a modal-doc-15-only scope");
-  assert.match(BOX_WIDTH, /PD-960/);
+  assert.match(BOX_WIDTH, /PD-1093/);
   assert.match(DIALOG_LAYOUT, /collectBoxWidths/);
   assert.match(DIALOG_LAYOUT, /analyzeBoxWidths/);
   assert.ok(typeof collectBoxWidths === "function");
@@ -135,7 +135,7 @@ test("PD-967 policy entry, PD-779 amendment, parity rows, weights and vacant num
   assert.equal((PARITY.match(/PD-967/g) ?? []).length >= 3, true, "columns, protect and open-password parity rows record PD-967");
   assert.equal(PARITY.includes("임시 인셋"), false, "parity rows no longer describe a temporary inset");
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-15-width-pd967.mjs"]) && WEIGHTS["test-webui-modal-doc-15-width-pd967.mjs"] >= 1);
-  for (const reserved of [961, 966]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [955, 956, 957, 958, 959, 960]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const reserved of [966]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [955, 956, 957, 958, 959, 960, 961, 962]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(967), false, "PD-967 is used, not vacant");
 });

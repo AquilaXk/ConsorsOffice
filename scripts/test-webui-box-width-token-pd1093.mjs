@@ -9,7 +9,7 @@ import { designDocViolations, readTokenMap, tokenPx } from "./design-tokens.mjs"
 import { analyzeBoxWidths, boxWidthException, collectBoxWidths, measuredWidthClass, summarizeBoxWidths } from "./webkit-dom/box-width.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
-// Box-control width token contract (PD-960, extends PD-779): number/unit/stepper fields take the short
+// Box-control width token contract (PD-1093, extends PD-779): number/unit/stepper fields take the short
 // token, combos the medium token, and names/long text the full token. Box start/end lines and the label
 // column align inside one dialog. Static CSS guard plus WebKit runtime measurement guard.
 
@@ -35,7 +35,7 @@ const CSS_FILES = [
   ["HWP custom-select.css", hwp("styles/custom-select.css")],
 ];
 
-test("PD-960 width tokens are defined once per bundle and documented in PD-779", () => {
+test("PD-1093 width tokens are defined once per bundle and documented in PD-779", () => {
   const tokens = readTokenMap(TOKENS);
   assert.equal(tokenPx(tokens, "--control-width-sm"), 88);
   assert.equal(tokenPx(tokens, "--control-width-md"), 136);
@@ -44,13 +44,13 @@ test("PD-960 width tokens are defined once per bundle and documented in PD-779",
   assert.equal(tokenPx(tokens, "--dialog-label-column") + tokenPx(tokens, "--label-control-gap"), 133, "label column + gap 133 CSS px closes the reference capture measurement");
   assert.equal(tokenPx(tokens, "--dialog-swatch-width"), 58);
   assert.equal(tokenPx(tokens, "--control-unit-width"), tokenPx(tokens, "--control-width-sm"));
-  assert.match(TOKENS, /PD-960/);
+  assert.match(TOKENS, /PD-1093/);
   assert.deepEqual(boxWidthViolations(TOKENS, "tokens.css", TOKENS), []);
   const hwpHref = hwp("eo-overrides.css");
   for (const [name, value] of [["--control-width-sm", "88px"], ["--control-width-md", "136px"], ["--control-width-full", "100%"], ["--dialog-label-column", "125px"], ["--dialog-swatch-width", "58px"]]) {
     assert.match(hwpHref, new RegExp(`${name}:\\s*${value};`), `HWP mirrors ${name}`);
   }
-  assert.match(DESIGN_SYSTEM, /PD-960/);
+  assert.match(DESIGN_SYSTEM, /PD-1093/);
   assert.match(DESIGN_SYSTEM, /\| `--control-width-sm` \| 88px \|/);
   assert.match(DESIGN_SYSTEM, /\| `--control-width-md` \| 136px \|/);
   assert.match(DESIGN_SYSTEM, /\| `--control-width-full` \| 100% \|/);
@@ -146,7 +146,7 @@ test("dialog layout, gallery and the full audit run the box width analyzer", () 
   assert.match(layout, /analyzeBoxWidths/);
   assert.match(gallery, /collectBoxWidths/);
   assert.match(gallery, /analyzeBoxWidths/);
-  assert.match(boxWidth, /PD-960/);
+  assert.match(boxWidth, /PD-1093/);
   assert.match(audit, /collectBoxWidths/);
   assert.match(audit, /analyzeBoxWidths/);
   assert.match(audit, /box-width\.mjs/);
@@ -154,19 +154,19 @@ test("dialog layout, gallery and the full audit run the box width analyzer", () 
   assert.ok(typeof collectBoxWidths === "function");
 });
 
-test("PD-960 policy, PD-779 rule, weights and vacant numbers are registered", () => {
-  assert.match(POLICY, /^## PD-960: .*너비/m);
-  assert.match(POLICY, /- \*\*Decision \(`PD-960`\)\*\*/);
-  assert.match(POLICY, /scripts\/test-webui-box-width-token-pd960\.mjs/);
+test("PD-1093 policy, PD-779 rule, weights and vacant numbers are registered", () => {
+  assert.match(POLICY, /^## PD-1093: .*너비/m);
+  assert.match(POLICY, /- \*\*Decision \(`PD-1093`\)\*\*/);
+  assert.match(POLICY, /scripts\/test-webui-box-width-token-pd1093\.mjs/);
   assert.match(POLICY, /scripts\/webkit-dom\/audit-box-width\.mjs/);
   const section779 = POLICY.slice(POLICY.indexOf("## PD-779:"), POLICY.indexOf("## PD-780:"));
-  assert.match(section779, /PD-960/);
+  assert.match(section779, /PD-1093/);
   assert.match(section779, /--control-width-sm/);
   assert.match(section779, /272×56 raw px/);
   assert.match(section779, /136×28 CSS px/);
   assert.match(section779, /125px/);
-  assert.ok(Number.isFinite(WEIGHTS["test-webui-box-width-token-pd960.mjs"]) && WEIGHTS["test-webui-box-width-token-pd960.mjs"] >= 1);
-  for (const reserved of [961, 962]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [953, 954, 955, 956, 957, 958, 959]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(960), false, "PD-960 is used, not vacant");
+  assert.ok(Number.isFinite(WEIGHTS["test-webui-box-width-token-pd1093.mjs"]) && WEIGHTS["test-webui-box-width-token-pd1093.mjs"] >= 1);
+  for (const reserved of [966, 968]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [953, 954, 955, 956, 957, 958, 959, 960, 961, 962]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1093), false, "PD-1093 is used, not vacant");
 });

@@ -1,11 +1,11 @@
 (function (host) {
   "use strict";
 
-  // 범위 편집 허용 of the sheet window (PD-216, PD-996, PD-1000, PD-1035, PD-1068): the ranges of a sheet that may be edited while the
+  // 범위 편집 허용 of the sheet window (PD-216, PD-996, PD-1000, PD-1035, PD-1068, PD-1089): the ranges of a sheet that may be edited while the
   // sheet is protected. Follows the reference app's 2-step flow with unified 취소→확인 footer order:
-  //   1. 범위 편집 허용 lists ranges by 제목 and 셀 참조 (`=$A$1:$C$5`), with 새로 만들기(N)..., 수정(M)..., 삭제(D),
+  //   1. 범위 편집 허용 lists ranges by 제목 and 셀 참조 (`=$A$1:$C$5`), with titlebar ? help, 새로 만들기(N)..., 수정(M)..., 삭제(D),
   //      시트 보호(O)..., 취소 (rolls back unapplied edits), 적용(A) (commits without closing), 확인.
-  //   2. 새 범위 / 범위 변경 holds 3 fields (제목(T): / 셀 참조(R): / 범위 암호(P):) without the offline-only
+  //   2. 새 범위 / 범위 변경 holds 3 fields (제목(T): / 셀 참조(R): + RefEdit range collapse picker / 범위 암호(P):) without the offline-only
   //      permissions button (existing XLSX descriptors stay preserved on edit). When a password is typed, clicking 확인
   //      opens the separate 암호 확인 dialog to re-enter and verify the password before accepting the range.
   // Internal storage keeps ECMA-376 `sqref` (`["A1:C5"]`) in the sheet's `protect` JSON (`sheet_protect_json.rs`).
@@ -59,14 +59,258 @@
   }
 
   function createSheetProtectRanges(deps) {
-    const { document, getActiveSheetName, getRange, ui, grid } = deps;
+    const { document, getActiveSheetName, getRange, ui, grid, onHelp } = deps;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
     const byId = (id) => document.getElementById(id);
-    const state = { picked: -1, editing: -1, bound: false, draft: [], saved: [], dirty: false, confirming: false };
+    const state = {
+      picked: -1,
+      editing: -1,
+      bound: false,
+      draft: [],
+      saved: [],
+      dirty: false,
+      confirming: false,
+      rangesHelpActive: false,
+      rangesEscHandler: null,
+      refedit: null,
+      refeditSwitching: false,
+    };
 
     const storedRangesOf = (sheet = getActiveSheetName()) => layoutApi.protectOf(sheet)?.ranges || [];
+
+    function setRefEditIcon(name) {
+      const iconHost = byId("btn-sheet-range-edit-refedit")?.querySelector?.("[data-icon]");
+      if (!iconHost) return;
+      if (host.__CONSORSOFFICE_ICONS__?.setIcon) {
+        host.__CONSORSOFFICE_ICONS__.setIcon(document, iconHost, name);
+      } else {
+        iconHost.setAttribute("data-icon", name);
+      }
+    }
+
+    function setDialogModalMode(dlg, modal) {
+      if (!dlg) return;
+      state.refeditSwitching = true;
+      try {
+        if (dlg.open && typeof dlg.close === "function") dlg.close();
+        if (modal) {
+          if (typeof dlg.showModal === "function") dlg.showModal();
+          else if (typeof dlg.show === "function") dlg.show();
+          else dlg.open = true;
+        } else if (typeof dlg.show === "function") {
+          dlg.show();
+        } else {
+          dlg.open = true;
+        }
+      } finally {
+        state.refeditSwitching = false;
+      }
+    }
+
+    function absoluteRangeFromCells(startRef, endRef) {
+      const refs = host.__CONSORSOFFICE_SHEET_REFS__;
+      if (!refs || !startRef) return "";
+      const a = refs.parseRef(String(startRef).replaceAll("$", ""));
+      const b = endRef ? refs.parseRef(String(endRef).replaceAll("$", "")) : a;
+      if (!a) return "";
+      if (!b) return formatRangeFormula([refs.refOf(a.row, a.col)]);
+      const r0 = Math.min(a.row, b.row);
+      const c0 = Math.min(a.col, b.col);
+      const r1 = Math.max(a.row, b.row);
+      const c1 = Math.max(a.col, b.col);
+      const tl = refs.refOf(r0, c0);
+      const br = refs.refOf(r1, c1);
+      return formatRangeFormula([tl === br ? tl : tl + ":" + br]);
+    }
+
+    function setRangesHelpMode(active) {
+      const next = Boolean(active);
+      state.rangesHelpActive = next;
+      const dlg = byId("sheet-ranges-dialog");
+      const btn = byId("btn-sheet-ranges-help");
+      if (btn) btn.setAttribute("aria-pressed", String(next));
+      if (dlg) {
+        if (next) dlg.dataset.rangesHelpActive = "true";
+        else delete dlg.dataset.rangesHelpActive;
+      }
+      if (next && !state.rangesEscHandler) {
+        state.rangesEscHandler = (ev) => {
+          if (ev.type === "keydown" && ev.key !== "Escape") return;
+          if (!state.rangesHelpActive) return;
+          const rangesDlg = byId("sheet-ranges-dialog");
+          const editDlg = byId("sheet-range-edit-dialog");
+          if (!rangesDlg?.open || editDlg?.open) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          setRangesHelpMode(false);
+        };
+        dlg?.querySelector?.(".dialog-wrap")?.addEventListener?.("keydown", state.rangesEscHandler, true);
+        dlg?.addEventListener?.("keydown", state.rangesEscHandler, true);
+        dlg?.addEventListener?.("cancel", state.rangesEscHandler);
+        document.addEventListener?.("keydown", state.rangesEscHandler, true);
+      } else if (!next && state.rangesEscHandler) {
+        dlg?.querySelector?.(".dialog-wrap")?.removeEventListener?.("keydown", state.rangesEscHandler, true);
+        dlg?.removeEventListener?.("keydown", state.rangesEscHandler, true);
+        dlg?.removeEventListener?.("cancel", state.rangesEscHandler);
+        document.removeEventListener?.("keydown", state.rangesEscHandler, true);
+        state.rangesEscHandler = null;
+      }
+      if (next && typeof onHelp === "function") onHelp("range-allow");
+    }
+
+    function exitRefEdit(restorePrevious = false, options = {}) {
+      const { restoreEditModal = true } = options;
+      const active = state.refedit;
+      if (!active) return;
+      state.refedit = null;
+      if (active.onMouseDown) active.clickTarget?.removeEventListener?.("mousedown", active.onMouseDown, true);
+      if (active.onMouseOver) active.clickTarget?.removeEventListener?.("mouseover", active.onMouseOver, true);
+      if (active.onMouseUp) {
+        active.clickTarget?.removeEventListener?.("mouseup", active.onMouseUp, true);
+        document.removeEventListener?.("mouseup", active.onMouseUp, true);
+      }
+      if (active.onCellClick) active.clickTarget?.removeEventListener?.("click", active.onCellClick, true);
+      const editDlg = byId("sheet-range-edit-dialog");
+      if (active.onEsc) {
+        editDlg?.querySelector?.(".dialog-wrap")?.removeEventListener?.("keydown", active.onEsc, true);
+        editDlg?.removeEventListener?.("keydown", active.onEsc, true);
+        editDlg?.removeEventListener?.("cancel", active.onEsc);
+        document.removeEventListener?.("keydown", active.onEsc, true);
+      }
+      if (editDlg) delete editDlg.dataset.rangeRefedit;
+      const btn = byId("btn-sheet-range-edit-refedit");
+      if (btn) btn.setAttribute("aria-pressed", "false");
+      setRefEditIcon("sheet-refedit");
+      if (active.suspendedRanges) {
+        const rangesDlg = byId("sheet-ranges-dialog");
+        if (rangesDlg) {
+          delete rangesDlg.dataset.rangeRefeditSuspended;
+          setDialogModalMode(rangesDlg, true);
+        }
+      }
+      if (restoreEditModal && editDlg) setDialogModalMode(editDlg, true);
+      if (restorePrevious) kit.setVal("sheet-range-edit-cells", active.previousValue);
+      if (restoreEditModal) byId("sheet-range-edit-cells")?.focus?.();
+    }
+
+    function toggleRefEdit() {
+      if (state.refedit) {
+        if (!kit.val("sheet-range-edit-cells").trim()) {
+          const fallback = defaultSelectionFormula();
+          if (fallback) kit.setVal("sheet-range-edit-cells", fallback);
+        }
+        exitRefEdit(false);
+        return;
+      }
+      const editDlg = byId("sheet-range-edit-dialog");
+      if (!editDlg?.open) return;
+      const previousValue = kit.val("sheet-range-edit-cells");
+      const clickTarget = byId("pane-sheet") || document;
+      let dragStart = null;
+      let dragEnd = null;
+      const cellRefOf = (target) => {
+        const td = target?.closest?.("td[data-cell]");
+        if (!td || !td.closest?.("#pane-sheet")) return "";
+        return String(td.dataset?.cell || td.getAttribute?.("data-cell") || "").trim();
+      };
+      const applyPickedRef = (ref, finish) => {
+        if (!ref) return;
+        kit.setVal("sheet-range-edit-cells", ref);
+        if (finish) exitRefEdit(false);
+      };
+      const onMouseDown = (ev) => {
+        if (ev.button) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        dragStart = cell;
+        dragEnd = cell;
+        applyPickedRef(absoluteRangeFromCells(cell, cell), false);
+      };
+      const onMouseOver = (ev) => {
+        if (!dragStart) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell || cell === dragEnd) return;
+        dragEnd = cell;
+        applyPickedRef(absoluteRangeFromCells(dragStart, dragEnd), false);
+      };
+      const onMouseUp = (ev) => {
+        if (!dragStart) return;
+        const cell = cellRefOf(ev.target) || dragEnd || dragStart;
+        const ref = absoluteRangeFromCells(dragStart, cell);
+        dragStart = null;
+        dragEnd = null;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const swallowClick = (clickEv) => {
+          clickEv.preventDefault?.();
+          clickEv.stopPropagation?.();
+          clickEv.stopImmediatePropagation?.();
+        };
+        clickTarget?.addEventListener?.("click", swallowClick, { capture: true, once: true });
+        if (typeof host.setTimeout === "function") host.setTimeout(() => clickTarget?.removeEventListener?.("click", swallowClick, true), 0);
+        applyPickedRef(ref, true);
+      };
+      const onCellClick = (ev) => {
+        if (dragStart) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        applyPickedRef(absoluteRangeFromCells(cell, cell), true);
+      };
+      const onEsc = (ev) => {
+        if (ev.type === "keydown" && ev.key !== "Escape") return;
+        if (!state.refedit) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        exitRefEdit(true);
+      };
+      const rangesDlg = byId("sheet-ranges-dialog");
+      let suspendedRanges = false;
+      if (rangesDlg?.open) {
+        suspendedRanges = true;
+        rangesDlg.dataset.rangeRefeditSuspended = "true";
+        state.refeditSwitching = true;
+        try {
+          if (typeof rangesDlg.close === "function") rangesDlg.close();
+        } finally {
+          state.refeditSwitching = false;
+        }
+      }
+      state.refedit = {
+        previousValue,
+        clickTarget,
+        onMouseDown,
+        onMouseOver,
+        onMouseUp,
+        onCellClick,
+        onEsc,
+        suspendedRanges,
+      };
+      editDlg.dataset.rangeRefedit = "true";
+      setDialogModalMode(editDlg, false);
+      const btn = byId("btn-sheet-range-edit-refedit");
+      if (btn) btn.setAttribute("aria-pressed", "true");
+      setRefEditIcon("sheet-refedit-expand");
+      clickTarget?.addEventListener?.("mousedown", onMouseDown, true);
+      clickTarget?.addEventListener?.("mouseover", onMouseOver, true);
+      clickTarget?.addEventListener?.("mouseup", onMouseUp, true);
+      document.addEventListener?.("mouseup", onMouseUp, true);
+      clickTarget?.addEventListener?.("click", onCellClick, true);
+      editDlg.querySelector?.(".dialog-wrap")?.addEventListener?.("keydown", onEsc, true);
+      editDlg.addEventListener?.("keydown", onEsc, true);
+      editDlg.addEventListener?.("cancel", onEsc);
+      document.addEventListener?.("keydown", onEsc, true);
+      byId("sheet-range-edit-cells")?.focus?.();
+    }
 
     // The sheet's protection with `ranges`: not protected, the file's usual locked actions.
     function withRanges(sheet, ranges) {
@@ -123,6 +367,7 @@
       state.picked = -1;
       renderList();
       kit.openDialog("sheet-ranges-dialog");
+      setRangesHelpMode(false);
       byId("btn-sheet-ranges-new")?.focus?.();
       return Promise.resolve(true);
     }
@@ -174,6 +419,7 @@
     }
 
     function openEdit(index) {
+      if (state.refedit) exitRefEdit(false, { restoreEditModal: false });
       const range = index >= 0 ? state.draft[index] : null;
       state.editing = index;
       const heading = byId("sheet-range-edit-dialog-title");
@@ -183,6 +429,9 @@
       kit.setVal("sheet-range-edit-password", "");
       kit.note("sheet-range-edit-status", "");
       kit.openDialog("sheet-range-edit-dialog");
+      const refBtn = byId("btn-sheet-range-edit-refedit");
+      if (refBtn) refBtn.setAttribute("aria-pressed", "false");
+      setRefEditIcon("sheet-refedit");
       byId("sheet-range-edit-title")?.focus?.();
     }
 
@@ -290,6 +539,7 @@
         else fn();
       };
       whenHydrated("sheet-ranges-dialog", () => {
+        byId("btn-sheet-ranges-help")?.addEventListener("click", () => setRangesHelpMode(!state.rangesHelpActive));
         byId("btn-sheet-ranges-new")?.addEventListener("click", () => openEdit(-1));
         byId("btn-sheet-ranges-edit")?.addEventListener("click", () => state.picked >= 0 && openEdit(state.picked));
         byId("btn-sheet-ranges-delete")?.addEventListener("click", () => void remove());
@@ -298,6 +548,8 @@
         byId("btn-sheet-ranges-apply")?.addEventListener("click", () => void applyList());
         const rangesDlg = byId("sheet-ranges-dialog");
         const onRangesCancel = () => {
+          if (state.refeditSwitching || state.refedit?.suspendedRanges || rangesDlg?.open) return;
+          setRangesHelpMode(false);
           if (state.dirty) rollbackDraft();
         };
         rangesDlg?.addEventListener("close", onRangesCancel);
@@ -337,16 +589,25 @@
         });
       });
       whenHydrated("sheet-range-edit-dialog", () => {
+        byId("btn-sheet-range-edit-refedit")?.addEventListener("click", () => toggleRefEdit());
         byId("btn-sheet-range-edit-apply")?.addEventListener("click", () => void confirmEdit());
         for (const id of ["sheet-range-edit-title", "sheet-range-edit-cells", "sheet-range-edit-password"]) {
           byId(id)?.addEventListener("keydown", (ev) => {
             if (ev.key !== "Enter") return;
             ev.preventDefault();
+            if (state.refedit && id === "sheet-range-edit-cells") {
+              exitRefEdit(false);
+              return;
+            }
             void confirmEdit();
           });
         }
         const editDlg = byId("sheet-range-edit-dialog");
-        const onEditClose = () => ui.clearFields("sheet-range-edit");
+        const onEditClose = () => {
+          if (state.refeditSwitching || editDlg?.open) return;
+          if (state.refedit) exitRefEdit(false, { restoreEditModal: false });
+          ui.clearFields("sheet-range-edit");
+        };
         editDlg?.addEventListener("close", onEditClose);
         for (const closer of editDlg?.querySelectorAll?.("[data-dialog-close]") || []) {
           closer.addEventListener("click", onEditClose);

@@ -7553,7 +7553,7 @@
 
     <dialog id="sheet-password-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-password-dialog-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="sheet-password-dialog-title">시트 보호 해제</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="sheet-password-dialog-title">시트 보호 해제</span><span class="dialog-title-actions"><button id="btn-sheet-password-help" type="button" class="dialog-help" aria-label="도움말" title="도움말" aria-pressed="false"><span data-icon="dialog-help" aria-hidden="true"></span></button><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></span></div>
         <div class="dialog-body sheet-password-body">
           <label id="sheet-password-label" class="dialog-label" for="sheet-password-input">암호(<span class="dialog-key">P</span>):</label>
           <input id="sheet-password-input" type="password" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" data-accesskey="p" />
@@ -7568,7 +7568,7 @@
 
     <dialog id="sheet-ranges-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-ranges-dialog-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="sheet-ranges-dialog-title">범위 편집 허용</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="sheet-ranges-dialog-title">범위 편집 허용</span><span class="dialog-title-actions"><button id="btn-sheet-ranges-help" type="button" class="dialog-help" aria-label="도움말" title="도움말" aria-pressed="false"><span data-icon="dialog-help" aria-hidden="true"></span></button><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></span></div>
         <div class="dialog-body sheet-ranges-body">
           <span id="sheet-ranges-label" class="dialog-label sheet-ranges-label">시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(<span class="dialog-key">R</span>):</span>
           <div class="sheet-ranges-main">
@@ -7600,7 +7600,7 @@
         <div class="dialog-title"><span id="sheet-range-edit-dialog-title">새 범위</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body sheet-range-edit-body">
           <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-title">제목(<span class="dialog-key">T</span>):</label><input id="sheet-range-edit-title" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" data-accesskey="t" /></div>
-          <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-cells">셀 참조(<span class="dialog-key">R</span>):</label><input id="sheet-range-edit-cells" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" spellcheck="false" data-accesskey="r" /></div>
+          <div class="dialog-row sheet-range-edit-row" data-range-ref-row><label class="dialog-label" for="sheet-range-edit-cells">셀 참조(<span class="dialog-key">R</span>):</label><div class="sheet-range-edit-ref-field"><input id="sheet-range-edit-cells" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" spellcheck="false" data-accesskey="r" /><button id="btn-sheet-range-edit-refedit" type="button" class="dialog-refedit-btn" aria-label="셀 범위 선택" title="셀 범위 선택" aria-pressed="false"><span data-icon="sheet-refedit" aria-hidden="true"></span></button></div></div>
           <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-password">범위 암호(<span class="dialog-key">P</span>):</label><input id="sheet-range-edit-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" data-accesskey="p" /></div>
           <p id="sheet-range-edit-status" class="dialog-pdf-note" role="status"></p>
         </div>

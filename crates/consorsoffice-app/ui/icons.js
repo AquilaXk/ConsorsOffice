@@ -78,6 +78,13 @@
       "M9.25 9.25C9.25 7.6 10.5 6.5 12 6.5C13.6 6.5 14.75 7.6 14.75 9C14.75 10.5 12.75 11 12 12.5V13.25",
       "M12 16.75H12.01",
     ],
+    // Reusable dialog titlebar help and RefEdit range-picker glyphs (PD-1089, measured 1:1 from reference captures).
+    "dialog-help": [
+      "M9.2 5.9C9.6 4.7 10.6 4.2 12.1 4.2C13.85 4.2 14.8 5.25 14.8 6.95C14.8 8.45 13.75 9.45 12.65 10.65C11.95 11.4 11.7 12.2 11.7 13.6V14.5",
+      "M11.7 18.8H11.71",
+    ],
+    "sheet-refedit": ["M12 3L6 9", "M12 3L18 9", "M12 3V18.5", "M6 21.5H18"],
+    "sheet-refedit-expand": ["M6 2.5H18", "M12 21L6 15", "M12 21L18 15", "M12 21V5.5"],
     stop: ["M7 7h10v10H7z"],
     bold: ["M7 4h6a4 4 0 0 1 0 8H7z", "M7 12h7a4 4 0 0 1 0 8H7z"],
     italic: ["M10 4h8", "M6 20h8", "M15 4L9 20"],
@@ -859,6 +866,19 @@
     // No source counterpart: kept as the reference ribbon drawings.
     "currency-won": { layers: [shape(circle(12, 12, 8.5), PAL, BLUE, 1.6), ink2("M7.2 8.2L9.8 15.8L12 10.6L14.2 15.8L16.8 8.2", BLUE, 1.6), ink2("M8.3 11.4H15.7 M8.3 13.8H15.7", BLUE_L, 1.2)] },
     "even-odd": { layers: [shape("M4 5H10V11H4Z", BLUE_L, BLUE, 1.4), shape("M14 5H20V11H14Z", PAL, INK, 1.4), shape("M4 13H10V19H4Z", PAL, INK, 1.4), shape("M14 13H20V19H14Z", BLUE_L, BLUE, 1.4)] },
+    // PD-1089: filled RefEdit collapse/expand range-picker glyphs measured 1:1 from reference capture (12x21 proportions mapped onto 24x24).
+    "sheet-refedit": {
+      layers: [
+        fill("M10.5 1.5H13.5V4.5L18 8.5V12.5H15V10.5H13.5V18.5H10.5V10.5H9V12.5H6V8.5L10.5 4.5Z", INK),
+        fill("M6 21H18V22.5H6Z", INK),
+      ],
+    },
+    "sheet-refedit-expand": {
+      layers: [
+        fill("M6 1.5H18V3H6Z", INK),
+        fill("M10.5 5.5H13.5V13.5H15V11.5H18V15.5L13.5 19.5V22.5H10.5V19.5L6 15.5V11.5H9V13.5H10.5Z", INK),
+      ],
+    },
   };
 
   // The base64 + DEFLATE source payloads are large; decode them on first icon use (or first

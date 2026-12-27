@@ -67,7 +67,7 @@ test("PD-965 target long-text fields use full-width tokens and keep no short, co
   assert.match(TOKENS, /--sheet-password-label-gap:\s*var\(--label-control-gap-above\);/);
 });
 
-test("PD-965/PD-996 target dialogs open with 3 range-edit inputs + 1 password input and zero combos, units, steppers or icons", async () => {
+test("PD-965/PD-996/PD-1089 target dialogs open with 3 range-edit inputs + 1 password input, zero combos/units/steppers, and exact PD-1089 icons", async () => {
   const h = await createWorkspaceHarness();
   await openDemoWorkbook(h.document);
   switchModule(h.document, "SHEET");
@@ -89,7 +89,9 @@ test("PD-965/PD-996 target dialogs open with 3 range-edit inputs + 1 password in
   assert.equal(rangeInputs.length, 3);
   assert.ok(rangeInputs.every((el) => el.classList.contains("dialog-text-input")));
   assert.deepEqual(rangeInputs.map((el) => el.getAttribute("type")), ["text", "text", "password"]);
-  assert.equal(rangeEdit.querySelectorAll("select, .custom-select, .eo-stepper, .dialog-unit, svg, input[type=number]").length, 0);
+  assert.equal(rangeEdit.querySelectorAll("select, .custom-select, .eo-stepper, .dialog-unit, input[type=number]").length, 0);
+  assert.equal(rangeEdit.querySelectorAll("svg.eo-icon").length, 1);
+  assert.equal(rangeEdit.querySelectorAll("#btn-sheet-range-edit-refedit svg.eo-icon").length, 1);
   rangeEdit.querySelector(".dialog-footer [data-dialog-close]").click();
   await flushAsyncTurns(2);
   layout.setProtect("Sheet1", { on: true, deny: [], pwd: { kind: "both", hash: "OFFLINE-1-1" } });
@@ -100,7 +102,9 @@ test("PD-965/PD-996 target dialogs open with 3 range-edit inputs + 1 password in
   assert.equal(passwordInputs.length, 1);
   assert.equal(passwordInputs[0].getAttribute("type"), "password");
   assert.ok(passwordInputs[0].classList.contains("dialog-text-input"));
-  assert.equal(password.querySelectorAll("select, .custom-select, .eo-stepper, .dialog-unit, svg, input[type=number]").length, 0);
+  assert.equal(password.querySelectorAll("select, .custom-select, .eo-stepper, .dialog-unit, input[type=number]").length, 0);
+  assert.equal(password.querySelectorAll("svg.eo-icon").length, 1);
+  assert.equal(password.querySelectorAll("#btn-sheet-password-help svg.eo-icon").length, 1);
   password.querySelector(".dialog-footer [data-dialog-close]").click();
   await flushAsyncTurns(2);
 });

@@ -541,11 +541,12 @@
 .hwp-pg-gutter-field { left: 135px; top: 276.5px; }
 .hwp-pg-gutter-field .hwp-unit-box { width: 113px; }
 
+.hwp-page-dialog .custom-select.hwp-pg-binding-select,
 .hwp-pg-binding-select {
   position: absolute;
   left: 377px;
   top: 275px;
-  width: 80px;
+  width: var(--control-width-sm);
   height: var(--control-height-sm);
 }
 

@@ -405,12 +405,8 @@ test("root Markdown documents have balanced fences, valid tables and document-sp
   assert.match(notices, /^# Third-Party Notices\n/);
   const begin = "<!-- BEGIN GENERATED WASM DEPENDENCY NOTICES -->";
   const end = "<!-- END GENERATED WASM DEPENDENCY NOTICES -->";
-  assert.equal(notices.split(begin).length - 1, 1, "generated WASM notice begin marker appears once");
-  assert.equal(notices.split(end).length - 1, 1, "generated WASM notice end marker appears once");
-  assert.ok(notices.indexOf(begin) < notices.indexOf(end), "generated WASM notice markers are ordered");
-  const generated = notices.slice(notices.indexOf(begin), notices.indexOf(end));
-  assert.match(generated, /^\| Crate \| Version \| License \|$/m, "generated WASM table has its header");
-  assert.ok((generated.match(/^\| [^|]+ \| [^|]+ \| [^|]+ \|$/gm) ?? []).length > 1, "generated WASM table has rows");
+  assert.equal(notices.includes(begin), false, "generated WASM notice begin marker stays removed after PD-1095");
+  assert.equal(notices.includes(end), false, "generated WASM notice end marker stays removed after PD-1095");
   const unscoped = notices.split("\n").filter((line) => line.startsWith("## "));
   assert.equal(new Set(unscoped).size, unscoped.length, "THIRD_PARTY_NOTICES.md has unique level-2 headings");
   assert.ok(unscoped.length >= 10, "THIRD_PARTY_NOTICES.md has top-level notice sections");

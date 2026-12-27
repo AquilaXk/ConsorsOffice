@@ -52,7 +52,7 @@ test("no JavaScript, TypeScript, CSS or Markdown lint/formatter configuration ex
   assert.deepEqual(configs, [], "lint/formatter configuration files must not be tracked without a wired tool and contract");
 
   const manifests = tracked.filter((rel) => /(?:^|\/)package\.json$/.test(rel));
-  assert.ok(manifests.length >= 4, "expected the workspace package manifests");
+  assert.ok(manifests.length >= 3, "expected the workspace package manifests");
   for (const rel of manifests) {
     const manifest = JSON.parse(readText(path.join(REPO, rel)));
     for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {

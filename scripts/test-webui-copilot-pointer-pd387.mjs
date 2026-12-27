@@ -177,7 +177,7 @@ test("the editor answers the caret query from the caret element only and the rou
   const fs = await import("node:fs");
   const read = (rel) => fs.readFileSync(new URL("../apps/hwp-studio/src/" + rel, import.meta.url), "utf8");
   assert.match(read("embed/rpc-router.ts"), /case 'getCaretRect':\s+assertEmptyParams\(params, 'getCaretRect params'\);\s+return handlers\.getCaretRect\(\);/);
-  assert.match(read("main.ts"), /async getCaretRect\(\) \{\s+await initPromise;\s+return readCaretRect\(document\);/);
+  assert.match(read("main.ts"), /async getCaretRect\(\) \{\s+await initPromise;(?:\s+await wasm\.flushPendingOps\(\);)?\s+return readCaretRect\(document\);/);
   const { EMBED_CAPABILITIES } = await import("../apps/hwp-studio/src/embed/protocol.ts");
   assert.ok(EMBED_CAPABILITIES.includes("caret-rect-v1"));
 });

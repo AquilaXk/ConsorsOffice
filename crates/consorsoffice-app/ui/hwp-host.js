@@ -454,15 +454,18 @@
       if (host.__CONSORSOFFICE_SHEET_UTILS__?.bytesToBase64) {
         return host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (s) => env.btoa(s));
       }
-      const CHUNK = 0x8000;
-      const parts = [];
-      for (let i = 0; i < bytes.length; i += CHUNK) {
-        parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + CHUNK))));
+      if (typeof bytes.toBase64 === "function") {
+        return bytes.toBase64();
       }
-      return env.btoa(parts.join(""));
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+      return env.btoa(bin);
     }
 
     function decodeBase64Bytes(b64) {
+      if (host.__CONSORSOFFICE_SHEET_UTILS__?.base64ToBytes) {
+        return host.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(b64, (s) => env.atob(s));
+      }
       const bin = env.atob(b64);
       const out = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);

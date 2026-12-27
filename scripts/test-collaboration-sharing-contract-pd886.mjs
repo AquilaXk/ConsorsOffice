@@ -155,7 +155,7 @@ test("PD-886: no share IPC command or route is exposed", () => {
   const block = lib.slice(start, end);
   const commands = [...block.matchAll(/"([a-z_]+)"/g)].map((match) => match[1])
     .filter((name) => name !== "bench" && name !== "run_engine_benchmark");
-  assert.equal(commands.length, 15, "15 IPC commands");
+  assert.equal(commands.length, 16, "16 IPC commands");
   const shareLike = /(^|_)(share|sharing|collab|collaboration|invite|permission|expire)(_|$)/;
   assert.deepEqual(commands.filter((name) => shareLike.test(name)), []);
 

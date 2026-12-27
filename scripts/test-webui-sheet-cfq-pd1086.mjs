@@ -144,9 +144,10 @@ test("PD-1086 static markup and CSS align between to one row (664px), wire all 3
   const footer = html.match(/<div class="dialog-footer">([\s\S]*?)<\/div>/)?.[1] ?? "";
   assert.ok(footer.indexOf("취소") >= 0 && footer.indexOf("확인") > footer.indexOf("취소"), "footer keeps 취소 -> 확인");
 
-  // Between uses 664px one-row layout instead of stacking into two rows.
+  // Between uses 664px one-row layout instead of stacking into two rows, and wraps cleanly on narrow viewports.
   assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-wrap: wrap; \}/);
   assert.doesNotMatch(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-direction: column/);
   assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-refedit\]/);
   assert.doesNotMatch(SHELL, /--cfq-(?:opt|bg|fg|bd)-/);
@@ -232,10 +233,13 @@ test("PD-1086 runtime help ?, clear ×, and RefEdit buttons operate cleanly acro
   assert.equal(dlg.dataset.cfqRefedit, undefined);
   assert.equal(inputA.value, "=$B$2");
 
-  // 2. Between opens with both a and b wrappers visible, both clear buttons initially hidden, and applies cleanly.
+  // 2. Between opens with both a and b wrappers visible, focuses #sheet-cfq-a (not <dialog>),
+  //    updates 확인 disabled state synchronously before preview debounce, supports drag range picking
+  //    without letting mousedown clobber sheet selection, and yields Escape to open dropdowns.
   dlg.querySelector(".dialog-footer [data-dialog-close]").click();
   await uiCtl.run("quick-between");
   assert.equal(dlg.dataset.cfqKind, "between");
+  assert.equal(document.activeElement, inputA, "opening between focuses the first value input instead of <dialog>");
   assert.equal(document.getElementById("sheet-cfq-b-wrap").hidden, false, "between shows b wrapper");
   assert.equal(document.getElementById("sheet-cfq-b").hidden, false);
   assert.equal(document.getElementById("btn-sheet-cfq-a-clear").hidden, true);
@@ -243,8 +247,98 @@ test("PD-1086 runtime help ?, clear ×, and RefEdit buttons operate cleanly acro
 
   const inputB = document.getElementById("sheet-cfq-b");
   const refB = document.getElementById("btn-sheet-cfq-b-refedit");
+
+  // Help active + open format dropdown: first Escape closes only the dropdown, second exits helpActive.
+  const win = document.defaultView;
+  const fmtSelect = document.getElementById("sheet-cfq-format-select");
+  const fmtCustom = dlg.querySelector('.custom-select[data-select-id="sheet-cfq-format-select"]');
+  helpBtn.click();
+  assert.equal(dlg.dataset.cfqHelpActive, "true");
+  win.__CONSORSOFFICE_CUSTOM_SELECT__?.openCustomSelect?.(fmtSelect);
+  assert.equal(fmtCustom?.classList?.contains("open"), true, "format custom-select opens");
+  document.dispatchEvent({
+    type: "keydown",
+    key: "Escape",
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+    stopPropagation() {},
+    stopImmediatePropagation() {},
+  });
+  assert.equal(fmtCustom?.classList?.contains("open"), false, "first Escape closes the open format dropdown");
+  assert.equal(dlg.dataset.cfqHelpActive, "true", "first Escape closes dropdown only and leaves helpActive intact");
+  dlg.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal(dlg.dataset.cfqHelpActive, undefined);
+
+  // Synchronous OK-button enablement even when preview refresh is debounced via setTimeout.
+  const origSetTimeout = win.setTimeout;
+  const origClearTimeout = win.clearTimeout;
+  const scheduled = [];
+  win.setTimeout = (fn) => { scheduled.push(fn); return scheduled.length; };
+  win.clearTimeout = () => {};
+  try {
+    inputA.value = "10";
+    inputA.dispatchEvent({ type: "input", target: inputA, bubbles: true });
+    assert.equal(okBtn.disabled, true, "still disabled with only lower bound filled");
+    inputB.value = "50";
+    inputB.dispatchEvent({ type: "input", target: inputB, bubbles: true });
+    assert.equal(okBtn.disabled, false, "확인 enables synchronously before the 120ms preview timer fires");
+  } finally {
+    win.setTimeout = origSetTimeout;
+    win.clearTimeout = origClearTimeout;
+  }
+
+  // RefEdit drag picking (mousedown D4 -> mouseover B2 -> mouseup B2) writes normalized range =$B$2:$D$4,
+  // registers capture-phase mousedown on #pane-sheet, cancels default, and blocks downstream listeners.
+  const cellD4 = document.createElement("td");
+  cellD4.setAttribute("data-cell", "D4");
+  const cellB2 = document.createElement("td");
+  cellB2.setAttribute("data-cell", "B2");
+  pane.appendChild(cellD4);
+  pane.appendChild(cellB2);
+  let captureRegistered = false;
+  const origPaneAdd = pane.addEventListener.bind(pane);
+  pane.addEventListener = (type, fn, opts) => {
+    if (type === "mousedown" && (opts === true || opts?.capture === true)) captureRegistered = true;
+    return origPaneAdd(type, fn, opts);
+  };
+  try {
+    refB.click();
+  } finally {
+    pane.addEventListener = origPaneAdd;
+  }
+  assert.equal(dlg.dataset.cfqRefedit, "sheet-cfq-b");
+  assert.equal(captureRegistered, true, "RefEdit binds capture-phase mousedown on #pane-sheet");
+  let leakedSameTarget = false;
+  let leakedAncestor = false;
+  const sameTargetProbe = () => { leakedSameTarget = true; };
+  const ancestorProbe = () => { leakedAncestor = true; };
+  pane.addEventListener("mousedown", sameTargetProbe);
+  pane.parentElement?.addEventListener?.("mousedown", ancestorProbe);
+  const notCanceled = cellD4.dispatchEvent({ type: "mousedown", button: 0, target: cellD4, bubbles: true });
+  assert.equal(notCanceled, false, "RefEdit capture mousedown cancels default event");
+  assert.equal(leakedSameTarget, false, "RefEdit stops immediate propagation on #pane-sheet");
+  assert.equal(leakedAncestor, false, "RefEdit stops propagation before ancestor grid/document listeners");
+  cellB2.dispatchEvent({ type: "mouseover", target: cellB2, bubbles: true });
+  document.dispatchEvent({ type: "mouseup", target: cellB2, bubbles: true, preventDefault() {}, stopPropagation() {} });
+  assert.equal(dlg.dataset.cfqRefedit, undefined, "mouseup finishes RefEdit drag");
+  assert.equal(inputB.value, "=$B$2:$D$4", "dragged range is normalized to top-left:bottom-right absolute ref");
+  pane.removeEventListener("mousedown", sameTargetProbe);
+  pane.parentElement?.removeEventListener?.("mousedown", ancestorProbe);
+  cellD4.remove();
+  cellB2.remove();
+
+  // Closing the dialog directly while RefEdit is active tears down RefEdit cleanly without re-opening modal.
+  refB.click();
+  assert.equal(dlg.dataset.cfqRefedit, "sheet-cfq-b");
+  dlg.querySelector(".dialog-close").click();
+  assert.equal(dlg.open, false, "closing while RefEdit is active closes dialog without modal reopen");
+  assert.equal(dlg.dataset.cfqRefedit, undefined, "closing clears RefEdit state");
+  await uiCtl.run("quick-between");
   inputA.value = "10";
   inputA.dispatchEvent({ type: "input", target: inputA, bubbles: true });
+
+  // Toggling RefEdit off on empty b fills active cell ref (=$B$2) and applies cleanly.
+  document.getElementById("btn-sheet-cfq-b-clear").click();
   refB.click();
   assert.equal(dlg.dataset.cfqRefedit, "sheet-cfq-b");
   refB.click();

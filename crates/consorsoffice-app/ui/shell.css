@@ -1464,6 +1464,7 @@
 .tool-dialog .dialog-list li .cfp { height: 18px; border: 1px solid var(--color-border-light); }
 #sheet-cfq-dialog { width: min(480px, calc(100vw - 32px)); }
 #sheet-cfq-dialog[data-cfq-kind="between"] { width: min(664px, calc(100vw - 32px)); }
+#sheet-cfq-dialog[data-cfq-kind="between"] .sheet-cfq-main { flex-wrap: wrap; }
 #sheet-cfq-dialog { overflow: visible; }
 #sheet-cfq-dialog .dialog-label[data-cfq-lead] { width: auto; min-width: var(--dialog-label-column); }
 /* PD-998 / PD-1001 / PD-1067 / PD-1086: reference quick-rule layout — top condition label, single row across all 13

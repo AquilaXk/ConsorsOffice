@@ -45,9 +45,33 @@
     const REFEDIT_FIELDS = ["sheet-cfq-a", "sheet-cfq-b", "sheet-cfq-text"];
 
     // Formats a cell reference (e.g. "B2") as an absolute spreadsheet formula reference ("=$B$2").
-    function absoluteCellFormula(ref) {
+    function absoluteCellPart(ref) {
       const m = /^([A-Za-z]+)(\d+)$/.exec(String(ref ?? "").trim());
-      return m ? `=$${m[1].toUpperCase()}$${m[2]}` : "";
+      return m ? `$${m[1].toUpperCase()}$${m[2]}` : "";
+    }
+
+    function absoluteCellFormula(ref) {
+      const part = absoluteCellPart(ref);
+      return part ? `=${part}` : "";
+    }
+
+    function absoluteRangeFormula(startRef, endRef) {
+      const a = rules.parseCell ? rules.parseCell(startRef) : null;
+      const b = rules.parseCell ? rules.parseCell(endRef) : null;
+      if (a && b) {
+        const r0 = Math.min(a.row, b.row);
+        const c0 = Math.min(a.col, b.col);
+        const r1 = Math.max(a.row, b.row);
+        const c1 = Math.max(a.col, b.col);
+        const topLeft = absoluteCellPart(rules.refOf(r0, c0));
+        if (r0 === r1 && c0 === c1) return topLeft ? `=${topLeft}` : "";
+        const botRight = absoluteCellPart(rules.refOf(r1, c1));
+        return topLeft && botRight ? `=${topLeft}:${botRight}` : "";
+      }
+      const p1 = absoluteCellPart(startRef);
+      const p2 = absoluteCellPart(endRef);
+      if (!p1) return "";
+      return !p2 || p1 === p2 ? `=${p1}` : `=${p1}:${p2}`;
     }
 
     function activeCellFormula() {
@@ -130,14 +154,18 @@
       }
     }
 
-    function exitRefEdit(restorePrevious = false) {
+    function exitRefEdit(restorePrevious = false, options = {}) {
+      const { restoreModal = true } = options;
       const active = dialog.refedit;
       if (!active) return;
       dialog.refedit = null;
       const root = $("sheet-cfq-dialog");
+      if (active.onMouseDown) active.clickTarget?.removeEventListener?.("mousedown", active.onMouseDown, true);
+      if (active.onMouseOver) active.clickTarget?.removeEventListener?.("mouseover", active.onMouseOver, true);
+      if (active.onMouseUp) document.removeEventListener?.("mouseup", active.onMouseUp, true);
       if (active.onCellClick) active.clickTarget?.removeEventListener?.("click", active.onCellClick, true);
       if (root) delete root.dataset.cfqRefedit;
-      setDialogModalMode(true);
+      if (restoreModal) setDialogModalMode(true);
       const btn = root?.querySelector(`[data-cfq-refedit="${active.inputId}"]`);
       if (btn) {
         btn.setAttribute("aria-pressed", "false");
@@ -151,7 +179,7 @@
         dialog.session?.refresh(true);
       }
       syncEscapeGuard();
-      $(active.inputId)?.focus?.();
+      if (restoreModal) $(active.inputId)?.focus?.();
     }
 
     function toggleRefEdit(inputId) {
@@ -176,20 +204,70 @@
       }
       setHelpMode(false);
       const previousValue = val(inputId);
-      const onCellClick = (ev) => {
-        const td = ev.target?.closest?.("td[data-cell]");
-        if (!td || !td.closest?.("#pane-sheet")) return;
-        const ref = absoluteCellFormula(td.dataset?.cell || td.getAttribute?.("data-cell"));
+      const clickTarget = $("pane-sheet") || document;
+      let dragStart = null;
+      let dragEnd = null;
+      const applyPickedRef = (ref, finish) => {
         if (!ref) return;
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
         setVal(inputId, ref);
         syncClearButton(inputId);
         dialog.session?.refresh(true);
-        exitRefEdit(false);
+        if (finish) exitRefEdit(false);
       };
-      const clickTarget = $("pane-sheet") || document;
-      dialog.refedit = { inputId, previousValue, onCellClick, clickTarget };
+      const cellRefOf = (target) => {
+        const td = target?.closest?.("td[data-cell]");
+        if (!td || !td.closest?.("#pane-sheet")) return "";
+        return String(td.dataset?.cell || td.getAttribute?.("data-cell") || "").trim();
+      };
+      const onMouseDown = (ev) => {
+        if (ev.button) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        dragStart = cell;
+        dragEnd = cell;
+        applyPickedRef(absoluteCellFormula(cell), false);
+      };
+      const onMouseOver = (ev) => {
+        if (!dragStart) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell || cell === dragEnd) return;
+        dragEnd = cell;
+        applyPickedRef(absoluteRangeFormula(dragStart, dragEnd), false);
+      };
+      const onMouseUp = (ev) => {
+        if (!dragStart) return;
+        const cell = cellRefOf(ev.target) || dragEnd || dragStart;
+        const ref = absoluteRangeFormula(dragStart, cell);
+        dragStart = null;
+        dragEnd = null;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        // Swallow the synthetic click that browsers fire right after mouseup so grid handlers stay untouched.
+        const swallowClick = (clickEv) => {
+          clickEv.preventDefault?.();
+          clickEv.stopPropagation?.();
+          clickEv.stopImmediatePropagation?.();
+        };
+        clickTarget?.addEventListener?.("click", swallowClick, { capture: true, once: true });
+        if (typeof host.setTimeout === "function") host.setTimeout(() => clickTarget?.removeEventListener?.("click", swallowClick, true), 0);
+        applyPickedRef(ref, true);
+      };
+      // Fallback for synthetic DOM or keyboard click events dispatched without a preceding mousedown.
+      const onCellClick = (ev) => {
+        if (dragStart) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell) return;
+        const ref = absoluteCellFormula(cell);
+        if (!ref) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        applyPickedRef(ref, true);
+      };
+      dialog.refedit = { inputId, previousValue, onMouseDown, onMouseOver, onMouseUp, onCellClick, clickTarget };
       root.dataset.cfqRefedit = inputId;
       syncEscapeGuard();
       setDialogModalMode(false);
@@ -200,6 +278,9 @@
         btn.title = "대화상자 펼치기";
         host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, btn, "sheet-refedit-expand");
       }
+      clickTarget?.addEventListener?.("mousedown", onMouseDown, true);
+      clickTarget?.addEventListener?.("mouseover", onMouseOver, true);
+      document.addEventListener?.("mouseup", onMouseUp, true);
       clickTarget?.addEventListener?.("click", onCellClick, true);
       $(inputId)?.focus?.();
     }
@@ -293,7 +374,8 @@
         if (next) onHelp?.(dialog.kind);
       });
       const handleEscape = (ev) => {
-        if (ev.key !== "Escape" || !dialog.session) return;
+        if (ev.key !== "Escape" || ev.defaultPrevented || !dialog.session) return;
+        if (root?.querySelector?.(".custom-select.open")) return;
         if (dialog.refedit) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -310,6 +392,7 @@
       root?.addEventListener("keydown", handleEscape, true);
       root?.addEventListener("cancel", (ev) => {
         if (!dialog.session) return;
+        if (root?.querySelector?.(".custom-select.open")) return;
         if (dialog.refedit) {
           ev.preventDefault?.();
           exitRefEdit(true);
@@ -342,6 +425,11 @@
         shown = "";
         rules.set(step.sheet, step.before);
       };
+      const syncOkButton = () => {
+        const format = formatById(val("sheet-cfq-format-select"));
+        const { error } = P.quickRule(kind, readValues(), format, range);
+        $("btn-sheet-cfq-ok").disabled = Boolean(error);
+      };
       // Puts the rule of the inputs on the sheet, or the sheet as it was while the inputs say nothing.
       function show() {
         timer = null;
@@ -357,7 +445,7 @@
       function end() {
         if (timer !== null) host.clearTimeout?.(timer);
         timer = null;
-        exitRefEdit(false);
+        exitRefEdit(false, { restoreModal: false });
         setHelpMode(false);
         dialog.session = null;
         closeDialog("sheet-cfq-dialog");
@@ -365,6 +453,7 @@
       dialog.session = {
         refresh(now) {
           if (timer !== null) host.clearTimeout?.(timer);
+          syncOkButton();
           if (now || typeof host.setTimeout !== "function") show();
           else timer = host.setTimeout(show, PREVIEW_DELAY_MS);
         },
@@ -395,6 +484,15 @@
       setSelect("sheet-cfq-format-select", P.FORMATS[0].id);
       openDialog("sheet-cfq-dialog");
       show();
+      const firstField = P.QUICK[kind]?.fields?.[0];
+      const firstId = firstField ? FIELD_IDS[firstField] : "";
+      if (firstId) {
+        const firstEl = $(firstId);
+        const focusTarget = firstEl && String(firstEl.tagName || "").toUpperCase() === "SELECT"
+          ? $("sheet-cfq-dialog")?.querySelector?.(`.custom-select[data-select-id="${firstId}"] .custom-select-trigger`) || firstEl
+          : firstEl;
+        focusTarget?.focus?.();
+      }
     }
 
     // ---- galleries ------------------------------------------------------------------------------------------------------

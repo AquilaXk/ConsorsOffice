@@ -1261,6 +1261,10 @@
   height: var(--chevron-glyph-sm);
 }
 
+.dialog-help .eo-icon {
+  stroke-width: 2.25;
+}
+
 .dialog-help:hover,
 .dialog-close:hover {
   background: var(--ui-hover);

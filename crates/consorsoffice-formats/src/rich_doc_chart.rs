@@ -14,7 +14,7 @@ use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::rich_table::RichTable;
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::slide_engine::{AX_ID_CAT, AX_ID_VAL};
-use crate::xml_stream::{attr, Attrs, XmlEvent};
+use crate::xml_stream::{Attrs, XmlEvent};
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub(crate) const CHART_CONTENT_TYPE: &str =

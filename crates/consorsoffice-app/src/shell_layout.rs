@@ -1,6 +1,6 @@
 //! UI shell, ribbon, slide stage, document page, and PDF Studio layout enums and calculators.
 //!
-//! Absorbed from the former `consorsoffice-layout` crate (PD-956).
+//! Absorbed from the former `consorsoffice-layout` crate (PD-958).
 
 use consorsoffice_formats::ConsorsOfficeError;
 

@@ -1,8 +1,7 @@
-use crate::decode_budget::DecodeBudget;
 pub use crate::odf_hwpx_codecs::*;
 pub use crate::rtf_xml_helpers::*;
 use crate::sheet_styling::SheetStyling;
-use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy};
+use crate::ConsorsOfficeError;
 
 /// Payload for OOXML WordprocessingML (`.docx`).
 #[derive(Debug, Clone, PartialEq, Eq)]

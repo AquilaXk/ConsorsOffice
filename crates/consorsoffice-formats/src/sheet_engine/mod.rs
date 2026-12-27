@@ -1,4 +1,4 @@
-//! ConsorsOffice SHEET engine adapter backed by `xlsx6` (PD-956).
+//! ConsorsOffice SHEET engine adapter backed by `xlsx6` (PD-958).
 //!
 //! All spreadsheet calculation (514 functions, dynamic arrays, volatile functions, 3D refs),
 //! OOXML `.xlsx`/`.xlsm`/`.xltx` & encrypted OOXML I/O, OpenDocument `.ods` parity I/O,

@@ -33,7 +33,7 @@
 | **Document** | `DOCX`, `DOC`, `ODT`, `RTF`, `MD`, `TXT` | ECMA-376 WordprocessingML (ZIP+XML), OLE2 Word, ISO/IEC 26300 ODF Text, RTF 1.9, CommonMark, UTF-8 | `OOXMLContainerCodec`, `ODFContainerCodec`, `OLE2ContainerCodec`, `RTFCodec`, `CommonMarkCodec`, 다단/구역 조판, 표 계산식, 변경 내용 추적, 메일 머지 |
 | **HWP (한글)** | `HWP`, `HWPX`, `HWT`, `HWTX` | HWP 5.0 Binary (OLE2 CFBF `FileHeader`/`DocInfo`/`BodyText`), KS X 6101 OWPML (ZIP+XML) | `HWP5BinaryCodec`, `HWP5RecordHeader`, `HWPXContainerCodec`, 공문서 두문/결재란 표 양식, 머리말/꼬리말, 각주, 서식 템플릿, HWP ↔ HWPX/DOCX/PDF 변환 |
 | **Pages (읽기·실험적 쓰기)** | `PAGES` | iWork IWA (ZIP + `Index/*.iwa`: Snappy 변형 청크 + protobuf 레코드). 구형 `index.xml`·암호화 문서는 명확한 안내와 함께 거부 | `pages_iwa`, `pages_proto`, `rich_read_pages`, `pages_write` (`PD-087`, `PD-162`, `PD-246`, `PD-355`): 본문, 제목 1~6, 목록, 하이퍼링크, 그림, 머리글/바닥글, 여백, 표 열 너비·셀 채우기·RLE 테두리 읽기/쓰기 및 `eoDocFlavor="pages"` 창 맥락 지원(원본 제자리 덮어쓰기는 차단) |
-| **Sheet** | `XLSX`, `XLS`, `ODS`, `CSV`, `TSV` | ECMA-376 SpreadsheetML, OLE2 BIFF8, ISO/IEC 26300 ODF Spreadsheet, RFC 4180 CSV/TSV | `PackedCellCoordinate`, `xlsx6` 514종 내장 수식 함수(`PD-956`), `PivotTableEngine`, 10종 차트(`PD-402`), 스파크라인(`PD-406`), 이름 있는 셀 스타일(`PD-404`), 데이터 통합·목표값 찾기·고급 필터, `CSVStateMachineCodec`, 다중 정렬, 비연속 다중 범위(`sheet-multi-range.js`), 텍스트 나누기·중복 제거·텍스트 방향(`-90°..90°`), 조건부 서식·유효성 검사 |
+| **Sheet** | `XLSX`, `XLS`, `ODS`, `CSV`, `TSV` | ECMA-376 SpreadsheetML, OLE2 BIFF8, ISO/IEC 26300 ODF Spreadsheet, RFC 4180 CSV/TSV | `PackedCellCoordinate`, `xlsx6` 514종 내장 수식 함수(`PD-958`), `PivotTableEngine`, 10종 차트(`PD-402`), 스파크라인(`PD-406`), 이름 있는 셀 스타일(`PD-404`), 데이터 통합·목표값 찾기·고급 필터, `CSVStateMachineCodec`, 다중 정렬, 비연속 다중 범위(`sheet-multi-range.js`), 텍스트 나누기·중복 제거·텍스트 방향(`-90°..90°`), 조건부 서식·유효성 검사 |
 | **Slide** | `PPTX`, `PPT`, `PPSX`, `ODP` | ECMA-376 PresentationML, OLE2 Presentation, ISO/IEC 26300 ODF Presentation | `PresentationDeckModel`, 16:9·4:3·A4·사용자 지정 크기(`PD-402`), `SnapGuideCalculator` 스마트 가이드·안내선, 그룹·회전·대칭·서식·배경·바닥글·숨기기(`PD-394`), 개체 클립보드(`slide-clipboard.js`), 캔버스 우클릭(`slide-context-menu.js`), 표 병합·그림 자르기·10종 차트·오디오/비디오(`PD-404`)·워드아트·수식·이동 경로/트리거·개요 보기·예행 연습·유인물/메모 인쇄(`PD-408`), 전환 27종·색 구성표(`PD-398`), `PresenterSession` 발표자 뷰 |
 | **PDF Studio** | `PDF` | ISO 32000-1 / 32000-2 (`%PDF-1.x` / `%PDF-2.0`) | `PDFBinarySerializer`, `PDFStudioDocumentModel`, 동적 `/AcroForm` 양식 추출, 인쇄·미리보기, 단일 원본 증분 저장(`/StructTreeRoot`·`/FT /Sig` 보전, `PD-349`), 5종 주석·서명, 북마크 트리, 페이지 병합/분할/재배치/회전, 오피스 ↔ PDF 양방향 변환 |
 | **BASE** | `EOBASE` | ZIP 패키지(`mimetype`·`manifest.json`·`model.json`), `application/vnd.consorsoffice.base+zip` | `native_package.rs`, 9종 필드, 수식, 데이터시트·보드·일정 보기, `CSV·TSV·XLSX` 표 가져오기(`base-import.js`), `XLSX·CSV·TSV` 내보내기 |
@@ -47,7 +47,7 @@
 ConsorsOffice/
 ├── Cargo.toml                        # Rust 워크스페이스 매니페스트, [patch.crates-io] 세 곳
 ├── crates/consorsoffice-formats/        # 포맷 레지스트리, 코덱, 보안 가드, BASE·BOARD 패키지 (`PD-269` 허용 의존 사용, `PD-411`·`PD-414`·`PD-415` 클린룸)
-├── crates/consorsoffice-formats/src/sheet_engine/  # `xlsx6` 기반 시트 어댑터(514종 내장 함수, 피벗, Solver, XLSX/ODS/XLS/CSV/PDF, `PD-956`)
+├── crates/consorsoffice-formats/src/sheet_engine/  # `xlsx6` 기반 시트 어댑터(514종 내장 함수, 피벗, Solver, XLSX/ODS/XLS/CSV/PDF, `PD-958`)
 ├── crates/consorsoffice-app/            # IPC 라우터, 코파일럿 엔진, 쪽·슬라이드 조판 모델(`shell_layout.rs`), `--serve`, `--self-test`, `ui/` 모듈화 WebUI(`PD-375` 디자인 가드)
 ├── crates/consorsoffice-desktop/        # Tauri v2 셸: 창, 저장, PDF 내보내기·편집 워커, 코파일럿 전송, macOS 네이티브 메뉴 (`native_menu/`)
 ├── apps/hwp-studio/                  # 고정된 rhwp 위의 한글 편집기 오버레이

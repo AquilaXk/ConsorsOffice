@@ -98,7 +98,7 @@
 | 페이지 레이아웃 ▸ 정렬 | 앞으로 가져오기·뒤로 보내기·선택 창·맞춤·그룹·회전 | ≠ 서식 ▸ 정렬(맨 앞으로·앞으로·뒤로·맨 뒤로·선택 창…·맞춤·그룹화·회전) | 같음 | ui/sheet-object-arrange.js, `sheet_object_arrange.rs`, `xlsx_drawings/group.rs`, `ods_shapes.rs`, PD-468 | 페이지 레이아웃 탭이 없어 `서식 ▸ 정렬`에 둔 구성 차이. 차트·그림·도형 공통 Z-순서, 맞춤(6종)·간격 동일(가로/세로), 그룹·그룹 해제·다시 그룹, 90° 회전·좌우/상하 대칭을 1단계 실행 취소로 처리하며 XLSX·ODS에 저장한다 |
 | 수식 ▸ 함수 라이브러리 | 함수 삽입 | 함수 삽입 | 같음 | ui/sheet-formula-bar.js | |
 | 수식 ▸ 함수 라이브러리 | 최근 사용 항목·재무·논리·텍스트·날짜 및 시간·찾기/참조 영역·수학/삼각·기타 함수 | 함수 라이브러리 | 같음 | ui/sheet-formula-bar.js, ui/sheet-fn-dialog.js, ui/index.html, PD-553 | `수식 ▸ 함수 라이브러리` 하위 메뉴에 8개 공식 범주를 두고 각 범주의 함수 항목을 누르면 수식 입력줄의 커서 자리에 `=NAME(`으로 넣는다. 최근 사용 항목은 localStorage에 기록한 최근 함수를 다시 보여 준다. 기존 함수 삽입 대화상자(12범주)와 수식 탭 함수 범주 아이콘도 유지한다 |
-| 수식 ▸ 함수 라이브러리 | 함수 수 | 함수 목록 | 같음 | crates/consorsoffice-formats/src/sheet_engine/workbook.rs, docs/sheet-function-parity.md, PD-271, PD-559, PD-956 | `xlsx6` 엔진 기준 514개 내장 함수를 지원하고 큐브·외부 자동화·네트워크 함수는 PD-271 정책 제외다. `sheet_xlsx6_integration`과 `test-webui-parity-remainder5-pd559.mjs`가 함수 목록과 표 수치를 확인한다 |
+| 수식 ▸ 함수 라이브러리 | 함수 수 | 함수 목록 | 같음 | crates/consorsoffice-formats/src/sheet_engine/workbook.rs, docs/sheet-function-parity.md, PD-271, PD-559, PD-958 | `xlsx6` 엔진 기준 514개 내장 함수를 지원하고 큐브·외부 자동화·네트워크 함수는 PD-271 정책 제외다. `sheet_xlsx6_integration`과 `test-webui-parity-remainder5-pd559.mjs`가 함수 목록과 표 수치를 확인한다 |
 | 수식 ▸ 정의된 이름 | 이름 관리자 | 이름 관리자 | 같음 | ui/sheet-names-ui.js | |
 | 수식 ▸ 정의된 이름 | 이름 정의 | 이름 정의… | 같음 | ui/sheet-names-ui.js | |
 | 수식 ▸ 정의된 이름 | 수식에서 사용 | 수식에서 사용 ▸ 이름 붙여넣기… | 같음 | ui/sheet-names-ui.js | |
@@ -122,7 +122,7 @@
 | 데이터 ▸ 데이터 도구 | 빠른 채우기 | 빠른 채우기 | 같음 | ui/sheet-flash-fill.js, `whatif/flash_fill.rs`, PD-464, PD-566 | `Ctrl+E`와 메뉴. 활성 셀 열 옆의 이웃 열(왼쪽, 없으면 오른쪽, 8열까지)과 같은 줄의 예시에서 규칙을 찾아 빈 칸을 채운다. 규칙은 구분 글자로 나눈 조각·앞뒤 n글자·전체에 대소문자 변환과 글자 이어 붙이기뿐이다. 규칙을 찾지 못하면 아무것도 쓰지 않는다(탐색 예산 20만 마디). 날짜·숫자 서식 바꾸기, 떨어진 열, 입력하는 동안 뜨는 미리 보기 제안은 아래 없음 행 |
 | 데이터 ▸ 데이터 도구 | 빠른 채우기 ▸ 날짜·숫자 서식 바꾸기·떨어진 열·입력 중 미리 보기 제안 | — | 없음 | ui/sheet-flash-fill.js, `whatif/flash_fill.rs`, PD-464, PD-566 | 날짜·숫자 값의 서식 변환과 떨어진 열 채우기, 입력하는 동안의 제안 미리 보기는 없다 |
 | 데이터 ▸ 데이터 도구 | 중복된 항목 제거 | 중복된 항목 제거… | 같음 | ui/sheet-table-dedupe.js | |
-| 데이터 ▸ 데이터 도구 | 데이터 유효성 검사 | 데이터 유효성 검사 | 같음 | ui/sheet-dv-widgets.js, ui/sheet-rules-ui.js, ui/sheet-rules.js, crates/consorsoffice-formats/src/sheet_engine/rules.rs, PD-171, PD-204, PD-594, PD-882, PD-956 | 정수·소수점·목록·다중 선택 목록·확인란·날짜·시간·텍스트 길이·사용자 지정 검증, 공백 무시를 끈 규칙의 빈 값 거부, 항목 선택 화살표·확인란 토글과 규칙 대화상자를 지원한다 |
+| 데이터 ▸ 데이터 도구 | 데이터 유효성 검사 | 데이터 유효성 검사 | 같음 | ui/sheet-dv-widgets.js, ui/sheet-rules-ui.js, ui/sheet-rules.js, crates/consorsoffice-formats/src/sheet_engine/rules.rs, PD-171, PD-204, PD-594, PD-882, PD-958 | 정수·소수점·목록·다중 선택 목록·확인란·날짜·시간·텍스트 길이·사용자 지정 검증, 공백 무시를 끈 규칙의 빈 값 거부, 항목 선택 화살표·확인란 토글과 규칙 대화상자를 지원한다 |
 | 데이터 ▸ 데이터 도구 | 통합 | 통합… | 같음 | ui/sheet-consolidate-ui.js, PD-406 | 공식 도움말은 `함수`·`참조`·`추가`·`원본 데이터에 대한 링크 만들기`만 싣고 `모든 참조`는 없다(출처 74, 검색 근거 없음, `TODO.md`, PD-632에서 현재 표기 유지) |
 | 데이터 ▸ 데이터 도구 | 관계 | — | 범위 밖 | | 데이터 모델. 오픈소스 오피스 공통 기능 아님 |
 | 데이터 ▸ 예측 | 가상 분석 ▸ 목표값 찾기 | 가상 분석 ▸ 목표값 찾기… | 같음 | ui/sheet-goal-seek.js, PD-400 | |

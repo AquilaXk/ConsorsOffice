@@ -1,4 +1,5 @@
 use super::*;
+use crate::ZipArchiveCodec;
 
 #[test]
 fn shared_string_index_resolves_and_corrupt_index_fails_closed() {

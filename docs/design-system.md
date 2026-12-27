@@ -51,7 +51,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 클래스 | 부품 | 크기 (토큰) | 참조 앱 | 콤팩트 규격 | PD |
 | --- | --- | --- | --- | --- | --- |
 | `.tool-dialog` `.dialog-wrap` | 창 틀 | 폭은 창마다, 글자 `--font-size-base` | dialogs.css 17-24 | 글자 12px | PD-098, PD-378 |
-| `.dialog-title` `.dialog-title-actions` `.dialog-help` `.dialog-close` | 제목 줄(끌어서 이동)과 도움말(`?`)·닫기(`×`) | 높이 `--dialog-title-height`, 좌우 안쪽 `--dialog-title-padding`, 글자 `--control-font-size` 굵게, 도움말·닫기 `--control-height-sm` 정사각·아이콘 `--chevron-glyph-sm`(공유 `dialog-help` 24×24 선형 물음표) | dialogs.css 26-54 | 높이 24px, 글자 12px, 아이콘 12px | PD-098, PD-378, PD-1086, PD-1088, PD-1089 |
+| `.dialog-title` `.dialog-title-actions` `.dialog-help` `.dialog-close` | 제목 줄(끌어서 이동)과 도움말(`?`)·닫기(`×`) | 높이 `--dialog-title-height`, 좌우 안쪽 `--dialog-title-padding`, 글자 `--control-font-size` 굵게, 도움말·닫기 `--control-height-sm` 정사각·아이콘 `--chevron-glyph-sm`(공유 `dialog-help` 24×24 선형 물음표) | dialogs.css 26-54 | 높이 24px, 글자 12px, 아이콘 12px | PD-098, PD-378, PD-1086, PD-1088, PD-1089, PD-1090 |
 | `.dialog-body` `.dialog-section` `.dialog-section-title` | 본문, 묶음 틀 | 본문 안쪽 `--dialog-padding`, 묶음 안쪽 `--space-5` `--space-6`, 묶음 제목 `--font-size-sm` | dialogs.css 56-108 | 묶음 사이 `--dialog-group-gap` 8px | PD-098, PD-378 |
 | `.dialog-row` `.dialog-stack` | 한 줄(라벨과 컨트롤), 세로 쌓기 | 간격 `--dialog-gap`, 줄 아래 `--dialog-row-gap`, 세로 가운데 맞춤 | dialogs.css 110-119 | 열 간격 8px, 줄 간격 12px | PD-098, PD-378 |
 | `.dialog-label` | 라벨 | 글자 `--font-size-sm`, 최소 폭 `--dialog-label-min-width`, 찾기류 열은 `--dialog-label-width`, 공통 첫 라벨 열은 `--dialog-label-column`, 오른쪽 맞춤, 칸 위 라벨은 글자 위 `--label-top-to-text`·아래 `--label-bottom-to-text` | dialogs.css 121-126, find-dialog.css 36-38 | 글자 12px, 위 4px, 아래 5px, 라벨 열 125px | PD-098, PD-378, PD-960 |
@@ -90,7 +90,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 | `.sheet-filter-list` | 필터 패널의 값 목록 상자(가상 행) | 글자 `--font-size-sm`, 높이 `--sheet-filter-panel-list-height`, 테두리 `--control-border-width` | 없음(참조 필터 패널 목록 상자) | 글자 12px, 행 22px | PD-615 |
 | `.doc-st-fmt-btn` | 스타일 수정 대화상자 서식 도구줄 토글 단추 | 높이 `--modal-style-fmt-btn-size`, 아이콘 `--modal-style-fmt-icon-size`, 글자 `--font-size-xs`, 테두리 `--control-border-width`, 모서리 `--control-radius` | 없음(참조 앱 스타일 수정 서식 도구줄) | 높이 24px, 아이콘 14px | PD-1004 |
-| `.sheet-range-edit-ref-field` `.dialog-refedit-btn` | 시트 범위 편집 셀 참조 입력 래퍼와 우측 RefEdit 축소/복귀 단추 | 입력 높이 `--control-height-sm`, 오른쪽 안쪽 `--control-height-sm`+`--space-1`, 단추 높이 `--control-height-sm`·테두리 `--control-border-width`, 아이콘 `--space-6` | 참조 앱 새 범위 대화상자 셀 참조 축소 단추 | 높이 24px, 아이콘 12px | PD-1089 |
+| `.sheet-range-edit-ref-field` `.sheet-page-refedit-field` `.dialog-refedit-btn` `.sheet-hf-icon-btn` | 시트 범위 편집·페이지 설정 RefEdit 입력 래퍼와 공통 RefEdit 축소/복귀 단추, 머리글/바닥글 편집 도구줄 10종 아이콘 단추 | 입력 높이 `--control-height-sm`, 단추 `--control-height-sm` 정사각·테두리 `--control-border-width`, 간격 `--space-1`·`--space-4`, 아이콘 `--chevron-glyph-sm`·`--space-6` | 참조 앱 새 범위·페이지 설정·머리글/바닥글 편집 대화상자 | 높이 24px, 글자 12px, 아이콘 12px | PD-1089, PD-1090 |
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 

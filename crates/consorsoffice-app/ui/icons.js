@@ -78,7 +78,7 @@
       "M9.25 9.25C9.25 7.6 10.5 6.5 12 6.5C13.6 6.5 14.75 7.6 14.75 9C14.75 10.5 12.75 11 12 12.5V13.25",
       "M12 16.75H12.01",
     ],
-    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086/PD-1088/PD-1089, measured 1:1 from reference captures; adopted PD-1086 paths: dialog-help cosine 0.916/IoU 0.725, sheet-refedit cosine 0.959/IoU 0.852).
+    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086/PD-1088/PD-1089/PD-1090, measured 1:1 from reference captures; adopted PD-1086 paths: dialog-help cosine 0.916/IoU 0.725, sheet-refedit cosine 0.959/IoU 0.852).
     "dialog-help": [
       "M9.2 5.9C9.6 4.7 10.6 4.2 12.1 4.2C13.85 4.2 14.8 5.25 14.8 6.95C14.8 8.45 13.75 9.45 12.65 10.65C11.95 11.4 11.7 12.2 11.7 13.6V14.5",
       "M11.7 18.8H11.71",
@@ -1057,7 +1057,7 @@
     // No source counterpart: kept as the reference ribbon drawings.
     "currency-won": { layers: [shape(circle(12, 12, 8.5), PAL, BLUE, 1.6), ink2("M7.2 8.2L9.8 15.8L12 10.6L14.2 15.8L16.8 8.2", BLUE, 1.6), ink2("M8.3 11.4H15.7 M8.3 13.8H15.7", BLUE_L, 1.2)] },
     "even-odd": { layers: [shape("M4 5H10V11H4Z", BLUE_L, BLUE, 1.4), shape("M14 5H20V11H14Z", PAL, INK, 1.4), shape("M4 13H10V19H4Z", PAL, INK, 1.4), shape("M14 13H20V19H14Z", BLUE_L, BLUE, 1.4)] },
-    // PD-1086/PD-1089: filled RefEdit collapse/expand range-picker glyphs (adopted PD-1086 path: cosine 0.959, IoU 0.852, ar_diff 0.008).
+    // PD-1086/PD-1089/PD-1090: filled RefEdit collapse/expand range-picker glyphs (adopted PD-1086 path: cosine 0.959, IoU 0.852, ar_diff 0.008) + PD-1090 10 header/footer toolbar icons.
     "sheet-refedit": {
       layers: [
         fill("M12 2.25L5.25 9V11.25H8.25L9.75 9.75V17.25H14.25V9.75L15.75 11.25H18.75V9L12 2.25Z", INK),
@@ -1068,6 +1068,83 @@
       layers: [
         fill("M5.25 2.25H18.75V5.25H5.25Z", INK),
         fill("M9.75 6.75H14.25V14.25L15.75 12.75H18.75V15L12 21.75L5.25 15V12.75H8.25L9.75 14.25V6.75Z", INK),
+      ],
+    },
+    "sheet-hf-format-text": {
+      layers: [
+        fill("M10.45 4.2H13.55L18.8 19.8H15.7L14.55 16.1H9.45L8.3 19.8H5.2L10.45 4.2ZM10.2 13.6H13.8L12 7.5L10.2 13.6Z", INK),
+      ],
+    },
+    "sheet-hf-page-number": {
+      layers: [
+        shape("M4.5 1.8H13.6L19.5 7.7V22.2H4.5Z", PAL, INK, 1.15),
+        ink2("M13.6 1.8V7.7H19.5", INK, 1.15),
+        ink2("M10.4 11.6L9.7 19.2M14.1 11.6L13.4 19.2M8.3 14H15.8M7.9 16.8H15.4", "#1877c8", 1.25),
+      ],
+    },
+    "sheet-hf-total-pages": {
+      layers: [
+        ink2("M4 19.8V1.8H14", INK, 1.15),
+        shape("M6.3 4.2H14.5L19.8 9.5V22.2H6.3Z", PAL, INK, 1.15),
+        ink2("M14.5 4.2V9.5H19.8", INK, 1.15),
+        ink2("M11.6 12.8L11 19.4M14.9 12.8L14.3 19.4M9.7 14.9H16.4M9.3 17.4H16", "#1877c8", 1.2),
+      ],
+    },
+    "sheet-hf-date": {
+      layers: [
+        shape("M1.8 3.6H22.2V22.2H1.8Z", PAL, INK, 1.1),
+        ink2("M1.8 7.6H22.2M5.7 1.8V5.5M18.3 1.8V5.5", INK, 1.1),
+        { d: "M8.8 10.2H15.6L11.2 20.1", fill: "none", stroke: INK, width: 1.15, cap: "butt", join: "miter" },
+      ],
+    },
+    "sheet-hf-time": {
+      layers: [
+        shape(circle(12, 12, 10.2), PAL, INK, 1.1),
+        { d: "M11.8 5.2V13.1H18.4", fill: "none", stroke: INK, width: 1.2, cap: "butt", join: "miter" },
+      ],
+    },
+    "sheet-hf-file-path": {
+      layers: [
+        shape("M1.8 21.8V7.6H6.2V21.8Z", PAL, INK, 1.15),
+        shape("M6 12.6V2.2H14.6L19.4 7V12.6Z", PAL, INK, 1.15),
+        ink2("M14.6 2.2V7H19.4", INK, 1.15),
+        shape("M1.8 21.8L5.8 12.5H22.2L18.2 21.8Z", PAL, INK, 1.15),
+      ],
+    },
+    "sheet-hf-file-name": {
+      layers: [
+        shape("M4.2 3.2H19.8A1.8 1.8 0 0 1 21.6 5V17.6A1.8 1.8 0 0 1 19.8 19.4H4.2A1.8 1.8 0 0 1 2.4 17.6V5A1.8 1.8 0 0 1 4.2 3.2Z", PAL, MUTED, 1.25),
+        fill("M8.6 6.2H12.8V10.6H8.6Z", "#52be50"),
+        fill("M12.8 6.2H17V10.6H12.8Z", "#a8df65"),
+        fill("M8.6 10.6H12.8V14.4H8.6Z", "#38963c"),
+        fill("M12.8 10.6H17V16.8H11.4V14.4H12.8Z", "#1e6b29"),
+        fill("M2.4 12.2H10.6A1.2 1.2 0 0 1 11.8 13.4V20.6A1.2 1.2 0 0 1 10.6 21.8H2.4A1.2 1.2 0 0 1 1.2 20.6V13.4A1.2 1.2 0 0 1 2.4 12.2Z", "#145934"),
+        ink2("M4.3 14.7L8.7 19.3M8.7 14.7L4.3 19.3", "#ffffff", 1.7),
+      ],
+    },
+    "sheet-hf-sheet-name": {
+      layers: [
+        shape("M1.8 3H22.2V17.6H1.8Z", PAL, INK, 1.15),
+        ink2("M1.8 7.85H22.2M1.8 12.75H22.2M8.6 3V17.6M15.4 3V17.6", MUTED, 1.1),
+        shape("M1.8 17.6H10.2L7.8 21H1.8Z", PAL, INK, 1.15),
+      ],
+    },
+    "sheet-hf-insert-picture": {
+      layers: [
+        shape("M1.8 2.8H20.4V16.8H1.8Z", PAL, INK, 1.15),
+        ink2("M2.2 12.6L6.8 8L11.4 12.6", INK, 1.1),
+        fill(circle(16.6, 6.4, 1.2), INK),
+        shape("M9.4 10.4H22.2V19.4H9.4Z", PAL, "#1877c8", 1.2),
+        ink2("M15.8 19.4V21.6M13.2 21.6H18.4", "#1877c8", 1.2),
+      ],
+    },
+    "sheet-hf-picture-format": {
+      layers: [
+        shape("M1.8 2.8H20.8V18H1.8Z", PAL, INK, 1.15),
+        ink2("M2.2 12.8L7.4 7.6L12.6 12.8", INK, 1.1),
+        fill(circle(16.6, 6.4, 1.2), INK),
+        shape("M21.6 6.8C22.2 7.4 22.2 8.2 21.5 8.9L14.8 15.6L13 13.8L19.7 7.1C20.3 6.5 21 6.3 21.6 6.8Z", PAL, INK, 1.15),
+        shape("M13 13.8L14.8 15.6C14.5 18.2 12.6 20 10 20.6L7.4 21C8.5 19.4 9 17.8 9.3 16.4C9.8 14.6 11.3 13.8 13 13.8Z", MUTED, INK, 1.15),
       ],
     },
   };

@@ -68,7 +68,7 @@ test("slide actions accept only slide jumps and reject program, macro and extern
   const action = read("crates/consorsoffice-formats/src/rich_slide_ext/action.rs");
   assert.match(action, /pub enum SlideJump\s*\{[\s\S]*?Next,[\s\S]*?Previous,[\s\S]*?First,[\s\S]*?Last,[\s\S]*?Slide\(u16\),\s*\}/);
   assert.doesNotMatch(slice(action, "pub enum SlideJump", "impl SlideJump"), /Program|Macro|Script|Sound|Verb/);
-  const pptx = read("crates/consorsoffice-formats/src/pptx_action.rs");
+  const pptx = read("crates/consorsoffice-formats/src/slide_engine/pptx/action.rs");
   assert.match(pptx, /const SHOW_JUMP: &str = "ppaction:\/\/hlinkshowjump\?jump="/);
   assert.match(pptx, /const SLIDE_JUMP: &str = "ppaction:\/\/hlinksldjump"/);
   assert.match(pptx, /Some\("nextslide"\) => Some\(SlideJump::Next\)/);
@@ -77,7 +77,7 @@ test("slide actions accept only slide jumps and reject program, macro and extern
   assert.match(pptx, /Some\("lastslide"\) => Some\(SlideJump::Last\)/);
   assert.match(pptx, /Some\(_\) => None,/);
   assert.doesNotMatch(slice(pptx, "pub(crate) fn jump_of", "}\n"), /program|macro|javascript|file:/i);
-  const odp = read("crates/consorsoffice-formats/src/odp_rich_extras.rs");
+  const odp = read("crates/consorsoffice-formats/src/slide_engine/odp/rich_extras.rs");
   const listeners = slice(odp, "pub(crate) fn read_action_listeners", "pub(crate) fn resolve_odp_actions");
   for (const allowed of ['"next-page"', '"previous-page"', '"first-page"', '"last-page"', '"show"']) assert.ok(listeners.includes(allowed), allowed);
   assert.ok(listeners.includes("h.strip_prefix('#')"));

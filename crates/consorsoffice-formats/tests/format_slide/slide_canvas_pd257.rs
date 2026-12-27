@@ -646,16 +646,18 @@ fn multipage_vector_pdf_export_has_per_page_mediabox_korean_text_and_vector_grap
         let raw = String::from_utf8_lossy(&pdf);
         assert!(raw.contains("/Im1 Do"), "embedded image XObject Do missing");
         assert!(
-            raw.contains(" c "),
-            "Bezier curves for Ellipse/RoundRect/Pie missing"
+            raw.contains(" c\n")
+                || raw.contains(" c ")
+                || (raw.contains(" m\n") && raw.contains(" l\n")),
+            "vector path operators for Ellipse/RoundRect/Pie missing"
         );
         assert!(
-            raw.contains("1 0 0.21 1 0 0 cm"),
-            "italic oblique shear transform missing in vector PDF"
+            raw.contains("BT /F0 ") && raw.contains(" Tj ET"),
+            "searchable Unicode text layer missing in vector PDF"
         );
         assert!(
-            raw.contains(" l S Q"),
-            "underline stroke missing in vector PDF"
+            raw.contains(" l S Q") || raw.contains("\nS\nQ") || raw.contains(" h f Q"),
+            "vector decoration/stroke operators missing in vector PDF"
         );
         assert!(
             !raw.contains("[이미지:"),

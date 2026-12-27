@@ -99,7 +99,7 @@ test("CSS defaults, script order and rendering line factors use the shared metri
 
   const lint = readText(UI("layout-lint-engine.js"));
   assert.doesNotMatch(lint, /fontPt \* 1\.25/, "layout lint uses the DrawingML line factor");
-  const pdfSlide = readText(path.join(REPO, "crates/consorsoffice-formats/src/pdf_slide.rs"));
+  const pdfSlide = readText(path.join(REPO, "crates/consorsoffice-formats/src/slide_engine/pdf.rs"));
   assert.match(pdfSlide, /const SLIDE_SINGLE_LINE_FACTOR: f64 = 1\.2;/);
   assert.doesNotMatch(pdfSlide, /st\.pt \* 1\.28/);
 });

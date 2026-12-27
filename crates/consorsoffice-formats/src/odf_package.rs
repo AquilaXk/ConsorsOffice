@@ -4,7 +4,6 @@ use std::fmt::Write;
 
 use crate::odf_hwpx_codecs::{OdfCodec, OdpUnpacked};
 use crate::office_codecs::{checked_part, checked_zip_xml_entries_for};
-use crate::pptx_master::odp_layout_boxes_pt;
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{
     parse_length_pt, RichSlideDeck, SlideAspect, SlideChartSeries, SlideMasterLayout,
@@ -17,6 +16,7 @@ use crate::rtf_xml_helpers::{
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::sheet_styling::ods_view::read_views;
 use crate::sheet_styling::SheetStyling;
+use crate::slide_engine::pptx::master::odp_layout_boxes_pt;
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
 use crate::{
     ConsorsOfficeError, ContainerFamily, DocumentFormat, XmlSanitizer, ZipArchiveCodec,
@@ -359,7 +359,7 @@ pub(crate) fn finish_odp_package(
         ("styles.xml".into(), "text/xml"),
         ("meta.xml".into(), "text/xml"),
     ];
-    let settings_xml = crate::odp_parity_ext::build_odp_settings_xml(&deck.settings);
+    let settings_xml = crate::slide_engine::odp::parity_ext::build_odp_settings_xml(&deck.settings);
     if settings_xml.is_some() {
         manifest_items.push(("settings.xml".into(), "text/xml"));
     }
@@ -399,7 +399,7 @@ pub(crate) fn finish_odp_package(
             XmlSanitizer::validate_safe_xml(xml)?;
         }
     }
-    ZipArchiveCodec::pack_compressed(&entries)
+    crate::slide_engine::odp::pack_odp_opc_entries(&entries)
 }
 
 pub(crate) type ExtractedOdp = (
@@ -410,7 +410,7 @@ pub(crate) type ExtractedOdp = (
 );
 
 pub(crate) fn extract_odp_rich_parts(bytes: &[u8]) -> Result<ExtractedOdp, ConsorsOfficeError> {
-    let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
+    let entries = crate::slide_engine::odp::unpack_odp_opc_entries(bytes)?;
     let parts = checked_zip_xml_entries_for(&entries, Some(DocumentFormat::Odp))?;
     if let Some(mime_e) = entries.iter().find(|e| e.path == "mimetype") {
         let actual = std::str::from_utf8(&mime_e.data).unwrap_or_default().trim();
@@ -515,15 +515,15 @@ impl OdfCodec {
         slides: &[(String, Vec<String>, String)],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let deck = RichSlideDeck::from_legacy_slides(title, false, slides.to_vec());
-        crate::odp_rich::pack_odp_rich(&deck)
+        crate::slide_engine::pack_odp_rich(&deck)
     }
 
     pub fn pack_odp_rich(deck: &RichSlideDeck) -> Result<Vec<u8>, ConsorsOfficeError> {
-        crate::odp_rich::pack_odp_rich(deck)
+        crate::slide_engine::pack_odp_rich(deck)
     }
 
     pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError> {
-        crate::odp_rich::unpack_odp_rich(bytes)
+        crate::slide_engine::unpack_odp_rich(bytes)
     }
 
     pub fn unpack_odp(bytes: &[u8]) -> Result<OdpUnpacked, ConsorsOfficeError> {

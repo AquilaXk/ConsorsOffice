@@ -9,9 +9,9 @@
 
 use std::fmt::Write;
 
-use crate::pptx_view_props::{patch, scan, slide_view_fragment};
 use crate::rich_slide::MAX_SLIDE_COORD_PT;
 use crate::rich_slide_ext::DeckSettings;
+use crate::slide_engine::view_props::{patch, scan, slide_view_fragment};
 use crate::ConsorsOfficeError;
 
 pub const MAX_SLIDE_GUIDES: usize = 64;
@@ -125,7 +125,7 @@ pub(crate) fn read_view_part(xml: &str) -> Result<ReadView, ConsorsOfficeError> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pptx_view_props::validate_view_props;
+    use crate::slide_engine::validate_view_props;
 
     const NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 

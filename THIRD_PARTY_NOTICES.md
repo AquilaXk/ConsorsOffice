@@ -11306,6 +11306,31 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## pptx5 (MIT OR Apache-2.0, PD-955)
+
+Source: https://github.com/AquilaXk/pptx5 (pinned commit `1f87db02799055e95d151215afd5d7232cb9ce03`, version 0.9.1).
+Used by `crates/consorsoffice-formats/src/slide_engine/` as the pure-Rust SLIDE core engine (OPC ZIP container, XML parser, geometry, model, layout, query, raster, vector PDF 1.7 export, legacy `.ppt` CFB, `.odp`, and `.thmx` theme package).
+
+```text
+Dual-Licensed under MIT OR Apache-2.0
+
+Copyright (c) 2026 pptx5 Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+```
+
 ## HWP 공개 문서 고지
 
 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.

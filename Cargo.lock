@@ -859,6 +859,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "pdf-writer",
  "pgx2",
+ "pptx5",
  "proptest",
  "quick-xml",
  "serde",
@@ -4209,6 +4210,94 @@ name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+
+[[package]]
+name = "pptx5"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-engine",
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+ "pptx5-opc",
+ "pptx5-query",
+ "pptx5-raster",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-engine"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+ "pptx5-opc",
+ "pptx5-query",
+ "pptx5-raster",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-geom"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-layout"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-model",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-model"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-opc"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+
+[[package]]
+name = "pptx5-query"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+]
+
+[[package]]
+name = "pptx5-raster"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+ "pptx5-opc",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-xml"
+version = "0.9.1"
+source = "git+https://github.com/AquilaXk/pptx5?rev=1f87db02799055e95d151215afd5d7232cb9ce03#1f87db02799055e95d151215afd5d7232cb9ce03"
 
 [[package]]
 name = "ppv-lite86"

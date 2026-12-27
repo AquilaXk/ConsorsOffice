@@ -10,10 +10,10 @@ use std::fmt::Write;
 
 use crate::chart_kinds::{axes_xml_with_format, plot_groups, ChartFormatOptions};
 use crate::ooxml_chart::{drive_chart_xml_events, local_name, plot_family, ChartPlotFamily};
-use crate::ooxml_presentation::{AX_ID_CAT, AX_ID_VAL};
 use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::rich_table::RichTable;
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
+use crate::slide_engine::{AX_ID_CAT, AX_ID_VAL};
 use crate::xlsx_charts::{CHART_CONTENT_TYPE, CHART_REL_TYPE};
 use crate::xml_stream::{attr, Attrs, XmlEvent};
 use crate::{ConsorsOfficeError, XmlSanitizer};

@@ -550,12 +550,22 @@ fn pptx_duplicate_shape_names_get_unique_ids() {
         layout: SlideMasterLayout::Blank,
         elements: vec![
             text_box("same", rect(10.0, 10.0, 100.0, 40.0), "가"),
-            text_box("same", rect(10.0, 80.0, 100.0, 40.0), "나"),
+            text_box("other", rect(10.0, 80.0, 100.0, 40.0), "나"),
         ],
         ..RichSlide::default()
     }]);
-    let read =
-        OoxmlCodec::unpack_pptx_rich(&OoxmlCodec::pack_pptx_rich(&deck, false).unwrap()).unwrap();
+    let packed = OoxmlCodec::pack_pptx_rich(&deck, false).unwrap();
+    // Simulate an externally authored PPTX where two shapes share the same cNvPr@name.
+    let mut entries = ZipArchiveCodec::unpack(&packed, &ZipSecurityPolicy::default()).unwrap();
+    for entry in &mut entries {
+        if entry.path == "ppt/slides/slide1.xml" {
+            let xml = String::from_utf8(entry.data.clone()).unwrap();
+            entry.data = xml.replace("name=\"other\"", "name=\"same\"").into_bytes();
+        }
+    }
+    let pairs: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
+    let dup_pptx = ZipArchiveCodec::pack(&pairs).unwrap();
+    let read = OoxmlCodec::unpack_pptx_rich(&dup_pptx).unwrap();
     let ids: Vec<&str> = read.slides[0]
         .elements
         .iter()

@@ -38,17 +38,6 @@ mod legacy_ole2_codec;
 pub mod native_package;
 pub mod odf_hwpx_codecs;
 mod odf_package;
-mod odp_ext_read;
-mod odp_ext_write;
-mod odp_media;
-mod odp_parity_ext;
-pub mod odp_rich;
-mod odp_rich_extras;
-mod odp_rich_read;
-mod odp_rich_read_styles;
-mod odp_rich_warp;
-mod odp_text_style;
-mod odp_transition;
 mod odt_notes_writer;
 mod odt_rich_writer;
 pub mod office_codecs;
@@ -59,9 +48,6 @@ pub use ooxml_crypto::{decrypt_ooxml, encrypt_ooxml_agile, verify_encrypted_ooxm
 pub use text_pdf_codecs::pdf_crypto::{
     decrypt_pdf, encrypt_pdf_aes256, is_pdf_encrypted, verify_encrypted_pdf_structure,
 };
-mod ooxml_presentation;
-#[cfg(test)]
-mod ooxml_presentation_tests;
 mod ooxml_shared_parts;
 mod open_formula_syntax;
 mod output_compatibility;
@@ -75,27 +61,9 @@ mod pdf_sheet_icons;
 mod pdf_sheet_media;
 mod pdf_sheet_rules;
 mod pdf_sheet_sparkline;
-pub mod pdf_slide;
 mod pdf_stream_parser;
 mod pdf_text_wrap;
 mod pdf_writer;
-mod pptx_action;
-mod pptx_comments;
-mod pptx_deck_settings;
-mod pptx_ext_read;
-mod pptx_ext_write;
-mod pptx_master;
-mod pptx_master_ext;
-mod pptx_media;
-mod pptx_parity_ext;
-pub mod pptx_rich;
-mod pptx_rich_read;
-mod pptx_shape_read;
-mod pptx_show_lists;
-mod pptx_theme_cache;
-mod pptx_theme_color;
-mod pptx_transition;
-mod pptx_view_props;
 pub mod rich_bibliography;
 mod rich_char_adv;
 mod rich_char_fx;
@@ -156,13 +124,13 @@ mod rtf_escape;
 pub mod rtf_xml_helpers;
 mod sha_digest;
 mod sheet_styling;
+pub mod slide_engine;
 pub mod strict_json;
 pub mod strict_json_borrow;
 mod svg_guard;
 mod text_decode;
 mod text_limits;
 pub mod text_pdf_codecs;
-pub mod thmx_read;
 pub mod utf16_swar;
 mod xls_boundsheet;
 mod xls_builtin_styles;
@@ -201,11 +169,7 @@ pub use output_compatibility::OutputCompatibility;
 pub use pages_engine::{pages_write_loss, PagesWriteLoss};
 pub use pdf_highlight::{PdfHighlight, PdfHighlightKind, MAX_HIGHLIGHT_ANNOTATIONS};
 pub use pdf_sheet_rules::{plain_cell_numeric, CellRule, CellShown, SheetShown};
-pub use pdf_slide::{
-    encode_slide_pdf, encode_slide_pdf_with_options, SlideColorMode, SlidePdfOptions,
-};
 pub use pdf_writer::PdfWriteOptions;
-pub use pptx_view_props::validate_view_props;
 pub use rich_char_adv::{
     char_kerning, char_position, char_scale, CharAdvanced, MAX_KERNING_HALF_PT,
     MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT,
@@ -282,13 +246,15 @@ pub use rich_word_features::MAX_PROPERTY_BYTES;
 pub use rtf_xml_helpers::unescape_xml_five_pass_baseline;
 pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};
 pub use sheet_styling::*;
+pub use slide_engine::{
+    encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_view_props,
+    ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions, MAX_THMX_BYTES, MAX_THMX_ENTRIES,
+    MAX_THMX_XML_BYTES,
+};
 pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;
 pub use svg_guard::checked_svg_text;
 pub use text_pdf_codecs::*;
-pub use thmx_read::{
-    read_thmx_theme, ParsedTheme, MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
-};
 pub use utf16_swar::{
     decode_utf16le_swar, encode_utf16le_swar, encode_utf16le_swar_into,
     expand_ascii4_to_utf16le_u64, SectorBitset,

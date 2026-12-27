@@ -91,29 +91,11 @@ fn to_i32(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-/// Optional monochrome tone applied when embedding an 8-bit PNG XObject into slide PDFs.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum PdfImageTone {
-    #[default]
-    Color,
-    Grayscale,
-    BlackAndWhite,
-}
-
 /// Builds the XObject for `img`, or `None` when the picture must be replaced by its alt text.
 pub(crate) fn pdf_image_object(img: &RichImage) -> Option<PdfImageObject> {
-    pdf_image_object_with_tone(img, PdfImageTone::Color)
-}
-
-/// Builds the XObject for `img`, converting 8-bit PNGs to `DeviceGray` (luma or 160-threshold B&W)
-/// when requested. Pass-through `DCTDecode` JPEGs and oversized/sub-8-bit PNGs stay lossless.
-pub(crate) fn pdf_image_object_with_tone(
-    img: &RichImage,
-    tone: PdfImageTone,
-) -> Option<PdfImageObject> {
     match img.format() {
         RichImageFormat::Jpeg => jpeg_object(img.bytes()),
-        RichImageFormat::Png => png_object_with_tone(img.bytes(), tone),
+        RichImageFormat::Png => png_object(img.bytes()),
     }
 }
 
@@ -135,96 +117,16 @@ fn jpeg_object(bytes: &[u8]) -> Option<PdfImageObject> {
     })
 }
 
-fn png_object_with_tone(bytes: &[u8], tone: PdfImageTone) -> Option<PdfImageObject> {
+fn png_object(bytes: &[u8]) -> Option<PdfImageObject> {
     let header = probe_png(bytes).ok()?;
     if header.interlaced || header.color_type == PNG_COLOR_PALETTE || header.bit_depth > 8 {
         return None;
-    }
-    if tone != PdfImageTone::Color
-        && header.bit_depth == 8
-        && u64::from(header.width) * u64::from(header.height) <= PDF_MAX_ALPHA_PIXELS
-    {
-        return png_monochrome_object(bytes, &header, tone);
     }
     if header.has_alpha_channel() {
         png_alpha_object(bytes, &header)
     } else {
         Some(png_opaque_object(bytes, &header))
     }
-}
-
-fn png_monochrome_object(
-    bytes: &[u8],
-    header: &PngHeader,
-    tone: PdfImageTone,
-) -> Option<PdfImageObject> {
-    let bytes_per_pixel = header.channels();
-    let row_bytes = header.row_bytes()?;
-    let stride = row_bytes.checked_add(1)?;
-    let expected = stride.checked_mul(header.height as usize)?;
-    let mut raw = inflate_zlib(&png_idat_stream(bytes), expected).ok()?;
-    if raw.len() != expected {
-        return None;
-    }
-    unfilter_scanlines(&mut raw, row_bytes, bytes_per_pixel)?;
-    let has_alpha = header.has_alpha_channel();
-    let color_channels = if has_alpha {
-        bytes_per_pixel.checked_sub(1)?
-    } else {
-        bytes_per_pixel
-    };
-    let rows = raw.len() / stride;
-    let pixels_per_row = (stride - 1) / bytes_per_pixel;
-    let mut gray = Vec::with_capacity(rows * pixels_per_row);
-    let mut alpha = if has_alpha {
-        Vec::with_capacity(rows * pixels_per_row)
-    } else {
-        Vec::new()
-    };
-    for row in raw.chunks_exact(stride) {
-        for pixel in row[1..].chunks_exact(bytes_per_pixel) {
-            let luma = if color_channels >= 3 {
-                ((u16::from(pixel[0]) * 77 + u16::from(pixel[1]) * 150 + u16::from(pixel[2]) * 29)
-                    >> 8) as u8
-            } else {
-                pixel[0]
-            };
-            let mapped = match tone {
-                PdfImageTone::Color | PdfImageTone::Grayscale => luma,
-                PdfImageTone::BlackAndWhite => {
-                    if luma >= 160 {
-                        255
-                    } else {
-                        0
-                    }
-                }
-            };
-            gray.push(mapped);
-            if has_alpha {
-                alpha.push(pixel[bytes_per_pixel - 1]);
-            }
-        }
-    }
-    let soft_mask = has_alpha.then(|| {
-        Box::new(PdfImageObject {
-            width: header.width,
-            height: header.height,
-            gray: true,
-            bits: 8,
-            codec: ImageCodec::Flate { predictor: None },
-            data: deflate_zlib(&alpha),
-            soft_mask: None,
-        })
-    });
-    Some(PdfImageObject {
-        width: header.width,
-        height: header.height,
-        gray: true,
-        bits: 8,
-        codec: ImageCodec::Flate { predictor: None },
-        data: deflate_zlib(&gray),
-        soft_mask,
-    })
 }
 
 fn png_opaque_object(bytes: &[u8], header: &PngHeader) -> PdfImageObject {
@@ -407,101 +309,5 @@ mod tests {
     fn unknown_filter_type_is_rejected() {
         let mut raw = vec![9u8, 1, 2, 3, 4];
         assert!(unfilter_scanlines(&mut raw, 4, BPP).is_none());
-    }
-
-    fn build_png(
-        width: u32,
-        height: u32,
-        bit_depth: u8,
-        color_type: u8,
-        scanlines: &[u8],
-    ) -> Vec<u8> {
-        fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
-            let mut out = Vec::with_capacity(12 + data.len());
-            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-            out.extend_from_slice(kind);
-            out.extend_from_slice(data);
-            let crc = crate::IeeeCrc32::checksum(&out[4..]);
-            out.extend_from_slice(&crc.to_be_bytes());
-            out
-        }
-        let mut out = vec![137, 80, 78, 71, 13, 10, 26, 10];
-        let mut ihdr = Vec::with_capacity(13);
-        ihdr.extend_from_slice(&width.to_be_bytes());
-        ihdr.extend_from_slice(&height.to_be_bytes());
-        ihdr.extend_from_slice(&[bit_depth, color_type, 0, 0, 0]);
-        out.extend_from_slice(&chunk(b"IHDR", &ihdr));
-        out.extend_from_slice(&chunk(b"IDAT", &deflate_zlib(scanlines)));
-        out.extend_from_slice(&chunk(b"IEND", &[]));
-        out
-    }
-
-    #[test]
-    fn monochrome_rgba_and_gray_alpha_png_preserve_smask_and_compute_exact_luma() {
-        // 2x1 8-bit RGBA: pixel0=(255,0,0,128) luma=76, pixel1=(240,240,240,255) luma=240
-        let rgba_png = build_png(2, 1, 8, 6, &[0, 255, 0, 0, 128, 240, 240, 240, 255]);
-        let img = RichImage::new(rgba_png, "alpha.png").expect("valid rgba png");
-
-        let gray = pdf_image_object_with_tone(&img, PdfImageTone::Grayscale).expect("gray obj");
-        assert!(gray.gray);
-        assert_eq!(
-            inflate_zlib(&gray.data, 16).expect("gray pixels"),
-            vec![76, 240]
-        );
-        let mask = gray.soft_mask.as_deref().expect("smask preserved");
-        assert!(mask.gray);
-        assert_eq!(
-            inflate_zlib(&mask.data, 16).expect("alpha pixels"),
-            vec![128, 255]
-        );
-
-        let bw = pdf_image_object_with_tone(&img, PdfImageTone::BlackAndWhite).expect("bw obj");
-        assert!(bw.gray);
-        assert_eq!(inflate_zlib(&bw.data, 16).expect("bw pixels"), vec![0, 255]);
-        let bw_mask = bw.soft_mask.as_deref().expect("bw smask preserved");
-        assert_eq!(
-            inflate_zlib(&bw_mask.data, 16).expect("bw alpha"),
-            vec![128, 255]
-        );
-
-        // 2x1 8-bit Gray+Alpha (color_type=4): pixel0=(100, 64), pixel1=(200, 220)
-        let ga_png = build_png(2, 1, 8, 4, &[0, 100, 64, 200, 220]);
-        let ga_img = RichImage::new(ga_png, "ga.png").expect("valid gray+alpha png");
-        let ga_bw =
-            pdf_image_object_with_tone(&ga_img, PdfImageTone::BlackAndWhite).expect("ga bw");
-        assert_eq!(
-            inflate_zlib(&ga_bw.data, 16).expect("ga bw pixels"),
-            vec![0, 255]
-        );
-        assert_eq!(
-            inflate_zlib(&ga_bw.soft_mask.as_deref().expect("ga smask").data, 16)
-                .expect("ga alpha"),
-            vec![64, 220]
-        );
-    }
-
-    #[test]
-    fn sub_8bit_png_and_jpeg_pass_through_cleanly_in_monochrome_modes() {
-        // 2x1 1-bit grayscale PNG passes through without failing.
-        let png1 = build_png(2, 1, 1, 0, &[0, 0x80]);
-        let img1 = RichImage::new(png1, "mono1.png").expect("valid 1-bit png");
-        let obj1 =
-            pdf_image_object_with_tone(&img1, PdfImageTone::BlackAndWhite).expect("1-bit obj");
-        assert!(obj1.gray);
-        assert_eq!(obj1.bits, 1);
-
-        // Minimal valid RGB JPEG header passes through as DCTDecode.
-        let jpeg = vec![
-            0xFF, 0xD8, // SOI
-            0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x03, // SOF0 1x1 3-comp
-            0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xFF, 0xDA, 0x00, 0x08, 0x01,
-            0x01, 0x00, 0x00, 0x3F, 0x00, 0x00, // SOS
-            0xFF, 0xD9, // EOI
-        ];
-        let jpg_img = RichImage::new(jpeg, "photo.jpg").expect("valid jpeg");
-        let jpg_obj =
-            pdf_image_object_with_tone(&jpg_img, PdfImageTone::Grayscale).expect("jpeg obj");
-        assert!(!jpg_obj.gray);
-        assert!(matches!(jpg_obj.codec, ImageCodec::Dct));
     }
 }

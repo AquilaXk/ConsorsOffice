@@ -947,9 +947,7 @@ fn apply_xlsx_workbook_meta(
     Ok(())
 }
 
-pub(crate) use crate::encrypted_container::{
-    checked_zip_xml_entries_for, validate_zip_xml_entries_for,
-};
+pub(crate) use crate::encrypted_container::checked_zip_xml_entries_for;
 
 /// The XML entries of a package as `(path, text)`, each UTF-8 checked and scanned for DOCTYPE and
 /// entity declarations once. A reader that takes its parts from here does not check them again.
@@ -957,12 +955,6 @@ pub(crate) fn checked_zip_xml_entries(
     entries: &[crate::ZipArchiveEntry],
 ) -> Result<Vec<(&str, &str)>, ConsorsOfficeError> {
     checked_zip_xml_entries_for(entries, None)
-}
-
-pub(crate) fn validate_zip_xml_entries(
-    entries: &[crate::ZipArchiveEntry],
-) -> Result<(), ConsorsOfficeError> {
-    validate_zip_xml_entries_for(entries, None)
 }
 
 /// The text of `path` among `parts` from [`checked_zip_xml_entries`].

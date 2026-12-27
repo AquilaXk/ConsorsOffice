@@ -229,13 +229,6 @@ pub(crate) fn checked_zip_xml_entries_for(
     Ok(parts)
 }
 
-pub(crate) fn validate_zip_xml_entries_for(
-    entries: &[ZipArchiveEntry],
-    fallback_fmt: Option<DocumentFormat>,
-) -> Result<(), ConsorsOfficeError> {
-    checked_zip_xml_entries_for(entries, fallback_fmt).map(drop)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

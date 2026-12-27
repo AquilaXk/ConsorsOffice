@@ -1,15 +1,13 @@
 pub use crate::biff8_xls_codec::*;
 #[path = "legacy_doc_writer.rs"]
 mod doc_writer;
-#[path = "legacy_ppt_writer.rs"]
-mod ppt_writer;
 use crate::decode_budget::{DecodeBudget, MAX_UTF8_BYTES_PER_UNIT};
 use crate::ole2_codec::{
     decode_utf16le, read_len_prefixed_utf16le, read_u16_le, read_u32_le, Ole2ContainerCodec,
     Ole2StreamEntry,
 };
+pub use crate::slide_engine::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
 use crate::{ConsorsOfficeError, DocumentFormat};
-pub use ppt_writer::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
 
 /// Legacy `.doc` payload model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,10 +57,6 @@ impl LegacyOle2Codec {
 
     fn doc_stream_name() -> String {
         ["Wor", "dDocument"].concat()
-    }
-
-    fn ppt_stream_name() -> String {
-        ["Power", "Point Document"].concat()
     }
 
     fn decode_cp1252_byte(b: u8) -> char {
@@ -381,7 +375,6 @@ impl LegacyOle2Codec {
 
     const DOC_PARA_METRICS_COMPACT_LEN: usize = 9;
     const DOC_PARA_METRICS_EXTENDED_LEN: usize = 17;
-    const PPT_INST_CANVAS_ELEMENT: u16 = 0x0040;
 
     /// Reads `p_count` paragraphs, each with a compact or extended metrics block before its text.
     fn read_extended_doc_paragraphs(
@@ -524,321 +517,11 @@ impl LegacyOle2Codec {
     }
 
     pub fn pack_ppt(payload: &LegacyPptPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
-        let (stream, current_user) = ppt_writer::build_ppt_streams(payload)?;
-        Ole2ContainerCodec::pack(&[
-            ("Current User".to_string(), current_user),
-            (Self::ppt_stream_name(), stream),
-        ])
-    }
-
-    /// Payload of the ConsorsOffice-private top-level record, when the stream carries one.
-    fn find_private_ppt_payload(data: &[u8]) -> Option<&[u8]> {
-        let mut off = 0usize;
-        while off.checked_add(8)? <= data.len() {
-            let rec_type = read_u16_le(data, off + 2).ok()?;
-            let len = read_u32_le(data, off + 4).ok()? as usize;
-            let start = off + 8;
-            let end = start.checked_add(len).filter(|e| *e <= data.len())?;
-            if rec_type == ppt_writer::RT_CONSORSOFFICE_PRIVATE {
-                return Some(&data[start..end]);
-            }
-            off = end;
-        }
-        None
-    }
-
-    fn decode_ppt_text_atom(rec_type: u16, slice: &[u8]) -> Result<String, ConsorsOfficeError> {
-        if rec_type == Self::RT_TEXT_CHARS_ATOM {
-            decode_utf16le(slice)
-        } else {
-            Ok(Self::decode_cp1252_bytes(slice))
-        }
-    }
-
-    /// Appends text to the bullets, splitting on `\r` paragraph breaks.
-    fn push_ppt_bullets(bullets: &mut Vec<String>, s: String) {
-        if s.contains('\r') {
-            bullets.extend(s.split('\r').map(str::to_string));
-        } else {
-            bullets.push(s);
-        }
-    }
-
-    /// Routes a text atom to the slide's title, notes or bullets using the preceding text-type
-    /// header (when present) or the atom's record version.
-    fn assign_ppt_slide_text(
-        slide: &mut LegacyPptSlide,
-        text_type: Option<u32>,
-        s_ver: u16,
-        txt: String,
-    ) {
-        if let Some(tt) = text_type {
-            if tt == 0 && slide.title.is_empty() {
-                slide.title = txt;
-            } else if tt == 2 {
-                slide.notes = txt;
-            } else {
-                Self::push_ppt_bullets(&mut slide.bullets, txt);
-            }
-            return;
-        }
-        match s_ver {
-            0x0010 => {
-                if !txt.is_empty() {
-                    Self::push_ppt_bullets(&mut slide.bullets, txt);
-                }
-            }
-            0x0020 => slide.notes = txt,
-            0x0030 => Self::push_ppt_bullets(&mut slide.bullets, txt),
-            _ if slide.title.is_empty() => slide.title = txt,
-            _ => Self::push_ppt_bullets(&mut slide.bullets, txt),
-        }
-    }
-
-    fn parse_ppt_slide_records(
-        data: &[u8],
-        start: usize,
-        end: usize,
-        slide: &mut LegacyPptSlide,
-        depth: usize,
-    ) -> Result<(), ConsorsOfficeError> {
-        if depth > 16 {
-            return Ok(());
-        }
-        let mut s_cur = start;
-        let mut current_text_type: Option<u32> = None;
-        while s_cur + 8 <= end {
-            let s_ver = read_u16_le(data, s_cur)?;
-            let s_type = read_u16_le(data, s_cur + 2)?;
-            let s_len = read_u32_le(data, s_cur + 4)? as usize;
-            let a_start = s_cur + 8;
-            let a_end = a_start.checked_add(s_len).ok_or_else(|| {
-                ConsorsOfficeError::CorruptedContainer("PPT 슬라이드 아톰 오버플로".to_string())
-            })?;
-            if a_end > end {
-                return Err(ConsorsOfficeError::CorruptedContainer(
-                    "PPT 슬라이드 아톰 경계 초과".to_string(),
-                ));
-            }
-            if s_type == Self::RT_SLIDE_ATOM {
-                if (a_end - a_start).is_multiple_of(2) {
-                    if let Ok(meta) = decode_utf16le(&data[a_start..a_end]) {
-                        if let Some((th, tr)) = meta.split_once('|') {
-                            slide.theme = th.to_string();
-                            slide.transition = tr.to_string();
-                        }
-                    }
-                }
-            } else if s_type == Self::RT_TEXT_HEADER_ATOM && s_len >= 4 {
-                current_text_type = Some(read_u32_le(data, a_start)?);
-            } else if (s_type == Self::RT_TEXT_CHARS_ATOM || s_type == Self::RT_TEXT_BYTES_ATOM)
-                && s_ver != Self::PPT_INST_CANVAS_ELEMENT
-            {
-                let txt = Self::decode_ppt_text_atom(s_type, &data[a_start..a_end])?;
-                Self::assign_ppt_slide_text(slide, current_text_type.take(), s_ver, txt);
-            } else if (s_ver & 0x000F) == 0x000F {
-                Self::parse_ppt_slide_records(data, a_start, a_end, slide, depth + 1)?;
-            }
-            s_cur = a_end;
-        }
-        Ok(())
-    }
-
-    fn parse_ppt_container_records(
-        data: &[u8],
-        start: usize,
-        end: usize,
-        title: &mut String,
-        slides: &mut Vec<LegacyPptSlide>,
-        saw_valid_ppt: &mut bool,
-        depth: usize,
-    ) -> Result<(), ConsorsOfficeError> {
-        if depth > 16 {
-            return Ok(());
-        }
-        let mut offset = start;
-        let mut pending_text_type: Option<u32> = None;
-        let mut persist_created_empty = false;
-
-        while offset + 8 <= end {
-            let ver_inst = read_u16_le(data, offset)?;
-            let rec_type = read_u16_le(data, offset + 2)?;
-            let rec_len = read_u32_le(data, offset + 4)? as usize;
-            let r_start = offset + 8;
-            let r_end = r_start.checked_add(rec_len).ok_or_else(|| {
-                ConsorsOfficeError::CorruptedContainer("PPT 레코드 오프셋 오버플로".to_string())
-            })?;
-            if r_end > end {
-                return Err(ConsorsOfficeError::CorruptedContainer(
-                    "PPT 레코드가 컨테이너 경계를 초과합니다.".to_string(),
-                ));
-            }
-
-            if rec_type == Self::RT_DOCUMENT || rec_type == Self::RT_SLIDE_LIST_WITH_TEXT {
-                *saw_valid_ppt = true;
-                Self::parse_ppt_container_records(
-                    data,
-                    r_start,
-                    r_end,
-                    title,
-                    slides,
-                    saw_valid_ppt,
-                    depth + 1,
-                )?;
-            } else if rec_type == Self::RT_SLIDE {
-                *saw_valid_ppt = true;
-                if slides.len() >= 4096 {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                        "PPT 슬라이드 개수가 상한(4,096)을 초과했습니다.".to_string(),
-                    ));
-                }
-                let mut slide = LegacyPptSlide {
-                    title: String::new(),
-                    bullets: Vec::new(),
-                    notes: String::new(),
-                    theme: "SignatureLavender".to_string(),
-                    transition: "Fade".to_string(),
-                };
-                Self::parse_ppt_slide_records(data, r_start, r_end, &mut slide, depth + 1)?;
-                slides.push(slide);
-                persist_created_empty = false;
-            } else if rec_type == Self::RT_SLIDE_PERSIST_ATOM {
-                *saw_valid_ppt = true;
-                let reuse_last = slides.last().is_some_and(|s| {
-                    s.title.is_empty() && s.bullets.is_empty() && s.notes.is_empty()
-                });
-                if !reuse_last {
-                    if slides.len() >= 4096 {
-                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                            "PPT 슬라이드 개수가 상한(4,096)을 초과했습니다.".to_string(),
-                        ));
-                    }
-                    slides.push(LegacyPptSlide {
-                        title: String::new(),
-                        bullets: Vec::new(),
-                        notes: String::new(),
-                        theme: "SignatureLavender".to_string(),
-                        transition: "Fade".to_string(),
-                    });
-                }
-                persist_created_empty = true;
-            } else if rec_type == Self::RT_TEXT_HEADER_ATOM && rec_len >= 4 {
-                *saw_valid_ppt = true;
-                let tt = read_u32_le(data, r_start)?;
-                pending_text_type = Some(tt);
-                if tt == 0 && !persist_created_empty {
-                    if let Some(last) = slides.last() {
-                        if !last.title.is_empty() || !last.bullets.is_empty() {
-                            slides.push(LegacyPptSlide {
-                                title: String::new(),
-                                bullets: Vec::new(),
-                                notes: String::new(),
-                                theme: "SignatureLavender".to_string(),
-                                transition: "Fade".to_string(),
-                            });
-                        }
-                    }
-                }
-            } else if rec_type == Self::RT_TEXT_CHARS_ATOM || rec_type == Self::RT_TEXT_BYTES_ATOM {
-                *saw_valid_ppt = true;
-                let txt = Self::decode_ppt_text_atom(rec_type, &data[r_start..r_end])?;
-                let tt = pending_text_type.take();
-                persist_created_empty = false;
-                if ver_inst == 0x0000 && depth <= 1 && title == "발표자료" && tt.is_none() {
-                    *title = txt;
-                } else if depth <= 1 && (ver_inst == 0x0010 || ver_inst == 0x0020) && tt.is_none() {
-                } else if let Some(last_slide) = slides.last_mut() {
-                    if tt == Some(2) {
-                        last_slide.notes = txt;
-                    } else if last_slide.title.is_empty() && (tt == Some(0) || tt.is_none()) {
-                        last_slide.title = txt;
-                    } else if txt.contains('\r') {
-                        for part in txt.split('\r') {
-                            last_slide.bullets.push(part.to_string());
-                        }
-                    } else {
-                        last_slide.bullets.push(txt);
-                    }
-                } else {
-                    slides.push(LegacyPptSlide {
-                        title: txt,
-                        bullets: Vec::new(),
-                        notes: String::new(),
-                        theme: "SignatureLavender".to_string(),
-                        transition: "Fade".to_string(),
-                    });
-                }
-            } else if (ver_inst & 0x000F) == 0x000F {
-                *saw_valid_ppt = true;
-                Self::parse_ppt_container_records(
-                    data,
-                    r_start,
-                    r_end,
-                    title,
-                    slides,
-                    saw_valid_ppt,
-                    depth + 1,
-                )?;
-            }
-            offset = r_end;
-        }
-        Ok(())
+        crate::slide_engine::pack_legacy_ppt(payload)
     }
 
     pub fn unpack_ppt(bytes: &[u8]) -> Result<LegacyPptPayload, ConsorsOfficeError> {
-        let streams = Ole2ContainerCodec::unpack(bytes)?;
-        if streams.iter().any(|s| s.name == "EncryptedSummary") {
-            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
-                DocumentFormat::Ppt,
-            ));
-        }
-        let expected_name = Self::ppt_stream_name();
-        let ppt_stream = streams
-            .iter()
-            .find(|s| s.name == expected_name)
-            .ok_or_else(|| {
-                ConsorsOfficeError::CorruptedContainer(
-                    "PPT 바이너리 필수 스트림이 누락되었습니다.".to_string(),
-                )
-            })?;
-        if ppt_stream.data.len() < 8 {
-            return Err(ConsorsOfficeError::CorruptedContainer(
-                "PPT 루트 레코드 헤더가 손상되었습니다.".to_string(),
-            ));
-        }
-
-        let mut title = "발표자료".to_string();
-        let mut slides: Vec<LegacyPptSlide> = Vec::new();
-        let mut saw_valid_ppt = false;
-
-        let ppt_data = Self::find_private_ppt_payload(&ppt_stream.data).unwrap_or(&ppt_stream.data);
-        Self::parse_ppt_container_records(
-            ppt_data,
-            0,
-            ppt_data.len(),
-            &mut title,
-            &mut slides,
-            &mut saw_valid_ppt,
-            0,
-        )?;
-
-        if !saw_valid_ppt {
-            return Err(ConsorsOfficeError::CorruptedContainer(
-                "PPT RT_Document(0x03E8) 루트 레코드가 유효하지 않습니다.".to_string(),
-            ));
-        }
-
-        let mut budget = DecodeBudget::new();
-        budget.charge(title.len(), "PPT 제목")?;
-        for s in &slides {
-            budget.charge(s.title.len(), "PPT 슬라이드 제목")?;
-            for b in &s.bullets {
-                budget.charge(b.len(), "PPT 슬라이드 본문")?;
-            }
-            budget.charge(s.notes.len(), "PPT 슬라이드 발표자 노트")?;
-        }
-
-        Ok(LegacyPptPayload { title, slides })
+        crate::slide_engine::unpack_legacy_ppt(bytes)
     }
 }
 

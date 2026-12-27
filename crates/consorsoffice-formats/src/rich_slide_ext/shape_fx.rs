@@ -7,7 +7,8 @@
 //! follow ECMA-376 Part 1 §20.1.10.9 (`ST_BevelPresetType`) with Fail-Closed bounds.
 
 use super::{
-    check_range, clean_face, TextGlow, TextReflection, MAX_GLOW_PT, MAX_REFLECTION_DIST_PT,
+    check_range, clean_face, SlideDate, TextGlow, TextReflection, MAX_FOOTER_TEXT_BYTES,
+    MAX_GLOW_PT, MAX_REFLECTION_DIST_PT,
 };
 use crate::rich_document::normalize_hex_color;
 use crate::ConsorsOfficeError;
@@ -94,6 +95,51 @@ impl ShapeEffects {
 
 /// Allowed slide counts per handout page (`1, 2, 3, 4, 6, 9`).
 pub const HANDOUT_SLIDES_PER_PAGE: [u8; 6] = [1, 2, 3, 4, 6, 9];
+
+/// Notes and handout header/footer fields (`p:handoutMaster` `p:hf` + placeholders in PPTX,
+/// `EoHandoutFooter` in ODP `settings.xml`, `PD-408` / `PD-434`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HandoutFooter {
+    pub date: SlideDate,
+    pub header: Option<String>,
+    pub footer: Option<String>,
+    pub page_number: bool,
+}
+
+impl HandoutFooter {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
+        for (label, text) in [
+            ("유인물 머리글", self.header.as_deref()),
+            ("유인물 바닥글", self.footer.as_deref()),
+            (
+                "유인물 날짜",
+                match &self.date {
+                    SlideDate::Fixed(t) => Some(t.as_str()),
+                    SlideDate::None | SlideDate::Auto => None,
+                },
+            ),
+        ] {
+            if let Some(s) = text {
+                if s.len() > MAX_FOOTER_TEXT_BYTES {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "{label} 길이({}B)가 상한({MAX_FOOTER_TEXT_BYTES}B)을 초과했습니다.",
+                        s.len()
+                    )));
+                }
+                if s.chars().any(char::is_control) {
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
+                        "{label}에 제어 문자를 넣을 수 없습니다."
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Handout master editing settings (`ppt/handoutMasters/handoutMaster1.xml`, ODP `settings.xml`).
 #[derive(Debug, Clone, PartialEq, Eq)]

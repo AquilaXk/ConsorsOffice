@@ -385,6 +385,229 @@
     let hfEditVariants = [];
     let hfEditDrafts = {};
     let hfFormatSelection = null;
+    let refedit = null;
+    let switchingModal = false;
+    const helpActive = new Map();
+    const HELP_BUTTONS = {
+      "sheet-page-dialog": "btn-sheet-page-help",
+      "sheet-hf-edit-dialog": "btn-sheet-hf-edit-help",
+      "sheet-hf-picture-dialog": "btn-sheet-hf-pic-help",
+      "sheet-hf-text-format-dialog": "btn-sheet-hf-fmt-help",
+    };
+
+    function syncEscapeGuard(dialogId) {
+      const dlg = byId(dialogId);
+      if (!dlg) return;
+      const guarded = Boolean(helpActive.get(dialogId) || (dialogId === "sheet-page-dialog" && refedit));
+      if (guarded) dlg.setAttribute("data-dialog-escape-guard", "true");
+      else dlg.removeAttribute("data-dialog-escape-guard");
+    }
+
+    function setHelpMode(dialogId, active) {
+      const next = Boolean(active);
+      helpActive.set(dialogId, next);
+      const btn = byId(HELP_BUTTONS[dialogId]);
+      if (btn) btn.setAttribute("aria-pressed", next ? "true" : "false");
+      const dlg = byId(dialogId);
+      if (dlg) {
+        if (next) dlg.dataset.dialogHelpActive = "true";
+        else delete dlg.dataset.dialogHelpActive;
+      }
+      syncEscapeGuard(dialogId);
+    }
+
+    function formatRefEditSelection(inputId, startCell, endCell) {
+      const a = refs().parseRef(startCell);
+      const b = refs().parseRef(endCell || startCell);
+      if (!a || !b) return "";
+      const [r1, r2] = [Math.min(a.row, b.row), Math.max(a.row, b.row)];
+      const [c1, c2] = [Math.min(a.col, b.col), Math.max(a.col, b.col)];
+      if (inputId === "sp-title-rows") return "$" + r1 + ":$" + r2;
+      if (inputId === "sp-title-cols") return "$" + refs().colName(c1) + ":$" + refs().colName(c2);
+      const from = "$" + refs().colName(c1) + "$" + r1;
+      const to = "$" + refs().colName(c2) + "$" + r2;
+      return r1 === r2 && c1 === c2 ? from : from + ":" + to;
+    }
+
+    function setPageDialogModalMode(modal) {
+      const root = byId("sheet-page-dialog");
+      if (!root) return;
+      switchingModal = true;
+      try {
+        if (root.open) root.close();
+        if (modal) {
+          if (typeof root.showModal === "function") root.showModal();
+          else if (typeof root.show === "function") root.show();
+          else root.open = true;
+        } else if (typeof root.show === "function") {
+          root.show();
+        } else {
+          root.open = true;
+        }
+      } finally {
+        switchingModal = false;
+      }
+    }
+
+    function exitRefEdit(restorePrevious, opts = {}) {
+      const active = refedit;
+      if (!active) return;
+      refedit = null;
+      active.clickTarget?.removeEventListener?.("mousedown", active.onMouseDown, true);
+      active.clickTarget?.removeEventListener?.("mouseover", active.onMouseOver, true);
+      document.removeEventListener?.("mouseup", active.onMouseUp, true);
+      active.clickTarget?.removeEventListener?.("click", active.onCellClick, true);
+      const root = byId("sheet-page-dialog");
+      if (root) delete root.dataset.spRefedit;
+      syncEscapeGuard("sheet-page-dialog");
+      const btn = root?.querySelector?.(`[data-sp-refedit="${active.inputId}"]`);
+      if (btn) {
+        btn.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-label", active.defaultLabel);
+        btn.title = "범위 선택";
+        host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, btn, "sheet-refedit");
+      }
+      if (restorePrevious) kit.setVal(active.inputId, active.previousValue);
+      if (opts.restoreModal !== false && root?.open) setPageDialogModalMode(true);
+      if (opts.restoreModal !== false) byId(active.inputId)?.focus?.();
+    }
+
+    function enterRefEdit(inputId) {
+      const root = byId("sheet-page-dialog");
+      const input = byId(inputId);
+      if (!root || !root.open || !input) return;
+      if (refedit) exitRefEdit(false, { restoreModal: false });
+      setHelpMode("sheet-page-dialog", false);
+      showPane("sheet");
+      const previousValue = String(input.value ?? "");
+      const btn = root.querySelector?.(`[data-sp-refedit="${inputId}"]`);
+      const defaultLabel = btn?.getAttribute?.("aria-label") || "범위 선택";
+      const clickTarget = byId("sheet-viewport") || byId("sheet-grid") || document;
+      let dragStart = null;
+      let dragEnd = null;
+      const cellRefOf = (target) => {
+        const td = target?.closest?.("td[data-cell], [data-cell]");
+        if (!td || root.contains?.(td)) return "";
+        return String(td.dataset?.cell || td.getAttribute?.("data-cell") || "").trim();
+      };
+      const applyPicked = (value, done) => {
+        if (!value) return;
+        kit.setVal(inputId, value);
+        if (done) exitRefEdit(false);
+      };
+      const onMouseDown = (ev) => {
+        if (ev.button) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        dragStart = cell;
+        dragEnd = cell;
+        applyPicked(formatRefEditSelection(inputId, cell, cell), false);
+      };
+      const onMouseOver = (ev) => {
+        if (!dragStart) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell || cell === dragEnd) return;
+        dragEnd = cell;
+        applyPicked(formatRefEditSelection(inputId, dragStart, dragEnd), false);
+      };
+      const onMouseUp = (ev) => {
+        if (!dragStart) return;
+        const cell = cellRefOf(ev.target) || dragEnd || dragStart;
+        const ref = formatRefEditSelection(inputId, dragStart, cell);
+        dragStart = null;
+        dragEnd = null;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const swallowClick = (clickEv) => {
+          clickEv.preventDefault?.();
+          clickEv.stopPropagation?.();
+          clickEv.stopImmediatePropagation?.();
+        };
+        clickTarget?.addEventListener?.("click", swallowClick, { capture: true, once: true });
+        if (typeof host.setTimeout === "function") host.setTimeout(() => clickTarget?.removeEventListener?.("click", swallowClick, true), 0);
+        applyPicked(ref, true);
+      };
+      const onCellClick = (ev) => {
+        if (dragStart) return;
+        const cell = cellRefOf(ev.target);
+        if (!cell) return;
+        const ref = formatRefEditSelection(inputId, cell, cell);
+        if (!ref) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        applyPicked(ref, true);
+      };
+      refedit = { inputId, previousValue, defaultLabel, clickTarget, onMouseDown, onMouseOver, onMouseUp, onCellClick };
+      root.dataset.spRefedit = inputId;
+      syncEscapeGuard("sheet-page-dialog");
+      setPageDialogModalMode(false);
+      if (btn) {
+        btn.setAttribute("aria-pressed", "true");
+        btn.setAttribute("aria-label", "대화상자 펼치기");
+        btn.title = "대화상자 펼치기";
+        host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, btn, "sheet-refedit-expand");
+      }
+      clickTarget?.addEventListener?.("mousedown", onMouseDown, true);
+      clickTarget?.addEventListener?.("mouseover", onMouseOver, true);
+      document.addEventListener?.("mouseup", onMouseUp, true);
+      clickTarget?.addEventListener?.("click", onCellClick, true);
+      input.focus?.();
+    }
+
+    function toggleRefEdit(inputId) {
+      if (refedit?.inputId === inputId) exitRefEdit(false);
+      else enterRefEdit(inputId);
+    }
+
+    function bindHelpControl(dialogId) {
+      const dlg = byId(dialogId);
+      const helpBtn = byId(HELP_BUTTONS[dialogId]);
+      if (!dlg) return;
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, dlg);
+      helpBtn?.addEventListener("click", () => setHelpMode(dialogId, !helpActive.get(dialogId)));
+      dlg.addEventListener("keydown", (ev) => {
+        if (ev.key === "F1" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          setHelpMode(dialogId, !helpActive.get(dialogId));
+          return;
+        }
+        if (ev.key === "Escape" && !ev.defaultPrevented && !dlg.querySelector?.(".custom-select.open")) {
+          if (dialogId === "sheet-page-dialog" && refedit) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            ev.stopImmediatePropagation?.();
+            exitRefEdit(true);
+            return;
+          }
+          if (helpActive.get(dialogId)) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            ev.stopImmediatePropagation?.();
+            setHelpMode(dialogId, false);
+          }
+        }
+      }, true);
+      dlg.addEventListener("cancel", (ev) => {
+        if (dlg.querySelector?.(".custom-select.open")) return;
+        if (dialogId === "sheet-page-dialog" && refedit) {
+          ev.preventDefault?.();
+          exitRefEdit(true);
+        } else if (helpActive.get(dialogId)) {
+          ev.preventDefault?.();
+          setHelpMode(dialogId, false);
+        }
+      });
+      dlg.addEventListener("close", () => {
+        if (dialogId === "sheet-page-dialog" && (switchingModal || dlg.open)) return;
+        if (dialogId === "sheet-page-dialog" && refedit) exitRefEdit(false, { restoreModal: false });
+        setHelpMode(dialogId, false);
+      });
+    }
 
     const pad2 = (n) => String(n).padStart(2, "0");
     function todayText() {
@@ -611,7 +834,9 @@
       renderHfEditTabs();
       loadHfEditVariant(hfEditVariant);
       syncHfPicture();
+      setHelpMode("sheet-hf-edit-dialog", false);
       kit.openDialog("sheet-hf-edit-dialog");
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, dlg);
       const titleEl = byId("sheet-hf-edit-title");
       if (titleEl) titleEl.textContent = kind === "header" ? "머리글" : "바닥글";
       kit.note("sp-hf-edit-status", "");
@@ -660,7 +885,9 @@
       ensureSelectOption(size, String(fmt.size), String(fmt.size));
       if (size) size.value = String(fmt.size);
       kit.note("sp-hf-fmt-status", start === end ? "서식을 적용할 텍스트를 선택하세요." : "");
+      setHelpMode("sheet-hf-text-format-dialog", false);
       kit.openDialog("sheet-hf-text-format-dialog");
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, byId("sheet-hf-text-format-dialog"));
     }
     function applyHfFormatDialog() {
       const sel = hfFormatSelection;
@@ -782,7 +1009,9 @@
       kit.setVal("sp-hf-pic-crop-bottom", String(Math.round((crop.bottom || 0) / 1000)));
       kit.setVal("sp-hf-pic-brightness", String(picture.brightness ?? 0));
       kit.note("sp-hf-pic-status", "");
+      setHelpMode("sheet-hf-picture-dialog", false);
       kit.openDialog("sheet-hf-picture-dialog");
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, byId("sheet-hf-picture-dialog"));
     }
     function applyHfPictureDialog() {
       const picture = currentHfEditPicture();
@@ -1053,16 +1282,23 @@
       openedSheet = getActiveSheetName();
       original = layoutApi.pageOf(openedSheet);
       hfEditPictures = {};
+      exitRefEdit(false, { restoreModal: false });
+      setHelpMode("sheet-page-dialog", false);
       populate(original);
       kit.note("sp-status", "");
       showPane("paper");
       kit.openDialog("sheet-page-dialog");
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, byId("sheet-page-dialog"));
       byId("sp-paper")?.focus?.();
       return true;
     }
 
     // A sheet switch closes the dialog: what it shows belongs to the sheet it was opened on.
     function onSheetSwitch() {
+      exitRefEdit(false, { restoreModal: false });
+      for (const id of Object.keys(HELP_BUTTONS)) setHelpMode(id, false);
+      if (byId("sheet-hf-text-format-dialog")?.open) kit.closeDialog("sheet-hf-text-format-dialog");
+      if (byId("sheet-hf-picture-dialog")?.open) kit.closeDialog("sheet-hf-picture-dialog");
       if (byId("sheet-hf-edit-dialog")?.open) kit.closeDialog("sheet-hf-edit-dialog");
       if (byId("sheet-page-dialog")?.open) kit.closeDialog("sheet-page-dialog");
       hfEditTarget = null;
@@ -1235,10 +1471,35 @@
 
     function bind() {
       const bindDialog = () => {
+        bindHelpControl("sheet-page-dialog");
         byId("btn-sheet-page-apply")?.addEventListener("click", () => void apply());
         byId("btn-sheet-page-print")?.addEventListener("click", () => void printFromDialog());
         byId("btn-sheet-page-print-preview")?.addEventListener("click", () => void printPreviewFromDialog());
         byId("btn-sheet-page-options")?.addEventListener("click", () => void printerOptionsFromDialog());
+        for (const refBtn of document.querySelectorAll("#sheet-page-dialog [data-sp-refedit]")) {
+          refBtn.addEventListener("click", () => {
+            const targetId = refBtn.dataset?.spRefedit || refBtn.getAttribute?.("data-sp-refedit");
+            if (targetId) toggleRefEdit(targetId);
+          });
+        }
+        for (const id of ["sp-print-area", "sp-title-rows", "sp-title-cols"]) {
+          byId(id)?.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" && refedit?.inputId === id) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              exitRefEdit(false);
+            }
+          });
+        }
+        document.addEventListener?.("keydown", (ev) => {
+          if (ev.key !== "Escape" || ev.defaultPrevented || !refedit) return;
+          const root = byId("sheet-page-dialog");
+          if (!root?.open || root.querySelector?.(".custom-select.open")) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          exitRefEdit(true);
+        }, true);
         const tabList = document.querySelector("#sheet-page-dialog .dialog-tabs");
         const tabs = Array.from(document.querySelectorAll("#sheet-page-dialog [data-sp-tab]"));
         for (const tab of tabs) tab.addEventListener("click", () => showPane(tab.dataset.spTab));
@@ -1277,6 +1538,7 @@
         }
       };
       const bindHfModal = () => {
+        bindHelpControl("sheet-hf-edit-dialog");
         byId("btn-sheet-hf-edit-ok")?.addEventListener("click", applyHfEditModal);
         const file = byId("sp-hf-picture-file");
         byId("sp-hf-insert-picture")?.addEventListener("click", () => file?.click?.());
@@ -1305,10 +1567,12 @@
         }
       };
       const bindHfPictureDialog = () => {
+        bindHelpControl("sheet-hf-picture-dialog");
         byId("btn-sheet-hf-pic-ok")?.addEventListener("click", applyHfPictureDialog);
         byId("btn-sheet-hf-pic-delete")?.addEventListener("click", deleteHfPicture);
       };
       const bindHfFormatDialog = () => {
+        bindHelpControl("sheet-hf-text-format-dialog");
         byId("btn-sheet-hf-fmt-ok")?.addEventListener("click", applyHfFormatDialog);
       };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;

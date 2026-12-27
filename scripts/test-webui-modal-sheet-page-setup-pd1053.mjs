@@ -52,7 +52,7 @@ async function openPageSetup() {
   return h;
 }
 
-test("PD-1053 the header/footer edit toolbar is two rows and keeps every button", async () => {
+test("PD-1053/PD-1090 the header/footer edit toolbar shows the 10 reference icon buttons in one grouped row without clipping", async () => {
   const h = await openPageSetup();
   const { document } = h;
   document.querySelector('#sheet-page-dialog [data-sp-tab="headerfooter"]').click();
@@ -61,22 +61,27 @@ test("PD-1053 the header/footer edit toolbar is two rows and keeps every button"
   assert.equal(modal.open, true);
   const toolbar = modal.querySelector(".sheet-hf-toolbar");
   const rows = [...toolbar.querySelectorAll(":scope > .dialog-row.sheet-hf-toolbar-row")];
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 1);
+  const groups = [...rows[0].querySelectorAll(":scope > .sheet-hf-toolbar-group")];
+  assert.equal(groups.length, 5);
   assert.deepEqual(
-    rows.map((row) => [...row.querySelectorAll("button.dialog-btn")].map((b) => b.textContent.trim())),
+    groups.map((group) => [...group.querySelectorAll("button.dialog-btn.sheet-hf-icon-btn")].map((b) => b.getAttribute("aria-label"))),
     [
-      ["페이지", "전체", "날짜", "시간", "경로", "파일", "시트", "그림"],
-      ["그림 삽입…", "그림 서식…", "텍스트 서식…"],
+      ["텍스트 서식"],
+      ["페이지 번호 삽입", "전체 페이지 수 삽입"],
+      ["날짜 삽입", "시간 삽입"],
+      ["파일 경로 삽입", "파일 이름 삽입", "시트 이름 삽입"],
+      ["그림 삽입", "그림 서식"],
     ],
   );
-  assert.equal(toolbar.querySelectorAll("button.dialog-btn").length, 11);
+  assert.equal(toolbar.querySelectorAll("button.dialog-btn.sheet-hf-icon-btn").length, 10);
   assert.equal(modal.querySelector(".dialog-row.sheet-hf-toolbar")?.classList.contains("sheet-hf-toolbar-row") ?? false, false);
 
   const box = declarations("#sheet-hf-edit-dialog .sheet-hf-toolbar");
   assert.equal(box.get("display"), "flex");
   assert.equal(box.get("flex-direction"), "column");
   const row = declarations("#sheet-hf-edit-dialog .sheet-hf-toolbar-row");
-  assert.equal(row.get("gap"), "var(--space-1)");
+  assert.equal(row.get("gap"), "var(--space-4)");
   assert.equal(row.get("margin-bottom"), "0");
   const button = declarations("#sheet-hf-edit-dialog .sheet-hf-toolbar-row .dialog-btn");
   assert.equal(button.get("flex"), "none");

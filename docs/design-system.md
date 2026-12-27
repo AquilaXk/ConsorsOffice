@@ -89,6 +89,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 | `.sheet-filter-list` | 필터 패널의 값 목록 상자(가상 행) | 글자 `--font-size-sm`, 높이 `--sheet-filter-panel-list-height`, 테두리 `--control-border-width` | 없음(참조 필터 패널 목록 상자) | 글자 12px, 행 22px | PD-615 |
 | `.doc-st-fmt-btn` | 스타일 수정 대화상자 서식 도구줄 토글 단추 | 높이 `--modal-style-fmt-btn-size`, 아이콘 `--modal-style-fmt-icon-size`, 글자 `--font-size-xs`, 테두리 `--control-border-width`, 모서리 `--control-radius` | 없음(참조 앱 스타일 수정 서식 도구줄) | 높이 24px, 아이콘 14px | PD-1004 |
+| `.dialog-title-actions` `.dialog-help` `.sheet-page-refedit-field` `.dialog-refedit-btn` `.sheet-hf-icon-btn` | 대화상자 제목 표시줄 도움말 `?`·닫기 묶음, 시트 페이지 설정 범위 축소(RefEdit) 입력 래퍼·단추, 머리글/바닥글 편집 도구줄 10종 아이콘 단추 | 단추 `--control-height-sm` 정사각, 테두리 `--control-border-width`, 간격 `--space-1`·`--space-4`, 아이콘 `--chevron-glyph-sm`·`--space-6` | 참조 앱 페이지 설정·머리글/바닥글 편집 대화상자 | 높이 24px, 글자 12px | PD-1090 |
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 

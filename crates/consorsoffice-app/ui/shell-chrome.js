@@ -825,6 +825,7 @@
       );
       const hasOpenNestedPopup = () => Boolean(
         dialog.querySelector?.(".custom-select.open, .sb-hl-palette:not([hidden])")
+        || dialog.hasAttribute?.("data-dialog-escape-guard")
       );
       const isTopActive = () => {
         if (!dialog.open) return false;
@@ -927,6 +928,7 @@
         if (scope === document) host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
       };
       const release = () => {
+        if (dialog.open) return;
         removeOpenDialogStack(dialog);
         document.removeEventListener("keydown", capture, true);
         closePopups(dialog);

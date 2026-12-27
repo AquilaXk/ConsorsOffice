@@ -401,7 +401,10 @@ test("P0-2e: save-then-close awaits delete before closing and >20k-cell autosave
   await flushAsyncTurns(8);
   assert.equal(store2.has("big-sheet-1"), true);
   storage2.setItem(`${AUTOSAVE_PREFIX}big-sheet-1`, "stale-browser-copy");
-  bigWin.host.__CONSORSOFFICE_BASE_STUDIO__.cellCount = () => 20001;
+  bigWin.host.__CONSORSOFFICE_BASE_STUDIO__ = {
+    ...(bigWin.host.__CONSORSOFFICE_BASE_STUDIO__ ?? {}),
+    cellCount: () => 20001,
+  };
   typeIntoDocParagraph(bigWin.document, "대형 시트 전환");
   bigWin.advanceTimers(3000);
   await flushAsyncTurns(10);

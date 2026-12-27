@@ -75,8 +75,8 @@ roxmltree = "0.20"
 # PD-103: update check and copilot HTTPS over the OS TLS stack (no bundled TLS library).
 native-tls = "0.2"
 # PD-498: copilot API key opt-in OS keychain (macOS Keychain, Windows Credential Manager,
-# Linux Secret Service through pure-Rust zbus with no libdbus link).
-keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
+# Linux Secret Service through pure-Rust zbus 6.9+ with no libdbus link).
+keyring-core = "1"
 # Signed in-app update (PD-103): download, minisign verification and install run in Rust only; the
 # plugin is registered but its JS commands are never granted to a window. OS TLS like the check above
 # (no bundled rustls); the `zip` feature (legacy zip updater packages) is not needed.
@@ -94,12 +94,15 @@ futures-util = { version = "0.3", default-features = false }
 libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
 [target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_Storage_Xps", "Win32_System_Com", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_ProcessStatus", "Win32_System_RemoteDesktop", "Win32_System_Shutdown", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # macOS recent items (PD-099): already in the dependency graph through tauri, here with only the
 # two features the shell calls.
 [target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDocumentController", "NSPrintInfo", "NSPrintPanel", "NSPrinter"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSURL", "NSArray", "NSDictionary", "NSString", "NSUserDefaults", "NSData", "NSError", "NSKeyedArchiver", "NSCoder"] }
 objc2 = "0.6"

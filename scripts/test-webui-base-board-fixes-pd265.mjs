@@ -216,7 +216,8 @@ test("BASE field and BOARD chart dialog labels stay on one line and their fields
   assert.match(baseCss, /#base-field-dialog \.dialog-row \.dialog-label \{[^}]*width:\s*var\(--dialog-label-width\);[^}]*min-width:\s*var\(--dialog-label-width\);[^}]*white-space:\s*nowrap;/);
   assert.match(baseCss, /\.base-dlg-wide-text, \.base-dlg-wide-pick \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;[^}]*width:\s*auto;/);
   assert.match(boardCss, /\.board-dialog \.dialog-row \.dialog-label \{[^}]*width:\s*var\(--dialog-label-width\);[^}]*white-space:\s*nowrap;/);
-  assert.match(boardCss, /\.board-dialog \.dialog-row \.dialog-text-input,\s*\.board-dialog \.dialog-row \.custom-select\.dialog-select \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;[^}]*width:\s*auto;/);
+  assert.match(boardCss, /\.board-dialog \.dialog-row \.dialog-text-input \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;[^}]*width:\s*var\(--control-width-full\);/);
+  assert.match(boardCss, /\.board-dialog \.dialog-row \.custom-select\.dialog-select \{[^}]*flex:\s*none;[^}]*min-width:\s*0;[^}]*width:\s*var\(--control-width-md\);/);
   assert.match(homeCss, /:root\[data-theme-effective="dark"\] \.dialog-btn-primary:disabled \{[^}]*color:\s*var\(--ui-text-muted\);/);
 });
 

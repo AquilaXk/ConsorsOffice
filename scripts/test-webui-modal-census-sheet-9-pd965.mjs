@@ -15,8 +15,26 @@ const TOKENS = UI("tokens.css");
 const SHELL_CSS = UI("shell.css");
 const INDEX_HTML = UI("index.html");
 
-const countToken = (name) => (TOKENS.match(new RegExp(`${name}\\s*:`, "g")) ?? []).length;
-const px = (name) => Number(new RegExp(`${name}:\\s*([\\d.]+)px;`).exec(TOKENS)?.[1]);
+const TOKEN_COUNTS = new Map();
+const TOKEN_PX = new Map();
+for (const match of TOKENS.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+  const [, tokenName, rawValue] = match;
+  TOKEN_COUNTS.set(tokenName, (TOKEN_COUNTS.get(tokenName) ?? 0) + 1);
+  if (!TOKEN_PX.has(tokenName)) {
+    const pxMatch = /^([\d.]+)px$/.exec(rawValue.trim());
+    if (pxMatch) TOKEN_PX.set(tokenName, Number(pxMatch[1]));
+  }
+}
+const countToken = (name) => TOKEN_COUNTS.get(name) ?? 0;
+const px = (name) => TOKEN_PX.get(name) ?? Number.NaN;
+
+function extractDialogBlock(html, id) {
+  const openTag = `<dialog id="${id}"`;
+  const start = html.indexOf(openTag);
+  if (start < 0) return "";
+  const end = html.indexOf("</dialog>", start);
+  return end < 0 ? "" : html.slice(start, end + "</dialog>".length);
+}
 
 test("PD-965 defines one size-token inset scale, width tokens and target inputs use it without per-screen input padding", () => {
   assert.equal(countToken("--control-inset-sm"), 1);
@@ -33,9 +51,8 @@ test("PD-965 defines one size-token inset scale, width tokens and target inputs 
   assert.equal(px("--control-border-width"), 1);
   assert.equal(px("--control-padding-x"), 9);
   assert.equal(px("--control-inset-sm"), px("--control-border-width") + px("--control-padding-x"));
-  const insetPadding = "padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));";
-  assert.match(SHELL_CSS, new RegExp(`#sheet-range-edit-dialog \\.sheet-range-edit-row \\.dialog-text-input \\{[^}]*${insetPadding.replace(/[()*+.]/g, "\\$&")}`));
-  assert.match(SHELL_CSS, new RegExp(`#sheet-password-dialog #sheet-password-input \\{[^}]*${insetPadding.replace(/[()*+.]/g, "\\$&")}`));
+  assert.match(SHELL_CSS, /#sheet-range-edit-dialog \.sheet-range-edit-row \.dialog-text-input \{[^}]*padding: 0 var\(--control-padding-x\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
+  assert.match(SHELL_CSS, /#sheet-password-dialog #sheet-password-input \{[^}]*padding: 0 var\(--control-padding-x\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
   assert.doesNotMatch(TOKENS, /--sheet-range-edit-input-padding-x|--sheet-password-input-padding-x/);
   assert.doesNotMatch(SHELL_CSS, /sheet-range-edit-input-padding|sheet-password-input-padding/);
 });
@@ -53,7 +70,7 @@ test("PD-965 target long-text fields use full-width tokens and keep no short, co
   assert.match(SHELL_CSS, /#sheet-password-dialog #sheet-password-input \{[^}]*width: var\(--control-width-full\);/);
   assert.doesNotMatch(SHELL_CSS, /width: var\(--sheet-(?:range-edit|password)-input-width\)/);
   for (const id of ["sheet-ranges-dialog", "sheet-range-edit-dialog", "sheet-password-dialog"]) {
-    const block = new RegExp(`<dialog id="${id}"[\\s\\S]*?</dialog>`).exec(INDEX_HTML)?.[0];
+    const block = extractDialogBlock(INDEX_HTML, id);
     assert.ok(block, id);
     assert.doesNotMatch(block, /<select\b|class="[^"]*custom-select|class="[^"]*eo-stepper|class="[^"]*dialog-unit|type="number"|<svg\b|eo-chevron/i, id);
   }

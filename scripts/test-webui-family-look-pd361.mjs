@@ -168,13 +168,20 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   assert.equal(fnLabels.min, "최소");
   assert.ok(sheet.document.querySelector(".sheet-rot-stage #sheet-align-rotation-preview"), "rotation preview wrapped in .sheet-rot-stage");
 
-  for (const id of ["icon-toolbar", "doc-style-bar", "sheet-table-bar", "sheet-pivot-bar", "slide-toolbar", "pdf-toolbar", "board-toolbar"]) {
+  for (const id of ["icon-toolbar", "doc-style-bar", "sheet-table-bar", "sheet-pivot-bar", "slide-toolbar", "pdf-toolbar"]) {
     const bar = sheet.document.getElementById(id);
     assert.ok(bar, `#${id} exists`);
     assert.ok(bar.querySelector(".tb-scroll-viewport .tb-scroll-track"), `#${id} mounts horizontal scroller track`);
     assert.ok(bar.querySelector(".tb-scroll-nav-prev"), `#${id} mounts prev nav`);
     assert.ok(bar.querySelector(".tb-scroll-nav-next"), `#${id} mounts next nav`);
   }
+  const boardTb = await createWorkspaceHarness({ search: "?module=BOARD&win=w-pd361-board-tb" });
+  await flushAsyncTurns(10);
+  const boardToolbar = boardTb.document.getElementById("board-toolbar");
+  assert.ok(boardToolbar, "#board-toolbar exists");
+  assert.ok(boardToolbar.querySelector(".tb-scroll-viewport .tb-scroll-track"), "#board-toolbar mounts horizontal scroller track");
+  assert.ok(boardToolbar.querySelector(".tb-scroll-nav-prev"), "#board-toolbar mounts prev nav");
+  assert.ok(boardToolbar.querySelector(".tb-scroll-nav-next"), "#board-toolbar mounts next nav");
   const base = await createWorkspaceHarness({ search: "?module=BASE&win=w-pd361-base-tb" });
   await flushAsyncTurns(10);
   const baseToolbar = base.document.getElementById("base-toolbar");

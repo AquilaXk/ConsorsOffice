@@ -101,7 +101,6 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | 변수 | 분류 | 기본값 | 필수 | 용도 | 소스 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `EO_APP` | 테스트 | `target-193`·`target` 디버그 빌드 | 아니오 | WebKit DOM 하네스·Linux GUI 스모크·실제 브라우저 시험이 쓸 앱 바이너리. | `scripts/webkit-dom/support.mjs`, `scripts/linux-gui-smoke/wdio.conf.mjs` |
-| `EO_AUDIT_ONLY` | 테스트 | 없음 | 아니오 | 라벨 간격 감사에서 쉼표로 고른 대화상자만 실행한다. | `scripts/audit-label-gap.mjs` |
 | `EO_APP_PROCESS_NAME` | 테스트 | `ConsorsOffice` | 아니오 | Linux GUI 스모크가 남은 프로세스를 찾을 때 쓰는 이름. | `scripts/linux-gui-smoke/run.mjs` |
 | `EO_PW_DIR` | 테스트 | 없음 | 조건부 | `playwright-core`를 설치한 디렉터리. WebKit DOM·벤치 실행에서 필요하다. | `scripts/webkit-dom/support.mjs`, `scripts/bench-ui-dom.mjs` |
 | `EO_BROWSER` | 테스트 | `webkit` | 아니오 | 값이 `chromium`이면 WebKit 대신 Chromium으로 같은 단계를 돈다. | `scripts/webkit-dom/run.mjs`, `scripts/bench-ui-dom.mjs` |

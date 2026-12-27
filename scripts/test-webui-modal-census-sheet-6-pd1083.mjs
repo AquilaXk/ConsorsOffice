@@ -72,10 +72,21 @@ async function openDialog(storage) {
 }
 
 function ruleBody(css, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css);
-  assert.ok(match, `shell.css is missing the rule ${selector}`);
-  return match[1];
+  let cursor = 0;
+  while (cursor <= css.length) {
+    const idx = css.indexOf(selector, cursor);
+    assert.ok(idx >= 0, `shell.css is missing the rule ${selector}`);
+    const atLineStart = idx === 0 || css[idx - 1] === "\n";
+    let pos = idx + selector.length;
+    while (pos < css.length && /\s/.test(css[pos])) pos += 1;
+    if (atLineStart && css[pos] === "{") {
+      const end = css.indexOf("}", pos + 1);
+      assert.ok(end > pos, `shell.css has an unclosed rule ${selector}`);
+      return css.slice(pos + 1, end);
+    }
+    cursor = idx + selector.length;
+  }
+  assert.fail(`shell.css is missing the rule ${selector}`);
 }
 
 test("PD-1083 long place and recent-email addresses stay whole and their lists scroll horizontally", async () => {

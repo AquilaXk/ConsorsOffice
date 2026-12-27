@@ -702,18 +702,33 @@
   height: 100%;
 }
 
-.hwp-unit-box {
+.hwp-unit-field .hwp-unit-box {
   grid-area: 1 / 1;
+  position: static;
   display: inline-flex;
   align-items: center;
   gap: 0;
   min-width: 0;
   width: auto;
   height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   overflow: hidden;
 }
 
-.hwp-unit-box input.dialog-input {
+.hwp-unit-field .hwp-unit-box:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.hwp-unit-field .hwp-unit-box:has(input:disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.hwp-unit-field .hwp-unit-box input.dialog-input {
   flex: 0 1 auto;
   width: auto !important;
   inline-size: auto !important;
@@ -739,13 +754,13 @@
   appearance: textfield;
 }
 
-.hwp-unit-box input.dialog-input::-webkit-inner-spin-button,
-.hwp-unit-box input.dialog-input::-webkit-outer-spin-button {
+.hwp-unit-field .hwp-unit-box input.dialog-input::-webkit-inner-spin-button,
+.hwp-unit-field .hwp-unit-box input.dialog-input::-webkit-outer-spin-button {
   display: none;
   margin: 0;
 }
 
-.hwp-unit-box > .dialog-unit {
+.hwp-unit-field .hwp-unit-box > .dialog-unit {
   position: static;
   flex: none;
   display: inline-flex;

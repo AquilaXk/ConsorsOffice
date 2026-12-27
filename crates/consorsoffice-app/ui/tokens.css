@@ -789,7 +789,7 @@
   --modal-style-padding-x: 18px;
   --modal-style-padding-top: 14px;
   --modal-style-section-gap: 6px;
-  --modal-style-label-col: 125px;
+  --modal-style-label-col: 132px;
   --modal-style-preview-height: 168px;
   --modal-style-summary-height: 54px;
   --modal-style-fmt-btn-size: 24px;
@@ -820,7 +820,7 @@
   --modal-fld-padding-top: 14px;
   --modal-fld-column-gap: 14px;
   --modal-fld-select-col: 152px;
-  --modal-fld-props-col: 152px;
+  --modal-fld-props-col: 190px;
   --modal-fld-props-height: 196px;
   --modal-fld-list-height: 148px;
   --modal-fld-props-label-col: 52px;

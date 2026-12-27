@@ -1116,6 +1116,20 @@
 #sheet-range-edit-dialog .sheet-range-edit-row:last-of-type { margin-bottom: 0; }
 #sheet-range-edit-dialog .sheet-range-edit-row .dialog-label { display: block; box-sizing: border-box; width: 100%; min-width: 0; height: var(--sheet-range-edit-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--sheet-range-edit-label-height); text-align: left; margin: 0 0 var(--sheet-range-edit-label-gap); flex: none; }
 #sheet-range-edit-dialog .sheet-range-edit-row .dialog-text-input { flex: none; display: block; box-sizing: border-box; width: var(--control-width-full); max-width: 100%; min-width: 0; height: var(--sheet-range-edit-input-height); margin: 0; padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
+#sheet-range-edit-dialog .sheet-range-edit-ref-field { position: relative; display: flex; align-items: center; width: var(--control-width-full); }
+#sheet-range-edit-dialog .sheet-range-edit-ref-field #sheet-range-edit-cells { padding-right: calc(var(--control-height-sm) + var(--space-1)); }
+#sheet-range-edit-dialog .dialog-refedit-btn { position: absolute; top: var(--control-border-width); right: var(--control-border-width); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); height: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); padding: 0; border: 0; border-left: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface-raised); color: var(--ui-text); cursor: pointer; }
+#sheet-range-edit-dialog .dialog-refedit-btn:hover { background: var(--ui-hover); }
+#sheet-range-edit-dialog .dialog-refedit-btn[aria-pressed="true"] { background: var(--ui-selected); }
+#sheet-range-edit-dialog .dialog-refedit-btn .eo-icon { width: var(--space-6); height: var(--space-6); }
+#sheet-range-edit-dialog[data-range-refedit] { position: fixed; top: 28vh; left: 50%; transform: translateX(-50%); z-index: 1200; margin: 0; width: min(var(--sheet-range-edit-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-body { padding: var(--sheet-range-edit-padding-top) var(--sheet-range-edit-padding-x) var(--sheet-range-edit-padding-bottom); }
+#sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-row:not([data-range-ref-row]),
+#sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-row[data-range-ref-row] .dialog-label,
+#sheet-range-edit-dialog[data-range-refedit] #sheet-range-edit-status,
+#sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-footer { display: none; }
+#sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-row[data-range-ref-row] { margin-bottom: 0; }
+#sheet-ranges-dialog[data-range-refedit-suspended] { display: none; }
 #sheet-range-edit-dialog #sheet-range-edit-status { margin: var(--space-4) 0 0; }
 #sheet-range-edit-dialog #sheet-range-edit-status:empty { display: none; }
 #sheet-range-edit-dialog .sheet-range-edit-footer { flex: 0 0 auto; box-sizing: border-box; width: 100%; justify-content: flex-end; gap: var(--sheet-range-edit-button-gap); margin: var(--sheet-range-edit-footer-gap-top) 0 0; padding: 0 var(--sheet-range-edit-padding-x) var(--sheet-range-edit-padding-bottom); }

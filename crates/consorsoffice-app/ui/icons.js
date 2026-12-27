@@ -78,7 +78,7 @@
       "M9.25 9.25C9.25 7.6 10.5 6.5 12 6.5C13.6 6.5 14.75 7.6 14.75 9C14.75 10.5 12.75 11 12 12.5V13.25",
       "M12 16.75H12.01",
     ],
-    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086/PD-1088, measured 1:1 from reference captures; adopted PD-1086 path: cosine 0.916, IoU 0.725).
+    // Reusable dialog titlebar help, input-clear and RefEdit range-picker glyphs (PD-1086/PD-1088/PD-1089, measured 1:1 from reference captures; adopted PD-1086 paths: dialog-help cosine 0.916/IoU 0.725, sheet-refedit cosine 0.959/IoU 0.852).
     "dialog-help": [
       "M9.2 5.9C9.6 4.7 10.6 4.2 12.1 4.2C13.85 4.2 14.8 5.25 14.8 6.95C14.8 8.45 13.75 9.45 12.65 10.65C11.95 11.4 11.7 12.2 11.7 13.6V14.5",
       "M11.7 18.8H11.71",
@@ -1057,7 +1057,7 @@
     // No source counterpart: kept as the reference ribbon drawings.
     "currency-won": { layers: [shape(circle(12, 12, 8.5), PAL, BLUE, 1.6), ink2("M7.2 8.2L9.8 15.8L12 10.6L14.2 15.8L16.8 8.2", BLUE, 1.6), ink2("M8.3 11.4H15.7 M8.3 13.8H15.7", BLUE_L, 1.2)] },
     "even-odd": { layers: [shape("M4 5H10V11H4Z", BLUE_L, BLUE, 1.4), shape("M14 5H20V11H14Z", PAL, INK, 1.4), shape("M4 13H10V19H4Z", PAL, INK, 1.4), shape("M14 13H20V19H14Z", BLUE_L, BLUE, 1.4)] },
-    // PD-1086: filled RefEdit collapse/expand range-picker glyphs measured 1:1 from reference captures (9x13 proportions mapped onto 24x24).
+    // PD-1086/PD-1089: filled RefEdit collapse/expand range-picker glyphs (adopted PD-1086 path: cosine 0.959, IoU 0.852, ar_diff 0.008).
     "sheet-refedit": {
       layers: [
         fill("M12 2.25L5.25 9V11.25H8.25L9.75 9.75V17.25H14.25V9.75L15.75 11.25H18.75V9L12 2.25Z", INK),

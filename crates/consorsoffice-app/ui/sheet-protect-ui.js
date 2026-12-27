@@ -41,13 +41,47 @@
   }
 
   function createSheetProtectUi(deps) {
-    const { document, grid, getActiveSheetName, sheetStoreHelpers, commitIfEditing, enqueueWorkspaceHistoryOp, drainInFlightSheetWork, refreshChrome, recalculateActiveSheetFormulas } = deps;
+    const { document, grid, getActiveSheetName, sheetStoreHelpers, commitIfEditing, enqueueWorkspaceHistoryOp, drainInFlightSheetWork, refreshChrome, recalculateActiveSheetFormulas, onHelp } = deps;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
     const byId = (id) => document.getElementById(id);
     const say = (text) => guard.say(text);
-    const state = { bound: false, pending: null };
+    const state = { bound: false, pending: null, passwordHelpActive: false, passwordEscHandler: null };
+
+    function setPasswordHelpMode(active) {
+      const next = Boolean(active);
+      state.passwordHelpActive = next;
+      const dlg = byId("sheet-password-dialog");
+      const btn = byId("btn-sheet-password-help");
+      if (btn) btn.setAttribute("aria-pressed", String(next));
+      if (dlg) {
+        if (next) dlg.dataset.passwordHelpActive = "true";
+        else delete dlg.dataset.passwordHelpActive;
+      }
+      if (next && !state.passwordEscHandler) {
+        state.passwordEscHandler = (ev) => {
+          if (ev.type === "keydown" && ev.key !== "Escape") return;
+          if (!state.passwordHelpActive) return;
+          if (!byId("sheet-password-dialog")?.open) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          setPasswordHelpMode(false);
+        };
+        dlg?.querySelector?.(".dialog-wrap")?.addEventListener?.("keydown", state.passwordEscHandler, true);
+        dlg?.addEventListener?.("keydown", state.passwordEscHandler, true);
+        dlg?.addEventListener?.("cancel", state.passwordEscHandler);
+        document.addEventListener?.("keydown", state.passwordEscHandler, true);
+      } else if (!next && state.passwordEscHandler) {
+        dlg?.querySelector?.(".dialog-wrap")?.removeEventListener?.("keydown", state.passwordEscHandler, true);
+        dlg?.removeEventListener?.("keydown", state.passwordEscHandler, true);
+        dlg?.removeEventListener?.("cancel", state.passwordEscHandler);
+        document.removeEventListener?.("keydown", state.passwordEscHandler, true);
+        state.passwordEscHandler = null;
+      }
+      if (next && typeof onHelp === "function") onHelp("sheet-password");
+    }
 
     // ---- the engine -----------------------------------------------------------------------------------
     // The digest of `password` (an XLSX digest and an ODS key; the file keeps its own), or `{ problem }`.
@@ -110,6 +144,7 @@
         };
         state.check = check;
         kit.openDialog("sheet-password-dialog");
+        setPasswordHelpMode(false);
         input.focus?.();
       });
     }
@@ -302,10 +337,12 @@
         });
       });
       whenHydrated("sheet-password-dialog", () => {
+        byId("btn-sheet-password-help")?.addEventListener("click", () => setPasswordHelpMode(!state.passwordHelpActive));
         byId("btn-sheet-password-apply")?.addEventListener("click", () => void confirmPassword());
         bindEnter("sheet-password-input", confirmPassword);
         const pwdDlg = byId("sheet-password-dialog");
         const onPwdClose = () => {
+          setPasswordHelpMode(false);
           kit.setVal("sheet-password-input", "");
           state.pending?.(false);
         };

@@ -8,8 +8,9 @@
 //! (2) Reuses `consorsoffice_formats` `XmlSanitizer::validate_safe_xml`, `consorsoffice_pptx5_zip_policy`,
 //!     `open_pptx5_session`, and `xlsx_parts::resolve_zip_target`;
 //! (3) Adds clean-room 5-part ECMA-376 Part 2 (OPC) & Part 1 (`[Content_Types].xml`, `.rels`,
-//!     media, and presentation/document graph) checks with Fail-Closed caps.
+//!     media, and presentation/document/workbook graph) checks with Fail-Closed caps.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use pptx5::opc::OpcPackage;
@@ -136,6 +137,7 @@ impl OoxmlIntegrityReport {
 struct ParsedRel {
     id: String,
     rel_type: String,
+    /// Canonical archive path (when found in the package) or resolved path.
     target: String,
 }
 
@@ -146,8 +148,18 @@ struct ContentTypesIndex {
 }
 
 #[inline]
-fn attr_val<'a>(a: &'a quick_xml::events::attributes::Attribute<'a>) -> std::borrow::Cow<'a, str> {
+fn attr_val<'a>(a: &'a quick_xml::events::attributes::Attribute<'a>) -> Cow<'a, str> {
     unescape_cow(a.value.as_ref())
+}
+
+#[inline]
+fn is_rel_id_attr(key: &str) -> bool {
+    key.contains(':') && xml_local_name(key) == "id"
+}
+
+#[inline]
+fn is_rel_embed_attr(key: &str) -> bool {
+    key.contains(':') && xml_local_name(key) == "embed"
 }
 
 fn is_xml_or_rels_part(path: &str) -> bool {
@@ -171,17 +183,41 @@ fn is_media_rel_type(rel_type: &str) -> bool {
         || lower.ends_with("/hdphoto")
 }
 
+fn is_windows_drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\')
+}
+
 fn is_unsafe_external_target(target: &str) -> bool {
     let trimmed = target.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    lower.starts_with("file:")
-        || lower.starts_with("smb:")
-        || lower.starts_with("javascript:")
-        || lower.starts_with("data:")
-        || trimmed.starts_with("\\\\")
-        || trimmed.starts_with("//")
-        || trimmed.contains("..\\")
-        || trimmed.contains("../")
+    if trimmed.is_empty() {
+        return true;
+    }
+    // Strip all ASCII whitespace and control characters before scheme detection so obfuscated
+    // schemes like `java&#9;script:` or `file&#10;:///etc/passwd` cannot bypass the check.
+    let stripped: String = trimmed
+        .bytes()
+        .filter(|&b| b > 0x20 && b != 0x7f)
+        .map(|b| (b as char).to_ascii_lowercase())
+        .collect();
+    if stripped.starts_with("file:")
+        || stripped.starts_with("smb:")
+        || stripped.starts_with("javascript:")
+        || stripped.starts_with("vbscript:")
+        || stripped.starts_with("data:")
+    {
+        return true;
+    }
+    if trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || stripped.starts_with('/')
+        || stripped.starts_with('\\')
+        || is_windows_drive_path(trimmed)
+        || is_windows_drive_path(&stripped)
+    {
+        return true;
+    }
+    false
 }
 
 fn has_uri_scheme(target: &str) -> bool {
@@ -194,15 +230,56 @@ fn has_uri_scheme(target: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
 }
 
+/// Percent-decodes an internal OPC target path (ECMA-376 Part 2 §9.3), rejecting invalid UTF-8 or NUL.
+fn decode_opc_target(raw: &str) -> Option<String> {
+    if !raw.contains('%') {
+        return Some(raw.to_string());
+    }
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = (bytes[i + 1] as char).to_digit(16)?;
+            let lo = (bytes[i + 2] as char).to_digit(16)?;
+            let decoded = ((hi << 4) | lo) as u8;
+            if decoded == 0 {
+                return None;
+            }
+            out.push(decoded);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 fn rels_owner_base_and_source(rels_path: &str) -> Option<(&str, String)> {
     if rels_path.eq_ignore_ascii_case("_rels/.rels") {
         return Some(("", String::new()));
+    }
+    if let Some(file) = rels_path
+        .strip_prefix("_rels/")
+        .or_else(|| rels_path.strip_prefix("_RELS/"))
+    {
+        let source_name = file
+            .strip_suffix(".rels")
+            .or_else(|| file.strip_suffix(".RELS"))?;
+        if source_name.is_empty() || source_name.contains('/') {
+            return None;
+        }
+        return Some(("", source_name.to_string()));
     }
     let (prefix, file) = rels_path.rsplit_once("/_rels/")?;
     let source_name = file
         .strip_suffix(".rels")
         .or_else(|| file.strip_suffix(".RELS"))?;
-    if source_name.is_empty() {
+    if source_name.is_empty() || source_name.contains('/') {
         return None;
     }
     let source = if prefix.is_empty() {
@@ -211,6 +288,32 @@ fn rels_owner_base_and_source(rels_path: &str) -> Option<(&str, String)> {
         format!("{prefix}/{source_name}")
     };
     Some((prefix, source))
+}
+
+fn is_valid_xml10_char(cp: u32) -> bool {
+    cp == 0x9
+        || cp == 0xA
+        || cp == 0xD
+        || (0x20..=0xD7FF).contains(&cp)
+        || (0xE000..=0xFFFD).contains(&cp)
+        || (0x10000..=0x10FFFF).contains(&cp)
+}
+
+fn is_valid_xml_general_ref(name: &str) -> bool {
+    if matches!(name, "lt" | "gt" | "amp" | "quot" | "apos") {
+        return true;
+    }
+    if let Some(rest) = name.strip_prefix('#') {
+        let parsed = if let Some(hex) = rest.strip_prefix('x') {
+            (!hex.is_empty()).then(|| u32::from_str_radix(hex, 16).ok())
+        } else {
+            (!rest.is_empty()).then(|| rest.parse::<u32>().ok())
+        };
+        if let Some(Some(cp)) = parsed {
+            return is_valid_xml10_char(cp);
+        }
+    }
+    false
 }
 
 fn check_xml_strict(xml: &str) -> Result<(), (&'static str, String)> {
@@ -280,6 +383,41 @@ fn check_xml_strict(xml: &str) -> Result<(), (&'static str, String)> {
                     ));
                 }
                 depth -= 1;
+            }
+            Ok(Event::Text(e)) => {
+                if depth == 0
+                    && e.as_ref()
+                        .bytes()
+                        .any(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+                {
+                    return Err((
+                        "malformed_xml",
+                        "XML 루트 요소 밖에 공백이 아닌 텍스트가 포함되어 있습니다.".to_string(),
+                    ));
+                }
+            }
+            Ok(Event::CData(_)) => {
+                if depth == 0 {
+                    return Err((
+                        "malformed_xml",
+                        "XML 루트 요소 밖에 CDATA 섹션이 포함되어 있습니다.".to_string(),
+                    ));
+                }
+            }
+            Ok(Event::GeneralRef(e)) => {
+                if depth == 0 {
+                    return Err((
+                        "malformed_xml",
+                        "XML 루트 요소 밖에 개체 참조가 포함되어 있습니다.".to_string(),
+                    ));
+                }
+                let raw = e.as_ref();
+                if !is_valid_xml_general_ref(raw) {
+                    return Err((
+                        "invalid_entity_ref",
+                        format!("XML에 허용되지 않는 개체 또는 문자 참조('&{raw};')가 있습니다."),
+                    ));
+                }
             }
             Ok(Event::DocType(_)) => {
                 return Err((
@@ -384,7 +522,9 @@ fn parse_content_types(xml: &str, report: &mut OoxmlIntegrityReport) -> ContentT
                                 || c_low.contains("wordprocessingml.template.main+xml")
                             {
                                 index.detected_kind = OoxmlPackageKind::Docx;
-                            } else if c_low.contains("spreadsheetml.sheet.main+xml") {
+                            } else if c_low.contains("spreadsheetml.sheet.main+xml")
+                                || c_low.contains("spreadsheetml.template.main+xml")
+                            {
                                 index.detected_kind = OoxmlPackageKind::Xlsx;
                             }
                         }
@@ -409,7 +549,7 @@ fn parse_content_types(xml: &str, report: &mut OoxmlIntegrityReport) -> ContentT
 fn check_rels_part(
     rels_path: &str,
     xml: &str,
-    parts_exact: &HashSet<&str>,
+    parts_lower: &HashMap<String, &str>,
     report: &mut OoxmlIntegrityReport,
 ) -> Option<(String, Vec<ParsedRel>)> {
     let Some((base_dir, source_part)) = rels_owner_base_and_source(rels_path) else {
@@ -420,6 +560,26 @@ fn check_rels_part(
             format!("관계 파트 경로('{rels_path}')가 OPC 규칙에 맞지 않습니다."),
         );
         return None;
+    };
+
+    let source_key = if source_part.is_empty() {
+        String::new()
+    } else {
+        let lower = source_part.to_ascii_lowercase();
+        match parts_lower.get(&lower) {
+            Some(&canonical) => canonical.to_string(),
+            None => {
+                report.push(
+                    OoxmlIntegrityCheck::Relationships,
+                    rels_path,
+                    "orphan_rels_part",
+                    format!(
+                        "관계 파트 '{rels_path}'의 소유 파트('{source_part}')가 패키지에 존재하지 않습니다."
+                    ),
+                );
+                source_part
+            }
+        }
     };
 
     let mut seen_ids: HashSet<String> = HashSet::new();
@@ -465,6 +625,15 @@ fn check_rels_part(
                         format!("관계 파트 '{rels_path}'에 중복된 관계 ID('{id}')가 있습니다."),
                     );
                 }
+                let Some(rel_type) = rel_type.filter(|s| !s.trim().is_empty()) else {
+                    report.push(
+                        OoxmlIntegrityCheck::Relationships,
+                        rels_path,
+                        "missing_rel_type",
+                        format!("관계 파트 '{rels_path}'의 관계 '{id}'에 Type이 비어 있습니다."),
+                    );
+                    continue;
+                };
                 let Some(target) = target.filter(|s| !s.trim().is_empty()) else {
                     report.push(
                         OoxmlIntegrityCheck::Relationships,
@@ -492,10 +661,21 @@ fn check_rels_part(
                 }
                 // Internal relationship target validation & resolution
                 let raw_path = target.split('#').next().unwrap_or(&target);
-                if raw_path.is_empty()
-                    || raw_path.contains('\\')
-                    || raw_path.contains('\0')
-                    || has_uri_scheme(raw_path)
+                let Some(decoded_path) = decode_opc_target(raw_path) else {
+                    report.push(
+                        OoxmlIntegrityCheck::Relationships,
+                        rels_path,
+                        "invalid_rel_target",
+                        format!(
+                            "관계 파트 '{rels_path}'의 내부 관계 '{id}' 대상('{target}')의 퍼센트 인코딩이 올바르지 않습니다."
+                        ),
+                    );
+                    continue;
+                };
+                if decoded_path.is_empty()
+                    || decoded_path.contains('\\')
+                    || decoded_path.contains('\0')
+                    || has_uri_scheme(&decoded_path)
                 {
                     report.push(
                         OoxmlIntegrityCheck::Relationships,
@@ -507,7 +687,7 @@ fn check_rels_part(
                     );
                     continue;
                 }
-                let Some(resolved) = resolve_zip_target(base_dir, raw_path) else {
+                let Some(resolved) = resolve_zip_target(base_dir, &decoded_path) else {
                     report.push(
                         OoxmlIntegrityCheck::Relationships,
                         rels_path,
@@ -518,44 +698,56 @@ fn check_rels_part(
                     );
                     continue;
                 };
-                if !parts_exact.contains(resolved.as_str()) {
-                    report.push(
-                        OoxmlIntegrityCheck::Relationships,
-                        rels_path,
-                        "dangling_rel_target",
-                        format!(
-                            "관계 파트 '{rels_path}'의 관계 '{id}'가 존재하지 않는 파트('{resolved}')를 참조합니다."
-                        ),
-                    );
-                }
+                let canonical_target = match parts_lower.get(&resolved.to_ascii_lowercase()) {
+                    Some(&actual) => actual.to_string(),
+                    None => {
+                        report.push(
+                            OoxmlIntegrityCheck::Relationships,
+                            rels_path,
+                            "dangling_rel_target",
+                            format!(
+                                "관계 파트 '{rels_path}'의 관계 '{id}'가 존재하지 않는 파트('{resolved}')를 참조합니다."
+                            ),
+                        );
+                        resolved
+                    }
+                };
                 parsed.push(ParsedRel {
                     id,
-                    rel_type: rel_type.unwrap_or_default(),
-                    target: resolved,
+                    rel_type,
+                    target: canonical_target,
                 });
             }
             Ok(Event::Eof) | Err(_) => break,
             Ok(_) => {}
         }
     }
-    Some((source_part, parsed))
+    Some((source_key, parsed))
 }
 
 fn record_cnvpr_id(
     e: &quick_xml::events::BytesStart<'_>,
     slide_path: &str,
-    seen_ids: &mut HashSet<String>,
+    seen_num_ids: &mut HashSet<u64>,
+    seen_str_ids: &mut HashSet<String>,
     report: &mut OoxmlIntegrityReport,
 ) {
     for a in e.attributes().flatten() {
         if a.key.as_ref() == "id" {
-            let id = attr_val(&a).trim().to_string();
-            if !id.is_empty() && !seen_ids.insert(id.clone()) {
+            let raw = attr_val(&a).trim().to_string();
+            if raw.is_empty() {
+                continue;
+            }
+            let duplicate = match raw.parse::<u64>() {
+                Ok(num) => !seen_num_ids.insert(num),
+                Err(_) => !seen_str_ids.insert(raw.clone()),
+            };
+            if duplicate {
                 report.push(
                     OoxmlIntegrityCheck::MediaAndGraph,
                     slide_path,
                     "duplicate_cnvpr_id",
-                    format!("슬라이드 '{slide_path}'에 중복된 p:cNvPr/@id('{id}')가 있습니다."),
+                    format!("슬라이드 '{slide_path}'에 중복된 p:cNvPr/@id('{raw}')가 있습니다."),
                 );
             }
         }
@@ -565,7 +757,8 @@ fn record_cnvpr_id(
 fn check_slide_cnvpr_ids(slide_path: &str, slide_xml: &str, report: &mut OoxmlIntegrityReport) {
     let mut reader = Reader::from_str(slide_xml);
     reader.config_mut().check_end_names = true;
-    let mut seen_ids: HashSet<String> = HashSet::new();
+    let mut seen_num_ids: HashSet<u64> = HashSet::new();
+    let mut seen_str_ids: HashSet<String> = HashSet::new();
     let mut fallback_depth = 0usize;
 
     loop {
@@ -578,14 +771,14 @@ fn check_slide_cnvpr_ids(slide_path: &str, slide_xml: &str, report: &mut OoxmlIn
                     continue;
                 }
                 if fallback_depth == 0 && ln == "cNvPr" {
-                    record_cnvpr_id(&e, slide_path, &mut seen_ids, report);
+                    record_cnvpr_id(&e, slide_path, &mut seen_num_ids, &mut seen_str_ids, report);
                 }
             }
             Ok(Event::Empty(e)) => {
                 let name = e.name();
                 let ln = xml_local_name(name.as_ref());
                 if fallback_depth == 0 && ln == "cNvPr" {
-                    record_cnvpr_id(&e, slide_path, &mut seen_ids, report);
+                    record_cnvpr_id(&e, slide_path, &mut seen_num_ids, &mut seen_str_ids, report);
                 }
             }
             Ok(Event::End(e)) => {
@@ -599,21 +792,36 @@ fn check_slide_cnvpr_ids(slide_path: &str, slide_xml: &str, report: &mut OoxmlIn
     }
 }
 
+fn resolve_office_document_target<'a>(
+    rels_by_source: &'a HashMap<String, Vec<ParsedRel>>,
+    report: &mut OoxmlIntegrityReport,
+) -> Option<&'a str> {
+    let target = rels_by_source.get("").and_then(|rels| {
+        rels.iter()
+            .find(|r| r.rel_type.ends_with("/officeDocument"))
+            .map(|r| r.target.as_str())
+    });
+    if target.is_none() {
+        report.push(
+            OoxmlIntegrityCheck::MediaAndGraph,
+            "_rels/.rels",
+            "missing_office_document_rel",
+            "패키지 루트 관계('_rels/.rels')에 officeDocument 주 문서 관계가 없습니다.",
+        );
+    }
+    target
+}
+
 fn check_pptx_graph(
     bytes: &[u8],
-    parts_exact: &HashSet<&str>,
+    parts_lower: &HashMap<String, &str>,
     xml_parts: &HashMap<&str, &str>,
     rels_by_source: &HashMap<String, Vec<ParsedRel>>,
     report: &mut OoxmlIntegrityReport,
 ) {
-    let pres_path = rels_by_source
-        .get("")
-        .and_then(|rels| {
-            rels.iter()
-                .find(|r| r.rel_type.ends_with("/officeDocument"))
-                .map(|r| r.target.as_str())
-        })
-        .unwrap_or("ppt/presentation.xml");
+    let Some(pres_path) = resolve_office_document_target(rels_by_source, report) else {
+        return;
+    };
 
     let Some(&pres_xml) = xml_parts.get(pres_path) else {
         report.push(
@@ -630,7 +838,8 @@ fn check_pptx_graph(
         .map(|list| list.iter().map(|r| (r.id.as_str(), r)).collect())
         .unwrap_or_default();
 
-    let mut seen_sld_ids: HashSet<String> = HashSet::new();
+    let mut seen_sld_ids: HashSet<u64> = HashSet::new();
+    let mut seen_slide_targets: HashSet<String> = HashSet::new();
     let mut slide_targets: Vec<String> = Vec::new();
     let mut saw_master_ref = false;
 
@@ -645,23 +854,32 @@ fn check_pptx_graph(
                     saw_master_ref = true;
                     let mut rid = None;
                     for a in e.attributes().flatten() {
-                        if a.key.as_ref() == "r:id" {
-                            rid = Some(attr_val(&a).into_owned());
+                        if is_rel_id_attr(a.key.as_ref()) {
+                            rid = Some(attr_val(&a).trim().to_string());
                         }
                     }
-                    if let Some(rid) = rid {
-                        match pres_rel_map.get(rid.as_str()) {
-                            Some(rel) if parts_exact.contains(rel.target.as_str()) => {}
-                            _ => {
-                                report.push(
-                                    OoxmlIntegrityCheck::MediaAndGraph,
-                                    pres_path,
-                                    "broken_slide_master_graph",
-                                    format!(
-                                        "프레젠테이션 마스터 참조('{rid}')가 유효한 slideMaster 파트를 가리키지 않습니다."
-                                    ),
-                                );
-                            }
+                    let Some(rid) = rid.filter(|s| !s.is_empty()) else {
+                        report.push(
+                            OoxmlIntegrityCheck::MediaAndGraph,
+                            pres_path,
+                            "missing_slide_master_rid",
+                            "프레젠테이션 p:sldMasterId 요소에 r:id 속성이 누락되었습니다.",
+                        );
+                        continue;
+                    };
+                    match pres_rel_map.get(rid.as_str()) {
+                        Some(rel)
+                            if rel.rel_type.ends_with("/slideMaster")
+                                && parts_lower.contains_key(&rel.target.to_ascii_lowercase()) => {}
+                        _ => {
+                            report.push(
+                                OoxmlIntegrityCheck::MediaAndGraph,
+                                pres_path,
+                                "broken_slide_master_graph",
+                                format!(
+                                    "프레젠테이션 마스터 참조('{rid}')가 유효한 slideMaster 파트를 가리키지 않습니다."
+                                ),
+                            );
                         }
                     }
                 } else if ln == "sldId" {
@@ -670,35 +888,82 @@ fn check_pptx_graph(
                         let k = a.key.as_ref();
                         if k == "id" {
                             sld_id = Some(attr_val(&a).trim().to_string());
-                        } else if k == "r:id" {
+                        } else if is_rel_id_attr(k) {
                             rid = Some(attr_val(&a).trim().to_string());
                         }
                     }
-                    if let Some(sid) = sld_id {
-                        if !sid.is_empty() && !seen_sld_ids.insert(sid.clone()) {
-                            report.push(
-                                OoxmlIntegrityCheck::MediaAndGraph,
-                                pres_path,
-                                "duplicate_slide_id",
-                                format!("프레젠테이션에 중복된 p:sldId/@id('{sid}')가 있습니다."),
-                            );
-                        }
-                    }
-                    if let Some(rid) = rid {
-                        match pres_rel_map.get(rid.as_str()) {
-                            Some(rel) if parts_exact.contains(rel.target.as_str()) => {
-                                slide_targets.push(rel.target.clone());
+                    match sld_id.as_deref() {
+                        Some(sid) if !sid.is_empty() => match sid.parse::<u64>() {
+                            Ok(num) => {
+                                if !seen_sld_ids.insert(num) {
+                                    report.push(
+                                        OoxmlIntegrityCheck::MediaAndGraph,
+                                        pres_path,
+                                        "duplicate_slide_id",
+                                        format!(
+                                            "프레젠테이션에 중복된 p:sldId/@id('{sid}')가 있습니다."
+                                        ),
+                                    );
+                                }
                             }
-                            _ => {
+                            Err(_) => {
                                 report.push(
                                     OoxmlIntegrityCheck::MediaAndGraph,
                                     pres_path,
-                                    "broken_slide_graph",
+                                    "invalid_slide_id",
                                     format!(
-                                        "프레젠테이션 슬라이드 참조('{rid}')가 유효한 슬라이드 파트를 가리키지 않습니다."
+                                        "프레젠테이션 p:sldId/@id('{sid}')가 유효한 숫자가 아닙니다."
                                     ),
                                 );
                             }
+                        },
+                        _ => {
+                            report.push(
+                                OoxmlIntegrityCheck::MediaAndGraph,
+                                pres_path,
+                                "missing_slide_id",
+                                "프레젠테이션 p:sldId 요소에 id 속성이 누락되었습니다.",
+                            );
+                        }
+                    }
+                    let Some(rid) = rid.filter(|s| !s.is_empty()) else {
+                        report.push(
+                            OoxmlIntegrityCheck::MediaAndGraph,
+                            pres_path,
+                            "missing_slide_rid",
+                            "프레젠테이션 p:sldId 요소에 r:id 속성이 누락되었습니다.",
+                        );
+                        continue;
+                    };
+                    match pres_rel_map.get(rid.as_str()) {
+                        Some(rel)
+                            if rel.rel_type.ends_with("/slide")
+                                && parts_lower.contains_key(&rel.target.to_ascii_lowercase()) =>
+                        {
+                            let target_lower = rel.target.to_ascii_lowercase();
+                            if !seen_slide_targets.insert(target_lower) {
+                                report.push(
+                                    OoxmlIntegrityCheck::MediaAndGraph,
+                                    pres_path,
+                                    "duplicate_slide_target",
+                                    format!(
+                                        "프레젠테이션 p:sldIdLst가 동일한 슬라이드 파트('{}')를 중복 참조합니다.",
+                                        rel.target
+                                    ),
+                                );
+                            } else {
+                                slide_targets.push(rel.target.clone());
+                            }
+                        }
+                        _ => {
+                            report.push(
+                                OoxmlIntegrityCheck::MediaAndGraph,
+                                pres_path,
+                                "broken_slide_graph",
+                                format!(
+                                    "프레젠테이션 슬라이드 참조('{rid}')가 유효한 슬라이드 파트를 가리키지 않습니다."
+                                ),
+                            );
                         }
                     }
                 }
@@ -717,11 +982,7 @@ fn check_pptx_graph(
         );
     }
 
-    let mut checked_slides: HashSet<String> = HashSet::new();
     for slide_path in slide_targets {
-        if !checked_slides.insert(slide_path.clone()) {
-            continue;
-        }
         if let Some(&s_xml) = xml_parts.get(slide_path.as_str()) {
             check_slide_cnvpr_ids(&slide_path, s_xml, report);
         }
@@ -737,7 +998,7 @@ fn check_pptx_graph(
             );
             continue;
         };
-        if !parts_exact.contains(layout_rel.target.as_str()) {
+        if !parts_lower.contains_key(&layout_rel.target.to_ascii_lowercase()) {
             report.push(
                 OoxmlIntegrityCheck::MediaAndGraph,
                 &slide_path,
@@ -753,7 +1014,7 @@ fn check_pptx_graph(
             .get(&layout_rel.target)
             .and_then(|rels| rels.iter().find(|r| r.rel_type.ends_with("/slideMaster")));
         match master_rel {
-            Some(mrel) if parts_exact.contains(mrel.target.as_str()) => {}
+            Some(mrel) if parts_lower.contains_key(&mrel.target.to_ascii_lowercase()) => {}
             _ => {
                 report.push(
                     OoxmlIntegrityCheck::MediaAndGraph,
@@ -782,20 +1043,15 @@ fn check_pptx_graph(
 }
 
 fn check_docx_graph(
-    parts_exact: &HashSet<&str>,
+    parts_lower: &HashMap<String, &str>,
     part_sizes: &HashMap<&str, usize>,
     xml_parts: &HashMap<&str, &str>,
     rels_by_source: &HashMap<String, Vec<ParsedRel>>,
     report: &mut OoxmlIntegrityReport,
 ) {
-    let doc_path = rels_by_source
-        .get("")
-        .and_then(|rels| {
-            rels.iter()
-                .find(|r| r.rel_type.ends_with("/officeDocument"))
-                .map(|r| r.target.as_str())
-        })
-        .unwrap_or("word/document.xml");
+    let Some(doc_path) = resolve_office_document_target(rels_by_source, report) else {
+        return;
+    };
 
     let Some(&doc_xml) = xml_parts.get(doc_path) else {
         report.push(
@@ -823,13 +1079,15 @@ fn check_docx_graph(
                     let mut rid = None;
                     for a in e.attributes().flatten() {
                         let k = a.key.as_ref();
-                        if k == "r:embed" || k == "r:id" {
+                        if is_rel_embed_attr(k) || is_rel_id_attr(k) {
                             rid = Some(attr_val(&a).trim().to_string());
                         }
                     }
                     if let Some(rid) = rid.filter(|s| !s.is_empty()) {
                         match doc_rel_map.get(rid.as_str()) {
-                            Some(rel) if parts_exact.contains(rel.target.as_str()) => {
+                            Some(rel)
+                                if parts_lower.contains_key(&rel.target.to_ascii_lowercase()) =>
+                            {
                                 if part_sizes.get(rel.target.as_str()).copied().unwrap_or(0) == 0 {
                                     report.push(
                                         OoxmlIntegrityCheck::MediaAndGraph,
@@ -863,13 +1121,128 @@ fn check_docx_graph(
     }
 }
 
+fn check_xlsx_graph(
+    parts_lower: &HashMap<String, &str>,
+    xml_parts: &HashMap<&str, &str>,
+    rels_by_source: &HashMap<String, Vec<ParsedRel>>,
+    report: &mut OoxmlIntegrityReport,
+) {
+    let Some(wb_path) = resolve_office_document_target(rels_by_source, report) else {
+        return;
+    };
+    let Some(&wb_xml) = xml_parts.get(wb_path) else {
+        report.push(
+            OoxmlIntegrityCheck::MediaAndGraph,
+            wb_path,
+            "missing_workbook_part",
+            format!("통합 문서 주 파트('{wb_path}')가 누락되었거나 유효한 XML이 아닙니다."),
+        );
+        return;
+    };
+
+    let wb_rel_map: HashMap<&str, &ParsedRel> = rels_by_source
+        .get(wb_path)
+        .map(|list| list.iter().map(|r| (r.id.as_str(), r)).collect())
+        .unwrap_or_default();
+
+    let mut seen_sheet_ids: HashSet<u64> = HashSet::new();
+    let mut seen_sheet_targets: HashSet<String> = HashSet::new();
+    let mut sheet_count = 0usize;
+
+    let mut reader = Reader::from_str(wb_xml);
+    reader.config_mut().check_end_names = true;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) => {
+                let name = e.name();
+                if xml_local_name(name.as_ref()) != "sheet" {
+                    continue;
+                }
+                sheet_count += 1;
+                let (mut sheet_id, mut rid) = (None, None);
+                for a in e.attributes().flatten() {
+                    let k = a.key.as_ref();
+                    if k == "sheetId" {
+                        sheet_id = Some(attr_val(&a).trim().to_string());
+                    } else if is_rel_id_attr(k) {
+                        rid = Some(attr_val(&a).trim().to_string());
+                    }
+                }
+                if let Some(sid) = sheet_id.filter(|s| !s.is_empty()) {
+                    if let Ok(num) = sid.parse::<u64>() {
+                        if !seen_sheet_ids.insert(num) {
+                            report.push(
+                                OoxmlIntegrityCheck::MediaAndGraph,
+                                wb_path,
+                                "duplicate_sheet_id",
+                                format!("통합 문서에 중복된 sheetId('{sid}')가 있습니다."),
+                            );
+                        }
+                    }
+                }
+                let Some(rid) = rid.filter(|s| !s.is_empty()) else {
+                    report.push(
+                        OoxmlIntegrityCheck::MediaAndGraph,
+                        wb_path,
+                        "missing_sheet_rid",
+                        "통합 문서 sheet 요소에 r:id 속성이 누락되었습니다.",
+                    );
+                    continue;
+                };
+                match wb_rel_map.get(rid.as_str()) {
+                    Some(rel)
+                        if (rel.rel_type.ends_with("/worksheet")
+                            || rel.rel_type.ends_with("/chartsheet")
+                            || rel.rel_type.ends_with("/dialogsheet"))
+                            && parts_lower.contains_key(&rel.target.to_ascii_lowercase())
+                            && xml_parts.contains_key(rel.target.as_str()) =>
+                    {
+                        if !seen_sheet_targets.insert(rel.target.to_ascii_lowercase()) {
+                            report.push(
+                                OoxmlIntegrityCheck::MediaAndGraph,
+                                wb_path,
+                                "duplicate_sheet_target",
+                                format!(
+                                    "통합 문서가 동일한 시트 파트('{}')를 중복 참조합니다.",
+                                    rel.target
+                                ),
+                            );
+                        }
+                    }
+                    _ => {
+                        report.push(
+                            OoxmlIntegrityCheck::MediaAndGraph,
+                            wb_path,
+                            "broken_worksheet_graph",
+                            format!(
+                                "통합 문서 시트 참조('{rid}')가 유효한 워크시트 파트를 가리키지 않습니다."
+                            ),
+                        );
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+
+    if sheet_count == 0 {
+        report.push(
+            OoxmlIntegrityCheck::MediaAndGraph,
+            wb_path,
+            "empty_workbook_sheets",
+            "통합 문서에 시트 정의(<sheet>)가 없습니다.",
+        );
+    }
+}
+
 /// Validates an OOXML package (PPTX/PPSX/POTX, DOCX/DOTX, XLSX) across all 5 integrity gates:
 /// 1. ZIP container structure & PD-262 security bounds (via `pptx5::opc::OpcPackage`).
-/// 2. Strict XML well-formedness & XXE/DOCTYPE guard on every `.xml`/`.rels` part.
+/// 2. Strict XML well-formedness, entity ref, & XXE/DOCTYPE guard on every `.xml`/`.rels` part.
 /// 3. `[Content_Types].xml` completeness for every archive entry.
-/// 4. `.rels` referential integrity, unique `Id`s, and external relationship quarantine.
-/// 5. Media non-emptiness and presentation/document structural graph integrity (including unique
-///    `p:sldId/@id` and per-slide `p:cNvPr/@id` plus `pptx5` session verification for PPTX).
+/// 4. `.rels` referential integrity, unique `Id`s, required `Type`, and external quarantine.
+/// 5. Media non-emptiness and presentation/document/workbook structural graph integrity (including
+///    unique `p:sldId/@id`, unique slide targets, per-slide `p:cNvPr/@id`, and `pptx5` session check).
 pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, ConsorsOfficeError> {
     if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
         return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
@@ -882,52 +1255,53 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
         .map_err(map_opc_error)?;
 
     let mut report = OoxmlIntegrityReport::new();
-    let part_names: Vec<String> = pkg.part_names().to_vec();
+    let part_names = pkg.part_names();
     report.part_count = part_names.len();
     let quarantined = pkg.quarantined_external_relationships();
     report.quarantined_external_rels = quarantined.len();
 
-    let mut owned_parts: Vec<(String, Vec<u8>)> = Vec::with_capacity(part_names.len());
-    let mut lower_seen: HashSet<String> = HashSet::with_capacity(part_names.len());
-    for name in &part_names {
-        if name.starts_with('/')
-            || name.contains('\\')
-            || name.contains('\0')
-            || name.split('/').any(|seg| seg == "..")
+    let mut parts: Vec<(&str, Cow<'_, [u8]>)> = Vec::with_capacity(part_names.len());
+    let mut parts_lower: HashMap<String, &str> = HashMap::with_capacity(part_names.len());
+    for name in part_names {
+        let name_str = name.as_str();
+        if name_str.starts_with('/')
+            || name_str.contains('\\')
+            || name_str.contains('\0')
+            || name_str.split('/').any(|seg| seg == "..")
         {
             return Err(ConsorsOfficeError::SecurityViolation(format!(
-                "OOXML 패키지에 허용되지 않는 경로가 포함되어 있습니다: {name}"
+                "OOXML 패키지에 허용되지 않는 경로가 포함되어 있습니다: {name_str}"
             )));
         }
-        if !lower_seen.insert(name.to_ascii_lowercase()) {
+        if parts_lower
+            .insert(name_str.to_ascii_lowercase(), name_str)
+            .is_some()
+        {
             return Err(ConsorsOfficeError::SecurityViolation(format!(
-                "OOXML 패키지에 대소문자만 다른 중복 파트가 포함되어 있습니다: {name}"
+                "OOXML 패키지에 대소문자만 다른 중복 파트가 포함되어 있습니다: {name_str}"
             )));
         }
-        let data = pkg
-            .get_part(name)
-            .map(std::borrow::Cow::into_owned)
-            .unwrap_or_default();
-        owned_parts.push((name.clone(), data));
+        let data = pkg.get_part(name_str).ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(format!(
+                "OOXML 패키지 파트 '{name_str}'를 읽을 수 없습니다."
+            ))
+        })?;
+        parts.push((name_str, data));
     }
 
-    let parts_exact: HashSet<&str> = owned_parts.iter().map(|(p, _)| p.as_str()).collect();
-    let part_sizes: HashMap<&str, usize> = owned_parts
-        .iter()
-        .map(|(p, d)| (p.as_str(), d.len()))
-        .collect();
+    let part_sizes: HashMap<&str, usize> = parts.iter().map(|(p, d)| (*p, d.len())).collect();
 
     // Check 2: Strict XML well-formedness & XXE/DOCTYPE guard on every .xml / .rels part
     let mut valid_xml_parts: HashMap<&str, &str> = HashMap::new();
-    for (path, data) in &owned_parts {
+    for (path, data) in &parts {
         if !is_xml_or_rels_part(path) {
             continue;
         }
         report.xml_part_count += 1;
-        let Ok(xml) = std::str::from_utf8(data) else {
+        let Ok(xml) = std::str::from_utf8(data.as_ref()) else {
             report.push(
                 OoxmlIntegrityCheck::XmlWellFormedness,
-                path,
+                *path,
                 "invalid_utf8",
                 format!("XML 파트 '{path}'가 올바른 UTF-8 문자열이 아닙니다."),
             );
@@ -935,19 +1309,21 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
         };
         match check_xml_strict(xml) {
             Ok(()) => {
-                valid_xml_parts.insert(path.as_str(), xml);
+                valid_xml_parts.insert(*path, xml);
             }
             Err((code, msg)) => {
-                report.push(OoxmlIntegrityCheck::XmlWellFormedness, path, code, msg);
+                report.push(OoxmlIntegrityCheck::XmlWellFormedness, *path, code, msg);
             }
         }
     }
 
     // Check 3: [Content_Types].xml completeness
-    let ct_index = if let Some(&ct_xml) = valid_xml_parts.get("[Content_Types].xml") {
+    let ct_part_name = parts_lower.get("[content_types].xml").copied();
+    let ct_index = if let Some(ct_xml) = ct_part_name.and_then(|p| valid_xml_parts.get(p).copied())
+    {
         let idx = parse_content_types(ct_xml, &mut report);
-        for (path, _) in &owned_parts {
-            if path == "[Content_Types].xml" {
+        for (path, _) in &parts {
+            if path.eq_ignore_ascii_case("[Content_Types].xml") {
                 continue;
             }
             let lower = path.to_ascii_lowercase();
@@ -958,7 +1334,7 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
             if !covered_by_override && !covered_by_default {
                 report.push(
                     OoxmlIntegrityCheck::ContentTypes,
-                    path,
+                    *path,
                     "unmapped_part",
                     format!(
                         "파트 '{path}'에 대응하는 [Content_Types].xml Default 또는 Override 정의가 없습니다."
@@ -967,7 +1343,7 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
             }
         }
         Some(idx)
-    } else if !parts_exact.contains("[Content_Types].xml") {
+    } else if ct_part_name.is_none() {
         report.push(
             OoxmlIntegrityCheck::ContentTypes,
             "[Content_Types].xml",
@@ -985,11 +1361,11 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
         .map(|i| i.detected_kind)
         .filter(|&k| k != OoxmlPackageKind::Unknown)
         .unwrap_or_else(|| {
-            if parts_exact.contains("ppt/presentation.xml") {
+            if parts_lower.contains_key("ppt/presentation.xml") {
                 OoxmlPackageKind::Pptx
-            } else if parts_exact.contains("word/document.xml") {
+            } else if parts_lower.contains_key("word/document.xml") {
                 OoxmlPackageKind::Docx
-            } else if parts_exact.contains("xl/workbook.xml") {
+            } else if parts_lower.contains_key("xl/workbook.xml") {
                 OoxmlPackageKind::Xlsx
             } else {
                 OoxmlPackageKind::Unknown
@@ -1008,7 +1384,7 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
             ),
         );
     }
-    if !parts_exact.contains("_rels/.rels") {
+    if !parts_lower.contains_key("_rels/.rels") {
         report.push(
             OoxmlIntegrityCheck::Relationships,
             "_rels/.rels",
@@ -1018,26 +1394,26 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
     }
 
     let mut rels_by_source: HashMap<String, Vec<ParsedRel>> = HashMap::new();
-    for (path, _) in &owned_parts {
+    for (path, _) in &parts {
         if !path.to_ascii_lowercase().ends_with(".rels") {
             continue;
         }
-        if let Some(&r_xml) = valid_xml_parts.get(path.as_str()) {
-            if let Some((source, rels)) = check_rels_part(path, r_xml, &parts_exact, &mut report) {
+        if let Some(&r_xml) = valid_xml_parts.get(*path) {
+            if let Some((source, rels)) = check_rels_part(path, r_xml, &parts_lower, &mut report) {
                 rels_by_source.insert(source, rels);
             }
         }
     }
 
-    // Check 5: Media & Presentation/Document graph integrity
+    // Check 5: Media & Presentation/Document/Workbook graph integrity
     let mut empty_media_reported: HashSet<String> = HashSet::new();
-    for (path, data) in &owned_parts {
+    for (path, data) in &parts {
         if is_media_part(path) {
             report.media_part_count += 1;
-            if data.is_empty() && empty_media_reported.insert(path.clone()) {
+            if data.is_empty() && empty_media_reported.insert((*path).to_string()) {
                 report.push(
                     OoxmlIntegrityCheck::MediaAndGraph,
-                    path,
+                    *path,
                     "empty_media_part",
                     format!("미디어 파트 '{path}'의 크기가 0바이트입니다."),
                 );
@@ -1047,7 +1423,8 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
     for rels in rels_by_source.values() {
         for rel in rels {
             if is_media_rel_type(&rel.rel_type) || is_media_part(&rel.target) {
-                if !parts_exact.contains(rel.target.as_str()) {
+                let target_lower = rel.target.to_ascii_lowercase();
+                if !parts_lower.contains_key(&target_lower) {
                     report.push(
                         OoxmlIntegrityCheck::MediaAndGraph,
                         &rel.target,
@@ -1078,7 +1455,7 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
         OoxmlPackageKind::Pptx => {
             check_pptx_graph(
                 bytes,
-                &parts_exact,
+                &parts_lower,
                 &valid_xml_parts,
                 &rels_by_source,
                 &mut report,
@@ -1086,14 +1463,26 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
         }
         OoxmlPackageKind::Docx => {
             check_docx_graph(
-                &parts_exact,
+                &parts_lower,
                 &part_sizes,
                 &valid_xml_parts,
                 &rels_by_source,
                 &mut report,
             );
         }
-        OoxmlPackageKind::Xlsx | OoxmlPackageKind::Unknown => {}
+        OoxmlPackageKind::Xlsx => {
+            check_xlsx_graph(&parts_lower, &valid_xml_parts, &rels_by_source, &mut report);
+        }
+        OoxmlPackageKind::Unknown => {
+            if resolve_office_document_target(&rels_by_source, &mut report).is_some() {
+                report.push(
+                    OoxmlIntegrityCheck::MediaAndGraph,
+                    "[Content_Types].xml",
+                    "unknown_package_kind",
+                    "지원하는 OOXML 주 문서 콘텐츠 유형(PPTX/DOCX/XLSX)을 판별할 수 없습니다.",
+                );
+            }
+        }
     }
 
     report.valid = report.issues.is_empty();

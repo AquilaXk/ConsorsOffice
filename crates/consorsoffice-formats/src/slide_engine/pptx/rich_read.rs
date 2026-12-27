@@ -401,8 +401,8 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
         let mut ext = finish_ext(std::mem::take(&mut acc.x), &mut acc.els, hidden)?;
         ext.master_layout_id = rel
             .layout_path
-            .as_deref()
-            .and_then(super::master::layout_id_from_path);
+            .as_ref()
+            .map(|_| layout.as_str().to_string());
         ext.comments = rel.comments;
         ext.transition_dir = tr.dir;
         ext.advance_after_ms = tr.advance_after_ms;

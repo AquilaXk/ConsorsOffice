@@ -789,6 +789,7 @@ impl SlideExt {
         if let Some(mid) = &self.master_layout_id {
             let trimmed = mid.trim();
             if trimmed.is_empty()
+                || mid != trimmed
                 || trimmed.chars().count() > MAX_MASTER_LAYOUT_ID_CHARS
                 || trimmed
                     .chars()

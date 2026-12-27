@@ -452,7 +452,7 @@ fn slide_lint_detects_master_style_drift_fonts_colors_and_placeholders() {
         )],
         ..RichSlide::default()
     };
-    s2.set_master_layout_id(Some("slideLayout1".into())); // TitleSlide != TwoColumn
+    s2.set_master_layout_id(Some("titleSlide".into())); // TitleSlide != TwoColumn
     s2.set_element_placeholder_idx("bad-ph", Some(9)); // invalid for TwoColumn
 
     // Slide 3: Standard layout claimed with master_layout_id but zero bound placeholders
@@ -469,7 +469,7 @@ fn slide_lint_detects_master_style_drift_fonts_colors_and_placeholders() {
         )],
         ..RichSlide::default()
     };
-    s3.set_master_layout_id(Some("slideLayout2".into()));
+    s3.set_master_layout_id(Some("titleAndContent".into()));
 
     // Slide 4: Clean on-theme slide with valid master layout & placeholder bindings
     let mut s4 = RichSlide {
@@ -516,7 +516,7 @@ fn slide_lint_detects_master_style_drift_fonts_colors_and_placeholders() {
         ],
         ..RichSlide::default()
     };
-    s4.set_master_layout_id(Some("slideLayout2".into()));
+    s4.set_master_layout_id(Some("titleAndContent".into()));
     s4.set_element_placeholder_idx("clean-title", Some(0));
     s4.set_element_placeholder_idx("clean-body", Some(1));
     s4.ext.fx_mut("clean-title").font = Some("Pretendard".into());
@@ -873,7 +873,7 @@ fn pptx_master_layout_id_and_placeholder_idx_roundtrip() {
         ],
         ext: SlideExt::default(),
     };
-    slide1.set_master_layout_id(Some("slideLayout4".into()));
+    slide1.set_master_layout_id(Some("twoColumn".into()));
     slide1.set_element_placeholder_idx("ph-title", Some(0));
     slide1.set_element_placeholder_idx("ph-left", Some(1));
     slide1.set_element_placeholder_idx("ph-right", Some(2));
@@ -895,7 +895,7 @@ fn pptx_master_layout_id_and_placeholder_idx_roundtrip() {
         )],
         ext: SlideExt::default(),
     };
-    slide2.set_master_layout_id(Some("slideLayout2".into()));
+    slide2.set_master_layout_id(Some("titleAndContent".into()));
     slide2.ext.fx.push(ElementFx {
         id: "ph-shape".into(),
         placeholder_idx: Some(1),
@@ -952,11 +952,11 @@ fn pptx_master_layout_id_and_placeholder_idx_roundtrip() {
     let sess = open_pptx5_session(&pptx).expect("open pptx5 session");
     assert_eq!(sess.slide_count(), 2);
 
-    // Read-back preserves master_layout_id and placeholder_idx
+    // Read-back preserves canonical master_layout_id and placeholder_idx
     let reopened = OoxmlCodec::unpack_pptx_rich(&pptx).expect("unpack pptx");
     assert_eq!(reopened.slides.len(), 2);
     assert_eq!(reopened.slides[0].layout, SlideMasterLayout::TwoColumn);
-    assert_eq!(reopened.slides[0].master_layout_id(), Some("slideLayout4"));
+    assert_eq!(reopened.slides[0].master_layout_id(), Some("twoColumn"));
     assert_eq!(
         reopened.slides[0].element_placeholder_idx("ph-title"),
         Some(0)
@@ -974,7 +974,10 @@ fn pptx_master_layout_id_and_placeholder_idx_roundtrip() {
         reopened.slides[1].layout,
         SlideMasterLayout::TitleAndContent
     );
-    assert_eq!(reopened.slides[1].master_layout_id(), Some("slideLayout2"));
+    assert_eq!(
+        reopened.slides[1].master_layout_id(),
+        Some("titleAndContent")
+    );
     assert_eq!(
         reopened.slides[1].element_placeholder_idx("ph-shape"),
         Some(1)
@@ -983,4 +986,346 @@ fn pptx_master_layout_id_and_placeholder_idx_roundtrip() {
     // Reopened deck passes extended layout lint with zero issues
     let lint = lint_slide_deck(&reopened);
     assert_eq!(lint.issues.len(), 0, "{:?}", lint.issues);
+}
+
+#[test]
+fn external_pptx_slide_layout5_comparison_preserves_layout_on_resave() {
+    // External producers number slideLayout5.xml as Comparison (type="twoTxTwoObj"), whereas
+    // ConsorsOffice's internal layout #5 is Blank. Unpacking and re-saving must preserve Comparison.
+    let base_pptx = rich_sample_pptx();
+    let external_pptx = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs
+            .iter_mut()
+            .find(|(p, _)| p == "ppt/slideLayouts/slideLayout5.xml")
+        {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            *data = xml
+                .replace("type=\"blank\"", "type=\"twoTxTwoObj\"")
+                .into_bytes();
+        }
+        if let Some((_, data)) = pairs
+            .iter_mut()
+            .find(|(p, _)| p == "ppt/slides/_rels/slide1.xml.rels")
+        {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            *data = xml
+                .replace("slideLayout2.xml", "slideLayout5.xml")
+                .into_bytes();
+        }
+    });
+
+    let opened = OoxmlCodec::unpack_pptx_rich(&external_pptx).expect("unpack external pptx");
+    assert_eq!(opened.slides[0].layout, SlideMasterLayout::Comparison);
+    assert_eq!(opened.slides[0].master_layout_id(), Some("comparison"));
+    let lint = lint_slide_deck(&opened);
+    assert_eq!(lint.master_drift_count, 0, "{:?}", lint.issues);
+
+    // Re-save must keep Comparison (not silently corrupt to Blank)
+    let resaved = OoxmlCodec::pack_pptx_rich(&opened, false).expect("resave pptx");
+    let integrity = validate_ooxml_package(&resaved).expect("validate resaved");
+    assert!(integrity.valid, "{:?}", integrity.issues);
+    let reopened = OoxmlCodec::unpack_pptx_rich(&resaved).expect("reopen resaved");
+    assert_eq!(reopened.slides[0].layout, SlideMasterLayout::Comparison);
+    assert_eq!(reopened.slides[0].master_layout_id(), Some("comparison"));
+}
+
+#[test]
+fn validate_ooxml_package_hardened_xml_entities_root_text_external_and_graph_bypasses() {
+    let base_pptx = rich_sample_pptx();
+
+    // 1. Unknown entity ref & NUL char ref rejected; root text rejected
+    let unknown_ent = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/slides/slide1.xml") {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            *data = xml.replace("개요", "개요 &unknownEntity;").into_bytes();
+        }
+    });
+    let r_ent = validate_ooxml_package(&unknown_ent).expect("unknown entity report");
+    assert!(!r_ent.valid);
+    assert!(r_ent.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::XmlWellFormedness && i.code == "invalid_entity_ref"
+    }));
+
+    let nul_ref = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/slides/slide1.xml") {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            *data = xml.replace("개요", "개요 &#0;").into_bytes();
+        }
+    });
+    let r_nul = validate_ooxml_package(&nul_ref).expect("nul ref report");
+    assert!(!r_nul.valid);
+    assert!(r_nul.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::XmlWellFormedness && i.code == "invalid_entity_ref"
+    }));
+
+    let root_text = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/slides/slide1.xml") {
+            data.extend_from_slice(b"trailing_junk");
+        }
+    });
+    let r_root = validate_ooxml_package(&root_text).expect("root text report");
+    assert!(!r_root.valid);
+    assert!(r_root.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::XmlWellFormedness && i.code == "malformed_xml"
+    }));
+
+    // 2. Obfuscated external target (control char in scheme + local absolute/Windows paths) rejected,
+    //    while valid https URL with `..` path segment is allowed.
+    let obfuscated_ext = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs
+            .iter_mut()
+            .find(|(p, _)| p == "ppt/slides/_rels/slide1.xml.rels")
+        {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            let patched = xml.replace(
+                "</Relationships>",
+                concat!(
+                    "<Relationship Id=\"rExtJs\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"java&#9;script:alert(1)\" TargetMode=\"External\"/>",
+                    "<Relationship Id=\"rExtAbs\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"/etc/passwd\" TargetMode=\"External\"/>",
+                    "<Relationship Id=\"rExtWin\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"C:\\Windows\\win.ini\" TargetMode=\"External\"/>",
+                    "</Relationships>"
+                ),
+            );
+            *data = patched.into_bytes();
+        }
+    });
+    let r_obf = validate_ooxml_package(&obfuscated_ext).expect("obfuscated ext report");
+    assert!(!r_obf.valid);
+    let unsafe_ext_count = r_obf
+        .issues
+        .iter()
+        .filter(|i| {
+            i.check == OoxmlIntegrityCheck::Relationships
+                && (i.code == "unsafe_external_target"
+                    || i.code == "quarantined_external_relationship")
+        })
+        .count();
+    assert!(unsafe_ext_count >= 3, "{:?}", r_obf.issues);
+
+    let safe_https_url = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs
+            .iter_mut()
+            .find(|(p, _)| p == "ppt/slides/_rels/slide1.xml.rels")
+        {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            let patched = xml.replace(
+                "</Relationships>",
+                "<Relationship Id=\"rExtHttps\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"https://example.com/a/../b\" TargetMode=\"External\"/></Relationships>",
+            );
+            *data = patched.into_bytes();
+        }
+    });
+    let r_https = validate_ooxml_package(&safe_https_url).expect("safe https report");
+    assert!(r_https.valid, "{:?}", r_https.issues);
+
+    // 3. Missing Relationship/@Type rejected; missing /officeDocument in _rels/.rels rejected;
+    //    duplicate slide target with distinct sldId rejected; numeric cNvPr/@id ("02" == "2") rejected.
+    let missing_rel_type = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs
+            .iter_mut()
+            .find(|(p, _)| p == "ppt/slides/_rels/slide1.xml.rels")
+        {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            let patched = xml.replace(
+                "</Relationships>",
+                "<Relationship Id=\"rNoType\" Target=\"../slides/slide1.xml\"/></Relationships>",
+            );
+            *data = patched.into_bytes();
+        }
+    });
+    let r_notype = validate_ooxml_package(&missing_rel_type).expect("missing rel type");
+    assert!(!r_notype.valid);
+    assert!(r_notype.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::Relationships && i.code == "missing_rel_type"
+    }));
+
+    let no_office_doc = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "_rels/.rels") {
+            *data = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>".to_vec();
+        }
+    });
+    let r_no_doc = validate_ooxml_package(&no_office_doc).expect("no officeDocument");
+    assert!(!r_no_doc.valid);
+    assert!(r_no_doc.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::MediaAndGraph && i.code == "missing_office_document_rel"
+    }));
+
+    let dup_target_and_zero_padded_id = mutate_zip(&base_pptx, |pairs| {
+        if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/presentation.xml") {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            let patched = xml.replace(
+                "<p:sldId id=\"256\" r:id=\"rId1\"/>",
+                "<p:sldId id=\"256\" r:id=\"rId1\"/><p:sldId id=\"257\" r:id=\"rId1\"/>",
+            );
+            *data = patched.into_bytes();
+        }
+        if let Some((_, data)) = pairs.iter_mut().find(|(p, _)| p == "ppt/slides/slide1.xml") {
+            let xml = String::from_utf8(data.clone()).unwrap();
+            let patched = xml.replace("id=\"3\"", "id=\"02\"");
+            *data = patched.into_bytes();
+        }
+    });
+    let r_dup = validate_ooxml_package(&dup_target_and_zero_padded_id).expect("dup target report");
+    assert!(!r_dup.valid);
+    assert!(r_dup.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::MediaAndGraph && i.code == "duplicate_slide_target"
+    }));
+    assert!(r_dup.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::MediaAndGraph && i.code == "duplicate_cnvpr_id"
+    }));
+}
+
+#[test]
+fn validate_ooxml_package_checks_xlsx_and_rejects_unknown_packages() {
+    // 1. Valid generated XLSX passes Check 5
+    let xlsx = UniversalFormatConverter::encode(
+        &consorsoffice_formats::UniversalDocumentModel {
+            title: "시트 무결성".into(),
+            sheet_cells: vec![
+                (0, 0, "항목".into()),
+                (0, 1, "값".into()),
+                (1, 0, "A".into()),
+                (1, 1, "42".into()),
+            ],
+            ..consorsoffice_formats::UniversalDocumentModel::default()
+        },
+        DocumentFormat::Xlsx,
+    )
+    .expect("pack xlsx");
+    let r_xlsx = validate_ooxml_package(&xlsx).expect("validate valid xlsx");
+    assert!(r_xlsx.valid, "{:?}", r_xlsx.issues);
+    assert_eq!(r_xlsx.package_kind, OoxmlPackageKind::Xlsx);
+
+    // 2. XLSX with broken worksheet graph fails Check 5
+    let broken_xlsx = mutate_zip(&xlsx, |pairs| {
+        if let Some((_, data)) = pairs
+            .iter_mut()
+            .find(|(p, _)| p == "xl/_rels/workbook.xml.rels")
+        {
+            *data = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>".to_vec();
+        }
+    });
+    let r_broken = validate_ooxml_package(&broken_xlsx).expect("broken xlsx report");
+    assert!(!r_broken.valid);
+    assert!(r_broken.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::MediaAndGraph && i.code == "broken_worksheet_graph"
+    }));
+
+    // 3. Unknown OOXML package fails closed (never reports valid: true)
+    let unknown_zip = ZipArchiveCodec::pack(&[
+        (
+            "[Content_Types].xml".into(),
+            br#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_vec(),
+        ),
+        (
+            "_rels/.rels".into(),
+            br#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="custom.xml"/></Relationships>"#.to_vec(),
+        ),
+        ("custom.xml".into(), b"<root/>".to_vec()),
+    ])
+    .expect("pack unknown zip");
+    let r_unknown = validate_ooxml_package(&unknown_zip).expect("unknown package report");
+    assert!(!r_unknown.valid);
+    assert_eq!(r_unknown.package_kind, OoxmlPackageKind::Unknown);
+    assert!(r_unknown.issues.iter().any(|i| {
+        i.check == OoxmlIntegrityCheck::MediaAndGraph && i.code == "unknown_package_kind"
+    }));
+}
+
+#[test]
+fn layout_lint_union_occupancy_background_image_strict_footer_and_no_dup_ph() {
+    let bg_img = RichImage::new(make_png(64, 36), "배경 사진").expect("png");
+
+    let deck = RichSlideDeck {
+        title: "정밀도 회귀".to_string(),
+        aspect: SlideAspect::Widescreen16x9, // 960 x 540 = 518,400 pt^2
+        orientation: SlideOrientation::Landscape,
+        slides: vec![
+            // Slide 1: Two overlapping shapes on the EXACT same 40% area -> union is 40% (<=60%), NOT 80%!
+            RichSlide {
+                title: "겹친 도형 합집합".into(),
+                layout: SlideMasterLayout::TitleAndContent,
+                elements: vec![
+                    rect_shape("ov-1", 40.0, 80.0, 520.0, 400.0, "앞", 18.0),
+                    rect_shape("ov-2", 40.0, 80.0, 520.0, 400.0, "뒤", 18.0),
+                ],
+                ..RichSlide::default()
+            },
+            // Slide 2: Full-bleed background Image (>=90%) excluded + small "footer-disclaimer" at 10pt CAUGHT
+            RichSlide {
+                title: "배경 그림과 비면제 각주".into(),
+                layout: SlideMasterLayout::TitleAndContent,
+                elements: vec![
+                    SlideElement::Image {
+                        id: "bg-photo".into(),
+                        rect: SlideBox {
+                            x: 0.0,
+                            y: 0.0,
+                            w: 960.0,
+                            h: 540.0,
+                        },
+                        image: bg_img,
+                        alt: "전체 배경".into(),
+                    },
+                    textbox(
+                        "footer-disclaimer",
+                        [40.0, 460.0, 500.0, 40.0],
+                        "투자 유의사항 안내 문구",
+                        10.0,
+                        None,
+                    ),
+                ],
+                ..RichSlide::default()
+            },
+        ],
+        ..RichSlideDeck::default()
+    };
+
+    let report = lint_slide_deck(&deck);
+    assert_eq!(report.density_budget_count, 0, "{:?}", report.issues);
+    assert_eq!(report.font_floor_count, 1, "{:?}", report.issues);
+    assert!(report.issues.iter().any(|i| {
+        i.kind == LayoutIssueKind::FontFloorViolation && i.target_id == "footer-disclaimer"
+    }));
+
+    // Coexisting legacy bullets + element with placeholder_idx: Some(1) must not emit duplicate idx="1"
+    let mut s_nodup = RichSlide {
+        title: "중복 방지".into(),
+        bullets: vec!["레거시 항목".into()],
+        layout: SlideMasterLayout::TitleAndContent,
+        elements: vec![textbox(
+            "bound-body",
+            [60.0, 140.0, 600.0, 200.0],
+            "바인딩 본문",
+            18.0,
+            Some(SlidePlaceholderRole::Body),
+        )],
+        ..RichSlide::default()
+    };
+    s_nodup.set_element_placeholder_idx("bound-body", Some(1));
+    let nodup_deck = RichSlideDeck {
+        title: "중복 자리표시자 방지".into(),
+        slides: vec![s_nodup],
+        ..RichSlideDeck::default()
+    };
+    let pptx = OoxmlCodec::pack_pptx_rich(&nodup_deck, false).expect("pack nodup");
+    let entries = ZipArchiveCodec::unpack(&pptx, &ZipSecurityPolicy::default()).expect("unpack");
+    let s1_xml = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|e| e.path == "ppt/slides/slide1.xml")
+            .unwrap()
+            .data,
+    )
+    .unwrap();
+    assert_eq!(
+        s1_xml.matches("idx=\"1\"").count(),
+        1,
+        "must emit at most one idx=1 placeholder: {s1_xml}"
+    );
+
+    // Padded whitespace in master_layout_id must fail validation closed
+    let mut bad_deck = nodup_deck;
+    bad_deck.slides[0].set_master_layout_id(Some(" titleAndContent ".into()));
+    assert!(bad_deck.validate().is_err());
 }

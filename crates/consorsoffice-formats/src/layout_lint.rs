@@ -456,17 +456,89 @@ fn lint_slide_element(
 }
 
 #[inline]
+fn is_numbered_chrome_placeholder(lower: &str, prefix: &str) -> bool {
+    lower
+        .strip_prefix(prefix)
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[inline]
 fn is_footer_placeholder_label(label: &str) -> bool {
-    let lower = label.trim().to_ascii_lowercase();
-    lower.contains("footer")
-        || lower.contains("sldnum")
-        || lower.contains("slide-number")
-        || lower.contains("slide_number")
-        || lower.contains("slidenumber")
-        || lower.contains("date-placeholder")
-        || label.contains("꼬리말")
-        || label.contains("바닥글")
-        || label.contains("슬라이드 번호")
+    let trimmed = label.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "footer"
+            | "ftr"
+            | "footer placeholder"
+            | "date"
+            | "dt"
+            | "date placeholder"
+            | "sldnum"
+            | "slide-number"
+            | "slide_number"
+            | "slidenumber"
+            | "slide number"
+            | "slide number placeholder"
+    ) || matches!(trimmed, "꼬리말" | "바닥글" | "슬라이드 번호" | "날짜")
+        || is_numbered_chrome_placeholder(&lower, "footer placeholder ")
+        || is_numbered_chrome_placeholder(&lower, "date placeholder ")
+        || is_numbered_chrome_placeholder(&lower, "slide number placeholder ")
+}
+
+/// Computes exact 2D union area (in EMU²) of clipped non-background rectangles `[x0, y0, x1, y1]`
+/// using a deterministic sweep-line so overlapping shapes are never double-counted.
+fn union_emu_area(rects: &[(u64, u64, u64, u64)]) -> u128 {
+    if rects.is_empty() {
+        return 0;
+    }
+    let mut xs: Vec<u64> = Vec::with_capacity(rects.len() * 2);
+    for &(x0, _, x1, _) in rects {
+        if x1 > x0 {
+            xs.push(x0);
+            xs.push(x1);
+        }
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    if xs.len() < 2 {
+        return 0;
+    }
+    let mut intervals: Vec<(u64, u64)> = Vec::with_capacity(rects.len());
+    let mut total: u128 = 0;
+    for pair in xs.windows(2) {
+        let (xa, xb) = (pair[0], pair[1]);
+        let dx = u128::from(xb - xa);
+        if dx == 0 {
+            continue;
+        }
+        intervals.clear();
+        for &(x0, y0, x1, y1) in rects {
+            if x0 <= xa && x1 >= xb && y1 > y0 {
+                intervals.push((y0, y1));
+            }
+        }
+        if intervals.is_empty() {
+            continue;
+        }
+        intervals.sort_unstable();
+        let mut covered_y: u128 = 0;
+        let (mut cur_s, mut cur_e) = intervals[0];
+        for &(s, e) in &intervals[1..] {
+            if s <= cur_e {
+                if e > cur_e {
+                    cur_e = e;
+                }
+            } else {
+                covered_y = covered_y.saturating_add(u128::from(cur_e - cur_s));
+                cur_s = s;
+                cur_e = e;
+            }
+        }
+        covered_y = covered_y.saturating_add(u128::from(cur_e - cur_s));
+        total = total.saturating_add(dx.saturating_mul(covered_y));
+    }
+    total
 }
 
 #[inline]
@@ -500,7 +572,8 @@ fn check_slide_density(
     config: SlideLintConfig,
 ) -> bool {
     let stage_area = stage_w * stage_h;
-    let mut occupied_emu: u128 = 0;
+    let mut clipped_rects: Vec<(u64, u64, u64, u64)> =
+        Vec::with_capacity(slide.elements.len().min(MAX_ELEMENTS_PER_SLIDE));
     let mut word_count = slide.title.split_whitespace().count();
     let mut bullet_count = 0usize;
     for b in &slide.bullets {
@@ -522,17 +595,16 @@ fn check_slide_density(
             && r.w > 0.0
             && r.h > 0.0
         {
-            let is_bg_shape =
-                matches!(el, SlideElement::Shape { .. }) && r.w * r.h >= stage_area * 0.90;
-            if !is_bg_shape {
-                let x0 = r.x.clamp(0.0, stage_w);
-                let y0 = r.y.clamp(0.0, stage_h);
-                let x1 = (r.x + r.w).clamp(0.0, stage_w);
-                let y1 = (r.y + r.h).clamp(0.0, stage_h);
-                let cw = (x1 - x0).max(0.0);
-                let ch = (y1 - y0).max(0.0);
-                let el_emu = u128::from(pt_to_emu(cw)).saturating_mul(u128::from(pt_to_emu(ch)));
-                occupied_emu = occupied_emu.saturating_add(el_emu);
+            let is_bg_layer = matches!(el, SlideElement::Shape { .. } | SlideElement::Image { .. })
+                && r.w * r.h >= stage_area * 0.90;
+            if !is_bg_layer {
+                let x0 = pt_to_emu(r.x.clamp(0.0, stage_w));
+                let y0 = pt_to_emu(r.y.clamp(0.0, stage_h));
+                let x1 = pt_to_emu((r.x + r.w).clamp(0.0, stage_w));
+                let y1 = pt_to_emu((r.y + r.h).clamp(0.0, stage_h));
+                if x1 > x0 && y1 > y0 {
+                    clipped_rects.push((x0, y0, x1, y1));
+                }
             }
         }
 
@@ -580,6 +652,7 @@ fn check_slide_density(
         }
     }
 
+    let occupied_emu = union_emu_area(&clipped_rects);
     if canvas_area_emu > 0 && config.max_occupancy_pct.is_finite() {
         let occupancy_pct = (occupied_emu as f64 / canvas_area_emu as f64) * 100.0;
         if occupancy_pct > config.max_occupancy_pct

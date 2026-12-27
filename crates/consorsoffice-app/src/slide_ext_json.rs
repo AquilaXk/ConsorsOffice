@@ -577,10 +577,21 @@ pub(crate) fn parse_slide_ext(
         transition_sound: None,
         bullet_levels: parity::parse_bullet_levels(obj)?,
         comments: parse_comments(obj)?,
-        master_layout_id: opt_str(obj, "masterLayoutId")?
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
+        master_layout_id: match opt_str(obj, "masterLayoutId")? {
+            None | Some("") => None,
+            Some(raw) => {
+                if raw != raw.trim()
+                    || raw.chars().count() > consorsoffice_formats::MAX_MASTER_LAYOUT_ID_CHARS
+                    || raw
+                        .chars()
+                        .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+                    || raw.contains("..")
+                {
+                    return Err(invalid("슬라이드 마스터 레이아웃 ID가 올바르지 않습니다."));
+                }
+                Some(raw.to_string())
+            }
+        },
     })
 }
 

@@ -13,31 +13,22 @@ use crate::rich_slide::{
 /// ECMA-376 standard chrome placeholder indices: date (`dt=10`), footer (`ftr=11`), slide number (`sldNum=12`).
 pub(crate) const FOOTER_PLACEHOLDER_INDICES: [u32; 3] = [10, 11, 12];
 
-/// Parses an explicit master layout identifier (`"slideLayout4"`, `"slideLayout4.xml"`, `"twoColumn"`, `"twoObj"`).
+/// Parses a canonical master layout identifier (`"twoColumn"`, `"twoObj"`, `"comparison"`, `"twoTxTwoObj"`).
+///
+/// Raw external part filenames (`"slideLayout5"`) are intentionally NOT mapped to ConsorsOffice's
+/// internal layout numbers because external producers number layouts differently (`5=Comparison` vs `5=Blank`).
 pub(crate) fn parse_master_layout_id(raw: &str) -> Option<SlideMasterLayout> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
-    if let Some(parsed) = SlideMasterLayout::parse(trimmed) {
-        return Some(parsed);
+    if trimmed == "ctrTitle" {
+        return Some(SlideMasterLayout::TitleSlide);
     }
-    let stem = trimmed
-        .strip_suffix(".xml")
-        .or_else(|| trimmed.strip_suffix(".XML"))
-        .unwrap_or(trimmed);
-    let lower = stem.to_ascii_lowercase();
-    if let Some(num_str) = lower.strip_prefix("slidelayout") {
-        if let Ok(idx) = num_str.parse::<usize>() {
-            return SlideMasterLayout::ALL
-                .into_iter()
-                .find(|l| l.layout_index() == idx);
-        }
-    }
-    None
+    SlideMasterLayout::parse(trimmed)
 }
 
-/// Resolves the effective [`SlideMasterLayout`] for a slide, honoring `master_layout_id` when recognized.
+/// Resolves the effective [`SlideMasterLayout`] for a slide, honoring a canonical `master_layout_id` when set.
 pub(crate) fn resolve_master_layout(
     layout: SlideMasterLayout,
     master_layout_id: Option<&str>,
@@ -45,25 +36,6 @@ pub(crate) fn resolve_master_layout(
     master_layout_id
         .and_then(parse_master_layout_id)
         .unwrap_or(layout)
-}
-
-/// Extracts the layout part stem (e.g. `"slideLayout4"`) from an OPC path like `"ppt/slideLayouts/slideLayout4.xml"`.
-pub(crate) fn layout_id_from_path(layout_path: &str) -> Option<String> {
-    let file = layout_path.rsplit('/').next().unwrap_or(layout_path).trim();
-    let stem = file
-        .strip_suffix(".xml")
-        .or_else(|| file.strip_suffix(".XML"))
-        .unwrap_or(file);
-    if stem.is_empty()
-        || stem.chars().count() > crate::rich_slide_ext::MAX_MASTER_LAYOUT_ID_CHARS
-        || stem
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
-        || stem.contains("..")
-    {
-        return None;
-    }
-    Some(stem.to_string())
 }
 
 /// Returns the valid content placeholder indices declared by [`build_slide_layout_xml`] for `layout`.
@@ -345,11 +317,21 @@ pub(crate) fn footer_placeholder_specs(emu_w: u64, emu_h: u64) -> [PlaceholderSp
     ]
 }
 
-/// Returns `(emit_title, emit_body)` visibility flags for slide placeholders.
+/// Returns `(emit_title, emit_body)` visibility flags for slide placeholders under `slide.layout`.
 #[inline]
 pub(crate) fn slide_placeholder_visibility(slide: &RichSlide) -> (bool, bool) {
-    if matches!(
-        slide.layout,
+    slide_placeholder_visibility_for(slide, slide.layout)
+}
+
+/// Returns `(emit_title, emit_body)` visibility flags for legacy slide placeholders under `eff_layout`,
+/// suppressing duplicate legacy placeholders when positioned elements already bind those indices.
+#[inline]
+pub(crate) fn slide_placeholder_visibility_for(
+    slide: &RichSlide,
+    eff_layout: SlideMasterLayout,
+) -> (bool, bool) {
+    let (base_title, base_body) = if matches!(
+        eff_layout,
         SlideMasterLayout::Blank | SlideMasterLayout::TitleOnly
     ) {
         (!slide.title.is_empty(), !slide.bullets.is_empty())
@@ -358,7 +340,17 @@ pub(crate) fn slide_placeholder_visibility(slide: &RichSlide) -> (bool, bool) {
             !slide.title.is_empty() || slide.elements.is_empty(),
             !slide.bullets.is_empty() || slide.elements.is_empty(),
         )
-    }
+    };
+    let elem_binds_title = slide.ext.fx.iter().any(|f| f.placeholder_idx == Some(0));
+    let elem_binds_body = slide.ext.fx.iter().any(|f| match eff_layout {
+        SlideMasterLayout::TwoColumn => matches!(f.placeholder_idx, Some(1 | 2)),
+        SlideMasterLayout::Comparison => matches!(f.placeholder_idx, Some(2 | 4)),
+        _ => f.placeholder_idx == Some(1),
+    });
+    (
+        base_title && !elem_binds_title,
+        base_body && !elem_binds_body,
+    )
 }
 
 /// Returns `(title_pt, body_pt, right_col_opt_pt)` for ODP layout frames and styles.

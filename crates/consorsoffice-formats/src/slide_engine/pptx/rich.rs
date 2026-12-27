@@ -11,7 +11,7 @@ use super::ext_write::{
 };
 use super::master::{
     placeholder_tag_xml, resolve_master_layout, slide_placeholder_specs,
-    slide_placeholder_visibility, split_placeholder_specs, PlaceholderSpec,
+    slide_placeholder_visibility_for, split_placeholder_specs, PlaceholderSpec,
 };
 use super::media::{relate_clip, PLAY_ON_CLICK};
 use super::parity_ext::{
@@ -533,19 +533,25 @@ impl SlideShapeEmitter<'_> {
             ),
         ));
         let descr = if alt.is_empty() { image.alt() } else { alt };
+        let ph_idx = fx.and_then(|f| f.placeholder_idx);
         let (click, nvpr) = match fx.and_then(|f| f.media.as_ref()) {
             Some(clip) => {
                 let refs = relate_clip(self.clips, clip, self.rels, &mut self.next_rel);
                 let opts = fx.and_then(|f| f.media_opts.clone());
                 self.clip_spids.push((sid, clip.kind(), opts.clone()));
-                (
-                    PLAY_ON_CLICK,
-                    media_nvpr_with_opts(clip.kind(), &refs, opts.as_ref()),
-                )
+                let mut nv = media_nvpr_with_opts(clip.kind(), &refs, opts.as_ref());
+                if let Some(idx) = ph_idx {
+                    nv = nv.replacen(
+                        "<p:nvPr>",
+                        &format!("<p:nvPr><p:ph type=\"pic\" idx=\"{idx}\"/>"),
+                        1,
+                    );
+                }
+                (PLAY_ON_CLICK, nv)
             }
             None => (
                 "",
-                fx.and_then(|f| f.placeholder_idx).map_or_else(
+                ph_idx.map_or_else(
                     || "<p:nvPr/>".to_string(),
                     |idx| format!("<p:nvPr><p:ph type=\"pic\" idx=\"{idx}\"/></p:nvPr>"),
                 ),
@@ -796,7 +802,7 @@ pub fn pack_pptx_rich(
         let _ = write!(s_xml, "<p:spTree>{PML_SP_TREE_HEADER}");
         let mut sid = 2usize;
         let (t_spec, b_spec) = slide_placeholder_specs(eff_layout, emu_w, emu_h);
-        let (emit_title, emit_body) = slide_placeholder_visibility(slide);
+        let (emit_title, emit_body) = slide_placeholder_visibility_for(slide, eff_layout);
 
         if emit_title {
             let lines: Vec<&str> = if slide.title.is_empty() {

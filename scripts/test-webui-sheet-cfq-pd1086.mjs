@@ -359,7 +359,7 @@ test("PD-1086 registers policy, vacant 1085, kit classes, parity doc, and shard 
   assert.match(POLICY, /^## PD-1086: /m);
   assert.match(POLICY, /- \*\*Decision \(`PD-1086`\)\*\*/);
   assert.match(POLICY, /scripts\/test-webui-sheet-cfq-pd1086\.mjs/);
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1085), true, "vacant number 1085 is reserved");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1085), false, "PD-1085 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1086), false, "PD-1086 is used, not vacant");
   assert.ok(Number.isFinite(WEIGHTS["test-webui-sheet-cfq-pd1086.mjs"]) && WEIGHTS["test-webui-sheet-cfq-pd1086.mjs"] >= 1);
 

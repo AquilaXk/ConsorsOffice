@@ -1,6 +1,5 @@
 //! The page color and the page border of a document (design ▸ page background, PD-446), and their DOCX and ODT forms.
 
-use std::borrow::Cow;
 use std::fmt::Write;
 
 use crate::rich_image::EMU_PER_POINT;

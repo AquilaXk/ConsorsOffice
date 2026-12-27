@@ -1282,6 +1282,36 @@
   border-radius: var(--control-radius);
 }
 
+.dialog-refedit-btn {
+  position: absolute;
+  top: var(--control-border-width);
+  right: var(--control-border-width);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width));
+  height: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width));
+  padding: 0;
+  border: 0;
+  border-left: var(--control-border-width) solid var(--ui-border-light);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+.dialog-refedit-btn:hover {
+  background: var(--ui-hover);
+}
+
+.dialog-refedit-btn[aria-pressed="true"] {
+  background: var(--ui-selected);
+}
+
+.dialog-refedit-btn .eo-icon {
+  width: var(--chevron-glyph-sm);
+  height: var(--chevron-glyph-sm);
+}
+
 .dialog-body {
   padding: var(--space-6);
 }

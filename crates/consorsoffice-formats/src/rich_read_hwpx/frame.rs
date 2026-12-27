@@ -16,7 +16,7 @@ use crate::rich_document::{
     frame_paragraph, safe_link_target, RichColumns, MAX_PAGE_FRAME_PARAGRAPHS,
 };
 use crate::rich_page_frame::margins_from_hwpx;
-use crate::rich_read_page_setup::derive_doc_grid;
+use crate::rich_page_setup::derive_doc_grid;
 use crate::rich_word_codec::hwpx_field_code_from_begin;
 use crate::rich_word_features::{safe_bookmark_name, MAX_BOOKMARKS};
 use crate::xml_stream::{attr, XmlEvent};

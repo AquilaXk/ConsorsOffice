@@ -34,6 +34,7 @@ use crate::rich_notes::{
     MAX_NOTES_PER_DOCUMENT,
 };
 use crate::rich_page_frame::field_of_instruction;
+use crate::rich_page_setup::derive_doc_grid;
 use crate::rich_table::{RichCellParagraph, RichTable, TableAssembler, TableCellLink};
 use crate::rich_table_style::{
     CellFill, TableBorderEdge, TableBorderKind, TableCellBorders, TableCellImage,
@@ -57,9 +58,9 @@ use super::docx_read_helpers::{
     find_descendant, fitting_setup, map_drop_cap, map_justification, map_line_spacing,
     map_para_borders_with_raw, map_run_props, map_tab_stops, omml_element_to_checked,
     parse_sect_pr, parse_style_names_and_customs, parse_textbox_props, read_core_properties,
-    read_document_background, read_docx_defaults, read_settings_extras, resolve_numbering_level,
-    sdt_checkbox_state, xml_element_text, DocxMediaResolver, DrawingImageResult, ParsedSection,
-    StyleNameMeta,
+    read_document_background, read_document_language, read_docx_defaults, read_settings_extras,
+    resolve_numbering_level, sdt_checkbox_state, xml_element_text, DocxMediaResolver,
+    DrawingImageResult, ParsedSection, StyleNameMeta,
 };
 use super::open_docx_checked;
 
@@ -77,6 +78,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     let styles_xml = docx.package.part_bytes("word/styles.xml");
     let style_meta = parse_style_names_and_customs(styles_xml, &docx.styles);
     let defaults = read_docx_defaults(&docx.styles, &docx.settings, styles_xml.is_some());
+    let language = read_document_language(styles_xml);
     let settings_extras = read_settings_extras(&docx.settings);
     let (title, properties) = read_core_properties(&docx.package);
 
@@ -216,6 +218,10 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         page_frame.line_numbers = s0.line_numbers;
         page_frame.page_start = s0.page_start;
         page_frame.page_border = s0.page_border.clone();
+        page_frame.paper_source = s0.paper_source;
+        page_frame.direction = s0.direction;
+        page_frame.doc_grid = derive_doc_grid(s0.doc_grid, page_frame.paper, page_frame.margins);
+        page_frame.text_direction = s0.text_direction;
     }
 
     if all_sections.len() > 1 {
@@ -238,12 +244,22 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
             let p_opt = (p != page_frame.paper).then_some(p).flatten();
             let m_opt = (m != page_frame.margins).then_some(m).flatten();
             let b_diff = (b_opt.is_some() && b != page_frame.binding).then_some(b);
+            let grid = derive_doc_grid(s.doc_grid, p, m);
+            let ps_diff = (s.paper_source != page_frame.paper_source).then_some(s.paper_source);
+            let dir_diff = (s.direction != page_frame.direction).then_some(s.direction);
+            let grid_diff = (grid != page_frame.doc_grid).then_some(grid);
+            let td_diff =
+                (s.text_direction != page_frame.text_direction).then_some(s.text_direction);
             let setup = RichSectionSetup {
                 paper: p_opt,
                 margins: m_opt,
                 binding: b_diff,
                 page_border: pb_opt,
                 background_color: None,
+                paper_source: ps_diff,
+                direction: dir_diff,
+                doc_grid: grid_diff,
+                text_direction: td_diff,
             };
             if !setup.is_empty() {
                 any_diff = true;
@@ -255,13 +271,15 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         }
     }
 
-    let (bg_color, bg_image, bg_notes) = read_document_background(
+    let (bg_color, bg_image, bg_tile, bg_fill, bg_notes) = read_document_background(
         &docx.document.pre_body_elements,
         settings_extras.display_background,
         &mut media,
     );
     page_frame.page_color = bg_color;
     page_frame.page_image = bg_image;
+    page_frame.page_image_tile = bg_tile;
+    page_frame.page_fill = bg_fill;
     warnings.extend(bg_notes);
     warnings.extend(media.warnings);
 
@@ -289,6 +307,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         bibliography,
         theme: theme.map(Box::new),
         protection: settings_extras.protection.map(Box::new),
+        language,
     };
     Ok((doc, warnings))
 }

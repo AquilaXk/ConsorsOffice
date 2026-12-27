@@ -82,15 +82,24 @@ test("PD-1088 shared dialog-help icon asset keeps 24x24 bare question-mark paths
 
   // Shared .dialog-help styles in home.css and placement in shell.css use tokens only.
   const homeRules = styleRules(HOME_CSS);
-  const helpRule = homeRules.find((r) => r.selector.trim() === ".dialog-help");
-  assert.ok(helpRule, "home.css defines shared .dialog-help");
-  assert.ok(helpRule.declarations.some(([p, v]) => p === "width" && v === "var(--control-height-sm)"));
-  assert.ok(helpRule.declarations.some(([p, v]) => p === "height" && v === "var(--control-height-sm)"));
-  assert.ok(helpRule.declarations.some(([p, v]) => p === "color" && v === "var(--color-text-muted)"));
-  const helpIconRule = homeRules.find((r) => r.selector.trim() === ".dialog-help .eo-icon");
-  assert.ok(helpIconRule, "home.css sizes .dialog-help .eo-icon with --chevron-glyph-sm");
-  assert.ok(helpIconRule.declarations.some(([p, v]) => p === "width" && v === "var(--chevron-glyph-sm)"));
-  assert.ok(helpIconRule.declarations.some(([p, v]) => p === "height" && v === "var(--chevron-glyph-sm)"));
+  const declsFor = (selector) => {
+    const map = new Map();
+    for (const rule of homeRules) {
+      if (!rule.selector.split(",").map((s) => s.trim()).includes(selector)) continue;
+      for (const [p, v] of rule.declarations) map.set(p, v);
+    }
+    return map;
+  };
+  const helpDecls = declsFor(".dialog-help");
+  assert.ok(helpDecls.size > 0, "home.css defines shared .dialog-help");
+  assert.equal(helpDecls.get("width"), "var(--control-height-sm)");
+  assert.equal(helpDecls.get("height"), "var(--control-height-sm)");
+  assert.equal(helpDecls.get("color"), "var(--color-text-muted)");
+  const helpIconDecls = declsFor(".dialog-help .eo-icon");
+  assert.ok(helpIconDecls.size > 0, "home.css sizes .dialog-help .eo-icon with --chevron-glyph-sm");
+  assert.equal(helpIconDecls.get("width"), "var(--chevron-glyph-sm)");
+  assert.equal(helpIconDecls.get("height"), "var(--chevron-glyph-sm)");
+  assert.equal(helpIconDecls.get("stroke-width"), "2.25");
 
   const shellRules = styleRules(SHELL_CSS);
   const colHelpRule = shellRules.find((r) => r.selector.trim() === "#doc-columns-dialog .dialog-title .dialog-help");
@@ -102,11 +111,20 @@ test("PD-1088 shared dialog-help icon asset keeps 24x24 bare question-mark paths
   assert.deepEqual(boxWidthViolations(SHELL_CSS, "shell.css", TOKENS), []);
   assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
 
-  // Audit all dialogs in index.html: only #doc-columns-dialog carries .dialog-help (no unverified injection).
+  // Audit all dialogs in index.html: only verified dialogs (PD-1086/1088/1089/1090) carry .dialog-help.
   const dialogsWithHelp = [...HTML.matchAll(/<dialog\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/dialog>/g)]
     .filter(([, , body]) => body.includes("dialog-help"))
     .map(([, id]) => id);
-  assert.deepEqual(dialogsWithHelp, ["doc-columns-dialog"]);
+  assert.deepEqual(dialogsWithHelp, [
+    "doc-columns-dialog",
+    "sheet-page-dialog",
+    "sheet-hf-edit-dialog",
+    "sheet-hf-picture-dialog",
+    "sheet-hf-text-format-dialog",
+    "sheet-cfq-dialog",
+    "sheet-password-dialog",
+    "sheet-ranges-dialog",
+  ]);
 });
 
 test("PD-1088 help ? button hydrates, toggles concise non-instructional status on click/F1, and preserves Tab order", async () => {
@@ -362,8 +380,8 @@ test("PD-1088 policy entry, design-system, parity doc, weights and vacant number
   assert.match(DESIGN_SYSTEM, /PD-1088/);
   assert.match(PARITY, /PD-1088/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-15-perfect-pd1088.mjs"]) && WEIGHTS["test-webui-modal-doc-15-perfect-pd1088.mjs"] >= 1);
-  for (const vacant of [1072, 1085, 1086, 1087]) {
-    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(vacant), true, `PD-${vacant} stays reserved vacant`);
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1072), true, "vacant number 1072 stays reserved");
+  for (const used of [1085, 1086, 1087, 1088]) {
+    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   }
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1088), false, "PD-1088 is used, not vacant");
 });

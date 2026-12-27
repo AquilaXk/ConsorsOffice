@@ -891,7 +891,7 @@
 #doc-field-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-field-dialog .doc-fld-codes-action { margin-right: auto; }
 
-/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-955·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
+/* 단 dialog reworked to reference structure (PD-601, PD-934·PD-957·PD-967·PD-995·PD-999·PD-1088): 478px window (title 32px with help ? beside close),
    five 38×40 equal-size neutral-line preset cards with blue-border-only selection, columns stepper + line-between check,
    width-and-spacing table with equal-column-width check alongside live preview, apply-to combo + start-new-column check,
    and Cancel/OK footer. */
@@ -1118,10 +1118,6 @@
 #sheet-range-edit-dialog .sheet-range-edit-row .dialog-text-input { flex: none; display: block; box-sizing: border-box; width: var(--control-width-full); max-width: 100%; min-width: 0; height: var(--sheet-range-edit-input-height); margin: 0; padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
 #sheet-range-edit-dialog .sheet-range-edit-ref-field { position: relative; display: flex; align-items: center; width: var(--control-width-full); }
 #sheet-range-edit-dialog .sheet-range-edit-ref-field #sheet-range-edit-cells { padding-right: calc(var(--control-height-sm) + var(--space-1)); }
-#sheet-range-edit-dialog .dialog-refedit-btn { position: absolute; top: var(--control-border-width); right: var(--control-border-width); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); height: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); padding: 0; border: 0; border-left: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface-raised); color: var(--ui-text); cursor: pointer; }
-#sheet-range-edit-dialog .dialog-refedit-btn:hover { background: var(--ui-hover); }
-#sheet-range-edit-dialog .dialog-refedit-btn[aria-pressed="true"] { background: var(--ui-selected); }
-#sheet-range-edit-dialog .dialog-refedit-btn .eo-icon { width: var(--space-6); height: var(--space-6); }
 #sheet-range-edit-dialog[data-range-refedit] { position: fixed; top: 28vh; left: 50%; transform: translateX(-50%); z-index: 1200; margin: 0; width: min(var(--sheet-range-edit-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-body { padding: var(--sheet-range-edit-padding-top) var(--sheet-range-edit-padding-x) var(--sheet-range-edit-padding-bottom); }
 #sheet-range-edit-dialog[data-range-refedit] .sheet-range-edit-row:not([data-range-ref-row]),
@@ -1514,10 +1510,6 @@
 #sheet-cfq-dialog .dialog-input-clear[hidden] { display: none; }
 #sheet-cfq-dialog .dialog-input-clear:hover { color: var(--ui-text); }
 #sheet-cfq-dialog .dialog-input-clear .eo-icon { width: var(--space-5); height: var(--space-5); }
-#sheet-cfq-dialog .dialog-refedit-btn { position: absolute; top: var(--control-border-width); right: var(--control-border-width); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); height: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); padding: 0; border: 0; border-left: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface-raised); color: var(--ui-text); cursor: pointer; }
-#sheet-cfq-dialog .dialog-refedit-btn:hover { background: var(--ui-hover); }
-#sheet-cfq-dialog .dialog-refedit-btn[aria-pressed="true"] { background: var(--ui-selected); }
-#sheet-cfq-dialog .dialog-refedit-btn .eo-icon { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }
 #sheet-cfq-dialog[data-cfq-refedit] { position: fixed; top: 28vh; left: 50%; transform: translateX(-50%); z-index: 1200; margin: 0; width: min(320px, calc(100vw - 32px)); }
 #sheet-cfq-dialog[data-cfq-refedit] .dialog-body > .dialog-label[data-cfq-lead],
 #sheet-cfq-dialog[data-cfq-refedit] .sheet-cfq-fmt-row,
@@ -1961,10 +1953,6 @@
 /* PD-1090: sheet page setup RefEdit range-picker controls and collapsed non-modal range picking. */
 #sheet-page-dialog .sheet-page-refedit-field { position: relative; display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
 #sheet-page-dialog .sheet-page-refedit-field > .dialog-text-input { width: var(--control-width-full); padding-right: calc(var(--control-height-sm) + var(--space-1)); }
-#sheet-page-dialog .dialog-refedit-btn { position: absolute; top: var(--control-border-width); right: var(--control-border-width); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); height: calc(var(--control-height-sm) - var(--control-border-width) - var(--control-border-width)); padding: 0; border: 0; border-left: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface-raised); color: var(--ui-text); cursor: pointer; }
-#sheet-page-dialog .dialog-refedit-btn:hover { background: var(--ui-hover); }
-#sheet-page-dialog .dialog-refedit-btn[aria-pressed="true"] { background: var(--ui-selected); }
-#sheet-page-dialog .dialog-refedit-btn .eo-icon { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }
 #sheet-page-dialog[data-sp-refedit] { position: fixed; top: 20vh; left: 50%; transform: translateX(-50%); z-index: 1200; margin: 0; width: min(var(--sheet-page-dialog-width), calc(100vw - 32px)); }
 #sheet-page-dialog[data-sp-refedit] .dialog-wrap { height: auto; }
 #sheet-page-dialog[data-sp-refedit] .dialog-tabs,

@@ -240,10 +240,9 @@ test("PD-1090 policy entry, design-system kit classes, parity notes, weights and
     assert.ok(DESIGN_SYSTEM.includes(cls), `design-system.md registers ${cls}`);
   }
   assert.equal(WEIGHTS["test-webui-modal-sheet-page-setup-pd1090.mjs"], 2);
-  for (const n of [1085, 1086, 1087, 1088, 1089]) {
-    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), true, `PD-${n} stays reserved vacant`);
+  for (const n of [1085, 1086, 1087, 1088, 1089, 1090]) {
+    assert.equal(KNOWN_VACANT_PD_NUMBERS.has(n), false, `PD-${n} is used, not vacant`);
   }
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1090), false);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.max, 1090);
   assert.deepEqual(checkPolicyDecisions(REPO), []);

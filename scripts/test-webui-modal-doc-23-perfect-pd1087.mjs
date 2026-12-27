@@ -395,8 +395,8 @@ test("PD-1087 policy, vacant numbers, weights, design-system and parity docs are
   assert.match(POLICY, /^## PD-1087:/m);
   assert.match(POLICY, /- \*\*Decision \(`PD-1087`\)\*\*/);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1087), false);
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1085), true);
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1086), true);
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1085), false);
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1086), false);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-modal-doc-23-perfect-pd1087.mjs"]) && WEIGHTS["test-webui-modal-doc-23-perfect-pd1087.mjs"] >= 1);
   assert.match(DESIGN_SYSTEM, /PD-1087/);
   assert.equal((PARITY.match(/PD-1087/g) ?? []).length >= 2, true);

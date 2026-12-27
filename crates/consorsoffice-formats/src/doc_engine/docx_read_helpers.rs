@@ -13,16 +13,20 @@ use docx4_model::{ModelBorderEdge, ParagraphProps, TabLeaderKind, TabStopKind, V
 use docx4_xml::{XmlElement, XmlNode};
 
 use crate::rich_char_adv::{char_kerning, char_position, char_scale, CharAdvanced};
-use crate::rich_char_fx::MAX_TEXT_OUTLINE_QPT;
+use crate::rich_char_fx::{
+    TextGradient, TextGradientDir, TextGradientKind, TextGradientStop, MAX_TEXT_GRADIENT_STOPS,
+    MAX_TEXT_OUTLINE_QPT,
+};
 use crate::rich_char_spacing::letter_spacing;
 use crate::rich_defaults::RichDefaults;
 use crate::rich_doc_chart::{parse_docx_chart_xml, RichDocChart, MAX_DOC_CHARTS};
 use crate::rich_doc_design::{RichDocumentProtection, RichImageArrange, RichImageMask};
 use crate::rich_document::{
     highlight_name_to_hex, normalize_hex_color, safe_link_target, RichAlignment, RichBinding,
-    RichBindingKind, RichColumns, RichHyphenation, RichLineNumberRestart, RichLineNumbers,
-    RichLineSpacing, RichListKind, RichListNumber, RichNumberEnclosure, RichNumberFormat,
-    RichPageMargins, RichPaper, RichProperties, RichRun, RichScript, RichSectionBreak, RichToc,
+    RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind, RichHyphenation,
+    RichLineNumberRestart, RichLineNumbers, RichLineSpacing, RichListKind, RichListNumber,
+    RichNumberEnclosure, RichNumberFormat, RichPageMargins, RichPaper, RichPaperSource,
+    RichProperties, RichRun, RichScript, RichSectionBreak, RichSectionDirection, RichToc,
     RichTocSource, MAX_PAGE_MARGIN_TWIPS, MAX_PAGE_START, MAX_PARA_SPACING_TWIPS, MAX_TOC_LEVEL,
 };
 use crate::rich_external_image::{RichExternalImage, MAX_EXTERNAL_IMAGES_PER_DOCUMENT};
@@ -31,17 +35,21 @@ use crate::rich_image_layout::{
     RichImageCrop, RichImageLayout, RichImageWrap, MAX_CROP_SIDE, MAX_IMAGE_POS_EMU,
 };
 use crate::rich_page_look::{parse_rgb, RichPageBorder, RichPageBorderEffect};
+use crate::rich_page_setup::RichTextDirection as PageTextDirection;
 use crate::rich_word_blocks::{
     is_reserved_style_name, normalize_tab_stops, RichBorderLine, RichBorderStyle, RichBoxFormat,
     RichColumnLook, RichColumnSpec, RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef,
-    RichTabAlign, RichTabLeader, RichTabStop, RichTextDirection, MAX_BORDER_EIGHTHS,
-    MAX_BORDER_SPACE_PT, MAX_COLUMNS, MAX_COLUMN_TWIPS, MAX_CUSTOM_STYLES,
-    MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATH_BYTES, MAX_MATH_DEPTH, MAX_MATH_NODES, MAX_TAB_STOPS,
-    MAX_TEXT_BOX_EMU, MIN_TEXT_BOX_EMU,
+    RichStyleFrame, RichStyleNumbering, RichStyleType, RichTabAlign, RichTabLeader, RichTabStop,
+    RichTextDirection, MAX_BORDER_EIGHTHS, MAX_BORDER_SPACE_PT, MAX_COLUMNS, MAX_COLUMN_TWIPS,
+    MAX_CUSTOM_STYLES, MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATH_BYTES, MAX_MATH_DEPTH, MAX_MATH_NODES,
+    MAX_TAB_STOPS, MAX_TEXT_BOX_EMU, MIN_TEXT_BOX_EMU,
 };
 use crate::rich_word_features::MAX_PROPERTY_BYTES;
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{ConsorsOfficeError, XmlSanitizer};
+use crate::{
+    ConsorsOfficeError, RichDocumentLanguage, RichPageFill, RichPageGradient,
+    RichPageGradientStyle, RichPagePattern, XmlSanitizer, MAX_PAGE_PATTERN,
+};
 
 use super::consorsoffice_xml_limits;
 use super::docx_write_helpers::generated_role_from_name;
@@ -350,7 +358,8 @@ pub(super) fn map_tab_stops(tabs: &[docx4_model::TabStopSpec]) -> Vec<RichTabSto
             TabStopKind::Center => RichTabAlign::Center,
             TabStopKind::Right => RichTabAlign::Right,
             TabStopKind::Decimal => RichTabAlign::Decimal,
-            TabStopKind::Clear | TabStopKind::Bar | TabStopKind::Num => return None,
+            TabStopKind::Bar => RichTabAlign::Bar,
+            TabStopKind::Clear | TabStopKind::Num => return None,
         };
         let leader = match t.leader {
             TabLeaderKind::Dot => RichTabLeader::Dot,
@@ -578,7 +587,13 @@ fn apply_rpr_residual(el: &XmlElement, adv: &mut CharAdvanced) {
             }
         }
         "w14:textFill" => {
-            adv.fx.text_fill_color = find_w14_srgb(el);
+            if let Some(grad_el) = el.child_elements().find(|c| c.local_name() == "gradFill") {
+                adv.fx.text_gradient = parse_w14_grad_fill(grad_el);
+                adv.fx.text_fill_color = None;
+            } else {
+                adv.fx.text_gradient = None;
+                adv.fx.text_fill_color = find_w14_srgb(el);
+            }
         }
         "w14:textOutline" => {
             let mut width_qpt = 4u16;
@@ -707,7 +722,12 @@ pub(super) fn parse_style_names_and_customs(
         let Some(id) = el.attr("w:styleId").filter(|s| !s.is_empty()) else {
             continue;
         };
-        let is_para = el.attr("w:type").is_none_or(|t| t == "paragraph");
+        let style_type = match el.attr("w:type") {
+            None | Some("paragraph") => Some(RichStyleType::Paragraph),
+            Some("character") => Some(RichStyleType::Character),
+            Some("linked") => Some(RichStyleType::Linked),
+            Some(_) => None,
+        };
         let is_custom = el
             .attr("w:customStyle")
             .is_some_and(|v| matches!(v, "1" | "true"));
@@ -721,55 +741,127 @@ pub(super) fn parse_style_names_and_customs(
         if !name.is_empty() {
             meta.display_names.insert(id.to_string(), name.clone());
         }
-        if is_para && is_custom && !name.is_empty() && !is_reserved_style_name(&name) {
-            if meta.custom_styles.len() >= MAX_CUSTOM_STYLES {
-                dropped_custom_count += 1;
-                continue;
-            }
-            if !seen_custom_names.insert(name.clone()) {
-                continue;
-            }
-            let has_link_or_keep = el.child_elements().any(|c| {
-                matches!(c.local_name(), "basedOn" | "next" | "link")
-                    || (c.local_name() == "pPr"
-                        && c.child_elements()
-                            .any(|pc| matches!(pc.local_name(), "keepNext" | "keepLines")))
-            });
-            if has_link_or_keep {
-                dropped_style_links = true;
-            }
-            if let Some(def) = sheet.styles.get(id) {
-                let mut r = RichRun::default();
-                map_run_props(&def.r_pr, &mut r);
-                let style_def = RichStyleDef {
-                    name: name.clone(),
-                    alignment: def.p_pr.justification.map(map_justification),
-                    space_before_twips: def
+        if let Some(style_type) = style_type {
+            if is_custom && !name.is_empty() && !is_reserved_style_name(&name) {
+                if meta.custom_styles.len() >= MAX_CUSTOM_STYLES {
+                    dropped_custom_count += 1;
+                    continue;
+                }
+                if !seen_custom_names.insert(name.clone()) {
+                    continue;
+                }
+                let has_link_or_keep = el.child_elements().any(|c| {
+                    matches!(c.local_name(), "next" | "link")
+                        || (c.local_name() == "basedOn"
+                            && c.attr("w:val").is_some_and(|v| v != "Normal"))
+                });
+                if has_link_or_keep {
+                    dropped_style_links = true;
+                }
+                if let Some(def) = sheet.styles.get(id) {
+                    let mut r = RichRun::default();
+                    map_run_props(&def.r_pr, &mut r);
+                    let raw_ppr = el.child_elements().find(|c| c.local_name() == "pPr");
+                    let raw_rpr = el.child_elements().find(|c| c.local_name() == "rPr");
+                    let raw_pbdr =
+                        raw_ppr.and_then(|p| p.child_elements().find(|c| c.local_name() == "pBdr"));
+                    let borders = def
                         .p_pr
-                        .space_before
-                        .and_then(|t| u32::try_from(t.0).ok())
-                        .map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
-                    space_after_twips: def
+                        .borders
+                        .as_ref()
+                        .and_then(|b| map_para_borders_with_raw(b, raw_pbdr))
+                        .filter(|b| !b.is_empty());
+                    let shading = def
                         .p_pr
-                        .space_after
-                        .and_then(|t| u32::try_from(t.0).ok())
-                        .map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
-                    line_spacing: map_line_spacing(&def.p_pr),
-                    left_indent_twips: def.p_pr.indent_left.and_then(|t| u32::try_from(t.0).ok()),
-                    first_line_indent_twips: def
-                        .p_pr
-                        .indent_first_line
-                        .map(|t| t.0)
-                        .or_else(|| def.p_pr.indent_hanging.map(|t| -t.0)),
-                    bold: r.bold,
-                    italic: r.italic,
-                    underline: r.underline,
-                    size_half_pt: r.size_half_pt,
-                    font: r.font,
-                    color: r.color,
-                };
-                meta.custom_id_to_name.insert(id.to_string(), name);
-                meta.custom_styles.push(style_def);
+                        .shading_fill_hex
+                        .as_deref()
+                        .and_then(normalize_hex_color);
+                    let tab_stops = normalize_tab_stops(map_tab_stops(&def.p_pr.tabs));
+                    let frame = raw_ppr
+                        .and_then(|p| {
+                            p.child_elements().find(|c| {
+                                c.local_name() == "framePr" && c.attr("w:dropCap").is_none()
+                            })
+                        })
+                        .and_then(parse_style_frame_el)
+                        .and_then(|f| f.checked());
+                    let numbering = match (
+                        el.attr("eo:numKind"),
+                        el.attr("eo:numStyle"),
+                        el.attr("eo:numFormat"),
+                    ) {
+                        (Some(kind), Some(num_style), Some(format)) => Some(RichStyleNumbering {
+                            kind: kind.to_string(),
+                            num_style: num_style.to_string(),
+                            format: format.to_string(),
+                            start: el
+                                .attr("eo:numStart")
+                                .and_then(|v| v.trim().parse().ok())
+                                .unwrap_or(1),
+                            indent_twips: el
+                                .attr("eo:numIndent")
+                                .and_then(|v| v.trim().parse().ok())
+                                .unwrap_or(0),
+                        }),
+                        _ => None,
+                    };
+                    let language = raw_rpr
+                        .and_then(|rp| rp.child_elements().find(|c| c.local_name() == "lang"))
+                        .and_then(|l| l.attr("w:eastAsia").or_else(|| l.attr("w:val")))
+                        .and_then(|v| RichDocumentLanguage::from_wire_name(v.trim()));
+                    let q_format = el.child_elements().any(|c| c.local_name() == "qFormat");
+                    let auto_update = el
+                        .child_elements()
+                        .any(|c| c.local_name() == "autoRedefine");
+                    let template_scope = el.attr("eo:scope") == Some("template");
+                    let shortcut = el.attr("eo:shortcut").map(str::to_string);
+                    let style_def = RichStyleDef {
+                        name: name.clone(),
+                        alignment: def.p_pr.justification.map(map_justification),
+                        space_before_twips: def
+                            .p_pr
+                            .space_before
+                            .and_then(|t| u32::try_from(t.0).ok())
+                            .map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
+                        space_after_twips: def
+                            .p_pr
+                            .space_after
+                            .and_then(|t| u32::try_from(t.0).ok())
+                            .map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
+                        line_spacing: map_line_spacing(&def.p_pr),
+                        left_indent_twips: def
+                            .p_pr
+                            .indent_left
+                            .and_then(|t| u32::try_from(t.0).ok()),
+                        first_line_indent_twips: def
+                            .p_pr
+                            .indent_first_line
+                            .map(|t| t.0)
+                            .or_else(|| def.p_pr.indent_hanging.map(|t| -t.0)),
+                        bold: r.bold,
+                        italic: r.italic,
+                        underline: r.underline,
+                        size_half_pt: r.size_half_pt,
+                        font: r.font,
+                        color: r.color,
+                        tab_stops,
+                        borders,
+                        shading,
+                        frame,
+                        numbering,
+                        language,
+                        shortcut,
+                        advanced: r.advanced,
+                        q_format,
+                        auto_update,
+                        template_scope,
+                        style_type,
+                    };
+                    if let Some(checked) = style_def.checked() {
+                        meta.custom_id_to_name.insert(id.to_string(), name);
+                        meta.custom_styles.push(checked);
+                    }
+                }
             }
         }
     }
@@ -1165,6 +1257,10 @@ pub(super) struct ParsedSection {
     pub(super) paper: Option<RichPaper>,
     pub(super) margins: Option<RichPageMargins>,
     pub(super) gutter: u32,
+    pub(super) paper_source: RichPaperSource,
+    pub(super) direction: RichSectionDirection,
+    pub(super) doc_grid: RichDocGrid,
+    pub(super) text_direction: PageTextDirection,
     pub(super) page_border: Option<RichPageBorder>,
     pub(super) line_numbers: Option<RichLineNumbers>,
     pub(super) page_start: Option<u16>,
@@ -1188,6 +1284,10 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
     let mut pg_mar_complete = false;
     let mut gutter = 0u32;
     let mut page_start: Option<u16> = None;
+    let mut paper_source = RichPaperSource::default();
+    let mut direction = RichSectionDirection::LeftToRight;
+    let mut doc_grid = RichDocGrid::default();
+    let mut text_direction = PageTextDirection::Horizontal;
 
     for ch in sect.raw.child_elements() {
         match ch.local_name() {
@@ -1218,6 +1318,55 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
                 if let Some(g) = ch.attr("w:gutter").and_then(|s| s.parse::<u32>().ok()) {
                     gutter = g.min(MAX_PAGE_MARGIN_TWIPS);
                 }
+            }
+            "paperSrc" => {
+                let bin = |k: &str| {
+                    ch.attr(k)
+                        .and_then(|v| v.trim().parse::<u16>().ok())
+                        .unwrap_or(0)
+                };
+                paper_source = RichPaperSource {
+                    first: bin("w:first"),
+                    other: bin("w:other"),
+                };
+            }
+            "bidi" => {
+                let on = ch
+                    .attr("w:val")
+                    .is_none_or(|v| !matches!(v.trim(), "0" | "false" | "off"));
+                direction = if on {
+                    RichSectionDirection::RightToLeft
+                } else {
+                    RichSectionDirection::LeftToRight
+                };
+            }
+            "docGrid" => {
+                let kind = ch
+                    .attr("w:type")
+                    .map(str::trim)
+                    .and_then(RichDocGridKind::from_wire_name)
+                    .unwrap_or_default();
+                let line_pitch = ch
+                    .attr("w:linePitch")
+                    .and_then(|v| v.trim().parse::<u16>().ok())
+                    .unwrap_or(0);
+                let char_space = ch
+                    .attr("w:charSpace")
+                    .and_then(|v| v.trim().parse::<i16>().ok())
+                    .unwrap_or(0);
+                doc_grid = RichDocGrid {
+                    kind,
+                    chars_per_line: 0,
+                    lines_per_page: 0,
+                    line_pitch,
+                    char_space,
+                };
+            }
+            "textDirection" => {
+                text_direction = match ch.attr("w:val").map(str::trim) {
+                    Some("tbRl" | "tbRlV" | "btLr" | "tbLrV") => PageTextDirection::Vertical,
+                    _ => PageTextDirection::Horizontal,
+                };
             }
             "pgNumType" => {
                 if let Some(s) = ch.attr("w:start").and_then(|v| v.parse::<u16>().ok()) {
@@ -1365,6 +1514,10 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
         paper,
         margins,
         gutter,
+        paper_source,
+        direction,
+        doc_grid,
+        text_direction,
         page_border,
         line_numbers,
         page_start,
@@ -1431,13 +1584,146 @@ fn map_columns(
     (Some(cols), (!look.is_default()).then_some(look), specs)
 }
 
+pub(super) fn read_document_language(styles_xml: Option<&[u8]>) -> Option<RichDocumentLanguage> {
+    let bytes = styles_xml?;
+    let doc = docx4_xml::parse_xml_bytes(bytes, &consorsoffice_xml_limits()).ok()?;
+    let defaults = doc
+        .root
+        .child_elements()
+        .find(|c| c.local_name() == "docDefaults")?;
+    let lang = find_descendant(defaults, "lang")?;
+    let east_asia = lang
+        .attr("w:eastAsia")
+        .and_then(|v| RichDocumentLanguage::from_wire_name(v.trim()));
+    let latin = lang
+        .attr("w:val")
+        .and_then(|v| RichDocumentLanguage::from_wire_name(v.trim()));
+    east_asia
+        .or(latin)
+        .filter(|l| *l != RichDocumentLanguage::KoKr)
+}
+
+fn parse_w14_grad_fill(grad_el: &XmlElement) -> Option<TextGradient> {
+    let mut grad = TextGradient {
+        kind: TextGradientKind::Linear,
+        direction: TextGradientDir::Center,
+        angle_deg: 90,
+        stop_count: 0,
+        stops: [TextGradientStop::default(); MAX_TEXT_GRADIENT_STOPS],
+    };
+    if let Some(gs_lst) = grad_el.child_elements().find(|c| c.local_name() == "gsLst") {
+        for gs in gs_lst.child_elements().filter(|c| c.local_name() == "gs") {
+            let idx = usize::from(grad.stop_count);
+            if idx >= MAX_TEXT_GRADIENT_STOPS {
+                break;
+            }
+            let raw_pos = gs
+                .attr("w14:pos")
+                .or_else(|| gs.attr("pos"))
+                .and_then(|v| v.trim().parse::<u32>().ok())
+                .unwrap_or(if idx == 0 { 0 } else { 100_000 });
+            let pos_pct = ((raw_pos.min(100_000) + 500) / 1_000).min(100) as u8;
+            let color = find_w14_srgb(gs).unwrap_or(0);
+            let alpha_pct = find_descendant(gs, "alpha")
+                .and_then(|a| a.attr("w14:val").or_else(|| a.attr("val")))
+                .and_then(|v| v.trim().parse::<u32>().ok())
+                .map_or(100, |raw| ((raw.min(100_000) + 500) / 1_000).min(100) as u8);
+            grad.stops[idx] = TextGradientStop {
+                pos_pct,
+                color,
+                alpha_pct,
+            };
+            grad.stop_count += 1;
+        }
+    }
+    if let Some(lin) = grad_el.child_elements().find(|c| c.local_name() == "lin") {
+        grad.kind = TextGradientKind::Linear;
+        if let Some(ang) = lin
+            .attr("w14:ang")
+            .or_else(|| lin.attr("ang"))
+            .and_then(|v| v.trim().parse::<i64>().ok())
+        {
+            let deg = (ang.rem_euclid(21_600_000) + 30_000) / 60_000;
+            grad.angle_deg = (deg % 360) as u16;
+        }
+    } else if let Some(path_el) = grad_el.child_elements().find(|c| c.local_name() == "path") {
+        grad.kind = match path_el
+            .attr("w14:path")
+            .or_else(|| path_el.attr("path"))
+            .map(str::trim)
+        {
+            Some("circle") => TextGradientKind::Radial,
+            Some("rect") => TextGradientKind::Rectangular,
+            Some("shape") => TextGradientKind::Path,
+            _ => TextGradientKind::Radial,
+        };
+        grad.angle_deg = 0;
+        grad.direction = TextGradientDir::Center;
+        if let Some(rect) = path_el
+            .child_elements()
+            .find(|c| c.local_name() == "fillToRect")
+        {
+            let parse_side = |k1: &str, k2: &str| {
+                rect.attr(k1)
+                    .or_else(|| rect.attr(k2))
+                    .and_then(|v| v.trim().parse::<u32>().ok())
+                    .unwrap_or(50_000)
+            };
+            if grad.kind != TextGradientKind::Path {
+                grad.direction = TextGradientDir::from_fill_to_rect(
+                    parse_side("w14:l", "l"),
+                    parse_side("w14:t", "t"),
+                    parse_side("w14:r", "r"),
+                    parse_side("w14:b", "b"),
+                );
+            }
+        }
+    }
+    (grad.stop_count >= 2).then_some(grad)
+}
+
+fn parse_style_frame_el(el: &XmlElement) -> Option<RichStyleFrame> {
+    let num = |k: &str| el.attr(k).and_then(|v| v.trim().parse::<u32>().ok());
+    let wrap = match el.attr("w:wrap") {
+        Some("none") => "none",
+        Some("topAndBottom" | "topBottom") => "topBottom",
+        Some("through") => "through",
+        Some("behind") => "behind",
+        Some("inFront") => "inFront",
+        _ => "around",
+    };
+    let left = num("w:hSpace").unwrap_or(0);
+    let top = num("w:vSpace").unwrap_or(0);
+    Some(RichStyleFrame {
+        wrap: wrap.to_string(),
+        top,
+        bottom: num("eo:bottom").unwrap_or(top),
+        left,
+        right: num("eo:right").unwrap_or(left),
+        width: num("w:w"),
+        height: num("w:h"),
+        h_anchor: el.attr("w:hAnchor").unwrap_or("text").to_string(),
+        v_anchor: el.attr("w:vAnchor").unwrap_or("text").to_string(),
+        h_align: el.attr("w:xAlign").unwrap_or("left").to_string(),
+        v_align: el.attr("w:yAlign").unwrap_or("top").to_string(),
+    })
+}
+
 pub(super) fn read_document_background(
     pre_body: &[XmlElement],
     display_background: bool,
     media: &mut DocxMediaResolver<'_>,
-) -> (Option<u32>, Option<RichImage>, Vec<String>) {
+) -> (
+    Option<u32>,
+    Option<RichImage>,
+    bool,
+    Option<RichPageFill>,
+    Vec<String>,
+) {
     let mut color = None;
     let mut image = None;
+    let mut image_tile = false;
+    let mut page_fill = None;
     let mut notes = Vec::new();
     for el in pre_body {
         if el.local_name() != "background" {
@@ -1457,12 +1743,73 @@ pub(super) fn read_document_background(
         }
         if display_background {
             if let Some(fill_el) = find_descendant(el, "fill") {
+                let fill_type = fill_el.attr("type");
                 if let Some(rid) = fill_el.attr("r:id").or_else(|| fill_el.attr("o:relid")) {
                     match media.load_page_image(rid) {
-                        Some(img) => image = Some(img),
+                        Some(img) => {
+                            image = Some(img);
+                            image_tile = fill_type == Some("tile");
+                        }
                         None => {
                             notes.push("페이지 배경 그림을 가져오지 않았습니다.".to_string());
                         }
+                    }
+                } else if matches!(fill_type, Some("gradient" | "gradientRadial")) {
+                    let style = if fill_type == Some("gradientRadial") {
+                        RichPageGradientStyle::FromCenter
+                    } else {
+                        match fill_el
+                            .attr("angle")
+                            .and_then(|v| v.trim().parse::<i32>().ok())
+                            .unwrap_or(90)
+                        {
+                            0 => RichPageGradientStyle::Horizontal,
+                            45 => RichPageGradientStyle::DiagonalDown,
+                            90 => RichPageGradientStyle::Vertical,
+                            135 => RichPageGradientStyle::DiagonalUp,
+                            _ => RichPageGradientStyle::Vertical,
+                        }
+                    };
+                    let c1 = fill_el
+                        .attr("color")
+                        .and_then(|v| parse_rgb(v.trim_start_matches('#')));
+                    let c2 = fill_el
+                        .attr("color2")
+                        .and_then(|v| parse_rgb(v.trim_start_matches('#')));
+                    match (c1, c2) {
+                        (Some(color1), Some(color2)) => {
+                            page_fill = RichPageFill::Gradient(RichPageGradient {
+                                color1,
+                                color2,
+                                style,
+                            })
+                            .checked();
+                        }
+                        _ => {
+                            notes.push("페이지 배경 그라데이션을 가져오지 않았습니다.".to_string())
+                        }
+                    }
+                } else if fill_type == Some("pattern") {
+                    let pattern = fill_el
+                        .attr("eo:pattern")
+                        .and_then(|v| v.trim().parse::<u8>().ok())
+                        .filter(|n| (1..=MAX_PAGE_PATTERN).contains(n));
+                    let c1 = fill_el
+                        .attr("color")
+                        .and_then(|v| parse_rgb(v.trim_start_matches('#')));
+                    let c2 = fill_el
+                        .attr("color2")
+                        .and_then(|v| parse_rgb(v.trim_start_matches('#')));
+                    match (pattern, c1, c2) {
+                        (Some(pattern), Some(foreground), Some(background)) => {
+                            page_fill = RichPageFill::Pattern(RichPagePattern {
+                                pattern,
+                                foreground,
+                                background,
+                            })
+                            .checked();
+                        }
+                        _ => notes.push("페이지 배경 무늬를 가져오지 않았습니다.".to_string()),
                     }
                 } else {
                     notes.push(
@@ -1473,7 +1820,7 @@ pub(super) fn read_document_background(
             }
         }
     }
-    (color, image, notes)
+    (color, image, image_tile, page_fill, notes)
 }
 
 fn find_textpath_string(el: &XmlElement) -> Option<&str> {
@@ -2067,6 +2414,32 @@ pub(super) fn parse_textbox_props(
             Some("vert270") => RichTextDirection::Rotate270,
             _ => RichTextDirection::Horizontal,
         };
+        if let Some(warp_el) = find_descendant(bp, "prstTxWarp") {
+            if let Some(preset) = warp_el.attr("prst") {
+                let adj: Vec<(String, i32)> = warp_el
+                    .child_elements()
+                    .flat_map(|c| {
+                        if c.local_name() == "avLst" {
+                            c.child_elements().collect::<Vec<_>>()
+                        } else {
+                            vec![c]
+                        }
+                    })
+                    .filter(|c| c.local_name() == "gd")
+                    .filter_map(|gd| {
+                        let name = gd.attr("name")?;
+                        let val = gd
+                            .attr("fmla")?
+                            .strip_prefix("val ")?
+                            .trim()
+                            .parse::<i32>()
+                            .ok()?;
+                        Some((name.to_string(), val))
+                    })
+                    .collect();
+                fmt.warp = crate::rich_slide_ext::TextWarp::checked(preset, &adj);
+            }
+        }
     }
     if fmt.alt.is_none() {
         if let Some(alt) = find_descendant(drawing_el, "docPr")

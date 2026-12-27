@@ -185,7 +185,7 @@ impl TextGradientDir {
         }
     }
 
-    fn from_fill_to_rect(l: u32, t: u32, r: u32, b: u32) -> Self {
+    pub(crate) fn from_fill_to_rect(l: u32, t: u32, r: u32, b: u32) -> Self {
         match (l, t, r, b) {
             (0, 0, 100_000, 100_000) => Self::TopLeft,
             (100_000, 0, 0, 100_000) => Self::TopRight,
@@ -627,6 +627,7 @@ impl TextFx {
 
     /// Parses `w14:` text effects inside `<w:rPr>` using `ctx` (`1=textFill`, `2=textOutline`, `3=glow`,
     /// `4=gradFill`, `5=active gradFill stop`, `6=gradFill path`).
+    #[cfg(test)]
     pub(crate) fn apply_docx_w14(&mut self, ctx: &mut u8, name: &str, attrs: &Attrs<'_>) {
         match name {
             "w14:textFill" => {

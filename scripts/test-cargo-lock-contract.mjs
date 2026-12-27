@@ -742,7 +742,7 @@ test("duplicate package names are distinct versions with explicit dependency ref
   }
 });
 
-test("pinned engine checkout identity matches config and lock files carry hwp2x without rhwp (PD-956)", () => {
+test("pinned engine checkout identity matches config and lock files carry hwp2x without rhwp (PD-957)", () => {
   if (exists("third_party/rhwp/Cargo.toml")) {
     const identity = packageIdentity("third_party/rhwp/Cargo.toml", null);
     assert.equal(identity.name, pinned.name);
@@ -750,7 +750,7 @@ test("pinned engine checkout identity matches config and lock files carry hwp2x 
   }
   for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock", "fuzz/Cargo.lock"]) {
     const rhwp = locks.get(rel).byName.get("rhwp") ?? [];
-    assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-956`);
+    assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-957`);
     const hwp2x = locks.get(rel).byName.get("hwp2x") ?? [];
     assert.equal(hwp2x.length, 1, `${rel}: one hwp2x package`);
     assert.equal(hwp2x[0].version, "0.5.2", `${rel}: hwp2x pinned at 0.5.2`);

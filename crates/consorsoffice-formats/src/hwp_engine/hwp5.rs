@@ -259,12 +259,16 @@ impl Hwp5Codec {
             )
         })?;
         if payload.is_template {
-            let sig = Ole2SecurityGuard::HWP5_SIGNATURE;
-            if let Some(pos) = out.windows(sig.len()).position(|w| w == sig) {
-                if pos + 52 <= out.len() {
-                    out[pos + 40..pos + 52].copy_from_slice(Self::HWT_TEMPLATE_MARKER);
-                }
-            }
+            let streams: Vec<(String, Vec<u8>)> = Ole2ContainerCodec::unpack(&out)?
+                .into_iter()
+                .map(|mut s| {
+                    if s.name.eq_ignore_ascii_case("FileHeader") && s.data.len() >= 52 {
+                        s.data[40..52].copy_from_slice(Self::HWT_TEMPLATE_MARKER);
+                    }
+                    (s.name, s.data)
+                })
+                .collect();
+            out = Ole2ContainerCodec::pack(&streams)?;
         }
         Ok(out)
     }
@@ -313,8 +317,7 @@ impl Hwp5Codec {
             inflated.charge(data.len(), "HWP 5.0 비압축 스트림")?;
             return Ok(std::borrow::Cow::Borrowed(data));
         }
-        let limit =
-            crate::ZipSecurityGuard::MAX_SINGLE_ENTRY_UNCOMPRESSED_BYTES.min(inflated.remaining());
+        let limit = super::MAX_HWP_ENTRY_BYTES.min(inflated.remaining());
         let bytes = crate::deflate::inflate_auto(data, limit)?;
         inflated.charge(bytes.len(), "HWP 5.0 스트림 해제")?;
         Ok(std::borrow::Cow::Owned(bytes))
@@ -546,14 +549,14 @@ impl Hwp5Codec {
             && has_body_text_prefix;
 
         if is_standard_hwp5 {
-            if let Ok(doc) = hwp2x::parse_bytes_with_limits(bytes, None, &pd262_parse_limits()) {
-                return Self::extract_from_hwp2x_doc(
-                    &doc,
-                    version,
-                    is_template,
-                    collect_all_tables,
-                );
-            }
+            let fmt = if is_template {
+                DocumentFormat::Hwt
+            } else {
+                DocumentFormat::Hwp
+            };
+            let doc = hwp2x::parse_bytes_with_limits(bytes, None, &pd262_parse_limits())
+                .map_err(|err| map_hwp2x_error(err, fmt))?;
+            return Self::extract_from_hwp2x_doc(&doc, version, is_template, collect_all_tables);
         }
 
         // Bounded compatibility fallback for synthetic legacy record-stream test fixtures.

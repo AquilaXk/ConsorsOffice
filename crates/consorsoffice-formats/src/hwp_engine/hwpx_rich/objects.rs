@@ -1,5 +1,12 @@
-//! Shapes, captions, equations, table-cell pictures, and footnotes/endnotes for the HWPX rich
-//! reader (`PD-247`).
+//! Shapes (`hp:rect`, `hp:ellipse`, `hp:polygon`, `hp:curve`, `hp:arc`, `hp:line`,
+//! `hp:connectLine`, `hp:container`, `hp:textart`), captions (`hp:caption`), equations
+//! (`hp:equation` -> `hp:script`), table-cell pictures (`hp:tc` -> `hp:pic`) and footnotes/endnotes
+//! (`hp:ctrl` -> `hp:footNote` / `hp:endNote`) for the HWPX rich reader (`PD-247`).
+//!
+//! 참조 구현: `rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim; see `THIRD_PARTY_NOTICES.md`),
+//! `src/parser/hwpx/section.rs` (`parse_draw_text` 4615-4719행, `parse_shape_object` 4724-5079행,
+//! `parse_container` 5102-5219행, `parse_caption` 2823-2880행, `parse_ctrl_footnote`·`parse_ctrl_endnote`
+//! 5815-5950행, `parse_equation` 6909-7054행, `parse_note_pr_children` 1375-1640행).
 
 use std::borrow::Cow;
 use std::collections::HashMap;

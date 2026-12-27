@@ -12,6 +12,7 @@ pub mod hwpx;
 pub(crate) mod hwpx_parts;
 pub(crate) mod hwpx_rich;
 mod hwpx_unpack;
+mod preflight;
 pub mod render;
 
 pub use eqedit::{
@@ -24,6 +25,7 @@ pub use hwp5::{
 };
 pub use hwpx::{HwpxCodec, HwpxPayload, HWPX_TEMPLATE_META_MARKER};
 pub(crate) use hwpx_rich::read_hwpx;
+pub use preflight::MAX_HWP_COMPRESSION_RATIO;
 pub use render::{
     font_env_with_ttf, host_hwp_font_env, layout_hwp_bytes, register_host_hwp_font,
     render_hwp_first_page_png, render_hwp_page_svg, render_hwp_to_pdf, render_hwp_to_pdf_default,
@@ -124,84 +126,6 @@ pub fn parse_hwp_bytes_with_password(
     parse_hwp_bytes_with_limits(bytes, password, &pd262_parse_limits())
 }
 
-fn check_xml_max_depth(xml: &[u8], max_depth: usize) -> Result<(), ConsorsOfficeError> {
-    let mut reader = quick_xml::reader::Reader::from_reader(xml);
-    reader.config_mut().check_end_names = false;
-    let mut depth: usize = 0;
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_event_into(&mut buf) {
-            Ok(quick_xml::events::Event::Start(_)) => {
-                depth = depth.saturating_add(1);
-                if depth > max_depth {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "HWPX XML 중첩 깊이({depth})가 보안 상한({max_depth})을 초과했습니다."
-                    )));
-                }
-            }
-            Ok(quick_xml::events::Event::End(_)) => {
-                depth = depth.saturating_sub(1);
-            }
-            Ok(quick_xml::events::Event::DocType(_)) => {
-                return Err(ConsorsOfficeError::SecurityViolation(
-                    "HWPX XML에 허용되지 않는 DOCTYPE 선언이 포함되어 있습니다.".to_string(),
-                ));
-            }
-            Ok(quick_xml::events::Event::Eof) => return Ok(()),
-            Ok(_) => {}
-            Err(_) => return Ok(()),
-        }
-    }
-}
-
-fn is_xml_entry(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    lower.ends_with(".xml") || lower.ends_with(".hpf")
-}
-
-fn preflight_hwpx_limits(
-    bytes: &[u8],
-    password: Option<&str>,
-    limits: &ParseLimits,
-) -> Result<(), ConsorsOfficeError> {
-    if !bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
-        return Ok(());
-    }
-    let policy = crate::ZipSecurityPolicy {
-        max_entries: limits.max_entries,
-        max_single_entry_uncompressed_bytes: limits.max_entry_bytes as u64,
-        max_total_uncompressed_bytes: limits.max_total_uncompressed_bytes as u64,
-        max_compression_ratio: f64::INFINITY,
-        binary_budget: None,
-    };
-    let entries = crate::ZipArchiveCodec::unpack_selected(bytes, &policy, is_xml_entry)?;
-    let encrypted = match crate::encrypted_container::check_zip_manifest_encryption(
-        &entries,
-        Some(DocumentFormat::Hwpx),
-    ) {
-        Ok(()) => false,
-        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(_)) => true,
-        Err(err) => return Err(err),
-    };
-    if encrypted && password.is_none() {
-        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
-            DocumentFormat::Hwpx,
-        ));
-    }
-    for entry in &entries {
-        if encrypted
-            && !entry.path.eq_ignore_ascii_case("META-INF/manifest.xml")
-            && !entry.path.eq_ignore_ascii_case("META-INF/container.xml")
-            && !entry.path.eq_ignore_ascii_case("version.xml")
-        {
-            continue;
-        }
-        check_xml_max_depth(&entry.data, limits.max_xml_depth)?;
-    }
-    Ok(())
-}
-
 /// Parses an HWP 5.0 / HWPX document with explicit [`ParseLimits`] and optional password.
 pub fn parse_hwp_bytes_with_limits(
     bytes: &[u8],
@@ -219,23 +143,39 @@ pub fn parse_hwp_bytes_with_limits(
         )));
     }
     let fmt = infer_hwp_format(bytes);
-    preflight_hwpx_limits(bytes, password, limits)?;
+    preflight::preflight_hwpx_limits(bytes, password, limits)?;
+    preflight::preflight_hwp5_limits(bytes, password, limits)?;
     hwp2x::parse_bytes_with_limits(bytes, password, limits).map_err(|err| map_hwp2x_error(err, fmt))
 }
 
 /// Returns `true` when `bytes` is a password-protected or encrypted HWP 5.0 / HWPX container.
 pub fn is_hwp_encrypted(bytes: &[u8]) -> bool {
-    if bytes.is_empty() || bytes.len() > MAX_HWP_INPUT_BYTES {
-        return false;
+    preflight::is_hwp_encrypted_preflight(bytes)
+}
+
+/// Re-packs HWPX bytes through [`crate::ZipArchiveCodec::pack_compressed`] (90:1 ratio guard,
+/// `mimetype` Stored first per OCF/KS X 6101) so repetitive benign documents always reload cleanly
+/// under the 100:1 PD-262 decompression ratio limit.
+pub(crate) fn repack_hwpx_with_ratio_guard(bytes: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let policy = crate::ZipSecurityPolicy {
+        max_entries: MAX_HWP_ENTRIES,
+        max_single_entry_uncompressed_bytes: MAX_HWP_ENTRY_BYTES as u64,
+        max_total_uncompressed_bytes: MAX_HWP_TOTAL_UNCOMPRESSED_BYTES as u64,
+        max_compression_ratio: f64::INFINITY,
+        binary_budget: None,
+    };
+    let entries = crate::ZipArchiveCodec::unpack(bytes, &policy)?;
+    let mut ordered: Vec<(String, Vec<u8>)> = Vec::with_capacity(entries.len());
+    let mut rest: Vec<(String, Vec<u8>)> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if entry.path == "mimetype" {
+            ordered.push((entry.path, entry.data));
+        } else {
+            rest.push((entry.path, entry.data));
+        }
     }
-    let fmt = infer_hwp_format(bytes);
-    if crate::embedded_thumbnail::is_password_protected(fmt, bytes) {
-        return true;
-    }
-    match hwp2x::parse_bytes_with_limits(bytes, None, &pd262_parse_limits()) {
-        Err(err) => err.is_password_required(),
-        Ok(_) => false,
-    }
+    ordered.extend(rest);
+    crate::ZipArchiveCodec::pack_compressed(&ordered)
 }
 
 /// Serializes an [`hwp2x::Document`] into a deterministic KS X 6101 HWPX package.
@@ -250,7 +190,9 @@ pub fn serialize_document_to_hwpx(doc: &Document) -> Result<Vec<u8>, ConsorsOffi
         },
         ..SerializeOptions::for_format(SerializeFormat::Hwpx)
     };
-    hwp2x::serialize_document(doc, &opts).map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwpx))
+    let raw = hwp2x::serialize_document(doc, &opts)
+        .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwpx))?;
+    repack_hwpx_with_ratio_guard(&raw)
 }
 
 /// Serializes an [`hwp2x::Document`] into a deterministic compressed HWP 5.0 OLE2 binary.

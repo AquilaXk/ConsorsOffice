@@ -27,11 +27,23 @@ fn sample_bytes(name: &str) -> Vec<u8> {
     }
     let doc = hwp2x::Document::sample_demo();
     if name.ends_with(".hwpx") {
-        consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(&doc)
-            .expect("serialize demo hwpx")
+        let hwpx = consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(&doc)
+            .expect("serialize demo hwpx");
+        consorsoffice_formats::embed_thumbnail(
+            consorsoffice_formats::DocumentFormat::Hwpx,
+            &hwpx,
+            PNG_1X1,
+        )
+        .expect("embed demo hwpx preview")
     } else {
-        consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(&doc)
-            .expect("serialize demo hwp")
+        let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(&doc)
+            .expect("serialize demo hwp");
+        consorsoffice_formats::embed_thumbnail(
+            consorsoffice_formats::DocumentFormat::Hwp,
+            &hwp,
+            PNG_1X1,
+        )
+        .expect("embed demo hwp preview")
     }
 }
 
@@ -104,23 +116,25 @@ use std::fs;
 /// so the cheap path finds nothing and the page has to be drawn. The sample itself has one.
 fn without_picture(name: &str, dir: &tempfile::TempDir) -> PathBuf {
     let mut bytes = sample_bytes(name);
-    if extract_thumbnail(&mut Cursor::new(&bytes)).is_some() {
-        // HWPX: the zip entry name (local header and central directory); HWP: the UTF-16 stream name.
-        let utf16 = |text: &str| {
-            text.encode_utf16()
-                .flat_map(u16::to_le_bytes)
-                .collect::<Vec<u8>>()
-        };
-        let renames = [
-            (b"Preview/PrvImage".to_vec(), b"Preview/PrvImagX".to_vec()),
-            (utf16("PrvImage"), utf16("PrvImagX")),
-        ];
-        for (from, to) in renames {
-            let mut at = 0;
-            while let Some(found) = bytes[at..].windows(from.len()).position(|w| w == from) {
-                bytes[at + found..at + found + from.len()].copy_from_slice(&to);
-                at += found + from.len();
-            }
+    assert!(
+        extract_thumbnail(&mut Cursor::new(&bytes)).is_some(),
+        "{name} has a picture"
+    );
+    // HWPX: the zip entry name (local header and central directory); HWP: the UTF-16 stream name.
+    let utf16 = |text: &str| {
+        text.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<u8>>()
+    };
+    let renames = [
+        (b"Preview/PrvImage".to_vec(), b"Preview/PrvImagX".to_vec()),
+        (utf16("PrvImage"), utf16("PrvImagX")),
+    ];
+    for (from, to) in renames {
+        let mut at = 0;
+        while let Some(found) = bytes[at..].windows(from.len()).position(|w| w == from) {
+            bytes[at + found..at + found + from.len()].copy_from_slice(&to);
+            at += found + from.len();
         }
     }
     assert!(

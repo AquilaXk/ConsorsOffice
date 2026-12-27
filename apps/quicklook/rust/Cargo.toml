@@ -16,7 +16,9 @@ crate-type = ["staticlib", "rlib"]
 [workspace]
 
 [dependencies]
-# HWP/HWPX parser, layout, and renderer (default-features = false keeps zero zip/ureq/TLS crates).
+# HWP/HWPX parser, layout, and renderer (`default-features = false` disables `cli`/`clap` and
+# `zip`'s `deflate` feature with zero `ureq`/HTTP/TLS crates; pure-Rust `zip 9.9.0` without default
+# features remains a transitive dependency of `hwp2x`).
 hwp2x = { git = "https://github.com/AquilaXk/hwp2x.git", rev = "d54c443021100ea407423e451285a8426114c159", default-features = false }
 usvg = { version = "0.45", default-features = false, features = ["text"] }
 resvg = { version = "0.45", default-features = false, features = ["text"] }

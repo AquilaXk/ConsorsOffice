@@ -12,7 +12,11 @@ use hwp2x::{
     SvgRenderOptions,
 };
 
-use super::{infer_hwp_format, map_hwp2x_error, parse_hwp_bytes_with_limits, render_parse_limits};
+use super::preflight::{preflight_hwpx_limits, MAX_HWP_COMPRESSION_RATIO};
+use super::{
+    infer_hwp_format, map_hwp2x_error, parse_hwp_bytes_with_limits, render_parse_limits,
+    MAX_HWP_RENDER_INPUT_BYTES,
+};
 use crate::{ConsorsOfficeError, FormatDetector, ZipArchiveCodec};
 
 /// Maximum rasterized PNG pixel count per page (16 Mpixel = 4096 x 4096).
@@ -68,58 +72,172 @@ pub fn font_env_with_ttf(ttf_bytes: &[u8]) -> FontEnvironment {
     FontEnvironment::isolated().with_shared_font_db(db)
 }
 
-/// Replaces `<hp:ctrl><hp:autoNum ... numType="PAGE|TOTAL_PAGE">...</hp:autoNum></hp:ctrl>`
-/// inside HWPX section XML with `<hp:t>{PAGE}</hp:t>` / `<hp:t>{NUMPAGES}</hp:t>` tokens so
-/// `hwp2x`'s header/footer pagination pass resolves dynamic page numbers on every page.
+/// Replaces `<hp:autoNum ... numType="PAGE|TOTAL_PAGE">...</hp:autoNum>` direct children inside
+/// `<hp:ctrl>` with `<hp:t>{PAGE}</hp:t>` / `<hp:t>{NUMPAGES}</hp:t>` tokens so `hwp2x`'s
+/// header/footer pagination pass resolves dynamic page numbers on every page while preserving all
+/// sibling elements inside `<hp:ctrl>`.
 fn rewrite_hwpx_autonum_tokens(xml: &str) -> Option<String> {
-    if !xml.contains("autoNum")
-        || (!xml.contains("numType=\"PAGE\"") && !xml.contains("numType=\"TOTAL_PAGE\""))
-    {
+    if !xml.contains("autoNum") || (!xml.contains("PAGE") && !xml.contains("TOTAL_PAGE")) {
         return None;
     }
-    let mut out = String::with_capacity(xml.len());
-    let mut rest = xml;
-    let mut changed = false;
-    while let Some(ctrl_start) = rest.find("<hp:ctrl><hp:autoNum") {
-        out.push_str(&rest[..ctrl_start]);
-        let after = &rest[ctrl_start..];
-        let Some(ctrl_end_rel) = after.find("</hp:ctrl>") else {
-            out.push_str(after);
-            return changed.then_some(out);
-        };
-        let block = &after[..ctrl_end_rel + "</hp:ctrl>".len()];
-        if block.contains("numType=\"TOTAL_PAGE\"") {
-            out.push_str("<hp:t>{NUMPAGES}</hp:t>");
-            changed = true;
-        } else if block.contains("numType=\"PAGE\"") {
-            out.push_str("<hp:t>{PAGE}</hp:t>");
-            changed = true;
-        } else {
-            out.push_str(block);
-        }
-        rest = &after[ctrl_end_rel + "</hp:ctrl>".len()..];
+
+    struct CtrlFrame {
+        depth: usize,
+        open_start: usize,
+        open_end: usize,
+        open_tag: String,
+        autonums: Vec<(usize, usize, &'static str)>,
+        open_autonum: Option<(usize, usize, &'static str)>,
     }
-    out.push_str(rest);
-    changed.then_some(out)
+
+    fn autonum_token(e: &quick_xml::events::BytesStart<'_>) -> Option<&'static str> {
+        for attr in e.attributes().flatten() {
+            if attr.key.local_name().as_ref() == "numType" {
+                if let Ok(val) = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0) {
+                    if val == "TOTAL_PAGE" {
+                        return Some("{NUMPAGES}");
+                    }
+                    if val == "PAGE" {
+                        return Some("{PAGE}");
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    let mut reader = quick_xml::reader::Reader::from_str(xml);
+    let mut elem_depth: usize = 0;
+    let mut ctrl_stack: Vec<CtrlFrame> = Vec::new();
+    let mut replacements: Vec<(usize, usize, String)> = Vec::new();
+
+    loop {
+        let prev_pos = reader.buffer_position() as usize;
+        let event = match reader.read_event() {
+            Ok(quick_xml::events::Event::Eof) => break,
+            Ok(ev) => ev,
+            Err(_) => return None,
+        };
+        let event_end = reader.buffer_position() as usize;
+        let tag_start = prev_pos + xml[prev_pos..event_end].find('<').unwrap_or(0);
+
+        match event {
+            quick_xml::events::Event::Start(e) => {
+                elem_depth = elem_depth.saturating_add(1);
+                let local = e.local_name();
+                if local.as_ref() == "ctrl" {
+                    ctrl_stack.push(CtrlFrame {
+                        depth: elem_depth,
+                        open_start: tag_start,
+                        open_end: event_end,
+                        open_tag: xml[tag_start..event_end].to_string(),
+                        autonums: Vec::new(),
+                        open_autonum: None,
+                    });
+                } else if local.as_ref() == "autoNum" {
+                    if let Some(frame) = ctrl_stack.last_mut() {
+                        if elem_depth == frame.depth + 1 {
+                            if let Some(token) = autonum_token(&e) {
+                                frame.open_autonum = Some((tag_start, elem_depth, token));
+                            }
+                        }
+                    }
+                }
+            }
+            quick_xml::events::Event::Empty(e) => {
+                if e.local_name().as_ref() == "autoNum" {
+                    if let Some(frame) = ctrl_stack.last_mut() {
+                        if elem_depth == frame.depth {
+                            if let Some(token) = autonum_token(&e) {
+                                frame.autonums.push((tag_start, event_end, token));
+                            }
+                        }
+                    }
+                }
+            }
+            quick_xml::events::Event::End(_) => {
+                let mut finished_ctrl = false;
+                if let Some(frame) = ctrl_stack.last_mut() {
+                    if let Some((an_start, an_depth, token)) = frame.open_autonum {
+                        if elem_depth == an_depth {
+                            frame.open_autonum = None;
+                            frame.autonums.push((an_start, event_end, token));
+                        }
+                    } else if elem_depth == frame.depth {
+                        finished_ctrl = true;
+                    }
+                }
+                if finished_ctrl {
+                    if let Some(frame) = ctrl_stack.pop() {
+                        if !frame.autonums.is_empty() {
+                            let close_tag = &xml[tag_start..event_end];
+                            let mut piece = String::with_capacity(event_end - frame.open_start);
+                            let mut cursor = frame.open_end;
+                            for (an_start, an_end, token) in frame.autonums {
+                                let before = &xml[cursor..an_start];
+                                if !before.trim().is_empty() {
+                                    piece.push_str(&frame.open_tag);
+                                    piece.push_str(before);
+                                    piece.push_str(close_tag);
+                                }
+                                piece.push_str("<hp:t>");
+                                piece.push_str(token);
+                                piece.push_str("</hp:t>");
+                                cursor = an_end;
+                            }
+                            let after = &xml[cursor..tag_start];
+                            if !after.trim().is_empty() {
+                                piece.push_str(&frame.open_tag);
+                                piece.push_str(after);
+                                piece.push_str(close_tag);
+                            }
+                            replacements.push((frame.open_start, event_end, piece));
+                        }
+                    }
+                }
+                elem_depth = elem_depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+
+    if replacements.is_empty() {
+        return None;
+    }
+    replacements.sort_by_key(|(start, _, _)| *start);
+    let mut out = String::with_capacity(xml.len());
+    let mut cursor = 0usize;
+    for (start, end, piece) in replacements {
+        if start < cursor {
+            continue;
+        }
+        out.push_str(&xml[cursor..start]);
+        out.push_str(&piece);
+        cursor = end;
+    }
+    out.push_str(&xml[cursor..]);
+    Some(out)
 }
 
 /// Returns HWPX bytes with header/footer `autoNum` page tokens normalized for `hwp2x` layout,
-/// or `None` when no rewrite is needed.
-fn prepare_hwpx_for_layout(bytes: &[u8]) -> Option<Vec<u8>> {
+/// or `Ok(None)` when no rewrite is needed. Propagates PD-262 preflight and ZIP errors Fail-Closed.
+fn prepare_hwpx_for_layout(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConsorsOfficeError> {
     if !bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
-        return None;
+        return Ok(None);
     }
     let limits = render_parse_limits();
+    preflight_hwpx_limits(bytes, None, &limits)?;
     let policy = crate::ZipSecurityPolicy {
         max_entries: limits.max_entries,
         max_single_entry_uncompressed_bytes: limits.max_entry_bytes as u64,
         max_total_uncompressed_bytes: limits.max_total_uncompressed_bytes as u64,
-        max_compression_ratio: f64::INFINITY,
+        max_compression_ratio: MAX_HWP_COMPRESSION_RATIO,
         binary_budget: None,
     };
-    let entries = ZipArchiveCodec::unpack(bytes, &policy).ok()?;
+    let entries = ZipArchiveCodec::unpack(bytes, &policy)?;
     let mut changed = false;
     let mut rebuilt = Vec::with_capacity(entries.len());
+    let mut mimetype_entry: Option<(String, Vec<u8>)> = None;
     for entry in entries {
         let lower = entry.path.to_ascii_lowercase();
         if lower.starts_with("contents/section") && lower.ends_with(".xml") {
@@ -131,12 +249,19 @@ fn prepare_hwpx_for_layout(bytes: &[u8]) -> Option<Vec<u8>> {
                 }
             }
         }
-        rebuilt.push((entry.path, entry.data));
+        if entry.path == "mimetype" {
+            mimetype_entry = Some((entry.path, entry.data));
+        } else {
+            rebuilt.push((entry.path, entry.data));
+        }
     }
     if !changed {
-        return None;
+        return Ok(None);
     }
-    ZipArchiveCodec::pack(&rebuilt).ok()
+    if let Some(mime) = mimetype_entry {
+        rebuilt.insert(0, mime);
+    }
+    Ok(Some(ZipArchiveCodec::pack_compressed(&rebuilt)?))
 }
 
 /// Prepares parsed [`Document`] paragraph list markers for `hwp2x` Paint IR v2 layout
@@ -233,7 +358,17 @@ pub fn layout_hwp_bytes(
     bytes: &[u8],
     profile: RenderProfile,
 ) -> Result<PaintDocument, ConsorsOfficeError> {
-    let rewritten = prepare_hwpx_for_layout(bytes);
+    if bytes.is_empty() {
+        return Err(ConsorsOfficeError::EmptyPayload);
+    }
+    if bytes.len() > MAX_HWP_RENDER_INPUT_BYTES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "한글 문서 크기({} 바이트)가 렌더링 보안 상한({} 바이트)을 초과했습니다.",
+            bytes.len(),
+            MAX_HWP_RENDER_INPUT_BYTES
+        )));
+    }
+    let rewritten = prepare_hwpx_for_layout(bytes)?;
     let effective = rewritten.as_deref().unwrap_or(bytes);
     let mut doc = parse_hwp_bytes_with_limits(effective, None, &render_parse_limits())?;
     normalize_doc_for_layout(&mut doc);
@@ -329,4 +464,34 @@ pub fn render_hwp_to_pdf_default(bytes: &[u8]) -> Result<Vec<u8>, ConsorsOfficeE
         ..PdfRenderOptions::default()
     };
     render_hwp_to_pdf(bytes, &opts, &host_hwp_font_env())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rewrite_hwpx_autonum_tokens;
+
+    #[test]
+    fn rewrite_hwpx_autonum_preserves_siblings_and_nested_ctrls() {
+        let solo = r#"<hp:run><hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT"/></hp:autoNum></hp:ctrl></hp:run>"#;
+        assert_eq!(
+            rewrite_hwpx_autonum_tokens(solo).as_deref(),
+            Some(r#"<hp:run><hp:t>{PAGE}</hp:t></hp:run>"#)
+        );
+
+        let siblings = r#"<hp:run><hp:ctrl><hp:colPr id="1"/><hp:autoNum numType="TOTAL_PAGE"/><hp:fieldBegin id="2"/></hp:ctrl></hp:run>"#;
+        assert_eq!(
+            rewrite_hwpx_autonum_tokens(siblings).as_deref(),
+            Some(
+                r#"<hp:run><hp:ctrl><hp:colPr id="1"/></hp:ctrl><hp:t>{NUMPAGES}</hp:t><hp:ctrl><hp:fieldBegin id="2"/></hp:ctrl></hp:run>"#
+            )
+        );
+
+        let nested = r#"<hp:ctrl><hp:header><hp:subList><hp:p><hp:run><hp:ctrl><hp:autoNum numType="PAGE"/></hp:ctrl></hp:run></hp:p></hp:subList></hp:header></hp:ctrl>"#;
+        assert_eq!(
+            rewrite_hwpx_autonum_tokens(nested).as_deref(),
+            Some(
+                r#"<hp:ctrl><hp:header><hp:subList><hp:p><hp:run><hp:t>{PAGE}</hp:t></hp:run></hp:p></hp:subList></hp:header></hp:ctrl>"#
+            )
+        );
+    }
 }

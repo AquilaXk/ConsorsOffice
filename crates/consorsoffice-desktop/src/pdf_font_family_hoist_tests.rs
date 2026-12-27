@@ -82,11 +82,13 @@ fn pdf(fonts: &Arc<Database>, pages: &[String]) -> Vec<u8> {
 
 #[test]
 fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_modeled_expansion() {
-    let Some(fonts) = fonts() else {
-        return;
-    };
+    let fonts = fonts().expect("bundled font must be present");
     let mut hoisted_pages = 0usize;
-    for (name, limit) in [("biz_plan.hwp", usize::MAX), ("form-002.hwpx", 4)] {
+    for (name, limit) in [
+        ("biz_plan.hwp", usize::MAX),
+        ("form-002.hwpx", 4),
+        ("kps-ai.hwp", 12),
+    ] {
         let bytes = sample(name);
         let paint = hwp_engine::layout_hwp_bytes(&bytes, RenderProfile::Print).expect("layout");
         let count = paint.pages.len().min(limit);
@@ -112,7 +114,10 @@ fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_mode
                 "{name} page {page}: the same texts, more lists"
             );
         }
-        assert!(doc_hoisted > 0, "{name}: common font-family hoisted");
+        assert!(
+            doc_hoisted > 0,
+            "{name}: pages hoist their common font-family"
+        );
         assert_eq!(
             pdf(&fonts, &pages),
             pdf(&fonts, &full),
@@ -120,9 +125,41 @@ fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_mode
         );
     }
     assert!(
-        hoisted_pages > 0,
-        "hwp2x writes the common font list once on the root <svg>"
+        hoisted_pages >= 3,
+        "hwp2x writes the common font list once on the root <svg> across all 3 documents"
     );
+
+    // Also verify a hoisted page carrying an unstyled `fill-opacity="0"` overlay produces identical PDF bytes.
+    let overlay_svg = concat!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" font-family="Noto Sans KR, sans-serif">"#,
+        r##"<rect x="0" y="0" width="200" height="200" fill="#ffffff"/>"##,
+        r#"<text x="10" y="30" font-size="14">가나다</text>"#,
+        r#"<text x="10" y="60" font-size="14" fill-opacity="0">hidden</text>"#,
+        r#"</svg>"#,
+    );
+    assert!(has_transparent_text_without_font(overlay_svg));
+    let overlay_expanded = expanded(overlay_svg);
+    assert!(has_transparent_text_without_font(&overlay_expanded));
+    assert_eq!(
+        pdf(&fonts, &[overlay_svg.to_string()]),
+        pdf(&fonts, &[overlay_expanded]),
+        "hoisted page with transparent overlay produces identical PDF"
+    );
+}
+
+fn has_transparent_text_without_font(svg: &str) -> bool {
+    let mut rest = svg;
+    while let Some(at) = rest.find("<text ") {
+        let Some(end) = rest[at..].find('>') else {
+            break;
+        };
+        let tag = &rest[at..at + end];
+        if !tag.contains(ATTR) && is_transparent_overlay(tag) {
+            return true;
+        }
+        rest = &rest[at + end..];
+    }
+    false
 }
 
 fn page_texts(svg: &str) -> usize {

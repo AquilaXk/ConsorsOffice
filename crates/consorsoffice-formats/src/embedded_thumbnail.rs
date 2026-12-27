@@ -34,8 +34,8 @@ const HWPX_PREVIEW_ENTRY: &str = "Preview/PrvImage.png";
 const HWP_FILE_HEADER_STREAM: &str = "FileHeader";
 /// Byte offset of the property flags in the 256-byte `FileHeader` (after the 32-byte signature and the version).
 const HWP_PROPERTIES_AT: usize = 36;
-/// Property bits: encrypted (0x02), DRM (0x10) and public-key encrypted (0x100).
-const HWP_PROTECTED_FLAGS: u32 = 0x02 | 0x10 | 0x100;
+/// Property bits: encrypted (0x02), DRM (0x10), public-key encrypted (0x100), and cert DRM (0x400).
+const HWP_PROTECTED_FLAGS: u32 = 0x02 | 0x10 | 0x100 | 0x400;
 const HWPX_MANIFEST: &str = "META-INF/manifest.xml";
 const HWPX_ENCRYPTION_MARK: &str = "encryption-data";
 const OOXML_THUMBNAIL_ENTRY: &str = "docProps/thumbnail.png";

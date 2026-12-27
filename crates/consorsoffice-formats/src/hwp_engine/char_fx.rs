@@ -1,5 +1,17 @@
-//! HWPX (KS X 6101) token mapping for [`TextFx`] underline shapes/colors and `symMark` emphasis
-//! marks (`PD-376`, `PD-379`).
+//! HWPX (KS X 6101) words of the text effects of PD-376: the underline shape and colour (`hh:underline` `type`, `shape`,
+//! `color`) and the emphasis mark (`hh:charPr` `symMark`).
+//!
+//! Reference implementation: rhwp (https://github.com/edwardkim/rhwp, MIT, Copyright (c) 2025-2026 Edward Kim), the 13 line
+//! shape tokens (`src/serializer/hwpx/char_shape_tables/line_shape.rs` lines 3-17), the 7 emphasis tokens
+//! (`char_shape_tables/emphasis.rs` lines 3-11), the underline type tokens (`char_shape_tables/underline.rs` lines 6-26) and the
+//! readers of `type`, `shape` and `symMark` (`src/parser/hwpx/header.rs` lines 630-642 and 734-768). Pinned commit
+//! 1a76570e833917d15817415a53c09ad61ab3203f. The token tables are ported; the rest is written for this model: rhwp keeps an
+//! unchecked colour word and an unbounded shape number, here the 17 underline names and the 5 marks are indexes, a colour is
+//! six hex digits or none, and every read value is checked.
+//!
+//! The 17 `ST_Underline` names and the 13 line shapes only partly coincide, so both directions are a fixed table (PD-379):
+//! the heavy names and `words` take the plain shape, and the four shapes with no name (`CIRCLE`, `SLIM_THICK`, `THICK_SLIM`,
+//! `SLIM_THICK_SLIM`) take the nearest one. Likewise the 5 marks and the 7 tokens.
 
 use crate::rich_char_fx::{TextFx, MAX_EMPHASIS, MAX_UNDERLINE_STYLE};
 use crate::rich_document::normalize_hex_color;

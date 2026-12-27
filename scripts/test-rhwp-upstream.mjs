@@ -97,7 +97,7 @@ test("a temporary repository with the pinned gitlink passes", () => {
   }
 });
 
-test("after PD-956 the Rust workspace manifests and Cargo.lock have no rhwp crate dependency", () => {
+test("after PD-957 the Rust workspace manifests and Cargo.lock have no rhwp crate dependency", () => {
   const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
   assert.equal(shellRhwpVersion(read(SHELL_MANIFEST_REL)), null);
   assert.equal(patchedRhwpPath(read(ROOT_MANIFEST_REL)), null);

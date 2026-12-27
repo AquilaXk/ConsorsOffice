@@ -2,7 +2,6 @@
 
 use std::fmt::Write;
 
-use crate::doc_engine::docx_write_helpers::slice_cell_links;
 use super::hwpx_parts::{
     header_xml, header_xml_with_all, hwpx_col_ctrl_xml, manifest_xml, section_properties_xml,
     text_width, HwpxCharShape, HwpxParaShape, HwpxStyle, CELL_HEIGHT, CONTAINER_XML,
@@ -11,6 +10,7 @@ use super::hwpx_parts::{
     NS_CORE, NS_PARAGRAPH, NS_SECTION, SETTINGS_XML, VERSION_XML,
 };
 pub(crate) use super::hwpx_unpack::section_xml;
+use crate::doc_engine::docx_write_helpers::slice_cell_links;
 use crate::office_codecs::checked_part;
 use crate::rich_char_spacing::MAX_SPACING_PERCENT;
 use crate::rich_document::{

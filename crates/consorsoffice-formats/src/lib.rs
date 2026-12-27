@@ -731,6 +731,9 @@ impl Ole2SecurityGuard {
     pub const HWP5_FLAG_COMPRESSED: u32 = 0x01;
     pub const HWP5_FLAG_ENCRYPTED: u32 = 0x02;
     pub const HWP5_FLAG_DISTRIBUTION: u32 = 0x04;
+    pub const HWP5_FLAG_DRM: u32 = 0x10;
+    pub const HWP5_FLAG_CERT_ENCRYPTED: u32 = 0x100;
+    pub const HWP5_FLAG_CERT_DRM: u32 = 0x400;
 }
 
 /// Zero-allocation 64-bit SWAR XML sanitizer blocking XXE / DTD declarations and escaping XML entities.

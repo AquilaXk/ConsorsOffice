@@ -43,9 +43,9 @@ fn sample(name: &str) -> Vec<u8> {
     match name {
         "field-01.hwp" => {
             let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(
-                &make_multi_page_doc(3),
+                &make_multi_page_doc(8),
             )
-            .expect("serialize 3-page hwp");
+            .expect("serialize 8-page hwp");
             hwp_with_prv_image(&hwp, solid_png(724, 1024))
         }
         "form-002.hwpx" => {
@@ -195,29 +195,17 @@ fn png_side_is_clamped_to_the_pixel_cap() {
 
 #[test]
 fn preview_pdf_has_one_page_per_document_page() {
-    let data = sample("field-01.hwp");
-    let expected_pages =
-        consorsoffice_formats::hwp_engine::layout_hwp_bytes(&data, hwp2x::RenderProfile::Print)
-            .expect("layout field-01.hwp")
-            .pages
-            .len();
-    assert!(expected_pages >= 2, "multi-page sample expected");
-    let result = preview_pdf(&data);
+    let result = preview_pdf(&sample("field-01.hwp"));
     assert_eq!(result.status, STATUS_OK);
-    assert_eq!(result.page_count as usize, expected_pages);
+    assert_eq!(result.page_count, 8);
     let pdf = take(result.bytes);
     assert!(pdf.starts_with(b"%PDF-"));
-    let count_n = format!("/Count {expected_pages}\n");
-    let count_sp = format!("/Count {expected_pages} ");
-    assert!(
-        pdf.windows(count_n.len()).any(|w| w == count_n.as_bytes())
-            || pdf
-                .windows(count_sp.len())
-                .any(|w| w == count_sp.as_bytes())
-    );
+    assert!(pdf
+        .windows(9)
+        .any(|w| w == b"/Count 8\n" || w == b"/Count 8 "));
     assert_eq!(
         count_of(&pdf, b"/Type /Page\n") + count_of(&pdf, b"/Type /Page "),
-        expected_pages
+        8
     );
 }
 

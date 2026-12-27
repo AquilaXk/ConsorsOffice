@@ -3,15 +3,11 @@
 // documents can be edited intentionally.
 import type { CommandDef } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { tryWasmDoc } from '../core/wasm-boundary.ts';
 
 export const CONVERT_EDITABLE_COMMAND_ID = 'file:convert-editable';
 
-interface EditableEngine {
-  convertToEditable?: () => void;
-}
-
-const engineOf = (wasm: WasmBridge): EditableEngine | null =>
-  (wasm as unknown as { doc: EditableEngine | null }).doc;
+const engineOf = (wasm: WasmBridge) => tryWasmDoc(wasm, ['convertToEditable']);
 
 export const convertEditableCommand: CommandDef = {
   id: CONVERT_EDITABLE_COMMAND_ID,

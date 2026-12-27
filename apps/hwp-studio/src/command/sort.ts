@@ -8,6 +8,7 @@ import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { InputHandler } from '@/engine/input-handler';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { requireWasmDoc } from '../core/wasm-boundary.ts';
 import {
   DEFAULT_SORT_OPTIONS,
   SORT_MAX_FIELDS,
@@ -33,7 +34,12 @@ export type SortBlock =
   | { readonly kind: 'body'; readonly section: number; readonly start: number; readonly count: number }
   | { readonly kind: 'cells'; readonly section: number; readonly parentPara: number; readonly control: number; readonly cells: readonly number[] };
 
-const engineOf = (wasm: WasmBridge): SortEngine => (wasm as unknown as { doc: SortEngine }).doc;
+const engineOf = (wasm: WasmBridge): SortEngine =>
+  requireWasmDoc(
+    wasm,
+    ['permuteParagraphs', 'permuteCellParagraphs', 'splitParagraph', 'mergeParagraph', 'getParaPropertiesAt', 'applyParaFormat'],
+    'tool:sort',
+  );
 
 function structuralControlsOf(wasm: WasmBridge, block: SortBlock): number[] {
   if (block.kind !== 'body' || block.start !== 0) return [];

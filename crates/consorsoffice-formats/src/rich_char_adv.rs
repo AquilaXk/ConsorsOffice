@@ -230,18 +230,6 @@ impl CharAdvanced {
         xml
     }
 
-    /// Applies a DOCX run property (`w:w`, `w:kern`, `w:position`, `w:snapToGrid`) with its `w:val`; any other is ignored.
-    pub(crate) fn apply_docx_property(&mut self, name: &str, val: Option<&str>) {
-        let number = val.and_then(|v| v.trim().parse::<i64>().ok());
-        match name {
-            "w:snapToGrid" => self.grid_snap_off = !crate::rich_xml::toggle_on(val),
-            "w:w" => self.scale_percent = number.and_then(char_scale),
-            "w:kern" => self.kerning_half_pt = number.and_then(char_kerning),
-            "w:position" => self.position_half_pt = number.and_then(char_position),
-            _ => {}
-        }
-    }
-
     /// The settings of an ODT `style:text-properties` element; `size_half_pt` is the size the position
     /// is measured against.
     pub(crate) fn from_odt(attrs: &Attrs<'_>, size_half_pt: Option<u16>) -> Self {

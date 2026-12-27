@@ -782,7 +782,12 @@
         isBusy: () => running || regenerating,
         isImeComposing,
         resend: (msg) => void runTurn({ prompt: msg.text }),
-        resendRawPii: (msg) => threadCtrl?.resendRawPii(msg),
+        resendRawPii: (msg) => {
+          const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+          if (piiMode === "mandatory" || piiMode === "block_egress") return;
+          threadCtrl?.resendRawPii(msg);
+        },
+        getEnterprisePolicy: () => modelUi.getEnterprisePolicy?.() || null,
         editBranch: (msg, nextPrompt) => threadCtrl?.editAndBranch(msg, nextPrompt),
         notify: (text) => setStatusFeedback?.(text),
         rerender: () => renderThread({ keepScroll: true }),

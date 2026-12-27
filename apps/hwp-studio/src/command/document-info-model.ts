@@ -4,6 +4,7 @@
 // dialog is not exposed by the engine (PD-403), so this model takes only the fields it has and
 // fails closed on anything else.
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { isRecord, parseWasmJson, readWasmFileName, tryWasmDoc } from '../core/wasm-boundary.ts';
 
 export interface DocumentInfoEngine {
   getDocumentInfo(): string;
@@ -26,7 +27,7 @@ export const DOCUMENT_INFO_MAX_FONTS = 64;
 export const DOCUMENT_INFO_MAX_FONT_NAME = 64;
 
 const engineOf = (wasm: WasmBridge): DocumentInfoEngine | null =>
-  (wasm as unknown as { doc: DocumentInfoEngine | null }).doc;
+  tryWasmDoc(wasm, ['getDocumentInfo']);
 
 function textOf(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
@@ -61,16 +62,12 @@ function fontsOf(value: unknown): string[] {
 
 /** The summary of the loaded document; throws when the engine's JSON is not an object. */
 export function parseDocumentInfo(raw: string, fileName: string): DocumentInfoSummary {
-  let parsed: unknown;
+  let info: Record<string, unknown>;
   try {
-    parsed = JSON.parse(raw);
+    info = parseWasmJson(raw, isRecord, 'getDocumentInfo');
   } catch {
     throw new Error('문서 정보를 읽을 수 없습니다.');
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('문서 정보를 읽을 수 없습니다.');
-  }
-  const info = parsed as Record<string, unknown>;
   return {
     fileName: baseNameOf(fileName),
     version: textOf(info.version, DOCUMENT_INFO_MAX_VERSION),
@@ -86,8 +83,8 @@ export function parseDocumentInfo(raw: string, fileName: string): DocumentInfoSu
 /** Reads the engine's document info for the loaded document. */
 export function readDocumentInfo(wasm: WasmBridge): DocumentInfoSummary {
   const engine = engineOf(wasm);
-  if (!engine || typeof engine.getDocumentInfo !== 'function') throw new Error('문서 정보를 읽을 수 없습니다.');
-  return parseDocumentInfo(engine.getDocumentInfo(), (wasm as unknown as { fileName?: unknown }).fileName);
+  if (!engine) throw new Error('문서 정보를 읽을 수 없습니다.');
+  return parseDocumentInfo(engine.getDocumentInfo(), readWasmFileName(wasm));
 }
 
 /** The label/value rows of the dialog; the order is the order the dialog shows them. */

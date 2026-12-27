@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "useDefineForClassFields": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@wasm/rhwp.js": ["../../vendor/rhwp-core/rhwp.js"],
+      "@upstream/*": ["../../third_party/rhwp/rhwp-studio/src/*"],
+      "@/*": ["../../third_party/rhwp/rhwp-studio/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "vite.config.ts"],
+  "exclude": ["static/storage-shim.js", "vite.candidate.config.ts"]
+}

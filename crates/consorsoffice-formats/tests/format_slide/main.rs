@@ -24,6 +24,7 @@ mod slide_parity_pd398;
 mod slide_parity_pd427;
 mod slide_parity_pd473;
 mod slide_picture_crop_pd402;
+mod slide_pptx5_integration;
 mod slide_size_pd402;
 mod slide_table_merge_pd402;
 mod slide_text_body_pd449;

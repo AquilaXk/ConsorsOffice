@@ -23,8 +23,10 @@ import { showHmlImportWarning } from '@/ui/hml-import-warning';
 import { showToast } from '@/ui/toast';
 import { isDocumentOpenCancelled, loadDocumentForOpen } from './password-open.ts';
 import { isWasmTrap } from './wasm-guard.ts';
+import { assertWasmPreflight, type WasmPreflightFallbackEvent } from './wasm-preflight.ts';
 import { dropTrappedDocument } from '../core/wasm-bridge-recovery.ts';
-import { refreshCodeFields, type CodeFieldEngine } from '../command/date-time-model.ts';
+import { tryWasmDoc } from '../core/wasm-boundary.ts';
+import { refreshCodeFields } from '../command/date-time-model.ts';
 import { t } from '@/i18n/index.ts';
 
 /** View state the open pipeline writes and the status-bar listeners read. */
@@ -47,6 +49,7 @@ export interface OpenPipelineDeps {
   getToolbar: () => Toolbar | null;
   sbMessage: () => HTMLElement;
   sbSection: () => HTMLElement;
+  onPreflightFallback?: (event: WasmPreflightFallbackEvent) => void;
 }
 
 export interface OpenPipeline {
@@ -193,7 +196,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
       await updateLoadProgress(82, '페이지 렌더 준비 중…');
       const savedZoomFitMode = userSettings.getViewSettings().zoomFitMode;
       // 날짜/시간 코드: the official program writes the text of a date code again whenever a document is opened (PD-447).
-      const codeEngine = (wasm as unknown as { doc: CodeFieldEngine | null }).doc;
+      const codeEngine = tryWasmDoc(wasm, ['getFieldList', 'setCodeFieldTexts']);
       if (codeEngine) refreshCodeFields(codeEngine, new Date(), wasm.fileName);
       await getCanvasView()?.loadDocument();
       // 쪽 크기를 알 수 있는 첫 시점이다 — 저장된 맞춤은 이 문서의 쪽으로 다시 계산한다.
@@ -309,6 +312,13 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
         resetLoadProgressClock();
         await updateLoadProgress(0, '문서 데이터 준비 중…');
       }
+      await updateLoadProgress(20, '문서 안전성 사전 검사 중…');
+      await assertWasmPreflight(data, fileName, {
+        onFallback: (fallbackEvent) => {
+          eventBus.emit('wasm-preflight-fallback', fallbackEvent);
+          deps.onPreflightFallback?.(fallbackEvent);
+        },
+      });
       await updateLoadProgress(25, '문서 파싱 및 쪽 계산 중…');
       const docInfo = await loadDocumentForOpen(wasm, data, fileName);
       prepareCanvasRendererDocument();

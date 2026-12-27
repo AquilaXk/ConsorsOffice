@@ -12,11 +12,11 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESSES = {
   formats: {
     format_core: { modules: 37, tests: 259 },
-    format_doc: { modules: 57, tests: 451 },
+    format_doc: { modules: 58, tests: 458 },
     format_hwp: { modules: 9, tests: 75 },
     format_pages: { modules: 23, tests: 179 },
     format_sheet: { modules: 72, tests: 509 },
-    format_slide: { modules: 22, tests: 165 },
+    format_slide: { modules: 23, tests: 175 },
     format_zip: { modules: 2, tests: 3 },
   },
   sheet: {
@@ -27,7 +27,7 @@ const HARNESSES = {
     sheet_openformula_conformance: { modules: 16, tests: 873 },
   },
   app: {
-    app_copilot: { modules: 25, tests: 127 },
+    app_copilot: { modules: 26, tests: 133 },
     app_doc: { modules: 39, tests: 163 },
     app_sheet: { modules: 46, tests: 229 },
   },
@@ -37,8 +37,8 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3538;
-const BASELINE_MODULES = 419;
+const BASELINE_TESTS = 3551;
+const BASELINE_MODULES = 422;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

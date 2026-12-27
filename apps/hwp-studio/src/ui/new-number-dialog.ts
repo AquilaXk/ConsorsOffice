@@ -4,6 +4,7 @@
 import { ModalDialog } from '@/ui/dialog';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
+import type { WasmBridge } from '@/core/wasm-bridge';
 import { parsePageNumberStart } from '../command/page-number-model.ts';
 import { applyThroughRouter } from '@/ui/dialog-apply';
 
@@ -20,13 +21,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 }
 
 export class NewNumberDialog extends ModalDialog {
-  private wasm: any;
+  private wasm: WasmBridge;
   private eventBus: EventBus;
   private cursorPos: { sec: number; para: number; offset: number };
   private numInput!: HTMLInputElement;
   private stepButtons: HTMLButtonElement[] = [];
 
-  constructor(wasm: any, eventBus: EventBus, pos: { sec: number; para: number; offset: number }, private services?: CommandServices) {
+  constructor(wasm: WasmBridge, eventBus: EventBus, pos: { sec: number; para: number; offset: number }, private services?: CommandServices) {
     super(t('dialog.newNumber.title'), 230);
     this.wasm = wasm;
     this.eventBus = eventBus;

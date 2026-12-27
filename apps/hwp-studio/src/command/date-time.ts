@@ -10,6 +10,7 @@ import { showToast } from '@/ui/toast';
 import { insertTextWithMutationEffects } from '@/engine/command';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { DocumentPosition } from '@/core/types';
+import { parseOkResponse, requireWasmDoc } from '../core/wasm-boundary.ts';
 import {
   DATE_COUNTRIES,
   formatDateTime,
@@ -23,16 +24,8 @@ export const DATE_STRING_COMMAND_ID = 'insert:date-string';
 export const DATE_CODE_COMMAND_ID = 'insert:date-code';
 export const DATE_FORMAT_COMMAND_ID = 'insert:date-format';
 
-interface DateFieldEngine {
-  insertDateField(section: number, paragraph: number, charOffset: number, command: string, text: string): string;
-  insertDateFieldInCell(
-    section: number, parentParagraph: number, control: number, cell: number, cellParagraph: number,
-    charOffset: number, isTextbox: boolean, command: string, text: string,
-  ): string;
-}
-
-const engineOf = (services: CommandServices): DateFieldEngine =>
-  (services.wasm as unknown as { doc: DateFieldEngine }).doc;
+const engineOf = (services: CommandServices) =>
+  requireWasmDoc(services.wasm, ['insertDateField', 'insertDateFieldInCell'], 'insert:date-code');
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -101,9 +94,10 @@ export function insertDateCode(services: CommandServices, choice: DateFormatChoi
         const raw = isFirstLevelCell(pos)
           ? engine.insertDateFieldInCell(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, pos.cellIndex!, pos.cellParaIndex!, pos.charOffset, pos.isTextBox === true, choice.format, text)
           : engine.insertDateField(pos.sectionIndex, pos.paragraphIndex, pos.charOffset, choice.format, text);
-        const result = JSON.parse(raw) as { ok?: boolean; charOffset?: number };
+        const result = parseOkResponse(raw, 'insertDateField');
         if (result.ok !== true) throw new Error('insertDateField not ok');
-        return { ...pos, charOffset: result.charOffset ?? pos.charOffset };
+        const nextOffset = typeof result.charOffset === 'number' ? result.charOffset : pos.charOffset;
+        return { ...pos, charOffset: nextOffset };
       },
     });
   } catch (err) {

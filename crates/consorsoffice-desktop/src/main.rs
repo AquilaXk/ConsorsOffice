@@ -6,6 +6,7 @@
 
 mod app_commands;
 mod app_quit;
+mod audit_log;
 mod confirm_dialog;
 mod conflict_recovery;
 mod copilot_http;
@@ -184,6 +185,12 @@ async fn ipc_dispatch(
         let draw = |hwpx: &[u8], options: &PdfWriteOptions| {
             doc_pdf::hwpx_to_pdf(hwpx, options, &pdf_fonts::shared_font_db(&font_dirs))
         };
+        let draw_doc_pdf = |bytes: &[u8],
+                            fmt: consorsoffice_formats::DocumentFormat,
+                            title: Option<&str>,
+                            options: &PdfWriteOptions| {
+            doc_pdf::doc_to_pdf(bytes, fmt, title, options)
+        };
         let draw_pages_pdf =
             |pages_bytes: &[u8], title: Option<&str>| doc_pdf::pages_to_pdf(pages_bytes, title);
         let save_hwp = |hwpx: &[u8]| doc_hwp::hwpx_to_hwp(hwpx);
@@ -198,14 +205,45 @@ async fn ipc_dispatch(
                 copilot_http::send_stream_piece(channel, event);
             }
         };
+        let (enterprise_guard, audit_required) = match enterprise_policy::runtime_policy() {
+            Ok(policy) => {
+                if policy.audit_log.enabled {
+                    match audit_log::runtime_status_for_enabled() {
+                        Ok(()) => (policy.copilot_guard(), true),
+                        Err(err) => (
+                            consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(
+                                format!("감사 로그 초기화 실패: {err}"),
+                            ),
+                            true,
+                        ),
+                    }
+                } else {
+                    (policy.copilot_guard(), false)
+                }
+            }
+            Err(err) => (
+                consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(err),
+                false,
+            ),
+        };
+        let audit_sink = |event: &consorsoffice_app::copilot::types::CopilotAuditEvent<'_>| {
+            audit_log::record_runtime_event(event, audit_required).map_err(|err| {
+                consorsoffice_formats::ConsorsOfficeError::SecurityViolation(format!(
+                    "감사 로그 기록에 실패하여 요청이 차단되었습니다: {err}"
+                ))
+            })
+        };
         let writers = ShellWriters {
             pdf: Some(&draw),
+            doc_pdf: Some(&draw_doc_pdf),
             pages_pdf: Some(&draw_pages_pdf),
             hwp: Some(&save_hwp),
             thumbnail: Some(&draw_thumb),
             llm: Some(&copilot_http::complete),
             llm_stream: Some(&copilot_http::complete_stream),
             copilot_events: stream_channel.is_some().then_some(&emit as _),
+            copilot_enterprise: Some(&enterprise_guard),
+            copilot_audit: Some(&audit_sink),
         };
         ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             &command, &payload, &owner, writers,
@@ -539,6 +577,12 @@ fn register_bundled_pdf_face(context: &tauri::Context<tauri::Wry>) {
     if let Err(err) = registered {
         eprintln!("PDF 번들 글꼴: {err}");
     }
+    let bold_key = tauri::utils::assets::AssetKey::from(pdf_font_face::BOLD_FACE_ASSET);
+    if let Some(bold_woff2) = context.assets().get(&bold_key) {
+        if let Err(err) = pdf_font_face::register_bold(&bold_woff2) {
+            eprintln!("PDF 번들 굵은 글꼴: {err}");
+        }
+    }
 }
 
 /// Whether the first argument requests the headless version line (PD-691).
@@ -656,8 +700,17 @@ fn main() {
         ])
         .setup(move |app| {
             let app_data_dir = app.path().app_data_dir().ok();
-            if let Err(err) = enterprise_policy::init_runtime(app_data_dir.as_deref()) {
-                eprintln!("enterprise policy: {err}");
+            match enterprise_policy::init_runtime(app_data_dir.as_deref()) {
+                Ok(policy) => {
+                    if let Err(err) =
+                        audit_log::init_runtime(app_data_dir.as_deref(), policy.audit_log)
+                    {
+                        eprintln!("audit log: {err}");
+                    }
+                }
+                Err(err) => {
+                    eprintln!("enterprise policy: {err}");
+                }
             }
             printer_options::restore(app.handle());
             app.manage(shell_caller::ShellTokens::default());

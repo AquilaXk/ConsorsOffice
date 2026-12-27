@@ -6,12 +6,13 @@
 import { showToast } from '@/ui/toast';
 import type { CommandDef } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { requireWasmDoc } from '../core/wasm-boundary.ts';
 import { insertColumnDefBreakAt, type ColumnDefBreakEngine } from './column-break-model.ts';
 
 export const COLUMN_DEF_BREAK_COMMAND_ID = 'page:column-def-break';
 
 const engineOf = (wasm: WasmBridge): ColumnDefBreakEngine =>
-  (wasm as unknown as { doc: ColumnDefBreakEngine | null }).doc as ColumnDefBreakEngine;
+  requireWasmDoc(wasm, ['insertColumnDefBreak', 'getParagraphLength', 'splitParagraph'], 'page:column-def-break');
 
 export const columnDefBreakCommand: CommandDef = {
   id: COLUMN_DEF_BREAK_COMMAND_ID,

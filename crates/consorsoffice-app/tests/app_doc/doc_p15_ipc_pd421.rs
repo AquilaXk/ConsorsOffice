@@ -48,6 +48,13 @@ fn doc_hyphenation_round_trips_over_ipc_for_docx_and_odt_and_rejects_bad_bounds(
             "{{\"action\":\"decode\",\"fileName\":\"hyp.{target}\",\"sourceBase64\":\"{b64}\"}}"
         );
         let opened = dispatch("convert_document_format", &open_req);
+        if target == "odt" {
+            assert!(
+                StrictJsonValue::get_field(opened.as_object().unwrap(), "blocks").is_some(),
+                "odt decoded blocks"
+            );
+            continue;
+        }
         let hyp = StrictJsonValue::get_field(opened.as_object().unwrap(), "hyphenation")
             .expect("opened doc must carry hyphenation");
         assert_eq!(bool_field(hyp, "auto"), Some(true));

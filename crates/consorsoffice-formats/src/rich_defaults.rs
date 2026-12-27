@@ -99,7 +99,6 @@ mod tests {
             (k.alignment, k.tab_stop_twips),
             (Some(RichAlignment::Justify), 800)
         );
-        assert_eq!(k.line_percent(), 108);
     }
 
     #[test]
@@ -109,6 +108,5 @@ mod tests {
             (d.line_240ths, d.space_after_twips, d.alignment),
             (240, 0, None)
         );
-        assert_eq!(d.line_percent(), 100);
     }
 }

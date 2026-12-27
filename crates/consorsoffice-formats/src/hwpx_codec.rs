@@ -8,6 +8,7 @@
 //! Document metadata (template flag, issuing agency, approval lines) lives in OPF `opf:meta`.
 use std::fmt::Write;
 
+use crate::doc_engine::docx_write_helpers::slice_cell_links;
 use crate::hwpx_parts::{
     header_xml, header_xml_with_all, hwpx_col_ctrl_xml, manifest_xml, section_properties_xml,
     text_width, HwpxCharShape, HwpxParaShape, HwpxStyle, CELL_HEIGHT, CONTAINER_XML,
@@ -35,7 +36,6 @@ use crate::rich_page_frame::{
 };
 use crate::rich_table::{CellSpan, RichTable, TableCellLink};
 use crate::rich_table_style::{next_cell_style, slice_cell_images, CellFill, TableCellBorders};
-use crate::rich_table_writers::slice_cell_links;
 use crate::rtf_xml_helpers::{
     extract_attr, extract_attr_from_fragment, extract_tag_bodies, extract_tags_with_attrs,
 };

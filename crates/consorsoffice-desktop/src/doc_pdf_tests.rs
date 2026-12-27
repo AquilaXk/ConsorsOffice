@@ -224,14 +224,20 @@ fn bytes_that_are_no_document_are_an_error_not_a_panic() {
     assert!(hwpx_to_pdf(&broken, &options, &fonts).is_err());
 }
 
-/// The whole save path of a converted document: the engine's request handler hands the HWPX to the
-/// renderer, answers with the PDF, and the shell's save check accepts that PDF.
+/// The whole save path of a converted DOCX document (PD-956): the engine's request handler hands
+/// the DOCX bytes directly to `doc_to_pdf` (`docx4-layout` + `docx4-pdf`), answers with PDF 1.7,
+/// and the shell's save check accepts that PDF without any HWPX detour.
 #[test]
 fn a_converted_document_passes_through_the_engine_response_and_the_save_check() {
-    let Some(fonts) = fonts() else { return };
-    let draw = |hwpx: &[u8], options: &PdfWriteOptions| hwpx_to_pdf(hwpx, options, &fonts);
+    if crate::pdf_font_face::bytes().is_none() {
+        return;
+    }
+    let draw =
+        |bytes: &[u8], format: DocumentFormat, title: Option<&str>, options: &PdfWriteOptions| {
+            doc_to_pdf(bytes, format, title, options)
+        };
     let payload = r#"{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서","blocks":[{"type":"paragraph","heading":1,"runs":[{"text":"제목"}]},{"type":"paragraph","runs":[{"text":"본문 text","bold":true}]}],"pdf":{"watermark":"초안"}}"#;
-    let response = consorsoffice_app::ConsorsOfficeIpcRouter::dispatch_with_pdf_renderer(
+    let response = consorsoffice_app::ConsorsOfficeIpcRouter::dispatch_with_doc_pdf_renderer(
         "convert_document_format",
         payload,
         &draw,
@@ -244,6 +250,7 @@ fn a_converted_document_passes_through_the_engine_response_and_the_save_check() 
     let base64 = &response[start..start + response[start..].find('"').unwrap()];
     let request = crate::save_file::SaveRequest::parse("보고서.pdf", base64).expect("save check");
     let pdf = request.bytes();
+    assert!(pdf.starts_with(b"%PDF-1.7"), "expected PDF 1.7 header");
     verify_exported_pdf(pdf, 1, true).expect("one page");
     assert_searchable(pdf, "제목 본문 text 초안");
 }
@@ -509,4 +516,26 @@ fn pages_to_pdf_exports_direct_pdf17_via_pgx2_without_hwpx_detour() {
     let pages = page_count(&pdf);
     assert!(pages >= 1, "expected at least one PDF page");
     verify_exported_pdf(&pdf, pages, true).expect("valid exported PDF");
+}
+
+#[test]
+fn doc_to_pdf_exports_direct_pdf17_via_docx4_without_hwpx_detour() {
+    if crate::pdf_font_face::bytes().is_none() {
+        return;
+    }
+    let doc = document(0);
+    let docx_bytes =
+        UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).expect("docx");
+    let pdf = doc_to_pdf(
+        &docx_bytes,
+        DocumentFormat::Docx,
+        Some("보고서"),
+        &PdfWriteOptions::default(),
+    )
+    .expect("docx->pdf");
+    assert!(pdf.starts_with(b"%PDF-1.7"), "expected PDF 1.7 header");
+    let pages = page_count(&pdf);
+    assert!(pages >= 1, "expected at least one PDF page");
+    verify_exported_pdf(&pdf, pages, true).expect("valid exported PDF");
+    assert_searchable(&pdf, "분기 보고서 Quarterly");
 }

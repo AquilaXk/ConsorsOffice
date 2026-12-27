@@ -13,6 +13,9 @@
 //!
 //! Fail-closed: malformed policy/paths/certificates return an error and network requests are refused.
 
+use crate::audit_log::AuditLogConfig;
+use consorsoffice_app::copilot::cache::is_google_ai_studio_host;
+use consorsoffice_app::copilot::types::{CopilotEnterpriseGuard, NetworkMode, PiiMode};
 use consorsoffice_formats::base64_codec;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -24,6 +27,11 @@ pub const POLICY_FILE_NAME: &str = "enterprise-policy.json";
 pub const ENV_POLICY_PATH: &str = "CONSORSOFFICE_ENTERPRISE_POLICY";
 pub const ENV_PROXY: &str = "CONSORSOFFICE_PROXY";
 pub const ENV_CA_BUNDLE: &str = "CONSORSOFFICE_CA_BUNDLE";
+pub const ENV_COPILOT_PII_MODE: &str = "CONSORSOFFICE_COPILOT_PII_MODE";
+pub const ENV_COPILOT_REQUIRE_ZDR: &str = "CONSORSOFFICE_COPILOT_REQUIRE_ZDR";
+pub const ENV_COPILOT_ZDR_ATTESTED_HOSTS: &str = "CONSORSOFFICE_COPILOT_ZDR_ATTESTED_HOSTS";
+pub const ENV_NETWORK_MODE: &str = "CONSORSOFFICE_NETWORK_MODE";
+pub const ENV_AUDIT_LOG_ENABLED: &str = "CONSORSOFFICE_AUDIT_LOG_ENABLED";
 pub const MAX_POLICY_BYTES: usize = 64 * 1024;
 pub const MAX_CA_BUNDLE_BYTES: usize = 1024 * 1024;
 pub const MAX_CA_CERTS: usize = 32;
@@ -38,6 +46,11 @@ pub struct EnterpriseEnv {
     pub copilot_provider: Option<String>,
     pub copilot_base_url: Option<String>,
     pub copilot_model: Option<String>,
+    pub copilot_pii_mode: Option<String>,
+    pub copilot_require_zdr: Option<String>,
+    pub copilot_zdr_attested_hosts: Option<String>,
+    pub network_mode: Option<String>,
+    pub audit_log_enabled: Option<String>,
     pub proxy_url: Option<String>,
     pub https_proxy: Option<String>,
     pub http_proxy: Option<String>,
@@ -54,6 +67,11 @@ impl EnterpriseEnv {
             copilot_provider: get("CONSORSOFFICE_COPILOT_PROVIDER"),
             copilot_base_url: get("CONSORSOFFICE_COPILOT_BASE_URL"),
             copilot_model: get("CONSORSOFFICE_COPILOT_MODEL"),
+            copilot_pii_mode: get(ENV_COPILOT_PII_MODE),
+            copilot_require_zdr: get(ENV_COPILOT_REQUIRE_ZDR),
+            copilot_zdr_attested_hosts: get(ENV_COPILOT_ZDR_ATTESTED_HOSTS),
+            network_mode: get(ENV_NETWORK_MODE),
+            audit_log_enabled: get(ENV_AUDIT_LOG_ENABLED),
             proxy_url: get(ENV_PROXY),
             https_proxy: get("HTTPS_PROXY").or_else(|| get("https_proxy")),
             http_proxy: get("HTTP_PROXY").or_else(|| get("http_proxy")),
@@ -70,6 +88,7 @@ struct PolicyFile {
     schema_version: u32,
     copilot: PolicyCopilot,
     network: PolicyNetwork,
+    audit_log: PolicyAuditLog,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +99,9 @@ struct PolicyCopilot {
     model: String,
     lock_provider: bool,
     allowed_hosts: Vec<String>,
+    pii_mode: String,
+    require_zdr: bool,
+    zdr_attested_hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +110,35 @@ struct PolicyNetwork {
     proxy_url: String,
     no_proxy: Vec<String>,
     ca_bundle_path: String,
+    network_mode: String,
+}
+
+fn default_audit_max_file_bytes() -> u64 {
+    crate::audit_log::DEFAULT_AUDIT_MAX_FILE_BYTES
+}
+
+fn default_audit_max_files() -> u8 {
+    crate::audit_log::DEFAULT_AUDIT_MAX_FILES
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct PolicyAuditLog {
+    enabled: bool,
+    #[serde(default = "default_audit_max_file_bytes")]
+    max_file_bytes: u64,
+    #[serde(default = "default_audit_max_files")]
+    max_files: u8,
+}
+
+impl Default for PolicyAuditLog {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_file_bytes: default_audit_max_file_bytes(),
+            max_files: default_audit_max_files(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -97,11 +148,18 @@ pub struct EnterpriseCopilot {
     pub model: Option<String>,
     pub lock_provider: bool,
     pub allowed_hosts: Vec<String>,
+    pub pii_mode: PiiMode,
+    pub require_zdr: bool,
+    pub zdr_attested_hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EnterprisePolicy {
     pub copilot: EnterpriseCopilot,
+    /// Network separation mode (`cloud` | `lan_only` | `loopback_only`).
+    pub network_mode: NetworkMode,
+    /// Tamper-evident metadata-only audit log configuration (`<app_data_dir>/audit/`).
+    pub audit_log: AuditLogConfig,
     /// Explicit proxy URL for HTTPS requests (`CONSORSOFFICE_PROXY` / policy / `HTTPS_PROXY` / `ALL_PROXY`).
     pub https_proxy: Option<String>,
     /// Explicit proxy URL for HTTP requests (`CONSORSOFFICE_PROXY` / policy / `HTTP_PROXY` / `ALL_PROXY`).
@@ -142,6 +200,13 @@ pub struct EnterprisePolicyView {
     pub model: Option<String>,
     pub lock_provider: bool,
     pub allowed_hosts: Vec<String>,
+    pub pii_mode: String,
+    pub require_zdr: bool,
+    pub zdr_attested_hosts: Vec<String>,
+    pub network_mode: String,
+    pub audit_log_enabled: bool,
+    pub audit_log_max_file_bytes: u64,
+    pub audit_log_max_files: u8,
     pub proxy_configured: bool,
     pub ca_bundle_configured: bool,
     pub source: String,
@@ -162,10 +227,30 @@ impl EnterprisePolicy {
             || self.copilot.model.is_some()
             || self.copilot.lock_provider
             || !self.copilot.allowed_hosts.is_empty()
+            || self.copilot.pii_mode != PiiMode::Optional
+            || self.copilot.require_zdr
+            || !self.copilot.zdr_attested_hosts.is_empty()
+            || self.network_mode != NetworkMode::Cloud
+            || self.audit_log.enabled
             || self.https_proxy.is_some()
             || self.http_proxy.is_some()
             || !self.no_proxy.is_empty()
             || self.ca_bundle_path.is_some()
+    }
+
+    pub fn copilot_guard(&self) -> CopilotEnterpriseGuard {
+        CopilotEnterpriseGuard {
+            policy_load_error: None,
+            pii_mode: self.copilot.pii_mode,
+            network_mode: self.network_mode,
+            require_zdr: self.copilot.require_zdr,
+            zdr_attested_hosts: self.copilot.zdr_attested_hosts.clone(),
+            allowed_hosts: self.copilot.allowed_hosts.clone(),
+            lock_provider: self.copilot.lock_provider,
+            locked_provider: self.copilot.provider.clone(),
+            locked_base_url: self.copilot.base_url.clone(),
+            locked_model: self.copilot.model.clone(),
+        }
     }
 
     pub fn view(&self) -> Option<EnterprisePolicyView> {
@@ -176,12 +261,23 @@ impl EnterprisePolicy {
             managed: self.copilot.provider.is_some()
                 || self.copilot.base_url.is_some()
                 || self.copilot.model.is_some()
-                || self.copilot.lock_provider,
+                || self.copilot.lock_provider
+                || self.copilot.pii_mode != PiiMode::Optional
+                || self.copilot.require_zdr
+                || self.network_mode != NetworkMode::Cloud
+                || self.audit_log.enabled,
             provider: self.copilot.provider.clone(),
             base_url: self.copilot.base_url.clone(),
             model: self.copilot.model.clone(),
             lock_provider: self.copilot.lock_provider,
             allowed_hosts: self.copilot.allowed_hosts.clone(),
+            pii_mode: self.copilot.pii_mode.as_str().to_string(),
+            require_zdr: self.copilot.require_zdr,
+            zdr_attested_hosts: self.copilot.zdr_attested_hosts.clone(),
+            network_mode: self.network_mode.as_str().to_string(),
+            audit_log_enabled: self.audit_log.enabled,
+            audit_log_max_file_bytes: self.audit_log.max_file_bytes,
+            audit_log_max_files: self.audit_log.max_files,
             proxy_configured: self.https_proxy.is_some() || self.http_proxy.is_some(),
             ca_bundle_configured: self.ca_bundle_path.is_some(),
             source: self.source.as_str().to_string(),
@@ -208,18 +304,29 @@ impl EnterprisePolicy {
         }
     }
 
-    /// Returns the validated proxy for a target, respecting `NO_PROXY` and never proxying loopback targets.
+    /// Returns the validated proxy for a target, respecting `NO_PROXY`, `networkMode`, and never proxying loopback targets.
     pub fn proxy_for(
         &self,
         host: &str,
         port: u16,
         is_https: bool,
     ) -> Result<Option<ProxyEndpoint>, String> {
+        let target = strip_ipv6_brackets(host);
+        if is_loopback_or_localhost(target) {
+            return Ok(None);
+        }
+        if self.network_mode == NetworkMode::LoopbackOnly {
+            if self.proxy_url_for(is_https).is_some() {
+                return Err(
+                    "루프백 전용 네트워크 정책에서는 프록시를 사용할 수 없습니다.".to_string(),
+                );
+            }
+            return Ok(None);
+        }
         let Some(raw) = self.proxy_url_for(is_https) else {
             return Ok(None);
         };
-        let target = strip_ipv6_brackets(host);
-        if is_loopback_or_localhost(target) || no_proxy_matches(&self.no_proxy, target, port) {
+        if no_proxy_matches(&self.no_proxy, target, port) {
             return Ok(None);
         }
         parse_proxy_url(raw).map(Some)
@@ -467,6 +574,132 @@ pub fn load_enterprise_policy(
         }
     }
 
+    let file_pii_mode = PiiMode::parse(file_policy.copilot.pii_mode.trim()).ok_or_else(|| {
+        "기업 정책의 piiMode는 optional, mandatory, block_egress 중 하나여야 합니다.".to_string()
+    })?;
+    policy.copilot.pii_mode = match env
+        .copilot_pii_mode
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => {
+            let env_mode = PiiMode::parse(raw).ok_or_else(|| {
+                "기업 정책의 piiMode는 optional, mandatory, block_egress 중 하나여야 합니다."
+                    .to_string()
+            })?;
+            if used_file && pii_mode_rank(env_mode) < pii_mode_rank(file_pii_mode) {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 개인정보 보호 수준(piiMode)을 완화할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_mode
+        }
+        None => file_pii_mode,
+    };
+
+    policy.copilot.require_zdr = match env
+        .copilot_require_zdr
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => {
+            let env_zdr = parse_env_bool(raw, "requireZdr")?;
+            if used_file && file_policy.copilot.require_zdr && !env_zdr {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 ZDR 요구(requireZdr)를 해제할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_zdr
+        }
+        None => file_policy.copilot.require_zdr,
+    };
+
+    let raw_zdr_hosts: Vec<String> = match env
+        .copilot_zdr_attested_hosts
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => raw
+            .split([',', ' ', '\t', '\n'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect(),
+        None => file_policy.copilot.zdr_attested_hosts.clone(),
+    };
+    if raw_zdr_hosts.len() > MAX_ALLOWED_HOSTS {
+        return Err("ZDR 인증 호스트 목록 개수가 상한을 초과했습니다.".to_string());
+    }
+    for raw in &raw_zdr_hosts {
+        let host = validate_host_pattern(raw)?;
+        if is_google_ai_studio_host(&host) {
+            return Err(
+                "generativelanguage.googleapis.com은 ZDR 인증 호스트로 등록할 수 없습니다."
+                    .to_string(),
+            );
+        }
+        if !policy.copilot.zdr_attested_hosts.contains(&host) {
+            policy.copilot.zdr_attested_hosts.push(host);
+        }
+    }
+
+    let file_network_mode = NetworkMode::parse(file_policy.network.network_mode.trim())
+        .ok_or_else(|| {
+            "기업 정책의 networkMode는 cloud, lan_only, loopback_only 중 하나여야 합니다."
+                .to_string()
+        })?;
+    policy.network_mode = match env
+        .network_mode
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => {
+            let env_mode = NetworkMode::parse(raw).ok_or_else(|| {
+                "기업 정책의 networkMode는 cloud, lan_only, loopback_only 중 하나여야 합니다."
+                    .to_string()
+            })?;
+            if used_file && network_mode_rank(env_mode) < network_mode_rank(file_network_mode) {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 네트워크 분리 수준(networkMode)을 완화할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_mode
+        }
+        None => file_network_mode,
+    };
+
+    let audit_enabled = match env
+        .audit_log_enabled
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => {
+            let env_enabled = parse_env_bool(raw, "auditLog.enabled")?;
+            if used_file && file_policy.audit_log.enabled && !env_enabled {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 감사 로그(auditLog.enabled)를 끌 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_enabled
+        }
+        None => file_policy.audit_log.enabled,
+    };
+    policy.audit_log = AuditLogConfig {
+        enabled: audit_enabled,
+        max_file_bytes: file_policy.audit_log.max_file_bytes,
+        max_files: file_policy.audit_log.max_files,
+    }
+    .validate()?;
+
     // Network policy: explicit env proxy > policy file > standard proxy env variables.
     let explicit_proxy = env
         .proxy_url
@@ -544,6 +777,32 @@ pub fn load_enterprise_policy(
         PolicySource::None
     };
     Ok(policy)
+}
+
+fn pii_mode_rank(mode: PiiMode) -> u8 {
+    match mode {
+        PiiMode::Optional => 0,
+        PiiMode::Mandatory => 1,
+        PiiMode::BlockEgress => 2,
+    }
+}
+
+fn network_mode_rank(mode: NetworkMode) -> u8 {
+    match mode {
+        NetworkMode::Cloud => 0,
+        NetworkMode::LanOnly => 1,
+        NetworkMode::LoopbackOnly => 2,
+    }
+}
+
+fn parse_env_bool(raw: &str, label: &str) -> Result<bool, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        _ => Err(format!(
+            "기업 정책의 {label} 값이 올바르지 않습니다 (true/false 또는 1/0만 허용)."
+        )),
+    }
 }
 
 fn url_host(url: &str) -> Option<String> {

@@ -9,6 +9,7 @@ import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { InputHandler } from '@/engine/input-handler';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { parseOkResponse, requireWasmDoc } from '../core/wasm-boundary.ts';
 import {
   CASE_MODES,
   CONVERT_MAX_PARAGRAPHS,
@@ -35,10 +36,6 @@ const NEED_BLOCK = '바꿀 대상을 블록으로 지정하세요.';
 export type ConvertBlock =
   | { readonly kind: 'body'; readonly section: number; readonly slices: readonly BlockSlice[] }
   | { readonly kind: 'cell'; readonly section: number; readonly parentPara: number; readonly control: number; readonly cell: number; readonly textbox: boolean; readonly slices: readonly BlockSlice[] };
-
-interface ConvertEngine {
-  convertParagraphChars(requestsJson: string): string;
-}
 
 /** The block of the editor's selection with the text of each paragraph's part, or the reason there is none. */
 export function readConvertBlock(ih: InputHandler, wasm: WasmBridge): ConvertBlock | string {
@@ -125,7 +122,8 @@ export function applyConversion(services: CommandServices, block: ConvertBlock, 
     kind: 'snapshot',
     operationType: 'convertChars',
     operation: (wasm) => {
-      const result = JSON.parse((wasm as unknown as { doc: ConvertEngine }).doc.convertParagraphChars(requests)) as { ok?: boolean };
+      const doc = requireWasmDoc(wasm, ['convertParagraphChars'], 'convertParagraphChars');
+      const result = parseOkResponse(doc.convertParagraphChars(requests), 'convertParagraphChars');
       if (result.ok !== true) throw new Error('convertParagraphChars not ok');
       return before;
     },
@@ -228,7 +226,13 @@ const widthParts = (): DialogParts => {
     body,
     read: () => {
       const way = direction.value();
-      const on = Object.fromEntries([...checks].map(([key, check]) => [key, check.checked])) as unknown as WidthTargets;
+      const on: WidthTargets = {
+        digits: checks.get('digits')?.checked ?? false,
+        letters: checks.get('letters')?.checked ?? false,
+        symbols: checks.get('symbols')?.checked ?? false,
+        katakana: checks.get('katakana')?.checked ?? false,
+        jamo: checks.get('jamo')?.checked ?? false,
+      };
       return (text) => convertWidth(text, way, on);
     },
   };

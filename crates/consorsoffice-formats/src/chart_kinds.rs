@@ -7,8 +7,8 @@
 
 use std::fmt::Write;
 
-use crate::ooxml_presentation::{AX_ID_CAT, AX_ID_VAL};
 use crate::sheet_chart::{ChartKind, MAX_CHART_TEXT_BYTES, MAX_SERIES_PER_CHART};
+use crate::slide_engine::{AX_ID_CAT, AX_ID_VAL};
 use crate::XmlSanitizer;
 
 /// Secondary category and value axis DrawingML IDs for combo charts (`ECMA-376 §21.2.2`, PD-476).

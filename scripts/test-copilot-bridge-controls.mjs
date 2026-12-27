@@ -266,7 +266,7 @@ test("the selection start query takes no parameters and the editor advertises se
   );
   assert.match(
     read("main.ts"),
-    /async getSelectionStart\(\) \{\s+await initPromise;\s+return readSelectionStart\(wasm, inputHandler as unknown as CopilotInputBridge \| null\);/,
+    /async getSelectionStart\(\) \{\s+await initPromise;\s+return readSelectionStart\(wasm, toCopilotInputBridge\(inputHandler\)\);/,
   );
   const { EMBED_CAPABILITIES } = await import("../apps/hwp-studio/src/embed/protocol.ts");
   assert.ok(EMBED_CAPABILITIES.includes("selection-start-v1"));

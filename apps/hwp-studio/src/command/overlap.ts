@@ -7,6 +7,7 @@ import { applyThroughRouter } from '@/ui/dialog-apply';
 import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { requireWasmDoc } from '../core/wasm-boundary.ts';
 import {
   OVERLAP_MAX_CHARS,
   OVERLAP_OTHER_SHAPES,
@@ -21,7 +22,8 @@ import {
 export const OVERLAP_COMMAND_ID = 'insert:char-overlap';
 const OTHER_VALUE = 'other';
 
-const engineOf = (wasm: WasmBridge): OverlapEngine => (wasm as unknown as { doc: OverlapEngine }).doc;
+const engineOf = (wasm: WasmBridge): OverlapEngine =>
+  requireWasmDoc(wasm, ['insertCharOverlap', 'insertCharOverlapByPath'], 'insert:char-overlap');
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);

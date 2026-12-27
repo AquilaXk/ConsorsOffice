@@ -18,6 +18,7 @@ const OFFICIAL_OPENAI_HOSTS: &[&str] = &["api.openai.com"];
 const OFFICIAL_DEEPSEEK_HOSTS: &[&str] = &["api.deepseek.com"];
 const OFFICIAL_OPENROUTER_HOSTS: &[&str] = &["openrouter.ai"];
 const OFFICIAL_XAI_HOSTS: &[&str] = &["api.x.ai"];
+const OFFICIAL_GOOGLE_AI_STUDIO_HOSTS: &[&str] = &["generativelanguage.googleapis.com"];
 
 /// 계층형 대화 조립의 단일 텍스트 세그먼트.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +122,10 @@ pub fn is_official_openrouter_host(base_url: &str) -> bool {
 
 pub fn is_official_xai_host(base_url: &str) -> bool {
     matches_official_host(base_url, OFFICIAL_XAI_HOSTS)
+}
+
+pub fn is_google_ai_studio_host(base_url_or_host: &str) -> bool {
+    matches_official_host(base_url_or_host, OFFICIAL_GOOGLE_AI_STUDIO_HOSTS)
 }
 
 /// 공식 API 호스트 및 네이티브 function calling 지원 여부를 판정한다.

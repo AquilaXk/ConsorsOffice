@@ -137,6 +137,11 @@ dependencies = [
  "base64",
  "cbc",
  "crc32fast",
+ "docx4",
+ "docx4-docbin",
+ "docx4-model",
+ "docx4-opc",
+ "docx4-xml",
  "encoding_rs",
  "getrandom",
  "hmac",
@@ -144,6 +149,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "pdf-writer",
  "pgx2",
+ "pptx5",
  "quick-xml",
  "serde",
  "serde_json",
@@ -235,6 +241,272 @@ dependencies = [
  "crypto-common",
  "ctutils",
 ]
+
+[[package]]
+name = "docx4"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-chart",
+ "docx4-docbin",
+ "docx4-drawing",
+ "docx4-fields",
+ "docx4-formats",
+ "docx4-image",
+ "docx4-layout",
+ "docx4-metafile",
+ "docx4-model",
+ "docx4-numbering",
+ "docx4-omml",
+ "docx4-opc",
+ "docx4-pdf",
+ "docx4-proof",
+ "docx4-query",
+ "docx4-render",
+ "docx4-shaping",
+ "docx4-style",
+ "docx4-ttf",
+ "docx4-units",
+ "docx4-validate",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-cfb"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+
+[[package]]
+name = "docx4-chart"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-crypto"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-cfb",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-docbin"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-cfb",
+ "docx4-model",
+ "docx4-opc",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-drawing"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-fields"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-numbering",
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-flate"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+
+[[package]]
+name = "docx4-formats"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-crypto",
+ "docx4-docbin",
+ "docx4-model",
+ "docx4-omml",
+ "docx4-opc",
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-image"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-flate",
+]
+
+[[package]]
+name = "docx4-layout"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-chart",
+ "docx4-drawing",
+ "docx4-fields",
+ "docx4-image",
+ "docx4-model",
+ "docx4-numbering",
+ "docx4-omml",
+ "docx4-proof",
+ "docx4-shaping",
+ "docx4-style",
+ "docx4-ttf",
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-metafile"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-image",
+]
+
+[[package]]
+name = "docx4-model"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-drawing",
+ "docx4-omml",
+ "docx4-opc",
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-numbering"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-omml"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-opc"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-flate",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-pdf"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-image",
+ "docx4-layout",
+ "docx4-opc",
+ "docx4-ttf",
+ "docx4-units",
+]
+
+[[package]]
+name = "docx4-proof"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+
+[[package]]
+name = "docx4-query"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-chart",
+ "docx4-drawing",
+ "docx4-model",
+ "docx4-omml",
+ "docx4-opc",
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-render"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-image",
+ "docx4-layout",
+ "docx4-metafile",
+ "docx4-opc",
+ "docx4-ttf",
+ "docx4-units",
+]
+
+[[package]]
+name = "docx4-shaping"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-ttf",
+ "docx4-units",
+]
+
+[[package]]
+name = "docx4-style"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-model",
+ "docx4-units",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-ttf"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-units",
+]
+
+[[package]]
+name = "docx4-units"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+
+[[package]]
+name = "docx4-validate"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
+dependencies = [
+ "docx4-opc",
+ "docx4-xml",
+]
+
+[[package]]
+name = "docx4-xml"
+version = "0.9.0"
+source = "git+https://github.com/AquilaXk/docx4?rev=c1adafda5d51cec4258a1701e8f6bf9c80c52855#c1adafda5d51cec4258a1701e8f6bf9c80c52855"
 
 [[package]]
 name = "encoding_rs"
@@ -707,6 +979,94 @@ dependencies = [
  "flate2",
  "miniz_oxide 0.8.9",
 ]
+
+[[package]]
+name = "pptx5"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-engine",
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+ "pptx5-opc",
+ "pptx5-query",
+ "pptx5-raster",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-engine"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+ "pptx5-opc",
+ "pptx5-query",
+ "pptx5-raster",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-geom"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-layout"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-model",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-model"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-opc"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+
+[[package]]
+name = "pptx5-query"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+]
+
+[[package]]
+name = "pptx5-raster"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
+dependencies = [
+ "pptx5-geom",
+ "pptx5-layout",
+ "pptx5-model",
+ "pptx5-opc",
+ "pptx5-xml",
+]
+
+[[package]]
+name = "pptx5-xml"
+version = "0.9.2"
+source = "git+https://github.com/AquilaXk/pptx5?rev=48b73098aef8545dd57d40332e1089668f904905#48b73098aef8545dd57d40332e1089668f904905"
 
 [[package]]
 name = "proc-macro2"

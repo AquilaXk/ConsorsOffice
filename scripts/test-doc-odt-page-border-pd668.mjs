@@ -35,7 +35,7 @@ test("the ODT writer declares the extension namespace and records the page borde
 });
 
 test("the ODT reader prefers the recorded reference and keeps the geometry fallback", () => {
-  const frame = read("crates/consorsoffice-formats/src/rich_read_odt/frame.rs");
+  const frame = read("crates/consorsoffice-formats/src/doc_engine/odt/read_frame.rs");
   assert.match(frame, /use crate::rich_page_look::\{[\s\S]*?OdtPageBorderFrom,[\s\S]*?ODT_PAGE_BORDER_FROM_ATTR,[\s\S]*?\};/);
   assert.match(frame, /border_from: Option<OdtPageBorderFrom>,/);
   assert.match(frame, /layout\.border_from = attr\(&attrs, ODT_PAGE_BORDER_FROM_ATTR\)\s*\.and_then\(\|raw\| OdtPageBorderFrom::parse\(&raw\)\);/);

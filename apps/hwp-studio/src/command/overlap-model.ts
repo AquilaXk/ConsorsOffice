@@ -5,6 +5,8 @@
 // type of the control, `innerSize` the signed steps of 10% (the engine takes -8..5 with the local patch of PD-459), `overlap` the 'characters on top of each other'
 // flag of the control.
 
+import { parseOkResponse } from '../core/wasm-boundary.ts';
+
 export const OVERLAP_MAX_CHARS = 9;
 
 export type OverlapKind = 'letters' | 'shape';
@@ -78,5 +80,5 @@ export function insertOverlapAtCaret(engine: OverlapEngine, caret: OverlapCaret,
   const raw = inCell
     ? engine.insertCharOverlapByPath(caret.sectionIndex, caret.parentParaIndex!, JSON.stringify(caret.cellPath), caret.charOffset, json)
     : engine.insertCharOverlap(caret.sectionIndex, caret.paragraphIndex, caret.charOffset, json);
-  if ((JSON.parse(raw) as { ok?: boolean }).ok !== true) throw new Error('글자 겹치기를 넣지 못했습니다');
+  if (parseOkResponse(raw, 'insertCharOverlap').ok !== true) throw new Error('글자 겹치기를 넣지 못했습니다');
 }

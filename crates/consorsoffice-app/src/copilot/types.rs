@@ -152,12 +152,238 @@ pub struct CopilotStreamEvent<'a> {
 
 pub type CopilotEventSink<'a> = dyn Fn(&CopilotStreamEvent<'_>) + 'a;
 
-/// 코파일럿이 호스트(데스크톱 셸)에 기대는 것: 일반 전송, 스트림 전송, 스트림 조각을 화면으로 보내는 통로.
+/// Enterprise PII handling mode for non-loopback Copilot egress.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PiiMode {
+    #[default]
+    Optional,
+    Mandatory,
+    BlockEgress,
+}
+
+impl PiiMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Optional => "optional",
+            Self::Mandatory => "mandatory",
+            Self::BlockEgress => "block_egress",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "optional" => Some(Self::Optional),
+            "mandatory" => Some(Self::Mandatory),
+            "block_egress" => Some(Self::BlockEgress),
+            _ => None,
+        }
+    }
+}
+
+/// Enterprise network separation mode (cloud / on-prem LAN / loopback-only).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NetworkMode {
+    #[default]
+    Cloud,
+    LanOnly,
+    LoopbackOnly,
+}
+
+impl NetworkMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cloud => "cloud",
+            Self::LanOnly => "lan_only",
+            Self::LoopbackOnly => "loopback_only",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "cloud" => Some(Self::Cloud),
+            "lan_only" => Some(Self::LanOnly),
+            "loopback_only" => Some(Self::LoopbackOnly),
+            _ => None,
+        }
+    }
+}
+
+/// Enterprise security guard enforced in-engine (fail-closed) before serialization or socket open.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CopilotEnterpriseGuard {
+    pub policy_load_error: Option<String>,
+    pub pii_mode: PiiMode,
+    pub network_mode: NetworkMode,
+    pub require_zdr: bool,
+    pub zdr_attested_hosts: Vec<String>,
+    pub allowed_hosts: Vec<String>,
+    pub lock_provider: bool,
+    pub locked_provider: Option<String>,
+    pub locked_base_url: Option<String>,
+    pub locked_model: Option<String>,
+}
+
+impl CopilotEnterpriseGuard {
+    pub fn from_load_error(err: String) -> Self {
+        Self {
+            policy_load_error: Some(err),
+            ..Self::default()
+        }
+    }
+
+    pub fn check_policy_loaded(&self) -> Result<(), ConsorsOfficeError> {
+        if let Some(err) = &self.policy_load_error {
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
+                "기업 정책 설정을 적용하지 못했습니다: {err}"
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn validate_pii_override(&self, allow_pii_once: bool) -> Result<(), ConsorsOfficeError> {
+        if allow_pii_once && self.pii_mode != PiiMode::Optional {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "관리자 개인정보 보호 정책에 따라 원문 1회 전송이 차단되었습니다.".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn validate_provider_lock(
+        &self,
+        provider: &ProviderConfig,
+        require_model: bool,
+    ) -> Result<(), ConsorsOfficeError> {
+        self.check_policy_loaded()?;
+        if !self.lock_provider {
+            return Ok(());
+        }
+        let (Some(locked_provider), Some(locked_base_url), Some(locked_model)) = (
+            self.locked_provider.as_deref(),
+            self.locked_base_url.as_deref(),
+            self.locked_model.as_deref(),
+        ) else {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "잠긴 기업 정책에 제공자·엔드포인트·모델이 모두 필요합니다.".to_string(),
+            ));
+        };
+        let expected_kind = ProviderKind::parse(locked_provider).map_err(|_| {
+            ConsorsOfficeError::SecurityViolation(
+                "잠긴 기업 정책의 제공자 식별자가 올바르지 않습니다.".to_string(),
+            )
+        })?;
+        if provider.kind != expected_kind {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "관리자 정책에 의해 모델 제공자가 고정되어 있습니다.".to_string(),
+            ));
+        }
+        if provider.base_url.trim() != locked_base_url.trim() {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "관리자 정책에 의해 모델 엔드포인트 URL이 고정되어 있습니다.".to_string(),
+            ));
+        }
+        let req_model = provider.model.trim();
+        if (require_model || !req_model.is_empty()) && req_model != locked_model.trim() {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "관리자 정책에 의해 모델 ID가 고정되어 있습니다.".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn validate_host_allowed(&self, host: &str) -> Result<(), ConsorsOfficeError> {
+        if self.allowed_hosts.is_empty() {
+            return Ok(());
+        }
+        let bare = host
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        if self.allowed_hosts.iter().any(|allowed| allowed == &bare) {
+            Ok(())
+        } else {
+            Err(ConsorsOfficeError::SecurityViolation(
+                "관리자 정책에서 허용하지 않는 모델 호스트입니다.".to_string(),
+            ))
+        }
+    }
+
+    /// Validates Zero Data Retention (ZDR) eligibility for a resolved endpoint.
+    ///
+    /// Returns `Ok(true)` when ZDR policy is active and satisfied, `Ok(false)` when ZDR is not required.
+    pub fn validate_zdr_host_and_addrs(
+        &self,
+        host: &str,
+        resolved_addrs: &[SocketAddr],
+    ) -> Result<bool, ConsorsOfficeError> {
+        if !self.require_zdr {
+            return Ok(false);
+        }
+        if super::cache::is_google_ai_studio_host(host) {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "ZDR 정책에서는 generativelanguage.googleapis.com을 사용할 수 없습니다."
+                    .to_string(),
+            ));
+        }
+        if !resolved_addrs.is_empty()
+            && resolved_addrs
+                .iter()
+                .all(|addr| super::ssrf::is_lan_or_loopback_ip(addr.ip()))
+        {
+            return Ok(true);
+        }
+        let bare = host
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        if self
+            .zdr_attested_hosts
+            .iter()
+            .any(|allowed| allowed.eq_ignore_ascii_case(&bare))
+        {
+            Ok(true)
+        } else {
+            Err(ConsorsOfficeError::SecurityViolation(
+                "ZDR(Zero Data Retention) 정책에 따라 인증되지 않은 외부 호스트로의 전송이 차단되었습니다."
+                    .to_string(),
+            ))
+        }
+    }
+}
+
+/// Strictly metadata-only audit record emitted by Copilot actions (never contains prompt, reply, path, or secret).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopilotAuditEvent<'a> {
+    pub event: &'a str,
+    pub module: Option<&'a str>,
+    pub provider: &'a str,
+    pub model: &'a str,
+    pub host: &'a str,
+    pub network_mode: NetworkMode,
+    pub pii_mode: PiiMode,
+    pub pii_redacted_count: usize,
+    pub zdr_applied: bool,
+    pub outcome: &'a str,
+    pub error_kind: Option<&'a str>,
+    pub in_tokens: Option<u64>,
+    pub out_tokens: Option<u64>,
+}
+
+pub type CopilotAuditSink<'a> =
+    dyn Fn(&CopilotAuditEvent<'_>) -> Result<(), ConsorsOfficeError> + 'a;
+
+/// 코파일럿이 호스트(데스크톱 셸)에 기대는 것: 일반 전송, 스트림 전송, 스트림 조각 통로, 기업 보안 정책, 감사 로그 싱크.
 #[derive(Clone, Copy, Default)]
 pub struct CopilotHost<'a> {
     pub llm: Option<&'a CopilotLlmClient<'a>>,
     pub llm_stream: Option<&'a CopilotStreamClient<'a>>,
     pub events: Option<&'a CopilotEventSink<'a>>,
+    pub enterprise: Option<&'a CopilotEnterpriseGuard>,
+    pub audit_sink: Option<&'a CopilotAuditSink<'a>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

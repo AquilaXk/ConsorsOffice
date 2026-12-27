@@ -3,13 +3,73 @@
 //! superscript/subscript, hyperlinks), and pipe tables (including cell hyperlinks).
 use std::fmt::Write;
 
+use crate::doc_engine::docx_write_helpers::slice_cell_links;
 use crate::rich_document::{
     safe_link_target, RichBlock, RichDocument, RichListKind, RichNumberEnclosure, RichParagraph,
     RichScript,
 };
 use crate::rich_notes::{collect_note_ordinals, is_deleted_run, RichNoteKind};
-use crate::rich_table_writers::markdown_table_rows;
+use crate::rich_table::RichTable;
 use crate::{CommonMarkCodec, MarkdownBlock};
+
+fn escape_md_link_url(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for ch in url.chars() {
+        match ch {
+            '(' => out.push_str("%28"),
+            ')' => out.push_str("%29"),
+            '\\' => out.push_str("%5C"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn markdown_table_rows(table: &RichTable, escape_cell: fn(&str) -> String) -> Vec<Vec<String>> {
+    let links = table.validated_links();
+    if links.is_empty() {
+        return table
+            .rows
+            .iter()
+            .map(|row| row.iter().map(|c| escape_cell(c)).collect())
+            .collect();
+    }
+    let mut link_cursor = 0usize;
+    table
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(r, row)| {
+            row.iter()
+                .enumerate()
+                .map(|(c, cell)| {
+                    let cl = slice_cell_links(&links, &mut link_cursor, r, c);
+                    if cl.is_empty() {
+                        return escape_cell(cell);
+                    }
+                    let mut out = String::with_capacity(cell.len() + 32);
+                    let mut pos = 0usize;
+                    for link in cl {
+                        let (s, e) = (link.start as usize, link.end as usize);
+                        if pos < s {
+                            out.push_str(&escape_cell(&cell[pos..s]));
+                        }
+                        out.push('[');
+                        out.push_str(&escape_cell(&cell[s..e]));
+                        out.push_str("](");
+                        out.push_str(&escape_md_link_url(&link.url));
+                        out.push(')');
+                        pos = e;
+                    }
+                    if pos < cell.len() {
+                        out.push_str(&escape_cell(&cell[pos..]));
+                    }
+                    out
+                })
+                .collect()
+        })
+        .collect()
+}
 
 fn escape_markdown_inline(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 8);

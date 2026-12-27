@@ -9,8 +9,8 @@ use crate::rich_document::{
     RichAlignment, RichBindingKind, RichBlock, RichDocument, RichField, RichParagraph,
 };
 use crate::rich_page_look::parse_rgb;
+use crate::rich_plain_pdf::render_plain_text;
 use crate::rich_word_blocks::{RichBorderLine, RichBorderStyle};
-use crate::rich_writers::render_plain_text;
 use crate::RichPaper;
 use crate::{RichPageBorder, RichPageBorderEffect, RichPageFrame};
 

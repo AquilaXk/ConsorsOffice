@@ -46,6 +46,9 @@ const OVERLAY_NON_OVERRIDE = new Set([
   // ConsorsOffice-only module (PD-528): serialises embed RPC entry points and replaces the WASM document handle
   // after a trap, recording the recovery so the failing step stays failed.
   "src/embed/wasm-guard.ts",
+  // ConsorsOffice-only modules: worker-isolated HWP/HWPX preflight memory/timeout/bomb guard before main-thread WASM open.
+  "src/embed/wasm-preflight.ts",
+  "src/embed/wasm-preflight-worker.ts",
   // ConsorsOffice-only module (참조 앱 port): the 보기 menu toggle for the toolbar labels.
   "src/ui/toolbar-labels.ts",
   // ConsorsOffice-only module (참조 앱 menu event id): the 표 menu's 셀 선택 command.
@@ -102,6 +105,8 @@ const OVERLAY_NON_OVERRIDE = new Set([
   // ConsorsOffice-only module (PD-529): detaches a trapped WASM document handle before the upstream
   // releaseDocument touches it, so the poisoned handle cannot stay parked in the bridge.
   "src/core/wasm-bridge-recovery.ts",
+  // ConsorsOffice-only module: SSOT typed WASM document access & bounded fail-closed JSON parser.
+  "src/core/wasm-boundary.ts",
   "src/ui/toolbar-popup.ts",
   "src/ui/custom-select.ts",
   "src/ui/number-stepper.ts",

@@ -733,6 +733,14 @@ fn format_local_mcp_tools_prompt(req: &CopilotRunRequest) -> String {
 pub fn build_prompt_bundle_for_llm(
     req: &CopilotRunRequest,
 ) -> Result<(String, String, String, String), ConsorsOfficeError> {
+    build_prompt_bundle_for_llm_with_instructions(req, &req.instructions)
+}
+
+/// 사용자 지정 지시문(예: PII 마스킹 이후 문자열)을 지정해 캐시 5계층 프롬프트 튜플을 생성한다.
+pub fn build_prompt_bundle_for_llm_with_instructions(
+    req: &CopilotRunRequest,
+    instructions: &str,
+) -> Result<(String, String, String, String), ConsorsOfficeError> {
     let (context_body, volatile_state) = build_context_summary_with_volatile(req)?;
     let wrapped_context = format!("<{CONTEXT_TAG}>\n{context_body}</{CONTEXT_TAG}>");
     let image_rule = if req.vision_images().is_empty() {
@@ -829,13 +837,10 @@ pub fn build_prompt_bundle_for_llm(
             )
         }
     };
-    let system_prompt = if req.instructions.is_empty() {
+    let system_prompt = if instructions.is_empty() {
         system_prompt
     } else {
-        format!(
-            "{system_prompt}\n\n사용자 지정 지시문: {}",
-            req.instructions
-        )
+        format!("{system_prompt}\n\n사용자 지정 지시문: {instructions}")
     };
     Ok((
         system_prompt,

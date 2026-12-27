@@ -1,9 +1,14 @@
 // ConsorsOffice extension (copilot-v1): bounded plain-text paragraph range reading and single-snapshot
 // batch paragraph replacement/append for the shell Copilot panel, plus the 도구 -> 코파일럿 relay.
 // Pure structural interfaces so Node's built-in TypeScript loader can exercise this module directly.
+import { isRecord, isUnknownArray, parseWasmJson, utf8ByteLength } from '../core/wasm-boundary.ts';
 
 export const COPILOT_MAX_READ_PARAGRAPHS = 200;
 export const COPILOT_MAX_READ_BYTES = 64 * 1024;
+export const COPILOT_MAX_OUTLINE_ITEMS = 512;
+export const COPILOT_MAX_OUTLINE_BYTES = 32 * 1024;
+export const COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS = 5_000;
+export const COPILOT_OUTLINE_TITLE_MAX_CHARS = 120;
 export const COPILOT_MAX_SELECTION_BYTES = 16 * 1024;
 export const COPILOT_MAX_PARAGRAPH_CHARS = 8_000;
 export const COPILOT_MAX_BATCH_STEPS = 64;
@@ -125,6 +130,8 @@ export interface CopilotWasmSource {
   applyParaFormat?(sec: number, para: number, propsJson: string): unknown;
   applyStyle?(sec: number, para: number, styleId: number): unknown;
   getStyleList?(): string | unknown[];
+  getParaPropertiesAt?(sec: number, para: number): string | Record<string, unknown>;
+  getOutlineNavigation?(): string | unknown[];
   applyCharFormatInCell?(
     sec: number,
     parentPara: number,
@@ -222,6 +229,44 @@ export interface CopilotInputBridge {
 export interface ReadParagraphRangeParams {
   startIndex: number;
   count: number;
+  aroundCursor?: boolean;
+}
+
+export interface OutlineSectionEntry {
+  section: number;
+  startParagraphIndex: number;
+  paragraphCount: number;
+}
+
+export interface OutlineHeadingItem {
+  kind: 'heading';
+  index: number;
+  section: number;
+  paragraph: number;
+  level: number;
+  text: string;
+}
+
+export interface OutlineTableItem {
+  kind: 'table';
+  index: number;
+  section: number;
+  paragraph: number;
+  controlIndex: number;
+  rowCount: number;
+  colCount: number;
+}
+
+export type DocumentOutlineItem = OutlineHeadingItem | OutlineTableItem;
+
+export interface DocumentOutlineResult {
+  documentGeneration: number;
+  pageCount: number;
+  sectionCount: number;
+  totalParagraphs: number;
+  sections: OutlineSectionEntry[];
+  items: DocumentOutlineItem[];
+  truncated: boolean;
 }
 
 export interface HwpParagraphEntry {
@@ -252,6 +297,8 @@ export interface ReadParagraphRangeResult {
   pageCount: number;
   totalParagraphs: number;
   truncatedByBytes: boolean;
+  nextStartIndex: number | null;
+  hasMore: boolean;
   paragraphs: HwpParagraphEntry[];
   selection: HwpSelectionSnapshot;
 }
@@ -379,30 +426,6 @@ function cleanPlainText(raw: string): string {
     }
   }
   return out;
-}
-
-// UTF-8 byte length without TextEncoder allocations; a lone surrogate counts as U+FFFD (3 bytes).
-function utf8ByteLength(str: string): number {
-  let bytes = 0;
-  for (let i = 0; i < str.length; i += 1) {
-    const code = str.charCodeAt(i);
-    if (code < 0x80) {
-      bytes += 1;
-    } else if (code < 0x800) {
-      bytes += 2;
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
-      const next = str.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
 }
 
 function clipUtf8(raw: string, maxBytes: number): { text: string; truncated: boolean; byteLength: number } {
@@ -830,12 +853,10 @@ function codePointIndexOfUtf16(text: string, utf16Index: number): number {
 function parseJsonMaybe(value: unknown, label: string): Record<string, unknown> {
   if (typeof value === 'string') {
     try {
-      const parsed = JSON.parse(value);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+      return parseWasmJson(value, isRecord, label);
     } catch {
       throw new Error(`${label} returned invalid JSON`);
     }
-    throw new Error(`${label} returned invalid data`);
   }
   return asRecord(value, label);
 }
@@ -861,8 +882,8 @@ function controlPositionsOf(wasm: CopilotWasmSource, sec: number, para: number):
   if (Array.isArray(raw)) return raw as number[];
   if (typeof raw === 'string') {
     try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed as number[] : [];
+      const parsed = parseWasmJson(raw, isUnknownArray, 'getControlTextPositions');
+      return parsed.filter((item): item is number => typeof item === 'number');
     } catch {
       return [];
     }
@@ -875,8 +896,8 @@ function fieldInfoOf(wasm: CopilotWasmSource, pos: CopilotCursorPosition): { inF
   const raw = wasm.getFieldInfoAt(pos) as unknown;
   if (typeof raw === 'string') {
     try {
-      const parsed = JSON.parse(raw);
-      return { inField: Boolean(parsed && typeof parsed === 'object' && parsed.inField) };
+      const parsed = parseWasmJson(raw, isRecord, 'getFieldInfoAt');
+      return { inField: Boolean(parsed.inField) };
     } catch {
       return { inField: false };
     }
@@ -901,7 +922,7 @@ function parseFieldParagraphIndex(wasm: CopilotWasmSource): Set<string> | null {
   let list: unknown = raw;
   if (typeof raw === 'string') {
     try {
-      list = JSON.parse(raw);
+      list = parseWasmJson(raw, isUnknownArray, 'getFieldList');
     } catch {
       return null;
     }
@@ -935,12 +956,11 @@ function parseFieldParagraphIndex(wasm: CopilotWasmSource): Set<string> | null {
 function replaceOk(result: unknown): boolean {
   if (typeof result === 'string') {
     try {
-      const parsed = JSON.parse(result);
-      if (parsed && typeof parsed === 'object') return parsed.ok !== false;
+      const parsed = parseWasmJson(result, isRecord, 'replaceText');
+      return parsed.ok !== false;
     } catch {
       return false;
     }
-    return false;
   }
   if (result && typeof result === 'object') return (result as { ok?: unknown }).ok !== false;
   return false;
@@ -951,12 +971,8 @@ function asOkResult(value: unknown, label: string): void {
     throw new Error(`${label} failed`);
   }
   if (typeof value === 'string' && value.trimStart().startsWith('{')) {
-    try {
-      const parsed = JSON.parse(value);
-      if (parsed && typeof parsed === 'object' && parsed.ok === false) throw new Error(`${label} failed`);
-    } catch (err) {
-      if (err instanceof Error && err.message === `${label} failed`) throw err;
-    }
+    const parsed = parseWasmJson(value, isRecord, label);
+    if (parsed.ok === false) throw new Error(`${label} failed`);
   }
 }
 
@@ -1300,14 +1316,203 @@ function readTablesForParagraph(
   return tables.length > 0 ? tables : undefined;
 }
 
+function parseStyleHeadingLevels(wasm: CopilotWasmSource): Map<number, number> {
+  const levels = new Map<number, number>();
+  if (typeof wasm.getStyleList !== 'function') return levels;
+  let raw: unknown;
+  try {
+    raw = wasm.getStyleList();
+  } catch {
+    return levels;
+  }
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = parseWasmJson(raw, isUnknownArray, 'getStyleList');
+    } catch {
+      return levels;
+    }
+  }
+  if (!Array.isArray(list)) return levels;
+  for (let i = 0; i < list.length; i += 1) {
+    const entry = list[i];
+    if (!isRecord(entry)) continue;
+    const id = typeof entry.id === 'number' && Number.isSafeInteger(entry.id) ? entry.id : i;
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    const engName = typeof entry.engName === 'string' ? entry.engName.trim() : '';
+    const match = /^(?:개요|제목|heading)\s*([1-7])$/i.exec(name) ?? /^(?:outline|heading)\s*([1-7])$/i.exec(engName);
+    if (match) {
+      levels.set(id, Number(match[1]));
+    }
+  }
+  return levels;
+}
+
+function parseOutlineNavigationIndex(wasm: CopilotWasmSource): Map<string, { level: number; text?: string }> | null {
+  if (typeof wasm.getOutlineNavigation !== 'function') return null;
+  let raw: unknown;
+  try {
+    raw = wasm.getOutlineNavigation();
+  } catch {
+    return null;
+  }
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = parseWasmJson(raw, isUnknownArray, 'getOutlineNavigation');
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(list)) return null;
+  const map = new Map<string, { level: number; text?: string }>();
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const sec = entry.sectionIndex ?? entry.section;
+    const para = entry.paraIndex ?? entry.paragraphIndex ?? entry.paragraph;
+    const levelRaw = entry.level ?? entry.outlineLevel;
+    if (typeof sec === 'number' && typeof para === 'number' && typeof levelRaw === 'number' && levelRaw >= 1) {
+      const text = typeof entry.text === 'string' ? entry.text : undefined;
+      map.set(`${sec}:${para}`, { level: Math.min(7, Math.trunc(levelRaw)), text });
+    }
+  }
+  return map;
+}
+
+function headingLevelAt(
+  wasm: CopilotWasmSource,
+  sec: number,
+  para: number,
+  outlineNav: Map<string, { level: number; text?: string }> | null,
+  styleLevels: Map<number, number>,
+): number {
+  const fromNav = outlineNav?.get(`${sec}:${para}`);
+  if (fromNav) return fromNav.level;
+  if (typeof wasm.getParaPropertiesAt !== 'function') return 0;
+  try {
+    const props = parseJsonMaybe(wasm.getParaPropertiesAt(sec, para), 'getParaPropertiesAt');
+    if (props.headType === 'Outline') {
+      const level = typeof props.paraLevel === 'number' && Number.isFinite(props.paraLevel)
+        ? Math.trunc(props.paraLevel) + 1
+        : 1;
+      return Math.max(1, Math.min(7, level));
+    }
+    if (typeof props.outlineLevel === 'number' && props.outlineLevel >= 1) {
+      return Math.min(7, Math.trunc(props.outlineLevel));
+    }
+    if (typeof props.styleId === 'number') {
+      return styleLevels.get(props.styleId) ?? 0;
+    }
+  } catch {
+    return 0;
+  }
+  return 0;
+}
+
+/**
+ * Single-pass lightweight outline scanner across all sections and paragraphs.
+ * Collects heading/outline levels, table positions, section start offsets, and total paragraph count,
+ * bounded to `COPILOT_MAX_OUTLINE_ITEMS` (512) and `COPILOT_MAX_OUTLINE_BYTES` (32 KiB).
+ */
+export function readDocumentOutline(wasm: CopilotWasmSource): DocumentOutlineResult {
+  const secCount = wasm.getSectionCount();
+  const sections: OutlineSectionEntry[] = [];
+  const items: DocumentOutlineItem[] = [];
+  const outlineNav = parseOutlineNavigationIndex(wasm);
+  const styleLevels = parseStyleHeadingLevels(wasm);
+  let totalParagraphs = 0;
+  let scannedParagraphs = 0;
+  let usedBytes = 0;
+  let truncated = false;
+
+  const tryPush = (item: DocumentOutlineItem): boolean => {
+    if (items.length >= COPILOT_MAX_OUTLINE_ITEMS) {
+      truncated = true;
+      return false;
+    }
+    const itemBytes = utf8ByteLength(JSON.stringify(item)) + 1;
+    if (usedBytes + itemBytes > COPILOT_MAX_OUTLINE_BYTES) {
+      truncated = true;
+      return false;
+    }
+    usedBytes += itemBytes;
+    items.push(item);
+    return true;
+  };
+
+  for (let sec = 0; sec < secCount; sec += 1) {
+    const paraCount = wasm.getParagraphCount(sec);
+    const startParagraphIndex = totalParagraphs;
+    sections.push({ section: sec, startParagraphIndex, paragraphCount: paraCount });
+    totalParagraphs += paraCount;
+    if (truncated) continue;
+
+    for (let para = 0; para < paraCount; para += 1) {
+      if (scannedParagraphs >= COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS) {
+        truncated = true;
+        break;
+      }
+      scannedParagraphs += 1;
+      const flatIndex = startParagraphIndex + para;
+      const level = headingLevelAt(wasm, sec, para, outlineNav, styleLevels);
+      if (level > 0) {
+        const navText = outlineNav?.get(`${sec}:${para}`)?.text;
+        let title = '';
+        if (navText !== undefined) {
+          title = cleanPlainText(navText).slice(0, COPILOT_OUTLINE_TITLE_MAX_CHARS);
+        } else {
+          const len = Math.min(wasm.getParagraphLength(sec, para), COPILOT_OUTLINE_TITLE_MAX_CHARS);
+          title = len > 0 ? cleanPlainText(wasm.getTextRange(sec, para, 0, len)) : '';
+        }
+        if (!tryPush({ kind: 'heading', index: flatIndex, section: sec, paragraph: para, level, text: title })) {
+          break;
+        }
+      }
+
+      if (typeof wasm.getTableDimensions === 'function' && paragraphHasInlineControls(wasm, sec, para)) {
+        const controlCount = controlPositionsOf(wasm, sec, para).length;
+        const limit = Math.min(controlCount, COPILOT_MAX_TABLES_PER_PARAGRAPH);
+        for (let ci = 0; ci < limit; ci += 1) {
+          let dims: Record<string, unknown>;
+          try {
+            dims = parseJsonMaybe(wasm.getTableDimensions(sec, para, ci), 'getTableDimensions');
+          } catch {
+            continue;
+          }
+          const rowCount = Number(dims.rowCount);
+          const colCount = Number(dims.colCount);
+          if (!Number.isSafeInteger(rowCount) || rowCount <= 0 || !Number.isSafeInteger(colCount) || colCount <= 0) {
+            continue;
+          }
+          if (!tryPush({ kind: 'table', index: flatIndex, section: sec, paragraph: para, controlIndex: ci, rowCount, colCount })) {
+            break;
+          }
+        }
+        if (truncated) break;
+      }
+    }
+  }
+
+  return {
+    documentGeneration: wasm.documentGeneration,
+    pageCount: wasm.pageCount,
+    sectionCount: secCount,
+    totalParagraphs,
+    sections,
+    items,
+    truncated,
+  };
+}
+
 export function parseReadParagraphRangeParams(raw: Record<string, unknown>): ReadParagraphRangeParams {
-  assertOnlyKeys(raw, ['startIndex', 'count'], 'readParagraphRange params');
+  assertOnlyKeys(raw, ['startIndex', 'count', 'aroundCursor'], 'readParagraphRange params');
   const startIndex = asNonNegativeSafeInt(raw.startIndex ?? 0, 'startIndex');
   const count = asNonNegativeSafeInt(raw.count ?? COPILOT_MAX_READ_PARAGRAPHS, 'count');
   if (count < 1 || count > COPILOT_MAX_READ_PARAGRAPHS) {
     throw new Error(`count must be in 1..=${COPILOT_MAX_READ_PARAGRAPHS}`);
   }
-  return { startIndex, count };
+  const aroundCursor = raw.aroundCursor === undefined ? undefined : asBool(raw.aroundCursor, 'aroundCursor');
+  return aroundCursor === undefined ? { startIndex, count } : { startIndex, count, aroundCursor };
 }
 
 export function readParagraphRange(
@@ -1317,13 +1522,22 @@ export function readParagraphRange(
 ): ReadParagraphRangeResult {
   const table = buildFlatParagraphTable(wasm);
   const totalParagraphs = table.total;
-  const endExclusive = Math.min(totalParagraphs, params.startIndex + params.count);
+  let effectiveStartIndex = params.startIndex;
+  if (params.aroundCursor === true && totalParagraphs > 0) {
+    const cursorIdx = input
+      ? globalIndexOfPos(input.getCursorPosition(), table.sectionOffsets, totalParagraphs)
+      : 0;
+    const half = Math.floor(params.count / 2);
+    const maxStart = Math.max(0, totalParagraphs - params.count);
+    effectiveStartIndex = Math.max(0, Math.min(cursorIdx - half, maxStart));
+  }
+  const endExclusive = Math.min(totalParagraphs, effectiveStartIndex + params.count);
   const paragraphs: HwpParagraphEntry[] = [];
   let usedBytes = 0;
   let truncatedByBytes = false;
   const tableReadBudget = { remaining: 8 * 1024, total: 0 };
 
-  for (let idx = params.startIndex; idx < endExclusive; idx += 1) {
+  for (let idx = effectiveStartIndex; idx < endExclusive; idx += 1) {
     const c = coordAt(table, idx);
     if (!c) break;
     const cLength = wasm.getParagraphLength(c.section, c.paragraph);
@@ -1357,11 +1571,17 @@ export function readParagraphRange(
     }
   }
 
+  const nextIdx = paragraphs.length > 0 ? paragraphs[paragraphs.length - 1].index + 1 : effectiveStartIndex;
+  const hasMore = nextIdx < totalParagraphs;
+  const nextStartIndex = hasMore ? nextIdx : null;
+
   return {
     documentGeneration: wasm.documentGeneration,
     pageCount: wasm.pageCount,
     totalParagraphs,
     truncatedByBytes,
+    nextStartIndex,
+    hasMore,
     paragraphs,
     selection: readSelectionSnapshot(wasm, input, table),
   };

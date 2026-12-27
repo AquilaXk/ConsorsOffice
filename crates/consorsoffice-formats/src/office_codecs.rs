@@ -82,125 +82,11 @@ impl OoxmlCodec {
     pub const MAX_XLSX_SHEETS: usize = 1_024;
 
     pub fn pack_docx(payload: &OoxmlDocxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
-        let content_types = concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-            "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
-            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
-            "<Default Extension=\"xml\" ContentType=\"application/xml\"/>",
-            "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>",
-            "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>",
-            "</Types>"
-        );
-        let rels = concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
-            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
-            "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>",
-            "</Relationships>"
-        );
-        let core_xml = crate::ooxml_shared_parts::core_properties_xml(&payload.title);
-
-        let mut body = String::with_capacity(512);
-        body.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        body.push_str("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>");
-
-        for p in &payload.paragraphs {
-            body.push_str("<w:p><w:r><w:t xml:space=\"preserve\">");
-            body.push_str(&XmlSanitizer::escape(p));
-            body.push_str("</w:t></w:r></w:p>");
-        }
-
-        for tbl in &payload.tables {
-            body.push_str("<w:tbl>");
-            crate::ooxml_shared_parts::push_docx_table_properties(&mut body, tbl);
-            for row in tbl {
-                body.push_str("<w:tr>");
-                for cell in row {
-                    body.push_str("<w:tc><w:p><w:r><w:t>");
-                    body.push_str(&XmlSanitizer::escape(cell));
-                    body.push_str("</w:t></w:r></w:p></w:tc>");
-                }
-                body.push_str("</w:tr>");
-            }
-            body.push_str("</w:tbl>");
-        }
-
-        body.push_str("<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr>");
-        body.push_str("</w:body></w:document>");
-
-        XmlSanitizer::validate_safe_xml(&body)?;
-        XmlSanitizer::validate_safe_xml(&core_xml)?;
-
-        ZipArchiveCodec::pack_compressed(&[
-            (
-                "[Content_Types].xml".to_string(),
-                content_types.as_bytes().to_vec(),
-            ),
-            ("_rels/.rels".to_string(), rels.as_bytes().to_vec()),
-            ("word/document.xml".to_string(), body.into_bytes()),
-            ("docProps/core.xml".to_string(), core_xml.into_bytes()),
-        ])
+        crate::doc_engine::pack_docx_flat(payload)
     }
 
     pub fn unpack_docx(bytes: &[u8]) -> Result<OoxmlDocxPayload, ConsorsOfficeError> {
-        let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
-        let parts = checked_zip_xml_entries(&entries)?;
-        let xml = checked_part(&parts, "word/document.xml").ok_or_else(|| {
-            ConsorsOfficeError::CorruptedContainer(
-                "DOCX 필수 엔트리 'word/document.xml'이 누락되었습니다.".to_string(),
-            )
-        })?;
-
-        let core_title = checked_part(&parts, "docProps/core.xml")
-            .and_then(|c_xml| extract_tag_bodies(c_xml, "dc:title").into_iter().next())
-            .map(XmlSanitizer::unescape)
-            .filter(|s| !s.is_empty());
-
-        let title = extract_attr(xml, "<w:document", "title")
-            .map(XmlSanitizer::unescape)
-            .filter(|s| !s.is_empty())
-            .or(core_title)
-            .unwrap_or_else(|| "문서".to_string());
-
-        let mut tables: Vec<Vec<Vec<String>>> = Vec::new();
-        let mut budget = DecodeBudget::new();
-        budget.charge(title.len(), "DOCX 제목")?;
-
-        for tbl_inner in extract_tag_bodies(xml, "w:tbl") {
-            let mut rows = Vec::new();
-            for tr_inner in extract_tag_bodies(tbl_inner, "w:tr") {
-                let mut cells = Vec::new();
-                for tc_inner in extract_tag_bodies(tr_inner, "w:tc") {
-                    let cell_text = extract_tag_bodies(tc_inner, "w:t")
-                        .into_iter()
-                        .map(XmlSanitizer::unescape)
-                        .collect::<Vec<_>>()
-                        .join("");
-                    budget.charge_cell(cell_text.len(), "DOCX 표 셀")?;
-                    cells.push(cell_text);
-                }
-                rows.push(cells);
-            }
-            tables.push(rows);
-        }
-
-        let xml_without_tables = strip_tag_blocks(xml, "w:tbl");
-        let mut paragraphs: Vec<String> = Vec::new();
-        for (_, p_inner) in extract_balanced_elements(&xml_without_tables, "w:p") {
-            let text = extract_tag_bodies(p_inner, "w:t")
-                .into_iter()
-                .map(XmlSanitizer::unescape)
-                .collect::<Vec<_>>()
-                .join("");
-            budget.charge_block(text.len(), "DOCX 단락")?;
-            paragraphs.push(text);
-        }
-
-        Ok(OoxmlDocxPayload {
-            title,
-            paragraphs,
-            tables,
-        })
+        crate::doc_engine::unpack_docx_flat(bytes)
     }
 
     pub fn pack_xlsx(payload: &OoxmlXlsxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
@@ -984,9 +870,7 @@ fn apply_xlsx_workbook_meta(
     Ok(())
 }
 
-pub(crate) use crate::encrypted_container::{
-    checked_zip_xml_entries_for, validate_zip_xml_entries_for,
-};
+pub(crate) use crate::encrypted_container::checked_zip_xml_entries_for;
 
 /// The XML entries of a package as `(path, text)`, each UTF-8 checked and scanned for DOCTYPE and
 /// entity declarations once. A reader that takes its parts from here does not check them again.
@@ -994,12 +878,6 @@ pub(crate) fn checked_zip_xml_entries(
     entries: &[crate::ZipArchiveEntry],
 ) -> Result<Vec<(&str, &str)>, ConsorsOfficeError> {
     checked_zip_xml_entries_for(entries, None)
-}
-
-pub(crate) fn validate_zip_xml_entries(
-    entries: &[crate::ZipArchiveEntry],
-) -> Result<(), ConsorsOfficeError> {
-    validate_zip_xml_entries_for(entries, None)
 }
 
 /// The text of `path` among `parts` from [`checked_zip_xml_entries`].

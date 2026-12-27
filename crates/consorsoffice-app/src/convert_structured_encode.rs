@@ -673,9 +673,29 @@ fn host_draws_pdf(
     format == DocumentFormat::Pdf && source != DocumentFormat::Pdf && options.highlight.is_none()
 }
 
-/// [`encode_structured`], except that a document converted to PDF is drawn by `renderer` when
-/// there is one (see [`host_draws_pdf`]), and a document converted to HWP 5.0 is written by
-/// `writers.hwp` (PD-178). When the renderer fails the engine PDF is written and
+fn is_docx4_pdf_source(source: DocumentFormat) -> bool {
+    matches!(
+        source,
+        DocumentFormat::Docx
+            | DocumentFormat::Odt
+            | DocumentFormat::Rtf
+            | DocumentFormat::Doc
+            | DocumentFormat::Markdown
+            | DocumentFormat::Txt
+    )
+}
+
+fn is_hangul_pdf_source(source: DocumentFormat) -> bool {
+    matches!(
+        source,
+        DocumentFormat::Hwp | DocumentFormat::Hwpx | DocumentFormat::Hwt | DocumentFormat::Hwtx
+    )
+}
+
+/// [`encode_structured`], except that a DOC-family document converted to PDF goes directly through
+/// `writers.doc_pdf` (`docx4-pdf`, PD-956), a Pages document goes through `writers.pages_pdf`
+/// (`pgx2-pdf`, PD-954), a Hangul document goes through `writers.pdf` (`rhwp`), and HWP 5.0 is
+/// written by `writers.hwp` (PD-178). When a host renderer fails the engine PDF is written and
 /// `warnings` says why.
 pub(crate) fn encode_target(
     content: &StructuredContent,
@@ -715,24 +735,64 @@ pub(crate) fn encode_target(
             }
         }
     }
-    if let (Some(render), StructuredContent::Document(doc, options)) = (writers.pdf, content) {
-        if host_draws_pdf(format, source, options) {
-            match render_document(doc, title, options, render) {
-                Ok(pdf) => {
-                    warnings.extend(doc_save_loss(doc, DocumentFormat::Hwpx).warnings("PDF"));
-                    return Ok(pdf);
+    if is_docx4_pdf_source(source) {
+        if let (Some(render_doc), StructuredContent::Document(doc, options)) =
+            (writers.doc_pdf, content)
+        {
+            if host_draws_pdf(format, source, options) {
+                let mut doc_with_title = doc.clone();
+                if doc_with_title.title.trim().is_empty() && !title.trim().is_empty() {
+                    doc_with_title.title = title.to_string();
                 }
-                Err(reason) => warnings.push(render_fallback_warning(&reason)),
+                let mut effective_opts = options.clone();
+                if effective_opts.page_color.is_none() && options.print_background {
+                    effective_opts.page_color = doc_with_title.page_frame.page_color;
+                }
+                if effective_opts.watermark.is_none() {
+                    effective_opts.watermark = doc_with_title.page_frame.watermark.clone();
+                }
+                match UniversalFormatConverter::encode_rich(
+                    &doc_with_title,
+                    DocumentFormat::Docx,
+                    None,
+                ) {
+                    Ok(docx_bytes) => {
+                        let t = (!title.trim().is_empty()).then_some(title);
+                        match render_doc(&docx_bytes, DocumentFormat::Docx, t, &effective_opts) {
+                            Ok(pdf) => {
+                                warnings.extend(
+                                    doc_save_loss(doc, DocumentFormat::Docx).warnings("PDF"),
+                                );
+                                return Ok(pdf);
+                            }
+                            Err(reason) => warnings.push(render_fallback_warning(&reason)),
+                        }
+                    }
+                    Err(err) => warnings.push(render_fallback_warning(&err.to_string())),
+                }
+            }
+        }
+    }
+    if is_hangul_pdf_source(source) {
+        if let (Some(render), StructuredContent::Document(doc, options)) = (writers.pdf, content) {
+            if host_draws_pdf(format, source, options) {
+                match render_document(doc, title, options, render) {
+                    Ok(pdf) => {
+                        warnings.extend(doc_save_loss(doc, DocumentFormat::Hwpx).warnings("PDF"));
+                        return Ok(pdf);
+                    }
+                    Err(reason) => warnings.push(render_fallback_warning(&reason)),
+                }
             }
         }
     }
     encode_structured_with_thumbnail(content, format, title, writers.thumbnail, None, warnings)
 }
 
-/// [`encode_target`] for a converted source file. A `.hwp`/`.hwpx` source goes to the host as the
-/// file it is: writing it back through the engine's model would drop its page size, margins,
-/// headers and fonts. Other sources go through the model as HWPX. Either way the host also gets
-/// the request's page settings.
+/// [`encode_target`] for a converted source file. A `.hwp`/`.hwpx` source goes to `writers.pdf`
+/// (`rhwp`), a `.pages` source goes to `writers.pages_pdf` (`pgx2-pdf`), and a DOC-family source
+/// (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) goes directly to `writers.doc_pdf` (`docx4-pdf`,
+/// PD-956) without any HWPX detour.
 pub(crate) fn encode_source_target(
     content: &StructuredContent,
     source_bytes: &[u8],
@@ -760,6 +820,22 @@ pub(crate) fn encode_source_target(
             {
                 let t = (!title.trim().is_empty()).then_some(title);
                 match render_pages(source_bytes, t) {
+                    Ok(pdf) => return Ok(pdf),
+                    Err(reason) => {
+                        warnings.push(render_fallback_warning(&reason));
+                        return encode_structured(content, format, title, warnings);
+                    }
+                }
+            }
+        }
+    }
+    if is_docx4_pdf_source(source) {
+        if let (Some(render_doc), StructuredContent::Document(_, options)) =
+            (writers.doc_pdf, content)
+        {
+            if host_draws_pdf(format, source, options) {
+                let t = (!title.trim().is_empty()).then_some(title);
+                match render_doc(source_bytes, source, t, options) {
                     Ok(pdf) => return Ok(pdf),
                     Err(reason) => {
                         warnings.push(render_fallback_warning(&reason));

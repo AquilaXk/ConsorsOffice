@@ -20,14 +20,6 @@ pub(crate) fn check_paragraph_depth(open: usize) -> Result<(), ConsorsOfficeErro
     Ok(())
 }
 
-/// Boolean OOXML-style toggle value: absent or anything but `0`/`false`/`off`/`none` is true.
-pub(crate) fn toggle_on(value: Option<&str>) -> bool {
-    !matches!(
-        value.map(str::trim),
-        Some("0" | "false" | "off" | "none" | "NONE")
-    )
-}
-
 /// Character format shared by every reader: the four toggles plus size, font, and colors.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct CharFmt {

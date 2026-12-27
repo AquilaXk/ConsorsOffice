@@ -5,7 +5,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-pub use crate::pptx_deck_settings::HandoutFooter;
 use crate::rich_document::normalize_hex_color;
 use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::rich_image_layout::RichImageCrop;
@@ -47,7 +46,7 @@ pub use parity::{
     MAX_SLIDE_RICH_PARAS, MAX_SLIDE_RUNS_PER_PARA, MAX_SPACING_CPT, MAX_TEXT_EXTRUSION_PT,
 };
 pub use shape_fx::{
-    HandoutMasterSettings, NotesMasterSettings, ShapeEffects, BEVEL_PRESETS,
+    HandoutFooter, HandoutMasterSettings, NotesMasterSettings, ShapeEffects, BEVEL_PRESETS,
     HANDOUT_SLIDES_PER_PAGE, MAX_BEVEL_PT, MAX_SOFT_EDGE_PT,
 };
 pub(crate) use shows::validate_lists as validate_show_lists;

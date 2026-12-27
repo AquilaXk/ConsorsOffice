@@ -752,7 +752,7 @@ impl RichParagraphWord {
 /// The OMML of an equation of a save request, checked against the list of elements and the bounds the reader holds, and its
 /// linear text; `None` when it is not one equation or past a bound.
 pub fn checked_omml(omml: &str) -> Option<(String, String)> {
-    crate::rich_read_ooxml::checked_omml(omml)
+    crate::doc_engine::checked_omml(omml)
 }
 
 // ---------------------------------------------------------------- DOCX writers
@@ -868,7 +868,7 @@ pub(crate) fn docx_custom_styles_xml(styles: &[RichStyleDef]) -> String {
                 let _ = write!(ppr, " w:after=\"{v}\"");
             }
             if let Some(spacing) = s.line_spacing {
-                ppr.push_str(&crate::rich_writers::docx_line_attributes(spacing));
+                ppr.push_str(&crate::doc_engine::docx_write_helpers::docx_line_attributes(spacing));
             }
             ppr.push_str("/>");
         }

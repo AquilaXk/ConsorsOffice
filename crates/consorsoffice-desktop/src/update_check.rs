@@ -748,10 +748,24 @@ pub fn fetch_release(
     https_only: bool,
     app_version: &str,
 ) -> Result<Option<Vec<u8>>, String> {
+    let policy = crate::enterprise_policy::runtime_policy()
+        .map_err(|message| format!("기업 정책 설정을 적용하지 못했습니다: {message}"))?;
+    fetch_release_with_policy(url, https_only, app_version, &policy)
+}
+
+pub(crate) fn fetch_release_with_policy(
+    url: &str,
+    https_only: bool,
+    app_version: &str,
+    policy: &crate::enterprise_policy::EnterprisePolicy,
+) -> Result<Option<Vec<u8>>, String> {
     let url = tauri::Url::parse(url)
         .ok()
         .filter(|parsed| url_allowed(parsed, https_only))
         .ok_or_else(|| "허용되지 않는 업데이트 주소입니다.".to_string())?;
+    if https_only && policy.network_mode != consorsoffice_app::copilot::types::NetworkMode::Cloud {
+        return Err("네트워크 분리 정책에 따라 외부 업데이트 확인이 차단되었습니다.".to_string());
+    }
     let host = url
         .host_str()
         .ok_or_else(|| "허용되지 않는 업데이트 주소입니다.".to_string())?;
@@ -773,8 +787,6 @@ pub fn fetch_release(
     }
 
     let deadline = Instant::now() + HTTP_TIMEOUT;
-    let policy = crate::enterprise_policy::runtime_policy()
-        .map_err(|message| format!("기업 정책 설정을 적용하지 못했습니다: {message}"))?;
     let proxy = if https_only {
         policy
             .proxy_for(tls_host, port, true)
@@ -816,7 +828,7 @@ pub fn fetch_release(
     );
 
     if https_only {
-        let tls = crate::enterprise_policy::build_tls_connector(&policy)
+        let tls = crate::enterprise_policy::build_tls_connector(policy)
             .map_err(|_| "TLS를 준비하지 못했습니다.".to_string())?;
         let mut tls_stream = tls
             .connect(tls_host, tcp)
@@ -846,6 +858,18 @@ fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+fn should_spawn_background_check(
+    policy_res: Result<&crate::enterprise_policy::EnterprisePolicy, &str>,
+    smoke_mode: bool,
+) -> bool {
+    !smoke_mode
+        && matches!(
+            policy_res,
+            Ok(policy)
+                if policy.network_mode == consorsoffice_app::copilot::types::NetworkMode::Cloud
+        )
+}
+
 /// Creates the service (the page can always ask for its state) and, unless this is the smoke run,
 /// starts the background check.
 pub fn start(app: &AppHandle, smoke_mode: bool) {
@@ -857,7 +881,8 @@ pub fn start(app: &AppHandle, smoke_mode: bool) {
         current_version(&app_version),
     ));
     app.manage(Arc::clone(&service));
-    if smoke_mode {
+    let policy_res = crate::enterprise_policy::runtime_policy();
+    if !should_spawn_background_check(policy_res.as_ref().map_err(String::as_str), smoke_mode) {
         return;
     }
     std::thread::spawn(move || {

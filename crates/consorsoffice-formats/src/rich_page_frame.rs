@@ -4,13 +4,13 @@
 //! format's body reader; this module holds what the writers and the readers share.
 use std::fmt::Write;
 
+use crate::doc_engine::docx_write_helpers::docx_run_properties;
 use crate::rich_defaults::RichDefaults;
 use crate::rich_document::{
     RichAlignment, RichBinding, RichBindingKind, RichColumns, RichDocGrid, RichDocGridKind,
     RichField, RichPageMargins, RichPaper, RichPaperSource, RichParagraph, RichSectionDirection,
     RichTextDirection,
 };
-use crate::rich_run_writers::docx_run_properties;
 use crate::rich_word_blocks::{RichColumnLook, RichColumnSpec, RichNarrowColumn, MAX_COLUMN_TWIPS};
 use crate::XmlSanitizer;
 
@@ -379,7 +379,7 @@ fn push_docx_frame_runs(xml: &mut String, p: &RichParagraph) {
             None => {
                 xml.push_str("<w:r>");
                 xml.push_str(&properties);
-                crate::rich_writers::push_docx_text(xml, &run.text);
+                crate::doc_engine::docx_write_helpers::push_docx_text(xml, &run.text);
                 xml.push_str("</w:r>");
             }
         }
@@ -416,7 +416,7 @@ fn docx_frame_paragraph(p: &RichParagraph) -> String {
         crate::RichAlignment::Justify => "both",
         crate::RichAlignment::Distribute => "distribute",
     });
-    let layout = crate::rich_writers::docx_paragraph_layout(p);
+    let layout = crate::doc_engine::docx_write_helpers::docx_paragraph_layout(p);
     if jc.is_some() || !layout.is_empty() {
         xml.push_str("<w:pPr>");
         xml.push_str(&layout);

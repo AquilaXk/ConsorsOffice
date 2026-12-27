@@ -11,7 +11,6 @@
 //! underline shape and colour and the emphasis mark (`rich_char_fx_hwpx.rs`, PD-379), not the capitals or hidden text; Pages
 //! drops them.
 
-use crate::rich_xml::toggle_on;
 use crate::xml_stream::{attr, Attrs};
 
 /// The `ST_Underline` names that have a line (`single` first); the index is [`TextFx::underline_style`].
@@ -249,27 +248,6 @@ impl TextFx {
         match self.emphasis.min(MAX_EMPHASIS) {
             0 => String::new(),
             n => format!("<w:em w:val=\"{}\"/>", EMPHASIS_DOCX[usize::from(n)]),
-        }
-    }
-
-    /// Applies a DOCX run property (`w:caps`, `w:smallCaps`, `w:vanish`, `w:dstrike`, `w:em`, and the style and colour of
-    /// `w:u`); any other is ignored.
-    pub(crate) fn apply_docx_property(&mut self, name: &str, attrs: &Attrs<'_>) {
-        let val = attr(attrs, "w:val");
-        let val = val.as_deref();
-        match name {
-            "w:caps" => self.all_caps = toggle_on(val),
-            "w:smallCaps" => self.small_caps = toggle_on(val),
-            "w:vanish" => self.hidden = toggle_on(val),
-            "w:dstrike" => self.double_strike = toggle_on(val),
-            "w:em" => {
-                self.emphasis = index_of(&EMPHASIS_DOCX, val).map_or(0, |i| i as u8);
-            }
-            "w:u" => {
-                self.underline_style = index_of(&UNDERLINE_NAMES, val).map_or(0, |i| i as u8);
-                self.underline_color = attr(attrs, "w:color").as_deref().and_then(hex_color);
-            }
-            _ => {}
         }
     }
 

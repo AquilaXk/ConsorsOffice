@@ -3,6 +3,8 @@
 // column definition at the start of that empty paragraph. The engine still refuses the occupied paragraph itself; the empty
 // paragraph is made first and the engine call runs there.
 
+import { isRecord, parseWasmJson } from '../core/wasm-boundary.ts';
+
 export interface ColumnDefBreakEngine {
   insertColumnDefBreak(section: number, paragraph: number, charOffset: number): string;
   getParagraphLength(section: number, paragraph: number): number;
@@ -24,8 +26,13 @@ interface EngineResult {
 }
 
 const parse = (raw: string): EngineResult => {
-  const value = JSON.parse(raw) as unknown;
-  return value && typeof value === 'object' ? (value as EngineResult) : {};
+  const value = parseWasmJson(raw, isRecord, 'columnDefBreak');
+  return {
+    ok: typeof value.ok === 'boolean' ? value.ok : undefined,
+    para: typeof value.para === 'number' ? value.para : undefined,
+    paraIdx: typeof value.paraIdx === 'number' ? value.paraIdx : undefined,
+    charOffset: typeof value.charOffset === 'number' ? value.charOffset : undefined,
+  };
 };
 
 /**

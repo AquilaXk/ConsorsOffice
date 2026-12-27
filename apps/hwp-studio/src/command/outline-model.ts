@@ -6,6 +6,8 @@
 // As on the official page, 설정 only changes the shape: the numbers appear on the paragraphs that 서식 > 개요 적용/해제 made outline paragraphs.
 // The 사용자 정의 button (개요 번호 사용자 정의 모양) and the per-level character shape are not here.
 
+import { parseOkResponse } from '../core/wasm-boundary.ts';
+
 /** The number shape codes of the numbering definition (HWP table 43), the ones the shapes below use. */
 const FORMAT = { digit: 0, circled: 1, romanUpper: 2, alphaLower: 5, hangul: 8, hanja: 7, alphaUpper: 4 } as const;
 
@@ -104,7 +106,10 @@ export function applyOutlineShape(engine: OutlineEngine, caret: OutlineCaret, ch
   if (!(id > 0)) throw new Error('개요 번호 정의를 만들지 못했습니다');
   let sections: number[];
   if (choice.scope === 'new-section') {
-    const split = JSON.parse(engine.splitSection(caret.sectionIndex, caret.paragraphIndex, caret.charOffset)) as { ok?: boolean; section?: number };
+    const split = parseOkResponse(
+      engine.splitSection(caret.sectionIndex, caret.paragraphIndex, caret.charOffset),
+      'splitSection',
+    );
     if (split.ok !== true || typeof split.section !== 'number') throw new Error('새 구역을 만들지 못했습니다');
     sections = [split.section];
   } else if (choice.scope === 'whole-document') {
@@ -113,7 +118,10 @@ export function applyOutlineShape(engine: OutlineEngine, caret: OutlineCaret, ch
     sections = [caret.sectionIndex];
   }
   for (const section of sections) {
-    const result = JSON.parse(engine.setSectionDef(section, JSON.stringify({ outlineNumberingId: id }))) as { ok?: boolean };
+    const result = parseOkResponse(
+      engine.setSectionDef(section, JSON.stringify({ outlineNumberingId: id })),
+      'setSectionDef',
+    );
     if (result.ok !== true) throw new Error('개요 번호 모양을 구역에 적용하지 못했습니다');
   }
   return sections;

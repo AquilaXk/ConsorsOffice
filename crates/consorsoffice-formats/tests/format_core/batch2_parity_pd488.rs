@@ -552,11 +552,11 @@ fn slide_pdf_applies_grayscale_bw_hidden_group_and_comments() {
     )
     .into_owned();
 
-    // Blue fill (0x2563EB -> 0.145 0.388 0.922 rg) appears only in Color mode, never in Grayscale/BW.
-    assert!(color_pdf.contains("0.145 0.388 0.922 rg"));
-    assert!(!gray_pdf.contains("0.145 0.388 0.922 rg"));
-    assert!(!bw_pdf.contains("0.145 0.388 0.922 rg"));
-    assert!(bw_pdf.contains("0.000 0.000 0.000 rg"));
+    // Blue fill (0x2563EB -> 0.1451 0.3882 0.9216 rg) appears only in Color mode, never in Grayscale/BW.
+    assert!(color_pdf.contains("0.1451 0.3882 0.9216 rg"));
+    assert!(!gray_pdf.contains("0.1451 0.3882 0.9216 rg"));
+    assert!(!bw_pdf.contains("0.1451 0.3882 0.9216 rg"));
+    assert!(bw_pdf.contains("0.0000 0.0000 0.0000 rg"));
 
     // Hidden group members are not drawn; comment overlay adds extra ops when include_comments=true.
     assert!(!color_pdf.contains("hidden-a"));

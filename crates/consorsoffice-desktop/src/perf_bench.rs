@@ -13,7 +13,6 @@
 //! `CONSORSOFFICE_BENCH_REPEAT` repeats the timed part inside one process (for a sampling profiler; the
 //! line shows the last run).
 
-use crate::doc_pdf::hwpx_to_pdf;
 use crate::pdf_edit_budget::Deadline;
 use crate::pdf_edit_inspect::inspect;
 use crate::pdf_export::{verify_exported_pdf, PdfAssembler};
@@ -24,7 +23,7 @@ use crate::preview::extract_thumbnail;
 use crate::save_thumbnail::{render_png_sized, with_first_page};
 use crate::save_verify::verify_document_bytes;
 use consorsoffice_formats::{
-    DecodedContent, DocumentFormat, PdfWriteOptions, RichDocument, UniversalFormatConverter,
+    DecodedContent, PdfWriteOptions, RichDocument, UniversalFormatConverter,
 };
 use rhwp::DocumentCore;
 use std::path::{Path, PathBuf};
@@ -355,18 +354,10 @@ fn run_case(case: &str, input: &Path) -> Line {
         }
         "doc_pdf_shell" => {
             let bytes = std::fs::read(input).expect("read");
+            let ext = input.extension().and_then(|s| s.to_str());
+            let fmt = consorsoffice_formats::FormatDetector::detect(&bytes, ext).expect("detect");
             let t = Instant::now();
-            let fonts = shared_font_db(&bundled_font_dirs());
-            phases.push(("fonts", ms(t)));
-            let t = Instant::now();
-            let doc = rich_document(input, &bytes);
-            phases.push(("decode", ms(t)));
-            let t = Instant::now();
-            let hwpx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Hwpx, None)
-                .expect("hwpx");
-            phases.push(("hwpx", ms(t)));
-            let t = Instant::now();
-            let pdf = hwpx_to_pdf(&hwpx, &pdf_settings(), &fonts).expect("pdf");
+            let pdf = crate::doc_pdf::doc_to_pdf(&bytes, fmt, None, &pdf_settings()).expect("pdf");
             phases.push(("pdf", ms(t)));
             keep_pdf(&pdf);
             (pdf.len(), 0)

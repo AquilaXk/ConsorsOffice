@@ -1,6 +1,7 @@
 // Adapted from the reference app (rhwp-studio) `src/ui/color-picker.ts` (MIT; see THIRD_PARTY_NOTICES.md).
 
 import { createToolbarPopup } from './toolbar-popup';
+import { isUnknownArray, parseWasmJson } from '../core/wasm-boundary.ts';
 
 /** 기존 형광펜과 같은 색상표를 글자색 팔레트에도 사용한다. */
 const COLOR_PALETTE = [
@@ -17,8 +18,12 @@ const RECENT_COLORS_LIMIT = 7;
 
 function readRecentColors(): string[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_COLORS_KEY) ?? '[]');
-    if (!Array.isArray(saved)) return [];
+    const saved = parseWasmJson(
+      localStorage.getItem(RECENT_COLORS_KEY) ?? '[]',
+      isUnknownArray,
+      'recentColors',
+      64 * 1024,
+    );
     const colors = saved.filter((color): color is string => (
       typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)
     )).map((color) => color.toLowerCase());

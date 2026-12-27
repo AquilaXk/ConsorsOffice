@@ -1,22 +1,15 @@
-//! A rich document as a PDF drawn by rhwp's page layout (PD-167).
+//! Document-to-PDF rendering in the desktop shell:
 //!
-//! The engine writes the document as HWPX (headings, runs, lists, tables, pictures). rhwp, the
-//! layout engine of the Hangul editor, lays that HWPX out into pages and draws each as SVG, and the
-//! searchable export of the editor (`pdf_export.rs`, PD-101) turns the SVGs into PDF pages with
-//! embedded font subsets. So a converted DOCX/ODT/RTF/Markdown/text file gets the same pages the
-//! editor prints, instead of the engine writer's plain text lines. The page settings of the engine
-//! writer stay: the rotation is the page's `/Rotate`, the watermark and the stamp are drawn into the
-//! page SVG (`doc_pdf_marks.rs`).
-//!
-//! Pages are laid out and drawn as SVG on one thread (rhwp's layout recurses with the document's
-//! nesting and the platform's default thread stack is small, so that thread has a large stack; a
-//! panic in it comes back as an error) while the calling thread converts the previous batch into
-//! PDF pages, so the SVG drawing and the conversion overlap. Only a few batches are alive at once,
-//! the SVGs of a long document never are. The caller writes the engine's PDF when this fails.
+//! - DOC-family formats (`.docx`, `.odt`, `.rtf`, `.doc`, `.md`, `.txt`) export directly to PDF 1.7
+//!   through `docx4-layout` + `docx4-pdf` with the bundled Korean TrueType font injected (PD-956,
+//!   replacing the legacy PD-167 DOCX→HWPX→`rhwp` detour).
+//! - Pages (`.pages`) exports directly to PDF 1.7 through `pgx2-pdf`.
+//! - Native Hangul (`.hwp`/`.hwpx`/`.hwt`/`.hwtx`) lays out pages via `rhwp` and exports searchable
+//!   PDF via `pdf_export.rs` (PD-101) with page rotation, watermark, and stamp overlays.
 
 use crate::doc_pdf_marks::mark_page;
 use crate::pdf_export::{PdfAssembler, BATCH_PAGES, MAX_PAGES};
-use consorsoffice_formats::PdfWriteOptions;
+use consorsoffice_formats::{DocumentFormat, PdfWriteOptions};
 use rhwp::DocumentCore;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
@@ -35,6 +28,50 @@ const WORKER_STACK_BYTES: usize = 32 * 1024 * 1024;
 const BATCHES_AHEAD: usize = 1;
 
 type Batch = Result<Vec<String>, String>;
+
+/// Exports a DOC-family document (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) directly to PDF 1.7
+/// through `docx4-layout` + `docx4-pdf` with the bundled Korean TrueType font injected (zero
+/// HWPX/`rhwp` detour, PD-956).
+pub fn doc_to_pdf(
+    source_bytes: &[u8],
+    source_format: DocumentFormat,
+    title: Option<&str>,
+    options: &PdfWriteOptions,
+) -> Result<Vec<u8>, String> {
+    if source_bytes.len() > MAX_HWPX_BYTES {
+        return Err("문서가 PDF로 내보낼 수 있는 크기를 넘습니다.".to_string());
+    }
+    let bundled = crate::pdf_font_face::bytes();
+    let bundled_bold = crate::pdf_font_face::bold_bytes();
+    let regular = bundled.as_deref().map(Vec::as_slice);
+    let bold = bundled_bold.as_deref().map(Vec::as_slice);
+    thread::scope(|scope| {
+        let worker = thread::Builder::new()
+            .name("doc-pdf-docx4".into())
+            .stack_size(WORKER_STACK_BYTES)
+            .spawn_scoped(scope, move || {
+                catch_unwind(AssertUnwindSafe(|| {
+                    consorsoffice_formats::doc_engine::export_document_bytes_to_pdf(
+                        source_bytes,
+                        source_format,
+                        title,
+                        options,
+                        regular,
+                        bold,
+                    )
+                    .map_err(|err| err.to_string())
+                }))
+                .unwrap_or_else(|_| Err("문서를 PDF로 바꾸는 중 오류가 났습니다.".to_string()))
+            })
+            .map_err(|err| {
+                eprintln!("doc pdf: worker start failed: {err}");
+                "PDF 작업을 시작하지 못했습니다.".to_string()
+            })?;
+        worker
+            .join()
+            .unwrap_or_else(|_| Err("문서를 PDF로 바꾸는 중 오류가 났습니다.".to_string()))
+    })
+}
 
 /// Exports a `.pages` document directly to PDF 1.7 through `pgx2-pdf` with the bundled Korean
 /// TrueType font injected (no HWPX/rhwp detour).

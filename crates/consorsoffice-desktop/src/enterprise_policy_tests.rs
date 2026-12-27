@@ -324,3 +324,154 @@ fn no_policy_returns_none_view_and_no_proxy() {
         .is_none());
     assert!(policy.copilot_host_allowed("api.example.com"));
 }
+
+#[test]
+fn enterprise_security_fields_parse_with_defaults_view_and_env_overrides() {
+    let dir = TempDirGuard::new("sec-fields");
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        r#"{
+          "schemaVersion": 1,
+          "copilot": {
+            "piiMode": "mandatory",
+            "requireZdr": true,
+            "zdrAttestedHosts": ["api.openai.com", "LLM.CORP.INTERNAL"]
+          },
+          "network": {
+            "networkMode": "lan_only"
+          },
+          "auditLog": {
+            "enabled": true,
+            "maxFileBytes": 5242880,
+            "maxFiles": 10
+          }
+        }"#,
+    )
+    .unwrap();
+    let policy = load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).unwrap();
+    assert_eq!(policy.copilot.pii_mode, PiiMode::Mandatory);
+    assert!(policy.copilot.require_zdr);
+    assert_eq!(
+        policy.copilot.zdr_attested_hosts,
+        vec!["api.openai.com", "llm.corp.internal"]
+    );
+    assert_eq!(policy.network_mode, NetworkMode::LanOnly);
+    assert!(policy.audit_log.enabled);
+    assert_eq!(policy.audit_log.max_file_bytes, 5 * 1024 * 1024);
+    assert_eq!(policy.audit_log.max_files, 10);
+
+    let view = policy.view().unwrap();
+    assert_eq!(view.pii_mode, "mandatory");
+    assert!(view.require_zdr);
+    assert_eq!(
+        view.zdr_attested_hosts,
+        vec!["api.openai.com", "llm.corp.internal"]
+    );
+    assert_eq!(view.network_mode, "lan_only");
+    assert!(view.audit_log_enabled);
+    assert_eq!(view.audit_log_max_file_bytes, 5 * 1024 * 1024);
+    assert_eq!(view.audit_log_max_files, 10);
+
+    // Env overrides can only STRICTEN policy file settings (mandatory -> block_egress, lan_only -> loopback_only).
+    let env = EnterpriseEnv {
+        copilot_pii_mode: Some("block_egress".into()),
+        copilot_require_zdr: Some("true".into()),
+        copilot_zdr_attested_hosts: Some("gateway.corp.example".into()),
+        network_mode: Some("loopback_only".into()),
+        audit_log_enabled: Some("true".into()),
+        ..EnterpriseEnv::default()
+    };
+    let overridden = load_enterprise_policy(&env, Some(&dir.0)).unwrap();
+    assert_eq!(overridden.copilot.pii_mode, PiiMode::BlockEgress);
+    assert!(overridden.copilot.require_zdr);
+    assert_eq!(
+        overridden.copilot.zdr_attested_hosts,
+        vec!["gateway.corp.example"]
+    );
+    assert_eq!(overridden.network_mode, NetworkMode::LoopbackOnly);
+    assert!(overridden.audit_log.enabled);
+    assert!(
+        overridden.proxy_for("api.example.com", 443, true).is_err()
+            || overridden
+                .proxy_for("api.example.com", 443, true)
+                .unwrap()
+                .is_none()
+    );
+
+    // Env overrides MUST fail closed when attempting to WEAKEN any loaded policy file security setting.
+    for (label, weaken_env) in [
+        (
+            "weaken piiMode",
+            EnterpriseEnv {
+                copilot_pii_mode: Some("optional".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+        (
+            "disable requireZdr",
+            EnterpriseEnv {
+                copilot_require_zdr: Some("false".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+        (
+            "weaken networkMode",
+            EnterpriseEnv {
+                network_mode: Some("cloud".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+        (
+            "disable auditLog",
+            EnterpriseEnv {
+                audit_log_enabled: Some("false".into()),
+                ..EnterpriseEnv::default()
+            },
+        ),
+    ] {
+        assert!(
+            load_enterprise_policy(&weaken_env, Some(&dir.0)).is_err(),
+            "env override must not weaken policy file ({label})"
+        );
+    }
+}
+
+#[test]
+fn enterprise_security_fields_fail_closed_on_invalid_values_and_arbitrary_audit_path() {
+    let dir = TempDirGuard::new("sec-invalid");
+    for bad_json in [
+        r#"{"schemaVersion":1,"copilot":{"piiMode":"allow_all"}}"#,
+        r#"{"schemaVersion":1,"network":{"networkMode":"airgap"}}"#,
+        r#"{"schemaVersion":1,"auditLog":{"enabled":true,"path":"/tmp/evil.jsonl"}}"#,
+        r#"{"schemaVersion":1,"auditLog":{"enabled":true,"maxFileBytes":0}}"#,
+        r#"{"schemaVersion":1,"auditLog":{"enabled":true,"maxFileBytes":200000000}}"#,
+        r#"{"schemaVersion":1,"auditLog":{"enabled":true,"maxFiles":0}}"#,
+        r#"{"schemaVersion":1,"auditLog":{"enabled":true,"maxFiles":33}}"#,
+        r#"{"schemaVersion":1,"copilot":{"requireZdr":true,"zdrAttestedHosts":["generativelanguage.googleapis.com"]}}"#,
+    ] {
+        fs::write(dir.0.join(POLICY_FILE_NAME), bad_json).unwrap();
+        assert!(
+            load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).is_err(),
+            "must fail closed for {bad_json}"
+        );
+    }
+    // Invalid env values must also fail closed.
+    let bad_env = EnterpriseEnv {
+        network_mode: Some("invalid_mode".into()),
+        ..EnterpriseEnv::default()
+    };
+    assert!(load_enterprise_policy(&bad_env, None).is_err());
+    let bad_pii_env = EnterpriseEnv {
+        copilot_pii_mode: Some("bypass".into()),
+        ..EnterpriseEnv::default()
+    };
+    assert!(load_enterprise_policy(&bad_pii_env, None).is_err());
+    // Loopback-only mode must refuse explicit proxy for non-loopback targets.
+    let lb_proxy = EnterpriseEnv {
+        network_mode: Some("loopback_only".into()),
+        proxy_url: Some("http://proxy.corp.example:8080".into()),
+        ..EnterpriseEnv::default()
+    };
+    let policy = load_enterprise_policy(&lb_proxy, None).unwrap();
+    assert!(policy.proxy_for("api.openai.com", 443, true).is_err());
+}

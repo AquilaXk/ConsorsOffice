@@ -1,7 +1,7 @@
 //! Shared ODT and HWPX codecs for Word-style fields and bookmarks (`PD-421`).
 //!
 //! Keeps format-specific field/bookmark XML mapping and bounded reader state out of
-//! `rich_writers.rs`, `rich_read_odt.rs`, and `hwpx_codec.rs`.
+//! `doc_engine/odt/` and `hwpx_codec.rs`.
 //!
 //! Standards:
 //! - ODF 1.3 Part 3 §6.2–§6.3 (`text:bookmark-start`/`-end`, `text:date`, `text:time`,
@@ -11,10 +11,10 @@
 
 use std::fmt::Write;
 
+use crate::doc_engine::odt::write::push_odt_text;
 use crate::rich_word_features::{
     field_code_verb, safe_bookmark_name, safe_field_code, MAX_BOOKMARKS,
 };
-use crate::rich_writers::push_odt_text;
 use crate::xml_stream::{attr, Attrs};
 use crate::{RichRun, XmlSanitizer};
 

@@ -217,7 +217,13 @@
       if (!msg.pending && msg.piiProtected && Number(msg.piiRedactedCount) > 0) {
         const piiRow = mkEl("div", "eo-copilot-pii-row");
         piiRow.appendChild(mkEl("span", "eo-copilot-pii-badge", `개인정보 보호 · ${Number(msg.piiRedactedCount)}건`));
-        if (msg.request) {
+        const enterprisePiiMode = typeof hooks.getPiiMode === "function"
+          ? hooks.getPiiMode()
+          : (typeof hooks.getEnterprisePolicy === "function" ? hooks.getEnterprisePolicy()?.piiMode : "");
+        const piiOverrideBlocked = enterprisePiiMode === "mandatory"
+          || enterprisePiiMode === "block_egress"
+          || hooks.allowPiiOverride?.() === false;
+        if (msg.request && !piiOverrideBlocked) {
           const rawBtn = mkEl("button", "eo-copilot-chip-btn eo-copilot-pii-override-btn", "원문으로 다시 보내기");
           rawBtn.type = "button";
           rawBtn.disabled = hooks.isBusy();

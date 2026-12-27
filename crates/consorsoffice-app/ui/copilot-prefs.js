@@ -63,6 +63,9 @@
     return s.startsWith("https://") ? s : "";
   }
 
+  const VALID_PII_MODES = new Set(["optional", "mandatory", "block_egress"]);
+  const VALID_NETWORK_MODES = new Set(["cloud", "lan_only", "loopback_only"]);
+
   function cleanEnterprisePolicy(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const managed = raw.managed === true;
@@ -74,7 +77,30 @@
     const allowedHosts = Array.isArray(raw.allowedHosts)
       ? raw.allowedHosts.slice(0, 64).map(cleanEnterpriseHost).filter(Boolean)
       : [];
-    if (!managed && !lockProvider && !provider && !baseUrl && !model && allowedHosts.length === 0 && !raw.proxyConfigured && !raw.caBundleConfigured) {
+    const rawPiiMode = cleanBoundedStr(raw.piiMode, 32).toLowerCase();
+    const piiMode = VALID_PII_MODES.has(rawPiiMode) ? rawPiiMode : "optional";
+    const requireZdr = raw.requireZdr === true;
+    const zdrAttestedHosts = Array.isArray(raw.zdrAttestedHosts)
+      ? raw.zdrAttestedHosts.slice(0, 64).map(cleanEnterpriseHost).filter(Boolean)
+      : [];
+    const rawNetworkMode = cleanBoundedStr(raw.networkMode, 32).toLowerCase();
+    const networkMode = VALID_NETWORK_MODES.has(rawNetworkMode) ? rawNetworkMode : "cloud";
+    const auditLogEnabled = raw.auditLogEnabled === true;
+    if (
+      !managed
+      && !lockProvider
+      && !provider
+      && !baseUrl
+      && !model
+      && allowedHosts.length === 0
+      && piiMode === "optional"
+      && !requireZdr
+      && zdrAttestedHosts.length === 0
+      && networkMode === "cloud"
+      && !auditLogEnabled
+      && !raw.proxyConfigured
+      && !raw.caBundleConfigured
+    ) {
       return null;
     }
     return {
@@ -84,6 +110,11 @@
       ...(model ? { model } : {}),
       lockProvider,
       allowedHosts,
+      piiMode,
+      requireZdr,
+      zdrAttestedHosts,
+      networkMode,
+      auditLogEnabled,
       proxyConfigured: raw.proxyConfigured === true,
       caBundleConfigured: raw.caBundleConfigured === true,
       source,

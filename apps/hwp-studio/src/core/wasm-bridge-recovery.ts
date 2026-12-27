@@ -4,13 +4,11 @@
 // (invalidateCanvasMetrics -> selectCanvasMetrics), so it throws before clearing `doc` and leaves the
 // poisoned handle parked in the bridge. Detach the handle first, then let releaseDocument clean up.
 import type { WasmBridge } from '@/core/wasm-bridge';
-import type { HwpDocument } from '@wasm/rhwp.js';
+import { detachWasmDoc } from './wasm-boundary.ts';
 
 export function dropTrappedDocument(wasm: WasmBridge): void {
-  const holder = wasm as unknown as { doc: HwpDocument | null };
-  const trapped = holder.doc;
-  holder.doc = null;
-  if (trapped) {
+  const trapped = detachWasmDoc(wasm);
+  if (trapped && typeof trapped.free === 'function') {
     try {
       trapped.free();
     } catch {

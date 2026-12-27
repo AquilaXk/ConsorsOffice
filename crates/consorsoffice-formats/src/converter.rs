@@ -145,11 +145,11 @@ impl UniversalFormatConverter {
             DocumentFormat::Odt => {
                 OdfCodec::pack_odt(&title, &model.effective_paragraphs(), &model.tables)
             }
-            DocumentFormat::Rtf => Ok(RtfCodec::encode(&RtfPayload {
+            DocumentFormat::Rtf => RtfCodec::encode(&RtfPayload {
                 title,
                 paragraphs: model.effective_paragraphs(),
                 tables: model.tables.clone(),
-            })),
+            }),
             DocumentFormat::Markdown => {
                 let mut blocks = vec![MarkdownBlock::Heading {
                     level: 1,
@@ -293,10 +293,10 @@ impl UniversalFormatConverter {
         deck.validate()?;
         match format {
             DocumentFormat::Pptx | DocumentFormat::Ppsx => {
-                crate::pptx_rich::pack_pptx_rich(deck, format == DocumentFormat::Ppsx)
+                crate::slide_engine::pack_pptx_rich(deck, format == DocumentFormat::Ppsx)
             }
-            DocumentFormat::Odp => crate::odp_rich::pack_odp_rich(deck),
-            DocumentFormat::Pdf => crate::pdf_slide::encode_slide_pdf(deck, &deck.title),
+            DocumentFormat::Odp => crate::slide_engine::pack_odp_rich(deck),
+            DocumentFormat::Pdf => crate::slide_engine::encode_slide_pdf(deck, &deck.title),
             DocumentFormat::Ppt => LegacyOle2Codec::pack_ppt(&LegacyPptPayload {
                 title: deck.title.clone(),
                 slides: legacy_ppt_slides(

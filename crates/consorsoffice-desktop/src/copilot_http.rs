@@ -16,8 +16,10 @@
 use crate::enterprise_policy::{self, EnterprisePolicy, ProxyEndpoint};
 use consorsoffice_app::copilot::cancel::CancelHandle;
 use consorsoffice_app::copilot::llm_client::{send_local_http_streaming, validate_wire_headers};
-use consorsoffice_app::copilot::ssrf::is_public_ip;
-use consorsoffice_app::copilot::types::{ChunkSink, MAX_LLM_REQUEST_BYTES};
+use consorsoffice_app::copilot::ssrf::{is_lan_or_loopback_ip, is_public_ip};
+use consorsoffice_app::copilot::types::{
+    ChunkSink, HttpMethod, NetworkMode, MAX_LLM_REQUEST_BYTES,
+};
 use consorsoffice_app::copilot::wire::{
     exchange_http_over_stream_with_config, StreamIoConfig, WireStream,
 };
@@ -75,7 +77,15 @@ fn is_safe_wire_token(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| (0x21..=0x7E).contains(&b))
 }
 
+#[cfg(test)]
 fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, WireTransportError> {
+    validate_request_guards_for_mode(req, NetworkMode::Cloud)
+}
+
+fn validate_request_guards_for_mode(
+    req: &CopilotLlmRequest,
+    network_mode: NetworkMode,
+) -> Result<Vec<SocketAddr>, WireTransportError> {
     if req.body_json.len() > MAX_LLM_REQUEST_BYTES {
         return Err(WireTransportError::BudgetExceeded(
             "모델 요청 본문이 허용 상한(8 MiB)을 초과했습니다.".to_string(),
@@ -129,20 +139,127 @@ fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, W
                 "보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string(),
             ));
         }
-        if req.is_https {
-            if !is_public_ip(addr.ip()) {
-                return Err(WireTransportError::Security(
-                    "사설·루프백 또는 내부 네트워크 모델 엔드포인트는 차단되었습니다.".to_string(),
-                ));
+        match network_mode {
+            NetworkMode::Cloud => {
+                if req.is_https {
+                    if !is_public_ip(addr.ip()) {
+                        return Err(WireTransportError::Security(
+                            "사설·루프백 또는 내부 네트워크 모델 엔드포인트는 차단되었습니다."
+                                .to_string(),
+                        ));
+                    }
+                } else if !is_exact_loopback(addr.ip()) {
+                    return Err(WireTransportError::Security(
+                        "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
+                    ));
+                }
             }
-        } else if !is_exact_loopback(addr.ip()) {
-            return Err(WireTransportError::Security(
-                "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
-            ));
+            NetworkMode::LanOnly => {
+                if req.is_https {
+                    if !is_lan_or_loopback_ip(addr.ip()) {
+                        return Err(WireTransportError::Security(
+                            "사내망 전용(lan_only) 정책에서는 RFC1918·ULA·루프백 주소만 허용됩니다."
+                                .to_string(),
+                        ));
+                    }
+                } else if !is_exact_loopback(addr.ip()) {
+                    return Err(WireTransportError::Security(
+                        "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
+                    ));
+                }
+            }
+            NetworkMode::LoopbackOnly => {
+                if req.is_https || !is_exact_loopback(addr.ip()) {
+                    return Err(WireTransportError::Security(
+                        "루프백 전용(loopback_only) 정책에서는 127.0.0.1 또는 [::1] 로컬 요청만 허용됩니다."
+                            .to_string(),
+                    ));
+                }
+            }
         }
     }
 
     Ok(req.resolved_addrs.clone())
+}
+
+fn validate_locked_provider(
+    req: &CopilotLlmRequest,
+    policy: &EnterprisePolicy,
+) -> Result<(), WireTransportError> {
+    if !policy.copilot.lock_provider {
+        return Ok(());
+    }
+    let (Some(locked_provider), Some(locked_base), Some(locked_model)) = (
+        policy.copilot.provider.as_deref(),
+        policy.copilot.base_url.as_deref(),
+        policy.copilot.model.as_deref(),
+    ) else {
+        return Err(WireTransportError::Security(
+            "잠긴 기업 정책에 제공자·엔드포인트·모델이 모두 설정되지 않았습니다.".to_string(),
+        ));
+    };
+    let locked_url = tauri::Url::parse(locked_base).map_err(|_| {
+        WireTransportError::Security(
+            "잠긴 기업 정책의 엔드포인트 URL이 올바르지 않습니다.".to_string(),
+        )
+    })?;
+    let locked_https = locked_url.scheme() == "https";
+    let Some(locked_host) = locked_url.host_str().map(strip_ipv6_brackets) else {
+        return Err(WireTransportError::Security(
+            "잠긴 기업 정책의 엔드포인트 호스트가 올바르지 않습니다.".to_string(),
+        ));
+    };
+    let req_host = strip_ipv6_brackets(&req.host);
+    let locked_prefix = locked_url.path().trim_end_matches('/');
+    let path_matches = if locked_prefix.is_empty() {
+        req.path.starts_with('/')
+    } else {
+        req.path == locked_prefix
+            || req
+                .path
+                .strip_prefix(locked_prefix)
+                .is_some_and(|rest| rest.starts_with('/') || rest.starts_with(':'))
+    };
+    if req.is_https != locked_https
+        || !hosts_match(req_host, locked_host)
+        || locked_url.port_or_known_default() != Some(req.port)
+        || !path_matches
+    {
+        return Err(WireTransportError::Security(
+            "관리자 정책에 의해 고정된 모델 엔드포인트와 일치하지 않습니다.".to_string(),
+        ));
+    }
+    if req.method == HttpMethod::Post && !req.body_json.is_empty() {
+        if locked_provider.eq_ignore_ascii_case("google") {
+            let model_seg = locked_model
+                .trim()
+                .strip_prefix("models/")
+                .unwrap_or(locked_model.trim());
+            let gen_suffix = format!("/models/{model_seg}:generateContent");
+            let stream_suffix = format!("/models/{model_seg}:streamGenerateContent");
+            if !(req.path.ends_with(&gen_suffix) || req.path.ends_with(&stream_suffix)) {
+                return Err(WireTransportError::Security(
+                    "관리자 정책에 의해 고정된 모델 ID와 일치하지 않습니다.".to_string(),
+                ));
+            }
+        } else {
+            let parsed: serde_json::Value = serde_json::from_str(&req.body_json).map_err(|_| {
+                WireTransportError::Security(
+                    "요청 본문의 모델 정보를 확인할 수 없습니다.".to_string(),
+                )
+            })?;
+            let req_model = parsed
+                .get("model")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim);
+            if req_model != Some(locked_model.trim()) {
+                return Err(WireTransportError::Security(
+                    "관리자 정책에 의해 고정된 모델 ID와 일치하지 않습니다.".to_string(),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Attaches the TCP socket to `cancel`, enforces handshake timeouts, and runs the OS TLS handshake.
@@ -237,6 +354,29 @@ pub(crate) fn connect_proxy_tunnel(
     deadline: Instant,
     cancel: &CancelHandle,
 ) -> Result<TcpStream, WireTransportError> {
+    connect_proxy_tunnel_for_mode(
+        proxy,
+        target_host,
+        target_port,
+        deadline,
+        cancel,
+        NetworkMode::Cloud,
+    )
+}
+
+pub(crate) fn connect_proxy_tunnel_for_mode(
+    proxy: &ProxyEndpoint,
+    target_host: &str,
+    target_port: u16,
+    deadline: Instant,
+    cancel: &CancelHandle,
+    network_mode: NetworkMode,
+) -> Result<TcpStream, WireTransportError> {
+    if network_mode == NetworkMode::LoopbackOnly {
+        return Err(WireTransportError::Security(
+            "루프백 전용 네트워크 정책에서는 프록시 터널이 차단됩니다.".to_string(),
+        ));
+    }
     let proxy_addrs: Vec<SocketAddr> = (proxy.host.as_str(), proxy.port)
         .to_socket_addrs()
         .map_err(|_| WireTransportError::Network {
@@ -248,6 +388,15 @@ pub(crate) fn connect_proxy_tunnel(
         return Err(WireTransportError::Network {
             message: "사내 프록시 주소를 확인하지 못했습니다.".to_string(),
         });
+    }
+    if network_mode == NetworkMode::LanOnly
+        && proxy_addrs
+            .iter()
+            .any(|addr| !is_lan_or_loopback_ip(addr.ip()))
+    {
+        return Err(WireTransportError::Security(
+            "사내망 전용(lan_only) 정책에서는 공인 IP 프록시를 사용할 수 없습니다.".to_string(),
+        ));
     }
     let mut last_err = None;
     let mut stream = None;
@@ -393,12 +542,17 @@ fn run_with_policy(
     sink: Option<&mut ChunkSink<'_>>,
     policy: &EnterprisePolicy,
 ) -> Result<String, WireTransportError> {
-    let pinned_addrs = validate_request_guards(req)?;
+    let pinned_addrs = validate_request_guards_for_mode(req, policy.network_mode)?;
+    validate_locked_provider(req, policy)?;
     if !policy.copilot_host_allowed(&req.host) {
         return Err(WireTransportError::Security(
             "관리자 정책에서 허용하지 않는 모델 호스트입니다.".to_string(),
         ));
     }
+    policy
+        .copilot_guard()
+        .validate_zdr_host_and_addrs(&req.host, &pinned_addrs)
+        .map_err(|err| WireTransportError::Security(err.to_string()))?;
     if req.cancel.is_cancelled() {
         return Err(WireTransportError::Cancelled);
     }
@@ -408,12 +562,32 @@ fn run_with_policy(
     complete_https(req, &pinned_addrs, sink, policy)
 }
 
+fn proxy_connect_target_for_mode(
+    req_host: &str,
+    req_port: u16,
+    pinned_addrs: &[SocketAddr],
+    network_mode: NetworkMode,
+) -> Result<(String, u16), WireTransportError> {
+    if network_mode == NetworkMode::LanOnly {
+        let pinned = pinned_addrs.first().ok_or_else(|| {
+            WireTransportError::Protocol("확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string())
+        })?;
+        return Ok((pinned.ip().to_string(), pinned.port()));
+    }
+    Ok((req_host.to_string(), req_port))
+}
+
 fn complete_https(
     req: &CopilotLlmRequest,
     pinned_addrs: &[SocketAddr],
     sink: Option<&mut ChunkSink<'_>>,
     policy: &EnterprisePolicy,
 ) -> Result<String, WireTransportError> {
+    if policy.network_mode == NetworkMode::LoopbackOnly {
+        return Err(WireTransportError::Security(
+            "루프백 전용 네트워크 정책에서는 원격 HTTPS 연결이 차단됩니다.".to_string(),
+        ));
+    }
     let tls = enterprise_policy::build_tls_connector(policy).map_err(WireTransportError::Tls)?;
     let proxy = policy
         .proxy_for(&req.host, req.port, true)
@@ -421,13 +595,22 @@ fn complete_https(
             WireTransportError::Security(format!("사내 프록시 설정이 올바르지 않습니다: {message}"))
         })?;
     let tcp = match proxy {
-        Some(proxy) => connect_proxy_tunnel(
-            &proxy,
-            &req.host,
-            req.port,
-            Instant::now() + CONNECT_TIMEOUT,
-            &req.cancel,
-        )?,
+        Some(proxy) => {
+            let (connect_host, connect_port) = proxy_connect_target_for_mode(
+                &req.host,
+                req.port,
+                pinned_addrs,
+                policy.network_mode,
+            )?;
+            connect_proxy_tunnel_for_mode(
+                &proxy,
+                &connect_host,
+                connect_port,
+                Instant::now() + CONNECT_TIMEOUT,
+                &req.cancel,
+                policy.network_mode,
+            )?
+        }
         None => connect_pinned_tcp(pinned_addrs, &req.cancel)?,
     };
     let tls_host = strip_ipv6_brackets(&req.host);
@@ -910,5 +1093,163 @@ mod tests {
         let err = validate_request_guards(&req).unwrap_err().to_string();
         assert!(err.contains("허용 상한"), "{err}");
         assert!(!err.contains("secret-"), "{err}");
+    }
+
+    #[test]
+    fn request_guards_enforce_network_mode_and_backend_lock_provider() {
+        use consorsoffice_app::copilot::types::NetworkMode;
+
+        // LanOnly accepts RFC1918 & ULA HTTPS, rejects public / IMDS / CGNAT / IPv4-mapped IPv6.
+        let mut lan_req = base_local_req(8443);
+        lan_req.is_https = true;
+        lan_req.url = "https://10.10.0.5:8443/v1/chat/completions".to_string();
+        lan_req.host = "10.10.0.5".to_string();
+        lan_req.resolved_addrs = vec![SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::new(10, 10, 0, 5)),
+            8443,
+        )];
+        assert!(validate_request_guards_for_mode(&lan_req, NetworkMode::LanOnly).is_ok());
+        assert!(validate_request_guards_for_mode(&lan_req, NetworkMode::Cloud).is_err());
+        assert!(validate_request_guards_for_mode(&lan_req, NetworkMode::LoopbackOnly).is_err());
+
+        for blocked_ip in [
+            IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)),
+            IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
+            IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1)),
+            IpAddr::V6("fe80::1".parse().unwrap()),
+            IpAddr::V6("::ffff:10.0.0.1".parse().unwrap()),
+        ] {
+            let mut r = lan_req.clone();
+            r.resolved_addrs = vec![SocketAddr::new(blocked_ip, 8443)];
+            assert!(
+                validate_request_guards_for_mode(&r, NetworkMode::LanOnly).is_err(),
+                "LanOnly must reject {blocked_ip}"
+            );
+        }
+
+        // Backend lock_provider enforcement in run_with_policy closes UI-only bypass.
+        let mut locked = EnterprisePolicy::default();
+        locked.copilot.provider = Some("openai".to_string());
+        locked.copilot.base_url = Some("https://1.1.1.1/v1".to_string());
+        locked.copilot.model = Some("gpt-4o".to_string());
+        locked.copilot.lock_provider = true;
+
+        // Mismatched model in request body must be rejected before any socket connect.
+        let mut bad_model = base_local_req(443);
+        bad_model.is_https = true;
+        bad_model.url = "https://1.1.1.1/v1/chat/completions".to_string();
+        bad_model.host = "1.1.1.1".to_string();
+        bad_model.resolved_addrs =
+            vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 443)];
+        bad_model.body_json = r#"{"model":"gpt-other","messages":[]}"#.to_string();
+        let err = run_with_policy(&bad_model, None, &locked).unwrap_err();
+        assert!(matches!(err, WireTransportError::Security(_)), "{err:?}");
+
+        // Mismatched host must be rejected even if allowed_hosts is empty.
+        let mut bad_host = bad_model.clone();
+        bad_host.url = "https://8.8.8.8/v1/chat/completions".to_string();
+        bad_host.host = "8.8.8.8".to_string();
+        bad_host.resolved_addrs = vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)), 443)];
+        bad_host.body_json = r#"{"model":"gpt-4o","messages":[]}"#.to_string();
+        let err = run_with_policy(&bad_host, None, &locked).unwrap_err();
+        assert!(matches!(err, WireTransportError::Security(_)), "{err:?}");
+
+        // LanOnly with proxy configured must still block public targets before tunneling.
+        let lan_proxy_policy = EnterprisePolicy {
+            network_mode: NetworkMode::LanOnly,
+            https_proxy: Some("http://127.0.0.1:8080".to_string()),
+            ..EnterprisePolicy::default()
+        };
+        let err = run_with_policy(&bad_host, None, &lan_proxy_policy).unwrap_err();
+        assert!(matches!(err, WireTransportError::Security(_)), "{err:?}");
+
+        // LanOnly proxy CONNECT must send the verified pinned IP literal (never the unpinned hostname).
+        let (target_v4, port_v4) = proxy_connect_target_for_mode(
+            "llm.corp.internal",
+            8443,
+            &[SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(10, 10, 0, 5)),
+                8443,
+            )],
+            NetworkMode::LanOnly,
+        )
+        .unwrap();
+        assert_eq!(target_v4, "10.10.0.5");
+        assert_eq!(port_v4, 8443);
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy_addr = listener.local_addr().unwrap();
+        let srv = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let _ = sock.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = [0u8; 512];
+            let n = sock.read(&mut buf).unwrap_or(0);
+            let _ = sock.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let proxy = ProxyEndpoint {
+            host: "127.0.0.1".to_string(),
+            port: proxy_addr.port(),
+            authorization: None,
+        };
+        let (ipv6_target, ipv6_port) = proxy_connect_target_for_mode(
+            "llm.corp.internal",
+            8443,
+            &[SocketAddr::new(
+                IpAddr::V6("fd12::1".parse().unwrap()),
+                8443,
+            )],
+            NetworkMode::LanOnly,
+        )
+        .unwrap();
+        let _sock = connect_proxy_tunnel_for_mode(
+            &proxy,
+            &ipv6_target,
+            ipv6_port,
+            Instant::now() + Duration::from_secs(3),
+            &CancelHandle::default(),
+            NetworkMode::LanOnly,
+        )
+        .unwrap();
+        let wire = srv.join().unwrap();
+        assert!(
+            wire.starts_with("CONNECT [fd12::1]:8443 HTTP/1.1\r\n"),
+            "LanOnly CONNECT must pin IP literal: {wire:?}"
+        );
+        assert!(!wire.contains("llm.corp.internal"));
+
+        // Google lock_provider must require exact :generateContent / :streamGenerateContent suffix.
+        let mut google_locked = EnterprisePolicy::default();
+        google_locked.copilot.provider = Some("google".to_string());
+        google_locked.copilot.base_url =
+            Some("https://generativelanguage.googleapis.com/v1beta".to_string());
+        google_locked.copilot.model = Some("gemini-2.5-pro".to_string());
+        google_locked.copilot.lock_provider = true;
+
+        let mut g_ok = base_local_req(443);
+        g_ok.is_https = true;
+        g_ok.host = "generativelanguage.googleapis.com".to_string();
+        g_ok.path = "/v1beta/models/gemini-2.5-pro:generateContent".to_string();
+        g_ok.url = format!("https://{}{}", g_ok.host, g_ok.path);
+        assert!(validate_locked_provider(&g_ok, &google_locked).is_ok());
+
+        let mut g_stream_ok = g_ok.clone();
+        g_stream_ok.path = "/v1beta/models/gemini-2.5-pro:streamGenerateContent".to_string();
+        g_stream_ok.url = format!("https://{}{}", g_stream_ok.host, g_stream_ok.path);
+        assert!(validate_locked_provider(&g_stream_ok, &google_locked).is_ok());
+
+        for bad_path in [
+            "/v1beta/models/gemini-2.5-pro:generateContent/extra",
+            "/v1beta/models/gemini-2.5-pro:otherAction",
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+        ] {
+            let mut g_bad = g_ok.clone();
+            g_bad.path = bad_path.to_string();
+            g_bad.url = format!("https://{}{}", g_bad.host, g_bad.path);
+            assert!(
+                validate_locked_provider(&g_bad, &google_locked).is_err(),
+                "must reject {bad_path}"
+            );
+        }
     }
 }

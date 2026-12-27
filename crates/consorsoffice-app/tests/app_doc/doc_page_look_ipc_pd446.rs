@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
 use consorsoffice_formats::{
-    PdfWriteOptions, RichDocument, StrictJsonValue, UniversalFormatConverter,
+    DocumentFormat, PdfWriteOptions, RichDocument, StrictJsonValue, UniversalFormatConverter,
 };
 
 fn dispatch(payload: &str) -> StrictJsonValue {
@@ -114,12 +114,16 @@ fn the_pdf_option_to_print_the_background_takes_a_bool_only() {
 /// A save to PDF with a host that draws pages (the desktop shell): the page color each request asked it to paint.
 fn host_page_colors(print_background: &str) -> Vec<Option<u32>> {
     let seen = Mutex::new(Vec::new());
-    let host = |_: &[u8], options: &PdfWriteOptions| -> Result<Vec<u8>, String> {
+    let host = |_: &[u8],
+                _: DocumentFormat,
+                _: Option<&str>,
+                options: &PdfWriteOptions|
+     -> Result<Vec<u8>, String> {
         seen.lock().unwrap().push(options.page_color);
         Ok(UniversalFormatConverter::encode_rich_pdf(&RichDocument::default(), options).0)
     };
     let writers = ShellWriters {
-        pdf: Some(&host),
+        doc_pdf: Some(&host),
         ..ShellWriters::default()
     };
     let payload = format!(

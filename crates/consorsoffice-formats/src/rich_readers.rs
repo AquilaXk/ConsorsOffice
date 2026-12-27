@@ -5,11 +5,9 @@
 //! [`crate::ZipSecurityPolicy`] (entry count, size and ratio ceilings, path traversal) and
 //! [`crate::XmlSanitizer::validate_safe_xml`] (DOCTYPE/entity/XXE) before any content is read.
 
+use crate::doc_engine::{read_doc, read_docx, read_odt, read_rtf};
 use crate::pages_engine::{is_encrypted_pages, read_pages, read_pages_with_password};
 use crate::rich_read_hwpx::read_hwpx;
-use crate::rich_read_odt::read_odt;
-use crate::rich_read_ooxml::read_docx;
-use crate::rich_read_rtf::read_rtf;
 use crate::rich_read_text::{read_markdown, read_plain_text};
 use crate::text_decode::decode_text;
 use crate::{
@@ -426,10 +424,12 @@ impl UniversalFormatConverter {
                 warnings = w;
                 DecodedContent::Document(doc)
             }
-            DocumentFormat::Doc
-            | DocumentFormat::Hwp
-            | DocumentFormat::Hwt
-            | DocumentFormat::Pdf => {
+            DocumentFormat::Doc => {
+                let (doc, w) = read_doc(bytes, None)?;
+                warnings = w;
+                DecodedContent::Document(doc)
+            }
+            DocumentFormat::Hwp | DocumentFormat::Hwt | DocumentFormat::Pdf => {
                 let (_, m) = Self::decode(bytes, Some(format.extension()))?;
                 let (title, paragraphs, tables, agency) =
                     (m.title, m.paragraphs, m.tables, m.official_agency);

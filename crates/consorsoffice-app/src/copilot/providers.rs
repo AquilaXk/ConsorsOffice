@@ -116,6 +116,10 @@ fn openai_token_limit_spec(
 }
 
 pub fn build_provider_ping_body(provider: &ProviderConfig) -> String {
+    build_provider_ping_body_with_zdr(provider, false)
+}
+
+pub fn build_provider_ping_body_with_zdr(provider: &ProviderConfig, require_zdr: bool) -> String {
     let model = provider.model.trim();
     match provider.kind {
         ProviderKind::Anthropic => {
@@ -133,13 +137,21 @@ pub fn build_provider_ping_body(provider: &ProviderConfig) -> String {
         }
         kind => {
             let (cap_key, _) = openai_token_limit_spec(kind, MAX_OUTPUT_TOKENS, None);
-            let mut out = String::with_capacity(model.len() + 112);
+            let mut out = String::with_capacity(model.len() + 160);
             out.push_str("{\"model\":");
             push_json_str(&mut out, model);
             let _ = write!(
                 out,
-                ",\"messages\":[{{\"role\":\"user\",\"content\":\"ping\"}}],\"{cap_key}\":1}}"
+                ",\"messages\":[{{\"role\":\"user\",\"content\":\"ping\"}}],\"{cap_key}\":1"
             );
+            if require_zdr {
+                if kind == ProviderKind::OpenAi {
+                    out.push_str(",\"store\":false");
+                } else if kind == ProviderKind::OpenRouter {
+                    out.push_str(",\"provider\":{\"zdr\":true,\"data_collection\":\"deny\"}");
+                }
+            }
+            out.push('}');
             out
         }
     }
@@ -216,6 +228,7 @@ struct ChatEncodeArgs<'a> {
     effort: Option<ReasoningEffort>,
     base_cap: u32,
     is_reasoning: bool,
+    require_zdr: bool,
 }
 
 fn preallocate_request_buf(args: &ChatEncodeArgs<'_>) -> String {
@@ -286,7 +299,8 @@ fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
     };
     let max_tokens = args.base_cap + thinking_budget;
     let official = is_official_anthropic_host(&args.req.provider.base_url);
-    let allow_cache = !args.req.lightweight && args.req.command.is_none() && official;
+    let allow_cache =
+        !args.require_zdr && !args.req.lightweight && args.req.command.is_none() && official;
     let cache_system = !has_emitted_tools(args.req);
     let use_adaptive = official && is_claude_adaptive_thinking_model(args.model);
 
@@ -393,14 +407,20 @@ fn serialize_openai_request(args: &ChatEncodeArgs<'_>) -> String {
         &mut out,
         args.system_prompt,
         &turns,
-        is_openrouter_anthropic_cache(args.req),
-        !has_emitted_tools(args.req),
+        !args.require_zdr && is_openrouter_anthropic_cache(args.req),
+        !args.require_zdr && !has_emitted_tools(args.req),
     );
     let (cap_field, cap) = openai_token_limit_spec(kind, args.base_cap, args.effort);
     let _ = write!(out, ",\"{cap_field}\":{cap}");
     write_provider_tools_field(&mut out, args.req, args.stream);
 
-    if kind == ProviderKind::OpenAi && is_official_openai_host(&args.req.provider.base_url) {
+    if args.require_zdr {
+        if kind == ProviderKind::OpenAi {
+            out.push_str(",\"store\":false");
+        } else if kind == ProviderKind::OpenRouter {
+            out.push_str(",\"provider\":{\"zdr\":true,\"data_collection\":\"deny\"}");
+        }
+    } else if kind == ProviderKind::OpenAi && is_official_openai_host(&args.req.provider.base_url) {
         let key = build_prompt_cache_key(args.req);
         out.push_str(",\"prompt_cache_key\":");
         push_json_str(&mut out, &key);
@@ -460,6 +480,34 @@ pub fn build_provider_chat_body_with_all_parts(
     stream: bool,
     system_prompt: &str,
 ) -> Result<String, ConsorsOfficeError> {
+    build_provider_chat_body_with_zdr(
+        req,
+        prior_history,
+        context_block,
+        volatile_state,
+        user_prompt,
+        loop_steps,
+        stream,
+        system_prompt,
+        false,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "provider payload builder passes prompt segments and ZDR toggle explicitly"
+)]
+pub fn build_provider_chat_body_with_zdr(
+    req: &CopilotRunRequest,
+    prior_history: &[HistoryMessage],
+    context_block: &str,
+    volatile_state: &str,
+    user_prompt: &str,
+    loop_steps: &[HistoryMessage],
+    stream: bool,
+    system_prompt: &str,
+    require_zdr: bool,
+) -> Result<String, ConsorsOfficeError> {
     let model = req.provider.model.trim();
     if model.is_empty() {
         return Err(ConsorsOfficeError::InvalidArgument(
@@ -479,6 +527,7 @@ pub fn build_provider_chat_body_with_all_parts(
         effort: req.effective_reasoning_effort(),
         base_cap: req.effective_output_base_cap(),
         is_reasoning: infer_reasoning_support(model),
+        require_zdr,
     };
     let body = match req.provider.kind {
         ProviderKind::Anthropic => serialize_anthropic_request(&args),

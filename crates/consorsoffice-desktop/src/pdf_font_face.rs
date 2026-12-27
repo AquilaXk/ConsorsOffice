@@ -16,8 +16,10 @@
 use std::sync::{Arc, OnceLock};
 use usvg::fontdb::{Database, Source};
 
-/// Where the editor bundle keeps the face, as an embedded asset key.
+/// Where the editor bundle keeps the regular face, as an embedded asset key.
 pub const FACE_ASSET: &str = "hwp-studio/fonts/NotoSansKR-Regular.woff2";
+/// Where the editor bundle keeps the bold face, as an embedded asset key.
+pub const BOLD_FACE_ASSET: &str = "hwp-studio/fonts/NotoSansKR-Bold.woff2";
 /// The shipped file is 0.56 MB.
 pub const MAX_WOFF2_BYTES: usize = 4 * 1024 * 1024;
 /// The decoded font is 2.5 MB.
@@ -27,6 +29,7 @@ const SFNT_SIZE_AT: usize = 16;
 const SIGNATURE: &[u8; 4] = b"wOF2";
 
 static BUNDLED: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
+static BUNDLED_BOLD: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
 
 /// The sfnt font inside a woff2 file, or why it is refused.
 pub fn decode_woff2(woff2: &[u8]) -> Result<Vec<u8>, String> {
@@ -64,7 +67,43 @@ pub fn register(woff2: &[u8]) -> Result<(), String> {
     if ['A', '한'].iter().any(|c| face.glyph_index(*c).is_none()) {
         return Err("번들 글꼴에 영문 또는 한글 글자가 없습니다.".to_string());
     }
-    let _ = BUNDLED.set(Arc::new(font));
+    let shared = Arc::new(font);
+    if BUNDLED.set(Arc::clone(&shared)).is_ok() {
+        let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
+        consorsoffice_formats::slide_engine::register_host_slide_font(
+            "Noto Sans KR",
+            false,
+            false,
+            Arc::clone(&slice_arc),
+        );
+        consorsoffice_formats::slide_engine::register_host_slide_font(
+            "맑은 고딕",
+            false,
+            false,
+            slice_arc,
+        );
+    }
+    Ok(())
+}
+
+/// Decodes bold `woff2` and keeps it as the bundled bold Korean face for direct PDF engines.
+pub fn register_bold(woff2: &[u8]) -> Result<(), String> {
+    let font = decode_woff2(woff2)?;
+    let face = ttf_parser::Face::parse(&font, 0)
+        .map_err(|err| format!("번들 굵은 글꼴을 읽지 못했습니다: {err}"))?;
+    if ['A', '한'].iter().any(|c| face.glyph_index(*c).is_none()) {
+        return Err("번들 굵은 글꼴에 영문 또는 한글 글자가 없습니다.".to_string());
+    }
+    let shared = Arc::new(font);
+    if BUNDLED_BOLD.set(Arc::clone(&shared)).is_ok() {
+        let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
+        consorsoffice_formats::slide_engine::register_host_slide_font(
+            "Noto Sans KR",
+            true,
+            false,
+            slice_arc,
+        );
+    }
     Ok(())
 }
 
@@ -77,6 +116,11 @@ pub(crate) fn source() -> Option<Source> {
 /// Raw TTF/OTF bytes of the bundled Korean face for engines that accept direct TrueType injection.
 pub(crate) fn bytes() -> Option<Arc<Vec<u8>>> {
     BUNDLED.get().cloned()
+}
+
+/// Raw TTF/OTF bytes of the bundled bold Korean face, when registered.
+pub(crate) fn bold_bytes() -> Option<Arc<Vec<u8>>> {
+    BUNDLED_BOLD.get().cloned()
 }
 
 /// Whether `db` holds the registered face.

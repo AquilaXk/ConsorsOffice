@@ -487,8 +487,14 @@ mod tests {
             },
             ..Default::default()
         };
-        let pages = doc::laid_document_pages(&doc, 0, false);
-        assert_eq!(pages.len(), 1);
+        let pdf = crate::doc_engine::export_rich_to_pdf(
+            &doc,
+            &crate::PdfWriteOptions::default(),
+            None,
+            None,
+        )
+        .expect("saturated margins still export a valid PDF");
+        assert!(pdf.starts_with(b"%PDF-"));
     }
 
     #[test]

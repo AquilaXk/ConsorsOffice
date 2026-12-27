@@ -3,7 +3,7 @@
 use consorsoffice_formats::ConsorsOfficeError;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 
-use super::types::MAX_BASE_URL_BYTES;
+use super::types::{NetworkMode, MAX_BASE_URL_BYTES};
 
 const MAX_RESOLVED_ADDRS: usize = 32;
 
@@ -60,6 +60,63 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_ipv4(v4),
         IpAddr::V6(v6) => is_public_ipv6(v6),
+    }
+}
+
+/// Exact loopback check: accepts only `127.0.0.1` and `::1` (rejects `127.0.0.2` and IPv4-mapped IPv6).
+#[inline]
+pub fn is_exact_loopback_ip(ip: IpAddr) -> bool {
+    ip == IpAddr::V4(Ipv4Addr::LOCALHOST) || ip == IpAddr::V6(Ipv6Addr::LOCALHOST)
+}
+
+/// RFC 1918 private IPv4 ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`).
+/// Explicitly excludes link-local `169.254.0.0/16`, CGNAT `100.64.0.0/10`, multicast, unspecified, and public IPs.
+#[inline]
+pub fn is_rfc1918_ipv4(ip: Ipv4Addr) -> bool {
+    let [a, b, _, _] = ip.octets();
+    a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168)
+}
+
+/// RFC 4193 IPv6 Unique Local Address (`fc00::/7`), excluding IPv4-mapped IPv6.
+#[inline]
+pub fn is_ula_ipv6(ip: Ipv6Addr) -> bool {
+    if ip.to_ipv4_mapped().is_some() {
+        return false;
+    }
+    (ip.segments()[0] & 0xFE00) == 0xFC00
+}
+
+/// Allowed IP ranges for on-prem LAN separation (`lan_only`): RFC 1918, IPv6 ULA (`fc00::/7`), or exact loopback.
+#[inline]
+pub fn is_lan_or_loopback_ip(ip: IpAddr) -> bool {
+    if is_exact_loopback_ip(ip) {
+        return true;
+    }
+    match ip {
+        IpAddr::V4(v4) => is_rfc1918_ipv4(v4),
+        IpAddr::V6(v6) => is_ula_ipv6(v6),
+    }
+}
+
+/// Validates a resolved IP address against the active [`NetworkMode`] and transport scheme.
+#[inline]
+pub fn is_ip_allowed_for_network_mode(ip: IpAddr, is_https: bool, mode: NetworkMode) -> bool {
+    match mode {
+        NetworkMode::Cloud => {
+            if is_https {
+                is_public_ip(ip)
+            } else {
+                is_exact_loopback_ip(ip)
+            }
+        }
+        NetworkMode::LanOnly => {
+            if is_https {
+                is_lan_or_loopback_ip(ip)
+            } else {
+                is_exact_loopback_ip(ip)
+            }
+        }
+        NetworkMode::LoopbackOnly => !is_https && is_exact_loopback_ip(ip),
     }
 }
 
@@ -305,6 +362,18 @@ fn resolve_target_path(
     Ok(out)
 }
 
+fn is_obfuscated_ip_hostname(lower: &str) -> bool {
+    // 10진 정수·16진(0x)·선행 0 8진 등 비표준 IPv4 리터럴 난독화 표기 차단.
+    if !lower.contains('.')
+        && (lower.bytes().all(|b| b.is_ascii_digit()) || lower.starts_with("0x"))
+    {
+        return true;
+    }
+    lower.split('.').all(|seg| {
+        !seg.is_empty() && (seg.bytes().all(|b| b.is_ascii_digit()) || seg.starts_with("0x"))
+    })
+}
+
 fn is_disallowed_internal_hostname(host: &str) -> bool {
     let lower = host.trim_end_matches('.').to_ascii_lowercase();
     if lower.is_empty() {
@@ -318,15 +387,12 @@ fn is_disallowed_internal_hostname(host: &str) -> bool {
     {
         return true;
     }
-    // 10진 정수·16진(0x)·선행 0 8진 등 비표준 IPv4 리터럴 난독화 표기 차단.
-    if !lower.contains('.')
-        && (lower.bytes().all(|b| b.is_ascii_digit()) || lower.starts_with("0x"))
-    {
-        return true;
-    }
-    lower.split('.').all(|seg| {
-        !seg.is_empty() && (seg.bytes().all(|b| b.is_ascii_digit()) || seg.starts_with("0x"))
-    })
+    is_obfuscated_ip_hostname(&lower)
+}
+
+fn is_disallowed_lan_hostname(host: &str) -> bool {
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    lower.is_empty() || lower.ends_with(".arpa") || is_obfuscated_ip_hostname(&lower)
 }
 
 pub fn validate_remote_https_endpoint(
@@ -344,6 +410,19 @@ pub fn validate_remote_https_target(
     raw_url: &str,
     target: EndpointTarget<'_>,
 ) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
+    validate_remote_https_target_with_mode(raw_url, target, NetworkMode::Cloud)
+}
+
+pub fn validate_remote_https_target_with_mode(
+    raw_url: &str,
+    target: EndpointTarget<'_>,
+    mode: NetworkMode,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
+    if mode == NetworkMode::LoopbackOnly {
+        return Err(security_endpoint(
+            "루프백 전용(loopback_only) 네트워크 정책에서는 원격 HTTPS 엔드포인트가 차단됩니다.",
+        ));
+    }
     let parsed = parse_url_strict(raw_url)?;
     if !parsed.is_https {
         return Err(security_endpoint(
@@ -351,26 +430,42 @@ pub fn validate_remote_https_target(
         ));
     }
 
+    let ip_ok = |ip: IpAddr| is_ip_allowed_for_network_mode(ip, true, mode);
+    let ip_err = |family: &str| {
+        match mode {
+        NetworkMode::Cloud => security_endpoint(&format!(
+            "사설·루프백 또는 내부 {family} 대역의 모델 엔드포인트는 허용되지 않습니다."
+        )),
+        NetworkMode::LanOnly => security_endpoint(&format!(
+            "사내망 전용(lan_only) 정책에서는 RFC1918·ULA·루프백 외 {family} 대역의 모델 엔드포인트가 차단됩니다."
+        )),
+        NetworkMode::LoopbackOnly => security_endpoint(
+            "루프백 전용(loopback_only) 네트워크 정책에서는 원격 엔드포인트가 차단됩니다.",
+        ),
+    }
+    };
+
     let resolved_addrs: Vec<SocketAddr> = if parsed.is_ipv6_bracketed {
         let ip: Ipv6Addr = parsed
             .host
             .parse()
             .map_err(|_| invalid_endpoint("IPv6 주소가 올바르지 않습니다."))?;
-        if !is_public_ipv6(ip) {
-            return Err(security_endpoint(
-                "사설·루프백 또는 내부 IPv6 대역의 모델 엔드포인트는 허용되지 않습니다.",
-            ));
+        if !ip_ok(IpAddr::V6(ip)) {
+            return Err(ip_err("IPv6"));
         }
         vec![SocketAddr::new(IpAddr::V6(ip), parsed.port)]
     } else if let Ok(ip) = parsed.host.parse::<Ipv4Addr>() {
-        if !is_public_ipv4(ip) {
-            return Err(security_endpoint(
-                "사설·루프백 또는 내부 IPv4 대역의 모델 엔드포인트는 허용되지 않습니다.",
-            ));
+        if !ip_ok(IpAddr::V4(ip)) {
+            return Err(ip_err("IPv4"));
         }
         vec![SocketAddr::new(IpAddr::V4(ip), parsed.port)]
     } else {
-        if is_disallowed_internal_hostname(parsed.host) {
+        let disallowed_host = match mode {
+            NetworkMode::Cloud => is_disallowed_internal_hostname(parsed.host),
+            NetworkMode::LanOnly => is_disallowed_lan_hostname(parsed.host),
+            NetworkMode::LoopbackOnly => true,
+        };
+        if disallowed_host {
             return Err(security_endpoint(
                 "내부 호스트 이름 또는 비표준 IP 표기는 허용되지 않습니다.",
             ));
@@ -380,10 +475,18 @@ pub fn validate_remote_https_target(
             .to_socket_addrs()
             .map_err(|_| invalid_endpoint("모델 엔드포인트 호스트 이름을 확인할 수 없습니다."))?;
         let addrs: Vec<SocketAddr> = iter.take(MAX_RESOLVED_ADDRS).collect();
-        if addrs.is_empty() || addrs.iter().any(|a| !is_public_ip(a.ip())) {
-            return Err(security_endpoint(
-                "사설·루프백 또는 내부 네트워크로 해석되는 모델 엔드포인트는 차단되었습니다.",
-            ));
+        if addrs.is_empty() || addrs.iter().any(|a| !ip_ok(a.ip())) {
+            return Err(match mode {
+                NetworkMode::Cloud => security_endpoint(
+                    "사설·루프백 또는 내부 네트워크로 해석되는 모델 엔드포인트는 차단되었습니다.",
+                ),
+                NetworkMode::LanOnly => security_endpoint(
+                    "사내망 전용(lan_only) 정책에서 허용되지 않는 IP로 해석되는 모델 엔드포인트는 차단되었습니다.",
+                ),
+                NetworkMode::LoopbackOnly => security_endpoint(
+                    "루프백 전용(loopback_only) 네트워크 정책에서는 원격 엔드포인트가 차단되었습니다.",
+                ),
+            });
         }
         addrs
     };
@@ -486,10 +589,19 @@ pub fn validate_provider_target(
     raw_url: &str,
     target: EndpointTarget<'_>,
 ) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
+    validate_provider_target_with_mode(is_local_loopback, raw_url, target, NetworkMode::Cloud)
+}
+
+pub fn validate_provider_target_with_mode(
+    is_local_loopback: bool,
+    raw_url: &str,
+    target: EndpointTarget<'_>,
+    mode: NetworkMode,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     if is_local_loopback {
         validate_local_http_target(raw_url, target)
     } else {
-        validate_remote_https_target(raw_url, target)
+        validate_remote_https_target_with_mode(raw_url, target, mode)
     }
 }
 

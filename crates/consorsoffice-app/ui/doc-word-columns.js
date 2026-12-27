@@ -403,7 +403,7 @@
     return { widthsMm: widths.map(roundMm), gapsMm: gaps.map(roundMm) };
   }
 
-  function setColumns(env, { count, gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo = "whole", startNewColumn = false }) {
+  function setColumns(env, { count, gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo = "whole", startNewColumn = false, activeBlock = null }) {
     const root = env.editor;
     const dims = cleanColumnDims(count, widthsMm, gapsMm);
     if (widthsMm !== undefined || gapsMm !== undefined) {
@@ -412,7 +412,8 @@
     const effectiveGap = dims ? toTwips(dims.gapsMm[0]) : gap;
     if (applyTo === "section" || applyTo === "point") {
       const range = env.runs.currentRange?.();
-      const active = range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0];
+      const liveActive = range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0];
+      const active = liveActive || (activeBlock && root.contains?.(activeBlock) ? activeBlock : null);
       let blocks;
       let before = null;
       if (applyTo === "point") {
@@ -424,11 +425,18 @@
       }
       if (blocks.length === 0) return false;
       const secNarrow = count === 2 && (narrow === "first" || narrow === "last") ? narrow : "none";
+      const twoCustom = count === 2 && secNarrow !== "none"
+        && Number.isFinite(w1Mm) && w1Mm >= MIN_WIDTH_MM && w1Mm <= MAX_WIDTH_MM
+        && Number.isFinite(w2Mm) && w2Mm >= MIN_WIDTH_MM && w2Mm <= MAX_WIDTH_MM;
       const eqBit = dims ? 0 : secNarrow === "none" ? 1 : 0;
       const colsAttr = `${count},${eqBit},${effectiveGap}`;
       const lookAttr = sep || secNarrow !== "none" ? `${sep ? 1 : 0},${secNarrow}` : "";
-      const widthsAttr = dims ? dims.widthsMm.map(toTwips).join(",") : "";
-      const gapsAttr = dims ? dims.gapsMm.map(toTwips).join(",") : "";
+      const widthsAttr = dims
+        ? dims.widthsMm.map(toTwips).join(",")
+        : twoCustom ? `${toTwips(roundMm(w1Mm))},${toTwips(roundMm(w2Mm))}` : "";
+      const gapsAttr = dims
+        ? dims.gapsMm.map(toTwips).join(",")
+        : twoCustom ? `${effectiveGap},0` : "";
       env.runs.withUndo(() => {
         if (before && !before.dataset.eoSectionBreak) before.dataset.eoSectionBreak = "continuous";
         if (applyTo === "point" && startNewColumn) blocks[0].dataset.eoColBreak = "1";
@@ -901,15 +909,20 @@
   }
 
   const HELP_NOTE = "단 설정 도움말: 미리 설정·개수(1~12)·너비/간격(mm)·적용 대상";
+  let openedActiveBlock = null;
 
   function clearHelpState(doc) {
     doc.getElementById("btn-doc-col-help")?.setAttribute("aria-pressed", "false");
   }
 
-  function activeSectionColumns(env) {
+  function activeBlockOf(env) {
     const root = env.editor;
     const range = env.runs?.currentRange?.();
-    const active = range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0];
+    return (range && host.__CONSORSOFFICE_DOC_RUNS__?.blocksInRange?.(root, range)?.[0]) || null;
+  }
+
+  function activeSectionColumns(env, activeOverride = null) {
+    const active = activeOverride || activeBlockOf(env);
     if (!active) return null;
     const block = active.dataset?.eoCols
       ? active
@@ -922,16 +935,21 @@
     const look = String(block.dataset.eoColLook || block.dataset.eoColsLook || "");
     const lookParts = look.split(",");
     const sep = lookParts[0] === "1";
-    const narrow = count === 2 && (lookParts[1] === "first" || lookParts[1] === "last") ? lookParts[1] : "none";
-    const dims = count >= 3 ? sectionDims(block, count) : null;
-    const widthsMm = dims ? dims.widths.map(mmOfTwips) : undefined;
-    const gapsMm = dims ? dims.gaps.map(mmOfTwips) : undefined;
-    return { count, columns: { gap: Number.isFinite(gap) ? gap : DEFAULT_GAP, sep, narrow, widthsMm, gapsMm } };
+    const dims = count >= 2 ? sectionDims(block, count) : null;
+    const w1Mm = count === 2 && dims ? mmOfTwips(dims.widths[0]) : undefined;
+    const w2Mm = count === 2 && dims ? mmOfTwips(dims.widths[1]) : undefined;
+    const narrow = count === 2
+      ? (lookParts[1] === "first" || lookParts[1] === "last" ? lookParts[1] : narrowOf(w1Mm, w2Mm))
+      : "none";
+    const widthsMm = count >= 3 && dims ? dims.widths.map(mmOfTwips) : undefined;
+    const gapsMm = count >= 3 && dims ? dims.gaps.map(mmOfTwips) : undefined;
+    return { count, columns: { gap: Number.isFinite(gap) ? gap : DEFAULT_GAP, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } };
   }
 
   function openDialog(env, kit) {
     const root = env.editor;
-    const sectionState = activeSectionColumns(env);
+    openedActiveBlock = activeBlockOf(env);
+    const sectionState = activeSectionColumns(env, openedActiveBlock);
     const count = sectionState ? sectionState.count : Math.max(1, Number.parseInt(root.style.columnCount || "1", 10) || 1);
     const columns = sectionState ? sectionState.columns : columnsOf(root);
     const { gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } = columns;
@@ -1018,7 +1036,9 @@
     const applyTo = applyValue === "point" ? "point" : applyValue === "section" ? "section" : "whole";
     const startNewColumn = applyTo === "point" && kit.checked("doc-col-start-new");
     const landscape = doc.getElementById("doc-col-orient-landscape")?.checked === true;
-    setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo, startNewColumn });
+    const activeBlock = openedActiveBlock;
+    openedActiveBlock = null;
+    setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo, startNewColumn, activeBlock });
     setPageOrientation(env, landscape);
     kit.closeDialog("doc-columns-dialog");
     feedback(env, count > 1 ? "단 " + count + "개 적용 완료" : "한 단으로 되돌렸습니다");
@@ -1062,6 +1082,11 @@
       }
     };
     doc.getElementById("btn-doc-col-help")?.addEventListener("click", toggleHelp);
+    doc.getElementById("doc-columns-dialog")?.addEventListener("close", () => {
+      if (doc.getElementById("doc-columns-dialog")?.open) return;
+      openedActiveBlock = null;
+      clearHelpState(doc);
+    });
     doc.getElementById("doc-columns-dialog")?.addEventListener("keydown", (ev) => {
       if (ev.key === "F1" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
         ev.preventDefault?.();
@@ -1270,13 +1295,23 @@
     wsBody?.addEventListener("input", onWsField);
     wsBody?.addEventListener("change", onWsField);
     doc.getElementById("doc-col-apply-to")?.addEventListener("change", () => {
+      clearHelpState(doc);
+      kit.note("doc-col-status", "");
       syncStartNewColumn(doc);
       paintColumnPreview(doc);
+    });
+    doc.getElementById("doc-col-start-new")?.addEventListener("change", () => {
+      clearHelpState(doc);
+      kit.note("doc-col-status", "");
     });
     for (const input of doc.querySelectorAll('input[name="doc-col-orient"]')) {
       input.addEventListener("change", () => paintColumnPreview(doc));
     }
-    doc.getElementById("doc-col-sep")?.addEventListener("change", () => paintColumnPreview(doc));
+    doc.getElementById("doc-col-sep")?.addEventListener("change", () => {
+      clearHelpState(doc);
+      kit.note("doc-col-status", "");
+      paintColumnPreview(doc);
+    });
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
     for (const [cmd, preset] of Object.entries(PRESETS)) {
       commands.register(cmd, (e) => {

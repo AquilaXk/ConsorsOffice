@@ -150,6 +150,35 @@ test("PD-1088 help ? button hydrates, toggles concise non-instructional status o
   fire(byId(h, "doc-col-preset-two"));
   assert.equal(buttons[1].getAttribute("aria-pressed"), "false");
   assert.equal(byId(h, "doc-col-status").textContent, "");
+
+  // Editing separator, apply-to, or start-new-column also clears help state, and dialog close clears aria-pressed.
+  await click(h, "btn-doc-col-help");
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "true");
+  byId(h, "doc-col-sep").checked = true;
+  fire(byId(h, "doc-col-sep"));
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "false");
+  assert.equal(byId(h, "doc-col-status").textContent, "");
+
+  await click(h, "btn-doc-col-help");
+  byId(h, "doc-col-apply-to").value = "point";
+  fire(byId(h, "doc-col-apply-to"));
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "false");
+  assert.equal(byId(h, "doc-col-status").textContent, "");
+
+  await click(h, "btn-doc-col-help");
+  byId(h, "doc-col-start-new").checked = true;
+  fire(byId(h, "doc-col-start-new"));
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "false");
+  assert.equal(byId(h, "doc-col-status").textContent, "");
+
+  await click(h, "btn-doc-col-help");
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "true");
+  // Stale async close event arriving while dialog is open must not clobber active help state.
+  dlg.dispatchEvent(new Event("close"));
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "true");
+  dlg.open = false;
+  dlg.dispatchEvent(new Event("close"));
+  assert.equal(buttons[1].getAttribute("aria-pressed"), "false");
 });
 
 test("PD-1088 official access keys (O/W/T/L/R/N/B/C/S/E/A) resolve and activate controls in #doc-columns-dialog", async () => {
@@ -259,25 +288,70 @@ test("PD-1088 reopening the dialog inside a section restores section columns, ga
   assert.equal(byId(h, "doc-col-apply-to").value, "whole");
   await click(h, "btn-doc-col-cancel");
 
-  // Edge case: 2-column asymmetric section (left + sep) also restores cleanly.
+  // Edge case: 2-column asymmetric section with custom widths (42mm / 108mm, gap 9mm + sep) persists and restores exact values,
+  // even when browser selection is cleared while modal inputs take focus (real WebKit behavior).
   await caretIn(h, p4);
   await run(h, "layout-columns");
+  h.selection.removeAllRanges?.();
   byId(h, "doc-col-preset-left").checked = true;
   fire(byId(h, "doc-col-preset-left"));
+  setVal(h, "doc-col-ws-width-1", "42");
+  setVal(h, "doc-col-ws-width-2", "108");
+  setVal(h, "doc-col-ws-spacing-1", "9");
   byId(h, "doc-col-sep").checked = true;
   fire(byId(h, "doc-col-sep"));
   byId(h, "doc-col-apply-to").value = "section";
   fire(byId(h, "doc-col-apply-to"));
   await click(h, "btn-doc-col-ok");
 
+  const twips = (mm) => Math.round((mm * 1440) / 25.4);
+  assert.equal(p1.dataset.eoCols, undefined, "section 1 stays untouched when modal clears selection");
+  assert.equal(p4.dataset.eoColWidths, `${twips(42)},${twips(108)}`);
+  assert.equal(p4.dataset.eoColGaps, `${twips(9)},0`);
+
   await caretIn(h, p4);
   await run(h, "layout-columns");
   assert.equal(byId(h, "doc-col-count").value, "2");
   assert.equal(byId(h, "doc-col-preset-left").checked, true);
   assert.equal(byId(h, "doc-col-equal-width").checked, false);
+  assert.equal(byId(h, "doc-col-ws-width-1").value, "42");
+  assert.equal(byId(h, "doc-col-ws-width-2").value, "108");
+  assert.equal(byId(h, "doc-col-ws-spacing-1").value, "9");
   assert.equal(byId(h, "doc-col-sep").checked, true);
   assert.equal(byId(h, "doc-col-apply-to").value, "section");
   await click(h, "btn-doc-col-cancel");
+
+  // Boundary paragraph with eoSectionBreak (p3 inside wrapped section 2) still restores section 2, not section 3.
+  await caretIn(h, p3);
+  await run(h, "layout-columns");
+  assert.equal(byId(h, "doc-col-count").value, "3");
+  assert.equal(byId(h, "doc-col-ws-width-1").value, "40");
+  assert.equal(byId(h, "doc-col-ws-width-2").value, "60");
+  assert.equal(byId(h, "doc-col-ws-width-3").value, "50");
+  assert.equal(byId(h, "doc-col-apply-to").value, "section");
+  await click(h, "btn-doc-col-cancel");
+
+  // Opened DOCX 2-column unequal section without data-eo-col-look derives narrow + restores exact widths/spacing.
+  delete p4.dataset.eoColLook;
+  p4.dataset.eoCols = "2,0,300";
+  p4.dataset.eoColWidths = "1000,2000";
+  p4.dataset.eoColGaps = "300,0";
+  await caretIn(h, p4);
+  await run(h, "layout-columns");
+  assert.equal(byId(h, "doc-col-count").value, "2");
+  assert.equal(byId(h, "doc-col-preset-left").checked, true);
+  assert.equal(byId(h, "doc-col-equal-width").checked, false);
+  assert.equal(byId(h, "doc-col-ws-width-1").value, "17.6");
+  assert.equal(byId(h, "doc-col-ws-width-2").value, "35.3");
+  assert.equal(byId(h, "doc-col-ws-spacing-1").value, "5.3");
+  assert.equal(byId(h, "doc-col-apply-to").value, "section");
+
+  // Switching the 2-column unequal section back to equal width clears data-eo-col-widths/gaps.
+  byId(h, "doc-col-equal-width").checked = true;
+  fire(byId(h, "doc-col-equal-width"));
+  await click(h, "btn-doc-col-ok");
+  assert.equal(p4.dataset.eoColWidths, undefined);
+  assert.equal(p4.dataset.eoColGaps, undefined);
 });
 
 test("PD-1088 policy entry, design-system, parity doc, weights and vacant numbers are registered", () => {

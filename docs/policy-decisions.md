@@ -16351,3 +16351,17 @@
 - **Alternatives rejected** 리본/메뉴 일부만 바꾸고 인스펙터·대화상자·네이티브 메뉴를 구 용어로 남기는 반쪽 패치, 문서 여백 2쌍 75.5px 그리드를 예외로 열어 PD-779 너비 가드를 우회하기, 2탭 페이지 설정에 숨김 땜질만 덧대기, 참조 앱에 없는 아이콘·문구를 임의로 추가하기.
 - **Verified by** `node --test scripts/test-webui-pages-ms365-polish-pd1097.mjs`, `node scripts/design-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/test-oss-names.mjs`, `node scripts/check-commit-messages.mjs 1e45cb920 <HEAD 전체 SHA>`, 전체 Node 스위트, 전체 WebKit DOM 스위트, Rust `fmt`/`clippy`(workspace·desktop)·`cargo test -p consorsoffice-desktop`, WebKit 전/후 32장 캡처·2x 확대 시각검사 및 기계 감사(`.scratch/captures-pages-ms365/{before,after}/audit.json`, 전 항목 위반 0건), 상세 보고서 `.scratch/report-pages-ms365-polish.md`.
 - **Revisit when** QA 시각 검수에서 Pages 리본·속성 패널·대화상자 세부 문구나 배치 조정을 요청할 때, Pages 고유 기능(마스터 페이지·섹션 템플릿 등)을 확장할 때.
+
+## PD-1098: 올가미(`pen-lasso`) 리본 아이콘 참조 앱 24×24 단일 경로 통일 (Pages QA 9번)
+
+- **Status** Implemented (QA 지시 2026-12-28 13:18 KST; 기준 `59e7edeae`; UI: `crates/consorsoffice-app/ui/icons.js`, 고지: `THIRD_PARTY_NOTICES.md`, 시험: `scripts/test-webui-ribbon-icon-source.mjs`, 계약: `scripts/test-policy-decisions-contract.mjs`). 상태: **QA 승인 대기**(시각 변경, main push·PR·병합·태그 없음).
+- **Context** QA가 Pages 9번 검토 탭 올가미 아이콘을 참조 앱 실캡처 기준으로 재작업하도록 지시했다. 전수 소스 확인 결과 실제 검토 탭(`review`)에는 올가미 아이콘이 없으며(단어 수·맞춤법 및 문법 검사·번역·메모·변경 내용·적용/취소 14종만 배치), 올가미(`pen-lasso`)는 펜 탭(`pen`)에 놓여 Pages(`pages-commands.js:248`), DOC(`ribbon-chrome.js:206`), SHEET(`ribbon-chrome.js:352`), SLIDE(`ribbon-chrome.js:458`) 4개 포맷이 공유한다(HWP에는 펜 탭·올가미 도구 없음). 기존 `pen-lasso`는 `EXTENDED_COLOR_B64`가 덮어쓴 보라색 점선 타원(`fill: #EDE9FE`, `stroke: #6D28D9`, `stroke-width: 1.6`, `stroke-dasharray: 2.5 2`)과 별도 C자 고리(`stroke: #2B303A`) 2개 경로로, 참조 앱 그리기 도구 모음의 단색 점선 원+하단 교차 고리·우하단 꼬리 형태와 형태·색·비율 모두 어긋나 있었다.
+- **Decision (`PD-1098`)**
+  1. **단일 공유 자산 교체**: `crates/consorsoffice-app/ui/icons.js`에 `PEN_LASSO_ICON`을 `PAPER_ORIENTATION_ICON`과 같은 패턴으로 정의해 사용자 제공 24×24 MIT SVG 자산의 점선 원+하단 교차 고리 단일 경로를 `fill: var(--ui-text)`, `stroke: none`으로 렌더한다. `COLOR_ICONS["pen-lasso"]` 초기 항목과 `ensureIconData()`의 `EXTENDED_COLOR_B64` 적용 뒤 덮어쓰기를 모두 `PEN_LASSO_ICON`으로 연결해 죽은 구 경로를 제거하고 DOC·SHEET·SLIDE·Pages 4개 포맷 펜 탭 전체에 1:1 통일한다.
+  2. **라이트/다크·크기 토큰 유지**: 색을 `var(--ui-text)`로 두어 라이트 모드에서 참조 앱과 같은 단색 먹색, 다크 모드에서 밝은 잉크색으로 자동 전환한다. 리본 아이콘 크기 토큰(`--icon-size-ribbon-lg` 32×32)·버튼 높이(74px)·라벨 간격(2px) 등 PD-778/PD-779 컨트롤 규칙은 변경하지 않는다.
+  3. **출처 고지·계약 가드**: `THIRD_PARTY_NOTICES.md`의 MIT 아이콘 절에 `pen-lasso`를 추가하고, `scripts/test-webui-ribbon-icon-source.mjs`에 `pen-lasso` 단일 경로·속성 및 DOC·SHEET·SLIDE·Pages 4개 포맷 렌더 검증을 추가한다.
+- **Why** 4개 포맷이 공유하는 단일 키를 교체하면 반쪽 패치 없이 모든 펜 탭의 올가미 아이콘이 참조 앱 실캡처와 같은 단색 점선 고리 형태로 통일되고, 다크 테마 가독성과 기존 리본 컨트롤 규격도 유지된다.
+- **Trade-offs** 없음(기존 보라색 타원은 참조 앱과 무관한 임의 컬러였으며, 단일 경로 교체로 DOM 노드 수와 테마 호환성이 오히려 개선됐다).
+- **Alternatives rejected** Pages 전용으로만 아이콘을 분기해 DOC·SHEET·SLIDE와 불일치 남기기, 캡처 없이 보라색 타원 모양만 미세 조정하기, `EXTENDED_COLOR_B64`만 두고 `COLOR_ICONS` 초기 죽은 경로를 남기기.
+- **Verified by** `node --test scripts/test-webui-ribbon-icon-source.mjs scripts/test-policy-decisions-contract.mjs scripts/test-oss-names.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/design-guard.mjs`, `node scripts/check-commit-messages.mjs 59e7edeaeddc2771bfe773b9b019ae32e8c9e0fa <HEAD 전체 SHA>`, 전체 Node·전체 WebKit DOM 스위트, WebKit 전/후 캡처 및 참조 실캡처 나란히 비교(`.scratch/lasso-qa9/`), 상세 보고서 `.scratch/report-pages-qa9-lasso.md`.
+- **Revisit when** QA 시각 검수에서 올가미 아이콘 선 굵기나 형태 조정을 요청할 때, HWP에도 잉크 펜 탭이 추가될 때.

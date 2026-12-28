@@ -1253,9 +1253,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Fluent UI System Icons (`PD-542`)
+## Fluent UI System Icons (`PD-542`, `PD-1098`)
 
-`crates/consorsoffice-app/ui/icons.js` (`"image-prohibited"` and `"layout-orientation"`) uses the 24x24 SVG path geometry of `assets/Image Prohibited/SVG/ic_fluent_image_prohibited_24_regular.svg` and `assets/Orientation/SVG/ic_fluent_orientation_24_regular.svg` from `microsoft/fluentui-system-icons` (MIT License).
+`crates/consorsoffice-app/ui/icons.js` (`"image-prohibited"`, `"layout-orientation"`, and `"pen-lasso"`) uses the 24x24 SVG path geometry of `assets/Image Prohibited/SVG/ic_fluent_image_prohibited_24_regular.svg`, `assets/Orientation/SVG/ic_fluent_orientation_24_regular.svg`, and `assets/Lasso/SVG/ic_fluent_lasso_24_regular.svg` (via the local SVG-optimized `lasso_24_regular.svg` asset) from `microsoft/fluentui-system-icons` (MIT License).
 
 ```
 MIT License

@@ -16,31 +16,31 @@ const read = (rel) => readText(path.join(REPO, rel));
 const KEYS = [
   {
     id: "format:font-dialog",
-    menu: "포맷",
+    menu: "서식",
     after: "-",
-    label: "서체 윈도우",
+    label: "글꼴…",
     palette: true,
     accelerator: "CmdOrCtrl+T",
     mac: "⌘T",
     web: "Ctrl+T",
     action: "pages-font-window",
     pageCmd: "font-dialog",
-    pageLabel: "서체 윈도우",
+    pageLabel: "글꼴…",
     pageKey: "Ctrl+T",
     desktopOnly: true,
   },
   {
     id: "format:highlight",
-    menu: "포맷",
+    menu: "서식",
     after: "format:font-dialog",
-    label: "하이라이트",
+    label: "텍스트 강조 색",
     palette: true,
     accelerator: "CmdOrCtrl+Shift+H",
     mac: "⇧⌘H",
     web: "Ctrl+Shift+H",
     action: "pages-highlight",
     pageCmd: "home-highlight",
-    pageLabel: "하이라이트",
+    pageLabel: "텍스트 강조 색",
     pageKey: "Ctrl+Shift+H",
     desktopOnly: false,
   },
@@ -48,14 +48,14 @@ const KEYS = [
     id: "insert:pages-bookmark",
     menu: "삽입",
     after: "insert:link",
-    label: "북마크…",
+    label: "책갈피…",
     palette: true,
     accelerator: "CmdOrCtrl+Alt+B",
     mac: "⌥⌘B",
     web: "Ctrl+Alt+B",
     action: "pages-bookmark",
     pageCmd: "insert-bookmark",
-    pageLabel: "북마크…",
+    pageLabel: "책갈피…",
     pageKey: "Ctrl+Alt+B",
     desktopOnly: false,
   },
@@ -63,14 +63,14 @@ const KEYS = [
     id: "tool:review-stats",
     menu: "보기",
     after: "view:para-marks",
-    label: "단어 수 보기",
+    label: "단어 수",
     palette: false,
     accelerator: "CmdOrCtrl+Shift+W",
     mac: "⇧⌘W",
     web: "Ctrl+Shift+W",
     action: "pages-word-count",
     pageCmd: "review-stats",
-    pageLabel: "단어 수 보기",
+    pageLabel: "단어 수",
     pageKey: "Ctrl+Shift+W",
     desktopOnly: true,
   },
@@ -78,20 +78,20 @@ const KEYS = [
     id: "view:para-marks",
     menu: "보기",
     after: "view:toolbar-labels",
-    label: "보이지 않는 요소 보기",
+    label: "단락 표시",
     palette: false,
     accelerator: "CmdOrCtrl+Shift+I",
     mac: "⇧⌘I",
     web: "Ctrl+Shift+I",
     action: "pages-marks",
     pageCmd: "para-marks",
-    pageLabel: "보이지 않는 요소 보기",
+    pageLabel: "단락 표시",
     pageKey: "Ctrl+Shift+I",
     desktopOnly: true,
   },
 ];
 
-const PAGES_ORDER = ["ConsorsOffice", "파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "윈도우", "도움말"];
+const PAGES_ORDER = ["ConsorsOffice", "파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "윈도우", "도움말"];
 
 function pagesLayout() {
   const source = read("crates/consorsoffice-desktop/src/native_menu/layout/pages.rs");
@@ -201,7 +201,7 @@ test("the web menu, shortcut catalog and native action map use the same five lab
     assert.ok(entry.includes(`title: "${item.label}"`), `${item.id} title`);
     assert.ok(entry.includes(`keys: "${item.mac}"`), `${item.id} mac key`);
   }
-  assert.match(commands, /const PALETTE_TITLES = Object\.freeze\(\{[\s\S]*?"review-stats": "단어 수 보기"/);
+  assert.match(commands, /const PALETTE_TITLES = Object\.freeze\(\{[\s\S]*?"review-stats": "단어 수"/);
   assert.match(commands, /const PALETTE_KEYS = Object\.freeze\(\{ "review-stats": "⇧⌘W"/);
 
   const shell = read("crates/consorsoffice-app/ui/shell-chrome.js");
@@ -213,7 +213,7 @@ test("the web menu, shortcut catalog and native action map use the same five lab
 test("keyboard-shortcuts and the parity rows record the same five keys with real device still unverified", () => {
   const doc = read("docs/keyboard-shortcuts.md");
   const section = doc.slice(doc.indexOf("## Pages 창"), doc.indexOf("## 찾기·바꾸기 대화상자"));
-  const label = (item) => (item.id === "view:para-marks" ? "보이지 않는 요소 보기(서식 기호)" : item.label);
+  const label = (item) => (item.id === "view:para-marks" ? "단락 표시(서식 기호)" : item.label);
   for (const item of KEYS) {
     const row = section.split(/\r?\n/).find((line) => line.startsWith(`| ${label(item)} |`));
     assert.ok(row, `keyboard-shortcuts row for ${label(item)}`);

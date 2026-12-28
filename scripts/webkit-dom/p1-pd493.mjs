@@ -163,23 +163,24 @@ export const docP1Pd493Steps = [
     assert.equal(formatAndCopilot.imgFillHeight, 0, "hidden image fill row must stay collapsed in solid fill mode");
     assert.equal(formatAndCopilot.clipped, 0, `no controls clip inside Format panel beside Copilot: ${JSON.stringify(formatAndCopilot)}`);
 
-    // PD-531: Document sidebar keeps full button height, 4-col margin grid without clipping, and flush-right section swatch; Image/Table buttons never truncate; resizer drags without dead zone.
+    // PD-531 / PD-1097: Document sidebar keeps full button height, unified sm88 stepper rows with 76px fixed label column and 8px gap without clipping; Image/Table buttons never truncate; resizer drags without dead zone.
     await page.click("#btn-pages-mode-document");
     await page.waitForSelector("#pages-document-sidebar:not([hidden])");
     const docTabCheck = await page.evaluate(() => {
       const insp = document.getElementById("pages-inspector");
       const ir = insp.getBoundingClientRect();
       const setupBtnHeight = Math.round(document.getElementById("btn-pages-insp-setup").getBoundingClientRect().height);
-      const topRow = document.getElementById("pages-doc-margin-top").closest(".pages-insp-row");
-      const leftRow = document.getElementById("pages-doc-margin-left").closest(".pages-insp-row");
-      const topCs = getComputedStyle(topRow);
-      const cols = topCs.gridTemplateColumns.trim().split(/\s+/).filter(Boolean);
+      const marginIds = ["pages-doc-margin-top", "pages-doc-margin-bottom", "pages-doc-margin-left", "pages-doc-margin-right"];
+      const rows = marginIds.map((id) => document.getElementById(id).closest(".pages-insp-row"));
       const overlaps = [];
-      for (const row of [topRow, leftRow]) {
+      const stepperWidths = [];
+      for (const row of rows) {
         const kids = Array.from(row.children).map((el) => ({ tag: el.tagName, text: (el.textContent || "").trim(), r: el.getBoundingClientRect() }));
         for (let i = 0; i + 1 < kids.length; i += 1) {
           if (kids[i].r.right > kids[i + 1].r.left + 1) overlaps.push(`${kids[i].text}->${kids[i + 1].tag}`);
         }
+        const st = row.querySelector(".eo-stepper");
+        if (st) stepperWidths.push(Math.round(st.getBoundingClientRect().width));
       }
       let clipped = 0;
       for (const el of document.querySelectorAll("#pages-doc-sub-doc button, #pages-doc-sub-doc input, #pages-doc-sub-doc select, #pages-doc-sub-doc label, #pages-doc-sub-doc .custom-select-trigger, #pages-doc-sub-doc .eo-stepper")) {
@@ -187,20 +188,19 @@ export const docP1Pd493Steps = [
         if (r.width === 0 || r.height === 0) continue;
         if (r.right > ir.right + 1) clipped += 1;
       }
-      return { setupBtnHeight, display: topCs.display, colCount: cols.length, col0: Math.round(parseFloat(cols[0])), col2: Math.round(parseFloat(cols[2])), overlaps, clipped };
+      return { setupBtnHeight, rowCount: new Set(rows).size, stepperWidths, overlaps, clipped };
     });
     assert.ok(docTabCheck.setupBtnHeight >= 20, `Document setup button keeps full height: ${JSON.stringify(docTabCheck)}`);
-    assert.equal(docTabCheck.display, "grid", `Document margin 2-pair row uses 4-col grid: ${JSON.stringify(docTabCheck)}`);
-    assert.equal(docTabCheck.colCount, 4, `Document margin 2-pair row keeps 4 grid tracks: ${JSON.stringify(docTabCheck)}`);
-    assert.equal(docTabCheck.col0, 36, `Document margin label track 1 stays 36px: ${JSON.stringify(docTabCheck)}`);
-    assert.equal(docTabCheck.col2, 36, `Document margin label track 3 stays 36px: ${JSON.stringify(docTabCheck)}`);
+    assert.equal(docTabCheck.rowCount, 4, `Document margin controls use 4 unified single rows: ${JSON.stringify(docTabCheck)}`);
+    assert.deepEqual(docTabCheck.stepperWidths, [88, 88, 88, 88], `Document margin steppers match --control-width-sm (88px): ${JSON.stringify(docTabCheck)}`);
     assert.deepEqual(docTabCheck.overlaps, [], `Document margin labels never overlap inputs: ${JSON.stringify(docTabCheck)}`);
     assert.equal(docTabCheck.clipped, 0, `Document sub-tab controls never clip beside Copilot: ${JSON.stringify(docTabCheck)}`);
     await page.click("#btn-pages-doc-tab-sec");
     await page.waitForSelector("#pages-doc-sub-sec:not([hidden])");
     const docSidebarCheck = await page.evaluate(() => {
       const ir = document.getElementById("pages-inspector").getBoundingClientRect();
-      const row = document.getElementById("pages-doc-section-label").parentElement;
+      const row = document.getElementById("pages-doc-section-bg-host").closest(".pages-insp-row");
+      const label = row.querySelector(".pages-insp-sublabel").getBoundingClientRect();
       const swatch = document.getElementById("pages-doc-section-bg-host").getBoundingClientRect();
       let clipped = 0;
       for (const el of document.querySelectorAll("#pages-doc-sub-sec button, #pages-doc-sub-sec input, #pages-doc-sub-sec label, #pages-doc-sub-sec .eo-stepper")) {
@@ -210,12 +210,12 @@ export const docP1Pd493Steps = [
       }
       return {
         secRowDisplay: getComputedStyle(row).display,
-        swatchRightGap: Math.round(row.getBoundingClientRect().right - swatch.right),
+        labelGap: Math.round(swatch.left - label.right),
         clipped,
       };
     });
-    assert.equal(docSidebarCheck.secRowDisplay, "flex", `Section row stays flex (not 4-col grid): ${JSON.stringify(docSidebarCheck)}`);
-    assert.ok(docSidebarCheck.swatchRightGap <= 2, `Section swatch aligns flush right: ${JSON.stringify(docSidebarCheck)}`);
+    assert.equal(docSidebarCheck.secRowDisplay, "flex", `Section row stays flex: ${JSON.stringify(docSidebarCheck)}`);
+    assert.ok(docSidebarCheck.labelGap >= 7 && docSidebarCheck.labelGap <= 9, `Section swatch sits 8px from its label: ${JSON.stringify(docSidebarCheck)}`);
     assert.equal(docSidebarCheck.clipped, 0, `Section sub-tab controls never clip beside Copilot: ${JSON.stringify(docSidebarCheck)}`);
     await page.click("#btn-pages-doc-tab-doc");
     await page.click("#btn-pages-mode-format");
@@ -266,7 +266,7 @@ export const docP1Pd493Steps = [
     await page.click('#doc-editor [data-td="cell"]', { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const pagesTd = await ctxLabels();
-    assert.ok(pagesTd.labels.includes("위에 행 추가"));
+    assert.ok(pagesTd.labels.includes("위에 행 삽입"));
     await page.click('#doc-editor [data-img="one"]', { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const pagesImg = await ctxLabels();

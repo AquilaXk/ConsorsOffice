@@ -223,6 +223,15 @@ try {
         await page.evaluate(() => document.getElementById("btn-pages-tab-layout")?.click());
         await page.waitForTimeout(200);
       } },
+      { module: "PAGES", screen: "Pages 검사기(문서)", action: async (page) => {
+        await page.evaluate(() => {
+          document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+          window.__CONSORSOFFICE_ACTIVATE_MODULE__?.("DOC");
+        });
+        await page.waitForTimeout(400);
+        await page.evaluate(() => document.getElementById("btn-pages-mode-document")?.click());
+        await page.waitForTimeout(200);
+      } },
       { module: "SHEET", screen: "SHEET 리본 홈", action: async () => {} },
       { module: "SHEET", screen: "SHEET 필터 패널", action: async (page) => {
         await typeColumn(page);

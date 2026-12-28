@@ -157,7 +157,7 @@ test("PD-772: format/copilot coexistence rules and new-window chrome stay on sha
   assert.match(contentCss, /\.doc-studio-grid:has\(> #pages-inspector:not\(\[hidden\]\)\)\s*\{\s*grid-template-columns:\s*20px minmax\(0,\s*1fr\) var\(--doc-side-width,\s*260px\);\s*\}/);
   assert.match(shellCss, /:root\[data-eo-right-dock-dense="true"\] \.workspace-stage-row > \.eo-copilot-shell\s*\{\s*width:\s*min\(var\(--copilot-width,\s*320px\),\s*34vw\);\s*min-width:\s*260px;\s*\}/);
   assert.match(shellCss, /:root\[data-eo-right-dock-dense="true"\] \.workspace-stage-row:has\(> #print-preview-pane:not\(\[hidden\]\)\):has\(> #eo-copilot-shell:not\(\[hidden\]\)\) > \.eo-copilot-shell\s*\{\s*width:\s*min\(var\(--copilot-width,\s*320px\),\s*clamp\(260px,\s*28vw,\s*320px\)\);\s*min-width:\s*260px;\s*\}/);
-  assert.match(shellCss, /#pages-document-sidebar \.pages-insp-row:has\([^}]*grid-template-columns:\s*36px minmax\(0,\s*1fr\) 36px minmax\(0,\s*1fr\);/);
+  assert.match(shellCss, /\.pages-insp-row > \.pages-insp-sublabel:first-child\s*\{\s*flex:\s*0 0 var\(--pages-insp-label-col\);\s*width:\s*var\(--pages-insp-label-col\);\s*text-align:\s*right;\s*\}/);
 
   // All dialogs use the shared kit shell; the command palette keeps its overlay modal shell.
   const dialogs = [...html.matchAll(/<dialog\b[^>]*\bid="([^"]+)"[^>]*>/g)];

@@ -223,10 +223,10 @@ test("Pages keeps its own copy on the Word window and the BASE/BOARD/HWP fallbac
   assert.equal(ctrl(h, "f", { altKey: true }).defaultPrevented, true);
   const dlg = byId(h, "find-dialog");
   assert.equal(dlg.dataset.findLayout, "word");
-  assert.equal(byId(h, "find-dialog-title").textContent, "찾기 및 대치");
-  assert.equal(byId(h, "find-replace-row").querySelector("label").textContent, "대치할 내용");
-  assert.equal(byId(h, "btn-find-replace").textContent, "대치");
-  assert.equal(byId(h, "btn-find-replace-all").textContent, "모두 대치");
+  assert.equal(byId(h, "find-dialog-title").textContent, "찾기 및 바꾸기");
+  assert.equal(byId(h, "find-replace-row").querySelector("label").textContent, "바꿀 내용:");
+  assert.equal(byId(h, "btn-find-replace").textContent, "바꾸기");
+  assert.equal(byId(h, "btn-find-replace-all").textContent, "모두 바꾸기");
   dlg.close();
   byId(h, "doc-editor").dataset.eoDocFlavor = "";
 

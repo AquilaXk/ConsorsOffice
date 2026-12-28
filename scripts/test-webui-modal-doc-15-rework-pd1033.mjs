@@ -55,7 +55,7 @@ test("PD-1033 width/spacing table header labels use the shared above-label gap t
 
 test("PD-1033 label-gap guard pairs table header labels with the control in the same column", () => {
   assert.match(LABEL_GAP, /PD-1033/);
-  assert.match(LABEL_GAP, /querySelectorAll\("\.dialog-label, \.hwp-nn-label, table th"\)/);
+  assert.match(LABEL_GAP, /querySelectorAll\("\.dialog-label, \.hwp-nn-label, \.pages-insp-sublabel, \.pages-insp-label, table th"\)/);
   assert.match(LABEL_GAP, /label\.tagName === "TH"/);
   assert.match(LABEL_GAP, /row\.cells\[column\]/);
   assert.match(LABEL_GAP, /verticalGap <= 80/);

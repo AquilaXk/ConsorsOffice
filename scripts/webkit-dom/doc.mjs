@@ -715,7 +715,7 @@ export const docSteps = [
           idx,
         }))
         .sort((a, b) => a.order - b.order || a.idx - b.idx));
-    assert.deepEqual(menus.map((m) => m.title), ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
+    assert.deepEqual(menus.map((m) => m.title), ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
     const tabs = await page.$$eval("#eo-ribbon-tabs .eo-ribbon-tab", (items) =>
       items.filter((el) => el.offsetParent !== null).map((el) => ({ title: el.textContent.trim(), left: el.getBoundingClientRect().left })));
     assert.deepEqual(tabs.map((t) => t.title), ["파일", "홈", "삽입", "디자인", "레이아웃", "참조", "검토", "보기", "펜", "AI 도구"]);
@@ -1024,7 +1024,7 @@ export const docSteps = [
 
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "f", code: "KeyF", metaKey: true, altKey: true })));
     await page.waitForFunction(() => document.getElementById("find-dialog")?.open === true);
-    assert.equal(await page.locator("#find-dialog-title").textContent(), "찾기 및 대치");
+    assert.equal(await page.locator("#find-dialog-title").textContent(), "찾기 및 바꾸기");
     assert.equal(await page.locator("#find-replace-row").isVisible(), true);
     await page.evaluate(() => document.getElementById("find-dialog").close());
 
@@ -1041,8 +1041,8 @@ export const docSteps = [
     });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const menuLabels = await page.$$eval("#doc-context-menu > .md-item > .md-label, #doc-context-menu > .md-sub > .md-label", (els) => els.map((el) => el.textContent.trim()));
-    assert.ok(menuLabels.includes("서체 윈도우…"), `Pages context menu uses 서체 윈도우…: ${JSON.stringify(menuLabels)}`);
-    assert.equal(menuLabels.includes("글꼴…"), false);
+    assert.ok(menuLabels.includes("글꼴…"), `Pages context menu uses 글꼴… (PD-1097): ${JSON.stringify(menuLabels)}`);
+    assert.equal(menuLabels.includes("서체 윈도우…"), false);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];

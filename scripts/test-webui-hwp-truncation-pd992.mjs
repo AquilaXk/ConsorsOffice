@@ -70,8 +70,8 @@ test("PD-992 wires HWP CharShapeDialog unit-stepper enhancement, SortDialog clas
   assert.match(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="sm"\]\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
   assert.match(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="full"\]\s*\{[^}]*width:\s*var\(--control-width-full\);/);
 
-  // Pages inspector: align line-spacing stepper flush with size/spacing column and keep 2-combo rows on --control-width-sm.
-  assert.match(SHELL, /\.pages-insp-line-row > \.pages-insp-num\s*\{\s*margin-inline-start:\s*auto;\s*\}/);
+  // Pages inspector: keep fixed label column + 8px gap and keep 2-combo rows on --control-width-sm (PD-992, PD-1097).
+  assert.match(SHELL, /\.pages-insp-row > \.pages-insp-sublabel:first-child\s*\{\s*flex:\s*0 0 var\(--pages-insp-label-col\);\s*width:\s*var\(--pages-insp-label-col\);\s*text-align:\s*right;\s*\}/);
   assert.match(SHELL, /\.pages-insp-row:has\(> \.custom-select \+ \.custom-select\) > \.custom-select\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
   assert.doesNotMatch(SHELL, /\.pages-insp-row:has\(> \.pages-insp-sublabel:first-child \+ \.pages-insp-num:last-child\) > \.pages-insp-num\s*\{\s*margin-inline-end:\s*calc\(18px \+ var\(--space-2\)\);/);
 

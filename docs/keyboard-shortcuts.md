@@ -58,18 +58,18 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 
 ## Pages 창
 
-`.pages` 문서 창(`eoDocFlavor="pages"`)에서만 동작하며 이 표의 키 모두 macOS 네이티브 메뉴(`MenuKind::Pages`, `items_pages.rs`)에 묶인다(`pages-commands.js`, `PD-399`, `PD-400`, `PD-571`).
+`.pages` 문서 창(`eoDocFlavor="pages"`)에서만 동작하며 이 표의 키 모두 macOS 네이티브 메뉴(`MenuKind::Pages`, `items_pages.rs`)에 묶인다(`pages-commands.js`, `PD-399`, `PD-400`, `PD-571`, `PD-1097`).
 
 | 동작 | macOS | Windows / Linux | 비고 |
 | --- | --- | --- | --- |
-| 찾기 및 대치 | ⌥⌘F | Ctrl+Alt+F | Pages 공식 키(`PD-571`) |
-| 서체 윈도우 | ⌘T | Ctrl+T | 데스크톱 앱만 |
-| 하이라이트 | ⇧⌘H | Ctrl+Shift+H | |
-| 북마크… | ⌥⌘B | Ctrl+Alt+B | |
-| 단어 수 보기 | ⇧⌘W | Ctrl+Shift+W | 데스크톱 앱만 |
-| 보이지 않는 요소 보기(서식 기호) | ⇧⌘I | Ctrl+Shift+I | 데스크톱 앱만 |
-| 눈금자 보기 | ⌘R | Ctrl+R | 데스크톱 앱만. 보기 메뉴·명령 검색(`PD-571`) |
-| 주석 추가 | ⇧⌘K | Ctrl+Shift+K | 코파일럿 대신 주석 추가(`PD-400`) |
+| 찾기 및 바꾸기 | ⌥⌘F | Ctrl+Alt+F | Pages 공식 키(`PD-571`, 문구 `PD-1097`) |
+| 글꼴… | ⌘T | Ctrl+T | 데스크톱 앱만 |
+| 텍스트 강조 색 | ⇧⌘H | Ctrl+Shift+H | |
+| 책갈피… | ⌥⌘B | Ctrl+Alt+B | |
+| 단어 수 | ⇧⌘W | Ctrl+Shift+W | 데스크톱 앱만 |
+| 단락 표시(서식 기호) | ⇧⌘I | Ctrl+Shift+I | 데스크톱 앱만 |
+| 눈금자 | ⌘R | Ctrl+R | 데스크톱 앱만. 보기 메뉴·명령 검색(`PD-571`, 문구 `PD-1097`) |
+| 새 메모 | ⇧⌘K | Ctrl+Shift+K | 코파일럿 대신 새 메모(`PD-400`, 문구 `PD-1097`) |
 
 macOS 실기기 화면은 확인하지 않았고, 네이티브 막대 순서와 다섯 키(`⌘T`·`⇧⌘H`·`⌥⌘B`·`⇧⌘W`·`⇧⌘I`)의 표기·연결은 소스 계약 시험(`scripts/test-pages-native-bar-pd646.mjs`, `PD-646`)으로 고정한다.
 

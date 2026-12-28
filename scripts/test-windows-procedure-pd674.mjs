@@ -172,7 +172,7 @@ test("the documented check items name their current source paths", () => {
     ["crates/consorsoffice-app/ui/doc-font-styles.js", ["function patchFor", "function sync"]],
     ["crates/consorsoffice-app/ui/pages-ui.js", ["pages-insp-face", "__CONSORSOFFICE_CREATE_DOC_FONT_STYLES__"]],
     ["crates/consorsoffice-app/ui/doc-runs.js", ["function familyToCss", "fmt.face"]],
-    ["crates/consorsoffice-app/ui/index.html", ['id="pages-insp-face"', 'aria-label="서체 스타일"']],
+    ["crates/consorsoffice-app/ui/index.html", ['id="pages-insp-face"', 'aria-label="글꼴 스타일"']],
     ["crates/consorsoffice-app/ui/base-cell-select.js", ["function onKeyDown", "ev.isComposing", "ev.keyCode === 229", "function startEdit"]],
     ["crates/consorsoffice-app/ui/base-cell-nav.js", ["step"]],
     ["crates/consorsoffice-app/ui/ribbon-catalog.js", ['{ keys: "Ctrl+Q", action: "app-quit", desktopOnly: true, forwardFromEditor: true }']],

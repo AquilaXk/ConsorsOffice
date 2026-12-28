@@ -54,7 +54,7 @@ export function collectLabelGaps([dialogId, controlSelector]) {
     }
     return { left, top, right, bottom, width: right - left, height: bottom - top, elementRight: rect.right, found };
   };
-  const labels = [...dialog.querySelectorAll(".dialog-label, .hwp-nn-label, table th")].filter(shown);  const labelBounds = labels.map((el) => ({ el, bounds: textBounds(el) })).filter((item) => item.bounds.found);
+  const labels = [...dialog.querySelectorAll(".dialog-label, .hwp-nn-label, .pages-insp-sublabel, .pages-insp-label, table th")].filter(shown);  const labelBounds = labels.map((el) => ({ el, bounds: textBounds(el) })).filter((item) => item.bounds.found);
   const toControl = (el) => {
     const rect = el.getBoundingClientRect();
     return { el, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, name: name(el) };

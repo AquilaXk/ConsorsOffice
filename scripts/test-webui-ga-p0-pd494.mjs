@@ -472,7 +472,7 @@ test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately, 
   const titles = document.querySelectorAll(".studio-menubar > .menu-item")
     .filter((m) => !m.hidden)
     .map((m) => m.querySelector(".menu-title").textContent);
-  assert.deepEqual(titles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
+  assert.deepEqual(titles, ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
   assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("file:new"), true);
   await flushAsyncTurns(6);
   assert.deepEqual(openedKinds, [{ kind: "PAGES" }], "Pages 창 Cmd+N opens a new PAGES window");

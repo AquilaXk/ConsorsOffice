@@ -180,9 +180,9 @@ test("a .pages file opened into a Pages window through a pending open renders wi
   assert.equal(document.getElementById("eo-titlebar-file-icon").dataset.icon, "file-pages");
   assert.deepEqual(
     Array.from(document.querySelectorAll("#eo-ribbon-tabs .eo-ribbon-tab")).map((tab) => tab.dataset.ribbonTab),
-    ["file", "home", "insert", "layout", "reference", "review", "view", "pen", "ai"]
+    ["file", "home", "insert", "design", "layout", "reference", "review", "view", "pen", "ai"]
   );
-  assert.deepEqual(visibleMenus(document), ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
+  assert.deepEqual(visibleMenus(document), ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
   assert.equal(document.getElementById("pages-inspector").hidden, false);
   assert.equal(document.getElementById("pages-format-sidebar").hidden, false);
   const reported = shell.named("report_window_state").at(-1);

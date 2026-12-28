@@ -43,44 +43,44 @@ const runsOf = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.e
 test("the menus come in the reference app's order and hold its items under its names", async () => {
   const h = await openPages();
   const titles = h.document.querySelectorAll(".studio-menubar > .menu-item").filter((m) => !m.hidden).map((m) => m.querySelector(".menu-title").textContent);
-  assert.deepEqual(titles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
-  assert.deepEqual(menuRows(h, "삽입"), ["도형", "이미지", "차트", "텍스트 상자", "표 삽입", "-", "링크", "북마크…", "날짜 및 시간…", "-", "페이지 나누기", "섹션 나누기", "-", "각주", "미주", "-", "목차 > 문서 | 섹션 | 다음 항목으로 이동", "목차 업데이트", "머리말", "꼬리말", "-", "페이지 번호", "페이지 수", "주석 추가"]);
-  assert.deepEqual(menuRows(h, "포맷"), [
-    "볼드체", "이탤릭체", "밑줄체", "취소선", "위 첨자", "아래 첨자", "-",
-    "서체 윈도우", "하이라이트", "대문자 > 없음 | 모두 대문자 | 작은 대문자 | 첫 글자만 대문자", "-",
-    "스타일 적용", "좌우 정렬", "-", "번호 매기기", "글머리 기호", "체크리스트", "들여쓰기 단계 증가", "들여쓰기 단계 감소", "탭…", "-",
-    "이미지 > 마스크 편집 | 도형으로 마스크… | 선택 항목으로 마스크 | 마스크 해제 | - | 원본 크기",
-    "표 > 위에 행 추가 | 아래에 행 추가 | 앞에 열 추가 | 뒤에 열 추가 | 행 삭제 | 열 삭제 | - | 셀 병합 해제 | 셀 병합 | 같은 너비로 열 조절 | - | 테두리 및 채우기 | 표 옵션 | - | 합계 | 오름차순·내림차순 정렬",
+  assert.deepEqual(titles, ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
+  assert.deepEqual(menuRows(h, "삽입"), ["도형", "그림", "차트", "텍스트 상자", "표 삽입", "-", "링크", "책갈피…", "날짜 및 시간…", "-", "페이지 나누기", "구역 나누기", "-", "각주 삽입", "미주 삽입", "-", "목차 > 문서 | 구역 | 다음 항목으로 이동", "목차 업데이트", "머리글", "바닥글", "-", "페이지 번호", "페이지 수", "새 메모"]);
+  assert.deepEqual(menuRows(h, "서식"), [
+    "굵게", "기울임꼴", "밑줄", "취소선", "위 첨자", "아래 첨자", "-",
+    "글꼴…", "텍스트 강조 색", "대문자 > 없음 | 모두 대문자 | 작은 대문자 | 첫 글자만 대문자", "-",
+    "스타일 적용", "양쪽 맞춤", "-", "번호 매기기", "글머리 기호", "체크리스트", "들여쓰기 늘림", "들여쓰기 줄임", "탭…", "-",
+    "그림 > 마스크 편집 | 도형으로 마스크… | 선택 항목으로 마스크 | 마스크 해제 | - | 원본 크기",
+    "표 > 위에 행 삽입 | 아래에 행 삽입 | 왼쪽에 열 삽입 | 오른쪽에 열 삽입 | 행 삭제 | 열 삭제 | - | 셀 분할 | 셀 병합 | 열 너비를 같게 | - | 테두리 및 음영 | 표 속성 | - | 합계 | 오름차순·내림차순 정렬",
   ]);
   assert.deepEqual(menuRows(h, "정렬"), [
     "텍스트 줄 바꿈 > 줄 안 | 정사각형 | 위/아래 | 텍스트 뒤 | 텍스트 앞", "-",
     "자르기", "오른쪽으로 90° 회전", "왼쪽으로 90° 회전", "좌우 대칭", "상하 대칭", "회전…", "-",
     "맨 앞으로 가져오기", "앞으로 가져오기", "뒤로 보내기", "맨 뒤로 보내기", "선택 창…", "-",
     "왼쪽 맞춤", "가운데 맞춤", "오른쪽 맞춤", "위쪽 맞춤", "중간 맞춤", "아래쪽 맞춤", "가로로 배분", "세로로 배분", "-",
-    "그룹화", "그룹 해제", "잠금", "-",
+    "그룹", "그룹 해제", "잠금", "-",
     "워터마크…",
   ]);
   const view = menuRows(h, "보기");
-  assert.ok(view.includes("페이지 맞추기"));
-  assert.ok(view.includes("페이지 너비에 맞추기"));
-  assert.deepEqual(view.slice(-2), ["보이지 않는 요소 보기", "단어 수 보기"]);
+  assert.ok(view.includes("한 페이지"));
+  assert.ok(view.includes("페이지 너비"));
+  assert.deepEqual(view.slice(-2), ["단락 표시", "단어 수"]);
   assert.ok(view.includes("페이지 썸네일"));
-  assert.ok(view.includes("눈금자 보기"));
-  assert.ok(view.indexOf("눈금자 보기") < view.indexOf("레이아웃 보기"), "눈금자 보기 sits before 레이아웃 보기");
+  assert.ok(view.includes("눈금자"));
+  assert.ok(view.indexOf("눈금자") < view.indexOf("레이아웃 보기"), "눈금자 sits before 레이아웃 보기");
   assert.ok(view.includes("레이아웃 보기"));
-  assert.equal(menuRows(h, "도구").includes("주석 추가"), false);
+  assert.equal(menuRows(h, "도구").includes("새 메모"), false);
   assert.ok(!menuRows(h, "도구").includes("문서 엔진 성능 진단"), "the engine diagnostic is in the command search only");
   assert.ok(!menuRows(h, "도구").includes("문서 통계·글자 수"));
   const file = menuRows(h, "파일");
-  assert.deepEqual(file.slice(-5), ["페이지 설정", "프린트 미리 보기", "프린트…", "-", "닫기"]);
+  assert.deepEqual(file.slice(-5), ["페이지 설정", "인쇄 미리 보기", "인쇄…", "-", "닫기"]);
   assert.ok(file.includes("템플릿으로 별도 저장…"));
-  assert.equal(menuRows(h, "편집").includes("찾기 및 대치"), true);
-  assert.equal(menuRows(h, "편집").includes("실행 복귀"), true);
+  assert.equal(menuRows(h, "편집").includes("찾기 및 바꾸기"), true);
+  assert.equal(menuRows(h, "편집").includes("다시 실행"), true);
 });
 
-test("no menu, button or tooltip of the Pages window uses a word of another product", async () => {
+test("no menu, button or tooltip of the Pages window uses HWP or legacy Apple-only wording (PD-1097)", async () => {
   const h = await openPages();
-  const other = /인쇄|다시 실행|잘라내기|찾기 및 바꾸기|서식 기호|편집 기호|문서 통계|글자 수|새 메모|양쪽 맞춤|표 만들기|책갈피|하이퍼링크|성능 진단|블록 합계|(?:^|[^가-힣])쪽 맞춤|폭 맞춤|그림(?! 서식)/;
+  const forbidden = /프린트|실행 복귀|오려두기|찾기 및 대치|볼드체|이탤릭체|밑줄체|서체 윈도우|좌우 정렬|들여쓰기 단계|보이지 않는 요소|문서 통계|표 만들기|성능 진단|블록 합계|(?:^|[^가-힣])쪽 맞춤|폭 맞춤/;
   const seen = [];
   for (const el of h.document.querySelectorAll(".studio-menubar .md-label")) if (shown(el)) seen.push(el.textContent);
   for (const btn of h.document.querySelectorAll("#icon-toolbar .tb-btn")) {
@@ -90,14 +90,14 @@ test("no menu, button or tooltip of the Pages window uses a word of another prod
   for (const id of ["btn-align-justify", "btn-stylebar-highlight", "btn-stylebar-textcolor", "btn-size-up", "btn-size-down"]) {
     seen.push(byId(h, id).getAttribute("title") || "", byId(h, id).getAttribute("aria-label") || "");
   }
-  assert.deepEqual(seen.filter((text) => other.test(text)), []);
-  assert.equal(byId(h, "btn-toggle-ctrl-marks").hidden, true, "one button shows the formatting symbols: 보이지 않는 요소 보기");
-  assert.equal(byId(h, "btn-toggle-para-marks").getAttribute("title"), "보이지 않는 요소 보기");
-  assert.equal(byId(h, "btn-stylebar-highlight").getAttribute("title"), "하이라이트");
-  assert.equal(byId(h, "doc-bookmark-title").textContent, "북마크");
+  assert.deepEqual(seen.filter((text) => forbidden.test(text)), []);
+  assert.equal(byId(h, "btn-toggle-ctrl-marks").hidden, false, "Pages shares DOC's formatting symbol toggle");
+  assert.equal(byId(h, "btn-toggle-para-marks").getAttribute("title"), "단락 표시");
+  assert.equal(byId(h, "btn-stylebar-highlight").getAttribute("title"), "텍스트 강조 색");
+  assert.equal(byId(h, "doc-bookmark-title").textContent, "책갈피");
   assert.equal(byId(h, "doc-wm-title").textContent, "워터마크");
-  assert.equal(byId(h, "doc-comment-dialog-title").textContent, "주석 추가");
-  assert.equal(h.document.querySelector(".print-preview-title").textContent, "프린트 미리 보기");
+  assert.equal(byId(h, "doc-comment-dialog-title").textContent, "새 메모");
+  assert.equal(h.document.querySelector(".print-preview-title").textContent, "인쇄 미리 보기");
 });
 
 test("the command search of the Pages window uses the same names and keeps the engine diagnostic", async () => {
@@ -110,21 +110,19 @@ test("the command search of the Pages window uses the same names and keeps the e
     return [...h.document.querySelectorAll("#cmd-palette-list .cp-item")].map((li) => li.querySelector(".cp-item-label").textContent);
   };
   assert.deepEqual(search("성능 진단"), ["문서 엔진 성능 진단"]);
-  assert.deepEqual(search("단어 수"), ["단어 수 보기"]);
-  assert.deepEqual(search("주석"), ["주석 추가"]);
-  assert.deepEqual(search("바꾸기"), []);
-  assert.deepEqual(search("다시 실행"), []);
-  assert.ok(search("실행 복귀").includes("실행 복귀"));
-  assert.ok(search("눈금자 보기").includes("눈금자 보기"));
-  assert.deepEqual(search("새 메모"), []);
+  assert.deepEqual(search("단어 수"), ["단어 수"]);
+  assert.ok(search("새 메모").includes("새 메모"));
+  assert.ok(search("다시 실행").includes("다시 실행"));
+  assert.deepEqual(search("실행 복귀"), []);
+  assert.ok(search("눈금자").includes("눈금자"));
   assert.ok(search("페이지 나누기").includes("페이지 나누기"));
-  for (const title of ["날짜 및 시간…", "북마크…", "서체 윈도우", "하이라이트", "워터마크…"]) assert.ok(search(title.replace("…", "")).includes(title), title);
+  for (const title of ["날짜 및 시간…", "책갈피…", "글꼴…", "텍스트 강조 색", "워터마크…"]) assert.ok(search(title.replace("…", "")).includes(title), title);
   assert.ok(search("대문자").length >= 3);
-  assert.deepEqual(search("인쇄"), [], "no entry says 인쇄");
-  input.value = "찾기 및 대치";
+  assert.deepEqual(search("프린트"), [], "no entry says 프린트");
+  input.value = "찾기 및 바꾸기";
   input.dispatchEvent({ type: "input" });
-  const replaceResult = [...h.document.querySelectorAll("#cmd-palette-list .cp-item")].find((li) => li.querySelector(".cp-item-label")?.textContent === "찾기 및 대치");
-  assert.ok(replaceResult, "command search finds 찾기 및 대치");
+  const replaceResult = [...h.document.querySelectorAll("#cmd-palette-list .cp-item")].find((li) => li.querySelector(".cp-item-label")?.textContent === "찾기 및 바꾸기");
+  assert.ok(replaceResult, "command search finds 찾기 및 바꾸기");
   assert.match(replaceResult?.querySelector(".cp-item-shortcut")?.textContent || "", /^(?:Ctrl\+Alt\+F|⌥⌘F)$/);
 });
 
@@ -158,7 +156,7 @@ test("Pages 찾기 및 대치 uses ⌥⌘F and 눈금자 보기 toggles from its
   await flushAsyncTurns(8);
   assert.equal(ev.defaultPrevented, true, "Pages replaces with Ctrl+Alt+F / ⌥⌘F");
   assert.equal(byId(h, "find-dialog").open, true);
-  assert.equal(byId(h, "find-dialog-title").textContent, "찾기 및 대치");
+  assert.equal(byId(h, "find-dialog-title").textContent, "찾기 및 바꾸기");
   assert.equal(byId(h, "find-replace-row").hidden, false);
   byId(h, "find-dialog").close();
   const ignored = h.sandbox.dispatchWindowKeydown({ key: "h", ctrlKey: true });
@@ -198,7 +196,7 @@ test("날짜 및 시간, 북마크 and 워터마크 are the word processor's com
   assert.ok(h.editor.querySelector("[data-eo-field-code]"), "the date is a field the file keeps");
   await run(h, "insert-bookmark");
   assert.equal(byId(h, "doc-bookmark-dialog").open, true);
-  assert.equal(byId(h, "doc-bookmark-title").textContent, "북마크");
+  assert.equal(byId(h, "doc-bookmark-title").textContent, "책갈피");
   h.userClick(byId(h, "doc-bookmark-dialog").querySelector("[data-dialog-close]"));
   await run(h, "layout-watermark");
   assert.equal(byId(h, "doc-watermark-dialog").open, true);

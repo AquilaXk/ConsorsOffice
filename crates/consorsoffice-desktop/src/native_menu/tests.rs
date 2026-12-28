@@ -245,7 +245,7 @@ fn each_kind_has_the_menus_of_its_window_in_order() {
     assert_eq!(
         titles_of(MenuKind::Pages),
         bar(
-            &["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구"],
+            &["파일", "편집", "삽입", "서식", "정렬", "보기", "도구"],
             &tail
         )
     );

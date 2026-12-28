@@ -169,13 +169,29 @@ try {
         await page.evaluate(() => { document.getElementById("app").dataset.eoRibbonChrome = "false"; });
         await page.waitForTimeout(400);
       } },
-      { module: "PAGES", screen: "Pages 검사기(스타일·레이아웃)", action: async (page) => {
+      { module: "PAGES", screen: "Pages 검사기(스타일)", action: async (page) => {
+        await page.evaluate(() => {
+          document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+          window.__CONSORSOFFICE_ACTIVATE_MODULE__?.("DOC");
+        });
+        await page.waitForTimeout(500);
+      } },
+      { module: "PAGES", screen: "Pages 검사기(레이아웃)", action: async (page) => {
         await page.evaluate(() => {
           document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
           window.__CONSORSOFFICE_ACTIVATE_MODULE__?.("DOC");
         });
         await page.waitForTimeout(500);
         await page.evaluate(() => document.getElementById("btn-pages-tab-layout")?.click());
+        await page.waitForTimeout(250);
+      } },
+      { module: "PAGES", screen: "Pages 검사기(문서)", action: async (page) => {
+        await page.evaluate(() => {
+          document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+          window.__CONSORSOFFICE_ACTIVATE_MODULE__?.("DOC");
+        });
+        await page.waitForTimeout(500);
+        await page.evaluate(() => document.getElementById("btn-pages-mode-document")?.click());
         await page.waitForTimeout(250);
       } },
       { module: "SHEET", screen: "SHEET 리본 홈", action: async () => {} },

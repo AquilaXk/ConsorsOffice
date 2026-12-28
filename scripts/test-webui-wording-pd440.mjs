@@ -34,12 +34,12 @@ test("the word processor window names the size, the link, the contents and the n
   assert.equal(labelOf(document, "mod-endnote"), "미주 삽입");
 });
 
-test("the Pages window keeps 각주, 미주 and 자동 목차 생성 of the reference Pages help", async () => {
+test("the Pages window aligns 각주 삽입, 미주 삽입 and 목차 to the reference word-processor wording (PD-1097)", async () => {
   const { document } = await open("pages");
-  assert.equal(labelOf(document, "doc-mod-toc"), "자동 목차 생성");
-  assert.equal(labelOf(document, "mod-footnote"), "각주");
-  assert.equal(labelOf(document, "mod-endnote"), "미주");
-  assert.equal(document.querySelector('#icon-toolbar [data-studio-cmd="mod-footnote"]').getAttribute("title"), "각주");
+  assert.equal(labelOf(document, "doc-mod-toc"), "목차");
+  assert.equal(labelOf(document, "mod-footnote"), "각주 삽입");
+  assert.equal(labelOf(document, "mod-endnote"), "미주 삽입");
+  assert.equal(document.querySelector('#icon-toolbar [data-studio-cmd="mod-footnote"]').getAttribute("title"), "각주 삽입");
 });
 
 test("the spreadsheet and the presentation menus use the official names", () => {

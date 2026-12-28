@@ -132,7 +132,7 @@ test("Pages layout tab wires right indent, columns and tab stops; document sideb
   const setup = core.parse(h.editor.dataset.eoPage);
   assert.ok(setup, "inline document sidebar wrote valid data-eo-page");
   assert.ok(setup.width > setup.height, "landscape orientation applied");
-  assert.match(byId("pages-insp-margin-summary").textContent, /상단 3\.0/, "margin summary reflects live eoPage");
+  assert.match(byId("pages-insp-margin-summary").textContent, /위쪽 3\.0/, "margin summary reflects live eoPage");
 
   // Hostile oversized margin rejected Fail-Closed
   changeVal(byId("pages-doc-margin-left"), "19.5");

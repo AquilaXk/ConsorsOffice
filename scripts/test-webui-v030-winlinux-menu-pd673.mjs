@@ -136,7 +136,7 @@ test("Windows and Linux draw page chrome in every window kind; only the embedded
   for (const platform of PLATFORMS) {
     const ribbonKinds = [
       ["DOC", "?module=DOC&win=w-v030-doc", 10],
-      ["PAGES", "?module=DOC&flavor=pages&win=w-v030-pages", 9],
+      ["PAGES", "?module=DOC&flavor=pages&win=w-v030-pages", 10],
       ["SHEET", "?module=SHEET&win=w-v030-sheet", 10],
       ["SLIDE", "?module=SLIDE&win=w-v030-slide", 12],
     ];

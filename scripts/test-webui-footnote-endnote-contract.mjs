@@ -223,11 +223,11 @@ test("Pages document note settings cross-reference their options and roundtrip w
   const byId = (id) => document.getElementById(id);
   const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
   const options = (id) => Array.from(byId(id).querySelectorAll("option")).map((o) => [o.value, o.textContent.trim()]);
-  assert.deepEqual(options("pages-doc-note-kind"), [["footnote", "각주"], ["endnote", "문서 미주"], ["section-endnote", "섹션 미주"]]);
+  assert.deepEqual(options("pages-doc-note-kind"), [["footnote", "각주"], ["endnote", "문서 미주"], ["section-endnote", "구역 미주"]]);
   assert.deepEqual(options("pages-doc-note-format"), [["decimal", "1, 2, 3"], ["roman", "i, ii, iii"], ["symbol", "*, †, ‡"]]);
-  assert.deepEqual(options("pages-doc-note-numbering"), [["continuous", "연속"], ["page", "페이지마다"], ["section", "섹션마다"]]);
+  assert.deepEqual(options("pages-doc-note-numbering"), [["continuous", "연속"], ["page", "페이지마다"], ["section", "구역마다"]]);
   assert.equal(document.querySelector('label[for="pages-doc-note-kind"]').textContent, "종류");
-  assert.equal(document.querySelector('label[for="pages-doc-note-format"]').textContent, "포맷");
+  assert.equal(document.querySelector('label[for="pages-doc-note-format"]').textContent, "번호 서식");
   assert.equal(document.querySelector('label[for="pages-doc-note-numbering"]').textContent, "번호 매기기");
 
   const change = (id, value) => {

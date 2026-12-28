@@ -151,8 +151,8 @@ test("PD-492 P1-2: no duplicate visible shortcuts per window, zoom Ctrl++ label 
   const pagesH = await openPages([p("본문")]);
   assert.match(byId(pagesH.document, "status-studio-pos").textContent, /페이지/);
   assert.match(byId(pagesH.document, "status-doc-filename").textContent, /페이지$/);
-  assert.equal(byId(pagesH.document, "btn-zoom-fit-width").getAttribute("title"), "페이지 너비에 맞추기");
-  assert.equal(byId(pagesH.document, "btn-zoom-fit-page").getAttribute("title"), "페이지 맞추기");
+  assert.equal(byId(pagesH.document, "btn-zoom-fit-width").getAttribute("title"), "페이지 너비");
+  assert.equal(byId(pagesH.document, "btn-zoom-fit-page").getAttribute("title"), "한 페이지");
 
   switchModule(docH.document, "HWP");
   await flushAsyncTurns(6);
@@ -248,14 +248,14 @@ test("PD-492 P1-3: Pages contextual single tablist, cm units, checklist option, 
   assert.deepEqual(visibleTabs(), ["스타일", "레이아웃", "추가"]);
   assert.equal(byId(doc, "pages-insp-size").value, "11.0");
   assert.equal(byId(doc, "doc-font-size-input").value, "11.0");
-  assert.equal(byId(doc, "pages-insp-margin-summary").textContent, "상단 2.0 · 하단 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm");
+  assert.equal(byId(doc, "pages-insp-margin-summary").textContent, "위쪽 2.0 · 아래쪽 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm");
 
-  // Checklist option in 구분점 및 목록
+  // Checklist option in 목록
   const listSel = byId(doc, "pages-insp-list");
   assert.deepEqual([...listSel.querySelectorAll("option")].map((o) => [o.value, o.textContent]), [
     ["", "없음"],
-    ["bullet", "텍스트 구분점"],
-    ["ordered", "숫자"],
+    ["bullet", "글머리 기호"],
+    ["ordered", "번호 매기기"],
     ["task", "체크리스트"],
   ]);
   listSel.value = "task";
@@ -297,7 +297,7 @@ test("PD-492 P1-3: Pages contextual single tablist, cm units, checklist option, 
   };
   await clickNode(img);
   assert.equal(img.classList.contains("eo-doc-obj-selected"), true);
-  assert.deepEqual(visibleTabs(), ["이미지", "스타일"]);
+  assert.deepEqual(visibleTabs(), ["그림", "스타일"]);
   assert.equal(byId(doc, "btn-pages-tab-image").getAttribute("aria-selected"), "true");
 
   // img -> <p>
@@ -308,14 +308,14 @@ test("PD-492 P1-3: Pages contextual single tablist, cm units, checklist option, 
 
   // img -> <td>
   await clickNode(img);
-  assert.deepEqual(visibleTabs(), ["이미지", "스타일"]);
+  assert.deepEqual(visibleTabs(), ["그림", "스타일"]);
   await clickNode(td);
   assert.equal(img.classList.contains("eo-doc-obj-selected"), false, "clicking <td> clears img selection");
   assert.deepEqual(visibleTabs(), ["표", "스타일", "레이아웃"]);
 
   // img -> .eo-doc-toc
   await clickNode(img);
-  assert.deepEqual(visibleTabs(), ["이미지", "스타일"]);
+  assert.deepEqual(visibleTabs(), ["그림", "스타일"]);
   await clickNode(tocP);
   assert.equal(img.classList.contains("eo-doc-obj-selected"), false, "clicking .eo-doc-toc clears img selection");
   assert.deepEqual(visibleTabs(), ["스타일", "레이아웃", "추가", "목차"]);
@@ -403,15 +403,15 @@ test("PD-492 P1-4/P1-5/P1-6: SHEET, DOC, Pages, HWP confirmed wording & duplicat
   assert.equal(dd.querySelector('.md-item[data-kinds="DOC"][data-studio-menu-cmd="doc-obj-dist-h"] .md-label')?.textContent, "가로 간격을 동일하게");
   assert.equal(dd.querySelector('.md-item[data-kinds="DOC"][data-studio-menu-cmd="doc-obj-dist-v"] .md-label')?.textContent, "세로 간격을 동일하게");
 
-  // Pages toolbar, inspector, and duplicate menu cleanup
+  // Pages toolbar, inspector, and duplicate menu cleanup (PD-1097 reference word-processor wording)
   const pagesH = await openPages([p("Pages 본문")]);
   const pd = pagesH.document;
-  assert.equal(pd.querySelector('#icon-toolbar [data-studio-cmd="clip-cut"]')?.getAttribute("aria-label"), "오려두기");
-  assert.equal(pd.querySelector('#icon-toolbar [data-studio-cmd="mod-header"]')?.getAttribute("aria-label"), "머리말");
-  assert.equal(pd.querySelector('#icon-toolbar [data-studio-cmd="mod-footer"]')?.getAttribute("aria-label"), "꼬리말");
-  assert.equal(byId(pd, "pages-doc-section-label").textContent, "섹션 1");
-  assert.equal(pd.querySelector('[data-pages-obj-cmd="table-col-equal"]').textContent, "같은 너비로 열 조절");
-  assert.equal(pd.querySelector('[data-pages-obj-cmd="table-split"]').textContent, "셀 병합 해제");
+  assert.equal(pd.querySelector('#icon-toolbar [data-studio-cmd="clip-cut"]')?.getAttribute("aria-label"), "잘라내기");
+  assert.equal(pd.querySelector('#icon-toolbar [data-studio-cmd="mod-header"]')?.getAttribute("aria-label"), "머리글");
+  assert.equal(pd.querySelector('#icon-toolbar [data-studio-cmd="mod-footer"]')?.getAttribute("aria-label"), "바닥글");
+  assert.equal(byId(pd, "pages-doc-section-label").textContent, "구역 1");
+  assert.equal(pd.querySelector('[data-pages-obj-cmd="table-col-equal"]').textContent, "열 너비를 같게");
+  assert.equal(pd.querySelector('[data-pages-obj-cmd="table-split"]').textContent, "셀 분할");
   assert.equal(pd.querySelector('[data-pages-obj-cmd="table-sum"]').textContent, "합계");
   assert.equal(pd.querySelector('[data-pages-obj-cmd="image-rotate-right"]').textContent, "오른쪽으로 90° 회전");
   assert.equal(pd.querySelector('[data-pages-obj-cmd="image-rotate-left"]').textContent, "왼쪽으로 90° 회전");
@@ -426,7 +426,7 @@ test("PD-492 P1-4/P1-5/P1-6: SHEET, DOC, Pages, HWP confirmed wording & duplicat
   assert.equal(byId(docH.document, "doc-font-size-input").getAttribute("aria-label"), "글자 크기");
   assert.equal(byId(docH.document, "btn-size-up").getAttribute("title"), "글자 크기 크게");
 
-  // The style bar color word follows the active product: HWP keeps 글자 색, the others use 글꼴 색 (Pages: 텍스트 색상).
+  // The style bar color word follows the active product: HWP keeps 글자 색, the others (including Pages in PD-1097) use 글꼴 색.
   const sheetColorH = await openModule("SHEET");
   const scDoc = sheetColorH.document;
   const scBtn = byId(scDoc, "btn-stylebar-textcolor");
@@ -442,8 +442,8 @@ test("PD-492 P1-4/P1-5/P1-6: SHEET, DOC, Pages, HWP confirmed wording & duplicat
   await flushAsyncTurns(6);
   assert.equal(scBtn.getAttribute("title"), "글꼴 색");
   const pagesColorH = await openPages([p("색상 본문")]);
-  assert.equal(byId(pagesColorH.document, "btn-stylebar-textcolor").getAttribute("title"), "텍스트 색상");
-  assert.equal(byId(pagesColorH.document, "doc-textcolor-input").getAttribute("aria-label"), "텍스트 색상 선택");
+  assert.equal(byId(pagesColorH.document, "btn-stylebar-textcolor").getAttribute("title"), "글꼴 색");
+  assert.equal(byId(pagesColorH.document, "doc-textcolor-input").getAttribute("aria-label"), "글꼴 색 선택");
 
   // Parity docs & Rust native menu & PD-492 checks
   assert.match(read("docs/parity/sheet.md"), /세로 쓰기/);

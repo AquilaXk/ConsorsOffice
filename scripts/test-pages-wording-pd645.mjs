@@ -57,22 +57,22 @@ test("the Pages format sidebar third tab keeps 추가 and its more-content secti
     "대문자",
     "합자",
     "기준선",
-    "첫 글자 확대",
+    "단락의 첫 문자 장식",
     "윤곽선 및 그림자",
     "페이지 나누기",
-    "단락 테두리 및 규칙",
+    "테두리 및 음영",
   ]);
   const checkboxLabels = [...pane.matchAll(/<label class="dialog-checkbox"><input[^>]*\/> ([^<]+)<\/label>/g)].map((match) => match[1]);
   assert.deepEqual(checkboxLabels, [
-    "첫 글자 확대",
+    "첫 문자 장식 적용",
     "윤곽선",
     "그림자",
-    "새로운 페이지에서 단락 시작",
-    "다음 단락과 함께 유지",
-    "같은 페이지에 줄 유지",
-    "첫 줄 및 마지막 줄 분리 방지",
+    "단락 앞에서 페이지 나누기",
+    "다음 단락과 같은 페이지에",
+    "단락의 줄 분리 금지",
+    "외톨이줄 방지",
   ]);
-  assert.ok(pane.includes(">단락 테두리 및 규칙…</button>"));
+  assert.ok(pane.includes(">테두리 및 음영 설정…</button>"));
 });
 
 test("the two unverified parity rows keep ≠? with the PD-645 no-evidence note and summary stays consistent", () => {

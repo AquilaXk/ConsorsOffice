@@ -228,10 +228,10 @@ export const docP1Pd492Steps = [
     assert.equal(plainInfo.sameRow, true, "visible tabs stay on a single row");
     assert.equal(plainInfo.sizeVal, "11.0");
     assert.equal(plainInfo.barSizeVal, "11.0");
-    assert.equal(plainInfo.marginSummary, "상단 2.0 · 하단 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm");
-    assert.deepEqual(plainInfo.listOptions, ["없음", "텍스트 구분점", "숫자", "체크리스트"]);
-    assert.equal(plainInfo.fitWidthTitle, "페이지 너비에 맞추기");
-    assert.equal(plainInfo.fitPageTitle, "페이지 맞추기");
+    assert.equal(plainInfo.marginSummary, "위쪽 2.0 · 아래쪽 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm");
+    assert.deepEqual(plainInfo.listOptions, ["없음", "글머리 기호", "번호 매기기", "체크리스트"]);
+    assert.equal(plainInfo.fitWidthTitle, "페이지 너비");
+    assert.equal(plainInfo.fitPageTitle, "한 페이지");
 
     // Color picker inside #pages-inspector sidebar
     await verifyColorPopover(page, "#pages-insp-textcolor-host");
@@ -287,21 +287,21 @@ export const docP1Pd492Steps = [
 
     // img -> <p>
     await page.click('#doc-editor [data-pd492="img"]');
-    assert.deepEqual(await visibleTabState(), { tabs: ["이미지", "스타일"], selectedCount: 1, shapeW: "7" });
+    assert.deepEqual(await visibleTabState(), { tabs: ["그림", "스타일"], selectedCount: 1, shapeW: "7" });
     await page.click('#doc-editor [data-pd492="plain"]');
     assert.deepEqual((await visibleTabState()).tabs, ["스타일", "레이아웃", "추가"]);
     assert.equal((await visibleTabState()).selectedCount, 0);
 
     // img -> <td>
     await page.click('#doc-editor [data-pd492="img"]');
-    assert.deepEqual((await visibleTabState()).tabs, ["이미지", "스타일"]);
+    assert.deepEqual((await visibleTabState()).tabs, ["그림", "스타일"]);
     await page.click('#doc-editor [data-pd492="td"]');
     assert.deepEqual((await visibleTabState()).tabs, ["표", "스타일", "레이아웃"]);
     assert.equal((await visibleTabState()).selectedCount, 0);
 
     // img -> .eo-doc-toc
     await page.click('#doc-editor [data-pd492="img"]');
-    assert.deepEqual((await visibleTabState()).tabs, ["이미지", "스타일"]);
+    assert.deepEqual((await visibleTabState()).tabs, ["그림", "스타일"]);
     await page.click('#doc-editor [data-pd492="toc-p"]');
     assert.deepEqual((await visibleTabState()).tabs, ["스타일", "레이아웃", "추가", "목차"]);
     assert.equal((await visibleTabState()).selectedCount, 0);

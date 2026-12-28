@@ -544,7 +544,7 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
   const pagesRow = document.getElementById("copilot-pages-row");
   assert.equal(pagesRow.hidden, false, "Pages badge row is visible in Pages mode");
   assert.equal(document.getElementById("copilot-pages-badge").textContent, "Pages");
-  assert.match(document.getElementById("copilot-pages-badge").title, /주석 추가/);
+  assert.match(document.getElementById("copilot-pages-badge").title, /새 메모/);
   assert.match(document.getElementById("copilot-pages-badge").title, /인라인 편집/);
   assert.match(document.getElementById("copilot-pages-loss").textContent, /저장 제외 9종/);
 
@@ -598,7 +598,7 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
   const inlinePages = document.getElementById("copilot-inline-pages");
   assert.equal(inlinePages.hidden, false);
   assert.match(inlinePages.textContent, /Pages · 저장 제외 9종/);
-  assert.match(inlinePages.title, /주석 추가/);
+  assert.match(inlinePages.title, /새 메모/);
   assert.match(inlinePages.title, /인라인 편집/);
   assert.match(inlinePages.title, /차트/);
 

@@ -421,7 +421,7 @@ test("paragraph/list documentation, settings labels and cited files or PD record
 
   const html = read("crates/consorsoffice-app/ui/index.html");
   const listOptions = /<select id="pages-insp-list"[^>]*>(.*?)<\/select>/.exec(html)?.[1] || "";
-  assert.deepEqual(Array.from(listOptions.matchAll(/<option[^>]*>([^<]+)<\/option>/g), (m) => m[1]), ["없음", "텍스트 구분점", "숫자", "체크리스트"]);
+  assert.deepEqual(Array.from(listOptions.matchAll(/<option[^>]*>([^<]+)<\/option>/g), (m) => m[1]), ["없음", "글머리 기호", "번호 매기기", "체크리스트"]);
   assert.ok(/id="doc-multilevel-dialog"/.test(html));
   assert.ok(/id="slide-para-bullet"/.test(html) && /id="slide-para-number"/.test(html));
   assert.ok(/data-sheet-look="indent-inc"/.test(html) && /data-sheet-look="indent-dec"/.test(html));

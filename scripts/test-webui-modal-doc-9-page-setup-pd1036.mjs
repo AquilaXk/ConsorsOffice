@@ -29,7 +29,7 @@ const PRINT_WEBVIEW = readText(path.join(REPO, "crates/consorsoffice-desktop/src
 const byId = (h, id) => h.document.getElementById(id);
 
 test("PD-1036 static contract: Korean reference wording, widened title row and no dummy controls", () => {
-  assert.match(PAGE_SETUP_JS, /setTxt\("doc-ps-paper-title", hwp \? "용지 종류" : doc \? "용지 크기\(R\):" : "용지 크기"\)/);
+  assert.match(PAGE_SETUP_JS, /setTxt\("doc-ps-paper-title", hwp \? "용지 종류" : "용지 크기\(R\):"\)/);
   assert.match(HTML, /<button id="btn-doc-ps-view-options"[^>]*>인쇄 옵션\(T\)…<\/button>/);
   assert.match(SHELL, /#doc-ps-paper-title \{ left: 14px; top: 3px; width: 70px; \}/);
   assert.match(SHELL, /#doc-ps-rule-paper \{ left: 90px; top: 10px; width: 404px; \}/);

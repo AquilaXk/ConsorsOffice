@@ -58,11 +58,11 @@ test("Ctrl+F opens the find dialog (not the palette), Ctrl+H adds the replace ro
   await flushAsyncTurns(4);
   assert.equal(pagesReplace.defaultPrevented, true);
   assert.equal($(h.document, "find-dialog").open, true);
-  assert.equal($(h.document, "find-dialog-title").textContent, "찾기 및 대치");
+  assert.equal($(h.document, "find-dialog-title").textContent, "찾기 및 바꾸기");
   assert.equal($(h.document, "find-replace-row").hidden, false);
-  assert.equal($(h.document, "find-replace-row").querySelector("label").textContent, "대치할 내용");
-  assert.equal($(h.document, "btn-find-replace").textContent, "대치");
-  assert.equal($(h.document, "btn-find-replace-all").textContent, "모두 대치");
+  assert.equal($(h.document, "find-replace-row").querySelector("label").textContent, "바꿀 내용:");
+  assert.equal($(h.document, "btn-find-replace").textContent, "바꾸기");
+  assert.equal($(h.document, "btn-find-replace-all").textContent, "모두 바꾸기");
 });
 
 test("the shortcut table has no repeated combination within a module and keeps print, find and replace to one action each", async () => {

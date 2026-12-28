@@ -21,23 +21,23 @@ const changeChecked = (el, checked) => {
   el.dispatchEvent({ type: "change", target: el, bubbles: true });
 };
 
-test("Pages ribbon renders 9 reference-style tabs, valid targets/icons, Pages quick access and backstage", async () => {
+test("Pages ribbon renders 10 reference-style tabs, valid targets/icons, quick access and backstage (PD-533, PD-1097)", async () => {
   const h = await openPages();
   const doc = h.document;
   const byId = (id) => doc.getElementById(id);
 
   assert.equal(byId("app").dataset.eoRibbonChrome, "true");
   assert.equal(byId("eo-titlebar-file-icon").dataset.icon, "file-pages");
-  assert.equal(doc.querySelector('#eo-titlebar [data-eo-quick="redo"]')?.getAttribute("aria-label"), "실행 복귀");
-  assert.equal(doc.querySelector('#eo-titlebar [data-eo-quick="print"]')?.getAttribute("aria-label"), "프린트");
+  assert.equal(doc.querySelector('#eo-titlebar [data-eo-quick="redo"]')?.getAttribute("aria-label"), "다시 실행");
+  assert.equal(doc.querySelector('#eo-titlebar [data-eo-quick="print"]')?.getAttribute("aria-label"), "인쇄");
 
   const tabs = [...doc.querySelectorAll("#eo-ribbon-tabs .eo-ribbon-tab")].map((b) => b.dataset.ribbonTab);
-  assert.deepEqual(tabs, ["file", "home", "insert", "layout", "reference", "review", "view", "pen", "ai"]);
+  assert.deepEqual(tabs, ["file", "home", "insert", "design", "layout", "reference", "review", "view", "pen", "ai"]);
 
   const iconsApi = h.host.__CONSORSOFFICE_ICONS__;
   const groupsByTab = h.host.__CONSORSOFFICE_PAGES_COMMANDS__.PAGES_TAB_GROUPS;
   const commands = h.host.__CONSORSOFFICE_COMMAND_REGISTRY__;
-  for (const tabKey of ["insert", "layout", "reference", "review", "view", "pen", "ai"]) {
+  for (const tabKey of ["insert", "design", "layout", "reference", "review", "view", "pen", "ai"]) {
     h.userClick(doc.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${tabKey}"]`));
     await flushAsyncTurns(4);
     assert.equal(byId("app").dataset.eoRibbonTab, tabKey);
@@ -56,16 +56,16 @@ test("Pages ribbon renders 9 reference-style tabs, valid targets/icons, Pages qu
     }
   }
 
-  // View tab renders 보이지 않는 요소 보기 once as checkbox (no duplicate big ribbon button)
+  // View tab renders 단락 기호 checkbox matching DOC (no duplicate big ribbon button)
   h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="view"]'));
   await flushAsyncTurns(4);
   const viewButtons = [...doc.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")].map((b) =>
     (b.textContent || "").replace(/\s+/g, " ").trim()
   );
-  assert.equal(viewButtons.includes("보이지 않는 요소 보기"), false, "no duplicate 보이지 않는 요소 보기 ribbon button");
+  assert.equal(viewButtons.includes("단락 표시"), false, "no duplicate 단락 표시 ribbon button");
   const paraCheck = doc.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="doc-para-marks"]');
-  assert.ok(paraCheck, "Pages View tab renders 보이지 않는 요소 보기 checkbox");
-  assert.equal(paraCheck.getAttribute("aria-label"), "보이지 않는 요소 보기");
+  assert.ok(paraCheck, "Pages View tab renders 단락 기호 checkbox");
+  assert.equal(paraCheck.getAttribute("aria-label"), "단락 기호");
   changeChecked(paraCheck, false);
   await flushAsyncTurns(4);
   assert.equal(h.editor.dataset.showParaMarks, "false");
@@ -73,17 +73,17 @@ test("Pages ribbon renders 9 reference-style tabs, valid targets/icons, Pages qu
   await flushAsyncTurns(4);
   assert.equal(h.editor.dataset.showParaMarks, "true");
 
-  // File backstage uses Pages filter, template chooser entry, and 프린트 wording
+  // File backstage uses Pages filter, template chooser entry, and 인쇄 wording
   h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]'));
   await flushAsyncTurns(4);
   assert.equal(byId("eo-file-backstage").hidden, false);
-  assert.equal(doc.querySelector('[data-backstage-action="print"]')?.textContent, "프린트");
+  assert.equal(doc.querySelector('[data-backstage-action="print"]')?.textContent, "인쇄");
   h.userClick(doc.querySelector('[data-backstage-action="new"]'));
   await flushAsyncTurns(3);
   assert.ok(byId("eo-backstage-content").textContent.includes("템플릿 선택 화면"), "Pages backstage shows template chooser");
   h.userClick(doc.querySelector('[data-backstage-action="print"]'));
   await flushAsyncTurns(3);
-  assert.equal(byId("eo-backstage-title").textContent, "프린트");
+  assert.equal(byId("eo-backstage-title").textContent, "인쇄");
   h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="home"]'));
   await flushAsyncTurns(4);
 

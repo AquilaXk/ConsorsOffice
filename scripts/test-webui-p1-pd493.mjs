@@ -126,10 +126,10 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   assert.ok(tdPages, "restored table cell present");
   assert.equal(dispatchContextMenu(tdPages), true);
   const pagesTblLabels = menuLabels(menu).map((x) => x.label);
-  for (const label of ["오려두기", "복사", "붙여넣기", "서체 윈도우…", "링크 추가…", "주석 추가", "위에 행 추가", "아래에 행 추가", "앞에 열 추가", "뒤에 열 추가", "셀 병합", "셀 병합 해제"]) {
+  for (const label of ["잘라내기", "복사하기", "붙여넣기", "글꼴…", "하이퍼링크", "새 메모…", "위에 행 삽입", "아래에 행 삽입", "왼쪽에 열 삽입", "오른쪽에 열 삽입", "셀 병합", "셀 분할"]) {
     assert.ok(pagesTblLabels.includes(label), `Pages table context missing ${label}`);
   }
-  assert.ok(!pagesTblLabels.includes("글꼴…"), "Pages table context uses 서체 윈도우…");
+  assert.ok(!pagesTblLabels.includes("서체 윈도우…"), "Pages table context uses 글꼴… (PD-1097)");
   menu.hidden = true;
 
   // Picture context: DOC vs Pages + Delete undo.
@@ -138,14 +138,13 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   assert.ok(img, "inserted inline image");
   assert.equal(dispatchContextMenu(img), true);
   const pagesImgLabels = menuLabels(menu).map((x) => x.label);
-  for (const label of ["이미지 조절…", "마스크 편집", "원본 크기", "텍스트 줄 바꿈", "삭제"]) {
+  for (const label of ["그림 서식/크기…", "마스크 편집", "원본 크기", "텍스트 줄 바꿈", "삭제"]) {
     assert.ok(pagesImgLabels.includes(label), `Pages picture context missing ${label}`);
   }
-  assert.ok(!pagesImgLabels.includes("그림 서식/크기…"), "Pages picture context uses 이미지 조절…");
-  clickMenuItemByLabel(h, menu, "이미지 조절…");
+  clickMenuItemByLabel(h, menu, "그림 서식/크기…");
   await flushAsyncTurns(4);
   assert.equal(byId(doc, "doc-image-size-dialog").open, true);
-  assert.equal(byId(doc, "doc-image-size-title").textContent, "이미지");
+  assert.equal(byId(doc, "doc-image-size-title").textContent, "그림");
   byId(doc, "doc-image-size-dialog").close();
   byId(doc, "doc-image-size-dialog").open = false;
   menu.hidden = true;
@@ -756,8 +755,8 @@ test("PD-493-rev-5 & 9: context menu protects TOC/non-editable/HWP preview, gate
 
   assert.equal(dispatchContextMenu(pagesLink), true);
   const pLinkItems = menuLabels(menu);
-  assert.ok(pLinkItems.some((x) => x.label === "링크 편집…" && !x.disabled));
-  assert.ok(pLinkItems.some((x) => x.label === "링크 제거" && !x.disabled));
+  assert.ok(pLinkItems.some((x) => x.label === "하이퍼링크 편집…" && !x.disabled));
+  assert.ok(pLinkItems.some((x) => x.label === "하이퍼링크 제거" && !x.disabled));
   assert.ok(pLinkItems.some((x) => x.label === "링크 주소 복사" && !x.disabled));
   clickMenuItemByLabel(h, menu, "링크 주소 복사");
   await flushAsyncTurns(4);

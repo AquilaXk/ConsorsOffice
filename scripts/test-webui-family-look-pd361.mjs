@@ -137,19 +137,19 @@ test("PD-361: START and CONV keep a minimal 5-menu chrome and clear docFlavor ac
   await flushAsyncTurns(16);
   const app = h.document.getElementById("app");
   assert.equal(app.dataset.docFlavor, "pages");
-  assert.deepEqual(visibleMenus(h.document), ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
+  assert.deepEqual(visibleMenus(h.document), ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
   assert.equal(h.document.getElementById("pages-inspector").hidden, false);
 
   // The toolbar's 문서 button opens the document sidebar in place of the format sidebar; its button again closes it.
   h.userClick(h.document.querySelector('[data-pages-sidebar-toggle="document"]'));
   assert.equal(h.document.getElementById("pages-document-sidebar").hidden, false);
   assert.equal(h.document.getElementById("pages-format-sidebar").hidden, true);
-  assert.equal(h.document.getElementById("pages-inspector-title").textContent, "문서");
+  assert.equal(h.document.getElementById("pages-inspector-title").textContent, "속성");
   h.userClick(h.document.querySelector('[data-pages-sidebar-toggle="document"]'));
   assert.equal(h.document.getElementById("pages-inspector").hidden, true);
   h.userClick(h.document.querySelector('[data-pages-sidebar-toggle="format"]'));
   assert.equal(h.document.getElementById("pages-inspector").hidden, false);
-  assert.equal(h.document.getElementById("pages-inspector-title").textContent, "포맷");
+  assert.equal(h.document.getElementById("pages-inspector-title").textContent, "속성");
 
   switchModule(h.document, "HWP");
   await flushAsyncTurns(8);
@@ -230,7 +230,7 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   const darkTokens = readUi("tokens.css").slice(readUi("tokens.css").lastIndexOf(':root[data-theme-effective="dark"]'));
   assert.match(darkTokens, /--copilot-primary:\s*oklch\(0\.92 /);
   assert.match(darkTokens, /--copilot-primary-foreground:\s*oklch\(0\.21 /);
-  assert.match(contentCss, /#doc-editor\[data-eo-doc-flavor="pages"\]\[data-eo-hf-edit\] > section\[data-eo-hf="header"\]::after/);
+  assert.match(contentCss, /\.app-shell\[data-module="HWP"\] #doc-editor\[data-eo-hf-edit\] > section\[data-eo-hf="header"\]::after/);
   const menuBarCss = readUi("menu-bar.css");
   assert.match(menuBarCss, /\.md-sub\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
   assert.match(hwpCss, /\.stb-message\s*\{\s*color:\s*var\(--accent-strong\)/);
@@ -412,39 +412,39 @@ test("Official Korean terminology separation holds across DOC, PAGES, SHEET, SLI
   assert.equal(shownLabel("para-marks"), "단락 표시");
   assert.equal(shownLabel("doc-grid"), "눈금선");
 
-  // PAGES (Pages macOS Korean)
+  // PAGES (aligned to reference word-processor Korean wording in PD-1097)
   await pickFile(doc, makeFixtureFile("terms.pages", "pages-bytes"));
   await flushAsyncTurns(16);
-  assert.deepEqual(["btn-align-left", "btn-align-center", "btn-align-right", "btn-align-justify"].map((id) => doc.getElementById(id).getAttribute("title")), ["왼쪽 정렬", "가운데 정렬", "오른쪽 정렬", "좌우 정렬"]);
-  assert.equal(doc.querySelector('[data-pages-align-btn="justify"]').getAttribute("title"), "좌우 정렬");
-  assert.equal(doc.querySelector('[data-pages-style-btn="bold"]').getAttribute("title"), "볼드체");
-  assert.equal(doc.querySelector('[data-pages-style-btn="italic"]').getAttribute("title"), "이탤릭체");
-  assert.equal(doc.querySelector('[data-pages-style-btn="underline"]').getAttribute("title"), "밑줄체");
-  assert.equal(shownLabel("para-shape"), "좌우 정렬");
-  assert.equal(shownLabel("print"), "프린트…");
-  assert.equal(shownLabel("studio-redo"), "실행 복귀");
-  assert.equal(shownLabel("clip-cut"), "오려두기");
-  assert.equal(shownLabel("replace"), "찾기 및 대치");
-  assert.equal(shownLabel("para-marks"), "보이지 않는 요소 보기");
-  assert.equal(shownLabel("insert-image"), "이미지");
-  assert.equal(shownLabel("home-bold"), "볼드체");
-  assert.equal(shownLabel("home-italic"), "이탤릭체");
-  assert.equal(shownLabel("home-underline"), "밑줄체");
-  assert.equal(shownLabel("indent-in"), "들여쓰기 단계 증가");
-  assert.equal(shownLabel("indent-out"), "들여쓰기 단계 감소");
-  assert.equal(shownLabel("table-row-above"), "위에 행 추가");
-  assert.equal(shownLabel("table-add-row"), "아래에 행 추가");
-  assert.equal(shownLabel("table-col-left"), "앞에 열 추가");
-  assert.equal(shownLabel("table-col-right"), "뒤에 열 추가");
-  assert.equal(shownLabel("table-split"), "셀 병합 해제");
-  assert.equal(shownLabel("table-col-equal"), "같은 너비로 열 조절");
-  assert.match(doc.getElementById("pages-insp-margin-summary").textContent, /상단 .*하단 .*왼쪽 .*오른쪽/);
+  assert.deepEqual(["btn-align-left", "btn-align-center", "btn-align-right", "btn-align-justify"].map((id) => doc.getElementById(id).getAttribute("title")), ["왼쪽 맞춤", "가운데 맞춤", "오른쪽 맞춤", "양쪽 맞춤"]);
+  assert.equal(doc.querySelector('[data-pages-align-btn="justify"]').getAttribute("title"), "양쪽 맞춤");
+  assert.equal(doc.querySelector('[data-pages-style-btn="bold"]').getAttribute("title"), "굵게");
+  assert.equal(doc.querySelector('[data-pages-style-btn="italic"]').getAttribute("title"), "기울임꼴");
+  assert.equal(doc.querySelector('[data-pages-style-btn="underline"]').getAttribute("title"), "밑줄");
+  assert.equal(shownLabel("para-shape"), "양쪽 맞춤");
+  assert.equal(shownLabel("print"), "인쇄…");
+  assert.equal(shownLabel("studio-redo"), "다시 실행");
+  assert.equal(shownLabel("clip-cut"), "잘라내기");
+  assert.equal(shownLabel("replace"), "찾기 및 바꾸기");
+  assert.equal(shownLabel("para-marks"), "단락 표시");
+  assert.equal(shownLabel("insert-image"), "그림");
+  assert.equal(shownLabel("home-bold"), "굵게");
+  assert.equal(shownLabel("home-italic"), "기울임꼴");
+  assert.equal(shownLabel("home-underline"), "밑줄");
+  assert.equal(shownLabel("indent-in"), "들여쓰기 늘림");
+  assert.equal(shownLabel("indent-out"), "들여쓰기 줄임");
+  assert.equal(shownLabel("table-row-above"), "위에 행 삽입");
+  assert.equal(shownLabel("table-add-row"), "아래에 행 삽입");
+  assert.equal(shownLabel("table-col-left"), "왼쪽에 열 삽입");
+  assert.equal(shownLabel("table-col-right"), "오른쪽에 열 삽입");
+  assert.equal(shownLabel("table-split"), "셀 분할");
+  assert.equal(shownLabel("table-col-equal"), "열 너비를 같게");
+  assert.match(doc.getElementById("pages-insp-margin-summary").textContent, /위쪽 .*아래쪽 .*왼쪽 .*오른쪽/);
   h.userClick(doc.getElementById("btn-pages-insp-setup"));
   await flushAsyncTurns(4);
-  assert.equal(doc.getElementById("doc-ps-margin-top-label").textContent, "상단");
-  assert.equal(doc.getElementById("doc-ps-margin-bottom-label").textContent, "하단");
-  assert.equal(doc.getElementById("doc-ps-facing-row").hidden, false);
-  assert.match(doc.getElementById("doc-ps-facing-row").textContent, /페이지 마주보기/);
+  assert.equal(doc.getElementById("doc-ps-margin-top-label").textContent, "위쪽(T):");
+  assert.equal(doc.getElementById("doc-ps-margin-bottom-label").textContent, "아래쪽(B):");
+  assert.equal(doc.getElementById("doc-ps-facing-row").hidden, true);
+  assert.equal(doc.getElementById("doc-ps-binding-word").hidden, false);
   doc.getElementById("doc-page-setup-dialog").close();
 
   // HWP
@@ -485,8 +485,8 @@ test("Official Korean terminology separation holds across DOC, PAGES, SHEET, SLI
   assert.deepEqual([...doc.querySelectorAll("#slide-layout-select option")].map((o) => o.textContent), ["제목 슬라이드", "제목 및 내용", "구역 머리글", "콘텐츠 2개", "비교", "제목만", "빈 화면", "캡션 있는 콘텐츠", "캡션 있는 그림"]);
   switchModule(doc, "DOC");
   await flushAsyncTurns(6);
-  // The editor still holds the .pages document, so the window is the Pages one: its 포맷 menu has the 대문자 and 표 submenus (PD-399) and no slide one.
-  assert.deepEqual([...doc.querySelectorAll('#menu-bar [data-menu="format"] > .menu-dropdown > .md-sub')].filter((el) => !el.hidden).map((el) => el.querySelector(".md-label").textContent), ["대문자", "이미지", "표"]);
+  // The editor still holds the .pages document, so the window is the Pages one: its 서식 menu has the 대문자, 그림 and 표 submenus (PD-399, PD-1097) and no slide one.
+  assert.deepEqual([...doc.querySelectorAll('#menu-bar [data-menu="format"] > .menu-dropdown > .md-sub')].filter((el) => !el.hidden).map((el) => el.querySelector(".md-label").textContent), ["대문자", "그림", "표"]);
 });
 
 // The Pages format sidebar follows the product's own guide: the toolbar's 포맷 and 문서 buttons each open a sidebar, the format sidebar
@@ -514,28 +514,28 @@ test("The Pages format sidebar has the product's structure and its controls form
   const attr = (sel, name) => doc.querySelector(sel).getAttribute(name);
   const editor = byId("doc-editor");
 
-  // Structure and words
-  assert.deepEqual(["format", "document"].map((kind) => attr(`[data-pages-sidebar-toggle="${kind}"]`, "title")), ["포맷", "문서"]);
+  // Structure and words (aligned to reference word-processor wording in PD-1097)
+  assert.deepEqual(["format", "document"].map((kind) => attr(`[data-pages-sidebar-toggle="${kind}"]`, "title")), ["서식", "문서"]);
   assert.deepEqual(
     [...doc.querySelectorAll('#pages-format-sidebar [role="tablist"] .pages-insp-tab')].filter((el) => !el.hidden).map((el) => el.textContent),
     ["스타일", "레이아웃", "추가"],
   );
   assert.deepEqual(
     [...doc.querySelectorAll('#pages-format-sidebar [role="tablist"] .pages-insp-tab')].map((el) => el.textContent),
-    ["이미지", "도형", "표", "차트", "스타일", "레이아웃", "추가", "목차"],
+    ["그림", "도형", "표", "차트", "스타일", "레이아웃", "추가", "목차"],
   );
   const sectionLabels = (pane) => [...doc.querySelectorAll(`#pages-pane-${pane} > .pages-insp-section > .pages-insp-label`)].map((el) => el.textContent);
-  assert.deepEqual(sectionLabels("style"), ["단락 스타일", "서체", "정렬", "간격", "구분점 및 목록"]);
-  assert.deepEqual([...byId("pages-insp-list").querySelectorAll("option")].map((o) => o.textContent), ["없음", "텍스트 구분점", "숫자", "체크리스트"]);
-  assert.deepEqual(sectionLabels("layout"), ["들여쓰기", "열", "탭"]);
+  assert.deepEqual(sectionLabels("style"), ["단락 스타일", "글꼴", "맞춤", "간격", "글머리 기호 및 번호 매기기"]);
+  assert.deepEqual([...byId("pages-insp-list").querySelectorAll("option")].map((o) => o.textContent), ["없음", "글머리 기호", "번호 매기기", "체크리스트"]);
+  assert.deepEqual(sectionLabels("layout"), ["들여쓰기", "단", "탭"]);
   assert.deepEqual([...doc.querySelectorAll("[data-pages-style-btn]")].map((el) => [el.getAttribute("title"), el.getAttribute("aria-label"), el.dataset.icon]), [
-    ["볼드체", "볼드체", "bold"], ["이탤릭체", "이탤릭체", "italic"], ["밑줄체", "밑줄체", "underline"], ["취소선", "취소선", "strikethrough"],
+    ["굵게", "굵게", "bold"], ["기울임꼴", "기울임꼴", "italic"], ["밑줄", "밑줄", "underline"], ["취소선", "취소선", "strikethrough"],
   ]);
   assert.deepEqual([...doc.querySelectorAll("[data-pages-align-btn]")].map((el) => [el.getAttribute("title"), el.dataset.icon, el.textContent.trim()]), [
-    ["왼쪽 정렬", "align-left", ""], ["가운데 정렬", "align-center", ""], ["오른쪽 정렬", "align-right", ""], ["좌우 정렬", "align-justify", ""],
+    ["왼쪽 맞춤", "align-left", ""], ["가운데 맞춤", "align-center", ""], ["오른쪽 맞춤", "align-right", ""], ["양쪽 맞춤", "align-justify", ""],
   ]);
-  assert.deepEqual([...doc.querySelectorAll("[data-pages-indent-btn]")].map((el) => el.getAttribute("title")), ["들여쓰기 단계 감소", "들여쓰기 단계 증가"]);
-  assert.equal(attr("#pages-insp-textcolor", "title"), "텍스트 색상");
+  assert.deepEqual([...doc.querySelectorAll("[data-pages-indent-btn]")].map((el) => el.getAttribute("title")), ["들여쓰기 줄임", "들여쓰기 늘림"]);
+  assert.equal(attr("#pages-insp-textcolor", "title"), "글꼴 색");
   h.userClick(doc.querySelector('[data-pages-tab="layout"]'));
   assert.equal(byId("pages-pane-layout").hidden, false);
   assert.equal(byId("pages-pane-style").hidden, true);
@@ -718,23 +718,23 @@ test("The page setup dialog shows each product's own items and words", async () 
   assert.equal(byId("doc-ps-gutter-pos").disabled, true);
   closeDialog();
 
-  // Pages
+  // Pages (PD-1097: uses full 4-tab DOC reference Page Setup dialog while preserving Pages 2.0cm defaults)
   await pickFile(doc, makeFixtureFile("ps.pages", "pages-bytes"));
   await flushAsyncTurns(16);
   await openDialog();
   assert.equal(text("doc-page-setup-title"), "페이지 설정");
-  assert.deepEqual(["doc-ps-paper-title", "doc-ps-margin-title", "doc-ps-margin-top-label", "doc-ps-margin-bottom-label"].map(text), ["용지 크기", "문서 여백", "상단", "하단"]);
-  assert.deepEqual(["doc-ps-binding-section", "doc-ps-gutter", "doc-ps-gutter-label", "doc-ps-facing-row"].map(shown), [false, false, false, true]);
-  assert.deepEqual(sidePair(), ["왼쪽", "오른쪽"]);
-  change("doc-ps-facing", true);
-  assert.deepEqual(sidePair(), ["안쪽", "바깥쪽"]);
+  assert.deepEqual(["doc-ps-paper-title", "doc-ps-margin-title", "doc-ps-margin-top-label", "doc-ps-margin-bottom-label"].map(text), ["용지 크기(R):", "여백", "위쪽(T):", "아래쪽(B):"]);
+  assert.deepEqual(["doc-ps-binding-word", "doc-ps-gutter", "doc-ps-gutter-label", "doc-ps-facing-row"].map(shown), [true, true, true, false]);
+  assert.deepEqual(sidePair(), ["왼쪽(L):", "오른쪽(R):"]);
+  change("doc-ps-multi", 1);
+  assert.deepEqual(sidePair(), ["안쪽:", "바깥쪽:"]);
   byId("btn-doc-ps-apply").click();
   await flushAsyncTurns(4);
   const setup = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.parse(byId("doc-editor").dataset.eoPage);
-  assert.deepEqual([setup.binding, setup.gutter], [1, 0], "facing pages is the duplex binding with no gutter");
+  assert.deepEqual([setup.binding, setup.gutter], [1, 0], "mirror margins is duplex binding with zero gutter");
   await openDialog();
-  assert.equal(byId("doc-ps-facing").checked, true);
-  assert.deepEqual(sidePair(), ["안쪽", "바깥쪽"]);
+  assert.equal(byId("doc-ps-multi").value, "1");
+  assert.deepEqual(sidePair(), ["안쪽:", "바깥쪽:"]);
   closeDialog();
 
   // HWP

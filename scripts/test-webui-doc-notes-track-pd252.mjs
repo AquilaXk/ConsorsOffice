@@ -64,7 +64,7 @@ test("verbatim Korean labels, sprite cell, native menu parity, and zero fake pla
   // The 도구 menu of the Pages window names it 주석 추가 (PD-399).
   assert.equal(commentMenus.length, 3);
   for (const item of commentMenus) {
-    assert.equal(item.querySelector(".md-label")?.textContent, item.dataset.kinds === "PAGES" ? "주석 추가" : "새 메모");
+    assert.equal(item.querySelector(".md-label")?.textContent, "새 메모");
   }
   assert.ok(!read("crates/consorsoffice-app/ui/index.html").includes("검토 메모 스레드"));
   assert.ok(!read("crates/consorsoffice-app/ui/ribbon-catalog.js").includes("검토 메모 스레드"));

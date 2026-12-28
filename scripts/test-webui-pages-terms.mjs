@@ -36,29 +36,29 @@ const labelFor = (h, id) => {
   return h.document.querySelector(`#doc-style-edit-dialog label[for="${id}"]`)?.textContent;
 };
 
-test("Pages style bar and menus use the reference app's Korean names and order", async () => {
+test("Pages style bar and menus use the reference word-processor Korean names and order (PD-1097)", async () => {
   const h = await openPages();
   const d = h.document;
-  assert.equal(byId(h, "doc-style-bar").getAttribute("aria-label"), "단락 및 서체 서식 도구줄");
-  assert.equal(byId(h, "doc-style-select").getAttribute("aria-label"), "단락 스타일 선택");
-  assert.equal(byId(h, "doc-font-select").getAttribute("aria-label"), "서체 선택");
-  assert.equal(byId(h, "btn-stylebar-bold").getAttribute("aria-label"), "볼드체");
-  assert.equal(byId(h, "btn-stylebar-italic").getAttribute("aria-label"), "이탤릭체");
-  assert.equal(byId(h, "btn-stylebar-underline").getAttribute("aria-label"), "밑줄체");
-  assert.match(byId(h, "btn-stylebar-bold").getAttribute("title"), /^볼드체 \(/);
-  assert.equal(byId(h, "btn-stylebar-textcolor").getAttribute("title"), "텍스트 색상");
-  assert.equal(byId(h, "btn-stylebar-highlight").getAttribute("title"), "하이라이트");
-  assert.equal(byId(h, "doc-font-size-input").getAttribute("aria-label"), "서체 크기");
-  assert.equal(byId(h, "btn-align-justify").getAttribute("title"), "좌우 정렬");
+  assert.equal(byId(h, "doc-style-bar").getAttribute("aria-label"), "문단 및 글자 서식 도구줄");
+  assert.equal(byId(h, "doc-style-select").getAttribute("aria-label"), "스타일 선택");
+  assert.equal(byId(h, "doc-font-select").getAttribute("aria-label"), "글꼴 선택");
+  assert.equal(byId(h, "btn-stylebar-bold").getAttribute("aria-label"), "굵게");
+  assert.equal(byId(h, "btn-stylebar-italic").getAttribute("aria-label"), "기울임꼴");
+  assert.equal(byId(h, "btn-stylebar-underline").getAttribute("aria-label"), "밑줄");
+  assert.match(byId(h, "btn-stylebar-bold").getAttribute("title"), /^굵게 \(/);
+  assert.equal(byId(h, "btn-stylebar-textcolor").getAttribute("title"), "글꼴 색");
+  assert.equal(byId(h, "btn-stylebar-highlight").getAttribute("title"), "텍스트 강조 색");
+  assert.equal(byId(h, "doc-font-size-input").getAttribute("aria-label"), "글꼴 크기");
+  assert.equal(byId(h, "btn-align-justify").getAttribute("title"), "양쪽 맞춤");
   const titles = [...d.querySelectorAll(".studio-menubar > .menu-item")]
     .filter((menu) => !menu.hidden)
     .map((menu) => menu.querySelector(".menu-title").textContent);
-  assert.deepEqual(titles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
-  assert.equal(studioItem(d, "table-border-bg").querySelector(".md-label").textContent, "테두리 및 채우기");
-  assert.equal(studioItem(d, "table-cell-props").querySelector(".md-label").textContent, "표 옵션");
+  assert.deepEqual(titles, ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
+  assert.equal(studioItem(d, "table-border-bg").querySelector(".md-label").textContent, "테두리 및 음영");
+  assert.equal(studioItem(d, "table-cell-props").querySelector(".md-label").textContent, "표 속성");
 });
 
-test("Pages link dialog uses 링크·표시 and restores the word processor labels", async () => {
+test("Pages link dialog uses reference word-processor labels matching DOC (PD-1097)", async () => {
   const h = await openPages();
   const d = h.document;
   const text = h.blocks[0].firstChild;
@@ -66,9 +66,9 @@ test("Pages link dialog uses 링크·표시 and restores the word processor labe
   h.userClick(studioItem(d, "insert-link"));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-link-dialog").open, true);
-  assert.equal(byId(h, "doc-link-dialog-title").textContent, "링크 추가");
-  assert.equal(d.querySelector('#doc-link-dialog label[for="doc-link-address"]').textContent, "링크");
-  assert.equal(d.querySelector('#doc-link-dialog label[for="doc-link-label"]').textContent, "표시");
+  assert.equal(byId(h, "doc-link-dialog-title").textContent, "하이퍼링크 삽입");
+  assert.equal(d.querySelector('#doc-link-dialog label[for="doc-link-address"]').textContent, "웹 주소 및 파일 위치(E)");
+  assert.equal(d.querySelector('#doc-link-dialog label[for="doc-link-label"]').textContent, "표시할 텍스트(T)");
   byId(h, "doc-link-address").value = "https://example.org/";
   byId(h, "doc-link-label").value = "예시";
   h.userClick(byId(h, "btn-doc-link-apply"));
@@ -79,8 +79,8 @@ test("Pages link dialog uses 링크·표시 and restores the word processor labe
   await select(h, rangeOf(link.firstChild, 0, link.firstChild, 1));
   h.userClick(studioItem(d, "insert-link"));
   await flushAsyncTurns(8);
-  assert.equal(byId(h, "doc-link-dialog-title").textContent, "링크 편집");
-  assert.equal(byId(h, "btn-doc-link-remove").textContent, "제거");
+  assert.equal(byId(h, "doc-link-dialog-title").textContent, "하이퍼링크 편집");
+  assert.equal(byId(h, "btn-doc-link-remove").textContent, "링크 제거");
   assert.equal(byId(h, "btn-doc-link-remove").hidden, false);
   byId(h, "doc-link-dialog").close();
   byId(h, "doc-link-dialog").open = false;
@@ -96,27 +96,27 @@ test("Pages link dialog uses 링크·표시 and restores the word processor labe
   assert.equal(byId(word, "btn-doc-link-remove").textContent, "링크 제거");
 });
 
-test("Pages style edit dialog uses 단락·서체·정렬 terms and restores the word processor labels", async () => {
+test("Pages style edit dialog uses reference word-processor labels matching DOC (PD-1097)", async () => {
   const h = await openPages();
   h.userClick(byId(h, "btn-pages-insp-styles-manage"));
   await flushAsyncTurns(8);
   h.userClick(byId(h, "btn-doc-styles-new"));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-style-edit-dialog").open, true);
-  assert.equal(byId(h, "doc-st-title").textContent, "새 단락 스타일");
-  assert.equal(labelFor(h, "doc-st-font"), "서체(F)");
-  assert.equal(labelFor(h, "doc-st-bold"), "볼드체(G)");
-  assert.equal(labelFor(h, "doc-st-italic"), "이탤릭체(I)");
-  assert.equal(labelFor(h, "doc-st-underline"), "밑줄체(U)");
-  assert.equal(labelFor(h, "doc-st-color-on"), "텍스트 색상(C)");
-  assert.equal(labelFor(h, "doc-st-next"), "다음 단락 스타일(X)");
-  assert.equal(labelFor(h, "doc-st-align"), "정렬(A)");
-  assert.equal(h.document.querySelector('#doc-st-align option[value="justify"]').textContent, "좌우 정렬");
-  assert.equal(labelFor(h, "doc-st-left"), "왼쪽");
-  assert.equal(labelFor(h, "doc-st-first"), "첫 번째");
-  assert.equal(byId(h, "doc-st-color").getAttribute("aria-label"), "텍스트 색상");
-  assert.equal(h.document.querySelector("#doc-st-color-host [data-color-toggle]").getAttribute("title"), "텍스트 색상");
-  assert.equal(h.document.querySelector("#doc-st-font option").textContent, "(기본 서체)");
+  assert.equal(byId(h, "doc-st-title").textContent, "서식에서 새 스타일 만들기");
+  assert.equal(labelFor(h, "doc-st-font"), "글꼴(F)");
+  assert.equal(labelFor(h, "doc-st-bold"), "굵게(G)");
+  assert.equal(labelFor(h, "doc-st-italic"), "기울임꼴(I)");
+  assert.equal(labelFor(h, "doc-st-underline"), "밑줄");
+  assert.equal(labelFor(h, "doc-st-color-on"), "글꼴 색(C)");
+  assert.equal(labelFor(h, "doc-st-next"), "다음 단락의 스타일(X):");
+  assert.equal(labelFor(h, "doc-st-align"), "맞춤(A)");
+  assert.equal(h.document.querySelector('#doc-st-align option[value="justify"]').textContent, "양쪽");
+  assert.equal(labelFor(h, "doc-st-left"), "왼쪽 들여쓰기");
+  assert.equal(labelFor(h, "doc-st-first"), "첫 줄");
+  assert.equal(byId(h, "doc-st-color").getAttribute("aria-label"), "글꼴 색");
+  assert.equal(h.document.querySelector("#doc-st-color-host [data-color-toggle]").getAttribute("title"), "글꼴 색");
+  assert.equal(h.document.querySelector("#doc-st-font option").textContent, "(기본 글꼴)");
 
   const word = await openWord();
   word.userClick(studioItem(word.document, "format-styles"));
@@ -139,19 +139,19 @@ test("Pages style edit dialog uses 단락·서체·정렬 terms and restores the
   assert.equal(word.document.querySelector("#doc-st-font option").textContent, "(기본 글꼴)");
 });
 
-test("Pages format sidebar dialog titles and feedback follow the reference names", async () => {
+test("Pages format sidebar dialog titles and feedback follow reference word-processor names (PD-1097)", async () => {
   const h = await openPages([p("본문")]);
   const d = h.document;
-  assert.equal(d.querySelector('[data-pages-obj-cmd="format-textbox"]').textContent, "도형 스타일…");
-  assert.equal(d.querySelector('[data-pages-obj-cmd="table-border-bg"]').textContent, "테두리 및 채우기…");
-  assert.equal(d.querySelector('[data-pages-obj-cmd="table-cell-props"]').textContent, "표 옵션…");
+  assert.equal(d.querySelector('[data-pages-obj-cmd="format-textbox"]').textContent, "도형 서식…");
+  assert.equal(d.querySelector('[data-pages-obj-cmd="table-border-bg"]').textContent, "테두리 및 음영…");
+  assert.equal(d.querySelector('[data-pages-obj-cmd="table-cell-props"]').textContent, "표 속성…");
 
   const bodyPara = h.editor.querySelector("p");
   await select(h, rangeOf(bodyPara.firstChild, 0, bodyPara.firstChild, 1));
   h.userClick(byId(h, "btn-pages-insp-para-border"));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-para-border-dialog").open, true);
-  assert.equal(byId(h, "doc-pb-title").textContent, "단락 테두리 및 규칙");
+  assert.equal(byId(h, "doc-pb-title").textContent, "테두리 및 음영");
   byId(h, "doc-para-border-dialog").close();
   byId(h, "doc-para-border-dialog").open = false;
 
@@ -165,20 +165,20 @@ test("Pages format sidebar dialog titles and feedback follow the reference names
   h.userClick(d.querySelector('[data-pages-obj-cmd="table-border-bg"]'));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-cell-border-dialog").open, true);
-  assert.equal(byId(h, "doc-cell-border-title").textContent, "테두리 및 채우기");
-  assert.equal(byId(h, "doc-cb-tab-bg").textContent, "채우기");
-  assert.equal(d.querySelector("#doc-cell-border-dialog .dialog-tabs").getAttribute("aria-label"), "테두리 및 채우기");
+  assert.equal(byId(h, "doc-cell-border-title").textContent, "테두리 및 음영");
+  assert.equal(byId(h, "doc-cb-tab-bg").textContent, "음영");
+  assert.equal(d.querySelector("#doc-cell-border-dialog .dialog-tabs").getAttribute("aria-label"), "테두리 및 음영");
   byId(h, "doc-cell-border-dialog").close();
   byId(h, "doc-cell-border-dialog").open = false;
 
   h.userClick(d.querySelector('[data-pages-obj-cmd="table-cell-props"]'));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-table-props-dialog").open, true);
-  assert.equal(byId(h, "doc-table-props-title").textContent, "표 옵션");
+  assert.equal(byId(h, "doc-table-props-title").textContent, "표 속성");
   byId(h, "doc-table-props-dialog").close();
   byId(h, "doc-table-props-dialog").open = false;
 
-  // Text box style dialog title and feedback use 도형 스타일 in the Pages window.
+  // Text box format dialog title and feedback use 도형 서식 in both DOC and Pages.
   h.editor.replaceChildren();
   const para = d.createElement("p");
   para.textContent = "본문";
@@ -194,10 +194,10 @@ test("Pages format sidebar dialog titles and feedback follow the reference names
   h.userClick(d.querySelector('[data-pages-obj-cmd="format-textbox"]'));
   await flushAsyncTurns(8);
   assert.equal(byId(h, "slide-fmt-dialog").open, true);
-  assert.equal(byId(h, "slide-fmt-dialog-title").textContent, "도형 스타일");
+  assert.equal(byId(h, "slide-fmt-dialog-title").textContent, "도형 서식");
   h.userClick(byId(h, "btn-slide-fmt-ok"));
   await flushAsyncTurns(8);
-  assert.match(byId(h, "status-command-feedback").textContent, /도형 스타일 적용 완료/);
+  assert.match(byId(h, "status-command-feedback").textContent, /도형 서식 적용 완료/);
 
   const word = await openWord([p("본문")]);
   const wp = word.editor.querySelector("p");

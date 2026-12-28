@@ -1,27 +1,18 @@
-//! The Pages document window's bar (PD-190, PD-399).
+//! The Pages document window's bar (PD-190, PD-399, aligned to reference word-processor wording in PD-1097).
 
 use super::*;
 
-/// The words of other products that the Pages bar must not show: the reference app's names are 프린트, 실행 복귀, 오려두기,
-/// 찾기 및 대치, 보이지 않는 요소 보기, 이미지, 좌우 정렬, 주석, 단어 수 보기, 북마크.
-const OTHER_PRODUCTS: [&str; 17] = [
-    "인쇄 미리",
-    "인쇄…",
-    "다시 실행",
-    "잘라내기",
-    "바꾸기",
+/// Legacy HWP/non-word terms that the Pages bar must not show (PD-1097 aligns shared Pages terms to the reference word processor).
+const OTHER_PRODUCTS: [&str; 9] = [
     "서식 기호",
     "편집 기호",
     "문서 통계",
-    "새 메모",
-    "양쪽 맞춤",
     "표 만들기",
-    "책갈피",
-    "하이퍼링크",
     "성능 진단",
     "블록 합계",
     "폭 맞춤",
     "쪽 번호",
+    "볼드체",
 ];
 
 /// Every id of the Pages bar with its submenus opened up.
@@ -38,7 +29,7 @@ fn the_bar_follows_the_reference_menu_order_with_the_table_menu_under_format() {
             "파일",
             "편집",
             "삽입",
-            "포맷",
+            "서식",
             "정렬",
             "보기",
             "도구",
@@ -46,7 +37,7 @@ fn the_bar_follows_the_reference_menu_order_with_the_table_menu_under_format() {
             "도움말"
         ]
     );
-    let format = lines_of(MenuKind::Pages, "포맷");
+    let format = lines_of(MenuKind::Pages, "서식");
     assert_eq!(format.last().copied(), Some("@pages-table"));
     let table = layout::pages_submenu("@pages-table").expect("the 표 submenu");
     assert_eq!(table.title, "표");
@@ -166,10 +157,10 @@ fn the_template_section_mask_and_thumbnail_items_sit_where_the_reference_menus_h
         "섹션 나누기 follows 페이지 나누기"
     );
     assert!(lines_of(MenuKind::Pages, "보기").contains(&"view:page-thumbnails"));
-    let format = lines_of(MenuKind::Pages, "포맷");
+    let format = lines_of(MenuKind::Pages, "서식");
     assert!(format.contains(&"@pages-image"));
-    let image = layout::pages_submenu("@pages-image").expect("the 이미지 submenu");
-    assert_eq!(image.title, "이미지");
+    let image = layout::pages_submenu("@pages-image").expect("the 그림 submenu");
+    assert_eq!(image.title, "그림");
     assert_eq!(
         image.lines,
         [
@@ -184,7 +175,7 @@ fn the_template_section_mask_and_thumbnail_items_sit_where_the_reference_menus_h
     let spec = |id: &str| ITEMS.iter().find(|spec| spec.id == id).expect(id);
     for (id, label) in [
         ("file:pages-template-save", "템플릿으로 별도 저장…"),
-        ("insert:section-break", "섹션 나누기"),
+        ("insert:section-break", "구역 나누기"),
         ("format:image-mask-edit", "마스크 편집"),
         ("format:image-mask-shape", "도형으로 마스크…"),
         ("format:image-mask-selection", "선택 항목으로 마스크"),
@@ -192,7 +183,7 @@ fn the_template_section_mask_and_thumbnail_items_sit_where_the_reference_menus_h
         ("format:image-original-size", "원본 크기"),
         ("view:page-thumbnails", "페이지 썸네일"),
         ("view:pages-toc-sidebar", "목차 보기"),
-        ("view:pages-ruler", "눈금자 보기"),
+        ("view:pages-ruler", "눈금자"),
         ("view:pages-layout", "레이아웃 보기"),
     ] {
         assert_eq!(label_for(MenuKind::Pages, spec(id)), label, "{id}");
@@ -203,22 +194,24 @@ fn the_template_section_mask_and_thumbnail_items_sit_where_the_reference_menus_h
 fn the_bar_uses_the_reference_names_and_keys() {
     let spec = |id: &str| ITEMS.iter().find(|spec| spec.id == id).expect(id);
     for (id, label) in [
-        ("file:print", "프린트…"),
-        ("file:print-preview", "프린트 미리 보기"),
-        ("edit:redo", "실행 복귀"),
-        ("edit:cut", "오려두기"),
-        ("edit:replace", "찾기 및 대치"),
+        ("file:print", "인쇄…"),
+        ("file:print-preview", "인쇄 미리 보기"),
+        ("edit:redo", "다시 실행"),
+        ("edit:cut", "잘라내기"),
+        ("edit:replace", "찾기 및 바꾸기"),
         ("edit:pages-paste-match", "붙여넣기 및 스타일 일치"),
         ("edit:pages-delete", "삭제"),
-        ("view:para-marks", "보이지 않는 요소 보기"),
-        ("tool:review-stats", "단어 수 보기"),
-        ("tool:review-comment", "주석 추가"),
-        ("insert:image", "이미지"),
-        ("insert:pages-bookmark", "북마크…"),
+        ("view:para-marks", "단락 표시"),
+        ("tool:review-stats", "단어 수"),
+        ("tool:review-comment", "새 메모"),
+        ("insert:image", "그림"),
+        ("insert:pages-bookmark", "책갈피…"),
         ("insert:datetime", "날짜 및 시간…"),
-        ("format:font-dialog", "서체 윈도우"),
-        ("format:highlight", "하이라이트"),
-        ("format:pages-justify", "좌우 정렬"),
+        ("format:font-dialog", "글꼴…"),
+        ("format:highlight", "텍스트 강조 색"),
+        ("format:pages-justify", "양쪽 맞춤"),
+        ("page:header", "머리글"),
+        ("page:footer", "바닥글"),
         ("page:break", "페이지 나누기"),
         ("insert:pages-page-number", "페이지 번호"),
         ("insert:pages-total-pages", "페이지 수"),
@@ -230,11 +223,12 @@ fn the_bar_uses_the_reference_names_and_keys() {
         ("arrange:align-top", "위쪽 맞춤"),
         ("arrange:align-middle", "중간 맞춤"),
         ("arrange:align-bottom", "아래쪽 맞춤"),
+        ("arrange:group", "그룹"),
         ("table:sum", "합계"),
-        ("table:border-bg", "테두리 및 채우기"),
-        ("table:cell-props", "표 옵션"),
-        ("view:zoom-fit-page", "페이지 맞추기"),
-        ("view:zoom-fit-width", "페이지 너비에 맞추기"),
+        ("table:border-bg", "테두리 및 음영"),
+        ("table:cell-props", "표 속성"),
+        ("view:zoom-fit-page", "한 페이지"),
+        ("view:zoom-fit-width", "페이지 너비"),
         ("table:insert", "표 삽입"),
     ] {
         assert_eq!(label_for(MenuKind::Pages, spec(id)), label, "{id}");

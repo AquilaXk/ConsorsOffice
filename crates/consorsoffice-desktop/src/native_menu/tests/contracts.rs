@@ -609,58 +609,55 @@ fn label_for_separates_hwp_and_office_terms_and_all_menus_stay_synced() {
         "열 너비를 같게"
     );
     assert_eq!(label_for(MenuKind::Pages, spec("insert:link")), "링크");
-    assert_eq!(label_for(MenuKind::Pages, spec("insert:image")), "이미지");
-    assert_eq!(label_for(MenuKind::Pages, spec("file:print")), "프린트…");
-    assert_eq!(label_for(MenuKind::Pages, spec("edit:redo")), "실행 복귀");
-    assert_eq!(label_for(MenuKind::Pages, spec("edit:cut")), "오려두기");
+    assert_eq!(label_for(MenuKind::Pages, spec("insert:image")), "그림");
+    assert_eq!(label_for(MenuKind::Pages, spec("file:print")), "인쇄…");
+    assert_eq!(label_for(MenuKind::Pages, spec("edit:redo")), "다시 실행");
+    assert_eq!(label_for(MenuKind::Pages, spec("edit:cut")), "잘라내기");
     assert_eq!(
         label_for(MenuKind::Pages, spec("edit:replace")),
-        "찾기 및 대치"
+        "찾기 및 바꾸기"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("view:para-marks")),
-        "보이지 않는 요소 보기"
+        "단락 표시"
     );
-    assert_eq!(label_for(MenuKind::Pages, spec("format:bold")), "볼드체");
+    assert_eq!(label_for(MenuKind::Pages, spec("format:bold")), "굵게");
     assert_eq!(
         label_for(MenuKind::Pages, spec("format:italic")),
-        "이탤릭체"
+        "기울임꼴"
     );
-    assert_eq!(
-        label_for(MenuKind::Pages, spec("format:underline")),
-        "밑줄체"
-    );
+    assert_eq!(label_for(MenuKind::Pages, spec("format:underline")), "밑줄");
     assert_eq!(
         label_for(MenuKind::Pages, spec("format:pages-justify")),
-        "좌우 정렬"
+        "양쪽 맞춤"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("format:indent-in")),
-        "들여쓰기 단계 증가"
+        "들여쓰기 늘림"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("format:indent-out")),
-        "들여쓰기 단계 감소"
+        "들여쓰기 줄임"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("table:row-above")),
-        "위에 행 추가"
+        "위에 행 삽입"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("table:add-row")),
-        "아래에 행 추가"
+        "아래에 행 삽입"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("table:col-left")),
-        "앞에 열 추가"
+        "왼쪽에 열 삽입"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("table:col-right")),
-        "뒤에 열 추가"
+        "오른쪽에 열 삽입"
     );
     assert_eq!(
         label_for(MenuKind::Pages, spec("table:col-equal")),
-        "같은 너비로 열 조절"
+        "열 너비를 같게"
     );
     assert_eq!(label_for(MenuKind::Sheet, spec("insert:symbol")), "기호");
     assert_eq!(label_for(MenuKind::Sheet, spec("table:insert")), "표 삽입");
@@ -823,10 +820,7 @@ fn label_for_separates_hwp_and_office_terms_and_all_menus_stay_synced() {
         "들여쓰기 줄임"
     );
     assert_eq!(label_for(MenuKind::Doc, spec("table:split")), "셀 분할");
-    assert_eq!(
-        label_for(MenuKind::Pages, spec("table:split")),
-        "셀 병합 해제"
-    );
+    assert_eq!(label_for(MenuKind::Pages, spec("table:split")), "셀 분할");
     assert_eq!(
         label_for(MenuKind::Hwp, spec("view:ctrl-marks")),
         "조판 부호"
@@ -911,8 +905,8 @@ fn exactly_the_current_theme_is_checked_and_switches_follow_view_state() {
 fn the_shared_items_take_the_official_names_of_each_program() {
     for (id, doc, pages, hwp) in [
         ("insert:link", "링크", "링크", "하이퍼링크"),
-        ("insert:footnote", "각주 삽입", "각주", "각주"),
-        ("insert:endnote", "미주 삽입", "미주", "미주"),
+        ("insert:footnote", "각주 삽입", "각주 삽입", "각주"),
+        ("insert:endnote", "미주 삽입", "미주 삽입", "미주"),
     ] {
         assert_eq!(label_for(MenuKind::Doc, spec(id)), doc, "{id} doc");
         assert_eq!(label_for(MenuKind::Pages, spec(id)), pages, "{id} pages");

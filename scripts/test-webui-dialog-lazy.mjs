@@ -111,8 +111,8 @@ test("Pages flavor dialog titles apply on hydration without eagerly hydrating di
   assert.equal(lazy.isPending("doc-bookmark-dialog", document), true);
 
   const titleEl = document.getElementById("doc-bookmark-title");
-  assert.equal(titleEl?.textContent, "북마크", "Pages flavor title syncs on first hydration");
-  assert.equal(document.getElementById("doc-bm-list")?.getAttribute("aria-label"), "북마크 목록");
+  assert.equal(titleEl?.textContent, "책갈피", "Pages flavor title syncs on first hydration (PD-1097)");
+  assert.equal(document.getElementById("doc-bm-list")?.getAttribute("aria-label"), "책갈피 목록");
   assert.equal(lazy.stats(document).hydrated, 1);
 });
 

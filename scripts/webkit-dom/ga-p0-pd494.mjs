@@ -73,7 +73,7 @@ export const docPd494Steps = [
         .filter((el) => !el.hidden)
         .map((el) => el.querySelector(".menu-title")?.textContent?.trim())
     );
-    assert.deepEqual(pagesTitles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
+    assert.deepEqual(pagesTitles, ["파일", "편집", "삽입", "서식", "정렬", "보기", "도구", "도움말"]);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];

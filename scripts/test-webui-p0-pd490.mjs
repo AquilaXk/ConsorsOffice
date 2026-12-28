@@ -104,7 +104,7 @@ test("P0-2/P0-5: Pages web menus expose bullet/numbering, insert fields/comment,
   await flushAsyncTurns(6);
 
   const insertLabels = visibleMenuLabels(document, "insert");
-  for (const expected of ["페이지 번호", "페이지 수", "주석 추가"]) {
+  for (const expected of ["페이지 번호", "페이지 수", "새 메모"]) {
     assert.equal(insertLabels.includes(expected), true, `Pages 삽입 missing ${expected}`);
   }
 
@@ -118,12 +118,12 @@ test("P0-2/P0-5: Pages web menus expose bullet/numbering, insert fields/comment,
   assert.equal(inspSumBtn?.textContent?.trim(), "합계");
 
   const viewLabels = visibleMenuLabels(document, "view");
-  assert.equal(viewLabels.includes("페이지 맞추기"), true);
-  assert.equal(viewLabels.includes("페이지 너비에 맞추기"), true);
+  assert.equal(viewLabels.includes("한 페이지"), true);
+  assert.equal(viewLabels.includes("페이지 너비"), true);
   assert.equal(viewLabels.includes("쪽 맞춤"), false);
   assert.equal(viewLabels.includes("폭 맞춤"), false);
-  assert.equal(byId(document, "btn-zoom-fit-page")?.getAttribute("title"), "페이지 맞추기");
-  assert.equal(byId(document, "btn-zoom-fit-width")?.getAttribute("title"), "페이지 너비에 맞추기");
+  assert.equal(byId(document, "btn-zoom-fit-page")?.getAttribute("title"), "한 페이지");
+  assert.equal(byId(document, "btn-zoom-fit-width")?.getAttribute("title"), "페이지 너비");
 
   const arrangeLabels = visibleMenuLabels(document, "arrange");
   for (const expected of [

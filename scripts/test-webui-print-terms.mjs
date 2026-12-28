@@ -75,17 +75,7 @@ const EXPECTED = {
     previewSpread: "두 쪽",
     unit: "쪽",
   },
-  PAGES: {
-    viewPage: "페이지 맞추기",
-    viewWidth: "페이지 너비에 맞추기",
-    statusPage: "페이지 맞추기",
-    statusWidth: "페이지 너비에 맞추기",
-    previewPage: "페이지 맞추기",
-    previewWidth: "페이지 너비에 맞추기",
-    previewSingle: "한 페이지",
-    previewSpread: "두 페이지",
-    unit: "페이지",
-  },
+  PAGES: OFFICE_PAGE,
 };
 
 test("view menu, status bar and print preview branch zoom-fit terms by product official names", async () => {

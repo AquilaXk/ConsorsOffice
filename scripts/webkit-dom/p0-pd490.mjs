@@ -223,8 +223,8 @@ export const docP0Pd490Steps = [
         .map((el) => el.querySelector(".md-label")?.textContent?.trim() || "");
       return {
         distHidden: document.getElementById("btn-align-distribute")?.hidden,
-        hasPageFit: visibleLabels.includes("페이지 맞추기"),
-        hasWidthFit: visibleLabels.includes("페이지 너비에 맞추기"),
+        hasPageFit: visibleLabels.includes("한 페이지"),
+        hasWidthFit: visibleLabels.includes("페이지 너비"),
         hasSum: visibleLabels.includes("합계"),
         hasHwpFit1: visibleLabels.includes("쪽 맞춤"),
         hasHwpFit2: visibleLabels.includes("폭 맞춤"),

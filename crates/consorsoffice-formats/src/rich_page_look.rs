@@ -13,6 +13,92 @@ use crate::rich_word_blocks::{
 /// `eo:` attributes of ODS. Readers that do not know it ignore it and still see the border; a file without it is read by
 /// its geometry (PD-446 · PD-668).
 pub(crate) const ODT_PAGE_BORDER_FROM_ATTR: &str = "eo:page-border-from";
+/// Foreign attribute storing the page border effect (`none`, `shadow`, or `threeD`) so 3-D (`w:frame`) round-trips
+/// through ODT without altering standard `fo:border-*` line properties (PD-1101).
+pub(crate) const ODT_PAGE_BORDER_EFFECT_ATTR: &str = "eo:page-border-effect";
+/// Foreign attributes storing an art (picture) page border's ECMA-376 `ST_Border` name and point size (`1..=31`) in
+/// ODT (PD-1101).
+pub(crate) const ODT_PAGE_BORDER_ART_ATTR: &str = "eo:page-border-art";
+pub(crate) const ODT_PAGE_BORDER_ART_PT_ATTR: &str = "eo:page-border-art-pt";
+/// Foreign attributes storing whether a text-referenced page border surrounds the header / footer in ODT (PD-1101).
+pub(crate) const ODT_PAGE_BORDER_SURROUND_HEADER_ATTR: &str = "eo:page-border-surround-header";
+pub(crate) const ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR: &str = "eo:page-border-surround-footer";
+
+/// Minimum size of an art (picture) page border in whole points (ECMA-376 `ST_Border` art `w:sz`).
+pub const MIN_ART_BORDER_PT: u8 = 1;
+/// Maximum size of an art (picture) page border in whole points (ECMA-376 `ST_Border` art `w:sz`).
+pub const MAX_ART_BORDER_PT: u8 = 31;
+/// Default size of an art (picture) page border in whole points when none is specified.
+pub const DEFAULT_ART_BORDER_PT: u8 = 12;
+
+/// Repeating decorative art (picture) border styles from ECMA-376 `ST_Border` (PD-1101).
+/// Only standard values that tile cleanly around all four sides of a page are listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RichPageBorderArt {
+    Apples,
+    Balloons3Colors,
+    CakeSlice,
+    Hearts,
+    Stars,
+    StarsBlack,
+    Trees,
+    Snowflakes,
+    Moons,
+    MusicNotes,
+    DiamondsGray,
+    BasicBlackDots,
+    BasicBlackSquares,
+    BasicBlackDashes,
+    ChainLink,
+    Triangles,
+}
+
+impl RichPageBorderArt {
+    pub const ALL: [Self; 16] = [
+        Self::Apples,
+        Self::Balloons3Colors,
+        Self::CakeSlice,
+        Self::Hearts,
+        Self::Stars,
+        Self::StarsBlack,
+        Self::Trees,
+        Self::Snowflakes,
+        Self::Moons,
+        Self::MusicNotes,
+        Self::DiamondsGray,
+        Self::BasicBlackDots,
+        Self::BasicBlackSquares,
+        Self::BasicBlackDashes,
+        Self::ChainLink,
+        Self::Triangles,
+    ];
+
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Apples => "apples",
+            Self::Balloons3Colors => "balloons3Colors",
+            Self::CakeSlice => "cakeSlice",
+            Self::Hearts => "hearts",
+            Self::Stars => "stars",
+            Self::StarsBlack => "starsBlack",
+            Self::Trees => "trees",
+            Self::Snowflakes => "snowflakes",
+            Self::Moons => "moons",
+            Self::MusicNotes => "musicNotes",
+            Self::DiamondsGray => "diamondsGray",
+            Self::BasicBlackDots => "basicBlackDots",
+            Self::BasicBlackSquares => "basicBlackSquares",
+            Self::BasicBlackDashes => "basicBlackDashes",
+            Self::ChainLink => "chainLink",
+            Self::Triangles => "triangles",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        let trimmed = name.trim();
+        Self::ALL.into_iter().find(|a| a.wire_name() == trimmed)
+    }
+}
 
 /// Which edge an ODT page border's distance is measured from (`eo:page-border-from`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,14 +156,32 @@ pub struct RichPageBorder {
     pub borders: RichParaBorders,
     pub from_text: bool,
     pub effect: RichPageBorderEffect,
+    /// Optional art (picture) border (ECMA-376 `ST_Border` art value). When set, `art_size_pt` gives the tile size in
+    /// whole points (`1..=31`).
+    pub art: Option<RichPageBorderArt>,
+    pub art_size_pt: Option<u8>,
+    /// Whether a text-referenced page border surrounds the header (default `true`; DOCX inverse
+    /// `w:bordersDoNotSurroundHeader`).
+    pub surround_header: bool,
+    /// Whether a text-referenced page border surrounds the footer (default `true`; DOCX inverse
+    /// `w:bordersDoNotSurroundFooter`).
+    pub surround_footer: bool,
 }
 
 impl RichPageBorder {
-    /// The border with every line inside its bounds, or `None` when it has no line or a line is out of bounds.
+    /// The border with every line and art size inside its bounds, or `None` when it has no line or a field is out of
+    /// bounds.
     pub fn checked(self) -> Option<Self> {
         if self.borders.is_empty() {
             return None;
         }
+        let art_size_pt = match (self.art, self.art_size_pt) {
+            (Some(_), Some(sz)) if (MIN_ART_BORDER_PT..=MAX_ART_BORDER_PT).contains(&sz) => {
+                Some(sz)
+            }
+            (Some(_), _) => return None,
+            (None, _) => None,
+        };
         let b = self.borders;
         let each = |side: Option<RichBorderLine>| match side {
             None => Some(None),
@@ -92,8 +196,27 @@ impl RichPageBorder {
             },
             from_text: self.from_text,
             effect: self.effect,
+            art: self.art,
+            art_size_pt,
+            surround_header: self.surround_header,
+            surround_footer: self.surround_footer,
         })
     }
+}
+
+/// Optional ODT `eo:` page-border metadata parsed from `style:page-layout-properties`.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct OdtPageBorderExtras {
+    pub reference: Option<OdtPageBorderFrom>,
+    pub effect: Option<RichPageBorderEffect>,
+    pub art: Option<RichPageBorderArt>,
+    pub art_size_pt: Option<u8>,
+    pub surround_header: bool,
+    pub surround_footer: bool,
+}
+
+pub(crate) fn parse_odt_bool_default_true(raw: &str) -> bool {
+    !matches!(raw.trim(), "false" | "0")
 }
 
 /// `RRGGBB` (with or without `#`) as a number; `None` for anything else, `auto` included.
@@ -213,11 +336,13 @@ pub(crate) fn docx_page_borders_xml(border: Option<&RichPageBorder>) -> String {
         ("w:right", &border.borders.right),
     ] {
         if let Some(line) = side {
+            let (val, sz) = match (border.art, border.art_size_pt) {
+                (Some(art), Some(pt)) => (art.wire_name(), u32::from(pt)),
+                _ => (line.style.wire_name(), u32::from(line.eighths)),
+            };
             let _ = write!(
                 xml,
-                "<{tag} w:val=\"{}\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"{flag}/>",
-                line.style.wire_name(),
-                line.eighths,
+                "<{tag} w:val=\"{val}\" w:sz=\"{sz}\" w:space=\"{}\" w:color=\"{}\"{flag}/>",
                 line.space_pt,
                 line.color.as_deref().unwrap_or("auto")
             );
@@ -229,9 +354,9 @@ pub(crate) fn docx_page_borders_xml(border: Option<&RichPageBorder>) -> String {
 
 // ---------------------------------------------------------------- ODT
 
-fn odt_line(line: &RichBorderLine) -> String {
-    // The width of a line is eighths of a point: 8 is 1 pt, 12 is 1.5 pt.
-    let w = f64::from(line.eighths) / 8.0;
+fn odt_line(line: &RichBorderLine, art_size_pt: Option<u8>) -> String {
+    // Standard borders use eighths of a point; art borders store whole points (`1..=31`).
+    let w = art_size_pt.map_or_else(|| f64::from(line.eighths) / 8.0, f64::from);
     let style = match line.style {
         RichBorderStyle::Single => "solid",
         RichBorderStyle::Double => "double",
@@ -249,8 +374,8 @@ fn odt_line(line: &RichBorderLine) -> String {
 }
 
 /// The distance of the line inside the margin, in twips (a line is half a point wide at the narrowest).
-fn line_twips(line: &RichBorderLine) -> u32 {
-    u32::from(line.eighths) * 20 / 8
+fn line_twips(line: &RichBorderLine, art_size_pt: Option<u8>) -> u32 {
+    art_size_pt.map_or_else(|| u32::from(line.eighths) * 20 / 8, |pt| u32::from(pt) * 20)
 }
 
 /// The page layout properties of the look: `(margins as the page layout holds them, attributes)`.
@@ -282,6 +407,31 @@ pub(crate) fn odt_page_look(
         " {ODT_PAGE_BORDER_FROM_ATTR}=\"{}\"",
         reference.as_str()
     );
+    if border.effect != RichPageBorderEffect::None {
+        let _ = write!(
+            attrs,
+            " {ODT_PAGE_BORDER_EFFECT_ATTR}=\"{}\"",
+            border.effect.wire_name()
+        );
+    }
+    let art_size_pt = match (border.art, border.art_size_pt) {
+        (Some(art), Some(pt)) => {
+            let clamped = pt.clamp(MIN_ART_BORDER_PT, MAX_ART_BORDER_PT);
+            let _ = write!(
+                attrs,
+                " {ODT_PAGE_BORDER_ART_ATTR}=\"{}\" {ODT_PAGE_BORDER_ART_PT_ATTR}=\"{clamped}\"",
+                art.wire_name()
+            );
+            Some(clamped)
+        }
+        _ => None,
+    };
+    if !border.surround_header {
+        let _ = write!(attrs, " {ODT_PAGE_BORDER_SURROUND_HEADER_ATTR}=\"false\"");
+    }
+    if !border.surround_footer {
+        let _ = write!(attrs, " {ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR}=\"false\"");
+    }
     let mut layout = *margins;
     for (side, name, margin, line) in [
         ("top", "top", &mut layout.top, &border.borders.top),
@@ -297,16 +447,17 @@ pub(crate) fn odt_page_look(
         let Some(line) = line else { continue };
         let whole = *margin;
         let space = u32::from(line.space_pt) * 20;
+        let thick = line_twips(line, art_size_pt);
         let (outer, padding) = if border.from_text {
-            (whole.saturating_sub(space + line_twips(line)), space)
+            (whole.saturating_sub(space + thick), space)
         } else {
-            (space, whole.saturating_sub(space + line_twips(line)))
+            (space, whole.saturating_sub(space + thick))
         };
         *margin = outer;
         let _ = write!(
             attrs,
             " fo:border-{side}=\"{}\" fo:padding-{name}=\"{}\"",
-            odt_line(line),
+            odt_line(line, art_size_pt),
             crate::rich_page_frame::odt_pt(padding)
         );
     }
@@ -366,12 +517,12 @@ pub(crate) fn parse_odt_line(raw: &str) -> Option<OdtLine> {
 pub(crate) fn odt_read_page_look(
     sides: [OdtSide; 4],
     shadow: bool,
-    reference: Option<OdtPageBorderFrom>,
+    extras: OdtPageBorderExtras,
 ) -> (Option<RichPageBorder>, [Option<i32>; 4]) {
     let widest = i32::from(MAX_BORDER_SPACE_PT) * 20;
     let any_line = sides.iter().any(|s| s.line.is_some());
     let from_page = any_line
-        && match reference {
+        && match extras.reference {
             Some(OdtPageBorderFrom::Page) => true,
             Some(OdtPageBorderFrom::Text) => false,
             None => sides
@@ -379,14 +530,23 @@ pub(crate) fn odt_read_page_look(
                 .filter(|s| s.line.is_some())
                 .all(|s| s.padding > widest && s.margin.is_some_and(|m| m <= widest)),
         };
+    let art = extras.art;
+    let art_size_pt = art.map(|_| {
+        extras
+            .art_size_pt
+            .unwrap_or(DEFAULT_ART_BORDER_PT)
+            .clamp(MIN_ART_BORDER_PT, MAX_ART_BORDER_PT)
+    });
     let mut lines = [None, None, None, None];
     let mut margins = [None; 4];
     for (i, side) in sides.iter().enumerate() {
+        let thick = match (art_size_pt, side.line) {
+            (Some(pt), Some(_)) => i32::from(pt) * 20,
+            (None, Some(l)) => i32::from(l.eighths) * 20 / 8,
+            (_, None) => 0,
+        };
         margins[i] = match (side.margin, side.line) {
-            (Some(m), Some(l)) => Some(
-                m.saturating_add(i32::from(l.eighths) * 20 / 8)
-                    .saturating_add(side.padding),
-            ),
+            (Some(m), Some(_)) => Some(m.saturating_add(thick).saturating_add(side.padding)),
             (m, _) => m,
         };
         lines[i] = side.line.map(|l| {
@@ -403,6 +563,11 @@ pub(crate) fn odt_read_page_look(
             }
         });
     }
+    let effect = extras.effect.unwrap_or(if shadow {
+        RichPageBorderEffect::Shadow
+    } else {
+        RichPageBorderEffect::None
+    });
     let [top, right, bottom, left] = lines;
     let border = RichPageBorder {
         borders: RichParaBorders {
@@ -412,11 +577,11 @@ pub(crate) fn odt_read_page_look(
             left,
         },
         from_text: !from_page,
-        effect: if shadow {
-            RichPageBorderEffect::Shadow
-        } else {
-            RichPageBorderEffect::None
-        },
+        effect,
+        art,
+        art_size_pt,
+        surround_header: extras.surround_header,
+        surround_footer: extras.surround_footer,
     }
     .checked();
     (border, margins)

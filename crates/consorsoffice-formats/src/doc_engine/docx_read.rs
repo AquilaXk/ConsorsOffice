@@ -244,7 +244,11 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         }
         page_frame.line_numbers = s0.line_numbers;
         page_frame.page_start = s0.page_start;
-        page_frame.page_border = s0.page_border.clone();
+        page_frame.page_border = s0.page_border.clone().map(|mut b| {
+            b.surround_header = !settings_extras.do_not_surround_header;
+            b.surround_footer = !settings_extras.do_not_surround_footer;
+            b
+        });
         page_frame.paper_source = s0.paper_source;
         page_frame.direction = s0.direction;
         page_frame.doc_grid = derive_doc_grid(s0.doc_grid, page_frame.paper, page_frame.margins);
@@ -263,10 +267,15 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
             );
             let (m, p) = fitting_setup(s.margins, s.paper, b);
             let b_opt = m.map(|_| b);
-            let pb_opt = if s.page_border == page_frame.page_border {
+            let section_border = s.page_border.clone().map(|mut b| {
+                b.surround_header = !settings_extras.do_not_surround_header;
+                b.surround_footer = !settings_extras.do_not_surround_footer;
+                b
+            });
+            let pb_opt = if section_border == page_frame.page_border {
                 None
             } else {
-                Some(s.page_border.clone())
+                Some(section_border)
             };
             let p_opt = (p != page_frame.paper).then_some(p).flatten();
             let m_opt = (m != page_frame.margins).then_some(m).flatten();

@@ -9,9 +9,10 @@ use std::fmt::Write;
 
 use consorsoffice_formats::rich_page_look::parse_rgb;
 use consorsoffice_formats::{
-    base64_codec, ConsorsOfficeError, RichImage, RichPageBorder, RichPageBorderEffect,
-    RichPageFill, RichPageFrame, RichPageGradient, RichPageGradientStyle, RichPagePattern,
-    MAX_IMAGE_BYTES, MAX_PAGE_PATTERN,
+    base64_codec, ConsorsOfficeError, RichImage, RichPageBorder, RichPageBorderArt,
+    RichPageBorderEffect, RichPageFill, RichPageFrame, RichPageGradient, RichPageGradientStyle,
+    RichPagePattern, DEFAULT_ART_BORDER_PT, MAX_ART_BORDER_PT, MAX_IMAGE_BYTES, MAX_PAGE_PATTERN,
+    MIN_ART_BORDER_PT,
 };
 
 use crate::convert_structured::convert_structured_blocks::{parse_border_side, write_line};
@@ -33,6 +34,37 @@ pub(crate) fn parse_page_border_obj(
             ))
         })?,
     };
+    let art = match opt_str(obj, "art")?.filter(|a| !a.is_empty() && *a != "none") {
+        None => None,
+        Some(name) => Some(RichPageBorderArt::from_wire_name(name).ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: 알 수 없는 페이지 그림 테두리 '{name}'"
+            ))
+        })?),
+    };
+    let art_size_pt = if art.is_some() {
+        Some(
+            opt_bounded(
+                obj,
+                "artSizePt",
+                i64::from(MIN_ART_BORDER_PT),
+                i64::from(MAX_ART_BORDER_PT),
+            )?
+            .unwrap_or(i64::from(DEFAULT_ART_BORDER_PT)) as u8,
+        )
+    } else {
+        None
+    };
+    let surround_header = if field(obj, "surroundHeader").is_some() {
+        opt_bool(obj, "surroundHeader")?
+    } else {
+        true
+    };
+    let surround_footer = if field(obj, "surroundFooter").is_some() {
+        opt_bool(obj, "surroundFooter")?
+    } else {
+        true
+    };
     RichPageBorder {
         borders: RichParaBorders {
             top: parse_border_side(obj, "top")?,
@@ -42,6 +74,10 @@ pub(crate) fn parse_page_border_obj(
         },
         from_text: opt_bool(obj, "fromText")?,
         effect,
+        art,
+        art_size_pt,
+        surround_header,
+        surround_footer,
     }
     .checked()
     .ok_or_else(|| {
@@ -178,10 +214,20 @@ pub(crate) fn write_page_border_value(out: &mut String, border: &RichPageBorder)
     }
     let _ = write!(
         out,
-        "\"fromText\":{},\"effect\":\"{}\"}}",
+        "\"fromText\":{},\"effect\":\"{}\"",
         border.from_text,
         border.effect.wire_name()
     );
+    if let (Some(art), Some(sz)) = (border.art, border.art_size_pt) {
+        let _ = write!(out, ",\"art\":\"{}\",\"artSizePt\":{sz}", art.wire_name());
+    }
+    if !border.surround_header {
+        out.push_str(",\"surroundHeader\":false");
+    }
+    if !border.surround_footer {
+        out.push_str(",\"surroundFooter\":false");
+    }
+    out.push('}');
 }
 
 /// `,"pageColor":"…","pageImage":{…},"pageBorder":{…}` of the open JSON, each when the document has it.
@@ -292,6 +338,11 @@ mod tests {
             r##"{"pageBorder":{"top":{"style":"wavy","eighths":4,"space":1}}}"##,
             r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1,"color":"zz"}}}"##,
             r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"effect":"glow"}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"art":"unknownArt","artSizePt":12}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"art":"hearts","artSizePt":0}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"art":"hearts","artSizePt":32}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"surroundHeader":"no"}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"surroundFooter":1}}"##,
             r##"{"pageBorder":{"fromText":true}}"##,
             r##"{"pageBorder":"box"}"##,
             r##"{"pageBorder":{"top":{"style":"single","eighths":-4,"space":1}}}"##,
@@ -366,5 +417,29 @@ mod tests {
         let mut out = String::new();
         write_page_look(&mut out, &RichPageFrame::default());
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn art_border_and_surround_options_round_trip_through_json() {
+        let parsed = parse(
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"color":"C00000","space":12},"bottom":{"style":"single","eighths":4,"color":"C00000","space":12},"fromText":true,"effect":"threeD","art":"hearts","artSizePt":18,"surroundHeader":false,"surroundFooter":true}}"##,
+        )
+        .expect("parsed");
+        let border = parsed.border.expect("border");
+        assert_eq!(border.art, Some(RichPageBorderArt::Hearts));
+        assert_eq!(border.art_size_pt, Some(18));
+        assert!(!border.surround_header);
+        assert!(border.surround_footer);
+        assert_eq!(border.effect, RichPageBorderEffect::ThreeD);
+        let frame = RichPageFrame {
+            page_border: Some(border),
+            ..RichPageFrame::default()
+        };
+        let mut out = String::from("{\"x\":1");
+        write_page_look(&mut out, &frame);
+        out.push('}');
+        let back = StrictJsonValue::parse(&out).expect("valid json");
+        let again = parse_page_look(back.as_object().unwrap()).expect("roundtrip");
+        assert_eq!(again.border, frame.page_border);
     }
 }

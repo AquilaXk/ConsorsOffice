@@ -54,6 +54,10 @@ fn box_border(l: &RichBorderLine, from_text: bool, effect: RichPageBorderEffect)
         },
         from_text,
         effect,
+        art: None,
+        art_size_pt: None,
+        surround_header: true,
+        surround_footer: true,
     }
 }
 
@@ -187,6 +191,10 @@ fn docx_page_border_keeps_each_side_the_text_reference_and_the_effects() {
         },
         from_text: true,
         effect: RichPageBorderEffect::Shadow,
+        art: None,
+        art_size_pt: None,
+        surround_header: true,
+        surround_footer: true,
     };
     for effect in [RichPageBorderEffect::Shadow, RichPageBorderEffect::ThreeD] {
         border.effect = effect;
@@ -887,4 +895,155 @@ fn a_tiled_page_texture_round_trips_through_docx_and_odt() {
     let back = decode(&odt, "t.odt").page_frame;
     assert!(back.page_image_tile);
     assert!(back.page_image.is_some());
+}
+
+#[test]
+fn art_page_border_round_trips_through_docx_and_odt_and_draws_in_pdf() {
+    use consorsoffice_formats::RichPageBorderArt;
+    let base = line(RichBorderStyle::Single, 4, Some("C00000"), 12);
+    let mut border = box_border(&base, false, RichPageBorderEffect::None);
+    border.art = Some(RichPageBorderArt::Hearts);
+    border.art_size_pt = Some(18);
+    let doc = doc_with(frame(None, Some(border.clone())));
+
+    let docx = encode(&doc, DocumentFormat::Docx);
+    let document = part(&docx, "word/document.xml");
+    assert!(document.contains("w:val=\"hearts\" w:sz=\"18\" w:space=\"12\" w:color=\"C00000\""));
+    let back_docx = decode(&docx, "art.docx")
+        .page_frame
+        .page_border
+        .expect("docx border");
+    assert_eq!(back_docx.art, Some(RichPageBorderArt::Hearts));
+    assert_eq!(back_docx.art_size_pt, Some(18));
+    assert_eq!(back_docx.from_text, false);
+
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("eo:page-border-art=\"hearts\""));
+    assert!(styles.contains("eo:page-border-art-pt=\"18\""));
+    let back_odt = decode(&odt, "art.odt")
+        .page_frame
+        .page_border
+        .expect("odt border");
+    assert_eq!(back_odt.art, Some(RichPageBorderArt::Hearts));
+    assert_eq!(back_odt.art_size_pt, Some(18));
+
+    let pdf = pdf_of(&doc, false);
+    let pdf_str = String::from_utf8_lossy(&pdf);
+    assert!(pdf_str.contains("/Type /Page"), "pdf has page");
+    assert!(pdf.len() > 200);
+
+    // Every declared art border value survives DOCX and ODT round-trip.
+    for art in RichPageBorderArt::ALL {
+        let mut b = box_border(&base, false, RichPageBorderEffect::None);
+        b.art = Some(art);
+        b.art_size_pt = Some(12);
+        let d = doc_with(frame(None, Some(b)));
+        let dx = decode(&encode(&d, DocumentFormat::Docx), "a.docx")
+            .page_frame
+            .page_border
+            .expect("docx");
+        assert_eq!(dx.art, Some(art), "DOCX art {art:?}");
+        assert_eq!(dx.art_size_pt, Some(12), "DOCX art size {art:?}");
+        let od = decode(&encode(&d, DocumentFormat::Odt), "a.odt")
+            .page_frame
+            .page_border
+            .expect("odt");
+        assert_eq!(od.art, Some(art), "ODT art {art:?}");
+        assert_eq!(od.art_size_pt, Some(12), "ODT art size {art:?}");
+    }
+}
+
+#[test]
+fn three_d_page_border_round_trips_through_odt_and_ignores_unknown_effect() {
+    let single = line(RichBorderStyle::Single, 8, Some("1F4E79"), 16);
+    let border = box_border(&single, true, RichPageBorderEffect::ThreeD);
+    let doc = doc_with(frame(None, Some(border.clone())));
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("eo:page-border-effect=\"threeD\""));
+    assert!(!styles.contains("style:shadow="));
+    let back = decode(&odt, "3d.odt")
+        .page_frame
+        .page_border
+        .expect("odt 3d");
+    assert_eq!(back.effect, RichPageBorderEffect::ThreeD);
+    assert!(back.from_text);
+
+    // Unknown `eo:page-border-effect` falls back to `style:shadow` (Fail-Safe).
+    let tampered = styles.replace(
+        "eo:page-border-effect=\"threeD\"",
+        "eo:page-border-effect=\"glow\"",
+    );
+    let entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&odt, &ZipSecurityPolicy::default())
+            .expect("unpack")
+            .into_iter()
+            .map(|e| {
+                if e.path == "styles.xml" {
+                    (e.path, tampered.clone().into_bytes())
+                } else {
+                    (e.path, e.data)
+                }
+            })
+            .collect();
+    let repack = ZipArchiveCodec::pack_compressed(&entries).expect("repack");
+    let fallback = decode(&repack, "bad.odt")
+        .page_frame
+        .page_border
+        .expect("fallback");
+    assert_eq!(fallback.effect, RichPageBorderEffect::None);
+}
+
+#[test]
+fn surround_header_and_footer_round_trip_in_docx_and_odt_and_respect_ct_settings_order() {
+    let single = line(RichBorderStyle::Single, 4, None, 8);
+    let mut border = box_border(&single, true, RichPageBorderEffect::None);
+    border.surround_header = false;
+    border.surround_footer = false;
+    let mut doc = doc_with(frame(Some(0xFFFFFF), Some(border.clone())));
+    doc.page_frame.binding.kind = consorsoffice_formats::RichBindingKind::Duplex;
+    doc.track_changes = true;
+
+    let docx = encode(&doc, DocumentFormat::Docx);
+    let settings = part(&docx, "word/settings.xml");
+    let p_bg = settings.find("<w:displayBackgroundShape/>").expect("bg");
+    let p_mirror = settings.find("<w:mirrorMargins/>").expect("mirror");
+    let p_hdr = settings
+        .find("<w:bordersDoNotSurroundHeader/>")
+        .expect("no hdr");
+    let p_ftr = settings
+        .find("<w:bordersDoNotSurroundFooter/>")
+        .expect("no ftr");
+    let p_rev = settings.find("<w:trackRevisions/>").expect("rev");
+    assert!(p_bg < p_mirror && p_mirror < p_hdr && p_hdr < p_ftr && p_ftr < p_rev);
+    let back_docx = decode(&docx, "sf.docx")
+        .page_frame
+        .page_border
+        .expect("docx");
+    assert!(!back_docx.surround_header);
+    assert!(!back_docx.surround_footer);
+
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("eo:page-border-surround-header=\"false\""));
+    assert!(styles.contains("eo:page-border-surround-footer=\"false\""));
+    let back_odt = decode(&odt, "sf.odt").page_frame.page_border.expect("odt");
+    assert!(!back_odt.surround_header);
+    assert!(!back_odt.surround_footer);
+
+    // Default (true/true) omits the inverse DOCX flags and ODT false attributes.
+    let def_doc = doc_with(frame(
+        None,
+        Some(box_border(&single, true, RichPageBorderEffect::None)),
+    ));
+    let def_docx = encode(&def_doc, DocumentFormat::Docx);
+    let def_settings = part(&def_docx, "word/settings.xml");
+    assert!(!def_settings.contains("bordersDoNotSurroundHeader"));
+    assert!(!def_settings.contains("bordersDoNotSurroundFooter"));
+    let def_back = decode(&def_docx, "def.docx")
+        .page_frame
+        .page_border
+        .expect("def");
+    assert!(def_back.surround_header && def_back.surround_footer);
 }

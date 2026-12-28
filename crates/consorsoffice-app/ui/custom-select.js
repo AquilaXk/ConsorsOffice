@@ -289,6 +289,8 @@
       if (trigger.disabled !== isDisabled) trigger.disabled = isDisabled;
       const nextText = (selectedOption(select, options, optionByValue)?.textContent || "").trim();
       const iconSet = select.dataset.iconSet;
+      if (iconSet) root.dataset.iconSet = iconSet;
+      else delete root.dataset.iconSet;
       const iconNode = iconSet && host.__CONSORSOFFICE_BORDER_STYLES__
         ? host.__CONSORSOFFICE_BORDER_STYLES__.element(document, iconSet, select.value, nextText)
         : null;

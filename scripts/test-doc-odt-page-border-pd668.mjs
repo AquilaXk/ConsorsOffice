@@ -30,8 +30,9 @@ test("the ODT writer declares the extension namespace and records the page borde
   assert.ok(writer.includes("reference.as_str()"));
   assert.ok(writer.indexOf("border.filter") < writer.indexOf("ODT_PAGE_BORDER_FROM_ATTR"), "no attribute without a border");
   assert.ok(writer.includes("if border.from_text {\n        OdtPageBorderFrom::Text\n    } else {\n        OdtPageBorderFrom::Page\n    }"));
-  assert.ok(writer.includes("(whole.saturating_sub(space + line_twips(line)), space)"), "text reference geometry is unchanged");
-  assert.ok(writer.includes("(space, whole.saturating_sub(space + line_twips(line)))"), "page-edge reference geometry is unchanged");
+  assert.ok(writer.includes("let thick = line_twips(line, art_size_pt);"), "line/art thickness is shared");
+  assert.ok(writer.includes("(whole.saturating_sub(space + thick), space)"), "text reference geometry is unchanged");
+  assert.ok(writer.includes("(space, whole.saturating_sub(space + thick))"), "page-edge reference geometry is unchanged");
 });
 
 test("the ODT reader prefers the recorded reference and keeps the geometry fallback", () => {
@@ -39,16 +40,17 @@ test("the ODT reader prefers the recorded reference and keeps the geometry fallb
   assert.match(frame, /use crate::rich_page_look::\{[\s\S]*?OdtPageBorderFrom,[\s\S]*?ODT_PAGE_BORDER_FROM_ATTR,[\s\S]*?\};/);
   assert.match(frame, /border_from: Option<OdtPageBorderFrom>,/);
   assert.match(frame, /layout\.border_from = attr\(&attrs, ODT_PAGE_BORDER_FROM_ATTR\)\s*\.and_then\(\|raw\| OdtPageBorderFrom::parse\(&raw\)\);/);
-  assert.match(frame, /odt_read_page_look\(layout\.border_sides, layout\.shadow, layout\.border_from\)/);
-
   const look = read("crates/consorsoffice-formats/src/rich_page_look.rs");
-  const reader = /pub\(crate\) fn odt_read_page_look\([\s\S]*?\n\}/.exec(look)?.[0] ?? "";
-  assert.ok(reader.includes("Some(OdtPageBorderFrom::Page) => true,"), "the page reference wins");
-  assert.ok(reader.includes("Some(OdtPageBorderFrom::Text) => false,"), "the text reference wins");
-  assert.ok(reader.indexOf("Some(OdtPageBorderFrom::Page)") < reader.indexOf("all(|s| s.padding > widest"));
-  assert.match(reader, /None => sides\s*\.iter\(\)\s*\.filter\(\|s\| s\.line\.is_some\(\)\)\s*\.all\(\|s\| s\.padding > widest && s\.margin\.is_some_and\(\|m\| m <= widest\)\)/);
-  assert.match(reader, /m\.saturating_add\(i32::from\(l\.eighths\) \* 20 \/ 8\)\s*\.saturating_add\(side\.padding\)/);
-  assert.match(reader, /\.max\(0\) \/ 20\)\.min\(i32::from\(MAX_BORDER_SPACE_PT\)\) as u8/);
+  assert.match(look, /pub\(crate\) fn odt_read_page_look\([\s\S]*?extras: OdtPageBorderExtras/);
+  assert.match(frame, /odt_read_page_look\(\s*layout\.border_sides,\s*layout\.shadow,\s*OdtPageBorderExtras \{/);
+
+  const readerFn = /pub\(crate\) fn odt_read_page_look\([\s\S]*?\n\}/.exec(look)?.[0] ?? "";
+  assert.ok(readerFn.includes("Some(OdtPageBorderFrom::Page) => true,"), "the page reference wins");
+  assert.ok(readerFn.includes("Some(OdtPageBorderFrom::Text) => false,"), "the text reference wins");
+  assert.ok(readerFn.indexOf("Some(OdtPageBorderFrom::Page)") < readerFn.indexOf("all(|s| s.padding > widest"));
+  assert.match(readerFn, /None => sides\s*\.iter\(\)\s*\.filter\(\|s\| s\.line\.is_some\(\)\)\s*\.all\(\|s\| s\.padding > widest && s\.margin\.is_some_and\(\|m\| m <= widest\)\)/);
+  assert.match(readerFn, /m\.saturating_add\(thick\)\.saturating_add\(side\.padding\)/);
+  assert.match(readerFn, /\.max\(0\) \/ 20\)\.min\(i32::from\(MAX_BORDER_SPACE_PT\)\) as u8/);
 
   const tests = read("crates/consorsoffice-formats/tests/format_doc/doc_page_look_pd446.rs");
   for (const name of [
@@ -72,7 +74,7 @@ test("the parity row and policy decision record PD-668 while the summary stays c
   assert.deepEqual(cells.slice(0, 4), ["디자인 ▸ 페이지 배경", "페이지 테두리", "페이지 테두리…", "일부"]);
   assert.ok(cells[4].includes("PD-668"), "the row names PD-668");
   assert.ok(cells[5].includes("eo:page-border-from"), "the row names the ODT reference attribute");
-  assert.ok(cells[5].includes("그림 테두리, 머리글·바닥글 둘러싸기, 3차원의 ODT 저장은 없다"), "the remaining gaps stay recorded");
+  assert.ok(cells[5].includes("PD-1101"), "the row records PD-1101 completion of art, surround, and ODT 3D");
 
   const policy = read("docs/policy-decisions.md");
   const at = policy.indexOf("## PD-668:");

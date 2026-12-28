@@ -116,6 +116,8 @@ import { createOpenPipeline, type OpenViewState } from './embed/open-pipeline.ts
 import { setupZoomControls } from './ui/zoom-controls.ts';
 import { wireToolbars } from './ui/toolbar-wiring.ts';
 import { wireContextToolbarGroups } from './ui/context-toolbar-groups.ts';
+import { MemoController } from './memo/memo-controller.ts';
+import { createMemoCommands, openMemoDialog } from './command/memo.ts';
 
 // 언어팩 초기화 — 정적 마크업의 라벨을 결정된 로케일로 갱신한다. 카탈로그에 없는 키는
 // 원문(ko)으로 물러나므로 번역이 없는 상태에서도 화면은 도입 전과 같다.
@@ -220,6 +222,7 @@ let rendererRuntimeRequest: EmbedRendererRuntimeRequestV1 | null = null;
 let renderBackendFallbackReason: RenderBackendFallbackReason | null = null;
 let rendererInitializationError: string | null = null;
 let rendererInitialized = false;
+let memoController: MemoController | null = null;
 // Written by the open pipeline, read by the status-bar listeners.
 const viewState: OpenViewState = { totalSections: 1, lastAppliedLocalFontGeneration: null };
 // ConsorsOffice: external web fonts are never loaded (bundled fonts only).
@@ -367,6 +370,8 @@ registry.registerAll([horizontalRulerCommand, verticalRulerCommand]);
 registry.registerAll([fileNameCommand, overlapCommand, outlineToggleCommand, changeCaseCommand, changeWidthCommand, changeKanaCommand]);
 initRulers();
 registry.registerAll(toolCommands);
+// 입력·보기·검토 메뉴의 메모 명령(메모 창·메모 모양·새 메모)은 native session의 메모 API와 함께 동작한다.
+registry.registerAll(createMemoCommands(() => memoController));
 // 공식 메뉴의 키: 문자표 Ctrl+F10, 줄/칸 추가하기 Alt+Insert(줄/칸 지우기는 Alt+Delete), chord 표기는 Ctrl+K,H 꼴.
 applyOfficialShortcuts(defaultShortcuts, registry);
 const copilotToggleRelay = createCopilotToggleRelay();
@@ -592,6 +597,10 @@ async function initialize(): Promise<void> {
     setupFileInput({ wasm, chromeMode, loadFile, getInputHandler: () => inputHandler });
     setupZoomControls(canvasView, dispatcher);
     setupEventListeners();
+    memoController = new MemoController(commandServices);
+    memoController.editHandler = (id) => {
+      if (memoController) openMemoDialog(commandServices, memoController, { initialId: id, editOnly: true }, false);
+    };
     setupModalFocusRestore();
     setupGlobalShortcuts({ dispatcher, getInputHandler: () => inputHandler, getCanvasView: () => canvasView });
     installSecretClipboardGuard(document);

@@ -50,6 +50,7 @@ import type { LocalBodyTextReplaceResult } from '@/core/local-text-replace-resul
 import type { TypedWasmDoc } from './wasm-boundary.ts';
 import type { ShellHwpRpcBridge } from '../embed/native-hwp-rpc.ts';
 import { Hwp2xImageCache, paintHwp2xLayerTree, type Hwp2xLayerTree } from './hwp2x-canvas.ts';
+import { DEFAULT_MEMO_SHAPE, normalizeMemoShape, type MemoShapeInfo } from './memo-shape.ts';
 
 export type RemovedParaMeta = Record<string, unknown>;
 
@@ -555,6 +556,9 @@ export class WasmBridge {
   private readonly localSnapshots = new Map<number, LocalSnapshotEntry>();
   private nextSnapshotId = 1;
   private readonly images = new Hwp2xImageCache();
+  private _memos: MemoInfo[] = [];
+  private _memoShapes: MemoShapeInfo[] = [{ ...DEFAULT_MEMO_SHAPE }];
+  private _nextMemoId = 1;
 
   // Serialized async FIFO queue for all session mutations
   private opQueue: Promise<void> = Promise.resolve();
@@ -569,6 +573,7 @@ export class WasmBridge {
   onFileNameChanged?: (fileName: string) => void;
   onBeforeExport?: () => void;
   onViewSyncNeeded?: () => void;
+  onMemosChanged?: () => void;
 
   constructor(rpc?: ShellHwpRpcBridge) {
     if (rpc) this.rpc = rpc;
@@ -972,6 +977,49 @@ export class WasmBridge {
     }
   }
 
+  private hydrateMemos(rawMemos: unknown, rawShapes: unknown, rawNextMemoId: unknown): void {
+    const next: MemoInfo[] = [];
+    if (Array.isArray(rawMemos)) {
+      for (const item of rawMemos) {
+        if (!isRecord(item)) continue;
+        const id = numOr(item.id, 0);
+        if (!Number.isSafeInteger(id) || id <= 0) continue;
+        const sectionIndex = numOr(item.sectionIndex, 0);
+        const paraIndex = item.paraIndex === null || item.paraIndex === undefined ? null : numOr(item.paraIndex, 0);
+        const startCharIdx = item.startCharIdx === null || item.startCharIdx === undefined ? null : numOr(item.startCharIdx, 0);
+        const endCharIdx = item.endCharIdx === null || item.endCharIdx === undefined ? null : numOr(item.endCharIdx, 0);
+        next.push({
+          id,
+          index: numOr(item.index, next.length),
+          parentId: item.parentId === null || item.parentId === undefined ? null : numOr(item.parentId, 0),
+          author: strOr(item.author, ''),
+          date: typeof item.date === 'string' && item.date ? item.date : null,
+          text: strOr(item.text, ''),
+          page: numOr(item.page, 0),
+          editable: boolOr(item.editable, true),
+          readOnlyReason: typeof item.readOnlyReason === 'string' ? item.readOnlyReason : null,
+          sectionIndex,
+          paraIndex,
+          startCharIdx,
+          endCharIdx,
+          path: Array.isArray(item.path) ? item.path as MemoAnchor['path'] : null,
+        });
+      }
+    }
+    const shapes: MemoShapeInfo[] = [];
+    if (Array.isArray(rawShapes)) {
+      for (const item of rawShapes) shapes.push(normalizeMemoShape(item));
+    }
+    this._memos = next;
+    this._memoShapes = shapes.length > 0 ? shapes : [{ ...DEFAULT_MEMO_SHAPE }];
+    const maxId = next.reduce((max, memo) => Math.max(max, memo.id), 0);
+    const serverNext = typeof rawNextMemoId === 'number' && Number.isSafeInteger(rawNextMemoId) && rawNextMemoId > 0
+      ? rawNextMemoId
+      : maxId + 1;
+    this._nextMemoId = Math.max(1, serverNext);
+    this.onMemosChanged?.();
+  }
+
   private hydrateSnapshot(snapshot: Record<string, unknown>): void {
     this.hydrateInfo(snapshot.docInfo);
     this.hydrateStyles(snapshot.styles);
@@ -1005,6 +1053,7 @@ export class WasmBridge {
       this._outline = snapshot.outline;
     }
     this.hydrateEditorCache(snapshot.editorCache);
+    this.hydrateMemos(snapshot.memos, snapshot.memoShapes, snapshot.nextMemoId);
   }
 
   private applyEditTurnDelta(delta: Record<string, unknown>): void {
@@ -1059,6 +1108,9 @@ export class WasmBridge {
     if (isRecord(delta.editorCache) && this.pendingOpsCount === 0) {
       this.hydrateEditorCache(delta.editorCache);
     }
+    if (Array.isArray(delta.memos)) {
+      this.hydrateMemos(delta.memos, delta.memoShapes, delta.nextMemoId);
+    }
   }
 
   private installSession(
@@ -1089,6 +1141,9 @@ export class WasmBridge {
     this.localSnapshots.clear();
     this._caretPos = { section: 0, para: 0, offset: 0 };
     this.images.clear();
+    this._memos = [];
+    this._memoShapes = [{ ...DEFAULT_MEMO_SHAPE }];
+    this._nextMemoId = 1;
     this.hydrateSnapshot(snapshot);
     if (prevSessionId && prevSessionId !== nextSessionId && this.rpc) {
       void this.rpc.invoke({ op: 'close', sessionId: prevSessionId }).catch(() => {});
@@ -3231,14 +3286,145 @@ export class WasmBridge {
   getChartDataByIndex(): null { return null; }
   setChartDataByIndex(): string { return UNSUPPORTED_JSON; }
 
-  getMemos(): MemoInfo[] { return []; }
-  getMemoAnchors(): MemoAnchor[] { return []; }
-  getMemoDisplayPage(): number { return 0; }
-  getMemoTarget(): null { return null; }
-  insertMemo(): string { return UNSUPPORTED_JSON; }
-  insertMemoReply(): string { return UNSUPPORTED_JSON; }
-  updateMemo(): string { return UNSUPPORTED_JSON; }
-  removeMemo(): string { return UNSUPPORTED_JSON; }
+  getMemos(): MemoInfo[] {
+    return this._memos.map((memo) => ({ ...memo }));
+  }
+  getMemoAnchors(): MemoAnchor[] {
+    return this._memos.map((memo) => ({
+      sectionIndex: memo.sectionIndex,
+      paraIndex: memo.paraIndex,
+      startCharIdx: memo.startCharIdx,
+      endCharIdx: memo.endCharIdx,
+      path: memo.path,
+    }));
+  }
+  getMemoDisplayPage(memo: MemoInfo): number {
+    const current = this._memos.find((item) => item.id === memo.id) ?? memo;
+    return Math.max(0, Math.trunc(current.page || 0));
+  }
+  getMemoTarget(memo: MemoInfo, _forHitTest = false): {
+    start: DocumentPosition;
+    end: DocumentPosition;
+    rect: CursorRect;
+    highlight: SelectionRect[];
+  } | null {
+    const current = this._memos.find((item) => item.id === memo.id) ?? memo;
+    if (current.paraIndex === null || current.sectionIndex < 0) return null;
+    const startOffset = current.startCharIdx ?? 0;
+    const endOffset = Math.max(startOffset, current.endCharIdx ?? startOffset);
+    const rect = this.getCursorRect(current.sectionIndex, current.paraIndex, startOffset);
+    if (!rect) return null;
+    const start: DocumentPosition = {
+      sectionIndex: current.sectionIndex,
+      paragraphIndex: current.paraIndex,
+      charOffset: startOffset,
+    };
+    const end: DocumentPosition = {
+      sectionIndex: current.sectionIndex,
+      paragraphIndex: current.paraIndex,
+      charOffset: endOffset,
+    };
+    const highlight = endOffset > startOffset
+      ? this.getSelectionRects(current.sectionIndex, current.paraIndex, startOffset, current.paraIndex, endOffset)
+      : [];
+    return { start, end, rect, highlight };
+  }
+  insertMemo(target: HyperlinkTarget, start: number, end: number, author: string, text: string): string {
+    if (!this.sessionId) {
+      return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '문서가 열려 있지 않습니다.' });
+    }
+    if (target.cellPath.length > 0) {
+      return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '메모는 본문 문단에만 넣을 수 있습니다.' });
+    }
+    const authorText = String(author ?? '').trim();
+    const body = String(text ?? '').replace(/[\r\n]+$/, '');
+    if (!body.trim()) {
+      return JSON.stringify({ ok: false, code: 'memo_text_too_long', message: '메모 내용을 입력해 주세요.' });
+    }
+    if (authorText.length > 256 || body.length > 65536) {
+      return JSON.stringify({ ok: false, code: 'memo_text_too_long', message: '메모 내용이 너무 깁니다.' });
+    }
+    const paraIndex = target.para;
+    const overlaps = this._memos.some((memo) => memo.sectionIndex === target.section
+      && memo.paraIndex === paraIndex && (memo.startCharIdx ?? 0) < end && start < (memo.endCharIdx ?? start));
+    if (overlaps) {
+      return JSON.stringify({ ok: false, code: 'memo_overlap', message: '선택한 범위에 이미 메모가 있습니다.' });
+    }
+    const id = this._nextMemoId;
+    this._nextMemoId = id + 1;
+    const date = new Date().toISOString();
+    const next: MemoInfo[] = [...this._memos, {
+      id,
+      index: this._memos.length,
+      parentId: null,
+      author: authorText,
+      date,
+      text: body,
+      page: 0,
+      editable: true,
+      readOnlyReason: null,
+      sectionIndex: target.section,
+      paraIndex,
+      startCharIdx: start,
+      endCharIdx: Math.max(start, end),
+      path: null,
+    }];
+    this._memos = next;
+    this.onMemosChanged?.();
+    this.enqueueMutationOp('insertMemo', {
+      section: target.section,
+      para: paraIndex,
+      startChar: start,
+      endChar: Math.max(start, end),
+      author: authorText,
+      text: body,
+      date,
+    }, true);
+    return JSON.stringify({ ok: true, id });
+  }
+  insertMemoReply(): string {
+    return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '지원하지 않는 메모 작업입니다.' });
+  }
+  updateMemo(id: number, text: string): string {
+    const body = String(text ?? '').replace(/[\r\n]+$/, '');
+    if (!body.trim()) {
+      return JSON.stringify({ ok: false, code: 'memo_text_too_long', message: '메모 내용을 입력해 주세요.' });
+    }
+    if (body.length > 65536) {
+      return JSON.stringify({ ok: false, code: 'memo_text_too_long', message: '메모 내용이 너무 깁니다.' });
+    }
+    const memo = this._memos.find((item) => item.id === id);
+    if (!memo) {
+      return JSON.stringify({ ok: false, code: 'memo_not_found', message: '메모를 찾지 못했습니다.' });
+    }
+    memo.text = body;
+    this.onMemosChanged?.();
+    this.enqueueMutationOp('updateMemo', { id, text: body }, true);
+    return JSON.stringify({ ok: true, id });
+  }
+  removeMemo(id: number): string {
+    const index = this._memos.findIndex((item) => item.id === id);
+    if (index < 0) {
+      return JSON.stringify({ ok: false, code: 'memo_not_found', message: '메모를 찾지 못했습니다.' });
+    }
+    this._memos.splice(index, 1);
+    this._memos.forEach((memo, nextIndex) => { memo.index = nextIndex; });
+    this.onMemosChanged?.();
+    this.enqueueMutationOp('deleteMemo', { id }, true);
+    return JSON.stringify({ ok: true, id });
+  }
+  getMemoShapes(): MemoShapeInfo[] {
+    return this._memoShapes.map((shape) => ({ ...shape }));
+  }
+  updateMemoShape(shape: MemoShapeInfo): string {
+    const normalized = normalizeMemoShape(shape);
+    const index = this._memoShapes.findIndex((item) => item.id === normalized.id);
+    if (index >= 0) this._memoShapes[index] = normalized;
+    else this._memoShapes.push(normalized);
+    this.onMemosChanged?.();
+    this.enqueueMutationOp('updateMemoShape', { shape: normalized }, false);
+    return JSON.stringify({ ok: true, shape: normalized });
+  }
 
   getFormObjectAt(): { found: false } { return { found: false }; }
   getFormObjectInfo(): { ok: false } { return { ok: false }; }

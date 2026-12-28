@@ -43,6 +43,7 @@
 | 보기 | 문서 창 ▸ 가로 눈금자·세로 눈금자 | 문서 창 ▸ 가로 눈금자·세로 눈금자 | 같음 | 편집기 `view:h-ruler`·`view:v-ruler`, PD-447 | 공식 이름과 자리 확인(출처 39). 둘 다 켜진 채 시작하고 따로 끄고 켠다. 표시 여부는 창 설정이라 문서에 저장하지 않는다(HWP·HWPX에 그 필드가 없다) |
 | 보기 | 문서 창 ▸ 문서 탭·상황 선·가로/세로 이동 막대·문서 창 모양 설정 | — | 없음 | PD-447 | 같은 `문서 창` 아래 공식 항목이다(출처 39). 문서 탭은 새 문서를 새 창으로 여는 구조라 없다 |
 | 보기 | 격자 보기·격자 설정 | 격자 보기·격자 설정 | 같음 | 편집기 `view:toggle-grid`, PD-396 | 확인(출처 39) |
+| 보기 | 메모 ▸ 메모 보이기/숨기기·메모 안내선 표시·메모 내용 보기 | 같은 이름 | 일부 | 편집기 `view:memo-visibility`·`view:memo-guides`·`view:memo-list`, `apps/hwp-studio/src/memo/memo-controller.ts`, PD-1113 | 보기 메뉴의 메모 하위 항목 문구는 공식 도움말에서 확인하지 못했고(검색 근거 없음) 기존 번들 문자열을 따랐다. 보이기/숨기기는 메모 창·하이라이트·안내선을 함께 숨기고 사용자 설정에 저장하며, 안내선 토글은 선만 숨기고, 메모 내용 보기는 목록에서 편집·위치 이동·삭제를 한다 |
 | 보기 | 도구 상자(기본·서식 등) | 기본·서식 | 일부 | 편집기 `view:toolbox-basic` | 이름은 같다(출처 39). 그림·표 등 맥락 도구 상자는 확인하지 못함 |
 | 입력 | 표 | ≠ 표 ▸ 표 만들기 | 같음 | 편집기 `table:create`, PD-613 | 메뉴가 입력이 아니라 표에 있다. 대화상자는 참조 창 242×178(내용 242×146)의 `열 개수(C):`·`행 개수(R):` 입력 66×24와 옆 20×24 증감 버튼·취소→확인 50×24로 맞췄다 |
 | 입력 | 차트 | — | 없음 | | rhwp 엔진에는 기존 차트 조회·데이터 편집(`listCharts`·`getChartData`·`getChartDataByIndex`·`setChartData`·`setChartDataByIndex`)만 있고 차트를 새로 넣는 API가 `crates/consorsoffice-app/src/hwp_session.rs`에 없다. 빈 문서에서도 `listCharts()`는 `[]`이고 `insertChart`·`createChart`가 없다. 편집기 입력 메뉴(`apps/hwp-studio/index.html`)에 차트 항목과 `insert:chart` 명령이 없으며, `apps/hwp-studio/src/main.ts`의 차트 처리는 기존 차트 데이터 편집(`insert:chart-data-edit`)뿐이다. 문서·시트·슬라이드의 차트는 각 모듈 모델과 렌더러라 HWP 차트 개체로 저장할 수 없어 재사용하지 않는다 |
@@ -56,7 +57,8 @@
 | 입력 | 하이퍼링크 | 하이퍼링크 | 같음 | 편집기 `insert:hyperlink` | Ctrl+K,H |
 | 입력 | 책갈피 | 책갈피 | 같음 | 편집기 `insert:bookmark` | |
 | 입력 | 상호 참조 | — | 없음 | PD-452, `apps/hwp-studio/index.html`, `crates/consorsoffice-app/src/hwp_session.rs` | 공식 이름 확인(출처 63). 편집기 입력 메뉴(`apps/hwp-studio/index.html`)에 항목과 명령이 없고, rhwp 공개 API(`crates/consorsoffice-app/src/hwp_session.rs`)에도 상호 참조 삽입 메서드가 없다. rhwp는 `FieldType::CrossRef`(`FIELD_CROSSREF`, `%xrf`, HWPX `CROSSREF`)를 HWP5·HWPX에서 읽고 저장하는 경로만 있고(`src/parser/control.rs`, `src/serializer/hwpx/field.rs`), 내부 삽입 함수 `insert_code_field_at`(`src/document_core/queries/field_query.rs`)은 `FieldType::Date`·`Path`(`$F`)만 받으며, 공개 `insertFieldInHf`는 머리말·꼬리말의 쪽 번호·총 쪽수·파일 이름 표지 1~3만 넣는다. 참조 대상은 책갈피(`getBookmarks`)와 개요 문단(`getOutlineNavigation`)만 조회할 수 있고 그림·표·수식 캡션 목록을 주는 API가 없다(`getControls`·`getObjects`는 위치·종류만). 도움말에 command 문법과 공식 프로그램이 만든 표본이 없어 필드를 만들어도 공식 프로그램에서 열리는지 확인할 수 없다. 그래서 그림 개체 같은 대체물 없이 멈추고 TODO로 넘겼다 |
-| 입력 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment` | 공식 이름 확인(출처 47). `주석`에서 바꿈(PD-440). 공식 `주석`은 각주·미주 묶음 이름이다. 메모 모양·메모 보이기/숨기기는 확인하지 못함 |
+| 입력 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment`, `apps/hwp-studio/src/{command/memo.ts,memo/memo-dialog.ts,memo/memo-controller.ts}`, `crates/consorsoffice-formats/src/hwp_engine/{memo.rs,session.rs}`, PD-440, PD-1113 | 공식 이름 확인(출처 47). `주석`에서 바꿈(PD-440). 본문 문단에 메모를 넣고 오른쪽 메모 창 카드·하이라이트·안내선으로 보며 편집·위치 이동·삭제한다. HWPX 저장·재열기에서 작성자·시각·본문·모양·앵커를 보존하고 HWPX 필드·문단 분할 뒤 앵커를 따른다. HWP 5.0 저장은 메모를 보존하지 못하고(본문만 유지), 표 셀·글상자 메모와 답글은 막는다 |
+| 입력 | 메모 ▸ 메모 모양 | 메모 모양 | 일부 | 편집기 `insert:memo-shape`, `apps/hwp-studio/src/memo/memo-shape-dialog.ts`, `apps/hwp-studio/src/core/memo-shape.ts`, PD-1113 | 공식 이름만 확인(출처 47). 모양 대화상자의 세부 배치·문구는 공식 실캡처를 확인하지 못해(검색 근거 없음) 공통 모달 키트 규칙과 HWPX `memoPr` 필드(너비·선 종류·선 굵기·선 색·채우기·활성 색)로 구성했다. 선 종류는 실선·파선·점선·일점 쇄선·이점 쇄선 5종이고 HWPX로 왕복한다 |
 | 입력 | 필드 입력 | 필드 입력 | 같음 | 편집기 `insert:field` | Ctrl+K,E |
 | 입력 | 캡션 넣기 | ≠ 위·왼쪽 위·…·캡션 없음 | 같음 | 편집기 `insert:caption-top` 외 | 위치 8종과 없음 |
 | 입력 | 문단 띠 | 문단 띠 | 같음 | 편집기 `insert:para-band` | |
@@ -115,7 +117,7 @@
 | 보안 | 개인 정보 보호·문서 보안 설정 | ≠ 개인정보 스캔/마스킹·문서 보안 검사 | 일부 | ui/index.html | 우리 도구 메뉴의 항목이며 한글 창 메뉴에는 없음 |
 | 검토 | 맞춤법 검사 | — | 범위 밖 | PD-396 | 허용 라이선스 한국어 사전 없음(QA 결정) |
 | 검토 | 사전·유의어/반의어 사전 | — | 범위 밖 | PD-396 | 허용 사전 데이터 없음 |
-| 검토 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment` | 입력 메뉴 행과 같은 명령. 검토 메뉴에도 같은 묶음이 있다(출처 44) |
+| 검토 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment`, PD-1113 | 입력 메뉴 행과 같은 명령. 검토 메뉴에도 같은 묶음이 있다(출처 44). HWPX 기준 영속화와 HWP 5.0·표 셀·글상자 한계는 입력 메뉴 행과 같다 |
 | 검토 | 변경 내용 추적 | — | 없음 | `apps/hwp-studio/index.html`, `crates/consorsoffice-app/src/hwp_session.rs`, rhwp 0.9.3 | 편집기 검토 메뉴에 항목이 없다. rhwp는 기존 HWP5 변경 추적 레코드(`HWPTAG_TRACK_CHANGE`)의 숨김 여부를 읽어 표시에서 거르는 투영(`src/parser/tracked_viewtext.rs`의 `tracked_viewtext::project`)과 설정 비트 보존(`src/model/document.rs`의 `DocInfo::track_change_flags`)만 있고, 추적 켜기·편집 기록·표시 전환·수락/거부 API가 없다(`rhwp.d.ts` 공개 메서드에도 없음). DOC의 DOM 기반 `ui/doc-notes.js` 변경 추적은 HWP WASM 문서 모델에 쓸 수 없다 |
 | 검토 | 문서 비교 | 문서 비교 | 같음 | 편집기 `edit:compare-documents`, `apps/hwp-studio/src/main.ts`, `crates/consorsoffice-app/ui/shell-chrome.js` | 전체 편집기 명령은 있으나 앱 embed 프로필은 다른 파일을 편집기에 불러오는 문서 교체를 막으려 명령을 숨기고 macOS 네이티브 항목(`tool:hwp-compare`)도 비활성화한다 |
 | 검토 | 문서 이력 관리 | 문서 이력 관리 | 같음 | 편집기 `edit:document-history`, `apps/hwp-studio/static/storage-shim.js` | 스냅샷 저장·목록·삭제·현재 문서와 비교. 앱 embed 프로필의 불투명 출처 프레임은 IndexedDB 대신 메모리 저장소로 동작한다 |

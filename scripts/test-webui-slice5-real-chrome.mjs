@@ -1,8 +1,8 @@
-import test, { after, before } from "node:test";
+import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
+import { REPO, closeOpenDialogs, flushFrames as flushPageFrames, startRealChromeSession, waitForCondition } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
@@ -41,6 +41,15 @@ before(async () => {
   uiPort = ctx.uiPort;
 });
 
+afterEach(async () => {
+  if (!ctx) return;
+  try {
+    await closeOpenDialogs(ctx.cdp);
+  } catch {
+    // Best-effort cleanup between tests.
+  }
+});
+
 after(async () => {
   const session = ctx;
   ctx = null;
@@ -49,21 +58,12 @@ after(async () => {
 
 const js = (expr) => ctx.cdp.evalJs(expr);
 
-async function waitFor(fnExpr, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      if (await js(fnExpr)) return;
-    } catch {
-      // still loading
-    }
-    await sleep(60);
-  }
-  throw new Error(`Timed out waiting for: ${fnExpr}`);
+function waitFor(fnExpr, timeoutMs = 4000) {
+  return waitForCondition(() => js(fnExpr), fnExpr, { timeoutMs, intervalMs: 60 });
 }
 
-async function flushFrames() {
-  await js(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+function flushFrames() {
+  return flushPageFrames(ctx.cdp);
 }
 
 async function openModule(mod) {

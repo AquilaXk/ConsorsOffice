@@ -66,10 +66,20 @@ test("every real-Chrome test suite uses startRealChromeSession with guaranteed a
     if (/await\s+ctx\.browser\.stop\s*\(\s*\)\s*;\s*ctx\.server\.close\s*\(\s*\)\s*;\s*ctx\.engine\.kill\s*\(\s*\)/.test(source)) {
       violations.push(`${name}: unguarded sequential after() teardown leaks server/engine if browser.stop() throws`);
     }
+    if (/\bsleep\s*\(/.test(source) || /\bsetTimeout\s*\(/.test(source)) {
+      violations.push(`${name}: must use condition-based waitForCondition/flushFrames instead of fixed sleep()/setTimeout()`);
+    }
+    if (!/\bafterEach\s*\(\s*async\s*\(\s*\)\s*=>\s*\{[\s\S]*?closeOpenDialogs\s*\(/.test(source)) {
+      violations.push(`${name}: must register afterEach(() => closeOpenDialogs(...)) so failed tests cannot leak open modals into later tests`);
+    }
   }
 
   assert.ok(realChromeSuites.length >= 6, `expected at least 6 real-Chrome suites, found ${realChromeSuites.length}`);
   assert.deepEqual(violations, []);
+
+  // Virtualized sheet grid disables CSS scroll anchoring so Chromium does not shift scrollTop on spacer resize.
+  const stylesCss = readText(path.join(REPO, "crates/consorsoffice-app/ui/styles.css"));
+  assert.match(stylesCss, /\.sheet-viewport\s*\{[^}]*overflow-anchor:\s*none\b/, ".sheet-viewport must disable CSS scroll anchoring");
 });
 
 test("shared benchmark, harness, and WebKit audit scripts isolate teardown steps", () => {

@@ -1,8 +1,8 @@
-import test, { after, before } from "node:test";
+import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
+import { REPO, closeOpenDialogs, flushFrames, startRealChromeSession, waitForCondition } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
@@ -30,8 +30,18 @@ before(async () => {
     win: "slice4-chrome",
     width: 1300,
     height: 760,
-    settleMs: 1000,
+    readyExpr: `document.readyState === "complete" && Boolean(document.querySelector('#pane-sheet td[data-cell="A1"]'))`,
+    readyTimeoutMs: 10000,
   });
+});
+
+afterEach(async () => {
+  if (!ctx) return;
+  try {
+    await closeOpenDialogs(ctx.cdp);
+  } catch {
+    // Best-effort cleanup so a failed test never leaves an open modal behind.
+  }
 });
 
 after(async () => {
@@ -41,6 +51,7 @@ after(async () => {
 });
 
 const js = (expr) => ctx.cdp.evalJs(expr);
+const until = (check, what, timeoutMs = 8000) => waitForCondition(check, what, { timeoutMs, intervalMs: 40 });
 const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const cellText = (ref) => js(`(document.querySelector(${JSON.stringify(td(ref))}) || {}).textContent`);
 const rectOf = (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);
@@ -66,9 +77,13 @@ async function mouseClick(sel, button = "left", modifiers = 0) {
 
 async function put(ref, value) {
   await mouseClick(td(ref));
+  await until(() => js(`document.getElementById("active-cell-ref")?.textContent === ${JSON.stringify(ref)}`), `${ref} active before edit`);
   await ctx.cdp.send("Input.insertText", { text: value });
   await sendKey("Enter", "Enter", 13);
-  await sleep(80);
+  await until(() => js(`(() => {
+    const el = document.querySelector(${JSON.stringify(td(ref))});
+    return el?.textContent === ${JSON.stringify(value)} && !el.classList.contains("editing") && document.getElementById("active-cell-ref")?.textContent !== ${JSON.stringify(ref)};
+  })()`), `${ref} committed as ${value}`);
 }
 
 test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-click menus, row height, data tools, and format cells", { skip }, async () => {
@@ -77,21 +92,21 @@ test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-cl
 
   // Toolbar Σ AutoSum button on A3
   await mouseClick(td("A3"));
-  await sleep(50);
+  await until(() => js(`document.getElementById("active-cell-ref")?.textContent === "A3"`), "A3 selected");
   await mouseClick("#btn-sheet-home-autosum");
-  await sleep(200);
+  await until(async () => (await cellText("A3")) === "30", "AutoSum sets A3 to 30");
   assert.equal(await cellText("A3"), "30");
 
   // Ctrl+; inserts local YYYY-MM-DD and Ctrl+D copies A1 into B1? (C1->C2)
   await put("C1", "값");
   await mouseClick(td("C2"));
   await sendKey("d", "KeyD", 68, CTRL);
-  await sleep(160);
+  await until(async () => (await cellText("C2")) === "값", "Ctrl+D fills C2");
   assert.equal(await cellText("C2"), "값");
 
   await mouseClick(td("D1"));
   await sendKey(";", "Semicolon", 186, CTRL);
-  await sleep(160);
+  await until(async () => /^\d{4}-\d{2}-\d{2}$/.test(await cellText("D1")), "Ctrl+; inserts date in D1");
   assert.match(await cellText("D1"), /^\d{4}-\d{2}-\d{2}$/);
 
   // Non-contiguous Ctrl/Cmd+click across A1, A2 (with duplicate guard), and A3 -> deduplicated status aggregate
@@ -99,24 +114,24 @@ test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-cl
   await mouseClick(td("A2"), "left", MULTI_MOD);
   await mouseClick(td("A2"), "left", MULTI_MOD);
   await mouseClick(td("A3"), "left", MULTI_MOD);
-  await sleep(100);
+  await until(async () => /합계: 60/.test(await js(`document.getElementById("status-sheet-agg").textContent`)), "status aggregate updated");
   const summary = await js(`document.getElementById("status-sheet-agg").textContent`);
   assert.match(summary, /합계: 60/);
   assert.match(summary, /숫자 개수: 3/);
 
   // Right-click general cell opens #sheet-cell-menu; Escape closes it
   await mouseClick(td("B2"), "right");
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-cell-menu").hidden === false`), "cell menu open");
   assert.equal(await js(`document.getElementById("sheet-cell-menu").hidden`), false);
   await sendKey("Escape", "Escape", 27);
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-cell-menu").hidden === true`), "cell menu closed");
   assert.equal(await js(`document.getElementById("sheet-cell-menu").hidden`), true);
 
   // Right-click B2 -> 셀 서식… sets font, size, and 45deg rotation
   await mouseClick(td("B2"), "right");
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-cell-menu").hidden === false`), "cell menu open for format");
   await mouseClick('#sheet-cell-menu [data-sheet-ctx="cell-format"]');
-  await sleep(120);
+  await until(() => js(`document.getElementById("sheet-numfmt-dialog").open === true`), "numfmt dialog open");
   assert.equal(await js(`document.getElementById("sheet-numfmt-dialog").open`), true);
   await js(`(() => {
     const ff = document.getElementById("sheet-font-family-select");
@@ -130,20 +145,20 @@ test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-cl
     rot.dispatchEvent(new Event("input", { bubbles: true }));
   })()`);
   await mouseClick("#btn-sheet-numfmt-apply");
-  await sleep(200);
+  await until(() => js(`document.getElementById("sheet-numfmt-dialog").open === false && document.querySelector('#pane-sheet td[data-cell="B2"]')?.dataset?.rot === "45"`), "numfmt applied");
   assert.equal(await js(`document.getElementById("sheet-numfmt-dialog").open`), false);
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="B2"]').dataset.rot`), "45");
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="B2"]').style.fontFamily`), "나눔고딕");
 
   // Right-click row header -> 행 높이… sets height in 1 undo step
   await mouseClick('#pane-sheet th[data-row="2"]', "right");
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-header-menu").hidden === false`), "header menu open");
   await mouseClick('#sheet-header-menu [data-sheet-act="row-height"]');
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-size-dialog").open === true`), "size dialog open");
   assert.equal(await js(`document.getElementById("sheet-size-dialog").open`), true);
   await js(`document.getElementById("sheet-size-input").value = "32"`);
   await mouseClick("#btn-sheet-size-ok");
-  await sleep(160);
+  await until(async () => ((await rectOf(td("B2")))?.height ?? 0) >= 40, "row 2 height >= 40");
   const h2 = await rectOf(td("B2"));
   assert.ok(h2.height >= 40, `row 2 height scaled from 32pt: ${h2.height}`);
 
@@ -151,11 +166,11 @@ test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-cl
   await put("F1", "k,m,9");
   await mouseClick(td("F1"));
   await js(`document.querySelector('#menu-bar .md-item[data-sheet-act="text-to-columns"]').click()`);
-  await sleep(100);
+  await until(() => js(`document.getElementById("sheet-text-columns-dialog").open === true`), "text-to-columns dialog open");
   assert.equal(await js(`document.getElementById("sheet-text-columns-dialog").open`), true);
   await js(`(() => { const c = document.getElementById("sheet-tc-comma"); c.checked = true; c.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await mouseClick("#btn-sheet-tc-apply");
-  await sleep(180);
+  await until(async () => (await cellText("F1")) === "k" && (await cellText("H1")) === "9", "text-to-columns applied");
   assert.equal(await cellText("F1"), "k");
   assert.equal(await cellText("G1"), "m");
   assert.equal(await cellText("H1"), "9");
@@ -167,24 +182,25 @@ test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-cl
   await put("I4", "둘");
   await mouseClick(td("I2"));
   await js(`document.querySelector('#menu-bar .md-item[data-sheet-act="dedupe-dialog"]').click()`);
-  await sleep(100);
+  await until(() => js(`document.getElementById("sheet-table-dedupe-dialog").open === true`), "dedupe dialog open");
   assert.equal(await js(`document.getElementById("sheet-table-dedupe-dialog").open`), true);
   await mouseClick("#btn-sheet-dedupe-ok");
-  await sleep(180);
+  await until(async () => (await cellText("I3")) === "둘" && (await cellText("I4")) === "", "dedupe applied");
   assert.equal(await cellText("I3"), "둘");
   assert.equal(await cellText("I4"), "");
 
   // Ctrl+Space, Shift+Space, and Ctrl+Shift+L in real Chrome
   await mouseClick(td("I2"));
   await sendKey(" ", "Space", 32, CTRL);
-  await sleep(60);
+  await until(() => js(`document.querySelector('#pane-sheet td[data-cell="I1"]').classList.contains("in-range")`), "Ctrl+Space selects column");
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="I1"]').classList.contains("in-range")`), true);
   await mouseClick(td("I2"));
   await sendKey(" ", "Space", 32, SHIFT);
-  await sleep(60);
+  await until(() => js(`document.querySelector('#pane-sheet td[data-cell="A2"]').classList.contains("in-range")`), "Shift+Space selects row");
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A2"]').classList.contains("in-range")`), true);
   await mouseClick(td("I1"));
   await sendKey("L", "KeyL", 76, CTRL | SHIFT);
-  await sleep(180);
+  await until(() => js(`document.querySelector('#pane-sheet td[data-cell="I1"]').classList.contains("filter-head")`), "Ctrl+Shift+L enables filter");
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="I1"]').classList.contains("filter-head")`), true);
+  await flushFrames(ctx.cdp);
 });

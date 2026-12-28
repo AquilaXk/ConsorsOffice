@@ -1,8 +1,8 @@
-import test, { after, before } from "node:test";
+import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
+import { REPO, closeOpenDialogs, flushFrames, startRealChromeSession, waitForCondition } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 // The conditional formatting menu in a real headless browser against the real engine (PD-282): the nested submenus opened by
@@ -51,8 +51,18 @@ before(async () => {
     ui: process.env.EO_UI_DIR || undefined,
     width: 1280,
     height: 860,
-    settleMs: 1000,
+    readyExpr: `document.readyState === "complete" && Boolean(document.querySelector('#pane-sheet td[data-cell="B2"]') && window.__CONSORSOFFICE_SHEET_RULES__)`,
+    readyTimeoutMs: 10000,
   });
+});
+
+afterEach(async () => {
+  if (!ctx) return;
+  try {
+    await closeOpenDialogs(ctx.cdp);
+  } catch {
+    // Best-effort cleanup so a failed test never leaks an open modal into subsequent tests.
+  }
 });
 
 after(async () => {
@@ -69,7 +79,7 @@ const key = async (name, modifiers = 0) => {
 };
 const text = (value) => ctx.cdp.send("Input.insertText", { text: value });
 const js = (expression) => ctx.cdp.evalJs(expression);
-const mouse = (type, x, y) => ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+const mouse = (type, x, y) => ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
 const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const rectOf = (selector) => js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; })()`);
 
@@ -83,20 +93,15 @@ async function click(ref) {
 }
 async function put(ref, value) {
   await click(ref);
+  await until(() => js(`document.getElementById("active-cell-ref")?.textContent === ${JSON.stringify(ref)}`), `${ref} active before edit`);
   await text(value);
   await key("Enter");
-  await sleep(60);
+  await until(() => js(`(() => {
+    const el = document.querySelector(${JSON.stringify(td(ref))});
+    return el?.textContent === ${JSON.stringify(value)} && !el.classList.contains("editing") && document.getElementById("active-cell-ref")?.textContent !== ${JSON.stringify(ref)};
+  })()`), `${ref} committed as ${value}`);
 }
-const until = async (check, what, ms = 8000) => {
-  const end = Date.now() + ms;
-  let last;
-  while (Date.now() < end) {
-    last = await check();
-    if (last) return last;
-    await sleep(80);
-  }
-  assert.fail(`timed out: ${what} (${JSON.stringify(last)})`);
-};
+const until = (check, what, ms = 8000) => waitForCondition(check, what, { timeoutMs: ms, intervalMs: 50 });
 
 // The element of the menu path: `labels` name the rows from the 서식 menu down, a leaf may be a selector instead.
 const menuEl = (labels, leaf) => `(() => {
@@ -137,11 +142,12 @@ async function shoot(name) {
   fs.mkdirSync(SHOTS, { recursive: true });
   for (const mode of ["light", "dark"]) {
     await js(`window.__CONSORSOFFICE_THEME__.setMode(${JSON.stringify(mode)})`);
-    await sleep(250);
+    await flushFrames(ctx.cdp);
     const shot = await ctx.cdp.send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(path.join(SHOTS, `${name}-${mode}.png`), Buffer.from(shot.result.data, "base64"));
   }
   await js(`window.__CONSORSOFFICE_THEME__.setMode("light")`);
+  await flushFrames(ctx.cdp);
 }
 
 const rulesOf = () => js(`JSON.stringify(Object.values(window.__CONSORSOFFICE_SHEET_RULES__.getAll()).flatMap((r) => r.cf))`).then(JSON.parse);
@@ -153,14 +159,14 @@ const field = (id) => js(`document.getElementById(${JSON.stringify(id)}).value`)
 async function typeInto(id, value) {
   await js(`(() => { const el = document.getElementById(${JSON.stringify(id)}); el.focus(); el.select(); })()`);
   await text(value);
-  await sleep(250);
+  await until(async () => (await field(id)) === value, `${id} holds ${value}`);
 }
 const ok = async () => {
   const at = await until(() => centerOf(`document.getElementById("btn-sheet-cfq-ok")`), "quick dialog OK button");
   await mouse("mouseMoved", at.x, at.y);
   await mouse("mousePressed", at.x, at.y);
   await mouse("mouseReleased", at.x, at.y);
-  await sleep(150);
+  await until(async () => (await dialogOpen("sheet-cfq-dialog")) === false, "quick dialog closed");
 };
 
 const VALUES = { B2: "1", B3: "2", B4: "3", B5: "4", B6: "5" };
@@ -172,7 +178,7 @@ test("the cells are typed and the 서식 menu has the conditional formatting sub
   await chooseFromMenu(["조건부 서식", "셀 강조 규칙"], "다음 값의 사이에 있음…");
   assert.equal(await dialogOpen("sheet-cfq-dialog"), true, "the item opened its dialog");
   await js(`document.getElementById("sheet-cfq-dialog").close()`);
-  await sleep(100);
+  await until(async () => (await dialogOpen("sheet-cfq-dialog")) === false, "sheet-cfq-dialog closed");
   // The panels are shown by hover only; every level stays inside the window.
   await openMenuFromTab("format");
   const sub = await until(() => centerOf(menuEl(["조건부 서식"])), "the submenu row");
@@ -210,8 +216,9 @@ test("보다 큼 previews on the sheet while the value and format change; Escape
   assert.equal(await until(async () => (await look("B5")).bg === "#c6efce" && "#c6efce", "the green format"), "#c6efce");
   assert.equal((await rulesOf()).length, 1);
   await key("Escape");
-  await sleep(200);
+  await until(async () => (await dialogOpen("sheet-cfq-dialog")) === false, "Escape closes quick dialog");
   assert.equal(await dialogOpen("sheet-cfq-dialog"), false);
+  await until(async () => (await rulesOf()).length === 0, "Escape puts the rules back");
   assert.deepEqual(await rulesOf(), [], "Escape puts the rules back");
   await unpainted("B5");
   assert.equal(await js(`document.activeElement && document.activeElement.id !== "sheet-cfq-a"`), true);
@@ -228,11 +235,11 @@ test("accepting the dialog is one undo step; undo and redo take the rule away an
   await painted("B6", "bg");
   await click("B2");
   await key("z", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 0, "one undo removes the rule the dialog made");
   assert.deepEqual(await rulesOf(), [], "one undo removes the rule the dialog made");
   await unpainted("B6");
   await key("y", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 1, "redo brings it back");
   assert.equal((await rulesOf()).length, 1, "redo brings it back");
   await painted("B6", "bg");
 });
@@ -250,11 +257,12 @@ test("the data bar, color scale and icon set galleries add a rule at once, and e
   assert.deepEqual((await rulesOf()).map((r) => r.t), ["icons", "scale", "bar"], "the newest rule is first");
   await shoot("galleries-applied");
   await key("z", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 2, "undo removes icon set rule");
   assert.deepEqual((await rulesOf()).map((r) => r.t), ["scale", "bar"]);
   await key("z", CTRL);
+  await until(async () => (await rulesOf()).length === 1, "undo removes scale rule");
   await key("z", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 0, "undo removes bar rule");
   assert.deepEqual(await rulesOf(), []);
 });
 
@@ -279,15 +287,17 @@ test("the rule manager lists the rules of the selection or of the sheet with a p
   assert.deepEqual((await rows("#sheet-cf-list li")).map((r) => r.kinds), ["bar", "style", "scale"]);
   await shoot("manager-sheet");
   await js(`document.getElementById("sheet-cf-dialog").close()`);
-  await sleep(100);
+  await until(async () => (await dialogOpen("sheet-cf-dialog")) === false, "rule manager closed");
   await click("B2");
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
   await chooseFromMenu(["조건부 서식", "규칙 지우기"], "선택한 셀에서 규칙 지우기");
+  await until(async () => (await rulesOf()).length === 1, "only the bar elsewhere is left");
   assert.deepEqual((await rulesOf()).map((r) => r.t), ["bar"], "only the bar elsewhere is left");
   await chooseFromMenu(["조건부 서식", "규칙 지우기"], "전체 시트에서 규칙 지우기");
+  await until(async () => (await rulesOf()).length === 0, "sheet rules cleared");
   assert.deepEqual(await rulesOf(), []);
   await key("z", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 1, "clearing the sheet is one undo step");
   assert.equal((await rulesOf()).length, 1, "clearing the sheet is one undo step");
 });
 
@@ -297,11 +307,11 @@ const RED = "rgb(255, 0, 0)";
 const computed = (ref, prop) => js(`getComputedStyle(document.querySelector(${JSON.stringify(td(ref))}))[${JSON.stringify(prop)}]`);
 // Opens the drop-down of a dialog's format list (the page draws its own, so it is in the screenshots).
 async function openFormatList() {
-  const at = await centerOf(`document.getElementById("sheet-cfq-format-select").parentElement.querySelector(".custom-select-trigger")`);
+  const at = await until(() => centerOf(`document.getElementById("sheet-cfq-format-select").parentElement.querySelector(".custom-select-trigger")`), "format select trigger");
   await mouse("mouseMoved", at.x, at.y);
   await mouse("mousePressed", at.x, at.y);
   await mouse("mouseReleased", at.x, at.y);
-  await sleep(150);
+  await until(() => js(`document.querySelector('#sheet-cfq-dialog .custom-select.open') !== null`), "format list open");
 }
 
 test("the format list of the quick dialogs draws a thin red outline from the engine's answer, in one undo step", { skip }, async () => {
@@ -315,7 +325,7 @@ test("the format list of the quick dialogs draws a thin red outline from the eng
   assert.deepEqual(labels.slice(-2), ["빨강 테두리", "사용자 지정 서식…"]);
   // The drop-down is longer than the dialog under it, so the dialog is scrolled to show the whole list.
   await js(`document.querySelector('#sheet-cfq-dialog .custom-select-option[data-value="custom"]').scrollIntoView({ block: "nearest" })`);
-  await sleep(100);
+  await flushFrames(ctx.cdp);
   await shoot("format-list");
   const option = await centerOf(`document.querySelector('#sheet-cfq-dialog .custom-select-option[data-value="red-border"]')`);
   await mouse("mouseMoved", option.x, option.y);
@@ -333,12 +343,12 @@ test("the format list of the quick dialogs draws a thin red outline from the eng
   await click("B2");
   await shoot("red-border-sheet");
   await key("z", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 0, "one undo takes the rule away");
   assert.deepEqual(await rulesOf(), [], "one undo takes the rule away");
   await until(async () => (await computed("B5", "borderRightColor")) !== RED, "the outline is gone after undo");
   assert.notEqual(await computed("B4", "borderBottomColor"), RED);
   await key("y", CTRL);
-  await sleep(300);
+  await until(async () => (await rulesOf()).length === 1, "redo brings the rule back");
   assert.equal((await rulesOf()).length, 1, "redo brings the rule back");
   await until(async () => (await computed("B5", "borderRightColor")) === RED, "the outline is back after redo");
 });
@@ -367,6 +377,7 @@ test("the custom format of a quick dialog opens the manager with the rule", { sk
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
   await chooseFromMenu(["조건부 서식", "상위/하위 규칙"], "상위 10%…");
   await typeInto("sheet-cfq-n", "40");
+  await until(async () => (await rulesOf())[0]?.percent === true, "top 10% preview applied");
   assert.equal((await rulesOf())[0].percent, true);
   await js(`(() => { const s = document.getElementById("sheet-cfq-format-select"); s.value = "custom"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await until(async () => (await rulesOf()).length === 0, "the preview is off for a custom format");

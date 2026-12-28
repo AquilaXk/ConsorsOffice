@@ -1,8 +1,8 @@
-import test, { after, before } from "node:test";
+import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
+import { REPO, closeOpenDialogs, flushFrames, startRealChromeSession, waitForCondition } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 // The sheet in a real headless browser against the real engine (PD-280): the edit box that grows with its text and the
@@ -39,8 +39,18 @@ before(async () => {
     win: "real-chrome",
     width: 1100,
     height: 700,
-    settleMs: 1000,
+    readyExpr: `document.readyState === "complete" && Boolean(document.querySelector('#pane-sheet td[data-cell="A1"]') && window.__CONSORSOFFICE_SHEET_LAYOUT__)`,
+    readyTimeoutMs: 10000,
   });
+});
+
+afterEach(async () => {
+  if (!ctx) return;
+  try {
+    await closeOpenDialogs(ctx.cdp);
+  } catch {
+    // Best-effort cleanup so a failed test never leaves an open modal behind.
+  }
 });
 
 after(async () => {
@@ -48,6 +58,8 @@ after(async () => {
   ctx = null;
   await session?.stop();
 });
+
+const until = (check, what, timeoutMs = 8000) => waitForCondition(check, what, { timeoutMs, intervalMs: 40 });
 
 const key = async (name, modifiers = 0) => {
   const [vk, code] = KEYS[name];
@@ -60,20 +72,34 @@ const js = (expression) => ctx.cdp.evalJs(expression);
 const rectOf = (selector) => js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; })()`);
 const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const rowHeight = (ref) => js(`document.querySelector(${JSON.stringify(td(ref))}).closest("tr").getBoundingClientRect().height`);
-const mouse = (type, x, y, clickCount = 1) => ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
-// Scrolls the grid so the row of `ref` is near the top (rows are 22px until a test sets one), then waits for the window.
+const mouse = (type, x, y, clickCount = 1, buttons = type === "mousePressed" ? 1 : 0) =>
+  ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && buttons === 0 ? "none" : "left", buttons, clickCount });
+// Scrolls the grid so the row of `ref` is near the top (rows are 22px until a test sets one), then waits for the cell inside viewport.
 async function show(ref) {
   const row = Number(ref.replace(/^[A-Z]+/, ""));
-  await js(`(() => { const vp = document.getElementById("sheet-viewport"); vp.scrollTop = ${Math.max(0, row - 6) * 22}; vp.scrollLeft = 0; })()`);
-  await sleep(80);
+  const targetTop = Math.max(0, row - 6) * 22;
+  await js(`(() => { const vp = document.getElementById("sheet-viewport"); vp.scrollTop = ${targetTop}; vp.scrollLeft = 0; })()`);
+  await flushFrames(ctx.cdp);
+  let lastState = null;
+  await until(async () => {
+    const r = await rectOf(td(ref));
+    const vp = await rectOf("#sheet-viewport");
+    lastState = { r, vp, scrollTop: await js(`document.getElementById("sheet-viewport").scrollTop`) };
+    return r && vp && r.width > 0 && r.height > 0 && r.top >= vp.top && r.bottom <= vp.bottom && r.left >= vp.left && r.right <= vp.right ? r : null;
+  }, () => `${ref} visible inside viewport after scroll: ${JSON.stringify(lastState)}`);
 }
-async function click(ref) {
+async function click(ref, { expectActive = true } = {}) {
   await show(ref);
   const r = await rectOf(td(ref));
   assert.ok(r, `${ref} is on the screen`);
   await mouse("mouseMoved", r.left + r.width / 2, r.top + r.height / 2);
   await mouse("mousePressed", r.left + r.width / 2, r.top + r.height / 2);
   await mouse("mouseReleased", r.left + r.width / 2, r.top + r.height / 2);
+  if (expectActive) {
+    await until(async () => (await active()) === ref, `${ref} active after click`);
+  } else {
+    await flushFrames(ctx.cdp);
+  }
 }
 const active = () => js(`document.getElementById("active-cell-ref").textContent`);
 const cellText = (ref) => js(`(document.querySelector(${JSON.stringify(td(ref))}) || {}).textContent`);
@@ -81,9 +107,13 @@ const inRange = () => js(`JSON.stringify([...document.querySelectorAll("#pane-sh
 // Types `value` into `ref` and ends with `end` (Enter or Tab).
 async function put(ref, value, end = "Enter") {
   await click(ref);
+  await until(async () => (await active()) === ref, `${ref} active before edit`);
   await text(value);
   await key(end);
-  await sleep(60);
+  await until(() => js(`(() => {
+    const el = document.querySelector(${JSON.stringify(td(ref))});
+    return el?.textContent === ${JSON.stringify(value)} && !el.classList.contains("editing") && document.getElementById("active-cell-ref")?.textContent !== ${JSON.stringify(ref)};
+  })()`), `${ref} committed as ${value}`);
 }
 
 const CELLS = { B2: "1", B3: "2", B4: "3", B7: "4", B8: "5", C2: "x", D2: "y", G2: "z" };
@@ -130,7 +160,7 @@ test("Enter and Tab walk a range; typed values are committed in it and the range
   assert.equal(await active(), "C2");
   await text("7");
   await key("Tab");
-  await sleep(60);
+  await until(async () => (await cellText("C2")) === "7" && (await active()) === "B3", "C2 committed and moved to B3");
   assert.equal(await cellText("C2"), "7", "the value typed in the range is committed");
   assert.equal(await active(), "B3");
   assert.deepEqual(await inRange(), ["B2", "B3", "C2", "C3"]);
@@ -142,7 +172,7 @@ test("a row of Tabs sends the Enter back to the column it started in", { skip },
   await key("Tab");
   await text("c");
   await key("Enter");
-  await sleep(60);
+  await until(async () => (await active()) === "B11" && (await cellText("D10")) === "c", "Enter returned to B11");
   assert.equal(await active(), "B11");
   assert.deepEqual([await cellText("B10"), await cellText("C10"), await cellText("D10")], ["a", "b", "c"]);
 });
@@ -170,7 +200,7 @@ test("Home, Ctrl+Home, Ctrl+End and the page keys", { skip }, async () => {
 test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen pane and resets scroll (PD-350)", { skip }, async () => {
   await click("B3");
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="sheet-mod-freeze"]').click()`);
-  await sleep(150);
+  await until(() => js(`(() => { const f = window.__CONSORSOFFICE_SHEET_LAYOUT__.freezeOf("Sheet1"); return Boolean(f && f.rows === 2 && f.cols === 1); })()`), "freeze applied");
   try {
     await click("G30");
     await js(`(() => {
@@ -178,10 +208,11 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
       vp.scrollTop = 600;
       vp.scrollLeft = 240;
     })()`);
-    await sleep(80);
+    await until(() => js(`document.getElementById("sheet-viewport").scrollTop > 0 && document.getElementById("sheet-viewport").scrollLeft > 0`), "viewport scrolled");
     await key("Home", CTRL);
-    await sleep(80);
+    await until(async () => (await active()) === "B3", "Ctrl+Home moves to B3 when rows 1-2 and col A are frozen");
     assert.equal(await active(), "B3", "Ctrl+Home moves to B3 when rows 1-2 and col A are frozen");
+    await until(() => js(`(() => { const vp = document.getElementById("sheet-viewport"); return vp.scrollTop === 0 && vp.scrollLeft === 0; })()`), "scroll reset to 0,0");
     const scrolled = await js(`JSON.stringify((() => {
       const vp = document.getElementById("sheet-viewport");
       return { top: vp.scrollTop, left: vp.scrollLeft };
@@ -190,10 +221,12 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
 
     await click("A1");
     await key("Home", CTRL);
+    await until(async () => (await active()) === "B3", "Ctrl+Home from A1 moves to B3");
     assert.equal(await active(), "B3", "Ctrl+Home from inside the frozen pane moves to B3");
 
     await click("D4");
     await key("Home");
+    await until(async () => (await active()) === "A4", "Home moves to A4");
     assert.equal(await active(), "A4", "Home without Ctrl returns to column A");
 
     await click("D4");
@@ -215,10 +248,11 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
       vp.scrollTop = 600;
       vp.scrollLeft = 240;
     })()`);
-    await sleep(80);
+    await until(() => js(`document.getElementById("sheet-viewport").scrollTop > 0 && document.getElementById("sheet-viewport").scrollLeft > 0`), "viewport scrolled for merge test");
     await key("Home", CTRL);
-    await sleep(80);
+    await until(async () => (await active()) === "A2", "cross-freeze merge lands on A2");
     assert.equal(await active(), "A2", "cross-freeze merge lands on A2");
+    await until(() => js(`(() => { const vp = document.getElementById("sheet-viewport"); return vp.scrollTop === 0 && vp.scrollLeft === 0; })()`), "merge scroll reset to 0,0");
     const mergeScroll = await js(`JSON.stringify((() => {
       const vp = document.getElementById("sheet-viewport");
       return { top: vp.scrollTop, left: vp.scrollLeft };
@@ -227,9 +261,10 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
   } finally {
     await js(`window.__CONSORSOFFICE_SHEET_LAYOUT__.removeMerges("Sheet1", 1, 1, 10, 10)`);
     await js(`document.querySelector('.md-item[data-sheet-act="freeze-clear"]').click()`);
-    await sleep(120);
+    await until(() => js(`window.__CONSORSOFFICE_SHEET_LAYOUT__.freezeOf("Sheet1") === null`), "freeze cleared");
     await click("A1");
     await key("Home", CTRL);
+    await until(async () => (await active()) === "A1", "Ctrl+Home returns to A1 after freeze clear");
     assert.equal(await active(), "A1");
   }
 });
@@ -240,6 +275,7 @@ test("the cell being edited grows to the right over its neighbours, keeps the ro
   const below = await rectOf(td("B15"));
   await click("B14");
   await text("글자가 칸보다 길어지면 편집 칸이 오른쪽으로 넓어진다 abcdefghij");
+  await until(() => js(`document.querySelector(${JSON.stringify(td("B14"))}).classList.contains("edit-grow")`), "B14 edit-grow active");
   const grown = await rectOf(td("B14"));
   assert.ok(grown.width > before.width + 150, `the box grew from ${before.width} to ${grown.width}`);
   assert.equal(grown.height, before.height);
@@ -248,6 +284,7 @@ test("the cell being edited grows to the right over its neighbours, keeps the ro
   assert.equal(await js(`document.querySelector(${JSON.stringify(td("B14"))}).classList.contains("edit-grow")`), true);
   await key("Backspace");
   await key("Escape");
+  await until(() => js(`!document.querySelector(${JSON.stringify(td("B14"))}).classList.contains("edit-grow") && !document.querySelector(${JSON.stringify(td("B14"))}).classList.contains("editing")`), "B14 exited edit-grow after Esc");
   const back = await rectOf(td("B14"));
   assert.equal(back.width, before.width);
   assert.equal(await js(`document.querySelector(${JSON.stringify(td("B14"))}).style.getPropertyValue("--ew")`), "");
@@ -256,7 +293,10 @@ test("the cell being edited grows to the right over its neighbours, keeps the ro
 test("a long text reaching the right edge of the view wraps and the box grows down, over the rows below", { skip }, async () => {
   await click("H16");
   await text("가".repeat(150));
-  const box = await rectOf(td("H16"));
+  const box = await until(async () => {
+    const r = await rectOf(td("H16"));
+    return r && r.height > 60 ? r : null;
+  }, "H16 wrapped edit-grow height > 60");
   const view = await rectOf("#sheet-viewport");
   const below = await rectOf(td("H18"));
   assert.ok(box.right <= view.right, `the box (${box.right}) stays in the view (${view.right})`);
@@ -264,64 +304,75 @@ test("a long text reaching the right edge of the view wraps and the box grows do
   assert.ok(below.top < box.bottom, "it lies over the rows below");
   assert.equal(await rowHeight("H16"), 22, "the row keeps its height");
   await key("Enter");
-  await sleep(100);
+  await until(async () => (await rectOf(td("H16")))?.height === 22 && (await cellText("H16")) === "가".repeat(150), "H16 committed and returned to 22px");
   assert.equal((await rectOf(td("H16"))).height, 22);
   assert.equal(await cellText("H16"), "가".repeat(150));
 });
 
 test("a wrapping cell in a row whose height is set by hand grows down over the rows below", { skip }, async () => {
   await show("B20");
-  const head = await rectOf('#pane-sheet th[data-row="20"] .row-resizer');
+  const head = await until(() => rectOf('#pane-sheet th[data-row="20"] .row-resizer'), "the row resizer of row 20");
   assert.ok(head, "the row resizer of row 20");
   const x = head.left + head.width / 2;
   const y = head.top + head.height / 2;
   await mouse("mouseMoved", x, y);
   await mouse("mousePressed", x, y);
-  await mouse("mouseMoved", x, y + 20);
+  await mouse("mouseMoved", x, y + 20, 1, 1);
   await mouse("mouseReleased", x, y + 20);
   await click("B20");
   await js(`[...document.querySelectorAll("#icon-toolbar .tb-btn")].find((b) => (b.textContent || "").replace(/\\s+/g, "").includes("줄바꿈")).click()`);
-  await sleep(200);
+  await until(() => js(`getComputedStyle(document.querySelector('#pane-sheet td[data-cell="B20"]')).whiteSpace === "pre-wrap"`), "wrap style applied on B20");
   await click("B20");
   const fixed = await rectOf(td("B20"));
   assert.ok(fixed.height > 36 && fixed.height < 46, `the row is 42px (${fixed.height})`);
   const below = await rectOf(td("B22"));
   await text("줄바꿈 서식 칸은 높이를 정한 행에서도 아래로 넓어진다 아래로 넓어진다");
-  const grown = await rectOf(td("B20"));
+  const grown = await until(async () => {
+    const r = await rectOf(td("B20"));
+    return r && r.height > fixed.height + 20 ? r : null;
+  }, "B20 edit-grow expanded vertically");
   assert.ok(grown.height > fixed.height + 20, `the box grew from ${fixed.height} to ${grown.height}`);
   assert.equal(grown.width, fixed.width, "a wrapping cell keeps its width");
   assert.equal((await rectOf(td("B22"))).top, below.top, "the rows below stay");
   await key("Escape");
+  await until(() => js(`!document.querySelector(${JSON.stringify(td("B20"))}).classList.contains("editing")`), "B20 exited editing after Esc");
 });
 
 test("the cell format dialog lists the categories in order and shows what the engine makes of the 기타 and fraction codes", { skip }, async () => {
   await click("B2");
   await js(`document.querySelector('[data-sheet-numfmt="dialog"]').click()`);
-  await sleep(500);
-  const kinds = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#sheet-numfmt-kind-select option")].map((o) => o.textContent))`));
-  assert.deepEqual(kinds, ["일반", "숫자", "통화", "회계", "날짜", "시간", "백분율", "분수", "지수", "텍스트", "기타", "사용자 지정"]);
-  const sampleOf = async (kind, code) => {
-    await js(`(() => { const k = document.getElementById("sheet-numfmt-kind-select"); k.value = ${JSON.stringify(kind)}; k.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    await sleep(300);
-    await js(`(() => { const l = document.getElementById("sheet-numfmt-list-select"); l.value = ${JSON.stringify(code)}; l.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    await sleep(400);
-    return js(`document.getElementById("sheet-numfmt-sample").textContent`);
-  };
-  assert.equal(await sampleOf("special", "00000"), "00001", "B2 holds 1");
-  assert.equal(await sampleOf("special", "000000-0000000"), "000000-0000001");
-  assert.equal(await sampleOf("special", "[DBNum4]General"), "일");
-  assert.equal((await sampleOf("fraction", "# ?/?")).trim(), "1", "a whole number keeps the blanks of its fraction part");
-  await js(`document.getElementById("sheet-numfmt-dialog").close?.()`);
+  await until(() => js(`document.getElementById("sheet-numfmt-dialog")?.open === true && document.querySelectorAll("#sheet-numfmt-kind-select option").length >= 12`), "cell format dialog open");
+  try {
+    const kinds = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#sheet-numfmt-kind-select option")].map((o) => o.textContent))`));
+    assert.deepEqual(kinds, ["일반", "숫자", "통화", "회계", "날짜", "시간", "백분율", "분수", "지수", "텍스트", "기타", "사용자 지정"]);
+    const sampleOf = async (kind, code, expected) => {
+      await js(`(() => { const k = document.getElementById("sheet-numfmt-kind-select"); k.value = ${JSON.stringify(kind)}; k.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await until(() => js(`Array.from(document.querySelectorAll("#sheet-numfmt-list-select option")).some((o) => o.value === ${JSON.stringify(code)})`), `list contains ${code}`);
+      await js(`(() => { const l = document.getElementById("sheet-numfmt-list-select"); l.value = ${JSON.stringify(code)}; l.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await until(async () => {
+        const cur = await js(`document.getElementById("sheet-numfmt-sample").textContent`);
+        return expected ? cur.trim() === expected.trim() : cur.length > 0;
+      }, `sample preview for ${code}`);
+      return js(`document.getElementById("sheet-numfmt-sample").textContent`);
+    };
+    assert.equal(await sampleOf("special", "00000", "00001"), "00001", "B2 holds 1");
+    assert.equal(await sampleOf("special", "000000-0000000", "000000-0000001"), "000000-0000001");
+    assert.equal(await sampleOf("special", "[DBNum4]General", "일"), "일");
+    assert.equal((await sampleOf("fraction", "# ?/?", "1")).trim(), "1", "a whole number keeps the blanks of its fraction part");
+  } finally {
+    await js(`document.getElementById("sheet-numfmt-dialog").close?.()`);
+    await until(() => js(`document.getElementById("sheet-numfmt-dialog")?.open === false`), "cell format dialog closed");
+  }
 });
 
 test("F3 (이름 붙여넣기) handles empty focus, arrow keys, double-click, menu aria-expanded, and outside click in real Chrome", { skip }, async () => {
   await click("E2");
   await key("F3");
-  await sleep(100);
+  await until(() => js(`document.getElementById("sheet-name-paste-dialog")?.open === true`), "F3 opens empty paste-name dialog");
   assert.equal(await js(`document.getElementById("sheet-name-paste-dialog").open`), true);
   assert.equal(await js(`document.activeElement?.classList?.contains("dialog-close")`), false, "empty F3 never focuses the close button");
   await key("Escape");
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-name-paste-dialog")?.open === false`), "Escape closes empty paste-name dialog");
   assert.equal(await js(`document.getElementById("sheet-name-paste-dialog").open`), false);
 
   const defineViaNameBox = async (ref, name) => {
@@ -334,23 +385,23 @@ test("F3 (이름 붙여넣기) handles empty focus, arrow keys, double-click, me
     await js(`(() => { const el = document.getElementById("active-cell-ref"); el.focus(); const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); })()`);
     await text(name);
     await key("Enter");
-    await sleep(120);
+    await until(() => js(`window.__CONSORSOFFICE_SHEET_NAMES__?.getAll?.()?.some?.((d) => d.name === ${JSON.stringify(name)})`), `defined name ${name} saved`);
   };
   await defineViaNameBox("B2", "가_첫째");
   await defineViaNameBox("B4", "나_둘째");
 
   await click("E2");
   await text("=10+");
-  await sleep(80);
+  await until(async () => (await cellText("E2")) === "=10+", "E2 holds =10+");
   await key("F3");
-  await sleep(120);
+  await until(() => js(`document.getElementById("sheet-name-paste-dialog")?.open === true && document.querySelector('#sheet-name-paste-list li[aria-selected="true"]')?.dataset?.index === "0"`), "F3 opens populated paste-name dialog");
   assert.equal(await js(`document.getElementById("sheet-name-paste-dialog").open`), true);
   assert.equal(await js(`document.querySelector('#sheet-name-paste-list li[aria-selected="true"]')?.dataset?.index`), "0");
   await key("ArrowDown");
-  await sleep(60);
+  await until(() => js(`document.querySelector('#sheet-name-paste-list li[aria-selected="true"]')?.dataset?.index === "1"`), "ArrowDown selects index 1");
   assert.equal(await js(`document.querySelector('#sheet-name-paste-list li[aria-selected="true"]')?.dataset?.index`), "1");
   await key("ArrowUp");
-  await sleep(60);
+  await until(() => js(`document.querySelector('#sheet-name-paste-list li[aria-selected="true"]')?.dataset?.index === "0"`), "ArrowUp selects index 0");
   assert.equal(await js(`document.querySelector('#sheet-name-paste-list li[aria-selected="true"]')?.dataset?.index`), "0");
 
   const row1 = await rectOf('#sheet-name-paste-list li[data-index="1"]');
@@ -362,84 +413,86 @@ test("F3 (이름 붙여넣기) handles empty focus, arrow keys, double-click, me
   await mouse("mouseReleased", rx, ry, 1);
   await mouse("mousePressed", rx, ry, 2);
   await mouse("mouseReleased", rx, ry, 2);
-  await sleep(120);
+  await until(() => js(`document.getElementById("sheet-name-paste-dialog")?.open === false`), "double-click closes paste-name dialog");
 
   assert.equal(await js(`document.getElementById("sheet-name-paste-dialog").open`), false, "double-click confirms and closes dialog");
   assert.equal(await cellText("E2"), "=10+나_둘째", "double-clicked name inserts without premature commit");
   await key("Enter");
-  await sleep(150);
+  await until(async () => (await cellText("E2")) === "13", "real engine evaluates 10 + B4 (3)");
   assert.equal(await cellText("E2"), "13", "real engine evaluates 10 + B4 (3)");
 
   // Opening 수식 -> 수식에서 사용 -> 이름 붙여넣기 resets aria-expanded cleanly and outside click closes Name Box dropdown.
   const openUseMenu = async () => {
     await js(`(() => { const item = document.querySelector('.menu-item[data-menu="formula"]'); if (!item.classList.contains("open")) item.querySelector(".menu-title")?.click(); })()`);
-    await sleep(80);
+    await until(() => js(`document.querySelector('.menu-item[data-menu="formula"] .menu-title')?.getAttribute("aria-expanded") === "true"`), "formula menu open");
     assert.equal(await js(`document.querySelector('.menu-item[data-menu="formula"] .menu-title')?.getAttribute("aria-expanded")`), "true");
-    const subRect = await js(`(() => { const el = document.getElementById("sheet-name-use-menu")?.closest(".md-sub"); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);
+    const subRect = await until(() => js(`(() => { const el = document.getElementById("sheet-name-use-menu")?.closest(".md-sub"); if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; })()`), "수식에서 사용 submenu trigger visible");
     assert.ok(subRect && subRect.width > 0, "수식에서 사용 submenu trigger is visible");
     await mouse("mouseMoved", subRect.left + subRect.width / 2, subRect.top + subRect.height / 2, 1);
-    await sleep(80);
+    await until(() => js(`(() => { const el = document.querySelector('.md-item[data-sheet-act="name-paste"]'); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`), "수식에서 사용 submenu open");
   };
 
   await click("F2");
   await text("=20+");
-  await sleep(60);
+  await until(async () => (await cellText("F2")) === "=20+", "F2 holds =20+");
   await openUseMenu();
-  const useItem = await rectOf('#sheet-name-use-menu .md-item[data-name-use="가_첫째"]');
+  const useItem = await until(() => rectOf('#sheet-name-use-menu .md-item[data-name-use="가_첫째"]'), "가_첫째 item visible");
   assert.ok(useItem && useItem.width > 0, "가_첫째 item visible in 수식에서 사용");
   await mouse("mouseMoved", useItem.left + useItem.width / 2, useItem.top + useItem.height / 2, 1);
   await mouse("mousePressed", useItem.left + useItem.width / 2, useItem.top + useItem.height / 2, 1);
   await mouse("mouseReleased", useItem.left + useItem.width / 2, useItem.top + useItem.height / 2, 1);
-  await sleep(100);
+  await until(async () => (await cellText("F2")) === "=20+가_첫째", "가_첫째 inserted into F2");
   assert.equal(await cellText("F2"), "=20+가_첫째");
   await key("Enter");
-  await sleep(140);
+  await until(async () => (await cellText("F2")) === "21", "real engine evaluates 20 + B2 (1)");
   assert.equal(await cellText("F2"), "21", "real engine evaluates 20 + B2 (1)");
 
   await openUseMenu();
-  const pasteItem = await rectOf('.md-item[data-sheet-act="name-paste"]');
+  const pasteItem = await until(() => rectOf('.md-item[data-sheet-act="name-paste"]'), "이름 붙여넣기 item visible");
   assert.ok(pasteItem && pasteItem.width > 0, "이름 붙여넣기 item visible in 수식에서 사용");
   await mouse("mouseMoved", pasteItem.left + pasteItem.width / 2, pasteItem.top + pasteItem.height / 2, 1);
   await mouse("mousePressed", pasteItem.left + pasteItem.width / 2, pasteItem.top + pasteItem.height / 2, 1);
   await mouse("mouseReleased", pasteItem.left + pasteItem.width / 2, pasteItem.top + pasteItem.height / 2, 1);
-  await sleep(100);
+  await until(() => js(`document.getElementById("sheet-name-paste-dialog")?.open === true && document.querySelector('.menu-item[data-menu="formula"] .menu-title')?.getAttribute("aria-expanded") === "false"`), "paste dialog opened from menu");
   assert.equal(await js(`document.querySelector('.menu-item[data-menu="formula"] .menu-title')?.getAttribute("aria-expanded")`), "false");
   assert.equal(await js(`document.getElementById("sheet-name-paste-dialog").open`), true);
   await key("Escape");
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-name-paste-dialog")?.open === false`), "Escape closes paste dialog");
 
   const dropBtn = await rectOf("#btn-name-box-list");
   assert.ok(dropBtn);
   await click("G2");
   await text("=1+");
-  await sleep(50);
+  await until(async () => (await cellText("G2")) === "=1+", "G2 holds =1+");
   await mouse("mouseMoved", dropBtn.left + dropBtn.width / 2, dropBtn.top + dropBtn.height / 2, 1);
   await mouse("mousePressed", dropBtn.left + dropBtn.width / 2, dropBtn.top + dropBtn.height / 2, 1);
   await mouse("mouseReleased", dropBtn.left + dropBtn.width / 2, dropBtn.top + dropBtn.height / 2, 1);
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-name-box-list").hidden === false`), "Name Box dropdown open");
   assert.equal(await js(`document.getElementById("sheet-name-box-list").hidden`), false);
   await key("Escape");
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-name-box-list").hidden === true`), "Escape closes Name Box dropdown");
   assert.equal(await js(`document.getElementById("sheet-name-box-list").hidden`), true, "Escape closes Name Box dropdown");
   assert.equal(await cellText("G2"), "=1+", "Escape closing Name Box dropdown preserves active formula edit");
   await mouse("mouseMoved", dropBtn.left + dropBtn.width / 2, dropBtn.top + dropBtn.height / 2, 1);
   await mouse("mousePressed", dropBtn.left + dropBtn.width / 2, dropBtn.top + dropBtn.height / 2, 1);
   await mouse("mouseReleased", dropBtn.left + dropBtn.width / 2, dropBtn.top + dropBtn.height / 2, 1);
-  await sleep(60);
+  await until(() => js(`document.getElementById("sheet-name-box-list").hidden === false`), "Name Box dropdown reopened");
   assert.equal(await js(`document.getElementById("sheet-name-box-list").hidden`), false);
-  await click("C5");
-  await sleep(60);
+  await click("C5", { expectActive: false });
+  await until(() => js(`document.getElementById("sheet-name-box-list").hidden === true`), "outside click closes Name Box dropdown");
   assert.equal(await js(`document.getElementById("sheet-name-box-list").hidden`), true, "outside click closes Name Box dropdown");
+  await key("Escape");
+  await until(() => js(`!document.querySelector(${JSON.stringify(td("G2"))}).classList.contains("editing")`), "G2 exited formula edit");
 });
 
 test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection work in real Chrome against the engine (PD-346)", { skip }, async () => {
   await click("A1");
   await js(`document.getElementById("btn-add-sheet-tab").click()`);
-  await sleep(160);
+  await until(() => js(`document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]").length === 2`), "Sheet2 tab added");
   await js(`document.getElementById("btn-add-sheet-tab").click()`);
-  await sleep(160);
+  await until(() => js(`document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]").length === 3`), "Sheet3 tab added");
   await js(`document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]').click()`);
-  await sleep(140);
+  await until(() => js(`document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]')?.classList?.contains("active") === true`), "Sheet1 active");
   await click("A1");
 
   const snapTabs = async () =>
@@ -451,10 +504,22 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
         selected: b.getAttribute("aria-selected"),
       })))`)
     );
+  const waitTabsMatch = async (expectedTuples, desc) =>
+    until(async () => {
+      const cur = (await snapTabs()).map((t) => [t.name, t.active, t.grouped, t.selected]);
+      return JSON.stringify(cur) === JSON.stringify(expectedTuples) ? cur : null;
+    }, desc);
 
   // Ctrl+Shift+PageDown twice: Sheet1 -> Sheet2 -> Sheet3; active moves and anchor keeps Sheet1..Sheet3 grouped.
   await key("PageDown", CTRL | SHIFT);
-  await sleep(140);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, "true", "true"],
+      ["Sheet2", true, null, "true"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "Ctrl+Shift+PageDown groups Sheet1..Sheet2",
+  );
   let tabs = await snapTabs();
   assert.deepEqual(tabs, [
     { name: "Sheet1", active: false, grouped: "true", selected: "true" },
@@ -474,7 +539,14 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   assert.notEqual(visuals.s1Shadow, visuals.s3Shadow, "grouped inactive tab shows bottom group indicator shadow");
 
   await key("PageDown", CTRL | SHIFT);
-  await sleep(140);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, "true", "true"],
+      ["Sheet2", false, "true", "true"],
+      ["Sheet3", true, null, "true"],
+    ],
+    "second Ctrl+Shift+PageDown groups Sheet1..Sheet3",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.selected]), [
     ["Sheet1", false, "true"],
@@ -484,7 +556,14 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
 
   // Ctrl+Shift+PageUp shrinks back toward anchor Sheet1 -> [Sheet1, Sheet2].
   await key("PageUp", CTRL | SHIFT);
-  await sleep(140);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, "true", "true"],
+      ["Sheet2", true, null, "true"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "Ctrl+Shift+PageUp shrinks group to Sheet1..Sheet2",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", false, "true", "true"],
@@ -494,7 +573,14 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
 
   // Plain Ctrl+PageUp clears group and moves to Sheet1.
   await key("PageUp", CTRL);
-  await sleep(140);
+  await waitTabsMatch(
+    [
+      ["Sheet1", true, null, "true"],
+      ["Sheet2", false, null, "false"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "plain Ctrl+PageUp clears group and switches to Sheet1",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", true, null, "true"],
@@ -507,14 +593,21 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   assert.ok(tabRect);
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 2, clickCount: 1 });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 0, clickCount: 1 });
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-tab-menu")?.hidden === false`), "tab menu open");
   await js(`document.querySelector('#sheet-tab-menu [data-tab-act="select-all"]').click()`);
-  await sleep(100);
+  await until(async () => (await snapTabs()).every((t) => t.selected === "true") && (await js(`document.activeElement?.tagName`)) === "TD", "모든 시트 선택 applied and focus restored");
   tabs = await snapTabs();
   assert.equal(tabs.every((t) => t.selected === "true"), true, "모든 시트 선택 selects every visible tab");
   assert.equal(await js(`document.activeElement?.tagName`), "TD", "focus restores to grid after 모든 시트 선택");
   await key("PageDown", CTRL | SHIFT);
-  await sleep(120);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, "true", "true"],
+      ["Sheet2", true, null, "true"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "Ctrl+Shift+PageDown after select-all",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", false, "true", "true"],
@@ -522,20 +615,34 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
     ["Sheet3", false, null, "false"],
   ]);
   await key("PageUp", CTRL);
-  await sleep(120);
+  await waitTabsMatch(
+    [
+      ["Sheet1", true, null, "true"],
+      ["Sheet2", false, null, "false"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "Ctrl+PageUp back to Sheet1",
+  );
 
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 2, clickCount: 1 });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 0, clickCount: 1 });
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-tab-menu")?.hidden === false`), "tab menu open for select-all");
   await js(`document.querySelector('#sheet-tab-menu [data-tab-act="select-all"]').click()`);
-  await sleep(100);
+  await until(async () => (await snapTabs()).every((t) => t.selected === "true"), "all tabs selected");
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 2, clickCount: 1 });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 0, clickCount: 1 });
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-tab-menu")?.hidden === false`), "tab menu open with all selected");
   assert.equal(await js(`document.querySelector('#sheet-tab-menu [data-tab-act="delete"]').getAttribute("aria-disabled")`), "true");
   assert.equal(await js(`document.querySelector('#sheet-tab-menu [data-tab-act="hide"]').getAttribute("aria-disabled")`), "true");
   await js(`document.querySelector('#sheet-tab-menu [data-tab-act="ungroup"]').click()`);
-  await sleep(100);
+  await waitTabsMatch(
+    [
+      ["Sheet1", true, null, "true"],
+      ["Sheet2", false, null, "false"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "ungroup leaves Sheet1 active",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", true, null, "true"],
@@ -548,7 +655,14 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   assert.ok(r3);
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: r3.left + r3.width / 2, y: r3.top + r3.height / 2, button: "left", buttons: 1, clickCount: 1, modifiers: SHIFT });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r3.left + r3.width / 2, y: r3.top + r3.height / 2, button: "left", buttons: 0, clickCount: 1, modifiers: SHIFT });
-  await sleep(120);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, "true", "true"],
+      ["Sheet2", false, "true", "true"],
+      ["Sheet3", true, null, "true"],
+    ],
+    "Shift+click Sheet3 groups all 3",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", false, "true", "true"],
@@ -559,9 +673,9 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   // Tab color + grouped + .drop-before must still show drop indicator shadow (CSS specificity check).
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 2, clickCount: 1 });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 0, clickCount: 1 });
-  await sleep(80);
+  await until(() => js(`document.getElementById("sheet-tab-menu")?.hidden === false`), "tab menu open for color");
   await js(`document.querySelector('#sheet-tab-color-panel .sb-hl-swatch[title="#ff0000"]').click()`);
-  await sleep(140);
+  await until(() => js(`document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet1"]')?.dataset?.tabColor === "ff0000"`), "Sheet1 tab color set to ff0000");
   const dropCssCheck = JSON.parse(
     await js(`JSON.stringify((() => {
       const btn = document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet1"]');
@@ -580,7 +694,14 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   const r2 = await rectOf('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]');
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: r2.left + r2.width / 2, y: r2.top + r2.height / 2, button: "left", buttons: 1, clickCount: 1, modifiers: modToggle });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r2.left + r2.width / 2, y: r2.top + r2.height / 2, button: "left", buttons: 0, clickCount: 1, modifiers: modToggle });
-  await sleep(100);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, "true", "true"],
+      ["Sheet2", false, null, "false"],
+      ["Sheet3", true, null, "true"],
+    ],
+    "Ctrl/Cmd+click toggles Sheet2 out of group",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", false, "true", "true"],
@@ -591,7 +712,14 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   // Clicking outside group (Sheet2) clears group cleanly.
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: r2.left + r2.width / 2, y: r2.top + r2.height / 2, button: "left", buttons: 1, clickCount: 1 });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r2.left + r2.width / 2, y: r2.top + r2.height / 2, button: "left", buttons: 0, clickCount: 1 });
-  await sleep(100);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, null, "false"],
+      ["Sheet2", true, null, "true"],
+      ["Sheet3", false, null, "false"],
+    ],
+    "plain click on Sheet2 clears group",
+  );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
     ["Sheet1", false, null, "false"],
@@ -602,18 +730,25 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   // Formula 3D point mode clears any active group without mixing data-tab-grouped and data-point-span; editing cell blocks Ctrl+Shift+PageDown.
   await click("A1");
   await key("PageDown", CTRL | SHIFT);
-  await sleep(100);
+  await waitTabsMatch(
+    [
+      ["Sheet1", false, null, "false"],
+      ["Sheet2", false, "true", "true"],
+      ["Sheet3", true, null, "true"],
+    ],
+    "Ctrl+Shift+PageDown groups Sheet2..Sheet3",
+  );
   assert.deepEqual((await snapTabs()).filter((t) => t.selected === "true").map((t) => t.name), ["Sheet2", "Sheet3"]);
   await text("=SUM(");
-  await sleep(60);
+  await until(async () => (await cellText("A1")) === "=SUM(", "A1 editing =SUM(");
   await key("PageDown", CTRL | SHIFT);
-  await sleep(80);
+  await flushFrames(ctx.cdp);
   assert.equal((await snapTabs()).find((t) => t.active).name, "Sheet3", "editing cell does not switch sheets on Ctrl+Shift+PageDown");
-  await click("B2");
-  await sleep(60);
+  await click("B2", { expectActive: false });
+  await until(async () => (await cellText("A1")).includes("B2"), "point mode wrote B2 into formula");
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "left", buttons: 1, clickCount: 1, modifiers: SHIFT });
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "left", buttons: 0, clickCount: 1, modifiers: SHIFT });
-  await sleep(120);
+  await until(() => js(`[...document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")].some((b) => b.dataset.pointSpan === "true")`), "formula 3D span marks tabs");
   const pointCheck = JSON.parse(
     await js(`JSON.stringify([...document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")].map((b) => ({
       name: b.dataset.sheetTab,
@@ -624,7 +759,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
   assert.equal(pointCheck.some((t) => t.pointSpan === "true"), true, "formula 3D span marks tabs");
   assert.equal(pointCheck.every((t) => t.grouped === null), true, "formula 3D span leaves no data-tab-grouped");
   await key("Escape");
-  await sleep(80);
+  await until(() => js(`[...document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")].every((b) => !b.dataset.pointSpan)`), "Escape clears 3D span");
 });
 
 test("screen default font applies Malgun Gothic 11pt stack, separates headers and doc tables, syncs large defaultFont row heights and print CSS", { skip }, async () => {
@@ -690,7 +825,7 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
     } finally {
       window.confirm = origConfirm;
     }
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const td1 = document.querySelector('#pane-sheet td[data-cell="A1"]');
     const td2 = document.querySelector('#pane-sheet td[data-cell="A2"]');
     const td1EditMeasure = (() => {
@@ -706,12 +841,15 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
     const previewFontSize = parseFloat(preparedCs.fontSize);
     const previewFontFamily = preparedCs.fontFamily;
     window.__CONSORSOFFICE_OFFICE_PRINT__.remove();
+    const arialMetric = window.__CONSORSOFFICE_FONT_METRICS_DATA__.fontLineMetric("Arial");
     return JSON.stringify({
       td1FontSize: parseFloat(getComputedStyle(td1).fontSize),
       td1EditMeasure,
       td1FontFamily: getComputedStyle(td1).fontFamily,
       row1H: td1.closest("tr").getBoundingClientRect().height,
       td2LineH: parseFloat(getComputedStyle(td2).lineHeight),
+      expectedArial20H: Math.ceil(26.67 * arialMetric),
+      expectedArial20LineH: Math.round(26.67 * arialMetric),
       printRuleMatch: preview.rulesCss.some((r) => r.includes("eo-print-sheet") && r.includes("20pt") && r.includes("Arial")),
       previewFontSize,
       previewFontFamily,
@@ -721,15 +859,16 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
   assert.ok(Math.abs(openedLarge.td1FontSize - (20 * 96) / 72) < 0.1, `20pt defaultFont renders at ~26.67px, got ${openedLarge.td1FontSize}`);
   assert.ok(Math.abs(openedLarge.td1EditMeasure - (20 * 96) / 72) < 0.1, "edit measurement box uses active defaultFont size");
   assert.match(openedLarge.td1FontFamily, /Arial/);
-  assert.equal(openedLarge.row1H, 35, "large 20pt defaultFont auto-expands row height from 22px to 35px");
-  assert.equal(openedLarge.td2LineH, 36, "wrapped cell uses 36px line-height at 20pt");
+  assert.equal(openedLarge.expectedArial20H, 31, "PD-544 Arial 20pt hhea metric resolves to 31px");
+  assert.equal(openedLarge.row1H, 31, "large 20pt Arial defaultFont auto-expands row height from 22px to 31px (PD-544)");
+  assert.equal(openedLarge.td2LineH, openedLarge.expectedArial20LineH, "wrapped cell uses 31px line-height at 20pt Arial (PD-544)");
   assert.equal(openedLarge.printRuleMatch, true);
   assert.ok(Math.abs(openedLarge.previewFontSize - (20 * 96) / 72) < 0.1, `print table inherits 20pt (~26.67px), got ${openedLarge.previewFontSize}`);
   assert.match(openedLarge.previewFontFamily, /Arial/);
 
   // Undo restores the prior standard 11pt workbook, 22px row height, and CSS custom properties.
   await js(`document.querySelector('[data-studio-menu-cmd="studio-undo"]').click()`);
-  await sleep(200);
+  await until(() => js(`document.documentElement.style.getPropertyValue("--sheet-cell-font-size") === ""`), "undo restored 11pt defaultFont");
   const afterUndo = await js(`JSON.stringify((() => {
     const td1 = document.querySelector('#pane-sheet td[data-cell="A1"]');
     return {
@@ -772,10 +911,12 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
         window.confirm = origConfirm;
       }
     })()`);
-    await sleep(200);
+    const expectedVar = defaultFont ? `${defaultFont.size}pt` : "";
+    await until(() => js(`document.documentElement.style.getPropertyValue("--sheet-cell-font-size") === ${JSON.stringify(expectedVar)}`), `fixture ${title} applied defaultFont ${expectedVar || "standard"}`);
+    await flushFrames(ctx.cdp);
   }
 
-  // 1) Multi-sheet 20pt workbook: row 1 populated (35px), row 2 long unbroken wrap, row 3 1-line wrap (35px), row 4 empty (22px), C1 wide string.
+  // 1) Multi-sheet 20pt Arial workbook: row 1 populated (31px per PD-544), row 2 long unbroken wrap, row 3 1-line wrap (31px), row 4 empty (22px), C5 wide string.
   await openXlsxFixture("multi-20pt", [
     {
       name: "Sheet1",
@@ -796,15 +937,15 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
     r4: document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").getBoundingClientRect().height,
     r4Style: document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").style.height,
   })`).then(JSON.parse);
-  assert.equal(initLayout.r1, 35);
-  assert.equal(initLayout.r3, 35, "1-line wrapped cell at 20pt stays capped at 35px without 43px overflow");
-  assert.equal(initLayout.r3Style, "35px");
+  assert.equal(initLayout.r1, 31);
+  assert.equal(initLayout.r3, 31, "1-line wrapped cell at 20pt Arial stays capped at 31px without overflow (PD-544)");
+  assert.equal(initLayout.r3Style, "31px");
   assert.equal(initLayout.r4, 22, "empty rows stay aligned at 22px without 34px CSS drift");
   assert.equal(initLayout.r4Style, "");
 
   // 2) Column auto-fit via dblclick on .col-resizer expands column C for 20pt text.
   await js(`document.querySelector('#pane-sheet thead th[data-col="C"] .col-resizer').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
-  await sleep(250);
+  await until(() => js(`document.querySelector('#pane-sheet thead th[data-col="C"]').getBoundingClientRect().width > 180`), "col C auto-fit > 180px");
   const colCFit = await js(`JSON.stringify((() => {
     const th = document.querySelector('#pane-sheet thead th[data-col="C"]');
     const c5 = document.querySelector('#pane-sheet td[data-cell="C5"]');
@@ -815,29 +956,28 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
 
   // 3) Docked Print Preview (#print-preview-pane) wraps unbroken words with overflow-wrap: anywhere.
   await js(`window.__CONSORSOFFICE_PRINT_PREVIEW__.open()`);
-  await sleep(400);
-  const previewWrap = await js(`JSON.stringify((() => {
+  const previewWrap = await until(() => js(`(() => {
     const cells = Array.from(document.querySelectorAll('#print-preview-pane .eo-print-sheet td:not(.eo-print-head)'));
     const target = cells.find((c) => c.textContent.includes("WordWithoutSpaces"));
     if (!target) return null;
     const cs = getComputedStyle(target);
     return { ws: cs.whiteSpace, ovWrap: cs.overflowWrap, scrollW: target.scrollWidth, clientW: target.clientWidth };
-  })())`).then(JSON.parse);
+  })()`), "wrapped target cell in print preview");
   assert.ok(previewWrap, "wrapped target cell found in print preview");
   assert.equal(previewWrap.ws, "pre-wrap");
   assert.equal(previewWrap.ovWrap, "anywhere");
   assert.ok(previewWrap.scrollW <= previewWrap.clientW + 1, `print preview unbroken word must wrap inside column (${previewWrap.scrollW} <= ${previewWrap.clientW})`);
   await js(`window.__CONSORSOFFICE_PRINT_PREVIEW__.close()`);
-  await sleep(100);
+  await until(() => js(`document.getElementById("print-preview-pane")?.hidden === true`), "print preview closed");
 
-  // 4) Typing into empty 22px row A4 under 20pt floats .edit-grow vertically without shifting row 5, then Enter syncs row 4 to 35px.
+  // 4) Typing into empty 22px row A4 under 20pt floats .edit-grow vertically without shifting row 5, then Enter syncs row 4 to 31px.
   const a4Rect = await rectOf(td("A4"));
   const a5TopBefore = (await rectOf(td("A5"))).top;
   await mouse("mouseMoved", a4Rect.left + a4Rect.width / 2, a4Rect.top + a4Rect.height / 2);
   await mouse("mousePressed", a4Rect.left + a4Rect.width / 2, a4Rect.top + a4Rect.height / 2);
   await mouse("mouseReleased", a4Rect.left + a4Rect.width / 2, a4Rect.top + a4Rect.height / 2);
   await text("Hi");
-  await sleep(100);
+  await until(() => js(`document.querySelector('#pane-sheet td[data-cell="A4"]')?.classList?.contains("edit-grow") === true`), "A4 edit-grow active");
   const whileTypingA4 = await js(`JSON.stringify((() => {
     const el = document.querySelector('#pane-sheet td[data-cell="A4"]');
     return {
@@ -860,26 +1000,26 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   assert.equal(whileTypingA4.a5Top, a5TopBefore);
 
   await key("Enter");
-  await sleep(200);
-  assert.equal(await rowHeight("A4"), 35);
-  assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").style.height`), "35px");
+  await until(async () => (await rowHeight("A4")) === 31, "row 4 synced to 31px after Enter");
+  assert.equal(await rowHeight("A4"), 31);
+  assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").style.height`), "31px");
 
   // 5) Clearing populated A1 via F2 + Backspace + Enter shrinks row 1 back to 22px.
   await click("A1");
   await key("F2");
   for (let i = 0; i < 4; i += 1) await key("Backspace");
   await key("Enter");
-  await sleep(200);
+  await until(async () => (await rowHeight("A1")) === 22, "row 1 shrunk to 22px after clearing");
   assert.equal(await rowHeight("A1"), 22);
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A1"]').closest("tr").style.height`), "");
 
-  // 6) Dragging row 3 (35px) down to 23px renders at 23px (not stretched back to 34px).
+  // 6) Dragging row 3 (31px) up by 8px to 23px renders at 23px (not stretched back to 31px).
   const rz3 = await rectOf('#pane-sheet tbody tr[data-row="3"] th .row-resizer');
   await mouse("mouseMoved", rz3.left + rz3.width / 2, rz3.top + rz3.height / 2);
   await mouse("mousePressed", rz3.left + rz3.width / 2, rz3.top + rz3.height / 2);
-  await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rz3.left + rz3.width / 2, y: rz3.top + rz3.height / 2 - 12, button: "left", buttons: 1 });
-  await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rz3.left + rz3.width / 2, y: rz3.top + rz3.height / 2 - 12, button: "left", buttons: 0, clickCount: 1 });
-  await sleep(200);
+  await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rz3.left + rz3.width / 2, y: rz3.top + rz3.height / 2 - 8, button: "left", buttons: 1 });
+  await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rz3.left + rz3.width / 2, y: rz3.top + rz3.height / 2 - 8, button: "left", buttons: 0, clickCount: 1 });
+  await until(() => js(`document.querySelector('#pane-sheet tbody tr[data-row="3"]')?.style?.height === "23px"`), "row 3 manually resized to 23px");
   const manualR3 = await js(`JSON.stringify((() => {
     const tr = document.querySelector('#pane-sheet tbody tr[data-row="3"]');
     return { styleH: tr.style.height, rectH: tr.getBoundingClientRect().height, cap: tr.classList.contains("row-cap") };
@@ -888,17 +1028,17 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   assert.equal(manualR3.rectH, 23);
   assert.equal(manualR3.cap, true);
 
-  // 7) Visit Sheet2 (35px), switch back to Sheet1, then open an 11pt workbook with empty Sheet1 and Sheet2 B1: Sheet2 must reset to 22px.
+  // 7) Visit Sheet2 (31px), switch back to Sheet1, then open an 11pt workbook with empty Sheet1 and Sheet2 B1: Sheet2 must reset to 22px.
   const tab2 = await rectOf('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]');
   await mouse("mousePressed", tab2.left + tab2.width / 2, tab2.top + tab2.height / 2);
   await mouse("mouseReleased", tab2.left + tab2.width / 2, tab2.top + tab2.height / 2);
-  await sleep(200);
-  assert.equal(await rowHeight("B1"), 35);
+  await until(() => js(`document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]')?.classList?.contains("active") === true && document.querySelector('#pane-sheet td[data-cell="B1"]')?.textContent === "둘째시트"`), "switched to Sheet2 (20pt)");
+  assert.equal(await rowHeight("B1"), 31);
 
   const tab1 = await rectOf('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]');
   await mouse("mousePressed", tab1.left + tab1.width / 2, tab1.top + tab1.height / 2);
   await mouse("mouseReleased", tab1.left + tab1.width / 2, tab1.top + tab1.height / 2);
-  await sleep(150);
+  await until(() => js(`document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]')?.classList?.contains("active") === true`), "switched back to Sheet1");
 
   await openXlsxFixture("multi-11pt", [
     { name: "Sheet1", cells: [] },
@@ -908,7 +1048,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   const tab2Std = await rectOf('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]');
   await mouse("mousePressed", tab2Std.left + tab2Std.width / 2, tab2Std.top + tab2Std.height / 2);
   await mouse("mouseReleased", tab2Std.left + tab2Std.width / 2, tab2Std.top + tab2Std.height / 2);
-  await sleep(200);
+  await until(() => js(`document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]')?.classList?.contains("active") === true && document.querySelector('#pane-sheet td[data-cell="B1"]')?.textContent === "표준"`), "switched to Sheet2 (11pt)");
   assert.equal(await rowHeight("B1"), 22);
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="B1"]').closest("tr").style.height`), "");
 });

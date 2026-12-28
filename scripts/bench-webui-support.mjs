@@ -15,6 +15,47 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Polls `check()` until it returns a truthy value or throws after `timeoutMs`. */
+export async function waitForCondition(check, description, { timeoutMs = 8000, intervalMs = 40 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      last = await check();
+      lastError = null;
+      if (last) return last;
+    } catch (err) {
+      lastError = err;
+    }
+    await sleep(intervalMs);
+  }
+  const detail = lastError ? `error: ${lastError.message}` : JSON.stringify(last);
+  const label = typeof description === "function" ? description() : description;
+  throw new Error(`timed out: ${label} (${detail})`);
+}
+
+/** Waits two animation frames in the page so layout/paint settle deterministically without fixed sleeps. */
+export async function flushFrames(cdp) {
+  await cdp.evalJs(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+}
+
+/** Closes any open `<dialog>` elements or open menus left behind by an earlier test step. */
+export async function closeOpenDialogs(cdp) {
+  if (!cdp) return;
+  await cdp.evalJs(`(() => {
+    for (const dlg of document.querySelectorAll("dialog[open]")) {
+      try { dlg.close?.(); } catch {}
+      if (dlg.open) { dlg.open = false; dlg.removeAttribute("open"); }
+    }
+    for (const item of document.querySelectorAll(".menu-item.open")) {
+      item.classList.remove("open");
+      item.querySelector(":scope > .menu-title")?.setAttribute("aria-expanded", "false");
+    }
+    window.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
+  })()`);
+}
+
 /** Allocates an OS-assigned free TCP port on 127.0.0.1. */
 export function allocateFreePort() {
   return new Promise((resolve, reject) => {

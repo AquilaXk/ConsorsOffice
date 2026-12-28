@@ -599,7 +599,7 @@ select:focus-visible,
 .eo-doc-style-bar .sb-formula-input.colored { color: transparent; caret-color: var(--ui-text); }
 #pane-sheet .formula-result { flex: 0 1 auto; min-width: 0; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pane-sheet .sheet-surface { flex: 1 1 auto; min-height: 0; max-width: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; border-width: 0; }
-.sheet-viewport { flex: 1 1 auto; min-height: 220px; overflow: auto; position: relative; background: var(--ui-surface); border-width: 1px; border-style: solid; border-color: var(--ui-border-light); outline: none; }
+.sheet-viewport { flex: 1 1 auto; min-height: 220px; overflow: auto; overflow-anchor: none; position: relative; background: var(--ui-surface); border-width: 1px; border-style: solid; border-color: var(--ui-border-light); outline: none; }
 .sheet-table.sheet-grid { width: auto; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .sheet-grid th, .sheet-grid td { box-sizing: border-box; height: var(--sheet-row-height); padding: 0 2px; border-width: 0 1px 1px 0; line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: middle; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sheet-grid thead th { position: sticky; top: 0; z-index: 3; height: var(--sheet-head-height); line-height: calc(var(--sheet-head-height) - var(--control-border-width)); user-select: none; }

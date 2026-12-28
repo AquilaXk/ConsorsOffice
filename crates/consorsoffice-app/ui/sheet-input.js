@@ -1042,7 +1042,7 @@
       copyFormats: (range) => clip.copyFormats(range),
       pasteFormats: (snap, range) => clip.pasteFormats(snap, range),
       selectAxis, selectRange, selectRanges, restoreSelection, runClipboardCommand, shiftFormula: clip.shiftFormula, getSelection: () => ({ ...sel }),
-      handleBarKey: (ev) => { if (!shortcuts?.handleBarKey(ev)) point.barKey(ev); },
+      handleBarKey: (ev) => Boolean(shortcuts?.handleBarKey(ev) || point.barKey(ev)),
       restoreFormulaBar: () => restoreBar(),
       holdsTabPress: point.holdsTabPress, detachForSwitch: point.detach,
       afterSheetSwitch: (name) => { fill.cancel?.(); point.afterSwitch(name); },

@@ -752,3 +752,52 @@
 .hwp-po-para { top: 52px; }
 .hwp-po-ctrl { top: 78px; }
 .hwp-po-transparent { top: 104px; }
+
+/* ── 문서 암호 변경 및 해제 (PD-1115) ── */
+.hwp-password-change-dialog .dialog-row {
+  gap: var(--label-control-gap);
+}
+
+.hwp-password-change-dialog .dialog-row > .dialog-label {
+  flex: 0 0 var(--dialog-label-column);
+  min-width: var(--dialog-label-column);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hwp-password-change-dialog .dialog-input {
+  width: var(--control-width-md);
+  height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  font-size: var(--control-font-size);
+  text-align: left;
+}
+
+.hwp-password-change-dialog .custom-select,
+.hwp-password-change-dialog .custom-select-trigger {
+  font-size: var(--control-font-size);
+}
+
+.hwp-password-change-dialog .custom-select-menu {
+  top: auto;
+  bottom: calc(100% + 1px);
+}
+
+.hwp-password-change-dialog .dialog-radio-group label {
+  font-size: var(--control-font-size);
+}
+
+.hwp-password-change-dialog .dialog-btn {
+  height: var(--control-height-sm);
+  font-size: var(--control-font-size);
+}
+
+.hwp-password-error {
+  margin: 8px 0 0;
+  color: var(--ui-danger-strong);
+  font-size: var(--control-font-size);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

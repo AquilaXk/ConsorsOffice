@@ -8,7 +8,7 @@ import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
-import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
+import { CONTROL_SELECTOR, analyzeDialog, measureDialog } from "./dialog-layout.mjs";
 import { readTokenMap, tokenPx } from "../design-tokens.mjs";
 
 // The Hangul editor's own menu row in a real WebKit (PD-396): it is the window's one menu bar outside macOS (the desktop shell
@@ -75,7 +75,7 @@ export const hwpMenuSteps = [
     await openSampleWithPanel(page);
     const studio = page.frameLocator("#hwp-frame");
     const before = await editorCall(page, "getSaveProtection", {});
-    assert.deepEqual(before, { passwordProtected: false, passwordSet: false });
+    assert.deepEqual(before, { passwordProtected: false, passwordSet: false, securityLevel: "high" });
     await assert.rejects(editorCall(page, "exportHwpProtected", {}), /암호가 설정되어 있지 않습니다/, "nothing is exported without a password");
     // The command opens the dialog and answers when it is closed, so it is started and not awaited.
     void editorCall(page, "automation.execute", { id: "file:set-password", allowDialog: true }).catch(() => {});
@@ -86,7 +86,7 @@ export const hwpMenuSteps = [
     await studio.locator("#hwp-save-password-confirmation").fill("12345");
     await studio.locator(".dialog-btn-primary").last().click();
     await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
-    assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: true });
+    assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: true, securityLevel: "high" });
     // The bytes stay inside the page: only sizes and verdicts come back.
     const result = await page.evaluate(async () => {
       const bytes = new Uint8Array(await window.__eoCall("exportHwpProtected", {}));
@@ -108,7 +108,7 @@ export const hwpMenuSteps = [
     assert.equal(result.leaked, false, "the password appears nowhere in what the shell can read");
     // The password belongs to this document: a new one does not carry it.
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
-    assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: false });
+    assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: false, securityLevel: "high" });
     await assert.rejects(editorCall(page, "exportHwpProtected", {}), /암호가 설정되어 있지 않습니다/);
   }],
 
@@ -130,6 +130,10 @@ export const hwpMenuSteps = [
     await dialog.waitFor();
     assert.deepEqual(await dialog.locator('input[name="password-action"]').evaluateAll((radios) => radios.map((radio) => radio.parentElement.textContent.trim())), ["암호 변경", "암호 해제"]);
     assert.deepEqual(await dialog.locator('input[type="password"]').evaluateAll((inputs) => inputs.map((input) => input.getAttribute("aria-label"))), ["현재 암호", "새 암호", "암호 확인"]);
+    const level = dialog.locator('select.dialog-select');
+    assert.equal(await level.getAttribute("aria-label"), "보안 수준");
+    assert.deepEqual(await level.locator("option").evaluateAll((options) => options.map((option) => option.textContent)), ["보통", "높음"]);
+    assert.equal(await level.inputValue(), "high", "the opened document's 보안 수준 is shown");
     assert.equal((await dialog.locator(".dialog-btn-primary").textContent()).trim(), "변경", "the official button of 암호 변경");
     await field("현재 암호").fill("wrong");
     await field("새 암호").fill("abcde");
@@ -161,7 +165,7 @@ export const hwpMenuSteps = [
     await field("현재 암호").fill("abcde");
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
-    assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: false });
+    assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: false, securityLevel: "high" });
   }],
 
   ["쪽 ▸ 쪽 번호 매기기: the dialog has the ten positions, the formats, 줄표 and 시작 번호, and reads its state back from the engine (PD-403)", async (page) => {
@@ -925,5 +929,56 @@ export const hwpMenuSteps = [
     await hwpFrame.locator('.hwp-sort-dialog input[type="radio"][value="symbol"]').click();
     await assertClean("hwp:tool:sort:symbol");
     await closeDialog();
+  }],
+
+  ["보안 ▸ 문서 암호 변경 및 해제: the dialog passes the dialog layout guards and places 취소 before 변경 (PD-1115)", async (page) => {
+    await openSampleWithPanel(page);
+    const studio = page.frameLocator("#hwp-frame");
+    const hwpFrame = page.frames().find((f) => f.url().includes("hwp-studio"));
+    assert.ok(hwpFrame, "hwp-studio frame is present");
+    void editorCall(page, "automation.execute", { id: "file:set-password", allowDialog: true }).catch(() => {});
+    await studio.locator("#hwp-save-password-input").fill("12345");
+    await studio.locator("#hwp-save-password-confirmation").fill("12345");
+    await studio.locator(".dialog-btn-primary").last().click();
+    await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
+    void editorCall(page, "automation.execute", { id: "file:change-password", allowDialog: true }).catch(() => {});
+    const dialog = hwpFrame.locator("#hwp-password-change-dialog");
+    await dialog.waitFor();
+    const violations = analyzeDialog(await measureDialog(hwpFrame, "hwp-password-change-dialog"));
+    assert.deepEqual(violations, [], "the 문서 암호 변경 및 해제 dialog has zero layout, truncation, width, inset or label-gap violations");
+    const geometry = await hwpFrame.evaluate(() => {
+      const wrap = document.getElementById("hwp-password-change-dialog");
+      const rows = [...wrap.querySelectorAll(".dialog-row")].map((row) => {
+        const label = row.querySelector(".dialog-label");
+        const control = row.querySelector("input, .custom-select");
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect();
+        const box = control.getBoundingClientRect();
+        return {
+          label: label.textContent.trim(),
+          centerDelta: Math.abs((text.top + text.bottom) / 2 - (box.top + box.bottom) / 2),
+          gap: box.left - text.right,
+        };
+      });
+      const titleEl = wrap.querySelector(".dialog-title");
+      return {
+        title: titleEl ? titleEl.textContent.replace(titleEl.querySelector(".dialog-close")?.textContent ?? "", "").trim() : "",
+        sectionTitles: [...wrap.querySelectorAll(".dialog-section-title")].map((el) => el.textContent.trim()),
+        footer: [...wrap.querySelectorAll(".dialog-footer .dialog-btn")].map((el) => el.textContent.trim()),
+        rows,
+        options: [...wrap.querySelectorAll('select.dialog-select option')].map((el) => el.textContent.trim()),
+      };
+    });
+    assert.equal(geometry.title, "문서 암호 변경 및 해제");
+    assert.deepEqual(geometry.sectionTitles, [], "no duplicated section title");
+    assert.deepEqual(geometry.footer, ["취소", "변경"], "the footer places 취소 before 변경");
+    assert.deepEqual(geometry.options, ["보통", "높음"]);
+    for (const row of geometry.rows) {
+      assert.ok(row.centerDelta <= 0.5, `${row.label}: label center matches the control center (${row.centerDelta}px)`);
+      assert.ok(Math.abs(row.gap - 8) <= 0.5, `${row.label}: label gap is 8px (${row.gap}px)`);
+    }
+    await dialog.locator(".dialog-btn:not(.dialog-btn-primary)").click();
+    await dialog.waitFor({ state: "detached" });
   }],
 ];

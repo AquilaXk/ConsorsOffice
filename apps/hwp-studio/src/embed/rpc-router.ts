@@ -65,7 +65,7 @@ export interface EmbedRpcHandlers {
   /** ConsorsOffice extension (print-pages-v1): a batch of print-profile page SVGs with paper sizes. */
   getPrintPages(from: number, count: number): Promise<PrintBatchResult>;
   /** ConsorsOffice extension (save-protection-v1): whether the document was opened with a password. Never the password itself. */
-  getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean }>;
+  getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean; securityLevel?: 'normal' | 'high' }>;
   /** ConsorsOffice extension (save-password-v1): the bytes with the password set by 문서 암호 설정. The password never crosses the port. */
   exportHwpProtected(): Promise<Uint8Array>;
   exportHwpxProtected(): Promise<Uint8Array>;

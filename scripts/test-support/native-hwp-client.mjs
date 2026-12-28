@@ -409,6 +409,7 @@ export class HwpDocument {
   infoJson() { return asJsonString(this.#rpc("getSnapshot", { initialLayerTreesMax: 0 }).docInfo); }
   getDocumentInfo() { return this.infoJson(); }
   paragraphCount(section) { return this.#rpc("paragraphCount", { section }).count; }
+  getParagraphCount(section) { return this.paragraphCount(section); }
   paragraphLength(section, para) { return this.#rpc("getParagraphLength", { section, para }).length; }
   getParagraphLength(section, para) { return this.paragraphLength(section, para); }
   getTextRange(section, para, startChar, lenChars) { return this.#rpc("getTextRange", { section, para, startChar, lenChars }).text; }
@@ -453,6 +454,10 @@ export class HwpDocument {
   applyParaFormatJson(specJson) { return asJsonString(this.#rpc("applyParaFormat", { specJson }).result); }
   splitSection(section, para) { return asJsonString(this.#rpc("splitSection", { section, para }).result); }
   insertColumnDefBreak(section, para, charOffset) { return asJsonString(this.#rpc("insertColumnDefBreak", { section, para, charOffset }).result); }
+  splitParagraph(section, para, charOffset) {
+    this.#rpc("executeCommand", { command: JSON.stringify({ SplitParagraph: { section, paragraph: para, char_offset: charOffset } }) });
+    return JSON.stringify({ ok: true, paraIdx: para + 1, charOffset: 0 });
+  }
   setColumnDefAt(section, para, columnCount, columnType, sameWidth, spacingHu) {
     return asJsonString(this.#rpc("setColumnDefAt", { section, para, columnCount, columnType, sameWidth: Boolean(sameWidth), spacingHu }).result);
   }
@@ -528,6 +533,16 @@ export class HwpDocument {
   exportHwpx() { return fromBase64(this.#rpc("exportHwpx").bytesBase64); }
   exportHwpWithPassword(password) { return fromBase64(this.#rpc("exportHwpProtected", { password }).bytesBase64); }
   exportHwpxWithPassword(password) { return fromBase64(this.#rpc("exportHwpxProtected", { password }).bytesBase64); }
+  getSaveProtection() { return this.#rpc("getSaveProtection"); }
+  setSavePassword(password, currentPassword, securityLevel) {
+    const params = { password };
+    if (currentPassword !== undefined) params.currentPassword = currentPassword;
+    if (securityLevel !== undefined) params.securityLevel = securityLevel;
+    return this.#rpc("setSavePassword", params);
+  }
+  clearSavePassword(currentPassword) {
+    return this.#rpc("clearSavePassword", currentPassword === undefined ? {} : { currentPassword });
+  }
   exportPdf(textAsPaths = false) { return fromBase64(this.#rpc("exportPdf", { textAsPaths }).bytesBase64); }
   exportHtmlFixed() { return this.#rpc("exportHtmlFixed").html; }
   exportHtmlSemantic() { return this.#rpc("exportHtmlSemantic").html; }

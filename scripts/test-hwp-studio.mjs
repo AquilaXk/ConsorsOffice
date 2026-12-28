@@ -622,8 +622,8 @@ test("a real protected HWP and HWPX open only with the password, and a wrong pas
 test("the native Rust hwp2x session exports password open and protection", () => {
   const sessionRs = readText(path.join(REPO, "crates/consorsoffice-formats/src/hwp_engine/session.rs"));
   assert.match(sessionRs, /pub fn open_bytes\(/);
-  assert.match(sessionRs, /export_hwp_with_password\(/);
-  assert.match(sessionRs, /export_hwpx_with_password\(/);
+  assert.match(sessionRs, /serialize_hwp5_encrypted_bytes\(/);
+  assert.match(sessionRs, /serialize_hwpx_encrypted_bytes\(/);
 });
 
 const BUILT_ASSETS = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio/assets");
@@ -699,7 +699,7 @@ test("the editor tells the shell whether the document was opened with a password
   const router = readText(path.join(REPO, "apps/hwp-studio/src/embed/rpc-router.ts"));
   assert.match(router, /case 'getSaveProtection':\s+assertEmptyParams\(params, 'getSaveProtection params'\);\s+return handlers\.getSaveProtection\(\);/);
   assert.match(router, /case 'clearSaveProtection':\s+assertEmptyParams\(params, 'clearSaveProtection params'\);\s+return handlers\.clearSaveProtection\(\);/);
-  assert.match(router, /getSaveProtection\(\): Promise<\{ passwordProtected: boolean; passwordSet: boolean \}>;/);
+  assert.match(router, /getSaveProtection\(\): Promise<\{ passwordProtected: boolean; passwordSet: boolean; securityLevel\?: 'normal' \| 'high' \}>;/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.match(main, /async getSaveProtection\(\) \{\s+await initPromise;\s+return wasm\.getSaveProtection\(\);/);
   assert.match(main, /async clearSaveProtection\(\) \{\s+await initPromise;\s+await wasm\.clearSavePassword\(\)/);

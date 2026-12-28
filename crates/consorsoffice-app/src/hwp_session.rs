@@ -26,9 +26,9 @@ use std::time::{Duration, Instant};
 
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
-    register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, ZeroizingSecret,
-    MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES,
-    MAX_HWP_SESSION_INPUT_BYTES,
+    register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession,
+    HwpSecurityLevel, ZeroizingSecret, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};
@@ -852,6 +852,7 @@ fn try_dispatch_password_or_export(
                 "passwordSet": p.password_set,
                 "requiresPasswordForSave": p.requires_password_for_save,
                 "isPasswordProtected": p.is_password_protected,
+                "securityLevel": p.security_level.as_str(),
             }))
         })),
         "setSavePassword" => {
@@ -862,6 +863,8 @@ fn try_dispatch_password_or_export(
             };
             let current = take_secret_field(obj, "currentPassword")
                 .or_else(|| take_secret_field(obj, "current_password"));
+            let security_level =
+                HwpSecurityLevel::parse(get_str(obj, &["securityLevel", "security_level"]));
             Some(run_session_json(
                 reg,
                 session_id,
@@ -871,12 +874,14 @@ fn try_dispatch_password_or_export(
                     let p = session.set_save_password(
                         password.as_str(),
                         current.as_ref().map(ZeroizingSecret::as_str),
+                        security_level,
                     )?;
                     Ok(json!({
                         "ok": true,
                         "passwordSet": p.password_set,
                         "requiresPasswordForSave": p.requires_password_for_save,
                         "isPasswordProtected": p.is_password_protected,
+                        "securityLevel": p.security_level.as_str(),
                     }))
                 },
             ))
@@ -897,6 +902,7 @@ fn try_dispatch_password_or_export(
                         "passwordSet": p.password_set,
                         "requiresPasswordForSave": p.requires_password_for_save,
                         "isPasswordProtected": p.is_password_protected,
+                        "securityLevel": p.security_level.as_str(),
                     }))
                 },
             ))

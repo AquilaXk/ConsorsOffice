@@ -34,6 +34,7 @@ export interface TypedWasmDoc {
   splitSection(section: number, paragraph: number, charOffset: number): string;
   insertColumnDefBreak(section: number, paragraph: number, charOffset: number): string;
   getParagraphLength(section: number, paragraph: number): number;
+  getParagraphCount(section: number): number;
   splitParagraph(section: number, paragraph: number, charOffset: number): string;
   mergeParagraph(section: number, paragraph: number): string;
   getParaPropertiesAt(section: number, paragraph: number): string;

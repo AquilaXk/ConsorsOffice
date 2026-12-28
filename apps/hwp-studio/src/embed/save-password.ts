@@ -14,12 +14,15 @@ export const CHANGE_DOCUMENT_PASSWORD_COMMAND_ID = 'file:change-password';
 export const PASSWORD_MIN_CHARS = 5;
 export const PASSWORD_MAX_CHARS = 44;
 
+export type SecurityLevel = 'normal' | 'high';
+
 export type PasswordChange =
-  | { readonly kind: 'change'; readonly current: string | null; readonly next: string; readonly confirm: string }
+  | { readonly kind: 'change'; readonly current: string | null; readonly next: string; readonly confirm: string; readonly securityLevel?: SecurityLevel }
   | { readonly kind: 'clear'; readonly current: string | null };
 
 export interface PasswordChangeOptions {
   readonly askCurrent: boolean;
+  readonly securityLevel?: SecurityLevel;
   /** Returns an error message to keep the dialog open, or null when accepted (supports async Rust check). */
   readonly validate: (request: PasswordChange) => string | null | Promise<string | null>;
 }
@@ -116,6 +119,8 @@ export function createSavePassword(
   };
 
   const isCurrentlySet = (): boolean => activeVerifier() !== null;
+  const securityLevelOf = (wasm: { securityLevel?: SecurityLevel }): SecurityLevel =>
+    wasm.securityLevel === 'normal' ? 'normal' : 'high';
 
   const command: CommandDef = {
     id: SET_DOCUMENT_PASSWORD_COMMAND_ID,
@@ -170,6 +175,7 @@ export function createSavePassword(
       const generation = services.wasm.documentGeneration;
       const currentVerifier = activeVerifier();
       const askCurrent = services.wasm.passwordSet || currentVerifier !== null;
+      const securityLevel = securityLevelOf(services.wasm);
       let appliedKind: 'change' | 'clear' | null = null;
       let nextVerifier: { nonce: string; hash: string; generation: number } | null = currentVerifier;
 
@@ -190,7 +196,7 @@ export function createSavePassword(
               appliedKind = 'clear';
               nextVerifier = null;
             } else {
-              await services.wasm.setSavePassword(candidate.next, candidate.current ?? undefined);
+              await services.wasm.setSavePassword(candidate.next, candidate.current ?? undefined, candidate.securityLevel ?? securityLevel);
               appliedKind = 'change';
               nextVerifier = makeVerifier(candidate.next, generation);
             }
@@ -205,7 +211,7 @@ export function createSavePassword(
         })();
       };
 
-      const request = await askChange({ askCurrent, validate });
+      const request = await askChange({ askCurrent, securityLevel, validate });
       if (request === null || services.wasm.documentGeneration !== generation) return;
       if (appliedKind === null) {
         const outcome = await validate(request);

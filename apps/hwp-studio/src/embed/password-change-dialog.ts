@@ -4,7 +4,7 @@
 // every field emptied when the dialog closes). The rules and the check of the current password are the ones the command hands over in
 // `PasswordChangeOptions`, so an invalid request keeps the dialog open with the message and nothing is stored here.
 import { ModalDialog } from '@/ui/dialog';
-import { PASSWORD_MAX_CHARS, type PasswordChange, type PasswordChangeOptions } from './save-password.ts';
+import { PASSWORD_MAX_CHARS, type PasswordChange, type PasswordChangeOptions, type SecurityLevel } from './save-password.ts';
 
 const CHANGE_LABEL = '변경';
 const CLEAR_LABEL = '해제';
@@ -22,6 +22,7 @@ class ChangePasswordDialog extends ModalDialog {
   private currentInput: HTMLInputElement | null = null;
   private nextInput!: HTMLInputElement;
   private confirmInput!: HTMLInputElement;
+  private securitySelect!: HTMLSelectElement;
   private error!: HTMLParagraphElement;
   private resolve!: (value: PasswordChange | null) => void;
 
@@ -32,7 +33,7 @@ class ChangePasswordDialog extends ModalDialog {
   protected createBody(): HTMLElement {
     const body = el('div');
     const actions = el('div', 'dialog-section');
-    const group = el('div', 'nd-radio-group');
+    const group = el('div', 'dialog-radio-group');
     this.changeRadio = this.radio(group, '암호 변경', true);
     this.clearRadio = this.radio(group, '암호 해제', false);
     actions.appendChild(group);
@@ -42,9 +43,10 @@ class ChangePasswordDialog extends ModalDialog {
     if (this.options.askCurrent) this.currentInput = this.passwordRow(fields, '현재 암호');
     this.nextInput = this.passwordRow(fields, '새 암호');
     this.confirmInput = this.passwordRow(fields, '암호 확인');
+    this.securitySelect = this.securityRow(fields);
     body.appendChild(fields);
 
-    this.error = el('p');
+    this.error = el('p', 'hwp-password-error');
     this.error.setAttribute('role', 'alert');
     this.error.hidden = true;
     body.appendChild(this.error);
@@ -53,6 +55,7 @@ class ChangePasswordDialog extends ModalDialog {
       const changing = this.changeRadio.checked;
       this.nextInput.disabled = !changing;
       this.confirmInput.disabled = !changing;
+      this.securitySelect.disabled = !changing;
       this.setPrimaryLabel(changing ? CHANGE_LABEL : CLEAR_LABEL);
     };
     this.changeRadio.addEventListener('change', sync);
@@ -62,7 +65,7 @@ class ChangePasswordDialog extends ModalDialog {
   }
 
   private radio(parent: HTMLElement, label: string, checked: boolean): HTMLInputElement {
-    const wrap = el('label', 'nd-radio-label');
+    const wrap = el('label');
     const input = el('input');
     input.type = 'radio';
     input.name = 'password-action';
@@ -86,6 +89,22 @@ class ChangePasswordDialog extends ModalDialog {
     return input;
   }
 
+  private securityRow(parent: HTMLElement): HTMLSelectElement {
+    const row = el('div', 'dialog-row');
+    row.appendChild(el('span', 'dialog-label', '보안 수준'));
+    const select = el('select', 'dialog-select');
+    select.setAttribute('aria-label', '보안 수준');
+    for (const [value, label] of [['normal', '보통'], ['high', '높음']] as const) {
+      const option = el('option', undefined, label);
+      option.value = value;
+      select.appendChild(option);
+    }
+    select.value = this.options.securityLevel ?? 'high';
+    row.appendChild(select);
+    parent.appendChild(row);
+    return select;
+  }
+
   private setPrimaryLabel(label: string): void {
     const confirm = this.dialog?.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = label;
@@ -94,7 +113,7 @@ class ChangePasswordDialog extends ModalDialog {
   private request(): PasswordChange {
     const current = this.currentInput?.value ?? null;
     return this.changeRadio.checked
-      ? { kind: 'change', current, next: this.nextInput.value, confirm: this.confirmInput.value }
+      ? { kind: 'change', current, next: this.nextInput.value, confirm: this.confirmInput.value, securityLevel: this.securitySelect.value as SecurityLevel }
       : { kind: 'clear', current };
   }
 
@@ -147,6 +166,14 @@ class ChangePasswordDialog extends ModalDialog {
         }
       };
       super.show();
+      this.dialog.classList.add('hwp-password-change-dialog');
+      this.dialog.id = 'hwp-password-change-dialog';
+      const footer = this.dialog.querySelector('.dialog-footer');
+      const confirm = footer?.querySelector('.dialog-btn-primary');
+      const cancel = footer?.querySelector('.dialog-btn:not(.dialog-btn-primary)');
+      if (footer && confirm && cancel && confirm.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        footer.insertBefore(cancel, confirm);
+      }
       this.setPrimaryLabel(CHANGE_LABEL);
       this.dialog.setAttribute('role', 'dialog');
       this.dialog.setAttribute('aria-modal', 'true');

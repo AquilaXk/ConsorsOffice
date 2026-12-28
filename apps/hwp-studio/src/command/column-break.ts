@@ -38,7 +38,7 @@ export const columnDefBreakCommand: CommandDef = {
       });
     } catch (err) {
       console.warn('[page:column-def-break] 다단 설정 나누기 실패:', err);
-      showToast({ message: '이미 나누기나 구역·단 정의가 있는 자리에는 다단 설정 나누기를 넣을 수 없습니다.' });
+      showToast({ message: '다단 설정 나누기를 넣지 못했습니다.' });
     }
   },
 };

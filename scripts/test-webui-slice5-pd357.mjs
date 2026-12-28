@@ -987,3 +987,86 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   await flushAsyncTurns(6);
   assert.equal(bCtrl.getState().nodes.find((n) => n.id === bn.id).fill, "FF0000", "undo must step back to prior native drag color instead of skipping");
 });
+
+test("DOC command palette snapshots live selection before showModal/focus shifts it away ahead of async selectionchange", async () => {
+  const selection = createSelection();
+  const h = await createWorkspaceHarness({ selection });
+  await flushAsyncTurns(10);
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(4);
+
+  const editor = $(h.document, "doc-editor");
+  editor.innerHTML = "<p>Alpha Beta Gamma</p>";
+
+  const findWordRange = (word) => {
+    const stack = [editor];
+    while (stack.length > 0) {
+      const node = stack.shift();
+      if (node.nodeType === 3) {
+        const text = String(node.nodeValue ?? node.textContent ?? "");
+        const idx = text.indexOf(word);
+        if (idx >= 0) return rangeOf(node, idx, node, idx + word.length);
+      } else if (node.childNodes?.length) {
+        stack.unshift(...node.childNodes);
+      }
+    }
+    return null;
+  };
+
+  const runPaletteItem = async (query, expectedLabel, triggerOpen) => {
+    triggerOpen();
+    await flushAsyncTurns(4);
+    const modal = $(h.document, "cmd-palette-modal");
+    assert.equal(modal.open, true, `palette opens for ${expectedLabel}`);
+    // Simulate real browser behavior: modal.showModal() + input.select()/insertText moves selection out of #doc-editor.
+    selection.removeAllRanges();
+    const input = $(h.document, "cmd-search-input");
+    input.value = query;
+    input.dispatchEvent({ type: "input", target: input });
+    await flushAsyncTurns(4);
+    const items = Array.from(h.document.querySelectorAll("#cmd-palette-list .cp-item"));
+    const target = items.find((el) => el.querySelector(".cp-item-label")?.textContent?.trim() === expectedLabel);
+    assert.ok(target, `palette item present: ${expectedLabel}`);
+    target.click();
+    await flushAsyncTurns(4);
+    assert.equal(modal.open, false, `palette closes after ${expectedLabel}`);
+  };
+
+  // Step 1: Apply superscript to Beta so doc-runs-ui caches lastRange = Beta.
+  const betaRange = findWordRange("Beta");
+  assert.ok(betaRange);
+  selection.removeAllRanges();
+  selection.addRange(betaRange);
+  h.document.activeElement = editor;
+  h.document.dispatchEvent({ type: "selectionchange" });
+  await runPaletteItem("위 첨자", "위 첨자", () => {
+    dispatchKey(h, { key: "/", code: "Slash", ctrlKey: true }, editor);
+  });
+  assert.equal(editor.querySelector('.eo-run[data-eo-superscript="true"]')?.textContent, "Beta");
+
+  // Step 2: Select Gamma WITHOUT dispatching async selectionchange yet, then immediately open palette via Ctrl+/.
+  const gammaRange = findWordRange("Gamma");
+  assert.ok(gammaRange);
+  selection.removeAllRanges();
+  selection.addRange(gammaRange);
+  h.document.activeElement = editor;
+  await runPaletteItem("아래 첨자", "아래 첨자", () => {
+    dispatchKey(h, { key: "/", code: "Slash", ctrlKey: true }, editor);
+  });
+  assert.equal(editor.querySelector('.eo-run[data-eo-subscript="true"]')?.textContent, "Gamma");
+  assert.equal(editor.querySelector('.eo-run[data-eo-superscript="true"]')?.textContent, "Beta");
+
+  // Step 3: Select Alpha WITHOUT selectionchange, then open palette via #btn-command-palette mousedown -> selection loss -> click.
+  const alphaRange = findWordRange("Alpha");
+  assert.ok(alphaRange);
+  selection.removeAllRanges();
+  selection.addRange(alphaRange);
+  h.document.activeElement = editor;
+  const openBtn = $(h.document, "btn-command-palette");
+  await runPaletteItem("취소선", "취소선", () => {
+    openBtn.dispatchEvent({ type: "mousedown", target: openBtn });
+    selection.removeAllRanges();
+    openBtn.click();
+  });
+  assert.equal(editor.querySelector('.eo-run[data-eo-strike="true"]')?.textContent, "Alpha");
+});

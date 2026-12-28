@@ -41,7 +41,7 @@ before(async () => {
     height: 840,
   });
   ctx = { engine, server, browser, cdp: browser.cdp };
-  await sleep(1000);
+  await waitFor(`document.readyState === "complete" && Boolean(document.getElementById("doc-editor"))`, 8000);
 });
 
 after(async () => {
@@ -66,10 +66,14 @@ async function waitFor(fnExpr, timeoutMs = 4000) {
   throw new Error(`Timed out waiting for: ${fnExpr}`);
 }
 
+async function flushFrames() {
+  await js(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+}
+
 async function openModule(mod) {
   await ctx.cdp.send("Page.navigate", { url: `http://127.0.0.1:${uiPort}/?module=${mod}&win=slice5-${mod}-chrome` });
   await waitFor(`document.readyState === "complete" && document.getElementById("app")?.dataset?.module === ${JSON.stringify(mod)}`);
-  await sleep(300);
+  await flushFrames();
 }
 
 async function sendKey(keyName, code, vk, modifiers = 0) {
@@ -110,9 +114,9 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     sel.addRange(r);
     ed.focus();
   })()`);
-  await sleep(60);
+  await waitFor(`document.activeElement?.id === "doc-editor"`);
   await sendKey("=", "Equal", 187, CTRL);
-  await sleep(120);
+  await waitFor(`document.querySelector('#doc-editor .eo-run[data-eo-subscript="true"]')?.textContent === "2"`);
   assert.equal(await js(`document.querySelector('#doc-editor .eo-run[data-eo-subscript="true"]')?.textContent`), "2");
 
   // Click superscript button on last char
@@ -128,7 +132,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     sel.addRange(r);
   })()`);
   await mouseClick("#btn-stylebar-sup");
-  await sleep(100);
+  await waitFor(`document.querySelector('#doc-editor .eo-run[data-eo-superscript="true"]')?.textContent === "2"`);
   assert.equal(await js(`document.querySelector('#doc-editor .eo-run[data-eo-superscript="true"]')?.textContent`), "2");
 
   // Set spacing + rich table-cell formatting, convert to real DOCX via Rust IPC, then reopen
@@ -183,13 +187,14 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   await waitFor(`Boolean(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target="eo-action:slide-notes"]'))`);
   await mouseClick('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target="eo-action:slide-notes"]');
   await mouseClick('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="home"]');
-  await sleep(80);
+  await waitFor(`Boolean(document.getElementById("slide-presenter-notes")?.getBoundingClientRect?.().height > 0)`);
   await mouseClick("#slide-presenter-notes");
+  await waitFor(`document.activeElement?.id === "slide-presenter-notes"`);
   await ctx.cdp.send("Input.insertText", { text: "첫 줄\n둘째 줄" });
-  await sleep(60);
+  await waitFor(`document.getElementById("slide-presenter-notes")?.value === "첫 줄\\n둘째 줄"`);
   const preNotesCount = await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`);
   await sendKey("d", "KeyD", 68, CTRL);
-  await sleep(80);
+  await flushFrames();
   assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), preNotesCount, "textarea notes isolates Ctrl+D");
   assert.equal(await js(`document.getElementById("slide-presenter-notes").value`), "첫 줄\n둘째 줄");
 
@@ -201,33 +206,33 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     c.addElement({ kind: "textbox", x: 240, y: 120, w: 120, h: 48, text: "상자B" });
     c.selectElement(c.getElements()[0].id);
   })()`);
-  await sleep(80);
+  await waitFor(`document.querySelectorAll("#slide-canvas-layer .slide-el").length === 2`);
   await mouseClick('#slide-canvas-layer .slide-el', "right");
-  await sleep(80);
+  await waitFor(`document.getElementById("slide-context-menu")?.hidden === false`);
   assert.equal(await js(`document.getElementById("slide-context-menu").hidden`), false);
   await mouseClick('#slide-ctx-canvas-group [data-slide-canvas-act="duplicate"]');
-  await sleep(100);
+  await waitFor(`window.__CONSORSOFFICE_SLIDE_CANVAS__?.getElements?.().length === 3`);
   assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), 3);
   assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[2].x`), 66);
 
   // Add Slide 2 with searchable shape, switch back to Slide 1, press Ctrl+F -> find jumps to Slide 2 keeping #find-query focused
   await mouseClick("#btn-add-slide");
-  await sleep(100);
+  await waitFor(`window.__CONSORSOFFICE_MODULE_FIND_HOOKS__?.getSlideIndex?.() === 1`);
   await js(`(() => {
     window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", x: 100, y: 100, w: 180, h: 80, text: "분기핵심표적" });
     window.__CONSORSOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
   })()`);
-  await sleep(100);
+  await waitFor(`window.__CONSORSOFFICE_MODULE_FIND_HOOKS__?.getSlideIndex?.() === 0`);
   await sendKey("f", "KeyF", 70, CTRL);
-  await sleep(80);
+  await waitFor(`document.getElementById("find-dialog")?.open === true && document.activeElement?.id === "find-query"`);
   assert.equal(await js(`document.getElementById("find-dialog").open`), true);
   await ctx.cdp.send("Input.insertText", { text: "분기핵심표적" });
-  await sleep(150);
+  await waitFor(`document.getElementById("find-count")?.textContent === "1 / 1"`);
   assert.equal(await js(`document.getElementById("find-count").textContent`), "1 / 1");
   assert.equal(await js(`window.__CONSORSOFFICE_MODULE_FIND_HOOKS__.getSlideIndex()`), 1);
   assert.equal(await js(`document.activeElement?.id`), "find-query");
   await sendKey("Escape", "Escape", 27);
-  await sleep(60);
+  await waitFor(`document.getElementById("find-dialog")?.open === false`);
 
   // 3. PDF: generate real multi-page PDF via /api/ipc, open it, Ctrl+F jumps to page 2 while keeping #find-query focus
   await openModule("PDF");
@@ -252,22 +257,23 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     return window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("multipage.pdf", bytes);
   })()`);
   assert.equal(pdfOpen.ok, true);
-  await sleep(150);
+  await waitFor(`Boolean(document.getElementById("pdf-page-indicator")?.textContent)`);
   await sendKey("f", "KeyF", 70, CTRL);
-  await sleep(80);
+  await waitFor(`document.getElementById("find-dialog")?.open === true && document.activeElement?.id === "find-query"`);
   await ctx.cdp.send("Input.insertText", { text: "SecondPageTargetToken" });
-  await sleep(150);
+  await waitFor(`document.getElementById("find-count")?.textContent === "1 / 1"`);
   assert.equal(await js(`document.getElementById("find-count").textContent`), "1 / 1");
   assert.match(await js(`document.getElementById("pdf-page-indicator").textContent`), /^페이지\s+2\s+\/\s+\d+/);
   assert.equal(await js(`document.activeElement?.id`), "find-query");
 
   // 4. BASE: open #base-import-dialog button, run real CSV decode IPC import + formula neutralization + Ctrl+Z undo + oversized reject
   await openModule("BASE");
+  await waitFor(`Boolean(document.getElementById("btn-base-import") && window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.())`);
   await mouseClick("#btn-base-import");
-  await sleep(80);
+  await waitFor(`document.getElementById("base-import-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("base-import-dialog").open`), true);
   await sendKey("Escape", "Escape", 27);
-  await sleep(60);
+  await waitFor(`document.getElementById("base-import-dialog")?.open === false`);
 
   const baseImp = await js(`(async () => {
     const imp = window.__CONSORSOFFICE_BASE_IMPORT__;
@@ -293,7 +299,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   assert.equal(baseImp.negNumber, -42.5);
   assert.equal(baseImp.oversizeOk, false);
   await sendKey("z", "KeyZ", 90, CTRL);
-  await sleep(200);
+  await waitFor(`window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.()?.getState?.()?.tables?.length === ${baseImp.beforeCount}`);
   assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio().getState().tables.length`), baseImp.beforeCount);
 
   // Also test real XLSX encode -> decode -> BASE import roundtrip against real IPC
@@ -364,25 +370,25 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     b.selectNode(${JSON.stringify(boardSetup.n1Id)});
     b.selectNode(${JSON.stringify(boardSetup.n2Id)}, { toggle: true });
   })()`);
-  await sleep(60);
+  await flushFrames();
   await sendKey("d", "KeyD", 68, CTRL);
-  await sleep(120);
+  await waitFor(`window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.()?.getState?.()?.nodes?.length === ${boardSetup.nodes + 2}`);
   assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().nodes.length`), boardSetup.nodes + 2);
   assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().connectors.length`), boardSetup.conns + 1);
 
   await sendKey("z", "KeyZ", 90, CTRL);
-  await sleep(200);
+  await waitFor(`window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.()?.getState?.()?.nodes?.length === ${boardSetup.nodes}`);
   assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().nodes.length`), boardSetup.nodes);
 
   await sendKey("f", "KeyF", 70, CTRL);
-  await sleep(80);
+  await waitFor(`document.getElementById("find-dialog")?.open === true && document.activeElement?.id === "find-query"`);
   await ctx.cdp.send("Input.insertText", { text: "보드타겟노드" });
-  await sleep(150);
+  await waitFor(`document.getElementById("find-count")?.textContent === "1 / 1"`);
   assert.equal(await js(`document.getElementById("find-count").textContent`), "1 / 1");
   assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio()._styleHooks.getSelection().node?.id`), boardSetup.n2Id);
   assert.notEqual(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().viewport.panX`), 0);
   await sendKey("Escape", "Escape", 27);
-  await sleep(60);
+  await waitFor(`document.getElementById("find-dialog")?.open === false`);
 
   // Real Chrome regression: BOARD custom-select trigger sync + SLIDE Shift-select multi-Delete + undo
   await js(`(() => {
@@ -392,7 +398,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     const c = b.getState().connectors[0];
     if (c) b.selectConnector(c.id);
   })()`);
-  await sleep(60);
+  await waitFor(`/1\\.5pt/.test(document.querySelector('[data-select-id="board-style-width"]')?.textContent || "")`);
   assert.match(await js(`document.querySelector('[data-select-id="board-style-width"]')?.textContent || ""`), /1\.5pt/);
 
   await openModule("SLIDE");
@@ -406,12 +412,12 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     c.setSelectedIds([x1.id, x2.id]);
     document.querySelector('#slide-canvas-layer .slide-el[data-element-id="' + x2.id + '"]')?.focus();
   })()`);
-  await sleep(60);
+  await waitFor(`Boolean(document.activeElement?.classList?.contains("slide-el"))`);
   await sendKey("Delete", "Delete", 46);
-  await sleep(100);
+  await waitFor(`window.__CONSORSOFFICE_SLIDE_CANVAS__?.getElements?.().length === 1`);
   assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), 1, "real Chrome multi-select Delete deletes all selected shapes");
   await sendKey("z", "KeyZ", 90, CTRL);
-  await sleep(150);
+  await waitFor(`window.__CONSORSOFFICE_SLIDE_CANVAS__?.getElements?.().length === 3`);
   assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), 3, "1-step undo restores all multi-deleted shapes");
 
   // Real Chrome regression: native edit:cut while editing BOARD node contenteditable cuts only text selection and preserves node + connector
@@ -605,7 +611,6 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
     assert.ok(sel, `palette item present: ${expectedText}`);
     await mouseClick(sel);
     await waitFor(`document.getElementById("cmd-palette-modal")?.open === false`);
-    await sleep(80);
   };
 
   const selectWord = async (word) => {
@@ -704,6 +709,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
       hasActions: Boolean(dlg.querySelector(".dialog-actions")),
       display: footerCs.display,
       justifyContent: footerCs.justifyContent,
+      paddingRight: parseFloat(footerCs.paddingRight) || 0,
       footerRect: { left: footerRect.left, right: footerRect.right, width: footerRect.width },
       btnRects,
       btns,
@@ -719,7 +725,8 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
   assert.equal(importMetrics.hasActions, false);
   assert.equal(importMetrics.display, "flex");
   assert.ok(importMetrics.btnRects.length === 2);
-  assert.ok(Math.abs((importMetrics.footerRect.right - 12) - importMetrics.btnRects[1].right) <= 2, "primary button right-aligned in .dialog-footer");
+  assert.equal(importMetrics.paddingRight, 20, ".dialog-footer uses --modal-import-padding-bottom (20px)");
+  assert.ok(Math.abs((importMetrics.footerRect.right - importMetrics.paddingRight) - importMetrics.btnRects[1].right) <= 2, "primary button right-aligned in .dialog-footer");
   assert.ok(importMetrics.btnRects[0].left > importMetrics.footerRect.left + 100 && importMetrics.btnRects[0].right < importMetrics.btnRects[1].left, "[취소] precedes [가져오기] on right");
   assert.deepEqual(importMetrics.btns, ["취소", "가져오기"]);
   for (const lbl of importMetrics.labels) assert.ok(lbl.height <= 26, `single-line label (${lbl.text}): ${lbl.height}px`);
@@ -748,7 +755,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
   await mouseClick('#base-import-dialog [data-select-id="base-import-mode"] .custom-select-trigger');
   await waitFor(`document.querySelector('#base-import-dialog [data-select-id="base-import-mode"]')?.classList.contains("open")`);
   await sendKey("Escape", "Escape", 27);
-  await sleep(60);
+  await waitFor(`!document.querySelector('#base-import-dialog [data-select-id="base-import-mode"]')?.classList.contains("open")`);
   assert.equal(await js(`document.querySelector('#base-import-dialog [data-select-id="base-import-mode"]')?.classList.contains("open")`), false, "first Escape closes nested select");
   assert.equal(await js(`document.getElementById("base-import-dialog")?.open`), true, "first Escape keeps #base-import-dialog open");
   await sendKey("Escape", "Escape", 27);

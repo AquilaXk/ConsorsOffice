@@ -308,10 +308,14 @@
       if (!modal) return;
       if (modal.open && typeof modal.close === "function") return void modal.close();
       if (typeof modal.showModal === "function") {
+        // Snapshot the live #doc-editor selection before hydration, showModal(), or input.focus()
+        // shifts focus/selection out of the editor ahead of coalesced async selectionchange delivery.
+        host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__?.rememberRange?.();
         const input = cmdSearchInput || document.getElementById("cmd-search-input");
         refreshPaletteCatalog(input ? input.value : "");
         modal.showModal();
-        if (input) input.focus();
+        const focusInput = input || document.getElementById("cmd-search-input");
+        if (focusInput) focusInput.focus();
       }
     }
 
@@ -357,6 +361,9 @@
       const openPaletteBtn = document.getElementById("btn-command-palette");
       const getSearchInput = () => document.getElementById("cmd-search-input");
       if (openPaletteBtn && modal) {
+        openPaletteBtn.addEventListener("mousedown", () => {
+          host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__?.rememberRange?.();
+        });
         openPaletteBtn.addEventListener("click", () => togglePaletteModal(modal, getSearchInput()));
       }
       const bindSearchInput = () => {

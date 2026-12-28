@@ -56,7 +56,7 @@ before(async () => {
       height: 860,
     });
     ctx = { engine, server, browser, cdp: browser.cdp };
-    await sleep(800);
+    await waitFor(`document.readyState === "complete" && Boolean(document.getElementById("doc-editor"))`, 8000);
   } catch (err) {
     try { await browser?.stop?.(); } catch {}
     try { server?.close?.(); } catch {}
@@ -76,6 +76,23 @@ const js = (expression) => ctx.cdp.evalJs(expression);
 const text = (value) => ctx.cdp.send("Input.insertText", { text: value });
 const mouse = (type, x, y, clickCount = 1) =>
   ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
+
+async function waitFor(fnExpr, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      if (await js(fnExpr)) return;
+    } catch {
+      // still loading
+    }
+    await sleep(40);
+  }
+  throw new Error(`Timed out waiting for: ${fnExpr}`);
+}
+
+async function flushFrames() {
+  await js(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+}
 
 async function key(name, modifiers = 0) {
   const [vk, code, ch] = KEYS[name];
@@ -99,12 +116,13 @@ async function clickCenter(selector) {
   await mouse("mouseMoved", rect.x, rect.y);
   await mouse("mousePressed", rect.x, rect.y);
   await mouse("mouseReleased", rect.x, rect.y);
-  await sleep(80);
+  await flushFrames();
 }
 
 async function navigateModule(mod) {
   await ctx.cdp.send("Page.navigate", { url: `${baseUrl}/?module=${mod}&win=modals-real-${mod.toLowerCase()}` });
-  await sleep(900);
+  await waitFor(`document.readyState === "complete" && document.getElementById("app")?.dataset?.module === ${JSON.stringify(mod)}`, 6000);
+  await flushFrames();
   const ready = await js(`document.getElementById("app")?.dataset?.module`);
   assert.equal(ready, mod, `navigated to module ${mod}`);
 }
@@ -112,7 +130,7 @@ async function navigateModule(mod) {
 test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker/custom-select Escape, and inserts shape", { skip }, async () => {
   await navigateModule("DOC");
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="insert-shape"]').click()`);
-  await sleep(100);
+  await waitFor(`document.getElementById("doc-shape-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), true);
 
   const colorState = JSON.parse(await js(`JSON.stringify((() => {
@@ -139,9 +157,10 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
 
   // Open .sb-hl-palette inside #doc-shape-dialog -> real Chrome Escape closes ONLY palette, not modal!
   await clickCenter("#doc-shape-fill-host [data-color-toggle]");
+  await waitFor(`document.getElementById("doc-shape-fill-palette")?.hidden === false`);
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), false);
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-shape-fill-palette")?.hidden === true`);
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), true, "Escape closes color palette");
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), true, "dialog stays open after palette Escape");
   assert.equal(
@@ -152,7 +171,7 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
 
   // ArrowDown on swatch toggle opens palette and focuses first swatch; Escape closes it cleanly
   await key("ArrowDown");
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-shape-fill-palette")?.hidden === false`);
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), false);
   assert.equal(
     await js(`document.activeElement?.closest?.("#doc-shape-fill-palette") !== null`),
@@ -160,7 +179,7 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
     "ArrowDown moves focus into palette"
   );
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-shape-fill-palette")?.hidden === true`);
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), true);
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), true);
 
@@ -177,7 +196,7 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
   // Focus .custom-select-trigger -> Space opens .custom-select.open -> Escape closes ONLY select, not modal!
   await js(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"] .custom-select-trigger').focus()`);
   await key(" ");
-  await sleep(80);
+  await waitFor(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]')?.classList.contains("open")`);
   const selectOpenInfo = JSON.parse(await js(`JSON.stringify((() => {
     const dlg = document.getElementById("doc-shape-dialog");
     const root = dlg.querySelector('[data-select-id="doc-shape-type"]');
@@ -193,7 +212,7 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
   assert.ok(selectOpenInfo.menuH > 40, "custom-select-menu renders unclipped options");
   assert.equal(selectOpenInfo.dlgOverflow, "visible");
   await key("Escape");
-  await sleep(80);
+  await waitFor(`!document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]')?.classList.contains("open")`);
   assert.equal(
     await js(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]').classList.contains("open")`),
     false
@@ -208,7 +227,7 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
     true
   );
   await key("Escape");
-  await sleep(80);
+  await waitFor(`!document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]')?.classList.contains("open")`);
   assert.equal(
     await js(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]').classList.contains("open")`),
     false,
@@ -218,13 +237,13 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
 
   // Tabbing away from an open .custom-select closes it via focusin
   await key(" ");
-  await sleep(80);
+  await waitFor(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]')?.classList.contains("open")`);
   assert.equal(
     await js(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]').classList.contains("open")`),
     true
   );
   await key("Tab");
-  await sleep(80);
+  await waitFor(`!document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]')?.classList.contains("open")`);
   assert.equal(
     await js(`document.querySelector('#doc-shape-dialog [data-select-id="doc-shape-type"]').classList.contains("open")`),
     false,
@@ -234,39 +253,41 @@ test("DOC #doc-shape-dialog hides color inputs, keeps modal open on color-picker
   await js(`(() => { const el = document.getElementById("doc-shape-text"); el.focus(); el.select(); })()`);
   await text("실브라우저 도형");
   await clickCenter("#btn-doc-shape-ok");
+  await waitFor(`document.getElementById("doc-shape-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), false);
   assert.equal(await js(`document.querySelector("#doc-editor .eo-doc-shape svg")?.firstChild?.getAttribute("fill")`), "#ff0000");
 
   // Submitting modal via Enter while nested .sb-hl-palette is open closes palette and does not block next modal's Escape
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="insert-shape"]').click()`);
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-shape-dialog")?.open === true`);
   await clickCenter("#doc-shape-fill-host [data-color-toggle]");
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), false);
   await js(`document.getElementById("doc-shape-text").focus()`);
   await key("Enter");
-  await sleep(100);
+  await waitFor(`document.getElementById("doc-shape-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), false);
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), true, "closing dialog closes open color palette");
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="review-comment"]').click()`);
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-comment-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("doc-comment-dialog").open`), true);
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-comment-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("doc-comment-dialog").open`), false, "next modal closes on first Escape");
 
   // Reopen #doc-shape-dialog -> palette starts hidden and Escape directly closes dialog
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="insert-shape"]').click()`);
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-shape-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), true);
   assert.equal(await js(`document.getElementById("doc-shape-fill-palette").hidden`), true);
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-shape-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("doc-shape-dialog").open`), false);
 
   // Chart insertion uses clean feedback without stale palette count
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="insert-chart"]').click()`);
-  await sleep(80);
+  await waitFor(`document.getElementById("doc-chart-dialog")?.open === true`);
   await clickCenter("#btn-doc-chart-ok");
+  await waitFor(`document.getElementById("status-command-feedback")?.textContent === "차트 삽입 완료"`);
   assert.equal(await js(`document.getElementById("status-command-feedback").textContent`), "차트 삽입 완료");
 });
 
@@ -286,12 +307,12 @@ test("DOC capture->bubble Ctrl+Enter in #doc-comment-dialog, background shortcut
     s.addRange(r);
   })()`);
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="review-comment"]').click()`);
-  await sleep(100);
+  await waitFor(`document.getElementById("doc-comment-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("doc-comment-dialog").open`), true);
 
   // Background Ctrl+B must not toggle bold while modal is open
   await key("b", CTRL);
-  await sleep(80);
+  await flushFrames();
   assert.equal(await js(`document.querySelector("#doc-editor p .eo-run[data-eo-bold='true']")`), null);
 
   // Real 2-phase capture -> bubble: Ctrl+Enter inside #doc-comment-input submits and closes dialog cleanly without leaking
@@ -302,7 +323,7 @@ test("DOC capture->bubble Ctrl+Enter in #doc-comment-dialog, background shortcut
   })()`);
   await text("실브라우저 메모");
   await key("Enter", CTRL);
-  await sleep(120);
+  await waitFor(`document.getElementById("doc-comment-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("doc-comment-dialog").open`), false);
   assert.equal(await js(`window.__leakedEnterCount`), 0, "child-closed modal keydown never leaks to window");
   assert.match(await js(`document.getElementById("doc-editor").textContent`), /실브라우저 메모/);
@@ -337,7 +358,7 @@ test("DOC capture->bubble Ctrl+Enter in #doc-comment-dialog, background shortcut
     s.addRange(r);
   })()`);
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="data-sort"]').click()`);
-  await sleep(120);
+  await waitFor(`document.getElementById("status-command-feedback")?.textContent === "표 안에서 사용"`);
   assert.deepEqual(
     JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#doc-editor table td")].map((td) => td.textContent))`)),
     ["다", "가", "나", "가"]
@@ -369,8 +390,9 @@ test("DOC capture->bubble Ctrl+Enter in #doc-comment-dialog, background shortcut
     s.addRange(r2);
     document.dispatchEvent(new Event("selectionchange"));
   })()`);
+  await js(`document.getElementById("status-command-feedback").textContent = ""`);
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="data-sort"]').click()`);
-  await sleep(120);
+  await waitFor(`document.getElementById("status-command-feedback")?.textContent === "표 안에서 사용"`);
   assert.deepEqual(
     JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#doc-editor table td")].map((td) => td.textContent))`)),
     ["다", "가", "나", "가"]
@@ -383,9 +405,10 @@ test("DOC capture->bubble Ctrl+Enter in #doc-comment-dialog, background shortcut
     const t1 = ed.querySelector("table");
     ed.replaceChildren(t1);
     getSelection().removeAllRanges();
+    document.getElementById("status-command-feedback").textContent = "";
   })()`);
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="data-sort"]').click()`);
-  await sleep(120);
+  await waitFor(`document.getElementById("status-command-feedback")?.textContent === "표 안에서 사용"`);
   assert.deepEqual(
     JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#doc-editor table td")].map((td) => td.textContent))`)),
     ["다", "가"]
@@ -416,15 +439,15 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
 
   // 1. Space on <button> closes dialog; Enter on <input type="checkbox"> clicks primary button
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="sheet-mod-pivot"]').click()`);
-  await sleep(100);
+  await waitFor(`document.getElementById("sheet-pivot-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("sheet-pivot-dialog").open`), true);
   await js(`document.querySelector("#sheet-pivot-dialog .dialog-footer [data-dialog-close]").focus()`);
   await key(" ");
-  await sleep(100);
+  await waitFor(`document.getElementById("sheet-pivot-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("sheet-pivot-dialog").open`), false, "Space activates cancel button");
 
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="sheet-mod-pivot"]').click()`);
-  await sleep(100);
+  await waitFor(`document.getElementById("sheet-pivot-dialog")?.open === true`);
   await js(`(() => {
     window.__pivotPrimaryCount = 0;
     const btn = document.getElementById("btn-sheet-pivot-apply");
@@ -433,7 +456,7 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
     document.getElementById("sheet-pivot-header").focus();
   })()`);
   await key("Enter");
-  await sleep(100);
+  await waitFor(`window.__pivotPrimaryCount === 1`);
   assert.equal(await js(`window.__pivotPrimaryCount`), 1, "Enter on checkbox triggers primary button");
   await js(`(() => {
     const btn = document.getElementById("btn-sheet-pivot-apply");
@@ -443,7 +466,7 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
 
   // 2. window.getComputedStyle exclusion in #sheet-cf-dialog (data-cf-kinds hidden rows, closed select options, CSS visibility/display probes)
   await js(`document.querySelector('.md-item[data-studio-menu-cmd="sheet-mod-condfmt"]').click()`);
-  await sleep(120);
+  await waitFor(`document.getElementById("sheet-cf-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("sheet-cf-dialog").open`), true);
   await js(`(() => {
     const body = document.querySelector("#sheet-cf-dialog .dialog-body");
@@ -499,7 +522,7 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
   })()`);
   // Native cancel event while nested .custom-select.open is open on top dialog is prevented
   await js(`document.getElementById("btn-sheet-cf-new").click()`);
-  await sleep(100);
+  await waitFor(`Boolean(document.querySelector('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"] .custom-select-trigger')?.getBoundingClientRect?.().width > 0)`);
   await clickCenter('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"] .custom-select-trigger');
   assert.equal(
     await js(`document.querySelector('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"]').classList.contains("open")`),
@@ -512,21 +535,22 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
   })()`);
   assert.equal(popupCancelPrevented, true, "native cancel prevented while nested popup is open");
   await key("Escape");
-  await sleep(80);
+  await waitFor(`!document.querySelector('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"]')?.classList.contains("open")`);
   assert.equal(
     await js(`document.querySelector('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"]').classList.contains("open")`),
     false
   );
   assert.equal(await js(`document.getElementById("sheet-cf-dialog").open`), true);
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("sheet-cf-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("sheet-cf-dialog").open`), false);
 
   // 3. Nested modals (#sheet-names-dialog -> #sheet-name-edit-dialog) Escape / Enter / native cancel
   await js(`document.querySelector('.md-item[data-sheet-act="name-manage"]').click()`);
-  await sleep(100);
+  await waitFor(`document.getElementById("sheet-names-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("sheet-names-dialog").open`), true);
   await clickCenter("#btn-sheet-names-new");
+  await waitFor(`document.getElementById("sheet-name-edit-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("sheet-name-edit-dialog").open`), true);
   assert.equal(await js(`document.getElementById("sheet-names-dialog").open`), true);
 
@@ -543,20 +567,21 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
   await js(`document.getElementById("sheet-name-edit-name").focus()`);
   await text("실테스트이름");
   await key("Enter");
-  await sleep(140);
+  await waitFor(`document.getElementById("sheet-name-edit-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("sheet-name-edit-dialog").open`), false);
   assert.equal(await js(`document.getElementById("sheet-names-dialog").open`), true);
   assert.match(await js(`document.getElementById("sheet-names-list").textContent`), /실테스트이름/);
 
   // Reopen child modal, press Escape twice -> first closes child, second closes parent
   await clickCenter("#btn-sheet-names-new");
+  await waitFor(`document.getElementById("sheet-name-edit-dialog")?.open === true`);
   assert.equal(await js(`document.getElementById("sheet-name-edit-dialog").open`), true);
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("sheet-name-edit-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("sheet-name-edit-dialog").open`), false);
   assert.equal(await js(`document.getElementById("sheet-names-dialog").open`), true);
   await key("Escape");
-  await sleep(80);
+  await waitFor(`document.getElementById("sheet-names-dialog")?.open === false`);
   assert.equal(await js(`document.getElementById("sheet-names-dialog").open`), false);
 });
 
@@ -587,7 +612,7 @@ test("Slice 2 real Chrome: BASE custom-select hydration + unclipped menu, BOARD 
     st.activeTableId = staff.id;
     host.setState(st);
   })()`);
-  await sleep(160);
+  await waitFor(`document.querySelectorAll("#pane-base select").length > 0`);
 
   // Check every select in BASE viewport uses custom-select and relation popup renders unclipped
   const baseInitial = await js(`(() => {
@@ -602,13 +627,13 @@ test("Slice 2 real Chrome: BASE custom-select hydration + unclipped menu, BOARD 
 
   // PD-294: 1st click selects cell (keeps popup closed for Shift+click/navigation); 2nd click opens custom-select unclipped
   await clickCenter("#pane-base .base-relation-cell .custom-select-trigger");
-  await sleep(80);
+  await waitFor(`(document.querySelector("#pane-base .base-relation-cell")?.closest("td")?.getAttribute("data-sel") || "").includes("a")`);
   const afterFirstClick = await js(`({ sel: document.querySelector("#pane-base .base-relation-cell")?.closest("td")?.getAttribute("data-sel") || "", open: Boolean(document.querySelector("#pane-base .base-relation-cell .custom-select")?.classList?.contains("open")) })`);
   assert.ok(afterFirstClick.sel.includes("a"), "1st click on BASE combo selects the cell");
   assert.equal(afterFirstClick.open, false, "1st click does not open BASE combo menu");
 
   await clickCenter("#pane-base .base-relation-cell .custom-select-trigger");
-  await sleep(100);
+  await waitFor(`Boolean(document.querySelector("#pane-base .base-relation-cell .custom-select")?.classList?.contains("open"))`);
   const relPopup = await js(`(() => {
     const custom = document.querySelector("#pane-base .base-relation-cell .custom-select");
     const menu = custom?.querySelector(".custom-select-menu");
@@ -634,7 +659,8 @@ test("Slice 2 real Chrome: BASE custom-select hydration + unclipped menu, BOARD 
     w.scrollTop = 2000;
     w.dispatchEvent(new Event("scroll"));
   })()`);
-  await sleep(160);
+  await waitFor(`document.querySelector("#pane-base .base-grid-wrap")?.scrollTop >= 1800 && document.querySelectorAll("#pane-base select").length > 0`);
+  await flushFrames();
   const baseScrolled = await js(`(() => {
     const selects = [...document.querySelectorAll("#pane-base select")];
     return {

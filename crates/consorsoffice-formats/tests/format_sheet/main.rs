@@ -28,6 +28,7 @@ mod sheet_extensions_pd428;
 mod sheet_external_links;
 mod sheet_filter_roundtrip;
 mod sheet_gridlines_pd444;
+mod sheet_groupby_pivotby_audit;
 mod sheet_korean_defaults_pd306;
 mod sheet_layout_roundtrip;
 mod sheet_links_look;

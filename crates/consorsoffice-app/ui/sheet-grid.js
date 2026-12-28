@@ -436,7 +436,17 @@
       if (v.layout && v.c0 > fc + 1) list.push(spacerCell());
       for (let c = v.c0; c <= v.c1; c += 1) place(c);
       if (v.layout && v.c1 < MAX_COLS) list.push(spacerCell());
-      tr.replaceChildren(...list);
+      // Reconcile children in place so surviving focused cells are never detached and blurred on horizontal scroll.
+      const keep = new Set(list);
+      for (let i = tr.children.length - 1; i >= 0; i -= 1) {
+        const child = tr.children[i];
+        if (!keep.has(child)) child.remove();
+      }
+      for (let i = 0; i < list.length; i += 1) {
+        const node = list[i];
+        const cur = tr.children[i];
+        if (cur !== node) tr.insertBefore(node, cur || null);
+      }
     }
 
     function buildRow(r, v) {

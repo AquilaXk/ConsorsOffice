@@ -209,6 +209,8 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
       vp.scrollLeft = 240;
     })()`);
     await until(() => js(`document.getElementById("sheet-viewport").scrollTop > 0 && document.getElementById("sheet-viewport").scrollLeft > 0`), "viewport scrolled");
+    await flushFrames(ctx.cdp);
+    assert.equal(await js(`document.activeElement?.dataset?.cell || document.activeElement?.tagName`), "G30", "horizontal scroll keeps focus on G30");
     await key("Home", CTRL);
     let pd350State = null;
     await until(async () => {
@@ -253,6 +255,8 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
       vp.scrollLeft = 240;
     })()`);
     await until(() => js(`document.getElementById("sheet-viewport").scrollTop > 0 && document.getElementById("sheet-viewport").scrollLeft > 0`), "viewport scrolled for merge test");
+    await flushFrames(ctx.cdp);
+    assert.equal(await js(`document.activeElement?.dataset?.cell || document.activeElement?.tagName`), "G30", "horizontal scroll keeps focus on G30 before merge Ctrl+Home");
     await key("Home", CTRL);
     await until(async () => (await active()) === "A2", "cross-freeze merge lands on A2");
     assert.equal(await active(), "A2", "cross-freeze merge lands on A2");

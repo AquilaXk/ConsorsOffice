@@ -373,6 +373,67 @@ test("PD-999 footer uses 취소→확인 DOM/tab order while preserving default 
   assert.equal(h.editor.style.columnCount, "2", "Escape leaves editor unchanged");
 });
 
+test("단 preview geometry keeps every column, including the first column top, inside the page and viewBox", async () => {
+  const h = await createRunHarness([p("가"), p("나")]);
+  await run(h, "layout-columns");
+  const configs = [
+    { preset: "one", applyTo: "whole" },
+    { preset: "two", applyTo: "whole" },
+    { preset: "two", applyTo: "whole", sep: true },
+    { preset: "three", applyTo: "whole", sep: true },
+    { preset: "left", applyTo: "whole", sep: true },
+    { preset: "right", applyTo: "whole", sep: true },
+    { count: "4", applyTo: "whole", sep: true },
+    { count: "12", applyTo: "whole", sep: true },
+    { preset: "three", applyTo: "point", sep: true },
+    { preset: "three", applyTo: "section", sep: true },
+  ];
+  for (const cfg of configs) {
+    if (cfg.preset) {
+      const preset = byId(h, "doc-col-preset-" + cfg.preset);
+      preset.checked = true;
+      fire(preset);
+      preset.click();
+    }
+    if (cfg.count) setVal(h, "doc-col-count", cfg.count);
+    byId(h, "doc-col-sep").checked = Boolean(cfg.sep);
+    fire(byId(h, "doc-col-sep"));
+    const apply = byId(h, "doc-col-apply-to");
+    apply.value = cfg.applyTo;
+    fire(apply);
+
+    const page = byId(h, "doc-col-pv-page");
+    const px = Number(page.getAttribute("x"));
+    const py = Number(page.getAttribute("y"));
+    const pw = Number(page.getAttribute("width"));
+    const ph = Number(page.getAttribute("height"));
+    const svg = byId(h, "doc-col-preview").querySelector("svg");
+    const vb = svg.getAttribute("viewBox").split(" ").map(Number);
+    const lines = Array.from(byId(h, "doc-col-pv-cols").querySelectorAll("line"), (el) => ({
+      cls: el.getAttribute("class"),
+      x1: Number(el.getAttribute("x1")), y1: Number(el.getAttribute("y1")),
+      x2: Number(el.getAttribute("x2")), y2: Number(el.getAttribute("y2")),
+    }));
+    assert.ok(lines.length > 0, `${JSON.stringify(cfg)} paints preview lines`);
+    for (const l of lines) {
+      for (const x of [l.x1, l.x2]) assert.ok(x >= px && x <= px + pw, `${JSON.stringify(cfg)} x ${x} stays inside the page`);
+      for (const y of [l.y1, l.y2]) assert.ok(y >= py && y <= py + ph, `${JSON.stringify(cfg)} y ${y} stays inside the page`);
+      for (const x of [l.x1, l.x2]) assert.ok(x >= vb[0] && x <= vb[0] + vb[2], `${JSON.stringify(cfg)} x ${x} stays inside the viewBox`);
+      for (const y of [l.y1, l.y2]) assert.ok(y >= vb[1] && y <= vb[1] + vb[3], `${JSON.stringify(cfg)} y ${y} stays inside the viewBox`);
+    }
+    const columns = new Map();
+    for (const l of lines.filter((line) => line.cls === "doc-col-pv-line")) {
+      if (!columns.has(l.x1)) columns.set(l.x1, []);
+      columns.get(l.x1).push(l);
+    }
+    const tops = [...columns.entries()].sort((a, b) => a[0] - b[0]).map(([, ls]) => Math.min(...ls.map((l) => l.y1)));
+    assert.ok(tops.length >= 1, `${JSON.stringify(cfg)} draws at least one column`);
+    assert.ok(tops[0] > py + 10, `${JSON.stringify(cfg)} first column top ${tops[0]} is not clipped at the page top ${py}`);
+    assert.ok(tops.every((top) => top === tops[0]), `${JSON.stringify(cfg)} every column starts on the same top line`);
+  }
+  await click(h, "btn-doc-col-cancel");
+});
+
 test("PD-995 and PD-999 policy entries, parity row, design-system, weights and vacant numbers are registered", () => {
   assert.match(POLICY, /^## PD-995: /m);
   assert.match(POLICY, /- \*\*Decision \(`PD-995`\)\*\*/);

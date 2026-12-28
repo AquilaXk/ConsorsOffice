@@ -517,6 +517,105 @@ export const docSteps = [
     assert.equal(await page.$eval(EDITOR, (el) => getComputedStyle(el).columnCount), "auto");
   }],
 
+  ["단: 미리 보기 첫째 단 상단과 모든 단이 페이지와 컨테이너 안에서 잘리지 않는다", async (page) => {
+    await page.evaluate(() => {
+      const editor = document.getElementById("doc-editor");
+      editor.replaceChildren(...["가", "나", "다"].map((t) => Object.assign(document.createElement("p"), { textContent: t.repeat(12) })));
+      document.querySelector('[data-studio-menu-cmd="layout-columns"]').click();
+    });
+    await page.waitForSelector("#doc-columns-dialog[open]");
+    const configs = [
+      { preset: "one", applyTo: "whole" },
+      { preset: "two", applyTo: "whole" },
+      { preset: "two", applyTo: "whole", sep: true },
+      { preset: "three", applyTo: "whole", sep: true },
+      { preset: "left", applyTo: "whole", sep: true },
+      { preset: "right", applyTo: "whole", sep: true },
+      { count: "4", applyTo: "whole", sep: true },
+      { count: "12", applyTo: "whole", sep: true },
+      { preset: "three", applyTo: "point", sep: true },
+      { preset: "three", applyTo: "section", sep: true },
+    ];
+    for (const cfg of configs) {
+      await page.evaluate((cfg) => {
+        const doc = document;
+        const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
+        if (cfg.preset) {
+          const el = doc.getElementById("doc-col-preset-" + cfg.preset);
+          el.checked = true;
+          fire(el, "change");
+          el.click();
+        }
+        if (cfg.count) {
+          const el = doc.getElementById("doc-col-count");
+          el.value = cfg.count;
+          fire(el, "input");
+          fire(el, "change");
+        }
+        const sep = doc.getElementById("doc-col-sep");
+        sep.checked = Boolean(cfg.sep);
+        fire(sep, "change");
+        const apply = doc.getElementById("doc-col-apply-to");
+        apply.value = cfg.applyTo;
+        fire(apply, "change");
+      }, cfg);
+      const hit = await page.evaluate(() => {
+        const svg = document.querySelector("#doc-col-preview svg");
+        const pageEl = document.getElementById("doc-col-pv-page");
+        const preview = document.getElementById("doc-col-preview");
+        const fieldset = document.getElementById("doc-col-preview-section");
+        const dialog = document.getElementById("doc-columns-dialog");
+        const pageBox = pageEl.getBBox();
+        const vb = svg.viewBox.baseVal;
+        const svgRect = svg.getBoundingClientRect();
+        const previewRect = preview.getBoundingClientRect();
+        const fieldsetRect = fieldset.getBoundingClientRect();
+        const lines = [...document.querySelectorAll("#doc-col-pv-cols line")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { cls: el.getAttribute("class"), x1: +el.getAttribute("x1"), y1: +el.getAttribute("y1"), x2: +el.getAttribute("x2"), y2: +el.getAttribute("y2"), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        });
+        return {
+          pageBox: { x: pageBox.x, y: pageBox.y, w: pageBox.width, h: pageBox.height },
+          viewBox: { x: vb.x, y: vb.y, w: vb.width, h: vb.height },
+          svgRect: { left: svgRect.left, right: svgRect.right, top: svgRect.top, bottom: svgRect.bottom },
+          previewRect: { left: previewRect.left, right: previewRect.right, top: previewRect.top, bottom: previewRect.bottom, scrollTop: preview.scrollTop, scrollHeight: preview.scrollHeight, clientHeight: preview.clientHeight },
+          fieldsetRect: { left: fieldsetRect.left, right: fieldsetRect.right, top: fieldsetRect.top, bottom: fieldsetRect.bottom },
+          dialogScrollable: dialog.scrollHeight > dialog.clientHeight + 1,
+          lines,
+        };
+      });
+      const tag = JSON.stringify(cfg);
+      assert.ok(hit.lines.length > 0, `${tag} paints preview lines`);
+      assert.ok(hit.svgRect.top >= hit.previewRect.top - 0.5 && hit.svgRect.bottom <= hit.previewRect.bottom + 0.5, `${tag} svg is not clipped vertically by the preview box`);
+      assert.ok(hit.svgRect.left >= hit.previewRect.left - 0.5 && hit.svgRect.right <= hit.previewRect.right + 0.5, `${tag} svg is not clipped horizontally by the preview box`);
+      assert.ok(hit.svgRect.top >= hit.fieldsetRect.top - 0.5 && hit.svgRect.bottom <= hit.fieldsetRect.bottom + 0.5, `${tag} svg stays inside the preview fieldset`);
+      assert.equal(hit.previewRect.scrollTop, 0, `${tag} preview is not scrolled`);
+      assert.ok(hit.previewRect.scrollHeight <= hit.previewRect.clientHeight + 1, `${tag} preview has no hidden overflow`);
+      assert.equal(hit.dialogScrollable, false, `${tag} dialog is not clipped by viewport scrolling`);
+      for (const l of hit.lines) {
+        for (const x of [l.x1, l.x2]) assert.ok(x >= hit.pageBox.x && x <= hit.pageBox.x + hit.pageBox.w, `${tag} x ${x} stays inside the page`);
+        for (const y of [l.y1, l.y2]) assert.ok(y >= hit.pageBox.y && y <= hit.pageBox.y + hit.pageBox.h, `${tag} y ${y} stays inside the page`);
+        for (const x of [l.x1, l.x2]) assert.ok(x >= hit.viewBox.x && x <= hit.viewBox.x + hit.viewBox.w, `${tag} x ${x} stays inside the viewBox`);
+        for (const y of [l.y1, l.y2]) assert.ok(y >= hit.viewBox.y && y <= hit.viewBox.y + hit.viewBox.h, `${tag} y ${y} stays inside the viewBox`);
+        assert.ok(l.top >= hit.svgRect.top - 0.5 && l.bottom <= hit.svgRect.bottom + 0.5, `${tag} painted line stays inside the rendered svg`);
+        assert.ok(l.left >= hit.svgRect.left - 0.5 && l.right <= hit.svgRect.right + 0.5, `${tag} painted line stays inside the rendered svg horizontally`);
+      }
+      const columns = new Map();
+      for (const l of hit.lines.filter((line) => line.cls === "doc-col-pv-line")) {
+        if (!columns.has(l.x1)) columns.set(l.x1, []);
+        columns.get(l.x1).push(l);
+      }
+      const sorted = [...columns.entries()].sort((a, b) => a[0] - b[0]);
+      const tops = sorted.map(([, ls]) => Math.min(...ls.map((l) => l.y1)));
+      assert.ok(tops.length >= 1, `${tag} draws at least one column`);
+      assert.ok(tops[0] > hit.pageBox.y + 10, `${tag} first column top ${tops[0]} is not clipped at page top ${hit.pageBox.y}`);
+      assert.ok(tops.every((top) => top === tops[0]), `${tag} every column starts on the same top line`);
+      const firstTopScreen = Math.min(...sorted[0][1].map((l) => l.top));
+      assert.ok(firstTopScreen > hit.svgRect.top, `${tag} first column top ${firstTopScreen} is below rendered svg top ${hit.svgRect.top}`);
+    }
+    await page.click("#btn-doc-col-cancel");
+  }],
+
   ["수식: the OMML of an opened equation is drawn as MathML with a fraction", async (page) => {
     await page.evaluate(() => {
       const p = document.createElement("p");

@@ -928,8 +928,10 @@
 #doc-columns-dialog .doc-col-ws-inner { display: flex; flex-direction: column; gap: var(--space-4); }
 #doc-columns-dialog .doc-col-ws-scroll { max-height: var(--modal-col-ws-scroll-height); overflow-y: auto; overflow-x: hidden; }
 #doc-col-ws-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--font-size-sm); }
-/* PD-1033: table header labels above the width/spacing controls keep the shared 10px above token. */
-#doc-col-ws-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 0 var(--space-4) var(--label-control-gap-above) 0; background: var(--color-surface-raised); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; text-align: left; white-space: nowrap; }
+/* PD-1033: table header labels above the width/spacing controls keep the shared 10px above token.
+   PD-1099: trim the header line box end to the text edge so the 10px padding starts at the glyph bottom
+   without offsetting the first row under the sticky header, which painted over its top border. */
+#doc-col-ws-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 0 var(--space-4) var(--label-control-gap-above) 0; background: var(--color-surface-raised); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; text-align: left; white-space: nowrap; text-box-trim: trim-end; text-box-edge: text; }
 #doc-col-ws-table th.doc-col-ws-num-col { width: calc(var(--modal-col-ws-num-width) + var(--space-4)); }
 #doc-col-ws-table th.doc-col-ws-val-col { width: calc(var(--control-width-sm) + var(--space-4)); }
 #doc-col-ws-table th.doc-col-ws-gap-col { width: var(--control-width-sm); }
@@ -939,8 +941,6 @@
 #doc-col-ws-table .doc-col-ws-num-box { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--modal-col-ws-num-width); height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border-lighter); border-radius: var(--control-radius); background: var(--ui-surface-muted); color: var(--color-text); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #doc-col-ws-table tr.doc-col-ws-inactive .doc-col-ws-num-box, #doc-col-ws-table tr.doc-col-ws-locked .doc-col-ws-num-box { color: var(--ui-text-disabled); }
 #doc-col-ws-table .doc-col-ws-cell { display: flex; align-items: center; }
-#doc-col-ws-table tbody tr:first-child .doc-col-ws-num-box,
-#doc-col-ws-table tbody tr:first-child .doc-col-ws-cell { margin-top: calc(var(--space-1) * -1); }
 #doc-col-ws-table .doc-col-ws-cell > .eo-stepper { width: var(--control-width-sm); height: var(--control-height-sm); }
 #doc-columns-dialog .doc-col-ws-equal { align-self: flex-start; height: var(--modal-doc-label-height); white-space: nowrap; }
 #doc-columns-dialog .doc-col-ws-equal:has(input:disabled) { color: var(--ui-text-disabled); cursor: default; }

@@ -464,6 +464,9 @@
           <div class="md-item disabled" data-cmd="tool:sort"><span class="md-icon"></span><span class="md-label">정렬</span></div>
           <div class="md-sep"></div>
           <div class="md-item" data-cmd="tool:options"><span class="md-icon"></span><span class="md-label" data-i18n="command.tool.options.label">환경 설정</span></div>
+          <div class="md-item" data-cmd="tool:skin-settings"><span class="md-icon"></span><span class="md-label">스킨 설정</span></div>
+          <div class="md-item" data-cmd="tool:privacy-protection"><span class="md-icon"></span><span class="md-label">개인 정보 보호</span></div>
+          <div class="md-item" data-cmd="tool:document-security"><span class="md-icon"></span><span class="md-label">문서 보안 설정</span></div>
           <div class="md-sub">
             <span class="md-label" data-i18n="menu.view.label.xe7ded2">테마</span><span class="md-arrow" aria-hidden="true"></span>
             <div class="md-sub-panel">
@@ -541,6 +544,20 @@
         <button class="tb-btn" data-cmd="insert:rotate-cw" title="오른쪽 90° 회전" data-i18n-title="command.insert.rotateCw.tooltip"><span class="tb-icon-text">&#x21B7;</span><span class="tb-label" data-i18n-lines="command.insert.rotateCw.toolbarLabel">오른쪽<br/>회전</span></button>
         <button class="tb-btn" data-cmd="insert:flip-horz" title="좌우 대칭" data-i18n-title="command.insert.flipHorz.tooltip"><span class="tb-icon-text">&#x21C4;</span><span class="tb-label" data-i18n-lines="command.insert.flipHorz.toolbarLabel">좌우<br/>대칭</span></button>
         <button class="tb-btn" data-cmd="insert:flip-vert" title="상하 대칭" data-i18n-title="command.insert.flipVert.tooltip"><span class="tb-icon-text">&#x21C5;</span><span class="tb-label" data-i18n-lines="command.insert.flipVert.toolbarLabel">상하<br/>대칭</span></button>
+        <button class="tb-btn" data-cmd="insert:picture-props" title="개체 속성"><span class="tb-sprite icon-obj-props"></span><span class="tb-label">개체 속성</span></button>
+        <button class="tb-btn" data-cmd="insert:picture-delete" title="개체 지우기"><span class="tb-sprite icon-delete"></span><span class="tb-label">개체 지우기</span></button>
+        <span class="tb-sep"></span>
+      </div>
+      <!-- 표 개체를 선택했을 때 나타나는 맥락 도구 상자 (PD-1114) -->
+      <div class="tb-group tb-table-group" hidden>
+        <span class="tb-hf-label">표</span>
+        <button class="tb-btn" data-cmd="table:cell-props" title="표/셀 속성"><span class="tb-sprite icon-obj-props"></span><span class="tb-label">표/셀<br/>속성</span></button>
+        <button class="tb-btn" data-cmd="table:insert-row-col" title="줄/칸 추가하기"><span class="tb-icon-text">+</span><span class="tb-label">줄/칸<br/>추가</span></button>
+        <button class="tb-btn" data-cmd="table:delete-row-col" title="줄/칸 지우기"><span class="tb-icon-text">−</span><span class="tb-label">줄/칸<br/>지우기</span></button>
+        <button class="tb-btn" data-cmd="table:split" title="표 나누기"><span class="tb-icon-text">⊟</span><span class="tb-label">표 나누기</span></button>
+        <button class="tb-btn" data-cmd="table:attach" title="표 붙이기"><span class="tb-icon-text">⊞</span><span class="tb-label">표 붙이기</span></button>
+        <button class="tb-btn" data-cmd="table:delete" title="표 지우기"><span class="tb-sprite icon-delete"></span><span class="tb-label">표 지우기</span></button>
+        <button class="tb-btn" data-cmd="table:caption-toggle" title="캡션 넣기"><span class="tb-icon-text">T</span><span class="tb-label">캡션</span></button>
         <span class="tb-sep"></span>
       </div>
       <div class="tb-group">

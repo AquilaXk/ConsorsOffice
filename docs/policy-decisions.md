@@ -16423,3 +16423,20 @@
 - **Alternatives rejected** `doc_save_loss`에서 `label == "PDF"` 문자열만으로 분기하기(`DocumentFormat::Doc`을 호스트 PDF로 렌더링할 때 실제로 빠지는 `페이지 테두리` 경고를 지워 버림), `word_features`에서 `page_color`·`page_image`를 분리하기(PD-620 기존 단언을 깨뜨림), PD-668·PD-620의 기존 `eo:` 속성·PDF 연산 경로를 재구현하기.
 - **Verified by** `cargo test -p consorsoffice-formats --test format_doc doc_page_look_pd446`, `node --test scripts/test-doc-page-border-residual-pd1105.mjs scripts/test-doc-odt-page-border-pd668.mjs scripts/test-doc-pdf-page-border-pd620.mjs scripts/test-policy-decisions-contract.mjs`, hygiene·커밋 가드·Rust fmt/clippy(workspace·desktop)·전체 Node, 상세 보고서 `.scratch/report-doc-page-border-residual.md`.
 - **Revisit when** 그림 문서 엔진 PDF에 쪽 색·쪽 그림·배경 채우기(`page_fill`)를 그리거나, `단락 테두리와 표 모서리를 페이지 테두리에 맞춤`·`항상 앞에 표시` 옵션을 구현할 때.
+
+## PD-1114: HWP 맥락 도구 상자·개인 정보/문서 보안·스킨 설정·정렬/개요 형식 완전 번들
+
+- **Status** Implemented (QA 요청 2026-12-29; 기준 `origin/main` `00f81fabe`; UI: `apps/hwp-studio/index.html`, `apps/hwp-studio/src/{main.ts,command/sort-model.ts,command/sort.ts,command/outline-model.ts,command/outline.ts,command/skin-settings.ts,command/security-settings.ts,core/wasm-bridge.ts,ui/context-toolbar-groups.ts,upstream/core/user-settings.ts,upstream/core/theme.ts,styles/modal-dialogs.css}`, 시험: `scripts/{test-hwp-date-sort-outline-parity.mjs,test-hwp-batch-pd447.mjs,test-hwp-outline-shape-parity.mjs,test-hwp-skin-settings.mjs,test-hwp-context-toolbar.mjs,test-hwp-security-settings.mjs}`, 문서: `docs/{parity/hwp.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-hwp-context-security.md`). 상태: **QA 승인 대기**(시각 변경, push 보류).
+- **Context** 한글 일부 항목으로 남아 있던 그림·표 맥락 도구 상자, 개인 정보 보호·문서 보안 설정, 편집기 모양(스킨) 선택, 날짜/시간 코드, 개요 번호 모양 사용자 정의, 정렬 형식 목록을 한 번들로 닫았다. 기존 구현을 먼저 소스에서 확인한 결과 날짜/시간 코드·정렬 기본·개요 번호 모양 대화상자는 있었고, 정렬 형식은 4종 중 2종만, 개요 번호 사용자 정의는 없음, 스킨은 메뉴 3종만, 그림 맥락은 회전/대칭만, 표 맥락과 개인 정보/문서 보안은 없었다.
+- **Decision (`PD-1114`)**
+  1. **정렬 형식 4종**: `sort-model.ts`의 `SortFormat`을 `hangul`·`number`·`date`·`code`로 늘리고 숫자(쉼표·부호·소수)와 날짜 8패턴(`yy-MM-dd`·`yy-M-d`·`yyyy-M-d`·`yyyy-MM-dd`·`M/d/yy`·`M/d/yyyy`·`MM/dd/yy`·`MM/dd/yyyy`, 두 자리 연도 1930~2029)을 비교한다. 잘못된 날짜는 0으로 먼저 정렬하고 대화상자 목록도 4종으로 바꿨다.
+  2. **개요 번호 사용자 정의**: `outline-model.ts`에 10수준·번호 모양 17종·`^:`→`^10` 변환·사용자 정의 모양 검증·엔진 JSON 변환을, `user-settings.ts`에 사용자 정의 모양 최대 30개 저장을 추가했다. `outline.ts`의 `OutlineCustomShapeDialog`는 번호 서식·번호 넣기·번호 모양·새 번호 모양 추가를, `OutlineShapeDialog`는 사용자 정의·지우기·설정을 제공한다. 엔진에 없는 번호 정의 삭제·재조회·수준별 글자 모양·번호 위치·본문과의 배치는 넣지 않았다.
+  3. **스킨 설정**: 도구 메뉴에 `스킨 설정` 대화상자를 두고 지원하는 모드(라이트·다크·시스템 설정)와 스킨(클래식·모던·올드스쿨)을 고르면 바로 미리 보고 설정으로 저장한다. 지원하지 않는 색상형·사용자 정의 스킨·스킨 그림은 더미로 넣지 않았다.
+  4. **그림·표 맥락 도구 상자**: 그림 선택 시 회전·대칭·개체 속성·개체 지우기를, 표 개체 선택 시 표/셀 속성·줄/칸 추가·줄/칸 지우기·표 나누기·표 붙이기·표 지우기·캡션을 기본 도구 상자 그룹으로 보여 준다. 구현된 명령만 넣고 공식 개체 탭의 나머지 기능은 남겼다.
+  5. **개인 정보 보호·문서 보안 설정**: 도구 메뉴에 두 대화상자를 추가했다. 개인 정보 보호는 엔진 `scanThreats`로 찾은 개인 정보를 보여 주고 보호 문자로 `RedactPii`를 실행한다. 문서 보안 설정은 보안 수준을 사용자 설정에 저장하고 높음이면 `SanitizeDocument`(Deep)로 숨은 글자·스크립트·OLE·메타데이터를 정리한다. 엔진 API가 없는 8종 표시 형식·보호 암호·선택 글자 보호·해제는 넣지 않았다.
+  6. **시험·문서**: 위 동작을 네이티브 엔진 왕복과 소스 계약 시험으로 고정하고 패리티 행·집계·정책 문서를 갱신했다.
+- **Why** 기존 구현을 중복하지 않고 빠진 형식·대화상자·맥락 그룹·보안 동작만 채워 한 번들로 닫으며, 엔진이 지원하지 않는 부분은 더미 UI 없이 소스 근거로 남긴다.
+- **Trade-offs** 엔진에 없는 번호 정의 삭제·수준별 글자 모양, 스킨 색상형·사용자 정의 스킨·스킨 그림, 개인 정보 표시 형식·보호 암호, 공식 개체 탭의 전체 기능은 `일부`로 남긴다. 문서 보안 높음은 현재 문서를 즉시 정리하므로 숨은 설명·메모·변경 추적이 제거될 수 있다.
+- **Alternatives rejected** 엔진 API를 우회해 브라우저에서 문서를 직접 조작하기, 지원하지 않는 스킨·표 기능을 비활성 더미로 넣기, 날짜 비교를 문자열 비교로만 두기, 개인 정보 보호를 셸의 마스킹으로 대체하기.
+- **Verified by** 아래 보고서 검증 표 참고: 관련 Node 시험, 네이티브 엔진 시험, 디자인 가드, 전체 Node, WebKit DOM, hygiene, 커밋 가드, 외부 이름 검사, 전/후 캡처.
+- **Revisit when** 엔진에 번호 정의 조회·삭제·수준별 글자 모양 API가 생기거나 스킨 색상형·사용자 정의 스킨, 개인 정보 표시 형식, 공식 개체 탭의 나머지 기능을 구현할 때.

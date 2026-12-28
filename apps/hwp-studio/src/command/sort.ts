@@ -156,7 +156,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 }
 
 const KEY_LABELS = ['첫 번째', '두 번째', '세 번째'] as const;
-const FORMAT_LABELS: readonly (readonly [SortFormat, string])[] = [['hangul', '글자(가나다)'], ['code', '코드']];
+const FORMAT_LABELS: readonly (readonly [SortFormat, string])[] = [['hangul', '글자(가나다)'], ['number', '숫자'], ['date', '날짜'], ['code', '코드']];
 const DELIMITER_LABELS: readonly (readonly [SortDelimiter, string])[] = [['space', '빈칸'], ['tab', '탭'], ['comma', '쉼표'], ['symbol', '기호']];
 const NO_KEY = -1;
 

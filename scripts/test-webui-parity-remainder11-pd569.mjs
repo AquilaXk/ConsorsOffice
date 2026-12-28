@@ -96,7 +96,7 @@ test("PD-569: the split rows keep implemented parts and move missing details to 
     ["slide", "실행(동작)", "같음", "삽입 ▸ 실행…"],
     ["slide", "실행(동작) ▸ 프로그램 실행·매크로 실행·개체 실행·소리 재생·다른 프레젠테이션·다른 파일", "없음", "—"],
     ["hwp", "개요 번호 모양", "같음", "개요 번호 모양"],
-    ["hwp", "개요 번호 사용자 정의 모양", "없음", "—"],
+    ["hwp", "개요 번호 사용자 정의 모양", "일부", "—"],
     ["pages", "Pages 도움말", "없음", "—"],
   ];
   for (const [file, command, status, ours] of cases) {
@@ -110,7 +110,7 @@ test("PD-569: the split rows keep implemented parts and move missing details to 
   assert.ok(find("slide", "실행(동작)").memo.includes("아래 없음 행"), "slide action memo points to the missing sub-row");
   assert.ok(find("slide", "실행(동작) ▸ 프로그램 실행·매크로 실행·개체 실행·소리 재생·다른 프레젠테이션·다른 파일").memo.includes("보안상"), "missing slide action memo says security");
   assert.ok(find("hwp", "개요 번호 모양").evidence.includes("format:outline-shape"), "hwp outline evidence names the command");
-  assert.ok(find("hwp", "개요 번호 모양").memo.includes("아래 없음 행"), "hwp outline memo points to the missing sub-row");
+  assert.ok(find("hwp", "개요 번호 모양").memo.includes("아래 일부 행"), "hwp outline memo points to the partial sub-row");
   assert.ok(find("hwp", "개요 번호 사용자 정의 모양").evidence.includes("outline-model.ts"), "hwp outline missing evidence names the model");
   for (const file of ["sheet", "slide"]) assert.equal(find(file, "도움말·지원"), undefined, `${file} merged help row replaced`);
   assert.ok(find("sheet", "도움말").memo.includes("제품 정보"), "sheet help memo mentions the about dialog");

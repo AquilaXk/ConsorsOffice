@@ -356,7 +356,7 @@ export const hwpMenuSteps = [
     await dialog.waitFor();
     assert.deepEqual(await dialog.locator(".dialog-section-title").allTextContents(), ["정렬 기준", "필드 구분", "정렬 설정"]);
     assert.deepEqual(await dialog.locator(".dialog-label").filter({ hasText: /번째/ }).allTextContents(), ["첫 번째", "두 번째", "세 번째"]);
-    assert.deepEqual(await dialog.locator('select[aria-label="첫 번째 형식"] option').allTextContents(), ["글자(가나다)", "코드"]);
+    assert.deepEqual(await dialog.locator('select[aria-label="첫 번째 형식"] option').allTextContents(), ["글자(가나다)", "숫자", "날짜", "코드"]);
     assert.deepEqual(await dialog.locator('input[name="sort-delimiter"]').evaluateAll((radios) => radios.map((radio) => radio.parentElement.textContent.trim())), ["빈칸", "탭", "쉼표", "기호"]);
     assert.deepEqual(await dialog.locator("label.dialog-checkbox").allTextContents(), ["뒤에서 앞으로 비교", "종성/중성/초성 순으로 비교"]);
     assert.equal((await dialog.locator(".dialog-btn-primary").textContent()).trim(), "실행", "the official button");
@@ -844,7 +844,7 @@ export const hwpMenuSteps = [
       await page.keyboard.press("Escape");
       await hwpFrame.waitForFunction(() => document.querySelectorAll(".modal-overlay .dialog-wrap").length === 0);
     };
-    const assertClean = async (scopeLabel, { expectSteppers = false } = {}) => {
+    const assertClean = async (scopeLabel, { expectSteppers = false, expectBoxes = true } = {}) => {
       const truncItems = await hwpFrame.evaluate(collectBoxTruncations, ["__visible_hwp_dialog__", { probeExpanded: true }]);
       const [widthItems, insetItems, unitItems, labelPairs] = await Promise.all([
         hwpFrame.evaluate(collectBoxWidths, ["__visible_hwp_dialog__", CONTROL_SELECTOR]),
@@ -852,9 +852,11 @@ export const hwpMenuSteps = [
         hwpFrame.evaluate(collectUnitSteppers, ["__visible_hwp_dialog__"]),
         hwpFrame.evaluate(collectLabelGaps, ["__visible_hwp_dialog__", CONTROL_SELECTOR]),
       ]);
-      assert.ok(truncItems.length >= 1, `${scopeLabel}: measured at least one box control`);
-      assert.ok(widthItems.length >= 1, `${scopeLabel}: measured at least one width item`);
-      assert.ok(insetItems.length >= 1, `${scopeLabel}: measured at least one inset item`);
+      if (expectBoxes) {
+        assert.ok(truncItems.length >= 1, `${scopeLabel}: measured at least one box control`);
+        assert.ok(widthItems.length >= 1, `${scopeLabel}: measured at least one width item`);
+        assert.ok(insetItems.length >= 1, `${scopeLabel}: measured at least one inset item`);
+      }
       if (expectSteppers) assert.ok(unitItems.length >= 1, `${scopeLabel}: measured at least one unit/stepper field`);
       assert.deepEqual(analyzeBoxTruncations(scopeLabel, truncItems), [], `${scopeLabel}: zero truncation`);
       assert.deepEqual(analyzeBoxWidths(scopeLabel, widthItems, widthTokens), [], `${scopeLabel}: zero box-width violations`);
@@ -925,5 +927,28 @@ export const hwpMenuSteps = [
     await hwpFrame.locator('.hwp-sort-dialog input[type="radio"][value="symbol"]').click();
     await assertClean("hwp:tool:sort:symbol");
     await closeDialog();
+
+    // 4. PD-1114: outline shape and its custom-shape dialog
+    void editorCall(page, "automation.execute", { id: "format:outline-shape", allowDialog: true }).catch(() => {});
+    await waitDialog();
+    await assertClean("hwp:format:outline-shape");
+    await hwpFrame.locator('.hwp-outline-actions .dialog-btn', { hasText: '사용자 정의' }).click();
+    await hwpFrame.waitForFunction(() => document.querySelectorAll(".modal-overlay .dialog-wrap").length === 2);
+    await assertClean("hwp:format:outline-shape:custom");
+    await hwpFrame.evaluate(() => [...document.querySelectorAll(".modal-overlay")].at(-1)?.querySelector(".dialog-close")?.click());
+    await hwpFrame.waitForFunction(() => document.querySelectorAll(".modal-overlay .dialog-wrap").length === 1);
+    await closeDialog();
+
+    // 5. PD-1114: skin, privacy protection and document security dialogs
+    for (const [scopeLabel, id, expectBoxes] of [
+      ["hwp:tool:skin-settings", "tool:skin-settings", false],
+      ["hwp:tool:privacy-protection", "tool:privacy-protection", true],
+      ["hwp:tool:document-security", "tool:document-security", false],
+    ]) {
+      void editorCall(page, "automation.execute", { id, allowDialog: true }).catch(() => {});
+      await waitDialog();
+      await assertClean(scopeLabel, { expectBoxes });
+      await closeDialog();
+    }
   }],
 ];

@@ -1,6 +1,8 @@
-// ConsorsOffice: 도구 > 정렬 (PD-447). The model of the official 정렬 dialog (help page 도구-정렬): up to three 정렬 기준 (위치: 문단
-// or 필드 n, 형식: 글자(가나다) or 코드), 필드 구분 (빈칸, 탭, 쉼표, 기호) and 정렬 설정 (뒤에서 앞으로 비교, 종성/중성/초성 순으로
-// 비교). The sorted unit is a paragraph of the block; a block of cells of one table column sorts the paragraph groups of its cells
+// ConsorsOffice: 도구 > 정렬 (PD-447, PD-1114). The model of the official 정렬 dialog (help pages 도구-정렬, 정렬 형식): up to three
+// 정렬 기준 (위치: 문단 or 필드 n, 형식: 글자(가나다), 숫자, 날짜 or 코드), 필드 구분 (빈칸, 탭, 쉼표, 기호) and 정렬 설정
+// (뒤에서 앞으로 비교, 종성/중성/초성 순으로 비교). The 숫자 and 날짜 formats follow the official 정렬 형식 page: numbers compare
+// by value and dates recognize the eight patterns yy-MM-dd, yy-M-d, yyyy-M-d, yyyy-MM-dd, M/d/yy, M/d/yyyy, MM/dd/yy,
+// MM/dd/yyyy with two-digit years in the official 1930-2029 window. The sorted unit is a paragraph of the block; a block of cells of one table column sorts the paragraph groups of its cells
 // (the help page: the 위치 cannot be set there). Only the order is computed here; the engine moves the paragraphs
 // (`permuteParagraphs`, `permuteCellParagraphs`, the local rhwp patch of PD-447).
 //
@@ -9,7 +11,7 @@
 
 import { parseOkResponse } from '../core/wasm-boundary.ts';
 
-export type SortFormat = 'hangul' | 'code';
+export type SortFormat = 'hangul' | 'number' | 'date' | 'code';
 export type SortDelimiter = 'space' | 'tab' | 'comma' | 'symbol';
 
 export interface SortKey {
@@ -83,8 +85,46 @@ export function keyText(text: string, key: SortKey, options: Pick<SortOptions, '
   return splitFields(bounded, options)[key.position - 1] ?? '';
 }
 
-/** One comparable list of numbers for a key text: the code points, the blanks dropped for 글자, the order of a syllable's parts if asked. */
+const SORT_DATE_PATTERNS: readonly RegExp[] = [
+  /^(\d{2})-(\d{1,2})-(\d{1,2})$/u,
+  /^(\d{4})-(\d{1,2})-(\d{1,2})$/u,
+  /^(\d{1,2})\/(\d{1,2})\/(\d{2})$/u,
+  /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/u,
+];
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+function sortDateKey(text: string): number | null {
+  const trimmed = text.trim();
+  for (const pattern of SORT_DATE_PATTERNS) {
+    const match = pattern.exec(trimmed);
+    if (!match) continue;
+    const dashed = trimmed.includes('-');
+    const yearRaw = dashed ? match[1] : match[3];
+    const month = Number(dashed ? match[2] : match[1]);
+    const day = Number(dashed ? match[3] : match[2]);
+    let year = Number(yearRaw);
+    if (yearRaw.length === 2) year = year >= 30 ? 1900 + year : 2000 + year;
+    if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
+    return year * 10000 + month * 100 + day;
+  }
+  return null;
+}
+
+function sortNumber(text: string): number | null {
+  const match = /[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/u.exec(text);
+  if (!match) return null;
+  const value = Number(match[0].replace(/,/gu, ''));
+  return Number.isFinite(value) ? value : null;
+}
+
+/** One comparable list of numbers for a key text: the code points, the blanks dropped for 글자, the order of a syllable's parts if asked, or the numeric/date value of the official formats. */
 export function comparable(text: string, format: SortFormat, options: Pick<SortOptions, 'backToFront' | 'finalFirst'>): number[] {
+  if (format === 'number') return [sortNumber(text) ?? 0];
+  if (format === 'date') return [sortDateKey(text) ?? 0];
   const chars = [...(format === 'hangul' ? text.replace(/\s+/gu, '') : text)];
   if (options.backToFront) chars.reverse();
   const numbers: number[] = [];
@@ -111,7 +151,7 @@ export function checkSortOptions(options: SortOptions): void {
   if (keys.length < 1 || keys.length > SORT_MAX_KEYS) throw new Error('정렬 기준은 1개에서 3개까지입니다');
   for (const key of keys) {
     if (!Number.isInteger(key.position) || key.position < 0 || key.position > SORT_MAX_FIELDS) throw new Error('정렬 위치가 올바르지 않습니다');
-    if (key.format !== 'hangul' && key.format !== 'code') throw new Error('정렬 형식이 올바르지 않습니다');
+    if (key.format !== 'hangul' && key.format !== 'number' && key.format !== 'date' && key.format !== 'code') throw new Error('정렬 형식이 올바르지 않습니다');
   }
   if (options.delimiter === 'symbol' && [...options.symbols].length > SORT_MAX_SYMBOLS) throw new Error('필드 구분 기호가 너무 많습니다');
 }

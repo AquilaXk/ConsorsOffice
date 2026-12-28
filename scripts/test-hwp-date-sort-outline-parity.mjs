@@ -75,19 +75,27 @@ test("the date lists keep the official 15 한국 formats, the four country lists
   assert.equal(formatDateTime("yyyy'년' M'월' d'일'", FRIDAY), "2026년 12월 4일");
 });
 
-test("the sort model and dialog keep only the two documented formats and refuse a number format", async () => {
+test("the sort model and dialog follow the official four formats and eight date patterns", async () => {
   const sort = read("apps/hwp-studio/src/command/sort.ts");
-  assert.ok(sort.includes("const FORMAT_LABELS: readonly (readonly [SortFormat, string])[] = [['hangul', '글자(가나다)'], ['code', '코드']];"));
-  const formatLabels = sort.split(/\r?\n/).find((line) => line.startsWith("const FORMAT_LABELS")) ?? "";
-  assert.equal(/number|numeric|숫자/i.test(formatLabels), false, "the dialog has no numeric format label");
+  assert.ok(sort.includes("const FORMAT_LABELS: readonly (readonly [SortFormat, string])[] = [['hangul', '글자(가나다)'], ['number', '숫자'], ['date', '날짜'], ['code', '코드']];"));
   const model = read("apps/hwp-studio/src/command/sort-model.ts");
-  assert.match(model, /export type SortFormat = 'hangul' \| 'code';/);
-  assert.equal(/SortFormat = [^;]*(?:number|numeric|숫자)/i.test(model), false);
+  assert.match(model, /export type SortFormat = 'hangul' \| 'number' \| 'date' \| 'code';/);
 
   const { sortOrder, DEFAULT_SORT_OPTIONS, checkSortOptions } = await loadTs("apps/hwp-studio/src/command/sort-model.ts");
   assert.deepEqual(sortOrder(["나", "가"], DEFAULT_SORT_OPTIONS), [1, 0]);
   assert.deepEqual(sortOrder(["가나", "가 나", "가가"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format: "code" }] }), [1, 2, 0]);
-  for (const format of ["number", "numeric", "숫자"]) {
+  const opts = (format) => ({ ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format }] });
+  assert.deepEqual(sortOrder(["10", "2", "1", "20"], opts("number")), [2, 1, 0, 3]);
+  assert.deepEqual(sortOrder(["-2", "1.5", "0", "10"], opts("number")), [0, 2, 1, 3]);
+  assert.deepEqual(sortOrder(["1,000", "20", "3.5"], opts("number")), [2, 1, 0]);
+  // All eight official date patterns, with two-digit years in the official 1930-2029 window.
+  assert.deepEqual(sortOrder(["2024-01-02", "2023-12-31", "2024-1-1"], opts("date")), [1, 2, 0]);
+  assert.deepEqual(sortOrder(["24-1-2", "23-12-31", "24-1-1"], opts("date")), [1, 2, 0]);
+  assert.deepEqual(sortOrder(["1/2/24", "12/31/23", "1/1/24"], opts("date")), [1, 2, 0]);
+  assert.deepEqual(sortOrder(["1/2/2024", "12/31/2023", "1/1/2024"], opts("date")), [1, 2, 0]);
+  assert.deepEqual(sortOrder(["1/2/30", "12/31/29"], opts("date")), [0, 1], "1930-2029 window");
+  assert.deepEqual(sortOrder(["2024-02-30", "2024-02-29"], opts("date")), [0, 1], "an invalid date sorts first as zero");
+  for (const format of ["numeric", "숫자", "invalid"]) {
     assert.throws(() => checkSortOptions({ ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format }] }), /형식/);
   }
 });

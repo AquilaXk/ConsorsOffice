@@ -915,7 +915,7 @@ fn art_page_border_round_trips_through_docx_and_odt_and_draws_in_pdf() {
         .expect("docx border");
     assert_eq!(back_docx.art, Some(RichPageBorderArt::Hearts));
     assert_eq!(back_docx.art_size_pt, Some(18));
-    assert_eq!(back_docx.from_text, false);
+    assert!(!back_docx.from_text);
 
     let odt = encode(&doc, DocumentFormat::Odt);
     let styles = part(&odt, "styles.xml");

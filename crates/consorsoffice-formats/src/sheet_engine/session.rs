@@ -407,7 +407,7 @@ impl RecalcSession {
                     }
                 }
             }
-            for (&coord, _) in prev.iter() {
+            for &coord in prev.keys() {
                 if !next_prev.contains_key(&coord) && !unreached.contains(&(s_idx, coord)) {
                     changed.push(ChangedCell {
                         sheet: s_idx,

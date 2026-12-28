@@ -16365,3 +16365,17 @@
 - **Alternatives rejected** Pages 전용으로만 아이콘을 분기해 DOC·SHEET·SLIDE와 불일치 남기기, 캡처 없이 보라색 타원 모양만 미세 조정하기, `EXTENDED_COLOR_B64`만 두고 `COLOR_ICONS` 초기 죽은 경로를 남기기.
 - **Verified by** `node --test scripts/test-webui-ribbon-icon-source.mjs scripts/test-policy-decisions-contract.mjs scripts/test-oss-names.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/design-guard.mjs`, `node scripts/check-commit-messages.mjs 59e7edeaeddc2771bfe773b9b019ae32e8c9e0fa <HEAD 전체 SHA>`, 전체 Node·전체 WebKit DOM 스위트, WebKit 전/후 캡처 및 참조 실캡처 나란히 비교(`.scratch/lasso-qa9/`), 상세 보고서 `.scratch/report-pages-qa9-lasso.md`.
 - **Revisit when** QA 시각 검수에서 올가미 아이콘 선 굵기나 형태 조정을 요청할 때, HWP에도 잉크 펜 탭이 추가될 때.
+
+## PD-1099: pptx5-query 0.9.3 아주 작은 차트 크기 패닉 로컬 패치
+
+- **Status** Implemented (QA 요청 2026-12-28; `vendor/pptx5-query/PATCHES.md`, `vendor/pptx5-query/src/chart_compile/mod.rs`, `Cargo.toml`, `apps/quicklook/rust/Cargo.toml`, `THIRD_PARTY_NOTICES.md`, 계약 시험 `scripts/test-vendor-contract.mjs`·`scripts/test-cargo-lock-contract.mjs`·`scripts/test-cargo-workspace-metadata.mjs`, 회귀 시험 `crates/consorsoffice-formats/tests/format_slide/pptx_fidelity_pd324.rs`).
+- **Context** `pptx5`를 `0.9.2`에서 `0.9.3`으로 올리자 0 크기 차트를 포함한 슬라이드의 PDF 내보내기가 `pptx5-query 0.9.3` `chart_compile/mod.rs`의 `f64::clamp`에서 `min > max` 패닉으로 실패했다(`min = 228000.0, max = 106680.00000000001`). `0.9.3`이 차트 텍스트 여백 상한을 차트 너비·높이 비례로 계산하면서 고정 하한(`165000`·`228000`·`620000` EMU)보다 작은 최댓값을 넘긴 세 곳이 원인이다. `crates.io` 최신 안정판은 `0.9.3`이다.
+- **Decision (`PD-1099`)**
+  1. **로컬 패치 사본**: `pptx5-query 0.9.3`의 `src/` 10파일을 `vendor/pptx5-query`에 복사하고 `src/chart_compile/mod.rs`의 세 `clamp` 상한을 각각 `(wf * 0.25).max(165_000.0)`, `(wf * 0.28).max(228_000.0)`, `(hf * 0.36).max(620_000.0)`로 바꿨다. 정상 크기 차트의 결과는 같고, 아주 작은 차트는 하한 값으로 클램프되어 패닉 없이 그려진다.
+  2. **워크스페이스 연결**: 루트 `Cargo.toml`과 `apps/quicklook/rust/Cargo.toml`의 `[patch.crates-io]`에 `pptx5-query` 경로를 추가하고 두 잠금 파일의 패키지를 경로 판본으로 바꿨다. fuzz 잠금 파일은 디코더 전용이라 레지스트리 판본을 그대로 둔다.
+  3. **고지·계약 동기화**: `vendor/pptx5-query/PATCHES.md`에 출처·바꾼 3곳·다시 적용 방법을 적고, `THIRD_PARTY_NOTICES.md`와 벤더·잠금 계약 시험에 새 사본을 등록했다.
+- **Why** `pptx5 0.9.3`의 파괴적 회귀를 피하려고 이전 판으로 되돌리지 않고, 기존 0 크기 개체 PDF 시험과 실제 작은 차트 내보내기를 패닉 없이 통과시켜야 한다.
+- **Trade-offs** 업스트림이 이 결함을 고친 판본을 내면 이 로컬 패치를 제거해야 한다. `pptx5-query`를 올릴 때마다 패치 3곳을 다시 대조해야 한다.
+- **Alternatives rejected** 0 크기 차트를 PDF에서 건너뛰게 시험·동작을 바꾸기(작은 실제 차트의 패닉은 남음), `catch_unwind`로 패닉을 오류로 바꾸기(정상 문서 내보내기 실패), 이전 `0.9.2` 유지(최신 안정 연동 요구 위반).
+- **Verified by** `cargo test -p consorsoffice-formats --test format_slide pptx_fidelity_pd324::connectors_zero_dimensions_and_negative_bleed_roundtrip_and_pdf`, `node --test scripts/test-vendor-contract.mjs scripts/test-cargo-lock-contract.mjs scripts/test-cargo-workspace-metadata.mjs scripts/test-license-notice-contract.mjs`, `node scripts/verify-licenses.mjs`, `node scripts/check-repo-hygiene.mjs`.
+- **Revisit when** `pptx5-query`가 패닉을 고친 새 판본을 게시하거나 `pptx5`를 올릴 때.

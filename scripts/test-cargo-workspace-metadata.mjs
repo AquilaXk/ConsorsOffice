@@ -341,6 +341,7 @@ const MANIFEST_PATHS = [
   "fuzz/Cargo.toml",
   "vendor/subsetter/Cargo.toml",
   "vendor/svg2pdf/Cargo.toml",
+  "vendor/pptx5-query/Cargo.toml",
 ];
 const manifestCache = new Map();
 

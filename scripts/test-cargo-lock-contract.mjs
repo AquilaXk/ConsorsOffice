@@ -26,6 +26,7 @@ const MANIFEST_FILES = [
   "fuzz/Cargo.toml",
   "vendor/subsetter/Cargo.toml",
   "vendor/svg2pdf/Cargo.toml",
+  "vendor/pptx5-query/Cargo.toml",
 ];
 const ROOT_MEMBER_MANIFESTS = [
   "crates/consorsoffice-formats/Cargo.toml",
@@ -610,7 +611,7 @@ test("workspace members, local packages, patches and fuzz path packages match th
   }
 
   const rootPatches = patchEntries("Cargo.toml");
-  assert.deepEqual(rootPatches.map((entry) => entry.name).sort(compareCodeUnits), ["subsetter", "svg2pdf"]);
+  assert.deepEqual(rootPatches.map((entry) => entry.name).sort(compareCodeUnits), ["pptx5-query", "subsetter", "svg2pdf"]);
   for (const patch of rootPatches) {
     assert.ok(exists(patch.dir), `root patch ${patch.name} points at missing ${patch.dir}`);
     const manifestRelAtPath = path.posix.join(patch.dir, "Cargo.toml");
@@ -659,8 +660,8 @@ test("workspace members, local packages, patches and fuzz path packages match th
   });
 
   const expectedLocal = {
-    "Cargo.lock": ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "subsetter", "svg2pdf"],
-    "apps/quicklook/rust/Cargo.lock": ["consorsoffice-formats", "consorsoffice-quicklook-ffi", "subsetter", "svg2pdf"],
+    "Cargo.lock": ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats", "pptx5-query", "subsetter", "svg2pdf"],
+    "apps/quicklook/rust/Cargo.lock": ["consorsoffice-formats", "consorsoffice-quicklook-ffi", "pptx5-query", "subsetter", "svg2pdf"],
     "fuzz/Cargo.lock": ["consorsoffice-formats", "consorsoffice-fuzz"],
   };
   for (const rel of LOCK_FILES) {
@@ -737,7 +738,7 @@ test("lock files carry hwp2x without rhwp (PD-957, PD-963)", () => {
     assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-957`);
     const hwp2x = locks.get(rel).byName.get("hwp2x") ?? [];
     assert.equal(hwp2x.length, 1, `${rel}: one hwp2x package`);
-    assert.equal(hwp2x[0].version, "0.5.6", `${rel}: hwp2x pinned at 0.5.6`);
+    assert.equal(hwp2x[0].version, "0.5.7", `${rel}: hwp2x pinned at 0.5.7`);
   }
 });
 

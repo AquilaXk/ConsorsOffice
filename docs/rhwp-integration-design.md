@@ -209,7 +209,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 
 ```
 apps/hwp-studio/                    # 자립형 Vite 앱 (package.json, package-lock.json, vite.config.ts, index.html, static/**, src/**; 런타임 npm 의존 0개, WASM 0개)
-crates/consorsoffice-app/src/hwp_session.rs  # 네이티브 hwp2x 0.5.5 세션 IPC 라우터 (32 MiB 스택 워커 풀 + catch_unwind)
+crates/consorsoffice-app/src/hwp_session.rs  # 네이티브 hwp2x 0.5.7 세션 IPC 라우터 (32 MiB 스택 워커 풀 + catch_unwind)
 assets/fonts/                       # OFL 글꼴만 (FONTS.md에 출처·라이선스)
 scripts/build-hwp-studio.mjs        # npm ci --ignore-scripts && vite build → crates/consorsoffice-app/ui/hwp-studio/
 scripts/check-hwp-studio-bundle.mjs # .wasm 금지 + 글꼴 제외 4 MiB(4,194,304 B) 예산·정적 보안 검사
@@ -232,7 +232,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 
 참조 앱 CI는 `submodules: true`로 전체를 받는다. ConsorsOffice는 다음처럼 대응한다.
 
-- **PD-963·PD-1095 최종 전환**: 5.3 GB 서브모듈 체크아웃을 제거하고 MIT UI 셸만 `apps/hwp-studio/src/upstream/`에 포함했으며, PD-1095에서 WASM 코어까지 완전 제거하고 네이티브 Rust `hwp2x 0.5.5`(Apache-2.0, `Cargo.lock` 고정) IPC로 전환했다. CI·로컬 빌드 모두 외부 서브모듈 체크아웃이나 WASM 빌드 없이 동작한다.
+- **PD-963·PD-1095 최종 전환**: 5.3 GB 서브모듈 체크아웃을 제거하고 MIT UI 셸만 `apps/hwp-studio/src/upstream/`에 포함했으며, PD-1095에서 WASM 코어까지 완전 제거하고 네이티브 Rust `hwp2x 0.5.7`(Apache-2.0, `Cargo.lock` 고정) IPC로 전환했다. CI·로컬 빌드 모두 외부 서브모듈 체크아웃이나 WASM 빌드 없이 동작한다.
 
 ### 3.3 Rust 툴체인 분리
 
@@ -368,7 +368,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 | 구간 | 관찰 | 근거 |
 |---|---|---|
-| 네이티브 IPC 로드 | PD-1095에서 WASM을 완전 제거하고 네이티브 Rust `hwp2x 0.5.5` `hwp_session` IPC로 전환해 WASM 컴파일 지연을 제거했다. 글꼴 제외 번들은 12.00 MiB → 2.92 MiB로 축소 | `crates/consorsoffice-app/src/hwp_session.rs` |
+| 네이티브 IPC 로드 | PD-1095에서 WASM을 완전 제거하고 네이티브 Rust `hwp2x 0.5.7` `hwp_session` IPC로 전환해 WASM 컴파일 지연을 제거했다. 글꼴 제외 번들은 12.00 MiB → 2.92 MiB로 축소 | `crates/consorsoffice-app/src/hwp_session.rs` |
 | 파싱 | rhwp 자체 벤치(`mydocs/tech/benchmark_vs_alternatives.md`)는 **debug 빌드** CLI로 export-text 중앙값 2234 ms, info 584 ms. 릴리스 WASM은 훨씬 빠를 것 `[추정]`. 세션 재사용 시 호출당 82.1 ms → 0.68 ms(×120.6, `track_f_scale_perf.md` R52), 즉 "한 번 파싱 후 메모리 문서 유지"가 핵심 | rhwp 문서 |
 | 렌더 | 쪽 단위 Canvas2D, 가상 스크롤, LRU 표면, 유휴 시간 프리페치 스케줄러(`page-render-scheduler.ts`, `canvas-pool.ts`, `page-surface-lru.ts`, `render-surface-budget.ts`). 큰 문서에서도 보이는 쪽만 그림 | rhwp-studio |
 | 텍스트 측정 | WASM과 네이티브가 같은 `EmbeddedTextMeasurer`(내장 글꼴 메트릭)를 사용(`src/renderer/layout/text_measurement.rs:810`). 글자마다 JS `measureText`를 왕복하지 않음 | rhwp 소스 |
@@ -456,7 +456,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 ### 작업 1. HWP 네이티브 IPC·위생 가드·라이선스 기반 (PD-076, PD-963, PD-1095)
 
 - **범위**
-  - `crates/consorsoffice-app/src/hwp_session.rs`(네이티브 Rust `hwp2x 0.5.5` 세션 IPC, PD-1095)
+  - `crates/consorsoffice-app/src/hwp_session.rs`(네이티브 Rust `hwp2x 0.5.7` 세션 IPC, PD-1095)
   - `scripts/check-repo-hygiene.mjs`
   - `THIRD_PARTY_NOTICES.md`
   - `docs/policy-decisions.md` PD-076, PD-963, PD-1095

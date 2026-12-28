@@ -403,7 +403,8 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
         pkg.name === "rhwp" ||
         pkg.name.startsWith("rhwp-") ||
         pkg.name === "svg2pdf" ||
-        pkg.name === "subsetter";
+        pkg.name === "subsetter" ||
+        pkg.name === "pptx5-query";
       if (!allowedLocal) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected local package without source`);
     } else {
       if (pkg.source !== REGISTRY_ALIAS) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected source ${pkg.source}`);
@@ -435,7 +436,7 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
   const rootWorkspaceVersion = tomlStringValue(tomlSection(read("Cargo.toml"), "workspace.package"), "version");
   assert.equal(singleLockPackage("consorsoffice-formats").version, rootWorkspaceVersion);
   assert.equal(byName.has("rhwp"), false, "Quick Look Cargo.lock must not depend on rhwp after PD-956");
-  assert.equal(singleLockPackage("hwp2x").version, "0.5.6");
+  assert.equal(singleLockPackage("hwp2x").version, "0.5.7");
   assert.equal(
     singleLockPackage("svg2pdf").version,
     tomlStringValue(tomlSection(read("vendor/svg2pdf/Cargo.toml"), "workspace.package"), "version"),

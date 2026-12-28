@@ -171,9 +171,30 @@ fn encrypted_xlsx_roundtrip_and_wrong_password_rejected() {
 }
 
 #[test]
-fn formula_514_korean_dates_3d_refs_dynamic_arrays_toolpak_and_solver() {
-    assert_eq!(SUPPORTED_FUNCTION_COUNT, 514);
-    assert_eq!(SheetEngine::supported_function_names().len(), 514);
+fn formula_528_korean_dates_3d_refs_dynamic_arrays_toolpak_and_solver() {
+    assert_eq!(SUPPORTED_FUNCTION_COUNT, 528);
+    assert_eq!(SheetEngine::supported_function_names().len(), 528);
+    for added in [
+        "CALL",
+        "CUBEKPIMEMBER",
+        "CUBEMEMBER",
+        "CUBEMEMBERPROPERTY",
+        "CUBERANKEDMEMBER",
+        "CUBESET",
+        "CUBESETCOUNT",
+        "CUBEVALUE",
+        "DETECTLANGUAGE",
+        "IMAGE",
+        "REGISTER.ID",
+        "STOCKHISTORY",
+        "TRANSLATE",
+        "WON",
+    ] {
+        assert!(
+            SheetEngine::supported_function_names().contains(&added),
+            "{added}"
+        );
+    }
 
     let mut wb = WorkbookEngine::new();
     wb.add_sheet("Q1");
@@ -208,6 +229,11 @@ fn formula_514_korean_dates_3d_refs_dynamic_arrays_toolpak_and_solver() {
     assert_eq!(
         wb.evaluate_cell("Summary", "D1"),
         EvaluatedCellValue::Text("나".to_string())
+    );
+    wb.set_cell("Summary", "E1", "=WON(1234.5)").unwrap();
+    assert_eq!(
+        wb.evaluate_cell("Summary", "E1"),
+        EvaluatedCellValue::Text("₩1,234.50".to_string())
     );
 
     // Analysis ToolPak descriptive stats

@@ -352,12 +352,12 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
                             p.word.source_xml.clear();
                         }
                     }
-                    RichBlock::Table(t) => {
+                    RichBlock::Table(t)
                         if t.source_xml.as_ref().is_some_and(|s| {
                             !is_valid_preserved_docx_table(&s.raw_xml, Some(&final_ctx))
-                        }) {
-                            t.source_xml.clear();
-                        }
+                        }) =>
+                    {
+                        t.source_xml.clear();
                     }
                     _ => {}
                 }

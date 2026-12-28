@@ -1,8 +1,8 @@
 # ConsorsOffice 시스템 아키텍처 (System Architecture)
 
-이 문서는 `ConsorsOffice` (`0.3.0`)의 크레이트 구조와 의존 정책, 비트 수준 컨테이너 코덱, 데이터 흐름, Fail-Closed 보안 경계, IPC·Tauri 셸, PDF 편집 워커 격리, 코파일럿 네트워크 경로, BASE·BOARD 패키지, 릴리스 패키징을 설명합니다. 근거 파일 경로를 항목마다 적었고, 결정 이력은 [policy-decisions.md](policy-decisions.md)에 있습니다.
+이 문서는 `ConsorsOffice` (`0.4.0`)의 크레이트 구조와 의존 정책, 비트 수준 컨테이너 코덱, 데이터 흐름, Fail-Closed 보안 경계, IPC·Tauri 셸, PDF 편집 워커 격리, 코파일럿 네트워크 경로, BASE·BOARD 패키지, 릴리스 패키징을 설명합니다. 근거 파일 경로를 항목마다 적었고, 결정 이력은 [policy-decisions.md](policy-decisions.md)에 있습니다.
 
-마지막 코드 대조: 2026-12-24.
+마지막 코드 대조: 2026-12-28.
 
 ---
 
@@ -18,7 +18,7 @@ flowchart TD
     end
     subgraph CoreLayer["Engine Layer (Rust)"]
         Formats["consorsoffice-formats\n- 20종 포맷 레지스트리, 매직 바이트 가드, 코덱"]
-        Sheet["consorsoffice-formats::sheet_engine\n- xlsx6 514종 수식 엔진, 피벗"]
+        Sheet["consorsoffice-formats::sheet_engine\n- xlsx6 528종 수식 엔진, 피벗"]
     end
     Desktop --> App
     Desktop --> Formats
@@ -34,13 +34,13 @@ flowchart TD
 ConsorsOffice/
 ├── Cargo.toml                                     # Rust 멀티 크레이트 워크스페이스 매니페스트 (macOS / Windows / Linux 공통 코어)
 ├── crates/
-│   ├── consorsoffice-formats/                        # 20종 포맷 시그니처 검증, ZIP/OLE2/HWP5/XML 보안 가드, CSV/MD/PDF 코덱, `sheet_engine/`(`xlsx6` 514종 수식·피벗·Solver·XLSX/ODS/XLS/PDF 어댑터, PD-958), `pages_engine/`(`pgx2`)
+│   ├── consorsoffice-formats/                        # 20종 포맷 시그니처 검증, ZIP/OLE2/HWP5/XML 보안 가드, CSV/MD/PDF 코덱, `sheet_engine/`(`xlsx6` 528종 수식·피벗·Solver·XLSX/ODS/XLS/PDF 어댑터, PD-958), `pages_engine/`(`pgx2`)
 │   ├── consorsoffice-app/                            # 15종 IPC 라우터, 조판 모델(`shell_layout.rs`), 루프백 HTTP 서버(--serve), C-ABI FFI, WebUI(ui/)
 │   └── consorsoffice-desktop/                        # 데스크톱 셸(Tauri v2, Windows WebView2 / macOS WKWebView): ConsorsOffice.exe + NSIS 설치 프로그램, ConsorsOffice.app + .dmg (PD-094)
 ├── apps/
 │   ├── hwp-studio/                                # 고정된 rhwp 업스트림 위의 한글 편집기 오버레이(임베드 전용)
 │   └── quicklook/                                 # macOS Finder 빠른 보기 확장과 C ABI 크레이트(별도 워크스페이스)
-├── vendor/                                        # 패치한 사본: svg2pdf(RHWP_PATCHES.md), 글꼴 부분집합 크레이트(PATCHES.md)
+├── vendor/                                        # 패치한 사본: svg2pdf(RHWP_PATCHES.md), 글꼴 부분집합 크레이트(PATCHES.md), pptx5-query(PATCHES.md)
 ├── scripts/
 │   ├── check-repo-hygiene.mjs                     # 외부 서비스명·AI 흔적·수치 정합성·XSS·데스크톱 셸 권한 가드
 │   ├── generate-desktop-icons.mjs                 # ConsorsOffice 마스터 PNG 기반 데스크톱·문서 사이트·WebUI 아이콘(PNG/ICO/ICNS/SVG) 결정론적 생성기
@@ -93,7 +93,7 @@ ConsorsOffice/
   - 네트워크: `ureq` + OS TLS(`native-tls`). 번들 TLS 라이브러리는 없습니다(PD-103, PD-253).
   - OS별: macOS `objc2*`, Windows `windows-sys`, Unix `libc`.
 - 새 외부 의존은 전이 의존의 라이선스(MIT·Apache-2.0·BSD·Zlib 등)를 확인한 뒤 `THIRD_PARTY_NOTICES.md`에 올립니다(PD-101 3항).
-- 워크스페이스 `[patch.crates-io]`(루트 `Cargo.toml`)는 두 곳을 바꿉니다. SVG→PDF 변환기는 `vendor/svg2pdf`(PD-101), 글꼴 부분집합 크레이트는 `vendor/` 아래 패치 사본(PD-762, 바꾼 곳은 그 폴더의 `PATCHES.md`)입니다. 엔진 크레이트는 이 둘을 링크하지 않습니다.
+- 워크스페이스 `[patch.crates-io]`(루트 `Cargo.toml`)는 세 곳을 바꿉니다. SVG→PDF 변환기는 `vendor/svg2pdf`(PD-101), 글꼴 부분집합 크레이트는 `vendor/` 아래 패치 사본(PD-762), 슬라이드 장면 질의 크레이트는 `vendor/pptx5-query`(PD-1099)이며 바꾼 곳은 각 폴더의 `PATCHES.md`에 있습니다. 처음 두 사본은 엔진 크레이트가 링크하지 않습니다.
 - `apps/quicklook/rust`는 별도 워크스페이스라 위 표에 들어가지 않습니다(`apps/quicklook/rust/Cargo.toml`의 `[workspace]`와 별도 `Cargo.lock`). 데스크톱과 공유하는 SVG·글꼴 가드 3파일(`raster_budget.rs`·`svg_budget.rs`·`pdf_font_fallbacks.rs`)만 `#[path]`로 포함하고, 그 밖의 크레이트 경계를 넘는 `#[path]`는 허용하지 않습니다(`scripts/test-quicklook-config.mjs`가 고정).
 
 ---
@@ -113,9 +113,9 @@ macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 
    - 출력 작성기는 각 규격의 필수 파트를 기록합니다(`PD-071`): `ooxml_presentation`(PPTX 테마·`p:clrMap`·노트 슬라이드·`docProps/core.xml`), `ooxml_shared_parts`(코어 속성, DrawingML 테마, DOCX `w:tblPr`/`w:tblGrid`), `hwpx_codec`·`hwpx_parts`(HWPX `header.xml` 글꼴·모양·스타일, `version.xml`, `settings.xml`, `hp:secPr`, `hp:p > hp:run > hp:tbl`), `pdf_writer`(사전 정의 CJK 글꼴 `HYGoThic-Medium`/`UniKS-UCS2-H`, UTF-16BE+BOM `/Title`). XLSX 수식 캐시값은 순환 의존을 피하기 위해 앱 계층(`convert_ipc::compute_xlsx_formula_cache`)이 `consorsoffice-sheet`로 계산해 `OoxmlCodec::pack_xlsx_multi_with_formula_cache`에 전달하며, `.doc`/`.ppt`는 `legacy_doc_writer`·`legacy_ppt_writer`가 규격 기반 순수 Rust 바이트 조립으로 실제 MS-DOC·MS-PPT 구조를 기록하므로(`PD-090`, `PD-411`) `DocumentFormat::output_compatibility()`는 모든 형식을 `Standard`로 보고합니다.
    - `crates/consorsoffice-formats/tests/format_core/output_container_spec_validity.rs`는 출력 패키지를 풀어 필수 파트·요소의 존재와 비표준 속성의 부재를 검증합니다.
    - `rich_document`의 `RichDocument`(문단 런 굵게·기울임·밑줄·취소선·위/아래 첨자·크기(반포인트)·글꼴·글자 색·형광펜(`PD-077`, `PD-357`, 쓰기는 `rich_run_writers`, RTF 읽기는 `rich_read_rtf`), 정렬, 문단 앞/뒤 간격, 제목 수준, 목록 + 문서 내 위치의 표 블록과 `rich_table_cells.rs` 셀 문단·런 서식)는 구조화 저장 경로의 중간 모델이며(`PD-073`, `PD-357`), `rich_writers`와 `HwpxCodec::pack_rich`가 블록 순서대로 DOCX(`w:rPr`/`w:pPr`/`w:pStyle`, `word/styles.xml`), HWPX(서식별 `charPr`/`paraPr`, `개요 N` 스타일), ODT(자동 스타일), RTF(제어어), Markdown(`**`/`*`/`~~`/`#`), TXT·PDF(순서 보존 텍스트)를 기록합니다. `.pages` 읽기·실험적 쓰기는 `pages_table/`(`PD-355`)이 표 열 너비·셀 채우기·RLE 테두리를 상한 안에서 보존하며, 그 밖의 형식은 평탄화한 `UniversalDocumentModel`로 기록하고, 표 수식(`=SUM(ABOVE)` 등)은 `evaluate_table_formulas`가 계산값으로 바꿉니다.
-2. **`crates/consorsoffice-formats/src/sheet_engine` (`xlsx6` 기반 514종 수식·DAG·피벗·Solver·포맷 어댑터, PD-958)**
+2. **`crates/consorsoffice-formats/src/sheet_engine` (`xlsx6` 기반 528종 수식·DAG·피벗·Solver·포맷 어댑터, PD-958)**
    - `PackedCellCoordinate`는 `(row, col)` 32비트 쌍을 단일 `u64`에 패킹하고(`MAX_ROWS = 1,000,000`, `MAX_COLS = 16,384`), `CellRange::expand`는 단일 범위 확장 상한(`100,000`셀)을 강제합니다. 범위 참조 자체는 시트 경계까지 허용하며, 집계·조건부 집계 함수는 채워진 셀만 순회하고 조밀 순회는 평가 단계 예산(`MAX_EVAL_STEPS`)으로 제한합니다. 재계산·평가 한 번은 벽시계 마감(`MAX_EVAL_TIME`, 5초)에서 멈추고 못 닿은 칸은 보이던 값을 둔 채 다음 요청이 이어 계산합니다(PD-215). 순환 참조 셀은 표준 오류값 `#NUM!`로 표시되고 IPC 응답의 `circular` 플래그로 별도 보고됩니다.
-   - `sheet_engine`(`xlsx6` 기반, `PD-958`)은 비트보드 희소 격자(`SparseSheet`), 증분 의존성 DAG, 동적 배열, 3D 참조, 구조적 참조, ECMA-376 호환 514종 내장 함수, 다중 시트 워크북(`WorkbookEngine`), `PivotTableSummary` 집계, Analysis ToolPak(19종), Simplex LP/GRG/진화 Solver 및 격리 `SharedFontDb` 기반 PDF 1.7/PNG 렌더링을 제공합니다.
+   - `sheet_engine`(`xlsx6` 기반, `PD-958`)은 비트보드 희소 격자(`SparseSheet`), 증분 의존성 DAG, 동적 배열, 3D 참조, 구조적 참조, ECMA-376 호환 528종 내장 함수, 다중 시트 워크북(`WorkbookEngine`), `PivotTableSummary` 집계, Analysis ToolPak(19종), Simplex LP/GRG/진화 Solver 및 격리 `SharedFontDb` 기반 PDF 1.7/PNG 렌더링을 제공합니다.
 3. **`crates/consorsoffice-app/src/shell_layout.rs` (시그니처 라벤더 토큰·조판 레이아웃, PD-958)**
    - 슬라이드 덱 테마 `SlideDeckTheme`(5종, 기본 `SignatureLavender`는 채움 `#EEF0FF`·강조 `#5C6BC0`), 플랫폼 렌더러 식별자(`MacOsWkWebView` / `WindowsWebView2` / `LinuxWebView`), 리본 레이아웃 모드(`RibbonLayoutStyle`), 모듈별 자동 개체 도구 배지(`ContextualObjectToolKind`)를 정의합니다.
    - `DocumentPageLayout`(A4 가로/세로 스왑, 1~4단 다단 폭 계산, 200자 원고지 그리드, KS X 6101 행정 공문서 헤더 및 결재란)를 제공합니다.
@@ -167,7 +167,7 @@ macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 
 
 ## 5. HWP 편집기 네이티브 IPC 및 UI 경계 (`hwp_session`, `apps/hwp-studio`, PD-958, PD-1095)
 
-HWP 5.0·HWPX 편집기 코어는 WASM 없이 워크스페이스에 고정한 순수 Rust `hwp2x 0.5.5` 크레이트(Apache-2.0)와 `hwp_session` 네이티브 IPC, 자립형 `apps/hwp-studio/` 소스로 구성합니다.
+HWP 5.0·HWPX 편집기 코어는 WASM 없이 워크스페이스에 고정한 순수 Rust `hwp2x 0.5.7` 크레이트(Apache-2.0)와 `hwp_session` 네이티브 IPC, 자립형 `apps/hwp-studio/` 소스로 구성합니다.
 
 ### 5.1 HWP 편집기 자산: 네이티브 세션·자립 번들·글꼴 (PD-081, PD-958, PD-1095)
 

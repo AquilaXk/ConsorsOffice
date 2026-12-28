@@ -1329,7 +1329,7 @@ SOFTWARE.
 
 ## pgx2 (MIT, PD-954)
 
-Source: https://github.com/AquilaXk/pgx2 (pinned commit `c1e02d8d8bef8244510e3817084add1a3e0048e3`, version 1.1.2).
+Source: https://github.com/AquilaXk/pgx2 (crates.io version `1.1.3`, `Cargo.lock` checksum `3ed2ed02383ff56d48537da30a86850dd1aa3845eb5818e61701aa7079d3bc31`).
 Used by `crates/consorsoffice-formats/src/pages_engine/` as the pure-Rust Pages core engine (container, wire, snappy, crypto, legacy '09, model, table, chart, equation, calc, layout, raster, PDF).
 
 ```text
@@ -1358,8 +1358,8 @@ SOFTWARE.
 
 ## pptx5 (MIT OR Apache-2.0, PD-955)
 
-Source: https://github.com/AquilaXk/pptx5 (pinned commit `48b73098aef8545dd57d40332e1089668f904905`, version 0.9.2).
-Used by `crates/consorsoffice-formats/src/slide_engine/` as the pure-Rust SLIDE core engine (OPC ZIP container, XML parser, geometry, model, layout, query, raster, vector PDF 1.7 export, legacy `.ppt` CFB, `.odp`, and `.thmx` theme package).
+Source: https://github.com/AquilaXk/pptx5 (crates.io version `0.9.3`, `Cargo.lock` checksum `37404469085c286545d915649e5620e66561d38a56a17952915ae60994ee3fd9`).
+Used by `crates/consorsoffice-formats/src/slide_engine/` as the pure-Rust SLIDE core engine (OPC ZIP container, XML parser, geometry, model, layout, query, raster, vector PDF 1.7 export, legacy `.ppt` CFB, `.odp`, and `.thmx` theme package). `vendor/pptx5-query` is a local patched copy of the `pptx5-query` 0.9.3 crate (same MIT OR Apache-2.0 license; see `vendor/pptx5-query/PATCHES.md` for the tiny-chart clamp fix).
 
 ```text
 Dual-Licensed under MIT OR Apache-2.0
@@ -1387,7 +1387,7 @@ SOFTWARE.
 
 ## docx4 (MIT OR Apache-2.0, PD-956)
 
-Source: https://github.com/AquilaXk/docx4 (crates.io version 0.9.1).
+Source: https://github.com/AquilaXk/docx4 (crates.io version `0.9.2`, `Cargo.lock` checksum `bbdcb4eca12d551d895ce5051477f0b084917eaad34585bb08dd54cd95004ff6`).
 Used by `crates/consorsoffice-formats/src/doc_engine/` as the pure-Rust DOC core engine (`docx4` linked with `default-features = false, features = ["formats"]`, without `docx4-mcp` or `docx4-zotero`: OPC, XML, model, styles, numbering, fields, bibliography, mail-merge, drawing, OMML, chart, layout, PDF 1.7, ODF rich, RTF enhanced, and `[MS-DOC]` binary CFB reader/writer). `docx4-crypto` enters only as a transitive pure-Rust base64 helper dependency of `docx4-formats` (with zero TLS/OpenSSL dependencies), and ConsorsOffice's `ooxml_crypto` remains the sole OOXML encryption wrapper.
 
 ```text
@@ -1416,7 +1416,7 @@ SOFTWARE.
 
 ## hwp2x (Apache-2.0, PD-957, PD-958, PD-1095)
 
-Source: https://github.com/AquilaXk/hwp2x (crates.io version `0.5.6`, `Cargo.lock` checksum `024ab002507d49ad75f6f4af07fc1dd1f79a73e3b89e6e469d5631c92776b323`).
+Source: https://github.com/AquilaXk/hwp2x (crates.io version `0.5.7`, `Cargo.lock` checksum `98abe163f9d7dcff1f2c7a26216fef6ed2119f2bcc30e74132bf6dc82afbe104`).
 Used natively by `crates/consorsoffice-formats/src/hwp_engine/`, `crates/consorsoffice-app/src/hwp_session.rs`, `crates/consorsoffice-desktop`, and `apps/quicklook/rust` as the pure-Rust HWP 5.0 / HWPX core engine (OLE2/CFB and KS X 6101 parser, serializer, encryption detection/decryption, stateful editor session, page layout, Paint IR v2, and native SVG/PNG/PDF 1.7 renderer). Its transitive dependencies are covered by the workspace `Cargo.lock` and verified by `scripts/verify-licenses.mjs`; the legacy vendored WebAssembly module was completely removed in PD-1095.
 
 ```text
@@ -1439,9 +1439,9 @@ limitations under the License.
 
 ## xlsx6 (MIT OR Apache-2.0, PD-958)
 
-Source: https://github.com/AquilaXk/xlsx6 (pinned commit `1afc422c4ede32024a5e3e8be2733afacab056e2`, version 0.3.1).
+Source: https://github.com/AquilaXk/xlsx6 (crates.io version `0.3.2`, `Cargo.lock` checksum `d853cf14a34d119b4e876ffd0211e1116cea088b80f759f3d07f35e3144ad65f`).
 Pure-Rust, zero external dependencies (`#![forbid(unsafe_code)]`), dual-licensed under MIT OR Apache-2.0.
-Used by `crates/consorsoffice-formats/src/sheet_engine/` as the unified spreadsheet core engine (sparse bitboard grid, 514-function formula evaluator, incremental DAG, OOXML `.xlsx`/`.xlsm`/`.xltx` & Agile encryption, OpenDocument `.ods` parity codec, legacy BIFF8 `.xls`, RFC 4180 CSV/TSV, Analysis ToolPak, Simplex LP / GRG Nonlinear / Evolutionary Solver, Goal Seek, Data Tables, Scenarios, Pivot Tables, AutoFilter, Number Formatter, and PDF 1.7 / PNG renderer).
+Used by `crates/consorsoffice-formats/src/sheet_engine/` as the unified spreadsheet core engine (sparse bitboard grid, 528-function formula evaluator, incremental DAG, OOXML `.xlsx`/`.xlsm`/`.xltx` & Agile encryption, OpenDocument `.ods` parity codec, legacy BIFF8 `.xls`, RFC 4180 CSV/TSV, Analysis ToolPak, Simplex LP / GRG Nonlinear / Evolutionary Solver, Goal Seek, Data Tables, Scenarios, Pivot Tables, AutoFilter, Number Formatter, and PDF 1.7 / PNG renderer).
 
 ```text
 MIT License

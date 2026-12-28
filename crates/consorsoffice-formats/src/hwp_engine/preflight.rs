@@ -615,16 +615,16 @@ fn decrypt_aes_cbc(
         }
         (HwpxCipher::Aes128Cbc, false) => {
             let mut dec = cbc::Decryptor::<aes::Aes128>::new_from_slices(key, iv).ok()?;
-            for chunk in buf.chunks_exact_mut(16) {
-                let block: &mut aes::cipher::Array<u8, _> = chunk.try_into().ok()?;
+            for chunk in buf.as_chunks_mut::<16>().0 {
+                let block: &mut aes::cipher::Array<u8, _> = chunk.as_mut_slice().try_into().ok()?;
                 dec.decrypt_block_inout(block.into());
             }
             Some(buf)
         }
         (HwpxCipher::Aes256Cbc, false) => {
             let mut dec = cbc::Decryptor::<aes::Aes256>::new_from_slices(key, iv).ok()?;
-            for chunk in buf.chunks_exact_mut(16) {
-                let block: &mut aes::cipher::Array<u8, _> = chunk.try_into().ok()?;
+            for chunk in buf.as_chunks_mut::<16>().0 {
+                let block: &mut aes::cipher::Array<u8, _> = chunk.as_mut_slice().try_into().ok()?;
                 dec.decrypt_block_inout(block.into());
             }
             Some(buf)

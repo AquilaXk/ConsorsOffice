@@ -34,8 +34,8 @@
     "para-checklist": ["task", "체크리스트 서식 적용 완료", "체크리스트 서식 적용 완료"],
   };
   const PARA_INDENT_CMDS = {
-    "indent-in": [16, "한 수준 증가 적용 완료", "들여쓰기 늘림 적용 완료", "들여쓰기 단계 증가 적용 완료"],
-    "indent-out": [-16, "한 수준 감소 적용 완료", "들여쓰기 줄임 적용 완료", "들여쓰기 단계 감소 적용 완료"],
+    "indent-in": [16, "한 수준 증가 적용 완료", "들여쓰기 늘림 적용 완료", "들여쓰기 늘림 적용 완료"],
+    "indent-out": [-16, "한 수준 감소 적용 완료", "들여쓰기 줄임 적용 완료", "들여쓰기 줄임 적용 완료"],
   };
 
   function createWorkspaceToolsChrome(deps, panelHooks, shared) {
@@ -108,15 +108,15 @@
       const list = PARA_LIST_CMDS[cmd], ind = PARA_INDENT_CMDS[cmd];
       if (!list && !ind && cmd !== "para-shape") return false;
       if (!isDocMod || docBlocked(editor)) return true;
-      const isHwp = curMod === "HWP", isPages = !isHwp && editor?.dataset?.eoDocFlavor === "pages";
+      const isHwp = curMod === "HWP";
       if (list) {
         if (getDocRuns().toggleList(list[0]).changed) { computeSmartStats(); if (fb) fb.textContent = isHwp ? list[1] : list[2]; }
       } else if (ind) {
         getDocRuns().shiftIndent(ind[0]);
-        if (fb) fb.textContent = isHwp ? ind[1] : isPages ? ind[3] : ind[2];
+        if (fb) fb.textContent = isHwp ? ind[1] : ind[2];
       } else {
         document.getElementById("btn-align-justify")?.click();
-        if (fb) fb.textContent = isHwp ? "양쪽 정렬 적용 완료" : isPages ? "좌우 정렬 적용 완료" : "양쪽 맞춤 적용 완료";
+        if (fb) fb.textContent = isHwp ? "양쪽 정렬 적용 완료" : "양쪽 맞춤 적용 완료";
       }
       return true;
     }

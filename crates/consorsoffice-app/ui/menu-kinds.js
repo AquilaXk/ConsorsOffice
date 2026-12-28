@@ -12,7 +12,7 @@
   const KIND_MENU_TITLES = {
     insert: { HWP: "입력", DOC: "삽입", PAGES: "삽입" },
     page: { DOC: "레이아웃", HWP: "쪽", PDF: "페이지" },
-    format: { DOC: "서식", PAGES: "포맷", HWP: "서식", SHEET: "서식", SLIDE: "서식" },
+    format: { DOC: "서식", PAGES: "서식", HWP: "서식", SHEET: "서식", SLIDE: "서식" },
   };
 
   // The order of the menus in a kind whose official menu bar differs from the shared row: the Pages window follows the reference

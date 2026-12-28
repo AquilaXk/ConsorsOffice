@@ -10,9 +10,10 @@
   const handlers = new Map();
 
   const PAGES_COMMANDS = new Set([
-    "insert-datetime", "insert-bookmark", "insert-textbox", "layout-watermark", "home-highlight", "text-case-none", "text-case-all", "text-case-small", "text-case-title",
+    "insert-datetime", "insert-bookmark", "insert-textbox", "layout-watermark", "layout-page-color", "layout-page-border", "doc-design-dialog", "home-highlight", "text-case-none", "text-case-all", "text-case-small", "text-case-title",
     "text-case-upper", "text-case-lower", "text-case-sentence", "text-case-toggle",
     "format-painter", "format-paste", "format-clear", "format-text-effects", "format-borders", "para-dialog", "para-multilevel-list",
+    "paste-keep-source", "paste-merge", "paste-picture",
     "image-wrap-inline", "image-wrap-square", "image-wrap-topBottom", "image-wrap-top-bottom", "image-wrap-behind", "image-wrap-front",
     "image-crop", "image-rotate-right", "image-rotate-left", "image-flip-h", "image-flip-v", "image-rotate-free", "image-mask-edit", "image-mask-remove", "image-original-size",
     "image-mask-shape", "image-mask-selection",

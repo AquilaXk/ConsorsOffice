@@ -1,10 +1,5 @@
 //! The items of the Pages document window's menu bar that no other window has, and the text and keys the window
-//! gives the shared items (PD-399).
-//!
-//! The names are the ones of the reference Pages app's Korean help (프린트, 실행 복귀, 오려두기, 찾기 및 대치,
-//! 보이지 않는 요소 보기, 이미지, 좌우 정렬, 주석, 단어 수 보기, 서체 윈도우, 하이라이트, 북마크). Each new item runs a
-//! command the document window already has: the date and time, the bookmark, the watermark and the picture layout
-//! commands come from the word processor (`doc-word-*.js`), the highlight and the capitals from the run model.
+//! gives the shared items (PD-399, aligned to reference word-processor wording in PD-1097).
 
 use super::items::item;
 use super::MenuItemSpec;
@@ -17,8 +12,8 @@ macro_rules! sc {
 
 pub const PAGES_ITEMS: &[MenuItemSpec] = &[
     sc!("insert:datetime", "날짜 및 시간…", "insert-datetime"),
-    sc!("insert:pages-bookmark", "북마크…", "insert-bookmark"),
-    sc!("format:highlight", "하이라이트", "home-highlight"),
+    sc!("insert:pages-bookmark", "책갈피…", "insert-bookmark"),
+    sc!("format:highlight", "텍스트 강조 색", "home-highlight"),
     sc!("format:case-none", "없음", "text-case-none"),
     sc!("format:case-all", "모두 대문자", "text-case-all"),
     sc!("format:case-small", "작은 대문자", "text-case-small"),
@@ -68,17 +63,17 @@ pub const PAGES_ITEMS: &[MenuItemSpec] = &[
         "pages-template-save"
     ),
     sc!("insert:pages-toc-doc", "문서", "pages-toc-doc"),
-    sc!("insert:pages-toc-section", "섹션", "pages-toc-section"),
+    sc!("insert:pages-toc-section", "구역", "pages-toc-section"),
     sc!(
         "insert:pages-toc-next",
         "다음 항목으로 이동",
         "pages-toc-next"
     ),
     sc!("view:pages-toc-sidebar", "목차 보기", "view-pages-toc"),
-    sc!("view:pages-ruler", "눈금자 보기", "doc-ruler"),
+    sc!("view:pages-ruler", "눈금자", "doc-ruler"),
     sc!(
         "insert:section-break",
-        "섹션 나누기",
+        "구역 나누기",
         "section-break-next-page"
     ),
     sc!("format:image-mask-edit", "마스크 편집", "image-mask-edit"),
@@ -138,51 +133,51 @@ pub const PAGES_ITEMS: &[MenuItemSpec] = &[
     sc!("insert:pages-total-pages", "페이지 수", "pages-total-pages"),
     sc!("arrange:dist-h", "가로로 배분", "doc-obj-dist-h"),
     sc!("arrange:dist-v", "세로로 배분", "doc-obj-dist-v"),
-    sc!("arrange:group", "그룹화", "doc-obj-group"),
+    sc!("arrange:group", "그룹", "doc-obj-group"),
     sc!("arrange:ungroup", "그룹 해제", "doc-obj-ungroup"),
     sc!("arrange:lock", "잠금", "doc-obj-lock"),
 ];
 
-/// The text the Pages window shows for an item of the shared table.
+/// The text the Pages window shows for an item of the shared table (PD-1097: reference word-processor wording).
 pub fn label(id: &str) -> Option<&'static str> {
     Some(match id {
-        "file:print" => "프린트…",
-        "file:print-preview" => "프린트 미리 보기",
-        "edit:redo" => "실행 복귀",
-        "edit:cut" => "오려두기",
-        "edit:replace" => "찾기 및 대치",
-        "view:para-marks" => "보이지 않는 요소 보기",
-        "view:zoom-fit-page" => "페이지 맞추기",
-        "view:zoom-fit-width" => "페이지 너비에 맞추기",
-        "tool:review-stats" => "단어 수 보기",
-        "tool:review-comment" => "주석 추가",
-        "insert:image" => "이미지",
+        "file:print" => "인쇄…",
+        "file:print-preview" => "인쇄 미리 보기",
+        "edit:redo" => "다시 실행",
+        "edit:cut" => "잘라내기",
+        "edit:replace" => "찾기 및 바꾸기",
+        "view:para-marks" => "단락 표시",
+        "view:zoom-fit-page" => "한 페이지",
+        "view:zoom-fit-width" => "페이지 너비",
+        "tool:review-stats" => "단어 수",
+        "tool:review-comment" => "새 메모",
+        "insert:image" => "그림",
         "insert:link" => "링크",
-        "insert:footnote" => "각주",
-        "insert:endnote" => "미주",
         "insert:toc" => "자동 목차 생성",
-        "format:bold" => "볼드체",
-        "format:italic" => "이탤릭체",
-        "format:underline" => "밑줄체",
-        "format:font-dialog" => "서체 윈도우",
+        "page:header" => "머리글",
+        "page:footer" => "바닥글",
+        "format:bold" => "굵게",
+        "format:italic" => "기울임꼴",
+        "format:underline" => "밑줄",
+        "format:font-dialog" => "글꼴…",
         "format:para-numbering" => "번호 매기기",
         "format:para-bullet" => "글머리 기호",
-        "format:indent-in" => "들여쓰기 단계 증가",
-        "format:indent-out" => "들여쓰기 단계 감소",
+        "format:indent-in" => "들여쓰기 늘림",
+        "format:indent-out" => "들여쓰기 줄임",
         "page:columns" => "단",
         "page:break" => "페이지 나누기",
         "table:insert" => "표 삽입",
-        "table:row-above" => "위에 행 추가",
-        "table:add-row" => "아래에 행 추가",
-        "table:col-left" => "앞에 열 추가",
-        "table:col-right" => "뒤에 열 추가",
+        "table:row-above" => "위에 행 삽입",
+        "table:add-row" => "아래에 행 삽입",
+        "table:col-left" => "왼쪽에 열 삽입",
+        "table:col-right" => "오른쪽에 열 삽입",
         "table:row-delete" => "행 삭제",
         "table:col-delete" => "열 삭제",
-        "table:split" => "셀 병합 해제",
+        "table:split" => "셀 분할",
         "table:merge" => "셀 병합",
-        "table:col-equal" => "같은 너비로 열 조절",
-        "table:border-bg" => "테두리 및 채우기",
-        "table:cell-props" => "표 옵션",
+        "table:col-equal" => "열 너비를 같게",
+        "table:border-bg" => "테두리 및 음영",
+        "table:cell-props" => "표 속성",
         "table:sum" => "합계",
         _ => return None,
     })

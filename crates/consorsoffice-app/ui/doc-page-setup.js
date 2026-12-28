@@ -421,7 +421,6 @@
     // the 페이지 마주보기 check box (Pages, which has no gutter and no top binding).
     function bindingNow() {
       if (isHwp()) return BINDING_IDS.findIndex((id) => kit.checked(id));
-      if (isPages()) return kit.checked("doc-ps-facing") ? DUPLEX_BINDING : 0;
       const multi = Number(kit.val("doc-ps-multi"));
       return multi === DUPLEX_BINDING || multi === BOOKFOLD_BINDING ? multi : Number(kit.val("doc-ps-gutter-pos")) || 0;
     }
@@ -448,7 +447,7 @@
     function markBinding() {
       for (const id of BINDING_IDS) byId(id)?.closest(".icon-radio-card")?.classList.toggle("selected", kit.checked(id));
       const facing = !isHwp() && [DUPLEX_BINDING, BOOKFOLD_BINDING].includes(bindingNow());
-      const word = !isHwp() && !isPages();
+      const word = !isHwp();
       setTxt("doc-ps-left-label", (facing ? "안쪽" : "왼쪽") + (word ? (facing ? ":" : "(L):") : ""));
       setTxt("doc-ps-right-label", (facing ? "바깥쪽" : "오른쪽") + (word ? (facing ? ":" : "(R):") : ""));
       const position = byId("doc-ps-gutter-pos");
@@ -478,7 +477,7 @@
       const botY = wide ? 74 : 84;
       const lines = Array.from(linesGroup.querySelectorAll("line"));
       const count = lines.length;
-      const isVertical = !isHwp() && !isPages() && radioValue("doc-ps-text-direction", TEXT_DIRECTIONS, "horizontal") === "vertical";
+      const isVertical = !isHwp() && radioValue("doc-ps-text-direction", TEXT_DIRECTIONS, "horizontal") === "vertical";
       if (isVertical) {
         const stepX = count > 1 ? (x2 - x1) / (count - 1) : 0;
         const midY = Math.round((topY + (botY - topY) * 0.62) * 10) / 10;
@@ -739,31 +738,30 @@
       syncGridFields({ preserveSpacing: true });
     }
 
-    // The dialog of each flavor: DOC uses the reference 3-tab page setup (PD-1002: 여백/용지/레이아웃),
-    // while HWP (편집 용지) and Pages (페이지 설정) show every section at once.
+    // The dialog of each flavor: DOC and Pages both use the reference 4-tab page setup (PD-1002, PD-1091, PD-1097),
+    // while HWP (편집 용지) keeps its own layout.
     function syncDialogLabels() {
       const hwp = isHwp();
-      const pages = isPages();
       const show = (id, on) => {
         const el = byId(id);
         if (el) el.hidden = !on;
       };
-      const doc = !hwp && !pages;
+      const doc = !hwp;
       const dialog = byId("doc-page-setup-dialog");
-      if (dialog) dialog.dataset.psFlavor = hwp ? "hwp" : pages ? "pages" : "doc";
+      if (dialog) dialog.dataset.psFlavor = hwp ? "hwp" : "doc";
       setTxt("doc-page-setup-title", hwp ? "편집 용지" : "페이지 설정");
       setTxt("doc-ps-orient-title", "용지 방향");
       setTxt("doc-ps-portrait-text", doc ? "세로(P)" : "세로");
       setTxt("doc-ps-landscape-text", doc ? "가로(S)" : "가로");
-      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : doc ? "용지 크기(R):" : "용지 크기");
-      setTxt("doc-ps-width-label", hwp ? "폭" : doc ? "너비(W):" : "너비");
-      setTxt("doc-ps-height-label", hwp ? "길이" : doc ? "높이(E):" : "높이");
-      setTxt("doc-ps-margin-title", hwp ? "용지 여백" : pages ? "문서 여백" : "여백");
-      setTxt("doc-ps-margin-top-label", pages ? "상단" : doc ? "위쪽(T):" : "위쪽");
-      setTxt("doc-ps-margin-bottom-label", pages ? "하단" : doc ? "아래쪽(B):" : "아래쪽");
-      setTxt("doc-ps-header-label", hwp || pages ? "머리말" : "머리글(H):");
-      setTxt("doc-ps-footer-label", hwp || pages ? "꼬리말" : "바닥글(F):");
-      setTxt("doc-ps-gutter-label", hwp ? "제본" : doc ? "제본용 여백(G):" : "제본용 여백");
+      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : "용지 크기(R):");
+      setTxt("doc-ps-width-label", hwp ? "폭" : "너비(W):");
+      setTxt("doc-ps-height-label", hwp ? "길이" : "높이(E):");
+      setTxt("doc-ps-margin-title", hwp ? "용지 여백" : "여백");
+      setTxt("doc-ps-margin-top-label", doc ? "위쪽(T):" : "위쪽");
+      setTxt("doc-ps-margin-bottom-label", doc ? "아래쪽(B):" : "아래쪽");
+      setTxt("doc-ps-header-label", hwp ? "머리말" : "머리글(H):");
+      setTxt("doc-ps-footer-label", hwp ? "꼬리말" : "바닥글(F):");
+      setTxt("doc-ps-gutter-label", hwp ? "제본" : "제본용 여백(G):");
       setTxt("doc-ps-gutter-pos-label", "제본용 여백 위치(U):");
       setTxt("doc-ps-apply-label", doc ? "적용 대상(Y):" : "적용 대상");
       setTxt("doc-ps-multi-label", doc ? "여러 페이지(M):" : "여러 페이지");
@@ -794,13 +792,12 @@
       show("doc-ps-binding-cards", hwp);
       show("doc-ps-binding-word", doc);
       show("doc-ps-gutter-pos-row", doc);
-      for (const id of ["doc-ps-gutter-label", "doc-ps-gutter", "doc-ps-gutter-unit"]) show(id, !pages);
-      show("doc-ps-facing-row", pages);
+      for (const id of ["doc-ps-gutter-label", "doc-ps-gutter", "doc-ps-gutter-unit"]) show(id, true);
+      show("doc-ps-facing-row", false);
       for (const el of dialog?.querySelectorAll(".doc-ps-doc-only") ?? []) el.hidden = !doc;
-      setTxt("doc-ps-layout-title", hwp || pages ? "머리말·꼬리말" : "머리글/바닥글");
+      setTxt("doc-ps-layout-title", hwp ? "머리말·꼬리말" : "머리글/바닥글");
       const gridPane = dialog?.querySelector?.('[data-ps-pane="grid"]');
       if (gridPane) gridPane.hidden = !doc;
-      // DOC page setup uses the three reference tabs 여백, 용지, 레이아웃; other flavors show every section at once.
       show("doc-ps-tabs", doc);
       show("doc-ps-apply-row", doc);
       show("doc-ps-preview-section", doc);
@@ -1026,11 +1023,11 @@
         || secEntry?.docGrid
         || secEntry?.textDirection,
       );
-      kit.setSelect("doc-ps-apply-to", !isHwp() && !isPages() && (activeSectionIndex > 0 || hasSectionOverride) ? "section" : "whole");
+      kit.setSelect("doc-ps-apply-to", !isHwp() && (activeSectionIndex > 0 || hasSectionOverride) ? "section" : "whole");
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
-      if (!isHwp() && !isPages()) {
-        const stored = !editor.dataset.eoPage ? loadStoredDocDefault(env) : null;
+      if (!isHwp()) {
+        const stored = !editor.dataset.eoPage && !isPages() ? loadStoredDocDefault(env) : null;
         const extraInit = extraOf(meta, secEntry);
         if (stored && !meta?.direction && !secEntry?.direction && stored.direction === "rtl") extraInit.direction = "rtl";
         if (stored && !meta?.textDirection && !secEntry?.textDirection && stored.textDirection === "vertical") extraInit.textDirection = "vertical";
@@ -1056,15 +1053,13 @@
       }
       setHelpState("btn-doc-ps-help", "doc-page-setup-status", false, "");
       kit.openDialog("doc-page-setup-dialog");
-      const firstSelect = !isHwp() && !isPages() ? byId("doc-ps-gutter-pos") : byId("doc-ps-paper");
+      const firstSelect = !isHwp() ? byId("doc-ps-gutter-pos") : byId("doc-ps-paper");
       (firstSelect?.closest?.(".custom-select")?.querySelector?.(".custom-select-trigger") || firstSelect)?.focus?.();
       return true;
     }
 
     function validatedSetup(mod, pages) {
       const setup = fromFields(readFields(), original, mod);
-      // Pages keeps no gutter (`TP.SettingsArchive` holds only the facing-pages flag), so the hidden field cannot carry one.
-      if (pages) setup.gutter = 0;
       // A listed paper keeps its exact size, not the one its rounded millimetres give.
       const preset = PRESETS.find(([name]) => name === kit.val("doc-ps-paper"));
       if (preset) {
@@ -1087,12 +1082,12 @@
         kit.note("doc-page-setup-status", refused);
         return false;
       }
-      const scope = !isHwp() && !pages && kit.val("doc-ps-apply-to") === "section" ? "section" : "whole";
-      const extra = !isHwp() && !pages ? readExtraFields() : null;
+      const scope = !isHwp() && kit.val("doc-ps-apply-to") === "section" ? "section" : "whole";
+      const extra = !isHwp() ? readExtraFields() : null;
       kit.closeDialog("doc-page-setup-dialog");
       const run = () => {
         let extraChanged = false;
-        if (!isHwp() && !pages) {
+        if (!isHwp()) {
           const evenOdd = kit.checked("doc-ps-even-odd");
           const firstDiff = kit.checked("doc-ps-first-diff");
           const suppressEndnotes = kit.checked("doc-ps-suppress-endnotes");
@@ -1390,7 +1385,7 @@
         });
         const dialogEl = dlg();
         dialogEl?.addEventListener("keydown", (ev) => {
-          if (ev.key === "F1" && !isHwp() && !isPages()) {
+          if (ev.key === "F1" && !isHwp()) {
             ev.preventDefault?.();
             togglePageSetupHelp();
             return;
@@ -1405,7 +1400,7 @@
             }
             return;
           }
-          if (!ev.altKey || ev.ctrlKey || ev.metaKey || isHwp() || isPages()) return;
+          if (!ev.altKey || ev.ctrlKey || ev.metaKey || isHwp()) return;
           const k = String(ev.key || "").toLowerCase();
           if (!/^[a-z]$/.test(k)) return;
           const pane = dialogEl.dataset.psActivePane || "margins";

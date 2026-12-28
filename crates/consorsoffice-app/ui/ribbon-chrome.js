@@ -21,7 +21,7 @@
       ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
     PAGES: [
-      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "레이아웃"], ["reference", "참조"],
+      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["design", "디자인"], ["layout", "레이아웃"], ["reference", "참조"],
       ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
     SHEET: [
@@ -582,17 +582,17 @@
     return menuKind !== "HWP";
   }
 
-  function syncQuickTitles(key) {
-    const isPages = key === "PAGES";
-    for (const [quick, pagesLabel, baseLabel] of [
-      ["redo", "실행 복귀", "다시 실행"],
-      ["print", "프린트", "인쇄"],
+  function syncQuickTitles() {
+    for (const [quick, baseLabel] of [
+      ["redo", "다시 실행"],
+      ["print", "인쇄"],
     ]) {
       const btn = document.querySelector(`#eo-titlebar [data-eo-quick="${quick}"]`);
       if (!btn) continue;
-      const text = isPages ? pagesLabel : baseLabel;
-      btn.setAttribute("aria-label", text);
-      btn.title = text;
+      const oldTitle = btn.getAttribute("title") || "";
+      const suffix = oldTitle.match(/ \([^)]+\)$/)?.[0] || "";
+      btn.setAttribute("aria-label", baseLabel);
+      btn.title = baseLabel + suffix;
     }
   }
 

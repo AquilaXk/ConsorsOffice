@@ -279,14 +279,14 @@
       for (const pane of dlg.querySelectorAll("[data-doc-link-pane]")) pane.hidden = pane.dataset.docLinkPane !== state.tab;
     }
 
-    function syncDialogFlavor(isPages, hasLink) {
+    function syncDialogFlavor(_isPages, hasLink) {
       const els = ui();
       const addressLabelEl = document.querySelector('#doc-link-dialog label[for="doc-link-address"]');
       const labelEl = document.querySelector('#doc-link-dialog label[for="doc-link-label"]');
-      if (els.title) els.title.textContent = isPages ? (hasLink ? "링크 편집" : "링크 추가") : (hasLink ? "하이퍼링크 편집" : "하이퍼링크 삽입");
-      if (addressLabelEl) addressLabelEl.textContent = isPages ? "링크" : "웹 주소 및 파일 위치(E)";
-      if (labelEl) labelEl.textContent = isPages ? "표시" : "표시할 텍스트(T)";
-      if (els.remove) els.remove.textContent = isPages ? "제거" : "링크 제거";
+      if (els.title) els.title.textContent = hasLink ? "하이퍼링크 편집" : "하이퍼링크 삽입";
+      if (addressLabelEl) addressLabelEl.textContent = "웹 주소 및 파일 위치(E)";
+      if (labelEl) labelEl.textContent = "표시할 텍스트(T)";
+      if (els.remove) els.remove.textContent = "링크 제거";
     }
 
     function fillCurrentList(root) {

@@ -236,7 +236,7 @@
     function reportReplaced({ replaced, skipped, rejected = 0, skippedLabel = "수식 셀" }) {
       const skipNote = skipped > 0 ? " (" + skippedLabel + " " + skipped + "개는 건너뜀)" : "";
       const invalidNote = rejected > 0 ? " (유효성 불일치 " + rejected + "개는 건너뜀)" : "";
-      const verb = isPagesDoc() ? "대치했습니다" : "바꿨습니다";
+      const verb = "바꿨습니다";
       const text = replaced + "개를 " + verb + skipNote + invalidNote;
       setFeedback?.(text);
       return text;
@@ -321,16 +321,14 @@
       else if (layout === "slide") title.textContent = replacing ? "바꾸기" : "찾기";
       else if (layout === "pdf") title.textContent = "찾기";
       else {
-        const replaceTitle = { HWP: "찾아 바꾸기", SLIDE: "바꾸기" }[getActiveModule()] || (pages ? "찾기 및 대치" : "찾기 및 바꾸기");
+        const replaceTitle = { HWP: "찾아 바꾸기", SLIDE: "바꾸기" }[getActiveModule()] || "찾기 및 바꾸기";
         title.textContent = replacing ? replaceTitle : "찾기";
       }
       if (els.queryLabel) els.queryLabel.textContent = layout === "legacy" ? "찾을 내용" : "찾을 내용:";
-      if (replaceLabel) replaceLabel.textContent = pages ? "대치할 내용" : layout === "legacy" ? "바꿀 내용" : "바꿀 내용:";
+      if (replaceLabel) replaceLabel.textContent = layout === "legacy" ? "바꿀 내용" : "바꿀 내용:";
 
       const labels = {
-        word: pages
-          ? { replace: "대치", replaceAll: "모두 대치", next: "다음 찾기", cancel: "취소", highlight: "모두 강조 표시", clear: "강조 표시 지우기" }
-          : { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "취소", highlight: "모두 강조 표시", clear: "강조 표시 지우기" },
+        word: { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "취소", highlight: "모두 강조 표시", clear: "강조 표시 지우기" },
         sheet: { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "닫기", all: "모두 찾기" },
         slide: { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "닫기", switch: "바꾸기" },
         pdf: { next: "다음 찾기", cancel: "취소" },

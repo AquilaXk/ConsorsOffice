@@ -258,21 +258,7 @@
       });
     }
 
-    function buildCommonEntries(isPages) {
-      if (isPages) {
-        return [
-          { label: "오려두기", icon: "cut", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-cut", runWithUndo); } },
-          { label: "복사", icon: "copy", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
-          { label: "붙여넣기", icon: "paste", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
-          { sep: true },
-          { label: "서체 윈도우…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
-          { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
-          { sep: true },
-          { label: "링크 추가…", icon: "link", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
-          { sep: true },
-          { label: "주석 추가", icon: "new-note", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
-        ];
-      }
+    function buildCommonEntries() {
       const runPasteOption = (cmd) => {
         if (refuseEditIfBlocked()) return;
         const item = document.querySelector(`.studio-menubar .md-item[data-studio-menu-cmd="${cmd}"]`);
@@ -317,7 +303,7 @@
       ];
     }
 
-    function buildTableEntries(isPages) {
+    function buildTableEntries() {
       const tableApi = getDocTable?.();
       const sel = tableApi?.selectionAt?.();
       const canMerge = Boolean(sel && sel.from !== sel.to);
@@ -327,16 +313,16 @@
         tableApi?.run?.(cmd);
       };
       return [
-        { label: isPages ? "위에 행 추가" : "위에 행 삽입", edits: true, run: () => runTbl("table-row-above") },
-        { label: isPages ? "아래에 행 추가" : "아래에 행 삽입", edits: true, run: () => runTbl("table-add-row") },
-        { label: isPages ? "앞에 열 추가" : "왼쪽에 열 삽입", edits: true, run: () => runTbl("table-col-left") },
-        { label: isPages ? "뒤에 열 추가" : "오른쪽에 열 삽입", edits: true, run: () => runTbl("table-col-right") },
+        { label: "위에 행 삽입", edits: true, run: () => runTbl("table-row-above") },
+        { label: "아래에 행 삽입", edits: true, run: () => runTbl("table-add-row") },
+        { label: "왼쪽에 열 삽입", edits: true, run: () => runTbl("table-col-left") },
+        { label: "오른쪽에 열 삽입", edits: true, run: () => runTbl("table-col-right") },
         { sep: true },
         { label: "행 삭제", edits: true, run: () => runTbl("table-row-delete") },
         { label: "열 삭제", edits: true, run: () => runTbl("table-col-delete") },
         { sep: true },
         { label: "셀 병합", edits: true, disabled: !canMerge, run: () => runTbl("table-merge") },
-        { label: isPages ? "셀 병합 해제" : "셀 분할", edits: true, run: () => runTbl("table-split") },
+        { label: "셀 분할", edits: true, run: () => runTbl("table-split") },
       ];
     }
 
@@ -348,7 +334,7 @@
         if (focusAlt) document.getElementById("doc-image-alt")?.focus?.();
       };
       const items = [
-        { label: isPages ? "이미지 조절…" : "그림 서식/크기…", edits: true, run: () => openSize(false) },
+        { label: "그림 서식/크기…", edits: true, run: () => openSize(false) },
         { label: "대체 텍스트…", edits: true, run: () => openSize(true) },
         {
           label: "텍스트 줄 바꿈",
@@ -361,14 +347,13 @@
             { label: "텍스트 앞", edits: true, run: () => wrapCommand("image-wrap-front") },
           ],
         },
+        { label: "자르기", edits: true, run: () => wrapCommand("image-crop") },
       ];
       if (isPages) {
         items.push(
           { label: "마스크 편집", edits: true, run: () => wrapCommand("image-mask-edit") },
           { label: "원본 크기", edits: true, run: () => wrapCommand("image-original-size") },
         );
-      } else {
-        items.push({ label: "자르기", edits: true, run: () => wrapCommand("image-crop") });
       }
       items.push(
         { sep: true },
@@ -393,14 +378,14 @@
       ];
     }
 
-    function buildLinkEntries(link, isPages) {
+    function buildLinkEntries(link) {
       const linkApi = host.__CONSORSOFFICE_DOC_LINK__;
       const rawHref = link.getAttribute?.("href") || "";
       const safeTarget = linkApi?.normalizeTarget?.(rawHref) || null;
       const internal = Boolean(safeTarget?.startsWith("#"));
       return [
         {
-          label: isPages ? "링크 편집…" : "하이퍼링크 편집…",
+          label: "하이퍼링크 편집…",
           edits: true,
           run: () => {
             if (refuseEditIfBlocked()) return;
@@ -409,13 +394,13 @@
           },
         },
         {
-          label: isPages ? "링크 제거" : "하이퍼링크 제거",
+          label: "하이퍼링크 제거",
           edits: true,
           run: () => {
             const root = editorEl();
             if (!root || refuseEditIfBlocked()) return;
             getDocRuns?.()?.withUndo?.(() => linkApi.removeLink(root, link));
-            setFeedback?.(isPages ? "링크 제거 완료" : "하이퍼링크 제거 완료");
+            setFeedback?.("하이퍼링크 제거 완료");
           },
         },
         {

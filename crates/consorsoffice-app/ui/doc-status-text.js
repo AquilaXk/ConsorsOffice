@@ -1,23 +1,16 @@
 (function (host) {
   "use strict";
 
-  // The wording of the document window's status bar. The word processor window shows what the Word program's status bar
-  // shows (`N/M 페이지`, `N개 단어`, the word count opening the 단어 수 dialog); the Hangul and Pages windows keep the
-  // position (단·줄·칸) and section words of their own products.
+  // The wording of the document window's status bar. Both Word and Pages windows show the reference app's
+  // status bar (`N/M 페이지`, `N개 단어`, `N자`, the word count opening the 단어 수 dialog, PD-1097); the
+  // Hangul window keeps the position (단·줄·칸) and section words of its own product.
 
   function statusTexts({ word, pages = false, current, total, cols, line, col, words, insertMode }) {
-    if (word) {
+    if (word || pages) {
       return {
         pos: current + "/" + total + " 페이지",
         zone: current + " / " + total + " 페이지 · " + insertMode,
         wordCount: words + "개 단어",
-      };
-    }
-    if (pages) {
-      return {
-        pos: current + "/" + total + " 페이지",
-        zone: current + " / " + total + " 페이지 · " + insertMode,
-        wordCount: "",
       };
     }
     return {
@@ -28,13 +21,14 @@
   }
 
   // Writes the position, the zone indicator, the word/character counts and the track-changes state.
-  // `caretLineCol` is only asked outside the Word window.
+  // `caretLineCol` is only asked outside the Word/Pages windows.
   function render({ document, module, current, total, caretLineCol, insertMode }) {
     const editor = document.getElementById("doc-editor");
     const pages = module === "DOC" && editor?.dataset?.eoDocFlavor === "pages";
     const word = module === "DOC" && !pages;
-    const { line, col } = (!word && caretLineCol?.(editor)) || { line: 1, col: 1 };
-    const stats = word ? host.__CONSORSOFFICE_DOC_WORD_COUNT__.count(editor, { lines: false }) : { words: 0, charsWithoutSpaces: 0 };
+    const wordLike = word || pages;
+    const { line, col } = (!wordLike && caretLineCol?.(editor)) || { line: 1, col: 1 };
+    const stats = wordLike ? host.__CONSORSOFFICE_DOC_WORD_COUNT__.count(editor, { lines: false }) : { words: 0, charsWithoutSpaces: 0 };
     const cols = Number.parseInt(editor?.style?.columnCount || "1", 10) || 1;
     const text = statusTexts({ word, pages, current, total, cols, line, col, words: stats.words, insertMode });
     for (const [id, value] of [
@@ -46,7 +40,7 @@
       const el = document.getElementById(id);
       if (!el) continue;
       el.textContent = value;
-      if (id === "status-word-count") el.hidden = !word;
+      if (id === "status-word-count") el.hidden = !wordLike;
     }
     const lang = document.getElementById("status-doc-language");
     if (lang) lang.textContent = "한국어";

@@ -669,6 +669,7 @@
   --dialog-label-width: 70px;
   /* PD-1093: 라벨 열과 박스 시작 정렬선을 맞추는 공통 라벨 열(참조 캡처 실측 133 CSS px = 열 125 + 간격 8). */
   --dialog-label-column: 125px;
+  --pages-insp-label-col: 76px;
   --dialog-swatch-width: 58px;
   --dialog-status-height: 18px;
   /* 모달 전수 매칭 1배치(PD-581): 책갈피·줄 번호·단락의 첫 문자 장식 대화상자 치수(참조 대화상자 내용 뷰 기준) */

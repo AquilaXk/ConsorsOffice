@@ -295,10 +295,10 @@
         if (lazy?.isPending?.(dlgId, doc)) return;
         setTitle(titleId, text);
       };
-      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "테두리 및 배경" : isPages ? "테두리 및 채우기" : "테두리 및 음영");
-      deferTitle("doc-table-props-dialog", "doc-table-props-title", hwp ? "표/셀 속성" : isPages ? "표 옵션" : "표 속성");
-      deferTitle("doc-para-border-dialog", "doc-pb-title", isPages ? "단락 테두리 및 규칙" : "테두리 및 음영");
-      deferTitle("slide-fmt-dialog", "slide-fmt-dialog-title", isPages ? "도형 스타일" : "도형 서식");
+      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "테두리 및 배경" : "테두리 및 음영");
+      deferTitle("doc-table-props-dialog", "doc-table-props-title", hwp ? "표/셀 속성" : "표 속성");
+      deferTitle("doc-para-border-dialog", "doc-pb-title", "테두리 및 음영");
+      deferTitle("slide-fmt-dialog", "slide-fmt-dialog-title", "도형 서식");
       deferTitle("symbol-picker-dialog", "symbol-picker-title", hwp ? "문자표" : "기호");
       const btnText = (sel, lbl, title) => {
         const btn = doc.querySelector(sel);
@@ -310,43 +310,43 @@
       };
       const cutBtn = doc.querySelector('#icon-toolbar [data-studio-cmd="clip-cut"]');
       if (cutBtn) {
-        const cutWord = hwp ? "오려 두기" : isPages ? "오려두기" : "잘라내기";
+        const cutWord = hwp ? "오려 두기" : "잘라내기";
         const curTitle = cutBtn.getAttribute("title") || "";
         const paren = curTitle.includes("(") ? " " + curTitle.slice(curTitle.indexOf("(")) : "";
-        btnText('#icon-toolbar [data-studio-cmd="clip-cut"]', hwp || isPages ? "오려\n두기" : "잘라\n내기", cutWord + paren);
+        btnText('#icon-toolbar [data-studio-cmd="clip-cut"]', hwp ? "오려\n두기" : "잘라\n내기", cutWord + paren);
         cutBtn.setAttribute("aria-label", cutWord);
       }
-      btnText('#icon-toolbar [data-studio-cmd="mod-header"]', hwp || isPages ? "머리말" : "머리글", hwp || isPages ? "머리말" : "머리글");
-      btnText('#icon-toolbar [data-studio-cmd="mod-footer"]', hwp || isPages ? "꼬리말" : "바닥글", hwp || isPages ? "꼬리말" : "바닥글");
+      btnText('#icon-toolbar [data-studio-cmd="mod-header"]', hwp ? "머리말" : "머리글", hwp ? "머리말" : "머리글");
+      btnText('#icon-toolbar [data-studio-cmd="mod-footer"]', hwp ? "꼬리말" : "바닥글", hwp ? "꼬리말" : "바닥글");
       btnText('#icon-toolbar [data-studio-cmd="para-numbering"]', hwp ? "문단\n번호" : "번호\n매기기", hwp ? "문단 번호" : "번호 매기기");
       btnText('#icon-toolbar [data-studio-cmd="para-bullet"]', hwp ? "글머리\n표" : "글머리\n기호", hwp ? "글머리표" : "글머리 기호");
       btnText('#icon-toolbar [data-studio-cmd="mod-symbol"]', hwp ? "문자표" : "기호", hwp ? "문자표" : "기호");
       btnText(
         '#icon-toolbar [data-studio-cmd="para-shape"]',
-        hwp ? "양쪽\n정렬" : isPages ? "좌우\n정렬" : "양쪽\n맞춤",
-        hwp ? "양쪽 정렬" : isPages ? "좌우 정렬" : "양쪽 맞춤",
+        hwp ? "양쪽\n정렬" : "양쪽\n맞춤",
+        hwp ? "양쪽 정렬" : "양쪽 맞춤",
       );
       btnText(
         '#icon-toolbar [data-studio-cmd="indent-in"]',
-        hwp ? "한 수준\n증가" : isPages ? "들여쓰기\n증가" : "들여쓰기\n늘림",
-        hwp ? "한 수준 증가" : isPages ? "들여쓰기 단계 증가" : "들여쓰기 늘림",
+        hwp ? "한 수준\n증가" : "들여쓰기\n늘림",
+        hwp ? "한 수준 증가" : "들여쓰기 늘림",
       );
       btnText(
         '#icon-toolbar [data-studio-cmd="indent-out"]',
-        hwp ? "한 수준\n감소" : isPages ? "들여쓰기\n감소" : "들여쓰기\n줄임",
-        hwp ? "한 수준 감소" : isPages ? "들여쓰기 단계 감소" : "들여쓰기 줄임",
+        hwp ? "한 수준\n감소" : "들여쓰기\n줄임",
+        hwp ? "한 수준 감소" : "들여쓰기 줄임",
       );
       btnText('#icon-toolbar #btn-toggle-ctrl-marks', hwp ? "조판\n부호" : "모든\n서식 표시", hwp ? "조판 부호 표시" : "모든 서식 표시");
       btnText(
         '#icon-toolbar #btn-toggle-para-marks',
-        hwp ? "문단\n부호" : isPages ? "보이지\n않는 요소" : "단락\n표시",
-        hwp ? "문단 부호 표시" : isPages ? "보이지 않는 요소 보기" : "단락 표시",
+        hwp ? "문단\n부호" : "단락\n표시",
+        hwp ? "문단 부호 표시" : "단락 표시",
       );
       btnText('#icon-toolbar #btn-toggle-doc-grid', hwp ? "격자\n보기" : "눈금선", hwp ? "격자 보기" : "눈금선 보기");
       btnText('#icon-toolbar [data-studio-cmd="insert-table"]', "표", hwp ? "표 만들기" : "표 삽입");
-      btnText('#icon-toolbar [data-studio-cmd="insert-image"]', isPages ? "이미지" : "그림", isPages ? "이미지" : "그림");
+      btnText('#icon-toolbar [data-studio-cmd="insert-image"]', "그림", "그림");
       btnText('#icon-toolbar [data-studio-cmd="insert-link"]', hwp ? "하이퍼\n링크" : "링크", hwp ? "하이퍼링크" : "링크");
-      const word = mod === "DOC" && !isPages;
+      const word = mod === "DOC";
       btnText('#icon-toolbar [data-studio-cmd="mod-footnote"]', word ? "각주\n삽입" : "각주", word ? "각주 삽입" : "각주");
       btnText('#icon-toolbar [data-studio-cmd="mod-endnote"]', word ? "미주\n삽입" : "미주", word ? "미주 삽입" : "미주");
       for (const [cmd, wordText, baseText] of [
@@ -357,8 +357,8 @@
         for (const label of doc.querySelectorAll(`.md-item[data-studio-menu-cmd="${cmd}"] .md-label`)) label.textContent = word ? wordText : baseText;
       }
       syncPagesDialogTerms(isPages, hwp);
-      const alignSuffix = hwp || isPages ? "정렬" : "맞춤";
-      const justifyWord = hwp ? "양쪽 정렬" : isPages ? "좌우 정렬" : "양쪽 맞춤";
+      const alignSuffix = hwp ? "정렬" : "맞춤";
+      const justifyWord = hwp ? "양쪽 정렬" : "양쪽 맞춤";
       for (const [id, text] of [
         ["btn-align-left", `왼쪽 ${alignSuffix}`],
         ["btn-align-center", `가운데 ${alignSuffix}`],
@@ -371,33 +371,33 @@
         el.setAttribute("title", text);
         el.setAttribute("aria-label", text);
       }
-      for (const [key, title] of [["bold", "볼드체"], ["italic", "이탤릭체"], ["underline", "밑줄체"], ["strike", "취소선"]]) {
+      for (const [key, title] of [["bold", "굵게"], ["italic", "기울임꼴"], ["underline", "밑줄"], ["strike", "취소선"]]) {
         const el = doc.querySelector(`[data-pages-style-btn="${key}"]`);
         if (!el) continue;
         el.setAttribute("title", title);
         el.setAttribute("aria-label", title);
       }
-      syncWordTerms(mod === "DOC" && !isPages, hwp, isPages, mod);
+      syncWordTerms(mod === "DOC", hwp, isPages, mod);
     }
 
     let latestDialogFlavor = { isPages: false, hwp: false };
     const PAGES_DIALOG_TERM_SPECS = Object.freeze([
-      ["doc-font-dialog", [["#doc-font-dialog-title", "서체 윈도우", (hwp) => (hwp ? "글자 모양" : "글꼴")]]],
+      ["doc-font-dialog", [["#doc-font-dialog-title", "글꼴", (hwp) => (hwp ? "글자 모양" : "글꼴")]]],
       ["doc-paragraph-dialog", [["#doc-paragraph-dialog-title", "단락", (hwp) => (hwp ? "문단 모양" : "단락")]]],
       ["doc-bookmark-dialog", [
-        ["#doc-bookmark-title", "북마크", () => "책갈피"],
-        ['label[for="doc-bm-name"]', "북마크 이름(B):", () => "책갈피 이름(B):"],
+        ["#doc-bookmark-title", "책갈피", () => "책갈피"],
+        ['label[for="doc-bm-name"]', "책갈피 이름(B):", () => "책갈피 이름(B):"],
       ]],
       ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "워터마크"]]],
-      ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],
-      ["doc-para-border-dialog", [["#doc-pb-title", "단락 테두리 및 규칙", () => "테두리 및 음영"]]],
+      ["doc-comment-dialog", [["#doc-comment-dialog-title", "새 메모", () => "새 메모"]]],
+      ["doc-para-border-dialog", [["#doc-pb-title", "테두리 및 음영", () => "테두리 및 음영"]]],
       ["doc-cell-border-dialog", [
-        ["#doc-cell-border-title", "테두리 및 채우기", (hwp) => (hwp ? "테두리 및 배경" : "테두리 및 음영")],
-        ["#doc-cb-tab-bg", "채우기", (hwp) => (hwp ? "배경" : "음영")],
+        ["#doc-cell-border-title", "테두리 및 음영", (hwp) => (hwp ? "테두리 및 배경" : "테두리 및 음영")],
+        ["#doc-cb-tab-bg", "음영", (hwp) => (hwp ? "배경" : "음영")],
       ]],
-      ["doc-table-props-dialog", [["#doc-table-props-title", "표 옵션", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
-      ["doc-image-size-dialog", [["#doc-image-size-title", "이미지", () => "그림"]]],
-      ["slide-fmt-dialog", [["#slide-fmt-dialog-title", "도형 스타일", () => "도형 서식"]]],
+      ["doc-table-props-dialog", [["#doc-table-props-title", "표 속성", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
+      ["doc-image-size-dialog", [["#doc-image-size-title", "그림", () => "그림"]]],
+      ["slide-fmt-dialog", [["#slide-fmt-dialog-title", "도형 서식", () => "도형 서식"]]],
       ["symbol-picker-dialog", [["#symbol-picker-title", "기호", (hwp) => (hwp ? "문자표" : "기호")]]],
     ]);
     const dialogTermHooksBound = new Set();
@@ -409,12 +409,12 @@
         if (el) el.textContent = isPages ? pagesText : baseFn(hwp);
       }
       if (dialogId === "doc-bookmark-dialog") {
-        doc.querySelector("#doc-bm-list")?.setAttribute("aria-label", isPages ? "북마크 목록" : "책갈피 목록");
+        doc.querySelector("#doc-bm-list")?.setAttribute("aria-label", "책갈피 목록");
       }
       if (dialogId === "doc-cell-border-dialog") {
         const dlg = doc.getElementById("doc-cell-border-dialog");
         if (dlg) dlg.dataset.eoFlavor = isPages ? "pages" : hwp ? "hwp" : "doc";
-        doc.querySelector("#doc-cell-border-dialog .dialog-tabs")?.setAttribute("aria-label", isPages ? "테두리 및 채우기" : hwp ? "테두리 및 배경" : "테두리 및 음영");
+        doc.querySelector("#doc-cell-border-dialog .dialog-tabs")?.setAttribute("aria-label", hwp ? "테두리 및 배경" : "테두리 및 음영");
       }
     }
 
@@ -431,31 +431,30 @@
           applyPagesDialogTermsFor(dialogId, rows);
         }
       }
-      for (const [selector, pagesText, base] of [
-        [".print-preview-title", "프린트 미리 보기", "인쇄 미리 보기"],
-        ["#btn-pp-print", "프린트", "인쇄"],
+      for (const [selector, base] of [
+        [".print-preview-title", "인쇄 미리 보기"],
+        ["#btn-pp-print", "인쇄"],
       ]) {
         const el = doc.querySelector(selector);
-        if (el) el.textContent = isPages ? pagesText : base;
+        if (el) el.textContent = base;
       }
-      doc.querySelector("#print-preview-pane")?.setAttribute("aria-label", isPages ? "프린트 미리 보기" : "인쇄 미리 보기");
+      doc.querySelector("#print-preview-pane")?.setAttribute("aria-label", "인쇄 미리 보기");
     }
 
-    // Word terms of the style bar, the zoom buttons and the header/footer tools (DOC only); the other products keep the base words.
-    // The Pages window takes the reference app's words for the colors, the highlight, the size and the page number fields.
+    // Reference app (Word) terms for DOC and Pages windows (PD-1097); HWP and other products keep their base words.
     function syncWordTerms(word, hwp, pages = false, mod = "") {
-      const colorWord = pages ? "텍스트 색상" : hwp ? "글자 색" : "글꼴 색";
-      const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
-      const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
+      const colorWord = hwp ? "글자 색" : "글꼴 색";
+      const highlightWord = word ? "텍스트 강조 색" : "형광펜";
+      const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : "글자 크기";
       const styleBar = doc.querySelector("#doc-style-bar");
-      if (styleBar) styleBar.setAttribute("aria-label", pages ? "단락 및 서체 서식 도구줄" : "문단 및 글자 서식 도구줄");
+      if (styleBar) styleBar.setAttribute("aria-label", "문단 및 글자 서식 도구줄");
       const styleSelect = doc.querySelector("#doc-style-select");
-      if (styleSelect) styleSelect.setAttribute("aria-label", pages ? "단락 스타일 선택" : "스타일 선택");
+      if (styleSelect) styleSelect.setAttribute("aria-label", "스타일 선택");
       const fontSelect = doc.querySelector("#doc-font-select");
-      if (fontSelect) fontSelect.setAttribute("aria-label", pages ? "서체 선택" : "글꼴 선택");
+      if (fontSelect) fontSelect.setAttribute("aria-label", "글꼴 선택");
       const isSlide = mod === "SLIDE";
-      const fitWidthWord = hwp ? "폭 맞춤" : pages ? "페이지 너비에 맞추기" : isSlide ? "슬라이드 너비에 맞춤" : "페이지 너비";
-      const fitPageWord = hwp ? "쪽 맞춤" : pages ? "페이지 맞추기" : isSlide ? "창 크기에 맞춤" : "한 페이지";
+      const fitWidthWord = hwp ? "폭 맞춤" : isSlide ? "슬라이드 너비에 맞춤" : "페이지 너비";
+      const fitPageWord = hwp ? "쪽 맞춤" : isSlide ? "창 크기에 맞춤" : "한 페이지";
       const isMac = /mac|iphone|ipad/i.test(String(doc.defaultView?.navigator?.userAgentData?.platform || doc.defaultView?.navigator?.platform || host.navigator?.platform || ""));
       const copilotShortcut = isMac ? "⇧⌘K" : "Ctrl+Shift+K";
       const labels = [
@@ -470,7 +469,7 @@
         ["#btn-size-down", `${sizeWord} 작게`],
         ["#btn-zoom-fit-width", fitWidthWord],
         ["#btn-zoom-fit-page", fitPageWord],
-        // The Pages window gives ⇧⌘K to 주석 추가 (PD-400), so the copilot is the toolbar button only.
+        // The Pages window gives ⇧⌘K to 새 메모 (PD-400), so the copilot is the toolbar button only.
         ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : `코파일럿 (${copilotShortcut})`],
         ['[data-hf-action="page-number"]', word || pages ? "페이지 번호 삽입" : "쪽 번호 삽입"],
         ['[data-hf-action="total-pages"]', word || pages ? "페이지 수 삽입" : "총 쪽수 삽입"],
@@ -604,26 +603,26 @@
       if (insp) insp.dataset.pagesSidebar = sidebarKind;
       for (const pane of doc.querySelectorAll("[data-pages-sidebar-pane]")) pane.hidden = pane.dataset.pagesSidebarPane !== sidebarKind;
       const title = byId("pages-inspector-title");
-      if (title) title.textContent = sidebarKind === "document" ? "문서" : "포맷";
+      if (title) title.textContent = "속성";
       for (const btn of doc.querySelectorAll("[data-pages-sidebar-toggle]")) {
         btn.setAttribute("aria-pressed", inspectorOpen && btn.dataset.pagesSidebarToggle === sidebarKind ? "true" : "false");
       }
     }
 
-    // ---- Pages toolbar: 보기 · 확대/축소 · 삽입 (PD-557) -----------------------------------------------------------
+    // ---- Pages toolbar: 보기 · 확대/축소 · 삽입 (PD-557, aligned to reference app wording PD-1097) ---------------
     const TOOL_ITEMS = Object.freeze({
       view: [
         ["페이지 썸네일", "view-page-thumbnails"],
         ["목차 보기", "view-pages-toc"],
         ["레이아웃 보기", "pages-layout-view"],
-        ["보이지 않는 요소 보기", "para-marks"],
-        ["단어 수 보기", "review-stats"],
+        ["단락 표시", "para-marks"],
+        ["단어 수", "review-stats"],
       ],
       zoom: [
         ["확대", "zoom-in"],
         ["축소", "zoom-out"],
-        ["페이지 맞추기", "zoom-fit-page"],
-        ["페이지 너비에 맞추기", "zoom-fit-width"],
+        ["한 페이지", "zoom-fit-page"],
+        ["페이지 너비", "zoom-fit-width"],
         ["100%", "view-zoom"],
       ],
       insert: [
@@ -631,12 +630,12 @@
         ["차트", "insert-chart"],
         ["텍스트 상자", "insert-textbox"],
         ["도형", "insert-shape"],
-        ["이미지", "insert-image"],
+        ["그림", "insert-image"],
         ["링크", "insert-link"],
-        ["북마크…", "insert-bookmark"],
+        ["책갈피…", "insert-bookmark"],
         ["날짜 및 시간…", "insert-datetime"],
         ["페이지 나누기", "doc-mod-page-break"],
-        ["주석 추가", "review-comment"],
+        ["새 메모", "review-comment"],
       ],
     });
     let toolPopup = null;

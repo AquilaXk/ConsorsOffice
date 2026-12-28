@@ -32,8 +32,8 @@
       const cm = (tw) => (Math.round(((Number(tw) || 0) / TWIPS_PER_CM) * 10) / 10).toFixed(1);
       if (box) {
         box.textContent = setup
-          ? `상단 ${cm(setup.top)} · 하단 ${cm(setup.bottom)} · 왼쪽 ${cm(setup.left)} · 오른쪽 ${cm(setup.right)} cm`
-          : "상단 2.0 · 하단 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm";
+          ? `위쪽 ${cm(setup.top)} · 아래쪽 ${cm(setup.bottom)} · 왼쪽 ${cm(setup.left)} · 오른쪽 ${cm(setup.right)} cm`
+          : "위쪽 2.0 · 아래쪽 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm";
       }
       const active = setup || PAGES_DEFAULT_SETUP;
       const paperSel = byId("pages-doc-paper");

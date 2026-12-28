@@ -151,8 +151,7 @@
         return { changed: true };
       });
       kit.closeDialog("doc-para-border-dialog");
-      const pages = env.editor?.dataset?.eoDocFlavor === "pages";
-      const name = pages ? "단락 테두리 및 규칙" : "테두리 및 음영";
+      const name = "테두리 및 음영";
       feedback(env, Object.keys(borders).length > 0 || fill ? name + " 적용 완료" : name + "을 지웠습니다");
     }
 

@@ -27,8 +27,8 @@
   const CMD_INSERT_IMAGE = "insert-image";
   const imageMod = (doc, getActiveModule) => getActiveModule?.() || doc?.getElementById("app")?.dataset?.module;
   const isPagesDoc = (doc, mod) => mod === "DOC" && doc?.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
-  const msgInsertDone = (doc, mod) => (isPagesDoc(doc, mod) ? "이미지 완료" : "그림 완료");
-  const msgDeleteDone = (doc, mod) => (mod === "HWP" ? "개체 지우기 완료" : isPagesDoc(doc, mod) ? "이미지 삭제 완료" : "그림 삭제 완료");
+  const msgInsertDone = () => "그림 완료";
+  const msgDeleteDone = (_doc, mod) => (mod === "HWP" ? "개체 지우기 완료" : "그림 삭제 완료");
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const round1 = (v) => Math.round(v * 10) / 10;
@@ -346,7 +346,7 @@
         else if (hMm !== openedHMm && wMm === openedWMm && hMm > 0) wMm = round1(hMm * dialogAspect);
       }
       if (!Number.isFinite(wMm) || !Number.isFinite(hMm) || wMm < MIN_DIALOG_MM || wMm > MAX_DIALOG_MM || hMm < MIN_DIALOG_MM || hMm > MAX_DIALOG_MM) {
-        const mediaWord = isPagesDoc(document, imageMod(document, getActiveModule)) ? "이미지" : "그림";
+        const mediaWord = "그림";
         setFeedback?.(mediaWord + " 크기는 1mm 이상 500mm 이하여야 합니다");
         return;
       }
@@ -531,7 +531,7 @@
         input.value = "";
         if (!file) return;
         void Promise.resolve(file.arrayBuffer()).then((buf) => insertImageBytes(new Uint8Array(buf), file.name)).catch(() => {
-          const mediaWord = isPagesDoc(document, imageMod(document, getActiveModule)) ? "이미지" : "그림";
+          const mediaWord = "그림";
           setFeedback?.(mediaWord + " 파일을 읽지 못했습니다");
         });
       });

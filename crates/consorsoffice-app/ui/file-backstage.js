@@ -251,18 +251,17 @@
 
   function renderPrint(content, module) {
     const items = [];
-    const isPages = module === "PAGES";
     const print = findMenu('.md-item[data-studio-menu-cmd="print"]', module);
     if (print) {
-      const label = print.querySelector(".md-label")?.textContent?.trim() || (isPages ? "프린트" : "인쇄");
+      const label = print.querySelector(".md-label")?.textContent?.trim() || "인쇄";
       items.push({ label, icon: "printer", run: () => print.click() });
     }
     const preview = findMenu('.md-item[data-verify-act="print-preview"]', module);
     if (preview) {
-      const label = preview.querySelector(".md-label")?.textContent?.trim() || (isPages ? "프린트 미리 보기" : "인쇄 미리 보기");
+      const label = preview.querySelector(".md-label")?.textContent?.trim() || "인쇄 미리 보기";
       items.push({ label, icon: "view-print", run: () => preview.click() });
     }
-    renderPanelList(content, isPages ? "프린트" : "인쇄", items);
+    renderPanelList(content, "인쇄", items);
   }
 
   function render() {
@@ -272,11 +271,11 @@
     const module = currentKind();
     const isPages = module === "PAGES";
     const printNav = root.querySelector('[data-backstage-action="print"]');
-    if (printNav) printNav.textContent = isPages ? "프린트" : "인쇄";
+    if (printNav) printNav.textContent = "인쇄";
     const propNav = root.querySelector('[data-backstage-action="properties"]');
     if (propNav) propNav.hidden = isPages;
     const title = $("eo-backstage-title");
-    const titleText = { open: "열기", new: "새 문서", export: "내보내기", print: isPages ? "프린트" : "인쇄" }[action] || "열기";
+    const titleText = { open: "열기", new: "새 문서", export: "내보내기", print: "인쇄" }[action] || "열기";
     if (title) title.textContent = titleText;
     for (const button of root.querySelectorAll("[data-backstage-action]")) {
       if (button.dataset.backstageAction === action) button.setAttribute("aria-current", "page");

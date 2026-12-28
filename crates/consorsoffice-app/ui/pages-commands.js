@@ -21,19 +21,18 @@
   // A native menu action argument has no capital letters, so 위/아래 has a second name for the word processor's `image-wrap-topBottom`.
   commands?.register("image-wrap-top-bottom", (env) => commands.run("image-wrap-topBottom", env));
 
-  // The names of the shared ribbon commands in the command search of this window, and the commands only this window has
-  // (`id`: the native menu item that runs it; `keys`: the reference app's key).
+  // Shared ribbon command names aligned with the reference app (PD-1097); Pages-unique commands keep their entries.
   const PALETTE_TITLES = Object.freeze({
-    "home-bold": "볼드체",
-    "home-italic": "이탤릭체",
-    "home-underline": "밑줄체",
+    "home-bold": "굵게",
+    "home-italic": "기울임꼴",
+    "home-underline": "밑줄",
     "insert-shape": "도형",
     "insert-link": "링크",
-    "mod-toc": "자동 목차 생성",
-    "mod-footnote": "각주",
+    "mod-toc": "목차",
+    "mod-footnote": "각주 삽입",
     "layout-paper": "페이지 설정",
-    "review-comment": "주석 추가",
-    "review-stats": "단어 수 보기",
+    "review-comment": "새 메모",
+    "review-stats": "단어 수",
   });
   const PALETTE_KEYS = Object.freeze({ "review-stats": "⇧⌘W", "review-comment": "⇧⌘K" });
   const PALETTE_EXTRA = Object.freeze([
@@ -41,21 +40,21 @@
     { id: "edit:pages-delete", title: "삭제", keys: "", section: "편집", english: "delete" },
     { id: "page:break", title: "페이지 나누기", keys: "⌘Enter", section: "삽입", english: "page break" },
     { id: "insert:datetime", title: "날짜 및 시간…", keys: "", section: "삽입", english: "date time" },
-    { id: "insert:pages-bookmark", title: "북마크…", keys: "⌥⌘B", section: "삽입", english: "bookmark" },
-    { id: "format:font-dialog", title: "서체 윈도우", keys: "⌘T", section: "포맷", english: "font window" },
-    { id: "format:highlight", title: "하이라이트", keys: "⇧⌘H", section: "포맷", english: "highlight" },
-    { id: "format:case-none", title: "대문자: 없음", keys: "", section: "포맷", english: "capitalization none" },
-    { id: "format:case-all", title: "대문자: 모두 대문자", keys: "", section: "포맷", english: "capitalization all caps" },
-    { id: "format:case-small", title: "대문자: 작은 대문자", keys: "", section: "포맷", english: "capitalization small caps" },
-    { id: "format:case-title", title: "대문자: 첫 글자만 대문자", keys: "", section: "포맷", english: "capitalization title case" },
+    { id: "insert:pages-bookmark", title: "책갈피…", keys: "⌥⌘B", section: "삽입", english: "bookmark" },
+    { id: "format:font-dialog", title: "글꼴…", keys: "⌘T", section: "서식", english: "font window" },
+    { id: "format:highlight", title: "텍스트 강조 색", keys: "⇧⌘H", section: "서식", english: "highlight" },
+    { id: "format:case-none", title: "대문자: 없음", keys: "", section: "서식", english: "capitalization none" },
+    { id: "format:case-all", title: "대문자: 모두 대문자", keys: "", section: "서식", english: "capitalization all caps" },
+    { id: "format:case-small", title: "대문자: 작은 대문자", keys: "", section: "서식", english: "capitalization small caps" },
+    { id: "format:case-title", title: "대문자: 첫 글자만 대문자", keys: "", section: "서식", english: "capitalization title case" },
     { id: "arrange:watermark", title: "워터마크…", keys: "", section: "정렬", english: "watermark" },
     { id: "insert:doc-textbox", title: "텍스트 상자", keys: "", section: "삽입", english: "text box" },
-    { id: "format:image-mask-shape", title: "도형으로 마스크…", keys: "", section: "포맷", english: "mask with shape" },
-    { id: "format:image-mask-selection", title: "선택 항목으로 마스크", keys: "", section: "포맷", english: "mask with selection" },
+    { id: "format:image-mask-shape", title: "도형으로 마스크…", keys: "", section: "서식", english: "mask with shape" },
+    { id: "format:image-mask-selection", title: "선택 항목으로 마스크", keys: "", section: "서식", english: "mask with selection" },
     { id: "arrange:front", title: "맨 앞으로 가져오기", keys: "⇧⌘F", section: "정렬", english: "bring to front" },
     { id: "arrange:back", title: "맨 뒤로 보내기", keys: "⇧⌘B", section: "정렬", english: "send to back" },
     { id: "view:pages-layout", title: "레이아웃 보기", keys: "⇧⌘L", section: "보기", english: "show layout" },
-    { id: "view:pages-ruler", title: "눈금자 보기", keys: "⌘R", section: "보기", english: "show ruler" },
+    { id: "view:pages-ruler", title: "눈금자", keys: "⌘R", section: "보기", english: "show ruler" },
   ]);
   // The key bindings with `flavor: "pages"` (`ribbon-catalog.js`) by action name, each running the native menu item of the same command.
   const SHORTCUT_ITEMS = Object.freeze({
@@ -74,7 +73,7 @@
     PALETTE_EXTRA.map(({ id, title, keys, section, english }) => ({ id: "pages:" + id, module: "DOC", title, shortcut: fmt(keys), searchKey: section + " " + title + " " + english + " " + fmt(keys), run: () => run(id) }));
   const shortcutActions = (run) => Object.fromEntries(Object.entries(SHORTCUT_ITEMS).map(([action, id]) => [action, () => void run(id)]));
 
-  // Pages ribbon groups: reference-style 9-tab structure with Pages official Korean wording.
+  // Pages ribbon command/group helpers.
   const pCmd = (label, icon, target, options) => ({
     label,
     icon,
@@ -88,40 +87,49 @@
   const pMenu = (cmdName) => `.md-item[data-studio-menu-cmd="${cmdName}"]`;
   const pCommand = (id) => `command:${id}`;
 
+  // Pages ribbon groups: 10-tab reference app (Word) layout, icons and Korean wording (PD-1097),
+  // preserving Pages-unique commands (구역 나누기, 잠금, 패널 토글) in reference app style.
   const PAGES_TAB_GROUPS = Object.freeze({
     insert: [
       pGroup("페이지", [
-        pCmd("페이지\n나누기", "new-page", pMenu("doc-mod-page-break")),
-        pCmd("섹션\n나누기", "layout-breaks", pMenu("section-break-next-page")),
+        pCmd("새 페이지", "new-page", pMenu("doc-mod-page-break")),
+        pCmd("페이지\n나누기", "layout-breaks", pMenu("doc-mod-page-break")),
+        pCmd("구역\n나누기", "layout-breaks", pMenu("section-break-next-page")),
       ]),
-      pGroup("개체", [
+      pGroup("표", [
         pCmd("표", "table", pToolbar("data-studio-cmd", "insert-table"), { dropdown: true }),
-        pCmd("이미지", "image", pToolbar("data-studio-cmd", "insert-image"), { dropdown: true }),
+        pCmd("그림", "image", pToolbar("data-studio-cmd", "insert-image"), { dropdown: true }),
         pCmd("클립아트", "clipart", pCommand("doc.clipart-gallery")),
         pCmd("도형", "shape", pToolbar("data-studio-cmd", "insert-shape"), { dropdown: true }),
         pCmd("차트", "chart-bar", pMenu("insert-chart"), { dropdown: true }),
       ]),
       pGroup("링크", [
         pCmd("링크", "link", pToolbar("data-studio-cmd", "insert-link")),
-        pCmd("북마크", "bookmark", pMenu("insert-bookmark")),
+        pCmd("책갈피", "bookmark", pMenu("insert-bookmark")),
       ]),
-      pGroup("머리말 및 꼬리말", [
-        pCmd("머리말", "header", pToolbar("data-studio-cmd", "mod-header"), { dropdown: true }),
-        pCmd("꼬리말", "footer", pToolbar("data-studio-cmd", "mod-footer"), { dropdown: true }),
+      pGroup("머리글 및 바닥글", [
+        pCmd("머리글", "header", pToolbar("data-studio-cmd", "mod-header"), { dropdown: true }),
+        pCmd("바닥글", "footer", pToolbar("data-studio-cmd", "mod-footer"), { dropdown: true }),
         pCmd("페이지\n번호", "hash", pMenu("mod-footer"), { dropdown: true }),
       ]),
       pGroup("텍스트", [
         pCmd("텍스트\n상자", "text-box", pMenu("insert-textbox"), { dropdown: true }),
-        pCmd("첫 글자\n확대", "drop-cap", pMenu("insert-dropcap-options"), { dropdown: true, needs: "doc-paragraph-text" }),
+        pCmd("단락의 첫\n문자 장식", "drop-cap", pMenu("insert-dropcap-options"), { dropdown: true, needs: "doc-paragraph-text" }),
         pCmd("날짜 및\n시간", "datetime", pMenu("insert-datetime"), { dropdown: true }),
       ]),
       pGroup("기호", [
         pCmd("수식", "equation", pCommand("doc.insert-equation"), { dropdown: true, dropdownCommand: "doc.equation-gallery" }),
         pCmd("기호", "symbols", pToolbar("data-studio-cmd", "mod-symbol"), { dropdown: true }),
       ]),
-      pGroup("배경 및 주석", [
+      pGroup("배경", [
         pCmd("워터마크", "watermark", pMenu("layout-watermark"), { dropdown: true }),
-        pCmd("주석 추가", "new-note", pMenu("review-comment")),
+      ]),
+    ],
+    design: [
+      pGroup("페이지 배경", [
+        pCmd("워터마크", "watermark", pMenu("layout-watermark"), { dropdown: true }),
+        pCmd("페이지 색", "fill-color", pMenu("layout-page-color")),
+        pCmd("페이지 테두리", "border-all", pMenu("layout-page-border")),
       ]),
     ],
     layout: [
@@ -129,7 +137,7 @@
         pCmd("여백", "layout-margins", pMenu("layout-margins"), { dropdown: true }),
         pCmd("용지\n방향", "layout-orientation", pMenu("layout-orientation"), { dropdown: true }),
         pCmd("크기", "layout-size", pMenu("layout-paper"), { dropdown: true }),
-        pCmd("열", "layout-columns", pMenu("layout-columns"), { dropdown: true }),
+        pCmd("단", "layout-columns", pMenu("layout-columns"), { dropdown: true }),
         pCmd("텍스트\n방향", "text-direction", pCommand("doc.text-direction"), { dropdown: true }),
         pCmd("나누기", "layout-breaks", pMenu("doc-mod-page-break"), { dropdown: true }),
         pCmd("줄 번호", "layout-line-numbers", pMenu("layout-linenumbers"), { dropdown: true }),
@@ -142,7 +150,7 @@
         pCmd("앞으로\n가져오기", "layout-forward", pMenu("doc-obj-forward"), { dropdown: true, needs: "doc-object" }),
         pCmd("뒤로\n보내기", "layout-backward", pMenu("doc-obj-backward"), { dropdown: true, needs: "doc-object" }),
         pCmd("맞춤", "layout-align", pMenu("doc-obj-align-left"), { dropdown: true }),
-        pCmd("그룹화", "layout-group", pMenu("doc-obj-group"), { dropdown: true, needs: "doc-object" }),
+        pCmd("그룹", "layout-group", pMenu("doc-obj-group"), { dropdown: true, needs: "doc-object" }),
         pCmd("잠금", "lock", pMenu("doc-obj-lock"), { needs: "doc-object" }),
         pCmd("회전", "layout-rotate", pMenu("image-rotate-right"), { dropdown: true, needs: "doc-object" }),
         pCmd("선택 창", "layout-select-pane", pMenu("doc-obj-select-pane")),
@@ -150,7 +158,7 @@
     ],
     reference: [
       pGroup("목차", [
-        pCmd("자동 목차\n생성", "toc", pMenu("pages-toc-doc"), { dropdown: true }),
+        pCmd("목차", "toc", pMenu("pages-toc-doc"), { dropdown: true }),
         pCmd("목차\n업데이트", "toc-update", pMenu("doc-mod-toc-update"), { needs: "doc-toc" }),
       ]),
       pGroup("각주 표시", [
@@ -158,12 +166,12 @@
         pCmd("미주\n표시", "endnote", pMenu("note-show"), { dropdown: true }),
       ]),
       pGroup("각주", [
-        pCmd("각주", "footnote-insert", pToolbar("data-studio-cmd", "mod-footnote")),
+        pCmd("각주\n삽입", "footnote-insert", pToolbar("data-studio-cmd", "mod-footnote")),
         pCmd("이전\n각주", "chevron-left", pMenu("note-prev-footnote"), { needs: "doc-footnote" }),
         pCmd("다음\n각주", "chevron-right", pMenu("note-next-footnote"), { needs: "doc-footnote" }),
       ]),
       pGroup("미주", [
-        pCmd("미주", "endnote-insert", pToolbar("data-studio-cmd", "mod-endnote")),
+        pCmd("미주\n삽입", "endnote-insert", pToolbar("data-studio-cmd", "mod-endnote")),
         pCmd("이전\n미주", "chevron-left", pMenu("note-prev-endnote"), { needs: "doc-endnote" }),
         pCmd("다음\n미주", "chevron-right", pMenu("note-next-endnote"), { needs: "doc-endnote" }),
       ]),
@@ -173,18 +181,18 @@
     ],
     review: [
       pGroup("검토", [
-        pCmd("단어 수\n보기", "word-count", pMenu("review-stats")),
+        pCmd("단어 수", "word-count", pMenu("review-stats")),
         pCmd("맞춤법 및\n문법 검사", "spell-check", pCommand("doc.spell-check"), { dropdown: true }),
         pCmd("번역", "translate", pCommand("doc.translate"), { dropdown: true }),
       ]),
-      pGroup("주석", [
-        pCmd("주석 추가", "new-note", pMenu("review-comment")),
+      pGroup("메모", [
+        pCmd("새 메모", "new-note", pMenu("review-comment")),
         pCmd("삭제", "note-delete", pMenu("comment-delete"), { dropdown: true, needs: "doc-comment" }),
         pCmd("이전", "comment-prev", pMenu("comment-prev"), { needs: "doc-comment" }),
         pCmd("다음", "comment-next", pMenu("comment-next"), { needs: "doc-comment" }),
       ]),
       pGroup("변경 내용", [
-        pCmd("주석\n표시", "note-show", pMenu("comment-show")),
+        pCmd("메모\n표시", "note-show", pMenu("comment-show")),
         pCmd("변경 내용\n추적", "revision-track", pMenu("review-track")),
         pCmd("변경 내용\n표시", "revision-show", pCommand("doc.markup-display"), { dropdown: true }),
       ]),
@@ -196,39 +204,43 @@
       ]),
     ],
     view: [
-      pGroup("사이드바", [
-        pCmd("페이지\n썸네일", "sidebar", pMenu("view-page-thumbnails")),
-        pCmd("목차 보기", "toc", pMenu("view-pages-toc")),
-        pCmd("포맷", "styles", "eo-action:pages-format-sidebar"),
-        pCmd("문서", "file-pages", "eo-action:pages-doc-sidebar"),
-      ]),
       pGroup("보기 모드", [
-        pCmd("레이아웃\n보기", "layout-settings", pMenu("pages-layout-view")),
+        pCmd("인쇄\n모양", "doc-view-print", "#btn-doc-view-print"),
+        pCmd("텍스트\n재정렬", "doc-reflow", "eo-action:doc-reading"),
+        pCmd("여백없이\n보기", "doc-hide-margins", "eo-action:doc-reading"),
         pCmd("읽기\n모드", "doc-reading", pMenu("view-reading")),
-        pCmd("전체\n화면", "doc-present", pMenu("view-fullscreen"), { dropdown: true }),
+        pCmd("발표\n모드", "doc-present", pMenu("view-fullscreen"), { dropdown: true }),
       ]),
       pGroup("확대/축소", [
         pCmd("확대/축소", "doc-zoom", pMenu("zoom-in"), { dropdown: true }),
         pCmd("100%", "doc-zoom-100", pMenu("view-zoom")),
-        pCmd("페이지\n맞추기", "doc-fit-page", pMenu("zoom-fit-page")),
+        pCmd("한\n페이지", "doc-fit-page", pMenu("zoom-fit-page")),
         pCmd("두\n페이지", "doc-fit-two", pMenu("view-multipage")),
-        pCmd("페이지 너비에\n맞추기", "doc-fit-width", pMenu("zoom-fit-width")),
+        pCmd("페이지\n너비", "doc-fit-width", pMenu("zoom-fit-width")),
       ]),
       pGroup("표시", [
         pCmd("눈금자", "doc-ruler", "eo-action:doc-ruler"),
+        pCmd("눈금선", "doc-grid", "#btn-toggle-doc-grid"),
         pCmd("편안하게\n화면보기", "doc-comfort", pMenu("view-reading"), { dropdown: true }),
+      ]),
+      pGroup("패널", [
+        pCmd("페이지\n썸네일", "sidebar", pMenu("view-page-thumbnails")),
+        pCmd("목차\n보기", "toc", pMenu("view-pages-toc")),
+        pCmd("레이아웃\n보기", "layout-settings", pMenu("pages-layout-view")),
+        pCmd("서식\n패널", "styles", "eo-action:pages-format-sidebar"),
+        pCmd("문서\n패널", "file-pages", "eo-action:pages-doc-sidebar"),
       ]),
     ],
     pen: [
       pGroup("펜 도구", [
-        pCmd("하이라이트", "pen-highlighter", pCommand("doc.pen.tool:highlighter")),
+        pCmd("형광펜", "pen-highlighter", pCommand("doc.pen.tool:highlighter")),
         pCmd("펜", "pen-felt", pCommand("doc.pen.tool:felt")),
-        pCmd("볼펜", "pen-ball", pCommand("doc.pen.tool:ball")),
+        pCmd("자펜", "pen-ball", pCommand("doc.pen.tool:ball")),
         pCmd("지우개", "pen-eraser", pCommand("doc.pen.tool:eraser")),
         pCmd("모두\n지우기", "pen-clear", pCommand("doc.pen.clear"), { needs: "doc-ink" }),
       ]),
       pGroup("잉크", [
-        pCmd("색상", "pen-color", pCommand("doc.pen.color"), { dropdown: true }),
+        pCmd("색", "pen-color", pCommand("doc.pen.color"), { dropdown: true }),
         pCmd("두께", "pen-width", pCommand("doc.pen.width"), { dropdown: true }),
         pCmd("잉크\n표시", "pen-ink-show", pCommand("doc.pen.show")),
       ]),

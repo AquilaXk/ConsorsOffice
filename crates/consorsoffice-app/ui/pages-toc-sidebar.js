@@ -206,7 +206,7 @@
       : (settings.pageColor || "");
     if (doc.activeElement !== input) input.value = hex ? "#" + hex.toLowerCase() : "#ffffff";
     const badge = byId(doc, "pages-doc-section-label");
-    if (badge) badge.textContent = "섹션 " + (secIdx + 1);
+    if (badge) badge.textContent = "구역 " + (secIdx + 1);
   }
 
   function setSectionBgColor(doc, rawHex) {

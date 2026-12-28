@@ -79,8 +79,8 @@
   ]);
 
   const PAGES_SHORTCUT_HINT = Object.freeze({
-    mac: "주석 추가 ⇧⌘K · 인라인 편집 ⌥⌘K",
-    other: "주석 추가 Ctrl+Shift+K · 인라인 편집 Ctrl+Alt+K",
+    mac: "새 메모 ⇧⌘K · 인라인 편집 ⌥⌘K",
+    other: "새 메모 Ctrl+Shift+K · 인라인 편집 Ctrl+Alt+K",
   });
 
   function isMacEnv() {

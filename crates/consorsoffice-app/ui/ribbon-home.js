@@ -433,7 +433,7 @@
         item.addEventListener("click", () => { close(); setSpacing(twips); });
         menu.appendChild(item);
       }
-      const font = menuItemRow(currentModule === "PAGES" ? "서체 윈도우…" : "글꼴…");
+      const font = menuItemRow("글꼴…");
       font.addEventListener("click", () => { close(); clickMenu('.md-item[data-studio-menu-cmd="font-dialog"]'); });
       menu.appendChild(font);
     });
@@ -661,17 +661,17 @@
   // ---- C06·C28 탭 껍데기: 테마·화면 전환 리본 갤러리는 ribbon-home-extras.js가 만든다 ------------
   function decorateTab(module, key, body) {
     if (!body) return;
-    if (module === "DOC" && key === "design") body.insertBefore(buildDocThemeGallery(), body.firstChild || null);
+    if ((module === "DOC" || module === "PAGES") && key === "design") body.insertBefore(buildDocThemeGallery(), body.firstChild || null);
     else if (module !== "SLIDE") return;
     else if (key === "design") body.appendChild(buildThemeGallery());
     else if (key === "transition") body.appendChild(buildTransitionGroup());
   }
 
-  function syncDocHomeTerms(isPages) {
+  function syncDocHomeTerms() {
     const map = [
-      ["btn-doc-home-size-up", isPages ? "서체 크기 크게" : "글꼴 크기 크게"],
-      ["btn-doc-home-size-down", isPages ? "서체 크기 작게" : "글꼴 크기 작게"],
-      ["btn-doc-home-font-dialog", isPages ? "서체 윈도우" : "글꼴"],
+      ["btn-doc-home-size-up", "글꼴 크기 크게"],
+      ["btn-doc-home-size-down", "글꼴 크기 작게"],
+      ["btn-doc-home-font-dialog", "글꼴"],
     ];
     for (const [id, label] of map) {
       const btn = byId(id);

@@ -219,7 +219,7 @@
       activeTab = tab === "toc" ? "toc" : "thumbs";
       pane.dataset.pagesLeftTab = activeTab;
       const title = document.getElementById("pages-thumbs-title");
-      if (title) title.textContent = activeTab === "toc" ? "목차" : "페이지 썸네일";
+      if (title) title.textContent = "탐색";
       for (const btn of document.querySelectorAll("[data-pages-left-tab]")) {
         const on = btn.dataset.pagesLeftTab === activeTab;
         btn.classList[on ? "add" : "remove"]("active");

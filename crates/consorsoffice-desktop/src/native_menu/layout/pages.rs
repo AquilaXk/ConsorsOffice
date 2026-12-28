@@ -31,7 +31,7 @@ pub const PAGES_SUBMENUS: [TokenSubmenu; 6] = [
     },
     TokenSubmenu {
         token: PAGES_IMAGE,
-        title: "이미지",
+        title: "그림",
         lines: &[
             "format:image-mask-edit",
             "format:image-mask-shape",
@@ -167,7 +167,7 @@ const INSERT_PAGES: MenuSpec = menu(
     ],
 );
 const FORMAT_PAGES: MenuSpec = menu(
-    "포맷",
+    "서식",
     &[
         "format:bold",
         "format:italic",

@@ -56,7 +56,7 @@
     const raf = (fn) => (env.requestAnimationFrame ? env.requestAnimationFrame(fn) : env.setTimeout(fn, 16));
     const isHwp = () => (deps.getActiveModule?.() ?? document?.getElementById?.("app")?.dataset?.module) === "HWP";
     const isPages = () => !isHwp() && editor?.dataset?.eoDocFlavor === "pages";
-    const bandLabel = (band) => (isHwp() || isPages() ? (band === "header" ? "머리말" : "꼬리말") : band === "header" ? "머리글" : "바닥글");
+    const bandLabel = (band) => (isHwp() ? (band === "header" ? "머리말" : "꼬리말") : band === "header" ? "머리글" : "바닥글");
     const defaultMargins = () => (isHwp() ? HWP_DEFAULT_MARGINS : isPages() ? PAGES_DEFAULT_MARGINS : DEFAULT_MARGINS);
     let editor = null;
     let pages = null;

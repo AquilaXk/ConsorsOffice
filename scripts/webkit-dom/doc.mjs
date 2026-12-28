@@ -681,8 +681,10 @@ export const docSteps = [
     const sections = await page.evaluate(() => Object.fromEntries(["fill", "line", "dir", "shadow", "rot"].map((k) => [k, getComputedStyle(document.getElementById(`slide-fmt-${k}-section`)).display !== "none"])));
     assert.deepEqual(sections, { fill: true, line: true, dir: true, shadow: false, rot: false });
     await page.selectOption("#slide-fmt-line-mode", "dash");
-    await page.selectOption("#slide-fmt-dir", "rotate90");
     await page.fill("#slide-fmt-line-w", "2");
+    await page.click("#slide-fmt-tab-size");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("slide-fmt-dir-section")).display !== "none"), true, "text direction is in the size tab");
+    await page.selectOption("#slide-fmt-dir", "rotate90");
     await page.click("#btn-slide-fmt-ok");
     await page.waitForFunction(() => !document.getElementById("slide-fmt-dialog").open);
     const look = await page.$eval(`${EDITOR} .eo-textbox`, (el) => ({ style: getComputedStyle(el).borderTopStyle, width: getComputedStyle(el).borderTopWidth, mode: getComputedStyle(el).writingMode }));

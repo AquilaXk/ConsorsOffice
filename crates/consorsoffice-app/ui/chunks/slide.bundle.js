@@ -4193,6 +4193,23 @@
     let pendingFillPicture = null;
     // PD-1107: the columns section applies with the shape dialog's own 확인, like the fill picture: the 열 dialog edits this pending copy.
     let pendingTextCols = null;
+    let fmtTab = "fill";
+
+    // PD-1107: the shape dialog follows the reference tabs (채우기 및 선 / 효과 / 크기 및 속성). The word processor opens the same dialog
+    // for its text box and has no effects.
+    function showFmtTab(tab) {
+      const owner = document.getElementById("slide-fmt-dialog")?.dataset?.eoOwner;
+      fmtTab = tab === "size" ? "size" : (tab === "effects" && owner !== "doc") ? "effects" : "fill";
+      for (const btn of document.querySelectorAll("#slide-fmt-dialog [data-fmt-tab]")) {
+        const active = btn.dataset.fmtTab === fmtTab;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+        btn.tabIndex = active ? 0 : -1;
+      }
+      for (const pane of document.querySelectorAll("#slide-fmt-dialog [data-fmt-pane]")) {
+        pane.hidden = pane.dataset.fmtPane !== fmtTab;
+      }
+    }
 
     function syncTextColsSummary() {
       const summary = document.getElementById("slide-fmt-textcols-summary");
@@ -4280,6 +4297,7 @@
       if (section) section.hidden = el.kind === "image";
       delete document.getElementById("slide-fmt-dialog")?.dataset?.eoOwner;
       kit.openDialog("slide-fmt-dialog");
+      showFmtTab("fill");
       document.getElementById("btn-slide-fmt-ok")?.focus?.();
     }
 
@@ -4477,6 +4495,24 @@
       });
       whenHydrated("slide-fmt-dialog", () => {
         kit.bindColors(["slide-fmt-fill", "slide-fmt-grad-from", "slide-fmt-grad-to", "slide-fmt-line", "slide-fmt-shadow-color", "slide-fmt-glow-color"]);
+        const fmtTabs = [...document.querySelectorAll("#slide-fmt-dialog [data-fmt-tab]")];
+        for (const tab of fmtTabs) {
+          tab.addEventListener("click", () => showFmtTab(tab.dataset.fmtTab));
+          tab.addEventListener("keydown", (ev) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+            const visible = fmtTabs.filter((b) => !b.disabled && b.offsetParent !== null);
+            if (visible.length === 0) return;
+            ev.preventDefault();
+            const cur = visible.indexOf(tab);
+            const nextIdx = ev.key === "Home" ? 0
+              : ev.key === "End" ? visible.length - 1
+              : (cur + (ev.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length;
+            const nextTab = visible[nextIdx];
+            if (!nextTab) return;
+            showFmtTab(nextTab.dataset.fmtTab);
+            nextTab.focus();
+          });
+        }
         document.getElementById("slide-fmt-fill-mode")?.addEventListener("change", syncFillRows);
         document.getElementById("btn-slide-fmt-fill-pic")?.addEventListener("click", () => {
           document.getElementById("slide-fmt-fill-pic")?.click();

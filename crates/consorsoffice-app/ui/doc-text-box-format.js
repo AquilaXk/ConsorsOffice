@@ -329,6 +329,7 @@
     paintWarpGallery(env.document, kit);
     syncWarpGallerySelection(env.document, warpPreset);
     kit.openDialog(DIALOG);
+    kit.$("slide-fmt-tab-fill")?.click?.();
   }
 
   function applyDialog(env, kit, box) {

@@ -2244,7 +2244,24 @@
 .slide-snap-line-v { top: 0; bottom: 0; width: 1px; }
 .slide-snap-line-h { left: 0; right: 0; height: 1px; }
 #slide-layout-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; }
-#slide-fmt-dialog { width: min(560px, calc(100vw - 32px)); }
+/* PD-1107: 도형 서식 3탭(채우기 및 선·효과·크기 및 속성), 참조 작업 창 구조. 라벨 열 125px·간격 8px·
+   폭 토큰(sm 88/md 136/lg 200)·한 상자 단위/스테퍼는 공통 규칙을 그대로 쓴다. */
+#slide-fmt-dialog { width: min(var(--modal-slide-fmt-dialog-width), calc(100vw - 32px)); }
+#slide-fmt-dialog [hidden] { display: none !important; }
+#slide-fmt-dialog .dialog-tabs { margin: var(--space-3) var(--dialog-padding) 0; }
+#slide-fmt-dialog .slide-fmt-body { display: flex; flex-direction: column; gap: var(--dialog-group-gap); }
+#slide-fmt-dialog .dialog-tab-panel { display: flex; flex-direction: column; gap: var(--dialog-group-gap); }
+#slide-fmt-dialog .dialog-tab-panel[hidden] { display: none; }
+#slide-fmt-dialog .slide-fmt-section-group { display: flex; flex-direction: column; gap: var(--dialog-group-gap); }
+#slide-fmt-dialog .dialog-tab-panel > .dialog-section,
+#slide-fmt-dialog .slide-fmt-section-group > .dialog-section { margin-bottom: 0; }
+#slide-fmt-dialog .slide-fmt-grad-group { display: flex; flex-direction: column; gap: var(--dialog-row-gap); }
+#slide-fmt-dialog .slide-fmt-subsection { display: flex; flex-direction: column; gap: var(--dialog-row-gap); }
+#slide-fmt-dialog .dialog-row > .dialog-label:first-child { width: var(--dialog-label-column); min-width: var(--dialog-label-column); }
+#slide-fmt-dialog .dialog-label.slide-label-col2 { width: var(--dialog-label-min-width); min-width: var(--dialog-label-min-width); flex: 0 0 var(--dialog-label-min-width); text-align: right; }
+#slide-fmt-dialog .slide-fmt-check-row { padding-inline-start: calc(var(--dialog-label-column) + var(--label-control-gap)); }
+#slide-fmt-dialog .slide-fmt-check-row > .dialog-checkbox:first-child { flex: 0 0 auto; }
+#slide-fmt-dialog .slide-fmt-pic-name { min-width: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #slide-fmt-dialog #slide-fmt-textcols-section .dialog-input { width: var(--control-width-md); }
 #slide-fmt-dialog #slide-fmt-textcols-section .dialog-btn { flex-shrink: 0; }
 #slide-wa-dialog { width: min(520px, calc(100vw - 32px)); }
@@ -5302,7 +5319,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #slide-options-dialog .dialog-row > .dialog-label { width: calc(var(--dialog-label-column) + var(--space-8)); min-width: calc(var(--dialog-label-column) + var(--space-8)); }
 /* PD-1093: colour swatch width is one token; the checkbox prefix of an effect row keeps the same label column. */
 .tool-dialog .dialog-swatch { width: var(--dialog-swatch-width); }
-#slide-fmt-dialog .dialog-row:has(> .dialog-checkbox:first-child + .dialog-label) > .dialog-checkbox:first-child { flex: 0 0 calc(var(--dialog-label-column) - var(--dialog-label-width) - var(--label-control-gap)); width: calc(var(--dialog-label-column) - var(--dialog-label-width) - var(--label-control-gap)); }
 #slide-wa-dialog .dialog-row:has(> .dialog-label[aria-hidden="true"] + .dialog-checkbox) > .dialog-checkbox { flex: 0 0 var(--dialog-swatch-width); width: var(--dialog-swatch-width); }
 
 /* Selection pane (#doc-select-dialog): reference panel 384×467 with no title bar or footer, toolbar at the top

@@ -593,6 +593,8 @@ const slideAct = (act, { withElement = false, before = [] } = {}) => (page) => p
 
 export const SLIDE_DIALOGS = [
   ["도형 서식", "slide-fmt-dialog", [slideAct("format-shape", { withElement: true })]],
+  ["도형 서식 효과", "slide-fmt-dialog", [slideAct("format-shape", { withElement: true }), click('#slide-fmt-dialog [data-fmt-tab="effects"]')]],
+  ["도형 서식 크기 및 속성", "slide-fmt-dialog", [slideAct("format-shape", { withElement: true }), click('#slide-fmt-dialog [data-fmt-tab="size"]')]],
   ["단락", "slide-para-dialog", [slideAct("format-para", { withElement: true })]],
   ["배경 서식", "slide-bg-dialog", [slideAct("format-background")]],
   ["머리글 및 바닥글", "slide-footer-dialog", [slideAct("header-footer")]],

@@ -16,8 +16,12 @@ const EXPECTED_TRANSITIONS = {
   blinds: "실선 무늬", shape: "도형", pull: "당기기", cover: "덮기", newsflash: "깜빡이기", flip: "넘어지기", gallery: "늘어뜨리기", doors: "커튼",
   randomBar: "무작위 선", checker: "체커보드", comb: "빗", clock: "시계", wedge: "쐐기", cube: "상자", rotate: "회전",
   window: "창", vortex: "소용돌이", ripple: "물결", honeycomb: "벌집", flash: "밝기 변화",
+  cut: "자르기(즉시)", random: "임의", reveal: "표시", switch: "스위치", ferris: "대관람차", conveyor: "컨베이어",
+  pan: "팬", orbit: "궤도", glitter: "반짝이", shred: "파쇄", flythrough: "통과하기", warp: "왜곡", wheelReverse: "반시계 바퀴",
+  fallOver: "쓰러지기", drape: "휘장", curtains: "커튼(입체)", wind: "바람", prestige: "고급", fracture: "파열",
+  crush: "구겨짐", peelOff: "벗겨내기", pageCurl: "페이지 컬", airplane: "비행기", origami: "종이접기", morph: "모핑",
 };
-const GALLERY_LABELS = ["없음", "자르기", "밝기 변화", "밀어내기", "닦아내기", "나누기", "나타내기", "실선 무늬", "도형", "당기기", "덮기", "깜빡이기", "넘어지기", "늘어뜨리기", "커튼"];
+const GALLERY_LABELS = Object.values(EXPECTED_TRANSITIONS);
 const LAYOUT_LABELS = ["제목 슬라이드", "제목 및 내용", "구역 머리글", "콘텐츠 2개", "비교", "제목만", "빈 화면", "캡션 있는 콘텐츠", "캡션 있는 그림"];
 const START_LABELS = ["클릭할 때", "이전 효과와 함께", "이전 효과 다음에"];
 const SPACING_LABELS = ["매우 좁게", "좁게", "표준", "넓게", "매우 넓게", "기타 간격…"];
@@ -65,7 +69,7 @@ test("transition gallery uses the 15 reference names and the dialog, ribbon and 
   await flushAsyncTurns(6);
   const tiles = [...doc.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];
   assert.deepEqual(tiles.map((tile) => tile.querySelector(".eo-ribbon-gallery-caption").textContent), GALLERY_LABELS);
-  assert.deepEqual(tiles.map((tile) => tile.dataset.transition), Object.keys(codec.TRANSITION_LABELS).slice(0, 15));
+  assert.deepEqual(tiles.map((tile) => tile.dataset.transition), Object.keys(codec.TRANSITION_LABELS));
 });
 
 test("animation start keeps the three official Korean names in the dialog and the ribbon", async () => {
@@ -118,7 +122,7 @@ test("the parity table records the audit results without stale PD-382 placeholde
   const slide = read("docs/parity/slide.md");
   assert.ok(slide.includes("공식 근거 없음, PD-443·PD-643"));
   assert.ok(slide.includes("근거 없음. 현재 이름과 값(-3·-1.5·0·3·6pt)"));
-  assert.ok(slide.includes("리본 갤러리 15종은 참조 화면 이름(PD-519)"));
+  assert.ok(slide.includes("기존 15종은 PD-519 참조 화면 라벨"));
   assert.ok(!slide.includes("TODO(PD-382)"));
   assert.match(slide, /\| 애니메이션 ▸ 타이밍 \| 시작\(클릭할 때·이전 효과와 함께·이전 효과 다음에\) \| 클릭할 때·이전 효과와 함께·이전 효과 다음에 \| 같음 \|/);
 });

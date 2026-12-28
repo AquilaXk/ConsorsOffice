@@ -338,7 +338,7 @@ export const slideOfficialUxFixSteps = [
     await openTab(page, "animation");
     await page.waitForSelector(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const animationLabels = ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전"];
+    const animationLabels = ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전", "체커보드", "무작위 선", "쐐기", "바운스", "확대 및 회전"];
     const anim = await page.evaluate(() => {
       const body = document.getElementById("eo-ribbon-tab-body");
       const r = (el) => {
@@ -457,7 +457,7 @@ export const slideOfficialUxFixSteps = [
     assert.ok(await page.$eval(".eo-ribbon-animation-gallery .eo-ribbon-gallery", (el) => el.scrollLeft > 0), "next arrow scrolls the effect gallery");
     await page.click(".eo-ribbon-gallery-scroll-menu");
     await page.waitForSelector(".eo-ribbon-gallery-menu:not([hidden])");
-    assert.equal(await page.$$eval(".eo-ribbon-gallery-menu .md-item", (els) => els.length), 13, "gallery dropdown lists all effects");
+    assert.equal(await page.$$eval(".eo-ribbon-gallery-menu .md-item", (els) => els.length), 18, "gallery dropdown lists all effects");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.querySelector(".eo-ribbon-gallery-menu")?.hidden === true);
     await page.setViewportSize({ width: 2200, height: 945 });

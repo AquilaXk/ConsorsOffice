@@ -422,17 +422,21 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             palette: &palette,
             clr_map: &clr_map,
         };
-        ext.transition_sound = tr
-            .sound
-            .take()
-            .and_then(|(name, rid)| {
-                parse_anim_sound(name.as_deref(), rid.as_deref(), &mut sound_ctx)
-            })
-            .filter(|s| {
-                s.audio
-                    .as_ref()
-                    .is_some_and(|c| c.kind() == MediaKind::Audio)
-            });
+        let parsed_sound = tr.sound.take().and_then(|(name, rid)| {
+            parse_anim_sound(name.as_deref(), rid.as_deref(), &mut sound_ctx)
+        });
+        ext.transition_sound_loop = tr.sound_loop;
+        ext.transition_sound_stop = tr.sound_stop;
+        if let Some(s) = parsed_sound {
+            if s.audio
+                .as_ref()
+                .is_some_and(|c| c.kind() == MediaKind::Audio)
+            {
+                ext.transition_sound = Some(s);
+            } else if crate::rich_slide_ext::ANIM_SOUND_PRESETS.contains(&s.name.as_str()) {
+                ext.transition_sound_preset = Some(s.name);
+            }
+        }
         charge_background(&ext, &mut seen_bg, &mut total_img_b)?;
         slides.push(RichSlide {
             title: s_title,

@@ -299,6 +299,18 @@
         wipe: "transition-wipe", split: "transition-split", zoom: "transition-uncover", blinds: "transition-stripes",
         shape: "transition-shape", pull: "transition-pull", cover: "transition-cover", newsflash: "transition-blink",
         flip: "transition-fall", gallery: "transition-drape", doors: "transition-curtain",
+        randomBar: "transition-stripes", checker: "transition-stripes", comb: "transition-stripes",
+        clock: "transition-shape", wedge: "transition-shape", cube: "transition-fall", rotate: "transition-fall",
+        window: "transition-curtain", vortex: "transition-shape", ripple: "transition-shape",
+        honeycomb: "transition-shape", flash: "transition-blink",
+        cut: "transition-cut", random: "transition-fade", reveal: "transition-fade", switch: "transition-fall",
+        ferris: "transition-drape", conveyor: "transition-push", pan: "transition-push", orbit: "transition-fall",
+        glitter: "transition-blink", shred: "transition-stripes", flythrough: "transition-uncover",
+        warp: "transition-uncover", wheelReverse: "transition-shape", fallOver: "transition-fall",
+        drape: "transition-drape", curtains: "transition-curtain", wind: "transition-wipe",
+        prestige: "transition-fade", fracture: "transition-split", crush: "transition-cover",
+        peelOff: "transition-pull", pageCurl: "transition-pull", airplane: "transition-push",
+        origami: "transition-drape", morph: "transition-fade",
       };
       function mark() {
         const value = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__?.normalizeTransition?.(select?.value) || "none";
@@ -392,11 +404,103 @@
       const side = el("div", "eo-ribbon-gallery-side eo-ribbon-transition-side");
       side.appendChild(actions);
       side.appendChild(timingStack);
-      g.appendChild(strip);
+      const stripWrap = el("div", "eo-ribbon-transition-strip");
+      stripWrap.appendChild(strip);
+      const scroll = el("div", "eo-ribbon-gallery-scroll");
+      scroll.hidden = true;
+      scroll.setAttribute("role", "group"); scroll.setAttribute("aria-label", "화면 전환 효과 스크롤");
+      const scrollBtn = (cls, label) => {
+        const b = el("button", cls);
+        b.type = "button";
+        b.setAttribute("aria-label", label);
+        b.title = label;
+        return b;
+      };
+      const chev = (cls) => {
+        const s = el("span", cls);
+        s.setAttribute("aria-hidden", "true");
+        return s;
+      };
+      const scrollUp = scrollBtn("eo-ribbon-gallery-scroll-up", "이전 전환 효과");
+      scrollUp.appendChild(chev("eo-chevron eo-chevron-up"));
+      const scrollDown = scrollBtn("eo-ribbon-gallery-scroll-down", "다음 전환 효과");
+      scrollDown.appendChild(chev("eo-chevron"));
+      const menuBtn = scrollBtn("eo-ribbon-gallery-scroll-menu", "전환 효과 목록");
+      menuBtn.setAttribute("aria-haspopup", "menu");
+      menuBtn.setAttribute("aria-expanded", "false");
+      menuBtn.appendChild(iconSlot("list-bullet"));
+      const menu = el("div", "menu-dropdown eo-ribbon-gallery-menu");
+      menu.hidden = true;
+      menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "화면 전환 효과");
+      tiles.forEach((tile, index) => {
+        const item = el("button", "md-item");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.tabIndex = -1;
+        item.dataset.tileIndex = String(index);
+        item.appendChild(el("span", "md-label", tile.getAttribute("aria-label")));
+        menu.appendChild(item);
+      });
+      for (const n of [scrollUp, scrollDown, menuBtn]) scroll.appendChild(n);
+      stripWrap.appendChild(scroll);
+      stripWrap.appendChild(menu);
+      let menuOpen = false;
+      const outsideMenu = (ev) => {
+        if (!menu.contains(ev.target) && !menuBtn.contains(ev.target)) closeMenu(false);
+      };
+      const closeMenu = (refocus) => {
+        if (!menuOpen) return;
+        menuOpen = false;
+        menu.hidden = true; menuBtn.setAttribute("aria-expanded", "false");
+        document.removeEventListener("mousedown", outsideMenu, true);
+        if (refocus) menuBtn.focus?.();
+      };
+      const openMenu = () => {
+        if (menuOpen) return;
+        menuOpen = true;
+        menu.hidden = false; menuBtn.setAttribute("aria-expanded", "true");
+        const r = menuBtn.getBoundingClientRect();
+        menu.style.left = Math.round(r.left) + "px";
+        menu.style.top = Math.round(r.bottom + 2) + "px";
+        document.addEventListener("mousedown", outsideMenu, true);
+        menu.querySelector(".md-item")?.focus?.();
+      };
+      menuBtn.addEventListener("click", () => (menuOpen ? closeMenu(true) : openMenu()));
+      menu.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") { ev.preventDefault?.(); closeMenu(true); }
+      });
+      menu.addEventListener("click", (ev) => {
+        const item = ev.target?.closest?.(".md-item");
+        if (!item) return;
+        closeMenu(false);
+        tiles[Number(item.dataset.tileIndex)]?.click();
+      });
+      const syncScroll = () => {
+        if (!strip.isConnected) return;
+        const overflow = strip.scrollWidth > strip.clientWidth + 1;
+        scroll.hidden = !overflow;
+        if (!overflow) { closeMenu(false); return; }
+        const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+        scrollUp.disabled = strip.scrollLeft <= 1;
+        scrollDown.disabled = strip.scrollLeft >= max - 1;
+      };
+      const scrollStep = (dir) => {
+        const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+        strip.scrollLeft = Math.max(0, Math.min(max, strip.scrollLeft + dir * Math.max(120, Math.round(strip.clientWidth * 0.7))));
+        syncScroll();
+      };
+      scrollUp.addEventListener("click", () => scrollStep(-1));
+      scrollDown.addEventListener("click", () => scrollStep(1));
+      strip.addEventListener("scroll", syncScroll);
+      if (typeof host.ResizeObserver === "function") new host.ResizeObserver(syncScroll).observe(strip);
+      g.appendChild(stripWrap);
       g.appendChild(side);
       enhance(strip);
       enhance(timing);
       mark();
+      if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(syncScroll);
+      else host.setTimeout?.(syncScroll, 0);
+      syncScroll();
       return g;
     }
 
@@ -826,6 +930,11 @@ host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
       ["swivel", "회전하며", "anim-fx-swivel"],
       ["zoom", "확대/축소", "anim-fx-zoom"],
       ["spin", "회전", "anim-fx-spin", "emphasis"],
+      ["checkerboard", "체커보드", "anim-fx-checkerboard"],
+      ["randomBar", "무작위 선", "anim-fx-random-bar"],
+      ["wedge", "쐐기", "anim-fx-wedge"],
+      ["bounce", "바운스", "anim-fx-bounce"],
+      ["growAndTurn", "확대 및 회전", "anim-fx-grow-and-turn"],
     ]);
 
     function makeAnimButton(label, display, icon, target) {

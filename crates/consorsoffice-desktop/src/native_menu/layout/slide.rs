@@ -231,6 +231,11 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
             "slide:anim-ent-float",
             "slide:anim-ent-blinds",
             "slide:anim-ent-swivel",
+            "slide:anim-ent-checkerboard",
+            "slide:anim-ent-random-bar",
+            "slide:anim-ent-wedge",
+            "slide:anim-ent-bounce",
+            "slide:anim-ent-grow-and-turn",
         ],
     },
     TokenSubmenu {
@@ -264,6 +269,11 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
             "slide:anim-exit-float",
             "slide:anim-exit-blinds",
             "slide:anim-exit-swivel",
+            "slide:anim-exit-checkerboard",
+            "slide:anim-exit-random-bar",
+            "slide:anim-exit-wedge",
+            "slide:anim-exit-bounce",
+            "slide:anim-exit-grow-and-turn",
         ],
     },
     TokenSubmenu {

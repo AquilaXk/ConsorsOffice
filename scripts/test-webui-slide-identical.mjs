@@ -28,16 +28,19 @@ test("SLIDE identical chrome: home clipboard menus, 39 shapes and selection inse
   assert.ok(canvas.getSelectedIds().length >= 1, "inserted shape is selected");
 });
 
-test("SLIDE identical chrome: transition gallery applies 15 effects, timing and click option", async () => {
+test("SLIDE identical chrome: transition gallery exposes 52 effects, timing and click option", async () => {
   const { document, userClick, host } = await openSlide();
   const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   tab(document, userClick, "transition");
   await flushAsyncTurns(6);
   const tiles = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];
-  assert.deepEqual(tiles.map((tile) => tile.dataset.transition), [
+  assert.equal(tiles.length, 52);
+  assert.deepEqual(tiles.slice(0, 15).map((tile) => tile.dataset.transition), [
     "none", "dissolve", "fade", "push", "wipe", "split", "zoom", "blinds",
     "shape", "pull", "cover", "newsflash", "flip", "gallery", "doors",
   ]);
+  assert.ok(tiles.some((tile) => tile.dataset.transition === "morph"));
+  assert.ok(tiles.some((tile) => tile.dataset.transition === "pageCurl"));
   assert.equal(document.querySelector('.eo-ribbon-transition-action[aria-label="효과 옵션"]').disabled, true, "effect options disabled before selecting an effect");
   userClick(tiles.find((tile) => tile.dataset.transition === "push"));
   await flushAsyncTurns(4);
@@ -68,7 +71,7 @@ test("SLIDE identical chrome: empty deck clipboard commands and slideshow tab ma
   for (const gone of ["슬라이드 쇼 설정", "레이저 포인터"]) assert.ok(!labels.some((text) => text.includes(gone)), `${gone} removed`);
   tab(document, userClick, "animation");
   await flushAsyncTurns(6);
-  assert.equal(document.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile").length, 13);
+  assert.equal(document.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile").length, 18);
 });
 
 test("SLIDE identical chrome: home inline menus close on Escape, toolbar scroll, and tab switch, and clamp inside viewport", async () => {

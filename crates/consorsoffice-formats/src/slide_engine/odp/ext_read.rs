@@ -548,6 +548,8 @@ fn effect_of(preset: &str) -> Option<(AnimClass, AnimEffect, Option<u8>)> {
             (AnimEffect::Blinds, None)
         }
         (AnimClass::Entrance | AnimClass::Exit, "checkerboard") => (AnimEffect::Checkerboard, None),
+        (AnimClass::Entrance | AnimClass::Exit, "random-bars") => (AnimEffect::RandomBar, None),
+        (AnimClass::Entrance | AnimClass::Exit, "grow-and-turn") => (AnimEffect::GrowAndTurn, None),
         (AnimClass::Entrance | AnimClass::Exit, "wedge") => (AnimEffect::Wedge, None),
         (AnimClass::Entrance | AnimClass::Exit, "swivel") => (AnimEffect::Swivel, None),
         (AnimClass::Entrance | AnimClass::Exit, "bounce") => (AnimEffect::Bounce, None),
@@ -627,6 +629,13 @@ pub(crate) fn parse_timeline(
                                 }
                                 AnimEffect::Checkerboard => {
                                     a.direction = if sub.eq_ignore_ascii_case("down") {
+                                        AnimDir::Bottom
+                                    } else {
+                                        AnimDir::Left
+                                    };
+                                }
+                                AnimEffect::RandomBar => {
+                                    a.direction = if sub.eq_ignore_ascii_case("horizontal") {
                                         AnimDir::Bottom
                                     } else {
                                         AnimDir::Left

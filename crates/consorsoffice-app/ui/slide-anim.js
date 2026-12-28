@@ -11,11 +11,13 @@
     "entrance:appear": "나타내기", "entrance:fade": "페이드", "entrance:fly": "날아오기", "entrance:wipe": "닦아내기", "entrance:zoom": "확대",
     "entrance:shape": "도형", "entrance:wheel": "바퀴", "entrance:split": "분할", "entrance:float": "올라오기",
     "entrance:blinds": "블라인드", "entrance:swivel": "회전 축",
+    "entrance:checkerboard": "체커보드", "entrance:randomBar": "무작위 선", "entrance:wedge": "쐐기", "entrance:bounce": "바운스", "entrance:growAndTurn": "확대 및 회전",
     "emphasis:spin": "회전", "emphasis:growShrink": "확대/축소", "emphasis:pulse": "펄스", "emphasis:lineColor": "색 윤곽선", "emphasis:teeter": "흔들기",
     "emphasis:transparency": "투명도", "emphasis:fillColor": "채우기 색", "emphasis:fontColor": "글꼴 색", "emphasis:lighten": "밝게", "emphasis:darken": "어둡게",
     "exit:appear": "사라지기", "exit:fade": "페이드", "exit:fly": "날아가기", "exit:wipe": "닦아내기", "exit:zoom": "축소",
     "exit:shape": "도형", "exit:wheel": "바퀴", "exit:split": "분할", "exit:float": "올라가기",
     "exit:blinds": "블라인드", "exit:swivel": "회전 축",
+    "exit:checkerboard": "체커보드", "exit:randomBar": "무작위 선", "exit:wedge": "쐐기", "exit:bounce": "바운스", "exit:growAndTurn": "확대 및 회전",
   });
   const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);
   // 효과 옵션 of the effects that have one (PD-455): the choices by the value of `option`, as the file engine counts them.
@@ -28,7 +30,7 @@
   const START_LABELS = Object.freeze({ onClick: "클릭", withPrevious: "함께", afterPrevious: "다음" });
   const STARTS = new Set(["onClick", "withPrevious", "afterPrevious"]);
   const SIDE_VALUES = new Set(["left", "right", "top", "bottom"]);
-  const DIRECTED = new Set(["fly", "wipe", "shape", "blinds"]);
+  const DIRECTED = new Set(["fly", "wipe", "shape", "blinds", "checkerboard", "randomBar"]);
   const SIDE_DIRS = Object.freeze([["bottom", "아래에서"], ["top", "위에서"], ["left", "왼쪽에서"], ["right", "오른쪽에서"]]);
   const SHAPE_DIRS = Object.freeze([["in", "안쪽"], ["out", "바깥쪽"]]);
   const DEFAULT_MS = 500;
@@ -130,14 +132,23 @@
       const select = $("slide-anim-option");
       if (!select) return;
       const choices = Object.hasOwn(OPTION_LABELS, a.effect) ? OPTION_LABELS[a.effect] : [];
+      if (choices.length === 0) {
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "없음";
+        select.replaceChildren(empty);
+        select.disabled = true;
+        kit.setSelect("slide-anim-option", "");
+        return;
+      }
       select.replaceChildren(...choices.map(([value, label]) => {
         const option = document.createElement("option");
         option.value = String(value);
         option.textContent = label;
         return option;
       }));
-      select.disabled = choices.length === 0;
-      if (choices.length > 0) kit.setSelect("slide-anim-option", String(a.option));
+      select.disabled = false;
+      kit.setSelect("slide-anim-option", String(a.option));
     }
 
     function renderList() {

@@ -435,6 +435,15 @@ pub(crate) fn preset_of(a: &SlideAnim) -> (u8, u8) {
                 10
             },
         ),
+        AnimEffect::RandomBar => (
+            14,
+            if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                5
+            } else {
+                10
+            },
+        ),
+        AnimEffect::GrowAndTurn => (31, 0),
         AnimEffect::Wedge => (20, 0),
         AnimEffect::Swivel => (18, 0),
         AnimEffect::Bounce => (26, 0),
@@ -551,6 +560,30 @@ fn behaviors(out: &mut String, ids: &mut Ids, a: &SlideAnim, spid: usize) {
                 "checkerboard(across)"
             };
             anim_effect(out, ids, spid, entering, axis, dur);
+        }
+        AnimEffect::RandomBar => {
+            let axis = if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                "randombar(horizontal)"
+            } else {
+                "randombar(vertical)"
+            };
+            anim_effect(out, ids, spid, entering, axis, dur);
+        }
+        AnimEffect::GrowAndTurn => {
+            let (w, h) = if entering {
+                (("0", "#ppt_w"), ("0", "#ppt_h"))
+            } else {
+                (("#ppt_w", "0"), ("#ppt_h", "0"))
+            };
+            anim_num(out, ids, spid, "ppt_w", w, dur);
+            anim_num(out, ids, spid, "ppt_h", h, dur);
+            let rot = if entering { "-3600000" } else { "3600000" };
+            let _ = write!(
+                out,
+                "<p:animRot by=\"{rot}\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot>",
+                ids.next()
+            );
+            anim_effect(out, ids, spid, entering, "fade", dur);
         }
         AnimEffect::Wedge => anim_effect(out, ids, spid, entering, "wedge", dur),
         AnimEffect::Swivel => {

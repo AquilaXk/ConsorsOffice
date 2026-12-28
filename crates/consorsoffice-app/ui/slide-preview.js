@@ -58,7 +58,7 @@
     function previewTransition() {
       const shown = open(true);
       if (!shown) return;
-      sound = host.__CONSORSOFFICE_SLIDE_MEDIA__?.playSound(shown.slide.transitionSound) ?? null;
+      sound = host.__CONSORSOFFICE_SLIDE_MEDIA__?.playTransitionSound?.(shown.slide) ?? null;
       const ms = host.__CONSORSOFFICE_SLIDE_EXT__?.normalizeTransitionMs?.(shown.slide.transitionMs);
       finishAfter(ms !== undefined ? ms : DEFAULT_TRANSITION_MS);
     }

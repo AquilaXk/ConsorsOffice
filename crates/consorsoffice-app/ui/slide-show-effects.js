@@ -112,6 +112,37 @@
         const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
         return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 20)}, transparent ${pct(t * 20)}, transparent 20%)` }), base, entering);
       }
+      case "checkerboard": {
+        const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
+        return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 12.5)}, transparent ${pct(t * 12.5)}, transparent 12.5%)` }), base, entering);
+      }
+      case "randomBar": {
+        const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
+        return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 10)}, transparent ${pct(t * 10)}, transparent 10%)` }), base, entering);
+      }
+      case "wedge":
+        return steps((t) => {
+          const half = Math.round(t * 18000) / 100;
+          return { maskImage: `conic-gradient(from ${360 - half}deg at 50% 50%, #000 0deg ${half * 2}deg, transparent ${half * 2}deg)` };
+        }, base, entering);
+      case "bounce": {
+        const height = Number.isFinite(cr?.height) ? cr.height : 80;
+        const drop = Math.round(height * 0.45);
+        const frames = [
+          { transform: `${base} translateY(${-drop}px)`, opacity: 0, visibility: "visible", offset: 0 },
+          { transform: base, opacity: 1, visibility: "visible", offset: 0.45 },
+          { transform: `${base} translateY(${-Math.round(drop * 0.35)}px)`, opacity: 1, visibility: "visible", offset: 0.65 },
+          { transform: base, opacity: 1, visibility: "visible", offset: 0.82 },
+          { transform: `${base} translateY(${-Math.round(drop * 0.12)}px)`, opacity: 1, visibility: "visible", offset: 0.92 },
+          { transform: base, opacity: 1, visibility: "visible", offset: 1 },
+        ];
+        return entering ? frames : leaving(frames.reverse().map((f, i) => ({ ...f, offset: i / (frames.length - 1) })));
+      }
+      case "growAndTurn": {
+        const small = { transform: `${base} scale(0.1) rotate(-90deg)`, opacity: 0, visibility: "visible" };
+        const full = { transform: base, opacity: 1, visibility: "visible" };
+        return entering ? [small, full] : leaving([full, small]);
+      }
       case "swivel": {
         const flat = { transform: `${base} scaleX(0)`, opacity: 0.2, visibility: "visible" };
         const full = { transform: base, opacity: 1, visibility: "visible" };

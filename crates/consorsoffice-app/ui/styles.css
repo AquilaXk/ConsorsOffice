@@ -226,7 +226,31 @@ select:focus-visible,
 @keyframes slide-show-flash { from { filter: brightness(2.8); opacity: 0; } 45% { filter: brightness(2.0); opacity: 1; } to { filter: none; opacity: 1; } }
 @keyframes slide-show-blinds { from { clip-path: inset(var(--bars-from)); opacity: 0.2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
 @keyframes slide-show-clock { from { clip-path: polygon(50% 50%, 50% 0%, 50% 0%, 50% 0%); } 50% { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 50% 100%); } to { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 50% 0%); } }
+@keyframes slide-show-clock-rev { from { clip-path: polygon(50% 50%, 50% 0%, 50% 0%, 50% 0%); } 50% { clip-path: polygon(50% 50%, 50% 0%, 0% 0%, 0% 100%, 50% 100%); } to { clip-path: polygon(50% 50%, 50% 0%, 0% 0%, 0% 100%, 100% 100%, 100% 0%, 50% 0%); } }
 @keyframes slide-show-newsflash { from { transform: scale(0.1) rotate(-540deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-show-cut { from { opacity: 1; } to { opacity: 1; } }
+@keyframes slide-show-reveal { from { opacity: 0; transform: translateX(calc(var(--tx) * 0.12)); } to { opacity: 1; transform: none; } }
+@keyframes slide-show-switch { from { transform: perspective(1200px) translateX(calc(var(--tx) * 0.35)) rotateY(calc(var(--rot-y) * 0.65)) scale(0.8); opacity: 0.25; } to { transform: perspective(1200px) translateX(0%) rotateY(0deg) scale(1); opacity: 1; } }
+@keyframes slide-show-ferris { from { transform: perspective(1200px) translate(calc(var(--tx) * 0.4), 30%) rotateZ(22deg) scale(0.76); opacity: 0.2; } to { transform: perspective(1200px) translate(0%, 0%) rotateZ(0deg) scale(1); opacity: 1; } }
+@keyframes slide-show-conveyor { from { transform: translateX(calc(var(--tx) * 0.7)) scale(0.88); opacity: 0.35; } to { transform: none; opacity: 1; } }
+@keyframes slide-show-pan { from { transform: translate(calc(var(--tx) * 0.6), calc(var(--ty) * 0.6)); } to { transform: none; } }
+@keyframes slide-show-orbit { from { transform: perspective(1200px) rotateY(calc(var(--rot-y) * -1)) scale(0.7); opacity: 0.2; } to { transform: perspective(1200px) rotateY(0deg) scale(1); opacity: 1; } }
+@keyframes slide-show-glitter { from { opacity: 0.1; filter: brightness(1.9) contrast(1.15); clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); } to { opacity: 1; filter: none; clip-path: polygon(-50% 50%, 50% -50%, 150% 50%, 50% 150%); } }
+@keyframes slide-show-shred { from { clip-path: inset(0 0 100% 0); transform: scaleY(1.06); opacity: 0.25; } to { clip-path: inset(0 0 0 0); transform: none; opacity: 1; } }
+@keyframes slide-show-flythrough { from { transform: perspective(1200px) translateZ(-360px) scale(0.5); opacity: 0; } to { transform: perspective(1200px) translateZ(0px) scale(1); opacity: 1; } }
+@keyframes slide-show-warp { from { transform: scale(1.35); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes slide-show-fall-over { from { transform-origin: bottom center; transform: perspective(1200px) rotateX(-75deg); opacity: 0.2; } to { transform-origin: bottom center; transform: perspective(1200px) rotateX(0deg); opacity: 1; } }
+@keyframes slide-show-drape { from { transform-origin: top center; clip-path: inset(0 0 100% 0); transform: skewX(-6deg); opacity: 0.3; } to { transform-origin: top center; clip-path: inset(0 0 0 0); transform: none; opacity: 1; } }
+@keyframes slide-show-curtains { from { clip-path: inset(0 50% 0 50%); transform: scaleX(1.08); opacity: 0.25; } to { clip-path: inset(0 0 0 0); transform: none; opacity: 1; } }
+@keyframes slide-show-wind { from { transform: translateX(calc(var(--tx) * 0.25)) skewX(10deg); filter: blur(3px); opacity: 0; } to { transform: none; filter: none; opacity: 1; } }
+@keyframes slide-show-prestige { from { clip-path: inset(12% 12% 12% 12%); opacity: 0; transform: scale(0.92); } to { clip-path: inset(0 0 0 0); opacity: 1; transform: none; } }
+@keyframes slide-show-fracture { from { clip-path: polygon(0 0, 52% 0, 48% 52%, 100% 48%, 100% 100%, 0 100%); opacity: 0.15; transform: scale(1.08); } to { clip-path: polygon(0 0, 100% 0, 100% 0, 100% 100%, 100% 100%, 0 100%); opacity: 1; transform: none; } }
+@keyframes slide-show-crush { from { transform: scale(0.35) rotate(8deg); opacity: 0.15; } to { transform: none; opacity: 1; } }
+@keyframes slide-show-peel-off { from { transform-origin: top left; transform: perspective(1200px) rotateY(-55deg) rotateZ(-4deg); opacity: 0.2; } to { transform-origin: top left; transform: none; opacity: 1; } }
+@keyframes slide-show-page-curl { from { transform-origin: left center; clip-path: polygon(0 0, 20% 0, 45% 100%, 0 100%); transform: perspective(1200px) rotateY(-28deg); opacity: 0.35; } to { transform-origin: left center; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); transform: none; opacity: 1; } }
+@keyframes slide-show-airplane { from { transform: perspective(1200px) translate(-45%, -18%) rotateZ(-14deg) scale(0.45); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-show-origami { from { transform: perspective(1200px) rotateX(45deg) rotateY(-30deg) scale(0.6); opacity: 0.2; } to { transform: none; opacity: 1; } }
+@keyframes slide-show-morph { from { opacity: 0.25; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 /* Motion is opt-in: reduced-motion users get no transitions or hint fade. */
 @media (prefers-reduced-motion: no-preference) {
   /* `--slide-trans-dur` is the run time the slide sets (`p14:dur`, PD-443); a slide without one runs 0.4 s. */
@@ -251,6 +275,31 @@ select:focus-visible,
   .slide-show-frame[data-transition="ripple"] { animation: slide-show-ripple var(--slide-trans-dur, 0.7s) ease; }
   .slide-show-frame[data-transition="honeycomb"] { animation: slide-show-honeycomb var(--slide-trans-dur, 0.7s) ease; }
   .slide-show-frame[data-transition="flash"] { animation: slide-show-flash var(--slide-trans-dur, 0.5s) ease; }
+  .slide-show-frame[data-transition="cut"] { animation: slide-show-cut var(--slide-trans-dur, 0.05s) linear; }
+  .slide-show-frame[data-transition="random"] { animation: slide-show-fade var(--slide-trans-dur, 0.4s) ease; }
+  .slide-show-frame[data-transition="reveal"] { animation: slide-show-reveal var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="switch"] { animation: slide-show-switch var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="ferris"] { animation: slide-show-ferris var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="conveyor"] { animation: slide-show-conveyor var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="pan"] { animation: slide-show-pan var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="orbit"] { animation: slide-show-orbit var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="glitter"] { animation: slide-show-glitter var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="shred"] { animation: slide-show-shred var(--slide-trans-dur, 0.6s) steps(6, end); }
+  .slide-show-frame[data-transition="flythrough"] { animation: slide-show-flythrough var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="warp"] { animation: slide-show-warp var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="wheelReverse"] { animation: slide-show-clock-rev var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="fallOver"] { animation: slide-show-fall-over var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="drape"] { animation: slide-show-drape var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="curtains"] { animation: slide-show-curtains var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="wind"] { animation: slide-show-wind var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="prestige"] { animation: slide-show-prestige var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="fracture"] { animation: slide-show-fracture var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="crush"] { animation: slide-show-crush var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="peelOff"] { animation: slide-show-peel-off var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="pageCurl"] { animation: slide-show-page-curl var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="airplane"] { animation: slide-show-airplane var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="origami"] { animation: slide-show-origami var(--slide-trans-dur, 0.7s) ease; }
+  .slide-show-frame[data-transition="morph"] { animation: slide-show-morph var(--slide-trans-dur, 0.6s) ease; }
 }
 /* 전환·애니메이션 미리 보기 (PD-443): the slide of the show drawn over the stage, once. */
 .slide-preview-layer { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: var(--doc-paper); cursor: default; }

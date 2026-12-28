@@ -720,7 +720,7 @@
       frame.querySelector("h2").id = "slide-show-title";
       frame.querySelector(".slide-show-body").id = "slide-show-body";
       paintTransition(frame, slide);
-      host.__CONSORSOFFICE_SLIDE_MEDIA__?.playSound(slide.transitionSound);
+      host.__CONSORSOFFICE_SLIDE_MEDIA__?.playTransitionSound?.(slide);
       viewport.replaceChildren(frame);
       showAnim?.start(frame, slide, { complete: arrivedBack });
       arrivedBack = false;
@@ -845,6 +845,7 @@
     function endShow() {
       if (!showing) return;
       showing = false;
+      host.__CONSORSOFFICE_SLIDE_MEDIA__?.stopTransitionSound?.();
       showAnim?.stopPreview?.();
       timing?.cancel();
       showAnim?.stopPreview?.();

@@ -117,7 +117,8 @@ test("all 15 visible transitions and 10 extended p14:* codec transitions work wi
   const optionValues = [...effectSel.children].map((o) => o.value);
   const ribbonValues = [...ribbonSel.children].map((o) => o.value);
   assert.deepEqual(ribbonValues, optionValues, "ribbon #slide-transition-select matches dialog #slide-trans-effect");
-  assert.deepEqual(optionValues, [
+  assert.equal(optionValues.length, 52, "dialog #slide-trans-effect exposes all 52 transitions");
+  assert.deepEqual(optionValues.slice(0, 15), [
     "none", "dissolve", "fade", "push", "wipe", "split", "zoom", "blinds",
     "shape", "pull", "cover", "newsflash", "flip", "gallery", "doors",
   ]);

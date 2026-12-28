@@ -153,30 +153,60 @@
     return id ? { id, name } : { error: "소리를 넣지 못했습니다." };
   }
 
-  // Plays the sound of a transition (`{ name, mediaId }`) once and returns its player (`stopSound` ends it), or null. A page that
-  // cannot play audio, or a clip that is gone, is silent.
-  function playSound(sound) {
+  // Plays the sound of a transition (`{ name, mediaId }`) once (or looping when `loop === true`) and returns its player
+  // (`stopSound` ends it), or null. A page that cannot play audio, or a clip that is gone, is silent.
+  let activeTransitionAudio = null;
+  function playSound(sound, { loop = false } = {}) {
+    stopSound(activeTransitionAudio);
+    activeTransitionAudio = null;
     const clip = clipOf(sound?.mediaId);
     const url = clip ? urlOf(clip) : "";
     if (!url || typeof host.Audio !== "function") return null;
     try {
       const audio = new host.Audio(url);
+      if (loop) audio.loop = true;
       void Promise.resolve(audio.play?.()).catch(() => {});
+      if (loop) activeTransitionAudio = audio;
       return audio;
     } catch {
       return null;
     }
   }
 
+  // Plays a slide's transition sound action: explicit stop, embedded clip, or built-in preset (PD-1104).
+  function playTransitionSound(slide) {
+    if (!slide) return null;
+    if (slide.transitionSound) {
+      return playSound(slide.transitionSound, { loop: slide.transitionSoundLoop === true });
+    }
+    if (slide.transitionSoundPreset) {
+      stopSound(activeTransitionAudio);
+      activeTransitionAudio = null;
+      host.__CONSORSOFFICE_SLIDE_PARITY__?.playAnimSound?.(slide.transitionSoundPreset);
+      return null;
+    }
+    if (slide.transitionSoundStop) {
+      stopSound(activeTransitionAudio);
+      activeTransitionAudio = null;
+    }
+    return null;
+  }
+
   // Ends a sound `playSound` started: it stops and lets go of its source. The blob URL belongs to the clip (the registry revokes it
   // when the clip is released or the page leaves), so it stays for the next play.
   function stopSound(audio) {
     if (!audio) return;
+    if (audio === activeTransitionAudio) activeTransitionAudio = null;
     try {
       audio.pause?.();
       audio.removeAttribute?.("src");
       audio.load?.();
     } catch { /* an audio element that is already gone */ }
+  }
+
+  function stopTransitionSound() {
+    stopSound(activeTransitionAudio);
+    activeTransitionAudio = null;
   }
 
   // The player of a clip picture: the poster stays the picture, a video plays in its place and an audio clip gets its bar under
@@ -326,7 +356,14 @@
       if (soundId && slides[i] && clipOf(soundId)?.kind === "audio") {
         slides[i].transitionSound = { name: String(sound.name ?? "").slice(0, 64), mediaId: soundId };
         used.add(soundId);
+      } else if (typeof raw?.transitionSoundPreset === "string" && slides[i]) {
+        const preset = raw.transitionSoundPreset.trim();
+        if (host.__CONSORSOFFICE_SLIDE_EXT__?.TRANSITION_SOUND_PRESETS?.has?.(preset)) {
+          slides[i].transitionSoundPreset = preset;
+        }
       }
+      if (slides[i] && raw?.transitionSoundLoop === true) slides[i].transitionSoundLoop = true;
+      if (slides[i] && raw?.transitionSoundStop === true) slides[i].transitionSoundStop = true;
     });
     for (const id of byRef.values()) {
       if (!used.has(id)) releaseClip(id);
@@ -730,6 +767,6 @@
     return { bind, run, closeAll: () => recUi?.close(), insertFile };
   }
 
-  host.__CONSORSOFFICE_SLIDE_MEDIA__ = { FORMATS, MAX_CLIP_BYTES, MAX_TOTAL_BYTES, headerMatches, extOf, register, clipOf, deckBytes, registerAudioFile, playSound, stopSound, decorate, wirePayload, hydrate, reset, encodeWavBytes, RECORD_MAX_MS };
+  host.__CONSORSOFFICE_SLIDE_MEDIA__ = { FORMATS, MAX_CLIP_BYTES, MAX_TOTAL_BYTES, headerMatches, extOf, register, clipOf, deckBytes, registerAudioFile, playSound, playTransitionSound, stopTransitionSound, stopSound, decorate, wirePayload, hydrate, reset, encodeWavBytes, RECORD_MAX_MS };
   host.__CONSORSOFFICE_CREATE_SLIDE_MEDIA__ = createSlideMedia;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

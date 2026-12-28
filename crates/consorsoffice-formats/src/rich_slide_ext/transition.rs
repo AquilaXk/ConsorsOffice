@@ -1,15 +1,17 @@
 //! Duration and sound of a slide transition (`p14:dur` and `p:sndAc` of `p:transition`, ODF `smil:dur` and
-//! `presentation:sound`), PD-443.
+//! `presentation:sound`), PD-443, PD-1104.
 //!
 //! Reuse (구현 원칙 3단계): (1) no maintained permissive Rust crate models PresentationML transitions; (2) the sound is the
 //! existing [`SlideAnimSound`] (name and validated [`crate::MediaClip`]) and its limits (`MAX_MEDIA_CLIP_BYTES`, the deck
-//! total of `check_slide_media`); (3) names and units follow ECMA-376 Part 1 §19.5 and `[MS-PPTX]` `p14:dur`.
+//! total of `check_slide_media`), plus [`ANIM_SOUND_PRESETS`] for built-in presets; (3) names and units follow ECMA-376
+//! Part 1 §19.5 and `[MS-PPTX]` `p14:*`, `p15:prstTrans`, and `p159:morph`.
 
-use super::SlideAnimSound;
+use super::{SlideAnimSound, ANIM_SOUND_PRESETS};
 use crate::rich_slide_media::MediaKind;
 use crate::ConsorsOfficeError;
 
-/// Slide transition effect: ECMA-376 §19.5 classic transitions and `[MS-PPTX]` `p14:*` 3D/extended transitions.
+/// Slide transition effect: ECMA-376 §19.5 classic transitions and `[MS-PPTX]` `p14:*`, `p15:prstTrans`, `p159:morph`
+/// transitions (PD-473, PD-488, PD-1104).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SlideTransition {
     #[default]
@@ -58,11 +60,61 @@ pub enum SlideTransition {
     Dissolve,
     /// `p:newsflash` (뉴스플래시).
     Newsflash,
+    /// `p:cut` (자르기).
+    Cut,
+    /// `p:random` (임의).
+    Random,
+    /// `p14:reveal` (표시).
+    Reveal,
+    /// `p14:switch` (스위치).
+    Switch,
+    /// `p14:ferris` (대관람차).
+    Ferris,
+    /// `p14:conveyor` (컨베이어).
+    Conveyor,
+    /// `p14:pan` (팬).
+    Pan,
+    /// `p14:prism` (`isContent="1" isInverted="1"`, 궤도).
+    Orbit,
+    /// `p14:glitter` (반짝이).
+    Glitter,
+    /// `p14:shred` (파쇄).
+    Shred,
+    /// `p14:flythrough` (통과하기).
+    Flythrough,
+    /// `p14:warp` (왜곡).
+    Warp,
+    /// `p14:wheelReverse` (반시계 바퀴).
+    WheelReverse,
+    /// `p15:prstTrans prst="fallOver"` (쓰러지기).
+    FallOver,
+    /// `p15:prstTrans prst="drape"` (휘장).
+    Drape,
+    /// `p15:prstTrans prst="curtains"` (커튼).
+    Curtains,
+    /// `p15:prstTrans prst="wind"` (바람).
+    Wind,
+    /// `p15:prstTrans prst="prestige"` (고급).
+    Prestige,
+    /// `p15:prstTrans prst="fracture"` (파열).
+    Fracture,
+    /// `p15:prstTrans prst="crush"` (구겨짐).
+    Crush,
+    /// `p15:prstTrans prst="peelOff"` (벗겨내기).
+    PeelOff,
+    /// `p15:prstTrans prst="pageCurlSingle"` (페이지 컬).
+    PageCurl,
+    /// `p15:prstTrans prst="airplane"` (비행기).
+    Airplane,
+    /// `p15:prstTrans prst="origami"` (종이접기).
+    Origami,
+    /// `p159:morph option="byObject"` (모핑).
+    Morph,
 }
 
 impl SlideTransition {
     /// Every transition the editor offers, in the order of its list.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 52] = [
         Self::None,
         Self::Fade,
         Self::Push,
@@ -90,6 +142,31 @@ impl SlideTransition {
         Self::Ripple,
         Self::Honeycomb,
         Self::Flash,
+        Self::Cut,
+        Self::Random,
+        Self::Reveal,
+        Self::Switch,
+        Self::Ferris,
+        Self::Conveyor,
+        Self::Pan,
+        Self::Orbit,
+        Self::Glitter,
+        Self::Shred,
+        Self::Flythrough,
+        Self::Warp,
+        Self::WheelReverse,
+        Self::FallOver,
+        Self::Drape,
+        Self::Curtains,
+        Self::Wind,
+        Self::Prestige,
+        Self::Fracture,
+        Self::Crush,
+        Self::PeelOff,
+        Self::PageCurl,
+        Self::Airplane,
+        Self::Origami,
+        Self::Morph,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -121,6 +198,31 @@ impl SlideTransition {
             Self::Ripple => "ripple",
             Self::Honeycomb => "honeycomb",
             Self::Flash => "flash",
+            Self::Cut => "cut",
+            Self::Random => "random",
+            Self::Reveal => "reveal",
+            Self::Switch => "switch",
+            Self::Ferris => "ferris",
+            Self::Conveyor => "conveyor",
+            Self::Pan => "pan",
+            Self::Orbit => "orbit",
+            Self::Glitter => "glitter",
+            Self::Shred => "shred",
+            Self::Flythrough => "flythrough",
+            Self::Warp => "warp",
+            Self::WheelReverse => "wheelReverse",
+            Self::FallOver => "fallOver",
+            Self::Drape => "drape",
+            Self::Curtains => "curtains",
+            Self::Wind => "wind",
+            Self::Prestige => "prestige",
+            Self::Fracture => "fracture",
+            Self::Crush => "crush",
+            Self::PeelOff => "peelOff",
+            Self::PageCurl => "pageCurl",
+            Self::Airplane => "airplane",
+            Self::Origami => "origami",
+            Self::Morph => "morph",
         }
     }
 
@@ -144,6 +246,26 @@ impl SlideTransition {
                 | Self::Flip
                 | Self::Gallery
                 | Self::Vortex
+                | Self::Reveal
+                | Self::Switch
+                | Self::Ferris
+                | Self::Conveyor
+                | Self::Pan
+                | Self::Orbit
+                | Self::Glitter
+        )
+    }
+
+    /// True when the effect only accepts horizontal left/right direction (`l`/`r`).
+    pub const fn has_lr(self) -> bool {
+        matches!(
+            self,
+            Self::Flip
+                | Self::Gallery
+                | Self::Reveal
+                | Self::Switch
+                | Self::Ferris
+                | Self::Conveyor
         )
     }
 
@@ -175,17 +297,52 @@ impl SlideTransition {
                 | Self::Ripple
                 | Self::Honeycomb
                 | Self::Flash
+                | Self::Reveal
+                | Self::Switch
+                | Self::Ferris
+                | Self::Conveyor
+                | Self::Pan
+                | Self::Orbit
+                | Self::Glitter
+                | Self::Shred
+                | Self::Flythrough
+                | Self::Warp
+                | Self::WheelReverse
         )
+    }
+
+    /// True for `[MS-PPTX]` `p15:prstTrans` transitions wrapped in `mc:AlternateContent`.
+    pub const fn is_p15(self) -> bool {
+        matches!(
+            self,
+            Self::FallOver
+                | Self::Drape
+                | Self::Curtains
+                | Self::Wind
+                | Self::Prestige
+                | Self::Fracture
+                | Self::Crush
+                | Self::PeelOff
+                | Self::PageCurl
+                | Self::Airplane
+                | Self::Origami
+        )
+    }
+
+    /// True for `[MS-PPTX]` `p159:morph` wrapped in `mc:AlternateContent`.
+    pub const fn is_p159(self) -> bool {
+        matches!(self, Self::Morph)
     }
 }
 
 /// Longest transition duration in milliseconds (the animation limit, one minute).
 pub const MAX_TRANSITION_MS: u32 = 60_000;
 
-/// Fails when the duration is past [`MAX_TRANSITION_MS`] or the sound has no audio clip.
+/// Fails when the duration is past [`MAX_TRANSITION_MS`], the sound has no audio clip, or the preset is unknown.
 pub(super) fn validate_transition_timing(
     ms: Option<u32>,
     sound: Option<&SlideAnimSound>,
+    sound_preset: Option<&str>,
 ) -> Result<(), ConsorsOfficeError> {
     if ms.is_some_and(|v| v > MAX_TRANSITION_MS) {
         return Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -201,6 +358,13 @@ pub(super) fn validate_transition_timing(
             return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 전환 소리는 오디오 파일이어야 합니다.".to_string(),
             ));
+        }
+    }
+    if let Some(preset) = sound_preset {
+        if !ANIM_SOUND_PRESETS.contains(&preset) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 전환 소리 프리셋입니다: {preset}"
+            )));
         }
     }
     Ok(())

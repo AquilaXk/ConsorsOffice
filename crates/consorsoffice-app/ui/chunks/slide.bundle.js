@@ -720,9 +720,9 @@
   // This module normalizes and prunes them, turns them to and from the wire form and paints the
   // background and footer fields onto a stage or a show frame.
   const CLASS_EFFECTS = Object.freeze({
-    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel"],
+    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel", "checkerboard", "randomBar", "wedge", "bounce", "growAndTurn"],
     emphasis: ["spin", "growShrink", "pulse", "lineColor", "teeter", "transparency", "fillColor", "fontColor", "lighten", "darken"],
-    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel"],
+    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel", "checkerboard", "randomBar", "wedge", "bounce", "growAndTurn"],
     path: ["motionPath"],
   });
   const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);
@@ -768,11 +768,16 @@
   const MAX_ANIMS = 256;
   const MAX_ADVANCE_MS = 86400000; // the file engine's limit: one day
   const MAX_TRANSITION_MS = 60000; // the file engine's limit for the run time of a transition (PD-443)
-  // The transition effects by the side each takes, matching the file engine (`SlideTransition::has_side`/`has_axis`).
-  const TRANSITION_SIDE = new Set(["push", "wipe", "cover", "pull", "cube", "rotate", "vortex"]);
+  // The transition effects by the side each takes, matching the file engine (`SlideTransition::has_side`/`has_lr`/`has_axis`).
+  const TRANSITION_SIDE = new Set(["push", "wipe", "cover", "pull", "cube", "rotate", "vortex", "pan", "orbit", "glitter"]);
   const TRANSITION_AXIS = new Set(["split", "randomBar", "blinds", "checker", "comb", "doors", "window"]);
-  const TRANSITION_LR_ONLY = new Set(["flip", "gallery"]);
-  const TRANSITION_NO_DIRECTION = new Set(["none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash"]);
+  const TRANSITION_LR_ONLY = new Set(["flip", "gallery", "reveal", "switch", "ferris", "conveyor"]);
+  const TRANSITION_NO_DIRECTION = new Set([
+    "none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash",
+    "cut", "random", "shred", "flythrough", "warp", "wheelReverse",
+    "fallOver", "drape", "curtains", "wind", "prestige", "fracture", "crush", "peelOff", "pageCurl", "airplane", "origami", "morph",
+  ]);
+  const TRANSITION_SOUND_PRESETS = new Set(["chime", "applause", "click", "laser", "whoosh", "drumroll", "camera"]);
   const TRANSITION_KINDS = new Set([...TRANSITION_SIDE, ...TRANSITION_AXIS, ...TRANSITION_LR_ONLY, ...TRANSITION_NO_DIRECTION]);
   const transitionKind = (raw) => (TRANSITION_KINDS.has(raw) ? raw : "none");
   // The side a transition keeps (PD-896): none for an effect without a side, left/right for flip and gallery, the axis
@@ -829,7 +834,7 @@
     return n !== null ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
   };
   const SIDE_DIRECTIONS = new Set(["left", "right", "top", "bottom"]);
-  const SIDE_EFFECTS = new Set(["fly", "wipe", "blinds", "checkerboard"]);
+  const SIDE_EFFECTS = new Set(["fly", "wipe", "blinds", "checkerboard", "randomBar"]);
 
   const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 
@@ -1022,6 +1027,11 @@
     if (ms !== undefined) out.transitionMs = ms;
     const sound = normalizeTransitionSound(raw?.transitionSound);
     if (sound) out.transitionSound = sound;
+    else if (typeof raw?.transitionSoundPreset === "string" && TRANSITION_SOUND_PRESETS.has(raw.transitionSoundPreset)) {
+      out.transitionSoundPreset = raw.transitionSoundPreset;
+    }
+    if (raw?.transitionSoundLoop === true) out.transitionSoundLoop = true;
+    if (raw?.transitionSoundStop === true) out.transitionSoundStop = true;
     const lvls = host.__CONSORSOFFICE_SLIDE_PARITY__?.normalizeBulletLevels?.(raw?.bulletLevels);
     if (lvls) out.bulletLevels = lvls;
     // The 메모 of the slide (PD-449), `slide-comments.js`.
@@ -1316,7 +1326,7 @@
     deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
     MASTER_PLACEHOLDERS, normalizeMasterPlaceholders,
     CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, MAX_ANIMS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
-    MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION,
+    MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION, TRANSITION_SOUND_PRESETS,
     transitionKind, transitionDirFor, normalizeTransitionMs, normalizeAdvanceAfterMs,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
@@ -1797,12 +1807,16 @@
     column: "묶은 세로 막대형", bar: "묶은 가로 막대형", line: "꺾은선형", pie: "원형", scatter: "분산형",
     doughnut: "도넛형", radar: "방사형", bubble: "거품형", stock: "주식형", combo: "콤보",
   });
-  // The slide transitions by their file name, with the names of the Korean presentation program's 화면 전환 list.
+  // The slide transitions by their file name, with the names of the Korean presentation program's 화면 전환 list (PD-519, PD-638, PD-1104).
   const TRANSITION_LABELS = Object.freeze({
     none: "없음", dissolve: "자르기", fade: "밝기 변화", push: "밀어내기", wipe: "닦아내기", split: "나누기", zoom: "나타내기",
     blinds: "실선 무늬", shape: "도형", pull: "당기기", cover: "덮기", newsflash: "깜빡이기", flip: "넘어지기", gallery: "늘어뜨리기", doors: "커튼",
     randomBar: "무작위 선", checker: "체커보드", comb: "빗", clock: "시계", wedge: "쐐기", cube: "상자", rotate: "회전",
     window: "창", vortex: "소용돌이", ripple: "물결", honeycomb: "벌집", flash: "밝기 변화",
+    cut: "자르기(즉시)", random: "임의", reveal: "표시", switch: "스위치", ferris: "대관람차", conveyor: "컨베이어",
+    pan: "팬", orbit: "궤도", glitter: "반짝이", shred: "파쇄", flythrough: "통과하기", warp: "왜곡", wheelReverse: "반시계 바퀴",
+    fallOver: "쓰러지기", drape: "휘장", curtains: "커튼(입체)", wind: "바람", prestige: "고급", fracture: "파열",
+    crush: "구겨짐", peelOff: "벗겨내기", pageCurl: "페이지 컬", airplane: "비행기", origami: "종이접기", morph: "모핑",
   });
   const TRANSITIONS = new Set(Object.keys(TRANSITION_LABELS));
   const ELEMENT_KINDS = new Set(["textbox", "shape", "image", "table", "chart"]);
@@ -5099,11 +5113,13 @@
     "entrance:appear": "나타내기", "entrance:fade": "페이드", "entrance:fly": "날아오기", "entrance:wipe": "닦아내기", "entrance:zoom": "확대",
     "entrance:shape": "도형", "entrance:wheel": "바퀴", "entrance:split": "분할", "entrance:float": "올라오기",
     "entrance:blinds": "블라인드", "entrance:swivel": "회전 축",
+    "entrance:checkerboard": "체커보드", "entrance:randomBar": "무작위 선", "entrance:wedge": "쐐기", "entrance:bounce": "바운스", "entrance:growAndTurn": "확대 및 회전",
     "emphasis:spin": "회전", "emphasis:growShrink": "확대/축소", "emphasis:pulse": "펄스", "emphasis:lineColor": "색 윤곽선", "emphasis:teeter": "흔들기",
     "emphasis:transparency": "투명도", "emphasis:fillColor": "채우기 색", "emphasis:fontColor": "글꼴 색", "emphasis:lighten": "밝게", "emphasis:darken": "어둡게",
     "exit:appear": "사라지기", "exit:fade": "페이드", "exit:fly": "날아가기", "exit:wipe": "닦아내기", "exit:zoom": "축소",
     "exit:shape": "도형", "exit:wheel": "바퀴", "exit:split": "분할", "exit:float": "올라가기",
     "exit:blinds": "블라인드", "exit:swivel": "회전 축",
+    "exit:checkerboard": "체커보드", "exit:randomBar": "무작위 선", "exit:wedge": "쐐기", "exit:bounce": "바운스", "exit:growAndTurn": "확대 및 회전",
   });
   const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);
   // 효과 옵션 of the effects that have one (PD-455): the choices by the value of `option`, as the file engine counts them.
@@ -5116,7 +5132,7 @@
   const START_LABELS = Object.freeze({ onClick: "클릭", withPrevious: "함께", afterPrevious: "다음" });
   const STARTS = new Set(["onClick", "withPrevious", "afterPrevious"]);
   const SIDE_VALUES = new Set(["left", "right", "top", "bottom"]);
-  const DIRECTED = new Set(["fly", "wipe", "shape", "blinds"]);
+  const DIRECTED = new Set(["fly", "wipe", "shape", "blinds", "checkerboard", "randomBar"]);
   const SIDE_DIRS = Object.freeze([["bottom", "아래에서"], ["top", "위에서"], ["left", "왼쪽에서"], ["right", "오른쪽에서"]]);
   const SHAPE_DIRS = Object.freeze([["in", "안쪽"], ["out", "바깥쪽"]]);
   const DEFAULT_MS = 500;
@@ -5218,14 +5234,23 @@
       const select = $("slide-anim-option");
       if (!select) return;
       const choices = Object.hasOwn(OPTION_LABELS, a.effect) ? OPTION_LABELS[a.effect] : [];
+      if (choices.length === 0) {
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "없음";
+        select.replaceChildren(empty);
+        select.disabled = true;
+        kit.setSelect("slide-anim-option", "");
+        return;
+      }
       select.replaceChildren(...choices.map(([value, label]) => {
         const option = document.createElement("option");
         option.value = String(value);
         option.textContent = label;
         return option;
       }));
-      select.disabled = choices.length === 0;
-      if (choices.length > 0) kit.setSelect("slide-anim-option", String(a.option));
+      select.disabled = false;
+      kit.setSelect("slide-anim-option", String(a.option));
     }
 
     function renderList() {
@@ -6239,11 +6264,14 @@
 
     // ---- 전환 ▸ 타이밍: 소리와 기간 (PD-443) -----------------------------------------------------------------------------------
 
-    // The sound the dialog will set: `{ name, mediaId }` (a clip of `slide-media.js`) or null for none.
+    // The sound the dialog will set: `{ name, mediaId }` (a clip), preset name string, "stop", or null for none (PD-443, PD-1104).
+    const SOUND_PRESETS = ext.TRANSITION_SOUND_PRESETS || new Set(["chime", "applause", "click", "laser", "whoosh", "drumroll", "camera"]);
     let sound = null;
+    let soundPreset = null;
+    let soundStop = false;
     const media = () => host.__CONSORSOFFICE_SLIDE_MEDIA__;
 
-    // 소리 lists 없음, the sound the slide has (by its name) and [다른 소리...] (a file of the audio formats of the deck's clips).
+    // 소리 lists 없음, 이전 소리 중지, 7 built-in presets, the slide's custom sound (by name) and [다른 소리...].
     function syncSoundList() {
       const list = $("slide-trans-sound");
       if (!list) return;
@@ -6255,15 +6283,29 @@
         current.textContent = sound.name;
         list.insertBefore(current, list.querySelector('option[value="other"]'));
       }
-      kit.setSelect("slide-trans-sound", sound ? "current" : "none");
+      const selected = sound ? "current" : soundPreset ? soundPreset : soundStop ? "stop" : "none";
+      kit.setSelect("slide-trans-sound", selected);
+      const loopBox = $("slide-trans-sound-loop");
+      if (loopBox) loopBox.disabled = !sound && !soundPreset;
     }
 
     function onSoundChosen() {
       const choice = kit.val("slide-trans-sound");
-      if (choice === "none") sound = null;
-      if (choice === "other") {
+      if (choice === "none") {
+        sound = null; soundPreset = null; soundStop = false;
+      } else if (choice === "stop") {
+        sound = null; soundPreset = null; soundStop = true;
+      } else if (choice === "other") {
         syncSoundList();
         $("slide-trans-sound-file")?.click?.();
+        return;
+      } else if (SOUND_PRESETS.has(choice)) {
+        sound = null; soundPreset = choice; soundStop = false;
+      }
+      const loopBox = $("slide-trans-sound-loop");
+      if (loopBox) {
+        loopBox.disabled = !sound && !soundPreset;
+        if (loopBox.disabled) loopBox.checked = false;
       }
     }
 
@@ -6271,6 +6313,8 @@
       const taken = await media()?.registerAudioFile(file, deck);
       if (!taken || taken.error) return kit.note("slide-trans-status", taken?.error || "소리를 넣지 못했습니다.");
       sound = { name: taken.name, mediaId: taken.id };
+      soundPreset = null;
+      soundStop = false;
       kit.note("slide-trans-status", "");
       return syncSoundList();
     }
@@ -6287,6 +6331,9 @@
       const s = slide();
       if (!s) return;
       sound = s.transitionSound ? { ...s.transitionSound } : null;
+      soundPreset = !sound && typeof s.transitionSoundPreset === "string" && SOUND_PRESETS.has(s.transitionSoundPreset) ? s.transitionSoundPreset : null;
+      soundStop = !sound && !soundPreset && s.transitionSoundStop === true;
+      kit.setChecked("slide-trans-sound-loop", (sound || soundPreset) && s.transitionSoundLoop === true);
       syncSoundList();
       const ms = ext.normalizeTransitionMs(s.transitionMs);
       kit.setVal("slide-trans-duration", ms !== undefined ? String(ms / 1000) : "");
@@ -6333,8 +6380,26 @@
           else s[key] = value;
         }
         // Every slide gets its own copy of the sound (a slide changed later must not change the others).
-        if (sound) s.transitionSound = { ...sound };
-        else delete s.transitionSound;
+        if (sound) {
+          s.transitionSound = { ...sound };
+          delete s.transitionSoundPreset;
+          delete s.transitionSoundStop;
+        } else if (soundPreset) {
+          delete s.transitionSound;
+          s.transitionSoundPreset = soundPreset;
+          delete s.transitionSoundStop;
+        } else if (soundStop) {
+          delete s.transitionSound;
+          delete s.transitionSoundPreset;
+          s.transitionSoundStop = true;
+        } else {
+          delete s.transitionSound;
+          delete s.transitionSoundPreset;
+          delete s.transitionSoundStop;
+        }
+        const loopOn = (sound || soundPreset) && kit.checked("slide-trans-sound-loop");
+        if (loopOn) s.transitionSoundLoop = true;
+        else delete s.transitionSoundLoop;
       }
       getPanels().renderSlideDeck(getActiveSlideIndex());
       noteActivity();
@@ -9390,30 +9455,60 @@
     return id ? { id, name } : { error: "소리를 넣지 못했습니다." };
   }
 
-  // Plays the sound of a transition (`{ name, mediaId }`) once and returns its player (`stopSound` ends it), or null. A page that
-  // cannot play audio, or a clip that is gone, is silent.
-  function playSound(sound) {
+  // Plays the sound of a transition (`{ name, mediaId }`) once (or looping when `loop === true`) and returns its player
+  // (`stopSound` ends it), or null. A page that cannot play audio, or a clip that is gone, is silent.
+  let activeTransitionAudio = null;
+  function playSound(sound, { loop = false } = {}) {
+    stopSound(activeTransitionAudio);
+    activeTransitionAudio = null;
     const clip = clipOf(sound?.mediaId);
     const url = clip ? urlOf(clip) : "";
     if (!url || typeof host.Audio !== "function") return null;
     try {
       const audio = new host.Audio(url);
+      if (loop) audio.loop = true;
       void Promise.resolve(audio.play?.()).catch(() => {});
+      if (loop) activeTransitionAudio = audio;
       return audio;
     } catch {
       return null;
     }
   }
 
+  // Plays a slide's transition sound action: explicit stop, embedded clip, or built-in preset (PD-1104).
+  function playTransitionSound(slide) {
+    if (!slide) return null;
+    if (slide.transitionSound) {
+      return playSound(slide.transitionSound, { loop: slide.transitionSoundLoop === true });
+    }
+    if (slide.transitionSoundPreset) {
+      stopSound(activeTransitionAudio);
+      activeTransitionAudio = null;
+      host.__CONSORSOFFICE_SLIDE_PARITY__?.playAnimSound?.(slide.transitionSoundPreset);
+      return null;
+    }
+    if (slide.transitionSoundStop) {
+      stopSound(activeTransitionAudio);
+      activeTransitionAudio = null;
+    }
+    return null;
+  }
+
   // Ends a sound `playSound` started: it stops and lets go of its source. The blob URL belongs to the clip (the registry revokes it
   // when the clip is released or the page leaves), so it stays for the next play.
   function stopSound(audio) {
     if (!audio) return;
+    if (audio === activeTransitionAudio) activeTransitionAudio = null;
     try {
       audio.pause?.();
       audio.removeAttribute?.("src");
       audio.load?.();
     } catch { /* an audio element that is already gone */ }
+  }
+
+  function stopTransitionSound() {
+    stopSound(activeTransitionAudio);
+    activeTransitionAudio = null;
   }
 
   // The player of a clip picture: the poster stays the picture, a video plays in its place and an audio clip gets its bar under
@@ -9563,7 +9658,14 @@
       if (soundId && slides[i] && clipOf(soundId)?.kind === "audio") {
         slides[i].transitionSound = { name: String(sound.name ?? "").slice(0, 64), mediaId: soundId };
         used.add(soundId);
+      } else if (typeof raw?.transitionSoundPreset === "string" && slides[i]) {
+        const preset = raw.transitionSoundPreset.trim();
+        if (host.__CONSORSOFFICE_SLIDE_EXT__?.TRANSITION_SOUND_PRESETS?.has?.(preset)) {
+          slides[i].transitionSoundPreset = preset;
+        }
       }
+      if (slides[i] && raw?.transitionSoundLoop === true) slides[i].transitionSoundLoop = true;
+      if (slides[i] && raw?.transitionSoundStop === true) slides[i].transitionSoundStop = true;
     });
     for (const id of byRef.values()) {
       if (!used.has(id)) releaseClip(id);
@@ -9967,7 +10069,7 @@
     return { bind, run, closeAll: () => recUi?.close(), insertFile };
   }
 
-  host.__CONSORSOFFICE_SLIDE_MEDIA__ = { FORMATS, MAX_CLIP_BYTES, MAX_TOTAL_BYTES, headerMatches, extOf, register, clipOf, deckBytes, registerAudioFile, playSound, stopSound, decorate, wirePayload, hydrate, reset, encodeWavBytes, RECORD_MAX_MS };
+  host.__CONSORSOFFICE_SLIDE_MEDIA__ = { FORMATS, MAX_CLIP_BYTES, MAX_TOTAL_BYTES, headerMatches, extOf, register, clipOf, deckBytes, registerAudioFile, playSound, playTransitionSound, stopTransitionSound, stopSound, decorate, wirePayload, hydrate, reset, encodeWavBytes, RECORD_MAX_MS };
   host.__CONSORSOFFICE_CREATE_SLIDE_MEDIA__ = createSlideMedia;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
 ;
@@ -13342,7 +13444,7 @@
     function previewTransition() {
       const shown = open(true);
       if (!shown) return;
-      sound = host.__CONSORSOFFICE_SLIDE_MEDIA__?.playSound(shown.slide.transitionSound) ?? null;
+      sound = host.__CONSORSOFFICE_SLIDE_MEDIA__?.playTransitionSound?.(shown.slide) ?? null;
       const ms = host.__CONSORSOFFICE_SLIDE_EXT__?.normalizeTransitionMs?.(shown.slide.transitionMs);
       finishAfter(ms !== undefined ? ms : DEFAULT_TRANSITION_MS);
     }
@@ -15821,6 +15923,37 @@
       case "blinds": {
         const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
         return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 20)}, transparent ${pct(t * 20)}, transparent 20%)` }), base, entering);
+      }
+      case "checkerboard": {
+        const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
+        return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 12.5)}, transparent ${pct(t * 12.5)}, transparent 12.5%)` }), base, entering);
+      }
+      case "randomBar": {
+        const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
+        return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 10)}, transparent ${pct(t * 10)}, transparent 10%)` }), base, entering);
+      }
+      case "wedge":
+        return steps((t) => {
+          const half = Math.round(t * 18000) / 100;
+          return { maskImage: `conic-gradient(from ${360 - half}deg at 50% 50%, #000 0deg ${half * 2}deg, transparent ${half * 2}deg)` };
+        }, base, entering);
+      case "bounce": {
+        const height = Number.isFinite(cr?.height) ? cr.height : 80;
+        const drop = Math.round(height * 0.45);
+        const frames = [
+          { transform: `${base} translateY(${-drop}px)`, opacity: 0, visibility: "visible", offset: 0 },
+          { transform: base, opacity: 1, visibility: "visible", offset: 0.45 },
+          { transform: `${base} translateY(${-Math.round(drop * 0.35)}px)`, opacity: 1, visibility: "visible", offset: 0.65 },
+          { transform: base, opacity: 1, visibility: "visible", offset: 0.82 },
+          { transform: `${base} translateY(${-Math.round(drop * 0.12)}px)`, opacity: 1, visibility: "visible", offset: 0.92 },
+          { transform: base, opacity: 1, visibility: "visible", offset: 1 },
+        ];
+        return entering ? frames : leaving(frames.reverse().map((f, i) => ({ ...f, offset: i / (frames.length - 1) })));
+      }
+      case "growAndTurn": {
+        const small = { transform: `${base} scale(0.1) rotate(-90deg)`, opacity: 0, visibility: "visible" };
+        const full = { transform: base, opacity: 1, visibility: "visible" };
+        return entering ? [small, full] : leaving([full, small]);
       }
       case "swivel": {
         const flat = { transform: `${base} scaleX(0)`, opacity: 0.2, visibility: "visible" };

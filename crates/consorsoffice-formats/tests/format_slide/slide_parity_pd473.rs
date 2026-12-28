@@ -1256,11 +1256,11 @@ fn pptx_mc_transition_timing_only_choice_and_multi_choice_fallback() {
     assert!(opened_none.slides[0].ext.no_click_advance);
     assert_eq!(opened_none.slides[0].ext.advance_after_ms, Some(4000));
 
-    // 2) 3-branch MC (unsupported p159 Choice -> supported p14 Choice with timing -> Fallback):
+    // 2) 3-branch MC (unsupported future Choice -> supported p14 Choice with timing -> Fallback):
     //    winning second Choice's effect, dir, p14:dur, advClick, advTm survive and Fallback is ignored.
     let multi_choice_xml = concat!(
         "<mc:Choice xmlns:p159=\"urn:example:p159\" Requires=\"p159\">",
-        "<p:transition spd=\"slow\"><p159:morph option=\"byObject\"/></p:transition></mc:Choice>",
+        "<p:transition spd=\"slow\"><p159:unknownFuture option=\"none\"/></p:transition></mc:Choice>",
         "<mc:Choice xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" Requires=\"p14\">",
         "<p:transition spd=\"slow\" p14:dur=\"1500\" advClick=\"0\" advTm=\"4000\"><p14:vortex dir=\"l\"/></p:transition></mc:Choice>",
         "<mc:Fallback><p:transition spd=\"slow\" advTm=\"9999\"><p:fade/></p:transition></mc:Fallback>"

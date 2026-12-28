@@ -80,11 +80,14 @@
 
     // ---- 전환 ▸ 타이밍: 소리와 기간 (PD-443) -----------------------------------------------------------------------------------
 
-    // The sound the dialog will set: `{ name, mediaId }` (a clip of `slide-media.js`) or null for none.
+    // The sound the dialog will set: `{ name, mediaId }` (a clip), preset name string, "stop", or null for none (PD-443, PD-1104).
+    const SOUND_PRESETS = ext.TRANSITION_SOUND_PRESETS || new Set(["chime", "applause", "click", "laser", "whoosh", "drumroll", "camera"]);
     let sound = null;
+    let soundPreset = null;
+    let soundStop = false;
     const media = () => host.__CONSORSOFFICE_SLIDE_MEDIA__;
 
-    // 소리 lists 없음, the sound the slide has (by its name) and [다른 소리...] (a file of the audio formats of the deck's clips).
+    // 소리 lists 없음, 이전 소리 중지, 7 built-in presets, the slide's custom sound (by name) and [다른 소리...].
     function syncSoundList() {
       const list = $("slide-trans-sound");
       if (!list) return;
@@ -96,15 +99,29 @@
         current.textContent = sound.name;
         list.insertBefore(current, list.querySelector('option[value="other"]'));
       }
-      kit.setSelect("slide-trans-sound", sound ? "current" : "none");
+      const selected = sound ? "current" : soundPreset ? soundPreset : soundStop ? "stop" : "none";
+      kit.setSelect("slide-trans-sound", selected);
+      const loopBox = $("slide-trans-sound-loop");
+      if (loopBox) loopBox.disabled = !sound && !soundPreset;
     }
 
     function onSoundChosen() {
       const choice = kit.val("slide-trans-sound");
-      if (choice === "none") sound = null;
-      if (choice === "other") {
+      if (choice === "none") {
+        sound = null; soundPreset = null; soundStop = false;
+      } else if (choice === "stop") {
+        sound = null; soundPreset = null; soundStop = true;
+      } else if (choice === "other") {
         syncSoundList();
         $("slide-trans-sound-file")?.click?.();
+        return;
+      } else if (SOUND_PRESETS.has(choice)) {
+        sound = null; soundPreset = choice; soundStop = false;
+      }
+      const loopBox = $("slide-trans-sound-loop");
+      if (loopBox) {
+        loopBox.disabled = !sound && !soundPreset;
+        if (loopBox.disabled) loopBox.checked = false;
       }
     }
 
@@ -112,6 +129,8 @@
       const taken = await media()?.registerAudioFile(file, deck);
       if (!taken || taken.error) return kit.note("slide-trans-status", taken?.error || "소리를 넣지 못했습니다.");
       sound = { name: taken.name, mediaId: taken.id };
+      soundPreset = null;
+      soundStop = false;
       kit.note("slide-trans-status", "");
       return syncSoundList();
     }
@@ -128,6 +147,9 @@
       const s = slide();
       if (!s) return;
       sound = s.transitionSound ? { ...s.transitionSound } : null;
+      soundPreset = !sound && typeof s.transitionSoundPreset === "string" && SOUND_PRESETS.has(s.transitionSoundPreset) ? s.transitionSoundPreset : null;
+      soundStop = !sound && !soundPreset && s.transitionSoundStop === true;
+      kit.setChecked("slide-trans-sound-loop", (sound || soundPreset) && s.transitionSoundLoop === true);
       syncSoundList();
       const ms = ext.normalizeTransitionMs(s.transitionMs);
       kit.setVal("slide-trans-duration", ms !== undefined ? String(ms / 1000) : "");
@@ -174,8 +196,26 @@
           else s[key] = value;
         }
         // Every slide gets its own copy of the sound (a slide changed later must not change the others).
-        if (sound) s.transitionSound = { ...sound };
-        else delete s.transitionSound;
+        if (sound) {
+          s.transitionSound = { ...sound };
+          delete s.transitionSoundPreset;
+          delete s.transitionSoundStop;
+        } else if (soundPreset) {
+          delete s.transitionSound;
+          s.transitionSoundPreset = soundPreset;
+          delete s.transitionSoundStop;
+        } else if (soundStop) {
+          delete s.transitionSound;
+          delete s.transitionSoundPreset;
+          s.transitionSoundStop = true;
+        } else {
+          delete s.transitionSound;
+          delete s.transitionSoundPreset;
+          delete s.transitionSoundStop;
+        }
+        const loopOn = (sound || soundPreset) && kit.checked("slide-trans-sound-loop");
+        if (loopOn) s.transitionSoundLoop = true;
+        else delete s.transitionSoundLoop;
       }
       getPanels().renderSlideDeck(getActiveSlideIndex());
       noteActivity();

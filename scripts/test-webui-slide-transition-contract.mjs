@@ -18,11 +18,18 @@ const ALL_TRANSITIONS = [
   "none", "dissolve", "fade", "push", "wipe", "split", "zoom", "blinds", "shape", "pull", "cover",
   "newsflash", "flip", "gallery", "doors", "randomBar", "checker", "comb", "clock", "wedge", "cube",
   "rotate", "window", "vortex", "ripple", "honeycomb", "flash",
+  "cut", "random", "reveal", "switch", "ferris", "conveyor", "pan", "orbit", "glitter", "shred",
+  "flythrough", "warp", "wheelReverse", "fallOver", "drape", "curtains", "wind", "prestige",
+  "fracture", "crush", "peelOff", "pageCurl", "airplane", "origami", "morph",
 ];
 const AXIS = ["split", "randomBar", "blinds", "checker", "comb", "doors", "window"];
-const LR_ONLY = ["flip", "gallery"];
-const SIDE = ["push", "wipe", "cover", "pull", "cube", "rotate", "vortex"];
-const NO_DIRECTION = ["none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash"];
+const LR_ONLY = ["flip", "gallery", "reveal", "switch", "ferris", "conveyor"];
+const SIDE = ["push", "wipe", "cover", "pull", "cube", "rotate", "vortex", "pan", "orbit", "glitter"];
+const NO_DIRECTION = [
+  "none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash",
+  "cut", "random", "shred", "flythrough", "warp", "wheelReverse",
+  "fallOver", "drape", "curtains", "wind", "prestige", "fracture", "crush", "peelOff", "pageCurl", "airplane", "origami", "morph",
+];
 
 async function openSlide() {
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-transition-contract" });
@@ -44,7 +51,7 @@ test("transition kinds, labels, sides and source lists agree and unknown kinds f
   const h = await openSlide();
   const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const ext = h.host.__CONSORSOFFICE_SLIDE_EXT__;
-  assert.equal(Object.keys(codec.TRANSITION_LABELS).length, 27);
+  assert.equal(Object.keys(codec.TRANSITION_LABELS).length, 52);
   assert.deepEqual(sorted(Object.keys(codec.TRANSITION_LABELS)), sorted(ALL_TRANSITIONS));
   for (const kind of ALL_TRANSITIONS) assert.equal(codec.normalizeTransition(kind), kind, kind);
   for (const bad of ["spin", "", " fade ", "FADE", null, undefined, 0]) {
@@ -52,7 +59,7 @@ test("transition kinds, labels, sides and source lists agree and unknown kinds f
   }
 
   const ruleKinds = [...ext.TRANSITION_SIDE, ...ext.TRANSITION_AXIS, ...ext.TRANSITION_LR_ONLY, ...ext.TRANSITION_NO_DIRECTION];
-  assert.equal(ruleKinds.length, 27);
+  assert.equal(ruleKinds.length, 52);
   assert.deepEqual(sorted(ext.TRANSITION_SIDE), sorted(SIDE));
   assert.deepEqual(sorted(ext.TRANSITION_AXIS), sorted(AXIS));
   assert.deepEqual(sorted(ext.TRANSITION_LR_ONLY), sorted(LR_ONLY));
@@ -78,22 +85,22 @@ test("transition kinds, labels, sides and source lists agree and unknown kinds f
   }
   assert.equal(ext.transitionDirFor("spin", "left"), undefined, "unknown effect takes no side");
 
-  // The visible selects keep the gallery's 15 effects, the sides and the axis options.
+  // The visible selects and ribbon gallery expose all 52 transitions (PD-1104).
   const options = (id) => [...$(h.document, id).querySelectorAll("option")].map((o) => o.value);
-  assert.deepEqual(options("slide-transition-select"), ALL_TRANSITIONS.slice(0, 15));
-  assert.deepEqual(options("slide-trans-effect"), ALL_TRANSITIONS.slice(0, 15));
+  assert.deepEqual(options("slide-transition-select"), ALL_TRANSITIONS);
+  assert.deepEqual(options("slide-trans-effect"), ALL_TRANSITIONS);
   assert.deepEqual(options("slide-trans-dir"), ["left", "right", "top", "bottom"]);
   assert.deepEqual(options("slide-trans-axis"), ["left", "top"]);
   h.userClick(h.document.querySelector('.eo-ribbon-tab[data-ribbon-tab="transition"]'));
   await flushAsyncTurns(4);
   assert.deepEqual(
     [...h.document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")].map((t) => t.dataset.transition),
-    ALL_TRANSITIONS.slice(0, 15),
+    ALL_TRANSITIONS,
   );
 
-  // The file engine's transition enum spells the same 27 names.
+  // The file engine's transition enum spells the same 52 names.
   const rust = read("crates/consorsoffice-formats/src/rich_slide_ext/transition.rs");
-  assert.match(rust, /pub const ALL: \[Self; 27\]/);
+  assert.match(rust, /pub const ALL: \[Self; 52\]/);
   const rustNames = [...rust.matchAll(/Self::\w+ => "([A-Za-z]+)"/g)].map((m) => m[1]);
   assert.deepEqual(sorted(rustNames), sorted(ALL_TRANSITIONS));
 });
@@ -454,7 +461,7 @@ test("switching modules closes the dialog and keeps the slide transition state s
   assert.equal($(document, "slide-trans-duration").value, "1.5");
 });
 
-test("docs, docs-site and notices cross-reference the 27 transitions and their sources", () => {
+test("docs, docs-site and notices cross-reference the 52 transitions and their sources", () => {
   const slideDoc = read("docs/parity/slide.md");
   const policy = read("docs/policy-decisions.md");
   const rows = slideDoc.split("\n").filter((line) => line.startsWith("| 전환 ▸ "));
@@ -471,13 +478,13 @@ test("docs, docs-site and notices cross-reference the 27 transitions and their s
   }
   const galleryRow = rows.find((row) => row.includes("| 갤러리("));
   assert.ok(galleryRow);
-  assert.match(galleryRow, /27종/);
-  assert.match(galleryRow, /파일 전용 12종/);
+  assert.match(galleryRow, /52종/);
+  assert.match(galleryRow, /p159:morph/);
   const allRow = rows.find((row) => row.includes("| 모두 적용 |"));
   assert.ok(allRow && allRow.includes("ui/ribbon-home-extras.js"), "the ribbon 모두 적용 entry is listed");
 
   for (const text of [read("docs/format-support.md"), read("docs/DEVELOPMENT.md"), read("docs/product-spec.md")]) {
-    assert.match(text, /27종/);
+    assert.match(text, /52종/);
   }
   const siteFiles = [
     "docs-site/src/content/docs/features/overview.mdx",
@@ -490,7 +497,7 @@ test("docs, docs-site and notices cross-reference the 27 transitions and their s
   for (const rel of siteFiles) {
     const text = read(rel);
     assert.doesNotMatch(text, /\b9 transitions\b|nine slide transitions|전환 9종|전환은 9종/, rel);
-    assert.match(text, /27 (?:slide )?transitions|전환 27종|27종/, rel);
+    assert.match(text, /52 (?:slide )?transitions|전환 52종|52종/, rel);
   }
   const notices = read("THIRD_PARTY_NOTICES.md");
   for (const file of ["slide-show-setup.js", "slide-show-timing.js", "slide-preview.js", "slide-ext.js"]) {

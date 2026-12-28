@@ -433,7 +433,7 @@
       const wasEmpty = isEmptyBlock(block);
       if (wasEmpty) block.replaceChildren();
       delete block.dataset.eoFrameCopy;
-      const tail = cleanTail(splitUpTo(block, located.node, located.offset));
+      const tail = cleanTail(wasEmpty ? splitUpTo(block, block, 0) : splitUpTo(block, located.node, located.offset));
       const lead = items[0]?.type === "text" && (inList || !items[0].list) ? items.shift() : null;
       if (lead && wasEmpty && tagOf(block) === "P") block = adoptBlockLook(block, lead);
       const headChars = block.textContent.length;
@@ -452,7 +452,7 @@
         for (const node of inlineNodes(last.runs)) tail.insertBefore(node, first);
       }
       attachTail(block, tail, anchor, rest, spread, needsTail);
-      if (wasEmpty && !lead && (tagOf(anchor) === "UL" || tagOf(anchor) === "OL") && tagOf(block) === "P" && block.parentNode) {
+      if (wasEmpty && !lead && (tagOf(anchor) === "UL" || tagOf(anchor) === "OL" || tagOf(anchor) === "IMG") && tagOf(block) === "P" && block.parentNode) {
         block.parentNode.removeChild(block);
       } else if (!block.firstChild) {
         block.appendChild(document.createElement("br"));

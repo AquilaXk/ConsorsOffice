@@ -980,6 +980,8 @@
 #office-password-dialog .dialog-footer .dialog-btn:not(#btn-office-pwd-clear) { width: var(--modal-pwd-button-width); }
 #office-open-password-dialog { width: min(var(--modal-openpwd-dialog-width), calc(100vw - 32px)); }
 #doc-paste-special-dialog { overflow: visible; } /* the format list reaches below the short dialog (PD-563) */
+#doc-paste-special-dialog .custom-select.dialog-select { width: var(--modal-doc-box-width-lg); } /* fit 서식 있는 텍스트(RTF) without ellipsis (PD-1103) */
+#doc-paste-special-dialog .custom-select-menu { min-width: var(--control-width-full); }
 #doc-sources-dialog .doc-sources-tools { gap: var(--space-2); }
 #doc-sources-dialog .doc-sources-tools .dialog-label { min-width: auto; }
 #doc-sources-dialog .doc-sources-tools .dialog-text-input { flex: 1; min-width: 0; width: var(--control-width-full); }

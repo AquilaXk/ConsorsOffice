@@ -308,7 +308,7 @@
     // not given (`htmlTooLarge`, `textTooLarge` say so), so nothing that the plain paste refuses is parsed or listed.
     async function readClipboardFormats(fallbackReadText) {
       const { LIMITS: limits } = model();
-      const found = { html: "", text: "", rtf: "", image: null, htmlTooLarge: false, textTooLarge: false };
+      const found = { html: "", text: "", rtf: "", image: null, htmlTooLarge: false, textTooLarge: false, rtfTooLarge: false };
       const clip = env.navigator?.clipboard;
       if (clip && typeof clip.read === "function") {
         try {
@@ -326,9 +326,10 @@
               if (blob.size > limits.MAX_HTML_CHARS * 3) found.htmlTooLarge = true;
               else found.html = await blob.text();
             }
-            if (types.includes("text/rtf") && !found.rtf) {
+            if (types.includes("text/rtf") && !found.rtf && !found.rtfTooLarge) {
               const blob = await item.getType("text/rtf");
-              if (blob.size <= host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__.LIMITS.MAX_RTF_CHARS) found.rtf = await blob.text();
+              if (blob.size > host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__.LIMITS.MAX_RTF_CHARS) found.rtfTooLarge = true;
+              else found.rtf = await blob.text();
             }
           }
         } catch {
@@ -380,20 +381,27 @@
           return true;
         }
       }
-      // No picture on the clipboard: its text (or rich HTML) is drawn as a picture (PD-557). An HTML over its limit is
-      // refused as a whole, as for every other paste option, so its plain-text fallback is not drawn either.
-      const textPicture = found.htmlTooLarge ? null : host.__CONSORSOFFICE_DOC_TEXT_PICTURE__;
-      const png = textPicture ? await textPicture.rasterize(found, env) : null;
+      // No picture on the clipboard: its text, rich HTML, or RTF is drawn as a picture (PD-557, PD-1103). When the clipboard
+      // holds nothing usable and editor body text is selected, that selection is converted to an inline picture in one undo
+      // step (PD-1103). Over-limit clipboard payloads fail closed instead of falling back.
+      const textPicture = found.htmlTooLarge || found.rtfTooLarge ? null : host.__CONSORSOFFICE_DOC_TEXT_PICTURE__;
+      let png = textPicture ? await textPicture.rasterize(found, env) : null;
+      let picName = "붙여넣은 그림.png";
+      const root = editor();
+      if ((!png || png.byteLength === 0) && textPicture && root && !found.htmlTooLarge && !found.textTooLarge && !found.rtfTooLarge && range && !range.collapsed && !zoneOf(root, range.startContainer) && !zoneOf(root, range.endContainer ?? range.startContainer)) {
+        png = await textPicture.rasterizeSelection(root, range, env);
+        picName = "선택한 글 그림.png";
+      }
       if (png && png.byteLength > 0) {
         const file = {
           size: png.byteLength,
           type: "image/png",
-          name: "붙여넣은 그림.png",
+          name: picName,
           arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
         };
         return pasteImageFile(file, range);
       }
-      setFeedback?.(MSG_NO_PICTURE);
+      setFeedback?.(found.rtfTooLarge || found.htmlTooLarge || found.textTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_PICTURE);
       return false;
     }
 
@@ -406,7 +414,7 @@
         const rtfHtml = rtfHtmlOf(found);
         if (rtfHtml) return pasteHtmlOrText(rtfHtml, found.text, "", { fallbackRange: range, transform: null });
         if (found.text) return pasteText(found.text, MSG_DONE, range);
-        setFeedback?.(MSG_NO_CONTENT);
+        setFeedback?.(found.rtfTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_CONTENT);
         return false;
       }
       if (kind !== "text" && htmlUsable(found)) {
@@ -415,7 +423,7 @@
       }
       if (kind !== "text" && found.image && !found.text) return pasteImageFile(found.image, range);
       if (found.text) return pasteText(found.text, found.htmlTooLarge ? MSG_TOO_LARGE : MSG_DONE, range);
-      setFeedback?.(found.textTooLarge || found.htmlTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_CONTENT);
+      setFeedback?.(found.textTooLarge || found.htmlTooLarge || found.rtfTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_CONTENT);
       return false;
     }
 

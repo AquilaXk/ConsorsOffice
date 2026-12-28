@@ -38,6 +38,7 @@ mod slide_format_ipc_pd443;
 mod slide_guides_ipc_pd402;
 mod slide_image_table_ipc_pd394;
 mod slide_media_ipc_pd404;
+mod slide_media_ipc_record_pd1108;
 mod slide_parity_ipc_pd427;
 mod slide_picture_crop_ipc_pd402;
 mod slide_size_ipc_pd402;

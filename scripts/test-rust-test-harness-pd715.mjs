@@ -16,12 +16,12 @@ const HARNESSES = {
     format_hwp: { modules: 11, tests: 100 },
     format_pages: { modules: 23, tests: 179 },
     format_sheet: { modules: 74, tests: 519 },
-    format_slide: { modules: 24, tests: 189 },
+    format_slide: { modules: 25, tests: 192 },
     format_zip: { modules: 2, tests: 3 },
   },
   app: {
     app_copilot: { modules: 27, tests: 141 },
-    app_doc: { modules: 39, tests: 163 },
+    app_doc: { modules: 40, tests: 168 },
     app_sheet: { modules: 47, tests: 231 },
   },
   desktop: {

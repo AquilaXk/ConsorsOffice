@@ -314,6 +314,9 @@
 .tool-dialog .dialog-input, .tool-dialog .dialog-text-input, .sheet-filter-panel .dialog-text-input, .sheet-tab-edit { height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); caret-color: var(--caret-color); color-scheme: inherit; padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); line-height: normal; outline: none; box-sizing: border-box; }
 .tool-dialog .dialog-input { width: var(--control-width-sm); flex-shrink: 0; text-align: left; font-variant-numeric: tabular-nums; }
 .tool-dialog .dialog-text-input { width: var(--control-width-full); }
+#slide-audio-record-dialog .dialog-row > .dialog-label:first-child { width: var(--dialog-label-width); min-width: var(--dialog-label-width); }
+#slide-audio-record-dialog .dialog-text-input { flex: 1 1 auto; min-width: 0; width: var(--control-width-full); }
+#slide-audio-record-dialog .dialog-status-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); text-align: left; }
 .tool-dialog .dialog-input:focus, .tool-dialog .dialog-text-input:focus, .sheet-filter-panel .dialog-text-input:focus, .sheet-tab-edit:focus { border-color: var(--color-focus-border); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 /* Combo boxes in dialogs size to their content, like the reference's `.dialog-select` (no width, `custom-select.css`: inline-flex, the trigger fills the root). */
 .tool-dialog .custom-select.dialog-select { width: var(--control-width-md); height: var(--control-height-sm); padding: 0; font-size: var(--control-font-size); border: 0; background: transparent; outline: none; }

@@ -21,6 +21,7 @@
   // A 1x1 picture for a page that cannot draw a poster (no canvas).
   const BLANK_POSTER = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   const RECORD_MAX_MS = 60000;
+  const RECORD_DEFAULT_NAME = "녹음";
   const RECORD_MIME_TYPES = ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
 
   // A mono 16-bit PCM WAV file (RIFF/WAVE) for recordings that the recorder did not make in an accepted container.
@@ -82,7 +83,7 @@
 
   function isGraphic4(b, at) {
     for (let i = at; i < at + 4; i += 1) {
-      if (b[i] <= 32 || b[i] >= 127) return false;
+      if (b[i] < 32 || b[i] >= 127) return false;
     }
     return true;
   }
@@ -463,6 +464,11 @@
       return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
     };
 
+    const cleanRecordName = (value) => {
+      const name = [...String(value ?? "").replace(/[\u0000-\u001f\u007f-\u009f<>"&/\\]/g, "").trim()].slice(0, 64).join("");
+      return name || RECORD_DEFAULT_NAME;
+    };
+
     function ensureRecorder() {
       if (recUi) return recUi;
       const dialog = document.createElement("dialog");
@@ -480,8 +486,19 @@
       titleRow.appendChild(closeX);
       wrap.appendChild(titleRow);
       const body = recEl("div", "dialog-body");
-      const info = recEl("div", "dialog-row");
-      const status = recEl("span", "dialog-label", "녹음을 시작하세요");
+      const nameRow = recEl("div", "dialog-row");
+      const nameLabel = recEl("label", "dialog-label", "이름");
+      nameLabel.setAttribute("for", "slide-audio-record-name");
+      const nameInput = recEl("input", "dialog-text-input");
+      nameInput.type = "text";
+      nameInput.id = "slide-audio-record-name";
+      nameInput.maxLength = 64;
+      nameInput.value = RECORD_DEFAULT_NAME;
+      nameRow.appendChild(nameLabel);
+      nameRow.appendChild(nameInput);
+      body.appendChild(nameRow);
+      const info = recEl("div", "dialog-status-row");
+      const status = recEl("span", "dialog-status", "녹음을 시작하세요");
       status.id = "slide-audio-record-status";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
@@ -492,10 +509,14 @@
       body.appendChild(info);
       wrap.appendChild(body);
       const footer = recEl("div", "dialog-footer");
-      const toggle = recEl("button", "dialog-btn", "녹음 시작");
+      const toggle = recEl("button", "dialog-btn", "녹음");
       toggle.type = "button";
       toggle.id = "btn-slide-record-toggle";
-      const insert = recEl("button", "dialog-btn dialog-btn-primary", "넣기");
+      const play = recEl("button", "dialog-btn", "재생");
+      play.type = "button";
+      play.id = "btn-slide-record-play";
+      play.disabled = true;
+      const insert = recEl("button", "dialog-btn dialog-btn-primary", "삽입");
       insert.type = "button";
       insert.id = "btn-slide-record-insert";
       insert.disabled = true;
@@ -503,12 +524,13 @@
       cancel.type = "button";
       cancel.id = "btn-slide-record-cancel";
       footer.appendChild(toggle);
+      footer.appendChild(play);
       footer.appendChild(insert);
       footer.appendChild(cancel);
       wrap.appendChild(footer);
       dialog.appendChild(wrap);
       document.body.appendChild(dialog);
-      const state = { dialog, status, timer, toggle, insert, cancel, stream: null, recorder: null, chunks: [], startedAt: 0, tick: null, result: null, open: false, busy: false, epoch: deckEpoch };
+      const state = { dialog, status, timer, nameInput, toggle, play, insert, cancel, stream: null, recorder: null, chunks: [], startedAt: 0, tick: null, result: null, preview: null, previewUrl: "", open: false, busy: false, epoch: deckEpoch };
       const setStatus = (text) => { state.status.textContent = text; };
       const stopTick = () => {
         if (state.tick) clearInterval(state.tick);
@@ -518,9 +540,52 @@
         for (const track of state.stream?.getTracks?.() || []) track.stop?.();
         state.stream = null;
       };
+      const stopPreview = () => {
+        const audio = state.preview;
+        state.preview = null;
+        if (audio) {
+          try { audio.onended = null; audio.pause?.(); audio.removeAttribute?.("src"); audio.load?.(); } catch { /* already gone */ }
+        }
+        if (state.previewUrl) {
+          try { host.URL?.revokeObjectURL?.(state.previewUrl); } catch { /* URL is gone with the page */ }
+          state.previewUrl = "";
+        }
+        state.play.textContent = "재생";
+        state.play.disabled = !state.result || state.recorder?.state === "recording" || state.busy;
+      };
+      const startPreview = () => {
+        if (state.preview) { stopPreview(); return; }
+        const result = state.result;
+        if (!result || typeof host.Audio !== "function") {
+          setStatus("녹음한 소리를 재생하지 못했습니다");
+          return;
+        }
+        let url = "";
+        try {
+          url = host.URL.createObjectURL(new host.Blob([result.bytes], { type: result.ext === "wav" ? "audio/wav" : "audio/mp4" }));
+          const audio = new host.Audio(url);
+          state.preview = audio;
+          state.previewUrl = url;
+          audio.onended = () => { if (state.preview === audio) stopPreview(); };
+          state.play.textContent = "재생 중지";
+          void Promise.resolve(audio.play?.()).catch(() => {
+            if (state.preview !== audio) return;
+            stopPreview();
+            if (state.open) setStatus("녹음한 소리를 재생하지 못했습니다");
+          });
+        } catch {
+          if (url) {
+            try { host.URL?.revokeObjectURL?.(url); } catch { /* URL is gone with the page */ }
+          }
+          state.preview = null;
+          state.previewUrl = "";
+          setStatus("녹음한 소리를 재생하지 못했습니다");
+        }
+      };
       const cleanup = () => {
         stopTick();
         state.open = false;
+        stopPreview();
         try { if (state.recorder?.state === "recording") { state.recorder.onstop = null; state.recorder.stop(); } } catch { /* already stopped */ }
         state.recorder = null;
         state.chunks = [];
@@ -540,7 +605,8 @@
           const type = String(rec.mimeType || chunks[0]?.type || "audio/mp4");
           const blob = new Blob(chunks, { type });
           const raw = new Uint8Array(await blob.arrayBuffer());
-          if (raw.length === 0) { setStatus("녹음한 내용이 없습니다"); return; }
+          const readyAgain = () => { state.toggle.disabled = false; state.toggle.textContent = "녹음"; state.busy = false; };
+          if (raw.length === 0) { setStatus("녹음한 내용이 없습니다"); readyAgain(); return; }
           let bytes = null;
           let ext = "";
           if (/mp4|m4a/i.test(type) && headerMatches("m4a", raw)) { bytes = raw; ext = "m4a"; }
@@ -549,19 +615,20 @@
             ext = "wav";
           }
           if (!state.open || epoch !== deckEpoch) return;
-          if (!bytes || bytes.length === 0) { setStatus("녹음한 소리를 준비하지 못했습니다"); return; }
-          if (bytes.length > MAX_CLIP_BYTES) { setStatus("녹음이 너무 깁니다: 최대 " + MAX_CLIP_BYTES / 1048576 + " MiB까지 넣을 수 있습니다"); return; }
-          state.result = { bytes, ext, name: "녹음." + ext };
+          if (!bytes || bytes.length === 0) { setStatus("녹음한 소리를 준비하지 못했습니다"); readyAgain(); return; }
+          if (bytes.length > MAX_CLIP_BYTES) { setStatus("녹음이 너무 깁니다: 최대 " + MAX_CLIP_BYTES / 1048576 + " MiB까지 넣을 수 있습니다"); readyAgain(); return; }
+          state.result = { bytes, ext };
           state.insert.disabled = false;
+          state.play.disabled = false;
           setStatus("녹음 완료 (" + recordLabel(elapsed) + ")");
           state.toggle.disabled = false;
-          state.toggle.textContent = "녹음 시작";
+          state.toggle.textContent = "녹음";
           state.busy = false;
         } catch {
           if (state.open) {
             setStatus("녹음한 소리를 준비하지 못했습니다");
             state.toggle.disabled = false;
-            state.toggle.textContent = "녹음 시작";
+            state.toggle.textContent = "녹음";
             state.busy = false;
           }
         }
@@ -575,15 +642,17 @@
           return;
         }
         state.busy = true;
+        stopPreview();
         state.result = null;
         state.insert.disabled = true;
+        state.play.disabled = true;
         setStatus("마이크 권한을 기다리는 중…");
         let stream = null;
         try {
           stream = await nav.mediaDevices.getUserMedia({ audio: true });
-        } catch {
+        } catch (err) {
           state.busy = false;
-          if (state.open) setStatus("마이크를 사용할 수 없습니다");
+          if (state.open) setStatus(err?.name === "NotAllowedError" || err?.name === "SecurityError" ? "마이크 권한이 거부되었습니다" : "마이크를 사용할 수 없습니다");
           return;
         }
         if (!state.open) {
@@ -613,7 +682,8 @@
           if (state.open) {
             setStatus("녹음하지 못했습니다");
             state.toggle.disabled = false;
-            state.toggle.textContent = "녹음 시작";
+            state.toggle.textContent = "녹음";
+            state.play.disabled = true;
           }
         };
         rec.onstop = () => {
@@ -626,13 +696,13 @@
         };
         state.startedAt = Date.now();
         state.timer.textContent = "00:00";
-        state.toggle.textContent = "녹음 중지";
+        state.toggle.textContent = "중지";
         state.toggle.disabled = false;
         state.busy = false;
         try { rec.start(); } catch {
           stopTracks();
           state.recorder = null;
-          if (state.open) { setStatus("녹음하지 못했습니다"); state.toggle.textContent = "녹음 시작"; }
+          if (state.open) { setStatus("녹음하지 못했습니다"); state.toggle.textContent = "녹음"; state.play.disabled = true; }
           return;
         }
         setStatus("녹음 중…");
@@ -657,19 +727,21 @@
           stopTracks();
           state.recorder = null;
           state.toggle.disabled = false;
-          state.toggle.textContent = "녹음 시작";
+          state.toggle.textContent = "녹음";
         }
       };
       toggle.addEventListener("click", () => {
         if (state.recorder?.state === "recording") stopRecording();
         else void startRecording();
       });
+      play.addEventListener("click", startPreview);
       insert.addEventListener("click", async () => {
         const result = state.result;
         if (!result) return;
         state.insert.disabled = true;
+        stopPreview();
         const file = {
-          name: result.name,
+          name: cleanRecordName(state.nameInput.value) + "." + result.ext,
           size: result.bytes.byteLength,
           arrayBuffer: async () => result.bytes.buffer.slice(result.bytes.byteOffset, result.bytes.byteOffset + result.bytes.byteLength),
         };
@@ -684,11 +756,15 @@
         open() {
           state.open = true;
           state.epoch = deckEpoch;
+          stopPreview();
           state.result = null;
           state.insert.disabled = true;
+          state.play.disabled = true;
+          state.play.textContent = "재생";
           state.toggle.disabled = false;
-          state.toggle.textContent = "녹음 시작";
+          state.toggle.textContent = "녹음";
           state.timer.textContent = "00:00";
+          state.nameInput.value = RECORD_DEFAULT_NAME;
           setStatus("녹음을 시작하세요");
           const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(document);
           if (kit?.openDialog) kit.openDialog("slide-audio-record-dialog");

@@ -116,13 +116,14 @@ impl MediaFormat {
     }
 }
 
-/// An ISO base media `ftyp` box first: its size covers the brand and fits the file.
+/// An ISO base media `ftyp` box first: its size covers the brand and fits the file. A 4CC brand is printable ASCII,
+/// including the space of the standard `M4A ` brand.
 fn iso_ftyp(b: &[u8]) -> bool {
     let size = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
     &b[4..8] == b"ftyp"
         && size >= 16
         && size <= b.len()
-        && b[8..12].iter().all(u8::is_ascii_graphic)
+        && b[8..12].iter().all(|c| (0x20..=0x7e).contains(c))
 }
 
 /// A QuickTime file that starts with an atom other than `ftyp`.

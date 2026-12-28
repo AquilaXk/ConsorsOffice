@@ -117,7 +117,7 @@ test("SLIDE 삽입 > 미디어 > 오디오 carries 오디오 녹음… and inser
   h.document.getElementById("btn-slide-record-toggle").click();
   await flushAsyncTurns(8);
   assert.equal(started, 1);
-  assert.equal(h.document.getElementById("btn-slide-record-toggle").textContent, "녹음 중지");
+  assert.equal(h.document.getElementById("btn-slide-record-toggle").textContent, "중지");
   h.document.getElementById("btn-slide-record-toggle").click();
   await flushAsyncTurns(20);
   assert.equal(tracksStopped, 1, "the microphone tracks are released");

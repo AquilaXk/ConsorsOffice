@@ -380,8 +380,8 @@ fn parse_biff8_sst_lengths(
                     utf8_bytes += if b < 0x80 { 1 } else { 2 };
                 }
             } else {
-                for pair in chunks[ci][pos..pos + take_chars * 2].chunks_exact(2) {
-                    let u = u16::from_le_bytes([pair[0], pair[1]]);
+                for pair in chunks[ci][pos..pos + take_chars * 2].as_chunks::<2>().0 {
+                    let u = u16::from_le_bytes(*pair);
                     utf8_bytes += if u < 0x80 {
                         1
                     } else if u < 0x800 {

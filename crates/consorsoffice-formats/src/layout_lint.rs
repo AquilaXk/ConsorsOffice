@@ -671,7 +671,7 @@ fn check_slide_density(
         }
     }
 
-    if (word_count > config.max_words_per_slide || bullet_count > config.max_bullets_per_slide)
+    !((word_count > config.max_words_per_slide || bullet_count > config.max_bullets_per_slide)
         && !report.push(LayoutIssue {
             kind: LayoutIssueKind::DensityBudgetExceeded,
             page_or_slide: slide_no,
@@ -681,12 +681,7 @@ fn check_slide_density(
                 "슬라이드 {slide_no}의 텍스트 밀도({word_count}단어, 글머리 {bullet_count}개)가 권장 상한({}단어, {}개)을 초과했습니다.",
                 config.max_words_per_slide, config.max_bullets_per_slide
             ),
-        })
-    {
-        return false;
-    }
-
-    true
+        }))
 }
 
 fn check_slide_font_floor(

@@ -212,8 +212,10 @@ fn extract_clx_piece_paragraphs(word_doc: &[u8], table: &[u8]) -> Vec<String> {
             }
         } else if let Some(slice) = word_doc.get(fc..fc.saturating_add(chars.saturating_mul(2))) {
             let u16s: Vec<u16> = slice
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
                 .collect();
             out.push_str(&String::from_utf16_lossy(&u16s));
         }

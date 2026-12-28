@@ -230,10 +230,8 @@ impl<'s> WorksheetBuilder<'s> {
                 "s" => {
                     style.get_or_insert_with(|| unescape_cow(value));
                 }
-                "cm" => {
-                    if value.trim().parse::<u32>().is_ok_and(|index| index > 0) {
-                        has_cm = true;
-                    }
+                "cm" if value.trim().parse::<u32>().is_ok_and(|index| index > 0) => {
+                    has_cm = true;
                 }
                 _ => {}
             }

@@ -1,6 +1,6 @@
 //! ConsorsOffice SHEET engine adapter backed by `xlsx6` (PD-958).
 //!
-//! All spreadsheet calculation (514 functions, dynamic arrays, volatile functions, 3D refs),
+//! All spreadsheet calculation (528 functions, dynamic arrays, volatile functions, 3D refs),
 //! OOXML `.xlsx`/`.xlsm`/`.xltx` & encrypted OOXML I/O, OpenDocument `.ods` parity I/O,
 //! BIFF8 `.xls` I/O, RFC 4180 / CP949 CSV/TSV I/O, Analysis ToolPak (19 tools), Simplex LP +
 //! GRG Nonlinear + Evolutionary Solver, Goal Seek, Data Tables, Scenarios, Pivot Tables,
@@ -102,7 +102,7 @@ pub const MAX_SHEET_SPIN_COUNT: u32 = 1_000_000;
 /// Number of canonical worksheet functions provided by `xlsx6`.
 pub const SUPPORTED_FUNCTION_COUNT: usize = xlsx6::formula::fn_registry::EXCEL_FN_CATALOG.len();
 /// Compile-time pinned function count checked against `xlsx6::formula::fn_registry::EXCEL_FN_CATALOG.len()`.
-pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 514;
+pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 528;
 const _: () = assert!(SUPPORTED_FUNCTION_COUNT == EXPECTED_SUPPORTED_FUNCTION_COUNT);
 
 /// Returns `xlsx6` [`OoxmlSecurityLimits`] clamped to ConsorsOffice PD-262 budgets.

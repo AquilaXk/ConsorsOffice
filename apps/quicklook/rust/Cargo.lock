@@ -292,9 +292,9 @@ dependencies = [
 
 [[package]]
 name = "docx4"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b90b33f3c88170f165d30f5bca29c18c2477dff3d38ecf9813dad9e44d90a1c"
+checksum = "bbdcb4eca12d551d895ce5051477f0b084917eaad34585bb08dd54cd95004ff6"
 dependencies = [
  "docx4-chart",
  "docx4-docbin",
@@ -322,15 +322,15 @@ dependencies = [
 
 [[package]]
 name = "docx4-cfb"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fccf9c9012c73a6d8aa6792b7098ee290ff3604afe66c9243bc2a5b5d3a31eed"
+checksum = "ca03ff5959d12053c20f8e824eb8585cb75f362d6a912bede90136288cc8449f"
 
 [[package]]
 name = "docx4-chart"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcdc11ca69c9ac1b6341d426240d456d10b465dbdbcfcd08e1bb2449eb3d21b6"
+checksum = "36342cdd73f00492b0eeded646feac061b4a0bdbdd5042e9027bcef4e9916eb8"
 dependencies = [
  "docx4-units",
  "docx4-xml",
@@ -338,9 +338,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-crypto"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f801a349043eacb5940e14bc507552709d16e014c73290c5423ba300f139cb60"
+checksum = "311dd771187b072921faf242254def9f955356928ace7bdb6590184979f5d3a3"
 dependencies = [
  "docx4-cfb",
  "docx4-xml",
@@ -348,9 +348,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-docbin"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21cf5ebadc21ab3e7c5a9144ed1fb224246b5d5b502cddadc300d0b6e3783cde"
+checksum = "c0c6d41777ea0c7b88ea3642dedca973986916ad37ac0c3b954149cd53a9043a"
 dependencies = [
  "docx4-cfb",
  "docx4-model",
@@ -360,9 +360,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-drawing"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3275ac3077d57e589e30ad7d27a57c3c6dd3353bdd4436af907b939eee79c0d3"
+checksum = "087e1781f7b1e48c3e0ccb63adb9bc3c722be4068d7261d7de718c1a699b9b01"
 dependencies = [
  "docx4-units",
  "docx4-xml",
@@ -370,9 +370,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-fields"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f34e468187b080cf935140c2b8c9ab74463704787bda906bb85dadf2f4be8f2"
+checksum = "fdfa9eba795b0657e72a9712909e4a636282538d72b1374b8cd5db0c8f8dc7c6"
 dependencies = [
  "docx4-numbering",
  "docx4-units",
@@ -381,15 +381,15 @@ dependencies = [
 
 [[package]]
 name = "docx4-flate"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db0537b0fc9e2f778f82ef6869fd782932bc253543f635ebed1f80529cd43d95"
+checksum = "2a75b9617c7a6425a64e9f7a3e27daf356aed440d994f385f890936ae3063f2c"
 
 [[package]]
 name = "docx4-formats"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f189f4736ce655c997491746165fc7c305d1d4583d47dc0e6c63d36c96158fd3"
+checksum = "572d896ee653566512cb110c4531ab176cfd4f3e424df9663a5f5db894eace74"
 dependencies = [
  "docx4-crypto",
  "docx4-docbin",
@@ -402,18 +402,18 @@ dependencies = [
 
 [[package]]
 name = "docx4-image"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ade8f7aee98145c37888de172bc416adefd3b9a0788a3d3810822913fd8900f9"
+checksum = "e657b63ec1e36f0799f8ba62a91c2730e1890ec3dc85287cdcaa16f0b3cba0c1"
 dependencies = [
  "docx4-flate",
 ]
 
 [[package]]
 name = "docx4-layout"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "160e4e33cfc4a7ab0c85443057bc72e74fb1514d1d57b08b470fa019170955bf"
+checksum = "d64a28b8bd720767132b73e8d3903c990bc459b9923bebbe8251ccad73f539c2"
 dependencies = [
  "docx4-chart",
  "docx4-drawing",
@@ -432,18 +432,18 @@ dependencies = [
 
 [[package]]
 name = "docx4-metafile"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a723d10ba8a7e916714c0e0fcfef4b042de6ac6364e6220196de6872c22e3914"
+checksum = "ac6b8ea035e1b7eda8a1d24a743893d61b3463932d785e55674c716641b07648"
 dependencies = [
  "docx4-image",
 ]
 
 [[package]]
 name = "docx4-model"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63374279a974fd67c2326b2ff343e34977d86d2b0dece86ffc3f8706c2ba4957"
+checksum = "1425c6f09a73902d77ad2d902b4caa8c41ab42746210244179cce98fddba741f"
 dependencies = [
  "docx4-drawing",
  "docx4-omml",
@@ -454,9 +454,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-numbering"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f0b63f13fd975023368a9d6920a6995cf2611bc6380791bd7c208e820255671"
+checksum = "0c2292f2f44b52018e0487d18991030f9200ceb17997077826ed8750437c650f"
 dependencies = [
  "docx4-units",
  "docx4-xml",
@@ -464,9 +464,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-omml"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0298b2b66eb0c023bf3455d2660ab2f6b0e601d8933dd8463b7b599160e6b23"
+checksum = "021216c90ef27cd8964af1020750485ad405a1713b584cccc46156efcfc6414e"
 dependencies = [
  "docx4-units",
  "docx4-xml",
@@ -474,9 +474,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-opc"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1c85edc6bf0817f3d4de84bc577a8c9baf59f763085ee5d261e0781997c8fb8"
+checksum = "85413fb8d879092476c1a69b11c1ef9bf9b0c30a28179430ca8106f7da8fe642"
 dependencies = [
  "docx4-flate",
  "docx4-xml",
@@ -484,9 +484,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-pdf"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90e21bb9fdf0066067e3fb6d1f54cfb8291f23f6e6a3fe3b39cc13c86896a298"
+checksum = "528387b0c54e504428d5df836f2b1e2ff9655cb33e2789702556ee4922a0495d"
 dependencies = [
  "docx4-image",
  "docx4-layout",
@@ -497,15 +497,15 @@ dependencies = [
 
 [[package]]
 name = "docx4-proof"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "554a4e8538ba470b1e28b647aa132286b48bc4d4e80f2099f3f37837d96aa877"
+checksum = "7d83ede71dd471a8e697a0475508aae98684dcbf305ca5e28f9dba9511c7d44d"
 
 [[package]]
 name = "docx4-query"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c429a36b098efe257dd59001ad969f0478f3cc0c78c7732c196697e9cb8d0f3"
+checksum = "6d2ece0e8585a2bb255dcdacc13f4686153b4eeb111954839eadae68167fa9a6"
 dependencies = [
  "docx4-chart",
  "docx4-drawing",
@@ -518,9 +518,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-render"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92ece5a9bdaffdcbe0de9f4e570bca924b89383b05be4b55a88783755d1d2f54"
+checksum = "43683feac1964eecbe9d51ca1faa3355f23c98573f880283869f8322c9de5c73"
 dependencies = [
  "docx4-image",
  "docx4-layout",
@@ -532,9 +532,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-shaping"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ea833089a12b107910913aaa1802df1ab6dc263a5f02ca935d8eb9acf7f2ce2"
+checksum = "6796d2bf08024ca93b2c947757e6d8f12a81138d8e8ec84d4a532ba0ea9a1b12"
 dependencies = [
  "docx4-ttf",
  "docx4-units",
@@ -542,9 +542,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-style"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de81a78156d09f7ad499a98a63f65163584520f529e25696713d6a468813ff7c"
+checksum = "b4aac16ea08bf0c71d254a499633ff36e19180aac9604d3499a3ae1ea0f46616"
 dependencies = [
  "docx4-model",
  "docx4-units",
@@ -553,24 +553,24 @@ dependencies = [
 
 [[package]]
 name = "docx4-ttf"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a69a7924feacc6a0dc831e43155bbad9b6e7c469085c9344e1fb6213c2a73a98"
+checksum = "8a9e5f63144a59ed455a47a732f20a0e92c5e3f51c652d139a6d421c734e30fe"
 dependencies = [
  "docx4-units",
 ]
 
 [[package]]
 name = "docx4-units"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "984b467dfc6f11e97d227127beebc4fbc5f92e2c41a4358578bab0f1b879f6cf"
+checksum = "b198884d84e17e0c8a6e6410a796d681b8713f031b4bed31bb3403036d8e06bb"
 
 [[package]]
 name = "docx4-validate"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5e10871be4e992f684a4d0432fdefea8ed747bccfa3c388b897e5bc94ca2182"
+checksum = "30a22dcb6aede6c8e3581fa5b1d079cf62f467f20b1ed51e8b38306b6f3d690b"
 dependencies = [
  "docx4-opc",
  "docx4-xml",
@@ -578,9 +578,9 @@ dependencies = [
 
 [[package]]
 name = "docx4-xml"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dbb65314c0aa9b729050a5bc66a1147099c274ad951123ba40dfc8c328a0eab8"
+checksum = "3a75fae906a88e30e62c9506dc56746f1d9b63b095edd92fd66d4dd20e60a5a9"
 
 [[package]]
 name = "encoding_rs"
@@ -740,9 +740,9 @@ dependencies = [
 
 [[package]]
 name = "hwp2x"
-version = "0.5.6"
+version = "0.5.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "024ab002507d49ad75f6f4af07fc1dd1f79a73e3b89e6e469d5631c92776b323"
+checksum = "98abe163f9d7dcff1f2c7a26216fef6ed2119f2bcc30e74132bf6dc82afbe104"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -960,9 +960,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a3efc6ee4eeecdc3ff97c839b286a581adb1890f6e0b992f518fc406f6e216a"
+checksum = "3ed2ed02383ff56d48537da30a86850dd1aa3845eb5818e61701aa7079d3bc31"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -987,18 +987,18 @@ dependencies = [
 
 [[package]]
 name = "pgx2-calc"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "265f1228814291fa8f650c8025bd518a07b59464c24d5fe557662cf4c917776e"
+checksum = "27d1d2c08f639e0f122d1ffbf0102072498cfae3d32fb6f6382b2209b1e6ce15"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-chart"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddd3f800329c0efb2d693c2e028f96934c9b5e35c9e9ac6063022551943cbdb5"
+checksum = "4997f779a4ef7ad8afc6cc4649720324d4748e5de3a05fd937dd506e3bca634d"
 dependencies = [
  "pgx2-calc",
  "pgx2-contracts",
@@ -1007,9 +1007,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-container"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0cd7caf67e144990c296ab3390d1b10e6a44834bd8b9115ca6f14150e746674"
+checksum = "47bd0b4e4691c2ccecc839a382ed871f652c3060572178213cf5555e3d261d45"
 dependencies = [
  "pgx2-contracts",
  "pgx2-snappy",
@@ -1018,24 +1018,24 @@ dependencies = [
 
 [[package]]
 name = "pgx2-contracts"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a6af09d005707f733fefef45ea1ed9de71a2ce276beafef05666d76d2577054"
+checksum = "ff3592ab97fea84b4ca6bfe5a82be9e20572d2835e432cd258250e08d256ba10"
 
 [[package]]
 name = "pgx2-crypto"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14dbd55e2cae314e945f6c299fa369d254899395b8dacce9f90d94569d57a7af"
+checksum = "c41fe4aa6749233d535ded91523de151ee4af1fbe7c757604d47390f9713175d"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-drawable"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b95a1e4b80987655631b5276d62d957afbd74648898d6ac378a19598807a26bf"
+checksum = "14d1548cdf3966c77ff8acba1d2dee1848a8b4f6fe7c024b69928d25bad1251b"
 dependencies = [
  "pgx2-contracts",
  "pgx2-image",
@@ -1044,9 +1044,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-edit"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5cec56c10d3205e7352f6c78539ebef030f6f9130b837becd7500eb87362e6c"
+checksum = "ea68c403b53ec10f1d8a7d068e7be29b31a1bb4efa5ff842af968fb17b94eefc"
 dependencies = [
  "pgx2-model",
  "pgx2-wire",
@@ -1054,36 +1054,36 @@ dependencies = [
 
 [[package]]
 name = "pgx2-equation"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e224cbb8d15887b729e313a6ccb3d824fab090fdceb1794d18b1074e60fe0b4e"
+checksum = "ff1603ebe7aacdce27986a2cdfd7dfe850c4d0526a892f597f323d96159cf9bf"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-font"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92768a77325b2fc7c967f2927fa71b39582bdfe45ff9485fb984fcc513a71c10"
+checksum = "2d1c81a46eb5a0895c53b8b76f3ef6f8700f9584f64691780ba2e3b448bcd0c7"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-image"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4c28112bbd02fd9bbf04bf8bf155f7ef6ec5db3152772a970ede92119324700"
+checksum = "8e42275ac357503644faea73785de571b3f4f3d0d065a4229a4577a353d14a8a"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-layout"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39182cdb6f88532a8fa9249fe3a9b28314242305a48880c3cad27409e88e89ba"
+checksum = "fc5795d6ed51d08d5460a85a6e4b2772641337344e71bcf88a4bc1734083848f"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -1101,9 +1101,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-legacy09"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39f18ea265473ab9d2fa09bbc49f3b2862b85913c02cb6090c773da192ed55ae"
+checksum = "273466d294e60caddf9a6f42b2b5629c336374f786016df1820397740f614702"
 dependencies = [
  "pgx2-chart",
  "pgx2-container",
@@ -1115,9 +1115,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-model"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df1d97930448d3328fb47a3557db95e78e59bad20ac2abc4e8086716d419e61d"
+checksum = "c7c4e102b01508f9141fa72f30864a0ce6e7c4478a397fa3770fb591a143aa4d"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -1132,9 +1132,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-pdf"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af179220682c5d228c3cdb8d6cf0c1134f42f49b86d1d3ca6af47e9bafd2f677"
+checksum = "456617d8c9fb6e3cd96e1562aef6bd80d7e0933019447315fe21b2e06b370fc2"
 dependencies = [
  "pgx2-chart",
  "pgx2-contracts",
@@ -1150,9 +1150,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-raster"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28ea392d6eabbefeea2d6a433b55689bbb0557d92913445d454fc089fc9f11eb"
+checksum = "16fb225750132a996847c518d9649616efc2f326e248ffd6b9f87bb584f40615"
 dependencies = [
  "pgx2-chart",
  "pgx2-contracts",
@@ -1168,9 +1168,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-shaping"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22c49d1535522a99a51d3090e0d0480515a0036ed11945c59653d0b6c84a6f1d"
+checksum = "15be6226ff96f50b0a6652e302e5ea22b10ed9a4313c81eaea7f660a1c59ef2c"
 dependencies = [
  "pgx2-contracts",
  "pgx2-font",
@@ -1178,15 +1178,15 @@ dependencies = [
 
 [[package]]
 name = "pgx2-snappy"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ecf89eee027c4c24340702df8587ef7c9916765ad2da8840d46ac7365c8e454"
+checksum = "a9e38c9feb21d6c3687e039d68f1b719c10d844a8f9ea74b69d19e886bd87b02"
 
 [[package]]
 name = "pgx2-table"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ed66362ff775a7b5669d00682a50baeb159fce48e133e4a2590527197b09599"
+checksum = "562dfe73999843b5c3a18cfd46e7023c6ad2cc79fd0173f5e72789217c3804b6"
 dependencies = [
  "pgx2-calc",
  "pgx2-contracts",
@@ -1195,9 +1195,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-wire"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d410871a6a27cb0ddf8e88532abd1be9835829e1211c38044cbe0370858aa36"
+checksum = "d569a64419839b815eccae537c81cf2158f2feb72bca16da011fe9a44bac16d6"
 dependencies = [
  "pgx2-snappy",
 ]
@@ -1242,9 +1242,9 @@ dependencies = [
 
 [[package]]
 name = "pptx5"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da937feaac04cc0178fadbb07d4528c460a58a38e7833b5bec32cadd2a287b20"
+checksum = "37404469085c286545d915649e5620e66561d38a56a17952915ae60994ee3fd9"
 dependencies = [
  "pptx5-engine",
  "pptx5-geom",
@@ -1258,9 +1258,9 @@ dependencies = [
 
 [[package]]
 name = "pptx5-engine"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4734401e6a64d07892ef68e36838d9546099e745202cefc27249d13c1433c61c"
+checksum = "304df2571b26d1f53e337b12e8fb7e554e0fd757317c6c2bd4b56b5e176e26d1"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -1273,18 +1273,18 @@ dependencies = [
 
 [[package]]
 name = "pptx5-geom"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0715b4f9adab8f2a4246c853f10268b3271f845453b1fe3ac80acdef5369c3c5"
+checksum = "29b9499d6790f6700caa05f8942fb6dfc7bc3c32fdcf464648eca571eefec802"
 dependencies = [
  "pptx5-xml",
 ]
 
 [[package]]
 name = "pptx5-layout"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36f228d3874de943732b7235d05e1892bba585a026bf8fed066e7020c7900c50"
+checksum = "23230033f689f64ca5f2ec0897d7b7f63a0216cc60cae41ee166f9dcc82e5e4e"
 dependencies = [
  "pptx5-geom",
  "pptx5-model",
@@ -1293,9 +1293,9 @@ dependencies = [
 
 [[package]]
 name = "pptx5-model"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb5f41f419490b64b7333d4870a4617e1181ae9edd574d77af25f76da3b6df2"
+checksum = "ca8b9ffdf9e355c7e3521772e4a94833364542a3f3e2b4f0df4ccf76af5e0e81"
 dependencies = [
  "pptx5-geom",
  "pptx5-xml",
@@ -1303,15 +1303,13 @@ dependencies = [
 
 [[package]]
 name = "pptx5-opc"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d59c8b5d9dc506aa4a7199c09b9cec9ccedfb96184eec867da85a47300f3a7d1"
+checksum = "cc0bb063c5006db305d1e1db16b6e73a862646122b36340aaf1068112c47e604"
 
 [[package]]
 name = "pptx5-query"
-version = "0.9.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a552a0a600c3ba6db2c9d7cae1c53f062adfc7d47b512a2dbb5bdf03aa0fdb06"
+version = "0.9.3"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -1320,9 +1318,9 @@ dependencies = [
 
 [[package]]
 name = "pptx5-raster"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "655440a9f0d0cc73eed44137609d46472190f7472f392e2fbc7bb359861c562b"
+checksum = "69c55ac57df18be8a47d3308d0198ce204beb5ac82bc5dfc0ba89819559958cc"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -1333,9 +1331,9 @@ dependencies = [
 
 [[package]]
 name = "pptx5-xml"
-version = "0.9.2"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75497a64cf48cc9c726c2e6b09d930f3cc95fbfda0ccbba049e8f4566a5c47ce"
+checksum = "2b86a8d30078593e70e19774fda9eadc579669aa10952ab717ed0e8d01404bb1"
 
 [[package]]
 name = "proc-macro2"
@@ -1894,9 +1892,9 @@ dependencies = [
 
 [[package]]
 name = "xlsx6"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b2a700d259f335041cf65e6de7319704d77f14f52be3cb59db2f00c907f80f9"
+checksum = "d853cf14a34d119b4e876ffd0211e1116cea088b80f759f3d07f35e3144ad65f"
 dependencies = [
  "xlsx6-edit",
  "xlsx6-formats",
@@ -1908,9 +1906,9 @@ dependencies = [
 
 [[package]]
 name = "xlsx6-edit"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4262e0d77f46e355f4a11d64e7f9683cfac23abf89e64753e92544596063f002"
+checksum = "2907bec0b406c9429ddee94f042777c6c24624976528ef37b39683aabf25874a"
 dependencies = [
  "xlsx6-formula",
  "xlsx6-grid",
@@ -1919,9 +1917,9 @@ dependencies = [
 
 [[package]]
 name = "xlsx6-formats"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d4fb5a2a592ff9de50973a6ff278d9ffb25af6dd98091661b2a153e4d6c4a03"
+checksum = "ab91f8db0219f2785efb6a356799af2d401aff4eb7c7fb6006acf5705acfdd36"
 dependencies = [
  "xlsx6-edit",
  "xlsx6-formula",
@@ -1931,33 +1929,33 @@ dependencies = [
 
 [[package]]
 name = "xlsx6-formula"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f02eca21ef1212d03c294060a43c7a2a30909990fe5217d5626319fec39f384e"
+checksum = "58d8f4fe301f3600b100f96fe7e3ae7f1c2cb4f89a6e6a1884496478106cc2e7"
 dependencies = [
  "xlsx6-grid",
 ]
 
 [[package]]
 name = "xlsx6-grid"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2632a19014e6fcdf22ecbc4734abb8a4813b07b7ee1bb7de75d6f10c5ffe2f8f"
+checksum = "ae13d37c863d1049e8d9f63edf5dc1350304b119090017f1c2210a12dd554faa"
 
 [[package]]
 name = "xlsx6-ooxml"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8194ce11d3b0f5381d107d1c6941dfddceaf1ca34497f075d0298ac68f76b000"
+checksum = "7b55d6d3d677703de521b7fa19c7512c3eac657df8c1a2466aa14a995393ceb7"
 dependencies = [
  "xlsx6-grid",
 ]
 
 [[package]]
 name = "xlsx6-render"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3887d7972d643a5f4f8f2dc61c732abb94558d8e8a69b96da709b273ef64d745"
+checksum = "e3f916a1b3a654593afb5812be3c1b2bbfd82634d023ca6595f164499abcb6c8"
 dependencies = [
  "xlsx6-edit",
  "xlsx6-grid",

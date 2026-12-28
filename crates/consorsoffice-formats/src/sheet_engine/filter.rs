@@ -544,7 +544,7 @@ pub fn value_list(texts: &[String], excluded: &RowBits, query: &str, limit: usiz
         .into_values()
         .map(|(text, count)| ValueItem { text, count })
         .collect();
-    items.sort_by(|a, b| a.text.to_lowercase().cmp(&b.text.to_lowercase()));
+    items.sort_by_key(|a| a.text.to_lowercase());
     let more = items.len() > limit;
     items.truncate(limit);
     ValueList { items, blank, more }

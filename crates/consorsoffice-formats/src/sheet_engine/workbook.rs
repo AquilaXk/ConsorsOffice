@@ -1,4 +1,4 @@
-//! Spreadsheet and workbook calculation engines backed by `xlsx6::WorkbookEngine` (514 functions,
+//! Spreadsheet and workbook calculation engines backed by `xlsx6::WorkbookEngine` (528 functions,
 //! dynamic arrays, 3D references, volatile functions, structured references, and incremental DAG).
 
 use std::collections::{HashMap, HashSet};
@@ -2357,10 +2357,8 @@ impl StaticColPrefixSum {
                 }
                 match stored.value {
                     CellValue::Number(n) => nums.push((r1, n)),
-                    CellValue::Error(e) => {
-                        if first_error.is_none_or(|(er, _)| r1 < er) {
-                            first_error = Some((r1, e));
-                        }
+                    CellValue::Error(e) if first_error.is_none_or(|(er, _)| r1 < er) => {
+                        first_error = Some((r1, e));
                     }
                     _ => {}
                 }

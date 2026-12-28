@@ -59,16 +59,37 @@
     }
   }
 
-  // The number of windows the columns fill: the scrolled width plus one gap, in turns of a window plus one gap.
-  function pageCount({ scrollWidth, clientWidth, gap }) {
-    const turn = clientWidth + gap;
-    if (!Number.isFinite(scrollWidth) || !Number.isFinite(turn) || turn <= 0) return 1;
-    return Math.min(MAX_PAGES, Math.max(1, Math.ceil((scrollWidth + gap) / turn - 1e-9)));
+  // The columns of the editor: the border box minus its page inset, the gap between columns, and how many columns of the requested
+  // width fit in one window and how far apart they sit. `--reading-page-padding` in `shell.css` insets the columns from the page edges.
+  function columnLayout({ clientWidth, gap, padLeft = 0, padRight = 0, columnWidth = NaN }) {
+    const contentWidth = Math.max(0, clientWidth - padLeft - padRight);
+    const turn = contentWidth + gap;
+    const specified = Number.isFinite(columnWidth) && columnWidth > 0 ? columnWidth : turn;
+    const perWindow = Number.isFinite(turn) && turn > 0 ? Math.max(1, Math.floor(turn / (specified + gap))) : 1;
+    const used = perWindow === 1 ? contentWidth : (contentWidth - (perWindow - 1) * gap) / perWindow;
+    return { contentWidth, turn, perWindow, stride: used + gap };
+  }
+
+  // The width of one page turn: the columns of one window plus the gap after the window.
+  function windowWidth({ clientWidth, padLeft = 0, padRight = 0, gap }) {
+    return Math.max(0, clientWidth - padLeft - padRight) + gap;
+  }
+
+  // The number of windows the columns fill. Reading columns add trailing empty columns (`shell.css` `#doc-editor::after`)
+  // one window's worth, so WebKit's scroll area reaches past the last content window; those columns are not pages.
+  function pageCount({ scrollWidth, clientWidth, gap, padLeft = 0, padRight = 0, columnWidth = NaN, trailingColumns = 0 }) {
+    const layout = columnLayout({ clientWidth, gap, padLeft, padRight, columnWidth });
+    if (!Number.isFinite(scrollWidth) || !Number.isFinite(layout.turn) || layout.turn <= 0) return 1;
+    if (!trailingColumns) return Math.min(MAX_PAGES, Math.max(1, Math.ceil((scrollWidth + gap) / layout.turn - 1e-9)));
+    if (scrollWidth <= clientWidth + 0.01) return 1;
+    const slots = Math.max(1, Math.round((scrollWidth - padLeft + gap) / layout.stride));
+    const columns = Math.max(1, slots - trailingColumns);
+    return Math.min(MAX_PAGES, Math.max(1, Math.ceil(columns / layout.perWindow - 1e-9)));
   }
 
   // The window the scroll position is nearest to, from 0.
-  function pageIndex({ scrollLeft, clientWidth, gap }) {
-    const turn = clientWidth + gap;
+  function pageIndex({ scrollLeft, clientWidth, gap, padLeft = 0, padRight = 0 }) {
+    const turn = windowWidth({ clientWidth, padLeft, padRight, gap });
     return Number.isFinite(scrollLeft) && Number.isFinite(turn) && turn > 0 ? Math.max(0, Math.round(scrollLeft / turn)) : 0;
   }
 
@@ -102,7 +123,24 @@
     };
     const app = () => $("app");
     const editor = () => $("doc-editor");
-    const metrics = (ed) => ({ scrollWidth: ed.scrollWidth, clientWidth: ed.clientWidth, scrollLeft: ed.scrollLeft, gap: GAP_PX });
+    const metrics = (ed) => {
+      const cs = host.getComputedStyle?.(ed);
+      const padLeft = Number.parseFloat(cs?.paddingLeft) || 0;
+      const padRight = Number.parseFloat(cs?.paddingRight) || 0;
+      const columnWidth = Number.parseFloat(cs?.columnWidth);
+      // The border width keeps its fractional part for the turn arithmetic; a stubbed width that differs from clientWidth uses clientWidth.
+      const boxWidth = ed.getBoundingClientRect?.().width;
+      const clientWidth = Number.isFinite(boxWidth) && Math.abs(boxWidth - ed.clientWidth) <= 1 ? boxWidth : ed.clientWidth;
+      const layout = columnLayout({ clientWidth, gap: GAP_PX, padLeft, padRight, columnWidth });
+      // The trailing empty columns fill one window so the last page can align its right inset; each one takes one column height.
+      const contentHeight = ed.clientHeight - (Number.parseFloat(cs?.paddingTop) || 0) - (Number.parseFloat(cs?.paddingBottom) || 0);
+      const trailingColumns = Number.isFinite(columnWidth) ? layout.perWindow : 0;
+      if (trailingColumns && contentHeight > 0) ed.style.setProperty("--doc-reading-tail-height", `${trailingColumns * contentHeight}px`);
+      return {
+        scrollWidth: ed.scrollWidth, clientWidth, padLeft, padRight, columnWidth, trailingColumns,
+        scrollLeft: ed.scrollLeft, gap: GAP_PX,
+      };
+    };
 
     function setMenu(which) {
       for (const [key, [menuId, btnId]] of Object.entries(MENUS)) {
@@ -154,7 +192,8 @@
       const ed = editor();
       if (!ed) return;
       const columns = state.layout === "columns";
-      const m = metrics(ed);
+      if (!columns) ed.style.removeProperty("--doc-reading-tail-height");
+      const m = columns ? metrics(ed) : null;
       const pages = columns ? pageCount(m) : 1;
       const index = columns ? Math.min(pageIndex(m), pages - 1) : 0;
       const counter = $("doc-reading-counter");
@@ -181,7 +220,7 @@
       const index = pageIndex(m);
       const to = turnTo({ index, delta, pages: pageCount(m) });
       if (to === index) return;
-      const left = to * (m.clientWidth + GAP_PX);
+      const left = to * windowWidth(m);
       if (typeof ed.scrollTo === "function") ed.scrollTo({ left, behavior: "auto" });
       else ed.scrollLeft = left;
       paintPages();
@@ -306,6 +345,7 @@
       else ed.setAttribute("contenteditable", state.editable);
       ed.removeAttribute("aria-readonly");
       ed.scrollLeft = 0;
+      ed.style.removeProperty("--doc-reading-tail-height");
       $("doc-reading-bar").hidden = true;
       for (const name of ["docReading", "docReadingWidth", "docReadingColor", "docReadingNav"]) delete app().dataset[name];
       const notesApi = host.__CONSORSOFFICE_DOC_NOTES_API__;

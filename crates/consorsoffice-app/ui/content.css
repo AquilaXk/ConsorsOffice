@@ -138,6 +138,14 @@
 #doc-editor > p:not(.manuscript-notice) {
   margin: 0 0 8pt;
 }
+/* A long unbroken string or address wraps inside the text box in every view of the document editor and its print copies.
+   #doc-editor was contenteditable and relied on WebKit's break-word default; reading mode makes it read-only and print
+   pages clone the content out of the editor, where that default is gone and overflow:hidden would clip the line. */
+#doc-editor,
+.eo-print-body,
+.eo-print-flow {
+  overflow-wrap: anywhere;
+}
 .app-shell[data-module="HWP"] #doc-editor {
   --pg-def-t: 132.27px;
   --pg-def-x: 113.4px;

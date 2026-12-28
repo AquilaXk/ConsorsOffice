@@ -110,7 +110,9 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #app[data-doc-reading-width="narrow"] { --reading-col: 12em; }
 #app[data-doc-reading-width="wide"] { --reading-col: 40em; }
 #app[data-doc-reading="columns"] .doc-scroll-container { display: flex; flex-direction: column; overflow: hidden; padding: 0 clamp(56px, 8vw, 120px); }
-#app[data-doc-reading="columns"] #doc-editor { display: block !important; flex: 1 1 auto; min-height: 0 !important; width: 100%; max-width: none !important; box-sizing: border-box; margin: 0; padding: 40px 0 !important; columns: var(--reading-col, 40em) !important; column-gap: var(--reading-gap, 48px) !important; column-rule: none !important; column-fill: auto; overflow: hidden; background-color: var(--doc-paper); filter: none; }
+#app[data-doc-reading="columns"] #doc-editor { display: block !important; flex: 1 1 auto; min-height: 0 !important; width: 100%; max-width: none !important; box-sizing: border-box; margin: 0; padding: var(--reading-page-padding, 40px) !important; columns: var(--reading-col, 40em) !important; column-gap: var(--reading-gap, 48px) !important; column-rule: none !important; column-fill: auto; overflow: hidden; background-color: var(--doc-paper); filter: none; }
+/* A trailing column the page arithmetic skips: it lets the last content window scroll its right page inset into view. */
+#app[data-doc-reading="columns"] #doc-editor::after { content: ""; display: block; break-before: column; width: 1px; height: var(--doc-reading-tail-height, 1px); }
 #app[data-doc-reading="columns"] #doc-editor .doc-page-layer { display: none; }
 #app[data-doc-reading="columns"] #doc-editor [data-eo-pg~="m"] { margin-top: 0 !important; }
 #app[data-doc-reading="columns"] #doc-editor [data-eo-pg~="b"]::before { height: 0; shape-outside: none; }

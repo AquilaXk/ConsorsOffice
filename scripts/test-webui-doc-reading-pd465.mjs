@@ -177,6 +177,14 @@ test("the pages of the columns are whole turns of the window and the ends stop",
   assert.equal(pageIndex({ scrollLeft: 0, clientWidth: 600, gap: 40 }), 0);
   assert.equal(pageIndex({ scrollLeft: 640, clientWidth: 600, gap: 40 }), 1);
   assert.equal(pageIndex({ scrollLeft: 700, clientWidth: 600, gap: 40 }), 1, "a turn that did not finish is the page it is nearest");
+  // PD-1101: the reading columns keep the 40px page inset and add a window of trailing empty columns for the last window's right inset.
+  const wide = { clientWidth: 1075, gap: 48, padLeft: 40, padRight: 40, columnWidth: 533.33, trailingColumns: 1 };
+  assert.equal(pageCount({ ...wide, scrollWidth: 2078 }), 1, "one column plus the trailing column is one window");
+  assert.equal(pageCount({ ...wide, scrollWidth: 5207 }), 4, "four content columns plus the trailing column are four windows");
+  const narrow = { ...wide, columnWidth: 160, trailingColumns: 5 };
+  assert.equal(pageCount({ ...narrow, scrollWidth: 1075 }), 1, "a document inside one window has one window");
+  assert.equal(pageCount({ ...narrow, scrollWidth: 4164 }), 3, "fifteen narrow columns in five-column windows plus the trailing columns are three windows");
+  assert.equal(pageIndex({ scrollLeft: 2 * (995 + 48), clientWidth: 1075, gap: 48, padLeft: 40, padRight: 40 }), 2, "a padded turn is the inner column width plus the gap");
   assert.equal(turnTo({ index: 0, delta: -1, pages: 3 }), 0);
   assert.equal(turnTo({ index: 2, delta: 1, pages: 3 }), 2);
   assert.equal(turnTo({ index: 1, delta: 1, pages: 3 }), 2);

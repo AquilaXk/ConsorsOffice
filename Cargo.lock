@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "consorsoffice-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "consorsoffice-formats",
  "getrandom 0.4.3",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "consorsoffice-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "apple-native-keyring-store",
  "consorsoffice-app",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "consorsoffice-formats"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "adler2",
  "aes",

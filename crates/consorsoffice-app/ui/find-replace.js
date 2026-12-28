@@ -60,6 +60,7 @@
       allBtn: byId("btn-find-all"), cancelBtn: byId("btn-find-cancel"), switchReplaceBtn: byId("btn-find-switch-replace"),
     });
     const isPagesDoc = () => getActiveModule() === "DOC" && byId("doc-editor")?.dataset?.eoDocFlavor === "pages";
+    const isReadingMode = () => getActiveModule() === "DOC" && Boolean(byId("app")?.dataset?.docReading);
     const layoutFor = (moduleCode) => LAYOUT_OF[moduleCode] || "legacy";
 
     function createSource(moduleCode) {
@@ -243,7 +244,7 @@
     }
 
     async function replaceCurrent() {
-      if (replacing) return;
+      if (replacing || isReadingMode()) return;
       const result = refresh();
       if (!result || matcher.empty) return;
       if (!current || !currentStillMatches()) return step(true);
@@ -263,7 +264,7 @@
     }
 
     async function replaceAll() {
-      if (replacing) return;
+      if (replacing || isReadingMode()) return;
       const result = refresh();
       if (!result || matcher.empty) return;
       if (!result.complete) return showStatus(MSG_TOO_MANY);
@@ -314,7 +315,8 @@
       const els = ui();
       const { title, replaceLabel, replaceRow, replaceButtons, replaceBtn, replaceAllBtn, sheetOptions: optionsRow } = els;
       const layout = els.dialog.dataset.findLayout || "legacy";
-      const replacing = mode === "replace" && !FIND_ONLY_KINDS.has(source?.kind);
+      const readOnlyFind = FIND_ONLY_KINDS.has(source?.kind) || isReadingMode();
+      const replacing = mode === "replace" && !readOnlyFind;
       const pages = isPagesDoc();
       els.dialog.dataset.findReplacing = replacing ? "true" : "false";
       if (layout === "sheet") title.textContent = "찾기 및 바꾸기";
@@ -353,6 +355,9 @@
       if (els.tabReplace) {
         els.tabReplace.classList.toggle("active", replacing);
         els.tabReplace.setAttribute("aria-selected", String(replacing));
+        els.tabReplace.disabled = readOnlyFind;
+        if (readOnlyFind) els.tabReplace.setAttribute("aria-disabled", "true");
+        else els.tabReplace.removeAttribute("aria-disabled");
       }
       const withOptions = layout === "word" || layout === "pdf";
       if (els.optionsHeading) els.optionsHeading.hidden = !withOptions;
@@ -541,7 +546,7 @@
         });
         els.tabFind?.addEventListener("click", () => { applyMode("find"); search(); });
         els.tabReplace?.addEventListener("click", () => {
-          if (FIND_ONLY_KINDS.has(source?.kind)) return;
+          if (FIND_ONLY_KINDS.has(source?.kind) || isReadingMode()) return;
           applyMode("replace");
           search();
         });

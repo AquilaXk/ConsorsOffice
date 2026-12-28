@@ -69,6 +69,7 @@
     let fallbackCaret = null;
     let savedCommentRange = null;
     let paneDismissed = false;
+    let readingPaneOverride = null;
     let activeCommentId = null;
     const initialReviewPrefs = readReviewPrefs();
     let reviewerFilter = initialReviewPrefs.reviewerFilter;
@@ -285,11 +286,12 @@
       const shownRevisions = reviewerFilter ? revisions.filter((r) => authorOf(r) === reviewerFilter) : revisions;
       const balloonRevisions = balloonMode === "all" ? shownRevisions : [];
       const trackOn = root?.dataset?.eoTrackChanges === "true";
-      const pinned = pane.dataset.eoReviewPinned === "1";
+      const isReading = Boolean(document.getElementById("app")?.dataset?.docReading);
+      const pinned = pane.dataset.eoReviewPinned === "1" || (isReading && readingPaneOverride === true);
       const hasAny = shownComments.length > 0 || shownRevisions.length > 0 || trackOn;
       if (pinned) paneDismissed = false;
       else if (!hasAny) paneDismissed = false;
-      const visible = isDocOnly() && (hasAny || pinned) && !paneDismissed;
+      const visible = isDocOnly() && (isReading ? readingPaneOverride === true : ((hasAny || pinned) && !paneDismissed));
       const titleText = !visible
         ? ""
         : shownComments.length > 0 && (shownRevisions.length > 0 || trackOn)
@@ -746,7 +748,16 @@
       savedCommentRange = null;
     }
 
+    function setReadingPaneVisible(on) {
+      readingPaneOverride = on === null || on === undefined ? null : Boolean(on);
+      lastReviewFingerprint = "";
+      syncAll();
+      syncDock();
+      return readingPaneOverride;
+    }
+
     function onReviewPaneClick(ev) {
+      if (document.getElementById("app")?.dataset?.docReading) return;
       const commentBtn = ev.target?.closest?.("button[data-comment-act]");
       if (commentBtn?.dataset.commentAct === "delete") {
         const card = commentBtn.closest("[data-review-comment-id]");
@@ -859,7 +870,9 @@
       if (lazy?.onHydrate) lazy.onHydrate("doc-comment-dialog", bindCommentDialog, document);
       else bindCommentDialog();
       document.getElementById("btn-doc-review-close")?.addEventListener("click", () => {
-        paneDismissed = true;
+        const isReading = Boolean(document.getElementById("app")?.dataset?.docReading);
+        if (isReading) readingPaneOverride = false;
+        else paneDismissed = true;
         lastReviewFingerprint = "";
         const pane = document.getElementById("doc-review-pane");
         if (pane) {
@@ -871,6 +884,7 @@
           item.setAttribute("aria-checked", "false");
         }
         syncCommentShowMenu(false);
+        if (isReading) host.__CONSORSOFFICE_DOC_READING_MODE__?.onReviewPaneClosed?.();
       });
       document.getElementById("doc-review-pane")?.addEventListener("click", onReviewPaneClick);
       document.getElementById("doc-reviewer-filter")?.addEventListener("change", (ev) => {
@@ -882,7 +896,7 @@
     const api = {
       bind, handles, run, syncAll,
       insertNote, openNoteDialog, openNewCommentDialog, addComment, deleteComment,
-      deleteCommentAtCaret, goToComment, toggleShowComments,
+      deleteCommentAtCaret, goToComment, toggleShowComments, setReadingPaneVisible,
       toggleTrackChanges, recordInsertion, recordDeletion,
       acceptRevision, rejectRevision, acceptAllRevisions, rejectAllRevisions,
       setBalloonMode, balloonMode: () => balloonMode, balloonModes: BALLOON_MODES,

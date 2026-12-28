@@ -74,20 +74,39 @@
 .app-shell:not([data-module="SHEET"]) #status-sheet-ready,
 .app-shell:not([data-module="SLIDE"]) #status-slide-pos,
 .app-shell:not([data-module="SLIDE"]) #status-slide-language { display: none; }
-/* 읽기 모드 (PD-465, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
-   into a block of columns the height of the window that is turned a window at a time; the paper layout keeps the pages as the print layout. */
-.doc-reading-bar { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-4); height: 32px; padding: 0 10px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border-light); }
+/* 읽기 모드 (PD-465, PD-1101, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
+   into a block of columns the height of the window that is turned a window at a time; the paper layout keeps the pages as the print layout.
+   Reuses #outline-dialog (left docked), #doc-review-pane (right docked, read-only), and #find-dialog (find-only). */
+.doc-reading-bar { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); height: var(--control-height-lg); padding: 0 10px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border-light); position: relative; z-index: 300; }
 .doc-reading-bar[hidden] { display: none; }
 .doc-reading-bar .menu-item { position: relative; }
+.doc-reading-bar .menu-title { height: var(--control-height-sm); line-height: calc(var(--control-height-sm) - 2 * var(--control-border-width)); background: transparent; }
+.doc-reading-bar .menu-dropdown { overflow: visible; max-height: none; }
+.doc-reading-bar .md-item[role="menuitemcheckbox"] .md-icon { color: var(--color-primary-dark); }
 .doc-reading-counter { margin-left: auto; font-size: var(--font-size-sm); color: var(--ui-text-secondary); font-variant-numeric: tabular-nums; }
 .doc-reading-nav { position: fixed; top: 50%; z-index: 20; width: 32px; height: 56px; padding: 0; transform: translateY(-50%); border: 1px solid var(--ui-border-light); background: var(--ui-surface); color: var(--ui-text); }
 .doc-reading-nav:hover:not(:disabled) { background: var(--ui-hover); border-color: var(--ui-border-strong); }
 .doc-reading-nav:disabled { opacity: 0.35; }
-.doc-reading-nav-prev { left: 8px; }
-.doc-reading-nav-next { right: 8px; }
+.doc-reading-nav-prev { left: var(--space-4); }
+.doc-reading-nav-next { right: calc(var(--space-4) + var(--right-dock-offset)); }
 #app[data-doc-reading="paper"] :is(.doc-reading-nav, .doc-reading-counter) { display: none; }
 #app[data-doc-reading] :is(#menu-bar, #icon-toolbar, #doc-style-bar, #doc-mini-toolbar, .ruler-corner, .page-ruler, .v-ruler, #pages-thumbs) { display: none !important; }
 #app[data-doc-reading] .doc-studio-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+#app[data-doc-reading] .doc-studio-grid > .doc-scroll-container { grid-column: 1; grid-row: 1; }
+#app[data-doc-reading] .doc-studio-grid:has(> #doc-review-pane:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--doc-side-width, 260px); }
+#app[data-doc-reading] .doc-studio-grid:has(> #doc-review-pane:not([hidden])) > #doc-review-pane { grid-column: 2; grid-row: 1 / -1; }
+#app[data-doc-reading] .doc-studio-grid:has(> #doc-review-pane:not([hidden])[data-eo-review-orient="horizontal"]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+#app[data-doc-reading] .doc-studio-grid:has(> #doc-review-pane:not([hidden])[data-eo-review-orient="horizontal"]) > #doc-review-pane { grid-column: 1; grid-row: 2; }
+#app[data-doc-reading] .doc-review-actions { display: none; }
+#app[data-doc-reading][data-doc-reading-nav="open"] .doc-scroll-container { margin-left: var(--modal-ol-dialog-width); }
+#app[data-doc-reading][data-doc-reading-nav="open"] .doc-reading-nav-prev { left: calc(var(--modal-ol-dialog-width) + var(--space-4)); }
+body:has(> #app[data-doc-reading]) #outline-dialog.doc-outline,
+body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="true"])[data-doc-reading]) #outline-dialog.doc-outline { top: var(--control-height-lg); left: 0; right: auto; height: calc(100vh - var(--control-height-lg) - var(--statusbar-height)); max-height: calc(100vh - var(--control-height-lg) - var(--statusbar-height)); }
+body:has(> #app[data-doc-reading]) #outline-dialog.doc-outline .dialog-wrap { display: flex; flex-direction: column; height: 100%; border-radius: 0; }
+body:has(> #app[data-doc-reading]) #outline-dialog.doc-outline .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+body:has(> #app[data-doc-reading]) #outline-dialog.doc-outline .dialog-body > [role="tabpanel"] { flex: 1 1 auto; min-height: 0; height: auto; }
+body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height-lg) + var(--space-4)); right: calc(var(--space-6) + var(--right-dock-offset)); }
+#app[data-doc-reading-color="inverse"] #doc-editor span.eo-comment-range { background: color-mix(in srgb, var(--ui-warning-border) 28%, var(--doc-reading-inverse-paper)); color: var(--doc-reading-inverse-text); border-bottom-color: var(--ui-warning-border); }
 #app[data-doc-reading-width="narrow"] { --reading-col: 12em; }
 #app[data-doc-reading-width="wide"] { --reading-col: 40em; }
 #app[data-doc-reading="columns"] .doc-scroll-container { display: flex; flex-direction: column; overflow: hidden; padding: 0 clamp(56px, 8vw, 120px); }
@@ -352,6 +371,7 @@
 #find-tabs .dialog-tab { flex: 1 1 50%; min-width: 0; height: 100%; margin: 0; padding: 0 var(--space-4); border: 0; border-radius: 0; background: transparent; color: var(--color-text); font-size: var(--control-font-size); line-height: 1; }
 #find-tabs .dialog-tab + .dialog-tab { border-left: var(--control-border-width) solid var(--color-border); }
 #find-tabs .dialog-tab.active { background: var(--color-accent-bg); color: var(--color-text); border-color: transparent; border-left-color: var(--color-border); font-weight: bold; }
+#find-tabs .dialog-tab:disabled { color: var(--ui-text-muted); opacity: 0.6; cursor: default; }
 .find-dialog .find-options-heading { position: absolute; left: 0; top: 0; min-width: 0; width: auto; text-align: left; white-space: nowrap; line-height: var(--modal-find-check-height); }
 .find-dialog .find-options-rule { position: absolute; display: block; height: var(--modal-find-rule-height); background: var(--color-border); }
 .find-dialog .find-inline-label { position: absolute; min-width: 0; width: auto; text-align: left; white-space: nowrap; }

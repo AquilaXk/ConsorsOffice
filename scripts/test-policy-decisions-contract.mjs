@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1100);
-  assert.ok(stats.sections >= 936);
+  assert.equal(stats.max, 1101);
+  assert.ok(stats.sections >= 937);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -82,6 +82,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1098).title, /^올가미\(`pen-lasso`\) 리본 아이콘 참조 앱 24×24 단일 경로 통일/);
   assert.match(byNumber.get(1099).title, /^pptx5-query 0\.9\.3 아주 작은 차트 크기 패닉 로컬 패치/);
   assert.match(byNumber.get(1100).title, /^SHEET 셀 밀기 — 떠 있는 그림·차트·도형 앵커를 셀과 함께 이동/);
+  assert.match(byNumber.get(1101).title, /^DOC 읽기 모드 탐색 창·메모 표시·도구\(찾기\) 연결 및 표시 상태 영속화/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

@@ -1354,7 +1354,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .doc-review-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--label-control-gap);
   box-sizing: border-box;
   padding: var(--space-2) var(--space-6);
   background: var(--ui-bg-light);

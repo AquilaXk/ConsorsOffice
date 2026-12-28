@@ -139,6 +139,87 @@ export const docReadingPd465Steps = [
     assert.match(restored.rule, /solid/);
     assert.equal(restored.narrow, "first");
   }],
+
+  ["읽기 모드 PD-1101: 도구/보기 menus stay open with unclipped submenus, 탐색 창 + 메모 표시 sit side-by-side without overlap, and 도구 > 찾기 is read-only", async (page) => {
+    await page.evaluate((words) => {
+      const ed = document.getElementById("doc-editor");
+      ed.innerHTML = `<h1>제목 하나</h1><p>표본 문장 ${words.slice(0, 320)}</p><h2>제목 둘</h2><p>${words.slice(0, 320)}</p>`;
+      const p = ed.querySelector("p");
+      const r = document.createRange();
+      r.setStart(p.firstChild, 0);
+      r.setEnd(p.firstChild, 5);
+      window.__CONSORSOFFICE_DOC_NOTES_API__?.addComment?.("웹킷 메모", "검토자", "2026-12-28T10:00:00Z", { range: r, undo: false, feedback: false });
+      localStorage.removeItem("consorsoffice.doc.readingMode");
+    }, WORDS);
+    await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="view-reading"]').click());
+    await page.waitForFunction(() => document.getElementById("app").dataset.docReading === "columns");
+    // Default reading mode hides comments pane even when document has comments.
+    assert.equal(await page.evaluate(() => document.getElementById("doc-review-pane").hidden), true);
+
+    // 보기 menu stays visibly open (regression for menu-keyboard click-outside guard).
+    await page.click("#btn-doc-reading-menu");
+    const viewOpen = await page.evaluate(() => {
+      const dd = document.querySelector("#doc-reading-view-menu > .menu-dropdown");
+      const b = dd.getBoundingClientRect();
+      return { display: getComputedStyle(dd).display, overflow: getComputedStyle(dd).overflow, w: b.width, h: b.height };
+    });
+    assert.equal(viewOpen.display, "block");
+    assert.equal(viewOpen.overflow, "visible");
+    assert.ok(viewOpen.w > 120 && viewOpen.h > 120, JSON.stringify(viewOpen));
+
+    // Open 탐색 창 and 메모 표시 together.
+    await page.click('[data-doc-reading-act="nav-pane"]');
+    await page.waitForFunction(() => document.getElementById("outline-dialog").open);
+    await page.click("#btn-doc-reading-menu");
+    await page.click('[data-doc-reading-act="show-comments"]');
+    await page.waitForFunction(() => !document.getElementById("doc-review-pane").hidden);
+
+    const layout = await page.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const outline = r("#outline-dialog");
+      const review = r("#doc-review-pane");
+      const prev = r("#btn-doc-reading-prev");
+      const next = r("#btn-doc-reading-next");
+      const status = r("#status-bar");
+      const actionsDisplay = getComputedStyle(document.querySelector(".doc-review-actions")).display;
+      return { outline, review, prev, next, status, actionsDisplay };
+    });
+    assert.equal(layout.actionsDisplay, "none", "review pane mutating buttons are hidden in reading mode");
+    assert.ok(layout.outline.right <= layout.prev.left + 1, `prev button clears left nav pane (${layout.outline.right} <= ${layout.prev.left})`);
+    assert.ok(layout.next.right <= layout.review.left + 1, `next button clears right review pane (${layout.next.right} <= ${layout.review.left})`);
+    assert.ok(layout.outline.bottom <= layout.status.top + 1, "nav pane stays above status bar");
+
+    // 도구 ▸ 찾기 opens #find-dialog with replace tab disabled and shifted clear of review pane.
+    await page.click("#btn-doc-reading-tools");
+    const toolsDisplay = await page.evaluate(() => getComputedStyle(document.querySelector("#doc-reading-tools-menu > .menu-dropdown")).display);
+    assert.equal(toolsDisplay, "block");
+    await page.click('[data-doc-reading-act="find"]');
+    await page.waitForFunction(() => document.getElementById("find-dialog").open);
+    const findState = await page.evaluate(() => ({
+      replacing: document.getElementById("find-dialog").dataset.findReplacing,
+      tabReplaceDisabled: document.getElementById("find-tab-replace").disabled,
+      findRight: document.getElementById("find-dialog").getBoundingClientRect().right,
+      reviewLeft: document.getElementById("doc-review-pane").getBoundingClientRect().left,
+    }));
+    assert.equal(findState.replacing, "false");
+    assert.equal(findState.tabReplaceDisabled, true);
+    assert.ok(findState.findRight <= findState.reviewLeft + 1, `find dialog clears review pane (${findState.findRight} <= ${findState.reviewLeft})`);
+
+    // Escape closes #find-dialog first, then #outline-dialog, and keeps reading mode open until panes are closed.
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("find-dialog").open);
+    assert.equal(await page.evaluate(() => document.getElementById("app").dataset.docReading), "columns");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("outline-dialog").open);
+    assert.equal(await page.evaluate(() => document.getElementById("app").dataset.docReading), "columns");
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("consorsoffice.doc.readingMode")).navPaneOpen), false);
+
+    await page.evaluate(() => {
+      document.querySelector('[data-doc-reading-act="edit"]').click();
+      localStorage.removeItem("consorsoffice.doc.readingMode");
+    });
+    await page.waitForFunction(() => document.getElementById("app").dataset.docReading === undefined);
+  }],
 ];
 
 const addBox = (page, spec) => page.evaluate((s) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 300, h: 80, text: "글", fontSizePt: 18, ...s })?.id, spec);

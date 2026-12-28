@@ -60,12 +60,17 @@ test("a second 읽기 모드 while one is open changes nothing and the editor is
   assert.equal(editor(h).getAttribute("contenteditable"), "true", "the saved state is not the read only one");
 });
 
-test("the 보기 menu of the view has 문서 편집, 열 너비, 페이지 색 and 레이아웃 with the current labels", async () => {
+test("the 보기 and 도구 menus of the view have 문서 편집, 탐색 창, 메모 표시, 열 너비, 페이지 색, 레이아웃 and 찾기 with the current labels", async () => {
   const h = await openDoc();
+  const tools = $(h.document, "doc-reading-tools-menu");
+  assert.equal(tools.querySelector(".menu-title").textContent, "도구");
+  assert.equal(tools.querySelector('[data-doc-reading-act="find"] .md-label').textContent, "찾기");
   const menu = $(h.document, "doc-reading-view-menu");
   assert.equal(menu.querySelector(".menu-title").textContent, "보기");
   const label = (name) => h.document.querySelector(`[data-doc-reading-act="${name}"] .md-label`).textContent;
   assert.equal(label("edit"), "문서 편집");
+  assert.equal(label("nav-pane"), "탐색 창");
+  assert.equal(label("show-comments"), "메모 표시");
   assert.deepEqual(["width:narrow", "width:wide"].map(label), ["좁게", "넓게"]);
   assert.deepEqual(["color:none", "color:sepia", "color:inverse"].map(label), ["없음", "세피아", "반전"]);
   assert.deepEqual(["layout:columns", "layout:paper"].map(label), ["열 레이아웃", "용지 레이아웃"]);
@@ -83,6 +88,8 @@ test("reading mode keeps the unverified Korean submenu labels and the parity not
   ]));
   assert.deepEqual(actions, {
     edit: "문서 편집",
+    "nav-pane": "탐색 창",
+    "show-comments": "메모 표시",
     "width:narrow": "좁게",
     "width:wide": "넓게",
     "color:none": "없음",
@@ -382,7 +389,7 @@ test("macOS report_menu_state disables mutating items in 읽기 모드 and re-en
   for (const id of ["table:insert", "edit:paste", "format:bold", "file:save", "tool:palette"]) {
     assert.equal(readingDisabled.has(id), true, `${id} disabled in macOS menu during reading mode`);
   }
-  for (const id of ["view:doc-reading", "edit:copy", "view:zoom-100", "file:open", "file:print", "app:about"]) {
+  for (const id of ["view:doc-reading", "view:outline", "edit:find", "edit:copy", "view:zoom-100", "file:open", "file:print", "app:about"]) {
     assert.equal(readingDisabled.has(id), false, `${id} stays enabled in macOS menu during reading mode`);
   }
 

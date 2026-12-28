@@ -6,7 +6,7 @@
 
   const DOC_MODULES = ["DOC", "HWP"];
   const START_SHORTCUT_ACTIONS = new Set(["file-open", "file-new", "window-close", "app-quit", "recent-dialog", "palette", "view-theme"]);
-  const DOC_READING_SHORTCUT_ACTIONS = new Set(["file-open", "file-new", "window-close", "app-quit", "recent-dialog", "print", "zoom-in", "zoom-out", "view-zoom", "view-theme"]);
+  const DOC_READING_SHORTCUT_ACTIONS = new Set(["file-open", "file-new", "window-close", "app-quit", "recent-dialog", "print", "find", "zoom-in", "zoom-out", "view-zoom", "view-theme"]);
   // Parts of the window that are not the editing area: the web view's own right-click menu has
   // nothing to offer there (the editing area and text fields keep it). Reference implementation (MIT, Copyright (c) 2025-2026 Edward Kim; see THIRD_PARTY_NOTICES.md),
   // `apps/studio-host/src/core/desktop-chrome.ts`: the same chrome selector and context-menu guard.
@@ -199,6 +199,7 @@
       if (!binding) return false;
       if (isStartWindow() && !START_SHORTCUT_ACTIONS.has(binding.action)) return false;
       if (document.getElementById("app")?.dataset?.docReading && !DOC_READING_SHORTCUT_ACTIONS.has(binding.action)) return false;
+      if (document.getElementById("app")?.dataset?.docReading && binding.action === "find" && (isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement))) return false;
       if (binding.macControl && isMacClient() && !e.ctrlKey) return false;
       if (binding.notMac && isMacClient()) return false;
       if (binding.module && getActiveModule() !== binding.module) return false;

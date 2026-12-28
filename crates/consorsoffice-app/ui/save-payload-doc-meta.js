@@ -481,6 +481,9 @@
       if (meta.columns.widthsMm && meta.columns.gapsMm) {
         out.docColumnWidths = meta.columns.widthsMm.map((v) => Math.round(v * TWIPS_PER_MM));
         out.docColumnGaps = meta.columns.gapsMm.map((v) => Math.round(v * TWIPS_PER_MM));
+      } else if (meta.columns.w1Mm > 0 && meta.columns.w2Mm > 0) {
+        out.docColumnWidths = [meta.columns.w1Mm, meta.columns.w2Mm].map((v) => Math.round(v * TWIPS_PER_MM));
+        out.docColumnGaps = [meta.columns.gap, 0];
       }
     }
     return out;
@@ -492,22 +495,59 @@
     return Object.keys(packed).length > 0 ? JSON.stringify(packed) : "";
   }
 
+  const openColumnsKey = (columns, look) => {
+    const widths = Array.isArray(columns.widthsTwips) ? columns.widthsTwips.join(",") : "";
+    const gaps = Array.isArray(columns.gapsTwips) ? columns.gapsTwips.join(",") : "";
+    const gap = Number.isInteger(columns.gapTwips) ? columns.gapTwips : 720;
+    return [columns.count, columns.equal === false ? 0 : 1, gap, look?.separator === true ? 1 : 0, look?.narrow ?? "none", widths, gaps].join("|");
+  };
+
+  // The document-wide columns of an opened file: every paragraph shares one column layout and no paragraph ends a section.
+  // A file whose columns live in sections (a continuous break at `이 지점부터` or differing sections) keeps them on the blocks.
+  function docColumnsOfOpen(res) {
+    const paragraphs = (res?.blocks ?? []).filter((b) => b?.type === "paragraph");
+    if (paragraphs.length === 0 || paragraphs.some((b) => b.sectionBreak)) return null;
+    const first = paragraphs[0];
+    if (!first.columns || !Number.isInteger(first.columns.count) || first.columns.count < 2 || first.columns.count > 16) return null;
+    const key = openColumnsKey(first.columns, first.columnLook);
+    if (!paragraphs.every((b) => b.columns && openColumnsKey(b.columns, b.columnLook) === key)) return null;
+    return { columns: first.columns, look: first.columnLook };
+  }
+
+  function openColumnsMeta(opened) {
+    if (!opened) return undefined;
+    const { columns } = opened;
+    const look = opened.look;
+    let dims = {};
+    if (columns.count >= 3 && Array.isArray(columns.widthsTwips) && Array.isArray(columns.gapsTwips)
+      && columns.widthsTwips.length === columns.count && columns.gapsTwips.length === columns.count) {
+      dims = {
+        widthsMm: columns.widthsTwips.map((v) => Math.round((v / TWIPS_PER_MM) * 10) / 10),
+        gapsMm: columns.gapsTwips.map((v) => Math.round((v / TWIPS_PER_MM) * 10) / 10),
+      };
+    }
+    let narrow = look?.narrow === "first" || look?.narrow === "last" ? look.narrow : "none";
+    if (columns.count === 2 && Array.isArray(columns.widthsTwips) && columns.widthsTwips.length === 2
+      && columns.widthsTwips.every((v) => Number.isInteger(v) && v >= 1 && v <= 31680)) {
+      const [w1, w2] = columns.widthsTwips;
+      if (w1 !== w2) {
+        if (narrow === "none") narrow = w1 < w2 ? "first" : "last";
+        dims = {
+          w1Mm: Math.round((w1 / TWIPS_PER_MM) * 10) / 10,
+          w2Mm: Math.round((w2 / TWIPS_PER_MM) * 10) / 10,
+        };
+      }
+    }
+    return { gap: columns.gapTwips, sep: look?.separator === true, narrow, ...dims };
+  }
+
   // The settings of an opened file: the open answer's `properties`, `lineNumbers` and `watermark`. The title is a property of its own
   // only when it is not the file's name (a file is titled by its name unless its title says otherwise).
   function wordMetaOfOpen(res, fileName) {
     const stem = String(fileName ?? "").replace(/\.[^.\\/]+$/, "").trim();
     const title = String(res?.title ?? "").trim();
     const own = title && title !== stem && title !== "문서" ? { title } : {};
-    const first = (res?.blocks ?? []).find((b) => b.type === "paragraph" && b.columns?.count >= 2);
-    let dims = {};
-    if (first && first.columns.count >= 3 && Array.isArray(first.columns.widthsTwips) && Array.isArray(first.columns.gapsTwips)
-      && first.columns.widthsTwips.length === first.columns.count && first.columns.gapsTwips.length === first.columns.count) {
-      dims = {
-        widthsMm: first.columns.widthsTwips.map((v) => Math.round((v / TWIPS_PER_MM) * 10) / 10),
-        gapsMm: first.columns.gapsTwips.map((v) => Math.round((v / TWIPS_PER_MM) * 10) / 10),
-      };
-    }
-    const columns = first && { gap: first.columns.gapTwips, sep: first.columnLook?.separator === true, narrow: first.columnLook?.narrow ?? "none", ...dims };
+    const columns = openColumnsMeta(docColumnsOfOpen(res));
     let pageImage;
     const openedImage = res?.pageImage;
     if (openedImage && typeof openedImage === "object") {
@@ -587,6 +627,6 @@
   }
 
   host.__CONSORSOFFICE_SAVE_DOC_META__ = {
-    PROPERTY_KEYS, LINE_RESTARTS, DOC_LANGUAGES, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, pageStartOf, sectionCountOf, sectionIndexOfCaret,
+    PROPERTY_KEYS, LINE_RESTARTS, DOC_LANGUAGES, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, docColumnsOfOpen, pageStartOf, sectionCountOf, sectionIndexOfCaret,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

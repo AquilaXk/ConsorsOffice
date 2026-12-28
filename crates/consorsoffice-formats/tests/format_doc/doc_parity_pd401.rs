@@ -9,8 +9,8 @@ use consorsoffice_formats::rich_word_blocks::{
 };
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichColumns, RichDocument,
-    RichImageWrap, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
-    ZipSecurityPolicy,
+    RichImageWrap, RichParagraph, RichRun, RichSectionBreak, UniversalFormatConverter,
+    ZipArchiveCodec, ZipSecurityPolicy,
 };
 
 fn decode(bytes: &[u8], name: &str) -> RichDocument {
@@ -332,6 +332,77 @@ fn three_unequal_columns_keep_each_width_and_gap() {
     let got = paragraphs(&back)[0].clone();
     assert_eq!(got.columns.map(|c| c.count), Some(3));
     assert_eq!(got.word.column_specs.as_deref(), Some(&specs[..]));
+}
+
+#[test]
+fn a_continuous_point_section_keeps_each_columns_widths_gaps_and_later_section() {
+    let specs: Box<[RichColumnSpec]> = vec![
+        RichColumnSpec {
+            width_twips: 2551,
+            gap_twips: 454,
+        },
+        RichColumnSpec {
+            width_twips: 2835,
+            gap_twips: 567,
+        },
+        RichColumnSpec {
+            width_twips: 3402,
+            gap_twips: 454,
+        },
+    ]
+    .into_boxed_slice();
+    let cols = Some(RichColumns {
+        count: 3,
+        equal: false,
+        gap_twips: 454,
+    });
+    let look = Some(RichColumnLook {
+        separator: true,
+        narrow: RichNarrowColumn::None,
+    });
+    let mut before = paragraph("앞 구역");
+    before.section_break = Some(RichSectionBreak::Continuous);
+    let mut p2 = paragraph("둘째 구역 1");
+    p2.columns = cols;
+    p2.word.column_look = look;
+    p2.word.column_specs = Some(specs.clone());
+    let mut p3 = paragraph("둘째 구역 2");
+    p3.columns = cols;
+    p3.word.column_look = look;
+    p3.word.column_specs = Some(specs.clone());
+    p3.section_break = Some(RichSectionBreak::NextPage);
+    let after = paragraph("끝 구역");
+    let doc = doc_of(vec![before, p2, p3, after]);
+
+    let bytes = encode(&doc, DocumentFormat::Docx);
+    let xml = part(&bytes, "word/document.xml");
+    assert_eq!(xml.matches("<w:sectPr>").count(), 3, "{xml}");
+    assert!(xml.contains("<w:type w:val=\"continuous\"/>"), "{xml}");
+    assert!(xml.contains("<w:type w:val=\"nextPage\"/>"), "{xml}");
+    assert!(
+        xml.contains("<w:cols w:num=\"3\" w:space=\"454\" w:equalWidth=\"0\" w:sep=\"1\">"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<w:col w:w=\"2551\" w:space=\"454\"/><w:col w:w=\"2835\" w:space=\"567\"/><w:col w:w=\"3402\" w:space=\"454\"/>"),
+        "{xml}"
+    );
+
+    let back = round_trip(&doc);
+    let got = paragraphs(&back);
+    assert_eq!(got.len(), 4);
+    assert_eq!(got[0].section_break, Some(RichSectionBreak::Continuous));
+    assert_eq!(got[0].columns, None);
+    assert_eq!(got[0].word.column_specs, None);
+    for p in &got[1..3] {
+        assert_eq!(p.columns, cols);
+        assert_eq!(p.word.column_look, look);
+        assert_eq!(p.word.column_specs.as_deref(), Some(&specs[..]));
+    }
+    assert_eq!(got[2].section_break, Some(RichSectionBreak::NextPage));
+    assert_eq!(got[3].section_break, None);
+    assert_eq!(got[3].columns, None);
+    assert_eq!(got[3].word.column_specs, None);
 }
 
 #[test]

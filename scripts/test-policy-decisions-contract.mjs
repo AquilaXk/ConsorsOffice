@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1098);
-  assert.ok(stats.sections >= 936);
+  assert.equal(stats.max, 1099);
+  assert.ok(stats.sections >= 937);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -80,6 +80,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1096).title, /^컨트롤 갤러리 스크린샷 회귀 기준선 OS 분리/);
   assert.match(byNumber.get(1097).title, /^Pages\(\.pages\) 편집 화면 UI·UX·SVG 참조 워드프로세서 기준/);
   assert.match(byNumber.get(1098).title, /^올가미\(`pen-lasso`\) 리본 아이콘 참조 앱 24×24 단일 경로 통일/);
+  assert.match(byNumber.get(1099).title, /^DOC 단 대화상자 3단 이상 개별 너비·간격·`이 지점부터` 저장\/재열기 왕복 완성/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

@@ -14,6 +14,7 @@ import {
   stopChildProcess,
 } from "./bench-webui-support.mjs";
 import { GUARD_TESTS } from "./ci-select-scope.mjs";
+import { closeNativeHwpEngine, loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 // Regression guard for CI node-tests shard hangs:
@@ -192,4 +193,123 @@ test("startRealChromeSession cleans up the engine process and UI server when bro
   const enginePid = Number(fs.readFileSync(pidFile, "utf8").trim());
   assert.ok(Number.isInteger(enginePid) && enginePid > 0);
   assert.equal(isPidAlive(enginePid), false, "failed session startup must terminate the spawned engine process");
+});
+
+test("native-hwp-client, native-hwp-worker, and hwp-bundle CI suites enforce atomic teardown and bounded waits", () => {
+  const clientSrc = readText(path.join(SCRIPTS_DIR, "test-support/native-hwp-client.mjs"));
+  assert.match(clientSrc, /execArgv:\s*\[\s*\]/, "native-hwp-client must clear execArgv so worker loading never inherits --input-type/-e");
+  assert.match(clientSrc, /const PID_SLOT\s*=\s*\d+/, "native-hwp-client must share child PID via SharedArrayBuffer before boot completes");
+  assert.match(clientSrc, /export async function closeNativeHwpEngine\s*\(/, "native-hwp-client must expose async closeNativeHwpEngine");
+  assert.match(clientSrc, /process\.kill\(-pid,\s*sig\)/, "native-hwp-client must signal the POSIX process group");
+  assert.match(clientSrc, /"SIGKILL"/, "native-hwp-client must escalate to SIGKILL");
+  assert.match(clientSrc, /process\.off\("exit",\s*onExit\)/, "native-hwp-client must remove exit listener on close/shutdown");
+  assert.match(clientSrc, /process\.off\("SIGINT",\s*onSignal\)/, "native-hwp-client must remove SIGINT listener on close/shutdown");
+  assert.match(clientSrc, /process\.off\("SIGTERM",\s*onSignal\)/, "native-hwp-client must remove SIGTERM listener on close/shutdown");
+
+  const workerSrc = readText(path.join(SCRIPTS_DIR, "test-support/native-hwp-worker.mjs"));
+  assert.match(workerSrc, /detached:\s*process\.platform\s*!==\s*"win32"/, "native-hwp-worker must run consorsoffice-app in its own POSIX process group");
+  assert.match(workerSrc, /\bstopChildProcess\s*\(/, "native-hwp-worker must reuse stopChildProcess for SIGTERM->SIGKILL teardown");
+  assert.match(workerSrc, /child\.signalCode\s*===\s*null|spawned\.signalCode\s*===\s*null|proc\.signalCode\s*===\s*null/, "native-hwp-worker must detect signal-terminated children");
+  assert.match(workerSrc, /AbortSignal\.timeout\(/, "native-hwp-worker must bound every fetch() with AbortSignal.timeout");
+  assert.match(workerSrc, /res\.body\?\.cancel\(/, "native-hwp-worker must cancel unread readiness/error response bodies");
+  assert.match(workerSrc, /process\.on\("uncaughtException"/, "native-hwp-worker must wake the main thread and clean up on uncaughtException");
+  assert.match(workerSrc, /process\.on\("unhandledRejection"/, "native-hwp-worker must wake the main thread and clean up on unhandledRejection");
+  assert.match(workerSrc, /port\.on\("close"/, "native-hwp-worker must clean up child process when the message port closes");
+
+  const ciYml = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const hwpBundleBlock = ciYml.slice(ciYml.indexOf("  hwp-bundle:"));
+  const match = hwpBundleBlock.match(/node --test\s+([^\n]+)/);
+  assert.ok(match, "ci.yml hwp-bundle must define its node --test command");
+  const suitePaths = match[1].trim().split(/\s+/);
+  assert.ok(suitePaths.length > 0, "hwp-bundle must list test suites");
+  for (const rel of suitePaths) {
+    const src = readText(path.join(REPO, rel));
+    if (!/native-hwp-client\.mjs/.test(src)) continue;
+    assert.match(src, /\b(?:t\.)?after\s*\(\s*async\s*\(\s*\)\s*=>\s*\{[\s\S]*?(?:closeNativeHwpEngine|shutdownNativeHwpEngine)\s*\(\s*\)/, `${rel} must tear down native HWP engine in after()/t.after()`);
+  }
+
+  const hwpStudioTest = readText(path.join(SCRIPTS_DIR, "test-hwp-studio.mjs"));
+  assert.match(hwpStudioTest, /if\s*\(\s*messages\.length\s*>\s*2\s*\)\s*return\s+null/, "PD-100 password retry mock must bound loop iterations");
+  for (const m of hwpStudioTest.matchAll(/\b(?:spawnSync|execFileSync)\s*\([^;]*?\);/gs)) {
+    assert.match(m[0], /\btimeout\s*:/, `test-hwp-studio.mjs subprocess call must set timeout: ${m[0]}`);
+  }
+});
+
+test("native-hwp-client escalates to SIGKILL on a SIGTERM-ignoring engine and leaves zero orphans", { skip: process.platform === "win32" }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-native-hwp-guard-"));
+  const prevEoApp = process.env.EO_APP;
+  t.after(async () => {
+    try {
+      await closeNativeHwpEngine();
+    } finally {
+      if (prevEoApp === undefined) delete process.env.EO_APP;
+      else process.env.EO_APP = prevEoApp;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  const pidFile = path.join(dir, "engine.pid");
+  const fakeEngine = path.join(dir, "fake-hwp-engine.mjs");
+  fs.writeFileSync(
+    fakeEngine,
+    [
+      `#!${process.execPath}`,
+      'import fs from "node:fs";',
+      'import http from "node:http";',
+      'process.on("SIGTERM", () => {});',
+      `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+      'const port = Number(process.argv[process.argv.indexOf("--serve") + 1]);',
+      'const srv = http.createServer((req, res) => {',
+      '  if (req.method === "POST" && req.url === "/api/ipc") {',
+      '    let body = "";',
+      '    req.on("data", (c) => { body += c; });',
+      '    req.on("end", () => {',
+      '      res.writeHead(200, { "Content-Type": "application/json" });',
+      '      res.end(JSON.stringify({ result: JSON.stringify({ ok: true, sessionId: "s1", snapshot: { pageCount: 1 } }) }));',
+      '    });',
+      '    return;',
+      '  }',
+      '  res.writeHead(200, { "Content-Type": "text/plain" });',
+      '  res.end("ok");',
+      '});',
+      'srv.listen(port, "127.0.0.1");',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+
+  process.env.EO_APP = fakeEngine;
+  const engine = loadNativeHwpEngine();
+  const doc = engine.HwpDocument.createBlank();
+  assert.equal(doc.pageCount(), 1);
+  doc.free();
+
+  const enginePid = Number(fs.readFileSync(pidFile, "utf8").trim());
+  assert.ok(Number.isInteger(enginePid) && enginePid > 0);
+  await closeNativeHwpEngine();
+  assert.equal(isPidAlive(enginePid), false, "SIGTERM-ignoring fake engine must be terminated via SIGKILL escalation");
+
+  // Calling loadNativeHwpEngine under --input-type=module -e must not hang on worker execArgv inheritance.
+  const exitEarlyEngine = path.join(dir, "exit-early-engine.mjs");
+  fs.writeFileSync(exitEarlyEngine, [`#!${process.execPath}`, "process.exit(42);"].join("\n"), { mode: 0o755 });
+  const moduleUrl = path.join(SCRIPTS_DIR, "test-support/native-hwp-client.mjs");
+  const probe = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { loadNativeHwpEngine } from ${JSON.stringify(`file://${moduleUrl}`)}; loadNativeHwpEngine();`,
+    ],
+    {
+      env: { ...process.env, EO_APP: exitEarlyEngine },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let stderr = "";
+  probe.stderr.on("data", (c) => { stderr += String(c); });
+  const probeTimer = setTimeout(() => probe.kill("SIGKILL"), 5_000);
+  probeTimer.unref?.();
+  const exitCode = await new Promise((resolve) => probe.once("exit", (code) => resolve(code)));
+  clearTimeout(probeTimer);
+  assert.notEqual(exitCode, 0, "early-exiting fake engine must fail startup");
+  assert.match(stderr, /exited early with code 42/, "execArgv: [] must surface the worker boot failure instead of hanging until timeout");
 });

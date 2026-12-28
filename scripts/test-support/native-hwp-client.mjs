@@ -10,6 +10,20 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../..");
 const EXE = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
 
+// Shared Int32Array layout (kept in sync with scripts/test-support/native-hwp-worker.mjs).
+const SEQ_SLOT = 0;
+const STATE_SLOT = 1;
+const PID_SLOT = 2;
+const SHUTDOWN_SLOT = 3;
+const CONTROL_SLOTS = 4;
+
+const STARTUP_WAIT_MS = 25_000;
+const CALL_WAIT_MS = 60_000;
+const SHUTDOWN_ACK_WAIT_MS = 2_000;
+const SYNC_KILL_WAIT_MS = 1_500;
+const ASYNC_KILL_WAIT_MS = 1_500;
+const WORKER_TERMINATE_WAIT_MS = 2_000;
+
 export function findNativeHwpApp() {
   const candidates = [
     process.env.EO_APP,
@@ -25,63 +39,266 @@ export function findNativeHwpApp() {
   return found;
 }
 
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+function signalProcessGroup(pid, sig) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  if (process.platform !== "win32") {
+    try {
+      process.kill(-pid, sig);
+      return;
+    } catch {
+      // Fall back to direct PID if child is not a process group leader.
+    }
+  }
+  try {
+    process.kill(pid, sig);
+  } catch {
+    // Already exited or inaccessible.
+  }
+}
+
+function syncSleepMs(ms) {
+  const buf = new SharedArrayBuffer(4);
+  const view = new Int32Array(buf);
+  Atomics.wait(view, 0, 0, ms);
+}
+
+function stopPidSync(pid, timeoutMs = SYNC_KILL_WAIT_MS) {
+  if (!isPidAlive(pid)) return;
+  signalProcessGroup(pid, "SIGTERM");
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && isPidAlive(pid)) {
+    syncSleepMs(25);
+  }
+  if (isPidAlive(pid)) {
+    signalProcessGroup(pid, "SIGKILL");
+    const killDeadline = Date.now() + 500;
+    while (Date.now() < killDeadline && isPidAlive(pid)) {
+      syncSleepMs(20);
+    }
+  }
+}
+
+async function stopPidAsync(pid, timeoutMs = ASYNC_KILL_WAIT_MS) {
+  if (!isPidAlive(pid)) return;
+  signalProcessGroup(pid, "SIGTERM");
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && isPidAlive(pid)) {
+    await new Promise((r) => {
+      const t = setTimeout(r, 25);
+      t.unref?.();
+    });
+  }
+  if (isPidAlive(pid)) {
+    signalProcessGroup(pid, "SIGKILL");
+    const killDeadline = Date.now() + 500;
+    while (Date.now() < killDeadline && isPidAlive(pid)) {
+      await new Promise((r) => {
+        const t = setTimeout(r, 20);
+        t.unref?.();
+      });
+    }
+  }
+}
+
+function waitForSeqAdvance(ctrl, startSeq, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    const current = Atomics.load(ctrl, SEQ_SLOT);
+    if (current !== startSeq) return "ok";
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return "timed-out";
+    Atomics.wait(ctrl, SEQ_SLOT, startSeq, remaining);
+  }
+}
+
+function takeMessage(port, matcher) {
+  while (true) {
+    const item = receiveMessageOnPort(port);
+    if (!item) return undefined;
+    const msg = item.message;
+    if (!matcher || matcher(msg)) return msg;
+  }
+}
+
+function terminateWorkerBounded(worker) {
+  let timer = null;
+  return Promise.race([
+    worker.terminate().catch(() => 0),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, WORKER_TERMINATE_WAIT_MS);
+      timer.unref?.();
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 let sharedClient = null;
 
 function createSyncClient() {
   const appPath = findNativeHwpApp();
-  const signalBuf = new SharedArrayBuffer(4);
-  const signal = new Int32Array(signalBuf);
+  const signalBuf = new SharedArrayBuffer(CONTROL_SLOTS * Int32Array.BYTES_PER_ELEMENT);
+  const ctrl = new Int32Array(signalBuf);
   const { port1, port2 } = new MessageChannel();
+  // Pass execArgv: [] so caller flags (for example --input-type=module or -e) never break the worker loader.
   const worker = new Worker(path.join(HERE, "native-hwp-worker.mjs"), {
+    execArgv: [],
     workerData: { appPath, signalBuf, port: port2 },
     transferList: [port2],
   });
   worker.unref();
   port1.unref();
 
-  Atomics.wait(signal, 0, 0, 25_000);
-  const boot = receiveMessageOnPort(port1)?.message;
-  if (!boot || !boot.ok) {
-    try { worker.terminate(); } catch { /* noop */ }
-    throw new Error(`native-hwp-client startup failed: ${boot?.error || "timeout"}`);
-  }
-  const childPid = boot.pid || 0;
-
+  let workerExited = false;
+  let workerError = null;
+  let bootPid = 0;
+  let nextReqId = 1;
   let closed = false;
+  let closePromise = null;
+
+  worker.once("error", (err) => {
+    workerError = err instanceof Error ? err.message : String(err);
+  });
+  worker.once("exit", () => {
+    workerExited = true;
+  });
+
+  function currentChildPid() {
+    return Atomics.load(ctrl, PID_SLOT) || bootPid || 0;
+  }
+
+  function detachListeners() {
+    process.off("exit", onExit);
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  }
+
   function shutdown() {
     if (closed) return;
     closed = true;
-    try {
-      Atomics.store(signal, 0, 0);
-      port1.postMessage({ shutdown: true });
-      Atomics.wait(signal, 0, 0, 2000);
-    } catch { /* noop */ }
-    if (childPid > 0) {
-      try { process.kill(childPid, "SIGTERM"); } catch { /* already exited */ }
+    detachListeners();
+    Atomics.store(ctrl, SHUTDOWN_SLOT, 1);
+    const reqId = nextReqId++;
+    if (!workerExited) {
+      const startSeq = Atomics.load(ctrl, SEQ_SLOT);
+      try {
+        port1.postMessage({ shutdown: true, id: reqId });
+        waitForSeqAdvance(ctrl, startSeq, SHUTDOWN_ACK_WAIT_MS);
+      } catch {
+        /* noop */
+      }
+    }
+    const pid = currentChildPid();
+    if (pid > 0) {
+      stopPidSync(pid, SYNC_KILL_WAIT_MS);
+      Atomics.store(ctrl, PID_SLOT, 0);
     }
     try { port1.close(); } catch { /* noop */ }
-    try { worker.terminate(); } catch { /* noop */ }
+    try { void worker.terminate(); } catch { /* noop */ }
   }
 
-  process.once("exit", shutdown);
+  function close() {
+    if (closePromise) return closePromise;
+    if (closed) return Promise.resolve();
+    closed = true;
+    detachListeners();
+    closePromise = (async () => {
+      Atomics.store(ctrl, SHUTDOWN_SLOT, 1);
+      const reqId = nextReqId++;
+      if (!workerExited) {
+        const startSeq = Atomics.load(ctrl, SEQ_SLOT);
+        try {
+          port1.postMessage({ shutdown: true, id: reqId });
+          waitForSeqAdvance(ctrl, startSeq, SHUTDOWN_ACK_WAIT_MS);
+        } catch {
+          /* noop */
+        }
+      }
+      const pid = currentChildPid();
+      if (pid > 0) {
+        await stopPidAsync(pid, ASYNC_KILL_WAIT_MS);
+        Atomics.store(ctrl, PID_SLOT, 0);
+      }
+      try { port1.close(); } catch { /* noop */ }
+      if (!workerExited) {
+        await terminateWorkerBounded(worker);
+      }
+    })();
+    return closePromise;
+  }
+
+  function onExit() {
+    shutdown();
+  }
+
+  function onSignal(sig) {
+    shutdown();
+    try {
+      process.kill(process.pid, sig);
+    } catch {
+      process.exit(sig === "SIGINT" ? 130 : 143);
+    }
+  }
+
+  const startSeq = Atomics.load(ctrl, SEQ_SLOT);
+  const bootWait = waitForSeqAdvance(ctrl, startSeq, STARTUP_WAIT_MS);
+  const boot = bootWait === "ok" ? takeMessage(port1, (m) => m && m.boot === true) : undefined;
+  if (!boot || !boot.ok) {
+    const leakedPid = currentChildPid();
+    if (leakedPid > 0) {
+      stopPidSync(leakedPid, SYNC_KILL_WAIT_MS);
+      Atomics.store(ctrl, PID_SLOT, 0);
+    }
+    try { port1.close(); } catch { /* noop */ }
+    try { void worker.terminate(); } catch { /* noop */ }
+    const reason = boot?.error || workerError || (bootWait === "timed-out" ? "timeout" : "missing boot reply");
+    throw new Error(`native-hwp-client startup failed: ${reason}`);
+  }
+  bootPid = boot.pid || 0;
+
+  process.once("exit", onExit);
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
 
   function call(payload) {
     if (closed) throw new Error("native-hwp-client is already closed");
-    Atomics.store(signal, 0, 0);
-    port1.postMessage({ payload });
-    const status = Atomics.wait(signal, 0, 0, 60_000);
-    if (status === "timed-out") {
-      throw new Error(`native-hwp-client timed out on op=${payload.op}`);
+    if (workerExited) {
+      throw new Error(`native-hwp-client worker exited unexpectedly${workerError ? `: ${workerError}` : ""}`);
     }
-    const reply = receiveMessageOnPort(port1)?.message;
-    if (!reply) throw new Error(`native-hwp-client missing reply on op=${payload.op}`);
+    const reqId = nextReqId++;
+    const seqBefore = Atomics.load(ctrl, SEQ_SLOT);
+    port1.postMessage({ id: reqId, payload });
+    const deadline = Date.now() + CALL_WAIT_MS;
+    let cursor = seqBefore;
+    let reply = null;
+    while (!reply) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new Error(`native-hwp-client timed out on op=${payload.op}`);
+      }
+      const status = waitForSeqAdvance(ctrl, cursor, remaining);
+      if (status === "timed-out") {
+        throw new Error(`native-hwp-client timed out on op=${payload.op}`);
+      }
+      cursor = Atomics.load(ctrl, SEQ_SLOT);
+      const msg = takeMessage(port1, (m) => m && (m.id === reqId || m.id === undefined));
+      if (msg) reply = msg;
+    }
     if (!reply.ok) {
       throw new Error(reply.error || `hwp_session ${payload.op} failed`);
     }
     return reply.response;
   }
 
-  return { call, shutdown };
+  return { call, shutdown, close };
 }
 
 function getClient() {
@@ -94,6 +311,14 @@ export function shutdownNativeHwpEngine() {
     const c = sharedClient;
     sharedClient = null;
     c.shutdown();
+  }
+}
+
+export async function closeNativeHwpEngine() {
+  if (sharedClient) {
+    const c = sharedClient;
+    sharedClient = null;
+    await c.close();
   }
 }
 
@@ -319,5 +544,10 @@ export function verifyHwpBytesNative(bytes, password) {
 
 export function loadNativeHwpEngine() {
   getClient();
-  return { HwpDocument, verifyHwpBytesNative, shutdown: shutdownNativeHwpEngine };
+  return {
+    HwpDocument,
+    verifyHwpBytesNative,
+    shutdown: shutdownNativeHwpEngine,
+    close: closeNativeHwpEngine,
+  };
 }

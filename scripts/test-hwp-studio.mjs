@@ -1,6 +1,6 @@
 // Tests for the hwp-studio overlay guards (PD-081): bundle static checks, override manifest and
 // bundled font verification. Uses synthetic temporary directories; no browser, no network.
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -13,10 +13,32 @@ import { resolveGitExecutable } from "./git-utils.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { stripTypeScriptTypes } from "node:module";
 import { readText } from "./test-support/read-text.mjs";
-import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+import { closeNativeHwpEngine, loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
+const SUBPROCESS_TIMEOUT_MS = 15_000;
+const tempModuleDirs = [];
+
+function trackTempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempModuleDirs.push(dir);
+  return dir;
+}
+
+after(async () => {
+  try {
+    await closeNativeHwpEngine();
+  } finally {
+    for (const dir of tempModuleDirs.splice(0)) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        /* best-effort cleanup */
+      }
+    }
+  }
+});
 
 function tmp(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -279,13 +301,17 @@ test("vendor/hwp2x-core WASM artifacts are absent in the native Rust IPC build (
 
 function makeGitRepo() {
   const dir = tmp("eo-hygiene-");
-  execFileSync(resolveGitExecutable(), ["init", "-q"], { cwd: dir });
+  execFileSync(resolveGitExecutable(), ["init", "-q"], { cwd: dir, timeout: SUBPROCESS_TIMEOUT_MS });
   write(dir, ".gitignore", "/target*/\ncrates/consorsoffice-desktop/gen/\ncrates/consorsoffice-desktop/permissions/\napps/hwp-studio/node_modules/\ncrates/consorsoffice-app/ui/hwp-studio/\n");
   return dir;
 }
 
 function runHygiene(dir) {
-  return spawnSync(process.execPath, [path.join(REPO, "scripts/check-repo-hygiene.mjs")], { cwd: dir, encoding: "utf8" });
+  return spawnSync(process.execPath, [path.join(REPO, "scripts/check-repo-hygiene.mjs")], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
 }
 
 const BANNED = Buffer.from("c3ViYWdlbnQ=", "base64").toString("utf8");
@@ -317,7 +343,10 @@ test("hygiene rejects a tracked generated editor bundle", () => {
   const dir = makeGitRepo();
   try {
     write(dir, "crates/consorsoffice-app/ui/hwp-studio/index.html", "<html></html>");
-    execFileSync(resolveGitExecutable(), ["add", "-f", "crates/consorsoffice-app/ui/hwp-studio/index.html"], { cwd: dir });
+    execFileSync(resolveGitExecutable(), ["add", "-f", "crates/consorsoffice-app/ui/hwp-studio/index.html"], {
+      cwd: dir,
+      timeout: SUBPROCESS_TIMEOUT_MS,
+    });
     const res = runHygiene(dir);
     assert.match(res.stderr, /ui\/hwp-studio is a build output and must not be tracked/);
   } finally {
@@ -412,7 +441,7 @@ function openFlowSource() {
 // The sliced flow becomes a module whose factory receives the mock engine and dialog, so the real
 // code runs unchanged without evaluating strings.
 const OPEN_FLOW_MODULE = (() => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "eo-open-flow-")), "open-flow.mjs");
+  const file = path.join(trackTempDir("eo-open-flow-"), "open-flow.mjs");
   fs.writeFileSync(
     file,
     `export function makeOpenFlow(wasm, showHwpPasswordDialog) {\n${openFlowSource()}\nreturn { open: (data, name) => loadDocumentForOpen(wasm, data, name), Cancelled: DocumentOpenCancelledError };\n}\n`
@@ -552,7 +581,10 @@ test("the password stays inside the open flow: no storage, logs, embed port or s
   }
 });
 
-test("a real protected HWP and HWPX open only with the password, and a wrong password asks again with the retry text (PD-100)", async () => {
+test("a real protected HWP and HWPX open only with the password, and a wrong password asks again with the retry text (PD-100)", async (t) => {
+  t.after(async () => {
+    await closeNativeHwpEngine();
+  });
   const engine = await loadNativeHwpEngine();
   const source = engine.HwpDocument.createBlank();
   const bytesByFormat = [
@@ -575,6 +607,7 @@ test("a real protected HWP and HWPX open only with the password, and a wrong pas
         },
         dialog: async (_name, message) => {
           messages.push(message);
+          if (messages.length > 2) return null;
           return messages.length === 1 ? "wrong-pass" : "right-pass";
         },
       });
@@ -1036,7 +1069,7 @@ test("the 셀 선택 command (table:cell-selection-enter) replays F5 through the
 // cut and copy over the embed port. A dialog's text field with the focus must take them, never the document.
 const TEXT_FIELD_EDIT = (async () => {
   const source = readText(path.join(REPO, "apps/hwp-studio/src/embed/text-field-edit.ts"));
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "eo-text-field-edit-")), "text-field-edit.mjs");
+  const file = path.join(trackTempDir("eo-text-field-edit-"), "text-field-edit.mjs");
   fs.writeFileSync(file, stripTypeScriptTypes(source));
   return import(pathToFileURL(file).href);
 })();
@@ -1089,7 +1122,7 @@ test("the embed port's automation.execute hands every edit command to the field-
 
 const DESKTOP_CHROME = (async () => {
   const source = readText(path.join(REPO, "apps/hwp-studio/src/embed/desktop-chrome.ts"));
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "eo-desktop-chrome-")), "desktop-chrome.mjs");
+  const file = path.join(trackTempDir("eo-desktop-chrome-"), "desktop-chrome.mjs");
   fs.writeFileSync(file, stripTypeScriptTypes(source));
   return import(pathToFileURL(file).href);
 })();
@@ -1273,7 +1306,7 @@ test("open pipeline: non-persisted pagehide disposes CanvasView and releases nat
 const FILE_DROP = (async () => {
   const source = readText(path.join(REPO, "apps/hwp-studio/src/embed/file-drop.ts"));
   const stripped = stripTypeScriptTypes(source).replace(/^import .*$/gm, "");
-  const file = path.join(tmp("eo-file-drop-"), "file-drop.mjs");
+  const file = path.join(trackTempDir("eo-file-drop-"), "file-drop.mjs");
   fs.writeFileSync(file, stripped);
   return import(pathToFileURL(file).href);
 })();

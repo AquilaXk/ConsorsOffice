@@ -5,8 +5,7 @@
 //! embed port. On macOS this bar is the window's one menu: the editor hides its own row there.
 
 use super::{
-    menu, MenuSpec, TokenSubmenu, APP, HELP, NEW_DOCS, PASTE, S, SELECT_ALL, SEPARATOR, THEME,
-    WINDOW,
+    menu, MenuSpec, TokenSubmenu, APP, NEW_DOCS, PASTE, S, SELECT_ALL, SEPARATOR, THEME, WINDOW,
 };
 
 pub const HWP_TOOLBOX: &str = "@hwp-toolbox";
@@ -66,7 +65,15 @@ pub const HWP_SUBMENUS: [TokenSubmenu; 12] = [
     TokenSubmenu {
         token: HWP_DOC_WINDOW,
         title: "문서 창",
-        lines: &["view:h-ruler", "view:v-ruler"],
+        lines: &[
+            "view:doc-tabs",
+            "view:status-line",
+            "view:scroll-bars",
+            "view:h-ruler",
+            "view:v-ruler",
+            SEPARATOR,
+            "view:doc-window-settings",
+        ],
     },
     TokenSubmenu {
         token: HWP_DATE_TIME,
@@ -141,6 +148,8 @@ const FILE_HWP: MenuSpec = menu(
     &[
         "file:new",
         NEW_DOCS,
+        "file:new-tab",
+        "file:document-madang",
         S,
         "file:open",
         "file:open-recent",
@@ -193,6 +202,7 @@ const VIEW_HWP: MenuSpec = menu(
         "view:clip",
         "view:doc-grid",
         "view:grid-settings",
+        "view:page-outline",
         S,
         HWP_TOOLBOX,
         HWP_DOC_WINDOW,
@@ -205,6 +215,8 @@ const INSERT_HWP: MenuSpec = menu(
     &[
         "insert:image",
         HWP_OBJECT,
+        "insert:chart",
+        "insert:cross-reference",
         HWP_CAPTION,
         S,
         "insert:symbol",
@@ -299,7 +311,19 @@ const SECURITY_HWP: MenuSpec = menu(
         "tool:review-verify",
     ],
 );
-const REVIEW_HWP: MenuSpec = menu("검토", &["tool:review-history", "tool:hwp-compare"]);
+const REVIEW_HWP: MenuSpec = menu(
+    "검토",
+    &[
+        "tool:review-history",
+        "tool:hwp-compare",
+        S,
+        "edit:track-changes-toggle",
+        "edit:track-changes",
+        "edit:track-accept-all",
+        "edit:track-reject-all",
+    ],
+);
+const HELP_HWP: MenuSpec = menu("도움말", &["help:help", "help:update-check"]);
 const TOOL_HWP: MenuSpec = menu(
     "도구",
     &[
@@ -364,5 +388,5 @@ pub const HWP: [&MenuSpec; 13] = [
     &TOOL_HWP,
     &TABLE_HWP,
     &WINDOW,
-    &HELP,
+    &HELP_HWP,
 ];

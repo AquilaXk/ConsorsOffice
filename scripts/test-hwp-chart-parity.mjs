@@ -1,67 +1,76 @@
-// HWP 입력 ▸ 차트 parity row: the pinned engine exposes chart data read/edit for existing charts only,
-// and the editor menu has no chart insertion command. The row therefore stays 없음 and records the evidence.
+// HWP 입력 ▸ 차트 패리티 행: 편집기 입력 메뉴의 `insert:chart`가 차트를 새로 넣고, 기존 차트는
+// 데이터 조회·편집으로 고친다. 세션 op(insertChart·listCharts·getChartDataByIndex·setChartDataByIndex)와
+// 엔진 insert_chart_json이 그 경로를 받는다. 이 시험은 패리티 행이 구현 사실과 맞는지 확인한다.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 
-import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
-
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readText(path.join(REPO, rel));
 
-async function loadEngine() {
-  return loadNativeHwpEngine();
-}
-
-test("hwp2x engine exposes no chart insertion API", async () => {
-  const sessionRs = readText(path.join(REPO, "crates/consorsoffice-app/src/hwp_session.rs"));
+test("hwp_session exposes chart insertion and data edit operations", () => {
+  const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");
   const ops = [...sessionRs.matchAll(/^\s*"([A-Za-z][A-Za-z0-9_]*)"\s*=>/gm)].map((match) => match[1]);
   const chartOps = [...new Set(ops.filter((name) => /chart/i.test(name)))].sort((a, b) => a.localeCompare(b));
-  assert.equal(chartOps.some((name) => /^(insert|create|add|new).*chart|chart.*(insert|create|add)/i.test(name)), false);
-
-  const engine = await loadEngine();
-  const doc = engine.HwpDocument.createBlank();
-  try {
-    for (const name of ["insertChart", "createChart", "addChart"]) {
-      assert.equal(typeof doc[name], "undefined", `${name} must not exist in the pinned engine`);
-    }
-  } finally {
-    doc.free();
+  assert.deepEqual(chartOps, ["getChartDataByIndex", "insertChart", "listCharts", "setChartDataByIndex"]);
+  const engine = read("crates/consorsoffice-formats/src/hwp_engine/session.rs");
+  for (const method of ["list_charts_json", "get_chart_data_json", "set_chart_data_json", "insert_chart_json"]) {
+    assert.ok(engine.includes(`pub fn ${method}`), `engine exposes ${method}`);
   }
 });
 
-test("the HWP editor input menu has no chart item and only handles editing an existing chart's data", () => {
-  const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));
+test("the HWP editor input menu inserts charts and edits existing chart data", () => {
+  const html = read("apps/hwp-studio/index.html");
   const start = html.indexOf('data-menu="insert"');
   const end = html.indexOf('data-menu="format"');
   assert.ok(start >= 0 && end > start, "the 입력 menu block exists");
   const inputMenu = html.slice(start, end);
-  assert.equal(inputMenu.includes('data-cmd="insert:chart"'), false);
-  assert.equal(/<span class="md-label"[^>]*>차트<\/span>/.test(inputMenu), false);
+  assert.ok(inputMenu.includes('data-cmd="insert:chart"'));
+  assert.match(inputMenu, /<span class="md-label">차트<\/span>/);
 
-  const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
+  const bundle = read("apps/hwp-studio/src/command/missing-bundle.ts");
+  for (const token of [
+    "export class ChartInsertDialog",
+    "insertChartAsync(spec)",
+    "export class ChartDataEditDialog",
+    "listChartsAsync()",
+    "setChartDataAsync(",
+  ]) {
+    assert.ok(bundle.includes(token), `missing-bundle has ${token}`);
+  }
+  const main = read("apps/hwp-studio/src/main.ts");
+  assert.ok(main.includes("chartInsertCommand"));
+  assert.ok(main.includes("chartDataEditCommand"));
   assert.match(main, /eventBus\.on\('chart-data-edit-request',\s*\(\)\s*=>\s*\{\s*dispatcher\.dispatch\('insert:chart-data-edit'\);\s*\}\);/);
-  assert.equal(/'insert:chart'/.test(main), false, "no chart insertion command is dispatched");
+  const bridge = read("apps/hwp-studio/src/core/wasm-bridge.ts");
+  for (const method of ["insertChartAsync", "listChartsAsync", "getChartDataAsync", "setChartDataAsync"]) {
+    assert.ok(bridge.includes(method), `wasm-bridge has ${method}`);
+  }
 });
 
-test("the parity row stays 없음 with source evidence and the summary remains consistent", () => {
-  const markdown = readText(path.join(REPO, "docs/parity/hwp.md"));
+test("the parity row records 차트 as 일부 with source evidence and the summary remains consistent", () => {
+  const markdown = read("docs/parity/hwp.md");
   const line = markdown.split(/\r?\n/).find((entry) => entry.startsWith("| 입력 | 차트 |"));
   assert.ok(line, "the 입력 ▸ 차트 row exists");
   const cells = line.slice(1, -1).split("|").map((cell) => cell.trim());
   assert.equal(cells.length, 6);
-  assert.deepEqual(cells.slice(0, 4), ["입력", "차트", "—", "없음"]);
+  assert.deepEqual(cells.slice(0, 4), ["입력", "차트", "차트", "일부"]);
   for (const token of [
-    "crates/consorsoffice-app/src/hwp_session.rs",
+    "PD-1116",
+    "insert:chart",
+    "ChartInsertDialog",
     "insertChart",
-    "createChart",
-    "apps/hwp-studio/index.html",
+    "listCharts",
+    "setChartDataByIndex",
     "insert:chart-data-edit",
+    "crates/consorsoffice-app/src/hwp_session.rs",
+    "crates/consorsoffice-formats/src/hwp_engine/session.rs",
+    "apps/hwp-studio/src/command/missing-bundle.ts",
   ]) {
-    assert.ok(cells[5].includes(token), `memo names ${token}`);
+    assert.ok(cells.join(" | ").includes(token), `row names ${token}`);
   }
   assert.deepEqual(checkParitySummary(REPO), []);
 });

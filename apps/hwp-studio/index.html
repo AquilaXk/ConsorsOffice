@@ -28,6 +28,8 @@
         <span class="menu-title" data-i18n="menu.file">파일</span>
         <div class="menu-dropdown">
           <div class="md-item" data-shell-cmd="new"><span class="md-icon icon-new-doc"></span><span class="md-label">새 문서</span><span class="md-shortcut">Ctrl+N</span></div>
+          <div class="md-item" data-cmd="file:new-tab"><span class="md-icon icon-new-doc"></span><span class="md-label">새 탭</span><span class="md-shortcut">Ctrl+T</span></div>
+          <div class="md-item" data-cmd="file:document-madang"><span class="md-icon"></span><span class="md-label">문서마당…</span></div>
           <div class="md-item" data-shell-cmd="open"><span class="md-icon"></span><span class="md-label">불러오기</span><span class="md-shortcut">Ctrl+O</span></div>
           <div class="md-sub" data-shell-recent>
             <span class="md-icon"></span><span class="md-label">최근 작업 문서</span><span class="md-arrow" aria-hidden="true"></span>
@@ -112,6 +114,7 @@
           <div class="md-item" data-cmd="view:toggle-clip"><span class="md-icon"></span><span class="md-label" data-i18n="command.view.toggleClip.label">잘림 보기</span></div>
           <div class="md-item" data-cmd="view:toggle-grid"><span class="md-icon icon-grid"></span><span class="md-label" data-i18n="command.view.toggleGrid.label">격자 보기</span></div>
           <div class="md-item" data-cmd="view:grid-settings"><span class="md-icon icon-grid"></span><span class="md-label" data-i18n="command.view.gridSettings.label">격자 설정</span></div>
+          <div class="md-item" role="menuitemcheckbox" aria-checked="false" data-cmd="view:page-outline"><span class="md-icon"></span><span class="md-label">쪽 윤곽</span></div>
           <div class="md-sep"></div>
           <div class="md-sub">
             <span class="md-label" data-i18n="menu.view.label.xec36d5">도구 상자</span><span class="md-arrow" aria-hidden="true"></span>
@@ -123,8 +126,13 @@
           <div class="md-sub">
             <span class="md-label">문서 창</span><span class="md-arrow" aria-hidden="true"></span>
             <div class="md-sub-panel">
+              <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:doc-tabs"><span class="md-label">문서 탭</span></div>
+              <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:status-line"><span class="md-label">상황 선</span></div>
+              <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:scroll-bars"><span class="md-label">이동 막대</span></div>
               <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:h-ruler"><span class="md-label">가로 눈금자</span></div>
               <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:v-ruler"><span class="md-label">세로 눈금자</span></div>
+              <div class="md-sep"></div>
+              <div class="md-item" data-cmd="view:doc-window-settings"><span class="md-label">문서 창 모양 설정…</span></div>
             </div>
           </div>
         </div>
@@ -138,6 +146,8 @@
           <div class="md-item" data-cmd="insert:image"><span class="md-icon icon-image"></span><span class="md-label" data-i18n="command.insert.image.label">그림</span></div>
           <div class="md-item" data-cmd="insert:textbox"><span class="md-icon icon-textbox"></span><span class="md-label" data-i18n="command.insert.textbox.label">글상자</span></div>
           <div class="md-item" data-cmd="insert:equation"><span class="md-icon"></span><span class="md-label" data-i18n="command.insert.equation.label">수식</span><span class="md-shortcut">Ctrl+N,M</span></div>
+          <div class="md-item" data-cmd="insert:chart"><span class="md-icon"></span><span class="md-label">차트</span></div>
+          <div class="md-item" data-cmd="insert:cross-reference"><span class="md-icon"></span><span class="md-label">상호 참조…</span><span class="md-shortcut">Ctrl+K,R</span></div>
           <div class="md-sep"></div>
           <div class="md-item disabled" data-cmd="insert:field"><span class="md-icon"></span><span class="md-label" data-i18n="command.insert.field.label">필드 입력</span><span class="md-shortcut">Ctrl+K,E</span></div>
           <div class="md-sep"></div>
@@ -453,6 +463,11 @@
         <div class="menu-dropdown">
           <div class="md-item" data-cmd="edit:document-history"><span class="md-icon"></span><span class="md-label" data-i18n="command.edit.documentHistory.label">문서 이력 관리</span><span class="md-shortcut">Ctrl+Shift+H</span></div>
           <div class="md-item" data-cmd="edit:compare-documents"><span class="md-icon"></span><span class="md-label" data-i18n="command.edit.compareDocuments.label">문서 비교</span><span class="md-shortcut">Alt+Shift+V</span></div>
+          <div class="md-sep"></div>
+          <div class="md-item" role="menuitemcheckbox" aria-checked="false" data-cmd="edit:track-changes-toggle"><span class="md-icon"></span><span class="md-label">변경 내용 추적</span></div>
+          <div class="md-item" data-cmd="edit:track-changes"><span class="md-icon"></span><span class="md-label">변경 내용 추적 목록…</span></div>
+          <div class="md-item" data-cmd="edit:track-accept-all"><span class="md-icon"></span><span class="md-label">변경 내용 모두 수락</span></div>
+          <div class="md-item" data-cmd="edit:track-reject-all"><span class="md-icon"></span><span class="md-label">변경 내용 모두 거부</span></div>
         </div>
       </div>
       <!-- ── 도구 ── -->
@@ -482,6 +497,8 @@
       <div class="menu-item" data-menu="help">
         <span class="menu-title">도움말</span>
         <div class="menu-dropdown">
+          <div class="md-item" data-cmd="help:help"><span class="md-icon icon-help"></span><span class="md-label">도움말</span><span class="md-shortcut">F1</span></div>
+          <div class="md-sep"></div>
           <div class="md-item" data-shell-cmd="about"><span class="md-icon icon-help"></span><span class="md-label">제품 정보</span></div>
         </div>
       </div>
@@ -741,6 +758,10 @@
       </div>
     </div>
     </header>
+
+    <div id="document-tab-bar" class="doc-tab-bar" role="tablist" aria-label="문서 탭">
+      <div id="document-tab-list" class="doc-tab-strip"></div>
+    </div>
 
     <!-- 에디터 영역 (눈금자 포함) -->
     <main id="editor-area" aria-label="문서 편집 영역" data-i18n-aria-label="ui.editorArea.ariaLabel">

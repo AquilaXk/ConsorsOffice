@@ -66,6 +66,14 @@
     "file:change-password": "file:change-password",
     "file:convert-editable": "file:convert-editable",
     "file:document-info": "file:document-info",
+    "file:new-tab": "file:new-tab", "file:document-madang": "file:document-madang",
+    "view:page-outline": "view:page-outline", "view:doc-tabs": "view:doc-tabs",
+    "view:status-line": "view:status-line", "view:scroll-bars": "view:scroll-bars",
+    "view:doc-window-settings": "view:doc-window-settings",
+    "insert:chart": "insert:chart", "insert:cross-reference": "insert:cross-reference",
+    "edit:track-changes-toggle": "edit:track-changes-toggle", "edit:track-changes": "edit:track-changes",
+    "edit:track-accept-all": "edit:track-accept-all", "edit:track-reject-all": "edit:track-reject-all",
+    "help:help": "help:help",
   });
 
   // The ids that exist only for the editor (no other window has them): their page action is `hwp-editor`.
@@ -91,6 +99,10 @@
     "table:transpose-paste", "table:block-formula", "table:block-avg", "table:block-product", "table:thousand-sep",
     "table:decimal-add", "table:decimal-remove", "tool:options", "tool:review-history",
     "file:set-password", "file:change-password", "file:convert-editable", "file:document-info",
+    "file:new-tab", "file:document-madang", "view:page-outline", "view:doc-tabs", "view:status-line",
+    "view:scroll-bars", "view:doc-window-settings", "insert:cross-reference",
+    "edit:track-changes-toggle", "edit:track-changes", "edit:track-accept-all", "edit:track-reject-all",
+    "help:help",
   ]);
 
   host.__CONSORSOFFICE_NATIVE_MENU_HWP__ = Object.freeze({

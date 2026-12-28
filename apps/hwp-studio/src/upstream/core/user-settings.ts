@@ -83,6 +83,16 @@ export interface ViewSettings {
   pageMovement: PageMovementSettings;
   /** 마지막으로 고른 쪽 맞춤/폭 맞춤. 문서를 열 때 그 쪽 크기로 다시 계산해 적용한다. */
   zoomFitMode: ZoomFitMode;
+  /** 보기 > 문서 창 > 문서 탭 표시 여부 */
+  docTabs: boolean;
+  /** 보기 > 문서 창 > 상황 선 표시 여부 */
+  statusLine: boolean;
+  /** 보기 > 문서 창 > 이동 막대 표시 여부 */
+  scrollBars: boolean;
+  /** 보기 > 쪽 윤곽 표시 여부 */
+  pageOutline: boolean;
+  /** 검토 > 변경 내용 추적 기록 모드 */
+  trackChanges: boolean;
 }
 
 /** 복구용 자동저장 설정 */
@@ -187,6 +197,11 @@ function defaultSettings(): AppSettings {
       pageArrangement: { kind: 'single' },
       pageMovement: { ...DEFAULT_PAGE_MOVEMENT },
       zoomFitMode: 'none',
+      docTabs: true,
+      statusLine: true,
+      scrollBars: true,
+      pageOutline: false,
+      trackChanges: false,
     },
     autosave: {
       recoveryEnabled: true,
@@ -312,6 +327,11 @@ class UserSettingsService {
           pageArrangement: pageView.arrangement,
           pageMovement: pageView.movement,
           zoomFitMode: normalizeZoomFitMode(view.zoomFitMode),
+          docTabs: normalizeBoolean(view.docTabs, defaults.view.docTabs),
+          statusLine: normalizeBoolean(view.statusLine, defaults.view.statusLine),
+          scrollBars: normalizeBoolean(view.scrollBars, defaults.view.scrollBars),
+          pageOutline: normalizeBoolean(view.pageOutline, defaults.view.pageOutline),
+          trackChanges: normalizeBoolean(view.trackChanges, defaults.view.trackChanges),
         },
         autosave: {
           ...defaults.autosave,
@@ -460,6 +480,36 @@ class UserSettingsService {
   /** 짤림보기(잘림 보기) 켜짐 설정. true = 오버플로 내용 표시(잘림 미적용). */
   setClipView(value: boolean): void {
     this.data.view.clipView = value;
+    this.save();
+  }
+
+  /** 보기 > 문서 창 > 문서 탭 표시 설정 */
+  setDocTabs(value: boolean): void {
+    this.data.view.docTabs = value;
+    this.save();
+  }
+
+  /** 보기 > 문서 창 > 상황 선 표시 설정 */
+  setStatusLine(value: boolean): void {
+    this.data.view.statusLine = value;
+    this.save();
+  }
+
+  /** 보기 > 문서 창 > 이동 막대 표시 설정 */
+  setScrollBars(value: boolean): void {
+    this.data.view.scrollBars = value;
+    this.save();
+  }
+
+  /** 보기 > 쪽 윤곽 표시 설정 */
+  setPageOutline(value: boolean): void {
+    this.data.view.pageOutline = value;
+    this.save();
+  }
+
+  /** 검토 > 변경 내용 추적 기록 모드 설정 */
+  setTrackChanges(value: boolean): void {
+    this.data.view.trackChanges = value;
     this.save();
   }
 

@@ -1,7 +1,6 @@
-// HWP 파일 ▸ 새 탭 패리티 행: 데스크톱 셸은 창 하나에 문서 하나이고(PD-088), 한글 편집기는
-// 단일 iframe과 WASM 문서 핸들 하나로 현재 문서를 바꿔치기하며 탭·다중 문서 API가 없다.
-// 이 시험은 패리티 행이 그 판정과 근거를 유지하는지, 새 탭 명령이 편집기·셸·네이티브 메뉴에
-// 들어오지 않았는지, 요약 표가 행 수와 어긋나지 않는지 확인한다.
+// HWP 파일 ▸ 새 탭 패리티 행: 편집기 파일 메뉴의 `file:new-tab`(Ctrl+T)과 문서 탭 줄이
+// 한 편집기 창 안의 문서 탭을 만든다. 셸의 `새 문서`는 여전히 새 창을 열고, 탭은 메모리에만
+// 보관한다. 이 시험은 패리티 행·편집기·셸·네이티브 메뉴·요약 표가 그 사실과 맞는지 확인한다.
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -24,44 +23,63 @@ function hwpRow(command) {
   return null;
 }
 
-test("한글 파일 ▸ 새 탭 행은 없음과 창 하나·문서 하나 근거를 유지한다", () => {
+test("한글 파일 ▸ 새 탭 행은 구현과 탭 메모리 보관 한계를 기록한다", () => {
   const row = hwpRow("새 탭");
   assert.ok(row, "파일 ▸ 새 탭 row exists");
-  assert.equal(row.ours, "—");
-  assert.equal(row.status, "없음");
+  assert.equal(row.ours, "새 탭");
+  assert.equal(row.status, "일부");
   for (const token of [
     "apps/hwp-studio/index.html",
-    "apps/hwp-studio/src/embed/rpc-router.ts",
-    "crates/consorsoffice-app/src/hwp_session.rs",
-    "crates/consorsoffice-desktop/src/windows.rs",
-    "PD-088",
-    "openDocumentWindow",
-    "create_new_window",
-    "createBlankDocument",
-    "createNewDocument",
-    "wasm.createNewDocument()",
-    "sheet-tab-bar",
+    "apps/hwp-studio/src/command/missing-bundle.ts",
+    "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs",
+    "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs",
+    "crates/consorsoffice-app/ui/native-menu-hwp.js",
+    "PD-1116",
   ]) {
     assert.ok(`${row.evidence} ${row.memo}`.includes(token), `row names ${token}`);
   }
-  assert.match(row.memo, /새 문서/);
-  assert.match(row.memo, /탭·다중 문서 세션 API가 없고/);
+  assert.match(row.memo, /file:new-tab/);
+  assert.match(row.memo, /#document-tab-bar/);
+  assert.match(row.memo, /메모리에 보관/);
+  assert.match(row.memo, /다시 열면 복원되지 않고/);
 });
 
-test("HWP 편집기와 셸의 새 문서 경로는 새 창을 열고 새 탭 명령이 없다", () => {
+test("HWP 편집기 파일 메뉴와 문서 탭 줄은 편집기 명령으로 새 탭을 연다", () => {
   const html = read("apps/hwp-studio/index.html");
   const fileStart = html.indexOf('<div class="menu-item" data-menu="file">');
   const fileEnd = html.indexOf("<!-- ── 편집 ── -->", fileStart);
   assert.ok(fileStart >= 0 && fileEnd > fileStart, "the 파일 menu block exists");
   const fileMenu = html.slice(fileStart, fileEnd);
   assert.ok(fileMenu.includes('data-shell-cmd="new"'));
-  assert.equal(/새 탭|new-tab|file:new-tab/.test(fileMenu), false, "no new-tab item in the 파일 menu");
-  assert.equal(/role="tablist"|doc-tab|tab-strip|tab-bar/.test(html), false, "the editor page has no document tab strip");
+  assert.ok(fileMenu.includes('data-cmd="file:new-tab"'), "새 탭 is an editor command");
+  assert.ok(fileMenu.includes('data-cmd="file:document-madang"'), "문서마당 is an editor command");
+  assert.match(fileMenu, /<span class="md-label">새 탭<\/span><span class="md-shortcut">Ctrl\+T<\/span>/);
+  assert.match(html, /<div id="document-tab-bar"[^>]*role="tablist"/);
+  assert.match(html, /<div id="document-tab-list" class="doc-tab-strip"><\/div>/);
+
+  const bundle = read("apps/hwp-studio/src/command/missing-bundle.ts");
+  for (const token of [
+    "export const newTabCommand",
+    "async function newTab(",
+    "async function switchTab(",
+    "async function closeTab(",
+    "async function storeActiveTab(",
+    "services.wasm.exportHwp()",
+    "create-new-document:done",
+    "open-document-bytes:done",
+  ]) {
+    assert.ok(bundle.includes(token), `missing-bundle has ${token}`);
+  }
+  const pipeline = read("apps/hwp-studio/src/embed/open-pipeline.ts");
+  assert.match(pipeline, /eventBus\.emit\('create-new-document:done'/);
+  const main = read("apps/hwp-studio/src/main.ts");
+  assert.ok(main.includes("newTabCommand"));
+  assert.ok(main.includes("templateGalleryCommand"));
 
   const shellMenu = read("apps/hwp-studio/src/embed/shell-menu.ts");
   const commands = /export const SHELL_COMMANDS = \[([\s\S]*?)\] as const;/.exec(shellMenu)?.[1] ?? "";
   assert.ok(commands.includes("'new'"));
-  assert.equal(commands.includes("new-tab"), false);
+  assert.equal(commands.includes("new-tab"), false, "the shell command whitelist stays unchanged");
 
   const host = read("crates/consorsoffice-app/ui/hwp-host.js");
   assert.match(host, /el\.id = "hwp-frame";/);
@@ -74,7 +92,7 @@ test("HWP 편집기와 셸의 새 문서 경로는 새 창을 열고 새 탭 명
   assert.ok(newDocument.includes("openPopup(wanted"), "the serve mode falls back to a popup window");
 });
 
-test("셸과 네이티브 메뉴는 한 창에 문서 하나이며 새 탭 항목이 없다", () => {
+test("셸과 네이티브 메뉴는 새 탭을 한글 창 메뉴에만 둔다", () => {
   const windows = read("crates/consorsoffice-desktop/src/windows.rs");
   assert.match(windows, /one window per document/);
   assert.match(windows, /PD-088/);
@@ -85,22 +103,17 @@ test("셸과 네이티브 메뉴는 한 창에 문서 하나이며 새 탭 항�
   const hwpLayout = read("crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs");
   const fileMenu = /const FILE_HWP: MenuSpec = menu\(([\s\S]*?)\n\);/.exec(hwpLayout)?.[1] ?? "";
   assert.ok(fileMenu.includes('"file:new"'), "the Hangul native 파일 menu has 새 문서");
-  for (const rel of [
-    "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs",
-    "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs",
-    "crates/consorsoffice-desktop/src/native_menu/items.rs",
-    "crates/consorsoffice-app/ui/native-menu-hwp.js",
-    "crates/consorsoffice-app/ui/shell-chrome.js",
-  ]) {
-    const source = read(rel);
-    assert.equal(/file:new-tab|new-tab|"새 탭"/.test(source), false, `${rel} has no new-tab entry`);
-  }
+  assert.ok(fileMenu.includes('"file:new-tab"'), "the Hangul native 파일 menu has 새 탭");
+  assert.ok(fileMenu.includes('"file:document-madang"'), "the Hangul native 파일 menu has 문서마당");
+  assert.match(read("crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"), /editor\("file:new-tab", "새 탭"\)/);
+  assert.match(read("crates/consorsoffice-app/ui/native-menu-hwp.js"), /"file:new-tab": "file:new-tab"/);
+  assert.equal(/file:new-tab|new-tab|"새 탭"/.test(read("crates/consorsoffice-app/ui/shell-chrome.js")), false, "the shared shell table has no new-tab entry");
   const policy = read("docs/policy-decisions.md");
-  assert.match(policy, /한 창 안의 문서 탭 줄/);
-  assert.match(policy, /문서마다 개별 창/);
+  assert.match(policy, /PD-1116/);
+  assert.match(policy, /문서 탭/);
 });
 
-test("HWP 편집기는 단일 WASM 문서 핸들이며 탭·다중 문서 API가 없다", () => {
+test("HWP 편집기는 단일 WASM 문서 핸들이며 탭 상태는 편집기 명령 계층에 있다", () => {
   const router = read("apps/hwp-studio/src/embed/rpc-router.ts");
   assert.match(router, /createBlankDocument\(skipUnsavedGuard: boolean\): Promise<\{ pageCount: number \}>;/);
   assert.match(router, /loadFile\(/);
@@ -115,7 +128,7 @@ test("HWP 편집기는 단일 WASM 문서 핸들이며 탭·다중 문서 API가
   assert.equal(/\b(?:openTab|switchTab|createTab|activeTab)\s*\(/.test(main), false);
 
   const pipeline = read("apps/hwp-studio/src/embed/open-pipeline.ts");
-  const createNew = /async function createNewDocument\(\): Promise<void> \{([\s\S]*?)\n  \}/.exec(pipeline)?.[1] ?? "";
+  const createNew = /async function createNewDocument\(([^)]*)\): Promise<boolean> \{([\s\S]*?)\n  \}/.exec(pipeline)?.[0] ?? "";
   assert.match(createNew, /wasm\.createNewDocument\(\)/);
 
   const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");

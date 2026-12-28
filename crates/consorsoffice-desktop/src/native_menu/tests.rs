@@ -212,7 +212,10 @@ fn the_page_menu_commands_are_reached_through_the_page_item_actions() {
         .filter(|spec| spec.action.starts_with("studio-cmd:"))
         .count();
     assert!(studio >= 60, "{studio} page menu commands");
-    for spec in ITEMS.iter().filter(|spec| spec.id.starts_with("file:new-")) {
+    for spec in ITEMS
+        .iter()
+        .filter(|spec| spec.id.starts_with("file:new-") && spec.action != "hwp-editor")
+    {
         assert!(spec.action.starts_with("window-new:"), "{}", spec.id);
     }
 }
@@ -435,8 +438,9 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
     ] {
         not_in(kind, &doc_pages_only);
     }
+    // The Hangul editor window has its own 차트 insertion item (`insert:chart`, routed to the editor).
+    assert!(layout::table_ids(MenuKind::Hwp).contains(&"insert:chart"));
     for kind in [
-        MenuKind::Hwp,
         MenuKind::Pdf,
         MenuKind::Base,
         MenuKind::Board,
@@ -809,19 +813,30 @@ fn quit_runs_in_rust_with_the_reference_id_and_accelerator_and_is_not_a_table_it
 fn the_file_and_view_menus_keep_the_reference_order_and_separators() {
     for kind in MenuKind::ALL {
         let file = lines_of(kind, "파일");
-        assert_eq!(
-            file[..7],
-            [
+        let expected: &[&str] = if kind == MenuKind::Hwp {
+            &[
+                "file:new",
+                layout::NEW_DOCS,
+                "file:new-tab",
+                "file:document-madang",
+                "-",
+                "file:open",
+                "file:open-recent",
+                "file:save",
+                "file:save-as",
+            ]
+        } else {
+            &[
                 "file:new",
                 layout::NEW_DOCS,
                 "-",
                 "file:open",
                 "file:open-recent",
                 "file:save",
-                "file:save-as"
-            ],
-            "{kind:?}"
-        );
+                "file:save-as",
+            ]
+        };
+        assert_eq!(file[..expected.len()], *expected, "{kind:?}");
         let view = lines_of(kind, "보기");
         if matches!(
             kind,

@@ -1434,6 +1434,36 @@ fn try_dispatch_query(
             let fields = parse_raw_json_value(&raw)?;
             Ok(json!({ "ok": true, "fields": fields }))
         })),
+        "listCharts" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session.list_charts_json();
+            let value = parse_raw_json_value(&raw)?;
+            Ok(
+                json!({ "ok": true, "charts": value.get("charts").cloned().unwrap_or_else(|| json!([])) }),
+            )
+        })),
+        "getChartDataByIndex" => {
+            let index = match req_usize(obj, &["index"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session.get_chart_data_json(index);
+                    parse_raw_json_value(&raw)
+                },
+            ))
+        }
+        "listTrackChanges" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let raw = session.list_track_changes_json();
+            let value = parse_raw_json_value(&raw)?;
+            Ok(
+                json!({ "ok": true, "changes": value.get("changes").cloned().unwrap_or_else(|| json!([])) }),
+            )
+        })),
         "getFieldText" => {
             let name = match req_str(obj, &["name"]) {
                 Ok(v) => v.to_string(),
@@ -2286,6 +2316,125 @@ fn try_dispatch_mutation(
                         .editor_mut()
                         .set_code_field_texts(&pairs_json)
                         .map_err(map_session_command_error)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertChart" => {
+            let spec_json = match req_json_string_or_value(obj, &["spec", "specJson"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.insert_chart_json(&spec_json)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "setChartDataByIndex" => {
+            let index = match req_usize(obj, &["index"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let edits_json = match req_json_string_or_value(obj, &["edits", "editsJson"]) {
+                Ok(s) => s,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.set_chart_data_json(index, &edits_json)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertTrackChange" => {
+            let (section, para, author, text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_str(obj, &["author"]),
+                req_str(obj, &["text"]),
+            ) {
+                (Ok(s), Ok(p), Ok(a), Ok(t)) => (s, p, a.to_string(), t.to_string()),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            let id = get_usize(obj, &["id"])
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(1);
+            let delete = req_str(obj, &["op"])
+                .map(|op| op.eq_ignore_ascii_case("delete"))
+                .unwrap_or(false);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw =
+                        session.insert_track_change(section, para, id, delete, &author, &text)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "resolveTrackChange" => {
+            let accept = get_bool(obj, &["accept"]).unwrap_or(false);
+            let id = get_usize(obj, &["id"]).and_then(|v| u32::try_from(v).ok());
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.resolve_track_changes(id, accept)?;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
+        "insertCrossReference" => {
+            let (section, para, char_offset, target, display_text) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+                req_str(obj, &["target", "name"]),
+                req_str(obj, &["text", "displayText"]),
+            ) {
+                (Ok(s), Ok(p), Ok(o), Ok(t), Ok(x)) => (s, p, o, t.to_string(), x.to_string()),
+                (Err(e), _, _, _, _)
+                | (_, Err(e), _, _, _)
+                | (_, _, Err(e), _, _)
+                | (_, _, _, Err(e), _)
+                | (_, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            let kind = req_str(obj, &["kind"]).unwrap_or("bookmark").to_string();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.insert_cross_reference(
+                        section,
+                        para,
+                        char_offset,
+                        &target,
+                        &kind,
+                        &display_text,
+                    )?;
                     Ok(Some(parse_raw_json_value(&raw)?))
                 },
             ))

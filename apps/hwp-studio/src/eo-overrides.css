@@ -646,3 +646,75 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* PD-1116: 보기 > 문서 창 표시 설정과 문서 탭 */
+:root[data-doc-tabs="hidden"] #document-tab-bar,
+:root[data-status-line="hidden"] #status-bar {
+  display: none;
+}
+:root[data-scroll-bars="hidden"] #scroll-container {
+  scrollbar-width: none;
+}
+:root[data-scroll-bars="hidden"] #scroll-container::-webkit-scrollbar {
+  display: none;
+}
+:root[data-page-outline="shown"] #scroll-content canvas.document-page-canvas,
+:root[data-page-outline="shown"] #scroll-content .page-placeholder {
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    0 1px 4px var(--overlay-bg);
+}
+.doc-tab-bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--ui-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.doc-tab-bar:has(#document-tab-list:empty) {
+  display: none;
+}
+.doc-tab-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-x: auto;
+}
+.doc-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+}
+.doc-tab.active {
+  border-color: var(--color-primary);
+  background: var(--ui-selected);
+}
+.doc-tab-button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+.doc-tab-close {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  padding: var(--space-2);
+  cursor: pointer;
+}
+.doc-tab-close:hover {
+  color: var(--color-text);
+  background: var(--ui-hover);
+}

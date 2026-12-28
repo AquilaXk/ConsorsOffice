@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1105);
+  assert.equal(stats.max, 1116);
   assert.ok(stats.sections >= 936);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
@@ -84,6 +84,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1100).title, /^SHEET 셀 밀기 — 떠 있는 그림·차트·도형 앵커를 셀과 함께 이동/);
   assert.match(byNumber.get(1101).title, /^DOC 페이지 테두리 그림 테두리·머리글\/바닥글 둘러싸기·3차원 ODT 왕복/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
+  assert.match(byNumber.get(1116).title, /^HWP 편집기 빠진 항목 완전 번들/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

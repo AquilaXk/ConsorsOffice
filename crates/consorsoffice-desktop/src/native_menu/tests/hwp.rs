@@ -114,8 +114,15 @@ fn the_hangul_bar_follows_the_official_menu_order_and_names() {
     let review = hwp_ids("검토");
     assert_eq!(
         review,
-        ["tool:review-history", "tool:hwp-compare"],
-        "검토 keeps implemented history & 문서 비교, omits unimplemented review-track & duplicate review-comment"
+        [
+            "tool:review-history",
+            "tool:hwp-compare",
+            "edit:track-changes-toggle",
+            "edit:track-changes",
+            "edit:track-accept-all",
+            "edit:track-reject-all",
+        ],
+        "검토 keeps history & 문서 비교 and the editor's change-tracking items"
     );
     let edit = hwp_ids("편집");
     assert!(

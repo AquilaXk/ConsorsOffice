@@ -1,11 +1,11 @@
 //! Regression and audit tests for `GROUPBY` and `PIVOTBY` header/total wording, option
-//! combinations, and XLSX save/reopen round-trip evaluation (backed by `xlsx6 = 0.3.1`).
+//! combinations, and XLSX save/reopen round-trip evaluation (backed by `xlsx6 = 0.3.2`).
 //!
-//! Note: runtime evaluation lives in the external `xlsx6` crate (PD-958). Where `xlsx6 0.3.1`
+//! Note: runtime evaluation lives in the external `xlsx6` crate (PD-958). Where `xlsx6 0.3.2`
 //! currently diverges from the reference spreadsheet app (for example, coercing `Blank` spill
-//! cells to `Number(0.0)`, omitting `±2` subtotals, or leaving `PIVOTBY` `field_headers=2`
-//! corner blank), tests document the exact observed behavior with inline notes so future `xlsx6`
-//! upgrades surface every change explicitly.
+//! cells such as `PIVOTBY` corners/empty intersections to `Number(0.0)`, leaving `PIVOTBY`
+//! `field_headers=2` corner blank, or omitting multi-column values), tests document the exact
+//! observed behavior with inline notes so future `xlsx6` upgrades surface every change explicitly.
 
 use consorsoffice_formats::sheet_engine::{
     EvaluatedCellValue, FormulaError, PackedCellCoordinate, WorkbookEngine,
@@ -111,11 +111,11 @@ fn trim_empty_rect(matrix: Vec<Vec<EvaluatedCellValue>>) -> Vec<Vec<EvaluatedCel
 }
 
 #[test]
-fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
+fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
     let wb = sales_book();
 
     // Omitted field_headers and total_depth (header row included in range).
-    // xlsx6 0.3.1 treats omitted field_headers as 0 (auto-detects header, hides it).
+    // xlsx6 0.3.2 treats omitted field_headers as 0 (auto-detects header, hides it).
     let omitted = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -166,8 +166,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
     );
 
     // field_headers = 2 (no header in data, generated headers), multi row + multi value.
-    // Note: xlsx6 0.3.1 coerces `CellValue::Blank` inside array outputs to `Number(0.0)`
-    // (`xlsx6-formula-0.3.1/src/lib.rs:349-354`), so the blank second key cell on Total is 0.0.
+    // In xlsx6 0.3.2, Total rows pad extra key columns with empty text `""` instead of `Blank`.
     let h2_t1 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -189,7 +188,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
             vec![txt("East"), txt("B"), num(50.0), num(5.0)],
             vec![txt("West"), txt("A"), num(40.0), num(4.0)],
             vec![txt("West"), txt("B"), num(20.0), num(2.0)],
-            vec![txt("Total"), num(0.0), num(140.0), num(14.0)],
+            vec![txt("Total"), txt(""), num(140.0), num(14.0)],
         ]
     );
 
@@ -206,7 +205,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
         h3_tm1,
         vec![
             vec![txt("Region"), txt("Product"), txt("Sales")],
-            vec![txt("Total"), num(0.0), num(140.0)],
+            vec![txt("Total"), txt(""), num(140.0)],
             vec![txt("East"), txt("A"), num(30.0)],
             vec![txt("East"), txt("B"), num(50.0)],
             vec![txt("West"), txt("A"), num(40.0)],
@@ -214,7 +213,8 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
         ]
     );
 
-    // total_depth = 2 and -2 on xlsx6 0.3.1 emit only the grand total row (no subtotals).
+    // total_depth = 2 and -2 on xlsx6 0.3.2 emit group subtotals (extra key column is "")
+    // together with the grand Total row.
     let h3_t2 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -223,8 +223,19 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
         10,
         4,
     ));
-    assert_eq!(h3_t2.len(), 6);
-    assert_eq!(h3_t2[5], vec![txt("Total"), num(0.0), num(140.0)]);
+    assert_eq!(
+        h3_t2,
+        vec![
+            vec![txt("Region"), txt("Product"), txt("Sales")],
+            vec![txt("East"), txt("A"), num(30.0)],
+            vec![txt("East"), txt("B"), num(50.0)],
+            vec![txt("East"), txt(""), num(80.0)],
+            vec![txt("West"), txt("A"), num(40.0)],
+            vec![txt("West"), txt("B"), num(20.0)],
+            vec![txt("West"), txt(""), num(60.0)],
+            vec![txt("Total"), txt(""), num(140.0)],
+        ]
+    );
 
     let h3_tm2 = trim_empty_rect(read_spill_matrix(
         &wb,
@@ -234,8 +245,19 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
         10,
         4,
     ));
-    assert_eq!(h3_tm2.len(), 6);
-    assert_eq!(h3_tm2[1], vec![txt("Total"), num(0.0), num(140.0)]);
+    assert_eq!(
+        h3_tm2,
+        vec![
+            vec![txt("Region"), txt("Product"), txt("Sales")],
+            vec![txt("Total"), txt(""), num(140.0)],
+            vec![txt("East"), txt(""), num(80.0)],
+            vec![txt("East"), txt("A"), num(30.0)],
+            vec![txt("East"), txt("B"), num(50.0)],
+            vec![txt("West"), txt(""), num(60.0)],
+            vec![txt("West"), txt("A"), num(40.0)],
+            vec![txt("West"), txt("B"), num(20.0)],
+        ]
+    );
 
     // PERCENTOF with descending sort_order.
     let pct = trim_empty_rect(read_spill_matrix(
@@ -276,15 +298,27 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
     assert_eq!(bad_len, EvaluatedCellValue::Error(FormulaError::Value));
     let bad_sort = wb.evaluate_formula_on_sheet("Data", "=GROUPBY(A1:A6,D1:D6,SUM,3,1,9)");
     assert_eq!(bad_sort, EvaluatedCellValue::Error(FormulaError::Value));
-    // Multi-function vector is unsupported in xlsx6 0.3.1 (HSTACK evaluates bare SUM/COUNT
-    // names as undefined refs, returning #NAME?).
-    let multi_fn =
-        wb.evaluate_formula_on_sheet("Data", "=GROUPBY(A2:A6,D2:D6,HSTACK(SUM,COUNT),0,1)");
-    assert_eq!(multi_fn, EvaluatedCellValue::Error(FormulaError::Name));
+    // Multi-function vector (HSTACK) is supported in xlsx6 0.3.2.
+    let multi_fn = trim_empty_rect(read_spill_matrix(
+        &wb,
+        "Data",
+        "G1",
+        "=GROUPBY(A2:A6,D2:D6,HSTACK(SUM,COUNT),0,1)",
+        6,
+        4,
+    ));
+    assert_eq!(
+        multi_fn,
+        vec![
+            vec![txt("East"), num(80.0), num(3.0)],
+            vec![txt("West"), num(60.0), num(2.0)],
+            vec![txt("Total"), num(140.0), num(5.0)],
+        ]
+    );
 }
 
 #[test]
-fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
+fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
     let wb = sales_book();
 
     // field_headers = 3, row_total_depth = 1, col_total_depth = 1.
@@ -307,7 +341,8 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
     );
 
     // field_headers = 0, row_total_depth = 0, col_total_depth = 0.
-    // Note: xlsx6 0.3.1 coerces Blank top-left corner cell to Number(0.0).
+    // Note: xlsx6 0.3.2 still coerces Blank top-left corner cell to Number(0.0)
+    // (`xlsx6-formula-0.3.2/src/lib.rs:349-354`).
     let h0_r0_c0 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -325,10 +360,11 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
         ]
     );
 
-    // Known xlsx6 0.3.1 gaps:
-    // - field_headers = 2 does not generate "Row Field 1" (corner stays Blank -> 0.0).
-    // - negative total depths (-1, -2) still place totals at bottom/right.
-    // - multi-column col_fields (cf.cols != 1) and multi-column values (vf.cols != 1) return #VALUE!.
+    // Known xlsx6 0.3.2 gaps and new capabilities:
+    // - field_headers = 2 still does not generate "Row Field 1" (corner stays Blank -> 0.0).
+    // - negative total depths (-1, -2) now place totals at top/left.
+    // - multi-column col_fields (cf.cols > 1) are now supported; multi-column values (vf.cols != 1)
+    //   still return #VALUE!.
     let h2 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -353,11 +389,11 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
     ));
     assert_eq!(
         neg_tot[0],
-        vec![txt("Region"), txt("Online"), txt("Store"), txt("Total")]
+        vec![txt("Region"), txt("Total"), txt("Online"), txt("Store")]
     );
     assert_eq!(
-        neg_tot[3],
-        vec![txt("Total"), num(50.0), num(90.0), num(140.0)]
+        neg_tot[1],
+        vec![txt("Total"), num(140.0), num(50.0), num(90.0)]
     );
 
     // Missing bucket intersection cell also becomes 0.0 due to Blank -> 0.0 coercion.
@@ -393,11 +429,44 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_1_behavior() {
         ]
     );
 
-    // Invalid field_headers and multi-column col_fields/values return #VALUE!.
+    // Invalid field_headers and multi-column values return #VALUE!;
+    // multi-column col_fields (Product + Channel) is supported in xlsx6 0.3.2.
     let bad_hdr = wb.evaluate_formula_on_sheet("Data", "=PIVOTBY(A1:A6,C1:C6,D1:D6,SUM,5)");
     assert_eq!(bad_hdr, EvaluatedCellValue::Error(FormulaError::Value));
-    let multi_cf = wb.evaluate_formula_on_sheet("Data", "=PIVOTBY(A2:A6,B2:C6,D2:D6,SUM,0,1,,1)");
-    assert_eq!(multi_cf, EvaluatedCellValue::Error(FormulaError::Value));
+    let multi_cf = trim_empty_rect(read_spill_matrix(
+        &wb,
+        "Data",
+        "G1",
+        "=PIVOTBY(A2:A6,B2:C6,D2:D6,SUM,0,1,,1)",
+        6,
+        7,
+    ));
+    assert_eq!(
+        multi_cf[0],
+        vec![num(0.0), txt("A"), txt("A"), txt("B"), txt("Total")]
+    );
+    assert_eq!(
+        multi_cf[1],
+        vec![
+            num(0.0),
+            txt("Online"),
+            txt("Store"),
+            txt("Store"),
+            num(0.0)
+        ]
+    );
+    assert_eq!(
+        multi_cf[2],
+        vec![txt("East"), num(10.0), num(20.0), num(50.0), num(80.0)]
+    );
+    assert_eq!(
+        multi_cf[3],
+        vec![txt("West"), num(40.0), num(0.0), num(20.0), num(60.0)]
+    );
+    assert_eq!(
+        multi_cf[4],
+        vec![txt("Total"), num(50.0), num(20.0), num(70.0), num(140.0)]
+    );
     let multi_vf = wb.evaluate_formula_on_sheet("Data", "=PIVOTBY(A2:A6,C2:C6,D2:E6,SUM,0,1,,1)");
     assert_eq!(multi_vf, EvaluatedCellValue::Error(FormulaError::Value));
 }

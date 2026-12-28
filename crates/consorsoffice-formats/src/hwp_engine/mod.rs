@@ -225,6 +225,28 @@ pub fn serialize_document_to_hwp5(doc: &Document) -> Result<Vec<u8>, ConsorsOffi
     hwp2x::serialize_document(doc, &opts).map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
 }
 
+/// Serializes an [`hwp2x::Document`] into a distribution (view-only) HWP 5.0 binary.
+/// The body sections are written under `/ViewText` with the distribution flag and the
+/// per-section distribution stream encryption; no password is involved (PD-1117).
+pub fn serialize_document_to_hwp5_distribution(
+    doc: &Document,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let opts = SerializeOptions {
+        format: SerializeFormat::Hwp5Distribution,
+        hwp5: Hwp5SerializeOptions {
+            compress: true,
+            distribution: true,
+            emit_summary_info: true,
+            emit_preview_text: true,
+            emit_contract_streams: true,
+            use_seals: false,
+            version_override: None,
+        },
+        ..SerializeOptions::for_format(SerializeFormat::Hwp5)
+    };
+    hwp2x::serialize_document(doc, &opts).map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
+}
+
 /// Converts HWPX bytes into a compliant HWP 5.0 binary via `hwp2x` and verifies it reopens cleanly.
 pub fn serialize_hwp5_from_hwpx(hwpx_bytes: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     let doc = parse_hwp_bytes_with_limits(hwpx_bytes, None, &render_parse_limits())?;

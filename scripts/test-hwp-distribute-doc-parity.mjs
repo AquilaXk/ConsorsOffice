@@ -1,7 +1,6 @@
-// HWP 보안 ▸ 배포용 문서로 저장 parity row: the pinned engine reads distribution-document ViewText
-// streams and can turn one into an editable document, but exposes no API that writes a distribution
-// document. The editor security menu only has password save and 배포용 문서 편집. The row stays 없음
-// and records the source evidence without faking the feature through another object.
+// HWP 보안 ▸ 배포용 문서로 저장 parity row (PD-1117): the distribution writer is built on the pinned
+// engine's Hwp5Distribution serializer format, `exportHwpDistribution` exposes it over session IPC,
+// and the security menu, shell and native menu save a distribution copy through `saveAsDistribution`.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,7 +18,7 @@ async function loadEngine() {
   return loadNativeHwpEngine();
 }
 
-test("hwp2x exposes password and plain exports plus convertToEditable but no distribution-document write API", async () => {
+test("hwp2x exposes password, plain and distribution serializers and the session exports distribution", async () => {
   const sessionRs = read("crates/consorsoffice-app/src/hwp_session.rs");
   const methods = [
     ...new Set(
@@ -30,9 +29,11 @@ test("hwp2x exposes password and plain exports plus convertToEditable but no dis
   for (const name of ["exportHwp", "exportHwpProtected", "exportHwpx", "exportHwpxProtected", "convertToEditable"]) {
     assert.ok(methods.includes(name), `${name} is part of the public API`);
   }
-  // No distribution export/write method exists on the native session IPC.
-  assert.deepEqual(methods.filter((name) => /distribut/i.test(name)), []);
-  assert.deepEqual(methods.filter((name) => /^export.*(?:readonly|editable|viewtext|distribut)/i.test(name)), []);
+  assert.deepEqual(methods.filter((name) => /distribut/i.test(name)), ["exportHwpDistribution"]);
+  assert.deepEqual(methods.filter((name) => /^export.*(?:readonly|editable|viewtext|distribut)/i.test(name)), ["exportHwpDistribution"]);
+  const formats = read("crates/consorsoffice-formats/src/hwp_engine/mod.rs");
+  assert.match(formats, /pub fn serialize_document_to_hwp5_distribution\b/);
+  assert.match(formats, /SerializeFormat::Hwp5Distribution/);
 
   const engine = await loadEngine();
   const doc = engine.HwpDocument.createBlank();
@@ -57,7 +58,7 @@ test("hwp2x exposes password and plain exports plus convertToEditable but no dis
   }
 });
 
-test("the HWP editor security menu has no save-as-distribution item and only connects password save and convert-editable", () => {
+test("the HWP editor security menu, shell and native menus carry 배포용 문서로 저장", () => {
   const html = read("apps/hwp-studio/index.html");
   const start = html.indexOf('data-menu="security"');
   const end = html.indexOf("<!-- ── 검토 ── -->", start);
@@ -66,8 +67,8 @@ test("the HWP editor security menu has no save-as-distribution item and only con
   for (const cmd of ["file:set-password", "file:change-password", "file:convert-editable"]) {
     assert.ok(security.includes(`data-cmd="${cmd}"`), `${cmd} is in the security menu`);
   }
-  assert.equal(/배포용\s*문서로\s*저장/.test(security), false, "no save-as-distribution item");
-  assert.equal(/data-cmd="[^"]*(?:distribut|read-?only|viewtext)[^"]*"/i.test(security), false);
+  assert.ok(security.includes('data-shell-cmd="save-distribution"'), "save-as-distribution is in the security menu");
+  assert.match(security, /배포용\s*문서로\s*저장/);
 
   const savePassword = read("apps/hwp-studio/src/embed/save-password.ts");
   assert.match(savePassword, /wasm\.exportHwpProtected\(\)/);
@@ -79,61 +80,51 @@ test("the HWP editor security menu has no save-as-distribution item and only con
   assert.match(convert, /doc\.convertToEditable\(\)/);
   assert.equal(/exportHwp|exportHwpx|distribut/i.test(convert.replace(/\/\/.*$/gm, "")), false, "convert-editable only converts the loaded document");
 
-  const saveDistribution = /(?:save|export)[^\n]*distribut|distribut[^\n]*(?:save|export)|배포용\s*문서로\s*저장/i;
-  for (const rel of ["apps/hwp-studio/src/main.ts", "apps/hwp-studio/src/command/official-shortcuts.ts"]) {
-    assert.equal(saveDistribution.test(read(rel)), false, `${rel} has no save-as-distribution command`);
-  }
+  assert.match(read("apps/hwp-studio/src/main.ts"), /exportHwpDistribution/);
+  assert.match(read("crates/consorsoffice-app/ui/hwp-session.js"), /function saveAsDistribution|saveAsDistribution/);
+  assert.match(read("crates/consorsoffice-app/ui/shell-chrome.js"), /"file:save-distribution": "hwp-save-distribution"/);
   for (const rel of [
     "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs",
     "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs",
-    "crates/consorsoffice-app/ui/native-menu-hwp.js",
   ]) {
-    assert.equal(saveDistribution.test(read(rel)), false, `${rel} has no save-as-distribution entry`);
+    assert.match(read(rel), /file:save-distribution/, `${rel} carries the save-distribution item`);
   }
+  assert.equal(/file:save-distribution/.test(read("crates/consorsoffice-app/ui/native-menu-hwp.js")), false, "the native item runs the page action, not an editor command");
+  assert.match(read("crates/consorsoffice-app/ui/hwp-host.js"), /"exportHwpDistribution"/);
 });
 
-test("other modules keep only the distribution flag guard with no HWP distribution writer", () => {
+test("the distribution flag guard stays for codecs that cannot read ViewText", () => {
   const formats = read("crates/consorsoffice-formats/src/lib.rs");
   assert.match(formats, /pub const HWP5_FLAG_DISTRIBUTION: u32 = 0x04;/);
   const preflight = read("crates/consorsoffice-formats/src/hwp_engine/preflight.rs");
-  assert.match(preflight, /flags & Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION\) != 0/);
-  assert.match(preflight, /ConsorsOfficeError::EncryptedDocumentUnsupported\(/);
+  assert.match(preflight, /is_distribution = \(flags & Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION\) != 0/);
+  assert.equal(/if is_distribution && password\.is_none\(\)/.test(preflight), false, "distribution files need no password");
   const ole2 = read("crates/consorsoffice-formats/src/ole2_codec.rs");
   assert.match(ole2, /Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION/);
   assert.match(ole2, /ConsorsOfficeError::EncryptedDocumentUnsupported\(/);
-  assert.equal(/serialize.*distribution|write.*distribution/i.test(ole2 + preflight), false, "the codec only rejects distribution documents");
+  assert.equal(/serialize.*distribution|write.*distribution/i.test(ole2 + preflight), false, "the codec only reads or rejects distribution documents");
 });
 
-test("the parity row stays 없음 with source evidence and the summary remains consistent", () => {
+test("the parity row records the implementation with source evidence and the summary remains consistent", () => {
   const markdown = read("docs/parity/hwp.md");
   const line = markdown.split(/\r?\n/).find((entry) => entry.startsWith("| 보안 | 배포용 문서로 저장 |"));
   assert.ok(line, "the 보안 ▸ 배포용 문서로 저장 row exists");
   const cells = line.slice(1, -1).split("|").map((cell) => cell.trim());
   assert.equal(cells.length, 6);
-  assert.deepEqual(cells.slice(0, 4), ["보안", "배포용 문서로 저장", "—", "없음"]);
+  assert.deepEqual(cells.slice(0, 4), ["보안", "배포용 문서로 저장", "—", "일부"]);
   for (const token of [
-    "PD-396",
+    "PD-1117",
     "apps/hwp-studio/index.html",
-    "apps/hwp-studio/src/embed/save-password.ts",
+    "save-distribution",
+    "saveAsDistribution",
     "crates/consorsoffice-app/src/hwp_session.rs",
-    "exportHwpWithPassword",
-    "exportHwpxWithPassword",
-    "convertToEditable",
-    "src/serializer/cfb_writer.rs",
-    "serialize_hwp_with_password",
-    "serialize_hwp_inner_with_storage",
-    "header.distribution",
+    "exportHwpDistribution",
+    "serialize_document_to_hwp5_distribution",
+    "SerializeFormat::Hwp5Distribution",
     "ViewText",
-    "DISTRIBUTE_DOC_DATA",
-    "src/model/document.rs",
-    "Document::convert_to_editable",
-    "TAG_DISTRIBUTE_DOC_DATA",
-    "src/parser/cfb_reader.rs",
-    "src/wasm_api.rs",
     "ole2_codec.rs",
     "HWP5_FLAG_DISTRIBUTION",
-    "EncryptedDocumentUnsupported",
-    "대체물 없이",
+    "비밀번호 없이",
   ]) {
     assert.ok(cells.join(" | ").includes(token), `row names ${token}`);
   }

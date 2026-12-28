@@ -46,7 +46,13 @@ fn the_hangul_window_keeps_the_full_bar_with_the_reference_cell_items_in_order()
             "table:hwp-split",
         ]
     );
-    assert_eq!(editor_only.len(), 7 + items_hwp::HWP_ITEMS.len());
+    assert_eq!(
+        editor_only.len(),
+        7 + items_hwp::HWP_ITEMS
+            .iter()
+            .filter(|spec| spec.action == "hwp-editor")
+            .count()
+    );
     assert_eq!(spec("view:toolbar-labels").action, "view-toolbar-labels");
     let bar_ids = layout::table_ids(MenuKind::Hwp);
     for id in &editor_only {
@@ -94,6 +100,7 @@ fn the_hangul_bar_follows_the_official_menu_order_and_names() {
         [
             "file:set-password",
             "file:change-password",
+            "file:save-distribution",
             "file:convert-editable",
             "tool:scrub-pii",
             "tool:review-verify"

@@ -267,7 +267,7 @@
     actions: {
       newDocument: () => windowBridge.newDocument("HWP"), openFile: () => fileOpen.openFilePicker(),
       openRecent: (id) => windowBridge.openRecent(id), recentDialog: () => windowBridge.chooseRecent(), save: () => saveWorkspaceDocument(),
-      saveAs: (format) => hwpSession.saveAs(format), importPdf: () => hwpSession.importPdfPicker(), exportPdf: () => hwpSession.exportPdf(), print: () => hwpPrint.print(), printPreview: () => host.__CONSORSOFFICE_PRINT_PREVIEW__?.toggle(),
+      saveAs: (format) => hwpSession.saveAs(format), saveDistribution: () => hwpSession.saveAsDistribution?.(), importPdf: () => hwpSession.importPdfPicker(), exportPdf: () => hwpSession.exportPdf(), print: () => hwpPrint.print(), printPreview: () => host.__CONSORSOFFICE_PRINT_PREVIEW__?.toggle(),
       close: () => windowBridge.requestClose(),
     },
   });
@@ -796,6 +796,7 @@
       replace: () => findActiveModule("replace"),
       "sheet-goto": () => document.querySelector('#menu-bar .md-item[data-sheet-act="goto"]')?.click(),
       "hwp-export-pdf": () => void hwpSession.exportPdf(),
+      "hwp-save-distribution": () => void hwpSession.saveAsDistribution?.(),
       "hwp-import-pdf": () => void hwpSession.importPdfPicker?.(),
       "studio-save": () => void saveWorkspaceDocument().catch(() => {}),
       "file-save-as": () => (activeModule === "HWP" && hwpHost.isEmbedActive() ? void hwpSession.saveAs("hwp") : void saveWorkspaceDocument({ saveAs: true }).catch(() => {})),
@@ -991,7 +992,7 @@
     await fileOpen.captureBaselines();
     await loadWorkspaceBootstrap();
     void shellChrome.pushRecents(await windowBridge.start());
-    await windowBridge.loadPending((name, bytes) => fileOpen.openDocumentFromBytes(name, bytes), () => workspaceSession.markSaved());
+    await windowBridge.loadPending((name, bytes, options) => fileOpen.openDocumentFromBytes(name, bytes, options), () => workspaceSession.markSaved());
     if (!windowBridge.isStart) void (activeModule === "HWP" ? hwpHost.whenSettled() : Promise.resolve()).then(() => hwpSession.restore()).catch(() => {});
     const smokeSteps = { hwp: () => hwpHost.runSmoke(() => ribbonHistory.activatePane("HWP")), pdf: () => hwpSession.smokePdf(), print: () => hwpPrint.smoke(), frame_ipc: () => hwpHost.runFrameProbe() };
     void windowBridge.runSmoke({ invokeIpc, steps: smokeSteps });

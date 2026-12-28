@@ -100,7 +100,7 @@ import { outlineShapeCommand } from './command/outline.ts';
 import { outlineToggleCommand } from './command/outline-toggle.ts';
 import { fileNameCommand } from './command/file-name.ts';
 import { overlapCommand } from './command/overlap.ts';
-import { changeCaseCommand, changeKanaCommand, changeWidthCommand } from './command/char-convert.ts';
+import { changeCaseCommand, changeHanjaCommand, changeHangulCommand, changeKanaCommand, changeScriptCommand, changeWidthCommand } from './command/char-convert.ts';
 import { sortCommand } from './command/sort.ts';
 import { horizontalRulerCommand, initRulers, verticalRulerCommand } from './ui/rulers.ts';
 import { showHwpSavePasswordDialog } from '@/ui/hwp-password-dialog';
@@ -150,12 +150,13 @@ initStyleToolbarOverflow(document.getElementById('style-bar'));
  * draft 삭제 "완료"까지 await하므로, resolve 이후 팝업을 닫아도 IndexedDB
  * 삭제가 잘리지 않는다. export 시점에는 호출하지 않는다(실패 시 백업 보존).
  */
-async function refreshFileNameFieldsInEditor(fileName?: string): Promise<{ changed: number }> {
+async function refreshFileNameFieldsInEditor(fileName?: string, filePath?: string): Promise<{ changed: number }> {
+  if (filePath) wasm.filePath = filePath;
   if (!fileName) return { changed: 0 };
   await wasm.flushPendingOps();
   wasm.fileName = fileName;
   const codeEngine = tryWasmDoc(wasm, ['getFieldList', 'setCodeFieldTexts']);
-  const changed = codeEngine ? refreshFileNameFields(codeEngine, fileName) : 0;
+  const changed = codeEngine ? refreshFileNameFields(codeEngine, fileName, wasm.filePath) : 0;
   if (changed > 0) {
     await wasm.flushPendingOps();
     if (canvasView) await canvasView.loadDocument();
@@ -180,10 +181,11 @@ function toCopilotInputBridge(ih: InputHandler | null): CopilotInputBridge | nul
   };
 }
 
-function completeHostSave(fileName?: string): Promise<{ ok: true; wasDirty: boolean }> {
+function completeHostSave(fileName?: string, filePath?: string): Promise<{ ok: true; wasDirty: boolean }> {
   return Promise.resolve().then(async () => {
     const wasDirty = documentState.isDirty();
-    if (fileName) await refreshFileNameFieldsInEditor(fileName);
+    if (filePath) wasm.filePath = filePath;
+    if (fileName) await refreshFileNameFieldsInEditor(fileName, filePath);
     documentState.markClean('host-save');
     return { ok: true as const, wasDirty };
   });
@@ -365,6 +367,7 @@ registry.registerAll([dateStringCommand, dateCodeCommand, dateFormatCommand, out
 registry.registerAll([horizontalRulerCommand, verticalRulerCommand]);
 // 입력 > 파일 이름 넣기·글자 겹치기, 서식 > 개요 적용/해제, 편집 > 글자 바꾸기 (PD-452).
 registry.registerAll([fileNameCommand, overlapCommand, outlineToggleCommand, changeCaseCommand, changeWidthCommand, changeKanaCommand]);
+registry.registerAll([changeHanjaCommand, changeHangulCommand, changeScriptCommand]);
 initRulers();
 registry.registerAll(toolCommands);
 // 공식 메뉴의 키: 문자표 Ctrl+F10, 줄/칸 추가하기 Alt+Insert(줄/칸 지우기는 Alt+Delete), chord 표기는 Ctrl+K,H 꼴.
@@ -794,13 +797,14 @@ installEmbedRuntime({
       await initPromise;
       return true;
     },
-    async loadFile(data, fileName, skipUnsavedGuard, suppressDialogs) {
+    async loadFile(data, fileName, skipUnsavedGuard, suppressDialogs, filePath) {
       await initPromise;
       await wasm.flushPendingOps();
       if (!await canReplaceCurrentDocument(skipUnsavedGuard)) {
         throw new Error('문서 열기가 취소되었습니다.');
       }
       await loadBytes(data, fileName, null, undefined, { suppressDialogs });
+      wasm.filePath = typeof filePath === 'string' ? filePath : '';
       return { pageCount: wasm.pageCount };
     },
     async pageCount() {
@@ -939,6 +943,10 @@ installEmbedRuntime({
       await initPromise;
       return wasm.exportHwpx();
     },
+    async exportHwpDistribution() {
+      await initPromise;
+      return wasm.exportHwpDistribution();
+    },
     async exportHml() {
       await initPromise;
       return wasm.exportHml();
@@ -951,13 +959,13 @@ installEmbedRuntime({
       await initPromise;
       return parseWasmJson(await wasm.exportHwpVerify(), isRecord, 'exportHwpVerify');
     },
-    async notifySaved(fileName) {
+    async notifySaved(fileName, filePath) {
       await initPromise;
-      return completeHostSave(fileName);
+      return completeHostSave(fileName, filePath);
     },
-    async refreshFileNameFields(fileName) {
+    async refreshFileNameFields(fileName, filePath) {
       await initPromise;
-      return refreshFileNameFieldsInEditor(fileName);
+      return refreshFileNameFieldsInEditor(fileName, filePath);
     },
     async getDocumentState() {
       await initPromise;
@@ -1023,6 +1031,7 @@ installEmbedRuntime({
         throw new Error('문서 열기가 취소되었습니다.');
       }
       await createNewDocument();
+      wasm.filePath = '';
       return { pageCount: wasm.pageCount };
     },
     // ConsorsOffice extension (verify-bytes-v1): statelessly verify exported bytes in native Rust.

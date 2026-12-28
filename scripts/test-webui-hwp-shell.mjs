@@ -18,7 +18,7 @@ const ALL_CSS = `${read("styles.css")}\n${read("shell.css")}\n${read("content.cs
 const OVERLAY = new URL("../apps/hwp-studio/", import.meta.url);
 
 const COMMANDS = [
-  "new", "open", "recent", "recent-dialog", "save", "save-as", "import-pdf", "export-pdf",
+  "new", "open", "recent", "recent-dialog", "save", "save-as", "save-distribution", "import-pdf", "export-pdf",
   "print-preview", "print", "close", "about", "theme-system", "theme-light", "theme-dark", "theme-toggle",
 ];
 

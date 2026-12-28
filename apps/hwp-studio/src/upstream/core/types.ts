@@ -1,6 +1,10 @@
 /** WASM getDocumentInfo() 반환 타입 */
 export interface DocumentInfo {
   version: string;
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string;
   sectionCount: number;
   pageCount: number;
   encrypted: boolean;

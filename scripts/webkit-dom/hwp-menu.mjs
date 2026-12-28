@@ -622,7 +622,7 @@ export const hwpMenuSteps = [
     await openSampleWithPanel(page);
     const studio = page.frameLocator("#hwp-frame");
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
-    await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["hello World. ok 12 ひらがな"] }] });
+    await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["hello World. ok 12 ひらがな", "漢字 學校", "한"] }] });
     const texts = async () => (await editorCall(page, "readParagraphRange", { startIndex: 0, count: 20 })).paragraphs.map((p) => p.text);
     const index = (await texts()).findIndex((text) => text.startsWith("hello"));
     assert.ok(index >= 0, `the appended paragraph is there: ${JSON.stringify(await texts())}`);
@@ -631,7 +631,7 @@ export const hwpMenuSteps = [
     const select = () => editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: index, charOffset: 0, length: [...original].length } });
     const edit = studio.locator('#menu-bar .menu-item[data-menu="edit"]');
     assert.deepEqual(await edit.locator(":scope > .menu-dropdown > .md-sub > .md-label").filter({ hasText: "글자 바꾸기" }).allTextContents(), ["글자 바꾸기"]);
-    assert.deepEqual(await edit.locator('.md-item[data-cmd^="edit:change-"] .md-label').allTextContents(), ["대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기"]);
+    assert.deepEqual(await edit.locator('.md-item[data-cmd^="edit:change-"] .md-label').allTextContents(), ["대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기", "한자로 바꾸기", "한글로 바꾸기", "간체/번체 바꾸기"]);
     const dialogOf = (title) => studio.locator(".dialog-wrap").filter({ has: studio.locator(".dialog-title", { hasText: title }) });
     const labels = (dialog, name) => dialog.locator(`input[name="${name}"]`).evaluateAll((radios) => radios.map((radio) => radio.parentElement.textContent.trim()));
     const run = async (id, title) => {
@@ -668,6 +668,46 @@ export const hwpMenuSteps = [
     assert.equal((await texts())[index], "hello World. ok 12 ヒラガナ");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[index], original);
+    // 한글로 바꾸기: Unihan readings of Hanja, one undo takes it back
+    const afterMenu = await texts();
+    const hanjaIndex = afterMenu.indexOf("漢字 學校");
+    const singleIndex = afterMenu.indexOf("한");
+    assert.ok(hanjaIndex >= 0 && singleIndex >= 0, `the Hanja and Hangul paragraphs are there: ${JSON.stringify(afterMenu)}`);
+    const selectText = async (at) => {
+      const text = (await texts())[at];
+      await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: at, charOffset: 0, length: [...text].length } });
+    };
+    const runOn = async (id, title, at) => {
+      await selectText(at);
+      void editorCall(page, "automation.execute", { id, allowDialog: true }).catch(() => {});
+      const target = dialogOf(title);
+      await target.waitFor();
+      assert.equal((await target.locator(".dialog-btn-primary").textContent()).trim(), "바꾸기", "the official button");
+      return target;
+    };
+    dialog = await runOn("edit:change-hangul", "한글로 바꾸기", hanjaIndex);
+    assert.match(await dialog.textContent(), /선택한 한자를 대표 한글 음으로 바꿉니다/);
+    await dialog.locator(".dialog-btn-primary").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await texts())[hanjaIndex], "한자 학교", "한글로 바꾸기: the Hanja become Hangul");
+    await editorCall(page, "automation.execute", { id: "edit:undo" });
+    assert.equal((await texts())[hanjaIndex], "漢字 學校");
+    // 간체/번체 바꾸기: traditional to simplified by default, simplified to traditional by the second option
+    dialog = await runOn("edit:change-simplified-traditional", "간체/번체 바꾸기", hanjaIndex);
+    assert.deepEqual(await labels(dialog, "change-script-direction"), ["번체자를 간체자로 바꾸기", "간체자를 번체자로 바꾸기"]);
+    await dialog.locator(".dialog-btn-primary").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await texts())[hanjaIndex], "汉字 学校", "번체자를 간체자로 바꾸기");
+    await editorCall(page, "automation.execute", { id: "edit:undo" });
+    assert.equal((await texts())[hanjaIndex], "漢字 學校");
+    // 한자로 바꾸기: Hangul to the representative Hanja, one undo takes it back
+    dialog = await runOn("edit:change-hanja", "한자로 바꾸기", singleIndex);
+    assert.match(await dialog.textContent(), /선택한 글자를 대표 한자로 바꿉니다/);
+    await dialog.locator(".dialog-btn-primary").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await texts())[singleIndex], "汗", "한자로 바꾸기: 한 becomes the representative Hanja");
+    await editorCall(page, "automation.execute", { id: "edit:undo" });
+    assert.equal((await texts())[singleIndex], "한");
     // without a block the command says so and opens nothing
     await select();
     await page.keyboard.press("Home");

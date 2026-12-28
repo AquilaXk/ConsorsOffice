@@ -170,7 +170,7 @@ test("open: detect_format with the file name hint and magic prefix, then loadFil
   assert.equal(load1.options.transfer[0], load1.params.data);
   assert.equal(load1.options.timeoutMs, 10 * 60 * 1000, "an encrypted document waits up to 10 minutes for the user's password (PD-100)");
   assert.equal(ctx.document.tab.textContent, "계획서.hwp");
-  assert.equal(JSON.stringify(ctx.session.getCurrent()), JSON.stringify({ name: "계획서.hwp", saveFormat: "hwp" }));
+  assert.equal(JSON.stringify(ctx.session.getCurrent()), JSON.stringify({ name: "계획서.hwp", saveFormat: "hwp", path: "" }));
   assert.match(feedbackOf(ctx), /열기 완료: 계획서\.hwp/);
 });
 

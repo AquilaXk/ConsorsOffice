@@ -24,7 +24,7 @@
     "transferable-array-buffer", "document-state-v1", "document-change-events-v1", "notify-saved-v1",
     "target-navigation-v1", "refresh-filename-fields-v1",
   ];
-  const LONG_METHODS = new Set(["ready", "loadFile", "createBlankDocument", "exportHwp", "exportHwpx", "exportHwpProtected", "exportHwpxProtected", "verifyBytes", "verifyProtectedBytes"]);
+  const LONG_METHODS = new Set(["ready", "loadFile", "createBlankDocument", "exportHwp", "exportHwpx", "exportHwpProtected", "exportHwpxProtected", "exportHwpDistribution", "verifyBytes", "verifyProtectedBytes"]);
   const SHORT_TIMEOUT_MS = 15000;
   const LONG_TIMEOUT_MS = 60000;
   const CONNECT_TIMEOUT_MS = 60000;
@@ -33,6 +33,7 @@
     "createBlank", "createSample", "openBytes", "close", "verifyBytes", "registerHostFont",
     "getSaveProtection", "setSavePassword", "clearSavePassword",
     "exportHwpProtected", "exportHwpxProtected", "verifyProtectedBytes",
+    "exportHwpDistribution", "getDocumentSummary", "setDocumentSummary",
     "exportHwp", "exportHwpx", "exportPdf", "exportHtmlFixed", "exportHtmlSemantic", "exportMarkdown",
     "toHtml", "toMarkdown",
     "getSnapshot", "getPageLayerTree", "renderPageSvg", "renderPageSvgWithProfile",
@@ -85,7 +86,7 @@
   const MAX_CHROME_BOTTOM = 120;
   const MAX_COPILOT_INSET = 600;
   const SHELL_COMMANDS = Object.freeze([
-    "new", "open", "recent", "recent-dialog", "save", "save-as", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
+    "new", "open", "recent", "recent-dialog", "save", "save-as", "save-distribution", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
     "theme-system", "theme-light", "theme-dark", "theme-toggle",
   ]);
   const SAVE_AS_FORMATS = Object.freeze(["hwp", "hwpx"]);

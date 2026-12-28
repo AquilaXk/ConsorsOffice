@@ -195,7 +195,7 @@ test("the native file menu has PDF export and print with the reference keys, run
   const { NATIVE_MENU_ACTIONS, EMBED_ONLY_ACTIONS } = chromeTable();
   assert.equal(NATIVE_MENU_ACTIONS["file:export-pdf"], "hwp-export-pdf");
   assert.equal(NATIVE_MENU_ACTIONS["file:print"], "print");
-  assert.deepEqual([...EMBED_ONLY_ACTIONS], ["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as"]);
+  assert.deepEqual([...EMBED_ONLY_ACTIONS], ["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as", "hwp-save-distribution"]);
   const html = read("crates/consorsoffice-app/ui/index.html");
   const menu = html.slice(html.indexOf('<div class="studio-menubar"'), html.indexOf('class="topbar-actions"'));
   assert.ok(!/export-pdf|PDF로 내보내기/.test(menu), "no page menu item for PDF export: the editor's own 파일 menu has it");

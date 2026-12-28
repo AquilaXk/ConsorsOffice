@@ -16423,3 +16423,15 @@
 - **Alternatives rejected** `doc_save_loss`에서 `label == "PDF"` 문자열만으로 분기하기(`DocumentFormat::Doc`을 호스트 PDF로 렌더링할 때 실제로 빠지는 `페이지 테두리` 경고를 지워 버림), `word_features`에서 `page_color`·`page_image`를 분리하기(PD-620 기존 단언을 깨뜨림), PD-668·PD-620의 기존 `eo:` 속성·PDF 연산 경로를 재구현하기.
 - **Verified by** `cargo test -p consorsoffice-formats --test format_doc doc_page_look_pd446`, `node --test scripts/test-doc-page-border-residual-pd1105.mjs scripts/test-doc-odt-page-border-pd668.mjs scripts/test-doc-pdf-page-border-pd620.mjs scripts/test-policy-decisions-contract.mjs`, hygiene·커밋 가드·Rust fmt/clippy(workspace·desktop)·전체 Node, 상세 보고서 `.scratch/report-doc-page-border-residual.md`.
 - **Revisit when** 그림 문서 엔진 PDF에 쪽 색·쪽 그림·배경 채우기(`page_fill`)를 그리거나, `단락 테두리와 표 모서리를 페이지 테두리에 맞춤`·`항상 앞에 표시` 옵션을 구현할 때.
+
+## PD-1117: HWP 문서 정보 요약 편집·글자 변환 확장·경로 포함·배포용 저장·문서 경로 전달 예외
+
+- **Status** Implemented (QA 요청 2026-12-29; 엔진: `crates/consorsoffice-formats/src/hwp_engine/{mod.rs,session.rs,preflight.rs}`, IPC: `crates/consorsoffice-app/src/{hwp_session.rs,hwp_session_tests.rs}`, UI: `apps/hwp-studio/src/{command/document-info.ts,command/document-info-model.ts,command/char-convert.ts,command/char-convert-model.ts,command/hanja-data.ts,command/file-name.ts,command/date-time-model.ts,core/wasm-bridge.ts,embed/protocol.ts,embed/rpc-router.ts,embed/shell-menu.ts,main.ts,eo-overrides.css}`, `apps/hwp-studio/index.html`, `crates/consorsoffice-app/ui/{hwp-session.js,hwp-host.js,shell-chrome.js,app.js,window-bridge.js,file-open.js,workspace-tools.js,native-menu-hwp.js}`, 데스크톱: `crates/consorsoffice-desktop/src/{windows.rs,window_commands.rs,save_file.rs,native_menu/layout/hwp.rs,native_menu/items_hwp.rs}`, 문서: `docs/parity/hwp.md`, `THIRD_PARTY_NOTICES.md`).
+- **Decision (`PD-1117`)**
+  1. **문서 정보 요약**: HWP5 `SummaryInformation`/HWPX 메타데이터와 이어지는 제목·작성자·주제·키워드(각 2000자, 제어 문자 거부)를 `getDocumentSummary`·`setDocumentSummary`로 읽고 쓴다. 저장은 한 번의 mutation delta로 편집기와 dirty 표시를 갱신한다.
+  2. **한자·간체/번체 변환**: Unicode 18.0.0 Unihan에서 뽑은 고정 표로 글자 수를 유지하며 제자리 변환한다. 같은 음의 한자 선택은 `kGradeLevel`과 코드포인트 순으로 정해 문맥 선택과 다를 수 있음을 일부 상태로 기록한다.
+  3. **경로 포함**: PD-088의 "페이지에 경로를 넘기지 않는다" 원칙에 연 문서/저장한 문서 자신의 경로만 예외로 둔다. 셸은 `PendingOpenView`와 `SaveOutcome`에 경로를 포함하고, 편집기는 `%pat $F` 코드 값에 경로를 넣거나 갱신한다. 다른 파일·오류 문구·셸 IPC 인자의 경로 금지는 유지한다.
+  4. **배포용 문서로 저장**: `serialize_document_to_hwp5_distribution`(`SerializeFormat::Hwp5Distribution`)으로 배포용 HWP5를 쓰고, 사전 검증을 거쳐 사본으로 저장한다. 배포용 파일은 비밀번호 없이 열며 `preflight`가 비밀번호를 묻지 않는다. `Hwp5Codec::unpack`은 `ViewText`를 지원하지 않으므로 `HWP5_FLAG_DISTRIBUTION` 거부를 유지한다.
+- **Why** PD-1117 예약 항목 중 엔진 공개 API와 데이터로 완전히 구현할 수 있는 문서 정보·글자 변환·경로 포함·배포용 저장을 실제 동작과 시험으로 닫는다.
+- **Trade-offs** 한글→한자 대표 선택은 공식 사전의 문맥 선택과 다를 수 있다. 차례/색인은 엔진 공개 삽입 API 부재(looseless `paragraph_exts` 비공개, TOC 갱신의 쪽 번호 계산)로, 사전·유의어/반의어는 허용 라이선스 데이터 부재로 이번 범위에서 남긴다.
+- **Revisit when** 엔진이 TOC/index-mark 삽입·갱신 공개 API를 열거나, 허용 라이선스 사전 데이터가 확보될 때.

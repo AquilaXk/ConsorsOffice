@@ -825,3 +825,85 @@ fn register_host_font_requires_owned_session_and_protects_builtins_and_cap() {
         "registerHostFont must fail closed past MAX_HOST_HWP_FONTS"
     );
 }
+
+#[test]
+fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-1",
+        json!({ "op": "createBlank", "fileName": "보고서.hwp" }),
+        now,
+    );
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    let set = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "setDocumentSummary",
+            "sessionId": sid,
+            "title": " 연간 보고서 ",
+            "author": "홍길동",
+            "subject": "결산",
+            "keywords": "보고서, 결산",
+        }),
+        now,
+    );
+    assert_eq!(set["ok"], true, "{set}");
+    assert!(set["dirtyPages"]
+        .as_array()
+        .is_some_and(|pages| !pages.is_empty()));
+    let got = call(
+        &reg,
+        "win-1",
+        json!({ "op": "getDocumentSummary", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(got["title"], "연간 보고서");
+    assert_eq!(got["author"], "홍길동");
+    assert_eq!(got["subject"], "결산");
+    assert_eq!(got["keywords"], "보고서, 결산");
+    let bad = call(
+        &reg,
+        "win-1",
+        json!({ "op": "setDocumentSummary", "sessionId": sid, "title": "a\u{0007}", "author": "", "subject": "", "keywords": "" }),
+        now,
+    );
+    assert_eq!(bad["ok"], false, "{bad}");
+    let cleared = call(
+        &reg,
+        "win-1",
+        json!({ "op": "setDocumentSummary", "sessionId": sid, "title": "", "author": "", "subject": "", "keywords": "" }),
+        now,
+    );
+    assert_eq!(cleared["ok"], true, "{cleared}");
+    let restored = call(
+        &reg,
+        "win-1",
+        json!({ "op": "getDocumentSummary", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(restored["title"], "");
+
+    let exported = call(
+        &reg,
+        "win-1",
+        json!({ "op": "exportHwpDistribution", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(exported["ok"], true, "{exported}");
+    assert_eq!(exported["distribution"], true);
+    assert_eq!(exported["format"], "hwp");
+    let reopened = call(
+        &reg,
+        "win-1",
+        json!({ "op": "openBytes", "fileName": "배포.hwp", "bytesBase64": exported["bytesBase64"] }),
+        now,
+    );
+    assert_eq!(reopened["ok"], true, "{reopened}");
+    assert!(reopened["snapshot"]["pageCount"].as_u64().unwrap_or(0) > 0);
+}

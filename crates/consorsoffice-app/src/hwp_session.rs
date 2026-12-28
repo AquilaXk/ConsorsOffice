@@ -763,6 +763,23 @@ fn parse_raw_json_value(raw: &str) -> Result<Value, ConsorsOfficeError> {
     })
 }
 
+const MAX_DOCUMENT_SUMMARY_CHARS: usize = 2000;
+
+fn validate_summary_field(key: &str, raw: &str) -> Result<String, ConsorsOfficeError> {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() > MAX_DOCUMENT_SUMMARY_CHARS {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "문서 정보 항목은 {MAX_DOCUMENT_SUMMARY_CHARS}자까지 입력할 수 있습니다."
+        )));
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "문서 정보 '{key}' 항목에 제어 문자를 넣을 수 없습니다."
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
 fn dispatch_session_op(
     reg: &Registry,
     op: &str,
@@ -981,6 +998,16 @@ fn try_dispatch_password_or_export(
                 "format": "hwp",
             }))
         })),
+        "exportHwpDistribution" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let bytes = session.export_hwp_distribution()?;
+            Ok(json!({
+                "ok": true,
+                "bytesBase64": encode_standard_base64(&bytes),
+                "byteLength": bytes.len(),
+                "format": "hwp",
+                "distribution": true,
+            }))
+        })),
         "exportHwpx" => Some(run_session_json(reg, session_id, owner, now, |session| {
             let bytes = session.export_hwpx()?;
             Ok(json!({
@@ -1056,6 +1083,18 @@ fn try_dispatch_query(
     now: Instant,
 ) -> Option<String> {
     match op {
+        "getDocumentSummary" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let summary = session.editor().document().summary.clone();
+            Ok(json!({
+                "ok": true,
+                "title": summary.title,
+                "author": summary.author,
+                "subject": summary.subject,
+                "keywords": summary.keywords,
+                "created": summary.created,
+                "modified": summary.modified,
+            }))
+        })),
         "getSnapshot" => {
             let initial_trees =
                 get_usize(obj, &["initialLayerTreesMax", "initial_layer_trees_max"])
@@ -1759,6 +1798,46 @@ fn try_dispatch_mutation(
     };
 
     match op {
+        "setDocumentSummary" => {
+            let field = |key: &str, alias: &str| -> Result<String, ConsorsOfficeError> {
+                let raw = obj
+                    .get(key)
+                    .or_else(|| obj.get(alias))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::InvalidArgument(format!(
+                            "JSON '{key}' 문자열 필드가 필요합니다."
+                        ))
+                    })?;
+                validate_summary_field(key, raw)
+            };
+            let (title, author, subject, keywords) = match (
+                field("title", "title"),
+                field("author", "author"),
+                field("subject", "subject"),
+                field("keywords", "keywords"),
+            ) {
+                (Ok(t), Ok(a), Ok(s), Ok(k)) => (t, a, s, k),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let summary = &mut session.editor_mut().core_mut().document_mut().summary;
+                    summary.title = title;
+                    summary.author = author;
+                    summary.subject = subject;
+                    summary.keywords = keywords;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
         "restoreSnapshot" => {
             let snapshot_id = match obj
                 .get("snapshotId")

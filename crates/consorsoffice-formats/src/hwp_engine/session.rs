@@ -712,6 +712,11 @@ impl HwpEditorSession {
             .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
     }
 
+    /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
+    pub fn export_hwp_distribution(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
+        super::serialize_document_to_hwp5_distribution(self.inner.document())
+    }
+
     /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard.
     pub fn export_hwpx(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let raw = self

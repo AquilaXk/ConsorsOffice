@@ -55,6 +55,7 @@ export interface EmbedRpcHandlers {
     fileName: string,
     skipUnsavedGuard: boolean,
     suppressDialogs: boolean,
+    filePath?: string,
   ): Promise<{ pageCount: number }>;
   /** ConsorsOffice extension (blank-document-v1): replace the current document with a new blank one. */
   createBlankDocument(skipUnsavedGuard: boolean): Promise<{ pageCount: number }>;
@@ -69,6 +70,8 @@ export interface EmbedRpcHandlers {
   /** ConsorsOffice extension (save-password-v1): the bytes with the password set by 문서 암호 설정. The password never crosses the port. */
   exportHwpProtected(): Promise<Uint8Array>;
   exportHwpxProtected(): Promise<Uint8Array>;
+  /** ConsorsOffice extension (hwp-distribution-v1): HWP 5.0 distribution (view-only) bytes (PD-1117). */
+  exportHwpDistribution(): Promise<Uint8Array>;
   /** ConsorsOffice extension (save-password-v1): read bytes back with that password; rejects when they cannot be read. */
   verifyProtectedBytes(data: Uint8Array): Promise<{ ok: true; pageCount: number; format: string }>;
   /** ConsorsOffice extension (save-protection-v1): the shell wrote an unprotected copy, so the flag no longer applies. */
@@ -103,9 +106,9 @@ export interface EmbedRpcHandlers {
   exportHml(): Promise<Uint8Array>;
   getHmlSaveState(): Promise<HmlSaveState>;
   exportHwpVerify(): Promise<unknown>;
-  notifySaved(fileName?: string): Promise<EmbedNotifySavedResult>;
-  /** ConsorsOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. */
-  refreshFileNameFields(fileName: string): Promise<{ changed: number }>;
+  notifySaved(fileName?: string, filePath?: string): Promise<EmbedNotifySavedResult>;
+  /** ConsorsOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. PD-1117: `filePath` updates `경로 포함` codes. */
+  refreshFileNameFields(fileName: string, filePath?: string): Promise<{ changed: number }>;
   getDocumentState(): Promise<RhwpDocumentStateV1>;
   getSelectionContext(): Promise<RhwpSelectionContextV1>;
   applyTextCommand(command: RhwpApplyTextCommandV1): Promise<RhwpTextCommandReceiptV1>;
@@ -225,6 +228,9 @@ export async function routeEmbedRequest(
         typeof params.fileName === 'string' ? params.fileName : 'document.hwp',
         params.skipUnsavedGuard === true,
         params.suppressDialogs === true,
+        typeof params.filePath === 'string' && params.filePath.length > 0 && params.filePath.length <= 4096
+          ? params.filePath
+          : undefined,
       );
     case 'createBlankDocument': return handlers.createBlankDocument(params.skipUnsavedGuard === true);
     case 'verifyBytes': return handlers.verifyBytes(asBytes(params.data, allowLegacyArray));
@@ -283,6 +289,9 @@ export async function routeEmbedRequest(
         profile as LayerRenderProfile | undefined,
       );
     }
+    case 'exportHwpDistribution':
+      assertEmptyParams(params, 'exportHwpDistribution params');
+      return handlers.exportHwpDistribution();
     case 'exportHwp': return handlers.exportHwp();
     case 'exportHwpx': return handlers.exportHwpx();
     case 'exportHml': return handlers.exportHml();
@@ -292,13 +301,19 @@ export async function routeEmbedRequest(
       typeof params.fileName === 'string' && params.fileName.length > 0
         ? params.fileName
         : undefined,
+      typeof params.filePath === 'string' && params.filePath.length > 0 && params.filePath.length <= 4096
+        ? params.filePath
+        : undefined,
     );
     case 'refreshFileNameFields': {
-      assertOnlyKeys(params, ['fileName'], 'refreshFileNameFields params');
+      assertOnlyKeys(params, ['fileName', 'filePath'], 'refreshFileNameFields params');
       if (typeof params.fileName !== 'string' || params.fileName.length === 0) {
         throw new Error('fileName must be a non-empty string');
       }
-      return handlers.refreshFileNameFields(params.fileName);
+      if (params.filePath !== undefined && (typeof params.filePath !== 'string' || params.filePath.length > 4096)) {
+        throw new Error('filePath must be a string of at most 4096 characters');
+      }
+      return handlers.refreshFileNameFields(params.fileName, params.filePath);
     }
     case 'getDocumentState':
       assertEmptyParams(params, 'getDocumentState params');

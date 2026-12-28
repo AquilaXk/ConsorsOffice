@@ -306,6 +306,8 @@ interface Hwp2xInfoJson {
   version?: string;
   title?: string;
   author?: string;
+  subject?: string;
+  keywords?: string;
   section_count?: number;
   paragraph_count?: number;
   table_count?: number;
@@ -504,6 +506,7 @@ export class WasmBridge {
   private doc: TypedWasmDoc | null = null;
   private initialized = false;
   private _fileName = 'document.hwp';
+  private _filePath = '';
   private _sourceFormat: 'hwp' | 'hwpx' | 'hml' = 'hwp';
   private _rawSourceFormat = 'blank';
   private _currentFileHandle: FileSystemFileHandleLike | null = null;
@@ -770,6 +773,8 @@ export class WasmBridge {
       version: typeof raw.version === 'string' ? raw.version : undefined,
       title: typeof raw.title === 'string' ? raw.title : undefined,
       author: typeof raw.author === 'string' ? raw.author : undefined,
+      subject: typeof raw.subject === 'string' ? raw.subject : undefined,
+      keywords: typeof raw.keywords === 'string' ? raw.keywords : undefined,
       section_count: typeof raw.section_count === 'number' ? raw.section_count : undefined,
       paragraph_count: typeof raw.paragraph_count === 'number' ? raw.paragraph_count : undefined,
       table_count: typeof raw.table_count === 'number' ? raw.table_count : undefined,
@@ -1740,6 +1745,9 @@ export class WasmBridge {
 
   get fileName(): string { return this._fileName; }
   set fileName(name: string) { this._fileName = name; this.onFileNameChanged?.(name); }
+  /** The open document's own file path when the shell knows it (PD-1117); empty otherwise. */
+  get filePath(): string { return this._filePath; }
+  set filePath(path: string) { this._filePath = typeof path === 'string' ? path : ''; }
   get documentDigest(): string | null { return this._documentDigest; }
   get documentGeneration(): number { return this._documentGeneration; }
   get currentFileHandle(): FileSystemFileHandleLike | null { return this._currentFileHandle; }
@@ -1757,6 +1765,10 @@ export class WasmBridge {
     this.requireSessionId();
     return {
       version: this._info.version || '5.1.0.1',
+      title: this._info.title,
+      author: this._info.author,
+      subject: this._info.subject,
+      keywords: this._info.keywords,
       sectionCount: this._sectionCount,
       pageCount: this._pageCount,
       encrypted: this._requiresPasswordForSave || this._isPasswordProtected,
@@ -1764,6 +1776,36 @@ export class WasmBridge {
       fallbackFont: '함초롬바탕',
       fontsUsed: Array.isArray(this._info.font_names) ? this._info.font_names : ['함초롬바탕', '함초롬돋움'],
       fontSubstitutions: [],
+    };
+  }
+
+  async getDocumentSummary(): Promise<{ title: string; author: string; subject: string; keywords: string }> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'getDocumentSummary', sessionId: sid });
+    return {
+      title: strOr(response.title, ''),
+      author: strOr(response.author, ''),
+      subject: strOr(response.subject, ''),
+      keywords: strOr(response.keywords, ''),
+    };
+  }
+
+  async setDocumentSummary(summary: { title: string; author: string; subject: string; keywords: string }): Promise<void> {
+    this.requireSessionId();
+    this.enqueueMutationOp('setDocumentSummary', {
+      title: summary.title,
+      author: summary.author,
+      subject: summary.subject,
+      keywords: summary.keywords,
+    }, true);
+    await this.flushPendingOps();
+    this._info = {
+      ...this._info,
+      title: summary.title,
+      author: summary.author,
+      subject: summary.subject,
+      keywords: summary.keywords,
     };
   }
 
@@ -3424,6 +3466,15 @@ export class WasmBridge {
     const sid = this.requireSessionId();
     const { bytes } = await this.invokeRaw({ op: 'exportHwpx', sessionId: sid });
     if (!bytes) throw new Error('HWPX 바이트를 내보내지 못했습니다.');
+    return bytes;
+  }
+
+  async exportHwpDistribution(): Promise<Uint8Array> {
+    this.onBeforeExport?.();
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { bytes } = await this.invokeRaw({ op: 'exportHwpDistribution', sessionId: sid });
+    if (!bytes) throw new Error('배포용 문서를 만들지 못했습니다.');
     return bytes;
   }
 

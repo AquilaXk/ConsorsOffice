@@ -259,7 +259,10 @@ pub(crate) fn preflight_hwp5_limits(
     }
     let is_encrypted = (flags & Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED) != 0;
     let is_distribution = (flags & Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION) != 0;
-    if (is_encrypted || is_distribution) && password.is_none() {
+    // PD-1117: a distribution (view-only) document carries no password. Its `/ViewText`
+    // sections are encrypted with the public distribution seed, which `hwp2x` decrypts and
+    // then inflates under the parse limits; password-encrypted documents still require one.
+    if is_encrypted && password.is_none() {
         return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Hwp,
         ));
@@ -380,9 +383,9 @@ pub(crate) fn is_hwp_encrypted_preflight(bytes: &[u8]) -> bool {
         let Ok(flags) = read_u32_le(&header.data, 36) else {
             return false;
         };
-        const ALL_PROTECTED: u32 = Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED
-            | Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION
-            | HWP5_UNSUPPORTED_PROTECTED_FLAGS;
+        // A distribution document opens without a password (PD-1117), so it is not asked for one.
+        const ALL_PROTECTED: u32 =
+            Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED | HWP5_UNSUPPORTED_PROTECTED_FLAGS;
         return (flags & ALL_PROTECTED) != 0;
     }
     false

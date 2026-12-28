@@ -7,7 +7,16 @@
 //  - 전각/반각 바꾸기: 모두 반각으로 / 모두 전각으로 for 숫자, 영문자, 기호, (일어) 가타카나, 한글 자모. Only the characters that
 //    have both forms in one character each; a voiced katakana such as ガ (two half-width characters) is left as it is.
 //  - 일어 바꾸기: 히라가나를 가타카나로 / 가타카나를 히라가나로 (full-width kana only, as the help page says).
-// 한자로 바꾸기, 한글로 바꾸기 and 간체/번체 바꾸기 need a dictionary or conversion table that is not part of this build.
+//  - 한자로 바꾸기 / 한글로 바꾸기: Unihan kHangul readings (한자 → 대표 한글 음) and the best graded
+//    reading back (한글 → 대표 한자). The conversion keeps one character per character.
+//  - 간체/번체 바꾸기: Unihan kSimplifiedVariant / kTraditionalVariant (first target).
+// The tables are generated in hanja-data.ts (Unicode license, see THIRD_PARTY_NOTICES.md).
+import {
+  HANJA_TO_HANGUL_DATA,
+  HANGUL_TO_HANJA_DATA,
+  SIMPLIFIED_TO_TRADITIONAL_DATA,
+  TRADITIONAL_TO_SIMPLIFIED_DATA,
+} from './hanja-data.ts';
 
 export type CaseMode = 'upper' | 'lower' | 'swap' | 'word-first' | 'sentence-first' | 'sentence-first-only';
 
@@ -180,3 +189,61 @@ export function convertSlices(slices: readonly BlockSlice[], convert: (text: str
   }
   return changed;
 }
+
+export type HanjaDirection = 'to-hanja' | 'to-hangul';
+export type ScriptDirection = 'to-simplified' | 'to-traditional';
+
+let hanjaToHangul: ReadonlyMap<string, string> | null = null;
+let hangulToHanja: ReadonlyMap<string, string> | null = null;
+let simplifiedToTraditional: ReadonlyMap<string, string> | null = null;
+let traditionalToSimplified: ReadonlyMap<string, string> | null = null;
+
+function fixedPairs(data: string, valueLength: number): ReadonlyMap<string, string> {
+  const map = new Map<string, string>();
+  const chars = [...data];
+  const step = 1 + valueLength;
+  for (let i = 0; i + step <= chars.length; i += step) {
+    map.set(chars[i], chars.slice(i + 1, i + 1 + valueLength).join(''));
+  }
+  return map;
+}
+
+function hanjaToHangulMap(): ReadonlyMap<string, string> {
+  hanjaToHangul ??= fixedPairs(HANJA_TO_HANGUL_DATA, 1);
+  return hanjaToHangul;
+}
+
+function hangulToHanjaMap(): ReadonlyMap<string, string> {
+  hangulToHanja ??= fixedPairs(HANGUL_TO_HANJA_DATA, 1);
+  return hangulToHanja;
+}
+
+function simplifiedToTraditionalMap(): ReadonlyMap<string, string> {
+  simplifiedToTraditional ??= fixedPairs(SIMPLIFIED_TO_TRADITIONAL_DATA, 1);
+  return simplifiedToTraditional;
+}
+
+function traditionalToSimplifiedMap(): ReadonlyMap<string, string> {
+  traditionalToSimplified ??= fixedPairs(TRADITIONAL_TO_SIMPLIFIED_DATA, 1);
+  return traditionalToSimplified;
+}
+
+export function convertHanja(text: string, direction: HanjaDirection): string {
+  const map = direction === 'to-hangul' ? hanjaToHangulMap() : hangulToHanjaMap();
+  return [...text].map((c) => map.get(c) ?? c).join('');
+}
+
+export function convertScript(text: string, direction: ScriptDirection): string {
+  const map = direction === 'to-simplified' ? traditionalToSimplifiedMap() : simplifiedToTraditionalMap();
+  return [...text].map((c) => map.get(c) ?? c).join('');
+}
+
+export const HANJA_DIRECTIONS: readonly (readonly [HanjaDirection, string])[] = [
+  ['to-hanja', '한글로 입력된 글자를 한자로 바꾸기'],
+  ['to-hangul', '한자로 입력된 글자를 한글로 바꾸기'],
+];
+
+export const SCRIPT_DIRECTIONS: readonly (readonly [ScriptDirection, string])[] = [
+  ['to-simplified', '번체자를 간체자로 바꾸기'],
+  ['to-traditional', '간체자를 번체자로 바꾸기'],
+];

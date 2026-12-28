@@ -40,6 +40,7 @@
     "file:save": "studio-save",
     "file:save-as": "file-save-as",
     "file:save-as-hwpx": "hwp-save-as:hwpx",
+    "file:save-distribution": "hwp-save-distribution",
     "file:doc-paper": "studio-cmd:layout-paper",
     "file:page-setup": "studio-cmd:layout-paper",
     "page:pages-paper": "studio-cmd:layout-paper",
@@ -300,7 +301,7 @@
   });
 
   // Embed-only Hangul window items (disabled outside the Hangul embed).
-  const EMBED_ONLY_ACTIONS = Object.freeze(["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as"]);
+  const EMBED_ONLY_ACTIONS = Object.freeze(["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as", "hwp-save-distribution"]);
   const EMBED_ONLY_SET = new Set(EMBED_ONLY_ACTIONS);
   const START_DISABLED_ACTIONS = Object.freeze(["studio-save", "file-save-as", "export", "export-dialog", "find", "replace"]);
   const START_DISABLED_SET = new Set(START_DISABLED_ACTIONS);
@@ -644,6 +645,7 @@
         case "recent-dialog": return report(actions.recentDialog?.());
         case "save": return report(actions.save?.());
         case "save-as": return report(actions.saveAs?.(request.format));
+        case "save-distribution": return report(actions.saveDistribution?.());
         case "import-pdf": return report(actions.importPdf?.());
         case "export-pdf": return report(actions.exportPdf?.());
         case "print-preview": return report(actions.printPreview?.());

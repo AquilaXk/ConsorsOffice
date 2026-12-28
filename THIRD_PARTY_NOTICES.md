@@ -33,6 +33,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Unicode Unihan data (Unicode License v3)
+
+`apps/hwp-studio/src/command/hanja-data.ts` (PD-1117) is generated from the Unicode Character Database Unihan files (`Unihan_Readings.txt`, `Unihan_Variants.txt`, `Unihan_DictionaryLikeData.txt`, Unicode 18.0.0), using `kHangul`, `kSimplifiedVariant`, `kTraditionalVariant` and `kGradeLevel`. The data is used under the Unicode License v3 (Copyright © 1991-2026 Unicode, Inc., <https://www.unicode.org/license.txt>); the generated file keeps that notice in its header. The Unihan data is not sold on its own.
+
 ## Fonts
 
 The editor bundle ships only fonts under the SIL Open Font License 1.1, pinned by size and SHA-256 in `assets/fonts/fonts.json` (see `assets/fonts/FONTS.md`). Families whose license reserves a font name (Nanum, D2Coding, Spoqa Han Sans, Pretendard) are the official distribution files, unchanged or with WOFF2 compression only, and their official source URL and SHA-256 are recorded in `fonts.json`; the other families are copied byte for byte from the rhwp checkout. The license text of every family is kept in `assets/fonts/licenses/` and is installed next to the fonts (`hwp-studio/fonts/licenses/`). The fonts are not sold on their own. Proprietary, operating-system and custom-terms fonts are never bundled. The desktop installer also ships `NotoSansKR-Regular.ttf` (Noto Sans KR Regular, the rhwp copy at `ttfs/opensource/`, a Hangul, Latin and symbol subset) with `NotoSansKR-OFL.txt` in `pdf-fonts/`, so that PDF export has a Korean face on a machine that has none (PD-114); it is the same family and license as the Noto Sans KR row below and is not sold on its own.

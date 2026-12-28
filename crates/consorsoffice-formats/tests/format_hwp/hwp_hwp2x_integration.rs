@@ -7,10 +7,11 @@ use consorsoffice_formats::hwp_engine::{
     extract_embedded_thumbnail, infer_hwp_format, is_hwp_encrypted, layout_hwp_bytes,
     parse_hwp_bytes, parse_hwp_bytes_with_limits, parse_hwp_bytes_with_password,
     pd262_parse_limits, render_hwp_first_page_png, render_hwp_page_svg, render_hwp_to_pdf_default,
-    render_hwp_to_pngs, render_hwp_to_svgs, serialize_document_to_hwp5, serialize_document_to_hwpx,
-    serialize_hwp5_encrypted_bytes, serialize_hwpx_encrypted_bytes, Hwp5Codec, Hwp5DocumentPayload,
-    Hwp5ParagraphRecord, HwpxCodec, HwpxPayload, MAX_HWP_ENTRIES, MAX_HWP_ENTRY_BYTES,
-    MAX_HWP_INPUT_BYTES, MAX_HWP_TOTAL_UNCOMPRESSED_BYTES, MAX_HWP_XML_DEPTH,
+    render_hwp_to_pngs, render_hwp_to_svgs, serialize_document_to_hwp5,
+    serialize_document_to_hwp5_distribution, serialize_document_to_hwpx,
+    serialize_hwp5_encrypted_bytes, serialize_hwpx_encrypted_bytes, verify_hwp_bytes, Hwp5Codec,
+    Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec, HwpxPayload, MAX_HWP_ENTRIES,
+    MAX_HWP_ENTRY_BYTES, MAX_HWP_INPUT_BYTES, MAX_HWP_TOTAL_UNCOMPRESSED_BYTES, MAX_HWP_XML_DEPTH,
 };
 use consorsoffice_formats::{
     deflate, ConsorsOfficeError, DocumentFormat, Ole2ContainerCodec, Ole2SecurityGuard,
@@ -485,10 +486,6 @@ fn hwp2x_hwp5_drm_and_cert_encrypted_flags_rejected_fail_closed() {
             Ole2SecurityGuard::HWP5_FLAG_CERT_ENCRYPTED,
         ),
         ("FLAG_CERT_DRM", Ole2SecurityGuard::HWP5_FLAG_CERT_DRM),
-        (
-            "FLAG_DISTRIBUTION",
-            Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION,
-        ),
     ] {
         let mut streams = base_streams.clone();
         for (name, data) in &mut streams {
@@ -522,16 +519,32 @@ fn hwp2x_hwp5_drm_and_cert_encrypted_flags_rejected_fail_closed() {
             "{label}: expected EncryptedDocumentUnsupported(Hwp) in Hwp5Codec, got {codec_err:?}"
         );
 
-        if flag != Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION {
-            let pw_err = parse_hwp_bytes_with_password(&flagged, Some("any-password"))
-                .expect_err(&format!("{label} must fail closed even with a password"));
-            assert!(
-                matches!(
-                    pw_err,
-                    ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwp)
-                ),
-                "{label} with password: expected EncryptedDocumentUnsupported(Hwp), got {pw_err:?}"
-            );
-        }
+        let pw_err = parse_hwp_bytes_with_password(&flagged, Some("any-password"))
+            .expect_err(&format!("{label} must fail closed even with a password"));
+        assert!(
+            matches!(
+                pw_err,
+                ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwp)
+            ),
+            "{label} with password: expected EncryptedDocumentUnsupported(Hwp), got {pw_err:?}"
+        );
     }
+}
+
+#[test]
+fn hwp2x_distribution_saves_and_opens_without_a_password_pd1117() {
+    let bytes = serialize_document_to_hwp5_distribution(&Document::sample_demo())
+        .expect("serialize distribution HWP5");
+    assert!(
+        !is_hwp_encrypted(&bytes),
+        "a distribution document is not a password document"
+    );
+    let parsed = parse_hwp_bytes(&bytes).expect("open distribution document");
+    assert_eq!(
+        parsed.sections.len(),
+        Document::sample_demo().sections.len()
+    );
+    let report = verify_hwp_bytes(&bytes, None).expect("verify distribution document");
+    assert!(!report.is_password_protected);
+    assert!(report.page_count > 0);
 }

@@ -2,14 +2,15 @@
 // 경로 포함), the check item 양식 모드에서 편집 가능 and 넣기; the result is a code (`%pat` field, command `$F`) whose text follows the
 // file name when the document is opened. The engine call is the local rhwp patch `insertFileNameField` / `insertFileNameFieldInCell`
 // (the engine only knew the code from header and footer markers). This editor does not know the folder of the file (the shell owns
-// the file; the shell sends the display name and the bytes only, PD-563), so 경로 포함 is shown but cannot be chosen. The help page does not say what a document that was never saved shows;
-// here the code shows the name the window shows for it.
+// the file in PD-563, but PD-1117 has the shell hand the open document's own path to the page as well), so 경로 포함
+// is offered while the path is known and disabled for a document that was never saved. The help page does not say
+// what a document that was never saved shows; here the code shows the name the window shows for it.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { DocumentPosition } from '@/core/types';
 import { parseOkResponse, requireWasmDoc } from '../core/wasm-boundary.ts';
-import { FILE_NAME_TEXT_MAX_CHARS } from './date-time-model.ts';
+import { FILE_NAME_TEXT_MAX_CHARS, fileNameCodeText } from './date-time-model.ts';
 
 export const FILE_NAME_COMMAND_ID = 'insert:file-name';
 
@@ -24,7 +25,7 @@ const isFirstLevelCell = (pos: DocumentPosition): boolean =>
   && pos.cellParaIndex !== undefined && (pos.cellPath?.length ?? 1) <= 1;
 
 /** Puts a file name code (the name of the open file) at the caret, one undo step. Returns false when nothing was put. */
-export function insertFileName(services: CommandServices, editableInFormMode: boolean): boolean {
+export function insertFileName(services: CommandServices, editableInFormMode: boolean, includePath = false): boolean {
   const ih = services.getInputHandler();
   if (!ih) return false;
   if (ih.isInSeparateCaretSpace()) {
@@ -36,8 +37,15 @@ export function insertFileName(services: CommandServices, editableInFormMode: bo
     showToast({ message: '이 자리에는 파일 이름을 넣을 수 없습니다.' });
     return false;
   }
-  const text = services.wasm.fileName;
-  if (text === '' || [...text].length > FILE_NAME_TEXT_MAX_CHARS || /\p{Cc}/u.test(text)) {
+  const name = services.wasm.fileName;
+  if (name === '' || [...name].length > FILE_NAME_TEXT_MAX_CHARS || /\p{Cc}/u.test(name)) {
+    showToast({ message: '파일 이름이 너무 길거나 올바르지 않아 넣을 수 없습니다.' });
+    return false;
+  }
+  const filePath = services.wasm.filePath ?? '';
+  const includePathUsable = includePath && filePath !== '' && !/\p{Cc}/u.test(filePath);
+  const text = fileNameCodeText(name, filePath, includePathUsable, includePathUsable ? filePath : '');
+  if ([...text].length > FILE_NAME_TEXT_MAX_CHARS) {
     showToast({ message: '파일 이름이 너무 길거나 올바르지 않아 넣을 수 없습니다.' });
     return false;
   }
@@ -76,6 +84,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 /** The 파일 이름 넣기 dialog: 형식 (파일 이름만, 경로 포함), 양식 모드에서 편집 가능 and the official button 넣기. */
 export class FileNameDialog extends ModalDialog {
   private editable!: HTMLInputElement;
+  private path: HTMLInputElement | null = null;
+  private lastFormat: 'name' | 'path' = 'name';
 
   constructor(private readonly services: CommandServices) {
     super('파일 이름 넣기', 340);
@@ -94,9 +104,13 @@ export class FileNameDialog extends ModalDialog {
       radio.value = value;
       radio.checked = value === 'name';
       if (value === 'path') {
-        radio.disabled = true;
-        item.title = '이 창은 파일이 있는 폴더를 알지 못해 파일 이름만 넣을 수 있습니다.';
+        this.path = radio;
+        radio.disabled = !this.pathUsable();
+        if (radio.disabled) item.title = '이 창은 파일이 있는 폴더를 알지 못해 파일 이름만 넣을 수 있습니다.';
       }
+      radio.addEventListener('change', () => {
+        if (radio.checked) this.lastFormat = value;
+      });
       item.append(radio, el('span', undefined, label));
       group.appendChild(item);
     }
@@ -113,6 +127,11 @@ export class FileNameDialog extends ModalDialog {
     return body;
   }
 
+  private pathUsable(): boolean {
+    const filePath = this.services.wasm.filePath ?? '';
+    return filePath !== '' && !/\p{Cc}/u.test(filePath) && [...filePath].length <= FILE_NAME_TEXT_MAX_CHARS;
+  }
+
   override show(): void {
     super.show();
     // The official button of this dialog is 넣기.
@@ -121,7 +140,7 @@ export class FileNameDialog extends ModalDialog {
   }
 
   protected onConfirm(): boolean {
-    return insertFileName(this.services, this.editable.checked);
+    return insertFileName(this.services, this.editable.checked, this.lastFormat === 'path');
   }
 }
 

@@ -278,6 +278,18 @@ test("글자 바꾸기 changes characters in place via hwp2x convertParagraphCha
   doc.free();
 });
 
+test("한자로 바꾸기·한글로 바꾸기·간체/번체 바꾸기 convert through the Unihan tables (PD-1117)", async () => {
+  const { convertHanja, convertScript, HANJA_DIRECTIONS, SCRIPT_DIRECTIONS } = await loadTs(`${COMMAND}/char-convert-model.ts`);
+  assert.deepEqual(HANJA_DIRECTIONS.map(([id]) => id), ["to-hanja", "to-hangul"]);
+  assert.deepEqual(SCRIPT_DIRECTIONS.map(([id]) => id), ["to-simplified", "to-traditional"]);
+  assert.equal(convertHanja("大韓民國 學校 學生", "to-hangul"), "대한민국 학교 학생");
+  assert.equal(convertHanja("한", "to-hanja"), "汗");
+  assert.equal(convertScript("漢字 學校 學生", "to-simplified"), "汉字 学校 学生");
+  assert.equal(convertScript("汉字 学校 学生", "to-traditional"), "漢字 學校 學生");
+  assert.equal(convertHanja("abc 123 한글", "to-hanja").length, "abc 123 한글".length, "one character maps to one character");
+  assert.equal(convertScript("abc 123", "to-simplified"), "abc 123", "non-Han characters stay");
+});
+
 test("the editor module builds one whole-paragraph request per changed slice, with the converted part put back in its place", async () => {
   // char-convert.ts imports the editor's dialog kit and cannot load outside the bundle (the WebKit steps run it); its source is checked here
   const source = readText(path.join(REPO, `${COMMAND}/char-convert.ts`));
@@ -310,15 +322,17 @@ test("the editor menu, the registry, the shortcut and the native bar carry the n
   applyOfficialShortcuts(shortcuts, { get: () => undefined, register: () => assert.fail("no registration") });
   assert.ok(shortcuts.some(([def, id]) => id === "format:outline-toggle" && def.key === "insert" && def.ctrl && !def.alt && !def.shift), "Ctrl+Insert runs 개요 적용/해제");
   const nativeJs = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
-  for (const id of ["format:outline-toggle", "insert:file-name", "insert:char-overlap", "edit:change-case", "edit:change-width", "edit:change-japanese"]) {
+  for (const id of ["format:outline-toggle", "insert:file-name", "insert:char-overlap", "edit:change-case", "edit:change-width", "edit:change-japanese", "edit:change-hanja", "edit:change-hangul"]) {
     assert.ok(nativeJs.includes(`"${id}": "${id}"`), `${id} runs the editor command of the same name`);
     assert.match(nativeJs, new RegExp(`EDITOR_ONLY_IDS[\\s\\S]*"${id}"`));
   }
+  assert.ok(nativeJs.includes('"edit:change-script": "edit:change-simplified-traditional"'), "the shorter native id runs 간체/번체 바꾸기");
+  assert.match(nativeJs, /EDITOR_ONLY_IDS[\s\S]*"edit:change-script"/);
   const layout = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs"));
   assert.match(layout, /title: "글자 바꾸기"/);
   assert.match(layout, /"insert:file-name",\n\s*\],/);
   const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
-  for (const label of ["파일 이름 넣기", "글자 겹치기", "개요 적용/해제", "대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기"]) assert.ok(items.includes(`"${label}"`), label);
+  for (const label of ["파일 이름 넣기", "글자 겹치기", "개요 적용/해제", "대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기", "한자로 바꾸기", "한글로 바꾸기", "간체/번체 바꾸기"]) assert.ok(items.includes(`"${label}"`), label);
   for (const file of ["file-name", "overlap", "overlap-model", "outline-toggle", "outline-toggle-model", "char-convert", "char-convert-model"]) {
     assert.ok(fs.existsSync(path.join(REPO, `${COMMAND}/${file}.ts`)), file);
   }

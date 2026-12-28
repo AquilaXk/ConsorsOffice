@@ -14,14 +14,19 @@ import {
   CASE_MODES,
   CONVERT_MAX_PARAGRAPHS,
   KANA_DIRECTIONS,
+  SCRIPT_DIRECTIONS,
   WIDTH_TARGETS,
   convertCase,
+  convertHanja,
   convertKana,
+  convertScript,
   convertSlices,
   convertWidth,
   type BlockSlice,
   type CaseMode,
+  type HanjaDirection,
   type KanaDirection,
+  type ScriptDirection,
   type WidthDirection,
   type WidthTargets,
 } from './char-convert-model.ts';
@@ -29,6 +34,9 @@ import {
 export const CHANGE_CASE_COMMAND_ID = 'edit:change-case';
 export const CHANGE_WIDTH_COMMAND_ID = 'edit:change-width';
 export const CHANGE_KANA_COMMAND_ID = 'edit:change-japanese';
+export const CHANGE_HANJA_COMMAND_ID = 'edit:change-hanja';
+export const CHANGE_HANGUL_COMMAND_ID = 'edit:change-hangul';
+export const CHANGE_SCRIPT_COMMAND_ID = 'edit:change-simplified-traditional';
 
 const NEED_BLOCK = '바꿀 대상을 블록으로 지정하세요.';
 
@@ -266,3 +274,19 @@ function convertCommand(id: string, label: string, parts: () => DialogParts): Co
 export const changeCaseCommand = convertCommand(CHANGE_CASE_COMMAND_ID, '대문자/소문자 바꾸기', caseParts);
 export const changeWidthCommand = convertCommand(CHANGE_WIDTH_COMMAND_ID, '전각/반각 바꾸기', widthParts);
 export const changeKanaCommand = convertCommand(CHANGE_KANA_COMMAND_ID, '일어 바꾸기', kanaParts);
+
+const hanjaParts = (way: HanjaDirection) => (): DialogParts => {
+  const body = el('div', 'dialog-section');
+  body.appendChild(el('div', 'dialog-section-title', '바꿀 내용'));
+  body.appendChild(el('div', 'dialog-row', way === 'to-hanja' ? '선택한 글자를 대표 한자로 바꿉니다.' : '선택한 한자를 대표 한글 음으로 바꿉니다.'));
+  return { body, read: () => (text) => convertHanja(text, way) };
+};
+
+const scriptParts = (): DialogParts => {
+  const directions = radioGroup<ScriptDirection>('바꿀 방법', 'change-script-direction', SCRIPT_DIRECTIONS);
+  return { body: directions.section, read: () => { const way = directions.value(); return (text) => convertScript(text, way); } };
+};
+
+export const changeHanjaCommand = convertCommand(CHANGE_HANJA_COMMAND_ID, '한자로 바꾸기', hanjaParts('to-hanja'));
+export const changeHangulCommand = convertCommand(CHANGE_HANGUL_COMMAND_ID, '한글로 바꾸기', hanjaParts('to-hangul'));
+export const changeScriptCommand = convertCommand(CHANGE_SCRIPT_COMMAND_ID, '간체/번체 바꾸기', scriptParts);

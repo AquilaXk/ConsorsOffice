@@ -646,3 +646,23 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* 문서 정보 (PD-1117): editable summary fields share the two-column grid of the read-only rows. */
+.doc-info-meta {
+  margin-bottom: var(--space-12);
+}
+.doc-info-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-4);
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font: inherit;
+}
+.doc-info-input:focus {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -1px;
+}

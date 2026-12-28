@@ -36,10 +36,17 @@ test("the engine's document info is summarized with the fields it returns and bo
     hwp3Variant: false,
     fontsUsed: ["함초롬돋움", "함초롬바탕", "함초롬돋움", "", 7],
     fontSubstitutions: [{ from: "A", to: "B" }],
-    title: "ignored",
+    title: "연간 보고서",
+    author: "홍길동",
+    subject: "결산",
+    keywords: "보고서, 결산",
   }), "sample.hwp");
   assert.deepEqual(summary, {
     fileName: "sample.hwp",
+    title: "연간 보고서",
+    author: "홍길동",
+    subject: "결산",
+    keywords: "보고서, 결산",
     version: "5.1.0.1",
     sectionCount: 2,
     pageCount: 3,
@@ -72,11 +79,24 @@ test("malformed or missing engine data fails closed and the file name is a base 
   }
   const summary = parseDocumentInfo("{\"hwp3Variant\":true,\"encrypted\":true}", "C:\\Users\\me\\연간 보고.hwp");
   assert.deepEqual({ ...summary, version: summary.version, fontsUsed: [...summary.fontsUsed] }, {
-    fileName: "연간 보고.hwp", version: "", sectionCount: 0, pageCount: 0, encrypted: true, hwp3Variant: true, fontsUsed: [], fontSubstitutions: 0,
+    fileName: "연간 보고.hwp", title: "", author: "", subject: "", keywords: "", version: "", sectionCount: 0, pageCount: 0, encrypted: true, hwp3Variant: true, fontsUsed: [], fontSubstitutions: 0,
   });
   assert.throws(() => readDocumentInfo({ fileName: "a.hwp", doc: null }), /문서 정보를 읽을 수 없습니다/);
   assert.throws(() => readDocumentInfo({ fileName: "a.hwp", doc: {} }), /문서 정보를 읽을 수 없습니다/);
   assert.deepEqual(readDocumentInfo({ fileName: "/tmp/a.hwp", doc: { getDocumentInfo: () => "{\"version\":\"5.1.0.1\"}" } }).fileName, "a.hwp");
+});
+
+test("document summary fields are bounded, validated and trimmed before saving (PD-1117)", async () => {
+  const { parseDocumentSummary, validateDocumentSummary, DOCUMENT_INFO_MAX_FIELD } = await loadModel();
+  assert.deepEqual(parseDocumentSummary({ title: " 제목 ", author: "작성자", subject: "", keywords: 7 }), {
+    title: "제목", author: "작성자", subject: "", keywords: "",
+  });
+  assert.throws(() => parseDocumentSummary(null), /문서 정보를 읽을 수 없습니다/);
+  assert.deepEqual(validateDocumentSummary({ title: " 제목 ", author: "작성자", subject: "주제", keywords: "키워드" }), {
+    title: "제목", author: "작성자", subject: "주제", keywords: "키워드",
+  });
+  assert.match(validateDocumentSummary({ title: "a".repeat(DOCUMENT_INFO_MAX_FIELD + 1), author: "", subject: "", keywords: "" }), /제목.*2000자/);
+  assert.match(validateDocumentSummary({ title: "", author: "", subject: "", keywords: "\u0007" }), /키워드.*제어 문자/);
 });
 
 test("a real blank document's infoJson() feeds the dialog summary", async () => {
@@ -101,13 +121,15 @@ test("a real blank document's infoJson() feeds the dialog summary", async () => 
   }
 });
 
-test("문서 정보 is a read-only editor command in the overlay 파일 menu, the command table and the native bar", () => {
+test("문서 정보 is an editor command in the overlay 파일 menu, the command table and the native bar", () => {
   const command = readText(path.join(COMMAND_DIR, "document-info.ts"));
   assert.match(command, /export const DOCUMENT_INFO_COMMAND_ID = 'file:document-info'/);
   assert.match(command, /canExecute: \(ctx\) => ctx\.hasDocument/);
   assert.match(command, /extends ModalDialog/);
   assert.ok(command.includes("'dialog-section doc-info-section'"));
-  assert.match(command, /readDocumentInfo\(services\.wasm\)/);
+  assert.match(command, /readDocumentSummary\(services\.wasm\)/);
+  assert.match(command, /validateDocumentSummary\(/);
+  assert.match(command, /setDocumentSummary\(/);
   const css = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
   assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--space-8\);/);
   assert.match(css, /\.doc-info-value \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);

@@ -2,7 +2,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
+import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
@@ -23,20 +23,21 @@ let ctx = null;
 
 before(async () => {
   if (skip) return;
-  const port = 22000 + Math.floor(Math.random() * 18000);
-  const engine = startEngine(APP, port);
-  await sleep(800);
-  const server = await startUiServer({ enginePort: port, port: port + 1 });
-  const browser = await startBrowser({ chrome: CHROME, debugPort: port + 2, url: `http://127.0.0.1:${port + 1}/?module=SHEET&win=slice4-chrome`, width: 1300, height: 760 });
-  ctx = { engine, server, browser, cdp: browser.cdp };
-  await sleep(1000);
+  ctx = await startRealChromeSession({
+    app: APP,
+    chrome: CHROME,
+    module: "SHEET",
+    win: "slice4-chrome",
+    width: 1300,
+    height: 760,
+    settleMs: 1000,
+  });
 });
 
 after(async () => {
-  if (!ctx) return;
-  await ctx.browser.stop();
-  ctx.server.close();
-  ctx.engine.kill();
+  const session = ctx;
+  ctx = null;
+  await session?.stop();
 });
 
 const js = (expr) => ctx.cdp.evalJs(expr);

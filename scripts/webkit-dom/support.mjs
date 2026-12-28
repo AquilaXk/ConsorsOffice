@@ -115,10 +115,26 @@ export async function startEngine(app) {
   const proc = spawn(app, ["--serve", String(port)], { stdio: "ignore" });
   const exited = new Promise((resolve) => proc.once("exit", resolve));
   const stop = async () => {
-    if (proc.exitCode === null && proc.signalCode === null) proc.kill();
-    const timer = setTimeout(() => proc.kill("SIGKILL"), 3000);
-    await exited;
-    clearTimeout(timer);
+    if (proc.exitCode === null && proc.signalCode === null) {
+      try { proc.kill(); } catch { /* noop */ }
+      let killTimer = null;
+      let hardTimer = null;
+      try {
+        await Promise.race([
+          exited,
+          new Promise((resolve) => {
+            killTimer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch { /* noop */ } }, 3000);
+            killTimer.unref?.();
+            hardTimer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch { /* noop */ } resolve(); }, 5000);
+            hardTimer.unref?.();
+          }),
+        ]);
+      } finally {
+        clearTimeout(killTimer);
+        clearTimeout(hardTimer);
+      }
+    }
+    try { proc.unref?.(); } catch { /* noop */ }
   };
   for (let i = 0; i < 100; i += 1) {
     if (proc.exitCode !== null) throw new Error(`the engine exited with ${proc.exitCode}`);

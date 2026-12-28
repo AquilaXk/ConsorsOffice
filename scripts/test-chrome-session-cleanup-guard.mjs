@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  allocateFreePort,
+  closeUiServer,
+  startRealChromeSession,
+  startUiServer,
+  stopChildProcess,
+} from "./bench-webui-support.mjs";
+import { GUARD_TESTS } from "./ci-select-scope.mjs";
+import { readText } from "./test-support/read-text.mjs";
+
+// Regression guard for CI node-tests shard hangs:
+// 1. Every real-Chrome Node test must use the shared atomic session lifecycle (`startRealChromeSession`
+//    + `after(() => session?.stop())`) instead of ad-hoc sequential teardown that leaves `consorsoffice-app`
+//    or the local UI HTTP server running when browser startup or shutdown fails.
+// 2. Shared helpers (`stopChildProcess`, `closeUiServer`, `startRealChromeSession`) must release processes
+//    and sockets deterministically on already-exited children, SIGTERM-ignoring children, active keep-alive
+//    HTTP sockets, and mid-startup failures.
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPTS_DIR = path.join(REPO, "scripts");
+
+function isPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+test("every real-Chrome test suite uses startRealChromeSession with guaranteed after() teardown", () => {
+  const testFiles = fs
+    .readdirSync(SCRIPTS_DIR)
+    .filter((name) => /^test-.*\.mjs$/.test(name) && name !== "test-chrome-session-cleanup-guard.mjs")
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const realChromeSuites = [];
+  const violations = [];
+
+  for (const name of testFiles) {
+    const source = readText(path.join(SCRIPTS_DIR, name));
+    const importsSupport = /from\s+["']\.\/bench-webui-support\.mjs["']/.test(source);
+    const usesBrowserPrimitives = /\b(?:startBrowser|startEngine|startUiServer|startRealChromeSession)\s*\(/.test(source);
+    if (!importsSupport && !usesBrowserPrimitives) continue;
+    // Benchmark CLI config tests import `parseArgs` only, never browser/server/engine primitives.
+    if (!usesBrowserPrimitives) continue;
+
+    realChromeSuites.push(name);
+    if (!/\bstartRealChromeSession\s*\(/.test(source)) {
+      violations.push(`${name}: must use startRealChromeSession instead of raw startEngine/startUiServer/startBrowser`);
+    }
+    if (/\b(?:startBrowser|startEngine|startUiServer)\s*\(/.test(source)) {
+      violations.push(`${name}: must not call raw startBrowser/startEngine/startUiServer directly`);
+    }
+    if (!/\bafter\s*\(\s*async\s*\(\s*\)\s*=>\s*\{[\s\S]*?\.stop\s*\(\s*\)/.test(source)) {
+      violations.push(`${name}: must register an async after() hook that awaits session.stop()`);
+    }
+    if (/await\s+ctx\.browser\.stop\s*\(\s*\)\s*;\s*ctx\.server\.close\s*\(\s*\)\s*;\s*ctx\.engine\.kill\s*\(\s*\)/.test(source)) {
+      violations.push(`${name}: unguarded sequential after() teardown leaks server/engine if browser.stop() throws`);
+    }
+  }
+
+  assert.ok(realChromeSuites.length >= 6, `expected at least 6 real-Chrome suites, found ${realChromeSuites.length}`);
+  assert.deepEqual(violations, []);
+});
+
+test("shared benchmark, harness, and WebKit audit scripts isolate teardown steps", () => {
+  const targets = [
+    "scripts/bench-webui.mjs",
+    "scripts/hwp-studio-harness.mjs",
+    "scripts/webkit-dom/audit-truncation.mjs",
+    "scripts/webkit-dom/audit-unit-stepper.mjs",
+    "scripts/webkit-dom/audit-box-inset.mjs",
+    "scripts/webkit-dom/audit-box-width.mjs",
+  ];
+  for (const rel of targets) {
+    const source = readText(path.join(REPO, rel));
+    assert.match(source, /\bcloseUiServer\b/, `${rel} must close its HTTP server with closeUiServer`);
+    assert.match(source, /\bstopChildProcess\b/, `${rel} must terminate child processes with stopChildProcess`);
+  }
+  assert.ok(GUARD_TESTS.includes("test-chrome-session-cleanup-guard.mjs"));
+});
+
+test("stopChildProcess resolves cleanly on an already-exited process and SIGKILL-escalates a SIGTERM-ignoring process", async () => {
+  const quick = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore" });
+  await new Promise((resolve) => quick.once("exit", resolve));
+  await stopChildProcess(quick, { timeoutMs: 200 });
+  assert.equal(quick.exitCode, 0);
+
+  const stubborn = spawn(
+    process.execPath,
+    ["-e", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+    { stdio: "ignore", detached: process.platform !== "win32" },
+  );
+  const pid = stubborn.pid;
+  assert.ok(typeof pid === "number" && pid > 0);
+  await stopChildProcess(stubborn, { timeoutMs: 150, processGroup: true });
+  assert.equal(isPidAlive(pid), false, "SIGTERM-ignoring child must be terminated via SIGKILL escalation");
+});
+
+test("closeUiServer tears down an active keep-alive HTTP connection without hanging", async () => {
+  const enginePort = await allocateFreePort();
+  const server = await startUiServer({ enginePort, port: 0 });
+  const uiPort = server.address().port;
+  assert.equal(server.listening, true);
+
+  const socket = net.connect(uiPort, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    socket.once("connect", resolve);
+    socket.once("error", reject);
+  });
+  socket.write("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n");
+  await new Promise((resolve) => socket.once("data", resolve));
+
+  const socketClosed = new Promise((resolve) => socket.once("close", resolve));
+  await closeUiServer(server);
+  await socketClosed;
+  assert.equal(server.listening, false, "UI server must stop listening immediately even with keep-alive sockets");
+});
+
+test("startRealChromeSession cleans up the engine process and UI server when browser startup fails", { skip: process.platform === "win32" }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-chrome-guard-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const pidFile = path.join(dir, "engine.pid");
+  const fakeEngine = path.join(dir, "fake-engine.mjs");
+  const fakeChrome = path.join(dir, "fake-chrome.mjs");
+
+  fs.writeFileSync(
+    fakeEngine,
+    [
+      `#!${process.execPath}`,
+      'import fs from "node:fs";',
+      'import http from "node:http";',
+      `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+      'const port = Number(process.argv[process.argv.indexOf("--serve") + 1]);',
+      'const srv = http.createServer((_req, res) => { res.writeHead(200); res.end("ok"); });',
+      'srv.listen(port, "127.0.0.1");',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(
+    fakeChrome,
+    [`#!${process.execPath}`, "process.exit(1);"].join("\n"),
+    { mode: 0o755 },
+  );
+
+  await assert.rejects(
+    () =>
+      startRealChromeSession({
+        app: fakeEngine,
+        chrome: fakeChrome,
+        module: "SHEET",
+        win: "cleanup-guard",
+      }),
+    /the browser exited early/,
+  );
+
+  const enginePid = Number(fs.readFileSync(pidFile, "utf8").trim());
+  assert.ok(Number.isInteger(enginePid) && enginePid > 0);
+  assert.equal(isPidAlive(enginePid), false, "failed session startup must terminate the spawned engine process");
+});

@@ -2,7 +2,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
+import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 // The conditional formatting menu in a real headless browser against the real engine (PD-282): the nested submenus opened by
@@ -42,29 +42,23 @@ let ctx = null;
 
 before(async () => {
   if (skip) return;
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  let engine = null, server = null, browser = null;
-  try {
-    engine = startEngine(APP, port);
-    await sleep(800);
-    // `EO_UI_DIR` serves another copy of the page (the before-and-after shots of a change run the same steps on both).
-    server = await startUiServer({ enginePort: port, port: port + 1, ui: process.env.EO_UI_DIR || undefined });
-    browser = await startBrowser({ chrome: CHROME, debugPort: port + 2, url: `http://127.0.0.1:${port + 1}/?module=SHEET&win=cf-real-chrome`, width: 1280, height: 860 });
-    ctx = { engine, server, browser, cdp: browser.cdp };
-    await sleep(1000);
-  } catch (err) {
-    try { await browser?.stop?.(); } catch {}
-    try { server?.close?.(); } catch {}
-    try { engine?.kill?.(); } catch {}
-    throw err;
-  }
+  // `EO_UI_DIR` serves another copy of the page (the before-and-after shots of a change run the same steps on both).
+  ctx = await startRealChromeSession({
+    app: APP,
+    chrome: CHROME,
+    module: "SHEET",
+    win: "cf-real-chrome",
+    ui: process.env.EO_UI_DIR || undefined,
+    width: 1280,
+    height: 860,
+    settleMs: 1000,
+  });
 });
 
 after(async () => {
-  if (!ctx) return;
-  await ctx.browser.stop();
-  ctx.server.close();
-  ctx.engine.kill();
+  const session = ctx;
+  ctx = null;
+  await session?.stop();
 });
 
 const key = async (name, modifiers = 0) => {

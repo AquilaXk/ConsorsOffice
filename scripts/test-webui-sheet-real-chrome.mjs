@@ -2,7 +2,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
+import { REPO, sleep, startRealChromeSession } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 // The sheet in a real headless browser against the real engine (PD-280): the edit box that grows with its text and the
@@ -32,20 +32,21 @@ let ctx = null;
 
 before(async () => {
   if (skip) return;
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const engine = startEngine(APP, port);
-  await sleep(800);
-  const server = await startUiServer({ enginePort: port, port: port + 1 });
-  const browser = await startBrowser({ chrome: CHROME, debugPort: port + 2, url: `http://127.0.0.1:${port + 1}/?module=SHEET&win=real-chrome`, width: 1100, height: 700 });
-  ctx = { engine, server, browser, cdp: browser.cdp };
-  await sleep(1000);
+  ctx = await startRealChromeSession({
+    app: APP,
+    chrome: CHROME,
+    module: "SHEET",
+    win: "real-chrome",
+    width: 1100,
+    height: 700,
+    settleMs: 1000,
+  });
 });
 
 after(async () => {
-  if (!ctx) return;
-  await ctx.browser.stop();
-  ctx.server.close();
-  ctx.engine.kill();
+  const session = ctx;
+  ctx = null;
+  await session?.stop();
 });
 
 const key = async (name, modifiers = 0) => {

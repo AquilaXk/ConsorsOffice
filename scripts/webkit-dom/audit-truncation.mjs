@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { sleep, startUiServer } from "../bench-webui-support.mjs";
+import { closeUiServer, sleep, startUiServer, stopChildProcess } from "../bench-webui-support.mjs";
 import { analyzeBoxTruncations, collectBoxTruncations, summarizeBoxTruncations } from "./box-truncation.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
@@ -385,9 +385,9 @@ try {
     }
   }
 } finally {
-  await browser.close();
-  server.close();
-  engine.kill();
+  try { await browser?.close?.(); } catch { /* noop */ }
+  try { await closeUiServer(server); } catch { /* noop */ }
+  try { await stopChildProcess(engine, { timeoutMs: 2500 }); } catch { /* noop */ }
 }
 
 const summary = summarizeBoxTruncations(rows);

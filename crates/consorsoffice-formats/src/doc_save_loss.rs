@@ -23,6 +23,10 @@ pub struct DocSaveLoss {
     pub doc_protection: usize,
     /// Document proofing language (`w:lang`, PD-631) dropped by non-DOCX formats.
     pub doc_language: usize,
+    /// True when the target format keeps page borders (engine PDF), so warnings omit `페이지 테두리` (PD-1105).
+    pub page_border_kept: bool,
+    /// Background-only losses (page color / picture) counted inside `word_features` for picture-document PDF (PD-1105).
+    pub pdf_background_loss: usize,
 }
 
 impl DocSaveLoss {
@@ -45,10 +49,23 @@ impl DocSaveLoss {
             ));
         }
         if self.word_features > 0 {
-            out.push(format!(
-                "{label} 저장에서 빠진 필드·책갈피·구역 나누기·줄 번호·워터마크·페이지 색·페이지 테두리·표 머리글 행·그림 배치 {}곳",
-                self.word_features
-            ));
+            let text = if self.page_border_kept && self.word_features == self.pdf_background_loss {
+                format!(
+                    "{label} 저장에서 빠진 페이지 색·그림 {}곳",
+                    self.word_features
+                )
+            } else if self.page_border_kept {
+                format!(
+                    "{label} 저장에서 빠진 필드·책갈피·구역 나누기·줄 번호·워터마크·페이지 색·표 머리글 행·그림 배치 {}곳",
+                    self.word_features
+                )
+            } else {
+                format!(
+                    "{label} 저장에서 빠진 필드·책갈피·구역 나누기·줄 번호·워터마크·페이지 색·페이지 테두리·표 머리글 행·그림 배치 {}곳",
+                    self.word_features
+                )
+            };
+            out.push(text);
         }
         if self.word_blocks > 0 {
             out.push(format!(
@@ -257,6 +274,13 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
     } else {
         0
     };
+    let page_border_kept = format == DocumentFormat::Pdf;
+    let pdf_background_loss = if page_border_kept && crate::pdf_laid::has_pictures(doc) {
+        usize::from(doc.page_frame.page_color.is_some())
+            + usize::from(doc.page_frame.page_image.is_some())
+    } else {
+        0
+    };
     DocSaveLoss {
         comments: doc.validated_comments().len(),
         revisions,
@@ -266,5 +290,7 @@ pub fn doc_save_loss(doc: &RichDocument, format: DocumentFormat) -> DocSaveLoss 
         doc_theme,
         doc_protection,
         doc_language,
+        page_border_kept,
+        pdf_background_loss,
     }
 }

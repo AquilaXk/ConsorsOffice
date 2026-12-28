@@ -258,6 +258,9 @@ fn draw_page_border(
     (w, h): (f64, f64),
     body: (f64, f64, f64, f64),
 ) {
+    if border.borders.is_empty() {
+        return;
+    }
     let space =
         |line: &Option<RichBorderLine>| line.as_ref().map_or(0.0, |l| f64::from(l.space_pt));
     let b = &border.borders;

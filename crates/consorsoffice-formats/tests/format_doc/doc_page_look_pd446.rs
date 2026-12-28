@@ -1047,3 +1047,354 @@ fn surround_header_and_footer_round_trip_in_docx_and_odt_and_respect_ct_settings
         .expect("def");
     assert!(def_back.surround_header && def_back.surround_footer);
 }
+
+#[test]
+fn odt_preserves_border_reference_across_margins_and_sections_pd1105() {
+    use consorsoffice_formats::{RichPageBorderArt, RichSectionBreak, RichSectionSetup};
+
+    let very_narrow = RichPageMargins {
+        top: 360,
+        bottom: 360,
+        header: 180,
+        footer: 180,
+        left: 360,
+        right: 360,
+    };
+    let narrow = RichPageMargins {
+        top: 720,
+        bottom: 720,
+        header: 360,
+        footer: 360,
+        left: 720,
+        right: 720,
+    };
+    let wide = RichPageMargins {
+        top: 2880,
+        bottom: 2880,
+        header: 1440,
+        footer: 1440,
+        left: 2880,
+        right: 2880,
+    };
+    let single = line(RichBorderStyle::Single, 4, Some("1F4E79"), 6);
+
+    // 1. Very narrow, narrow, and wide margins preserve both page and text references (with header/footer).
+    for (label, m) in [
+        ("very-narrow", very_narrow),
+        ("narrow", narrow),
+        ("wide", wide),
+    ] {
+        for (from_text, marker) in [(false, "page"), (true, "text")] {
+            let border = box_border(&single, from_text, RichPageBorderEffect::None);
+            let mut f = frame(None, Some(border.clone()));
+            f.margins = Some(m);
+            f.header = vec![RichParagraph {
+                runs: vec![RichRun::plain("머리글")],
+                ..RichParagraph::default()
+            }];
+            f.footer = vec![RichParagraph {
+                runs: vec![RichRun::plain("바닥글")],
+                ..RichParagraph::default()
+            }];
+            let bytes = encode(&doc_with(f), DocumentFormat::Odt);
+            let styles = part(&bytes, "styles.xml");
+            assert!(
+                styles.contains(&format!("eo:page-border-from=\"{marker}\"")),
+                "{label}/{marker}"
+            );
+            let back = decode(&bytes, "m.odt").page_frame;
+            assert_eq!(back.page_border, Some(border), "{label}/{marker}");
+            assert_eq!(
+                body_edges(&back),
+                (m.top, m.bottom, m.left, m.right),
+                "{label}/{marker}"
+            );
+        }
+    }
+
+    // 2. Art border on a narrow margin preserves both references and geometry.
+    for (from_text, marker) in [(false, "page"), (true, "text")] {
+        let mut art_border = box_border(&single, from_text, RichPageBorderEffect::None);
+        art_border.art = Some(RichPageBorderArt::Hearts);
+        art_border.art_size_pt = Some(12);
+        let mut f = frame(None, Some(art_border.clone()));
+        f.margins = Some(narrow);
+        let bytes = encode(&doc_with(f), DocumentFormat::Odt);
+        assert!(
+            part(&bytes, "styles.xml").contains(&format!("eo:page-border-from=\"{marker}\"")),
+            "art/{marker}"
+        );
+        let back = decode(&bytes, "art-ref.odt").page_frame;
+        let back_border = back.page_border.as_ref().expect("art border");
+        assert_eq!(
+            back_border.art,
+            Some(RichPageBorderArt::Hearts),
+            "art/{marker}"
+        );
+        assert_eq!(back_border.art_size_pt, Some(12), "art/{marker}");
+        assert_eq!(back_border.from_text, from_text, "art/{marker}");
+        assert_eq!(
+            back_border.borders.top.as_ref().map(|l| l.space_pt),
+            Some(6),
+            "art/{marker}"
+        );
+        assert_eq!(body_edges(&back), (720, 720, 720, 720), "art/{marker}");
+    }
+
+    // 3. Multi-section ODT preserves distinct text/page references on narrow margins per master layout.
+    let sec0_border = box_border(&single, true, RichPageBorderEffect::None);
+    let sec1_border = box_border(&single, false, RichPageBorderEffect::None);
+    let doc = RichDocument {
+        title: "다중 구역 기준".to_string(),
+        page_frame: RichPageFrame {
+            paper: Some(RichPaper::A4),
+            margins: Some(narrow),
+            page_border: Some(sec0_border.clone()),
+            section_setups: vec![
+                RichSectionSetup {
+                    paper: Some(RichPaper::A4),
+                    margins: Some(narrow),
+                    page_border: Some(Some(sec0_border.clone())),
+                    ..RichSectionSetup::default()
+                },
+                RichSectionSetup {
+                    paper: Some(RichPaper::A4),
+                    margins: Some(narrow),
+                    page_border: Some(Some(sec1_border.clone())),
+                    ..RichSectionSetup::default()
+                },
+            ],
+            ..RichPageFrame::default()
+        },
+        blocks: vec![
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("1구역 텍스트 기준")],
+                section_break: Some(RichSectionBreak::NextPage),
+                ..RichParagraph::default()
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("2구역 쪽 가장자리 기준")],
+                ..RichParagraph::default()
+            })),
+        ],
+        ..RichDocument::default()
+    };
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("eo:page-border-from=\"text\""));
+    assert!(styles.contains("eo:page-border-from=\"page\""));
+    let back = decode(&odt, "multi.odt").page_frame;
+    assert_eq!(back.effective_section(0).3, Some(&sec0_border));
+    assert_eq!(back.effective_section(1).3, Some(&sec1_border));
+}
+
+#[test]
+fn pdf_with_pictures_draws_line_shadow_three_d_and_art_borders_pd1105() {
+    use consorsoffice_formats::{RichPageBorderArt, RichTable, TableCellImage};
+
+    let make_pic = || {
+        RichBlock::Image(
+            consorsoffice_formats::RichImage::new(image_fixture::make_png(4, 4, 2, 3), "그림")
+                .expect("png"),
+        )
+    };
+
+    // Double line on a picture document (text page + image page => 8 strokes per page => 16 total).
+    let double_line = line(RichBorderStyle::Double, 12, Some("1F4E79"), 16);
+    let mut double_doc = doc_with(frame(
+        None,
+        Some(box_border(&double_line, true, RichPageBorderEffect::None)),
+    ));
+    double_doc.blocks.push(make_pic());
+    let double_pdf = String::from_utf8_lossy(&pdf_of(&double_doc, false)).into_owned();
+    assert_eq!(double_pdf.matches("0.122 0.306 0.475 RG").count(), 16);
+
+    // Dashed and dotted lines emit PDF dash arrays on both text and image pages.
+    for style in [RichBorderStyle::Dashed, RichBorderStyle::Dotted] {
+        let l = line(style, 16, Some("FF0000"), 12);
+        let mut d = doc_with(frame(
+            None,
+            Some(box_border(&l, false, RichPageBorderEffect::None)),
+        ));
+        d.blocks.push(make_pic());
+        let pdf = String::from_utf8_lossy(&pdf_of(&d, false)).into_owned();
+        assert_eq!(
+            pdf.matches("0 d 1.000 0.000 0.000 RG").count(),
+            8,
+            "{style:?}"
+        );
+    }
+
+    // Shadow effect emits two gray filled rectangles on each page (4 total).
+    let solid = line(RichBorderStyle::Single, 8, Some("000000"), 12);
+    let mut shadow_doc = doc_with(frame(
+        None,
+        Some(box_border(&solid, false, RichPageBorderEffect::Shadow)),
+    ));
+    shadow_doc.blocks.push(make_pic());
+    let shadow_pdf = String::from_utf8_lossy(&pdf_of(&shadow_doc, false)).into_owned();
+    assert_eq!(shadow_pdf.matches("0.502 0.502 0.502 rg").count(), 4);
+
+    // ThreeD effect emits light and dark bevel strokes on each page (4 bevels + 4 border = 8 per page).
+    let mut three_d_doc = doc_with(frame(
+        None,
+        Some(box_border(&solid, false, RichPageBorderEffect::ThreeD)),
+    ));
+    three_d_doc.blocks.push(make_pic());
+    let three_d_pdf = String::from_utf8_lossy(&pdf_of(&three_d_doc, false)).into_owned();
+    assert_eq!(three_d_pdf.matches("0.816 0.816 0.816 RG").count(), 4);
+    assert_eq!(three_d_pdf.matches("0.400 0.400 0.400 RG").count(), 4);
+
+    // Art borders emit filled vector motif operators on both text and image pages.
+    for art in [
+        RichPageBorderArt::Hearts,
+        RichPageBorderArt::BasicBlackSquares,
+        RichPageBorderArt::Stars,
+    ] {
+        let l = line(RichBorderStyle::Single, 4, Some("C00000"), 12);
+        let mut b = box_border(&l, false, RichPageBorderEffect::None);
+        b.art = Some(art);
+        b.art_size_pt = Some(24);
+        let mut d = doc_with(frame(None, Some(b)));
+        d.blocks.push(make_pic());
+        let pdf = String::from_utf8_lossy(&pdf_of(&d, false)).into_owned();
+        let motif_count = pdf.matches("0.753 0.000 0.000 rg").count();
+        assert!(
+            motif_count > 100,
+            "{art:?} should tile vector motifs on both pages (got {motif_count})"
+        );
+    }
+
+    // Table with a cell image (no top-level Image block) still draws page border on both pages.
+    let red = line(RichBorderStyle::Single, 16, Some("FF0000"), 20);
+    let cell_img =
+        consorsoffice_formats::RichImage::new(image_fixture::make_png(4, 4, 2, 3), "셀그림")
+            .expect("png");
+    let table_doc = RichDocument {
+        title: "표 그림".to_string(),
+        page_frame: frame(
+            None,
+            Some(box_border(&red, false, RichPageBorderEffect::None)),
+        ),
+        blocks: vec![RichBlock::Table(RichTable {
+            rows: vec![vec!["칸".to_string()]],
+            cell_images: vec![TableCellImage {
+                row: 0,
+                col: 0,
+                image: cell_img,
+            }],
+            ..RichTable::default()
+        })],
+        ..RichDocument::default()
+    };
+    let table_pdf = String::from_utf8_lossy(&pdf_of(&table_doc, false)).into_owned();
+    assert_eq!(table_pdf.matches("1.000 0.000 0.000 RG").count(), 8);
+    assert_eq!(
+        consorsoffice_formats::doc_save_loss(&table_doc, DocumentFormat::Pdf).word_features,
+        0
+    );
+
+    // Image-only document draws the page border on its single image page.
+    let img_only = RichDocument {
+        title: "그림만".to_string(),
+        page_frame: frame(
+            None,
+            Some(box_border(&red, false, RichPageBorderEffect::None)),
+        ),
+        blocks: vec![make_pic()],
+        ..RichDocument::default()
+    };
+    let img_only_pdf = String::from_utf8_lossy(&pdf_of(&img_only, false)).into_owned();
+    assert_eq!(img_only_pdf.matches("1.000 0.000 0.000 RG").count(), 4);
+
+    // Empty border with Shadow/ThreeD emits no stray shadow/bevel operators.
+    for effect in [RichPageBorderEffect::Shadow, RichPageBorderEffect::ThreeD] {
+        let mut empty_doc = doc_with(frame(
+            None,
+            Some(RichPageBorder {
+                borders: RichParaBorders::default(),
+                from_text: false,
+                effect,
+                art: None,
+                art_size_pt: None,
+                surround_header: true,
+                surround_footer: true,
+            }),
+        ));
+        empty_doc.blocks.push(make_pic());
+        let pdf = String::from_utf8_lossy(&pdf_of(&empty_doc, false)).into_owned();
+        assert!(!pdf.contains("0.502 0.502 0.502 rg"), "{effect:?}");
+        assert!(!pdf.contains("0.816 0.816 0.816 RG"), "{effect:?}");
+    }
+}
+
+#[test]
+fn pdf_save_loss_warnings_omit_page_border_and_narrow_background_only_pd1105() {
+    let red = line(RichBorderStyle::Single, 16, Some("FF0000"), 20);
+    let pic = RichBlock::Image(
+        consorsoffice_formats::RichImage::new(image_fixture::make_png(4, 4, 2, 3), "그림")
+            .expect("png"),
+    );
+
+    // Background-only loss on picture PDF (page_color + page_border).
+    let mut color_doc = doc_with(frame(
+        Some(0xFFFF00),
+        Some(box_border(&red, false, RichPageBorderEffect::None)),
+    ));
+    color_doc.blocks.push(pic.clone());
+    let loss = consorsoffice_formats::doc_save_loss(&color_doc, DocumentFormat::Pdf);
+    assert_eq!(loss.word_features, 1);
+    assert!(loss.page_border_kept);
+    assert_eq!(loss.pdf_background_loss, 1);
+    assert_eq!(
+        loss.warnings("PDF"),
+        vec!["PDF 저장에서 빠진 페이지 색·그림 1곳"]
+    );
+
+    // Background-only loss with page_image + page_border.
+    let bg_img = consorsoffice_formats::RichImage::new(image_fixture::make_png(2, 2, 2, 3), "배경")
+        .expect("png");
+    let mut bg_doc = doc_with(RichPageFrame {
+        page_image: Some(bg_img),
+        page_border: Some(box_border(&red, false, RichPageBorderEffect::None)),
+        ..RichPageFrame::default()
+    });
+    bg_doc.blocks.push(pic.clone());
+    let bg_loss = consorsoffice_formats::doc_save_loss(&bg_doc, DocumentFormat::Pdf);
+    assert_eq!(bg_loss.word_features, 1);
+    assert_eq!(
+        bg_loss.warnings("PDF"),
+        vec!["PDF 저장에서 빠진 페이지 색·그림 1곳"]
+    );
+
+    // Mixed loss (page_color + watermark) on picture PDF omits `페이지 테두리`.
+    let mut mixed_doc = doc_with(frame(
+        Some(0xFFFF00),
+        Some(box_border(&red, false, RichPageBorderEffect::None)),
+    ));
+    mixed_doc.page_frame.watermark = Some("대외비".to_string());
+    mixed_doc.blocks.push(pic);
+    let mixed_loss = consorsoffice_formats::doc_save_loss(&mixed_doc, DocumentFormat::Pdf);
+    assert_eq!(mixed_loss.word_features, 2);
+    let mixed_warnings = mixed_loss.warnings("PDF");
+    assert_eq!(mixed_warnings.len(), 1);
+    assert!(
+        !mixed_warnings[0].contains("페이지 테두리"),
+        "{mixed_warnings:?}"
+    );
+    assert!(mixed_warnings[0].contains("워터마크"), "{mixed_warnings:?}");
+
+    // Non-PDF formats that drop page borders keep `페이지 테두리` in the warning.
+    let rtf_warnings =
+        consorsoffice_formats::doc_save_loss(&color_doc, DocumentFormat::Rtf).warnings("RTF");
+    assert!(
+        rtf_warnings.iter().any(|w| w.contains("페이지 테두리")),
+        "{rtf_warnings:?}"
+    );
+    let doc_warnings =
+        consorsoffice_formats::doc_save_loss(&color_doc, DocumentFormat::Doc).warnings("PDF");
+    assert!(
+        doc_warnings.iter().any(|w| w.contains("페이지 테두리")),
+        "{doc_warnings:?}"
+    );
+}

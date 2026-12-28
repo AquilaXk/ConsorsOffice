@@ -4,15 +4,15 @@ use std::fmt::Write;
 
 use crate::ConsorsOfficeIpcRouter;
 use consorsoffice_formats::sheet_engine::axis::rewrite_formula_refs;
-use consorsoffice_formats::sheet_engine::{Axis, AxisEdit};
+use consorsoffice_formats::sheet_engine::AxisEdit;
 use consorsoffice_formats::{
-    ref_point_count, AnchorEdit, ChartAnchor, ChartAxisBound, ChartFormatOptions, ChartKind,
-    ChartLegendPos, ChartSeriesRef, ComboSeriesKind, ComboSeriesSpec, ConsorsOfficeError,
-    SheetChart, SheetGrid, StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES,
-    MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART, MAX_SHEET_IMAGE_DIM_PX,
+    ref_point_count, ChartAnchor, ChartAxisBound, ChartFormatOptions, ChartKind, ChartLegendPos,
+    ChartSeriesRef, ComboSeriesKind, ComboSeriesSpec, ConsorsOfficeError, SheetChart, SheetGrid,
+    StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES,
+    MAX_SERIES_PER_CHART, MAX_SHEET_IMAGE_DIM_PX,
 };
 
-use crate::sheet_media_notes_json::shift_anchor_span;
+use crate::sheet_media_notes_json::shift_floating_anchor;
 
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;
@@ -609,30 +609,7 @@ pub(crate) fn shift_charts(
         .map(|ch| {
             let mut next = ch.clone();
             shift_chart_refs(&mut next, sheet, sheet, edit);
-            // An absolute anchor stays where it is; the others move with their cells (a one-cell one keeps its size).
-            if next.anchor.edit_as != AnchorEdit::Absolute {
-                match edit.axis {
-                    Axis::Row => {
-                        let (fr, tr) =
-                            shift_anchor_span(next.anchor.from_row, next.anchor.to_row, edit);
-                        next.anchor.from_row = fr;
-                        next.anchor.to_row = tr;
-                    }
-                    Axis::Col => {
-                        let (fc, tc) =
-                            shift_anchor_span(next.anchor.from_col, next.anchor.to_col, edit);
-                        next.anchor.from_col = fc;
-                        next.anchor.to_col = tc;
-                    }
-                }
-            }
-            match next.anchor.edit_as {
-                AnchorEdit::TwoCell => next.anchor.sync_px_from_grid(grid),
-                AnchorEdit::OneCell => next
-                    .anchor
-                    .start_on_cell(grid, ChartAnchor::sync_grid_from_px),
-                AnchorEdit::Absolute => next.anchor.sync_grid_from_px(grid),
-            }
+            next.anchor = shift_floating_anchor(next.anchor, edit, grid);
             next
         })
         .collect()

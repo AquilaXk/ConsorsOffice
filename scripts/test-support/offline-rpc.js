@@ -1302,35 +1302,102 @@ function offlineSourceConversion(parsed) {
       return [at0, end - count];
     }
 
-    // The start and end of a chart anchor after an edit, as the engine moves them: a deleted anchor stays on the edit.
-    function shiftChartSpan0(start, end, op, at0, count, limit0) {
-      if (op === "insert") {
-        if (start >= at0) return [Math.min(limit0, start + count), Math.min(limit0, end + count)];
-        return [start, end >= at0 ? Math.min(limit0, end + count) : end];
+    // One anchor corner after an edit: an index outside the moved band stays, an index in it follows
+    // the cells (and a deleted index lands on the edit with `deleted` set).
+    function shiftAnchorEndpoint0(index, edit, at0, count, limit0) {
+      if (edit.op === "insert") {
+        return { index: index >= at0 ? Math.min(limit0, index + count) : index, deleted: false };
       }
       const de = at0 + count - 1;
-      if (end < at0) return [start, end];
-      if (start > de) return [start - count, end - count];
-      if (start >= at0 && end <= de) return [at0, at0];
-      if (start >= at0) return [at0, end - count];
-      return [start, end <= de ? Math.max(start, at0 - 1) : end - count];
+      if (index < at0) return { index, deleted: false };
+      if (index > de) return { index: index - count, deleted: false };
+      return { index: Math.min(limit0, at0), deleted: true };
     }
 
-    // Charts on the default 24 x 96 px grid: a two-cell chart moves with both ends, a one-cell chart with its start, an
-    // absolute one stays (PD-302).
-    function offlineStructureCharts(doc, edit, at0, limit0) {
-      return (doc.charts || []).map((chart) => {
-        const a = { ...chart.anchor };
-        if (a.editAs !== "absolute") {
-          const [from, to] = edit.axis === "row" ? [a.fromRow, a.toRow] : [a.fromCol, a.toCol];
-          const [nextFrom, nextTo] = shiftChartSpan0(from, to, edit.op, at0, edit.count, limit0);
-          if (edit.axis === "row") [a.fromRow, a.toRow] = [nextFrom, nextTo];
-          else [a.fromCol, a.toCol] = [nextFrom, nextTo];
-          if (edit.axis === "row") a.top = a.fromRow * 24 + Math.round((a.rowOffEmu || 0) / 9525);
-          else a.left = a.fromCol * 96 + Math.round((a.colOffEmu || 0) / 9525);
+    function shiftAnchorAxis0(lo, hi, edit, at0, count, limit0, loIn, hiIn) {
+      const a = loIn ? shiftAnchorEndpoint0(lo, edit, at0, count, limit0) : { index: lo, deleted: false };
+      const b = hiIn ? shiftAnchorEndpoint0(hi, edit, at0, count, limit0) : { index: hi, deleted: false };
+      let nextLo = a.index;
+      let nextHi = b.index;
+      if (edit.op === "delete") {
+        if (a.deleted && b.deleted) return [Math.min(limit0, at0), Math.min(limit0, at0), false];
+        if (a.deleted) nextLo = Math.min(limit0, at0);
+        else if (b.deleted) nextHi = Math.max(nextLo, at0 - 1);
+      }
+      return nextLo <= nextHi ? [nextLo, nextHi, false] : [nextHi, nextLo, true];
+    }
+
+    // Floating pictures, charts and shapes on the engine's 96 x 24 px grid: each corner in the moved
+    // band follows its cells, a one-cell anchor keeps its size, an absolute one stays.
+    function offlineShiftAnchor(raw, imageKeys, edit, at0, limit0) {
+      const a = { ...raw };
+      const mode = a.editAs || "twoCell";
+      if (mode === "absolute") return a;
+      const scope = edit.axis === "row" ? edit.cols : edit.rows;
+      const inScope = (row, col) => {
+        const idx = edit.axis === "row" ? col : row;
+        return !scope || (idx >= scope[0] - 1 && idx <= scope[1] - 1);
+      };
+      const fromIn = inScope(Number(a.fromRow) || 0, Number(a.fromCol) || 0);
+      const toIn = inScope(Math.max(0, Number(a.toRow) || 0), Math.max(0, Number(a.toCol) || 0));
+      if (edit.axis === "row") {
+        const [fr, tr, swapped] = shiftAnchorAxis0(
+          Number(a.fromRow) || 0,
+          Math.max(Number(a.fromRow) || 0, Number(a.toRow) || 0),
+          edit,
+          at0,
+          edit.count,
+          limit0,
+          fromIn,
+          toIn
+        );
+        a.fromRow = fr;
+        a.toRow = tr;
+        if (swapped) [a.rowOffEmu, a.toRowOffEmu] = [a.toRowOffEmu, a.rowOffEmu];
+      } else {
+        const [fc, tc, swapped] = shiftAnchorAxis0(
+          Number(a.fromCol) || 0,
+          Math.max(Number(a.fromCol) || 0, Number(a.toCol) || 0),
+          edit,
+          at0,
+          edit.count,
+          limit0,
+          fromIn,
+          toIn
+        );
+        a.fromCol = fc;
+        a.toCol = tc;
+        if (swapped) [a.colOffEmu, a.toColOffEmu] = [a.toColOffEmu, a.colOffEmu];
+      }
+      const left = (Number(a.fromCol) || 0) * 96 + Math.round((Number(a.colOffEmu) || 0) / 9525);
+      const top = (Number(a.fromRow) || 0) * 24 + Math.round((Number(a.rowOffEmu) || 0) / 9525);
+      if (imageKeys) {
+        a.leftPx = left;
+        a.topPx = top;
+      } else {
+        a.left = left;
+        a.top = top;
+      }
+      if (mode === "twoCell") {
+        const width = (Number(a.toCol) || 0) * 96 + Math.round((Number(a.toColOffEmu) || 0) / 9525) - left;
+        const height = (Number(a.toRow) || 0) * 24 + Math.round((Number(a.toRowOffEmu) || 0) / 9525) - top;
+        if (width > 0) {
+          if (imageKeys) a.widthPx = width;
+          else a.width = width;
         }
-        return { ...chart, anchor: a };
-      });
+        if (height > 0) {
+          if (imageKeys) a.heightPx = height;
+          else a.height = height;
+        }
+      }
+      return a;
+    }
+
+    function offlineStructureCharts(doc, edit, at0, limit0) {
+      return (doc.charts || []).map((chart) => ({
+        ...chart,
+        anchor: offlineShiftAnchor(chart.anchor || {}, false, edit, at0, limit0),
+      }));
     }
 
     // The references of the charts of the other sheets to the edited sheet, as the engine moves them with a formula's: only the
@@ -1375,34 +1442,17 @@ function offlineSourceConversion(parsed) {
       };
       const at0 = Math.max(0, edit.at - 1);
       const limit0 = edit.axis === "row" ? 1048575 : 16383;
-      // A cell shift moves a box only when it lies in the block: the columns of a row edit, the rows of a column edit.
       const scope = edit.axis === "row" ? edit.cols : edit.rows;
       const coversCols0 = (c0, c1) => !scope || (c0 >= scope[0] - 1 && c1 <= scope[1] - 1);
 
-      const images = (doc.images || []).flatMap((img) => {
-        const a = img?.anchor || {};
-        const fc = Number(a.fromCol) || 0, fr = Number(a.fromRow) || 0;
-        const tc = Math.max(fc, Number(a.toCol) || fc), tr = Math.max(fr, Number(a.toRow) || fr);
-        if (edit.axis === "row" ? !coversCols0(fc, tc) : !coversCols0(fr, tr)) return [img];
-        const shifted = edit.axis === "row"
-          ? shiftSpan0(fr, tr, edit.op, at0, edit.count, limit0)
-          : shiftSpan0(fc, tc, edit.op, at0, edit.count, limit0);
-        if (!shifted) return [];
-        const [ns, ne] = shifted;
-        const nextAnchor = { ...a };
-        if (edit.axis === "row") {
-          if (edit.op === "delete" && fr >= at0 && fr < at0 + edit.count) nextAnchor.rowOffEmu = 0;
-          nextAnchor.fromRow = ns;
-          nextAnchor.toRow = ne;
-          nextAnchor.topPx = ns * 24 + Math.round((Number(nextAnchor.rowOffEmu) || 0) / 9525);
-        } else {
-          if (edit.op === "delete" && fc >= at0 && fc < at0 + edit.count) nextAnchor.colOffEmu = 0;
-          nextAnchor.fromCol = ns;
-          nextAnchor.toCol = ne;
-          nextAnchor.leftPx = ns * 96 + Math.round((Number(nextAnchor.colOffEmu) || 0) / 9525);
-        }
-        return [{ ...img, anchor: nextAnchor }];
-      });
+      const images = (doc.images || []).map((img) => ({
+        ...img,
+        anchor: offlineShiftAnchor(img?.anchor || {}, true, edit, at0, limit0),
+      }));
+      const shapes = (doc.shapes || []).map((shape) => ({
+        ...shape,
+        anchor: offlineShiftAnchor(shape?.anchor || {}, true, edit, at0, limit0),
+      }));
 
       const notes = (doc.notes || []).flatMap((n) => {
         const to = layoutApi ? layoutApi.remapRef(edit, n.ref) : n.ref;
@@ -1462,6 +1512,7 @@ function offlineSourceConversion(parsed) {
         charts: offlineStructureCharts(doc, edit, at0, limit0),
         chartRefs: offlineStructureChartRefs(doc),
         images,
+        shapes,
         notes,
         widths,
         rules: doc.rules || {},

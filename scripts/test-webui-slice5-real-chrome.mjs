@@ -1,8 +1,8 @@
-import test, { after, before } from "node:test";
+import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
+import { REPO, closeOpenDialogs, flushFrames as flushPageFrames, startRealChromeSession, waitForCondition } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
@@ -28,46 +28,42 @@ let uiPort = 0;
 
 before(async () => {
   if (skip) return;
-  const port = 24000 + Math.floor(Math.random() * 16000);
-  const engine = startEngine(APP, port);
-  await sleep(900);
-  uiPort = port + 1;
-  const server = await startUiServer({ enginePort: port, port: uiPort });
-  const browser = await startBrowser({
+  ctx = await startRealChromeSession({
+    app: APP,
     chrome: CHROME,
-    debugPort: port + 2,
-    url: `http://127.0.0.1:${uiPort}/?module=DOC&win=slice5-doc-chrome`,
+    module: "DOC",
+    win: "slice5-doc-chrome",
     width: 1320,
     height: 840,
+    readyExpr: `document.readyState === "complete" && Boolean(document.getElementById("doc-editor"))`,
+    readyTimeoutMs: 8000,
   });
-  ctx = { engine, server, browser, cdp: browser.cdp };
-  await waitFor(`document.readyState === "complete" && Boolean(document.getElementById("doc-editor"))`, 8000);
+  uiPort = ctx.uiPort;
+});
+
+afterEach(async () => {
+  if (!ctx) return;
+  try {
+    await closeOpenDialogs(ctx.cdp);
+  } catch {
+    // Best-effort cleanup between tests.
+  }
 });
 
 after(async () => {
-  if (!ctx) return;
-  await ctx.browser.stop();
-  ctx.server.close();
-  ctx.engine.kill();
+  const session = ctx;
+  ctx = null;
+  await session?.stop();
 });
 
 const js = (expr) => ctx.cdp.evalJs(expr);
 
-async function waitFor(fnExpr, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      if (await js(fnExpr)) return;
-    } catch {
-      // still loading
-    }
-    await sleep(60);
-  }
-  throw new Error(`Timed out waiting for: ${fnExpr}`);
+function waitFor(fnExpr, timeoutMs = 4000) {
+  return waitForCondition(() => js(fnExpr), fnExpr, { timeoutMs, intervalMs: 60 });
 }
 
-async function flushFrames() {
-  await js(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+function flushFrames() {
+  return flushPageFrames(ctx.cdp);
 }
 
 async function openModule(mod) {

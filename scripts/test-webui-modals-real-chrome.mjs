@@ -1,8 +1,8 @@
-import test, { after, before } from "node:test";
+import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
+import { REPO, closeOpenDialogs, flushFrames as flushPageFrames, startRealChromeSession, waitForCondition } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
 // Real headless Chromium CDP suite for modal keyboard capture->bubble routing, color-picker / custom-select
@@ -39,37 +39,32 @@ let baseUrl = "";
 
 before(async () => {
   if (skip) return;
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  let engine = null;
-  let server = null;
-  let browser = null;
+  ctx = await startRealChromeSession({
+    app: APP,
+    chrome: CHROME,
+    module: "DOC",
+    win: "modals-real-chrome",
+    width: 1280,
+    height: 860,
+    readyExpr: `document.readyState === "complete" && Boolean(document.getElementById("doc-editor"))`,
+    readyTimeoutMs: 8000,
+  });
+  baseUrl = ctx.baseUrl;
+});
+
+afterEach(async () => {
+  if (!ctx) return;
   try {
-    engine = startEngine(APP, port);
-    await sleep(800);
-    server = await startUiServer({ enginePort: port, port: port + 1 });
-    baseUrl = `http://127.0.0.1:${port + 1}`;
-    browser = await startBrowser({
-      chrome: CHROME,
-      debugPort: port + 2,
-      url: `${baseUrl}/?module=DOC&win=modals-real-chrome`,
-      width: 1280,
-      height: 860,
-    });
-    ctx = { engine, server, browser, cdp: browser.cdp };
-    await waitFor(`document.readyState === "complete" && Boolean(document.getElementById("doc-editor"))`, 8000);
-  } catch (err) {
-    try { await browser?.stop?.(); } catch {}
-    try { server?.close?.(); } catch {}
-    try { engine?.kill?.(); } catch {}
-    throw err;
+    await closeOpenDialogs(ctx.cdp);
+  } catch {
+    // Best-effort cleanup between tests.
   }
 });
 
 after(async () => {
-  if (!ctx) return;
-  await ctx.browser.stop();
-  ctx.server.close();
-  ctx.engine.kill();
+  const session = ctx;
+  ctx = null;
+  await session?.stop();
 });
 
 const js = (expression) => ctx.cdp.evalJs(expression);
@@ -77,21 +72,12 @@ const text = (value) => ctx.cdp.send("Input.insertText", { text: value });
 const mouse = (type, x, y, clickCount = 1) =>
   ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
 
-async function waitFor(fnExpr, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      if (await js(fnExpr)) return;
-    } catch {
-      // still loading
-    }
-    await sleep(40);
-  }
-  throw new Error(`Timed out waiting for: ${fnExpr}`);
+function waitFor(fnExpr, timeoutMs = 4000) {
+  return waitForCondition(() => js(fnExpr), fnExpr, { timeoutMs, intervalMs: 40 });
 }
 
-async function flushFrames() {
-  await js(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+function flushFrames() {
+  return flushPageFrames(ctx.cdp);
 }
 
 async function key(name, modifiers = 0) {

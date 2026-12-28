@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { sleep, startUiServer } from "../bench-webui-support.mjs";
+import { closeUiServer, sleep, startUiServer, stopChildProcess } from "../bench-webui-support.mjs";
 import { analyzeBoxInsets, boxInsetException, collectBoxInsets, summarizeBoxInsets } from "./box-inset.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
@@ -269,9 +269,9 @@ try {
     }
   }
 } finally {
-  await browser.close();
-  server.close();
-  engine.kill();
+  try { await browser?.close?.(); } catch { /* noop */ }
+  try { await closeUiServer(server); } catch { /* noop */ }
+  try { await stopChildProcess(engine, { timeoutMs: 2500 }); } catch { /* noop */ }
 }
 
 const allItems = rows.flatMap((r) => r.items.map((item) => ({ theme: r.theme, module: r.module, screen: r.screen, dialogId: r.dialogId, ...item })));

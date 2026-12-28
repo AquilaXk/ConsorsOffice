@@ -77,7 +77,7 @@
       input.restoreSelection(live.selection);
     }
 
-    async function switchTo(target) {
+    async function switchTo(target, options = {}) {
       // A hidden sheet has no tab and cannot become active (PD-209 6항).
       if (layoutApi?.hiddenOf?.(target) === true) return false;
       await flushFocusedSheetCellBeforeSwitch(target);
@@ -93,6 +93,8 @@
       host.__CONSORSOFFICE_SHEET_TAB_STRIP__?.syncSelection(document, [...new Set([...Object.keys(sheetDataStore), target])], target);
       restore(target);
       afterSwitch(target);
+      // Restore cell focus in the same synchronous turn as syncSelection so callers never observe activeElement === BODY.
+      if (options?.restoreFocus) input.focusAnchor();
     }
 
     return { capture, restore, switchTo, topLeft };

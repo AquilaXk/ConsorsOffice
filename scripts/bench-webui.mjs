@@ -11,7 +11,7 @@
 // two checkouts.
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startEngine, startUiServer, startBrowser, measure, parseArgs } from "./bench-webui-support.mjs";
+import { REPO, sleep, startEngine, startUiServer, startBrowser, closeUiServer, stopChildProcess, measure, parseArgs } from "./bench-webui-support.mjs";
 import { profile } from "./bench-webui-actions.mjs";
 import { makeWorkbook, documentContent, slidesContent, encodeWithEngine } from "./bench-webui-fixtures.mjs";
 
@@ -86,21 +86,22 @@ function record(area, name, m, extra = {}) {
 async function main() {
   const engine = startEngine(args.app, ENGINE_PORT);
   cleanups.push(() => engine.kill());
-  await sleep(800);
-  const cache = path.join(process.env.BENCH_CACHE || "/tmp", "eo-webui-bench");
-  fs.mkdirSync(cache, { recursive: true });
-  const server = await startUiServer({ enginePort: ENGINE_PORT, port: ENGINE_PORT + 1, ui: UI, inputs: cache });
-  const invokeEngine = async (cmd, payload) => {
-    const r = await fetch(`http://127.0.0.1:${ENGINE_PORT}/api/ipc`, { method: "POST", headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" }, body: JSON.stringify({ command: cmd, payload }) });
-    return r.json();
-  };
-  const cached = async (name, make) => {
-    const file = path.join(cache, name);
-    if (!fs.existsSync(file)) fs.writeFileSync(file, await make());
-    return file;
-  };
+  let server = null;
   let browser = null;
   try {
+    await sleep(800);
+    const cache = path.join(process.env.BENCH_CACHE || "/tmp", "eo-webui-bench");
+    fs.mkdirSync(cache, { recursive: true });
+    server = await startUiServer({ enginePort: ENGINE_PORT, port: ENGINE_PORT + 1, ui: UI, inputs: cache });
+    const invokeEngine = async (cmd, payload) => {
+      const r = await fetch(`http://127.0.0.1:${ENGINE_PORT}/api/ipc`, { method: "POST", headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" }, body: JSON.stringify({ command: cmd, payload }) });
+      return r.json();
+    };
+    const cached = async (name, make) => {
+      const file = path.join(cache, name);
+      if (!fs.existsSync(file)) fs.writeFileSync(file, await make());
+      return file;
+    };
     const sheetFile = ONLY.has("sheet") ? await cached(`sheet-${ROWS}x${COLS}.xlsx`, () => makeWorkbook(ROWS, COLS)) : null;
     const docFile = ONLY.has("doc") ? await cached(`doc-${PARAS}.docx`, async () => encodeWithEngine(invokeEngine, documentContent(PARAS), "docx")) : null;
     const slideFile = ONLY.has("slide") ? await cached(`slides-${SLIDES}.pptx`, async () => encodeWithEngine(invokeEngine, slidesContent(SLIDES), "pptx")) : null;
@@ -119,9 +120,9 @@ async function main() {
     if (ONLY.has("slide")) await (await import("./bench-webui-doc.mjs")).runSlides(ctx);
     if (ONLY.has("common")) await (await import("./bench-webui-common.mjs")).run(ctx);
   } finally {
-    if (browser) await browser.stop();
-    server.close();
-    engine.kill();
+    try { await browser?.stop?.(); } catch { /* noop */ }
+    try { await closeUiServer(server); } catch { /* noop */ }
+    try { await stopChildProcess(engine, { timeoutMs: 2500 }); } catch { /* noop */ }
   }
   if (args.json) fs.writeFileSync(args.json, JSON.stringify(rows, null, 2));
 }

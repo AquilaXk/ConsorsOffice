@@ -3,15 +3,21 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
+use xlsx6::grid::formatter::lexer::{lex_section, split_raw_sections, RawFmtToken};
+use xlsx6::grid::formatter::number::{render_decorative, DecimalSig};
+use xlsx6::grid::formatter::parser::{DigitSlot, NumericPattern};
 use xlsx6::grid::formatter::{
     compile_num_fmt, format_with_compiled, inspect_num_fmt, CompiledNumFmt as Xlsx6CompiledNumFmt,
-    SectionBody,
+    CompiledSection, SectionBody,
 };
 use xlsx6::grid::{CellValue, DateSystem, GridLocaleId};
 
 use crate::{is_general, CellValueKind};
 
 const GENERAL_DIGITS: usize = 10;
+const MAX_MASK_CODE_BYTES: usize = 1024;
+const MAX_MASK_TOKENS: usize = 256;
+const MAX_MASK_SECTIONS: usize = 4;
 
 /// RGB color (`0xRRGGBB`) emitted by a number format section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,11 +61,25 @@ pub struct FormattedValue {
     pub fill: Option<(usize, char)>,
 }
 
+#[derive(Clone)]
+enum MaskItem {
+    Digit(DigitSlot),
+    Literal(String),
+}
+
+#[derive(Clone)]
+struct InterleavedMask {
+    int_items: Vec<MaskItem>,
+    int_digit_count: usize,
+    frac_items: Vec<MaskItem>,
+}
+
 /// Pre-compiled number format handle backed by `xlsx6::grid::formatter::CompiledNumFmt`.
 #[derive(Clone)]
 pub struct CompiledNumFmt {
     raw_code: Rc<str>,
     compiled: Rc<Xlsx6CompiledNumFmt>,
+    interleaved: Option<Rc<Vec<Option<InterleavedMask>>>>,
     is_general: bool,
     has_date: bool,
 }
@@ -202,6 +222,32 @@ impl CompiledNumFmt {
         cell_val: CellValue,
         is_numeric: bool,
     ) -> Option<(FormattedValue, bool)> {
+        if let (CellValue::Number(raw_n), Some(masks)) = (&cell_val, &self.interleaved) {
+            if raw_n.is_finite() {
+                let n = if *raw_n == 0.0 { 0.0 } else { *raw_n };
+                if let Some((sec_idx, prepend_minus)) =
+                    select_numeric_section_idx(n, &self.compiled.sections)
+                {
+                    if let (Some(Some(mask)), Some(sec)) =
+                        (masks.get(sec_idx), self.compiled.sections.get(sec_idx))
+                    {
+                        if let SectionBody::Numeric(pat) = &sec.body {
+                            let eff_locale = sec.locale_override.unwrap_or(GridLocaleId::EnUs);
+                            let text = format_interleaved_numeric(
+                                n.abs(),
+                                prepend_minus,
+                                pat,
+                                mask,
+                                eff_locale,
+                            );
+                            let fill = find_fill_marker(&self.raw_code, &text);
+                            let color = sec.color.map(|c| FormatColor(c.argb & 0x00FF_FFFF));
+                            return Some((FormattedValue { text, color, fill }, is_numeric));
+                        }
+                    }
+                }
+            }
+        }
         let formatted = format_with_compiled(
             &cell_val,
             &self.compiled,
@@ -254,6 +300,11 @@ pub fn compile_for_page(code: &str) -> CompiledNumFmt {
         if general { "General" } else { trimmed },
         GridLocaleId::EnUs,
     );
+    let interleaved = if general {
+        None
+    } else {
+        compile_interleaved_masks(trimmed, &compiled)
+    };
     let has_date = !general
         && matches!(
             inspect_num_fmt(trimmed, GridLocaleId::EnUs).category,
@@ -265,9 +316,263 @@ pub fn compile_for_page(code: &str) -> CompiledNumFmt {
     CompiledNumFmt {
         raw_code: Rc::from(trimmed),
         compiled: Rc::new(compiled),
+        interleaved: interleaved.map(Rc::new),
         is_general: general,
         has_date,
     }
+}
+
+fn token_digit_slot(tok: &RawFmtToken) -> Option<DigitSlot> {
+    match tok {
+        RawFmtToken::DigitZero => Some(DigitSlot::Zero),
+        RawFmtToken::DigitHash => Some(DigitSlot::Hash),
+        RawFmtToken::DigitQuestion => Some(DigitSlot::Question),
+        _ => None,
+    }
+}
+
+fn token_interleaved_literal(tok: &RawFmtToken) -> Option<String> {
+    match tok {
+        RawFmtToken::Literal(s) => Some(s.clone()),
+        RawFmtToken::Minus => Some("-".to_owned()),
+        RawFmtToken::Plus => Some("+".to_owned()),
+        RawFmtToken::Slash => Some("/".to_owned()),
+        RawFmtToken::SpacerWidth(_) => Some(" ".to_owned()),
+        RawFmtToken::Percent => Some("%".to_owned()),
+        RawFmtToken::DateLetters(ch, cnt) => Some(std::iter::repeat_n(*ch, *cnt).collect()),
+        _ => None,
+    }
+}
+
+/// Detects numeric sections whose raw ECMA-376 code places literal characters between digit
+/// placeholders (e.g., `000000-0000000`, `000-0000-0000`, `(000) 000-0000`) which
+/// `xlsx6::grid::formatter::NumericPattern` drops between `first_d` and `last_d`.
+fn compile_interleaved_masks(
+    code: &str,
+    compiled: &Xlsx6CompiledNumFmt,
+) -> Option<Vec<Option<InterleavedMask>>> {
+    if code.len() > MAX_MASK_CODE_BYTES || compiled.sections.is_empty() {
+        return None;
+    }
+    let raw_sections = split_raw_sections(code);
+    if raw_sections.len() != compiled.sections.len() || raw_sections.len() > MAX_MASK_SECTIONS {
+        return None;
+    }
+    let mut masks = Vec::with_capacity(raw_sections.len());
+    let mut any = false;
+    for (raw_sec, comp_sec) in raw_sections.iter().zip(compiled.sections.iter()) {
+        let mask = match &comp_sec.body {
+            SectionBody::Numeric(pat) if comp_sec.dbnum.is_none() && !pat.use_grouping => {
+                parse_interleaved_section(raw_sec)
+            }
+            _ => None,
+        };
+        if mask.is_some() {
+            any = true;
+        }
+        masks.push(mask);
+    }
+    any.then_some(masks)
+}
+
+fn parse_interleaved_section(raw_sec: &str) -> Option<InterleavedMask> {
+    let tokens = lex_section(raw_sec);
+    if tokens.len() > MAX_MASK_TOKENS {
+        return None;
+    }
+    let mut filtered = Vec::with_capacity(tokens.len());
+    for tok in tokens {
+        match tok {
+            RawFmtToken::Color(_) | RawFmtToken::Condition(_) | RawFmtToken::DbNum(_) => {}
+            RawFmtToken::LocaleCurrency { currency, .. } => {
+                if let Some(cur) = currency {
+                    filtered.push(RawFmtToken::Literal(cur));
+                }
+            }
+            other => filtered.push(other),
+        }
+    }
+    let first_d = filtered
+        .iter()
+        .position(|t| token_digit_slot(t).is_some() || matches!(t, RawFmtToken::Dot))?;
+    let last_d = filtered
+        .iter()
+        .rposition(|t| token_digit_slot(t).is_some() || matches!(t, RawFmtToken::Dot))?;
+
+    let mut int_items = Vec::new();
+    let mut int_digit_count = 0usize;
+    let mut frac_items = Vec::new();
+    let mut seen_dot = false;
+    let mut has_interleaved = false;
+
+    for tok in &filtered[first_d..=last_d] {
+        match tok {
+            RawFmtToken::Dot => {
+                if !seen_dot {
+                    seen_dot = true;
+                } else {
+                    has_interleaved = true;
+                    frac_items.push(MaskItem::Literal(".".to_owned()));
+                }
+            }
+            RawFmtToken::Comma => {}
+            _ => {
+                if let Some(slot) = token_digit_slot(tok) {
+                    if !seen_dot {
+                        int_items.push(MaskItem::Digit(slot));
+                        int_digit_count += 1;
+                    } else {
+                        frac_items.push(MaskItem::Digit(slot));
+                    }
+                } else if let Some(lit) = token_interleaved_literal(tok) {
+                    has_interleaved = true;
+                    if !seen_dot {
+                        int_items.push(MaskItem::Literal(lit));
+                    } else {
+                        frac_items.push(MaskItem::Literal(lit));
+                    }
+                }
+            }
+        }
+    }
+
+    has_interleaved.then_some(InterleavedMask {
+        int_items,
+        int_digit_count,
+        frac_items,
+    })
+}
+
+fn select_numeric_section_idx(val: f64, sections: &[CompiledSection]) -> Option<(usize, bool)> {
+    let n = sections.len();
+    if n == 0 {
+        return None;
+    }
+    let has_any_cond = sections
+        .iter()
+        .take(n.min(3))
+        .any(|s| s.condition.is_some());
+    if has_any_cond {
+        for (idx, sec) in sections.iter().take(n.min(3)).enumerate() {
+            if let Some(cond) = sec.condition {
+                if cond.matches(val) {
+                    let suppress_minus = idx == 1 || cond.suppresses_auto_minus();
+                    return Some((idx, val < 0.0 && !suppress_minus));
+                }
+            } else {
+                let suppress_minus = idx == 1 && n >= 2;
+                return Some((idx, val < 0.0 && !suppress_minus));
+            }
+        }
+        return None;
+    }
+    match n {
+        1 => Some((0, val < 0.0)),
+        2 => Some((usize::from(val < 0.0), false)),
+        _ => {
+            let idx = if val > 0.0 {
+                0
+            } else if val < 0.0 {
+                1
+            } else {
+                2
+            };
+            Some((idx, false))
+        }
+    }
+}
+
+fn format_interleaved_numeric(
+    abs_val: f64,
+    prepend_minus: bool,
+    pat: &NumericPattern,
+    mask: &InterleavedMask,
+    locale: GridLocaleId,
+) -> String {
+    let spec = locale.spec();
+    let mut dec = DecimalSig::from_abs_f64(abs_val);
+    let scale_shift = (pat.percent_count as i32) * 2 - (pat.trailing_comma_divisors as i32) * 3;
+    dec.shift_exp10(scale_shift);
+
+    let frac_cap = pat.frac_slots.len();
+    let rounded = dec.round_to_frac_places(frac_cap as i32);
+    let (int_digits, frac_digits) = rounded.split_int_frac(frac_cap);
+
+    let mut significant: &[u8] = &int_digits;
+    while significant.first() == Some(&0) {
+        significant = &significant[1..];
+    }
+
+    let mut out = String::new();
+    let mut fill_slot = None;
+    if prepend_minus {
+        out.push('-');
+    }
+    render_decorative(&pat.prefix, None, &mut out, &mut fill_slot);
+
+    let slot_len = mask.int_digit_count;
+    let dig_len = significant.len();
+    let overflow = &significant[..dig_len.saturating_sub(slot_len)];
+    let mut emitted_overflow = false;
+    let mut slot_pos = 0usize;
+
+    for item in &mask.int_items {
+        match item {
+            MaskItem::Literal(s) => out.push_str(s),
+            MaskItem::Digit(slot) => {
+                if !emitted_overflow {
+                    for &d in overflow {
+                        out.push((b'0' + d) as char);
+                    }
+                    emitted_overflow = true;
+                }
+                let from_right = slot_len - 1 - slot_pos;
+                if from_right < dig_len {
+                    let d = significant[dig_len - 1 - from_right];
+                    out.push((b'0' + d) as char);
+                } else {
+                    match slot {
+                        DigitSlot::Zero => out.push('0'),
+                        DigitSlot::Question => out.push(' '),
+                        DigitSlot::Hash => {}
+                    }
+                }
+                slot_pos += 1;
+            }
+        }
+    }
+
+    if pat.has_decimal_dot {
+        let last_nonzero = frac_digits.iter().rposition(|&d| d != 0);
+        let mut frac_out = String::new();
+        let mut frac_pos = 0usize;
+        for item in &mask.frac_items {
+            match item {
+                MaskItem::Literal(s) => frac_out.push_str(s),
+                MaskItem::Digit(slot) => {
+                    let d = frac_digits.get(frac_pos).copied().unwrap_or(0);
+                    let within_sig = last_nonzero.is_some_and(|last| frac_pos <= last);
+                    if within_sig {
+                        frac_out.push((b'0' + d) as char);
+                    } else {
+                        match slot {
+                            DigitSlot::Zero => frac_out.push('0'),
+                            DigitSlot::Question => frac_out.push(' '),
+                            DigitSlot::Hash => {}
+                        }
+                    }
+                    frac_pos += 1;
+                }
+            }
+        }
+        if !frac_out.is_empty() || pat.frac_slots.is_empty() {
+            out.push(spec.decimal_sep);
+            out.push_str(&frac_out);
+        }
+    }
+
+    render_decorative(&pat.suffix, None, &mut out, &mut fill_slot);
+    out
 }
 
 pub fn format_for_page(code: &str, raw: &str) -> Option<CellText> {
@@ -329,4 +634,70 @@ pub fn general_display(raw: &str) -> Cow<'_, str> {
     } else {
         rounded.to_string()
     })
+}
+
+#[cfg(test)]
+mod interleaved_numfmt_tests {
+    use super::*;
+
+    #[test]
+    fn formats_korean_rrn_and_phone_masked_codes() {
+        assert_eq!(
+            format_for_page("000000-0000000", "1").unwrap().text,
+            "000000-0000001"
+        );
+        assert_eq!(
+            format_for_page("000000-0000000", "0").unwrap().text,
+            "000000-0000000"
+        );
+        assert_eq!(
+            format_for_page("000000-0000000", "1234567890123")
+                .unwrap()
+                .text,
+            "123456-7890123"
+        );
+        assert_eq!(
+            format_for_page("000000-0000000", "91234567890123")
+                .unwrap()
+                .text,
+            "9123456-7890123"
+        );
+        assert_eq!(
+            format_for_page("000000-0000000", "-1").unwrap().text,
+            "-000000-0000001"
+        );
+        assert_eq!(
+            format_for_page("000-0000-0000", "1012345678").unwrap().text,
+            "010-1234-5678"
+        );
+        assert_eq!(
+            format_for_page("(000) 000-0000", "5551234").unwrap().text,
+            "(000) 555-1234"
+        );
+        assert_eq!(
+            format_for_page(r#"000"-"0000"#, "42").unwrap().text,
+            "000-0042"
+        );
+        assert_eq!(
+            format_for_page(r"000\-0000", "42").unwrap().text,
+            "000-0042"
+        );
+    }
+
+    #[test]
+    fn preserves_section_colors_non_masked_codes_and_oversized_bounds() {
+        let neg = format_for_page("[Blue]000-0000;[Red]000-0000", "-42").unwrap();
+        assert_eq!(neg.text, "000-0042");
+        assert_eq!(neg.color, Some(0x00FF_0000));
+
+        assert_eq!(format_for_page("00000", "1").unwrap().text, "00001");
+        assert_eq!(format_for_page("[DBNum4]General", "1").unwrap().text, "일");
+        assert_eq!(format_for_page("# ?/?", "1").unwrap().text.trim(), "1");
+
+        // Hostile oversized pattern falls back safely without panicking or allocating unboundedly.
+        let huge = format!("{}0-0", "0".repeat(MAX_MASK_CODE_BYTES + 64));
+        let compiled = compile_for_page(&huge);
+        assert!(compiled.interleaved.is_none());
+        let _ = compiled.format("1");
+    }
 }

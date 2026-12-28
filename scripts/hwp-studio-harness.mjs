@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { closeUiServer, stopChildProcess } from "./bench-webui-support.mjs";
 import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -198,7 +199,7 @@ function launchChrome(profileDir) {
     findChrome(),
     // --password-store=basic and --use-mock-keychain keep headless Chrome off the login keychain (no keychain dialog).
     ["--headless=new", "--password-store=basic", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`, "--no-first-run", "--disable-gpu", "--window-size=1280,800", "about:blank"],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" },
   );
   // The endpoint is taken from stderr or from the DevToolsActivePort file, whichever appears
   // first: on loaded CI runners the stderr line can arrive late or not at all.
@@ -213,10 +214,12 @@ function launchChrome(profileDir) {
       fn(value);
     };
     const timer = setTimeout(() => finish(reject, new Error("Chrome did not report a DevTools endpoint")), CHROME_ENDPOINT_TIMEOUT_MS);
+    timer.unref?.();
     const poll = setInterval(() => {
       const fromFile = readActivePortFile(profileDir);
       if (fromFile) finish(resolve, fromFile);
     }, 250);
+    poll.unref?.();
     child.stderr.on("data", (chunk) => {
       buffer += chunk.toString();
       const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(buffer);
@@ -249,8 +252,7 @@ async function startChrome(log) {
     } catch (err) {
       lastError = err;
       log(`Chrome start attempt ${attempt}/${CHROME_LAUNCH_ATTEMPTS} failed: ${err.message}`);
-      chrome.child.kill();
-      await sleep(500);
+      await stopChildProcess(chrome.child, { timeoutMs: 2000, processGroup: true });
       removeProfile(profile, log);
     }
   }
@@ -291,7 +293,11 @@ class Cdp {
   }
 
   close() {
-    this.ws.close();
+    for (const [id, entry] of this.pending) {
+      this.pending.delete(id);
+      entry.reject(new Error("DevTools connection closed"));
+    }
+    try { this.ws.close(); } catch { /* noop */ }
   }
 }
 
@@ -543,10 +549,9 @@ export async function runHarness({ log = console.log, keepProfile = false } = {}
     if (foreign.length > 0) problems.push(`non-local requests: ${foreign.slice(0, 5).join(", ")}`);
     log(`requests: ${requests.length}, all local: ${foreign.length === 0}`);
   } finally {
-    cdp?.close();
-    started?.chrome.child.kill();
-    server.close();
-    await sleep(300);
+    try { cdp?.close(); } catch { /* noop */ }
+    try { await stopChildProcess(started?.chrome?.child, { timeoutMs: 2500, processGroup: true }); } catch { /* noop */ }
+    try { await closeUiServer(server); } catch { /* noop */ }
     if (started) {
       if (keepProfile) log(`temporary profile kept: ${started.profile}`);
       else removeProfile(started.profile, log);

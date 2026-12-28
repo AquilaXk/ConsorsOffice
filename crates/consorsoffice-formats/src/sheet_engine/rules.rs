@@ -1158,33 +1158,34 @@ fn apply_rule_to_cell(
             let Some(v) = val.as_number() else {
                 return false;
             };
-            let lo = resolve_threshold(min, sorted_nums, wb, sheet).unwrap_or(0.0);
-            let hi = resolve_threshold(max, sorted_nums, wb, sheet).unwrap_or(100.0);
-            let span = (hi - lo).max(1e-12);
-            let pct = (((v - lo) / span) * 100.0).round().clamp(-100.0, 100.0) as i8;
-            if pct == 0 && *show_value {
+            let Some(a) = resolve_threshold(min, sorted_nums, wb, sheet) else {
                 return false;
-            }
-            let neg = v < 0.0;
-            vis.bar = Some(BarKind {
-                color: if neg { *negative } else { *positive },
-                pct,
-                start: 0,
+            };
+            let Some(b) = resolve_threshold(max, sorted_nums, wb, sheet) else {
+                return false;
+            };
+            let (lo, hi) = (a.min(b), a.max(b));
+            let spec = DataBarEval {
+                lo,
+                hi,
+                positive: *positive,
+                negative: *negative,
                 gradient: *gradient,
                 border: *border,
-                border_color: if neg {
-                    *border_negative
-                } else {
-                    *border_positive
-                },
+                border_positive: *border_positive,
+                border_negative: *border_negative,
                 direction: *direction,
                 axis_position: *axis_position,
                 axis_color: *axis_color,
-            });
-            if !*show_value {
+            };
+            let bar = eval_data_bar(&spec, v);
+            if let Some(b) = bar {
+                vis.bar = Some(b);
+            }
+            if !*show_value && (vis.bar.is_some() || (v >= lo && lo < hi)) {
                 vis.hide_value = true;
             }
-            true
+            vis.bar.is_some() || vis.hide_value
         }
         CfKind::IconSet {
             set,
@@ -1311,4 +1312,312 @@ fn shift_expr_rel(expr: &xlsx6::formula::Expr, d_row: i64, d_col: i64) -> xlsx6:
 
 pub fn default_rule_deadline() -> Instant {
     Instant::now() + Duration::from_secs(5)
+}
+
+struct DataBarEval {
+    lo: f64,
+    hi: f64,
+    positive: u32,
+    negative: u32,
+    gradient: bool,
+    border: bool,
+    border_positive: u32,
+    border_negative: u32,
+    direction: CfBarDirection,
+    axis_position: CfBarAxis,
+    axis_color: u32,
+}
+
+fn eval_data_bar(spec: &DataBarEval, val: f64) -> Option<BarKind> {
+    if !val.is_finite()
+        || !spec.lo.is_finite()
+        || !spec.hi.is_finite()
+        || val < spec.lo
+        || spec.lo >= spec.hi
+    {
+        return None;
+    }
+    let axis_pct = match spec.axis_position {
+        CfBarAxis::Midpoint => 50u8,
+        CfBarAxis::None => 0u8,
+        CfBarAxis::Automatic => {
+            let pos = if spec.lo < 0.0 && spec.hi <= 0.0 {
+                100.0
+            } else if spec.lo < 0.0 && spec.hi > 0.0 {
+                (spec.lo.abs() / (spec.hi.abs() + spec.lo.abs()) * 100.0).clamp(1.0, 99.0)
+            } else if spec.lo >= 0.0 && spec.hi > 0.0 {
+                0.0
+            } else {
+                50.0
+            };
+            pos.round().clamp(0.0, 100.0) as u8
+        }
+    };
+    let has_axis = spec.axis_position == CfBarAxis::Midpoint
+        || (spec.axis_position == CfBarAxis::Automatic && axis_pct > 0 && axis_pct < 100);
+
+    let emit = |pct_float: f64, pos_side: bool| -> Option<BarKind> {
+        let pct = pct_float.round().clamp(-100.0, 100.0) as i8;
+        if pct == 0 && !has_axis {
+            return None;
+        }
+        Some(BarKind {
+            color: if pos_side {
+                spec.positive
+            } else {
+                spec.negative
+            },
+            pct,
+            start: axis_pct,
+            gradient: spec.gradient,
+            border: spec.border,
+            border_color: if pos_side {
+                spec.border_positive
+            } else {
+                spec.border_negative
+            },
+            direction: spec.direction,
+            axis_position: spec.axis_position,
+            axis_color: spec.axis_color,
+        })
+    };
+
+    if val == 0.0 {
+        return has_axis.then_some(BarKind {
+            color: spec.positive,
+            pct: 0,
+            start: axis_pct,
+            gradient: spec.gradient,
+            border: spec.border,
+            border_color: spec.border_positive,
+            direction: spec.direction,
+            axis_position: spec.axis_position,
+            axis_color: spec.axis_color,
+        });
+    }
+
+    if spec.axis_position == CfBarAxis::None {
+        if spec.lo < 0.0 && spec.hi > 0.0 {
+            let max_abs = spec.hi.abs().max(spec.lo.abs());
+            return if val > 0.0 {
+                emit(((val / max_abs).min(1.0) * 100.0).clamp(0.0, 100.0), true)
+            } else {
+                emit(
+                    -((val.abs() / max_abs).min(1.0) * 100.0).clamp(0.0, 100.0),
+                    false,
+                )
+            };
+        }
+        return if spec.lo < 0.0 && spec.hi <= 0.0 {
+            emit(
+                -(((spec.hi - val) / (spec.hi - spec.lo) * 100.0).clamp(0.0, 100.0)),
+                false,
+            )
+        } else if spec.lo >= 0.0 && spec.hi > 0.0 {
+            emit(
+                ((1.0 - (spec.hi - val) / (spec.hi - spec.lo)) * 100.0).clamp(0.0, 100.0),
+                true,
+            )
+        } else {
+            None
+        };
+    }
+
+    if spec.lo < 0.0 && spec.hi <= 0.0 {
+        emit(
+            -(((spec.hi - val) / (spec.hi - spec.lo) * 100.0).clamp(0.0, 100.0)),
+            false,
+        )
+    } else if spec.lo < 0.0 && spec.hi > 0.0 {
+        if val > 0.0 {
+            emit(((val / spec.hi).min(1.0) * 100.0).clamp(0.0, 100.0), true)
+        } else {
+            emit(
+                -(((val / spec.lo).min(1.0) * 100.0).clamp(0.0, 100.0)),
+                false,
+            )
+        }
+    } else if spec.lo >= 0.0 && spec.hi > 0.0 {
+        emit(
+            ((1.0 - (spec.hi - val) / (spec.hi - spec.lo)) * 100.0).clamp(0.0, 100.0),
+            true,
+        )
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod databar_tests {
+    use super::*;
+    use crate::sheet_engine::workbook::WorkbookEngine;
+    use crate::{CellBox, CfStyle};
+
+    fn eval_sheet_bar(
+        values: &[&str],
+        direction: CfBarDirection,
+        border: bool,
+        axis_position: CfBarAxis,
+    ) -> std::collections::HashMap<String, CellVisual> {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        for (i, raw) in values.iter().enumerate() {
+            let cell_ref = format!("A{}", i + 1);
+            let _ = wb.set_cell("S", &cell_ref, *raw);
+        }
+        let rules = SheetRules {
+            cf: vec![CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: values.len().saturating_sub(1) as u32,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: false,
+                kind: CfKind::DataBar {
+                    min: CfValue::new(ValueKind::Min, ""),
+                    max: CfValue::new(ValueKind::Max, ""),
+                    positive: 0x63_8E_C6,
+                    negative: 0xFF_00_00,
+                    gradient: true,
+                    show_value: true,
+                    direction,
+                    border,
+                    border_positive: 0x11_22_33,
+                    border_negative: 0x99_00_00,
+                    axis_position,
+                    axis_color: 0x44_55_66,
+                },
+                style: CfStyle::default(),
+            }],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules);
+        let (visuals, complete) = rt.evaluate_all(&wb, "S", None);
+        assert!(complete);
+        visuals
+            .into_iter()
+            .map(|v| (format!("A{}", v.coord.row() + 1), v))
+            .collect()
+    }
+
+    #[test]
+    fn midpoint_axis_places_axis_at_half_even_for_all_positive_and_zero() {
+        let map = eval_sheet_bar(
+            &["0", "5", "10"],
+            CfBarDirection::RightToLeft,
+            true,
+            CfBarAxis::Midpoint,
+        );
+        let zero = map["A1"].bar.unwrap();
+        assert_eq!(
+            (zero.pct, zero.start, zero.axis_position),
+            (0, 50, CfBarAxis::Midpoint)
+        );
+        let mid = map["A2"].bar.unwrap();
+        assert_eq!(mid.pct, 50);
+        assert_eq!(mid.start, 50);
+        assert_eq!(mid.direction, CfBarDirection::RightToLeft);
+        assert!(mid.border);
+        assert_eq!(mid.border_color, 0x11_22_33);
+        assert_eq!(mid.axis_color, 0x44_55_66);
+        assert_eq!(map["A3"].bar.unwrap().pct, 100);
+    }
+
+    #[test]
+    fn midpoint_axis_scales_mixed_signs_rtl_and_keeps_zero_axis() {
+        let map = eval_sheet_bar(
+            &["-10", "0", "10"],
+            CfBarDirection::RightToLeft,
+            true,
+            CfBarAxis::Midpoint,
+        );
+        let neg = map["A1"].bar.unwrap();
+        assert_eq!(
+            (neg.pct, neg.start, neg.color, neg.border_color),
+            (-100, 50, 0xFF_00_00, 0x99_00_00)
+        );
+        let zero = map["A2"].bar.unwrap();
+        assert_eq!((zero.pct, zero.start, zero.axis_color), (0, 50, 0x44_55_66));
+        let pos = map["A3"].bar.unwrap();
+        assert_eq!(
+            (pos.pct, pos.start, pos.color, pos.border_color),
+            (100, 50, 0x63_8E_C6, 0x11_22_33)
+        );
+    }
+
+    #[test]
+    fn none_axis_scales_mixed_signs_from_zero_edge_with_sign_colors() {
+        let map = eval_sheet_bar(
+            &["-10", "0", "5", "10"],
+            CfBarDirection::LeftToRight,
+            true,
+            CfBarAxis::None,
+        );
+        assert!(!map.contains_key("A2"), "zero with axis=none emits no bar");
+        let neg = map["A1"].bar.unwrap();
+        assert_eq!(
+            (
+                neg.pct,
+                neg.start,
+                neg.color,
+                neg.border_color,
+                neg.axis_position
+            ),
+            (-100, 0, 0xFF_00_00, 0x99_00_00, CfBarAxis::None)
+        );
+        let pos = map["A3"].bar.unwrap();
+        assert_eq!(
+            (
+                pos.pct,
+                pos.start,
+                pos.color,
+                pos.border_color,
+                pos.direction
+            ),
+            (50, 0, 0x63_8E_C6, 0x11_22_33, CfBarDirection::LeftToRight)
+        );
+    }
+
+    #[test]
+    fn automatic_mixed_signs_keeps_interior_axis_on_zero_value() {
+        let map = eval_sheet_bar(
+            &["-10", "0", "10"],
+            CfBarDirection::Context,
+            false,
+            CfBarAxis::Automatic,
+        );
+        let zero = map["A2"].bar.unwrap();
+        assert_eq!(zero.pct, 0);
+        assert_eq!(zero.start, 50);
+        assert_eq!(zero.axis_position, CfBarAxis::Automatic);
+    }
+
+    #[test]
+    fn pack_round_trips_extended_bar_direction_border_and_axis() {
+        let visuals = vec![CellVisual {
+            coord: PackedCellCoordinate::new(3, 5).unwrap(),
+            bg: Some(0xEE_EE_EE),
+            fg: None,
+            flags: 1,
+            bar: Some(BarKind {
+                pct: -42,
+                start: 50,
+                color: 0xFF_00_00,
+                gradient: false,
+                direction: CfBarDirection::RightToLeft,
+                border: true,
+                border_color: 0x99_00_00,
+                axis_position: CfBarAxis::Midpoint,
+                axis_color: 0x44_55_66,
+            }),
+            icon: Some(Icon { set: 2, index: 1 }),
+            hide_value: true,
+            border: CellBorders::NONE,
+        }];
+        let packed = encode_visuals(&visuals);
+        let back = decode_visuals(&packed);
+        assert_eq!(back, visuals);
+    }
 }

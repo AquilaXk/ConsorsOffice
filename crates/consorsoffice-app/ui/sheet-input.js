@@ -780,6 +780,24 @@
 
     const isMacClient = () => host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__?.guessClientPlatform?.().platform === "macOS";
 
+    // Handles Ctrl+PageDown/PageUp (and macOS Option+Arrow) and Ctrl+Shift+PageDown/PageUp sheet tab shortcuts (PD-291, PD-346).
+    function handleSheetTabShortcut(ev) {
+      const mac = isMacClient();
+      const sStep = api.stepSheet ? nav.sheetStep(ev, mac) : 0;
+      if (sStep !== 0) {
+        ev.preventDefault();
+        api.stepSheet(sStep);
+        return true;
+      }
+      const gStep = api.stepSheetGroup ? nav.sheetGroupStep(ev, mac) : 0;
+      if (gStep !== 0) {
+        ev.preventDefault();
+        api.stepSheetGroup(gStep);
+        return true;
+      }
+      return false;
+    }
+
     function onKeydown(ev) {
       // Alt+Down opens the drop-down of an auto filter header (sheet-filter-ui.js): it moves nothing.
       if (ev.altKey && ev.key === "ArrowDown" && !ev.ctrlKey && !ev.metaKey) return;
@@ -789,22 +807,8 @@
       const st = td ? stateOf(td) : null;
       const editing = isEditing(st);
       const mod = ev.ctrlKey || ev.metaKey;
-      const mac = isMacClient();
-      // Ctrl+PageDown and Ctrl+PageUp (on a Mac also Option+Right and Option+Left) go to the next and previous sheet (PD-291); a cell
-      // being edited keeps the keys for its text.
-      const sheetStep = !editing && api.stepSheet ? nav.sheetStep(ev, mac) : 0;
-      if (sheetStep !== 0) {
-        ev.preventDefault();
-        api.stepSheet(sheetStep);
-        return;
-      }
-      // Ctrl+Shift+PageDown and Ctrl+Shift+PageUp (on a Mac also Option+Shift+Right and Option+Left) extend or shrink sheet group (PD-346).
-      const sheetGroupStep = !editing && api.stepSheetGroup ? nav.sheetGroupStep(ev, mac) : 0;
-      if (sheetGroupStep !== 0) {
-        ev.preventDefault();
-        api.stepSheetGroup(sheetGroupStep);
-        return;
-      }
+      // Ctrl+PageDown/PageUp and Ctrl+Shift+PageDown/PageUp (PD-291, PD-346); a cell being edited keeps the keys for its text.
+      if (!editing && handleSheetTabShortcut(ev)) return;
       if (ARROWS[ev.key]) return handleArrow(ev, st, editing);
       if (ev.key === "Enter" || ev.key === "Tab") return handleEnterTab(ev, editing, td);
       if (ev.key === "Escape") return handleEscapeKey(ev, editing, td);
@@ -1020,18 +1024,14 @@
       const tabBar = document.getElementById("sheet-tab-bar");
       tabBar?.addEventListener("keydown", (ev) => {
         if (ev.target?.closest?.("input, textarea")) return;
-        const mac = isMacClient();
-        const sStep = api.stepSheet ? nav.sheetStep(ev, mac) : 0;
-        if (sStep !== 0) {
-          ev.preventDefault();
-          api.stepSheet(sStep);
-          return;
-        }
-        const gStep = api.stepSheetGroup ? nav.sheetGroupStep(ev, mac) : 0;
-        if (gStep !== 0) {
-          ev.preventDefault();
-          api.stepSheetGroup(gStep);
-        }
+        handleSheetTabShortcut(ev);
+      });
+      // Recover sheet tab shortcuts if focus momentarily lands on document.body while SHEET is active without a modal open.
+      document.addEventListener("keydown", (ev) => {
+        if (ev.defaultPrevented || ev.target !== document.body) return;
+        const pane = document.getElementById("pane-sheet");
+        if (!pane || pane.hidden || document.querySelector?.("dialog[open]")) return;
+        handleSheetTabShortcut(ev);
       });
     }
 
@@ -1042,7 +1042,7 @@
       copyFormats: (range) => clip.copyFormats(range),
       pasteFormats: (snap, range) => clip.pasteFormats(snap, range),
       selectAxis, selectRange, selectRanges, restoreSelection, runClipboardCommand, shiftFormula: clip.shiftFormula, getSelection: () => ({ ...sel }),
-      handleBarKey: (ev) => { if (!shortcuts?.handleBarKey(ev)) point.barKey(ev); },
+      handleBarKey: (ev) => Boolean(shortcuts?.handleBarKey(ev) || point.barKey(ev)),
       restoreFormulaBar: () => restoreBar(),
       holdsTabPress: point.holdsTabPress, detachForSwitch: point.detach,
       afterSheetSwitch: (name) => { fill.cancel?.(); point.afterSwitch(name); },

@@ -30,8 +30,8 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 11;
-const BASELINE_TESTS = 2290;
-const BASELINE_MODULES = 346;
+const BASELINE_TESTS = 2294;
+const BASELINE_MODULES = 348;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

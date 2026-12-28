@@ -80,6 +80,21 @@ test("every real-Chrome test suite uses startRealChromeSession with guaranteed a
   // Virtualized sheet grid disables CSS scroll anchoring so Chromium does not shift scrollTop on spacer resize.
   const stylesCss = readText(path.join(REPO, "crates/consorsoffice-app/ui/styles.css"));
   assert.match(stylesCss, /\.sheet-viewport\s*\{[^}]*overflow-anchor:\s*none\b/, ".sheet-viewport must disable CSS scroll anchoring");
+
+  // Headless Chrome runs in app mode so Linux/Windows browser tab-switch accelerators do not steal Ctrl+PageUp/PageDown.
+  const benchSupport = readText(path.join(REPO, "scripts/bench-webui-support.mjs"));
+  assert.match(benchSupport, /--app=data:text\/html,/, "startBrowser must launch Chrome in --app= mode so reserved browser tab shortcuts stay unintercepted");
+
+  // Keyboard sheet switches restore focus synchronously inside switchTo so activeElement never sits on BODY after tab DOM updates.
+  const viewLive = readText(path.join(REPO, "crates/consorsoffice-app/ui/sheet-view-live.js"));
+  const sheetController = readText(path.join(REPO, "crates/consorsoffice-app/ui/sheet-controller.js"));
+  assert.match(viewLive, /if\s*\(\s*options\?\.restoreFocus\s*\)\s*input\.focusAnchor\(\)/, "sheet-view-live.js must restore focus synchronously when restoreFocus is set");
+  assert.equal((sheetController.match(/performSwitchSheetTabAsync\([^)]*\{\s*restoreFocus:\s*true\s*\}\s*\)/g) || []).length, 2, "stepSheet and stepSheetGroup must pass { restoreFocus: true }");
+
+  // PD-346 tab-state waits must assert grid focus on keyboard transitions and emit actual state instead of bare null on timeout.
+  const sheetChromeTest = readText(path.join(REPO, "scripts/test-webui-sheet-real-chrome.mjs"));
+  assert.match(sheetChromeTest, /expectGridFocus/, "waitTabsMatch must support grid focus synchronization");
+  assert.match(sheetChromeTest, /lastState/, "waitTabsMatch must emit actual tab and focus state on timeout");
 });
 
 test("shared benchmark, harness, and WebKit audit scripts isolate teardown steps", () => {

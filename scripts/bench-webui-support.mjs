@@ -341,9 +341,11 @@ export async function startBrowser({ chrome, debugPort = 0, url, preload, width 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "eo-bench-profile-"));
   // --password-store=basic and --use-mock-keychain keep headless Chrome off the login keychain (no keychain dialog).
   // `detached` on POSIX gives Chrome and its helper processes their own process group so teardown kills the whole tree.
+  // Launch in app mode (`--app=data:text/html,`) so Chromium creates a TYPE_APP window without a browser tab strip;
+  // on Linux/Windows TYPE_NORMAL windows reserve Ctrl+PageUp/PageDown (IDC_SELECT_PREVIOUS/NEXT_TAB) before Blink sees them.
   const proc = spawn(
     chrome,
-    ["--headless=new", "--password-store=basic", "--use-mock-keychain", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--enable-precise-memory-info", "--js-flags=--expose-gc", `--window-size=${width},${height}`, "about:blank"],
+    ["--headless=new", "--password-store=basic", "--use-mock-keychain", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--enable-precise-memory-info", "--js-flags=--expose-gc", `--window-size=${width},${height}`, "--app=data:text/html,<!doctype html><title>blank</title>"],
     { stdio: "ignore", detached: process.platform !== "win32" },
   );
   let cdp = null;

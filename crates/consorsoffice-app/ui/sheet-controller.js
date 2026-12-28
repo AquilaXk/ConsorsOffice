@@ -599,8 +599,7 @@
           const target = host.__CONSORSOFFICE_SHEET_NAV__.sheetTarget(shown, active, step);
           if (target !== null) {
             strip.clearGroup(target);
-            await performSwitchSheetTabAsync(target);
-            input.focusAnchor();
+            await performSwitchSheetTabAsync(target, { restoreFocus: true });
           } else if (hadGroup) {
             strip.clearGroup(active);
             strip.syncSelection(document, keys, active);
@@ -616,8 +615,7 @@
           const keys = [...new Set([...Object.keys(sheetDataStore), active])];
           const next = strip.stepGroup(keys, active, step);
           if (!next) return;
-          await performSwitchSheetTabAsync(next.active);
-          input.focusAnchor();
+          await performSwitchSheetTabAsync(next.active, { restoreFocus: true });
         }).catch(() => {});
       },
       ensureSheetCellFocusEntry,
@@ -823,9 +821,9 @@
     };
 
     // Switching sheets and the view each sheet keeps (`sheet-view-live.js`).
-    function performSwitchSheetTabAsync(target) {
+    function performSwitchSheetTabAsync(target, options) {
       host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
-      return viewLive.switchTo(target);
+      return viewLive.switchTo(target, options);
     }
 
     function switchSheetTab(targetSheetName) {

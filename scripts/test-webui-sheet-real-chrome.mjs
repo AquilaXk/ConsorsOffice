@@ -210,7 +210,11 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
     })()`);
     await until(() => js(`document.getElementById("sheet-viewport").scrollTop > 0 && document.getElementById("sheet-viewport").scrollLeft > 0`), "viewport scrolled");
     await key("Home", CTRL);
-    await until(async () => (await active()) === "B3", "Ctrl+Home moves to B3 when rows 1-2 and col A are frozen");
+    let pd350State = null;
+    await until(async () => {
+      pd350State = await js(`({ active: document.getElementById("active-cell-ref")?.textContent, tag: document.activeElement?.tagName, id: document.activeElement?.id, cell: document.activeElement?.dataset?.cell, st: document.getElementById("sheet-viewport")?.scrollTop, sl: document.getElementById("sheet-viewport")?.scrollLeft })`);
+      return pd350State.active === "B3";
+    }, () => `Ctrl+Home moves to B3 when rows 1-2 and col A are frozen (${JSON.stringify(pd350State)})`);
     assert.equal(await active(), "B3", "Ctrl+Home moves to B3 when rows 1-2 and col A are frozen");
     await until(() => js(`(() => { const vp = document.getElementById("sheet-viewport"); return vp.scrollTop === 0 && vp.scrollLeft === 0; })()`), "scroll reset to 0,0");
     const scrolled = await js(`JSON.stringify((() => {
@@ -504,11 +508,28 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
         selected: b.getAttribute("aria-selected"),
       })))`)
     );
-  const waitTabsMatch = async (expectedTuples, desc) =>
-    until(async () => {
-      const cur = (await snapTabs()).map((t) => [t.name, t.active, t.grouped, t.selected]);
-      return JSON.stringify(cur) === JSON.stringify(expectedTuples) ? cur : null;
-    }, desc);
+  const waitTabsMatch = async (expectedTuples, desc, { expectGridFocus = false } = {}) => {
+    let lastState = null;
+    await until(async () => {
+      const state = JSON.parse(
+        await js(`JSON.stringify({
+          tabs: [...document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")].map((b) => [
+            b.dataset.sheetTab,
+            b.classList.contains("active"),
+            b.dataset.tabGrouped || null,
+            b.getAttribute("aria-selected"),
+          ]),
+          activeTag: document.activeElement?.tagName || null,
+          activeId: document.activeElement?.id || null,
+          activeCell: document.activeElement?.dataset?.cell || null,
+        })`)
+      );
+      lastState = state;
+      const tabsOk = JSON.stringify(state.tabs) === JSON.stringify(expectedTuples);
+      const focusOk = !expectGridFocus || state.activeTag === "TD";
+      return tabsOk && focusOk;
+    }, () => `${desc} (last=${JSON.stringify(lastState)})`);
+  };
 
   // Ctrl+Shift+PageDown twice: Sheet1 -> Sheet2 -> Sheet3; active moves and anchor keeps Sheet1..Sheet3 grouped.
   await key("PageDown", CTRL | SHIFT);
@@ -519,6 +540,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", false, null, "false"],
     ],
     "Ctrl+Shift+PageDown groups Sheet1..Sheet2",
+    { expectGridFocus: true },
   );
   let tabs = await snapTabs();
   assert.deepEqual(tabs, [
@@ -546,6 +568,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", true, null, "true"],
     ],
     "second Ctrl+Shift+PageDown groups Sheet1..Sheet3",
+    { expectGridFocus: true },
   );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.selected]), [
@@ -563,6 +586,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", false, null, "false"],
     ],
     "Ctrl+Shift+PageUp shrinks group to Sheet1..Sheet2",
+    { expectGridFocus: true },
   );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
@@ -580,6 +604,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", false, null, "false"],
     ],
     "plain Ctrl+PageUp clears group and switches to Sheet1",
+    { expectGridFocus: true },
   );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
@@ -607,6 +632,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", false, null, "false"],
     ],
     "Ctrl+Shift+PageDown after select-all",
+    { expectGridFocus: true },
   );
   tabs = await snapTabs();
   assert.deepEqual(tabs.map((t) => [t.name, t.active, t.grouped, t.selected]), [
@@ -622,6 +648,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", false, null, "false"],
     ],
     "Ctrl+PageUp back to Sheet1",
+    { expectGridFocus: true },
   );
 
   await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2, button: "right", buttons: 2, clickCount: 1 });
@@ -737,6 +764,7 @@ test("Ctrl+Shift+PageDown/PageUp, Shift/Ctrl+click, and tab menu group selection
       ["Sheet3", true, null, "true"],
     ],
     "Ctrl+Shift+PageDown groups Sheet2..Sheet3",
+    { expectGridFocus: true },
   );
   assert.deepEqual((await snapTabs()).filter((t) => t.selected === "true").map((t) => t.name), ["Sheet2", "Sheet3"]);
   await text("=SUM(");

@@ -325,6 +325,8 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .eo-page-watermark-image { display: block; max-height: 100%; object-fit: contain; opacity: 0.35; }
 /* The page border (PD-446): one box on each page; the sides' insets and lines are set by `doc-page-look.js`. */
 .eo-page-border { position: absolute; box-sizing: border-box; pointer-events: none; user-select: none; }
+.eo-page-border[data-eo-art],
+.doc-pb-preview[data-eo-art] { border-style: solid; border-color: transparent; }
 .doc-pb-preview[data-eo-effect="shadow"] { box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.5); }
 .doc-pb-preview[data-eo-effect="threeD"] { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.9), inset -1px -1px 0 rgba(0, 0, 0, 0.45); }
 .eo-page-border[data-eo-effect="shadow"] { box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5); }

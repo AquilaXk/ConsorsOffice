@@ -287,6 +287,8 @@ pub(crate) fn docx_settings(
     page_color: bool,
     protection: Option<&crate::RichDocumentProtection>,
     drawing_grid: Option<RichDrawingGrid>,
+    do_not_surround_header: bool,
+    do_not_surround_footer: bool,
 ) -> (String, String, String) {
     let mut flags = String::new();
     // `displayBackgroundShape` comes before `mirrorMargins` in `CT_Settings`.
@@ -297,6 +299,13 @@ pub(crate) fn docx_settings(
         RichBindingKind::Single | RichBindingKind::BookFold => {}
         RichBindingKind::Duplex => flags.push_str("<w:mirrorMargins/>"),
         RichBindingKind::Top => flags.push_str("<w:gutterAtTop/>"),
+    }
+    // `bordersDoNotSurroundHeader` / `bordersDoNotSurroundFooter` follow `mirrorMargins` in `CT_Settings` (PD-1101).
+    if do_not_surround_header {
+        flags.push_str("<w:bordersDoNotSurroundHeader/>");
+    }
+    if do_not_surround_footer {
+        flags.push_str("<w:bordersDoNotSurroundFooter/>");
     }
     if track_changes {
         flags.push_str("<w:trackRevisions/>");

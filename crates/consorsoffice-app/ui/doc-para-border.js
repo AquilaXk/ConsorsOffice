@@ -241,7 +241,14 @@
     });
     byId("doc-para-option-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("doc-para-option-dialog")));
 
-    // Page border option dialog (margin box, 기준, four options) matching the reference window.
+    // Page border option dialog (margin box, 기준, header/footer surround options) matching the reference window.
+    const syncPageOptionChecks = () => {
+      const isText = byId("doc-pgo-from")?.value === "text";
+      for (const id of ["doc-pgo-header", "doc-pgo-footer"]) {
+        const box = byId(id);
+        if (box) box.disabled = !isText;
+      }
+    };
     const openPageOptions = () => {
       const dlg = kit.openDialog("doc-page-border-option-dialog");
       if (!dlg) return;
@@ -252,7 +259,13 @@
       }
       const from = byId("doc-pgo-from");
       if (from) from.value = opts.from;
+      const hdr = byId("doc-pgo-header");
+      if (hdr) hdr.checked = opts.surroundHeader !== false;
+      const ftr = byId("doc-pgo-footer");
+      if (ftr) ftr.checked = opts.surroundFooter !== false;
+      syncPageOptionChecks();
     };
+    byId("doc-pgo-from")?.addEventListener("change", syncPageOptionChecks);
     byId("doc-pg-options-toggle")?.addEventListener("click", openPageOptions);
     byId("doc-pgo-ok")?.addEventListener("click", () => {
       const nextSpaces = {};
@@ -264,7 +277,9 @@
       }
       if (!ok) return;
       const from = byId("doc-pgo-from")?.value === "text" ? "text" : "page";
-      pageTab.setOptions({ from, spaces: nextSpaces });
+      const surroundHeader = byId("doc-pgo-header") ? Boolean(byId("doc-pgo-header").checked) : true;
+      const surroundFooter = byId("doc-pgo-footer") ? Boolean(byId("doc-pgo-footer").checked) : true;
+      pageTab.setOptions({ from, spaces: nextSpaces, surroundHeader, surroundFooter });
       kit.closeDialog("doc-page-border-option-dialog");
       pageTab.paint();
     });

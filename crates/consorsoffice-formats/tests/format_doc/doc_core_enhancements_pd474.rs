@@ -50,6 +50,10 @@ fn simple_border(color: &str, eighths: u8) -> RichPageBorder {
         },
         from_text: false,
         effect: RichPageBorderEffect::None,
+        art: None,
+        art_size_pt: None,
+        surround_header: true,
+        surround_footer: true,
     }
 }
 

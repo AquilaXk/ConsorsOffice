@@ -13,7 +13,7 @@ use crate::rich_page_look::parse_rgb;
 use crate::rich_plain_pdf::render_plain_text;
 use crate::rich_word_blocks::{RichBorderLine, RichBorderStyle};
 use crate::RichPaper;
-use crate::{RichPageBorder, RichPageBorderEffect, RichPageFrame};
+use crate::{RichPageBorder, RichPageBorderArt, RichPageBorderEffect, RichPageFrame};
 
 const BODY_LINE_PITCH_PT: f64 = 16.0;
 const FRAME_FONT_PT: f64 = 10.0;
@@ -137,6 +137,119 @@ fn draw_page_look(
     }
 }
 
+/// Draws one repeating vector motif for an art (picture) page border at `(cx, cy)` with tile size `size` pt.
+fn art_motif(
+    canvas: &mut Canvas,
+    art: RichPageBorderArt,
+    (cx, cy): (f64, f64),
+    size: f64,
+    rgb: u32,
+) {
+    let r = (size * 0.36).max(1.2);
+    match art {
+        RichPageBorderArt::BasicBlackDots
+        | RichPageBorderArt::Apples
+        | RichPageBorderArt::Balloons3Colors
+        | RichPageBorderArt::Moons => {
+            // Regular octagon/diamond approximation of a filled dot/motif in PDF operators.
+            let mut op = String::new();
+            let d = r * 0.72;
+            let _ = write!(
+                op,
+                "q {} rg {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l h f Q",
+                rgb_ops(rgb),
+                cx, cy + r,
+                cx + d, cy + d,
+                cx + r, cy,
+                cx + d, cy - d,
+                cx, cy - r,
+                cx - d, cy - d,
+                cx - r, cy,
+                cx - d, cy + d
+            );
+            canvas.push_raw_op(op);
+        }
+        RichPageBorderArt::BasicBlackSquares
+        | RichPageBorderArt::CakeSlice
+        | RichPageBorderArt::ChainLink => {
+            canvas.fill_rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7, rgb);
+        }
+        RichPageBorderArt::BasicBlackDashes => {
+            canvas.fill_rect(cx - r, cy - r * 0.35, r * 2.0, r * 0.7, rgb);
+        }
+        RichPageBorderArt::Triangles | RichPageBorderArt::Trees => {
+            let mut op = String::new();
+            let _ = write!(
+                op,
+                "q {} rg {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l h f Q",
+                rgb_ops(rgb),
+                cx,
+                cy + r,
+                cx + r,
+                cy - r * 0.8,
+                cx - r,
+                cy - r * 0.8
+            );
+            canvas.push_raw_op(op);
+        }
+        RichPageBorderArt::DiamondsGray
+        | RichPageBorderArt::Hearts
+        | RichPageBorderArt::MusicNotes => {
+            let mut op = String::new();
+            let _ = write!(
+                op,
+                "q {} rg {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l h f Q",
+                rgb_ops(rgb),
+                cx,
+                cy + r,
+                cx + r,
+                cy,
+                cx,
+                cy - r,
+                cx - r,
+                cy
+            );
+            canvas.push_raw_op(op);
+        }
+        RichPageBorderArt::Stars
+        | RichPageBorderArt::StarsBlack
+        | RichPageBorderArt::Snowflakes => {
+            let inner = r * 0.45;
+            let mut op = String::new();
+            let _ = write!(op, "q {} rg", rgb_ops(rgb));
+            for k in 0..8 {
+                let ang = std::f64::consts::FRAC_PI_2 - (k as f64) * std::f64::consts::FRAC_PI_4;
+                let rad = if k % 2 == 0 { r } else { inner };
+                let (px, py) = (cx + rad * ang.cos(), cy + rad * ang.sin());
+                let cmd = if k == 0 { "m" } else { "l" };
+                let _ = write!(op, " {px:.2} {py:.2} {cmd}");
+            }
+            op.push_str(" h f Q");
+            canvas.push_raw_op(op);
+        }
+    }
+}
+
+/// Tiles an art border along one edge from `from` to `to`.
+fn art_border_side(
+    canvas: &mut Canvas,
+    art: RichPageBorderArt,
+    art_size_pt: u8,
+    from: (f64, f64),
+    to: (f64, f64),
+    line: &RichBorderLine,
+) {
+    let rgb = line.color.as_deref().and_then(parse_rgb).unwrap_or(0);
+    let tile = f64::from(art_size_pt).max(4.0);
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = dx.hypot(dy);
+    let steps = (length / tile).floor().clamp(1.0, 200.0) as usize;
+    for i in 0..=steps {
+        let t = (i as f64) / (steps as f64);
+        art_motif(canvas, art, (from.0 + dx * t, from.1 + dy * t), tile, rgb);
+    }
+}
+
 /// The page border around one page (`w`, `h` in points; `body` the text area as `(left, bottom, right, top)`). From the
 /// text edge the lines are `space` pt outside the text area, from the page edge `space` pt inside the paper.
 fn draw_page_border(
@@ -178,6 +291,41 @@ fn draw_page_border(
             top - bottom,
             BORDER_SHADOW_RGB,
         );
+    } else if border.effect == RichPageBorderEffect::ThreeD {
+        // Outer highlight and inner bevel shadow matching the CSS threeD border effect (PD-1101).
+        let bevel = 1.5;
+        canvas.stroke_line(
+            left - bevel,
+            top + bevel,
+            right + bevel,
+            top + bevel,
+            0xD0D0D0,
+            0.75,
+        );
+        canvas.stroke_line(
+            left - bevel,
+            bottom - bevel,
+            left - bevel,
+            top + bevel,
+            0xD0D0D0,
+            0.75,
+        );
+        canvas.stroke_line(
+            left - bevel,
+            bottom - bevel,
+            right + bevel,
+            bottom - bevel,
+            0x666666,
+            0.75,
+        );
+        canvas.stroke_line(
+            right + bevel,
+            bottom - bevel,
+            right + bevel,
+            top + bevel,
+            0x666666,
+            0.75,
+        );
     }
     for (line, from, to) in [
         (&b.top, (left, top), (right, top)),
@@ -186,7 +334,11 @@ fn draw_page_border(
         (&b.right, (right, bottom), (right, top)),
     ] {
         if let Some(line) = line {
-            border_side(canvas, from, to, line);
+            if let (Some(art), Some(sz)) = (border.art, border.art_size_pt) {
+                art_border_side(canvas, art, sz, from, to, line);
+            } else {
+                border_side(canvas, from, to, line);
+            }
         }
     }
 }
@@ -349,11 +501,27 @@ pub(crate) fn laid_document_pages(
             .then_some(frame.page_image.as_ref())
             .flatten()
             .and_then(crate::pdf_image::pdf_image_object);
+        let (border_bottom, border_top) = match frame.page_border.as_ref() {
+            Some(b) if b.from_text => {
+                let top_y = if b.surround_header {
+                    body_top.max(h - to_pt(header))
+                } else {
+                    body_top
+                };
+                let bot_y = if b.surround_footer {
+                    body_bottom.min(to_pt(footer))
+                } else {
+                    body_bottom
+                };
+                (bot_y, top_y)
+            }
+            _ => (body_bottom, body_top),
+        };
         draw_page_look(
             &mut canvas,
             frame,
             (w, h),
-            (body_left, body_bottom, body_right, body_top),
+            (body_left, border_bottom, body_right, border_top),
             frame
                 .page_color
                 .or_else(|| {

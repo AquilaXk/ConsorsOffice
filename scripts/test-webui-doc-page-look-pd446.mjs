@@ -75,7 +75,16 @@ test("a hostile page border is cleaned: width, distance, style, color, effect an
   assert.equal(readBorder("box"), undefined);
   assert.equal(readBorder([]), undefined);
   const kept = readBorder({ top: line({ eighths: 97 }), left: line({ color: "ff0000" }), bottom: "x", effect: "glow", fromText: "yes", evil: { a: 1 } });
-  assert.deepEqual(kept, { left: line({ color: "FF0000" }), fromText: false, effect: "none" }, "only the sides that hold are kept");
+  assert.deepEqual(kept, { left: line({ color: "FF0000" }), fromText: false, effect: "none", surroundHeader: true, surroundFooter: true }, "only the sides that hold are kept");
+  // Unknown art names are dropped; out-of-range art sizes fall back to default 12pt; surround flags default to true.
+  const badArt = readBorder({ top: line(), art: "evilArt", artSizePt: 99, surroundHeader: false, surroundFooter: false });
+  assert.equal(badArt.art, undefined);
+  assert.equal(badArt.artSizePt, undefined);
+  assert.equal(badArt.surroundHeader, false);
+  assert.equal(badArt.surroundFooter, false);
+  const clampedArt = readBorder({ top: line(), art: "hearts", artSizePt: 99 });
+  assert.equal(clampedArt.art, "hearts");
+  assert.equal(clampedArt.artSizePt, 12);
 });
 
 test("페이지 테두리 opens without a paragraph, and 상자 + 확인 sets the border on every side", async () => {
@@ -219,4 +228,78 @@ test("the page color and border go through the settings of an opened file and ba
   const out = meta.wordMetaPayload(packed);
   assert.equal(out.pageColor, "E2EFDA");
   assert.deepEqual(out.pageBorder, { fromText: true, effect: "shadow", top: { style: "dashed", eighths: 8, space: 12 } });
+});
+
+test("그림 테두리 selection, width switch, preview and save round-trip (PD-1101)", async () => {
+  const h = await createRunHarness([p("본문")]);
+  await run(h, "layout-page-border");
+  const artSel = byId(h, "doc-pg-art");
+  assert.equal(artSel.querySelectorAll("option").length, 17, "(없음) + 16 art borders");
+  change(h, "doc-pg-art", "hearts");
+  assert.equal(byId(h, "doc-pg-style").disabled, true, "line style disables when art border is active");
+  assert.equal(byId(h, "doc-pg-width").querySelectorAll("option").length, 31, "art width uses 1..31 pt");
+  change(h, "doc-pg-width", "18");
+  assert.equal(byId(h, "doc-pg-preview").dataset.eoArt, "hearts");
+  click(h, "btn-doc-pb-ok");
+  await flushAsyncTurns(6);
+  const border = payload(h).pageBorder;
+  assert.equal(border.art, "hearts");
+  assert.equal(border.artSizePt, 18);
+  assert.ok(border.top && border.right && border.bottom && border.left);
+  // Render onto a page element and verify border-image is applied.
+  const page = h.document.createElement("div");
+  h.host.__CONSORSOFFICE_DOC_PAGE_LOOK__.showOn(h.document, page, border, { padTop: 113, padRight: 96, padBottom: 96, padLeft: 96 });
+  const box = page.querySelector(".eo-page-border");
+  assert.equal(box.dataset.eoArt, "hearts");
+  assert.match(box.style.borderImageSource, /data:image\/svg\+xml/);
+  // Reopen restores art and width; switching back to (없음) restores line style & 9 widths.
+  await run(h, "layout-page-border");
+  assert.equal(byId(h, "doc-pg-art").value, "hearts");
+  assert.equal(byId(h, "doc-pg-width").value, "18");
+  change(h, "doc-pg-art", "none");
+  assert.equal(byId(h, "doc-pg-style").disabled, false);
+  assert.equal(byId(h, "doc-pg-width").querySelectorAll("option").length, 9);
+});
+
+test("머리글·바닥글 둘러싸기 option toggles, persists and adjusts text-referenced border offset (PD-1101)", async () => {
+  const h = await createRunHarness([p("본문")]);
+  h.editor.dataset.eoPage = "11906,16838,1440,1440,1701,1440,851,992";
+  await run(h, "layout-page-border");
+  clickEach(h, '[data-pg-preset="box"]');
+  click(h, "doc-pg-options-toggle");
+  await flushAsyncTurns(6);
+  const optDlg = byId(h, "doc-page-border-option-dialog");
+  assert.equal(optDlg.open, true);
+  assert.equal(byId(h, "doc-pgo-space"), null, "duplicate space input removed");
+  assert.equal(byId(h, "doc-pgo-header").disabled, true, "disabled when measured from page edge");
+  assert.equal(byId(h, "doc-pgo-footer").disabled, true);
+  assert.equal(byId(h, "doc-pgo-align").disabled, true);
+  assert.equal(byId(h, "doc-pgo-front").disabled, true);
+  change(h, "doc-pgo-from", "text");
+  assert.equal(byId(h, "doc-pgo-header").disabled, false, "enabled when measured from text");
+  assert.equal(byId(h, "doc-pgo-footer").disabled, false);
+  byId(h, "doc-pgo-header").checked = false;
+  byId(h, "doc-pgo-footer").checked = true;
+  click(h, "doc-pgo-ok");
+  click(h, "btn-doc-pb-ok");
+  await flushAsyncTurns(6);
+  const saved = payload(h).pageBorder;
+  assert.equal(saved.fromText, true);
+  assert.equal(saved.surroundHeader, false);
+  assert.equal(saved.surroundFooter, undefined, "default true omitted from wire payload");
+  // Check top/bottom offsets differ when header/footer surround toggles.
+  const { showOn } = h.host.__CONSORSOFFICE_DOC_PAGE_LOOK__;
+  const geo = { padTop: 113.4, padRight: 96, padBottom: 96, padLeft: 96 };
+  const pageSurround = h.document.createElement("div");
+  h.editor.appendChild(pageSurround);
+  showOn(h.document, pageSurround, { ...saved, surroundHeader: true, surroundFooter: true }, geo);
+  const pageExclude = h.document.createElement("div");
+  h.editor.appendChild(pageExclude);
+  showOn(h.document, pageExclude, { ...saved, surroundHeader: false, surroundFooter: false }, geo);
+  const tSurround = Number.parseFloat(pageSurround.querySelector(".eo-page-border").style.top);
+  const tExclude = Number.parseFloat(pageExclude.querySelector(".eo-page-border").style.top);
+  const bSurround = Number.parseFloat(pageSurround.querySelector(".eo-page-border").style.bottom);
+  const bExclude = Number.parseFloat(pageExclude.querySelector(".eo-page-border").style.bottom);
+  assert.ok(tSurround < tExclude, `surroundHeader should move top closer to page edge (${tSurround} < ${tExclude})`);
+  assert.ok(bSurround < bExclude, `surroundFooter should move bottom closer to page edge (${bSurround} < ${bExclude})`);
 });

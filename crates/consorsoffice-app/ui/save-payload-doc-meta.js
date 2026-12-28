@@ -68,6 +68,7 @@
   // 2 to 96 eighths of a point, distance 0 to 31 pt, `color` "" for the automatic one); the engine checks them again.
   const BORDER_SIDES = ["top", "right", "bottom", "left"];
   const PAGE_BORDER_EFFECTS = ["none", "shadow", "threeD"];
+  const PAGE_BORDER_ARTS = ["apples", "balloons3Colors", "cakeSlice", "hearts", "stars", "starsBlack", "trees", "snowflakes", "moons", "musicNotes", "diamondsGray", "basicBlackDots", "basicBlackSquares", "basicBlackDashes", "chainLink", "triangles"];
   const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
   const STYLE_SETS = ["default", "simple", "modern", "formal", "shaded"];
   const PARA_SPACINGS = ["none", "compact", "tight", "open", "relaxed", "double"];
@@ -300,11 +301,24 @@
     if (!any) return null;
     out.fromText = raw.fromText === true;
     out.effect = PAGE_BORDER_EFFECTS.includes(raw.effect) ? raw.effect : "none";
+    if (typeof raw.art === "string" && PAGE_BORDER_ARTS.includes(raw.art)) {
+      out.art = raw.art;
+      const sz = Number(raw.artSizePt);
+      out.artSizePt = Number.isInteger(sz) && sz >= 1 && sz <= 31 ? sz : 12;
+    }
+    out.surroundHeader = raw.surroundHeader !== false;
+    out.surroundFooter = raw.surroundFooter !== false;
     return out;
   }
   // The payload form of a clean border: the engine reads a missing `color` as the automatic one.
   function pageBorderPayload(border) {
     const out = { fromText: border.fromText, effect: border.effect };
+    if (border.art && PAGE_BORDER_ARTS.includes(border.art)) {
+      out.art = border.art;
+      out.artSizePt = Number.isInteger(border.artSizePt) && border.artSizePt >= 1 && border.artSizePt <= 31 ? border.artSizePt : 12;
+    }
+    if (border.surroundHeader === false) out.surroundHeader = false;
+    if (border.surroundFooter === false) out.surroundFooter = false;
     for (const side of BORDER_SIDES) {
       if (!border[side]) continue;
       const { style, eighths, color, space } = border[side];

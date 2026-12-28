@@ -14,8 +14,11 @@ use crate::rich_document::{
 use crate::rich_image::safe_package_path;
 use crate::rich_list_writers::LIST_LEVELS;
 use crate::rich_page_look::{
-    odt_read_page_look, parse_odt_line, parse_rgb, OdtPageBorderFrom, OdtSide,
-    ODT_PAGE_BORDER_FROM_ATTR,
+    odt_read_page_look, parse_odt_bool_default_true, parse_odt_line, parse_rgb,
+    OdtPageBorderExtras, OdtPageBorderFrom, OdtSide, RichPageBorderArt, RichPageBorderEffect,
+    MAX_ART_BORDER_PT, MIN_ART_BORDER_PT, ODT_PAGE_BORDER_ART_ATTR, ODT_PAGE_BORDER_ART_PT_ATTR,
+    ODT_PAGE_BORDER_EFFECT_ATTR, ODT_PAGE_BORDER_FROM_ATTR, ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR,
+    ODT_PAGE_BORDER_SURROUND_HEADER_ATTR,
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
@@ -158,6 +161,11 @@ struct OdtLayout {
     page_fill: Option<(String, String)>,
     border_sides: [OdtSide; 4],
     border_from: Option<OdtPageBorderFrom>,
+    border_effect: Option<RichPageBorderEffect>,
+    border_art: Option<RichPageBorderArt>,
+    border_art_pt: Option<u8>,
+    border_surround_header: bool,
+    border_surround_footer: bool,
     shadow: bool,
 }
 
@@ -302,6 +310,8 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
                         n.into_owned(),
                         OdtLayout {
                             mirrored,
+                            border_surround_header: true,
+                            border_surround_footer: true,
                             ..OdtLayout::default()
                         },
                     )
@@ -348,6 +358,23 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
                     );
                     layout.border_from = attr(&attrs, ODT_PAGE_BORDER_FROM_ATTR)
                         .and_then(|raw| OdtPageBorderFrom::parse(&raw));
+                    layout.border_effect = attr(&attrs, ODT_PAGE_BORDER_EFFECT_ATTR)
+                        .and_then(|raw| RichPageBorderEffect::from_wire_name(raw.trim()));
+                    layout.border_art = attr(&attrs, ODT_PAGE_BORDER_ART_ATTR)
+                        .and_then(|raw| RichPageBorderArt::from_wire_name(&raw));
+                    layout.border_art_pt =
+                        attr(&attrs, ODT_PAGE_BORDER_ART_PT_ATTR).and_then(|raw| {
+                            raw.trim().parse::<u64>().ok().map(|v| {
+                                v.clamp(u64::from(MIN_ART_BORDER_PT), u64::from(MAX_ART_BORDER_PT))
+                                    as u8
+                            })
+                        });
+                    layout.border_surround_header =
+                        attr(&attrs, ODT_PAGE_BORDER_SURROUND_HEADER_ATTR)
+                            .is_none_or(|raw| parse_odt_bool_default_true(&raw));
+                    layout.border_surround_footer =
+                        attr(&attrs, ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR)
+                            .is_none_or(|raw| parse_odt_bool_default_true(&raw));
                     layout.shadow = attr(&attrs, "style:shadow").is_some_and(|s| {
                         !s.trim().eq_ignore_ascii_case("none") && !s.trim().is_empty()
                     });
@@ -461,8 +488,18 @@ fn layout_to_section_setup(
 ) -> (RichSectionSetup, Option<RichColumns>, Option<u32>) {
     let columns = layout.columns;
     let page_color = layout.page_color.flatten();
-    let (border, margins) =
-        odt_read_page_look(layout.border_sides, layout.shadow, layout.border_from);
+    let (border, margins) = odt_read_page_look(
+        layout.border_sides,
+        layout.shadow,
+        OdtPageBorderExtras {
+            reference: layout.border_from,
+            effect: layout.border_effect,
+            art: layout.border_art,
+            art_size_pt: layout.border_art_pt,
+            surround_header: layout.border_surround_header,
+            surround_footer: layout.border_surround_footer,
+        },
+    );
     if border.is_some() {
         [
             layout.margin_top,

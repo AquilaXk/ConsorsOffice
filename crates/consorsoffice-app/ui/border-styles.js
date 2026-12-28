@@ -169,11 +169,111 @@
     return svg(88, 18, '<rect x="25" y="' + y + '" width="60" height="' + lineH + '" fill="currentColor"/>', label);
   }
 
+  // Repeating decorative art (picture) borders matching ECMA-376 ST_Border art values (PD-1101).
+  const PAGE_BORDER_ARTS = [
+    ["none", "(없음)"],
+    ["apples", "사과"],
+    ["balloons3Colors", "풍선"],
+    ["cakeSlice", "케이크"],
+    ["hearts", "하트"],
+    ["stars", "별"],
+    ["starsBlack", "검은 별"],
+    ["trees", "나무"],
+    ["snowflakes", "눈송이"],
+    ["moons", "달"],
+    ["musicNotes", "음표"],
+    ["diamondsGray", "마름모"],
+    ["basicBlackDots", "검은 점"],
+    ["basicBlackSquares", "검은 사각형"],
+    ["basicBlackDashes", "검은 파선"],
+    ["chainLink", "사슬"],
+    ["triangles", "삼각형"],
+  ];
+
+  const sanitizeArtColor = (raw) => {
+    if (raw === "currentColor") return "currentColor";
+    const h = String(raw ?? "").replace(/^#/, "").toUpperCase();
+    return /^[0-9A-F]{6}$/.test(h) ? "#" + h : "#000000";
+  };
+
+  // Pure vector SVG motif centered in a 24x24 box for each ECMA-376 ST_Border art value (PD-1101).
+  function artMotifBody(kind, color) {
+    const ink = sanitizeArtColor(color);
+    const mono = ink === "currentColor";
+    switch (kind) {
+      case "apples":
+        return '<circle cx="12" cy="13.5" r="6.5" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#c0392b" : ink) + '"/><path d="M12 7c0-2.5 2-3.5 3.5-3.5" fill="none" stroke="' + (mono ? "currentColor" : "#2e7d32") + '" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="14.8" cy="6.2" rx="2.6" ry="1.4" transform="rotate(-25 14.8 6.2)" fill="' + (mono ? "currentColor" : "#4caf50") + '"/>';
+      case "balloons3Colors":
+        return '<ellipse cx="12" cy="9.5" rx="5.2" ry="6.2" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#2980b9" : ink) + '"/><path d="M12 15.7l-1.5 2h3z" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#2980b9" : ink) + '"/><path d="M12 17.7c0 2-1.5 2.8-1 4.3" fill="none" stroke="' + (mono ? "currentColor" : "#555555") + '" stroke-width="1.1"/>';
+      case "cakeSlice":
+        return '<path d="M5 17h14v-5L12 6l-7 6z" fill="' + (mono ? "none" : "#f5d6ba") + '" stroke="' + ink + '" stroke-width="1.2"/><path d="M5 12h14v2.2H5z" fill="' + (mono ? "currentColor" : "#e57373") + '"/><circle cx="12" cy="6.2" r="1.8" fill="' + (mono ? "currentColor" : "#c0392b") + '"/>';
+      case "hearts":
+        return '<path d="M12 19.2c-4.5-3-7.5-5.7-7.5-9.2 0-2.3 1.8-4 4-4 1.5 0 2.8.8 3.5 2 .7-1.2 2-2 3.5-2 2.2 0 4 1.7 4 4 0 3.5-3 6.2-7.5 9.2z" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#d63031" : ink) + '"/>';
+      case "stars":
+        return '<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.5l-5.1 2.7 1-5.7-4.1-4 5.7-.8z" fill="' + (mono ? "none" : "#f1c40f") + '" stroke="' + ink + '" stroke-width="1.2"/>';
+      case "starsBlack":
+        return '<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.5l-5.1 2.7 1-5.7-4.1-4 5.7-.8z" fill="' + ink + '"/>';
+      case "trees":
+        return '<path d="M12 3.5l6 7.5h-3l4 6H5l4-6H6z" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#2e7d32" : ink) + '"/><rect x="10.6" y="17" width="2.8" height="3.8" fill="' + (mono ? "currentColor" : "#6d4c41") + '"/>';
+      case "snowflakes":
+        return '<g stroke="' + (mono ? "currentColor" : ink === "#000000" ? "#2980b9" : ink) + '" stroke-width="1.6" stroke-linecap="round"><line x1="12" y1="3.5" x2="12" y2="20.5"/><line x1="3.5" y1="12" x2="20.5" y2="12"/><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></g><circle cx="12" cy="12" r="2.2" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#74b9ff" : ink) + '"/>';
+      case "moons":
+        return '<path d="M15.8 4.8a7.8 7.8 0 1 0 3.4 13.1 6.2 6.2 0 1 1-3.4-13.1z" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#f39c12" : ink) + '"/>';
+      case "musicNotes":
+        return '<path d="M9.5 16.5V7l8-2v9.5" fill="none" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="7.4" cy="16.8" rx="2.8" ry="2" fill="' + ink + '"/><ellipse cx="15.4" cy="14.8" rx="2.8" ry="2" fill="' + ink + '"/>';
+      case "diamondsGray":
+        return '<path d="M12 4l7 8-7 8-7-8z" fill="' + (mono ? "currentColor" : ink === "#000000" ? "#7f8c8d" : ink) + '" stroke="' + (mono ? "currentColor" : "#333333") + '" stroke-width="0.9"/>';
+      case "basicBlackDots":
+        return '<circle cx="12" cy="12" r="5" fill="' + ink + '"/>';
+      case "basicBlackSquares":
+        return '<rect x="6" y="6" width="12" height="12" fill="' + ink + '"/>';
+      case "basicBlackDashes":
+        return '<rect x="3" y="9" width="18" height="6" rx="1" fill="' + ink + '"/>';
+      case "chainLink":
+        return '<rect x="4" y="8" width="10" height="8" rx="4" fill="none" stroke="' + ink + '" stroke-width="2"/><rect x="10" y="8" width="10" height="8" rx="4" fill="none" stroke="' + ink + '" stroke-width="2"/>';
+      case "triangles":
+        return '<path d="M12 4.5l8 14.5H4z" fill="' + ink + '"/>';
+      default:
+        return "";
+    }
+  }
+
+  function artIcon(kind, label) {
+    if (!kind || kind === "none") return "";
+    const motif = artMotifBody(kind, "currentColor");
+    if (!motif) return "";
+    let body = "";
+    for (let i = 0; i < 5; i += 1) {
+      body += '<g transform="translate(' + (8 + i * 23) + ',2) scale(0.68)">' + motif + "</g>";
+    }
+    return svg(125, 20, body, label || "그림 테두리");
+  }
+
+  // 3x3 SVG frame for CSS `border-image` (`border-image-slice: 30; border-image-repeat: space`).
+  function artFrameSvg(kind, color) {
+    const motif = artMotifBody(kind, color);
+    if (!motif) return "";
+    let body = "";
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        if (row === 1 && col === 1) continue;
+        body += '<g transform="translate(' + (col * 30 + 3) + "," + (row * 30 + 3) + ')">' + motif + "</g>";
+      }
+    }
+    return '<svg xmlns="' + NS + '" viewBox="0 0 90 90" width="90" height="90">' + body + "</svg>";
+  }
+
+  function artBorderImageUrl(kind, color) {
+    const markup = artFrameSvg(kind, color);
+    return markup ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup) : "";
+  }
+
   function styleIcon(set, value, label) {
     if (set === "doc") {
       if (!DOC_STYLES.some(([id]) => id === value)) return "";
       return svg(125, 20, docPattern(value), label || "선 스타일");
     }
+    if (set === "docArt") return artIcon(value, label);
     if (set === "sheet") {
       if (!SHEET_STYLES.some(([id]) => id === value)) return "";
       return svg(82, 18, sheetPattern(value), label || "선 스타일");
@@ -351,6 +451,9 @@
     HWP_WIDTH_LABELS,
     HWP_PATTERNS,
     FILL_PATTERNS,
+    PAGE_BORDER_ARTS,
+    artFrameSvg,
+    artBorderImageUrl,
     markup: styleIcon,
     edgeIcon,
     patternIcon,

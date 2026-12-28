@@ -9,10 +9,10 @@
   // tabs (`doc-para-border.js`), the shared palette (`color-picker.js`) and the settings edit with undo (`doc-word-layout.js`);
   // (2) no library holds a page border; (3) the rest is plain DOM work. The border's room is a box on each page
   // (`doc-page-overlays.js` calls `showOn`), the color the editor's `--doc-page-color` that the page sheets inherit.
-  // Not carried: art borders and options that surround the header and footer. Per-section page borders (`이 구역`)
-  // ride in `eoWordMeta.sectionSetups` (`PD-474`). PD-1038 adds the `색 선택 대화 상자` opened by `다른 색…` (self-constructed
-  // RGB/HEX; the reference capture of the dialog is missing) and keeps the fill-effects tabs absent because the page frame
-  // (`rich_page_frame.rs`) stores only a solid color and a picture fill.
+  // Not carried: paragraph/table edge alignment (`alignBordersAndEdges`) and always-in-front z-order.
+  // PD-1101 adds art (picture) borders (16 ECMA-376 ST_Border values), header/footer surround options
+  // (`w:bordersDoNotSurroundHeader` / `w:bordersDoNotSurroundFooter`), and ODT 3-D border round-tripping.
+  // Per-section page borders (`이 구역`) ride in `eoWordMeta.sectionSetups` (`PD-474`).
 
   const SIDES = ["top", "right", "bottom", "left"];
   const PRESET_EFFECT = { box: "none", shadow: "shadow", threeD: "threeD" };
@@ -44,6 +44,51 @@
     else editor.style.removeProperty("--doc-page-color");
   }
 
+  const DEFAULT_ART_PT = 12;
+  const LINE_WIDTH_OPTIONS = [
+    ["2", "1/4pt"], ["4", "1/2pt"], ["6", "3/4pt"], ["8", "1pt"],
+    ["12", "1 1/2pt"], ["18", "2 1/4pt"], ["24", "3pt"], ["36", "4 1/2pt"], ["48", "6pt"],
+  ];
+
+  // Reads header/footer margin offsets (px) from `#doc-editor[data-eo-page]` when present so text-referenced
+  // borders with `surroundHeader`/`surroundFooter` wrap around header/footer regions (PD-1101).
+  function headerFooterOffsets(page, geo) {
+    const editor = page?.closest?.("#doc-editor") || page?.ownerDocument?.getElementById?.("doc-editor");
+    const raw = editor?.dataset?.eoPage;
+    if (raw) {
+      const parts = String(raw).split(",").map((v) => Number(v));
+      if ((parts.length === 8 || parts.length === 10) && parts.every((v) => Number.isInteger(v) && v >= 0)) {
+        return { headerTop: parts[6] / 15, footerBottom: parts[7] / 15 };
+      }
+    }
+    return { headerTop: geo.padTop, footerBottom: geo.padBottom };
+  }
+
+  function applyArtBorderStyle(styleObj, border, activeSides, sizePt) {
+    const color = border[activeSides[0]]?.color || "";
+    const uri = host.__CONSORSOFFICE_BORDER_STYLES__?.artBorderImageUrl?.(border.art, color);
+    if (!uri) return false;
+    const width = Math.max(4, Math.round(sizePt * PX_PER_PT));
+    styleObj.borderStyle = "solid";
+    styleObj.borderColor = "transparent";
+    styleObj.borderImageSource = 'url("' + uri + '")';
+    styleObj.borderImageSlice = "30";
+    styleObj.borderImageRepeat = "space";
+    styleObj.borderWidth = SIDES.map((s) => (activeSides.includes(s) ? width + "px" : "0px")).join(" ");
+    styleObj.borderImageWidth = SIDES.map((s) => (activeSides.includes(s) ? width + "px" : "0px")).join(" ");
+    return true;
+  }
+
+  function clearArtBorderStyle(styleObj) {
+    styleObj.borderImageSource = "";
+    styleObj.borderImageSlice = "";
+    styleObj.borderImageRepeat = "";
+    styleObj.borderImageWidth = "";
+    styleObj.borderWidth = "";
+    styleObj.borderStyle = "";
+    styleObj.borderColor = "";
+  }
+
   // The box of the page border on `page`; `geo` is the page layout's (`pad*` are the margins in px), needed for the border
   // measured from the text. A page with no layout shows no border measured from the text.
   function showOn(document, page, border, geo) {
@@ -52,12 +97,21 @@
     box.className = BORDER_CLASS;
     box.setAttribute("aria-hidden", "true");
     box.dataset.eoEffect = border.effect;
+    const activeSides = SIDES.filter((s) => Boolean(border[s]));
+    const isArt = Boolean(border.art && activeSides.length > 0 && applyArtBorderStyle(box.style, border, activeSides, border.artSizePt ?? DEFAULT_ART_PT));
+    if (isArt) box.dataset.eoArt = border.art;
     const pad = geo && { top: geo.padTop, right: geo.padRight, bottom: geo.padBottom, left: geo.padLeft };
+    if (geo && border.fromText) {
+      const hf = headerFooterOffsets(page, geo);
+      if (border.surroundHeader !== false) pad.top = Math.min(pad.top, hf.headerTop);
+      if (border.surroundFooter !== false) pad.bottom = Math.min(pad.bottom, hf.footerBottom);
+    }
     for (const side of SIDES) {
       const line = border[side];
-      if (line) box.style["border" + cap(side)] = blocks().borderCss(line);
+      if (line && !isArt) box.style["border" + cap(side)] = blocks().borderCss(line);
+      const thick = !line ? 0 : isArt ? Math.max(4, Math.round((border.artSizePt ?? DEFAULT_ART_PT) * PX_PER_PT)) : widthPx(line);
       const space = (line?.space ?? 0) * PX_PER_PT;
-      const offset = border.fromText ? Math.max(0, pad[side] - space - (line ? widthPx(line) : 0)) : space;
+      const offset = border.fromText ? Math.max(0, pad[side] - space - thick) : space;
       box.style[side] = px(offset);
     }
     page.appendChild(box);
@@ -500,7 +554,11 @@
     let style = "single";
     let eighths = 4;
     let color = "";
+    let art = "none";
+    let artSizePt = DEFAULT_ART_PT;
     let fromText = false;
+    let surroundHeader = true;
+    let surroundFooter = true;
     let spaces = { top: DEFAULT_SPACE_PT, bottom: DEFAULT_SPACE_PT, left: DEFAULT_SPACE_PT, right: DEFAULT_SPACE_PT };
     let lastHiddenSpace = String(DEFAULT_SPACE_PT);
 
@@ -510,18 +568,68 @@
       return Number.isFinite(space) && space >= 0 && space <= 31;
     };
 
+    let updatingWidthOptions = false;
+    const syncWidthOptions = (isArt) => {
+      const widthSel = byId("doc-pg-width");
+      if (!widthSel) return;
+      const wantMode = isArt ? "art" : "line";
+      if (widthSel.dataset.eoWidthMode === wantMode) return;
+      widthSel.dataset.eoWidthMode = wantMode;
+      widthSel.replaceChildren();
+      if (isArt) {
+        for (let pt = 1; pt <= 31; pt += 1) {
+          const opt = document.createElement("option");
+          opt.value = String(pt);
+          opt.textContent = pt + "pt";
+          widthSel.appendChild(opt);
+        }
+        widthSel.dataset.iconSet = "";
+      } else {
+        for (const [val, label] of LINE_WIDTH_OPTIONS) {
+          const opt = document.createElement("option");
+          opt.value = val;
+          opt.textContent = label;
+          widthSel.appendChild(opt);
+        }
+        widthSel.dataset.iconSet = "docWidth";
+      }
+      updatingWidthOptions = true;
+      try {
+        if (typeof host.Event === "function") widthSel.dispatchEvent(new host.Event("change", { bubbles: false }));
+        else widthSel.dispatchEvent({ type: "change", target: widthSel, bubbles: false });
+      } finally {
+        updatingWidthOptions = false;
+      }
+    };
+
     function paint() {
       const preview = byId("doc-pg-preview");
+      const isArt = art !== "none";
+      const styleSelect = byId("doc-pg-style");
+      if (styleSelect) {
+        if (styleSelect.value !== style) styleSelect.value = style;
+        styleSelect.disabled = isArt;
+      }
+      const artSelect = byId("doc-pg-art");
+      if (artSelect && artSelect.value !== art) artSelect.value = art;
       if (preview) {
-        const line = { ...lineOf("top"), space: 0, color };
-        for (const side of SIDES) preview.style["border" + cap(side)] = sides.has(side) ? blocks().borderCss(line) : "";
+        clearArtBorderStyle(preview.style);
+        const activeSides = SIDES.filter((s) => sides.has(s));
+        if (isArt && activeSides.length > 0) {
+          const fakeBorder = { art, artSizePt };
+          for (const s of activeSides) fakeBorder[s] = { color };
+          applyArtBorderStyle(preview.style, fakeBorder, activeSides, Math.min(20, artSizePt));
+          preview.dataset.eoArt = art;
+        } else {
+          delete preview.dataset.eoArt;
+          const line = { ...lineOf("top"), space: 0, color };
+          for (const side of SIDES) preview.style["border" + cap(side)] = sides.has(side) ? blocks().borderCss(line) : "";
+        }
         preview.dataset.eoEffect = effect;
       }
       const preset = sides.size === 0 ? "none" : sides.size === SIDES.length && effect === "none" ? "box" : sides.size === SIDES.length ? effect : "custom";
       for (const btn of all("[data-pg-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.pgPreset === preset));
       for (const btn of all("[data-pg-side]")) btn.setAttribute("aria-pressed", String(sides.has(btn.dataset.pgSide)));
-      const styleSelect = byId("doc-pg-style");
-      if (styleSelect && styleSelect.value !== style) styleSelect.value = style;
     }
 
     function load(border, scope = "whole") {
@@ -531,12 +639,19 @@
       style = first?.style ?? "single";
       eighths = first?.eighths ?? 4;
       color = first?.color ?? "";
+      art = border?.art || "none";
+      artSizePt = Number.isInteger(border?.artSizePt) ? border.artSizePt : DEFAULT_ART_PT;
       fromText = Boolean(border?.fromText);
+      surroundHeader = border?.surroundHeader !== false;
+      surroundFooter = border?.surroundFooter !== false;
       const fallback = first?.space ?? DEFAULT_SPACE_PT;
       spaces = Object.fromEntries(SIDES.map((s) => [s, border?.[s]?.space ?? fallback]));
       kit.setVal("doc-pg-color", "#" + (color || "000000").toLowerCase());
       kit.setVal("doc-pg-style", style);
-      kit.setSelect("doc-pg-width", String(eighths));
+      kit.setSelect("doc-pg-art", art);
+      const isArt = art !== "none";
+      syncWidthOptions(isArt);
+      kit.setSelect("doc-pg-width", String(isArt ? artSizePt : eighths));
       kit.setSelect("doc-pg-from", fromText ? "text" : "page");
       kit.setVal("doc-pg-space", String(spaces.top));
       lastHiddenSpace = String(spaces.top);
@@ -557,6 +672,12 @@
       const bad = SIDES.some((side) => !(spaces[side] >= 0 && spaces[side] <= 31));
       if (bad) return { error: "간격은 0에서 31pt 사이여야 합니다" };
       const border = { fromText, effect };
+      if (art !== "none") {
+        border.art = art;
+        border.artSizePt = Math.max(1, Math.min(31, Math.round(artSizePt)));
+      }
+      if (!surroundHeader) border.surroundHeader = false;
+      if (!surroundFooter) border.surroundFooter = false;
       for (const side of SIDES) if (sides.has(side)) border[side] = { ...lineOf(side) };
       return { border, scope };
     }
@@ -584,7 +705,20 @@
       paint();
     });
     byId("doc-pg-width")?.addEventListener("change", () => {
-      eighths = Number(kit.val("doc-pg-width")) || 4;
+      if (updatingWidthOptions) return;
+      const val = Number(kit.val("doc-pg-width"));
+      if (art !== "none") artSizePt = Number.isFinite(val) ? Math.max(1, Math.min(31, Math.round(val))) : DEFAULT_ART_PT;
+      else eighths = val || 4;
+      paint();
+    });
+    byId("doc-pg-art")?.addEventListener("change", () => {
+      art = kit.val("doc-pg-art") || "none";
+      const isArt = art !== "none";
+      syncWidthOptions(isArt);
+      kit.setSelect("doc-pg-width", String(isArt ? artSizePt : eighths));
+      if (isArt && sides.size === 0) {
+        sides = new Set(SIDES);
+      }
       paint();
     });
     byId("doc-pg-color")?.addEventListener("input", () => {
@@ -601,10 +735,12 @@
     };
     byId("doc-pg-space")?.addEventListener("input", syncSpace);
     byId("doc-pg-space")?.addEventListener("change", syncSpace);
-    const getOptions = () => ({ from: fromText ? "text" : "page", spaces: { ...spaces } });
+    const getOptions = () => ({ from: fromText ? "text" : "page", spaces: { ...spaces }, surroundHeader, surroundFooter });
     const setOptions = (next) => {
       if (!next) return;
       if (next.from === "text" || next.from === "page") fromText = next.from === "text";
+      if (typeof next.surroundHeader === "boolean") surroundHeader = next.surroundHeader;
+      if (typeof next.surroundFooter === "boolean") surroundFooter = next.surroundFooter;
       for (const side of SIDES) {
         const value = Math.round(Number(next.spaces?.[side]));
         if (Number.isFinite(value) && value >= 0 && value <= 31) spaces[side] = value;

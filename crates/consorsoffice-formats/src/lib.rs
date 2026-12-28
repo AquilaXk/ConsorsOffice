@@ -209,7 +209,10 @@ pub use rich_notes::{
 pub use rich_page_fill::{
     RichPageFill, RichPageGradient, RichPageGradientStyle, RichPagePattern, MAX_PAGE_PATTERN,
 };
-pub use rich_page_look::{RichPageBorder, RichPageBorderEffect};
+pub use rich_page_look::{
+    RichPageBorder, RichPageBorderArt, RichPageBorderEffect, DEFAULT_ART_BORDER_PT,
+    MAX_ART_BORDER_PT, MIN_ART_BORDER_PT,
+};
 pub use rich_readers::{DecodedContent, DecodedDocument, DecodedSlide};
 pub use rich_slide::*;
 pub use rich_slide_ext::*;

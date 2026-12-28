@@ -35,7 +35,10 @@ use crate::rich_image::{RichImage, MAX_IMAGES_PER_DOCUMENT, MAX_TOTAL_IMAGE_BYTE
 use crate::rich_image_layout::{
     RichImageCrop, RichImageLayout, RichImageWrap, MAX_CROP_SIDE, MAX_IMAGE_POS_EMU,
 };
-use crate::rich_page_look::{parse_rgb, RichPageBorder, RichPageBorderEffect};
+use crate::rich_page_look::{
+    parse_rgb, RichPageBorder, RichPageBorderArt, RichPageBorderEffect, DEFAULT_ART_BORDER_PT,
+    MAX_ART_BORDER_PT, MIN_ART_BORDER_PT,
+};
 use crate::rich_page_setup::RichTextDirection as PageTextDirection;
 use crate::rich_word_blocks::{
     is_reserved_style_name, normalize_tab_stops, RichBorderLine, RichBorderStyle, RichBoxFormat,
@@ -1120,6 +1123,8 @@ pub(super) struct DocxSettingsExtras {
     pub(super) gutter_at_top: bool,
     pub(super) book_fold: bool,
     pub(super) display_background: bool,
+    pub(super) do_not_surround_header: bool,
+    pub(super) do_not_surround_footer: bool,
     pub(super) hyphenation: Option<RichHyphenation>,
     pub(super) protection: Option<RichDocumentProtection>,
     pub(super) drawing_grid: Option<RichDrawingGrid>,
@@ -1146,6 +1151,8 @@ pub(super) fn read_settings_extras(settings: &DocumentSettings) -> DocxSettingsE
             "gutterAtTop" => out.gutter_at_top = on_off_attr(el),
             "bookFoldPrinting" => out.book_fold = on_off_attr(el),
             "displayBackgroundShape" => out.display_background = on_off_attr(el),
+            "bordersDoNotSurroundHeader" => out.do_not_surround_header = on_off_attr(el),
+            "bordersDoNotSurroundFooter" => out.do_not_surround_footer = on_off_attr(el),
             "autoHyphenation" => auto_hyph = on_off_attr(el),
             "doNotHyphenateCaps" => hyph_caps = !on_off_attr(el),
             "hyphenationZone" => {
@@ -1521,6 +1528,27 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
                     .is_some_and(|v| matches!(v, "1" | "true"))
             })
         });
+        let art_match = raw_pg_borders.and_then(|el| {
+            ["top", "left", "bottom", "right"]
+                .into_iter()
+                .find_map(|side| {
+                    let s = el.child_elements().find(|c| c.local_name() == side)?;
+                    let val = s.attr("w:val")?;
+                    let art = RichPageBorderArt::from_wire_name(val)?;
+                    let pt = s
+                        .attr("w:sz")
+                        .and_then(|raw| raw.trim().parse::<u64>().ok())
+                        .map_or(DEFAULT_ART_BORDER_PT, |v| {
+                            v.clamp(u64::from(MIN_ART_BORDER_PT), u64::from(MAX_ART_BORDER_PT))
+                                as u8
+                        });
+                    Some((art, pt))
+                })
+        });
+        let (art, art_size_pt) = match art_match {
+            Some((a, pt)) => (Some(a), Some(pt)),
+            None => (None, None),
+        };
         Some(RichPageBorder {
             borders,
             from_text: pb.offset_from != "page",
@@ -1531,6 +1559,10 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
             } else {
                 RichPageBorderEffect::None
             },
+            art,
+            art_size_pt,
+            surround_header: true,
+            surround_footer: true,
         })
     });
 

@@ -87,8 +87,8 @@
 .doc-reading-nav { position: fixed; top: 50%; z-index: 20; width: 32px; height: 56px; padding: 0; transform: translateY(-50%); border: 1px solid var(--ui-border-light); background: var(--ui-surface); color: var(--ui-text); }
 .doc-reading-nav:hover:not(:disabled) { background: var(--ui-hover); border-color: var(--ui-border-strong); }
 .doc-reading-nav:disabled { opacity: 0.35; }
-.doc-reading-nav-prev { left: var(--space-4); }
-.doc-reading-nav-next { right: calc(var(--space-4) + var(--right-dock-offset)); }
+.doc-reading-nav-prev { left: 0; }
+.doc-reading-nav-next { right: var(--right-dock-offset); }
 #app[data-doc-reading="paper"] :is(.doc-reading-nav, .doc-reading-counter) { display: none; }
 #app[data-doc-reading] :is(#menu-bar, #icon-toolbar, #doc-style-bar, #doc-mini-toolbar, .ruler-corner, .page-ruler, .v-ruler, #pages-thumbs) { display: none !important; }
 #app[data-doc-reading] .doc-studio-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -99,7 +99,7 @@
 #app[data-doc-reading] .doc-studio-grid:has(> #doc-review-pane:not([hidden])[data-eo-review-orient="horizontal"]) > #doc-review-pane { grid-column: 1; grid-row: 2; }
 #app[data-doc-reading] .doc-review-actions { display: none; }
 #app[data-doc-reading][data-doc-reading-nav="open"] .doc-scroll-container { margin-left: var(--modal-ol-dialog-width); }
-#app[data-doc-reading][data-doc-reading-nav="open"] .doc-reading-nav-prev { left: calc(var(--modal-ol-dialog-width) + var(--space-4)); }
+#app[data-doc-reading][data-doc-reading-nav="open"] .doc-reading-nav-prev { left: var(--modal-ol-dialog-width); }
 body:has(> #app[data-doc-reading]) #outline-dialog.doc-outline,
 body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="true"])[data-doc-reading]) #outline-dialog.doc-outline { top: var(--control-height-lg); left: 0; right: auto; height: calc(100vh - var(--control-height-lg) - var(--statusbar-height)); max-height: calc(100vh - var(--control-height-lg) - var(--statusbar-height)); }
 body:has(> #app[data-doc-reading]) #outline-dialog.doc-outline .dialog-wrap { display: flex; flex-direction: column; height: 100%; border-radius: 0; }
@@ -109,8 +109,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #app[data-doc-reading-color="inverse"] #doc-editor span.eo-comment-range { background: color-mix(in srgb, var(--ui-warning-border) 28%, var(--doc-reading-inverse-paper)); color: var(--doc-reading-inverse-text); border-bottom-color: var(--ui-warning-border); }
 #app[data-doc-reading-width="narrow"] { --reading-col: 12em; }
 #app[data-doc-reading-width="wide"] { --reading-col: 40em; }
-#app[data-doc-reading="columns"] .doc-scroll-container { display: flex; flex-direction: column; overflow: hidden; padding: 0 clamp(56px, 8vw, 120px); }
-#app[data-doc-reading="columns"] #doc-editor { display: block !important; flex: 1 1 auto; min-height: 0 !important; width: 100%; max-width: none !important; box-sizing: border-box; margin: 0; padding: var(--reading-page-padding, 40px) !important; columns: var(--reading-col, 40em) !important; column-gap: var(--reading-gap, 48px) !important; column-rule: none !important; column-fill: auto; overflow: hidden; background-color: var(--doc-paper); filter: none; }
+#app[data-doc-reading="columns"] .doc-scroll-container { display: flex; flex-direction: column; overflow: hidden; padding: 0; background-color: var(--doc-paper); }
+#app[data-doc-reading="columns"] #doc-editor { display: block !important; flex: 1 1 auto; min-height: 0 !important; width: 100%; max-width: none !important; box-sizing: border-box; margin: 0; padding: var(--reading-page-padding, 40px) !important; columns: var(--reading-col, 40em) !important; column-gap: var(--reading-gap, 48px) !important; column-rule: var(--control-border-width) solid color-mix(in srgb, currentColor 3%, transparent) !important; column-fill: auto; overflow: hidden; background-color: var(--doc-paper); filter: none; }
 /* A trailing column the page arithmetic skips: it lets the last content window scroll its right page inset into view. */
 #app[data-doc-reading="columns"] #doc-editor::after { content: ""; display: block; break-before: column; width: 1px; height: var(--doc-reading-tail-height, 1px); }
 #app[data-doc-reading="columns"] #doc-editor .doc-page-layer { display: none; }

@@ -177,6 +177,7 @@ export const docReadingPd465Steps = [
         columnCount: cs.columnCount,
         columnGap: cs.columnGap,
         columnRuleStyle: cs.columnRuleStyle,
+        columnRuleWidth: cs.columnRuleWidth,
         minHeight: cs.minHeight,
         clientWidth: ed.clientWidth,
         paddingLeft: Number.parseFloat(cs.paddingLeft) || 0,
@@ -187,7 +188,8 @@ export const docReadingPd465Steps = [
     assert.equal(styled.display, "block", "asymmetric grid display is overridden in reading columns");
     assert.equal(styled.columnCount, "auto", "inline column-count is overridden");
     assert.equal(styled.columnGap, "48px", "inline column-gap is overridden");
-    assert.equal(styled.columnRuleStyle, "none", "inline column-rule is cleared");
+    assert.equal(styled.columnRuleStyle, "solid", "inline column-rule is replaced by the subtle reading rule");
+    assert.equal(styled.columnRuleWidth, "1px", "the reading column rule is one pixel wide");
     assert.equal(styled.minHeight, "0px", "inline min-height is overridden");
     assert.ok(styled.scrollWidth > styled.clientWidth * 2, `reading columns paginate horizontally (${styled.scrollWidth} vs ${styled.clientWidth})`);
 
@@ -385,6 +387,154 @@ export const docReadingPd465Steps = [
     assert.ok(printed.leftGapInContent >= -1 && printed.rightGapInContent >= -5, `print preview: text stays inside the page body (${printed.leftGapInContent} / ${printed.rightGapInContent})`);
     assert.ok(printed.img && printed.img.overLeft <= 1 && printed.img.overRight <= 1, `print preview: the picture stays inside the page body (${JSON.stringify(printed.img)})`);
     await page.evaluate(() => window.__CONSORSOFFICE_PRINT_PREVIEW__.toggle());
+  }],
+
+  ["읽기 모드 PD-1101: 읽기 용지가 창 폭을 채우고 40px 인셋·576px 두 열·48px 간격과 A4 용지 여백·간격을 실측으로 지킨다", async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate((words) => {
+      localStorage.removeItem("consorsoffice.doc.readingMode");
+      document.getElementById("doc-editor").innerHTML = Array.from({ length: 24 }, (_, i) => `<p>문단 ${i} ${words}</p>`).join("");
+    }, WORDS);
+    await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="view-reading"]').click());
+    await page.waitForFunction(() => document.getElementById("app").dataset.docReading === "columns");
+
+    const geometry = () => page.evaluate(() => {
+      const round = (n) => Math.round(n * 100) / 100;
+      const ed = document.getElementById("doc-editor");
+      const sc = document.querySelector(".doc-scroll-container");
+      const box = ed.getBoundingClientRect();
+      const cs = getComputedStyle(ed);
+      const scs = getComputedStyle(sc);
+      const padL = parseFloat(cs.paddingLeft) || 0;
+      const padR = parseFloat(cs.paddingRight) || 0;
+      const padT = parseFloat(cs.paddingTop) || 0;
+      const padB = parseFloat(cs.paddingBottom) || 0;
+      const lines = [];
+      const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0 && rect.height > 0) lines.push({ l: rect.left, r: rect.right, t: rect.top, b: rect.bottom });
+        }
+      }
+      const visible = lines.filter((r) => r.r > box.left + 0.5 && r.l < box.right - 0.5);
+      // Lines in each column share a left edge; cluster them within 4px.
+      const starts = [];
+      for (const r of visible.map((line) => line.l).sort((a, b) => a - b)) {
+        if (!starts.length || r - starts.at(-1) > 4) starts.push(r);
+      }
+      const minL = Math.min(...visible.map((r) => r.l));
+      const maxR = Math.max(...visible.map((r) => r.r));
+      const clipped = visible.filter((r) => r.l < box.left - 0.01 || r.r > box.right + 0.01).length;
+      const verticalOut = visible.filter((r) => r.t < box.top - 0.01 || r.b > box.bottom + 0.01).length;
+      const columnRuleStyle = cs.columnRuleStyle;
+      const columnRuleWidth = cs.columnRuleWidth;
+      const prev = document.getElementById("btn-doc-reading-prev").getBoundingClientRect();
+      const next = document.getElementById("btn-doc-reading-next").getBoundingClientRect();
+      const sheets = [...ed.querySelectorAll(".doc-page-sheet")].map((sheet) => {
+        const b = sheet.getBoundingClientRect();
+        return { x: round(b.x), y: round(b.y), w: round(b.width), h: round(b.height), bottom: round(b.bottom) };
+      });
+      return {
+        box: { x: round(box.x), y: round(box.y), w: round(box.width), h: round(box.height), right: round(box.right), bottom: round(box.bottom) },
+        pads: { top: round(padT), right: round(padR), bottom: round(padB), left: round(padL) },
+        scrollPad: scs.padding,
+        scrollBox: { x: round(sc.getBoundingClientRect().x), w: round(sc.getBoundingClientRect().width) },
+        bg: { editor: cs.backgroundColor, scroll: scs.backgroundColor },
+        gap: parseFloat(cs.columnGap) || 0,
+        columnWidth: parseFloat(cs.columnWidth) || 0,
+        columnRuleStyle,
+        columnRuleWidth,
+        lines: visible.length,
+        colStarts: starts.map((v) => round(v - box.left)),
+        leftGap: round(minL - box.left),
+        rightGap: round(box.right - maxR),
+        clipped,
+        verticalOut,
+        overflowX: ed.scrollWidth - ed.clientWidth,
+        documentOverflow: document.documentElement.scrollWidth - innerWidth,
+        prev: { x: round(prev.x), right: round(prev.right) },
+        next: { left: round(next.left), right: round(next.right) },
+        sheets,
+        counter: document.getElementById("doc-reading-counter").textContent,
+      };
+    });
+
+    const wide = await geometry();
+    assert.equal(wide.box.x, 0, "the reading sheet starts at the window edge");
+    assert.equal(wide.box.w, 1280, "the reading sheet fills the window width");
+    assert.equal(wide.scrollPad, "0px", "no side gutter around the reading sheet");
+    assert.deepEqual(wide.pads, { top: 40, right: 40, bottom: 40, left: 40 }, "one 40px inset token on all sides");
+    assert.equal(wide.bg.editor, "rgb(255, 255, 255)");
+    assert.equal(wide.bg.scroll, "rgb(255, 255, 255)", "the sheet color reaches both window edges");
+    assert.equal(wide.gap, 48);
+    assert.equal(wide.columnRuleStyle, "solid");
+    assert.equal(wide.columnRuleWidth, "1px");
+    assert.deepEqual(wide.colStarts, [40, 664], "two 576px columns with a 48px gap inside the 1200px sheet");
+    assert.ok(wide.lines > 0, "the sample has text lines");
+    assert.equal(wide.clipped, 0, "no line crosses the left or right page clip edge");
+    assert.equal(wide.verticalOut, 0, "no line leaves the page vertically");
+    assert.ok(wide.leftGap >= 40 && wide.leftGap <= 42, `left inset ${wide.leftGap}`);
+    assert.ok(wide.rightGap >= 24, `right inset ${wide.rightGap}`);
+    assert.ok(wide.overflowX >= 0 && wide.documentOverflow <= 1, "the window never scrolls horizontally");
+    assert.ok(wide.prev.x >= 0 && wide.prev.right <= 32.5, `previous button sits in the outer margin (${JSON.stringify(wide.prev)})`);
+    assert.ok(wide.next.left >= 1247.5 && wide.next.right <= 1280.5, `next button sits in the outer margin (${JSON.stringify(wide.next)})`);
+    assert.ok(wide.leftGap - wide.prev.right >= 3, `button clears the text inset (${wide.leftGap} vs ${wide.prev.right})`);
+    assert.ok(wide.next.left - (1280 - wide.rightGap) >= 3, `next button clears the text (${wide.next.left} vs ${1280 - wide.rightGap})`);
+    assert.ok(Number(wide.counter.split(" / ")[1]) >= 2, `the long sample turns several windows (${wide.counter})`);
+
+    await page.evaluate(() => document.querySelector('[data-doc-reading-act="width:narrow"]').click());
+    await page.waitForTimeout(150);
+    const narrow = await geometry();
+    assert.deepEqual(narrow.colStarts, [40, 248, 456, 664, 872, 1080], "six 160px columns fill the 1200px sheet");
+    assert.equal(narrow.clipped, 0);
+    assert.equal(narrow.verticalOut, 0);
+    assert.ok(narrow.leftGap >= 40 && narrow.leftGap <= 42);
+    assert.ok(narrow.documentOverflow <= 1);
+
+    // A narrower window drops the wide setting to one full-sheet column; a wider window keeps two columns.
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.evaluate(() => document.querySelector('[data-doc-reading-act="width:wide"]').click());
+    await page.waitForTimeout(180);
+    const narrowWindow = await geometry();
+    assert.equal(narrowWindow.box.x, 0);
+    assert.equal(narrowWindow.box.w, 1100);
+    assert.deepEqual(narrowWindow.colStarts, [40], "one column at 1100px");
+    assert.equal(narrowWindow.clipped, 0);
+    assert.ok(narrowWindow.documentOverflow <= 1);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(180);
+    const restored = await geometry();
+    assert.deepEqual(restored.colStarts, [40, 664], "two columns return at 1280px");
+    assert.equal(restored.clipped, 0);
+
+    // Paper layout keeps the document's A4 sheet (794×1123, ratio 0.707), its page setup margins, and the 10px page gap.
+    await page.evaluate(() => document.querySelector('[data-doc-reading-act="layout:paper"]').click());
+    await page.waitForTimeout(200);
+    const paper = await geometry();
+    assert.ok(Math.abs(paper.box.w - 794) <= 0.5, `sheet width ${paper.box.w}`);
+    assert.ok(paper.sheets.length >= 2, `the long sample prints several sheets (${paper.sheets.length})`);
+    assert.ok(Math.abs(paper.sheets[0].w / paper.sheets[0].h - 794 / 1123) <= 0.002, `A4 sheet ratio ${paper.sheets[0].w / paper.sheets[0].h}`);
+    assert.ok(Math.abs(paper.box.x - (1280 - paper.box.w) / 2) <= 1, `sheet centered at ${paper.box.x}`);
+    assert.ok(Math.abs(paper.pads.top - 113.4) <= 0.1 && Math.abs(paper.pads.left - 96) <= 0.1 && Math.abs(paper.pads.right - 96) <= 0.1 && Math.abs(paper.pads.bottom - 96) <= 0.1, `page margins ${JSON.stringify(paper.pads)}`);
+    for (const sheet of paper.sheets) {
+      assert.ok(Math.abs(sheet.w - 794) <= 0.5 && Math.abs(sheet.h - 1123) <= 0.5, `sheet size ${JSON.stringify(sheet)}`);
+    }
+    for (let i = 1; i < paper.sheets.length; i += 1) {
+      near(paper.sheets[i].y - paper.sheets[i - 1].bottom, 10, "page gap", 0.2);
+    }
+    assert.equal(paper.clipped, 0);
+    assert.equal(paper.verticalOut, 0);
+    assert.ok(paper.overflowX <= 1, `paper layout has no horizontal overflow (${paper.overflowX})`);
+
+    await page.evaluate(() => {
+      document.querySelector('[data-doc-reading-act="edit"]').click();
+      localStorage.removeItem("consorsoffice.doc.readingMode");
+    });
+    await page.waitForFunction(() => document.getElementById("app").dataset.docReading === undefined);
   }],
 ];
 

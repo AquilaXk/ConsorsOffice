@@ -521,6 +521,8 @@
     getPrefs: () => mode?.getPrefs() ?? null,
   };
   host.__CONSORSOFFICE_DOC_READING_RULES__ = {
+    columnLayout,
+    windowWidth,
     pageCount,
     pageIndex,
     turnTo,

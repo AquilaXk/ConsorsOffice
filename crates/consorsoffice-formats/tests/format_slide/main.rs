@@ -21,6 +21,7 @@ mod slide_integrity_lint;
 mod slide_korean_defaults_pd310;
 mod slide_layouts_pd449;
 mod slide_media_pd404;
+mod slide_odp_section_sound_pd1111;
 mod slide_parity_pd398;
 mod slide_parity_pd427;
 mod slide_parity_pd473;

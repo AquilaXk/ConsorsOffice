@@ -4,8 +4,8 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 310,
-    "totalSourceBytes": 5692320,
-    "totalBundleBytes": 5712077,
+    "totalSourceBytes": 5692549,
+    "totalBundleBytes": 5712306,
     "lazySourceBytes": 435667
   },
   "chunks": [
@@ -92,9 +92,9 @@
       "lazy": false,
       "output": "chunks/slide.bundle.js",
       "fileCount": 58,
-      "sourceBytes": 769641,
-      "bundleBytes": 773022,
-      "sha256": "59aff4bdb58802305da6a053a32c2747d01d83cc73b9673287e9ec71f29ec147",
+      "sourceBytes": 769870,
+      "bundleBytes": 773251,
+      "sha256": "7276489bfea62050512c201b66425ad929f265c7df2537ffd8ba0ddb479798d9",
       "files": [
         "slide-svg.js",
         "slide-snap.js",

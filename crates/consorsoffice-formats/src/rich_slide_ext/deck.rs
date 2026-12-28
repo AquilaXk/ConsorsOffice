@@ -34,7 +34,7 @@ pub struct DeckSettings {
     pub handout_footer: HandoutFooter,
     /// Custom slide shows (`p:custShowLst`, ODF `presentation:show`), PD-445.
     pub custom_shows: Vec<CustomShow>,
-    /// Sections (`p14:sectionLst`; not saved to ODP), PD-445.
+    /// Sections (`p14:sectionLst`; ODP `settings.xml` `EoSections` extension), PD-445 / PD-1111.
     pub sections: Vec<DeckSection>,
     /// Comments a PPTX read left out (over the limits, unreadable, or modern ones), warned about when it is opened. Not written, PD-449.
     pub comment_loss: super::CommentLoss,

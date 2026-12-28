@@ -145,7 +145,7 @@ fn a_very_long_object_name_is_cut_and_a_non_boolean_hidden_is_refused() {
 }
 
 #[test]
-fn custom_shows_and_sections_round_trip_in_pptx_and_shows_in_odp() {
+fn custom_shows_and_sections_round_trip_in_pptx_and_odp() {
     let lists = r#","customShows":[{"name":"짧게","slides":[2,0]}],"sections":[{"name":"앞","first":0},{"name":"뒤","first":2}]"#;
     let pptx = decoded("pptx", &three("pptx", lists));
     let shows = field(&pptx, "customShows").as_array().unwrap();
@@ -165,7 +165,12 @@ fn custom_shows_and_sections_round_trip_in_pptx_and_shows_in_odp() {
         numbers(field(shows[0].as_object().unwrap(), "slides")),
         vec![2.0, 0.0]
     );
-    assert!(StrictJsonValue::get_field(&odp, "sections").is_none());
+    let sections = field(&odp, "sections").as_array().unwrap();
+    assert_eq!(sections.len(), 2);
+    assert_eq!(
+        field(sections[1].as_object().unwrap(), "name").as_str(),
+        Some("뒤")
+    );
 }
 
 #[test]

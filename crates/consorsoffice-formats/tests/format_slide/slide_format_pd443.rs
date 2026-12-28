@@ -333,6 +333,7 @@ fn odp_keeps_strike_spacing_duration_and_sound() {
     assert_eq!(s.ext.advance_after_ms, Some(3000));
     assert_eq!(s.ext.transition_ms, Some(1500));
     let snd = s.ext.transition_sound.as_ref().expect("sound");
+    assert_eq!(snd.name, "ding");
     assert_eq!(
         snd.audio.as_ref().map(|c| c.bytes().to_vec()),
         ding().audio.map(|c| c.bytes().to_vec())

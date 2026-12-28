@@ -225,7 +225,8 @@ pub(crate) fn sound_xml(parts: &mut ClipParts, sound: &SlideAnimSound) -> String
     )
 }
 
-/// The sound a package part gives: its audio clip, named by the part's file name without the extension.
+/// The sound a package part gives: its audio clip, named by the part's file name without the extension. A saved
+/// transition sound name in `settings.xml` `EoSoundNames` replaces that fallback when the deck is read (PD-1111).
 pub(crate) fn read_sound(
     href: &str,
     clips: &mut ClipReads,

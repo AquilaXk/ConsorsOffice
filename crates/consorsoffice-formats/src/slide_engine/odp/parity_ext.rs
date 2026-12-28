@@ -3,21 +3,24 @@
 //! - `settings.xml` drawing guides (`SnapLinesDrawing`), color scheme, font scheme, and master defaults
 //! - Image cropping (`fo:clip="rect(t r b l)"`) and per-element font faces (`fo:font-family`)
 //! - Gradient/picture element fills via `OdpFills`
+//! - Sections (`EoSections`) and transition sound names (`EoSoundNames`) in the `eo:deck-settings` config item set (PD-1111):
+//!   ODF has no standard place for either, so our round trip keeps them in the same extension pattern as the settings above.
+//!   Other programs ignore the `eo:deck-settings` set (the reference app drops it when it rewrites `settings.xml`).
 //!
 //! Reuse (구현 원칙 3단계):
 //! (1) No permissive Rust crate parses ODF presentation `settings.xml` / `fo:clip`;
-//! (2) reuses `XmlReader`, `parse_length_pt`, `ColorScheme`, `ThemeFontScheme`, `SlideGuide`;
+//! (2) reuses `XmlReader`, `parse_length_pt`, `ColorScheme`, `ThemeFontScheme`, `SlideGuide`, `finish_sections`;
 //! (3) clean-room ODF 1.3 (§§10.9, 20.175) with Fail-Closed bounds.
 
 use std::fmt::Write;
 
 use crate::rich_document::normalize_hex_color;
 use crate::rich_image_layout::RichImageCrop;
-use crate::rich_slide::{parse_length_pt, SlideBox};
+use crate::rich_slide::{parse_length_pt, RichSlide, SlideBox};
 use crate::rich_slide_ext::{
-    clamp_footer_text, clean_face, ColorScheme, DeckSettings, HandoutFooter, HandoutMasterSettings,
-    MasterTextDefaults, NotesMasterSettings, SlideDate, ThemeFontScheme, COLOR_SCHEME_SLOTS,
-    HANDOUT_SLIDES_PER_PAGE,
+    clamp_footer_text, clean_face, finish_sections, ColorScheme, DeckSection, DeckSettings,
+    HandoutFooter, HandoutMasterSettings, MasterTextDefaults, NotesMasterSettings, SlideAnimSound,
+    SlideDate, ThemeFontScheme, COLOR_SCHEME_SLOTS, HANDOUT_SLIDES_PER_PAGE, MAX_SECTIONS,
 };
 use crate::rich_slide_guides::{SlideGuide, GUIDE_UNITS_PER_PT, MAX_GUIDE_POS, MAX_SLIDE_GUIDES};
 use crate::rtf_xml_helpers::extract_attr;
@@ -138,16 +141,21 @@ pub(crate) fn read_presentation_settings(content_xml: &str, settings: &mut DeckS
     }
 }
 
-/// Emits ODF `settings.xml` when guides, color scheme, font scheme, or master defaults are present.
-pub(crate) fn build_odp_settings_xml(settings: &DeckSettings) -> Option<String> {
+/// Emits ODF `settings.xml` when guides, color scheme, font scheme, master defaults, sections, or transition
+/// sound names are present.
+pub(crate) fn build_odp_settings_xml(deck: &crate::RichSlideDeck) -> Option<String> {
+    let settings = &deck.settings;
     let has_guides = !settings.guides.is_empty() || settings.show_guides;
+    let has_sound_names = deck.slides.iter().any(|s| s.ext.transition_sound.is_some());
     let has_any = has_guides
         || settings.color_scheme.is_some()
         || settings.font_scheme.is_some()
         || settings.master_defaults.is_some()
         || !settings.handout_footer.is_default()
         || !settings.handout_master.is_default()
-        || !settings.notes_master.is_default();
+        || !settings.notes_master.is_default()
+        || !settings.sections.is_empty()
+        || has_sound_names;
     if !has_any {
         return None;
     }
@@ -281,15 +289,88 @@ pub(crate) fn build_odp_settings_xml(settings: &DeckSettings) -> Option<String> 
             XmlSanitizer::escape(&val)
         );
     }
+    if !settings.sections.is_empty() {
+        let mut val = String::new();
+        for (i, section) in settings.sections.iter().take(MAX_SECTIONS).enumerate() {
+            if i > 0 {
+                val.push('\n');
+            }
+            let _ = write!(val, "{}\t{}", section.first, section.name);
+        }
+        let _ = write!(
+            items,
+            "<config:config-item config:name=\"EoSections\" config:type=\"string\">{}</config:config-item>",
+            XmlSanitizer::escape(&val)
+        );
+    }
+    if has_sound_names {
+        let mut val = String::new();
+        for (idx, slide) in deck.slides.iter().enumerate() {
+            let Some(sound) = &slide.ext.transition_sound else {
+                continue;
+            };
+            if !val.is_empty() {
+                val.push('\n');
+            }
+            let _ = write!(val, "{idx}\t{}", sound.name);
+        }
+        if !val.is_empty() {
+            let _ = write!(
+                items,
+                "<config:config-item config:name=\"EoSoundNames\" config:type=\"string\">{}</config:config-item>",
+                XmlSanitizer::escape(&val)
+            );
+        }
+    }
     Some(format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-settings xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" office:version=\"1.2\"><office:settings><config:config-item-set config:name=\"eo:deck-settings\">{items}</config:config-item-set></office:settings></office:document-settings>"
     ))
 }
 
-/// Reads guides, color scheme, font scheme, and master defaults from ODP `settings.xml` (Fail-Closed).
+/// `<loext:section-list>` after the pages: the reference app's ODP section extension (PD-1111). Each section
+/// lists the page names of its slides, and its generated identifier is stable per position so a rewrite keeps it.
+pub(crate) fn loext_sections_xml(
+    sections: &[DeckSection],
+    pages: &[String],
+    slide_count: usize,
+) -> String {
+    if sections.is_empty() || slide_count == 0 {
+        return String::new();
+    }
+    let mut out = String::from("<loext:section-list>");
+    for (i, section) in sections.iter().take(MAX_SECTIONS).enumerate() {
+        let end = sections
+            .get(i + 1)
+            .map_or(slide_count, |next| next.first)
+            .min(slide_count);
+        let _ = write!(
+            out,
+            "<loext:section loext:name=\"{}\" loext:identifier=\"{{00000000-0000-4000-8000-{:012}}}\">",
+            XmlSanitizer::escape(&section.name),
+            i + 1
+        );
+        for idx in section.first..end {
+            if let Some(page) = pages.get(idx) {
+                let _ = write!(
+                    out,
+                    "<loext:section-slide loext:name=\"{}\"/>",
+                    XmlSanitizer::escape(page)
+                );
+            }
+        }
+        out.push_str("</loext:section>");
+    }
+    out.push_str("</loext:section-list>");
+    out
+}
+
+/// Reads guides, color scheme, font scheme, master defaults, sections, and transition sound names from ODP
+/// `settings.xml` (Fail-Closed). The saved sound names replace the file-name fallback of the slides after
+/// `slides` are read.
 pub(crate) fn read_odp_settings_xml(
     entries: &[ZipArchiveEntry],
     settings: &mut DeckSettings,
+    slides: &mut [RichSlide],
 ) -> Result<(), ConsorsOfficeError> {
     let Some(entry) = entries.iter().find(|e| e.path == "settings.xml") else {
         return Ok(());
@@ -300,6 +381,8 @@ pub(crate) fn read_odp_settings_xml(
     let mut reader = XmlReader::with_budget(xml, MAX_SETTINGS_EVENTS);
     let mut active: Option<String> = None;
     let mut buf = String::new();
+    let mut sections_raw: Option<String> = None;
+    let mut sound_names_raw: Option<String> = None;
     while let Some(ev) = reader.next_event()? {
         match ev {
             XmlEvent::Start { name, attrs } if name.rsplit(':').next() == Some("config-item") => {
@@ -315,13 +398,64 @@ pub(crate) fn read_odp_settings_xml(
             }
             XmlEvent::End(name) if name.rsplit(':').next() == Some("config-item") => {
                 if let Some(key) = active.take() {
-                    apply_setting_item(&key, buf.trim(), settings);
+                    let val = buf.trim();
+                    match key.as_str() {
+                        "EoSections" => sections_raw = Some(val.to_string()),
+                        "EoSoundNames" => sound_names_raw = Some(val.to_string()),
+                        _ => apply_setting_item(&key, val, settings),
+                    }
                 }
             }
             _ => {}
         }
     }
+    if let Some(raw) = sections_raw {
+        settings.sections = parse_sections(&raw, slides.len())?;
+    }
+    if let Some(raw) = sound_names_raw {
+        apply_sound_names(&raw, slides);
+    }
     Ok(())
+}
+
+/// Sections of `EoSections`: one `first\tname` per line. Malformed lines are dropped; `finish_sections` keeps
+/// the order, default first section, name limits, and the section-count cap (over the cap is refused).
+fn parse_sections(raw: &str, slide_count: usize) -> Result<Vec<DeckSection>, ConsorsOfficeError> {
+    let sections = raw
+        .lines()
+        .filter_map(|line| {
+            let (first, name) = line.split_once('\t')?;
+            Some(DeckSection {
+                name: name.to_string(),
+                first: first.trim().parse::<usize>().ok()?,
+            })
+        })
+        .collect::<Vec<_>>();
+    finish_sections(sections, slide_count)
+}
+
+/// Transition sound names of `EoSoundNames`: one `slide-index\tname` per line. A name that is not a valid
+/// sound name or an index with no sound is ignored, keeping the file-name fallback of the slide sound.
+fn apply_sound_names(raw: &str, slides: &mut [RichSlide]) {
+    for line in raw.lines() {
+        let Some((idx, name)) = line.split_once('\t') else {
+            continue;
+        };
+        let Ok(idx) = idx.trim().parse::<usize>() else {
+            continue;
+        };
+        let Some(sound) = slides
+            .get_mut(idx)
+            .and_then(|slide| slide.ext.transition_sound.as_mut())
+        else {
+            continue;
+        };
+        if let Some(clean) = SlideAnimSound::checked_name(name) {
+            if clean == name {
+                sound.name = clean;
+            }
+        }
+    }
 }
 
 fn apply_setting_item(key: &str, val: &str, settings: &mut DeckSettings) {

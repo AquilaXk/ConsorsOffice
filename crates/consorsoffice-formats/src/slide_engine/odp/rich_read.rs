@@ -25,7 +25,8 @@ use crate::rich_slide::{
     DEFAULT_SLIDE_STROKE_PT, MAX_SLIDES_PER_DECK, MAX_SLIDE_TABLE_COLS, MAX_SLIDE_TABLE_ROWS,
 };
 use crate::rich_slide_ext::{
-    charge_background, CommentLoss, ElementFx, SlideComment, SlideOutline, MAX_CUSTOM_SHOWS,
+    charge_background, finish_sections, CommentLoss, DeckSection, ElementFx, SlideComment,
+    SlideOutline, MAX_CUSTOM_SHOWS, MAX_SECTIONS,
 };
 use crate::rich_slide_media::{media_poster, ClipReads, MediaClip};
 use crate::rich_slide_table::{scan_spans, ODF};
@@ -38,6 +39,16 @@ const MAX_ODP_XML_EVENTS: usize = 512_000;
 const MAX_GROUP_DEPTH: usize = 16;
 
 use crate::xml_stream::local_name as loc;
+
+/// Whether an object is hidden: `draw:display="none"` (the non-standard attribute PD-445 writes on shapes) or
+/// another namespace's `display="none"` (the reference app reads our attribute and rewrites it under its own
+/// extension namespace when it saves the deck, PD-1111). ODF 1.2 defines `draw:display` for layers only.
+fn odp_hidden(attrs: &Attrs<'_>) -> bool {
+    attrs.iter_raw().any(|(name, value)| {
+        name.rsplit(':').next() == Some("display")
+            && matches!(value, "none" | "\"none\"" | "'none'")
+    })
+}
 
 struct OdpPageCtx<'a> {
     sx: f64,
@@ -495,7 +506,7 @@ fn element_fx(
         SlideElement::Chart { .. } => fx = ElementFx::default(),
     }
     // `draw:display="none"` hides the object (the layer attribute of ODF 1.2, written on the object itself), PD-445.
-    fx.hidden = attr(attrs, "draw:display").is_some_and(|v| v == "none");
+    fx.hidden = odp_hidden(attrs);
     if !matches!(el, SlideElement::Image { .. }) {
         fx.alt = super::ext_read::scan_svg_desc(sub);
     }
@@ -625,7 +636,7 @@ fn walk_group(
         return Ok(());
     };
     let name = attr(attrs, "draw:name").map(|s| s.into_owned());
-    let hidden = attr(attrs, "draw:display").is_some_and(|v| v == "none");
+    let hidden = odp_hidden(attrs);
     let odf_id = attr(attrs, "draw:id")
         .or_else(|| attr(attrs, "xml:id"))
         .map(|s| s.into_owned());
@@ -684,6 +695,7 @@ pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError
     let mut comment_loss = CommentLoss::default();
     let mut all_pending_actions: Vec<(usize, usize, RawOdpAction)> = Vec::new();
     let (mut page_names, mut raw_shows) = (Vec::<String>::new(), Vec::<(String, String)>::new());
+    let mut raw_loext_sections: Vec<(String, Vec<String>)> = Vec::new();
 
     while let Some(ev) = reader.next_event()? {
         if let XmlEvent::Start { name, attrs } = &ev {
@@ -693,6 +705,24 @@ pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError
                     let sub = reader.collect_subtree(ev)?;
                     collect_odp_styles(&sub, &mut style_maps);
                     style_maps.x.collect(&sub);
+                }
+                // The reference app's ODP section extension (PD-1111): loext:section-list after the pages.
+                "section" if name.starts_with("loext:") => {
+                    if raw_loext_sections.len() <= MAX_SECTIONS {
+                        if let Some(section_name) = attr(&attrs_copy, "loext:name") {
+                            raw_loext_sections.push((section_name.into_owned(), Vec::new()));
+                        }
+                    }
+                }
+                "section-slide" if name.starts_with("loext:") => {
+                    if let (Some(slide_name), Some(last)) = (
+                        attr(&attrs_copy, "loext:name"),
+                        raw_loext_sections.last_mut(),
+                    ) {
+                        if last.1.len() < MAX_SLIDES_PER_DECK {
+                            last.1.push(slide_name.into_owned());
+                        }
+                    }
                 }
                 // `presentation:show` (a custom show) is read once the page names are known, PD-445.
                 "show" if raw_shows.len() <= MAX_CUSTOM_SHOWS => {
@@ -822,7 +852,24 @@ pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError
     };
     read_presentation_settings(&content_xml, &mut settings);
     settings.custom_shows = read_custom_shows(raw_shows, &page_names)?;
-    read_odp_settings_xml(&entries, &mut settings)?;
+    read_odp_settings_xml(&entries, &mut settings, &mut slides)?;
+    if settings.sections.is_empty() && !raw_loext_sections.is_empty() {
+        let mut first_by_name = HashMap::new();
+        for (i, name) in page_names.iter().enumerate() {
+            first_by_name.entry(name.as_str()).or_insert(i);
+        }
+        let sections: Vec<DeckSection> = raw_loext_sections
+            .into_iter()
+            .filter_map(|(name, pages)| {
+                let first = pages
+                    .iter()
+                    .filter_map(|p| first_by_name.get(p.as_str()).copied())
+                    .min()?;
+                Some(DeckSection { name, first })
+            })
+            .collect();
+        settings.sections = finish_sections(sections, slides.len())?;
+    }
     let deck = RichSlideDeck {
         title,
         is_slideshow: false,

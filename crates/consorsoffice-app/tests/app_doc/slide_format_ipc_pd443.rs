@@ -164,9 +164,7 @@ fn run_time_and_sound_of_a_transition_round_trip() {
         assert_eq!(number(field(&s, "transitionMs")), Some(2500.0), "{target}");
         let snd = field(&s, "transitionSound").as_object().unwrap().to_vec();
         let id = field(&snd, "mediaRef").as_str().unwrap().to_string();
-        if target == "pptx" {
-            assert_eq!(field(&snd, "name").as_str(), Some("ding"));
-        }
+        assert_eq!(field(&snd, "name").as_str(), Some("ding"), "{target}");
         let media = field(&deck, "media").as_array().unwrap();
         let entry = media[0].as_object().unwrap();
         assert_eq!(field(entry, "id").as_str(), Some(id.as_str()));

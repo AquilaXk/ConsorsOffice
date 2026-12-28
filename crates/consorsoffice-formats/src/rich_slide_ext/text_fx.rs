@@ -213,13 +213,17 @@ impl SlideMath {
 /// Most equations a deck keeps: the word processor's bound on a document, for the same reason (every one is read and drawn).
 pub const MAX_DECK_EQUATIONS: usize = 2_000;
 
-/// What a save to ODP leaves out of a deck, one warning for each kind: sections (ODF has no section list),
-/// motion paths and triggers (the ODP timeline has neither), non-warp WordArt glyph effects (outline, shadow,
-/// reflection, glow, gradient fill, 3D extrusion — pure text warp is saved as Fontwork), and equations, which
-/// are saved as their linear text. Empty when there is none.
+/// What a save to ODP leaves out of a deck, one warning for each kind: motion paths and triggers (the ODP timeline
+/// has neither), non-warp WordArt glyph effects (outline, shadow, reflection, glow, gradient fill, 3D extrusion — pure
+/// text warp is saved as Fontwork), and equations, which are saved as their linear text. A hidden object is saved as
+/// the non-standard `draw:display="none"` (PD-445), so saving warns that other programs may show it; sections and
+/// transition sound names are kept in the `eo:deck-settings` extension (PD-1111). Empty when there is none.
 pub fn odp_unsaved_extras_warnings(deck: &crate::RichSlideDeck) -> Vec<String> {
-    let (mut paths, mut triggers, mut art, mut equations) = (0usize, 0usize, 0usize, 0usize);
+    let (mut hidden, mut paths, mut triggers, mut art, mut equations) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
     for slide in &deck.slides {
+        hidden += slide.ext.fx.iter().filter(|f| f.hidden).count()
+            + slide.ext.groups.iter().filter(|g| g.hidden).count();
         paths += slide.ext.anims.iter().filter(|a| a.path.is_some()).count();
         triggers += slide
             .ext
@@ -244,9 +248,8 @@ pub fn odp_unsaved_extras_warnings(deck: &crate::RichSlideDeck) -> Vec<String> {
             .count();
         equations += slide.ext.fx.iter().filter(|f| f.math.is_some()).count();
     }
-    let sections = deck.settings.sections.len();
     [
-        (sections, "구역 {}개는 ODP에 저장하는 표준 방법이 없어 뺐습니다. PPTX로 저장하면 남습니다."),
+        (hidden, "숨긴 개체 {}개는 ODP 표준에 숨김 속성이 없어 draw:display=\"none\"으로 저장했습니다. 다른 프로그램에서는 보일 수 있습니다."),
         (paths, "애니메이션 이동 경로 {}개는 ODP에 저장하지 못해 뺐습니다. PPTX로 저장하면 남습니다."),
         (triggers, "애니메이션 트리거 {}개는 ODP에 저장하지 못해 그 효과를 뺐습니다. PPTX로 저장하면 남습니다."),
         (art, "워드아트(윤곽선·그림자·반사·네온) {}개는 ODP에 저장하지 못해 일반 글자로 저장했습니다."),

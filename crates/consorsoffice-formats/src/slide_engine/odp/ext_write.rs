@@ -438,8 +438,20 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
         );
     };
     match a.effect {
-        // Never reaches here: `push_timeline` leaves the motion paths out.
-        AnimEffect::Appear | AnimEffect::MotionPath => {}
+        AnimEffect::Appear => {}
+        AnimEffect::MotionPath => {
+            let path = a
+                .path
+                .as_deref()
+                .unwrap_or("M 0 0 E")
+                .strip_suffix(" E")
+                .unwrap_or_else(|| a.path.as_deref().unwrap_or("M 0 0 E"));
+            let _ = write!(
+                out,
+                "<anim:animateMotion smil:dur=\"{}\" smil:fill=\"hold\" smil:targetElement=\"{t}\" svg:path=\"{path}\"/>",
+                clock(dur)
+            );
+        }
         AnimEffect::Shape => {
             let (kind, sub) = match a.option {
                 1 => ("irisWipe", "rectangle"),
@@ -616,18 +628,11 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
 }
 
 /// `anim:par` timeline of a page; `ids` maps element and group ids to the ODF ids their frames carry.
-pub(crate) fn push_timeline(out: &mut String, anims: &[SlideAnim], ids: &HashMap<String, String>) {
-    // The motion paths and the triggers of PD-408 are written to PPTX only: this timeline has no counterpart for either.
-    let steps: Vec<(&SlideAnim, &String)> = anims
-        .iter()
-        .filter(|a| a.trigger.is_none() && a.effect != AnimEffect::MotionPath && a.effect.in_odp())
-        .filter_map(|a| ids.get(&a.target).map(|i| (a, i)))
-        .collect();
-    if steps.is_empty() {
-        return;
-    }
-    let mut clicks: Vec<Vec<Vec<(&SlideAnim, &String)>>> = Vec::new();
-    for &step in &steps {
+type OpdStep<'a> = (&'a SlideAnim, &'a String);
+
+fn click_groups<'a>(steps: &[OpdStep<'a>]) -> Vec<Vec<Vec<OpdStep<'a>>>> {
+    let mut clicks: Vec<Vec<Vec<OpdStep<'a>>>> = Vec::new();
+    for &step in steps {
         match step.0.start {
             AnimStart::OnClick => clicks.push(vec![vec![step]]),
             AnimStart::AfterPrevious => match clicks.last_mut() {
@@ -640,44 +645,103 @@ pub(crate) fn push_timeline(out: &mut String, anims: &[SlideAnim], ids: &HashMap
             },
         }
     }
-    out.push_str("<anim:par smil:dur=\"indefinite\" smil:restart=\"never\" presentation:node-type=\"timing-root\"><anim:seq smil:dur=\"indefinite\" presentation:node-type=\"main-sequence\">");
-    for click in &clicks {
-        out.push_str("<anim:par smil:begin=\"next\" smil:fill=\"hold\">");
-        let mut start_ms = 0u32;
-        for group in click {
-            let _ = write!(
-                out,
-                "<anim:par smil:begin=\"{}\" smil:fill=\"hold\">",
-                clock(start_ms)
-            );
-            for &(a, t) in group {
-                let node = match a.start {
-                    AnimStart::OnClick => "on-click",
-                    AnimStart::WithPrevious => "with-previous",
-                    AnimStart::AfterPrevious => "after-previous",
-                };
-                let class = match a.class {
-                    AnimClass::Entrance => "entrance",
-                    AnimClass::Emphasis => "emphasis",
-                    AnimClass::Exit => "exit",
-                    AnimClass::Path => continue,
-                };
-                let sub = preset_sub_type(a)
-                    .map(|s| format!(" presentation:preset-sub-type=\"{s}\""))
-                    .unwrap_or_default();
-                let _ = write!(out, "<anim:par smil:begin=\"{}\" smil:dur=\"{}\" smil:fill=\"hold\" presentation:node-type=\"{node}\" presentation:preset-class=\"{class}\" presentation:preset-id=\"{}\"{sub}>", clock(a.delay_ms), clock(a.duration_ms), preset_name(a));
-                behaviors(out, t, a);
-                out.push_str("</anim:par>");
-            }
-            out.push_str("</anim:par>");
-            let longest = group
-                .iter()
-                .map(|(a, _)| a.delay_ms.saturating_add(a.duration_ms))
-                .max()
-                .unwrap_or(0);
-            start_ms = start_ms.saturating_add(longest);
+    clicks
+}
+
+fn effect_par(out: &mut String, a: &SlideAnim, t: &str) {
+    let node = match a.start {
+        AnimStart::OnClick => "on-click",
+        AnimStart::WithPrevious => "with-previous",
+        AnimStart::AfterPrevious => "after-previous",
+    };
+    let class = match a.class {
+        AnimClass::Entrance => "entrance",
+        AnimClass::Emphasis => "emphasis",
+        AnimClass::Exit => "exit",
+        AnimClass::Path => "motion-path",
+    };
+    let preset_id = if a.effect == AnimEffect::MotionPath {
+        String::new()
+    } else {
+        preset_name(a).to_string()
+    };
+    let sub = preset_sub_type(a)
+        .map(|s| format!(" presentation:preset-sub-type=\"{s}\""))
+        .unwrap_or_default();
+    let _ = write!(
+        out,
+        "<anim:par smil:begin=\"{}\" smil:dur=\"{}\" smil:fill=\"hold\" presentation:node-type=\"{node}\" presentation:preset-class=\"{class}\" presentation:preset-id=\"{preset_id}\"{sub}>",
+        clock(a.delay_ms),
+        clock(a.duration_ms)
+    );
+    behaviors(out, t, a);
+    out.push_str("</anim:par>");
+}
+
+fn click_body(out: &mut String, click: &[Vec<OpdStep<'_>>]) {
+    let mut start_ms = 0u32;
+    for group in click {
+        let _ = write!(
+            out,
+            "<anim:par smil:begin=\"{}\" smil:fill=\"hold\">",
+            clock(start_ms)
+        );
+        for &(a, t) in group {
+            effect_par(out, a, t);
         }
         out.push_str("</anim:par>");
+        let longest = group
+            .iter()
+            .map(|(a, _)| a.delay_ms.saturating_add(a.duration_ms))
+            .max()
+            .unwrap_or(0);
+        start_ms = start_ms.saturating_add(longest);
     }
-    out.push_str("</anim:seq></anim:par>");
+}
+
+pub(crate) fn push_timeline(out: &mut String, anims: &[SlideAnim], ids: &HashMap<String, String>) {
+    let mut steps: Vec<OpdStep<'_>> = Vec::new();
+    let mut triggered: Vec<(String, Vec<OpdStep<'_>>)> = Vec::new();
+    for a in anims {
+        if !a.effect.in_odp() {
+            continue;
+        }
+        let Some(t) = ids.get(&a.target) else {
+            continue;
+        };
+        match a.trigger.as_ref() {
+            None => steps.push((a, t)),
+            Some(trig) => {
+                let Some(trig_id) = ids.get(trig) else {
+                    continue;
+                };
+                match triggered.iter_mut().find(|(id, _)| id == trig_id) {
+                    Some((_, list)) => list.push((a, t)),
+                    None => triggered.push((trig_id.clone(), vec![(a, t)])),
+                }
+            }
+        }
+    }
+    if steps.is_empty() && triggered.is_empty() {
+        return;
+    }
+    out.push_str("<anim:par smil:dur=\"indefinite\" smil:restart=\"never\" presentation:node-type=\"timing-root\"><anim:seq smil:dur=\"indefinite\" presentation:node-type=\"main-sequence\">");
+    for click in &click_groups(&steps) {
+        out.push_str("<anim:par smil:begin=\"next\" smil:fill=\"hold\">");
+        click_body(out, click);
+        out.push_str("</anim:par>");
+    }
+    out.push_str("</anim:seq>");
+    for (trig_id, list) in &triggered {
+        out.push_str("<anim:seq smil:fill=\"hold\" smil:restart=\"whenNotActive\" smil:endsync=\"all\" presentation:node-type=\"interactive-sequence\">");
+        let _ = write!(
+            out,
+            "<anim:par smil:begin=\"{trig_id}.click+0s\" smil:fill=\"hold\">"
+        );
+        for click in &click_groups(list) {
+            click_body(out, click);
+        }
+        out.push_str("</anim:par></anim:seq>");
+    }
+    out.push_str("</anim:par>");
 }

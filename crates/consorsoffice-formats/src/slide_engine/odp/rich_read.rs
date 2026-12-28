@@ -421,6 +421,9 @@ fn element_fx(
         shape_fx: g.shape_fx.clone(),
         ..ElementFx::default()
     };
+    if let Some((math, _)) = super::text_fx::read_math_attrs(attrs) {
+        fx.math = Some(math);
+    }
     let gs = style.as_deref().and_then(|n| ctx.styles.graphics.get(n));
     let grad = gs
         .and_then(|s| s.fill_gradient.as_deref())
@@ -581,6 +584,28 @@ fn place_shape(
     };
     if let Some(el) = maybe {
         let (mut fx, odf_id, raw_action) = element_fx(sub, &el, ctx);
+        if let Some(math) = fx.math.as_mut().filter(|m| m.fallback.is_none()) {
+            if let Some(XmlEvent::Start { attrs, .. }) = sub.first() {
+                if let Some(href) =
+                    attr(attrs, "eo:omml-fallback").or_else(|| attr(attrs, "omml-fallback"))
+                {
+                    if let Some(path) = safe_package_path(&href) {
+                        if let Some(entry) = ctx.entry_map.get(path.as_str()) {
+                            if entry.data.len() <= crate::rich_slide::MAX_SLIDE_TOTAL_IMAGE_BYTES {
+                                let img = if let Some(c) = ctx.media_cache.get(&path) {
+                                    c.clone()
+                                } else {
+                                    let i = RichImage::new(entry.data.clone(), "")?;
+                                    ctx.media_cache.insert(path, i.clone());
+                                    i
+                                };
+                                math.fallback = Some(img);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if matches!(el, SlideElement::Image { .. }) {
             fx.media = ctx.pending_clip.take();
         }

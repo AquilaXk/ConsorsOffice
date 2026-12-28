@@ -12,6 +12,7 @@ pub(crate) mod rich_extras;
 pub(crate) mod rich_read;
 pub(crate) mod rich_read_styles;
 pub(crate) mod rich_warp;
+pub(crate) mod text_fx;
 pub(crate) mod text_style;
 pub(crate) mod transition;
 

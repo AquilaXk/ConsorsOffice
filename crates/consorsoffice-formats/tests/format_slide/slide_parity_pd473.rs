@@ -565,26 +565,38 @@ fn odp_round_trips_all_40_text_warp_presets_and_updates_warnings() {
         ));
     }
 
-    // Non-warp WordArt effect (glow) still warns honestly on ODP save.
+    // Non-warp WordArt effect (glow) round-trips through ODP without a loss warning (PD-1109).
+    let glow = TextGlow {
+        color: "FFC000".into(),
+        radius_pt: 8.0,
+        alpha_pct: 60,
+    };
     let mut s = RichSlide {
         title: "네온".into(),
         elements: vec![textbox("t1", "빛")],
         ..RichSlide::default()
     };
     s.ext.fx_mut("t1").text_fx = Some(TextEffects {
-        glow: Some(TextGlow {
-            color: "FFC000".into(),
-            radius_pt: 8.0,
-            alpha_pct: 60,
-        }),
+        glow: Some(glow.clone()),
         ..TextEffects::default()
     });
-    let w = odp_unsaved_extras_warnings(&RichSlideDeck {
+    let deck = RichSlideDeck {
         title: "네온".into(),
         slides: vec![s],
         ..RichSlideDeck::default()
-    });
-    assert!(w.iter().any(|m| m.contains("워드아트")), "{w:?}");
+    };
+    let w = odp_unsaved_extras_warnings(&deck);
+    assert!(w.is_empty(), "{w:?}");
+    let odp = OdfCodec::pack_odp_rich(&deck).expect("pack odp");
+    let back = OdfCodec::unpack_odp_rich(&odp).expect("unpack odp");
+    assert_eq!(
+        back.slides[0]
+            .ext
+            .fx_of("t1")
+            .and_then(|f| f.text_fx.as_ref())
+            .and_then(|t| t.glow.as_ref()),
+        Some(&glow)
+    );
 }
 
 #[test]

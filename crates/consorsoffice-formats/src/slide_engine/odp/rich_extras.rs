@@ -679,11 +679,12 @@ pub(crate) fn apply_odp_text_extras(
     fx.text_dir = g.text_dir;
     fx.text_anchor = g.text_anchor;
     fx.text_cols = g.text_cols;
+    let mut te = g.text_effects.clone().unwrap_or_default();
     if let Some(warp) = read_fontwork_warp(sub) {
-        fx.text_fx = Some(crate::rich_slide_ext::TextEffects {
-            warp: Some(warp),
-            ..crate::rich_slide_ext::TextEffects::default()
-        });
+        te.warp = Some(warp);
+    }
+    if !te.is_empty() {
+        fx.text_fx = Some(te);
     }
     let (base_pt, base_biu, base_align, base_color) = match el {
         crate::rich_slide::SlideElement::TextBox {

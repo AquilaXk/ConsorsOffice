@@ -16423,3 +16423,18 @@
 - **Alternatives rejected** `doc_save_loss`에서 `label == "PDF"` 문자열만으로 분기하기(`DocumentFormat::Doc`을 호스트 PDF로 렌더링할 때 실제로 빠지는 `페이지 테두리` 경고를 지워 버림), `word_features`에서 `page_color`·`page_image`를 분리하기(PD-620 기존 단언을 깨뜨림), PD-668·PD-620의 기존 `eo:` 속성·PDF 연산 경로를 재구현하기.
 - **Verified by** `cargo test -p consorsoffice-formats --test format_doc doc_page_look_pd446`, `node --test scripts/test-doc-page-border-residual-pd1105.mjs scripts/test-doc-odt-page-border-pd668.mjs scripts/test-doc-pdf-page-border-pd620.mjs scripts/test-policy-decisions-contract.mjs`, hygiene·커밋 가드·Rust fmt/clippy(workspace·desktop)·전체 Node, 상세 보고서 `.scratch/report-doc-page-border-residual.md`.
 - **Revisit when** 그림 문서 엔진 PDF에 쪽 색·쪽 그림·배경 채우기(`page_fill`)를 그리거나, `단락 테두리와 표 모서리를 페이지 테두리에 맞춤`·`항상 앞에 표시` 옵션을 구현할 때.
+
+## PD-1107: SLIDE 도형 서식 열 창과 열 사이 기본 간격
+
+- **Status** Implemented (QA 요청 2026-12-28; 기준 `origin/main` `00f81fabe`; UI: `crates/consorsoffice-app/ui/{slide-text-cols.js,slide-format.js,index.html,shell.css,content.css}`, 번들: `crates/consorsoffice-app/ui/chunks/{slide.bundle.js,manifest.json}`, 시험: `scripts/test-webui-slide-shape-columns-pd1107.mjs`, 가중치: `scripts/node-test-weights.json`, 계약: `scripts/{policy-decisions-contract.mjs,test-policy-decisions-contract.mjs}`, 문서: `docs/{parity/slide.md,policy-decisions.md}`, 보고서: `.scratch/report-slide-shape-columns.md`). 상태: **QA 승인 대기**(시각 변경, main push·PR·병합·태그 없음).
+- **Context** PD-465·PD-473·PD-609로 슬라이드 텍스트 상자·도형의 다단(`textCols`)과 `열` 대화상자(숫자 1~16, 간격 0~7.05cm)는 있었지만 홈 리본의 `열 추가 또는 제거`에서만 열 수 있고, 도형 서식 대화상자에는 열 항목이 없었다. 공식 도움말 92는 도형 서식 ▸ 텍스트 옵션 ▸ 텍스트 상자 ▸ `열`의 `숫자`·`간격`(인치)을 적으며 기본 간격·최대 열 수 값은 적지 않는다.
+- **Decision (`PD-1107`)**
+  1. **도형 서식 `열` 섹션**: `#slide-fmt-dialog`의 `텍스트 상자` 섹션(`#slide-fmt-textcols-section`)에 현재 상태 요약 읽기 전용 입력과 `열…` 단추를 두었다. 텍스트 상자·도형에만 표시하고 그림에서는 숨기며, 워드프로세서 텍스트 상자 대화상자(`data-eo-owner="doc"`)에서도 숨긴다.
+  2. **기존 `열` 대화상자 재사용**: `열…`은 PD-465의 `#slide-cols-dialog`를 현재 요소의 `textCols`(없으면 1열과 기존 기본 간격 3600cpt=1.27cm)로 열고, `onApply` 콜백으로 결과를 도형 서식의 대기 상태에만 저장한다. 도형 서식의 `확인`이 선택한 모든 텍스트 상자·도형에 `shapePatch`의 `textCols`를 한 실행 취소 단계로 적용하며(`한 열`은 `null`로 열 제거), 취소하면 요소와 실행 취소 기록을 바꾸지 않는다. 리본 `기타 열…`의 즉시 적용 동작은 그대로다.
+  3. **기본 간격·문구**: 기본 열 사이 간격은 기존 동작과 PD-465 시험이 고정한 3600cpt(0.5인치, 1.27cm)를 유지한다. 공식 도움말 92에서 기본값은 확인하지 못해 이 값은 미확인으로 보고한다. 단위는 기존 대화상자와 같이 cm로 표시하고 `열`·`숫자`·`간격` 문구와 검증 메시지는 기존 계약 시험을 유지한다.
+  4. **왕복·시험**: 기존 PPTX/ODP `TextColumns` 왕복 경로를 그대로 쓰고, 도형 서식에서 열 지정·취소·다중 선택·한 열 제거·실행 취소·그림 숨김을 `scripts/test-webui-slide-shape-columns-pd1107.mjs`로 고정하며, UI 번들을 재생성한다.
+- **Why** 이미 있는 열 모델·대화상자·렌더·파일 왕복을 재사용하면 리본과 도형 서식의 값·검증·기본 간격이 한 구현으로 유지되고, 도형 서식의 다른 항목처럼 `확인` 한 번에 한 실행 취소 단계로 적용된다.
+- **Trade-offs** 기본 간격은 참조 앱 공식 근거가 없어 기존 3600cpt(1.27cm)를 유지한다. 도형 서식의 열 요약은 별도 편집 필드가 아닌 읽기 전용 요약이며 편집은 `열…` 대화상자에서 한다.
+- **Alternatives rejected** 도형 서식에 숫자·간격 입력을 새로 복제하기(검증·문구·기본값이 리본 열 대화상자와 갈라짐), 열 변경을 `열…` 확인 즉시 적용하기(도형 서식의 취소·한 실행 취소 단계 원칙 위반), 도형 서식에도 별도 기본 간격을 만들기(공식 근거 없는 값 추가).
+- **Verified by** `node --test scripts/test-webui-slide-shape-columns-pd1107.mjs scripts/test-webui-slide-cols-pd465.mjs scripts/test-webui-slide-wording-pd465.mjs scripts/test-webui-slide-parity-pd394.mjs scripts/test-webui-doc-parity-pd405.mjs scripts/test-webui-modal-slide-pdf-4-pd609.mjs scripts/test-policy-decisions-contract.mjs scripts/design-guard.mjs`, hygiene·커밋 가드·전체 Node(5833 중 5830 통과, 3 플랫폼 건너뜀, 실패 0)·전체 WebKit DOM(기준선 실패 16종과 이름 동일, 새 실패 0), 전/후 캡처(`.scratch/captures-slide-shape-columns/`), 상세 보고서 `.scratch/report-slide-shape-columns.md`.
+- **Revisit when** 참조 앱 실캡처나 공식 문서에서 열 사이 기본 간격·최대 열 수를 확인할 때, 도형 서식에서 직접 숫자·간격을 편집하는 형태가 필요할 때.

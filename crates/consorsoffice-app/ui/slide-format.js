@@ -91,6 +91,33 @@
     // ---- 도형 서식 -------------------------------------------------------------------------------
 
     let pendingFillPicture = null;
+    // PD-1107: the columns section applies with the shape dialog's own 확인, like the fill picture: the 열 dialog edits this pending copy.
+    let pendingTextCols = null;
+
+    function syncTextColsSummary() {
+      const summary = document.getElementById("slide-fmt-textcols-summary");
+      if (!summary) return;
+      if (!pendingTextCols) {
+        summary.value = "";
+        return;
+      }
+      const count = pendingTextCols.count;
+      const label = count === 1 ? "한 열" : count + "열";
+      const cm = host.__CONSORSOFFICE_SLIDE_TEXT_COLS__?.toCm?.(pendingTextCols.spacingCpt) ?? 0;
+      summary.value = count === 1 ? label : label + ", " + cm + " cm";
+    }
+
+    function openTextColsDialog() {
+      if (!pendingTextCols) return;
+      host.__CONSORSOFFICE_SLIDE_TEXT_COLS__?.openDialog?.({
+        count: pendingTextCols.count,
+        spacingCpt: pendingTextCols.spacingCpt,
+        onApply: (result) => {
+          pendingTextCols = { count: result.count, spacingCpt: result.spacingCpt };
+          syncTextColsSummary();
+        },
+      });
+    }
 
     function syncFillRows() {
       const mode = kit.val("slide-fmt-fill-mode");
@@ -110,6 +137,13 @@
       const hasLine = isShape ? Boolean(el.stroke) && el.strokeWidthPt > 0 : Boolean(el.outline);
       kit.note("slide-fmt-status", "");
       pendingFillPicture = el.fillExt?.kind === "picture" ? { ...el.fillExt } : null;
+      const colsApi = host.__CONSORSOFFICE_SLIDE_TEXT_COLS__;
+      pendingTextCols = TEXT_KINDS.has(el.kind)
+        ? { count: el.textCols?.count ?? 1, spacingCpt: el.textCols?.spacingCpt ?? colsApi?.DEFAULT_SPACING_CPT ?? 3600 }
+        : null;
+      const colsSection = document.getElementById("slide-fmt-textcols-section");
+      if (colsSection) colsSection.hidden = !TEXT_KINDS.has(el.kind);
+      syncTextColsSummary();
       const fillMode = el.fillExt?.kind === "gradient" ? "gradient" : el.fillExt?.kind === "picture" ? "picture" : (el.fill ? "solid" : "none");
       kit.setSelect("slide-fmt-fill-mode", fillMode);
       kit.setVal("slide-fmt-fill", hex(el.fill, "2563EB"));
@@ -193,6 +227,9 @@
         sfx.bevelPt = num("slide-fmt-bevel-pt", 6);
       }
       patch.shapeFx = Object.keys(sfx).length > 0 ? sfx : undefined;
+      if (TEXT_KINDS.has(el.kind) && pendingTextCols) {
+        patch.textCols = pendingTextCols.count <= 1 ? null : { count: pendingTextCols.count, spacingCpt: pendingTextCols.spacingCpt };
+      }
       patch.rot = num("slide-fmt-rot", 0);
       patch.flipH = kit.checked("slide-fmt-flip-h");
       patch.flipV = kit.checked("slide-fmt-flip-v");
@@ -209,6 +246,7 @@
       if (els.length === 0) return;
       pushUndoSnapshot(false);
       for (const el of els) canvas.updateElement(el.id, shapePatch(el), { recordUndo: false });
+      pendingTextCols = null;
     }
 
     // ---- 단락 ------------------------------------------------------------------------------------
@@ -344,6 +382,7 @@
           document.getElementById("slide-fmt-fill-pic")?.click();
         });
         document.getElementById("btn-slide-fmt-ok")?.addEventListener("click", applyFormatShape);
+        document.getElementById("btn-slide-fmt-textcols-edit")?.addEventListener("click", openTextColsDialog);
         document.getElementById("slide-fmt-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-fmt-dialog")));
       });
       whenHydrated("slide-para-dialog", () => {
@@ -376,7 +415,7 @@
       });
     }
 
-    return { bind, run, groupSelection, ungroupSelection, regroupSelection, transformSelection, openFormatShape, openParagraph, closeAll: () => { lastUngrouped = { slideIdx: -1, groups: [] }; pendingFillPicture = null; ["slide-fmt-dialog", "slide-para-dialog"].forEach((id) => kit.closeDialog(id)); } };
+    return { bind, run, groupSelection, ungroupSelection, regroupSelection, transformSelection, openFormatShape, openParagraph, closeAll: () => { lastUngrouped = { slideIdx: -1, groups: [] }; pendingFillPicture = null; pendingTextCols = null; ["slide-fmt-dialog", "slide-para-dialog"].forEach((id) => kit.closeDialog(id)); } };
   }
 
   host.__CONSORSOFFICE_CREATE_SLIDE_FORMAT__ = createSlideFormat;

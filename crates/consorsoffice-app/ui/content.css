@@ -287,7 +287,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor .eo-textbox.is-warped:focus-within > .doc-warp-layer { display: none; }
 #doc-editor .eo-textbox::after { content: ""; position: absolute; inset-block-end: 0; inset-inline-end: 0; width: 10px; height: 10px; pointer-events: auto; cursor: nwse-resize; background: linear-gradient(135deg, transparent 45%, var(--ui-border) 45% 55%, transparent 55%) 0 0 / 6px 6px no-repeat, linear-gradient(135deg, transparent 45%, var(--ui-border) 45% 55%, transparent 55%) 3px 3px / 6px 6px no-repeat; }
 #doc-editor .eo-textbox[style*="writing-mode: vertical-rl"]::after { cursor: nesw-resize; }
-#slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-shadow-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-fx-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-rot-section { display: none; }
+#slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-textcols-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-shadow-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-fx-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-rot-section { display: none; }
 #slide-fmt-dialog:not([data-eo-owner="doc"]) #slide-fmt-dir-section { display: none; }
 #doc-editor .eo-math { display: inline-block; vertical-align: middle; }
 #doc-editor .eo-math math { font-family: "KaTeX_Main", "KaTeX_Math", math, serif; }

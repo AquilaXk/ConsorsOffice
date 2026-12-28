@@ -2245,6 +2245,8 @@
 .slide-snap-line-h { left: 0; right: 0; height: 1px; }
 #slide-layout-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; }
 #slide-fmt-dialog { width: min(560px, calc(100vw - 32px)); }
+#slide-fmt-dialog #slide-fmt-textcols-section .dialog-input { width: var(--control-width-md); }
+#slide-fmt-dialog #slide-fmt-textcols-section .dialog-btn { flex-shrink: 0; }
 #slide-wa-dialog { width: min(520px, calc(100vw - 32px)); }
 #slide-shape-dialog, #slide-chart-dialog, #slide-image-dialog { width: min(440px, calc(100vw - 32px)); overflow: visible; }
 #slide-layout-dialog .dialog-label, #slide-shape-dialog .dialog-label, #slide-chart-dialog .dialog-label, #slide-image-dialog .dialog-label { width: 68px; min-width: 68px; flex-shrink: 0; }

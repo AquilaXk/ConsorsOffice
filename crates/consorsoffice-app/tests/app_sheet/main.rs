@@ -10,6 +10,7 @@
 #[path = "../support/session_cleanup.rs"]
 mod session_cleanup;
 
+mod sheet_anchor_roundtrip_pd1100;
 mod sheet_calc_options_ipc_pd309;
 mod sheet_cell_info_ipc_pd331;
 mod sheet_cell_styles_ipc_pd404;

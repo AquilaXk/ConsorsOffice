@@ -16379,3 +16379,18 @@
 - **Alternatives rejected** 0 크기 차트를 PDF에서 건너뛰게 시험·동작을 바꾸기(작은 실제 차트의 패닉은 남음), `catch_unwind`로 패닉을 오류로 바꾸기(정상 문서 내보내기 실패), 이전 `0.9.2` 유지(최신 안정 연동 요구 위반).
 - **Verified by** `cargo test -p consorsoffice-formats --test format_slide pptx_fidelity_pd324::connectors_zero_dimensions_and_negative_bleed_roundtrip_and_pdf`, `node --test scripts/test-vendor-contract.mjs scripts/test-cargo-lock-contract.mjs scripts/test-cargo-workspace-metadata.mjs scripts/test-license-notice-contract.mjs`, `node scripts/verify-licenses.mjs`, `node scripts/check-repo-hygiene.mjs`.
 - **Revisit when** `pptx5-query`가 패닉을 고친 새 판본을 게시하거나 `pptx5`를 올릴 때.
+
+## PD-1100: SHEET 셀 밀기 — 떠 있는 그림·차트·도형 앵커를 셀과 함께 이동
+
+- **Status** Implemented (QA 요청 2026-12-28; 기준 `origin/main` `e8badb19c`; 엔진 처리: `crates/consorsoffice-app/src/{sheet_media_notes_json.rs,sheet_chart_json.rs}`, 시험: `crates/consorsoffice-app/src/sheet_structure_anchor_tests.rs`, `crates/consorsoffice-app/tests/app_sheet/sheet_anchor_roundtrip_pd1100.rs`, `scripts/test-webui-sheet-structure-anchors-pd1100.mjs`, `scripts/test-rust-test-harness-pd715.mjs`, 시험 대역: `scripts/test-support/offline-rpc.js`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-sheet-push-anchors.md`; 통합 병합 시 PD-1099 충돌 해소를 위해 PD-1100으로 재번호). 상태: **READY TO PUSH**(시각 UI 변경 없음).
+- **Context** PD-448은 행·열 편집과 셀 밀기에서 그림·차트·도형 앵커를 옮긴다고 기록했지만, 앵커 이동 함수는 `edit.cross`(행 편집의 `cols`, 열 편집의 `rows`)를 보지 않아 셀 밀기에서 선택 영역 밖의 개체까지 함께 옮겼다. 차트는 앵커 이동을 따로 구현해 `shift_floating_anchor`와 갈라졌고, 공식 문서로 확인한 개체 위치 지정 3종(`twoCell`은 셀과 함께 이동·크기 조정, `oneCell`은 시작 셀과 함께 이동하고 크기 유지, `absolute`는 이동·크기 조정 안 함)을 셀 밀기 경로에도 같은 규칙으로 적용할 필요가 있었다.
+- **Decision (`PD-1100`)**
+  1. **셀 밀기 범위 적용**: `sheet_media_notes_json.rs`의 앵커 이동을 셀 범위 인식으로 바꿨다. 행 편집은 `cols`, 열 편집은 `rows` 범위 밖 끝점을 그대로 두고, 범위 안 끝점만 삽입·삭제 규칙으로 옮긴다. 두 칸 앵커는 시작·끝 끝점을 각각 옮기고 순서가 뒤집히면 해당 축 오프셋도 함께 바꾼다(`twoCell`). 한 칸 앵커는 시작 셀이 범위 안일 때만 그 셀을 옮기고 크기는 유지한다(`oneCell`). 절대 앵커는 픽셀 자리와 크기를 유지한 채 편집 뒤 격자로 셀만 다시 계산한다(`absolute`).
+  2. **앵커 경로 통일**: `sheet_chart_json.rs`의 차트 앵커 이동이 `shift_floating_anchor`를 그대로 쓰게 해 그림·차트·도형이 한 구현을 공유한다. 기존 삭제 규칙(개체의 모든 앵커 셀이 삭제되면 편집 위치에 크기를 유지하고 남음)은 바꾸지 않았다.
+  3. **시험 대역 정합**: 시험 대역 `offline-rpc.js`도 같은 범위·종류·도형 규칙으로 옮기고 `shapes` 응답을 포함한다.
+  4. **XLSX 왕복**: 그림·차트·도형 × 3종 위치 지정을 저장·재열기하고 두 번째 저장까지 같은 앵커 셀·오프셋·픽셀·`editAs`가 유지됨을 시험으로 고정했다(손실 없음).
+- **Why** 셀 밀기는 선택한 행·열의 셀만 옮기므로 그 셀에 붙은 개체만 옮겨야 한다. 종류별 규칙 하나를 모든 개체와 경로에 공유하면 새 개체 경로가 차트처럼 갈라지는 일을 막는다.
+- **Trade-offs** 셀 밀기 범위와 앵커가 부분만 겹칠 때는 끝점별로 옮긴다(참조 앱 공식 문구로 부분 겹침까지 확인하지 못해 구현 규칙으로 고정). 행·열 전체 삭제로 앵커 셀이 전부 사라질 때 개체를 삭제할지는 참조 앱 공식 근거를 확인하지 못해 기존 동작(편집 위치에 유지)을 그대로 두었다. 시각 UI는 바꾸지 않았다.
+- **Alternatives rejected** 셀 밀기에서 범위 밖 개체까지 함께 옮기기(셀 이동과 어긋남), 차트 앵커 이동을 따로 유지하기(그림·도형과 규칙 갈라짐), 확인되지 않은 앵커 삭제 규칙을 추측해 추가하기(기존 시험·동작과 충돌).
+- **Verified by** 아래 보고서 검증 표 참고: `cargo test -p consorsoffice-app --lib sheet_structure_anchor_tests::`, `cargo test -p consorsoffice-app --test app_sheet sheet_anchor_roundtrip_pd1100::`, `node --test scripts/test-webui-sheet-structure-anchors-pd1100.mjs`, 관련 Rust·Node 시험, 전체 Node·Rust `fmt`·`clippy`(workspace·desktop), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준 전체 SHA> <HEAD 전체 SHA>`.
+- **Revisit when** 참조 앱 실캡처로 부분 겹침 셀 밀기의 앵커 이동이나 앵커 셀이 전부 삭제될 때 개체 삭제 여부를 확인할 때.

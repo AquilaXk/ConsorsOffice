@@ -396,41 +396,76 @@ pub(crate) fn parse_images_for_structure(
     Ok(out)
 }
 
-/// The start and end row or column of an anchor after `edit`: the same rule for pictures and charts.
-pub(crate) fn shift_anchor_span(lo: u32, hi: u32, edit: &AxisEdit) -> (u32, u32) {
-    let limit = match edit.axis {
-        Axis::Row => LAST_ROW,
-        Axis::Col => LAST_COL,
-    };
+/// Whether a cell is one of the cells `edit` moves: a row edit moves the cells of its columns, a
+/// column edit those of its rows (a cell shift), and every other edit moves all of them.
+fn point_in_edit_scope(edit: &AxisEdit, row: u32, col: u32) -> bool {
+    match edit.axis {
+        Axis::Row => edit.covers_cross(col, col),
+        Axis::Col => edit.covers_cross(row, row),
+    }
+}
+
+/// One row or column index after `edit`, with `deleted` set when the edit removes that index.
+fn shift_anchor_endpoint(index: u32, edit: &AxisEdit, limit: u32, deleted: &mut bool) -> u32 {
     match edit.kind {
         EditKind::Insert => {
-            if lo >= edit.at {
-                (
-                    lo.saturating_add(edit.count).min(limit),
-                    hi.saturating_add(edit.count).min(limit),
-                )
-            } else if hi >= edit.at {
-                (lo, hi.saturating_add(edit.count).min(limit))
+            if index >= edit.at {
+                index.saturating_add(edit.count).min(limit)
             } else {
-                (lo, hi)
+                index
             }
         }
         EditKind::Delete => {
             let del_end = edit.at.saturating_add(edit.count.saturating_sub(1));
-            if hi < edit.at {
-                (lo, hi)
-            } else if lo > del_end {
-                (lo - edit.count, hi - edit.count)
-            } else if lo >= edit.at && hi <= del_end {
-                (edit.at.min(limit), edit.at.min(limit))
-            } else if lo >= edit.at {
-                (edit.at.min(limit), hi - edit.count)
-            } else if hi <= del_end {
-                (lo, edit.at.saturating_sub(1).max(lo))
+            if index < edit.at {
+                index
+            } else if index > del_end {
+                index - edit.count
             } else {
-                (lo, hi - edit.count)
+                *deleted = true;
+                edit.at.min(limit)
             }
         }
+    }
+}
+
+/// The start and end of an anchor on one axis after `edit`: only endpoints inside the moved band
+/// (`lo_in`/`hi_in`) move; an anchor whose endpoints cross stays at the edit as it did before. The
+/// boolean is true when the mapped endpoints swapped order.
+fn shift_anchor_axis(
+    lo: u32,
+    hi: u32,
+    edit: &AxisEdit,
+    lo_in: bool,
+    hi_in: bool,
+    limit: u32,
+) -> (u32, u32, bool) {
+    let (mut lo_deleted, mut hi_deleted) = (false, false);
+    let mut next_lo = if lo_in {
+        shift_anchor_endpoint(lo, edit, limit, &mut lo_deleted)
+    } else {
+        lo
+    };
+    let mut next_hi = if hi_in {
+        shift_anchor_endpoint(hi, edit, limit, &mut hi_deleted)
+    } else {
+        hi
+    };
+    if edit.kind == EditKind::Delete {
+        if lo_deleted && hi_deleted {
+            let at = edit.at.min(limit);
+            return (at, at, false);
+        }
+        if lo_deleted {
+            next_lo = edit.at.min(limit);
+        } else if hi_deleted {
+            next_hi = edit.at.saturating_sub(1).max(next_lo);
+        }
+    }
+    if next_lo <= next_hi {
+        (next_lo, next_hi, false)
+    } else {
+        (next_hi, next_lo, true)
     }
 }
 
@@ -440,24 +475,65 @@ pub(crate) fn shift_floating_anchor(
     grid: &SheetGrid<'_>,
 ) -> ChartAnchor {
     // An absolute anchor stays where it is; the others move with their cells (a one-cell one keeps its size).
-    if anchor.edit_as != AnchorEdit::Absolute {
-        match edit.axis {
-            Axis::Row => {
-                let (fr, tr) = shift_anchor_span(anchor.from_row, anchor.to_row, edit);
-                anchor.from_row = fr;
-                anchor.to_row = tr;
-            }
-            Axis::Col => {
-                let (fc, tc) = shift_anchor_span(anchor.from_col, anchor.to_col, edit);
-                anchor.from_col = fc;
-                anchor.to_col = tc;
-            }
-        }
-    }
     match anchor.edit_as {
-        AnchorEdit::TwoCell => sync_image_px_from_grid(&mut anchor, grid),
-        AnchorEdit::OneCell => anchor.start_on_cell(grid, sync_image_grid_from_px),
         AnchorEdit::Absolute => sync_image_grid_from_px(&mut anchor, grid),
+        AnchorEdit::OneCell => {
+            // A one-cell anchor moves with its start cell only and keeps its size.
+            match edit.axis {
+                Axis::Row => {
+                    if point_in_edit_scope(edit, anchor.from_row, anchor.from_col) {
+                        let mut deleted = false;
+                        anchor.from_row =
+                            shift_anchor_endpoint(anchor.from_row, edit, LAST_ROW, &mut deleted);
+                    }
+                }
+                Axis::Col => {
+                    if point_in_edit_scope(edit, anchor.from_row, anchor.from_col) {
+                        let mut deleted = false;
+                        anchor.from_col =
+                            shift_anchor_endpoint(anchor.from_col, edit, LAST_COL, &mut deleted);
+                    }
+                }
+            }
+            anchor.start_on_cell(grid, sync_image_grid_from_px);
+        }
+        AnchorEdit::TwoCell => {
+            let from_in = point_in_edit_scope(edit, anchor.from_row, anchor.from_col);
+            let to_in = point_in_edit_scope(edit, anchor.to_row, anchor.to_col);
+            match edit.axis {
+                Axis::Row => {
+                    let (fr, tr, swapped) = shift_anchor_axis(
+                        anchor.from_row,
+                        anchor.to_row,
+                        edit,
+                        from_in,
+                        to_in,
+                        LAST_ROW,
+                    );
+                    anchor.from_row = fr;
+                    anchor.to_row = tr;
+                    if swapped {
+                        std::mem::swap(&mut anchor.row_off_emu, &mut anchor.to_row_off_emu);
+                    }
+                }
+                Axis::Col => {
+                    let (fc, tc, swapped) = shift_anchor_axis(
+                        anchor.from_col,
+                        anchor.to_col,
+                        edit,
+                        from_in,
+                        to_in,
+                        LAST_COL,
+                    );
+                    anchor.from_col = fc;
+                    anchor.to_col = tc;
+                    if swapped {
+                        std::mem::swap(&mut anchor.col_off_emu, &mut anchor.to_col_off_emu);
+                    }
+                }
+            }
+            sync_image_px_from_grid(&mut anchor, grid);
+        }
     }
     anchor
 }

@@ -108,6 +108,8 @@ mod sheet_session;
 mod sheet_shapes_json;
 mod sheet_sort_ipc;
 mod sheet_sparkline_json;
+#[cfg(test)]
+mod sheet_structure_anchor_tests;
 mod sheet_structure_ipc;
 #[cfg(test)]
 mod sheet_structure_ipc_tests;

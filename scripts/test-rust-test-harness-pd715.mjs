@@ -22,7 +22,7 @@ const HARNESSES = {
   app: {
     app_copilot: { modules: 27, tests: 141 },
     app_doc: { modules: 39, tests: 163 },
-    app_sheet: { modules: 46, tests: 229 },
+    app_sheet: { modules: 47, tests: 231 },
   },
   desktop: {
     desktop: { modules: 3, tests: 34 },
@@ -30,8 +30,8 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 11;
-const BASELINE_TESTS = 2285;
-const BASELINE_MODULES = 344;
+const BASELINE_TESTS = 2287;
+const BASELINE_MODULES = 345;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

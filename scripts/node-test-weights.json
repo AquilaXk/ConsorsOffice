@@ -534,6 +534,7 @@
   "test-webui-sheet-special-cells.mjs": 1,
   "test-webui-sheet-spill-gaps.mjs": 19,
   "test-webui-sheet-spill.mjs": 31,
+  "test-webui-sheet-structure-anchors-pd1100.mjs": 26,
   "test-webui-sheet-structure-chart-refs-pd303.mjs": 64,
   "test-webui-sheet-structure-charts-pd302.mjs": 26,
   "test-webui-sheet-structure.mjs": 83,

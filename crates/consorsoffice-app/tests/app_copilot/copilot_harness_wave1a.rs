@@ -467,10 +467,14 @@ fn p1_1_hwp_read_tools_are_exposed_synthesized_validated_and_bounded() {
     assert!(body.contains("\"read_hwp_outline\""), "{body}");
     assert!(body.contains("\"read_hwp_table_rows\""), "{body}");
     assert!(body.contains("\"read_doc_blocks\""), "{body}");
-    // Native edit mode still carries concise parameter signatures for key operations
+    // Native edit mode still carries concise parameter signatures for key HWP operations
+    // (preserving PD-1124 removal of HWP-unsupported doc.suggest_redline/doc.add_comment).
     assert!(
-        body.contains("doc.suggest_redline") && body.contains("doc.table_patch_rows"),
-        "native HWP prompt must keep concise operation parameter map: {body}"
+        body.contains("doc.table")
+            && body.contains("doc.table_patch_rows")
+            && body.contains("doc.format_span")
+            && !body.contains("doc.suggest_redline"),
+        "native HWP prompt must keep concise HWP operation parameter map: {body}"
     );
 
     let calls = out["toolCalls"].as_array().unwrap();

@@ -354,3 +354,11 @@ test("the PE audit CLI fails closed on missing paths, empty directories, bad PE 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("desktop build.rs disables tauri-build static_vcruntime override so +crt-static links libucrt statically (PD-703)", () => {
+  const repoRoot = path.resolve(path.dirname(SCRIPT), "..");
+  const buildRs = fs.readFileSync(path.join(repoRoot, "crates/consorsoffice-desktop/build.rs"), "utf8");
+  const cargoConfig = fs.readFileSync(path.join(repoRoot, ".cargo/config.toml"), "utf8");
+  assert.match(cargoConfig, /target-feature=\+crt-static/);
+  assert.match(buildRs, /\.windows_attributes\s*\(\s*tauri_build::WindowsAttributes::new\(\)\.static_vc_runtime\(false\)\s*\)/);
+});

@@ -20,9 +20,14 @@ fn main() {
     // Declaring the app commands in the manifest makes them deny-by-default: the WebView may only
     // call what `capabilities/main-window.json` grants explicitly. The list is shared with the
     // crate (and checked against the capability file by a unit test).
+    // PD-703: `.cargo/config.toml` links the full MSVC CRT statically (`+crt-static`, including
+    // `libucrt.lib`). Disable `tauri-build`'s `static_vcruntime` hook so it does not emit
+    // `/NODEFAULTLIB:libucrt.lib` + `/DEFAULTLIB:ucrt.lib` and re-introduce dynamic
+    // `api-ms-win-crt-*.dll` imports rejected by `scripts/audit-windows-pe-imports.mjs`.
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS)),
+            .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS))
+            .windows_attributes(tauri_build::WindowsAttributes::new().static_vc_runtime(false)),
     )
     .expect("failed to run tauri-build");
 }

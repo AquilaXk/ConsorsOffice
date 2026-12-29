@@ -882,3 +882,46 @@ test("PD-706 records the Windows GUI smoke decision and embedded WebDriver skip"
     assert.ok(section.includes(token), `PD-706 records ${token}`);
   }
 });
+
+const PS_SCOPE_PREFIXES = new Set(["env", "script", "global", "local", "private", "using"]);
+
+test("PowerShell scripts avoid unbraced $var: syntax outside valid scope prefixes", () => {
+  const scriptsDir = path.join(REPO, "scripts");
+  const psFiles = fs
+    .readdirSync(scriptsDir)
+    .filter((name) => name.endsWith(".ps1"))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  assert.ok(psFiles.length >= 5, `expected at least 5 PowerShell scripts under scripts/, found ${psFiles.length}`);
+
+  const violations = [];
+  for (const name of psFiles) {
+    const lines = read(`scripts/${name}`).split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (/^\s*#/.test(line)) continue;
+      for (const match of line.matchAll(/(?<!`)\$([A-Za-z_][A-Za-z0-9_]*):([^\s"']?)/g)) {
+        const [, ident, nextChar] = match;
+        const allowedPrefix = PS_SCOPE_PREFIXES.has(ident.toLowerCase());
+        const validMember = /^[A-Za-z0-9_{]$/.test(nextChar);
+        if (!allowedPrefix || !validMember) {
+          violations.push(`scripts/${name}:${i + 1}: unbraced $${ident}:`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+  assert.match(read("scripts/install-msedgedriver.ps1"), /\$\{runtimeVersion\}:/);
+});
+
+test("Windows smoke and hwp-studio harness wire native Rust HWP IPC and clean teardown", () => {
+  const harness = read("scripts/hwp-studio-harness.mjs");
+  assert.match(harness, /reason === 'shell_hwp_rpc'/);
+  assert.match(harness, /\/api\/hwp-rpc/);
+  assert.match(harness, /call\('hwpSessionReply'/);
+  assert.match(harness, /findNativeHwpApp\(\)/);
+  assert.match(harness, /await stopChildProcess\(engineProc, \{ timeoutMs: 2500, processGroup: true \}\)/);
+  assert.match(harness, /await closeNativeHwpEngine\(\)/);
+
+  const winSmoke = read("scripts/windows-gui-smoke.mjs");
+  assert.match(winSmoke, /await closeNativeHwpEngine\(\)/);
+});

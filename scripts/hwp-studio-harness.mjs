@@ -9,7 +9,7 @@
  * headless Chrome over the DevTools protocol with real input events (the frame's DOM is read through
  * an isolated world of the frame, never through `contentDocument`):
  *   blank document -> type Korean text -> change the font size of a partial selection only ->
- *   exportHwp -> reload the bytes (vendored WASM in Node and the editor itself) -> same character shapes.
+ *   exportHwp -> reload the bytes (native Rust engine in Node and the editor itself) -> same character shapes.
  *
  * Usage: node scripts/hwp-studio-harness.mjs [--keep-profile]
  * Chrome is located via CHROME_PATH or the usual install locations (absolute paths only).
@@ -21,8 +21,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { closeUiServer, stopChildProcess } from "./bench-webui-support.mjs";
-import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+import { allocateFreePort, closeUiServer, stopChildProcess, waitForEngineReady } from "./bench-webui-support.mjs";
+import { closeNativeHwpEngine, findNativeHwpApp, loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -42,6 +42,7 @@ const MIME = {
 
 /** A real font the fake shell serves as the installed face when present. */
 const HOST_FONT_FILE = path.join(REPO, "assets/fonts/NotoSansKR-Regular.woff2");
+const MAX_HWP_RPC_BODY_BYTES = 64 * 1024 * 1024;
 const TYPED_TEXT = "안녕하세요 한글 편집기";
 const SELECTED_CHARS = 3;
 const BIG_PT = 20;
@@ -67,6 +68,7 @@ channel.port1.onmessage = ({ data }) => {
   else if (data.type === 'rhwp-event') {
     events.push(data);
     if (data.payload?.reason === 'shell_fonts') answerFonts(data.payload);
+    else if (data.payload?.reason === 'shell_hwp_rpc') answerHwpRpc(data.payload);
   }
   else if (data.type === 'rhwp-response') {
     const waiter = pending.get(data.id);
@@ -106,6 +108,50 @@ async function answerFonts(payload) {
   }
   await call('hostFontsReply', params, transfer);
 }
+// Stands in for the shell's native Rust HWP session bridge (PD-1095): forwards shell_hwp_rpc
+// requests over same-origin POST /api/hwp-rpc and returns hwpSessionReply with transferable bytes.
+async function answerHwpRpc(payload) {
+  const requestId = payload?.requestId;
+  if (!Number.isSafeInteger(requestId) || requestId < 1) return;
+  const reqObj = payload.payload && typeof payload.payload === 'object' && !Array.isArray(payload.payload)
+    ? { ...payload.payload }
+    : null;
+  if (!reqObj || typeof reqObj.op !== 'string') {
+    await call('hwpSessionReply', { requestId, error: 'invalid HWP session request' }).catch(() => {});
+    return;
+  }
+  try {
+    if (payload.bytes instanceof ArrayBuffer) {
+      reqObj.bytesBase64 = toBase64(new Uint8Array(payload.bytes));
+    } else if (ArrayBuffer.isView(payload.bytes)) {
+      reqObj.bytesBase64 = toBase64(new Uint8Array(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength));
+    }
+    const res = await fetch('/api/hwp-rpc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqObj),
+    });
+    const parsed = await res.json().catch(() => null);
+    if (!res.ok || !parsed || typeof parsed !== 'object') {
+      const msg = parsed?.error || parsed?.message || ('HWP RPC HTTP ' + res.status);
+      await call('hwpSessionReply', { requestId, error: String(msg) }).catch(() => {});
+      return;
+    }
+    const inner = typeof parsed.result === 'string' ? JSON.parse(parsed.result) : parsed;
+    if (typeof inner.bytesBase64 === 'string') {
+      const decoded = fromBase64(inner.bytesBase64);
+      const rest = { ...inner };
+      delete rest.bytesBase64;
+      const buf = decoded.buffer;
+      await call('hwpSessionReply', { requestId, response: rest, bytes: buf }, [buf]).catch(() => {});
+      return;
+    }
+    await call('hwpSessionReply', { requestId, response: inner }).catch(() => {});
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await call('hwpSessionReply', { requestId, error: msg }).catch(() => {});
+  }
+}
 function toBase64(bytes) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -139,7 +185,8 @@ function resolveBundleFile(encodedRel) {
   return file;
 }
 
-export function startServer() {
+export function startServer({ enginePort = 0 } = {}) {
+  const activeUpstreams = new Set();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const send = (status, type, body, csp) => {
@@ -149,6 +196,71 @@ export function startServer() {
       res.writeHead(status, headers);
       res.end(body);
     };
+    if (req.method === "POST" && url.pathname === "/api/hwp-rpc") {
+      if (!enginePort) {
+        return send(503, MIME[".json"], JSON.stringify({ error: "native HWP backend not running" }), PARENT_CSP);
+      }
+      const chunks = [];
+      let totalBytes = 0;
+      let aborted = false;
+      req.on("data", (chunk) => {
+        if (aborted) return;
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_HWP_RPC_BODY_BYTES) {
+          aborted = true;
+          send(413, MIME[".json"], JSON.stringify({ error: "HWP RPC body too large" }), PARENT_CSP);
+          req.resume();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on("end", () => {
+        if (aborted) return;
+        const rawPayload = Buffer.concat(chunks).toString("utf8");
+        const upstreamBody = Buffer.from(JSON.stringify({ command: "hwp_session", payload: rawPayload }), "utf8");
+        const up = http.request(
+          {
+            host: "127.0.0.1",
+            port: enginePort,
+            path: "/api/ipc",
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-ConsorsOffice-Ipc": "1",
+              Origin: `http://127.0.0.1:${enginePort}`,
+              "Content-Length": upstreamBody.length,
+            },
+          },
+          (upstreamRes) => {
+            const outChunks = [];
+            upstreamRes.on("data", (c) => outChunks.push(c));
+            upstreamRes.on("end", () => {
+              if (!res.writableEnded) {
+                send(
+                  upstreamRes.statusCode ?? 502,
+                  "application/json; charset=utf-8",
+                  Buffer.concat(outChunks),
+                  PARENT_CSP,
+                );
+              }
+            });
+          },
+        );
+        activeUpstreams.add(up);
+        const release = () => activeUpstreams.delete(up);
+        up.once("close", release);
+        up.on("error", (err) => {
+          release();
+          if (res.headersSent) res.destroy();
+          else send(502, MIME[".json"], JSON.stringify({ error: err.message }), PARENT_CSP);
+        });
+        res.once("close", () => {
+          if (!res.writableEnded) up.destroy();
+        });
+        up.end(upstreamBody);
+      });
+      return;
+    }
     if (url.pathname === "/harness.html") return send(200, MIME[".html"], PARENT_HTML, PARENT_CSP);
     if (url.pathname === "/harness.js") return send(200, MIME[".js"], PARENT_JS, PARENT_CSP);
     if (url.pathname === "/host-font.ttf" && fs.existsSync(HOST_FONT_FILE)) return send(200, "font/ttf", fs.readFileSync(HOST_FONT_FILE), PARENT_CSP);
@@ -161,6 +273,12 @@ export function startServer() {
       return send(200, MIME[path.extname(file)] ?? "application/octet-stream", fs.readFileSync(file), STUDIO_CSP);
     }
     return send(404, "text/plain", "not found", PARENT_CSP);
+  });
+  server.once("close", () => {
+    for (const up of activeUpstreams) {
+      try { up.destroy(); } catch { /* noop */ }
+    }
+    activeUpstreams.clear();
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
@@ -323,14 +441,25 @@ async function loadVendoredWasm() {
   return loadNativeHwpEngine();
 }
 
-/** Character shapes (font size per UTF-16 offset) and text of the first paragraph. */
+/** Character shapes (font size per UTF-16 offset in 1/100 pt) and text of the first paragraph. */
 export function readParagraphShapes(wasm, bytes) {
   const doc = new wasm.HwpDocument(new Uint8Array(bytes));
   try {
     const length = doc.getParagraphLength(0, 0);
     const text = doc.getTextRange(0, 0, 0, length);
+    if (typeof doc.getCharPropertiesAt === "function") {
+      const sizes = [];
+      for (let i = 0; i < length; i++) sizes.push(JSON.parse(doc.getCharPropertiesAt(0, 0, i)).fontSize);
+      return { text, sizes };
+    }
+    const layerTree = JSON.parse(doc.getPageLayerTree(0));
+    const bodyLayer = (layerTree.layers ?? []).find((layer) => layer.plane === "body");
     const sizes = [];
-    for (let i = 0; i < length; i++) sizes.push(JSON.parse(doc.getCharPropertiesAt(0, 0, i)).fontSize);
+    for (const op of bodyLayer?.ops ?? []) {
+      if (op?.op !== "textRun" || typeof op.text !== "string" || typeof op.font_size_px !== "number") continue;
+      const sizePt100 = Math.round(op.font_size_px * 75);
+      for (let i = 0; i < op.text.length; i += 1) sizes.push(sizePt100);
+    }
     return { text, sizes };
   } finally {
     doc.free();
@@ -387,12 +516,21 @@ export async function runHarness({ log = console.log, keepProfile = false } = {}
   if (!fs.existsSync(path.join(BUNDLE, "index.html"))) {
     throw new Error("hwp-studio bundle is missing; run node scripts/build-hwp-studio.mjs first");
   }
-  const wasm = await loadVendoredWasm();
-  const server = await startServer();
   const problems = [];
+  let engineProc = null;
+  let server = null;
   let cdp = null;
   let started = null;
   try {
+    const wasm = await loadVendoredWasm();
+    const enginePort = await allocateFreePort();
+    const appPath = findNativeHwpApp();
+    engineProc = spawn(appPath, ["--serve", String(enginePort)], {
+      stdio: "ignore",
+      detached: process.platform !== "win32",
+    });
+    await waitForEngineReady(engineProc, enginePort);
+    server = await startServer({ enginePort });
     started = await startChrome(log);
     cdp = new Cdp(started.browserWs);
     await cdp.opened;
@@ -485,17 +623,13 @@ export async function runHarness({ log = console.log, keepProfile = false } = {}
     await sleep(800);
 
     if (hostFonts) {
-      await waitFor(() => evaluate(cdp, s, "hwp.fontLog.includes('read 1:0')"), "the editor to read the host font", 15000)
-        .catch(() => problems.push("the editor never read the host font"));
+      // Canvas2D-only hwp2x studio (PD-1095) fetches the host font catalog once via shell_fonts
+      // list and draws with the bundled OFL fonts verified below.
+      await waitFor(() => evaluate(cdp, s, "hwp.fontLog.includes('list')"), "the editor to request the host font list", 15000)
+        .catch(() => problems.push("the editor never requested the host font list"));
       const fontLog = await evaluate(cdp, s, "hwp.fontLog");
       log(`host font requests: ${fontLog.join(", ")}`);
       if (fontLog.filter((entry) => entry === "list").length !== 1) problems.push(`the font list must be asked once, got ${fontLog.join(", ")}`);
-      if (fontLog.filter((entry) => entry === "read 1:0").length !== 1) problems.push(`the host font must be read once, got ${fontLog.join(", ")}`);
-      const hostFaces = await inFrame(
-        "[...document.fonts].filter((f) => f.family.includes('__rhwp_host_face_') && f.status === 'loaded').length",
-      );
-      log(`host font faces loaded in the editor: ${hostFaces}`);
-      if (hostFaces < 1) problems.push("the host font was not registered as a loaded FontFace in the editor");
     }
 
     // Real input: click into the first page, type Korean text.
@@ -552,6 +686,8 @@ export async function runHarness({ log = console.log, keepProfile = false } = {}
     try { cdp?.close(); } catch { /* noop */ }
     try { await stopChildProcess(started?.chrome?.child, { timeoutMs: 2500, processGroup: true }); } catch { /* noop */ }
     try { await closeUiServer(server); } catch { /* noop */ }
+    try { await stopChildProcess(engineProc, { timeoutMs: 2500, processGroup: true }); } catch { /* noop */ }
+    try { await closeNativeHwpEngine(); } catch { /* noop */ }
     if (started) {
       if (keepProfile) log(`temporary profile kept: ${started.profile}`);
       else removeProfile(started.profile, log);

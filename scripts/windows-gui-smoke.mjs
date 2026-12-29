@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
+import { closeNativeHwpEngine, loadNativeHwpEngine } from "./test-support/native-hwp-client.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_FIXTURE = path.join(REPO, "fixtures/real-corpus/hwp/hwp-005.hwp");
@@ -449,6 +449,7 @@ export async function run(options, log = console.log) {
     if (active) {
       try { await active.close(); } catch { /* best effort */ }
     }
+    try { await closeNativeHwpEngine(); } catch { /* best effort */ }
     if (workDir) fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
@@ -460,6 +461,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     try {
       if (state) await captureFailure(state.getSession(), state.options, error);
     } catch { /* best effort before failing the run */ }
+    try { await closeNativeHwpEngine(); } catch { /* best effort before exiting */ }
     console.error(error.message);
     process.exit(1);
   }, 240000);

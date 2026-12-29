@@ -146,12 +146,38 @@
       return (await apply(command, commit)) !== false;
     }
 
+    // Shifts stacks for a remote shared-buffer undo/redo step without re-running local apply (`PD-1130`).
+    function shiftRemote(isUndo, inverse) {
+      const source = isUndo ? undoStack : redoStack;
+      const dest = isUndo ? redoStack : undoStack;
+      if (source.length > 0) {
+        const popped = source.pop();
+        live -= weigh(popped);
+      }
+      if (inverse) {
+        const weight = weigh(inverse);
+        if (weight <= maxWeight) {
+          dest.push(inverse);
+          live += weight;
+          if (isUndo) enforceBudgetAfterUndo();
+          else {
+            applyStepLimits();
+            enforceBudget();
+          }
+          enforceHardBound();
+        }
+      }
+      return true;
+    }
+
     return {
       record,
       retract,
       clear,
       undo: (apply) => step(true, apply),
       redo: (apply) => step(false, apply),
+      shiftRemote,
+      snapshotEntries: () => ({ undo: undoStack.slice(), redo: redoStack.slice() }),
       peekUndoTop: () => undoStack.at(-1) ?? null,
       peekRedoTop: () => redoStack.at(-1) ?? null,
       canUndo: () => undoStack.length > 0,

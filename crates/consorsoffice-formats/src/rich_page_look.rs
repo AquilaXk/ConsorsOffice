@@ -36,73 +36,234 @@ pub const MAX_ART_BORDER_PT: u8 = 31;
 /// Default size of an art (picture) page border in whole points when none is specified.
 pub const DEFAULT_ART_BORDER_PT: u8 = 12;
 
-/// Repeating decorative art (picture) border styles from ECMA-376 `ST_Border` (PD-1101).
-/// Only standard values that tile cleanly around all four sides of a page are listed.
+/// Compact vector glyph family used by the PDF renderer for each [`RichPageBorderArt`] motif (PD-1131).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RichPageBorderArt {
-    Apples,
-    Balloons3Colors,
-    CakeSlice,
-    Hearts,
-    Stars,
-    StarsBlack,
-    Trees,
-    Snowflakes,
-    Moons,
-    MusicNotes,
-    DiamondsGray,
-    BasicBlackDots,
-    BasicBlackSquares,
-    BasicBlackDashes,
-    ChainLink,
-    Triangles,
+pub(crate) enum ArtPdfGlyph {
+    Round,
+    Ring,
+    Star,
+    Heart,
+    Triangle,
+    Diamond,
+    Square,
+    HollowSquare,
+    Dash,
+    Band,
+    Wave,
 }
 
-impl RichPageBorderArt {
-    pub const ALL: [Self; 16] = [
-        Self::Apples,
-        Self::Balloons3Colors,
-        Self::CakeSlice,
-        Self::Hearts,
-        Self::Stars,
-        Self::StarsBlack,
-        Self::Trees,
-        Self::Snowflakes,
-        Self::Moons,
-        Self::MusicNotes,
-        Self::DiamondsGray,
-        Self::BasicBlackDots,
-        Self::BasicBlackSquares,
-        Self::BasicBlackDashes,
-        Self::ChainLink,
-        Self::Triangles,
-    ];
-
-    pub const fn wire_name(self) -> &'static str {
-        match self {
-            Self::Apples => "apples",
-            Self::Balloons3Colors => "balloons3Colors",
-            Self::CakeSlice => "cakeSlice",
-            Self::Hearts => "hearts",
-            Self::Stars => "stars",
-            Self::StarsBlack => "starsBlack",
-            Self::Trees => "trees",
-            Self::Snowflakes => "snowflakes",
-            Self::Moons => "moons",
-            Self::MusicNotes => "musicNotes",
-            Self::DiamondsGray => "diamondsGray",
-            Self::BasicBlackDots => "basicBlackDots",
-            Self::BasicBlackSquares => "basicBlackSquares",
-            Self::BasicBlackDashes => "basicBlackDashes",
-            Self::ChainLink => "chainLink",
-            Self::Triangles => "triangles",
+macro_rules! define_page_border_art {
+    ($(($variant:ident, $wire:literal, $glyph:ident)),* $(,)?) => {
+        /// Repeating decorative art (picture) border styles covering all 164 standard ECMA-376 `ST_Border`
+        /// art values in reference dropdown order (`1..=164`, PD-1101, PD-1131).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[repr(u8)]
+        pub enum RichPageBorderArt {
+            $($variant,)*
         }
-    }
 
-    pub fn from_wire_name(name: &str) -> Option<Self> {
-        let trimmed = name.trim();
-        Self::ALL.into_iter().find(|a| a.wire_name() == trimmed)
-    }
+        impl RichPageBorderArt {
+            pub const ALL: [Self; 164] = [
+                $(Self::$variant,)*
+            ];
+
+            const WIRE_NAMES: [&'static str; 164] = [
+                $($wire,)*
+            ];
+
+            const PDF_GLYPHS: [ArtPdfGlyph; 164] = [
+                $(ArtPdfGlyph::$glyph,)*
+            ];
+
+            #[inline]
+            pub const fn wire_name(self) -> &'static str {
+                Self::WIRE_NAMES[self as usize]
+            }
+
+            #[inline]
+            pub(crate) const fn pdf_glyph(self) -> ArtPdfGlyph {
+                Self::PDF_GLYPHS[self as usize]
+            }
+
+            pub fn from_wire_name(name: &str) -> Option<Self> {
+                match name.trim() {
+                    $($wire => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+define_page_border_art! {
+    // 1..=41: colorful pictorial motifs (food, celebration, nature, animals, holiday flowers)
+    (Apples, "apples", Round),
+    (MapleMuffins, "mapleMuffins", Round),
+    (CakeSlice, "cakeSlice", Triangle),
+    (CandyCorn, "candyCorn", Triangle),
+    (IceCreamCones, "iceCreamCones", Triangle),
+    (ChampagneBottle, "champagneBottle", Dash),
+    (PartyGlass, "partyGlass", Triangle),
+    (ChristmasTree, "christmasTree", Triangle),
+    (Trees, "trees", Triangle),
+    (PalmsColor, "palmsColor", Triangle),
+    (Balloons3Colors, "balloons3Colors", Round),
+    (BalloonsHotAir, "balloonsHotAir", Round),
+    (PartyFavor, "partyFavor", Triangle),
+    (ConfettiStreamers, "confettiStreamers", Wave),
+    (Hearts, "hearts", Heart),
+    (HeartBalloon, "heartBalloon", Heart),
+    (Stars3d, "stars3d", Star),
+    (StarsShadowed, "starsShadowed", Star),
+    (Stars, "stars", Star),
+    (Sun, "sun", Star),
+    (Earth2, "earth2", Round),
+    (Earth1, "earth1", Round),
+    (PeopleHats, "peopleHats", Triangle),
+    (Sombrero, "sombrero", Round),
+    (Pencils, "pencils", Dash),
+    (Packages, "packages", Square),
+    (Clocks, "clocks", Ring),
+    (Firecrackers, "firecrackers", Dash),
+    (Rings, "rings", Ring),
+    (MapPins, "mapPins", Round),
+    (Confetti, "confetti", Wave),
+    (CreaturesButterfly, "creaturesButterfly", Diamond),
+    (CreaturesLadyBug, "creaturesLadyBug", Round),
+    (CreaturesFish, "creaturesFish", Diamond),
+    (BirdsFlight, "birdsFlight", Wave),
+    (ScaredCat, "scaredCat", Round),
+    (Bats, "bats", Wave),
+    (FlowersRoses, "flowersRoses", Star),
+    (FlowersRedRose, "flowersRedRose", Star),
+    (Poinsettias, "poinsettias", Star),
+    (Holly, "holly", Star),
+    // 42..=82: floral bands, decorative color bands, monochrome pictorials
+    (FlowersTiny, "flowersTiny", Band),
+    (FlowersPansy, "flowersPansy", Star),
+    (FlowersModern2, "flowersModern2", Band),
+    (FlowersModern1, "flowersModern1", HollowSquare),
+    (WhiteFlowers, "whiteFlowers", HollowSquare),
+    (Vine, "vine", Wave),
+    (FlowersDaisies, "flowersDaisies", Star),
+    (FlowersBlockPrint, "flowersBlockPrint", HollowSquare),
+    (DecoArchColor, "decoArchColor", Band),
+    (Fans, "fans", Wave),
+    (Film, "film", Square),
+    (Lightning1, "lightning1", Wave),
+    (Compass, "compass", Star),
+    (DoubleD, "doubleD", Wave),
+    (ClassicalWave, "classicalWave", Wave),
+    (ShadowedSquares, "shadowedSquares", HollowSquare),
+    (TwistedLines1, "twistedLines1", Band),
+    (Waveline, "waveline", Wave),
+    (Quadrants, "quadrants", HollowSquare),
+    (CheckedBarColor, "checkedBarColor", Square),
+    (Swirligig, "swirligig", Wave),
+    (PushPinNote1, "pushPinNote1", Band),
+    (PushPinNote2, "pushPinNote2", Band),
+    (Pumpkin1, "pumpkin1", Round),
+    (EggsBlack, "eggsBlack", Round),
+    (Cup, "cup", Heart),
+    (HeartGray, "heartGray", Heart),
+    (GingerbreadMan, "gingerbreadMan", Star),
+    (BabyPacifier, "babyPacifier", Ring),
+    (BabyRattle, "babyRattle", Ring),
+    (Cabins, "cabins", Square),
+    (HouseFunky, "houseFunky", Square),
+    (StarsBlack, "starsBlack", Star),
+    (Snowflakes, "snowflakes", Star),
+    (SnowflakeFancy, "snowflakeFancy", Star),
+    (Skyrocket, "skyrocket", Wave),
+    (Seattle, "seattle", Round),
+    (MusicNotes, "musicNotes", Dash),
+    (PalmsBlack, "palmsBlack", Triangle),
+    (MapleLeaf, "mapleLeaf", Star),
+    (PaperClips, "paperClips", Ring),
+    // 83..=123: monochrome tracks, people, geometric deco, knotwork, tribal, mosaic
+    (ShorebirdTracks, "shorebirdTracks", Wave),
+    (People, "people", Triangle),
+    (PeopleWaving, "peopleWaving", Triangle),
+    (EclipsingSquares2, "eclipsingSquares2", HollowSquare),
+    (Hypnotic, "hypnotic", Ring),
+    (DiamondsGray, "diamondsGray", Diamond),
+    (DecoArch, "decoArch", Band),
+    (DecoBlocks, "decoBlocks", HollowSquare),
+    (CirclesLines, "circlesLines", Band),
+    (Papyrus, "papyrus", Band),
+    (Woodwork, "woodwork", Band),
+    (WeavingBraid, "weavingBraid", Wave),
+    (WeavingRibbon, "weavingRibbon", Wave),
+    (WeavingAngles, "weavingAngles", Diamond),
+    (ArchedScallops, "archedScallops", Wave),
+    (Safari, "safari", Diamond),
+    (CelticKnotwork, "celticKnotwork", Wave),
+    (CrazyMaze, "crazyMaze", Wave),
+    (EclipsingSquares1, "eclipsingSquares1", HollowSquare),
+    (Birds, "birds", Band),
+    (FlowersTeacup, "flowersTeacup", HollowSquare),
+    (Northwest, "northwest", Square),
+    (Southwest, "southwest", Triangle),
+    (Tribal6, "tribal6", Diamond),
+    (Tribal4, "tribal4", Triangle),
+    (Tribal3, "tribal3", Triangle),
+    (Tribal2, "tribal2", Triangle),
+    (Tribal5, "tribal5", Diamond),
+    (XIllusions, "xIllusions", Diamond),
+    (ZanyTriangles, "zanyTriangles", Triangle),
+    (Pyramids, "pyramids", Triangle),
+    (PyramidsAbove, "pyramidsAbove", Square),
+    (ConfettiGrays, "confettiGrays", Square),
+    (ConfettiOutline, "confettiOutline", HollowSquare),
+    (ConfettiWhite, "confettiWhite", HollowSquare),
+    (Mosaic, "mosaic", Square),
+    (Lightning2, "lightning2", Wave),
+    (HeebieJeebies, "heebieJeebies", Wave),
+    (LightBulb, "lightBulb", HollowSquare),
+    (Gradient, "gradient", Triangle),
+    (TriangleParty, "triangleParty", Triangle),
+    // 124..=164: moons, teeth, stitching, checkers, basic geometric frames, certificates, coupons
+    (TwistedLines2, "twistedLines2", Band),
+    (Moons, "moons", Ring),
+    (Ovals, "ovals", Ring),
+    (DoubleDiamonds, "doubleDiamonds", Diamond),
+    (ChainLink, "chainLink", Diamond),
+    (Triangles, "triangles", Triangle),
+    (Tribal1, "tribal1", Triangle),
+    (MarqueeToothed, "marqueeToothed", Triangle),
+    (SharksTeeth, "sharksTeeth", Triangle),
+    (Sawtooth, "sawtooth", Triangle),
+    (SawtoothGray, "sawtoothGray", Triangle),
+    (PostageStamp, "postageStamp", Wave),
+    (WeavingStrips, "weavingStrips", Wave),
+    (ZigZag, "zigZag", Wave),
+    (CrossStitch, "crossStitch", Diamond),
+    (Gems, "gems", Diamond),
+    (CirclesRectangles, "circlesRectangles", Dash),
+    (CornerTriangles, "cornerTriangles", Band),
+    (CreaturesInsects, "creaturesInsects", Diamond),
+    (ZigZagStitch, "zigZagStitch", Wave),
+    (Checkered, "checkered", Square),
+    (CheckedBarBlack, "checkedBarBlack", Square),
+    (Marquee, "marquee", Dash),
+    (BasicWhiteDots, "basicWhiteDots", HollowSquare),
+    (BasicWideMidline, "basicWideMidline", Band),
+    (BasicWideOutline, "basicWideOutline", Band),
+    (BasicWideInline, "basicWideInline", Band),
+    (BasicThinLines, "basicThinLines", Band),
+    (BasicWhiteDashes, "basicWhiteDashes", Dash),
+    (BasicWhiteSquares, "basicWhiteSquares", HollowSquare),
+    (BasicBlackSquares, "basicBlackSquares", Square),
+    (BasicBlackDashes, "basicBlackDashes", Dash),
+    (BasicBlackDots, "basicBlackDots", Round),
+    (StarsTop, "starsTop", Star),
+    (CertificateBanner, "certificateBanner", Band),
+    (Handmade1, "handmade1", Band),
+    (Handmade2, "handmade2", Band),
+    (TornPaper, "tornPaper", Wave),
+    (TornPaperBlack, "tornPaperBlack", Wave),
+    (CouponCutoutDashes, "couponCutoutDashes", Dash),
+    (CouponCutoutDots, "couponCutoutDots", Round),
 }
 
 /// Which edge an ODT page border's distance is measured from (`eo:page-border-from`).

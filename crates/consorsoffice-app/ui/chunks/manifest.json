@@ -4,9 +4,9 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 319,
-    "totalSourceBytes": 6421144,
-    "totalBundleBytes": 6439389,
-    "lazySourceBytes": 435667
+    "totalSourceBytes": 6425007,
+    "totalBundleBytes": 6443252,
+    "lazySourceBytes": 436534
   },
   "chunks": [
     {
@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 435667,
-      "bundleBytes": 437643,
-      "sha256": "9c4a219023ce52c05c17380eab7e441d1fac8648fae0c345ea107db1f6173f52",
+      "sourceBytes": 436534,
+      "bundleBytes": 438510,
+      "sha256": "4638a090e9fec45a3ff135d5f9256bd325ab33fa423d3ec551a7a891958cab55",
       "files": [
         "base-model.js",
         "base-query-cache.js",
@@ -93,9 +93,9 @@
       "lazy": false,
       "output": "chunks/slide.bundle.js",
       "fileCount": 58,
-      "sourceBytes": 788066,
-      "bundleBytes": 791447,
-      "sha256": "5d942ebe44e835b04969dc6e46077fa78da5d3b508dd7a51b54893d9b5864c48",
+      "sourceBytes": 788169,
+      "bundleBytes": 791550,
+      "sha256": "333ab6f65f33fc7270116a5b863215bddf4a51b98dfdd25d77cd055dc835390b",
       "files": [
         "slide-svg.js",
         "slide-snap.js",
@@ -163,9 +163,9 @@
       "lazy": false,
       "output": "chunks/sheet-workbench.bundle.js",
       "fileCount": 143,
-      "sourceBytes": 2403246,
-      "bundleBytes": 2413397,
-      "sha256": "ee32c6fea4717add2bdc4cee9a0a2128ed35747ca9341b9ebe62069c884e09bb",
+      "sourceBytes": 2404658,
+      "bundleBytes": 2414809,
+      "sha256": "8bb3d78bb066c3970563556c47a0dd0c4a95344fd134a9d7335423ce54d46a82",
       "files": [
         "sheet-pivot-model.js",
         "sheet-row-height.js",
@@ -318,9 +318,9 @@
       "lazy": false,
       "output": "chunks/copilot.bundle.js",
       "fileCount": 64,
-      "sourceBytes": 1849083,
-      "bundleBytes": 1848435,
-      "sha256": "9650b32d571ff3a58a680658c6e39295fbc89ef6fa3c49e222e502784949cd2e",
+      "sourceBytes": 1850564,
+      "bundleBytes": 1849916,
+      "sha256": "0cf7515ff9855ea31eb355797447c8a9d6d8bfdc82d150d63c14129f7953ca26",
       "files": [
         "copilot-catalog.js",
         "copilot-text.js",

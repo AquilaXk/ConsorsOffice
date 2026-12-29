@@ -43,18 +43,22 @@
     const handoff = String(params.get("handoff") || "");
     const flavor = String(params.get("flavor") || "").toLowerCase();
     const recover = String(params.get("recover") || "");
-    return {
+    const shared = String(params.get("shared") || "");
+    const parsed = {
       module: MODULES.includes(raw) || raw === START ? raw : null,
       windowId: ID_PATTERN.test(windowId) ? windowId : "",
       handoff: ID_PATTERN.test(handoff) ? handoff : "",
       flavor: flavor === "pages" ? "pages" : "",
       recover: ID_PATTERN.test(recover) ? recover : "",
     };
+    if (ID_PATTERN.test(shared)) parsed.shared = shared;
+    return parsed;
   }
 
-  function formatWindowTitle(name, dirty) {
+  function formatWindowTitle(name, dirty, viewIndex = 0) {
     const shown = String(name || "").trim() || UNTITLED;
-    return (dirty ? DIRTY_MARK : "") + shown + " — " + APP_TITLE;
+    const suffix = Number.isInteger(viewIndex) && viewIndex > 0 ? ":" + viewIndex : "";
+    return (dirty ? DIRTY_MARK : "") + shown + suffix + " — " + APP_TITLE;
   }
 
   function baseName(raw) {
@@ -79,11 +83,16 @@
       item.name !== "" && NEW_KINDS.includes(item.kind);
   }
 
-  function popupUrl(kind, id, handoff, recover) {
+  function popupUrl(kind, id, handoff, recover, shared) {
     const base = kind === PAGES_KIND
       ? "?module=DOC&flavor=pages&win=" + id
       : "?module=" + kind + "&win=" + id;
-    return base + (handoff ? "&handoff=" + handoff : "") + (recover ? "&recover=" + recover : "");
+    return (
+      base +
+      (handoff ? "&handoff=" + handoff : "") +
+      (recover ? "&recover=" + recover : "") +
+      (shared ? "&shared=" + shared : "")
+    );
   }
 
   function createWindowBridge(deps) {
@@ -93,13 +102,15 @@
     const search = env.location && typeof env.location.search === "string" ? env.location.search : null;
     // A host without a query string (unit-test hosts) behaves as one unmanaged document window.
     const managed = search !== null;
-    const launch = managed ? parseLaunch(search) : { module: null, windowId: "", handoff: "", flavor: "", recover: "" };
+    const launch = managed ? parseLaunch(search) : { module: null, windowId: "", handoff: "", flavor: "", recover: "", shared: "" };
     const module = launch.module || (managed ? START : "DOC");
     const isStart = module === START;
     const handoffs = new Map();
     // Document names (opened or saved file names) per module; a managed window only ever has its own.
     let titles = {};
     let dirty = false;
+    let sharedViewIndex = 0;
+    let sharedPeerCount = 0;
     let lastReported = "";
     let closePrompt = null;
 
@@ -130,9 +141,33 @@
       return titles[mod || activeKind()] || (managed ? UNTITLED : "");
     }
 
+    function activeSharedViewIndex(mod) {
+      const target = mod || activeKind();
+      return target === "DOC" && sharedPeerCount > 0 && sharedViewIndex > 0 ? sharedViewIndex : 0;
+    }
+
+    function getDisplayDocumentName(mod) {
+      const base = getDocumentName(mod);
+      const idx = activeSharedViewIndex(mod);
+      if (!idx) return base;
+      return (base || UNTITLED) + ":" + idx;
+    }
+
+    function setSharedViewState(state = {}) {
+      const nextIndex = Number.isInteger(state.viewIndex) && state.viewIndex > 0 ? state.viewIndex : 0;
+      const nextPeers = Number.isInteger(state.peerCount) && state.peerCount > 0 ? state.peerCount : 0;
+      if (sharedViewIndex === nextIndex && sharedPeerCount === nextPeers) return;
+      sharedViewIndex = nextIndex;
+      sharedPeerCount = nextPeers;
+      refresh();
+      deps.onSharedViewChanged?.();
+    }
+
     function refresh() {
       const name = getDocumentName() || UNTITLED;
-      document.title = isStart ? APP_TITLE : formatWindowTitle(name, dirty);
+      const viewIdx = activeSharedViewIndex();
+      document.title = isStart ? APP_TITLE : formatWindowTitle(name, dirty, viewIdx);
+      host.__CONSORSOFFICE_RIBBON_CHROME__?.syncTitle?.();
       if (isStart || !desktopAvailable()) return;
       const key = JSON.stringify([name, dirty]);
       if (key === lastReported) return;
@@ -167,9 +202,9 @@
 
     // ---- spawning windows ------------------------------------------------------------------
 
-    function openPopup(kind, handoff, recover) {
+    function openPopup(kind, handoff, recover, shared) {
       const id = randomId(env);
-      env.open(popupUrl(kind, id, handoff, recover), "eo-" + id, POPUP_FEATURES);
+      env.open(popupUrl(kind, id, handoff, recover, shared), "eo-" + id, POPUP_FEATURES);
     }
 
     // The start window has done its job once a document window exists.
@@ -193,20 +228,22 @@
       return false;
     }
 
-    // Opens a second window on the same document: `createRecord(id)` stores the content under the
-    // new window id, then the new window restores it through its `recover` launch parameter.
-    async function duplicateDocument(createRecord) {
+    // Opens a second window on the same document: `createRecord(id)` stores the initial handoff
+    // snapshot under `id`, and when `options.sharedGroup` is present (PD-1130) both windows join
+    // the live shared buffer instead of diverging as independent copies.
+    async function duplicateDocument(createRecord, options = {}) {
       if (!canSpawnWindows()) return false;
       const kind = activeKind();
       if (!NEW_KINDS.includes(kind)) return false;
       const id = randomId(env);
+      const sharedGroup = ID_PATTERN.test(String(options?.sharedGroup || "")) ? String(options.sharedGroup) : "";
       const saved = await Promise.resolve(typeof createRecord === "function" ? createRecord(id) : false).catch(() => false);
       if (!saved) return false;
       if (desktopAvailable()) {
-        await shell("openDocumentWindow", { kind, recover: id });
+        await shell("openDocumentWindow", sharedGroup ? { kind, recover: id, sharedGroup } : { kind, recover: id });
         finishStartWindow();
       } else {
-        openPopup(kind, "", id);
+        openPopup(kind, "", id, sharedGroup);
       }
       return true;
     }
@@ -220,7 +257,9 @@
 
     async function listDocumentWindows() {
       if (!desktopAvailable()) {
-        return [{ id: launch.windowId || "current", title: getDocumentName() || UNTITLED, active: true }];
+        const sharedEntries = typeof deps.listSharedWindows === "function" ? deps.listSharedWindows() : [];
+        if (Array.isArray(sharedEntries) && sharedEntries.length > 1) return sharedEntries;
+        return [{ id: launch.windowId || "current", title: getDisplayDocumentName() || UNTITLED, active: true }];
       }
       const rows = await shell("listDocumentWindows", {});
       if (!Array.isArray(rows)) return [];
@@ -382,6 +421,7 @@
     // ---- closing ---------------------------------------------------------------------------
 
     async function closeWindow() {
+      deps.onBeforeCloseWindow?.();
       if (typeof deps.discardStoredState === "function") await Promise.resolve(deps.discardStoredState()).catch(() => {});
       if (desktopAvailable()) await shell("closeCurrentWindow", {});
       else if (typeof env.close === "function") env.close();
@@ -428,8 +468,9 @@
 
     async function runCloseRequest() {
       // A cell still being edited is committed and an edit the autosave has not compared yet is settled first.
+      deps.beforeClose?.();
       await deps.settleDirty?.();
-      if (!deps.isDirty()) return closeWindow();
+      if (!deps.isDirty() || deps.hasSharedPeers?.() === true) return closeWindow();
       ackPrompt();
       const choice = await askCloseChoice();
       if (choice === "cancel") return keepOpen();
@@ -714,7 +755,7 @@
 
     return {
       launch, module, isStart, isManaged: () => managed, canSpawnWindows, desktopAvailable,
-      start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getTitles, applyTitles,
+      start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getDisplayDocumentName, setSharedViewState, getTitles, applyTitles,
       newDocument, duplicateDocument, arrangeDocumentWindows, listDocumentWindows, focusDocumentWindow, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
       requestClose, requestQuit, closeWindow, requestOpenFile, chooseRecent, clearRecents, routeFile, applyLaunch, loadPending, bindStatusTooltips, runSmoke,
     };

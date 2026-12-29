@@ -272,4 +272,101 @@ export const docPagesPd471Steps = [
     );
     assert.equal(resetLabel, "나누기");
   }],
+  ["PD-1130 DOC 새 창 실시간 버퍼 공유: 두 창 동시 편집·서식·실행 취소·제목(:1/:2)·분할 창 공존·창 닫기", async (page) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.waitForSelector("#doc-editor");
+    await page.evaluate(() => {
+      const ed = document.getElementById("doc-editor");
+      ed.replaceChildren();
+      for (let i = 1; i <= 25; i += 1) {
+        const p = document.createElement("p");
+        p.textContent = `공유 문서 문단 ${i} — 두 창 실시간 동기화 검증 본문입니다.`;
+        ed.appendChild(p);
+      }
+      ed.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="view"]');
+    await page.waitForSelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="새 창"]');
+
+    // Click 새 창 to spawn a real second WebKit window on the same shared buffer.
+    const [page2] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.click('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="새 창"]'),
+    ]);
+    try {
+      await page2.setViewportSize({ width: 1360, height: 900 });
+      await page2.waitForSelector("#doc-editor p");
+      await page.waitForFunction(() => document.title.includes(":1"));
+      await page2.waitForFunction(() => document.title.includes(":2"));
+
+      const titles = {
+        t1: await page.title(),
+        t2: await page2.title(),
+        bar1: await page.textContent("#eo-titlebar-filename"),
+        bar2: await page2.textContent("#eo-titlebar-filename"),
+      };
+      assert.match(titles.t1, /:1 — ConsorsOffice$/);
+      assert.match(titles.t2, /:2 — ConsorsOffice$/);
+      assert.match(titles.bar1, /:1$/);
+      assert.match(titles.bar2, /:2$/);
+
+      // Independent scroll in page2 (with sync-scroll off); live edit in page1 keeps page2 scrollTop.
+      await page.evaluate(() => window.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.setSyncScroll?.(false));
+      await page2.evaluate(() => {
+        window.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.setSyncScroll?.(false);
+        document.querySelector(".doc-scroll-container").scrollTop = 420;
+      });
+      await page.evaluate(() => {
+        const p0 = document.querySelector("#doc-editor p");
+        p0.textContent = "첫 창 실시간 편집 반영 완료";
+        document.getElementById("doc-editor").dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page2.waitForFunction(() =>
+        document.querySelector("#doc-editor p")?.textContent === "첫 창 실시간 편집 반영 완료"
+      );
+      const scrollAfter1 = await page2.evaluate(() => document.querySelector(".doc-scroll-container").scrollTop);
+      assert.ok(scrollAfter1 >= 350, `창 2 스크롤 유지 (${scrollAfter1})`);
+
+      // Apply Bold in page2 -> syncs live to page1, and Undo in page1 reverts BOTH windows.
+      await page2.evaluate(() => {
+        const p0 = document.querySelector("#doc-editor p");
+        const t = p0.firstChild;
+        const r = document.createRange();
+        r.setStart(t, 0);
+        r.setEnd(t, 5);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        document.dispatchEvent(new Event("selectionchange"));
+        window.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__.toggle("bold");
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('#doc-editor p span.eo-run[data-eo-bold="true"]')?.textContent === "첫 창 실"
+      );
+      await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"));
+      await page2.waitForFunction(() =>
+        !document.querySelector('#doc-editor p span.eo-run[data-eo-bold="true"]')
+      );
+
+      // Coexistence with PD-1128 vertical split in page2 while editing in page1.
+      await page2.click('.eo-ribbon-tab[data-ribbon-tab="view"]');
+      await page2.click('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="나누기"]');
+      await page2.waitForSelector('#doc-split-pane-bottom:not([hidden]) #doc-editor-split p');
+      await page.evaluate(() => {
+        const p0 = document.querySelector("#doc-editor p");
+        p0.textContent = "분할 창 공존 실시간 반영";
+        document.getElementById("doc-editor").dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page2.waitForFunction(() =>
+        document.querySelector("#doc-editor-split p")?.textContent === "분할 창 공존 실시간 반영"
+      );
+
+      // Closing page2 drops `:1` suffix on surviving page1 without save prompt.
+      await page2.evaluate(() => window.__CONSORSOFFICE_CLOSE_REQUEST__());
+      await page.waitForFunction(() => !document.title.includes(":1"));
+      assert.doesNotMatch(await page.textContent("#eo-titlebar-filename"), /:1$/);
+    } finally {
+      if (!page2.isClosed()) await page2.close();
+    }
+  }],
 ];

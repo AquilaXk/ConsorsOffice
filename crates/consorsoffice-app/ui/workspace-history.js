@@ -90,7 +90,7 @@
     };
 
     function snapshotBytes(snap) {
-      if (snap?.kind === "doc-delta") {
+      if (snap?.kind === "doc-blocks") {
         return Math.max(256, jsonValueBytes(snap));
       }
       if (snap?.kind === "base-cells") {
@@ -140,6 +140,9 @@
     let grouped = false;
     let onRecordCommitted = null;
     let onRecordRetracted = null;
+    let onStepCompleted = null;
+    let steppingDepth = 0;
+    const recordCommitListeners = new Set();
     const beginGroup = () => {
       grouped = true;
     };
@@ -153,7 +156,23 @@
       if (!grouped) {
         stacks.record(record);
         if (typeof onRecordCommitted === "function") onRecordCommitted(record, meta || null, getEpoch());
+        for (const fn of recordCommitListeners) fn(record, meta || null, getEpoch());
       }
+    }
+
+    function pushRemoteRecord(record) {
+      if (!record) return false;
+      bumpEpoch();
+      return stacks.record(record);
+    }
+
+    function shiftRemoteStep(direction, inverse) {
+      bumpEpoch();
+      return stacks.shiftRemote(direction === "undo", inverse);
+    }
+
+    function snapshotStacks() {
+      return stacks.snapshotEntries();
     }
 
     // A step that was recorded for a change that did not happen (a cell entry cancelled with Esc).
@@ -244,26 +263,14 @@
       return true;
     }
 
-    async function stepDocDelta(record, commit) {
-      const editor = document.getElementById("doc-editor");
-      if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editor)) {
-        say("편집 제한이 적용된 문서입니다");
-        return false;
-      }
-      const applyFn = host.__CONSORSOFFICE_APPLY_DOC_BLOCK_DELTA__;
-      if (typeof applyFn !== "function") return false;
-      const targetMod = record.module || "DOC";
-      if (typeof activatePane === "function") await activatePane(targetMod);
-      const res = applyFn(record.blocks);
-      if (!res?.ok) return false;
+    async function stepDocBlocks(record, commit) {
+      const applyDelta = host.__CONSORSOFFICE_DOC_BLOCK_DELTA_APPLY__;
+      if (typeof applyDelta !== "function") return false;
+      const inverse = applyDelta(record);
+      if (!inverse) return false;
       bumpEpoch();
-      commit({ kind: "doc-delta", module: targetMod, blocks: res.beforeBlocks });
-      const panels = typeof deps.getWorkspacePanels === "function" ? deps.getWorkspacePanels() : null;
-      panels?.saveActiveDocTabState?.();
-      panels?.computeSmartStats?.();
-      panels?.renderModuleOutline?.(targetMod);
-      host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
-      host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
+      commit(inverse);
+      if (typeof activatePane === "function") await activatePane(record.module || "DOC");
       return true;
     }
 
@@ -275,23 +282,29 @@
           return false;
         }
         sheetDataStore[getActiveSheetName()] = getSheetController().snapshotDomSheetCells();
-        const apply = (target, commit) => (
-          target.kind === "delta"
-            ? stepSheetRecord(target, isUndo, commit)
-            : target.kind === "base-cells"
-              ? stepBaseCells(target, commit)
-              : target.kind === "doc-delta"
-                ? stepDocDelta(target, commit)
-                : stepSnapshot(target, isUndo, commit)
-        );
-        const done = await (isUndo ? stacks.undo(apply) : stacks.redo(apply));
-        if (done) say(isUndo ? "실행 취소" : "다시 실행");
-        return Boolean(done);
+        const preDocTab = docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
+        const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : target.kind === "doc-blocks" ? stepDocBlocks(target, commit) : stepSnapshot(target, isUndo, commit));
+        steppingDepth += 1;
+        let done = false;
+        try {
+          done = Boolean(await (isUndo ? stacks.undo(apply) : stacks.redo(apply)));
+          if (done) {
+            say(isUndo ? "실행 취소" : "다시 실행");
+            if (typeof onStepCompleted === "function") onStepCompleted(isUndo ? "undo" : "redo", preDocTab);
+          }
+        } finally {
+          steppingDepth = Math.max(0, steppingDepth - 1);
+        }
+        return done;
       });
     }
 
     return {
       pushRecord,
+      pushRemoteRecord,
+      shiftRemoteStep,
+      snapshotStacks,
+      isStepping: () => steppingDepth > 0,
       retractRecord,
       beginGroup,
       endGroup,
@@ -306,6 +319,12 @@
       setOnRecordCommitted: (fn, onRetract) => {
         onRecordCommitted = typeof fn === "function" ? fn : null;
         onRecordRetracted = typeof onRetract === "function" ? onRetract : null;
+      },
+      addRecordCommittedListener: (fn) => {
+        if (typeof fn === "function") recordCommitListeners.add(fn);
+      },
+      setOnStepCompleted: (fn) => {
+        onStepCompleted = typeof fn === "function" ? fn : null;
       },
     };
   }

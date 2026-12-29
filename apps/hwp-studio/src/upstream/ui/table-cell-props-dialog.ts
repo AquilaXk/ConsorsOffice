@@ -694,20 +694,22 @@ export class TableCellPropsDialog extends ModalDialog {
     // 3×3: 행(위/가운데/아래) × 열(왼쪽/가운데/오른쪽)
     // dir: 0=왼쪽, 1=오른쪽, 2=위, 3=아래, -1=없음(가운데)
     const capPositions = [
-      { dir: 0, sub: 0, svg: this.captionSvg('left-top') },   // 왼쪽 위
-      { dir: 2, sub: 0, svg: this.captionSvg('top') },        // 위
-      { dir: 1, sub: 0, svg: this.captionSvg('right-top') },  // 오른쪽 위
-      { dir: 0, sub: 1, svg: this.captionSvg('left-mid') },   // 왼쪽 가운데
-      { dir: -1, sub: 0, svg: this.captionSvg('none') },      // 가운데 = 캡션 없음
-      { dir: 1, sub: 1, svg: this.captionSvg('right-mid') },  // 오른쪽 가운데
-      { dir: 0, sub: 2, svg: this.captionSvg('left-bot') },   // 왼쪽 아래
-      { dir: 3, sub: 0, svg: this.captionSvg('bottom') },     // 아래
-      { dir: 1, sub: 2, svg: this.captionSvg('right-bot') },  // 오른쪽 아래
+      { dir: 0, sub: 0, label: '왼쪽 위', svg: this.captionSvg('left-top') },
+      { dir: 2, sub: 0, label: '위', svg: this.captionSvg('top') },
+      { dir: 1, sub: 0, label: '오른쪽 위', svg: this.captionSvg('right-top') },
+      { dir: 0, sub: 1, label: '왼쪽 가운데', svg: this.captionSvg('left-mid') },
+      { dir: -1, sub: 0, label: '캡션 없음', svg: this.captionSvg('none') },
+      { dir: 1, sub: 1, label: '오른쪽 가운데', svg: this.captionSvg('right-mid') },
+      { dir: 0, sub: 2, label: '왼쪽 아래', svg: this.captionSvg('left-bot') },
+      { dir: 3, sub: 0, label: '아래', svg: this.captionSvg('bottom') },
+      { dir: 1, sub: 2, label: '오른쪽 아래', svg: this.captionSvg('right-bot') },
     ];
     capPositions.forEach((pos) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tcp-caption-item';
+      btn.title = pos.label;
+      btn.setAttribute('aria-label', pos.label);
       appendSvgMarkup(btn, pos.svg);
       btn.dataset.dir = String(pos.dir);
       btn.dataset.sub = String(pos.sub);
@@ -799,7 +801,7 @@ export class TableCellPropsDialog extends ModalDialog {
       case 'none': inner = `${table}<line x1="10" y1="6" x2="44" y2="34" stroke="#c00" stroke-width="1.5"/>`; break;
       default: inner = table;
     }
-    return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+    return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
   }
 
   // ─── 테두리 탭 ──────────────────────────────────
@@ -837,6 +839,7 @@ export class TableCellPropsDialog extends ModalDialog {
         // 이중 실선 SVG
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 48 10');
+        svg.setAttribute('aria-hidden', 'true');
         const l1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         l1.setAttribute('x1', '0'); l1.setAttribute('y1', '3');
         l1.setAttribute('x2', '48'); l1.setAttribute('y2', '3');
@@ -850,6 +853,7 @@ export class TableCellPropsDialog extends ModalDialog {
       } else {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 48 10');
+        svg.setAttribute('aria-hidden', 'true');
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         line.setAttribute('x1', '0'); line.setAttribute('y1', '5');
         line.setAttribute('x2', '48'); line.setAttribute('y2', '5');
@@ -917,6 +921,7 @@ export class TableCellPropsDialog extends ModalDialog {
     this.borderPreviewSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.borderPreviewSvg.classList.add('tcp-border-preview-svg');
     this.borderPreviewSvg.setAttribute('viewBox', '0 0 120 100');
+    this.borderPreviewSvg.setAttribute('aria-hidden', 'true');
     previewWrap.appendChild(this.borderPreviewSvg);
     previewWrap.appendChild(mkDirBtn('▶', 'tcp-dir-right', 1)); // 오른
     previewWrap.appendChild(document.createElement('span'));      // 좌하 빈칸
@@ -1051,8 +1056,8 @@ export class TableCellPropsDialog extends ModalDialog {
       const dashMap: Record<number, string> = {
         2: '6,3', 3: '2,2', 4: '8,3,2,3', 5: '8,3,2,3,2,3', 6: '12,3',
       };
-      if (b.type === 7) {
-        // 이중선
+      if (b.type === 8) {
+        // 이중선 (HWP Double=8, PD-1132)
         const offset = w * 0.8;
         for (const off of [-offset, offset]) {
           const line = document.createElementNS(ns, 'line');

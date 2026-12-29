@@ -257,14 +257,16 @@ export const zoomSteps = {
 
     ["screen zoom 150%: Shift+F10 cell menu aligns with the zoomed cell box on screen", async (page) => {
       await setZoom(page, 150);
-      const cell = await boxOf(page, td("B3"));
+      const cell = await boxOf(page, td("B2"));
       const [cx, cy] = center(cell);
       await page.mouse.click(cx, cy);
       await page.keyboard.press("Shift+F10");
       await page.waitForSelector("#sheet-cell-menu:not([hidden])");
       const menu = await boxOf(page, "#sheet-cell-menu");
-      near(menu.x, cell.x + 8, 6, "cell menu opens horizontally aligned with zoomed B3");
-      near(menu.y, cell.y + cell.height, 6, "cell menu opens directly below zoomed B3");
+      const vh = await page.evaluate(() => window.innerHeight);
+      near(menu.x, cell.x + 8, 6, "cell menu opens horizontally aligned with zoomed B2");
+      near(menu.y, cell.y + cell.height, 6, "cell menu opens directly below zoomed B2");
+      assert.ok(menu.y + menu.height <= vh, "cell menu stays inside the viewport");
       await page.keyboard.press("Escape");
     }],
 

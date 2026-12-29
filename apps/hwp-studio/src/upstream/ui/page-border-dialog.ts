@@ -173,6 +173,7 @@ export class PageBorderDialog extends ModalDialog {
     previewWrap.style.cssText = 'display:grid;grid-template-columns:28px 142px 28px;grid-template-rows:26px 112px 26px;gap:4px;align-items:center;justify-items:center;';
     this.previewSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.previewSvg.setAttribute('viewBox', '0 0 142 112');
+    this.previewSvg.setAttribute('aria-hidden', 'true');
     this.previewSvg.style.cssText = `width:142px;height:112px;grid-column:2;grid-row:2;background:${DOC_PAPER_COLOR};`;
     previewWrap.append(
       this.sideButton('위쪽', 'Top', '2', '1'),

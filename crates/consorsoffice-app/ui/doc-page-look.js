@@ -9,10 +9,12 @@
   // tabs (`doc-para-border.js`), the shared palette (`color-picker.js`) and the settings edit with undo (`doc-word-layout.js`);
   // (2) no library holds a page border; (3) the rest is plain DOM work. The border's room is a box on each page
   // (`doc-page-overlays.js` calls `showOn`), the color the editor's `--doc-page-color` that the page sheets inherit.
-  // PD-1101 adds art (picture) borders (16 ECMA-376 ST_Border values), header/footer surround options
+  // PD-1101 adds art (picture) borders, header/footer surround options
   // (`w:bordersDoNotSurroundHeader` / `w:bordersDoNotSurroundFooter`), and ODT 3-D border round-tripping.
   // PD-1102 adds display scope (`firstPage` / `notFirstPage`), always-in-front z-order (`w:zOrder`),
   // and `alignBordersAndEdges` (`w:alignBordersAndEdges`) aligned 1:1 with reference real captures.
+  // PD-1131 expands decorative page border art motifs to the full 164 ECMA-376 `ST_Border` catalog in
+  // exact reference dropdown order with seamless horizontal/vertical band tiling and full-color/recolorable SVG.
   // Per-section page borders (`이 구역`) ride in `eoWordMeta.sectionSetups` (`PD-474`).
 
   const SIDES = ["top", "right", "bottom", "left"];
@@ -67,14 +69,15 @@
 
   function applyArtBorderStyle(styleObj, border, activeSides, sizePt) {
     const color = border[activeSides[0]]?.color || "";
-    const uri = host.__CONSORSOFFICE_BORDER_STYLES__?.artBorderImageUrl?.(border.art, color);
+    const bs = host.__CONSORSOFFICE_BORDER_STYLES__;
+    const uri = bs?.artBorderImageUrl?.(border.art, color);
     if (!uri) return false;
     const width = Math.max(4, Math.round(sizePt * PX_PER_PT));
     styleObj.borderStyle = "solid";
     styleObj.borderColor = "transparent";
     styleObj.borderImageSource = 'url("' + uri + '")';
     styleObj.borderImageSlice = "30";
-    styleObj.borderImageRepeat = "space";
+    styleObj.borderImageRepeat = bs?.isArtBand?.(border.art) ? "round" : "space";
     styleObj.borderWidth = SIDES.map((s) => (activeSides.includes(s) ? width + "px" : "0px")).join(" ");
     styleObj.borderImageWidth = SIDES.map((s) => (activeSides.includes(s) ? width + "px" : "0px")).join(" ");
     return true;
@@ -566,6 +569,21 @@
     let alignBordersAndEdges = false;
     let spaces = { top: DEFAULT_SPACE_PT, bottom: DEFAULT_SPACE_PT, left: DEFAULT_SPACE_PT, right: DEFAULT_SPACE_PT };
     let lastHiddenSpace = String(DEFAULT_SPACE_PT);
+
+    // Populate all 164 ECMA-376 ST_Border art motifs + (없음) from border-styles.js (PD-1131).
+    const artSelInit = byId("doc-pg-art");
+    const artList = host.__CONSORSOFFICE_BORDER_STYLES__?.PAGE_BORDER_ARTS;
+    if (artSelInit && Array.isArray(artList) && artSelInit.querySelectorAll("option").length !== artList.length) {
+      artSelInit.replaceChildren();
+      for (const [value, label] of artList) {
+        const opt = document.createElement("option");
+        opt.value = value;
+        opt.textContent = label;
+        artSelInit.appendChild(opt);
+      }
+      if (typeof host.Event === "function") artSelInit.dispatchEvent(new host.Event("change", { bubbles: false }));
+      else artSelInit.dispatchEvent({ type: "change", target: artSelInit, bubbles: false });
+    }
 
     const lineOf = (side) => ({ style, eighths, color, space: spaces[side] ?? DEFAULT_SPACE_PT });
     const spaceOk = () => {

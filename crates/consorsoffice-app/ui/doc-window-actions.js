@@ -135,9 +135,10 @@
         feedback("새 창은 데스크톱 앱에서 열 수 있습니다");
         return;
       }
+      const sharedGroup = typeof deps.ensureSharedGroup === "function" ? deps.ensureSharedGroup() : "";
       let opened = false;
       try {
-        opened = await windowBridge.duplicateDocument(deps.duplicateRecord);
+        opened = await windowBridge.duplicateDocument(deps.duplicateRecord, sharedGroup ? { sharedGroup } : undefined);
       } catch {
         opened = false;
       }
@@ -225,9 +226,18 @@
       doc.body?.appendChild?.(menu);
       const rect = trigger ? (host.__CONSORSOFFICE_ZOOM__?.screenRect?.(trigger) ?? trigger.getBoundingClientRect?.()) : null;
       menu.style.position = "fixed";
-      menu.style.left = Math.max(8, Math.round(rect?.left || 16)) + "px";
-      menu.style.top = Math.round((rect?.bottom || 120) + 2) + "px";
       menu.style.zIndex = "12000";
+      const vw = Number(host.innerWidth || doc.documentElement?.clientWidth || 1280);
+      const vh = Number(host.innerHeight || doc.documentElement?.clientHeight || 860);
+      const mRect = menu.getBoundingClientRect?.();
+      const mw = Number(mRect?.width || 220);
+      const mh = Number(mRect?.height || 80);
+      const rawLeft = Math.round(rect?.left || 16);
+      const rawTop = Math.round((rect?.bottom || 120) + 2);
+      const clampedLeft = Math.max(8, Math.min(rawLeft, Math.max(8, Math.floor(vw - mw - 8))));
+      const clampedTop = Math.max(8, Math.min(rawTop, Math.max(8, Math.floor(vh - mh - 8))));
+      menu.style.left = clampedLeft + "px";
+      menu.style.top = clampedTop + "px";
       trigger?.setAttribute?.("aria-expanded", "true");
       const onOutside = (ev) => {
         if (!menu.contains(ev.target) && (!trigger || !trigger.contains(ev.target))) closeSwitchMenu();

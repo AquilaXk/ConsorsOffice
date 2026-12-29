@@ -175,6 +175,24 @@
     }
   }
 
+  function diffCopyContent(srcRoot, dstRoot, cloneFn) {
+    const srcKids = contentChildren(srcRoot);
+    const dstKids = contentChildren(dstRoot);
+    if (srcKids.length === dstKids.length) {
+      let changed = false;
+      for (let i = 0; i < srcKids.length; i += 1) {
+        if (!nodesEqual(srcKids[i], dstKids[i])) {
+          dstKids[i].replaceWith(cloneFn(srcKids[i]));
+          changed = true;
+        }
+      }
+      return changed;
+    }
+    for (const old of dstKids) old.remove();
+    for (const src of srcKids) dstRoot.appendChild(cloneFn(src));
+    return true;
+  }
+
   function createDocWindowSplit(deps) {
     const doc = deps.document || host.document;
     const getActiveModule = deps.getActiveModule || (() => "DOC");
@@ -313,24 +331,6 @@
         if (val === null || val === undefined) botEd.removeAttribute?.(attr);
         else botEd.setAttribute?.(attr, val);
       }
-    }
-
-    function diffCopyContent(srcRoot, dstRoot, cloneFn) {
-      const srcKids = contentChildren(srcRoot);
-      const dstKids = contentChildren(dstRoot);
-      if (srcKids.length === dstKids.length) {
-        let changed = false;
-        for (let i = 0; i < srcKids.length; i += 1) {
-          if (!nodesEqual(srcKids[i], dstKids[i])) {
-            dstKids[i].replaceWith(cloneFn(srcKids[i]));
-            changed = true;
-          }
-        }
-        return changed;
-      }
-      for (const old of dstKids) old.remove();
-      for (const src of srcKids) dstRoot.appendChild(cloneFn(src));
-      return true;
     }
 
     function syncFromTop(options = {}) {
@@ -863,5 +863,14 @@
     };
   }
 
+  host.__CONSORSOFFICE_DOC_DOM_DIFF__ = Object.freeze({
+    isNonContentChild,
+    contentChildren,
+    nodesEqual,
+    pathOfPoint,
+    pointFromPath,
+    diffCopyContent,
+    applyBrowserSelection,
+  });
   host.__CONSORSOFFICE_CREATE_DOC_WINDOW_SPLIT__ = createDocWindowSplit;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -1879,6 +1879,25 @@
   --home-kind-pdf-bg: #dc2626;
   --home-kind-conv: #cbd5e1;
   --home-kind-conv-bg: #64748b;
+
+  /* 두 톤 SVG 아이콘 다크 팔레트 (PD-1132): 밝은 파스텔·흰 채움은 어두운 톤으로 내려 흰 선 뭉개짐을 막고,
+     저대비 강조 색은 WCAG 3:1 이상(실측 5.3:1~8.9:1)으로 끌어올린다. */
+  --icon-dark-white: #3b424d;
+  --icon-dark-neutral: #343b45;
+  --icon-dark-blue-fill: #1f3352;
+  --icon-dark-green-fill: #1a3829;
+  --icon-dark-orange-fill: #45281f;
+  --icon-dark-amber-fill: #423418;
+  --icon-dark-red-fill: #472027;
+  --icon-dark-purple-fill: #2f244a;
+  --icon-dark-cyan-fill: #193842;
+  --icon-dark-blue: #60a5fa;
+  --icon-dark-green: #34d399;
+  --icon-dark-orange: #fb923c;
+  --icon-dark-amber: #fbbf24;
+  --icon-dark-red: #f87171;
+  --icon-dark-purple: #a78bfa;
+  --icon-dark-cyan: #38bdf8;
 }
 
 .visually-hidden {

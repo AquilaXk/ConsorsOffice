@@ -266,6 +266,7 @@ function normalizeFormatCopyParaProps(props: Partial<ParaProperties>): Partial<P
 
 function createOverlaySvg(): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
   svg.style.width = '100%';
   svg.style.height = '100%';
   svg.style.overflow = 'visible';

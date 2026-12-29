@@ -234,7 +234,7 @@ test("그림 테두리 selection, width switch, preview and save round-trip (PD-
   const h = await createRunHarness([p("본문")]);
   await run(h, "layout-page-border");
   const artSel = byId(h, "doc-pg-art");
-  assert.equal(artSel.querySelectorAll("option").length, 17, "(없음) + 16 art borders");
+  assert.equal(artSel.querySelectorAll("option").length, 165, "(없음) + 164 art borders (PD-1131)");
   change(h, "doc-pg-art", "hearts");
   assert.equal(byId(h, "doc-pg-style").disabled, true, "line style disables when art border is active");
   assert.equal(byId(h, "doc-pg-width").querySelectorAll("option").length, 31, "art width uses 1..31 pt");

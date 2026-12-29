@@ -148,13 +148,10 @@ fn art_motif(
     size: f64,
     rgb: u32,
 ) {
+    use crate::rich_page_look::ArtPdfGlyph;
     let r = (size * 0.36).max(1.2);
-    match art {
-        RichPageBorderArt::BasicBlackDots
-        | RichPageBorderArt::Apples
-        | RichPageBorderArt::Balloons3Colors
-        | RichPageBorderArt::Moons => {
-            // Regular octagon/diamond approximation of a filled dot/motif in PDF operators.
+    match art.pdf_glyph() {
+        ArtPdfGlyph::Round => {
             let mut op = String::new();
             let d = r * 0.72;
             let _ = write!(
@@ -172,15 +169,48 @@ fn art_motif(
             );
             canvas.push_raw_op(op);
         }
-        RichPageBorderArt::BasicBlackSquares
-        | RichPageBorderArt::CakeSlice
-        | RichPageBorderArt::ChainLink => {
+        ArtPdfGlyph::Ring => {
+            let mut op = String::new();
+            let d = r * 0.72;
+            let stroke_w = (r * 0.32).max(0.6);
+            let _ = write!(
+                op,
+                "q {} RG {stroke_w:.2} w {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l s Q",
+                rgb_ops(rgb),
+                cx, cy + r,
+                cx + d, cy + d,
+                cx + r, cy,
+                cx + d, cy - d,
+                cx, cy - r,
+                cx - d, cy - d,
+                cx - r, cy,
+                cx - d, cy + d
+            );
+            canvas.push_raw_op(op);
+        }
+        ArtPdfGlyph::Square => {
             canvas.fill_rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7, rgb);
         }
-        RichPageBorderArt::BasicBlackDashes => {
+        ArtPdfGlyph::HollowSquare => {
+            let mut op = String::new();
+            let s = r * 1.6;
+            let stroke_w = (r * 0.32).max(0.6);
+            let _ = write!(
+                op,
+                "q {} RG {stroke_w:.2} w {:.2} {:.2} {s:.2} {s:.2} re S Q",
+                rgb_ops(rgb),
+                cx - s * 0.5,
+                cy - s * 0.5
+            );
+            canvas.push_raw_op(op);
+        }
+        ArtPdfGlyph::Dash => {
             canvas.fill_rect(cx - r, cy - r * 0.35, r * 2.0, r * 0.7, rgb);
         }
-        RichPageBorderArt::Triangles | RichPageBorderArt::Trees => {
+        ArtPdfGlyph::Band => {
+            canvas.fill_rect(cx - r * 1.15, cy - r * 0.45, r * 2.3, r * 0.9, rgb);
+        }
+        ArtPdfGlyph::Triangle => {
             let mut op = String::new();
             let _ = write!(
                 op,
@@ -195,9 +225,22 @@ fn art_motif(
             );
             canvas.push_raw_op(op);
         }
-        RichPageBorderArt::DiamondsGray
-        | RichPageBorderArt::Hearts
-        | RichPageBorderArt::MusicNotes => {
+        ArtPdfGlyph::Heart => {
+            let mut op = String::new();
+            let _ = write!(
+                op,
+                "q {} rg {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l h f Q",
+                rgb_ops(rgb),
+                cx, cy - r,
+                cx + r, cy + r * 0.25,
+                cx + r * 0.5, cy + r * 0.9,
+                cx, cy + r * 0.35,
+                cx - r * 0.5, cy + r * 0.9,
+                cx - r, cy + r * 0.25
+            );
+            canvas.push_raw_op(op);
+        }
+        ArtPdfGlyph::Diamond => {
             let mut op = String::new();
             let _ = write!(
                 op,
@@ -214,9 +257,21 @@ fn art_motif(
             );
             canvas.push_raw_op(op);
         }
-        RichPageBorderArt::Stars
-        | RichPageBorderArt::StarsBlack
-        | RichPageBorderArt::Snowflakes => {
+        ArtPdfGlyph::Wave => {
+            let mut op = String::new();
+            let stroke_w = (r * 0.36).max(0.7);
+            let _ = write!(
+                op,
+                "q {} RG {stroke_w:.2} w {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l S Q",
+                rgb_ops(rgb),
+                cx - r, cy,
+                cx - r * 0.35, cy + r * 0.75,
+                cx + r * 0.35, cy - r * 0.75,
+                cx + r, cy
+            );
+            canvas.push_raw_op(op);
+        }
+        ArtPdfGlyph::Star => {
             let inner = r * 0.45;
             let mut op = String::new();
             let _ = write!(op, "q {} rg", rgb_ops(rgb));

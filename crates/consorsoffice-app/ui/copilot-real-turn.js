@@ -9,12 +9,10 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, rollbackDocDelta, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply, isEmbedHwp } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply, isEmbedHwp } = deps;
 
     async function apply(mod, mode, operations, turnId, segments, beforeSnap, options = {}) {
       const pendingSheetStep = options?.pendingSheetStep || null;
-      const docDeltaIndices = options?.docDeltaIndices || null;
-      const beforeDocBlocks = options?.beforeDocBlocks || null;
       const isHwpEmbedTurn = () => mod === "HWP" && Boolean(isEmbedHwp?.());
       const instant = options?.instantApply !== undefined
         ? Boolean(options.instantApply)
@@ -39,7 +37,6 @@
           if (applied) {
             const commitMeta = {
               ...(pendingSheetStep ? { pendingSheetStep } : {}),
-              ...(docDeltaIndices && beforeDocBlocks ? { docDeltaIndices, beforeDocBlocks } : {}),
               hwpUndoSteps: isHwpEmbedTurn() ? instantHwpUndoSteps : 0,
             };
             commit(beforeSnap, turnId, mod, locations, commitMeta);
@@ -172,8 +169,6 @@
         if (state.discarded && applied) {
           if (pendingSheetStep && !beforeSnap && typeof rollbackSheetStep === "function") {
             await rollbackSheetStep(pendingSheetStep, turnId);
-          } else if (beforeDocBlocks && !beforeSnap && typeof rollbackDocDelta === "function") {
-            rollbackDocDelta(beforeDocBlocks);
           } else if (beforeSnap) {
             await restoreSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
           }
@@ -183,7 +178,6 @@
         if (applied) {
           const commitMeta = {
             ...(pendingSheetStep ? { pendingSheetStep } : {}),
-            ...(docDeltaIndices && beforeDocBlocks ? { docDeltaIndices, beforeDocBlocks } : {}),
             hwpUndoSteps: isHwpEmbedTurn() ? Math.max(1, hwpUndoSteps) : 0,
           };
           commit(beforeSnap, turnId, mod, locations, commitMeta);
@@ -402,7 +396,6 @@
       applyOperations: deps.applyOperations,
       restoreSnapshot: deps.restoreWorkspaceSnapshot,
       rollbackSheetStep: deps.rollbackSheetStep,
-      rollbackDocDelta: deps.rollbackDocDelta,
       beginGroup: () => deps.beginHistoryGroup?.(),
       endGroup: () => deps.endHistoryGroup?.(),
       commit: deps.commit,

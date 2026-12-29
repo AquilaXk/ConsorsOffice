@@ -1494,7 +1494,7 @@ Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0
 - **openai/openai-agents-python (MIT, Copyright (c) OpenAI)** — Source: https://github.com/openai/openai-agents-python:
   - Fail-closed input guardrail / tripwire enforcement for prompt boundaries and vision egress policy: adapted into `crates/consorsoffice-app/src/copilot/{prompt.rs,llm_client.rs}` and `crates/consorsoffice-app/ui/copilot-actions.js`.
 
-## Copilot agent harness Round-2 architecture, taint, pinning, indexing and critic patterns (`PD-1130`)
+## Copilot agent harness Round-2 architecture, taint, pinning, indexing and critic patterns (`PD-1133`)
 
 Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0 reference architecture below was reimplemented cleanly in pure Rust or zero-npm plain JavaScript with fail-closed resource bounds and malicious-input tests; zero GPL-3.0, AGPL-3.0, or CC-BY-SA-4.0 code or datasets were imported.
 

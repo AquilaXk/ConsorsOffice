@@ -607,8 +607,8 @@
       renderButtons(currentState);
       renderSampleDrawer(state.sampleDiff);
       renderErrorSamples(currentState);
-      bar.hidden = false;
       bar.classList?.toggle?.("eo-copilot-preview-busy", busy);
+      bar.hidden = false;
       visible = true;
       bindDocEscape();
       openLayerPopover();

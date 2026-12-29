@@ -18,9 +18,9 @@ use crate::smoke::SmokeProbe;
 use crate::tracked_files::{open_regular, Fingerprint, TrackedFile, TrackedFiles};
 use crate::window_state::{MonitorRect, WindowGeometry};
 use crate::windows::{
-    display_name, is_window_label, new_label, path_key, window_title, window_url_with_recovery,
-    CloseAction, PendingOpen, PendingOpenQueue, PendingOpenView, PromptState, WindowKind,
-    WindowRegistry, PRIMARY_LABEL,
+    display_name, is_shared_group_id, is_window_label, new_label, path_key, window_title,
+    window_url_with_options, CloseAction, PendingOpen, PendingOpenQueue, PendingOpenView,
+    PromptState, WindowKind, WindowRegistry, PRIMARY_LABEL,
 };
 use serde::Serialize;
 use std::fs;
@@ -228,11 +228,20 @@ impl AppWindows {
         }
         let OpenTarget { canonical, shown } = OpenTarget::of(path).ok()?;
         // A path another window shows keeps its owner; the saving window simply stays untracked.
-        let claimed = locked(&self.registry)
-            .claim_path(label, path_key(&canonical))
-            .is_ok();
+        let (claimed, members) = {
+            let mut reg = locked(&self.registry);
+            let claimed = reg.claim_path(label, path_key(&canonical)).is_ok();
+            let members = reg.shared_group_members(label);
+            (claimed, members)
+        };
         match fingerprint {
-            Some(fp) if claimed => locked(&self.files).track(label, canonical, shown.clone(), fp),
+            Some(fp) if claimed => {
+                if members.is_empty() {
+                    locked(&self.files).track(label, canonical, shown.clone(), fp);
+                } else {
+                    locked(&self.files).track_group(&members, canonical, shown.clone(), fp);
+                }
+            }
             _ => locked(&self.files).untrack(label),
         }
         Some(shown)
@@ -369,6 +378,7 @@ fn build_window(
     label: &str,
     smoke_secondary: bool,
     recover_id: Option<&str>,
+    shared_group: Option<&str>,
 ) -> Result<WebviewWindow, String> {
     let work_area = monitor_logical_work_area(app);
     let min = kind.min_inner_size();
@@ -385,7 +395,7 @@ fn build_window(
     let mut builder = WebviewWindowBuilder::new(
         app,
         label,
-        WebviewUrl::App(window_url_with_recovery(kind, label, recover_id).into()),
+        WebviewUrl::App(window_url_with_options(kind, label, recover_id, shared_group).into()),
     )
     .title(title)
     .inner_size(size.0, size.1)
@@ -452,17 +462,18 @@ pub fn create_registered_window(
     kind: WindowKind,
     label: &str,
 ) -> Result<(), String> {
-    create_registered_window_with_recovery(app, kind, label, None)
+    create_registered_window_with_options(app, kind, label, None, None)
 }
 
-fn create_registered_window_with_recovery(
+fn create_registered_window_with_options(
     app: &AppHandle,
     kind: WindowKind,
     label: &str,
     recover_id: Option<&str>,
+    shared_group: Option<&str>,
 ) -> Result<(), String> {
     let secondary = app.try_state::<SmokeProbe>().is_some() && label != PRIMARY_LABEL;
-    build_window(app, kind, label, secondary, recover_id).map(|window| {
+    build_window(app, kind, label, secondary, recover_id, shared_group).map(|window| {
         let _ = window.set_focus();
     })
 }
@@ -485,25 +496,51 @@ pub(crate) fn check_window_limit(registry: &WindowRegistry) -> Result<(), String
 
 /// Registers and creates a window of `kind` with a fresh label.
 pub fn create_new_window(app: &AppHandle, kind: WindowKind) -> Result<String, String> {
-    create_new_window_with_recovery(app, kind, None)
+    create_new_window_with_options(app, kind, None, None, None)
 }
 
-fn create_new_window_with_recovery(
+fn apply_native_titles(app: &AppHandle, titles: &[(String, String)]) {
+    for (label, title) in titles {
+        if let Some(target) = app.get_webview_window(label) {
+            let _ = target.set_title(title);
+        }
+    }
+}
+
+fn create_new_window_with_options(
     app: &AppHandle,
     kind: WindowKind,
     recover_id: Option<&str>,
+    shared_group: Option<&str>,
+    source_label: Option<&str>,
 ) -> Result<String, String> {
     let state = app.state::<AppWindows>();
     let label = state.next_label();
-    {
+    let group_titles = {
         let mut registry = locked(&state.registry);
         check_window_limit(&registry)?;
         registry.register(&label, kind);
+        match (shared_group, source_label) {
+            (Some(group), Some(src)) if kind == WindowKind::Doc => {
+                registry.join_shared_group(src, &label, group)
+            }
+            _ => Vec::new(),
+        }
+    };
+    if let (Some(_), Some(src)) = (shared_group, source_label) {
+        if kind == WindowKind::Doc {
+            locked(&state.files).clone_to(src, &label);
+        }
     }
-    if let Err(err) = create_registered_window_with_recovery(app, kind, &label, recover_id) {
-        locked(&state.registry).remove(&label);
+    if let Err(err) =
+        create_registered_window_with_options(app, kind, &label, recover_id, shared_group)
+    {
+        let (_, refreshed) = locked(&state.registry).remove_and_refresh_titles(&label);
+        locked(&state.files).untrack(&label);
+        apply_native_titles(app, &refreshed);
         return Err(err);
     }
+    apply_native_titles(app, &group_titles);
     Ok(label)
 }
 
@@ -632,7 +669,8 @@ fn attach_handlers(app: &AppHandle, window: &WebviewWindow) {
                 .forget(&label);
             let state = app.state::<AppWindows>();
             state.persist_geometry();
-            locked(&state.registry).remove(&label);
+            let (_, refreshed_titles) = locked(&state.registry).remove_and_refresh_titles(&label);
+            apply_native_titles(&app, &refreshed_titles);
             let untaken = locked(&state.pending).take(&label).is_some();
             let removed = if untaken {
                 state.abandon_open_keeping_recent(&label, false)
@@ -883,7 +921,13 @@ pub fn tracked_file(app: &AppHandle, label: &str) -> Option<TrackedFile> {
 /// Without a fingerprint the old one stays, so the next save asks instead of assuming.
 pub fn note_written(app: &AppHandle, label: &str, fingerprint: Option<Fingerprint>) {
     if let Some(fingerprint) = fingerprint {
-        locked(&app.state::<AppWindows>().files).set_fingerprint(label, fingerprint);
+        let state = app.state::<AppWindows>();
+        let members = locked(&state.registry).shared_group_members(label);
+        if members.is_empty() {
+            locked(&state.files).set_fingerprint(label, fingerprint);
+        } else {
+            locked(&state.files).set_fingerprint_for_labels(&members, fingerprint);
+        }
     }
 }
 
@@ -946,8 +990,10 @@ fn parse_document_kind(kind: &str) -> Result<WindowKind, WindowError> {
 pub async fn open_document_window(
     _caller: ShellCaller,
     app: AppHandle,
+    window: WebviewWindow,
     kind: String,
     recover: Option<String>,
+    shared_group: Option<String>,
 ) -> Result<OpenOutcome, WindowError> {
     let kind = parse_document_kind(&kind)?;
     let validated_recover = recover
@@ -957,9 +1003,28 @@ pub async fn open_document_window(
         .map(crate::recovery::validate_recovery_id)
         .transpose()
         .map_err(WindowError::new)?;
-    match validated_recover.as_deref() {
-        Some(id) => create_new_window_with_recovery(&app, kind, Some(id)),
-        None => create_new_window(&app, kind),
+    let validated_shared = shared_group
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            if is_shared_group_id(s) {
+                Ok(s)
+            } else {
+                Err("올바르지 않은 공유 문서 식별자입니다.".to_string())
+            }
+        })
+        .transpose()
+        .map_err(WindowError::new)?;
+    match (validated_recover.as_deref(), validated_shared) {
+        (None, None) => create_new_window(&app, kind),
+        (recover_id, shared) => create_new_window_with_options(
+            &app,
+            kind,
+            recover_id,
+            shared,
+            shared.map(|_| window.label()),
+        ),
     }
     .map_err(WindowError::new)?;
     Ok(OpenOutcome::OPENED)
@@ -1159,10 +1224,8 @@ pub fn report_window_state(
         return;
     }
     let state = app.state::<AppWindows>();
-    let title = locked(&state.registry).set_state(window.label(), &name, dirty);
-    if let Some(title) = title {
-        let _ = window.set_title(&title);
-    }
+    let titles = locked(&state.registry).set_state_for_group(window.label(), &name, dirty);
+    apply_native_titles(&app, &titles);
 }
 
 /// The page's close prompt ended with the window staying open (cancel, or the save failed): the

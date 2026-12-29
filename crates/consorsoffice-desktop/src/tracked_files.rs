@@ -270,6 +270,35 @@ impl TrackedFiles {
             entry.fingerprint = fingerprint;
         }
     }
+
+    /// Clones `from_label`'s tracked file binding to `to_label` for a shared-buffer view (`PD-1130`).
+    pub fn clone_to(&mut self, from_label: &str, to_label: &str) -> bool {
+        let Some(entry) = self.by_label.get(from_label).cloned() else {
+            return false;
+        };
+        self.by_label.insert(to_label.to_string(), entry);
+        true
+    }
+
+    /// Tracks the same saved file across every window sharing a live buffer (`PD-1130`).
+    pub fn track_group(
+        &mut self,
+        labels: &[String],
+        path: PathBuf,
+        shown: PathBuf,
+        fingerprint: Fingerprint,
+    ) {
+        for label in labels {
+            self.track(label, path.clone(), shown.clone(), fingerprint);
+        }
+    }
+
+    /// Updates the expected disk fingerprint across every window sharing a live buffer (`PD-1130`).
+    pub fn set_fingerprint_for_labels(&mut self, labels: &[String], fingerprint: Fingerprint) {
+        for label in labels {
+            self.set_fingerprint(label, fingerprint);
+        }
+    }
 }
 
 #[cfg(test)]

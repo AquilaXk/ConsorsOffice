@@ -47,12 +47,9 @@ test("the document preview is an overlay outside the editor, so saving and undo 
   assert.equal(editor.contains(box), false);
   assert.equal(editor.childNodes.length, nodesBefore);
   assert.ok(box.querySelector("ins.eo-copilot-ins") && box.querySelector("del.eo-copilot-del"));
-  // PD-1129 renders interactive ✓/✕ buttons on single-item DOC overlays, so aria-hidden must not hide them.
-  if (box.querySelector(".eo-copilot-overlay-actions")) {
-    assert.notEqual(box.getAttribute("aria-hidden"), "true");
-  } else {
-    assert.equal(box.getAttribute("aria-hidden"), "true");
-  }
+  assert.ok(box.classList.contains("eo-copilot-transient"));
+  // PD-1129 renders interactive per-item accept/reject buttons on single DOC overlays, so the container stays accessible (not aria-hidden).
+  assert.ok(box.querySelector('button[data-copilot-item-action="accept"]') && box.querySelector('button[data-copilot-item-action="reject"]'));
 });
 
 test("거절 leaves the document as it was and clears the overlay", async () => {

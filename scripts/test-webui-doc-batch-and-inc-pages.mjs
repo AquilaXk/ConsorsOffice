@@ -430,7 +430,10 @@ test("doc-batch coalescing: doc-page-frame, doc-word-tabs, doc-word-math, doc-wo
   };
   loadUiModule(UI("doc-dialogs-ext.js"), env);
   env.__CONSORSOFFICE_CREATE_DOC_DIALOGS_EXT__({
-    document: { getElementById: (id) => (id === "doc-editor" ? chartEditor : null) },
+    document: {
+      getElementById: (id) => (id === "doc-editor" ? chartEditor : null),
+      querySelectorAll: () => [],
+    },
     getDocRuns: () => null,
     getDocTable: () => null,
     insertTextAtSelection: () => false,

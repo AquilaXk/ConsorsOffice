@@ -1699,7 +1699,7 @@
   --home-tpl-paper-border: #d7dde6;
   --home-tpl-ink: #22262c;
 
-  /* 옵션 대화상자 10탭 세로 탐색·서식 기호 열·2열 빠른 실행 도구 모음 (PD-1119) */
+  /* 옵션 대화상자 10탭 세로 탐색·서식 기호 열·2열 빠른 실행 도구 모음 및 문서 서식 창 폭 (PD-1119) */
   --options-dialog-width: 688px;
   --options-nav-width: 164px;
   --options-body-max-height: 584px;
@@ -1708,6 +1708,7 @@
   --options-checklist-height: 280px;
   --options-qat-action-width: 72px;
   --options-move-btn-size: 24px;
+  --doc-design-dialog-width: 460px;
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;

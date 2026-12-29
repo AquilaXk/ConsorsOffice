@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { studioItem } from "./test-support/modules.mjs";
+import { readText } from "./test-support/read-text.mjs";
 import { createRunHarness, p, rangeOf, textNodeOf } from "./test-support/doc-run-harness.mjs";
+import { readTokenMap, tokenPx } from "./design-tokens.mjs";
 
 // PD-1119: DOC window sync scroll, editing exception ranges, options 10-tab vertical nav
 // (display 17 items, language, accessibility, ribbon customization, quick access, trust center),
@@ -327,4 +331,45 @@ test("PD-1119 design dialog footer follows 취소->확인 standard and ribbon th
   await flushAsyncTurns(6);
   assert.ok(h.document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="검토 창"]'), "review ribbon has 검토 창");
   assert.ok(h.document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="편집 제한"]'), "review ribbon has 편집 제한");
+});
+
+test("PD-1119 cross-OS font-width guard: long option selects use --control-width-xl and #doc-design-dialog keeps browse button unclipped", () => {
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const tokensCss = readText(path.join(repo, "crates/consorsoffice-app/ui/tokens.css"));
+  const shellCss = readText(path.join(repo, "crates/consorsoffice-app/ui/shell.css"));
+  const tokens = readTokenMap(tokensCss);
+
+  // Linux Noto Sans CJK KR renders "화면 설명에 기능 설명 표시 안 함" at ~179px and
+  // "OpenDocument 텍스트 (*.odt)" above the 163px clientWidth of a 200px (--control-width-lg) select.
+  // Both selects must use --control-width-xl (248px) so neither truncates across macOS/Linux/Windows fonts.
+  assert.equal(tokenPx(tokens, "--control-width-xl"), 248);
+  assert.match(
+    shellCss,
+    /#doc-options-dialog\s+\.custom-select\[data-select-id="doc-opt-screentip-style"\][\s\S]*?width:\s*var\(--control-width-xl\)/,
+    "doc-opt-screentip-style must use --control-width-xl to prevent Linux CJK ellipsis truncation",
+  );
+  assert.match(
+    shellCss,
+    /#doc-options-dialog\s+\.custom-select\[data-select-id="doc-opt-save-fmt"\][\s\S]*?width:\s*var\(--control-width-xl\)/,
+    "doc-opt-save-fmt must use --control-width-xl to prevent Linux CJK ellipsis truncation",
+  );
+
+  // #doc-design-dialog hosts a label + 200px (--control-width-lg) select + "테마 찾아보기…" button (~100px on Linux).
+  // Ensure the dialog width token leaves room for all three plus padding/gaps and the button never shrinks.
+  const designWidth = tokenPx(tokens, "--doc-design-dialog-width");
+  const lgWidth = tokenPx(tokens, "--control-width-lg");
+  assert.ok(
+    designWidth >= lgWidth + 250,
+    `--doc-design-dialog-width (${designWidth}px) must leave room for label + ${lgWidth}px select + unclipped browse button`,
+  );
+  assert.match(
+    shellCss,
+    /#doc-design-dialog\s*\{\s*width:\s*min\(var\(--doc-design-dialog-width\)/,
+    "#doc-design-dialog must apply --doc-design-dialog-width",
+  );
+  assert.match(
+    shellCss,
+    /#doc-design-dialog\s+#btn-doc-design-browse\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*white-space:\s*nowrap;/,
+    "#btn-doc-design-browse must not shrink or clip its label",
+  );
 });

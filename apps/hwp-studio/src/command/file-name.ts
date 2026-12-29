@@ -7,6 +7,7 @@
 // what a document that was never saved shows; here the code shows the name the window shows for it.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer.ts';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { DocumentPosition } from '@/core/types';
 import { parseOkResponse, requireWasmDoc } from '../core/wasm-boundary.ts';
@@ -134,6 +135,7 @@ export class FileNameDialog extends ModalDialog {
 
   override show(): void {
     super.show();
+    orderDialogFooterCancelFirst(this.dialog);
     // The official button of this dialog is 넣기.
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '넣기';

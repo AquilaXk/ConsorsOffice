@@ -75,8 +75,12 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 책갈피", "insert:bookmark"],
   ["HWP 필드 입력", "insert:field"],
   ["HWP 날짜/시간 형식", "insert:date-format"],
+  ["HWP 파일 이름 넣기", "insert:file-name"],
   ["HWP 글자 겹치기", "insert:char-overlap"],
   ["HWP 문서 정보", "file:document-info"],
+  ["HWP 대문자/소문자 바꾸기", "edit:change-case"],
+  ["HWP 전각/반각 바꾸기", "edit:change-width"],
+  ["HWP 일어 바꾸기", "edit:change-japanese"],
   ["HWP 한자로 바꾸기", "edit:change-hanja"],
   ["HWP 한글로 바꾸기", "edit:change-hangul"],
   ["HWP 간체/번체 바꾸기", "edit:change-simplified-traditional"],
@@ -341,7 +345,19 @@ try {
           await page.keyboard.press("Shift+End");
           await page.waitForTimeout(80);
         };
-        const HWP_FULL_GUARD_CMDS = new Set(["format:char-shape", "page:new-page-num", "tool:sort"]);
+        const HWP_FULL_GUARD_CMDS = new Set([
+          "format:char-shape",
+          "page:new-page-num",
+          "tool:sort",
+          "file:document-info",
+          "insert:file-name",
+          "edit:change-case",
+          "edit:change-width",
+          "edit:change-japanese",
+          "edit:change-hanja",
+          "edit:change-hangul",
+          "edit:change-simplified-traditional",
+        ]);
         // HWP dialogs
         for (const [screenName, cmdId] of HWP_DIALOG_COMMANDS) {
           if (only && !only.has(`HWP:${cmdId}`) && !only.has("HWP")) continue;

@@ -130,8 +130,12 @@ test("문서 정보 is an editor command in the overlay 파일 menu, the command
   assert.match(command, /readDocumentSummary\(services\.wasm\)/);
   assert.match(command, /validateDocumentSummary\(/);
   assert.match(command, /setDocumentSummary\(/);
+  assert.match(command, /orderDialogFooterCancelFirst\(this\.dialog\)/);
   const css = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
-  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--space-8\);/);
+  assert.match(css, /\.dialog-wrap input\[type="text"\]\.dialog-input,[\s\S]*?height: var\(--control-height-sm\);[\s\S]*?padding: 0 var\(--control-padding-x\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);[\s\S]*?text-align: left;/);
+  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--label-control-gap\);/);
+  assert.match(css, /\.doc-info-meta \.dialog-row \{[^}]*align-items: center;/);
+  assert.match(css, /\.doc-info-input \{\s*width: var\(--control-width-full\);\s*min-width: 0;\s*\}/);
   assert.match(css, /\.doc-info-value \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.ok(main.includes("import { documentInfoCommand } from './command/document-info.ts';"));
@@ -148,4 +152,28 @@ test("문서 정보 is an editor command in the overlay 파일 menu, the command
   assert.ok(fileLayout.indexOf('"file:print"') < fileLayout.indexOf('"file:document-info"'));
   const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
   assert.ok(items.includes('editor("file:document-info", "문서 정보")'));
+});
+
+test("orderDialogFooterCancelFirst places cancel left of the primary button (PD-1117 follow-up)", async () => {
+  const file = path.join(REPO, "apps/hwp-studio/src/ui/dialog-footer.ts");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-dialog-footer-"));
+  const out = path.join(dir, "dialog-footer.mjs");
+  fs.writeFileSync(out, stripTypeScriptTypes(readText(file)));
+  const { orderDialogFooterCancelFirst } = await import(pathToFileURL(out).href);
+  const FOLLOWING = 4;
+  globalThis.Node ??= { DOCUMENT_POSITION_FOLLOWING: FOLLOWING };
+  const buttons = [{ kind: "primary" }, { kind: "cancel" }];
+  buttons[0].compareDocumentPosition = (other) => (buttons.indexOf(other) > buttons.indexOf(buttons[0]) ? FOLLOWING : 2);
+  const footer = {
+    querySelector: (sel) => (sel === ".dialog-btn-primary" ? buttons.find((b) => b.kind === "primary") : buttons.find((b) => b.kind === "cancel")),
+    insertBefore(node, ref) {
+      buttons.splice(buttons.indexOf(node), 1);
+      buttons.splice(buttons.indexOf(ref), 0, node);
+    },
+  };
+  const dialog = { querySelector: (sel) => (sel === ".dialog-footer" ? footer : null) };
+  orderDialogFooterCancelFirst(dialog);
+  assert.deepEqual(buttons.map((b) => b.kind), ["cancel", "primary"], "moves cancel left of primary");
+  orderDialogFooterCancelFirst(dialog);
+  assert.deepEqual(buttons.map((b) => b.kind), ["cancel", "primary"], "keeps cancel-first order idempotently");
 });

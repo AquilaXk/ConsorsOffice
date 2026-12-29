@@ -296,7 +296,10 @@ test("the editor module builds one whole-paragraph request per changed slice, wi
   assert.match(source, /convertParagraphChars\(requests\)/);
   assert.match(source, /chars\.splice\(slice\.start, \[\.\.\.slice\.text\]\.length, \.\.\.text\)/);
   assert.match(source, /textbox: block\.kind === 'cell' && block\.textbox/);
+  assert.match(source, /orderDialogFooterCancelFirst\(this\.dialog\)/, "all character-conversion dialogs order footer cancel -> primary");
   assert.doesNotMatch(source, /\.replaceText\(|replaceTextInCell|runInBatch/, "the block is no longer written with replaceText");
+  const fileNameSource = readText(path.join(REPO, `${COMMAND}/file-name.ts`));
+  assert.match(fileNameSource, /orderDialogFooterCancelFirst\(this\.dialog\)/, "file-name dialog orders footer cancel -> primary");
 });
 
 // ─── 메뉴·단축키 연결 ───────────────────────────────────────────────────────────────────────

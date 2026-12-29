@@ -3,6 +3,7 @@
 // session (`setDocumentSummary`) so HWP5 SummaryInformation and HWPX metadata carry it back on save.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer.ts';
 import type { CommandDef, CommandServices } from '@/command/types';
 import {
   documentInfoRows,
@@ -39,8 +40,12 @@ export class DocumentInfoDialog extends ModalDialog {
     ];
     for (const [key, label] of fields) {
       const row = el('div', 'dialog-row');
-      row.appendChild(el('span', 'dialog-label', label));
+      const id = `doc-info-${key}`;
+      const labelEl = el('label', 'dialog-label', label);
+      labelEl.htmlFor = id;
+      row.appendChild(labelEl);
       const input = el('input', 'dialog-input doc-info-input');
+      input.id = id;
       input.type = 'text';
       input.maxLength = DOCUMENT_INFO_MAX_FIELD;
       input.value = this.summary[key];
@@ -59,6 +64,11 @@ export class DocumentInfoDialog extends ModalDialog {
     }
     body.appendChild(section);
     return body;
+  }
+
+  override show(): void {
+    super.show();
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   protected onConfirm(): boolean {

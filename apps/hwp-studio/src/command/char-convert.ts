@@ -6,6 +6,7 @@
 // The block is the text of one or more body paragraphs, or of one table cell or text box. Not in a header, footer or footnote.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer.ts';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { InputHandler } from '@/engine/input-handler';
 import type { WasmBridge } from '@/core/wasm-bridge';
@@ -169,6 +170,7 @@ class ConvertDialog extends ModalDialog {
 
   override show(): void {
     super.show();
+    orderDialogFooterCancelFirst(this.dialog);
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '바꾸기';
   }

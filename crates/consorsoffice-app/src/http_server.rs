@@ -743,8 +743,12 @@ pub(crate) fn format_sse_stream_event_json(ev: &CopilotStreamEvent<'_>) -> Strin
                     if i > 0 {
                         out.push(',');
                     }
+                    let cell_clean = crate::copilot::types::sanitize_telemetry_field(
+                        cell,
+                        crate::copilot::types::MAX_TELEMETRY_TARGET_BYTES,
+                    );
                     out.push('"');
-                    ConsorsOfficeIpcRouter::escape_json_into(&mut out, cell);
+                    ConsorsOfficeIpcRouter::escape_json_into(&mut out, &cell_clean);
                     out.push('"');
                 }
                 out.push(']');

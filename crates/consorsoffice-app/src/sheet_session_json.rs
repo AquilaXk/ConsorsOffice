@@ -497,7 +497,7 @@ impl BoundsTracker {
 
 struct VectorOpGuards {
     compare_column: Option<u32>,
-    visible_rows_only: bool,
+    visible_rows_only: Option<bool>,
     explicit_hidden_rows: Vec<(u32, u32)>,
     exclude_refs: HashSet<(Option<String>, PackedCellCoordinate)>,
 }
@@ -552,10 +552,30 @@ fn parse_compare_column_opt(
     Ok(Some(coord.col()))
 }
 
+pub(crate) fn normalize_row_runs(mut runs: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
+    if runs.len() <= 1 {
+        return runs;
+    }
+    runs.sort_unstable_by_key(|&(a, b)| (a, b));
+    let mut merged: Vec<(u32, u32)> = Vec::with_capacity(runs.len());
+    for (r0, r1) in runs {
+        if let Some(last) = merged.last_mut() {
+            if r0 <= last.1.saturating_add(1) {
+                if r1 > last.1 {
+                    last.1 = r1;
+                }
+                continue;
+            }
+        }
+        merged.push((r0, r1));
+    }
+    merged
+}
+
 fn parse_vector_hidden_rows(
     obj: &[(String, StrictJsonValue)],
     outer: Option<&[(String, StrictJsonValue)]>,
-) -> Result<(bool, Vec<(u32, u32)>), ConsorsOfficeError> {
+) -> Result<(Option<bool>, Vec<(u32, u32)>), ConsorsOfficeError> {
     let raw_hidden = StrictJsonValue::get_field(obj, "hiddenRows")
         .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "hiddenRows")));
     let explicit = match raw_hidden.filter(|v| !matches!(v, StrictJsonValue::Null)) {
@@ -567,7 +587,7 @@ fn parse_vector_hidden_rows(
             let mut merged = Vec::with_capacity(h.len() + f.len());
             merged.extend(h);
             merged.extend(f);
-            merged
+            normalize_row_runs(merged)
         }
         Some(StrictJsonValue::Array(items)) => {
             if items.len() > MAX_DRY_RUN_CHANGES {
@@ -622,7 +642,7 @@ fn parse_vector_hidden_rows(
                     ));
                 }
             }
-            runs
+            normalize_row_runs(runs)
         }
         Some(_) => {
             return Err(ConsorsOfficeError::InvalidArgument(
@@ -634,13 +654,13 @@ fn parse_vector_hidden_rows(
         .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "visibleRowsOnly")))
         .filter(|v| !matches!(v, StrictJsonValue::Null));
     let visible_rows_only = match explicit_vis {
-        Some(StrictJsonValue::Bool(b)) => *b,
+        Some(StrictJsonValue::Bool(b)) => Some(*b),
         Some(_) => {
             return Err(ConsorsOfficeError::InvalidArgument(
                 "'visibleRowsOnly'는 불리언이어야 합니다.".to_string(),
             ))
         }
-        None => !explicit.is_empty(),
+        None => None,
     };
     Ok((visible_rows_only, explicit))
 }
@@ -713,7 +733,8 @@ fn parse_vector_guards(
 }
 
 fn is_row_in_runs(row: u32, runs: &[(u32, u32)]) -> bool {
-    runs.iter().any(|&(r0, r1)| row >= r0 && row <= r1)
+    let idx = runs.partition_point(|&(r0, _)| r0 <= row);
+    idx > 0 && row <= runs[idx - 1].1
 }
 
 fn is_ref_excluded(
@@ -1308,9 +1329,12 @@ fn expand_vector_op(
             let sess_hidden = session_hidden_rows
                 .get(&sheet_lower)
                 .map_or(&[][..], Vec::as_slice);
+            let skip_hidden = guards
+                .visible_rows_only
+                .unwrap_or(!sess_hidden.is_empty() || !guards.explicit_hidden_rows.is_empty());
             let mut changes = Vec::with_capacity(count);
             for r in r0..=r1 {
-                if guards.visible_rows_only
+                if skip_hidden
                     && (is_row_in_runs(r, sess_hidden)
                         || is_row_in_runs(r, &guards.explicit_hidden_rows))
                 {
@@ -1380,6 +1404,9 @@ fn expand_vector_op(
             let sess_hidden = session_hidden_rows
                 .get(&sheet_lower)
                 .map_or(&[][..], Vec::as_slice);
+            let skip_hidden = guards
+                .visible_rows_only
+                .unwrap_or(!sess_hidden.is_empty() || !guards.explicit_hidden_rows.is_empty());
             // Collect only populated cells inside `range` in deterministic (row, col) order.
             let mut targets: Vec<(PackedCellCoordinate, String)> = sh
                 .raw_cells()
@@ -1395,7 +1422,7 @@ fn expand_vector_op(
             targets.sort_by_key(|(c, _)| (c.row(), c.col()));
             let mut changes = Vec::new();
             for (coord, raw) in targets {
-                if guards.visible_rows_only
+                if skip_hidden
                     && (is_row_in_runs(coord.row(), sess_hidden)
                         || is_row_in_runs(coord.row(), &guards.explicit_hidden_rows))
                 {

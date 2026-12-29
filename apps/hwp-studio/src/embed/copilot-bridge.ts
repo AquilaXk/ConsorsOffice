@@ -4124,6 +4124,12 @@ export async function suggestRedlineAsync(
 
   const author = params.author ?? DEFAULT_COPILOT_AUTHOR;
   const existing = typeof wasm.listTrackChangesAsync === 'function' ? await wasm.listTrackChangesAsync() : [];
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('documentGeneration mismatch');
+  }
   const deleteRevisionId = nextTrackChangeRevisionId(existing);
   await wasm.insertTrackChangeAsync(target.section, target.paragraph, deleteRevisionId, 'delete', author, params.targetSpan);
 
@@ -4245,11 +4251,18 @@ export function parseFillTemplateFieldsParams(raw: Record<string, unknown>): Fil
   if (entries.length === 0 || entries.length > COPILOT_MAX_TEMPLATE_FIELDS) {
     throw new Error(`fields must contain 1..=${COPILOT_MAX_TEMPLATE_FIELDS} entries`);
   }
-  const fields: Record<string, string> = {};
+  const fields: Record<string, string> = Object.create(null) as Record<string, string>;
   let totalBytes = 0;
   for (const [rawKey, rawVal] of entries) {
     const key = rawKey.trim();
-    if (key.length === 0 || utf8ByteLength(key) > COPILOT_MAX_TEMPLATE_KEY_BYTES || hasDisallowedXmlControlChars(key)) {
+    if (
+      key.length === 0
+      || key === '__proto__'
+      || key === 'constructor'
+      || key === 'prototype'
+      || utf8ByteLength(key) > COPILOT_MAX_TEMPLATE_KEY_BYTES
+      || hasDisallowedXmlControlChars(key)
+    ) {
       throw new Error(`template field key '${rawKey}' is invalid`);
     }
     if (Object.hasOwn(fields, key)) {

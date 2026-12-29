@@ -1495,7 +1495,7 @@ fn validate_hwp_fill_template_fields_op(
     }
     let mut pairs = Vec::with_capacity(raw_fields.len());
     for (k, v) in raw_fields {
-        let val = v.to_scalar_string()?;
+        let val = v.as_str()?.to_string();
         pairs.push((k.trim().to_string(), val));
     }
     super::redline::validate_template_field_pairs(&pairs).ok()?;

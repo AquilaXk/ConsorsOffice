@@ -512,15 +512,16 @@ impl Registry {
         Ok(Applied::Done(json))
     }
 
-    /// Records the merged 0-based hidden + filtered row runs for `sheet` on session `id`.
+    /// Records the merged, sorted 0-based hidden + filtered row runs for `sheet` on session `id`.
     pub(crate) fn record_hidden_rows(&self, id: &str, sheet: &str, runs: Vec<(u32, u32)>) {
+        let normalized = crate::sheet_session_json::normalize_row_runs(runs);
         let mut inner = lock(&self.inner);
         if let Some(entry) = inner.sessions.get_mut(id) {
             let key = sheet.to_ascii_lowercase();
-            if runs.is_empty() {
+            if normalized.is_empty() {
                 entry.hidden_rows.remove(&key);
             } else {
-                entry.hidden_rows.insert(key, runs);
+                entry.hidden_rows.insert(key, normalized);
             }
         }
     }

@@ -1578,5 +1578,34 @@ fn vector_op_compare_column_filter_guard_exclude_refs_and_read_viewport() {
         Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
+    // Session-recorded hidden/filtered rows MUST be skipped by default even when
+    // `visibleRowsOnly` and explicit `hiddenRows` are both omitted from the request.
+    let implicit_guard = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":true,"op":"apply_range_formula","sheet":"Data","range":"B2:B5","formula":"=B2*10","compareColumn":"F"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let igv: serde_json::Value = serde_json::from_str(&implicit_guard).unwrap();
+    assert_eq!(igv["ok"], true, "{implicit_guard}");
+    let implicit_cells: Vec<&str> = igv["deltaCells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["cell"].as_str())
+        .collect();
+    assert_eq!(implicit_cells, vec!["F2", "F5"], "{implicit_guard}");
+
+    // Unsorted/overlapping/adjacent hidden row runs are normalized and binary-searched accurately.
+    let merged = crate::sheet_session_json::normalize_row_runs(vec![
+        (10, 12),
+        (2, 4),
+        (5, 7),
+        (3, 6),
+        (100, 100),
+    ]);
+    assert_eq!(merged, vec![(2, 7), (10, 12), (100, 100)]);
+
     registry().close(&id, owner);
 }

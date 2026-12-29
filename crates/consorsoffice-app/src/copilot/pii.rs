@@ -470,8 +470,7 @@ impl PiiVault {
                 }
             }
             CopilotOperation::HwpFillTemplateFields { fields } => {
-                for (key, val) in fields {
-                    *key = self.restore_text(key);
+                for (_, val) in fields {
                     *val = self.restore_text(val);
                 }
             }

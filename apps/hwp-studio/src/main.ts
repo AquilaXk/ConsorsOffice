@@ -867,10 +867,6 @@ const copilotHighlighter = createHighlightController({
     if (first && Number.isFinite(first.left) && Number.isFinite(first.top) && first.height > 0) {
       return { visible: true, left: first.left, top: first.top, width: Math.max(24, first.width), height: first.height };
     }
-    const caret = readCaretRect(document);
-    if (caret.visible) {
-      return { visible: true, left: caret.left, top: caret.top, width: Math.max(24, caret.width), height: caret.height };
-    }
     return { visible: false, left: 0, top: 0, width: 0, height: 0 };
   },
 });

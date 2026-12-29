@@ -15,7 +15,7 @@ use super::op_types::{
     BoardGraphEdge, BoardGraphNode, CopilotLocation, CopilotOperation, CopilotRunResponse,
     CopilotToolCall, DocBlock, SlideElementSpec,
 };
-use super::types::HistoryMessage;
+use super::types::{HistoryMessage, LoopStep, LoopToolCall, LoopToolResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PiiKind {
@@ -155,6 +155,36 @@ impl PiiVault {
             .collect()
     }
 
+    pub fn redact_loop_steps_sequential(&mut self, steps: &[LoopStep]) -> Vec<LoopStep> {
+        steps
+            .iter()
+            .map(|step| LoopStep {
+                role: step.role.clone(),
+                text: self.redact_text_sequential(&step.text),
+                tool_calls: step
+                    .tool_calls
+                    .iter()
+                    .map(|tc| LoopToolCall {
+                        id: tc.id.clone(),
+                        name: tc.name.clone(),
+                        arguments_json: self.redact_text_sequential(&tc.arguments_json),
+                    })
+                    .collect(),
+                tool_results: step
+                    .tool_results
+                    .iter()
+                    .map(|tr| LoopToolResult {
+                        tool_call_id: tr.tool_call_id.clone(),
+                        name: tr.name.clone(),
+                        source: tr.source.clone(),
+                        content: self.redact_text_sequential(&tr.content),
+                        is_error: tr.is_error,
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
     /// 자리표시자를 원문으로 복원한다. 발급한 적 없는 `[PII_*]` 문자열은 그대로 둔다.
     pub fn restore_text(&self, text: &str) -> String {
         if self.token_to_orig.is_empty() || !text.contains("[PII_") {
@@ -264,35 +294,58 @@ impl PiiVault {
             return;
         }
         match op {
-            CopilotOperation::SheetWrite { cells, .. } => {
+            CopilotOperation::SheetWrite { sheet, cells, .. } => {
+                *sheet = self.restore_text(sheet);
                 for c in cells {
                     c.raw = self.restore_text(&c.raw);
                 }
             }
-            CopilotOperation::SheetChart { title, .. } => {
+            CopilotOperation::SheetFormat { sheet, .. } => {
+                *sheet = self.restore_text(sheet);
+            }
+            CopilotOperation::SheetChart { sheet, title, .. } => {
+                *sheet = self.restore_text(sheet);
                 *title = self.restore_text(title);
             }
-            CopilotOperation::SheetTable { table_name, .. } => {
+            CopilotOperation::SheetTable {
+                sheet, table_name, ..
+            } => {
+                *sheet = self.restore_text(sheet);
                 self.restore_opt(table_name);
             }
             CopilotOperation::SheetPivot {
+                sheet,
+                dest_sheet,
                 row_field,
                 col_field,
                 value_field,
                 ..
             } => {
+                *sheet = self.restore_text(sheet);
+                self.restore_opt(dest_sheet);
                 *row_field = self.restore_text(row_field);
                 self.restore_opt(col_field);
                 *value_field = self.restore_text(value_field);
             }
-            CopilotOperation::SheetCondFormat { value1, value2, .. } => {
+            CopilotOperation::SheetCondFormat {
+                sheet,
+                value1,
+                value2,
+                ..
+            } => {
+                *sheet = self.restore_text(sheet);
                 self.restore_opt(value1);
                 self.restore_opt(value2);
             }
-            CopilotOperation::SheetSortFilter { query, .. } => {
+            CopilotOperation::SheetSortFilter { sheet, query, .. } => {
+                *sheet = self.restore_text(sheet);
                 self.restore_opt(query);
             }
-            CopilotOperation::SheetNote { text, .. } => {
+            CopilotOperation::SheetStructure { sheet, .. } => {
+                *sheet = self.restore_text(sheet);
+            }
+            CopilotOperation::SheetNote { sheet, text, .. } => {
+                *sheet = self.restore_text(sheet);
                 *text = self.restore_text(text);
             }
             CopilotOperation::SheetApplyRangeFormula { sheet, formula, .. } => {
@@ -316,6 +369,16 @@ impl PiiVault {
                     self.restore_vec(aliases);
                 }
                 self.restore_opt(deduplicate_by);
+            }
+            CopilotOperation::SheetAddSheet { name } => {
+                *name = self.restore_text(name);
+            }
+            CopilotOperation::SheetDeleteSheet { sheet } => {
+                *sheet = self.restore_text(sheet);
+            }
+            CopilotOperation::SheetRenameSheet { sheet, new_name } => {
+                *sheet = self.restore_text(sheet);
+                *new_name = self.restore_text(new_name);
             }
             CopilotOperation::DocAppend { blocks }
             | CopilotOperation::DocReplaceRange { blocks, .. } => {
@@ -421,6 +484,10 @@ impl PiiVault {
             CopilotOperation::SlideAddElement { element, .. } => {
                 self.restore_slide_el(element);
             }
+            CopilotOperation::SlideDelete { .. } | CopilotOperation::SlideReorder { .. } => {}
+            CopilotOperation::SlideUpdateElement { text, .. } => {
+                self.restore_opt(text);
+            }
             CopilotOperation::BaseAddField { name, options, .. } => {
                 *name = self.restore_text(name);
                 self.restore_vec(options);
@@ -440,6 +507,9 @@ impl PiiVault {
                         *v = self.restore_text(v);
                     }
                 }
+            }
+            CopilotOperation::BaseDeleteRecords { table, .. } => {
+                self.restore_opt(table);
             }
             CopilotOperation::BaseSetView {
                 filter_field,
@@ -461,16 +531,17 @@ impl PiiVault {
                     self.restore_opt(label);
                 }
             }
+            CopilotOperation::BoardUpdateNode { text, .. } => {
+                self.restore_opt(text);
+            }
+            CopilotOperation::BoardDeleteNode { .. } => {}
             CopilotOperation::PdfMarkup { text, .. } => {
                 *text = self.restore_text(text);
             }
             CopilotOperation::PdfStamp { text } | CopilotOperation::PdfWatermark { text } => {
                 *text = self.restore_text(text);
             }
-            CopilotOperation::PdfRotate { .. }
-            | CopilotOperation::SheetFormat { .. }
-            | CopilotOperation::SheetStructure { .. }
-            | CopilotOperation::DocScrubPii => {}
+            CopilotOperation::PdfRotate { .. } | CopilotOperation::DocScrubPii => {}
         }
     }
 
@@ -535,10 +606,17 @@ impl PiiVault {
         for tc in &mut resp.tool_calls {
             match tc {
                 CopilotToolCall::ReadDocBlocks { .. }
-                | CopilotToolCall::ReadSheetRange { .. }
+                | CopilotToolCall::ReadHwpOutline { .. }
+                | CopilotToolCall::ReadHwpTableRows { .. }
                 | CopilotToolCall::ReadSlides { .. } => {}
-                CopilotToolCall::FindSheetCells { query, .. }
-                | CopilotToolCall::SearchPdfPages { query } => {
+                CopilotToolCall::ReadSheetRange { sheet, .. } => {
+                    self.restore_opt(sheet);
+                }
+                CopilotToolCall::FindSheetCells { sheet, query } => {
+                    self.restore_opt(sheet);
+                    *query = self.restore_text(query);
+                }
+                CopilotToolCall::SearchPdfPages { query } => {
                     *query = self.restore_text(query);
                 }
                 CopilotToolCall::ReadBaseRecords { query, .. } => {

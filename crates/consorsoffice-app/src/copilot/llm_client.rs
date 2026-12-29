@@ -14,8 +14,9 @@ use super::operations::{
 use super::pii::{PiiVault, StreamingPiiRestorer};
 use super::prompt::build_prompt_bundle_for_llm_with_instructions;
 use super::providers::{
-    build_provider_chat_body_with_zdr, build_provider_headers, build_provider_ping_body_with_zdr,
-    extract_provider_completion_full, parse_discovered_models, serialize_models_response,
+    build_provider_chat_body_with_options, build_provider_headers,
+    build_provider_ping_body_with_zdr, extract_provider_completion_full, parse_discovered_models,
+    serialize_models_response, wants_openai_json_response_format,
 };
 use super::ssrf::{is_exact_loopback_ip, ValidatedEndpoint};
 use super::stream::{StreamAssembler, StreamFinishError, StreamOutcome};
@@ -425,6 +426,12 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             .resolved_addrs
             .iter()
             .all(|addr| is_exact_loopback_ip(addr.ip()));
+    if guard.pii_mode == PiiMode::BlockEgress && !is_loopback_target && !req.images.is_empty() {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "관리자 개인정보 차단 정책(block_egress)에 따라 첨부 이미지의 외부 전송이 차단되었습니다."
+                .to_string(),
+        ));
+    }
     let mut vault = PiiVault::new();
     let pii_protected = match guard.pii_mode {
         PiiMode::Optional => !is_loopback_target && !req.allow_pii_once,
@@ -460,7 +467,7 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             };
             let redacted_volatile = vault.redact_text_sequential(&raw_volatile_state);
             let redacted_prompt = vault.redact_text_sequential(&raw_user_prompt);
-            let redacted_steps = vault.redact_history_sequential(&req.loop_steps);
+            let redacted_steps = vault.redact_loop_steps_sequential(&req.loop_steps);
             let detected = vault.redacted_count();
             *pii_redacted_out = detected;
             if guard.pii_mode == PiiMode::BlockEgress && detected > 0 {
@@ -478,7 +485,8 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             )
         };
 
-    let body_json = build_provider_chat_body_with_zdr(
+    let can_fallback_response_format = wants_openai_json_response_format(req);
+    let body_json = build_provider_chat_body_with_options(
         req,
         &history_to_send,
         &ctx_to_send,
@@ -488,12 +496,31 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
         stream.is_some(),
         &system_prompt,
         guard.require_zdr,
+        false,
     )?;
     let mut http_req = build_http_req(HttpMethod::Post, endpoint, headers, body_json, cancel);
     let (content, reasoning, usage, truncated) = match stream {
         Some(plan) => {
             http_req.stream = true;
-            let outcome = read_streamed(req, &http_req, plan, &vault)?;
+            let outcome = match read_streamed(req, &http_req, plan, &vault) {
+                Ok(out) => out,
+                Err(err) if can_fallback_response_format && is_response_format_400_error(&err) => {
+                    http_req.body_json = build_provider_chat_body_with_options(
+                        req,
+                        &history_to_send,
+                        &ctx_to_send,
+                        &volatile_to_send,
+                        &prompt_to_send,
+                        &steps_to_send,
+                        true,
+                        &system_prompt,
+                        guard.require_zdr,
+                        true,
+                    )?;
+                    read_streamed(req, &http_req, plan, &vault)?
+                }
+                Err(err) => return Err(err),
+            };
             (
                 outcome.content,
                 outcome.reasoning,
@@ -502,7 +529,25 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             )
         }
         None => {
-            let raw_response = dispatch_transport(&http_req, host_llm)?;
+            let raw_response = match dispatch_transport(&http_req, host_llm) {
+                Ok(raw) => raw,
+                Err(err) if can_fallback_response_format && is_response_format_400_error(&err) => {
+                    http_req.body_json = build_provider_chat_body_with_options(
+                        req,
+                        &history_to_send,
+                        &ctx_to_send,
+                        &volatile_to_send,
+                        &prompt_to_send,
+                        &steps_to_send,
+                        false,
+                        &system_prompt,
+                        guard.require_zdr,
+                        true,
+                    )?;
+                    dispatch_transport(&http_req, host_llm)?
+                }
+                Err(err) => return Err(err),
+            };
             let ext = extract_provider_completion_full(req.provider.kind, &raw_response)?;
             (ext.content, ext.reasoning, ext.usage, ext.truncated)
         }
@@ -588,6 +633,24 @@ fn read_streamed(
     })
 }
 
+const MAX_REPAIR_INPUT_BYTES: usize = 256 * 1024;
+const MAX_REPAIR_DEPTH: usize = 32;
+
+fn is_response_format_400_error(err: &ConsorsOfficeError) -> bool {
+    let ConsorsOfficeError::InvalidArgument(msg) = err else {
+        return false;
+    };
+    if !msg.contains("HTTP 400") {
+        return false;
+    }
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("response_format")
+        || lower.contains("json_object")
+        || lower.contains("unknown field")
+        || lower.contains("unsupported")
+        || lower.contains("unrecognized")
+}
+
 fn strip_code_fence(raw: &str) -> &str {
     let trimmed = raw.trim();
     if let Some(after_open) = trimmed.strip_prefix("```") {
@@ -602,6 +665,236 @@ fn strip_code_fence(raw: &str) -> &str {
     trimmed
 }
 
+/// Extracts the first inner markdown fenced block (` ```json ... ``` ` or ` ``` ... ``` `) when
+/// surrounded by prose preamble or postscript.
+fn extract_inner_fenced_block(raw: &str) -> Option<&str> {
+    let open = raw.find("```")?;
+    let after_open = &raw[open + 3..];
+    let nl = after_open.find('\n')?;
+    let body = &after_open[nl + 1..];
+    let close = body.find("```")?;
+    Some(body[..close].trim())
+}
+
+/// Finds the first balanced `{ ... }` JSON object slice in `raw`, ignoring braces inside string
+/// literals and enforcing a strict `MAX_REPAIR_DEPTH` nesting cap (Fail-Closed).
+fn extract_balanced_object_bounded(raw: &str) -> Result<Option<&str>, &'static str> {
+    let bytes = raw.as_bytes();
+    let mut start_opt: Option<usize> = None;
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut escaped = false;
+    for (idx, &b) in bytes.iter().enumerate() {
+        if start_opt.is_none() {
+            if b == b'{' {
+                start_opt = Some(idx);
+                depth = 1;
+            }
+            continue;
+        }
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'{' => {
+                depth += 1;
+                if depth > MAX_REPAIR_DEPTH {
+                    return Err("JSON 중첩 깊이가 상한(32)을 초과했습니다.");
+                }
+            }
+            b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    if let Some(start) = start_opt {
+                        return Ok(Some(&raw[start..=idx]));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if start_opt.is_some() {
+        return Err("JSON 객체의 닫는 중괄호('}')가 누락되었습니다.");
+    }
+    Ok(None)
+}
+
+/// Applies bounded, deterministic minimal repairs for common small-model JSON slips:
+/// 1. Replaces curly/smart double quotes (`“`, `”`) in structural positions outside strings.
+/// 2. Escapes raw unescaped newlines/tabs/CR inside string literals.
+/// 3. Strips trailing commas directly before `}` or `]`.
+fn repair_small_model_json(raw: &str) -> String {
+    let mut normalized = String::with_capacity(raw.len() + 16);
+    let mut in_str = false;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if in_str {
+            if escaped {
+                normalized.push(ch);
+                escaped = false;
+                continue;
+            }
+            match ch {
+                '\\' => {
+                    normalized.push('\\');
+                    escaped = true;
+                }
+                '"' => {
+                    normalized.push('"');
+                    in_str = false;
+                }
+                '\n' => normalized.push_str("\\n"),
+                '\r' => normalized.push_str("\\r"),
+                '\t' => normalized.push_str("\\t"),
+                _ => normalized.push(ch),
+            }
+        } else {
+            match ch {
+                '"' | '\u{201C}' | '\u{201D}' => {
+                    normalized.push('"');
+                    in_str = true;
+                }
+                _ => normalized.push(ch),
+            }
+        }
+    }
+
+    // Pass 2: remove trailing commas before `}` or `]` outside strings.
+    let bytes = normalized.as_bytes();
+    let mut out = String::with_capacity(normalized.len());
+    let mut i = 0usize;
+    in_str = false;
+    escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            let ch = normalized[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if b == b',' {
+            let mut look = i + 1;
+            while look < bytes.len() && bytes[look].is_ascii_whitespace() {
+                look += 1;
+            }
+            if look < bytes.len() && matches!(bytes[look], b'}' | b']') {
+                i += 1;
+                continue;
+            }
+        }
+        let ch = normalized[i..].chars().next().unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn is_copilot_envelope(
+    obj: &[(String, StrictJsonValue)],
+    extracted_from_prose: bool,
+    read_only: bool,
+) -> bool {
+    let has_reply = StrictJsonValue::get_str(obj, "reply").is_some();
+    let has_tools = StrictJsonValue::get_field(obj, "toolCalls").is_some();
+    let has_ops = StrictJsonValue::get_field(obj, "operations").is_some();
+    if read_only && extracted_from_prose {
+        // In ask mode, do not hijack prose explanations that include example JSON snippets.
+        has_tools
+    } else {
+        has_reply || has_tools || has_ops
+    }
+}
+
+fn looks_like_broken_structured_attempt(content: &str) -> bool {
+    let trimmed = content.trim();
+    if trimmed.starts_with('{') || trimmed.starts_with("```json") || trimmed.contains("```json") {
+        return true;
+    }
+    trimmed.contains('{')
+        && (trimmed.contains("\"operations\"")
+            || trimmed.contains("\"toolCalls\"")
+            || trimmed.contains("\"reply\"")
+            || trimmed.contains("\"kind\""))
+}
+
+fn try_extract_and_repair_object(
+    content: &str,
+    read_only: bool,
+) -> (Option<Vec<(String, StrictJsonValue)>>, Option<String>) {
+    let direct = strip_code_fence(content);
+    if let Ok(StrictJsonValue::Object(obj)) = StrictJsonValue::parse(direct) {
+        if is_copilot_envelope(&obj, false, read_only) {
+            return (Some(obj), None);
+        }
+    }
+    if content.len() > MAX_REPAIR_INPUT_BYTES {
+        return (
+            None,
+            Some("응답 길이가 구조화 JSON 복구 상한(256 KiB)을 초과했습니다. 간결한 단일 JSON 객체로 다시 출력하십시오.".to_string()),
+        );
+    }
+
+    let mut candidates: Vec<(&str, bool)> = Vec::with_capacity(3);
+    if let Some(fenced) = extract_inner_fenced_block(content) {
+        candidates.push((fenced, true));
+    }
+    let mut balance_err: Option<&'static str> = None;
+    match extract_balanced_object_bounded(content) {
+        Ok(Some(balanced)) => {
+            let from_prose = balanced.len() < content.trim().len();
+            candidates.push((balanced, from_prose));
+        }
+        Ok(None) => {}
+        Err(reason) => balance_err = Some(reason),
+    }
+    if candidates.is_empty() && direct.starts_with('{') {
+        candidates.push((direct, false));
+    }
+
+    for (cand, from_prose) in candidates {
+        if let Ok(StrictJsonValue::Object(obj)) = StrictJsonValue::parse(cand) {
+            if is_copilot_envelope(&obj, from_prose, read_only) {
+                return (Some(obj), None);
+            }
+        }
+        let repaired = repair_small_model_json(cand);
+        if let Ok(StrictJsonValue::Object(obj)) = StrictJsonValue::parse(&repaired) {
+            if is_copilot_envelope(&obj, from_prose, read_only) {
+                return (Some(obj), None);
+            }
+        }
+    }
+
+    let hint = if let Some(err) = balance_err {
+        format!("유효한 단일 JSON 객체({{\"reply\":\"...\",\"operations\":[...]}})만 출력하십시오. 원인: {err}")
+    } else {
+        "유효한 단일 JSON 객체({\"reply\":\"...\",\"operations\":[...]})만 출력하십시오. 서문·후행 쉼표·이스케이프되지 않은 줄바꿈을 제거하세요.".to_string()
+    };
+    (None, Some(hint))
+}
+
 fn parse_and_validate_assistant_output(
     req: &CopilotRunRequest,
     content: &str,
@@ -611,18 +904,16 @@ fn parse_and_validate_assistant_output(
     vault: &PiiVault,
 ) -> CopilotRunResponse {
     let default_reasoning = vault.restore_text(&default_reasoning);
-    let candidate = strip_code_fence(content);
-    let parsed_obj = StrictJsonValue::parse(candidate)
-        .ok()
-        .and_then(|v| match v {
-            StrictJsonValue::Object(o) => Some(o),
-            _ => None,
-        });
-    let Some(mut obj) = parsed_obj.filter(|o| {
-        StrictJsonValue::get_str(o, "reply").is_some()
-            || StrictJsonValue::get_field(o, "toolCalls").is_some()
-            || StrictJsonValue::get_field(o, "operations").is_some()
-    }) else {
+    let read_only = req.is_read_only();
+    let (parsed_obj, repair_diagnostic) = try_extract_and_repair_object(content, read_only);
+    let Some(mut obj) = parsed_obj else {
+        let needs_repair =
+            !read_only && !req.lightweight && looks_like_broken_structured_attempt(content);
+        let repair_hint = if needs_repair {
+            repair_diagnostic
+        } else {
+            None
+        };
         return CopilotRunResponse {
             mode: req.mode,
             reply: vault.restore_text(content.trim()),
@@ -638,6 +929,8 @@ fn parse_and_validate_assistant_output(
             pii_protected: false,
             pii_redacted_count: 0,
             images_dropped: false,
+            needs_structured_repair: needs_repair,
+            repair_hint,
         };
     };
     // 검증기 실행 전에 자리표시자를 원문으로 복원해 셀 좌표·시트 이름·길이 상한 검사를 실제 값 기준으로 수행한다.
@@ -648,7 +941,7 @@ fn parse_and_validate_assistant_output(
         .map(ToString::to_string)
         .unwrap_or(default_reasoning);
 
-    let validated = if req.is_read_only() {
+    let validated = if read_only {
         ValidatedOperations::default()
     } else {
         match StrictJsonValue::get_field(&obj, "operations") {
@@ -690,6 +983,8 @@ fn parse_and_validate_assistant_output(
         pii_protected: false,
         pii_redacted_count: 0,
         images_dropped: false,
+        needs_structured_repair: false,
+        repair_hint: None,
     }
 }
 

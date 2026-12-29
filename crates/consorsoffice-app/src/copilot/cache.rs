@@ -7,7 +7,11 @@
 use sha2::{Digest, Sha256};
 
 use super::context::ImageInput;
-use super::types::{push_json_str, CopilotModule, CopilotRunRequest, HistoryMessage, ProviderKind};
+use super::prompt::sanitize_tool_result_text;
+use super::types::{
+    push_json_str, CopilotModule, CopilotRunRequest, HistoryMessage, LoopStep, LoopToolCall,
+    LoopToolResult, ProviderKind,
+};
 
 const MAX_CACHE_SEED_BYTES: usize = 512;
 const CACHE_KEY_DOMAIN_TAG: &[u8] = b"consorsoffice.prompt_cache.v1\0";
@@ -34,6 +38,12 @@ pub struct TurnMessage {
     pub blocks: Vec<TurnBlock>,
     /// 현재 사용자 턴에 함께 싣는 비전 입력(이미지).
     pub images: Vec<ImageInput>,
+    /// 네이티브 도구 호출(`assistant` 턴의 `tool_use` / `tool_calls`).
+    pub tool_calls: Vec<LoopToolCall>,
+    /// 네이티브 도구 실행 결과(`user`/`tool` 턴의 `tool_result` / `role: "tool"`).
+    pub tool_results: Vec<LoopToolResult>,
+    /// `blocks`가 비어 있는 네이티브 `tool_result` 턴의 마지막 블록 캐시 브레이크포인트 여부.
+    pub tail_cache_breakpoint: bool,
 }
 
 /// `end` 바이트 이하에서 가장 큰 유효 UTF-8 문자 경계를 반환한다.
@@ -252,7 +262,11 @@ impl TurnStreamBuilder {
         };
         if self.merge_same_role {
             let turn_idx = self.turns.len().saturating_sub(1);
-            if let Some(tail) = self.turns.last_mut().filter(|m| m.role == role) {
+            if let Some(tail) = self
+                .turns
+                .last_mut()
+                .filter(|m| m.role == role && m.tool_calls.is_empty() && m.tool_results.is_empty())
+            {
                 tail.blocks.push(block);
                 return Some((turn_idx, tail.blocks.len() - 1));
             }
@@ -261,8 +275,42 @@ impl TurnStreamBuilder {
             role,
             blocks: vec![block],
             images: Vec::new(),
+            tool_calls: Vec::new(),
+            tool_results: Vec::new(),
+            tail_cache_breakpoint: false,
         });
         Some((self.turns.len() - 1, 0))
+    }
+
+    fn push_structured_assistant(&mut self, text: String, tool_calls: Vec<LoopToolCall>) -> usize {
+        let mut blocks = Vec::new();
+        if !text.trim().is_empty() {
+            blocks.push(TurnBlock {
+                text,
+                cache_breakpoint: false,
+            });
+        }
+        self.turns.push(TurnMessage {
+            role: "assistant",
+            blocks,
+            images: Vec::new(),
+            tool_calls,
+            tool_results: Vec::new(),
+            tail_cache_breakpoint: false,
+        });
+        self.turns.len() - 1
+    }
+
+    fn push_structured_tool_results(&mut self, tool_results: Vec<LoopToolResult>) -> usize {
+        self.turns.push(TurnMessage {
+            role: "user",
+            blocks: Vec::new(),
+            images: Vec::new(),
+            tool_calls: Vec::new(),
+            tool_results,
+            tail_cache_breakpoint: false,
+        });
+        self.turns.len() - 1
     }
 
     fn mark_breakpoint(&mut self, coord: (usize, usize)) {
@@ -273,9 +321,103 @@ impl TurnStreamBuilder {
         }
     }
 
+    fn mark_turn_tail_breakpoint(&mut self, turn_idx: usize) {
+        if let Some(turn) = self.turns.get_mut(turn_idx) {
+            if let Some(last) = turn.blocks.last_mut() {
+                last.cache_breakpoint = true;
+            } else if !turn.tool_results.is_empty() || !turn.tool_calls.is_empty() {
+                turn.tail_cache_breakpoint = true;
+            }
+        }
+    }
+
     fn finish(self) -> Vec<TurnMessage> {
         self.turns
     }
+}
+
+fn format_wrapped_tool_result(res: &LoopToolResult) -> String {
+    let safe_body = sanitize_tool_result_text(&res.content);
+    let source = if res.source == "mcp" { "mcp" } else { "local" };
+    let mut out = String::with_capacity(safe_body.len() + res.name.len() + 64);
+    out.push_str("<tool_result name=\"");
+    out.push_str(&res.name);
+    out.push_str("\" source=\"");
+    out.push_str(source);
+    out.push_str("\" untrusted=\"true\">\n");
+    out.push_str(&safe_body);
+    out.push_str("\n</tool_result>");
+    out
+}
+
+fn format_plain_tool_calls_summary(text: &str, calls: &[LoopToolCall]) -> String {
+    let mut out = String::with_capacity(text.len() + calls.len() * 64);
+    if !text.trim().is_empty() {
+        out.push_str(text.trim());
+    }
+    for call in calls {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str("[도구 호출: ");
+        out.push_str(&call.name);
+        out.push(' ');
+        out.push_str(&call.arguments_json);
+        out.push(']');
+    }
+    out
+}
+
+fn format_plain_tool_results(results: &[LoopToolResult]) -> String {
+    let mut out = String::with_capacity(results.len() * 128);
+    for (idx, res) in results.iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        out.push_str(&format_wrapped_tool_result(res));
+    }
+    out
+}
+
+fn append_loop_step(
+    builder: &mut TurnStreamBuilder,
+    step: &LoopStep,
+    native_tools: bool,
+) -> Option<usize> {
+    if !step.tool_calls.is_empty() {
+        if native_tools {
+            return Some(
+                builder.push_structured_assistant(step.text.clone(), step.tool_calls.clone()),
+            );
+        }
+        let summary = format_plain_tool_calls_summary(&step.text, &step.tool_calls);
+        return builder.append("assistant", summary, false).map(|(i, _)| i);
+    }
+    if !step.tool_results.is_empty() {
+        if native_tools {
+            let sanitized: Vec<LoopToolResult> = step
+                .tool_results
+                .iter()
+                .map(|r| LoopToolResult {
+                    tool_call_id: r.tool_call_id.clone(),
+                    name: r.name.clone(),
+                    source: r.source.clone(),
+                    content: format_wrapped_tool_result(r),
+                    is_error: r.is_error,
+                })
+                .collect();
+            return Some(builder.push_structured_tool_results(sanitized));
+        }
+        let plain = format_plain_tool_results(&step.tool_results);
+        return builder.append("user", plain, false).map(|(i, _)| i);
+    }
+    let role = normalized_role(&step.role);
+    let text = if role == "user" {
+        sanitize_tool_result_text(&step.text).into_owned()
+    } else {
+        step.text.clone()
+    };
+    builder.append(role, text, false).map(|(i, _)| i)
 }
 
 fn normalized_role(raw: &str) -> &'static str {
@@ -310,7 +452,7 @@ pub fn assemble_ordered_turns(
     prior_history: &[HistoryMessage],
     context_block: &str,
     user_prompt: &str,
-    loop_steps: &[HistoryMessage],
+    loop_steps: &[LoopStep],
     merge_same_role: bool,
 ) -> Vec<TurnMessage> {
     assemble_ordered_turns_with_volatile(
@@ -333,7 +475,7 @@ pub fn assemble_ordered_turns_with_volatile(
     context_block: &str,
     volatile_state: &str,
     user_prompt: &str,
-    loop_steps: &[HistoryMessage],
+    loop_steps: &[LoopStep],
     merge_same_role: bool,
 ) -> Vec<TurnMessage> {
     let prompt_body = if user_prompt.is_empty() {
@@ -341,6 +483,7 @@ pub fn assemble_ordered_turns_with_volatile(
     } else {
         user_prompt
     };
+    let native_tools = uses_native_tools(req) && !req.lightweight && req.command.is_none();
     let mut builder = TurnStreamBuilder::with_capacity(
         prior_history.len() + loop_steps.len() + 3,
         merge_same_role,
@@ -355,7 +498,7 @@ pub fn assemble_ordered_turns_with_volatile(
         }
         if req.command.is_some() {
             for step in loop_steps {
-                builder.append(normalized_role(&step.role), step.text.clone(), false);
+                append_loop_step(&mut builder, step, false);
             }
         }
         return builder.finish();
@@ -392,15 +535,15 @@ pub fn assemble_ordered_turns_with_volatile(
     }
 
     // Tier 5: 에이전트 루프 중간 단계(2건 이상 누적 시 마지막 단계에 4번째 Anthropic 캐시 브레이크포인트 설정)
-    let mut last_loop_coord: Option<(usize, usize)> = None;
+    let mut last_loop_turn: Option<usize> = None;
     for step in loop_steps {
-        if let Some(pos) = builder.append(normalized_role(&step.role), step.text.clone(), false) {
-            last_loop_coord = Some(pos);
+        if let Some(turn_idx) = append_loop_step(&mut builder, step, native_tools) {
+            last_loop_turn = Some(turn_idx);
         }
     }
     if loop_steps.len() >= 2 {
-        if let Some(coord) = last_loop_coord {
-            builder.mark_breakpoint(coord);
+        if let Some(turn_idx) = last_loop_turn {
+            builder.mark_turn_tail_breakpoint(turn_idx);
         }
     }
 
@@ -484,6 +627,16 @@ fn write_google_image_parts(out: &mut String, images: &[ImageInput]) {
     }
 }
 
+fn write_raw_json_object_or_empty(out: &mut String, raw_json: &str) {
+    if let Ok(consorsoffice_formats::StrictJsonValue::Object(entries)) =
+        consorsoffice_formats::StrictJsonValue::parse(raw_json)
+    {
+        out.push_str(&consorsoffice_formats::StrictJsonValue::Object(entries).to_json_string());
+    } else {
+        out.push_str("{}");
+    }
+}
+
 /// Anthropic Messages API `system` 및 `messages` JSON 필드를 직렬화한다.
 pub fn write_anthropic_system_and_messages(
     out: &mut String,
@@ -513,10 +666,12 @@ pub fn write_anthropic_system_and_messages(
         out.push_str("{\"role\":");
         push_json_str(out, turn.role);
         out.push_str(",\"content\":");
-        if use_block_array || !turn.images.is_empty() {
+        let has_structured = !turn.tool_calls.is_empty() || !turn.tool_results.is_empty();
+        if use_block_array || !turn.images.is_empty() || has_structured {
             out.push('[');
-            for (b_idx, block) in turn.blocks.iter().enumerate() {
-                if b_idx > 0 {
+            let mut wrote = false;
+            for block in &turn.blocks {
+                if wrote {
                     out.push(',');
                 }
                 out.push_str("{\"type\":\"text\",\"text\":");
@@ -525,6 +680,49 @@ pub fn write_anthropic_system_and_messages(
                     out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");
                 }
                 out.push('}');
+                wrote = true;
+            }
+            for (tc_idx, tc) in turn.tool_calls.iter().enumerate() {
+                if wrote {
+                    out.push(',');
+                }
+                out.push_str("{\"type\":\"tool_use\",\"id\":");
+                push_json_str(out, &tc.id);
+                out.push_str(",\"name\":");
+                push_json_str(out, &tc.name);
+                out.push_str(",\"input\":");
+                write_raw_json_object_or_empty(out, &tc.arguments_json);
+                if use_block_array
+                    && allow_cache_breakpoints
+                    && turn.tail_cache_breakpoint
+                    && turn.tool_results.is_empty()
+                    && tc_idx + 1 == turn.tool_calls.len()
+                {
+                    out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");
+                }
+                out.push('}');
+                wrote = true;
+            }
+            for (tr_idx, tr) in turn.tool_results.iter().enumerate() {
+                if wrote {
+                    out.push(',');
+                }
+                out.push_str("{\"type\":\"tool_result\",\"tool_use_id\":");
+                push_json_str(out, &tr.tool_call_id);
+                out.push_str(",\"content\":");
+                push_json_str(out, &tr.content);
+                if tr.is_error {
+                    out.push_str(",\"is_error\":true");
+                }
+                if use_block_array
+                    && allow_cache_breakpoints
+                    && turn.tail_cache_breakpoint
+                    && tr_idx + 1 == turn.tool_results.len()
+                {
+                    out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");
+                }
+                out.push('}');
+                wrote = true;
             }
             write_anthropic_image_blocks(out, &turn.images, false);
             out.push(']');
@@ -551,13 +749,37 @@ pub fn write_google_contents(out: &mut String, turns: &[TurnMessage]) {
         out.push_str("{\"role\":");
         push_json_str(out, gemini_role);
         out.push_str(",\"parts\":[");
-        for (b_idx, block) in turn.blocks.iter().enumerate() {
-            if b_idx > 0 {
+        let mut wrote = false;
+        for block in &turn.blocks {
+            if wrote {
                 out.push(',');
             }
             out.push_str("{\"text\":");
             push_json_str(out, &block.text);
             out.push('}');
+            wrote = true;
+        }
+        for tc in &turn.tool_calls {
+            if wrote {
+                out.push(',');
+            }
+            out.push_str("{\"functionCall\":{\"name\":");
+            push_json_str(out, &tc.name);
+            out.push_str(",\"args\":");
+            write_raw_json_object_or_empty(out, &tc.arguments_json);
+            out.push_str("}}");
+            wrote = true;
+        }
+        for tr in &turn.tool_results {
+            if wrote {
+                out.push(',');
+            }
+            out.push_str("{\"functionResponse\":{\"name\":");
+            push_json_str(out, &tr.name);
+            out.push_str(",\"response\":{\"content\":");
+            push_json_str(out, &tr.content);
+            out.push_str("}}}");
+            wrote = true;
         }
         write_google_image_parts(out, &turn.images);
         out.push_str("]}");
@@ -586,6 +808,48 @@ pub fn write_openai_messages_with_cache(
     }
     out.push('}');
     for turn in turns {
+        if !turn.tool_results.is_empty() {
+            for (tr_idx, tr) in turn.tool_results.iter().enumerate() {
+                out.push_str(",{\"role\":\"tool\",\"tool_call_id\":");
+                push_json_str(out, &tr.tool_call_id);
+                out.push_str(",\"content\":");
+                if openrouter_anth_cache
+                    && turn.tail_cache_breakpoint
+                    && tr_idx + 1 == turn.tool_results.len()
+                {
+                    out.push_str("[{\"type\":\"text\",\"text\":");
+                    push_json_str(out, &tr.content);
+                    out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}}]");
+                } else {
+                    push_json_str(out, &tr.content);
+                }
+                out.push('}');
+            }
+            continue;
+        }
+        if !turn.tool_calls.is_empty() {
+            out.push_str(",{\"role\":\"assistant\",\"content\":");
+            if turn.blocks.is_empty() {
+                out.push_str("null");
+            } else {
+                push_joined_blocks_json(out, &turn.blocks);
+            }
+            out.push_str(",\"tool_calls\":[");
+            for (tc_idx, tc) in turn.tool_calls.iter().enumerate() {
+                if tc_idx > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"id\":");
+                push_json_str(out, &tc.id);
+                out.push_str(",\"type\":\"function\",\"function\":{\"name\":");
+                push_json_str(out, &tc.name);
+                out.push_str(",\"arguments\":");
+                push_json_str(out, &tc.arguments_json);
+                out.push_str("}}");
+            }
+            out.push_str("]}");
+            continue;
+        }
         out.push_str(",{\"role\":");
         push_json_str(out, turn.role);
         out.push_str(",\"content\":");
@@ -704,10 +968,7 @@ mod tests {
             "<document_context>본문</document_context>",
             "선택: A",
             "다음 질문",
-            &[HistoryMessage {
-                role: "user".to_string(),
-                text: "도구결과".to_string(),
-            }],
+            &[LoopStep::plain("user", "도구결과")],
             true,
         );
         // [0]: user (Tier2 + history[user]), [1]: assistant, [2]: user (Tier4 + Tier5)

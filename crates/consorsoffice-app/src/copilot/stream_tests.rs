@@ -413,7 +413,7 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         "https://generativelanguage.googleapis.com/v1beta",
     );
     let mut google_tools = String::new();
-    write_provider_tools_field(&mut google_tools, &google_req, true);
+    write_provider_tools_field(&mut google_tools, &google_req, true, false);
     assert!(
         google_tools.contains(r#""propertyOrdering":["reply","operations"]"#),
         "{google_tools}"

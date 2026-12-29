@@ -12,8 +12,9 @@ use super::op_reasons::{
 };
 pub use super::operations_ext::validate_tool_calls;
 use super::operations_ext::{
-    opt_hex, opt_usize, parse_slide_element, parse_slide_elements_opt, parse_slide_layout,
-    parse_slide_transition, validate_base_or_board_op, validate_extended_sheet_op,
+    opt_clean_str, opt_coord_i32, opt_dim_u32, opt_hex, opt_usize, parse_slide_element,
+    parse_slide_elements_opt, parse_slide_layout, parse_slide_transition,
+    validate_base_or_board_op, validate_extended_sheet_op, MAX_SLIDE_TEXT_BYTES,
 };
 use super::types::{
     is_valid_a1_coord, is_valid_hex_color, is_valid_range_ref, parse_bounded_range, ChartLegend,
@@ -84,10 +85,18 @@ pub fn validate_operations(
             continue;
         }
         if let Some(op) = validate_single_operation(req, obj, known_slides) {
-            if matches!(op, CopilotOperation::SlideAdd { .. }) {
-                if let Some(n) = &mut known_slides {
-                    *n = (*n + 1).min(MAX_SLIDES);
+            match &op {
+                CopilotOperation::SlideAdd { .. } => {
+                    if let Some(n) = &mut known_slides {
+                        *n = (*n + 1).min(MAX_SLIDES);
+                    }
                 }
+                CopilotOperation::SlideDelete { .. } => {
+                    if let Some(n) = &mut known_slides {
+                        *n = n.saturating_sub(1);
+                    }
+                }
+                _ => {}
             }
             accepted.push(op);
         } else {
@@ -1369,6 +1378,67 @@ fn validate_slide_add_element_op(
     })
 }
 
+fn validate_slide_delete_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let index = opt_usize(obj, "index")?;
+    if index >= MAX_SLIDES || known_slides.is_some_and(|n| index >= n) {
+        return None;
+    }
+    Some(CopilotOperation::SlideDelete { index })
+}
+
+fn validate_slide_reorder_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let from_index = opt_usize(obj, "fromIndex")?;
+    let to_index = opt_usize(obj, "toIndex")?;
+    if from_index == to_index
+        || from_index >= MAX_SLIDES
+        || to_index >= MAX_SLIDES
+        || known_slides.is_some_and(|n| from_index >= n || to_index >= n)
+    {
+        return None;
+    }
+    Some(CopilotOperation::SlideReorder {
+        from_index,
+        to_index,
+    })
+}
+
+fn validate_slide_update_element_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let index = opt_usize(obj, "index").or_else(|| opt_usize(obj, "slideIndex"))?;
+    if index >= MAX_SLIDES || known_slides.is_some_and(|n| index >= n) {
+        return None;
+    }
+    let element_id = opt_clean_str(obj, "elementId", 128)??;
+    if element_id.is_empty() {
+        return None;
+    }
+    let text = opt_clean_str(obj, "text", MAX_SLIDE_TEXT_BYTES)?;
+    let x = opt_coord_i32(obj, "x", 0.0, 1_920.0)?;
+    let y = opt_coord_i32(obj, "y", 0.0, 1_920.0)?;
+    let w = opt_dim_u32(obj, "w", 12.0, 1_920.0)?;
+    let h = opt_dim_u32(obj, "h", 12.0, 1_920.0)?;
+    if text.is_none() && x.is_none() && y.is_none() && w.is_none() && h.is_none() {
+        return None;
+    }
+    Some(CopilotOperation::SlideUpdateElement {
+        index,
+        element_id,
+        text,
+        x,
+        y,
+        w,
+        h,
+    })
+}
+
 fn validate_pdf_markup_op(obj: &[(String, StrictJsonValue)]) -> Option<CopilotOperation> {
     let text = clean_pdf_text(StrictJsonValue::get_str(obj, "text")?, MAX_PDF_MARKUP_CHARS)?;
     let style = match opt_pdf_str(obj, "style")? {
@@ -1511,7 +1581,10 @@ fn validate_single_operation(
         | "sheet.note"
         | "sheet.apply_range_formula"
         | "sheet.normalize_column"
-        | "sheet.merge_by_schema" => validate_extended_sheet_op(kind, obj, default_sheet),
+        | "sheet.merge_by_schema"
+        | "sheet.add_sheet"
+        | "sheet.delete_sheet"
+        | "sheet.rename_sheet" => validate_extended_sheet_op(kind, obj, default_sheet),
         "doc.append" => validate_doc_append_op(req, obj),
         "doc.replace_paragraphs" => validate_doc_replace_paragraphs_op(req, obj),
         "doc.replace_span" => validate_doc_replace_span_op(req, obj),
@@ -1528,11 +1601,17 @@ fn validate_single_operation(
         "slide.add" => validate_slide_add_op(obj, known_slides),
         "slide.update" => validate_slide_update_op(obj, known_slides),
         "slide.add_element" => validate_slide_add_element_op(obj, known_slides),
+        "slide.delete" => validate_slide_delete_op(obj, known_slides),
+        "slide.reorder" => validate_slide_reorder_op(obj, known_slides),
+        "slide.update_element" => validate_slide_update_element_op(obj, known_slides),
         "base.add_field"
         | "base.add_records"
         | "base.update_records"
+        | "base.delete_records"
         | "base.set_view"
-        | "board.add_graph" => validate_base_or_board_op(kind, obj),
+        | "board.add_graph"
+        | "board.update_node"
+        | "board.delete_node" => validate_base_or_board_op(kind, obj),
         "pdf.markup" => validate_pdf_markup_op(obj),
         "pdf.stamp" => Some(CopilotOperation::PdfStamp {
             text: clean_pdf_text(

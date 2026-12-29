@@ -11,8 +11,8 @@ use std::fmt::Write as _;
 use super::cache::{
     assemble_ordered_turns_with_volatile, build_prompt_cache_key, is_official_anthropic_host,
     is_official_openai_host, is_official_openrouter_host, is_openrouter_anthropic_cache,
-    supports_openai_stream_usage, write_anthropic_system_and_messages, write_google_contents,
-    write_openai_messages_with_cache,
+    supports_openai_stream_usage, uses_native_tools, write_anthropic_system_and_messages,
+    write_google_contents, write_openai_messages_with_cache,
 };
 use super::schema::{
     has_emitted_tools, synthesize_completion_from_tools, write_provider_tools_field,
@@ -20,7 +20,7 @@ use super::schema::{
 };
 use super::ssrf::EndpointTarget;
 use super::types::{
-    push_json_str, CopilotRunRequest, HistoryMessage, ProviderConfig, ProviderKind,
+    push_json_str, CopilotRunRequest, HistoryMessage, LoopStep, ProviderConfig, ProviderKind,
     ReasoningEffort, MAX_LLM_REQUEST_BYTES, MAX_OUTPUT_TOKENS,
 };
 use super::usage::{extract_usage_from_root, TokenUsage};
@@ -235,12 +235,29 @@ pub fn build_provider_chat_body_with_history(
     )
 }
 
+/// Returns true when a non-native OpenAI-compatible provider should request structured JSON output
+/// (`response_format: {"type":"json_object"}`) for edit-mode structured turns.
+pub fn wants_openai_json_response_format(req: &CopilotRunRequest) -> bool {
+    !req.lightweight
+        && !req.is_read_only()
+        && !uses_native_tools(req)
+        && matches!(
+            req.provider.kind,
+            ProviderKind::Ollama
+                | ProviderKind::LmStudio
+                | ProviderKind::LocalHttp
+                | ProviderKind::RemoteHttps
+                | ProviderKind::Mistral
+                | ProviderKind::Groq
+        )
+}
+
 pub fn build_provider_chat_body_with_parts(
     req: &CopilotRunRequest,
     prior_history: &[HistoryMessage],
     context_block: &str,
     user_prompt: &str,
-    loop_steps: &[HistoryMessage],
+    loop_steps: &[LoopStep],
     stream: bool,
     system_prompt: &str,
 ) -> Result<String, ConsorsOfficeError> {
@@ -263,13 +280,14 @@ struct ChatEncodeArgs<'a> {
     context_block: &'a str,
     volatile_state: &'a str,
     user_prompt: &'a str,
-    loop_steps: &'a [HistoryMessage],
+    loop_steps: &'a [LoopStep],
     stream: bool,
     system_prompt: &'a str,
     effort: Option<ReasoningEffort>,
     base_cap: u32,
     is_reasoning: bool,
     require_zdr: bool,
+    disable_response_format: bool,
 }
 
 fn preallocate_request_buf(args: &ChatEncodeArgs<'_>) -> String {
@@ -357,7 +375,7 @@ fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
         allow_cache,
         cache_system,
     );
-    write_provider_tools_field(&mut out, args.req, args.stream);
+    write_provider_tools_field(&mut out, args.req, args.stream, args.require_zdr);
     if !args.req.lightweight {
         if let Some(level) = args.effort.filter(|_| args.is_reasoning) {
             if use_adaptive {
@@ -406,7 +424,7 @@ fn serialize_gemini_request(args: &ChatEncodeArgs<'_>) -> String {
     push_json_str(&mut out, args.system_prompt);
     out.push_str("}]}");
     write_google_contents(&mut out, &turns);
-    write_provider_tools_field(&mut out, args.req, args.stream);
+    write_provider_tools_field(&mut out, args.req, args.stream, args.require_zdr);
     out.push_str(",\"generationConfig\":{");
     if !gen34 && !args.is_reasoning && budget == 0 {
         out.push_str("\"temperature\":0.2,");
@@ -453,7 +471,10 @@ fn serialize_openai_request(args: &ChatEncodeArgs<'_>) -> String {
     );
     let (cap_field, cap) = openai_token_limit_spec(kind, args.base_cap, args.effort);
     let _ = write!(out, ",\"{cap_field}\":{cap}");
-    write_provider_tools_field(&mut out, args.req, args.stream);
+    write_provider_tools_field(&mut out, args.req, args.stream, args.require_zdr);
+    if !args.disable_response_format && wants_openai_json_response_format(args.req) {
+        out.push_str(",\"response_format\":{\"type\":\"json_object\"}");
+    }
 
     if args.require_zdr {
         if kind == ProviderKind::OpenAi {
@@ -517,7 +538,7 @@ pub fn build_provider_chat_body_with_all_parts(
     context_block: &str,
     volatile_state: &str,
     user_prompt: &str,
-    loop_steps: &[HistoryMessage],
+    loop_steps: &[LoopStep],
     stream: bool,
     system_prompt: &str,
 ) -> Result<String, ConsorsOfficeError> {
@@ -544,10 +565,40 @@ pub fn build_provider_chat_body_with_zdr(
     context_block: &str,
     volatile_state: &str,
     user_prompt: &str,
-    loop_steps: &[HistoryMessage],
+    loop_steps: &[LoopStep],
     stream: bool,
     system_prompt: &str,
     require_zdr: bool,
+) -> Result<String, ConsorsOfficeError> {
+    build_provider_chat_body_with_options(
+        req,
+        prior_history,
+        context_block,
+        volatile_state,
+        user_prompt,
+        loop_steps,
+        stream,
+        system_prompt,
+        require_zdr,
+        false,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "provider payload builder passes prompt segments, ZDR toggle, and response_format fallback explicitly"
+)]
+pub fn build_provider_chat_body_with_options(
+    req: &CopilotRunRequest,
+    prior_history: &[HistoryMessage],
+    context_block: &str,
+    volatile_state: &str,
+    user_prompt: &str,
+    loop_steps: &[LoopStep],
+    stream: bool,
+    system_prompt: &str,
+    require_zdr: bool,
+    disable_response_format: bool,
 ) -> Result<String, ConsorsOfficeError> {
     let model = req.provider.model.trim();
     if model.is_empty() {
@@ -569,6 +620,7 @@ pub fn build_provider_chat_body_with_zdr(
         base_cap: req.effective_output_base_cap(),
         is_reasoning: infer_reasoning_support(model),
         require_zdr,
+        disable_response_format,
     };
     let body = match req.provider.kind {
         ProviderKind::Anthropic => serialize_anthropic_request(&args),

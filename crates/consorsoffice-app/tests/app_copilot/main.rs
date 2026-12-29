@@ -12,6 +12,7 @@ mod copilot_commercial_opt_pd369;
 mod copilot_engine_pd253;
 mod copilot_enterprise_security;
 mod copilot_gaps_pd267;
+mod copilot_harness_wave1a;
 mod copilot_inline_mentions_pages_pd528;
 mod copilot_instructions_pd553;
 mod copilot_mcp_client_pd557;

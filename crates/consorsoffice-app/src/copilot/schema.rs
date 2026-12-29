@@ -70,9 +70,30 @@ const SHARED_READ_TOOLS: &[CopilotToolSpec] = &[
     },
 ];
 
+/// 로컬 HWP 세션 브리지 전용 확장 읽기 도구(MCP 공용 `SHARED_READ_TOOLS`와 분리해 계약 일치 유지).
+const HWP_EXT_READ_TOOLS: &[CopilotToolSpec] = &[
+    CopilotToolSpec {
+        name: "read_hwp_outline",
+        description: "HWP 문서의 제목 계층·표 목록·스타일 요약(1.5KB 이하)을 읽는다.",
+        parameters_json: READ_HWP_OUTLINE_SCHEMA,
+        module: CopilotModule::Hwp,
+    },
+    CopilotToolSpec {
+        name: "read_hwp_table_rows",
+        description: "HWP 표의 지정 행 범위를 커서 기반으로 안전하게 읽는다.",
+        parameters_json: READ_HWP_TABLE_ROWS_SCHEMA,
+        module: CopilotModule::Hwp,
+    },
+];
+
 /// 코파일럿과 MCP 서버가 공유하는 단일 도구 레지스트리.
 pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
     SHARED_READ_TOOLS
+}
+
+/// HWP 모듈 전용 확장 읽기 도구 목록.
+pub fn hwp_ext_read_tools() -> &'static [CopilotToolSpec] {
+    HWP_EXT_READ_TOOLS
 }
 
 /// Shared read tool definitions serialized for the WebUI action tool registry.
@@ -106,6 +127,8 @@ const SEARCH_PDF_SCHEMA: &str =
     r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}"#;
 const READ_BASE_SCHEMA: &str = r#"{"type":"object","properties":{"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":50},"query":{"type":"string"}},"required":["offset","limit"]}"#;
 const READ_SLIDES_SCHEMA: &str = r#"{"type":"object","properties":{"start":{"type":"integer","minimum":0},"count":{"type":"integer","minimum":1,"maximum":20}},"required":["start","count"]}"#;
+const READ_HWP_OUTLINE_SCHEMA: &str = r#"{"type":"object","properties":{"maxItems":{"type":"integer","minimum":1,"maximum":512},"maxBytes":{"type":"integer","minimum":256,"maximum":32768}}}"#;
+const READ_HWP_TABLE_ROWS_SCHEMA: &str = r#"{"type":"object","properties":{"index":{"type":"integer","minimum":0},"controlIndex":{"type":"integer","minimum":0},"startRow":{"type":"integer","minimum":0},"rowCount":{"type":"integer","minimum":1,"maximum":256},"cursor":{"type":"string"},"maxBytes":{"type":"integer","minimum":256,"maximum":262144}},"required":["index"]}"#;
 
 const DOC_BLOCK_ITEM_SCHEMA: &str = r#"{"type":"object","properties":{"heading":{"type":"integer","minimum":1},"text":{"type":"string"},"list":{"type":"string","enum":["bullet","ordered","task"]},"items":{"type":"array","items":{"type":"string"}},"table":{"type":"object","properties":{"headerRow":{"type":"boolean"},"rows":{"type":"array","items":{"type":"array","items":{"type":"string"}}}},"required":["rows"]}}}"#;
 const DOC_CHAR_FORMAT_SCHEMA: &str = r#"{"type":"object","properties":{"bold":{"type":"boolean"},"italic":{"type":"boolean"},"underline":{"type":"boolean"},"strikethrough":{"type":"boolean"},"fontSize":{"type":"integer","minimum":100,"maximum":100000},"fontName":{"type":"string"},"textColor":{"type":"string"},"shadeColor":{"type":"string"},"underlineType":{"type":"string","enum":["None","Bottom","Top"]},"underlineColor":{"type":"string"},"strikeColor":{"type":"string"},"superscript":{"type":"boolean"},"subscript":{"type":"boolean"},"kerning":{"type":"boolean"},"emboss":{"type":"boolean"},"engrave":{"type":"boolean"},"outlineType":{"type":"integer","minimum":0,"maximum":255},"shadowType":{"type":"integer","minimum":0,"maximum":255},"shadowColor":{"type":"string"},"shadowOffsetX":{"type":"integer","minimum":-128,"maximum":127},"shadowOffsetY":{"type":"integer","minimum":-128,"maximum":127},"emphasisDot":{"type":"integer","minimum":0,"maximum":255},"underlineShape":{"type":"integer","minimum":0,"maximum":255},"strikeShape":{"type":"integer","minimum":0,"maximum":255}}}"#;
@@ -147,7 +170,7 @@ fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
     match req.module {
         CopilotModule::Doc => (
             format!(
-                r#"{{"type":"object","properties":{{"kind":{{"type":"string","enum":["doc.append","doc.replace_paragraphs","doc.replace_span","doc.suggest_redline","doc.add_comment","doc.table_patch_rows","doc.scrub_pii"]}},"blocks":{{"type":"array","items":{DOC_BLOCK_ITEM_SCHEMA}}},"replacements":{{"type":"array","items":{{"type":"object","properties":{{"index":{{"type":"integer","minimum":0}},"text":{{"type":"string"}}}},"required":["index","text"]}}}},"startIndex":{{"type":"integer","minimum":0}},"endIndex":{{"type":"integer","minimum":0}},"index":{{"type":"integer","minimum":0}},"controlIndex":{{"type":"integer","minimum":0}},"startRow":{{"type":"integer","minimum":0}},"rows":{{"type":"array","items":{{"type":"array","items":{{"type":"string"}}}}}},"preserveLayout":{{"type":"boolean"}},"paragraphIndex":{{"type":"integer","minimum":0}},"search":{{"type":"string"}},"replace":{{"type":"string"}},"targetSpan":{{"type":"string"}},"replacement":{{"type":"string"}},"rationaleComment":{{"type":"string"}},"text":{{"type":"string"}},"author":{{"type":"string"}}}},"required":["kind"]}}"#
+                r#"{{"type":"object","properties":{{"kind":{{"type":"string","enum":["doc.append","doc.replace_paragraphs","doc.replace_span","doc.suggest_redline","doc.add_comment","doc.format_span","doc.format_paragraph","doc.table_patch_rows","doc.scrub_pii"]}},"blocks":{{"type":"array","items":{DOC_BLOCK_ITEM_SCHEMA}}},"replacements":{{"type":"array","items":{{"type":"object","properties":{{"index":{{"type":"integer","minimum":0}},"text":{{"type":"string"}}}},"required":["index","text"]}}}},"startIndex":{{"type":"integer","minimum":0}},"endIndex":{{"type":"integer","minimum":0}},"index":{{"type":"integer","minimum":0}},"controlIndex":{{"type":"integer","minimum":0}},"startRow":{{"type":"integer","minimum":0}},"rows":{{"type":"array","items":{{"type":"array","items":{{"type":"string"}}}}}},"preserveLayout":{{"type":"boolean"}},"paragraphIndex":{{"type":"integer","minimum":0}},"search":{{"type":"string"}},"replace":{{"type":"string"}},"occurrence":{{"type":"integer","minimum":0}},"start":{{"type":"integer","minimum":0}},"end":{{"type":"integer","minimum":0}},"format":{DOC_CHAR_FORMAT_SCHEMA},"paragraphFormat":{DOC_PARA_FORMAT_SCHEMA},"targetSpan":{{"type":"string"}},"replacement":{{"type":"string"}},"rationaleComment":{{"type":"string"}},"text":{{"type":"string"}},"author":{{"type":"string"}}}},"required":["kind"]}}"#
             ),
             None,
         ),
@@ -158,19 +181,19 @@ fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
             None,
         ),
         CopilotModule::Sheet => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["sheet.write","sheet.format","sheet.chart","sheet.table","sheet.pivot","sheet.cond_format","sheet.sort_filter","sheet.structure","sheet.note","sheet.apply_range_formula","sheet.normalize_column","sheet.merge_by_schema"]},"sheet":{"type":"string"},"range":{"type":"string"},"cells":{"type":"array","items":{"type":"object","properties":{"coord":{"type":"string"},"raw":{"type":"string"},"numFmt":{"type":"string"},"bold":{"type":"boolean"},"fill":{"type":"string"},"color":{"type":"string"}},"required":["coord","raw"]}},"fill":{"type":"string"},"color":{"type":"string"},"bold":{"type":"boolean"},"numFmt":{"type":"string"},"chartType":{"type":"string","enum":["column","bar","line","pie","scatter"]},"dataRange":{"type":"string"},"title":{"type":"string"},"legend":{"type":"string","enum":["right","bottom","top","left","none"]},"switchRowCol":{"type":"boolean"},"action":{"type":"string"},"tableName":{"type":"string"},"style":{"type":"string"},"totalRow":{"type":"boolean"},"sourceRange":{"type":"string"},"destSheet":{"type":"string"},"destCell":{"type":"string"},"rowField":{"type":"string"},"colField":{"type":"string"},"valueField":{"type":"string"},"agg":{"type":"string","enum":["sum","count","average","min","max"]},"preset":{"type":"string"},"value1":{"type":"string"},"value2":{"type":"string"},"colOffset":{"type":"integer"},"ascending":{"type":"boolean"},"query":{"type":"string"},"index":{"type":"integer"},"count":{"type":"integer"},"coord":{"type":"string"},"text":{"type":"string"},"formula":{"type":"string"},"normalizer":{"type":"string","enum":["trim_whitespace","collapse_spaces","date_iso","number_clean","uppercase","lowercase","phone_kr"]},"locale":{"type":"string"},"sourceSheets":{"type":"array","items":{"type":"string"}},"targetSheet":{"type":"string"},"headerAliases":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},"deduplicateBy":{"type":"string"},"includeSourceCol":{"type":"boolean"}},"required":["kind"]}"#.to_string(),
+            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["sheet.write","sheet.format","sheet.chart","sheet.table","sheet.pivot","sheet.cond_format","sheet.sort_filter","sheet.structure","sheet.note","sheet.apply_range_formula","sheet.normalize_column","sheet.merge_by_schema","sheet.add_sheet","sheet.delete_sheet","sheet.rename_sheet"]},"sheet":{"type":"string"},"name":{"type":"string"},"newName":{"type":"string"},"range":{"type":"string"},"cells":{"type":"array","items":{"type":"object","properties":{"coord":{"type":"string"},"raw":{"type":"string"},"numFmt":{"type":"string"},"bold":{"type":"boolean"},"fill":{"type":"string"},"color":{"type":"string"}},"required":["coord","raw"]}},"fill":{"type":"string"},"color":{"type":"string"},"bold":{"type":"boolean"},"numFmt":{"type":"string"},"chartType":{"type":"string","enum":["column","bar","line","pie","scatter"]},"dataRange":{"type":"string"},"title":{"type":"string"},"legend":{"type":"string","enum":["right","bottom","top","left","none"]},"switchRowCol":{"type":"boolean"},"action":{"type":"string"},"tableName":{"type":"string"},"style":{"type":"string"},"totalRow":{"type":"boolean"},"sourceRange":{"type":"string"},"destSheet":{"type":"string"},"destCell":{"type":"string"},"rowField":{"type":"string"},"colField":{"type":"string"},"valueField":{"type":"string"},"agg":{"type":"string","enum":["sum","count","average","min","max"]},"preset":{"type":"string"},"value1":{"type":"string"},"value2":{"type":"string"},"colOffset":{"type":"integer"},"ascending":{"type":"boolean"},"query":{"type":"string"},"index":{"type":"integer"},"count":{"type":"integer"},"coord":{"type":"string"},"text":{"type":"string"},"formula":{"type":"string"},"normalizer":{"type":"string","enum":["trim_whitespace","collapse_spaces","date_iso","number_clean","uppercase","lowercase","phone_kr"]},"locale":{"type":"string"},"sourceSheets":{"type":"array","items":{"type":"string"}},"targetSheet":{"type":"string"},"headerAliases":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},"deduplicateBy":{"type":"string"},"includeSourceCol":{"type":"boolean"}},"required":["kind"]}"#.to_string(),
             None,
         ),
         CopilotModule::Slide => (
-            r##"{"type":"object","properties":{"kind":{"type":"string","enum":["slide.add","slide.update","slide.add_element"]},"index":{"type":"integer","minimum":0},"slideIndex":{"type":"integer","minimum":0},"title":{"type":"string"},"body":{"type":"string"},"bullets":{"type":"array","items":{"type":"string"}},"notes":{"type":"string"},"layout":{"type":"string","enum":["titleSlide","titleAndContent","sectionHeader","twoColumn","comparison","titleOnly","blank","contentWithCaption","pictureWithCaption"]},"transition":{"type":"string","enum":["none","fade","push","wipe","split","zoom"]},"elements":{"type":"array","items":{"$ref":"#/$defs/SlideEl"}},"element":{"$ref":"#/$defs/SlideEl"}},"required":["kind"]}"##.to_string(),
+            r##"{"type":"object","properties":{"kind":{"type":"string","enum":["slide.add","slide.update","slide.delete","slide.reorder","slide.add_element","slide.update_element"]},"index":{"type":"integer","minimum":0},"slideIndex":{"type":"integer","minimum":0},"fromIndex":{"type":"integer","minimum":0},"toIndex":{"type":"integer","minimum":0},"elementId":{"type":"string"},"text":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"title":{"type":"string"},"body":{"type":"string"},"bullets":{"type":"array","items":{"type":"string"}},"notes":{"type":"string"},"layout":{"type":"string","enum":["titleSlide","titleAndContent","sectionHeader","twoColumn","comparison","titleOnly","blank","contentWithCaption","pictureWithCaption"]},"transition":{"type":"string","enum":["none","fade","push","wipe","split","zoom"]},"elements":{"type":"array","items":{"$ref":"#/$defs/SlideEl"}},"element":{"$ref":"#/$defs/SlideEl"}},"required":["kind"]}"##.to_string(),
             Some(SLIDE_ELEMENT_SCHEMA),
         ),
         CopilotModule::Base => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["base.add_field","base.add_records","base.update_records","base.set_view"]},"name":{"type":"string"},"fieldType":{"type":"string","enum":["text","number","checkbox","select","date"]},"options":{"type":"array","items":{"type":"string"}},"records":{"type":"array","items":{"type":"object"}},"updates":{"type":"array","items":{"type":"object","properties":{"rowIndex":{"type":"integer","minimum":0},"values":{"type":"object"}},"required":["rowIndex","values"]}},"view":{"type":"string","enum":["grid","kanban","calendar"]},"filterField":{"type":"string"},"filterOp":{"type":"string","enum":["contains","eq","neq","gt","gte","lt","lte","empty","notEmpty"]},"filterValue":{"type":"string"},"sortField":{"type":"string"},"sortDir":{"type":"string","enum":["asc","desc"]},"groupField":{"type":"string"}},"required":["kind"]}"#.to_string(),
+            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["base.add_field","base.add_records","base.update_records","base.delete_records","base.set_view"]},"name":{"type":"string"},"table":{"type":"string"},"rowIndices":{"type":"array","items":{"type":"integer","minimum":0}},"fieldType":{"type":"string","enum":["text","number","checkbox","select","date"]},"options":{"type":"array","items":{"type":"string"}},"records":{"type":"array","items":{"type":"object"}},"updates":{"type":"array","items":{"type":"object","properties":{"rowIndex":{"type":"integer","minimum":0},"values":{"type":"object"}},"required":["rowIndex","values"]}},"view":{"type":"string","enum":["grid","kanban","calendar"]},"filterField":{"type":"string"},"filterOp":{"type":"string","enum":["contains","eq","neq","gt","gte","lt","lte","empty","notEmpty"]},"filterValue":{"type":"string"},"sortField":{"type":"string"},"sortDir":{"type":"string","enum":["asc","desc"]},"groupField":{"type":"string"}},"required":["kind"]}"#.to_string(),
             None,
         ),
         CopilotModule::Board => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["board.add_graph"]},"direction":{"type":"string","enum":["TB","LR"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["shape","text"]},"shape":{"type":"string","enum":["rect","roundRect","diamond","ellipse"]},"text":{"type":"string"},"fill":{"type":"string"}},"required":["id","text"]}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"},"style":{"type":"string","enum":["orthogonal","curved"]}},"required":["from","to"]}}},"required":["kind","nodes"]}"#.to_string(),
+            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["board.add_graph","board.update_node","board.delete_node"]},"direction":{"type":"string","enum":["TB","LR"]},"nodeId":{"type":"string"},"text":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["shape","text"]},"shape":{"type":"string","enum":["rect","roundRect","diamond","ellipse"]},"text":{"type":"string"},"fill":{"type":"string"}},"required":["id","text"]}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"},"style":{"type":"string","enum":["orthogonal","curved"]}},"required":["from","to"]}}},"required":["kind"]}"#.to_string(),
             None,
         ),
         CopilotModule::Pdf => (
@@ -213,6 +236,15 @@ fn provider_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef<'_>> {
             parameters_json: spec.parameters_json,
         })
         .collect();
+    if req.module == CopilotModule::Hwp {
+        for spec in HWP_EXT_READ_TOOLS {
+            out.push(ToolDef {
+                name: spec.name,
+                description: spec.description,
+                parameters_json: spec.parameters_json,
+            });
+        }
+    }
     for tool in req.active_mcp_tools() {
         out.push(ToolDef {
             name: &tool.name,
@@ -234,8 +266,14 @@ pub fn has_emitted_tools(req: &CopilotRunRequest) -> bool {
 
 /// 공식 제공자(`OpenAI`·`Anthropic`·`Google`·공식 `DeepSeek`/`OpenRouter`/`xAI`) 요청 본문에 네이티브 `tools` 스키마를 덧붙인다.
 /// `lightweight` 요청은 도구를 생략하고, 읽기 전용(`ask`)은 필요한 읽기 도구만 남기며 0개면 `tools` 자체를 생략한다.
+/// `require_zdr == true`일 때는 모든 도구 정의에서 `cache_control`을 생략한다.
 /// 공식 Anthropic 스트리밍 요청에서는 `eager_input_streaming: true`를 포함한다.
-pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, stream: bool) {
+pub fn write_provider_tools_field(
+    out: &mut String,
+    req: &CopilotRunRequest,
+    stream: bool,
+    require_zdr: bool,
+) {
     if req.lightweight || !uses_native_tools(req) {
         return;
     }
@@ -252,7 +290,7 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
         | ProviderKind::DeepSeek
         | ProviderKind::OpenRouter
         | ProviderKind::Xai => {
-            let allow_cache = is_openrouter_anthropic_cache(req);
+            let allow_cache = !require_zdr && is_openrouter_anthropic_cache(req);
             let total_tools = usize::from(emit_schema.is_some()) + read_tools.len();
             let mut emitted = 0usize;
             out.push_str(",\"tools\":[");
@@ -270,12 +308,13 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
                 if emitted > 0 {
                     out.push(',');
                 }
+                let safe_desc = super::prompt::sanitize_untrusted_text(t.description);
                 let _ = write!(
                     out,
                     "{{\"type\":\"function\",\"function\":{{\"name\":\"{}\",\"description\":",
                     t.name
                 );
-                push_json_str(out, t.description);
+                push_json_str(out, &safe_desc);
                 out.push_str(",\"parameters\":");
                 out.push_str(t.parameters_json);
                 out.push('}');
@@ -289,7 +328,7 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
         }
         ProviderKind::Anthropic => {
             let official = is_official_anthropic_host(&req.provider.base_url);
-            let allow_cache = req.command.is_none() && official;
+            let allow_cache = !require_zdr && req.command.is_none() && official;
             let eager_stream = stream && official;
             let total_tools = usize::from(emit_schema.is_some()) + read_tools.len();
             let mut emitted = 0usize;
@@ -310,8 +349,9 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
                 if emitted > 0 {
                     out.push(',');
                 }
+                let safe_desc = super::prompt::sanitize_untrusted_text(t.description);
                 let _ = write!(out, "{{\"name\":\"{}\",\"description\":", t.name);
-                push_json_str(out, t.description);
+                push_json_str(out, &safe_desc);
                 out.push_str(",\"input_schema\":");
                 out.push_str(t.parameters_json);
                 if eager_stream {
@@ -338,8 +378,9 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
                 if wrote {
                     out.push(',');
                 }
+                let safe_desc = super::prompt::sanitize_untrusted_text(t.description);
                 let _ = write!(out, "{{\"name\":\"{}\",\"description\":", t.name);
-                push_json_str(out, t.description);
+                push_json_str(out, &safe_desc);
                 out.push_str(",\"parametersJsonSchema\":");
                 out.push_str(t.parameters_json);
                 out.push('}');
@@ -428,6 +469,8 @@ pub fn synthesize_completion_from_tools(
             inv.name.as_str(),
             "read_doc_blocks"
                 | "read_hwp_paragraphs"
+                | "read_hwp_outline"
+                | "read_hwp_table_rows"
                 | "read_sheet_range"
                 | "find_sheet_cells"
                 | "search_pdf_pages"

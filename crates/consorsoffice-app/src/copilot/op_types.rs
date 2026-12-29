@@ -273,6 +273,16 @@ pub enum CopilotOperation {
         deduplicate_by: Option<String>,
         include_source_col: bool,
     },
+    SheetAddSheet {
+        name: String,
+    },
+    SheetDeleteSheet {
+        sheet: String,
+    },
+    SheetRenameSheet {
+        sheet: String,
+        new_name: String,
+    },
     DocAppend {
         blocks: Vec<DocBlock>,
     },
@@ -344,6 +354,22 @@ pub enum CopilotOperation {
         slide_index: Option<usize>,
         element: Box<SlideElementSpec>,
     },
+    SlideDelete {
+        index: usize,
+    },
+    SlideReorder {
+        from_index: usize,
+        to_index: usize,
+    },
+    SlideUpdateElement {
+        index: usize,
+        element_id: String,
+        text: Option<String>,
+        x: Option<i32>,
+        y: Option<i32>,
+        w: Option<u32>,
+        h: Option<u32>,
+    },
     BaseAddField {
         name: String,
         field_type: String,
@@ -354,6 +380,10 @@ pub enum CopilotOperation {
     },
     BaseUpdateRecords {
         updates: Vec<(usize, Vec<(String, String)>)>,
+    },
+    BaseDeleteRecords {
+        table: Option<String>,
+        row_indices: Vec<usize>,
     },
     BaseSetView {
         view: Option<String>,
@@ -368,6 +398,17 @@ pub enum CopilotOperation {
         direction: String,
         nodes: Vec<BoardGraphNode>,
         edges: Vec<BoardGraphEdge>,
+    },
+    BoardUpdateNode {
+        node_id: String,
+        text: Option<String>,
+        x: Option<i32>,
+        y: Option<i32>,
+        w: Option<u32>,
+        h: Option<u32>,
+    },
+    BoardDeleteNode {
+        node_id: String,
     },
     PdfMarkup {
         text: String,
@@ -390,6 +431,18 @@ pub enum CopilotToolCall {
     ReadDocBlocks {
         start_index: usize,
         end_index: usize,
+    },
+    ReadHwpOutline {
+        max_items: Option<usize>,
+        max_bytes: Option<usize>,
+    },
+    ReadHwpTableRows {
+        index: usize,
+        control_index: Option<usize>,
+        start_row: Option<usize>,
+        row_count: Option<usize>,
+        cursor: Option<String>,
+        max_bytes: Option<usize>,
     },
     ReadSheetRange {
         sheet: Option<String>,
@@ -450,6 +503,10 @@ pub struct CopilotRunResponse {
     pub pii_redacted_count: usize,
     /// 비전 미지원 모델이라 이미지 입력을 텍스트 경로로 폴백했는지 여부.
     pub images_dropped: bool,
+    /// 편집 모드에서 모델이 손상된 JSON/도구 호출을 출력해 구조화 복구 재시도가 필요한지 여부.
+    pub needs_structured_repair: bool,
+    /// 구조화 복구 재시도 시 모델에 전달할 구체적 구문 오류 힌트.
+    pub repair_hint: Option<String>,
 }
 
 pub fn write_str_array(out: &mut String, items: &[String]) {
@@ -632,6 +689,46 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
                 out,
                 "{{\"name\":\"read_doc_blocks\",\"startIndex\":{start_index},\"endIndex\":{end_index}}}"
             );
+        }
+        CopilotToolCall::ReadHwpOutline {
+            max_items,
+            max_bytes,
+        } => {
+            out.push_str("{\"name\":\"read_hwp_outline\"");
+            if let Some(v) = max_items {
+                let _ = write!(out, ",\"maxItems\":{v}");
+            }
+            if let Some(v) = max_bytes {
+                let _ = write!(out, ",\"maxBytes\":{v}");
+            }
+            out.push('}');
+        }
+        CopilotToolCall::ReadHwpTableRows {
+            index,
+            control_index,
+            start_row,
+            row_count,
+            cursor,
+            max_bytes,
+        } => {
+            let _ = write!(out, "{{\"name\":\"read_hwp_table_rows\",\"index\":{index}");
+            if let Some(v) = control_index {
+                let _ = write!(out, ",\"controlIndex\":{v}");
+            }
+            if let Some(v) = start_row {
+                let _ = write!(out, ",\"startRow\":{v}");
+            }
+            if let Some(v) = row_count {
+                let _ = write!(out, ",\"rowCount\":{v}");
+            }
+            if let Some(c) = cursor {
+                out.push_str(",\"cursor\":");
+                push_json_str(out, c);
+            }
+            if let Some(v) = max_bytes {
+                let _ = write!(out, ",\"maxBytes\":{v}");
+            }
+            out.push('}');
         }
         CopilotToolCall::ReadSheetRange { sheet, range } => {
             out.push_str("{\"name\":\"read_sheet_range\",\"range\":");

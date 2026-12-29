@@ -16,10 +16,16 @@ use super::types::{
 const MAX_SLIDE_TABLE_ROWS: usize = 64;
 const MAX_SLIDE_TABLE_COLS: usize = 32;
 const MAX_SLIDE_CHART_ITEMS: usize = 32;
-const MAX_SLIDE_TEXT_BYTES: usize = 16_384;
+pub(super) const MAX_SLIDE_TEXT_BYTES: usize = 16_384;
 const MAX_SLIDE_IMAGE_DATA_BYTES: usize = 256 * 1024;
 const MAX_GRAPH_NODES: usize = 128;
 const MAX_GRAPH_EDGES: usize = 256;
+pub(super) const MAX_BASE_DELETE_ROWS: usize = 1_000;
+const MAX_HWP_OUTLINE_ITEMS: usize = 512;
+const MIN_HWP_READ_BYTES: usize = 256;
+const MAX_HWP_OUTLINE_BYTES: usize = 32_768;
+const MAX_HWP_TABLE_ROW_COUNT: usize = 256;
+const MAX_HWP_TABLE_BYTES: usize = 262_144;
 
 pub(super) fn opt_usize(obj: &[(String, StrictJsonValue)], key: &str) -> Option<usize> {
     StrictJsonValue::get_field(obj, key)
@@ -34,7 +40,7 @@ pub(super) fn opt_hex(obj: &[(String, StrictJsonValue)], key: &str) -> Option<St
         .map(ToString::to_string)
 }
 
-fn opt_clean_str(
+pub(super) fn opt_clean_str(
     obj: &[(String, StrictJsonValue)],
     key: &str,
     max_bytes: usize,
@@ -95,7 +101,7 @@ fn json_f64(v: &StrictJsonValue) -> Option<f64> {
     }
 }
 
-fn opt_coord_i32(
+pub(super) fn opt_coord_i32(
     obj: &[(String, StrictJsonValue)],
     key: &str,
     min: f64,
@@ -109,7 +115,7 @@ fn opt_coord_i32(
     }
 }
 
-fn opt_dim_u32(
+pub(super) fn opt_dim_u32(
     obj: &[(String, StrictJsonValue)],
     key: &str,
     min: f64,
@@ -622,6 +628,35 @@ pub(super) fn validate_extended_sheet_op(
                 include_source_col,
             })
         }
+        "sheet.add_sheet" => {
+            let name = opt_clean_str(obj, "name", 128)??;
+            if name.is_empty() || consorsoffice_formats::sheet_name_problem(&name).is_some() {
+                return None;
+            }
+            Some(CopilotOperation::SheetAddSheet { name })
+        }
+        "sheet.delete_sheet" => {
+            let target = opt_clean_str(obj, "sheet", 128)?.or(opt_clean_str(obj, "name", 128)?)?;
+            if target.is_empty() {
+                return None;
+            }
+            Some(CopilotOperation::SheetDeleteSheet { sheet: target })
+        }
+        "sheet.rename_sheet" => {
+            let target = opt_clean_str(obj, "sheet", 128)??;
+            let new_name = opt_clean_str(obj, "newName", 128)??;
+            if target.is_empty()
+                || new_name.is_empty()
+                || target == new_name
+                || consorsoffice_formats::sheet_name_problem(&new_name).is_some()
+            {
+                return None;
+            }
+            Some(CopilotOperation::SheetRenameSheet {
+                sheet: target,
+                new_name,
+            })
+        }
         _ => None,
     }
 }
@@ -724,6 +759,22 @@ pub(super) fn validate_base_or_board_op(
                 updates.push((row_idx, pairs));
             }
             Some(CopilotOperation::BaseUpdateRecords { updates })
+        }
+        "base.delete_records" => {
+            let table = opt_clean_str(obj, "table", MAX_BASE_TEXT_BYTES)?.filter(|s| !s.is_empty());
+            let raw_indices = StrictJsonValue::get_field(obj, "rowIndices")?.as_array()?;
+            if raw_indices.is_empty() || raw_indices.len() > MAX_BASE_DELETE_ROWS {
+                return None;
+            }
+            let mut row_indices = Vec::with_capacity(raw_indices.len());
+            for item in raw_indices {
+                let idx = item.as_u64().and_then(|v| usize::try_from(v).ok())?;
+                if idx >= 100_000 {
+                    return None;
+                }
+                row_indices.push(idx);
+            }
+            Some(CopilotOperation::BaseDeleteRecords { table, row_indices })
         }
         "base.set_view" => {
             let view = match opt_clean_str(obj, "view", 16)? {
@@ -854,8 +905,83 @@ pub(super) fn validate_base_or_board_op(
                 edges,
             })
         }
+        "board.update_node" => {
+            let node_id = opt_clean_str(obj, "nodeId", 128)??;
+            if node_id.is_empty() {
+                return None;
+            }
+            let text = opt_clean_str(obj, "text", MAX_BOARD_TEXT_BYTES)?;
+            let x = opt_coord_i32(obj, "x", -100_000.0, 100_000.0)?;
+            let y = opt_coord_i32(obj, "y", -100_000.0, 100_000.0)?;
+            let w = opt_dim_u32(obj, "w", 12.0, 10_000.0)?;
+            let h = opt_dim_u32(obj, "h", 12.0, 10_000.0)?;
+            if text.is_none() && x.is_none() && y.is_none() && w.is_none() && h.is_none() {
+                return None;
+            }
+            Some(CopilotOperation::BoardUpdateNode {
+                node_id,
+                text,
+                x,
+                y,
+                w,
+                h,
+            })
+        }
+        "board.delete_node" => {
+            let node_id = opt_clean_str(obj, "nodeId", 128)??;
+            if node_id.is_empty() {
+                return None;
+            }
+            Some(CopilotOperation::BoardDeleteNode { node_id })
+        }
         _ => None,
     }
+}
+
+fn opt_bounded_u64_usize(
+    obj: &[(String, StrictJsonValue)],
+    key: &str,
+    min: usize,
+    max: usize,
+) -> Option<Option<usize>> {
+    match StrictJsonValue::get_field(obj, key) {
+        None | Some(StrictJsonValue::Null) => Some(None),
+        Some(v) => {
+            let n = v.as_u64().and_then(|u| usize::try_from(u).ok())?;
+            (min..=max).contains(&n).then_some(Some(n))
+        }
+    }
+}
+
+fn read_hwp_outline_call(obj: &[(String, StrictJsonValue)]) -> Option<CopilotToolCall> {
+    let max_items = opt_bounded_u64_usize(obj, "maxItems", 1, MAX_HWP_OUTLINE_ITEMS)?;
+    let max_bytes =
+        opt_bounded_u64_usize(obj, "maxBytes", MIN_HWP_READ_BYTES, MAX_HWP_OUTLINE_BYTES)?;
+    Some(CopilotToolCall::ReadHwpOutline {
+        max_items,
+        max_bytes,
+    })
+}
+
+fn read_hwp_table_rows_call(obj: &[(String, StrictJsonValue)]) -> Option<CopilotToolCall> {
+    let index = opt_usize(obj, "index")?;
+    if index >= MAX_DOC_PARAGRAPHS {
+        return None;
+    }
+    let control_index = opt_bounded_u64_usize(obj, "controlIndex", 0, 4_096)?;
+    let start_row = opt_bounded_u64_usize(obj, "startRow", 0, 100_000)?;
+    let row_count = opt_bounded_u64_usize(obj, "rowCount", 1, MAX_HWP_TABLE_ROW_COUNT)?;
+    let cursor = opt_clean_str(obj, "cursor", 256)?.filter(|s| !s.is_empty());
+    let max_bytes =
+        opt_bounded_u64_usize(obj, "maxBytes", MIN_HWP_READ_BYTES, MAX_HWP_TABLE_BYTES)?;
+    Some(CopilotToolCall::ReadHwpTableRows {
+        index,
+        control_index,
+        start_row,
+        row_count,
+        cursor,
+        max_bytes,
+    })
 }
 
 /// `read_slides(start, count)`: 둘 다 생략하면 처음 `DEFAULT_READ_SLIDES`장이다. 있는데 음수·소수·문자열이면 호출을 버리고
@@ -934,6 +1060,12 @@ pub fn validate_tool_calls(
                         end_index: end.min(MAX_DOC_PARAGRAPHS - 1),
                     });
                 }
+            }
+            ("read_hwp_outline", CopilotModule::Hwp) if allow_doc_read => {
+                out.extend(read_hwp_outline_call(obj));
+            }
+            ("read_hwp_table_rows", CopilotModule::Hwp) if allow_doc_read => {
+                out.extend(read_hwp_table_rows_call(obj));
             }
             ("read_sheet_range", CopilotModule::Sheet) => {
                 if let Some(range) = StrictJsonValue::get_str(obj, "range")

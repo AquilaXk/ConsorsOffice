@@ -10,7 +10,7 @@ use super::types::{
 };
 
 pub const MAX_DROPPED_REASONS: usize = 8;
-const MAX_REASON_BYTES: usize = 200;
+const MAX_REASON_BYTES: usize = 240;
 
 pub fn push_reason(reasons: &mut Vec<String>, raw: String) {
     if reasons.len() >= MAX_DROPPED_REASONS {
@@ -254,16 +254,206 @@ pub fn diagnose_dropped_op(
             }
             "sheet.write: cells 배열 또는 좌표·서식 필드가 올바르지 않습니다.".to_string()
         }
-        "sheet.format" | "sheet.chart" | "sheet.table" | "sheet.pivot" | "sheet.cond_format"
-        | "sheet.sort_filter" => {
-            let range = StrictJsonValue::get_str(obj, "range")
-                .or_else(|| StrictJsonValue::get_str(obj, "dataRange"))
-                .or_else(|| StrictJsonValue::get_str(obj, "sourceRange"))
-                .unwrap_or("");
-            if !range.is_empty() && !is_valid_range_ref(range) {
-                return format!("{kind}: 잘못된 범위 '{}'", clip_snippet(range.trim(), 40));
+        "sheet.format" => {
+            let range = StrictJsonValue::get_str(obj, "range").unwrap_or("").trim();
+            if range.is_empty() || !is_valid_range_ref(range) {
+                return format!(
+                    "sheet.format: field 'range' is missing or invalid ('{}'); expected A1 range e.g. \"A1:D10\"",
+                    clip_snippet(range, 32)
+                );
             }
-            format!("{kind}: 필수 필드·범위·열거형 값이 올바르지 않습니다.")
+            "sheet.format: check optional fields fill/color (#RRGGBB), bold (bool), numFmt (<=64 chars); e.g. {\"kind\":\"sheet.format\",\"range\":\"A1:D1\",\"bold\":true}".to_string()
+        }
+        "sheet.chart" => {
+            let range = StrictJsonValue::get_str(obj, "dataRange")
+                .or_else(|| StrictJsonValue::get_str(obj, "range"))
+                .unwrap_or("")
+                .trim();
+            if range.is_empty() || !is_valid_range_ref(range) {
+                return format!(
+                    "sheet.chart: field 'dataRange' is missing or invalid ('{}'); expected A1 range with >=2 cells e.g. \"A1:C10\"",
+                    clip_snippet(range, 32)
+                );
+            }
+            if let Some(ct) = StrictJsonValue::get_str(obj, "chartType").map(str::trim) {
+                if !matches!(ct, "column" | "bar" | "line" | "pie" | "scatter") {
+                    return format!(
+                        "sheet.chart: invalid enum 'chartType'='{}' (allowed: column|bar|line|pie|scatter)",
+                        clip_snippet(ct, 24)
+                    );
+                }
+            }
+            if let Some(lg) = StrictJsonValue::get_str(obj, "legend").map(str::trim) {
+                if !matches!(lg, "right" | "bottom" | "top" | "left" | "none") {
+                    return format!(
+                        "sheet.chart: invalid enum 'legend'='{}' (allowed: right|bottom|top|left|none)",
+                        clip_snippet(lg, 24)
+                    );
+                }
+            }
+            "sheet.chart: check dataRange (>=2 cells, <=33 series), title (<=160 chars), width (180..1600), height (140..1200)".to_string()
+        }
+        "sheet.table" => {
+            let action = StrictJsonValue::get_str(obj, "action").unwrap_or("create").trim();
+            if !matches!(action, "create" | "style" | "total_row" | "to_range") {
+                return format!(
+                    "sheet.table: invalid enum 'action'='{}' (allowed: create|style|total_row|to_range)",
+                    clip_snippet(action, 24)
+                );
+            }
+            let range = StrictJsonValue::get_str(obj, "range").unwrap_or("").trim();
+            if action == "create" && (range.is_empty() || !is_valid_range_ref(range)) {
+                return "sheet.table: action='create' requires valid A1 'range' e.g. {\"kind\":\"sheet.table\",\"action\":\"create\",\"range\":\"A1:D10\"}".to_string();
+            }
+            format!("sheet.table: invalid field value (range='{}', tableName <=64B, style <=32B)", clip_snippet(range, 32))
+        }
+        "sheet.pivot" => {
+            let src = StrictJsonValue::get_str(obj, "sourceRange")
+                .or_else(|| StrictJsonValue::get_str(obj, "range"))
+                .unwrap_or("")
+                .trim();
+            if src.is_empty() || !is_valid_range_ref(src) {
+                return format!(
+                    "sheet.pivot: field 'sourceRange' is missing or invalid ('{}'); e.g. \"A1:D20\"",
+                    clip_snippet(src, 32)
+                );
+            }
+            let dest = StrictJsonValue::get_str(obj, "destCell").unwrap_or("F1").trim();
+            if !is_valid_a1_coord(dest) {
+                return format!(
+                    "sheet.pivot: invalid A1 cell 'destCell'='{}' (expected e.g. \"F1\")",
+                    clip_snippet(dest, 24)
+                );
+            }
+            if StrictJsonValue::get_str(obj, "rowField").map(str::trim).unwrap_or("").is_empty() {
+                return "sheet.pivot: missing required string field 'rowField' (header column name)".to_string();
+            }
+            if StrictJsonValue::get_str(obj, "valueField").map(str::trim).unwrap_or("").is_empty() {
+                return "sheet.pivot: missing required string field 'valueField' (numeric column name)".to_string();
+            }
+            let agg = StrictJsonValue::get_str(obj, "agg").unwrap_or("sum").trim().to_ascii_lowercase();
+            if !matches!(agg.as_str(), "sum" | "count" | "average" | "min" | "max") {
+                return format!(
+                    "sheet.pivot: invalid enum 'agg'='{}' (allowed: sum|count|average|min|max)",
+                    clip_snippet(&agg, 24)
+                );
+            }
+            "sheet.pivot: check field lengths (rowField/colField/valueField <=128B, destSheet <=64B)".to_string()
+        }
+        "sheet.cond_format" => {
+            let range = StrictJsonValue::get_str(obj, "range").unwrap_or("").trim();
+            if range.is_empty() || !is_valid_range_ref(range) {
+                return format!(
+                    "sheet.cond_format: field 'range' is missing or invalid ('{}')",
+                    clip_snippet(range, 32)
+                );
+            }
+            let preset = StrictJsonValue::get_str(obj, "preset").unwrap_or("").trim();
+            if preset.is_empty()
+                || !matches!(
+                    preset,
+                    "greaterThan"
+                        | "lessThan"
+                        | "between"
+                        | "equal"
+                        | "textContains"
+                        | "duplicateValues"
+                        | "top10"
+                        | "aboveAverage"
+                        | "belowAverage"
+                        | "dataBar"
+                        | "colorScale"
+                        | "iconSet"
+                )
+            {
+                return format!(
+                    "sheet.cond_format: invalid enum 'preset'='{}' (allowed: greaterThan|lessThan|between|equal|textContains|duplicateValues|top10|aboveAverage|belowAverage|dataBar|colorScale|iconSet)",
+                    clip_snippet(preset, 24)
+                );
+            }
+            "sheet.cond_format: check value1/value2 (<=128B) and fill/color (#RRGGBB)".to_string()
+        }
+        "sheet.sort_filter" => {
+            let action = StrictJsonValue::get_str(obj, "action").unwrap_or("").trim();
+            if !matches!(action, "sort" | "filter" | "clear_filter") {
+                return format!(
+                    "sheet.sort_filter: invalid enum 'action'='{}' (allowed: sort|filter|clear_filter)",
+                    clip_snippet(action, 24)
+                );
+            }
+            let range = StrictJsonValue::get_str(obj, "range").unwrap_or("").trim();
+            if range.is_empty() || !is_valid_range_ref(range) {
+                return format!(
+                    "sheet.sort_filter: field 'range' is missing or invalid ('{}')",
+                    clip_snippet(range, 32)
+                );
+            }
+            "sheet.sort_filter: check colOffset (<64), ascending (bool), query (<=256B)".to_string()
+        }
+        "sheet.structure" => {
+            let action = StrictJsonValue::get_str(obj, "action").unwrap_or("").trim();
+            if !matches!(
+                action,
+                "insert_rows" | "delete_rows" | "insert_cols" | "delete_cols" | "freeze" | "unfreeze"
+            ) {
+                return format!(
+                    "sheet.structure: invalid enum 'action'='{}' (allowed: insert_rows|delete_rows|insert_cols|delete_cols|freeze|unfreeze)",
+                    clip_snippet(action, 24)
+                );
+            }
+            "sheet.structure: check 'index' (0..=10000), 'count' (1..=64), 'freezeCols' (0..=64)".to_string()
+        }
+        "sheet.apply_range_formula" => {
+            let range = StrictJsonValue::get_str(obj, "range").unwrap_or("").trim();
+            if range.is_empty() || super::types::parse_bounded_vector_range(range).is_none() {
+                return format!(
+                    "sheet.apply_range_formula: field 'range' is missing, invalid, or exceeds 250,000 cells ('{}')",
+                    clip_snippet(range, 32)
+                );
+            }
+            let formula = StrictJsonValue::get_str(obj, "formula").unwrap_or("").trim();
+            if !formula.starts_with('=') {
+                return "sheet.apply_range_formula: field 'formula' must start with '=' e.g. \"=SUM(B2:F2)\"".to_string();
+            }
+            format!(
+                "sheet.apply_range_formula: formula syntax error in '{}'",
+                clip_snippet(formula, 48)
+            )
+        }
+        "sheet.normalize_column" => {
+            let normalizer = StrictJsonValue::get_str(obj, "normalizer").unwrap_or("").trim();
+            if !matches!(
+                normalizer,
+                "trim_whitespace"
+                    | "collapse_spaces"
+                    | "date_iso"
+                    | "number_clean"
+                    | "uppercase"
+                    | "lowercase"
+                    | "phone_kr"
+            ) {
+                return format!(
+                    "sheet.normalize_column: invalid enum 'normalizer'='{}' (allowed: trim_whitespace|collapse_spaces|date_iso|number_clean|uppercase|lowercase|phone_kr)",
+                    clip_snippet(normalizer, 24)
+                );
+            }
+            "sheet.normalize_column: field 'range' must be valid A1 range (<=250,000 cells)".to_string()
+        }
+        "sheet.merge_by_schema" => {
+            "sheet.merge_by_schema: requires non-empty 'sourceSheets' (1..=32) and valid 'targetSheet' name (no \\ / ? * [ ] :)".to_string()
+        }
+        "sheet.add_sheet" => {
+            let name = StrictJsonValue::get_str(obj, "name").unwrap_or("").trim();
+            format!(
+                "sheet.add_sheet: invalid or missing 'name'='{}' (non-empty <=31 chars, no \\ / ? * [ ] :)",
+                clip_snippet(name, 32)
+            )
+        }
+        "sheet.delete_sheet" => {
+            "sheet.delete_sheet: missing required non-empty string field 'sheet'".to_string()
+        }
+        "sheet.rename_sheet" => {
+            "sheet.rename_sheet: requires non-empty 'sheet' and valid distinct 'newName' (<=31 chars, no \\ / ? * [ ] :)".to_string()
         }
         "sheet.note" => {
             let coord = StrictJsonValue::get_str(obj, "coord").unwrap_or("");
@@ -275,8 +465,40 @@ pub fn diagnose_dropped_op(
             }
             "sheet.note: coord 또는 text 필드가 유효하지 않습니다.".to_string()
         }
+        "doc.format_span" => {
+            "doc.format_span: requires 'index' (0..paras), non-empty 'format' object, and EITHER 'search' OR ('start'+'end')".to_string()
+        }
+        "doc.format_paragraph" => {
+            "doc.format_paragraph: requires 'index' (0..paras) and non-empty 'format' object (alignment: left|center|right|justify|distribute|split, lineSpacing: 50..1000)".to_string()
+        }
+        "doc.table_patch_rows" => {
+            "doc.table_patch_rows: requires 'index' (0..paras), 'startRow' (>=0), and non-empty 2D 'rows' (<=256 rows, <=64 cols, <=4096 cells)".to_string()
+        }
         "slide.add" if known_slides.is_some_and(|n| n >= MAX_SLIDES) => {
             format!("slide.add: 최대 슬라이드 수({MAX_SLIDES})에 도달했습니다.")
+        }
+        "slide.delete" => {
+            let idx = opt_usize_val(obj, "index");
+            if let (Some(i), Some(total)) = (idx, known_slides) {
+                if i >= total {
+                    return format!("slide.delete: field 'index'={i} out of range (0..{total})");
+                }
+            }
+            "slide.delete: requires integer field 'index' within current slide count".to_string()
+        }
+        "slide.reorder" => {
+            let from = opt_usize_val(obj, "fromIndex");
+            let to = opt_usize_val(obj, "toIndex");
+            if from.is_some() && from == to {
+                return "slide.reorder: 'fromIndex' and 'toIndex' must differ".to_string();
+            }
+            "slide.reorder: requires distinct integer fields 'fromIndex' and 'toIndex' within current slide count".to_string()
+        }
+        "slide.update_element" => {
+            if StrictJsonValue::get_str(obj, "elementId").map(str::trim).unwrap_or("").is_empty() {
+                return "slide.update_element: missing required non-empty string field 'elementId'".to_string();
+            }
+            "slide.update_element: requires valid 'index', 'elementId', and at least one of text/x/y/w/h (x,y in 0..=1920; w,h in 12..=1920)".to_string()
         }
         "slide.update" | "slide.add_element" => {
             let idx = opt_usize_val(obj, "slideIndex").or_else(|| opt_usize_val(obj, "index"));
@@ -286,6 +508,27 @@ pub fn diagnose_dropped_op(
                 }
             }
             format!("{kind}: 대상 필드 또는 개체 사양(960x540 경계)이 올바르지 않습니다.")
+        }
+        "base.delete_records" => {
+            if let Some(arr) = StrictJsonValue::get_field(obj, "rowIndices").and_then(StrictJsonValue::as_array) {
+                if arr.is_empty() || arr.len() > super::operations_ext::MAX_BASE_DELETE_ROWS {
+                    return format!(
+                        "base.delete_records: 'rowIndices' count {} out of range (1..={})",
+                        arr.len(),
+                        super::operations_ext::MAX_BASE_DELETE_ROWS
+                    );
+                }
+            }
+            "base.delete_records: requires non-empty integer array 'rowIndices' (1..=1000, each <100000)".to_string()
+        }
+        "board.update_node" => {
+            if StrictJsonValue::get_str(obj, "nodeId").map(str::trim).unwrap_or("").is_empty() {
+                return "board.update_node: missing required non-empty string field 'nodeId'".to_string();
+            }
+            "board.update_node: requires 'nodeId' and at least one of text/x/y/w/h (w,h in 12..=10000)".to_string()
+        }
+        "board.delete_node" => {
+            "board.delete_node: missing required non-empty string field 'nodeId'".to_string()
         }
         "pdf.markup" => {
             let text = StrictJsonValue::get_str(obj, "text").unwrap_or("").trim();

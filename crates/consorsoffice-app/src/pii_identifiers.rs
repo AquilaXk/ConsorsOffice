@@ -19,7 +19,6 @@ const BANK_ACCOUNT_GROUPS: [&[usize]; 9] = [
     &[3, 6, 2, 3],
 ];
 
-const CARD_GROUPS: [usize; 4] = [4, 4, 4, 4];
 const DRIVER_LICENSE_GROUPS: [usize; 4] = [2, 2, 6, 2];
 const BUSINESS_REGISTRATION_GROUPS: [usize; 3] = [3, 2, 5];
 
@@ -28,7 +27,143 @@ fn is_hyphen(b: u8) -> bool {
 }
 
 fn is_card_separator(b: u8) -> bool {
-    b == b'-' || b.is_ascii_whitespace()
+    b == b'-' || b == b' '
+}
+
+/// Looks back up to 24 bytes on the same line/cell (stopping at `\t`, `\r`, `\n`) for an explicit
+/// card label (`카드` or ASCII case-insensitive `card` at a word boundary).
+fn has_card_context_before(bytes: &[u8], idx: usize) -> bool {
+    let mut start = idx;
+    let limit = idx.saturating_sub(24);
+    while start > limit {
+        let b = bytes[start - 1];
+        if matches!(b, b'\t' | b'\r' | b'\n') {
+            break;
+        }
+        start -= 1;
+    }
+    let window = &bytes[start..idx];
+    if window.windows("카드".len()).any(|w| w == "카드".as_bytes()) {
+        return true;
+    }
+    for (pos, w) in window.windows(4).enumerate() {
+        if w.eq_ignore_ascii_case(b"card") {
+            let left_ok = pos == 0 || !window[pos - 1].is_ascii_alphanumeric();
+            let right_ok = pos + 4 == window.len() || !window[pos + 4].is_ascii_alphanumeric();
+            if left_ok && right_ok {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Looks back up to 24 bytes on the same line/cell (stopping at `\t`, `\r`, `\n`) for an explicit
+/// passport label (`여권` or ASCII case-insensitive `passport` at a word boundary).
+fn has_passport_context_before(bytes: &[u8], idx: usize) -> bool {
+    let mut start = idx;
+    let limit = idx.saturating_sub(24);
+    while start > limit {
+        let b = bytes[start - 1];
+        if matches!(b, b'\t' | b'\r' | b'\n') {
+            break;
+        }
+        start -= 1;
+    }
+    let window = &bytes[start..idx];
+    if window.windows("여권".len()).any(|w| w == "여권".as_bytes()) {
+        return true;
+    }
+    for (pos, w) in window.windows(8).enumerate() {
+        if w.eq_ignore_ascii_case(b"passport") {
+            let left_ok = pos == 0 || !window[pos - 1].is_ascii_alphanumeric();
+            let right_ok = pos + 8 == window.len() || !window[pos + 8].is_ascii_alphanumeric();
+            if left_ok && right_ok {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Matches a 4-4-4-4 separated card number joined by a uniform `-` or single ASCII space ` `.
+/// Tab/newline separators are rejected so dense TSV rows never false-positive. Requires a valid
+/// card network leading digit and Luhn checksum unless explicitly preceded by a hyphenated card label.
+fn match_separated_card(bytes: &[u8], idx: usize) -> Option<usize> {
+    if idx + 19 > bytes.len() {
+        return None;
+    }
+    let sep = bytes[idx + 4];
+    if !is_card_separator(sep) {
+        return None;
+    }
+    if bytes[idx + 9] != sep || bytes[idx + 14] != sep {
+        return None;
+    }
+    if !all_digits(bytes, idx, 4)
+        || !all_digits(bytes, idx + 5, 4)
+        || !all_digits(bytes, idx + 10, 4)
+        || !all_digits(bytes, idx + 15, 4)
+    {
+        return None;
+    }
+    if idx + 19 < bytes.len() && bytes[idx + 19].is_ascii_digit() {
+        return None;
+    }
+    let mut digits = [0u8; 16];
+    digits[0..4].copy_from_slice(&bytes[idx..idx + 4]);
+    digits[4..8].copy_from_slice(&bytes[idx + 5..idx + 9]);
+    digits[8..12].copy_from_slice(&bytes[idx + 10..idx + 14]);
+    digits[12..16].copy_from_slice(&bytes[idx + 15..idx + 19]);
+    let luhn_valid = matches!(digits[0], b'2'..=b'6' | b'9') && passes_luhn(&digits);
+    if luhn_valid || (sep == b'-' && has_card_context_before(bytes, idx)) {
+        Some(19)
+    } else {
+        None
+    }
+}
+
+/// Returns true if 8 ASCII digits represent a plausible `YYYYMMDD` calendar date (1900..=2099).
+fn is_yyyymmdd_digits(d: &[u8]) -> bool {
+    if d.len() != 8 {
+        return false;
+    }
+    let year = (u16::from(d[0] - b'0') * 1000)
+        + (u16::from(d[1] - b'0') * 100)
+        + (u16::from(d[2] - b'0') * 10)
+        + u16::from(d[3] - b'0');
+    let month = (d[4] - b'0') * 10 + (d[5] - b'0');
+    let day = (d[6] - b'0') * 10 + (d[7] - b'0');
+    (1900..=2099).contains(&year) && (1..=12).contains(&month) && (1..=31).contains(&day)
+}
+
+/// Common 2-letter SKU / order / invoice / document code prefixes that collide with `[A-Z]{2}\d{7}`.
+fn is_common_code_prefix(a: u8, b: u8) -> bool {
+    matches!(
+        [a, b],
+        [b'P', b'O']
+            | [b'S', b'O']
+            | [b'P', b'R']
+            | [b'W', b'O']
+            | [b'D', b'O']
+            | [b'C', b'O']
+            | [b'I', b'N']
+            | [b'I', b'V']
+            | [b'I', b'D']
+            | [b'N', b'O']
+            | [b'S', b'N']
+            | [b'P', b'N']
+            | [b'Q', b'T']
+            | [b'R', b'Q']
+            | [b'T', b'X']
+            | [b'R', b'X']
+            | [b'O', b'R']
+            | [b'K', b'R']
+            | [b'U', b'S']
+            | [b'C', b'N']
+            | [b'J', b'P']
+            | [b'E', b'U']
+    )
 }
 
 fn all_digits(bytes: &[u8], from: usize, len: usize) -> bool {
@@ -107,6 +242,8 @@ fn match_contiguous_card(bytes: &[u8], idx: usize) -> Option<usize> {
 }
 
 /// `[MSRODG]` + 8 digits, `[MSRODG]` + 3 digits + letter + 4 digits, or 2 letters + 7 digits.
+/// Rejects common date-stamped codes (`M20260101`) and SKU/order prefixes (`PO2026001`) unless
+/// accompanied by passport-adjacent context on the same line/cell.
 fn match_passport(bytes: &[u8], idx: usize) -> Option<usize> {
     if idx > 0 && bytes[idx - 1].is_ascii_alphanumeric() {
         return None;
@@ -128,6 +265,18 @@ fn match_passport(bytes: &[u8], idx: usize) -> Option<usize> {
         return None;
     }
     if idx + 9 < bytes.len() && bytes[idx + 9].is_ascii_alphanumeric() {
+        return None;
+    }
+    if legacy
+        && is_yyyymmdd_digits(&bytes[idx + 1..idx + 9])
+        && !has_passport_context_before(bytes, idx)
+    {
+        return None;
+    }
+    if two_letter
+        && is_common_code_prefix(first, bytes[idx + 1])
+        && !has_passport_context_before(bytes, idx)
+    {
         return None;
     }
     Some(9)
@@ -163,7 +312,7 @@ pub(crate) fn match_identifier_at(bytes: &[u8], idx: usize) -> Option<usize> {
                         .find_map(|groups| match_digit_groups(bytes, idx, groups, is_hyphen))
                 },
             ),
-            4 => match_digit_groups(bytes, idx, &CARD_GROUPS, is_card_separator).or_else(|| {
+            4 => match_separated_card(bytes, idx).or_else(|| {
                 BANK_ACCOUNT_GROUPS
                     .iter()
                     .filter(|g| g[0] == 4)
@@ -244,5 +393,48 @@ mod tests {
             assert!(!out.contains(leaked), "{leaked} leaked: {out}");
         }
         assert!(out.contains("2026-11-06"));
+    }
+
+    #[test]
+    fn separated_cards_reject_tabs_non_luhn_and_sku_date_codes() {
+        // Dense TSV rows and non-Luhn separated 4-4-4-4 numbers never trigger card false positives.
+        for non_card in [
+            "2021\t2022\t2023\t2024",
+            "1500\t2300\t3100\t4200",
+            "4111\t1111\t1111\t1111",
+            "4111\n1111\n1111\n1111",
+            "2021 2022 2023 2024",
+            "2021-2022-2023-2024",
+            "1234-5678-9012-3456",
+            "4111-1111 1111-1111",
+            "4111-1111-1111-1112",
+        ] {
+            assert_eq!(matched(non_card), None, "must not match {non_card:?}");
+        }
+        // Valid Luhn separated cards match with uniform '-' or ' '.
+        assert_eq!(matched("4111-1111-1111-1111"), Some("4111-1111-1111-1111"));
+        assert_eq!(matched("4111 1111 1111 1111"), Some("4111 1111 1111 1111"));
+
+        // Common SKU/order/date codes do not trigger passport false positives without context.
+        for non_passport in [
+            "PO2026001",
+            "SO2026001",
+            "M20260101",
+            "D20251231",
+            "KR2026001",
+        ] {
+            assert_eq!(
+                matched(non_passport),
+                None,
+                "must not match {non_passport:?}"
+            );
+        }
+        // With explicit passport context on the same line, both match.
+        let with_ctx = "여권 PO2026001";
+        let pos = with_ctx.find("PO2026001").unwrap();
+        assert_eq!(match_identifier_at(with_ctx.as_bytes(), pos), Some(9));
+        let with_ctx2 = "passport M20260101";
+        let pos2 = with_ctx2.find("M20260101").unwrap();
+        assert_eq!(match_identifier_at(with_ctx2.as_bytes(), pos2), Some(9));
     }
 }

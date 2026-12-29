@@ -738,6 +738,50 @@ pub struct HistoryMessage {
     pub text: String,
 }
 
+/// 구조화된 에이전트 루프 단계의 단일 도구 호출 항목.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopToolCall {
+    pub id: String,
+    pub name: String,
+    pub arguments_json: String,
+}
+
+/// 구조화된 에이전트 루프 단계의 단일 도구 실행 결과 항목.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopToolResult {
+    pub tool_call_id: String,
+    pub name: String,
+    pub source: String,
+    pub content: String,
+    pub is_error: bool,
+}
+
+/// 멀티턴 에이전트 루프 단계(레거시 평문 `{ role, text }` 및 네이티브 `toolCalls`/`toolResults` 호환).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopStep {
+    pub role: String,
+    pub text: String,
+    pub tool_calls: Vec<LoopToolCall>,
+    pub tool_results: Vec<LoopToolResult>,
+}
+
+impl LoopStep {
+    pub fn plain(role: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            role: role.into(),
+            text: text.into(),
+            tool_calls: Vec::new(),
+            tool_results: Vec::new(),
+        }
+    }
+}
+
+impl From<HistoryMessage> for LoopStep {
+    fn from(msg: HistoryMessage) -> Self {
+        Self::plain(msg.role, msg.text)
+    }
+}
+
 /// 선택 영역 명령. 모델에 보내는 지시문은 `prompt.rs`가 명령마다 따로 쓴다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopilotCommand {
@@ -796,7 +840,7 @@ pub struct CopilotRunRequest {
     pub prompt: String,
     pub instructions: String,
     pub history: Vec<HistoryMessage>,
-    pub loop_steps: Vec<HistoryMessage>,
+    pub loop_steps: Vec<LoopStep>,
     pub prompt_cache_key: Option<String>,
     pub lightweight: bool,
     pub allow_pii_once: bool,
@@ -1217,7 +1261,7 @@ pub fn parse_run_request(
     let instructions = instructions_raw.trim().to_string();
 
     let history = parse_history_field(entries, "history")?;
-    let loop_steps = parse_history_field(entries, "loopSteps")?;
+    let loop_steps = parse_loop_steps_field(entries, "loopSteps")?;
     if history.len().saturating_add(loop_steps.len()) > MAX_HISTORY_ITEMS * 2 {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "대화 및 루프 단계 총 개수가 상한을 초과했습니다.".to_string(),
@@ -1421,6 +1465,285 @@ fn parse_history_field(
         if !text.is_empty() {
             out.push(HistoryMessage { role, text });
         }
+    }
+    Ok(out)
+}
+
+fn sanitize_tool_id(raw: &str, fallback: String) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 128
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        fallback
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn sanitize_tool_name(raw: &str) -> Result<String, ConsorsOfficeError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_REQ_MCP_TOOL_NAME_BYTES
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
+    {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "loopSteps 도구 이름이 올바르지 않습니다.".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn parse_loop_tool_calls(
+    obj: &[(String, StrictJsonValue)],
+    step_idx: usize,
+) -> Result<Vec<LoopToolCall>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(obj, "toolCalls") else {
+        return Ok(Vec::new());
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(Vec::new());
+    }
+    let items = val.as_array().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(
+            "'loopSteps[].toolCalls'는 배열이어야 합니다.".to_string(),
+        )
+    })?;
+    if items.len() > MAX_LLM_TOOL_CALLS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "loopSteps toolCalls 수({})가 상한({MAX_LLM_TOOL_CALLS}개)을 초과했습니다.",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for (tc_idx, item) in items.iter().enumerate() {
+        let tc_obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "loopSteps toolCalls 항목은 객체여야 합니다.".to_string(),
+            )
+        })?;
+        let name = sanitize_tool_name(
+            opt_str(tc_obj, "name")?
+                .or(opt_str(tc_obj, "tool")?)
+                .unwrap_or(""),
+        )?;
+        let id = sanitize_tool_id(
+            opt_str(tc_obj, "id")?.unwrap_or(""),
+            format!("call_step_{step_idx}_{tc_idx}"),
+        );
+        let arguments_json = match StrictJsonValue::get_field(tc_obj, "arguments")
+            .or_else(|| StrictJsonValue::get_field(tc_obj, "args"))
+        {
+            None | Some(StrictJsonValue::Null) => {
+                // Collect remaining non-metadata fields when flattened (`{ name, startIndex, endIndex }`).
+                let mut rest = Vec::new();
+                for (k, v) in tc_obj {
+                    if !matches!(k.as_str(), "id" | "name" | "tool" | "arguments" | "args") {
+                        rest.push((k.clone(), v.clone()));
+                    }
+                }
+                StrictJsonValue::Object(rest).to_json_string()
+            }
+            Some(StrictJsonValue::Str(s)) => {
+                let trimmed = s.trim();
+                if trimmed.is_empty() {
+                    "{}".to_string()
+                } else {
+                    trimmed.to_string()
+                }
+            }
+            Some(v @ StrictJsonValue::Object(_)) => v.to_json_string(),
+            Some(_) => {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "loopSteps toolCalls arguments는 JSON 객체 또는 문자열이어야 합니다."
+                        .to_string(),
+                ));
+            }
+        };
+        if arguments_json.len() > MAX_REQ_MCP_TOOL_ARGS_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "loopSteps toolCalls 인자 크기가 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        out.push(LoopToolCall {
+            id,
+            name,
+            arguments_json,
+        });
+    }
+    Ok(out)
+}
+
+fn parse_loop_tool_results(
+    obj: &[(String, StrictJsonValue)],
+    step_idx: usize,
+) -> Result<Vec<LoopToolResult>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(obj, "toolResults") else {
+        return Ok(Vec::new());
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(Vec::new());
+    }
+    let items = val.as_array().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(
+            "'loopSteps[].toolResults'는 배열이어야 합니다.".to_string(),
+        )
+    })?;
+    if items.len() > MAX_LLM_TOOL_CALLS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "loopSteps toolResults 수({})가 상한({MAX_LLM_TOOL_CALLS}개)을 초과했습니다.",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for (tr_idx, item) in items.iter().enumerate() {
+        let tr_obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "loopSteps toolResults 항목은 객체여야 합니다.".to_string(),
+            )
+        })?;
+        let tool_call_id = sanitize_tool_id(
+            opt_str(tr_obj, "toolCallId")?
+                .or(opt_str(tr_obj, "id")?)
+                .unwrap_or(""),
+            format!("call_step_{step_idx}_{tr_idx}"),
+        );
+        let name = match opt_str(tr_obj, "name")? {
+            Some(n) if !n.trim().is_empty() => sanitize_tool_name(n)?,
+            _ => "tool".to_string(),
+        };
+        let source = match opt_str(tr_obj, "source")?.map(str::trim) {
+            Some("mcp") => "mcp".to_string(),
+            _ => "local".to_string(),
+        };
+        let content_raw = match StrictJsonValue::get_field(tr_obj, "content")
+            .or_else(|| StrictJsonValue::get_field(tr_obj, "output"))
+        {
+            None | Some(StrictJsonValue::Null) => String::new(),
+            Some(StrictJsonValue::Str(s)) => s.clone(),
+            Some(v) => v.to_json_string(),
+        };
+        if content_raw.len() > MAX_HISTORY_ITEM_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "loopSteps toolResults 항목 크기가 상한({MAX_HISTORY_ITEM_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        let is_error = StrictJsonValue::get_field(tr_obj, "isError")
+            .and_then(StrictJsonValue::as_bool)
+            .unwrap_or(false);
+        out.push(LoopToolResult {
+            tool_call_id,
+            name,
+            source,
+            content: content_raw,
+            is_error,
+        });
+    }
+    Ok(out)
+}
+
+fn parse_loop_steps_field(
+    entries: &[(String, StrictJsonValue)],
+    field_name: &str,
+) -> Result<Vec<LoopStep>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(entries, field_name) else {
+        return Ok(Vec::new());
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(Vec::new());
+    }
+    let items = val.as_array().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!("'{field_name}' 필드는 배열이어야 합니다."))
+    })?;
+    if items.len() > MAX_HISTORY_ITEMS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "{field_name} 항목 수({})가 상한({MAX_HISTORY_ITEMS}개)을 초과했습니다.",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for (step_idx, item) in items.iter().enumerate() {
+        let obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("{field_name} 항목은 객체여야 합니다."))
+        })?;
+        let tool_calls = parse_loop_tool_calls(obj, step_idx)?;
+        let tool_results = parse_loop_tool_results(obj, step_idx)?;
+        let assistant_text = opt_str(obj, "assistantText")?.map(|s| s.trim().to_string());
+        let tool_output = opt_str(obj, "toolOutput")?.map(|s| s.trim().to_string());
+        if let Some(ref s) = assistant_text {
+            if s.len() > MAX_HISTORY_ITEM_BYTES {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "{field_name} assistantText 크기가 상한({MAX_HISTORY_ITEM_BYTES} bytes)을 초과했습니다."
+                )));
+            }
+        }
+        if let Some(ref s) = tool_output {
+            if s.len() > MAX_HISTORY_ITEM_BYTES {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "{field_name} toolOutput 크기가 상한({MAX_HISTORY_ITEM_BYTES} bytes)을 초과했습니다."
+                )));
+            }
+        }
+
+        // Combined paired step shape: `{ assistantText?, toolCalls?, toolResults?, toolOutput? }`
+        let is_paired_shape = assistant_text.is_some()
+            || tool_output.is_some()
+            || (!tool_calls.is_empty() && !tool_results.is_empty());
+        if is_paired_shape {
+            let a_text = assistant_text.unwrap_or_default();
+            if !a_text.is_empty() || !tool_calls.is_empty() {
+                out.push(LoopStep {
+                    role: "assistant".to_string(),
+                    text: a_text,
+                    tool_calls,
+                    tool_results: Vec::new(),
+                });
+            }
+            if !tool_results.is_empty() {
+                out.push(LoopStep {
+                    role: "tool".to_string(),
+                    text: String::new(),
+                    tool_calls: Vec::new(),
+                    tool_results,
+                });
+            } else if let Some(t_out) = tool_output.filter(|s| !s.is_empty()) {
+                out.push(LoopStep::plain("user", t_out));
+            }
+            continue;
+        }
+
+        let role = match opt_str(obj, "role")?.unwrap_or("user") {
+            "assistant" => "assistant".to_string(),
+            "tool" => "tool".to_string(),
+            _ => "user".to_string(),
+        };
+        let text_raw = match opt_str(obj, "text")? {
+            Some(s) => s,
+            None => opt_str(obj, "content")?.unwrap_or(""),
+        };
+        let text = text_raw.trim().to_string();
+        if text.len() > MAX_HISTORY_ITEM_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "{field_name} 항목 크기가 상한({MAX_HISTORY_ITEM_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        if !text.is_empty() || !tool_calls.is_empty() || !tool_results.is_empty() {
+            out.push(LoopStep {
+                role,
+                text,
+                tool_calls,
+                tool_results,
+            });
+        }
+    }
+    if out.len() > MAX_HISTORY_ITEMS * 2 {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "{field_name} 전개 단계 수가 상한을 초과했습니다."
+        )));
     }
     Ok(out)
 }

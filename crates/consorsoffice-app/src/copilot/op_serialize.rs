@@ -63,6 +63,13 @@ pub fn serialize_run_response(resp: &CopilotRunResponse) -> String {
     if resp.images_dropped {
         out.push_str(",\"imagesDropped\":true");
     }
+    if resp.needs_structured_repair {
+        out.push_str(",\"needsStructuredRepair\":true");
+    }
+    if let Some(hint) = &resp.repair_hint {
+        out.push_str(",\"repairHint\":");
+        push_json_str(&mut out, hint);
+    }
     out.push('}');
     out
 }
@@ -299,7 +306,10 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::SheetNote { .. }
         | CopilotOperation::SheetApplyRangeFormula { .. }
         | CopilotOperation::SheetNormalizeColumn { .. }
-        | CopilotOperation::SheetMergeBySchema { .. } => write_sheet_layout_operation_json(out, op),
+        | CopilotOperation::SheetMergeBySchema { .. }
+        | CopilotOperation::SheetAddSheet { .. }
+        | CopilotOperation::SheetDeleteSheet { .. }
+        | CopilotOperation::SheetRenameSheet { .. } => write_sheet_layout_operation_json(out, op),
         CopilotOperation::DocAppend { .. }
         | CopilotOperation::DocReplaceParagraphs { .. }
         | CopilotOperation::DocReplaceSpan { .. }
@@ -313,12 +323,18 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::DocScrubPii => write_doc_operation_json(out, op),
         CopilotOperation::SlideAdd { .. }
         | CopilotOperation::SlideUpdate { .. }
-        | CopilotOperation::SlideAddElement { .. } => write_slide_operation_json(out, op),
+        | CopilotOperation::SlideAddElement { .. }
+        | CopilotOperation::SlideDelete { .. }
+        | CopilotOperation::SlideReorder { .. }
+        | CopilotOperation::SlideUpdateElement { .. } => write_slide_operation_json(out, op),
         CopilotOperation::BaseAddField { .. }
         | CopilotOperation::BaseAddRecords { .. }
         | CopilotOperation::BaseUpdateRecords { .. }
+        | CopilotOperation::BaseDeleteRecords { .. }
         | CopilotOperation::BaseSetView { .. } => write_base_operation_json(out, op),
-        CopilotOperation::BoardAddGraph { .. } => write_board_operation_json(out, op),
+        CopilotOperation::BoardAddGraph { .. }
+        | CopilotOperation::BoardUpdateNode { .. }
+        | CopilotOperation::BoardDeleteNode { .. } => write_board_operation_json(out, op),
         CopilotOperation::PdfMarkup { .. }
         | CopilotOperation::PdfStamp { .. }
         | CopilotOperation::PdfWatermark { .. }
@@ -642,6 +658,23 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             }
             out.push('}');
         }
+        CopilotOperation::SheetAddSheet { name } => {
+            out.push_str("{\"kind\":\"sheet.add_sheet\",\"name\":");
+            push_json_str(out, name);
+            out.push('}');
+        }
+        CopilotOperation::SheetDeleteSheet { sheet } => {
+            out.push_str("{\"kind\":\"sheet.delete_sheet\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push('}');
+        }
+        CopilotOperation::SheetRenameSheet { sheet, new_name } => {
+            out.push_str("{\"kind\":\"sheet.rename_sheet\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"newName\":");
+            push_json_str(out, new_name);
+            out.push('}');
+        }
         _ => {}
     }
 }
@@ -888,6 +921,50 @@ fn write_slide_operation_json(out: &mut String, op: &CopilotOperation) {
             write_slide_element(out, element);
             out.push('}');
         }
+        CopilotOperation::SlideDelete { index } => {
+            let _ = write!(out, "{{\"kind\":\"slide.delete\",\"index\":{index}}}");
+        }
+        CopilotOperation::SlideReorder {
+            from_index,
+            to_index,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"slide.reorder\",\"fromIndex\":{from_index},\"toIndex\":{to_index}}}"
+            );
+        }
+        CopilotOperation::SlideUpdateElement {
+            index,
+            element_id,
+            text,
+            x,
+            y,
+            w,
+            h,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"slide.update_element\",\"index\":{index},\"elementId\":"
+            );
+            push_json_str(out, element_id);
+            if let Some(t) = text {
+                out.push_str(",\"text\":");
+                push_json_str(out, t);
+            }
+            if let Some(v) = x {
+                let _ = write!(out, ",\"x\":{v}");
+            }
+            if let Some(v) = y {
+                let _ = write!(out, ",\"y\":{v}");
+            }
+            if let Some(v) = w {
+                let _ = write!(out, ",\"w\":{v}");
+            }
+            if let Some(v) = h {
+                let _ = write!(out, ",\"h\":{v}");
+            }
+            out.push('}');
+        }
         _ => {}
     }
 }
@@ -928,6 +1005,21 @@ fn write_base_operation_json(out: &mut String, op: &CopilotOperation) {
                 let _ = write!(out, "{{\"rowIndex\":{row_idx},\"values\":");
                 write_kv_pairs(out, pairs);
                 out.push('}');
+            }
+            out.push_str("]}");
+        }
+        CopilotOperation::BaseDeleteRecords { table, row_indices } => {
+            out.push_str("{\"kind\":\"base.delete_records\"");
+            if let Some(t) = table {
+                out.push_str(",\"table\":");
+                push_json_str(out, t);
+            }
+            out.push_str(",\"rowIndices\":[");
+            for (idx, row_idx) in row_indices.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{row_idx}");
             }
             out.push_str("]}");
         }
@@ -976,53 +1068,88 @@ fn write_base_operation_json(out: &mut String, op: &CopilotOperation) {
 }
 
 fn write_board_operation_json(out: &mut String, op: &CopilotOperation) {
-    if let CopilotOperation::BoardAddGraph {
-        direction,
-        nodes,
-        edges,
-    } = op
-    {
-        out.push_str("{\"kind\":\"board.add_graph\",\"direction\":");
-        push_json_str(out, direction);
-        out.push_str(",\"nodes\":[");
-        for (idx, n) in nodes.iter().enumerate() {
-            if idx > 0 {
-                out.push(',');
+    match op {
+        CopilotOperation::BoardAddGraph {
+            direction,
+            nodes,
+            edges,
+        } => {
+            out.push_str("{\"kind\":\"board.add_graph\",\"direction\":");
+            push_json_str(out, direction);
+            out.push_str(",\"nodes\":[");
+            for (idx, n) in nodes.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"id\":");
+                push_json_str(out, &n.id);
+                out.push_str(",\"kind\":");
+                push_json_str(out, &n.kind);
+                if let Some(sh) = &n.shape {
+                    out.push_str(",\"shape\":");
+                    push_json_str(out, sh);
+                }
+                out.push_str(",\"text\":");
+                push_json_str(out, &n.text);
+                if let Some(f) = &n.fill {
+                    out.push_str(",\"fill\":");
+                    push_json_str(out, f);
+                }
+                out.push('}');
             }
-            out.push_str("{\"id\":");
-            push_json_str(out, &n.id);
-            out.push_str(",\"kind\":");
-            push_json_str(out, &n.kind);
-            if let Some(sh) = &n.shape {
-                out.push_str(",\"shape\":");
-                push_json_str(out, sh);
+            out.push_str("],\"edges\":[");
+            for (idx, e) in edges.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"from\":");
+                push_json_str(out, &e.from_id);
+                out.push_str(",\"to\":");
+                push_json_str(out, &e.to_id);
+                if let Some(lbl) = &e.label {
+                    out.push_str(",\"label\":");
+                    push_json_str(out, lbl);
+                }
+                out.push_str(",\"style\":");
+                push_json_str(out, &e.style);
+                out.push('}');
             }
-            out.push_str(",\"text\":");
-            push_json_str(out, &n.text);
-            if let Some(f) = &n.fill {
-                out.push_str(",\"fill\":");
-                push_json_str(out, f);
+            out.push_str("]}");
+        }
+        CopilotOperation::BoardUpdateNode {
+            node_id,
+            text,
+            x,
+            y,
+            w,
+            h,
+        } => {
+            out.push_str("{\"kind\":\"board.update_node\",\"nodeId\":");
+            push_json_str(out, node_id);
+            if let Some(t) = text {
+                out.push_str(",\"text\":");
+                push_json_str(out, t);
+            }
+            if let Some(v) = x {
+                let _ = write!(out, ",\"x\":{v}");
+            }
+            if let Some(v) = y {
+                let _ = write!(out, ",\"y\":{v}");
+            }
+            if let Some(v) = w {
+                let _ = write!(out, ",\"w\":{v}");
+            }
+            if let Some(v) = h {
+                let _ = write!(out, ",\"h\":{v}");
             }
             out.push('}');
         }
-        out.push_str("],\"edges\":[");
-        for (idx, e) in edges.iter().enumerate() {
-            if idx > 0 {
-                out.push(',');
-            }
-            out.push_str("{\"from\":");
-            push_json_str(out, &e.from_id);
-            out.push_str(",\"to\":");
-            push_json_str(out, &e.to_id);
-            if let Some(lbl) = &e.label {
-                out.push_str(",\"label\":");
-                push_json_str(out, lbl);
-            }
-            out.push_str(",\"style\":");
-            push_json_str(out, &e.style);
+        CopilotOperation::BoardDeleteNode { node_id } => {
+            out.push_str("{\"kind\":\"board.delete_node\",\"nodeId\":");
+            push_json_str(out, node_id);
             out.push('}');
         }
-        out.push_str("]}");
+        _ => {}
     }
 }
 

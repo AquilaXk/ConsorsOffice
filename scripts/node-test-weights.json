@@ -597,6 +597,7 @@
   "test-webui-slide-presenter-contract.mjs": 16,
   "test-webui-slide-reading-pd465.mjs": 36,
   "test-webui-slide-select-pd465.mjs": 35,
+  "test-webui-slide-shape-columns-pd1107.mjs": 4,
   "test-webui-slide-show.mjs": 47,
   "test-webui-slide-size-pd402.mjs": 23,
   "test-webui-slide-style-alignment.mjs": 1,
@@ -699,5 +700,6 @@
   "test-webui-modal-sheet-page-setup-pd1055.mjs": 2,
   "test-webui-modal-sheet-page-setup-pd1065.mjs": 2,
   "test-webui-modal-sheet-page-setup-pd1075.mjs": 2,
-  "test-webui-modal-sheet-page-setup-pd1090.mjs": 2
+  "test-webui-modal-sheet-page-setup-pd1090.mjs": 2,
+  "test-webui-slide-shape-format-pd1107.mjs": 3
 }

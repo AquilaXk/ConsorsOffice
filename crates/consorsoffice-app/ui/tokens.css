@@ -336,6 +336,8 @@
   --modal-table-dialog-height: 146px;
   --modal-table-field-width: 86px;
   /* 모달 전수 매칭 배치 22(PD-609): 슬라이드 열 대화상자(참조 번들에 대응 창 없음, MS Office 365 기준) */
+  /* PD-1107: SLIDE 도형 서식 3탭 대화상자 폭(라벨 열 125 + 간격 8 + 두 열 컨트롤이 한 줄에 들어가는 좁은 폭). */
+  --modal-slide-fmt-dialog-width: 472px;
   --modal-cols-dialog-width: 236px;
   --modal-cols-dialog-height: 150px;
   --modal-cols-label-width: 66px;

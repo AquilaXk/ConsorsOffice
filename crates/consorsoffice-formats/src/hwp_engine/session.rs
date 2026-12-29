@@ -13,6 +13,11 @@ use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 
+use super::memo::{
+    collect_memo_anchors, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
+    remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoShape,
+    MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
+};
 use super::{
     host_hwp_font_env, infer_hwp_format, is_hwp_encrypted, map_hwp2x_error,
     parse_hwp_bytes_with_limits, pd262_parse_limits, register_user_host_hwp_font,
@@ -323,6 +328,9 @@ pub struct HwpEditTurnDelta {
     pub page_infos: Option<Vec<HwpPageInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub editor_cache: Option<HwpEditorCache>,
+    pub memos: Vec<HwpMemo>,
+    pub memo_shapes: Vec<HwpMemoShape>,
+    pub next_memo_id: u32,
 }
 
 /// Full initial snapshot returned by `createBlank`, `createSample`, `openBytes`, and `getSnapshot`.
@@ -352,6 +360,20 @@ pub struct HwpSessionSnapshot {
     pub outline: Value,
     pub initial_layer_trees: BTreeMap<usize, Value>,
     pub editor_cache: HwpEditorCache,
+    pub memos: Vec<HwpMemo>,
+    pub memo_shapes: Vec<HwpMemoShape>,
+    pub next_memo_id: u32,
+}
+
+#[derive(Clone)]
+struct SnapshotEntry {
+    id: u64,
+    doc: Document,
+    memos: Vec<HwpMemo>,
+    memo_shapes: Vec<HwpMemoShape>,
+    memo_shapes_explicit: bool,
+    next_memo_id: u32,
+    bytes: usize,
 }
 
 /// Stateful native HWP editing session owned by the process-wide `HwpSessionRegistry`.
@@ -363,9 +385,13 @@ pub struct HwpEditorSession {
     doc_digest: Option<String>,
     base_bytes: usize,
     estimated_bytes: usize,
-    snapshots: VecDeque<(u64, Document, usize)>,
+    snapshots: VecDeque<SnapshotEntry>,
     snapshot_bytes: usize,
     next_snapshot_id: u64,
+    memos: Vec<HwpMemo>,
+    memo_shapes: Vec<HwpMemoShape>,
+    memo_shapes_explicit: bool,
+    next_memo_id: u32,
 }
 
 impl HwpEditorSession {
@@ -388,6 +414,10 @@ impl HwpEditorSession {
             snapshots: VecDeque::new(),
             snapshot_bytes: 0,
             next_snapshot_id: 1,
+            memos: Vec::new(),
+            memo_shapes: vec![HwpMemoShape::default()],
+            memo_shapes_explicit: false,
+            next_memo_id: 1,
         }
     }
 
@@ -410,6 +440,10 @@ impl HwpEditorSession {
             snapshots: VecDeque::new(),
             snapshot_bytes: 0,
             next_snapshot_id: 1,
+            memos: Vec::new(),
+            memo_shapes: vec![HwpMemoShape::default()],
+            memo_shapes_explicit: false,
+            next_memo_id: 1,
         }
     }
 
@@ -430,20 +464,50 @@ impl HwpEditorSession {
         .map_err(|err| classify_open_error(err, password_protected, secret.is_some()))?;
         let digest = sha256_digest_hex(bytes);
         let base_bytes = bytes.len().saturating_mul(2).max(BASELINE_SESSION_BYTES);
-        let inner = EditorSession::from_document(doc, "", password_protected, host_hwp_font_env());
-        let estimated_bytes = estimate_document_bytes(inner.document(), base_bytes);
-        Ok(Self {
-            inner,
+        let mut session = Self {
+            inner: EditorSession::from_document(doc, "", password_protected, host_hwp_font_env()),
             save_password: None,
             requires_password_for_save: password_protected,
             file_name: clean_file_name(file_name),
             doc_digest: Some(digest),
             base_bytes,
-            estimated_bytes,
+            estimated_bytes: 0,
             snapshots: VecDeque::new(),
             snapshot_bytes: 0,
             next_snapshot_id: 1,
-        })
+            memos: Vec::new(),
+            memo_shapes: vec![HwpMemoShape::default()],
+            memo_shapes_explicit: false,
+            next_memo_id: 1,
+        };
+        if secret.is_none() && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
+            let (memos, shapes) = parse_hwpx_memos(bytes)?;
+            if !memos.is_empty() || !shapes.is_empty() {
+                if !shapes.is_empty() {
+                    session.memo_shapes = shapes;
+                    session.memo_shapes_explicit = true;
+                }
+                if !memos.is_empty() {
+                    session.next_memo_id = memos
+                        .iter()
+                        .map(|m| m.id)
+                        .max()
+                        .unwrap_or(0)
+                        .saturating_add(1)
+                        .max(1);
+                    let doc = session.inner.core_mut().document_mut();
+                    rebuild_memo_fields(doc, &memos);
+                    session.memos = memos;
+                    session.memo_shapes_explicit = true;
+                    session.refresh_estimated_bytes();
+                }
+            }
+        }
+        if session.estimated_bytes == 0 {
+            let doc_bytes = estimate_document_bytes(session.inner.document(), session.base_bytes);
+            session.estimated_bytes = doc_bytes;
+        }
+        Ok(session)
     }
 
     /// Returns the approximate memory footprint of this session in bytes.
@@ -499,23 +563,32 @@ impl HwpEditorSession {
             }
         };
 
-        if let Some(pos) = self.snapshots.iter().position(|(sid, _, _)| *sid == id) {
-            if let Some((_, _, old_bytes)) = self.snapshots.remove(pos) {
-                self.snapshot_bytes = self.snapshot_bytes.saturating_sub(old_bytes);
+        if let Some(pos) = self.snapshots.iter().position(|entry| entry.id == id) {
+            if let Some(old) = self.snapshots.remove(pos) {
+                self.snapshot_bytes = self.snapshot_bytes.saturating_sub(old.bytes);
             }
         }
 
         while self.snapshots.len() >= MAX_HWP_SESSION_SNAPSHOTS
             || self.snapshot_bytes.saturating_add(needed) > effective_cap
         {
-            let Some((_, _, evicted_bytes)) = self.snapshots.pop_front() else {
+            let Some(evicted) = self.snapshots.pop_front() else {
                 break;
             };
-            self.snapshot_bytes = self.snapshot_bytes.saturating_sub(evicted_bytes);
+            self.snapshot_bytes = self.snapshot_bytes.saturating_sub(evicted.bytes);
         }
 
+        self.sync_memo_anchors();
         let cloned = self.inner.document().clone();
-        self.snapshots.push_back((id, cloned, needed));
+        self.snapshots.push_back(SnapshotEntry {
+            id,
+            doc: cloned,
+            memos: self.memos.clone(),
+            memo_shapes: self.memo_shapes.clone(),
+            memo_shapes_explicit: self.memo_shapes_explicit,
+            next_memo_id: self.next_memo_id,
+            bytes: needed,
+        });
         self.snapshot_bytes = self.snapshot_bytes.saturating_add(needed);
         let _ = self.refresh_estimated_bytes();
         Ok(id)
@@ -523,25 +596,32 @@ impl HwpEditorSession {
 
     /// Restores a previously saved in-memory document snapshot while preserving session security state.
     pub fn restore_snapshot(&mut self, id: u64) -> bool {
-        let Some((_, doc, _)) = self.snapshots.iter().find(|(sid, _, _)| *sid == id) else {
+        let Some(entry) = self.snapshots.iter().find(|entry| entry.id == id).cloned() else {
             return false;
         };
-        let doc = doc.clone();
         let format_override = self.inner.source_format();
         let protected = self.inner.is_password_protected();
-        self.inner =
-            EditorSession::from_document(doc, &format_override, protected, host_hwp_font_env());
+        self.inner = EditorSession::from_document(
+            entry.doc,
+            &format_override,
+            protected,
+            host_hwp_font_env(),
+        );
+        self.memos = entry.memos;
+        self.memo_shapes = entry.memo_shapes;
+        self.memo_shapes_explicit = entry.memo_shapes_explicit;
+        self.next_memo_id = entry.next_memo_id;
         let _ = self.refresh_estimated_bytes();
         true
     }
 
     /// Discards a saved in-memory document snapshot and frees its memory.
     pub fn discard_snapshot(&mut self, id: u64) -> bool {
-        let Some(pos) = self.snapshots.iter().position(|(sid, _, _)| *sid == id) else {
+        let Some(pos) = self.snapshots.iter().position(|entry| entry.id == id) else {
             return false;
         };
-        if let Some((_, _, old_bytes)) = self.snapshots.remove(pos) {
-            self.snapshot_bytes = self.snapshot_bytes.saturating_sub(old_bytes);
+        if let Some(old) = self.snapshots.remove(pos) {
+            self.snapshot_bytes = self.snapshot_bytes.saturating_sub(old.bytes);
             let _ = self.refresh_estimated_bytes();
             true
         } else {
@@ -712,13 +792,22 @@ impl HwpEditorSession {
             .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
     }
 
-    /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard.
+    /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard and session memos.
     pub fn export_hwpx(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let raw = self
             .inner
             .export_hwpx()
             .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwpx))?;
-        repack_hwpx_with_ratio_guard(&raw)
+        if self.memos.is_empty() && !self.memo_shapes_explicit {
+            return repack_hwpx_with_ratio_guard(&raw);
+        }
+        let patched = patch_hwpx_with_memos(
+            &raw,
+            &self.memos,
+            &self.memo_shapes,
+            self.memo_shapes_explicit,
+        )?;
+        repack_hwpx_with_ratio_guard(&patched)
     }
 
     /// Executes an atomic batch of serialized [`EditCommand`] values in a single transaction.
@@ -748,7 +837,30 @@ impl HwpEditorSession {
         self.inner
             .core_mut()
             .execute_batch(label, cmds)
-            .map_err(map_session_command_error)
+            .map_err(map_session_command_error)?;
+        self.sync_memo_anchors();
+        Ok(())
+    }
+
+    /// Synchronizes memo anchors from the canonical memo fields in the live document.
+    fn sync_memo_anchors(&mut self) {
+        if self.memos.is_empty() {
+            return;
+        }
+        let anchors = collect_memo_anchors(self.inner.document());
+        self.memos.retain_mut(|memo| {
+            let Some((section, para, start, end)) = anchors.get(&memo.id).copied() else {
+                return false;
+            };
+            memo.section_index = section;
+            memo.para_index = Some(para);
+            memo.start_char_idx = Some(start);
+            memo.end_char_idx = Some(end);
+            true
+        });
+        for (index, memo) in self.memos.iter_mut().enumerate() {
+            memo.index = index;
+        }
     }
 
     /// Returns the paragraph counts across every section of the document.
@@ -759,6 +871,212 @@ impl HwpEditorSession {
             counts.push(self.inner.paragraph_count(s).unwrap_or(0));
         }
         counts
+    }
+
+    /// Returns memos with anchors synchronized to the current canonical fields and display page numbers resolved.
+    pub fn memos_with_pages(&self) -> Vec<HwpMemo> {
+        let anchors = collect_memo_anchors(self.inner.document());
+        let mut out = self.memos.clone();
+        for memo in &mut out {
+            if let Some((sec, para, start, end)) = anchors.get(&memo.id).copied() {
+                memo.section_index = sec;
+                memo.para_index = Some(para);
+                memo.start_char_idx = Some(start);
+                memo.end_char_idx = Some(end);
+            }
+            memo.page = self.memo_page(memo);
+        }
+        out
+    }
+
+    fn memo_page(&self, memo: &HwpMemo) -> usize {
+        let Some(para) = memo.para_index else {
+            return 0;
+        };
+        let offset = memo.start_char_idx.unwrap_or(0);
+        self.inner
+            .get_caret_rect_json(memo.section_index, para, offset)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .and_then(|val| val.get("pageIdx").and_then(Value::as_u64))
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0)
+    }
+
+    /// Returns session memo metadata and shapes.
+    pub fn memos(&self) -> &[HwpMemo] {
+        &self.memos
+    }
+
+    /// Returns session memo shapes.
+    pub fn memo_shapes(&self) -> &[HwpMemoShape] {
+        &self.memo_shapes
+    }
+
+    /// Inserts a memo anchored to a top-level body paragraph range.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the IPC contract exposes the anchor and memo fields as separate arguments"
+    )]
+    pub fn insert_memo(
+        &mut self,
+        section_index: usize,
+        para_index: usize,
+        start_char: usize,
+        end_char: usize,
+        author: &str,
+        text: &str,
+        date: Option<&str>,
+    ) -> Result<u32, ConsorsOfficeError> {
+        self.sync_memo_anchors();
+        let author = author.trim();
+        let text = text.trim_end_matches(['\r', '\n']);
+        if text.trim().is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 내용을 입력해 주세요.".to_string(),
+            ));
+        }
+        if author.len() > MAX_HW_MEMO_META_BYTES || text.len() > MAX_HW_MEMO_TEXT_BYTES {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 내용 또는 작성자가 허용 길이를 초과했습니다.".to_string(),
+            ));
+        }
+        if self.memos.len() >= MAX_HW_MEMOS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "메모 수가 한도({MAX_HW_MEMOS})를 초과했습니다."
+            )));
+        }
+        let para_count = self
+            .inner
+            .paragraph_count(section_index)
+            .map_err(map_session_command_error)?;
+        if para_index >= para_count {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모를 달 문단을 찾지 못했습니다.".to_string(),
+            ));
+        }
+        if end_char < start_char {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 범위가 올바르지 않습니다.".to_string(),
+            ));
+        }
+        let para_len = self
+            .inner
+            .paragraph_length(section_index, para_index)
+            .map_err(map_session_command_error)?;
+        if end_char > para_len {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 범위가 문단 길이를 넘습니다.".to_string(),
+            ));
+        }
+        let end = end_char;
+        let overlaps = self.memos.iter().any(|memo| {
+            memo.section_index == section_index
+                && memo.para_index == Some(para_index)
+                && memo.start_char_idx.unwrap_or(0) < end
+                && start_char < memo.end_char_idx.unwrap_or(start_char)
+        });
+        if overlaps {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "선택한 범위에 이미 메모가 있습니다.".to_string(),
+            ));
+        }
+        let id = self.next_memo_id.max(1);
+        self.next_memo_id = id.checked_add(1).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("메모 번호 범위를 초과했습니다.".to_string())
+        })?;
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let para = doc
+                .sections
+                .get_mut(section_index)
+                .and_then(|s| s.paragraphs.get_mut(para_index))
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "메모를 달 문단을 찾지 못했습니다.".to_string(),
+                    )
+                })?;
+            wrap_paragraph_range(para, start_char, end, id, author);
+        }
+        let index = self.memos.len();
+        self.memos.push(HwpMemo {
+            id,
+            index,
+            parent_id: None,
+            author: author.to_string(),
+            date: date.map(|s| s.to_string()).filter(|s| !s.trim().is_empty()),
+            text: text.to_string(),
+            page: 0,
+            section_index,
+            para_index: Some(para_index),
+            start_char_idx: Some(start_char),
+            end_char_idx: Some(end),
+            path: None,
+            editable: true,
+            read_only_reason: None,
+            shape_id: 1,
+            number: id,
+        });
+        let _ = self.refresh_estimated_bytes();
+        Ok(id)
+    }
+
+    /// Updates a memo body.
+    pub fn update_memo(&mut self, id: u32, text: &str) -> Result<(), ConsorsOfficeError> {
+        let text = text.trim_end_matches(['\r', '\n']);
+        if text.trim().is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 내용을 입력해 주세요.".to_string(),
+            ));
+        }
+        if text.len() > MAX_HW_MEMO_TEXT_BYTES {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 내용이 허용 길이를 초과했습니다.".to_string(),
+            ));
+        }
+        let Some(memo) = self.memos.iter_mut().find(|m| m.id == id) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모를 찾지 못했습니다.".to_string(),
+            ));
+        };
+        memo.text = text.to_string();
+        Ok(())
+    }
+
+    /// Deletes a memo and restores its anchored text in the canonical document.
+    pub fn delete_memo(&mut self, id: u32) -> Result<(), ConsorsOfficeError> {
+        self.sync_memo_anchors();
+        let Some(pos) = self.memos.iter().position(|m| m.id == id) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모를 찾지 못했습니다.".to_string(),
+            ));
+        };
+        let _memo = self.memos.remove(pos);
+        let doc = self.inner.core_mut().document_mut();
+        let _ = remove_memo_field_by_id(doc, id);
+        for (index, item) in self.memos.iter_mut().enumerate() {
+            item.index = index;
+        }
+        let _ = self.refresh_estimated_bytes();
+        Ok(())
+    }
+
+    /// Replaces one memo shape definition.
+    pub fn update_memo_shape(
+        &mut self,
+        shape: &HwpMemoShape,
+    ) -> Result<HwpMemoShape, ConsorsOfficeError> {
+        let validated = validate_memo_shape(shape)?;
+        if let Some(existing) = self.memo_shapes.iter_mut().find(|s| s.id == validated.id) {
+            *existing = validated.clone();
+        } else {
+            self.memo_shapes.push(validated.clone());
+        }
+        if self.memo_shapes.is_empty() {
+            self.memo_shapes.push(HwpMemoShape::default());
+        }
+        self.memo_shapes_explicit = true;
+        Ok(validated)
     }
 
     /// Builds a full hydration snapshot for initial load or `getSnapshot`.
@@ -865,6 +1183,9 @@ impl HwpEditorSession {
             outline,
             initial_layer_trees,
             editor_cache,
+            memos: self.memos_with_pages(),
+            memo_shapes: self.memo_shapes.clone(),
+            next_memo_id: self.next_memo_id,
         })
     }
 
@@ -1051,6 +1372,7 @@ impl HwpEditorSession {
         caret_query: Option<HwpCaretQuery>,
         include_cache_sync: bool,
     ) -> HwpEditTurnDelta {
+        self.sync_memo_anchors();
         let page_count = self.inner.page_count();
         let dirty_pages = self.inner.dirty_pages();
         let dirty_layer_trees = if include_dirty_pages_max > 0 {
@@ -1133,6 +1455,9 @@ impl HwpEditorSession {
             caret_rect,
             page_infos,
             editor_cache,
+            memos: self.memos_with_pages(),
+            memo_shapes: self.memo_shapes.clone(),
+            next_memo_id: self.next_memo_id,
         }
     }
 }

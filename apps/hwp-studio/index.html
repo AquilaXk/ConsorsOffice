@@ -114,6 +114,14 @@
           <div class="md-item" data-cmd="view:grid-settings"><span class="md-icon icon-grid"></span><span class="md-label" data-i18n="command.view.gridSettings.label">격자 설정</span></div>
           <div class="md-sep"></div>
           <div class="md-sub">
+            <span class="md-label" data-i18n="menu.view.memo">메모</span><span class="md-arrow" aria-hidden="true"></span>
+            <div class="md-sub-panel">
+              <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:memo-visibility"><span class="md-icon"></span><span class="md-label">메모 보이기/숨기기</span></div>
+              <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:memo-guides"><span class="md-icon"></span><span class="md-label">메모 안내선 표시</span></div>
+              <div class="md-item" data-cmd="view:memo-list"><span class="md-icon icon-comment"></span><span class="md-label">메모 내용 보기</span></div>
+            </div>
+          </div>
+          <div class="md-sub">
             <span class="md-label" data-i18n="menu.view.label.xec36d5">도구 상자</span><span class="md-arrow" aria-hidden="true"></span>
             <div class="md-sub-panel">
               <div class="md-item" role="menuitemcheckbox" aria-checked="true" data-cmd="view:toolbox-basic"><span class="md-label" data-i18n="command.view.toolboxBasic.label">기본</span></div>
@@ -157,7 +165,13 @@
           </div>
           <div class="md-item disabled" data-cmd="insert:para-band"><span class="md-icon"></span><span class="md-label" data-i18n="command.insert.paraBand.label">문단 띠</span></div>
           <div class="md-sep"></div>
-          <div class="md-item disabled" data-cmd="insert:comment"><span class="md-icon icon-comment"></span><span class="md-label" data-i18n="command.insert.comment.label">새 메모</span></div>
+          <div class="md-sub">
+            <span class="md-label">메모</span><span class="md-arrow" aria-hidden="true"></span>
+            <div class="md-sub-panel">
+              <div class="md-item" data-cmd="insert:comment"><span class="md-icon icon-comment"></span><span class="md-label" data-i18n="command.insert.comment.label">새 메모</span></div>
+              <div class="md-item" data-cmd="insert:memo-shape"><span class="md-icon"></span><span class="md-label">메모 모양</span></div>
+            </div>
+          </div>
           <div class="md-item" data-cmd="insert:footnote"><span class="md-icon icon-footnote"></span><span class="md-label" data-i18n="command.insert.footnote.label">각주</span></div>
           <div class="md-item" data-cmd="insert:endnote"><span class="md-icon icon-endnote"></span><span class="md-label" data-i18n="command.insert.endnote.label">미주</span></div>
           <div class="md-item" data-cmd="insert:endnote-shape"><span class="md-icon icon-endnote"></span><span class="md-label" data-i18n="command.insert.endnoteShape.label">미주 모양</span></div>
@@ -453,6 +467,13 @@
         <div class="menu-dropdown">
           <div class="md-item" data-cmd="edit:document-history"><span class="md-icon"></span><span class="md-label" data-i18n="command.edit.documentHistory.label">문서 이력 관리</span><span class="md-shortcut">Ctrl+Shift+H</span></div>
           <div class="md-item" data-cmd="edit:compare-documents"><span class="md-icon"></span><span class="md-label" data-i18n="command.edit.compareDocuments.label">문서 비교</span><span class="md-shortcut">Alt+Shift+V</span></div>
+          <div class="md-sep"></div>
+          <div class="md-sub">
+            <span class="md-label">메모</span><span class="md-arrow" aria-hidden="true"></span>
+            <div class="md-sub-panel">
+              <div class="md-item" data-cmd="insert:comment"><span class="md-icon icon-comment"></span><span class="md-label">새 메모</span></div>
+            </div>
+          </div>
         </div>
       </div>
       <!-- ── 도구 ── -->
@@ -750,6 +771,13 @@
       <div id="scroll-container" role="region" aria-label="문서 쪽" tabindex="0" data-i18n-aria-label="ui.scrollContainer.ariaLabel">
         <div id="scroll-content"></div>
       </div>
+      <aside id="memo-margin" class="memo-margin" aria-label="메모" hidden>
+        <div class="spl-header memo-margin-header">
+          <span class="spl-title">메모</span>
+          <button type="button" class="spl-close memo-margin-close" id="memo-margin-close" aria-label="메모 숨기기" title="메모 숨기기">×</button>
+        </div>
+        <div class="memo-margin-cards" id="memo-margin-cards"></div>
+      </aside>
     </main>
 
     <!-- 하단 상태 바 -->

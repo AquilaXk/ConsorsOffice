@@ -12,6 +12,7 @@ pub mod hwpx;
 pub(crate) mod hwpx_parts;
 pub(crate) mod hwpx_rich;
 mod hwpx_unpack;
+pub mod memo;
 mod preflight;
 pub mod render;
 pub mod session;
@@ -26,6 +27,12 @@ pub use hwp5::{
 };
 pub use hwpx::{HwpxCodec, HwpxPayload, HWPX_TEMPLATE_META_MARKER};
 pub(crate) use hwpx_rich::read_hwpx;
+pub use memo::{
+    parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields, remove_memo_field,
+    validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoPathEntry, HwpMemoShape,
+    DEFAULT_MEMO_LINE_WIDTH_MM, MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_SHAPE_WIDTH,
+    MAX_HW_MEMO_TEXT_BYTES,
+};
 pub use preflight::MAX_HWP_COMPRESSION_RATIO;
 pub use render::{
     font_env_with_ttf, host_hwp_font_env, layout_hwp_bytes, register_host_hwp_font,

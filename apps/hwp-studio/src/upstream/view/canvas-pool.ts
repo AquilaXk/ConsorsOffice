@@ -17,6 +17,7 @@ export class CanvasPool {
       canvas = document.createElement('canvas');
     }
     canvas.classList.add('document-page-canvas');
+    canvas.dataset.rhwpPage = String(pageIdx);
     this.inUse.set(pageIdx, canvas);
     return canvas;
   }
@@ -31,6 +32,7 @@ export class CanvasPool {
       throw new Error(`페이지 ${pageIdx} Canvas가 익명 pool과 LRU에 동시에 들어 있습니다`);
     }
     canvas.classList.add('document-page-canvas');
+    canvas.dataset.rhwpPage = String(pageIdx);
     this.inUse.set(pageIdx, canvas);
   }
 
@@ -39,6 +41,7 @@ export class CanvasPool {
     if (this.inUse.get(pageIdx) !== current) {
       throw new Error(`페이지 ${pageIdx} Canvas 교체 대상이 현재 pool 항목과 다릅니다`);
     }
+    replacement.dataset.rhwpPage = String(pageIdx);
     this.inUse.set(pageIdx, replacement);
   }
 

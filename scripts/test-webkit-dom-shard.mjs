@@ -77,6 +77,7 @@ test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, gallery, prepush, 
   assert.equal(parseOnlyMode(""), null);
   assert.equal(parseOnlyMode("zoom"), "zoom");
   assert.equal(parseOnlyMode("hwp"), "hwp");
+  assert.equal(parseOnlyMode("hwp-memo"), "hwp-memo");
   assert.equal(parseOnlyMode("hwp-sort"), "hwp-sort");
   assert.equal(parseOnlyMode("cursorp2"), "cursorp2");
   assert.equal(parseOnlyMode("gallery"), "gallery");

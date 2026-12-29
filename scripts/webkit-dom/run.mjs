@@ -23,6 +23,7 @@ import { docReviewPd549Steps } from "./doc-review-pd549.mjs";
 import { pagesPd453Steps } from "./pages-pd453.mjs";
 import { hwpInsertBelowSteps, hwpPointerSteps, keepEditorPort } from "./hwp.mjs";
 import { hwpMenuSteps } from "./hwp-menu.mjs";
+import { hwpMemoPd1113Steps } from "./hwp-memo-pd1113.mjs";
 import { sheetSteps } from "./sheet.mjs";
 import { sheetPd448Steps } from "./sheet-pd448.mjs";
 import { sheetPd454Steps } from "./sheet-pd454.mjs";
@@ -66,7 +67,7 @@ const everything = [
   { module: "START", steps: [...startPd494Steps] },
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetPhase6Steps, ...sheetOfficialUxFixSteps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
   { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docCitePd560Steps, ...docPagesPd471Steps, ...docRightPanelPd548Steps, ...docTablePageSteps, ...docReviewPd549Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotAdvPd553Steps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...copilotCursorPagesSteps, ...docDialogSteps, ...controlGallerySteps] },
-  { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps] },
+  { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps] },
   { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...slidePhase6Steps, ...slideOfficialUxFixSteps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps, ...slideShapeFormatSteps] },
   { module: "BASE", steps: [...baseSteps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
@@ -77,7 +78,9 @@ const onlyNames =
   onlyMode === "zoom"
     ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
     : onlyMode === "hwp"
-      ? new Set([...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps].map(([name]) => name))
+      ? new Set([...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps].map(([name]) => name))
+      : onlyMode === "hwp-memo"
+        ? new Set(hwpMemoPd1113Steps.map(([name]) => name))
       : onlyMode === "hwp-sort"
         ? new Set(hwpMenuSteps.filter(([name]) => name.startsWith("도구 ▸ 정렬")).map(([name]) => name))
       : onlyMode === "cursorp2"

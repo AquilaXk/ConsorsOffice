@@ -522,6 +522,17 @@ export class HwpDocument {
   runHwpctlAction(action, paramsJson) {
     return Boolean(this.#rpc("runHwpctlAction", { action, ...(paramsJson !== undefined ? { paramsJson } : {}) }).result);
   }
+  getMemos() { return this.#rpc("getMemos").memos; }
+  getMemoShapes() { return this.#rpc("getMemos").memoShapes; }
+  insertMemo(section, para, startChar, endChar, author, text, date) {
+    return asJsonString(this.#rpc("insertMemo", { section, para, startChar, endChar, author, text, ...(date ? { date } : {}) }).result);
+  }
+  updateMemo(id, text) { return asJsonString(this.#rpc("updateMemo", { id, text }).result); }
+  deleteMemo(id) { return asJsonString(this.#rpc("deleteMemo", { id }).result); }
+  updateMemoShape(shape) { return asJsonString(this.#rpc("updateMemoShape", { shape }).result); }
+  saveSnapshot(snapshotId) { return this.#rpc("saveSnapshot", snapshotId !== undefined ? { snapshotId } : {}).snapshotId; }
+  restoreSnapshot(snapshotId) { return Boolean(this.#rpc("restoreSnapshot", { snapshotId }).result); }
+  discardSnapshot(snapshotId) { return Boolean(this.#rpc("discardSnapshot", { snapshotId }).discarded); }
 
   // Exports & Passwords
   exportHwp() { return fromBase64(this.#rpc("exportHwp").bytesBase64); }

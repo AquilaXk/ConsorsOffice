@@ -1,0 +1,288 @@
+/* HWP memo window, cards, highlights, guides and memo dialogs. */
+
+.memo-margin {
+  min-width: 0;
+  z-index: 3;
+}
+
+.memo-margin .memo-margin-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  box-sizing: border-box;
+}
+
+.memo-margin .memo-margin-cards {
+  padding: var(--space-2);
+  box-sizing: border-box;
+}
+
+.memo-margin-track {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.memo-margin .memo-card {
+  position: relative;
+  inset: auto;
+  display: block;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  background: var(--memo-fill, var(--ui-memo-bg));
+  color: var(--memo-fill-ink, var(--ui-note-text));
+  border-width: var(--memo-line-width, var(--control-border-width));
+  border-style: var(--memo-line-style, solid);
+  border-color: var(--memo-line, var(--ui-note-border));
+  border-radius: var(--control-radius);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.memo-margin .memo-card.is-active {
+  background: var(--memo-active, var(--ui-memo-active));
+  color: var(--memo-active-ink, var(--ui-note-text));
+  border-color: var(--memo-line, var(--doc-memo-guide));
+}
+
+.memo-margin .memo-card header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+.memo-margin .memo-card-author {
+  font-weight: 600;
+}
+
+.memo-margin .memo-card-open {
+  margin-top: var(--space-1);
+  white-space: pre-wrap;
+  font-size: var(--font-size-sm);
+}
+
+.memo-margin .memo-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.memo-margin .memo-card-actions button {
+  min-height: var(--control-height-sm);
+  color: inherit;
+}
+
+.memo-highlight-layer {
+  position: absolute;
+  inset: auto;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.memo-highlight-layer span {
+  position: absolute;
+  background: var(--memo-fill, var(--doc-memo-mark));
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+}
+
+.memo-highlight-layer span.is-active {
+  background: var(--memo-active, var(--doc-memo-mark-active));
+  opacity: 0.72;
+  box-shadow: inset 0 -1px var(--memo-line, var(--doc-memo-ink));
+}
+
+.memo-margin-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: visible;
+}
+
+.memo-margin-guides polyline {
+  fill: none;
+  stroke: var(--memo-line, var(--doc-memo-guide));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 4 3;
+}
+
+.memo-margin-guides polyline.is-active {
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+/* Memo dialog */
+.hwp-memo-body {
+  min-width: 0;
+}
+
+.hwp-memo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: var(--label-control-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.hwp-memo-layout .memo-dialog-list {
+  max-height: 20rem;
+  min-width: 0;
+}
+
+.hwp-memo-option {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 0;
+  border-bottom: var(--control-border-width) solid var(--color-border-lighter);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.hwp-memo-option:last-child {
+  border-bottom: 0;
+}
+
+.hwp-memo-option[aria-selected="true"] {
+  background: var(--ui-selected);
+}
+
+.hwp-memo-option:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.hwp-memo-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--label-control-gap-above);
+}
+
+.hwp-memo-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--label-control-gap-above);
+  min-width: 0;
+}
+
+.hwp-memo-label {
+  min-width: 0;
+  text-align: left;
+  font-size: var(--font-size-base);
+  color: var(--color-text);
+}
+
+.hwp-memo-input,
+.hwp-memo-textarea {
+  width: var(--control-width-full);
+  box-sizing: border-box;
+  text-align: left;
+  font: inherit;
+  font-size: var(--font-size-base);
+}
+
+.hwp-memo-input {
+  height: var(--control-height-sm);
+  padding: 0 var(--control-inset-sm);
+}
+
+.hwp-memo-textarea {
+  min-height: 7rem;
+  padding: var(--space-1) var(--control-inset-sm);
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  resize: vertical;
+}
+
+.hwp-memo-location {
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.hwp-memo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.hwp-memo-actions .dialog-btn {
+  height: var(--control-height-sm);
+}
+
+.hwp-memo-error {
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--ui-danger);
+  font-size: var(--font-size-sm);
+}
+
+.hwp-memo-error:empty {
+  min-height: 0;
+}
+
+/* Memo shape dialog */
+.hwp-memo-shape-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--label-control-gap-above);
+}
+
+.hwp-memo-shape-row {
+  display: grid;
+  grid-template-columns: var(--dialog-label-column) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--label-control-gap);
+  margin: 0;
+}
+
+.hwp-memo-shape-row > .dialog-label {
+  min-width: 0;
+  text-align: right;
+}
+
+.hwp-memo-shape-row > .dialog-select {
+  height: var(--control-height-sm);
+  width: var(--control-width-md);
+  padding: 0 var(--control-inset-sm);
+}
+
+.hwp-memo-color-input {
+  width: var(--dialog-swatch-width);
+  height: var(--control-height-sm);
+  padding: 0;
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color-scheme: inherit;
+}
+
+@media (max-width: 767px) {
+  .hwp-memo-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

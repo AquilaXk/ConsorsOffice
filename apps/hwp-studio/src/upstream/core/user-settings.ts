@@ -67,6 +67,8 @@ export interface DialogSettings {
 export interface ViewSettings {
   /** 여백 카드와 본문 위치를 잇는 메모 안내선 표시 여부 */
   showMemoGuides: boolean;
+  /** 메모 창과 메모 표시 여부 */
+  memoVisible: boolean;
   /** 문단부호 표시 여부 */
   showParagraphMarks: boolean;
   /** 조판부호 표시 여부 */
@@ -179,6 +181,7 @@ function defaultSettings(): AppSettings {
     },
     view: {
       showMemoGuides: true,
+      memoVisible: true,
       showParagraphMarks: false,
       showControlCodes: false,
       clipView: true,
@@ -289,6 +292,7 @@ class UserSettingsService {
           ...defaults.view,
           ...view,
           showMemoGuides: normalizeBoolean(view.showMemoGuides, defaults.view.showMemoGuides),
+          memoVisible: normalizeBoolean(view.memoVisible, defaults.view.memoVisible),
           showParagraphMarks: normalizeBoolean(
             view.showParagraphMarks,
             defaults.view.showParagraphMarks,
@@ -442,6 +446,11 @@ class UserSettingsService {
 
   setShowMemoGuides(value: boolean): void {
     this.data.view.showMemoGuides = value;
+    this.save();
+  }
+
+  setMemoVisible(value: boolean): void {
+    this.data.view.memoVisible = value;
     this.save();
   }
 

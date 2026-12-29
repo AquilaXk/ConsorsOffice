@@ -26,9 +26,9 @@ use std::time::{Duration, Instant};
 
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
-    register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, ZeroizingSecret,
-    MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES,
-    MAX_HWP_SESSION_INPUT_BYTES,
+    register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, HwpMemoShape,
+    ZeroizingSecret, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};
@@ -1740,6 +1740,13 @@ fn try_dispatch_query(
             let frames = parse_raw_json_value(&raw)?;
             Ok(json!({ "ok": true, "frames": frames }))
         })),
+        "getMemos" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            Ok(json!({
+                "ok": true,
+                "memos": session.memos_with_pages(),
+                "memoShapes": session.memo_shapes(),
+            }))
+        })),
         _ => None,
     }
 }
@@ -2856,6 +2863,128 @@ fn try_dispatch_mutation(
                         )
                         .map_err(map_session_command_error)?;
                     Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "insertMemo" => {
+            let (section, para, start_char, end_char, author, text, date) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["startChar", "start_char", "start"]),
+                req_usize(obj, &["endChar", "end_char", "end"]),
+                req_str(obj, &["author"]),
+                req_str(obj, &["text"]),
+                get_str(obj, &["date"]),
+            ) {
+                (Ok(s), Ok(p), Ok(st), Ok(en), Ok(a), Ok(t), d) => (
+                    s,
+                    p,
+                    st,
+                    en,
+                    a.to_string(),
+                    t.to_string(),
+                    d.map(|v| v.to_string()),
+                ),
+                (Err(e), _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _)
+                | (_, _, _, Err(e), _, _, _)
+                | (_, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, Err(e), _) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let id = session.insert_memo(
+                        section,
+                        para,
+                        start_char,
+                        end_char,
+                        &author,
+                        &text,
+                        date.as_deref(),
+                    )?;
+                    Ok(Some(json!({ "ok": true, "id": id })))
+                },
+            ))
+        }
+        "updateMemo" => {
+            let id = match req_usize(obj, &["id", "memoId", "memo_id"]).and_then(|v| {
+                u32::try_from(v).map_err(|_| {
+                    ConsorsOfficeError::InvalidArgument("memo id 범위 오류".to_string())
+                })
+            }) {
+                Ok(v) => v,
+                Err(e) => return Some(error_json(&e)),
+            };
+            let text = match req_str(obj, &["text"]) {
+                Ok(t) => t.to_string(),
+                Err(e) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.update_memo(id, &text)?;
+                    Ok(Some(json!({ "ok": true, "id": id })))
+                },
+            ))
+        }
+        "deleteMemo" => {
+            let id = match req_usize(obj, &["id", "memoId", "memo_id"]).and_then(|v| {
+                u32::try_from(v).map_err(|_| {
+                    ConsorsOfficeError::InvalidArgument("memo id 범위 오류".to_string())
+                })
+            }) {
+                Ok(v) => v,
+                Err(e) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.delete_memo(id)?;
+                    Ok(Some(json!({ "ok": true, "id": id })))
+                },
+            ))
+        }
+        "updateMemoShape" => {
+            let shape_value = obj
+                .get("shape")
+                .cloned()
+                .or_else(|| {
+                    obj.get("shapeJson")
+                        .and_then(Value::as_str)
+                        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                })
+                .unwrap_or(Value::Null);
+            let shape: HwpMemoShape = match serde_json::from_value(shape_value) {
+                Ok(shape) => shape,
+                Err(err) => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(format!(
+                        "메모 모양 값이 올바르지 않습니다: {err}"
+                    ))))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let saved = session.update_memo_shape(&shape)?;
+                    Ok(Some(json!({ "ok": true, "shape": saved })))
                 },
             ))
         }

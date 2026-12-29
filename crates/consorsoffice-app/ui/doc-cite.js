@@ -96,6 +96,7 @@
     let changed = 0;
     for (const field of fields) {
       const source = bySource.get(tagOf(field));
+      if (source && field.dataset.eoCitePlaceholder) delete field.dataset.eoCitePlaceholder;
       const text = source ? FMT().citation(source, list.style, number.get(source.tag), editOf(field)) : MSG_NO_SOURCE;
       if (field.textContent !== text) {
         field.textContent = text;
@@ -145,13 +146,14 @@
 
   // A citation of `tag` at `place` (a range kept from the command: a closed dialog can leave the caret elsewhere), else at the caret.
   // The field shows its text once the list is written again.
-  function insertCitation(env, tag, place = null) {
+  function insertCitation(env, tag, place = null, options = null) {
     const F = host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
     const point = place ? { container: place.endContainer, offset: place.endOffset } : F.caretPoint(env);
     if (!point) return false;
     const field = env.document.createElement("span");
     field.className = host.__CONSORSOFFICE_DOC_WORD_MODEL__.FIELD_CLASS;
     field.dataset.eoFieldCode = M().formatCitationCode({ tag });
+    if (options?.placeholder) field.dataset.eoCitePlaceholder = "1";
     field.setAttribute("contenteditable", "false");
     env.runs.withUndo(() => {
       F.insertAt(env.document, point.container, point.offset, field);
@@ -189,6 +191,28 @@
 
   // The tags currently cited in the document body.
   const citedTagSet = (root) => new Set(citedTags(citationFields(root)));
+
+  // Unlinked placeholder tags explicitly created via 새 자리 표시자 추가 (not orphaned deleted sources).
+  function placeholderTags(root) {
+    const known = new Set(listOf(root).sources.map((s) => s.tag));
+    const fields = citationFields(root).filter((f) => f.dataset.eoCitePlaceholder === "1");
+    return citedTags(fields).filter((tag) => tag && !known.has(tag));
+  }
+
+  // Converts an active CITATION field into static plain text in one undo step.
+  function convertToStaticText(env, field) {
+    if (!field || !env?.editor?.contains?.(field)) return false;
+    const text = field.textContent ?? "";
+    env.runs.withUndo(() => {
+      const parent = field.parentNode ?? field.parentElement;
+      if (!parent) return { changed: false };
+      const textNode = env.document.createTextNode(text);
+      parent.insertBefore(textNode, field);
+      field.remove();
+      return { changed: true };
+    });
+    return true;
+  }
 
   // ---- the commands
 
@@ -228,5 +252,5 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_CITE__ = { listOf, citationFields, citedTagSet, refresh, storeAndRefresh, buildBibliography, insertCitation, insertBibliography, editCitation, editOf, CITATION_SELECTOR, BIBLIOGRAPHY_SELECTOR };
+  host.__CONSORSOFFICE_DOC_CITE__ = { listOf, citationFields, citedTagSet, placeholderTags, convertToStaticText, refresh, storeAndRefresh, buildBibliography, insertCitation, insertBibliography, editCitation, editOf, CITATION_SELECTOR, BIBLIOGRAPHY_SELECTOR };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

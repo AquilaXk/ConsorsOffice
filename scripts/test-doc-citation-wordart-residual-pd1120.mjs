@@ -117,7 +117,7 @@ test("PD-1120: six extended citation styles (GOST, ISO 690, GB/T 7714, Harvard, 
   assert.match(plain(F.entry(web, "GB7714", 3)), /^\[3\] M\. Kim\. Spec Guide\[EB\/OL\]\. Docs Hub, 2025\[2026\]\. https:\/\/example\.org\/spec$/);
 });
 
-test("PD-1120: source manager supports bidirectional copy (current -> master) and marks cited sources without altering text", async () => {
+test("PD-1120: source manager supports dual-list bidirectional copy (current -> master), cited/placeholder marks, and live preview", async () => {
   const curOnly = { tag: "Cur25", type: "Book", authors: [person("Park", "J")], fields: { Title: "Doc Only", Year: "2025" } };
   const storage = memoryStorage({ "consorsoffice.doc-cite.master-list.v1": JSON.stringify({ sources: [] }) });
   const h = await createRunHarness([p("본문입니다")], { localStorage: storage });
@@ -129,28 +129,33 @@ test("PD-1120: source manager supports bidirectional copy (current -> master) an
   );
 
   await run(h, "cite-manage");
-  const firstItem = byId(h, "doc-sources-list").children[0];
+  assert.equal(byId(h, "doc-sources-dialog").querySelectorAll(".dialog-tab").length, 0, "no tabs in reference dual-list Source Manager");
+  const curList = byId(h, "doc-sources-current-list");
+  const masterList = byId(h, "doc-sources-master-list");
+  const firstItem = curList.children[0];
   assert.equal(firstItem.textContent, "Park, J, 2025, Doc Only");
   assert.equal(firstItem.dataset.cited, "true");
   assert.equal(byId(h, "btn-doc-sources-copy").disabled, true);
 
   firstItem.dispatchEvent({ type: "click", target: firstItem, bubbles: true });
   assert.equal(byId(h, "btn-doc-sources-copy").disabled, false);
+  assert.equal(byId(h, "doc-sources-preview-cite").textContent, "(Park, 2025)");
+  assert.match(byId(h, "doc-sources-preview-bib").textContent, /Park, J\. \(2025\)\. Doc Only\./);
   await click(h, "btn-doc-sources-copy");
   assert.equal(byId(h, "doc-sources-status").textContent, "마스터 목록에 복사했습니다");
-  assert.equal(byId(h, "doc-sources-tab-master").getAttribute("aria-selected"), "true");
+  assert.equal(masterList.children.length, 1);
+  assert.equal(masterList.children[0].textContent, "Park, J, 2025, Doc Only");
   const masterStored = JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1"));
   assert.deepEqual(masterStored.sources.map((s) => s.tag), ["Cur25"]);
 
   // Duplicate current -> master copy reports already present.
-  await click(h, "doc-sources-tab-current");
-  const again = byId(h, "doc-sources-list").children[0];
+  const again = curList.children[0];
   again.dispatchEvent({ type: "click", target: again, bubbles: true });
   await click(h, "btn-doc-sources-copy");
   assert.equal(byId(h, "doc-sources-status").textContent, "이미 마스터 목록에 있는 태그 이름입니다");
 });
 
-test("PD-1120: bibliography gallery inserts 인용된 저작 with built-in content control bar, persists preset, and updates via bar", async () => {
+test("PD-1120: bibliography gallery shows 3 built-in visual preview cards without slop subtitles plus Insert Bibliography command", async () => {
   const storage = memoryStorage();
   const h = await createRunHarness([p("첫 문단"), p("끝 문단")], { localStorage: storage });
   const src = { tag: "Kim24", type: "Book", authors: [person("김", "철수")], fields: { Title: "인용 안내서", Year: "2024", Publisher: "한빛" } };
@@ -165,7 +170,11 @@ test("PD-1120: bibliography gallery inserts 인용된 저작 with built-in conte
   await run(h, "bibliography-gallery");
   assert.equal(byId(h, "doc-bib-dialog").open, true);
   const cards = Array.from(byId(h, "doc-bib-gallery").querySelectorAll(".doc-bib-card"));
-  assert.deepEqual(cards.map((c) => c.dataset.bibPreset), ["bibliography", "references", "works-cited", "plain"]);
+  assert.deepEqual(cards.map((c) => c.dataset.bibPreset), ["bibliography", "references", "works-cited"]);
+  const galleryText = byId(h, "doc-bib-dialog").textContent;
+  assert.equal(galleryText.includes("콘텐츠 컨트롤"), false, "no slop subtitle");
+  assert.equal(galleryText.includes("제목 없이 필드만 삽입"), false, "no slop subtitle");
+  assert.equal(byId(h, "btn-doc-bib-plain").textContent.trim(), "참고 문헌 삽입(I)");
   const worksCited = cards.find((c) => c.dataset.bibPreset === "works-cited");
   worksCited.dispatchEvent({ type: "click", target: worksCited, bubbles: true });
   await click(h, "btn-doc-bib-ok");
@@ -184,7 +193,7 @@ test("PD-1120: bibliography gallery inserts 인용된 저작 with built-in conte
   const bar = byId(h, "doc-bib-sdt-bar");
   assert.equal(bar.hidden, false);
   assert.equal(byId(h, "doc-bib-sdt-title").textContent, "인용된 저작");
-  assert.equal(byId(h, "btn-doc-bib-sdt-update").textContent, "인용 및 참고 문헌 업데이트");
+  assert.equal(byId(h, "btn-doc-bib-sdt-update").textContent.trim(), "인용 및 참고 문헌 업데이트");
 
   // Mutate source year and click the bar's update button.
   h.editor.dataset.eoWordMeta = JSON.stringify({
@@ -221,6 +230,73 @@ test("PD-1120: F9 keydown updates CITATION, BIBLIOGRAPHY, TOC \\c figures, and I
   assert.equal(h.editor.querySelector('[data-eo-field-code^="CITATION"]').textContent, "(Smith, 2020)");
   assert.match(h.editor.querySelector('nav[data-eo-toc-source="bibliography"] p').textContent, /Smith, J\. \(2020\)\. Deep Work\./);
   assert.equal(byId(h, "status-command-feedback").textContent, "필드 업데이트 완료");
+});
+
+test("PD-1120: corporate author, placeholder edit-to-fill, citation context menu, and plain bibliography button work end-to-end", async () => {
+  const storage = memoryStorage();
+  const h = await createRunHarness([p("본문 문단"), p("끝 문단")], { localStorage: storage });
+  await caretAt(h, h.blocks[0].firstChild, 2);
+
+  // Add corporate author source via 회사 저자 checkbox.
+  await run(h, "insert-citation");
+  await click(h, "btn-doc-cite-new");
+  const corpOn = byId(h, "doc-src-corp-on");
+  corpOn.checked = true;
+  corpOn.dispatchEvent({ type: "change", target: corpOn, bubbles: true });
+  assert.equal(byId(h, "doc-src-authors").disabled, true);
+  assert.equal(byId(h, "doc-src-corp").disabled, false);
+  byId(h, "doc-src-corp").value = "한국정보학회";
+  byId(h, "doc-src-f-Title").value = "표준 지침";
+  byId(h, "doc-src-f-Year").value = "2026";
+  await click(h, "btn-doc-src-ok");
+  const cite0 = h.editor.querySelector('[data-eo-field-code^="CITATION"]');
+  assert.equal(cite0.textContent, "(한국정보학회, 2026)");
+
+  // Add placeholder and verify it appears with data-placeholder="true" in Source Manager and converts via 편집(E)….
+  await caretAt(h, h.blocks[0].firstChild, 1);
+  await run(h, "cite-placeholder");
+  assert.equal(byId(h, "doc-placeholder-name").value, "Placeholder1");
+  await click(h, "btn-doc-placeholder-ok");
+  await run(h, "cite-manage");
+  const phRow = Array.from(byId(h, "doc-sources-current-list").children).find((li) => li.dataset.placeholder === "true");
+  assert.ok(phRow, "placeholder appears in Current List");
+  assert.equal(phRow.textContent, "Placeholder1");
+  phRow.dispatchEvent({ type: "click", target: phRow, bubbles: true });
+  assert.equal(byId(h, "btn-doc-sources-edit").disabled, false);
+  assert.equal(byId(h, "btn-doc-sources-copy").disabled, true);
+  await click(h, "btn-doc-sources-edit");
+  assert.equal(byId(h, "doc-src-tag").value, "Placeholder1");
+  byId(h, "doc-src-authors").value = "Lee, Min";
+  byId(h, "doc-src-f-Title").value = "Filled Source";
+  byId(h, "doc-src-f-Year").value = "2025";
+  await click(h, "btn-doc-src-ok");
+  byId(h, "doc-sources-dialog").querySelector("[data-dialog-close]").click();
+  await flushAsyncTurns(6);
+  const findCite = (tag) => Array.from(h.editor.querySelectorAll('[data-eo-field-code^="CITATION"]')).find((el) => el.dataset.eoFieldCode.includes(tag)) ?? null;
+  const phField = findCite("Placeholder1");
+  assert.ok(phField, "placeholder citation field exists");
+  assert.equal(phField.textContent, "(Lee, 2025)");
+
+  // Plain bibliography insertion via 참고 문헌 삽입(I) inserts without heading.
+  await caretAt(h, h.blocks[1].firstChild, 0);
+  await run(h, "bibliography-gallery");
+  await click(h, "btn-doc-bib-plain");
+  assert.equal(byId(h, "doc-bib-dialog").open, false);
+  assert.equal(h.editor.querySelector("h1"), null, "plain insertion adds no heading");
+  assert.ok(h.editor.querySelector('nav[data-eo-toc-source="bibliography"]'), "plain insertion adds bibliography block");
+
+  // Context menu has 4 reference actions and converts citation to static text.
+  phField.dispatchEvent({ type: "contextmenu", target: phField, clientX: 30, clientY: 30, bubbles: true, cancelable: true });
+  await flushAsyncTurns(6);
+  const menuLabels = Array.from(byId(h, "doc-context-menu").querySelectorAll(".md-item .md-label"), (el) => el.textContent);
+  for (const expected of ["인용 편집…", "원본 편집…", "인용을 정적 텍스트로 변환", "인용 및 참고 문헌 업데이트"]) {
+    assert.ok(menuLabels.includes(expected), "context menu includes " + expected);
+  }
+  const toStatic = Array.from(byId(h, "doc-context-menu").querySelectorAll(".md-item")).find((el) => el.querySelector(".md-label")?.textContent === "인용을 정적 텍스트로 변환");
+  h.userClick(toStatic);
+  await flushAsyncTurns(6);
+  assert.equal(findCite("Placeholder1"), null, "citation field converted to static text");
+  assert.ok(h.blocks[0].textContent.includes("(Lee, 2025)"), "static text remains in paragraph");
 });
 
 test("PD-1120: citation and bibliography dialogs follow cancel -> primary footer order", () => {

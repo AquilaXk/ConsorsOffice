@@ -50,8 +50,9 @@ export const docCitePd560Steps = [
     await page.click(`${EDITOR} > p`);
     await menu(page, "cite-placeholder");
     await page.waitForSelector("#doc-placeholder-dialog[open]");
-    assert.equal(await page.textContent("#doc-placeholder-heading"), "새 자리 표시자 추가");
-    assert.equal(await page.$eval('#doc-placeholder-dialog label[for="doc-placeholder-name"]', (el) => el.textContent), "자리 표시자 이름(P)");
+    assert.equal(await page.textContent("#doc-placeholder-heading"), "자리 표시자 이름");
+    assert.equal(await page.$eval('#doc-placeholder-dialog label[for="doc-placeholder-name"]', (el) => el.textContent), "태그 이름(T)");
+    assert.equal(await page.inputValue("#doc-placeholder-name"), "Placeholder1");
     await page.fill("#doc-placeholder-name", "Place24");
     await page.click("#btn-doc-placeholder-ok");
     await page.waitForFunction(() => !document.getElementById("doc-placeholder-dialog").open);
@@ -97,7 +98,7 @@ export const docCitePd560Steps = [
     await page.waitForSelector("#doc-cite-edit-dialog[open]");
     assert.equal(await page.textContent("#doc-cite-edit-heading"), "인용 편집");
     assert.equal(await page.textContent("#doc-cite-edit-hides-label"), "숨기기");
-    assert.deepEqual(await labels(page, "#doc-cite-edit-dialog .dialog-checkbox"), ["저자", "연도", "제목"]);
+    assert.deepEqual(await labels(page, "#doc-cite-edit-dialog .dialog-checkbox"), ["저자(A)", "연도(Y)", "제목(T)"]);
     await page.fill("#doc-cite-edit-page", "15");
     await page.check("#doc-cite-edit-author");
     await page.click("#btn-doc-cite-edit-ok");
@@ -132,31 +133,29 @@ export const docCitePd560Steps = [
     );
     await menu(page, "cite-manage");
     await page.waitForSelector("#doc-sources-dialog[open]");
-    const items = () => labels(page, "#doc-sources-list li");
-    assert.equal(await page.getAttribute("#doc-sources-tab-current", "aria-selected"), "true");
-    assert.equal(await page.getAttribute("#doc-sources-list", "aria-label"), "현재 목록");
+    const curItems = () => labels(page, "#doc-sources-current-list li");
+    const masterItems = () => labels(page, "#doc-sources-master-list li");
+    assert.equal(await page.getAttribute("#doc-sources-current-list", "aria-label"), "현재 목록");
+    assert.equal(await page.getAttribute("#doc-sources-master-list", "aria-label"), "마스터 목록");
     assert.deepEqual(await labels(page, "#doc-sources-sort option"), ["작성자", "제목", "인용 태그 이름", "연도"]);
-    assert.deepEqual(await items(), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Choi, J, 2021, Beta"]);
+    assert.deepEqual(await curItems(), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Choi, J, 2021, Beta"]);
     await page.selectOption("#doc-sources-sort", "title");
-    assert.deepEqual(await items(), ["Bae, J, 2019, Alpha", "Choi, J, 2021, Beta", "Ahn, J, 2020, Gamma"]);
+    assert.deepEqual(await curItems(), ["Bae, J, 2019, Alpha", "Choi, J, 2021, Beta", "Ahn, J, 2020, Gamma"]);
     await page.selectOption("#doc-sources-sort", "year");
-    assert.deepEqual(await items(), ["Bae, J, 2019, Alpha", "Ahn, J, 2020, Gamma", "Choi, J, 2021, Beta"]);
+    assert.deepEqual(await curItems(), ["Bae, J, 2019, Alpha", "Ahn, J, 2020, Gamma", "Choi, J, 2021, Beta"]);
     await page.selectOption("#doc-sources-sort", "author");
     await page.fill("#doc-sources-search", "Gam");
-    assert.deepEqual(await items(), ["Ahn, J, 2020, Gamma"]);
+    assert.deepEqual(await curItems(), ["Ahn, J, 2020, Gamma"]);
     await page.fill("#doc-sources-search", "");
-    assert.equal((await items()).length, 3);
+    assert.equal((await curItems()).length, 3);
 
-    await page.click("#doc-sources-tab-master");
-    assert.equal(await page.getAttribute("#doc-sources-tab-master", "aria-selected"), "true");
-    assert.equal(await page.getAttribute("#doc-sources-list", "aria-label"), "마스터 목록");
     assert.equal(await page.isDisabled("#btn-doc-sources-copy"), true);
-    await page.click('#doc-sources-list li:has-text("Master Only")');
+    assert.ok((await masterItems()).includes("Brown, J, 2018, Master Only"));
+    await page.click('#doc-sources-master-list li:has-text("Master Only")');
     assert.equal(await page.isDisabled("#btn-doc-sources-copy"), false);
     await page.click("#btn-doc-sources-copy");
     assert.equal(await page.textContent("#doc-sources-status"), "현재 목록에 복사했습니다");
-    assert.equal(await page.getAttribute("#doc-sources-tab-current", "aria-selected"), "true");
-    assert.ok((await items()).includes("Brown, J, 2018, Master Only"));
+    assert.ok((await curItems()).includes("Brown, J, 2018, Master Only"));
     await page.click("#doc-sources-dialog [data-dialog-close]");
     const { opened } = await throughEngine(page);
     assert.ok(opened.includes('"tag":"Bro"'), "the copied source is in the document through the engine");
@@ -186,7 +185,7 @@ export const docCitePd560Steps = [
     assert.equal(await page.textContent(`${EDITOR} h1`), "인용된 저작");
     await page.click(`${EDITOR} nav[data-eo-toc-source="bibliography"]`);
     await page.waitForSelector("#doc-bib-sdt-bar:not([hidden])");
-    assert.equal(await page.textContent("#btn-doc-bib-sdt-update"), "인용 및 참고 문헌 업데이트");
+    assert.equal((await page.textContent("#btn-doc-bib-sdt-update")).trim(), "인용 및 참고 문헌 업데이트");
 
     // F9 updates outdated citation text and bibliography.
     await page.click(`${EDITOR} > p`);

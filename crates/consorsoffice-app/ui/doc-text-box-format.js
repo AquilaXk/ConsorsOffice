@@ -241,10 +241,10 @@
           txt.setAttribute("y", "23");
           txt.setAttribute("text-anchor", "middle");
           txt.setAttribute("dominant-baseline", "central");
-          txt.setAttribute("font-size", "16");
+          txt.setAttribute("font-size", "14");
           txt.setAttribute("font-weight", "700");
           txt.setAttribute("fill", "currentColor");
-          txt.textContent = "abc";
+          txt.textContent = "abcde";
           svgEl.appendChild(txt);
           btn.appendChild(svgEl);
         } else if (TW?.build) {

@@ -21,33 +21,33 @@
   const LANGUAGE_SWITCH = "\\l 1042";
   const CITATION_SWITCHES = { page: "\\p", hideAuthor: "\\s", hideTitle: "\\t", hideYear: "\\y" };
 
-  // The labels of the fields of the 원본 만들기 form (the elements of the bibliography schema).
+  // The labels of the fields of the 원본 만들기 form (the elements of the bibliography schema; confirmed Korean labels from official reference captures).
   const FIELD_LABELS = {
-    Title: "제목", Year: "연도", Month: "월", Day: "일", Publisher: "출판사", City: "도시", StateProvince: "시·도", CountryRegion: "국가",
+    Title: "제목", Year: "연도", Month: "월", Day: "일", Publisher: "출판사", City: "도시", StateProvince: "시/도", CountryRegion: "국가/지역",
     Edition: "판", Volume: "권", Issue: "호", Pages: "쪽", URL: "URL", JournalName: "저널 이름", PeriodicalTitle: "정기 간행물 제목",
     BookTitle: "책 제목", ConferenceName: "학술 대회 이름", Institution: "기관", ReportType: "보고서 종류", ProductionCompany: "제작사",
-    InternetSiteTitle: "인터넷 사이트 제목", YearAccessed: "접속 연도", MonthAccessed: "접속 월", DayAccessed: "접속 일", Comments: "설명",
+    InternetSiteTitle: "인터넷 사이트 제목", YearAccessed: "액세스한 연도", MonthAccessed: "액세스한 달", DayAccessed: "액세스한 날짜", Comments: "설명",
   };
   const GENERIC_FIELDS = ["Title", "Year", "Publisher", "City", "URL"];
   const ACCESSED = ["YearAccessed", "MonthAccessed", "DayAccessed"];
 
-  // The source types in the order of the form: the id of the schema, the label and the fields the form shows.
+  // The 17 source types in the exact order of the reference Type of Source dropdown (officetooltips-en-source-types-list.png).
   const TYPES = [
-    { id: "Book", label: "책", fields: ["Title", "Year", "City", "Publisher", "Edition"] },
-    { id: "BookSection", label: "책의 일부", fields: ["Title", "BookTitle", "Pages", "Year", "City", "Publisher"] },
+    { id: "Book", label: "책", fields: ["Title", "Year", "City", "Publisher"] },
+    { id: "BookSection", label: "책 섹션", fields: ["Title", "BookTitle", "Pages", "Year", "City", "Publisher"] },
     { id: "JournalArticle", label: "저널 기사", fields: ["Title", "JournalName", "Year", "Volume", "Issue", "Pages"] },
     { id: "ArticleInAPeriodical", label: "정기 간행물 기사", fields: ["Title", "PeriodicalTitle", "Year", "Month", "Day", "Pages"] },
     { id: "ConferenceProceedings", label: "학술 대회 자료", fields: ["Title", "ConferenceName", "Year", "City", "Publisher", "Pages"] },
     { id: "Report", label: "보고서", fields: ["Title", "Institution", "ReportType", "Year", "City"] },
+    { id: "InternetSite", label: "웹 사이트", fields: ["Title", "InternetSiteTitle", "Year", "Month", "Day", "URL", ...ACCESSED] },
+    { id: "DocumentFromInternetSite", label: "인터넷 사이트 문서", fields: ["Title", "InternetSiteTitle", "Year", "Month", "Day", "URL", ...ACCESSED] },
+    { id: "ElectronicSource", label: "전자 원본", fields: GENERIC_FIELDS },
+    { id: "Art", label: "예술 작품", fields: GENERIC_FIELDS },
     { id: "SoundRecording", label: "음향 녹음", fields: GENERIC_FIELDS },
     { id: "Performance", label: "공연", fields: GENERIC_FIELDS },
-    { id: "Art", label: "예술 작품", fields: GENERIC_FIELDS },
-    { id: "DocumentFromInternetSite", label: "인터넷 사이트 문서", fields: ["Title", "InternetSiteTitle", "Year", "Month", "Day", "URL", ...ACCESSED] },
-    { id: "InternetSite", label: "웹 사이트", fields: ["Title", "Year", "Month", "Day", "URL", ...ACCESSED] },
     { id: "Film", label: "영화", fields: ["Title", "ProductionCompany", "Year", "City"] },
     { id: "Interview", label: "인터뷰", fields: ["Title", "Year", "Month", "Day"] },
     { id: "Patent", label: "특허", fields: GENERIC_FIELDS },
-    { id: "ElectronicSource", label: "전자 원본", fields: GENERIC_FIELDS },
     { id: "Case", label: "사례", fields: GENERIC_FIELDS },
     { id: "Misc", label: "기타", fields: GENERIC_FIELDS },
   ];
@@ -155,6 +155,12 @@
     return tag;
   }
 
+  function makePlaceholderTag(taken) {
+    let n = 1;
+    while (taken && taken.has("Placeholder" + n)) n += 1;
+    return "Placeholder" + n;
+  }
+
   // ---- citations: the field code `CITATION <tag> \l 1042` with the switches of 인용 편집 (PD-457, PD-560): `\p <page>` (쪽 번호),
   // `\s` (저자 숨기기), `\t` (제목 숨기기) and `\y` (연도 숨기기). The reading takes the switches in any order and leaves what
   // it does not know alone; the writing puts them in this order after the language switch.
@@ -248,7 +254,7 @@
   host.__CONSORSOFFICE_DOC_CITE_MODEL__ = {
     MAX_SOURCES, MAX_AUTHORS, MAX_FIELD_CHARS, MAX_NAME_CHARS, MAX_TAG_CHARS, STYLES, DEFAULT_STYLE, TYPES, FIELD_LABELS,
     SORT_KEYS, LANGUAGE_SWITCH, CITATION_SWITCHES, BIBLIOGRAPHY_GALLERY,
-    typeOf, clean, cleanSource, personFromText, authorsFromText, authorsToText, makeTag, isHangul, isKoreanPerson, isKoreanSource, isTag: (tag) => TAG_RE.test(String(tag)),
+    typeOf, clean, cleanSource, personFromText, authorsFromText, authorsToText, makeTag, makePlaceholderTag, isHangul, isKoreanPerson, isKoreanSource, isTag: (tag) => TAG_RE.test(String(tag)),
     parseCitationCode, formatCitationCode, cleanPage, isPage: (value) => PAGE_RE.test(String(value ?? "").trim()),
     labelOf, matchesQuery, sortSources, listSources,
   };

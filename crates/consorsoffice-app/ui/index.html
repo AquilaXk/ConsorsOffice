@@ -3908,11 +3908,13 @@
         <div class="dialog-title"><span id="doc-cite-title">인용 삽입</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <ul id="doc-cite-list" class="dialog-list" role="listbox" aria-label="원본 목록" tabindex="0"></ul>
+          <div class="doc-cite-actions">
+            <button id="btn-doc-cite-new" type="button" class="dialog-btn doc-cite-action"><span class="doc-cite-action-icon" data-icon="cite-add-source" aria-hidden="true"></span><span>새 원본 추가(S)…</span></button>
+            <button id="btn-doc-cite-placeholder" type="button" class="dialog-btn doc-cite-action"><span class="doc-cite-action-icon" data-icon="cite-add-placeholder" aria-hidden="true"></span><span>새 자리 표시자 추가(P)…</span></button>
+          </div>
           <div class="dialog-status-row"><span id="doc-cite-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-cite-new" type="button" class="dialog-btn">새 원본 추가(N)…</button>
-          <button id="btn-doc-cite-placeholder" type="button" class="dialog-btn">새 자리 표시자 추가(P)</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-cite-ok" type="button" class="dialog-btn dialog-btn-primary">삽입(I)</button>
         </div>
@@ -3924,10 +3926,19 @@
         <div class="dialog-title"><span id="doc-src-title">원본 만들기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row"><label class="dialog-label" for="doc-src-type">원본 유형(S)</label><select id="doc-src-type" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-src-authors">저자(A)</label><input id="doc-src-authors" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" placeholder="성, 이름; 성, 이름" /></div>
-          <div id="doc-src-fields"></div>
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-src-show-all" type="checkbox" /><span>모든 참고 문헌 필드 표시</span></label></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-src-tag">태그 이름(G)</label><input id="doc-src-tag" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" /></div>
+          <fieldset class="dialog-group doc-src-group">
+            <legend id="doc-src-fields-legend">APA의 참고 문헌 필드</legend>
+            <div class="doc-src-rows">
+              <div class="dialog-row"><label class="dialog-label" for="doc-src-authors">저자</label><input id="doc-src-authors" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" /></div>
+              <div class="dialog-row doc-src-corp-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-src-corp-on" type="checkbox" /><span>회사 저자</span></label><input id="doc-src-corp" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" aria-label="회사 저자" disabled /></div>
+              <div id="doc-src-fields"></div>
+            </div>
+          </fieldset>
+          <div class="dialog-row doc-src-show-row">
+            <label class="dialog-checkbox"><input id="doc-src-show-all" type="checkbox" /><span>모든 참고 문헌 필드 표시(A)</span></label>
+            <span id="doc-src-rec-legend" class="doc-src-rec-legend" hidden><span class="doc-src-rec-mark" aria-hidden="true">*</span>추천 필드</span>
+          </div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-src-tag">태그 이름(T)</label><input id="doc-src-tag" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" /></div>
           <div class="dialog-status-row"><span id="doc-src-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -3940,16 +3951,10 @@
     <dialog id="doc-sources-dialog" class="tool-dialog" aria-labelledby="doc-sources-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-sources-title">원본 관리자</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="원본 목록">
-          <button type="button" class="dialog-tab" role="tab" id="doc-sources-tab-master" aria-selected="false" aria-controls="doc-sources-list" tabindex="-1">마스터 목록</button>
-          <button type="button" class="dialog-tab active" role="tab" id="doc-sources-tab-current" aria-selected="true" aria-controls="doc-sources-list">현재 목록</button>
-        </div>
         <div class="dialog-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="doc-sources-search">검색</label>
+          <div class="dialog-row doc-sources-bar">
+            <label class="dialog-label" for="doc-sources-search">검색(S)</label>
             <input id="doc-sources-search" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
-          </div>
-          <div class="dialog-row">
             <label class="dialog-label" for="doc-sources-sort">정렬 기준</label>
             <select id="doc-sources-sort" class="sb-combo dialog-select">
               <option value="author">작성자</option>
@@ -3958,25 +3963,47 @@
               <option value="year">연도</option>
             </select>
           </div>
-          <ul id="doc-sources-list" class="dialog-list" role="listbox" aria-label="현재 목록" tabindex="0"></ul>
+          <div class="doc-sources-panes">
+            <div class="doc-sources-col">
+              <div class="doc-sources-head">마스터 목록</div>
+              <ul id="doc-sources-master-list" class="dialog-list" role="listbox" aria-label="마스터 목록" tabindex="0"></ul>
+            </div>
+            <div class="doc-sources-actions">
+              <button id="btn-doc-sources-copy" type="button" class="dialog-btn" disabled><span id="doc-sources-copy-label">복사(C)</span><span id="doc-sources-copy-icon" class="doc-sources-copy-icon" data-icon="arrow-right" aria-hidden="true"></span></button>
+              <button id="btn-doc-sources-delete" type="button" class="dialog-btn" disabled>삭제(D)</button>
+              <button id="btn-doc-sources-edit" type="button" class="dialog-btn" disabled>편집(E)…</button>
+              <button id="btn-doc-sources-new" type="button" class="dialog-btn">새로 만들기(N)…</button>
+            </div>
+            <div class="doc-sources-col">
+              <div class="doc-sources-head">현재 목록</div>
+              <ul id="doc-sources-current-list" class="dialog-list" role="listbox" aria-label="현재 목록" tabindex="0"></ul>
+              <div class="doc-sources-legend">
+                <span class="doc-sources-legend-item"><span class="doc-sources-mark" data-icon="cite-check" aria-hidden="true"></span>인용된 원본</span>
+                <span class="doc-sources-legend-item"><span class="doc-sources-mark" data-icon="cite-placeholder" aria-hidden="true"></span>자리 표시자 원본</span>
+              </div>
+            </div>
+          </div>
+          <div class="doc-sources-preview">
+            <div id="doc-sources-preview-title" class="doc-sources-head">미리 보기 (APA)</div>
+            <div id="doc-sources-preview-box" class="doc-sources-preview-box" aria-live="polite">
+              <div class="doc-sources-preview-line"><span class="doc-sources-preview-key">인용:</span> <span id="doc-sources-preview-cite"></span></div>
+              <div class="doc-sources-preview-line"><span class="doc-sources-preview-key">참고 문헌 항목:</span> <span id="doc-sources-preview-bib"></span></div>
+            </div>
+          </div>
           <div class="dialog-status-row"><span id="doc-sources-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-sources-copy" type="button" class="dialog-btn" disabled>복사</button>
-          <button id="btn-doc-sources-new" type="button" class="dialog-btn">새로 만들기(N)…</button>
-          <button id="btn-doc-sources-edit" type="button" class="dialog-btn">편집(E)…</button>
-          <button id="btn-doc-sources-delete" type="button" class="dialog-btn">삭제(D)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>닫기(C)</button>
+          <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
     </template></dialog>
 
     <dialog id="doc-placeholder-dialog" class="tool-dialog" aria-labelledby="doc-placeholder-heading"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-placeholder-heading">새 자리 표시자 추가</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="doc-placeholder-heading">자리 표시자 이름</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row">
-            <label class="dialog-label" for="doc-placeholder-name">자리 표시자 이름(P)</label>
+            <label class="dialog-label" for="doc-placeholder-name">태그 이름(T)</label>
             <input id="doc-placeholder-name" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
           </div>
           <div class="dialog-status-row"><span id="doc-placeholder-status" class="dialog-status" role="status" aria-live="polite"></span></div>
@@ -3992,15 +4019,20 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-cite-edit-heading">인용 편집</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="doc-cite-edit-page">쪽 번호(P)</label>
-            <input id="doc-cite-edit-page" class="dialog-text-input" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+          <div class="dialog-section doc-cite-edit-section">
+            <div class="dialog-section-title">추가</div>
+            <div class="dialog-row">
+              <label class="dialog-label" for="doc-cite-edit-page">쪽(P)</label>
+              <input id="doc-cite-edit-page" class="dialog-text-input" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+            </div>
           </div>
-          <div class="dialog-row doc-cite-edit-hides" role="group" aria-labelledby="doc-cite-edit-hides-label">
-            <span id="doc-cite-edit-hides-label" class="dialog-label">숨기기</span>
-            <label class="dialog-checkbox"><input id="doc-cite-edit-author" type="checkbox" /> 저자</label>
-            <label class="dialog-checkbox"><input id="doc-cite-edit-year" type="checkbox" /> 연도</label>
-            <label class="dialog-checkbox"><input id="doc-cite-edit-title" type="checkbox" /> 제목</label>
+          <div class="dialog-section doc-cite-edit-section">
+            <div id="doc-cite-edit-hides-label" class="dialog-section-title">숨기기</div>
+            <div class="dialog-row doc-cite-edit-hides" role="group" aria-labelledby="doc-cite-edit-hides-label">
+              <label class="dialog-checkbox"><input id="doc-cite-edit-author" type="checkbox" /><span>저자(A)</span></label>
+              <label class="dialog-checkbox"><input id="doc-cite-edit-year" type="checkbox" /><span>연도(Y)</span></label>
+              <label class="dialog-checkbox"><input id="doc-cite-edit-title" type="checkbox" /><span>제목(T)</span></label>
+            </div>
           </div>
           <div class="dialog-status-row"><span id="doc-cite-edit-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
@@ -4015,7 +4047,11 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-bib-title">참고 문헌</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
+          <div class="doc-bib-section-head">기본 제공</div>
           <div id="doc-bib-gallery" class="doc-bib-gallery" role="radiogroup" aria-label="기본 제공 참고 문헌"></div>
+          <div class="doc-bib-plain-row">
+            <button id="btn-doc-bib-plain" type="button" class="dialog-btn doc-cite-action"><span class="doc-cite-action-icon" data-icon="bib-insert" aria-hidden="true"></span><span>참고 문헌 삽입(I)</span></button>
+          </div>
           <div class="dialog-status-row"><span id="doc-bib-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -4027,8 +4063,9 @@
 
     <button id="doc-cite-edit-fab" class="doc-cite-edit-fab" type="button" hidden>인용 편집</button>
     <div id="doc-bib-sdt-bar" class="doc-bib-sdt-bar" role="toolbar" aria-label="참고 문헌 콘텐츠 컨트롤" hidden>
+      <span class="doc-bib-sdt-icon" data-icon="bib-insert" aria-hidden="true"></span>
       <span id="doc-bib-sdt-title" class="doc-bib-sdt-label">참고 문헌</span>
-      <button id="btn-doc-bib-sdt-update" type="button" class="doc-bib-sdt-action">인용 및 참고 문헌 업데이트</button>
+      <button id="btn-doc-bib-sdt-update" type="button" class="doc-bib-sdt-action"><span class="doc-bib-sdt-icon" data-icon="bib-update" aria-hidden="true"></span><span>인용 및 참고 문헌 업데이트</span></button>
     </div>
 
     <dialog id="doc-wa-gallery" class="tool-dialog" aria-labelledby="doc-wa-gallery-title"><template>
@@ -5248,11 +5285,7 @@
               <input id="doc-textfx-grad-angle" type="number" min="0" max="359" step="1" value="90" class="dialog-input" /><span class="dialog-unit">°</span>
               <label class="dialog-label" for="doc-textfx-grad-dir">방향</label>
               <select id="doc-textfx-grad-dir" class="sb-combo dialog-select" aria-label="그라데이션 방향"><option value="45">오른쪽 아래 대각선</option><option value="90" selected>아래쪽</option><option value="135">왼쪽 아래 대각선</option><option value="0">오른쪽</option><option value="180">왼쪽</option><option value="315">오른쪽 위 대각선</option><option value="270">위쪽</option><option value="225">왼쪽 위 대각선</option></select>
-              <span class="dialog-label">시작 색</span>
-              <div id="doc-textfx-grad-from-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라데이션 시작 색" aria-label="그라데이션 시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-from" type="color" value="#1e5eff" aria-label="그라데이션 시작 색" /><div id="doc-textfx-grad-from-palette" class="sb-hl-palette" hidden></div></div>
-              <span class="dialog-label">끝 색</span>
-              <div id="doc-textfx-grad-to-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라데이션 끝 색" aria-label="그라데이션 끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-to" type="color" value="#0ea5e9" aria-label="그라데이션 끝 색" /><div id="doc-textfx-grad-to-palette" class="sb-hl-palette" hidden></div></div>
-              <span class="dialog-label">중지점</span>
+              <span class="dialog-label doc-textfx-grad-stops-label">그라데이션 중지점</span>
               <div class="doc-textfx-grad-stops-bar">
                 <div class="doc-textfx-grad-stops-top">
                   <div id="doc-textfx-grad-preview" class="doc-textfx-grad-preview" role="img" aria-label="그라데이션 미리 보기"></div>
@@ -5261,7 +5294,7 @@
                 </div>
                 <div class="dialog-btn-group" id="doc-textfx-grad-stops" role="group" aria-label="그라데이션 중지점"></div>
               </div>
-              <span class="dialog-label">중지점 색</span>
+              <span class="dialog-label">색</span>
               <div id="doc-textfx-grad-stop-color-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="중지점 색" aria-label="중지점 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-grad-stop-color" type="color" value="#1e5eff" aria-label="중지점 색" /><div id="doc-textfx-grad-stop-color-palette" class="sb-hl-palette" hidden></div></div>
               <label class="dialog-label" for="doc-textfx-grad-stop-pos">위치</label>
               <input id="doc-textfx-grad-stop-pos" type="number" min="0" max="100" step="1" value="0" class="dialog-input" /><span class="dialog-unit">%</span>
@@ -5271,7 +5304,7 @@
               <label class="dialog-checkbox"><input id="doc-textfx-outline-on" type="checkbox" /><span>텍스트 윤곽선</span></label>
               <div class="doc-textfx-outline-controls">
                 <div id="doc-textfx-outline-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 윤곽선 색" aria-label="텍스트 윤곽선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-textfx-outline" type="color" value="#1f2937" aria-label="텍스트 윤곽선 색" /><div id="doc-textfx-outline-palette" class="sb-hl-palette" hidden></div></div>
-                <label class="dialog-label" for="doc-textfx-outline-w">너비:</label>
+                <label class="dialog-label" for="doc-textfx-outline-w">너비</label>
                 <input id="doc-textfx-outline-w" class="dialog-input" type="number" min="0.25" max="100" step="0.25" value="1" /><span class="dialog-unit">pt</span>
               </div>
             </div>
@@ -8750,13 +8783,13 @@
         <div class="dialog-body">
           <div class="dialog-section" id="slide-fmt-fill-section">
             <div class="dialog-section-title">채우기</div>
-            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-fill-mode">채우기</label><select id="slide-fmt-fill-mode" class="sb-combo dialog-select"><option value="none">채우기 없음</option><option value="solid" selected>단색 채우기</option><option value="gradient">그라데이션 채우기</option><option value="picture">그림 채우기</option></select><span class="dialog-label">색</span><div id="slide-fmt-fill-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="채우기 색" aria-label="채우기 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-fill" type="color" value="#2563eb" aria-label="채우기 색" /><div id="slide-fmt-fill-palette" class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-fill-mode">종류</label><select id="slide-fmt-fill-mode" class="sb-combo dialog-select"><option value="none">채우기 없음</option><option value="solid" selected>단색 채우기</option><option value="gradient">그라데이션 채우기</option><option value="picture">그림 채우기</option></select><span class="dialog-label">색</span><div id="slide-fmt-fill-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="채우기 색" aria-label="채우기 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-fill" type="color" value="#2563eb" aria-label="채우기 색" /><div id="slide-fmt-fill-palette" class="sb-hl-palette" hidden></div></div></div>
             <div class="dialog-row" id="slide-fmt-grad-row" hidden><span class="dialog-label">시작 색</span><div id="slide-fmt-grad-from-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="시작 색" aria-label="시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-grad-from" type="color" value="#2563eb" aria-label="시작 색" /><div id="slide-fmt-grad-from-palette" class="sb-hl-palette" hidden></div></div><span class="dialog-label">끝 색</span><div id="slide-fmt-grad-to-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="끝 색" aria-label="끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-grad-to" type="color" value="#7c3aed" aria-label="끝 색" /><div id="slide-fmt-grad-to-palette" class="sb-hl-palette" hidden></div></div><label class="dialog-label" for="slide-fmt-grad-angle">각도</label><input id="slide-fmt-grad-angle" type="number" min="0" max="359" step="1" value="45" class="dialog-input" /><span class="dialog-unit">°</span></div>
             <div class="dialog-row" id="slide-fmt-pic-row" hidden><span class="dialog-label">그림</span><button id="btn-slide-fmt-fill-pic" type="button" class="dialog-btn">파일</button><span id="slide-fmt-fill-pic-name" class="dialog-unit"></span></div>
           </div>
           <div class="dialog-section" id="slide-fmt-line-section">
             <div class="dialog-section-title">선</div>
-            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-line-mode">선</label><select id="slide-fmt-line-mode" class="sb-combo dialog-select"><option value="none">선 없음</option><option value="solid" selected>실선</option><option value="dash">파선</option><option value="dot">점선</option></select><span class="dialog-label">색</span><div id="slide-fmt-line-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="선 색" aria-label="선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-line" type="color" value="#1d4ed8" aria-label="선 색" /><div id="slide-fmt-line-palette" class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-line-mode">종류</label><select id="slide-fmt-line-mode" class="sb-combo dialog-select"><option value="none">선 없음</option><option value="solid" selected>실선</option><option value="dash">파선</option><option value="dot">점선</option></select><span class="dialog-label">색</span><div id="slide-fmt-line-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="선 색" aria-label="선 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-line" type="color" value="#1d4ed8" aria-label="선 색" /><div id="slide-fmt-line-palette" class="sb-hl-palette" hidden></div></div></div>
             <div class="dialog-row"><label class="dialog-label" for="slide-fmt-line-w">너비</label><input id="slide-fmt-line-w" type="number" min="0" max="24" step="0.25" value="2" class="dialog-input" /><span class="dialog-unit">pt</span></div>
           </div>
           <div class="dialog-section" id="slide-fmt-dir-section">
@@ -8780,7 +8813,7 @@
           </div>
           <div class="dialog-section" id="slide-fmt-rot-section">
             <div class="dialog-section-title">회전</div>
-            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-rot">회전</label><input id="slide-fmt-rot" type="number" min="0" max="359" step="1" value="0" class="dialog-input" /><span class="dialog-unit">°</span><label class="dialog-checkbox"><input id="slide-fmt-flip-h" type="checkbox" /> 좌우 대칭</label><label class="dialog-checkbox"><input id="slide-fmt-flip-v" type="checkbox" /> 상하 대칭</label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-rot">각도</label><input id="slide-fmt-rot" type="number" min="0" max="359" step="1" value="0" class="dialog-input" /><span class="dialog-unit">°</span><label class="dialog-checkbox"><input id="slide-fmt-flip-h" type="checkbox" /> 좌우 대칭</label><label class="dialog-checkbox"><input id="slide-fmt-flip-v" type="checkbox" /> 상하 대칭</label></div>
           </div>
           <p id="slide-fmt-status" class="dialog-pdf-note" role="status"></p>
         </div>

@@ -160,8 +160,10 @@ test("새 자리 표시자 추가 inserts a CITATION placeholder, and the source
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "cite-placeholder");
   assert.equal(byId(h, "doc-placeholder-dialog").open, true);
-  assert.equal(byId(h, "doc-placeholder-heading").textContent, "새 자리 표시자 추가");
-  assert.equal(h.document.querySelector('#doc-placeholder-dialog label[for="doc-placeholder-name"]').textContent, "자리 표시자 이름(P)");
+  assert.equal(byId(h, "doc-placeholder-heading").textContent, "자리 표시자 이름");
+  assert.equal(h.document.querySelector('#doc-placeholder-dialog label[for="doc-placeholder-name"]').textContent, "태그 이름(T)");
+  assert.equal(byId(h, "doc-placeholder-name").value, "Placeholder1");
+  byId(h, "doc-placeholder-name").value = "";
   await click(h, "btn-doc-placeholder-ok");
   assert.equal(byId(h, "doc-placeholder-status").textContent, "자리 표시자 이름을 입력하세요");
   assert.equal(byId(h, "doc-placeholder-dialog").open, true);
@@ -216,11 +218,11 @@ test("인용 편집: clicking a citation shows 인용 편집, and 쪽 번호·�
   const dialog = byId(h, "doc-cite-edit-dialog");
   assert.equal(dialog.open, true);
   assert.equal(byId(h, "doc-cite-edit-heading").textContent, "인용 편집");
-  assert.equal(h.document.querySelector('#doc-cite-edit-dialog label[for="doc-cite-edit-page"]').textContent, "쪽 번호(P)");
+  assert.equal(h.document.querySelector('#doc-cite-edit-dialog label[for="doc-cite-edit-page"]').textContent, "쪽(P)");
   assert.equal(byId(h, "doc-cite-edit-hides-label").textContent, "숨기기");
   assert.deepEqual(
     Array.from(byId(h, "doc-cite-edit-dialog").querySelectorAll(".dialog-checkbox"), (label) => label.textContent.trim()),
-    ["저자", "연도", "제목"]
+    ["저자(A)", "연도(Y)", "제목(T)"]
   );
   assert.equal(byId(h, "doc-cite-edit-page").value, "");
   assert.equal(byId(h, "doc-cite-edit-author").checked, false);
@@ -320,69 +322,62 @@ test("원본 관리자: 마스터 목록·현재 목록, 복사, 검색, 정렬 
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "insert-citation");
   const rows = Array.from(byId(h, "doc-cite-list").children);
-  assert.deepEqual(rows.map((row) => row.textContent), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Choi, J, 2021, Beta"]);
+  assert.deepEqual(rows.map((row) => row.querySelector(".doc-cite-author").textContent), ["Ahn, J", "Bae, J", "Choi, J"]);
   rows[0].dispatchEvent({ type: "click", target: rows[0], bubbles: true });
   await click(h, "btn-doc-cite-ok");
   const field = fields(h)[0];
   assert.equal(field.dataset.eoFieldCode, "CITATION Zzz \\l 1042");
   await run(h, "cite-manage");
-  const items = () => Array.from(byId(h, "doc-sources-list").children).map((li) => li.textContent);
-  const list = byId(h, "doc-sources-list");
-  assert.equal(byId(h, "doc-sources-tab-current").getAttribute("aria-selected"), "true");
-  assert.equal(byId(h, "doc-sources-tab-master").getAttribute("aria-selected"), "false");
-  assert.equal(list.getAttribute("aria-label"), "현재 목록");
-  assert.equal(h.document.querySelector('#doc-sources-dialog label[for="doc-sources-search"]').textContent, "검색");
+  const curItems = () => Array.from(byId(h, "doc-sources-current-list").children).map((li) => li.textContent);
+  const masterItems = () => Array.from(byId(h, "doc-sources-master-list").children).map((li) => li.textContent);
+  const curList = byId(h, "doc-sources-current-list");
+  const masterList = byId(h, "doc-sources-master-list");
+  assert.equal(curList.getAttribute("aria-label"), "현재 목록");
+  assert.equal(masterList.getAttribute("aria-label"), "마스터 목록");
+  assert.equal(h.document.querySelector('#doc-sources-dialog label[for="doc-sources-search"]').textContent, "검색(S)");
   assert.equal(h.document.querySelector('#doc-sources-dialog label[for="doc-sources-sort"]').textContent, "정렬 기준");
   assert.deepEqual(Array.from(byId(h, "doc-sources-sort").querySelectorAll("option"), (o) => o.textContent), ["작성자", "제목", "인용 태그 이름", "연도"]);
-  assert.deepEqual(items(), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Choi, J, 2021, Beta"]);
+  assert.deepEqual(curItems(), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Choi, J, 2021, Beta"]);
   change(h, "doc-sources-sort", "title");
-  assert.deepEqual(items(), ["Bae, J, 2019, Alpha", "Choi, J, 2021, Beta", "Ahn, J, 2020, Gamma"]);
+  assert.deepEqual(curItems(), ["Bae, J, 2019, Alpha", "Choi, J, 2021, Beta", "Ahn, J, 2020, Gamma"]);
   change(h, "doc-sources-sort", "tag");
-  assert.deepEqual(items(), ["Choi, J, 2021, Beta", "Bae, J, 2019, Alpha", "Ahn, J, 2020, Gamma"]);
+  assert.deepEqual(curItems(), ["Choi, J, 2021, Beta", "Bae, J, 2019, Alpha", "Ahn, J, 2020, Gamma"]);
   change(h, "doc-sources-sort", "year");
-  assert.deepEqual(items(), ["Bae, J, 2019, Alpha", "Ahn, J, 2020, Gamma", "Choi, J, 2021, Beta"]);
+  assert.deepEqual(curItems(), ["Bae, J, 2019, Alpha", "Ahn, J, 2020, Gamma", "Choi, J, 2021, Beta"]);
   change(h, "doc-sources-sort", "author");
   setValue(h, "doc-sources-search", "Gam");
-  assert.deepEqual(items(), ["Ahn, J, 2020, Gamma"]);
+  assert.deepEqual(curItems(), ["Ahn, J, 2020, Gamma"]);
   setValue(h, "doc-sources-search", "Zzz");
-  assert.deepEqual(items(), ["Ahn, J, 2020, Gamma"], "the tag is found by the search");
+  assert.deepEqual(curItems(), ["Ahn, J, 2020, Gamma"], "the tag is found by the search");
   setValue(h, "doc-sources-search", "없는말");
-  assert.deepEqual(items(), []);
+  assert.deepEqual(curItems(), []);
   setValue(h, "doc-sources-search", "");
-  assert.equal(items().length, 3);
+  assert.equal(curItems().length, 3);
 
   // The 마스터 목록 holds its own sources; 복사 adds the picked one to the 현재 목록 and its document.
-  await click(h, "doc-sources-tab-master");
-  assert.equal(byId(h, "doc-sources-tab-master").getAttribute("aria-selected"), "true");
-  assert.equal(byId(h, "doc-sources-tab-current").getAttribute("aria-selected"), "false");
-  assert.equal(list.getAttribute("aria-label"), "마스터 목록");
   assert.equal(byId(h, "btn-doc-sources-copy").disabled, true);
-  assert.deepEqual(items(), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Brown, J, 2018, Master Only", "Choi, J, 2021, Beta"]);
-  const byLabel = (text) => Array.from(byId(h, "doc-sources-list").children).find((li) => li.textContent === text);
-  byLabel("Brown, J, 2018, Master Only").dispatchEvent({ type: "click", target: byLabel("Brown, J, 2018, Master Only"), bubbles: true });
+  assert.deepEqual(masterItems(), ["Ahn, J, 2020, Gamma", "Bae, J, 2019, Alpha", "Brown, J, 2018, Master Only", "Choi, J, 2021, Beta"]);
+  const byMasterLabel = (text) => Array.from(masterList.children).find((li) => li.textContent === text);
+  byMasterLabel("Brown, J, 2018, Master Only").dispatchEvent({ type: "click", target: byMasterLabel("Brown, J, 2018, Master Only"), bubbles: true });
   assert.equal(byId(h, "btn-doc-sources-copy").disabled, false);
   await click(h, "btn-doc-sources-copy");
   assert.equal(byId(h, "doc-sources-status").textContent, "현재 목록에 복사했습니다");
-  assert.equal(byId(h, "doc-sources-tab-current").getAttribute("aria-selected"), "true");
-  assert.ok(items().includes("Brown, J, 2018, Master Only"));
+  assert.ok(curItems().includes("Brown, J, 2018, Master Only"));
   assert.deepEqual(annotations(h).bibliography.sources.map((s) => s.tag).sort((a, b) => a.localeCompare(b)), ["Aaa", "Bro", "Mmm", "Zzz"]);
   // Copying a source whose tag is already in the 현재 목록 says so.
-  await click(h, "doc-sources-tab-master");
-  byLabel("Choi, J, 2021, Beta").dispatchEvent({ type: "click", target: byLabel("Choi, J, 2021, Beta"), bubbles: true });
+  byMasterLabel("Choi, J, 2021, Beta").dispatchEvent({ type: "click", target: byMasterLabel("Choi, J, 2021, Beta"), bubbles: true });
   await click(h, "btn-doc-sources-copy");
   assert.equal(byId(h, "doc-sources-status").textContent, "이미 현재 목록에 있는 태그 이름입니다");
   assert.equal(annotations(h).bibliography.sources.length, 4);
 
   // Editing the citation source in the 현재 목록 keeps the switches of its citations and renames it in both lists.
-  await click(h, "doc-sources-tab-current");
   change(h, "doc-sources-sort", "author");
   setValue(h, "doc-sources-search", "Zzz");
-  const pick = () => {
-    const li = byId(h, "doc-sources-list").children[0];
+  const pickCurrent = () => {
+    const li = byId(h, "doc-sources-current-list").children[0];
     li.dispatchEvent({ type: "click", target: li, bubbles: true });
   };
-  pick();
-  // Put a page and a hide on the citation first through the edit dialog.
+  pickCurrent();
   setValue(h, "doc-sources-search", "");
   byId(h, "doc-sources-dialog").querySelector("[data-dialog-close]").click();
   await flushAsyncTurns(6);
@@ -395,8 +390,9 @@ test("원본 관리자: 마스터 목록·현재 목록, 복사, 검색, 정렬 
   assert.equal(field.dataset.eoFieldCode, "CITATION Zzz \\l 1042 \\p 12 \\s");
   await run(h, "cite-manage");
   setValue(h, "doc-sources-search", "Zzz");
-  pick();
+  pickCurrent();
   await click(h, "btn-doc-sources-edit");
+  assert.equal(byId(h, "doc-src-title").textContent, "원본 편집");
   assert.equal(byId(h, "doc-src-tag").value, "Zzz");
   byId(h, "doc-src-tag").value = "Zzz2";
   await click(h, "btn-doc-src-ok");
@@ -409,21 +405,21 @@ test("원본 관리자: 마스터 목록·현재 목록, 복사, 검색, 정렬 
   // A new source made in the 관리자 goes into both lists.
   setValue(h, "doc-sources-search", "");
   await click(h, "btn-doc-sources-new");
+  assert.equal(byId(h, "doc-src-title").textContent, "원본 만들기");
   await fillSource(h, { authors: "New, Source", tag: "New21", values: { Title: "Fresh", Year: "2021" } });
-  assert.ok(items().some((text) => text.startsWith("New, Source")));
+  assert.ok(curItems().some((text) => text.startsWith("New, Source")));
   assert.ok(JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1")).sources.some((s) => s.tag === "New21"));
   assert.ok(annotations(h).bibliography.sources.some((s) => s.tag === "New21"));
 
   // Removing a source of the 현재 목록 leaves it in the 마스터 목록, and the other way round.
   setValue(h, "doc-sources-search", "Zzz2");
-  pick();
+  pickCurrent();
   await click(h, "btn-doc-sources-delete");
   assert.ok(!annotations(h).bibliography.sources.some((s) => s.tag === "Zzz2"));
   assert.equal(field.textContent, "오류! 원본을 찾을 수 없습니다.");
   assert.ok(JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1")).sources.some((s) => s.tag === "Zzz2"));
   setValue(h, "doc-sources-search", "");
-  await click(h, "doc-sources-tab-master");
-  const masterItem = Array.from(byId(h, "doc-sources-list").children).find((li) => li.textContent.startsWith("Brown"));
+  const masterItem = Array.from(masterList.children).find((li) => li.textContent.startsWith("Brown"));
   masterItem.dispatchEvent({ type: "click", target: masterItem, bubbles: true });
   await click(h, "btn-doc-sources-delete");
   assert.ok(!JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1")).sources.some((s) => s.tag === "Bro"));
@@ -438,7 +434,7 @@ test("원본 관리자: editing a current-only source does not add it to the 마
   h.editor.dataset.eoWordMeta = docWith([current]);
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "cite-manage");
-  const list = byId(h, "doc-sources-list");
+  const list = byId(h, "doc-sources-current-list");
   list.children[0].dispatchEvent({ type: "click", target: list.children[0], bubbles: true });
   await click(h, "btn-doc-sources-edit");
   byId(h, "doc-src-f-Title").value = "Current Revised";
@@ -446,8 +442,7 @@ test("원본 관리자: editing a current-only source does not add it to the 마
   const stored = JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1"));
   assert.deepEqual(stored.sources.map((s) => s.tag), ["Mas20"], "the master list keeps its own sources");
   assert.equal(annotations(h).bibliography.sources[0].fields.Title, "Current Revised");
-  await click(h, "doc-sources-tab-master");
-  assert.deepEqual(Array.from(byId(h, "doc-sources-list").children, (li) => li.textContent), ["Master, J, 2020, Master Work"]);
+  assert.deepEqual(Array.from(byId(h, "doc-sources-master-list").children, (li) => li.textContent), ["Master, J, 2020, Master Work"]);
 });
 
 const pressKey = async (h, el, key) => {
@@ -455,7 +450,7 @@ const pressKey = async (h, el, key) => {
   await flushAsyncTurns(8);
 };
 
-test("키보드: 열기 포커스, 목록 방향키·Home/End·Enter, 탭 방향키 (PD-572)", async () => {
+test("키보드: 열기 포커스, 목록 방향키·Home/End·Enter (PD-572)", async () => {
   const s1 = source("Aaa", "Choi", "2021", "Beta");
   const s2 = source("Zzz", "Ahn", "2020", "Gamma");
   const master = source("Bro", "Brown", "2018", "Master Only");
@@ -473,7 +468,7 @@ test("키보드: 열기 포커스, 목록 방향키·Home/End·Enter, 탭 방향
   const citeList = byId(h, "doc-cite-list");
   assert.equal(h.document.activeElement, citeList, "the citation list takes the focus");
   assert.equal(citeList.getAttribute("tabindex"), "0");
-  assert.deepEqual(Array.from(citeList.children, (li) => li.textContent), ["Ahn, J, 2020, Gamma", "Choi, J, 2021, Beta"]);
+  assert.deepEqual(Array.from(citeList.children, (li) => li.querySelector(".doc-cite-author").textContent), ["Ahn, J", "Choi, J"]);
   await pressKey(h, citeList, "End");
   assert.equal(citeList.children[1].getAttribute("aria-selected"), "true");
   assert.equal(citeList.getAttribute("aria-activedescendant"), "doc-cite-list-opt-1");
@@ -501,36 +496,20 @@ test("키보드: 열기 포커스, 목록 방향키·Home/End·Enter, 탭 방향
   await flushAsyncTurns(6);
 
   await run(h, "cite-manage");
-  const managerList = byId(h, "doc-sources-list");
-  assert.equal(h.document.activeElement, managerList, "the source list takes the focus");
-  await pressKey(h, managerList, "End");
-  assert.equal(managerList.children[1].getAttribute("aria-selected"), "true");
-  assert.equal(managerList.getAttribute("aria-activedescendant"), "doc-sources-list-opt-1");
+  const curList = byId(h, "doc-sources-current-list");
+  const masterList = byId(h, "doc-sources-master-list");
+  assert.equal(h.document.activeElement, curList, "the current list takes the focus");
+  await pressKey(h, curList, "End");
+  assert.equal(curList.children[1].getAttribute("aria-selected"), "true");
+  assert.equal(curList.getAttribute("aria-activedescendant"), "doc-sources-current-list-opt-1");
 
-  const currentTab = byId(h, "doc-sources-tab-current");
-  currentTab.focus();
-  await pressKey(h, currentTab, "ArrowLeft");
-  const masterTab = byId(h, "doc-sources-tab-master");
-  assert.equal(masterTab.getAttribute("aria-selected"), "true");
-  assert.equal(h.document.activeElement, masterTab);
-  assert.equal(managerList.getAttribute("aria-label"), "마스터 목록");
-  await pressKey(h, masterTab, "ArrowRight");
-  assert.equal(currentTab.getAttribute("aria-selected"), "true");
-  assert.equal(h.document.activeElement, currentTab);
-  await pressKey(h, currentTab, "Home");
-  assert.equal(masterTab.getAttribute("aria-selected"), "true");
-  await pressKey(h, masterTab, "End");
-  assert.equal(currentTab.getAttribute("aria-selected"), "true");
-  await pressKey(h, currentTab, "ArrowLeft");
-  assert.equal(masterTab.getAttribute("aria-selected"), "true");
-
-  managerList.focus();
-  await pressKey(h, managerList, "Home");
-  assert.equal(managerList.children[0].textContent, "Ahn, J, 2020, Gamma");
-  await pressKey(h, managerList, "ArrowDown");
-  assert.equal(managerList.children[1].getAttribute("aria-selected"), "true");
-  assert.equal(managerList.children[1].textContent, "Brown, J, 2018, Master Only");
-  await pressKey(h, managerList, "Enter");
+  masterList.focus();
+  await pressKey(h, masterList, "Home");
+  assert.equal(masterList.children[0].textContent, "Ahn, J, 2020, Gamma");
+  await pressKey(h, masterList, "ArrowDown");
+  assert.equal(masterList.children[1].getAttribute("aria-selected"), "true");
+  assert.equal(masterList.children[1].textContent, "Brown, J, 2018, Master Only");
+  await pressKey(h, masterList, "Enter");
   assert.equal(byId(h, "doc-source-dialog").open, true);
   assert.equal(byId(h, "doc-src-tag").value, "Bro");
   assert.equal(h.document.activeElement, byId(h, "doc-src-authors"), "the source form takes the focus");

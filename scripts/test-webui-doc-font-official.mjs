@@ -202,10 +202,14 @@ test("텍스트 효과(E)… button is enabled in document mode and opens #doc-t
   const gradOn = byId(h, "doc-textfx-grad-on");
   gradOn.checked = true;
   fire(gradOn);
-  byId(h, "doc-textfx-grad-from").value = "#ff0000";
-  fire(byId(h, "doc-textfx-grad-from"), "input");
-  byId(h, "doc-textfx-grad-to").value = "#0000ff";
-  fire(byId(h, "doc-textfx-grad-to"), "input");
+  const stops = Array.from(byId(h, "doc-textfx-grad-stops").querySelectorAll("button"));
+  h.userClick(stops[0]);
+  byId(h, "doc-textfx-grad-stop-color").value = "#ff0000";
+  fire(byId(h, "doc-textfx-grad-stop-color"), "input");
+  const stops2 = Array.from(byId(h, "doc-textfx-grad-stops").querySelectorAll("button"));
+  h.userClick(stops2[stops2.length - 1]);
+  byId(h, "doc-textfx-grad-stop-color").value = "#0000ff";
+  fire(byId(h, "doc-textfx-grad-stop-color"), "input");
   byId(h, "doc-textfx-grad-angle").value = "180";
   fire(byId(h, "doc-textfx-grad-angle"), "input");
   h.userClick(byId(h, "btn-doc-textfx-ok"));

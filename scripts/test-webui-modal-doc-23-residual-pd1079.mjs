@@ -64,7 +64,7 @@ test("PD-1079 WordArt gradient has a DOC model, DOCX writer/reader, JSON validat
   assert.match(TEXT_FX, /linear-gradient/);
   assert.match(TEXT_FX, /backgroundClip = "text"/);
   assert.match(TEXTFX_DIALOG, /doc-textfx-grad-angle/);
-  for (const id of ["doc-textfx-grad-on", "doc-textfx-grad-from", "doc-textfx-grad-to", "doc-textfx-grad-angle"]) {
+  for (const id of ["doc-textfx-grad-on", "doc-textfx-grad-stops", "doc-textfx-grad-stop-color", "doc-textfx-grad-angle"]) {
     assert.match(INDEX, new RegExp(`id="${id}"`), `${id} is in the dialog`);
   }
 });
@@ -81,10 +81,14 @@ test("PD-1079 gradient dialog writes the run and refuses an angle outside 0..359
   const gradOn = byId(h, "doc-textfx-grad-on");
   gradOn.checked = true;
   fire(gradOn);
-  byId(h, "doc-textfx-grad-from").value = "#ff0000";
-  fire(byId(h, "doc-textfx-grad-from"), "input");
-  byId(h, "doc-textfx-grad-to").value = "#0000ff";
-  fire(byId(h, "doc-textfx-grad-to"), "input");
+  const stops0 = Array.from(byId(h, "doc-textfx-grad-stops").querySelectorAll("button"));
+  h.userClick(stops0[0]);
+  byId(h, "doc-textfx-grad-stop-color").value = "#ff0000";
+  fire(byId(h, "doc-textfx-grad-stop-color"), "input");
+  const stops1 = Array.from(byId(h, "doc-textfx-grad-stops").querySelectorAll("button"));
+  h.userClick(stops1[stops1.length - 1]);
+  byId(h, "doc-textfx-grad-stop-color").value = "#0000ff";
+  fire(byId(h, "doc-textfx-grad-stop-color"), "input");
   const angle = byId(h, "doc-textfx-grad-angle");
   angle.value = "360";
   fire(angle, "input");

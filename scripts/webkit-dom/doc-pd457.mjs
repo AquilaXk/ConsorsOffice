@@ -105,22 +105,21 @@ export const docPd457Steps = [
     await twoCitations(page);
     await menu(page, "cite-manage");
     await page.waitForSelector("#doc-sources-dialog[open]");
-    assert.equal(await page.$$eval("#doc-sources-list li", (n) => n.length), 2);
-    await page.click("#doc-sources-list li:first-child");
+    assert.equal(await page.$$eval("#doc-sources-current-list li", (n) => n.length), 2);
+    await page.click("#doc-sources-current-list li:first-child");
     await page.click("#btn-doc-sources-delete");
-    assert.equal(await page.$$eval("#doc-sources-list li", (n) => n.length), 1);
+    assert.equal(await page.$$eval("#doc-sources-current-list li", (n) => n.length), 1);
     await page.click("#doc-sources-dialog [data-dialog-close]");
     const texts = await page.$$eval(`${EDITOR} [data-eo-field-code^="CITATION"]`, (n) => n.map((f) => f.textContent));
     assert.equal(texts.filter((t) => t === "오류! 원본을 찾을 수 없습니다.").length, 1, texts.join("|"));
   }],
 
-  ["원본 관리자: 마스터 목록 tab adds a source stored in app storage and keeps it in the document list", async (page) => {
+  ["원본 관리자: 마스터 목록 adds a source stored in app storage and keeps it in the document list", async (page) => {
     await fill(page, ["본문"]);
     await menu(page, "cite-manage");
     await page.waitForSelector("#doc-sources-dialog[open]");
-    await page.click("#doc-sources-tab-master");
-    assert.equal(await page.getAttribute("#doc-sources-tab-master", "aria-selected"), "true");
-    assert.equal(await page.getAttribute("#doc-sources-list", "aria-label"), "마스터 목록");
+    assert.equal(await page.getAttribute("#doc-sources-master-list", "aria-label"), "마스터 목록");
+    assert.equal(await page.getAttribute("#doc-sources-current-list", "aria-label"), "현재 목록");
     await page.click("#btn-doc-sources-new");
     await page.waitForSelector("#doc-source-dialog[open]");
     await page.fill("#doc-src-authors", "Master, One");
@@ -129,14 +128,13 @@ export const docPd457Steps = [
     await page.fill("#doc-src-f-Year", "2020");
     await page.click("#btn-doc-src-ok");
     await page.waitForFunction(() => !document.getElementById("doc-source-dialog").open);
-    assert.deepEqual(await page.$$eval("#doc-sources-list li", (n) => n.map((li) => li.textContent)), ["Master, One, 2020, Master Work"]);
+    assert.deepEqual(await page.$$eval("#doc-sources-master-list li", (n) => n.map((li) => li.textContent)), ["Master, One, 2020, Master Work"]);
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("consorsoffice.doc-cite.master-list.v1")));
     assert.deepEqual(stored.sources.map((s) => s.tag), ["Mas20"]);
-    await page.click("#doc-sources-list li");
+    await page.click("#doc-sources-master-list li");
     await page.click("#btn-doc-sources-copy");
     assert.equal(await page.textContent("#doc-sources-status"), "이미 현재 목록에 있는 태그 이름입니다");
-    await page.click("#doc-sources-tab-current");
-    assert.deepEqual(await page.$$eval("#doc-sources-list li", (n) => n.map((li) => li.textContent)), ["Master, One, 2020, Master Work"]);
+    assert.deepEqual(await page.$$eval("#doc-sources-current-list li", (n) => n.map((li) => li.textContent)), ["Master, One, 2020, Master Work"]);
   }],
 
   ["WordArt: the gallery inserts a text box without outline whose run keeps the effects through the engine", async (page) => {

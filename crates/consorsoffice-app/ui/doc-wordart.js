@@ -185,6 +185,15 @@
       selectedStyle = index;
       syncSelected();
     });
+    env0.document.getElementById("doc-wa-grid")?.addEventListener("dblclick", (ev) => {
+      const button = ev.target?.closest?.(".slide-wa-style");
+      if (!button) return;
+      const index = Number(button.dataset.style);
+      if (!Number.isInteger(index)) return;
+      selectedStyle = index;
+      syncSelected();
+      env0.document.getElementById("btn-doc-wa-ok")?.click?.();
+    });
     env0.document.getElementById("doc-wa-grid")?.addEventListener("keydown", (ev) => {
       moveGridFocus(ev.currentTarget, ev);
     });

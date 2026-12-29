@@ -63,7 +63,7 @@ test("PD-998 HTML removes 123 preview, uses reference single-row structure, unit
 });
 
 test("PD-998 CSS keeps 480px modal, overflow visible, shared width tokens, neutral options (PD-1001), and zero guard violations", () => {
-  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(524px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \{ overflow: visible; \}/);
   assert.doesNotMatch(SHELL, /#sheet-cfq-sample/);
   assert.match(SHELL, /#sheet-cfq-dialog \.sheet-cfq-cond-row input\[type="text"\]\.dialog-input \{ width: var\(--control-width-md\);/);

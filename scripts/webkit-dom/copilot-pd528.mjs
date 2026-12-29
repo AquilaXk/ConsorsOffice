@@ -77,6 +77,8 @@ export const copilotPd528Steps = [
     assert.equal(mentionText, "@현재 문서");
 
     // 3b. `/` slash commands in the composer input: candidate list, keyboard move, prompt insertion
+    // Move pointer onto the composer input so the upward slash popup does not open under the stale mention-click cursor.
+    await page.click("#copilot-input");
     await page.fill("#copilot-input", "/");
     await page.waitForSelector("#copilot-composer-slash-menu:not([hidden])");
     assert.equal(await page.locator('#copilot-composer-slash-menu [role="option"]').count(), 9, "bare / lists every slash command in the composer");

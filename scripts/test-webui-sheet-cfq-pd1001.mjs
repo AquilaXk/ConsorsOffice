@@ -63,7 +63,7 @@ test("PD-1001 CSS and JS remove all per-option fill/text/border styling on sheet
   assert.doesNotMatch(QUICK_UI, /function formatBorderColor/, "unused formatBorderColor helper is removed");
 
   // Preserved PD-998 / shared layout constraints.
-  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(524px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \{ overflow: visible; \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \.sheet-cfq-fmt-row \.custom-select\.dialog-select \{ flex: 1 1 var\(--control-width-lg\); width: var\(--control-width-full\); min-width: var\(--control-width-lg\); \}/);
 

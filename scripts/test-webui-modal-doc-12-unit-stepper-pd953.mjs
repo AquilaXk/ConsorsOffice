@@ -77,7 +77,7 @@ test("the PD-953 screen block is gone and the doc dialogs inherit the shared one
 
   const tabPos = declarations("#doc-tabs-dialog #doc-tab-pos");
   assert.equal(tabPos.get("text-align"), "left");
-  assert.equal(tabPos.get("padding"), "0 var(--control-padding-x)");
+  assert.equal(tabPos.get("padding"), undefined, "PD-1061 .eo-stepper owns the 10px inset so inner #doc-tab-pos does not double-pad");
   assert.equal(tabPos.get("font-variant-numeric"), "tabular-nums");
 
   const unit = declarations(".eo-stepper > .dialog-unit");

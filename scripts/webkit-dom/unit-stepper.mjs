@@ -81,7 +81,7 @@ export function collectUnitSteppers([rootSelector]) {
       : box.classList.contains("hwp-zoom-field") ? "hwp-zoom-field"
       : "hwp-rc-count-field";
     const isHwp = kind.startsWith("hwp-");
-    const input = kind === "eo-stepper" ? box.querySelector(':scope > input[type="number"]')
+    const input = kind === "eo-stepper" ? box.querySelector(':scope > input[type="number"], :scope > input')
       : kind === "sb-size-group" ? box.querySelector(":scope > .sb-size-input")
       : kind === "sb-ls-group" ? box.querySelector(":scope > input.sb-ls-select")
       : kind === "hwp-unit-field" ? box.querySelector(".hwp-unit-box input")

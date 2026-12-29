@@ -121,11 +121,11 @@ test("PD-1067 static markup, CSS and presets match the captured Korean quick dia
   assert.ok(footerMatch[1].indexOf("취소") >= 0 && footerMatch[1].indexOf("확인") > footerMatch[1].indexOf("취소"), "footer keeps 취소 -> 확인");
   assert.deepEqual(unitOutsideBoxViolations(html), [], "unit suffix sits inside the stepper box");
 
-  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(524px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \{ overflow: visible; \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \.dialog-body > \.dialog-label\[data-cfq-lead\] \{[^}]*margin-bottom: var\(--label-control-gap-above\);/);
   assert.match(TOKENS, /--label-control-gap-above: var\(--space-5\);/);
-  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(708px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \.sheet-cfq-fmt-row \.custom-select\.dialog-select \{ flex: 1 1 var\(--control-width-lg\); width: var\(--control-width-full\); min-width: var\(--control-width-lg\); \}/);
   assert.doesNotMatch(SHELL, /#sheet-cfq-dialog[^\n]*sheet-cfq-format-select[^\n]*custom-select-option/);
   assert.doesNotMatch(SHELL, /--cfq-(?:opt|bg|fg|bd)-/);

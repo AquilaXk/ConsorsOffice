@@ -79,7 +79,7 @@ export const docPhase5Steps = [
 ];
 
 export const sheetPhase5Steps = [
-  ["Phase5 SHEET: 준비 상태바·보기 아이콘 3, 셀 서식 570×560·5탭 가운데 정렬·하단 버튼, 상황 메뉴 아이콘·단축키", async (page) => {
+  ["Phase5 SHEET: 준비 상태바·보기 아이콘 3, 셀 서식 570×500·5탭 가운데 정렬·하단 버튼, 상황 메뉴 아이콘·단축키", async (page) => {
     await page.setViewportSize({ width: 1302, height: 945 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message || String(e)));
@@ -100,7 +100,7 @@ export const sheetPhase5Steps = [
     await page.waitForSelector("#sheet-numfmt-dialog[open]");
     const dialog = await rectOf(page, "#sheet-numfmt-dialog");
     assert.ok(Math.abs(dialog.w - 570) <= 1, `numfmt width 570 (${dialog.w})`);
-    assert.ok(Math.abs(dialog.h - 560) <= 2, `numfmt height 560 (${dialog.h})`);
+    assert.ok(Math.abs(dialog.h - 500) <= 2, `numfmt height 500 (${dialog.h})`);
     const title = await rectOf(page, "#sheet-numfmt-dialog .dialog-title > span");
     assert.ok(Math.abs(centerX(title) - centerX(dialog)) <= 2, "numfmt title centered");
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-tab]")].map((el) => el.textContent)), ["표시 형식", "맞춤", "글꼴", "테두리 및 채우기", "보호"]);

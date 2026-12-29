@@ -51,7 +51,7 @@ test("PD-1034 static markup and presets use official Korean quick-dialog wording
   assert.match(html, /id="btn-sheet-cfq-help"[^>]*data-icon="dialog-help"/, "PD-1086 adds the reusable titlebar help icon");
   assert.match(html, /data-cfq-refedit="sheet-cfq-a"[^>]*data-icon="sheet-refedit"/, "PD-1086 adds the RefEdit range-picker button");
   assert.match(html, /id="sheet-cfq-and"[^>]*hidden>그리고<\/span>/, "between joins its two values with 그리고");
-  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/, "PD-1086 widens between to 664px for the reference one-row layout");
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(708px, calc\(100vw - 32px\)\); \}/, "between widened to 708px so Linux Korean font metrics fit one-row reference layout");
   assert.match(PRESETS, /PD-1034/);
 });
 

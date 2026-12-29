@@ -63,7 +63,7 @@ test("the three DOC dialogs carry the measured reference dimensions and geometry
   assert.match(shell, /#doc-paragraph-dialog \.dialog-tabs \{ display: none; \}/);
   assert.ok(/\.eo-stepper > input\[type="number"\]\.eo-stepper-input\.eo-stepper-input \{[^}]*text-align:\s*left;[^}]*font-variant-numeric:\s*tabular-nums;/.test(shell), "shared stepper number boxes align left with tabular digits");
   assert.ok(/#doc-paragraph-dialog #doc-paragraph-linevalue\.eo-stepper-input \{[^}]*text-align:\s*left;[^}]*font-variant-numeric:\s*tabular-nums;[^}]*field-sizing:\s*content;/.test(shell), "PD-953 paragraph line value uses the left value+unit form with tabular digits");
-  assert.ok(/#doc-tabs-dialog #doc-tab-pos \{[^}]*padding: 0 var\(--control-padding-x\);[^}]*text-align: left; font-variant-numeric: tabular-nums; \}/.test(shell), "PD-953 tab position starts at the shared field inset, left aligned");
+  assert.ok(/#doc-tabs-dialog #doc-tab-pos \{[^}]*text-align: left; font-variant-numeric: tabular-nums; \}/.test(shell), "PD-1061 tab position stays left aligned with tabular digits inside the shared .eo-stepper inset");
   assert.equal(shell.includes("#doc-font-pane-advanced .dialog-unit { display: none; }"), false, "font advanced pt units stay inside the value boxes");
   assert.equal(/id="doc-paragraph-left"[^>]*data-unit-inside/.test(html), false, "no per-screen unit-inside flag on paragraph fields");
   assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-align"\] \{ left: 34px; top: 54px; width: calc\(266px - 34px - var\(--label-control-gap\)\); \}/, "paragraph align label right-aligns to the icon group with the shared gap token");

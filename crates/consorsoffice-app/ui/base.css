@@ -126,7 +126,7 @@
 #base-import-dialog .dialog-row { display: block; margin-bottom: var(--space-3); }
 #base-import-dialog .dialog-row[hidden] { display: none; }
 .base-import-dialog .dialog-row .dialog-label { display: block; min-width: 0; width: auto; margin-bottom: var(--space-2); white-space: nowrap; flex-shrink: 0; text-align: left; font-size: var(--font-size-sm); color: var(--color-text); }
-.base-import-dialog .dialog-text-input, .base-import-dialog .base-dlg-wide-text { box-sizing: border-box; width: var(--control-width-full); max-width: 100%; margin-left: var(--modal-import-field-indent); text-align: left; }
+.base-import-dialog .dialog-text-input, .base-import-dialog .base-dlg-wide-text { box-sizing: border-box; width: calc(var(--control-width-full) - var(--modal-import-field-indent)); max-width: calc(100% - var(--modal-import-field-indent)); margin-left: var(--modal-import-field-indent); text-align: left; }
 .base-import-dialog .base-dlg-wide-pick { box-sizing: border-box; width: var(--control-width-md); max-width: calc(100% - var(--modal-import-field-indent)); margin-left: var(--modal-import-field-indent); height: var(--control-height-sm); padding: 0 var(--space-3); border: 1px solid var(--ui-border-light); background: var(--ui-surface); color: var(--ui-text); font-family: var(--font-family-ui); font-size: var(--font-size-base); }
 .base-import-dialog .base-dlg-wide-pick.custom-select { height: var(--control-height-sm); padding: 0; border: 0; background: transparent; }
 .base-import-dialog .base-dlg-wide-pick.custom-select[data-select-id="base-import-mode"] { width: var(--control-width-lg); }

@@ -27,7 +27,7 @@ export const docPd494Steps = [
     await page.waitForSelector("#doc-paragraph-dialog[open]");
 
     const selectsCount = await page.evaluate(() => document.querySelectorAll("#doc-paragraph-dialog .custom-select").length);
-    assert.equal(selectsCount, 3, "맞춤·첫 줄·줄 간격 3개 콤보 모두 custom-select 적용");
+    assert.equal(selectsCount, 4, "맞춤·개요 수준·첫 줄·줄 간격 4개 콤보 모두 custom-select 적용");
 
     const v1 = analyzeDialog(await measureDialog(page, "doc-paragraph-dialog"));
     assert.deepEqual(v1, [], v1.map((v) => v.message).join("\n"));
@@ -37,15 +37,16 @@ export const docPd494Steps = [
     if (captureDir) await page.screenshot({ path: path.join(captureDir, "pd494-paragraph-tab1-dark.png") });
     await setTheme(page, "light");
 
-    await page.click("#doc-para-tab-breaks");
+    // PD-597/PD-940 hides .dialog-tabs in single-pane reference mode; switch to the breaks compat pane via DOM click (same as dialogs.mjs).
+    await page.evaluate(() => document.getElementById("doc-para-tab-breaks").click());
     const v2 = analyzeDialog(await measureDialog(page, "doc-paragraph-dialog"));
     assert.deepEqual(v2, [], v2.map((v) => v.message).join("\n"));
     if (captureDir) await page.screenshot({ path: path.join(captureDir, "pd494-paragraph-tab2-light.png") });
 
     await page.check("#doc-paragraph-page-break");
     await page.check("#doc-paragraph-keep-next");
-    await page.click("#doc-para-tab-spacing");
-    await page.fill("#doc-paragraph-left", "12");
+    await page.evaluate(() => document.getElementById("doc-para-tab-spacing").click());
+    await page.fill("#doc-paragraph-left", "2.54");
     await page.click("#btn-doc-paragraph-apply");
     await page.waitForFunction(() => !document.getElementById("doc-paragraph-dialog")?.open);
 
@@ -53,7 +54,7 @@ export const docPd494Steps = [
       const p = document.getElementById("doc-editor").querySelector("p");
       return { left: p.dataset.eoLeftTwips, brk: p.dataset.eoBreak, next: p.dataset.eoKeepNext };
     });
-    assert.deepEqual(applied, { left: "240", brk: "page", next: "1" });
+    assert.deepEqual(applied, { left: "1440", brk: "page", next: "1" });
 
     // Single undo step restores all attributes.
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="studio-undo"]')?.click());

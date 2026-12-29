@@ -255,6 +255,24 @@ pub enum CopilotOperation {
         coord: String,
         text: String,
     },
+    SheetApplyRangeFormula {
+        sheet: String,
+        range: String,
+        formula: String,
+    },
+    SheetNormalizeColumn {
+        sheet: String,
+        range: String,
+        normalizer: String,
+        locale: Option<String>,
+    },
+    SheetMergeBySchema {
+        source_sheets: Vec<String>,
+        target_sheet: String,
+        header_aliases: Vec<(String, Vec<String>)>,
+        deduplicate_by: Option<String>,
+        include_source_col: bool,
+    },
     DocAppend {
         blocks: Vec<DocBlock>,
     },
@@ -297,6 +315,13 @@ pub enum CopilotOperation {
         format: DocParaFormat,
     },
     DocTable(Box<DocTableOperation>),
+    DocTablePatchRows {
+        index: usize,
+        control_index: Option<usize>,
+        start_row: usize,
+        rows: Vec<Vec<String>>,
+        preserve_layout: bool,
+    },
     DocScrubPii,
     SlideAdd {
         title: String,

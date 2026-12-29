@@ -8,8 +8,8 @@ use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use super::types::{
     opt_scalar_string, opt_str, MAX_BASE_FIELDS, MAX_BASE_RECORDS, MAX_BASE_TABLES,
     MAX_BASE_TEXT_BYTES, MAX_BOARD_CONNECTORS, MAX_BOARD_NODES, MAX_BOARD_TEXT_BYTES,
-    MAX_DOC_PARAGRAPHS, MAX_SHEET_CELLS, MAX_SLIDES, MAX_SLIDE_BULLETS, MAX_SLIDE_ELEMENTS,
-    MAX_TEXT_CONTEXT_BYTES,
+    MAX_DOC_PARAGRAPHS, MAX_OUTLINE_SUMMARY_BYTES, MAX_SCHEMA_SUMMARY_BYTES, MAX_SHEET_CELLS,
+    MAX_SLIDES, MAX_SLIDE_BULLETS, MAX_SLIDE_ELEMENTS, MAX_TEXT_CONTEXT_BYTES,
 };
 
 pub const MAX_MENTIONS: usize = 4;
@@ -73,6 +73,8 @@ pub struct SheetContext {
     pub sheet_tabs: Vec<String>,
     pub used_range: Option<String>,
     pub total_cells: Option<usize>,
+    /// 대형 시트용 1.5 KiB 스키마·이상치 요약(원시 셀 덤프 대신 주입).
+    pub schema_summary: Option<String>,
 }
 
 impl Default for SheetContext {
@@ -83,6 +85,7 @@ impl Default for SheetContext {
             sheet_tabs: Vec::new(),
             used_range: None,
             total_cells: None,
+            schema_summary: None,
         }
     }
 }
@@ -98,6 +101,8 @@ pub struct DocContext {
     pub flavor: Option<String>,
     /// Pages 저장 시 제외될 것으로 감지된 현재 문서 항목 목록.
     pub pages_loss_items: Vec<String>,
+    /// 대형 문서·한글용 구조·표·스타일 개요 요약(원시 본문 덤프 대체).
+    pub outline_summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -444,12 +449,19 @@ pub(super) fn parse_context(
                 .filter(|s| !s.is_empty() && s.len() <= 64)
                 .map(ToString::to_string);
             let total_cells = opt_usize_field(s_obj, "totalCells");
+            let schema_summary = parse_optional_summary_field(
+                s_obj,
+                "schemaSummary",
+                MAX_SCHEMA_SUMMARY_BYTES,
+                "시트 스키마 요약",
+            )?;
             Some(SheetContext {
                 name,
                 cells,
                 sheet_tabs,
                 used_range,
                 total_cells,
+                schema_summary,
             })
         }
     } else {
@@ -654,13 +666,50 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Co
             pages_loss_items.push(cleaned);
         }
     }
+    let outline_summary = parse_optional_summary_field(
+        obj,
+        "outlineSummary",
+        MAX_OUTLINE_SUMMARY_BYTES,
+        "문서 개요 요약",
+    )?;
     Ok(DocContext {
         paragraphs,
         selected_text,
         omitted_paragraphs: opt_usize_field(obj, "omittedParagraphs").unwrap_or(0),
         flavor,
         pages_loss_items,
+        outline_summary,
     })
+}
+
+fn parse_optional_summary_field(
+    obj: &[(String, StrictJsonValue)],
+    key: &str,
+    max_bytes: usize,
+    what: &str,
+) -> Result<Option<String>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(obj, key) else {
+        return Ok(None);
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(None);
+    }
+    let raw = match val {
+        StrictJsonValue::Str(s) => s.trim().to_string(),
+        StrictJsonValue::Object(_) => val.to_json_string(),
+        _ => {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "'{key}'는 문자열 또는 JSON 객체여야 합니다."
+            )));
+        }
+    };
+    if raw.len() > max_bytes {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "{what} 크기({} bytes)가 상한({max_bytes} bytes)을 초과했습니다.",
+            raw.len()
+        )));
+    }
+    Ok((!raw.is_empty()).then_some(raw))
 }
 
 fn sanitize_single_line_label(raw: &str) -> String {

@@ -24,32 +24,74 @@ use consorsoffice_app::copilot::types::{
 use consorsoffice_app::copilot::wire::{
     exchange_http_over_stream_with_config, StreamIoConfig, WireStream,
 };
-use consorsoffice_app::{CopilotLlmRequest, CopilotStreamEvent, WireTransportError};
+use consorsoffice_app::{
+    CopilotLlmRequest, CopilotStreamEvent, CopilotStreamKind, WireTransportError,
+};
 use consorsoffice_formats::ConsorsOfficeError;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 /// What the page receives for one piece of the answer (`requestId` ties it to the question, `seq` counts from 0).
-#[derive(Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamPayload {
     request_id: String,
     seq: u32,
     text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cursor_target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phase_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    affected_bounds: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning_cells: Option<Vec<String>>,
+}
+
+impl StreamPayload {
+    /// Builds a wire payload from a [`CopilotStreamEvent`], preserving byte-identical JSON for text pieces.
+    pub fn from_event(event: &CopilotStreamEvent<'_>) -> Self {
+        match event.kind {
+            CopilotStreamKind::Text => Self {
+                request_id: event.request_id.to_string(),
+                seq: event.seq,
+                text: event.text.to_string(),
+                kind: None,
+                cursor_target: None,
+                phase_label: None,
+                affected_bounds: None,
+                warning_cells: None,
+            },
+            CopilotStreamKind::Telemetry(t) => Self {
+                request_id: event.request_id.to_string(),
+                seq: event.seq,
+                text: String::new(),
+                kind: Some("telemetry"),
+                cursor_target: t.cursor_target.map(ToString::to_string),
+                phase_label: Some(t.phase_label.to_string()),
+                affected_bounds: t.affected_bounds.map(ToString::to_string),
+                warning_cells: (!t.warning_cells.is_empty()).then(|| {
+                    t.warning_cells
+                        .iter()
+                        .take(64)
+                        .map(|c| (*c).to_string())
+                        .collect()
+                }),
+            },
+        }
+    }
 }
 
 /// The page's stream channel: a Tauri IPC channel the page names in the request (`onStream`). Pieces reach that
 /// page only and in order, and the page needs no event permission to receive them.
 pub type StreamChannel = tauri::ipc::Channel<StreamPayload>;
 
-/// Sends one piece of the streamed answer to the page that asked.
+/// Sends one piece of the streamed answer or telemetry frame to the page that asked.
 pub fn send_stream_piece(channel: &StreamChannel, event: &CopilotStreamEvent<'_>) {
-    let _ = channel.send(StreamPayload {
-        request_id: event.request_id.to_string(),
-        seq: event.seq,
-        text: event.text.to_string(),
-    });
+    let _ = channel.send(StreamPayload::from_event(event));
 }
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -1273,5 +1315,33 @@ mod tests {
                 "must reject {bad_path}"
             );
         }
+    }
+
+    #[test]
+    fn stream_payload_preserves_legacy_text_json_and_forwards_telemetry() {
+        let text_payload = StreamPayload::from_event(&CopilotStreamEvent::text("req-7", 0, "hi"));
+        let text_json = serde_json::to_string(&text_payload).unwrap();
+        assert_eq!(text_json, r#"{"requestId":"req-7","seq":0,"text":"hi"}"#);
+
+        let warns = ["A2", "B9"];
+        let tel_payload = StreamPayload::from_event(&CopilotStreamEvent::telemetry(
+            "req-7",
+            1,
+            consorsoffice_app::CopilotStreamTelemetry {
+                cursor_target: Some("Sheet1!A1:B10"),
+                phase_label: "수식 적용",
+                affected_bounds: Some("Sheet1!A1:C10"),
+                warning_cells: &warns,
+            },
+        ));
+        let tel_val: serde_json::Value =
+            serde_json::from_str(&serde_json::to_string(&tel_payload).unwrap()).unwrap();
+        assert_eq!(tel_val["requestId"], "req-7");
+        assert_eq!(tel_val["seq"], 1);
+        assert_eq!(tel_val["kind"], "telemetry");
+        assert_eq!(tel_val["phaseLabel"], "수식 적용");
+        assert_eq!(tel_val["cursorTarget"], "Sheet1!A1:B10");
+        assert_eq!(tel_val["affectedBounds"], "Sheet1!A1:C10");
+        assert_eq!(tel_val["warningCells"], serde_json::json!(["A2", "B9"]));
     }
 }

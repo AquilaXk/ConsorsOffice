@@ -797,7 +797,7 @@ pub(crate) fn session_id(
         })
 }
 
-fn parse_changes(
+pub(crate) fn parse_changes(
     entries: &[(String, StrictJsonValue)],
 ) -> Result<Vec<TypedCellChange>, ConsorsOfficeError> {
     let Some(items) = StrictJsonValue::get_field(entries, "changes") else {
@@ -874,6 +874,9 @@ impl ConsorsOfficeIpcRouter {
             "filter" => Self::sheet_filter(entries),
             "sort" => Self::sheet_sort(entries),
             "whatIf" => Self::sheet_session_what_if(entries, owner),
+            "dryRun" => Self::sheet_session_dry_run(entries, owner),
+            "summarize" => Self::sheet_session_summarize(entries, owner),
+            "vectorOp" => Self::sheet_session_vector_op(entries, owner),
             "protectHash" => Self::sheet_protect_hash(entries),
             "protectVerify" => Self::sheet_protect_verify(entries),
             "close" => {

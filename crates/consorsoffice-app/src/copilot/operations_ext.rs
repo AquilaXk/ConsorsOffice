@@ -7,10 +7,10 @@ use super::op_types::{
     SlideElementSpec,
 };
 use super::types::{
-    is_valid_a1_coord, is_valid_hex_color, is_valid_range_ref, CopilotModule, CopilotRunRequest,
-    DEFAULT_READ_SLIDES, MAX_BASE_FIELDS, MAX_BASE_RECORDS, MAX_BASE_TEXT_BYTES,
-    MAX_BOARD_TEXT_BYTES, MAX_DOC_PARAGRAPHS, MAX_LLM_TOOL_CALLS, MAX_READ_SLIDES, MAX_SLIDES,
-    MAX_SLIDE_ELEMENTS,
+    is_valid_a1_coord, is_valid_hex_color, is_valid_range_ref, parse_bounded_vector_range,
+    CopilotModule, CopilotRunRequest, DEFAULT_READ_SLIDES, MAX_BASE_FIELDS, MAX_BASE_RECORDS,
+    MAX_BASE_TEXT_BYTES, MAX_BOARD_TEXT_BYTES, MAX_DOC_PARAGRAPHS, MAX_LLM_TOOL_CALLS,
+    MAX_READ_SLIDES, MAX_SLIDES, MAX_SLIDE_ELEMENTS,
 };
 
 const MAX_SLIDE_TABLE_ROWS: usize = 64;
@@ -515,6 +515,111 @@ pub(super) fn validate_extended_sheet_op(
                 sheet,
                 coord: coord.to_string(),
                 text,
+            })
+        }
+        "sheet.apply_range_formula" => {
+            let range = StrictJsonValue::get_str(obj, "range")?.trim();
+            let parsed_range = parse_bounded_vector_range(range)?;
+            if parsed_range.cell_count() == 0 {
+                return None;
+            }
+            let formula = opt_clean_str(obj, "formula", 4_096)??;
+            if !formula.starts_with('=') || formula.len() < 2 {
+                return None;
+            }
+            xlsx6::formula::parse_formula(&formula).ok()?;
+            Some(CopilotOperation::SheetApplyRangeFormula {
+                sheet,
+                range: range.to_string(),
+                formula,
+            })
+        }
+        "sheet.normalize_column" => {
+            let range = StrictJsonValue::get_str(obj, "range")?.trim();
+            let parsed_range = parse_bounded_vector_range(range)?;
+            if parsed_range.cell_count() == 0 {
+                return None;
+            }
+            let normalizer = StrictJsonValue::get_str(obj, "normalizer")?.trim();
+            if !matches!(
+                normalizer,
+                "trim_whitespace"
+                    | "collapse_spaces"
+                    | "date_iso"
+                    | "number_clean"
+                    | "uppercase"
+                    | "lowercase"
+                    | "phone_kr"
+            ) {
+                return None;
+            }
+            let locale = opt_clean_str(obj, "locale", 32)?.filter(|s| !s.is_empty());
+            Some(CopilotOperation::SheetNormalizeColumn {
+                sheet,
+                range: range.to_string(),
+                normalizer: normalizer.to_string(),
+                locale,
+            })
+        }
+        "sheet.merge_by_schema" => {
+            let raw_sources = StrictJsonValue::get_field(obj, "sourceSheets")?.as_array()?;
+            if raw_sources.is_empty() || raw_sources.len() > 32 {
+                return None;
+            }
+            let mut source_sheets = Vec::with_capacity(raw_sources.len());
+            for item in raw_sources {
+                let s = item.as_str()?.trim();
+                if s.is_empty() || s.len() > 128 || s.chars().any(char::is_control) {
+                    return None;
+                }
+                source_sheets.push(s.to_string());
+            }
+            let target_sheet = opt_clean_str(obj, "targetSheet", 128)??;
+            if target_sheet.is_empty()
+                || consorsoffice_formats::sheet_name_problem(&target_sheet).is_some()
+            {
+                return None;
+            }
+            let mut header_aliases = Vec::new();
+            if let Some(alias_val) = StrictJsonValue::get_field(obj, "headerAliases")
+                .filter(|v| !matches!(v, StrictJsonValue::Null))
+            {
+                let alias_obj = alias_val.as_object()?;
+                if alias_obj.len() > 128 {
+                    return None;
+                }
+                for (canonical, raw_list) in alias_obj {
+                    let canon = canonical.trim();
+                    if canon.is_empty() || canon.len() > 128 || canon.chars().any(char::is_control)
+                    {
+                        return None;
+                    }
+                    let arr = raw_list.as_array()?;
+                    if arr.len() > 32 {
+                        return None;
+                    }
+                    let mut aliases = Vec::with_capacity(arr.len());
+                    for a in arr {
+                        let s = a.as_str()?.trim();
+                        if s.is_empty() || s.len() > 128 || s.chars().any(char::is_control) {
+                            return None;
+                        }
+                        aliases.push(s.to_string());
+                    }
+                    header_aliases.push((canon.to_string(), aliases));
+                }
+            }
+            let deduplicate_by =
+                opt_clean_str(obj, "deduplicateBy", 128)?.filter(|s| !s.is_empty());
+            let include_source_col = StrictJsonValue::get_field(obj, "includeSourceCol")
+                .and_then(StrictJsonValue::as_bool)
+                .unwrap_or(false);
+            Some(CopilotOperation::SheetMergeBySchema {
+                source_sheets,
+                target_sheet,
+                header_aliases,
+                deduplicate_by,
+                include_source_col,
             })
         }
         _ => None,

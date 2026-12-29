@@ -533,11 +533,7 @@ fn read_streamed(
                 if let Some(text) = maybe_text {
                     let restored = restorer.push(vault, &text);
                     if !restored.is_empty() {
-                        (plan.events)(&CopilotStreamEvent {
-                            request_id: plan.request_id,
-                            seq,
-                            text: &restored,
-                        });
+                        (plan.events)(&CopilotStreamEvent::text(plan.request_id, seq, &restored));
                         seq += 1;
                     }
                 }
@@ -571,11 +567,7 @@ fn read_streamed(
             Ok(outcome) => {
                 let flushed = restorer.flush(vault);
                 if !flushed.is_empty() {
-                    (plan.events)(&CopilotStreamEvent {
-                        request_id: plan.request_id,
-                        seq,
-                        text: &flushed,
-                    });
+                    (plan.events)(&CopilotStreamEvent::text(plan.request_id, seq, &flushed));
                 }
                 RetryStep::Ok(outcome)
             }

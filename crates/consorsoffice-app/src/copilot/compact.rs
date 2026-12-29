@@ -155,6 +155,18 @@ pub fn write_doc_context_with_budget(
     budget: usize,
 ) -> Result<(), ConsorsOfficeError> {
     let mut included = BTreeSet::new();
+    if let Some(outline) = doc
+        .outline_summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let _ = push_line_with_limit(
+            out,
+            &format!("문서 개요: {}", escape_context_text(outline)),
+            budget,
+        );
+    }
     if command {
         let start = selection.paragraph_index.unwrap_or(0);
         let span = start..=selection.paragraph_end.unwrap_or(start);
@@ -617,5 +629,29 @@ mod tests {
         write_pdf_context_with_budget(&mut out, &pdf, false, &mut pages, MAX_PROMPT_CONTEXT_BYTES);
         assert!(out.len() <= MAX_PROMPT_CONTEXT_BYTES, "{}", out.len());
         assert!(out.contains("bbbb"));
+    }
+
+    #[test]
+    fn outline_summary_is_emitted_in_doc_context() {
+        let doc = DocContext {
+            paragraphs: vec![Some("본문 첫 줄".into())],
+            outline_summary: Some(r#"{"headings":["1. 개요"],"tables":2}"#.to_string()),
+            ..DocContext::default()
+        };
+        let mut out = String::new();
+        let mut tier2 = Tier2Included::default();
+        write_doc_context_with_budget(
+            &mut out,
+            &doc,
+            &SelectionContext::default(),
+            false,
+            false,
+            &mut tier2,
+            MAX_PROMPT_CONTEXT_BYTES,
+        )
+        .unwrap();
+        assert!(out.contains("문서 개요:"));
+        assert!(out.contains("1. 개요"));
+        assert!(out.contains("본문 첫 줄"));
     }
 }

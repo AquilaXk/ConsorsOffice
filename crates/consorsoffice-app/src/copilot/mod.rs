@@ -34,7 +34,7 @@ pub use op_serialize::serialize_run_response;
 pub use types::{
     ChunkSink, CopilotAuditEvent, CopilotAuditSink, CopilotEnterpriseGuard, CopilotEventSink,
     CopilotHost, CopilotLlmClient, CopilotLlmRequest, CopilotStreamClient, CopilotStreamEvent,
-    HttpMethod, NetworkMode, PiiMode,
+    CopilotStreamKind, CopilotStreamTelemetry, HttpMethod, NetworkMode, PiiMode,
 };
 pub use wire_error::{ChunkSinkAction, WireTransportError};
 

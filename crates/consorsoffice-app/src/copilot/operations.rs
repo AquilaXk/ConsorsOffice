@@ -22,7 +22,8 @@ use super::types::{
     MAX_CHART_HEIGHT, MAX_CHART_SERIES, MAX_CHART_TITLE_CHARS, MAX_CHART_WIDTH,
     MAX_DOC_APPEND_BLOCKS, MAX_DOC_TABLE_COLS, MAX_DOC_TABLE_ROWS, MAX_LLM_LOCATIONS,
     MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES, MAX_SHEET_WRITE_CELLS,
-    MAX_SINGLE_OPERATION_BYTES, MAX_SLIDES, MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
+    MAX_SINGLE_OPERATION_BYTES, MAX_SLIDES, MAX_SLIDE_BULLETS, MAX_TABLE_PATCH_BYTES,
+    MAX_TABLE_PATCH_CELLS, MAX_TABLE_PATCH_ROWS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
 };
 
 const MAX_PDF_MARKUP_CHARS: usize = 200;
@@ -140,6 +141,7 @@ fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
                     | "doc.format_span"
                     | "doc.format_paragraph"
                     | "doc.table"
+                    | "doc.table_patch_rows"
             )
         }
         CopilotModule::Slide => kind.starts_with("slide."),
@@ -1411,6 +1413,77 @@ fn validate_pdf_rotate_op(obj: &[(String, StrictJsonValue)]) -> Option<CopilotOp
     Some(CopilotOperation::PdfRotate { degrees })
 }
 
+fn validate_doc_table_patch_rows_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    if !only_allowed_fields(
+        obj,
+        &[
+            "kind",
+            "op",
+            "index",
+            "controlIndex",
+            "startRow",
+            "rows",
+            "preserveLayout",
+        ],
+    ) {
+        return None;
+    }
+    let max_para = effective_doc_para_count(req);
+    let index = opt_usize(obj, "index")?;
+    if index >= max_para {
+        return None;
+    }
+    let control_index = match StrictJsonValue::get_field(obj, "controlIndex") {
+        None | Some(StrictJsonValue::Null) => None,
+        Some(_) => Some(opt_usize(obj, "controlIndex")?),
+    };
+    let start_row = opt_usize(obj, "startRow")?;
+    if start_row > 100_000 {
+        return None;
+    }
+    let preserve_layout = parse_opt_bool(obj, "preserveLayout")?.unwrap_or(true);
+    let raw_rows = StrictJsonValue::get_field(obj, "rows")?.as_array()?;
+    if raw_rows.is_empty() || raw_rows.len() > MAX_TABLE_PATCH_ROWS {
+        return None;
+    }
+    let mut rows = Vec::with_capacity(raw_rows.len());
+    let mut total_cells = 0usize;
+    let mut total_bytes = 0usize;
+    for r_val in raw_rows {
+        let cells = r_val.as_array()?;
+        if cells.is_empty() || cells.len() > 64 {
+            return None;
+        }
+        total_cells = total_cells.saturating_add(cells.len());
+        if total_cells > MAX_TABLE_PATCH_CELLS {
+            return None;
+        }
+        let mut out_row = Vec::with_capacity(cells.len());
+        for cell in cells {
+            let s = cell.to_scalar_string()?;
+            if has_disallowed_xml_control(&s) {
+                return None;
+            }
+            total_bytes = total_bytes.saturating_add(s.len());
+            if total_bytes > MAX_TABLE_PATCH_BYTES {
+                return None;
+            }
+            out_row.push(s);
+        }
+        rows.push(out_row);
+    }
+    Some(CopilotOperation::DocTablePatchRows {
+        index,
+        control_index,
+        start_row,
+        rows,
+        preserve_layout,
+    })
+}
+
 fn validate_single_operation(
     req: &CopilotRunRequest,
     obj: &[(String, StrictJsonValue)],
@@ -1432,8 +1505,15 @@ fn validate_single_operation(
         "sheet.write" => validate_sheet_write_op(obj, default_sheet),
         "sheet.format" => validate_sheet_format_op(obj, default_sheet),
         "sheet.chart" => validate_sheet_chart(obj, default_sheet),
-        "sheet.table" | "sheet.pivot" | "sheet.cond_format" | "sheet.sort_filter"
-        | "sheet.structure" | "sheet.note" => validate_extended_sheet_op(kind, obj, default_sheet),
+        "sheet.table"
+        | "sheet.pivot"
+        | "sheet.cond_format"
+        | "sheet.sort_filter"
+        | "sheet.structure"
+        | "sheet.note"
+        | "sheet.apply_range_formula"
+        | "sheet.normalize_column"
+        | "sheet.merge_by_schema" => validate_extended_sheet_op(kind, obj, default_sheet),
         "doc.append" => validate_doc_append_op(req, obj),
         "doc.replace_paragraphs" => validate_doc_replace_paragraphs_op(req, obj),
         "doc.replace_span" => validate_doc_replace_span_op(req, obj),
@@ -1445,6 +1525,7 @@ fn validate_single_operation(
             let max_para = effective_doc_para_count(req);
             parse_doc_table_op(obj, max_para)
         }
+        "doc.table_patch_rows" => validate_doc_table_patch_rows_op(req, obj),
         "doc.scrub_pii" => Some(CopilotOperation::DocScrubPii),
         "slide.add" => validate_slide_add_op(obj, known_slides),
         "slide.update" => validate_slide_update_op(obj, known_slides),
@@ -1639,5 +1720,68 @@ mod tests {
             assert_eq!(res.operations.len(), 0, "accepted {bad}");
             assert_eq!(res.dropped, 1, "did not count dropped {bad}");
         }
+    }
+
+    #[test]
+    fn vector_ops_and_doc_table_patch_rows_validate_serialize_and_fail_closed() {
+        let sheet_raw = r#"{"action":"copilot_run","mode":"edit","module":"SHEET","prompt":"정리","provider":{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-4o"},"context":{"sheet":{"name":"Data","cells":[]}}}"#;
+        let sheet_obj = StrictJsonValue::parse(sheet_raw).unwrap();
+        let sheet_req =
+            crate::copilot::types::parse_run_request(sheet_obj.as_object().unwrap()).unwrap();
+
+        let valid_sheet_ops = StrictJsonValue::parse(
+            r#"[
+              {"kind":"sheet.apply_range_formula","sheet":"Data","range":"G2:G50000","formula":"=SUM(B2:F2)"},
+              {"kind":"sheet.normalize_column","sheet":"Data","range":"B2:B50000","normalizer":"date_iso","locale":"ko-KR"},
+              {"kind":"sheet.merge_by_schema","sourceSheets":["Q1","Q2"],"targetSheet":"All","headerAliases":{"이름":["Name","성명"]},"deduplicateBy":"이름","includeSourceCol":true}
+            ]"#,
+        )
+        .unwrap();
+        let res = validate_operations(&sheet_req, valid_sheet_ops.as_array().unwrap());
+        assert_eq!(res.dropped, 0, "{:?}", res.dropped_reasons);
+        assert_eq!(res.operations.len(), 3);
+        let mut s_out = String::new();
+        write_operation_json(&mut s_out, &res.operations[0]);
+        assert!(s_out.contains(r#""kind":"sheet.apply_range_formula""#));
+        assert!(s_out.contains(r#""range":"G2:G50000""#));
+
+        // Fail-Closed oversized / invalid sheet vector ops
+        for bad in [
+            r#"{"kind":"sheet.apply_range_formula","range":"A1:Z10000","formula":"=1+1"}"#,
+            r#"{"kind":"sheet.apply_range_formula","range":"A1:A10","formula":"=SUM("}"#,
+            r#"{"kind":"sheet.normalize_column","range":"A1:A10","normalizer":"exec_shell"}"#,
+            r#"{"kind":"sheet.merge_by_schema","sourceSheets":[],"targetSheet":"All"}"#,
+            r#"{"kind":"sheet.merge_by_schema","sourceSheets":["Q1"],"targetSheet":"Bad/Name"}"#,
+        ] {
+            let items = StrictJsonValue::parse(&format!("[{bad}]")).unwrap();
+            let r = validate_operations(&sheet_req, items.as_array().unwrap());
+            assert_eq!(r.operations.len(), 0, "should reject {bad}");
+            assert_eq!(r.dropped, 1);
+        }
+
+        // doc.table_patch_rows accepted on HWP and DOC
+        let patch_ok = accepted(
+            r#"[{"kind":"doc.table_patch_rows","index":1,"controlIndex":0,"startRow":2,"rows":[["항목","값"],["매출","100"]],"preserveLayout":true}]"#,
+        );
+        assert_eq!(patch_ok.dropped, 0, "{:?}", patch_ok.dropped_reasons);
+        assert_eq!(patch_ok.operations.len(), 1);
+        let mut d_out = String::new();
+        write_operation_json(&mut d_out, &patch_ok.operations[0]);
+        assert!(d_out.contains(r#""kind":"doc.table_patch_rows""#));
+        assert!(d_out.contains(r#""preserveLayout":true"#));
+
+        // Fail-Closed oversized (>256 rows) or unknown field or out-of-range index on doc.table_patch_rows
+        let too_many_rows = format!(
+            r#"[{{"kind":"doc.table_patch_rows","index":0,"startRow":0,"rows":[{}]}}]"#,
+            vec![r#"["a"]"#; 257].join(",")
+        );
+        let r_rows = accepted(&too_many_rows);
+        assert_eq!(r_rows.operations.len(), 0);
+        assert_eq!(r_rows.dropped, 1);
+
+        let extra_field = accepted(
+            r#"[{"kind":"doc.table_patch_rows","index":0,"startRow":0,"rows":[["a"]],"extra":1}]"#,
+        );
+        assert_eq!(extra_field.operations.len(), 0);
     }
 }

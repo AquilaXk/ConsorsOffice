@@ -295,6 +295,23 @@ impl PiiVault {
             CopilotOperation::SheetNote { text, .. } => {
                 *text = self.restore_text(text);
             }
+            CopilotOperation::SheetApplyRangeFormula { formula, .. } => {
+                *formula = self.restore_text(formula);
+            }
+            CopilotOperation::SheetNormalizeColumn { .. } => {}
+            CopilotOperation::SheetMergeBySchema {
+                target_sheet,
+                header_aliases,
+                deduplicate_by,
+                ..
+            } => {
+                *target_sheet = self.restore_text(target_sheet);
+                for (canon, aliases) in header_aliases {
+                    *canon = self.restore_text(canon);
+                    self.restore_vec(aliases);
+                }
+                self.restore_opt(deduplicate_by);
+            }
             CopilotOperation::DocAppend { blocks }
             | CopilotOperation::DocReplaceRange { blocks, .. } => {
                 self.restore_blocks(blocks);
@@ -352,6 +369,13 @@ impl PiiVault {
                         for cell in row {
                             *cell = self.restore_text(cell);
                         }
+                    }
+                }
+            }
+            CopilotOperation::DocTablePatchRows { rows, .. } => {
+                for row in rows {
+                    for cell in row {
+                        *cell = self.restore_text(cell);
                     }
                 }
             }

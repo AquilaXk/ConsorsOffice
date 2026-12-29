@@ -354,6 +354,19 @@ pub fn write_sheet_context_with_budget(
     );
     push_line_with_limit(out, &summary, budget);
 
+    if let Some(schema) = sheet
+        .schema_summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let _ = push_line_with_limit(
+            out,
+            &format!("스키마 요약: {}", escape_context_text(schema)),
+            budget,
+        );
+    }
+
     if separate_volatile {
         parsed.sort_unstable_by_key(|&(r, c, idx)| (r, c, idx));
     } else {
@@ -574,5 +587,26 @@ mod tests {
         assert_eq!(shown, 0);
         assert!(tiny_out.is_empty());
         assert!(coords.is_empty());
+    }
+
+    #[test]
+    fn schema_summary_injects_compact_context_without_raw_cell_dump() {
+        let sheet = SheetContext {
+            name: "BigData".to_string(),
+            cells: Vec::new(),
+            sheet_tabs: vec!["BigData".to_string()],
+            used_range: Some("A1:Z100000".to_string()),
+            total_cells: Some(1_000_000),
+            schema_summary: Some(
+                r#"{"dimensions":{"rows":100000,"cols":26},"columns":[{"c":"A","h":"ID","t":"number"}]}"#
+                    .to_string(),
+            ),
+        };
+        let mut out = String::new();
+        write_sheet_context(&mut out, &sheet, &SelectionContext::default());
+        assert!(out.contains("시트: BigData"));
+        assert!(out.contains("스키마 요약:"));
+        assert!(out.contains("100000"));
+        assert!(out.contains("[이하 1000000칸 생략]"));
     }
 }

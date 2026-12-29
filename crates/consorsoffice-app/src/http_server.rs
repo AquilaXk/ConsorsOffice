@@ -9,7 +9,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::convert_hwp::ShellWriters;
-use crate::copilot::{CopilotEventSink, CopilotStreamClient};
+use crate::copilot::{
+    CopilotEventSink, CopilotStreamClient, CopilotStreamEvent, CopilotStreamKind,
+};
 use crate::hwp_bundle;
 use crate::webui_assets;
 use crate::ConsorsOfficeIpcRouter;
@@ -692,6 +694,51 @@ fn write_sse_frame(stream: &mut TcpStream, event: &str, data: &str) -> bool {
     stream.write_all(frame.as_bytes()).is_ok() && stream.flush().is_ok()
 }
 
+/// Formats a [`CopilotStreamEvent`] as JSON for the SSE `piece` channel (text or telemetry).
+pub(crate) fn format_sse_stream_event_json(ev: &CopilotStreamEvent<'_>) -> String {
+    let req_id = ConsorsOfficeIpcRouter::escape_json_str(ev.request_id);
+    match ev.kind {
+        CopilotStreamKind::Text => {
+            let text = ConsorsOfficeIpcRouter::escape_json_str(ev.text);
+            format!(
+                "{{\"requestId\":\"{req_id}\",\"seq\":{},\"text\":\"{text}\"}}",
+                ev.seq
+            )
+        }
+        CopilotStreamKind::Telemetry(t) => {
+            let phase = ConsorsOfficeIpcRouter::escape_json_str(t.phase_label);
+            let mut out = format!(
+                "{{\"requestId\":\"{req_id}\",\"seq\":{},\"text\":\"\",\"kind\":\"telemetry\",\"phaseLabel\":\"{phase}\"",
+                ev.seq
+            );
+            if let Some(cursor) = t.cursor_target {
+                out.push_str(",\"cursorTarget\":\"");
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, cursor);
+                out.push('"');
+            }
+            if let Some(bounds) = t.affected_bounds {
+                out.push_str(",\"affectedBounds\":\"");
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, bounds);
+                out.push('"');
+            }
+            if !t.warning_cells.is_empty() {
+                out.push_str(",\"warningCells\":[");
+                for (i, cell) in t.warning_cells.iter().take(64).enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push('"');
+                    ConsorsOfficeIpcRouter::escape_json_into(&mut out, cell);
+                    out.push('"');
+                }
+                out.push(']');
+            }
+            out.push('}');
+            out
+        }
+    }
+}
+
 fn dispatch_copilot_sse_request(
     stream: &mut TcpStream,
     cmd: &str,
@@ -712,12 +759,7 @@ fn dispatch_copilot_sse_request(
         if write_failed.get() {
             return;
         }
-        let req_id = ConsorsOfficeIpcRouter::escape_json_str(ev.request_id);
-        let text = ConsorsOfficeIpcRouter::escape_json_str(ev.text);
-        let json = format!(
-            "{{\"requestId\":\"{req_id}\",\"seq\":{},\"text\":\"{text}\"}}",
-            ev.seq
-        );
+        let json = format_sse_stream_event_json(ev);
         if !write_sse_frame(*shared_stream.borrow_mut(), "piece", &json) {
             write_failed.set(true);
             let _ = crate::copilot::cancel::cancel_request(ev.request_id);

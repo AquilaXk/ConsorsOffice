@@ -142,7 +142,8 @@ pub use convert_structured::RichPdfRenderer;
 pub use copilot::{
     ChunkSink, ChunkSinkAction, CopilotAuditEvent, CopilotAuditSink, CopilotEnterpriseGuard,
     CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest, CopilotStreamClient,
-    CopilotStreamEvent, NetworkMode, PiiMode, WireTransportError,
+    CopilotStreamEvent, CopilotStreamKind, CopilotStreamTelemetry, NetworkMode, PiiMode,
+    WireTransportError,
 };
 pub use ffi::*;
 #[cfg(feature = "embed-webui")]

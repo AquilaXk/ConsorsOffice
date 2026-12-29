@@ -296,7 +296,10 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::SheetPivot { .. }
         | CopilotOperation::SheetCondFormat { .. }
         | CopilotOperation::SheetStructure { .. }
-        | CopilotOperation::SheetNote { .. } => write_sheet_layout_operation_json(out, op),
+        | CopilotOperation::SheetNote { .. }
+        | CopilotOperation::SheetApplyRangeFormula { .. }
+        | CopilotOperation::SheetNormalizeColumn { .. }
+        | CopilotOperation::SheetMergeBySchema { .. } => write_sheet_layout_operation_json(out, op),
         CopilotOperation::DocAppend { .. }
         | CopilotOperation::DocReplaceParagraphs { .. }
         | CopilotOperation::DocReplaceSpan { .. }
@@ -306,6 +309,7 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::DocFormatSpan { .. }
         | CopilotOperation::DocFormatParagraph { .. }
         | CopilotOperation::DocTable(_)
+        | CopilotOperation::DocTablePatchRows { .. }
         | CopilotOperation::DocScrubPii => write_doc_operation_json(out, op),
         CopilotOperation::SlideAdd { .. }
         | CopilotOperation::SlideUpdate { .. }
@@ -575,6 +579,69 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             push_json_str(out, text);
             out.push('}');
         }
+        CopilotOperation::SheetApplyRangeFormula {
+            sheet,
+            range,
+            formula,
+        } => {
+            out.push_str("{\"kind\":\"sheet.apply_range_formula\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"range\":");
+            push_json_str(out, range);
+            out.push_str(",\"formula\":");
+            push_json_str(out, formula);
+            out.push('}');
+        }
+        CopilotOperation::SheetNormalizeColumn {
+            sheet,
+            range,
+            normalizer,
+            locale,
+        } => {
+            out.push_str("{\"kind\":\"sheet.normalize_column\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"range\":");
+            push_json_str(out, range);
+            out.push_str(",\"normalizer\":");
+            push_json_str(out, normalizer);
+            if let Some(loc) = locale {
+                out.push_str(",\"locale\":");
+                push_json_str(out, loc);
+            }
+            out.push('}');
+        }
+        CopilotOperation::SheetMergeBySchema {
+            source_sheets,
+            target_sheet,
+            header_aliases,
+            deduplicate_by,
+            include_source_col,
+        } => {
+            out.push_str("{\"kind\":\"sheet.merge_by_schema\",\"sourceSheets\":");
+            write_str_array(out, source_sheets);
+            out.push_str(",\"targetSheet\":");
+            push_json_str(out, target_sheet);
+            if !header_aliases.is_empty() {
+                out.push_str(",\"headerAliases\":{");
+                for (idx, (canon, aliases)) in header_aliases.iter().enumerate() {
+                    if idx > 0 {
+                        out.push(',');
+                    }
+                    push_json_str(out, canon);
+                    out.push(':');
+                    write_str_array(out, aliases);
+                }
+                out.push('}');
+            }
+            if let Some(dedup) = deduplicate_by {
+                out.push_str(",\"deduplicateBy\":");
+                push_json_str(out, dedup);
+            }
+            if *include_source_col {
+                out.push_str(",\"includeSourceCol\":true");
+            }
+            out.push('}');
+        }
         _ => {}
     }
 }
@@ -706,6 +773,21 @@ fn write_doc_operation_json(out: &mut String, op: &CopilotOperation) {
             out.push('}');
         }
         CopilotOperation::DocTable(op) => write_doc_table_json(out, op),
+        CopilotOperation::DocTablePatchRows {
+            index,
+            control_index,
+            start_row,
+            rows,
+            preserve_layout,
+        } => {
+            let _ = write!(out, "{{\"kind\":\"doc.table_patch_rows\",\"index\":{index}");
+            if let Some(ci) = control_index {
+                let _ = write!(out, ",\"controlIndex\":{ci}");
+            }
+            let _ = write!(out, ",\"startRow\":{start_row},\"rows\":");
+            super::op_types::write_str_matrix(out, rows);
+            let _ = write!(out, ",\"preserveLayout\":{preserve_layout}}}");
+        }
         CopilotOperation::DocScrubPii => {
             out.push_str("{\"kind\":\"doc.scrub_pii\"}");
         }

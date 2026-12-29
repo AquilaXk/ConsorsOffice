@@ -84,6 +84,16 @@ pub const MAX_REQ_MCP_TOOL_JSON_NODES: usize = 4_096;
 pub const MAX_DOC_APPEND_BLOCKS: usize = 256;
 pub const MAX_DOC_TABLE_ROWS: usize = 128;
 pub const MAX_DOC_TABLE_COLS: usize = 32;
+/// 결정적 시트 벡터 연산(`sheet.apply_range_formula`·`sheet.normalize_column`·`sheet.merge_by_schema`) 셀 상한.
+pub const MAX_VECTOR_OP_CELLS: usize = 250_000;
+/// `doc.table_patch_rows` 단일 배치 상한(256행, 4,096셀, 256 KiB).
+pub const MAX_TABLE_PATCH_ROWS: usize = 256;
+pub const MAX_TABLE_PATCH_CELLS: usize = 4_096;
+pub const MAX_TABLE_PATCH_BYTES: usize = 256 * 1024;
+/// 대형 시트 스키마·이상치 요약(`context.sheet.schemaSummary`) 바이트 상한.
+pub const MAX_SCHEMA_SUMMARY_BYTES: usize = 4_096;
+/// 대형 문서·한글 개요 요약(`context.doc.outlineSummary`) 바이트 상한.
+pub const MAX_OUTLINE_SUMMARY_BYTES: usize = 32 * 1024;
 pub const MAX_DISCOVERED_MODELS: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,13 +153,54 @@ pub type ChunkSink<'a> = dyn FnMut(&[u8]) -> ChunkSinkAction + 'a;
 pub type CopilotStreamClient<'a> =
     dyn Fn(&CopilotLlmRequest, &mut ChunkSink<'_>) -> Result<String, WireTransportError> + 'a;
 
-/// 스트림으로 받은 모델 글 한 조각. 호스트가 화면으로 보낸다.
+/// 스트림 진행 텔레메트리(커서·단계·영향 범위·경고 셀). Tauri 이벤트 권한 없이 기존 채널·SSE를 재사용한다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopilotStreamTelemetry<'a> {
+    pub cursor_target: Option<&'a str>,
+    pub phase_label: &'a str,
+    pub affected_bounds: Option<&'a str>,
+    pub warning_cells: &'a [&'a str],
+}
+
+/// 스트림 이벤트 유형: 일반 텍스트 조각 또는 진행 텔레메트리.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopilotStreamKind<'a> {
+    Text,
+    Telemetry(CopilotStreamTelemetry<'a>),
+}
+
+/// 스트림으로 받은 모델 글 한 조각 또는 진행 텔레메트리. 호스트가 화면으로 보낸다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CopilotStreamEvent<'a> {
     pub request_id: &'a str,
     /// 요청 안에서 0부터 늘어나는 번호. 화면은 빠진 번호가 있으면 스트림 글을 버리고 최종 응답을 쓴다.
     pub seq: u32,
     pub text: &'a str,
+    pub kind: CopilotStreamKind<'a>,
+}
+
+impl<'a> CopilotStreamEvent<'a> {
+    pub const fn text(request_id: &'a str, seq: u32, text: &'a str) -> Self {
+        Self {
+            request_id,
+            seq,
+            text,
+            kind: CopilotStreamKind::Text,
+        }
+    }
+
+    pub const fn telemetry(
+        request_id: &'a str,
+        seq: u32,
+        telemetry: CopilotStreamTelemetry<'a>,
+    ) -> Self {
+        Self {
+            request_id,
+            seq,
+            text: "",
+            kind: CopilotStreamKind::Telemetry(telemetry),
+        }
+    }
 }
 
 pub type CopilotEventSink<'a> = dyn Fn(&CopilotStreamEvent<'_>) + 'a;
@@ -998,13 +1049,22 @@ pub fn is_valid_a1_coord(raw: &str) -> bool {
 
 /// 셀 범위 문자열을 해석한다. 문자 집합·길이·셀 수(`MAX_SHEET_RANGE_CELLS`)를 넘으면 `None`.
 pub fn parse_bounded_range(raw: &str) -> Option<CellRange> {
+    parse_range_with_cap(raw, MAX_SHEET_RANGE_CELLS)
+}
+
+/// 벡터 연산용 셀 범위 문자열을 해석한다(최대 `MAX_VECTOR_OP_CELLS` = 250,000셀).
+pub fn parse_bounded_vector_range(raw: &str) -> Option<CellRange> {
+    parse_range_with_cap(raw, MAX_VECTOR_OP_CELLS)
+}
+
+fn parse_range_with_cap(raw: &str, max_cells: usize) -> Option<CellRange> {
     let t = raw.trim();
     if t.is_empty() || t.len() > 40 || !t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b':') {
         return None;
     }
     CellRange::parse(t)
         .ok()
-        .filter(|r| r.cell_count() <= MAX_SHEET_RANGE_CELLS)
+        .filter(|r| r.cell_count() <= max_cells)
 }
 
 pub fn is_valid_range_ref(raw: &str) -> bool {

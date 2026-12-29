@@ -806,3 +806,415 @@ fn unicode_case_folding_sheet_op_comparison() {
     };
     assert!(check_sheet_op(&session, &op_unicode).is_ok());
 }
+
+fn dispatch_sheet(payload: &str, owner: &str) -> Result<String, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch_for_owner("evaluate_sheet", payload, owner)
+}
+
+fn open_test_session(sheets: &[&str], owner: &str) -> String {
+    let list = sheets
+        .iter()
+        .map(|s| format!("\"{s}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let res = dispatch_sheet(
+        &format!(r#"{{"sessionAction":"open","sheets":[{list}]}}"#),
+        owner,
+    )
+    .unwrap();
+    let v: serde_json::Value = serde_json::from_str(&res).unwrap();
+    v["session"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn dry_run_evaluates_fork_with_errors_and_leaves_live_session_untouched() {
+    let owner = "dry-run-owner";
+    let id = open_test_session(&["Data"], owner);
+    let mut changes = Vec::new();
+    for r in 1..=200 {
+        changes.push(format!(r#"{{"sheet":"Data","cell":"A{r}","value":"{r}"}}"#));
+        changes.push(format!(
+            r#"{{"sheet":"Data","cell":"B{r}","value":"=A{r}*2"}}"#
+        ));
+    }
+    let apply_payload = format!(
+        r#"{{"sessionAction":"apply","session":"{id}","recalc":true,"changes":[{}]}}"#,
+        changes.join(",")
+    );
+    dispatch_sheet(&apply_payload, owner).unwrap();
+
+    // Dry-run a write + a #DIV/0! formula + an apply_range_formula vectorOp
+    let dry_payload = format!(
+        r#"{{
+            "sessionAction":"dryRun",
+            "session":"{id}",
+            "changes":[
+                {{"sheet":"Data","cell":"A1","value":"100"}},
+                {{"sheet":"Data","cell":"C1","value":"=1/0"}}
+            ],
+            "vectorOp":{{"op":"apply_range_formula","sheet":"Data","range":"D1:D50","formula":"=A1+B1"}}
+        }}"#
+    );
+    let dry_res = dispatch_sheet(&dry_payload, owner).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&dry_res).unwrap();
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["formulaErrors"], 1);
+    assert_eq!(v["errorSamples"].as_array().unwrap().len(), 1);
+    assert_eq!(v["errorSamples"][0]["error"], "#DIV/0!");
+    assert_eq!(v["errorSamples"][0]["cell"], "C1");
+    assert!(v["changedCount"].as_u64().unwrap() >= 52);
+    assert!(v["sampleDiff"].as_array().unwrap().len() <= 32);
+    assert_eq!(v["affectedBounds"]["sheet"], "Data");
+
+    // Dry-run a structure row insertion on fork and verify live session stays untouched
+    let struct_dry = format!(
+        r#"{{
+            "sessionAction":"dryRun",
+            "session":"{id}",
+            "structure":{{"sheet":"Data","axis":"row","op":"insert","at":2,"count":1}}
+        }}"#
+    );
+    let struct_res = dispatch_sheet(&struct_dry, owner).unwrap();
+    let sv: serde_json::Value = serde_json::from_str(&struct_res).unwrap();
+    assert_eq!(sv["ok"], true);
+    assert!(sv["changedCount"].as_u64().unwrap() >= 1);
+
+    // Live session must be 100% untouched!
+    let handle = registry().checkout(&id, owner, Instant::now()).unwrap();
+    let session = handle.lock().unwrap();
+    let s0 = session.sheet_at(0).unwrap();
+    assert_eq!(s0.get_raw_cell("A1"), Some("1"));
+    assert_eq!(s0.get_raw_cell("A2"), Some("2"));
+    assert_eq!(s0.get_raw_cell("C1"), None);
+    assert_eq!(s0.get_raw_cell("D1"), None);
+    drop(session);
+    registry().close(&id, owner);
+}
+
+#[test]
+fn dry_run_fail_closed_on_oversized_range_and_invalid_timeout() {
+    let owner = "dry-run-fail-closed";
+    let id = open_test_session(&["S"], owner);
+
+    // Timeout > 500ms rejected
+    let bad_time =
+        format!(r#"{{"sessionAction":"dryRun","session":"{id}","maxTimeMs":501,"changes":[]}}"#);
+    assert!(matches!(
+        dispatch_sheet(&bad_time, owner),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+
+    // Timeout == 0 rejected
+    let zero_time =
+        format!(r#"{{"sessionAction":"dryRun","session":"{id}","maxTimeMs":0,"changes":[]}}"#);
+    assert!(matches!(
+        dispatch_sheet(&zero_time, owner),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+
+    // Oversized vector op range (>250,000 cells: 26 * 10,000 = 260,000) rejected Fail-Closed
+    let huge_vec = format!(
+        r#"{{
+            "sessionAction":"dryRun",
+            "session":"{id}",
+            "vectorOp":{{"op":"apply_range_formula","sheet":"S","range":"A1:Z10000","formula":"=1+1"}}
+        }}"#
+    );
+    assert!(matches!(
+        dispatch_sheet(&huge_vec, owner),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+    registry().close(&id, owner);
+}
+
+#[test]
+fn summarize_caps_output_at_1536_bytes_and_detects_schema_and_outliers() {
+    let owner = "summarize-owner";
+    let id = open_test_session(&["Sales"], owner);
+    let mut changes = vec![
+        r#"{"sheet":"Sales","cell":"A1","value":"일자"}"#.to_string(),
+        r#"{"sheet":"Sales","cell":"B1","value":"금액"}"#.to_string(),
+        r#"{"sheet":"Sales","cell":"C1","value":"부서"}"#.to_string(),
+    ];
+    for r in 2..=300 {
+        let date_val = format!("2026-01-{:02}", ((r - 2) % 28) + 1);
+        let amt_val = if r == 50 {
+            "TBD".to_string()
+        } else {
+            format!("{}", r * 100)
+        };
+        changes.push(format!(
+            r#"{{"sheet":"Sales","cell":"A{r}","value":"{date_val}"}}"#
+        ));
+        changes.push(format!(
+            r#"{{"sheet":"Sales","cell":"B{r}","value":"{amt_val}"}}"#
+        ));
+        if r % 10 != 0 {
+            changes.push(format!(
+                r#"{{"sheet":"Sales","cell":"C{r}","value":"팀{}"}}"#,
+                r % 5
+            ));
+        }
+    }
+    let apply_payload = format!(
+        r#"{{"sessionAction":"apply","session":"{id}","recalc":false,"changes":[{}]}}"#,
+        changes.join(",")
+    );
+    dispatch_sheet(&apply_payload, owner).unwrap();
+
+    let sum_res = dispatch_sheet(
+        &format!(r#"{{"sessionAction":"summarize","session":"{id}","sheet":"Sales"}}"#),
+        owner,
+    )
+    .unwrap();
+    assert!(
+        sum_res.len() <= 1_536,
+        "summary exceeded 1536 bytes: {}",
+        sum_res.len()
+    );
+    let v: serde_json::Value = serde_json::from_str(&sum_res).unwrap();
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["sheet"], "Sales");
+    assert_eq!(v["dimensions"]["rows"], 300);
+    assert_eq!(v["dimensions"]["cols"], 3);
+    let cols = v["columns"].as_array().unwrap();
+    assert_eq!(cols.len(), 3);
+    assert_eq!(cols[0]["t"], "date");
+    assert_eq!(cols[1]["t"], "number");
+    assert_eq!(cols[2]["t"], "string");
+    assert!(cols[2]["n"].as_u64().unwrap() > 0);
+    assert_eq!(v["sampleRows"].as_array().unwrap().len(), 5);
+    let outliers = v["outlierRows"].as_array().unwrap();
+    assert!(!outliers.is_empty());
+    assert_eq!(outliers[0]["r"], 50);
+    assert_eq!(outliers[0]["c"], "B");
+    assert_eq!(outliers[0]["v"], "TBD");
+    assert_eq!(outliers[0]["exp"], "number");
+    assert_eq!(outliers[0]["got"], "string");
+
+    // Wide 40-column sheet must clip Fail-Closed <= 1,536 bytes and set truncated: true
+    let wide_id = open_test_session(&["Wide"], owner);
+    let mut wide_changes = Vec::new();
+    for c in 0..40u32 {
+        let hdr = PackedCellCoordinate::new(0, c).unwrap().to_a1();
+        let val = PackedCellCoordinate::new(1, c).unwrap().to_a1();
+        wide_changes.push(format!(
+            r#"{{"sheet":"Wide","cell":"{hdr}","value":"VeryLongColumnHeaderName_{c:02}"}}"#
+        ));
+        wide_changes.push(format!(
+            r#"{{"sheet":"Wide","cell":"{val}","value":"{}"}}"#,
+            c * 10
+        ));
+    }
+    dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"apply","session":"{wide_id}","recalc":false,"changes":[{}]}}"#,
+            wide_changes.join(",")
+        ),
+        owner,
+    )
+    .unwrap();
+    let wide_res = dispatch_sheet(
+        &format!(r#"{{"sessionAction":"summarize","session":"{wide_id}"}}"#),
+        owner,
+    )
+    .unwrap();
+    assert!(
+        wide_res.len() <= 1_536,
+        "wide summary exceeded 1536 bytes: {}",
+        wide_res.len()
+    );
+    let wv: serde_json::Value = serde_json::from_str(&wide_res).unwrap();
+    assert_eq!(wv["ok"], true);
+    assert_eq!(wv["truncated"], true);
+
+    registry().close(&id, owner);
+    registry().close(&wide_id, owner);
+}
+
+#[test]
+fn vector_op_apply_range_formula_normalize_and_merge_by_schema() {
+    let owner = "vector-op-owner";
+    let id = open_test_session(&["Q1", "Q2"], owner);
+
+    // Seed Q1 and Q2 with different column orders & dirty formats
+    let seed = format!(
+        r#"{{
+            "sessionAction":"apply",
+            "session":"{id}",
+            "recalc":true,
+            "changes":[
+                {{"sheet":"Q1","cell":"A1","value":"Name"}},
+                {{"sheet":"Q1","cell":"B1","value":"Revenue"}},
+                {{"sheet":"Q1","cell":"C1","value":"Date"}},
+                {{"sheet":"Q1","cell":"D1","value":"Phone"}},
+                {{"sheet":"Q1","cell":"A2","value":"  Alice  "}},
+                {{"sheet":"Q1","cell":"B2","value":"₩1,200원"}},
+                {{"sheet":"Q1","cell":"C2","value":"2026년 3월 5일"}},
+                {{"sheet":"Q1","cell":"D2","value":"+82-10-1234-5678"}},
+                {{"sheet":"Q1","cell":"A3","value":"Bob"}},
+                {{"sheet":"Q1","cell":"B3","value":"TBD"}},
+                {{"sheet":"Q1","cell":"C3","value":"2026-02-30"}},
+                {{"sheet":"Q1","cell":"D3","value":"invalid-phone"}},
+                {{"sheet":"Q2","cell":"A1","value":"매출"}},
+                {{"sheet":"Q2","cell":"B1","value":"성명"}},
+                {{"sheet":"Q2","cell":"A2","value":"5000"}},
+                {{"sheet":"Q2","cell":"B2","value":"Carol"}},
+                {{"sheet":"Q2","cell":"A3","value":"1200"}},
+                {{"sheet":"Q2","cell":"B3","value":"Alice"}}
+            ]
+        }}"#
+    );
+    dispatch_sheet(&seed, owner).unwrap();
+
+    // 1. normalize_column dryRun: true -> warns on TBD, live untouched
+    let norm_dry = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":true,"op":"sheet.normalize_column","sheet":"Q1","range":"B2:B3","normalizer":"number_clean"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let nd: serde_json::Value = serde_json::from_str(&norm_dry).unwrap();
+    assert_eq!(nd["ok"], true);
+    assert_eq!(nd["dryRun"], true);
+    assert_eq!(nd["changedCount"], 1);
+    assert_eq!(nd["coercionWarnings"].as_array().unwrap().len(), 1);
+    assert_eq!(nd["coercionWarnings"][0]["cell"], "B3");
+
+    // 2. Commit normalize_column for trim_whitespace, number_clean, date_iso, phone_kr
+    dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"Q1","range":"A2:A3","normalizer":"trim_whitespace"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"Q1","range":"B2:B3","normalizer":"number_clean"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let date_res = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"Q1","range":"C2:C3","normalizer":"date_iso"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let dv: serde_json::Value = serde_json::from_str(&date_res).unwrap();
+    assert_eq!(dv["coercionWarnings"].as_array().unwrap().len(), 1);
+    assert_eq!(dv["coercionWarnings"][0]["cell"], "C3");
+    let phone_res = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"Q1","range":"D2:D3","normalizer":"phone_kr"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let pv: serde_json::Value = serde_json::from_str(&phone_res).unwrap();
+    assert_eq!(pv["coercionWarnings"].as_array().unwrap().len(), 1);
+
+    // 3. apply_range_formula with pagination (deltaLimit: 1)
+    let form_res = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"deltaLimit":1,"op":"sheet.apply_range_formula","sheet":"Q1","range":"E2:E3","formula":"=B2*10"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let fv: serde_json::Value = serde_json::from_str(&form_res).unwrap();
+    assert_eq!(fv["ok"], true);
+    assert_eq!(fv["deltaTotal"], 2);
+    assert_eq!(fv["deltaCells"].as_array().unwrap().len(), 1);
+    assert_eq!(fv["deltaTruncated"], true);
+
+    // 4. merge_by_schema with header aliases + deduplicateBy + includeSourceCol
+    let merge_res = dispatch_sheet(
+        &format!(
+            r#"{{
+                "sessionAction":"vectorOp",
+                "session":"{id}",
+                "dryRun":false,
+                "op":"sheet.merge_by_schema",
+                "sourceSheets":["Q1","Q2"],
+                "targetSheet":"Merged",
+                "headerAliases":{{"이름":["Name","성명"],"금액":["Revenue","매출"]}},
+                "deduplicateBy":"이름",
+                "includeSourceCol":true
+            }}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let mv: serde_json::Value = serde_json::from_str(&merge_res).unwrap();
+    assert_eq!(mv["ok"], true);
+    assert_eq!(mv["dryRun"], false);
+
+    // Verify committed workbook state
+    let handle = registry().checkout(&id, owner, Instant::now()).unwrap();
+    let session = handle.lock().unwrap();
+    let q1_idx = session.workbook().sheet_index("Q1").unwrap();
+    let m_idx = session.workbook().sheet_index("Merged").unwrap();
+    let q1 = session.sheet_at(q1_idx).unwrap();
+    let merged = session.sheet_at(m_idx).unwrap();
+    assert_eq!(q1.get_raw_cell("A2"), Some("Alice"));
+    assert_eq!(q1.get_raw_cell("B2"), Some("1200"));
+    assert_eq!(q1.get_raw_cell("B3"), Some("TBD"));
+    assert_eq!(q1.get_raw_cell("C2"), Some("2026-03-05"));
+    assert_eq!(q1.get_raw_cell("C3"), Some("2026-02-30"));
+    assert_eq!(q1.get_raw_cell("D2"), Some("010-1234-5678"));
+    assert_eq!(q1.get_raw_cell("E2"), Some("=B2*10"));
+    assert_eq!(q1.get_raw_cell("E3"), Some("=B3*10"));
+    assert_eq!(merged.get_raw_cell("A1"), Some("이름"));
+    assert_eq!(merged.get_raw_cell("B1"), Some("금액"));
+    assert_eq!(merged.get_raw_cell("A2"), Some("Alice"));
+    assert_eq!(merged.get_raw_cell("B2"), Some("1200"));
+    assert_eq!(merged.get_raw_cell("A3"), Some("Bob"));
+    // Carol from Q2 is row 4 (Alice from Q2 was deduplicated!)
+    assert_eq!(merged.get_raw_cell("A4"), Some("Carol"));
+    assert_eq!(merged.get_raw_cell("B4"), Some("5000"));
+    assert_eq!(merged.get_raw_cell("A5"), None);
+    drop(session);
+
+    // Fail-Closed check: invalid deltaLimit > 4096 rejected
+    let bad_lim = format!(
+        r#"{{"sessionAction":"vectorOp","session":"{id}","deltaLimit":5000,"op":"normalize_column","sheet":"Q1","range":"A2:A3","normalizer":"uppercase"}}"#
+    );
+    assert!(matches!(
+        dispatch_sheet(&bad_lim, owner),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+    registry().close(&id, owner);
+}
+
+#[test]
+fn sse_stream_event_json_forwards_text_and_telemetry_cleanly() {
+    use crate::copilot::{CopilotStreamEvent, CopilotStreamTelemetry};
+    let text_ev = CopilotStreamEvent::text("req-1", 0, "hello");
+    let text_json = crate::http_server::format_sse_stream_event_json(&text_ev);
+    assert_eq!(text_json, r#"{"requestId":"req-1","seq":0,"text":"hello"}"#);
+
+    let warnings = ["B3", "C5"];
+    let tel_ev = CopilotStreamEvent::telemetry(
+        "req-1",
+        1,
+        CopilotStreamTelemetry {
+            cursor_target: Some("Data!D2:D50"),
+            phase_label: "검증 중",
+            affected_bounds: Some("Data!A1:D50"),
+            warning_cells: &warnings,
+        },
+    );
+    let tel_json = crate::http_server::format_sse_stream_event_json(&tel_ev);
+    let parsed: serde_json::Value = serde_json::from_str(&tel_json).unwrap();
+    assert_eq!(parsed["requestId"], "req-1");
+    assert_eq!(parsed["seq"], 1);
+    assert_eq!(parsed["kind"], "telemetry");
+    assert_eq!(parsed["phaseLabel"], "검증 중");
+    assert_eq!(parsed["cursorTarget"], "Data!D2:D50");
+    assert_eq!(parsed["affectedBounds"], "Data!A1:D50");
+    assert_eq!(parsed["warningCells"], serde_json::json!(["B3", "C5"]));
+}

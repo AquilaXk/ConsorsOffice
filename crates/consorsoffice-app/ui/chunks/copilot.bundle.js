@@ -38457,7 +38457,7 @@
       if (typeof invokeIpc !== "function") return false;
       const b = bridge();
       if (b && typeof b.isAvailable === "function") return Boolean(b.isAvailable());
-      if (typeof host.window !== "undefined" && !host.__TAURI_INTERNALS__) return false;
+      if (typeof host.window !== "undefined") return false;
       return true;
     }
 

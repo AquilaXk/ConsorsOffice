@@ -12,11 +12,14 @@
 use std::fmt::Write;
 
 use crate::doc_engine::odt::write::push_odt_text;
+use crate::rich_bibliography::safe_tag;
+use crate::rich_document::RichToc;
+use crate::rich_toc_source::parse_block_instruction;
 use crate::rich_word_features::{
     field_code_verb, safe_bookmark_name, safe_field_code, MAX_BOOKMARKS,
 };
 use crate::xml_stream::{attr, Attrs};
-use crate::{RichRun, XmlSanitizer};
+use crate::{RichBlock, RichRun, XmlSanitizer};
 
 // ---------------------------------------------------------------- ODT writer
 
@@ -42,6 +45,33 @@ pub(crate) fn odt_write_bookmark_end(out: &mut String, name: Option<&str>) {
     }
 }
 
+/// Extracts the primary and optional sub-entry from an `XE "main[:sub]" ...` field instruction.
+fn parse_xe_terms(rest: &str) -> Option<(String, Option<String>)> {
+    let after_quote = rest.strip_prefix('"')?;
+    let mut raw = String::new();
+    let mut chars = after_quote.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            if let Some(escaped) = chars.next() {
+                raw.push(escaped);
+            }
+        } else if c == '"' {
+            break;
+        } else {
+            raw.push(c);
+        }
+    }
+    if raw.is_empty() {
+        return None;
+    }
+    match raw.split_once(':') {
+        Some((main, sub)) if !main.is_empty() && !sub.is_empty() => {
+            Some((sub.to_string(), Some(main.to_string())))
+        }
+        _ => Some((raw, None)),
+    }
+}
+
 /// Emits an ODF 1.3 field element for `code` (validated via [`safe_field_code`]) around `text`.
 /// Returns `true` when emitted, `false` when the caller should fall back to plain text.
 pub(crate) fn odt_write_coded_field(
@@ -55,6 +85,21 @@ pub(crate) fn odt_write_coded_field(
     };
     let verb = field_code_verb(&safe);
     let rest = safe.strip_prefix(verb).unwrap_or("").trim();
+    if verb == "XE" {
+        let Some((string_val, key1)) = parse_xe_terms(rest) else {
+            return false;
+        };
+        let _ = write!(
+            out,
+            "<text:alphabetical-index-mark text:string-value=\"{}\"",
+            XmlSanitizer::escape(&string_val)
+        );
+        if let Some(k1) = key1 {
+            let _ = write!(out, " text:key1=\"{}\"", XmlSanitizer::escape(&k1));
+        }
+        let _ = write!(out, " eo:field-code=\"{}\"/>", XmlSanitizer::escape(&safe));
+        return true;
+    }
     let (open, close): (String, &'static str) = match verb {
         "DATE" => (
             "<text:date text:fixed=\"false\">".to_string(),
@@ -103,6 +148,19 @@ pub(crate) fn odt_write_coded_field(
                     XmlSanitizer::escape(seq)
                 ),
                 "</text:sequence>",
+            )
+        }
+        "CITATION" => {
+            let Some(tag) = rest.split(' ').next().and_then(safe_tag) else {
+                return false;
+            };
+            (
+                format!(
+                    "<text:bibliography-mark text:identifier=\"{}\" text:bibliography-type=\"book\" eo:field-code=\"{}\">",
+                    XmlSanitizer::escape(tag),
+                    XmlSanitizer::escape(&safe)
+                ),
+                "</text:bibliography-mark>",
             )
         }
         _ => return false,
@@ -182,8 +240,40 @@ impl OdtWordState {
         }
     }
 
-    /// Recognizes ODF coded field elements (`text:date`, `text:time`, `text:bookmark-ref`, `text:sequence`).
-    pub(crate) fn on_field_start(&mut self, tag: &str, attrs: &Attrs<'_>) -> bool {
+    /// Recognizes ODF coded field elements (`text:date`, `text:time`, `text:bookmark-ref`,
+    /// `text:sequence`, `text:bibliography-mark`, and point `text:alphabetical-index-mark`).
+    pub(crate) fn on_field_start(
+        &mut self,
+        tag: &str,
+        attrs: &Attrs<'_>,
+        runs: Option<&mut Vec<RichRun>>,
+    ) -> bool {
+        if tag == "text:alphabetical-index-mark" {
+            let code = attr(attrs, "eo:field-code")
+                .as_deref()
+                .and_then(safe_field_code)
+                .filter(|c| field_code_verb(c) == "XE")
+                .or_else(|| {
+                    let val = attr(attrs, "text:string-value")?;
+                    let val = val.trim();
+                    if val.is_empty() {
+                        return None;
+                    }
+                    let combined = match attr(attrs, "text:key1").as_deref().map(str::trim) {
+                        Some(k1) if !k1.is_empty() => format!("{k1}:{val}"),
+                        _ => val.to_string(),
+                    };
+                    let escaped = combined.replace('\\', "\\\\").replace('"', "\\\"");
+                    safe_field_code(&format!("XE \"{escaped}\""))
+                });
+            if let (Some(code), Some(runs)) = (code, runs) {
+                runs.push(RichRun {
+                    field_code: Some(code),
+                    ..RichRun::default()
+                });
+            }
+            return true;
+        }
         let code = match tag {
             "text:date" => Some("DATE".to_string()),
             "text:time" => Some("TIME".to_string()),
@@ -202,6 +292,16 @@ impl OdtWordState {
             "text:sequence" => attr(attrs, "text:name")
                 .as_deref()
                 .and_then(|name| safe_field_code(&format!("SEQ {name}"))),
+            "text:bibliography-mark" => attr(attrs, "eo:field-code")
+                .as_deref()
+                .and_then(safe_field_code)
+                .filter(|c| field_code_verb(c) == "CITATION")
+                .or_else(|| {
+                    attr(attrs, "text:identifier")
+                        .as_deref()
+                        .and_then(safe_tag)
+                        .and_then(|t| safe_field_code(&format!("CITATION {t} \\l 1042")))
+                }),
             _ => return false,
         };
         self.active_field_code = code;
@@ -211,7 +311,11 @@ impl OdtWordState {
     pub(crate) fn on_field_end(&mut self, tag: &str) -> bool {
         if matches!(
             tag,
-            "text:date" | "text:time" | "text:bookmark-ref" | "text:sequence"
+            "text:date"
+                | "text:time"
+                | "text:bookmark-ref"
+                | "text:sequence"
+                | "text:bibliography-mark"
         ) {
             self.active_field_code = None;
             true
@@ -259,7 +363,7 @@ pub(crate) fn hwpx_coded_field_begin(field_id: u32, code: &str) -> Option<String
     }
     let field_type = match verb {
         "DATE" | "TIME" => "DATE",
-        "REF" | "PAGEREF" => "CROSSREF",
+        "REF" | "PAGEREF" | "CITATION" | "XE" => "CROSSREF",
         "SEQ" => "FORMULA",
         _ => return None,
     };
@@ -294,4 +398,127 @@ pub(crate) fn hwpx_field_code_from_begin(field_type: &str, param: &str) -> Optio
         (matches!(field_type, "DATE" | "DOC_DATE") && param.trim().is_empty())
             .then(|| "DATE".to_string())
     })
+}
+
+/// OPF metadata key storing generated block roles (`TOC \c`, `INDEX`, `BIBLIOGRAPHY`, `TOC`) in HWPX (PD-1120).
+pub(crate) const HWPX_GENERATED_BLOCKS_META: &str = "eoGeneratedBlocks";
+const MAX_HWPX_GEN_META_BYTES: usize = 65_536;
+const MAX_HWPX_GEN_ENTRIES: usize = 5_000;
+
+fn encode_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[usize::from(b >> 4)] as char);
+        out.push(HEX[usize::from(b & 0x0f)] as char);
+    }
+    out
+}
+
+fn decode_hex_utf8(hex: &str, max_bytes: usize) -> Option<String> {
+    if hex.is_empty() || !hex.len().is_multiple_of(2) || hex.len() / 2 > max_bytes {
+        return None;
+    }
+    let bytes = hex.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.chunks_exact(2) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        out.push(((hi << 4) | lo) as u8);
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Encodes generated block metadata (`RichToc`, `toc_page`, `toc_dots`, `RichTocSource`) for HWPX OPF `<opf:meta>`.
+pub(crate) fn encode_hwpx_generated_blocks(blocks: &[RichBlock]) -> Option<String> {
+    let mut out = String::new();
+    let mut count = 0usize;
+    for (idx, block) in blocks.iter().enumerate() {
+        let RichBlock::Paragraph(p) = block else {
+            continue;
+        };
+        let Some(role) = p.toc else {
+            continue;
+        };
+        if count >= MAX_HWPX_GEN_ENTRIES {
+            break;
+        }
+        let role_ch = match role {
+            RichToc::Title => 'T',
+            RichToc::Group => 'G',
+            RichToc::Entry(lvl) if (1..=9).contains(&lvl) => (b'0' + lvl) as char,
+            RichToc::Entry(_) => continue,
+        };
+        let page = p.toc_page.unwrap_or(0);
+        let dots = u8::from(p.toc_page.is_some() && p.toc_dots);
+        let instr_hex = p
+            .toc_source
+            .as_ref()
+            .and_then(|s| s.instruction(false))
+            .map(|s| encode_hex(s.as_bytes()))
+            .unwrap_or_default();
+        let entry = format!("{idx}:{role_ch}:{page}:{dots}:{instr_hex}");
+        let sep = usize::from(!out.is_empty());
+        if out.len().saturating_add(sep).saturating_add(entry.len()) > MAX_HWPX_GEN_META_BYTES {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(';');
+        }
+        out.push_str(&entry);
+        count += 1;
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Restores generated block metadata from HWPX OPF `<opf:meta>` onto decoded `blocks` (fail-closed).
+pub(crate) fn apply_hwpx_generated_blocks(meta: &str, blocks: &mut [RichBlock]) {
+    if meta.is_empty() || meta.len() > MAX_HWPX_GEN_META_BYTES {
+        return;
+    }
+    for (seen, item) in meta.split(';').enumerate() {
+        if seen >= MAX_HWPX_GEN_ENTRIES {
+            break;
+        }
+        let mut parts = item.splitn(5, ':');
+        let (Some(idx_s), Some(role_s), Some(page_s), Some(dots_s), Some(instr_hex)) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            continue;
+        };
+        let Ok(idx) = idx_s.parse::<usize>() else {
+            continue;
+        };
+        let Some(RichBlock::Paragraph(p)) = blocks.get_mut(idx) else {
+            continue;
+        };
+        let role = match role_s {
+            "T" => RichToc::Title,
+            "G" => RichToc::Group,
+            s if s.len() == 1 => match s.as_bytes()[0] {
+                b'1'..=b'9' => RichToc::Entry(s.as_bytes()[0] - b'0'),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let Ok(page_num) = page_s.parse::<u32>() else {
+            continue;
+        };
+        let toc_source = if instr_hex.is_empty() {
+            None
+        } else {
+            match decode_hex_utf8(instr_hex, 256).and_then(|s| parse_block_instruction(&s)) {
+                Some(src) => Some(src),
+                None => continue,
+            }
+        };
+        p.toc = Some(role);
+        p.toc_page = (page_num > 0).then_some(page_num);
+        p.toc_dots = page_num > 0 && dots_s == "1";
+        p.toc_source = toc_source.map(Box::new);
+    }
 }

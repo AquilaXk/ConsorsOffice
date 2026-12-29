@@ -26,6 +26,44 @@
     "chevron-up": ["M5.5 15L12 8.5L18.5 15"],
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
+    "arrow-left": ["M19.5 12H4.5", "M11 6L4.5 12L11 18"],
+    // Citation & bibliography 1:1 icons measured from reference captures (PD-1120 real-capture rework).
+    "cite-check": ["M5 13L9.5 17.5L19 7"],
+    "cite-placeholder": [
+      "M9.2 8.2C9.4 6.6 10.6 5.6 12.2 5.6C13.9 5.6 15 6.6 15 8.1C15 9.5 13.8 10.3 12.7 11.3C12.1 11.9 11.9 12.6 11.9 13.8",
+      "M11.9 17.8H11.91",
+    ],
+    "cite-add-source": [
+      "M4 5.5H11.5V19H4Z",
+      "M11.5 5.5H19V19H11.5Z",
+      "M6.5 9.5H9",
+      "M6.5 13H9",
+      "M14 9.5H16.5",
+      "M14 13H16.5",
+      "M17.5 3.5V7.5",
+      "M15.5 5.5H19.5",
+    ],
+    "cite-add-placeholder": [
+      "M5 4H14L17.5 7.5V19.5H5Z",
+      "M14 4V7.5H17.5",
+      "M8.5 11C7.6 11.8 7.6 13.2 8.5 14",
+      "M10 12.5H12.5",
+      "M14 11C14.9 11.8 14.9 13.2 14 14",
+      "M19.2 13.8C19.2 12.8 20 12.2 21 12.2C22 12.2 22.6 12.8 22.6 13.7C22.6 14.6 21.8 15.1 21.1 15.8V16.5",
+      "M21.1 19H21.11",
+    ],
+    "bib-insert": [
+      "M3.5 5H10.5V18.5H3.5Z",
+      "M10.5 5H17.5V12",
+      "M12 15.5H20.5",
+      "M17.5 12.5L20.5 15.5L17.5 18.5",
+    ],
+    "bib-update": [
+      "M5 4H13.5L17 7.5V19.5H5Z",
+      "M13.5 4V7.5H17",
+      "M20 7.5V14.5",
+      "M20 17.5H20.01",
+    ],
     // Concept: format painter (PD-395) and copilot panel (PD-388, PD-475). The brush is a colour pictogram below.
     "thumbs-up": [
       "M3.5 10.5H7.5V20.5H3.5Z",

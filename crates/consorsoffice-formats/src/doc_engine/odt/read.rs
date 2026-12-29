@@ -10,12 +10,13 @@ use super::read_styles::{merge_span_fmt, read_styles_into, StyleProps};
 use super::read_table::{read_frame, OdtTableState, OdtTableStylesMap};
 use crate::decode_budget::DecodeBudget;
 use crate::doc_engine::{decode_xml_part_strict, part_bytes_ci};
-use crate::rich_document::{safe_link_target, RichToc};
+use crate::rich_document::{safe_link_target, RichToc, RichTocSource};
 use crate::rich_image::{safe_package_path, ImageBudget};
 use crate::rich_table::{
     estimate_cell_paragraphs_bytes, join_rich_cell_paragraphs, run_extra_metadata_bytes,
     TableAssembler, MAX_CELL_PARAGRAPH_ENTRIES, MAX_PADDED_COLUMNS,
 };
+use crate::rich_toc_source::{safe_caption_label, safe_switches};
 use crate::rich_xml::{check_paragraph_depth, take_toc_page, toc_role_from_name, CharFmt};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
@@ -31,6 +32,7 @@ pub(super) struct Para {
     pub(super) style: StyleProps,
     pub(super) outline: u8,
     pub(super) toc: Option<RichToc>,
+    pub(super) toc_source: Option<RichTocSource>,
     /// Number of a `_Toc` bookmark that starts in the paragraph.
     pub(super) bookmark: Option<u32>,
     /// The entry style is not the `Plain` (blank tab fill) variant.
@@ -83,6 +85,7 @@ pub(super) struct OdtWalker<'a> {
     /// Header and footer text: a page-number field is kept as a field run.
     pub(super) frame_mode: bool,
     in_field: bool,
+    active_toc_source: Option<RichTocSource>,
     pub(super) notes: OdtNotesState,
     pub(super) section_master_pages: Vec<(usize, String)>,
 }
@@ -118,6 +121,7 @@ impl<'a> OdtWalker<'a> {
             pending_master_page: None,
             frame_mode: false,
             in_field: false,
+            active_toc_source: None,
             notes: OdtNotesState::default(),
             section_master_pages: Vec::new(),
         }
@@ -165,13 +169,65 @@ impl<'a> OdtWalker<'a> {
                 self.link = attr(attrs, "xlink:href")
                     .and_then(|href| safe_link_target(&href).map(str::to_string));
             }
+            "text:illustration-index" => {
+                let label = attr(attrs, "eo:toc-label")
+                    .as_deref()
+                    .and_then(safe_caption_label)
+                    .map(str::to_string);
+                let switches = attr(attrs, "eo:toc-switches")
+                    .as_deref()
+                    .and_then(safe_switches)
+                    .map(str::to_string);
+                self.active_toc_source =
+                    label.and_then(|l| RichTocSource::Captions { label: l, switches }.checked());
+            }
+            "text:illustration-index-source" if self.active_toc_source.is_none() => {
+                if let Some(label) = attr(attrs, "text:caption-sequence-name")
+                    .as_deref()
+                    .and_then(safe_caption_label)
+                {
+                    self.active_toc_source = RichTocSource::Captions {
+                        label: label.to_string(),
+                        switches: None,
+                    }
+                    .checked();
+                }
+            }
+            "text:alphabetical-index" => {
+                let columns = attr(attrs, "eo:toc-cols")
+                    .as_deref()
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(1);
+                let right_align = attr(attrs, "eo:toc-right")
+                    .as_deref()
+                    .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+                let switches = attr(attrs, "eo:toc-switches")
+                    .as_deref()
+                    .and_then(safe_switches)
+                    .map(str::to_string);
+                self.active_toc_source = RichTocSource::Index {
+                    columns,
+                    right_align,
+                    switches,
+                }
+                .checked();
+            }
+            "text:bibliography" => {
+                let switches = attr(attrs, "eo:toc-switches")
+                    .as_deref()
+                    .and_then(safe_switches)
+                    .map(str::to_string);
+                self.active_toc_source = RichTocSource::Bibliography { switches }.checked();
+            }
             "text:bookmark-start"
             | "text:bookmark-end"
             | "text:bookmark"
             | "text:date"
             | "text:time"
             | "text:bookmark-ref"
-            | "text:sequence" => self.notes.on_word_start(name, attrs, &mut self.paras),
+            | "text:sequence"
+            | "text:alphabetical-index-mark"
+            | "text:bibliography-mark" => self.notes.on_word_start(name, attrs, &mut self.paras),
             "text:page-number" | "text:page-count" | "text:file-name" if self.frame_mode => {
                 self.in_field = true;
                 let field = match name {
@@ -262,7 +318,23 @@ impl<'a> OdtWalker<'a> {
             .and_then(|n| self.styles.get(n))
             .cloned()
             .unwrap_or_default();
-        let toc = style_name.as_deref().and_then(toc_role_from_name);
+        let toc = style_name.as_deref().and_then(|n| {
+            let lower = n.to_ascii_lowercase();
+            let base = lower.strip_suffix("_20_plain").unwrap_or(&lower);
+            if base == "index_20_heading" {
+                Some(RichToc::Group)
+            } else if base == "bibliography_20_1" || base == "illustration_20_index_20_1" {
+                Some(RichToc::Entry(1))
+            } else if let Some(rest) = base.strip_prefix("index_20_") {
+                rest.parse::<u8>()
+                    .ok()
+                    .filter(|l| (1..=9).contains(l))
+                    .map(RichToc::Entry)
+            } else {
+                toc_role_from_name(n)
+            }
+        });
+        let toc_source = toc.and_then(|_| self.active_toc_source.clone());
         let outline = if name == "text:h" {
             attr(attrs, "text:outline-level")
                 .as_deref()
@@ -284,6 +356,7 @@ impl<'a> OdtWalker<'a> {
             style,
             outline,
             toc,
+            toc_source,
             bookmark: None,
             toc_dots: !style_name
                 .as_deref()
@@ -369,8 +442,15 @@ impl<'a> OdtWalker<'a> {
             }
             "text:a" => self.link = None,
             "text:page-number" | "text:page-count" | "text:file-name" => self.in_field = false,
-            "text:date" | "text:time" | "text:bookmark-ref" | "text:sequence" => {
+            "text:date"
+            | "text:time"
+            | "text:bookmark-ref"
+            | "text:sequence"
+            | "text:bibliography-mark" => {
                 self.notes.word.on_field_end(name);
+            }
+            "text:illustration-index" | "text:alphabetical-index" | "text:bibliography" => {
+                self.active_toc_source = None;
             }
             "table:table-header-rows" if self.tbl_depth == 1 => {
                 self.table_state.in_header_rows = false;
@@ -569,6 +649,7 @@ impl<'a> OdtWalker<'a> {
                     space_before_twips: p.style.space_before_twips,
                     space_after_twips: p.style.space_after_twips,
                     toc: p.toc,
+                    toc_source: p.toc_source.map(Box::new),
                     bookmark: p.bookmark,
                     toc_page,
                     toc_dots: toc_page.is_some() && p.toc_dots,

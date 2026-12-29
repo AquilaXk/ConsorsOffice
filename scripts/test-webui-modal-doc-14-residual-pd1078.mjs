@@ -114,6 +114,6 @@ test("PD-1078 텍스트 효과 서식 groups fill/outline, effects and keeps 효
   assert.equal(dlg.open, true);
   assert.deepEqual(Array.from(dlg.querySelectorAll("fieldset.doc-textfx-group legend"), (el) => el.textContent.trim()), ["텍스트 채우기 및 윤곽선", "텍스트 효과"]);
   assert.deepEqual(Array.from(dlg.querySelectorAll(".doc-textfx-checks .dialog-checkbox span"), (el) => el.textContent.trim()), ["그림자", "반사"]);
-  assert.equal(dlg.querySelector('label[for="doc-textfx-outline-w"]').textContent.trim(), "너비:");
+  assert.equal(dlg.querySelector('label[for="doc-textfx-outline-w"]').textContent.trim(), "너비");
   assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["효과 지우기", "취소", "확인"]);
 });

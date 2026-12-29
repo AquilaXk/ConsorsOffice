@@ -918,6 +918,13 @@ pub(super) fn finalize_odt_document(
             }
         }
     }
+    let bibliography = entries.get("eo/bibliography.xml").and_then(|bytes| {
+        let (bib, bib_warning) = crate::rich_bibliography::read_bibliography_bytes(bytes);
+        if let Some(w) = bib_warning {
+            warnings.push(w);
+        }
+        bib
+    });
     Ok((
         RichDocument {
             page_frame,
@@ -930,7 +937,7 @@ pub(super) fn finalize_odt_document(
             defaults: Some(defaults),
             properties: Default::default(),
             styles: Vec::new(),
-            bibliography: None,
+            bibliography,
             theme: None,
             protection: None,
             language: None,

@@ -363,16 +363,50 @@
     }
 
     function buildCitationEntries(citation) {
+      const env = () => ({ document, editor: editorEl(), module: "DOC", runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? getDocRuns?.() });
+      const guard = () => {
+        if (isReadingMode() || isDocRestricted()) return true;
+        return Boolean(host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editorEl()));
+      };
       return [
         {
           label: "인용 편집…",
           edits: false,
           disabled: isDocRestricted(),
           run: () => {
-            if (isReadingMode() || isDocRestricted()) return;
-            if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editorEl())) return;
-            const env = { document, editor: editorEl(), module: "DOC", runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? getDocRuns?.() };
-            host.__CONSORSOFFICE_DOC_CITE_UI__?.openEdit?.(citation, env);
+            if (guard()) return;
+            host.__CONSORSOFFICE_DOC_CITE_UI__?.openEdit?.(citation, env());
+          },
+        },
+        {
+          label: "원본 편집…",
+          edits: false,
+          disabled: isDocRestricted(),
+          run: () => {
+            if (guard()) return;
+            host.__CONSORSOFFICE_DOC_CITE_UI__?.openSourceEdit?.(citation, env());
+          },
+        },
+        {
+          label: "인용을 정적 텍스트로 변환",
+          edits: false,
+          disabled: isDocRestricted(),
+          run: () => {
+            if (guard()) return;
+            host.__CONSORSOFFICE_DOC_CITE__?.convertToStaticText?.(env(), citation);
+          },
+        },
+        {
+          label: "인용 및 참고 문헌 업데이트",
+          edits: false,
+          disabled: isDocRestricted(),
+          run: () => {
+            if (guard()) return;
+            const e = env();
+            e.runs?.withUndo?.(() => {
+              const r = host.__CONSORSOFFICE_DOC_CITE__?.refresh?.(e.editor);
+              return { changed: Boolean(r?.changed) };
+            });
           },
         },
       ];

@@ -65,8 +65,15 @@ pub const HWPX_TEMPLATE_META_MARKER: &str =
     "<opf:meta name=\"isTemplate\" content=\"text\">1</opf:meta>";
 
 const HWPX_MEDIA_DIR: &str = "BinData";
+const HWPX_BIBLIOGRAPHY_PATH: &str = "Contents/eo-bibliography.xml";
 const META_AGENCY: &str = "officialAgency";
 const META_APPROVAL: &str = "approvalLines";
+
+#[derive(Default)]
+struct HwpxExtras {
+    bibliography_xml: Option<String>,
+    generated_blocks_meta: Option<String>,
+}
 
 struct HwpxMediaEntry {
     item_id: String,
@@ -1336,7 +1343,7 @@ impl SectionWriter {
     }
 }
 
-fn opf_meta_values(hpf_xml: &str) -> Vec<(&str, String)> {
+pub(super) fn opf_meta_values(hpf_xml: &str) -> Vec<(&str, String)> {
     extract_tags_with_attrs(hpf_xml, "opf:meta")
         .into_iter()
         .filter_map(|(attrs, body)| {
@@ -1579,7 +1586,24 @@ impl HwpxCodec {
             paragraphs: Vec::new(),
             tables: Vec::new(),
         };
-        Self::package_entries_with_preserved(&meta, header, sec.finish(), media, preserved_pkg)
+        let extras = HwpxExtras {
+            bibliography_xml: doc
+                .bibliography
+                .as_ref()
+                .and_then(|b| b.clone().checked())
+                .map(|b| b.to_xml()),
+            generated_blocks_meta: crate::rich_word_codec::encode_hwpx_generated_blocks(
+                &doc.blocks,
+            ),
+        };
+        Self::package_entries_with_preserved(
+            &meta,
+            header,
+            sec.finish(),
+            media,
+            preserved_pkg,
+            &extras,
+        )
     }
 
     pub(crate) fn default_approval_lines(agency: Option<&str>) -> Vec<String> {
@@ -1606,7 +1630,14 @@ impl HwpxCodec {
         section: String,
         media: HwpxMediaBag,
     ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
-        Self::package_entries_with_preserved(payload, header, section, media, None)
+        Self::package_entries_with_preserved(
+            payload,
+            header,
+            section,
+            media,
+            None,
+            &HwpxExtras::default(),
+        )
     }
 
     fn package_entries_with_preserved(
@@ -1615,6 +1646,7 @@ impl HwpxCodec {
         section: String,
         media: HwpxMediaBag,
         preserved: Option<&HwpxPreservedPackage>,
+        extras: &HwpxExtras,
     ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         let mut metadata = format!(
             "<opf:title>{}</opf:title><opf:language>ko</opf:language><opf:meta name=\"creator\" content=\"text\">ConsorsOffice</opf:meta>",
@@ -1635,12 +1667,35 @@ impl HwpxCodec {
                 XmlSanitizer::escape(&payload.approval_lines.join("|"))
             ));
         }
+        if let Some(gen_meta) = extras
+            .generated_blocks_meta
+            .as_deref()
+            .filter(|m| !m.is_empty())
+        {
+            metadata.push_str(&format!(
+                "<opf:meta name=\"{}\" content=\"text\">{}</opf:meta>",
+                crate::rich_word_codec::HWPX_GENERATED_BLOCKS_META,
+                XmlSanitizer::escape(gen_meta)
+            ));
+        }
 
         let mut hpf_extra_items = String::new();
         let mut manifest_media: Vec<(String, &str)> = Vec::new();
         let mut seen_paths: HashSet<String> = HashSet::new();
+        if extras.bibliography_xml.is_some()
+            && seen_paths.insert(HWPX_BIBLIOGRAPHY_PATH.to_string())
+        {
+            let _ = write!(
+                hpf_extra_items,
+                "<opf:item id=\"eoBibliography\" href=\"{HWPX_BIBLIOGRAPHY_PATH}\" media-type=\"application/xml\"/>"
+            );
+            manifest_media.push((HWPX_BIBLIOGRAPHY_PATH.to_string(), "application/xml"));
+        }
         if let Some(pkg) = preserved {
             for item in &pkg.original_hpf_items {
+                if item.href == HWPX_BIBLIOGRAPHY_PATH {
+                    continue;
+                }
                 if seen_paths.insert(item.href.clone()) {
                     let embedded_attr = item
                         .is_embedded
@@ -1700,6 +1755,9 @@ impl HwpxCodec {
         for xml in [&content_hpf, &header, &section, &manifest] {
             XmlSanitizer::validate_safe_xml(xml)?;
         }
+        if let Some(bib_xml) = extras.bibliography_xml.as_deref() {
+            XmlSanitizer::validate_safe_xml(bib_xml)?;
+        }
 
         let version_bytes = preserved
             .and_then(|p| p.auxiliary_part("version.xml"))
@@ -1725,8 +1783,19 @@ impl HwpxCodec {
             ("settings.xml".to_string(), settings_bytes),
         ];
         let mut written_paths: HashSet<String> = entries.iter().map(|(p, _)| p.clone()).collect();
+        if let Some(bib_xml) = extras.bibliography_xml.as_deref() {
+            if written_paths.insert(HWPX_BIBLIOGRAPHY_PATH.to_string()) {
+                entries.push((
+                    HWPX_BIBLIOGRAPHY_PATH.to_string(),
+                    bib_xml.as_bytes().to_vec(),
+                ));
+            }
+        }
         if let Some(pkg) = preserved {
             for (path, data) in &pkg.auxiliary_parts {
+                if path == HWPX_BIBLIOGRAPHY_PATH {
+                    continue;
+                }
                 if written_paths.insert(path.clone()) {
                     entries.push((path.clone(), data.clone()));
                 }

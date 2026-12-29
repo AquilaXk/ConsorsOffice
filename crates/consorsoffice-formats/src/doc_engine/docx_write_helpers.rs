@@ -930,6 +930,7 @@ pub(super) fn push_docx_table(out: &mut String, table: &RichTable, ctx: &mut Doc
 
 const TOC_INDENT_TWIPS: u32 = 220;
 const DOCX_TOC_OPEN: &str = "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>";
+const DOCX_BIB_OPEN: &str = "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val=\"Bibliographies\"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>";
 const DOCX_TOC_CLOSE: &str = "</w:sdtContent></w:sdt>";
 const DOCX_FIELD_END: &str = "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
 const DOCX_TAB_POS_TWIPS: u32 = 9026;
@@ -1134,26 +1135,40 @@ pub(crate) fn docx_toc_styles_xml() -> String {
     xml
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DocxSdtKind {
+    Headings,
+    Bibliography,
+}
+
 pub(super) struct DocxTocScope {
-    open: bool,
+    open: Option<DocxSdtKind>,
 }
 
 impl DocxTocScope {
     pub(super) fn new() -> Self {
-        Self { open: false }
+        Self { open: None }
     }
 
     pub(super) fn enter(&mut self, out: &mut String, blocks: &[RichBlock], index: usize) {
-        let in_toc = blocks.get(index).is_some_and(is_toc_block)
-            && source_at(blocks, index) == RichTocSource::Headings;
-        if in_toc == self.open {
+        let wanted = blocks.get(index).filter(|b| is_toc_block(b)).and_then(|_| {
+            match source_at(blocks, index) {
+                RichTocSource::Headings => Some(DocxSdtKind::Headings),
+                RichTocSource::Bibliography { .. } => Some(DocxSdtKind::Bibliography),
+                _ => None,
+            }
+        });
+        if wanted == self.open {
             return;
         }
-        if in_toc {
-            out.push_str(DOCX_TOC_OPEN);
-        } else {
+        if self.open.is_some() {
             out.push_str(DOCX_TOC_CLOSE);
         }
-        self.open = in_toc;
+        match wanted {
+            Some(DocxSdtKind::Headings) => out.push_str(DOCX_TOC_OPEN),
+            Some(DocxSdtKind::Bibliography) => out.push_str(DOCX_BIB_OPEN),
+            None => {}
+        }
+        self.open = wanted;
     }
 }

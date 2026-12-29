@@ -97,11 +97,15 @@ impl DocSaveLoss {
 
 /// How many of the paragraph and block items of PD-401 a document holds that `format` leaves out.
 ///
-/// HWPX/HWTX preserve paragraph borders/shading and custom user styles; the remaining Word-only
-/// block items (tab stops, drop caps, column breaks/looks, text boxes, OMML math, bibliography)
-/// are still counted as lost.
+/// HWPX/HWTX preserve paragraph borders/shading and custom user styles; both ODT and HWPX/HWTX
+/// preserve bibliography source lists (PD-1120). The remaining Word-only block items (tab stops,
+/// drop caps, column breaks/looks, text boxes, OMML math) are still counted as lost.
 fn word_blocks(doc: &RichDocument, format: DocumentFormat) -> usize {
     let keeps_borders_and_styles = matches!(format, DocumentFormat::Hwpx | DocumentFormat::Hwtx);
+    let keeps_bibliography = matches!(
+        format,
+        DocumentFormat::Odt | DocumentFormat::Hwpx | DocumentFormat::Hwtx
+    );
     let in_text: usize = doc
         .blocks
         .iter()
@@ -127,13 +131,19 @@ fn word_blocks(doc: &RichDocument, format: DocumentFormat) -> usize {
     } else {
         doc.styles.len()
     };
-    in_text + styles_lost + doc.bibliography.as_ref().map_or(0, |b| b.sources.len())
+    let bib_lost = if keeps_bibliography {
+        0
+    } else {
+        doc.bibliography.as_ref().map_or(0, |b| b.sources.len())
+    };
+    in_text + styles_lost + bib_lost
 }
 
 /// How many of the Word-style items of PD-395 / PD-421 a format leaves out.
 ///
-/// ODT and HWPX/HWTX write fields, bookmarks, and table header rows (PD-421), and ODT also writes
-/// automatic hyphenation, so only the remaining Word-only layout items count as lost there.
+/// ODT and HWPX/HWTX write fields (including `CITATION` and `XE`, PD-1120), bookmarks, and table
+/// header rows (PD-421), and ODT also writes automatic hyphenation, so only the remaining Word-only
+/// layout items count as lost there.
 fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
     let keeps_fields_and_headers = matches!(
         format,
@@ -147,15 +157,7 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
             RichBlock::Paragraph(p) => {
                 usize::from(p.section_break.is_some())
                     + if keeps_fields_and_headers {
-                        // An index entry mark (`XE`) has no counterpart in ODT and HWPX: it is dropped (PD-451).
-                        p.runs
-                            .iter()
-                            .filter(|r| {
-                                r.field_code.as_deref().is_some_and(|code| {
-                                    crate::rich_word_features::field_code_verb(code) == "XE"
-                                })
-                            })
-                            .count()
+                        0
                     } else {
                         p.runs
                             .iter()

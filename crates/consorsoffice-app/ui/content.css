@@ -741,6 +741,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor .eo-doc-toc p[data-eo-toc="0"] { font-weight: 700; }
 /* The entries of a bibliography hang: the first line at the margin, the rest 0.5 in in (the style `Bibliography`). */
 #doc-editor .eo-doc-toc[data-eo-toc-source="bibliography"] p { margin: 0 0 0.6em; padding-left: 48px; text-indent: -48px; }
+@media screen { #doc-editor .eo-doc-toc.eo-bib-sdt.is-sdt-active { outline: 1px solid #0563c1; outline-offset: 2px; border-radius: 2px; } }
 #doc-editor .eo-doc-toc a { color: inherit; text-decoration: none; cursor: pointer; }
 #doc-editor .eo-doc-toc a:hover { text-decoration: underline; }
 #doc-editor .eo-doc-toc a:focus-visible { outline: 2px solid #0563c1; outline-offset: 2px; }

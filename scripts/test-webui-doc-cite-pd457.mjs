@@ -189,7 +189,7 @@ test("원본 관리 edits a source (its citations follow a new tag), and a delet
   await addSource(h, { authors: "Smith, John", values: { Title: "Deep Work", Year: "2020" } });
   await run(h, "cite-manage");
   assert.equal(byId(h, "doc-sources-dialog").open, true);
-  const items = byId(h, "doc-sources-list").children;
+  const items = byId(h, "doc-sources-current-list").children;
   assert.equal(items.length, 1);
   items[0].dispatchEvent({ type: "click", target: items[0], bubbles: true });
   await click(h, "btn-doc-sources-edit");
@@ -202,7 +202,7 @@ test("원본 관리 edits a source (its citations follow a new tag), and a delet
   assert.equal(fields(h)[0].textContent, "(Smith, 2021)");
   assert.deepEqual(annotations(h).bibliography.sources.map((s) => s.tag), ["Smith21"]);
 
-  byId(h, "doc-sources-list").children[0].dispatchEvent({ type: "click", target: byId(h, "doc-sources-list").children[0], bubbles: true });
+  byId(h, "doc-sources-current-list").children[0].dispatchEvent({ type: "click", target: byId(h, "doc-sources-current-list").children[0], bubbles: true });
   await click(h, "btn-doc-sources-delete");
   assert.equal(annotations(h).bibliography, undefined);
   assert.equal(fields(h)[0].textContent, "오류! 원본을 찾을 수 없습니다.");
@@ -283,7 +283,7 @@ test("모든 참고 문헌 필드 표시 reveals every field and keeps it on the
   await run(h, "insert-citation");
   await click(h, "btn-doc-cite-new");
   const visible = () => Array.from(byId(h, "doc-src-fields").querySelectorAll('input[id^="doc-src-f-"]')).map((i) => i.id.slice("doc-src-f-".length));
-  assert.deepEqual(visible(), ["Title", "Year", "City", "Publisher", "Edition"], "book fields only by default");
+  assert.deepEqual(visible(), ["Title", "Year", "City", "Publisher"], "book fields only by default");
   byId(h, "doc-src-f-Title").value = "깊은 작업";
   const all = byId(h, "doc-src-show-all");
   all.checked = true;
@@ -303,7 +303,7 @@ test("새 자리 표시자 추가 puts a placeholder citation in one undo step",
   const h = await createRunHarness([p("본문입니다")]);
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "insert-citation");
-  assert.equal(byId(h, "btn-doc-cite-placeholder").textContent, "새 자리 표시자 추가(P)");
+  assert.equal(byId(h, "btn-doc-cite-placeholder").textContent.trim(), "새 자리 표시자 추가(P)…");
   await click(h, "btn-doc-cite-placeholder");
   assert.equal(byId(h, "doc-placeholder-dialog").open, true);
   byId(h, "doc-placeholder-name").value = "Placeholder1";
@@ -372,16 +372,16 @@ test("인용 편집 sets pages and hides the author on the field and writes it a
 // ---- PD-628: 문서 문구 계약 (공식 확정 이름과 근거 없는 이름 유지) ----
 
 const SOURCE_TYPE_LABELS = [
-  "책", "책의 일부", "저널 기사", "정기 간행물 기사", "학술 대회 자료", "보고서", "음향 녹음", "공연", "예술 작품",
-  "인터넷 사이트 문서", "웹 사이트", "영화", "인터뷰", "특허", "전자 원본", "사례", "기타",
+  "책", "책 섹션", "저널 기사", "정기 간행물 기사", "학술 대회 자료", "보고서", "웹 사이트", "인터넷 사이트 문서",
+  "전자 원본", "예술 작품", "음향 녹음", "공연", "영화", "인터뷰", "특허", "사례", "기타",
 ];
 const FIELD_LABELS = [
-  "제목", "연도", "월", "일", "출판사", "도시", "시·도", "국가", "판", "권", "호", "쪽", "URL", "저널 이름",
+  "*제목", "*연도", "월", "일", "*출판사", "*도시", "시/도", "국가/지역", "판", "권", "호", "쪽", "URL", "저널 이름",
   "정기 간행물 제목", "책 제목", "학술 대회 이름", "기관", "보고서 종류", "제작사", "인터넷 사이트 제목",
-  "접속 연도", "접속 월", "접속 일", "설명",
+  "액세스한 연도", "액세스한 달", "액세스한 날짜", "설명",
 ];
 
-test("PD-628: 공식 확정 인용 문구와 근거 없는 문구 유지 계약", async () => {
+test("PD-628: 공식 확정 인용 문구와 실캡처 1:1 대조 계약", async () => {
   const h = await createRunHarness([p("본문입니다")]);
   const doc = h.document;
   const label = (cmd) => studioItem(doc, cmd)?.querySelector(".md-label")?.textContent;
@@ -390,7 +390,6 @@ test("PD-628: 공식 확정 인용 문구와 근거 없는 문구 유지 계약"
   assert.equal(label("cite-manage"), "원본 관리…");
   assert.equal(studioItem(doc, "cite-style-apa")?.closest(".md-sub")?.querySelector(":scope > .md-label")?.textContent, "스타일");
   assert.equal(label("cite-placeholder"), "새 자리 표시자 추가…");
-  // 공식 도움말에서 이름을 확인하지 못한 항목은 정한 문구를 그대로 둔다.
   assert.equal(label("bibliography-insert"), "참고 문헌 삽입");
   assert.equal(label("bibliography-update"), "참고 문헌 업데이트");
   assert.equal(label("insert-wordart"), "WordArt…");
@@ -398,13 +397,13 @@ test("PD-628: 공식 확정 인용 문구와 근거 없는 문구 유지 계약"
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "insert-citation");
   assert.equal(byId(h, "doc-cite-title").textContent, "인용 삽입");
-  assert.equal(byId(h, "btn-doc-cite-new").textContent, "새 원본 추가(N)…");
-  assert.equal(byId(h, "btn-doc-cite-placeholder").textContent, "새 자리 표시자 추가(P)");
+  assert.equal(byId(h, "btn-doc-cite-new").textContent.trim(), "새 원본 추가(S)…");
+  assert.equal(byId(h, "btn-doc-cite-placeholder").textContent.trim(), "새 자리 표시자 추가(P)…");
   await click(h, "btn-doc-cite-new");
   assert.equal(byId(h, "doc-src-title").textContent, "원본 만들기");
   assert.equal(doc.querySelector('#doc-source-dialog label[for="doc-src-type"]').textContent, "원본 유형(S)");
-  assert.equal(doc.querySelector('#doc-source-dialog label[for="doc-src-tag"]').textContent, "태그 이름(G)");
-  assert.equal(byId(h, "doc-src-show-all").closest("label").textContent.trim(), "모든 참고 문헌 필드 표시");
+  assert.equal(doc.querySelector('#doc-source-dialog label[for="doc-src-tag"]').textContent, "태그 이름(T)");
+  assert.equal(byId(h, "doc-src-show-all").closest("label").textContent.trim(), "모든 참고 문헌 필드 표시(A)");
   assert.deepEqual(Array.from(byId(h, "doc-src-type").querySelectorAll("option"), (option) => option.textContent), SOURCE_TYPE_LABELS);
   const all = byId(h, "doc-src-show-all");
   all.checked = true;
@@ -415,7 +414,7 @@ test("PD-628: 공식 확정 인용 문구와 근거 없는 문구 유지 계약"
 
   await run(h, "cite-manage");
   assert.equal(byId(h, "doc-sources-title").textContent, "원본 관리자");
-  assert.deepEqual(Array.from(byId(h, "doc-sources-dialog").querySelectorAll(".dialog-tabs .dialog-tab"), (el) => el.textContent.trim()), ["마스터 목록", "현재 목록"]);
+  assert.deepEqual(Array.from(byId(h, "doc-sources-dialog").querySelectorAll(".doc-sources-col > .doc-sources-head"), (el) => el.textContent.trim()), ["마스터 목록", "현재 목록"]);
   assert.deepEqual(Array.from(byId(h, "doc-sources-sort").querySelectorAll("option"), (el) => el.textContent), ["작성자", "제목", "인용 태그 이름", "연도"]);
 });
 

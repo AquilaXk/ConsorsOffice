@@ -838,6 +838,22 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
     let comments = std::mem::take(&mut walker.comments);
     let track_changes = walker.saw_track_changes || !header.track_changes.is_empty();
     let hpf_xml = checked_part(&parts, "Contents/content.hpf").unwrap_or_default();
+    if let Some((_, gen_meta)) = super::hwpx::opf_meta_values(hpf_xml)
+        .into_iter()
+        .find(|(name, _)| *name == crate::rich_word_codec::HWPX_GENERATED_BLOCKS_META)
+    {
+        crate::rich_word_codec::apply_hwpx_generated_blocks(&gen_meta, &mut blocks);
+    }
+    let bibliography = entries
+        .iter()
+        .find(|e| e.path == "Contents/eo-bibliography.xml")
+        .and_then(|e| {
+            let (bib, bib_warning) = crate::rich_bibliography::read_bibliography_bytes(&e.data);
+            if let Some(w) = bib_warning {
+                warnings.push(w);
+            }
+            bib
+        });
     let source_hwpx_package = first_section_xml
         .filter(|_| single_section)
         .and_then(|sec0| {
@@ -863,6 +879,7 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
             comments,
             track_changes,
             styles: custom_styles,
+            bibliography,
             source_hwpx_package,
             ..RichDocument::default()
         },

@@ -259,6 +259,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/consorsoffice-desktop/tauri.conf.json",
   "crates/consorsoffice-desktop/linux/consorsoffice.desktop",
   "crates/consorsoffice-desktop/linux/com.aquilaxk.consorsoffice.metainfo.xml",
+  "crates/consorsoffice-desktop/linux/rpm-post-remove.sh",
   "crates/consorsoffice-desktop/capabilities/main-window.json",
   "crates/consorsoffice-desktop/icons/icon.ico",
   "crates/consorsoffice-desktop/icons/icon.icns",

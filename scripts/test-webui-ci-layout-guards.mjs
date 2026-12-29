@@ -16,6 +16,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHELL = readText(path.join(REPO, "crates/consorsoffice-app/ui/shell.css"));
+const BASE = readText(path.join(REPO, "crates/consorsoffice-app/ui/base.css"));
 const HWP_MODAL = readText(path.join(REPO, "apps/hwp-studio/src/styles/modal-dialogs.css"));
 const HWP_SORT = readText(path.join(REPO, "apps/hwp-studio/src/command/sort.ts"));
 
@@ -62,4 +63,26 @@ test("HWP SortDialog aligns delimiter input to the second combo start column acr
     HWP_MODAL,
     /\.hwp-sort-dialog \.dialog-radio-group\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*calc\(44px \+ var\(--label-control-gap\) \+ var\(--control-width-md\)\) var\(--control-width-sm\);/s,
   );
+});
+
+test("CI shards 2/4, 3/4, 4/4 cross-OS dialog layout guards stay in place", () => {
+  assert.match(SHELL, /#find-dialog\[data-find-layout="word"\] \.find-status-row \{[^}]*width:\s*calc\(100% - 17px\);/);
+  assert.match(SHELL, /#find-dialog\[data-find-layout="sheet"\] \.find-status-row \{[^}]*width:\s*calc\(100% - 17px\);/);
+  assert.match(SHELL, /#doc-bm-name-row \.dialog-text-input \{[^}]*flex:\s*1 1 auto;\s*min-width:\s*0;/);
+  assert.match(SHELL, /#doc-tabs-dialog \.custom-select\[data-select-id="doc-tab-align-select"\] \{[^}]*left:\s*20px;/);
+  assert.match(SHELL, /#doc-tabs-dialog \.custom-select\[data-select-id="doc-tab-leader-select"\] \{[^}]*left:\s*178px;/);
+  assert.match(SHELL, /#sheet-series-dialog \.sheet-series-step-row > \.dialog-label:first-child \{/);
+  assert.match(SHELL, /\.sheet-series-col \{[^}]*width:\s*calc\(var\(--modal-series-column-width\) \+ var\(--space-5\)\);/);
+  assert.match(SHELL, /#sheet-options-dialog \.dialog-row > \.dialog-label:first-child \{[^}]*width:\s*calc\(var\(--dialog-label-column\) \+ var\(--space-8\)\);/);
+  assert.match(SHELL, /#slide-fmt-dialog \{ width: min\(var\(--modal-slide-fmt-dialog-width\), calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#slide-wa-dialog \{ width: min\(580px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#slide-comments-dialog \.dialog-row > \.dialog-label \{ width: auto; min-width: 0; \}/);
+  for (const id of ["slide-fmt-warp", "slide-wa-warp", "doc-src-type", "doc-ls-line-numbers"]) {
+    assert.match(SHELL, new RegExp(`\\[data-select-id="${id}"\\][^\\n{]*\\{[^}]*width:\\s*var\\(--control-width-lg\\);|data-select-id="${id}"`));
+  }
+  assert.match(SHELL, /#doc-style-edit-dialog \.dialog-row \.custom-select\[data-select-id="doc-st-type"\] \{ width: var\(--control-width-lg\); \}/);
+  assert.match(SHELL, /#doc-toc-dialog \.dialog-row \.custom-select\[data-select-id="doc-toc-format"\] \{ width: var\(--control-width-lg\);/);
+  assert.match(SHELL, /#doc-paragraph-dialog \.dialog-footer \{[^}]*pointer-events:\s*none;/);
+  assert.match(SHELL, /#doc-tabs-dialog \.dialog-footer \{[^}]*pointer-events:\s*none;/);
+  assert.match(BASE, /\.base-import-dialog \.dialog-text-input, \.base-import-dialog \.base-dlg-wide-text \{[^}]*width:\s*calc\(var\(--control-width-full\) - var\(--modal-import-field-indent\)\);/);
 });

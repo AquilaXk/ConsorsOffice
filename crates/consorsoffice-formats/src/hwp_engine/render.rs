@@ -292,7 +292,7 @@ fn prepare_hwpx_for_layout(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConsorsOffic
         return Ok(None);
     }
     let limits = render_parse_limits();
-    preflight_hwpx_limits(bytes, None, &limits)?;
+    let _ = preflight_hwpx_limits(bytes, None, &limits)?;
     let policy = crate::ZipSecurityPolicy {
         max_entries: limits.max_entries,
         max_single_entry_uncompressed_bytes: limits.max_entry_bytes as u64,

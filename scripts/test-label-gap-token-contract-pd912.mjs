@@ -58,11 +58,11 @@ test("shared dialog rows use the label-control token and no row widens past it",
 test("the series 단계 값 and 종료 값 rows keep the reference label column and token gap", () => {
   assert.match(
     SHELL,
-    /\.sheet-series-step-row \.dialog-label \{ left: var\(--modal-series-step-label-left\); width: calc\(var\(--modal-series-step-input-left\) - var\(--modal-series-step-label-left\) - var\(--label-control-gap\)\); \}/,
+    /\.sheet-series-step-row \.dialog-label,\s*#sheet-series-dialog \.sheet-series-step-row > \.dialog-label:first-child \{ left: var\(--modal-series-step-label-left\); width: calc\(var\(--modal-series-step-input-left\) - var\(--modal-series-step-label-left\) - var\(--label-control-gap\)\); min-width: 0; \}/,
   );
   assert.match(
     SHELL,
-    /\.sheet-series-stop-row \.dialog-label \{ left: var\(--modal-series-stop-label-left\); width: calc\(var\(--modal-series-stop-input-left\) - var\(--modal-series-stop-label-left\) - var\(--label-control-gap\)\); \}/,
+    /\.sheet-series-stop-row \.dialog-label,\s*#sheet-series-dialog \.sheet-series-stop-row > \.dialog-label:first-child \{ left: var\(--modal-series-stop-label-left\); width: calc\(var\(--modal-series-stop-input-left\) - var\(--modal-series-stop-label-left\) - var\(--label-control-gap\)\); min-width: 0; \}/,
   );
   assert.match(SHELL, /\.sheet-series-step-row \.dialog-label, \.sheet-series-stop-row \.dialog-label \{[^}]*text-align: right;[^}]*white-space: nowrap;/);
   assert.match(SHELL, /\.sheet-series-step-row \.dialog-input, \.sheet-series-stop-row \.dialog-input \{[^}]*width: var\(--control-width-sm\);/);

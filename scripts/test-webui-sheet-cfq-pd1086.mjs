@@ -145,8 +145,8 @@ test("PD-1086 static markup and CSS align between to one row (664px), wire all 3
   assert.ok(footer.indexOf("취소") >= 0 && footer.indexOf("확인") > footer.indexOf("취소"), "footer keeps 취소 -> 확인");
 
   // Between uses 664px one-row layout instead of stacking into two rows, and wraps cleanly on narrow viewports.
-  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
-  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(524px, calc\(100vw - 32px\)\); \}/);
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(708px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-wrap: wrap; \}/);
   assert.doesNotMatch(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \.sheet-cfq-main \{ flex-direction: column/);
   assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-refedit\]/);

@@ -72,7 +72,7 @@ test("PD-1081 static wording fixes match the Korean reference captures", () => {
   assert.match(html, /id="btn-sheet-cfq-help"[^>]*data-icon="dialog-help"/, "PD-1086 implements the titlebar help icon");
   assert.match(html, /data-cfq-refedit="sheet-cfq-a"[^>]*data-icon="sheet-refedit"/, "PD-1086 implements the RefEdit icon");
   assert.match(html, /data-cfq-clear="sheet-cfq-a"[^>]*data-icon="input-clear"/, "PD-1086 implements the input clear icon");
-  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(664px, calc\(100vw - 32px\)\); \}/, "PD-1086 widens between to 664px for one-row reference parity");
+  assert.match(SHELL, /#sheet-cfq-dialog\[data-cfq-kind="between"\] \{ width: min\(708px, calc\(100vw - 32px\)\); \}/, "between widened to 708px for cross-OS one-row reference parity");
   assert.match(SHELL, /PD-1086/, "PD-1086 rationale is recorded in shell.css");
 });
 

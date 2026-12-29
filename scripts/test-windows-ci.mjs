@@ -11,7 +11,6 @@ import {
   EDIT_MARKER,
   FAILURE_JSON_NAME,
   parseDriverVersion,
-  readDocumentText,
   run,
   versionsCompatible,
 } from "./windows-gui-smoke.mjs";
@@ -549,9 +548,13 @@ test("Windows CI and release verify the bundled PDF font license, absence of a s
   assert.match(lifecycle, /Assert-True \(\$smokeExitCode -eq 0\)/);
 });
 
-test("the shard weights include the Windows verification test file", () => {
+test("the shard weights include the Windows verification test files", () => {
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isInteger(weights["test-windows-ci.mjs"]) && weights["test-windows-ci.mjs"] >= 1);
+  assert.ok(
+    Number.isInteger(weights["test-hwp-windows-gui-smoke-fixture.mjs"]) &&
+      weights["test-hwp-windows-gui-smoke-fixture.mjs"] >= 1,
+  );
 });
 
 test("the Windows GUI smoke stays in the scheduled full gate and runs the WebView2 driver with lowered rights", () => {
@@ -625,12 +628,9 @@ test("the Windows GUI smoke version guard compares the first three parts and rej
   assert.equal(versionsCompatible("", "159.0.4402.72"), false);
 });
 
-test("the Windows GUI smoke reads the committed HWP fixture with the vendored engine WASM", async () => {
+test("the Windows GUI smoke pins a valid edit marker and tracked HWP fixture", () => {
   assert.match(EDIT_MARKER, /^[a-z0-9]+$/);
   assert.equal(fs.existsSync(DEFAULT_FIXTURE), true, "the fixture is tracked");
-  const text = await readDocumentText(fs.readFileSync(DEFAULT_FIXTURE));
-  assert.match(text, /가 문단/);
-  assert.equal(text.includes(EDIT_MARKER), false);
 });
 
 test("the Windows NSIS lifecycle hardening decision is recorded as PD-700", () => {

@@ -70,7 +70,7 @@ export const docRibbonHomePhase2Steps = [
     assert.deepEqual(errs, [], `pageerror: ${errs.join("; ")}`);
   }],
 
-  ["Phase2 DOC 홈: 글꼴 157×24·크기 70×24·스타일 갤러리·크기 목록 8~72", async (page) => {
+  ["Phase2 DOC 홈: 글꼴 136×24·크기 88×24·스타일 갤러리·크기 목록 8~72", async (page) => {
     const errs = trackPageErrors(page);
     const metrics = await page.evaluate(() => {
       const rect = (el) => {
@@ -87,8 +87,8 @@ export const docRibbonHomePhase2Steps = [
         styleRow: rect(document.getElementById("doc-style-bar")),
       };
     });
-    assert.deepEqual(metrics.font, { w: 157, h: 24 }, "글꼴 상자 157×24");
-    assert.deepEqual(metrics.size, { w: 70, h: 24 }, "크기 상자 70×24(값+pt+스테퍼)");
+    assert.deepEqual(metrics.font, { w: 136, h: 24 }, "글꼴 상자 136×24 (--control-width-md, PD-1093)");
+    assert.deepEqual(metrics.size, { w: 88, h: 24 }, "크기 상자 88×24 (--control-width-sm, PD-1093)");
     assert.deepEqual(metrics.tiles, ["표준", "간격 없음", "제목 1", "제목 2", "제목 3", "제목 4"]);
     assert.equal(metrics.iconRow.h, 80, "홈 리본 한 밴드 80pt");
     assert.equal(metrics.styleRow.h, 0, "둘째 도구줄 밴드가 없다");
@@ -110,7 +110,7 @@ export const docRibbonHomePhase2Steps = [
 ];
 
 export const sheetRibbonHomePhase2Steps = [
-  ["Phase2 SHEET 홈: 글꼴 157·크기 48·표시 형식 114×24와 12종 목록·굵게 적용", async (page) => {
+  ["Phase2 SHEET 홈: 글꼴 136·크기 136·표시 형식 136×24와 12종 목록·굵게 적용", async (page) => {
     const errs = trackPageErrors(page);
     const metrics = await page.evaluate(() => {
       const rect = (el) => {
@@ -130,9 +130,9 @@ export const sheetRibbonHomePhase2Steps = [
         sort: Boolean(document.getElementById("btn-sheet-home-sort")),
       };
     });
-    assert.deepEqual(metrics.font, { w: 157, h: 24 }, "SHEET 글꼴 157×24");
-    assert.deepEqual(metrics.size, { w: 48, h: 24 }, "SHEET 크기 48×24");
-    assert.deepEqual(metrics.format, { w: 114, h: 24 }, "SHEET 표시 형식 114×24");
+    assert.deepEqual(metrics.font, { w: 136, h: 24 }, "SHEET 글꼴 136×24 (--control-width-md, PD-1093)");
+    assert.deepEqual(metrics.size, { w: 136, h: 24 }, "SHEET 크기 136×24 (--control-width-md, PD-1093)");
+    assert.deepEqual(metrics.format, { w: 136, h: 24 }, "SHEET 표시 형식 136×24 (--control-width-md, PD-1093)");
     assert.equal(metrics.fontValue, "맑은 고딕");
     assert.equal(metrics.sizeValue, "11");
     assert.deepEqual(metrics.formatOptions, ["일반", "숫자", "통화", "회계", "간단한 날짜", "자세한 날짜", "시간", "백분율", "분수", "지수", "텍스트", "사용자 지정…"]);
@@ -159,7 +159,7 @@ export const sheetRibbonHomePhase2Steps = [
 ];
 
 export const slideRibbonHomePhase2Steps = [
-  ["Phase2 SLIDE 홈: 글꼴 157·크기 70·도형 갤러리 39종 3줄·전환/애니메이션/테마 갤러리", async (page) => {
+  ["Phase2 SLIDE 홈: 글꼴 136·크기 88·도형 갤러리 39종 3줄·전환/애니메이션/테마 갤러리", async (page) => {
     const errs = trackPageErrors(page);
     const metrics = await page.evaluate(() => {
       const rect = (el) => {
@@ -176,8 +176,8 @@ export const slideRibbonHomePhase2Steps = [
         name: document.getElementById("slide-font-select").value,
       };
     });
-    assert.deepEqual(metrics.font, { w: 157, h: 24 });
-    assert.deepEqual(metrics.size, { w: 70, h: 24 }, "크기 상자 70×24(값+pt+스테퍼)");
+    assert.deepEqual(metrics.font, { w: 136, h: 24 }, "SLIDE 글꼴 136×24 (--control-width-md, PD-1093)");
+    assert.deepEqual(metrics.size, { w: 88, h: 24 }, "SLIDE 크기 88×24 (--control-width-sm, PD-1093)");
     assert.equal(metrics.count, 39);
     assert.equal(metrics.rows, 3, "도형 갤러리는 세 줄");
     assert.equal(metrics.top, true);

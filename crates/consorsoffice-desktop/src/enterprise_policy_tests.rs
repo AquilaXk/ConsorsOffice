@@ -289,9 +289,20 @@ fn connect_proxy_tunnel_sends_connect_and_basic_auth_then_requires_200() {
     let addr = listener.local_addr().unwrap();
     let handle = std::thread::spawn(move || {
         let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_secs(3)));
+        let mut buf = Vec::new();
         let mut byte = [0u8; 1];
-        while sock.read(&mut byte).unwrap_or(0) == 1 && byte[0] != b'\n' {}
+        while !buf.ends_with(b"\r\n\r\n") {
+            match sock.read(&mut byte) {
+                Ok(1) => buf.push(byte[0]),
+                _ => break,
+            }
+        }
         sock.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").unwrap();
+        let _ = sock.flush();
+        let _ = sock.shutdown(std::net::Shutdown::Write);
+        let mut drain = [0u8; 64];
+        while sock.read(&mut drain).unwrap_or(0) > 0 {}
     });
     let proxy = ProxyEndpoint {
         host: "127.0.0.1".into(),

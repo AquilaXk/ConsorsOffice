@@ -146,6 +146,21 @@ pub fn parse_hwp_bytes_with_password(
     parse_hwp_bytes_with_limits(bytes, password, &pd262_parse_limits())
 }
 
+fn is_hwp2x_decryption_failure(err: &Hwp2xError) -> bool {
+    match err.root_cause() {
+        Hwp2xError::InvalidFormat(msg) => {
+            let lower = msg.to_ascii_lowercase();
+            lower.contains("wrongpassword")
+                || lower.contains("wrong password")
+                || lower.contains("checksum mismatch")
+                || lower.contains("invalid pkcs#7 padding")
+                || lower.contains("failed to inflate hwpx entry")
+                || lower.contains("decryption failed")
+        }
+        _ => false,
+    }
+}
+
 /// Parses an HWP 5.0 / HWPX document with explicit [`ParseLimits`] and optional password.
 pub fn parse_hwp_bytes_with_limits(
     bytes: &[u8],
@@ -163,9 +178,18 @@ pub fn parse_hwp_bytes_with_limits(
         )));
     }
     let fmt = infer_hwp_format(bytes);
-    preflight::preflight_hwpx_limits(bytes, password, limits)?;
-    preflight::preflight_hwp5_limits(bytes, password, limits)?;
-    hwp2x::parse_bytes_with_limits(bytes, password, limits).map_err(|err| map_hwp2x_error(err, fmt))
+    let hwpx_encrypted = preflight::preflight_hwpx_limits(bytes, password, limits)?;
+    let hwp5_encrypted = preflight::preflight_hwp5_limits(bytes, password, limits)?;
+    hwp2x::parse_bytes_with_limits(bytes, password, limits).map_err(|err| {
+        if password.is_some()
+            && (hwpx_encrypted || hwp5_encrypted)
+            && is_hwp2x_decryption_failure(&err)
+        {
+            ConsorsOfficeError::WrongPassword
+        } else {
+            map_hwp2x_error(err, fmt)
+        }
+    })
 }
 
 /// Returns `true` when `bytes` is a password-protected or encrypted HWP 5.0 / HWPX container.

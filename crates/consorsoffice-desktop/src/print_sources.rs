@@ -58,9 +58,12 @@ pub fn print_webview_with(
 #[cfg(any(unix, test))]
 mod cups {
     use super::PrintTray;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     use std::path::Path;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     use std::process::Command;
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     const LPDEFAULT_PATHS: [&str; 2] = ["/usr/bin/lpoptions", "/usr/local/bin/lpoptions"];
 
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,6 +144,7 @@ mod cups {
             .collect()
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) fn lpoptions_program() -> Option<&'static str> {
         LPDEFAULT_PATHS
             .iter()
@@ -148,6 +152,7 @@ mod cups {
             .find(|path| Path::new(path).exists())
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) fn run_lpoptions(printer: Option<&str>) -> Result<Vec<RawTray>, LpReadError> {
         let path = lpoptions_program().ok_or(LpReadError::Missing)?;
         let mut command = Command::new(path);
@@ -472,7 +477,6 @@ mod platform {
 mod platform {
     use super::windows_pure::{tray_entries, windows_source_info, TrayReadError};
     use super::{PrintSourceInfo, PrintTray};
-    use windows_sys::Win32::Graphics::Gdi::DEVMODEW;
     use windows_sys::Win32::Graphics::Printing::{
         ClosePrinter, GetDefaultPrinterW, GetPrinterW, OpenPrinterW, PRINTER_HANDLE,
         PRINTER_INFO_2W,

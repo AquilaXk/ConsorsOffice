@@ -148,8 +148,12 @@ async function openGoalSeekResult(page) {
   await page.keyboard.press("Tab");
   await page.keyboard.type("=A1*2");
   await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="B1"]')?.textContent === "20");
   await page.evaluate(() => {
     document.querySelector('[data-sheet-act="goal-seek"]').click();
+  });
+  await page.waitForSelector("#sheet-goalseek-dialog[open]");
+  await page.evaluate(() => {
     document.getElementById("sheet-goalseek-formula").value = "B1";
     document.getElementById("sheet-goalseek-goal").value = "20";
     document.getElementById("sheet-goalseek-changing").value = "A1";

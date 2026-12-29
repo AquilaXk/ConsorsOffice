@@ -583,8 +583,8 @@ mod tests {
         let dir = std::fs::canonicalize(dir.path()).unwrap();
         let (path, target, _) = create_new_document(&dir, "book").unwrap();
         assert_eq!(
-            tauri::Url::parse(&target).unwrap().to_file_path().unwrap(),
-            path
+            crate::windows::path_key(&tauri::Url::parse(&target).unwrap().to_file_path().unwrap()),
+            crate::windows::path_key(&path)
         );
         assert_eq!(
             file_target_of(&dir.join("missing.xlsx")).unwrap(),

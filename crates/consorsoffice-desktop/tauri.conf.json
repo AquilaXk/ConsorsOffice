@@ -102,6 +102,7 @@
       "rpm": {
         "depends": ["libwebkit2gtk-4.1.so.0()(64bit)", "libgtk-3.so.0()(64bit)", "libxdo.so.3()(64bit)", "libssl.so.3()(64bit)"],
         "desktopTemplate": "./linux/consorsoffice.desktop",
+        "postRemoveScript": "./linux/rpm-post-remove.sh",
         "files": {
           "/usr/share/metainfo/com.aquilaxk.consorsoffice.metainfo.xml": "./linux/com.aquilaxk.consorsoffice.metainfo.xml"
         }

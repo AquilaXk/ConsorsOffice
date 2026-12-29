@@ -484,6 +484,15 @@ export function classifyChangedPaths(changedPaths) {
       continue;
     }
 
+    if (p === "scripts/windows-gui-smoke.mjs") {
+      domains.add("workflow");
+      hwpChanged = true;
+      extraTests.add("test-windows-ci.mjs");
+      extraTests.add("test-windows-dpi-ime-pd705.mjs");
+      extraTests.add("test-hwp-windows-gui-smoke-fixture.mjs");
+      continue;
+    }
+
     if (WORKFLOW_SCRIPT_RE.test(p)) {
       domains.add("workflow");
       if (p === "scripts/verify-licenses.mjs") rustChanged = true;

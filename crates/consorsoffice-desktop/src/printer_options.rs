@@ -158,7 +158,7 @@ mod windows {
     use std::mem::size_of;
     use std::ptr::{null, null_mut};
 
-    use tauri::{AppHandle, Manager, WebviewWindow};
+    use tauri::{Manager, WebviewWindow};
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, DM_IN_BUFFER, DM_IN_PROMPT, DM_OUT_BUFFER};
     use windows_sys::Win32::Graphics::Printing::{

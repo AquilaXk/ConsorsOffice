@@ -119,6 +119,7 @@
   "test-hwp-studio.mjs": 1,
   "test-hwp-stylebar-combo-height.mjs": 1,
   "test-hwp-toc-index-parity.mjs": 1,
+  "test-hwp-windows-gui-smoke-fixture.mjs": 1,
   "test-hwp-wording-pd459.mjs": 1,
   "test-i18n-locale-contract.mjs": 1,
   "test-import-export-contract.mjs": 1,

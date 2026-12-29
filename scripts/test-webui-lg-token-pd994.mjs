@@ -77,8 +77,8 @@ test("PD-994 assigns --control-width-lg to all 7 targets and review ribbon, wide
   assert.doesNotMatch(SHELL, /#doc-ribbon-markup-wrap \{[^}]*width:\s*200px/);
   assert.doesNotMatch(SHELL, /#doc-ribbon-markup-wrap \.custom-select \{/);
 
-  // #sheet-cfq-dialog widened to 480px with aligned label column
-  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(480px, calc\(100vw - 32px\)\); \}/);
+  // #sheet-cfq-dialog widened to 524px so Linux Korean font metrics fit the longest preset without truncation
+  assert.match(SHELL, /#sheet-cfq-dialog \{ width: min\(524px, calc\(100vw - 32px\)\); \}/);
   assert.match(SHELL, /#sheet-cfq-dialog \.dialog-label\[data-cfq-lead\] \{ width: auto; min-width: var\(--dialog-label-column\); \}/);
 
   // Negative static guard: literal 200px on #doc-ribbon-markup-wrap is rejected.

@@ -263,13 +263,14 @@
       const detail = {
         module: "DOC",
         ...spec,
+        handled: false,
       };
       deps.onCopilotAction?.(detail);
       const ev = typeof env.CustomEvent === "function"
-        ? new env.CustomEvent("consorsoffice:copilot-context-action", { bubbles: true, detail })
-        : { type: "consorsoffice:copilot-context-action", detail };
+        ? new env.CustomEvent("consorsoffice:copilot-context-action", { bubbles: true, cancelable: true, detail })
+        : { type: "consorsoffice:copilot-context-action", detail, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
       document.dispatchEvent?.(ev);
-      if (detail.action === "inline" && typeof host.__CONSORSOFFICE_COPILOT_UI__?.openInlineEdit === "function") {
+      if (detail.action === "inline" && !ev.defaultPrevented && !detail.handled && typeof host.__CONSORSOFFICE_COPILOT_UI__?.openInlineEdit === "function") {
         host.__CONSORSOFFICE_COPILOT_UI__.openInlineEdit();
       }
     }

@@ -43013,13 +43013,14 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         sheet: getActiveSheetName(),
         range: formatRangeA1(getRange()),
         ...spec,
+        handled: false,
       };
       deps.onCopilotAction?.(detail);
       const ev = typeof host.CustomEvent === "function"
-        ? new host.CustomEvent("consorsoffice:copilot-context-action", { bubbles: true, detail })
-        : { type: "consorsoffice:copilot-context-action", detail };
+        ? new host.CustomEvent("consorsoffice:copilot-context-action", { bubbles: true, cancelable: true, detail })
+        : { type: "consorsoffice:copilot-context-action", detail, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
       document.dispatchEvent?.(ev);
-      if (detail.action === "copilot-inline" && typeof host.__CONSORSOFFICE_COPILOT_UI__?.openInlineEdit === "function") {
+      if (detail.action === "copilot-inline" && !ev.defaultPrevented && !detail.handled && typeof host.__CONSORSOFFICE_COPILOT_UI__?.openInlineEdit === "function") {
         host.__CONSORSOFFICE_COPILOT_UI__.openInlineEdit({ target: { selection: { range: detail.range } } });
       }
     }

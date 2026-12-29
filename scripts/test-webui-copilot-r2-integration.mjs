@@ -58,7 +58,12 @@ function makeBaseEnv(document, clock, { reducedMotion = false } = {}) {
       constructor(type, init = {}) {
         this.type = type;
         this.bubbles = Boolean(init.bubbles);
+        this.cancelable = Boolean(init.cancelable);
         this.detail = init.detail;
+        this.defaultPrevented = false;
+      }
+      preventDefault() {
+        if (this.cancelable) this.defaultPrevented = true;
       }
     },
     Event: class Event {
@@ -1039,4 +1044,498 @@ test("P1-7/P1-8/P1-9/P2-11/P2-12: new read tools, unmerge_fill routing, attachme
   assert.ok(mentionOpts.some((t) => t.includes("한글") || t.includes("시트")), `open tabs expected in @ menu: ${JSON.stringify(mentionOpts)}`);
 
   void pendingStepToolResolve;
+});
+
+// ---------------------------------------------------------------------------
+// 6. Security & Semgrep Regressions: Literal RegExp, block_egress PII Race &
+//    Strict Integer Validation, extractOfficeAttachment IPC Fallback
+// ---------------------------------------------------------------------------
+
+test("Security & Semgrep: zero new RegExp in copilot-sheet-ops, strict block_egress PII validation + input race fail-closed, and extractOfficeAttachment run_smart_assistant fallback", async () => {
+  // 1. Semgrep detect-non-literal-regexp: zero `new RegExp(` in copilot-sheet-ops.js
+  const sheetOpsSrc = fs.readFileSync(UI("copilot-sheet-ops.js"), "utf8");
+  assert.equal(/\bnew\s+RegExp\s*\(/.test(sheetOpsSrc), false, "copilot-sheet-ops.js must not use new RegExp(...)");
+
+  const { document } = await createWorkspaceHarness();
+  const clock = createFakeClock();
+  const env = makeBaseEnv(document, clock);
+  loadCopilotSourceStack(env);
+
+  // Verify traceSheetPrecedentsTool still extracts cell refs with static literal regex
+  const sheetOps = env.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
+  const traceStore = {
+    Sheet1: {
+      A1: { value: "10", formula: "" },
+      B1: { value: "20", formula: "" },
+      C1: { value: "30", formula: "=SUM(Sheet1!A1:B1)" },
+    },
+  };
+  const traceRes = await sheetOps.traceSheetPrecedentsTool(
+    { sheet: "Sheet1", cell: "C1", depth: 2 },
+    { sheetDataStore: traceStore, getActiveSheetName: () => "Sheet1" },
+  );
+  assert.equal(traceRes.ok, true);
+  assert.ok(traceRes.precedents.includes("Sheet1!A1"));
+  assert.ok(traceRes.precedents.includes("Sheet1!B1"));
+
+  // 2a. Strict integer validation for summary.total under block_egress (rejects null/"", false, [], -1, NaN)
+  for (const badTotal of [null, "", false, [], -1, Number.NaN, "0", 1.5]) {
+    const { document: d2 } = await createWorkspaceHarness();
+    const c2 = createFakeClock();
+    const e2 = makeBaseEnv(d2, c2);
+    loadCopilotSourceStack(e2);
+    let runCalled = false;
+    e2.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
+      isAvailable: () => true,
+      copilotShared: {
+        get: async () => ({
+          activeProvider: "openai",
+          activeModel: "gpt-4o",
+          urlsByProvider: { openai: "https://api.openai.com/v1" },
+          modelsByProvider: { openai: "gpt-4o" },
+          keysByProvider: { openai: "sk-test" },
+          keyUrlsByProvider: { openai: "https://api.openai.com/v1" },
+          enterprise: { managed: true, piiMode: "block_egress" },
+          version: 1,
+        }),
+        set: async (p) => ({ ...p, version: 2 }),
+      },
+    };
+    const ui2 = e2.__CONSORSOFFICE_CREATE_COPILOT_UI__({
+      document: d2,
+      getActiveModule: () => "DOC",
+      getDocRuns: () => [],
+      setDocRuns: () => {},
+      getSheetDataStore: () => ({ Sheet1: {} }),
+      getSheetRowCounts: () => ({ Sheet1: 12 }),
+      getActiveSheetName: () => "Sheet1",
+      invokeIpc: async (_cmd, payload) => {
+        const p = JSON.parse(payload);
+        if (p.action === "copilot_scan_pii") return JSON.stringify({ status: "ok", summary: { total: badTotal } });
+        if (p.action === "copilot_run") { runCalled = true; return JSON.stringify({ status: "ok", reply: "leak", operations: [] }); }
+        return JSON.stringify({ status: "ok" });
+      },
+    });
+    ui2.bind();
+    await flushAsyncTurns(10);
+    const inp = d2.getElementById("copilot-input");
+    inp.value = "주민번호 900101-1234567";
+    inp.dispatchEvent(new e2.Event("input", { bubbles: true }));
+    c2.advance(500);
+    await flushAsyncTurns(8);
+    d2.getElementById("btn-copilot-send").click();
+    await flushAsyncTurns(8);
+    assert.equal(runCalled, false, `block_egress must fail-closed on invalid summary.total=${JSON.stringify(badTotal)}`);
+  }
+
+  // 2b. Interleaved input/debounce race while scanDraftPii(prompt) is pending MUST fail closed!
+  {
+    const { document: d3 } = await createWorkspaceHarness();
+    const c3 = createFakeClock();
+    const e3 = makeBaseEnv(d3, c3);
+    loadCopilotSourceStack(e3);
+    let runCalled = false;
+    let firstScanResolve = null;
+    let scanCalls = 0;
+    const feedbackMsgs = [];
+    e3.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
+      isAvailable: () => true,
+      copilotShared: {
+        get: async () => ({
+          activeProvider: "openai",
+          activeModel: "gpt-4o",
+          urlsByProvider: { openai: "https://api.openai.com/v1" },
+          modelsByProvider: { openai: "gpt-4o" },
+          keysByProvider: { openai: "sk-test" },
+          keyUrlsByProvider: { openai: "https://api.openai.com/v1" },
+          enterprise: { managed: true, piiMode: "block_egress" },
+          version: 1,
+        }),
+        set: async (p) => ({ ...p, version: 2 }),
+      },
+    };
+    const ui3 = e3.__CONSORSOFFICE_CREATE_COPILOT_UI__({
+      document: d3,
+      getActiveModule: () => "DOC",
+      getDocRuns: () => [],
+      setDocRuns: () => {},
+      getSheetDataStore: () => ({ Sheet1: {} }),
+      getSheetRowCounts: () => ({ Sheet1: 12 }),
+      getActiveSheetName: () => "Sheet1",
+      setStatusFeedback: (m) => feedbackMsgs.push(String(m || "")),
+      invokeIpc: async (_cmd, payload) => {
+        const p = JSON.parse(payload);
+        if (p.action === "copilot_scan_pii") {
+          scanCalls += 1;
+          if (scanCalls === 1) {
+            return new Promise((resolve) => { firstScanResolve = resolve; });
+          }
+          return JSON.stringify({ status: "ok", summary: { total: 0 } });
+        }
+        if (p.action === "copilot_run") { runCalled = true; return JSON.stringify({ status: "ok", reply: "leak", operations: [] }); }
+        return JSON.stringify({ status: "ok" });
+      },
+    });
+    ui3.bind();
+    await flushAsyncTurns(10);
+    const inp = d3.getElementById("copilot-input");
+    inp.value = "민감 010-1234-5678";
+    inp.dispatchEvent(new e3.Event("input", { bubbles: true }));
+    // Click send immediately before debounce fires -> scan #1 is pending inside submitPrompt
+    d3.getElementById("btn-copilot-send").click();
+    await flushAsyncTurns(2);
+    assert.equal(scanCalls, 1, "submitPrompt must have started scan #1");
+    // Simulate concurrent user input event + debounce triggering scan #2 while scan #1 is pending
+    inp.value = "다른 문장";
+    inp.dispatchEvent(new e3.Event("input", { bubbles: true }));
+    c3.advance(400);
+    await flushAsyncTurns(4);
+    // Now resolve stale scan #1 (its seq was superseded by scan #2!)
+    firstScanResolve(JSON.stringify({ status: "ok", summary: { total: 1 } }));
+    await flushAsyncTurns(8);
+    assert.equal(runCalled, false, "interleaved input race during scanDraftPii must NOT bypass block_egress");
+    assert.ok(feedbackMsgs.some((m) => m.includes("차단")), `expected blocked status message, got ${JSON.stringify(feedbackMsgs)}`);
+  }
+
+  // 3. extractOfficeAttachment default invokeIpc fallback calls run_smart_assistant with JSON payload
+  const mentionsApi = env.__CONSORSOFFICE_COPILOT_MENTIONS__;
+  const ipcSeen = [];
+  const attRes = await mentionsApi.extractOfficeAttachment(
+    {
+      name: "예산안.docx",
+      size: 4,
+      arrayBuffer: async () => new Uint8Array([80, 75, 3, 4]).buffer,
+    },
+    {
+      invokeIpc: async (cmd, payload) => {
+        ipcSeen.push({ cmd, payload });
+        return JSON.stringify({ status: "ok", ok: true, summary: "예산 합계 100만원" });
+      },
+    },
+  );
+  assert.equal(attRes.ok, true);
+  assert.equal(ipcSeen.length, 1);
+  assert.equal(ipcSeen[0].cmd, "run_smart_assistant");
+  const attPayload = JSON.parse(ipcSeen[0].payload);
+  assert.equal(attPayload.action, "copilot_extract_attachment");
+  assert.equal(attPayload.filename, "예산안.docx");
+  assert.equal(typeof attPayload.base64, "string");
+  assert.equal(attPayload.maxSummaryBytes, mentionsApi.MAX_MENTION_CONTENT_BYTES);
+  assert.ok(attRes.mention.content.includes("예산 합계 100만원"));
+});
+
+// ---------------------------------------------------------------------------
+// 7. Data-Integrity Regressions: collectDocDeltaIndices, Sheet Mirror Race,
+//    2-Digit Year Cutoff & docTabStore Sparse Hole Guard
+// ---------------------------------------------------------------------------
+
+test("Data integrity: collectDocDeltaIndices guards out-of-bounds/mixed append, sheet mirror rejects invalidated in-flight readViewport, date_iso uses <=29 cutoff, and docTabStore avoids sparse holes", async () => {
+  const { document } = await createWorkspaceHarness();
+  const clock = createFakeClock();
+  const env = makeBaseEnv(document, clock, { reducedMotion: true });
+  loadCopilotSourceStack(env);
+
+  // 4a & 4b: DOC collectDocDeltaIndices out-of-bounds replacements & singleEmptyBlock + mixed append
+  const editor = document.getElementById("doc-editor");
+  const commitRecords = [];
+  let fullSnapCalls = 0;
+  const actions = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document,
+    getActiveModule: () => "DOC",
+    getDocRuns: () => [],
+    setDocRuns: () => {},
+    getSheetDataStore: () => ({ Sheet1: {} }),
+    getSheetRowCounts: () => ({ Sheet1: 12 }),
+    getActiveSheetName: () => "Sheet1",
+    getWorkspacePanels: () => null,
+    captureWorkspaceSnapshot: () => {
+      fullSnapCalls += 1;
+      return { mod: "DOC", blocks: Array.from(editor.children).map((el) => el.textContent) };
+    },
+    restoreWorkspaceSnapshot: () => {},
+    commitDeferredUndoSnapshot: () => {},
+    onAiEditCommitted: (rec) => commitRecords.push(rec),
+  });
+
+  // 4a: replace_paragraphs with idx >= existingLen must fall back to full snapshot (docBlockDelta omitted)
+  editor.replaceChildren();
+  const pOnly = document.createElement("p");
+  pOnly.textContent = "문단0";
+  editor.appendChild(pOnly);
+  commitRecords.length = 0;
+  fullSnapCalls = 0;
+  await actions.applyOperationsAnimated("DOC", "edit", [
+    { kind: "doc.replace_paragraphs", replacements: [{ index: 0, text: "수정0" }, { index: 5, text: "추가5" }] },
+  ], "t-oob", { reducedMotion: true });
+  assert.ok(fullSnapCalls >= 1, "out-of-bounds replacements must fall back to full snapshot");
+  assert.equal(commitRecords[0]?.docBlockDelta, undefined, "out-of-bounds replacements must not record docBlockDelta");
+
+  // 4b: singleEmptyBlock with preceding op before doc.append must fall back to full snapshot
+  editor.replaceChildren();
+  const emptyP = document.createElement("p");
+  emptyP.textContent = "";
+  editor.appendChild(emptyP);
+  commitRecords.length = 0;
+  fullSnapCalls = 0;
+  await actions.applyOperationsAnimated("DOC", "edit", [
+    { kind: "doc.replace_paragraphs", replacements: [{ index: 0, text: "첫 문단" }] },
+    { kind: "doc.append", paragraphs: ["둘째 문단"] },
+  ], "t-mixed-empty", { reducedMotion: true });
+  assert.ok(fullSnapCalls >= 1, "singleEmptyBlock mixed op + doc.append must fall back to full snapshot");
+  assert.equal(commitRecords[0]?.docBlockDelta, undefined, "singleEmptyBlock mixed op + doc.append must not record docBlockDelta");
+
+  // 5. invalidateSessionBackedMirror race with in-flight readViewport (including ABA re-mark)
+  const sheetOps = env.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
+  const sheetDataStore = { Sheet1: Object.create(null) };
+  const sheetRowCounts = { Sheet1: 5000 };
+  let resolveSlowViewport = null;
+  let readViewportCalls = 0;
+  const mockStore = {
+    readViewport: () => {
+      readViewportCalls += 1;
+      if (readViewportCalls === 1) return Promise.resolve({ ok: true, cells: [] });
+      return new Promise((resolve) => { resolveSlowViewport = resolve; });
+    },
+    runVectorOp: async () => ({
+      ok: true,
+      answer: {
+        changedCount: 5000,
+        deltaTruncated: true,
+        mirrorInvalidated: true,
+        affectedBounds: { sheet: "Sheet1", range: "A1:E5000", row0: 0, col0: 0, row1: 4999, col1: 4 },
+      },
+    }),
+  };
+  const sheetActions = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document,
+    getActiveModule: () => "SHEET",
+    getDocRuns: () => [],
+    setDocRuns: () => {},
+    sheetDataStore,
+    sheetRowCounts,
+    getActiveSheetName: () => "Sheet1",
+    getSheetController: () => ({ store: mockStore }),
+    getSheetStoreHelpers: () => mockStore,
+  });
+  await sheetOps.executeVectorSheetOp(
+    "sheet.apply_range_formula",
+    { sheet: "Sheet1", range: "A1:E5000", formula: "=1" },
+    { sheetName: "Sheet1", sheetDataStore, sheetRowCounts, locations: [], sheetStoreHelpers: mockStore },
+    { viewportRange: { r0: 1, r1: 50, c0: 1, c1: 5 } },
+  );
+  const inflightPromise = sheetActions.syncVisibleSheetViewport({ r0: 1, r1: 50, c0: 1, c1: 5 }, { sheet: "Sheet1" });
+  await flushAsyncTurns(2);
+  assert.equal(typeof resolveSlowViewport, "function", "readViewport must be in-flight");
+  // Invalidate mirror while readViewport is in-flight, and even re-mark via another vector op (ABA race!)
+  const genBefore = sheetOps.getSessionMirrorGeneration(sheetDataStore);
+  sheetOps.clearSessionBackedRanges(sheetDataStore, "Sheet1");
+  assert.ok(sheetOps.getSessionMirrorGeneration(sheetDataStore) > genBefore, "clearSessionBackedRanges must bump mirror generation");
+  await sheetOps.executeVectorSheetOp(
+    "sheet.apply_range_formula",
+    { sheet: "Sheet1", range: "A1:E5000", formula: "=2" },
+    { sheetName: "Sheet1", sheetDataStore, sheetRowCounts, locations: [], sheetStoreHelpers: { ...mockStore, readViewport: async () => ({ ok: true, cells: [] }) } },
+    { viewportRange: { r0: 1, r1: 50, c0: 1, c1: 5 } },
+  );
+  resolveSlowViewport({ ok: true, cells: [{ sheet: "Sheet1", cell: "A1", raw: "STALE", value: "STALE" }] });
+  const syncRes = await inflightPromise;
+  assert.equal(syncRes.stale, true, "in-flight readViewport across invalidation generation must be rejected as stale");
+  assert.equal(sheetDataStore.Sheet1.A1, undefined, "stale cells must NOT be written into sheetDataStore");
+
+  // 6. 2-digit year cutoff parity (<=29 -> 2000+yy, >=30 -> 1900+yy)
+  const dateStore = {
+    Sheet1: {
+      A1: { value: "29.01.02", formula: "" },
+      A2: { value: "30.01.02", formula: "" },
+      A3: { value: "69.12.31", formula: "" },
+    },
+  };
+  await sheetOps.executeVectorSheetOp(
+    "sheet.normalize_column",
+    { range: "A1:A3", normalizer: "date_iso", sheet: "Sheet1" },
+    { sheetName: "Sheet1", sheetDataStore: dateStore, sheetRowCounts: { Sheet1: 12 }, locations: [] },
+  );
+  assert.equal(dateStore.Sheet1.A1.value, "2029-01-02", "yy=29 -> 2029");
+  assert.equal(dateStore.Sheet1.A2.value, "1930-01-02", "yy=30 -> 1930");
+  assert.equal(dateStore.Sheet1.A3.value, "1969-12-31", "yy=69 -> 1969");
+
+  // 9. docTabStore fallback sparse-index hole guard
+  const docTabStore = {
+    DOC: { editorNodes: [{ t: "el", tag: "p", children: [{ t: "text", v: "p0" }] }] },
+  };
+  let restoredSnapCount = 0;
+  const revStore = env.__CONSORSOFFICE_COPILOT_REVISIONS__.createRevisionStore({
+    docTabStore,
+    restoreSnapshot: async () => { restoredSnapCount += 1; },
+  });
+  const revNoSnap = revStore.recordAiEdit({
+    module: "DOC",
+    label: "sparse delta without snapshot",
+    turnId: "t-sparse-1",
+    docBlockDelta: {
+      module: "DOC",
+      beforeBlocks: [{ index: 4, node: { t: "el", tag: "p", children: [{ t: "text", v: "sparse-before" }] } }],
+      afterBlocks: [{ index: 4, node: { t: "el", tag: "p", children: [{ t: "text", v: "sparse-after" }] } }],
+    },
+  });
+  await revStore.revertAiRevision(revNoSnap.id);
+  const nodesAfter = docTabStore.DOC.editorNodes;
+  assert.equal(nodesAfter.length, 2, "sparse-index append clamps to contiguous array length without gaps");
+  for (let i = 0; i < nodesAfter.length; i += 1) {
+    assert.notEqual(nodesAfter[i], undefined, `docTabStore.DOC.editorNodes[${i}] must not be a sparse undefined hole`);
+  }
+  assert.equal(nodesAfter[1]?.children?.[0]?.v, "sparse-before");
+  assert.equal(restoredSnapCount, 0);
+});
+
+// ---------------------------------------------------------------------------
+// 8. Context Menu Single openInline, HWP Offset Guard & verifyDocNumbers Cap
+// ---------------------------------------------------------------------------
+
+test("UX & Fail-Closed bounds: context menu calls openInline once (preserving previousFocus), highlightHwpTarget rejects null/empty offsets, and verifyDocNumbers caps at 200 paragraphs", async () => {
+  const { document } = await createWorkspaceHarness();
+  const clock = createFakeClock();
+  const env = makeBaseEnv(document, clock);
+  loadCopilotSourceStack(env);
+  loadUiModule(UI("doc-context-menu.js"), env);
+  loadUiModule(UI("sheet-context-menu.js"), env);
+
+  // 7. Context menu double openInline focus clobber guard (DOC + SHEET)
+  let openInlineCalls = 0;
+  const docEditor = document.getElementById("doc-editor");
+  const prevOpen = env.__CONSORSOFFICE_COPILOT_INLINE__.createInlineController;
+  env.__CONSORSOFFICE_COPILOT_INLINE__ = {
+    ...env.__CONSORSOFFICE_COPILOT_INLINE__,
+    createInlineController: (opts) => {
+      const ctrl = prevOpen(opts);
+      const origOpen = ctrl.openInline;
+      ctrl.openInline = (...args) => {
+        openInlineCalls += 1;
+        return origOpen(...args);
+      };
+      return ctrl;
+    },
+  };
+  const ui = env.__CONSORSOFFICE_CREATE_COPILOT_UI__({
+    document,
+    getActiveModule: () => "DOC",
+    getDocRuns: () => [],
+    setDocRuns: () => {},
+    getSheetDataStore: () => ({ Sheet1: {} }),
+    getSheetRowCounts: () => ({ Sheet1: 12 }),
+    getActiveSheetName: () => "Sheet1",
+    invokeIpc: async () => JSON.stringify({ status: "ok" }),
+  });
+  ui.bind();
+  env.__CONSORSOFFICE_COPILOT_UI__ = { openInlineEdit: (...args) => ui.openInlineEdit(...args) };
+
+  // Dispatch DOC context menu inline action via doc-context-menu.js
+  const docCtxMenu = env.__CONSORSOFFICE_CREATE_DOC_CONTEXT_MENU__({
+    document,
+    env,
+    getActiveModule: () => "DOC",
+  });
+  docCtxMenu.bind();
+  // Trigger DOC inline via context menu DOM item or simulate exact dispatch path
+  const docEv = new env.CustomEvent("consorsoffice:copilot-context-action", {
+    bubbles: true,
+    cancelable: true,
+    detail: { module: "DOC", action: "inline", handled: false },
+  });
+  document.dispatchEvent(docEv);
+  assert.equal(openInlineCalls, 1, "copilot-ui handles DOC inline once");
+  assert.equal(docEv.defaultPrevented || docEv.detail.handled, true, "DOC context event must be marked handled/defaultPrevented to prevent double openInlineEdit");
+
+  // Also test actual doc-context-menu & sheet-context-menu item click path
+  openInlineCalls = 0;
+  const docMenuEl = document.getElementById("doc-context-menu");
+  docEditor.focus();
+  docCtxMenu.onContextMenu({
+    type: "contextmenu",
+    target: docEditor,
+    clientX: 100,
+    clientY: 100,
+    preventDefault() {},
+  });
+  const docInlineItem = Array.from(docMenuEl?.querySelectorAll?.(".md-item") || []).find((el) => el.textContent.includes("코파일럿 편집"));
+  assert.ok(docInlineItem, "DOC context menu must render 코파일럿 편집 item");
+  docInlineItem.click();
+  assert.equal(openInlineCalls, 1, "DOC context menu click must invoke openInline exactly once (no double call clobbering previousFocus)");
+
+  openInlineCalls = 0;
+  const sheetMenuEl = document.createElement("div");
+  sheetMenuEl.id = "sheet-cell-menu-r2-test";
+  sheetMenuEl.hidden = true;
+  document.body.appendChild(sheetMenuEl);
+  const sheetCtx = env.__CONSORSOFFICE_CREATE_SHEET_CONTEXT_MENU__({
+    document,
+    kit: { $: (id) => (id === "sheet-cell-menu" ? sheetMenuEl : document.getElementById(id)), openDialog() {}, closeDialog() {}, note() {} },
+    getActiveSheetName: () => "Sheet1",
+    getRange: () => ({ r1: 1, c1: 1, r2: 2, c2: 2 }),
+    getRanges: () => [{ r1: 1, c1: 1, r2: 2, c2: 2 }],
+    getSelection: () => ({ r: 1, c: 1 }),
+    grid: { refOf: env.__CONSORSOFFICE_SHEET_REFS__.refOf },
+    sheetDataStore: { Sheet1: {} },
+    focusAnchor: () => {},
+  });
+  sheetCtx.bind?.();
+  sheetCtx.openAt?.(100, 100);
+  const sheetInlineItem = sheetMenuEl?.querySelector?.('[data-sheet-ctx="copilot-inline"]');
+  assert.ok(sheetInlineItem, "SHEET context menu must render copilot-inline item");
+  sheetInlineItem.click();
+  assert.equal(openInlineCalls, 1, "SHEET context menu click must invoke openInline exactly once");
+
+  // 8a. HWP highlightHwpTarget rejects null/""/false/[] startOffset & endOffset
+  const hwpCalls = [];
+  const extOps = env.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
+    document,
+    getHwpHost: () => ({
+      usesLegacy: () => false,
+      getStatus: () => "ready",
+      call: async (method, payload) => {
+        hwpCalls.push({ method, payload });
+        return { ok: true };
+      },
+    }),
+  });
+  await extOps.highlightHwpTarget({ paragraphIndex: 2, startOffset: null, endOffset: "" });
+  await extOps.highlightHwpTarget({ paragraphIndex: 2, startOffset: false, endOffset: [] });
+  await extOps.highlightHwpTarget({ paragraphIndex: 2, startOffset: 0, endOffset: 5 });
+  assert.equal(Object.hasOwn(hwpCalls[0].payload, "startOffset"), false, "null startOffset must not coerce to 0");
+  assert.equal(Object.hasOwn(hwpCalls[0].payload, "endOffset"), false, "empty string endOffset must not coerce to 0");
+  assert.equal(Object.hasOwn(hwpCalls[1].payload, "startOffset"), false, "false startOffset must not coerce to 0");
+  assert.equal(Object.hasOwn(hwpCalls[1].payload, "endOffset"), false, "[] endOffset must not coerce to 0");
+  assert.equal(hwpCalls[2].payload.startOffset, 0, "valid integer 0 startOffset must be forwarded");
+  assert.equal(hwpCalls[2].payload.endOffset, 5, "valid integer 5 endOffset must be forwarded");
+
+  // 8b. verifyDocNumbersTool clamps range to <= 200 paragraphs (Fail-Closed bound)
+  docEditor.replaceChildren();
+  for (let i = 0; i < 230; i += 1) {
+    if (i === 210) {
+      const tbl = document.createElement("table");
+      tbl.appendChild(document.createElement("tr"));
+      const r1 = document.createElement("tr");
+      const c1 = document.createElement("td"); c1.textContent = "항목";
+      const c2 = document.createElement("td"); c2.textContent = "100";
+      r1.appendChild(c1);
+      r1.appendChild(c2);
+      const r2 = document.createElement("tr");
+      const c3 = document.createElement("td"); c3.textContent = "항목2";
+      const c4 = document.createElement("td"); c4.textContent = "200";
+      r2.appendChild(c3);
+      r2.appendChild(c4);
+      tbl.appendChild(r1);
+      tbl.appendChild(r2);
+      docEditor.appendChild(tbl);
+    } else if (i === 211) {
+      const p = document.createElement("p");
+      p.textContent = "합계는 999원입니다.";
+      docEditor.appendChild(p);
+    } else {
+      const p = document.createElement("p");
+      p.textContent = `문단 ${i}`;
+      docEditor.appendChild(p);
+    }
+  }
+  const verifyRes = await extOps.verifyDocNumbersTool("DOC", { startIndex: 0, endIndex: 229 });
+  assert.equal(verifyRes.tablesChecked, 0, "verifyDocNumbersTool must clamp endIndex to startIndex+199 (<=200 paragraphs)");
 });

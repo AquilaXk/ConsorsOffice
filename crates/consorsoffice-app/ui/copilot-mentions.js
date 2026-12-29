@@ -430,12 +430,13 @@
       if (customExtractor) {
         extracted = await customExtractor({ fileName: name, ext, bytes, maxOutputBytes: MAX_MENTION_CONTENT_BYTES });
       } else if (invokeIpc) {
-        extracted = await invokeIpc("copilot_extract_attachment", {
-          fileName: name,
-          ext,
-          bytesBase64: bytesToBase64(bytes),
-          maxOutputBytes: MAX_MENTION_CONTENT_BYTES,
-        });
+        const rawRes = await invokeIpc("run_smart_assistant", JSON.stringify({
+          action: "copilot_extract_attachment",
+          filename: name,
+          base64: bytesToBase64(bytes),
+          maxSummaryBytes: MAX_MENTION_CONTENT_BYTES,
+        }));
+        extracted = typeof rawRes === "string" ? JSON.parse(rawRes) : rawRes;
       } else {
         return { ok: false, error: "오피스 파일 추출 경로를 사용할 수 없습니다." };
       }
@@ -443,8 +444,8 @@
       return { ok: false, error: String(err?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
     }
 
-    if (!extracted || extracted.ok === false) {
-      return { ok: false, error: String(extracted?.error || "오피스 파일 내용을 추출할 수 없습니다.") };
+    if (!extracted || extracted.ok === false || extracted.status === "error") {
+      return { ok: false, error: String(extracted?.error || extracted?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
     }
     const contentText = typeof extracted === "string"
       ? extracted

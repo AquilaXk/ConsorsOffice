@@ -1118,11 +1118,14 @@ test("P1-7 & P1-8: copilot-mentions supports multi-file Office picker, 8 MiB fai
   }, {
     invokeIpc: async (cmd, payload) => {
       ipcCalls.push({ cmd, payload });
-      return { ok: true, content: "시트1: A1=항목, B1=금액" };
+      return JSON.stringify({ status: "ok", ok: true, summary: "시트1: A1=항목, B1=금액" });
     },
   });
   assert.equal(extracted.ok, true);
-  assert.equal(ipcCalls[0].cmd, "copilot_extract_attachment");
+  assert.equal(ipcCalls[0].cmd, "run_smart_assistant");
+  const parsedIpc = JSON.parse(ipcCalls[0].payload);
+  assert.equal(parsedIpc.action, "copilot_extract_attachment");
+  assert.equal(parsedIpc.filename, "2026_예산.xlsx");
   assert.equal(extracted.mention.label, "2026_예산.xlsx");
   assert.ok(extracted.mention.content.includes("A1=항목"));
 

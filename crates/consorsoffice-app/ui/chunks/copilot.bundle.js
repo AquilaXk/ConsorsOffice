@@ -4695,7 +4695,7 @@
       m = /^(\d{2})[./\-년\s]+(\d{1,2})[./\-월\s]+(\d{1,2})일?$/.exec(trimmed);
       if (m) {
         const yy = Number(m[1]);
-        const y = yy >= 70 ? 1900 + yy : 2000 + yy;
+        const y = yy <= 29 ? 2000 + yy : 1900 + yy;
         const mo = Number(m[2]), d = Number(m[3]);
         if (!isValidYmd(y, mo, d)) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
         return { value: formatIsoYmd(y, mo, d), warned: false };
@@ -4728,6 +4728,19 @@
 
   const sessionBackedByStore = new WeakMap();
   const sessionMirrorLruByStore = new WeakMap();
+  const sessionMirrorGenByStore = new WeakMap();
+
+  function getSessionMirrorGeneration(sheetDataStore) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return 0;
+    return sessionMirrorGenByStore.get(sheetDataStore) || 0;
+  }
+
+  function bumpSessionMirrorGeneration(sheetDataStore) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return 0;
+    const next = (sessionMirrorGenByStore.get(sheetDataStore) || 0) + 1;
+    sessionMirrorGenByStore.set(sheetDataStore, next);
+    return next;
+  }
 
   function getSessionMirrorLru(sheetDataStore, create = false) {
     if (!sheetDataStore || typeof sheetDataStore !== "object") return null;
@@ -4776,6 +4789,7 @@
   }
 
   function clearSessionBackedRanges(sheetDataStore, sheetName = null) {
+    bumpSessionMirrorGeneration(sheetDataStore);
     const map = getSessionBackedMap(sheetDataStore, false);
     if (map) {
       if (sheetName) map.delete(sheetName);
@@ -4889,6 +4903,8 @@
     }
 
     const req = { sheet, rowStart, rowEnd, colStart, colEnd };
+    const startGen = getSessionMirrorGeneration(sheetDataStore);
+    const hadBackedRanges = getSessionBackedRanges(sheetDataStore, sheet).length > 0;
     let res = null;
     try {
       res = hasReadViewport
@@ -4897,7 +4913,9 @@
     } catch {
       return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
-    if (typeof isStale === "function" && isStale()) {
+    const invalidated = getSessionMirrorGeneration(sheetDataStore) !== startGen
+      || (hadBackedRanges && getSessionBackedRanges(sheetDataStore, sheet).length === 0);
+    if (invalidated || (typeof isStale === "function" && isStale())) {
       return { ok: false, stale: true, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
     const payload = res?.answer && typeof res.answer === "object" ? res.answer : res;
@@ -5561,16 +5579,16 @@
     throw new Error("지원하지 않는 시트 작업입니다: " + kind);
   }
 
+  const FORMULA_REF_FALLBACK_RE = /((?:'(?:[^']|'')+'|[A-Za-z0-9_가-힣.-]+)!)?(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?)/g;
+
   function extractFormulaCellRefs(formula, defaultSheet) {
     if (typeof formula !== "string" || !formula.startsWith("=")) return [];
     const { parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
-    const tokenRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE
-      || /((?:'(?:[^']|'')+'|[A-Za-z0-9_가-힣.-]+)!)?(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?)/g;
+    const sharedRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE;
+    const activeRe = sharedRe && sharedRe.global ? sharedRe : FORMULA_REF_FALLBACK_RE;
     const out = [];
     const seen = new Set();
-    const re = new RegExp(tokenRe.source, tokenRe.flags.includes("g") ? tokenRe.flags : tokenRe.flags + "g");
-    let m;
-    while ((m = re.exec(formula)) !== null) {
+    for (const m of formula.matchAll(activeRe)) {
       const sheetPrefix = m[1] || "";
       const refToken = m[2] || "";
       if (!refToken) continue;
@@ -5965,6 +5983,7 @@
     getSessionBackedRanges,
     isSessionBackedCell,
     clearSessionBackedRanges,
+    getSessionMirrorGeneration,
     toSideBySideCompareOps,
     previewEntryForExtendedSheetOp,
     computeSheetFingerprint,
@@ -7592,12 +7611,16 @@
       const spec = typeof specOrIdx === "number"
         ? { ...(maybeOpts && typeof maybeOpts === "object" ? maybeOpts : {}), paragraphIndex: specOrIdx }
         : (specOrIdx && typeof specOrIdx === "object" ? specOrIdx : {});
-      const idx = Number.isInteger(Number(spec.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
+      const idx = typeof spec.paragraphIndex === "number" && Number.isInteger(spec.paragraphIndex) && spec.paragraphIndex >= 0
+        ? spec.paragraphIndex
+        : (typeof spec.paragraphIndex === "string" && /^\d+$/.test(spec.paragraphIndex.trim()) ? Number(spec.paragraphIndex.trim()) : 0);
+      const hasStartOffset = typeof spec.startOffset === "number" && Number.isInteger(spec.startOffset) && spec.startOffset >= 0;
+      const hasEndOffset = typeof spec.endOffset === "number" && Number.isInteger(spec.endOffset) && spec.endOffset >= 0;
       const label = spec.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
       const payload = {
         paragraphIndex: idx,
-        ...(Number.isInteger(Number(spec.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
-        ...(Number.isInteger(Number(spec.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(hasStartOffset ? { startOffset: spec.startOffset } : {}),
+        ...(hasEndOffset ? { endOffset: spec.endOffset } : {}),
         ...(label ? { label } : {}),
         ...(typeof spec.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
         ...(typeof spec.autoScroll === "boolean" ? { autoScroll: spec.autoScroll } : {}),
@@ -7788,9 +7811,17 @@
     }
 
     async function verifyDocNumbersTool(mod, args = {}, docBlocksOf = null) {
-      const startIndex = Number.isInteger(Number(args?.startIndex)) ? Math.max(0, Number(args.startIndex)) : 0;
-      const hasEnd = args?.endIndex !== undefined && args?.endIndex !== null && Number.isInteger(Number(args.endIndex));
-      const endIndex = hasEnd ? Math.max(startIndex, Number(args.endIndex)) : null;
+      const MAX_VERIFY_PARAGRAPHS = 200;
+      const rawStart = args?.startIndex;
+      const startIndex = typeof rawStart === "number" && Number.isInteger(rawStart) && rawStart >= 0
+        ? rawStart
+        : (typeof rawStart === "string" && /^\d+$/.test(rawStart.trim()) ? Number(rawStart.trim()) : 0);
+      const rawEnd = args?.endIndex;
+      const hasEnd = typeof rawEnd === "number"
+        ? Number.isInteger(rawEnd)
+        : (typeof rawEnd === "string" && /^\d+$/.test(rawEnd.trim()));
+      const requestedEnd = hasEnd ? Math.max(startIndex, Number(rawEnd)) : (startIndex + MAX_VERIFY_PARAGRAPHS - 1);
+      const cappedEnd = Math.min(requestedEnd, startIndex + MAX_VERIFY_PARAGRAPHS - 1);
       const filterTableIdx = args?.tableIndex !== undefined && args?.tableIndex !== null && Number.isInteger(Number(args.tableIndex))
         ? Math.max(0, Number(args.tableIndex))
         : null;
@@ -7801,7 +7832,7 @@
       if (mod === "HWP" && getEmbedHwpHost()) {
         const snap = cachedHwpSnapshot || (await refreshHwpSnapshot());
         const total = Number(snap?.totalParagraphs || 0);
-        const hi = endIndex !== null ? Math.min(total - 1, endIndex) : Math.min(total - 1, startIndex + 199);
+        const hi = Math.min(total - 1, cappedEnd);
         let tOrdinal = 0;
         for (let i = startIndex; i <= hi; i += 1) {
           const entry = snap?.byIndex?.get(i);
@@ -7827,7 +7858,7 @@
         const blocks = typeof docBlocksOf === "function"
           ? docBlocksOf(editor)
           : Array.from(editor?.children || []);
-        const hi = endIndex !== null ? Math.min(blocks.length - 1, endIndex) : Math.min(blocks.length - 1, startIndex + 199);
+        const hi = Math.min(blocks.length - 1, cappedEnd);
         let tOrdinal = 0;
         for (let i = startIndex; i <= hi; i += 1) {
           const el = blocks[i];
@@ -20422,28 +20453,38 @@
       const singleEmptyBlock = !tracking && existingLen === 1 && String(existingBlocks[0]?.textContent || "").trim() === "";
       const indexSet = new Set();
       let appendCount = 0;
+      let sawPrecedingOp = false;
+      let sawNonAppendOp = false;
       for (const op of operations) {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "doc.scrub_pii") return null;
         if (tracking && (kind === "doc.replace_paragraphs" || kind === "doc.append")) return null;
         if (kind === "doc.replace_span" || kind === "doc.table_patch_rows") {
           const idx = Number(op?.index);
-          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= existingLen) return null;
+          indexSet.add(idx);
+          sawNonAppendOp = true;
         } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
           const idx = Number(op?.paragraphIndex ?? op?.index);
-          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= existingLen) return null;
+          indexSet.add(idx);
+          sawNonAppendOp = true;
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           for (const rep of op.replacements) {
             const idx = Number(rep?.index);
-            if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= existingLen) return null;
+            indexSet.add(idx);
           }
+          sawNonAppendOp = true;
         } else if (kind === "doc.replace_paragraphs") {
           const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
           const end = Number.isInteger(op.endIndex) ? Math.min(Math.max(0, existingLen - 1), op.endIndex) : Math.max(0, existingLen - 1);
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
-          if (items.length !== (end - start + 1)) return null;
+          if (existingLen === 0 || items.length !== (end - start + 1)) return null;
           for (let i = start; i <= end; i += 1) indexSet.add(i);
+          sawNonAppendOp = true;
         } else if (kind === "doc.append") {
+          if ((singleEmptyBlock && sawPrecedingOp) || sawNonAppendOp) return null;
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
           const base = singleEmptyBlock ? 0 : existingLen;
           for (let i = 0; i < items.length; i += 1) indexSet.add(base + appendCount + i);
@@ -20451,6 +20492,7 @@
         } else {
           return null;
         }
+        sawPrecedingOp = true;
       }
       if (indexSet.size === 0 || indexSet.size > 64) return null;
       return Array.from(indexSet).sort((a, b) => a - b);
@@ -21009,6 +21051,10 @@
       const store = getSheetStoreHelpers();
       if (!store) return null;
       const seq = ++viewportSyncSeq;
+      const startGen = sheetOps.getSessionMirrorGeneration?.(sheetDataStore) ?? 0;
+      const isCurrentStale = () => seq !== viewportSyncSeq
+        || (sheetOps.getSessionMirrorGeneration?.(sheetDataStore) ?? 0) !== startGen
+        || (sheetOps.getSessionBackedRanges?.(sheetDataStore, targetSheet)?.length || 0) === 0;
       const res = await sheetOps.syncVisibleViewportFromSession({
         sheet: targetSheet,
         sheetDataStore,
@@ -21016,9 +21062,9 @@
         store,
         sheetController: sc,
         viewportRange,
-        isStale: () => seq !== viewportSyncSeq,
+        isStale: isCurrentStale,
       });
-      if (seq !== viewportSyncSeq || res?.stale) {
+      if (isCurrentStale() || res?.stale) {
         return { ok: false, stale: true, seq, syncedCount: 0, syncedRefs: [] };
       }
       if (res?.ok && res.syncedCount > 0 && targetSheet === getActiveSheetName()) {
@@ -32935,12 +32981,13 @@
       if (customExtractor) {
         extracted = await customExtractor({ fileName: name, ext, bytes, maxOutputBytes: MAX_MENTION_CONTENT_BYTES });
       } else if (invokeIpc) {
-        extracted = await invokeIpc("copilot_extract_attachment", {
-          fileName: name,
-          ext,
-          bytesBase64: bytesToBase64(bytes),
-          maxOutputBytes: MAX_MENTION_CONTENT_BYTES,
-        });
+        const rawRes = await invokeIpc("run_smart_assistant", JSON.stringify({
+          action: "copilot_extract_attachment",
+          filename: name,
+          base64: bytesToBase64(bytes),
+          maxSummaryBytes: MAX_MENTION_CONTENT_BYTES,
+        }));
+        extracted = typeof rawRes === "string" ? JSON.parse(rawRes) : rawRes;
       } else {
         return { ok: false, error: "오피스 파일 추출 경로를 사용할 수 없습니다." };
       }
@@ -32948,8 +32995,8 @@
       return { ok: false, error: String(err?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
     }
 
-    if (!extracted || extracted.ok === false) {
-      return { ok: false, error: String(extracted?.error || "오피스 파일 내용을 추출할 수 없습니다.") };
+    if (!extracted || extracted.ok === false || extracted.status === "error") {
+      return { ok: false, error: String(extracted?.error || extracted?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
     }
     const contentText = typeof extracted === "string"
       ? extracted
@@ -35541,20 +35588,54 @@
         beforeBlocks = Array.isArray(res?.beforeBlocks) ? res.beforeBlocks : [];
       } else if (docTabStore && docTabStore[targetPatch.module] && Array.isArray(docTabStore[targetPatch.module].editorNodes)) {
         const nodes = docTabStore[targetPatch.module].editorNodes;
+        const origLen = nodes.length;
+        const inPlaceWrites = [];
+        const toRemove = [];
+        const appendWrites = [];
         for (const item of targetPatch.afterBlocks) {
-          const prevNode = item.index < nodes.length ? nodes[item.index] : undefined;
+          if (!Number.isInteger(item?.index) || item.index < 0) return null;
+          if (item.node === undefined || item.node === null) {
+            toRemove.push(item);
+          } else if (item.index < origLen) {
+            inPlaceWrites.push(item);
+          } else {
+            appendWrites.push(item);
+          }
+        }
+        toRemove.sort((a, b) => b.index - a.index);
+        appendWrites.sort((a, b) => a.index - b.index);
+        const postRemoveLen = origLen - toRemove.filter((it) => it.index < origLen).length;
+        let expectedIdx = postRemoveLen;
+        let wouldCreateHole = false;
+        for (const item of appendWrites) {
+          if (item.index > expectedIdx) {
+            wouldCreateHole = true;
+            break;
+          }
+          expectedIdx += 1;
+        }
+        if (wouldCreateHole) {
+          const rev = entries[targetIdx];
+          const hasFallbackSnap = targetMode === "before" ? Boolean(rev?.beforeSnapshot) : Boolean(rev?.afterSnapshot);
+          if (hasFallbackSnap) return null;
+        }
+        for (const item of targetPatch.afterBlocks) {
+          const prevNode = item.index < origLen ? nodes[item.index] : undefined;
           beforeBlocks.push({
             index: item.index,
             node: prevNode === undefined || prevNode === null ? prevNode : cloneSnapshot(prevNode),
           });
         }
-        const toRemove = targetPatch.afterBlocks.filter((it) => it.node === undefined || it.node === null).sort((a, b) => b.index - a.index);
-        const toWrite = targetPatch.afterBlocks.filter((it) => it.node !== undefined && it.node !== null).sort((a, b) => a.index - b.index);
+        for (const item of inPlaceWrites) {
+          nodes[item.index] = cloneSnapshot(item.node);
+        }
         for (const item of toRemove) {
           if (item.index < nodes.length) nodes.splice(item.index, 1);
         }
-        for (const item of toWrite) {
-          nodes[item.index] = cloneSnapshot(item.node);
+        for (const item of appendWrites) {
+          const cloned = cloneSnapshot(item.node);
+          if (item.index < nodes.length) nodes[item.index] = cloned;
+          else nodes.push(cloned);
         }
       } else {
         return null;
@@ -37459,7 +37540,7 @@
       if (piiMode !== "block_egress") return false;
       if (!isRemoteProviderSelected()) return false;
       if (draftPiiScanFailed) return true;
-      return (Number(draftPiiSummary?.total) || 0) > 0;
+      return typeof draftPiiSummary?.total === "number" && draftPiiSummary.total > 0;
     }
 
     function renderPiiShield() {
@@ -37499,13 +37580,16 @@
         const res = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_scan_pii", text: raw }));
         if (seq !== draftPiiSeq) return null;
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
+        const total = parsed?.summary?.total;
         const valid = Boolean(
           parsed
           && typeof parsed === "object"
           && parsed.status === "ok"
           && parsed.summary
           && typeof parsed.summary === "object"
-          && Number.isFinite(Number(parsed.summary.total)),
+          && typeof total === "number"
+          && Number.isInteger(total)
+          && total >= 0,
         );
         if (!valid) {
           draftPiiSummary = null;
@@ -38459,21 +38543,29 @@
         return undefined;
       }
       const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
-      if (piiMode === "block_egress") {
-        if (isRemoteProviderSelected()) {
-          if (draftPiiTimer !== null) {
-            (host.clearTimeout || clearTimeout)(draftPiiTimer);
-            draftPiiTimer = null;
-          }
-          if (draftPiiScannedText !== prompt || draftPiiScanFailed) {
-            await scanDraftPii(prompt);
-          }
-          if (isRemotePiiEgressBlocked()) {
-            setStatusFeedback?.(draftPiiScanFailed
-              ? "개인정보 검사에 실패하여 외부 전송이 차단되었습니다"
-              : "개인정보 포함으로 외부 전송이 차단되었습니다");
-            return undefined;
-          }
+      if (piiMode === "block_egress" && isRemoteProviderSelected()) {
+        if (draftPiiTimer !== null) {
+          (host.clearTimeout || clearTimeout)(draftPiiTimer);
+          draftPiiTimer = null;
+        }
+        if (draftPiiScannedText !== prompt || draftPiiScanFailed || draftPiiSummary === null) {
+          await scanDraftPii(prompt);
+        }
+        const verifiedClean = draftPiiScannedText === prompt
+          && !draftPiiScanFailed
+          && draftPiiSummary !== null
+          && typeof draftPiiSummary.total === "number"
+          && Number.isInteger(draftPiiSummary.total)
+          && draftPiiSummary.total === 0;
+        if (!verifiedClean || isRemotePiiEgressBlocked()) {
+          const blockedByFindings = draftPiiScannedText === prompt
+            && !draftPiiScanFailed
+            && typeof draftPiiSummary?.total === "number"
+            && draftPiiSummary.total > 0;
+          setStatusFeedback?.(blockedByFindings
+            ? "개인정보 포함으로 외부 전송이 차단되었습니다"
+            : "개인정보 검사에 실패하여 외부 전송이 차단되었습니다");
+          return undefined;
         }
       }
       composerSlashCtrl?.closeMenu?.();
@@ -38658,6 +38750,10 @@
         // 질문은 UTF-8 바이트 상한까지만 받는다(예전 `maxlength`는 글자 수라 한글이 엔진 상한을 넘었다).
         const clipped = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(inputEl.value, MAX_PROMPT_BYTES);
         if (clipped !== inputEl.value) inputEl.value = clipped;
+        if (inputEl.value.trim() !== draftPiiScannedText) {
+          draftPiiSummary = null;
+          draftPiiScannedText = "";
+        }
         draftPiiScanFailed = false;
         autoGrowTextarea(inputEl);
         renderWelcome();
@@ -38888,7 +38984,10 @@
         return true;
       };
       document.addEventListener("consorsoffice:copilot-context-action", (ev) => {
-        handleCopilotContextAction(ev?.detail);
+        if (handleCopilotContextAction(ev?.detail)) {
+          if (ev?.detail && typeof ev.detail === "object") ev.detail.handled = true;
+          ev?.preventDefault?.();
+        }
       });
       revisionsPanel = revisionStore && revisionsApi?.createRevisionsPanel?.({
         document, store: revisionStore, isBusy: () => running || regenerating,

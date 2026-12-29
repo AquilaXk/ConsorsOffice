@@ -1412,12 +1412,16 @@
       const spec = typeof specOrIdx === "number"
         ? { ...(maybeOpts && typeof maybeOpts === "object" ? maybeOpts : {}), paragraphIndex: specOrIdx }
         : (specOrIdx && typeof specOrIdx === "object" ? specOrIdx : {});
-      const idx = Number.isInteger(Number(spec.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
+      const idx = typeof spec.paragraphIndex === "number" && Number.isInteger(spec.paragraphIndex) && spec.paragraphIndex >= 0
+        ? spec.paragraphIndex
+        : (typeof spec.paragraphIndex === "string" && /^\d+$/.test(spec.paragraphIndex.trim()) ? Number(spec.paragraphIndex.trim()) : 0);
+      const hasStartOffset = typeof spec.startOffset === "number" && Number.isInteger(spec.startOffset) && spec.startOffset >= 0;
+      const hasEndOffset = typeof spec.endOffset === "number" && Number.isInteger(spec.endOffset) && spec.endOffset >= 0;
       const label = spec.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
       const payload = {
         paragraphIndex: idx,
-        ...(Number.isInteger(Number(spec.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
-        ...(Number.isInteger(Number(spec.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(hasStartOffset ? { startOffset: spec.startOffset } : {}),
+        ...(hasEndOffset ? { endOffset: spec.endOffset } : {}),
         ...(label ? { label } : {}),
         ...(typeof spec.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
         ...(typeof spec.autoScroll === "boolean" ? { autoScroll: spec.autoScroll } : {}),
@@ -1608,9 +1612,17 @@
     }
 
     async function verifyDocNumbersTool(mod, args = {}, docBlocksOf = null) {
-      const startIndex = Number.isInteger(Number(args?.startIndex)) ? Math.max(0, Number(args.startIndex)) : 0;
-      const hasEnd = args?.endIndex !== undefined && args?.endIndex !== null && Number.isInteger(Number(args.endIndex));
-      const endIndex = hasEnd ? Math.max(startIndex, Number(args.endIndex)) : null;
+      const MAX_VERIFY_PARAGRAPHS = 200;
+      const rawStart = args?.startIndex;
+      const startIndex = typeof rawStart === "number" && Number.isInteger(rawStart) && rawStart >= 0
+        ? rawStart
+        : (typeof rawStart === "string" && /^\d+$/.test(rawStart.trim()) ? Number(rawStart.trim()) : 0);
+      const rawEnd = args?.endIndex;
+      const hasEnd = typeof rawEnd === "number"
+        ? Number.isInteger(rawEnd)
+        : (typeof rawEnd === "string" && /^\d+$/.test(rawEnd.trim()));
+      const requestedEnd = hasEnd ? Math.max(startIndex, Number(rawEnd)) : (startIndex + MAX_VERIFY_PARAGRAPHS - 1);
+      const cappedEnd = Math.min(requestedEnd, startIndex + MAX_VERIFY_PARAGRAPHS - 1);
       const filterTableIdx = args?.tableIndex !== undefined && args?.tableIndex !== null && Number.isInteger(Number(args.tableIndex))
         ? Math.max(0, Number(args.tableIndex))
         : null;
@@ -1621,7 +1633,7 @@
       if (mod === "HWP" && getEmbedHwpHost()) {
         const snap = cachedHwpSnapshot || (await refreshHwpSnapshot());
         const total = Number(snap?.totalParagraphs || 0);
-        const hi = endIndex !== null ? Math.min(total - 1, endIndex) : Math.min(total - 1, startIndex + 199);
+        const hi = Math.min(total - 1, cappedEnd);
         let tOrdinal = 0;
         for (let i = startIndex; i <= hi; i += 1) {
           const entry = snap?.byIndex?.get(i);
@@ -1647,7 +1659,7 @@
         const blocks = typeof docBlocksOf === "function"
           ? docBlocksOf(editor)
           : Array.from(editor?.children || []);
-        const hi = endIndex !== null ? Math.min(blocks.length - 1, endIndex) : Math.min(blocks.length - 1, startIndex + 199);
+        const hi = Math.min(blocks.length - 1, cappedEnd);
         let tOrdinal = 0;
         for (let i = startIndex; i <= hi; i += 1) {
           const el = blocks[i];

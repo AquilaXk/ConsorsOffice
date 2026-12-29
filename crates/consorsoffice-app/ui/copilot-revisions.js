@@ -1166,20 +1166,54 @@
         beforeBlocks = Array.isArray(res?.beforeBlocks) ? res.beforeBlocks : [];
       } else if (docTabStore && docTabStore[targetPatch.module] && Array.isArray(docTabStore[targetPatch.module].editorNodes)) {
         const nodes = docTabStore[targetPatch.module].editorNodes;
+        const origLen = nodes.length;
+        const inPlaceWrites = [];
+        const toRemove = [];
+        const appendWrites = [];
         for (const item of targetPatch.afterBlocks) {
-          const prevNode = item.index < nodes.length ? nodes[item.index] : undefined;
+          if (!Number.isInteger(item?.index) || item.index < 0) return null;
+          if (item.node === undefined || item.node === null) {
+            toRemove.push(item);
+          } else if (item.index < origLen) {
+            inPlaceWrites.push(item);
+          } else {
+            appendWrites.push(item);
+          }
+        }
+        toRemove.sort((a, b) => b.index - a.index);
+        appendWrites.sort((a, b) => a.index - b.index);
+        const postRemoveLen = origLen - toRemove.filter((it) => it.index < origLen).length;
+        let expectedIdx = postRemoveLen;
+        let wouldCreateHole = false;
+        for (const item of appendWrites) {
+          if (item.index > expectedIdx) {
+            wouldCreateHole = true;
+            break;
+          }
+          expectedIdx += 1;
+        }
+        if (wouldCreateHole) {
+          const rev = entries[targetIdx];
+          const hasFallbackSnap = targetMode === "before" ? Boolean(rev?.beforeSnapshot) : Boolean(rev?.afterSnapshot);
+          if (hasFallbackSnap) return null;
+        }
+        for (const item of targetPatch.afterBlocks) {
+          const prevNode = item.index < origLen ? nodes[item.index] : undefined;
           beforeBlocks.push({
             index: item.index,
             node: prevNode === undefined || prevNode === null ? prevNode : cloneSnapshot(prevNode),
           });
         }
-        const toRemove = targetPatch.afterBlocks.filter((it) => it.node === undefined || it.node === null).sort((a, b) => b.index - a.index);
-        const toWrite = targetPatch.afterBlocks.filter((it) => it.node !== undefined && it.node !== null).sort((a, b) => a.index - b.index);
+        for (const item of inPlaceWrites) {
+          nodes[item.index] = cloneSnapshot(item.node);
+        }
         for (const item of toRemove) {
           if (item.index < nodes.length) nodes.splice(item.index, 1);
         }
-        for (const item of toWrite) {
-          nodes[item.index] = cloneSnapshot(item.node);
+        for (const item of appendWrites) {
+          const cloned = cloneSnapshot(item.node);
+          if (item.index < nodes.length) nodes[item.index] = cloned;
+          else nodes.push(cloned);
         }
       } else {
         return null;

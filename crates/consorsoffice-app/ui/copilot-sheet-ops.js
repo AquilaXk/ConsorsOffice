@@ -1176,7 +1176,7 @@
       m = /^(\d{2})[./\-년\s]+(\d{1,2})[./\-월\s]+(\d{1,2})일?$/.exec(trimmed);
       if (m) {
         const yy = Number(m[1]);
-        const y = yy >= 70 ? 1900 + yy : 2000 + yy;
+        const y = yy <= 29 ? 2000 + yy : 1900 + yy;
         const mo = Number(m[2]), d = Number(m[3]);
         if (!isValidYmd(y, mo, d)) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
         return { value: formatIsoYmd(y, mo, d), warned: false };
@@ -1209,6 +1209,19 @@
 
   const sessionBackedByStore = new WeakMap();
   const sessionMirrorLruByStore = new WeakMap();
+  const sessionMirrorGenByStore = new WeakMap();
+
+  function getSessionMirrorGeneration(sheetDataStore) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return 0;
+    return sessionMirrorGenByStore.get(sheetDataStore) || 0;
+  }
+
+  function bumpSessionMirrorGeneration(sheetDataStore) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return 0;
+    const next = (sessionMirrorGenByStore.get(sheetDataStore) || 0) + 1;
+    sessionMirrorGenByStore.set(sheetDataStore, next);
+    return next;
+  }
 
   function getSessionMirrorLru(sheetDataStore, create = false) {
     if (!sheetDataStore || typeof sheetDataStore !== "object") return null;
@@ -1257,6 +1270,7 @@
   }
 
   function clearSessionBackedRanges(sheetDataStore, sheetName = null) {
+    bumpSessionMirrorGeneration(sheetDataStore);
     const map = getSessionBackedMap(sheetDataStore, false);
     if (map) {
       if (sheetName) map.delete(sheetName);
@@ -1370,6 +1384,8 @@
     }
 
     const req = { sheet, rowStart, rowEnd, colStart, colEnd };
+    const startGen = getSessionMirrorGeneration(sheetDataStore);
+    const hadBackedRanges = getSessionBackedRanges(sheetDataStore, sheet).length > 0;
     let res = null;
     try {
       res = hasReadViewport
@@ -1378,7 +1394,9 @@
     } catch {
       return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
-    if (typeof isStale === "function" && isStale()) {
+    const invalidated = getSessionMirrorGeneration(sheetDataStore) !== startGen
+      || (hadBackedRanges && getSessionBackedRanges(sheetDataStore, sheet).length === 0);
+    if (invalidated || (typeof isStale === "function" && isStale())) {
       return { ok: false, stale: true, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
     const payload = res?.answer && typeof res.answer === "object" ? res.answer : res;
@@ -2042,16 +2060,16 @@
     throw new Error("지원하지 않는 시트 작업입니다: " + kind);
   }
 
+  const FORMULA_REF_FALLBACK_RE = /((?:'(?:[^']|'')+'|[A-Za-z0-9_가-힣.-]+)!)?(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?)/g;
+
   function extractFormulaCellRefs(formula, defaultSheet) {
     if (typeof formula !== "string" || !formula.startsWith("=")) return [];
     const { parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
-    const tokenRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE
-      || /((?:'(?:[^']|'')+'|[A-Za-z0-9_가-힣.-]+)!)?(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?)/g;
+    const sharedRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE;
+    const activeRe = sharedRe && sharedRe.global ? sharedRe : FORMULA_REF_FALLBACK_RE;
     const out = [];
     const seen = new Set();
-    const re = new RegExp(tokenRe.source, tokenRe.flags.includes("g") ? tokenRe.flags : tokenRe.flags + "g");
-    let m;
-    while ((m = re.exec(formula)) !== null) {
+    for (const m of formula.matchAll(activeRe)) {
       const sheetPrefix = m[1] || "";
       const refToken = m[2] || "";
       if (!refToken) continue;
@@ -2446,6 +2464,7 @@
     getSessionBackedRanges,
     isSessionBackedCell,
     clearSessionBackedRanges,
+    getSessionMirrorGeneration,
     toSideBySideCompareOps,
     previewEntryForExtendedSheetOp,
     computeSheetFingerprint,

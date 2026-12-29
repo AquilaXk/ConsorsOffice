@@ -203,28 +203,38 @@
       const singleEmptyBlock = !tracking && existingLen === 1 && String(existingBlocks[0]?.textContent || "").trim() === "";
       const indexSet = new Set();
       let appendCount = 0;
+      let sawPrecedingOp = false;
+      let sawNonAppendOp = false;
       for (const op of operations) {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "doc.scrub_pii") return null;
         if (tracking && (kind === "doc.replace_paragraphs" || kind === "doc.append")) return null;
         if (kind === "doc.replace_span" || kind === "doc.table_patch_rows") {
           const idx = Number(op?.index);
-          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= existingLen) return null;
+          indexSet.add(idx);
+          sawNonAppendOp = true;
         } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
           const idx = Number(op?.paragraphIndex ?? op?.index);
-          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= existingLen) return null;
+          indexSet.add(idx);
+          sawNonAppendOp = true;
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           for (const rep of op.replacements) {
             const idx = Number(rep?.index);
-            if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= existingLen) return null;
+            indexSet.add(idx);
           }
+          sawNonAppendOp = true;
         } else if (kind === "doc.replace_paragraphs") {
           const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
           const end = Number.isInteger(op.endIndex) ? Math.min(Math.max(0, existingLen - 1), op.endIndex) : Math.max(0, existingLen - 1);
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
-          if (items.length !== (end - start + 1)) return null;
+          if (existingLen === 0 || items.length !== (end - start + 1)) return null;
           for (let i = start; i <= end; i += 1) indexSet.add(i);
+          sawNonAppendOp = true;
         } else if (kind === "doc.append") {
+          if ((singleEmptyBlock && sawPrecedingOp) || sawNonAppendOp) return null;
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
           const base = singleEmptyBlock ? 0 : existingLen;
           for (let i = 0; i < items.length; i += 1) indexSet.add(base + appendCount + i);
@@ -232,6 +242,7 @@
         } else {
           return null;
         }
+        sawPrecedingOp = true;
       }
       if (indexSet.size === 0 || indexSet.size > 64) return null;
       return Array.from(indexSet).sort((a, b) => a - b);
@@ -790,6 +801,10 @@
       const store = getSheetStoreHelpers();
       if (!store) return null;
       const seq = ++viewportSyncSeq;
+      const startGen = sheetOps.getSessionMirrorGeneration?.(sheetDataStore) ?? 0;
+      const isCurrentStale = () => seq !== viewportSyncSeq
+        || (sheetOps.getSessionMirrorGeneration?.(sheetDataStore) ?? 0) !== startGen
+        || (sheetOps.getSessionBackedRanges?.(sheetDataStore, targetSheet)?.length || 0) === 0;
       const res = await sheetOps.syncVisibleViewportFromSession({
         sheet: targetSheet,
         sheetDataStore,
@@ -797,9 +812,9 @@
         store,
         sheetController: sc,
         viewportRange,
-        isStale: () => seq !== viewportSyncSeq,
+        isStale: isCurrentStale,
       });
-      if (seq !== viewportSyncSeq || res?.stale) {
+      if (isCurrentStale() || res?.stale) {
         return { ok: false, stale: true, seq, syncedCount: 0, syncedRefs: [] };
       }
       if (res?.ok && res.syncedCount > 0 && targetSheet === getActiveSheetName()) {

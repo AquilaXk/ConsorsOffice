@@ -760,7 +760,7 @@
       if (piiMode !== "block_egress") return false;
       if (!isRemoteProviderSelected()) return false;
       if (draftPiiScanFailed) return true;
-      return (Number(draftPiiSummary?.total) || 0) > 0;
+      return typeof draftPiiSummary?.total === "number" && draftPiiSummary.total > 0;
     }
 
     function renderPiiShield() {
@@ -800,13 +800,16 @@
         const res = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_scan_pii", text: raw }));
         if (seq !== draftPiiSeq) return null;
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
+        const total = parsed?.summary?.total;
         const valid = Boolean(
           parsed
           && typeof parsed === "object"
           && parsed.status === "ok"
           && parsed.summary
           && typeof parsed.summary === "object"
-          && Number.isFinite(Number(parsed.summary.total)),
+          && typeof total === "number"
+          && Number.isInteger(total)
+          && total >= 0,
         );
         if (!valid) {
           draftPiiSummary = null;
@@ -1760,21 +1763,29 @@
         return undefined;
       }
       const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
-      if (piiMode === "block_egress") {
-        if (isRemoteProviderSelected()) {
-          if (draftPiiTimer !== null) {
-            (host.clearTimeout || clearTimeout)(draftPiiTimer);
-            draftPiiTimer = null;
-          }
-          if (draftPiiScannedText !== prompt || draftPiiScanFailed) {
-            await scanDraftPii(prompt);
-          }
-          if (isRemotePiiEgressBlocked()) {
-            setStatusFeedback?.(draftPiiScanFailed
-              ? "개인정보 검사에 실패하여 외부 전송이 차단되었습니다"
-              : "개인정보 포함으로 외부 전송이 차단되었습니다");
-            return undefined;
-          }
+      if (piiMode === "block_egress" && isRemoteProviderSelected()) {
+        if (draftPiiTimer !== null) {
+          (host.clearTimeout || clearTimeout)(draftPiiTimer);
+          draftPiiTimer = null;
+        }
+        if (draftPiiScannedText !== prompt || draftPiiScanFailed || draftPiiSummary === null) {
+          await scanDraftPii(prompt);
+        }
+        const verifiedClean = draftPiiScannedText === prompt
+          && !draftPiiScanFailed
+          && draftPiiSummary !== null
+          && typeof draftPiiSummary.total === "number"
+          && Number.isInteger(draftPiiSummary.total)
+          && draftPiiSummary.total === 0;
+        if (!verifiedClean || isRemotePiiEgressBlocked()) {
+          const blockedByFindings = draftPiiScannedText === prompt
+            && !draftPiiScanFailed
+            && typeof draftPiiSummary?.total === "number"
+            && draftPiiSummary.total > 0;
+          setStatusFeedback?.(blockedByFindings
+            ? "개인정보 포함으로 외부 전송이 차단되었습니다"
+            : "개인정보 검사에 실패하여 외부 전송이 차단되었습니다");
+          return undefined;
         }
       }
       composerSlashCtrl?.closeMenu?.();
@@ -1959,6 +1970,10 @@
         // 질문은 UTF-8 바이트 상한까지만 받는다(예전 `maxlength`는 글자 수라 한글이 엔진 상한을 넘었다).
         const clipped = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(inputEl.value, MAX_PROMPT_BYTES);
         if (clipped !== inputEl.value) inputEl.value = clipped;
+        if (inputEl.value.trim() !== draftPiiScannedText) {
+          draftPiiSummary = null;
+          draftPiiScannedText = "";
+        }
         draftPiiScanFailed = false;
         autoGrowTextarea(inputEl);
         renderWelcome();
@@ -2189,7 +2204,10 @@
         return true;
       };
       document.addEventListener("consorsoffice:copilot-context-action", (ev) => {
-        handleCopilotContextAction(ev?.detail);
+        if (handleCopilotContextAction(ev?.detail)) {
+          if (ev?.detail && typeof ev.detail === "object") ev.detail.handled = true;
+          ev?.preventDefault?.();
+        }
       });
       revisionsPanel = revisionStore && revisionsApi?.createRevisionsPanel?.({
         document, store: revisionStore, isBusy: () => running || regenerating,

@@ -29,12 +29,16 @@
     column: "묶은 세로 막대형", bar: "묶은 가로 막대형", line: "꺾은선형", pie: "원형", scatter: "분산형",
     doughnut: "도넛형", radar: "방사형", bubble: "거품형", stock: "주식형", combo: "콤보",
   });
-  // The slide transitions by their file name, with the names of the Korean presentation program's 화면 전환 list.
+  // The slide transitions by their file name, with the names of the Korean presentation program's 화면 전환 list (PD-519, PD-638, PD-1104).
   const TRANSITION_LABELS = Object.freeze({
     none: "없음", dissolve: "자르기", fade: "밝기 변화", push: "밀어내기", wipe: "닦아내기", split: "나누기", zoom: "나타내기",
     blinds: "실선 무늬", shape: "도형", pull: "당기기", cover: "덮기", newsflash: "깜빡이기", flip: "넘어지기", gallery: "늘어뜨리기", doors: "커튼",
     randomBar: "무작위 선", checker: "체커보드", comb: "빗", clock: "시계", wedge: "쐐기", cube: "상자", rotate: "회전",
     window: "창", vortex: "소용돌이", ripple: "물결", honeycomb: "벌집", flash: "밝기 변화",
+    cut: "자르기(즉시)", random: "임의", reveal: "표시", switch: "스위치", ferris: "대관람차", conveyor: "컨베이어",
+    pan: "팬", orbit: "궤도", glitter: "반짝이", shred: "파쇄", flythrough: "통과하기", warp: "왜곡", wheelReverse: "반시계 바퀴",
+    fallOver: "쓰러지기", drape: "휘장", curtains: "커튼(입체)", wind: "바람", prestige: "고급", fracture: "파열",
+    crush: "구겨짐", peelOff: "벗겨내기", pageCurl: "페이지 컬", airplane: "비행기", origami: "종이접기", morph: "모핑",
   });
   const TRANSITIONS = new Set(Object.keys(TRANSITION_LABELS));
   const ELEMENT_KINDS = new Set(["textbox", "shape", "image", "table", "chart"]);

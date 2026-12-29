@@ -84,6 +84,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1100).title, /^SHEET 셀 밀기 — 떠 있는 그림·차트·도형 앵커를 셀과 함께 이동/);
   assert.match(byNumber.get(1101).title, /^DOC 페이지 테두리 그림 테두리·머리글\/바닥글 둘러싸기·3차원 ODT 왕복/);
   assert.match(byNumber.get(1103).title, /^DOC 붙여넣기 옵션 `그림` 선택 구간 변환/);
+  assert.match(byNumber.get(1104).title, /^SLIDE 전환 52종·전환 소리 프리셋\/반복\/이전 소리 중지·애니메이션 5종 확장/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);

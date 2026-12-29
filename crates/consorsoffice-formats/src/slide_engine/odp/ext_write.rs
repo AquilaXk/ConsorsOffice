@@ -326,6 +326,8 @@ fn preset_name(a: &SlideAnim) -> &'static str {
         (AnimClass::Entrance, AnimEffect::Float) => "ooo-entrance-ascend",
         (AnimClass::Entrance, AnimEffect::Blinds) => "ooo-entrance-venetian-blinds",
         (AnimClass::Entrance, AnimEffect::Checkerboard) => "ooo-entrance-checkerboard",
+        (AnimClass::Entrance, AnimEffect::RandomBar) => "ooo-entrance-random-bars",
+        (AnimClass::Entrance, AnimEffect::GrowAndTurn) => "ooo-entrance-grow-and-turn",
         (AnimClass::Entrance, AnimEffect::Wedge) => "ooo-entrance-wedge",
         (AnimClass::Entrance, AnimEffect::Swivel) => "ooo-entrance-swivel",
         (AnimClass::Entrance, AnimEffect::Bounce) => "ooo-entrance-bounce",
@@ -345,6 +347,8 @@ fn preset_name(a: &SlideAnim) -> &'static str {
         (AnimClass::Exit, AnimEffect::Float) => "ooo-exit-descend",
         (AnimClass::Exit, AnimEffect::Blinds) => "ooo-exit-venetian-blinds",
         (AnimClass::Exit, AnimEffect::Checkerboard) => "ooo-exit-checkerboard",
+        (AnimClass::Exit, AnimEffect::RandomBar) => "ooo-exit-random-bars",
+        (AnimClass::Exit, AnimEffect::GrowAndTurn) => "ooo-exit-grow-and-turn",
         (AnimClass::Exit, AnimEffect::Wedge) => "ooo-exit-wedge",
         (AnimClass::Exit, AnimEffect::Swivel) => "ooo-exit-swivel",
         (AnimClass::Exit, AnimEffect::Bounce) => "ooo-exit-bounce",
@@ -513,6 +517,25 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
                 "across"
             },
         ),
+        AnimEffect::RandomBar => filter(
+            out,
+            "randomBarWipe",
+            if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                "horizontal"
+            } else {
+                "vertical"
+            },
+        ),
+        AnimEffect::GrowAndTurn => {
+            let (wv, hv) = if entering {
+                ("0;width", "0;height")
+            } else {
+                ("width;0", "height;0")
+            };
+            animate(out, t, dur, "width", wv);
+            animate(out, t, dur, "height", hv);
+            filter(out, "fade", "crossfade");
+        }
         AnimEffect::Wedge => filter(out, "fanWipe", "centerTop"),
         AnimEffect::Swivel => {
             let wv = if entering { "0;width" } else { "width;0" };

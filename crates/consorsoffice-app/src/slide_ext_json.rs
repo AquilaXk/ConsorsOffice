@@ -575,6 +575,9 @@ pub(crate) fn parse_slide_ext(
         // `transitionMs` and `transitionSound` are read by `slide_transition_json.rs`, which has the media table.
         transition_ms: None,
         transition_sound: None,
+        transition_sound_preset: None,
+        transition_sound_loop: false,
+        transition_sound_stop: false,
         bullet_levels: parity::parse_bullet_levels(obj)?,
         comments: parse_comments(obj)?,
         master_layout_id: match opt_str(obj, "masterLayoutId")? {

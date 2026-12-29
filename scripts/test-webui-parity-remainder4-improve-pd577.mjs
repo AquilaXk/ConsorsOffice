@@ -47,7 +47,7 @@ test("비슷한 서식의 텍스트 선택 selects every body run with the caret
   assert.equal(h.document.getElementById("status-command-feedback").textContent, "비슷한 서식의 텍스트 선택 완료");
 });
 
-test("SLIDE animation menus expose the 11 entrance and exit effects and the 8 motion paths", async () => {
+test("SLIDE animation menus expose the 16 entrance and exit effects and the 8 motion paths", async () => {
   const { readFile } = await import("node:fs/promises");
   const index = await readFile(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url), "utf8");
   const group = (label) => {
@@ -56,8 +56,8 @@ test("SLIDE animation menus expose the 11 entrance and exit effects and the 8 mo
     assert.ok(found, label);
     return [...found[2].matchAll(/<option value="([^"]+)"/g)].map((o) => o[1]);
   };
-  assert.deepEqual(group("나타내기"), ["entrance:appear", "entrance:fade", "entrance:fly", "entrance:wipe", "entrance:zoom", "entrance:shape", "entrance:wheel", "entrance:split", "entrance:float", "entrance:blinds", "entrance:swivel"]);
-  assert.deepEqual(group("끝내기"), ["exit:appear", "exit:fade", "exit:fly", "exit:wipe", "exit:zoom", "exit:shape", "exit:wheel", "exit:split", "exit:float", "exit:blinds", "exit:swivel"]);
+  assert.deepEqual(group("나타내기"), ["entrance:appear", "entrance:fade", "entrance:fly", "entrance:wipe", "entrance:zoom", "entrance:shape", "entrance:wheel", "entrance:split", "entrance:float", "entrance:blinds", "entrance:swivel", "entrance:checkerboard", "entrance:randomBar", "entrance:wedge", "entrance:bounce", "entrance:growAndTurn"]);
+  assert.deepEqual(group("끝내기"), ["exit:appear", "exit:fade", "exit:fly", "exit:wipe", "exit:zoom", "exit:shape", "exit:wheel", "exit:split", "exit:float", "exit:blinds", "exit:swivel", "exit:checkerboard", "exit:randomBar", "exit:wedge", "exit:bounce", "exit:growAndTurn"]);
   assert.deepEqual(group("이동 경로"), ["path:motionPath"]);
   const pathMenu = [...index.matchAll(/data-slide-act="anim-path:(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(pathMenu, ["down", "up", "left", "right", "circle", "square", "triangle", "custom"]);

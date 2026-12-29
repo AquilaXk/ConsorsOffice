@@ -93,7 +93,7 @@ test("SLIDE home clipboard keeps only paste, cut, copy and format painter; the a
   assert.equal(preview.querySelector("[data-icon]").getAttribute("data-icon"), "anim-preview");
   assert.deepEqual(
     [...body.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")].map((tile) => tile.getAttribute("aria-label")),
-    ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전"],
+    ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전", "체커보드", "무작위 선", "쐐기", "바운스", "확대 및 회전"],
   );
   const tiles = [...body.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")];
   assert.equal(new Set(tiles.map((tile) => tile.querySelector("[data-icon]").getAttribute("data-icon"))).size, tiles.length, "each effect tile has its own drawing");

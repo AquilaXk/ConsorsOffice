@@ -266,7 +266,7 @@ test("C28 SLIDE 화면 전환·애니메이션 탭과 모두 적용·시작 입�
   const { document, userClick, host } = await openModule("SLIDE");
   await openTab(document, userClick, "transition");
   const transitionTiles = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];
-  assert.equal(transitionTiles.length, 15);
+  assert.equal(transitionTiles.length, 52);
   assert.ok(ribbonButton(document, "미리보기"));
   userClick(document.getElementById("btn-add-slide"));
   await flushAsyncTurns(8);

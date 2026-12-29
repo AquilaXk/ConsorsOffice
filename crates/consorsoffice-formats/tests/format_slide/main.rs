@@ -31,3 +31,4 @@ mod slide_table_merge_pd402;
 mod slide_text_body_pd449;
 mod slide_text_cols_pd465;
 mod slide_text_fx_pd408;
+mod slide_transitions_animations_pd1104;

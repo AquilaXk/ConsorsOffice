@@ -253,7 +253,10 @@ test("소리 lists 없음 and [다른 소리…]; a chosen audio file becomes th
   h.userClick($(h.document, "btn-add-slide"));
   h.userClick(act(h.document, "transition-dialog"));
   const list = $(h.document, "slide-trans-sound");
-  assert.deepEqual([...list.querySelectorAll("option")].map((o) => o.textContent), ["없음", "[다른 소리…]"]);
+  assert.deepEqual(
+    [...list.querySelectorAll("option")].map((o) => o.textContent),
+    ["없음", "이전 소리 중지", "차임", "박수", "클릭", "레이저", "바람", "드럼롤", "카메라", "[다른 소리…]"],
+  );
   let picked = 0;
   $(h.document, "slide-trans-sound-file").click = () => { picked += 1; };
   list.value = "other";
@@ -264,7 +267,10 @@ test("소리 lists 없음 and [다른 소리…]; a chosen audio file becomes th
   input.files = [file("딩동.wav", wavBytes())];
   input.dispatchEvent({ type: "change", target: input });
   await flushAsyncTurns(6);
-  assert.deepEqual([...list.querySelectorAll("option")].map((o) => o.textContent), ["없음", "딩동", "[다른 소리…]"]);
+  assert.deepEqual(
+    [...list.querySelectorAll("option")].map((o) => o.textContent),
+    ["없음", "이전 소리 중지", "차임", "박수", "클릭", "레이저", "바람", "드럼롤", "카메라", "딩동", "[다른 소리…]"],
+  );
   assert.equal(list.value, "current");
   h.userClick($(h.document, "btn-slide-trans-all"));
   const slides = [canvas.currentSlide()];

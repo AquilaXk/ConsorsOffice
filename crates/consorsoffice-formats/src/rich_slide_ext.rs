@@ -128,7 +128,7 @@ str_enum! {
         GrowShrink => "growShrink",
         MotionPath => "motionPath",
         Shape => "shape", Wheel => "wheel", Split => "split", Float => "float",
-        Blinds => "blinds", Checkerboard => "checkerboard", Wedge => "wedge", Swivel => "swivel", Bounce => "bounce",
+        Blinds => "blinds", Checkerboard => "checkerboard", RandomBar => "randomBar", Wedge => "wedge", Swivel => "swivel", Bounce => "bounce", GrowAndTurn => "growAndTurn",
         Pulse => "pulse", LineColor => "lineColor", Teeter => "teeter",
         Transparency => "transparency", FillColor => "fillColor", FontColor => "fontColor", Lighten => "lighten", Darken => "darken",
     }
@@ -520,6 +520,12 @@ pub struct SlideExt {
     pub transition_ms: Option<u32>,
     /// Sound played as the transition starts (`p:sndAc`, ODF `presentation:sound`), PD-443.
     pub transition_sound: Option<SlideAnimSound>,
+    /// Built-in transition sound preset name from [`ANIM_SOUND_PRESETS`] (PD-1104).
+    pub transition_sound_preset: Option<String>,
+    /// True when the transition sound loops until the next sound (`p:stSnd loop="1"`, PD-1104).
+    pub transition_sound_loop: bool,
+    /// True when the transition explicitly stops any previous sound (`p:sndAc/p:endSnd`, PD-1104).
+    pub transition_sound_stop: bool,
     /// Outline indentation levels (`0..=4`) parallel to `RichSlide::bullets`, PD-428.
     pub bullet_levels: Vec<u8>,
     /// The 메모 of the slide in the order they were written, PD-449 (see `rich_slide_ext/comments.rs`).
@@ -758,7 +764,11 @@ impl SlideExt {
                 "슬라이드 자동 넘김 시간이 상한(24시간)을 초과했습니다.".to_string(),
             ));
         }
-        validate_transition_timing(self.transition_ms, self.transition_sound.as_ref())?;
+        validate_transition_timing(
+            self.transition_ms,
+            self.transition_sound.as_ref(),
+            self.transition_sound_preset.as_deref(),
+        )?;
         match &self.background {
             Some(SlideBackground::Solid(c)) => check_hex(c, "background")?,
             Some(SlideBackground::Gradient {

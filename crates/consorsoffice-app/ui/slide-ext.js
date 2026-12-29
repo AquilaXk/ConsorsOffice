@@ -7,9 +7,9 @@
   // This module normalizes and prunes them, turns them to and from the wire form and paints the
   // background and footer fields onto a stage or a show frame.
   const CLASS_EFFECTS = Object.freeze({
-    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel"],
+    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel", "checkerboard", "randomBar", "wedge", "bounce", "growAndTurn"],
     emphasis: ["spin", "growShrink", "pulse", "lineColor", "teeter", "transparency", "fillColor", "fontColor", "lighten", "darken"],
-    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel"],
+    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel", "checkerboard", "randomBar", "wedge", "bounce", "growAndTurn"],
     path: ["motionPath"],
   });
   const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);
@@ -55,11 +55,16 @@
   const MAX_ANIMS = 256;
   const MAX_ADVANCE_MS = 86400000; // the file engine's limit: one day
   const MAX_TRANSITION_MS = 60000; // the file engine's limit for the run time of a transition (PD-443)
-  // The transition effects by the side each takes, matching the file engine (`SlideTransition::has_side`/`has_axis`).
-  const TRANSITION_SIDE = new Set(["push", "wipe", "cover", "pull", "cube", "rotate", "vortex"]);
+  // The transition effects by the side each takes, matching the file engine (`SlideTransition::has_side`/`has_lr`/`has_axis`).
+  const TRANSITION_SIDE = new Set(["push", "wipe", "cover", "pull", "cube", "rotate", "vortex", "pan", "orbit", "glitter"]);
   const TRANSITION_AXIS = new Set(["split", "randomBar", "blinds", "checker", "comb", "doors", "window"]);
-  const TRANSITION_LR_ONLY = new Set(["flip", "gallery"]);
-  const TRANSITION_NO_DIRECTION = new Set(["none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash"]);
+  const TRANSITION_LR_ONLY = new Set(["flip", "gallery", "reveal", "switch", "ferris", "conveyor"]);
+  const TRANSITION_NO_DIRECTION = new Set([
+    "none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash",
+    "cut", "random", "shred", "flythrough", "warp", "wheelReverse",
+    "fallOver", "drape", "curtains", "wind", "prestige", "fracture", "crush", "peelOff", "pageCurl", "airplane", "origami", "morph",
+  ]);
+  const TRANSITION_SOUND_PRESETS = new Set(["chime", "applause", "click", "laser", "whoosh", "drumroll", "camera"]);
   const TRANSITION_KINDS = new Set([...TRANSITION_SIDE, ...TRANSITION_AXIS, ...TRANSITION_LR_ONLY, ...TRANSITION_NO_DIRECTION]);
   const transitionKind = (raw) => (TRANSITION_KINDS.has(raw) ? raw : "none");
   // The side a transition keeps (PD-896): none for an effect without a side, left/right for flip and gallery, the axis
@@ -116,7 +121,7 @@
     return n !== null ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
   };
   const SIDE_DIRECTIONS = new Set(["left", "right", "top", "bottom"]);
-  const SIDE_EFFECTS = new Set(["fly", "wipe", "blinds", "checkerboard"]);
+  const SIDE_EFFECTS = new Set(["fly", "wipe", "blinds", "checkerboard", "randomBar"]);
 
   const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 
@@ -309,6 +314,11 @@
     if (ms !== undefined) out.transitionMs = ms;
     const sound = normalizeTransitionSound(raw?.transitionSound);
     if (sound) out.transitionSound = sound;
+    else if (typeof raw?.transitionSoundPreset === "string" && TRANSITION_SOUND_PRESETS.has(raw.transitionSoundPreset)) {
+      out.transitionSoundPreset = raw.transitionSoundPreset;
+    }
+    if (raw?.transitionSoundLoop === true) out.transitionSoundLoop = true;
+    if (raw?.transitionSoundStop === true) out.transitionSoundStop = true;
     const lvls = host.__CONSORSOFFICE_SLIDE_PARITY__?.normalizeBulletLevels?.(raw?.bulletLevels);
     if (lvls) out.bulletLevels = lvls;
     // The 메모 of the slide (PD-449), `slide-comments.js`.
@@ -603,7 +613,7 @@
     deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
     MASTER_PLACEHOLDERS, normalizeMasterPlaceholders,
     CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, MAX_ANIMS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
-    MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION,
+    MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION, TRANSITION_SOUND_PRESETS,
     transitionKind, transitionDirFor, normalizeTransitionMs, normalizeAdvanceAfterMs,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

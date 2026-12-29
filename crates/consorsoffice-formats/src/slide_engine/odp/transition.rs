@@ -187,6 +187,80 @@ pub(crate) fn transition_attrs(
         SlideTransition::Ripple => ("fade", "smil:type=\"ripple\"".to_string()),
         SlideTransition::Honeycomb => ("fade", "smil:type=\"honeycomb\"".to_string()),
         SlideTransition::Flash => ("fade", "smil:type=\"flash\"".to_string()),
+        SlideTransition::Cut => ("cut", "smil:type=\"cut\"".to_string()),
+        SlideTransition::Random => ("random", "smil:type=\"random\"".to_string()),
+        SlideTransition::Reveal => {
+            let lr = if dir == Some(AnimDir::Right) {
+                "fromLeft"
+            } else {
+                "fromRight"
+            };
+            (
+                "fade",
+                format!("smil:type=\"reveal\" smil:subtype=\"{lr}\""),
+            )
+        }
+        SlideTransition::Switch => {
+            let lr = if dir == Some(AnimDir::Right) {
+                "fromLeft"
+            } else {
+                "fromRight"
+            };
+            (
+                "fade",
+                format!("smil:type=\"switch\" smil:subtype=\"{lr}\""),
+            )
+        }
+        SlideTransition::Ferris => {
+            let lr = if dir == Some(AnimDir::Right) {
+                "fromLeft"
+            } else {
+                "fromRight"
+            };
+            (
+                "fade",
+                format!("smil:type=\"ferris\" smil:subtype=\"{lr}\""),
+            )
+        }
+        SlideTransition::Conveyor => {
+            let lr = if dir == Some(AnimDir::Right) {
+                "fromLeft"
+            } else {
+                "fromRight"
+            };
+            (
+                "fade",
+                format!("smil:type=\"conveyor\" smil:subtype=\"{lr}\""),
+            )
+        }
+        SlideTransition::Pan => (
+            "pushWipe",
+            format!("smil:type=\"pan\" smil:subtype=\"{side}\""),
+        ),
+        SlideTransition::Orbit => (
+            "fade",
+            format!("smil:type=\"orbit\" smil:subtype=\"{side}\""),
+        ),
+        SlideTransition::Glitter => (
+            "fade",
+            format!("smil:type=\"glitter\" smil:subtype=\"{side}\""),
+        ),
+        SlideTransition::Shred => ("fade", "smil:type=\"shred\"".to_string()),
+        SlideTransition::Flythrough => ("zoom", "smil:type=\"flythrough\"".to_string()),
+        SlideTransition::Warp => ("zoom", "smil:type=\"warp\"".to_string()),
+        SlideTransition::WheelReverse => ("clockWipe", "smil:type=\"wheelReverse\"".to_string()),
+        SlideTransition::FallOver => ("fade", "smil:type=\"fallOver\"".to_string()),
+        SlideTransition::Drape => ("fade", "smil:type=\"drape\"".to_string()),
+        SlideTransition::Curtains => ("fade", "smil:type=\"curtains\"".to_string()),
+        SlideTransition::Wind => ("fade", "smil:type=\"wind\"".to_string()),
+        SlideTransition::Prestige => ("fade", "smil:type=\"prestige\"".to_string()),
+        SlideTransition::Fracture => ("fade", "smil:type=\"fracture\"".to_string()),
+        SlideTransition::Crush => ("fade", "smil:type=\"crush\"".to_string()),
+        SlideTransition::PeelOff => ("fade", "smil:type=\"peelOff\"".to_string()),
+        SlideTransition::PageCurl => ("fade", "smil:type=\"pageCurl\"".to_string()),
+        SlideTransition::Airplane => ("fade", "smil:type=\"airplane\"".to_string()),
+        SlideTransition::Origami => ("fade", "smil:type=\"origami\"".to_string()),
+        SlideTransition::Morph => ("fade", "smil:type=\"morph\"".to_string()),
     };
     let mut out = format!("presentation:transition-type=\"{kind}\"");
     if !smil.is_empty() {
@@ -331,6 +405,43 @@ impl OdpTransition {
             "ripple" => (SlideTransition::Ripple, None),
             "honeycomb" => (SlideTransition::Honeycomb, None),
             "flash" => (SlideTransition::Flash, None),
+            "cut" => (SlideTransition::Cut, None),
+            "random" => (SlideTransition::Random, None),
+            "reveal" => (
+                SlideTransition::Reveal,
+                side.filter(|d| matches!(d, AnimDir::Left | AnimDir::Right)),
+            ),
+            "switch" => (
+                SlideTransition::Switch,
+                side.filter(|d| matches!(d, AnimDir::Left | AnimDir::Right)),
+            ),
+            "ferris" => (
+                SlideTransition::Ferris,
+                side.filter(|d| matches!(d, AnimDir::Left | AnimDir::Right)),
+            ),
+            "conveyor" => (
+                SlideTransition::Conveyor,
+                side.filter(|d| matches!(d, AnimDir::Left | AnimDir::Right)),
+            ),
+            "pan" => (SlideTransition::Pan, side),
+            "orbit" => (SlideTransition::Orbit, side),
+            "glitter" => (SlideTransition::Glitter, side),
+            "shred" => (SlideTransition::Shred, None),
+            "flythrough" => (SlideTransition::Flythrough, None),
+            "warp" => (SlideTransition::Warp, None),
+            "wheelreverse" => (SlideTransition::WheelReverse, None),
+            "fallover" => (SlideTransition::FallOver, None),
+            "drape" => (SlideTransition::Drape, None),
+            "curtains" => (SlideTransition::Curtains, None),
+            "wind" => (SlideTransition::Wind, None),
+            "prestige" => (SlideTransition::Prestige, None),
+            "fracture" => (SlideTransition::Fracture, None),
+            "crush" => (SlideTransition::Crush, None),
+            "peeloff" => (SlideTransition::PeelOff, None),
+            "pagecurl" => (SlideTransition::PageCurl, None),
+            "airplane" => (SlideTransition::Airplane, None),
+            "origami" => (SlideTransition::Origami, None),
+            "morph" => (SlideTransition::Morph, None),
             _ => (SlideTransition::None, None),
         };
         Self {

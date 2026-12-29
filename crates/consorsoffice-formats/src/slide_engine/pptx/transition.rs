@@ -1,8 +1,8 @@
-//! `p:transition` of a PresentationML slide (`PD-398`, `PD-415`): the effect (`p:fade`, `p:push`, `p:wipe`,
-//! `p:split`, `p:cover`, `p:pull`, `p:zoom`, `p:randomBar`), its directional side (`dir`) and slide timing
-//! (`advClick`, `advTm`).
+//! `p:transition` of a PresentationML slide (`PD-398`, `PD-415`, `PD-1104`): ECMA-376 §19.5 classic transitions and
+//! `[MS-PPTX]` `p14:*`, `p15:prstTrans`, and `p159:morph` transitions, directional sides (`dir`), slide timing
+//! (`advClick`, `advTm`), duration (`p14:dur`), and sound actions (`p:sndAc` with `p:stSnd loop` / `p:endSnd`).
 //!
-//! Clean-room specification (`ECMA-376-1` §19.5):
+//! Clean-room specification (`ECMA-376-1` §19.5, `[MS-PPTX]`):
 //! - Side directions follow `ST_TransitionSideDirectionType` (`l`, `u`, `r`, `d`).
 //! - Split and random-bar axes follow `ST_Direction` (`horz`, `vert`) and `ST_TransitionInOutDirectionType` (`in`, `out`).
 //! - `advTm` is strictly clamped to `MAX_ADVANCE_MS` so malformed values cannot produce runaway timers.
@@ -11,7 +11,9 @@ use std::fmt::Write;
 
 use super::parity_ext::write_anim_sound;
 use crate::rich_slide::SlideTransition;
-use crate::rich_slide_ext::{AnimDir, SlideExt, MAX_ADVANCE_MS, MAX_TRANSITION_MS};
+use crate::rich_slide_ext::{
+    AnimDir, SlideAnimSound, SlideExt, ANIM_SOUND_PRESETS, MAX_ADVANCE_MS, MAX_TRANSITION_MS,
+};
 use crate::rich_slide_media::ClipParts;
 use crate::xml_stream::{attr, Attrs};
 
@@ -39,24 +41,43 @@ fn axis(dir: Option<AnimDir>) -> &'static str {
     }
 }
 
-/// `<p:sndAc>` of the transition sound (empty for none); its clip becomes a part of the package with a relationship.
+/// `<p:sndAc>` of the transition sound (empty for none); clips become package parts with relationships, presets reuse
+/// `write_anim_sound`'s placeholder WAV (`PD-1104`), `transition_sound_loop` sets `loop="1"`, and
+/// `transition_sound_stop` emits `<p:endSnd/>` when no sound is started.
 pub(crate) fn sound_xml(
     ext: &SlideExt,
     clips: &mut ClipParts,
     rels: &mut Vec<(String, &'static str, String)>,
     next_rel: &mut usize,
 ) -> String {
-    let Some(sound) = &ext.transition_sound else {
+    let mut inner = String::new();
+    if let Some(sound) = &ext.transition_sound {
+        write_anim_sound(&mut inner, sound, clips, rels, next_rel);
+    } else if let Some(preset) = ext
+        .transition_sound_preset
+        .as_deref()
+        .filter(|p| ANIM_SOUND_PRESETS.contains(p))
+    {
+        let snd = SlideAnimSound {
+            name: preset.to_string(),
+            audio: None,
+        };
+        write_anim_sound(&mut inner, &snd, clips, rels, next_rel);
+    } else if ext.transition_sound_stop {
+        return String::from("<p:sndAc><p:endSnd/></p:sndAc>");
+    } else {
         return String::new();
-    };
-    let mut out = String::from("<p:sndAc>");
-    write_anim_sound(&mut out, sound, clips, rels, next_rel);
-    out.push_str("</p:sndAc>");
-    out
+    }
+    if ext.transition_sound_loop {
+        inner = inner.replacen("<p:stSnd>", "<p:stSnd loop=\"1\">", 1);
+    }
+    format!("<p:sndAc>{inner}</p:sndAc>")
 }
 
 const MC_NS: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const P14_NS: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+const P15_NS: &str = "http://schemas.microsoft.com/office/powerpoint/2012/main";
+const P159_NS: &str = "http://schemas.microsoft.com/office/powerpoint/2015/09/main";
 
 /// The `spd` word an older reader gets for a duration (`fast` up to 0.5 s, `med` up to 1 s, else `slow`).
 fn speed_word(ms: u32) -> &'static str {
@@ -69,8 +90,9 @@ fn speed_word(ms: u32) -> &'static str {
 
 /// `<p:transition>` of a slide, or an empty string for a slide with no transition, timing, duration or sound.
 ///
-/// A duration is the `p14:dur` of an `mc:AlternateContent` whose `mc:Fallback` is the same transition with `spd`, as the
-/// presentation program writes it. `sound_xml` is the `<p:sndAc>` element (empty for none), written into both.
+/// Extended transitions (`p14:*`, `p15:prstTrans`, `p159:morph`) and durations (`p14:dur`) are wrapped in
+/// `mc:AlternateContent` whose `mc:Fallback` uses a compatible classic transition (`p:fade` for extended effects)
+/// with `spd`. `sound_xml` is the `<p:sndAc>` element (empty for none), written into both branches.
 pub(crate) fn transition_xml(
     transition: SlideTransition,
     ext: &SlideExt,
@@ -85,7 +107,8 @@ pub(crate) fn transition_xml(
         return String::new();
     }
     let ms = ext.transition_ms.map(|v| v.min(MAX_TRANSITION_MS));
-    if ms.is_none() && !transition.is_p14() {
+    let extended = transition.is_p14() || transition.is_p15() || transition.is_p159();
+    if ms.is_none() && !extended {
         return transition_element(transition, ext, "", sound_xml);
     }
     let (choice, fallback) = match ms {
@@ -95,13 +118,34 @@ pub(crate) fn transition_xml(
         ),
         None => (String::new(), String::new()),
     };
-    let fb_transition = if transition.is_p14() {
+    let fb_transition = if extended {
         SlideTransition::Fade
     } else {
         transition
     };
+    let (requires, ns_decl) = if transition.is_p159() {
+        (
+            "p159",
+            if ms.is_some() {
+                format!("xmlns:p159=\"{P159_NS}\" xmlns:p14=\"{P14_NS}\"")
+            } else {
+                format!("xmlns:p159=\"{P159_NS}\"")
+            },
+        )
+    } else if transition.is_p15() {
+        (
+            "p15",
+            if ms.is_some() {
+                format!("xmlns:p15=\"{P15_NS}\" xmlns:p14=\"{P14_NS}\"")
+            } else {
+                format!("xmlns:p15=\"{P15_NS}\"")
+            },
+        )
+    } else {
+        ("p14", format!("xmlns:p14=\"{P14_NS}\""))
+    };
     format!(
-        "<mc:AlternateContent xmlns:mc=\"{MC_NS}\"><mc:Choice xmlns:p14=\"{P14_NS}\" Requires=\"p14\">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>",
+        "<mc:AlternateContent xmlns:mc=\"{MC_NS}\"><mc:Choice {ns_decl} Requires=\"{requires}\">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>",
         transition_element(transition, ext, &choice, sound_xml),
         transition_element(fb_transition, ext, &fallback, sound_xml),
     )
@@ -130,6 +174,8 @@ fn transition_element(
     out.push('>');
     match transition {
         SlideTransition::None => {}
+        SlideTransition::Cut => out.push_str("<p:cut/>"),
+        SlideTransition::Random => out.push_str("<p:random/>"),
         SlideTransition::Fade => out.push_str("<p:fade/>"),
         SlideTransition::Zoom => out.push_str("<p:zoom dir=\"in\"/>"),
         SlideTransition::Push => {
@@ -178,12 +224,45 @@ fn transition_element(
                 side(dir)
             );
         }
+        SlideTransition::Orbit => {
+            let _ = write!(
+                out,
+                "<p14:prism dir=\"{}\" isContent=\"1\" isInverted=\"1\"/>",
+                side(dir)
+            );
+        }
         SlideTransition::Flip => {
             let _ = write!(out, "<p14:flip dir=\"{}\"/>", side_lr(dir));
         }
         SlideTransition::Gallery => {
             let _ = write!(out, "<p14:gallery dir=\"{}\"/>", side_lr(dir));
         }
+        SlideTransition::Reveal => {
+            let _ = write!(out, "<p14:reveal dir=\"{}\"/>", side_lr(dir));
+        }
+        SlideTransition::Switch => {
+            let _ = write!(out, "<p14:switch dir=\"{}\"/>", side_lr(dir));
+        }
+        SlideTransition::Ferris => {
+            let _ = write!(out, "<p14:ferris dir=\"{}\"/>", side_lr(dir));
+        }
+        SlideTransition::Conveyor => {
+            let _ = write!(out, "<p14:conveyor dir=\"{}\"/>", side_lr(dir));
+        }
+        SlideTransition::Pan => {
+            let _ = write!(out, "<p14:pan dir=\"{}\"/>", side(dir));
+        }
+        SlideTransition::Glitter => {
+            let _ = write!(
+                out,
+                "<p14:glitter dir=\"{}\" pattern=\"diamond\"/>",
+                side(dir)
+            );
+        }
+        SlideTransition::Shred => out.push_str("<p14:shred pattern=\"strip\" dir=\"in\"/>"),
+        SlideTransition::Flythrough => out.push_str("<p14:flythrough dir=\"in\"/>"),
+        SlideTransition::Warp => out.push_str("<p14:warp dir=\"in\"/>"),
+        SlideTransition::WheelReverse => out.push_str("<p14:wheelReverse spokes=\"1\"/>"),
         SlideTransition::Doors => {
             let _ = write!(out, "<p14:doors dir=\"{}\"/>", axis(dir));
         }
@@ -196,6 +275,18 @@ fn transition_element(
         SlideTransition::Ripple => out.push_str("<p14:ripple dir=\"center\"/>"),
         SlideTransition::Honeycomb => out.push_str("<p14:honeycomb/>"),
         SlideTransition::Flash => out.push_str("<p14:flash/>"),
+        SlideTransition::FallOver => out.push_str("<p15:prstTrans prst=\"fallOver\"/>"),
+        SlideTransition::Drape => out.push_str("<p15:prstTrans prst=\"drape\"/>"),
+        SlideTransition::Curtains => out.push_str("<p15:prstTrans prst=\"curtains\"/>"),
+        SlideTransition::Wind => out.push_str("<p15:prstTrans prst=\"wind\"/>"),
+        SlideTransition::Prestige => out.push_str("<p15:prstTrans prst=\"prestige\"/>"),
+        SlideTransition::Fracture => out.push_str("<p15:prstTrans prst=\"fracture\"/>"),
+        SlideTransition::Crush => out.push_str("<p15:prstTrans prst=\"crush\"/>"),
+        SlideTransition::PeelOff => out.push_str("<p15:prstTrans prst=\"peelOff\"/>"),
+        SlideTransition::PageCurl => out.push_str("<p15:prstTrans prst=\"pageCurlSingle\"/>"),
+        SlideTransition::Airplane => out.push_str("<p15:prstTrans prst=\"airplane\"/>"),
+        SlideTransition::Origami => out.push_str("<p15:prstTrans prst=\"origami\"/>"),
+        SlideTransition::Morph => out.push_str("<p159:morph option=\"byObject\"/>"),
     }
     out.push_str(sound_xml);
     out.push_str("</p:transition>");
@@ -229,6 +320,10 @@ pub(crate) struct TransitionRead {
     pub duration_ms: Option<u32>,
     /// `name` and `r:embed` of the `p:snd` of `p:sndAc > p:stSnd`.
     pub sound: Option<(Option<String>, Option<String>)>,
+    /// `loop="1|true"` on `p:stSnd` (PD-1104).
+    pub sound_loop: bool,
+    /// `<p:endSnd/>` inside `p:sndAc` (PD-1104).
+    pub sound_stop: bool,
     /// True after at least one `p:transition` start tag has been read.
     seen_start: bool,
     /// True once any prior branch explicitly specified `advClick`.
@@ -247,7 +342,7 @@ impl TransitionRead {
     /// The `p:transition` start tag: the timing attributes. A value past [`MAX_ADVANCE_MS`] or not a number is dropped.
     /// Once a `mc:Choice` branch completes without an unsupported effect element (whether it carries a supported effect
     /// or is a timing-only `SlideTransition::None`), any subsequent `mc:Fallback` / `p:transition` is ignored completely.
-    /// If a prior `mc:Choice` contained an unsupported effect (e.g. `p159:morph` or `p14:unknownAlien`), the next branch
+    /// If a prior `mc:Choice` contained an unsupported effect (e.g. `p14:unknownAlien`), the next branch
     /// is read to supply a supported effect and any timing attributes not already set by the prior branch.
     pub(crate) fn on_start(&mut self, attrs: &Attrs<'_>) {
         self.ext_depth = 0;
@@ -297,6 +392,16 @@ impl TransitionRead {
             self.ext_depth += 1;
             return;
         }
+        if local == "stSnd" {
+            if attr(attrs, "loop").is_some_and(|v| v == "1" || v == "true") {
+                self.sound_loop = true;
+            }
+            return;
+        }
+        if local == "endSnd" {
+            self.sound_stop = true;
+            return;
+        }
         if local == "snd" {
             if self.sound.is_none() {
                 self.sound = Some((
@@ -306,11 +411,12 @@ impl TransitionRead {
             }
             return;
         }
-        if matches!(local, "sndAc" | "stSnd" | "endSnd") || self.matched_effect_in_current {
+        if local == "sndAc" || self.matched_effect_in_current {
             return;
         }
         let next = match local {
-            "cut" => SlideTransition::None,
+            "cut" => SlideTransition::Cut,
+            "random" => SlideTransition::Random,
             "fade" => SlideTransition::Fade,
             "zoom" => SlideTransition::Zoom,
             "push" => SlideTransition::Push,
@@ -328,20 +434,51 @@ impl TransitionRead {
             "dissolve" => SlideTransition::Dissolve,
             "newsflash" => SlideTransition::Newsflash,
             "prism" => {
-                if attr(attrs, "isContent").is_some_and(|v| v == "1" || v == "true") {
-                    SlideTransition::Rotate
-                } else {
-                    SlideTransition::Cube
+                let is_content = attr(attrs, "isContent").is_some_and(|v| v == "1" || v == "true");
+                let is_inverted =
+                    attr(attrs, "isInverted").is_some_and(|v| v == "1" || v == "true");
+                match (is_content, is_inverted) {
+                    (true, true) => SlideTransition::Orbit,
+                    (true, false) => SlideTransition::Rotate,
+                    _ => SlideTransition::Cube,
                 }
             }
             "flip" => SlideTransition::Flip,
             "gallery" => SlideTransition::Gallery,
+            "reveal" => SlideTransition::Reveal,
+            "switch" => SlideTransition::Switch,
+            "ferris" => SlideTransition::Ferris,
+            "conveyor" => SlideTransition::Conveyor,
+            "pan" => SlideTransition::Pan,
+            "glitter" => SlideTransition::Glitter,
+            "shred" => SlideTransition::Shred,
+            "flythrough" => SlideTransition::Flythrough,
+            "warp" => SlideTransition::Warp,
+            "wheelReverse" => SlideTransition::WheelReverse,
             "doors" => SlideTransition::Doors,
             "window" => SlideTransition::Window,
             "vortex" => SlideTransition::Vortex,
             "ripple" => SlideTransition::Ripple,
             "honeycomb" => SlideTransition::Honeycomb,
             "flash" => SlideTransition::Flash,
+            "prstTrans" => match attr(attrs, "prst").as_deref() {
+                Some("fallOver") => SlideTransition::FallOver,
+                Some("drape") => SlideTransition::Drape,
+                Some("curtains") => SlideTransition::Curtains,
+                Some("wind") => SlideTransition::Wind,
+                Some("prestige") => SlideTransition::Prestige,
+                Some("fracture") => SlideTransition::Fracture,
+                Some("crush") => SlideTransition::Crush,
+                Some("peelOff") => SlideTransition::PeelOff,
+                Some("pageCurlSingle" | "pageCurlDouble") => SlideTransition::PageCurl,
+                Some("airplane") => SlideTransition::Airplane,
+                Some("origami") => SlideTransition::Origami,
+                _ => {
+                    self.had_unknown_effect = true;
+                    return;
+                }
+            },
+            "morph" => SlideTransition::Morph,
             _ => {
                 self.had_unknown_effect = true;
                 return;
@@ -352,13 +489,8 @@ impl TransitionRead {
         let dir = attr(attrs, "dir");
         self.dir = match self.transition {
             SlideTransition::Split => axis_dir(attr(attrs, "orient").as_deref()),
-            SlideTransition::RandomBar
-            | SlideTransition::Blinds
-            | SlideTransition::Checker
-            | SlideTransition::Comb
-            | SlideTransition::Doors
-            | SlideTransition::Window => axis_dir(dir.as_deref()),
-            SlideTransition::Flip | SlideTransition::Gallery => match dir.as_deref() {
+            t if t.has_axis() => axis_dir(dir.as_deref()),
+            t if t.has_lr() => match dir.as_deref() {
                 Some("r") => Some(AnimDir::Right),
                 Some("l") => Some(AnimDir::Left),
                 _ => None,

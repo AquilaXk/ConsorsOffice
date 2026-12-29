@@ -1,19 +1,21 @@
-//! Run time and sound of a slide transition in JSON (`PD-443`): `transitionMs` (milliseconds) and `transitionSound`
-//! (`{ "name", "mediaRef" }`, the clip is in the deck-level `media` table of `slide_media_json.rs` and so counts toward its
-//! clip and deck byte limits). A duration past the limit, a sound with no table entry or a clip that is not audio refuses
+//! Run time and sound of a slide transition in JSON (`PD-443`, `PD-1104`): `transitionMs` (milliseconds),
+//! `transitionSound` (`{ "name", "mediaRef" }` for an audio clip in the deck-level `media` table),
+//! `transitionSoundPreset` (one of `ANIM_SOUND_PRESETS`), `transitionSoundLoop` (bool), and `transitionSoundStop` (bool).
+//! A duration past the limit, an unknown preset, a sound with no table entry or a clip that is not audio refuses
 //! the request (Fail-Closed).
 
 use std::fmt::Write;
 
 use consorsoffice_formats::{
-    ConsorsOfficeError, MediaKind, SlideAnimSound, SlideExt, MAX_TRANSITION_MS,
+    ConsorsOfficeError, MediaKind, SlideAnimSound, SlideExt, ANIM_SOUND_PRESETS, MAX_TRANSITION_MS,
 };
 
 use crate::convert_structured::{as_object, field, invalid, opt_str, JsonObject};
 use crate::slide_media_json::{MediaRefs, MediaTable};
 use crate::slide_parity_json::num;
 
-/// `transitionMs` and `transitionSound` of one slide object, set on `ext`.
+/// `transitionMs`, `transitionSound`, `transitionSoundPreset`, `transitionSoundLoop`, and `transitionSoundStop`
+/// of one slide object, set on `ext`.
 pub(crate) fn parse_transition_timing(
     obj: &JsonObject,
     ext: &mut SlideExt,
@@ -30,6 +32,29 @@ pub(crate) fn parse_transition_timing(
             )))
         }
     };
+    ext.transition_sound_loop = match field(obj, "transitionSoundLoop") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| invalid("전환 소리 반복 여부는 불리언이어야 합니다."))?,
+    };
+    ext.transition_sound_stop = match field(obj, "transitionSoundStop") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| invalid("이전 소리 중지 여부는 불리언이어야 합니다."))?,
+    };
+    if let Some(preset) = opt_str(obj, "transitionSoundPreset")? {
+        let trimmed = preset.trim();
+        if !trimmed.is_empty() {
+            if !ANIM_SOUND_PRESETS.contains(&trimmed) {
+                return Err(invalid(format!(
+                    "지원하지 않는 전환 소리 프리셋입니다: {trimmed}"
+                )));
+            }
+            ext.transition_sound_preset = Some(trimmed.to_string());
+        }
+    }
     let Some(v) = field(obj, "transitionSound") else {
         return Ok(());
     };
@@ -52,10 +77,12 @@ pub(crate) fn parse_transition_timing(
         name,
         audio: Some(clip),
     });
+    ext.transition_sound_preset = None;
     Ok(())
 }
 
-/// `,"transitionMs":N` and `,"transitionSound":{...}` of a slide.
+/// `,"transitionMs":N`, `,"transitionSound":{...}`, `,"transitionSoundPreset":"..."`, `,"transitionSoundLoop":true`,
+/// and `,"transitionSoundStop":true` of a slide.
 pub(crate) fn write_transition_timing(
     out: &mut String,
     ext: &SlideExt,
@@ -65,13 +92,24 @@ pub(crate) fn write_transition_timing(
     if let Some(ms) = ext.transition_ms {
         let _ = write!(out, ",\"transitionMs\":{ms}");
     }
-    let Some(sound) = &ext.transition_sound else {
-        return;
-    };
-    let Some(id) = sound.audio.as_ref().and_then(|c| media.id_of(c)) else {
-        return;
-    };
-    out.push_str(",\"transitionSound\":{\"name\":");
-    push_str(out, &sound.name);
-    let _ = write!(out, ",\"mediaRef\":\"med-{id}\"}}");
+    if ext.transition_sound_loop {
+        out.push_str(",\"transitionSoundLoop\":true");
+    }
+    if ext.transition_sound_stop {
+        out.push_str(",\"transitionSoundStop\":true");
+    }
+    if let Some(sound) = &ext.transition_sound {
+        if let Some(id) = sound.audio.as_ref().and_then(|c| media.id_of(c)) {
+            out.push_str(",\"transitionSound\":{\"name\":");
+            push_str(out, &sound.name);
+            let _ = write!(out, ",\"mediaRef\":\"med-{id}\"}}");
+            return;
+        }
+    }
+    if let Some(preset) = &ext.transition_sound_preset {
+        if ANIM_SOUND_PRESETS.contains(&preset.as_str()) {
+            out.push_str(",\"transitionSoundPreset\":");
+            push_str(out, preset);
+        }
+    }
 }

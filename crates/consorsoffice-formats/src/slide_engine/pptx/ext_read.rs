@@ -505,6 +505,8 @@ fn effect_of(preset: u32, class: AnimClass, subtype: u32) -> Option<(AnimEffect,
         (_, 42) => plain(AnimEffect::Float),
         (_, 3) => plain(AnimEffect::Blinds),
         (_, 5) => plain(AnimEffect::Checkerboard),
+        (_, 14) => plain(AnimEffect::RandomBar),
+        (_, 31) => plain(AnimEffect::GrowAndTurn),
         (_, 20) => plain(AnimEffect::Wedge),
         (_, 18) => plain(AnimEffect::Swivel),
         (_, 26) => plain(AnimEffect::Bounce),
@@ -594,7 +596,9 @@ pub(crate) fn parse_timing(
                                 } else {
                                     AnimDir::Left
                                 }
-                            } else if effect == AnimEffect::Checkerboard {
+                            } else if effect == AnimEffect::Checkerboard
+                                || effect == AnimEffect::RandomBar
+                            {
                                 if subtype == 5 {
                                     AnimDir::Bottom
                                 } else {

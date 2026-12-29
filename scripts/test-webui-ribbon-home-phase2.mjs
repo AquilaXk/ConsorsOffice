@@ -222,7 +222,7 @@ test("SLIDE 디자인·화면 전환·애니메이션 탭에 리본 갤러리와
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="transition"]'));
   await flushAsyncTurns(6);
   const transitionTiles = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];
-  assert.equal(transitionTiles.length, 15, "화면 전환 효과 갤러리");
+  assert.equal(transitionTiles.length, 52, "화면 전환 효과 갤러리");
   userClick(transitionTiles.find((t) => t.dataset.transition === "fade"));
   await flushAsyncTurns(4);
   assert.equal(document.getElementById("slide-transition-select").value, "fade");

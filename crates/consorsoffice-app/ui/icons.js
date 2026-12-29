@@ -353,6 +353,21 @@
     "anim-fx-spin": {
       layers: [fxBase, fxLine("M7.8 14.6A5.2 5.2 0 1 0 9.8 8.1"), fxLine("M7.4 11.1L9.9 8.1L12.1 11.2", { width: 1.3 })],
     },
+    "anim-fx-checkerboard": {
+      layers: [fxBase, fxFill("M6.5 6.5H10.5V10.5H6.5Z"), fxFill("M13.5 6.5H17.5V10.5H13.5Z"), fxFill("M10 10H14V14H10Z"), fxFill("M6.5 13.5H10.5V17.5H6.5Z"), fxFill("M13.5 13.5H17.5V17.5H13.5Z")],
+    },
+    "anim-fx-random-bar": {
+      layers: [fxBase, fxLine("M6.5 8H14.5"), fxLine("M8 11H17.5"), fxLine("M6.5 14H13"), fxLine("M9.5 17H16.5")],
+    },
+    "anim-fx-wedge": {
+      layers: [fxBase, fxFill("M12 12L12 4.5A7.5 7.5 0 0 1 18.5 8.5Z"), fxLine("M12 12L12 4.5"), fxLine("M12 12L18.5 8.5")],
+    },
+    "anim-fx-bounce": {
+      layers: [fxBase, fxLine("M6 16.5Q9 6.5 12 15.5Q14.5 10.5 16.5 15.5Q17.5 13 18.5 15.5", { width: 1.5 }), fxFill(circle(12, 15.5, 1.4))],
+    },
+    "anim-fx-grow-and-turn": {
+      layers: [fxBase, fxLine("M8.2 15.8L15.6 8.4", { width: 1.5 }), fxLine("M11.6 8.4H15.6V12.4", { width: 1.5 }), fxLine("M7.5 11.2A5 5 0 0 1 12.2 6.8", { width: 1.3 })],
+    },
     // DOC layout tab: reference page/object pictograms with blue/green/red accents on a dark page plate.
     "layout-margins": { layers: [ink("M5.5 2.5H18.5V21.5H5.5Z", 1.6), ink2("M8.5 6.5H15.5V17.5H8.5Z", BLUE, 1.5), ink2("M8.5 4.2V6.5 M15.5 4.2V6.5 M8.5 17.5V19.8 M15.5 17.5V19.8 M7 9.5H8.5 M7 15H8.5 M15.5 9.5H17 M15.5 15H17", BLUE, 1.3)] },
     "layout-orientation": PAPER_ORIENTATION_ICON,

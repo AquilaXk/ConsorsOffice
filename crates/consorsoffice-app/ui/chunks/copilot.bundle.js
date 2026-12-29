@@ -20,6 +20,7 @@
     Object.freeze({ id: "mistral", label: "Mistral", shortLabel: "Mistral", defaultBaseUrl: "https://api.mistral.ai/v1", requiresKey: true, isLocal: false }),
     Object.freeze({ id: "groq", label: "Groq", shortLabel: "Groq", defaultBaseUrl: "https://api.groq.com/openai/v1", requiresKey: true, isLocal: false }),
     Object.freeze({ id: "xai", label: "xAI", shortLabel: "xAI", defaultBaseUrl: "https://api.x.ai/v1", requiresKey: true, isLocal: false }),
+    Object.freeze({ id: "azure_openai", label: "Azure OpenAI", shortLabel: "Azure OpenAI", defaultBaseUrl: "", requiresKey: true, isLocal: false }),
     Object.freeze({ id: "ollama", label: "Ollama (로컬)", shortLabel: "Ollama", defaultBaseUrl: "http://127.0.0.1:11434/v1", requiresKey: false, isLocal: true }),
     Object.freeze({ id: "lmstudio", label: "LM Studio (로컬)", shortLabel: "LM Studio", defaultBaseUrl: "http://127.0.0.1:1234/v1", requiresKey: false, isLocal: true }),
     Object.freeze({ id: "remote_https", label: "OpenAI 호환 HTTPS API", shortLabel: "호환 HTTPS", defaultBaseUrl: "", requiresKey: false, isLocal: false }),
@@ -28,6 +29,7 @@
 
   const PROVIDER_MAP = new Map(PROVIDERS.map((p) => [p.id, p]));
   PROVIDER_MAP.set("custom", PROVIDER_MAP.get("remote_https"));
+  PROVIDER_MAP.set("azure", PROVIDER_MAP.get("azure_openai"));
 
   const QUICK_PROVIDER_ITEMS = Object.freeze([
     Object.freeze({ kind: "openai", title: "OpenAI", subtitle: "api.openai.com" }),
@@ -4843,6 +4845,92 @@
     return tableText ? (text ? `${text}\n${tableText}` : tableText) : text;
   }
 
+  function summarizeHwpCharFormat(format) {
+    if (!format || typeof format !== "object") return "";
+    const parts = [];
+    const flag = (key, onLabel, offLabel) => {
+      if (typeof format[key] === "boolean") parts.push(format[key] ? onLabel : offLabel);
+    };
+    flag("bold", "굵게", "굵게 해제");
+    flag("italic", "기울임", "기울임 해제");
+    if (typeof format.underlineType === "string") {
+      if (format.underlineType === "Top") parts.push("윗줄");
+      else if (format.underlineType === "Bottom") parts.push("밑줄");
+      else if (format.underlineType === "None") parts.push("밑줄 없음");
+    } else {
+      flag("underline", "밑줄", "밑줄 해제");
+    }
+    flag("strikethrough", "취소선", "취소선 해제");
+    if (typeof format.fontName === "string" && format.fontName.trim()) parts.push(format.fontName.trim());
+    if (typeof format.fontSize === "number" && Number.isFinite(format.fontSize)) parts.push(`${+(format.fontSize / 100).toFixed(1)}pt`);
+    if (typeof format.textColor === "string" && format.textColor.trim()) parts.push(format.textColor.trim());
+    if (typeof format.shadeColor === "string" && format.shadeColor.trim()) parts.push(`음영 ${format.shadeColor.trim()}`);
+    if (typeof format.underlineColor === "string" && format.underlineColor.trim()) parts.push(`밑줄색 ${format.underlineColor.trim()}`);
+    if (typeof format.strikeColor === "string" && format.strikeColor.trim()) parts.push(`취소선색 ${format.strikeColor.trim()}`);
+    flag("superscript", "위 첨자", "위 첨자 해제");
+    flag("subscript", "아래 첨자", "아래 첨자 해제");
+    flag("kerning", "커닝", "커닝 해제");
+    flag("emboss", "양각", "양각 해제");
+    flag("engrave", "음각", "음각 해제");
+    if (typeof format.outlineType === "number" && format.outlineType > 0) parts.push(`외곽선 ${format.outlineType}`);
+    if (typeof format.shadowType === "number" && format.shadowType > 0) parts.push(`그림자 ${format.shadowType}`);
+    if (typeof format.emphasisDot === "number" && format.emphasisDot > 0) parts.push(`강조점 ${format.emphasisDot}`);
+    return parts.join(", ");
+  }
+
+  function summarizeHwpParaFormat(format) {
+    if (!format || typeof format !== "object") return "";
+    const parts = [];
+    const alignMap = {
+      left: "왼쪽 정렬",
+      center: "가운데 정렬",
+      right: "오른쪽 정렬",
+      justify: "양쪽 정렬",
+      distribute: "배분 정렬",
+      split: "나눔 정렬",
+      division: "나눔 정렬",
+    };
+    if (typeof format.alignment === "string" && alignMap[format.alignment]) parts.push(alignMap[format.alignment]);
+    if (typeof format.lineSpacing === "number" && Number.isFinite(format.lineSpacing)) {
+      if (format.lineSpacingType === "Fixed") parts.push(`줄 간격 고정 ${+(format.lineSpacing / 100).toFixed(1)}pt`);
+      else if (format.lineSpacingType === "SpaceOnly") parts.push(`줄 여백 ${format.lineSpacing}`);
+      else if (format.lineSpacingType === "Minimum") parts.push(`줄 간격 최소 ${format.lineSpacing}`);
+      else parts.push(`줄 간격 ${format.lineSpacing}%`);
+    }
+    if (typeof format.indent === "number" && Number.isFinite(format.indent)) parts.push(`들여쓰기 ${format.indent}`);
+    if (typeof format.marginLeft === "number" && Number.isFinite(format.marginLeft)) parts.push(`왼쪽 여백 ${format.marginLeft}`);
+    if (typeof format.marginRight === "number" && Number.isFinite(format.marginRight)) parts.push(`오른쪽 여백 ${format.marginRight}`);
+    if (typeof format.spacingBefore === "number" && Number.isFinite(format.spacingBefore)) parts.push(`위 간격 ${format.spacingBefore}`);
+    if (typeof format.spacingAfter === "number" && Number.isFinite(format.spacingAfter)) parts.push(`아래 간격 ${format.spacingAfter}`);
+    const headMap = { None: "문단 번호 없음", Outline: "개요", Number: "번호", Bullet: "글머리표" };
+    if (typeof format.headType === "string" && headMap[format.headType]) parts.push(headMap[format.headType]);
+    if (typeof format.paraLevel === "number" && Number.isInteger(format.paraLevel)) parts.push(`수준 ${format.paraLevel + 1}`);
+    if (typeof format.widowOrphan === "boolean") parts.push(format.widowOrphan ? "외톨이줄 보호" : "외톨이줄 보호 해제");
+    if (typeof format.keepWithNext === "boolean") parts.push(format.keepWithNext ? "다음 문단과 함께" : "다음 문단과 함께 해제");
+    if (typeof format.keepLines === "boolean") parts.push(format.keepLines ? "문단 보호" : "문단 보호 해제");
+    if (typeof format.pageBreakBefore === "boolean") parts.push(format.pageBreakBefore ? "앞에서 쪽 나누기" : "앞에서 쪽 나누기 해제");
+    const vAlignMap = { 0: "기준선", 1: "위", 2: "가운데", 3: "아래" };
+    if (typeof format.verticalAlign === "number" && vAlignMap[format.verticalAlign]) parts.push(`세로 정렬 ${vAlignMap[format.verticalAlign]}`);
+    return parts.join(", ");
+  }
+
+  function summarizeHwpTableAction(action, op) {
+    if (action === "format_cell") {
+      const target = op?.cellIndex !== undefined && Number.isInteger(Number(op.cellIndex))
+        ? `셀 ${Number(op.cellIndex) + 1}`
+        : `(${Number(op?.row ?? 0)},${Number(op?.col ?? 0)}) 셀`;
+      const details = [summarizeHwpCharFormat(op?.format), summarizeHwpParaFormat(op?.paragraphFormat)].filter(Boolean).join(" / ");
+      return details ? `${target}: ${details}` : target;
+    }
+    if (action === "insert_row") return `${Number(op?.row ?? 0) + 1}행 ${op?.below === false ? "위" : "아래"} 줄 추가`;
+    if (action === "delete_row") return `${Number(op?.row ?? 0) + 1}행 줄 삭제`;
+    if (action === "insert_column") return `${Number(op?.col ?? 0) + 1}열 ${op?.right === false ? "왼쪽" : "오른쪽"} 칸 추가`;
+    if (action === "delete_column") return `${Number(op?.col ?? 0) + 1}열 칸 삭제`;
+    if (action === "merge_cells") return `(${Number(op?.startRow ?? 0)},${Number(op?.startCol ?? 0)})~(${Number(op?.endRow ?? 0)},${Number(op?.endCol ?? 0)}) 셀 합치기`;
+    if (action === "split_cell") return `(${Number(op?.row ?? 0)},${Number(op?.col ?? 0)}) 셀 나누기`;
+    return "";
+  }
+
   function hwpTableStep(op, index) {
     const action = String(op?.action || "create").trim();
     const controlIndex = Number.isInteger(Number(op?.controlIndex)) && Number(op.controlIndex) >= 0 ? Number(op.controlIndex) : 0;
@@ -5239,8 +5327,12 @@
         const idx = Number(op?.index);
         if (!Number.isInteger(idx) || idx < 0) return;
         const before = byIndex.get(idx)?.text ?? "";
-        const label = kind === "doc.format_span" ? "문단 " + (idx + 1) + " 글자 서식" : "문단 " + (idx + 1) + " 문단 서식";
-        entries.push(change("format", label, before, before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const isChar = kind === "doc.format_span";
+        const label = isChar ? "문단 " + (idx + 1) + " 글자 서식" : "문단 " + (idx + 1) + " 문단 서식";
+        const summary = isChar
+          ? summarizeHwpCharFormat(op?.format)
+          : summarizeHwpParaFormat(op?.format || op?.paragraphFormat);
+        entries.push(change("format", label, before, summary || before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
       if (kind === "doc.table") {
@@ -5280,7 +5372,7 @@
           entries.push(change("insert", label, "", summary, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
           return;
         }
-        entries.push(change("format", label, "", "", { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        entries.push(change("format", label, "", summarizeHwpTableAction(action, op), { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
       if (kind === "doc.table_patch_rows") {
@@ -5492,11 +5584,14 @@
       return Number(state?.documentGeneration || -1) === expectedAfterGeneration;
     }
 
-    async function undoHwpTurn(expectedAfterGeneration) {
+    async function undoHwpTurn(expectedAfterGeneration, undoSteps = 1) {
       const hwp = getEmbedHwpHost();
       if (!hwp) return false;
+      const steps = Number.isInteger(undoSteps) && undoSteps > 0 ? Math.min(undoSteps, MAX_HWP_OPERATIONS) : 1;
       if (!(await canUndoHwpTurnAsync(expectedAfterGeneration))) return false;
-      await hwp.call("automation.execute", { id: "edit:undo" });
+      for (let i = 0; i < steps; i += 1) {
+        await hwp.call("automation.execute", { id: "edit:undo" });
+      }
       await refreshHwpSnapshot();
       return true;
     }
@@ -7986,7 +8081,7 @@
       title: "문단 변경 추적 제안",
       description: "지정한 문단에서 일치하는 문구를 변경 추적(삭제/삽입)과 선택 메모로 제안합니다.",
       category: "edit",
-      modules: ["DOC", "HWP"],
+      modules: ["DOC"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -8004,7 +8099,7 @@
       title: "문단 검토 메모 추가",
       description: "지정한 문단의 일치 구간에 검토 메모를 추가합니다.",
       category: "edit",
-      modules: ["DOC", "HWP"],
+      modules: ["DOC"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -11190,7 +11285,11 @@
     const editorBlocks = () => docBlocksOf(document.getElementById("doc-editor"));
 
     function change(kind, label, before, after, location, extra = {}) {
-      const segments = kind === "replace" || kind === "insert" ? diffSegments(clip(before), clip(after)) : [];
+      const segments = kind === "replace" || kind === "insert"
+        ? diffSegments(clip(before), clip(after))
+        : (kind === "format" && String(after || "").trim() && String(after) !== String(before ?? ""))
+          ? [{ kind: "equal", text: clip(after) }]
+          : [];
       return { kind, label, segments, location, status: "pending", ...extra };
     }
 
@@ -16351,10 +16450,11 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply, isEmbedHwp } = deps;
 
     async function apply(mod, mode, operations, turnId, segments, beforeSnap, options = {}) {
       const pendingSheetStep = options?.pendingSheetStep || null;
+      const isHwpEmbedTurn = () => mod === "HWP" && Boolean(isEmbedHwp?.());
       const instant = options?.instantApply !== undefined
         ? Boolean(options.instantApply)
         : Boolean(isInstantApply?.());
@@ -16373,7 +16473,13 @@
         }
         endGroup();
         try {
-          if (applied) commit(beforeSnap, turnId, mod, locations, pendingSheetStep ? { pendingSheetStep } : undefined);
+          if (applied) {
+            const commitMeta = {
+              ...(pendingSheetStep ? { pendingSheetStep } : {}),
+              hwpUndoSteps: isHwpEmbedTurn() ? 1 : 0,
+            };
+            commit(beforeSnap, turnId, mod, locations, commitMeta);
+          }
           return { applied, locations, interrupted: false, instant: true };
         } finally {
           endRun();
@@ -16385,6 +16491,7 @@
       let interrupted = false;
       let handed = false;
       let skippedExit = false;
+      let hwpUndoSteps = 0;
       const locations = [];
       // 한 턴 안의 실제 구간과 연출 구간이 같은 커서 인스턴스와 위치를 이어 쓴다.
       const cursor = typeof createCursor === "function" ? createCursor() : null;
@@ -16421,6 +16528,7 @@
         const res = await applyOperations(mod, mode, ops, turnId, { beforeSnap, noCommit: true });
         locations.push(...res.locations);
         applied = applied || res.applied;
+        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += 1;
       };
       beginGroup();
       try {
@@ -16435,6 +16543,7 @@
             locations.push(...res.locations);
             applied = applied || res.completed > 0;
             handed = handed || res.completed > 0;
+            if (isHwpEmbedTurn() && res.completed > 0) hwpUndoSteps += res.completed;
             if (res.aborted === "stop") interrupted = true;
             if (res.aborted === "discard") state.discarded = true;
             if (res.aborted === "discard" || res.aborted === "stop") break;
@@ -16486,7 +16595,13 @@
           return { applied: false, locations: [], interrupted: true, discarded: true };
         }
         if (state.discarded) return { applied: false, locations: [], interrupted: true, discarded: true };
-        if (applied) commit(beforeSnap, turnId, mod, locations, pendingSheetStep ? { pendingSheetStep } : undefined);
+        if (applied) {
+          const commitMeta = {
+            ...(pendingSheetStep ? { pendingSheetStep } : {}),
+            hwpUndoSteps: isHwpEmbedTurn() ? Math.max(1, hwpUndoSteps) : 0,
+          };
+          commit(beforeSnap, turnId, mod, locations, commitMeta);
+        }
         return { applied, locations, interrupted };
       } finally {
         endRun();
@@ -16710,6 +16825,7 @@
       createCursor: deps.createCursor,
       onPresenceCursor: deps.onPresenceCursor,
       isInstantApply: deps.isInstantApply,
+      isEmbedHwp,
       win: host,
     });
     return { segment: real.segment, apply: turn.apply };
@@ -16837,7 +16953,13 @@
       applyOperations: (...args) => applyOperations(...args),
       commit: (beforeSnap, turnId, mod, locations, commitOpts) => {
         if (mod === "HWP" && extOps.getEmbedHwpHost()) {
-          lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
+          const undoSteps = Number.isInteger(commitOpts?.hwpUndoSteps) && commitOpts.hwpUndoSteps > 0 ? commitOpts.hwpUndoSteps : 1;
+          lastUndoEntry = {
+            turnId,
+            hwpEmbed: true,
+            afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration,
+            undoSteps,
+          };
         } else if (commitOpts?.pendingSheetStep && getSheetHistory()) {
           const sc = getSheetController();
           const activeSh = getActiveSheetName();
@@ -17692,7 +17814,7 @@
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
         return { applied: hwpRes.applied, locations: hwpRes.locations };
       }
 
@@ -18021,7 +18143,8 @@
       if (!lastUndoEntry || (turnId !== undefined && lastUndoEntry.turnId !== turnId)) return false;
       if (lastUndoEntry.hwpEmbed) {
         const gen = lastUndoEntry.afterGeneration;
-        const ok = await extOps.undoHwpTurn(gen);
+        const steps = Number.isInteger(lastUndoEntry.undoSteps) && lastUndoEntry.undoSteps > 0 ? lastUndoEntry.undoSteps : 1;
+        const ok = await extOps.undoHwpTurn(gen, steps);
         if (ok) {
           lastUndoEntry = null;
           noteActivity?.();
@@ -21449,13 +21572,21 @@
     return /^[a-z0-9:.-]+$/.test(s) ? s : "";
   }
 
+  const ENDPOINT_QUERY_RE = /^api-version=[A-Za-z0-9._-]{1,64}$/;
+
   function cleanEnterpriseUrl(val, provider) {
     const s = cleanBoundedStr(val, MAX_URL_BYTES);
-    if (!s || /[\\@?#\s]/.test(s)) return "";
-    if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") {
-      return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(s) ? s : "";
+    if (!s || /[\\@#%\s]/.test(s)) return "";
+    const qIdx = s.indexOf("?");
+    const base = qIdx >= 0 ? s.slice(0, qIdx) : s;
+    if (qIdx >= 0) {
+      const query = s.slice(qIdx + 1);
+      if (!ENDPOINT_QUERY_RE.test(query)) return "";
     }
-    return s.startsWith("https://") ? s : "";
+    if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") {
+      return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(base) ? s : "";
+    }
+    return base.startsWith("https://") ? s : "";
   }
 
   const VALID_PII_MODES = new Set(["optional", "mandatory", "block_egress"]);
@@ -21494,6 +21625,7 @@
       && networkMode === "cloud"
       && !auditLogEnabled
       && !raw.proxyConfigured
+      && !raw.proxyLockedByAdmin
       && !raw.caBundleConfigured
     ) {
       return null;
@@ -21511,6 +21643,7 @@
       networkMode,
       auditLogEnabled,
       proxyConfigured: raw.proxyConfigured === true,
+      proxyLockedByAdmin: raw.proxyLockedByAdmin === true,
       caBundleConfigured: raw.caBundleConfigured === true,
       source,
     };
@@ -21679,6 +21812,12 @@
       if (typeof src.hideAiCursor === "boolean") {
         out.hideAiCursor = src.hideAiCursor;
       }
+      if (typeof src.allowLanLocal === "boolean") {
+        out.allowLanLocal = src.allowLanLocal;
+      }
+      if (typeof src.useSystemProxy === "boolean") {
+        out.useSystemProxy = src.useSystemProxy;
+      }
       return out;
     }
 
@@ -21731,11 +21870,14 @@
       const enterprise = cleanEnterprisePolicy(raw.enterprise);
       return {
         ...prefs,
+        allowLanLocal: raw.allowLanLocal === true,
+        useSystemProxy: typeof raw.useSystemProxy === "boolean" ? raw.useSystemProxy : true,
         keysByProvider,
         keyUrlsByProvider,
         discoveredByProvider,
         keychainEnabled: Boolean(raw.keychainEnabled),
         keychainNotice,
+        systemProxyDetected: Boolean(raw.systemProxyDetected),
         includeSecrets: true,
         ...(enterprise ? { enterprise } : {}),
       };
@@ -21757,6 +21899,12 @@
       }
       if (Object.hasOwn(src, "keychainEnabled") && typeof src.keychainEnabled === "boolean") {
         out.keychainEnabled = src.keychainEnabled;
+      }
+      if (Object.hasOwn(src, "allowLanLocal") && typeof src.allowLanLocal === "boolean") {
+        out.allowLanLocal = src.allowLanLocal;
+      }
+      if (Object.hasOwn(src, "useSystemProxy") && typeof src.useSystemProxy === "boolean") {
+        out.useSystemProxy = src.useSystemProxy;
       }
       if (Object.hasOwn(src, "instantApply") && typeof src.instantApply === "boolean") {
         out.instantApply = src.instantApply;
@@ -21797,6 +21945,8 @@
       const base = current || sanitizePrefsPayload({});
       const nextInstant = Object.hasOwn(patch, "instantApply") ? patch.instantApply : base.instantApply;
       const nextHideAiCursor = Object.hasOwn(patch, "hideAiCursor") ? patch.hideAiCursor : base.hideAiCursor;
+      const nextAllowLan = Object.hasOwn(patch, "allowLanLocal") ? patch.allowLanLocal : base.allowLanLocal;
+      const nextUseProxy = Object.hasOwn(patch, "useSystemProxy") ? patch.useSystemProxy : base.useSystemProxy;
       return sanitizePrefsPayload({
         activeProvider: Object.hasOwn(patch, "activeProvider") ? patch.activeProvider : base.activeProvider,
         activeModel: Object.hasOwn(patch, "activeModel") ? patch.activeModel : base.activeModel,
@@ -21804,6 +21954,8 @@
         urlsByProvider: patch.urlsByProvider ? mergeMapPatch(base.urlsByProvider, patch.urlsByProvider) : base.urlsByProvider,
         modelsByProvider: patch.modelsByProvider ? mergeMapPatch(base.modelsByProvider, patch.modelsByProvider) : base.modelsByProvider,
         fastModelsByProvider: patch.fastModelsByProvider ? mergeMapPatch(base.fastModelsByProvider, patch.fastModelsByProvider) : base.fastModelsByProvider,
+        ...(typeof nextAllowLan === "boolean" ? { allowLanLocal: nextAllowLan } : {}),
+        ...(typeof nextUseProxy === "boolean" ? { useSystemProxy: nextUseProxy } : {}),
         ...(typeof nextInstant === "boolean" ? { instantApply: nextInstant } : {}),
         ...(typeof nextHideAiCursor === "boolean" ? { hideAiCursor: nextHideAiCursor } : {}),
       });
@@ -22176,9 +22328,98 @@
   "use strict";
 
   const CUSTOM_MODEL_SENTINEL = "__custom__";
+  const ENDPOINT_QUERY_RE = /^api-version=[A-Za-z0-9._-]{1,64}$/;
+  const AZURE_URL_PLACEHOLDER = "https://<리소스>.openai.azure.com/openai/deployments/<배포>?api-version=2024-10-21";
 
-  function isValidLocalEndpoint(url) {
-    return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(url);
+  function hasUnsafeEndpointChars(url) {
+    if (typeof url !== "string" || !url || /[\\@#%\s]/.test(url)) return true;
+    for (let i = 0; i < url.length; i += 1) {
+      const code = url.charCodeAt(i);
+      if (code <= 0x20 || code === 0x7f) return true;
+    }
+    return false;
+  }
+
+  function parsePort(raw) {
+    if (!/^[1-9]\d{0,4}$/.test(raw)) return 0;
+    const n = Number(raw);
+    return n >= 1 && n <= 65535 ? n : 0;
+  }
+
+  function isValidIpv4Octet(seg) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(seg)) return false;
+    const n = Number(seg);
+    return n >= 0 && n <= 255;
+  }
+
+  function isValidUlaIpv6(inner) {
+    if (!inner || inner.includes(".") || inner.includes("%") || !/^[0-9a-f:]+$/i.test(inner)) return false;
+    if (inner.includes(":::") || (inner.match(/::/g) || []).length > 1) return false;
+    const parts = inner.split(":");
+    if (parts.length > 8) return false;
+    return /^f[cd][0-9a-f]{2}$/i.test(parts[0]);
+  }
+
+  function isValidLanHostOrIp(host) {
+    if (host.startsWith("[") && host.endsWith("]")) {
+      const inner = host.slice(1, -1).toLowerCase();
+      return inner === "::1" || isValidUlaIpv6(inner);
+    }
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+      const octets = host.split(".");
+      if (!octets.every(isValidIpv4Octet)) return false;
+      const [a, b, c, d] = octets.map(Number);
+      return (a === 127 && b === 0 && c === 0 && d === 1)
+        || a === 10
+        || (a === 172 && b >= 16 && b <= 31)
+        || (a === 192 && b === 168);
+    }
+    const lower = host.replace(/\.$/, "").toLowerCase();
+    if (!lower || lower.endsWith(".arpa") || lower.includes("..") || !/^[a-z0-9.-]+$/.test(lower)) return false;
+    if (lower.startsWith(".") || lower.startsWith("-") || lower.endsWith("-")) return false;
+    const segs = lower.split(".");
+    if (segs.every((s) => s && (/^\d+$/.test(s) || s.startsWith("0x")))) return false;
+    return true;
+  }
+
+  function isValidLocalEndpoint(url, allowLan = false) {
+    const trimmed = String(url || "").trim();
+    if (hasUnsafeEndpointChars(trimmed) || !/^http:\/\//i.test(trimmed)) return false;
+    const qIdx = trimmed.indexOf("?");
+    const beforeQuery = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+    if (qIdx >= 0 && !ENDPOINT_QUERY_RE.test(trimmed.slice(qIdx + 1))) return false;
+    const rest = beforeQuery.slice(7);
+    const slashIdx = rest.indexOf("/");
+    const authority = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest;
+    if (!authority) return false;
+    let host = "";
+    let portRaw = "";
+    if (authority.startsWith("[")) {
+      const closeIdx = authority.indexOf("]");
+      if (closeIdx < 0 || authority[closeIdx + 1] !== ":") return false;
+      host = authority.slice(0, closeIdx + 1);
+      portRaw = authority.slice(closeIdx + 2);
+    } else {
+      const colonIdx = authority.indexOf(":");
+      if (colonIdx <= 0 || authority.indexOf(":", colonIdx + 1) >= 0) return false;
+      host = authority.slice(0, colonIdx);
+      portRaw = authority.slice(colonIdx + 1);
+    }
+    if (!parsePort(portRaw)) return false;
+    if (!allowLan) return host === "127.0.0.1" || host === "[::1]";
+    return isValidLanHostOrIp(host);
+  }
+
+  function validateRemoteHttpsUrl(url) {
+    const trimmed = String(url || "").trim();
+    if (hasUnsafeEndpointChars(trimmed)) return { ok: false, reason: "scheme" };
+    const qIdx = trimmed.indexOf("?");
+    const base = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+    if (qIdx >= 0 && !ENDPOINT_QUERY_RE.test(trimmed.slice(qIdx + 1))) {
+      return { ok: false, reason: "query" };
+    }
+    if (!/^https:\/\/[^/?#\s]+/i.test(base)) return { ok: false, reason: "scheme" };
+    return { ok: true };
   }
 
   function dispatchChange(el) {
@@ -22199,6 +22440,9 @@
     let providerBaseUrl = "";
     let providerModel = "";
     let reasoningEffort = catalog.DEFAULT_REASONING_EFFORT;
+    let allowLanLocal = false;
+    let useSystemProxy = true;
+    let systemProxyDetected = false;
     let enterprisePolicy = null;
     let dialogDirty = false;
     let dialogOverrideKind = "";
@@ -22233,9 +22477,12 @@
 
     const policyProviderUrlValid = (provider, baseUrl) => {
       if (!provider || !baseUrl || !catalog.getProvider(provider)) return false;
-      if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") return isValidLocalEndpoint(baseUrl);
-      return baseUrl.startsWith("https://");
+      if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") return isValidLocalEndpoint(baseUrl, false);
+      return validateRemoteHttpsUrl(baseUrl).ok;
     };
+
+    const isLoopbackOnly = () => enterprisePolicy?.networkMode === "loopback_only";
+    const isProxyLockedByAdmin = () => enterprisePolicy?.proxyLockedByAdmin === true;
 
     const isEnterpriseLocked = () => Boolean(
       enterprisePolicy?.lockProvider
@@ -22253,6 +22500,28 @@
         el.disabled = locked;
         if (locked) el.setAttribute("aria-disabled", "true");
         else el.removeAttribute("aria-disabled");
+      }
+      const lanToggle = byId("copilot-lan-local-toggle");
+      if (lanToggle) {
+        const loopbackOnly = isLoopbackOnly();
+        lanToggle.disabled = loopbackOnly;
+        if (loopbackOnly) {
+          lanToggle.checked = false;
+          lanToggle.setAttribute("aria-disabled", "true");
+        } else {
+          lanToggle.removeAttribute("aria-disabled");
+        }
+      }
+      const proxyToggle = byId("copilot-system-proxy-toggle");
+      if (proxyToggle) {
+        const proxyLocked = isProxyLockedByAdmin();
+        proxyToggle.disabled = proxyLocked;
+        if (proxyLocked) {
+          proxyToggle.checked = true;
+          proxyToggle.setAttribute("aria-disabled", "true");
+        } else {
+          proxyToggle.removeAttribute("aria-disabled");
+        }
       }
       const row = byId("copilot-enterprise-row");
       const summary = byId("copilot-enterprise-summary");
@@ -22328,6 +22597,7 @@
         model,
         apiKey: kind ? keyFor(kind, baseUrl) : "",
         reasoningEffort: canReason ? reasoningEffort : "",
+        allowLanLocal: Boolean(allowLanLocal && !isLoopbackOnly()),
       };
     }
 
@@ -22368,6 +22638,10 @@
             effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
             host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
           }
+          const lanToggle = byId("copilot-lan-local-toggle");
+          if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
+          const proxyToggle = byId("copilot-system-proxy-toggle");
+          if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
           syncDialogInputs(false);
         });
         return;
@@ -22386,6 +22660,9 @@
       providerKind = snap.activeProvider || "";
       providerModel = snap.activeModel || "";
       reasoningEffort = snap.reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
+      allowLanLocal = snap.allowLanLocal === true;
+      useSystemProxy = typeof snap.useSystemProxy === "boolean" ? snap.useSystemProxy : true;
+      systemProxyDetected = Boolean(snap.systemProxyDetected);
       replaceMap(urlsByProvider, snap.urlsByProvider);
       replaceMap(modelsByProvider, snap.modelsByProvider);
       replaceMap(fastModelsByProvider, snap.fastModelsByProvider);
@@ -22480,10 +22757,13 @@
       });
     }
 
-    async function discoverModelsLive(kind, baseUrl, apiKey, optional = false) {
+    async function discoverModelsLive(kind, baseUrl, apiKey, optional = false, allowLanOverride = undefined) {
       if (!kind) return [];
       const prov = catalog.getProvider(kind);
       if (!prov || (prov.requiresKey && !apiKey)) return [];
+      const effectiveAllowLan = isLoopbackOnly()
+        ? false
+        : (typeof allowLanOverride === "boolean" ? allowLanOverride : allowLanLocal);
       const res = await invokeIpc(
         "run_smart_assistant",
         JSON.stringify({
@@ -22495,6 +22775,7 @@
             baseUrl: baseUrl || prov.defaultBaseUrl,
             model: modelsByProvider.get(kind) || "",
             apiKey: apiKey || "",
+            allowLanLocal: effectiveAllowLan,
           },
         })
       );
@@ -22850,7 +23131,9 @@
         syncDialogEffortState(kind, curModel);
 
         if (urlInput) {
-          urlInput.placeholder = prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1");
+          urlInput.placeholder = kind === "azure_openai"
+            ? AZURE_URL_PLACEHOLDER
+            : (prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1"));
         }
         if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
         const clearBtn = byId("btn-copilot-clear-key");
@@ -22900,6 +23183,10 @@
           effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
           host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
         }
+        const lanToggle = byId("copilot-lan-local-toggle");
+        if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
+        const proxyToggle = byId("copilot-system-proxy-toggle");
+        if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
         clearKeyField();
         syncDialogInputs(false);
         instructions?.syncDialog?.();
@@ -22928,6 +23215,10 @@
       const rawModel = locked ? enterprisePolicy.model : String(byId("copilot-provider-model")?.value || "").trim();
       const typedKey = String(byId("copilot-provider-key")?.value || "").trim();
       const effort = byId("copilot-reasoning-effort")?.value || catalog.DEFAULT_REASONING_EFFORT;
+      const lanToggle = byId("copilot-lan-local-toggle");
+      const proxyToggle = byId("copilot-system-proxy-toggle");
+      const draftAllowLan = isLoopbackOnly() ? false : (lanToggle ? Boolean(lanToggle.checked) : allowLanLocal);
+      const draftUseSystemProxy = isProxyLockedByAdmin() ? true : (proxyToggle ? Boolean(proxyToggle.checked) : useSystemProxy);
       const baseUrl = rawUrl || prov.defaultBaseUrl;
       const canReuseSavedKey = baseUrl === keyUrlsByProvider.get(kind);
       return {
@@ -22938,19 +23229,51 @@
         typedKey,
         apiKey: typedKey || (canReuseSavedKey ? (keysByProvider.get(kind) || "") : ""),
         reasoningEffort: effort,
+        allowLanLocal: draftAllowLan,
+        useSystemProxy: draftUseSystemProxy,
       };
+    }
+
+    function validateDraftEndpoint(draft) {
+      if (draft.prov.isLocal) {
+        if (!draft.baseUrl || !isValidLocalEndpoint(draft.baseUrl, draft.allowLanLocal)) {
+          if (!draft.allowLanLocal && draft.baseUrl && isValidLocalEndpoint(draft.baseUrl, true)) {
+            return "사내망(LAN) 로컬 서버를 사용하려면 '사내망(LAN) 로컬 서버 허용'을 켜야 합니다.";
+          }
+          if (draft.allowLanLocal) {
+            return "로컬 서버는 http://<루프백 또는 사내망 주소>:<포트> 형식만 허용됩니다.";
+          }
+          return "로컬 서버는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트> 주소만 허용됩니다.";
+        }
+        return "";
+      }
+      const check = validateRemoteHttpsUrl(draft.baseUrl || "");
+      if (!check.ok) {
+        if (check.reason === "query") {
+          return "엔드포인트 쿼리는 ?api-version=<값> 단일 파라미터만 허용됩니다.";
+        }
+        return "원격 제공자는 https:// 엔드포인트만 허용됩니다.";
+      }
+      return "";
     }
 
     async function fetchProviderModels() {
       const statusEl = byId("copilot-model-status");
       const draft = readDraftProvider();
+      const urlErr = validateDraftEndpoint(draft);
+      if (urlErr) {
+        if (statusEl) statusEl.textContent = urlErr;
+        return [];
+      }
       if (draft.prov.requiresKey && !draft.apiKey) {
         if (statusEl) statusEl.textContent = `${draft.prov.label} API 키를 먼저 입력해 주세요.`;
         return [];
       }
       if (statusEl) statusEl.textContent = "사용 가능한 모델 목록을 불러오는 중…";
       try {
-        const list = await discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, false);
+        const list = await withDraftNetworkPrefs(draft, () =>
+          discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, false, draft.allowLanLocal)
+        );
         if (list.length > 0) {
           const modelInput = byId("copilot-provider-model");
           const nextModel = draft.model && list.some((m) => m.id === draft.model) ? draft.model : list[0].id;
@@ -22968,9 +23291,29 @@
       }
     }
 
+    async function withDraftNetworkPrefs(draft, fn) {
+      const nextAllowLan = isLoopbackOnly() ? false : Boolean(draft.allowLanLocal);
+      const nextUseProxy = isProxyLockedByAdmin() ? true : Boolean(draft.useSystemProxy);
+      const needsSync = Boolean(prefsStore) && (nextAllowLan !== allowLanLocal || nextUseProxy !== useSystemProxy);
+      if (!needsSync) return await fn();
+      const prevAllowLan = allowLanLocal;
+      const prevUseProxy = useSystemProxy;
+      await prefsStore.save({ allowLanLocal: nextAllowLan, useSystemProxy: nextUseProxy });
+      try {
+        return await fn();
+      } finally {
+        await prefsStore.save({ allowLanLocal: prevAllowLan, useSystemProxy: prevUseProxy }).catch(() => {});
+      }
+    }
+
     async function testProviderConnection() {
       const statusEl = byId("copilot-model-status");
       const draft = readDraftProvider();
+      const urlErr = validateDraftEndpoint(draft);
+      if (urlErr) {
+        if (statusEl) statusEl.textContent = urlErr;
+        return;
+      }
       if (draft.prov.requiresKey && !draft.apiKey) {
         if (statusEl) statusEl.textContent = `${draft.prov.label} API 키를 먼저 입력해 주세요.`;
         return;
@@ -22978,18 +23321,21 @@
       if (statusEl) statusEl.textContent = "연결 확인 중…";
       try {
         const canReason = catalog.supportsReasoning(draft.kind, draft.model, discoveredByProvider);
-        const res = await invokeIpc(
-          "run_smart_assistant",
-          JSON.stringify({
-            action: "copilot_test_provider",
-            provider: {
-              kind: draft.kind,
-              baseUrl: draft.baseUrl,
-              model: draft.model,
-              apiKey: draft.apiKey,
-              reasoningEffort: canReason ? draft.reasoningEffort : "",
-            },
-          })
+        const res = await withDraftNetworkPrefs(draft, () =>
+          invokeIpc(
+            "run_smart_assistant",
+            JSON.stringify({
+              action: "copilot_test_provider",
+              provider: {
+                kind: draft.kind,
+                baseUrl: draft.baseUrl,
+                model: draft.model,
+                apiKey: draft.apiKey,
+                reasoningEffort: canReason ? draft.reasoningEffort : "",
+                allowLanLocal: draft.allowLanLocal,
+              },
+            })
+          )
         );
         if (statusEl) statusEl.textContent = String(res?.message || "연결 확인 완료");
       } catch (err) {
@@ -23000,14 +23346,9 @@
     async function commitDialog() {
       const statusEl = byId("copilot-model-status");
       const draft = readDraftProvider();
-
-      if (draft.prov.isLocal) {
-        if (!draft.baseUrl || !isValidLocalEndpoint(draft.baseUrl)) {
-          if (statusEl) statusEl.textContent = "로컬 서버는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트> 주소만 허용됩니다.";
-          return;
-        }
-      } else if (!draft.baseUrl || !draft.baseUrl.startsWith("https://")) {
-        if (statusEl) statusEl.textContent = "원격 제공자는 https:// 엔드포인트만 허용됩니다.";
+      const urlErr = validateDraftEndpoint(draft);
+      if (urlErr) {
+        if (statusEl) statusEl.textContent = urlErr;
         return;
       }
       if (draft.prov.requiresKey && !draft.apiKey) {
@@ -23020,7 +23361,9 @@
       if (!isEnterpriseLocked() && (discovered.length === 0 || draft.typedKey)) {
         if (statusEl && !chosenModel) statusEl.textContent = "제공자 API에서 사용 가능한 모델을 불러오는 중…";
         try {
-          const liveList = await discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, Boolean(chosenModel));
+          const liveList = await withDraftNetworkPrefs(draft, () =>
+            discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, Boolean(chosenModel), draft.allowLanLocal)
+          );
           if (liveList.length > 0) discovered = liveList;
         } catch (err) {
           if (!chosenModel) {
@@ -23044,6 +23387,8 @@
       providerBaseUrl = draft.baseUrl;
       providerModel = chosenModel;
       reasoningEffort = draft.reasoningEffort;
+      allowLanLocal = draft.allowLanLocal;
+      useSystemProxy = draft.useSystemProxy;
 
       urlsByProvider.set(draft.kind, providerBaseUrl);
       modelsByProvider.set(draft.kind, providerModel);
@@ -23051,6 +23396,8 @@
         activeProvider: providerKind,
         activeModel: providerModel,
         reasoningEffort,
+        allowLanLocal,
+        useSystemProxy,
         urlsByProvider: { [draft.kind]: providerBaseUrl },
         modelsByProvider: { [draft.kind]: providerModel },
       };
@@ -23160,6 +23507,8 @@
         byId("copilot-provider-url")?.addEventListener("input", markDialogDirty);
         byId("copilot-provider-key")?.addEventListener("input", markDialogDirty);
         byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
+        byId("copilot-system-proxy-toggle")?.addEventListener("change", markDialogDirty);
+        byId("copilot-lan-local-toggle")?.addEventListener("change", markDialogDirty);
         byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
           markDialogDirty();
           const kind = byId("copilot-provider-kind")?.value || "openai";
@@ -23229,6 +23578,7 @@
       getFastProviderPayload,
       getContextWindow: () => catalog.getModelContextWindow(providerKind, providerModel, discoveredByProvider),
       getEnterprisePolicy: () => enterprisePolicy,
+      isSystemProxyDetected: () => systemProxyDetected,
       closeMenu,
       repositionMenu: () => {
         if (isMenuOpen) positionMenu();

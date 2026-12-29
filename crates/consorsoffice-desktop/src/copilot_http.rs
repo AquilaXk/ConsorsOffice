@@ -16,8 +16,12 @@
 
 use crate::enterprise_policy::{self, EnterprisePolicy, ProxyEndpoint};
 use consorsoffice_app::copilot::cancel::CancelHandle;
-use consorsoffice_app::copilot::llm_client::{send_local_http_streaming, validate_wire_headers};
-use consorsoffice_app::copilot::ssrf::{is_lan_or_loopback_ip, is_public_ip};
+use consorsoffice_app::copilot::llm_client::{
+    send_local_http_streaming_with_lan, validate_wire_headers,
+};
+use consorsoffice_app::copilot::ssrf::{
+    is_disallowed_internal_hostname, is_lan_or_loopback_ip, is_public_ip, validate_endpoint_query,
+};
 use consorsoffice_app::copilot::types::{
     ChunkSink, HttpMethod, NetworkMode, MAX_LLM_REQUEST_BYTES,
 };
@@ -122,12 +126,14 @@ fn is_safe_wire_token(text: &str) -> bool {
 
 #[cfg(test)]
 fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, WireTransportError> {
-    validate_request_guards_for_mode(req, NetworkMode::Cloud)
+    validate_request_guards_for_mode(req, NetworkMode::Cloud, false, false)
 }
 
 fn validate_request_guards_for_mode(
     req: &CopilotLlmRequest,
     network_mode: NetworkMode,
+    allow_lan_local: bool,
+    proxy_active: bool,
 ) -> Result<Vec<SocketAddr>, WireTransportError> {
     if req.body_json.len() > MAX_LLM_REQUEST_BYTES {
         return Err(WireTransportError::BudgetExceeded(
@@ -156,14 +162,23 @@ fn validate_request_guards_for_mode(
         WireTransportError::Protocol("모델 엔드포인트 URL을 해석할 수 없습니다.".to_string())
     })?;
     let req_host = strip_ipv6_brackets(&req.host);
+    let expected_path = match parsed.query() {
+        Some(q) => {
+            validate_endpoint_query(q).map_err(|err| match err {
+                ConsorsOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
+                other => WireTransportError::Protocol(other.to_string()),
+            })?;
+            format!("{}?{q}", parsed.path())
+        }
+        None => parsed.path().to_string(),
+    };
     if parsed.scheme() != expected_scheme
         || !parsed.username().is_empty()
         || parsed.password().is_some()
-        || parsed.query().is_some()
         || parsed.fragment().is_some()
         || !hosts_match(parsed_host, req_host)
         || parsed.port_or_known_default() != Some(req.port)
-        || parsed.path() != req.path
+        || expected_path != req.path
     {
         return Err(WireTransportError::Security(
             "보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string(),
@@ -171,9 +186,16 @@ fn validate_request_guards_for_mode(
     }
 
     if req.resolved_addrs.is_empty() {
-        return Err(WireTransportError::Protocol(
-            "확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string(),
-        ));
+        let allow_proxy_deferral = req.is_https
+            && proxy_active
+            && network_mode == NetworkMode::Cloud
+            && req_host.parse::<IpAddr>().is_err()
+            && !is_disallowed_internal_hostname(req_host);
+        if !allow_proxy_deferral {
+            return Err(WireTransportError::Protocol(
+                "확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string(),
+            ));
+        }
     }
 
     for addr in &req.resolved_addrs {
@@ -185,16 +207,25 @@ fn validate_request_guards_for_mode(
         match network_mode {
             NetworkMode::Cloud => {
                 if req.is_https {
-                    if !is_public_ip(addr.ip()) {
+                    if !(is_public_ip(addr.ip())
+                        || (allow_lan_local && is_lan_or_loopback_ip(addr.ip())))
+                    {
                         return Err(WireTransportError::Security(
                             "사설·루프백 또는 내부 네트워크 모델 엔드포인트는 차단되었습니다."
                                 .to_string(),
                         ));
                     }
-                } else if !is_exact_loopback(addr.ip()) {
-                    return Err(WireTransportError::Security(
-                        "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
-                    ));
+                } else if !(if allow_lan_local {
+                    is_lan_or_loopback_ip(addr.ip())
+                } else {
+                    is_exact_loopback(addr.ip())
+                }) {
+                    return Err(WireTransportError::Security(if allow_lan_local {
+                        "로컬 HTTP 엔드포인트는 루프백(127.0.0.1, [::1]) 또는 RFC1918·ULA 사내망 주소만 허용됩니다."
+                            .to_string()
+                    } else {
+                        "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string()
+                    }));
                 }
             }
             NetworkMode::LanOnly => {
@@ -205,10 +236,17 @@ fn validate_request_guards_for_mode(
                                 .to_string(),
                         ));
                     }
-                } else if !is_exact_loopback(addr.ip()) {
-                    return Err(WireTransportError::Security(
-                        "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
-                    ));
+                } else if !(if allow_lan_local {
+                    is_lan_or_loopback_ip(addr.ip())
+                } else {
+                    is_exact_loopback(addr.ip())
+                }) {
+                    return Err(WireTransportError::Security(if allow_lan_local {
+                        "로컬 HTTP 엔드포인트는 루프백(127.0.0.1, [::1]) 또는 RFC1918·ULA 사내망 주소만 허용됩니다."
+                            .to_string()
+                    } else {
+                        "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string()
+                    }));
                 }
             }
             NetworkMode::LoopbackOnly => {
@@ -253,20 +291,33 @@ fn validate_locked_provider(
         ));
     };
     let req_host = strip_ipv6_brackets(&req.host);
+    let (req_path_only, req_query) = match req.path.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (req.path.as_str(), None),
+    };
     let locked_prefix = locked_url.path().trim_end_matches('/');
-    let path_matches = if locked_prefix.is_empty() {
-        req.path.starts_with('/')
+    let is_azure_locked = locked_provider.eq_ignore_ascii_case("azure_openai")
+        || locked_provider.eq_ignore_ascii_case("azure");
+    let azure_models_probe = is_azure_locked
+        && req.method == HttpMethod::Get
+        && locked_prefix.starts_with("/openai/deployments/")
+        && req_path_only == "/openai/models";
+    let path_matches = if azure_models_probe {
+        true
+    } else if locked_prefix.is_empty() {
+        req_path_only.starts_with('/')
     } else {
-        req.path == locked_prefix
-            || req
-                .path
+        req_path_only == locked_prefix
+            || req_path_only
                 .strip_prefix(locked_prefix)
                 .is_some_and(|rest| rest.starts_with('/') || rest.starts_with(':'))
     };
+    let query_matches = req_query == locked_url.query();
     if req.is_https != locked_https
         || !hosts_match(req_host, locked_host)
         || locked_url.port_or_known_default() != Some(req.port)
         || !path_matches
+        || !query_matches
     {
         return Err(WireTransportError::Security(
             "관리자 정책에 의해 고정된 모델 엔드포인트와 일치하지 않습니다.".to_string(),
@@ -280,7 +331,7 @@ fn validate_locked_provider(
                 .unwrap_or(locked_model.trim());
             let gen_suffix = format!("/models/{model_seg}:generateContent");
             let stream_suffix = format!("/models/{model_seg}:streamGenerateContent");
-            if !(req.path.ends_with(&gen_suffix) || req.path.ends_with(&stream_suffix)) {
+            if !(req_path_only.ends_with(&gen_suffix) || req_path_only.ends_with(&stream_suffix)) {
                 return Err(WireTransportError::Security(
                     "관리자 정책에 의해 고정된 모델 ID와 일치하지 않습니다.".to_string(),
                 ));
@@ -578,15 +629,35 @@ fn run(
     let policy = enterprise_policy::runtime_policy().map_err(|message| {
         WireTransportError::Security(format!("기업 정책 설정을 적용하지 못했습니다: {message}"))
     })?;
-    run_with_policy(req, sink, &policy)
+    let (allow_lan_local, use_system_proxy) = crate::copilot_shared::current_network_prefs();
+    run_with_options(req, sink, &policy, allow_lan_local, use_system_proxy)
 }
 
+#[cfg(test)]
 fn run_with_policy(
     req: &CopilotLlmRequest,
     sink: Option<&mut ChunkSink<'_>>,
     policy: &EnterprisePolicy,
 ) -> Result<String, WireTransportError> {
-    let pinned_addrs = validate_request_guards_for_mode(req, policy.network_mode)?;
+    run_with_options(req, sink, policy, false, true)
+}
+
+fn run_with_options(
+    req: &CopilotLlmRequest,
+    sink: Option<&mut ChunkSink<'_>>,
+    policy: &EnterprisePolicy,
+    allow_lan_local: bool,
+    use_system_proxy: bool,
+) -> Result<String, WireTransportError> {
+    let effective_allow_lan = allow_lan_local && policy.network_mode != NetworkMode::LoopbackOnly;
+    let proxy_active =
+        policy.https_proxy.is_some() && (policy.proxy_from_admin || use_system_proxy);
+    let pinned_addrs = validate_request_guards_for_mode(
+        req,
+        policy.network_mode,
+        effective_allow_lan,
+        proxy_active,
+    )?;
     validate_locked_provider(req, policy)?;
     if !policy.copilot_host_allowed(&req.host) {
         return Err(WireTransportError::Security(
@@ -601,9 +672,9 @@ fn run_with_policy(
         return Err(WireTransportError::Cancelled);
     }
     if !req.is_https {
-        return send_local_http_streaming(req, sink);
+        return send_local_http_streaming_with_lan(req, sink, effective_allow_lan);
     }
-    complete_https(req, &pinned_addrs, sink, policy)
+    complete_https(req, &pinned_addrs, sink, policy, use_system_proxy)
 }
 
 fn proxy_connect_target_for_mode(
@@ -626,18 +697,24 @@ fn complete_https(
     pinned_addrs: &[SocketAddr],
     sink: Option<&mut ChunkSink<'_>>,
     policy: &EnterprisePolicy,
+    use_system_proxy: bool,
 ) -> Result<String, WireTransportError> {
     if policy.network_mode == NetworkMode::LoopbackOnly {
         return Err(WireTransportError::Security(
             "루프백 전용 네트워크 정책에서는 원격 HTTPS 연결이 차단됩니다.".to_string(),
         ));
     }
-    let tls = enterprise_policy::build_tls_connector(policy).map_err(WireTransportError::Tls)?;
     let proxy = policy
-        .proxy_for(&req.host, req.port, true)
+        .effective_proxy_for(&req.host, req.port, true, use_system_proxy)
         .map_err(|message| {
             WireTransportError::Security(format!("사내 프록시 설정이 올바르지 않습니다: {message}"))
         })?;
+    if proxy.is_none() && pinned_addrs.is_empty() {
+        return Err(WireTransportError::Protocol(
+            "확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string(),
+        ));
+    }
+    let tls = enterprise_policy::build_tls_connector(policy).map_err(WireTransportError::Tls)?;
     let tcp = match proxy {
         Some(proxy) => {
             let (connect_host, connect_port) = proxy_connect_target_for_mode(
@@ -1172,9 +1249,19 @@ mod tests {
             IpAddr::V4(Ipv4Addr::new(10, 10, 0, 5)),
             8443,
         )];
-        assert!(validate_request_guards_for_mode(&lan_req, NetworkMode::LanOnly).is_ok());
-        assert!(validate_request_guards_for_mode(&lan_req, NetworkMode::Cloud).is_err());
-        assert!(validate_request_guards_for_mode(&lan_req, NetworkMode::LoopbackOnly).is_err());
+        assert!(
+            validate_request_guards_for_mode(&lan_req, NetworkMode::LanOnly, false, false).is_ok()
+        );
+        assert!(
+            validate_request_guards_for_mode(&lan_req, NetworkMode::Cloud, false, false).is_err()
+        );
+        assert!(validate_request_guards_for_mode(
+            &lan_req,
+            NetworkMode::LoopbackOnly,
+            false,
+            false
+        )
+        .is_err());
 
         for blocked_ip in [
             IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)),
@@ -1186,7 +1273,7 @@ mod tests {
             let mut r = lan_req.clone();
             r.resolved_addrs = vec![SocketAddr::new(blocked_ip, 8443)];
             assert!(
-                validate_request_guards_for_mode(&r, NetworkMode::LanOnly).is_err(),
+                validate_request_guards_for_mode(&r, NetworkMode::LanOnly, false, false).is_err(),
                 "LanOnly must reject {blocked_ip}"
             );
         }
@@ -1343,5 +1430,133 @@ mod tests {
         assert_eq!(tel_val["cursorTarget"], "Sheet1!A1:B10");
         assert_eq!(tel_val["affectedBounds"], "Sheet1!A1:C10");
         assert_eq!(tel_val["warningCells"], serde_json::json!(["A2", "B9"]));
+    }
+
+    #[test]
+    fn azure_api_version_query_api_key_header_proxy_deferral_and_lan_opt_in() {
+        use consorsoffice_app::copilot::types::NetworkMode;
+
+        // 1. Azure OpenAI request with ?api-version= and api-key header passes guards; arbitrary query rejected.
+        let mut azure_req = base_local_req(443);
+        azure_req.is_https = true;
+        azure_req.host = "1.1.1.1".to_string();
+        azure_req.path =
+            "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21".to_string();
+        azure_req.url = format!("https://1.1.1.1{}", azure_req.path);
+        azure_req.headers = vec![("api-key".to_string(), "az-key-123".to_string())];
+        azure_req.resolved_addrs =
+            vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 443)];
+        assert!(
+            validate_request_guards_for_mode(&azure_req, NetworkMode::Cloud, false, false).is_ok()
+        );
+
+        let mut bad_query = azure_req.clone();
+        bad_query.path = "/openai/deployments/gpt-4o/chat/completions?key=secret".to_string();
+        bad_query.url = format!("https://1.1.1.1{}", bad_query.path);
+        assert!(
+            validate_request_guards_for_mode(&bad_query, NetworkMode::Cloud, false, false).is_err()
+        );
+
+        let mut mismatch_query = azure_req.clone();
+        mismatch_query.path =
+            "/openai/deployments/gpt-4o/chat/completions?api-version=2024-12-01-preview"
+                .to_string();
+        assert!(validate_request_guards_for_mode(
+            &mismatch_query,
+            NetworkMode::Cloud,
+            false,
+            false
+        )
+        .is_err());
+
+        // 2. Locked Azure policy enforces matching path prefix AND exact query.
+        let mut azure_locked = EnterprisePolicy::default();
+        azure_locked.copilot.provider = Some("azure_openai".to_string());
+        azure_locked.copilot.base_url =
+            Some("https://1.1.1.1/openai/deployments/gpt-4o?api-version=2024-10-21".to_string());
+        azure_locked.copilot.model = Some("gpt-4o".to_string());
+        azure_locked.copilot.lock_provider = true;
+        azure_req.body_json = r#"{"model":"gpt-4o","messages":[]}"#.to_string();
+        assert!(validate_locked_provider(&azure_req, &azure_locked).is_ok());
+
+        let mut wrong_ver = azure_req.clone();
+        wrong_ver.path =
+            "/openai/deployments/gpt-4o/chat/completions?api-version=2023-05-15".to_string();
+        wrong_ver.url = format!("https://1.1.1.1{}", wrong_ver.path);
+        assert!(validate_locked_provider(&wrong_ver, &azure_locked).is_err());
+
+        // Locked Azure deployment permits GET /openai/models with matching ?api-version= for connection check,
+        // while rejecting POST /openai/models, mismatched query, or extra query on queryless locked policy.
+        let mut azure_models_get = azure_req.clone();
+        azure_models_get.method = HttpMethod::Get;
+        azure_models_get.path = "/openai/models?api-version=2024-10-21".to_string();
+        azure_models_get.url = format!("https://1.1.1.1{}", azure_models_get.path);
+        azure_models_get.body_json.clear();
+        assert!(validate_locked_provider(&azure_models_get, &azure_locked).is_ok());
+
+        let mut azure_models_post = azure_models_get.clone();
+        azure_models_post.method = HttpMethod::Post;
+        azure_models_post.body_json = r#"{"model":"gpt-4o"}"#.to_string();
+        assert!(validate_locked_provider(&azure_models_post, &azure_locked).is_err());
+
+        let mut azure_models_bad_q = azure_models_get.clone();
+        azure_models_bad_q.path = "/openai/models?api-version=2023-05-15".to_string();
+        azure_models_bad_q.url = format!("https://1.1.1.1{}", azure_models_bad_q.path);
+        assert!(validate_locked_provider(&azure_models_bad_q, &azure_locked).is_err());
+
+        let mut queryless_locked = azure_locked.clone();
+        queryless_locked.copilot.base_url =
+            Some("https://1.1.1.1/openai/deployments/gpt-4o".to_string());
+        assert!(validate_locked_provider(&azure_req, &queryless_locked).is_err());
+
+        // 3. Proxy DNS deferral allows empty resolved_addrs ONLY when proxy_active && Cloud && non-IP hostname.
+        let mut deferred = azure_req.clone();
+        deferred.host = "myres.openai.azure.com".to_string();
+        deferred.url = format!("https://myres.openai.azure.com{}", deferred.path);
+        deferred.resolved_addrs = Vec::new();
+        assert!(
+            validate_request_guards_for_mode(&deferred, NetworkMode::Cloud, false, false).is_err()
+        );
+        assert!(
+            validate_request_guards_for_mode(&deferred, NetworkMode::Cloud, false, true).is_ok()
+        );
+        assert!(
+            validate_request_guards_for_mode(&deferred, NetworkMode::LanOnly, true, true).is_err()
+        );
+        assert!(
+            validate_request_guards_for_mode(&deferred, NetworkMode::LoopbackOnly, true, true)
+                .is_err()
+        );
+
+        // If NO_PROXY bypasses proxy when resolved_addrs is empty, complete_https must fail closed.
+        let no_proxy_policy = EnterprisePolicy {
+            https_proxy: Some("http://127.0.0.1:8080".to_string()),
+            no_proxy: vec!["myres.openai.azure.com".to_string()],
+            ..EnterprisePolicy::default()
+        };
+        let err = run_with_options(&deferred, None, &no_proxy_policy, false, true).unwrap_err();
+        assert!(matches!(err, WireTransportError::Protocol(_)), "{err:?}");
+
+        // 4. Opt-in LAN local HTTP guard rejects 192.168.1.50 when disabled, allows when enabled (unless LoopbackOnly).
+        let mut lan_http = base_local_req(11434);
+        lan_http.host = "192.168.1.50".to_string();
+        lan_http.url = "http://192.168.1.50:11434/v1/chat/completions".to_string();
+        lan_http.resolved_addrs = vec![SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::new(192, 168, 1, 50)),
+            11434,
+        )];
+        assert!(
+            validate_request_guards_for_mode(&lan_http, NetworkMode::Cloud, false, false).is_err()
+        );
+        assert!(
+            validate_request_guards_for_mode(&lan_http, NetworkMode::Cloud, true, false).is_ok()
+        );
+        assert!(validate_request_guards_for_mode(
+            &lan_http,
+            NetworkMode::LoopbackOnly,
+            true,
+            false
+        )
+        .is_err());
     }
 }

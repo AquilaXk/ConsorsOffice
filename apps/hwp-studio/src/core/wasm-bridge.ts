@@ -2156,6 +2156,15 @@ export class WasmBridge {
   get documentDigest(): string | null { return this._documentDigest; }
   get documentGeneration(): number { return this._documentGeneration; }
   get rustRevision(): number { return this._rustRevision; }
+  get contentGeneration(): number { return this._documentGeneration; }
+  withPreviewGenerationFreeze<T>(fn: () => T): T {
+    this._suppressGenerationBumpDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this._suppressGenerationBumpDepth = Math.max(0, this._suppressGenerationBumpDepth - 1);
+    }
+  }
   get currentFileHandle(): FileSystemFileHandleLike | null { return this._currentFileHandle; }
   set currentFileHandle(handle: FileSystemFileHandleLike | null) { this._currentFileHandle = handle; }
   get requiresPasswordForSave(): boolean { return this._requiresPasswordForSave; }
@@ -2917,22 +2926,156 @@ export class WasmBridge {
   getCellCharPropertiesAtByPath(): CharProperties { return defaultCharProperties(); }
   getCharPropertiesInHeaderFooter(): CharProperties { return defaultCharProperties(); }
 
+  private buildCharFormatSpec(
+    props: Record<string, unknown>,
+    base: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const spec: Record<string, unknown> = { ...base };
+    const boolKeys = [
+      'bold', 'italic', 'strikethrough', 'strikeout', 'superscript', 'subscript',
+      'kerning', 'emboss', 'engrave',
+    ];
+    for (const key of boolKeys) {
+      if (typeof props[key] === 'boolean') spec[key] = props[key];
+    }
+    if (typeof props.underline === 'boolean' || typeof props.underline === 'string') {
+      spec.underline = props.underline;
+    }
+    if (typeof props.underlineType === 'string') spec.underlineType = props.underlineType;
+    if (typeof props.underlineShape === 'number' || typeof props.underlineShape === 'string') {
+      spec.underlineShape = props.underlineShape;
+    }
+    if (typeof props.underlineColor === 'string') spec.underlineColor = props.underlineColor;
+    if (typeof props.strikeShape === 'number' || typeof props.strikeShape === 'string') {
+      spec.strikeShape = props.strikeShape;
+    }
+    if (typeof props.strikeColor === 'string') spec.strikeColor = props.strikeColor;
+    if (typeof props.fontName === 'string') spec.fontName = props.fontName;
+    if (typeof props.fontSize === 'number') spec.fontSize = props.fontSize;
+    else if (typeof props.fontSizePt === 'number') spec.fontSizePt = props.fontSizePt;
+    if (typeof props.textColor === 'string') spec.textColor = props.textColor;
+    else if (typeof props.colorHex === 'string') spec.colorHex = props.colorHex;
+    if (typeof props.shadeColor === 'string' || props.shadeColor === null) spec.shadeColor = props.shadeColor;
+    else if (typeof props.shadeColorHex === 'string' || props.shadeColorHex === null) spec.shadeColorHex = props.shadeColorHex;
+    if (typeof props.outlineType === 'number' || typeof props.outlineType === 'string') {
+      spec.outlineType = props.outlineType;
+    }
+    if (typeof props.shadowType === 'number' || typeof props.shadowType === 'string') {
+      spec.shadowType = props.shadowType;
+    }
+    if (typeof props.shadowColor === 'string') spec.shadowColor = props.shadowColor;
+    if (typeof props.shadowOffsetX === 'number') spec.shadowOffsetX = props.shadowOffsetX;
+    if (typeof props.shadowOffsetY === 'number') spec.shadowOffsetY = props.shadowOffsetY;
+    if (typeof props.emphasisDot === 'number' || typeof props.emphasisDot === 'string') {
+      spec.emphasisDot = props.emphasisDot;
+    }
+    if (typeof props.spacingPercent === 'number') spec.spacingPercent = props.spacingPercent;
+    if (typeof props.ratioPercent === 'number') spec.ratioPercent = props.ratioPercent;
+    return spec;
+  }
+
+  private buildParaFormatSpec(
+    props: Record<string, unknown>,
+    base: Record<string, unknown>,
+    cached?: CachedParagraph,
+  ): Record<string, unknown> {
+    const spec: Record<string, unknown> = { ...base };
+    if (typeof props.alignment === 'string') {
+      const mapped = ALIGN_TO_HWP2X[props.alignment];
+      if (mapped) {
+        spec.alignment = mapped;
+        if (cached) cached.paraProps.alignment = mapped;
+      }
+    }
+    if (typeof props.lineSpacing === 'number') {
+      spec.lineSpacing = props.lineSpacing;
+      if (cached) cached.paraProps.lineSpacing = props.lineSpacing;
+    }
+    if (typeof props.lineSpacingType === 'string') spec.lineSpacingType = props.lineSpacingType;
+    else if (typeof props.lineSpacingKind === 'string') spec.lineSpacingKind = props.lineSpacingKind;
+    if (typeof props.indent === 'number') {
+      spec.indentHu = props.indent;
+      if (cached) cached.paraProps.indent = props.indent;
+    } else if (typeof props.indentHu === 'number') {
+      spec.indentHu = props.indentHu;
+      if (cached) cached.paraProps.indent = props.indentHu;
+    }
+    if (typeof props.marginLeft === 'number') {
+      spec.marginLeftHu = props.marginLeft;
+      if (cached) cached.paraProps.marginLeft = props.marginLeft;
+    } else if (typeof props.marginLeftHu === 'number') {
+      spec.marginLeftHu = props.marginLeftHu;
+      if (cached) cached.paraProps.marginLeft = props.marginLeftHu;
+    }
+    if (typeof props.marginRight === 'number') {
+      spec.marginRightHu = props.marginRight;
+      if (cached) cached.paraProps.marginRight = props.marginRight;
+    } else if (typeof props.marginRightHu === 'number') {
+      spec.marginRightHu = props.marginRightHu;
+      if (cached) cached.paraProps.marginRight = props.marginRightHu;
+    }
+    if (typeof props.spacingBefore === 'number') {
+      spec.spaceBeforeHu = props.spacingBefore;
+      if (cached) cached.paraProps.spacingBefore = props.spacingBefore;
+    } else if (typeof props.spaceBeforeHu === 'number') {
+      spec.spaceBeforeHu = props.spaceBeforeHu;
+      if (cached) cached.paraProps.spacingBefore = props.spaceBeforeHu;
+    }
+    if (typeof props.spacingAfter === 'number') {
+      spec.spaceAfterHu = props.spacingAfter;
+      if (cached) cached.paraProps.spacingAfter = props.spacingAfter;
+    } else if (typeof props.spaceAfterHu === 'number') {
+      spec.spaceAfterHu = props.spaceAfterHu;
+      if (cached) cached.paraProps.spacingAfter = props.spaceAfterHu;
+    }
+    if (typeof props.widowOrphan === 'boolean') spec.widowOrphan = props.widowOrphan;
+    if (typeof props.keepWithNext === 'boolean') spec.keepWithNext = props.keepWithNext;
+    if (typeof props.keepLines === 'boolean') spec.keepLines = props.keepLines;
+    else if (typeof props.keepLinesTogether === 'boolean') spec.keepLinesTogether = props.keepLinesTogether;
+    if (typeof props.pageBreakBefore === 'boolean') spec.pageBreakBefore = props.pageBreakBefore;
+    if (typeof props.verticalAlign === 'number' || typeof props.verticalAlign === 'string') {
+      spec.verticalAlign = props.verticalAlign;
+    }
+    return spec;
+  }
+
   applyCharFormat(sectionIndex: number, paraIndex: number, startOffset: number, endOffset: number, propsJson: string): string {
     this.requireSessionId();
     const props = parseWasmRecord(propsJson, 'applyCharFormat');
-    const spec: Record<string, unknown> = { section: sectionIndex, paragraph: paraIndex, startChar: startOffset, endChar: endOffset };
-    if (typeof props.bold === 'boolean') spec.bold = props.bold;
-    if (typeof props.italic === 'boolean') spec.italic = props.italic;
-    if (typeof props.underline === 'boolean') spec.underline = props.underline;
-    if (typeof props.strikethrough === 'boolean') spec.strikeout = props.strikethrough;
-    if (typeof props.fontName === 'string') spec.fontName = props.fontName;
-    if (typeof props.fontSize === 'number') spec.fontSizePt = props.fontSize / 100;
-    if (typeof props.textColor === 'string') spec.colorHex = props.textColor;
+    const spec = this.buildCharFormatSpec(props, {
+      section: sectionIndex, paragraph: paraIndex, startChar: startOffset, endChar: endOffset,
+    });
     this.enqueueMutationOp('applyCharFormat', { specJson: JSON.stringify(spec) }, false);
     return JSON.stringify({ ok: true });
   }
 
-  applyCharFormatInCell(): string { return UNSUPPORTED_JSON; }
+  applyCharFormatInCell(
+    sectionIndex: number,
+    parentPara: number,
+    controlIndex: number,
+    cellIndex: number,
+    cellPara: number,
+    startOffset: number,
+    endOffset: number,
+    propsJson: string,
+  ): string {
+    this.requireSessionId();
+    const props = parseWasmRecord(propsJson, 'applyCharFormatInCell');
+    const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
+    const spec = this.buildCharFormatSpec(props, {});
+    this.enqueueMutationOp('applyCharFormatInCell', {
+      section: sectionIndex,
+      para: parentPara,
+      tableIndex: controlIndex,
+      row,
+      col,
+      cellPara,
+      startChar: startOffset,
+      endChar: endOffset,
+      propsJson: JSON.stringify(spec),
+    }, false);
+    return JSON.stringify({ ok: true });
+  }
   applyCharFormatInCellByPath(): string { return UNSUPPORTED_JSON; }
   applyCharFormatInHeaderFooter(): string { return UNSUPPORTED_JSON; }
 
@@ -2947,18 +3090,8 @@ export class WasmBridge {
   applyParaFormat(sectionIndex: number, paraIndex: number, propsJson: string): string {
     this.requireSessionId();
     const props = parseWasmRecord(propsJson, 'applyParaFormat');
-    const spec: Record<string, unknown> = { section: sectionIndex, paragraph: paraIndex };
     const cached = this.ensureCachedParagraph(sectionIndex, paraIndex);
-    if (typeof props.alignment === 'string') {
-      const mapped = ALIGN_TO_HWP2X[props.alignment];
-      if (mapped) { spec.alignment = mapped; cached.paraProps.alignment = mapped; }
-    }
-    if (typeof props.lineSpacing === 'number') { spec.lineSpacing = props.lineSpacing; cached.paraProps.lineSpacing = props.lineSpacing; }
-    if (typeof props.indent === 'number') { spec.indentHu = props.indent; cached.paraProps.indent = props.indent; }
-    if (typeof props.marginLeft === 'number') { spec.marginLeftHu = props.marginLeft; cached.paraProps.marginLeft = props.marginLeft; }
-    if (typeof props.marginRight === 'number') { spec.marginRightHu = props.marginRight; cached.paraProps.marginRight = props.marginRight; }
-    if (typeof props.spacingBefore === 'number') { spec.spaceBeforeHu = props.spacingBefore; cached.paraProps.spacingBefore = props.spacingBefore; }
-    if (typeof props.spacingAfter === 'number') { spec.spaceAfterHu = props.spacingAfter; cached.paraProps.spacingAfter = props.spacingAfter; }
+    const spec = this.buildParaFormatSpec(props, { section: sectionIndex, paragraph: paraIndex }, cached);
     if (typeof props.headType === 'string') {
       const kind = props.headType === 'Outline' ? 'Outline' : props.headType === 'Number' ? 'Number' : props.headType === 'Bullet' ? 'Bullet' : 'None';
       const headingId = typeof props.numberingId === 'number' ? props.numberingId : (kind === 'None' ? 0 : 1);
@@ -2968,8 +3101,12 @@ export class WasmBridge {
       cached.paraProps.paraLevel = level;
       this.enqueueCommand({ ToggleList: { section: sectionIndex, paragraph: paraIndex, kind, heading_id: headingId, level } }, true);
     } else if (typeof props.paraLevel === 'number') {
-      spec.headingLevel = props.paraLevel;
+      spec.paraLevel = props.paraLevel;
       cached.paraProps.paraLevel = props.paraLevel;
+    }
+    if (typeof props.numberingId === 'number' && typeof props.headType !== 'string') {
+      spec.numberingId = props.numberingId;
+      cached.paraProps.numberingId = props.numberingId;
     }
     if (Object.keys(spec).length > 2) {
       this.enqueueMutationOp('applyParaFormat', { specJson: JSON.stringify(spec) }, true);
@@ -2977,7 +3114,34 @@ export class WasmBridge {
     return JSON.stringify({ ok: true });
   }
 
-  applyParaFormatInCell(): string { return UNSUPPORTED_JSON; }
+  applyParaFormatInCell(
+    sectionIndex: number,
+    parentPara: number,
+    controlIndex: number,
+    cellIndex: number,
+    cellPara: number,
+    propsJson: string,
+  ): string {
+    this.requireSessionId();
+    const props = parseWasmRecord(propsJson, 'applyParaFormatInCell');
+    const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
+    const spec = this.buildParaFormatSpec(props, {});
+    if (typeof props.headType === 'string') spec.headType = props.headType;
+    if (typeof props.paraLevel === 'number') spec.paraLevel = props.paraLevel;
+    if (typeof props.numberingId === 'number') spec.numberingId = props.numberingId;
+    if (Object.keys(spec).length > 0) {
+      this.enqueueMutationOp('applyParaFormatInCell', {
+        section: sectionIndex,
+        para: parentPara,
+        tableIndex: controlIndex,
+        row,
+        col,
+        cellPara,
+        propsJson: JSON.stringify(spec),
+      }, true);
+    }
+    return JSON.stringify({ ok: true });
+  }
   applyParaFormatInCellByPath(): string { return UNSUPPORTED_JSON; }
   applyParaFormatInFootnote(): string { return UNSUPPORTED_JSON; }
   applyParaFormatInHf(): string { return UNSUPPORTED_JSON; }
@@ -3275,9 +3439,70 @@ export class WasmBridge {
     return { ok: true, charOffset: offset + [...text].length, paginationDeferred: false, cellFlowChanged: true, focusedPageTreePatched: false };
   }
 
-  splitParagraphInCell(): string { return UNSUPPORTED_JSON; }
+  splitParagraphInCell(
+    sectionIndex: number,
+    parentPara: number,
+    controlIndex: number,
+    cellIndex: number,
+    cellPara: number,
+    charOffset: number,
+  ): string {
+    if (!Number.isInteger(cellPara) || cellPara < 0 || cellPara >= 256) {
+      return JSON.stringify({ ok: false, error: '셀 문단 번호가 허용 범위(0..255)를 벗어났습니다.' });
+    }
+    this.requireSessionId();
+    const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    if (cell) {
+      while (cell.paragraphs.length <= cellPara) cell.paragraphs.push('');
+      const chars = [...cell.paragraphs[cellPara]];
+      const splitAt = Math.max(0, Math.min(chars.length, charOffset));
+      const left = chars.slice(0, splitAt).join('');
+      const right = chars.slice(splitAt).join('');
+      cell.paragraphs.splice(cellPara, 1, left, right);
+    }
+    this.enqueueMutationOp('splitParagraphInCell', {
+      section: sectionIndex,
+      para: parentPara,
+      tableIndex: controlIndex,
+      row,
+      col,
+      cellPara,
+      charOffset,
+    }, true);
+    return JSON.stringify({ ok: true, paraIdx: cellPara + 1 });
+  }
   splitParagraphInCellByPath(): string { return UNSUPPORTED_JSON; }
-  mergeParagraphInCell(): string { return UNSUPPORTED_JSON; }
+  mergeParagraphInCell(
+    sectionIndex: number,
+    parentPara: number,
+    controlIndex: number,
+    cellIndex: number,
+    cellPara: number,
+  ): string {
+    if (cellPara <= 0) {
+      return JSON.stringify({ ok: false, error: '첫 번째 셀 문단은 이전 문단과 합칠 수 없습니다.' });
+    }
+    this.requireSessionId();
+    const { row, col } = this.cellCoordsFromIndex(sectionIndex, parentPara, controlIndex, cellIndex);
+    const cell = this.getCachedTable(sectionIndex, parentPara, controlIndex)?.cells.get(`${row}:${col}`);
+    let prevLen = 0;
+    if (cell && cellPara < cell.paragraphs.length) {
+      const prev = cell.paragraphs[cellPara - 1] ?? '';
+      prevLen = [...prev].length;
+      cell.paragraphs[cellPara - 1] = prev + (cell.paragraphs[cellPara] ?? '');
+      cell.paragraphs.splice(cellPara, 1);
+    }
+    this.enqueueMutationOp('mergeParagraphInCell', {
+      section: sectionIndex,
+      para: parentPara,
+      tableIndex: controlIndex,
+      row,
+      col,
+      cellPara: cellPara - 1,
+    }, true);
+    return JSON.stringify({ ok: true, paraIdx: cellPara - 1, charOffset: prevLen });
+  }
   mergeParagraphInCellByPath(): string { return UNSUPPORTED_JSON; }
   deleteRangeInCell(): string { return UNSUPPORTED_JSON; }
   deleteRangeInCellByPath(): string { return UNSUPPORTED_JSON; }

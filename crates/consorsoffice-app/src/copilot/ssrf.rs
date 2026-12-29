@@ -135,6 +135,9 @@ pub enum EndpointTarget<'a> {
     OpenAiChat {
         default_prefix: &'a str,
     },
+    AzureOpenAiChat {
+        deployment: &'a str,
+    },
     AnthropicMessages,
     GoogleGenerate {
         model: &'a str,
@@ -146,6 +149,7 @@ pub enum EndpointTarget<'a> {
     ModelsList {
         default_prefix: &'a str,
     },
+    AzureModelsList,
 }
 
 struct ParsedAuthorityUrl<'a> {
@@ -155,6 +159,29 @@ struct ParsedAuthorityUrl<'a> {
     port: u16,
     has_explicit_port: bool,
     path: &'a str,
+    query: Option<&'a str>,
+}
+
+const MAX_API_VERSION_BYTES: usize = 64;
+
+/// Strictly allow-lists endpoint query strings to a single `api-version=<val>` parameter.
+pub fn validate_endpoint_query(raw_query: &str) -> Result<&str, ConsorsOfficeError> {
+    let Some(val) = raw_query.strip_prefix("api-version=") else {
+        return Err(security_endpoint(
+            "모델 엔드포인트 쿼리는 api-version=<값> 단일 파라미터만 허용됩니다.",
+        ));
+    };
+    if val.is_empty()
+        || val.len() > MAX_API_VERSION_BYTES
+        || !val
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    {
+        return Err(security_endpoint(
+            "모델 엔드포인트 api-version 값이 올바르지 않습니다 (영숫자·.·_·-, 최대 64바이트).",
+        ));
+    }
+    Ok(raw_query)
 }
 
 fn invalid_endpoint(msg: &str) -> ConsorsOfficeError {
@@ -183,15 +210,15 @@ fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, ConsorsOfficeEr
     }
     if trimmed
         .bytes()
-        .any(|b| b <= 0x20 || b == 0x7F || b == b'\\')
+        .any(|b| b <= 0x20 || b == 0x7F || b == b'\\' || b == b'%')
     {
         return Err(invalid_endpoint(
             "모델 엔드포인트 URL에 허용되지 않는 문자 또는 공백이 있습니다.",
         ));
     }
-    if trimmed.contains('?') || trimmed.contains('#') {
+    if trimmed.contains('#') {
         return Err(invalid_endpoint(
-            "모델 엔드포인트 URL에는 쿼리 문자열(?)이나 프래그먼트(#)를 포함할 수 없습니다.",
+            "모델 엔드포인트 URL에는 프래그먼트(#)를 포함할 수 없습니다.",
         ));
     }
 
@@ -205,14 +232,18 @@ fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, ConsorsOfficeEr
         ));
     };
 
-    let (authority, path) = match rest.find('/') {
-        Some(idx) => (&rest[..idx], &rest[idx..]),
-        None => (rest, ""),
+    let (before_query, query) = match rest.split_once('?') {
+        Some((head, raw_q)) => (head, Some(validate_endpoint_query(raw_q)?)),
+        None => (rest, None),
+    };
+    let (authority, path) = match before_query.find('/') {
+        Some(idx) => (&before_query[..idx], &before_query[idx..]),
+        None => (before_query, ""),
     };
     if authority.is_empty() {
         return Err(invalid_endpoint("모델 엔드포인트 호스트가 비어 있습니다."));
     }
-    if authority.contains('@') || authority.contains('%') {
+    if authority.contains('@') {
         return Err(security_endpoint(
             "모델 엔드포인트 URL에 사용자 인증 정보(@)나 인코딩된 문자를 포함할 수 없습니다.",
         ));
@@ -246,6 +277,7 @@ fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, ConsorsOfficeEr
             port,
             has_explicit_port,
             path,
+            query,
         })
     } else {
         let (host, port, has_explicit_port) = match authority.split_once(':') {
@@ -269,25 +301,38 @@ fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, ConsorsOfficeEr
             port,
             has_explicit_port,
             path,
+            query,
         })
     }
+}
+
+fn clean_url_segment<'a>(raw: &'a str, err_msg: &str) -> Result<&'a str, ConsorsOfficeError> {
+    if raw.is_empty()
+        || raw.len() > 128
+        || raw.contains("..")
+        || !raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(security_endpoint(err_msg));
+    }
+    Ok(raw)
 }
 
 fn clean_google_model_segment(raw_model: &str) -> Result<&str, ConsorsOfficeError> {
     let trimmed = raw_model.trim();
     let seg = trimmed.strip_prefix("models/").unwrap_or(trimmed);
-    if seg.is_empty()
-        || seg.len() > 128
-        || seg.contains("..")
-        || !seg
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-    {
-        return Err(security_endpoint(
-            "Google 모델 ID에는 영숫자·하이픈(-)·밑줄(_)·마침표(.)만 사용할 수 있습니다.",
-        ));
-    }
-    Ok(seg)
+    clean_url_segment(
+        seg,
+        "Google 모델 ID에는 영숫자·하이픈(-)·밑줄(_)·마침표(.)만 사용할 수 있습니다.",
+    )
+}
+
+fn clean_azure_deployment_segment(raw_deployment: &str) -> Result<&str, ConsorsOfficeError> {
+    clean_url_segment(
+        raw_deployment.trim(),
+        "Azure 배포 이름에는 영숫자·하이픈(-)·밑줄(_)·마침표(.)만 사용할 수 있습니다.",
+    )
 }
 
 fn google_method_path(trimmed: &str, seg: &str, method: &str) -> String {
@@ -307,6 +352,7 @@ fn google_method_path(trimmed: &str, seg: &str, method: &str) -> String {
 
 fn resolve_target_path(
     raw_path: &str,
+    query: Option<&str>,
     target: EndpointTarget<'_>,
 ) -> Result<String, ConsorsOfficeError> {
     if raw_path.contains("..") || raw_path.contains('%') {
@@ -315,12 +361,24 @@ fn resolve_target_path(
         ));
     }
     let trimmed = raw_path.trim_end_matches('/');
-    let out = match target {
+    let mut out = match target {
         EndpointTarget::OpenAiChat { default_prefix } => {
             if trimmed.ends_with("/chat/completions") {
                 trimmed.to_string()
             } else if trimmed.is_empty() {
                 format!("{default_prefix}/chat/completions")
+            } else {
+                format!("{trimmed}/chat/completions")
+            }
+        }
+        EndpointTarget::AzureOpenAiChat { deployment } => {
+            if trimmed.ends_with("/chat/completions") {
+                trimmed.to_string()
+            } else if trimmed.contains("/openai/deployments/") || trimmed.ends_with("/openai/v1") {
+                format!("{trimmed}/chat/completions")
+            } else if trimmed.is_empty() || trimmed == "/openai" {
+                let dep = clean_azure_deployment_segment(deployment)?;
+                format!("/openai/deployments/{dep}/chat/completions")
             } else {
                 format!("{trimmed}/chat/completions")
             }
@@ -358,7 +416,28 @@ fn resolve_target_path(
                 format!("{trimmed}/models")
             }
         }
+        EndpointTarget::AzureModelsList => {
+            if trimmed.contains("/openai/deployments/") {
+                "/openai/models".to_string()
+            } else if trimmed.ends_with("/openai/models") || trimmed.ends_with("/models") {
+                trimmed.to_string()
+            } else if let Some(base) = trimmed.strip_suffix("/chat/completions") {
+                if base.contains("/openai/deployments/") {
+                    "/openai/models".to_string()
+                } else {
+                    format!("{base}/models")
+                }
+            } else if trimmed.is_empty() || trimmed == "/openai" {
+                "/openai/models".to_string()
+            } else {
+                format!("{trimmed}/models")
+            }
+        }
     };
+    if let Some(q) = query {
+        out.push('?');
+        out.push_str(q);
+    }
     Ok(out)
 }
 
@@ -374,7 +453,7 @@ fn is_obfuscated_ip_hostname(lower: &str) -> bool {
     })
 }
 
-fn is_disallowed_internal_hostname(host: &str) -> bool {
+pub fn is_disallowed_internal_hostname(host: &str) -> bool {
     let lower = host.trim_end_matches('.').to_ascii_lowercase();
     if lower.is_empty() {
         return true;
@@ -390,7 +469,7 @@ fn is_disallowed_internal_hostname(host: &str) -> bool {
     is_obfuscated_ip_hostname(&lower)
 }
 
-fn is_disallowed_lan_hostname(host: &str) -> bool {
+pub fn is_disallowed_lan_hostname(host: &str) -> bool {
     let lower = host.trim_end_matches('.').to_ascii_lowercase();
     lower.is_empty() || lower.ends_with(".arpa") || is_obfuscated_ip_hostname(&lower)
 }
@@ -418,6 +497,16 @@ pub fn validate_remote_https_target_with_mode(
     target: EndpointTarget<'_>,
     mode: NetworkMode,
 ) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
+    validate_remote_https_target_with_options(raw_url, target, mode, false, false)
+}
+
+pub fn validate_remote_https_target_with_options(
+    raw_url: &str,
+    target: EndpointTarget<'_>,
+    mode: NetworkMode,
+    allow_lan_local: bool,
+    proxy_active: bool,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     if mode == NetworkMode::LoopbackOnly {
         return Err(security_endpoint(
             "루프백 전용(loopback_only) 네트워크 정책에서는 원격 HTTPS 엔드포인트가 차단됩니다.",
@@ -430,9 +519,15 @@ pub fn validate_remote_https_target_with_mode(
         ));
     }
 
-    let ip_ok = |ip: IpAddr| is_ip_allowed_for_network_mode(ip, true, mode);
+    let ip_ok = |ip: IpAddr| match mode {
+        NetworkMode::Cloud if allow_lan_local => is_public_ip(ip) || is_lan_or_loopback_ip(ip),
+        _ => is_ip_allowed_for_network_mode(ip, true, mode),
+    };
     let ip_err = |family: &str| {
         match mode {
+        NetworkMode::Cloud if allow_lan_local => security_endpoint(&format!(
+            "링크-로컬·CGNAT·특수 목적 {family} 대역의 모델 엔드포인트는 허용되지 않습니다."
+        )),
         NetworkMode::Cloud => security_endpoint(&format!(
             "사설·루프백 또는 내부 {family} 대역의 모델 엔드포인트는 허용되지 않습니다."
         )),
@@ -460,7 +555,12 @@ pub fn validate_remote_https_target_with_mode(
         }
         vec![SocketAddr::new(IpAddr::V4(ip), parsed.port)]
     } else {
+        let lower_host = parsed.host.trim_end_matches('.').to_ascii_lowercase();
+        let is_localhost_name = lower_host == "localhost" || lower_host.ends_with(".localhost");
         let disallowed_host = match mode {
+            NetworkMode::Cloud if allow_lan_local => {
+                is_localhost_name || is_disallowed_lan_hostname(parsed.host)
+            }
             NetworkMode::Cloud => is_disallowed_internal_hostname(parsed.host),
             NetworkMode::LanOnly => is_disallowed_lan_hostname(parsed.host),
             NetworkMode::LoopbackOnly => true,
@@ -471,27 +571,45 @@ pub fn validate_remote_https_target_with_mode(
             ));
         }
         let clean_host = parsed.host.trim_end_matches('.');
-        let iter = (clean_host, parsed.port)
-            .to_socket_addrs()
-            .map_err(|_| invalid_endpoint("모델 엔드포인트 호스트 이름을 확인할 수 없습니다."))?;
-        let addrs: Vec<SocketAddr> = iter.take(MAX_RESOLVED_ADDRS).collect();
-        if addrs.is_empty() || addrs.iter().any(|a| !ip_ok(a.ip())) {
-            return Err(match mode {
-                NetworkMode::Cloud => security_endpoint(
-                    "사설·루프백 또는 내부 네트워크로 해석되는 모델 엔드포인트는 차단되었습니다.",
-                ),
-                NetworkMode::LanOnly => security_endpoint(
-                    "사내망 전용(lan_only) 정책에서 허용되지 않는 IP로 해석되는 모델 엔드포인트는 차단되었습니다.",
-                ),
-                NetworkMode::LoopbackOnly => security_endpoint(
-                    "루프백 전용(loopback_only) 네트워크 정책에서는 원격 엔드포인트가 차단되었습니다.",
-                ),
-            });
+        match (clean_host, parsed.port).to_socket_addrs() {
+            Ok(iter) => {
+                let addrs: Vec<SocketAddr> = iter.take(MAX_RESOLVED_ADDRS).collect();
+                if addrs.is_empty() || addrs.iter().any(|a| !ip_ok(a.ip())) {
+                    return Err(match mode {
+                        NetworkMode::Cloud if allow_lan_local => security_endpoint(
+                            "링크-로컬·CGNAT 또는 허용되지 않는 IP로 해석되는 모델 엔드포인트는 차단되었습니다.",
+                        ),
+                        NetworkMode::Cloud => security_endpoint(
+                            "사설·루프백 또는 내부 네트워크로 해석되는 모델 엔드포인트는 차단되었습니다.",
+                        ),
+                        NetworkMode::LanOnly => security_endpoint(
+                            "사내망 전용(lan_only) 정책에서 허용되지 않는 IP로 해석되는 모델 엔드포인트는 차단되었습니다.",
+                        ),
+                        NetworkMode::LoopbackOnly => security_endpoint(
+                            "루프백 전용(loopback_only) 네트워크 정책에서는 원격 엔드포인트가 차단되었습니다.",
+                        ),
+                    });
+                }
+                addrs
+            }
+            Err(_) => {
+                // Corporate proxy-only LANs often cannot resolve public hostnames locally;
+                // defer DNS to the proxy only in Cloud mode for non-internal hostnames.
+                if mode == NetworkMode::Cloud
+                    && proxy_active
+                    && !is_disallowed_internal_hostname(parsed.host)
+                {
+                    Vec::new()
+                } else {
+                    return Err(invalid_endpoint(
+                        "모델 엔드포인트 호스트 이름을 확인할 수 없습니다.",
+                    ));
+                }
+            }
         }
-        addrs
     };
 
-    let path = resolve_target_path(parsed.path, target)?;
+    let path = resolve_target_path(parsed.path, parsed.query, target)?;
     let host_part = if parsed.is_ipv6_bracketed {
         format!("[{}]", parsed.host)
     } else {
@@ -529,6 +647,14 @@ pub fn validate_local_http_target(
     raw_url: &str,
     target: EndpointTarget<'_>,
 ) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
+    validate_local_http_target_with_options(raw_url, target, false)
+}
+
+pub fn validate_local_http_target_with_options(
+    raw_url: &str,
+    target: EndpointTarget<'_>,
+    allow_lan_local: bool,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     let parsed = parse_url_strict(raw_url)?;
     if parsed.is_https {
         return Err(security_endpoint(
@@ -541,46 +667,78 @@ pub fn validate_local_http_target(
         ));
     }
 
-    let addr = if parsed.is_ipv6_bracketed {
+    let resolved_addrs: Vec<SocketAddr> = if parsed.is_ipv6_bracketed {
         let ip: Ipv6Addr = parsed
             .host
             .parse()
             .map_err(|_| invalid_endpoint("IPv6 주소가 올바르지 않습니다."))?;
-        if ip != Ipv6Addr::LOCALHOST {
-            return Err(security_endpoint(
-                "로컬 HTTP 엔드포인트는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트>만 허용됩니다.",
-            ));
-        }
-        SocketAddr::new(IpAddr::V6(ip), parsed.port)
-    } else {
-        let Ok(ip) = parsed.host.parse::<Ipv4Addr>() else {
-            return Err(security_endpoint(
-                "로컬 HTTP 엔드포인트는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트>만 허용됩니다.",
-            ));
+        let ok = if allow_lan_local {
+            is_lan_or_loopback_ip(IpAddr::V6(ip))
+        } else {
+            ip == Ipv6Addr::LOCALHOST
         };
-        if ip != Ipv4Addr::LOCALHOST {
+        if !ok {
+            return Err(security_endpoint(if allow_lan_local {
+                "로컬 HTTP 엔드포인트는 루프백(127.0.0.1, [::1]) 또는 RFC1918·ULA 사내망 주소만 허용됩니다."
+            } else {
+                "로컬 HTTP 엔드포인트는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트>만 허용됩니다."
+            }));
+        }
+        vec![SocketAddr::new(IpAddr::V6(ip), parsed.port)]
+    } else if let Ok(ip) = parsed.host.parse::<Ipv4Addr>() {
+        let ok = if allow_lan_local {
+            is_lan_or_loopback_ip(IpAddr::V4(ip))
+        } else {
+            ip == Ipv4Addr::LOCALHOST
+        };
+        if !ok {
+            return Err(security_endpoint(if allow_lan_local {
+                "로컬 HTTP 엔드포인트는 루프백(127.0.0.1, [::1]) 또는 RFC1918·ULA 사내망 주소만 허용됩니다."
+            } else {
+                "로컬 HTTP 엔드포인트는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트>만 허용됩니다."
+            }));
+        }
+        vec![SocketAddr::new(IpAddr::V4(ip), parsed.port)]
+    } else {
+        if !allow_lan_local {
             return Err(security_endpoint(
                 "로컬 HTTP 엔드포인트는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트>만 허용됩니다.",
             ));
         }
-        SocketAddr::new(IpAddr::V4(ip), parsed.port)
+        if is_disallowed_lan_hostname(parsed.host) {
+            return Err(security_endpoint(
+                "내부 호스트 이름 또는 비표준 IP 표기는 허용되지 않습니다.",
+            ));
+        }
+        let clean_host = parsed.host.trim_end_matches('.');
+        let iter = (clean_host, parsed.port).to_socket_addrs().map_err(|_| {
+            invalid_endpoint("로컬 모델 엔드포인트 호스트 이름을 확인할 수 없습니다.")
+        })?;
+        let addrs: Vec<SocketAddr> = iter.take(MAX_RESOLVED_ADDRS).collect();
+        if addrs.is_empty() || addrs.iter().any(|a| !is_lan_or_loopback_ip(a.ip())) {
+            return Err(security_endpoint(
+                "로컬 HTTP 엔드포인트는 루프백(127.0.0.1, [::1]) 또는 RFC1918·ULA 사내망 주소만 허용됩니다.",
+            ));
+        }
+        addrs
     };
 
-    let path = resolve_target_path(parsed.path, target)?;
+    let path = resolve_target_path(parsed.path, parsed.query, target)?;
+    let clean_host = parsed.host.trim_end_matches('.');
     let host_part = if parsed.is_ipv6_bracketed {
-        "[::1]"
+        format!("[{clean_host}]")
     } else {
-        "127.0.0.1"
+        clean_host.to_string()
     };
     let url = format!("http://{host_part}:{}{path}", parsed.port);
 
     Ok(ValidatedEndpoint {
         url,
-        host: parsed.host.to_string(),
+        host: clean_host.to_string(),
         port: parsed.port,
         path,
         is_https: false,
-        resolved_addrs: vec![addr],
+        resolved_addrs,
     })
 }
 
@@ -598,10 +756,31 @@ pub fn validate_provider_target_with_mode(
     target: EndpointTarget<'_>,
     mode: NetworkMode,
 ) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
+    validate_provider_target_with_options(is_local_loopback, raw_url, target, mode, false, false)
+}
+
+pub fn validate_provider_target_with_options(
+    is_local_loopback: bool,
+    raw_url: &str,
+    target: EndpointTarget<'_>,
+    mode: NetworkMode,
+    allow_lan_local: bool,
+    proxy_active: bool,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     if is_local_loopback {
-        validate_local_http_target(raw_url, target)
+        validate_local_http_target_with_options(
+            raw_url,
+            target,
+            allow_lan_local && mode != NetworkMode::LoopbackOnly,
+        )
     } else {
-        validate_remote_https_target_with_mode(raw_url, target, mode)
+        validate_remote_https_target_with_options(
+            raw_url,
+            target,
+            mode,
+            allow_lan_local,
+            proxy_active,
+        )
     }
 }
 

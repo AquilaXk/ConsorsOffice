@@ -131,7 +131,10 @@ pub fn is_google_ai_studio_host(base_url_or_host: &str) -> bool {
 /// 공식 API 호스트 및 네이티브 function calling 지원 여부를 판정한다.
 pub fn uses_native_tools(req: &CopilotRunRequest) -> bool {
     match req.provider.kind {
-        ProviderKind::OpenAi | ProviderKind::Anthropic | ProviderKind::Google => true,
+        ProviderKind::OpenAi
+        | ProviderKind::Anthropic
+        | ProviderKind::Google
+        | ProviderKind::AzureOpenAi => true,
         ProviderKind::DeepSeek => is_official_deepseek_host(&req.provider.base_url),
         ProviderKind::OpenRouter => is_official_openrouter_host(&req.provider.base_url),
         ProviderKind::Xai => is_official_xai_host(&req.provider.base_url),

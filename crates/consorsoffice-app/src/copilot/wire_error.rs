@@ -481,11 +481,102 @@ pub fn mask_secrets(text: &str) -> String {
             }
             continue;
         }
+        // 4. "x-api-key: <token>", "api-key: <token>", quoted JSON `"api-key": "<token>"`,
+        //    and "Proxy-Authorization: Basic <token>" / "Authorization: Basic <token>".
+        if at_boundary {
+            if let Some(auth_len) = match_basic_auth_header(&bytes[i..]) {
+                let start = i + auth_len;
+                let mut end = start;
+                while end < bytes.len() && is_secret_token_byte(bytes[end]) {
+                    end += 1;
+                }
+                if end > start {
+                    out.push_str(&text[i..start]);
+                    out.push_str("[REDACTED]");
+                    i = end;
+                    continue;
+                }
+            }
+            if let Some(key_len) = match_api_key_header_name(&bytes[i..]) {
+                let mut sep = i + key_len;
+                if sep < bytes.len() && matches!(bytes[sep], b'"' | b'\'') {
+                    sep += 1;
+                }
+                while sep < bytes.len() && matches!(bytes[sep], b' ' | b'\t') {
+                    sep += 1;
+                }
+                if sep < bytes.len() && matches!(bytes[sep], b':' | b'=') {
+                    sep += 1;
+                    while sep < bytes.len() && matches!(bytes[sep], b' ' | b'\t') {
+                        sep += 1;
+                    }
+                    if sep < bytes.len() && matches!(bytes[sep], b'"' | b'\'') {
+                        sep += 1;
+                    }
+                    let mut end = sep;
+                    while end < bytes.len() && is_secret_token_byte(bytes[end]) {
+                        end += 1;
+                    }
+                    if end > sep {
+                        out.push_str(&text[i..sep]);
+                        out.push_str("[REDACTED]");
+                        i = end;
+                        continue;
+                    }
+                }
+            }
+        }
         let ch = text[i..].chars().next().unwrap_or(' ');
         out.push(ch);
         i += ch.len_utf8();
     }
     out
+}
+
+fn match_basic_auth_header(slice: &[u8]) -> Option<usize> {
+    let header_len = if slice.len() > 19 && slice[..19].eq_ignore_ascii_case(b"proxy-authorization")
+    {
+        19
+    } else if slice.len() > 13 && slice[..13].eq_ignore_ascii_case(b"authorization") {
+        13
+    } else {
+        return None;
+    };
+    let mut pos = header_len;
+    if pos < slice.len() && matches!(slice[pos], b'"' | b'\'') {
+        pos += 1;
+    }
+    while pos < slice.len() && matches!(slice[pos], b' ' | b'\t') {
+        pos += 1;
+    }
+    if pos >= slice.len() || !matches!(slice[pos], b':' | b'=') {
+        return None;
+    }
+    pos += 1;
+    while pos < slice.len() && matches!(slice[pos], b' ' | b'\t') {
+        pos += 1;
+    }
+    if pos < slice.len() && matches!(slice[pos], b'"' | b'\'') {
+        pos += 1;
+    }
+    if slice.len() > pos + 6 && slice[pos..pos + 6].eq_ignore_ascii_case(b"basic ") {
+        pos += 6;
+        while pos < slice.len() && matches!(slice[pos], b' ' | b'\t') {
+            pos += 1;
+        }
+        return Some(pos);
+    }
+    None
+}
+
+fn match_api_key_header_name(slice: &[u8]) -> Option<usize> {
+    if slice.len() > 9 && slice[..9].eq_ignore_ascii_case(b"x-api-key") {
+        return Some(9);
+    }
+    if slice.len() > 7 && slice[..7].eq_ignore_ascii_case(b"api-key") {
+        return Some(7);
+    }
+    None
 }
 
 fn is_secret_token_byte(b: u8) -> bool {

@@ -210,11 +210,18 @@ async fn ipc_dispatch(
                 copilot_http::send_stream_piece(channel, event);
             }
         };
+        let (allow_lan_local, use_system_proxy) = copilot_shared::current_network_prefs();
         let (enterprise_guard, audit_required) = match enterprise_policy::runtime_policy() {
             Ok(policy) => {
+                let mut guard = policy.copilot_guard();
+                guard.allow_lan_local = allow_lan_local
+                    && policy.network_mode
+                        != consorsoffice_app::copilot::types::NetworkMode::LoopbackOnly;
+                guard.proxy_active =
+                    policy.https_proxy.is_some() && (policy.proxy_from_admin || use_system_proxy);
                 if policy.audit_log.enabled {
                     match audit_log::runtime_status_for_enabled() {
-                        Ok(()) => (policy.copilot_guard(), true),
+                        Ok(()) => (guard, true),
                         Err(err) => (
                             consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(
                                 format!("감사 로그 초기화 실패: {err}"),
@@ -223,7 +230,7 @@ async fn ipc_dispatch(
                         ),
                     }
                 } else {
-                    (policy.copilot_guard(), false)
+                    (guard, false)
                 }
             }
             Err(err) => (

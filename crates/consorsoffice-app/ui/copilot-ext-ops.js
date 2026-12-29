@@ -90,6 +90,92 @@
     return tableText ? (text ? `${text}\n${tableText}` : tableText) : text;
   }
 
+  function summarizeHwpCharFormat(format) {
+    if (!format || typeof format !== "object") return "";
+    const parts = [];
+    const flag = (key, onLabel, offLabel) => {
+      if (typeof format[key] === "boolean") parts.push(format[key] ? onLabel : offLabel);
+    };
+    flag("bold", "굵게", "굵게 해제");
+    flag("italic", "기울임", "기울임 해제");
+    if (typeof format.underlineType === "string") {
+      if (format.underlineType === "Top") parts.push("윗줄");
+      else if (format.underlineType === "Bottom") parts.push("밑줄");
+      else if (format.underlineType === "None") parts.push("밑줄 없음");
+    } else {
+      flag("underline", "밑줄", "밑줄 해제");
+    }
+    flag("strikethrough", "취소선", "취소선 해제");
+    if (typeof format.fontName === "string" && format.fontName.trim()) parts.push(format.fontName.trim());
+    if (typeof format.fontSize === "number" && Number.isFinite(format.fontSize)) parts.push(`${+(format.fontSize / 100).toFixed(1)}pt`);
+    if (typeof format.textColor === "string" && format.textColor.trim()) parts.push(format.textColor.trim());
+    if (typeof format.shadeColor === "string" && format.shadeColor.trim()) parts.push(`음영 ${format.shadeColor.trim()}`);
+    if (typeof format.underlineColor === "string" && format.underlineColor.trim()) parts.push(`밑줄색 ${format.underlineColor.trim()}`);
+    if (typeof format.strikeColor === "string" && format.strikeColor.trim()) parts.push(`취소선색 ${format.strikeColor.trim()}`);
+    flag("superscript", "위 첨자", "위 첨자 해제");
+    flag("subscript", "아래 첨자", "아래 첨자 해제");
+    flag("kerning", "커닝", "커닝 해제");
+    flag("emboss", "양각", "양각 해제");
+    flag("engrave", "음각", "음각 해제");
+    if (typeof format.outlineType === "number" && format.outlineType > 0) parts.push(`외곽선 ${format.outlineType}`);
+    if (typeof format.shadowType === "number" && format.shadowType > 0) parts.push(`그림자 ${format.shadowType}`);
+    if (typeof format.emphasisDot === "number" && format.emphasisDot > 0) parts.push(`강조점 ${format.emphasisDot}`);
+    return parts.join(", ");
+  }
+
+  function summarizeHwpParaFormat(format) {
+    if (!format || typeof format !== "object") return "";
+    const parts = [];
+    const alignMap = {
+      left: "왼쪽 정렬",
+      center: "가운데 정렬",
+      right: "오른쪽 정렬",
+      justify: "양쪽 정렬",
+      distribute: "배분 정렬",
+      split: "나눔 정렬",
+      division: "나눔 정렬",
+    };
+    if (typeof format.alignment === "string" && alignMap[format.alignment]) parts.push(alignMap[format.alignment]);
+    if (typeof format.lineSpacing === "number" && Number.isFinite(format.lineSpacing)) {
+      if (format.lineSpacingType === "Fixed") parts.push(`줄 간격 고정 ${+(format.lineSpacing / 100).toFixed(1)}pt`);
+      else if (format.lineSpacingType === "SpaceOnly") parts.push(`줄 여백 ${format.lineSpacing}`);
+      else if (format.lineSpacingType === "Minimum") parts.push(`줄 간격 최소 ${format.lineSpacing}`);
+      else parts.push(`줄 간격 ${format.lineSpacing}%`);
+    }
+    if (typeof format.indent === "number" && Number.isFinite(format.indent)) parts.push(`들여쓰기 ${format.indent}`);
+    if (typeof format.marginLeft === "number" && Number.isFinite(format.marginLeft)) parts.push(`왼쪽 여백 ${format.marginLeft}`);
+    if (typeof format.marginRight === "number" && Number.isFinite(format.marginRight)) parts.push(`오른쪽 여백 ${format.marginRight}`);
+    if (typeof format.spacingBefore === "number" && Number.isFinite(format.spacingBefore)) parts.push(`위 간격 ${format.spacingBefore}`);
+    if (typeof format.spacingAfter === "number" && Number.isFinite(format.spacingAfter)) parts.push(`아래 간격 ${format.spacingAfter}`);
+    const headMap = { None: "문단 번호 없음", Outline: "개요", Number: "번호", Bullet: "글머리표" };
+    if (typeof format.headType === "string" && headMap[format.headType]) parts.push(headMap[format.headType]);
+    if (typeof format.paraLevel === "number" && Number.isInteger(format.paraLevel)) parts.push(`수준 ${format.paraLevel + 1}`);
+    if (typeof format.widowOrphan === "boolean") parts.push(format.widowOrphan ? "외톨이줄 보호" : "외톨이줄 보호 해제");
+    if (typeof format.keepWithNext === "boolean") parts.push(format.keepWithNext ? "다음 문단과 함께" : "다음 문단과 함께 해제");
+    if (typeof format.keepLines === "boolean") parts.push(format.keepLines ? "문단 보호" : "문단 보호 해제");
+    if (typeof format.pageBreakBefore === "boolean") parts.push(format.pageBreakBefore ? "앞에서 쪽 나누기" : "앞에서 쪽 나누기 해제");
+    const vAlignMap = { 0: "기준선", 1: "위", 2: "가운데", 3: "아래" };
+    if (typeof format.verticalAlign === "number" && vAlignMap[format.verticalAlign]) parts.push(`세로 정렬 ${vAlignMap[format.verticalAlign]}`);
+    return parts.join(", ");
+  }
+
+  function summarizeHwpTableAction(action, op) {
+    if (action === "format_cell") {
+      const target = op?.cellIndex !== undefined && Number.isInteger(Number(op.cellIndex))
+        ? `셀 ${Number(op.cellIndex) + 1}`
+        : `(${Number(op?.row ?? 0)},${Number(op?.col ?? 0)}) 셀`;
+      const details = [summarizeHwpCharFormat(op?.format), summarizeHwpParaFormat(op?.paragraphFormat)].filter(Boolean).join(" / ");
+      return details ? `${target}: ${details}` : target;
+    }
+    if (action === "insert_row") return `${Number(op?.row ?? 0) + 1}행 ${op?.below === false ? "위" : "아래"} 줄 추가`;
+    if (action === "delete_row") return `${Number(op?.row ?? 0) + 1}행 줄 삭제`;
+    if (action === "insert_column") return `${Number(op?.col ?? 0) + 1}열 ${op?.right === false ? "왼쪽" : "오른쪽"} 칸 추가`;
+    if (action === "delete_column") return `${Number(op?.col ?? 0) + 1}열 칸 삭제`;
+    if (action === "merge_cells") return `(${Number(op?.startRow ?? 0)},${Number(op?.startCol ?? 0)})~(${Number(op?.endRow ?? 0)},${Number(op?.endCol ?? 0)}) 셀 합치기`;
+    if (action === "split_cell") return `(${Number(op?.row ?? 0)},${Number(op?.col ?? 0)}) 셀 나누기`;
+    return "";
+  }
+
   function hwpTableStep(op, index) {
     const action = String(op?.action || "create").trim();
     const controlIndex = Number.isInteger(Number(op?.controlIndex)) && Number(op.controlIndex) >= 0 ? Number(op.controlIndex) : 0;
@@ -486,8 +572,12 @@
         const idx = Number(op?.index);
         if (!Number.isInteger(idx) || idx < 0) return;
         const before = byIndex.get(idx)?.text ?? "";
-        const label = kind === "doc.format_span" ? "문단 " + (idx + 1) + " 글자 서식" : "문단 " + (idx + 1) + " 문단 서식";
-        entries.push(change("format", label, before, before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const isChar = kind === "doc.format_span";
+        const label = isChar ? "문단 " + (idx + 1) + " 글자 서식" : "문단 " + (idx + 1) + " 문단 서식";
+        const summary = isChar
+          ? summarizeHwpCharFormat(op?.format)
+          : summarizeHwpParaFormat(op?.format || op?.paragraphFormat);
+        entries.push(change("format", label, before, summary || before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
       if (kind === "doc.table") {
@@ -527,7 +617,7 @@
           entries.push(change("insert", label, "", summary, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
           return;
         }
-        entries.push(change("format", label, "", "", { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        entries.push(change("format", label, "", summarizeHwpTableAction(action, op), { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
       if (kind === "doc.table_patch_rows") {
@@ -739,11 +829,14 @@
       return Number(state?.documentGeneration || -1) === expectedAfterGeneration;
     }
 
-    async function undoHwpTurn(expectedAfterGeneration) {
+    async function undoHwpTurn(expectedAfterGeneration, undoSteps = 1) {
       const hwp = getEmbedHwpHost();
       if (!hwp) return false;
+      const steps = Number.isInteger(undoSteps) && undoSteps > 0 ? Math.min(undoSteps, MAX_HWP_OPERATIONS) : 1;
       if (!(await canUndoHwpTurnAsync(expectedAfterGeneration))) return false;
-      await hwp.call("automation.execute", { id: "edit:undo" });
+      for (let i = 0; i < steps; i += 1) {
+        await hwp.call("automation.execute", { id: "edit:undo" });
+      }
       await refreshHwpSnapshot();
       return true;
     }

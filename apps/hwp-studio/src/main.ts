@@ -828,9 +828,9 @@ installEmbedRuntime({
       }),
       // 보안 ▸ 문서 암호 설정: the host drops its plain autosave copy at once (only the fact, never the password).
       eventBus.on('document-password-set', () => listener({ schemaVersion: 1, reason: 'password_set' })),
-      eventBus.on('document-mutated', () => listener({ schemaVersion: 1, reason: 'edited' })),
+      eventBus.on('document-mutated', () => listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.documentGeneration })),
       eventBus.on('document-changed', (reason) => {
-        if (reason !== 'copilot-preview') listener({ schemaVersion: 1, reason: 'edited' });
+        if (reason !== 'copilot-preview') listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.documentGeneration });
       }),
     ];
     return () => offs.forEach((off) => off());

@@ -115,7 +115,13 @@
       applyOperations: (...args) => applyOperations(...args),
       commit: (beforeSnap, turnId, mod, locations, commitOpts) => {
         if (mod === "HWP" && extOps.getEmbedHwpHost()) {
-          lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
+          const undoSteps = Number.isInteger(commitOpts?.hwpUndoSteps) && commitOpts.hwpUndoSteps > 0 ? commitOpts.hwpUndoSteps : 1;
+          lastUndoEntry = {
+            turnId,
+            hwpEmbed: true,
+            afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration,
+            undoSteps,
+          };
         } else if (commitOpts?.pendingSheetStep && getSheetHistory()) {
           const sc = getSheetController();
           const activeSh = getActiveSheetName();
@@ -970,7 +976,7 @@
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
         return { applied: hwpRes.applied, locations: hwpRes.locations };
       }
 
@@ -1299,7 +1305,8 @@
       if (!lastUndoEntry || (turnId !== undefined && lastUndoEntry.turnId !== turnId)) return false;
       if (lastUndoEntry.hwpEmbed) {
         const gen = lastUndoEntry.afterGeneration;
-        const ok = await extOps.undoHwpTurn(gen);
+        const steps = Number.isInteger(lastUndoEntry.undoSteps) && lastUndoEntry.undoSteps > 0 ? lastUndoEntry.undoSteps : 1;
+        const ok = await extOps.undoHwpTurn(gen, steps);
         if (ok) {
           lastUndoEntry = null;
           noteActivity?.();

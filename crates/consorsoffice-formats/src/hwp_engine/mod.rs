@@ -5,6 +5,7 @@
 //! Fail-Closed resource budgets and isolated host font registration.
 
 pub(crate) mod char_fx;
+pub mod copilot_ops;
 pub mod eqedit;
 mod eqedit_tokens;
 pub mod hwp5;
@@ -17,6 +18,7 @@ mod preflight;
 pub mod render;
 pub mod session;
 
+pub use copilot_ops::{MAX_CELL_PARAGRAPHS, MAX_DOC_SHAPES};
 pub use eqedit::{
     convert_eqedit_to_latex, decode_hwp5_eqedit_script, decode_hwp5_para_text_bytes,
     hwp5_symbol_to_plane15, plane15_to_hwp5_symbol, HWP5_PUA_BMP_SYMBOLS, HWPTAG_EQEDIT,

@@ -223,4 +223,70 @@ export const hwpPointerSteps = [
       return read.paragraphs?.[0]?.text === expected;
     }, { idx: at, expected: doc.paragraphs[at].text });
   }],
+
+  ["HWP rich formatting, table editing, preview, draft keep/discard, and single-step undo work end-to-end", async (page) => {
+    const before = await openSampleWithPanel(page);
+    const at = plainParagraph(before);
+    assert.ok(at >= 0, "the sample has a plain paragraph");
+    const targetWord = before.paragraphs[at].text.slice(0, 2);
+
+    // 1. Rich formatting preview -> accept -> single undo.
+    await askCopilot(page, "글자와 문단 서식을 적용해 주세요", [[
+      { op: "doc.format_span", index: at, search: targetWord, format: { bold: true, textColor: "#1A4E9C", shadeColor: "#FFF3A1" } },
+      { op: "doc.format_paragraph", index: at, format: { alignment: "center", lineSpacing: 180 } },
+    ]]);
+    const previewText = await page.locator("#copilot-thread").innerText();
+    assert.match(previewText, /글자 서식/, "format_span preview label shown");
+    assert.match(previewText, /문단 서식/, "format_paragraph preview label shown");
+    assert.match(previewText, /굵게/, "format_span Korean summary shown");
+    assert.match(previewText, /가운데 정렬/, "format_paragraph Korean summary shown");
+    await acceptChange(page);
+    await page.waitForSelector(UNDO_CHIP);
+    await undoLast(page);
+
+    // 2. Draft (doc.append table block) -> discard (되돌리기) restores original paragraph count.
+    await askCopilot(page, "요약 표를 끝에 추가해 주세요", [[
+      { op: "doc.append", blocks: [{ table: { headerRow: true, rows: [["항목", "수치"], ["매출", "100"]] } }] },
+    ]]);
+    await page.waitForSelector('#copilot-thread button[data-copilot-action="discard"]');
+    await page.waitForFunction(async (origTotal) => {
+      const read = await window.__eoCall("readParagraphRange", { startIndex: 0, count: 200 });
+      return read.totalParagraphs > origTotal && read.paragraphs.some((p) => Array.isArray(p.tables) && p.tables.length > 0);
+    }, before.total);
+    await page.click('#copilot-thread button[data-copilot-action="discard"]');
+    await page.waitForFunction(async (origTotal) => {
+      const read = await window.__eoCall("readParagraphRange", { startIndex: 0, count: 200 });
+      return read.totalParagraphs === origTotal;
+    }, before.total);
+
+    // 3. Draft (doc.append table block) -> keep (유지) -> doc.table edit (replace_cell, format_cell, insert_row) -> accept -> undo.
+    await askCopilot(page, "표 추가", [[
+      { op: "doc.append", blocks: [{ table: { headerRow: true, rows: [["구분", "값"], ["A", "10"]] } }] },
+    ]]);
+    await page.waitForSelector('#copilot-thread button[data-copilot-action="keep"]');
+    await page.click('#copilot-thread button[data-copilot-action="keep"]');
+    const afterKeep = await editorCall(page, "readParagraphRange", { startIndex: 0, count: 200 });
+    const tablePara = afterKeep.paragraphs.find((p) => Array.isArray(p.tables) && p.tables.length > 0);
+    assert.ok(tablePara, "appended table exists in HWP document");
+    const ctrlIdx = tablePara.tables[0].controlIndex;
+    assert.equal(tablePara.tables[0].rowCount, 2);
+
+    await askCopilot(page, "표 셀을 수정하고 줄을 추가해 주세요", [[
+      { op: "doc.table", index: tablePara.index, action: "replace_cell", controlIndex: ctrlIdx, row: 1, col: 1, text: "<strong>250</strong>" },
+      { op: "doc.table", index: tablePara.index, action: "format_cell", controlIndex: ctrlIdx, row: 0, col: 0, format: { italic: true }, paragraphFormat: { alignment: "center" } },
+      { op: "doc.table", index: tablePara.index, action: "insert_row", controlIndex: ctrlIdx, row: 1, below: true },
+    ]]);
+    await acceptChange(page);
+    await page.waitForFunction(async (idx) => {
+      const read = await window.__eoCall("readParagraphRange", { startIndex: idx, count: 1 });
+      const tbl = read.paragraphs?.[0]?.tables?.[0];
+      return tbl && tbl.rowCount === 3 && tbl.cells?.some((c) => c.row === 1 && c.col === 1 && c.text === "250");
+    }, tablePara.index);
+    await undoLast(page);
+    await page.waitForFunction(async (idx) => {
+      const read = await window.__eoCall("readParagraphRange", { startIndex: idx, count: 1 });
+      const tbl = read.paragraphs?.[0]?.tables?.[0];
+      return tbl && tbl.rowCount === 2 && tbl.cells?.some((c) => c.row === 1 && c.col === 1 && c.text === "10");
+    }, tablePara.index);
+  }],
 ];

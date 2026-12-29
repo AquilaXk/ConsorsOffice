@@ -6501,6 +6501,7 @@
               <option value="mistral">Mistral</option>
               <option value="groq">Groq</option>
               <option value="xai">xAI</option>
+              <option value="azure_openai">Azure OpenAI</option>
               <option value="ollama">Ollama (로컬 127.0.0.1)</option>
               <option value="lmstudio">LM Studio (로컬 127.0.0.1)</option>
               <option value="remote_https">OpenAI 호환 HTTPS API</option>
@@ -6527,6 +6528,8 @@
           <div id="copilot-enterprise-row" class="dialog-row" hidden><span class="dialog-label">관리자 정책</span><output id="copilot-enterprise-summary" class="dialog-preview-code"></output></div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="4096" autocomplete="off" spellcheck="false" /><button id="btn-copilot-clear-key" type="button" class="dialog-btn" hidden>키 삭제</button></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
+          <div id="copilot-system-proxy-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-system-proxy-toggle" type="checkbox" checked /><span>시스템 프록시(HTTPS_PROXY) 사용</span></label></div>
+          <div id="copilot-lan-local-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-lan-local-toggle" type="checkbox" /><span>사내망(LAN) 로컬 서버 허용</span></label></div>
           <div class="dialog-row">
             <label class="dialog-label" for="copilot-instruction-preset">문체</label>
             <select id="copilot-instruction-preset" class="sb-combo dialog-select">
@@ -6544,8 +6547,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-copilot-test-provider" type="button" class="dialog-btn">연결 확인</button>
-          <button id="btn-copilot-model-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-copilot-model-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

@@ -136,8 +136,6 @@ fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
                 "doc.append"
                     | "doc.replace_paragraphs"
                     | "doc.replace_span"
-                    | "doc.suggest_redline"
-                    | "doc.add_comment"
                     | "doc.format_span"
                     | "doc.format_paragraph"
                     | "doc.table"

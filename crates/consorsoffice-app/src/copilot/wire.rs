@@ -14,6 +14,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 use super::llm_client::validate_wire_headers;
+use super::ssrf::is_lan_or_loopback_ip;
 use super::types::{
     ChunkSink, CopilotLlmRequest, HttpMethod, MAX_LLM_REQUEST_BYTES, MAX_LLM_RESPONSE_BYTES,
     MAX_LLM_STREAM_BYTES,
@@ -254,6 +255,15 @@ pub fn send_local_http_streaming(
     req: &CopilotLlmRequest,
     sink: Option<&mut ChunkSink<'_>>,
 ) -> Result<String, WireTransportError> {
+    send_local_http_streaming_with_lan(req, sink, false)
+}
+
+/// Sends a local/opt-in LAN HTTP request to a pinned address validated by the SSRF guard.
+pub fn send_local_http_streaming_with_lan(
+    req: &CopilotLlmRequest,
+    sink: Option<&mut ChunkSink<'_>>,
+    allow_lan_local: bool,
+) -> Result<String, WireTransportError> {
     if req.cancel.is_cancelled() {
         return Err(WireTransportError::Cancelled);
     }
@@ -266,10 +276,18 @@ pub fn send_local_http_streaming(
     let addr: SocketAddr = *req.resolved_addrs.first().ok_or_else(|| {
         WireTransportError::Protocol("로컬 엔드포인트 주소를 확인할 수 없습니다.".to_string())
     })?;
-    if !is_exact_loopback(addr.ip()) || addr.port() != req.port {
-        return Err(WireTransportError::Security(
-            "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
-        ));
+    let ip_ok = if allow_lan_local {
+        is_lan_or_loopback_ip(addr.ip())
+    } else {
+        is_exact_loopback(addr.ip())
+    };
+    if !ip_ok || addr.port() != req.port {
+        return Err(WireTransportError::Security(if allow_lan_local {
+            "로컬 HTTP 엔드포인트는 루프백(127.0.0.1, [::1]) 또는 RFC1918·ULA 사내망 주소만 허용됩니다."
+                .to_string()
+        } else {
+            "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string()
+        }));
     }
     let mut stream = TcpStream::connect_timeout(&addr, LOCAL_CONNECT_TIMEOUT).map_err(|err| {
         if req.cancel.is_cancelled() {

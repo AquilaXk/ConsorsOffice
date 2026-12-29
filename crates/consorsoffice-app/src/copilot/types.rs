@@ -16,8 +16,9 @@ pub use super::op_types::{
 };
 
 pub const MAX_PROMPT_BYTES: usize = 16_384;
-/// 사용자 지정 지시문 상한(UTF-8 바이트). 화면 `copilot-instructions.js`와 같다.
-pub const MAX_INSTRUCTIONS_BYTES: usize = 2_048;
+/// 사용자 지정 지시문 + 키워드 트리거 오피스 스킬 상한(UTF-8 바이트).
+/// 화면 `copilot-instructions.js`(기본 2 KiB + 스킬 2 KiB)와 같다.
+pub const MAX_INSTRUCTIONS_BYTES: usize = 4_096;
 pub const MAX_HISTORY_ITEMS: usize = 32;
 pub const MAX_HISTORY_ITEM_BYTES: usize = 16_384;
 /// 요청 문맥으로 받는 시트 셀 수 상한.
@@ -1581,6 +1582,7 @@ fn parse_loop_tool_calls(
 fn parse_loop_tool_results(
     obj: &[(String, StrictJsonValue)],
     step_idx: usize,
+    paired_calls: &[LoopToolCall],
 ) -> Result<Vec<LoopToolResult>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(obj, "toolResults") else {
         return Ok(Vec::new());
@@ -1606,11 +1608,15 @@ fn parse_loop_tool_results(
                 "loopSteps toolResults 항목은 객체여야 합니다.".to_string(),
             )
         })?;
+        let fallback_id = paired_calls
+            .get(tr_idx)
+            .map(|c| c.id.clone())
+            .unwrap_or_else(|| format!("call_step_{step_idx}_{tr_idx}"));
         let tool_call_id = sanitize_tool_id(
             opt_str(tr_obj, "toolCallId")?
                 .or(opt_str(tr_obj, "id")?)
                 .unwrap_or(""),
-            format!("call_step_{step_idx}_{tr_idx}"),
+            fallback_id,
         );
         let name = match opt_str(tr_obj, "name")? {
             Some(n) if !n.trim().is_empty() => sanitize_tool_name(n)?,
@@ -1665,13 +1671,21 @@ fn parse_loop_steps_field(
             items.len()
         )));
     }
-    let mut out = Vec::with_capacity(items.len());
+    let mut out: Vec<LoopStep> = Vec::with_capacity(items.len());
     for (step_idx, item) in items.iter().enumerate() {
         let obj = item.as_object().ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("{field_name} 항목은 객체여야 합니다."))
         })?;
         let tool_calls = parse_loop_tool_calls(obj, step_idx)?;
-        let tool_results = parse_loop_tool_results(obj, step_idx)?;
+        let paired_calls: &[LoopToolCall] = if !tool_calls.is_empty() {
+            &tool_calls
+        } else {
+            out.last()
+                .filter(|prev| prev.role == "assistant" && !prev.tool_calls.is_empty())
+                .map(|prev| prev.tool_calls.as_slice())
+                .unwrap_or(&[])
+        };
+        let tool_results = parse_loop_tool_results(obj, step_idx, paired_calls)?;
         let assistant_text = opt_str(obj, "assistantText")?.map(|s| s.trim().to_string());
         let tool_output = opt_str(obj, "toolOutput")?.map(|s| s.trim().to_string());
         if let Some(ref s) = assistant_text {

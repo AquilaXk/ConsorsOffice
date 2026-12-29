@@ -984,3 +984,65 @@ fn p1_2_paired_webui_loop_step_contract_and_zdr_cache_stability() {
         "ZDR must emit zero cache_control: {zdr_body}"
     );
 }
+
+#[test]
+fn cross_layer_split_loop_steps_align_tool_call_and_result_ids() {
+    let split_steps = json!([
+        {
+            "role": "assistant",
+            "text": "[조회 호출] read_sheet_range(range=A1:C5)",
+            "assistantText": "[조회 호출] read_sheet_range(range=A1:C5)",
+            "toolCalls": [{ "name": "read_sheet_range", "range": "A1:C5" }]
+        },
+        {
+            "role": "user",
+            "text": "[도구 실행 결과]\n<tool_result>A1\t100</tool_result>",
+            "toolResults": [{
+                "name": "read_sheet_range",
+                "source": "local",
+                "output": "A1\t100",
+                "isError": false
+            }],
+            "toolOutput": "<tool_result>A1\t100</tool_result>"
+        }
+    ]);
+    let raw = json!({
+        "action": "copilot_run",
+        "mode": "edit",
+        "module": "SHEET",
+        "prompt": "합계 계산",
+        "loopSteps": split_steps,
+        "provider": {
+            "kind": "anthropic",
+            "baseUrl": "https://api.anthropic.com/v1",
+            "model": "claude-sonnet-4-6",
+            "apiKey": "sk-test"
+        }
+    })
+    .to_string();
+    let parsed = StrictJsonValue::parse(&raw).unwrap();
+    let req = parse_run_request(parsed.as_object().unwrap()).unwrap();
+    assert_eq!(req.loop_steps.len(), 2);
+    assert_eq!(req.loop_steps[0].tool_calls.len(), 1);
+    assert_eq!(req.loop_steps[1].tool_results.len(), 1);
+    assert_eq!(
+        req.loop_steps[0].tool_calls[0].id, req.loop_steps[1].tool_results[0].tool_call_id,
+        "split assistant/user loopSteps without explicit id must share matching tool_call_id"
+    );
+
+    let anthropic_body = build_provider_chat_body_with_zdr(
+        &req,
+        &[],
+        "<document_context>Sheet1</document_context>",
+        "",
+        "합계 계산",
+        &req.loop_steps,
+        false,
+        "sys",
+        false,
+    )
+    .unwrap();
+    let expected_id = &req.loop_steps[0].tool_calls[0].id;
+    assert!(anthropic_body.contains(&format!(r#""id":"{expected_id}""#)));
+    assert!(anthropic_body.contains(&format!(r#""tool_use_id":"{expected_id}""#)));
+}

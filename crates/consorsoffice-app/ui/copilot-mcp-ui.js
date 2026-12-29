@@ -51,7 +51,7 @@
     return APPROVAL_TIERS.includes(t) ? t : "ask";
   }
 
-  function createCopilotMcpClient({ invokeIpc, onNotify } = {}) {
+  function createCopilotMcpClient({ invokeIpc, onNotify, onRequestApproval } = {}) {
     const bridge = () => host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
     let byName = new Map();
     let cachedList = [];
@@ -106,13 +106,25 @@
       cachedList = [];
       loaded = true;
       let raw = null;
-      if (isAvailable()) {
+      if (force && typeof invokeIpc === "function") {
+        try {
+          const res = await invokeIpc(
+            "run_smart_assistant",
+            JSON.stringify({ action: "copilot_mcp_list_tools", refresh: true }),
+          );
+          const parsed = typeof res === "string" ? JSON.parse(res) : res;
+          if (parsed && Array.isArray(parsed.tools)) raw = parsed;
+        } catch {
+          raw = null;
+        }
+      }
+      if (!raw && isAvailable()) {
         try {
           raw = await bridge().mcpClient.status({ refresh: Boolean(force) });
         } catch {
           raw = null;
         }
-      } else if (typeof invokeIpc === "function") {
+      } else if (!raw && typeof invokeIpc === "function") {
         try {
           const res = await invokeIpc(
             "run_smart_assistant",
@@ -122,8 +134,6 @@
         } catch {
           raw = null;
         }
-      } else {
-        return [];
       }
       if (!raw || (raw.status !== "ok" && !Array.isArray(raw.tools)) || !Array.isArray(raw.tools)) return [];
       return normalizeToolsPayload(raw.tools);
@@ -156,8 +166,8 @@
           JSON.stringify({ action: "copilot_mcp_approval_set", serverId: sId, toolName: tName, tier: cleanTier }),
         );
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
-        if (parsed && parsed.status === "error") {
-          throw new Error(String(parsed.message || "MCP 도구 승인 등급을 변경하지 못했습니다."));
+        if (parsed && (parsed.ok === false || parsed.status === "error")) {
+          throw new Error(String(parsed.error || parsed.message || "MCP 도구 승인 등급을 변경하지 못했습니다."));
         }
       }
       localTiers.set(tierKey(sId, tName), cleanTier);
@@ -182,6 +192,13 @@
       if (entry.approvalTier === "deny") {
         throw new Error("차단된 로컬 MCP 도구입니다: " + entry.toolName);
       }
+      if (entry.approvalTier === "ask" && typeof onRequestApproval === "function") {
+        const approved = await onRequestApproval({ ...entry, arguments: callArgs });
+        if (!approved) {
+          throw new Error("사용자가 로컬 MCP 도구 호출을 거부했습니다: " + entry.toolName);
+        }
+        await setApprovalTier(entry.serverId, entry.toolName, "allow");
+      }
       if (!isAvailable()) {
         throw new Error("로컬 MCP 클라이언트를 연결할 수 없습니다.");
       }
@@ -199,7 +216,26 @@
       }
     }
 
-    return { isAvailable, refresh, requestTools, listCachedTools, getApprovalTier, setApprovalTier, callTool };
+    async function getPoolStatus() {
+      if (typeof invokeIpc !== "function") return null;
+      try {
+        const res = await invokeIpc(
+          "run_smart_assistant",
+          JSON.stringify({ action: "copilot_mcp_pool_status" }),
+        );
+        const parsed = typeof res === "string" ? JSON.parse(res) : res;
+        if (!parsed || typeof parsed !== "object") return null;
+        return {
+          activeServers: Number(parsed.activeServers || 0),
+          cachedToolsCount: Number(parsed.cachedToolsCount || 0),
+          idleTtlSecs: Number(parsed.idleTtlSecs || 0),
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    return { isAvailable, refresh, requestTools, listCachedTools, getApprovalTier, setApprovalTier, getPoolStatus, callTool };
   }
 
   function createCopilotMcpUi({ document, invokeIpc, mcpClient, onNotify } = {}) {

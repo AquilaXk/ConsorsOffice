@@ -1481,11 +1481,16 @@
       }
     }
 
-    async function executeToolCalls(mod, toolCalls, compactor) {
+    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0) {
       const valid = [];
       for (let i = 0; i < toolCalls.length; i += 1) {
         const tc = toolCalls[i];
-        if (tc && typeof tc === "object") valid.push({ idx: i, tc });
+        if (tc && typeof tc === "object") {
+          const callId = typeof tc.id === "string" && tc.id.trim()
+            ? tc.id.trim()
+            : `call_turn_${turnOrdinal}_${i}`;
+          valid.push({ idx: i, tc: { ...tc, id: callId } });
+        }
       }
       const ordered = new Array(valid.length);
       const localItems = [];
@@ -1547,10 +1552,12 @@
         const wrapped = wrapToolResultXml(item.name, item.source, finalBody);
         chunks.push(wrapped);
         toolResults.push({
-          ...(item.id ? { id: item.id } : {}),
+          id: item.id || valid[i].tc.id,
+          toolCallId: item.id || valid[i].tc.id,
           name: item.name,
           source: item.source,
           output: escapeToolResultBody(finalBody),
+          isError: Boolean(item.isError),
           ...(wasTruncated ? { truncated: true } : {}),
         });
       }
@@ -1562,7 +1569,7 @@
           : clipCodePoints(combined, MAX_TOOL_OUTPUT_CHARS);
         combined = typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
       }
-      return { text: combined, toolResults, rawResults: ordered };
+      return { text: combined, toolCalls: valid.map((v) => v.tc), toolResults, rawResults: ordered };
     }
 
     async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep, onActiveRequestId) {
@@ -1873,7 +1880,7 @@
           if (stepTurns < MAX_TURNS) {
             detector?.recordProgress?.();
             onPresenceState?.("reading");
-            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor);
+            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns);
             if (isCancelled()) return null;
             const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
             for (const tc of toolCalls) {
@@ -1906,7 +1913,7 @@
             const stepUser = `[도구 실행 결과]\n${execRes.text}\n위 조회 결과를 바탕으로 최종 답변·연산을 작성하십시오.${mixedNote}\n${budgetMeter}`;
             const stepExtra = {
               assistantText: stepAssistant,
-              toolCalls,
+              toolCalls: execRes.toolCalls,
               toolResults: execRes.toolResults,
               toolOutput: execRes.text,
             };
@@ -1914,7 +1921,7 @@
               compactor.pushStepPair(loopSteps, stepAssistant, stepUser, stepExtra);
             } else {
               loopSteps.push(
-                { role: "assistant", text: stepAssistant, assistantText: stepAssistant, toolCalls },
+                { role: "assistant", text: stepAssistant, assistantText: stepAssistant, toolCalls: execRes.toolCalls },
                 { role: "user", text: stepUser, toolResults: execRes.toolResults, toolOutput: execRes.text },
               );
             }

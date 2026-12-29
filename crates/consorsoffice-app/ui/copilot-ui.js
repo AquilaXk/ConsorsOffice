@@ -1301,14 +1301,16 @@
           try {
             const raw = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_audit_verify" }));
             const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-            if (parsed && parsed.status === "ok" && parsed.valid !== false) {
-              const count = Number(parsed.totalEntries ?? parsed.count ?? 0);
-              const msg = `무결성 정상 (${count}건)`;
+            const isOk = Boolean(parsed && (parsed.ok === true || (parsed.status === "ok" && parsed.valid !== false)));
+            if (isOk) {
+              const count = Number(parsed.verifiedEntries ?? parsed.totalEntries ?? parsed.count ?? 0);
+              const rotated = Number(parsed.rotatedFiles || 0);
+              const msg = rotated > 0 ? `무결성 정상 (${count}건, 아카이브 ${rotated}개)` : `무결성 정상 (${count}건)`;
               setAuditStatus(msg);
               setStatusFeedback?.(msg);
             } else {
-              const brokenAt = parsed?.brokenAt ?? parsed?.firstBadLine ?? "?";
-              const msg = String(parsed?.message || `무결성 오류 (#${brokenAt})`);
+              const brokenAt = parsed?.brokenAtLine ?? parsed?.brokenAt ?? parsed?.firstBadLine ?? "?";
+              const msg = String(parsed?.error || parsed?.message || `무결성 오류 (#${brokenAt})`);
               setAuditStatus(msg);
               setStatusFeedback?.(msg);
             }
@@ -1324,18 +1326,22 @@
           try {
             const raw = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_audit_export", maxBytes: 524288 }));
             const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-            if (!parsed || parsed.status === "error") {
-              throw new Error(String(parsed?.message || "감사 로그를 내보내지 못했습니다."));
+            if (!parsed || parsed.ok === false || parsed.status === "error") {
+              throw new Error(String(parsed?.error || parsed?.message || "감사 로그를 내보내지 못했습니다."));
             }
-            const text = typeof parsed.jsonl === "string"
-              ? parsed.jsonl
-              : JSON.stringify(parsed.entries ?? parsed, null, 2);
+            const text = typeof parsed.content === "string"
+              ? parsed.content
+              : (typeof parsed.jsonl === "string" ? parsed.jsonl : JSON.stringify(parsed.entries ?? parsed, null, 2));
             const clipboard = document.defaultView?.navigator?.clipboard;
             if (clipboard?.writeText) await clipboard.writeText(text);
-            const count = Array.isArray(parsed.entries)
-              ? parsed.entries.length
-              : (typeof parsed.jsonl === "string" && parsed.jsonl.trim() ? parsed.jsonl.trim().split("\n").length : Number(parsed.count || 0));
-            const msg = `내보내기 완료 (${count}건)`;
+            const count = Number.isInteger(parsed.entryCount)
+              ? parsed.entryCount
+              : (Array.isArray(parsed.entries)
+                ? parsed.entries.length
+                : (text.trim() ? text.trim().split("\n").length : Number(parsed.count || 0)));
+            const msg = parsed.truncated === true
+              ? `내보내기 완료 (${count}건, 일부 절단)`
+              : `내보내기 완료 (${count}건)`;
             setAuditStatus(msg);
             setStatusFeedback?.(msg);
           } catch (err) {

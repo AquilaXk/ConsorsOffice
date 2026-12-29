@@ -22190,11 +22190,16 @@
       }
     }
 
-    async function executeToolCalls(mod, toolCalls, compactor) {
+    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0) {
       const valid = [];
       for (let i = 0; i < toolCalls.length; i += 1) {
         const tc = toolCalls[i];
-        if (tc && typeof tc === "object") valid.push({ idx: i, tc });
+        if (tc && typeof tc === "object") {
+          const callId = typeof tc.id === "string" && tc.id.trim()
+            ? tc.id.trim()
+            : `call_turn_${turnOrdinal}_${i}`;
+          valid.push({ idx: i, tc: { ...tc, id: callId } });
+        }
       }
       const ordered = new Array(valid.length);
       const localItems = [];
@@ -22256,10 +22261,12 @@
         const wrapped = wrapToolResultXml(item.name, item.source, finalBody);
         chunks.push(wrapped);
         toolResults.push({
-          ...(item.id ? { id: item.id } : {}),
+          id: item.id || valid[i].tc.id,
+          toolCallId: item.id || valid[i].tc.id,
           name: item.name,
           source: item.source,
           output: escapeToolResultBody(finalBody),
+          isError: Boolean(item.isError),
           ...(wasTruncated ? { truncated: true } : {}),
         });
       }
@@ -22271,7 +22278,7 @@
           : clipCodePoints(combined, MAX_TOOL_OUTPUT_CHARS);
         combined = typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
       }
-      return { text: combined, toolResults, rawResults: ordered };
+      return { text: combined, toolCalls: valid.map((v) => v.tc), toolResults, rawResults: ordered };
     }
 
     async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep, onActiveRequestId) {
@@ -22582,7 +22589,7 @@
           if (stepTurns < MAX_TURNS) {
             detector?.recordProgress?.();
             onPresenceState?.("reading");
-            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor);
+            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns);
             if (isCancelled()) return null;
             const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
             for (const tc of toolCalls) {
@@ -22615,7 +22622,7 @@
             const stepUser = `[도구 실행 결과]\n${execRes.text}\n위 조회 결과를 바탕으로 최종 답변·연산을 작성하십시오.${mixedNote}\n${budgetMeter}`;
             const stepExtra = {
               assistantText: stepAssistant,
-              toolCalls,
+              toolCalls: execRes.toolCalls,
               toolResults: execRes.toolResults,
               toolOutput: execRes.text,
             };
@@ -22623,7 +22630,7 @@
               compactor.pushStepPair(loopSteps, stepAssistant, stepUser, stepExtra);
             } else {
               loopSteps.push(
-                { role: "assistant", text: stepAssistant, assistantText: stepAssistant, toolCalls },
+                { role: "assistant", text: stepAssistant, assistantText: stepAssistant, toolCalls: execRes.toolCalls },
                 { role: "user", text: stepUser, toolResults: execRes.toolResults, toolOutput: execRes.text },
               );
             }
@@ -32227,7 +32234,7 @@
     return APPROVAL_TIERS.includes(t) ? t : "ask";
   }
 
-  function createCopilotMcpClient({ invokeIpc, onNotify } = {}) {
+  function createCopilotMcpClient({ invokeIpc, onNotify, onRequestApproval } = {}) {
     const bridge = () => host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
     let byName = new Map();
     let cachedList = [];
@@ -32282,13 +32289,25 @@
       cachedList = [];
       loaded = true;
       let raw = null;
-      if (isAvailable()) {
+      if (force && typeof invokeIpc === "function") {
+        try {
+          const res = await invokeIpc(
+            "run_smart_assistant",
+            JSON.stringify({ action: "copilot_mcp_list_tools", refresh: true }),
+          );
+          const parsed = typeof res === "string" ? JSON.parse(res) : res;
+          if (parsed && Array.isArray(parsed.tools)) raw = parsed;
+        } catch {
+          raw = null;
+        }
+      }
+      if (!raw && isAvailable()) {
         try {
           raw = await bridge().mcpClient.status({ refresh: Boolean(force) });
         } catch {
           raw = null;
         }
-      } else if (typeof invokeIpc === "function") {
+      } else if (!raw && typeof invokeIpc === "function") {
         try {
           const res = await invokeIpc(
             "run_smart_assistant",
@@ -32298,8 +32317,6 @@
         } catch {
           raw = null;
         }
-      } else {
-        return [];
       }
       if (!raw || (raw.status !== "ok" && !Array.isArray(raw.tools)) || !Array.isArray(raw.tools)) return [];
       return normalizeToolsPayload(raw.tools);
@@ -32332,8 +32349,8 @@
           JSON.stringify({ action: "copilot_mcp_approval_set", serverId: sId, toolName: tName, tier: cleanTier }),
         );
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
-        if (parsed && parsed.status === "error") {
-          throw new Error(String(parsed.message || "MCP 도구 승인 등급을 변경하지 못했습니다."));
+        if (parsed && (parsed.ok === false || parsed.status === "error")) {
+          throw new Error(String(parsed.error || parsed.message || "MCP 도구 승인 등급을 변경하지 못했습니다."));
         }
       }
       localTiers.set(tierKey(sId, tName), cleanTier);
@@ -32358,6 +32375,13 @@
       if (entry.approvalTier === "deny") {
         throw new Error("차단된 로컬 MCP 도구입니다: " + entry.toolName);
       }
+      if (entry.approvalTier === "ask" && typeof onRequestApproval === "function") {
+        const approved = await onRequestApproval({ ...entry, arguments: callArgs });
+        if (!approved) {
+          throw new Error("사용자가 로컬 MCP 도구 호출을 거부했습니다: " + entry.toolName);
+        }
+        await setApprovalTier(entry.serverId, entry.toolName, "allow");
+      }
       if (!isAvailable()) {
         throw new Error("로컬 MCP 클라이언트를 연결할 수 없습니다.");
       }
@@ -32375,7 +32399,26 @@
       }
     }
 
-    return { isAvailable, refresh, requestTools, listCachedTools, getApprovalTier, setApprovalTier, callTool };
+    async function getPoolStatus() {
+      if (typeof invokeIpc !== "function") return null;
+      try {
+        const res = await invokeIpc(
+          "run_smart_assistant",
+          JSON.stringify({ action: "copilot_mcp_pool_status" }),
+        );
+        const parsed = typeof res === "string" ? JSON.parse(res) : res;
+        if (!parsed || typeof parsed !== "object") return null;
+        return {
+          activeServers: Number(parsed.activeServers || 0),
+          cachedToolsCount: Number(parsed.cachedToolsCount || 0),
+          idleTtlSecs: Number(parsed.idleTtlSecs || 0),
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    return { isAvailable, refresh, requestTools, listCachedTools, getApprovalTier, setApprovalTier, getPoolStatus, callTool };
   }
 
   function createCopilotMcpUi({ document, invokeIpc, mcpClient, onNotify } = {}) {
@@ -33987,14 +34030,16 @@
           try {
             const raw = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_audit_verify" }));
             const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-            if (parsed && parsed.status === "ok" && parsed.valid !== false) {
-              const count = Number(parsed.totalEntries ?? parsed.count ?? 0);
-              const msg = `무결성 정상 (${count}건)`;
+            const isOk = Boolean(parsed && (parsed.ok === true || (parsed.status === "ok" && parsed.valid !== false)));
+            if (isOk) {
+              const count = Number(parsed.verifiedEntries ?? parsed.totalEntries ?? parsed.count ?? 0);
+              const rotated = Number(parsed.rotatedFiles || 0);
+              const msg = rotated > 0 ? `무결성 정상 (${count}건, 아카이브 ${rotated}개)` : `무결성 정상 (${count}건)`;
               setAuditStatus(msg);
               setStatusFeedback?.(msg);
             } else {
-              const brokenAt = parsed?.brokenAt ?? parsed?.firstBadLine ?? "?";
-              const msg = String(parsed?.message || `무결성 오류 (#${brokenAt})`);
+              const brokenAt = parsed?.brokenAtLine ?? parsed?.brokenAt ?? parsed?.firstBadLine ?? "?";
+              const msg = String(parsed?.error || parsed?.message || `무결성 오류 (#${brokenAt})`);
               setAuditStatus(msg);
               setStatusFeedback?.(msg);
             }
@@ -34010,18 +34055,22 @@
           try {
             const raw = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_audit_export", maxBytes: 524288 }));
             const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-            if (!parsed || parsed.status === "error") {
-              throw new Error(String(parsed?.message || "감사 로그를 내보내지 못했습니다."));
+            if (!parsed || parsed.ok === false || parsed.status === "error") {
+              throw new Error(String(parsed?.error || parsed?.message || "감사 로그를 내보내지 못했습니다."));
             }
-            const text = typeof parsed.jsonl === "string"
-              ? parsed.jsonl
-              : JSON.stringify(parsed.entries ?? parsed, null, 2);
+            const text = typeof parsed.content === "string"
+              ? parsed.content
+              : (typeof parsed.jsonl === "string" ? parsed.jsonl : JSON.stringify(parsed.entries ?? parsed, null, 2));
             const clipboard = document.defaultView?.navigator?.clipboard;
             if (clipboard?.writeText) await clipboard.writeText(text);
-            const count = Array.isArray(parsed.entries)
-              ? parsed.entries.length
-              : (typeof parsed.jsonl === "string" && parsed.jsonl.trim() ? parsed.jsonl.trim().split("\n").length : Number(parsed.count || 0));
-            const msg = `내보내기 완료 (${count}건)`;
+            const count = Number.isInteger(parsed.entryCount)
+              ? parsed.entryCount
+              : (Array.isArray(parsed.entries)
+                ? parsed.entries.length
+                : (text.trim() ? text.trim().split("\n").length : Number(parsed.count || 0)));
+            const msg = parsed.truncated === true
+              ? `내보내기 완료 (${count}건, 일부 절단)`
+              : `내보내기 완료 (${count}건)`;
             setAuditStatus(msg);
             setStatusFeedback?.(msg);
           } catch (err) {

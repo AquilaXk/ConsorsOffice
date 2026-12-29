@@ -370,10 +370,10 @@ test("P2-2: Copilot settings dialog exposes audit verify/export buttons without 
         const parsed = JSON.parse(payload);
         seen.push(parsed);
         if (parsed.action === "copilot_audit_verify") {
-          return { status: "ok", valid: true, totalEntries: 7 };
+          return { ok: true, verifiedEntries: 7, rotatedFiles: 1 };
         }
         if (parsed.action === "copilot_audit_export") {
-          return { status: "ok", jsonl: '{"seq":1,"hash":"abc"}\n{"seq":2,"hash":"def"}\n', count: 2 };
+          return { ok: true, format: "jsonl", entryCount: 2, truncated: false, content: '{"seq":1,"hash":"abc"}\n{"seq":2,"hash":"def"}\n' };
         }
       }
       const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
@@ -408,7 +408,7 @@ test("P2-2: Copilot settings dialog exposes audit verify/export buttons without 
   userClick(verifyBtn);
   await flushAsyncTurns(6);
   assert.equal(seen.some((r) => r.action === "copilot_audit_verify"), true);
-  assert.match(auditStatus.textContent, /무결성 정상 \(7건\)/);
+  assert.match(auditStatus.textContent, /무결성 정상 \(7건, 아카이브 1개\)/);
 
   userClick(exportBtn);
   await flushAsyncTurns(6);
@@ -416,4 +416,62 @@ test("P2-2: Copilot settings dialog exposes audit verify/export buttons without 
   assert.match(auditStatus.textContent, /내보내기 완료 \(2건\)/);
   assert.equal(copied.length, 1);
   assert.ok(copied[0].includes('"seq":1'));
+});
+
+test("Cross-layer seam: MCP interactive approval callback and pool status match desktop Rust IPC contracts", async () => {
+  const ipcSeen = [];
+  const callArgs = [];
+  const env = {
+    __CONSORSOFFICE_DESKTOP_BRIDGE__: {
+      isAvailable: () => true,
+      mcpClient: {
+        status: async () => ({
+          status: "ok",
+          servers: [{ id: "0123456789ab", label: "notes", connected: true, toolCount: 1 }],
+          tools: [{
+            name: "mcp__0123456789ab__search",
+            serverId: "0123456789ab",
+            toolName: "search",
+            description: "검색",
+            approvalTier: "ask",
+            inputSchema: { type: "object", properties: {} },
+          }],
+        }),
+        call: async (sid, tname, args) => {
+          callArgs.push({ sid, tname, args });
+          return { text: "승인 결과", isError: false };
+        },
+      },
+    },
+  };
+  loadUiModule(UI("copilot-mcp-ui.js"), env);
+  const api = env.__CONSORSOFFICE_COPILOT_MCP_UI__;
+  let prompted = 0;
+  const client = api.createCopilotMcpClient({
+    invokeIpc: async (_cmd, payload) => {
+      const parsed = JSON.parse(payload);
+      ipcSeen.push(parsed);
+      if (parsed.action === "copilot_mcp_approval_set") {
+        return { ok: true, serverId: parsed.serverId, toolName: parsed.toolName, tier: parsed.tier };
+      }
+      if (parsed.action === "copilot_mcp_pool_status") {
+        return { activeServers: 2, cachedToolsCount: 4, idleTtlSecs: 180 };
+      }
+      return { status: "error" };
+    },
+    onRequestApproval: async () => {
+      prompted += 1;
+      return true;
+    },
+  });
+
+  await client.requestTools({ refresh: false });
+  const res = await client.callTool("mcp__0123456789ab__search", { q: "계약" });
+  assert.equal(prompted, 1, "ask-tier tool prompts user interactively");
+  assert.equal(ipcSeen.some((r) => r.action === "copilot_mcp_approval_set" && r.tier === "allow"), true);
+  assert.equal(res.text, "승인 결과");
+  assert.equal(callArgs.length, 1);
+
+  const pool = await client.getPoolStatus();
+  assert.deepEqual(pool, { activeServers: 2, cachedToolsCount: 4, idleTtlSecs: 180 });
 });

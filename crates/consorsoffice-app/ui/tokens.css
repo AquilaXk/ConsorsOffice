@@ -1208,6 +1208,27 @@
   --modal-mm-label-width: 64px;
   --modal-mm-rows-height: 116px;
   --modal-mm-preview-height: 120px;
+  --modal-mm-finish-width: 340px;
+  --modal-env-dialog-width: 528px;
+  --modal-env-opt-width: 400px;
+  --modal-env-textarea-height: 68px;
+  --modal-env-preview-width: 116px;
+  --modal-env-feed-width: 76px;
+  --modal-env-preview-height: 76px;
+  --modal-env-feed-tile-size: 52px;
+  --modal-lbl-opt-width: 472px;
+  --modal-lbl-list-height: 132px;
+  --modal-lbl-detail-width: 520px;
+  --modal-lbl-diagram-height: 108px;
+  --modal-addr-dialog-width: 580px;
+  --modal-addr-list-height: 108px;
+  --modal-addr-preview-height: 132px;
+  --modal-match-dialog-width: 400px;
+  --modal-match-list-height: 416px;
+  --modal-greet-dialog-width: 468px;
+  --modal-greet-preview-height: 68px;
+  --modal-rules-dialog-width: 488px;
+  --modal-rules-textarea-height: 58px;
 
   /* 모달 전수 매칭 배치21 재작업(PD-949, PD-997): 참조 내용 뷰 좌표에 공통 제목 높이(24px)·글꼴(12px)·너비/인셋/간격 토큰 적용.
      창 높이는 내용 뷰 + 24px 제목 줄(`--dialog-title-height`)이고 테두리는 inset shadow라 내용 좌표에 1px 보정이 없다.

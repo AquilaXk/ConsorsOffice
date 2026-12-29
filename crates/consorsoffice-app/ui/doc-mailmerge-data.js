@@ -3,6 +3,7 @@
 
   // Bounded RFC-4180 CSV/TSV & JSON data-source parser + batch-merge helper for DOC mail merge (`PD-426`).
   const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+  const STR_COLLATOR = typeof Intl !== "undefined" && typeof Intl.Collator === "function" ? new Intl.Collator() : null;
   const MAX_RECORDS = 500;
   const MAX_COLS = 64;
   const MAX_BATCH_MERGE_RECORDS = 100;
@@ -169,6 +170,16 @@
     if (op === "empty") return a === "";
     if (op === "notEmpty") return a !== "";
     if (op === "contains") return b !== "" && a.includes(b);
+    if (op === "<" || op === ">" || op === "<=" || op === ">=") {
+      const na = Number(a);
+      const nb = Number(b);
+      const bothNum = a !== "" && b !== "" && Number.isFinite(na) && Number.isFinite(nb);
+      const cmp = bothNum ? (na - nb) : (STR_COLLATOR ? STR_COLLATOR.compare(a, b) : (a < b ? -1 : a > b ? 1 : 0));
+      if (op === "<") return cmp < 0;
+      if (op === ">") return cmp > 0;
+      if (op === "<=") return cmp <= 0;
+      return cmp >= 0;
+    }
     return false;
   }
 
@@ -224,19 +235,21 @@
         const chosen = evalRuleCond(actual, String(op || "").trim(), exp) ? tTxt : fTxt;
         return String(chosen || "").includes("{{") ? renderTokens(chosen, map, substituteFields, opts) : String(chosen || "");
       }
-      if (inner.startsWith("SKIPIF:") || inner === "NEXT") return "";
+      if (inner.startsWith("SKIPIF:") || inner.startsWith("NEXTIF:") || inner === "NEXT") return "";
       if (inner.startsWith("ASK:")) {
         const parts = inner.slice("ASK:".length).split("|");
         const key = String(parts[0] || "").trim();
         if (!key) return "";
-        const fallback = parts.slice(2).join("|");
+        const once = parts.length >= 4 && parts[parts.length - 1] === "once";
+        const fallback = (once ? parts.slice(2, -1) : parts.slice(2)).join("|");
         if (opts.prompts && !Object.hasOwn(opts.prompts, key) && fallback !== "") opts.prompts[key] = fallback;
         return "";
       }
       if (inner.startsWith("FILLIN:")) {
         const parts = inner.slice("FILLIN:".length).split("|");
         const prompt = String(parts[0] || "").trim();
-        const fallback = parts.slice(1).join("|");
+        const once = parts.length >= 3 && parts[parts.length - 1] === "once";
+        const fallback = (once ? parts.slice(1, -1) : parts.slice(1)).join("|");
         const key = "FILLIN:" + prompt;
         if (opts.prompts && Object.hasOwn(opts.prompts, key)) return String(opts.prompts[key] ?? "");
         return fallback;
@@ -294,13 +307,15 @@
         const id = "ask:" + key;
         if (seen.has(id)) continue;
         seen.add(id);
+        const askOnce = parts.length >= 4 && parts[parts.length - 1] === "once";
         prompts.push({
           id,
           kind: "ask",
           key,
           mapKey: key,
           label: String(parts[1] || "").trim() || key,
-          defaultValue: parts.slice(2).join("|"),
+          defaultValue: (askOnce ? parts.slice(2, -1) : parts.slice(2)).join("|"),
+          askOnce,
         });
       } else if (inner.startsWith("FILLIN:")) {
         const parts = inner.slice("FILLIN:".length).split("|");
@@ -309,13 +324,15 @@
         const id = "fillin:" + label;
         if (seen.has(id)) continue;
         seen.add(id);
+        const askOnce = parts.length >= 3 && parts[parts.length - 1] === "once";
         prompts.push({
           id,
           kind: "fillin",
           key: label,
           mapKey: "FILLIN:" + label,
           label,
-          defaultValue: parts.slice(1).join("|"),
+          defaultValue: (askOnce ? parts.slice(1, -1) : parts.slice(1)).join("|"),
+          askOnce,
         });
       }
     }

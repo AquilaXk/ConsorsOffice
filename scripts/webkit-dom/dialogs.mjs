@@ -466,6 +466,20 @@ export const DOC_DIALOGS = [
   ["단락 들여쓰기 및 간격 탭", "doc-paragraph-dialog", [choose("#doc-linespacing-select", "options")]],
   ["단락 줄 및 페이지 나누기 탭", "doc-paragraph-dialog", [choose("#doc-linespacing-select", "options"), click("#doc-para-tab-breaks")]],
   ["편지 병합", "doc-mailmerge-dialog", [click('[data-studio-menu-cmd="doc-mod-mailmerge"]')]],
+  ["새 문서로 병합", "doc-mailmerge-finish-dialog", [
+    DOC_MENU("doc-mod-mailmerge"),
+    wait("#doc-mailmerge-dialog[open]"),
+    (page) => page.evaluate(() => {
+      const input = document.getElementById("doc-mailmerge-file-input");
+      const dt = new DataTransfer();
+      dt.items.add(new File(["성명,기관명\n김철수,컨소르스\n이영희,한빛"], "sample.csv", { type: "text/csv" }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }),
+    wait("#doc-mm-finish-row:not([hidden])"),
+    click("#btn-doc-mailmerge-finish-edit"),
+    wait("#doc-mailmerge-finish-dialog[open]"),
+  ]],
   ["병합 값 입력", "doc-mailmerge-input-dialog", [
     (page) => page.evaluate(() => {
       const editor = document.getElementById("doc-editor");
@@ -537,13 +551,40 @@ export const DOC_DIALOGS = [
   ["문서 디자인", "doc-design-dialog", [DOC_MENU("doc-design"), click("#eo-theme-popup .eo-theme-popup-options")]],
   ["편집 제한", "doc-restrict-dialog", [DOC_MENU("doc-restrict-editing")]],
   ["봉투 및 레이블", "doc-envelope-label-dialog", [DOC_MENU("doc-envelopes")]],
-  ["봉투 및 레이블 사용자 지정 레이블", "doc-envelope-label-dialog", [
+  ["봉투 옵션", "doc-envelope-options-dialog", [
+    DOC_MENU("doc-envelopes"),
+    wait("#doc-envelope-label-dialog[open]"),
+    click("#btn-doc-env-lbl-options"),
+    wait("#doc-envelope-options-dialog[open]"),
+  ]],
+  ["봉투 인쇄 옵션", "doc-envelope-options-dialog", [
+    DOC_MENU("doc-envelopes"),
+    wait("#doc-envelope-label-dialog[open]"),
+    click("#btn-doc-env-feed-open"),
+    wait("#doc-envelope-options-dialog[open]"),
+  ]],
+  ["레이블", "doc-envelope-label-dialog", [DOC_MENU("doc-labels")]],
+  ["레이블 옵션", "doc-label-options-dialog", [
     DOC_MENU("doc-labels"),
     wait("#doc-envelope-label-dialog[open]"),
-    choose("#doc-lbl-preset", "custom"),
-    wait("#doc-lbl-custom-fields:not([hidden])"),
+    click("#btn-doc-env-lbl-options"),
+    wait("#doc-label-options-dialog[open]"),
+  ]],
+  ["레이블 세부 정보", "doc-label-details-dialog", [
+    DOC_MENU("doc-labels"),
+    wait("#doc-envelope-label-dialog[open]"),
+    click("#btn-doc-env-lbl-options"),
+    wait("#doc-label-options-dialog[open]"),
+    click("#btn-doc-lbl-opt-new"),
+    wait("#doc-label-details-dialog[open]"),
   ]],
   ["주소 블록", "doc-address-block-dialog", [DOC_MENU("doc-address-block")]],
+  ["필드 일치", "doc-match-fields-dialog", [
+    DOC_MENU("doc-address-block"),
+    wait("#doc-address-block-dialog[open]"),
+    click("#btn-doc-addr-match"),
+    wait("#doc-match-fields-dialog[open]"),
+  ]],
   ["인사말", "doc-greeting-dialog", [DOC_MENU("doc-greeting-line")]],
   ["병합 규칙", "doc-mail-rules-dialog", [DOC_MENU("doc-mail-rules")]],
   ["선택하여 붙여넣기", "doc-paste-special-dialog", [stubClipboard, DOC_MENU("paste-special")]],

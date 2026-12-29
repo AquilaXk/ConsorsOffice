@@ -359,7 +359,7 @@ test("WebUI '바뀐 곳 N' drawer, manual-edit confirm flow, and MCP one-click r
 
   // One-click register in desktop shell
   const regBtn = document.getElementById("btn-copilot-mcp-register");
-  assert.equal(regBtn.textContent, "원클릭 등록");
+  assert.equal(regBtn.textContent, "자동 등록");
   userClick(regBtn);
   await flushAsyncTurns(10);
   assert.deepEqual(regCalls[0], { targetId: "user_mcp_config", action: "register" });
@@ -369,7 +369,7 @@ test("WebUI '바뀐 곳 N' drawer, manual-edit confirm flow, and MCP one-click r
   userClick(regBtn);
   await flushAsyncTurns(10);
   assert.deepEqual(regCalls[1], { targetId: "user_mcp_config", action: "unregister" });
-  assert.equal(regBtn.textContent, "원클릭 등록");
+  assert.equal(regBtn.textContent, "자동 등록");
 
   // Copy config JSON button
   userClick(document.getElementById("btn-copilot-mcp-copy"));

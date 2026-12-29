@@ -233,8 +233,8 @@ test("rebuilt copilot bundle integrates Camera FSM, Presence, Audit Bar, and Can
     conflictCount: 1,
     unit: "cell",
   });
-  const mergeBtn = Array.from(auditBarEl.querySelectorAll("button")).find((b) => b.textContent.includes("AI 병합 커밋"));
-  assert.ok(mergeBtn, "CONFLICT_REVIEW shows AI 병합 커밋 action");
+  const mergeBtn = Array.from(auditBarEl.querySelectorAll("button")).find((b) => b.textContent.includes("함께 적용"));
+  assert.ok(mergeBtn, "CONFLICT_REVIEW shows 함께 적용 action");
   mergeBtn.click();
   assert.equal(resolvedChoice, "merge_ai");
   assert.equal(fsm.getState().phase, "IDLE");

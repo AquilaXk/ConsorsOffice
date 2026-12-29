@@ -56,65 +56,16 @@
         : Array.from(editor?.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [])
           .filter((el) => el.parentElement === editor && !el.hidden && !el.classList?.contains?.("manuscript-notice"))
     );
-    const ALLOWED_DOC_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "div"]);
-    const buildBlockFromSpec = (spec) => {
-      if (!spec) return null;
-      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-      if (typeof utils?.restoreDomChildren === "function") {
-        const tmp = document.createElement("div");
-        utils.restoreDomChildren(tmp, [spec], document);
-        if (tmp.firstChild) return tmp.firstChild;
-      }
-      const rawTag = String(spec.tag || "p").toLowerCase();
-      const safeTag = ALLOWED_DOC_BLOCK_TAGS.has(rawTag) ? rawTag : "p";
-      const el = document.createElement(safeTag);
-      const txt = Array.isArray(spec.children) ? spec.children.map((c) => String(c?.v ?? "")).join("") : String(spec.v ?? "");
-      el.textContent = txt;
-      return el;
-    };
-    const serializeBlockSpec = (el) => {
-      if (!el) return null;
-      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-      if (typeof utils?.serializeDomChildren === "function" && typeof el.cloneNode === "function") {
-        const tmp = document.createElement("div");
-        tmp.appendChild(el.cloneNode(true));
-        const list = utils.serializeDomChildren(tmp);
-        if (list.length > 0) return list[0];
-      }
-      return { t: "el", tag: String(el.tagName || "p").toLowerCase(), children: [{ t: "text", v: String(el.textContent || "") }] };
-    };
     const applyDocBlockDelta = async (targetPatch) => {
-      const editor = document.getElementById("doc-editor");
-      if (!editor || !Array.isArray(targetPatch?.afterBlocks)) return { ok: false, reason: "문서 편집 영역을 찾을 수 없습니다." };
-      const blocks = docBlocksOfEditor(editor);
-      const beforeBlocks = [];
-      const sorted = [...targetPatch.afterBlocks].sort((a, b) => a.index - b.index);
-      for (const item of sorted) {
-        const cur = item.index < blocks.length ? blocks[item.index] : null;
-        beforeBlocks.push({ index: item.index, node: cur ? serializeBlockSpec(cur) : null });
+      if (!copilotActionsRef?.applyDocBlockDeltaNodes || !Array.isArray(targetPatch?.afterBlocks)) {
+        return { ok: false, reason: "문서 편집 영역을 찾을 수 없습니다." };
       }
-      // Apply deletions in descending order and replacements/appends in ascending order.
-      const toRemove = sorted.filter((it) => it.node === null || it.node === undefined).sort((a, b) => b.index - a.index);
-      const toWrite = sorted.filter((it) => it.node !== null && it.node !== undefined);
-      for (const item of toRemove) {
-        const live = docBlocksOfEditor(editor);
-        if (item.index < live.length) live[item.index]?.remove?.();
-      }
-      for (const item of toWrite) {
-        const live = docBlocksOfEditor(editor);
-        const built = buildBlockFromSpec(item.node);
-        if (!built) continue;
-        if (item.index < live.length && live[item.index]) {
-          editor.insertBefore(built, live[item.index]);
-          live[item.index].remove?.();
-        } else {
-          editor.appendChild(built);
-        }
-      }
+      const res = copilotActionsRef.applyDocBlockDeltaNodes(targetPatch.afterBlocks);
+      if (!res.ok) return res;
       deps.getWorkspacePanels?.()?.saveActiveDocTabState?.();
       deps.getWorkspacePanels?.()?.computeSmartStats?.();
       deps.getWorkspacePanels?.()?.renderModuleOutline?.(targetPatch.module || "DOC");
-      return { ok: true, beforeBlocks };
+      return res;
     };
     const revertHwpEdit = async ({ afterGeneration, undoSteps } = {}) => {
       if (!copilotActionsRef?.undoHwpTurn) return false;
@@ -236,7 +187,58 @@
       if (rect.left > vw || rect.right > vw) return "right";
       return null;
     };
+    const TELEMETRY_FADEOUT_DELAY_MS = 1500;
+    const TELEMETRY_PHASE_LABELS = Object.freeze({
+      thinking: "생각하는 중",
+      drafting: "작성하는 중",
+      tool_planning: "문서 확인 중",
+      verifying: "검증하는 중",
+      reading: "읽는 중",
+      editing: "고치는 중",
+      reviewing: "검토 중",
+    });
+    const parseNonNegInt = (val) => {
+      if (val === undefined || val === null || val === "") return null;
+      const n = Number(val);
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    };
+    const humanizeTelemetryToken = (raw, ev = {}) => {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      const lower = s.toLowerCase();
+      if (Object.hasOwn(TELEMETRY_PHASE_LABELS, lower)) return TELEMETRY_PHASE_LABELS[lower];
+      const toolMatch = /^tool:([A-Za-z0-9_.-]+)$/i.exec(s);
+      if (toolMatch) {
+        const describeTool = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall;
+        const toolCallLike = { ...ev, name: toolMatch[1] };
+        return typeof describeTool === "function" ? describeTool(toolCallLike) : "문서 내용 확인";
+      }
+      const paraMatch = /^paragraph:(\d+)$/i.exec(s);
+      if (paraMatch) return `문단 ${Number(paraMatch[1]) + 1}`;
+      const slideMatch = /^slide:(\d+)$/i.exec(s);
+      if (slideMatch) return `슬라이드 ${Number(slideMatch[1]) + 1}`;
+      const pageMatch = /^page:(\d+)$/i.exec(s);
+      if (pageMatch) return `${Math.max(1, Number(pageMatch[1]))}쪽`;
+      return s;
+    };
+    let telemetryFadeTimer = null;
+    let fadingTelemetryCursor = null;
+    const cancelTelemetryFadeout = ({ destroyFading = true } = {}) => {
+      if (telemetryFadeTimer !== null) {
+        (host.clearTimeout || clearTimeout)(telemetryFadeTimer);
+        telemetryFadeTimer = null;
+      }
+      const fading = fadingTelemetryCursor;
+      fadingTelemetryCursor = null;
+      if (destroyFading && fading) {
+        if (activeCursorInstance === fading) activeCursorInstance = null;
+        presence?.detachCursor?.(fading);
+        fading.hide?.();
+        fading.destroy?.();
+      }
+    };
     const ensureTelemetryCursor = () => {
+      cancelTelemetryFadeout({ destroyFading: true });
       if (telemetryCursor) return telemetryCursor;
       const cursorApi = host.__CONSORSOFFICE_COPILOT_CURSOR__;
       if (!cursorApi?.createCopilotCursor) return null;
@@ -247,72 +249,155 @@
       presence?.attachCursor?.(telemetryCursor);
       return telemetryCursor;
     };
-    const cleanupTelemetryCursor = ({ immediate = false } = {}) => {
-      const cur = telemetryCursor;
-      telemetryCursor = null;
-      if (!cur) return;
-      if (activeCursorInstance === cur) activeCursorInstance = null;
-      presence?.detachCursor?.(cur);
+    const cleanupTelemetryCursor = ({ immediate = false, fadeDelayMs = 0 } = {}) => {
       if (immediate || isReducedMotion()) {
+        cancelTelemetryFadeout({ destroyFading: true });
+        const cur = telemetryCursor;
+        telemetryCursor = null;
+        if (!cur) return;
+        if (activeCursorInstance === cur) activeCursorInstance = null;
+        presence?.detachCursor?.(cur);
         cur.hide?.();
         cur.destroy?.();
+        return;
+      }
+      const cur = telemetryCursor;
+      if (!cur) return;
+      telemetryCursor = null;
+      cancelTelemetryFadeout({ destroyFading: true });
+      const delay = Number.isFinite(Number(fadeDelayMs)) ? Math.max(0, Number(fadeDelayMs)) : 0;
+      if (delay > 0) {
+        fadingTelemetryCursor = cur;
+        cur.element?.classList?.add?.("is-fading-out");
+        telemetryFadeTimer = (host.setTimeout || setTimeout)(() => {
+          telemetryFadeTimer = null;
+          const targetCur = fadingTelemetryCursor;
+          fadingTelemetryCursor = null;
+          if (!targetCur) return;
+          if (activeCursorInstance === targetCur) activeCursorInstance = null;
+          presence?.detachCursor?.(targetCur);
+          void targetCur.exit?.({ reducedMotion: isReducedMotion() });
+        }, delay);
       } else {
+        if (activeCursorInstance === cur) activeCursorInstance = null;
+        presence?.detachCursor?.(cur);
         void cur.exit?.({ reducedMotion: isReducedMotion() });
       }
     };
     const resolveTelemetryTarget = (mod, ev = {}) => {
-      const label = String(ev.cursorTarget || ev.affectedBounds || ev.phaseLabel || "").trim();
+      const rawCursorTarget = String(ev.cursorTarget || "").trim();
+      const rawPhase = String(ev.phaseLabel || "").trim();
+      const toolTargetMatch = /^tool:([A-Za-z0-9_.-]+)$/i.exec(rawCursorTarget);
+      let label = humanizeTelemetryToken(rawCursorTarget || ev.affectedBounds || rawPhase, ev);
       let rect = null;
       let anchor = null;
+
+      const parseParagraphTarget = () => {
+        const explicit = parseNonNegInt(ev.paragraphIndex) ?? parseNonNegInt(ev.startIndex);
+        if (explicit !== null) return explicit;
+        const m = /^paragraph:(\d+)$/i.exec(rawCursorTarget);
+        if (m) return Number(m[1]);
+        const ko = /^문단\s*(\d+)/.exec(rawCursorTarget);
+        if (ko) return Math.max(0, Number(ko[1]) - 1);
+        return null;
+      };
+
       if (mod === "DOC") {
-        const idx = Number.isInteger(Number(ev.paragraphIndex ?? ev.startIndex))
-          ? Math.max(0, Number(ev.paragraphIndex ?? ev.startIndex))
-          : null;
+        const idx = parseParagraphTarget();
         const editor = byId("doc-editor");
         const blocks = docBlocksOfEditor(editor);
-        const el = idx !== null ? blocks[Math.min(blocks.length - 1, idx)] : blocks[0];
+        const el = idx !== null && blocks.length > 0 ? blocks[Math.min(blocks.length - 1, idx)] : blocks[0];
         rect = screenRectSafe(el) || screenRectSafe(editor);
-        if (idx !== null) anchor = { module: "DOC", paragraphIndex: idx, label: label || `문단 ${idx + 1}` };
+        if (idx !== null) {
+          const koLabel = `문단 ${idx + 1}`;
+          label = toolTargetMatch ? humanizeTelemetryToken(rawCursorTarget, ev) : koLabel;
+          anchor = { module: "DOC", paragraphIndex: idx, label: koLabel };
+        }
       } else if (mod === "SHEET") {
-        const sheet = String(ev.sheet || deps.getActiveSheetName?.() || "");
-        const rawRange = String(ev.range || ev.affectedBounds || ev.cursorTarget || "").trim().toUpperCase().replace(/^[^!]+!/, "");
-        const firstCoord = rawRange.split(":")[0] || "";
-        if (firstCoord && /^[A-Z]+\d+$/.test(firstCoord)) {
+        const rawSpec = String(ev.range || ev.affectedBounds || (toolTargetMatch ? "" : rawCursorTarget) || "").trim();
+        let parsedSheet = "";
+        let rawRange = rawSpec;
+        const bangMatch = /^('(?:[^']|'')+'|[^!]+)!(.+)$/.exec(rawSpec);
+        if (bangMatch) {
+          const shTok = bangMatch[1];
+          parsedSheet = shTok.startsWith("'") && shTok.endsWith("'")
+            ? shTok.slice(1, -1).replace(/''/g, "'")
+            : shTok.trim();
+          rawRange = bangMatch[2].trim();
+        }
+        const sheet = String(parsedSheet || ev.sheet || deps.getActiveSheetName?.() || "");
+        const upperRange = rawRange.toUpperCase().replace(/\$/g, "");
+        const firstCoord = upperRange.split(":")[0] || "";
+        if (firstCoord && /^[A-Z]{1,3}\d{1,7}$/.test(firstCoord)) {
           const td = document.querySelector?.(`#sheet-grid td[data-cell="${firstCoord}"]`);
-          rect = screenRectSafe(td);
-          if (!rect) {
+          const tdRect = screenRectSafe(td);
+          if (tdRect && (tdRect.width > 0 || tdRect.height > 0)) {
+            rect = tdRect;
+          } else {
             const p = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef?.(firstCoord);
             const ov = deps.getSheetController?.()?.getCanvasOverlay?.();
             const cellBox = p && ov?.getCellRect ? ov.getCellRect(p.row, p.col) : null;
-            const vpRect = screenRectSafe(byId("sheet-viewport"));
+            const sheetVp = byId("sheet-viewport");
+            const vpRect = screenRectSafe(sheetVp);
             if (cellBox && vpRect) {
+              const zoomScale = host.__CONSORSOFFICE_ZOOM__?.visualScale?.(sheetVp) || 1;
+              const sx = cellBox.x * zoomScale;
+              const sy = cellBox.y * zoomScale;
+              const sw = cellBox.width * zoomScale;
+              const shPx = cellBox.height * zoomScale;
               rect = {
-                left: vpRect.left + cellBox.x,
-                top: vpRect.top + cellBox.y,
-                width: cellBox.width,
-                height: cellBox.height,
-                right: vpRect.left + cellBox.x + cellBox.width,
-                bottom: vpRect.top + cellBox.y + cellBox.height,
+                left: vpRect.left + sx,
+                top: vpRect.top + sy,
+                width: sw,
+                height: shPx,
+                right: vpRect.left + sx + sw,
+                bottom: vpRect.top + sy + shPx,
               };
             }
           }
-          anchor = { module: "SHEET", sheet, range: rawRange || firstCoord, label: label || rawRange || firstCoord };
+          const rangeLabel = upperRange || firstCoord;
+          label = toolTargetMatch ? humanizeTelemetryToken(rawCursorTarget, ev) : (parsedSheet ? `${parsedSheet}!${rangeLabel}` : rangeLabel);
+          anchor = { module: "SHEET", sheet, range: rangeLabel, label };
         }
         if (!rect) rect = screenRectSafe(byId("sheet-viewport"));
       } else if (mod === "SLIDE") {
-        const idx = Number.isInteger(Number(ev.slideIndex)) ? Math.max(0, Number(ev.slideIndex)) : (deps.getActiveSlideIndex?.() ?? 0);
+        let idx = parseNonNegInt(ev.slideIndex);
+        if (idx === null) {
+          const sm = /^slide:(\d+)$/i.exec(rawCursorTarget);
+          if (sm) idx = Number(sm[1]);
+          else {
+            const ko = /^슬라이드\s*(\d+)/.exec(rawCursorTarget);
+            if (ko) idx = Math.max(0, Number(ko[1]) - 1);
+          }
+        }
+        const resolvedIdx = idx !== null ? idx : (deps.getActiveSlideIndex?.() ?? 0);
         rect = screenRectSafe(byId("slide-stage-box"));
-        anchor = { module: "SLIDE", slideIndex: idx, label: label || `슬라이드 ${idx + 1}` };
+        const koLabel = `슬라이드 ${resolvedIdx + 1}`;
+        label = toolTargetMatch ? humanizeTelemetryToken(rawCursorTarget, ev) : koLabel;
+        anchor = { module: "SLIDE", slideIndex: resolvedIdx, label: koLabel };
       } else if (mod === "HWP") {
-        const idx = Number.isInteger(Number(ev.paragraphIndex ?? ev.startIndex))
-          ? Math.max(0, Number(ev.paragraphIndex ?? ev.startIndex))
-          : 0;
+        const idx = parseParagraphTarget();
         rect = screenRectSafe(byId("hwp-frame")) || screenRectSafe(byId("pane-hwp"));
-        anchor = { module: "HWP", paragraphIndex: idx, label: label || `문단 ${idx + 1}` };
+        if (idx !== null) {
+          const koLabel = `문단 ${idx + 1}`;
+          label = toolTargetMatch ? humanizeTelemetryToken(rawCursorTarget, ev) : koLabel;
+          anchor = { module: "HWP", paragraphIndex: idx, label: koLabel };
+        }
       } else if (mod === "PDF") {
         rect = screenRectSafe(byId("pdf-page-card"));
-        if (Number.isInteger(Number(ev.page))) {
-          anchor = { module: "PDF", page: Number(ev.page), label: label || `${Number(ev.page)}쪽` };
+        let pageNum = parseNonNegInt(ev.page);
+        if (pageNum === null) {
+          const pm = /^page:(\d+)$/i.exec(rawCursorTarget);
+          if (pm) pageNum = Number(pm[1]);
+          else {
+            const ko = /^(\d+)\s*쪽/.exec(rawCursorTarget);
+            if (ko) pageNum = Number(ko[1]);
+          }
+        }
+        if (pageNum !== null && pageNum >= 1) {
+          const koLabel = `${pageNum}쪽`;
+          label = toolTargetMatch ? humanizeTelemetryToken(rawCursorTarget, ev) : koLabel;
+          anchor = { module: "PDF", page: pageNum, label: koLabel };
         }
       }
       const direction = computeOffscreenDirection(rect);
@@ -321,15 +406,25 @@
     const handleTelemetryEvent = (mod, ev = {}) => {
       const target = resolveTelemetryTarget(mod, ev);
       if (target.anchor) activeTelemetryAnchor = target.anchor;
-      const statusMap = { thinking: "reading", drafting: "editing", tool_planning: "reading" };
-      const presenceState = statusMap[ev.phaseLabel] || "reading";
+      const rawPhase = String(ev.phaseLabel || "").trim();
+      const phaseLower = rawPhase.toLowerCase();
+      const statusMap = {
+        thinking: "reading",
+        drafting: "editing",
+        tool_planning: "reading",
+        verifying: "reviewing",
+      };
+      const presenceState = statusMap[phaseLower] || "reading";
+      const localizedPhase = humanizeTelemetryToken(rawPhase, ev);
+      const localizedTarget = target.label || localizedPhase || "";
       cameraFsm?.updateTarget?.({
-        label: target.label || ev.phaseLabel || "",
+        label: localizedTarget,
         direction: target.direction,
         anchor: target.anchor || activeTelemetryAnchor,
       });
-      if (ev.phaseLabel || target.label) {
-        presence?.pushTicker?.(ev.phaseLabel || target.label, { completed: false });
+      const tickerText = localizedPhase || localizedTarget;
+      if (tickerText) {
+        presence?.pushTicker?.(tickerText, { completed: false });
       }
       if (!isReducedMotion()) {
         const cur = ensureTelemetryCursor();
@@ -340,9 +435,12 @@
         }
       }
       if (mod === "HWP" && target.anchor && Number.isInteger(target.anchor.paragraphIndex)) {
+        const hlKind = presenceState === "editing" ? "edit" : presenceState === "reviewing" ? "verify" : "read";
         void copilotActions.highlightHwpTarget?.({
           paragraphIndex: target.anchor.paragraphIndex,
-          label: target.label || ev.phaseLabel || "",
+          label: target.label || localizedPhase || "",
+          kind: hlKind,
+          autoScroll: Boolean(cameraFsm?.canAutoScroll?.()),
         });
       }
     };
@@ -493,6 +591,47 @@
       noteActivity: deps.noteActivity, getWorkspacePanels: deps.getWorkspacePanels,
     }) || null;
 
+    function handleCiteClick(target) {
+      if (!target || typeof target !== "object") return;
+      const activeMod = getActiveModule();
+      if (target.kind === "pdf_page" && Number.isInteger(target.page)) {
+        void copilotActions.locateTarget({ module: "PDF", page: target.page, label: target.label || `${target.page}쪽` }).then(() => syncSelectionBadge());
+        return;
+      }
+      if (target.kind === "doc_paragraph" && Number.isInteger(target.paragraphIndex)) {
+        const mod = activeMod === "HWP" ? "HWP" : "DOC";
+        void copilotActions.locateTarget({ module: mod, paragraphIndex: target.paragraphIndex, label: target.label || `문단 ${target.paragraphIndex + 1}` }).then(() => {
+          if (mod === "HWP") {
+            void copilotActions.highlightHwpTarget?.({
+              paragraphIndex: target.paragraphIndex,
+              label: target.label || `문단 ${target.paragraphIndex + 1}`,
+              kind: "read",
+              autoScroll: true,
+            });
+          }
+          syncSelectionBadge();
+        });
+        return;
+      }
+      if (target.kind === "doc_table" && Number.isInteger(target.tableIndex)) {
+        const mod = activeMod === "HWP" ? "HWP" : "DOC";
+        void copilotActions.locateTarget({ module: mod, tableIndex: target.tableIndex, label: target.label || `표 ${target.tableIndex + 1}` }).then(() => syncSelectionBadge());
+        return;
+      }
+      if (target.kind === "slide" && Number.isInteger(target.slideIndex)) {
+        void copilotActions.locateTarget({ module: "SLIDE", slideIndex: target.slideIndex, label: target.label || `슬라이드 ${target.slideIndex + 1}` }).then(() => syncSelectionBadge());
+        return;
+      }
+      if (target.kind === "sheet_range" && target.range) {
+        void copilotActions.locateTarget({
+          module: "SHEET",
+          sheet: target.sheet || deps.getActiveSheetName?.(),
+          range: target.range,
+          label: target.label || target.range,
+        }).then(() => syncSelectionBadge());
+      }
+    }
+
     function renderReplyContent(replyEl, text, isError, isStreaming = false) {
       const md = host.__CONSORSOFFICE_COPILOT_MARKDOWN__;
       if (!md?.renderMarkdownInto) {
@@ -503,6 +642,7 @@
         plainTextOnly: Boolean(isError),
         streaming: Boolean(isStreaming && !isError),
         onNotify: (msg) => setStatusFeedback?.(msg),
+        onCiteClick: (target) => handleCiteClick(target),
         onPageJump: (page) => {
           void copilotActions.locateTarget({ module: "PDF", page, label: page + "쪽" }).then(() => syncSelectionBadge());
         },
@@ -605,15 +745,21 @@
 
     let draftPiiSummary = null;
     let draftPiiScannedText = "";
+    let draftPiiScanFailed = false;
     let draftPiiTimer = null;
     let draftPiiSeq = 0;
+
+    function isRemoteProviderSelected() {
+      const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+      const provMeta = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind);
+      return provMeta?.isLocal !== true;
+    }
 
     function isRemotePiiEgressBlocked() {
       const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
       if (piiMode !== "block_egress") return false;
-      const provKind = modelUi.currentProviderPayload?.()?.kind || "";
-      const provMeta = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind);
-      if (provMeta?.isLocal === true) return false;
+      if (!isRemoteProviderSelected()) return false;
+      if (draftPiiScanFailed) return true;
       return (Number(draftPiiSummary?.total) || 0) > 0;
     }
 
@@ -621,7 +767,9 @@
       const chip = byId("copilot-pii-shield");
       if (!chip) return;
       const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode || "optional";
-      const text = formatPiiShieldChip(draftPiiSummary, piiMode);
+      const text = piiMode === "block_egress" && draftPiiScanFailed && isRemoteProviderSelected()
+        ? "개인정보 검사 실패 · 외부 전송 차단"
+        : formatPiiShieldChip(draftPiiSummary, piiMode);
       chip.textContent = text;
       chip.dataset.piiMode = piiMode;
       chip.hidden = !text;
@@ -631,9 +779,19 @@
       const inputEl = byId("copilot-input");
       const raw = String(overrideText !== undefined ? overrideText : (inputEl?.value || "")).trim();
       const seq = ++draftPiiSeq;
-      if (!raw || typeof invokeIpc !== "function") {
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode || "optional";
+      if (!raw) {
         draftPiiSummary = null;
-        draftPiiScannedText = raw;
+        draftPiiScannedText = "";
+        draftPiiScanFailed = false;
+        renderPiiShield();
+        syncSendButton();
+        return null;
+      }
+      if (typeof invokeIpc !== "function") {
+        draftPiiSummary = null;
+        draftPiiScannedText = "";
+        draftPiiScanFailed = piiMode === "block_egress";
         renderPiiShield();
         syncSendButton();
         return null;
@@ -642,12 +800,28 @@
         const res = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_scan_pii", text: raw }));
         if (seq !== draftPiiSeq) return null;
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
-        draftPiiSummary = parsed?.status === "ok" && parsed?.summary ? parsed.summary : null;
-        draftPiiScannedText = raw;
+        const valid = Boolean(
+          parsed
+          && typeof parsed === "object"
+          && parsed.status === "ok"
+          && parsed.summary
+          && typeof parsed.summary === "object"
+          && Number.isFinite(Number(parsed.summary.total)),
+        );
+        if (!valid) {
+          draftPiiSummary = null;
+          draftPiiScannedText = "";
+          draftPiiScanFailed = piiMode === "block_egress";
+        } else {
+          draftPiiSummary = parsed.summary;
+          draftPiiScannedText = raw;
+          draftPiiScanFailed = false;
+        }
       } catch {
         if (seq !== draftPiiSeq) return null;
         draftPiiSummary = null;
         draftPiiScannedText = "";
+        draftPiiScanFailed = piiMode === "block_egress";
       }
       renderPiiShield();
       syncSendButton();
@@ -664,6 +838,7 @@
         draftPiiSeq += 1;
         draftPiiSummary = null;
         draftPiiScannedText = "";
+        draftPiiScanFailed = false;
         renderPiiShield();
         return;
       }
@@ -951,6 +1126,8 @@
           autoGrowTextarea(inputEl);
         }
         draftPiiSummary = null;
+        draftPiiScannedText = "";
+        draftPiiScanFailed = false;
         renderPiiShield();
         mentionsCtrl?.clear?.();
         composerSlashCtrl?.closeMenu?.();
@@ -1084,7 +1261,7 @@
       const hasSheetCanvasOverlay = mod === "SHEET" && Boolean(deps.getSheetController?.()?.getCanvasOverlay?.());
       const hasVectorSheetOp = mod === "SHEET" && pendingOps.some((op) => {
         const k = String(op?.op || op?.type || op?.kind || "");
-        return k === "sheet.apply_range_formula" || k === "sheet.normalize_column" || k === "sheet.merge_by_schema";
+        return k === "sheet.apply_range_formula" || k === "sheet.normalize_column" || k === "sheet.unmerge_fill" || k === "sheet.merge_by_schema";
       });
       // Avoid double-rendering DOM `.eo-copilot-cell-diff` boxes on top of Canvas 2D shadow diff:
       // bulk/vector SHEET ops render exclusively via Canvas 2D overlay; small interactive SHEET ops use DOM overlays.
@@ -1301,6 +1478,11 @@
         }) || { matched: [], prompt: "" };
         const mergedInstructions = [customInstructions, matchedSkills.prompt].filter(Boolean).join("\n");
         if (mergedInstructions) baseReq.instructions = mergedInstructions;
+        const PUBLIC_STYLE_PRESETS = new Set(["official_outline", "draft_doc", "press_release"]);
+        const chosenStylePreset = String(turn.request?.stylePreset || modelUi.currentStylePreset?.() || "").trim();
+        if (PUBLIC_STYLE_PRESETS.has(chosenStylePreset)) {
+          baseReq.stylePreset = chosenStylePreset;
+        }
         const allowPiiOnce = Boolean(turn.allowPiiOnce);
         turn.allowPiiOnce = false;
         if (allowPiiOnce) baseReq.allowPiiOnce = true;
@@ -1330,10 +1512,34 @@
             handleTelemetryEvent(mod, ev);
           },
           onActiveRequestId: (id) => { activeRequestId = id; },
+          onPlanStep: (step) => {
+            if (token !== activeRunToken || !step || typeof step !== "object") return;
+            const label = String(step.label || "").trim();
+            if (!label) return;
+            const status = step.status === "done" || step.status === "active" || step.status === "pending" ? step.status : "done";
+            const stepId = typeof step.stepId === "string" ? step.stepId : "";
+            if (stepId) {
+              const existing = assistantEntry.steps.find((s) => s && typeof s === "object" && s.stepId === stepId);
+              if (existing) {
+                existing.label = label;
+                existing.status = status;
+              } else {
+                assistantEntry.steps.push({ stepId, label, status });
+              }
+            } else {
+              assistantEntry.steps.push({ label, status });
+            }
+            scheduleThrottledStepRender(label);
+          },
           onToolStep: (label) => {
             if (token !== activeRunToken) return;
-            assistantEntry.steps.push(label);
-            scheduleThrottledStepRender(label);
+            const clean = String(label || "").trim();
+            if (!clean) return;
+            const alreadyTracked = assistantEntry.steps.some((s) => s && typeof s === "object" && s.label === clean);
+            if (!alreadyTracked) {
+              assistantEntry.steps.push({ label: clean, status: "done" });
+            }
+            scheduleThrottledStepRender(clean);
           },
           onTickerUpdate: (label, meta) => {
             if (token !== activeRunToken) return;
@@ -1395,8 +1601,8 @@
           assistantEntry.error = true;
           assistantEntry.reply = (res.review.issues || []).join("; ") || finalReply;
         }
-        // Clean up live telemetry cursor before applying/staging edits so instantApply leaves zero cursor layer behind.
-        cleanupTelemetryCursor({ immediate: true });
+        // Graceful 1,500ms telemetry cursor fadeout on turn end (immediate on reduced motion, cancel, or next run).
+        cleanupTelemetryCursor({ immediate: false, fadeDelayMs: TELEMETRY_FADEOUT_DELAY_MS });
         if (mod === "HWP") void copilotActions.clearHwpHighlight?.();
         if (mod === "PDF" && !isInstantApply() && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
           pdfPointing = true;
@@ -1425,7 +1631,10 @@
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
-          cleanupTelemetryCursor({ immediate: true });
+          for (const step of assistantEntry.steps) {
+            if (step && typeof step === "object" && step.status !== "done") step.status = "done";
+          }
+          cleanupTelemetryCursor({ immediate: false, fadeDelayMs: TELEMETRY_FADEOUT_DELAY_MS });
           if (mod === "HWP") void copilotActions.clearHwpHighlight?.();
           const hasStagedReview = assistantEntry.change?.state === "pending" || assistantEntry.change?.state === "conflict";
           if (!hasStagedReview) {
@@ -1545,23 +1754,25 @@
       const prompt = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
       if (!running && sendBtn?.disabled && isRemotePiiEgressBlocked()) {
-        setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+        setStatusFeedback?.(draftPiiScanFailed
+          ? "개인정보 검사에 실패하여 외부 전송이 차단되었습니다"
+          : "개인정보 포함으로 외부 전송이 차단되었습니다");
         return undefined;
       }
       const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
       if (piiMode === "block_egress") {
-        const provKind = modelUi.currentProviderPayload?.()?.kind || "";
-        const isLocalProv = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind)?.isLocal === true;
-        if (!isLocalProv) {
+        if (isRemoteProviderSelected()) {
           if (draftPiiTimer !== null) {
             (host.clearTimeout || clearTimeout)(draftPiiTimer);
             draftPiiTimer = null;
           }
-          if (draftPiiScannedText !== prompt) {
+          if (draftPiiScannedText !== prompt || draftPiiScanFailed) {
             await scanDraftPii(prompt);
           }
           if (isRemotePiiEgressBlocked()) {
-            setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+            setStatusFeedback?.(draftPiiScanFailed
+              ? "개인정보 검사에 실패하여 외부 전송이 차단되었습니다"
+              : "개인정보 포함으로 외부 전송이 차단되었습니다");
             return undefined;
           }
         }
@@ -1650,20 +1861,70 @@
         stopActiveRun();
       }, true);
       // Connect sheet viewport scroll to Rust readViewport mirror for session-backed ranges (200k-row sheets).
+      // Lazy guard: check session-backed ranges FIRST so ordinary sheets never eagerly mount <canvas> on scroll.
+      const SHEET_VIEWPORT_DEBOUNCE_MS = 80;
+      let sheetViewportDebounceTimer = null;
+      let lastViewportSyncKey = "";
+      const hasSessionBackedSheet = (sheetName) => {
+        const sh = String(sheetName || deps.getActiveSheetName?.() || "");
+        if (!sh) return false;
+        const ranges = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.getSessionBackedRanges?.(deps.sheetDataStore, sh);
+        return Array.isArray(ranges) && ranges.length > 0;
+      };
+      const clearSheetViewportDebounce = () => {
+        if (sheetViewportDebounceTimer !== null) {
+          (host.clearTimeout || clearTimeout)(sheetViewportDebounceTimer);
+          sheetViewportDebounceTimer = null;
+        }
+      };
+      const triggerSheetViewportHydration = (targetSheet, { immediate = false } = {}) => {
+        if (getActiveModule() !== "SHEET") return false;
+        const sh = String(targetSheet || deps.getActiveSheetName?.() || "");
+        if (!hasSessionBackedSheet(sh)) return false;
+        const runHydrate = () => {
+          if (getActiveModule() !== "SHEET") return;
+          const curSh = String(targetSheet || deps.getActiveSheetName?.() || "");
+          if (!hasSessionBackedSheet(curSh)) return;
+          const sc = deps.getSheetController?.();
+          const vr = sc?.getCanvasOverlay?.()?.getVisibleRowRange?.() || null;
+          const vp = byId("sheet-viewport");
+          const key = vr ? `${curSh}:${vr.r0}:${vr.r1}:${vr.c0}:${vr.c1}` : `${curSh}:${vp?.scrollTop ?? 0}:${vp?.scrollLeft ?? 0}`;
+          if (!immediate && key === lastViewportSyncKey) return;
+          lastViewportSyncKey = key;
+          void copilotActions.syncVisibleSheetViewport?.(vr, { sheet: curSh });
+        };
+        clearSheetViewportDebounce();
+        if (immediate) {
+          runHydrate();
+          return true;
+        }
+        sheetViewportDebounceTimer = (host.setTimeout || setTimeout)(() => {
+          sheetViewportDebounceTimer = null;
+          runHydrate();
+        }, SHEET_VIEWPORT_DEBOUNCE_MS);
+        return true;
+      };
+      onSheetSwitchedHandler = (targetSheet) => {
+        lastViewportSyncKey = "";
+        clearSheetViewportDebounce();
+        const sh = String(targetSheet || deps.getActiveSheetName?.() || "");
+        if (hasSessionBackedSheet(sh)) {
+          triggerSheetViewportHydration(sh, { immediate: true });
+        }
+        syncSelectionBadge();
+      };
       const sheetVp = byId("sheet-viewport");
       if (sheetVp && typeof sheetVp.addEventListener === "function") {
-        let lastViewportSyncKey = "";
         sheetVp.addEventListener("scroll", () => {
           if (getActiveModule() !== "SHEET") return;
-          const sc = deps.getSheetController?.();
-          const vr = sc?.getCanvasOverlay?.()?.getVisibleRowRange?.();
           const sh = deps.getActiveSheetName?.() || "";
-          const key = vr ? `${sh}:${vr.r0}:${vr.r1}:${vr.c0}:${vr.c1}` : `${sh}:${sheetVp.scrollTop}:${sheetVp.scrollLeft}`;
-          if (key === lastViewportSyncKey) return;
-          lastViewportSyncKey = key;
-          void copilotActions.syncVisibleSheetViewport?.(vr);
+          if (!hasSessionBackedSheet(sh)) return;
+          triggerSheetViewportHydration(sh, { immediate: false });
         });
       }
+      document.addEventListener("consorsoffice:sheet-tab-switched", (ev) => {
+        onSheetSwitchedHandler?.(ev?.detail?.sheet);
+      });
       scrollControl.bind();
       const { createPopupMenu } = host.__CONSORSOFFICE_COPILOT_POPUP__;
       // 더보기·+·이력 메뉴는 참조 드롭다운 팝업 값(단추와 4px 간격, `.popover-ui`의 margin-top)이다.
@@ -1698,6 +1959,7 @@
         // 질문은 UTF-8 바이트 상한까지만 받는다(예전 `maxlength`는 글자 수라 한글이 엔진 상한을 넘었다).
         const clipped = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(inputEl.value, MAX_PROMPT_BYTES);
         if (clipped !== inputEl.value) inputEl.value = clipped;
+        draftPiiScanFailed = false;
         autoGrowTextarea(inputEl);
         renderWelcome();
         syncSendButton();
@@ -1745,9 +2007,93 @@
       });
       resizerControl.bind();
       panelExtras?.bind();
+      const extractOfficeAttachmentViaIpc = typeof invokeIpc === "function"
+        ? async ({ fileName, bytes, maxOutputBytes }) => {
+          const b64 = host.__CONSORSOFFICE_SHEET_UTILS__?.bytesToBase64
+            ? host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (s) => (host.btoa || btoa)(s))
+            : (typeof Buffer === "function"
+              ? Buffer.from(bytes).toString("base64")
+              : (() => {
+                let bin = "";
+                for (let i = 0; i < bytes.length; i += 0x8000) {
+                  bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                }
+                return (host.btoa || btoa)(bin);
+              })());
+          const raw = await invokeIpc("run_smart_assistant", JSON.stringify({
+            action: "copilot_extract_attachment",
+            filename: fileName,
+            base64: b64,
+            ...(Number.isInteger(maxOutputBytes) && maxOutputBytes > 0 ? { maxSummaryBytes: maxOutputBytes } : {}),
+          }));
+          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+          if (!parsed || typeof parsed !== "object" || parsed.status === "error" || parsed.ok === false) {
+            return { ok: false, error: String(parsed?.error || parsed?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
+          }
+          return { ok: true, summary: String(parsed.summary ?? parsed.content ?? parsed.text ?? "") };
+        }
+        : undefined;
+      const getOpenTabs = () => {
+        if (typeof deps.getOpenTabs === "function") return deps.getOpenTabs();
+        if (typeof host.__CONSORSOFFICE_GET_OPEN_TABS__ === "function") return host.__CONSORSOFFICE_GET_OPEN_TABS__();
+        const tabs = [];
+        const activeMod = getActiveModule();
+        const docStore = deps.docTabStore;
+        if (docStore && typeof docStore === "object") {
+          for (const modKey of ["DOC", "HWP"]) {
+            const entry = docStore[modKey];
+            if (!entry) continue;
+            tabs.push({
+              id: `tab-${modKey.toLowerCase()}`,
+              title: modKey === "HWP" ? "한글 문서" : "문서",
+              module: modKey,
+              active: activeMod === modKey,
+              summarize: () => {
+                const nodes = Array.isArray(entry.editorNodes) ? entry.editorNodes : [];
+                const texts = [];
+                const walk = (n) => {
+                  if (!n) return;
+                  if (typeof n.v === "string") texts.push(n.v);
+                  if (Array.isArray(n.children)) for (const c of n.children) walk(c);
+                };
+                for (const n of nodes.slice(0, 60)) walk(n);
+                return texts.join(" ").replace(/\s+/g, " ").trim();
+              },
+            });
+          }
+        }
+        if (deps.sheetDataStore && typeof deps.sheetDataStore === "object") {
+          const sheetNames = Object.keys(deps.sheetDataStore);
+          if (sheetNames.length > 0) {
+            tabs.push({
+              id: "tab-sheet",
+              title: `시트 (${sheetNames[0]})`,
+              module: "SHEET",
+              active: activeMod === "SHEET",
+              summarize: () => sheetNames.slice(0, 6).map((sh) => {
+                const cells = deps.sheetDataStore[sh] || {};
+                const coords = Object.keys(cells).slice(0, 12);
+                return `${sh}: ${coords.map((c) => `${c}=${cells[c]?.formula || cells[c]?.value || ""}`).join(", ")}`;
+              }).join("\n"),
+            });
+          }
+        }
+        if (Array.isArray(deps.slideDeckState) && deps.slideDeckState.length > 0) {
+          tabs.push({
+            id: "tab-slide",
+            title: "슬라이드",
+            module: "SLIDE",
+            active: activeMod === "SLIDE",
+            summarize: () => deps.slideDeckState.slice(0, 12).map((s, i) => `슬라이드 ${i + 1}: ${String(s?.title || "").trim()}`).join("\n"),
+          });
+        }
+        return tabs;
+      };
       mentionsCtrl = host.__CONSORSOFFICE_COPILOT_MENTIONS__?.createMentionController?.({
         document, textarea: inputEl, menuEl: byId("copilot-mention-menu"), chipRowEl: byId("copilot-mention-row"),
-        skipKeydownBind: true, getActiveModule, copilotActions, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState, onNotify: (t) => setStatusFeedback?.(t),
+        skipKeydownBind: true, getActiveModule, copilotActions, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState,
+        invokeIpc, extractOfficeAttachment: extractOfficeAttachmentViaIpc, getOpenTabs,
+        onNotify: (t) => setStatusFeedback?.(t),
       }) || null;
       mentionsCtrl?.bind?.();
       composerSlashCtrl = host.__CONSORSOFFICE_COPILOT_INLINE__?.createComposerSlashController?.({
@@ -1757,11 +2103,94 @@
       inlineCtrl = host.__CONSORSOFFICE_COPILOT_INLINE__?.createInlineController?.({
         document, getActiveModule, isModuleSupported, isRunning: () => running || regenerating, copilotActions, selectionCommands: SELECTION_COMMANDS,
         isImeComposing, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState,
+        invokeIpc, extractOfficeAttachment: extractOfficeAttachmentViaIpc, getOpenTabs,
         onRunRequest: (req) => { if (!isOpen) setOpen(true); void runTurn(req); },
         onOpenPanelOnly: () => setOpen(true),
         onNotify: (t) => setStatusFeedback?.(t),
       }) || null;
       inlineCtrl?.bind?.();
+      const CONTEXT_RECIPE_MAP = Object.freeze({
+        official_outline: {
+          label: "개조식 변환",
+          prompt: "선택한 내용을 공문서 개조식(□, ○, -, ·)으로 변환해 줘",
+          stylePreset: "official_outline",
+        },
+        rewrite: { label: "다시 쓰기", command: "rewrite", prompt: "선택한 내용을 다시 써 줘" },
+        summarize: { label: "요약", command: "summarize", prompt: "선택한 내용을 요약해 줘" },
+        proofread: { label: "맞춤법 수정", command: "fix_spelling", prompt: "맞춤법을 고쳐 줘" },
+        fix_spelling: { label: "맞춤법 수정", command: "fix_spelling", prompt: "맞춤법을 고쳐 줘" },
+        formula: { label: "수식 생성", prompt: "선택한 범위에 맞는 수식을 생성해 줘" },
+        sheet_formula: { label: "수식 생성", prompt: "선택한 범위에 맞는 수식을 생성해 줘" },
+        unmerge_fill: { label: "병합셀 채우기", prompt: "선택한 범위의 병합된 셀을 해제하고 위 값으로 채워 줘" },
+        sheet_unmerge_fill: { label: "병합셀 채우기", prompt: "선택한 범위의 병합된 셀을 해제하고 위 값으로 채워 줘" },
+        normalize_column: { label: "열 정리", prompt: "선택한 열의 날짜·숫자·공백 형식을 정리해 줘" },
+        sheet_normalize: { label: "열 정리", prompt: "선택한 열의 날짜·숫자·공백 형식을 정리해 줘" },
+        explain_error: { label: "오류 설명", prompt: "선택한 범위의 수식 오류 원인과 해결 방법을 설명해 줘", mode: "ask" },
+        sheet_explain_error: { label: "오류 설명", prompt: "선택한 범위의 수식 오류 원인과 해결 방법을 설명해 줘", mode: "ask" },
+      });
+      const handleCopilotContextAction = (detail) => {
+        if (!detail || typeof detail !== "object") return false;
+        const rawAction = String(detail.action || "").trim();
+        const rawCmd = String(detail.command || "").trim();
+        const mod = String(detail.module || getActiveModule() || "").toUpperCase();
+        if (rawAction === "inline_edit" || rawAction === "inline" || rawAction === "copilot-inline") {
+          let target = null;
+          if (mod === "SHEET" && detail.range) {
+            target = { selection: { sheet: detail.sheet || deps.getActiveSheetName?.(), range: String(detail.range) } };
+          } else if (Number.isInteger(detail.paragraphIndex)) {
+            target = {
+              selection: {
+                range: `문단 ${detail.paragraphIndex + 1}`,
+                paragraphIndex: detail.paragraphIndex,
+                paragraphEnd: detail.paragraphIndex,
+              },
+            };
+          }
+          return Boolean(inlineCtrl?.openInline?.(target ? { target } : undefined));
+        }
+        const strippedAction = rawAction.replace(/^copilot-/, "").replaceAll("-", "_");
+        const recipe = (rawCmd && Object.hasOwn(CONTEXT_RECIPE_MAP, rawCmd) ? CONTEXT_RECIPE_MAP[rawCmd] : null)
+          || (Object.hasOwn(CONTEXT_RECIPE_MAP, rawAction) ? CONTEXT_RECIPE_MAP[rawAction] : null)
+          || (Object.hasOwn(CONTEXT_RECIPE_MAP, strippedAction) ? CONTEXT_RECIPE_MAP[strippedAction] : null);
+        const prompt = String(detail.prompt || recipe?.prompt || detail.label || recipe?.label || "").trim();
+        if (!prompt) return false;
+        if (!isOpen) setOpen(true);
+        const mode = recipe?.mode || "edit";
+        let target = null;
+        if (COMMAND_MODULES.has(mod)) {
+          target = copilotActions.getCommandTarget?.(mod) || null;
+          if (!target && Number.isInteger(detail.paragraphIndex)) {
+            target = {
+              selection: {
+                range: `문단 ${detail.paragraphIndex + 1}`,
+                paragraphIndex: detail.paragraphIndex,
+                paragraphEnd: detail.paragraphIndex,
+              },
+            };
+          }
+        }
+        const useCommand = Boolean(recipe?.command && target && COMMAND_MODULES.has(mod));
+        if (!modelUi.isConfigured()) {
+          if (inputEl) {
+            inputEl.value = prompt;
+            autoGrowTextarea(inputEl);
+            renderWelcome();
+            syncComposerControls();
+          }
+        }
+        void runTurn({
+          prompt,
+          ...(useCommand ? { command: recipe.command } : {}),
+          ...(target ? { target } : {}),
+          ...(recipe?.stylePreset ? { stylePreset: recipe.stylePreset } : {}),
+          mode,
+          mod,
+        });
+        return true;
+      };
+      document.addEventListener("consorsoffice:copilot-context-action", (ev) => {
+        handleCopilotContextAction(ev?.detail);
+      });
       revisionsPanel = revisionStore && revisionsApi?.createRevisionsPanel?.({
         document, store: revisionStore, isBusy: () => running || regenerating,
         onLocate: (loc) => void copilotActions.locateTarget(loc).then(() => syncSelectionBadge()),
@@ -1904,11 +2333,16 @@
         appEl.style.setProperty("--hwp-copilot-top", `${top}px`);
         appEl.style.setProperty("--hwp-copilot-bottom", `${bottom}px`);
       });
+      hwpHost?.onCopilotAction?.((detail) => {
+        handleCopilotContextAction({ module: "HWP", ...(detail && typeof detail === "object" ? detail : {}) });
+      });
       hwpHost?.onStatus?.((status) => {
         if (status === "ready") syncHwpCopilotChrome(true);
       });
       syncPanelChrome();
     }
+
+    let onSheetSwitchedHandler = null;
 
     function dismissTransientUi() {
       dismissPreview();
@@ -1921,6 +2355,8 @@
     return {
       bind, toggle, setOpen,
       openInlineEdit: (opts) => inlineCtrl?.openInline?.(opts) || false,
+      onSheetSwitched: (targetSheet) => onSheetSwitchedHandler?.(targetSheet),
+      applyDocBlockDelta,
       onDocumentOpened: () => {
         lastModuleForChange = getActiveModule();
         dismissTransientUi();

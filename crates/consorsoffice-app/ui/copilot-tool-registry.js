@@ -180,6 +180,65 @@
         maxBytes: { type: "integer", minimum: 256, maximum: 262144 },
       }, ["index"]),
     },
+    {
+      name: "read_hwp_fields",
+      aliases: ["hwp.read_fields"],
+      title: "HWP 양식 필드 읽기",
+      description: "HWP 문서의 누름틀(CLICK_HERE)과 자리표시자({{key}}) 목록·현재 값을 읽는다.",
+      category: "read_ext",
+      modules: ["HWP"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        maxFields: { type: "integer", minimum: 1, maximum: 256 },
+      }),
+    },
+    {
+      name: "verify_doc_numbers",
+      aliases: ["doc.verify_numbers"],
+      title: "문서 본문·표 수치 교차검증",
+      description: "문서 본문 수치와 표 합계·소계 간 일치 여부를 결정적으로 교차검증한다.",
+      category: "read_ext",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        startIndex: { type: "integer", minimum: 0 },
+        endIndex: { type: "integer", minimum: 0 },
+        tableIndex: { type: "integer", minimum: 0 },
+      }),
+    },
+    {
+      name: "trace_sheet_precedents",
+      aliases: ["sheet.trace_precedents"],
+      title: "시트 수식 참조 추적",
+      description: "지정 셀의 수식 선행 참조·종속 셀·교차 시트 참조를 추적한다.",
+      category: "read_ext",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        cell: { type: "string", minLength: 1 },
+        maxDepth: { type: "integer", minimum: 1, maximum: 5 },
+      }, ["cell"]),
+    },
+    {
+      name: "detect_sheet_anomalies",
+      aliases: ["sheet.detect_anomalies"],
+      title: "시트 데이터 이상 탐지",
+      description: "지정 범위에서 중복 행·키, 공백·서식 불일치, 통계적 수치 이상치(IQR/Z-score)를 탐지한다.",
+      category: "read_ext",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string", minLength: 1 },
+        keyColumn: { type: "string" },
+        method: { type: "string" },
+      }, ["range"]),
+    },
     // ---- 편집(Edit) 액션 도구
     {
       name: "doc.replace_span",
@@ -527,7 +586,21 @@
         range: { type: "string", minLength: 1 },
         normalizer: { type: "string", minLength: 1 },
         locale: { type: "string" },
+        targetUnit: { type: "string" },
       }, ["range", "normalizer"]),
+    },
+    {
+      name: "sheet.unmerge_fill",
+      title: "시트 병합 해제 후 채우기",
+      description: "지정 범위의 병합된 셀을 해제하고 좌상단 값으로 빈 셀을 채웁니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string", minLength: 1 },
+      }, ["range"]),
     },
     {
       name: "sheet.merge_by_schema",
@@ -1040,6 +1113,10 @@
       }
       if (!ALLOWED_NORMALIZERS.has(String(op.normalizer || "").trim())) {
         issues.push(`연산 #${index + 1}(sheet.normalize_column): 지원하지 않는 정규화 규칙입니다(${String(op.normalizer || "")}).`);
+      }
+    } else if (kind === "sheet.unmerge_fill") {
+      if (!String(op.range || "").trim()) {
+        issues.push(`연산 #${index + 1}(sheet.unmerge_fill): 대상 범위(range)가 비어 있습니다.`);
       }
     } else if (kind === "sheet.merge_by_schema") {
       const src = Array.isArray(op.sourceSheets) ? op.sourceSheets : [];

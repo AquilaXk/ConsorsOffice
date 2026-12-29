@@ -304,7 +304,7 @@
       if (regBtn) {
         regBtn.disabled = busy;
         regBtn.textContent = desktopMode
-          ? (cur?.registered ? "등록 해제" : "원클릭 등록")
+          ? (cur?.registered ? "등록 해제" : "자동 등록")
           : "원클릭 설정 복사";
         regBtn.dataset.mcpAction = desktopMode ? (cur?.registered ? "unregister" : "register") : "copy";
       }

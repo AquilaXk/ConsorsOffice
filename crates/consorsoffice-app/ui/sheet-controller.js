@@ -687,9 +687,12 @@
       restoreDomSheetCells,
       refreshFocusedSheetCellPendingSnapshot,
       afterSwitch: (target) => {
-        invalidateSessionBackedMirror(null);
         if (getActiveModule() === "SHEET" && typeof onSheetSwitchedOutline === "function") onSheetSwitchedOutline();
         if (typeof onSheetSwitched === "function") onSheetSwitched(target);
+        const ev = typeof host.CustomEvent === "function"
+          ? new host.CustomEvent("consorsoffice:sheet-tab-switched", { bubbles: true, detail: { sheet: target } })
+          : { type: "consorsoffice:sheet-tab-switched", detail: { sheet: target } };
+        document.dispatchEvent?.(ev);
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = "시트 탭 전환: " + target;
         structure.refreshSheetChrome();

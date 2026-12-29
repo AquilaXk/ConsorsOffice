@@ -246,6 +246,62 @@
       }));
     }
 
+    const ALLOWED_DELTA_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "div"]);
+
+    function buildRestoredDocBlock(spec) {
+      if (!spec) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.restoreDomChildren === "function") {
+        const tmp = document.createElement("div");
+        utils.restoreDomChildren(tmp, [spec], document);
+        if (tmp.firstChild) return tmp.firstChild;
+      }
+      const rawTag = String(spec.tag || "p").toLowerCase();
+      const safeTag = ALLOWED_DELTA_BLOCK_TAGS.has(rawTag) ? rawTag : "p";
+      const el = document.createElement(safeTag);
+      const txt = Array.isArray(spec.children) ? spec.children.map((c) => String(c?.v ?? "")).join("") : String(spec.v ?? "");
+      el.textContent = txt;
+      return el;
+    }
+
+    function applyDocBlockDeltaNodes(targetBlocks) {
+      const editor = document.getElementById("doc-editor");
+      if (!editor || !Array.isArray(targetBlocks)) return { ok: false, reason: "문서 편집 영역을 찾을 수 없습니다.", beforeBlocks: [] };
+      const originalBlocks = docBlocksOf(editor);
+      const dedup = new Map();
+      for (const item of targetBlocks) {
+        if (!item || !Number.isInteger(item.index) || item.index < 0) continue;
+        dedup.set(item.index, item.node ?? null);
+      }
+      const sorted = Array.from(dedup.entries())
+        .map(([index, node]) => ({ index, node }))
+        .sort((a, b) => a.index - b.index);
+      const beforeBlocks = sorted.map((item) => ({
+        index: item.index,
+        node: item.index < originalBlocks.length ? serializeDocBlockNode(originalBlocks[item.index]) : null,
+      }));
+      // Apply in-place replacements at original indices BEFORE descending removals so removals never shift targets.
+      const toReplace = sorted.filter((it) => it.node !== null && it.index < originalBlocks.length);
+      const toRemove = sorted.filter((it) => it.node === null && it.index < originalBlocks.length).sort((a, b) => b.index - a.index);
+      const toAppend = sorted.filter((it) => it.node !== null && it.index >= originalBlocks.length);
+      for (const item of toReplace) {
+        const origEl = originalBlocks[item.index];
+        const built = buildRestoredDocBlock(item.node);
+        if (!built || !origEl || origEl.parentElement !== editor) continue;
+        editor.insertBefore(built, origEl);
+        origEl.remove?.();
+      }
+      for (const item of toRemove) {
+        const origEl = originalBlocks[item.index];
+        if (origEl && origEl.parentElement === editor) origEl.remove?.();
+      }
+      for (const item of toAppend) {
+        const built = buildRestoredDocBlock(item.node);
+        if (built) editor.appendChild(built);
+      }
+      return { ok: true, beforeBlocks };
+    }
+
     function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null, docBlockDelta = null } = {}) {
       if (sheetDeltaRecord) {
         const epochAfter = getHistoryMutationEpoch?.();
@@ -722,28 +778,35 @@
       return extractContext(mod, options);
     }
 
-    async function syncVisibleSheetViewport(viewportRange) {
+    let viewportSyncSeq = 0;
+
+    async function syncVisibleSheetViewport(viewportRange, opts = {}) {
       if (!sheetOps?.syncVisibleViewportFromSession || !sheetOps?.getSessionBackedRanges) return null;
-      const activeSheet = getActiveSheetName();
-      if (!activeSheet) return null;
-      const ranges = sheetOps.getSessionBackedRanges(sheetDataStore, activeSheet);
+      const targetSheet = String(opts.sheet || getActiveSheetName() || "");
+      if (!targetSheet) return null;
+      const ranges = sheetOps.getSessionBackedRanges(sheetDataStore, targetSheet);
       if (!Array.isArray(ranges) || ranges.length === 0) return null;
       const sc = getSheetController();
       const store = getSheetStoreHelpers();
       if (!store) return null;
+      const seq = ++viewportSyncSeq;
       const res = await sheetOps.syncVisibleViewportFromSession({
-        sheet: activeSheet,
+        sheet: targetSheet,
         sheetDataStore,
         sheetRowCounts,
         store,
         sheetController: sc,
         viewportRange,
+        isStale: () => seq !== viewportSyncSeq,
       });
-      if (res?.ok && res.syncedCount > 0) {
-        if (typeof sc?.refreshCells === "function") sc.refreshCells(res.syncedRefs);
-        else sc?.restoreDomSheetCells?.(activeSheet);
+      if (seq !== viewportSyncSeq || res?.stale) {
+        return { ok: false, stale: true, seq, syncedCount: 0, syncedRefs: [] };
       }
-      return res;
+      if (res?.ok && res.syncedCount > 0 && targetSheet === getActiveSheetName()) {
+        if (typeof sc?.refreshCells === "function") sc.refreshCells(res.syncedRefs);
+        else sc?.restoreDomSheetCells?.(targetSheet);
+      }
+      return { ...res, seq, stale: false };
     }
 
     function applyCellStyleFields(map, ref, spec) {
@@ -1385,6 +1448,7 @@
           const kind = String(op.op || op.type || op.kind || "").trim();
           const next = op.sheet ? op : { ...op, sheet: frozenSelection.sheet };
           const needsRange = kind === "sheet.format" || kind === "sheet.cond_format" || kind === "sheet.sort_filter"
+            || kind === "sheet.unmerge_fill"
             || (kind === "sheet.table" && (!next.action || next.action === "create") && !next.tableName);
           if (needsRange && !next.range && frozenSelection.range) {
             return { ...next, range: frozenSelection.range };
@@ -1420,8 +1484,8 @@
             const coord = String(c?.coord || "").trim().toUpperCase();
             if (coord) addRef(sh, coord);
           }
-        } else if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.format") && op.range) {
-          if (op.merge !== undefined) parts.add("sheetLayout");
+        } else if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.unmerge_fill" || kind === "sheet.format") && op.range) {
+          if (op.merge !== undefined || kind === "sheet.unmerge_fill") parts.add("sheetLayout");
           const box = sheetOps?.parseRangeBox1?.(op.range);
           if (box && (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) <= 50000) {
             for (let r = box.r1; r <= box.r2; r += 1) {
@@ -1480,7 +1544,7 @@
         ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking)
         : null;
       const beforeDocBlocks = docDeltaIndices ? captureDocBlocksAt(docDeltaIndices) : null;
-      const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
+      const beforeSnap = (pendingSheetStep || docDeltaIndices) ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
       const startEpoch = getHistoryMutationEpoch?.();
       const derivedLocations = [];
       let touchedSheet = null;
@@ -1610,6 +1674,8 @@
             if (committed && typeof performWorkspaceUndo === "function") {
               await performWorkspaceUndo();
             }
+          } else if (docDeltaIndices && beforeDocBlocks && !beforeSnap) {
+            applyDocBlockDeltaNodes(beforeDocBlocks);
           } else if (beforeSnap) {
             await restoreWorkspaceSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
           }
@@ -1695,10 +1761,14 @@
       read_doc_blocks: (args, ctx) => extOps.readDocBlocksTool(ctx?.mod || getActiveModule(), args, docBlocksOf),
       read_hwp_outline: (args) => extOps.readHwpOutlineTool?.(args) || Promise.resolve({ outlineSummary: "", items: [] }),
       read_hwp_table_rows: (args) => extOps.readHwpTableRowsTool?.(args) || Promise.resolve({ rows: [], lines: [] }),
+      read_hwp_fields: (args) => extOps.readHwpFieldsTool?.(args) || Promise.resolve({ fields: [], fieldMap: Object.create(null), count: 0, lines: [] }),
+      verify_doc_numbers: (args, ctx) => extOps.verifyDocNumbersTool?.(ctx?.mod || getActiveModule(), args, docBlocksOf) || Promise.resolve({ ok: true, matched: [], mismatched: [], lines: [] }),
       read_base_records: (args) => extOps.readBaseRecordsTool(args),
       read_slides: (args) => slideRead.readSlidesTool(args),
       read_sheet_range: (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
       find_sheet_cells: (args) => sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
+      trace_sheet_precedents: (args) => sheetOps.traceSheetPrecedentsTool(args, { sheetDataStore, getActiveSheetName, getSheetController, sheetStoreHelpers: getSheetStoreHelpers() }),
+      detect_sheet_anomalies: (args) => sheetOps.detectSheetAnomaliesTool(args, { sheetDataStore, getActiveSheetName, getSheetController, sheetStoreHelpers: getSheetStoreHelpers() }),
       search_pdf_pages: (args) => extOps.searchPdfPagesTool(args),
     };
     const toolRegistryApi = host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__;
@@ -1740,9 +1810,12 @@
           throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
         }
       }
-      // 내장 HWP 편집기와 delta 기반 SHEET 세션은 전체 작업공간 스냅숏(`captureWorkspaceSnapshot`)을 뜨지 않는다.
+      // 내장 HWP 편집기와 delta 기반 SHEET/DOC 세션은 전체 작업공간 스냅숏(`captureWorkspaceSnapshot`)을 뜨지 않는다 (P2-12).
       const useSheetDelta = mod === "SHEET" && Boolean(getSheetHistory());
-      const beforeSnap = (mod === "HWP" && extOps.getEmbedHwpHost()) || useSheetDelta ? undefined : captureWorkspaceSnapshot(false);
+      const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
+      const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
+      const useDocDelta = Boolean(docEditorPre && collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking));
+      const beforeSnap = (mod === "HWP" && extOps.getEmbedHwpHost()) || useSheetDelta || useDocDelta ? undefined : captureWorkspaceSnapshot(false);
       // instantApply 기본값(true) 또는 움직임 줄이기 상태에서는 가짜 포인터·타이핑 연출을 건너뛰고 즉시 반영한다.
       const instant = options.instantApply !== undefined
         ? Boolean(options.instantApply)
@@ -1829,9 +1902,16 @@
       const entryTurnId = lastUndoEntry.turnId;
       const snap = lastUndoEntry.snapshot;
       const sheetDeltaRecord = lastUndoEntry.sheetDeltaRecord || null;
-      const currentSnap = sheetDeltaRecord ? null : captureWorkspaceSnapshot(false);
+      const docBlockDelta = lastUndoEntry.docBlockDelta || null;
+      const currentSnap = (sheetDeltaRecord || (docBlockDelta && !snap)) ? null : captureWorkspaceSnapshot(false);
       lastUndoEntry = null;
-      if (typeof performWorkspaceUndo === "function") {
+      if (docBlockDelta && !snap) {
+        if (!applyDocBlockDeltaNodes(docBlockDelta.beforeBlocks).ok) return false;
+        const panels = getWorkspacePanels();
+        panels?.saveActiveDocTabState?.();
+        panels?.computeSmartStats?.();
+        panels?.renderModuleOutline?.(docBlockDelta.module || "DOC");
+      } else if (typeof performWorkspaceUndo === "function") {
         // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
         // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
         if (!(await performWorkspaceUndo())) return false;
@@ -1842,7 +1922,7 @@
       }
       onAiTurnUndone?.({
         turnId: entryTurnId,
-        ...(sheetDeltaRecord ? { sheetDeltaRecord } : { beforeSnapshot: currentSnap, afterSnapshot: snap }),
+        ...(sheetDeltaRecord ? { sheetDeltaRecord } : docBlockDelta && !snap ? { docBlockDelta } : { beforeSnapshot: currentSnap, afterSnapshot: snap }),
         epochAfter: getHistoryMutationEpoch?.(),
       });
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
@@ -1912,7 +1992,7 @@
 
     return {
       getSelectionLabel, freezeSheetSelection, extractSheetSelectionMeta, extractContext, extractContextAsync,
-      syncVisibleSheetViewport,
+      syncVisibleSheetViewport, applyDocBlockDeltaNodes,
       refreshHwpSnapshot: extOps.refreshHwpSnapshot, getCommandTarget, snapshotTarget,
       highlightHwpTarget: extOps.highlightHwpTarget,
       clearHwpHighlight: extOps.clearHwpHighlight,

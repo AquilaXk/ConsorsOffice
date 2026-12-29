@@ -1345,8 +1345,23 @@
     async function locateHwpTarget(loc) {
       const hwp = getEmbedHwpHost();
       if (!hwp) return false;
-      const idx = Number.isInteger(loc.paragraphIndex) ? loc.paragraphIndex : 0;
+      let idx = Number.isInteger(loc.paragraphIndex) ? loc.paragraphIndex : 0;
       const snap = cachedHwpSnapshot || (await refreshHwpSnapshot({ start: idx, end: idx }));
+      if (Number.isInteger(loc.tableIndex) && loc.tableIndex >= 0 && snap?.byIndex) {
+        let seen = 0;
+        const keys = Array.from(snap.byIndex.keys()).sort((a, b) => a - b);
+        for (const k of keys) {
+          const item = snap.byIndex.get(k);
+          const count = Array.isArray(item?.tables) ? item.tables.length : 0;
+          if (count > 0) {
+            if (loc.tableIndex < seen + count) {
+              idx = k;
+              break;
+            }
+            seen += count;
+          }
+        }
+      }
       let entry = snap?.byIndex?.get(idx);
       if (!entry) {
         const single = await hwp.call("readParagraphRange", { startIndex: idx, count: 1 });
@@ -1472,10 +1487,15 @@
 
     let cachedHwpFields = null;
 
-    async function readHwpFieldsTool(_args = {}) {
+    async function readHwpFieldsTool(args = {}) {
       const hwp = getEmbedHwpHost();
       if (!hwp) return { fields: [], fieldMap: Object.create(null), count: 0, lines: [], documentGeneration: 0 };
-      const res = await callHwpBridgeMethod(hwp, "listTemplateFields", {});
+      const reqParams = {};
+      const maxFields = Number(args?.maxFields);
+      if (Number.isInteger(maxFields) && maxFields >= 1 && maxFields <= 256) {
+        reqParams.maxFields = maxFields;
+      }
+      const res = await callHwpBridgeMethod(hwp, "listTemplateFields", reqParams);
       const rawList = Array.isArray(res?.fields)
         ? res.fields
         : (res?.fields && typeof res.fields === "object"
@@ -1487,8 +1507,15 @@
         if (!item || typeof item !== "object") continue;
         const name = String(item.name ?? item.field ?? item.key ?? "").trim();
         if (!name || FORBIDDEN_FIELD_KEYS.has(name)) continue;
-        const value = String(item.value ?? item.text ?? "");
-        fields.push({ name, value });
+        const value = String(item.currentValue ?? item.value ?? item.text ?? "");
+        const rec = {
+          name,
+          value,
+          currentValue: value,
+          ...(Number.isInteger(Number(item.paragraphIndex)) ? { paragraphIndex: Number(item.paragraphIndex) } : {}),
+          ...(typeof item.matchKind === "string" ? { matchKind: item.matchKind } : {}),
+        };
+        fields.push(rec);
         fieldMap[name] = value;
       }
       const lines = fields.map((f) => `  ${f.name}: ${f.value}`);
@@ -1496,11 +1523,322 @@
         fields,
         fieldMap,
         count: fields.length,
+        truncated: Boolean(res?.truncated),
         lines,
         documentGeneration: Number(res?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
       };
       cachedHwpFields = out;
       return out;
+    }
+
+    const DOC_UNIT_SCALE = Object.freeze({
+      "억원": 1e8,
+      "억": 1e8,
+      "천만원": 1e7,
+      "백만원": 1e6,
+      "만원": 1e4,
+      "천원": 1e3,
+      "원": 1,
+    });
+    const TOTAL_LABEL_RE = /^(?:합계|총계|소계|총액|총합|계|합|total|sum|subtotal)$/i;
+    const BODY_TOTAL_HINT_RE = /(?:합계|총계|총액|소계|총합|총\s*[가-힣A-Za-z]{1,12}|전체)/;
+
+    function detectUnitScaleFromText(text) {
+      const s = String(text || "");
+      const m = /(?:단위\s*[:：]?\s*|[\(\[]\s*)(억원|천만원|백만원|만원|천원|원)\s*[\)\]]?/.exec(s);
+      if (m && Object.hasOwn(DOC_UNIT_SCALE, m[1])) return { unit: m[1], scale: DOC_UNIT_SCALE[m[1]] };
+      return { unit: "", scale: 1 };
+    }
+
+    function parseTableNumericCell(rawText) {
+      let s = String(rawText ?? "").trim();
+      if (!s) return null;
+      let neg = false;
+      const paren = /^\(([^()]+)\)$/.exec(s);
+      if (paren) {
+        neg = true;
+        s = paren[1].trim();
+      }
+      let unit = "";
+      let scale = 1;
+      for (const u of Object.keys(DOC_UNIT_SCALE)) {
+        if (s.endsWith(u)) {
+          unit = u;
+          scale = DOC_UNIT_SCALE[u];
+          s = s.slice(0, -u.length).trim();
+          break;
+        }
+      }
+      s = s.replace(/[₩$€£¥,\s%명건개]/g, "");
+      if (!s || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return null;
+      const num = Number(s);
+      if (!Number.isFinite(num)) return null;
+      const rawValue = neg ? -Math.abs(num) : num;
+      return { rawValue, scaledValue: rawValue * scale, unit, scale };
+    }
+
+    function extractBodyNumbers(text) {
+      const s = String(text || "");
+      const out = [];
+      const re = /(?:\(\s*)?[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:\s*\))?(?:억원|천만원|백만원|만원|천원|억|원|%|명|건)?|(?:\(\s*)?[+-]?\d+(?:\.\d+)?(?:\s*\))?(?:억원|천만원|백만원|만원|천원|억|원|%|명|건)?/g;
+      let m;
+      while ((m = re.exec(s)) !== null) {
+        const token = m[0];
+        const idx = m.index;
+        const after = s.slice(idx + token.length, idx + token.length + 3);
+        const before = s.slice(Math.max(0, idx - 3), idx);
+        // Skip calendar years/dates, phone numbers, section markers (제1장, 1., 2026년, 2026-12-29)
+        if (/^(?:년|월|일|장|절|조|항|호|쪽)/.test(after)) continue;
+        if (/^[-./]\d/.test(after) || /\d[-./]$/.test(before)) continue;
+        if (/제$/.test(before) && !/[원억만천%]/.test(token)) continue;
+        const parsed = parseTableNumericCell(token);
+        if (!parsed) continue;
+        const ctxStart = Math.max(0, idx - 24);
+        const ctxEnd = Math.min(s.length, idx + token.length + 24);
+        out.push({ ...parsed, token, context: s.slice(ctxStart, ctxEnd).replace(/\s+/g, " ").trim() });
+      }
+      return out;
+    }
+
+    function numbersMatchWithScale(aRaw, aScale, bRaw, bScale) {
+      const tol = (x, y) => Math.abs(x - y) <= Math.max(1e-6, Math.max(Math.abs(x), Math.abs(y)) * 1e-6);
+      if (tol(aRaw * aScale, bRaw * bScale)) return true;
+      if (tol(aRaw, bRaw)) return true;
+      return false;
+    }
+
+    async function verifyDocNumbersTool(mod, args = {}, docBlocksOf = null) {
+      const startIndex = Number.isInteger(Number(args?.startIndex)) ? Math.max(0, Number(args.startIndex)) : 0;
+      const hasEnd = args?.endIndex !== undefined && args?.endIndex !== null && Number.isInteger(Number(args.endIndex));
+      const endIndex = hasEnd ? Math.max(startIndex, Number(args.endIndex)) : null;
+      const filterTableIdx = args?.tableIndex !== undefined && args?.tableIndex !== null && Number.isInteger(Number(args.tableIndex))
+        ? Math.max(0, Number(args.tableIndex))
+        : null;
+
+      const tables = [];
+      const bodyParas = [];
+
+      if (mod === "HWP" && getEmbedHwpHost()) {
+        const snap = cachedHwpSnapshot || (await refreshHwpSnapshot());
+        const total = Number(snap?.totalParagraphs || 0);
+        const hi = endIndex !== null ? Math.min(total - 1, endIndex) : Math.min(total - 1, startIndex + 199);
+        let tOrdinal = 0;
+        for (let i = startIndex; i <= hi; i += 1) {
+          const entry = snap?.byIndex?.get(i);
+          if (!entry) continue;
+          const pText = String(entry.text || "").trim();
+          if (pText) bodyParas.push({ paragraphIndex: i, text: pText });
+          for (const tbl of Array.isArray(entry.tables) ? entry.tables : []) {
+            const curTableIdx = tOrdinal++;
+            if (filterTableIdx !== null && curTableIdx !== filterTableIdx) continue;
+            const rowCount = Number(tbl.rowCount) || 0;
+            const colCount = Number(tbl.colCount) || 0;
+            const grid = Array.from({ length: rowCount }, () => Array.from({ length: colCount }, () => ""));
+            for (const c of Array.isArray(tbl.cells) ? tbl.cells : []) {
+              if (c.row >= 0 && c.row < rowCount && c.col >= 0 && c.col < colCount) {
+                grid[c.row][c.col] = String(c.text ?? "").trim();
+              }
+            }
+            if (grid.length > 0) tables.push({ tableIndex: curTableIdx, paragraphIndex: i, rows: grid });
+          }
+        }
+      } else {
+        const editor = document.getElementById("doc-editor");
+        const blocks = typeof docBlocksOf === "function"
+          ? docBlocksOf(editor)
+          : Array.from(editor?.children || []);
+        const hi = endIndex !== null ? Math.min(blocks.length - 1, endIndex) : Math.min(blocks.length - 1, startIndex + 199);
+        let tOrdinal = 0;
+        for (let i = startIndex; i <= hi; i += 1) {
+          const el = blocks[i];
+          if (!el) continue;
+          const tag = String(el.tagName || "").toUpperCase();
+          if (tag === "TABLE" && !el.classList?.contains?.("eo-doc-chart-data")) {
+            const curTableIdx = tOrdinal++;
+            if (filterTableIdx !== null && curTableIdx !== filterTableIdx) continue;
+            const trs = Array.from(el.querySelectorAll?.("tr") || []);
+            const rows = trs.map((tr) =>
+              Array.from(tr.querySelectorAll?.("th, td") || []).map((td) => String(td.textContent || "").trim()),
+            ).filter((r) => r.length > 0);
+            if (rows.length > 0) tables.push({ tableIndex: curTableIdx, paragraphIndex: i, rows });
+          } else {
+            const txt = String(el.textContent || "").trim();
+            if (txt) bodyParas.push({ paragraphIndex: i, text: txt });
+          }
+        }
+      }
+
+      const tableSums = [];
+      const matched = [];
+      const mismatched = [];
+
+      for (const tbl of tables) {
+        const rows = tbl.rows;
+        const colCount = rows.reduce((m, r) => Math.max(m, r.length), 0);
+        const headerRow = rows[0] || [];
+        const prevPara = bodyParas.find((p) => p.paragraphIndex === tbl.paragraphIndex - 1);
+        const tableUnit = detectUnitScaleFromText(headerRow.join(" ") + " " + (prevPara?.text || ""));
+
+        const totalRowIndices = new Set();
+        for (let r = 1; r < rows.length; r += 1) {
+          if (TOTAL_LABEL_RE.test(String(rows[r][0] || "").trim())) totalRowIndices.add(r);
+        }
+        const totalColIndices = new Set();
+        for (let c = 1; c < colCount; c += 1) {
+          if (TOTAL_LABEL_RE.test(String(headerRow[c] || "").trim())) totalColIndices.add(c);
+        }
+
+        // Column sums
+        for (let c = 0; c < colCount; c += 1) {
+          const colHeader = String(headerRow[c] || `열 ${c + 1}`).trim();
+          const colUnit = detectUnitScaleFromText(colHeader).scale !== 1 ? detectUnitScaleFromText(colHeader) : tableUnit;
+          let sum = 0;
+          let numCount = 0;
+          for (let r = 1; r < rows.length; r += 1) {
+            if (totalRowIndices.has(r)) continue;
+            const parsed = parseTableNumericCell(rows[r][c]);
+            if (parsed) {
+              sum += parsed.rawValue;
+              numCount += 1;
+            }
+          }
+          if (numCount < 2) continue;
+          let statedTotal = null;
+          for (const trIdx of totalRowIndices) {
+            const st = parseTableNumericCell(rows[trIdx]?.[c]);
+            if (st) {
+              statedTotal = st.rawValue;
+              if (numbersMatchWithScale(sum, colUnit.scale, st.rawValue, st.scale === 1 ? colUnit.scale : st.scale)) {
+                matched.push({ kind: "table_column_total", tableIndex: tbl.tableIndex, label: colHeader, expected: sum, actual: st.rawValue });
+              } else {
+                mismatched.push({
+                  kind: "table_column_total",
+                  tableIndex: tbl.tableIndex,
+                  label: colHeader,
+                  expected: sum,
+                  actual: st.rawValue,
+                  delta: st.rawValue - sum,
+                });
+              }
+              break;
+            }
+          }
+          tableSums.push({
+            tableIndex: tbl.tableIndex,
+            paragraphIndex: tbl.paragraphIndex,
+            kind: "column",
+            label: colHeader,
+            sum,
+            scale: colUnit.scale,
+            unit: colUnit.unit,
+            ...(statedTotal !== null ? { statedTotal } : {}),
+          });
+        }
+
+        // Row sums (when a row has >= 2 numeric data columns and/or a total column)
+        for (let r = 1; r < rows.length; r += 1) {
+          if (totalRowIndices.has(r)) continue;
+          const rowLabel = String(rows[r][0] || `행 ${r + 1}`).trim();
+          let sum = 0;
+          let numCount = 0;
+          for (let c = 1; c < colCount; c += 1) {
+            if (totalColIndices.has(c)) continue;
+            const parsed = parseTableNumericCell(rows[r][c]);
+            if (parsed) {
+              sum += parsed.rawValue;
+              numCount += 1;
+            }
+          }
+          if (numCount < 2) continue;
+          for (const tcIdx of totalColIndices) {
+            const st = parseTableNumericCell(rows[r][tcIdx]);
+            if (st) {
+              if (numbersMatchWithScale(sum, tableUnit.scale, st.rawValue, st.scale === 1 ? tableUnit.scale : st.scale)) {
+                matched.push({ kind: "table_row_total", tableIndex: tbl.tableIndex, label: rowLabel, expected: sum, actual: st.rawValue });
+              } else {
+                mismatched.push({
+                  kind: "table_row_total",
+                  tableIndex: tbl.tableIndex,
+                  label: rowLabel,
+                  expected: sum,
+                  actual: st.rawValue,
+                  delta: st.rawValue - sum,
+                });
+              }
+              break;
+            }
+          }
+          tableSums.push({
+            tableIndex: tbl.tableIndex,
+            paragraphIndex: tbl.paragraphIndex,
+            kind: "row",
+            label: rowLabel,
+            sum,
+            scale: tableUnit.scale,
+            unit: tableUnit.unit,
+          });
+        }
+      }
+
+      // Cross-check surrounding body paragraphs against computed table sums
+      for (const para of bodyParas) {
+        const cited = extractBodyNumbers(para.text);
+        if (cited.length === 0) continue;
+        const hasTotalHint = BODY_TOTAL_HINT_RE.test(para.text);
+        for (const num of cited) {
+          const nearTables = tableSums.filter((ts) => Math.abs(ts.paragraphIndex - para.paragraphIndex) <= 12);
+          if (nearTables.length === 0) continue;
+          const matchingLabelTargets = nearTables.filter((ts) => {
+            const cleanLbl = ts.label.replace(/\([^)]*\)/g, "").trim();
+            return cleanLbl.length >= 2 && para.text.includes(cleanLbl);
+          });
+          const candidates = matchingLabelTargets.length > 0 ? matchingLabelTargets : (hasTotalHint ? nearTables : []);
+          if (candidates.length === 0) continue;
+          const hit = candidates.find((ts) => numbersMatchWithScale(ts.sum, ts.scale, num.rawValue, num.scale));
+          if (hit) {
+            matched.push({
+              kind: "body_vs_table_sum",
+              tableIndex: hit.tableIndex,
+              label: hit.label,
+              expected: hit.sum,
+              actual: num.rawValue,
+              paragraphIndex: para.paragraphIndex,
+              snippet: num.context,
+            });
+          } else if (hasTotalHint) {
+            const refSum = candidates[0];
+            mismatched.push({
+              kind: "body_vs_table_sum",
+              tableIndex: refSum.tableIndex,
+              label: refSum.label,
+              expected: refSum.sum,
+              actual: num.rawValue,
+              delta: num.rawValue - refSum.sum,
+              paragraphIndex: para.paragraphIndex,
+              snippet: num.context,
+            });
+          }
+        }
+      }
+
+      const lines = [`[본문·표 수치 검증] 표 ${tables.length}개 · 문단 ${bodyParas.length}개 · 일치 ${matched.length}건 · 불일치 ${mismatched.length}건`];
+      for (const m of mismatched.slice(0, 16)) {
+        const locTxt = Number.isInteger(m.paragraphIndex) ? `문단 ${m.paragraphIndex + 1}` : `표 ${m.tableIndex + 1}`;
+        lines.push(`  [불일치] ${locTxt} '${m.label}': 표 합계=${m.expected}, 본문/기재=${m.actual} (차이 ${m.delta})`);
+      }
+      for (const m of matched.slice(0, 8)) {
+        const locTxt = Number.isInteger(m.paragraphIndex) ? `문단 ${m.paragraphIndex + 1}` : `표 ${m.tableIndex + 1}`;
+        lines.push(`  [일치] ${locTxt} '${m.label}': ${m.expected}`);
+      }
+      return {
+        ok: mismatched.length === 0,
+        tablesChecked: tables.length,
+        paragraphsScanned: bodyParas.length,
+        tableSums,
+        matched,
+        mismatched,
+        lines,
+      };
     }
 
     async function readHwpTableRowsTool(args = {}) {
@@ -2073,9 +2411,17 @@
       }
       if (mod === "DOC" || mod === "HWP") {
         const editor = document.getElementById("doc-editor");
-        const blocks = docBlocksOf(editor);
-        const idx = Number.isInteger(loc.paragraphIndex) ? loc.paragraphIndex : 0;
-        const target = blocks[Math.max(0, Math.min(blocks.length - 1, idx))];
+        let target = null;
+        if (Number.isInteger(loc.tableIndex) && loc.tableIndex >= 0 && editor) {
+          const docTables = Array.from(editor.querySelectorAll?.("table") || [])
+            .filter((t) => !t.classList?.contains?.("eo-doc-chart-data"));
+          target = docTables[Math.min(docTables.length - 1, loc.tableIndex)] || null;
+        }
+        if (!target) {
+          const blocks = docBlocksOf(editor);
+          const idx = Number.isInteger(loc.paragraphIndex) ? loc.paragraphIndex : 0;
+          target = blocks[Math.max(0, Math.min(blocks.length - 1, idx))];
+        }
         if (!target) return false;
         target.scrollIntoView?.({ block: "center" });
         editor.focus?.();
@@ -2123,6 +2469,7 @@
       readHwpOutlineTool,
       readHwpFieldsTool,
       readHwpTableRowsTool,
+      verifyDocNumbersTool,
       readBaseRecordsTool: (args) => host.__CONSORSOFFICE_BASE_BOARD_HOST__?.readBaseRecordsTool?.(args) || "테이블이 비어 있습니다.",
       extractPdfContext,
       searchPdfPagesTool,

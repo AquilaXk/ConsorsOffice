@@ -865,6 +865,9 @@
           copilotActions,
           sheetDataStore,
           slideDeckState,
+          invokeIpc: deps.invokeIpc,
+          extractOfficeAttachment: deps.extractOfficeAttachment,
+          getOpenTabs: deps.getOpenTabs,
           onNotify,
         });
         inlineMentions.bind();

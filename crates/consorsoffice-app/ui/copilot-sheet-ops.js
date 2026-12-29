@@ -1341,6 +1341,7 @@
     viewportRange,
     overscanRows = 16,
     maxCachedCells = MAX_SESSION_MIRROR_CELLS,
+    isStale = null,
   } = {}) {
     if (!sheet || !sheetDataStore || !store) return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0 };
     const hasReadViewport = typeof store.readViewport === "function";
@@ -1376,6 +1377,9 @@
         : await store.callSheetAction({ sessionAction: "readViewport", ...req });
     } catch {
       return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
+    }
+    if (typeof isStale === "function" && isStale()) {
+      return { ok: false, stale: true, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
     const payload = res?.answer && typeof res.answer === "object" ? res.answer : res;
     if (!payload || payload.ok === false || payload.refused) {
@@ -2038,6 +2042,395 @@
     throw new Error("지원하지 않는 시트 작업입니다: " + kind);
   }
 
+  function extractFormulaCellRefs(formula, defaultSheet) {
+    if (typeof formula !== "string" || !formula.startsWith("=")) return [];
+    const { parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const tokenRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE
+      || /((?:'(?:[^']|'')+'|[A-Za-z0-9_가-힣.-]+)!)?(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?)/g;
+    const out = [];
+    const seen = new Set();
+    const re = new RegExp(tokenRe.source, tokenRe.flags.includes("g") ? tokenRe.flags : tokenRe.flags + "g");
+    let m;
+    while ((m = re.exec(formula)) !== null) {
+      const sheetPrefix = m[1] || "";
+      const refToken = m[2] || "";
+      if (!refToken) continue;
+      if (host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.isExternalSheetPrefix?.(sheetPrefix)) continue;
+      const targetSheet = sheetPrefix ? unquoteSheetPrefix(sheetPrefix) : defaultSheet;
+      if (!targetSheet) continue;
+      const cleanToken = refToken.replace(/\$/g, "").toUpperCase();
+      if (cleanToken.includes(":")) {
+        const [a, b] = cleanToken.split(":");
+        const p1 = parseRef(a);
+        const p2 = parseRef(b);
+        if (!p1 || !p2) continue;
+        const r1 = Math.min(p1.row, p2.row), r2 = Math.max(p1.row, p2.row);
+        const c1 = Math.min(p1.col, p2.col), c2 = Math.max(p1.col, p2.col);
+        let added = 0;
+        for (let r = r1; r <= r2 && added < 64; r += 1) {
+          for (let c = c1; c <= c2 && added < 64; c += 1) {
+            const coord = refOf(r, c);
+            const key = `${targetSheet}!${coord}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              out.push({ sheet: targetSheet, cell: coord, key });
+              added += 1;
+            }
+          }
+        }
+      } else {
+        const p = parseRef(cleanToken);
+        if (!p) continue;
+        const coord = refOf(p.row, p.col);
+        const key = `${targetSheet}!${coord}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({ sheet: targetSheet, cell: coord, key });
+        }
+      }
+    }
+    return out;
+  }
+
+  function formatTraceLines(res) {
+    const lines = [`[수식 참조 추적] ${res.sheet}!${res.cell}`];
+    if (res.formula) lines.push(`수식: ${res.formula} (값: ${res.value ?? ""})`);
+    else lines.push(`값: ${res.value ?? ""}`);
+    if (Array.isArray(res.precedents) && res.precedents.length > 0) {
+      lines.push(`선행 셀(${res.precedents.length}): ${res.precedents.slice(0, 32).join(", ")}`);
+    }
+    if (Array.isArray(res.dependents) && res.dependents.length > 0) {
+      lines.push(`종속 셀(${res.dependents.length}): ${res.dependents.slice(0, 32).join(", ")}`);
+    }
+    if (Array.isArray(res.crossSheetRefs) && res.crossSheetRefs.length > 0) {
+      lines.push(`다른 시트 참조(${res.crossSheetRefs.length}): ${res.crossSheetRefs.slice(0, 32).join(", ")}`);
+    }
+    if (res.truncated) lines.push("(결과 상한으로 일부 생략)");
+    return lines;
+  }
+
+  async function traceSheetPrecedentsTool(args, deps) {
+    const { sheetDataStore, getActiveSheetName, getSheetController, sheetStoreHelpers } = deps;
+    const { parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const sc = getSheetController?.();
+    const active = getActiveSheetName();
+    if (sc && (!args.sheet || args.sheet === active)) {
+      sheetDataStore[active] = sc.snapshotDomSheetCells();
+    }
+    const sheet = String(args.sheet || active || "").trim();
+    const rawCell = String(args.cell || "").trim().toUpperCase().replace(/^[^!]+!/, "").replace(/\$/g, "");
+    const parsedCell = parseRef(rawCell);
+    if (!parsedCell) {
+      return { ok: false, sheet, cell: rawCell, error: "유효하지 않은 셀 좌표입니다.", lines: ["유효하지 않은 셀 좌표입니다."] };
+    }
+    const cell = refOf(parsedCell.row, parsedCell.col);
+    const maxDepth = Math.max(1, Math.min(5, Math.floor(Number(args.maxDepth) || 2)));
+    const store = sc?.store || sheetStoreHelpers || null;
+
+    if (typeof store?.tracePrecedents === "function") {
+      try {
+        const res = await store.tracePrecedents({ sheet, cell, maxDepth }, sheetDataStore);
+        const ans = res?.ok && res.answer ? res.answer : (res?.ok ? res : null);
+        if (ans && ans.ok !== false) {
+          return { ...ans, viaSession: true, lines: formatTraceLines(ans) };
+        }
+      } catch {
+        // Fall through to deterministic JS tracer
+      }
+    }
+
+    const MAX_TRACE_NODES = 256;
+    const rootRec = sheetDataStore?.[sheet]?.[cell];
+    const rootFormula = String(rootRec?.formula || "");
+    const rootValue = String(rootRec?.value ?? "");
+    const precedents = [];
+    const seenPrec = new Set([`${sheet}!${cell}`]);
+    const crossSheetSet = new Set();
+    let truncated = false;
+
+    const queue = [{ sheet, cell, depth: 0 }];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (cur.depth >= maxDepth) continue;
+      const rec = sheetDataStore?.[cur.sheet]?.[cur.cell];
+      const f = String(rec?.formula || "");
+      if (!f.startsWith("=")) continue;
+      for (const ref of extractFormulaCellRefs(f, cur.sheet)) {
+        if (ref.sheet !== sheet) crossSheetSet.add(ref.key);
+        if (seenPrec.has(ref.key)) continue;
+        if (precedents.length >= MAX_TRACE_NODES) {
+          truncated = true;
+          break;
+        }
+        seenPrec.add(ref.key);
+        precedents.push(ref.key);
+        queue.push({ sheet: ref.sheet, cell: ref.cell, depth: cur.depth + 1 });
+      }
+      if (truncated) break;
+    }
+
+    const dependents = [];
+    const seenDep = new Set();
+    let scannedCells = 0;
+    const targetKey = `${sheet}!${cell}`;
+    for (const sName of Object.keys(sheetDataStore || {})) {
+      const sMap = sheetDataStore[sName] || {};
+      for (const coord of Object.keys(sMap)) {
+        scannedCells += 1;
+        if (scannedCells > 50000) {
+          truncated = true;
+          break;
+        }
+        const rec = sMap[coord];
+        const f = String(rec?.formula || "");
+        if (!f.startsWith("=")) continue;
+        const refs = extractFormulaCellRefs(f, sName);
+        if (refs.some((r) => r.key === targetKey)) {
+          const depKey = `${sName}!${coord}`;
+          if (!seenDep.has(depKey) && depKey !== targetKey) {
+            if (dependents.length >= MAX_TRACE_NODES) {
+              truncated = true;
+              break;
+            }
+            seenDep.add(depKey);
+            dependents.push(depKey);
+            if (sName !== sheet) crossSheetSet.add(depKey);
+          }
+        }
+      }
+      if (truncated) break;
+    }
+
+    const out = {
+      ok: true,
+      viaSession: false,
+      sheet,
+      cell,
+      formula: rootFormula,
+      value: rootValue,
+      precedents,
+      dependents,
+      crossSheetRefs: Array.from(crossSheetSet),
+      truncated,
+    };
+    return { ...out, lines: formatTraceLines(out) };
+  }
+
+  function formatAnomalyLines(res) {
+    const lines = [`[시트 이상 탐지] ${res.sheet}!${res.range} · 총 ${Number(res.totalAnomalies) || 0}건`];
+    const dups = Array.isArray(res.duplicates) ? res.duplicates : [];
+    const fmts = Array.isArray(res.formatMismatches) ? res.formatMismatches : [];
+    const outs = Array.isArray(res.outliers) ? res.outliers : [];
+    if (dups.length > 0) {
+      lines.push(`중복(${dups.length}건): ${dups.slice(0, 8).map((d) => `${d.row ?? d.cell ?? "?"}행(${d.key ?? d.value ?? ""})`).join(", ")}`);
+    }
+    if (fmts.length > 0) {
+      lines.push(`서식·타입 불일치(${fmts.length}건): ${fmts.slice(0, 8).map((f) => `${f.cell || "?"}(${f.reason || f.kind || ""})`).join(", ")}`);
+    }
+    if (outs.length > 0) {
+      lines.push(`수치 이상치(${outs.length}건): ${outs.slice(0, 8).map((o) => `${o.cell || "?"}=${o.value ?? ""}`).join(", ")}`);
+    }
+    if (res.truncated) lines.push("(검사 상한으로 일부 생략)");
+    return lines;
+  }
+
+  async function detectSheetAnomaliesTool(args, deps) {
+    const { sheetDataStore, getActiveSheetName, getSheetController, sheetStoreHelpers } = deps;
+    const { colIndex, colName, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const sc = getSheetController?.();
+    const active = getActiveSheetName();
+    if (sc && (!args.sheet || args.sheet === active)) {
+      sheetDataStore[active] = sc.snapshotDomSheetCells();
+    }
+    const sheet = String(args.sheet || active || "").trim();
+    const rawRange = String(args.range || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+    const box = parseRangeBox1(rawRange);
+    if (!box) {
+      return { ok: false, sheet, range: rawRange, error: "유효하지 않은 범위입니다.", lines: ["유효하지 않은 범위입니다."] };
+    }
+    const method = ["all", "duplicates", "format", "outliers"].includes(String(args.method || "all"))
+      ? String(args.method || "all")
+      : "all";
+    const keyColumn = typeof args.keyColumn === "string" && args.keyColumn.trim() ? args.keyColumn.trim() : undefined;
+    const store = sc?.store || sheetStoreHelpers || null;
+
+    if (typeof store?.detectAnomalies === "function") {
+      try {
+        const res = await store.detectAnomalies(
+          { sheet, range: rawRange, ...(keyColumn ? { keyColumn } : {}), method },
+          sheetDataStore,
+        );
+        const ans = res?.ok && res.answer ? res.answer : (res?.ok ? res : null);
+        if (ans && ans.ok !== false) {
+          return { ...ans, viaSession: true, lines: formatAnomalyLines(ans) };
+        }
+      } catch {
+        // Fall through to deterministic JS anomaly scanner
+      }
+    }
+
+    const MAX_SCAN_CELLS = 100000;
+    const MAX_PER_KIND = 128;
+    const cols = box.c2 - box.c1 + 1;
+    const rows = box.r2 - box.r1 + 1;
+    let truncated = false;
+    let maxRow = box.r2;
+    if (rows * cols > MAX_SCAN_CELLS) {
+      maxRow = box.r1 + Math.max(1, Math.floor(MAX_SCAN_CELLS / Math.max(1, cols))) - 1;
+      truncated = true;
+    }
+    const map = sheetDataStore?.[sheet] || {};
+    const headerNames = new Map();
+    let headerTextCount = 0;
+    for (let c = box.c1; c <= box.c2; c += 1) {
+      const v = String(map[refOf(box.r1, c)]?.value ?? "").trim();
+      headerNames.set(c, v);
+      if (v && !Number.isFinite(Number(v.replace(/,/g, "")))) headerTextCount += 1;
+    }
+    const hasHeader = maxRow > box.r1 && headerTextCount >= Math.max(1, Math.ceil(cols / 2));
+    const dataStart = hasHeader ? box.r1 + 1 : box.r1;
+
+    let keyColIdx = null;
+    if (keyColumn) {
+      for (const [c, hdr] of headerNames.entries()) {
+        if (hdr && hdr.toLowerCase() === keyColumn.toLowerCase()) {
+          keyColIdx = c;
+          break;
+        }
+      }
+      if (keyColIdx === null && /^[A-Za-z]{1,3}$/.test(keyColumn)) {
+        const idx = colIndex(keyColumn.toUpperCase());
+        if (idx >= box.c1 && idx <= box.c2) keyColIdx = idx;
+      }
+    }
+
+    const duplicates = [];
+    const formatMismatches = [];
+    const outliers = [];
+    const seenKeys = new Map();
+    const colNumeric = new Map();
+    const colText = new Map();
+    let scannedRows = 0;
+    let scannedCells = 0;
+
+    for (let r = dataStart; r <= maxRow; r += 1) {
+      scannedRows += 1;
+      const rowVals = [];
+      let nonEmpty = false;
+      for (let c = box.c1; c <= box.c2; c += 1) {
+        scannedCells += 1;
+        const ref = refOf(r, c);
+        const rec = map[ref];
+        const rawVal = String(rec?.value ?? "");
+        const trimmed = rawVal.trim();
+        rowVals.push(trimmed);
+        if (trimmed !== "") nonEmpty = true;
+
+        if (method === "all" || method === "format") {
+          if (rawVal !== "" && (rawVal !== trimmed || /\s{2,}/.test(trimmed))) {
+            if (formatMismatches.length < MAX_PER_KIND) {
+              formatMismatches.push({ cell: ref, value: rawVal, reason: "불필요한 공백" });
+            } else truncated = true;
+          } else if (FORMULA_ERROR_CODES.has(trimmed.toUpperCase())) {
+            if (formatMismatches.length < MAX_PER_KIND) {
+              formatMismatches.push({ cell: ref, value: rawVal, reason: "수식 오류" });
+            } else truncated = true;
+          }
+        }
+        if (trimmed !== "") {
+          const cleanNumStr = trimmed.replace(/[₩$€£¥,\s]/g, "");
+          const n = Number(cleanNumStr);
+          if (rec?.t !== "s" && cleanNumStr !== "" && Number.isFinite(n)) {
+            if (!colNumeric.has(c)) colNumeric.set(c, []);
+            colNumeric.get(c).push({ row: r, cell: ref, value: n });
+          } else {
+            if (!colText.has(c)) colText.set(c, []);
+            colText.get(c).push({ row: r, cell: ref, value: trimmed });
+          }
+        }
+      }
+      if (!nonEmpty) continue;
+      if (method === "all" || method === "duplicates") {
+        const keyVal = keyColIdx !== null ? rowVals[keyColIdx - box.c1] : rowVals.join("\u001F");
+        if (keyVal !== "") {
+          if (seenKeys.has(keyVal)) {
+            if (duplicates.length < MAX_PER_KIND) {
+              duplicates.push({
+                row: r,
+                firstRow: seenKeys.get(keyVal),
+                column: keyColIdx !== null ? colName(keyColIdx) : undefined,
+                key: keyVal,
+              });
+            } else truncated = true;
+          } else {
+            seenKeys.set(keyVal, r);
+          }
+        }
+      }
+    }
+
+    // Type-mismatch check on numeric-majority columns
+    if (method === "all" || method === "format") {
+      for (const [c, nums] of colNumeric.entries()) {
+        const texts = colText.get(c) || [];
+        if (nums.length >= 3 && texts.length > 0 && texts.length < nums.length) {
+          for (const t of texts) {
+            if (formatMismatches.length < MAX_PER_KIND) {
+              formatMismatches.push({ cell: t.cell, value: t.value, reason: "숫자 열 내 문자열 혼입" });
+            } else {
+              truncated = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // IQR / Z-score numeric outlier detection
+    if (method === "all" || method === "outliers") {
+      for (const [, nums] of colNumeric.entries()) {
+        if (nums.length < 4) continue;
+        const vals = nums.map((x) => x.value).sort((a, b) => a - b);
+        const q1 = vals[Math.floor((vals.length - 1) * 0.25)];
+        const q3 = vals[Math.floor((vals.length - 1) * 0.75)];
+        const iqr = q3 - q1;
+        const loFence = q1 - 1.5 * iqr;
+        const hiFence = q3 + 1.5 * iqr;
+        const mean = vals.reduce((acc, v) => acc + v, 0) / vals.length;
+        const variance = vals.reduce((acc, v) => acc + (v - mean) ** 2, 0) / vals.length;
+        const std = Math.sqrt(variance);
+        for (const item of nums) {
+          const z = std > 0 ? Math.abs((item.value - mean) / std) : 0;
+          const isIqrOut = iqr > 0 && (item.value < loFence || item.value > hiFence);
+          const isZOut = std > 0 && z >= 2.5;
+          if (isIqrOut || isZOut) {
+            if (outliers.length < MAX_PER_KIND) {
+              outliers.push({ cell: item.cell, value: item.value, zScore: Math.round(z * 100) / 100 });
+            } else {
+              truncated = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    const out = {
+      ok: true,
+      viaSession: false,
+      sheet,
+      range: rawRange,
+      scannedRows,
+      scannedCells,
+      duplicates,
+      formatMismatches,
+      outliers,
+      totalAnomalies: duplicates.length + formatMismatches.length + outliers.length,
+      truncated,
+    };
+    return { ...out, lines: formatAnomalyLines(out) };
+  }
+
   host.__CONSORSOFFICE_COPILOT_SHEET_OPS__ = Object.freeze({
     EXTENDED_SHEET_KINDS,
     VECTOR_SHEET_KINDS,
@@ -2059,5 +2452,7 @@
     collectSheetFormulaErrors,
     readSheetRangeTool,
     findSheetCellsTool,
+    traceSheetPrecedentsTool,
+    detectSheetAnomaliesTool,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

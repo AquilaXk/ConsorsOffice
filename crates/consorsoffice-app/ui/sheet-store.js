@@ -882,6 +882,24 @@
       return callOpenSession("vectorOp", req, onDone);
     }
 
+    // Bounded formula precedent/dependent/cross-sheet tracer (sessionAction: "tracePrecedents").
+    function tracePrecedents(payload, sheetsMap) {
+      const req = payload && typeof payload === "object" ? { ...payload } : {};
+      const targetSheets = sheetsMap || req.sheetsMap || null;
+      delete req.sheetsMap;
+      if (targetSheets) return runOnSession(targetSheets, req, "tracePrecedents", () => {});
+      return callOpenSession("tracePrecedents", req);
+    }
+
+    // Bounded anomaly scanner: duplicates, format mismatches, numeric outliers (sessionAction: "detectAnomalies").
+    function detectAnomalies(payload, sheetsMap) {
+      const req = payload && typeof payload === "object" ? { ...payload } : {};
+      const targetSheets = sheetsMap || req.sheetsMap || null;
+      delete req.sheetsMap;
+      if (targetSheets) return runOnSession(targetSheets, req, "detectAnomalies", () => {});
+      return callOpenSession("detectAnomalies", req);
+    }
+
     // One retry after a reset covers an expired or evicted session. `null` sends the caller to the
     // stateless command: after two failures, and at once for a sheet set the engine refused for
     // size (the engine already dropped that session, so reopening it would only repeat the load).
@@ -1149,6 +1167,8 @@
       readViewport,
       summarizeSheet,
       runVectorOp,
+      tracePrecedents,
+      detectAnomalies,
       sessionValue,
       getMirrorStats: () => ({
         tracked: session.tracked,

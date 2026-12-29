@@ -873,7 +873,7 @@ test("P0-1, P0-2, P0-3, P0-4, P1-5, P1-7, P2-9: full copilot-ui live choreograph
   const docRevs = ui.revisions.list().filter((r) => r.actor === "ai" && r.module === "DOC");
   assert.ok(docRevs.length >= 1, "DOC AI edit recorded in revisionStore");
   assert.equal(docRevs.at(-1).storageKind, "doc-delta", "DOC AI edit stores compact doc-delta instead of cloning full snapshots twice");
-  assert.equal(fullSnapCount, 1, "only single pre-undo snapshot captured, no duplicate afterSnapshot full clone");
+  assert.equal(fullSnapCount, 0, "P2-12 skips captureWorkspaceSnapshot(false) when collectDocDeltaIndices returns a valid delta list");
   const revertDocRes = await ui.revisions.revertAiRevision(docRevs.at(-1).id, { includeSubsequentHuman: true });
   assert.equal(revertDocRes.ok, true, "1-click AI revert works via applyDocBlockDelta");
   assert.equal(editor.children.length, 4, "reverted appended DOC block cleanly");
@@ -918,6 +918,7 @@ test("P0-1, P0-2, P0-3, P0-4, P1-5, P1-7, P2-9: full copilot-ui live choreograph
   const vpEl = document.getElementById("sheet-viewport");
   vpEl.scrollTop = 2400;
   vpEl.dispatchEvent({ type: "scroll", target: vpEl });
+  clock.advance(80);
   await flushAsyncTurns(4);
   assert.ok(readViewportCalls.length > beforeScrollReads, "scrolling 200k session-backed sheet invokes syncVisibleViewportFromSession -> readViewport");
 

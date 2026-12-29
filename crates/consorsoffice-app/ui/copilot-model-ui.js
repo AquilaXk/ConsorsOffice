@@ -1265,6 +1265,7 @@
       syncModelButton,
       currentProviderPayload,
       currentInstructions: () => instructions?.current?.() || "",
+      currentStylePreset: () => instructions?.getState?.()?.preset || "default",
       supportsVision: (kind = providerKind, model = providerModel) => Boolean(catalog.supportsVision?.(kind, model, discoveredByProvider)),
       setFastModel,
       getFastModel,

@@ -50,7 +50,206 @@
     return kinds.some((kind) => TEXT_REPLACE_KINDS.has(kind)) && kinds.every((kind) => TEXT_REPLACE_KINDS.has(kind) || kind === "doc.append");
   }
 
-  const REVIEW_ACTIONS = new Set(["accept", "insert-below", "reject", "keep", "discard"]);
+  const REVIEW_ACTIONS = new Set(["accept", "insert-below", "reject", "keep", "discard", "keep_mine", "merge_ai"]);
+
+  /** 연산 목록이 건드리는 셀 좌표·범위·문단 인덱스를 추출한다(충돌 감지용). */
+  function extractTouchedTargets(mod, operations, activeSheet = "") {
+    const ops = Array.isArray(operations) ? operations : [];
+    const sheetRefs = new Map();
+    const sheetRanges = [];
+    const docBlockIndices = new Set();
+    const addSheetRef = (sheet, coord) => {
+      const sh = String(sheet || activeSheet || "");
+      const ref = String(coord || "").trim().toUpperCase();
+      if (!ref) return;
+      let set = sheetRefs.get(sh);
+      if (!set) {
+        set = new Set();
+        sheetRefs.set(sh, set);
+      }
+      set.add(ref);
+    };
+    const parseBox = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.parseRangeBox1;
+    for (const op of ops) {
+      if (!op || typeof op !== "object") continue;
+      const kind = opKind(op);
+      if (mod === "SHEET") {
+        const sh = String(op.sheet || activeSheet || "");
+        if (kind === "sheet.write" && Array.isArray(op.cells)) {
+          for (const c of op.cells) addSheetRef(sh, c?.coord);
+        } else if (kind === "sheet.note" && (op.coord || op.cell)) {
+          addSheetRef(sh, op.coord || op.cell);
+        } else if (op.range && parseBox) {
+          const box = parseBox(op.range);
+          if (box) sheetRanges.push({ sheet: sh, ...box });
+        }
+      } else if (mod === "DOC" || mod === "HWP") {
+        if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table" || kind === "doc.table_patch_rows") {
+          const idx = Number(op.index);
+          if (Number.isInteger(idx) && idx >= 0) docBlockIndices.add(idx);
+        } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+          const idx = Number(op.paragraphIndex ?? op.index);
+          if (Number.isInteger(idx) && idx >= 0) docBlockIndices.add(idx);
+        } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          for (const rep of op.replacements) {
+            const idx = Number(rep?.index);
+            if (Number.isInteger(idx) && idx >= 0) docBlockIndices.add(idx);
+          }
+        } else if (kind === "doc.replace_paragraphs") {
+          const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+          const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start;
+          for (let i = start; i <= Math.min(end, start + 2048); i += 1) docBlockIndices.add(i);
+        }
+      }
+    }
+    return { sheetRefs, sheetRanges, docBlockIndices };
+  }
+
+  /**
+   * `aiBaseRev` 대비 사용자 편집과의 셀·블록 단위 충돌을 판정한다.
+   * `touchedRefs` (예: `{ sheet, refs: ["B2"] }` 또는 `["Sheet1!B2"]`) 및 `touchedBlocks` (`[0, 2]`)를 비교한다.
+   */
+  function detectStagedCollision(change, liveCtx = {}) {
+    if (!change || !Array.isArray(change.operations) || change.operations.length === 0) {
+      return { hasCollision: false, conflictCells: [], conflictBlocks: [] };
+    }
+    const baseRev = Number(change.aiBaseRev);
+    const liveRev = Number(liveCtx.liveEpoch);
+    if (Number.isFinite(baseRev) && Number.isFinite(liveRev) && liveRev === baseRev && !liveCtx.forceCheck) {
+      return { hasCollision: false, conflictCells: [], conflictBlocks: [] };
+    }
+    const mod = String(change.mod || liveCtx.mod || "").toUpperCase();
+    const activeSheet = String(liveCtx.activeSheet || change.sheet || "");
+    const targets = extractTouchedTargets(mod, change.operations, activeSheet);
+    const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    const conflictCells = [];
+    const conflictBlocks = [];
+    const seenCell = new Set();
+
+    if (mod === "SHEET") {
+      const checkRef = (sheet, rawCoord) => {
+        const sh = String(sheet || activeSheet || "");
+        const coord = String(rawCoord || "").trim().toUpperCase();
+        if (!coord) return;
+        const key = `${sh}!${coord}`;
+        if (seenCell.has(key)) return;
+        const directHit = targets.sheetRefs.get(sh)?.has(coord) === true
+          || (sh === activeSheet && targets.sheetRefs.get("")?.has(coord) === true);
+        let rangeHit = false;
+        if (!directHit && parseRef && targets.sheetRanges.length > 0) {
+          const p = parseRef(coord);
+          if (p) {
+            rangeHit = targets.sheetRanges.some((box) =>
+              (!box.sheet || box.sheet === sh) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
+            );
+          }
+        }
+        if (directHit || rangeHit) {
+          seenCell.add(key);
+          conflictCells.push({ sheet: sh, coord, ref: key });
+        }
+      };
+
+      const touched = liveCtx.touchedRefs;
+      if (Array.isArray(touched)) {
+        for (const item of touched) {
+          if (typeof item === "string") {
+            const bang = item.indexOf("!");
+            if (bang > 0) checkRef(item.slice(0, bang), item.slice(bang + 1));
+            else checkRef(activeSheet, item);
+          } else if (item && typeof item === "object") {
+            checkRef(item.sheet || activeSheet, item.coord || item.cell || item.ref);
+          }
+        }
+      } else if (touched && typeof touched === "object" && Array.isArray(touched.refs)) {
+        for (const r of touched.refs) checkRef(touched.sheet || activeSheet, r);
+      }
+
+      // Live baseValues comparison when explicit touchedRefs are absent.
+      if (conflictCells.length === 0 && change.baseValues && liveCtx.sheetDataStore) {
+        for (const [sh, refs] of targets.sheetRefs.entries()) {
+          const liveStore = liveCtx.sheetDataStore[sh] || {};
+          const baseStore = change.baseValues[sh] || {};
+          for (const coord of refs) {
+            const prevRaw = String(baseStore[coord] ?? "");
+            const liveEntry = liveStore[coord];
+            const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
+            if (liveRaw !== prevRaw) checkRef(sh, coord);
+          }
+        }
+      }
+    } else if (mod === "DOC" || mod === "HWP") {
+      if (Array.isArray(liveCtx.touchedBlocks)) {
+        for (const idx of liveCtx.touchedBlocks) {
+          if (Number.isInteger(idx) && targets.docBlockIndices.has(idx)) {
+            conflictBlocks.push({ index: idx });
+          }
+        }
+      }
+      if (conflictBlocks.length === 0 && change.baseBlockTexts && Array.isArray(liveCtx.liveBlockTexts)) {
+        for (const idx of targets.docBlockIndices) {
+          const prev = change.baseBlockTexts[idx];
+          const cur = liveCtx.liveBlockTexts[idx];
+          if (prev !== undefined && cur !== undefined && cur !== prev) {
+            conflictBlocks.push({ index: idx, before: prev, userText: cur });
+          }
+        }
+      }
+    }
+
+    return {
+      hasCollision: conflictCells.length > 0 || conflictBlocks.length > 0,
+      conflictCells,
+      conflictBlocks,
+    };
+  }
+
+  /** 충돌 셀·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
+  function filterConflictingOperations(mod, operations, conflictCells = [], conflictBlocks = [], activeSheet = "") {
+    const cellSet = new Set();
+    for (const c of conflictCells) {
+      if (typeof c === "string") {
+        const up = c.trim().toUpperCase();
+        cellSet.add(up);
+        const bang = up.indexOf("!");
+        if (bang > 0) cellSet.add(up.slice(bang + 1));
+      } else if (c && typeof c === "object") {
+        const coord = String(c.coord || c.cell || "").trim().toUpperCase();
+        const sh = String(c.sheet || activeSheet || "");
+        if (coord) {
+          cellSet.add(`${sh}!${coord}`);
+          if (!sh || sh === activeSheet) cellSet.add(coord);
+        }
+      }
+    }
+    const blockSet = new Set(conflictBlocks.map((b) => (typeof b === "number" ? b : Number(b?.index))).filter(Number.isInteger));
+    const out = [];
+    for (const op of Array.isArray(operations) ? operations : []) {
+      if (!op || typeof op !== "object") continue;
+      const kind = opKind(op);
+      if (mod === "SHEET" && kind === "sheet.write" && Array.isArray(op.cells)) {
+        const sh = String(op.sheet || activeSheet || "");
+        const kept = op.cells.filter((cell) => {
+          const coord = String(cell?.coord || "").trim().toUpperCase();
+          return !cellSet.has(`${sh}!${coord}`) && !cellSet.has(coord);
+        });
+        if (kept.length > 0) out.push({ ...op, cells: kept });
+        continue;
+      }
+      if ((mod === "DOC" || mod === "HWP") && blockSet.size > 0) {
+        if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          const kept = op.replacements.filter((rep) => !blockSet.has(Number(rep?.index)));
+          if (kept.length > 0) out.push({ ...op, replacements: kept });
+          continue;
+        }
+        if ((kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment") && blockSet.has(Number(op.paragraphIndex ?? op.index))) {
+          continue;
+        }
+      }
+      out.push(op);
+    }
+    return out;
+  }
 
   const entryStatus = (entry) => (entry?.status ? entry.status : "pending");
   const pendingEntries = (change) => (Array.isArray(change?.changes?.entries) ? change.changes.entries.filter((e) => entryStatus(e) === "pending") : []);
@@ -141,8 +340,11 @@
     }
   }
 
-  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 초안은 유지·되돌리기. */
+  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 충돌 검토는 내 수정 유지·AI 병합 커밋·거절, 초안은 유지·되돌리기. */
   function reviewActions(change) {
+    if (change?.state === "conflict") {
+      return [["keep_mine", "내 수정 유지"], ["merge_ai", "AI 병합 커밋"], ["discard", "거절"]];
+    }
     if (change?.state === "pending") {
       const multi = pendingCount(change) >= 2;
       return [
@@ -156,7 +358,7 @@
 
   /** 다음 요청이나 문서 전환으로 결정이 없어진 변경: 대기 중인 미리보기는 거절하고 초안은 유지한다. */
   function settle(change) {
-    if (change?.state === "pending") change.state = "rejected";
+    if (change?.state === "pending" || change?.state === "conflict") change.state = "rejected";
     else if (change?.state === "draft") change.state = "kept";
   }
 
@@ -294,6 +496,9 @@
       onPresenceState,
       onPresenceExit,
       isInstantApply,
+      cameraFsm,
+      onConflictDetected,
+      onReviewSettled,
     } = deps;
 
     function itemHandlersFor(msg) {
@@ -342,6 +547,16 @@
           : copilotActions.fingerprint(change.mod, curOps) === change.fingerprint;
         if (token !== getActiveRunToken() || change.state !== "pending") return;
         if (!freshOk) {
+          const collision = typeof copilotActions.detectStagedCollision === "function"
+            ? copilotActions.detectStagedCollision(change)
+            : null;
+          if (collision?.hasCollision) {
+            change.phase = "CONFLICT_REVIEW";
+            change.conflictCells = collision.conflictCells || [];
+            change.conflictBlocks = collision.conflictBlocks || [];
+            cameraFsm?.detectCollision?.(change.conflictCells);
+            onConflictDetected?.(msg, collision);
+          }
           copilotActions.clearPreview();
           change.state = "stale";
           onPresenceExit?.({ immediate: true });
@@ -407,9 +622,82 @@
           msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
         }
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
+        cameraFsm?.accept?.();
+        onReviewSettled?.(msg, "accepted");
         onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
         return !appliedRes.interrupted;
       }, below ? { prepare: (ops) => copilotActions.insertBelowOperations(msg.change.mod, ops) } : {});
+    }
+
+    /** STREAMING 또는 STAGED_REVIEW 중 사용자 편집과의 셀·블록 충돌을 감지해 `CONFLICT_REVIEW`로 전이한다. */
+    function detectCollision(msg, liveCtx = {}) {
+      const change = msg?.change;
+      if (!change || (change.state !== "pending" && change.state !== "conflict")) return null;
+      const collision = typeof copilotActions.detectStagedCollision === "function"
+        ? copilotActions.detectStagedCollision(change, liveCtx)
+        : detectStagedCollision(change, liveCtx);
+      if (!collision?.hasCollision) return collision;
+      change.phase = "CONFLICT_REVIEW";
+      change.state = "conflict";
+      change.conflictCells = collision.conflictCells || [];
+      change.conflictBlocks = collision.conflictBlocks || [];
+      cameraFsm?.detectCollision?.(change.conflictCells);
+      onConflictDetected?.(msg, collision);
+      renderThread({ keepScroll: true });
+      syncComposerControls();
+      return collision;
+    }
+
+    /** `CONFLICT_REVIEW`에서 `keep_mine` | `merge_ai` | `discard` 선택을 처리한다. */
+    async function resolveConflict(msg, choice) {
+      const change = msg?.change;
+      if (!change || isBusy()) return false;
+      const isConflict = change.phase === "CONFLICT_REVIEW" || change.state === "conflict" || (change.state === "stale" && (change.conflictCells?.length > 0 || change.conflictBlocks?.length > 0));
+      if (!isConflict) return false;
+      const action = String(choice || "").trim();
+      if (action === "discard") {
+        for (const entry of change.changes?.entries || []) {
+          if (entryStatus(entry) === "pending") entry.status = "rejected";
+        }
+        change.state = "rejected";
+        change.phase = "IDLE";
+        change.conflictCells = [];
+        change.conflictBlocks = [];
+        copilotActions.discardShadow?.();
+        copilotActions.clearPreview();
+        cameraFsm?.resolveConflict?.("discard");
+        onReviewSettled?.(msg, "discarded");
+        onPresenceExit?.({ immediate: true });
+        renderThread();
+        syncComposerControls();
+        return true;
+      }
+      if (action !== "keep_mine" && action !== "merge_ai") return false;
+      const baseOps = pendingOperations(change);
+      const nextOps = action === "keep_mine"
+        ? filterConflictingOperations(change.mod, baseOps, change.conflictCells, change.conflictBlocks, change.sheet || "")
+        : baseOps;
+      change.conflictCells = [];
+      change.conflictBlocks = [];
+      change.phase = "STAGED_REVIEW";
+      if (nextOps.length === 0) {
+        change.state = "rejected";
+        copilotActions.discardShadow?.();
+        copilotActions.clearPreview();
+        cameraFsm?.resolveConflict?.(action);
+        onReviewSettled?.(msg, "kept_mine");
+        onPresenceExit?.();
+        renderThread();
+        syncComposerControls();
+        return true;
+      }
+      change.operations = nextOps;
+      change.changes = copilotActions.buildChanges ? copilotActions.buildChanges(change.mod, nextOps) : change.changes;
+      change.fingerprint = copilotActions.fingerprint(change.mod, nextOps);
+      change.state = "pending";
+      cameraFsm?.resolveConflict?.(action);
+      await accept(msg);
+      return true;
     }
 
     async function acceptItem(msg, entry) {
@@ -472,14 +760,18 @@
     }
 
     function reject(msg) {
-      if (msg?.change?.state !== "pending" || isBusy()) return;
+      if ((msg?.change?.state !== "pending" && msg?.change?.state !== "conflict") || isBusy()) return;
       for (const entry of msg.change.changes?.entries || []) {
         if (entryStatus(entry) === "pending") entry.status = "rejected";
       }
       const anyAccepted = (msg.change.changes?.entries || []).some((e) => e.status === "accepted");
       msg.change.state = anyAccepted ? "accepted" : "rejected";
+      msg.change.phase = "IDLE";
       msg.updatedInPlace = anyAccepted && Boolean(msg.applied);
+      copilotActions.discardShadow?.();
       copilotActions.clearPreview();
+      cameraFsm?.cancel?.();
+      onReviewSettled?.(msg, "rejected");
       onPresenceExit?.();
       renderThread();
       panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
@@ -510,12 +802,16 @@
       showPendingPreview,
       syncOverlayState,
       itemHandlersFor,
+      detectCollision,
+      resolveConflict,
       reviewHandlers: {
         accept,
         "insert-below": (msg) => accept(msg, { below: true }),
         reject,
         keep,
         discard,
+        keep_mine: (msg) => resolveConflict(msg, "keep_mine"),
+        merge_ai: (msg) => resolveConflict(msg, "merge_ai"),
       },
     };
   }
@@ -531,6 +827,9 @@
     pendingCount,
     pendingOperations,
     adjustRemainingDocIndices,
+    extractTouchedTargets,
+    detectStagedCollision,
+    filterConflictingOperations,
     createChangeReviewController,
     classifyEditMode,
     canInsertBelow,

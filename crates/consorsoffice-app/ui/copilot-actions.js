@@ -47,7 +47,10 @@
       activatePane, captureWorkspaceSnapshot, restoreWorkspaceSnapshot, commitDeferredUndoSnapshot, performWorkspaceUndo,
       getHistoryMutationEpoch, beginHistoryGroup, endHistoryGroup, noteActivity,
       extractEditableDocumentText, localScrubPii, onAiEditCommitted, onAiTurnUndone,
+      sheetHistory: injectedSheetHistory, sheetStoreHelpers: injectedSheetStoreHelpers, canAutoScroll,
     } = deps;
+    const getSheetHistory = () => injectedSheetHistory || getSheetController?.()?.sheetHistory || null;
+    const getSheetStoreHelpers = () => getSheetController?.()?.store || injectedSheetStoreHelpers || null;
 
     const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
     const { clipCodePoints } = host.__CONSORSOFFICE_COPILOT_TEXT__;
@@ -89,7 +92,13 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       goToPdfPage: (page) => extOps.locatePdfTarget({ page }),
     });
-    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations) {
+    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null } = {}) {
+      if (sheetDeltaRecord) {
+        const epochAfter = getHistoryMutationEpoch?.();
+        lastUndoEntry = { turnId, sheetDeltaRecord, epoch: epochAfter };
+        onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], sheetDeltaRecord, epochAfter });
+        return;
+      }
       commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
       const epochAfter = getHistoryMutationEpoch?.();
       lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: epochAfter };
@@ -343,9 +352,83 @@
       return { selection: {}, context: {} };
     }
 
+    function buildCompactSheetSummaryFallback(sheetName, map, maxBytes = 1536) {
+      const clipBytes = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes
+        || ((t, b) => String(t || "").slice(0, Math.floor(b / 3)));
+      const colHeaders = new Map();
+      const colStats = new Map();
+      let maxRow = 0;
+      let maxCol = 0;
+      let totalCells = 0;
+      for (const coord of Object.keys(map || {})) {
+        const rec = map[coord];
+        if (!rec || (!rec.formula && String(rec.value ?? "") === "")) continue;
+        const p = parseRef(coord);
+        if (!p) continue;
+        totalCells += 1;
+        if (p.row > maxRow) maxRow = p.row;
+        if (p.col > maxCol) maxCol = p.col;
+        if (p.row === 1) {
+          colHeaders.set(p.col, String(rec.value ?? rec.formula ?? "").trim().slice(0, 32));
+        } else {
+          let st = colStats.get(p.col);
+          if (!st) {
+            st = { num: 0, text: 0, formula: 0, samples: [] };
+            colStats.set(p.col, st);
+          }
+          if (rec.formula) st.formula += 1;
+          else if (rec.t !== "s" && String(rec.value ?? "").trim() !== "" && Number.isFinite(Number(rec.value))) st.num += 1;
+          else st.text += 1;
+          if (st.samples.length < 2) st.samples.push(String(rec.value ?? rec.formula ?? "").slice(0, 24));
+        }
+      }
+      const cols = [];
+      for (let c = 1; c <= Math.min(maxCol, 24); c += 1) {
+        const st = colStats.get(c);
+        const type = !st ? "empty" : st.formula > 0 ? "formula" : st.num >= st.text ? "number" : "text";
+        cols.push({
+          col: colName(c),
+          header: colHeaders.get(c) || "",
+          type,
+          ...(st?.samples?.length ? { samples: st.samples } : {}),
+        });
+      }
+      const summaryObj = { sheet: sheetName, rows: maxRow, cols: maxCol, nonEmpty: totalCells, schema: cols };
+      const rawJson = JSON.stringify(summaryObj);
+      return clipBytes(rawJson, maxBytes);
+    }
+
     async function extractContextAsync(mod = getActiveModule(), options = {}) {
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         return extOps.extractHwpContextAsync(options.target || null);
+      }
+      if (mod === "SHEET") {
+        const base = extractContext(mod, options);
+        const sheetName = base?.context?.sheet?.name || getActiveSheetName();
+        const totalCells = Number(base?.context?.sheet?.totalCells) || Object.keys(sheetDataStore[sheetName] || {}).length;
+        if (totalCells > MAX_CONTEXT_CELLS) {
+          const store = getSheetStoreHelpers();
+          let schemaSummary = "";
+          if (typeof store?.summarizeSheet === "function") {
+            try {
+              const res = await store.summarizeSheet(sheetName, { sheetsMap: sheetDataStore, maxBytes: 1536 });
+              if (res?.ok && res.answer) {
+                schemaSummary = typeof res.answer === "string" ? res.answer : JSON.stringify(res.answer);
+              }
+            } catch {
+              schemaSummary = "";
+            }
+          }
+          if (!schemaSummary) {
+            schemaSummary = buildCompactSheetSummaryFallback(sheetName, sheetDataStore[sheetName], 1536);
+          }
+          if (schemaSummary && base?.context?.sheet) {
+            base.context.sheet.schemaSummary = schemaSummary;
+            base.context.sheet.cells = [];
+            base.context.sheet.totalCells = totalCells;
+          }
+        }
+        return base;
       }
       return extractContext(mod, options);
     }
@@ -509,6 +592,42 @@
       sc.syncSheetFormatToolbar?.();
     }
 
+    function executeDocTablePatchRows(editor, existing, op, locations) {
+      const idx = Number(op?.index);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+        throw new Error("표 행 패치 대상 문단 번호가 범위를 벗어났습니다.");
+      }
+      const targetEl = existing[idx];
+      const tableEl = String(targetEl?.tagName || "").toUpperCase() === "TABLE" ? targetEl : targetEl?.querySelector?.("table");
+      if (!tableEl) throw new Error("지정한 문단에 편집할 표가 없습니다.");
+      const rows = Array.isArray(op?.rows) ? op.rows : [];
+      if (rows.length === 0 || rows.length > 256) throw new Error("표 행 패치 행 수가 허용 범위(1~256행)를 벗어났습니다.");
+      const startRow = Math.max(0, Number(op?.startRow) || 0);
+      const tbody = tableEl.querySelector?.("tbody") || tableEl;
+      let trList = Array.from(tableEl.querySelectorAll?.("tr") || []);
+      for (let rOff = 0; rOff < rows.length; rOff += 1) {
+        const rowData = Array.isArray(rows[rOff]) ? rows[rOff] : [];
+        const rIdx = startRow + rOff;
+        let tr = trList[rIdx];
+        if (!tr) {
+          tr = document.createElement("tr");
+          tbody.appendChild(tr);
+          trList = Array.from(tableEl.querySelectorAll?.("tr") || []);
+        }
+        const cells = Array.from(tr.querySelectorAll?.("td, th") || []);
+        for (let c = 0; c < rowData.length; c += 1) {
+          let td = cells[c];
+          if (!td) {
+            td = document.createElement("td");
+            tr.appendChild(td);
+          }
+          td.textContent = String(rowData[c] ?? "");
+        }
+      }
+      locations.push({ module: "DOC", label: `표 행 패치 (문단 ${idx + 1}, ${rows.length}행)`, paragraphIndex: idx });
+      return true;
+    }
+
     function executeDocOperation(kind, op, locations) {
       const editor = document.getElementById("doc-editor");
       if (!editor) throw new Error("문서 편집 영역을 찾을 수 없습니다.");
@@ -521,6 +640,9 @@
 
       const existing = docBlocksOf(editor);
       const tracking = Boolean(docHtml?.isTrackChangesActive?.(editor));
+      if (kind === "doc.table_patch_rows") {
+        return executeDocTablePatchRows(editor, existing, op, locations);
+      }
       if (kind === editMode.INSERT_BELOW_KIND) {
         editMode.applyInserts({ document, docHtml, editor, existing, inserts: op.inserts, tracking, buildBlock: (item) => buildDocBlockElement(document, item), locations });
         return true;
@@ -785,11 +907,61 @@
       }
 
       if (mod === "SLIDE") getWorkspacePanels()?.syncActiveSlideDomStylesToDeck?.();
-      const beforeSnap = options.beforeSnap || captureWorkspaceSnapshot(false);
+      const sheetHistory = mod === "SHEET" && !options.beforeSnap && !options.dryRun ? getSheetHistory() : null;
+      const computeSheetScope = () => {
+        const bySheet = Object.create(null);
+        let needsAll = false;
+        let addsSheets = false;
+        const parts = new Set(["sheetRowCounts"]);
+        const addRef = (sh, ref) => {
+          if (!bySheet[sh]) bySheet[sh] = [];
+          bySheet[sh].push(ref);
+        };
+        for (const op of operations) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          const sh = String(op?.sheet || getActiveSheetName());
+          if (kind === "sheet.write" && Array.isArray(op.cells)) {
+            for (const c of op.cells) {
+              const coord = String(c?.coord || "").trim().toUpperCase();
+              if (coord) addRef(sh, coord);
+            }
+          } else if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.format") && op.range) {
+            const box = sheetOps?.parseRangeBox1?.(op.range);
+            if (box && (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) <= 50000) {
+              for (let r = box.r1; r <= box.r2; r += 1) {
+                for (let c = box.c1; c <= box.c2; c += 1) addRef(sh, refOf(r, c));
+              }
+            } else {
+              needsAll = true;
+            }
+          } else if (kind === "sheet.merge_by_schema") {
+            addsSheets = true;
+            needsAll = true;
+            parts.add("sheetOrder");
+          } else {
+            needsAll = true;
+            parts.add("sheetLayout");
+            parts.add("sheetRules");
+          }
+        }
+        if (needsAll) return { sheets: "all", addsSheets, parts: [...parts] };
+        return { bySheet, addsSheets, parts: [...parts] };
+      };
+      const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope()) : null;
+      const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
       const startEpoch = getHistoryMutationEpoch?.();
       const derivedLocations = [];
       let touchedSheet = null;
       const writtenFormulas = new Map();
+      const dirtyRefsBySheet = new Map();
+      const recordDirtyRef = (sh, ref) => {
+        let list = dirtyRefsBySheet.get(sh);
+        if (!list) {
+          list = [];
+          dirtyRefsBySheet.set(sh, list);
+        }
+        list.push(ref);
+      };
       let touchedDoc = false;
       let focusSlideIdx = null;
       let touchedBaseOrBoard = false;
@@ -810,34 +982,66 @@
             }
           }
         } else {
-          for (const op of operations) {
-            if (!op || typeof op !== "object") throw new Error("유효하지 않은 코파일럿 작업 항목입니다.");
-            const kind = String(op.op || op.type || op.kind || "").trim();
-            if (kind === "sheet.write" || kind === "sheet.format" || kind === "sheet.chart" || sheetOps?.EXTENDED_SHEET_KINDS?.has(kind)) {
-              const sheetName = String(op.sheet || getActiveSheetName());
-              if (!Object.hasOwn(sheetDataStore, sheetName)) {
-                if (sheetName !== getActiveSheetName()) throw new Error("없는 시트입니다: " + sheetName);
-                sheetDataStore[sheetName] = Object.create(null);
+          const runMainLoop = async () => {
+            for (const op of operations) {
+              if (!op || typeof op !== "object") throw new Error("유효하지 않은 코파일럿 작업 항목입니다.");
+              const kind = String(op.op || op.type || op.kind || "").trim();
+              if (kind === "sheet.write" || kind === "sheet.format" || kind === "sheet.chart" || sheetOps?.EXTENDED_SHEET_KINDS?.has(kind)) {
+                const sheetName = kind === "sheet.merge_by_schema" ? String(op.targetSheet || getActiveSheetName()) : String(op.sheet || getActiveSheetName());
+                if (!Object.hasOwn(sheetDataStore, sheetName)) {
+                  if (kind !== "sheet.merge_by_schema" && sheetName !== getActiveSheetName()) throw new Error("없는 시트입니다: " + sheetName);
+                  sheetDataStore[sheetName] = Object.create(null);
+                }
+                touchedSheet = op.destSheet ? String(op.destSheet) : sheetName;
+                if (kind === "sheet.write") {
+                  if (!writtenFormulas.has(sheetName)) writtenFormulas.set(sheetName, new Set());
+                  executeSheetWrite(op, sheetDataStore[sheetName], sheetName, derivedLocations, writtenFormulas.get(sheetName));
+                  for (const c of Array.isArray(op.cells) ? op.cells : []) {
+                    const coord = String(c?.coord || "").trim().toUpperCase();
+                    if (coord) recordDirtyRef(sheetName, coord);
+                  }
+                } else if (kind === "sheet.format") {
+                  executeSheetFormat(op, sheetDataStore[sheetName], sheetName, derivedLocations);
+                } else if (kind === "sheet.chart") {
+                  executeSheetChart(op, sheetName, derivedLocations);
+                } else if (sheetOps?.VECTOR_SHEET_KINDS?.has(kind)) {
+                  const vecRes = await sheetOps.executeVectorSheetOp(kind, op, {
+                    sheetName,
+                    sheetDataStore,
+                    sheetRowCounts,
+                    locations: derivedLocations,
+                    getSheetController,
+                    sheetStoreHelpers: getSheetStoreHelpers(),
+                  });
+                  for (const ref of vecRes?.dirtyRefs || []) recordDirtyRef(sheetName, ref);
+                } else {
+                  sheetOps.executeExtendedSheetOp(kind, op, { sheetName, sheetDataStore, sheetRowCounts, locations: derivedLocations });
+                }
+              } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.table_patch_rows" || kind === "doc.scrub_pii" || kind === editMode.INSERT_BELOW_KIND) {
+                touchedDoc = (await executeDocOperation(kind, op, derivedLocations)) || touchedDoc;
+              } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
+                focusSlideIdx = executeSlideOperation(kind, op, derivedLocations);
+              } else {
+                throw new Error("지원하지 않는 코파일럿 작업입니다: " + kind);
               }
-              touchedSheet = op.destSheet ? String(op.destSheet) : sheetName;
-              if (kind === "sheet.write") {
-                if (!writtenFormulas.has(sheetName)) writtenFormulas.set(sheetName, new Set());
-                executeSheetWrite(op, sheetDataStore[sheetName], sheetName, derivedLocations, writtenFormulas.get(sheetName));
-              }
-              else if (kind === "sheet.format") executeSheetFormat(op, sheetDataStore[sheetName], sheetName, derivedLocations);
-              else if (kind === "sheet.chart") executeSheetChart(op, sheetName, derivedLocations);
-              else sheetOps.executeExtendedSheetOp(kind, op, { sheetName, sheetDataStore, sheetRowCounts, locations: derivedLocations });
-            } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.scrub_pii" || kind === editMode.INSERT_BELOW_KIND) {
-              touchedDoc = (await executeDocOperation(kind, op, derivedLocations)) || touchedDoc;
-            } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
-              focusSlideIdx = executeSlideOperation(kind, op, derivedLocations);
-            } else {
-              throw new Error("지원하지 않는 코파일럿 작업입니다: " + kind);
             }
+          };
+          const editorEl = (mod === "DOC" || mod === "HWP") ? document.getElementById("doc-editor") : null;
+          const docBatch = host.__CONSORSOFFICE_DOC_BATCH__;
+          if (editorEl && typeof docBatch?.withDocBatch === "function") {
+            await docBatch.withDocBatch(editorEl, runMainLoop);
+          } else {
+            await runMainLoop();
           }
         }
 
-        if (touchedSheet) await flushSheetEvaluationAndFormats(touchedSheet, [...(writtenFormulas.get(touchedSheet) || [])]);
+        if (touchedSheet) {
+          const sc = getSheetController();
+          for (const [sh, refs] of dirtyRefsBySheet.entries()) {
+            if (refs.length > 0) sc?.markCellsDirty?.(sh, refs);
+          }
+          await flushSheetEvaluationAndFormats(touchedSheet, [...(writtenFormulas.get(touchedSheet) || [])]);
+        }
         if (touchedDoc) {
           host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
           host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
@@ -860,7 +1064,14 @@
           throw new Error(reason + " (그 사이 다른 편집이 있어 앞서 적용한 변경을 되돌리지 않았습니다)");
         }
         try {
-          await restoreWorkspaceSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
+          if (pendingSheetStep && sheetHistory) {
+            const committed = sheetHistory.commit(pendingSheetStep, { compact: false });
+            if (committed && typeof performWorkspaceUndo === "function") {
+              await performWorkspaceUndo();
+            }
+          } else if (beforeSnap) {
+            await restoreWorkspaceSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
+          }
         } catch (restoreErr) {
           throw new Error(reason + " (앞서 적용한 변경을 되돌리지 못했습니다: " + String(restoreErr?.message || restoreErr) + ")");
         }
@@ -869,7 +1080,8 @@
 
       // `noCommit`: 한 턴의 되돌리기 한 단계는 부르는 쪽이 마지막에 한 번 남긴다(실제 조작과 섞어 적용할 때).
       if (!options.dryRun && !options.noCommit) {
-        recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations);
+        const sheetDeltaRecord = pendingSheetStep && sheetHistory ? sheetHistory.commit(pendingSheetStep) : null;
+        recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, { sheetDeltaRecord });
         noteActivity?.();
       }
       return { applied: true, locations: derivedLocations };
@@ -879,6 +1091,7 @@
       if (typeof host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__ !== "function") return { ok: true, issues: [] };
       return host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__(mod, operations, {
         document, invokeIpc, slideDeckState, getActiveSlideIndex, sheetDataStore, sheetRowCounts, sheetOps,
+        sheetStoreHelpers: getSheetStoreHelpers(),
         getActiveSheetName, getSheetController, docBlocksOf, buildDocBlockElement, executeSlideOperation,
         getHwpSnapshot: extOps.getHwpSnapshot,
         forInsertBelow: options.forInsertBelow === true,
@@ -926,6 +1139,8 @@
 
     const readExecutors = {
       read_doc_blocks: (args, ctx) => extOps.readDocBlocksTool(ctx?.mod || getActiveModule(), args, docBlocksOf),
+      read_hwp_outline: (args) => extOps.readHwpOutlineTool?.(args) || Promise.resolve({ outlineSummary: "", items: [] }),
+      read_hwp_table_rows: (args) => extOps.readHwpTableRowsTool?.(args) || Promise.resolve({ rows: [], lines: [] }),
       read_base_records: (args) => extOps.readBaseRecordsTool(args),
       read_slides: (args) => slideRead.readSlidesTool(args),
       read_sheet_range: (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
@@ -950,7 +1165,7 @@
 
     async function executeReadTool(mod, toolName, args) {
       const entry = toolRegistry?.getTool(toolName);
-      if (entry?.category === "read" && typeof entry.execute === "function") return entry.execute(args || {}, { mod });
+      if ((entry?.category === "read" || entry?.category === "read_ext") && typeof entry.execute === "function") return entry.execute(args || {}, { mod });
       const fn = readExecutors[toolName];
       if (fn) return fn(args || {}, { mod });
       throw new Error("알 수 없는 조회 도구입니다: " + toolName);
@@ -971,8 +1186,9 @@
           throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
         }
       }
-      // 내장 HWP 편집기는 되돌리기를 편집기가 맡는다(`applyOperations`가 그 경로를 탄다): 작업공간 스냅숏이 필요 없다.
-      const beforeSnap = mod === "HWP" && extOps.getEmbedHwpHost() ? undefined : captureWorkspaceSnapshot(false);
+      // 내장 HWP 편집기와 delta 기반 SHEET 세션은 전체 작업공간 스냅숏(`captureWorkspaceSnapshot`)을 뜨지 않는다.
+      const useSheetDelta = mod === "SHEET" && Boolean(getSheetHistory());
+      const beforeSnap = (mod === "HWP" && extOps.getEmbedHwpHost()) || useSheetDelta ? undefined : captureWorkspaceSnapshot(false);
       // instantApply 기본값(true) 또는 움직임 줄이기 상태에서는 가짜 포인터·타이핑 연출을 건너뛰고 즉시 반영한다.
       const instant = options.instantApply !== undefined
         ? Boolean(options.instantApply)
@@ -984,7 +1200,9 @@
       // 포인터가 실제 화면 요소를 조작하는 구간이 있으면 그 흐름이 맡는다. 움직임 줄이기가 켜져 있으면 조작도 연출도 없이 바로 적용한다.
       const segments = isReducedMotion() ? [] : realTurn.segment(mod, operations);
       if (segments.some((segment) => segment.real)) return realTurn.apply(mod, mode, operations, turnId, segments, beforeSnap);
-      const run = performer.perform(mod, operations);
+      const run = performer.perform(mod, operations, {
+        canAutoScroll: typeof options.canAutoScroll === "function" ? options.canAutoScroll : canAutoScroll,
+      });
       activeRun = run;
       let result;
       try {
@@ -1099,6 +1317,26 @@
       return editMode.toInsertBelowOperations(operations, reader);
     }
 
+    function detectStagedCollision(change, liveCtx = {}) {
+      const editor = document.getElementById("doc-editor");
+      const liveBlockTexts = (change?.mod === "DOC" || change?.mod === "HWP") && editor
+        ? docBlocksOf(editor).map((el) => (docHtml ? docHtml.serializeBlockForContext(el) : String(el.textContent || "")))
+        : undefined;
+      return editMode.detectStagedCollision(change, {
+        activeSheet: getActiveSheetName(),
+        sheetDataStore,
+        liveEpoch: getHistoryMutationEpoch?.(),
+        liveBlockTexts,
+        ...liveCtx,
+      });
+    }
+
+    function toSideBySideCompareOps(operations) {
+      return sheetOps?.toSideBySideCompareOps
+        ? sheetOps.toSideBySideCompareOps(operations, sheetDataStore, getActiveSheetName())
+        : operations;
+    }
+
     const locateTarget = (loc) => extOps.locateTarget?.(loc, { docBlocksOf }) ?? Promise.resolve(false);
 
     return {
@@ -1113,6 +1351,13 @@
       normalizeOperations, editProbe, insertBelowOperations, verifyApplyOperations, isPerforming: () => activeRun !== null,
       buildChanges: preview.buildChanges, fingerprint: preview.fingerprint, renderChangeList: preview.renderList,
       showDocPreview: preview.showDocOverlays, showPreview: preview.showOverlays, setPreviewBusy: preview.setBusy, clearPreview: preview.clear,
+      stageShadowPatch: preview.stageShadowPatch,
+      getShadowPatch: preview.getShadowPatch,
+      showSheetShadowOverlay: preview.showSheetShadowOverlay,
+      discardShadow: preview.discardShadow,
+      getSweepController: preview.getSweepController,
+      detectStagedCollision,
+      toSideBySideCompareOps,
       canUndoTurn, hasUndoEntry, undoLastTurn, locateTarget,
       clearUndo: () => { lastUndoEntry = null; },
     };

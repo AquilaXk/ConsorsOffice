@@ -1582,6 +1582,17 @@
   --copilot-presence-dot-size: 6px;
   --copilot-presence-pulse-duration: 1.4s;
   --copilot-presence-exit-duration: 220ms;
+  --copilot-diff-planned-bg: rgba(22, 163, 74, 0.16);
+  --copilot-diff-planned-border: rgba(22, 163, 74, 0.65);
+  --copilot-diff-warning-bg: rgba(217, 119, 6, 0.18);
+  --copilot-diff-warning-border: rgba(217, 119, 6, 0.72);
+  --copilot-diff-warning-fg: #92400e;
+  --copilot-diff-deleted-bg: rgba(220, 38, 38, 0.16);
+  --copilot-diff-deleted-border: rgba(220, 38, 38, 0.68);
+  --copilot-diff-deleted-fg: #991b1b;
+  --copilot-sweep-band-bg: rgba(109, 40, 217, 0.14);
+  --copilot-sweep-band-edge: rgba(109, 40, 217, 0.62);
+  --copilot-audit-z: 10050;
 
   /* 홈 화면 토큰: 좌측 확장자 레일 + 사이드바 + 본문 카드(최근 문서·템플릿·갤러리) */
   --home-canvas-bg: var(--ui-bg);
@@ -1777,6 +1788,16 @@
   --copilot-presence-reading: #38bdf8;
   --copilot-presence-editing: #a78bfa;
   --copilot-presence-reviewing: #fbbf24;
+  --copilot-diff-planned-bg: rgba(74, 222, 128, 0.18);
+  --copilot-diff-planned-border: rgba(74, 222, 128, 0.65);
+  --copilot-diff-warning-bg: rgba(251, 191, 36, 0.2);
+  --copilot-diff-warning-border: rgba(251, 191, 36, 0.74);
+  --copilot-diff-warning-fg: #fde68a;
+  --copilot-diff-deleted-bg: rgba(248, 113, 113, 0.2);
+  --copilot-diff-deleted-border: rgba(248, 113, 113, 0.72);
+  --copilot-diff-deleted-fg: #fecaca;
+  --copilot-sweep-band-bg: rgba(167, 139, 250, 0.2);
+  --copilot-sweep-band-edge: rgba(167, 139, 250, 0.76);
 
   /* 홈 화면 다크 토큰 */
   --home-canvas-bg: var(--doc-workspace);

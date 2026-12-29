@@ -3051,3 +3051,269 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   font: inherit;
   font-size: var(--font-size-sm);
 }
+
+/* AI 커서 숨기기 토글 활성 상태 (WCAG 2.2.2) */
+#btn-copilot-cursor-toggle[aria-pressed="true"] {
+  background: var(--copilot-accent);
+  color: var(--copilot-foreground);
+}
+
+/* 비파괴 Shadow Diff 의미 오버레이 (초록: 예정, 호박색: 주의/형식 변환, 빨강: 삭제 요약) */
+.eo-copilot-cell-diff--planned {
+  background: var(--copilot-diff-planned-bg);
+  border: 1px solid var(--copilot-diff-planned-border);
+}
+
+.eo-copilot-cell-diff--warning {
+  background: var(--copilot-diff-warning-bg);
+  border: 1px solid var(--copilot-diff-warning-border);
+  color: var(--copilot-diff-warning-fg);
+}
+
+.eo-copilot-cell-diff--deleted {
+  background: var(--copilot-diff-deleted-bg);
+  border: 1px solid var(--copilot-diff-deleted-border);
+  color: var(--copilot-diff-deleted-fg);
+}
+
+/* 60fps DOC 컴포지터 전용 가시 뷰포트 스윕 띠 (transform + opacity만 사용, gradient 금지) */
+.eo-copilot-doc-sweep-band {
+  position: absolute;
+  height: var(--copilot-u-9);
+  pointer-events: none;
+  background: var(--copilot-sweep-band-bg);
+  border-bottom: 2px solid var(--copilot-sweep-band-edge);
+  will-change: transform, opacity;
+  z-index: var(--copilot-audit-z);
+}
+
+/* 형제 top-layer 검토 바 컨테이너 (#eo-copilot-cursor-layer 바깥, aria-hidden 없음) */
+.eo-copilot-review-bar-layer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  pointer-events: none;
+  overflow: visible;
+  z-index: var(--copilot-audit-z);
+}
+
+.eo-copilot-review-bar-layer:popover-open {
+  display: block;
+}
+
+/* 인라인 수식 감사 바 (Formula Audit Bar) */
+.eo-copilot-audit-bar {
+  position: fixed;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--copilot-u-2);
+  padding: var(--copilot-u-1_5) var(--copilot-u-2_5);
+  background: var(--copilot-popover);
+  color: var(--copilot-foreground);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-lg);
+  box-shadow: var(--copilot-menu-shadow);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  z-index: var(--copilot-audit-z);
+}
+
+.eo-copilot-audit-bar[hidden] {
+  display: none;
+}
+
+.eo-copilot-audit-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  min-width: 0;
+}
+
+.eo-copilot-audit-actor {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--copilot-u-1_5);
+  border-radius: var(--copilot-radius-sm);
+  background: var(--copilot-presence-color);
+  color: var(--copilot-presence-fg);
+  font-weight: 600;
+}
+
+.eo-copilot-audit-formula {
+  max-width: var(--copilot-u-48);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--copilot-u-1_5);
+  background: var(--copilot-code-bg);
+  border: 1px solid var(--copilot-code-border);
+  border-radius: var(--copilot-radius-sm);
+  font-family: monospace;
+  font-size: var(--copilot-font-xs);
+  color: var(--copilot-foreground);
+}
+
+.eo-copilot-audit-formula[hidden] {
+  display: none;
+}
+
+.eo-copilot-audit-count {
+  color: var(--copilot-muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.eo-copilot-audit-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--copilot-u-1_5);
+  border-radius: var(--copilot-radius-sm);
+  background: var(--copilot-diff-warning-bg);
+  border: 1px solid var(--copilot-diff-warning-border);
+  color: var(--copilot-diff-warning-fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eo-copilot-audit-warn[hidden] {
+  display: none;
+}
+
+.eo-copilot-audit-conflict {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--copilot-u-1_5);
+  border-radius: var(--copilot-radius-sm);
+  background: var(--copilot-diff-deleted-bg);
+  border: 1px solid var(--copilot-diff-deleted-border);
+  color: var(--copilot-diff-deleted-fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eo-copilot-audit-conflict[hidden] {
+  display: none;
+}
+
+.eo-copilot-audit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+}
+
+.eo-copilot-audit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  padding: var(--copilot-u-1) var(--copilot-u-2);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-control);
+  background: var(--copilot-background);
+  color: var(--copilot-foreground);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.eo-copilot-audit-btn:hover:not(:disabled) {
+  background: var(--copilot-ghost-hover);
+}
+
+.eo-copilot-audit-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+.eo-copilot-audit-btn:disabled {
+  opacity: var(--copilot-disabled-opacity);
+  cursor: default;
+}
+
+.eo-copilot-audit-btn--primary {
+  background: var(--copilot-primary);
+  color: var(--copilot-primary-foreground);
+  border-color: var(--copilot-primary);
+}
+
+.eo-copilot-audit-btn--primary:hover:not(:disabled) {
+  background: var(--copilot-primary-hover);
+  border-color: var(--copilot-primary-hover);
+}
+
+.eo-copilot-audit-kbd {
+  padding: 0 var(--copilot-u-1);
+  border-radius: var(--copilot-radius-sm);
+  border: 1px solid var(--copilot-border);
+  background: var(--copilot-muted);
+  color: var(--copilot-muted-foreground);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+}
+
+/* Wave 2A Follow AI 필 · 오프스크린 에지 배지 · 카메라 배지 · 4Hz 액션 티커 스타일 */
+.eo-copilot-follow-pill,
+.eo-copilot-edge-badge,
+.eo-copilot-camera-badge {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  padding: var(--copilot-u-1) var(--copilot-u-2_5);
+  background: var(--copilot-popover);
+  color: var(--copilot-foreground);
+  border: 1px solid var(--copilot-presence-border);
+  border-radius: var(--copilot-pill-radius);
+  box-shadow: var(--copilot-popover-ring);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  cursor: pointer;
+}
+
+.eo-copilot-follow-pill:hover,
+.eo-copilot-edge-badge:hover,
+.eo-copilot-camera-badge:hover {
+  background: var(--copilot-presence-soft);
+}
+
+.eo-copilot-follow-pill:focus-visible,
+.eo-copilot-edge-badge:focus-visible,
+.eo-copilot-camera-badge:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+.eo-copilot-follow-pill[hidden],
+.eo-copilot-edge-badge[hidden],
+.eo-copilot-camera-badge[hidden] {
+  display: none;
+}
+
+.eo-copilot-ticker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  max-width: var(--copilot-u-48);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--copilot-muted-foreground);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eo-copilot-doc-sweep-band {
+    display: none;
+  }
+}

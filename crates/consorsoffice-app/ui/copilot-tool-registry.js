@@ -10,6 +10,11 @@
   const MAX_BOARD_COORD = 100000;
   const MAX_PDF_MARKUP_CHARS = 200;
   const MAX_PDF_OVERLAY_CHARS = 100;
+  const MAX_TABLE_PATCH_ROWS = 256;
+  const MAX_TABLE_PATCH_CELLS = 4096;
+  const ALLOWED_NORMALIZERS = new Set([
+    "trim_whitespace", "collapse_spaces", "date_iso", "number_clean", "uppercase", "lowercase", "phone_kr",
+  ]);
   const PDF_CONTROL_CHAR = /[\u0000-\u001F\u007F-\u009F]/;
   const compareNames = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
@@ -141,6 +146,39 @@
         start: { type: "integer", minimum: 0 },
         count: { type: "integer", minimum: 1, maximum: 20 },
       }, ["start", "count"]),
+    },
+    // ---- HWP 확장 읽기 도구 (엔진 공유 읽기 목록과 분리된 로컬 HWP 브리지 전용)
+    {
+      name: "read_hwp_outline",
+      aliases: ["hwp.read_outline"],
+      title: "HWP 문서 개요 읽기",
+      description: "HWP 문서의 제목 계층·표 목록·스타일 요약(1.5KB 이하)을 읽는다.",
+      category: "read_ext",
+      modules: ["HWP"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        maxItems: { type: "integer", minimum: 1, maximum: 512 },
+        maxBytes: { type: "integer", minimum: 256, maximum: 32768 },
+      }),
+    },
+    {
+      name: "read_hwp_table_rows",
+      aliases: ["hwp.read_table_rows"],
+      title: "HWP 표 행 읽기",
+      description: "HWP 표의 지정 행 범위를 커서 기반으로 안전하게 읽는다.",
+      category: "read_ext",
+      modules: ["HWP"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+        controlIndex: { type: "integer", minimum: 0 },
+        startRow: { type: "integer", minimum: 0 },
+        rowCount: { type: "integer", minimum: 1, maximum: 256 },
+        cursor: { type: "string" },
+        maxBytes: { type: "integer", minimum: 256, maximum: 262144 },
+      }, ["index"]),
     },
     // ---- 편집(Edit) 액션 도구
     {
@@ -295,6 +333,23 @@
       }, ["action", "index"]),
     },
     {
+      name: "doc.table_patch_rows",
+      aliases: ["table_patch_rows"],
+      title: "표 행 일괄 수정",
+      description: "문서 또는 HWP 표의 지정 시작 행부터 여러 행을 다중 쪽 레이아웃을 보존하며 원자적으로 수정합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+        controlIndex: { type: "integer", minimum: 0 },
+        startRow: { type: "integer", minimum: 0 },
+        rows: { type: "array", items: { type: "array", items: { type: "string" } } },
+        preserveLayout: { type: "boolean" },
+      }, ["index", "rows"]),
+    },
+    {
       name: "doc.insert_below",
       title: "문단 아래에 삽입",
       description: "기존 문단을 유지한 채 바로 아래에 새 문단을 삽입합니다.",
@@ -431,6 +486,51 @@
         cell: { type: "string" },
         text: { type: "string" },
       }),
+    },
+    {
+      name: "sheet.apply_range_formula",
+      title: "시트 범위 수식 일괄 적용",
+      description: "지정 범위 전체에 상대 참조를 자동 보정해 수식을 결정적으로 적용합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string", minLength: 1 },
+        formula: { type: "string", minLength: 2 },
+      }, ["range", "formula"]),
+    },
+    {
+      name: "sheet.normalize_column",
+      title: "시트 열 값 정규화",
+      description: "지정 열 범위의 공백·날짜·숫자·대소문자·전화번호 형식을 결정적으로 정규화합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string", minLength: 1 },
+        normalizer: { type: "string", minLength: 1 },
+        locale: { type: "string" },
+      }, ["range", "normalizer"]),
+    },
+    {
+      name: "sheet.merge_by_schema",
+      title: "시트 스키마 기준 병합",
+      description: "여러 시트의 열 머리글과 별칭을 맞춰 대상 시트로 결정적으로 병합합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sourceSheets: { type: "array", items: { type: "string" } },
+        targetSheet: { type: "string", minLength: 1 },
+        headerAliases: { type: "object" },
+        deduplicateBy: { type: "string" },
+        includeSourceCol: { type: "boolean" },
+      }, ["sourceSheets", "targetSheet"]),
     },
     {
       name: "slide.add",
@@ -755,6 +855,46 @@
     } else if (kind === "sheet.note") {
       if (!String(op.coord || op.cell || "").trim()) {
         issues.push(`연산 #${index + 1}(sheet.note): 대상 셀 좌표(coord 또는 cell)가 비어 있습니다.`);
+      }
+    } else if (kind === "sheet.apply_range_formula") {
+      const range = String(op.range || "").trim();
+      const formula = String(op.formula || "").trim();
+      if (!range) issues.push(`연산 #${index + 1}(sheet.apply_range_formula): 대상 범위(range)가 비어 있습니다.`);
+      if (!formula.startsWith("=") || formula.length < 2) {
+        issues.push(`연산 #${index + 1}(sheet.apply_range_formula): 수식(formula)은 '='로 시작해야 합니다.`);
+      }
+    } else if (kind === "sheet.normalize_column") {
+      if (!String(op.range || "").trim()) {
+        issues.push(`연산 #${index + 1}(sheet.normalize_column): 대상 범위(range)가 비어 있습니다.`);
+      }
+      if (!ALLOWED_NORMALIZERS.has(String(op.normalizer || "").trim())) {
+        issues.push(`연산 #${index + 1}(sheet.normalize_column): 지원하지 않는 정규화 규칙입니다(${String(op.normalizer || "")}).`);
+      }
+    } else if (kind === "sheet.merge_by_schema") {
+      const src = Array.isArray(op.sourceSheets) ? op.sourceSheets : [];
+      if (src.length === 0 || src.length > 32) {
+        issues.push(`연산 #${index + 1}(sheet.merge_by_schema): sourceSheets는 1~32개여야 합니다.`);
+      }
+      const target = String(op.targetSheet || "").trim();
+      if (!target || /[:\\/?*\[\]]/.test(target) || target.length > 31) {
+        issues.push(`연산 #${index + 1}(sheet.merge_by_schema): 대상 시트 이름(targetSheet)이 올바르지 않습니다.`);
+      }
+    } else if (kind === "doc.table_patch_rows") {
+      const rows = Array.isArray(op.rows) ? op.rows : [];
+      if (rows.length === 0 || rows.length > MAX_TABLE_PATCH_ROWS) {
+        issues.push(`연산 #${index + 1}(doc.table_patch_rows): rows는 1~${MAX_TABLE_PATCH_ROWS}행이어야 합니다.`);
+      }
+      let totalCells = 0;
+      for (let r = 0; r < rows.length; r += 1) {
+        if (!Array.isArray(rows[r]) || rows[r].length === 0) {
+          issues.push(`연산 #${index + 1}(doc.table_patch_rows): ${r + 1}번째 행이 비어 있습니다.`);
+          break;
+        }
+        totalCells += rows[r].length;
+        if (totalCells > MAX_TABLE_PATCH_CELLS) {
+          issues.push(`연산 #${index + 1}(doc.table_patch_rows): 총 셀 수가 상한(${MAX_TABLE_PATCH_CELLS})을 초과했습니다.`);
+          break;
+        }
       }
     } else if (kind === "slide.add_element") {
       const hasNested = op.element && typeof op.element === "object" && !Array.isArray(op.element);

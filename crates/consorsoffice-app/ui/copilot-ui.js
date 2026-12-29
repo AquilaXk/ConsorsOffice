@@ -33,6 +33,26 @@
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);
     const prefsApi = host.__CONSORSOFFICE_COPILOT_PREFS__;
     const uiPrefsStore = prefsApi?.createCopilotPrefsStore?.({ catalog: host.__CONSORSOFFICE_COPILOT_CATALOG__ }) || null;
+    let hideAiCursorOverride = null;
+    let activeCursorInstance = null;
+    const isAiCursorHidden = () => {
+      if (hideAiCursorOverride !== null) return hideAiCursorOverride;
+      return Boolean(uiPrefsStore?.getHideAiCursor?.());
+    };
+    const setAiCursorHidden = (next) => {
+      hideAiCursorOverride = Boolean(next);
+      void uiPrefsStore?.setHideAiCursor?.(hideAiCursorOverride);
+      activeCursorInstance?.setHiddenByPref?.(hideAiCursorOverride);
+      const btn = document?.getElementById?.("btn-copilot-cursor-toggle");
+      if (btn) btn.setAttribute("aria-pressed", hideAiCursorOverride ? "true" : "false");
+      return hideAiCursorOverride;
+    };
+    const cameraFsm = host.__CONSORSOFFICE_COPILOT_CAMERA_FSM__?.createCameraFsm?.({
+      onChange: () => {
+        syncComposerControls();
+      },
+    }) || null;
+    const canAutoScroll = () => (typeof cameraFsm?.canAutoScroll === "function" ? Boolean(cameraFsm.canAutoScroll()) : true);
     let instantApplyOverride = null;
     const readStoredInstantApply = () => {
       try {
@@ -56,7 +76,7 @@
       void uiPrefsStore?.setInstantApply?.(instantApplyOverride);
       return instantApplyOverride;
     };
-    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply });
+    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply, canAutoScroll });
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__, icons = host.__CONSORSOFFICE_ICONS__;
@@ -89,8 +109,69 @@
     const presence = presenceApi?.createCopilotPresence?.({ document, win: document.defaultView || host, isReducedMotion }) || null;
     if (presence) {
       presenceApi?.registerActivePresence?.(presence);
-      copilotActions.setPresenceCursorHook?.((cursor) => (cursor ? presence.attachCursor(cursor) : presence.detachCursor()));
+      presence.bindCameraFsm?.(cameraFsm, {
+        onFollowClick: () => cameraFsm?.clickFollow?.(),
+        onDetach: () => cameraFsm?.userInputDetach?.(),
+      });
+      copilotActions.setPresenceCursorHook?.((cursor) => {
+        activeCursorInstance = cursor || null;
+        if (cursor) {
+          cursor.setHiddenByPref?.(isAiCursorHidden());
+          presence.attachCursor(cursor);
+        } else {
+          presence.detachCursor();
+        }
+      });
     }
+    let pendingAuditEntry = null;
+    let stepTickerTimer = null;
+    let stepRenderDirty = false;
+    const flushThrottledStepRender = () => {
+      if (stepTickerTimer !== null) {
+        (host.clearTimeout || clearTimeout)(stepTickerTimer);
+        stepTickerTimer = null;
+      }
+      if (!stepRenderDirty) return;
+      stepRenderDirty = false;
+      const stickToBottom = scrollControl?.isAtBottom ? scrollControl.isAtBottom() : true;
+      renderThread({ keepScroll: !stickToBottom });
+    };
+    const scheduleThrottledStepRender = (label) => {
+      presence?.pushTicker?.(label, { completed: false });
+      stepRenderDirty = true;
+      if (stepTickerTimer !== null) return;
+      stepTickerTimer = (host.setTimeout || setTimeout)(() => {
+        stepTickerTimer = null;
+        if (!stepRenderDirty) return;
+        stepRenderDirty = false;
+        const stickToBottom = scrollControl?.isAtBottom ? scrollControl.isAtBottom() : true;
+        renderThread({ keepScroll: !stickToBottom });
+      }, 250);
+    };
+    const auditBar = host.__CONSORSOFFICE_COPILOT_AUDIT_BAR__?.createFormulaAuditBar?.({
+      document,
+      win: document.defaultView || host,
+      ensureReviewLayer: () => activeCursorInstance?.ensureReviewLayer?.() || host.__CONSORSOFFICE_COPILOT_CURSOR__?.ensureReviewLayer?.(document),
+      onAccept: () => {
+        if (pendingAuditEntry) void reviewCtrl.reviewHandlers.accept(pendingAuditEntry);
+      },
+      onCompareSideBySide: () => {
+        const msg = pendingAuditEntry;
+        if (!msg?.change || msg.change.mod !== "SHEET" || msg.change.state !== "pending") return;
+        const compareOps = copilotActions.toSideBySideCompareOps?.(msg.change.operations);
+        if (!Array.isArray(compareOps) || compareOps.length === 0) return;
+        msg.change.operations = compareOps;
+        msg.change.changes = copilotActions.buildChanges("SHEET", compareOps);
+        msg.change.fingerprint = copilotActions.fingerprint("SHEET", compareOps);
+        void reviewCtrl.reviewHandlers.accept(msg);
+      },
+      onReject: () => {
+        if (pendingAuditEntry) reviewCtrl.reviewHandlers.reject(pendingAuditEntry);
+      },
+      onResolveConflict: (choice) => {
+        if (pendingAuditEntry) void reviewCtrl.resolveConflict?.(pendingAuditEntry, choice);
+      },
+    }) || null;
     const streamApi = host.__CONSORSOFFICE_COPILOT_STREAM__;
     let turnCounter = 0, historyMenu = null, moreMenu = null, plusMenu = null, modeMenu = null, mentionsCtrl = null, inlineCtrl = null, composerSlashCtrl = null;
     const messages = [];
@@ -544,12 +625,95 @@
     }
 
     // 기존 내용을 고치는 편집 응답은 적용하지 않고 바뀔 곳을 보여 준다. 수락이나 아래에 삽입을 눌러야 적용한다.
-    function propose(entry, mod, operations) {
+    function propose(entry, mod, operations, dryRunReport = null) {
       const changes = copilotActions.buildChanges(mod, operations);
       const pendingOps = editMode.pendingOperations({ operations, changes });
-      entry.change = { state: "pending", mod, operations: pendingOps, changes, fingerprint: copilotActions.fingerprint(mod, pendingOps), insertBelow: editMode.canInsertBelow(mod, pendingOps) };
+      const aiBaseRev = deps.getHistoryMutationEpoch?.() ?? 0;
+      const activeSheet = mod === "SHEET" ? deps.getActiveSheetName?.() : "";
+      const baseValues = mod === "SHEET" ? (() => {
+        const snap = Object.create(null);
+        const targets = editMode.extractTouchedTargets?.("SHEET", pendingOps, activeSheet);
+        for (const [sh, refs] of targets?.sheetRefs?.entries?.() || []) {
+          const store = deps.sheetDataStore?.[sh] || {};
+          snap[sh] = Object.create(null);
+          for (const coord of refs) {
+            const cell = store[coord];
+            snap[sh][coord] = cell ? String(cell.formula || cell.value || "") : "";
+          }
+        }
+        return snap;
+      })() : null;
+      entry.change = {
+        state: "pending",
+        phase: "STAGED_REVIEW",
+        mod,
+        sheet: activeSheet,
+        aiBaseRev,
+        baseValues,
+        conflictCells: [],
+        conflictBlocks: [],
+        operations: pendingOps,
+        changes,
+        fingerprint: copilotActions.fingerprint(mod, pendingOps),
+        insertBelow: editMode.canInsertBelow(mod, pendingOps),
+      };
       presence?.setState("reviewing");
+      cameraFsm?.completeStaging?.({ mod, sheet: activeSheet });
       reviewCtrl.showPendingPreview(entry);
+
+      // Non-destructive Shadow Diff + 60fps Viewport Sweep + Formula Audit Bar for SHEET / HWP / DOC staged review.
+      const totalChanged = Number(dryRunReport?.changedCount)
+        || (mod === "SHEET"
+          ? pendingOps.reduce((sum, op) => sum + (Array.isArray(op?.cells) ? op.cells.length : 1), 0)
+          : ((changes.entries?.length || 0) + (changes.omitted || 0)));
+      const warningCells = Array.isArray(dryRunReport?.coercionWarnings) ? dryRunReport.coercionWarnings : [];
+      if (mod === "SHEET" && typeof copilotActions.stageShadowPatch === "function") {
+        const patch = copilotActions.stageShadowPatch({
+          runId: entry.id,
+          aiBaseRev,
+          module: "SHEET",
+          sheet: activeSheet,
+          warningCells,
+          totalChanged,
+          affectedBounds: dryRunReport?.affectedBounds || null,
+          operations: pendingOps,
+        });
+        void copilotActions.showSheetShadowOverlay?.(patch, { reducedMotion: isReducedMotion() });
+        const canCompare = pendingOps.some((op) => {
+          const k = String(op?.op || op?.type || op?.kind || "");
+          return k === "sheet.write" || k === "sheet.apply_range_formula" || k === "sheet.normalize_column";
+        });
+        pendingAuditEntry = entry;
+        auditBar?.show({
+          phase: "STAGED_REVIEW",
+          formula: patch.formulaSummary || "",
+          changedCount: patch.totalChanged,
+          unit: "cell",
+          warningCount: warningCells.length,
+          canCompare,
+        });
+      } else if (mod === "DOC" || mod === "HWP") {
+        const hasTablePatch = pendingOps.some((op) => String(op?.op || op?.type || op?.kind || "") === "doc.table_patch_rows");
+        if (hasTablePatch || mod === "HWP") {
+          pendingAuditEntry = entry;
+          auditBar?.show({
+            phase: "STAGED_REVIEW",
+            formula: hasTablePatch ? "표 행 패치" : "",
+            changedCount: totalChanged,
+            unit: hasTablePatch ? "row" : "paragraph",
+            warningCount: 0,
+            canCompare: false,
+          });
+        }
+        if (mod === "DOC") {
+          const editor = byId("doc-editor");
+          const container = editor?.parentElement;
+          const sweep = copilotActions.getSweepController?.();
+          if (container && sweep) {
+            void sweep.runDocSweep(container, { top: 0, left: 0, width: container.clientWidth || 640, height: container.clientHeight || 240 }, { reducedMotion: isReducedMotion() });
+          }
+        }
+      }
     }
 
     // 새 내용만 더하는 응답은 미리보기 없이 문서에 초안으로 바로 넣는다(포인터·타이핑 연출 포함). 유지하거나 버릴 때까지 되돌리기 한 단계로 둔다.
@@ -577,15 +741,19 @@
       }
     }
 
-    function presentEdit(entry, mod, rawOperations, frozenSelection, token) {
+    function presentEdit(entry, mod, rawOperations, frozenSelection, token, dryRunReport = null) {
       const operations = copilotActions.normalizeOperations(mod, rawOperations, frozenSelection);
       if (editMode.classifyEditMode(mod, operations, copilotActions.editProbe) === editMode.DRAFT) return applyDraft(entry, mod, operations, token);
-      return propose(entry, mod, operations);
+      return propose(entry, mod, operations, dryRunReport);
     }
 
     function dismissPreview() {
       for (const msg of messages) editMode.settle(msg.change);
+      pendingAuditEntry = null;
+      auditBar?.hide();
+      copilotActions.discardShadow?.();
       copilotActions.clearPreview();
+      cameraFsm?.cancel?.();
       if (!running) void presence?.exit({ immediate: true });
     }
 
@@ -604,12 +772,14 @@
       try {
         let selection = turn.selection;
         let context = turn.context;
-        if (mod === "HWP" && copilotActions.extractContextAsync) {
-          const fresh = await copilotActions.extractContextAsync(mod, { target: turn.request.target });
+        const needsAsyncSheetSummary = mod === "SHEET" && (Number(context?.sheet?.totalCells) || 0) > 512;
+        if ((mod === "HWP" || needsAsyncSheetSummary) && copilotActions.extractContextAsync) {
+          const fresh = await copilotActions.extractContextAsync(mod, { target: turn.request.target, frozenSelection: turn.frozenSelection });
           if (token !== activeRunToken) return;
           selection = fresh.selection;
           context = fresh.context;
         }
+        cameraFsm?.startRun?.({ mod, runId: turn.turnId });
         const resolved = sessionAnchor
           ? sessionAnchor.resolveTurnPayload({ mod, command: turn.request.command, liveContext: context, liveSelection: selection })
           : { promptCacheKey: undefined, context, contextDelta: null };
@@ -675,9 +845,12 @@
           onActiveRequestId: (id) => { activeRequestId = id; },
           onToolStep: (label) => {
             if (token !== activeRunToken) return;
-            const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
             assistantEntry.steps.push(label);
-            renderThread({ keepScroll: !stickToBottom });
+            scheduleThrottledStepRender(label);
+          },
+          onTickerUpdate: (label, meta) => {
+            if (token !== activeRunToken) return;
+            presence?.pushTicker?.(label, meta);
           },
           onPresenceState: (nextState) => {
             if (token !== activeRunToken) return;
@@ -742,7 +915,7 @@
             if (token === activeRunToken && !running) void presence?.exit();
           });
         }
-        if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection, token);
+        if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection, token, res?.review?.dryRunReport || null);
         const dropped = Number(res?.droppedOperations) || 0;
         if (dropped > 0) setStatusFeedback?.("형식이 맞지 않는 작업 " + dropped + "개를 건너뛰었습니다");
         else if (res?.truncated) setStatusFeedback?.("출력 토큰 상한으로 응답이 일부 잘렸습니다");
@@ -756,6 +929,7 @@
       } finally {
         if (activeSmoother === smoother) activeSmoother = null;
         smoother?.cancel();
+        flushThrottledStepRender();
         assistantEntry.streaming = false;
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
@@ -775,11 +949,27 @@
     const reviewCtrl = editMode.createChangeReviewController({
       copilotActions, scrollControl, renderThread, syncComposerControls, setStatusFeedback, panelExtras, runTurn,
       isBusy: () => running || regenerating,
-      setRunning: (next) => { running = Boolean(next); },
+      setRunning: (next) => { running = Boolean(next); auditBar?.setBusy?.(running); },
       getActiveRunToken: () => activeRunToken,
       onPresenceState: (s) => presence?.setState(s),
       onPresenceExit: (opts) => void presence?.exit(opts),
       isInstantApply,
+      cameraFsm,
+      onConflictDetected: (msg, collision) => {
+        pendingAuditEntry = msg;
+        auditBar?.show({
+          phase: "CONFLICT_REVIEW",
+          formula: copilotActions.getShadowPatch?.()?.formulaSummary || "",
+          changedCount: copilotActions.getShadowPatch?.()?.totalChanged || msg.change?.operations?.length || 0,
+          conflictCells: collision?.conflictCells || [],
+          conflictCount: (collision?.conflictCells?.length || 0) + (collision?.conflictBlocks?.length || 0),
+          unit: msg.change?.mod === "SHEET" ? "cell" : "paragraph",
+        });
+      },
+      onReviewSettled: (msg) => {
+        if (pendingAuditEntry === msg) pendingAuditEntry = null;
+        auditBar?.hide();
+      },
     });
 
     function undoTurn(msg) {
@@ -904,6 +1094,13 @@
       modelUi.bind();
       byId("btn-copilot-toggle")?.addEventListener("click", () => toggle());
       byId("btn-copilot-close")?.addEventListener("click", () => setOpen(false));
+      const cursorToggleBtn = byId("btn-copilot-cursor-toggle");
+      if (cursorToggleBtn) {
+        cursorToggleBtn.setAttribute("aria-pressed", isAiCursorHidden() ? "true" : "false");
+        cursorToggleBtn.addEventListener("click", () => {
+          setAiCursorHidden(!isAiCursorHidden());
+        });
+      }
       scrollControl.bind();
       const { createPopupMenu } = host.__CONSORSOFFICE_COPILOT_POPUP__;
       // 더보기·+·이력 메뉴는 참조 드롭다운 팝업 값(단추와 4px 간격, `.popover-ui`의 margin-top)이다.
@@ -997,7 +1194,26 @@
       }) || null;
       revisionsPanel?.bind();
       deps.setOnHistoryRecordCommitted?.(
-        (record, meta, epochAfter) => { if (meta?.actor !== "ai" && meta?.actor !== "revert") revisionStore?.recordHumanEdit({ module: getActiveModule(), record, epochAfter }); },
+        (record, meta, epochAfter) => {
+          if (meta?.actor !== "ai" && meta?.actor !== "revert") {
+            revisionStore?.recordHumanEdit({ module: getActiveModule(), record, epochAfter });
+            const staged = pendingAuditEntry;
+            if (staged?.change?.state === "pending") {
+              const touchedRefs = [];
+              if (record?.kind === "delta" && Array.isArray(record.sheets)) {
+                const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
+                for (const shEntry of record.sheets) {
+                  const n = Number(shEntry?.delta?.n) || 0;
+                  for (let i = 0; i < n && touchedRefs.length < 256; i += 1) {
+                    const ref = deltaApi?.refAt?.(shEntry.delta, i);
+                    if (ref) touchedRefs.push({ sheet: shEntry.name, coord: ref });
+                  }
+                }
+              }
+              reviewCtrl.detectCollision?.(staged, { liveEpoch: epochAfter, touchedRefs });
+            }
+          }
+        },
         (record, epochAfter) => { revisionStore?.retractHumanEdit?.(record, epochAfter); },
       );
       mcpUi?.bind();
@@ -1069,6 +1285,10 @@
       getSessionUsage: () => usageTracker?.snapshot?.() || null,
       getInstantApply: isInstantApply,
       setInstantApply,
+      getHideAiCursor: isAiCursorHidden,
+      setHideAiCursor: setAiCursorHidden,
+      getCameraFsm: () => cameraFsm,
+      getAuditBar: () => auditBar,
       revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };
   }

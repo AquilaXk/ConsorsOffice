@@ -385,9 +385,18 @@
     const onRevert = (fn) => reverts.push(fn);
 
     function revertCosmetics() {
-      for (const fn of reverts.splice(0).reverse()) fn();
-      for (const el of createdEls.splice(0)) el.remove();
-      for (const { el, nodes } of touched.splice(0)) el.replaceChildren(...nodes);
+      const doRevert = () => {
+        for (const fn of reverts.splice(0).reverse()) fn();
+        for (const el of createdEls.splice(0)) el.remove();
+        for (const { el, nodes } of touched.splice(0)) el.replaceChildren(...nodes);
+      };
+      const editor = document?.getElementById?.("doc-editor");
+      const batchApi = host.__CONSORSOFFICE_DOC_BATCH__;
+      if (editor && typeof batchApi?.withDocBatch === "function") {
+        batchApi.withDocBatch(editor, doRevert);
+      } else {
+        doRevert();
+      }
     }
 
     function toggleClass(el, name, on) {
@@ -414,6 +423,19 @@
         return { done: Promise.resolve({ operations: cutOperations(operations, targets, null), completed: true, discarded: false }), stop() {}, discard() {}, active: false };
       }
       const focusState = captureFocusState(document, win);
+      const canAutoScroll = () => (typeof options?.canAutoScroll === "function" ? Boolean(options.canAutoScroll()) : true);
+      const scrollIfAllowed = (el) => {
+        if (canAutoScroll()) el?.scrollIntoView?.({ block: "nearest" });
+      };
+      const withDocMutationBatch = (fn) => {
+        const editor = document?.getElementById?.("doc-editor");
+        const batchApi = host.__CONSORSOFFICE_DOC_BATCH__;
+        if (editor && typeof batchApi?.withDocBatch === "function") return batchApi.withDocBatch(editor, fn);
+        return fn();
+      };
+      const legacyCellTyping = options?.legacyCellTyping === true;
+      let sheetSweepDone = false;
+      let activeSweep = null;
       // 한 턴 안의 여러 구간이 같은 커서를 이어 쓰면 부르는 쪽(`copilot-real-turn.js`)이 만들고 정리한다.
       const sharedCursor = options?.cursor || null;
       const ownsCursor = !sharedCursor;
@@ -435,6 +457,7 @@
       function stop() {
         if (stopped) return;
         stopped = true;
+        activeSweep?.cancel?.();
         typing?.stop();
         scenes.clear();
         cursor.interrupt();
@@ -630,8 +653,8 @@
       }
 
       async function typeInNewBlock(t, before, { glide = true } = {}) {
-        const block = tempBlock(t, before);
-        block.scrollIntoView?.({ block: "nearest" });
+        const block = withDocMutationBatch(() => tempBlock(t, before));
+        scrollIfAllowed(block);
         if (glide) await glideTo(caretAt(block));
         return typeOver(block, t, { hasExisting: false, structural: Boolean(t.structural) });
       }
@@ -640,7 +663,7 @@
         const el = docBlocksOf(document.getElementById("doc-editor"))[t.index];
         if (!el) return typeInNewBlock(t, null);
         remember(el);
-        el.scrollIntoView?.({ block: "nearest" });
+        scrollIfAllowed(el);
         const hasExisting = String(el.textContent || "").length > 0;
         await glideTo(caretAt(el, 0));
         return typeOver(el, t, { hasExisting, structural: Boolean(t.structural) });
@@ -650,7 +673,7 @@
         const el = docBlocksOf(document.getElementById("doc-editor"))[t.index];
         if (!el) return typeInNewBlock(t, null);
         remember(el);
-        el.scrollIntoView?.({ block: "nearest" });
+        scrollIfAllowed(el);
         const hasSpan = Number.isInteger(t.searchStart) && Number.isInteger(t.searchEnd) && t.searchEnd > t.searchStart;
         await glideTo(caretAt(el, hasSpan ? t.searchStart : 0));
         return replaceThreeStage(el, {
@@ -675,7 +698,7 @@
           const old = blocks.slice(start, end + 1);
           rangeAnchors.set(t.opIndex, blocks[end + 1] || null);
           if (old.length > 0) {
-            old[0].scrollIntoView?.({ block: "nearest" });
+            scrollIfAllowed(old[0]);
             await glideTo(caretAt(old[0], 0));
             if (!t.structural) {
               await drag(old);
@@ -684,7 +707,7 @@
             }
             if (stopped) return { typed: 0 };
             cursor.setSelection([]);
-            old.forEach(hide);
+            withDocMutationBatch(() => old.forEach(hide));
             replacedOld = true;
           }
         }
@@ -692,11 +715,39 @@
       }
 
       async function sheetTarget(t) {
+        if (!legacyCellTyping) {
+          if (sheetSweepDone) return { typed: t.text.length, completed: !stopped };
+          sheetSweepDone = true;
+          const sweepApi = host.__CONSORSOFFICE_COPILOT_SWEEP__;
+          const overlay = getSheetController?.()?.getCanvasOverlay?.();
+          if (sweepApi?.createViewportSweep && overlay) {
+            const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+            const cells = [];
+            for (const op of operations) {
+              if (opKind(op) !== "sheet.write" || !Array.isArray(op.cells)) continue;
+              const sh = String(op.sheet || getActiveSheetName());
+              if (sh !== getActiveSheetName()) continue;
+              for (const c of op.cells) {
+                const coord = String(c?.coord || "").trim().toUpperCase();
+                const p = parseRef?.(coord);
+                if (p) cells.push({ row: p.row, col: p.col, coord, tone: "planned" });
+              }
+            }
+            activeSweep = sweepApi.createViewportSweep({
+              document,
+              win,
+              isReducedMotion,
+              getSheetController,
+            });
+            await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
+          }
+          return { typed: t.text.length, completed: !stopped };
+        }
         if (t.sheet && t.sheet !== getActiveSheetName()) return { typed: t.text.length, skipped: true };
         const cell = document.querySelector?.(`#sheet-grid td[data-cell="${t.coord}"]`);
         if (!cell) return { typed: t.text.length, skipped: true };
         remember(cell);
-        cell.scrollIntoView?.({ block: "nearest" });
+        scrollIfAllowed(cell);
         const rect = elementRect(cell);
         await glideTo({ left: rect.left + 8, top: rect.top, height: rect.height });
         const hasExisting = String(cell.textContent || "").length > 0;
@@ -786,6 +837,8 @@
               cursor.hide();
               cursor.destroy();
             }
+            activeSweep?.clear?.();
+            activeSweep = null;
             revertCosmetics();
           } finally {
             restoreFocusState(document, win, focusState);

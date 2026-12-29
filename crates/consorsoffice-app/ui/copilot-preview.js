@@ -18,9 +18,22 @@
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
     const sheetOps = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
     let overlays = [];
+    let shadowPatch = null;
+    let sweepController = null;
     // 덧씌움이 원래 문단보다 길어질 때 뒤 문단을 미는 규칙들. 편집 DOM의 인라인 스타일이 아니라 따로 둔 스타일 시트에 넣는다.
     let pushRules = [];
     let pushSheet = null;
+
+    function getSweepController() {
+      if (!sweepController && host.__CONSORSOFFICE_COPILOT_SWEEP__?.createViewportSweep) {
+        sweepController = host.__CONSORSOFFICE_COPILOT_SWEEP__.createViewportSweep({
+          document,
+          win,
+          getSheetController,
+        });
+      }
+      return sweepController;
+    }
 
     function applyPushRules() {
       if (typeof win.CSSStyleSheet !== "function" || !("adoptedStyleSheets" in document)) return;
@@ -107,6 +120,15 @@
         const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
         const commentText = String(op?.text ?? "");
         entries.push(change("format", `문단 ${index + 1} 메모`, targetSpan, commentText, { module: "DOC", paragraphIndex: index }, { docIndex: index, op }));
+        return;
+      }
+      if (kind === "doc.table_patch_rows") {
+        const index = Number(op?.index);
+        if (!Number.isInteger(index) || index < 0) return;
+        const rows = Array.isArray(op?.rows) ? op.rows : [];
+        const startRow = Math.max(0, Number(op?.startRow) || 0);
+        const summary = rows.slice(0, 4).map((r) => (Array.isArray(r) ? r.join(" | ") : "")).join("\n");
+        entries.push(change("replace", `표 행 패치 (${rows.length}행, 시작 ${startRow + 1}행)`, "", summary, { module: "DOC", paragraphIndex: index }, { docIndex: index, op }));
         return;
       }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -639,7 +661,273 @@
       }
     }
 
+    function deriveFormulaSummary(operations, fallbackSummary = "") {
+      if (fallbackSummary) return String(fallbackSummary);
+      const NORMALIZER_LABELS = {
+        trim_whitespace: "공백 정리",
+        collapse_spaces: "중복 공백 정리",
+        date_iso: "날짜 정규화",
+        number_clean: "숫자 정규화",
+        uppercase: "대문자 변환",
+        lowercase: "소문자 변환",
+        phone_kr: "전화번호 정규화",
+      };
+      for (const op of Array.isArray(operations) ? operations : []) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "sheet.apply_range_formula" && op.formula) return String(op.formula);
+        if (kind === "sheet.normalize_column") return NORMALIZER_LABELS[op.normalizer] || "열 정규화";
+        if (kind === "sheet.merge_by_schema") return `시트 병합 (${String(op.targetSheet || "")})`;
+        if (kind === "doc.table_patch_rows") return `표 행 패치 (${Array.isArray(op.rows) ? op.rows.length : 0}행)`;
+        if (kind === "sheet.write" && Array.isArray(op.cells)) {
+          const firstFormula = op.cells.find((c) => String(c?.raw ?? c?.formula ?? "").startsWith("="));
+          if (firstFormula) return String(firstFormula.raw ?? firstFormula.formula);
+        }
+      }
+      return "";
+    }
+
+    /**
+     * 비파괴 Shadow Patch 버퍼를 스테이징한다 (`MAX_ENTRIES = 40` 카드 목록과 완전 분리).
+     * 50,000+셀 변경 시에도 전수 DOM을 만들지 않고 가시 행 범위(`[r0..r1]`)만 투영한다.
+     */
+    function stageShadowPatch(spec = {}) {
+      const refsApi = host.__CONSORSOFFICE_SHEET_REFS__;
+      const parseRef = refsApi?.parseRef;
+      const refOf = refsApi?.refOf;
+      const parseBox = sheetOps?.parseRangeBox1;
+      const activeSheet = String(spec.sheet || getActiveSheetName?.() || "");
+      const warningCells = Array.isArray(spec.warningCells) ? spec.warningCells : [];
+      const warningSet = new Set();
+      for (const w of warningCells) {
+        const coord = String(w?.cell || w?.coord || w || "").trim().toUpperCase();
+        if (coord) warningSet.add(coord);
+      }
+      const deletedRowsSet = new Set();
+      const deletedSummary = spec.deletedSummary && typeof spec.deletedSummary === "object"
+        ? {
+          count: Math.max(0, Number(spec.deletedSummary.count) || 0),
+          rows: Array.isArray(spec.deletedSummary.rows) ? spec.deletedSummary.rows.slice(0, 256) : [],
+          label: String(spec.deletedSummary.label || ""),
+        }
+        : null;
+      if (deletedSummary) {
+        for (const r of deletedSummary.rows) {
+          if (Number.isInteger(r) && r >= 1) deletedRowsSet.add(r);
+        }
+      }
+
+      // Row-bucketed sparse cell index + virtual range boxes for O(visible) lookup on 50k+ rows.
+      const rowIndex = new Map();
+      const virtualRanges = [];
+      let inferredTotal = 0;
+
+      const addCell = (row, col, coord, tone, meta) => {
+        let bucket = rowIndex.get(row);
+        if (!bucket) {
+          bucket = [];
+          rowIndex.set(row, bucket);
+        }
+        bucket.push({ row, col, coord, tone, ...meta });
+      };
+
+      const rawEntries = Array.isArray(spec.entries) ? spec.entries : [];
+      for (let i = 0; i < rawEntries.length; i += 1) {
+        const item = rawEntries[i];
+        if (!item) continue;
+        if (Number.isInteger(item.row) && Number.isInteger(item.col)) {
+          const coord = String(item.coord || item.cell || (refOf ? refOf(item.row, item.col) : "")).toUpperCase();
+          const tone = item.tone || (warningSet.has(coord) ? "warning" : deletedRowsSet.has(item.row) ? "deleted" : "planned");
+          addCell(item.row, item.col, coord, tone, { before: item.before, after: item.after, raw: item.raw });
+          inferredTotal += 1;
+          continue;
+        }
+        const coord = String(item.coord || item.cell || item.sheetCoord || "").trim().toUpperCase();
+        if (coord && parseRef) {
+          const p = parseRef(coord);
+          if (p) {
+            const tone = item.tone || (warningSet.has(coord) ? "warning" : deletedRowsSet.has(p.row) ? "deleted" : "planned");
+            addCell(p.row, p.col, coord, tone, { before: item.before, after: item.after, raw: item.raw });
+            inferredTotal += 1;
+          }
+        }
+      }
+
+      const ops = Array.isArray(spec.operations) ? spec.operations : [];
+      if (rawEntries.length === 0 && ops.length > 0) {
+        for (const op of ops) {
+          if (!op || typeof op !== "object") continue;
+          const kind = String(op.op || op.type || op.kind || "").trim();
+          const opSheet = String(op.sheet || activeSheet);
+          if (opSheet && activeSheet && opSheet !== activeSheet && kind !== "sheet.merge_by_schema") continue;
+          if (kind === "sheet.write" && Array.isArray(op.cells) && parseRef) {
+            for (const c of op.cells) {
+              const coord = String(c?.coord || "").trim().toUpperCase();
+              const p = parseRef(coord);
+              if (!p) continue;
+              const tone = warningSet.has(coord) ? "warning" : deletedRowsSet.has(p.row) ? "deleted" : "planned";
+              addCell(p.row, p.col, coord, tone, { raw: String(c?.raw ?? c?.formula ?? c?.value ?? "") });
+              inferredTotal += 1;
+            }
+          } else if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.format") && op.range && parseBox) {
+            const box = parseBox(op.range);
+            if (box) {
+              virtualRanges.push({ ...box, tone: "planned" });
+              inferredTotal += (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+            }
+          } else if (kind === "sheet.structure" && op.action === "delete_rows") {
+            const at = Math.max(1, Number(op.at ?? op.index) || 1);
+            const count = Math.max(1, Math.min(64, Number(op.count) || 1));
+            virtualRanges.push({ r1: at, r2: at + count - 1, c1: 1, c2: 16, tone: "deleted" });
+            for (let r = at; r < at + count; r += 1) deletedRowsSet.add(r);
+            inferredTotal += count;
+          }
+        }
+      }
+
+      if (spec.affectedBounds && Number.isInteger(spec.affectedBounds.r1) && Number.isInteger(spec.affectedBounds.c1) && virtualRanges.length === 0 && rowIndex.size === 0) {
+        virtualRanges.push({
+          r1: spec.affectedBounds.r1,
+          c1: spec.affectedBounds.c1,
+          r2: Math.max(spec.affectedBounds.r1, spec.affectedBounds.r2 || spec.affectedBounds.r1),
+          c2: Math.max(spec.affectedBounds.c1, spec.affectedBounds.c2 || spec.affectedBounds.c1),
+          tone: "planned",
+        });
+      }
+
+      const totalChanged = Number.isFinite(Number(spec.totalChanged)) && Number(spec.totalChanged) >= 0
+        ? Math.floor(Number(spec.totalChanged))
+        : inferredTotal;
+
+      function getVisibleCells(r0, r1, c0, c1, frozenRows = 0, frozenCols = 0) {
+        const out = [];
+        const seen = new Set();
+        const pushVisible = (row, col, coord, tone) => {
+          const key = row * 32768 + col;
+          if (seen.has(key)) return;
+          seen.add(key);
+          out.push({ row, col, coord, tone });
+        };
+        const rowSpans = [];
+        if (frozenRows > 0) rowSpans.push([1, Math.min(frozenRows, r0 - 1)]);
+        rowSpans.push([r0, r1]);
+
+        for (const [startR, endR] of rowSpans) {
+          if (endR < startR) continue;
+          // 1. Sparse indexed cells in visible rows only (O(visible rows)).
+          for (let r = startR; r <= endR; r += 1) {
+            const bucket = rowIndex.get(r);
+            if (!bucket) continue;
+            for (let i = 0; i < bucket.length; i += 1) {
+              const cell = bucket[i];
+              const colVis = (cell.col >= c0 && cell.col <= c1) || (frozenCols > 0 && cell.col <= frozenCols);
+              if (colVis) pushVisible(cell.row, cell.col, cell.coord, cell.tone);
+            }
+          }
+          // 2. Virtual range projection strictly clamped to visible viewport bounds (O(visible cells), never 50k!).
+          for (let vIdx = 0; vIdx < virtualRanges.length; vIdx += 1) {
+            const box = virtualRanges[vIdx];
+            const vr0 = Math.max(startR, box.r1);
+            const vr1 = Math.min(endR, box.r2);
+            if (vr1 < vr0) continue;
+            const vc0 = Math.max(c0, box.c1);
+            const vc1 = Math.min(c1, box.c2);
+            if (vc1 >= vc0) {
+              for (let r = vr0; r <= vr1; r += 1) {
+                for (let c = vc0; c <= vc1; c += 1) {
+                  const coord = refOf ? refOf(r, c) : "";
+                  const tone = warningSet.has(coord) ? "warning" : deletedRowsSet.has(r) ? "deleted" : box.tone;
+                  pushVisible(r, c, coord, tone);
+                }
+              }
+            }
+            if (frozenCols > 0 && box.c1 <= frozenCols) {
+              const fc1 = Math.min(frozenCols, box.c2);
+              for (let r = vr0; r <= vr1; r += 1) {
+                for (let c = Math.max(1, box.c1); c <= fc1; c += 1) {
+                  const coord = refOf ? refOf(r, c) : "";
+                  const tone = warningSet.has(coord) ? "warning" : deletedRowsSet.has(r) ? "deleted" : box.tone;
+                  pushVisible(r, c, coord, tone);
+                }
+              }
+            }
+          }
+        }
+        return out;
+      }
+
+      shadowPatch = {
+        runId: String(spec.runId || ""),
+        aiBaseRev: Number.isFinite(Number(spec.aiBaseRev)) ? Number(spec.aiBaseRev) : 0,
+        module: String(spec.module || "SHEET"),
+        sheet: activeSheet,
+        entries: rawEntries,
+        rowIndex,
+        virtualRanges,
+        warningCells,
+        warningSet,
+        deletedSummary,
+        totalChanged,
+        formulaSummary: deriveFormulaSummary(ops, spec.formulaSummary),
+        affectedBounds: spec.affectedBounds || virtualRanges[0] || null,
+        operations: ops,
+        getVisibleCells,
+      };
+      return shadowPatch;
+    }
+
+    function showSheetShadowOverlay(patch = shadowPatch, options = {}) {
+      if (!patch) return Promise.resolve({ completed: true, skippedAnimation: true, frames: 0 });
+      const overlay = options.overlay || getSheetController?.()?.getCanvasOverlay?.();
+      const sweep = getSweepController();
+      if (overlay && sweep) {
+        if (options.animate === false) {
+          sweep.drawStaticSheetShadow(patch, { overlay });
+          return Promise.resolve({ completed: true, skippedAnimation: true, frames: 1, totalChanged: patch.totalChanged });
+        }
+        return sweep.runSheetSweep(patch, { ...options, overlay });
+      }
+      // Canvas overlay unavailable fallback: render bounded visible DOM semantic diff boxes (<= MAX_ENTRIES).
+      const pane = document.getElementById("pane-sheet");
+      const wrap = pane?.querySelector?.(".sheet-grid-wrap") || document.getElementById("sheet-grid")?.parentElement || pane;
+      if (!pane || !wrap) return Promise.resolve({ completed: true, skippedAnimation: true, frames: 0 });
+      const hostRect = toPlain(wrap.getBoundingClientRect());
+      const scrollTop = Number(wrap.scrollTop) || 0;
+      const scrollLeft = Number(wrap.scrollLeft) || 0;
+      const visible = patch.getVisibleCells(1, 60, 1, 26, 0, 0).slice(0, MAX_ENTRIES);
+      for (const cell of visible) {
+        if (!cell.coord) continue;
+        const td = pane.querySelector?.(`td[data-cell="${cell.coord}"]`);
+        if (!td) continue;
+        const r = toPlain(td.getBoundingClientRect());
+        if (r.width <= 0 || r.height <= 0) continue;
+        const toneCls = cell.tone === "warning"
+          ? "eo-copilot-cell-diff--warning"
+          : cell.tone === "deleted"
+            ? "eo-copilot-cell-diff--deleted"
+            : "eo-copilot-cell-diff--planned";
+        const box = makeNode("div", `eo-copilot-cell-diff ${toneCls} eo-copilot-transient`);
+        box.dataset.cell = cell.coord;
+        box.dataset.tone = cell.tone;
+        box.style.setProperty("left", `${r.left - hostRect.left + scrollLeft}px`);
+        box.style.setProperty("top", `${r.top - hostRect.top + scrollTop}px`);
+        box.style.setProperty("width", `${r.width}px`);
+        box.style.setProperty("height", `${r.height}px`);
+        attachOverlay(wrap, box);
+      }
+      return Promise.resolve({ completed: true, skippedAnimation: true, frames: 1, totalChanged: patch.totalChanged });
+    }
+
+    /** O(1) Shadow Patch 폐기: live `sheetDataStore`·`hwp_session`을 전혀 건드리지 않고 오버레이와 버퍼만 즉시 비운다. */
+    function discardShadow() {
+      shadowPatch = null;
+      sweepController?.clear?.();
+      clear();
+      return true;
+    }
+
     function clear() {
+      shadowPatch = null;
+      sweepController?.clear?.();
       for (const box of overlays) box.remove();
       overlays = [];
       pushRules = [];
@@ -649,7 +937,22 @@
       }
     }
 
-    return { buildChanges, fingerprint, renderList, showDocOverlays, showOverlays, setBusy, clear, blockText, MAX_ENTRIES };
+    return {
+      buildChanges,
+      fingerprint,
+      renderList,
+      showDocOverlays,
+      showOverlays,
+      setBusy,
+      clear,
+      blockText,
+      MAX_ENTRIES,
+      stageShadowPatch,
+      getShadowPatch: () => shadowPatch,
+      showSheetShadowOverlay,
+      discardShadow,
+      getSweepController,
+    };
   }
 
   host.__CONSORSOFFICE_CREATE_COPILOT_PREVIEW__ = createCopilotPreview;

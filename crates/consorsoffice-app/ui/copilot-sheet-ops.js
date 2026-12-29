@@ -5,6 +5,7 @@
   "use strict";
 
   const MAX_RANGE_CELLS = 4096;
+  const MAX_VECTOR_JS_CELLS = 50000;
   const MAX_FILTER_ROWS = 200000;
   const MAX_FILTER_QUERY_CHARS = 253;
   const MAX_READ_TOOL_CELLS = 512;
@@ -691,6 +692,28 @@
       const cell = String(op.coord || op.cell || "A1").toUpperCase();
       return change(op.text ? "insert" : "replace", `메모 ${cell}`, "", String(op.text || "(삭제)"), { module: "SHEET", sheet, range: cell });
     }
+    if (kind === "sheet.apply_range_formula") {
+      const range = String(op.range || "").toUpperCase();
+      return change("replace", `범위 수식 ${range}`.trim(), "", String(op.formula || ""), { module: "SHEET", sheet, range });
+    }
+    if (kind === "sheet.normalize_column") {
+      const range = String(op.range || "").toUpperCase();
+      const labels = {
+        trim_whitespace: "공백 정리",
+        collapse_spaces: "중복 공백 정리",
+        date_iso: "날짜 정규화",
+        number_clean: "숫자 정규화",
+        uppercase: "대문자 변환",
+        lowercase: "소문자 변환",
+        phone_kr: "전화번호 정규화",
+      };
+      return change("replace", `${labels[op.normalizer] || "열 정규화"} ${range}`.trim(), "", String(op.normalizer || ""), { module: "SHEET", sheet, range });
+    }
+    if (kind === "sheet.merge_by_schema") {
+      const target = String(op.targetSheet || sheet);
+      const sources = Array.isArray(op.sourceSheets) ? op.sourceSheets.join(", ") : "";
+      return change("insert", `시트 병합 (${target})`, "", sources, { module: "SHEET", sheet: target, range: "A1" });
+    }
     return null;
   }
 
@@ -784,6 +807,13 @@
       if (kind === "sheet.note") {
         const cell = String(op?.coord || op?.cell || "").toUpperCase();
         return layout?.noteAtRef?.(sheet, cell) || null;
+      }
+      if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column") {
+        return snapshotRangeState(store, op.range);
+      }
+      if (kind === "sheet.merge_by_schema") {
+        const srcs = Array.isArray(op?.sourceSheets) ? op.sourceSheets : [];
+        return srcs.map((s) => [s, Object.keys(sheetDataStore[s] || {}).length]);
       }
       return null;
     });
@@ -902,7 +932,445 @@
     return { query: args.query, truncated, lines };
   }
 
-  const EXTENDED_SHEET_KINDS = new Set(["sheet.table", "sheet.pivot", "sheet.cond_format", "sheet.sort_filter", "sheet.structure", "sheet.note"]);
+  const VECTOR_SHEET_KINDS = new Set(["sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema"]);
+  const EXTENDED_SHEET_KINDS = new Set([
+    "sheet.table", "sheet.pivot", "sheet.cond_format", "sheet.sort_filter", "sheet.structure", "sheet.note",
+    "sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema",
+  ]);
+
+  function shiftFormulaRelativeRows(formula, rowDelta) {
+    if (rowDelta === 0 || typeof formula !== "string" || !formula.startsWith("=")) return formula;
+    const tokenRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE;
+    const refs = host.__CONSORSOFFICE_SHEET_REFS__;
+    if (!tokenRe || !refs) {
+      return formula.replace(/(\$?[A-Za-z]{1,3})(\$?)(\d+)/g, (m, colPart, rowDollar, rowDigits) => {
+        if (rowDollar === "$") return m;
+        const nextRow = Math.max(1, Math.min(1048576, Number(rowDigits) + rowDelta));
+        return `${colPart}${nextRow}`;
+      });
+    }
+    const { colName, colIndex, MAX_ROWS = 1048576 } = refs;
+    return formula.replace(tokenRe, (match, sheetPrefix, refToken) => {
+      if (!refToken) return match;
+      const shiftEp = (part) => {
+        const ep = parseFormulaRefEndpoint(part, colIndex);
+        if (!ep) return part;
+        const nextRow = ep.row !== null && !ep.rowDollar ? Math.max(1, Math.min(MAX_ROWS, ep.row + rowDelta)) : ep.row;
+        return formatFormulaRefEndpoint(ep, ep.col, nextRow, colName);
+      };
+      if (!refToken.includes(":")) return (sheetPrefix || "") + shiftEp(refToken);
+      const [a, b] = refToken.split(":");
+      return (sheetPrefix || "") + shiftEp(a) + ":" + shiftEp(b);
+    });
+  }
+
+  function applyJsNormalizer(rawVal, normalizer) {
+    const s = String(rawVal ?? "");
+    if (s === "") return { value: "", warned: false };
+    if (normalizer === "trim_whitespace") return { value: s.trim(), warned: false };
+    if (normalizer === "collapse_spaces") return { value: s.trim().replace(/\s+/g, " "), warned: false };
+    if (normalizer === "uppercase") return { value: s.toUpperCase(), warned: false };
+    if (normalizer === "lowercase") return { value: s.toLowerCase(), warned: false };
+    if (normalizer === "number_clean") {
+      const cleaned = s.trim().replace(/[₩$€£¥,\s]/g, "").replace(/원$/, "");
+      if (cleaned === "" || !Number.isFinite(Number(cleaned))) return { value: s, warned: true, reason: "숫자 변환 불가" };
+      return { value: String(Number(cleaned)), warned: false };
+    }
+    if (normalizer === "date_iso") {
+      const m = /^(\d{4})[./\-년\s]+(\d{1,2})[./\-월\s]+(\d{1,2})일?$/.exec(s.trim());
+      if (!m) return { value: s, warned: true, reason: "날짜 형식 불일치" };
+      const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
+      return { value: `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, warned: false };
+    }
+    if (normalizer === "phone_kr") {
+      const digits = s.replace(/\D+/g, "");
+      if (digits.length === 11 && digits.startsWith("01")) return { value: `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`, warned: false };
+      if (digits.length === 10 && digits.startsWith("02")) return { value: `02-${digits.slice(2, 6)}-${digits.slice(6)}`, warned: false };
+      if (digits.length === 10) return { value: `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`, warned: false };
+      if (digits.length === 9 && digits.startsWith("02")) return { value: `02-${digits.slice(2, 5)}-${digits.slice(5)}`, warned: false };
+      return { value: s, warned: true, reason: "전화번호 자릿수 불일치" };
+    }
+    throw new Error("지원하지 않는 정규화 규칙입니다: " + normalizer);
+  }
+
+  /**
+   * 결정적 벡터 시트 연산(`sheet.apply_range_formula`, `sheet.normalize_column`, `sheet.merge_by_schema`)을 실행한다.
+   * Rust 시트 세션(`sheetStore.runVectorOp`)이 활성이면 Rust 엔진에서 실행하고, 무상태 환경에서는 결정적 JS 폴백을 사용한다.
+   * 변경된 셀 목록(`dirtyRefs`)을 `sheet-store.js` / `sheetController.markCellsDirty`에 명시 전달해 미러 diff를 O(changed)로 유지한다.
+   */
+  async function executeVectorSheetOp(kind, op, deps, options = {}) {
+    const { sheetName, sheetDataStore, sheetRowCounts, locations, getSheetController, sheetStoreHelpers } = deps;
+    const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+    const { colName, refOf, parseRef } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const sc = typeof getSheetController === "function" ? getSheetController() : null;
+    const store = sc?.store || sheetStoreHelpers || null;
+    const targetSheet = kind === "sheet.merge_by_schema" ? String(op.targetSheet || sheetName) : String(op.sheet || sheetName);
+    if (guard?.isOn(targetSheet)) throw new Error("보호된 시트에서는 벡터 연산을 실행할 수 없습니다.");
+
+    const markDirty = (sh, refs) => {
+      if (!refs || refs.length === 0 || options.dryRun) return;
+      sc?.markCellsDirty?.(sh, refs);
+      store?.markCellsDirty?.(sh, refs);
+    };
+
+    // 1. Prefer Wave 1 Rust session `runVectorOp` when active.
+    if (typeof store?.runVectorOp === "function") {
+      const reqPayload = {
+        operation: { ...op, kind, sheet: targetSheet },
+        dryRun: Boolean(options.dryRun),
+      };
+      const res = await store.runVectorOp(reqPayload, sheetDataStore);
+      if (res?.ok && res.answer) {
+        const ans = res.answer;
+        const dirtyBySheet = new Map();
+        const addDirty = (sh, cell) => {
+          let set = dirtyBySheet.get(sh);
+          if (!set) {
+            set = new Set();
+            dirtyBySheet.set(sh, set);
+          }
+          set.add(cell);
+        };
+        if (!options.dryRun) {
+          for (const addedSh of Array.isArray(ans.addedSheets) ? ans.addedSheets : []) {
+            if (!Object.hasOwn(sheetDataStore, addedSh)) sheetDataStore[addedSh] = Object.create(null);
+          }
+          if (typeof ans.addedSheet === "string" && !Object.hasOwn(sheetDataStore, ans.addedSheet)) {
+            sheetDataStore[ans.addedSheet] = Object.create(null);
+          }
+          for (const d of Array.isArray(ans.deltaCells) ? ans.deltaCells : []) {
+            if (!d || typeof d.sheet !== "string" || typeof d.cell !== "string") continue;
+            if (!Object.hasOwn(sheetDataStore, d.sheet)) sheetDataStore[d.sheet] = Object.create(null);
+            const raw = String(d.raw ?? "");
+            const val = d.value !== undefined && d.value !== null ? String(d.value) : (raw.startsWith("=") ? "" : raw);
+            if (raw === "" && val === "") {
+              delete sheetDataStore[d.sheet][d.cell];
+            } else {
+              const prev = sheetDataStore[d.sheet][d.cell];
+              sheetDataStore[d.sheet][d.cell] = {
+                ...(prev?.style ? { style: prev.style } : {}),
+                value: val,
+                formula: raw.startsWith("=") ? raw : "",
+              };
+            }
+            const p = parseRef?.(d.cell);
+            if (p && p.row > (sheetRowCounts[d.sheet] || 12)) sheetRowCounts[d.sheet] = p.row;
+            addDirty(d.sheet, d.cell);
+          }
+          for (const c of Array.isArray(ans.changed) ? ans.changed : []) {
+            if (!c || typeof c.sheet !== "string" || typeof c.cell !== "string") continue;
+            if (sheetDataStore[c.sheet]?.[c.cell]) {
+              sheetDataStore[c.sheet][c.cell].value = String(c.value ?? "");
+            }
+            addDirty(c.sheet, c.cell);
+          }
+          for (const [sh, refs] of dirtyBySheet.entries()) markDirty(sh, [...refs]);
+        }
+        const rangeLabel = String(op.range || (ans.affectedBounds ? formatSelectionA1(ans.affectedBounds, colName) : "A1"));
+        locations?.push({ module: "SHEET", label: rangeLabel, sheet: targetSheet, range: rangeLabel });
+        return {
+          viaSession: true,
+          changedCount: Number(ans.changedCount) || 0,
+          coercionWarnings: Array.isArray(ans.coercionWarnings) ? ans.coercionWarnings : [],
+          sampleDiff: Array.isArray(ans.sampleDiff) ? ans.sampleDiff : [],
+          affectedBounds: ans.affectedBounds || null,
+          dirtyRefs: dirtyBySheet.has(targetSheet) ? [...dirtyBySheet.get(targetSheet)] : [],
+        };
+      }
+    }
+
+    // 2. Deterministic stateless JS fallback (bounded fail-closed).
+    const dirtyRefs = [];
+    const coercionWarnings = [];
+    const sampleDiff = [];
+    if (kind === "sheet.apply_range_formula") {
+      const box = parseRangeBox1(op.range);
+      if (!box) throw new Error("유효하지 않은 수식 적용 범위입니다: " + String(op.range || ""));
+      const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+      if (area <= 0 || area > MAX_VECTOR_JS_CELLS) throw new Error("범위 수식 셀 수가 허용 상한을 초과했습니다.");
+      const formula = String(op.formula || "").trim();
+      if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
+      const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+      for (let r = box.r1; r <= box.r2; r += 1) {
+        const shifted = shiftFormulaRelativeRows(formula, r - box.r1);
+        for (let c = box.c1; c <= box.c2; c += 1) {
+          const ref = refOf(r, c);
+          const prev = map[ref];
+          const before = prev ? String(prev.formula || prev.value || "") : "";
+          if (!options.dryRun) {
+            map[ref] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
+          }
+          dirtyRefs.push(ref);
+          if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: shifted, raw: shifted });
+        }
+      }
+      if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
+      markDirty(targetSheet, dirtyRefs);
+      const rangeStr = formatSelectionA1(box, colName);
+      locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
+      return { viaSession: false, changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+    }
+
+    if (kind === "sheet.normalize_column") {
+      const box = parseRangeBox1(op.range);
+      if (!box) throw new Error("유효하지 않은 정규화 범위입니다: " + String(op.range || ""));
+      const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+      if (area <= 0 || area > MAX_VECTOR_JS_CELLS) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
+      const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+      let changedCount = 0;
+      for (let r = box.r1; r <= box.r2; r += 1) {
+        for (let c = box.c1; c <= box.c2; c += 1) {
+          const ref = refOf(r, c);
+          const prev = map[ref];
+          if (!prev || prev.formula) continue;
+          const before = String(prev.value ?? "");
+          if (before === "") continue;
+          const res = applyJsNormalizer(before, String(op.normalizer || ""));
+          if (res.warned) {
+            coercionWarnings.push({ sheet: targetSheet, cell: ref, original: before, reason: res.reason || "정규화 주의" });
+            continue;
+          }
+          if (res.value !== before) {
+            if (!options.dryRun) map[ref] = { ...prev, value: res.value, formula: "" };
+            dirtyRefs.push(ref);
+            changedCount += 1;
+            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: res.value, raw: res.value });
+          }
+        }
+      }
+      markDirty(targetSheet, dirtyRefs);
+      const rangeStr = formatSelectionA1(box, colName);
+      locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
+      return { viaSession: false, changedCount, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+    }
+
+    if (kind === "sheet.merge_by_schema") {
+      const sourceSheets = Array.isArray(op.sourceSheets) ? op.sourceSheets.map((s) => String(s || "").trim()).filter(Boolean) : [];
+      if (sourceSheets.length === 0 || sourceSheets.length > 32) throw new Error("병합할 원본 시트가 1~32개여야 합니다.");
+      const aliasMap = new Map();
+      const rawAliases = op.headerAliases && typeof op.headerAliases === "object" ? op.headerAliases : {};
+      for (const [canonical, list] of Object.entries(rawAliases)) {
+        aliasMap.set(canonical.toLowerCase(), canonical);
+        for (const a of Array.isArray(list) ? list : []) aliasMap.set(String(a).trim().toLowerCase(), canonical);
+      }
+      const canonicalOf = (h) => aliasMap.get(String(h || "").trim().toLowerCase()) || String(h || "").trim();
+      const headers = [];
+      const headerIdx = new Map();
+      const addHeader = (name) => {
+        if (!name || headerIdx.has(name)) return;
+        headerIdx.set(name, headers.length);
+        headers.push(name);
+      };
+      if (op.includeSourceCol === true) addHeader("원본 시트");
+      const parsedSheets = [];
+      for (const sh of sourceSheets) {
+        const srcMap = sheetDataStore[sh];
+        if (!srcMap) throw new Error("없는 시트입니다: " + sh);
+        let maxR = 0, maxC = 0;
+        for (const k of Object.keys(srcMap)) {
+          const p = parseRef(k);
+          if (!p) continue;
+          if (p.row > maxR) maxR = p.row;
+          if (p.col > maxC) maxC = p.col;
+        }
+        const colToHeader = new Map();
+        for (let c = 1; c <= maxC; c += 1) {
+          const h = canonicalOf(srcMap[refOf(1, c)]?.value ?? "");
+          if (h) {
+            addHeader(h);
+            colToHeader.set(c, h);
+          }
+        }
+        parsedSheets.push({ sh, srcMap, maxR, maxC, colToHeader });
+      }
+      const dedupeKey = op.deduplicateBy ? canonicalOf(op.deduplicateBy) : "";
+      const seenKeys = new Set();
+      const mergedRows = [];
+      for (const item of parsedSheets) {
+        for (let r = 2; r <= item.maxR; r += 1) {
+          const rowObj = Object.create(null);
+          let hasAny = false;
+          for (const [c, h] of item.colToHeader.entries()) {
+            const val = String(item.srcMap[refOf(r, c)]?.value ?? "");
+            if (val !== "") hasAny = true;
+            rowObj[h] = val;
+          }
+          if (!hasAny) continue;
+          if (dedupeKey) {
+            const kv = String(rowObj[dedupeKey] ?? "").trim();
+            if (kv && seenKeys.has(kv)) continue;
+            if (kv) seenKeys.add(kv);
+          }
+          if (op.includeSourceCol === true) rowObj["원본 시트"] = item.sh;
+          mergedRows.push(rowObj);
+          if (mergedRows.length * Math.max(1, headers.length) > MAX_VECTOR_JS_CELLS) {
+            throw new Error("시트 병합 결과 셀 수가 허용 상한을 초과했습니다.");
+          }
+        }
+      }
+      const dstMap = options.dryRun ? Object.create(null) : (sheetDataStore[targetSheet] = Object.create(null));
+      headers.forEach((h, idx) => {
+        const ref = refOf(1, idx + 1);
+        dstMap[ref] = { value: h, formula: "" };
+        dirtyRefs.push(ref);
+      });
+      mergedRows.forEach((rowObj, rIdx) => {
+        headers.forEach((h, cIdx) => {
+          const ref = refOf(rIdx + 2, cIdx + 1);
+          const val = String(rowObj[h] ?? "");
+          if (val !== "") {
+            dstMap[ref] = { value: val, formula: "" };
+            dirtyRefs.push(ref);
+          }
+        });
+      });
+      const endRow = Math.max(1, mergedRows.length + 1);
+      const endCol = Math.max(1, headers.length);
+      if (!options.dryRun && endRow > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = endRow;
+      markDirty(targetSheet, dirtyRefs);
+      const box = { r1: 1, c1: 1, r2: endRow, c2: endCol };
+      const rangeStr = formatSelectionA1(box, colName);
+      locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
+      return { viaSession: false, changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+    }
+
+    throw new Error("지원하지 않는 벡터 시트 작업입니다: " + kind);
+  }
+
+  /**
+   * "새 열에 나란히 비교": 원본 열을 덮어쓰지 않고 바로 오른쪽에 새 열을 삽입해 제안 값·수식을 배치한다.
+   * 입력 `operations`와 `sheetDataStore`는 변경하지 않고 새 연산 배열을 반환한다.
+   */
+  function toSideBySideCompareOps(operations, sheetDataStore, activeSheet) {
+    const ops = Array.isArray(operations) ? operations : [];
+    const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const out = [];
+    const insertedSpanBySheet = new Map();
+
+    const columnBoundsOfOp = (op) => {
+      const kind = String(op?.op || op?.type || op?.kind || "").trim();
+      if (kind === "sheet.write" && Array.isArray(op.cells) && op.cells.length > 0) {
+        let minC = Infinity, maxC = 0, minR = Infinity, maxR = 0;
+        for (const c of op.cells) {
+          const p = parseRef(String(c?.coord || "").trim().toUpperCase());
+          if (!p) continue;
+          if (p.col < minC) minC = p.col;
+          if (p.col > maxC) maxC = p.col;
+          if (p.row < minR) minR = p.row;
+          if (p.row > maxR) maxR = p.row;
+        }
+        return maxC >= minC ? { c1: minC, c2: maxC, r1: minR, r2: maxR } : null;
+      }
+      if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column") && op.range) {
+        return parseRangeBox1(op.range);
+      }
+      return null;
+    };
+
+    // Group target column bounds per sheet to emit one adjacent `insert_cols` per sheet.
+    const boundsBySheet = new Map();
+    for (const op of ops) {
+      if (!op || typeof op !== "object") continue;
+      const box = columnBoundsOfOp(op);
+      if (!box) continue;
+      const sh = String(op.sheet || activeSheet || "");
+      const prev = boundsBySheet.get(sh);
+      if (!prev) boundsBySheet.set(sh, { ...box });
+      else {
+        prev.c1 = Math.min(prev.c1, box.c1);
+        prev.c2 = Math.max(prev.c2, box.c2);
+        prev.r1 = Math.min(prev.r1, box.r1);
+        prev.r2 = Math.max(prev.r2, box.r2);
+      }
+    }
+
+    for (const [sh, box] of boundsBySheet.entries()) {
+      const insertCol = box.c2 + 1;
+      const span = Math.max(1, box.c2 - box.c1 + 1);
+      insertedSpanBySheet.set(sh, { insertCol, baseCol: box.c1, span });
+      out.push({
+        kind: "sheet.structure",
+        sheet: sh,
+        action: "insert_cols",
+        index: insertCol,
+        at: insertCol,
+        count: span,
+      });
+    }
+
+    for (const op of ops) {
+      if (!op || typeof op !== "object") continue;
+      const kind = String(op.op || op.type || op.kind || "").trim();
+      const sh = String(op.sheet || activeSheet || "");
+      const shiftInfo = insertedSpanBySheet.get(sh);
+      if (!shiftInfo) {
+        out.push(op);
+        continue;
+      }
+      const colOffset = shiftInfo.insertCol - shiftInfo.baseCol;
+      if (kind === "sheet.write" && Array.isArray(op.cells)) {
+        const shiftedCells = [];
+        let hasRow1 = false;
+        for (const c of op.cells) {
+          const p = parseRef(String(c?.coord || "").trim().toUpperCase());
+          if (!p) continue;
+          if (p.row === 1) hasRow1 = true;
+          shiftedCells.push({ ...c, coord: refOf(p.row, p.col + colOffset) });
+        }
+        if (!hasRow1 && sheetDataStore?.[sh]) {
+          for (let offset = 0; offset < shiftInfo.span; offset += 1) {
+            const origHeader = String(sheetDataStore[sh][refOf(1, shiftInfo.baseCol + offset)]?.value ?? "").trim();
+            if (origHeader) {
+              shiftedCells.unshift({ coord: refOf(1, shiftInfo.insertCol + offset), raw: `${origHeader} (AI 비교)` });
+            }
+          }
+        }
+        out.push({ ...op, kind: "sheet.write", sheet: sh, cells: shiftedCells });
+      } else if (kind === "sheet.apply_range_formula" && op.range) {
+        const box = parseRangeBox1(op.range);
+        if (box) {
+          const nextRange = formatSelectionA1({ r1: box.r1, r2: box.r2, c1: box.c1 + colOffset, c2: box.c2 + colOffset }, colName);
+          out.push({ ...op, kind: "sheet.apply_range_formula", sheet: sh, range: nextRange });
+        } else {
+          out.push(op);
+        }
+      } else if (kind === "sheet.normalize_column" && op.range) {
+        const box = parseRangeBox1(op.range);
+        if (box) {
+          const store = sheetDataStore?.[sh] || {};
+          const copyCells = [];
+          if (box.r1 > 1) {
+            for (let c = box.c1; c <= box.c2; c += 1) {
+              const hdr = String(store[refOf(1, c)]?.value ?? "").trim();
+              if (hdr) copyCells.push({ coord: refOf(1, c + colOffset), raw: `${hdr} (AI 비교)` });
+            }
+          }
+          for (let r = box.r1; r <= box.r2 && copyCells.length < 1024; r += 1) {
+            for (let c = box.c1; c <= box.c2 && copyCells.length < 1024; c += 1) {
+              const src = store[refOf(r, c)];
+              if (!src) continue;
+              const raw = String(src.formula || src.value || "");
+              if (raw === "") continue;
+              const norm = src.formula ? { value: raw } : applyJsNormalizer(raw, String(op.normalizer || ""));
+              copyCells.push({ coord: refOf(r, c + colOffset), raw: norm.value });
+            }
+          }
+          if (copyCells.length > 0) {
+            out.push({ kind: "sheet.write", sheet: sh, cells: copyCells });
+          } else {
+            const nextRange = formatSelectionA1({ r1: box.r1, r2: box.r2, c1: box.c1 + colOffset, c2: box.c2 + colOffset }, colName);
+            out.push({ ...op, kind: "sheet.normalize_column", sheet: sh, range: nextRange });
+          }
+        } else {
+          out.push(op);
+        }
+      } else {
+        out.push(op);
+      }
+    }
+    return out;
+  }
 
   function executeExtendedSheetOp(kind, op, deps, options = {}) {
     const { sheetName, sheetDataStore, sheetRowCounts, locations } = deps;
@@ -912,16 +1380,20 @@
     if (kind === "sheet.sort_filter") return executeSheetSortFilter(op, sheetName, sheetDataStore, locations);
     if (kind === "sheet.structure") return executeSheetStructure(op, sheetName, sheetDataStore, sheetRowCounts, locations, options);
     if (kind === "sheet.note") return executeSheetNote(op, sheetName, locations);
+    if (VECTOR_SHEET_KINDS.has(kind)) return executeVectorSheetOp(kind, op, deps, options);
     throw new Error("지원하지 않는 시트 작업입니다: " + kind);
   }
 
   host.__CONSORSOFFICE_COPILOT_SHEET_OPS__ = Object.freeze({
     EXTENDED_SHEET_KINDS,
+    VECTOR_SHEET_KINDS,
     FORMULA_ERROR_CODES,
     freezeSelection,
     parseRangeBox1,
     remapFormulaForStructureEdit,
     executeExtendedSheetOp,
+    executeVectorSheetOp,
+    toSideBySideCompareOps,
     previewEntryForExtendedSheetOp,
     computeSheetFingerprint,
     collectSheetFormulaErrors,

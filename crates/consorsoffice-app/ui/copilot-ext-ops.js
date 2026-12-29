@@ -11,6 +11,12 @@
   const MAX_HWP_PARAGRAPH_INDEX = 2047;
   const MAX_HWP_ITEMS = 2048;
   const MAX_HWP_OPERATIONS = 64;
+  const MAX_HWP_OUTLINE_SUMMARY_BYTES = 1536;
+  const MAX_HWP_TABLE_PATCH_ROWS = 256;
+  const MAX_HWP_TABLE_PATCH_CELLS = 4096;
+  const MAX_HWP_TABLE_PATCH_BYTES = 256 * 1024;
+  const UTF8_ENC = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const utf8Bytes = (text) => (UTF8_ENC ? UTF8_ENC.encode(String(text ?? "")).byteLength : String(text ?? "").length * 3);
 
   function plainTextFromDocItem(item) {
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
@@ -325,12 +331,109 @@
       };
     }
 
+    function buildCompactHwpOutlineSummary(outline, styles) {
+      if (!outline || typeof outline !== "object") return "";
+      const clipBytes = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes
+        || ((t, maxB) => {
+          let s = String(t || "");
+          while (s.length > 0 && utf8Bytes(s) > maxB) s = s.slice(0, Math.max(0, s.length - 16));
+          return s;
+        });
+      const lines = [];
+      const total = Number(outline.totalParagraphs || 0);
+      const pages = Number(outline.pageCount || 1);
+      lines.push(`[HWP 개요] 문단 ${total} · 쪽 ${pages}`);
+      if (Array.isArray(styles) && styles.length > 0) {
+        const styleNames = styles.slice(0, 12).map((s) => (typeof s === "string" ? s : String(s?.name || s?.localName || ""))).filter(Boolean);
+        if (styleNames.length > 0) lines.push(`스타일: ${styleNames.join(", ")}`);
+      }
+      const items = Array.isArray(outline.items) ? outline.items : [];
+      for (const item of items.slice(0, 48)) {
+        if (!item) continue;
+        const idx = Number(item.index ?? item.paragraphIndex ?? 0);
+        if (item.kind === "table" || item.rowCount !== undefined) {
+          lines.push(`  [${idx}] 표 ${Number(item.rowCount) || 0}x${Number(item.colCount) || 0}`);
+        } else {
+          const lv = Number(item.level || 1);
+          const txt = String(item.text || "").replace(/\s+/g, " ").trim().slice(0, 64);
+          lines.push(`  [${idx}] H${lv} ${txt}`);
+        }
+        if (utf8Bytes(lines.join("\n")) >= MAX_HWP_OUTLINE_SUMMARY_BYTES - 96) break;
+      }
+      return clipBytes(lines.join("\n"), MAX_HWP_OUTLINE_SUMMARY_BYTES);
+    }
+
+    async function fetchHwpOutlineAndStyles(hwp) {
+      if (!hwp) return { outline: null, styles: null, outlineSummary: "" };
+      let outline = null;
+      let styles = null;
+      try {
+        outline = await hwp.call("readDocumentOutline", {});
+      } catch {
+        outline = null;
+      }
+      try {
+        const styleRes = await hwp.call("getStyleList", {});
+        styles = Array.isArray(styleRes) ? styleRes : Array.isArray(styleRes?.styles) ? styleRes.styles : null;
+      } catch {
+        styles = null;
+      }
+      return { outline, styles, outlineSummary: buildCompactHwpOutlineSummary(outline, styles) };
+    }
+
     async function extractHwpContextAsync(target) {
+      const hwp = getEmbedHwpHost();
       const span = target?.selection
         ? { start: target.selection.paragraphIndex, end: target.selection.paragraphEnd }
         : null;
+      const { outline, outlineSummary } = await fetchHwpOutlineAndStyles(hwp);
+      const totalFromOutline = Number(outline?.totalParagraphs || 0);
+      // Large HWP docs (> MAX_CONTEXT_PARAGRAPHS): avoid dumping 200 raw paragraphs upfront when compact outline (<1.5KB) is available.
+      if (hwp && outlineSummary && totalFromOutline > MAX_CONTEXT_PARAGRAPHS && !span) {
+        const headProbe = await hwp.call("readParagraphRange", { startIndex: 0, count: 1 });
+        const sel = headProbe?.selection || { hasSelection: false, text: "", startParagraphIndex: 0, endParagraphIndex: 0 };
+        const byIndex = new Map();
+        for (const p of headProbe?.paragraphs || []) byIndex.set(p.index, p);
+        if (sel.hasSelection) {
+          const winStart = Math.max(0, Number(sel.startParagraphIndex || 0) - HWP_SURROUNDING_WINDOW);
+          const winEnd = Math.min(totalFromOutline - 1, Number(sel.endParagraphIndex || 0) + HWP_SURROUNDING_WINDOW);
+          const winRes = await hwp.call("readParagraphRange", { startIndex: winStart, count: Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - winStart + 1)) });
+          for (const p of winRes?.paragraphs || []) byIndex.set(p.index, p);
+        }
+        cachedHwpSnapshot = {
+          documentGeneration: Number(headProbe?.documentGeneration ?? outline?.documentGeneration ?? 0),
+          pageCount: Number(headProbe?.pageCount ?? outline?.pageCount ?? 1),
+          totalParagraphs: Number(headProbe?.totalParagraphs ?? totalFromOutline),
+          truncatedByBytes: false,
+          selection: sel,
+          byIndex,
+          outlineSummary,
+        };
+        const selectedText = sel.hasSelection ? clipCodePoints(sel.text || "", MAX_CONTEXT_TEXT_CHARS) : "";
+        return {
+          selection: sel.hasSelection
+            ? {
+              range: "선택 텍스트 " + Math.min(Array.from(selectedText.trim()).length, 999) + "자",
+              paragraphIndex: sel.startParagraphIndex,
+              paragraphEnd: sel.endParagraphIndex,
+            }
+            : {},
+          context: {
+            doc: {
+              paragraphs: [],
+              outlineSummary,
+              selectedText,
+              omittedParagraphs: cachedHwpSnapshot.totalParagraphs,
+            },
+          },
+        };
+      }
       const snap = await refreshHwpSnapshot(span);
-      return buildHwpContextFromSnapshot(snap, target);
+      const ctx = buildHwpContextFromSnapshot(snap, target);
+      if (outlineSummary && ctx?.context?.doc) {
+        ctx.context.doc.outlineSummary = outlineSummary;
+      }
+      return ctx;
     }
 
     function getHwpSelectionLabel() {
@@ -425,6 +528,15 @@
           return;
         }
         entries.push(change("format", label, "", "", { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        return;
+      }
+      if (kind === "doc.table_patch_rows") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const rows = Array.isArray(op?.rows) ? op.rows : [];
+        const startRow = Math.max(0, Number(op?.startRow) || 0);
+        const summary = rows.slice(0, 4).map((r) => (Array.isArray(r) ? r.map((c) => plainTextFromDocItem(String(c ?? ""))).join(" | ") : "")).join("\n");
+        entries.push(change("replace", `문단 ${idx + 1} 표 행 패치 (${rows.length}행, 시작 ${startRow + 1}행)`, "", summary, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -554,6 +666,45 @@
           const action = String(op?.action || "create").trim();
           const label = action === "create" ? "표 만들기" : "표 편집";
           locations.push({ module: "HWP", label: `${label} (문단 ${idx + 1})`, paragraphIndex: idx });
+        } else if (kind === "doc.table_patch_rows") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 표 행 패치 대상 문단 번호가 올바르지 않습니다.");
+          const rawRows = Array.isArray(op?.rows) ? op.rows : [];
+          if (rawRows.length === 0 || rawRows.length > MAX_HWP_TABLE_PATCH_ROWS) {
+            throw new Error("HWP 표 행 패치 행 수가 허용 상한(1~256행)을 벗어났습니다.");
+          }
+          const controlIndex = Number.isInteger(Number(op?.controlIndex)) && Number(op.controlIndex) >= 0 ? Number(op.controlIndex) : 0;
+          const startRow = Number.isInteger(Number(op?.startRow)) && Number(op.startRow) >= 0 ? Number(op.startRow) : 0;
+          let cellCount = 0;
+          let totalBytes = 0;
+          const rowSpecs = rawRows.map((rowArr, offset) => {
+            if (!Array.isArray(rowArr) || rowArr.length === 0) {
+              throw new Error("HWP 표 행 패치의 각 행은 비어 있지 않은 문자열 배열이어야 합니다.");
+            }
+            const cells = rowArr.map((cell) => {
+              const s = plainTextFromDocItem(String(cell ?? ""));
+              cellCount += 1;
+              if (cellCount > MAX_HWP_TABLE_PATCH_CELLS) {
+                throw new Error("HWP 표 행 패치 셀 수가 허용 상한(4,096셀)을 초과했습니다.");
+              }
+              totalBytes += utf8Bytes(s);
+              if (totalBytes > MAX_HWP_TABLE_PATCH_BYTES) {
+                throw new Error("HWP 표 행 패치 바이트가 허용 상한(256KiB)을 초과했습니다.");
+              }
+              return s;
+            });
+            return { row: startRow + offset, cells };
+          });
+          // Multi-page layout preservation lint: enforce treatAsChar=false, repeatHeader=true, pageBreak='cell' when preserveLayout !== false.
+          const preserveMultiPageLayout = op?.preserveLayout !== false;
+          steps.push({
+            kind: "table_patch_rows",
+            index: idx,
+            controlIndex,
+            rows: rowSpecs,
+            preserveMultiPageLayout,
+          });
+          locations.push({ module: "HWP", label: `표 행 패치 (문단 ${idx + 1}, ${rowSpecs.length}행)`, paragraphIndex: idx });
         } else {
           throw new Error("HWP 편집기에서 지원하지 않는 코파일럿 작업입니다: " + kind);
         }
@@ -662,9 +813,13 @@
       const rawSpan = Number.isInteger(args.endIndex) ? (args.endIndex - startIndex + 1) : (Number(args.count) || 50);
       const count = Math.max(1, Math.min(200, rawSpan));
       if (mod === "HWP" && getEmbedHwpHost()) {
-        const res = await getEmbedHwpHost().call("readParagraphRange", { startIndex, count });
+        const callParams = { startIndex, count };
+        if (typeof args.cursor === "string" && args.cursor.trim()) callParams.cursor = args.cursor.trim();
+        if (Number.isInteger(args.maxBytes) && args.maxBytes > 0) callParams.maxBytes = args.maxBytes;
+        const res = await getEmbedHwpHost().call("readParagraphRange", callParams);
         return {
           totalParagraphs: res?.totalParagraphs || 0,
+          nextCursor: typeof res?.nextCursor === "string" ? res.nextCursor : null,
           lines: (res?.paragraphs || []).map((p) => {
             const lines = [`  [${p.index}] ${String(p.text ?? "").replace(/[\r\n]+/g, " ")}`];
             const summary = hwpTableSummary(p);
@@ -681,6 +836,46 @@
         return `  [${startIndex + offset}] ${txt.replace(/[\r\n]+/g, " ")}`;
       });
       return { totalParagraphs: blocks.length, lines: slice };
+    }
+
+    async function readHwpOutlineTool(_args = {}) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return { outlineSummary: "", totalParagraphs: 0, items: [] };
+      const { outline, styles, outlineSummary } = await fetchHwpOutlineAndStyles(hwp);
+      return {
+        totalParagraphs: Number(outline?.totalParagraphs || 0),
+        pageCount: Number(outline?.pageCount || 1),
+        documentGeneration: Number(outline?.documentGeneration || 0),
+        outlineSummary,
+        items: Array.isArray(outline?.items) ? outline.items : [],
+        styles: Array.isArray(styles) ? styles : [],
+      };
+    }
+
+    async function readHwpTableRowsTool(args = {}) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) throw new Error("HWP 편집기가 아직 준비되지 않았습니다.");
+      const params = {
+        index: Math.max(0, Number(args.index) || 0),
+        controlIndex: Math.max(0, Number(args.controlIndex ?? args.tableIndex ?? 0) || 0),
+        startRow: Math.max(0, Number(args.startRow) || 0),
+        rowCount: Math.max(1, Math.min(MAX_HWP_TABLE_PATCH_ROWS, Number(args.rowCount) || 64)),
+      };
+      if (typeof args.cursor === "string" && args.cursor.trim()) params.cursor = args.cursor.trim();
+      if (Number.isInteger(args.maxBytes) && args.maxBytes > 0) {
+        params.maxBytes = Math.min(MAX_HWP_TABLE_PATCH_BYTES, args.maxBytes);
+      }
+      const res = await hwp.call("readTableRows", params);
+      const rows = Array.isArray(res?.rows) ? res.rows : [];
+      const lines = rows.map((r) => `  [행 ${Number(r?.row ?? 0) + 1}] ${(Array.isArray(r?.cells) ? r.cells : []).join("\t")}`);
+      return {
+        totalRows: Number(res?.totalRows || rows.length),
+        totalCols: Number(res?.totalCols || 0),
+        nextCursor: typeof res?.nextCursor === "string" ? res.nextCursor : null,
+        documentGeneration: Number(res?.documentGeneration || 0),
+        rows,
+        lines,
+      };
     }
 
     // ---- PDF context, page search & page locate ----------------------------------------------------
@@ -1206,6 +1401,8 @@
       undoHwpTurn,
       locateHwpTarget,
       readDocBlocksTool,
+      readHwpOutlineTool,
+      readHwpTableRowsTool,
       readBaseRecordsTool: (args) => host.__CONSORSOFFICE_BASE_BOARD_HOST__?.readBaseRecordsTool?.(args) || "테이블이 비어 있습니다.",
       extractPdfContext,
       searchPdfPagesTool,

@@ -32,11 +32,29 @@
   const ALL_LOSS_MASK = (1 << PAGES_LOSS_RULES.length) - 1;
   const PAGES_LOSS_CACHE = new WeakMap();
 
+  // `PAGES_LOSS_RULES`가 실제로 읽는 속성만 감시한다(`data-eo-pg`·`style` 제외, 쪽 나눔이 Pages 손실 캐시를 무효화하지 않는다).
+  const PAGES_LOSS_ATTR_FILTER = Object.freeze([
+    "class", "href", "data-eo-toc", "data-eo-section-break", "data-eo-border", "data-eo-shade",
+    "data-eo-tabs", "data-eo-dropcap", "data-eo-comment-id", "data-eo-comments", "data-eo-track-changes",
+    "data-eo-rev-id", "data-eo-note-kind", "data-eo-notes", "data-eo-image-mask", "data-eo-obj-group",
+    "data-eo-obj-locked", "data-eo-doc-flavor",
+  ]);
+
   function getPagesLossCache(document) {
     if (!document || typeof document !== "object") return null;
     let entry = PAGES_LOSS_CACHE.get(document);
     if (!entry) {
-      entry = { editor: null, flavor: "", trackChanges: "", items: [], dirty: true, observedEditor: null, observer: null };
+      entry = {
+        editor: null,
+        flavor: "",
+        trackChanges: "",
+        items: [],
+        dirty: true,
+        deferredDirty: false,
+        observedEditor: null,
+        observer: null,
+        unsubBatch: null,
+      };
       PAGES_LOSS_CACHE.set(document, entry);
     }
     return entry;
@@ -53,16 +71,39 @@
     if (entry.observer) {
       try { entry.observer.disconnect(); } catch {}
     }
+    if (typeof entry.unsubBatch === "function") {
+      try { entry.unsubBatch(); } catch {}
+      entry.unsubBatch = null;
+    }
     try {
+      const docBatch = host.__CONSORSOFFICE_DOC_BATCH__;
       const obs = new host.MutationObserver(() => {
+        if (docBatch?.isBatchActive?.(editor)) {
+          entry.deferredDirty = true;
+          return;
+        }
         entry.dirty = true;
       });
-      obs.observe(editor, { childList: true, subtree: true, attributes: true });
+      obs.observe(editor, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: PAGES_LOSS_ATTR_FILTER,
+      });
+      if (typeof docBatch?.onBatchEnd === "function") {
+        entry.unsubBatch = docBatch.onBatchEnd(editor, () => {
+          if (entry.deferredDirty) {
+            entry.deferredDirty = false;
+            entry.dirty = true;
+          }
+        });
+      }
       entry.observer = obs;
       entry.observedEditor = editor;
     } catch {
       entry.observer = null;
       entry.observedEditor = null;
+      entry.unsubBatch = null;
     }
   }
 

@@ -2,7 +2,7 @@
 // 커밋 67a968330f376e5b3791e2778caf27cd908c5781, src/freehand/runtime/agent.py:1602-1608, 1746-1752, 1817-1833
 // (예산 미터, 문맥 초과 1회 자동 압축 복구, 빈 응답 무오염 재시도).
 //
-// WebView 주도 경량 멀티턴 읽기·검증 루프 (PD-074 이벤트 권한 불허 및 ipc_commands = 15 준수, PD-360).
+// WebView 주도 경량 멀티턴 읽기·검증 루프 (PD-074 이벤트 권한 불허 및 ipc_commands = 16 준수, PD-360).
 // 최대 6턴(MAX_TURNS = 6) 및 누적 요청 바이트 상한(MAX_CUMULATIVE_BYTES)을 엄격히 강제하고,
 // 온디맨드 읽기 도구(read_doc_blocks, read_sheet_range, find_sheet_cells, search_pdf_pages, read_base_records, read_slides)와
 // 미리보기 제시 전 사후 검증 게이트(SLIDE·DOC layout_lint PD-258, SHEET 수식 오류 신규 발생 점검)를 수행한다.
@@ -561,6 +561,32 @@
             const fmtIssue = formatIssue(op.paragraphFormat, PARA_KEYS, `HWP doc.table(index=${idx}) 셀 문단 서식`);
             if (fmtIssue) newIssues.push(fmtIssue);
           }
+        } else if (kind === "doc.table_patch_rows") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= total) {
+            newIssues.push(`HWP doc.table_patch_rows: 문단 인덱스 ${op?.index}가 범위(0..${total})를 벗어났습니다.`);
+            continue;
+          }
+          const rows = Array.isArray(op?.rows) ? op.rows : [];
+          if (rows.length === 0 || rows.length > 256) {
+            newIssues.push(`HWP doc.table_patch_rows(index=${idx}): 행 수(${rows.length})가 허용 범위(1..256)를 벗어났습니다.`);
+            continue;
+          }
+          let cells = 0;
+          for (const row of rows) {
+            if (!Array.isArray(row) || row.length === 0) {
+              newIssues.push(`HWP doc.table_patch_rows(index=${idx}): 빈 행이 포함되었습니다.`);
+              break;
+            }
+            cells += row.length;
+            if (cells > 4096) {
+              newIssues.push(`HWP doc.table_patch_rows(index=${idx}): 총 셀 수가 상한(4,096셀)을 초과했습니다.`);
+              break;
+            }
+          }
+          if (op?.preserveLayout === false && rows.length >= 15) {
+            newIssues.push(`HWP doc.table_patch_rows(index=${idx}): 다중 쪽 표(15행 이상)에서는 preserveLayout=false를 허용하지 않습니다.`);
+          }
         }
       }
       return { ok: newIssues.length === 0, issues: newIssues };
@@ -622,19 +648,78 @@
     }
 
     const sheetOps = ctx.sheetOps;
-    if (mod === "SHEET" && sheetOps?.collectSheetFormulaErrors && typeof ctx.invokeIpc === "function") {
+    if (mod === "SHEET" && sheetOps?.collectSheetFormulaErrors) {
       const needsEval = operations.some((op) => {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "sheet.structure" && op?.action !== "freeze" && op?.action !== "unfreeze") return true;
         if (kind === "sheet.table" && (op?.action === "total_row" || ((op?.action || "create") === "create" && op?.totalRow === true))) return true;
+        if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.merge_by_schema") return true;
         if (kind === "sheet.write" && Array.isArray(op.cells)) {
           return op.cells.some((c) => String(c?.raw ?? c?.formula ?? "").startsWith("="));
         }
         return false;
       });
       if (!needsEval) return { ok: true, issues: [] };
-      const sc = ctx.getSheetController();
+      const sc = ctx.getSheetController?.();
       const activeName = ctx.getActiveSheetName();
+      const sessionStore = sc?.store || ctx.sheetStoreHelpers || null;
+
+      // Wave 1 Rust sheet session `dryRun`: validates 100k+ cells in Rust DAG without cloning `sheetDataStore`.
+      if (typeof sessionStore?.runDryRun === "function") {
+        const directChanges = [];
+        const structures = [];
+        const vectorOps = [];
+        let canUseSessionDryRun = true;
+        for (const op of operations) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          const sh = String(op?.sheet || activeName);
+          if (kind === "sheet.write") {
+            for (const c of Array.isArray(op.cells) ? op.cells : []) {
+              const coord = String(c?.coord || "").trim().toUpperCase();
+              if (!coord) continue;
+              directChanges.push({ sheet: sh, cell: coord, raw: String(c?.raw ?? c?.formula ?? c?.value ?? "") });
+            }
+          } else if (kind === "sheet.structure" && op?.action !== "freeze" && op?.action !== "unfreeze") {
+            const act = String(op.action || "");
+            const isRow = act === "insert_rows" || act === "delete_rows";
+            const isInsert = act === "insert_rows" || act === "insert_cols";
+            structures.push({
+              sheet: sh,
+              axis: isRow ? "row" : "col",
+              op: isInsert ? "insert" : "delete",
+              at: Math.max(1, Number(op.at ?? op.index) || 1),
+              count: Math.max(1, Math.min(64, Number(op.count) || 1)),
+            });
+          } else if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.merge_by_schema") {
+            vectorOps.push({ ...op, kind, sheet: sh });
+          } else if (kind === "sheet.table") {
+            canUseSessionDryRun = false;
+            break;
+          }
+        }
+        if (canUseSessionDryRun && (directChanges.length > 0 || structures.length > 0 || vectorOps.length > 0)) {
+          const liveMap = sc?.snapshotDomSheetCells ? sc.snapshotDomSheetCells() : (ctx.sheetDataStore[activeName] || {});
+          const dryPayload = {
+            ...(directChanges.length > 0 ? { changes: directChanges } : {}),
+            ...(structures.length > 0 ? { structures } : {}),
+            ...(vectorOps.length > 0 ? { vectorOps } : {}),
+          };
+          const dryRes = await sessionStore.runDryRun({ ...ctx.sheetDataStore, [activeName]: liveMap }, dryPayload);
+          if (dryRes?.ok && dryRes.answer) {
+            const ans = dryRes.answer;
+            for (const errItem of Array.isArray(ans.errorSamples) ? ans.errorSamples : []) {
+              if (!errItem?.cell || !errItem?.error) continue;
+              newIssues.push(`${errItem.sheet || activeName}!${errItem.cell} 셀 수식 오류 ${errItem.error}`);
+            }
+            if (ans.timedOut === true) {
+              newIssues.push("시트 사전 계산 시간 상한을 초과했습니다.");
+            }
+            return { ok: newIssues.length === 0, issues: newIssues, dryRunReport: ans };
+          }
+        }
+      }
+
+      if (typeof ctx.invokeIpc !== "function") return { ok: true, issues: [] };
       const liveMap = sc?.snapshotDomSheetCells ? sc.snapshotDomSheetCells() : (ctx.sheetDataStore[activeName] || {});
       const candidateStore = JSON.parse(JSON.stringify({ ...ctx.sheetDataStore, [activeName]: liveMap }));
       const candidateRows = { ...ctx.sheetRowCounts };
@@ -662,6 +747,13 @@
               sheetRowCounts: candidateRows,
               locations: [],
             }, { dryRun: true });
+          } else if (sheetOps.VECTOR_SHEET_KINDS?.has(kind)) {
+            await sheetOps.executeVectorSheetOp(kind, op, {
+              sheetName,
+              sheetDataStore: candidateStore,
+              sheetRowCounts: candidateRows,
+              locations: [],
+            }, { dryRun: false });
           }
         }
         const cells = [];
@@ -884,6 +976,7 @@
         onActiveRequestId,
         onToolStep,
         onPresenceState,
+        onTickerUpdate,
       } = params;
 
       const streaming = Boolean(canStreamIpc?.());
@@ -1029,7 +1122,11 @@
           const toolJson = await executeToolCalls(baseReq.module, toolCalls, compactor);
           if (isCancelled()) return null;
           const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__.describeToolCall;
-          for (const tc of toolCalls) onToolStep?.(describeToolCall(tc));
+          for (const tc of toolCalls) {
+            const stepLabel = describeToolCall(tc);
+            onToolStep?.(stepLabel);
+            onTickerUpdate?.(stepLabel, { completed: true });
+          }
           const calledNames = toolCalls
             .map((tc) => `${String(tc?.name || "")}(${formatToolArgsSummary(tc)})`)
             .join(", ");

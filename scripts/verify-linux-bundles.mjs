@@ -271,7 +271,7 @@ export function appstreamValidationProblems(result) {
 function walk(root, dir = root) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    return entry.isDirectory() ? walk(root, full) : [path.relative(root, full)];
+    return entry.isDirectory() ? walk(root, full) : [path.relative(root, full).split(path.sep).join("/")];
   });
 }
 

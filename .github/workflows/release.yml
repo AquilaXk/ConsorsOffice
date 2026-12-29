@@ -699,8 +699,8 @@ jobs:
           tar -xzf dist/ConsorsOffice-macos-x64.app.tar.gz -C "$SMOKE_DIR"
           APP="$SMOKE_DIR/ConsorsOffice.app"
           test -x "$APP/Contents/MacOS/ConsorsOffice"
-          lipo -verify_arch x86_64 "$APP/Contents/MacOS/ConsorsOffice"
-          if lipo -verify_arch arm64 "$APP/Contents/MacOS/ConsorsOffice"; then
+          lipo "$APP/Contents/MacOS/ConsorsOffice" -verify_arch x86_64
+          if lipo "$APP/Contents/MacOS/ConsorsOffice" -verify_arch arm64; then
             echo "macos-x64 smoke artifact carries an arm64 slice"
             exit 1
           fi

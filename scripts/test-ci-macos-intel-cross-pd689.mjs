@@ -105,8 +105,8 @@ test("the only macos-15-intel job is smoke-macos-intel and it only executes the 
     "test -f dist/ConsorsOffice-macos-x64.app.tar.gz",
     "test -s dist/ConsorsOffice-macos-x64.app.tar.gz.sig",
     "tar -xzf dist/ConsorsOffice-macos-x64.app.tar.gz -C \"$SMOKE_DIR\"",
-    "lipo -verify_arch x86_64 \"$APP/Contents/MacOS/ConsorsOffice\"",
-    "if lipo -verify_arch arm64 \"$APP/Contents/MacOS/ConsorsOffice\"; then",
+    "lipo \"$APP/Contents/MacOS/ConsorsOffice\" -verify_arch x86_64",
+    "if lipo \"$APP/Contents/MacOS/ConsorsOffice\" -verify_arch arm64; then",
     "echo \"SMOKE_APP=$APP\" >> \"$GITHUB_ENV\"",
   ]) {
     assert.ok(smoke.includes(line), `smoke job keeps the artifact check: ${line}`);

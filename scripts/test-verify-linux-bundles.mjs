@@ -488,7 +488,7 @@ test("verifyBundles runs --version and ldd on extracted binaries and accepts com
     assert.equal(appstreamRuns.length, 2, "deb and AppImage metainfo files both run appstreamcli validate");
     for (const call of appstreamRuns) {
       assert.deepEqual(call.args.slice(0, 2), ["validate", "--no-net"]);
-      assert.match(call.args[2], /usr\/share\/metainfo\/com\.aquilaxk\.consorsoffice\.metainfo\.xml$/);
+      assert.match(call.args[2].split(path.sep).join("/"), /usr\/share\/metainfo\/com\.aquilaxk\.consorsoffice\.metainfo\.xml$/);
     }
     assert.ok(calls.some((call) => call.command === "dpkg-deb" && call.args[0] === "--contents"), "deb listing is checked");
     assert.ok(calls.some((call) => call.command === "rpm" && call.args[2] === "--list"), "rpm listing is checked");

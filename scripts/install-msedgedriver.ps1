@@ -63,7 +63,7 @@ $driverVersion = $Matches[1]
 $runtimePrefix = ($runtimeVersion.Split('.')[0..2] -join '.')
 $driverPrefix = ($driverVersion.Split('.')[0..2] -join '.')
 if ($runtimePrefix -ne $driverPrefix) {
-  throw "msedgedriver $driverVersion does not match WebView2 Runtime $runtimeVersion: the first three parts must match"
+  throw "msedgedriver $driverVersion does not match WebView2 Runtime ${runtimeVersion}: the first three parts must match"
 }
 
 Write-Host "WebView2 Runtime $runtimeVersion; msedgedriver $driverVersion from $url"

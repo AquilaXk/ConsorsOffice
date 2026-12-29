@@ -72,13 +72,14 @@ import {
 } from './embed/shell-menu.ts';
 import { renderPrintBatch } from './embed/print-batch.ts';
 import {
-  applyCopilotEdits,
+  applyCopilotEditsAsync,
   createCopilotToggleRelay,
   previewCopilotText,
   readCaretRect,
-  readDocumentOutline,
-  readParagraphRange,
+  readDocumentOutlineAsync,
+  readParagraphRangeAsync,
   readSelectionStart,
+  readTableRowsAsync,
   type CopilotInputBridge,
 } from './embed/copilot-bridge.ts';
 import { createShellFontBridge } from './embed/host-fonts.ts';
@@ -900,18 +901,22 @@ installEmbedRuntime({
     async readParagraphRange(params) {
       await initPromise;
       await wasm.flushPendingOps();
-      await wasm.ensureParagraphsCached(0, params.startIndex, params.count);
-      return readParagraphRange(wasm, toCopilotInputBridge(inputHandler), params);
+      return readParagraphRangeAsync(wasm, toCopilotInputBridge(inputHandler), params);
     },
     async readDocumentOutline() {
       await initPromise;
       await wasm.flushPendingOps();
-      return readDocumentOutline(wasm);
+      return readDocumentOutlineAsync(wasm);
+    },
+    async readTableRows(params) {
+      await initPromise;
+      await wasm.flushPendingOps();
+      return readTableRowsAsync(wasm, params);
     },
     async applyCopilotEdits(params) {
       await initPromise;
       await wasm.flushPendingOps();
-      const result = applyCopilotEdits(wasm, toCopilotInputBridge(inputHandler), params);
+      const result = await applyCopilotEditsAsync(wasm, toCopilotInputBridge(inputHandler), params);
       await wasm.flushPendingOps();
       if (canvasView) {
         sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });

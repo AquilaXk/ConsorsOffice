@@ -6,10 +6,13 @@ use std::fmt;
 use std::sync::atomic::{compiler_fence, Ordering};
 
 use base64::Engine as _;
-use hwp2x::model::{InlineControl, Paragraph};
+use hwp2x::model::{InlineControl, Paragraph, Table, TablePageBreak, TextWrapMode};
 use hwp2x::{Document, EditCommand, EditorSession, Hwp2xError, ParseLimits};
 use serde::Serialize;
 use serde_json::Value;
+
+/// Re-exported table page-break policy enum for session consumers.
+pub type HwpTablePageBreak = TablePageBreak;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 
@@ -45,6 +48,34 @@ pub const MAX_HWP_SAVE_PASSWORD_CHARS: usize = 44;
 pub const MAX_HWP_SESSION_SNAPSHOTS: usize = 100;
 /// Maximum cumulative bytes of in-memory snapshots retained per session (128 MiB).
 pub const MAX_HWP_SESSION_SNAPSHOT_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum paragraphs returned in a single cursor-paginated direct read.
+pub const MAX_DIRECT_READ_PARAGRAPHS: usize = 200;
+/// Maximum UTF-8 text bytes returned in a single cursor-paginated direct read (64 KiB).
+pub const MAX_DIRECT_READ_BYTES: usize = 64 * 1024;
+/// Maximum Unicode scalar characters clipped per paragraph in direct reads.
+pub const MAX_DIRECT_READ_PARA_CHARS: usize = 8_000;
+/// Maximum rows returned in a single direct `readTableRows` call.
+pub const MAX_TABLE_READ_ROWS: usize = 256;
+/// Maximum cells returned in a single direct `readTableRows` call.
+pub const MAX_TABLE_READ_CELLS: usize = 4_096;
+/// Maximum UTF-8 bytes returned in a single direct `readTableRows` call (256 KiB).
+pub const MAX_TABLE_READ_BYTES: usize = 256 * 1024;
+/// Maximum rows accepted in a single atomic `patchTableRows` call.
+pub const MAX_TABLE_PATCH_ROWS: usize = 256;
+/// Maximum cells accepted in a single atomic `patchTableRows` call.
+pub const MAX_TABLE_PATCH_CELLS: usize = 4_096;
+/// Maximum UTF-8 text bytes accepted in a single atomic `patchTableRows` call (256 KiB).
+pub const MAX_TABLE_PATCH_BYTES: usize = 256 * 1024;
+/// Maximum outline items returned in an enhanced `readDocumentOutline` summary.
+pub const MAX_ENHANCED_OUTLINE_ITEMS: usize = 512;
+/// Maximum serialized byte budget for an enhanced `readDocumentOutline` summary (32 KiB).
+pub const MAX_ENHANCED_OUTLINE_BYTES: usize = 32 * 1024;
+/// Row-count threshold above which a table is treated as a multi-page layout candidate.
+pub const MULTI_PAGE_TABLE_ROW_THRESHOLD: usize = 15;
+/// Maximum cell spacing accepted by `setTableProperties` in HWPUNIT.
+pub const MAX_TABLE_CELL_SPACING_HU: i32 = 50_000;
+const MAX_CURSOR_LEN: usize = 128;
+const MAX_HEADER_SUMMARY_CHARS: usize = 120;
 const MAX_ESTIMATE_DEPTH: usize = 16;
 
 const DEFAULT_SNAPSHOT_OUTLINE_MAX_ITEMS: usize = 256;
@@ -295,6 +326,259 @@ pub struct HwpCachedTable {
     pub dims: Value,
     pub bboxes: Value,
     pub cells: Vec<Value>,
+    pub treat_as_char: bool,
+    pub repeat_header: bool,
+    pub page_break: &'static str,
+    pub page_break_code: u8,
+    pub cell_spacing: i32,
+}
+
+/// Request for cursor-paginated direct paragraph reading (bypassing `build_editor_cache` caps).
+#[derive(Debug, Clone)]
+pub struct HwpParagraphCursorRequest {
+    pub start_index: Option<usize>,
+    pub cursor: Option<String>,
+    pub count: usize,
+    pub max_bytes: usize,
+    pub expected_document_generation: Option<u64>,
+}
+
+/// Lightweight table metadata embedded on a direct-read paragraph entry.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpDirectTableSummary {
+    pub control_index: usize,
+    pub row_count: usize,
+    pub col_count: usize,
+    pub treat_as_char: bool,
+    pub repeat_header: bool,
+    pub page_break: &'static str,
+}
+
+/// One paragraph returned by cursor-paginated direct read.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpDirectParagraphEntry {
+    pub index: usize,
+    pub section: usize,
+    pub paragraph: usize,
+    pub text: String,
+    pub has_controls: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<HwpDirectTableSummary>,
+}
+
+/// Cursor-paginated direct paragraph page returned directly from `EditorSession`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpParagraphCursorPage {
+    pub document_generation: u64,
+    pub page_count: usize,
+    pub total_paragraphs: usize,
+    pub start_index: usize,
+    pub next_start_index: Option<usize>,
+    pub next_cursor: Option<String>,
+    pub has_more: bool,
+    pub truncated_by_bytes: bool,
+    pub paragraphs: Vec<HwpDirectParagraphEntry>,
+}
+
+/// Table layout and geometry properties read directly from `hwp2x::model::Table`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpTablePropertiesReport {
+    pub document_generation: u64,
+    pub section: usize,
+    pub para: usize,
+    pub table_index: usize,
+    pub row_count: usize,
+    pub col_count: usize,
+    pub treat_as_char: bool,
+    pub repeat_header: bool,
+    pub page_break: &'static str,
+    pub page_break_code: u8,
+    pub cell_spacing: i32,
+    pub table_width: i32,
+    pub table_height: i32,
+    pub outer_left: i32,
+    pub outer_right: i32,
+    pub outer_top: i32,
+    pub outer_bottom: i32,
+    pub border_fill_id: u16,
+    pub text_wrap: &'static str,
+}
+
+/// Mutation request for `setTableProperties`.
+#[derive(Debug, Clone)]
+pub struct HwpSetTablePropertiesRequest {
+    pub section: usize,
+    pub para: usize,
+    pub table_index: usize,
+    pub treat_as_char: Option<bool>,
+    pub repeat_header: Option<bool>,
+    pub page_break: Option<TablePageBreak>,
+    pub cell_spacing_hu: Option<i32>,
+    pub expected_document_generation: Option<u64>,
+}
+
+/// Atomic table creation request honoring `treatAsChar`, `repeatHeader`, and `pageBreak`.
+#[derive(Debug, Clone)]
+pub struct HwpCreateTableRequest {
+    pub section: usize,
+    pub para: usize,
+    pub rows: u16,
+    pub cols: u16,
+    pub treat_as_char: Option<bool>,
+    pub repeat_header: Option<bool>,
+    pub page_break: Option<TablePageBreak>,
+    pub cell_spacing_hu: Option<i32>,
+}
+
+/// Request for bounded direct table row-range reading (bypassing 256-cell cache cap).
+#[derive(Debug, Clone)]
+pub struct HwpTableRowsReadRequest {
+    pub section: usize,
+    pub para: usize,
+    pub table_index: usize,
+    pub start_row: Option<usize>,
+    pub cursor: Option<String>,
+    pub row_count: usize,
+    pub max_bytes: usize,
+    pub expected_document_generation: Option<u64>,
+}
+
+/// One table cell returned by `readTableRows`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpTableRowReadCell {
+    pub row: u16,
+    pub col: u16,
+    pub row_span: u16,
+    pub col_span: u16,
+    pub is_header: bool,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formula: Option<String>,
+}
+
+/// Bounded table row-slice response returned directly from `EditorSession`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpTableRowsPage {
+    pub document_generation: u64,
+    pub section: usize,
+    pub para: usize,
+    pub table_index: usize,
+    pub row_count: usize,
+    pub col_count: usize,
+    pub start_row: usize,
+    pub returned_rows: usize,
+    pub next_row: Option<usize>,
+    pub next_cursor: Option<String>,
+    pub has_more: bool,
+    pub truncated_by_bytes: bool,
+    pub treat_as_char: bool,
+    pub repeat_header: bool,
+    pub page_break: &'static str,
+    pub page_break_code: u8,
+    pub cells: Vec<HwpTableRowReadCell>,
+}
+
+/// Single row patch specification for `patchTableRows`.
+#[derive(Debug, Clone)]
+pub struct HwpTableRowPatch {
+    pub row: usize,
+    pub start_col: usize,
+    pub cells: Vec<String>,
+}
+
+/// Atomic batch table row-range patch request.
+#[derive(Debug, Clone)]
+pub struct HwpTableRowsPatchRequest {
+    pub section: usize,
+    pub para: usize,
+    pub table_index: usize,
+    pub rows: Vec<HwpTableRowPatch>,
+    pub preserve_multi_page_layout: bool,
+    pub treat_as_char: Option<bool>,
+    pub repeat_header: Option<bool>,
+    pub page_break: Option<TablePageBreak>,
+    pub expected_document_generation: Option<u64>,
+}
+
+/// Result summary of an atomic `patchTableRows` transaction.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpTableRowsPatchResult {
+    pub document_generation: u64,
+    pub updated_rows: usize,
+    pub updated_cells: usize,
+    pub layout_preserved: bool,
+    pub treat_as_char: bool,
+    pub repeat_header: bool,
+    pub page_break: &'static str,
+    pub page_break_code: u8,
+}
+
+/// Section range entry inside an enhanced outline summary.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpOutlineSectionEntry {
+    pub section: usize,
+    pub start_paragraph_index: usize,
+    pub paragraph_count: usize,
+}
+
+/// Style summary entry inside an enhanced outline summary.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpOutlineStyleEntry {
+    pub id: usize,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub english_name: String,
+}
+
+/// Heading or table outline entry with table layout & header metadata.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum HwpEnhancedOutlineItem {
+    #[serde(rename_all = "camelCase")]
+    Heading {
+        index: usize,
+        section: usize,
+        paragraph: usize,
+        level: usize,
+        text: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Table {
+        index: usize,
+        section: usize,
+        paragraph: usize,
+        control_index: usize,
+        row_count: usize,
+        col_count: usize,
+        treat_as_char: bool,
+        repeat_header: bool,
+        page_break: &'static str,
+        #[serde(skip_serializing_if = "String::is_empty")]
+        header_summary: String,
+    },
+}
+
+/// Full AST + table map + style registry summary bounded under 32 KiB.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpEnhancedOutline {
+    pub document_generation: u64,
+    pub page_count: usize,
+    pub section_count: usize,
+    pub total_paragraphs: usize,
+    pub sections: Vec<HwpOutlineSectionEntry>,
+    pub items: Vec<HwpEnhancedOutlineItem>,
+    pub styles: Vec<HwpOutlineStyleEntry>,
+    pub truncated: bool,
 }
 
 /// Cached paragraph text, controls, properties, and embedded tables.
@@ -2036,11 +2320,27 @@ impl HwpEditorSession {
                                         }
                                     }
                                 }
+                                let (treat_as_char, repeat_header, page_break, cell_spacing) =
+                                    find_table(self.inner.document(), s, p, table_idx)
+                                        .map(|tbl| {
+                                            (
+                                                tbl.treat_as_char,
+                                                tbl.repeat_header,
+                                                tbl.page_break,
+                                                tbl.cell_spacing.raw(),
+                                            )
+                                        })
+                                        .unwrap_or((true, true, TablePageBreak::Cell, 0));
                                 tables.push(HwpCachedTable {
                                     table_index: table_idx,
                                     dims,
                                     bboxes,
                                     cells,
+                                    treat_as_char,
+                                    repeat_header,
+                                    page_break: table_page_break_str(page_break),
+                                    page_break_code: table_page_break_code(page_break),
+                                    cell_spacing,
                                 });
                                 total_tables_cached += 1;
                             } else {
@@ -2187,6 +2487,696 @@ impl HwpEditorSession {
             memo_shapes: self.memo_shapes.clone(),
             next_memo_id: self.next_memo_id,
         }
+    }
+
+    /// Resolves a flat document paragraph index into `(section_index, paragraph_index)`.
+    pub fn resolve_flat_paragraph(
+        &self,
+        flat_index: usize,
+    ) -> Result<(usize, usize), ConsorsOfficeError> {
+        let mut offset = 0usize;
+        for (s_idx, sec) in self.inner.document().sections.iter().enumerate() {
+            let len = sec.paragraphs.len();
+            if flat_index < offset.saturating_add(len) {
+                return Ok((s_idx, flat_index - offset));
+            }
+            offset = offset.saturating_add(len);
+        }
+        Err(ConsorsOfficeError::InvalidArgument(format!(
+            "문단 인덱스({flat_index})가 문서 범위({offset})를 벗어났습니다."
+        )))
+    }
+
+    fn verify_generation(&self, expected: Option<u64>) -> Result<u64, ConsorsOfficeError> {
+        let current = self.inner.revision();
+        if let Some(exp) = expected {
+            if exp != current {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "documentGeneration mismatch: expected {exp}, actual {current}"
+                )));
+            }
+        }
+        Ok(current)
+    }
+
+    /// Cursor-paginated direct paragraph read directly from `EditorSession`, bypassing the
+    /// 512-paragraph `build_editor_cache()` cap under strict Fail-Closed per-page bounds.
+    pub fn read_paragraph_range_cursor(
+        &self,
+        req: &HwpParagraphCursorRequest,
+    ) -> Result<HwpParagraphCursorPage, ConsorsOfficeError> {
+        let rev = self.verify_generation(req.expected_document_generation)?;
+        if req.count == 0 {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "count는 1 이상이어야 합니다.".to_string(),
+            ));
+        }
+        if req.count > MAX_DIRECT_READ_PARAGRAPHS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "한 번에 읽을 수 있는 문단 수는 최대 {MAX_DIRECT_READ_PARAGRAPHS}개입니다."
+            )));
+        }
+        if req.max_bytes == 0 {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "maxBytes는 1 이상이어야 합니다.".to_string(),
+            ));
+        }
+        if req.max_bytes > MAX_DIRECT_READ_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "한 번에 읽을 수 있는 문단 바이트는 최대 {MAX_DIRECT_READ_BYTES}바이트입니다."
+            )));
+        }
+
+        let start_index = match req.cursor.as_deref() {
+            Some(token) => decode_cursor(token, rev)?,
+            None => req.start_index.unwrap_or(0),
+        };
+
+        let doc = self.inner.document();
+        let total_paragraphs: usize = doc
+            .sections
+            .iter()
+            .map(|s| s.paragraphs.len())
+            .fold(0usize, usize::saturating_add);
+        if start_index > total_paragraphs {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "startIndex({start_index})가 전체 문단 수({total_paragraphs})를 초과했습니다."
+            )));
+        }
+
+        let end_exclusive = total_paragraphs.min(start_index.saturating_add(req.count));
+        let mut paragraphs = Vec::with_capacity(end_exclusive.saturating_sub(start_index));
+        let mut used_bytes = 0usize;
+        let mut truncated_by_bytes = false;
+
+        let mut section_offset = 0usize;
+        'sections: for (s_idx, sec) in doc.sections.iter().enumerate() {
+            let sec_len = sec.paragraphs.len();
+            let sec_end = section_offset.saturating_add(sec_len);
+            if sec_end <= start_index {
+                section_offset = sec_end;
+                continue;
+            }
+            if section_offset >= end_exclusive {
+                break;
+            }
+            let local_start = start_index.saturating_sub(section_offset);
+            let local_end = end_exclusive.saturating_sub(section_offset).min(sec_len);
+            for (local_p, para) in sec.paragraphs[local_start..local_end].iter().enumerate() {
+                let p_idx = local_start + local_p;
+                let flat_idx = section_offset + p_idx;
+                let remain = req.max_bytes.saturating_sub(used_bytes);
+                if remain == 0 {
+                    truncated_by_bytes = true;
+                    break 'sections;
+                }
+                let cleaned =
+                    clean_plain_text_clipped(&para.plain_text(), MAX_DIRECT_READ_PARA_CHARS);
+                let (clipped, was_clipped) = truncate_utf8_bytes(&cleaned, remain);
+                used_bytes = used_bytes.saturating_add(clipped.len());
+                let (has_controls, tables) = summarize_paragraph_controls(para);
+                paragraphs.push(HwpDirectParagraphEntry {
+                    index: flat_idx,
+                    section: s_idx,
+                    paragraph: p_idx,
+                    text: clipped.to_string(),
+                    has_controls,
+                    tables,
+                });
+                if was_clipped {
+                    truncated_by_bytes = true;
+                    break 'sections;
+                }
+            }
+            section_offset = sec_end;
+        }
+
+        let next_idx = paragraphs
+            .last()
+            .map_or(start_index, |entry| entry.index.saturating_add(1));
+        let has_more = next_idx < total_paragraphs;
+        let next_start_index = has_more.then_some(next_idx);
+        let next_cursor = next_start_index.map(|idx| encode_cursor(rev, idx));
+
+        Ok(HwpParagraphCursorPage {
+            document_generation: rev,
+            page_count: self.inner.page_count(),
+            total_paragraphs,
+            start_index,
+            next_start_index,
+            next_cursor,
+            has_more,
+            truncated_by_bytes,
+            paragraphs,
+        })
+    }
+
+    /// Reads live table layout and geometry properties directly from `InlineControl::Table`.
+    pub fn get_table_properties(
+        &self,
+        section: usize,
+        para: usize,
+        table_index: usize,
+    ) -> Result<HwpTablePropertiesReport, ConsorsOfficeError> {
+        let tbl = find_table(self.inner.document(), section, para, table_index)?;
+        Ok(table_properties_report(
+            self.inner.revision(),
+            section,
+            para,
+            table_index,
+            tbl,
+        ))
+    }
+
+    /// Updates live table properties via `EditCommand::SetTableProperties` (recording an undo
+    /// snapshot and incrementing `documentGeneration`).
+    pub fn set_table_properties(
+        &mut self,
+        req: &HwpSetTablePropertiesRequest,
+    ) -> Result<HwpTablePropertiesReport, ConsorsOfficeError> {
+        let _ = self.verify_generation(req.expected_document_generation)?;
+        if let Some(spacing) = req.cell_spacing_hu {
+            if !(0..=MAX_TABLE_CELL_SPACING_HU).contains(&spacing) {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "cellSpacing({spacing})은 0..={MAX_TABLE_CELL_SPACING_HU} 범위여야 합니다."
+                )));
+            }
+        }
+        // Validate table coordinates Fail-Closed before executing.
+        let _ = find_table(
+            self.inner.document(),
+            req.section,
+            req.para,
+            req.table_index,
+        )?;
+        let cmd = EditCommand::SetTableProperties {
+            section: req.section,
+            paragraph: req.para,
+            table_index: req.table_index,
+            repeat_header: req.repeat_header,
+            page_break: req.page_break,
+            cell_spacing_hu: req.cell_spacing_hu,
+            treat_as_char: req.treat_as_char,
+        };
+        self.inner
+            .core_mut()
+            .execute(cmd)
+            .map_err(map_session_command_error)?;
+        self.get_table_properties(req.section, req.para, req.table_index)
+    }
+
+    /// Atomically creates a table and applies optional `treatAsChar`/`repeatHeader`/`pageBreak`
+    /// properties in one undo transaction.
+    pub fn create_table_with_properties(
+        &mut self,
+        req: &HwpCreateTableRequest,
+    ) -> Result<HwpTablePropertiesReport, ConsorsOfficeError> {
+        if req.rows == 0 || req.rows > 5_000 || req.cols == 0 || req.cols > 256 {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "표 크기({}x{})가 허용 범위(1..=5000 x 1..=256)를 벗어났습니다.",
+                req.rows, req.cols
+            )));
+        }
+        if let Some(spacing) = req.cell_spacing_hu {
+            if !(0..=MAX_TABLE_CELL_SPACING_HU).contains(&spacing) {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "cellSpacing({spacing})은 0..={MAX_TABLE_CELL_SPACING_HU} 범위여야 합니다."
+                )));
+            }
+        }
+        let sec = self
+            .inner
+            .document()
+            .sections
+            .get(req.section)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "구역 인덱스({})가 문서 범위를 벗어났습니다.",
+                    req.section
+                ))
+            })?;
+        let insert_pos = req.para.min(sec.paragraphs.len());
+        let mut cmds = Vec::with_capacity(2);
+        cmds.push(EditCommand::InsertTable {
+            section: req.section,
+            paragraph_index: insert_pos,
+            rows: req.rows,
+            cols: req.cols,
+        });
+        if req.treat_as_char.is_some()
+            || req.repeat_header.is_some()
+            || req.page_break.is_some()
+            || req.cell_spacing_hu.is_some()
+        {
+            cmds.push(EditCommand::SetTableProperties {
+                section: req.section,
+                paragraph: insert_pos,
+                table_index: 0,
+                repeat_header: req.repeat_header,
+                page_break: req.page_break,
+                cell_spacing_hu: req.cell_spacing_hu,
+                treat_as_char: req.treat_as_char,
+            });
+        }
+        self.inner
+            .core_mut()
+            .execute_batch("InsertTable", cmds)
+            .map_err(map_session_command_error)?;
+        self.get_table_properties(req.section, insert_pos, 0)
+    }
+
+    /// Reads a bounded row slice directly from `InlineControl::Table`, bypassing the 256-cell
+    /// `build_editor_cache()` cap with cursor pagination and `documentGeneration` verification.
+    pub fn read_table_rows(
+        &self,
+        req: &HwpTableRowsReadRequest,
+    ) -> Result<HwpTableRowsPage, ConsorsOfficeError> {
+        let rev = self.verify_generation(req.expected_document_generation)?;
+        if req.row_count == 0 {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "rowCount는 1 이상이어야 합니다.".to_string(),
+            ));
+        }
+        if req.row_count > MAX_TABLE_READ_ROWS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "한 번에 읽을 수 있는 표 행 수는 최대 {MAX_TABLE_READ_ROWS}행입니다."
+            )));
+        }
+        if req.max_bytes == 0 {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "maxBytes는 1 이상이어야 합니다.".to_string(),
+            ));
+        }
+        if req.max_bytes > MAX_TABLE_READ_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "한 번에 읽을 수 있는 표 데이터는 최대 {MAX_TABLE_READ_BYTES}바이트입니다."
+            )));
+        }
+        let start_row = match req.cursor.as_deref() {
+            Some(token) => decode_cursor(token, rev)?,
+            None => req.start_row.unwrap_or(0),
+        };
+
+        let tbl = find_table(
+            self.inner.document(),
+            req.section,
+            req.para,
+            req.table_index,
+        )?;
+        let total_rows = tbl.rows.len();
+        let col_count = usize::from(tbl.col_count);
+        if start_row > total_rows {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "startRow({start_row})가 표 행 수({total_rows})를 초과했습니다."
+            )));
+        }
+
+        let end_exclusive = total_rows.min(start_row.saturating_add(req.row_count));
+        let mut cells = Vec::new();
+        let mut returned_rows = 0usize;
+        let mut used_bytes = 0usize;
+        let mut truncated_by_bytes = false;
+
+        for r in start_row..end_exclusive {
+            let Some(row_obj) = tbl.rows.get(r) else {
+                break;
+            };
+            let row_cell_count = row_obj.cells.len();
+            if cells.len().saturating_add(row_cell_count) > MAX_TABLE_READ_CELLS {
+                if returned_rows == 0 {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "단일 표 행의 셀 수({row_cell_count})가 상한({MAX_TABLE_READ_CELLS})을 초과했습니다."
+                    )));
+                }
+                break;
+            }
+            let mut row_bytes = 0usize;
+            let mut row_entries = Vec::with_capacity(row_cell_count);
+            for cell in &row_obj.cells {
+                let text = clean_plain_text_clipped(&cell.plain_text(), MAX_DIRECT_READ_PARA_CHARS);
+                let formula_len = cell.formula.as_ref().map_or(0, String::len);
+                row_bytes = row_bytes
+                    .saturating_add(text.len())
+                    .saturating_add(formula_len);
+                row_entries.push(HwpTableRowReadCell {
+                    row: cell.row,
+                    col: cell.col,
+                    row_span: cell.row_span,
+                    col_span: cell.col_span,
+                    is_header: cell.is_header,
+                    text,
+                    formula: cell.formula.clone(),
+                });
+            }
+            if used_bytes.saturating_add(row_bytes) > req.max_bytes {
+                if returned_rows == 0 {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "단일 표 행의 크기({row_bytes}바이트)가 상한({}바이트)을 초과했습니다.",
+                        req.max_bytes
+                    )));
+                }
+                truncated_by_bytes = true;
+                break;
+            }
+            used_bytes = used_bytes.saturating_add(row_bytes);
+            cells.extend(row_entries);
+            returned_rows += 1;
+        }
+
+        let next_idx = start_row.saturating_add(returned_rows);
+        let has_more = next_idx < total_rows;
+        let next_row = has_more.then_some(next_idx);
+        let next_cursor = next_row.map(|r| encode_cursor(rev, r));
+
+        Ok(HwpTableRowsPage {
+            document_generation: rev,
+            section: req.section,
+            para: req.para,
+            table_index: req.table_index,
+            row_count: total_rows,
+            col_count,
+            start_row,
+            returned_rows,
+            next_row,
+            next_cursor,
+            has_more,
+            truncated_by_bytes,
+            treat_as_char: tbl.treat_as_char,
+            repeat_header: tbl.repeat_header,
+            page_break: table_page_break_str(tbl.page_break),
+            page_break_code: table_page_break_code(tbl.page_break),
+            cells,
+        })
+    }
+
+    /// Atomically patches a bounded slice of table rows in a single undo transaction while
+    /// strictly rejecting out-of-range coordinates, merged-cell covered coordinates, oversized
+    /// payloads, or stale `documentGeneration`. When `preserve_multi_page_layout` is enabled on a
+    /// multi-page or tall (`>= 15` rows) table, ensures `treat_as_char = false`,
+    /// `page_break = Cell`, and preserves `repeat_header = true`.
+    pub fn patch_table_rows(
+        &mut self,
+        req: &HwpTableRowsPatchRequest,
+    ) -> Result<HwpTableRowsPatchResult, ConsorsOfficeError> {
+        let _ = self.verify_generation(req.expected_document_generation)?;
+        if req.rows.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "rows 배열은 비어 있을 수 없습니다.".to_string(),
+            ));
+        }
+        if req.rows.len() > MAX_TABLE_PATCH_ROWS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "한 번에 수정할 수 있는 표 행 수는 최대 {MAX_TABLE_PATCH_ROWS}행입니다."
+            )));
+        }
+
+        let doc = self.inner.document();
+        let tbl = find_table(doc, req.section, req.para, req.table_index)?;
+        let total_rows = tbl.rows.len();
+        let total_cols = usize::from(tbl.col_count);
+
+        // Validate every target coordinate against grid bounds and merged-cell spans before mutating.
+        let mut total_cells = 0usize;
+        let mut total_bytes = 0usize;
+        let mut cmds: Vec<EditCommand> = Vec::new();
+        for patch in &req.rows {
+            if patch.row >= total_rows {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "표 행 인덱스({})가 표 행 수({total_rows})를 벗어났습니다.",
+                    patch.row
+                )));
+            }
+            if patch.cells.is_empty() {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "행 {}의 셀 목록이 비어 있습니다.",
+                    patch.row
+                )));
+            }
+            let end_col = patch.start_col.saturating_add(patch.cells.len());
+            if end_col > total_cols {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "표 열 범위({}..{end_col})가 표 열 수({total_cols})를 벗어났습니다.",
+                    patch.start_col
+                )));
+            }
+            let row_obj = &tbl.rows[patch.row];
+            for (offset, text) in patch.cells.iter().enumerate() {
+                let col = patch.start_col + offset;
+                total_cells = total_cells.saturating_add(1);
+                if total_cells > MAX_TABLE_PATCH_CELLS {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "한 번에 수정할 수 있는 표 셀 수는 최대 {MAX_TABLE_PATCH_CELLS}개입니다."
+                    )));
+                }
+                total_bytes = total_bytes.saturating_add(text.len());
+                if total_bytes > MAX_TABLE_PATCH_BYTES {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "한 번에 수정할 수 있는 표 데이터는 최대 {MAX_TABLE_PATCH_BYTES}바이트입니다."
+                    )));
+                }
+                validate_writable_cell_anchor(tbl, row_obj, patch.row, col)?;
+                cmds.push(EditCommand::SetTableCellText {
+                    section: req.section,
+                    paragraph: req.para,
+                    table_index: req.table_index,
+                    row: patch.row,
+                    col,
+                    text: text.clone(),
+                });
+            }
+        }
+
+        let content_height_hu = doc
+            .sections
+            .get(req.section)
+            .map_or(i32::MAX, |s| s.page_def.content_height().raw());
+        let spans_multiple_pages = tbl.height.raw() > content_height_hu;
+        let is_multi_page_candidate =
+            total_rows >= MULTI_PAGE_TABLE_ROW_THRESHOLD || spans_multiple_pages;
+        let has_header_row = tbl.repeat_header
+            || tbl
+                .rows
+                .first()
+                .is_some_and(|r| r.cells.iter().any(|c| c.is_header));
+
+        let mut next_treat_as_char = req.treat_as_char;
+        let mut next_page_break = req.page_break;
+        let mut next_repeat_header = req.repeat_header;
+        let mut layout_preserved = false;
+
+        if req.preserve_multi_page_layout && is_multi_page_candidate {
+            if next_treat_as_char.is_none() && tbl.treat_as_char {
+                next_treat_as_char = Some(false);
+            }
+            if next_page_break.is_none() && tbl.page_break != TablePageBreak::Cell {
+                next_page_break = Some(TablePageBreak::Cell);
+            }
+            if next_repeat_header.is_none() && has_header_row && !tbl.repeat_header {
+                next_repeat_header = Some(true);
+            }
+            layout_preserved = true;
+        }
+
+        if next_treat_as_char.is_some() || next_page_break.is_some() || next_repeat_header.is_some()
+        {
+            cmds.push(EditCommand::SetTableProperties {
+                section: req.section,
+                paragraph: req.para,
+                table_index: req.table_index,
+                repeat_header: next_repeat_header,
+                page_break: next_page_break,
+                cell_spacing_hu: None,
+                treat_as_char: next_treat_as_char,
+            });
+        }
+
+        self.inner
+            .core_mut()
+            .execute_batch("patchTableRows", cmds)
+            .map_err(map_session_command_error)?;
+
+        let after_tbl = find_table(
+            self.inner.document(),
+            req.section,
+            req.para,
+            req.table_index,
+        )?;
+        Ok(HwpTableRowsPatchResult {
+            document_generation: self.inner.revision(),
+            updated_rows: req.rows.len(),
+            updated_cells: total_cells,
+            layout_preserved,
+            treat_as_char: after_tbl.treat_as_char,
+            repeat_header: after_tbl.repeat_header,
+            page_break: table_page_break_str(after_tbl.page_break),
+            page_break_code: table_page_break_code(after_tbl.page_break),
+        })
+    }
+
+    /// Builds a bounded (`<= 32 KiB`) document outline including headings, table metadata
+    /// (header summary, dimensions, `treatAsChar`, `repeatHeader`, `pageBreak`), and the style
+    /// registry summary directly from `EditorSession`.
+    pub fn build_enhanced_outline(
+        &self,
+        max_items: usize,
+        max_bytes: usize,
+    ) -> Result<HwpEnhancedOutline, ConsorsOfficeError> {
+        let item_cap = max_items.min(MAX_ENHANCED_OUTLINE_ITEMS);
+        let byte_cap = max_bytes.clamp(512, MAX_ENHANCED_OUTLINE_BYTES);
+        let rev = self.inner.revision();
+        let doc = self.inner.document();
+
+        // Collect hwp2x heading map `(section, para) -> (level, text)`.
+        let mut heading_map: BTreeMap<(usize, usize), (usize, String)> = BTreeMap::new();
+        if let Ok(raw) = self.inner.read_document_outline(item_cap, byte_cap) {
+            if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) {
+                for entry in arr {
+                    let s = entry
+                        .get("sectionIndex")
+                        .or_else(|| entry.get("section_index"))
+                        .and_then(Value::as_u64)
+                        .and_then(|v| usize::try_from(v).ok());
+                    let p = entry
+                        .get("paraIndex")
+                        .or_else(|| entry.get("para_index"))
+                        .and_then(Value::as_u64)
+                        .and_then(|v| usize::try_from(v).ok());
+                    let lvl = entry
+                        .get("level")
+                        .and_then(Value::as_u64)
+                        .and_then(|v| usize::try_from(v).ok())
+                        .unwrap_or(1);
+                    let text = entry
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if let (Some(sec), Some(para)) = (s, p) {
+                        heading_map.insert(
+                            (sec, para),
+                            (
+                                lvl,
+                                clean_plain_text_clipped(text, MAX_HEADER_SUMMARY_CHARS),
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+
+        let mut sections = Vec::with_capacity(doc.sections.len());
+        let mut total_paragraphs = 0usize;
+        for (s_idx, sec) in doc.sections.iter().enumerate() {
+            sections.push(HwpOutlineSectionEntry {
+                section: s_idx,
+                start_paragraph_index: total_paragraphs,
+                paragraph_count: sec.paragraphs.len(),
+            });
+            total_paragraphs = total_paragraphs.saturating_add(sec.paragraphs.len());
+        }
+
+        // Reserve space for envelope + sections metadata so total JSON stays strictly <= byte_cap.
+        let base_overhead =
+            serde_json::to_string(&sections).map_or(256, |s| s.len().saturating_add(256));
+        let mut used_bytes = base_overhead;
+        let mut items: Vec<HwpEnhancedOutlineItem> = Vec::new();
+        let mut truncated = false;
+
+        'scan: for (s_idx, sec) in doc.sections.iter().enumerate() {
+            let start_offset = sections[s_idx].start_paragraph_index;
+            for (p_idx, para) in sec.paragraphs.iter().enumerate() {
+                let flat_idx = start_offset.saturating_add(p_idx);
+                if let Some((level, text)) = heading_map.get(&(s_idx, p_idx)) {
+                    let candidate = HwpEnhancedOutlineItem::Heading {
+                        index: flat_idx,
+                        section: s_idx,
+                        paragraph: p_idx,
+                        level: *level,
+                        text: text.clone(),
+                    };
+                    let item_bytes =
+                        serde_json::to_string(&candidate).map_or(0, |s| s.len().saturating_add(1));
+                    if items.len() >= item_cap || used_bytes.saturating_add(item_bytes) > byte_cap {
+                        truncated = true;
+                        break 'scan;
+                    }
+                    used_bytes = used_bytes.saturating_add(item_bytes);
+                    items.push(candidate);
+                }
+
+                let mut ctrl_idx = 0usize;
+                for tbl in para.tables() {
+                    let header_summary = extract_table_header_summary(tbl);
+                    let candidate = HwpEnhancedOutlineItem::Table {
+                        index: flat_idx,
+                        section: s_idx,
+                        paragraph: p_idx,
+                        control_index: ctrl_idx,
+                        row_count: tbl.rows.len(),
+                        col_count: usize::from(tbl.col_count),
+                        treat_as_char: tbl.treat_as_char,
+                        repeat_header: tbl.repeat_header,
+                        page_break: table_page_break_str(tbl.page_break),
+                        header_summary,
+                    };
+                    ctrl_idx = ctrl_idx.saturating_add(1);
+                    let item_bytes =
+                        serde_json::to_string(&candidate).map_or(0, |s| s.len().saturating_add(1));
+                    if items.len() >= item_cap || used_bytes.saturating_add(item_bytes) > byte_cap {
+                        truncated = true;
+                        break 'scan;
+                    }
+                    used_bytes = used_bytes.saturating_add(item_bytes);
+                    items.push(candidate);
+                }
+            }
+        }
+
+        let mut styles: Vec<HwpOutlineStyleEntry> = Vec::new();
+        if let Ok(raw_styles) = self.inner.get_style_list_json() {
+            if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw_styles) {
+                for (fallback_id, entry) in arr.iter().enumerate() {
+                    let Some(name) = entry.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let id = entry
+                        .get("id")
+                        .or_else(|| entry.get("index"))
+                        .and_then(Value::as_u64)
+                        .and_then(|v| usize::try_from(v).ok())
+                        .unwrap_or(fallback_id);
+                    let english_name = entry
+                        .get("englishName")
+                        .or_else(|| entry.get("engName"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let style_entry = HwpOutlineStyleEntry {
+                        id,
+                        name: name.to_string(),
+                        english_name,
+                    };
+                    let style_bytes = serde_json::to_string(&style_entry)
+                        .map_or(0, |s| s.len().saturating_add(1));
+                    if used_bytes.saturating_add(style_bytes) > byte_cap {
+                        truncated = true;
+                        break;
+                    }
+                    used_bytes = used_bytes.saturating_add(style_bytes);
+                    styles.push(style_entry);
+                }
+            }
+        }
+
+        Ok(HwpEnhancedOutline {
+            document_generation: rev,
+            page_count: self.inner.page_count(),
+            section_count: doc.sections.len(),
+            total_paragraphs,
+            sections,
+            items,
+            styles,
+            truncated,
+        })
     }
 }
 
@@ -2399,7 +3389,408 @@ fn is_cjk_ideograph(ch: char) -> bool {
     )
 }
 
+/// Parses a JSON string or integer into [`TablePageBreak`] (Fail-Closed on unknown values).
+pub fn parse_table_page_break_value(val: &Value) -> Result<TablePageBreak, ConsorsOfficeError> {
+    if let Some(s) = val.as_str() {
+        return match s.trim().to_ascii_lowercase().as_str() {
+            "none" => Ok(TablePageBreak::None),
+            "cell" | "cellbreak" => Ok(TablePageBreak::Cell),
+            "table" | "rowbreak" => Ok(TablePageBreak::Table),
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 pageBreak 값입니다: {other}"
+            ))),
+        };
+    }
+    if let Some(n) = val.as_u64() {
+        return match n {
+            0 => Ok(TablePageBreak::None),
+            1 => Ok(TablePageBreak::Cell),
+            2 => Ok(TablePageBreak::Table),
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 pageBreak 코드입니다: {other}"
+            ))),
+        };
+    }
+    Err(ConsorsOfficeError::InvalidArgument(
+        "pageBreak는 문자열(\"None\"|\"Cell\"|\"Table\") 또는 코드(0|1|2)여야 합니다.".to_string(),
+    ))
+}
+
+fn table_page_break_str(pb: TablePageBreak) -> &'static str {
+    match pb {
+        TablePageBreak::None => "None",
+        TablePageBreak::Cell => "Cell",
+        TablePageBreak::Table => "Table",
+    }
+}
+
+const fn table_page_break_code(pb: TablePageBreak) -> u8 {
+    match pb {
+        TablePageBreak::None => 0,
+        TablePageBreak::Cell => 1,
+        TablePageBreak::Table => 2,
+    }
+}
+
+const fn text_wrap_mode_str(mode: TextWrapMode) -> &'static str {
+    match mode {
+        TextWrapMode::Square => "Square",
+        TextWrapMode::Tight => "Tight",
+        TextWrapMode::Through => "Through",
+        TextWrapMode::TopAndBottom => "TopAndBottom",
+        TextWrapMode::BehindText => "BehindText",
+        TextWrapMode::InFrontOfText => "InFrontOfText",
+    }
+}
+
+fn encode_cursor(revision: u64, offset: usize) -> String {
+    format!("v1:{revision}:{offset}")
+}
+
+fn decode_cursor(cursor: &str, current_revision: u64) -> Result<usize, ConsorsOfficeError> {
+    if cursor.is_empty() || cursor.len() > MAX_CURSOR_LEN {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "커서 토큰 형식이 올바르지 않습니다.".to_string(),
+        ));
+    }
+    let mut parts = cursor.split(':');
+    let (Some(ver), Some(rev_s), Some(off_s), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "커서 토큰 형식이 올바르지 않습니다.".to_string(),
+        ));
+    };
+    if ver != "v1" {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "지원하지 않는 커서 버전입니다.".to_string(),
+        ));
+    }
+    let rev: u64 = rev_s.parse().map_err(|_| {
+        ConsorsOfficeError::InvalidArgument("커서 세대 값이 올바르지 않습니다.".to_string())
+    })?;
+    let off: usize = off_s.parse().map_err(|_| {
+        ConsorsOfficeError::InvalidArgument("커서 위치 값이 올바르지 않습니다.".to_string())
+    })?;
+    if rev != current_revision {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "documentGeneration mismatch: cursor revision {rev} != current {current_revision}"
+        )));
+    }
+    Ok(off)
+}
+
+fn find_table(
+    doc: &Document,
+    section: usize,
+    para: usize,
+    table_index: usize,
+) -> Result<&Table, ConsorsOfficeError> {
+    let sec = doc.sections.get(section).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+        ))
+    })?;
+    let paragraph = sec.paragraphs.get(para).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "문단 인덱스({section}:{para})가 구역 범위를 벗어났습니다."
+        ))
+    })?;
+    paragraph.tables().nth(table_index).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "표 인덱스({section}:{para}:{table_index})를 찾을 수 없습니다."
+        ))
+    })
+}
+
+fn table_properties_report(
+    document_generation: u64,
+    section: usize,
+    para: usize,
+    table_index: usize,
+    tbl: &Table,
+) -> HwpTablePropertiesReport {
+    HwpTablePropertiesReport {
+        document_generation,
+        section,
+        para,
+        table_index,
+        row_count: tbl.rows.len(),
+        col_count: usize::from(tbl.col_count),
+        treat_as_char: tbl.treat_as_char,
+        repeat_header: tbl.repeat_header,
+        page_break: table_page_break_str(tbl.page_break),
+        page_break_code: table_page_break_code(tbl.page_break),
+        cell_spacing: tbl.cell_spacing.raw(),
+        table_width: tbl.width.raw(),
+        table_height: tbl.height.raw(),
+        outer_left: tbl.outer_margin.left.raw(),
+        outer_right: tbl.outer_margin.right.raw(),
+        outer_top: tbl.outer_margin.top.raw(),
+        outer_bottom: tbl.outer_margin.bottom.raw(),
+        border_fill_id: tbl.border_fill_id,
+        text_wrap: text_wrap_mode_str(tbl.wrap_mode),
+    }
+}
+
+fn validate_writable_cell_anchor(
+    tbl: &Table,
+    row_obj: &hwp2x::model::TableRow,
+    target_row: usize,
+    target_col: usize,
+) -> Result<(), ConsorsOfficeError> {
+    // Reject coordinates covered by a spanning merged cell (not the anchor).
+    for (r_idx, r) in tbl.rows.iter().enumerate() {
+        if r_idx > target_row {
+            break;
+        }
+        for cell in &r.cells {
+            let rs = usize::from(cell.row_span.max(1));
+            let cs = usize::from(cell.col_span.max(1));
+            if rs == 1 && cs == 1 {
+                continue;
+            }
+            let c_row = usize::from(cell.row);
+            let c_col = usize::from(cell.col);
+            let in_span = target_row >= c_row
+                && target_row < c_row.saturating_add(rs)
+                && target_col >= c_col
+                && target_col < c_col.saturating_add(cs);
+            if in_span && (c_row != target_row || c_col != target_col) {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "병합된 셀({c_row},{c_col})이 덮고 있는 좌표({target_row},{target_col})에는 직접 쓸 수 없습니다."
+                )));
+            }
+        }
+    }
+    let has_anchor = row_obj
+        .cells
+        .iter()
+        .any(|c| usize::from(c.col) == target_col && usize::from(c.row) == target_row);
+    if !has_anchor {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "표 셀 좌표({target_row},{target_col})에 유효한 기준 셀이 없습니다."
+        )));
+    }
+    Ok(())
+}
+
+fn clean_plain_text_clipped(raw: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_chars.saturating_mul(3)));
+    let mut chars = 0usize;
+    let mut iter = raw.chars().peekable();
+    while let Some(ch) = iter.next() {
+        if chars >= max_chars {
+            break;
+        }
+        if ch == '\r' {
+            if iter.peek() != Some(&'\n') {
+                out.push('\n');
+                chars += 1;
+            }
+        } else if ch == '\t' || ch == '\n' || ch >= ' ' {
+            out.push(ch);
+            chars += 1;
+        }
+    }
+    out
+}
+
+/// Truncates `s` to at most `max_bytes` on a valid UTF-8 character boundary (MSRV 1.88 safe).
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
+    if s.len() <= max_bytes {
+        return (s, false);
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&s[..end], true)
+}
+
+fn summarize_paragraph_controls(para: &Paragraph) -> (bool, Vec<HwpDirectTableSummary>) {
+    let mut has_controls = false;
+    let mut tables = Vec::new();
+    let mut ctrl_idx = 0usize;
+    for run in &para.runs {
+        let Some(ctrl) = &run.control else {
+            continue;
+        };
+        match ctrl {
+            InlineControl::Table(tbl) => {
+                has_controls = true;
+                tables.push(HwpDirectTableSummary {
+                    control_index: ctrl_idx,
+                    row_count: tbl.rows.len(),
+                    col_count: usize::from(tbl.col_count),
+                    treat_as_char: tbl.treat_as_char,
+                    repeat_header: tbl.repeat_header,
+                    page_break: table_page_break_str(tbl.page_break),
+                });
+                ctrl_idx = ctrl_idx.saturating_add(1);
+            }
+            InlineControl::Tab | InlineControl::LineBreak => {}
+            _ => {
+                has_controls = true;
+            }
+        }
+    }
+    (has_controls, tables)
+}
+
+fn extract_table_header_summary(tbl: &Table) -> String {
+    let Some(first_row) = tbl.rows.first() else {
+        return String::new();
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for cell in &first_row.cells {
+        let cleaned = clean_plain_text_clipped(cell.plain_text().trim(), 40);
+        let single_line = cleaned.replace('\n', " ");
+        let trimmed = single_line.trim();
+        if !trimmed.is_empty() {
+            parts.push(trimmed.to_string());
+        }
+        if parts.len() >= 12 {
+            break;
+        }
+    }
+    clean_plain_text_clipped(&parts.join(" | "), MAX_HEADER_SUMMARY_CHARS)
+}
+
 /// Helper for callers to inspect the container format of raw bytes.
 pub fn infer_session_format(bytes: &[u8]) -> DocumentFormat {
     infer_hwp_format(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn cursor_codec_and_utf8_truncation_fail_closed_on_hostile_inputs() {
+        assert_eq!(decode_cursor("v1:5:42", 5).unwrap(), 42);
+        assert!(decode_cursor("", 5).is_err());
+        assert!(decode_cursor("v2:5:42", 5).is_err());
+        assert!(decode_cursor("v1:4:42", 5).is_err());
+        assert!(decode_cursor("v1:5:notanumber", 5).is_err());
+        assert!(decode_cursor(&"v1:5:".repeat(40), 5).is_err());
+
+        // Korean 3-byte UTF-8 and 4-byte emoji must never split mid-codepoint.
+        let ko = "한글테스트";
+        let (cut, truncated) = truncate_utf8_bytes(ko, 7);
+        assert!(truncated);
+        assert_eq!(cut, "한글");
+        assert_eq!(cut.len(), 6);
+
+        let emoji = "😀😀😀";
+        let (ecut, etrunc) = truncate_utf8_bytes(emoji, 5);
+        assert!(etrunc);
+        assert_eq!(ecut, "😀");
+        assert_eq!(ecut.len(), 4);
+
+        // TablePageBreak parser accepts canonical strings/codes and fails closed on junk.
+        assert_eq!(
+            parse_table_page_break_value(&json!("None")).unwrap(),
+            TablePageBreak::None
+        );
+        assert_eq!(
+            parse_table_page_break_value(&json!("Cell")).unwrap(),
+            TablePageBreak::Cell
+        );
+        assert_eq!(
+            parse_table_page_break_value(&json!("Table")).unwrap(),
+            TablePageBreak::Table
+        );
+        assert_eq!(
+            parse_table_page_break_value(&json!(0)).unwrap(),
+            TablePageBreak::None
+        );
+        assert_eq!(
+            parse_table_page_break_value(&json!(1)).unwrap(),
+            TablePageBreak::Cell
+        );
+        assert_eq!(
+            parse_table_page_break_value(&json!(2)).unwrap(),
+            TablePageBreak::Table
+        );
+        assert!(parse_table_page_break_value(&json!(99)).is_err());
+        assert!(parse_table_page_break_value(&json!("invalid")).is_err());
+        assert!(parse_table_page_break_value(&json!(true)).is_err());
+    }
+
+    #[test]
+    fn direct_paragraph_read_truncates_by_bytes_and_preserves_multipage_table_roundtrip() {
+        let mut sess = HwpEditorSession::create_blank(None);
+        let big = "가".repeat(3000); // 9000 UTF-8 bytes
+        let cmds = vec![
+            json!({ "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": big } }),
+            json!({ "SplitParagraph": { "section": 0, "paragraph": 0, "char_offset": 3000 } }),
+            json!({ "InsertText": { "section": 0, "paragraph": 1, "char_offset": 0, "text": "둘째문단" } }),
+        ];
+        sess.execute_batch("seed-bytes", &cmds).unwrap();
+
+        let page = sess
+            .read_paragraph_range_cursor(&HwpParagraphCursorRequest {
+                start_index: Some(0),
+                cursor: None,
+                count: 10,
+                max_bytes: 100,
+                expected_document_generation: Some(sess.editor().revision()),
+            })
+            .unwrap();
+        assert!(page.truncated_by_bytes);
+        assert_eq!(page.paragraphs.len(), 1);
+        assert!(page.paragraphs[0].text.len() <= 100);
+        assert!(page.has_more);
+        assert_eq!(page.next_start_index, Some(1));
+
+        // Create a 20x3 table with treatAsChar=false, repeatHeader=true, pageBreak=Cell
+        // and verify HWPX + HWP 5.0 roundtrip preserves the layout properties.
+        let mut tbl_sess = HwpEditorSession::create_blank(None);
+        let created = tbl_sess
+            .create_table_with_properties(&HwpCreateTableRequest {
+                section: 0,
+                para: 0,
+                rows: 20,
+                cols: 3,
+                treat_as_char: Some(false),
+                repeat_header: Some(true),
+                page_break: Some(TablePageBreak::Cell),
+                cell_spacing_hu: Some(0),
+            })
+            .unwrap();
+        assert!(!created.treat_as_char);
+        assert!(created.repeat_header);
+        assert_eq!(created.page_break, "Cell");
+
+        // Reject oversized >256 KiB patch_table_rows payload Fail-Closed.
+        let huge_cell = "A".repeat(MAX_TABLE_PATCH_BYTES + 1);
+        let err = tbl_sess.patch_table_rows(&HwpTableRowsPatchRequest {
+            section: 0,
+            para: 0,
+            table_index: 0,
+            rows: vec![HwpTableRowPatch {
+                row: 0,
+                start_col: 0,
+                cells: vec![huge_cell],
+            }],
+            preserve_multi_page_layout: true,
+            treat_as_char: None,
+            repeat_header: None,
+            page_break: None,
+            expected_document_generation: None,
+        });
+        assert!(err.is_err(), ">256 KiB table patch must fail closed");
+
+        // Verify HWPX roundtrip preserves table properties.
+        let hwpx = tbl_sess.export_hwpx().unwrap();
+        let reopened = HwpEditorSession::open_bytes(&hwpx, None, None).unwrap();
+        let props = reopened.get_table_properties(0, 0, 0).unwrap();
+        assert_eq!(props.row_count, 20);
+        assert_eq!(props.col_count, 3);
+        assert!(!props.treat_as_char);
+        assert!(props.repeat_header);
+        assert_eq!(props.page_break, "Cell");
+    }
 }

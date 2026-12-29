@@ -338,6 +338,10 @@ interface CachedTable {
   cellCount: number;
   bboxes: CellBbox[];
   cells: Map<string, CachedCell>;
+  treatAsChar?: boolean;
+  repeatHeader?: boolean;
+  pageBreak?: number;
+  cellSpacing?: number;
 }
 
 interface CachedParagraph {
@@ -932,7 +936,20 @@ export class WasmBridge {
                   });
                 }
               }
-              tables.set(tableIndex, { tableIndex, rowCount, colCount, cellCount, bboxes, cells });
+              tables.set(tableIndex, {
+                tableIndex,
+                rowCount,
+                colCount,
+                cellCount,
+                bboxes,
+                cells,
+                treatAsChar: typeof rt.treatAsChar === 'boolean' ? rt.treatAsChar : true,
+                repeatHeader: typeof rt.repeatHeader === 'boolean' ? rt.repeatHeader : true,
+                pageBreak: typeof rt.pageBreakCode === 'number'
+                  ? rt.pageBreakCode
+                  : (rt.pageBreak === 'None' ? 0 : rt.pageBreak === 'Table' ? 2 : 1),
+                cellSpacing: numOr(rt.cellSpacing, 0),
+              });
             }
           }
           paragraphs.push({
@@ -1491,6 +1508,249 @@ export class WasmBridge {
       }
       targetSec.paragraphs[idx].text = text;
     }
+  }
+
+  async readParagraphRangeAsync(params: {
+    startIndex?: number;
+    cursor?: string;
+    count?: number;
+    maxBytes?: number;
+    expectedDocumentGeneration?: number;
+  }): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    if (
+      params.expectedDocumentGeneration !== undefined
+      && params.expectedDocumentGeneration !== this._documentGeneration
+      && params.expectedDocumentGeneration !== this._revision
+    ) {
+      throw new Error('documentGeneration mismatch');
+    }
+    const req: Record<string, unknown> = {
+      op: 'readParagraphRangeCursor',
+      sessionId: sid,
+      count: params.count ?? 200,
+    };
+    if (params.cursor !== undefined) req.cursor = params.cursor;
+    else if (params.startIndex !== undefined) req.startIndex = params.startIndex;
+    if (params.maxBytes !== undefined) req.maxBytes = params.maxBytes;
+    if (params.expectedDocumentGeneration !== undefined) {
+      req.expectedDocumentGeneration = this._revision;
+    }
+    const { response } = await this.invokeRaw(req);
+    const rustGen = numOr(response.documentGeneration, this._revision);
+    return {
+      ...response,
+      documentGeneration: this._documentGeneration,
+      revision: rustGen,
+    };
+  }
+
+  async readTableRowsAsync(params: {
+    section?: number;
+    para?: number;
+    index?: number;
+    tableIndex?: number;
+    controlIndex?: number;
+    startRow?: number;
+    rowCount?: number;
+    cursor?: string;
+    maxBytes?: number;
+    expectedDocumentGeneration?: number;
+  }): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    if (
+      params.expectedDocumentGeneration !== undefined
+      && params.expectedDocumentGeneration !== this._documentGeneration
+      && params.expectedDocumentGeneration !== this._revision
+    ) {
+      throw new Error('documentGeneration mismatch');
+    }
+    const req: Record<string, unknown> = {
+      op: 'readTableRows',
+      sessionId: sid,
+      tableIndex: params.tableIndex ?? params.controlIndex ?? 0,
+    };
+    if (params.section !== undefined && params.para !== undefined) {
+      req.section = params.section;
+      req.para = params.para;
+    } else if (params.index !== undefined) {
+      req.index = params.index;
+    }
+    if (params.cursor !== undefined) req.cursor = params.cursor;
+    else if (params.startRow !== undefined) req.startRow = params.startRow;
+    if (params.rowCount !== undefined) req.rowCount = params.rowCount;
+    if (params.maxBytes !== undefined) req.maxBytes = params.maxBytes;
+    if (params.expectedDocumentGeneration !== undefined) {
+      req.expectedDocumentGeneration = this._revision;
+    }
+    const { response } = await this.invokeRaw(req);
+    const rustGen = numOr(response.documentGeneration, this._revision);
+    return {
+      ...response,
+      documentGeneration: this._documentGeneration,
+      revision: rustGen,
+    };
+  }
+
+  async patchTableRowsAsync(params: {
+    section?: number;
+    para?: number;
+    index?: number;
+    tableIndex?: number;
+    controlIndex?: number;
+    rows: Array<{ row: number; startCol?: number; cells: string[] }>;
+    preserveMultiPageLayout?: boolean;
+    treatAsChar?: boolean;
+    repeatHeader?: boolean;
+    pageBreak?: 'None' | 'Cell' | 'Table' | number;
+    expectedDocumentGeneration?: number;
+  }): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    if (
+      params.expectedDocumentGeneration !== undefined
+      && params.expectedDocumentGeneration !== this._documentGeneration
+      && params.expectedDocumentGeneration !== this._revision
+    ) {
+      throw new Error('documentGeneration mismatch');
+    }
+    const req: Record<string, unknown> = {
+      op: 'patchTableRows',
+      sessionId: sid,
+      tableIndex: params.tableIndex ?? params.controlIndex ?? 0,
+      rows: params.rows,
+      preserveMultiPageLayout: params.preserveMultiPageLayout !== false,
+      includeDirtyPagesMax: 4,
+      includeCacheSync: true,
+      caretPos: { ...this._caretPos },
+    };
+    if (params.section !== undefined && params.para !== undefined) {
+      req.section = params.section;
+      req.para = params.para;
+    } else if (params.index !== undefined) {
+      req.index = params.index;
+    }
+    if (params.treatAsChar !== undefined) req.treatAsChar = params.treatAsChar;
+    if (params.repeatHeader !== undefined) req.repeatHeader = params.repeatHeader;
+    if (params.pageBreak !== undefined) req.pageBreak = params.pageBreak;
+    if (params.expectedDocumentGeneration !== undefined) {
+      req.expectedDocumentGeneration = this._revision;
+    }
+    const { response } = await this.invokeRaw(req);
+    this.applyEditTurnDelta(response);
+    this.onViewSyncNeeded?.();
+    const resultObj = isRecord(response.result) ? response.result : {};
+    return {
+      ...resultObj,
+      ok: true,
+      documentGeneration: this._documentGeneration,
+      revision: numOr(response.revision, this._revision),
+    };
+  }
+
+  async readDocumentOutlineAsync(params?: {
+    maxItems?: number;
+    maxBytes?: number;
+  }): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const req: Record<string, unknown> = {
+      op: 'readDocumentOutline',
+      sessionId: sid,
+    };
+    if (params?.maxItems !== undefined) req.maxItems = params.maxItems;
+    if (params?.maxBytes !== undefined) req.maxBytes = params.maxBytes;
+    const { response } = await this.invokeRaw(req);
+    const rustGen = numOr(response.documentGeneration, this._revision);
+    return {
+      ...response,
+      documentGeneration: this._documentGeneration,
+      revision: rustGen,
+    };
+  }
+
+  async getTablePropertiesAsync(
+    sectionIndex: number,
+    parentPara: number,
+    controlIndex: number,
+  ): Promise<TableProperties> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({
+      op: 'getTableProperties',
+      sessionId: sid,
+      section: sectionIndex,
+      para: parentPara,
+      tableIndex: controlIndex,
+    });
+    const pageBreak = typeof response.pageBreakCode === 'number'
+      ? response.pageBreakCode
+      : (response.pageBreak === 'None' ? 0 : response.pageBreak === 'Table' ? 2 : 1);
+    const props: TableProperties = {
+      cellSpacing: numOr(response.cellSpacing, 0),
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+      pageBreak,
+      repeatHeader: boolOr(response.repeatHeader, true),
+      treatAsChar: boolOr(response.treatAsChar, true),
+      tableWidth: typeof response.tableWidth === 'number' ? response.tableWidth : undefined,
+      tableHeight: typeof response.tableHeight === 'number' ? response.tableHeight : undefined,
+      outerLeft: typeof response.outerLeft === 'number' ? response.outerLeft : undefined,
+      outerRight: typeof response.outerRight === 'number' ? response.outerRight : undefined,
+      outerTop: typeof response.outerTop === 'number' ? response.outerTop : undefined,
+      outerBottom: typeof response.outerBottom === 'number' ? response.outerBottom : undefined,
+      borderFillId: typeof response.borderFillId === 'number' ? response.borderFillId : undefined,
+      textWrap: typeof response.textWrap === 'string' ? response.textWrap : undefined,
+    };
+    const cached = this.getCachedTable(sectionIndex, parentPara, controlIndex);
+    if (cached) {
+      cached.treatAsChar = props.treatAsChar;
+      cached.repeatHeader = props.repeatHeader;
+      cached.pageBreak = props.pageBreak;
+      cached.cellSpacing = props.cellSpacing;
+    }
+    return props;
+  }
+
+  async setTablePropertiesAsync(
+    sectionIndex: number,
+    parentPara: number,
+    controlIndex: number,
+    props: Partial<TableProperties> | Record<string, unknown>,
+    expectedDocumentGeneration?: number,
+  ): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    if (
+      expectedDocumentGeneration !== undefined
+      && expectedDocumentGeneration !== this._documentGeneration
+      && expectedDocumentGeneration !== this._revision
+    ) {
+      throw new Error('documentGeneration mismatch');
+    }
+    const req: Record<string, unknown> = {
+      op: 'setTableProperties',
+      sessionId: sid,
+      section: sectionIndex,
+      para: parentPara,
+      tableIndex: controlIndex,
+      includeDirtyPagesMax: 4,
+      includeCacheSync: true,
+      caretPos: { ...this._caretPos },
+    };
+    if (typeof props.treatAsChar === 'boolean') req.treatAsChar = props.treatAsChar;
+    if (typeof props.repeatHeader === 'boolean') req.repeatHeader = props.repeatHeader;
+    if (props.pageBreak !== undefined) req.pageBreak = props.pageBreak;
+    if (typeof props.cellSpacing === 'number') req.cellSpacing = props.cellSpacing;
+    if (expectedDocumentGeneration !== undefined) req.expectedDocumentGeneration = this._revision;
+    const { response } = await this.invokeRaw(req);
+    this.applyEditTurnDelta(response);
+    this.onViewSyncNeeded?.();
+    return response;
   }
 
   private ensureCachedParagraph(section: number, para: number): CachedParagraph {
@@ -2763,7 +3023,14 @@ export class WasmBridge {
 
   // ── Tables (O(1) Cached Reads + Native Mutations) ────────────────────────
 
-  createTable(sectionIndex: number, paraIndex: number, _charOffset: number, rowCount: number, colCount: number): { ok: boolean; paraIdx: number; controlIdx: number } {
+  createTable(
+    sectionIndex: number,
+    paraIndex: number,
+    _charOffset: number,
+    rowCount: number,
+    colCount: number,
+    extraProps?: { treatAsChar?: boolean; repeatHeader?: boolean; pageBreak?: 'None' | 'Cell' | 'Table' | number },
+  ): { ok: boolean; paraIdx: number; controlIdx: number } {
     this.requireSessionId();
     const para = this.ensureCachedParagraph(sectionIndex, paraIndex);
     const controlIdx = para.tables.size;
@@ -2773,17 +3040,77 @@ export class WasmBridge {
         cells.set(`${r}:${c}`, { row: r, col: c, rowSpan: 1, colSpan: 1, paragraphs: [''] });
       }
     }
+    const treatAsChar = typeof extraProps?.treatAsChar === 'boolean' ? extraProps.treatAsChar : true;
+    const repeatHeader = typeof extraProps?.repeatHeader === 'boolean' ? extraProps.repeatHeader : true;
+    const pageBreakVariant: 'None' | 'Cell' | 'Table' =
+      extraProps?.pageBreak === 0 || extraProps?.pageBreak === 'None'
+        ? 'None'
+        : extraProps?.pageBreak === 2 || extraProps?.pageBreak === 'Table'
+          ? 'Table'
+          : 'Cell';
+    const pageBreakCode = pageBreakVariant === 'None' ? 0 : pageBreakVariant === 'Table' ? 2 : 1;
     para.controls.push({ kind: 'table', char_offset: 0 });
-    para.tables.set(controlIdx, { tableIndex: controlIdx, rowCount, colCount, cellCount: rowCount * colCount, bboxes: [], cells });
-    this.enqueueCommand({ InsertTable: { section: sectionIndex, paragraph_index: paraIndex, rows: rowCount, cols: colCount } }, true);
+    para.tables.set(controlIdx, {
+      tableIndex: controlIdx,
+      rowCount,
+      colCount,
+      cellCount: rowCount * colCount,
+      bboxes: [],
+      cells,
+      treatAsChar,
+      repeatHeader,
+      pageBreak: pageBreakCode,
+      cellSpacing: 0,
+    });
+    const hasExplicitProps =
+      extraProps !== undefined
+      && (extraProps.treatAsChar !== undefined || extraProps.repeatHeader !== undefined || extraProps.pageBreak !== undefined);
+    if (this.txDepth > 0 && this.txCommandBuffer !== null) {
+      this.enqueueCommand({ InsertTable: { section: sectionIndex, paragraph_index: paraIndex, rows: rowCount, cols: colCount } }, true);
+      if (hasExplicitProps) {
+        this.enqueueCommand({
+          SetTableProperties: {
+            section: sectionIndex,
+            paragraph: paraIndex,
+            table_index: controlIdx,
+            repeat_header: extraProps.repeatHeader ?? null,
+            page_break: extraProps.pageBreak !== undefined ? pageBreakVariant : null,
+            cell_spacing_hu: null,
+            treat_as_char: extraProps.treatAsChar ?? null,
+          },
+        }, true);
+      }
+    } else if (hasExplicitProps) {
+      this.enqueueMutationOp('createTable', {
+        section: sectionIndex,
+        para: paraIndex,
+        rows: rowCount,
+        cols: colCount,
+        ...(extraProps.treatAsChar !== undefined ? { treatAsChar: extraProps.treatAsChar } : {}),
+        ...(extraProps.repeatHeader !== undefined ? { repeatHeader: extraProps.repeatHeader } : {}),
+        ...(extraProps.pageBreak !== undefined ? { pageBreak: pageBreakVariant } : {}),
+      }, true);
+    } else {
+      this.enqueueCommand({ InsertTable: { section: sectionIndex, paragraph_index: paraIndex, rows: rowCount, cols: colCount } }, true);
+    }
     return { ok: true, paraIdx: paraIndex, controlIdx };
   }
 
   createTableEx(optionsJson: string | Record<string, unknown>): { ok: boolean; paraIdx: number; controlIdx: number } {
     const opts = typeof optionsJson === 'string' ? parseWasmRecord(optionsJson, 'createTableEx') : optionsJson;
+    const extraProps: { treatAsChar?: boolean; repeatHeader?: boolean; pageBreak?: 'None' | 'Cell' | 'Table' | number } = {};
+    if (typeof opts.treatAsChar === 'boolean') extraProps.treatAsChar = opts.treatAsChar;
+    if (typeof opts.repeatHeader === 'boolean') extraProps.repeatHeader = opts.repeatHeader;
+    if (
+      opts.pageBreak === 'None' || opts.pageBreak === 'Cell' || opts.pageBreak === 'Table'
+      || opts.pageBreak === 0 || opts.pageBreak === 1 || opts.pageBreak === 2
+    ) {
+      extraProps.pageBreak = opts.pageBreak;
+    }
     return this.createTable(
       numOr(opts.sectionIdx, 0), numOr(opts.paraIdx, 0), numOr(opts.charOffset, 0),
       numOr(opts.rowCount, 2), numOr(opts.colCount, 2),
+      Object.keys(extraProps).length > 0 ? extraProps : undefined,
     );
   }
   createTableInCellByPath(): { ok: boolean; paraIdx: number; controlIdx: number } { return { ok: false, paraIdx: 0, controlIdx: 0 }; }
@@ -3055,10 +3382,109 @@ export class WasmBridge {
     return { pageIndex: pageIdx, x: minX, y: minY, w, h, width: w, height: h };
   }
 
-  getTableProperties(): TableProperties { return {} as TableProperties; }
-  getTablePropertiesByPath(): TableProperties { return {} as TableProperties; }
-  setTableProperties(): string { return UNSUPPORTED_JSON; }
-  setTablePropertiesByPath(): string { return UNSUPPORTED_JSON; }
+  getTableProperties(sec = 0, ppi = 0, ci = 0): TableProperties {
+    const t = this.getCachedTable(sec, ppi, ci);
+    if (!t) {
+      return {
+        cellSpacing: 0,
+        paddingLeft: 0,
+        paddingRight: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+        pageBreak: 1,
+        repeatHeader: true,
+        treatAsChar: true,
+      };
+    }
+    return {
+      cellSpacing: t.cellSpacing ?? 0,
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+      pageBreak: t.pageBreak ?? 1,
+      repeatHeader: t.repeatHeader ?? true,
+      treatAsChar: t.treatAsChar ?? true,
+    };
+  }
+  getTablePropertiesByPath(sec: number, ppi: number, pathJson: string): TableProperties {
+    const parsed = parseSingleCellPath(pathJson);
+    return parsed ? this.getTableProperties(sec, ppi, parsed.controlIndex) : this.getTableProperties(sec, ppi, 0);
+  }
+  setTableProperties(
+    sec: number,
+    ppi: number,
+    ci: number,
+    propsRaw: Partial<TableProperties> | Record<string, unknown> | string,
+  ): string {
+    this.requireSessionId();
+    const props = typeof propsRaw === 'string'
+      ? parseWasmRecord(propsRaw, 'setTableProperties')
+      : (isRecord(propsRaw) ? propsRaw : {});
+    const cached = this.getCachedTable(sec, ppi, ci);
+    const payload: Record<string, unknown> = {
+      section: sec,
+      para: ppi,
+      tableIndex: ci,
+    };
+    let pageBreakVariant: 'None' | 'Cell' | 'Table' | null = null;
+    if (typeof props.treatAsChar === 'boolean') {
+      payload.treatAsChar = props.treatAsChar;
+      if (cached) cached.treatAsChar = props.treatAsChar;
+    }
+    if (typeof props.repeatHeader === 'boolean') {
+      payload.repeatHeader = props.repeatHeader;
+      if (cached) cached.repeatHeader = props.repeatHeader;
+    }
+    if (props.pageBreak !== undefined) {
+      const pb = props.pageBreak;
+      if (pb === 0 || pb === 'None' || pb === 'none') {
+        pageBreakVariant = 'None';
+        payload.pageBreak = 'None';
+        if (cached) cached.pageBreak = 0;
+      } else if (pb === 1 || pb === 'Cell' || pb === 'cell') {
+        pageBreakVariant = 'Cell';
+        payload.pageBreak = 'Cell';
+        if (cached) cached.pageBreak = 1;
+      } else if (pb === 2 || pb === 'Table' || pb === 'table') {
+        pageBreakVariant = 'Table';
+        payload.pageBreak = 'Table';
+        if (cached) cached.pageBreak = 2;
+      } else {
+        return JSON.stringify({ ok: false, error: '지원하지 않는 pageBreak 값입니다.' });
+      }
+    }
+    if (typeof props.cellSpacing === 'number' && Number.isFinite(props.cellSpacing)) {
+      const spacing = Math.trunc(props.cellSpacing);
+      payload.cellSpacing = spacing;
+      if (cached) cached.cellSpacing = spacing;
+    }
+    if (this.txDepth > 0 && this.txCommandBuffer !== null) {
+      this.enqueueCommand({
+        SetTableProperties: {
+          section: sec,
+          paragraph: ppi,
+          table_index: ci,
+          repeat_header: typeof payload.repeatHeader === 'boolean' ? payload.repeatHeader : null,
+          page_break: pageBreakVariant,
+          cell_spacing_hu: typeof payload.cellSpacing === 'number' ? payload.cellSpacing : null,
+          treat_as_char: typeof payload.treatAsChar === 'boolean' ? payload.treatAsChar : null,
+        },
+      }, true);
+    } else {
+      this.enqueueMutationOp('setTableProperties', payload, true);
+    }
+    return JSON.stringify({ ok: true, ...this.getTableProperties(sec, ppi, ci) });
+  }
+  setTablePropertiesByPath(
+    sec: number,
+    ppi: number,
+    pathJson: string,
+    propsRaw: Partial<TableProperties> | Record<string, unknown> | string,
+  ): string {
+    const parsed = parseSingleCellPath(pathJson);
+    return parsed ? this.setTableProperties(sec, ppi, parsed.controlIndex, propsRaw) : UNSUPPORTED_JSON;
+  }
   getTableSignature(): string { return ''; }
   getCellProperties(): CellProperties { return {} as CellProperties; }
   getCellPropertiesByPath(): CellProperties { return {} as CellProperties; }

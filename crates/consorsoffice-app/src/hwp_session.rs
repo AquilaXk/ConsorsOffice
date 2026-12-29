@@ -26,9 +26,14 @@ use std::time::{Duration, Instant};
 
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
-    register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, HwpMemoShape,
-    HwpSecurityLevel, ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
+    parse_table_page_break_value, register_session_host_font, verify_hwp_bytes, HwpCaretQuery,
+    HwpCreateTableRequest, HwpEditorSession, HwpEnhancedOutlineItem, HwpMemoShape,
+    HwpParagraphCursorRequest, HwpSecurityLevel, HwpSetTablePropertiesRequest, HwpTablePageBreak,
+    HwpTableRowPatch, HwpTableRowsPatchRequest, HwpTableRowsReadRequest, ZeroizingSecret,
+    MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS, MAX_ENHANCED_OUTLINE_BYTES,
+    MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
     MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
+    MAX_TABLE_READ_BYTES, MAX_TABLE_READ_ROWS,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};
@@ -491,6 +496,224 @@ fn get_i64(obj: &Map<String, Value>, keys: &[&str]) -> Option<i64> {
         }
     }
     None
+}
+
+fn get_u64(obj: &Map<String, Value>, keys: &[&str]) -> Option<u64> {
+    for &key in keys {
+        if let Some(n) = obj.get(key).and_then(Value::as_u64) {
+            return Some(n);
+        }
+    }
+    None
+}
+
+#[derive(Debug, Clone, Copy)]
+enum TableTarget {
+    SectionPara {
+        section: usize,
+        para: usize,
+        table_index: usize,
+    },
+    FlatIndex {
+        flat_index: usize,
+        table_index: usize,
+    },
+}
+
+impl TableTarget {
+    fn resolve(
+        self,
+        session: &HwpEditorSession,
+    ) -> Result<(usize, usize, usize), ConsorsOfficeError> {
+        match self {
+            Self::SectionPara {
+                section,
+                para,
+                table_index,
+            } => Ok((section, para, table_index)),
+            Self::FlatIndex {
+                flat_index,
+                table_index,
+            } => {
+                let (section, para) = session.resolve_flat_paragraph(flat_index)?;
+                Ok((section, para, table_index))
+            }
+        }
+    }
+}
+
+fn parse_table_target(obj: &Map<String, Value>) -> Result<TableTarget, ConsorsOfficeError> {
+    let table_index = get_usize(
+        obj,
+        &[
+            "tableIndex",
+            "table_index",
+            "controlIndex",
+            "control_index",
+            "table",
+        ],
+    )
+    .unwrap_or(0);
+    if let (Some(section), Some(para)) = (
+        get_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+        get_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+    ) {
+        return Ok(TableTarget::SectionPara {
+            section,
+            para,
+            table_index,
+        });
+    }
+    if let Some(flat_index) = get_usize(obj, &["index", "flatIndex", "flat_index"]) {
+        return Ok(TableTarget::FlatIndex {
+            flat_index,
+            table_index,
+        });
+    }
+    Err(ConsorsOfficeError::InvalidArgument(
+        "표 위치는 (section, para) 또는 flat index 필드가 필요합니다.".to_string(),
+    ))
+}
+
+fn parse_optional_page_break(
+    obj: &Map<String, Value>,
+) -> Result<Option<HwpTablePageBreak>, ConsorsOfficeError> {
+    let raw = obj.get("pageBreak").or_else(|| obj.get("page_break"));
+    match raw {
+        None | Some(Value::Null) => Ok(None),
+        Some(val) => parse_table_page_break_value(val).map(Some),
+    }
+}
+
+fn parse_optional_cell_spacing(
+    obj: &Map<String, Value>,
+) -> Result<Option<i32>, ConsorsOfficeError> {
+    let raw = obj
+        .get("cellSpacingHu")
+        .or_else(|| obj.get("cell_spacing_hu"))
+        .or_else(|| obj.get("cellSpacing"))
+        .or_else(|| obj.get("cell_spacing"));
+    match raw {
+        None | Some(Value::Null) => Ok(None),
+        Some(val) => {
+            let n = val.as_i64().ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument("cellSpacing은 정수여야 합니다.".to_string())
+            })?;
+            i32::try_from(n).map(Some).map_err(|_| {
+                ConsorsOfficeError::InvalidArgument("cellSpacing 범위를 초과했습니다.".to_string())
+            })
+        }
+    }
+}
+
+fn parse_paragraph_cursor_request(
+    obj: &Map<String, Value>,
+) -> Result<HwpParagraphCursorRequest, ConsorsOfficeError> {
+    let cursor = get_str(obj, &["cursor"]).map(str::to_string);
+    let start_index = get_usize(obj, &["startIndex", "start_index", "start"]);
+    let count = get_usize(obj, &["count", "maxParagraphs", "max_paragraphs"])
+        .unwrap_or(MAX_DIRECT_READ_PARAGRAPHS);
+    let max_bytes = get_usize(obj, &["maxBytes", "max_bytes"]).unwrap_or(MAX_DIRECT_READ_BYTES);
+    let expected_document_generation = get_u64(
+        obj,
+        &[
+            "expectedDocumentGeneration",
+            "expected_document_generation",
+            "expectedRevision",
+        ],
+    );
+    Ok(HwpParagraphCursorRequest {
+        start_index,
+        cursor,
+        count,
+        max_bytes,
+        expected_document_generation,
+    })
+}
+
+fn parse_table_row_patches(
+    obj: &Map<String, Value>,
+) -> Result<Vec<HwpTableRowPatch>, ConsorsOfficeError> {
+    let arr = obj.get("rows").and_then(Value::as_array).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("JSON 'rows' 배열 필드가 필요합니다.".to_string())
+    })?;
+    let mut patches = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let row_obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("rows[{idx}]는 JSON 객체여야 합니다."))
+        })?;
+        let row = req_usize(row_obj, &["row"])?;
+        let start_col = get_usize(row_obj, &["startCol", "start_col"]).unwrap_or(0);
+        let raw_cells = row_obj
+            .get("cells")
+            .or_else(|| row_obj.get("values"))
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "rows[{idx}].cells 문자열 배열이 필요합니다."
+                ))
+            })?;
+        let mut cells = Vec::with_capacity(raw_cells.len());
+        for (c_idx, cell_val) in raw_cells.iter().enumerate() {
+            let text = cell_val.as_str().ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "rows[{idx}].cells[{c_idx}]는 문자열이어야 합니다."
+                ))
+            })?;
+            cells.push(text.to_string());
+        }
+        patches.push(HwpTableRowPatch {
+            row,
+            start_col,
+            cells,
+        });
+    }
+    Ok(patches)
+}
+
+fn try_extract_extended_insert_table(
+    cmd_json: &str,
+) -> Result<Option<HwpCreateTableRequest>, ConsorsOfficeError> {
+    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(cmd_json) else {
+        return Ok(None);
+    };
+    let Some(Value::Object(spec)) = root.get("InsertTable") else {
+        return Ok(None);
+    };
+    let has_props = spec.contains_key("treat_as_char")
+        || spec.contains_key("treatAsChar")
+        || spec.contains_key("repeat_header")
+        || spec.contains_key("repeatHeader")
+        || spec.contains_key("page_break")
+        || spec.contains_key("pageBreak")
+        || spec.contains_key("cell_spacing_hu")
+        || spec.contains_key("cellSpacingHu");
+    if !has_props {
+        return Ok(None);
+    }
+    let section = req_usize(spec, &["section", "sectionIndex"])?;
+    let para = req_usize(
+        spec,
+        &["paragraph_index", "paragraphIndex", "para", "paraIdx"],
+    )?;
+    let rows_u = req_usize(spec, &["rows", "rowCount"])?;
+    let cols_u = req_usize(spec, &["cols", "colCount"])?;
+    let rows = u16::try_from(rows_u).map_err(|_| {
+        ConsorsOfficeError::InvalidArgument("rows 값이 16비트 범위를 초과했습니다.".to_string())
+    })?;
+    let cols = u16::try_from(cols_u).map_err(|_| {
+        ConsorsOfficeError::InvalidArgument("cols 값이 16비트 범위를 초과했습니다.".to_string())
+    })?;
+    Ok(Some(HwpCreateTableRequest {
+        section,
+        para,
+        rows,
+        cols,
+        treat_as_char: get_bool(spec, &["treatAsChar", "treat_as_char"]),
+        repeat_header: get_bool(spec, &["repeatHeader", "repeat_header"]),
+        page_break: parse_optional_page_break(spec)?,
+        cell_spacing_hu: parse_optional_cell_spacing(spec)?,
+    }))
 }
 
 fn req_f64(obj: &Map<String, Value>, keys: &[&str]) -> Result<f64, ConsorsOfficeError> {
@@ -1321,7 +1544,63 @@ fn try_dispatch_query(
                 },
             ))
         }
+        "readParagraphRangeCursor" => {
+            let req = match parse_paragraph_cursor_request(obj) {
+                Ok(r) => r,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let page = session.read_paragraph_range_cursor(&req)?;
+                    let mut val = serde_json::to_value(&page).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "문단 페이지 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(val)
+                },
+            ))
+        }
         "readParagraphRange" => {
+            let uses_cursor_mode = obj.contains_key("cursor")
+                || obj.contains_key("startIndex")
+                || obj.contains_key("start_index")
+                || obj.contains_key("expectedDocumentGeneration")
+                || obj.contains_key("expected_document_generation")
+                || obj.contains_key("maxBytes")
+                || obj.contains_key("max_bytes")
+                || get_usize(obj, &["section", "sectionIndex", "sectionIdx"]).is_none();
+            if uses_cursor_mode {
+                let req = match parse_paragraph_cursor_request(obj) {
+                    Ok(r) => r,
+                    Err(err) => return Some(error_json(&err)),
+                };
+                return Some(run_session_json(
+                    reg,
+                    session_id,
+                    owner,
+                    now,
+                    move |session| {
+                        let page = session.read_paragraph_range_cursor(&req)?;
+                        let mut val = serde_json::to_value(&page).map_err(|err| {
+                            ConsorsOfficeError::CorruptedContainer(format!(
+                                "문단 페이지 직렬화 오류: {err}"
+                            ))
+                        })?;
+                        if let Some(map) = val.as_object_mut() {
+                            map.insert("ok".to_string(), Value::Bool(true));
+                        }
+                        Ok(val)
+                    },
+                ));
+            }
             let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
                 Ok(v) => v,
                 Err(err) => return Some(error_json(&err)),
@@ -1344,6 +1623,10 @@ fn try_dispatch_query(
                     let mut val = parse_raw_json_value(&raw)?;
                     if let Some(map) = val.as_object_mut() {
                         map.insert("ok".to_string(), Value::Bool(true));
+                        map.insert(
+                            "documentGeneration".to_string(),
+                            Value::from(session.editor().revision()),
+                        );
                         Ok(val)
                     } else {
                         Ok(json!({ "ok": true, "result": val }))
@@ -1351,21 +1634,121 @@ fn try_dispatch_query(
                 },
             ))
         }
-        "readDocumentOutline" => {
-            let max_items = get_usize(obj, &["maxItems", "max_items"]).unwrap_or(256);
-            let max_bytes = get_usize(obj, &["maxBytes", "max_bytes"]).unwrap_or(65_536);
+        "readTableRows" => {
+            let target = match parse_table_target(obj) {
+                Ok(t) => t,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let start_row = get_usize(obj, &["startRow", "start_row"]);
+            let cursor = get_str(obj, &["cursor"]).map(str::to_string);
+            let row_count =
+                get_usize(obj, &["rowCount", "row_count", "count"]).unwrap_or(MAX_TABLE_READ_ROWS);
+            let max_bytes =
+                get_usize(obj, &["maxBytes", "max_bytes"]).unwrap_or(MAX_TABLE_READ_BYTES);
+            let expected_document_generation = get_u64(
+                obj,
+                &[
+                    "expectedDocumentGeneration",
+                    "expected_document_generation",
+                    "expectedRevision",
+                ],
+            );
             Some(run_session_json(
                 reg,
                 session_id,
                 owner,
                 now,
                 move |session| {
-                    let raw = session
-                        .editor()
-                        .read_document_outline(max_items, max_bytes)
-                        .map_err(map_session_command_error)?;
-                    let outline = parse_raw_json_value(&raw)?;
-                    Ok(json!({ "ok": true, "outline": outline }))
+                    let (section, para, table_index) = target.resolve(session)?;
+                    let req = HwpTableRowsReadRequest {
+                        section,
+                        para,
+                        table_index,
+                        start_row,
+                        cursor,
+                        row_count,
+                        max_bytes,
+                        expected_document_generation,
+                    };
+                    let page = session.read_table_rows(&req)?;
+                    let mut val = serde_json::to_value(&page).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "표 행 페이지 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(val)
+                },
+            ))
+        }
+        "getTableProperties" => {
+            let target = match parse_table_target(obj) {
+                Ok(t) => t,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let (section, para, table_index) = target.resolve(session)?;
+                    let props = session.get_table_properties(section, para, table_index)?;
+                    let mut val = serde_json::to_value(&props).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "표 속성 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(val)
+                },
+            ))
+        }
+        "readDocumentOutline" => {
+            let max_items =
+                get_usize(obj, &["maxItems", "max_items"]).unwrap_or(MAX_ENHANCED_OUTLINE_ITEMS);
+            let max_bytes =
+                get_usize(obj, &["maxBytes", "max_bytes"]).unwrap_or(MAX_ENHANCED_OUTLINE_BYTES);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let enhanced = session.build_enhanced_outline(max_items, max_bytes)?;
+                    let legacy_outline: Vec<Value> = enhanced
+                        .items
+                        .iter()
+                        .filter_map(|item| match item {
+                            HwpEnhancedOutlineItem::Heading {
+                                section,
+                                paragraph,
+                                level,
+                                text,
+                                ..
+                            } => Some(json!({
+                                "sectionIndex": section,
+                                "paraIndex": paragraph,
+                                "level": level,
+                                "text": text,
+                            })),
+                            HwpEnhancedOutlineItem::Table { .. } => None,
+                        })
+                        .collect();
+                    let mut val = serde_json::to_value(&enhanced).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "문서 개요 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                        map.insert("outline".to_string(), Value::Array(legacy_outline));
+                    }
+                    Ok(val)
                 },
             ))
         }
@@ -1989,6 +2372,10 @@ fn try_dispatch_mutation(
                 Ok(s) => s,
                 Err(err) => return Some(error_json(&err)),
             };
+            let extended_table = match try_extract_extended_insert_table(&cmd_json) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
             Some(run_mutation(
                 reg,
                 session_id,
@@ -1996,11 +2383,197 @@ fn try_dispatch_mutation(
                 now,
                 delta_opts,
                 move |session| {
+                    if let Some(req) = extended_table {
+                        let report = session.create_table_with_properties(&req)?;
+                        let val = serde_json::to_value(&report).map_err(|err| {
+                            ConsorsOfficeError::CorruptedContainer(format!(
+                                "표 생성 결과 직렬화 오류: {err}"
+                            ))
+                        })?;
+                        return Ok(Some(val));
+                    }
                     session
                         .editor_mut()
                         .execute_command_json(&cmd_json)
                         .map_err(map_session_command_error)?;
                     Ok(None)
+                },
+            ))
+        }
+        "createTable" => {
+            let (section, para, rows_u, cols_u) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(
+                    obj,
+                    &[
+                        "para",
+                        "paraIndex",
+                        "paraIdx",
+                        "paragraph",
+                        "paragraph_index",
+                    ],
+                ),
+                req_usize(obj, &["rows", "rowCount", "row_count"]),
+                req_usize(obj, &["cols", "colCount", "col_count"]),
+            ) {
+                (Ok(s), Ok(p), Ok(r), Ok(c)) => (s, p, r, c),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    return Some(error_json(&e))
+                }
+            };
+            let (rows, cols) = match (u16::try_from(rows_u), u16::try_from(cols_u)) {
+                (Ok(r), Ok(c)) => (r, c),
+                _ => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "표 행/열 크기가 허용 범위를 초과했습니다.".to_string(),
+                    )))
+                }
+            };
+            let page_break = match parse_optional_page_break(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let cell_spacing_hu = match parse_optional_cell_spacing(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let req = HwpCreateTableRequest {
+                section,
+                para,
+                rows,
+                cols,
+                treat_as_char: get_bool(obj, &["treatAsChar", "treat_as_char"]),
+                repeat_header: get_bool(obj, &["repeatHeader", "repeat_header"]),
+                page_break,
+                cell_spacing_hu,
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let report = session.create_table_with_properties(&req)?;
+                    let val = serde_json::to_value(&report).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "표 생성 결과 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    Ok(Some(val))
+                },
+            ))
+        }
+        "setTableProperties" => {
+            let target = match parse_table_target(obj) {
+                Ok(t) => t,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let props_obj = obj
+                .get("properties")
+                .or_else(|| obj.get("props"))
+                .and_then(Value::as_object)
+                .unwrap_or(obj);
+            let page_break = match parse_optional_page_break(props_obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let cell_spacing_hu = match parse_optional_cell_spacing(props_obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let treat_as_char = get_bool(props_obj, &["treatAsChar", "treat_as_char"]);
+            let repeat_header = get_bool(props_obj, &["repeatHeader", "repeat_header"]);
+            let expected_document_generation = get_u64(
+                obj,
+                &[
+                    "expectedDocumentGeneration",
+                    "expected_document_generation",
+                    "expectedRevision",
+                ],
+            );
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let (section, para, table_index) = target.resolve(session)?;
+                    let req = HwpSetTablePropertiesRequest {
+                        section,
+                        para,
+                        table_index,
+                        treat_as_char,
+                        repeat_header,
+                        page_break,
+                        cell_spacing_hu,
+                        expected_document_generation,
+                    };
+                    let report = session.set_table_properties(&req)?;
+                    let val = serde_json::to_value(&report).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "표 속성 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    Ok(Some(val))
+                },
+            ))
+        }
+        "patchTableRows" => {
+            let target = match parse_table_target(obj) {
+                Ok(t) => t,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let rows = match parse_table_row_patches(obj) {
+                Ok(r) => r,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let page_break = match parse_optional_page_break(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let preserve_multi_page_layout = get_bool(
+                obj,
+                &["preserveMultiPageLayout", "preserve_multi_page_layout"],
+            )
+            .unwrap_or(true);
+            let treat_as_char = get_bool(obj, &["treatAsChar", "treat_as_char"]);
+            let repeat_header = get_bool(obj, &["repeatHeader", "repeat_header"]);
+            let expected_document_generation = get_u64(
+                obj,
+                &[
+                    "expectedDocumentGeneration",
+                    "expected_document_generation",
+                    "expectedRevision",
+                ],
+            );
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let (section, para, table_index) = target.resolve(session)?;
+                    let req = HwpTableRowsPatchRequest {
+                        section,
+                        para,
+                        table_index,
+                        rows,
+                        preserve_multi_page_layout,
+                        treat_as_char,
+                        repeat_header,
+                        page_break,
+                        expected_document_generation,
+                    };
+                    let res = session.patch_table_rows(&req)?;
+                    let val = serde_json::to_value(&res).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "표 배치 패치 결과 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    Ok(Some(val))
                 },
             ))
         }

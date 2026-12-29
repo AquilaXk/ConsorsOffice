@@ -18,9 +18,16 @@ export const COPILOT_MAX_BLOCKS = 128;
 export const COPILOT_MAX_TABLE_ROWS = 64;
 export const COPILOT_MAX_TABLE_COLS = 32;
 export const COPILOT_MAX_TABLE_CELLS = 1024;
+export const COPILOT_MAX_TABLE_PATCH_ROWS = 256;
+export const COPILOT_MAX_TABLE_PATCH_CELLS = 4096;
+export const COPILOT_MAX_TABLE_PATCH_BYTES = 256 * 1024;
+export const COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD = 15;
 export const COPILOT_MAX_TABLES_PER_PARAGRAPH = 8;
 export const COPILOT_MAX_TABLES_READ = 32;
+const COPILOT_MAX_CURSOR_LEN = 128;
 export const SHELL_COPILOT_TOGGLE_REASON = 'shell_copilot_toggle' as const;
+
+export type TablePageBreakMode = 'None' | 'Cell' | 'Table';
 
 export interface CopilotCursorPosition {
   sectionIndex: number;
@@ -212,6 +219,41 @@ export interface CopilotWasmSource {
   ): unknown;
   splitTableCell?(sec: number, parentPara: number, control: number, row: number, col: number): unknown;
   setCellProperties?(sec: number, parentPara: number, control: number, cell: number, json: string): unknown;
+  getTableProperties?(sec: number, parentPara: number, control: number): string | Record<string, unknown>;
+  setTableProperties?(sec: number, parentPara: number, control: number, props: Record<string, unknown> | string): unknown;
+  readParagraphRangeAsync?(params: {
+    startIndex?: number;
+    cursor?: string;
+    count?: number;
+    maxBytes?: number;
+    expectedDocumentGeneration?: number;
+  }): Promise<Record<string, unknown>>;
+  readTableRowsAsync?(params: {
+    section?: number;
+    para?: number;
+    index?: number;
+    tableIndex?: number;
+    controlIndex?: number;
+    startRow?: number;
+    rowCount?: number;
+    cursor?: string;
+    maxBytes?: number;
+    expectedDocumentGeneration?: number;
+  }): Promise<Record<string, unknown>>;
+  patchTableRowsAsync?(params: {
+    section?: number;
+    para?: number;
+    index?: number;
+    tableIndex?: number;
+    controlIndex?: number;
+    rows: TablePatchRowSpec[];
+    preserveMultiPageLayout?: boolean;
+    treatAsChar?: boolean;
+    repeatHeader?: boolean;
+    pageBreak?: TablePageBreakMode;
+    expectedDocumentGeneration?: number;
+  }): Promise<Record<string, unknown>>;
+  readDocumentOutlineAsync?(params?: { maxItems?: number; maxBytes?: number }): Promise<Record<string, unknown>>;
 }
 
 export interface CopilotInputBridge {
@@ -230,12 +272,81 @@ export interface ReadParagraphRangeParams {
   startIndex: number;
   count: number;
   aroundCursor?: boolean;
+  cursor?: string;
+  maxBytes?: number;
+  expectedDocumentGeneration?: number;
+}
+
+export interface ReadTableRowsParams {
+  index?: number;
+  section?: number;
+  para?: number;
+  controlIndex: number;
+  startRow: number;
+  rowCount: number;
+  cursor?: string;
+  maxBytes?: number;
+  expectedDocumentGeneration?: number;
+}
+
+export interface ReadTableRowsCell {
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+  isHeader?: boolean;
+  text: string;
+  formula?: string;
+}
+
+export interface ReadTableRowsResult {
+  documentGeneration: number;
+  rowCount: number;
+  colCount: number;
+  startRow: number;
+  nextRow: number | null;
+  nextCursor: string | null;
+  hasMore: boolean;
+  truncatedByBytes: boolean;
+  treatAsChar: boolean;
+  repeatHeader: boolean;
+  pageBreak: TablePageBreakMode;
+  cells: ReadTableRowsCell[];
+}
+
+export interface TablePatchRowSpec {
+  row: number;
+  startCol?: number;
+  cells: string[];
+}
+
+export interface MultiPageTableLayoutIssue {
+  code: 'treat_as_char_clips_multipage' | 'page_break_none_blocks_split' | 'missing_repeat_header';
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface MultiPageTableLayoutLintResult {
+  ok: boolean;
+  isMultiPageCandidate: boolean;
+  issues: MultiPageTableLayoutIssue[];
+  recommendedProperties: {
+    treatAsChar: boolean;
+    pageBreak: TablePageBreakMode;
+    repeatHeader: boolean;
+  };
 }
 
 export interface OutlineSectionEntry {
   section: number;
   startParagraphIndex: number;
   paragraphCount: number;
+}
+
+export interface OutlineStyleEntry {
+  id: number;
+  name: string;
+  englishName?: string;
 }
 
 export interface OutlineHeadingItem {
@@ -255,6 +366,10 @@ export interface OutlineTableItem {
   controlIndex: number;
   rowCount: number;
   colCount: number;
+  treatAsChar?: boolean;
+  repeatHeader?: boolean;
+  pageBreak?: TablePageBreakMode;
+  headerSummary?: string;
 }
 
 export type DocumentOutlineItem = OutlineHeadingItem | OutlineTableItem;
@@ -266,6 +381,7 @@ export interface DocumentOutlineResult {
   totalParagraphs: number;
   sections: OutlineSectionEntry[];
   items: DocumentOutlineItem[];
+  styles?: OutlineStyleEntry[];
   truncated: boolean;
 }
 
@@ -296,8 +412,10 @@ export interface ReadParagraphRangeResult {
   documentGeneration: number;
   pageCount: number;
   totalParagraphs: number;
+  startIndex?: number;
   truncatedByBytes: boolean;
   nextStartIndex: number | null;
+  nextCursor?: string | null;
   hasMore: boolean;
   paragraphs: HwpParagraphEntry[];
   selection: HwpSelectionSnapshot;
@@ -354,6 +472,16 @@ export type CopilotEditStep =
     startCol?: number;
     endRow?: number;
     endCol?: number;
+  }
+  | {
+    kind: 'table_patch_rows';
+    index: number;
+    controlIndex: number;
+    rows: TablePatchRowSpec[];
+    preserveMultiPageLayout?: boolean;
+    treatAsChar?: boolean;
+    repeatHeader?: boolean;
+    pageBreak?: TablePageBreakMode;
   }
   | { kind: 'replace_blocks'; startIndex: number; endIndex: number; blocks: CopilotBlockSpec[] }
   | { kind: 'append_blocks'; blocks: CopilotBlockSpec[] };
@@ -1504,15 +1632,410 @@ export function readDocumentOutline(wasm: CopilotWasmSource): DocumentOutlineRes
   };
 }
 
+function normalizePageBreakMode(raw: unknown): TablePageBreakMode {
+  if (raw === 'None' || raw === 'none' || raw === 0) return 'None';
+  if (raw === 'Table' || raw === 'table' || raw === 'RowBreak' || raw === 2) return 'Table';
+  return 'Cell';
+}
+
+function parsePageBreakModeStrict(raw: unknown, label: string): TablePageBreakMode {
+  if (raw === 'None' || raw === 0) return 'None';
+  if (raw === 'Cell' || raw === 1) return 'Cell';
+  if (raw === 'Table' || raw === 2) return 'Table';
+  throw new Error(`${label} must be 'None', 'Cell', or 'Table'`);
+}
+
+function parseCursorToken(raw: unknown, label: string): string {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > COPILOT_MAX_CURSOR_LEN) {
+    throw new Error(`${label} must be a non-empty cursor string`);
+  }
+  return raw;
+}
+
+/**
+ * Multi-page table layout lint helper: flags `treatAsChar === true`, `pageBreak === 'None'`,
+ * or disabled `repeatHeader` on tables spanning > 1 page or >= 15 rows so multi-page tables
+ * split cleanly across pages instead of clipping/overflowing.
+ */
+export function lintMultiPageTableLayout(input: {
+  rowCount: number;
+  colCount?: number;
+  pageSpan?: number;
+  treatAsChar?: boolean;
+  repeatHeader?: boolean;
+  pageBreak?: TablePageBreakMode | number;
+  hasHeaderRow?: boolean;
+}): MultiPageTableLayoutLintResult {
+  const rowCount = Number.isFinite(input.rowCount) ? Math.max(0, Math.trunc(input.rowCount)) : 0;
+  const pageSpan = Number.isFinite(input.pageSpan) ? Math.max(1, Math.trunc(input.pageSpan as number)) : 1;
+  const isMultiPageCandidate = pageSpan > 1 || rowCount >= COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD;
+  const treatAsChar = input.treatAsChar === true;
+  const pageBreak = normalizePageBreakMode(input.pageBreak ?? 'Cell');
+  const repeatHeader = input.repeatHeader !== false;
+  const hasHeaderRow = input.hasHeaderRow !== false;
+  const issues: MultiPageTableLayoutIssue[] = [];
+
+  if (isMultiPageCandidate) {
+    if (treatAsChar) {
+      issues.push({
+        code: 'treat_as_char_clips_multipage',
+        severity: 'error',
+        message: '여러 쪽에 걸치는 표는 글자처럼 취급을 꺼야 쪽 경계에서 잘리지 않습니다.',
+      });
+    }
+    if (pageBreak === 'None') {
+      issues.push({
+        code: 'page_break_none_blocks_split',
+        severity: 'error',
+        message: '여러 쪽에 걸치는 표는 셀 단위로 나누기를 사용해야 합니다.',
+      });
+    }
+    if (hasHeaderRow && !repeatHeader) {
+      issues.push({
+        code: 'missing_repeat_header',
+        severity: 'warning',
+        message: '여러 쪽에 걸치는 표는 제목 줄 자동 반복을 유지하는 것이 좋습니다.',
+      });
+    }
+  }
+
+  return {
+    ok: issues.length === 0,
+    isMultiPageCandidate,
+    issues,
+    recommendedProperties: isMultiPageCandidate
+      ? { treatAsChar: false, pageBreak: 'Cell', repeatHeader: hasHeaderRow ? true : repeatHeader }
+      : { treatAsChar, pageBreak, repeatHeader },
+  };
+}
+
 export function parseReadParagraphRangeParams(raw: Record<string, unknown>): ReadParagraphRangeParams {
-  assertOnlyKeys(raw, ['startIndex', 'count', 'aroundCursor'], 'readParagraphRange params');
+  assertOnlyKeys(
+    raw,
+    ['startIndex', 'count', 'aroundCursor', 'cursor', 'maxBytes', 'expectedDocumentGeneration'],
+    'readParagraphRange params',
+  );
   const startIndex = asNonNegativeSafeInt(raw.startIndex ?? 0, 'startIndex');
   const count = asNonNegativeSafeInt(raw.count ?? COPILOT_MAX_READ_PARAGRAPHS, 'count');
   if (count < 1 || count > COPILOT_MAX_READ_PARAGRAPHS) {
     throw new Error(`count must be in 1..=${COPILOT_MAX_READ_PARAGRAPHS}`);
   }
   const aroundCursor = raw.aroundCursor === undefined ? undefined : asBool(raw.aroundCursor, 'aroundCursor');
-  return aroundCursor === undefined ? { startIndex, count } : { startIndex, count, aroundCursor };
+  const cursor = raw.cursor === undefined ? undefined : parseCursorToken(raw.cursor, 'cursor');
+  let maxBytes: number | undefined;
+  if (raw.maxBytes !== undefined) {
+    maxBytes = asNonNegativeSafeInt(raw.maxBytes, 'maxBytes');
+    if (maxBytes < 1 || maxBytes > COPILOT_MAX_READ_BYTES) {
+      throw new Error(`maxBytes must be in 1..=${COPILOT_MAX_READ_BYTES}`);
+    }
+  }
+  const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.expectedDocumentGeneration, 'expectedDocumentGeneration');
+  return {
+    startIndex,
+    count,
+    ...(aroundCursor !== undefined ? { aroundCursor } : {}),
+    ...(cursor !== undefined ? { cursor } : {}),
+    ...(maxBytes !== undefined ? { maxBytes } : {}),
+    ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+  };
+}
+
+export function parseReadTableRowsParams(raw: Record<string, unknown>): ReadTableRowsParams {
+  assertOnlyKeys(
+    raw,
+    ['index', 'section', 'para', 'controlIndex', 'tableIndex', 'startRow', 'rowCount', 'cursor', 'maxBytes', 'expectedDocumentGeneration'],
+    'readTableRows params',
+  );
+  const hasFlat = raw.index !== undefined;
+  const hasSecPara = raw.section !== undefined || raw.para !== undefined;
+  if (!hasFlat && !hasSecPara) {
+    throw new Error('readTableRows requires either index or section/para');
+  }
+  const index = hasFlat ? asNonNegativeSafeInt(raw.index, 'index') : undefined;
+  const section = hasSecPara ? asNonNegativeSafeInt(raw.section, 'section') : undefined;
+  const para = hasSecPara ? asNonNegativeSafeInt(raw.para, 'para') : undefined;
+  const controlIndex = asNonNegativeSafeInt(raw.controlIndex ?? raw.tableIndex ?? 0, 'controlIndex');
+  const startRow = asNonNegativeSafeInt(raw.startRow ?? 0, 'startRow');
+  const rowCount = asNonNegativeSafeInt(raw.rowCount ?? COPILOT_MAX_TABLE_PATCH_ROWS, 'rowCount');
+  if (rowCount < 1 || rowCount > COPILOT_MAX_TABLE_PATCH_ROWS) {
+    throw new Error(`rowCount must be in 1..=${COPILOT_MAX_TABLE_PATCH_ROWS}`);
+  }
+  const cursor = raw.cursor === undefined ? undefined : parseCursorToken(raw.cursor, 'cursor');
+  let maxBytes: number | undefined;
+  if (raw.maxBytes !== undefined) {
+    maxBytes = asNonNegativeSafeInt(raw.maxBytes, 'maxBytes');
+    if (maxBytes < 1 || maxBytes > COPILOT_MAX_TABLE_PATCH_BYTES) {
+      throw new Error(`maxBytes must be in 1..=${COPILOT_MAX_TABLE_PATCH_BYTES}`);
+    }
+  }
+  const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.expectedDocumentGeneration, 'expectedDocumentGeneration');
+  return {
+    ...(index !== undefined ? { index } : {}),
+    ...(section !== undefined ? { section } : {}),
+    ...(para !== undefined ? { para } : {}),
+    controlIndex,
+    startRow,
+    rowCount,
+    ...(cursor !== undefined ? { cursor } : {}),
+    ...(maxBytes !== undefined ? { maxBytes } : {}),
+    ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+  };
+}
+
+/**
+ * Async cursor-paginated direct paragraph read that bypasses the 512-paragraph editor cache
+ * when backed by native `wasm.readParagraphRangeAsync`, falling back to synchronous `readParagraphRange`.
+ */
+export async function readParagraphRangeAsync(
+  wasm: CopilotWasmSource,
+  input: CopilotInputBridge | null,
+  params: ReadParagraphRangeParams,
+): Promise<ReadParagraphRangeResult> {
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('documentGeneration mismatch');
+  }
+  if (typeof wasm.readParagraphRangeAsync === 'function' && params.aroundCursor !== true) {
+    const raw = await wasm.readParagraphRangeAsync({
+      startIndex: params.startIndex,
+      count: params.count,
+      ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
+      ...(params.maxBytes !== undefined ? { maxBytes: params.maxBytes } : {}),
+      ...(params.expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration: params.expectedDocumentGeneration } : {}),
+    });
+    const table = buildFlatParagraphTable(wasm);
+    const paragraphs: HwpParagraphEntry[] = Array.isArray(raw.paragraphs)
+      ? raw.paragraphs
+        .filter((item): item is Record<string, unknown> => isRecord(item))
+        .map((item) => ({
+          index: typeof item.index === 'number' ? item.index : 0,
+          section: typeof item.section === 'number' ? item.section : 0,
+          paragraph: typeof item.paragraph === 'number' ? item.paragraph : 0,
+          text: typeof item.text === 'string' ? item.text : '',
+          hasControls: Boolean(item.hasControls),
+        }))
+      : [];
+    const totalParagraphs = typeof raw.totalParagraphs === 'number' ? raw.totalParagraphs : table.total;
+    const hasMore = Boolean(raw.hasMore);
+    const nextStartIndex = typeof raw.nextStartIndex === 'number' ? raw.nextStartIndex : null;
+    const nextCursor = typeof raw.nextCursor === 'string' ? raw.nextCursor : null;
+    return {
+      documentGeneration: typeof raw.documentGeneration === 'number' ? raw.documentGeneration : wasm.documentGeneration,
+      pageCount: typeof raw.pageCount === 'number' ? raw.pageCount : wasm.pageCount,
+      totalParagraphs,
+      startIndex: typeof raw.startIndex === 'number' ? raw.startIndex : params.startIndex,
+      truncatedByBytes: Boolean(raw.truncatedByBytes),
+      nextStartIndex,
+      nextCursor,
+      hasMore,
+      paragraphs,
+      selection: readSelectionSnapshot(wasm, input, table),
+    };
+  }
+  return readParagraphRange(wasm, input, params);
+}
+
+/**
+ * Async bounded table row-slice reader bypassing the 256-cell cache and 64x32 sync cap
+ * when backed by native `wasm.readTableRowsAsync`.
+ */
+export async function readTableRowsAsync(
+  wasm: CopilotWasmSource,
+  params: ReadTableRowsParams,
+): Promise<ReadTableRowsResult> {
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('documentGeneration mismatch');
+  }
+  if (typeof wasm.readTableRowsAsync === 'function') {
+    const raw = await wasm.readTableRowsAsync({
+      ...(params.index !== undefined ? { index: params.index } : {}),
+      ...(params.section !== undefined ? { section: params.section } : {}),
+      ...(params.para !== undefined ? { para: params.para } : {}),
+      controlIndex: params.controlIndex,
+      tableIndex: params.controlIndex,
+      startRow: params.startRow,
+      rowCount: params.rowCount,
+      ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
+      ...(params.maxBytes !== undefined ? { maxBytes: params.maxBytes } : {}),
+      ...(params.expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration: params.expectedDocumentGeneration } : {}),
+    });
+    const cells: ReadTableRowsCell[] = Array.isArray(raw.cells)
+      ? raw.cells
+        .filter((c): c is Record<string, unknown> => isRecord(c))
+        .map((c) => ({
+          row: typeof c.row === 'number' ? c.row : 0,
+          col: typeof c.col === 'number' ? c.col : 0,
+          rowSpan: typeof c.rowSpan === 'number' && c.rowSpan > 0 ? c.rowSpan : 1,
+          colSpan: typeof c.colSpan === 'number' && c.colSpan > 0 ? c.colSpan : 1,
+          ...(typeof c.isHeader === 'boolean' ? { isHeader: c.isHeader } : {}),
+          text: typeof c.text === 'string' ? c.text : '',
+          ...(typeof c.formula === 'string' ? { formula: c.formula } : {}),
+        }))
+      : [];
+    return {
+      documentGeneration: typeof raw.documentGeneration === 'number' ? raw.documentGeneration : wasm.documentGeneration,
+      rowCount: typeof raw.rowCount === 'number' ? raw.rowCount : 0,
+      colCount: typeof raw.colCount === 'number' ? raw.colCount : 0,
+      startRow: typeof raw.startRow === 'number' ? raw.startRow : params.startRow,
+      nextRow: typeof raw.nextRow === 'number' ? raw.nextRow : null,
+      nextCursor: typeof raw.nextCursor === 'string' ? raw.nextCursor : null,
+      hasMore: Boolean(raw.hasMore),
+      truncatedByBytes: Boolean(raw.truncatedByBytes),
+      treatAsChar: raw.treatAsChar === true,
+      repeatHeader: raw.repeatHeader !== false,
+      pageBreak: normalizePageBreakMode(raw.pageBreak),
+      cells,
+    };
+  }
+
+  // Fallback for synchronous/mock CopilotWasmSource.
+  requireTableCellRead(wasm, '표 행 조회');
+  let sec = params.section ?? 0;
+  let para = params.para ?? 0;
+  if (params.index !== undefined) {
+    const coord = requireParagraphCoord(wasm, params.index);
+    sec = coord.section;
+    para = coord.paragraph;
+  }
+  const dims = parseJsonMaybe(wasm.getTableDimensions!(sec, para, params.controlIndex), 'getTableDimensions');
+  const rowCount = Number(dims.rowCount ?? 0);
+  const colCount = Number(dims.colCount ?? 0);
+  const cellCount = Number(dims.cellCount ?? rowCount * colCount);
+  const endRow = Math.min(rowCount, params.startRow + params.rowCount);
+  const maxBytes = params.maxBytes ?? COPILOT_MAX_TABLE_PATCH_BYTES;
+  let usedBytes = 0;
+  let truncatedByBytes = false;
+  const cells: ReadTableRowsCell[] = [];
+  for (let cellIdx = 0; cellIdx < Math.min(cellCount, COPILOT_MAX_TABLE_PATCH_CELLS); cellIdx += 1) {
+    let info: Record<string, unknown>;
+    try {
+      info = parseJsonMaybe(wasm.getCellInfo!(sec, para, params.controlIndex, cellIdx), 'getCellInfo');
+    } catch {
+      continue;
+    }
+    const row = Number(info.row);
+    const col = Number(info.col);
+    if (!Number.isSafeInteger(row) || row < params.startRow || row >= endRow) continue;
+    const rowSpan = Number.isSafeInteger(Number(info.rowSpan)) && Number(info.rowSpan) > 0 ? Number(info.rowSpan) : 1;
+    const colSpan = Number.isSafeInteger(Number(info.colSpan)) && Number(info.colSpan) > 0 ? Number(info.colSpan) : 1;
+    const pCount = Math.max(1, Math.min(Number(wasm.getCellParagraphCount!(sec, para, params.controlIndex, cellIdx)) || 1, 64));
+    const parts: string[] = [];
+    for (let cp = 0; cp < pCount; cp += 1) {
+      const len = Math.min(Number(wasm.getCellParagraphLength!(sec, para, params.controlIndex, cellIdx, cp)) || 0, COPILOT_MAX_PARAGRAPH_CHARS);
+      parts.push(len > 0 ? cleanPlainText(wasm.getTextInCell!(sec, para, params.controlIndex, cellIdx, cp, 0, len)) : '');
+    }
+    const text = parts.join('\n');
+    const textBytes = utf8ByteLength(text);
+    if (usedBytes + textBytes > maxBytes) {
+      truncatedByBytes = true;
+      break;
+    }
+    usedBytes += textBytes;
+    cells.push({ row, col, rowSpan, colSpan, text });
+  }
+  const hasMore = endRow < rowCount || truncatedByBytes;
+  const props = typeof wasm.getTableProperties === 'function'
+    ? parseJsonMaybe(wasm.getTableProperties(sec, para, params.controlIndex), 'getTableProperties')
+    : {};
+  return {
+    documentGeneration: wasm.documentGeneration,
+    rowCount,
+    colCount,
+    startRow: params.startRow,
+    nextRow: hasMore ? endRow : null,
+    nextCursor: hasMore ? `v1:${wasm.documentGeneration}:${endRow}` : null,
+    hasMore,
+    truncatedByBytes,
+    treatAsChar: props.treatAsChar === true,
+    repeatHeader: props.repeatHeader !== false,
+    pageBreak: normalizePageBreakMode(props.pageBreak),
+    cells,
+  };
+}
+
+/**
+ * Async document outline reader backed by native `wasm.readDocumentOutlineAsync` when available
+ * (returning full AST headings + table layout/header summaries + styles under 32 KiB without
+ * hitting the 512-paragraph editor cache cap), falling back to sync `readDocumentOutline`.
+ */
+export async function readDocumentOutlineAsync(wasm: CopilotWasmSource): Promise<DocumentOutlineResult> {
+  if (typeof wasm.readDocumentOutlineAsync === 'function') {
+    const raw = await wasm.readDocumentOutlineAsync({
+      maxItems: COPILOT_MAX_OUTLINE_ITEMS,
+      maxBytes: COPILOT_MAX_OUTLINE_BYTES,
+    });
+    const sections: OutlineSectionEntry[] = Array.isArray(raw.sections)
+      ? raw.sections
+        .filter((s): s is Record<string, unknown> => isRecord(s))
+        .map((s) => ({
+          section: typeof s.section === 'number' ? s.section : 0,
+          startParagraphIndex: typeof s.startParagraphIndex === 'number' ? s.startParagraphIndex : 0,
+          paragraphCount: typeof s.paragraphCount === 'number' ? s.paragraphCount : 0,
+        }))
+      : [];
+    const items: DocumentOutlineItem[] = Array.isArray(raw.items)
+      ? raw.items
+        .filter((it): it is Record<string, unknown> => isRecord(it))
+        .map((it): DocumentOutlineItem | null => {
+          if (it.kind === 'heading') {
+            return {
+              kind: 'heading',
+              index: typeof it.index === 'number' ? it.index : 0,
+              section: typeof it.section === 'number' ? it.section : 0,
+              paragraph: typeof it.paragraph === 'number' ? it.paragraph : 0,
+              level: typeof it.level === 'number' ? it.level : 1,
+              text: typeof it.text === 'string' ? it.text : '',
+            };
+          }
+          if (it.kind === 'table') {
+            return {
+              kind: 'table',
+              index: typeof it.index === 'number' ? it.index : 0,
+              section: typeof it.section === 'number' ? it.section : 0,
+              paragraph: typeof it.paragraph === 'number' ? it.paragraph : 0,
+              controlIndex: typeof it.controlIndex === 'number' ? it.controlIndex : 0,
+              rowCount: typeof it.rowCount === 'number' ? it.rowCount : 0,
+              colCount: typeof it.colCount === 'number' ? it.colCount : 0,
+              ...(typeof it.treatAsChar === 'boolean' ? { treatAsChar: it.treatAsChar } : {}),
+              ...(typeof it.repeatHeader === 'boolean' ? { repeatHeader: it.repeatHeader } : {}),
+              ...(it.pageBreak !== undefined ? { pageBreak: normalizePageBreakMode(it.pageBreak) } : {}),
+              ...(typeof it.headerSummary === 'string' && it.headerSummary.length > 0 ? { headerSummary: it.headerSummary } : {}),
+            };
+          }
+          return null;
+        })
+        .filter((it): it is DocumentOutlineItem => it !== null)
+      : [];
+    const styles: OutlineStyleEntry[] = Array.isArray(raw.styles)
+      ? raw.styles
+        .filter((st): st is Record<string, unknown> => isRecord(st) && typeof st.name === 'string')
+        .map((st, idx) => ({
+          id: typeof st.id === 'number' ? st.id : idx,
+          name: st.name as string,
+          ...(typeof st.englishName === 'string' && st.englishName.length > 0 ? { englishName: st.englishName } : {}),
+        }))
+      : [];
+    return {
+      documentGeneration: typeof raw.documentGeneration === 'number' ? raw.documentGeneration : wasm.documentGeneration,
+      pageCount: typeof raw.pageCount === 'number' ? raw.pageCount : wasm.pageCount,
+      sectionCount: typeof raw.sectionCount === 'number' ? raw.sectionCount : sections.length,
+      totalParagraphs: typeof raw.totalParagraphs === 'number' ? raw.totalParagraphs : 0,
+      sections,
+      items,
+      ...(styles.length > 0 ? { styles } : {}),
+      truncated: Boolean(raw.truncated),
+    };
+  }
+  return readDocumentOutline(wasm);
 }
 
 export function readParagraphRange(
@@ -1979,6 +2502,64 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
         ...(action === 'insert_column' ? { right: obj.right === undefined ? true : asBool(obj.right, `steps[${stepIdx}].right`) } : {}),
       };
     }
+    if (kind === 'table_patch_rows') {
+      assertOnlyKeys(
+        obj,
+        ['kind', 'index', 'controlIndex', 'rows', 'preserveMultiPageLayout', 'treatAsChar', 'repeatHeader', 'pageBreak'],
+        `steps[${stepIdx}]`,
+      );
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const controlIndex = obj.controlIndex === undefined ? 0 : asNonNegativeSafeInt(obj.controlIndex, `steps[${stepIdx}].controlIndex`);
+      if (!Array.isArray(obj.rows) || obj.rows.length === 0 || obj.rows.length > COPILOT_MAX_TABLE_PATCH_ROWS) {
+        throw new Error(`steps[${stepIdx}].rows must have 1..=${COPILOT_MAX_TABLE_PATCH_ROWS} rows`);
+      }
+      let stepCells = 0;
+      let stepBytes = 0;
+      const rows: TablePatchRowSpec[] = obj.rows.map((rowEntry, rIdx) => {
+        const rObj = asRecord(rowEntry, `steps[${stepIdx}].rows[${rIdx}]`);
+        assertOnlyKeys(rObj, ['row', 'startCol', 'cells'], `steps[${stepIdx}].rows[${rIdx}]`);
+        const row = asNonNegativeSafeInt(rObj.row, `steps[${stepIdx}].rows[${rIdx}].row`);
+        const startCol = rObj.startCol === undefined ? 0 : asNonNegativeSafeInt(rObj.startCol, `steps[${stepIdx}].rows[${rIdx}].startCol`);
+        if (!Array.isArray(rObj.cells) || rObj.cells.length === 0) {
+          throw new Error(`steps[${stepIdx}].rows[${rIdx}].cells must be a non-empty string array`);
+        }
+        const cells = rObj.cells.map((cellVal, cIdx) => {
+          if (typeof cellVal !== 'string') {
+            throw new Error(`steps[${stepIdx}].rows[${rIdx}].cells[${cIdx}] must be a string`);
+          }
+          const cleaned = cleanPlainText(cellVal);
+          if (cleaned.length > COPILOT_MAX_PARAGRAPH_CHARS) {
+            throw new Error(`steps[${stepIdx}].rows[${rIdx}].cells[${cIdx}] exceeds ${COPILOT_MAX_PARAGRAPH_CHARS} characters`);
+          }
+          stepCells += 1;
+          if (stepCells > COPILOT_MAX_TABLE_PATCH_CELLS) {
+            throw new Error(`steps[${stepIdx}] exceeds ${COPILOT_MAX_TABLE_PATCH_CELLS} patched cells`);
+          }
+          stepBytes += utf8ByteLength(cleaned);
+          if (stepBytes > COPILOT_MAX_TABLE_PATCH_BYTES) {
+            throw new Error(`steps[${stepIdx}] exceeds ${COPILOT_MAX_TABLE_PATCH_BYTES} bytes`);
+          }
+          return cleaned;
+        });
+        return startCol === 0 ? { row, cells } : { row, startCol, cells };
+      });
+      const preserveMultiPageLayout = obj.preserveMultiPageLayout === undefined
+        ? true
+        : asBool(obj.preserveMultiPageLayout, `steps[${stepIdx}].preserveMultiPageLayout`);
+      const treatAsChar = obj.treatAsChar === undefined ? undefined : asBool(obj.treatAsChar, `steps[${stepIdx}].treatAsChar`);
+      const repeatHeader = obj.repeatHeader === undefined ? undefined : asBool(obj.repeatHeader, `steps[${stepIdx}].repeatHeader`);
+      const pageBreak = obj.pageBreak === undefined ? undefined : parsePageBreakModeStrict(obj.pageBreak, `steps[${stepIdx}].pageBreak`);
+      return {
+        kind: 'table_patch_rows',
+        index,
+        controlIndex,
+        rows,
+        preserveMultiPageLayout,
+        ...(treatAsChar !== undefined ? { treatAsChar } : {}),
+        ...(repeatHeader !== undefined ? { repeatHeader } : {}),
+        ...(pageBreak !== undefined ? { pageBreak } : {}),
+      };
+    }
     if (kind === 'replace_blocks') {
       assertOnlyKeys(obj, ['kind', 'startIndex', 'endIndex', 'blocks'], `steps[${stepIdx}]`);
       const startIndex = asNonNegativeSafeInt(obj.startIndex, `steps[${stepIdx}].startIndex`);
@@ -2396,6 +2977,7 @@ function createTableAt(
   if (typeof wasm.createTableEx !== 'function') {
     throw new Error('HWP 편집기가 표 만들기를 지원하지 않습니다.');
   }
+  const effectiveInline = rows >= COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD ? false : inline;
   const res = parseJsonMaybe(
     wasm.createTableEx(JSON.stringify({
       sectionIdx: sec,
@@ -2403,7 +2985,9 @@ function createTableAt(
       charOffset: 0,
       rowCount: rows,
       colCount: cols,
-      treatAsChar: inline,
+      treatAsChar: effectiveInline,
+      repeatHeader: headerRow || rows >= COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD,
+      pageBreak: 'Cell',
     })),
     'createTableEx',
   );
@@ -2482,6 +3066,47 @@ function applyTableFormatCellStep(wasm: CopilotWasmSource, step: Extract<Copilot
   return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
 }
 
+function applyTablePatchRowsSync(
+  wasm: CopilotWasmSource,
+  step: Extract<CopilotEditStep, { kind: 'table_patch_rows' }>,
+): CopilotCursorPosition {
+  const target = requireParagraphCoord(wasm, step.index);
+  for (const rowSpec of step.rows) {
+    const startCol = rowSpec.startCol ?? 0;
+    for (let i = 0; i < rowSpec.cells.length; i += 1) {
+      const cell = resolveTableCellIndex(wasm, target.section, target.paragraph, step.controlIndex, {
+        row: rowSpec.row,
+        col: startCol + i,
+      });
+      writeCellParagraphs(wasm, target.section, target.paragraph, step.controlIndex, cell, [rowSpec.cells[i]]);
+    }
+  }
+  if (typeof wasm.setTableProperties === 'function') {
+    let rowCount = 0;
+    if (typeof wasm.getTableDimensions === 'function') {
+      try {
+        const dims = parseJsonMaybe(wasm.getTableDimensions(target.section, target.paragraph, step.controlIndex), 'getTableDimensions');
+        rowCount = Number(dims.rowCount ?? 0);
+      } catch {
+        rowCount = 0;
+      }
+    }
+    const propsPatch: Record<string, unknown> = {};
+    if (step.treatAsChar !== undefined) propsPatch.treatAsChar = step.treatAsChar;
+    if (step.repeatHeader !== undefined) propsPatch.repeatHeader = step.repeatHeader;
+    if (step.pageBreak !== undefined) propsPatch.pageBreak = step.pageBreak;
+    if (step.preserveMultiPageLayout !== false && rowCount >= COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD) {
+      if (propsPatch.treatAsChar === undefined) propsPatch.treatAsChar = false;
+      if (propsPatch.pageBreak === undefined) propsPatch.pageBreak = 'Cell';
+      if (propsPatch.repeatHeader === undefined) propsPatch.repeatHeader = true;
+    }
+    if (Object.keys(propsPatch).length > 0) {
+      asOkResult(wasm.setTableProperties(target.section, target.paragraph, step.controlIndex, propsPatch), '표 레이아웃 속성 적용');
+    }
+  }
+  return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
+}
+
 function applyTableStructureStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_structure' }>): CopilotCursorPosition {
   const target = requireParagraphCoord(wasm, step.index);
   const sec = target.section;
@@ -2490,6 +3115,17 @@ function applyTableStructureStep(wasm: CopilotWasmSource, step: Extract<CopilotE
   if (step.action === 'insert_row') {
     if (typeof wasm.insertTableRow !== 'function') throw new Error('HWP 편집기가 표 줄 추가를 지원하지 않습니다.');
     asOkResult(wasm.insertTableRow(sec, parent, control, step.row ?? 0, step.below !== false), '표 줄 추가');
+    if (typeof wasm.getTableDimensions === 'function' && typeof wasm.setTableProperties === 'function') {
+      try {
+        const dims = parseJsonMaybe(wasm.getTableDimensions(sec, parent, control), 'getTableDimensions');
+        const rowCount = Number(dims.rowCount ?? 0);
+        if (rowCount >= COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD) {
+          wasm.setTableProperties(sec, parent, control, { treatAsChar: false, pageBreak: 'Cell', repeatHeader: true });
+        }
+      } catch {
+        /* best effort layout preservation */
+      }
+    }
   } else if (step.action === 'delete_row') {
     if (typeof wasm.deleteTableRow !== 'function') throw new Error('HWP 편집기가 표 줄 삭제를 지원하지 않습니다.');
     asOkResult(wasm.deleteTableRow(sec, parent, control, step.row ?? 0), '표 줄 삭제');
@@ -2802,6 +3438,8 @@ export function applyCopilotEdits(
             pos = applyTableFormatCellStep(targetWasm, step);
           } else if (step.kind === 'table_structure') {
             pos = applyTableStructureStep(targetWasm, step);
+          } else if (step.kind === 'table_patch_rows') {
+            pos = applyTablePatchRowsSync(targetWasm, step);
           } else if (step.kind === 'replace_blocks' || step.kind === 'append_blocks') {
             pos = applyBlocksStep(targetWasm, step, fieldCache);
           }
@@ -2850,6 +3488,95 @@ export function applyCopilotEdits(
       charOffset: 0,
       length: coordLength,
       globalIndex: coord.index,
+    },
+  };
+}
+
+/**
+ * Async edit executor that routes `table_patch_rows` directly to native `wasm.patchTableRowsAsync`
+ * (single atomic Rust transaction bypassing the 256-cell cache) while delegating all other steps
+ * to `applyCopilotEdits`.
+ */
+export async function applyCopilotEditsAsync(
+  wasm: CopilotWasmSource,
+  input: CopilotInputBridge | null,
+  params: ApplyCopilotEditsParams,
+): Promise<ApplyCopilotEditsResult> {
+  if (!input) {
+    throw new Error('편집기가 아직 준비되지 않았습니다.');
+  }
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('미리보기 생성 이후 문서가 변경되어 적용을 중단했습니다.');
+  }
+  const hasNativePatch = typeof wasm.patchTableRowsAsync === 'function';
+  const allTablePatchRows = hasNativePatch && params.steps.every((s) => s.kind === 'table_patch_rows');
+  if (!allTablePatchRows) {
+    if (!hasNativePatch || !params.steps.some((s) => s.kind === 'table_patch_rows')) {
+      return applyCopilotEdits(wasm, input, params);
+    }
+  }
+
+  const pageCountBefore = wasm.pageCount;
+  let lastCoord: FlatParagraphCoord = { index: 0, section: 0, paragraph: 0 };
+  let lastGen = wasm.documentGeneration;
+  let expectedGen = params.expectedDocumentGeneration;
+
+  for (const step of params.steps) {
+    if (step.kind === 'table_patch_rows' && typeof wasm.patchTableRowsAsync === 'function') {
+      const target = requireParagraphCoord(wasm, step.index);
+      const res = await wasm.patchTableRowsAsync({
+        section: target.section,
+        para: target.paragraph,
+        tableIndex: step.controlIndex,
+        controlIndex: step.controlIndex,
+        rows: step.rows,
+        preserveMultiPageLayout: step.preserveMultiPageLayout !== false,
+        ...(step.treatAsChar !== undefined ? { treatAsChar: step.treatAsChar } : {}),
+        ...(step.repeatHeader !== undefined ? { repeatHeader: step.repeatHeader } : {}),
+        ...(step.pageBreak !== undefined ? { pageBreak: step.pageBreak } : {}),
+        ...(expectedGen !== undefined ? { expectedDocumentGeneration: expectedGen } : {}),
+      });
+      lastCoord = target;
+      lastGen = typeof res.documentGeneration === 'number' ? res.documentGeneration : wasm.documentGeneration;
+      expectedGen = undefined;
+    } else {
+      const sub = applyCopilotEdits(wasm, input, {
+        ...(expectedGen !== undefined ? { expectedDocumentGeneration: expectedGen } : {}),
+        steps: [step],
+      });
+      lastCoord = {
+        index: sub.focusTarget.globalIndex,
+        section: sub.focusTarget.section,
+        paragraph: sub.focusTarget.paragraph,
+      };
+      lastGen = sub.documentGeneration;
+      expectedGen = undefined;
+    }
+  }
+
+  const afterTable = buildFlatParagraphTable(wasm);
+  const coordLength = afterTable.total > 0 && lastCoord.section < wasm.getSectionCount()
+    ? wasm.getParagraphLength(lastCoord.section, lastCoord.paragraph)
+    : 0;
+  if (typeof input.moveCursorTo === 'function') {
+    input.moveCursorTo({ sectionIndex: lastCoord.section, paragraphIndex: lastCoord.paragraph, charOffset: 0 });
+  }
+  return {
+    ok: true,
+    documentGeneration: lastGen,
+    pageCountBefore,
+    pageCountAfter: wasm.pageCount,
+    totalParagraphsAfter: afterTable.total,
+    focusTarget: {
+      kind: 'body_paragraph',
+      section: lastCoord.section,
+      paragraph: lastCoord.paragraph,
+      charOffset: 0,
+      length: coordLength,
+      globalIndex: lastCoord.index,
     },
   };
 }

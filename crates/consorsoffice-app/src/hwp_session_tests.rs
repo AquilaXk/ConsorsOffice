@@ -982,3 +982,415 @@ fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
     assert_eq!(protected_dist["copyProtect"], true);
     assert!(!protected_dist.to_string().contains("secret-pass"));
 }
+
+#[test]
+fn cursor_paginated_paragraph_read_bypasses_512_cache_and_enforces_bounds() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(&reg, "win-large", json!({ "op": "createBlank" }), now);
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    // Populate 620 paragraphs (> 512 build_editor_cache cap) in one batch.
+    let mut cmds = Vec::with_capacity(620 * 2);
+    cmds.push(json!({
+        "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "PARA-000" }
+    }));
+    for idx in 1..620usize {
+        cmds.push(json!({
+            "SplitParagraph": { "section": 0, "paragraph": idx - 1, "char_offset": 8 }
+        }));
+        cmds.push(json!({
+            "InsertText": { "section": 0, "paragraph": idx, "char_offset": 0, "text": format!("PARA-{idx:03}") }
+        }));
+    }
+    let batched = call(
+        &reg,
+        "win-large",
+        json!({ "op": "executeBatch", "sessionId": sid, "label": "populate-620", "commands": cmds }),
+        now,
+    );
+    assert_eq!(batched["ok"], true, "{batched}");
+    let gen = batched["revision"].as_u64().expect("revision");
+
+    // Stream all 620 paragraphs via cursor pagination with max 200 per page.
+    let mut collected = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut pages = 0usize;
+    loop {
+        let mut req = json!({
+            "op": "readParagraphRangeCursor",
+            "sessionId": sid,
+            "count": 200,
+            "expectedDocumentGeneration": gen
+        });
+        if let Some(c) = &cursor {
+            req["cursor"] = Value::String(c.clone());
+        } else {
+            req["startIndex"] = json!(0);
+        }
+        let page = call(&reg, "win-large", req, now);
+        assert_eq!(page["ok"], true, "{page}");
+        assert_eq!(page["documentGeneration"], gen);
+        assert_eq!(page["totalParagraphs"], 620);
+        let items = page["paragraphs"].as_array().expect("paragraphs array");
+        for item in items {
+            collected.push((
+                item["index"].as_u64().unwrap() as usize,
+                item["text"].as_str().unwrap().to_string(),
+            ));
+        }
+        pages += 1;
+        if page["hasMore"] == true {
+            cursor = page["nextCursor"].as_str().map(str::to_string);
+            assert!(cursor.is_some(), "nextCursor required while hasMore=true");
+        } else {
+            assert!(page["nextCursor"].is_null());
+            assert!(page["nextStartIndex"].is_null());
+            break;
+        }
+        assert!(pages <= 10, "pagination loop must terminate");
+    }
+    assert_eq!(pages, 4);
+    assert_eq!(collected.len(), 620);
+    assert_eq!(collected[0], (0, "PARA-000".to_string()));
+    assert_eq!(collected[550], (550, "PARA-550".to_string()));
+    assert_eq!(collected[619], (619, "PARA-619".to_string()));
+
+    // Fail-Closed checks: count > 200, count == 0, maxBytes > 64 KiB, stale generation, malformed cursor.
+    let over_count = call(
+        &reg,
+        "win-large",
+        json!({ "op": "readParagraphRangeCursor", "sessionId": sid, "startIndex": 0, "count": 201 }),
+        now,
+    );
+    assert_eq!(over_count["ok"], false, "count > 200 must fail closed");
+
+    let zero_count = call(
+        &reg,
+        "win-large",
+        json!({ "op": "readParagraphRangeCursor", "sessionId": sid, "startIndex": 0, "count": 0 }),
+        now,
+    );
+    assert_eq!(zero_count["ok"], false, "count == 0 must fail closed");
+
+    let over_bytes = call(
+        &reg,
+        "win-large",
+        json!({ "op": "readParagraphRangeCursor", "sessionId": sid, "startIndex": 0, "count": 10, "maxBytes": 65_537 }),
+        now,
+    );
+    assert_eq!(
+        over_bytes["ok"], false,
+        "maxBytes > 64 KiB must fail closed"
+    );
+
+    let stale_gen = call(
+        &reg,
+        "win-large",
+        json!({ "op": "readParagraphRangeCursor", "sessionId": sid, "startIndex": 0, "count": 10, "expectedDocumentGeneration": gen + 99 }),
+        now,
+    );
+    assert_eq!(
+        stale_gen["ok"], false,
+        "stale documentGeneration must fail closed"
+    );
+
+    let bad_cursor = call(
+        &reg,
+        "win-large",
+        json!({ "op": "readParagraphRangeCursor", "sessionId": sid, "cursor": "corrupt-token", "count": 10 }),
+        now,
+    );
+    assert_eq!(bad_cursor["ok"], false, "malformed cursor must fail closed");
+}
+
+#[test]
+fn table_properties_roundtrip_large_table_row_read_and_atomic_multipage_patch() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(&reg, "win-tbl", json!({ "op": "createBlank" }), now);
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    // Create a 100x4 (400-cell > 256-cell cache cap) table with explicit treatAsChar=true initially.
+    let tbl_created = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "createTable",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "rows": 100,
+            "cols": 4,
+            "treatAsChar": true,
+            "repeatHeader": false,
+            "pageBreak": "None"
+        }),
+        now,
+    );
+    assert_eq!(tbl_created["ok"], true, "{tbl_created}");
+    let rev_after_create = tbl_created["revision"].as_u64().unwrap();
+
+    // Verify getTableProperties returns exact live Table properties.
+    let props0 = call(
+        &reg,
+        "win-tbl",
+        json!({ "op": "getTableProperties", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0 }),
+        now,
+    );
+    assert_eq!(props0["ok"], true, "{props0}");
+    assert_eq!(props0["treatAsChar"], true);
+    assert_eq!(props0["repeatHeader"], false);
+    assert_eq!(props0["pageBreak"], "None");
+    assert_eq!(props0["rowCount"], 100);
+    assert_eq!(props0["colCount"], 4);
+
+    // setTableProperties mutates cleanly, bumps revision, and undo restores previous values.
+    let set_res = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "setTableProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "treatAsChar": false,
+            "repeatHeader": true,
+            "pageBreak": "Cell",
+            "expectedDocumentGeneration": rev_after_create
+        }),
+        now,
+    );
+    assert_eq!(set_res["ok"], true, "{set_res}");
+    let rev_after_set = set_res["revision"].as_u64().unwrap();
+    assert!(rev_after_set > rev_after_create);
+
+    let props1 = call(
+        &reg,
+        "win-tbl",
+        json!({ "op": "getTableProperties", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0 }),
+        now,
+    );
+    assert_eq!(props1["treatAsChar"], false);
+    assert_eq!(props1["repeatHeader"], true);
+    assert_eq!(props1["pageBreak"], "Cell");
+
+    // Undo restores treatAsChar=true, repeatHeader=false, pageBreak=None.
+    let undone = call(
+        &reg,
+        "win-tbl",
+        json!({ "op": "undo", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(undone["ok"], true);
+    let rev_after_undo = undone["revision"].as_u64().unwrap();
+    let props_undone = call(
+        &reg,
+        "win-tbl",
+        json!({ "op": "getTableProperties", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0 }),
+        now,
+    );
+    assert_eq!(props_undone["treatAsChar"], true);
+    assert_eq!(props_undone["repeatHeader"], false);
+    assert_eq!(props_undone["pageBreak"], "None");
+
+    // Atomic patchTableRows on rows 0, 50, 99 with preserveMultiPageLayout=true.
+    let patched = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "patchTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "expectedDocumentGeneration": rev_after_undo,
+            "preserveMultiPageLayout": true,
+            "rows": [
+                { "row": 0, "cells": ["항목", "수량", "단가", "비고"] },
+                { "row": 50, "cells": ["중간행", "50", "1000", "정상"] },
+                { "row": 99, "cells": ["마지막행", "99", "2000", "완료"] }
+            ]
+        }),
+        now,
+    );
+    assert_eq!(patched["ok"], true, "{patched}");
+    let rev_after_patch = patched["revision"].as_u64().unwrap();
+    assert_eq!(patched["result"]["updatedCells"], 12);
+    assert_eq!(patched["result"]["updatedRows"], 3);
+    assert_eq!(patched["result"]["treatAsChar"], false);
+    assert_eq!(patched["result"]["repeatHeader"], true);
+    assert_eq!(patched["result"]["pageBreak"], "Cell");
+
+    // Read rows 80..100 directly (beyond 256-cell cache cap!) via readTableRows.
+    let slice = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "readTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "startRow": 80,
+            "rowCount": 25,
+            "expectedDocumentGeneration": rev_after_patch
+        }),
+        now,
+    );
+    assert_eq!(slice["ok"], true, "{slice}");
+    assert_eq!(slice["rowCount"], 100);
+    assert_eq!(slice["colCount"], 4);
+    assert_eq!(slice["startRow"], 80);
+    assert_eq!(slice["hasMore"], false);
+    assert_eq!(slice["treatAsChar"], false);
+    assert_eq!(slice["repeatHeader"], true);
+    assert_eq!(slice["pageBreak"], "Cell");
+    let cells = slice["cells"].as_array().expect("cells array");
+    assert_eq!(cells.len(), 20 * 4);
+    let last_row_cell0 = cells
+        .iter()
+        .find(|c| c["row"] == 99 && c["col"] == 0)
+        .expect("row 99 col 0");
+    assert_eq!(last_row_cell0["text"], "마지막행");
+
+    // Enhanced readDocumentOutline reports table header summary + layout props + styles under 32 KiB.
+    let outline = call(
+        &reg,
+        "win-tbl",
+        json!({ "op": "readDocumentOutline", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(outline["ok"], true, "{outline}");
+    assert!(outline["styles"].is_array());
+    let items = outline["items"].as_array().expect("items array");
+    let tbl_item = items
+        .iter()
+        .find(|it| it["kind"] == "table")
+        .expect("table outline item");
+    assert_eq!(tbl_item["rowCount"], 100);
+    assert_eq!(tbl_item["colCount"], 4);
+    assert_eq!(tbl_item["treatAsChar"], false);
+    assert_eq!(tbl_item["repeatHeader"], true);
+    assert_eq!(tbl_item["pageBreak"], "Cell");
+    assert!(
+        tbl_item["headerSummary"]
+            .as_str()
+            .unwrap_or("")
+            .contains("항목"),
+        "expected header summary: {tbl_item}"
+    );
+    assert!(outline.to_string().len() <= 32 * 1024);
+
+    // Single undo step reverts the entire patchTableRows (both cells AND layout properties).
+    let undo_patch = call(
+        &reg,
+        "win-tbl",
+        json!({ "op": "undo", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(undo_patch["ok"], true);
+    let slice_after_undo = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "readTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "startRow": 99,
+            "rowCount": 1
+        }),
+        now,
+    );
+    assert_eq!(slice_after_undo["ok"], true);
+    assert_eq!(slice_after_undo["treatAsChar"], true);
+    assert_eq!(slice_after_undo["cells"][0]["text"], "");
+
+    // Fail-Closed checks on patchTableRows: out-of-range row/col, stale generation, merged-cell covered coord, oversized rows.
+    let oob_row = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "patchTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "rows": [{ "row": 100, "cells": ["bad"] }]
+        }),
+        now,
+    );
+    assert_eq!(oob_row["ok"], false, "out-of-range row must fail closed");
+
+    let oob_col = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "patchTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "rows": [{ "row": 0, "cells": ["a", "b", "c", "d", "overflow"] }]
+        }),
+        now,
+    );
+    assert_eq!(oob_col["ok"], false, "out-of-range col must fail closed");
+
+    let too_many_rows: Vec<Value> = (0..257)
+        .map(|i| json!({ "row": i % 100, "cells": ["x"] }))
+        .collect();
+    let over_rows = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "patchTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "rows": too_many_rows
+        }),
+        now,
+    );
+    assert_eq!(over_rows["ok"], false, ">256 rows must fail closed");
+
+    // Merge cells (1,0)..(2,1) and verify writing to covered coordinate (1,1) fails closed!
+    let merged = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": {
+                "MergeTableCells": {
+                    "section": 0, "paragraph": 0, "table_index": 0,
+                    "r1": 1, "c1": 0, "r2": 2, "c2": 1
+                }
+            }
+        }),
+        now,
+    );
+    assert_eq!(merged["ok"], true, "{merged}");
+    let covered_patch = call(
+        &reg,
+        "win-tbl",
+        json!({
+            "op": "patchTableRows",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "rows": [{ "row": 1, "startCol": 1, "cells": ["covered!"] }]
+        }),
+        now,
+    );
+    assert_eq!(
+        covered_patch["ok"], false,
+        "writing to merged-cell covered coordinate must fail closed: {covered_patch}"
+    );
+}

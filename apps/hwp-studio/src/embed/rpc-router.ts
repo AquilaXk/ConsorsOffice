@@ -5,6 +5,7 @@ import {
   parseApplyCopilotEditsParams,
   parsePreviewCopilotTextParams,
   parseReadParagraphRangeParams,
+  parseReadTableRowsParams,
   type ApplyCopilotEditsParams,
   type ApplyCopilotEditsResult,
   type CaretRect,
@@ -14,6 +15,8 @@ import {
   type PreviewCopilotTextResult,
   type ReadParagraphRangeParams,
   type ReadParagraphRangeResult,
+  type ReadTableRowsParams,
+  type ReadTableRowsResult,
 } from './copilot-bridge.ts';
 import type { HmlSaveState } from '@/core/hml-save-capability.ts';
 import type { EmbedFontDecisionTraceV1 } from '@/core/font-decision-trace.ts';
@@ -92,6 +95,8 @@ export interface EmbedRpcHandlers {
   readParagraphRange(params: ReadParagraphRangeParams): Promise<ReadParagraphRangeResult>;
   /** ConsorsOffice extension (copilot-v1): single-pass lightweight document outline (headings, tables, sections). */
   readDocumentOutline(): Promise<DocumentOutlineResult>;
+  /** ConsorsOffice extension (copilot-v1): bounded direct table row-range read (bypasses 256-cell cache cap). */
+  readTableRows(params: ReadTableRowsParams): Promise<ReadTableRowsResult>;
   /** ConsorsOffice extension (copilot-v1): single-snapshot batch paragraph replacement/append for Copilot. */
   applyCopilotEdits(params: ApplyCopilotEditsParams): Promise<ApplyCopilotEditsResult>;
   /** ConsorsOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
@@ -266,6 +271,8 @@ export async function routeEmbedRequest(
     case 'readDocumentOutline':
       assertEmptyParams(params, 'readDocumentOutline params');
       return handlers.readDocumentOutline();
+    case 'readTableRows':
+      return handlers.readTableRows(parseReadTableRowsParams(params));
     case 'applyCopilotEdits':
       return handlers.applyCopilotEdits(parseApplyCopilotEditsParams(params));
     case 'previewCopilotText':

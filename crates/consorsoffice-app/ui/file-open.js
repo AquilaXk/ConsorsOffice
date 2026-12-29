@@ -246,12 +246,8 @@
       const mod = res.module;
       if (mod === "DOC" || mod === "HWP") {
         next.docTabs = next.docTabs || {};
-        const paraBlocks = (res.blocks || []).filter((b) => b.type === "paragraph");
-        const firstCount = paraBlocks[0]?.columns?.count;
-        const uniformCols = paraBlocks.length > 0 && Number.isInteger(firstCount) && firstCount >= 2
-          && paraBlocks.every((b) => b.columns?.count === firstCount)
-          ? String(firstCount)
-          : "";
+        const docCols = host.__CONSORSOFFICE_SAVE_DOC_META__.docColumnsOfOpen?.(res);
+        const uniformCols = docCols ? String(docCols.columns.count) : "";
         next.docTabs[mod] = {
           editorNodes: [...buildEditorNodes(res.blocks), ...annotationSectionSpecs(res), ...pageFrameNodes(res)],
           // The page setup is the file's own (`doc-page-setup.js`): a file without one does not take the last document's.

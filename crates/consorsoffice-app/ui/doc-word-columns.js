@@ -76,7 +76,7 @@
     const m = SECTION_COLS_RE.exec(String(el.dataset.eoCols || ""));
     if (!m) return null;
     const count = Number.parseInt(m[1], 10);
-    if (count < 3 || count > 16) return null;
+    if (count < 2 || count > 16) return null;
     const dims = sectionDims(el, count);
     if (!dims) return null;
     const look = String(el.dataset?.eoColLook || el.dataset?.eoColsLook || "");
@@ -116,6 +116,7 @@
     wrap.style.gridTemplateColumns = tracks;
     wrap.style.columnGap = "0px";
     wrap.style.columnRule = cfg.sep ? RULE : "";
+    applyGridSeparators(wrap, cfg);
     syncSectionTail(wrap);
     placeGridChildren(wrap, cfg.count);
     watchGridChildren(wrap);
@@ -128,7 +129,46 @@
     else delete wrap.dataset.eoColTailBreak;
   }
 
-  function desiredGroups(editor) {
+  // The columns the editor root holds (`eoWordMeta.columns`), in the same shape as a block grid config. A block whose
+  // attributes repeat the document-wide columns is drawn by the root and is not wrapped into a section of its own (`PD-1122`).
+  function docColumnsConfig(editor) {
+    if (!editor) return null;
+    const count = Number.parseInt(editor.style?.columnCount || "1", 10) || 1;
+    if (count < 2) return null;
+    const { gap, sep, narrow, w1Mm, w2Mm, widthsMm, gapsMm } = columnsOf(editor);
+    if (count === 2 && (narrow === "first" || narrow === "last")) {
+      const a = Number.isFinite(w1Mm) && w1Mm > 0 ? w1Mm : narrow === "first" ? 50 : 100;
+      const b = Number.isFinite(w2Mm) && w2Mm > 0 ? w2Mm : narrow === "first" ? 100 : 50;
+      return { count, widths: [toTwips(a), toTwips(b)], gaps: [gap, 0], gap, sep, narrow };
+    }
+    if (count >= 3 && Array.isArray(widthsMm) && Array.isArray(gapsMm) && widthsMm.length === count && gapsMm.length === count) {
+      return { count, widths: widthsMm.map(toTwips), gaps: gapsMm.map(toTwips), gap, sep, narrow };
+    }
+    return { count, widths: null, gaps: null, gap, sep, narrow };
+  }
+
+  const closeTwipsList = (a, b) =>
+    Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 4);
+
+  function blockMatchesDocColumns(el, docCfg) {
+    if (!docCfg || !el?.dataset) return false;
+    const m = SECTION_COLS_RE.exec(String(el.dataset.eoCols || ""));
+    if (!m) return false;
+    const count = Number.parseInt(m[1], 10);
+    if (count !== docCfg.count || Number.parseInt(m[3], 10) !== docCfg.gap) return false;
+    const look = String(el.dataset.eoColLook || el.dataset.eoColsLook || "");
+    if (look.startsWith("1,") !== Boolean(docCfg.sep)) return false;
+    const dims = sectionDims(el, count);
+    if (docCfg.widths) return Boolean(dims) && closeTwipsList(dims.widths, docCfg.widths) && closeTwipsList(dims.gaps, docCfg.gaps);
+    if (dims) return false;
+    if (count === 2) {
+      const narrow = /(?:^|,)(first|last)$/.exec(look)?.[1] || "none";
+      return docCfg.narrow === "none" ? m[2] === "1" && narrow === "none" : m[2] === "0" && narrow === docCfg.narrow;
+    }
+    return m[2] === "1";
+  }
+
+  function desiredGroups(editor, docCfg = null) {
     const flat = flattenTopLevel(editor).filter((el) => {
       const ds = el?.dataset || {};
       return !ds.eoHf && !ds.eoNotes && !ds.eoComments && el?.tagName !== "FOOTER";
@@ -137,7 +177,7 @@
     let cur = null;
     let prev = null;
     for (const el of flat) {
-      const cfg = gridConfigOf(el);
+      const cfg = docCfg && blockMatchesDocColumns(el, docCfg) ? null : gridConfigOf(el);
       const continues = cur && !prev?.dataset?.eoSectionBreak && sameGridConfig(cur.cfg, cfg) && !isSectionWrap(prev);
       if (!cfg) {
         cur = null;
@@ -164,8 +204,9 @@
 
   function syncSections(editor) {
     if (!editor || sectionSyncing) return;
+    const docCfg = docColumnsConfig(editor);
     adoptWrapperMembers(editor);
-    const desired = desiredGroups(editor);
+    const desired = desiredGroups(editor, docCfg);
     const current = [];
     for (const child of Array.from(editor.children || [])) {
       if (isSectionWrap(child)) {
@@ -184,8 +225,11 @@
     try {
       if (!same) {
         unwrapSectionGroups(editor);
-        for (const el of editor.querySelectorAll("[data-eo-cols]")) syncSectionBlock(el);
-        const groups = desiredGroups(editor);
+        for (const el of editor.querySelectorAll("[data-eo-cols]")) {
+          if (docCfg && blockMatchesDocColumns(el, docCfg)) clearSectionColumns(el);
+          else syncSectionBlock(el);
+        }
+        const groups = desiredGroups(editor, docCfg);
         for (const group of groups) {
           const wrap = editor.ownerDocument.createElement(SECTION_WRAP_TAG);
           wrap.className = "eo-doc-col-section";
@@ -218,7 +262,41 @@
   // PD-1066: the document-wide three-or-more-column grid puts each gap between columns in its own track, so the
   // per-column gaps stored in `gapsMm` render as distinct distances. Direct blocks are placed explicitly on the
   // column tracks (odd lines; even tracks are the gap tracks) and re-placed when the body gains or loses blocks.
-  const gapTrackPx = (twips, fallback) => Math.max(0, Math.round(((Number.isFinite(twips) ? twips : fallback) || 0) / TWIPS_PER_PX)) + "px";
+  const gapTrackNumber = (twips, fallback) => Math.max(0, Math.round(((Number.isFinite(twips) ? twips : fallback) || 0) / TWIPS_PER_PX));
+  const gapTrackPx = (twips, fallback) => gapTrackNumber(twips, fallback) + "px";
+
+  // A CSS grid ignores `column-rule`, so a section grid draws its line between the tracked columns (PD-1122).
+  function applyGridSeparators(el, cfg) {
+    const count = cfg.widths.length;
+    if (!cfg.sep || count < 2) {
+      el.style.backgroundImage = "";
+      el.style.backgroundRepeat = "";
+      el.style.backgroundSize = "";
+      return;
+    }
+    const total = cfg.widths.reduce((a, b) => a + b, 0);
+    const gapPx = [];
+    let totalGap = 0;
+    for (let i = 0; i < count - 1; i += 1) {
+      const px = gapTrackNumber(cfg.gaps[i], cfg.gap);
+      gapPx.push(px);
+      totalGap += px;
+    }
+    const layers = [];
+    let cumulativeWidth = 0;
+    let beforeGap = 0;
+    for (let i = 0; i < count - 1; i += 1) {
+      cumulativeWidth += cfg.widths[i];
+      const frac = Math.round((cumulativeWidth / total) * 10000) / 10000;
+      const offset = Math.round((beforeGap + gapPx[i] / 2) * 100) / 100;
+      const pos = (delta) => `calc((100% - ${totalGap}px) * ${frac} + ${offset}px ${delta > 0 ? "+" : "-"} ${Math.abs(delta)}px)`;
+      layers.push(`linear-gradient(to right, transparent ${pos(-0.5)}, #000000 ${pos(-0.5)}, #000000 ${pos(0.5)}, transparent ${pos(0.5)})`);
+      beforeGap += gapPx[i];
+    }
+    el.style.backgroundImage = layers.join(", ");
+    el.style.backgroundRepeat = "no-repeat";
+    el.style.backgroundSize = "100% 100%";
+  }
 
   function placeGridChildren(el, count) {
     topLevelBlocks(el).forEach((child, index) => {
@@ -305,13 +383,19 @@
     el.style.columnGap = Math.round((gap || gapTwips) / TWIPS_PER_PX) + "px";
   }
 
+  function clearSectionColumns(el) {
+    if (!el) return;
+    clearSectionGrid(el);
+    el.style.columnCount = "";
+    el.style.columnGap = "";
+    el.style.columnRule = "";
+  }
+
   function syncSectionBlock(el) {
     const m = SECTION_COLS_RE.exec(String(el?.dataset?.eoCols || ""));
     clearSectionGrid(el);
     if (!m) {
-      el.style.columnCount = "";
-      el.style.columnGap = "";
-      el.style.columnRule = "";
+      clearSectionColumns(el);
       return;
     }
     const count = Number.parseInt(m[1], 10);
@@ -322,11 +406,9 @@
       const look = String(el.dataset?.eoColLook || el.dataset?.eoColsLook || "");
       el.style.columnRule = look.startsWith("1,") ? RULE : "";
       const dims = sectionDims(el, count);
-      if (dims && count >= 3) applyGridDims(el, dims.widths, dims.gaps, gap);
+      if (dims && count >= 2) applyGridDims(el, dims.widths, dims.gaps, gap);
     } else {
-      el.style.columnCount = "";
-      el.style.columnGap = "";
-      el.style.columnRule = "";
+      clearSectionColumns(el);
     }
   }
 
@@ -358,7 +440,11 @@
       editor.style.columnGap = "";
       editor.style.columnRule = "";
     }
-    for (const el of editor.querySelectorAll("[data-eo-cols]")) syncSectionBlock(el);
+    const docCfg = docColumnsConfig(editor);
+    for (const el of editor.querySelectorAll("[data-eo-cols]")) {
+      if (docCfg && blockMatchesDocColumns(el, docCfg)) clearSectionColumns(el);
+      else syncSectionBlock(el);
+    }
     syncSections(editor);
   }
 
@@ -928,6 +1014,7 @@
       ? active
       : (isSectionWrap(active) ? Array.from(active.children || []).find((c) => c.dataset?.eoCols) : active.closest?.("[data-eo-cols]"));
     if (!block?.dataset?.eoCols) return null;
+    if (blockMatchesDocColumns(block, docColumnsConfig(env.editor))) return null;
     const m = SECTION_COLS_RE.exec(String(block.dataset.eoCols));
     if (!m) return null;
     const count = Math.max(1, Math.min(MAX_COLUMNS, Number.parseInt(m[1], 10) || 1));

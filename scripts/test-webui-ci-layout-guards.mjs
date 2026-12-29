@@ -9,6 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 // - #sheet-sort-dialog allocates --control-width-md for the order select column
 // - #sheet-shape-dialog restricts the fixed 64px label column to first-column labels only
 // - #doc-font-dialog right-column controls fit inside --modal-doc-font-pane-width with single-line swatch text
+// - #doc-columns-dialog trims the sticky header line box instead of offsetting the first row under it (top border stays visible)
 // - #pages-inspector 4-col margin inputs and compact/tight controls cap to container width
 // - #slide-options-dialog uses --control-width-lg for slide-opt-aspect and widened label column for Linux fonts
 // - .hwp-sort-dialog aligns its delimiter input column with the second sort-key select across OS fonts
@@ -45,7 +46,8 @@ test("sheet sort, sheet shape, doc font, doc columns, pages inspector and slide 
   assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-emphasis"\] \{[^}]*left:\s*256px;[^}]*width:\s*var\(--control-width-sm\);/);
   assert.match(SHELL, /#doc-font-dialog \.dialog-swatch-text \{[^}]*white-space:\s*nowrap;/);
 
-  assert.match(SHELL, /#doc-col-ws-table tbody tr:first-child \.doc-col-ws-num-box,\s*#doc-col-ws-table tbody tr:first-child \.doc-col-ws-cell \{[^}]*margin-top:\s*calc\(var\(--space-1\) \* -1\);/);
+  assert.match(SHELL, /#doc-col-ws-table th \{[^}]*padding:\s*0 var\(--space-4\) var\(--label-control-gap-above\) 0;[^}]*text-box-trim:\s*trim-end;[^}]*text-box-edge:\s*text;/);
+  assert.doesNotMatch(SHELL, /#doc-col-ws-table tbody tr:first-child[^{]*\{[^}]*margin-top:\s*(-|calc\([^)]*\* -1\))/);
 
   assert.match(SHELL, /\.pages-insp-row > \.pages-insp-sublabel:first-child \{[^}]*width:\s*var\(--pages-insp-label-col\);/);
   assert.match(SHELL, /:root\[data-eo-side-compact="true"\] \.pages-inspector \.pages-insp-row \.custom-select,[\s\S]*?\{[^}]*max-width:\s*100%;/);

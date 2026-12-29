@@ -517,6 +517,232 @@ export const docSteps = [
     assert.equal(await page.$eval(EDITOR, (el) => getComputedStyle(el).columnCount), "auto");
   }],
 
+  ["단: 미리 보기 첫째 단 상단과 모든 단이 페이지와 컨테이너 안에서 잘리지 않는다", async (page) => {
+    await page.evaluate(() => {
+      const editor = document.getElementById("doc-editor");
+      editor.replaceChildren(...["가", "나", "다"].map((t) => Object.assign(document.createElement("p"), { textContent: t.repeat(12) })));
+      document.querySelector('[data-studio-menu-cmd="layout-columns"]').click();
+    });
+    await page.waitForSelector("#doc-columns-dialog[open]");
+    const configs = [
+      { preset: "one", applyTo: "whole" },
+      { preset: "two", applyTo: "whole" },
+      { preset: "two", applyTo: "whole", sep: true },
+      { preset: "three", applyTo: "whole", sep: true },
+      { preset: "left", applyTo: "whole", sep: true },
+      { preset: "right", applyTo: "whole", sep: true },
+      { count: "4", applyTo: "whole", sep: true },
+      { count: "12", applyTo: "whole", sep: true },
+      { preset: "three", applyTo: "point", sep: true },
+      { preset: "three", applyTo: "section", sep: true },
+    ];
+    for (const cfg of configs) {
+      await page.evaluate((cfg) => {
+        const doc = document;
+        const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
+        if (cfg.preset) {
+          const el = doc.getElementById("doc-col-preset-" + cfg.preset);
+          el.checked = true;
+          fire(el, "change");
+          el.click();
+        }
+        if (cfg.count) {
+          const el = doc.getElementById("doc-col-count");
+          el.value = cfg.count;
+          fire(el, "input");
+          fire(el, "change");
+        }
+        const sep = doc.getElementById("doc-col-sep");
+        sep.checked = Boolean(cfg.sep);
+        fire(sep, "change");
+        const apply = doc.getElementById("doc-col-apply-to");
+        apply.value = cfg.applyTo;
+        fire(apply, "change");
+      }, cfg);
+      const hit = await page.evaluate(() => {
+        const svg = document.querySelector("#doc-col-preview svg");
+        const pageEl = document.getElementById("doc-col-pv-page");
+        const preview = document.getElementById("doc-col-preview");
+        const fieldset = document.getElementById("doc-col-preview-section");
+        const dialog = document.getElementById("doc-columns-dialog");
+        const pageBox = pageEl.getBBox();
+        const vb = svg.viewBox.baseVal;
+        const svgRect = svg.getBoundingClientRect();
+        const previewRect = preview.getBoundingClientRect();
+        const fieldsetRect = fieldset.getBoundingClientRect();
+        const lines = [...document.querySelectorAll("#doc-col-pv-cols line")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { cls: el.getAttribute("class"), x1: +el.getAttribute("x1"), y1: +el.getAttribute("y1"), x2: +el.getAttribute("x2"), y2: +el.getAttribute("y2"), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        });
+        return {
+          pageBox: { x: pageBox.x, y: pageBox.y, w: pageBox.width, h: pageBox.height },
+          viewBox: { x: vb.x, y: vb.y, w: vb.width, h: vb.height },
+          svgRect: { left: svgRect.left, right: svgRect.right, top: svgRect.top, bottom: svgRect.bottom },
+          previewRect: { left: previewRect.left, right: previewRect.right, top: previewRect.top, bottom: previewRect.bottom, scrollTop: preview.scrollTop, scrollHeight: preview.scrollHeight, clientHeight: preview.clientHeight },
+          fieldsetRect: { left: fieldsetRect.left, right: fieldsetRect.right, top: fieldsetRect.top, bottom: fieldsetRect.bottom },
+          dialogScrollable: dialog.scrollHeight > dialog.clientHeight + 1,
+          lines,
+        };
+      });
+      const tag = JSON.stringify(cfg);
+      assert.ok(hit.lines.length > 0, `${tag} paints preview lines`);
+      assert.ok(hit.svgRect.top >= hit.previewRect.top - 0.5 && hit.svgRect.bottom <= hit.previewRect.bottom + 0.5, `${tag} svg is not clipped vertically by the preview box`);
+      assert.ok(hit.svgRect.left >= hit.previewRect.left - 0.5 && hit.svgRect.right <= hit.previewRect.right + 0.5, `${tag} svg is not clipped horizontally by the preview box`);
+      assert.ok(hit.svgRect.top >= hit.fieldsetRect.top - 0.5 && hit.svgRect.bottom <= hit.fieldsetRect.bottom + 0.5, `${tag} svg stays inside the preview fieldset`);
+      assert.equal(hit.previewRect.scrollTop, 0, `${tag} preview is not scrolled`);
+      assert.ok(hit.previewRect.scrollHeight <= hit.previewRect.clientHeight + 1, `${tag} preview has no hidden overflow`);
+      assert.equal(hit.dialogScrollable, false, `${tag} dialog is not clipped by viewport scrolling`);
+      for (const l of hit.lines) {
+        for (const x of [l.x1, l.x2]) assert.ok(x >= hit.pageBox.x && x <= hit.pageBox.x + hit.pageBox.w, `${tag} x ${x} stays inside the page`);
+        for (const y of [l.y1, l.y2]) assert.ok(y >= hit.pageBox.y && y <= hit.pageBox.y + hit.pageBox.h, `${tag} y ${y} stays inside the page`);
+        for (const x of [l.x1, l.x2]) assert.ok(x >= hit.viewBox.x && x <= hit.viewBox.x + hit.viewBox.w, `${tag} x ${x} stays inside the viewBox`);
+        for (const y of [l.y1, l.y2]) assert.ok(y >= hit.viewBox.y && y <= hit.viewBox.y + hit.viewBox.h, `${tag} y ${y} stays inside the viewBox`);
+        assert.ok(l.top >= hit.svgRect.top - 0.5 && l.bottom <= hit.svgRect.bottom + 0.5, `${tag} painted line stays inside the rendered svg`);
+        assert.ok(l.left >= hit.svgRect.left - 0.5 && l.right <= hit.svgRect.right + 0.5, `${tag} painted line stays inside the rendered svg horizontally`);
+      }
+      const columns = new Map();
+      for (const l of hit.lines.filter((line) => line.cls === "doc-col-pv-line")) {
+        if (!columns.has(l.x1)) columns.set(l.x1, []);
+        columns.get(l.x1).push(l);
+      }
+      const sorted = [...columns.entries()].sort((a, b) => a[0] - b[0]);
+      const tops = sorted.map(([, ls]) => Math.min(...ls.map((l) => l.y1)));
+      assert.ok(tops.length >= 1, `${tag} draws at least one column`);
+      assert.ok(tops[0] > hit.pageBox.y + 10, `${tag} first column top ${tops[0]} is not clipped at page top ${hit.pageBox.y}`);
+      assert.ok(tops.every((top) => top === tops[0]), `${tag} every column starts on the same top line`);
+      const firstTopScreen = Math.min(...sorted[0][1].map((l) => l.top));
+      assert.ok(firstTopScreen > hit.svgRect.top, `${tag} first column top ${firstTopScreen} is below rendered svg top ${hit.svgRect.top}`);
+    }
+    await page.click("#btn-doc-col-cancel");
+  }],
+
+  ["단: 너비와 간격 박스 윗 테두리가 머리글에 가리지 않고 그려진다", async (page) => {
+    await page.evaluate(() => {
+      const editor = document.getElementById("doc-editor");
+      editor.replaceChildren(...["가", "나", "다"].map((t) => Object.assign(document.createElement("p"), { textContent: t.repeat(6) })));
+      document.querySelector('[data-studio-menu-cmd="layout-columns"]').click();
+    });
+    await page.waitForSelector("#doc-columns-dialog[open]");
+    const round2 = (n) => Math.round(n * 100) / 100;
+    const previousTheme = await page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.themeEffective]);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.themeEffective = theme;
+      }, theme);
+      for (const count of ["1", "2", "3"]) {
+        await page.evaluate((count) => {
+          const el = document.getElementById("doc-col-count");
+          el.value = count;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }, count);
+        const hit = await page.evaluate(() => {
+          const round = (n) => Math.round(n * 100) / 100;
+          const rectOf = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+          const textRectOf = (el) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let best = null;
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              if (!node.textContent.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              for (const line of range.getClientRects()) {
+                if (line.width <= 1 || line.height <= 1) continue;
+                best = best
+                  ? { left: Math.min(best.left, line.left), right: Math.max(best.right, line.right), top: Math.min(best.top, line.top), bottom: Math.max(best.bottom, line.bottom) }
+                  : { left: line.left, right: line.right, top: line.top, bottom: line.bottom };
+              }
+            }
+            return best ? { ...best, width: best.right - best.left, height: best.bottom - best.top } : null;
+          };
+          const table = document.getElementById("doc-col-ws-table");
+          const scroll = table.closest(".doc-col-ws-scroll");
+          const scrollRect = rectOf(scroll);
+          const ths = [...table.querySelectorAll("thead th")].map((th) => ({ text: th.textContent.trim(), rect: rectOf(th), textRect: textRectOf(th) }));
+          const rows = [...table.querySelectorAll("tbody tr")].filter((tr) => !tr.hidden).map((tr) => {
+            const measureBox = (el, name) => {
+              const rect = rectOf(el);
+              const cs = getComputedStyle(el);
+              const hitAtTopBorder = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 0.5);
+              return {
+                name, rect, marginTop: cs.marginTop,
+                borderTop: { width: cs.borderTopWidth, style: cs.borderTopStyle, color: cs.borderTopColor },
+                borderLeft: { width: cs.borderLeftWidth, style: cs.borderLeftStyle },
+                paddingLeft: cs.paddingLeft,
+                hitInside: Boolean(hitAtTopBorder && el.contains(hitAtTopBorder)),
+                hitTag: hitAtTopBorder?.tagName ?? null,
+                insideScroll: rect.top >= scrollRect.top - 0.5 && rect.bottom <= scrollRect.bottom + 0.5,
+              };
+            };
+            return {
+              row: tr.dataset.eoWsRow,
+              num: measureBox(tr.querySelector(".doc-col-ws-num-box"), "num"),
+              width: measureBox(tr.querySelector(".doc-col-ws-cell .eo-stepper"), "width"),
+              cellMarginTop: getComputedStyle(tr.querySelector(".doc-col-ws-cell")).marginTop,
+            };
+          });
+          const labeled = (labelSel, controlSel) => {
+            const label = textRectOf(document.querySelector(labelSel));
+            const control = rectOf(document.querySelector(controlSel));
+            return { gap: control.left - label.right, centerDy: (label.top + label.bottom) / 2 - (control.top + control.bottom) / 2 };
+          };
+          const widths = [document.getElementById("doc-col-ws-width-1").closest(".eo-stepper")];
+          const spacings = [document.getElementById("doc-col-ws-spacing-1").closest(".eo-stepper")];
+          return {
+            scroll: { top: scrollRect.top, bottom: scrollRect.bottom, scrollTop: scroll.scrollTop, scrollHeight: scroll.scrollHeight, clientHeight: scroll.clientHeight },
+            header: { bottom: ths[0].rect.bottom, ths },
+            rows,
+            gaps: {
+              num: rows[0].num.rect.top - ths[0].textRect.bottom,
+              width: rows[0].width.rect.top - ths[1].textRect.bottom,
+              spacing: rectOf(spacings[0]).top - ths[2].textRect.bottom,
+            },
+            tokens: {
+              besideCount: labeled("#doc-col-count-row .dialog-label", "#doc-col-count-row .eo-stepper"),
+              besideApply: labeled("#doc-col-apply-row .dialog-label", "#doc-col-apply-row .custom-select"),
+              numWidth: rows[0].num.rect.width,
+              widthBox: rectOf(widths[0]),
+              widthTextInset: parseFloat(getComputedStyle(widths[0]).paddingLeft) + parseFloat(getComputedStyle(widths[0]).borderLeftWidth),
+            },
+          };
+        });
+        const tag = `${theme} count ${count}`;
+        assert.equal(hit.scroll.scrollTop, 0, `${tag}: table starts at scroll top`);
+        for (const th of hit.header.ths) assert.ok(th.textRect && th.textRect.bottom < hit.header.bottom, `${tag}: header text ${th.text} has room above the row`);
+        for (const [name, gap] of Object.entries(hit.gaps)) {
+          assert.ok(Math.abs(gap - 10) <= 0.5, `${tag}: ${name} above-label gap ${round2(gap)} is within 10px token`);
+        }
+        const visibleRows = hit.rows;
+        assert.equal(visibleRows.length, 3, `${tag}: shows three rows`);
+        for (const row of visibleRows) {
+          for (const box of [row.num, row.width]) {
+            const label = `${tag} row ${row.row} ${box.name}`;
+            assert.equal(box.marginTop, "0px", `${label}: no negative top margin`);
+            assert.equal(box.borderTop.width, "1px", `${label}: 1px top border`);
+            assert.equal(box.borderTop.style, "solid", `${label}: solid top border`);
+            assert.doesNotMatch(box.borderTop.color, /rgba\(0, 0, 0, 0\)|transparent/, `${label}: top border colour is opaque`);
+            assert.ok(box.rect.top >= hit.header.bottom - 0.05, `${label}: top ${box.rect.top} is not under sticky header bottom ${hit.header.bottom}`);
+            assert.ok(box.insideScroll, `${label}: box stays inside the scroll clip area`);
+            assert.ok(box.hitInside, `${label}: top border hit belongs to the box, not ${box.hitTag}`);
+          }
+          assert.equal(row.cellMarginTop, "0px", `${tag} row ${row.row}: cell has no negative top margin`);
+        }
+        assert.ok(Math.abs(hit.tokens.besideCount.gap - 8) <= 0.5 && Math.abs(hit.tokens.besideCount.centerDy) <= 1, `${tag}: count label gap ${round2(hit.tokens.besideCount.gap)} beside and centred ${round2(hit.tokens.besideCount.centerDy)}`);
+        assert.ok(Math.abs(hit.tokens.besideApply.gap - 8) <= 0.5 && Math.abs(hit.tokens.besideApply.centerDy) <= 1, `${tag}: apply label gap ${round2(hit.tokens.besideApply.gap)} beside and centred ${round2(hit.tokens.besideApply.centerDy)}`);
+        assert.ok(Math.abs(hit.tokens.numWidth - 52) <= 0.5, `${tag}: number box width token ${round2(hit.tokens.numWidth)}`);
+        assert.ok(Math.abs(hit.tokens.widthBox.width - 88) <= 0.5 && Math.abs(hit.tokens.widthBox.height - 24) <= 0.5, `${tag}: width stepper is 88x24`);
+        assert.ok(Math.abs(hit.tokens.widthTextInset - 10) <= 0.5, `${tag}: field text inset ${round2(hit.tokens.widthTextInset)}`);
+      }
+    }
+    await page.evaluate(([theme, effective]) => {
+      if (theme === undefined) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+      if (effective === undefined) delete document.documentElement.dataset.themeEffective; else document.documentElement.dataset.themeEffective = effective;
+    }, previousTheme);
+    await page.click("#btn-doc-col-cancel");
+    await page.waitForFunction(() => !document.getElementById("doc-columns-dialog").open);
+  }],
+
   ["수식: the OMML of an opened equation is drawn as MathML with a fraction", async (page) => {
     await page.evaluate(() => {
       const p = document.createElement("p");

@@ -126,6 +126,7 @@
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", `0 0 ${size.w} ${size.h}`);
       svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("aria-hidden", "true");
       svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "polyline"));
       overlay.appendChild(svg);
       stage.appendChild(overlay);

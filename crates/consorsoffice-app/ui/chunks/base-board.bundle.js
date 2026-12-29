@@ -6470,10 +6470,28 @@
     const maxV = Math.max(1, ...seriesList.flatMap((s) => (s.values || []).map((v) => Math.abs(Number(v) || 0))));
     if (ct === "pie") {
       const cx = w * 0.5, cy = h * 0.54, r = Math.min(w, h) * 0.32;
-      vals.forEach((_, idx) => {
-        const a0 = (idx / vals.length) * Math.PI * 2, a1 = ((idx + 1) / vals.length) * Math.PI * 2;
-        svg.appendChild(svgEl(doc, "path", { class: "eo-chart-slice", d: `M ${cx} ${cy} L ${round2(cx + r * Math.cos(a0))} ${round2(cy + r * Math.sin(a0))} A ${r} ${r} 0 0 1 ${round2(cx + r * Math.cos(a1))} ${round2(cy + r * Math.sin(a1))} Z`, fill: CHART_PALETTE[idx % CHART_PALETTE.length] }));
-      });
+      // PD-1132: render a full circle for a single slice and set large-arc-flag for slices over 180 deg.
+      const weights = vals.map((v) => Math.max(0, Math.abs(Number(v) || 0)));
+      const sum = weights.reduce((a, b) => a + b, 0);
+      const nonZero = weights.map((v, idx) => ({ v: sum > 0 ? v : 1, idx })).filter((item) => item.v > 0);
+      const total = nonZero.reduce((a, b) => a + b.v, 0) || 1;
+      if (nonZero.length <= 1) {
+        const fill = CHART_PALETTE[(nonZero[0]?.idx ?? 0) % CHART_PALETTE.length];
+        svg.appendChild(svgEl(doc, "circle", { class: "eo-chart-slice", cx: round2(cx), cy: round2(cy), r: round2(r), fill }));
+      } else {
+        let a0 = -Math.PI / 2;
+        for (const item of nonZero) {
+          const sweep = (item.v / total) * Math.PI * 2;
+          const a1 = a0 + sweep;
+          const largeArc = sweep > Math.PI ? 1 : 0;
+          svg.appendChild(svgEl(doc, "path", {
+            class: "eo-chart-slice",
+            d: `M ${round2(cx)} ${round2(cy)} L ${round2(cx + r * Math.cos(a0))} ${round2(cy + r * Math.sin(a0))} A ${round2(r)} ${round2(r)} 0 ${largeArc} 1 ${round2(cx + r * Math.cos(a1))} ${round2(cy + r * Math.sin(a1))} Z`,
+            fill: CHART_PALETTE[item.idx % CHART_PALETTE.length],
+          }));
+          a0 = a1;
+        }
+      }
     } else if (ct === "line" || ct === "scatter") {
       seriesList.forEach((ser, sIdx) => {
         const sv = ser.values || vals, col = CHART_PALETTE[sIdx % CHART_PALETTE.length];

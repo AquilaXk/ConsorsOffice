@@ -67,16 +67,17 @@
         }
         return poly(pts);
       };
+      // PD-1132: keep all cloud Bezier control points inside [ox, ox + cw] x [oy, oy + ch] so viewBox never clips.
       const cloudPath = (ox, oy, cw, ch) => {
         const r = ch * 0.26;
-        const bx = ox + cw * 0.08, by = oy + ch * 0.42;
+        const bx = ox + cw * 0.1, by = oy + ch * 0.42;
         return "M" + round2(bx + r * 0.4) + " " + round2(by + ch * 0.12)
-          + "C" + round2(ox - cw * 0.02) + " " + round2(oy + ch * 0.36) + " " + round2(ox + cw * 0.1) + " " + round2(oy + ch * 0.06) + " " + round2(ox + cw * 0.28) + " " + round2(oy + ch * 0.18)
-          + "C" + round2(ox + cw * 0.34) + " " + round2(oy - ch * 0.02) + " " + round2(ox + cw * 0.58) + " " + round2(oy - ch * 0.02) + " " + round2(ox + cw * 0.62) + " " + round2(oy + ch * 0.2)
-          + "C" + round2(ox + cw * 0.86) + " " + round2(oy + ch * 0.08) + " " + round2(ox + cw * 1.04) + " " + round2(oy + ch * 0.4) + " " + round2(ox + cw * 0.9) + " " + round2(oy + ch * 0.56)
-          + "C" + round2(ox + cw * 0.98) + " " + round2(oy + ch * 0.82) + " " + round2(ox + cw * 0.7) + " " + round2(oy + ch * 0.98) + " " + round2(ox + cw * 0.54) + " " + round2(oy + ch * 0.84)
-          + "C" + round2(ox + cw * 0.4) + " " + round2(oy + ch * 1.02) + " " + round2(ox + cw * 0.16) + " " + round2(oy + ch * 0.96) + " " + round2(ox + cw * 0.14) + " " + round2(oy + ch * 0.82)
-          + "C" + round2(ox + cw * 0.02) + " " + round2(oy + ch * 0.78) + " " + round2(ox - cw * 0.04) + " " + round2(oy + ch * 0.56) + " " + round2(bx + r * 0.4) + " " + round2(by + ch * 0.12) + "Z";
+          + "C" + round2(ox + cw * 0.01) + " " + round2(oy + ch * 0.36) + " " + round2(ox + cw * 0.12) + " " + round2(oy + ch * 0.08) + " " + round2(ox + cw * 0.29) + " " + round2(oy + ch * 0.19)
+          + "C" + round2(ox + cw * 0.35) + " " + round2(oy) + " " + round2(ox + cw * 0.57) + " " + round2(oy) + " " + round2(ox + cw * 0.62) + " " + round2(oy + ch * 0.21)
+          + "C" + round2(ox + cw * 0.84) + " " + round2(oy + ch * 0.1) + " " + round2(ox + cw) + " " + round2(oy + ch * 0.4) + " " + round2(ox + cw * 0.88) + " " + round2(oy + ch * 0.56)
+          + "C" + round2(ox + cw * 0.96) + " " + round2(oy + ch * 0.81) + " " + round2(ox + cw * 0.69) + " " + round2(oy + ch * 0.96) + " " + round2(ox + cw * 0.54) + " " + round2(oy + ch * 0.83)
+          + "C" + round2(ox + cw * 0.4) + " " + round2(oy + ch) + " " + round2(ox + cw * 0.17) + " " + round2(oy + ch * 0.95) + " " + round2(ox + cw * 0.15) + " " + round2(oy + ch * 0.81)
+          + "C" + round2(ox + cw * 0.04) + " " + round2(oy + ch * 0.77) + " " + round2(ox) + " " + round2(oy + ch * 0.56) + " " + round2(bx + r * 0.4) + " " + round2(by + ch * 0.12) + "Z";
       };
 
       if (st === "ellipse") {
@@ -110,8 +111,8 @@
           + "L" + round2(x0) + " " + round2(y0 + r) + "Q" + round2(x0) + " " + round2(y0) + " " + round2(x0 + r) + " " + round2(y0) + "Z";
         path(d);
       } else if (st === "cloudCallout") {
-        path(cloudPath(x0 + w * 0.14, y0 - h * 0.04, w * 0.84, h * 1.04));
-        poly([[x0 + w * 0.18, y0 + h * 0.72], [x0 + w * 0.06, y1], [x0 + w * 0.36, y0 + h * 0.8]]);
+        path(cloudPath(x0 + w * 0.14, y0, w * 0.86, h * 0.86));
+        poly([[x0 + w * 0.2, y0 + h * 0.7], [x0 + w * 0.06, y1], [x0 + w * 0.36, y0 + h * 0.78]]);
       } else if (st === "cloud") {
         path(cloudPath(x0, y0, w, h));
       } else if (st === "parallelogram") {

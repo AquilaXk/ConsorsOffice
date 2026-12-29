@@ -901,9 +901,9 @@
     else if (kind === "p2") body = box + '<path d="M6 12h70M6 24h70" stroke="currentColor" stroke-width="1.2"/>';
     else if (kind === "p3") body = box + '<path d="M18 4v28M30 4v28M42 4v28M54 4v28M66 4v28" stroke="currentColor" stroke-width="1.2"/>';
     else if (kind === "p4") body = box + '<path d="M6 28L34 4M20 32L64 4M44 32L76 10M60 32L76 20" stroke="currentColor" stroke-width="1.2"/>';
-    else if (kind === "p5") body = box + '<path d="M6 28L34 4M20 32L64 4M44 32L76 10M60 32L76 20M6 4L34 32M20 0L64 32M44 0L76 22M60 0L76 12" stroke="currentColor" stroke-width="1.2"/>';
+    else if (kind === "p5") body = box + '<path d="M6 28L34 4M20 32L64 4M44 32L76 10M60 32L76 20M6 4L34 32M25.5 4L64 32M49.8 4L76 22M65.3 4L76 12" stroke="currentColor" stroke-width="1.2"/>';
     else if (kind === "p6") body = box + '<path d="M6 12h70M6 24h70M18 4v28M30 4v28M42 4v28M54 4v28M66 4v28" stroke="currentColor" stroke-width="1.2"/>';
-    else body = box + '<path d="M6 12h70M6 24h70M18 4v28M30 4v28M42 4v28M54 4v28M66 4v28M12 4l-6 8M24 4l-12 16M36 4l-12 16M48 4l-12 16M60 4l-12 16M72 4l-12 16M78 10l-6 8" stroke="currentColor" stroke-width="1"/>';
+    else body = box + '<path d="M6 12h70M6 24h70M18 4v28M30 4v28M42 4v28M54 4v28M66 4v28M12 4l-6 8M24 4l-12 16M36 4l-12 16M48 4l-12 16M60 4l-12 16M72 4l-12 16M76 12.7L72 18" stroke="currentColor" stroke-width="1"/>';
     return svg(82, 36, body, label || "무늬");
   }
 
@@ -932,7 +932,12 @@
       const step = n <= 16 ? 10 : 8;
       const d = n <= 16 ? 1 : n <= 20 ? 2 : 2.5;
       let out = "";
-      for (let x = -44; x < 48; x += step) out += '<line x1="' + x + '" y1="45" x2="' + (x + 44) + '" y2="3" stroke="' + ink + '" stroke-width="' + d + '"/>';
+      // PD-1132: clip each anti-diagonal (x + y = c) strictly to the inner [3, 45] x [3, 45] box.
+      for (let c = 6 + step; c < 90; c += step) {
+        const x1 = Math.max(3, c - 45), y1 = c - x1;
+        const x2 = Math.min(45, c - 3), y2 = c - x2;
+        if (x1 < x2) out += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + ink + '" stroke-width="' + d + '"/>';
+      }
       return svg(48, 48, rect + out, label || "무늬");
     }
     if (n <= 31) {
@@ -946,12 +951,12 @@
     }
     if (n <= 36) {
       let out = "";
-      for (let y = 4; y < 46; y += 8) out += '<path d="M3 ' + y + ' q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="' + ink + '" stroke-width="1.8"/>';
+      for (let y = 8; y <= 40; y += 8) out += '<path d="M3 ' + y + ' q5.25 -4 10.5 0 t10.5 0 t10.5 0 t10.5 0" fill="none" stroke="' + ink + '" stroke-width="1.8"/>';
       return svg(48, 48, rect + out, label || "무늬");
     }
     if (n <= 42) {
       let out = "";
-      for (let y = 3; y < 45; y += 9) out += '<line x1="3" y1="' + y + '" x2="45" y2="' + y + '" stroke="' + ink + '" stroke-width="1.4"/><line x1="' + (n % 2 ? 7 : 11) + '" y1="' + y + '" x2="' + (n % 2 ? 7 : 11) + '" y2="' + (y + 9) + '" stroke="' + ink + '" stroke-width="1.4"/>';
+      for (let y = 3; y < 45; y += 9) out += '<line x1="3" y1="' + y + '" x2="45" y2="' + y + '" stroke="' + ink + '" stroke-width="1.4"/><line x1="' + (n % 2 ? 7 : 11) + '" y1="' + y + '" x2="' + (n % 2 ? 7 : 11) + '" y2="' + Math.min(45, y + 9) + '" stroke="' + ink + '" stroke-width="1.4"/>';
       return svg(48, 48, rect + out, label || "무늬");
     }
     let out = "";

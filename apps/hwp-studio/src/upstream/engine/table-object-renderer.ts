@@ -52,6 +52,7 @@ function createTableHandle(dir: HandleDirection, cx: number, cy: number, size: n
 
 function createSvgRoot(width: string, height: string): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
   svg.style.width = width;
   svg.style.height = height;
   svg.style.overflow = 'visible';

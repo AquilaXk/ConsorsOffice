@@ -255,6 +255,7 @@ export class CellBorderBgDialog extends ModalDialog {
       } else if (def.type === 8) {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 48 10');
+        svg.setAttribute('aria-hidden', 'true');
         for (const y of [3, 7]) {
           const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
           l.setAttribute('x1', '0'); l.setAttribute('y1', String(y));
@@ -266,6 +267,7 @@ export class CellBorderBgDialog extends ModalDialog {
       } else {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 48 10');
+        svg.setAttribute('aria-hidden', 'true');
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         line.setAttribute('x1', '0'); line.setAttribute('y1', '5');
         line.setAttribute('x2', '48'); line.setAttribute('y2', '5');
@@ -354,6 +356,7 @@ export class CellBorderBgDialog extends ModalDialog {
     this.borderPreviewSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.borderPreviewSvg.classList.add('tcp-border-preview-svg');
     this.borderPreviewSvg.setAttribute('viewBox', '0 0 120 100');
+    this.borderPreviewSvg.setAttribute('aria-hidden', 'true');
     previewWrap.appendChild(this.borderPreviewSvg);
     previewWrap.appendChild(mkDirBtn('▶', 'tcp-dir-right', 1));
     previewWrap.appendChild(document.createElement('span'));
@@ -418,7 +421,7 @@ export class CellBorderBgDialog extends ModalDialog {
     const drawLine = (x1: number, y1: number, x2: number, y2: number, b: { type: number; width: number; color: string }) => {
       if (b.type === 0) return;
       const w = Math.max(0.5, (b.width + 1) * 0.7);
-      if (b.type === 7) {
+      if (b.type === 8) {
         const offset = w * 0.8;
         const isVert = x1 === x2;
         for (const off of [-offset, offset]) {
@@ -630,6 +633,7 @@ export class CellBorderBgDialog extends ModalDialog {
     this.diagPreviewSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.diagPreviewSvg.classList.add('tcp-diag-preview-svg');
     this.diagPreviewSvg.setAttribute('viewBox', '0 0 160 120');
+    this.diagPreviewSvg.setAttribute('aria-hidden', 'true');
     previewSection.appendChild(this.diagPreviewSvg);
 
     layout.appendChild(controls);
@@ -732,6 +736,7 @@ export class CellBorderBgDialog extends ModalDialog {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 36 28');
+    svg.setAttribute('aria-hidden', 'true');
     const rect = document.createElementNS(ns, 'rect');
     rect.setAttribute('x', '3'); rect.setAttribute('y', '3');
     rect.setAttribute('width', '30'); rect.setAttribute('height', '22');
@@ -746,6 +751,7 @@ export class CellBorderBgDialog extends ModalDialog {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 36 28');
+    svg.setAttribute('aria-hidden', 'true');
     const rect = document.createElementNS(ns, 'rect');
     rect.setAttribute('x', '3'); rect.setAttribute('y', '3');
     rect.setAttribute('width', '30'); rect.setAttribute('height', '22');
@@ -767,6 +773,7 @@ export class CellBorderBgDialog extends ModalDialog {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 36 28');
+    svg.setAttribute('aria-hidden', 'true');
     const rect = document.createElementNS(ns, 'rect');
     rect.setAttribute('x', '3'); rect.setAttribute('y', '3');
     rect.setAttribute('width', '30'); rect.setAttribute('height', '22');

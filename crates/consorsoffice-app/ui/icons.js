@@ -399,20 +399,38 @@
     "anim-fx-spin": {
       layers: [fxBase, fxLine("M7.8 14.6A5.2 5.2 0 1 0 9.8 8.1"), fxLine("M7.4 11.1L9.9 8.1L12.1 11.2", { width: 1.3 })],
     },
+    // PD-1132: align the five remaining entrance gallery tiles with the sibling two-tone green set (#D8F0E3 / #107C41 / #2B303A, 1.6px).
     "anim-fx-checkerboard": {
-      layers: [fxBase, fxFill("M6.5 6.5H10.5V10.5H6.5Z"), fxFill("M13.5 6.5H17.5V10.5H13.5Z"), fxFill("M10 10H14V14H10Z"), fxFill("M6.5 13.5H10.5V17.5H6.5Z"), fxFill("M13.5 13.5H17.5V17.5H13.5Z")],
+      layers: [
+        { d: "M5.5 4.5H18.5A1 1 0 0 1 19.5 5.5V18.5A1 1 0 0 1 18.5 19.5H5.5A1 1 0 0 1 4.5 18.5V5.5A1 1 0 0 1 5.5 4.5Z", fill: "#F1F5F9", stroke: "#2B303A", width: 1.6 },
+        { d: "M4.5 4.5H9.5V9.5H4.5ZM14.5 4.5H19.5V9.5H14.5ZM9.5 9.5H14.5V14.5H9.5ZM4.5 14.5H9.5V19.5H4.5ZM14.5 14.5H19.5V19.5H14.5Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.4 },
+      ],
     },
     "anim-fx-random-bar": {
-      layers: [fxBase, fxLine("M6.5 8H14.5"), fxLine("M8 11H17.5"), fxLine("M6.5 14H13"), fxLine("M9.5 17H16.5")],
+      layers: [
+        { d: "M12 4.8L13.9 9.4L18.8 9.8L15 13L16.2 17.8L12 15.2L7.8 17.8L9 13L5.2 9.8L10.1 9.4Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.6 },
+        { d: "M5 8.5H15.5M8.5 12H19M5.5 15.5H14", fill: "none", stroke: "#2B303A", width: 1.6 },
+      ],
     },
     "anim-fx-wedge": {
-      layers: [fxBase, fxFill("M12 12L12 4.5A7.5 7.5 0 0 1 18.5 8.5Z"), fxLine("M12 12L12 4.5"), fxLine("M12 12L18.5 8.5")],
+      layers: [
+        { d: "M4 12A8 8 0 1 0 20 12A8 8 0 1 0 4 12Z", fill: "#F1F5F9", stroke: "#2B303A", width: 1.6 },
+        { d: "M12 12L6.3 6.3A8 8 0 0 1 17.7 6.3Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.6 },
+        { d: "M12 12V4", fill: "none", stroke: "#107C41", width: 1.4 },
+      ],
     },
     "anim-fx-bounce": {
-      layers: [fxBase, fxLine("M6 16.5Q9 6.5 12 15.5Q14.5 10.5 16.5 15.5Q17.5 13 18.5 15.5", { width: 1.5 }), fxFill(circle(12, 15.5, 1.4))],
+      layers: [
+        { d: "M9 3.9L10.5 7.5L14.4 7.8L11.4 10.3L12.3 14.1L9 12.1L5.7 14.1L6.6 10.3L3.6 7.8L7.5 7.5Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.6 },
+        { d: "M9 19.5Q12.5 11.5 15.5 19.5Q17.5 15 19.8 19.5", fill: "none", stroke: "#2B303A", width: 1.6 },
+      ],
     },
     "anim-fx-grow-and-turn": {
-      layers: [fxBase, fxLine("M8.2 15.8L15.6 8.4", { width: 1.5 }), fxLine("M11.6 8.4H15.6V12.4", { width: 1.5 }), fxLine("M7.5 11.2A5 5 0 0 1 12.2 6.8", { width: 1.3 })],
+      layers: [
+        { d: "M6.8 11.5L7.7 13.7L10 13.9L8.2 15.4L8.8 17.6L6.8 16.4L4.8 17.6L5.4 15.4L3.6 13.9L5.9 13.7Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.4 },
+        { d: "M15.4 7.2L16.8 10.6L20.5 10.9L17.7 13.3L18.6 16.9L15.4 15L12.2 16.9L13.1 13.3L10.3 10.9L14 10.6Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.6 },
+        { d: "M6.5 9.2A5.2 5.2 0 0 1 13 5.2M11 3.8L13.4 5.2L11.6 7.2", fill: "none", stroke: "#2B303A", width: 1.5 },
+      ],
     },
     // DOC layout tab: reference page/object pictograms with blue/green/red accents on a dark page plate.
     "layout-margins": { layers: [ink("M5.5 2.5H18.5V21.5H5.5Z", 1.6), ink2("M8.5 6.5H15.5V17.5H8.5Z", BLUE, 1.5), ink2("M8.5 4.2V6.5 M15.5 4.2V6.5 M8.5 17.5V19.8 M15.5 17.5V19.8 M7 9.5H8.5 M7 15H8.5 M15.5 9.5H17 M15.5 15H17", BLUE, 1.3)] },

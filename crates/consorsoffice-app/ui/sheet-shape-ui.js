@@ -527,6 +527,7 @@
       svg.setAttribute("class", "sheet-shape-svg");
       svg.setAttribute("viewBox", `0 0 ${rect.w} ${rect.h}`);
       svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("aria-hidden", "true");
       const geom = buildShapeGeometry(document, shape.kind, rect.w, rect.h);
       if (shape.gradient && shape.fill !== "none") {
         const gradId = "eo-sg-" + shapeIdx + "-" + String(shape.id).replace(/[^a-zA-Z0-9_-]/g, "_");

@@ -153,6 +153,7 @@ export function updateConnectorPreview(
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'connector-preview');
+  svg.setAttribute('aria-hidden', 'true');
   svg.style.cssText = `position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 999;`;
 
   const x1 = pl + startX * zoom;

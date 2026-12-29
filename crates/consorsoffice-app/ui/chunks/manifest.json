@@ -4,9 +4,9 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 316,
-    "totalSourceBytes": 6314156,
-    "totalBundleBytes": 6333369,
-    "lazySourceBytes": 435667
+    "totalSourceBytes": 6315173,
+    "totalBundleBytes": 6334386,
+    "lazySourceBytes": 436534
   },
   "chunks": [
     {
@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 435667,
-      "bundleBytes": 437643,
-      "sha256": "9c4a219023ce52c05c17380eab7e441d1fac8648fae0c345ea107db1f6173f52",
+      "sourceBytes": 436534,
+      "bundleBytes": 438510,
+      "sha256": "4638a090e9fec45a3ff135d5f9256bd325ab33fa423d3ec551a7a891958cab55",
       "files": [
         "base-model.js",
         "base-query-cache.js",
@@ -93,9 +93,9 @@
       "lazy": false,
       "output": "chunks/slide.bundle.js",
       "fileCount": 58,
-      "sourceBytes": 788066,
-      "bundleBytes": 791447,
-      "sha256": "5d942ebe44e835b04969dc6e46077fa78da5d3b508dd7a51b54893d9b5864c48",
+      "sourceBytes": 788169,
+      "bundleBytes": 791550,
+      "sha256": "333ab6f65f33fc7270116a5b863215bddf4a51b98dfdd25d77cd055dc835390b",
       "files": [
         "slide-svg.js",
         "slide-snap.js",
@@ -163,9 +163,9 @@
       "lazy": false,
       "output": "chunks/sheet-workbench.bundle.js",
       "fileCount": 143,
-      "sourceBytes": 2404427,
-      "bundleBytes": 2414578,
-      "sha256": "49da6412108a15a1f7de98aff6fa58310253bbb667d72a20980180c237add33f",
+      "sourceBytes": 2404474,
+      "bundleBytes": 2414625,
+      "sha256": "3e4c75efd030dae599d2c622ac9d0dfb9c2594cf322567e276c0df0e94ba48fa",
       "files": [
         "sheet-pivot-model.js",
         "sheet-row-height.js",

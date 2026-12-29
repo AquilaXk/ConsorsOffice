@@ -8,22 +8,24 @@ use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::cancel::{CancelHandle, CANCELLED_MESSAGE};
+use super::context::ImageInput;
 use super::operations::{
     validate_locations, validate_operations, validate_tool_calls, ValidatedOperations,
 };
 use super::pii::{PiiVault, StreamingPiiRestorer};
 use super::prompt::build_prompt_bundle_for_llm_with_instructions;
 use super::providers::{
-    build_provider_chat_body_with_options, build_provider_headers,
+    build_provider_chat_body_with_images, build_provider_headers,
     build_provider_ping_body_with_zdr, extract_provider_completion_full, parse_discovered_models,
     serialize_models_response, wants_openai_json_response_format,
 };
 use super::ssrf::{is_exact_loopback_ip, ValidatedEndpoint};
 use super::stream::{StreamAssembler, StreamFinishError, StreamOutcome};
 use super::types::{
-    push_json_str, CopilotEnterpriseGuard, CopilotEventSink, CopilotLlmClient, CopilotLlmRequest,
-    CopilotRunRequest, CopilotRunResponse, CopilotStreamClient, CopilotStreamEvent, HttpMethod,
-    PiiMode, ProviderConfig,
+    push_json_str, sanitize_telemetry_field, CopilotEnterpriseGuard, CopilotEventSink,
+    CopilotLlmClient, CopilotLlmRequest, CopilotRunRequest, CopilotRunResponse,
+    CopilotStreamClient, CopilotStreamEvent, CopilotStreamTelemetry, HttpMethod, PiiMode,
+    ProviderConfig, MAX_TELEMETRY_EVENTS_PER_STREAM, MAX_TELEMETRY_TARGET_BYTES,
 };
 use super::usage::TokenUsage;
 pub use super::wire::{
@@ -444,55 +446,73 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
     };
     let (system_prompt, raw_context_block, raw_volatile_state, raw_user_prompt) =
         build_prompt_bundle_for_llm_with_instructions(req, &instructions_to_send)?;
-    let (history_to_send, ctx_to_send, volatile_to_send, prompt_to_send, steps_to_send) =
-        if !pii_protected {
-            (
-                if one_shot {
-                    Vec::new()
-                } else {
-                    req.history.clone()
-                },
-                raw_context_block,
-                raw_volatile_state,
-                raw_user_prompt,
-                req.loop_steps.clone(),
-            )
-        } else {
-            // 실제 배치 순서(Tier 1 지시문 -> Tier 2 문서 -> Tier 3 priorHistory -> Tier 4 가변/질문 -> Tier 5 loopSteps)대로 순차 예약·치환한다.
-            let redacted_ctx = vault.redact_text_sequential(&raw_context_block);
-            let redacted_history = if one_shot {
+    let (
+        history_to_send,
+        ctx_to_send,
+        volatile_to_send,
+        prompt_to_send,
+        steps_to_send,
+        images_to_send,
+    ) = if !pii_protected {
+        (
+            if one_shot {
                 Vec::new()
             } else {
-                vault.redact_history_sequential(&req.history)
-            };
-            let redacted_volatile = vault.redact_text_sequential(&raw_volatile_state);
-            let redacted_prompt = vault.redact_text_sequential(&raw_user_prompt);
-            let redacted_steps = vault.redact_loop_steps_sequential(&req.loop_steps);
-            let detected = vault.redacted_count();
-            *pii_redacted_out = detected;
-            if guard.pii_mode == PiiMode::BlockEgress && detected > 0 {
-                return Err(ConsorsOfficeError::SecurityViolation(
-                    "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
-                        .to_string(),
-                ));
-            }
-            (
-                redacted_history,
-                redacted_ctx,
-                redacted_volatile,
-                redacted_prompt,
-                redacted_steps,
-            )
+                req.history.clone()
+            },
+            raw_context_block,
+            raw_volatile_state,
+            raw_user_prompt,
+            req.loop_steps.clone(),
+            req.vision_images().to_vec(),
+        )
+    } else {
+        // 실제 배치 순서(Tier 1 지시문 -> Tier 2 문서 -> Tier 3 priorHistory -> Tier 4 가변/질문/이미지 -> Tier 5 loopSteps)대로 순차 예약·치환한다.
+        let redacted_ctx = vault.redact_text_sequential(&raw_context_block);
+        let redacted_history = if one_shot {
+            Vec::new()
+        } else {
+            vault.redact_history_sequential(&req.history)
         };
+        let redacted_volatile = vault.redact_text_sequential(&raw_volatile_state);
+        let redacted_prompt = vault.redact_text_sequential(&raw_user_prompt);
+        let redacted_images: Vec<ImageInput> = req
+            .vision_images()
+            .iter()
+            .map(|img| ImageInput {
+                media_type: img.media_type.clone(),
+                label: vault.redact_text_sequential(&img.label),
+                data: img.data.clone(),
+            })
+            .collect();
+        let redacted_steps = vault.redact_loop_steps_sequential(&req.loop_steps);
+        let detected = vault.redacted_count();
+        *pii_redacted_out = detected;
+        if guard.pii_mode == PiiMode::BlockEgress && detected > 0 {
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "관리자 개인정보 차단 정책(block_egress)에 따라 개인정보가 포함된 외부 전송이 차단되었습니다."
+                    .to_string(),
+            ));
+        }
+        (
+            redacted_history,
+            redacted_ctx,
+            redacted_volatile,
+            redacted_prompt,
+            redacted_steps,
+            redacted_images,
+        )
+    };
 
     let can_fallback_response_format = wants_openai_json_response_format(req);
-    let body_json = build_provider_chat_body_with_options(
+    let body_json = build_provider_chat_body_with_images(
         req,
         &history_to_send,
         &ctx_to_send,
         &volatile_to_send,
         &prompt_to_send,
         &steps_to_send,
+        &images_to_send,
         stream.is_some(),
         &system_prompt,
         guard.require_zdr,
@@ -505,13 +525,14 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             let outcome = match read_streamed(req, &http_req, plan, &vault) {
                 Ok(out) => out,
                 Err(err) if can_fallback_response_format && is_response_format_400_error(&err) => {
-                    http_req.body_json = build_provider_chat_body_with_options(
+                    http_req.body_json = build_provider_chat_body_with_images(
                         req,
                         &history_to_send,
                         &ctx_to_send,
                         &volatile_to_send,
                         &prompt_to_send,
                         &steps_to_send,
+                        &images_to_send,
                         true,
                         &system_prompt,
                         guard.require_zdr,
@@ -532,13 +553,14 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             let raw_response = match dispatch_transport(&http_req, host_llm) {
                 Ok(raw) => raw,
                 Err(err) if can_fallback_response_format && is_response_format_400_error(&err) => {
-                    http_req.body_json = build_provider_chat_body_with_options(
+                    http_req.body_json = build_provider_chat_body_with_images(
                         req,
                         &history_to_send,
                         &ctx_to_send,
                         &volatile_to_send,
                         &prompt_to_send,
                         &steps_to_send,
+                        &images_to_send,
                         false,
                         &system_prompt,
                         guard.require_zdr,
@@ -557,8 +579,26 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
     vault.restore_response(&mut resp);
     resp.pii_protected = pii_protected;
     resp.pii_redacted_count = vault.redacted_count();
+    resp.pii_categories = vault.redacted_summary();
     resp.images_dropped = req.images_dropped();
     Ok(resp)
+}
+
+fn default_stream_telemetry_anchor(req: &CopilotRunRequest) -> (Option<String>, Option<String>) {
+    let bounds = req
+        .selection
+        .range
+        .as_deref()
+        .map(|r| sanitize_telemetry_field(r, MAX_TELEMETRY_TARGET_BYTES))
+        .filter(|s| !s.is_empty());
+    let cursor = if let Some(b) = bounds.clone() {
+        Some(b)
+    } else if let Some(idx) = req.selection.paragraph_index {
+        Some(format!("paragraph:{idx}"))
+    } else {
+        req.selection.slide_index.map(|idx| format!("slide:{idx}"))
+    };
+    (cursor, bounds)
 }
 
 fn read_streamed(
@@ -569,18 +609,47 @@ fn read_streamed(
 ) -> Result<StreamOutcome, ConsorsOfficeError> {
     precheck(http_req)?;
     let is_loopback = is_loopback_host(&http_req.host);
+    let (default_cursor, default_bounds) = default_stream_telemetry_anchor(req);
     run_with_retry(&http_req.cancel, MAX_REQUEST_RETRIES, RETRY_BASE_MS, || {
         let mut assembler = StreamAssembler::new(req.provider.kind);
         let mut restorer = StreamingPiiRestorer::default();
         let mut seq = 0u32;
+        let mut emitted_telemetry = 0u32;
         let sent = {
             let mut sink = |chunk: &[u8]| {
                 let (maybe_text, action) = assembler.feed_chunk(chunk);
+                for transition in assembler.take_phase_transitions() {
+                    if emitted_telemetry >= MAX_TELEMETRY_EVENTS_PER_STREAM {
+                        break;
+                    }
+                    let tool_target = transition.tool_name.as_deref().map(|name| {
+                        sanitize_telemetry_field(
+                            &format!("tool:{name}"),
+                            MAX_TELEMETRY_TARGET_BYTES,
+                        )
+                    });
+                    let cursor_target = tool_target
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .or(default_cursor.as_deref());
+                    (plan.events)(&CopilotStreamEvent::telemetry(
+                        plan.request_id,
+                        seq,
+                        CopilotStreamTelemetry {
+                            cursor_target,
+                            phase_label: transition.phase.as_label(),
+                            affected_bounds: default_bounds.as_deref(),
+                            warning_cells: &[],
+                        },
+                    ));
+                    seq = seq.saturating_add(1);
+                    emitted_telemetry += 1;
+                }
                 if let Some(text) = maybe_text {
                     let restored = restorer.push(vault, &text);
                     if !restored.is_empty() {
                         (plan.events)(&CopilotStreamEvent::text(plan.request_id, seq, &restored));
-                        seq += 1;
+                        seq = seq.saturating_add(1);
                     }
                 }
                 action
@@ -728,12 +797,14 @@ fn extract_balanced_object_bounded(raw: &str) -> Result<Option<&str>, &'static s
 }
 
 /// Applies bounded, deterministic minimal repairs for common small-model JSON slips:
-/// 1. Replaces curly/smart double quotes (`“`, `”`) in structural positions outside strings.
+/// 1. Replaces curly/smart double quotes (`“`, `”`) in structural positions outside strings
+///    while preserving typographic curly quotes inside ASCII `"..."` strings.
 /// 2. Escapes raw unescaped newlines/tabs/CR inside string literals.
 /// 3. Strips trailing commas directly before `}` or `]`.
 fn repair_small_model_json(raw: &str) -> String {
     let mut normalized = String::with_capacity(raw.len() + 16);
     let mut in_str = false;
+    let mut opened_by_curly = false;
     let mut escaped = false;
     for ch in raw.chars() {
         if in_str {
@@ -747,9 +818,17 @@ fn repair_small_model_json(raw: &str) -> String {
                     normalized.push('\\');
                     escaped = true;
                 }
-                '"' => {
+                '"' if !opened_by_curly => {
                     normalized.push('"');
                     in_str = false;
+                }
+                '"' => {
+                    normalized.push_str("\\\"");
+                }
+                '\u{201D}' if opened_by_curly => {
+                    normalized.push('"');
+                    in_str = false;
+                    opened_by_curly = false;
                 }
                 '\n' => normalized.push_str("\\n"),
                 '\r' => normalized.push_str("\\r"),
@@ -758,9 +837,15 @@ fn repair_small_model_json(raw: &str) -> String {
             }
         } else {
             match ch {
-                '"' | '\u{201C}' | '\u{201D}' => {
+                '"' => {
                     normalized.push('"');
                     in_str = true;
+                    opened_by_curly = false;
+                }
+                '\u{201C}' | '\u{201D}' => {
+                    normalized.push('"');
+                    in_str = true;
+                    opened_by_curly = true;
                 }
                 _ => normalized.push(ch),
             }
@@ -928,6 +1013,7 @@ fn parse_and_validate_assistant_output(
             truncated,
             pii_protected: false,
             pii_redacted_count: 0,
+            pii_categories: super::pii::PiiSummary::default(),
             images_dropped: false,
             needs_structured_repair: needs_repair,
             repair_hint,
@@ -982,6 +1068,7 @@ fn parse_and_validate_assistant_output(
         truncated,
         pii_protected: false,
         pii_redacted_count: 0,
+        pii_categories: super::pii::PiiSummary::default(),
         images_dropped: false,
         needs_structured_repair: false,
         repair_hint: None,
@@ -1057,5 +1144,142 @@ mod retry_tests {
         t.join().unwrap();
         assert_eq!(cancelled_after.load(Ordering::SeqCst), 1);
         assert!(err.to_string().contains("취소"), "{err}");
+    }
+
+    #[test]
+    fn streaming_emits_monotonic_phase_transition_telemetry_events() {
+        use super::super::types::{ChunkSink, CopilotStreamKind};
+        use std::sync::Mutex;
+
+        let payload = r#"{"action":"copilot_run","requestId":"tel-phase-1","stream":true,"mode":"edit","module":"SHEET","prompt":"정리","selection":{"range":"B2:B20"},"provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"},"context":{"sheet":{"name":"S1","cells":[]}}}"#;
+        let chunks = [
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"먼저 분석\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\" 계속 분석\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"emit_copilot_turn\",\"arguments\":\"{\\\"reply\\\":\\\"초안\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" 작성\\\",\\\"operations\\\":[{\\\"kind\\\":\\\"sheet.write\\\",\\\"sheet\\\":\\\"S1\\\",\\\"cells\\\":[{\\\"coord\\\":\\\"B2\\\",\\\"raw\\\":\\\"1\\\"}]}]}\"}}],\"finish_reason\":\"tool_calls\"}}]}\n\n",
+            "data: [DONE]\n\n",
+        ];
+        let stream_cb = |_req: &CopilotLlmRequest,
+                         sink: &mut ChunkSink<'_>|
+         -> Result<String, WireTransportError> {
+            let mut full = String::new();
+            for chunk in chunks {
+                full.push_str(chunk);
+                let _ = sink(chunk.as_bytes());
+            }
+            Ok(full)
+        };
+        type RecordedStreamEvent = (u32, String, Option<String>, Option<String>);
+        let recorded: Mutex<Vec<RecordedStreamEvent>> = Mutex::new(Vec::new());
+        let events_cb = |ev: &CopilotStreamEvent<'_>| {
+            let mut lock = recorded.lock().unwrap();
+            match ev.kind {
+                CopilotStreamKind::Text => {
+                    lock.push((ev.seq, format!("text:{}", ev.text), None, None));
+                }
+                CopilotStreamKind::Telemetry(t) => {
+                    lock.push((
+                        ev.seq,
+                        format!("telemetry:{}", t.phase_label),
+                        t.cursor_target.map(ToString::to_string),
+                        t.affected_bounds.map(ToString::to_string),
+                    ));
+                }
+            }
+        };
+        let raw = crate::ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            payload,
+            "",
+            crate::ShellWriters {
+                llm_stream: Some(&stream_cb),
+                copilot_events: Some(&events_cb),
+                ..crate::ShellWriters::default()
+            },
+        )
+        .unwrap();
+        let resp: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(resp["reply"], "초안 작성");
+        assert!(resp["piiCategories"].is_object(), "{resp}");
+
+        let events = recorded.into_inner().unwrap();
+        for (idx, (seq, _, _, _)) in events.iter().enumerate() {
+            assert_eq!(*seq as usize, idx, "monotonic gap-free seq: {events:?}");
+        }
+        let phases: Vec<&str> = events
+            .iter()
+            .filter_map(|(_, label, _, _)| label.strip_prefix("telemetry:"))
+            .collect();
+        assert_eq!(
+            phases,
+            vec!["thinking", "drafting", "tool_planning"],
+            "expected deduplicated phase transitions: {events:?}"
+        );
+    }
+
+    #[test]
+    fn repair_small_model_json_closes_curly_quoted_strings_and_preserves_inner_typographic_quotes()
+    {
+        let curly_json = "{\u{201C}reply\u{201D}: \u{201C}ok\u{201D},}";
+        let repaired_curly = repair_small_model_json(curly_json);
+        let parsed_curly: serde_json::Value =
+            serde_json::from_str(&repaired_curly).expect("curly-quoted JSON must parse");
+        assert_eq!(parsed_curly["reply"], "ok");
+
+        let typographic_json = "{\"reply\": \"그는 \u{201C}안녕\u{201D}이라고 말했다\"}";
+        let repaired_typo = repair_small_model_json(typographic_json);
+        let parsed_typo: serde_json::Value =
+            serde_json::from_str(&repaired_typo).expect("ASCII JSON with curly quotes must parse");
+        assert_eq!(
+            parsed_typo["reply"],
+            "그는 \u{201C}안녕\u{201D}이라고 말했다"
+        );
+    }
+
+    #[test]
+    fn vision_image_label_is_redacted_under_optional_and_mandatory_pii_modes() {
+        use std::sync::Mutex;
+
+        // Minimal valid 1x1 PNG base64
+        const TINY_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+        let payload = format!(
+            r#"{{"action":"copilot_run","requestId":"img-pii-1","stream":false,"mode":"ask","module":"DOC","prompt":"이미지 확인","provider":{{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"}},"context":{{"doc":{{"paragraphs":["본문"]}}}},"images":[{{"mediaType":"image/png","label":"홍길동 900101-1234567 영수증.png","data":"{TINY_PNG_B64}"}}]}}"#
+        );
+        for mode in [PiiMode::Optional, PiiMode::Mandatory] {
+            let captured_body: Mutex<String> = Mutex::new(String::new());
+            let llm_cb = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+                *captured_body.lock().unwrap() = req.body_json.clone();
+                Ok(r#"{"choices":[{"message":{"content":"확인 완료"}}]}"#.to_string())
+            };
+            let guard = CopilotEnterpriseGuard {
+                pii_mode: mode,
+                ..CopilotEnterpriseGuard::default()
+            };
+            let raw = crate::ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+                "run_smart_assistant",
+                &payload,
+                "",
+                crate::ShellWriters {
+                    llm: Some(&llm_cb),
+                    copilot_enterprise: Some(&guard),
+                    ..crate::ShellWriters::default()
+                },
+            )
+            .unwrap();
+            let resp: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            assert!(
+                resp["piiRedactedCount"].as_u64().unwrap_or(0) >= 1,
+                "mode={mode:?} must count redacted image label PII: {resp}"
+            );
+            let sent = captured_body.into_inner().unwrap();
+            assert!(
+                !sent.contains("900101-1234567"),
+                "mode={mode:?} must redact RRN inside image.label: {sent}"
+            );
+            assert!(
+                sent.contains("[첨부 이미지:"),
+                "mode={mode:?} must still send image label wrapper: {sent}"
+            );
+        }
     }
 }

@@ -96,6 +96,7 @@ const CLI_CONTRACT = {
   },
   "ci-full-alert.mjs": {},
   "ci-select-scope.mjs": { options: ["--json", "--files", "--github-output", "--event", "--base", "--head", "--shard"] },
+  "copilot-eval-harness.mjs": {},
   "drop-suppressed-sarif.mjs": {},
   "generate-desktop-icons.mjs": { options: ["--check", "--normalize-source"] },
   "hwp-roundtrip-cdp.mjs": { options: ["--app", "--chrome", "--port", "--out"] },

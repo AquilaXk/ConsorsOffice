@@ -149,6 +149,7 @@ fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
                     | "doc.format_paragraph"
                     | "doc.table"
                     | "doc.table_patch_rows"
+                    | "hwp.fill_template_fields"
             )
         }
         CopilotModule::Slide => kind.starts_with("slide."),
@@ -1552,6 +1553,25 @@ fn validate_doc_table_patch_rows_op(
     })
 }
 
+fn validate_hwp_fill_template_fields_op(
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    if !only_allowed_fields(obj, &["kind", "op", "fields"]) {
+        return None;
+    }
+    let raw_fields = StrictJsonValue::get_field(obj, "fields")?.as_object()?;
+    if raw_fields.is_empty() || raw_fields.len() > super::redline::MAX_TEMPLATE_FIELDS {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(raw_fields.len());
+    for (k, v) in raw_fields {
+        let val = v.as_str()?.to_string();
+        pairs.push((k.trim().to_string(), val));
+    }
+    super::redline::validate_template_field_pairs(&pairs).ok()?;
+    Some(CopilotOperation::HwpFillTemplateFields { fields: pairs })
+}
+
 fn validate_single_operation(
     req: &CopilotRunRequest,
     obj: &[(String, StrictJsonValue)],
@@ -1597,6 +1617,7 @@ fn validate_single_operation(
             parse_doc_table_op(obj, max_para)
         }
         "doc.table_patch_rows" => validate_doc_table_patch_rows_op(req, obj),
+        "hwp.fill_template_fields" => validate_hwp_fill_template_fields_op(obj),
         "doc.scrub_pii" => Some(CopilotOperation::DocScrubPii),
         "slide.add" => validate_slide_add_op(obj, known_slides),
         "slide.update" => validate_slide_update_op(obj, known_slides),
@@ -1860,5 +1881,55 @@ mod tests {
             r#"[{"kind":"doc.table_patch_rows","index":0,"startRow":0,"rows":[["a"]],"extra":1}]"#,
         );
         assert_eq!(extra_field.operations.len(), 0);
+    }
+
+    #[test]
+    fn hwp_fill_template_fields_validates_serializes_and_fails_closed() {
+        let ok = accepted(
+            r#"[{"kind":"hwp.fill_template_fields","fields":{"기관명":"서울특별시","작성일":"2026-12-29"}}]"#,
+        );
+        assert_eq!(ok.dropped, 0, "{:?}", ok.dropped_reasons);
+        assert_eq!(ok.operations.len(), 1);
+        let mut out = String::new();
+        write_operation_json(&mut out, &ok.operations[0]);
+        assert!(
+            out.contains(r#""kind":"hwp.fill_template_fields""#),
+            "{out}"
+        );
+        assert!(out.contains(r#""기관명":"서울특별시""#), "{out}");
+
+        // Rejected on non-HWP module (SHEET)
+        let sheet_raw = r#"{"action":"copilot_run","mode":"edit","module":"SHEET","prompt":"채우기","provider":{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-4o"},"context":{"sheet":{"name":"S1","cells":[]}}}"#;
+        let sheet_obj = StrictJsonValue::parse(sheet_raw).unwrap();
+        let sheet_req =
+            crate::copilot::types::parse_run_request(sheet_obj.as_object().unwrap()).unwrap();
+        let on_sheet = validate_operations(
+            &sheet_req,
+            StrictJsonValue::parse(r#"[{"kind":"hwp.fill_template_fields","fields":{"a":"b"}}]"#)
+                .unwrap()
+                .as_array()
+                .unwrap(),
+        );
+        assert_eq!(on_sheet.operations.len(), 0);
+        assert_eq!(on_sheet.dropped, 1);
+
+        // Fail-Closed cases: empty fields, empty key, control char, oversized value, >128 keys, extra field
+        let too_many_keys: String = (0..129)
+            .map(|i| format!(r#""k{i}":"v""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let big_val = "x".repeat(8_193);
+        for bad in [
+            r#"{"kind":"hwp.fill_template_fields","fields":{}}"#.to_string(),
+            r#"{"kind":"hwp.fill_template_fields","fields":{"   ":"v"}}"#.to_string(),
+            r#"{"kind":"hwp.fill_template_fields","fields":{"k":"bad\u0007"}}"#.to_string(),
+            format!(r#"{{"kind":"hwp.fill_template_fields","fields":{{"k":"{big_val}"}}}}"#),
+            format!(r#"{{"kind":"hwp.fill_template_fields","fields":{{{too_many_keys}}}}}"#),
+            r#"{"kind":"hwp.fill_template_fields","fields":{"k":"v"},"extra":true}"#.to_string(),
+        ] {
+            let res = accepted(&format!("[{bad}]"));
+            assert_eq!(res.operations.len(), 0, "should reject {bad}");
+            assert_eq!(res.dropped, 1);
+        }
     }
 }

@@ -21,6 +21,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `CONSORSOFFICE_COPILOT_ZDR_ATTESTED_HOSTS` | 정책 | 없음 | 아니오 | ZDR 계약이 확인된 추가 호스트 목록(쉼표 구분)을 지정한다. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |
 | `CONSORSOFFICE_NETWORK_MODE` | 정책 | `cloud` | 아니오 | 네트워크 격리 모드(`cloud`·`lan_only`·`loopback_only`)를 설정하거나 강화한다. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |
 | `CONSORSOFFICE_AUDIT_LOG_ENABLED` | 정책 | `false` | 아니오 | `1`/`true`일 때 메타데이터 전용 해시 체인 감사 로그 기록을 강제한다. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |
+| `CONSORSOFFICE_MCP_FORBID_ALLOW` | 정책 | `false` | 아니오 | `1`/`true`일 때 외부 MCP 도구의 영구 허용(`allow`) 등급을 금지하고 `ask` 이하로 제한한다. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |
 | `HTTPS_PROXY` | 정책 | 없음 | 아니오 | `CONSORSOFFICE_PROXY`와 정책 프록시가 없을 때 HTTPS 요청 프록시. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |
 | `https_proxy` | 정책 | 없음 | 아니오 | `HTTPS_PROXY`가 비었을 때 같은 HTTPS 프록시. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |
 | `HTTP_PROXY` | 정책 | 없음 | 아니오 | `CONSORSOFFICE_PROXY`와 정책 프록시가 없을 때 HTTP 요청 프록시. | `crates/consorsoffice-desktop/src/enterprise_policy.rs` |

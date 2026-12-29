@@ -291,6 +291,33 @@
         hostLayer?.appendChild?.(badge);
       }
 
+      function syncCameraTopLayer(visible) {
+        if (!hostLayer) return;
+        if (visible) {
+          if (hostLayer.dataset) hostLayer.dataset.cameraBadgeVisible = "true";
+          if (typeof hostLayer.showPopover === "function") {
+            try {
+              if (!hostLayer.hasAttribute?.("popover")) hostLayer.setAttribute("popover", "manual");
+              hostLayer.showPopover();
+            } catch {
+              hostLayer.removeAttribute?.("popover");
+              if (hostLayer.dataset) delete hostLayer.dataset.cameraBadgeVisible;
+            }
+          }
+          return;
+        }
+        if (hostLayer.dataset) delete hostLayer.dataset.cameraBadgeVisible;
+        const auditVisible = hostLayer.dataset?.auditBarVisible === "true"
+          || Boolean(hostLayer.querySelector?.("#eo-copilot-audit-bar:not([hidden])"));
+        if (!auditVisible && typeof hostLayer.hidePopover === "function") {
+          try {
+            hostLayer.hidePopover();
+          } catch {
+            // 이미 닫혀 있다.
+          }
+        }
+      }
+
       function renderCameraBadge() {
         if (!badge) return;
         const cur = fsm.getState();
@@ -299,6 +326,7 @@
         badge.dataset.phase = cur.phase || "IDLE";
         badge.dataset.cameraState = cur.camera || "FREE";
         badge.dataset.direction = cur.targetDirection || "";
+        syncCameraTopLayer(visible);
         if (!visible) return;
 
         const iconName = cur.targetDirection && Object.hasOwn(DIRECTION_ICON_NAMES, cur.targetDirection)
@@ -359,6 +387,7 @@
           t.removeEventListener?.("keydown", onUserInput, listenerOpts);
         }
         unsubFsm?.();
+        syncCameraTopLayer(false);
         badge?.remove?.();
         if (createdReviewLayer) hostLayer?.remove?.();
       };

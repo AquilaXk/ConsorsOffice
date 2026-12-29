@@ -611,3 +611,204 @@ test("WasmBridge: tracks _rustRevision strictly, rejects stale expectedDocumentG
   });
   assert.equal(bridge.documentGeneration, genBeforePreview, "cosmetic preview must not bump documentGeneration");
 });
+
+test("copilot-bridge: suggestRedline, addComment, fillTemplateFields, highlightTarget/clearHighlight & >2047 paragraphs", async () => {
+  const bridge = await import("../apps/hwp-studio/src/embed/copilot-bridge.ts");
+  const router = await import("../apps/hwp-studio/src/embed/rpc-router.ts");
+
+  assert.equal(typeof bridge.countTotalParagraphs, "function");
+  assert.equal(typeof bridge.parseSuggestRedlineParams, "function");
+  assert.equal(typeof bridge.suggestRedlineAsync, "function");
+  assert.equal(typeof bridge.parseAddCommentParams, "function");
+  assert.equal(typeof bridge.addComment, "function");
+  assert.equal(typeof bridge.parseFillTemplateFieldsParams, "function");
+  assert.equal(typeof bridge.fillTemplateFields, "function");
+  assert.equal(typeof bridge.parseHighlightTargetParams, "function");
+  assert.equal(typeof bridge.createHighlightController, "function");
+
+  // 1. 2,600-paragraph document (>200 and >2047) with arbitrary readParagraphRange & accurate totalParagraphs
+  const total = 2600;
+  const paragraphs = Array.from({ length: total }, (_, i) =>
+    i === 0
+      ? "기관: {{기관명}}, 일자: {{작성일}}"
+      : i === 2510
+        ? "제2510조 원문 계약금액 100만원을 지급한다."
+        : `문단-${i}`,
+  );
+  const trackChanges = [];
+  const memos = [];
+  const fields = [
+    { fieldType: "CLICK_HERE", name: "담당자", command: "CLICK_HERE 담당자", sectionIndex: 0, paraIndex: 1, startOffset: 0, length: 4 },
+  ];
+  paragraphs[1] = "홍길동";
+
+  const wasm = {
+    pageCount: 65,
+    documentGeneration: 12,
+    getSectionCount: () => 1,
+    getParagraphCount: () => paragraphs.length,
+    getParagraphLength: (_s, p) => (paragraphs[p] ?? "").length,
+    getTextRange: (_s, p, o, c) => (paragraphs[p] ?? "").slice(o, o + c),
+    getControlTextPositions: () => [],
+    getFieldList: () => JSON.stringify(fields),
+    replaceText: (_s, p, offset, length, newText) => {
+      const cur = paragraphs[p] ?? "";
+      paragraphs[p] = cur.slice(0, offset) + newText + cur.slice(offset + length);
+      return { ok: true, charOffset: offset, newLength: newText.length };
+    },
+    insertText: () => ({ ok: true }),
+    deleteText: () => ({ ok: true }),
+    splitParagraph: () => ({ ok: true }),
+    mergeParagraph: () => ({ ok: true }),
+    async listTrackChangesAsync() {
+      return trackChanges.slice();
+    },
+    async insertTrackChangeAsync(section, paragraph, id, op, author, text) {
+      trackChanges.push({ section, paragraph, id, op, author, text });
+    },
+    insertMemo(target, start, end, author, text) {
+      const id = memos.length + 1;
+      memos.push({ id, target, start, end, author, text });
+      return JSON.stringify({ ok: true, id });
+    },
+  };
+  const input = {
+    cursor: { sectionIndex: 0, paragraphIndex: 2510, charOffset: 0 },
+    getCursorPosition() {
+      return this.cursor;
+    },
+    getSelection() {
+      return null;
+    },
+    moveCursorTo(pos) {
+      this.cursor = pos;
+      return true;
+    },
+    executeOperation(desc) {
+      desc.operation(wasm);
+    },
+  };
+
+  assert.equal(bridge.countTotalParagraphs(wasm), 2600);
+  const tailRead = bridge.readParagraphRange(
+    wasm,
+    input,
+    bridge.parseReadParagraphRangeParams({ startIndex: 2505, count: 10 }),
+  );
+  assert.equal(tailRead.totalParagraphs, 2600);
+  assert.equal(tailRead.paragraphs.length, 10);
+  assert.equal(tailRead.paragraphs[5].index, 2510);
+  assert.equal(tailRead.paragraphs[5].text, "제2510조 원문 계약금액 100만원을 지급한다.");
+  assert.equal(tailRead.nextStartIndex, 2515);
+  assert.equal(tailRead.hasMore, true);
+
+  // 2. suggestRedline past paragraph 2047
+  const redlineParams = bridge.parseSuggestRedlineParams({
+    paragraphIndex: 2510,
+    targetSpan: "100만원",
+    replacement: "120만원",
+    rationaleComment: "물가 변동 반영",
+    author: "검토자",
+  });
+  const redlineRes = await bridge.suggestRedlineAsync(wasm, input, redlineParams);
+  assert.equal(redlineRes.ok, true);
+  assert.equal(redlineRes.paragraphIndex, 2510);
+  assert.equal(trackChanges.length, 2);
+  assert.equal(trackChanges[0].op, "delete");
+  assert.equal(trackChanges[0].text, "100만원");
+  assert.equal(trackChanges[1].op, "insert");
+  assert.equal(trackChanges[1].text, "120만원");
+  assert.equal(memos.length, 1);
+  assert.equal(memos[0].text, "물가 변동 반영");
+
+  // 3. addComment past paragraph 2047
+  const commentParams = bridge.parseAddCommentParams({
+    paragraphIndex: 2510,
+    targetSpan: "계약금액",
+    text: "예산 확인 필요",
+    author: "감사관",
+  });
+  const commentRes = bridge.addComment(wasm, commentParams);
+  assert.equal(commentRes.ok, true);
+  assert.equal(commentRes.commentId, 2);
+  assert.equal(memos[1].author, "감사관");
+  assert.equal(memos[1].text, "예산 확인 필요");
+
+  // 4. fillTemplateFields handles CLICK_HERE and {{key}} in one forward pass (no secondary injection)
+  const fillParams = bridge.parseFillTemplateFieldsParams({
+    fields: {
+      기관명: "{{작성일}}시청",
+      작성일: "2026-12-29",
+      담당자: "김철수",
+    },
+  });
+  const fillRes = bridge.fillTemplateFields(wasm, input, fillParams);
+  assert.equal(fillRes.ok, true);
+  assert.equal(fillRes.filledCount, 3);
+  assert.equal(paragraphs[0], "기관: {{작성일}}시청, 일자: 2026-12-29");
+  assert.equal(paragraphs[1], "김철수");
+
+  // Fail-Closed on >128 fields or empty fields
+  assert.throws(() => bridge.parseFillTemplateFieldsParams({ fields: {} }));
+  const tooMany = {};
+  for (let i = 0; i < 129; i += 1) tooMany[`k${i}`] = "v";
+  assert.throws(() => bridge.parseFillTemplateFieldsParams({ fields: tooMany }));
+
+  // 5. highlightTarget & clearHighlight are non-destructive and route cleanly via rpc-router
+  const removed = [];
+  const overlayEl = {
+    style: {},
+    attributes: {},
+    textContent: "",
+    setAttribute(k, v) { this.attributes[k] = v; },
+    remove() { removed.push(true); },
+  };
+  let appended = 0;
+  const host = {
+    container: {
+      appendChild() { appended += 1; },
+      querySelector() { return null; },
+    },
+    createElement() { return overlayEl; },
+    getParagraphRect(sec, para) {
+      return { left: 12, top: para * 20, width: 240, height: 18, visible: sec === 0 };
+    },
+  };
+  const hl = bridge.createHighlightController(host);
+  const hlRes = hl.highlightTarget(wasm, bridge.parseHighlightTargetParams({
+    paragraphIndex: 2510,
+    label: "읽는 중",
+    kind: "read",
+  }));
+  assert.equal(hlRes.ok, true);
+  assert.equal(hlRes.visible, true);
+  assert.equal(appended, 1);
+  assert.equal(overlayEl.attributes["aria-hidden"], "true");
+  assert.equal(wasm.documentGeneration, 12, "highlightTarget must not mutate documentGeneration");
+  const clearRes = hl.clearHighlight();
+  assert.equal(clearRes.ok, true);
+  assert.equal(clearRes.cleared, true);
+  assert.equal(removed.length, 1);
+
+  // Verify rpc-router exposes all 5 new RPC methods
+  let routed = [];
+  const fakeHandlers = {
+    suggestRedline: async (p) => { routed.push(["suggestRedline", p.paragraphIndex]); return { ok: true }; },
+    addComment: async (p) => { routed.push(["addComment", p.paragraphIndex]); return { ok: true }; },
+    fillTemplateFields: async (p) => { routed.push(["fillTemplateFields", Object.keys(p.fields).length]); return { ok: true }; },
+    highlightTarget: async (p) => { routed.push(["highlightTarget", p.paragraphIndex]); return { ok: true }; },
+    clearHighlight: async () => { routed.push(["clearHighlight"]); return { ok: true }; },
+  };
+  await router.routeEmbedRequest("suggestRedline", { paragraphIndex: 3, targetSpan: "a", replacement: "b" }, fakeHandlers);
+  await router.routeEmbedRequest("addComment", { paragraphIndex: 3, targetSpan: "a", text: "note" }, fakeHandlers);
+  await router.routeEmbedRequest("fillTemplateFields", { fields: { k: "v" } }, fakeHandlers);
+  await router.routeEmbedRequest("highlightTarget", { paragraphIndex: 3, label: "검토" }, fakeHandlers);
+  await router.routeEmbedRequest("clearHighlight", {}, fakeHandlers);
+  assert.deepEqual(routed, [
+    ["suggestRedline", 3],
+    ["addComment", 3],
+    ["fillTemplateFields", 1],
+    ["highlightTarget", 3],
+    ["clearHighlight"],
+  ]);
+});

@@ -9,11 +9,12 @@ use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cache::{
-    assemble_ordered_turns_with_volatile, build_prompt_cache_key, is_official_anthropic_host,
-    is_official_openai_host, is_official_openrouter_host, is_openrouter_anthropic_cache,
-    supports_openai_stream_usage, uses_native_tools, write_anthropic_system_and_messages,
-    write_google_contents, write_openai_messages_with_cache,
+    assemble_ordered_turns_with_volatile_and_images, build_prompt_cache_key,
+    is_official_anthropic_host, is_official_openai_host, is_official_openrouter_host,
+    is_openrouter_anthropic_cache, supports_openai_stream_usage, uses_native_tools,
+    write_anthropic_system_and_messages, write_google_contents, write_openai_messages_with_cache,
 };
+use super::context::ImageInput;
 use super::schema::{
     has_emitted_tools, synthesize_completion_from_tools, write_provider_tools_field,
     NativeToolArguments, NativeToolInvocation,
@@ -281,6 +282,7 @@ struct ChatEncodeArgs<'a> {
     volatile_state: &'a str,
     user_prompt: &'a str,
     loop_steps: &'a [LoopStep],
+    images: &'a [ImageInput],
     stream: bool,
     system_prompt: &'a str,
     effort: Option<ReasoningEffort>,
@@ -340,7 +342,7 @@ fn is_claude_adaptive_thinking_model(model: &str) -> bool {
 }
 
 fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
-    let turns = assemble_ordered_turns_with_volatile(
+    let turns = assemble_ordered_turns_with_volatile_and_images(
         args.req,
         args.prior_history,
         args.context_block,
@@ -348,6 +350,7 @@ fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
         args.user_prompt,
         args.loop_steps,
         true,
+        args.images,
     );
     let thinking_budget = if args.req.lightweight {
         0
@@ -400,7 +403,7 @@ fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
 }
 
 fn serialize_gemini_request(args: &ChatEncodeArgs<'_>) -> String {
-    let turns = assemble_ordered_turns_with_volatile(
+    let turns = assemble_ordered_turns_with_volatile_and_images(
         args.req,
         args.prior_history,
         args.context_block,
@@ -408,6 +411,7 @@ fn serialize_gemini_request(args: &ChatEncodeArgs<'_>) -> String {
         args.user_prompt,
         args.loop_steps,
         true,
+        args.images,
     );
     let gen34 = is_gemini_gen3_or_newer(args.model);
     let budget = if args.req.lightweight {
@@ -450,7 +454,7 @@ fn serialize_gemini_request(args: &ChatEncodeArgs<'_>) -> String {
 
 fn serialize_openai_request(args: &ChatEncodeArgs<'_>) -> String {
     let kind = args.req.provider.kind;
-    let turns = assemble_ordered_turns_with_volatile(
+    let turns = assemble_ordered_turns_with_volatile_and_images(
         args.req,
         args.prior_history,
         args.context_block,
@@ -458,6 +462,7 @@ fn serialize_openai_request(args: &ChatEncodeArgs<'_>) -> String {
         args.user_prompt,
         args.loop_steps,
         false,
+        args.images,
     );
     let mut out = preallocate_request_buf(args);
     out.push_str("{\"model\":");
@@ -600,6 +605,38 @@ pub fn build_provider_chat_body_with_options(
     require_zdr: bool,
     disable_response_format: bool,
 ) -> Result<String, ConsorsOfficeError> {
+    build_provider_chat_body_with_images(
+        req,
+        prior_history,
+        context_block,
+        volatile_state,
+        user_prompt,
+        loop_steps,
+        req.vision_images(),
+        stream,
+        system_prompt,
+        require_zdr,
+        disable_response_format,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "provider payload builder passes prompt segments, redacted images, ZDR toggle, and response_format fallback explicitly"
+)]
+pub fn build_provider_chat_body_with_images(
+    req: &CopilotRunRequest,
+    prior_history: &[HistoryMessage],
+    context_block: &str,
+    volatile_state: &str,
+    user_prompt: &str,
+    loop_steps: &[LoopStep],
+    images: &[ImageInput],
+    stream: bool,
+    system_prompt: &str,
+    require_zdr: bool,
+    disable_response_format: bool,
+) -> Result<String, ConsorsOfficeError> {
     let model = req.provider.model.trim();
     if model.is_empty() {
         return Err(ConsorsOfficeError::InvalidArgument(
@@ -614,6 +651,7 @@ pub fn build_provider_chat_body_with_options(
         volatile_state,
         user_prompt,
         loop_steps,
+        images,
         stream,
         system_prompt,
         effort: req.effective_reasoning_effort(),

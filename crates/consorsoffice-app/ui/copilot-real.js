@@ -99,9 +99,13 @@
       const ownsCursor = !sharedCursor;
       const cursor = sharedCursor || createCursor();
       const resume = Boolean(sharedCursor && options?.resume);
+      const canAutoScroll = () => (typeof options?.canAutoScroll === "function"
+        ? Boolean(options.canAutoScroll())
+        : (typeof deps.canAutoScroll === "function" ? Boolean(deps.canAutoScroll()) : true));
       const actuator = host.__CONSORSOFFICE_COPILOT_ACTUATOR__.createActuator({ document, win });
       let abort = null;
       let typing = null;
+      let paused = false;
       const guard = () => {
         if (abort) throw new Aborted(abort);
       };
@@ -138,7 +142,7 @@
       };
 
       async function pointAt(el, hint) {
-        el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (canAutoScroll()) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         const spot = actuator.pointIn(el, hint);
         if (!spot) throw new StepFailed("대상 요소가 가려졌거나 화면 밖입니다");
         await cursor.moveTo(spot.x, spot.y);
@@ -604,14 +608,14 @@
         } else if (step.act === "pan") {
           const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;
           const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-          if (spatial && step.boardBounds) {
+          if (canAutoScroll() && spatial && step.boardBounds) {
             const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__CONSORSOFFICE_BOARD_STUDIO__ || null;
             const canvas = screenBoxOf(document.querySelector?.("#board-viewport"));
             const bounds = typeof step.boardBounds === "function" ? step.boardBounds() : step.boardBounds;
             if (studio && canvas && bounds) {
               await spatial.panBoardToBounds(studio, bounds, { canvasRect: canvas, cursor, reducedMotion });
             }
-          } else if (spatial && typeof step.slideFrame === "function") {
+          } else if (canAutoScroll() && spatial && typeof step.slideFrame === "function") {
             const stage = document.getElementById("slide-stage-box");
             const targetFrame = step.slideFrame();
             if (stage && targetFrame) {
@@ -722,7 +726,15 @@
         return { completed, locations, rest: operations.slice(completed), aborted: kind, failure };
       })();
 
-      return { done, stop: () => trigger("stop"), discard: () => trigger("discard") };
+      return {
+        done,
+        stop: () => trigger("stop"),
+        discard: () => trigger("discard"),
+        pause: () => { paused = true; typing?.pause?.(); },
+        resume: () => { paused = false; typing?.resume?.(); },
+        isPaused: () => Boolean(paused || typing?.paused),
+        skip: () => { paused = false; typing?.finish?.(); },
+      };
     }
 
     return { segment, run };

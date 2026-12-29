@@ -500,8 +500,23 @@
         if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
           throw new Error("문단 서식 대상 문단 번호가 범위를 벗어났습니다.");
         }
-        if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format) || Object.keys(op.format).length === 0) {
+        const fmt = op?.format && typeof op.format === "object" && !Array.isArray(op.format) ? op.format : null;
+        if (!fmt || Object.keys(fmt).length === 0) {
           throw new Error("문단 서식 속성이 비어 있습니다.");
+        }
+        if (fmt.alignment !== undefined) {
+          const al = String(fmt.alignment).toLowerCase();
+          if (al !== "left" && al !== "center" && al !== "right" && al !== "justify") {
+            throw new Error("지원하지 않는 문단 정렬입니다: " + String(fmt.alignment));
+          }
+        }
+        if (fmt.lineSpacing !== undefined) {
+          const rawLs = Number(fmt.lineSpacing);
+          const valid = Number.isFinite(rawLs)
+            && ((rawLs >= 50 && rawLs <= 1000) || (rawLs >= 0.5 && rawLs <= 5));
+          if (!valid) {
+            throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
+          }
         }
         continue;
       }
@@ -1005,6 +1020,8 @@
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
           if (kind === "doc.replace_span") {
             checkBlock(Number(op?.index), "DOC doc.replace_span");
+          } else if (kind === "doc.format_span") {
+            checkBlock(Number(op?.index), "DOC doc.format_span");
           } else if (kind === "doc.replace_paragraphs") {
             if (Array.isArray(op.replacements)) {
               for (const rep of op.replacements) checkBlock(Number(rep?.index), "DOC doc.replace_paragraphs");
@@ -1016,18 +1033,103 @@
           }
         }
       }
-      for (const blk of liveBlocks) {
-        if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+
+      // Large-DOC O(touched + ±2 neighbors) slicing: avoid cloning entire 200p #doc-editor DOM twice per turn.
+      let opsForClone = operations;
+      let cacheScopeKey = "full";
+      const totalLive = liveBlocks.length;
+      if (totalLive > 16) {
+        const indexSet = new Set();
+        let canSlice = true;
+        const addWindow = (idx) => {
+          const lo = Math.max(0, idx - 2);
+          const hi = Math.min(totalLive - 1, idx + 2);
+          for (let i = lo; i <= hi; i += 1) indexSet.add(i);
+        };
+        for (const op of operations) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph") {
+            const idx = Number(op?.index);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= totalLive) {
+              newIssues.push("대상을 찾을 수 없는 문단 인덱스입니다.");
+              return { ok: false, issues: newIssues };
+            }
+            addWindow(idx);
+          } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+            for (const rep of op.replacements) {
+              const idx = Number(rep?.index);
+              if (Number.isInteger(idx) && idx >= 0 && idx < totalLive) addWindow(idx);
+            }
+          } else if (kind === "doc.replace_paragraphs") {
+            const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+            const end = Number.isInteger(op.endIndex) ? Math.min(totalLive - 1, op.endIndex) : totalLive - 1;
+            if (end - start > 64) {
+              canSlice = false;
+              break;
+            }
+            const lo = Math.max(0, start - 2);
+            const hi = Math.min(totalLive - 1, end + 2);
+            for (let i = lo; i <= hi; i += 1) indexSet.add(i);
+          } else if (kind === "doc.append") {
+            if (totalLive > 0) addWindow(totalLive - 1);
+          }
+        }
+        if (canSlice && indexSet.size > 0 && indexSet.size < totalLive) {
+          const sortedIndices = Array.from(indexSet).sort((a, b) => a - b);
+          const remap = new Map();
+          sortedIndices.forEach((origIdx, localIdx) => {
+            remap.set(origIdx, localIdx);
+            const blk = liveBlocks[origIdx];
+            if (typeof blk?.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+          });
+          cacheScopeKey = "slice:" + sortedIndices.join(",");
+          opsForClone = operations.map((op) => {
+            const kind = String(op?.op || op?.type || op?.kind || "").trim();
+            if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph") {
+              return { ...op, index: remap.get(Number(op.index)) };
+            }
+            if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+              return {
+                ...op,
+                replacements: op.replacements.map((rep) => {
+                  const idx = Number(rep?.index);
+                  return remap.has(idx) ? { ...rep, index: remap.get(idx) } : rep;
+                }),
+              };
+            }
+            if (kind === "doc.replace_paragraphs") {
+              const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+              const end = Number.isInteger(op.endIndex) ? Math.min(totalLive - 1, op.endIndex) : totalLive - 1;
+              return {
+                ...op,
+                startIndex: remap.get(start) ?? 0,
+                endIndex: remap.get(end) ?? (sortedIndices.length - 1),
+              };
+            }
+            return op;
+          });
+        } else {
+          for (const blk of liveBlocks) {
+            if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+          }
+        }
+      } else {
+        for (const blk of liveBlocks) {
+          if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+        }
       }
       try {
         const isPagesFlavor = liveEditor?.dataset?.eoDocFlavor === "pages" || ctx.isPagesFlavor === true;
         const docCache = lintCacheFor(ctx, ctx.document);
-        const docBaseKey = clone.innerHTML;
+        const cloneDigest = typeof clone.innerHTML === "string"
+          ? clone.innerHTML
+          : Array.from(clone.children || []).map((c) => `${c.tagName}:${c.textContent || ""}`).join("\u0000");
+        const docBaseKey = `${cacheScopeKey}|${cloneDigest}`;
         let baseIssues = cachedLintBaseline(docCache, "DOC", docBaseKey, lintApi);
         if (!baseIssues) {
           baseIssues = storeLintBaseline(docCache, "DOC", docBaseKey, lintApi, await collectDocContainerLintIssues(clone, ctx, lintApi));
         }
-        applyDocOpsToClone(clone, operations, ctx);
+        applyDocOpsToClone(clone, opsForClone, ctx);
         const afterIssues = await collectDocContainerLintIssues(clone, ctx, lintApi);
         newIssues.push(...diffNewLintIssues(baseIssues, afterIssues));
         if (isPagesFlavor) {
@@ -1401,11 +1503,55 @@
       return m ? m[1] : "mcp";
     }
 
-    async function runSingleToolCall(mod, tc, compactor) {
+    function buildReadToolTelemetry(mod, tc) {
+      const name = String(tc?.name || "");
+      const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall;
+      const phaseLabel = typeof describeToolCall === "function" ? describeToolCall(tc) : name;
+      const ev = {
+        kind: "telemetry",
+        source: "read_tool",
+        tool: name,
+        module: mod,
+        phaseLabel,
+        cursorTarget: "",
+        affectedBounds: "",
+      };
+      if (name === "read_doc_blocks") {
+        const startIndex = Math.max(0, Number(tc.startIndex) || 0);
+        const endIndex = Number.isInteger(Number(tc.endIndex)) ? Math.max(startIndex, Number(tc.endIndex)) : startIndex;
+        ev.paragraphIndex = startIndex;
+        ev.startIndex = startIndex;
+        ev.endIndex = endIndex;
+        ev.cursorTarget = endIndex > startIndex ? `문단 ${startIndex + 1}~${endIndex + 1}` : `문단 ${startIndex + 1}`;
+      } else if (name === "read_sheet_range" || name === "read_sheet_cells" || name === "find_sheet_cells") {
+        const sheet = typeof tc.sheet === "string" ? tc.sheet : "";
+        const range = typeof tc.range === "string" ? tc.range : "";
+        ev.sheet = sheet;
+        ev.range = range;
+        ev.affectedBounds = range;
+        ev.cursorTarget = range ? (sheet ? `${sheet}!${range}` : range) : String(tc.query || sheet || "");
+      } else if (name === "read_hwp_outline" || name === "read_hwp_table_rows" || name === "read_table_rows" || name.startsWith("read_hwp_")) {
+        const idx = Number(tc.index ?? tc.paragraphIndex ?? 0);
+        ev.paragraphIndex = Number.isInteger(idx) && idx >= 0 ? idx : 0;
+        ev.cursorTarget = name === "read_hwp_outline" ? "HWP 개요" : `문단 ${ev.paragraphIndex + 1}`;
+      } else if (name === "read_slides") {
+        const start = Math.max(0, Number(tc.start) || 0);
+        ev.slideIndex = start;
+        ev.cursorTarget = `슬라이드 ${start + 1}`;
+      } else if (name === "search_pdf_pages") {
+        ev.cursorTarget = String(tc.query || "");
+      }
+      return ev;
+    }
+
+    async function runSingleToolCall(mod, tc, compactor, onTelemetry) {
       const name = String(tc?.name || "");
       const argStr = formatToolArgsSummary(tc);
       const source = isMcpClientCall(tc) ? "mcp" : "local";
       const id = typeof tc?.id === "string" && tc.id ? tc.id : undefined;
+      if (source === "local" && typeof onTelemetry === "function") {
+        onTelemetry(buildReadToolTelemetry(mod, tc));
+      }
       try {
         if (source === "mcp") {
           if (typeof mcpClient?.callTool !== "function") {
@@ -1481,7 +1627,7 @@
       }
     }
 
-    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0) {
+    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0, onTelemetry = null) {
       const valid = [];
       for (let i = 0; i < toolCalls.length; i += 1) {
         const tc = toolCalls[i];
@@ -1516,14 +1662,14 @@
           while (localCursor < localItems.length) {
             const item = localItems[localCursor];
             localCursor += 1;
-            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor);
+            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor, onTelemetry);
           }
         })());
       }
       for (const serverQueue of mcpByServer.values()) {
         workers.push((async () => {
           for (const item of serverQueue) {
-            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor);
+            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor, onTelemetry);
           }
         })());
       }
@@ -1622,9 +1768,19 @@
       }
       if (Array.isArray(loopSteps) && loopSteps.length > 0) {
         if (loopSteps.length > 2) {
-          const tailPair = loopSteps.slice(-2);
+          let cut = loopSteps.length - 2;
+          const isToolResultsStep = (s) => s?.role === "user" && Array.isArray(s.toolResults) && s.toolResults.length > 0;
+          const isToolCallsStep = (s) => s?.role === "assistant" && Array.isArray(s.toolCalls) && s.toolCalls.length > 0;
+          if (isToolResultsStep(loopSteps[cut])) {
+            if (cut > 0 && isToolCallsStep(loopSteps[cut - 1])) {
+              cut -= 1;
+            } else {
+              cut += 1;
+            }
+          }
+          const tailSlice = loopSteps.slice(cut);
           loopSteps.length = 0;
-          loopSteps.push(...tailPair);
+          loopSteps.push(...tailSlice);
         }
         if (typeof compactApi.truncateMiddleUtf8 === "function") {
           for (const step of loopSteps) {
@@ -1644,6 +1800,7 @@
         newSubRequestId,
         isCancelled,
         onStreamText,
+        onTelemetry,
         onActiveRequestId,
         onToolStep,
         onPresenceState,
@@ -1766,6 +1923,7 @@
           ? streamApi.createStreamSession({
             requestId: reqId,
             onText: (text) => onStreamText?.(text),
+            onTelemetry: (ev) => onTelemetry?.({ ...ev, source: "stream", module: baseReq.module }),
           })
           : null;
 
@@ -1886,14 +2044,14 @@
           if (stepTurns < MAX_TURNS) {
             detector?.recordProgress?.();
             onPresenceState?.("reading");
-            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns);
+            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns, onTelemetry);
             if (isCancelled()) return null;
             const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
             for (const tc of toolCalls) {
               const stepLabel = describeToolCall(tc);
               completedStepLabels.push(stepLabel);
               onToolStep?.(stepLabel);
-              onTickerUpdate?.(stepLabel, { completed: true });
+              onTickerUpdate?.(stepLabel, { completed: false });
             }
             const calledNames = toolCalls
               .map((tc) => `${String(tc?.name || "")}(${formatToolArgsSummary(tc)})`)

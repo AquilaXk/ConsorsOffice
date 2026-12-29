@@ -24,6 +24,16 @@ async function connectedEditor(page) {
   return page.frameLocator("#hwp-frame");
 }
 
+async function waitForPasswordSet(page) {
+  // Wait for both native Rust session state and the studio's in-memory password verifier (`file:change-password` gate).
+  await page.waitForFunction(
+    async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true
+      && (await window.__eoCall("automation.isEnabled", { id: "file:change-password" })) === true,
+    undefined,
+    { timeout: 10000 },
+  );
+}
+
 /** A menu item's text with the Mac modifier symbols turned back into names (WebKit on a Mac shows ⌘ and ⌥; Alt+Delete
  *  is written ⌥+fn+Delete on a Mac because Delete is Backspace there). */
 const keyText = (text) => text.replaceAll("⌥+fn+", "Alt+").replaceAll("⌘", "Ctrl+").replaceAll("⌥", "Alt+").replaceAll("⇧", "Shift+");
@@ -85,7 +95,7 @@ export const hwpMenuSteps = [
     assert.equal(await studio.locator("#hwp-save-password-input").count(), 1, "a confirmation that differs keeps the dialog open");
     await studio.locator("#hwp-save-password-confirmation").fill("12345");
     await studio.locator(".dialog-btn-primary").last().click();
-    await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
+    await waitForPasswordSet(page);
     assert.deepEqual(await editorCall(page, "getSaveProtection", {}), { passwordProtected: false, passwordSet: true, securityLevel: "high" });
     // The bytes stay inside the page: only sizes and verdicts come back.
     const result = await page.evaluate(async () => {
@@ -123,7 +133,7 @@ export const hwpMenuSteps = [
     await studio.locator("#hwp-save-password-confirmation").fill("12345");
     await studio.locator(".dialog-btn-primary").last().click();
     await setDone;
-    await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
+    await waitForPasswordSet(page);
     const dialog = studio.locator(".dialog-wrap").filter({ has: studio.locator(".dialog-title", { hasText: "문서 암호 변경 및 해제" }) });
     const field = (label) => dialog.locator(`input[aria-label="${label}"]`);
     const open = () => void editorCall(page, "automation.execute", { id: "file:change-password", allowDialog: true }).catch(() => {});
@@ -1095,7 +1105,7 @@ export const hwpMenuSteps = [
     await studio.locator("#hwp-save-password-confirmation").fill("12345");
     await studio.locator(".dialog-btn-primary").last().click();
     await setDone;
-    await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
+    await waitForPasswordSet(page);
     void editorCall(page, "automation.execute", { id: "file:change-password", allowDialog: true }).catch(() => {});
     const dialog = hwpFrame.locator("#hwp-password-change-dialog");
     await dialog.waitFor();

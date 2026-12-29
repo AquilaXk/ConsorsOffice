@@ -444,6 +444,7 @@
       const scenes = host.__CONSORSOFFICE_COPILOT_TIMELINE__.createScenePlayer(cursor.timing);
       let stopped = false;
       let discarded = false;
+      let paused = false;
       let typing = null;
 
       const onHands = (event) => {
@@ -531,6 +532,7 @@
 
       async function typeInto(el, text, setText, { speed, totalMs, caret: caretFor } = {}) {
         typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...(speed ? { typeSpeed: speed, maxTotalMs: totalMs, sentencePauseMs: 40 } : {}) });
+        if (paused) typing.pause?.();
         // 타이머 안에서 던진 오류는 약속이 받지 못한다: 붙잡아 입력을 끝내고 다 기다린 뒤 다시 던진다.
         let failure = null;
         try {
@@ -769,6 +771,7 @@
 
       const session = {
         cursor, drag, dragRange, typeInto, replaceThreeStage, remember, onRevert, toggleClass, setProp, hide,
+        canAutoScroll,
         isReducedMotion: () => reduced,
         addTemp: (el) => createdEls.push(el),
         revert: revertCosmetics,
@@ -846,7 +849,25 @@
         return { operations: discarded ? [] : cutOperations(operations, targets, cutAt), completed: cutAt === null, interrupted: cutAt !== null, discarded };
       })();
 
-      return { done, stop, discard, active: true };
+      function pausePlayback() {
+        if (stopped || paused) return;
+        paused = true;
+        typing?.pause?.();
+      }
+
+      function resumePlayback() {
+        if (stopped || !paused) return;
+        paused = false;
+        typing?.resume?.();
+      }
+
+      function skipPlayback() {
+        if (stopped) return;
+        paused = false;
+        typing?.finish?.();
+      }
+
+      return { done, stop, discard, pause: pausePlayback, resume: resumePlayback, skip: skipPlayback, isPaused: () => Boolean(paused || typing?.paused), active: true };
     }
 
     return {

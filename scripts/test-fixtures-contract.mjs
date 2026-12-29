@@ -45,6 +45,7 @@ const NON_REPO_FIXTURE_PROBES = new Set(["fixtures/sample.min.js"]);
 
 test("the fixtures tree keeps the expected top-level entries and no empty or malformed standalone file", () => {
   assert.deepEqual(fs.readdirSync(FIXTURES).sort(compareCodeUnits), [
+    "copilot-eval",
     "design-controls",
     "pii-scrub-vectors.json",
     "real-corpus",

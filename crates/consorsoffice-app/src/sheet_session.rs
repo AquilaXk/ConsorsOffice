@@ -95,6 +95,8 @@ struct Entry {
     base_bytes: usize,
     /// Per-sheet lock mask heap bytes held outside `Footprint`.
     lock_bytes: HashMap<String, usize>,
+    /// Merged 0-based inclusive hidden + filtered row runs per lowercase sheet name.
+    hidden_rows: HashMap<String, Vec<(u32, u32)>>,
 }
 
 impl Entry {
@@ -219,6 +221,7 @@ impl Registry {
                 bytes: total_bytes,
                 base_bytes,
                 lock_bytes: HashMap::new(),
+                hidden_rows: HashMap::new(),
             },
         );
         Ok(id)
@@ -507,6 +510,35 @@ impl Registry {
             entry.bytes = final_fp.total_bytes().saturating_add(entry.extra_bytes());
         }
         Ok(Applied::Done(json))
+    }
+
+    /// Records the merged, sorted 0-based hidden + filtered row runs for `sheet` on session `id`.
+    pub(crate) fn record_hidden_rows(&self, id: &str, sheet: &str, runs: Vec<(u32, u32)>) {
+        let normalized = normalize_row_runs(runs);
+        let mut inner = lock(&self.inner);
+        if let Some(entry) = inner.sessions.get_mut(id) {
+            let key = sheet.to_ascii_lowercase();
+            if normalized.is_empty() {
+                entry.hidden_rows.remove(&key);
+            } else {
+                entry.hidden_rows.insert(key, normalized);
+            }
+        }
+    }
+
+    /// Returns a copy of the session's recorded 0-based hidden/filtered row runs per lowercase sheet name.
+    pub(crate) fn hidden_rows_map(
+        &self,
+        id: &str,
+        owner: &str,
+    ) -> HashMap<String, Vec<(u32, u32)>> {
+        let inner = lock(&self.inner);
+        inner
+            .sessions
+            .get(id)
+            .filter(|e| e.owner == owner)
+            .map(|e| e.hidden_rows.clone())
+            .unwrap_or_default()
     }
 
     /// Forgets session `id` (it is expired for its page from now on).
@@ -877,6 +909,7 @@ impl ConsorsOfficeIpcRouter {
             "dryRun" => Self::sheet_session_dry_run(entries, owner),
             "summarize" => Self::sheet_session_summarize(entries, owner),
             "vectorOp" => Self::sheet_session_vector_op(entries, owner),
+            "readViewport" | "readWindow" => Self::sheet_session_read_viewport(entries, owner),
             "protectHash" => Self::sheet_protect_hash(entries),
             "protectVerify" => Self::sheet_protect_verify(entries),
             "close" => {

@@ -554,3 +554,61 @@ fn post_api_ipc_hwp_session_roundtrip() {
     let _ = TcpStream::connect(("127.0.0.1", port));
     handle.join().unwrap();
 }
+
+#[test]
+fn copilot_sse_emits_telemetry_phase_frames_over_http() {
+    let upstream = TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream_port = upstream.local_addr().unwrap().port();
+    let upstream_handle = std::thread::spawn(move || {
+        if let Ok((mut conn, _)) = upstream.accept() {
+            let mut req_buf = [0u8; 4096];
+            let _ = conn.read(&mut req_buf);
+            let head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+            let _ = conn.write_all(head.as_bytes());
+            for chunk in [
+                "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"생각 중\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"reply\\\":\\\"완료\\\"}\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n",
+            ] {
+                let _ = conn.write_all(chunk.as_bytes());
+                let _ = conn.flush();
+            }
+        }
+    });
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || serve_http_on_listener(listener, server_stop));
+
+    let payload = format!(
+        "{{\"action\":\"copilot_run\",\"requestId\":\"sse-tel-1\",\"stream\":true,\"mode\":\"ask\",\"module\":\"DOC\",\"prompt\":\"요약\",\"history\":[],\"selection\":{{\"paragraphIndex\":2}},\"context\":{{\"module\":\"DOC\",\"paragraphs\":[]}},\"provider\":{{\"kind\":\"lm_studio\",\"baseUrl\":\"http://127.0.0.1:{upstream_port}/v1\",\"model\":\"test-model\"}}}}"
+    );
+    let body = format!(
+        "{{\"command\":\"run_smart_assistant\",\"payload\":\"{}\"}}",
+        ConsorsOfficeIpcRouter::escape_json_str(&payload)
+    );
+    let req = format!(
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nAccept: text/event-stream\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(req.as_bytes()).unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).unwrap();
+
+    assert!(resp.contains("\"kind\":\"telemetry\""), "{resp}");
+    assert!(resp.contains("\"phaseLabel\":\"thinking\""), "{resp}");
+    assert!(resp.contains("\"phaseLabel\":\"drafting\""), "{resp}");
+    assert!(resp.contains("\"cursorTarget\":\"paragraph:2\""), "{resp}");
+    assert!(resp.contains("event: result\n"), "{resp}");
+
+    stop.store(true, Ordering::Release);
+    let _ = TcpStream::connect(("127.0.0.1", port));
+    handle.join().unwrap();
+    upstream_handle.join().unwrap();
+}

@@ -35,8 +35,12 @@
     }
     const fsRaw = String(st.fontSize || "").trim().toLowerCase();
     if (fsRaw) {
-      const fsNum = Number.parseFloat(fsRaw);
-      if (Number.isFinite(fsNum) && fsNum < 1) return true;
+      const fsMatch = /^(-?\d+(?:\.\d+)?|\.\d+)\s*([a-z%]*)$/.exec(fsRaw);
+      if (fsMatch) {
+        const fsNum = Number.parseFloat(fsMatch[1]);
+        const unit = fsMatch[2];
+        if (Number.isFinite(fsNum) && (fsNum <= 0 || ((unit === "px" || unit === "pt") && fsNum < 1))) return true;
+      }
     }
     const fg = normalizeCssColorToken(st.color);
     const bg = normalizeCssColorToken(st.backgroundColor);
@@ -175,11 +179,85 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       goToPdfPage: (page) => extOps.locatePdfTarget({ page }),
     });
-    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null } = {}) {
+    function serializeDocBlockNode(el) {
+      if (!el) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.serializeDomChildren === "function" && typeof document?.createElement === "function") {
+        const holder = document.createElement("div");
+        if (typeof el.cloneNode === "function") {
+          holder.appendChild(el.cloneNode(true));
+          const list = utils.serializeDomChildren(holder);
+          if (list.length > 0) return list[0];
+        }
+      }
+      return {
+        t: "el",
+        tag: String(el.tagName || "p").toLowerCase(),
+        children: [{ t: "text", v: String(el.textContent || "") }],
+      };
+    }
+
+    function collectDocDeltaIndices(mod, operations, existingBlocks, tracking = false) {
+      if (mod !== "DOC" || !Array.isArray(operations) || operations.length === 0) return null;
+      const existingLen = Array.isArray(existingBlocks) ? existingBlocks.length : 0;
+      const singleEmptyBlock = !tracking && existingLen === 1 && String(existingBlocks[0]?.textContent || "").trim() === "";
+      const indexSet = new Set();
+      let appendCount = 0;
+      for (const op of operations) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "doc.scrub_pii") return null;
+        if (tracking && (kind === "doc.replace_paragraphs" || kind === "doc.append")) return null;
+        if (kind === "doc.replace_span" || kind === "doc.table_patch_rows") {
+          const idx = Number(op?.index);
+          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+        } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+          const idx = Number(op?.paragraphIndex ?? op?.index);
+          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+        } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          for (const rep of op.replacements) {
+            const idx = Number(rep?.index);
+            if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+          }
+        } else if (kind === "doc.replace_paragraphs") {
+          const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+          const end = Number.isInteger(op.endIndex) ? Math.min(Math.max(0, existingLen - 1), op.endIndex) : Math.max(0, existingLen - 1);
+          const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+          if (items.length !== (end - start + 1)) return null;
+          for (let i = start; i <= end; i += 1) indexSet.add(i);
+        } else if (kind === "doc.append") {
+          const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+          const base = singleEmptyBlock ? 0 : existingLen;
+          for (let i = 0; i < items.length; i += 1) indexSet.add(base + appendCount + i);
+          appendCount += items.length;
+        } else {
+          return null;
+        }
+      }
+      if (indexSet.size === 0 || indexSet.size > 64) return null;
+      return Array.from(indexSet).sort((a, b) => a - b);
+    }
+
+    function captureDocBlocksAt(indices) {
+      const editor = document.getElementById("doc-editor");
+      const blocks = docBlocksOf(editor);
+      return indices.map((index) => ({
+        index,
+        node: index < blocks.length ? serializeDocBlockNode(blocks[index]) : null,
+      }));
+    }
+
+    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null, docBlockDelta = null } = {}) {
       if (sheetDeltaRecord) {
         const epochAfter = getHistoryMutationEpoch?.();
         lastUndoEntry = { turnId, sheetDeltaRecord, epoch: epochAfter };
         onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], sheetDeltaRecord, epochAfter });
+        return;
+      }
+      if (docBlockDelta) {
+        if (beforeSnap) commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+        const epochAfter = getHistoryMutationEpoch?.();
+        lastUndoEntry = { turnId, snapshot: beforeSnap || null, docBlockDelta, epoch: epochAfter };
+        onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], docBlockDelta, epochAfter });
         return;
       }
       commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
@@ -190,6 +268,7 @@
     const realTurn = host.__CONSORSOFFICE_COPILOT_REAL_TURN__.createRealPerformance({
       ...deps, document, performer, docBlocksOf, blockText: preview.blockText, buildDocBlockElement, onPresenceCursor,
       isInstantApply: deps.isInstantApply,
+      canAutoScroll,
       isEmbedHwp: () => Boolean(extOps.getEmbedHwpHost()),
       hwpApi: { frame: extOps.getHwpFrame, paragraphRect: extOps.hwpParagraphRect, paragraphInfo: extOps.hwpParagraphInfo, previewText: extOps.previewHwpText },
       applyHwpOperations: (ops) => extOps.applyHwpOperations(ops),
@@ -199,12 +278,21 @@
       commit: (beforeSnap, turnId, mod, locations, commitOpts) => {
         if (mod === "HWP" && extOps.getEmbedHwpHost()) {
           const undoSteps = Number.isInteger(commitOpts?.hwpUndoSteps) && commitOpts.hwpUndoSteps > 0 ? commitOpts.hwpUndoSteps : 1;
+          const afterGeneration = extOps.getHwpSnapshot?.()?.documentGeneration;
           lastUndoEntry = {
             turnId,
             hwpEmbed: true,
-            afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration,
+            afterGeneration,
             undoSteps,
           };
+          onAiEditCommitted?.({
+            module: "HWP",
+            turnId,
+            locations: locations || [],
+            hwpEmbed: true,
+            afterGeneration,
+            undoSteps,
+          });
         } else if (commitOpts?.pendingSheetStep && getSheetHistory()) {
           const sc = getSheetController();
           const activeSh = getActiveSheetName();
@@ -363,7 +451,24 @@
       if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editor?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
         selectedText = clipCodePoints(stripSmugglingChars(sel.getRangeAt(0).toString?.() || ""), MAX_CONTEXT_TEXT_CHARS);
       }
-      return { paragraphs, selectedText, omittedParagraphs: Math.max(0, blocks.length - count), ...(host.__CONSORSOFFICE_COPILOT_INLINE__?.docFlavorMeta?.(document) || {}) };
+      const headingLines = [];
+      for (let i = 0; i < blocks.length && headingLines.length < 64; i += 1) {
+        const tag = String(blocks[i]?.tagName || "").toUpperCase();
+        if (tag === "H1" || tag === "H2" || tag === "H3" || tag === "H4") {
+          const title = String(blocks[i].textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+          if (title) headingLines.push(`[${i}] ${tag} ${title}`);
+        }
+      }
+      const clipBytes = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes
+        || ((t, maxB) => String(t || "").slice(0, Math.floor(maxB / 3)));
+      const outlineSummary = headingLines.length > 0 ? clipBytes(headingLines.join("\n"), 2048) : "";
+      return {
+        paragraphs,
+        selectedText,
+        omittedParagraphs: Math.max(0, blocks.length - count),
+        ...(outlineSummary ? { outlineSummary } : {}),
+        ...(host.__CONSORSOFFICE_COPILOT_INLINE__?.docFlavorMeta?.(document) || {}),
+      };
     }
 
     function blockIndexOf(node, editor) {
@@ -517,15 +622,45 @@
       return clipBytes(rawJson, maxBytes);
     }
 
+    function extractSheetSelectionMeta(frozenSelection) {
+      const sheet = frozenSelection?.sheet || getActiveSheetName();
+      const range = frozenSelection?.range || getSelectionLabel("SHEET") || "A1";
+      const tabs = Object.keys(sheetDataStore || {}).slice(0, 64);
+      return {
+        selection: { sheet, range },
+        context: { sheet: { name: sheet, ...(tabs.length > 0 ? { tabs } : {}), cells: [], deferred: true } },
+      };
+    }
+
+    function probeSheetCellCount(map, limit) {
+      let count = 0;
+      if (!map || typeof map !== "object") return 0;
+      for (const coord in map) {
+        if (!Object.hasOwn(map, coord)) continue;
+        const rec = map[coord];
+        if (!rec || (!rec.formula && String(rec.value ?? "") === "")) continue;
+        count += 1;
+        if (count > limit) return count;
+      }
+      return count;
+    }
+
     async function extractContextAsync(mod = getActiveModule(), options = {}) {
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         return extOps.extractHwpContextAsync(options.target || null);
       }
       if (mod === "SHEET") {
-        const base = extractContext(mod, options);
-        const sheetName = base?.context?.sheet?.name || getActiveSheetName();
-        const totalCells = Number(base?.context?.sheet?.totalCells) || Object.keys(sheetDataStore[sheetName] || {}).length;
-        if (totalCells > MAX_CONTEXT_CELLS) {
+        const sheetName = options.frozenSelection?.sheet || getActiveSheetName();
+        const range = options.frozenSelection?.range || getSelectionLabel("SHEET") || "A1";
+        const sc = getSheetController();
+        const hasSessionBacked = (sheetOps?.getSessionBackedRanges?.(sheetDataStore, sheetName)?.length || 0) > 0;
+        const probedCount = hasSessionBacked
+          ? MAX_CONTEXT_CELLS + 1
+          : probeSheetCellCount(sheetDataStore[sheetName], MAX_CONTEXT_CELLS);
+        const estimatedRows = Number(sheetRowCounts?.[sheetName]) || 0;
+        const isLargeSheet = hasSessionBacked || probedCount > MAX_CONTEXT_CELLS || estimatedRows > MAX_CONTEXT_CELLS;
+
+        if (isLargeSheet) {
           const store = getSheetStoreHelpers();
           let schemaSummary = "";
           if (typeof store?.summarizeSheet === "function") {
@@ -539,37 +674,77 @@
             }
           }
           if (!schemaSummary) {
+            if (sc) sheetDataStore[sheetName] = sc.snapshotDomSheetCells();
             schemaSummary = buildCompactSheetSummaryFallback(sheetName, sheetDataStore[sheetName], 1536);
           }
-          if (schemaSummary && base?.context?.sheet) {
-            base.context.sheet.schemaSummary = schemaSummary;
-            const sc = getSheetController();
-            const explicitRange = options.frozenSelection?.range
-              || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "");
-            const selBounds = explicitRange ? parseSelectionBounds(explicitRange) : null;
-            if (selBounds && Array.isArray(base.context.sheet.cells) && base.context.sheet.cells.length > 0) {
-              const pinnedSel = [];
-              for (const cell of base.context.sheet.cells) {
-                const pt = parseRef(cell.coord);
-                if (
-                  pt
-                  && pt.row >= selBounds.r1 && pt.row <= selBounds.r2
-                  && pt.col >= selBounds.c1 && pt.col <= selBounds.c2
-                ) {
-                  pinnedSel.push(cell);
-                  if (pinnedSel.length >= MAX_LARGE_SHEET_SELECTION_CELLS) break;
-                }
+          const tabs = Object.keys(sheetDataStore || {}).slice(0, 64);
+          const totalCells = Math.max(probedCount, estimatedRows, MAX_CONTEXT_CELLS + 1);
+          const explicitRange = options.frozenSelection?.range
+            || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "")
+            || range;
+          const selBounds = explicitRange ? parseSelectionBounds(explicitRange) : null;
+          const pinnedSel = [];
+          if (selBounds && sheetDataStore?.[sheetName]) {
+            const map = sheetDataStore[sheetName];
+            const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+            const maxR = Math.min(selBounds.r2, selBounds.r1 + MAX_LARGE_SHEET_SELECTION_CELLS - 1);
+            const maxC = Math.min(selBounds.c2, selBounds.c1 + MAX_LARGE_SHEET_SELECTION_CELLS - 1);
+            outerSel:
+            for (let r = selBounds.r1; r <= maxR; r += 1) {
+              if (layout?.rowHidden?.(sheetName, r)) continue;
+              for (let c = selBounds.c1; c <= maxC; c += 1) {
+                if (layout?.colHidden?.(sheetName, c)) continue;
+                const coord = refOf(r, c);
+                const rec = map[coord];
+                if (!rec) continue;
+                const raw = stripSmugglingChars(rec.formula ? String(rec.formula) : String(rec.value ?? ""));
+                const value = stripSmugglingChars(String(rec.value ?? ""));
+                if (!raw && !value) continue;
+                pinnedSel.push({ coord, raw, value });
+                if (pinnedSel.length >= MAX_LARGE_SHEET_SELECTION_CELLS) break outerSel;
               }
-              base.context.sheet.cells = pinnedSel;
-            } else {
-              base.context.sheet.cells = [];
             }
-            base.context.sheet.totalCells = totalCells;
           }
+          return {
+            selection: { sheet: sheetName, range },
+            context: {
+              sheet: {
+                name: sheetName,
+                ...(tabs.length > 0 ? { tabs } : {}),
+                cells: pinnedSel,
+                totalCells,
+                ...(schemaSummary ? { schemaSummary } : {}),
+              },
+            },
+          };
         }
-        return base;
+        return extractContext(mod, options);
       }
       return extractContext(mod, options);
+    }
+
+    async function syncVisibleSheetViewport(viewportRange) {
+      if (!sheetOps?.syncVisibleViewportFromSession || !sheetOps?.getSessionBackedRanges) return null;
+      const activeSheet = getActiveSheetName();
+      if (!activeSheet) return null;
+      const ranges = sheetOps.getSessionBackedRanges(sheetDataStore, activeSheet);
+      if (!Array.isArray(ranges) || ranges.length === 0) return null;
+      const sc = getSheetController();
+      const store = getSheetStoreHelpers();
+      if (!store) return null;
+      const res = await sheetOps.syncVisibleViewportFromSession({
+        sheet: activeSheet,
+        sheetDataStore,
+        sheetRowCounts,
+        store,
+        sheetController: sc,
+        viewportRange,
+      });
+      if (res?.ok && res.syncedCount > 0) {
+        if (typeof sc?.refreshCells === "function") sc.refreshCells(res.syncedRefs);
+        else sc?.restoreDomSheetCells?.(activeSheet);
+      }
+      return res;
     }
 
     function applyCellStyleFields(map, ref, spec) {
@@ -824,6 +999,15 @@
           throw new Error("글자 서식 속성이 비어 있습니다.");
         }
         const blockEl = existing[idx];
+        const hasControls = docHtml?.blockHasControls
+          || ((blk) => {
+            const tag = String(blk?.tagName || "").toLowerCase();
+            if (tag === "table") return false;
+            return Boolean(blk?.querySelector?.('img.doc-inline-image, figure.eo-doc-shape, figure.eo-doc-chart, figure[data-eo-ext-img-target], .eo-textbox, .eo-form-ctrl, .eo-math, [contenteditable="false"]'));
+          });
+        if (hasControls(blockEl)) {
+          throw new Error("개체가 포함된 문단은 글자 서식을 제자리에서 바꿀 수 없습니다.");
+        }
         const plain = String(blockEl.textContent || "");
         let start = Number.isInteger(op.start) ? op.start : -1;
         let end = Number.isInteger(op.end) ? op.end : -1;
@@ -836,38 +1020,75 @@
         if (start < 0 || end <= start || end > plain.length) {
           throw new Error("글자 서식 적용 범위가 올바르지 않습니다.");
         }
-        const before = plain.slice(0, start);
-        const mid = plain.slice(start, end);
-        const after = plain.slice(end);
-        const span = document.createElement("span");
-        span.className = "eo-run";
-        if (fmt.bold === true) { span.dataset.eoBold = "true"; span.style.fontWeight = "bold"; }
-        if (fmt.italic === true) { span.dataset.eoItalic = "true"; span.style.fontStyle = "italic"; }
-        const deco = [];
-        if (fmt.underline === true) { span.dataset.eoUnderline = "true"; deco.push("underline"); }
-        if (fmt.strike === true || fmt.strikethrough === true) { span.dataset.eoStrike = "true"; deco.push("line-through"); }
-        if (deco.length > 0) span.style.textDecoration = deco.join(" ");
-        const color = fmt.textColor || fmt.color;
-        if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color.trim())) {
-          span.dataset.eoColor = color.trim();
-          span.style.color = color.trim();
+        const buildStyledRunSpan = (text) => {
+          const span = document.createElement("span");
+          span.className = "eo-run";
+          if (fmt.bold === true) { span.dataset.eoBold = "true"; span.style.fontWeight = "bold"; }
+          if (fmt.italic === true) { span.dataset.eoItalic = "true"; span.style.fontStyle = "italic"; }
+          const deco = [];
+          if (fmt.underline === true) { span.dataset.eoUnderline = "true"; deco.push("underline"); }
+          if (fmt.strike === true || fmt.strikethrough === true) { span.dataset.eoStrike = "true"; deco.push("line-through"); }
+          if (deco.length > 0) span.style.textDecoration = deco.join(" ");
+          const color = fmt.textColor || fmt.color;
+          if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color.trim())) {
+            span.dataset.eoColor = color.trim();
+            span.style.color = color.trim();
+          }
+          const bg = fmt.shadeColor || fmt.highlight || fmt.backgroundColor;
+          if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg.trim())) {
+            span.dataset.eoHighlight = bg.trim();
+            span.style.backgroundColor = bg.trim();
+          }
+          const fontName = fmt.fontName || fmt.fontFamily;
+          if (typeof fontName === "string" && fontName.trim()) {
+            span.dataset.eoFont = fontName.trim();
+            span.style.fontFamily = fontName.trim();
+          }
+          span.textContent = text;
+          return span;
+        };
+        const textSegments = [];
+        let cursor = 0;
+        const collectTextNodes = (parent) => {
+          const kids = Array.from(parent?.childNodes || []);
+          for (const child of kids) {
+            if (!child) continue;
+            if (child.nodeType === 3) {
+              const t = String(child.nodeValue ?? child.data ?? child.textContent ?? "");
+              textSegments.push({ node: child, start: cursor, end: cursor + t.length, text: t });
+              cursor += t.length;
+            } else if (child.nodeType === 1) {
+              collectTextNodes(child);
+            }
+          }
+        };
+        collectTextNodes(blockEl);
+        if (textSegments.length === 0 && Array.from(blockEl?.childNodes || []).length === 0) {
+          const before = plain.slice(0, start);
+          const mid = plain.slice(start, end);
+          const after = plain.slice(end);
+          if (typeof blockEl.replaceChildren === "function") blockEl.replaceChildren();
+          else blockEl.textContent = "";
+          if (before) blockEl.appendChild(document.createTextNode(before));
+          blockEl.appendChild(buildStyledRunSpan(mid));
+          if (after) blockEl.appendChild(document.createTextNode(after));
+        } else {
+          for (const seg of textSegments) {
+            if (seg.end <= start || seg.start >= end) continue;
+            const parent = seg.node.parentNode || seg.node.parentElement;
+            if (!parent) continue;
+            const localStart = Math.max(0, start - seg.start);
+            const localEnd = Math.min(seg.text.length, end - seg.start);
+            const before = seg.text.slice(0, localStart);
+            const mid = seg.text.slice(localStart, localEnd);
+            const after = seg.text.slice(localEnd);
+            if (!mid) continue;
+            if (before) parent.insertBefore(document.createTextNode(before), seg.node);
+            parent.insertBefore(buildStyledRunSpan(mid), seg.node);
+            if (after) parent.insertBefore(document.createTextNode(after), seg.node);
+            parent.removeChild(seg.node);
+          }
         }
-        const bg = fmt.shadeColor || fmt.highlight || fmt.backgroundColor;
-        if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg.trim())) {
-          span.dataset.eoHighlight = bg.trim();
-          span.style.backgroundColor = bg.trim();
-        }
-        const fontName = fmt.fontName || fmt.fontFamily;
-        if (typeof fontName === "string" && fontName.trim()) {
-          span.dataset.eoFont = fontName.trim();
-          span.style.fontFamily = fontName.trim();
-        }
-        span.textContent = mid;
-        if (typeof blockEl.replaceChildren === "function") blockEl.replaceChildren();
-        else while (blockEl.firstChild) blockEl.removeChild(blockEl.firstChild);
-        if (before) blockEl.appendChild(document.createTextNode(before));
-        blockEl.appendChild(span);
-        if (after) blockEl.appendChild(document.createTextNode(after));
         locations.push({ module: "DOC", label: "문단 " + (idx + 1) + " 글자 서식", paragraphIndex: idx });
         return true;
       }
@@ -889,9 +1110,14 @@
           if (blockEl.dataset) blockEl.dataset.eoAlign = mapped;
         }
         if (fmt.lineSpacing !== undefined) {
-          const ls = Number(fmt.lineSpacing);
-          if (!Number.isFinite(ls) || ls < 0.5 || ls > 5) throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
-          blockEl.style.lineHeight = String(ls);
+          const rawLs = Number(fmt.lineSpacing);
+          let cssLs = NaN;
+          if (Number.isFinite(rawLs)) {
+            if (rawLs >= 50 && rawLs <= 1000) cssLs = rawLs / 100;
+            else if (rawLs >= 0.5 && rawLs <= 5) cssLs = rawLs;
+          }
+          if (!Number.isFinite(cssLs)) throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
+          blockEl.style.lineHeight = String(Math.round(cssLs * 1000) / 1000);
         }
         if (fmt.indent !== undefined) {
           const ind = Number(fmt.indent);
@@ -1230,14 +1456,31 @@
 
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
+        const undoSteps = Number.isInteger(hwpRes.undoSteps) && hwpRes.undoSteps > 0 ? hwpRes.undoSteps : 1;
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
-        return { applied: hwpRes.applied, locations: hwpRes.locations };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps };
+        if (!options.dryRun && !options.noCommit) {
+          onAiEditCommitted?.({
+            module: "HWP",
+            turnId,
+            locations: hwpRes.locations || [],
+            hwpEmbed: true,
+            afterGeneration: hwpRes.afterDocumentGeneration,
+            undoSteps,
+          });
+        }
+        return { applied: hwpRes.applied, locations: hwpRes.locations, undoSteps };
       }
 
       if (mod === "SLIDE") getWorkspacePanels()?.syncActiveSlideDomStylesToDeck?.();
       const sheetHistory = mod === "SHEET" && !options.beforeSnap && !options.dryRun ? getSheetHistory() : null;
       const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope(operations)) : null;
+      const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
+      const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
+      const docDeltaIndices = !options.dryRun && docEditorPre
+        ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking)
+        : null;
+      const beforeDocBlocks = docDeltaIndices ? captureDocBlocksAt(docDeltaIndices) : null;
       const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
       const startEpoch = getHistoryMutationEpoch?.();
       const derivedLocations = [];
@@ -1386,6 +1629,11 @@
         if (pendingSheetStep && !sheetDeltaRecord) {
           const fallbackSnap = beforeSnap || captureWorkspaceSnapshot(false);
           recordCommittedAiTurn(fallbackSnap, turnId, mod, derivedLocations);
+        } else if (docDeltaIndices && beforeDocBlocks) {
+          const afterDocBlocks = captureDocBlocksAt(docDeltaIndices);
+          recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, {
+            docBlockDelta: { module: "DOC", beforeBlocks: beforeDocBlocks, afterBlocks: afterDocBlocks },
+          });
         } else {
           recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, { sheetDeltaRecord });
         }
@@ -1510,6 +1758,7 @@
         const pendingSheetStep = useSheetDelta ? getSheetHistory().begin(computeSheetScope(operations)) : null;
         return realTurn.apply(mod, mode, operations, turnId, segments, beforeSnap, {
           instantApply: false,
+          canAutoScroll: typeof options.canAutoScroll === "function" ? options.canAutoScroll : canAutoScroll,
           ...(pendingSheetStep ? { pendingSheetStep } : {}),
         });
       }
@@ -1654,32 +1903,45 @@
 
     function toSideBySideCompareOps(operations) {
       return sheetOps?.toSideBySideCompareOps
-        ? sheetOps.toSideBySideCompareOps(operations, sheetDataStore, getActiveSheetName())
+        ? sheetOps.toSideBySideCompareOps(operations, sheetDataStore, getActiveSheetName(), {
+          hasSession: Boolean(getSheetStoreHelpers()?.runVectorOp),
+        })
         : operations;
     }
 
     const locateTarget = (loc) => extOps.locateTarget?.(loc, { docBlocksOf }) ?? Promise.resolve(false);
 
     return {
-      getSelectionLabel, freezeSheetSelection, extractContext, extractContextAsync,
+      getSelectionLabel, freezeSheetSelection, extractSheetSelectionMeta, extractContext, extractContextAsync,
+      syncVisibleSheetViewport,
       refreshHwpSnapshot: extOps.refreshHwpSnapshot, getCommandTarget, snapshotTarget,
+      highlightHwpTarget: extOps.highlightHwpTarget,
+      clearHwpHighlight: extOps.clearHwpHighlight,
+      undoHwpTurn: extOps.undoHwpTurn,
       applyOperations, applyOperationsAnimated, pointAtPdfPages, dryRunVerifyOperations,
       executeReadTool, verifyFingerprintAsync, reviewApplyOperations, syncSharedReadTools, getToolRegistry: () => toolRegistry,
       setPresenceCursorHook: (fn) => { presenceCursorHook = typeof fn === "function" ? fn : null; },
       // 쓰던 부분도 적용하지 않고 버린다(새 대화).
-      stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(), whenIdle,
+      stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(),
+      pausePerformance: () => activeRun?.pause?.(),
+      resumePerformance: () => activeRun?.resume?.(),
+      isPerformancePaused: () => Boolean(activeRun?.isPaused?.()),
+      skipPerformance: () => activeRun?.skip?.(),
+      whenIdle,
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).
       normalizeOperations, editProbe, insertBelowOperations, verifyApplyOperations, isPerforming: () => activeRun !== null,
       buildChanges(mod, operations) {
         const list = Array.isArray(operations) ? operations : [];
-        const specialKinds = new Set(["doc.format_span", "doc.format_paragraph", "slide.delete", "slide.reorder", "slide.update_element"]);
+        const specialKinds = mod === "DOC"
+          ? new Set(["doc.format_span", "doc.format_paragraph", "slide.delete", "slide.reorder", "slide.update_element"])
+          : new Set(["slide.delete", "slide.reorder", "slide.update_element"]);
         if (!list.some((op) => specialKinds.has(String(op?.op || op?.type || op?.kind || "").trim()))) {
           return preview.buildChanges(mod, list);
         }
         const entries = [];
         for (const op of list) {
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
-          if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
+          if (mod === "DOC" && (kind === "doc.format_span" || kind === "doc.format_paragraph")) {
             const idx = Number(op.index) || 0;
             entries.push({
               id: "item-" + entries.length,

@@ -19,12 +19,14 @@
         : Boolean(isInstantApply?.());
       if (instant) {
         let applied = false;
+        let instantHwpUndoSteps = 0;
         const locations = [];
         beginGroup();
         try {
           const res = await applyOperations(mod, mode, operations, turnId, { beforeSnap, noCommit: true });
           locations.push(...(res?.locations || []));
           applied = Boolean(res?.applied);
+          instantHwpUndoSteps = Math.max(1, Number(res?.undoSteps) || 1);
         } catch (error) {
           endGroup();
           endRun();
@@ -35,7 +37,7 @@
           if (applied) {
             const commitMeta = {
               ...(pendingSheetStep ? { pendingSheetStep } : {}),
-              hwpUndoSteps: isHwpEmbedTurn() ? 1 : 0,
+              hwpUndoSteps: isHwpEmbedTurn() ? instantHwpUndoSteps : 0,
             };
             commit(beforeSnap, turnId, mod, locations, commitMeta);
           }
@@ -56,7 +58,10 @@
       const cursor = typeof createCursor === "function" ? createCursor() : null;
       let cursorStarted = false;
       let cursorCleaned = false;
-      const runOptions = () => (cursor ? { cursor, resume: cursorStarted } : undefined);
+      const runOptions = () => ({
+        ...(cursor ? { cursor, resume: cursorStarted } : {}),
+        ...(typeof options?.canAutoScroll === "function" ? { canAutoScroll: options.canAutoScroll } : {}),
+      });
       const finishCursor = async (animateExit) => {
         if (!cursor || cursorCleaned) return;
         cursorCleaned = true;
@@ -71,6 +76,7 @@
           cursor.destroy?.();
         }
       };
+      let playbackPaused = false;
       setActiveRun({
         stop() {
           state.stopped = true;
@@ -82,12 +88,27 @@
           current?.discard();
           cursor?.interrupt?.();
         },
+        pause() {
+          playbackPaused = true;
+          current?.pause?.();
+        },
+        resume() {
+          playbackPaused = false;
+          current?.resume?.();
+        },
+        isPaused() {
+          return Boolean(playbackPaused || current?.isPaused?.());
+        },
+        skip() {
+          playbackPaused = false;
+          current?.skip?.();
+        },
       });
       const internal = async (ops) => {
         const res = await applyOperations(mod, mode, ops, turnId, { beforeSnap, noCommit: true });
         locations.push(...res.locations);
         applied = applied || res.applied;
-        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += 1;
+        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += Math.max(1, Number(res.undoSteps) || 1);
       };
       beginGroup();
       try {
@@ -182,6 +203,7 @@
   const HWP_REAL_KINDS = new Set([
     "doc.replace_span", "doc.replace_paragraphs", "doc.append", "doc.insert_below",
     "doc.format_span", "doc.format_paragraph", "doc.table",
+    "doc.table_patch_rows", "doc.suggest_redline", "doc.add_comment", "hwp.fill_template_fields",
   ]);
   const MAX_HWP_REAL_STEPS = 12;
 
@@ -189,7 +211,14 @@
   function createEmbedHwpPlanner({ hwpApi, applyHwpOperations }) {
     const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
     const firstIndexOf = (op, kind) => {
-      if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table") return Number.isInteger(Number(op?.index)) ? Number(op.index) : 0;
+      if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table" || kind === "doc.table_patch_rows") {
+        return Number.isInteger(Number(op?.index)) ? Number(op.index) : 0;
+      }
+      if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        return Number.isInteger(idx) && idx >= 0 ? idx : 0;
+      }
+      if (kind === "hwp.fill_template_fields") return 0;
       if (kind === "doc.append") return "end";
       if (kind === "doc.insert_below" && Array.isArray(op.inserts) && op.inserts.length > 0) return Number(op.inserts[0]?.after) || 0;
       if (kind === "doc.replace_paragraphs") {
@@ -218,7 +247,7 @@
           if (typeof raw === "string") return /^<(?:table|ul|ol|h[1-6]|blockquote)\b/i.test(raw.trim());
           return Boolean(raw && typeof raw === "object" && (raw.table || raw.list || Array.isArray(raw.rows) || Array.isArray(raw.items) || (Number.isInteger(raw.heading) && raw.heading > 0)));
         };
-        let stepStructural = kind === "doc.table";
+        let stepStructural = kind === "doc.table" || kind === "doc.table_patch_rows";
         if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function") {
           // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
           const cpLen = (s) => Array.from(String(s ?? "")).length;
@@ -354,6 +383,7 @@
       win: host,
       createCursor,
       createTypist,
+      canAutoScroll: deps.canAutoScroll,
       onPresenceCursor: deps.onPresenceCursor,
       captureSnapshot: () => deps.captureWorkspaceSnapshot(false),
       restoreSnapshot: deps.restoreWorkspaceSnapshot,

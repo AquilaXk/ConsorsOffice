@@ -154,6 +154,26 @@ pub type ChunkSink<'a> = dyn FnMut(&[u8]) -> ChunkSinkAction + 'a;
 pub type CopilotStreamClient<'a> =
     dyn Fn(&CopilotLlmRequest, &mut ChunkSink<'_>) -> Result<String, WireTransportError> + 'a;
 
+/// 스트림 텔레메트리 레이블·대상 문자열 상한과 스트림당 최대 텔레메트리 발행 건수.
+pub const MAX_TELEMETRY_LABEL_BYTES: usize = 64;
+pub const MAX_TELEMETRY_TARGET_BYTES: usize = 128;
+pub const MAX_TELEMETRY_EVENTS_PER_STREAM: u32 = 32;
+
+/// Strips ASCII control characters and truncates `raw` on a UTF-8 char boundary to at most `max_bytes`.
+pub fn sanitize_telemetry_field(raw: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_bytes));
+    for ch in raw.trim().chars() {
+        if ch.is_control() {
+            continue;
+        }
+        if out.len().saturating_add(ch.len_utf8()) > max_bytes {
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// 스트림 진행 텔레메트리(커서·단계·영향 범위·경고 셀). Tauri 이벤트 권한 없이 기존 채널·SSE를 재사용한다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CopilotStreamTelemetry<'a> {

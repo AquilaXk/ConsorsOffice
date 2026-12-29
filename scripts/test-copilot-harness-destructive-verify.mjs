@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
+import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
 const UI = (name) => fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
 
@@ -311,4 +312,152 @@ test("P1-3: cross-module dry-run validates DOC (redline/comment/table_patch/form
   );
   assert.equal(hwpBadTable.ok, false, "HWP dry-run catches inline=true on multi-page table (>=15 rows)");
   assert.ok(hwpBadTable.issues.some((m) => m.includes("글자처럼 취급") || m.includes("다중")));
+});
+
+test("Wave 3 regressions: DOC format_paragraph percent lineSpacing, format_span rich preservation & hasControls, hidden em/rem, HWP buildChanges, MCP --serve skip, and compaction", async () => {
+  const harness = await createWorkspaceHarness({});
+  const env = harness.sandbox;
+  const document = harness.document;
+  if (typeof env.__CONSORSOFFICE_COPILOT_VERIFY_OPS__ !== "function") {
+    loadUiModule(UI("chunks/copilot.bundle.js"), env);
+  }
+
+  const verify = env.__CONSORSOFFICE_COPILOT_VERIFY_OPS__;
+  const editor = document.getElementById("doc-editor");
+  editor.replaceChildren();
+
+  const p0 = document.createElement("p");
+  const strongEl = document.createElement("strong");
+  strongEl.textContent = "중요 ";
+  const linkEl = document.createElement("a");
+  linkEl.href = "https://example.org";
+  linkEl.textContent = "링크";
+  p0.appendChild(strongEl);
+  p0.appendChild(document.createTextNode("본문 텍스트 "));
+  p0.appendChild(linkEl);
+  editor.appendChild(p0);
+
+  const pImg = document.createElement("p");
+  const img = document.createElement("img");
+  img.className = "doc-inline-image";
+  pImg.appendChild(img);
+  pImg.appendChild(document.createTextNode("캡션"));
+  editor.appendChild(pImg);
+
+  const pHidden = document.createElement("p");
+  const visibleEm = document.createElement("span");
+  visibleEm.style.fontSize = "0.85em";
+  visibleEm.textContent = "보이는 주석";
+  const hiddenPx = document.createElement("span");
+  hiddenPx.style.fontSize = "0.5px";
+  hiddenPx.textContent = "숨김 인젝션";
+  pHidden.appendChild(visibleEm);
+  pHidden.appendChild(hiddenPx);
+  editor.appendChild(pHidden);
+
+  const docBlocksOf = (el) => Array.from(el.children);
+  const dryBadLs = await verify(
+    "DOC",
+    [{ kind: "doc.format_paragraph", index: 0, format: { lineSpacing: 15 } }],
+    { document, liveEditor: editor, docBlocksOf, buildDocBlockElement: () => document.createElement("p") },
+  );
+  assert.equal(dryBadLs.ok, false, "DOC dry-run rejects out-of-range lineSpacing (15)");
+
+  const dryGoodLs = await verify(
+    "DOC",
+    [{ kind: "doc.format_paragraph", index: 0, format: { lineSpacing: 150, alignment: "center" } }],
+    { document, liveEditor: editor, docBlocksOf, buildDocBlockElement: () => document.createElement("p") },
+  );
+  assert.equal(dryGoodLs.ok, true, "DOC dry-run accepts Rust integer percent lineSpacing (150)");
+
+  const dryControlsSpan = await verify(
+    "DOC",
+    [{ kind: "doc.format_span", index: 1, search: "캡션", format: { bold: true } }],
+    { document, liveEditor: editor, docBlocksOf, buildDocBlockElement: () => document.createElement("p") },
+  );
+  assert.equal(dryControlsSpan.ok, false, "DOC dry-run rejects doc.format_span on paragraph with inline controls");
+
+  const actions = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document,
+    getActiveModule: () => "DOC",
+    getHwpHost: () => ({ usesLegacy: () => false, getStatus: () => "ready", onChange: () => () => {} }),
+    getWorkspacePanels: () => ({}),
+    captureWorkspaceSnapshot: () => ({}),
+    restoreWorkspaceSnapshot: async () => {},
+    commitDeferredUndoSnapshot: () => {},
+    getHistoryMutationEpoch: () => 1,
+    recordCommittedAiTurn: () => {},
+    noteActivity: () => {},
+  });
+
+  // Apply doc.format_paragraph with percent lineSpacing=150 -> CSS lineHeight="1.5"
+  await actions.applyOperations("DOC", "edit", [
+    { op: "doc.format_paragraph", index: 0, format: { lineSpacing: 150, alignment: "center" } },
+  ], "t-ls");
+  assert.equal(p0.style.lineHeight, "1.5");
+  assert.equal(p0.style.textAlign, "center");
+
+  // Apply doc.format_span on rich paragraph -> preserves sibling <strong> and <a> nodes!
+  await actions.applyOperations("DOC", "edit", [
+    { op: "doc.format_span", index: 0, search: "본문", format: { bold: true } },
+  ], "t-span");
+  assert.ok(p0.querySelector("strong"), "sibling <strong> must survive doc.format_span");
+  assert.ok(p0.querySelector("a"), "sibling <a> must survive doc.format_span");
+  assert.equal(p0.querySelector("span.eo-run")?.textContent, "본문");
+  assert.equal(p0.textContent, "중요 본문 텍스트 링크");
+
+  // Apply doc.format_span on control paragraph fails closed
+  await assert.rejects(
+    () => actions.applyOperations("DOC", "edit", [
+      { op: "doc.format_span", index: 1, search: "캡션", format: { bold: true } },
+    ], "t-ctrl"),
+    /개체/,
+  );
+
+  // 2. isHiddenInlineElement keeps 0.85em while stripping 0.5px
+  const ctx = actions.extractContext("DOC");
+  assert.ok(ctx.context.doc.paragraphs[2].includes("보이는 주석"), "0.85em span must remain visible in DOC context");
+  assert.ok(!ctx.context.doc.paragraphs[2].includes("숨김 인젝션"), "0.5px span must be stripped from DOC context");
+
+  // 3. HWP buildChanges delegates to preview -> Korean summary + hwpIndex
+  const hwpChanges = actions.buildChanges("HWP", [
+    { op: "doc.format_span", index: 0, search: "제목", format: { bold: true } },
+    { op: "doc.format_paragraph", index: 0, format: { alignment: "center" } },
+  ]);
+  const hwpEntries = Array.isArray(hwpChanges?.entries) ? hwpChanges.entries : [];
+  assert.ok(
+    hwpEntries.some((c) => JSON.stringify(c).includes("굵게")),
+    "HWP doc.format_span buildChanges must produce Korean 굵게 summary",
+  );
+  assert.ok(
+    hwpEntries.some((c) => JSON.stringify(c).includes("가운데 정렬")),
+    "HWP doc.format_paragraph buildChanges must produce Korean 가운데 정렬 summary",
+  );
+
+  // 4. copilot-mcp-ui skips copilot_mcp_list_tools in non-desktop (--serve) mode
+  let serveIpcCalls = 0;
+  env.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => false };
+  const serveMcp = env.__CONSORSOFFICE_COPILOT_MCP_UI__.createCopilotMcpClient({
+    invokeIpc: async () => { serveIpcCalls += 1; throw new Error("400"); },
+  });
+  const serveTools = await serveMcp.refresh({ force: true });
+  assert.deepEqual(serveTools, []);
+  assert.equal(serveIpcCalls, 0, "--serve mode must not invoke copilot_mcp_list_tools");
+
+  // 5. pushStepPair compacts step.toolResults[].output on budget overflow
+  const compactor = env.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__.createLoopCompactor({ maxLoopBytes: 400 });
+  const steps = [];
+  const bigOut = "가".repeat(400);
+  compactor.pushStepPair(steps, "조회 1", "결과 1", {
+    toolCalls: [{ id: "c1", name: "read_doc_blocks", arguments: {} }],
+    toolResults: [{ toolCallId: "c1", name: "read_doc_blocks", output: bigOut }],
+  });
+  compactor.pushStepPair(steps, "조회 2", "결과 2", {
+    toolCalls: [{ id: "c2", name: "read_doc_blocks", arguments: {} }],
+    toolResults: [{ toolCallId: "c2", name: "read_doc_blocks", output: "짧은 결과" }],
+  });
+  assert.ok(
+    steps[1].toolResults[0].output.includes("[단계 영수증]"),
+    "pushStepPair must compact step.toolResults[].output on budget overflow",
+  );
 });

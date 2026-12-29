@@ -137,7 +137,9 @@
         const row = Array.from(document.querySelectorAll("tr.base-grid-row"))[target.rowIndex];
         const rowRect = session.visibleRect(row);
         if (!rowRect) return { typed: 0 };
-        row.scrollIntoView?.({ block: "nearest" });
+        if (!session.canAutoScroll || session.canAutoScroll()) {
+          row.scrollIntoView?.({ block: "nearest" });
+        }
         cursor.setSelection([rowRect]);
         await session.clickAt(session.visibleRect(cellOf(row, target.fieldName)) || rowRect);
         if (!session.stopped()) await session.hold(HOLD_MS);
@@ -167,7 +169,7 @@
         const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__CONSORSOFFICE_BOARD_STUDIO__ || null;
         let box = null;
         let prevBoxes = target.drawn;
-        if (spatial?.panBoardToBounds && studio?._styleHooks?.getMutableState?.()?.viewport) {
+        if ((!session.canAutoScroll || session.canAutoScroll()) && spatial?.panBoardToBounds && studio?._styleHooks?.getMutableState?.()?.viewport) {
           await spatial.panBoardToBounds(studio, target.frame, {
             canvasRect: canvas,
             cursor,

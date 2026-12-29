@@ -35,7 +35,7 @@ export const EMBED_CAPABILITIES = [
   'host-fonts-v1',
   // ConsorsOffice extension: setDragOver RPC (the shell shows the drop highlight on the editor's scroll container while a file is dragged over the window).
   'drag-over-v1',
-  // ConsorsOffice extension: readParagraphRange, applyCopilotEdits and previewCopilotText RPCs for the shell Copilot panel.
+  // ConsorsOffice extension: readParagraphRange, applyCopilotEdits, suggestRedline, addComment, fillTemplateFields, highlightTarget, clearHighlight and previewCopilotText RPCs for the shell Copilot panel.
   'copilot-v1',
   // ConsorsOffice extension: getSelectionStart RPC (where a selection starts, or the caret when there is none, read only).
   'selection-start-v1',

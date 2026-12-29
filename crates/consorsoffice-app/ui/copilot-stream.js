@@ -405,7 +405,7 @@
    * 단일 요청의 증분 스트림 조립기. `{ requestId, seq, text }`를 순번대로 받아 누적 텍스트를 갱신하고 `onText(shown)`을 호출한다.
    * 다른 요청 조각이나 비문자열 페이로드는 무시하며, 순번이 어긋나면 스트림을 중단하고 최종 응답(`finish`) 시점의 본문 반영에 맡긴다.
    */
-  function createStreamSession({ requestId, onText }) {
+  function createStreamSession({ requestId, onText, onTelemetry }) {
     let raw = "";
     let expectedSeq = 0;
     let closed = false;
@@ -433,10 +433,29 @@
     };
 
     return {
-      /** 순번에 맞는 프레임이면 반영하고 `true`를 반환한다. */
+      /** 순번에 맞는 프레임이면 반영하고 `true`를 반환한다. `kind === "telemetry"`는 64 KiB 파싱 상한 이후에도 수신한다. */
       accept(piece) {
-        if (closed || sequenceBroken || parseHalted) return false;
-        if (!piece || piece.requestId !== requestId || typeof piece.text !== "string") {
+        if (closed || sequenceBroken) return false;
+        if (!piece || piece.requestId !== requestId) {
+          return false;
+        }
+        if (piece.kind === "telemetry") {
+          if (piece.seq !== expectedSeq) {
+            sequenceBroken = true;
+            return false;
+          }
+          expectedSeq += 1;
+          onTelemetry?.({
+            requestId: piece.requestId,
+            seq: piece.seq,
+            kind: "telemetry",
+            phaseLabel: typeof piece.phaseLabel === "string" ? piece.phaseLabel : "",
+            cursorTarget: typeof piece.cursorTarget === "string" ? piece.cursorTarget : "",
+            affectedBounds: typeof piece.affectedBounds === "string" ? piece.affectedBounds : "",
+          });
+          return true;
+        }
+        if (typeof piece.text !== "string") {
           return false;
         }
         if (piece.seq !== expectedSeq) {
@@ -444,6 +463,7 @@
           return false;
         }
         expectedSeq += 1;
+        if (parseHalted) return false;
         raw += piece.text;
         updateVisibleText();
         return true;

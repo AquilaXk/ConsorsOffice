@@ -519,7 +519,7 @@ impl RpcError {
 struct StdioClient {
     child: Child,
     stdin: Option<ChildStdin>,
-    rx: Receiver<ChannelMessage>,
+    rx: Option<Receiver<ChannelMessage>>,
     reader: Option<JoinHandle<()>>,
     next_id: u64,
 }
@@ -579,7 +579,7 @@ impl StdioClient {
         Ok(Self {
             child,
             stdin: Some(stdin),
-            rx,
+            rx: Some(rx),
             reader: Some(reader),
             next_id: 1,
         })
@@ -646,7 +646,12 @@ impl StdioClient {
                     "로컬 MCP 서버 응답 시간이 초과되었습니다.".to_string(),
                 ));
             }
-            let line = match self.rx.recv_timeout(remaining) {
+            let Some(rx) = self.rx.as_ref() else {
+                return Err(RpcError::TransportBroken(
+                    "로컬 MCP 서버 연결이 닫혔습니다.".to_string(),
+                ));
+            };
+            let line = match rx.recv_timeout(remaining) {
                 Ok(ChannelMessage::Line(line)) => line,
                 Ok(ChannelMessage::Error) => {
                     return Err(RpcError::TransportBroken(
@@ -743,6 +748,7 @@ impl StdioClient {
 impl Drop for StdioClient {
     fn drop(&mut self) {
         drop(self.stdin.take());
+        drop(self.rx.take());
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(reader) = self.reader.take() {
@@ -1227,6 +1233,22 @@ impl McpSessionPool {
         }
     }
 
+    fn evict_server(&self, server_id: &str) {
+        let removed = {
+            let mut map = self
+                .slots
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            map.remove(server_id)
+        };
+        if let Some(slot_arc) = removed {
+            let mut slot = slot_arc
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            slot.session = None;
+        }
+    }
+
     /// Lists tools across configured local MCP servers using the persistent pool and tool cache,
     /// sanitizing descriptions/schemas (Stage 1) and attaching local/enterprise approval tiers (Stage 2).
     pub fn list_tools(
@@ -1245,6 +1267,24 @@ impl McpSessionPool {
         let mut audit_records = Vec::with_capacity(servers.len());
 
         for server in &servers {
+            if !policy.is_server_allowed(&server.id) {
+                self.evict_server(&server.id);
+                server_statuses.push(McpClientServerStatus {
+                    id: server.id.clone(),
+                    label: server.label.clone(),
+                    connected: false,
+                    tool_count: 0,
+                });
+                audit_records.push(McpListAuditRecord {
+                    server_id: server.id.clone(),
+                    outcome: "blocked",
+                    error_kind: Some("server_not_allowed"),
+                    cached: false,
+                    tool_count: 0,
+                    latency_ms: 0,
+                });
+                continue;
+            }
             let FetchServerToolsOutcome {
                 result,
                 cached,
@@ -1971,6 +2011,105 @@ done
         pool.evict_idle_at(Instant::now() + IDLE_TTL + Duration::from_secs(1));
         assert_eq!(pool.pool_status().active_servers, 0);
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stdio_client_drop_does_not_deadlock_when_sync_channel_is_full() {
+        let dir = temp_dir("drop-full-channel");
+        let marker = dir.join("written.marker");
+        let body = format!(
+            "#!/bin/sh\ni=0\nwhile [ $i -lt 32 ]; do\n  printf '{{\"jsonrpc\":\"2.0\",\"method\":\"noise\",\"params\":%d}}\\n' \"$i\"\n  i=$((i + 1))\ndone\nprintf 'done' > '{}'\nsleep 10\n",
+            marker.display()
+        );
+        let script = write_fake_server(&dir, "noisy.sh", &body);
+        let server = LocalMcpServer {
+            target_id: "app_mcp_profile".to_string(),
+            id: "noisy".to_string(),
+            label: "noisy".to_string(),
+            command: script.to_string_lossy().into_owned(),
+            args: Vec::new(),
+            env: Vec::new(),
+        };
+        let client = StdioClient::spawn(&server).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !marker.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            marker.exists(),
+            "noisy server must write >8 lines before drop"
+        );
+        // Drop must close rx before joining the reader thread; otherwise sync_channel(8) deadlocks.
+        drop(client);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_tools_blocks_disallowed_server_before_spawning_and_evicts_slot() {
+        let dir = temp_dir("disallow-list-tools");
+        let spawn_marker = dir.join("spawned.marker");
+        let blocked_body = format!(
+            "#!/bin/sh\nprintf 'spawned' > '{}'\nexit 0\n",
+            spawn_marker.display()
+        );
+        let blocked_script = write_fake_server(&dir, "blocked.sh", &blocked_body);
+        let live_script = write_fake_server(&dir, "live.sh", pid_echo_server_body());
+        let doc = config_doc(json!({
+            "blocked_srv": { "command": blocked_script.to_str().unwrap() },
+            "live_srv": { "command": live_script.to_str().unwrap() }
+        }));
+        let docs = [("app_mcp_profile", &doc)];
+        let pool = McpSessionPool::with_default_config();
+
+        let servers = collect_local_servers(&docs);
+        let blocked_id = servers
+            .iter()
+            .find(|s| s.label == "blocked_srv")
+            .unwrap()
+            .id
+            .clone();
+        let live_id = servers
+            .iter()
+            .find(|s| s.label == "live_srv")
+            .unwrap()
+            .id
+            .clone();
+
+        // First allow only live_srv: blocked_srv must never be spawned.
+        let mut policy = McpApprovalPolicy {
+            allowed_server_ids: vec![live_id.clone()],
+            ..McpApprovalPolicy::default()
+        };
+        let first = pool.list_tools(&docs, &policy, true);
+        assert!(
+            !spawn_marker.exists(),
+            "disallowed MCP server binary must never be spawned during list_tools"
+        );
+        let blocked_audit = first
+            .audit_records
+            .iter()
+            .find(|r| r.server_id == blocked_id)
+            .unwrap();
+        assert_eq!(blocked_audit.outcome, "blocked");
+        assert_eq!(blocked_audit.error_kind, Some("server_not_allowed"));
+        assert!(pool.active_child_pid(&live_id).is_some());
+
+        // Tightening policy later must evict the previously live slot and record a blocked audit entry.
+        policy.allowed_server_ids = vec!["other_srv".to_string()];
+        let second = pool.list_tools(&docs, &policy, false);
+        assert!(pool.active_child_pid(&live_id).is_none());
+        let live_audit = second
+            .audit_records
+            .iter()
+            .find(|r| r.server_id == live_id)
+            .unwrap();
+        assert_eq!(live_audit.outcome, "blocked");
+        assert_eq!(live_audit.error_kind, Some("server_not_allowed"));
+
+        pool.shutdown();
         let _ = fs::remove_dir_all(&dir);
     }
 }

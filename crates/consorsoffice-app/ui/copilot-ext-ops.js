@@ -7,16 +7,105 @@
   const MAX_CONTEXT_TEXT_CHARS = 24000;
   const MAX_PDF_SEARCH_HITS = 20;
   const HWP_SURROUNDING_WINDOW = 16;
-  // The HWP editor's snapshot holds up to 2048 paragraphs; the page applies at most 64 operations at once.
-  const MAX_HWP_PARAGRAPH_INDEX = 2047;
+  // Dynamic paragraph indexing bounded by document totalParagraphs with a fail-closed sanity cap and per-batch cap.
+  const MAX_HWP_PARAGRAPH_SANITY_CAP = 100000;
+  const MAX_HWP_RANGE_BATCH = 2048;
   const MAX_HWP_ITEMS = 2048;
   const MAX_HWP_OPERATIONS = 64;
   const MAX_HWP_OUTLINE_SUMMARY_BYTES = 1536;
   const MAX_HWP_TABLE_PATCH_ROWS = 256;
   const MAX_HWP_TABLE_PATCH_CELLS = 4096;
   const MAX_HWP_TABLE_PATCH_BYTES = 256 * 1024;
+  const MAX_HWP_TEMPLATE_FIELDS = 128;
+  const MAX_HWP_TEMPLATE_KEY_BYTES = 128;
+  const MAX_HWP_TEMPLATE_VAL_BYTES = 8 * 1024;
+  const MAX_HWP_TEMPLATE_BYTES = 128 * 1024;
+  const MAX_HWP_HIGHLIGHT_LABEL_BYTES = 64;
+  const MAX_HWP_AUTHOR_BYTES = 256;
+  const MAX_HWP_COMMENT_BYTES = 8 * 1024;
+  const HWP_CHANGE_DEBOUNCE_MS = 350;
+  const FORBIDDEN_FIELD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  const FIELD_CONTROL_RE = /[\u0000-\u001F\u007F]/;
   const UTF8_ENC = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const utf8Bytes = (text) => (UTF8_ENC ? UTF8_ENC.encode(String(text ?? "")).byteLength : String(text ?? "").length * 3);
+  const clipUtf8 = (text, maxBytes) => {
+    const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes;
+    if (typeof fn === "function") return fn(String(text ?? ""), maxBytes);
+    let s = String(text ?? "");
+    while (s.length > 0 && utf8Bytes(s) > maxBytes) {
+      s = s.slice(0, Math.max(0, s.length - Math.max(1, Math.ceil((utf8Bytes(s) - maxBytes) / 3))));
+    }
+    return s;
+  };
+
+  function maxHwpParagraphIndex(totalParagraphs) {
+    const total = Number(totalParagraphs);
+    if (Number.isInteger(total) && total > 0) {
+      return Math.min(total - 1, MAX_HWP_PARAGRAPH_SANITY_CAP - 1);
+    }
+    return MAX_HWP_PARAGRAPH_SANITY_CAP - 1;
+  }
+
+  function makeUnsupportedBridgeError(method, cause) {
+    const err = new Error(`HWP 편집기 브리지가 해당 기능(${method})을 지원하지 않습니다.`);
+    err.code = "HWP_BRIDGE_UNSUPPORTED_METHOD";
+    err.method = method;
+    if (cause) err.cause = cause;
+    return err;
+  }
+
+  function isUnsupportedBridgeError(err) {
+    const msg = String(err?.message || err || "").toLowerCase();
+    return msg.includes("unknown method") || msg.includes("unsupported") || msg.includes("not supported") || msg.includes("not implemented") || msg.includes("method not found");
+  }
+
+  function normalizeTemplateFields(rawFields) {
+    const out = Object.create(null);
+    let count = 0;
+    let totalBytes = 0;
+    const addEntry = (rawKey, rawVal) => {
+      const name = String(rawKey ?? "").trim();
+      if (!name || FORBIDDEN_FIELD_KEYS.has(name) || FIELD_CONTROL_RE.test(name)) {
+        throw new Error(`HWP 양식 필드 이름이 올바르지 않습니다: ${name}`);
+      }
+      if (Object.hasOwn(out, name)) {
+        throw new Error(`HWP 양식 필드 이름이 중복되었습니다: ${name}`);
+      }
+      const keyBytes = utf8Bytes(name);
+      if (keyBytes > MAX_HWP_TEMPLATE_KEY_BYTES) {
+        throw new Error(`HWP 양식 필드 이름이 허용 상한(${MAX_HWP_TEMPLATE_KEY_BYTES}B)을 초과했습니다.`);
+      }
+      const value = String(rawVal ?? "");
+      const valBytes = utf8Bytes(value);
+      if (valBytes > MAX_HWP_TEMPLATE_VAL_BYTES) {
+        throw new Error(`HWP 양식 필드 값이 허용 상한(${MAX_HWP_TEMPLATE_VAL_BYTES}B)을 초과했습니다.`);
+      }
+      count += 1;
+      if (count > MAX_HWP_TEMPLATE_FIELDS) {
+        throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
+      }
+      totalBytes += keyBytes + valBytes;
+      if (totalBytes > MAX_HWP_TEMPLATE_BYTES) {
+        throw new Error("HWP 양식 필드 데이터가 허용 상한(128KiB)을 초과했습니다.");
+      }
+      out[name] = value;
+    };
+
+    if (Array.isArray(rawFields)) {
+      for (const item of rawFields) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        addEntry(item.name ?? item.field ?? item.key, item.value ?? item.text);
+      }
+    } else if (rawFields && typeof rawFields === "object") {
+      for (const key of Object.keys(rawFields)) {
+        addEntry(key, rawFields[key]);
+      }
+    }
+    if (count === 0) {
+      throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
+    }
+    return out;
+  }
 
   function plainTextFromDocItem(item) {
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
@@ -282,9 +371,36 @@
     } = deps;
     const { clipCodePoints } = host.__CONSORSOFFICE_COPILOT_TEXT__;
 
+    const scheduleTimeout = typeof deps.setTimeout === "function"
+      ? deps.setTimeout
+      : (typeof host.setTimeout === "function" ? host.setTimeout.bind(host) : setTimeout);
+    const cancelTimeout = typeof deps.clearTimeout === "function"
+      ? deps.clearTimeout
+      : (typeof host.clearTimeout === "function" ? host.clearTimeout.bind(host) : clearTimeout);
+    const changeDebounceMs = Number.isFinite(Number(deps.hwpChangeDebounceMs))
+      ? Math.max(0, Number(deps.hwpChangeDebounceMs))
+      : HWP_CHANGE_DEBOUNCE_MS;
+
     // Most recent HWP read snapshot for synchronous selection badge, preview diff, and fingerprint checks.
     let cachedHwpSnapshot = null;
     let boundHwpHost = null;
+    let pendingChangeTimer = null;
+    let inflightSnapshotRefresh = null;
+    const inflightParagraphFetches = new Map();
+
+    function clearPendingChangeRefresh() {
+      if (pendingChangeTimer === null) return;
+      cancelTimeout(pendingChangeTimer);
+      pendingChangeTimer = null;
+    }
+
+    function scheduleDebouncedHwpRefresh() {
+      clearPendingChangeRefresh();
+      pendingChangeTimer = scheduleTimeout(() => {
+        pendingChangeTimer = null;
+        void refreshHwpSnapshot().catch(() => {});
+      }, changeDebounceMs);
+    }
 
     function ensureHwpHostListeners(h) {
       if (!h || h === boundHwpHost) return;
@@ -296,9 +412,11 @@
         } else if (cachedHwpSnapshot && ev?.payload?.reason !== "dirty_changed") {
           cachedHwpSnapshot.documentGeneration += 1;
         }
-        void refreshHwpSnapshot().catch(() => {});
+        // Debounce snapshot reads so typing never fires a 64 KiB readParagraphRange(0, 200) per keystroke.
+        scheduleDebouncedHwpRefresh();
       });
       h.onStatus?.((status) => {
+        clearPendingChangeRefresh();
         if (status === "ready") void refreshHwpSnapshot().catch(() => {});
         else cachedHwpSnapshot = null;
       });
@@ -313,58 +431,75 @@
     ensureHwpHostListeners(getHwpHost?.());
 
     async function refreshHwpSnapshot(span = null) {
+      clearPendingChangeRefresh();
       const hwp = getEmbedHwpHost();
       if (!hwp) {
         cachedHwpSnapshot = null;
         return null;
       }
-      const head = await hwp.call("readParagraphRange", { startIndex: 0, count: MAX_CONTEXT_PARAGRAPHS });
-      const byIndex = new Map();
-      for (const p of head?.paragraphs || []) {
-        byIndex.set(p.index, p);
-      }
-      const sel = head?.selection || { hasSelection: false, text: "", startParagraphIndex: 0, endParagraphIndex: 0 };
-      const targetStart = span ? span.start : (sel.hasSelection ? sel.startParagraphIndex : -1);
-      const targetEnd = span ? span.end : (sel.hasSelection ? sel.endParagraphIndex : -1);
-      const missingTarget = targetStart >= 0 && (!byIndex.has(targetStart) || (targetEnd >= targetStart && !byIndex.has(targetEnd)));
-
-      if ((targetEnd >= MAX_CONTEXT_PARAGRAPHS || (head?.truncatedByBytes && missingTarget)) && head?.totalParagraphs > 0) {
-        const winStart = Math.max(0, targetStart - HWP_SURROUNDING_WINDOW);
-        const winEnd = Math.min(head.totalParagraphs - 1, targetEnd + HWP_SURROUNDING_WINDOW);
-        const count = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - winStart + 1));
-        const extra = await hwp.call("readParagraphRange", { startIndex: winStart, count });
-        for (const p of extra?.paragraphs || []) {
+      const prevSnap = cachedHwpSnapshot;
+      const work = (async () => {
+        const head = await hwp.call("readParagraphRange", { startIndex: 0, count: MAX_CONTEXT_PARAGRAPHS });
+        const nextGen = Number(head?.documentGeneration || 0);
+        const byIndex = new Map();
+        if (prevSnap && prevSnap.documentGeneration === nextGen && prevSnap.byIndex) {
+          for (const [k, v] of prevSnap.byIndex) {
+            if (byIndex.size >= MAX_HWP_ITEMS) break;
+            byIndex.set(k, v);
+          }
+        }
+        for (const p of head?.paragraphs || []) {
           byIndex.set(p.index, p);
         }
-        for (let attempt = 0; attempt < 4 && targetStart >= 0; attempt += 1) {
-          let firstMissing = -1;
-          for (let idx = targetStart; idx <= Math.max(targetStart, targetEnd); idx += 1) {
-            if (!byIndex.has(idx)) {
-              firstMissing = idx;
-              break;
-            }
-          }
-          if (firstMissing < 0) break;
-          const fallbackCount = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - firstMissing + 1));
-          const direct = await hwp.call("readParagraphRange", { startIndex: firstMissing, count: fallbackCount });
-          const fetched = direct?.paragraphs || [];
-          if (fetched.length === 0) break;
-          for (const p of fetched) {
+        const sel = head?.selection || { hasSelection: false, text: "", startParagraphIndex: 0, endParagraphIndex: 0 };
+        const targetStart = span ? span.start : (sel.hasSelection ? sel.startParagraphIndex : -1);
+        const targetEnd = span ? span.end : (sel.hasSelection ? sel.endParagraphIndex : -1);
+        const missingTarget = targetStart >= 0 && (!byIndex.has(targetStart) || (targetEnd >= targetStart && !byIndex.has(targetEnd)));
+
+        if ((targetEnd >= MAX_CONTEXT_PARAGRAPHS || (head?.truncatedByBytes && missingTarget)) && head?.totalParagraphs > 0) {
+          const winStart = Math.max(0, targetStart - HWP_SURROUNDING_WINDOW);
+          const winEnd = Math.min(head.totalParagraphs - 1, targetEnd + HWP_SURROUNDING_WINDOW);
+          const count = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - winStart + 1));
+          const extra = await hwp.call("readParagraphRange", { startIndex: winStart, count });
+          for (const p of extra?.paragraphs || []) {
             byIndex.set(p.index, p);
           }
-          if (!byIndex.has(firstMissing)) break;
+          for (let attempt = 0; attempt < 4 && targetStart >= 0; attempt += 1) {
+            let firstMissing = -1;
+            for (let idx = targetStart; idx <= Math.max(targetStart, targetEnd); idx += 1) {
+              if (!byIndex.has(idx)) {
+                firstMissing = idx;
+                break;
+              }
+            }
+            if (firstMissing < 0) break;
+            const fallbackCount = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - firstMissing + 1));
+            const direct = await hwp.call("readParagraphRange", { startIndex: firstMissing, count: fallbackCount });
+            const fetched = direct?.paragraphs || [];
+            if (fetched.length === 0) break;
+            for (const p of fetched) {
+              byIndex.set(p.index, p);
+            }
+            if (!byIndex.has(firstMissing)) break;
+          }
         }
-      }
 
-      cachedHwpSnapshot = {
-        documentGeneration: Number(head?.documentGeneration || 0),
-        pageCount: Number(head?.pageCount || 1),
-        totalParagraphs: Number(head?.totalParagraphs || 0),
-        truncatedByBytes: Boolean(head?.truncatedByBytes),
-        selection: sel,
-        byIndex,
-      };
-      return cachedHwpSnapshot;
+        cachedHwpSnapshot = {
+          documentGeneration: nextGen,
+          pageCount: Number(head?.pageCount || 1),
+          totalParagraphs: Number(head?.totalParagraphs || 0),
+          truncatedByBytes: Boolean(head?.truncatedByBytes),
+          selection: sel,
+          byIndex,
+        };
+        return cachedHwpSnapshot;
+      })();
+      inflightSnapshotRefresh = work;
+      try {
+        return await work;
+      } finally {
+        if (inflightSnapshotRefresh === work) inflightSnapshotRefresh = null;
+      }
     }
 
     function buildHwpContextFromSnapshot(snap, target) {
@@ -376,7 +511,7 @@
       const spanStart = sel ? sel.paragraphIndex : (hasSel ? snap.selection.startParagraphIndex : -1);
       const spanEnd = sel ? sel.paragraphEnd : (hasSel ? snap.selection.endParagraphIndex : -1);
       const winEnd = spanEnd >= 0 ? Math.min(snap.totalParagraphs - 1, spanEnd + HWP_SURROUNDING_WINDOW) : -1;
-      const lastSent = Math.min(2047, Math.max(MAX_CONTEXT_PARAGRAPHS - 1, winEnd));
+      const lastSent = Math.min(maxHwpParagraphIndex(snap.totalParagraphs), Math.max(MAX_CONTEXT_PARAGRAPHS - 1, winEnd));
       const count = Math.min(snap.totalParagraphs, lastSent + 1);
       const winStart = spanStart >= 0 ? Math.max(0, spanStart - HWP_SURROUNDING_WINDOW) : count;
 
@@ -531,7 +666,8 @@
 
     function getHwpCommandTarget() {
       const sel = cachedHwpSnapshot?.selection;
-      if (!sel?.hasSelection || !sel.text || sel.endParagraphIndex > 2047) return null;
+      const maxIdx = maxHwpParagraphIndex(cachedHwpSnapshot?.totalParagraphs);
+      if (!sel?.hasSelection || !sel.text || sel.endParagraphIndex < 0 || sel.endParagraphIndex > maxIdx) return null;
       const len = Array.from(String(sel.text).trim()).length;
       if (len === 0) return null;
       return {
@@ -544,13 +680,115 @@
       };
     }
 
-    // The paragraphs a range replacement covers, held inside the document the snapshot read (the DOC path
-    // does the same with the blocks it has), so an `endIndex` of 2e9 cannot make the loops that read it run.
+    // The paragraphs a range replacement covers, held inside the document the snapshot read with dynamic totalParagraphs
+    // and fail-closed sanity + per-batch caps so an oversized `endIndex` cannot spin unboundedly.
     function hwpRange(op, total) {
-      const last = total > 0 ? Math.min(total - 1, MAX_HWP_PARAGRAPH_INDEX) : MAX_HWP_PARAGRAPH_INDEX;
+      const last = maxHwpParagraphIndex(total);
       const start = Number.isInteger(op.startIndex) ? Math.min(last, Math.max(0, op.startIndex)) : 0;
-      const end = Number.isInteger(op.endIndex) ? Math.min(last, Math.max(start, op.endIndex)) : total > 0 ? last : start;
+      const rawEnd = Number.isInteger(op.endIndex) ? Math.min(last, Math.max(start, op.endIndex)) : (total > 0 ? last : start);
+      const end = Math.min(rawEnd, start + MAX_HWP_RANGE_BATCH - 1);
       return { start, end };
+    }
+
+    async function ensureHwpParagraphsCached(rawIndices) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return cachedHwpSnapshot;
+      if (inflightSnapshotRefresh) {
+        try { await inflightSnapshotRefresh; } catch { /* ignore */ }
+      }
+      if (!cachedHwpSnapshot) await refreshHwpSnapshot();
+      const snap = cachedHwpSnapshot;
+      if (!snap) return null;
+      const maxIdx = maxHwpParagraphIndex(snap.totalParagraphs);
+      const missing = [];
+      const seen = new Set();
+      for (const raw of Array.isArray(rawIndices) ? rawIndices : []) {
+        const idx = Number(raw);
+        if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) continue;
+        if (snap.byIndex.has(idx) || seen.has(idx)) continue;
+        seen.add(idx);
+        missing.push(idx);
+        if (missing.length >= MAX_HWP_ITEMS) break;
+      }
+      if (missing.length === 0) return snap;
+      missing.sort((a, b) => a - b);
+
+      let cursor = 0;
+      while (cursor < missing.length) {
+        const startIndex = missing[cursor];
+        let endIndex = startIndex;
+        while (cursor + 1 < missing.length && missing[cursor + 1] - startIndex < MAX_CONTEXT_PARAGRAPHS) {
+          cursor += 1;
+          endIndex = missing[cursor];
+        }
+        cursor += 1;
+        const count = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, endIndex - startIndex + 1));
+        const key = `${startIndex}:${count}`;
+        let promise = inflightParagraphFetches.get(key);
+        if (!promise) {
+          promise = Promise.resolve(hwp.call("readParagraphRange", { startIndex, count })).finally(() => {
+            inflightParagraphFetches.delete(key);
+          });
+          inflightParagraphFetches.set(key, promise);
+        }
+        const res = await promise;
+        for (const p of res?.paragraphs || []) {
+          snap.byIndex.set(p.index, p);
+        }
+      }
+      return snap;
+    }
+
+    function collectHwpTargetIndices(operations) {
+      const total = cachedHwpSnapshot?.totalParagraphs || 0;
+      const indices = [];
+      for (const op of Array.isArray(operations) ? operations : []) {
+        if (!op || typeof op !== "object") continue;
+        const kind = String(op.op || op.type || op.kind || "").trim();
+        if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table" || kind === "doc.table_patch_rows") {
+          const idx = Number(op.index);
+          if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+        } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+          const idx = Number(op.paragraphIndex ?? op.index);
+          if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+        } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          for (const rep of op.replacements.slice(0, MAX_HWP_ITEMS)) {
+            const idx = Number(rep?.index);
+            if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+          }
+        } else if (kind === "doc.replace_paragraphs") {
+          const { start, end } = hwpRange(op, total);
+          for (let i = start; i <= end; i += 1) indices.push(i);
+        }
+      }
+      return indices;
+    }
+
+    async function prefetchHwpBeforeForOps(operations) {
+      const indices = collectHwpTargetIndices(operations);
+      if (indices.length === 0) return cachedHwpSnapshot;
+      return ensureHwpParagraphsCached(indices);
+    }
+
+    function hydrateMissingHwpBeforeAsync(indices, entry, computeUpdated) {
+      if (!getEmbedHwpHost() || !cachedHwpSnapshot) return;
+      const missing = indices.filter((idx) => Number.isInteger(idx) && idx >= 0 && !cachedHwpSnapshot.byIndex.has(idx));
+      if (missing.length === 0) return;
+      void ensureHwpParagraphsCached(missing)
+        .then((snap) => {
+          if (!snap) return;
+          const updated = computeUpdated(snap.byIndex);
+          if (!updated) return;
+          entry.before = updated.before;
+          if (updated.after !== undefined) entry.after = updated.after;
+          const diffFn = host.__CONSORSOFFICE_COPILOT_DIFF__?.diffSegments;
+          if (typeof diffFn === "function" && (entry.kind === "replace" || entry.kind === "insert")) {
+            entry.segments = diffFn(clipCodePoints(String(entry.before ?? ""), 600), clipCodePoints(String(entry.after ?? ""), 600));
+          }
+          entry.onBeforeHydrated?.(entry);
+          deps.onHwpDiffHydrated?.(entry);
+        })
+        .catch(() => {});
     }
 
     function hwpEntries(op, entries, change) {
@@ -565,7 +803,56 @@
         const replace = plainTextFromDocItem(String(op?.replace ?? ""));
         const at = search ? before.indexOf(search) : -1;
         const after = at >= 0 ? before.slice(0, at) + replace + before.slice(at + search.length) : replace;
-        entries.push(change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const entry = change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx });
+        entries.push(entry);
+        if (!byIndex.has(idx)) {
+          hydrateMissingHwpBeforeAsync([idx], entry, (map) => {
+            const nextBefore = map.get(idx)?.text ?? "";
+            const pos = search ? nextBefore.indexOf(search) : -1;
+            const nextAfter = pos >= 0 ? nextBefore.slice(0, pos) + replace + nextBefore.slice(pos + search.length) : replace;
+            return { before: nextBefore, after: nextAfter };
+          });
+        }
+        return;
+      }
+      if (kind === "doc.suggest_redline") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const before = byIndex.get(idx)?.text ?? "";
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const replacement = plainTextFromDocItem(String(op?.replacement ?? ""));
+        const at = targetSpan ? before.indexOf(targetSpan) : -1;
+        const after = at >= 0 ? before.slice(0, at) + replacement + before.slice(at + targetSpan.length) : replacement;
+        const rationale = String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim();
+        const label = rationale ? `문단 ${idx + 1} · 변경 제안` : `문단 ${idx + 1}`;
+        const entry = change("replace", label, before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx, redline: true });
+        entries.push(entry);
+        if (!byIndex.has(idx)) {
+          hydrateMissingHwpBeforeAsync([idx], entry, (map) => {
+            const nextBefore = map.get(idx)?.text ?? "";
+            const pos = targetSpan ? nextBefore.indexOf(targetSpan) : -1;
+            const nextAfter = pos >= 0 ? nextBefore.slice(0, pos) + replacement + nextBefore.slice(pos + targetSpan.length) : replacement;
+            return { before: nextBefore, after: nextAfter };
+          });
+        }
+        return;
+      }
+      if (kind === "doc.add_comment") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const commentText = String(op?.text ?? op?.comment ?? "");
+        entries.push(change("format", `문단 ${idx + 1} 메모`, targetSpan, commentText, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        return;
+      }
+      if (kind === "hwp.fill_template_fields") {
+        const rawFields = Array.isArray(op?.fields)
+          ? op.fields
+          : (op?.fields && typeof op.fields === "object"
+            ? Object.entries(op.fields).map(([name, value]) => ({ name, value }))
+            : []);
+        const summary = rawFields.slice(0, 6).map((f) => `${String(f?.name ?? f?.field ?? "")}: ${String(f?.value ?? f?.text ?? "")}`).join("\n");
+        entries.push(change("replace", `양식 필드 채우기 (${rawFields.length}건)`, "", summary, { module: "HWP", paragraphIndex: 0 }, { op, hwpIndex: 0 }));
         return;
       }
       if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
@@ -577,7 +864,14 @@
         const summary = isChar
           ? summarizeHwpCharFormat(op?.format)
           : summarizeHwpParaFormat(op?.format || op?.paragraphFormat);
-        entries.push(change("format", label, before, summary || before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const entry = change("format", label, before, summary || before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx });
+        entries.push(entry);
+        if (!byIndex.has(idx)) {
+          hydrateMissingHwpBeforeAsync([idx], entry, (map) => {
+            const nextBefore = map.get(idx)?.text ?? "";
+            return { before: nextBefore, after: summary || nextBefore };
+          });
+        }
         return;
       }
       if (kind === "doc.table") {
@@ -635,7 +929,11 @@
           if (!Number.isInteger(idx) || idx < 0) continue;
           const before = byIndex.get(idx)?.text ?? "";
           const after = plainTextFromDocItem(String(rep?.text ?? ""));
-          entries.push(change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op: { ...op, replacements: [rep] }, hwpIndex: idx }));
+          const entry = change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op: { ...op, replacements: [rep] }, hwpIndex: idx });
+          entries.push(entry);
+          if (!byIndex.has(idx)) {
+            hydrateMissingHwpBeforeAsync([idx], entry, (map) => ({ before: map.get(idx)?.text ?? "", after }));
+          }
         }
         return;
       }
@@ -644,8 +942,19 @@
       if (kind === "doc.replace_paragraphs") {
         const { start, end } = hwpRange(op, total);
         const beforeParts = [];
-        for (let i = start; i <= end; i += 1) beforeParts.push(byIndex.get(i)?.text ?? "");
-        entries.push(change("replace", "문단 " + (start + 1) + (end > start ? "~" + (end + 1) : ""), beforeParts.join("\n"), afterText, { module: "HWP", paragraphIndex: start }, { op, hwpIndex: start, hwpEnd: end }));
+        const rangeIndices = [];
+        for (let i = start; i <= end; i += 1) {
+          beforeParts.push(byIndex.get(i)?.text ?? "");
+          rangeIndices.push(i);
+        }
+        const entry = change("replace", "문단 " + (start + 1) + (end > start ? "~" + (end + 1) : ""), beforeParts.join("\n"), afterText, { module: "HWP", paragraphIndex: start }, { op, hwpIndex: start, hwpEnd: end });
+        entries.push(entry);
+        if (rangeIndices.some((i) => !byIndex.has(i))) {
+          hydrateMissingHwpBeforeAsync(rangeIndices, entry, (map) => ({
+            before: rangeIndices.map((i) => map.get(i)?.text ?? "").join("\n"),
+            after: afterText,
+          }));
+        }
         return;
       }
       entries.push(change("insert", "문서 끝에 추가", "", afterText, { module: "HWP", paragraphIndex: Math.max(0, total - 1) }, { op, hwpAppend: true }));
@@ -664,13 +973,28 @@
       return actual === expectedFp;
     }
 
+    async function callHwpBridgeMethod(hwp, method, params) {
+      if (typeof hwp?.supportsMethod === "function" && !hwp.supportsMethod(method)) {
+        throw makeUnsupportedBridgeError(method);
+      }
+      try {
+        return await hwp.call(method, params);
+      } catch (err) {
+        if (err?.code === "HWP_BRIDGE_UNSUPPORTED_METHOD") throw err;
+        if (isUnsupportedBridgeError(err)) throw makeUnsupportedBridgeError(method, err);
+        throw err;
+      }
+    }
+
     async function applyHwpOperations(operations) {
       const hwp = getEmbedHwpHost();
       if (!hwp) throw new Error("HWP 편집기가 아직 준비되지 않았습니다.");
       if (!Array.isArray(operations) || operations.length > MAX_HWP_OPERATIONS) {
         throw new Error("코파일럿 작업 개수가 허용 상한(" + MAX_HWP_OPERATIONS + "개)을 초과했습니다.");
       }
+      const maxIdx = maxHwpParagraphIndex(cachedHwpSnapshot?.totalParagraphs);
       const steps = [];
+      const directCalls = [];
       const locations = [];
 
       for (const op of operations) {
@@ -681,17 +1005,65 @@
         }
         if (kind === "doc.replace_span") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 부분 교체 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 부분 교체 대상 문단 번호가 올바르지 않습니다.");
           const search = plainTextFromDocItem(String(op?.search ?? ""));
           const replace = hwpRichTextFromDocItem(String(op?.replace ?? ""));
           steps.push({ kind: "replace_span", index: idx, search, replace });
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        } else if (kind === "doc.suggest_redline") {
+          const idx = Number(op?.paragraphIndex ?? op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 변경 제안 대상 문단 번호가 올바르지 않습니다.");
+          const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
+          if (!targetSpan.trim()) throw new Error("HWP 변경 제안 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
+          const replacement = hwpRichTextFromDocItem(String(op?.replacement ?? ""));
+          const rationaleComment = clipUtf8(String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
+          directCalls.push({
+            method: "suggestRedline",
+            params: {
+              paragraphIndex: idx,
+              targetSpan,
+              replacement,
+              ...(rationaleComment ? { rationaleComment } : {}),
+              ...(author ? { author } : {}),
+            },
+          });
+          locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        } else if (kind === "doc.add_comment") {
+          const idx = Number(op?.paragraphIndex ?? op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 메모 대상 문단 번호가 올바르지 않습니다.");
+          const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
+          const text = clipUtf8(String(op?.text ?? op?.comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          if (!targetSpan.trim()) throw new Error("HWP 메모 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
+          if (!text) throw new Error("HWP 메모 본문(text)은 비어 있을 수 없습니다.");
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
+          directCalls.push({
+            method: "addComment",
+            params: {
+              paragraphIndex: idx,
+              targetSpan,
+              text,
+              ...(author ? { author } : {}),
+            },
+          });
+          locations.push({ module: "HWP", label: "문단 " + (idx + 1) + " 메모", paragraphIndex: idx });
+        } else if (kind === "hwp.fill_template_fields") {
+          const fields = normalizeTemplateFields(op?.fields);
+          const fieldCount = Object.keys(fields).length;
+          directCalls.push({
+            method: "fillTemplateFields",
+            params: { fields },
+          });
+          locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           if (op.replacements.length > MAX_HWP_ITEMS) {
             throw new Error("코파일럿 문단 개수가 허용 상한(" + MAX_HWP_ITEMS + "개)을 초과했습니다.");
           }
           const replacements = op.replacements.map((r) => {
             const idx = Number(r?.index);
+            if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) {
+              throw new Error("HWP 문단 교체 대상 문단 번호가 올바르지 않습니다.");
+            }
             locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
             return { index: idx, text: hwpRichTextFromDocItem(r?.text) };
           });
@@ -726,7 +1098,7 @@
           }
         } else if (kind === "doc.format_span") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 글자 서식 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 글자 서식 대상 문단 번호가 올바르지 않습니다.");
           if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format)) {
             throw new Error("HWP 글자 서식 속성이 올바르지 않습니다.");
           }
@@ -742,7 +1114,7 @@
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
         } else if (kind === "doc.format_paragraph") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 문단 서식 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 문단 서식 대상 문단 번호가 올바르지 않습니다.");
           if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format)) {
             throw new Error("HWP 문단 서식 속성이 올바르지 않습니다.");
           }
@@ -750,7 +1122,7 @@
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
         } else if (kind === "doc.table") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 표 편집 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 표 편집 대상 문단 번호가 올바르지 않습니다.");
           const { step } = hwpTableStep(op, idx);
           steps.push(step);
           const action = String(op?.action || "create").trim();
@@ -758,7 +1130,7 @@
           locations.push({ module: "HWP", label: `${label} (문단 ${idx + 1})`, paragraphIndex: idx });
         } else if (kind === "doc.table_patch_rows") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 표 행 패치 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 표 행 패치 대상 문단 번호가 올바르지 않습니다.");
           const rawRows = Array.isArray(op?.rows) ? op.rows : [];
           if (rawRows.length === 0 || rawRows.length > MAX_HWP_TABLE_PATCH_ROWS) {
             throw new Error("HWP 표 행 패치 행 수가 허용 상한(1~256행)을 벗어났습니다.");
@@ -800,20 +1172,39 @@
         }
       }
 
-      const expectedDocumentGeneration = cachedHwpSnapshot ? cachedHwpSnapshot.documentGeneration : undefined;
-      const res = await hwp.call("applyCopilotEdits", {
-        ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
-        steps,
-      });
+      let expectedDocumentGeneration = cachedHwpSnapshot ? cachedHwpSnapshot.documentGeneration : undefined;
+      let lastRes = null;
+      let undoSteps = 0;
+      if (steps.length > 0) {
+        lastRes = await hwp.call("applyCopilotEdits", {
+          ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+          steps,
+        });
+        undoSteps += 1;
+        if (Number.isFinite(Number(lastRes?.documentGeneration))) {
+          expectedDocumentGeneration = Number(lastRes.documentGeneration);
+        }
+      }
+      for (const item of directCalls) {
+        lastRes = await callHwpBridgeMethod(hwp, item.method, {
+          ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+          ...item.params,
+        });
+        undoSteps += 1;
+        if (Number.isFinite(Number(lastRes?.documentGeneration))) {
+          expectedDocumentGeneration = Number(lastRes.documentGeneration);
+        }
+      }
       await refreshHwpSnapshot();
-      if (locations.length === 0 && res?.focusTarget) {
-        const gIdx = Number(res.focusTarget.globalIndex || 0);
+      if (locations.length === 0 && lastRes?.focusTarget) {
+        const gIdx = Number(lastRes.focusTarget.globalIndex || 0);
         locations.push({ module: "HWP", label: "문단 " + (gIdx + 1), paragraphIndex: gIdx });
       }
       return {
         applied: true,
         locations,
-        afterDocumentGeneration: Number(res?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
+        undoSteps: Math.max(1, undoSteps),
+        afterDocumentGeneration: Number(lastRes?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
       };
     }
 
@@ -899,6 +1290,37 @@
       if (!hwp || !frame) return null;
       const res = await hwp.call("previewCopilotText", params);
       return res?.ok ? { appliedLength: res.appliedLength, cursorOffset: res.cursorOffset, caret: frameCaretRect(frame, res.caret) } : null;
+    }
+
+    async function highlightHwpTarget(spec = {}) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return false;
+      const idx = Number.isInteger(Number(spec?.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
+      const label = spec?.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
+      const payload = {
+        paragraphIndex: idx,
+        ...(Number.isInteger(Number(spec?.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
+        ...(Number.isInteger(Number(spec?.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(label ? { label } : {}),
+        ...(typeof spec?.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
+      };
+      try {
+        await hwp.call("highlightTarget", payload);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function clearHwpHighlight() {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return false;
+      try {
+        await hwp.call("clearHighlight", {});
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     async function readDocBlocksTool(mod, args, docBlocksOf) {
@@ -1547,6 +1969,9 @@
       getEmbedHwpHost,
       getHwpSnapshot: () => cachedHwpSnapshot,
       refreshHwpSnapshot,
+      ensureHwpParagraphsCached,
+      prefetchHwpBeforeForOps,
+      maxHwpParagraphIndex,
       extractHwpContextAsync,
       getHwpSelectionLabel,
       getHwpCommandTarget,
@@ -1576,6 +2001,8 @@
       hwpParagraphRect,
       hwpParagraphInfo,
       previewHwpText,
+      highlightHwpTarget,
+      clearHwpHighlight,
       boardExistingFrames,
       boardNewFrames,
     };

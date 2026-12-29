@@ -446,18 +446,39 @@
       loopSteps.push(aStep, uStep);
 
       let totalBytes = 0;
-      for (const step of loopSteps) totalBytes += utf8Len(step.text);
+      for (const step of loopSteps) {
+        totalBytes += utf8Len(step.text);
+        if (Array.isArray(step.toolResults)) {
+          for (const tr of step.toolResults) totalBytes += utf8Len(tr?.output);
+        }
+      }
 
       for (let i = 0; i + 2 < loopSteps.length && totalBytes > budgetBytes; i += 1) {
         const current = loopSteps[i].text;
         const currentBytes = utf8Len(current);
-        if (currentBytes <= COMPACT_RECEIPT_THRESHOLD) continue;
-        const receipt = formatCompactReceipt("[단계 영수증]", sha256Hex(current), currentBytes);
-        const saved = currentBytes - utf8Len(receipt);
-        if (saved > 0) {
-          loopSteps[i].text = receipt;
-          if (loopSteps[i].toolOutput) loopSteps[i].toolOutput = receipt;
-          totalBytes -= saved;
+        if (currentBytes > COMPACT_RECEIPT_THRESHOLD) {
+          const receipt = formatCompactReceipt("[단계 영수증]", sha256Hex(current), currentBytes);
+          const saved = currentBytes - utf8Len(receipt);
+          if (saved > 0) {
+            loopSteps[i].text = receipt;
+            if (loopSteps[i].toolOutput) loopSteps[i].toolOutput = receipt;
+            totalBytes -= saved;
+          }
+        }
+        if (totalBytes > budgetBytes && Array.isArray(loopSteps[i].toolResults)) {
+          let mutated = false;
+          const nextResults = loopSteps[i].toolResults.map((tr) => {
+            if (!tr || typeof tr.output !== "string") return tr;
+            const outBytes = utf8Len(tr.output);
+            if (outBytes <= COMPACT_RECEIPT_THRESHOLD) return tr;
+            const receipt = formatCompactReceipt("[단계 영수증]", sha256Hex(tr.output), outBytes);
+            const saved = outBytes - utf8Len(receipt);
+            if (saved <= 0) return tr;
+            totalBytes -= saved;
+            mutated = true;
+            return { ...tr, output: receipt };
+          });
+          if (mutated) loopSteps[i].toolResults = nextResults;
         }
       }
     }

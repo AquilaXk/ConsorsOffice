@@ -534,10 +534,30 @@ pub(super) fn validate_extended_sheet_op(
                 return None;
             }
             xlsx6::formula::parse_formula(&formula).ok()?;
+            let visible_rows_only = match StrictJsonValue::get_field(obj, "visibleRowsOnly") {
+                None | Some(StrictJsonValue::Null) => None,
+                Some(v) => Some(v.as_bool()?),
+            };
+            let compare_column = match opt_clean_str(obj, "compareColumn", 8)? {
+                None => None,
+                Some(col) if col.is_empty() => None,
+                Some(col) => {
+                    let upper = col.to_ascii_uppercase();
+                    if upper.len() > 3 || !upper.bytes().all(|b| b.is_ascii_uppercase()) {
+                        return None;
+                    }
+                    if !is_valid_a1_coord(&format!("{upper}1")) {
+                        return None;
+                    }
+                    Some(upper)
+                }
+            };
             Some(CopilotOperation::SheetApplyRangeFormula {
                 sheet,
                 range: range.to_string(),
                 formula,
+                visible_rows_only,
+                compare_column,
             })
         }
         "sheet.normalize_column" => {
@@ -560,11 +580,31 @@ pub(super) fn validate_extended_sheet_op(
                 return None;
             }
             let locale = opt_clean_str(obj, "locale", 32)?.filter(|s| !s.is_empty());
+            let visible_rows_only = match StrictJsonValue::get_field(obj, "visibleRowsOnly") {
+                None | Some(StrictJsonValue::Null) => None,
+                Some(v) => Some(v.as_bool()?),
+            };
+            let compare_column = match opt_clean_str(obj, "compareColumn", 8)? {
+                None => None,
+                Some(col) if col.is_empty() => None,
+                Some(col) => {
+                    let upper = col.to_ascii_uppercase();
+                    if upper.len() > 3 || !upper.bytes().all(|b| b.is_ascii_uppercase()) {
+                        return None;
+                    }
+                    if !is_valid_a1_coord(&format!("{upper}1")) {
+                        return None;
+                    }
+                    Some(upper)
+                }
+            };
             Some(CopilotOperation::SheetNormalizeColumn {
                 sheet,
                 range: range.to_string(),
                 normalizer: normalizer.to_string(),
                 locale,
+                visible_rows_only,
+                compare_column,
             })
         }
         "sheet.merge_by_schema" => {

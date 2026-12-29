@@ -1471,7 +1471,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Copilot agent harness loop guards, compaction, inspection, skills and offline eval patterns (`PD-1125`)
+## Copilot agent harness loop guards, compaction, inspection, skills and offline eval patterns (`PD-1126`)
 
 Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0 reference pattern below was adapted into Rust or plain JavaScript with fail-closed resource bounds, XML/Unicode-Tag sanitization, and `PiiVault` redaction, with its source named in the leading header comment of each file. Non-permissive repositories (such as GPL-3.0 or CC-BY-SA-4.0 projects) were strictly excluded and zero code or fixture data was copied from them.
 

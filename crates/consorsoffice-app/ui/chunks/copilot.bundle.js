@@ -1886,6 +1886,16 @@
     parent.removeChild(node);
   }
 
+  function enclosingCellOrItem(node, blockEl) {
+    let cur = node?.parentNode || null;
+    while (cur && cur !== blockEl) {
+      const tag = (cur.tagName || "").toLowerCase();
+      if (tag === "td" || tag === "th" || tag === "li") return cur;
+      cur = cur.parentNode || null;
+    }
+    return null;
+  }
+
   function replaceSpanWithTrackChanges(document, editor, blockEl, search, replace) {
     const cleanSearch = String(search ?? "");
     const cleanReplace = String(replace ?? "");
@@ -1906,17 +1916,51 @@
 
     // 표와 목록은 칸·항목을 지키며 한 칸 안의 글만 바꾼다(문단 하나로 합치지 않는다).
     if (isTableOrListBlock(blockEl)) {
-      if (isTrackChangesActive(editor)) {
-        throw new Error("변경 추적 중에는 표·목록 안의 글을 부분 교체할 수 없습니다.");
-      }
       let at = 0;
-      const touched = entries.filter((entry) => {
+      const touched = [];
+      for (const entry of entries) {
         const start = at;
-        at += entry.text.length;
-        return at > firstAt && start < endAt;
-      });
-      if (touched.length !== 1 || touched[0].br) {
+        const end = start + entry.text.length;
+        at = end;
+        if (end > firstAt && start < endAt) {
+          touched.push({ entry, start, end });
+        }
+      }
+      const containers = new Set(
+        touched.map((item) => (item.entry.br ? null : enclosingCellOrItem(item.entry.node, blockEl))),
+      );
+      if (touched.length === 0 || touched.some((item) => item.entry.br) || containers.size !== 1 || containers.has(null)) {
         throw new Error("표·목록의 여러 칸·항목에 걸친 구간은 바꿀 수 없습니다. 한 칸 안의 구간으로 지정해 주세요.");
+      }
+      if (isTrackChangesActive(editor)) {
+        const revId = nextRevisionId(editor);
+        const dateIso = new Date().toISOString();
+        let inserted = false;
+        for (const { entry, start, end } of touched) {
+          const node = entry.node;
+          const localStart = Math.max(0, firstAt - start);
+          const localEnd = Math.min(entry.text.length, endAt - start);
+          const before = entry.text.slice(0, localStart);
+          const after = entry.text.slice(localEnd);
+          if (!inserted) {
+            inserted = true;
+            const holder = document.createElement("span");
+            if (before) holder.appendChild(document.createTextNode(before));
+            const delEl = makeRevisionWrapper(document, "del", revId, dateIso);
+            appendPlainRuns(document, delEl, cleanSearch);
+            holder.appendChild(delEl);
+            if (cleanReplace.length > 0) {
+              const insEl = makeRevisionWrapper(document, "ins", revId + 1, dateIso);
+              populateSanitizedInline(document, insEl, cleanReplace);
+              holder.appendChild(insEl);
+            }
+            if (after) holder.appendChild(document.createTextNode(after));
+            swapNodeForChildren(node, holder);
+          } else {
+            node.data = before + after;
+          }
+        }
+        return blockEl;
       }
     }
 
@@ -2414,6 +2458,63 @@
 
   const REVIEW_ACTIONS = new Set(["accept", "insert-below", "reject", "keep", "discard", "keep_mine", "merge_ai"]);
 
+  const RANGE_SHEET_KINDS = new Set([
+    "sheet.apply_range_formula",
+    "sheet.normalize_column",
+    "sheet.merge_by_schema",
+    "sheet.format",
+  ]);
+
+  function parseRangeBoxFallback(rawRange) {
+    const parseBox = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.parseRangeBox1;
+    if (typeof parseBox === "function") return parseBox(rawRange);
+    const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    if (typeof parseRef !== "function") return null;
+    const cleaned = String(rawRange || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+    if (!cleaned) return null;
+    const parts = cleaned.split(":");
+    const a = parseRef(parts[0]);
+    if (!a) return null;
+    const b = parts[1] ? parseRef(parts[1]) : a;
+    if (!b) return null;
+    return {
+      r1: Math.min(a.row, b.row),
+      c1: Math.min(a.col, b.col),
+      r2: Math.max(a.row, b.row),
+      c2: Math.max(a.col, b.col),
+    };
+  }
+
+  function readBlockTextAt(source, idx) {
+    if (!source) return undefined;
+    if (Array.isArray(source)) return source[idx];
+    if (source instanceof Map) return source.get(idx);
+    if (typeof source === "object") {
+      if (Object.hasOwn(source, idx)) return source[idx];
+      if (Object.hasOwn(source, String(idx))) return source[String(idx)];
+    }
+    return undefined;
+  }
+
+  function compareBoxForOp(op, box) {
+    if (!op || !box || op.compareColumn === undefined || op.compareColumn === null || op.compareColumn === "") return null;
+    const colIndexFn = host.__CONSORSOFFICE_SHEET_REFS__?.colIndex;
+    let cmpCol = null;
+    if (Number.isInteger(op.compareColumn) && op.compareColumn >= 1 && op.compareColumn <= 16384) {
+      cmpCol = op.compareColumn;
+    } else if (typeof colIndexFn === "function") {
+      const letters = String(op.compareColumn).trim().toUpperCase().replace(/[^A-Z]/g, "");
+      const idx = letters ? colIndexFn(letters) : 0;
+      if (Number.isInteger(idx) && idx >= 1 && idx <= 16384) cmpCol = idx;
+    }
+    if (!cmpCol) return null;
+    const delta = cmpCol - box.c1;
+    const c1 = box.c1 + delta;
+    const c2 = box.c2 + delta;
+    if (c1 < 1 || c2 > 16384) return null;
+    return { r1: box.r1, r2: box.r2, c1, c2 };
+  }
+
   /** 연산 목록이 건드리는 셀 좌표·범위·문단 인덱스를 추출한다(충돌 감지용). */
   function extractTouchedTargets(mod, operations, activeSheet = "") {
     const ops = Array.isArray(operations) ? operations : [];
@@ -2431,18 +2532,26 @@
       }
       set.add(ref);
     };
-    const parseBox = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.parseRangeBox1;
     for (const op of ops) {
       if (!op || typeof op !== "object") continue;
       const kind = opKind(op);
       if (mod === "SHEET") {
-        const sh = String(op.sheet || activeSheet || "");
+        const sh = String(kind === "sheet.merge_by_schema" ? (op.targetSheet || activeSheet || "") : (op.sheet || activeSheet || ""));
         if (kind === "sheet.write" && Array.isArray(op.cells)) {
           for (const c of op.cells) addSheetRef(sh, c?.coord);
         } else if (kind === "sheet.note" && (op.coord || op.cell)) {
           addSheetRef(sh, op.coord || op.cell);
-        } else if (op.range && parseBox) {
-          const box = parseBox(op.range);
+        } else if (op.range) {
+          const box = parseRangeBoxFallback(op.range);
+          if (box) {
+            sheetRanges.push({ sheet: sh, ...box });
+            const cmpBox = compareBoxForOp(op, box);
+            if (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2)) {
+              sheetRanges.push({ sheet: sh, ...cmpBox });
+            }
+          }
+        } else if (kind === "sheet.merge_by_schema" && op.affectedBounds) {
+          const box = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.normalizeBoundsBox1?.(op.affectedBounds);
           if (box) sheetRanges.push({ sheet: sh, ...box });
         }
       } else if (mod === "DOC" || mod === "HWP") {
@@ -2461,6 +2570,11 @@
           const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
           const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start;
           for (let i = start; i <= Math.min(end, start + 2048); i += 1) docBlockIndices.add(i);
+        } else if (kind === "doc.insert_below" && Array.isArray(op.inserts)) {
+          for (const item of op.inserts) {
+            const idx = Number(item?.after);
+            if (Number.isInteger(idx) && idx >= 0) docBlockIndices.add(idx);
+          }
         }
       }
     }
@@ -2468,8 +2582,9 @@
   }
 
   /**
-   * `aiBaseRev` 대비 사용자 편집과의 셀·블록 단위 충돌을 판정한다.
-   * `touchedRefs` (예: `{ sheet, refs: ["B2"] }` 또는 `["Sheet1!B2"]`) 및 `touchedBlocks` (`[0, 2]`)를 비교한다.
+   * `aiBaseRev` 대비 사용자 편집과의 셀·범위(`sheetRanges`)·블록(`docBlocks`) 단위 충돌을 판정한다.
+   * `touchedRefs` (예: `{ sheet, refs: ["B2"] }` 또는 `["Sheet1!B2"]`) 및 `touchedBlocks` (`[0, 2]`),
+   * 그리고 `baseValues`/`sheetDataStore` 및 `baseBlockTexts`/`liveBlockTexts`를 모두 비교한다.
    */
   function detectStagedCollision(change, liveCtx = {}) {
     if (!change || !Array.isArray(change.operations) || change.operations.length === 0) {
@@ -2495,14 +2610,22 @@
         if (!coord) return;
         const key = `${sh}!${coord}`;
         if (seenCell.has(key)) return;
-        const directHit = targets.sheetRefs.get(sh)?.has(coord) === true
-          || (sh === activeSheet && targets.sheetRefs.get("")?.has(coord) === true);
+        const shKey = sh.toLowerCase();
+        const activeKey = activeSheet.toLowerCase();
+        let directHit = false;
+        for (const [k, refs] of targets.sheetRefs.entries()) {
+          const kNorm = String(k || "").toLowerCase();
+          if ((kNorm === shKey || (shKey === activeKey && kNorm === "")) && refs.has(coord)) {
+            directHit = true;
+            break;
+          }
+        }
         let rangeHit = false;
         if (!directHit && parseRef && targets.sheetRanges.length > 0) {
           const p = parseRef(coord);
           if (p) {
             rangeHit = targets.sheetRanges.some((box) =>
-              (!box.sheet || box.sheet === sh) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
+              (!box.sheet || String(box.sheet).toLowerCase() === shKey) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
             );
           }
         }
@@ -2527,33 +2650,64 @@
         for (const r of touched.refs) checkRef(touched.sheet || activeSheet, r);
       }
 
-      // Live baseValues comparison when explicit touchedRefs are absent.
-      if (conflictCells.length === 0 && change.baseValues && liveCtx.sheetDataStore) {
-        for (const [sh, refs] of targets.sheetRefs.entries()) {
+      // Live baseValues comparison across both direct sheetRefs and vector sheetRanges.
+      if (change.baseValues && liveCtx.sheetDataStore) {
+        const sheetsToCheck = new Set([...targets.sheetRefs.keys()]);
+        for (const box of targets.sheetRanges) sheetsToCheck.add(box.sheet || activeSheet);
+        for (const sh of sheetsToCheck) {
           const liveStore = liveCtx.sheetDataStore[sh] || {};
           const baseStore = change.baseValues[sh] || {};
-          for (const coord of refs) {
-            const prevRaw = String(baseStore[coord] ?? "");
-            const liveEntry = liveStore[coord];
-            const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
-            if (liveRaw !== prevRaw) checkRef(sh, coord);
+          const refs = targets.sheetRefs.get(sh);
+          if (refs) {
+            for (const coord of refs) {
+              const prevRaw = String(baseStore[coord] ?? "");
+              const liveEntry = liveStore[coord];
+              const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
+              if (liveRaw !== prevRaw) checkRef(sh, coord);
+            }
+          }
+          const boxesForSheet = targets.sheetRanges.filter((b) => !b.sheet || b.sheet === sh);
+          if (boxesForSheet.length > 0 && parseRef) {
+            const candidateCoords = new Set([...Object.keys(baseStore), ...Object.keys(liveStore)]);
+            for (const rawKey of candidateCoords) {
+              const coord = String(rawKey || "").trim().toUpperCase();
+              const p = parseRef(coord);
+              if (!p) continue;
+              const inAny = boxesForSheet.some((box) => p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2);
+              if (!inAny) continue;
+              const prevRaw = String(baseStore[rawKey] ?? baseStore[coord] ?? "");
+              const liveEntry = liveStore[rawKey] || liveStore[coord];
+              const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
+              if (liveRaw !== prevRaw) checkRef(sh, coord);
+            }
           }
         }
       }
     } else if (mod === "DOC" || mod === "HWP") {
+      const seenBlocks = new Map();
+      const addConflictBlock = (idx, extra = null) => {
+        if (!Number.isInteger(idx) || !targets.docBlockIndices.has(idx)) return;
+        const existing = seenBlocks.get(idx);
+        if (existing) {
+          if (extra) Object.assign(existing, extra);
+          return;
+        }
+        const rec = extra ? { index: idx, ...extra } : { index: idx };
+        seenBlocks.set(idx, rec);
+        conflictBlocks.push(rec);
+      };
       if (Array.isArray(liveCtx.touchedBlocks)) {
-        for (const idx of liveCtx.touchedBlocks) {
-          if (Number.isInteger(idx) && targets.docBlockIndices.has(idx)) {
-            conflictBlocks.push({ index: idx });
-          }
+        for (const item of liveCtx.touchedBlocks) {
+          const idx = typeof item === "number" ? item : Number(item?.index);
+          addConflictBlock(idx);
         }
       }
-      if (conflictBlocks.length === 0 && change.baseBlockTexts && Array.isArray(liveCtx.liveBlockTexts)) {
+      if (change.baseBlockTexts && liveCtx.liveBlockTexts) {
         for (const idx of targets.docBlockIndices) {
-          const prev = change.baseBlockTexts[idx];
-          const cur = liveCtx.liveBlockTexts[idx];
-          if (prev !== undefined && cur !== undefined && cur !== prev) {
-            conflictBlocks.push({ index: idx, before: prev, userText: cur });
+          const prev = readBlockTextAt(change.baseBlockTexts, idx);
+          const cur = readBlockTextAt(liveCtx.liveBlockTexts, idx);
+          if (prev !== undefined && cur !== undefined && String(cur) !== String(prev)) {
+            addConflictBlock(idx, { before: String(prev), userText: String(cur) });
           }
         }
       }
@@ -2566,37 +2720,92 @@
     };
   }
 
-  /** 충돌 셀·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
+  /** 충돌 셀·범위·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
   function filterConflictingOperations(mod, operations, conflictCells = [], conflictBlocks = [], activeSheet = "") {
+    const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    const normSheetKey = (s) => String(s || "").trim().toLowerCase();
+    const activeSheetKey = normSheetKey(activeSheet);
     const cellSet = new Set();
+    const conflictBySheet = new Map();
+    const addConflictEntry = (sheet, coord) => {
+      if (!coord) return;
+      const shKey = normSheetKey(sheet);
+      cellSet.add(`${shKey}!${coord}`);
+      if (!shKey || shKey === activeSheetKey) cellSet.add(coord);
+      let list = conflictBySheet.get(shKey);
+      if (!list) {
+        list = new Set();
+        conflictBySheet.set(shKey, list);
+      }
+      list.add(coord);
+    };
     for (const c of conflictCells) {
       if (typeof c === "string") {
-        const up = c.trim().toUpperCase();
-        cellSet.add(up);
-        const bang = up.indexOf("!");
-        if (bang > 0) cellSet.add(up.slice(bang + 1));
+        const trimmed = c.trim();
+        const bang = trimmed.indexOf("!");
+        if (bang > 0) addConflictEntry(trimmed.slice(0, bang), trimmed.slice(bang + 1).toUpperCase());
+        else addConflictEntry(activeSheet, trimmed.toUpperCase());
       } else if (c && typeof c === "object") {
         const coord = String(c.coord || c.cell || "").trim().toUpperCase();
         const sh = String(c.sheet || activeSheet || "");
-        if (coord) {
-          cellSet.add(`${sh}!${coord}`);
-          if (!sh || sh === activeSheet) cellSet.add(coord);
-        }
+        addConflictEntry(sh, coord);
       }
     }
     const blockSet = new Set(conflictBlocks.map((b) => (typeof b === "number" ? b : Number(b?.index))).filter(Number.isInteger));
+    const compareAscii = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
     const out = [];
     for (const op of Array.isArray(operations) ? operations : []) {
       if (!op || typeof op !== "object") continue;
       const kind = opKind(op);
-      if (mod === "SHEET" && kind === "sheet.write" && Array.isArray(op.cells)) {
-        const sh = String(op.sheet || activeSheet || "");
-        const kept = op.cells.filter((cell) => {
-          const coord = String(cell?.coord || "").trim().toUpperCase();
-          return !cellSet.has(`${sh}!${coord}`) && !cellSet.has(coord);
-        });
-        if (kept.length > 0) out.push({ ...op, cells: kept });
-        continue;
+      if (mod === "SHEET") {
+        const sh = String(kind === "sheet.merge_by_schema" ? (op.targetSheet || activeSheet || "") : (op.sheet || activeSheet || ""));
+        const shKey = normSheetKey(sh);
+        if (kind === "sheet.write" && Array.isArray(op.cells)) {
+          const kept = op.cells.filter((cell) => {
+            const coord = String(cell?.coord || "").trim().toUpperCase();
+            return !cellSet.has(`${shKey}!${coord}`) && !cellSet.has(coord);
+          });
+          if (kept.length > 0) out.push({ ...op, cells: kept });
+          continue;
+        }
+        if (kind === "sheet.note" && (op.coord || op.cell)) {
+          const coord = String(op.coord || op.cell).trim().toUpperCase();
+          if (cellSet.has(`${shKey}!${coord}`) || cellSet.has(coord)) continue;
+          out.push(op);
+          continue;
+        }
+        if (RANGE_SHEET_KINDS.has(kind) || op.range) {
+          const shConflicts = new Set([
+            ...(conflictBySheet.get(shKey) || []),
+            ...(shKey === activeSheetKey ? (conflictBySheet.get("") || []) : []),
+          ]);
+          if (shConflicts.size > 0) {
+            const box = op.range ? parseRangeBoxFallback(op.range) : null;
+            const cmpBox = box ? compareBoxForOp(op, box) : null;
+            const boxes = box ? (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2) ? [box, cmpBox] : [box]) : [];
+            const matched = [];
+            for (const coord of shConflicts) {
+              if (boxes.length === 0 || !parseRef) {
+                matched.push(coord);
+              } else {
+                const p = parseRef(coord);
+                if (p && boxes.some((b) => p.row >= b.r1 && p.row <= b.r2 && p.col >= b.c1 && p.col <= b.c2)) {
+                  matched.push(coord);
+                }
+              }
+            }
+            if (matched.length > 0) {
+              const area = box ? (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) : Infinity;
+              const mergedExclude = [...new Set([
+                ...(Array.isArray(op.excludeRefs) ? op.excludeRefs.map((r) => String(r || "").trim().toUpperCase()).filter(Boolean) : []),
+                ...matched,
+              ])].sort(compareAscii);
+              if (!cmpBox && mergedExclude.length >= area) continue;
+              out.push({ ...op, excludeRefs: mergedExclude });
+              continue;
+            }
+          }
+        }
       }
       if ((mod === "DOC" || mod === "HWP") && blockSet.size > 0) {
         if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -2604,7 +2813,33 @@
           if (kept.length > 0) out.push({ ...op, replacements: kept });
           continue;
         }
-        if ((kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment") && blockSet.has(Number(op.paragraphIndex ?? op.index))) {
+        if (kind === "doc.replace_paragraphs") {
+          const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+          const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start;
+          let hasHit = false;
+          for (let i = start; i <= Math.min(end, start + 2048); i += 1) {
+            if (blockSet.has(i)) { hasHit = true; break; }
+          }
+          if (hasHit) {
+            const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : null;
+            if (items && items.length === end - start + 1 && items.every((it) => typeof it === "string" || typeof it?.text === "string")) {
+              const keptReps = [];
+              for (let i = start; i <= end; i += 1) {
+                if (blockSet.has(i)) continue;
+                const it = items[i - start];
+                keptReps.push({ index: i, text: typeof it === "string" ? it : String(it.text ?? "") });
+              }
+              if (keptReps.length > 0) out.push({ op: "doc.replace_paragraphs", replacements: keptReps });
+            }
+            continue;
+          }
+        }
+        if (
+          (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph"
+            || kind === "doc.table" || kind === "doc.table_patch_rows"
+            || kind === "doc.suggest_redline" || kind === "doc.add_comment")
+          && blockSet.has(Number(op.paragraphIndex ?? op.index))
+        ) {
           continue;
         }
       }
@@ -2975,7 +3210,7 @@
       }
     }
 
-    async function accept(msg, { below = false } = {}) {
+    async function accept(msg, { below = false, conflictResolution = null } = {}) {
       await runVerifiedReview(msg, async (change, opsToApply, token) => {
         onPresenceState?.("editing");
         const applyOpts = typeof isInstantApply === "function"
@@ -2994,7 +3229,8 @@
           msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
         }
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
-        cameraFsm?.accept?.();
+        if (conflictResolution) cameraFsm?.resolveConflict?.(conflictResolution);
+        else cameraFsm?.accept?.();
         onReviewSettled?.(msg, "accepted");
         onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
         return !appliedRes.interrupted;
@@ -3070,8 +3306,8 @@
       change.changes = copilotActions.buildChanges ? copilotActions.buildChanges(change.mod, nextOps) : change.changes;
       change.fingerprint = copilotActions.fingerprint(change.mod, nextOps);
       change.state = "pending";
-      cameraFsm?.resolveConflict?.(action);
-      await accept(msg);
+      // Keep cameraFsm in CONFLICT_REVIEW until accept() commits cleanly; resolveConflict fires post-commit inside accept().
+      await accept(msg, { conflictResolution: action });
       return true;
     }
 
@@ -3211,6 +3447,7 @@
     adjustRemainingDocIndices,
     extractTouchedTargets,
     detectStagedCollision,
+    detectConflict: detectStagedCollision,
     filterConflictingOperations,
     createChangeReviewController,
     classifyEditMode,
@@ -3233,6 +3470,10 @@
 
   const MAX_RANGE_CELLS = 4096;
   const MAX_VECTOR_JS_CELLS = 50000;
+  const MAX_SYNC_HYDRATION_CELLS = 2048;
+  const MAX_VIEWPORT_READ_CELLS = 4096;
+  const COMPARE_INLINE_MAX_CELLS = 1024;
+  const JS_VECTOR_CHUNK_ROWS = 4096;
   const MAX_FILTER_ROWS = 200000;
   const MAX_FILTER_QUERY_CHARS = 253;
   const MAX_READ_TOOL_CELLS = 512;
@@ -4333,19 +4574,213 @@
     throw new Error("지원하지 않는 정규화 규칙입니다: " + normalizer);
   }
 
+  const sessionBackedByStore = new WeakMap();
+
+  function getSessionBackedMap(sheetDataStore, create = false) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return null;
+    let map = sessionBackedByStore.get(sheetDataStore);
+    if (!map && create) {
+      map = new Map();
+      sessionBackedByStore.set(sheetDataStore, map);
+    }
+    return map || null;
+  }
+
+  function markSessionBackedRange(sheetDataStore, sheetName, box, totalChanged = 0) {
+    if (!box || !sheetName) return;
+    const map = getSessionBackedMap(sheetDataStore, true);
+    if (!map) return;
+    const list = map.get(sheetName) || [];
+    list.push({ r1: box.r1, c1: box.c1, r2: box.r2, c2: box.c2, totalChanged: Number(totalChanged) || 0 });
+    if (list.length > 64) list.splice(0, list.length - 64);
+    map.set(sheetName, list);
+  }
+
+  function getSessionBackedRanges(sheetDataStore, sheetName) {
+    const map = getSessionBackedMap(sheetDataStore, false);
+    const list = map?.get(sheetName);
+    return Array.isArray(list) ? list.slice() : [];
+  }
+
+  function isSessionBackedCell(sheetDataStore, sheetName, row, col) {
+    if (!Number.isInteger(row) || !Number.isInteger(col) || row < 1 || col < 1) return false;
+    const list = getSessionBackedRanges(sheetDataStore, sheetName);
+    for (let i = 0; i < list.length; i += 1) {
+      const b = list[i];
+      if (row >= b.r1 && row <= b.r2 && col >= b.c1 && col <= b.c2) return true;
+    }
+    return false;
+  }
+
+  function clearSessionBackedRanges(sheetDataStore, sheetName = null) {
+    const map = getSessionBackedMap(sheetDataStore, false);
+    if (!map) return;
+    if (sheetName) map.delete(sheetName);
+    else map.clear();
+  }
+
+  function hasFilteredHiddenRowsOnSheet(sheetName, deps) {
+    if (typeof deps?.hasFilteredHiddenRows === "function") return Boolean(deps.hasFilteredHiddenRows(sheetName));
+    const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    if (!layoutApi || !sheetName) return false;
+    const runs = layoutApi.hiddenRunsOf?.(sheetName);
+    if (runs && ((Array.isArray(runs.filtered) && runs.filtered.length > 0) || (Array.isArray(runs.hidden) && runs.hidden.length > 0))) return true;
+    const layout = layoutApi.get?.(sheetName);
+    if (Array.isArray(layout?.filter?.hidden) && layout.filter.hidden.length > 0) return true;
+    if (Array.isArray(layout?.tables) && layout.tables.some((t) => Array.isArray(t?.filterHidden) && t.filterHidden.length > 0)) {
+      return true;
+    }
+    return false;
+  }
+
+  function isRowHiddenForVector(sheetName, row, deps) {
+    if (typeof deps?.isRowHidden === "function") return Boolean(deps.isRowHidden(row, sheetName));
+    const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    return Boolean(layoutApi?.rowHidden?.(sheetName, row));
+  }
+
+  function normalizeExcludeRefSet(rawRefs, targetSheet) {
+    const set = new Set();
+    const list = [];
+    if (!Array.isArray(rawRefs)) return { set, list };
+    const sheetPrefix = targetSheet ? `${String(targetSheet).toUpperCase()}!` : "";
+    for (const item of rawRefs) {
+      const raw = typeof item === "string" ? item : (item && typeof item === "object" ? (item.ref || item.coord || item.cell || "") : "");
+      const cleaned = String(raw || "").trim().toUpperCase();
+      if (!cleaned) continue;
+      const bang = cleaned.indexOf("!");
+      let bare = cleaned;
+      if (bang > 0) {
+        const prefix = cleaned.slice(0, bang + 1);
+        if (sheetPrefix && prefix !== sheetPrefix) continue;
+        bare = cleaned.slice(bang + 1);
+      }
+      if (!bare || set.has(bare)) continue;
+      set.add(bare);
+      list.push(bare);
+    }
+    return { set, list };
+  }
+
+  function resolveCompareColIndex(rawCompareCol, colIndex) {
+    if (rawCompareCol === undefined || rawCompareCol === null || rawCompareCol === "") return null;
+    if (Number.isInteger(rawCompareCol) && rawCompareCol >= 1) return rawCompareCol;
+    const s = String(rawCompareCol).trim().toUpperCase().replace(/[^A-Z]/g, "");
+    if (!s) return null;
+    const idx = colIndex(s);
+    return Number.isInteger(idx) && idx >= 1 ? idx : null;
+  }
+
+  /**
+   * Viewport-windowed mirror helper: hydrates ONLY the visible viewport window (bounded to 4,096 cells,
+   * fail-closed) from the active Rust sheet session (`sessionAction: "readViewport"`), avoiding 200k-cell
+   * main-thread JS allocations.
+   */
+  async function syncVisibleViewportFromSession({
+    sheet,
+    sheetDataStore,
+    sheetRowCounts,
+    store,
+    sheetController,
+    viewportRange,
+    overscanRows = 16,
+  } = {}) {
+    if (!sheet || !sheetDataStore || !store) return { ok: false, syncedCount: 0, syncedRefs: [] };
+    const hasReadViewport = typeof store.readViewport === "function";
+    const hasCallAction = typeof store.callSheetAction === "function";
+    if (!hasReadViewport && !hasCallAction) return { ok: false, syncedCount: 0, syncedRefs: [] };
+
+    const { parseRef } = host.__CONSORSOFFICE_SHEET_REFS__ || {};
+    const vr = viewportRange || sheetController?.getCanvasOverlay?.()?.getVisibleRowRange?.() || { r0: 1, r1: 60, c0: 1, c1: 26 };
+    const safeOverscan = Math.max(0, Math.min(64, Math.floor(Number(overscanRows) || 0)));
+    const rawR0 = Math.max(1, Math.floor(Number(vr.r0 ?? vr.startRow ?? vr.rowStart) || 1));
+    const rawR1 = Math.max(rawR0, Math.floor(Number(vr.r1 ?? vr.endRow ?? vr.rowEnd) || (rawR0 + 59)));
+    const rawC0 = Math.max(1, Math.floor(Number(vr.c0 ?? vr.startCol ?? vr.colStart) || 1));
+    const rawC1 = Math.max(rawC0, Math.floor(Number(vr.c1 ?? vr.endCol ?? vr.colEnd) || (rawC0 + 25)));
+
+    const rowStart = Math.max(1, rawR0 - safeOverscan);
+    let rowEnd = Math.min(1048576, rawR1 + safeOverscan);
+    const colStart = rawC0;
+    let colEnd = Math.min(16384, rawC1);
+    const colSpan = Math.max(1, colEnd - colStart + 1);
+    if (colSpan > MAX_VIEWPORT_READ_CELLS) {
+      colEnd = colStart + MAX_VIEWPORT_READ_CELLS - 1;
+    }
+    const maxRowsForBudget = Math.max(1, Math.floor(MAX_VIEWPORT_READ_CELLS / Math.max(1, colEnd - colStart + 1)));
+    if (rowEnd - rowStart + 1 > maxRowsForBudget) {
+      rowEnd = rowStart + maxRowsForBudget - 1;
+    }
+
+    const req = { sheet, rowStart, rowEnd, colStart, colEnd };
+    let res = null;
+    try {
+      res = hasReadViewport
+        ? await store.readViewport(req)
+        : await store.callSheetAction({ sessionAction: "readViewport", ...req });
+    } catch {
+      return { ok: false, syncedCount: 0, syncedRefs: [], range: req };
+    }
+    const payload = res?.answer && typeof res.answer === "object" ? res.answer : res;
+    if (!payload || payload.ok === false || payload.refused) {
+      return { ok: false, syncedCount: 0, syncedRefs: [], range: req };
+    }
+    const cells = Array.isArray(payload.cells)
+      ? payload.cells
+      : Array.isArray(payload.deltaCells)
+        ? payload.deltaCells
+        : [];
+    const targetMap = Object.hasOwn(sheetDataStore, sheet) ? sheetDataStore[sheet] : (sheetDataStore[sheet] = Object.create(null));
+    const syncedRefs = [];
+    const cap = Math.min(cells.length, MAX_VIEWPORT_READ_CELLS);
+    for (let i = 0; i < cap; i += 1) {
+      const d = cells[i];
+      if (!d || typeof d.cell !== "string") continue;
+      const cellSheet = typeof d.sheet === "string" && d.sheet ? d.sheet : sheet;
+      const map = Object.hasOwn(sheetDataStore, cellSheet) ? sheetDataStore[cellSheet] : (sheetDataStore[cellSheet] = Object.create(null));
+      const raw = String(d.raw ?? "");
+      const val = d.value !== undefined && d.value !== null ? String(d.value) : (raw.startsWith("=") ? "" : raw);
+      if (raw === "" && val === "") {
+        delete map[d.cell];
+      } else {
+        const prev = map[d.cell];
+        map[d.cell] = {
+          ...(prev?.style ? { style: prev.style } : {}),
+          value: val,
+          formula: raw.startsWith("=") ? raw : "",
+        };
+      }
+      const p = parseRef?.(d.cell);
+      if (p && sheetRowCounts && p.row > (sheetRowCounts[cellSheet] || 12)) sheetRowCounts[cellSheet] = p.row;
+      if (cellSheet === sheet) syncedRefs.push(d.cell);
+    }
+    void targetMap;
+    return { ok: true, syncedCount: syncedRefs.length, syncedRefs, range: req };
+  }
+
   /**
    * 결정적 벡터 시트 연산(`sheet.apply_range_formula`, `sheet.normalize_column`, `sheet.merge_by_schema`)을 실행한다.
-   * Rust 시트 세션(`sheetStore.runVectorOp`)이 활성이면 Rust 엔진에서 실행하고, 무상태 환경에서는 결정적 JS 폴백을 사용한다.
-   * 변경된 셀 목록(`dirtyRefs`)을 `sheet-store.js` / `sheetController.markCellsDirty`에 명시 전달해 미러 diff를 O(changed)로 유지한다.
+   * Rust 시트 세션(`sheetStore.runVectorOp`)이 활성이면 Rust 엔진에서 실행하고, 대규모 변경(`deltaTruncated`/`mirrorInvalidated`) 시
+   * 200k 셀 동기 JS 할당 대신 뷰포트 윈도우 미러(`syncVisibleViewportFromSession`)로 가시 영역만 동기화한다.
    */
   async function executeVectorSheetOp(kind, op, deps, options = {}) {
     const { sheetName, sheetDataStore, sheetRowCounts, locations, getSheetController, sheetStoreHelpers } = deps;
     const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
-    const { colName, refOf, parseRef } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const { colName, colIndex, refOf, parseRef } = host.__CONSORSOFFICE_SHEET_REFS__;
     const sc = typeof getSheetController === "function" ? getSheetController() : null;
     const store = sc?.store || sheetStoreHelpers || null;
     const targetSheet = kind === "sheet.merge_by_schema" ? String(op.targetSheet || sheetName) : String(op.sheet || sheetName);
     if (guard?.isOn(targetSheet)) throw new Error("보호된 시트에서는 벡터 연산을 실행할 수 없습니다.");
+
+    const visibleRowsOnly = op.visibleRowsOnly !== undefined
+      ? Boolean(op.visibleRowsOnly)
+      : options.visibleRowsOnly !== undefined
+        ? Boolean(options.visibleRowsOnly)
+        : hasFilteredHiddenRowsOnSheet(targetSheet, deps);
+    const excludeInfo = normalizeExcludeRefSet(
+      Array.isArray(op.excludeRefs) && op.excludeRefs.length > 0 ? op.excludeRefs : options.excludeRefs,
+      targetSheet,
+    );
+    const compareColIdx = resolveCompareColIndex(op.compareColumn, colIndex);
 
     const markDirty = (sh, refs) => {
       if (!refs || refs.length === 0 || options.dryRun) return;
@@ -4353,7 +4788,7 @@
       store?.markCellsDirty?.(sh, refs);
     };
 
-    const applyDeterministicJsVectorOp = (maxCells = MAX_VECTOR_JS_CELLS) => {
+    const applyDeterministicJsVectorOp = async (maxCells = MAX_VECTOR_JS_CELLS) => {
       const dirtyRefs = [];
       const coercionWarnings = [];
       const sampleDiff = [];
@@ -4365,21 +4800,36 @@
         const formula = String(op.formula || "").trim();
         if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        if (box.c1 + colDelta < 1 || box.c2 + colDelta > 16384) {
+          throw new Error("비교 열 위치가 시트 열 범위(1~16384)를 벗어났습니다.");
+        }
+        let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
+          if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
           const shifted = shiftFormulaRelativeRows(formula, r - box.r1);
           for (let c = box.c1; c <= box.c2; c += 1) {
-            const ref = refOf(r, c);
-            const prev = map[ref];
+            const dstCol = c + colDelta;
+            const srcRef = refOf(r, c);
+            const dstRef = refOf(r, dstCol);
+            if (excludeInfo.set.has(srcRef) || excludeInfo.set.has(dstRef)) continue;
+            const prev = map[dstRef];
             const before = prev ? String(prev.formula || prev.value || "") : "";
             if (!options.dryRun) {
-              map[ref] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
+              map[dstRef] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
             }
-            dirtyRefs.push(ref);
-            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: shifted, raw: shifted });
+            dirtyRefs.push(dstRef);
+            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before, after: shifted, raw: shifted });
+          }
+          processedInChunk += 1;
+          if (processedInChunk >= JS_VECTOR_CHUNK_ROWS) {
+            processedInChunk = 0;
+            await Promise.resolve();
           }
         }
         if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
-        return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+        const outBox = colDelta !== 0 ? { r1: box.r1, r2: box.r2, c1: box.c1 + colDelta, c2: box.c2 + colDelta } : box;
+        return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: outBox, dirtyRefs };
       }
 
       if (kind === "sheet.normalize_column") {
@@ -4388,28 +4838,56 @@
         const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
         if (area <= 0 || area > maxCells) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        if (box.c1 + colDelta < 1 || box.c2 + colDelta > 16384) {
+          throw new Error("비교 열 위치가 시트 열 범위(1~16384)를 벗어났습니다.");
+        }
         let changedCount = 0;
+        let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
+          if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
           for (let c = box.c1; c <= box.c2; c += 1) {
-            const ref = refOf(r, c);
-            const prev = map[ref];
-            if (!prev || prev.formula) continue;
+            const srcRef = refOf(r, c);
+            const dstRef = refOf(r, c + colDelta);
+            if (excludeInfo.set.has(srcRef) || excludeInfo.set.has(dstRef)) continue;
+            const prev = map[srcRef];
+            if (!prev) continue;
+            if (prev.formula) {
+              if (colDelta !== 0) {
+                const rawFormula = String(prev.formula);
+                if (!options.dryRun) map[dstRef] = { ...(map[dstRef]?.style ? { style: map[dstRef].style } : {}), value: String(prev.value ?? ""), formula: rawFormula };
+                dirtyRefs.push(dstRef);
+                changedCount += 1;
+                if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before: rawFormula, after: rawFormula, raw: rawFormula });
+              }
+              continue;
+            }
             const before = String(prev.value ?? "");
             if (before === "") continue;
             const res = applyJsNormalizer(before, String(op.normalizer || ""));
             if (res.warned) {
-              coercionWarnings.push({ sheet: targetSheet, cell: ref, original: before, reason: res.reason || "정규화 주의" });
-              continue;
+              coercionWarnings.push({ sheet: targetSheet, cell: srcRef, original: before, reason: res.reason || "정규화 주의" });
+              if (colDelta === 0) continue;
             }
-            if (res.value !== before) {
-              if (!options.dryRun) map[ref] = { ...prev, value: res.value, formula: "" };
-              dirtyRefs.push(ref);
+            if (colDelta !== 0 || res.value !== before) {
+              if (!options.dryRun) {
+                const baseEntry = colDelta !== 0 ? map[dstRef] : prev;
+                map[dstRef] = { ...(baseEntry?.style ? { style: baseEntry.style } : {}), value: res.value, formula: "" };
+              }
+              dirtyRefs.push(dstRef);
               changedCount += 1;
-              if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: res.value, raw: res.value });
+              if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before, after: res.value, raw: res.value });
             }
           }
+          processedInChunk += 1;
+          if (processedInChunk >= JS_VECTOR_CHUNK_ROWS) {
+            processedInChunk = 0;
+            await Promise.resolve();
+          }
         }
-        return { changedCount, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+        if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
+        const outBox = colDelta !== 0 ? { r1: box.r1, r2: box.r2, c1: box.c1 + colDelta, c2: box.c2 + colDelta } : box;
+        return { changedCount, coercionWarnings, sampleDiff, affectedBounds: outBox, dirtyRefs };
       }
 
       if (kind === "sheet.merge_by_schema") {
@@ -4456,6 +4934,7 @@
         const mergedRows = [];
         for (const item of parsedSheets) {
           for (let r = 2; r <= item.maxR; r += 1) {
+            if (visibleRowsOnly && isRowHiddenForVector(item.sh, r, deps)) continue;
             const rowObj = Object.create(null);
             let hasAny = false;
             for (const [c, h] of item.colToHeader.entries()) {
@@ -4476,15 +4955,20 @@
             }
           }
         }
-        const dstMap = options.dryRun ? Object.create(null) : (sheetDataStore[targetSheet] = Object.create(null));
+        const existingDst = sheetDataStore[targetSheet] || Object.create(null);
+        const dstMap = options.dryRun
+          ? Object.create(null)
+          : (excludeInfo.set.size > 0 ? existingDst : (sheetDataStore[targetSheet] = Object.create(null)));
         headers.forEach((h, idx) => {
           const ref = refOf(1, idx + 1);
+          if (excludeInfo.set.has(ref)) return;
           dstMap[ref] = { value: h, formula: "" };
           dirtyRefs.push(ref);
         });
         mergedRows.forEach((rowObj, rIdx) => {
           headers.forEach((h, cIdx) => {
             const ref = refOf(rIdx + 2, cIdx + 1);
+            if (excludeInfo.set.has(ref)) return;
             const val = String(rowObj[h] ?? "");
             if (val !== "") {
               dstMap[ref] = { value: val, formula: "" };
@@ -4502,10 +4986,18 @@
       throw new Error("지원하지 않는 벡터 시트 작업입니다: " + kind);
     };
 
-    // 1. Prefer Wave 1 Rust session `runVectorOp` when active.
+    // 1. Prefer Rust session `runVectorOp` when active.
     if (typeof store?.runVectorOp === "function") {
+      const forwardedOp = {
+        ...op,
+        kind,
+        sheet: targetSheet,
+        visibleRowsOnly,
+        ...(excludeInfo.list.length > 0 ? { excludeRefs: excludeInfo.list } : {}),
+        ...(compareColIdx !== null ? { compareColumn: colName(compareColIdx) } : {}),
+      };
       const reqPayload = {
-        operation: { ...op, kind, sheet: targetSheet },
+        operation: forwardedOp,
         dryRun: Boolean(options.dryRun),
       };
       const res = await store.runVectorOp(reqPayload, sheetDataStore);
@@ -4520,6 +5012,8 @@
           }
           set.add(cell);
         };
+        let viewportWindowed = false;
+        let sessionBackedBounds = null;
         if (!options.dryRun) {
           for (const addedSh of Array.isArray(ans.addedSheets) ? ans.addedSheets : []) {
             if (!Object.hasOwn(sheetDataStore, addedSh)) sheetDataStore[addedSh] = Object.create(null);
@@ -4529,17 +5023,42 @@
           }
           const deltaList = Array.isArray(ans.deltaCells) ? ans.deltaCells : [];
           const rustChangedCount = Number(ans.changedCount) || 0;
-          const needsFullHydration =
+          const needsHydration =
             ans.deltaTruncated === true ||
             ans.mirrorInvalidated === true ||
             (rustChangedCount > deltaList.length && rustChangedCount > 0);
-          if (needsFullHydration) {
-            // Hydrate 100% of cells into `sheetDataStore` via deterministic JS vector expansion
-            // before Rust's local mirror invalidation triggers a reopen on `flushSheetEvaluationAndFormats`,
-            // so cells beyond the 1,024-cell delta cap are never lost.
-            const hydrationCap = Math.min(200000, Math.max(MAX_VECTOR_JS_CELLS, rustChangedCount));
-            const jsHydrated = applyDeterministicJsVectorOp(hydrationCap);
-            for (const ref of jsHydrated.dirtyRefs) addDirty(targetSheet, ref);
+          if (needsHydration) {
+            const hasViewportReader = typeof store.readViewport === "function" || typeof store.callSheetAction === "function";
+            const useViewportWindow =
+              options.viewportWindowed === true ||
+              hasViewportReader ||
+              rustChangedCount > MAX_SYNC_HYDRATION_CELLS;
+            if (useViewportWindow) {
+              // Viewport-windowed mirror: never run synchronous JS expansion across 200k cells on the main thread.
+              viewportWindowed = true;
+              sessionBackedBounds = normalizeBoundsBox1(ans.affectedBounds) || (op.range ? parseRangeBox1(op.range) : null);
+              if (sessionBackedBounds) {
+                markSessionBackedRange(sheetDataStore, targetSheet, sessionBackedBounds, rustChangedCount);
+                if (sessionBackedBounds.r2 > (sheetRowCounts[targetSheet] || 12)) {
+                  sheetRowCounts[targetSheet] = sessionBackedBounds.r2;
+                }
+              }
+              if (hasViewportReader) {
+                const vpRes = await syncVisibleViewportFromSession({
+                  sheet: targetSheet,
+                  sheetDataStore,
+                  sheetRowCounts,
+                  store,
+                  sheetController: sc,
+                  viewportRange: options.viewportRange,
+                });
+                for (const ref of vpRes.syncedRefs || []) addDirty(targetSheet, ref);
+              }
+            } else {
+              // Small-sheet fallback (<= MAX_SYNC_HYDRATION_CELLS when readViewport is unavailable).
+              const jsHydrated = await applyDeterministicJsVectorOp(MAX_SYNC_HYDRATION_CELLS);
+              for (const ref of jsHydrated.dirtyRefs) addDirty(targetSheet, ref);
+            }
           }
           for (const d of deltaList) {
             if (!d || typeof d.sheet !== "string" || typeof d.cell !== "string") continue;
@@ -4579,8 +5098,11 @@
         locations?.push({ module: "SHEET", label: rangeLabel, sheet: targetSheet, range: rangeLabel });
         return {
           viaSession: true,
+          viewportWindowed,
+          sessionBackedBounds,
           changedCount: Number(ans.changedCount) || 0,
           coercionWarnings: Array.isArray(ans.coercionWarnings) ? ans.coercionWarnings : [],
+          errorSamples: Array.isArray(ans.errorSamples) ? ans.errorSamples : [],
           sampleDiff: Array.isArray(ans.sampleDiff) ? ans.sampleDiff : [],
           affectedBounds: ans.affectedBounds || null,
           dirtyRefs: dirtyBySheet.has(targetSheet) ? [...dirtyBySheet.get(targetSheet)] : [],
@@ -4588,15 +5110,18 @@
       }
     }
 
-    // 2. Deterministic stateless JS fallback (bounded fail-closed).
-    const jsRes = applyDeterministicJsVectorOp(MAX_VECTOR_JS_CELLS);
+    // 2. Deterministic stateless JS fallback (bounded fail-closed, chunked async for large ranges).
+    const jsRes = await applyDeterministicJsVectorOp(MAX_VECTOR_JS_CELLS);
     markDirty(targetSheet, jsRes.dirtyRefs);
     const rangeStr = formatSelectionA1(jsRes.affectedBounds, colName);
     locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
     return {
       viaSession: false,
+      viewportWindowed: false,
+      sessionBackedBounds: null,
       changedCount: jsRes.changedCount,
       coercionWarnings: jsRes.coercionWarnings,
+      errorSamples: [],
       sampleDiff: jsRes.sampleDiff,
       affectedBounds: jsRes.affectedBounds,
       dirtyRefs: jsRes.dirtyRefs,
@@ -4607,7 +5132,7 @@
    * "새 열에 나란히 비교": 원본 열을 덮어쓰지 않고 바로 오른쪽에 새 열을 삽입해 제안 값·수식을 배치한다.
    * 입력 `operations`와 `sheetDataStore`는 변경하지 않고 새 연산 배열을 반환한다.
    */
-  function toSideBySideCompareOps(operations, sheetDataStore, activeSheet) {
+  function toSideBySideCompareOps(operations, sheetDataStore, activeSheet, options = {}) {
     const ops = Array.isArray(operations) ? operations : [];
     const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
     const out = [];
@@ -4704,28 +5229,49 @@
         const box = parseRangeBox1(op.range);
         if (box) {
           const store = sheetDataStore?.[sh] || {};
-          const copyCells = [];
+          const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+          const headerCells = [];
           if (box.r1 > 1) {
             for (let c = box.c1; c <= box.c2; c += 1) {
               const hdr = String(store[refOf(1, c)]?.value ?? "").trim();
-              if (hdr) copyCells.push({ coord: refOf(1, c + colOffset), raw: `${hdr} (AI 비교)` });
+              if (hdr) headerCells.push({ coord: refOf(1, c + colOffset), raw: `${hdr} (AI 비교)` });
             }
           }
-          for (let r = box.r1; r <= box.r2 && copyCells.length < 1024; r += 1) {
-            for (let c = box.c1; c <= box.c2 && copyCells.length < 1024; c += 1) {
-              const src = store[refOf(r, c)];
-              if (!src) continue;
-              const raw = String(src.formula || src.value || "");
-              if (raw === "") continue;
-              const norm = src.formula ? { value: raw } : applyJsNormalizer(raw, String(op.normalizer || ""));
-              copyCells.push({ coord: refOf(r, c + colOffset), raw: norm.value });
+          // Delegate full-column comparisons (>1,024 rows or active session) via `compareColumn` to avoid silent truncation.
+          if (options.hasSession === true || area > COMPARE_INLINE_MAX_CELLS) {
+            if (headerCells.length > 0) {
+              out.push({ kind: "sheet.write", sheet: sh, cells: headerCells });
             }
-          }
-          if (copyCells.length > 0) {
-            out.push({ kind: "sheet.write", sheet: sh, cells: copyCells });
+            out.push({
+              ...op,
+              kind: "sheet.normalize_column",
+              sheet: sh,
+              range: op.range,
+              compareColumn: colName(box.c1 + colOffset),
+            });
           } else {
-            const nextRange = formatSelectionA1({ r1: box.r1, r2: box.r2, c1: box.c1 + colOffset, c2: box.c2 + colOffset }, colName);
-            out.push({ ...op, kind: "sheet.normalize_column", sheet: sh, range: nextRange });
+            const copyCells = [...headerCells];
+            for (let r = box.r1; r <= box.r2; r += 1) {
+              for (let c = box.c1; c <= box.c2; c += 1) {
+                const src = store[refOf(r, c)];
+                if (!src) continue;
+                const raw = String(src.formula || src.value || "");
+                if (raw === "") continue;
+                const norm = src.formula ? { value: raw } : applyJsNormalizer(raw, String(op.normalizer || ""));
+                copyCells.push({ coord: refOf(r, c + colOffset), raw: norm.value });
+              }
+            }
+            if (copyCells.length > 0) {
+              out.push({ kind: "sheet.write", sheet: sh, cells: copyCells });
+            } else {
+              out.push({
+                ...op,
+                kind: "sheet.normalize_column",
+                sheet: sh,
+                range: op.range,
+                compareColumn: colName(box.c1 + colOffset),
+              });
+            }
           }
         } else {
           out.push(op);
@@ -4762,6 +5308,10 @@
     remapFormulaForStructureEdit,
     executeExtendedSheetOp,
     executeVectorSheetOp,
+    syncVisibleViewportFromSession,
+    getSessionBackedRanges,
+    isSessionBackedCell,
+    clearSessionBackedRanges,
     toSideBySideCompareOps,
     previewEntryForExtendedSheetOp,
     computeSheetFingerprint,
@@ -4982,16 +5532,105 @@
   const MAX_CONTEXT_TEXT_CHARS = 24000;
   const MAX_PDF_SEARCH_HITS = 20;
   const HWP_SURROUNDING_WINDOW = 16;
-  // The HWP editor's snapshot holds up to 2048 paragraphs; the page applies at most 64 operations at once.
-  const MAX_HWP_PARAGRAPH_INDEX = 2047;
+  // Dynamic paragraph indexing bounded by document totalParagraphs with a fail-closed sanity cap and per-batch cap.
+  const MAX_HWP_PARAGRAPH_SANITY_CAP = 100000;
+  const MAX_HWP_RANGE_BATCH = 2048;
   const MAX_HWP_ITEMS = 2048;
   const MAX_HWP_OPERATIONS = 64;
   const MAX_HWP_OUTLINE_SUMMARY_BYTES = 1536;
   const MAX_HWP_TABLE_PATCH_ROWS = 256;
   const MAX_HWP_TABLE_PATCH_CELLS = 4096;
   const MAX_HWP_TABLE_PATCH_BYTES = 256 * 1024;
+  const MAX_HWP_TEMPLATE_FIELDS = 128;
+  const MAX_HWP_TEMPLATE_KEY_BYTES = 128;
+  const MAX_HWP_TEMPLATE_VAL_BYTES = 8 * 1024;
+  const MAX_HWP_TEMPLATE_BYTES = 128 * 1024;
+  const MAX_HWP_HIGHLIGHT_LABEL_BYTES = 64;
+  const MAX_HWP_AUTHOR_BYTES = 256;
+  const MAX_HWP_COMMENT_BYTES = 8 * 1024;
+  const HWP_CHANGE_DEBOUNCE_MS = 350;
+  const FORBIDDEN_FIELD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  const FIELD_CONTROL_RE = /[\u0000-\u001F\u007F]/;
   const UTF8_ENC = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const utf8Bytes = (text) => (UTF8_ENC ? UTF8_ENC.encode(String(text ?? "")).byteLength : String(text ?? "").length * 3);
+  const clipUtf8 = (text, maxBytes) => {
+    const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes;
+    if (typeof fn === "function") return fn(String(text ?? ""), maxBytes);
+    let s = String(text ?? "");
+    while (s.length > 0 && utf8Bytes(s) > maxBytes) {
+      s = s.slice(0, Math.max(0, s.length - Math.max(1, Math.ceil((utf8Bytes(s) - maxBytes) / 3))));
+    }
+    return s;
+  };
+
+  function maxHwpParagraphIndex(totalParagraphs) {
+    const total = Number(totalParagraphs);
+    if (Number.isInteger(total) && total > 0) {
+      return Math.min(total - 1, MAX_HWP_PARAGRAPH_SANITY_CAP - 1);
+    }
+    return MAX_HWP_PARAGRAPH_SANITY_CAP - 1;
+  }
+
+  function makeUnsupportedBridgeError(method, cause) {
+    const err = new Error(`HWP 편집기 브리지가 해당 기능(${method})을 지원하지 않습니다.`);
+    err.code = "HWP_BRIDGE_UNSUPPORTED_METHOD";
+    err.method = method;
+    if (cause) err.cause = cause;
+    return err;
+  }
+
+  function isUnsupportedBridgeError(err) {
+    const msg = String(err?.message || err || "").toLowerCase();
+    return msg.includes("unknown method") || msg.includes("unsupported") || msg.includes("not supported") || msg.includes("not implemented") || msg.includes("method not found");
+  }
+
+  function normalizeTemplateFields(rawFields) {
+    const out = Object.create(null);
+    let count = 0;
+    let totalBytes = 0;
+    const addEntry = (rawKey, rawVal) => {
+      const name = String(rawKey ?? "").trim();
+      if (!name || FORBIDDEN_FIELD_KEYS.has(name) || FIELD_CONTROL_RE.test(name)) {
+        throw new Error(`HWP 양식 필드 이름이 올바르지 않습니다: ${name}`);
+      }
+      if (Object.hasOwn(out, name)) {
+        throw new Error(`HWP 양식 필드 이름이 중복되었습니다: ${name}`);
+      }
+      const keyBytes = utf8Bytes(name);
+      if (keyBytes > MAX_HWP_TEMPLATE_KEY_BYTES) {
+        throw new Error(`HWP 양식 필드 이름이 허용 상한(${MAX_HWP_TEMPLATE_KEY_BYTES}B)을 초과했습니다.`);
+      }
+      const value = String(rawVal ?? "");
+      const valBytes = utf8Bytes(value);
+      if (valBytes > MAX_HWP_TEMPLATE_VAL_BYTES) {
+        throw new Error(`HWP 양식 필드 값이 허용 상한(${MAX_HWP_TEMPLATE_VAL_BYTES}B)을 초과했습니다.`);
+      }
+      count += 1;
+      if (count > MAX_HWP_TEMPLATE_FIELDS) {
+        throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
+      }
+      totalBytes += keyBytes + valBytes;
+      if (totalBytes > MAX_HWP_TEMPLATE_BYTES) {
+        throw new Error("HWP 양식 필드 데이터가 허용 상한(128KiB)을 초과했습니다.");
+      }
+      out[name] = value;
+    };
+
+    if (Array.isArray(rawFields)) {
+      for (const item of rawFields) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        addEntry(item.name ?? item.field ?? item.key, item.value ?? item.text);
+      }
+    } else if (rawFields && typeof rawFields === "object") {
+      for (const key of Object.keys(rawFields)) {
+        addEntry(key, rawFields[key]);
+      }
+    }
+    if (count === 0) {
+      throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
+    }
+    return out;
+  }
 
   function plainTextFromDocItem(item) {
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
@@ -5257,9 +5896,36 @@
     } = deps;
     const { clipCodePoints } = host.__CONSORSOFFICE_COPILOT_TEXT__;
 
+    const scheduleTimeout = typeof deps.setTimeout === "function"
+      ? deps.setTimeout
+      : (typeof host.setTimeout === "function" ? host.setTimeout.bind(host) : setTimeout);
+    const cancelTimeout = typeof deps.clearTimeout === "function"
+      ? deps.clearTimeout
+      : (typeof host.clearTimeout === "function" ? host.clearTimeout.bind(host) : clearTimeout);
+    const changeDebounceMs = Number.isFinite(Number(deps.hwpChangeDebounceMs))
+      ? Math.max(0, Number(deps.hwpChangeDebounceMs))
+      : HWP_CHANGE_DEBOUNCE_MS;
+
     // Most recent HWP read snapshot for synchronous selection badge, preview diff, and fingerprint checks.
     let cachedHwpSnapshot = null;
     let boundHwpHost = null;
+    let pendingChangeTimer = null;
+    let inflightSnapshotRefresh = null;
+    const inflightParagraphFetches = new Map();
+
+    function clearPendingChangeRefresh() {
+      if (pendingChangeTimer === null) return;
+      cancelTimeout(pendingChangeTimer);
+      pendingChangeTimer = null;
+    }
+
+    function scheduleDebouncedHwpRefresh() {
+      clearPendingChangeRefresh();
+      pendingChangeTimer = scheduleTimeout(() => {
+        pendingChangeTimer = null;
+        void refreshHwpSnapshot().catch(() => {});
+      }, changeDebounceMs);
+    }
 
     function ensureHwpHostListeners(h) {
       if (!h || h === boundHwpHost) return;
@@ -5271,9 +5937,11 @@
         } else if (cachedHwpSnapshot && ev?.payload?.reason !== "dirty_changed") {
           cachedHwpSnapshot.documentGeneration += 1;
         }
-        void refreshHwpSnapshot().catch(() => {});
+        // Debounce snapshot reads so typing never fires a 64 KiB readParagraphRange(0, 200) per keystroke.
+        scheduleDebouncedHwpRefresh();
       });
       h.onStatus?.((status) => {
+        clearPendingChangeRefresh();
         if (status === "ready") void refreshHwpSnapshot().catch(() => {});
         else cachedHwpSnapshot = null;
       });
@@ -5288,58 +5956,75 @@
     ensureHwpHostListeners(getHwpHost?.());
 
     async function refreshHwpSnapshot(span = null) {
+      clearPendingChangeRefresh();
       const hwp = getEmbedHwpHost();
       if (!hwp) {
         cachedHwpSnapshot = null;
         return null;
       }
-      const head = await hwp.call("readParagraphRange", { startIndex: 0, count: MAX_CONTEXT_PARAGRAPHS });
-      const byIndex = new Map();
-      for (const p of head?.paragraphs || []) {
-        byIndex.set(p.index, p);
-      }
-      const sel = head?.selection || { hasSelection: false, text: "", startParagraphIndex: 0, endParagraphIndex: 0 };
-      const targetStart = span ? span.start : (sel.hasSelection ? sel.startParagraphIndex : -1);
-      const targetEnd = span ? span.end : (sel.hasSelection ? sel.endParagraphIndex : -1);
-      const missingTarget = targetStart >= 0 && (!byIndex.has(targetStart) || (targetEnd >= targetStart && !byIndex.has(targetEnd)));
-
-      if ((targetEnd >= MAX_CONTEXT_PARAGRAPHS || (head?.truncatedByBytes && missingTarget)) && head?.totalParagraphs > 0) {
-        const winStart = Math.max(0, targetStart - HWP_SURROUNDING_WINDOW);
-        const winEnd = Math.min(head.totalParagraphs - 1, targetEnd + HWP_SURROUNDING_WINDOW);
-        const count = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - winStart + 1));
-        const extra = await hwp.call("readParagraphRange", { startIndex: winStart, count });
-        for (const p of extra?.paragraphs || []) {
+      const prevSnap = cachedHwpSnapshot;
+      const work = (async () => {
+        const head = await hwp.call("readParagraphRange", { startIndex: 0, count: MAX_CONTEXT_PARAGRAPHS });
+        const nextGen = Number(head?.documentGeneration || 0);
+        const byIndex = new Map();
+        if (prevSnap && prevSnap.documentGeneration === nextGen && prevSnap.byIndex) {
+          for (const [k, v] of prevSnap.byIndex) {
+            if (byIndex.size >= MAX_HWP_ITEMS) break;
+            byIndex.set(k, v);
+          }
+        }
+        for (const p of head?.paragraphs || []) {
           byIndex.set(p.index, p);
         }
-        for (let attempt = 0; attempt < 4 && targetStart >= 0; attempt += 1) {
-          let firstMissing = -1;
-          for (let idx = targetStart; idx <= Math.max(targetStart, targetEnd); idx += 1) {
-            if (!byIndex.has(idx)) {
-              firstMissing = idx;
-              break;
-            }
-          }
-          if (firstMissing < 0) break;
-          const fallbackCount = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - firstMissing + 1));
-          const direct = await hwp.call("readParagraphRange", { startIndex: firstMissing, count: fallbackCount });
-          const fetched = direct?.paragraphs || [];
-          if (fetched.length === 0) break;
-          for (const p of fetched) {
+        const sel = head?.selection || { hasSelection: false, text: "", startParagraphIndex: 0, endParagraphIndex: 0 };
+        const targetStart = span ? span.start : (sel.hasSelection ? sel.startParagraphIndex : -1);
+        const targetEnd = span ? span.end : (sel.hasSelection ? sel.endParagraphIndex : -1);
+        const missingTarget = targetStart >= 0 && (!byIndex.has(targetStart) || (targetEnd >= targetStart && !byIndex.has(targetEnd)));
+
+        if ((targetEnd >= MAX_CONTEXT_PARAGRAPHS || (head?.truncatedByBytes && missingTarget)) && head?.totalParagraphs > 0) {
+          const winStart = Math.max(0, targetStart - HWP_SURROUNDING_WINDOW);
+          const winEnd = Math.min(head.totalParagraphs - 1, targetEnd + HWP_SURROUNDING_WINDOW);
+          const count = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - winStart + 1));
+          const extra = await hwp.call("readParagraphRange", { startIndex: winStart, count });
+          for (const p of extra?.paragraphs || []) {
             byIndex.set(p.index, p);
           }
-          if (!byIndex.has(firstMissing)) break;
+          for (let attempt = 0; attempt < 4 && targetStart >= 0; attempt += 1) {
+            let firstMissing = -1;
+            for (let idx = targetStart; idx <= Math.max(targetStart, targetEnd); idx += 1) {
+              if (!byIndex.has(idx)) {
+                firstMissing = idx;
+                break;
+              }
+            }
+            if (firstMissing < 0) break;
+            const fallbackCount = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, winEnd - firstMissing + 1));
+            const direct = await hwp.call("readParagraphRange", { startIndex: firstMissing, count: fallbackCount });
+            const fetched = direct?.paragraphs || [];
+            if (fetched.length === 0) break;
+            for (const p of fetched) {
+              byIndex.set(p.index, p);
+            }
+            if (!byIndex.has(firstMissing)) break;
+          }
         }
-      }
 
-      cachedHwpSnapshot = {
-        documentGeneration: Number(head?.documentGeneration || 0),
-        pageCount: Number(head?.pageCount || 1),
-        totalParagraphs: Number(head?.totalParagraphs || 0),
-        truncatedByBytes: Boolean(head?.truncatedByBytes),
-        selection: sel,
-        byIndex,
-      };
-      return cachedHwpSnapshot;
+        cachedHwpSnapshot = {
+          documentGeneration: nextGen,
+          pageCount: Number(head?.pageCount || 1),
+          totalParagraphs: Number(head?.totalParagraphs || 0),
+          truncatedByBytes: Boolean(head?.truncatedByBytes),
+          selection: sel,
+          byIndex,
+        };
+        return cachedHwpSnapshot;
+      })();
+      inflightSnapshotRefresh = work;
+      try {
+        return await work;
+      } finally {
+        if (inflightSnapshotRefresh === work) inflightSnapshotRefresh = null;
+      }
     }
 
     function buildHwpContextFromSnapshot(snap, target) {
@@ -5351,7 +6036,7 @@
       const spanStart = sel ? sel.paragraphIndex : (hasSel ? snap.selection.startParagraphIndex : -1);
       const spanEnd = sel ? sel.paragraphEnd : (hasSel ? snap.selection.endParagraphIndex : -1);
       const winEnd = spanEnd >= 0 ? Math.min(snap.totalParagraphs - 1, spanEnd + HWP_SURROUNDING_WINDOW) : -1;
-      const lastSent = Math.min(2047, Math.max(MAX_CONTEXT_PARAGRAPHS - 1, winEnd));
+      const lastSent = Math.min(maxHwpParagraphIndex(snap.totalParagraphs), Math.max(MAX_CONTEXT_PARAGRAPHS - 1, winEnd));
       const count = Math.min(snap.totalParagraphs, lastSent + 1);
       const winStart = spanStart >= 0 ? Math.max(0, spanStart - HWP_SURROUNDING_WINDOW) : count;
 
@@ -5506,7 +6191,8 @@
 
     function getHwpCommandTarget() {
       const sel = cachedHwpSnapshot?.selection;
-      if (!sel?.hasSelection || !sel.text || sel.endParagraphIndex > 2047) return null;
+      const maxIdx = maxHwpParagraphIndex(cachedHwpSnapshot?.totalParagraphs);
+      if (!sel?.hasSelection || !sel.text || sel.endParagraphIndex < 0 || sel.endParagraphIndex > maxIdx) return null;
       const len = Array.from(String(sel.text).trim()).length;
       if (len === 0) return null;
       return {
@@ -5519,13 +6205,115 @@
       };
     }
 
-    // The paragraphs a range replacement covers, held inside the document the snapshot read (the DOC path
-    // does the same with the blocks it has), so an `endIndex` of 2e9 cannot make the loops that read it run.
+    // The paragraphs a range replacement covers, held inside the document the snapshot read with dynamic totalParagraphs
+    // and fail-closed sanity + per-batch caps so an oversized `endIndex` cannot spin unboundedly.
     function hwpRange(op, total) {
-      const last = total > 0 ? Math.min(total - 1, MAX_HWP_PARAGRAPH_INDEX) : MAX_HWP_PARAGRAPH_INDEX;
+      const last = maxHwpParagraphIndex(total);
       const start = Number.isInteger(op.startIndex) ? Math.min(last, Math.max(0, op.startIndex)) : 0;
-      const end = Number.isInteger(op.endIndex) ? Math.min(last, Math.max(start, op.endIndex)) : total > 0 ? last : start;
+      const rawEnd = Number.isInteger(op.endIndex) ? Math.min(last, Math.max(start, op.endIndex)) : (total > 0 ? last : start);
+      const end = Math.min(rawEnd, start + MAX_HWP_RANGE_BATCH - 1);
       return { start, end };
+    }
+
+    async function ensureHwpParagraphsCached(rawIndices) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return cachedHwpSnapshot;
+      if (inflightSnapshotRefresh) {
+        try { await inflightSnapshotRefresh; } catch { /* ignore */ }
+      }
+      if (!cachedHwpSnapshot) await refreshHwpSnapshot();
+      const snap = cachedHwpSnapshot;
+      if (!snap) return null;
+      const maxIdx = maxHwpParagraphIndex(snap.totalParagraphs);
+      const missing = [];
+      const seen = new Set();
+      for (const raw of Array.isArray(rawIndices) ? rawIndices : []) {
+        const idx = Number(raw);
+        if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) continue;
+        if (snap.byIndex.has(idx) || seen.has(idx)) continue;
+        seen.add(idx);
+        missing.push(idx);
+        if (missing.length >= MAX_HWP_ITEMS) break;
+      }
+      if (missing.length === 0) return snap;
+      missing.sort((a, b) => a - b);
+
+      let cursor = 0;
+      while (cursor < missing.length) {
+        const startIndex = missing[cursor];
+        let endIndex = startIndex;
+        while (cursor + 1 < missing.length && missing[cursor + 1] - startIndex < MAX_CONTEXT_PARAGRAPHS) {
+          cursor += 1;
+          endIndex = missing[cursor];
+        }
+        cursor += 1;
+        const count = Math.min(MAX_CONTEXT_PARAGRAPHS, Math.max(1, endIndex - startIndex + 1));
+        const key = `${startIndex}:${count}`;
+        let promise = inflightParagraphFetches.get(key);
+        if (!promise) {
+          promise = Promise.resolve(hwp.call("readParagraphRange", { startIndex, count })).finally(() => {
+            inflightParagraphFetches.delete(key);
+          });
+          inflightParagraphFetches.set(key, promise);
+        }
+        const res = await promise;
+        for (const p of res?.paragraphs || []) {
+          snap.byIndex.set(p.index, p);
+        }
+      }
+      return snap;
+    }
+
+    function collectHwpTargetIndices(operations) {
+      const total = cachedHwpSnapshot?.totalParagraphs || 0;
+      const indices = [];
+      for (const op of Array.isArray(operations) ? operations : []) {
+        if (!op || typeof op !== "object") continue;
+        const kind = String(op.op || op.type || op.kind || "").trim();
+        if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table" || kind === "doc.table_patch_rows") {
+          const idx = Number(op.index);
+          if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+        } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+          const idx = Number(op.paragraphIndex ?? op.index);
+          if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+        } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          for (const rep of op.replacements.slice(0, MAX_HWP_ITEMS)) {
+            const idx = Number(rep?.index);
+            if (Number.isInteger(idx) && idx >= 0) indices.push(idx);
+          }
+        } else if (kind === "doc.replace_paragraphs") {
+          const { start, end } = hwpRange(op, total);
+          for (let i = start; i <= end; i += 1) indices.push(i);
+        }
+      }
+      return indices;
+    }
+
+    async function prefetchHwpBeforeForOps(operations) {
+      const indices = collectHwpTargetIndices(operations);
+      if (indices.length === 0) return cachedHwpSnapshot;
+      return ensureHwpParagraphsCached(indices);
+    }
+
+    function hydrateMissingHwpBeforeAsync(indices, entry, computeUpdated) {
+      if (!getEmbedHwpHost() || !cachedHwpSnapshot) return;
+      const missing = indices.filter((idx) => Number.isInteger(idx) && idx >= 0 && !cachedHwpSnapshot.byIndex.has(idx));
+      if (missing.length === 0) return;
+      void ensureHwpParagraphsCached(missing)
+        .then((snap) => {
+          if (!snap) return;
+          const updated = computeUpdated(snap.byIndex);
+          if (!updated) return;
+          entry.before = updated.before;
+          if (updated.after !== undefined) entry.after = updated.after;
+          const diffFn = host.__CONSORSOFFICE_COPILOT_DIFF__?.diffSegments;
+          if (typeof diffFn === "function" && (entry.kind === "replace" || entry.kind === "insert")) {
+            entry.segments = diffFn(clipCodePoints(String(entry.before ?? ""), 600), clipCodePoints(String(entry.after ?? ""), 600));
+          }
+          entry.onBeforeHydrated?.(entry);
+          deps.onHwpDiffHydrated?.(entry);
+        })
+        .catch(() => {});
     }
 
     function hwpEntries(op, entries, change) {
@@ -5540,7 +6328,56 @@
         const replace = plainTextFromDocItem(String(op?.replace ?? ""));
         const at = search ? before.indexOf(search) : -1;
         const after = at >= 0 ? before.slice(0, at) + replace + before.slice(at + search.length) : replace;
-        entries.push(change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const entry = change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx });
+        entries.push(entry);
+        if (!byIndex.has(idx)) {
+          hydrateMissingHwpBeforeAsync([idx], entry, (map) => {
+            const nextBefore = map.get(idx)?.text ?? "";
+            const pos = search ? nextBefore.indexOf(search) : -1;
+            const nextAfter = pos >= 0 ? nextBefore.slice(0, pos) + replace + nextBefore.slice(pos + search.length) : replace;
+            return { before: nextBefore, after: nextAfter };
+          });
+        }
+        return;
+      }
+      if (kind === "doc.suggest_redline") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const before = byIndex.get(idx)?.text ?? "";
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const replacement = plainTextFromDocItem(String(op?.replacement ?? ""));
+        const at = targetSpan ? before.indexOf(targetSpan) : -1;
+        const after = at >= 0 ? before.slice(0, at) + replacement + before.slice(at + targetSpan.length) : replacement;
+        const rationale = String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim();
+        const label = rationale ? `문단 ${idx + 1} · 변경 제안` : `문단 ${idx + 1}`;
+        const entry = change("replace", label, before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx, redline: true });
+        entries.push(entry);
+        if (!byIndex.has(idx)) {
+          hydrateMissingHwpBeforeAsync([idx], entry, (map) => {
+            const nextBefore = map.get(idx)?.text ?? "";
+            const pos = targetSpan ? nextBefore.indexOf(targetSpan) : -1;
+            const nextAfter = pos >= 0 ? nextBefore.slice(0, pos) + replacement + nextBefore.slice(pos + targetSpan.length) : replacement;
+            return { before: nextBefore, after: nextAfter };
+          });
+        }
+        return;
+      }
+      if (kind === "doc.add_comment") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const commentText = String(op?.text ?? op?.comment ?? "");
+        entries.push(change("format", `문단 ${idx + 1} 메모`, targetSpan, commentText, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        return;
+      }
+      if (kind === "hwp.fill_template_fields") {
+        const rawFields = Array.isArray(op?.fields)
+          ? op.fields
+          : (op?.fields && typeof op.fields === "object"
+            ? Object.entries(op.fields).map(([name, value]) => ({ name, value }))
+            : []);
+        const summary = rawFields.slice(0, 6).map((f) => `${String(f?.name ?? f?.field ?? "")}: ${String(f?.value ?? f?.text ?? "")}`).join("\n");
+        entries.push(change("replace", `양식 필드 채우기 (${rawFields.length}건)`, "", summary, { module: "HWP", paragraphIndex: 0 }, { op, hwpIndex: 0 }));
         return;
       }
       if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
@@ -5552,7 +6389,14 @@
         const summary = isChar
           ? summarizeHwpCharFormat(op?.format)
           : summarizeHwpParaFormat(op?.format || op?.paragraphFormat);
-        entries.push(change("format", label, before, summary || before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const entry = change("format", label, before, summary || before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx });
+        entries.push(entry);
+        if (!byIndex.has(idx)) {
+          hydrateMissingHwpBeforeAsync([idx], entry, (map) => {
+            const nextBefore = map.get(idx)?.text ?? "";
+            return { before: nextBefore, after: summary || nextBefore };
+          });
+        }
         return;
       }
       if (kind === "doc.table") {
@@ -5610,7 +6454,11 @@
           if (!Number.isInteger(idx) || idx < 0) continue;
           const before = byIndex.get(idx)?.text ?? "";
           const after = plainTextFromDocItem(String(rep?.text ?? ""));
-          entries.push(change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op: { ...op, replacements: [rep] }, hwpIndex: idx }));
+          const entry = change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op: { ...op, replacements: [rep] }, hwpIndex: idx });
+          entries.push(entry);
+          if (!byIndex.has(idx)) {
+            hydrateMissingHwpBeforeAsync([idx], entry, (map) => ({ before: map.get(idx)?.text ?? "", after }));
+          }
         }
         return;
       }
@@ -5619,8 +6467,19 @@
       if (kind === "doc.replace_paragraphs") {
         const { start, end } = hwpRange(op, total);
         const beforeParts = [];
-        for (let i = start; i <= end; i += 1) beforeParts.push(byIndex.get(i)?.text ?? "");
-        entries.push(change("replace", "문단 " + (start + 1) + (end > start ? "~" + (end + 1) : ""), beforeParts.join("\n"), afterText, { module: "HWP", paragraphIndex: start }, { op, hwpIndex: start, hwpEnd: end }));
+        const rangeIndices = [];
+        for (let i = start; i <= end; i += 1) {
+          beforeParts.push(byIndex.get(i)?.text ?? "");
+          rangeIndices.push(i);
+        }
+        const entry = change("replace", "문단 " + (start + 1) + (end > start ? "~" + (end + 1) : ""), beforeParts.join("\n"), afterText, { module: "HWP", paragraphIndex: start }, { op, hwpIndex: start, hwpEnd: end });
+        entries.push(entry);
+        if (rangeIndices.some((i) => !byIndex.has(i))) {
+          hydrateMissingHwpBeforeAsync(rangeIndices, entry, (map) => ({
+            before: rangeIndices.map((i) => map.get(i)?.text ?? "").join("\n"),
+            after: afterText,
+          }));
+        }
         return;
       }
       entries.push(change("insert", "문서 끝에 추가", "", afterText, { module: "HWP", paragraphIndex: Math.max(0, total - 1) }, { op, hwpAppend: true }));
@@ -5639,13 +6498,28 @@
       return actual === expectedFp;
     }
 
+    async function callHwpBridgeMethod(hwp, method, params) {
+      if (typeof hwp?.supportsMethod === "function" && !hwp.supportsMethod(method)) {
+        throw makeUnsupportedBridgeError(method);
+      }
+      try {
+        return await hwp.call(method, params);
+      } catch (err) {
+        if (err?.code === "HWP_BRIDGE_UNSUPPORTED_METHOD") throw err;
+        if (isUnsupportedBridgeError(err)) throw makeUnsupportedBridgeError(method, err);
+        throw err;
+      }
+    }
+
     async function applyHwpOperations(operations) {
       const hwp = getEmbedHwpHost();
       if (!hwp) throw new Error("HWP 편집기가 아직 준비되지 않았습니다.");
       if (!Array.isArray(operations) || operations.length > MAX_HWP_OPERATIONS) {
         throw new Error("코파일럿 작업 개수가 허용 상한(" + MAX_HWP_OPERATIONS + "개)을 초과했습니다.");
       }
+      const maxIdx = maxHwpParagraphIndex(cachedHwpSnapshot?.totalParagraphs);
       const steps = [];
+      const directCalls = [];
       const locations = [];
 
       for (const op of operations) {
@@ -5656,17 +6530,65 @@
         }
         if (kind === "doc.replace_span") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 부분 교체 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 부분 교체 대상 문단 번호가 올바르지 않습니다.");
           const search = plainTextFromDocItem(String(op?.search ?? ""));
           const replace = hwpRichTextFromDocItem(String(op?.replace ?? ""));
           steps.push({ kind: "replace_span", index: idx, search, replace });
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        } else if (kind === "doc.suggest_redline") {
+          const idx = Number(op?.paragraphIndex ?? op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 변경 제안 대상 문단 번호가 올바르지 않습니다.");
+          const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
+          if (!targetSpan.trim()) throw new Error("HWP 변경 제안 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
+          const replacement = hwpRichTextFromDocItem(String(op?.replacement ?? ""));
+          const rationaleComment = clipUtf8(String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
+          directCalls.push({
+            method: "suggestRedline",
+            params: {
+              paragraphIndex: idx,
+              targetSpan,
+              replacement,
+              ...(rationaleComment ? { rationaleComment } : {}),
+              ...(author ? { author } : {}),
+            },
+          });
+          locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        } else if (kind === "doc.add_comment") {
+          const idx = Number(op?.paragraphIndex ?? op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 메모 대상 문단 번호가 올바르지 않습니다.");
+          const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
+          const text = clipUtf8(String(op?.text ?? op?.comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          if (!targetSpan.trim()) throw new Error("HWP 메모 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
+          if (!text) throw new Error("HWP 메모 본문(text)은 비어 있을 수 없습니다.");
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
+          directCalls.push({
+            method: "addComment",
+            params: {
+              paragraphIndex: idx,
+              targetSpan,
+              text,
+              ...(author ? { author } : {}),
+            },
+          });
+          locations.push({ module: "HWP", label: "문단 " + (idx + 1) + " 메모", paragraphIndex: idx });
+        } else if (kind === "hwp.fill_template_fields") {
+          const fields = normalizeTemplateFields(op?.fields);
+          const fieldCount = Object.keys(fields).length;
+          directCalls.push({
+            method: "fillTemplateFields",
+            params: { fields },
+          });
+          locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           if (op.replacements.length > MAX_HWP_ITEMS) {
             throw new Error("코파일럿 문단 개수가 허용 상한(" + MAX_HWP_ITEMS + "개)을 초과했습니다.");
           }
           const replacements = op.replacements.map((r) => {
             const idx = Number(r?.index);
+            if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) {
+              throw new Error("HWP 문단 교체 대상 문단 번호가 올바르지 않습니다.");
+            }
             locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
             return { index: idx, text: hwpRichTextFromDocItem(r?.text) };
           });
@@ -5701,7 +6623,7 @@
           }
         } else if (kind === "doc.format_span") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 글자 서식 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 글자 서식 대상 문단 번호가 올바르지 않습니다.");
           if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format)) {
             throw new Error("HWP 글자 서식 속성이 올바르지 않습니다.");
           }
@@ -5717,7 +6639,7 @@
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
         } else if (kind === "doc.format_paragraph") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 문단 서식 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 문단 서식 대상 문단 번호가 올바르지 않습니다.");
           if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format)) {
             throw new Error("HWP 문단 서식 속성이 올바르지 않습니다.");
           }
@@ -5725,7 +6647,7 @@
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
         } else if (kind === "doc.table") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 표 편집 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 표 편집 대상 문단 번호가 올바르지 않습니다.");
           const { step } = hwpTableStep(op, idx);
           steps.push(step);
           const action = String(op?.action || "create").trim();
@@ -5733,7 +6655,7 @@
           locations.push({ module: "HWP", label: `${label} (문단 ${idx + 1})`, paragraphIndex: idx });
         } else if (kind === "doc.table_patch_rows") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 표 행 패치 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 표 행 패치 대상 문단 번호가 올바르지 않습니다.");
           const rawRows = Array.isArray(op?.rows) ? op.rows : [];
           if (rawRows.length === 0 || rawRows.length > MAX_HWP_TABLE_PATCH_ROWS) {
             throw new Error("HWP 표 행 패치 행 수가 허용 상한(1~256행)을 벗어났습니다.");
@@ -5775,20 +6697,39 @@
         }
       }
 
-      const expectedDocumentGeneration = cachedHwpSnapshot ? cachedHwpSnapshot.documentGeneration : undefined;
-      const res = await hwp.call("applyCopilotEdits", {
-        ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
-        steps,
-      });
+      let expectedDocumentGeneration = cachedHwpSnapshot ? cachedHwpSnapshot.documentGeneration : undefined;
+      let lastRes = null;
+      let undoSteps = 0;
+      if (steps.length > 0) {
+        lastRes = await hwp.call("applyCopilotEdits", {
+          ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+          steps,
+        });
+        undoSteps += 1;
+        if (Number.isFinite(Number(lastRes?.documentGeneration))) {
+          expectedDocumentGeneration = Number(lastRes.documentGeneration);
+        }
+      }
+      for (const item of directCalls) {
+        lastRes = await callHwpBridgeMethod(hwp, item.method, {
+          ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+          ...item.params,
+        });
+        undoSteps += 1;
+        if (Number.isFinite(Number(lastRes?.documentGeneration))) {
+          expectedDocumentGeneration = Number(lastRes.documentGeneration);
+        }
+      }
       await refreshHwpSnapshot();
-      if (locations.length === 0 && res?.focusTarget) {
-        const gIdx = Number(res.focusTarget.globalIndex || 0);
+      if (locations.length === 0 && lastRes?.focusTarget) {
+        const gIdx = Number(lastRes.focusTarget.globalIndex || 0);
         locations.push({ module: "HWP", label: "문단 " + (gIdx + 1), paragraphIndex: gIdx });
       }
       return {
         applied: true,
         locations,
-        afterDocumentGeneration: Number(res?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
+        undoSteps: Math.max(1, undoSteps),
+        afterDocumentGeneration: Number(lastRes?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
       };
     }
 
@@ -5874,6 +6815,37 @@
       if (!hwp || !frame) return null;
       const res = await hwp.call("previewCopilotText", params);
       return res?.ok ? { appliedLength: res.appliedLength, cursorOffset: res.cursorOffset, caret: frameCaretRect(frame, res.caret) } : null;
+    }
+
+    async function highlightHwpTarget(spec = {}) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return false;
+      const idx = Number.isInteger(Number(spec?.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
+      const label = spec?.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
+      const payload = {
+        paragraphIndex: idx,
+        ...(Number.isInteger(Number(spec?.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
+        ...(Number.isInteger(Number(spec?.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(label ? { label } : {}),
+        ...(typeof spec?.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
+      };
+      try {
+        await hwp.call("highlightTarget", payload);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function clearHwpHighlight() {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return false;
+      try {
+        await hwp.call("clearHighlight", {});
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     async function readDocBlocksTool(mod, args, docBlocksOf) {
@@ -6522,6 +7494,9 @@
       getEmbedHwpHost,
       getHwpSnapshot: () => cachedHwpSnapshot,
       refreshHwpSnapshot,
+      ensureHwpParagraphsCached,
+      prefetchHwpBeforeForOps,
+      maxHwpParagraphIndex,
       extractHwpContextAsync,
       getHwpSelectionLabel,
       getHwpCommandTarget,
@@ -6551,6 +7526,8 @@
       hwpParagraphRect,
       hwpParagraphInfo,
       previewHwpText,
+      highlightHwpTarget,
+      clearHwpHighlight,
       boardExistingFrames,
       boardNewFrames,
     };
@@ -6619,6 +7596,7 @@
     let collision = false;
     let targetLabel = "";
     let targetDirection = null;
+    let targetAnchor = null;
     let lastResolution = null;
 
     const listeners = new Set();
@@ -6635,6 +7613,7 @@
         collision,
         targetLabel,
         targetDirection,
+        targetAnchor,
         lastResolution,
       });
     }
@@ -6660,10 +7639,11 @@
       collision = false;
       targetLabel = "";
       targetDirection = null;
+      targetAnchor = null;
       lastResolution = resolution;
     }
 
-    function startRun({ aiBaseRev: baseRev, targetLabel: label, targetDirection: direction } = {}) {
+    function startRun({ aiBaseRev: baseRev, targetLabel: label, targetDirection: direction, targetAnchor: anchor } = {}) {
       if (phase !== STATES.IDLE) return false;
       const prev = getState();
       phase = STATES.STREAMING;
@@ -6675,6 +7655,7 @@
       collision = false;
       targetLabel = normalizeTargetLabel(label);
       targetDirection = normalizeDirection(direction);
+      targetAnchor = anchor && typeof anchor === "object" ? { ...anchor } : null;
       lastResolution = null;
       notify(prev);
       return true;
@@ -6720,15 +7701,22 @@
       return true;
     }
 
-    function updateTarget({ targetLabel: label, targetDirection: direction } = {}) {
+    function updateTarget(arg = {}) {
       // Invariant 4 (CameraFreeWhenIdle): IDLE keeps empty targetLabel and null targetDirection.
       if (phase === STATES.IDLE) return false;
-      const nextLabel = label !== undefined ? normalizeTargetLabel(label) : targetLabel;
-      const nextDirection = direction !== undefined ? normalizeDirection(direction) : targetDirection;
-      if (nextLabel === targetLabel && nextDirection === targetDirection) return false;
+      const rawLabel = arg.targetLabel !== undefined ? arg.targetLabel : arg.label;
+      const rawDirection = arg.targetDirection !== undefined ? arg.targetDirection : arg.direction;
+      const hasAnchor = Object.hasOwn(arg, "targetAnchor") || Object.hasOwn(arg, "anchor");
+      const rawAnchor = arg.targetAnchor !== undefined ? arg.targetAnchor : arg.anchor;
+      const nextLabel = rawLabel !== undefined ? normalizeTargetLabel(rawLabel) : targetLabel;
+      const nextDirection = rawDirection !== undefined ? normalizeDirection(rawDirection) : targetDirection;
+      const nextAnchor = hasAnchor ? (rawAnchor && typeof rawAnchor === "object" ? { ...rawAnchor } : null) : targetAnchor;
+      const anchorChanged = hasAnchor && JSON.stringify(nextAnchor) !== JSON.stringify(targetAnchor);
+      if (nextLabel === targetLabel && nextDirection === targetDirection && !anchorChanged) return false;
       const prev = getState();
       targetLabel = nextLabel;
       targetDirection = nextDirection;
+      targetAnchor = nextAnchor;
       notify(prev);
       return true;
     }
@@ -6965,6 +7953,7 @@
     function clear() {
       cancel();
       const overlay = activeOverlay || getSheetController?.()?.getCanvasOverlay?.();
+      overlay?.setPersistentDraw?.(null);
       overlay?.clear?.();
       activeOverlay = null;
     }
@@ -7015,74 +8004,96 @@
       return [];
     }
 
-    function paintSheetFrame(overlay, shadowPatch, palette, eased, completed) {
-      let drawnCount = 0;
+    function renderSheetFrameOnCtx(ctx, metrics, overlay, shadowPatch, palette, eased, completed) {
+      if (!ctx || !metrics) return { visibleCount: 0, drawnCount: 0, counterText: "" };
       const range = overlay.getVisibleRowRange?.();
       const visibleCells = collectVisibleCellsForOverlay(shadowPatch, range);
       const totalChanged = Number(shadowPatch?.totalChanged) || visibleCells.length;
       const counterText = totalChanged > 0 ? formatCellCounter(totalChanged, completed) : "";
-      overlay.requestDraw((ctx, metrics) => {
-        if (!ctx || !metrics) return;
-        const contentLeft = Number(metrics.contentLeft) || 0;
-        const contentTop = Number(metrics.contentTop) || 0;
-        const contentW = Math.max(0, (Number(metrics.width) || 0) - contentLeft);
-        const contentH = Math.max(0, (Number(metrics.height) || 0) - contentTop);
-        if (contentW <= 0 || contentH <= 0) return;
+      const contentLeft = Number(metrics.contentLeft) || 0;
+      const contentTop = Number(metrics.contentTop) || 0;
+      const contentW = Math.max(0, (Number(metrics.width) || 0) - contentLeft);
+      const contentH = Math.max(0, (Number(metrics.height) || 0) - contentTop);
+      if (contentW <= 0 || contentH <= 0) {
+        return { visibleCount: visibleCells.length, drawnCount: 0, counterText };
+      }
 
-        ctx.save?.();
-        if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function" && typeof ctx.clip === "function") {
-          ctx.beginPath();
-          ctx.rect(contentLeft, contentTop, contentW, contentH);
-          ctx.clip();
-        }
+      let drawnCount = 0;
+      ctx.save?.();
+      if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function" && typeof ctx.clip === "function") {
+        ctx.beginPath();
+        ctx.rect(contentLeft, contentTop, contentW, contentH);
+        ctx.clip();
+      }
 
-        const sweepY = contentTop + eased * contentH;
-        let bandLeft = Infinity;
-        let bandRight = -Infinity;
+      const sweepY = contentTop + eased * contentH;
+      let bandLeft = Infinity;
+      let bandRight = -Infinity;
 
-        for (let i = 0; i < visibleCells.length; i += 1) {
-          const cell = visibleCells[i];
-          const rect = overlay.getCellRect?.(cell.row, cell.col);
-          if (!rect || rect.visible === false || rect.width <= 0 || rect.height <= 0) continue;
-          bandLeft = Math.min(bandLeft, rect.x);
-          bandRight = Math.max(bandRight, rect.x + rect.width);
-          if (!completed && rect.y > sweepY) continue;
-          const colors = toneColors(palette, cell.tone);
-          ctx.fillStyle = colors.fill;
-          ctx.fillRect?.(rect.x, rect.y, rect.width, rect.height);
-          ctx.strokeStyle = colors.stroke;
-          ctx.lineWidth = 1;
-          ctx.strokeRect?.(rect.x + 0.5, rect.y + 0.5, Math.max(0, rect.width - 1), Math.max(0, rect.height - 1));
-          drawnCount += 1;
-        }
+      for (let i = 0; i < visibleCells.length; i += 1) {
+        const cell = visibleCells[i];
+        const rect = overlay.getCellRect?.(cell.row, cell.col);
+        if (!rect || rect.visible === false || rect.width <= 0 || rect.height <= 0) continue;
+        bandLeft = Math.min(bandLeft, rect.x);
+        bandRight = Math.max(bandRight, rect.x + rect.width);
+        if (!completed && rect.y > sweepY) continue;
+        const colors = toneColors(palette, cell.tone);
+        ctx.fillStyle = colors.fill;
+        ctx.fillRect?.(rect.x, rect.y, rect.width, rect.height);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = 1;
+        ctx.strokeRect?.(rect.x + 0.5, rect.y + 0.5, Math.max(0, rect.width - 1), Math.max(0, rect.height - 1));
+        drawnCount += 1;
+      }
 
-        if (!completed && eased < 1) {
-          const left = Number.isFinite(bandLeft) ? Math.max(contentLeft, bandLeft) : contentLeft;
-          const right = Number.isFinite(bandRight) ? Math.min(contentLeft + contentW, bandRight) : (contentLeft + contentW);
-          const width = Math.max(0, right - left);
-          if (width > 0) {
-            const bandTop = Math.max(contentTop, sweepY - SWEEP_BAND_HEIGHT);
-            const bandH = Math.max(0, sweepY - bandTop);
-            if (bandH > 0) {
-              ctx.fillStyle = palette.sweepBg;
-              ctx.fillRect?.(left, bandTop, width, bandH);
-            }
-            ctx.fillStyle = palette.sweepEdge;
-            ctx.fillRect?.(left, Math.max(contentTop, sweepY - 2), width, 2);
+      if (!completed && eased < 1) {
+        const left = Number.isFinite(bandLeft) ? Math.max(contentLeft, bandLeft) : contentLeft;
+        const right = Number.isFinite(bandRight) ? Math.min(contentLeft + contentW, bandRight) : (contentLeft + contentW);
+        const width = Math.max(0, right - left);
+        if (width > 0) {
+          const bandTop = Math.max(contentTop, sweepY - SWEEP_BAND_HEIGHT);
+          const bandH = Math.max(0, sweepY - bandTop);
+          if (bandH > 0) {
+            ctx.fillStyle = palette.sweepBg;
+            ctx.fillRect?.(left, bandTop, width, bandH);
           }
+          ctx.fillStyle = palette.sweepEdge;
+          ctx.fillRect?.(left, Math.max(contentTop, sweepY - 2), width, 2);
         }
+      }
 
-        if (counterText) drawCounterPill(ctx, metrics, palette, counterText);
-        ctx.restore?.();
-      });
+      if (counterText) drawCounterPill(ctx, metrics, palette, counterText);
+      ctx.restore?.();
       return { visibleCount: visibleCells.length, drawnCount, counterText };
+    }
+
+    function paintSheetFrame(overlay, shadowPatch, palette, eased, completed) {
+      let summary = null;
+      const fallbackTotal = Number(shadowPatch?.totalChanged) || 0;
+      overlay.requestDraw((ctx, metrics, liveApi) => {
+        summary = renderSheetFrameOnCtx(ctx, metrics, liveApi || overlay, shadowPatch, palette, eased, completed);
+      });
+      if (summary) return summary;
+      const range = overlay.getVisibleRowRange?.();
+      const visibleCells = collectVisibleCellsForOverlay(shadowPatch, range);
+      const totalChanged = fallbackTotal || visibleCells.length;
+      return {
+        visibleCount: visibleCells.length,
+        drawnCount: 0,
+        counterText: totalChanged > 0 ? formatCellCounter(totalChanged, completed) : "",
+      };
     }
 
     function drawStaticSheetShadow(shadowPatch, options = {}) {
       const overlay = options.overlay || getSheetController?.()?.getCanvasOverlay?.();
-      if (!overlay || typeof overlay.requestDraw !== "function") return false;
+      if (!overlay) return false;
       activeOverlay = overlay;
       const palette = resolvePalette(win, document);
+      if (options.ctx && options.metrics) {
+        renderSheetFrameOnCtx(options.ctx, options.metrics, overlay, shadowPatch, palette, 1, true);
+        return true;
+      }
+      if (typeof overlay.requestDraw !== "function") return false;
       paintSheetFrame(overlay, shadowPatch, palette, 1, true);
       return true;
     }
@@ -7265,10 +8276,36 @@
 
   const REVIEW_LAYER_ID = "eo-copilot-review-bar-layer";
   const AUDIT_BAR_ID = "eo-copilot-audit-bar";
+  const AUDIT_DRAWER_ID = "eo-copilot-audit-drawer";
   const BAR_GAP_PX = 8;
   const VIEWPORT_PAD_PX = 8;
   const APPROX_BAR_HEIGHT = 40;
   const APPROX_BAR_WIDTH = 420;
+  const MAX_SAMPLE_TOP_ROWS = 5;
+  const MAX_ERROR_SAMPLES = 10;
+
+  const FORMULA_ERROR_LABELS = Object.freeze({
+    "#DIV/0!": "0으로 나누기 오류",
+    "#REF!": "잘못된 셀 참조",
+    "#VALUE!": "잘못된 값 형식",
+    "#N/A": "찾을 수 없는 값",
+    "#NAME?": "알 수 없는 이름",
+    "#NUM!": "잘못된 숫자 값",
+    "#NULL!": "잘못된 범위 교차",
+    "#SPILL!": "분산 범위 충돌",
+    "#CYCLE!": "순환 참조 오류",
+  });
+
+  function describeFormulaError(rawCode) {
+    const code = String(rawCode || "").trim().toUpperCase();
+    return FORMULA_ERROR_LABELS[code] || "수식 오류";
+  }
+
+  function isDocEditState(state) {
+    const mod = String(state?.module || state?.mod || "").trim().toUpperCase();
+    const unit = String(state?.unit || "").trim().toLowerCase();
+    return mod === "DOC" || unit === "paragraph" || unit === "paragraphs";
+  }
 
   function formatCountLabel(count, unit) {
     const safe = Math.max(0, Math.floor(Number(count) || 0));
@@ -7278,11 +8315,29 @@
     return `${numText}셀`;
   }
 
+  function selectSampleRows(sampleDiff) {
+    const list = Array.isArray(sampleDiff) ? sampleDiff.filter((item) => item && typeof item === "object") : [];
+    if (list.length === 0) return [];
+    if (list.length <= MAX_SAMPLE_TOP_ROWS + 1) {
+      return list.map((item, idx) => ({ item, boundary: list.length > MAX_SAMPLE_TOP_ROWS && idx === list.length - 1 }));
+    }
+    const picked = list.slice(0, MAX_SAMPLE_TOP_ROWS).map((item) => ({ item, boundary: false }));
+    picked.push({ item: list[list.length - 1], boundary: true });
+    return picked;
+  }
+
   function isElementConnected(document, el) {
     if (!el) return false;
     if (typeof el.isConnected === "boolean") return el.isConnected;
     if (typeof document?.contains === "function") return document.contains(el);
     return true;
+  }
+
+  function applySpectrumControlSizing(btn) {
+    if (!btn?.style?.setProperty) return;
+    btn.style.setProperty("min-height", "var(--control-height-sm)");
+    btn.style.setProperty("font-size", "var(--control-font-size)");
+    btn.style.setProperty("border-radius", "var(--button-radius)");
   }
 
   function createFormulaAuditBar({
@@ -7293,6 +8348,7 @@
     onCompareSideBySide,
     onReject,
     onResolveConflict,
+    onJumpCell,
   } = {}) {
     let layer = null;
     let bar = null;
@@ -7301,11 +8357,15 @@
     let countEl = null;
     let warnEl = null;
     let conflictEl = null;
+    let drawerToggleBtn = null;
+    let drawerEl = null;
+    let errorsEl = null;
     let actionsEl = null;
     let visible = false;
     let currentState = null;
     let previousFocusEl = null;
     let busy = false;
+    let drawerOpen = false;
     let docEscapeBound = false;
 
     function onDocEscapeKeydown(ev) {
@@ -7356,7 +8416,9 @@
     }
 
     function openLayerPopover() {
-      if (!layer || typeof layer.showPopover !== "function") return;
+      if (!layer) return;
+      if (layer.dataset) layer.dataset.auditBarVisible = "true";
+      if (typeof layer.showPopover !== "function") return;
       try {
         if (!layer.hasAttribute?.("popover")) layer.setAttribute("popover", "manual");
         layer.showPopover();
@@ -7366,7 +8428,11 @@
     }
 
     function closeLayerPopover() {
-      if (!layer || typeof layer.hidePopover !== "function") return;
+      if (!layer) return;
+      if (layer.dataset) delete layer.dataset.auditBarVisible;
+      const cameraVisible = layer.dataset?.cameraBadgeVisible === "true"
+        || Boolean(layer.querySelector?.(".eo-copilot-camera-badge:not([hidden])"));
+      if (cameraVisible || typeof layer.hidePopover !== "function") return;
       try {
         layer.hidePopover();
       } catch {
@@ -7380,6 +8446,7 @@
       btn.className = primary ? "eo-copilot-audit-btn eo-copilot-audit-btn--primary" : "eo-copilot-audit-btn";
       btn.dataset.auditAction = action;
       btn.disabled = busy;
+      applySpectrumControlSizing(btn);
       const textSpan = document.createElement("span");
       textSpan.textContent = label;
       btn.appendChild(textSpan);
@@ -7437,7 +8504,7 @@
     // Strict WAI-ARIA keyboard rules:
     // - Tab / Shift+Tab between child buttons MUST NEVER be hijacked (preserves natural focus traversal).
     // - Tab outside the Audit Bar (e.g. sheet cell editing) is NEVER touched (listener is scoped to `bar`).
-    // - Alt+Enter inside the Audit Bar accepts immediately (or Tab only when focus is on the bar container itself).
+    // - Alt+Enter inside the Audit Bar accepts immediately (or Enter/Tab only when focus is on the bar container itself).
     // - Escape rejects/discards in O(1) and returns focus to the prior element.
     function onBarKeydown(ev) {
       if (!visible || !ev) return;
@@ -7455,6 +8522,14 @@
         dispatchAction(isConflict ? "merge_ai" : "accept");
         return;
       }
+      if (ev.key === "Enter" && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+        if (ev.target === bar && currentState?.phase !== "CONFLICT_REVIEW" && isDocEditState(currentState)) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          dispatchAction("accept");
+          return;
+        }
+      }
       if (ev.key === "Tab" && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         if (ev.target === bar && currentState?.phase !== "CONFLICT_REVIEW") {
           ev.preventDefault?.();
@@ -7462,6 +8537,119 @@
           dispatchAction("accept");
         }
       }
+    }
+
+    function setDrawerExpanded(nextOpen) {
+      drawerOpen = Boolean(nextOpen);
+      if (drawerToggleBtn) {
+        drawerToggleBtn.setAttribute("aria-expanded", drawerOpen ? "true" : "false");
+      }
+      if (drawerEl) {
+        drawerEl.hidden = !drawerOpen;
+      }
+    }
+
+    function renderSampleDrawer(sampleDiff) {
+      if (!drawerToggleBtn || !drawerEl) return;
+      const rows = selectSampleRows(sampleDiff);
+      if (rows.length === 0) {
+        drawerToggleBtn.hidden = true;
+        drawerEl.hidden = true;
+        drawerEl.replaceChildren();
+        drawerOpen = false;
+        drawerToggleBtn.setAttribute("aria-expanded", "false");
+        return;
+      }
+      const totalSamples = Array.isArray(sampleDiff) ? sampleDiff.length : rows.length;
+      drawerToggleBtn.textContent = `표본 ${totalSamples.toLocaleString("ko-KR")}건`;
+      drawerToggleBtn.hidden = false;
+      drawerToggleBtn.setAttribute("aria-expanded", drawerOpen ? "true" : "false");
+
+      const table = document.createElement("table");
+      table.className = "eo-copilot-audit-sample-table";
+      table.setAttribute("aria-label", "변경 표본");
+      table.style?.setProperty?.("font-size", "var(--control-font-size)");
+      table.style?.setProperty?.("color", "var(--ui-text)");
+
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      for (const title of ["셀", "이전", "이후"]) {
+        const th = document.createElement("th");
+        th.setAttribute("scope", "col");
+        th.textContent = title;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      for (const { item, boundary } of rows) {
+        const tr = document.createElement("tr");
+        if (boundary) tr.dataset.boundary = "true";
+        const cellRef = String(item.cell || item.coord || item.ref || "").trim();
+        const label = item.sheet ? `${item.sheet}!${cellRef}` : cellRef;
+        const beforeText = String(item.before ?? "");
+        const afterText = String(item.after ?? item.raw ?? "");
+        for (const text of [label, beforeText, afterText]) {
+          const td = document.createElement("td");
+          td.textContent = text;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      drawerEl.replaceChildren(table);
+      drawerEl.hidden = !drawerOpen;
+    }
+
+    function renderErrorSamples(state) {
+      if (!errorsEl) return;
+      const rawErrors = Array.isArray(state?.errorSamples) ? state.errorSamples.slice(0, MAX_ERROR_SAMPLES) : [];
+      if (rawErrors.length === 0) {
+        errorsEl.hidden = true;
+        errorsEl.replaceChildren();
+        return;
+      }
+      const jumpHandler = typeof state?.onJumpCell === "function" ? state.onJumpCell : onJumpCell;
+      const nodes = [];
+      for (const item of rawErrors) {
+        if (!item || typeof item !== "object") continue;
+        const sheet = String(item.sheet || state?.sheet || "").trim();
+        const cell = String(item.cell || item.coord || "").trim().toUpperCase();
+        const code = String(item.error || item.code || "").trim().toUpperCase();
+        const label = describeFormulaError(code);
+        const row = document.createElement("div");
+        row.className = "eo-copilot-audit-error-item";
+        row.setAttribute("role", "listitem");
+
+        const refSpan = document.createElement("span");
+        refSpan.className = "eo-copilot-audit-conflict";
+        refSpan.textContent = sheet ? `${sheet}!${cell}` : cell;
+
+        const msgSpan = document.createElement("span");
+        msgSpan.className = "eo-copilot-audit-count";
+        msgSpan.textContent = code ? `${code} · ${label}` : label;
+
+        const jumpBtn = document.createElement("button");
+        jumpBtn.type = "button";
+        jumpBtn.className = "eo-copilot-audit-btn";
+        jumpBtn.dataset.auditJumpCell = cell;
+        if (sheet) jumpBtn.dataset.auditJumpSheet = sheet;
+        jumpBtn.textContent = "오류 셀로 이동";
+        jumpBtn.disabled = busy;
+        applySpectrumControlSizing(jumpBtn);
+        jumpBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          jumpHandler?.({ sheet, cell, coord: cell, error: code, label });
+        });
+
+        row.appendChild(refSpan);
+        row.appendChild(msgSpan);
+        row.appendChild(jumpBtn);
+        nodes.push(row);
+      }
+      errorsEl.replaceChildren(...nodes);
+      errorsEl.hidden = nodes.length === 0;
     }
 
     function ensureBar() {
@@ -7500,17 +8688,45 @@
       conflictEl.className = "eo-copilot-audit-conflict";
       conflictEl.hidden = true;
 
+      drawerToggleBtn = document.createElement("button");
+      drawerToggleBtn.type = "button";
+      drawerToggleBtn.className = "eo-copilot-audit-btn";
+      drawerToggleBtn.dataset.auditDrawerToggle = "true";
+      drawerToggleBtn.setAttribute("aria-expanded", "false");
+      drawerToggleBtn.setAttribute("aria-controls", AUDIT_DRAWER_ID);
+      drawerToggleBtn.hidden = true;
+      applySpectrumControlSizing(drawerToggleBtn);
+      drawerToggleBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        setDrawerExpanded(!drawerOpen);
+        position(currentState?.anchorRect || null);
+      });
+
       meta.appendChild(actorEl);
       meta.appendChild(formulaEl);
       meta.appendChild(countEl);
       meta.appendChild(warnEl);
       meta.appendChild(conflictEl);
+      meta.appendChild(drawerToggleBtn);
 
       actionsEl = document.createElement("div");
       actionsEl.className = "eo-copilot-audit-actions";
 
+      errorsEl = document.createElement("div");
+      errorsEl.className = "eo-copilot-audit-errors";
+      errorsEl.setAttribute("role", "list");
+      errorsEl.setAttribute("aria-label", "수식 오류 셀");
+      errorsEl.hidden = true;
+
+      drawerEl = document.createElement("div");
+      drawerEl.id = AUDIT_DRAWER_ID;
+      drawerEl.className = "eo-copilot-audit-drawer";
+      drawerEl.hidden = true;
+
       bar.appendChild(meta);
       bar.appendChild(actionsEl);
+      bar.appendChild(errorsEl);
+      bar.appendChild(drawerEl);
       bar.addEventListener("keydown", onBarKeydown);
       hostLayer.appendChild(bar);
       return bar;
@@ -7544,6 +8760,9 @@
         buttons.push(makeButton("keep_mine", "내 수정 유지", { primary: true }));
         buttons.push(makeButton("merge_ai", "AI 병합 커밋"));
         buttons.push(makeButton("discard", "거절", { kbdHint: "Esc" }));
+      } else if (isDocEditState(state)) {
+        buttons.push(makeButton("accept", "적용", { primary: true, kbdHint: "↵" }));
+        buttons.push(makeButton("reject", "되돌리기", { kbdHint: "Esc" }));
       } else {
         buttons.push(makeButton("accept", "수락", { primary: true, kbdHint: "Alt+Enter" }));
         if (state.canCompare === true) {
@@ -7564,24 +8783,47 @@
       }
       const phase = state.phase === "CONFLICT_REVIEW" ? "CONFLICT_REVIEW" : "STAGED_REVIEW";
       const warningCount = Math.max(0, Math.floor(Number(state.warningCount) || 0));
-      const conflictCount = Array.isArray(state.conflictCells) ? state.conflictCells.length : Math.max(0, Math.floor(Number(state.conflictCount) || 0));
-      const formula = String(state.formula || state.rule || "").trim();
-      const countText = state.countLabel || formatCountLabel(state.changedCount ?? state.totalChanged ?? 0, state.unit || "cell");
+      const coercionCount = Array.isArray(state.coercionWarnings)
+        ? state.coercionWarnings.length
+        : Math.max(0, Math.floor(Number(state.coercionWarningCount) || 0));
+      const conflictCount = Array.isArray(state.conflictCells)
+        ? state.conflictCells.length
+        : Math.max(0, Math.floor(Number(state.conflictCount) || 0));
+      const formula = String(state.formula || state.rule || state.summary || "").trim();
+      const unit = state.unit || (isDocEditState(state) ? "paragraph" : "cell");
+      const countText = state.countLabel || formatCountLabel(state.changedCount ?? state.totalChanged ?? 0, unit);
 
-      currentState = { ...state, phase, warningCount, conflictCount, formula, countText };
+      drawerOpen = state.sampleDrawerOpen === true;
+      currentState = { ...state, phase, warningCount, coercionCount, conflictCount, formula, unit, countText };
       bar.dataset.phase = phase;
+      bar.dataset.module = isDocEditState(state) ? "DOC" : String(state.module || state.mod || "SHEET");
       actorEl.textContent = String(state.actor || "AI");
       formulaEl.textContent = formula;
       formulaEl.hidden = !formula;
       countEl.textContent = countText;
-      warnEl.textContent = warningCount > 0 ? `주의 ${warningCount.toLocaleString("ko-KR")}건` : "";
-      warnEl.hidden = warningCount <= 0;
+
+      if (coercionCount > 0) {
+        warnEl.textContent = `형식 변환 주의 ${coercionCount.toLocaleString("ko-KR")}건`;
+        warnEl.dataset.coercionCount = String(coercionCount);
+        warnEl.hidden = false;
+      } else if (warningCount > 0) {
+        warnEl.textContent = `주의 ${warningCount.toLocaleString("ko-KR")}건`;
+        delete warnEl.dataset.coercionCount;
+        warnEl.hidden = false;
+      } else {
+        warnEl.textContent = "";
+        delete warnEl.dataset.coercionCount;
+        warnEl.hidden = true;
+      }
+
       conflictEl.textContent = phase === "CONFLICT_REVIEW"
         ? (conflictCount > 0 ? `충돌 ${conflictCount.toLocaleString("ko-KR")}건` : "충돌 발생")
         : "";
       conflictEl.hidden = phase !== "CONFLICT_REVIEW";
 
       renderButtons(currentState);
+      renderSampleDrawer(state.sampleDiff);
+      renderErrorSamples(currentState);
       bar.hidden = false;
       visible = true;
       bindDocEscape();
@@ -7597,9 +8839,15 @@
 
     function setBusy(nextBusy) {
       busy = Boolean(nextBusy);
-      if (!actionsEl || typeof actionsEl.querySelectorAll !== "function") return;
-      for (const btn of actionsEl.querySelectorAll("button[data-audit-action]")) {
-        btn.disabled = busy;
+      if (actionsEl && typeof actionsEl.querySelectorAll === "function") {
+        for (const btn of actionsEl.querySelectorAll("button[data-audit-action]")) {
+          btn.disabled = busy;
+        }
+      }
+      if (errorsEl && typeof errorsEl.querySelectorAll === "function") {
+        for (const btn of errorsEl.querySelectorAll("button[data-audit-jump-cell]")) {
+          btn.disabled = busy;
+        }
       }
     }
 
@@ -7607,8 +8855,10 @@
       unbindDocEscape();
       if (!visible && !bar) return;
       visible = false;
+      drawerOpen = false;
       currentState = null;
       if (bar) bar.hidden = true;
+      if (drawerEl) drawerEl.hidden = true;
       closeLayerPopover();
       if (shouldRestore) restoreFocus();
     }
@@ -7640,6 +8890,9 @@
     createFormulaAuditBar,
     REVIEW_LAYER_ID,
     AUDIT_BAR_ID,
+    AUDIT_DRAWER_ID,
+    FORMULA_ERROR_LABELS,
+    describeFormulaError,
     formatCountLabel,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
@@ -7939,6 +9192,33 @@
         hostLayer?.appendChild?.(badge);
       }
 
+      function syncCameraTopLayer(visible) {
+        if (!hostLayer) return;
+        if (visible) {
+          if (hostLayer.dataset) hostLayer.dataset.cameraBadgeVisible = "true";
+          if (typeof hostLayer.showPopover === "function") {
+            try {
+              if (!hostLayer.hasAttribute?.("popover")) hostLayer.setAttribute("popover", "manual");
+              hostLayer.showPopover();
+            } catch {
+              hostLayer.removeAttribute?.("popover");
+              if (hostLayer.dataset) delete hostLayer.dataset.cameraBadgeVisible;
+            }
+          }
+          return;
+        }
+        if (hostLayer.dataset) delete hostLayer.dataset.cameraBadgeVisible;
+        const auditVisible = hostLayer.dataset?.auditBarVisible === "true"
+          || Boolean(hostLayer.querySelector?.("#eo-copilot-audit-bar:not([hidden])"));
+        if (!auditVisible && typeof hostLayer.hidePopover === "function") {
+          try {
+            hostLayer.hidePopover();
+          } catch {
+            // 이미 닫혀 있다.
+          }
+        }
+      }
+
       function renderCameraBadge() {
         if (!badge) return;
         const cur = fsm.getState();
@@ -7947,6 +9227,7 @@
         badge.dataset.phase = cur.phase || "IDLE";
         badge.dataset.cameraState = cur.camera || "FREE";
         badge.dataset.direction = cur.targetDirection || "";
+        syncCameraTopLayer(visible);
         if (!visible) return;
 
         const iconName = cur.targetDirection && Object.hasOwn(DIRECTION_ICON_NAMES, cur.targetDirection)
@@ -8007,6 +9288,7 @@
           t.removeEventListener?.("keydown", onUserInput, listenerOpts);
         }
         unsubFsm?.();
+        syncCameraTopLayer(false);
         badge?.remove?.();
         if (createdReviewLayer) hostLayer?.remove?.();
       };
@@ -8366,7 +9648,7 @@
       title: "문단 변경 추적 제안",
       description: "지정한 문단에서 일치하는 문구를 변경 추적(삭제/삽입)과 선택 메모로 제안합니다.",
       category: "edit",
-      modules: ["DOC"],
+      modules: ["DOC", "HWP"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -8384,7 +9666,7 @@
       title: "문단 검토 메모 추가",
       description: "지정한 문단의 일치 구간에 검토 메모를 추가합니다.",
       category: "edit",
-      modules: ["DOC"],
+      modules: ["DOC", "HWP"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -8394,6 +9676,19 @@
         text: { type: "string", minLength: 1 },
         author: { type: "string" },
       }, ["targetSpan", "text"]),
+    },
+    {
+      name: "hwp.fill_template_fields",
+      aliases: ["fill_template_fields"],
+      title: "HWP 공문서 양식 필드 채우기",
+      description: "HWP/HWPX 문서의 누름틀(CLICK_HERE) 및 자리표시자 필드를 일괄 채웁니다.",
+      category: "edit",
+      modules: ["HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        fields: { type: "array" },
+      }, ["fields"]),
     },
     {
       name: "doc.replace_paragraphs",
@@ -9237,6 +10532,44 @@
     } else if (kind === "doc.add_comment") {
       if (!String(op.targetSpan ?? "").trim() || !String(op.text ?? "").trim()) {
         issues.push(`연산 #${index + 1}(doc.add_comment): 대상 문구(targetSpan)와 메모(text)가 필요합니다.`);
+      }
+    } else if (kind === "hwp.fill_template_fields") {
+      const rawFields = Array.isArray(op.fields)
+        ? op.fields
+        : (op.fields && typeof op.fields === "object"
+          ? Object.entries(op.fields).map(([name, value]) => ({ name, value }))
+          : []);
+      if (rawFields.length === 0 || rawFields.length > 128) {
+        issues.push(`연산 #${index + 1}(hwp.fill_template_fields): fields는 1~128개여야 합니다.`);
+      } else {
+        const seenKeys = new Set();
+        let totalBytes = 0;
+        const utf8Len = host.__CONSORSOFFICE_COPILOT_TEXT__?.utf8ByteLength
+          || ((s) => String(s ?? "").length * 3);
+        for (let fIdx = 0; fIdx < rawFields.length; fIdx += 1) {
+          const item = rawFields[fIdx];
+          const key = String(item?.name ?? item?.field ?? item?.key ?? "").trim();
+          const val = String(item?.value ?? item?.text ?? "");
+          if (!key || utf8Len(key) > 128 || PDF_CONTROL_CHAR.test(key)) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 필드 #${fIdx + 1} 키가 올바르지 않습니다.`);
+            break;
+          }
+          if (seenKeys.has(key)) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 중복된 필드 키 '${key}'가 있습니다.`);
+            break;
+          }
+          seenKeys.add(key);
+          const valBytes = utf8Len(val);
+          if (valBytes > 8192) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 필드 '${key}' 값이 8KiB를 초과했습니다.`);
+            break;
+          }
+          totalBytes += utf8Len(key) + valBytes;
+          if (totalBytes > 128 * 1024) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 전체 필드 크기가 128KiB를 초과했습니다.`);
+            break;
+          }
+        }
       }
     } else if (kind === "doc.insert_below") {
       if (!Array.isArray(op.inserts) || op.inserts.length === 0) {
@@ -11167,7 +12500,7 @@
    * 단일 요청의 증분 스트림 조립기. `{ requestId, seq, text }`를 순번대로 받아 누적 텍스트를 갱신하고 `onText(shown)`을 호출한다.
    * 다른 요청 조각이나 비문자열 페이로드는 무시하며, 순번이 어긋나면 스트림을 중단하고 최종 응답(`finish`) 시점의 본문 반영에 맡긴다.
    */
-  function createStreamSession({ requestId, onText }) {
+  function createStreamSession({ requestId, onText, onTelemetry }) {
     let raw = "";
     let expectedSeq = 0;
     let closed = false;
@@ -11195,10 +12528,29 @@
     };
 
     return {
-      /** 순번에 맞는 프레임이면 반영하고 `true`를 반환한다. */
+      /** 순번에 맞는 프레임이면 반영하고 `true`를 반환한다. `kind === "telemetry"`는 64 KiB 파싱 상한 이후에도 수신한다. */
       accept(piece) {
-        if (closed || sequenceBroken || parseHalted) return false;
-        if (!piece || piece.requestId !== requestId || typeof piece.text !== "string") {
+        if (closed || sequenceBroken) return false;
+        if (!piece || piece.requestId !== requestId) {
+          return false;
+        }
+        if (piece.kind === "telemetry") {
+          if (piece.seq !== expectedSeq) {
+            sequenceBroken = true;
+            return false;
+          }
+          expectedSeq += 1;
+          onTelemetry?.({
+            requestId: piece.requestId,
+            seq: piece.seq,
+            kind: "telemetry",
+            phaseLabel: typeof piece.phaseLabel === "string" ? piece.phaseLabel : "",
+            cursorTarget: typeof piece.cursorTarget === "string" ? piece.cursorTarget : "",
+            affectedBounds: typeof piece.affectedBounds === "string" ? piece.affectedBounds : "",
+          });
+          return true;
+        }
+        if (typeof piece.text !== "string") {
           return false;
         }
         if (piece.seq !== expectedSeq) {
@@ -11206,6 +12558,7 @@
           return false;
         }
         expectedSeq += 1;
+        if (parseHalted) return false;
         raw += piece.text;
         updateVisibleText();
         return true;
@@ -11669,8 +13022,10 @@
 (function (host) {
   "use strict";
 
-  // 변경 목록은 이만큼까지 그리고 나머지는 개수로만 알린다. 한 칸의 글도 이만큼에서 자른다.
-  const MAX_ENTRIES = 40;
+  // 변경 목록은 페이지당 40건씩 표시해 41건 이상도 개별 검토·전환할 수 있게 한다.
+  const PAGE_SIZE = 40;
+  const MAX_ENTRIES = PAGE_SIZE;
+  const MAX_PREVIEW_ENTRIES = 2000;
   const MAX_ENTRY_CHARS = 600;
   const ELEMENT_LABELS = Object.freeze({ textbox: "텍스트 상자", textBox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
 
@@ -11683,6 +13038,7 @@
     let overlays = [];
     let shadowPatch = null;
     let sweepController = null;
+    let persistentOverlay = null;
     // 덧씌움이 원래 문단보다 길어질 때 뒤 문단을 미는 규칙들. 편집 DOM의 인라인 스타일이 아니라 따로 둔 스타일 시트에 넣는다.
     let pushRules = [];
     let pushSheet = null;
@@ -11878,7 +13234,7 @@
       entries.push(change("format", "서식 " + String(op.range || ""), "", "", { module: "SHEET", sheet, range: String(op.range || "") }, { op, sheetRange: String(op.range || ""), sheetName: sheet }));
     }
 
-    /** 연산이 바꿀 곳의 목록. 건수와 글자 수는 상한을 둔다. */
+    /** 연산이 바꿀 곳의 목록. 40건 단위 페이지네이션으로 41..N건도 개별 검토할 수 있게 유지한다. */
     function buildChanges(mod, operations) {
       const entries = [];
       for (const op of Array.isArray(operations) ? operations : []) {
@@ -11893,15 +13249,21 @@
         else if (mod === "BASE") extOps?.baseEntries?.(op, entries, change);
         else if (mod === "BOARD") extOps?.boardEntries?.(op, entries, change);
         else if (mod === "PDF") pdfOps?.entries?.(op, entries, change);
-        if (entries.length > MAX_ENTRIES * 8) break;
+        if (entries.length > MAX_PREVIEW_ENTRIES) break;
       }
       entries.forEach((entry, idx) => {
         entry.id = "item-" + idx;
         if (!entry.status) entry.status = "pending";
       });
-      const shown = entries.slice(0, MAX_ENTRIES);
-      const omittedOps = entries.slice(MAX_ENTRIES).map((e) => e.op).filter(Boolean);
-      return { entries: shown, omitted: Math.max(0, entries.length - MAX_ENTRIES), omittedOps };
+      const shown = entries.slice(0, MAX_PREVIEW_ENTRIES);
+      const omittedOps = entries.slice(MAX_PREVIEW_ENTRIES).map((e) => e.op).filter(Boolean);
+      return {
+        entries: shown,
+        omitted: Math.max(0, entries.length - MAX_PREVIEW_ENTRIES),
+        omittedOps,
+        page: 0,
+        pageSize: PAGE_SIZE,
+      };
     }
 
     /** 연산이 건드리는 곳의 지금 내용. 미리보기를 본 뒤 그 곳이 바뀌었으면 적용하지 않는다. */
@@ -12051,10 +13413,74 @@
 
     function renderList(changes, onLocate, itemHandlers = null) {
       const list = makeNode("div", "eo-copilot-changes");
-      const totalItems = (changes.entries?.length || 0) + (changes.omitted || 0);
+      const allEntries = Array.isArray(changes?.entries) ? changes.entries : [];
+      const pageSize = Math.max(1, Number(changes?.pageSize) || PAGE_SIZE);
+      const totalItems = allEntries.length + (changes?.omitted || 0);
       const showItemActions = Boolean(itemHandlers && totalItems >= 2);
-      for (const entry of changes.entries) list.appendChild(createChangeCard(entry, onLocate, itemHandlers, showItemActions));
-      if (changes.omitted > 0) {
+      const totalPages = Math.max(1, Math.ceil(allEntries.length / pageSize));
+      let currentPage = Math.max(0, Math.min(totalPages - 1, Math.floor(Number(changes?.page) || 0)));
+
+      const pageWrap = makeNode("div", "eo-copilot-changes");
+      list.appendChild(pageWrap);
+
+      let prevBtn = null;
+      let nextBtn = null;
+      let pageStatus = null;
+
+      const renderCurrentPage = () => {
+        const start = currentPage * pageSize;
+        const end = Math.min(allEntries.length, start + pageSize);
+        const cards = [];
+        for (let i = start; i < end; i += 1) {
+          cards.push(createChangeCard(allEntries[i], onLocate, itemHandlers, showItemActions));
+        }
+        pageWrap.replaceChildren(...cards);
+        if (changes && typeof changes === "object") changes.page = currentPage;
+        if (prevBtn) prevBtn.disabled = currentPage <= 0;
+        if (nextBtn) nextBtn.disabled = currentPage >= totalPages - 1;
+        if (pageStatus) {
+          pageStatus.textContent = `${start + 1}~${end} / ${allEntries.length}건`;
+        }
+      };
+
+      if (allEntries.length > pageSize) {
+        const nav = makeNode("div", "eo-copilot-change-pagination eo-copilot-change-meta");
+        nav.setAttribute("role", "navigation");
+        nav.setAttribute("aria-label", "변경 목록 페이지");
+
+        prevBtn = makeNode("button", "eo-copilot-item-btn", `이전 ${pageSize}건`);
+        prevBtn.type = "button";
+        prevBtn.dataset.copilotPage = "prev";
+        prevBtn.style?.setProperty?.("min-height", "var(--control-height-sm)");
+        prevBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          if (currentPage <= 0) return;
+          currentPage -= 1;
+          renderCurrentPage();
+        });
+
+        pageStatus = makeNode("span", "eo-copilot-change-more", "");
+
+        nextBtn = makeNode("button", "eo-copilot-item-btn", `다음 ${pageSize}건`);
+        nextBtn.type = "button";
+        nextBtn.dataset.copilotPage = "next";
+        nextBtn.style?.setProperty?.("min-height", "var(--control-height-sm)");
+        nextBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          if (currentPage >= totalPages - 1) return;
+          currentPage += 1;
+          renderCurrentPage();
+        });
+
+        nav.appendChild(prevBtn);
+        nav.appendChild(pageStatus);
+        nav.appendChild(nextBtn);
+        list.appendChild(nav);
+      }
+
+      renderCurrentPage();
+
+      if (changes?.omitted > 0) {
         list.appendChild(makeNode("div", "eo-copilot-change-more", `외 ${changes.omitted}건`));
       }
       return list;
@@ -12096,7 +13522,11 @@
       attachOverlay(container, stack);
     }
 
-    /** 문서 위에 바뀔 문단의 삭제·삽입 표시를 그린다. 편집 DOM은 건드리지 않는다. */
+    /**
+     * 문서 위에 바뀔 문단의 삭제·삽입 표시를 그린다. 편집 DOM은 건드리지 않는다.
+     * 레이아웃 스래싱을 막기 위해 읽기(getBoundingClientRect/getComputedStyle) → DOM 생성·부착 →
+     * 사후 높이 측정 → 단일 `adoptedStyleSheets` 갱신 순으로 분리한다.
+     */
     function showDocOverlays(changes, handlers = null) {
       clear();
       const editor = document.getElementById("doc-editor");
@@ -12109,57 +13539,104 @@
       const scrollTop = Number(container.scrollTop) || 0;
       const scrollLeft = Number(container.scrollLeft) || 0;
       const showPerItem = Boolean(handlers && pending.length >= 2);
-      let maxOverlayBottomInHost = -Infinity;
+      const STYLE_PROPS = ["font-family", "font-weight", "text-align", "letter-spacing", "padding-top", "padding-bottom", "padding-left", "padding-right"];
+
+      // Phase 1: Pure DOM/style read pass (zero DOM or stylesheet writes).
+      const planned = [];
       for (const entry of pending) {
         if (entry.docIndex === undefined && !entry.docAppend) continue;
         const target = entry.docAppend ? blocks.at(-1) : blocks[entry.docIndex];
         if (!target) continue;
         const rect = toPlain(target.getBoundingClientRect());
         const last = entry.docEnd === undefined ? target : blocks[entry.docEnd] || target;
-        const lastRect = toPlain(last.getBoundingClientRect());
+        const lastRect = last === target ? rect : toPlain(last.getBoundingClientRect());
         const scale = target.offsetWidth ? rect.width / target.offsetWidth : 1;
         const style = win.getComputedStyle?.(target);
+        const copiedProps = [];
+        let fontSizePx = null;
+        let lineHeightCss = null;
+        if (style) {
+          for (const prop of STYLE_PROPS) {
+            const value = style.getPropertyValue?.(prop);
+            if (value) copiedProps.push([prop, value]);
+          }
+          const size = Number.parseFloat(style.fontSize);
+          if (Number.isFinite(size)) fontSizePx = `${size * scale}px`;
+          const line = Number.parseFloat(style.lineHeight);
+          lineHeightCss = Number.isFinite(line) ? `${line * scale}px` : "1.5";
+        }
+        const lastMarginBottom = entry.docAppend ? 0 : (Number.parseFloat(win.getComputedStyle?.(last)?.marginBottom) || 0);
+        let directLast = last;
+        while (directLast && directLast.parentNode !== editor) directLast = directLast.parentNode;
+        const nth = entry.docAppend ? 0 : (Array.prototype.indexOf.call(editor.children, directLast) + 1);
+        planned.push({
+          entry,
+          rect,
+          lastRect,
+          copiedProps,
+          fontSizePx,
+          lineHeightCss,
+          lastMarginBottom,
+          nth,
+          height: entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top,
+          baseTopInHost: (entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top) - hostRect.top + scrollTop,
+          leftInHost: rect.left - hostRect.left + scrollLeft,
+        });
+      }
+      if (planned.length === 0) return;
+
+      // Phase 2: Pure DOM write pass (batch construct & mount all overlay boxes with zero layout reads).
+      const fragment = typeof document.createDocumentFragment === "function" ? document.createDocumentFragment() : null;
+      const mounted = [];
+      for (let i = 0; i < planned.length; i += 1) {
+        const plan = planned[i];
+        const { entry } = plan;
         const box = document.createElement("div");
         box.className = "eo-copilot-diff-block eo-copilot-transient";
         box.dataset.entryId = String(entry.id || "");
         if (!showPerItem) box.setAttribute("aria-hidden", "true");
-        const baseTopInHost = (entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top) - hostRect.top + scrollTop;
-        const topInHost = entry.docAppend && Number.isFinite(maxOverlayBottomInHost)
-          ? Math.max(baseTopInHost, maxOverlayBottomInHost + 10)
-          : baseTopInHost;
-        const height = entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top;
-        box.style.setProperty("left", `${rect.left - hostRect.left + scrollLeft}px`);
-        box.style.setProperty("top", `${topInHost}px`);
-        box.style.setProperty("width", `${rect.width}px`);
-        box.style.setProperty("min-height", `${height}px`);
-        if (style) {
-          for (const prop of ["font-family", "font-weight", "text-align", "letter-spacing", "padding-top", "padding-bottom", "padding-left", "padding-right"]) {
-            const value = style.getPropertyValue?.(prop);
-            if (value) box.style.setProperty(prop, value);
-          }
-          const size = Number.parseFloat(style.fontSize);
-          if (Number.isFinite(size)) box.style.setProperty("font-size", `${size * scale}px`);
-          const line = Number.parseFloat(style.lineHeight);
-          box.style.setProperty("line-height", Number.isFinite(line) ? `${line * scale}px` : "1.5");
-        }
+        box.style.setProperty("left", `${plan.leftInHost}px`);
+        box.style.setProperty("top", `${plan.baseTopInHost}px`);
+        box.style.setProperty("width", `${plan.rect.width}px`);
+        box.style.setProperty("min-height", `${plan.height}px`);
+        for (const [prop, value] of plan.copiedProps) box.style.setProperty(prop, value);
+        if (plan.fontSizePx) box.style.setProperty("font-size", plan.fontSizePx);
+        if (plan.lineHeightCss) box.style.setProperty("line-height", plan.lineHeightCss);
         const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
         if (actions) box.appendChild(actions);
         for (const node of segmentNodes(entry.segments)) box.appendChild(node);
-        attachOverlay(container, box);
-        const boxHeight = Math.max(height, Number(box.offsetHeight) || 0);
-        maxOverlayBottomInHost = Math.max(maxOverlayBottomInHost, topInHost + boxHeight);
-        // 새 글이 더 길면 덧씌움이 뒤 문단을 가린다: 마지막 문단의 아래 여백을 규칙으로 늘려 자리를 만든다(문서 DOM은 건드리지 않는다).
-        const extra = entry.docAppend ? 0 : box.offsetHeight - height;
-        if (Number.isFinite(extra) && extra > 1) {
-          const bottom = Number.parseFloat(win.getComputedStyle?.(last)?.marginBottom) || 0;
-          let directLast = last;
-          while (directLast && directLast.parentNode !== editor) directLast = directLast.parentNode;
-          const nth = Array.prototype.indexOf.call(editor.children, directLast) + 1;
-          if (nth > 0) {
-            pushRules.push(`#doc-editor > :nth-child(${nth}) { margin-bottom: ${bottom + extra}px !important; }`);
-            applyPushRules();
-          }
+        overlays.push(box);
+        if (fragment) fragment.appendChild(box);
+        else container.appendChild(box);
+        mounted.push({ plan, box });
+      }
+      if (fragment) container.appendChild(fragment);
+
+      // Phase 3: Single post-mount read pass, then single batched style/adoptedStyleSheets write.
+      const measuredHeights = mounted.map(({ box }) => Number(box.offsetHeight) || 0);
+      let maxOverlayBottomInHost = -Infinity;
+      const topAdjustments = [];
+      for (let i = 0; i < mounted.length; i += 1) {
+        const { plan, box } = mounted[i];
+        const measuredH = measuredHeights[i];
+        const topInHost = plan.entry.docAppend && Number.isFinite(maxOverlayBottomInHost)
+          ? Math.max(plan.baseTopInHost, maxOverlayBottomInHost + 10)
+          : plan.baseTopInHost;
+        if (topInHost !== plan.baseTopInHost) {
+          topAdjustments.push([box, `${topInHost}px`]);
         }
+        const boxHeight = Math.max(plan.height, measuredH);
+        maxOverlayBottomInHost = Math.max(maxOverlayBottomInHost, topInHost + boxHeight);
+        const extra = plan.entry.docAppend ? 0 : measuredH - plan.height;
+        if (Number.isFinite(extra) && extra > 1 && plan.nth > 0) {
+          pushRules.push(`#doc-editor > :nth-child(${plan.nth}) { margin-bottom: ${plan.lastMarginBottom + extra}px !important; }`);
+        }
+      }
+      for (const [box, topCss] of topAdjustments) {
+        box.style.setProperty("top", topCss);
+      }
+      if (pushRules.length > 0) {
+        applyPushRules();
       }
     }
 
@@ -12542,6 +14019,22 @@
         return out;
       }
 
+      function bindPersistentShadowOverlay(patch, overlayOpt = null) {
+        const overlay = overlayOpt || getSheetController?.()?.getCanvasOverlay?.();
+        const sweep = getSweepController();
+        if (!patch || !overlay || typeof overlay.setPersistentDraw !== "function" || !sweep) return false;
+        if (persistentOverlay && persistentOverlay !== overlay) {
+          persistentOverlay.setPersistentDraw?.(null);
+        }
+        persistentOverlay = overlay;
+        overlay.setPersistentDraw((ctx, metrics, api) => {
+          if (shadowPatch !== patch) return;
+          if (patch.sheet && typeof getActiveSheetName === "function" && patch.sheet !== getActiveSheetName()) return;
+          sweep.drawStaticSheetShadow(patch, { overlay: api || overlay, ctx, metrics });
+        });
+        return true;
+      }
+
       shadowPatch = {
         runId: String(spec.runId || ""),
         aiBaseRev: Number.isFinite(Number(spec.aiBaseRev)) ? Number(spec.aiBaseRev) : 0,
@@ -12559,7 +14052,17 @@
         operations: ops,
         getVisibleCells,
       };
+      if (shadowPatch.module === "SHEET" && spec.registerPersistent !== false) {
+        bindPersistentShadowOverlay(shadowPatch, spec.overlay || null);
+      }
       return shadowPatch;
+    }
+
+    function clearPersistentShadowOverlay() {
+      if (!persistentOverlay) return;
+      const overlay = persistentOverlay;
+      persistentOverlay = null;
+      overlay.setPersistentDraw?.(null);
     }
 
     function showSheetShadowOverlay(patch = shadowPatch, options = {}) {
@@ -12567,11 +14070,19 @@
       const overlay = options.overlay || getSheetController?.()?.getCanvasOverlay?.();
       const sweep = getSweepController();
       if (overlay && sweep) {
+        const registerPersistent = () => {
+          if (typeof overlay.setPersistentDraw !== "function" || shadowPatch !== patch) return;
+          bindPersistentShadowOverlay(patch, overlay);
+        };
         if (options.animate === false) {
-          sweep.drawStaticSheetShadow(patch, { overlay });
+          if (typeof overlay.setPersistentDraw === "function") registerPersistent();
+          else sweep.drawStaticSheetShadow(patch, { overlay });
           return Promise.resolve({ completed: true, skippedAnimation: true, frames: 1, totalChanged: patch.totalChanged });
         }
-        return sweep.runSheetSweep(patch, { ...options, overlay });
+        return sweep.runSheetSweep(patch, { ...options, overlay }).then((res) => {
+          if (res?.completed) registerPersistent();
+          return res;
+        });
       }
       // Canvas overlay unavailable fallback: render bounded visible DOM semantic diff boxes (<= MAX_ENTRIES).
       const pane = document.getElementById("pane-sheet");
@@ -12607,6 +14118,7 @@
     /** O(1) Shadow Patch 폐기: live `sheetDataStore`·`hwp_session`을 전혀 건드리지 않고 오버레이와 버퍼만 즉시 비운다. */
     function discardShadow() {
       shadowPatch = null;
+      clearPersistentShadowOverlay();
       sweepController?.clear?.();
       clear();
       return true;
@@ -12614,6 +14126,7 @@
 
     function clear() {
       shadowPatch = null;
+      clearPersistentShadowOverlay();
       sweepController?.clear?.();
       for (const box of overlays) box.remove();
       overlays = [];
@@ -12634,6 +14147,7 @@
       clear,
       blockText,
       MAX_ENTRIES,
+      PAGE_SIZE,
       stageShadowPatch,
       getShadowPatch: () => shadowPatch,
       showSheetShadowOverlay,
@@ -13026,7 +14540,7 @@
       async function drawObject(layer, target) {
         const stage = byId("slide-stage-box");
         const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;
-        if (spatial?.focusSlideArea && stage) {
+        if ((!session.canAutoScroll || session.canAutoScroll()) && spatial?.focusSlideArea && stage) {
           await spatial.focusSlideArea(stage, frameOf(target.element), {
             cursor,
             reducedMotion: Boolean(session.isReducedMotion?.()),
@@ -13053,7 +14567,7 @@
         const stage = byId("slide-stage-box");
         const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;
         const size = api.stageSizeOf(aspectOf());
-        if (spatial?.focusSlideArea && stage) {
+        if ((!session.canAutoScroll || session.canAutoScroll()) && spatial?.focusSlideArea && stage) {
           await spatial.focusSlideArea(stage, frameOf(target.element), {
             cursor,
             reducedMotion: Boolean(session.isReducedMotion?.()),
@@ -13280,7 +14794,9 @@
       // 현재 시트에서 범위를 보여 줄 수 있으면 그 사각형을, 없으면 `null`을 돌려준다(그러면 그 단계는 연출 없이 지나간다).
       function rangeRect(target) {
         if (target.sheet !== getActiveSheetName()) return null;
-        document.querySelector(`#sheet-grid td[data-cell="${refs().colName(target.box.c1)}${target.box.r1}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (!session.canAutoScroll || session.canAutoScroll()) {
+          document.querySelector(`#sheet-grid td[data-cell="${refs().colName(target.box.c1)}${target.box.r1}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        }
         return boxRect(target.box);
       }
 
@@ -13502,7 +15018,9 @@
         const row = Array.from(document.querySelectorAll("tr.base-grid-row"))[target.rowIndex];
         const rowRect = session.visibleRect(row);
         if (!rowRect) return { typed: 0 };
-        row.scrollIntoView?.({ block: "nearest" });
+        if (!session.canAutoScroll || session.canAutoScroll()) {
+          row.scrollIntoView?.({ block: "nearest" });
+        }
         cursor.setSelection([rowRect]);
         await session.clickAt(session.visibleRect(cellOf(row, target.fieldName)) || rowRect);
         if (!session.stopped()) await session.hold(HOLD_MS);
@@ -13532,7 +15050,7 @@
         const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__CONSORSOFFICE_BOARD_STUDIO__ || null;
         let box = null;
         let prevBoxes = target.drawn;
-        if (spatial?.panBoardToBounds && studio?._styleHooks?.getMutableState?.()?.viewport) {
+        if ((!session.canAutoScroll || session.canAutoScroll()) && spatial?.panBoardToBounds && studio?._styleHooks?.getMutableState?.()?.viewport) {
           await spatial.panBoardToBounds(studio, target.frame, {
             canvasRect: canvas,
             cursor,
@@ -14196,6 +15714,7 @@
       const scenes = host.__CONSORSOFFICE_COPILOT_TIMELINE__.createScenePlayer(cursor.timing);
       let stopped = false;
       let discarded = false;
+      let paused = false;
       let typing = null;
 
       const onHands = (event) => {
@@ -14283,6 +15802,7 @@
 
       async function typeInto(el, text, setText, { speed, totalMs, caret: caretFor } = {}) {
         typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...(speed ? { typeSpeed: speed, maxTotalMs: totalMs, sentencePauseMs: 40 } : {}) });
+        if (paused) typing.pause?.();
         // 타이머 안에서 던진 오류는 약속이 받지 못한다: 붙잡아 입력을 끝내고 다 기다린 뒤 다시 던진다.
         let failure = null;
         try {
@@ -14521,6 +16041,7 @@
 
       const session = {
         cursor, drag, dragRange, typeInto, replaceThreeStage, remember, onRevert, toggleClass, setProp, hide,
+        canAutoScroll,
         isReducedMotion: () => reduced,
         addTemp: (el) => createdEls.push(el),
         revert: revertCosmetics,
@@ -14598,7 +16119,25 @@
         return { operations: discarded ? [] : cutOperations(operations, targets, cutAt), completed: cutAt === null, interrupted: cutAt !== null, discarded };
       })();
 
-      return { done, stop, discard, active: true };
+      function pausePlayback() {
+        if (stopped || paused) return;
+        paused = true;
+        typing?.pause?.();
+      }
+
+      function resumePlayback() {
+        if (stopped || !paused) return;
+        paused = false;
+        typing?.resume?.();
+      }
+
+      function skipPlayback() {
+        if (stopped) return;
+        paused = false;
+        typing?.finish?.();
+      }
+
+      return { done, stop, discard, pause: pausePlayback, resume: resumePlayback, skip: skipPlayback, isPaused: () => Boolean(paused || typing?.paused), active: true };
     }
 
     return {
@@ -15029,9 +16568,13 @@
       const ownsCursor = !sharedCursor;
       const cursor = sharedCursor || createCursor();
       const resume = Boolean(sharedCursor && options?.resume);
+      const canAutoScroll = () => (typeof options?.canAutoScroll === "function"
+        ? Boolean(options.canAutoScroll())
+        : (typeof deps.canAutoScroll === "function" ? Boolean(deps.canAutoScroll()) : true));
       const actuator = host.__CONSORSOFFICE_COPILOT_ACTUATOR__.createActuator({ document, win });
       let abort = null;
       let typing = null;
+      let paused = false;
       const guard = () => {
         if (abort) throw new Aborted(abort);
       };
@@ -15068,7 +16611,7 @@
       };
 
       async function pointAt(el, hint) {
-        el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (canAutoScroll()) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         const spot = actuator.pointIn(el, hint);
         if (!spot) throw new StepFailed("대상 요소가 가려졌거나 화면 밖입니다");
         await cursor.moveTo(spot.x, spot.y);
@@ -15534,14 +17077,14 @@
         } else if (step.act === "pan") {
           const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;
           const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-          if (spatial && step.boardBounds) {
+          if (canAutoScroll() && spatial && step.boardBounds) {
             const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__CONSORSOFFICE_BOARD_STUDIO__ || null;
             const canvas = screenBoxOf(document.querySelector?.("#board-viewport"));
             const bounds = typeof step.boardBounds === "function" ? step.boardBounds() : step.boardBounds;
             if (studio && canvas && bounds) {
               await spatial.panBoardToBounds(studio, bounds, { canvasRect: canvas, cursor, reducedMotion });
             }
-          } else if (spatial && typeof step.slideFrame === "function") {
+          } else if (canAutoScroll() && spatial && typeof step.slideFrame === "function") {
             const stage = document.getElementById("slide-stage-box");
             const targetFrame = step.slideFrame();
             if (stage && targetFrame) {
@@ -15652,7 +17195,15 @@
         return { completed, locations, rest: operations.slice(completed), aborted: kind, failure };
       })();
 
-      return { done, stop: () => trigger("stop"), discard: () => trigger("discard") };
+      return {
+        done,
+        stop: () => trigger("stop"),
+        discard: () => trigger("discard"),
+        pause: () => { paused = true; typing?.pause?.(); },
+        resume: () => { paused = false; typing?.resume?.(); },
+        isPaused: () => Boolean(paused || typing?.paused),
+        skip: () => { paused = false; typing?.finish?.(); },
+      };
     }
 
     return { segment, run };
@@ -16903,12 +18454,14 @@
         : Boolean(isInstantApply?.());
       if (instant) {
         let applied = false;
+        let instantHwpUndoSteps = 0;
         const locations = [];
         beginGroup();
         try {
           const res = await applyOperations(mod, mode, operations, turnId, { beforeSnap, noCommit: true });
           locations.push(...(res?.locations || []));
           applied = Boolean(res?.applied);
+          instantHwpUndoSteps = Math.max(1, Number(res?.undoSteps) || 1);
         } catch (error) {
           endGroup();
           endRun();
@@ -16919,7 +18472,7 @@
           if (applied) {
             const commitMeta = {
               ...(pendingSheetStep ? { pendingSheetStep } : {}),
-              hwpUndoSteps: isHwpEmbedTurn() ? 1 : 0,
+              hwpUndoSteps: isHwpEmbedTurn() ? instantHwpUndoSteps : 0,
             };
             commit(beforeSnap, turnId, mod, locations, commitMeta);
           }
@@ -16940,7 +18493,10 @@
       const cursor = typeof createCursor === "function" ? createCursor() : null;
       let cursorStarted = false;
       let cursorCleaned = false;
-      const runOptions = () => (cursor ? { cursor, resume: cursorStarted } : undefined);
+      const runOptions = () => ({
+        ...(cursor ? { cursor, resume: cursorStarted } : {}),
+        ...(typeof options?.canAutoScroll === "function" ? { canAutoScroll: options.canAutoScroll } : {}),
+      });
       const finishCursor = async (animateExit) => {
         if (!cursor || cursorCleaned) return;
         cursorCleaned = true;
@@ -16955,6 +18511,7 @@
           cursor.destroy?.();
         }
       };
+      let playbackPaused = false;
       setActiveRun({
         stop() {
           state.stopped = true;
@@ -16966,12 +18523,27 @@
           current?.discard();
           cursor?.interrupt?.();
         },
+        pause() {
+          playbackPaused = true;
+          current?.pause?.();
+        },
+        resume() {
+          playbackPaused = false;
+          current?.resume?.();
+        },
+        isPaused() {
+          return Boolean(playbackPaused || current?.isPaused?.());
+        },
+        skip() {
+          playbackPaused = false;
+          current?.skip?.();
+        },
       });
       const internal = async (ops) => {
         const res = await applyOperations(mod, mode, ops, turnId, { beforeSnap, noCommit: true });
         locations.push(...res.locations);
         applied = applied || res.applied;
-        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += 1;
+        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += Math.max(1, Number(res.undoSteps) || 1);
       };
       beginGroup();
       try {
@@ -17066,6 +18638,7 @@
   const HWP_REAL_KINDS = new Set([
     "doc.replace_span", "doc.replace_paragraphs", "doc.append", "doc.insert_below",
     "doc.format_span", "doc.format_paragraph", "doc.table",
+    "doc.table_patch_rows", "doc.suggest_redline", "doc.add_comment", "hwp.fill_template_fields",
   ]);
   const MAX_HWP_REAL_STEPS = 12;
 
@@ -17073,7 +18646,14 @@
   function createEmbedHwpPlanner({ hwpApi, applyHwpOperations }) {
     const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
     const firstIndexOf = (op, kind) => {
-      if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table") return Number.isInteger(Number(op?.index)) ? Number(op.index) : 0;
+      if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table" || kind === "doc.table_patch_rows") {
+        return Number.isInteger(Number(op?.index)) ? Number(op.index) : 0;
+      }
+      if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        return Number.isInteger(idx) && idx >= 0 ? idx : 0;
+      }
+      if (kind === "hwp.fill_template_fields") return 0;
       if (kind === "doc.append") return "end";
       if (kind === "doc.insert_below" && Array.isArray(op.inserts) && op.inserts.length > 0) return Number(op.inserts[0]?.after) || 0;
       if (kind === "doc.replace_paragraphs") {
@@ -17102,7 +18682,7 @@
           if (typeof raw === "string") return /^<(?:table|ul|ol|h[1-6]|blockquote)\b/i.test(raw.trim());
           return Boolean(raw && typeof raw === "object" && (raw.table || raw.list || Array.isArray(raw.rows) || Array.isArray(raw.items) || (Number.isInteger(raw.heading) && raw.heading > 0)));
         };
-        let stepStructural = kind === "doc.table";
+        let stepStructural = kind === "doc.table" || kind === "doc.table_patch_rows";
         if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function") {
           // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
           const cpLen = (s) => Array.from(String(s ?? "")).length;
@@ -17238,6 +18818,7 @@
       win: host,
       createCursor,
       createTypist,
+      canAutoScroll: deps.canAutoScroll,
       onPresenceCursor: deps.onPresenceCursor,
       captureSnapshot: () => deps.captureWorkspaceSnapshot(false),
       restoreSnapshot: deps.restoreWorkspaceSnapshot,
@@ -17316,8 +18897,12 @@
     }
     const fsRaw = String(st.fontSize || "").trim().toLowerCase();
     if (fsRaw) {
-      const fsNum = Number.parseFloat(fsRaw);
-      if (Number.isFinite(fsNum) && fsNum < 1) return true;
+      const fsMatch = /^(-?\d+(?:\.\d+)?|\.\d+)\s*([a-z%]*)$/.exec(fsRaw);
+      if (fsMatch) {
+        const fsNum = Number.parseFloat(fsMatch[1]);
+        const unit = fsMatch[2];
+        if (Number.isFinite(fsNum) && (fsNum <= 0 || ((unit === "px" || unit === "pt") && fsNum < 1))) return true;
+      }
     }
     const fg = normalizeCssColorToken(st.color);
     const bg = normalizeCssColorToken(st.backgroundColor);
@@ -17456,11 +19041,85 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       goToPdfPage: (page) => extOps.locatePdfTarget({ page }),
     });
-    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null } = {}) {
+    function serializeDocBlockNode(el) {
+      if (!el) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.serializeDomChildren === "function" && typeof document?.createElement === "function") {
+        const holder = document.createElement("div");
+        if (typeof el.cloneNode === "function") {
+          holder.appendChild(el.cloneNode(true));
+          const list = utils.serializeDomChildren(holder);
+          if (list.length > 0) return list[0];
+        }
+      }
+      return {
+        t: "el",
+        tag: String(el.tagName || "p").toLowerCase(),
+        children: [{ t: "text", v: String(el.textContent || "") }],
+      };
+    }
+
+    function collectDocDeltaIndices(mod, operations, existingBlocks, tracking = false) {
+      if (mod !== "DOC" || !Array.isArray(operations) || operations.length === 0) return null;
+      const existingLen = Array.isArray(existingBlocks) ? existingBlocks.length : 0;
+      const singleEmptyBlock = !tracking && existingLen === 1 && String(existingBlocks[0]?.textContent || "").trim() === "";
+      const indexSet = new Set();
+      let appendCount = 0;
+      for (const op of operations) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "doc.scrub_pii") return null;
+        if (tracking && (kind === "doc.replace_paragraphs" || kind === "doc.append")) return null;
+        if (kind === "doc.replace_span" || kind === "doc.table_patch_rows") {
+          const idx = Number(op?.index);
+          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+        } else if (kind === "doc.suggest_redline" || kind === "doc.add_comment") {
+          const idx = Number(op?.paragraphIndex ?? op?.index);
+          if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+        } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          for (const rep of op.replacements) {
+            const idx = Number(rep?.index);
+            if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
+          }
+        } else if (kind === "doc.replace_paragraphs") {
+          const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+          const end = Number.isInteger(op.endIndex) ? Math.min(Math.max(0, existingLen - 1), op.endIndex) : Math.max(0, existingLen - 1);
+          const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+          if (items.length !== (end - start + 1)) return null;
+          for (let i = start; i <= end; i += 1) indexSet.add(i);
+        } else if (kind === "doc.append") {
+          const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+          const base = singleEmptyBlock ? 0 : existingLen;
+          for (let i = 0; i < items.length; i += 1) indexSet.add(base + appendCount + i);
+          appendCount += items.length;
+        } else {
+          return null;
+        }
+      }
+      if (indexSet.size === 0 || indexSet.size > 64) return null;
+      return Array.from(indexSet).sort((a, b) => a - b);
+    }
+
+    function captureDocBlocksAt(indices) {
+      const editor = document.getElementById("doc-editor");
+      const blocks = docBlocksOf(editor);
+      return indices.map((index) => ({
+        index,
+        node: index < blocks.length ? serializeDocBlockNode(blocks[index]) : null,
+      }));
+    }
+
+    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null, docBlockDelta = null } = {}) {
       if (sheetDeltaRecord) {
         const epochAfter = getHistoryMutationEpoch?.();
         lastUndoEntry = { turnId, sheetDeltaRecord, epoch: epochAfter };
         onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], sheetDeltaRecord, epochAfter });
+        return;
+      }
+      if (docBlockDelta) {
+        if (beforeSnap) commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+        const epochAfter = getHistoryMutationEpoch?.();
+        lastUndoEntry = { turnId, snapshot: beforeSnap || null, docBlockDelta, epoch: epochAfter };
+        onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], docBlockDelta, epochAfter });
         return;
       }
       commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
@@ -17471,6 +19130,7 @@
     const realTurn = host.__CONSORSOFFICE_COPILOT_REAL_TURN__.createRealPerformance({
       ...deps, document, performer, docBlocksOf, blockText: preview.blockText, buildDocBlockElement, onPresenceCursor,
       isInstantApply: deps.isInstantApply,
+      canAutoScroll,
       isEmbedHwp: () => Boolean(extOps.getEmbedHwpHost()),
       hwpApi: { frame: extOps.getHwpFrame, paragraphRect: extOps.hwpParagraphRect, paragraphInfo: extOps.hwpParagraphInfo, previewText: extOps.previewHwpText },
       applyHwpOperations: (ops) => extOps.applyHwpOperations(ops),
@@ -17480,12 +19140,21 @@
       commit: (beforeSnap, turnId, mod, locations, commitOpts) => {
         if (mod === "HWP" && extOps.getEmbedHwpHost()) {
           const undoSteps = Number.isInteger(commitOpts?.hwpUndoSteps) && commitOpts.hwpUndoSteps > 0 ? commitOpts.hwpUndoSteps : 1;
+          const afterGeneration = extOps.getHwpSnapshot?.()?.documentGeneration;
           lastUndoEntry = {
             turnId,
             hwpEmbed: true,
-            afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration,
+            afterGeneration,
             undoSteps,
           };
+          onAiEditCommitted?.({
+            module: "HWP",
+            turnId,
+            locations: locations || [],
+            hwpEmbed: true,
+            afterGeneration,
+            undoSteps,
+          });
         } else if (commitOpts?.pendingSheetStep && getSheetHistory()) {
           const sc = getSheetController();
           const activeSh = getActiveSheetName();
@@ -17644,7 +19313,24 @@
       if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editor?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
         selectedText = clipCodePoints(stripSmugglingChars(sel.getRangeAt(0).toString?.() || ""), MAX_CONTEXT_TEXT_CHARS);
       }
-      return { paragraphs, selectedText, omittedParagraphs: Math.max(0, blocks.length - count), ...(host.__CONSORSOFFICE_COPILOT_INLINE__?.docFlavorMeta?.(document) || {}) };
+      const headingLines = [];
+      for (let i = 0; i < blocks.length && headingLines.length < 64; i += 1) {
+        const tag = String(blocks[i]?.tagName || "").toUpperCase();
+        if (tag === "H1" || tag === "H2" || tag === "H3" || tag === "H4") {
+          const title = String(blocks[i].textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+          if (title) headingLines.push(`[${i}] ${tag} ${title}`);
+        }
+      }
+      const clipBytes = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes
+        || ((t, maxB) => String(t || "").slice(0, Math.floor(maxB / 3)));
+      const outlineSummary = headingLines.length > 0 ? clipBytes(headingLines.join("\n"), 2048) : "";
+      return {
+        paragraphs,
+        selectedText,
+        omittedParagraphs: Math.max(0, blocks.length - count),
+        ...(outlineSummary ? { outlineSummary } : {}),
+        ...(host.__CONSORSOFFICE_COPILOT_INLINE__?.docFlavorMeta?.(document) || {}),
+      };
     }
 
     function blockIndexOf(node, editor) {
@@ -17798,15 +19484,45 @@
       return clipBytes(rawJson, maxBytes);
     }
 
+    function extractSheetSelectionMeta(frozenSelection) {
+      const sheet = frozenSelection?.sheet || getActiveSheetName();
+      const range = frozenSelection?.range || getSelectionLabel("SHEET") || "A1";
+      const tabs = Object.keys(sheetDataStore || {}).slice(0, 64);
+      return {
+        selection: { sheet, range },
+        context: { sheet: { name: sheet, ...(tabs.length > 0 ? { tabs } : {}), cells: [], deferred: true } },
+      };
+    }
+
+    function probeSheetCellCount(map, limit) {
+      let count = 0;
+      if (!map || typeof map !== "object") return 0;
+      for (const coord in map) {
+        if (!Object.hasOwn(map, coord)) continue;
+        const rec = map[coord];
+        if (!rec || (!rec.formula && String(rec.value ?? "") === "")) continue;
+        count += 1;
+        if (count > limit) return count;
+      }
+      return count;
+    }
+
     async function extractContextAsync(mod = getActiveModule(), options = {}) {
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         return extOps.extractHwpContextAsync(options.target || null);
       }
       if (mod === "SHEET") {
-        const base = extractContext(mod, options);
-        const sheetName = base?.context?.sheet?.name || getActiveSheetName();
-        const totalCells = Number(base?.context?.sheet?.totalCells) || Object.keys(sheetDataStore[sheetName] || {}).length;
-        if (totalCells > MAX_CONTEXT_CELLS) {
+        const sheetName = options.frozenSelection?.sheet || getActiveSheetName();
+        const range = options.frozenSelection?.range || getSelectionLabel("SHEET") || "A1";
+        const sc = getSheetController();
+        const hasSessionBacked = (sheetOps?.getSessionBackedRanges?.(sheetDataStore, sheetName)?.length || 0) > 0;
+        const probedCount = hasSessionBacked
+          ? MAX_CONTEXT_CELLS + 1
+          : probeSheetCellCount(sheetDataStore[sheetName], MAX_CONTEXT_CELLS);
+        const estimatedRows = Number(sheetRowCounts?.[sheetName]) || 0;
+        const isLargeSheet = hasSessionBacked || probedCount > MAX_CONTEXT_CELLS || estimatedRows > MAX_CONTEXT_CELLS;
+
+        if (isLargeSheet) {
           const store = getSheetStoreHelpers();
           let schemaSummary = "";
           if (typeof store?.summarizeSheet === "function") {
@@ -17820,37 +19536,77 @@
             }
           }
           if (!schemaSummary) {
+            if (sc) sheetDataStore[sheetName] = sc.snapshotDomSheetCells();
             schemaSummary = buildCompactSheetSummaryFallback(sheetName, sheetDataStore[sheetName], 1536);
           }
-          if (schemaSummary && base?.context?.sheet) {
-            base.context.sheet.schemaSummary = schemaSummary;
-            const sc = getSheetController();
-            const explicitRange = options.frozenSelection?.range
-              || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "");
-            const selBounds = explicitRange ? parseSelectionBounds(explicitRange) : null;
-            if (selBounds && Array.isArray(base.context.sheet.cells) && base.context.sheet.cells.length > 0) {
-              const pinnedSel = [];
-              for (const cell of base.context.sheet.cells) {
-                const pt = parseRef(cell.coord);
-                if (
-                  pt
-                  && pt.row >= selBounds.r1 && pt.row <= selBounds.r2
-                  && pt.col >= selBounds.c1 && pt.col <= selBounds.c2
-                ) {
-                  pinnedSel.push(cell);
-                  if (pinnedSel.length >= MAX_LARGE_SHEET_SELECTION_CELLS) break;
-                }
+          const tabs = Object.keys(sheetDataStore || {}).slice(0, 64);
+          const totalCells = Math.max(probedCount, estimatedRows, MAX_CONTEXT_CELLS + 1);
+          const explicitRange = options.frozenSelection?.range
+            || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "")
+            || range;
+          const selBounds = explicitRange ? parseSelectionBounds(explicitRange) : null;
+          const pinnedSel = [];
+          if (selBounds && sheetDataStore?.[sheetName]) {
+            const map = sheetDataStore[sheetName];
+            const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+            const maxR = Math.min(selBounds.r2, selBounds.r1 + MAX_LARGE_SHEET_SELECTION_CELLS - 1);
+            const maxC = Math.min(selBounds.c2, selBounds.c1 + MAX_LARGE_SHEET_SELECTION_CELLS - 1);
+            outerSel:
+            for (let r = selBounds.r1; r <= maxR; r += 1) {
+              if (layout?.rowHidden?.(sheetName, r)) continue;
+              for (let c = selBounds.c1; c <= maxC; c += 1) {
+                if (layout?.colHidden?.(sheetName, c)) continue;
+                const coord = refOf(r, c);
+                const rec = map[coord];
+                if (!rec) continue;
+                const raw = stripSmugglingChars(rec.formula ? String(rec.formula) : String(rec.value ?? ""));
+                const value = stripSmugglingChars(String(rec.value ?? ""));
+                if (!raw && !value) continue;
+                pinnedSel.push({ coord, raw, value });
+                if (pinnedSel.length >= MAX_LARGE_SHEET_SELECTION_CELLS) break outerSel;
               }
-              base.context.sheet.cells = pinnedSel;
-            } else {
-              base.context.sheet.cells = [];
             }
-            base.context.sheet.totalCells = totalCells;
           }
+          return {
+            selection: { sheet: sheetName, range },
+            context: {
+              sheet: {
+                name: sheetName,
+                ...(tabs.length > 0 ? { tabs } : {}),
+                cells: pinnedSel,
+                totalCells,
+                ...(schemaSummary ? { schemaSummary } : {}),
+              },
+            },
+          };
         }
-        return base;
+        return extractContext(mod, options);
       }
       return extractContext(mod, options);
+    }
+
+    async function syncVisibleSheetViewport(viewportRange) {
+      if (!sheetOps?.syncVisibleViewportFromSession || !sheetOps?.getSessionBackedRanges) return null;
+      const activeSheet = getActiveSheetName();
+      if (!activeSheet) return null;
+      const ranges = sheetOps.getSessionBackedRanges(sheetDataStore, activeSheet);
+      if (!Array.isArray(ranges) || ranges.length === 0) return null;
+      const sc = getSheetController();
+      const store = getSheetStoreHelpers();
+      if (!store) return null;
+      const res = await sheetOps.syncVisibleViewportFromSession({
+        sheet: activeSheet,
+        sheetDataStore,
+        sheetRowCounts,
+        store,
+        sheetController: sc,
+        viewportRange,
+      });
+      if (res?.ok && res.syncedCount > 0) {
+        if (typeof sc?.refreshCells === "function") sc.refreshCells(res.syncedRefs);
+        else sc?.restoreDomSheetCells?.(activeSheet);
+      }
+      return res;
     }
 
     function applyCellStyleFields(map, ref, spec) {
@@ -18105,6 +19861,15 @@
           throw new Error("글자 서식 속성이 비어 있습니다.");
         }
         const blockEl = existing[idx];
+        const hasControls = docHtml?.blockHasControls
+          || ((blk) => {
+            const tag = String(blk?.tagName || "").toLowerCase();
+            if (tag === "table") return false;
+            return Boolean(blk?.querySelector?.('img.doc-inline-image, figure.eo-doc-shape, figure.eo-doc-chart, figure[data-eo-ext-img-target], .eo-textbox, .eo-form-ctrl, .eo-math, [contenteditable="false"]'));
+          });
+        if (hasControls(blockEl)) {
+          throw new Error("개체가 포함된 문단은 글자 서식을 제자리에서 바꿀 수 없습니다.");
+        }
         const plain = String(blockEl.textContent || "");
         let start = Number.isInteger(op.start) ? op.start : -1;
         let end = Number.isInteger(op.end) ? op.end : -1;
@@ -18117,38 +19882,75 @@
         if (start < 0 || end <= start || end > plain.length) {
           throw new Error("글자 서식 적용 범위가 올바르지 않습니다.");
         }
-        const before = plain.slice(0, start);
-        const mid = plain.slice(start, end);
-        const after = plain.slice(end);
-        const span = document.createElement("span");
-        span.className = "eo-run";
-        if (fmt.bold === true) { span.dataset.eoBold = "true"; span.style.fontWeight = "bold"; }
-        if (fmt.italic === true) { span.dataset.eoItalic = "true"; span.style.fontStyle = "italic"; }
-        const deco = [];
-        if (fmt.underline === true) { span.dataset.eoUnderline = "true"; deco.push("underline"); }
-        if (fmt.strike === true || fmt.strikethrough === true) { span.dataset.eoStrike = "true"; deco.push("line-through"); }
-        if (deco.length > 0) span.style.textDecoration = deco.join(" ");
-        const color = fmt.textColor || fmt.color;
-        if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color.trim())) {
-          span.dataset.eoColor = color.trim();
-          span.style.color = color.trim();
+        const buildStyledRunSpan = (text) => {
+          const span = document.createElement("span");
+          span.className = "eo-run";
+          if (fmt.bold === true) { span.dataset.eoBold = "true"; span.style.fontWeight = "bold"; }
+          if (fmt.italic === true) { span.dataset.eoItalic = "true"; span.style.fontStyle = "italic"; }
+          const deco = [];
+          if (fmt.underline === true) { span.dataset.eoUnderline = "true"; deco.push("underline"); }
+          if (fmt.strike === true || fmt.strikethrough === true) { span.dataset.eoStrike = "true"; deco.push("line-through"); }
+          if (deco.length > 0) span.style.textDecoration = deco.join(" ");
+          const color = fmt.textColor || fmt.color;
+          if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color.trim())) {
+            span.dataset.eoColor = color.trim();
+            span.style.color = color.trim();
+          }
+          const bg = fmt.shadeColor || fmt.highlight || fmt.backgroundColor;
+          if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg.trim())) {
+            span.dataset.eoHighlight = bg.trim();
+            span.style.backgroundColor = bg.trim();
+          }
+          const fontName = fmt.fontName || fmt.fontFamily;
+          if (typeof fontName === "string" && fontName.trim()) {
+            span.dataset.eoFont = fontName.trim();
+            span.style.fontFamily = fontName.trim();
+          }
+          span.textContent = text;
+          return span;
+        };
+        const textSegments = [];
+        let cursor = 0;
+        const collectTextNodes = (parent) => {
+          const kids = Array.from(parent?.childNodes || []);
+          for (const child of kids) {
+            if (!child) continue;
+            if (child.nodeType === 3) {
+              const t = String(child.nodeValue ?? child.data ?? child.textContent ?? "");
+              textSegments.push({ node: child, start: cursor, end: cursor + t.length, text: t });
+              cursor += t.length;
+            } else if (child.nodeType === 1) {
+              collectTextNodes(child);
+            }
+          }
+        };
+        collectTextNodes(blockEl);
+        if (textSegments.length === 0 && Array.from(blockEl?.childNodes || []).length === 0) {
+          const before = plain.slice(0, start);
+          const mid = plain.slice(start, end);
+          const after = plain.slice(end);
+          if (typeof blockEl.replaceChildren === "function") blockEl.replaceChildren();
+          else blockEl.textContent = "";
+          if (before) blockEl.appendChild(document.createTextNode(before));
+          blockEl.appendChild(buildStyledRunSpan(mid));
+          if (after) blockEl.appendChild(document.createTextNode(after));
+        } else {
+          for (const seg of textSegments) {
+            if (seg.end <= start || seg.start >= end) continue;
+            const parent = seg.node.parentNode || seg.node.parentElement;
+            if (!parent) continue;
+            const localStart = Math.max(0, start - seg.start);
+            const localEnd = Math.min(seg.text.length, end - seg.start);
+            const before = seg.text.slice(0, localStart);
+            const mid = seg.text.slice(localStart, localEnd);
+            const after = seg.text.slice(localEnd);
+            if (!mid) continue;
+            if (before) parent.insertBefore(document.createTextNode(before), seg.node);
+            parent.insertBefore(buildStyledRunSpan(mid), seg.node);
+            if (after) parent.insertBefore(document.createTextNode(after), seg.node);
+            parent.removeChild(seg.node);
+          }
         }
-        const bg = fmt.shadeColor || fmt.highlight || fmt.backgroundColor;
-        if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg.trim())) {
-          span.dataset.eoHighlight = bg.trim();
-          span.style.backgroundColor = bg.trim();
-        }
-        const fontName = fmt.fontName || fmt.fontFamily;
-        if (typeof fontName === "string" && fontName.trim()) {
-          span.dataset.eoFont = fontName.trim();
-          span.style.fontFamily = fontName.trim();
-        }
-        span.textContent = mid;
-        if (typeof blockEl.replaceChildren === "function") blockEl.replaceChildren();
-        else while (blockEl.firstChild) blockEl.removeChild(blockEl.firstChild);
-        if (before) blockEl.appendChild(document.createTextNode(before));
-        blockEl.appendChild(span);
-        if (after) blockEl.appendChild(document.createTextNode(after));
         locations.push({ module: "DOC", label: "문단 " + (idx + 1) + " 글자 서식", paragraphIndex: idx });
         return true;
       }
@@ -18170,9 +19972,14 @@
           if (blockEl.dataset) blockEl.dataset.eoAlign = mapped;
         }
         if (fmt.lineSpacing !== undefined) {
-          const ls = Number(fmt.lineSpacing);
-          if (!Number.isFinite(ls) || ls < 0.5 || ls > 5) throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
-          blockEl.style.lineHeight = String(ls);
+          const rawLs = Number(fmt.lineSpacing);
+          let cssLs = NaN;
+          if (Number.isFinite(rawLs)) {
+            if (rawLs >= 50 && rawLs <= 1000) cssLs = rawLs / 100;
+            else if (rawLs >= 0.5 && rawLs <= 5) cssLs = rawLs;
+          }
+          if (!Number.isFinite(cssLs)) throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
+          blockEl.style.lineHeight = String(Math.round(cssLs * 1000) / 1000);
         }
         if (fmt.indent !== undefined) {
           const ind = Number(fmt.indent);
@@ -18511,14 +20318,31 @@
 
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
+        const undoSteps = Number.isInteger(hwpRes.undoSteps) && hwpRes.undoSteps > 0 ? hwpRes.undoSteps : 1;
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
-        return { applied: hwpRes.applied, locations: hwpRes.locations };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps };
+        if (!options.dryRun && !options.noCommit) {
+          onAiEditCommitted?.({
+            module: "HWP",
+            turnId,
+            locations: hwpRes.locations || [],
+            hwpEmbed: true,
+            afterGeneration: hwpRes.afterDocumentGeneration,
+            undoSteps,
+          });
+        }
+        return { applied: hwpRes.applied, locations: hwpRes.locations, undoSteps };
       }
 
       if (mod === "SLIDE") getWorkspacePanels()?.syncActiveSlideDomStylesToDeck?.();
       const sheetHistory = mod === "SHEET" && !options.beforeSnap && !options.dryRun ? getSheetHistory() : null;
       const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope(operations)) : null;
+      const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
+      const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
+      const docDeltaIndices = !options.dryRun && docEditorPre
+        ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking)
+        : null;
+      const beforeDocBlocks = docDeltaIndices ? captureDocBlocksAt(docDeltaIndices) : null;
       const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
       const startEpoch = getHistoryMutationEpoch?.();
       const derivedLocations = [];
@@ -18667,6 +20491,11 @@
         if (pendingSheetStep && !sheetDeltaRecord) {
           const fallbackSnap = beforeSnap || captureWorkspaceSnapshot(false);
           recordCommittedAiTurn(fallbackSnap, turnId, mod, derivedLocations);
+        } else if (docDeltaIndices && beforeDocBlocks) {
+          const afterDocBlocks = captureDocBlocksAt(docDeltaIndices);
+          recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, {
+            docBlockDelta: { module: "DOC", beforeBlocks: beforeDocBlocks, afterBlocks: afterDocBlocks },
+          });
         } else {
           recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, { sheetDeltaRecord });
         }
@@ -18791,6 +20620,7 @@
         const pendingSheetStep = useSheetDelta ? getSheetHistory().begin(computeSheetScope(operations)) : null;
         return realTurn.apply(mod, mode, operations, turnId, segments, beforeSnap, {
           instantApply: false,
+          canAutoScroll: typeof options.canAutoScroll === "function" ? options.canAutoScroll : canAutoScroll,
           ...(pendingSheetStep ? { pendingSheetStep } : {}),
         });
       }
@@ -18935,32 +20765,45 @@
 
     function toSideBySideCompareOps(operations) {
       return sheetOps?.toSideBySideCompareOps
-        ? sheetOps.toSideBySideCompareOps(operations, sheetDataStore, getActiveSheetName())
+        ? sheetOps.toSideBySideCompareOps(operations, sheetDataStore, getActiveSheetName(), {
+          hasSession: Boolean(getSheetStoreHelpers()?.runVectorOp),
+        })
         : operations;
     }
 
     const locateTarget = (loc) => extOps.locateTarget?.(loc, { docBlocksOf }) ?? Promise.resolve(false);
 
     return {
-      getSelectionLabel, freezeSheetSelection, extractContext, extractContextAsync,
+      getSelectionLabel, freezeSheetSelection, extractSheetSelectionMeta, extractContext, extractContextAsync,
+      syncVisibleSheetViewport,
       refreshHwpSnapshot: extOps.refreshHwpSnapshot, getCommandTarget, snapshotTarget,
+      highlightHwpTarget: extOps.highlightHwpTarget,
+      clearHwpHighlight: extOps.clearHwpHighlight,
+      undoHwpTurn: extOps.undoHwpTurn,
       applyOperations, applyOperationsAnimated, pointAtPdfPages, dryRunVerifyOperations,
       executeReadTool, verifyFingerprintAsync, reviewApplyOperations, syncSharedReadTools, getToolRegistry: () => toolRegistry,
       setPresenceCursorHook: (fn) => { presenceCursorHook = typeof fn === "function" ? fn : null; },
       // 쓰던 부분도 적용하지 않고 버린다(새 대화).
-      stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(), whenIdle,
+      stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(),
+      pausePerformance: () => activeRun?.pause?.(),
+      resumePerformance: () => activeRun?.resume?.(),
+      isPerformancePaused: () => Boolean(activeRun?.isPaused?.()),
+      skipPerformance: () => activeRun?.skip?.(),
+      whenIdle,
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).
       normalizeOperations, editProbe, insertBelowOperations, verifyApplyOperations, isPerforming: () => activeRun !== null,
       buildChanges(mod, operations) {
         const list = Array.isArray(operations) ? operations : [];
-        const specialKinds = new Set(["doc.format_span", "doc.format_paragraph", "slide.delete", "slide.reorder", "slide.update_element"]);
+        const specialKinds = mod === "DOC"
+          ? new Set(["doc.format_span", "doc.format_paragraph", "slide.delete", "slide.reorder", "slide.update_element"])
+          : new Set(["slide.delete", "slide.reorder", "slide.update_element"]);
         if (!list.some((op) => specialKinds.has(String(op?.op || op?.type || op?.kind || "").trim()))) {
           return preview.buildChanges(mod, list);
         }
         const entries = [];
         for (const op of list) {
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
-          if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
+          if (mod === "DOC" && (kind === "doc.format_span" || kind === "doc.format_paragraph")) {
             const idx = Number(op.index) || 0;
             entries.push({
               id: "item-" + entries.length,
@@ -19469,18 +21312,39 @@
       loopSteps.push(aStep, uStep);
 
       let totalBytes = 0;
-      for (const step of loopSteps) totalBytes += utf8Len(step.text);
+      for (const step of loopSteps) {
+        totalBytes += utf8Len(step.text);
+        if (Array.isArray(step.toolResults)) {
+          for (const tr of step.toolResults) totalBytes += utf8Len(tr?.output);
+        }
+      }
 
       for (let i = 0; i + 2 < loopSteps.length && totalBytes > budgetBytes; i += 1) {
         const current = loopSteps[i].text;
         const currentBytes = utf8Len(current);
-        if (currentBytes <= COMPACT_RECEIPT_THRESHOLD) continue;
-        const receipt = formatCompactReceipt("[단계 영수증]", sha256Hex(current), currentBytes);
-        const saved = currentBytes - utf8Len(receipt);
-        if (saved > 0) {
-          loopSteps[i].text = receipt;
-          if (loopSteps[i].toolOutput) loopSteps[i].toolOutput = receipt;
-          totalBytes -= saved;
+        if (currentBytes > COMPACT_RECEIPT_THRESHOLD) {
+          const receipt = formatCompactReceipt("[단계 영수증]", sha256Hex(current), currentBytes);
+          const saved = currentBytes - utf8Len(receipt);
+          if (saved > 0) {
+            loopSteps[i].text = receipt;
+            if (loopSteps[i].toolOutput) loopSteps[i].toolOutput = receipt;
+            totalBytes -= saved;
+          }
+        }
+        if (totalBytes > budgetBytes && Array.isArray(loopSteps[i].toolResults)) {
+          let mutated = false;
+          const nextResults = loopSteps[i].toolResults.map((tr) => {
+            if (!tr || typeof tr.output !== "string") return tr;
+            const outBytes = utf8Len(tr.output);
+            if (outBytes <= COMPACT_RECEIPT_THRESHOLD) return tr;
+            const receipt = formatCompactReceipt("[단계 영수증]", sha256Hex(tr.output), outBytes);
+            const saved = outBytes - utf8Len(receipt);
+            if (saved <= 0) return tr;
+            totalBytes -= saved;
+            mutated = true;
+            return { ...tr, output: receipt };
+          });
+          if (mutated) loopSteps[i].toolResults = nextResults;
         }
       }
     }
@@ -20294,6 +22158,9 @@
       { label: "피동 표현 다듬기", prompt: "피동 표현을 자연스러운 능동 문장으로 다듬어 주세요." },
     ]),
     HWP: Object.freeze([
+      { label: "공문서 양식 채우기", prompt: "공문서 누름틀과 양식 필드를 입력 정보에 맞게 채워 주세요." },
+      { label: "표 취합", prompt: "문서의 표 데이터를 항목별로 취합해 정리해 주세요." },
+      { label: "다중 페이지 표 정리", prompt: "다중 페이지 표의 머리글과 행 레이아웃을 유지하며 내용을 정리해 주세요." },
       { label: "HWP 문서 문장 다듬기", prompt: "문서의 어색한 표현을 자연스러운 문장으로 다듬어 주세요." },
       { label: "문서 핵심 요약 추가", prompt: "문서 끝에 핵심 요약을 추가해 주세요." },
     ]),
@@ -21209,8 +23076,23 @@
         if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
           throw new Error("문단 서식 대상 문단 번호가 범위를 벗어났습니다.");
         }
-        if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format) || Object.keys(op.format).length === 0) {
+        const fmt = op?.format && typeof op.format === "object" && !Array.isArray(op.format) ? op.format : null;
+        if (!fmt || Object.keys(fmt).length === 0) {
           throw new Error("문단 서식 속성이 비어 있습니다.");
+        }
+        if (fmt.alignment !== undefined) {
+          const al = String(fmt.alignment).toLowerCase();
+          if (al !== "left" && al !== "center" && al !== "right" && al !== "justify") {
+            throw new Error("지원하지 않는 문단 정렬입니다: " + String(fmt.alignment));
+          }
+        }
+        if (fmt.lineSpacing !== undefined) {
+          const rawLs = Number(fmt.lineSpacing);
+          const valid = Number.isFinite(rawLs)
+            && ((rawLs >= 50 && rawLs <= 1000) || (rawLs >= 0.5 && rawLs <= 5));
+          if (!valid) {
+            throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
+          }
         }
         continue;
       }
@@ -21714,6 +23596,8 @@
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
           if (kind === "doc.replace_span") {
             checkBlock(Number(op?.index), "DOC doc.replace_span");
+          } else if (kind === "doc.format_span") {
+            checkBlock(Number(op?.index), "DOC doc.format_span");
           } else if (kind === "doc.replace_paragraphs") {
             if (Array.isArray(op.replacements)) {
               for (const rep of op.replacements) checkBlock(Number(rep?.index), "DOC doc.replace_paragraphs");
@@ -21725,18 +23609,103 @@
           }
         }
       }
-      for (const blk of liveBlocks) {
-        if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+
+      // Large-DOC O(touched + ±2 neighbors) slicing: avoid cloning entire 200p #doc-editor DOM twice per turn.
+      let opsForClone = operations;
+      let cacheScopeKey = "full";
+      const totalLive = liveBlocks.length;
+      if (totalLive > 16) {
+        const indexSet = new Set();
+        let canSlice = true;
+        const addWindow = (idx) => {
+          const lo = Math.max(0, idx - 2);
+          const hi = Math.min(totalLive - 1, idx + 2);
+          for (let i = lo; i <= hi; i += 1) indexSet.add(i);
+        };
+        for (const op of operations) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph") {
+            const idx = Number(op?.index);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= totalLive) {
+              newIssues.push("대상을 찾을 수 없는 문단 인덱스입니다.");
+              return { ok: false, issues: newIssues };
+            }
+            addWindow(idx);
+          } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+            for (const rep of op.replacements) {
+              const idx = Number(rep?.index);
+              if (Number.isInteger(idx) && idx >= 0 && idx < totalLive) addWindow(idx);
+            }
+          } else if (kind === "doc.replace_paragraphs") {
+            const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+            const end = Number.isInteger(op.endIndex) ? Math.min(totalLive - 1, op.endIndex) : totalLive - 1;
+            if (end - start > 64) {
+              canSlice = false;
+              break;
+            }
+            const lo = Math.max(0, start - 2);
+            const hi = Math.min(totalLive - 1, end + 2);
+            for (let i = lo; i <= hi; i += 1) indexSet.add(i);
+          } else if (kind === "doc.append") {
+            if (totalLive > 0) addWindow(totalLive - 1);
+          }
+        }
+        if (canSlice && indexSet.size > 0 && indexSet.size < totalLive) {
+          const sortedIndices = Array.from(indexSet).sort((a, b) => a - b);
+          const remap = new Map();
+          sortedIndices.forEach((origIdx, localIdx) => {
+            remap.set(origIdx, localIdx);
+            const blk = liveBlocks[origIdx];
+            if (typeof blk?.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+          });
+          cacheScopeKey = "slice:" + sortedIndices.join(",");
+          opsForClone = operations.map((op) => {
+            const kind = String(op?.op || op?.type || op?.kind || "").trim();
+            if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph") {
+              return { ...op, index: remap.get(Number(op.index)) };
+            }
+            if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+              return {
+                ...op,
+                replacements: op.replacements.map((rep) => {
+                  const idx = Number(rep?.index);
+                  return remap.has(idx) ? { ...rep, index: remap.get(idx) } : rep;
+                }),
+              };
+            }
+            if (kind === "doc.replace_paragraphs") {
+              const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+              const end = Number.isInteger(op.endIndex) ? Math.min(totalLive - 1, op.endIndex) : totalLive - 1;
+              return {
+                ...op,
+                startIndex: remap.get(start) ?? 0,
+                endIndex: remap.get(end) ?? (sortedIndices.length - 1),
+              };
+            }
+            return op;
+          });
+        } else {
+          for (const blk of liveBlocks) {
+            if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+          }
+        }
+      } else {
+        for (const blk of liveBlocks) {
+          if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+        }
       }
       try {
         const isPagesFlavor = liveEditor?.dataset?.eoDocFlavor === "pages" || ctx.isPagesFlavor === true;
         const docCache = lintCacheFor(ctx, ctx.document);
-        const docBaseKey = clone.innerHTML;
+        const cloneDigest = typeof clone.innerHTML === "string"
+          ? clone.innerHTML
+          : Array.from(clone.children || []).map((c) => `${c.tagName}:${c.textContent || ""}`).join("\u0000");
+        const docBaseKey = `${cacheScopeKey}|${cloneDigest}`;
         let baseIssues = cachedLintBaseline(docCache, "DOC", docBaseKey, lintApi);
         if (!baseIssues) {
           baseIssues = storeLintBaseline(docCache, "DOC", docBaseKey, lintApi, await collectDocContainerLintIssues(clone, ctx, lintApi));
         }
-        applyDocOpsToClone(clone, operations, ctx);
+        applyDocOpsToClone(clone, opsForClone, ctx);
         const afterIssues = await collectDocContainerLintIssues(clone, ctx, lintApi);
         newIssues.push(...diffNewLintIssues(baseIssues, afterIssues));
         if (isPagesFlavor) {
@@ -22110,11 +24079,55 @@
       return m ? m[1] : "mcp";
     }
 
-    async function runSingleToolCall(mod, tc, compactor) {
+    function buildReadToolTelemetry(mod, tc) {
+      const name = String(tc?.name || "");
+      const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall;
+      const phaseLabel = typeof describeToolCall === "function" ? describeToolCall(tc) : name;
+      const ev = {
+        kind: "telemetry",
+        source: "read_tool",
+        tool: name,
+        module: mod,
+        phaseLabel,
+        cursorTarget: "",
+        affectedBounds: "",
+      };
+      if (name === "read_doc_blocks") {
+        const startIndex = Math.max(0, Number(tc.startIndex) || 0);
+        const endIndex = Number.isInteger(Number(tc.endIndex)) ? Math.max(startIndex, Number(tc.endIndex)) : startIndex;
+        ev.paragraphIndex = startIndex;
+        ev.startIndex = startIndex;
+        ev.endIndex = endIndex;
+        ev.cursorTarget = endIndex > startIndex ? `문단 ${startIndex + 1}~${endIndex + 1}` : `문단 ${startIndex + 1}`;
+      } else if (name === "read_sheet_range" || name === "read_sheet_cells" || name === "find_sheet_cells") {
+        const sheet = typeof tc.sheet === "string" ? tc.sheet : "";
+        const range = typeof tc.range === "string" ? tc.range : "";
+        ev.sheet = sheet;
+        ev.range = range;
+        ev.affectedBounds = range;
+        ev.cursorTarget = range ? (sheet ? `${sheet}!${range}` : range) : String(tc.query || sheet || "");
+      } else if (name === "read_hwp_outline" || name === "read_hwp_table_rows" || name === "read_table_rows" || name.startsWith("read_hwp_")) {
+        const idx = Number(tc.index ?? tc.paragraphIndex ?? 0);
+        ev.paragraphIndex = Number.isInteger(idx) && idx >= 0 ? idx : 0;
+        ev.cursorTarget = name === "read_hwp_outline" ? "HWP 개요" : `문단 ${ev.paragraphIndex + 1}`;
+      } else if (name === "read_slides") {
+        const start = Math.max(0, Number(tc.start) || 0);
+        ev.slideIndex = start;
+        ev.cursorTarget = `슬라이드 ${start + 1}`;
+      } else if (name === "search_pdf_pages") {
+        ev.cursorTarget = String(tc.query || "");
+      }
+      return ev;
+    }
+
+    async function runSingleToolCall(mod, tc, compactor, onTelemetry) {
       const name = String(tc?.name || "");
       const argStr = formatToolArgsSummary(tc);
       const source = isMcpClientCall(tc) ? "mcp" : "local";
       const id = typeof tc?.id === "string" && tc.id ? tc.id : undefined;
+      if (source === "local" && typeof onTelemetry === "function") {
+        onTelemetry(buildReadToolTelemetry(mod, tc));
+      }
       try {
         if (source === "mcp") {
           if (typeof mcpClient?.callTool !== "function") {
@@ -22190,7 +24203,7 @@
       }
     }
 
-    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0) {
+    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0, onTelemetry = null) {
       const valid = [];
       for (let i = 0; i < toolCalls.length; i += 1) {
         const tc = toolCalls[i];
@@ -22225,14 +24238,14 @@
           while (localCursor < localItems.length) {
             const item = localItems[localCursor];
             localCursor += 1;
-            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor);
+            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor, onTelemetry);
           }
         })());
       }
       for (const serverQueue of mcpByServer.values()) {
         workers.push((async () => {
           for (const item of serverQueue) {
-            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor);
+            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor, onTelemetry);
           }
         })());
       }
@@ -22331,9 +24344,19 @@
       }
       if (Array.isArray(loopSteps) && loopSteps.length > 0) {
         if (loopSteps.length > 2) {
-          const tailPair = loopSteps.slice(-2);
+          let cut = loopSteps.length - 2;
+          const isToolResultsStep = (s) => s?.role === "user" && Array.isArray(s.toolResults) && s.toolResults.length > 0;
+          const isToolCallsStep = (s) => s?.role === "assistant" && Array.isArray(s.toolCalls) && s.toolCalls.length > 0;
+          if (isToolResultsStep(loopSteps[cut])) {
+            if (cut > 0 && isToolCallsStep(loopSteps[cut - 1])) {
+              cut -= 1;
+            } else {
+              cut += 1;
+            }
+          }
+          const tailSlice = loopSteps.slice(cut);
           loopSteps.length = 0;
-          loopSteps.push(...tailPair);
+          loopSteps.push(...tailSlice);
         }
         if (typeof compactApi.truncateMiddleUtf8 === "function") {
           for (const step of loopSteps) {
@@ -22353,6 +24376,7 @@
         newSubRequestId,
         isCancelled,
         onStreamText,
+        onTelemetry,
         onActiveRequestId,
         onToolStep,
         onPresenceState,
@@ -22475,6 +24499,7 @@
           ? streamApi.createStreamSession({
             requestId: reqId,
             onText: (text) => onStreamText?.(text),
+            onTelemetry: (ev) => onTelemetry?.({ ...ev, source: "stream", module: baseReq.module }),
           })
           : null;
 
@@ -22595,14 +24620,14 @@
           if (stepTurns < MAX_TURNS) {
             detector?.recordProgress?.();
             onPresenceState?.("reading");
-            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns);
+            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns, onTelemetry);
             if (isCancelled()) return null;
             const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
             for (const tc of toolCalls) {
               const stepLabel = describeToolCall(tc);
               completedStepLabels.push(stepLabel);
               onToolStep?.(stepLabel);
-              onTickerUpdate?.(stepLabel, { completed: true });
+              onTickerUpdate?.(stepLabel, { completed: false });
             }
             const calledNames = toolCalls
               .map((tc) => `${String(tc?.name || "")}(${formatToolArgsSummary(tc)})`)
@@ -24901,6 +26926,11 @@
           if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
           const proxyToggle = byId("copilot-system-proxy-toggle");
           if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
+          const applyModeSel = byId("copilot-apply-mode");
+          if (applyModeSel && prefsStore) {
+            applyModeSel.value = prefsStore.getInstantApply() ? "instant" : "playback";
+            host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(applyModeSel);
+          }
           syncDialogInputs(false);
         });
         return;
@@ -25446,6 +27476,11 @@
         if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
         const proxyToggle = byId("copilot-system-proxy-toggle");
         if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
+        const applyModeSel = byId("copilot-apply-mode");
+        if (applyModeSel && prefsStore) {
+          applyModeSel.value = prefsStore.getInstantApply() ? "instant" : "playback";
+          host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(applyModeSel);
+        }
         clearKeyField();
         syncDialogInputs(false);
         instructions?.syncDialog?.();
@@ -25660,6 +27695,12 @@
         urlsByProvider: { [draft.kind]: providerBaseUrl },
         modelsByProvider: { [draft.kind]: providerModel },
       };
+      const applyModeSel = byId("copilot-apply-mode");
+      if (applyModeSel) {
+        const nextInstant = applyModeSel.value !== "playback";
+        patch.instantApply = nextInstant;
+        void prefsStore?.setInstantApply?.(nextInstant);
+      }
       if (draft.typedKey) {
         keysByProvider.set(draft.kind, draft.typedKey);
         keyUrlsByProvider.set(draft.kind, draft.baseUrl);
@@ -25768,6 +27809,7 @@
         byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
         byId("copilot-system-proxy-toggle")?.addEventListener("change", markDialogDirty);
         byId("copilot-lan-local-toggle")?.addEventListener("change", markDialogDirty);
+        byId("copilot-apply-mode")?.addEventListener("change", markDialogDirty);
         byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
           markDialogDirty();
           const kind = byId("copilot-provider-kind")?.value || "openai";
@@ -26191,6 +28233,28 @@
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   const MAX_PROMPT_BYTES = 16384;
+  const PII_CATEGORY_LABELS = Object.freeze([
+    ["rrn", "주민번호"],
+    ["phone", "연락처"],
+    ["email", "이메일"],
+    ["card", "카드번호"],
+    ["account", "계좌번호"],
+    ["passport", "여권번호"],
+    ["driverLicense", "운전면허"],
+    ["bizNo", "사업자번호"],
+  ]);
+
+  function formatPiiBadgeLabel(categories, totalCount) {
+    if (categories && typeof categories === "object") {
+      const parts = [];
+      for (const [key, label] of PII_CATEGORY_LABELS) {
+        const n = Number(categories[key]) || 0;
+        if (n > 0) parts.push(`${label} ${n}`);
+      }
+      if (parts.length > 0) return `개인정보 보호 · ${parts.join(" · ")}`;
+    }
+    return `개인정보 보호 · ${Number(totalCount) || 0}건`;
+  }
   const RELATIVE_UNITS = Object.freeze([["day", 86400], ["hour", 3600], ["minute", 60], ["second", 0]]);
   const relativeFormat = new Intl.RelativeTimeFormat("ko", { numeric: "auto" });
 
@@ -26397,7 +28461,7 @@
       if (fold) body.appendChild(fold);
       if (!msg.pending && msg.piiProtected && Number(msg.piiRedactedCount) > 0) {
         const piiRow = mkEl("div", "eo-copilot-pii-row");
-        piiRow.appendChild(mkEl("span", "eo-copilot-pii-badge", `개인정보 보호 · ${Number(msg.piiRedactedCount)}건`));
+        piiRow.appendChild(mkEl("span", "eo-copilot-pii-badge", formatPiiBadgeLabel(msg.piiCategories, msg.piiRedactedCount)));
         const enterprisePiiMode = typeof hooks.getPiiMode === "function"
           ? hooks.getPiiMode()
           : (typeof hooks.getEnterprisePolicy === "function" ? hooks.getEnterprisePolicy()?.piiMode : "");
@@ -31035,6 +33099,7 @@
       restoreSnapshot,
       applySheetDelta,
       applyDocBlockDelta,
+      revertHwpEdit,
       canRestoreSnapshot,
       commitDeferredUndoSnapshot,
       getHistoryMutationEpoch,
@@ -31061,9 +33126,9 @@
         changeCount: entry.changeCount,
         at: entry.at,
         epochAfter: entry.epochAfter,
-        hasBeforeSnapshot: Boolean(entry.beforeSnapshot || entry.sheetDeltaRecord || entry.docBlockDelta),
+        hasBeforeSnapshot: Boolean(entry.beforeSnapshot || entry.sheetDeltaRecord || entry.docBlockDelta || entry.hwpEmbed),
         hasAfterSnapshot: Boolean(entry.afterSnapshot || entry.sheetDeltaAfter || entry.sheetDeltaRecord || entry.docBlockDelta),
-        storageKind: entry.sheetDeltaRecord ? "sheet-delta" : entry.docBlockDelta ? "doc-delta" : "snapshot",
+        storageKind: entry.sheetDeltaRecord ? "sheet-delta" : entry.docBlockDelta ? "doc-delta" : entry.hwpEmbed ? "hwp-embed" : "snapshot",
         revertedRevisionId: entry.revertedRevisionId,
         clonedFromRevisionId: entry.clonedFromRevisionId,
         revertedById: entry.revertedById,
@@ -31284,12 +33349,46 @@
       return true;
     }
 
-    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, record, sheetDeltaRecord, afterSheetDeltaRecord, docBlockDelta, epochAfter } = {}) {
+    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, record, sheetDeltaRecord, afterSheetDeltaRecord, docBlockDelta, hwpEmbed, afterGeneration, undoSteps, epochAfter } = {}) {
       const rawSheetDelta = hasSheetDeltaPayload(sheetDeltaRecord)
         ? sheetDeltaRecord
         : (hasSheetDeltaPayload(record) ? record : null);
       const rawDocDelta = isDocBlockDelta(docBlockDelta) ? docBlockDelta : null;
       const mod = String(module || rawDocDelta?.module || rawSheetDelta?.view?.activeModule || getActiveModule?.() || "DOC");
+
+      if (hwpEmbed === true) {
+        const locs = normalizeLocations(locations, "HWP");
+        const seq = nextSeq++;
+        const epoch = Number.isInteger(epochAfter)
+          ? epochAfter
+          : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+        return appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "ai",
+          kind: "edit",
+          module: "HWP",
+          label: String(label || defaultAiLabel("HWP", locs)),
+          turnId: turnId ? String(turnId) : null,
+          locations: locs,
+          changeCount: Math.max(1, locs.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: null,
+          sheetDeltaAfter: null,
+          docBlockDelta: null,
+          hwpEmbed: true,
+          hwpAfterGeneration: Number.isFinite(Number(afterGeneration)) ? Number(afterGeneration) : null,
+          hwpUndoSteps: Number.isInteger(Number(undoSteps)) && Number(undoSteps) > 0 ? Number(undoSteps) : 1,
+          revertedRevisionId: null,
+          clonedFromRevisionId: null,
+          revertedById: null,
+          includedHumanIds: [],
+          bytes: 512,
+        });
+      }
 
       if (rawSheetDelta) {
         let locs = normalizeLocations(locations, mod);
@@ -31433,7 +33532,7 @@
       if (rev.revertedById) {
         return { ok: false, reason: "이미 되돌린 AI 편집입니다." };
       }
-      if (!rev.beforeSnapshot && !rev.sheetDeltaRecord && !rev.docBlockDelta) {
+      if (!rev.beforeSnapshot && !rev.sheetDeltaRecord && !rev.docBlockDelta && !rev.hwpEmbed) {
         return { ok: false, reason: "되돌릴 이전 스냅숏이 없습니다." };
       }
       const subsequentHuman = entries
@@ -31574,6 +33673,7 @@
     function collapseDocBlockDeltaChain(targetIdx, targetMode) {
       const targetMod = entries[targetIdx]?.docBlockDelta?.module || entries[targetIdx]?.module || "DOC";
       const targetByIndex = new Map();
+      let baseSnapshotToRestore = null;
       const applyList = (list) => {
         if (!Array.isArray(list)) return;
         for (const item of list) {
@@ -31583,7 +33683,21 @@
         }
       };
       if (targetMode === "before") {
-        for (let i = entries.length - 1; i >= targetIdx; i -= 1) {
+        // If any subsequent entry stored a full beforeSnapshot, restore the earliest one first
+        // (it captures the exact state after targetIdx and before all subsequent full-snapshot edits),
+        // then apply remaining docBlockDeltas from that point down to targetIdx.
+        let earliestFullSnapIdx = -1;
+        for (let i = targetIdx + 1; i < entries.length; i += 1) {
+          if (!entries[i].docBlockDelta && entries[i].beforeSnapshot) {
+            earliestFullSnapIdx = i;
+            break;
+          }
+        }
+        const startIdx = earliestFullSnapIdx >= 0 ? earliestFullSnapIdx - 1 : entries.length - 1;
+        if (earliestFullSnapIdx >= 0) {
+          baseSnapshotToRestore = entries[earliestFullSnapIdx].beforeSnapshot;
+        }
+        for (let i = startIdx; i >= targetIdx; i -= 1) {
           if (!entries[i].docBlockDelta) return null;
           applyList(entries[i].docBlockDelta.beforeBlocks);
         }
@@ -31600,6 +33714,7 @@
       const indices = Array.from(targetByIndex.keys()).sort((a, b) => a - b);
       return {
         module: targetMod,
+        baseSnapshotToRestore,
         afterBlocks: indices.map((index) => ({
           index,
           node: targetByIndex.get(index) === undefined || targetByIndex.get(index) === null
@@ -31610,8 +33725,12 @@
     }
 
     async function applyDocBlockDeltaTransition({ targetIdx, targetMode, module, label, turnId, locations, revertedRevisionId, clonedFromRevisionId, includedHumanIds }) {
+      finalizeTailSnapshot();
       const targetPatch = collapseDocBlockDeltaChain(targetIdx, targetMode);
       if (!targetPatch) return null;
+      if (targetPatch.baseSnapshotToRestore && typeof restoreSnapshot === "function") {
+        await restoreSnapshot(cloneSnapshot(targetPatch.baseSnapshotToRestore), undefined, { keepProtections: true, source: "undo" });
+      }
       let beforeBlocks = [];
       if (typeof applyDocBlockDelta === "function") {
         const res = await applyDocBlockDelta(targetPatch, {
@@ -31741,7 +33860,46 @@
       const idx = findIndexById(revisionId);
       const rev = entries[idx];
       let res = null;
-      if (rev.sheetDeltaRecord) {
+      if (rev.hwpEmbed) {
+        if (typeof revertHwpEdit !== "function") {
+          return { ok: false, reason: "HWP 편집기 되돌리기 경로를 사용할 수 없습니다." };
+        }
+        const reverted = await revertHwpEdit({
+          turnId: rev.turnId,
+          afterGeneration: rev.hwpAfterGeneration,
+          undoSteps: rev.hwpUndoSteps || 1,
+        });
+        if (!reverted) {
+          return { ok: false, reason: "HWP 문서가 변경되어 되돌릴 수 없습니다." };
+        }
+        const seq = nextSeq++;
+        const epoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch;
+        const appended = appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "human",
+          kind: "revert",
+          module: "HWP",
+          label: `AI 편집 되돌리기 (#${rev.seq})`,
+          turnId: rev.turnId || null,
+          locations: normalizeLocations(rev.locations, "HWP"),
+          changeCount: Math.max(1, rev.locations.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: null,
+          sheetDeltaAfter: null,
+          docBlockDelta: null,
+          hwpEmbed: false,
+          revertedRevisionId: rev.id,
+          clonedFromRevisionId: rev.id,
+          revertedById: null,
+          includedHumanIds: Array.isArray(info.subsequentHumanIds) ? [...info.subsequentHumanIds] : [],
+          bytes: 512,
+        });
+        res = { ok: true, revision: appended };
+      } else if (rev.sheetDeltaRecord) {
         res = await applySheetDeltaTransition({
           targetIdx: idx,
           targetMode: "before",
@@ -31897,7 +34055,7 @@
     function latestRevertibleAiRevision() {
       for (let i = entries.length - 1; i >= 0; i -= 1) {
         const e = entries[i];
-        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && (e.beforeSnapshot || e.sheetDeltaRecord || e.docBlockDelta)) {
+        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && (e.beforeSnapshot || e.sheetDeltaRecord || e.docBlockDelta || e.hwpEmbed)) {
           return publicView(e);
         }
       }
@@ -32252,6 +34410,13 @@
       return Boolean(b?.isAvailable?.() && b?.mcpClient?.status && b?.mcpClient?.call);
     }
 
+    function canInvokeDesktopMcpIpc() {
+      if (typeof invokeIpc !== "function") return false;
+      const b = bridge();
+      if (b && typeof b.isAvailable === "function" && !b.isAvailable()) return false;
+      return true;
+    }
+
     function tierKey(serverId, toolName) {
       return `${String(serverId || "")}:${String(toolName || "")}`;
     }
@@ -32295,7 +34460,7 @@
       cachedList = [];
       loaded = true;
       let raw = null;
-      if (force && typeof invokeIpc === "function") {
+      if (force && canInvokeDesktopMcpIpc()) {
         try {
           const res = await invokeIpc(
             "run_smart_assistant",
@@ -32313,7 +34478,7 @@
         } catch {
           raw = null;
         }
-      } else if (!raw && typeof invokeIpc === "function") {
+      } else if (!raw && canInvokeDesktopMcpIpc()) {
         try {
           const res = await invokeIpc(
             "run_smart_assistant",
@@ -32508,7 +34673,7 @@
       }
       const items = externalTools.map((tool) => {
         const item = document.createElement("div");
-        item.className = "dialog-inline-row";
+        item.className = "dialog-row";
         const label = document.createElement("span");
         label.textContent = `${tool.toolName} (${APPROVAL_TIER_LABELS[tool.approvalTier] || "확인"})`;
         const btn = document.createElement("button");
@@ -32752,14 +34917,112 @@
   const COMMAND_MODULES = new Set(["DOC", "HWP", "SLIDE"]);
   const FAST_SELECTION_COMMANDS = new Set(["fix_spelling", "shorten", "translate"]);
   const TITLE_MAX_CHARS = 40, MAX_INPUT_ROWS = 5;
+  const PII_SHIELD_LABELS = Object.freeze([
+    ["rrn", "주민번호"],
+    ["phone", "연락처"],
+    ["email", "이메일"],
+    ["card", "카드번호"],
+    ["account", "계좌번호"],
+    ["passport", "여권번호"],
+    ["driverLicense", "운전면허"],
+    ["bizNo", "사업자번호"],
+  ]);
+
+  function formatPiiShieldChip(summary, piiMode) {
+    if (!summary || typeof summary !== "object") return "";
+    const total = Number(summary.total) || 0;
+    if (total <= 0) return "";
+    const parts = [];
+    for (const [key, label] of PII_SHIELD_LABELS) {
+      const n = Number(summary[key]) || 0;
+      if (n > 0) parts.push(`${label} ${n}`);
+    }
+    const prefix = piiMode === "block_egress"
+      ? "외부 전송 차단"
+      : piiMode === "mandatory"
+        ? "개인정보 보호 필수"
+        : "개인정보 보호";
+    return parts.length > 0 ? `${prefix} · ${parts.join(" · ")}` : `${prefix} · ${total}건`;
+  }
 
   function createCopilotUi(deps) {
     const { document, invokeIpc, canStreamIpc, getActiveModule, isImeComposing, setStatusFeedback } = deps;
     const revisionsApi = host.__CONSORSOFFICE_COPILOT_REVISIONS__;
     let revisionsPanel = null;
+    let copilotActionsRef = null;
+    const docBlocksOfEditor = (editor) => (
+      host.__CONSORSOFFICE_COPILOT_DOC_HTML__?.docBlocksOf
+        ? host.__CONSORSOFFICE_COPILOT_DOC_HTML__.docBlocksOf(editor)
+        : Array.from(editor?.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [])
+          .filter((el) => el.parentElement === editor && !el.hidden && !el.classList?.contains?.("manuscript-notice"))
+    );
+    const ALLOWED_DOC_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "div"]);
+    const buildBlockFromSpec = (spec) => {
+      if (!spec) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.restoreDomChildren === "function") {
+        const tmp = document.createElement("div");
+        utils.restoreDomChildren(tmp, [spec], document);
+        if (tmp.firstChild) return tmp.firstChild;
+      }
+      const rawTag = String(spec.tag || "p").toLowerCase();
+      const safeTag = ALLOWED_DOC_BLOCK_TAGS.has(rawTag) ? rawTag : "p";
+      const el = document.createElement(safeTag);
+      const txt = Array.isArray(spec.children) ? spec.children.map((c) => String(c?.v ?? "")).join("") : String(spec.v ?? "");
+      el.textContent = txt;
+      return el;
+    };
+    const serializeBlockSpec = (el) => {
+      if (!el) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.serializeDomChildren === "function" && typeof el.cloneNode === "function") {
+        const tmp = document.createElement("div");
+        tmp.appendChild(el.cloneNode(true));
+        const list = utils.serializeDomChildren(tmp);
+        if (list.length > 0) return list[0];
+      }
+      return { t: "el", tag: String(el.tagName || "p").toLowerCase(), children: [{ t: "text", v: String(el.textContent || "") }] };
+    };
+    const applyDocBlockDelta = async (targetPatch) => {
+      const editor = document.getElementById("doc-editor");
+      if (!editor || !Array.isArray(targetPatch?.afterBlocks)) return { ok: false, reason: "문서 편집 영역을 찾을 수 없습니다." };
+      const blocks = docBlocksOfEditor(editor);
+      const beforeBlocks = [];
+      const sorted = [...targetPatch.afterBlocks].sort((a, b) => a.index - b.index);
+      for (const item of sorted) {
+        const cur = item.index < blocks.length ? blocks[item.index] : null;
+        beforeBlocks.push({ index: item.index, node: cur ? serializeBlockSpec(cur) : null });
+      }
+      // Apply deletions in descending order and replacements/appends in ascending order.
+      const toRemove = sorted.filter((it) => it.node === null || it.node === undefined).sort((a, b) => b.index - a.index);
+      const toWrite = sorted.filter((it) => it.node !== null && it.node !== undefined);
+      for (const item of toRemove) {
+        const live = docBlocksOfEditor(editor);
+        if (item.index < live.length) live[item.index]?.remove?.();
+      }
+      for (const item of toWrite) {
+        const live = docBlocksOfEditor(editor);
+        const built = buildBlockFromSpec(item.node);
+        if (!built) continue;
+        if (item.index < live.length && live[item.index]) {
+          editor.insertBefore(built, live[item.index]);
+          live[item.index].remove?.();
+        } else {
+          editor.appendChild(built);
+        }
+      }
+      deps.getWorkspacePanels?.()?.saveActiveDocTabState?.();
+      deps.getWorkspacePanels?.()?.computeSmartStats?.();
+      deps.getWorkspacePanels?.()?.renderModuleOutline?.(targetPatch.module || "DOC");
+      return { ok: true, beforeBlocks };
+    };
+    const revertHwpEdit = async ({ afterGeneration, undoSteps } = {}) => {
+      if (!copilotActionsRef?.undoHwpTurn) return false;
+      return copilotActionsRef.undoHwpTurn(afterGeneration, undoSteps || 1);
+    };
     const revisionStore = revisionsApi?.createRevisionStore?.({
       document, docTabStore: deps.docTabStore, sheetDataStore: deps.sheetDataStore, captureSnapshot: deps.captureWorkspaceSnapshot,
-      restoreSnapshot: deps.restoreWorkspaceSnapshot, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
+      restoreSnapshot: deps.restoreWorkspaceSnapshot, applyDocBlockDelta, revertHwpEdit, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
       getHistoryMutationEpoch: deps.getHistoryMutationEpoch, getActiveModule,
       syncAfterRestore: (mod) => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document); if (mod === "SHEET" || getActiveModule() === "SHEET") void deps.getSheetController?.()?.recalculateActiveSheetFormulas?.({ updateFocusedDisplay: true }); deps.noteActivity?.(); syncSelectionBadge({ forcePages: true }); },
       onChange: () => revisionsPanel?.render(),
@@ -32770,6 +35033,7 @@
     const uiPrefsStore = prefsApi?.createCopilotPrefsStore?.({ catalog: host.__CONSORSOFFICE_COPILOT_CATALOG__ }) || null;
     let hideAiCursorOverride = null;
     let activeCursorInstance = null;
+    let telemetryCursor = null;
     const isAiCursorHidden = () => {
       if (hideAiCursorOverride !== null) return hideAiCursorOverride;
       return Boolean(uiPrefsStore?.getHideAiCursor?.());
@@ -32778,6 +35042,9 @@
       hideAiCursorOverride = Boolean(next);
       void uiPrefsStore?.setHideAiCursor?.(hideAiCursorOverride);
       activeCursorInstance?.setHiddenByPref?.(hideAiCursorOverride);
+      if (telemetryCursor && telemetryCursor !== activeCursorInstance) {
+        telemetryCursor.setHiddenByPref?.(hideAiCursorOverride);
+      }
       const btn = document?.getElementById?.("btn-copilot-cursor-toggle");
       if (btn) btn.setAttribute("aria-pressed", hideAiCursorOverride ? "true" : "false");
       return hideAiCursorOverride;
@@ -32812,6 +35079,7 @@
       return instantApplyOverride;
     };
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply, canAutoScroll });
+    copilotActionsRef = copilotActions;
     const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, mcpClient, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const skillsStore = host.__CONSORSOFFICE_COPILOT_SKILLS__?.createCopilotSkillsStore?.() || null;
@@ -32852,17 +35120,188 @@
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const presenceApi = host.__CONSORSOFFICE_COPILOT_PRESENCE__;
     const presence = presenceApi?.createCopilotPresence?.({ document, win: document.defaultView || host, isReducedMotion }) || null;
+    let activeTelemetryAnchor = null;
+    const screenRectSafe = (el) => {
+      if (!el || typeof el.getBoundingClientRect !== "function") return null;
+      return host.__CONSORSOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect();
+    };
+    const computeOffscreenDirection = (rect) => {
+      if (!rect || !Number.isFinite(rect.top) || !Number.isFinite(rect.left)) return null;
+      const winRef = document.defaultView || host;
+      const vw = Number(winRef?.innerWidth) || document.documentElement?.clientWidth || 1280;
+      const vh = Number(winRef?.innerHeight) || document.documentElement?.clientHeight || 800;
+      if (rect.bottom < 0 || rect.top < 0) return "up";
+      if (rect.top > vh || rect.bottom > vh) return "down";
+      if (rect.right < 0 || rect.left < 0) return "left";
+      if (rect.left > vw || rect.right > vw) return "right";
+      return null;
+    };
+    const ensureTelemetryCursor = () => {
+      if (telemetryCursor) return telemetryCursor;
+      const cursorApi = host.__CONSORSOFFICE_COPILOT_CURSOR__;
+      if (!cursorApi?.createCopilotCursor) return null;
+      telemetryCursor = cursorApi.createCopilotCursor({ document, win: document.defaultView || host });
+      telemetryCursor.setHiddenByPref?.(isAiCursorHidden());
+      telemetryCursor.show();
+      activeCursorInstance = telemetryCursor;
+      presence?.attachCursor?.(telemetryCursor);
+      return telemetryCursor;
+    };
+    const cleanupTelemetryCursor = ({ immediate = false } = {}) => {
+      const cur = telemetryCursor;
+      telemetryCursor = null;
+      if (!cur) return;
+      if (activeCursorInstance === cur) activeCursorInstance = null;
+      presence?.detachCursor?.(cur);
+      if (immediate || isReducedMotion()) {
+        cur.hide?.();
+        cur.destroy?.();
+      } else {
+        void cur.exit?.({ reducedMotion: isReducedMotion() });
+      }
+    };
+    const resolveTelemetryTarget = (mod, ev = {}) => {
+      const label = String(ev.cursorTarget || ev.affectedBounds || ev.phaseLabel || "").trim();
+      let rect = null;
+      let anchor = null;
+      if (mod === "DOC") {
+        const idx = Number.isInteger(Number(ev.paragraphIndex ?? ev.startIndex))
+          ? Math.max(0, Number(ev.paragraphIndex ?? ev.startIndex))
+          : null;
+        const editor = byId("doc-editor");
+        const blocks = docBlocksOfEditor(editor);
+        const el = idx !== null ? blocks[Math.min(blocks.length - 1, idx)] : blocks[0];
+        rect = screenRectSafe(el) || screenRectSafe(editor);
+        if (idx !== null) anchor = { module: "DOC", paragraphIndex: idx, label: label || `문단 ${idx + 1}` };
+      } else if (mod === "SHEET") {
+        const sheet = String(ev.sheet || deps.getActiveSheetName?.() || "");
+        const rawRange = String(ev.range || ev.affectedBounds || ev.cursorTarget || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+        const firstCoord = rawRange.split(":")[0] || "";
+        if (firstCoord && /^[A-Z]+\d+$/.test(firstCoord)) {
+          const td = document.querySelector?.(`#sheet-grid td[data-cell="${firstCoord}"]`);
+          rect = screenRectSafe(td);
+          if (!rect) {
+            const p = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef?.(firstCoord);
+            const ov = deps.getSheetController?.()?.getCanvasOverlay?.();
+            const cellBox = p && ov?.getCellRect ? ov.getCellRect(p.row, p.col) : null;
+            const vpRect = screenRectSafe(byId("sheet-viewport"));
+            if (cellBox && vpRect) {
+              rect = {
+                left: vpRect.left + cellBox.x,
+                top: vpRect.top + cellBox.y,
+                width: cellBox.width,
+                height: cellBox.height,
+                right: vpRect.left + cellBox.x + cellBox.width,
+                bottom: vpRect.top + cellBox.y + cellBox.height,
+              };
+            }
+          }
+          anchor = { module: "SHEET", sheet, range: rawRange || firstCoord, label: label || rawRange || firstCoord };
+        }
+        if (!rect) rect = screenRectSafe(byId("sheet-viewport"));
+      } else if (mod === "SLIDE") {
+        const idx = Number.isInteger(Number(ev.slideIndex)) ? Math.max(0, Number(ev.slideIndex)) : (deps.getActiveSlideIndex?.() ?? 0);
+        rect = screenRectSafe(byId("slide-stage-box"));
+        anchor = { module: "SLIDE", slideIndex: idx, label: label || `슬라이드 ${idx + 1}` };
+      } else if (mod === "HWP") {
+        const idx = Number.isInteger(Number(ev.paragraphIndex ?? ev.startIndex))
+          ? Math.max(0, Number(ev.paragraphIndex ?? ev.startIndex))
+          : 0;
+        rect = screenRectSafe(byId("hwp-frame")) || screenRectSafe(byId("pane-hwp"));
+        anchor = { module: "HWP", paragraphIndex: idx, label: label || `문단 ${idx + 1}` };
+      } else if (mod === "PDF") {
+        rect = screenRectSafe(byId("pdf-page-card"));
+        if (Number.isInteger(Number(ev.page))) {
+          anchor = { module: "PDF", page: Number(ev.page), label: label || `${Number(ev.page)}쪽` };
+        }
+      }
+      const direction = computeOffscreenDirection(rect);
+      return { label, rect, direction, anchor };
+    };
+    const handleTelemetryEvent = (mod, ev = {}) => {
+      const target = resolveTelemetryTarget(mod, ev);
+      if (target.anchor) activeTelemetryAnchor = target.anchor;
+      const statusMap = { thinking: "reading", drafting: "editing", tool_planning: "reading" };
+      const presenceState = statusMap[ev.phaseLabel] || "reading";
+      cameraFsm?.updateTarget?.({
+        label: target.label || ev.phaseLabel || "",
+        direction: target.direction,
+        anchor: target.anchor || activeTelemetryAnchor,
+      });
+      if (ev.phaseLabel || target.label) {
+        presence?.pushTicker?.(ev.phaseLabel || target.label, { completed: false });
+      }
+      if (!isReducedMotion()) {
+        const cur = ensureTelemetryCursor();
+        if (cur && target.rect) {
+          const tx = Math.round(target.rect.left + Math.min(24, Math.max(4, target.rect.width * 0.25)));
+          const ty = Math.round(target.rect.top + Math.min(16, Math.max(4, target.rect.height * 0.5)));
+          cur.ingestTarget(tx, ty, { status: presenceState, reducedMotion: false });
+        }
+      }
+      if (mod === "HWP" && target.anchor && Number.isInteger(target.anchor.paragraphIndex)) {
+        void copilotActions.highlightHwpTarget?.({
+          paragraphIndex: target.anchor.paragraphIndex,
+          label: target.label || ev.phaseLabel || "",
+        });
+      }
+    };
+    const locateActiveAiTarget = (state) => {
+      const anchor = state?.targetAnchor || activeTelemetryAnchor;
+      if (anchor) {
+        void copilotActions.locateTarget(anchor).then(() => syncSelectionBadge());
+        return true;
+      }
+      const fallbackMod = getActiveModule();
+      const firstLoc = pendingAuditEntry?.change?.changes?.entries?.[0]?.location;
+      if (firstLoc) {
+        void copilotActions.locateTarget(firstLoc).then(() => syncSelectionBadge());
+        return true;
+      }
+      if (fallbackMod === "SLIDE") {
+        void copilotActions.locateTarget({ module: "SLIDE", slideIndex: deps.getActiveSlideIndex?.() ?? 0, label: `슬라이드 ${(deps.getActiveSlideIndex?.() ?? 0) + 1}` });
+        return true;
+      }
+      return false;
+    };
+    const jumpToFirstConflict = (state) => {
+      const change = pendingAuditEntry?.change;
+      const firstCell = change?.conflictCells?.[0];
+      if (firstCell) {
+        const sheet = typeof firstCell === "object" ? (firstCell.sheet || change.sheet || deps.getActiveSheetName?.()) : (change.sheet || deps.getActiveSheetName?.());
+        const coord = typeof firstCell === "object" ? (firstCell.coord || firstCell.cell || "") : String(firstCell).replace(/^[^!]+!/, "");
+        if (coord) {
+          void copilotActions.locateTarget({ module: "SHEET", sheet, range: coord, label: coord }).then(() => syncSelectionBadge());
+          return;
+        }
+      }
+      const firstBlock = change?.conflictBlocks?.[0];
+      if (firstBlock !== undefined) {
+        const idx = typeof firstBlock === "number" ? firstBlock : Number(firstBlock?.index);
+        if (Number.isInteger(idx) && idx >= 0) {
+          void copilotActions.locateTarget({ module: change?.mod || getActiveModule(), paragraphIndex: idx, label: `문단 ${idx + 1}` }).then(() => syncSelectionBadge());
+          return;
+        }
+      }
+      locateActiveAiTarget(state);
+    };
     if (presence) {
       presenceApi?.registerActivePresence?.(presence);
       presence.bindCameraFsm?.(cameraFsm, {
-        onFollowClick: () => cameraFsm?.clickFollow?.(),
-        onDetach: () => cameraFsm?.userInputDetach?.(),
+        onFollowClick: (state, followed) => {
+          if (followed || state?.targetAnchor || activeTelemetryAnchor) {
+            locateActiveAiTarget(state);
+          }
+        },
+        onJumpConflict: (state) => jumpToFirstConflict(state),
       });
       copilotActions.setPresenceCursorHook?.((cursor) => {
-        activeCursorInstance = cursor || null;
+        activeCursorInstance = cursor || telemetryCursor || null;
         if (cursor) {
           cursor.setHiddenByPref?.(isAiCursorHidden());
           presence.attachCursor(cursor);
+        } else if (telemetryCursor) {
+          presence.attachCursor(telemetryCursor);
         } else {
           presence.detachCursor();
         }
@@ -32916,6 +35355,15 @@
       onResolveConflict: (choice) => {
         if (pendingAuditEntry) void reviewCtrl.resolveConflict?.(pendingAuditEntry, choice);
       },
+      onJumpCell: ({ sheet, cell }) => {
+        if (!cell) return;
+        void copilotActions.locateTarget({
+          module: "SHEET",
+          sheet: sheet || deps.getActiveSheetName?.(),
+          range: cell,
+          label: cell,
+        }).then(() => syncSelectionBadge());
+      },
     }) || null;
     const streamApi = host.__CONSORSOFFICE_COPILOT_STREAM__;
     let turnCounter = 0, historyMenu = null, moreMenu = null, plusMenu = null, modeMenu = null, mentionsCtrl = null, inlineCtrl = null, composerSlashCtrl = null;
@@ -32927,7 +35375,12 @@
 
     const modelUi = host.__CONSORSOFFICE_CREATE_COPILOT_MODEL_UI__({
       document, invokeIpc, isRunning: () => running,
-      onChanged: () => { syncComposerControls(); threadCtrl?.syncUsageMeter(); },
+      onChanged: () => {
+        instantApplyOverride = null;
+        syncComposerControls();
+        threadCtrl?.syncUsageMeter();
+        renderPiiShield();
+      },
     });
     const agentLoop = host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({ invokeIpc, canStreamIpc, streamApi, copilotActions, mcpClient });
     const copilotGhost = host.__CONSORSOFFICE_CREATE_COPILOT_GHOST__?.({
@@ -33050,12 +35503,99 @@
       reviewCtrl.syncOverlayState();
     }
 
+    let draftPiiSummary = null;
+    let draftPiiScannedText = "";
+    let draftPiiTimer = null;
+    let draftPiiSeq = 0;
+
+    function isRemotePiiEgressBlocked() {
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode !== "block_egress") return false;
+      const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+      const provMeta = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind);
+      if (provMeta?.isLocal === true) return false;
+      return (Number(draftPiiSummary?.total) || 0) > 0;
+    }
+
+    function renderPiiShield() {
+      const chip = byId("copilot-pii-shield");
+      if (!chip) return;
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode || "optional";
+      const text = formatPiiShieldChip(draftPiiSummary, piiMode);
+      chip.textContent = text;
+      chip.dataset.piiMode = piiMode;
+      chip.hidden = !text;
+    }
+
+    async function scanDraftPii(overrideText) {
+      const inputEl = byId("copilot-input");
+      const raw = String(overrideText !== undefined ? overrideText : (inputEl?.value || "")).trim();
+      const seq = ++draftPiiSeq;
+      if (!raw || typeof invokeIpc !== "function") {
+        draftPiiSummary = null;
+        draftPiiScannedText = raw;
+        renderPiiShield();
+        syncSendButton();
+        return null;
+      }
+      try {
+        const res = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_scan_pii", text: raw }));
+        if (seq !== draftPiiSeq) return null;
+        const parsed = typeof res === "string" ? JSON.parse(res) : res;
+        draftPiiSummary = parsed?.status === "ok" && parsed?.summary ? parsed.summary : null;
+        draftPiiScannedText = raw;
+      } catch {
+        if (seq !== draftPiiSeq) return null;
+        draftPiiSummary = null;
+        draftPiiScannedText = "";
+      }
+      renderPiiShield();
+      syncSendButton();
+      return draftPiiSummary;
+    }
+
+    function scheduleDraftPiiScan() {
+      if (draftPiiTimer !== null) {
+        (host.clearTimeout || clearTimeout)(draftPiiTimer);
+        draftPiiTimer = null;
+      }
+      const raw = String(byId("copilot-input")?.value || "").trim();
+      if (!raw) {
+        draftPiiSeq += 1;
+        draftPiiSummary = null;
+        draftPiiScannedText = "";
+        renderPiiShield();
+        return;
+      }
+      draftPiiTimer = (host.setTimeout || setTimeout)(() => {
+        draftPiiTimer = null;
+        void scanDraftPii();
+      }, 220);
+    }
+
+    function syncPlaybackControls() {
+      const row = byId("copilot-playback-row");
+      const pauseBtn = byId("btn-copilot-playback-pause");
+      const skipBtn = byId("btn-copilot-playback-skip");
+      if (!row) return;
+      const show = !isInstantApply() && Boolean(copilotActions.isPerforming?.());
+      row.hidden = !show;
+      if (!show) return;
+      const paused = Boolean(copilotActions.isPerformancePaused?.());
+      if (pauseBtn) {
+        pauseBtn.textContent = paused ? "계속" : "일시 정지";
+        pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+      }
+      if (skipBtn) skipBtn.disabled = false;
+    }
+
     function syncSendButton() {
       const sendBtn = byId("btn-copilot-send");
       if (!sendBtn) return;
       const inputEl = byId("copilot-input");
       const hasDraft = Boolean(String(inputEl?.value || "").trim());
-      sendBtn.disabled = !running && !hasDraft;
+      const piiBlocked = isRemotePiiEgressBlocked();
+      sendBtn.disabled = !running && (!hasDraft || piiBlocked);
       const sendLabel = running ? "중지" : "보내기";
       sendBtn.setAttribute("aria-label", sendLabel);
       sendBtn.setAttribute("title", sendLabel);
@@ -33082,6 +35622,7 @@
       syncSendButton();
       const plusBtn = byId("btn-copilot-plus");
       if (plusBtn) plusBtn.disabled = running || !isModuleSupported(mod);
+      syncPlaybackControls();
       reviewCtrl.syncOverlayState();
       syncSelectionBadge(opts);
     }
@@ -33296,7 +35837,10 @@
         : MAX_HISTORY_ITEMS;
       const history = request.command ? [] : buildHistoryPayload(historyLimit);
       const frozenSelection = mod === "SHEET" ? copilotActions.freezeSheetSelection() : null;
-      const { selection, context } = copilotActions.extractContext(mod, { target: request.target, frozenSelection });
+      // Avoid synchronous 200k-cell scan on SHEET startTurn: capture lightweight metadata here and hydrate async in finishTurn.
+      const { selection, context } = mod === "SHEET" && typeof copilotActions.extractSheetSelectionMeta === "function"
+        ? copilotActions.extractSheetSelectionMeta(frozenSelection)
+        : copilotActions.extractContext(mod, { target: request.target, frozenSelection });
       const mentions = Array.isArray(request.mentions) ? request.mentions : (clearInput ? (mentionsCtrl?.getMentions?.() || []) : []);
       const attachedImages = Array.isArray(request.images) ? request.images : (clearInput ? (mentionsCtrl?.getImages?.() || []) : []);
 
@@ -33306,6 +35850,8 @@
           inputEl.value = "";
           autoGrowTextarea(inputEl);
         }
+        draftPiiSummary = null;
+        renderPiiShield();
         mentionsCtrl?.clear?.();
         composerSlashCtrl?.closeMenu?.();
       }
@@ -33389,6 +35935,21 @@
         }
         return snap;
       })() : null;
+      const docTargets = (mod === "DOC" || mod === "HWP")
+        ? editMode.extractTouchedTargets?.(mod, pendingOps, "")
+        : null;
+      const baseBlockTexts = (mod === "DOC" || mod === "HWP") && docTargets?.docBlockIndices?.size > 0 ? (() => {
+        const snap = Object.create(null);
+        const editor = byId("doc-editor");
+        const blocks = editor ? docBlocksOfEditor(editor) : [];
+        const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+        for (const idx of docTargets.docBlockIndices) {
+          if (idx < blocks.length && blocks[idx]) {
+            snap[idx] = docHtml ? docHtml.serializeBlockForContext(blocks[idx]) : String(blocks[idx].textContent || "");
+          }
+        }
+        return snap;
+      })() : null;
       entry.change = {
         state: "pending",
         phase: "STAGED_REVIEW",
@@ -33396,6 +35957,7 @@
         sheet: activeSheet,
         aiBaseRev,
         baseValues,
+        baseBlockTexts,
         conflictCells: [],
         conflictBlocks: [],
         operations: pendingOps,
@@ -33417,6 +35979,8 @@
           ? pendingOps.reduce((sum, op) => sum + (Array.isArray(op?.cells) ? op.cells.length : 1), 0)
           : ((changes.entries?.length || 0) + (changes.omitted || 0)));
       const warningCells = Array.isArray(dryRunReport?.coercionWarnings) ? dryRunReport.coercionWarnings : [];
+      const sampleDiff = Array.isArray(dryRunReport?.sampleDiff) ? dryRunReport.sampleDiff : [];
+      const errorSamples = Array.isArray(dryRunReport?.errorSamples) ? dryRunReport.errorSamples : [];
       const hasSheetCanvasOverlay = mod === "SHEET" && Boolean(deps.getSheetController?.()?.getCanvasOverlay?.());
       const hasVectorSheetOp = mod === "SHEET" && pendingOps.some((op) => {
         const k = String(op?.op || op?.type || op?.kind || "");
@@ -33452,31 +36016,53 @@
         pendingAuditEntry = entry;
         auditBar?.show({
           phase: "STAGED_REVIEW",
+          module: "SHEET",
+          sheet: activeSheet,
           formula: patch.formulaSummary || "",
           changedCount: patch.totalChanged,
           unit: "cell",
           warningCount: warningCells.length,
+          coercionWarnings: warningCells,
+          sampleDiff,
+          errorSamples,
           canCompare,
         });
       } else if (mod === "DOC" || mod === "HWP") {
         const hasTablePatch = pendingOps.some((op) => String(op?.op || op?.type || op?.kind || "") === "doc.table_patch_rows");
-        if (hasTablePatch || mod === "HWP") {
-          pendingAuditEntry = entry;
-          auditBar?.show({
-            phase: "STAGED_REVIEW",
-            formula: hasTablePatch ? "표 행 패치" : "",
-            changedCount: totalChanged,
-            unit: hasTablePatch ? "row" : "paragraph",
-            warningCount: 0,
-            canCompare: false,
-          });
+        const editor = byId("doc-editor");
+        const container = editor?.parentElement;
+        let firstModifiedRect = null;
+        if (mod === "DOC" && editor) {
+          const blocks = docBlocksOfEditor(editor);
+          const touchedIndices = docTargets?.docBlockIndices ? [...docTargets.docBlockIndices].sort((a, b) => a - b) : [];
+          const firstIdx = touchedIndices.length > 0 ? touchedIndices[0] : (changes.entries?.[0]?.location?.paragraphIndex ?? 0);
+          const firstEl = blocks[Math.max(0, Math.min(blocks.length - 1, firstIdx))];
+          firstModifiedRect = screenRectSafe(firstEl);
         }
+        pendingAuditEntry = entry;
+        auditBar?.show({
+          phase: "STAGED_REVIEW",
+          module: mod,
+          formula: hasTablePatch ? "표 행 패치" : "",
+          changedCount: totalChanged,
+          unit: hasTablePatch ? "row" : "paragraph",
+          warningCount: 0,
+          canCompare: false,
+          ...(firstModifiedRect ? { anchorRect: firstModifiedRect } : {}),
+        });
         if (mod === "DOC") {
-          const editor = byId("doc-editor");
-          const container = editor?.parentElement;
           const sweep = copilotActions.getSweepController?.();
           if (container && sweep) {
-            void sweep.runDocSweep(container, { top: 0, left: 0, width: container.clientWidth || 640, height: container.clientHeight || 240 }, { reducedMotion: isReducedMotion() });
+            const containerRect = screenRectSafe(container);
+            const sweepBounds = firstModifiedRect && containerRect
+              ? {
+                left: Math.max(0, Math.round(firstModifiedRect.left - containerRect.left)),
+                top: Math.max(0, Math.round(firstModifiedRect.top - containerRect.top)),
+                width: Math.max(120, Math.round(firstModifiedRect.width || container.clientWidth || 640)),
+                height: Math.max(48, Math.round(firstModifiedRect.height || 240)),
+              }
+              : { top: 0, left: 0, width: container.clientWidth || 640, height: container.clientHeight || 240 };
+            void sweep.runDocSweep(container, sweepBounds, { reducedMotion: isReducedMotion() });
           }
         }
       }
@@ -33489,10 +36075,13 @@
       presence?.setState("editing");
       renderThread({ keepScroll: !stickToBottom });
       try {
-        const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id, {
+        const applyPromise = copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id, {
           instantApply: isInstantApply(),
           isCancelled: () => token !== undefined && token !== activeRunToken,
         });
+        syncPlaybackControls();
+        const res = await applyPromise;
+        syncPlaybackControls();
         if (token !== undefined && token !== activeRunToken) return;
         entry.applied = res.applied;
         entry.updatedInPlace = res.applied;
@@ -33530,9 +36119,12 @@
     function dismissPreview() {
       for (const msg of messages) editMode.settle(msg.change);
       pendingAuditEntry = null;
+      activeTelemetryAnchor = null;
       auditBar?.hide();
       copilotActions.discardShadow?.();
       copilotActions.clearPreview();
+      void copilotActions.clearHwpHighlight?.();
+      cleanupTelemetryCursor({ immediate: true });
       cameraFsm?.cancel?.();
       if (!running) void presence?.exit({ immediate: true });
     }
@@ -33552,7 +36144,7 @@
       try {
         let selection = turn.selection;
         let context = turn.context;
-        const needsAsyncSheetSummary = mod === "SHEET" && (Number(context?.sheet?.totalCells) || 0) > 512;
+        const needsAsyncSheetSummary = mod === "SHEET" && (context?.sheet?.deferred === true || (Number(context?.sheet?.totalCells) || 0) > 512);
         if ((mod === "HWP" || needsAsyncSheetSummary) && copilotActions.extractContextAsync) {
           const fresh = await copilotActions.extractContextAsync(mod, { target: turn.request.target, frozenSelection: turn.frozenSelection });
           if (token !== activeRunToken) return;
@@ -33633,6 +36225,10 @@
             if (smoother) smoother.push(text);
             else showStreamed(assistantEntry, text, token);
           },
+          onTelemetry: (ev) => {
+            if (token !== activeRunToken) return;
+            handleTelemetryEvent(mod, ev);
+          },
           onActiveRequestId: (id) => { activeRequestId = id; },
           onToolStep: (label) => {
             if (token !== activeRunToken) return;
@@ -33694,10 +36290,14 @@
         assistantEntry.locations = explicitLocs;
         assistantEntry.piiProtected = Boolean(res?.piiProtected);
         assistantEntry.piiRedactedCount = Number(res?.piiRedactedCount) || 0;
+        assistantEntry.piiCategories = res?.piiCategories && typeof res.piiCategories === "object" ? res.piiCategories : null;
         if (!reviewOk) {
           assistantEntry.error = true;
           assistantEntry.reply = (res.review.issues || []).join("; ") || finalReply;
         }
+        // Clean up live telemetry cursor before applying/staging edits so instantApply leaves zero cursor layer behind.
+        cleanupTelemetryCursor({ immediate: true });
+        if (mod === "HWP") void copilotActions.clearHwpHighlight?.();
         if (mod === "PDF" && !isInstantApply() && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
           pdfPointing = true;
           presence?.setState("reading");
@@ -33725,11 +36325,14 @@
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
+          cleanupTelemetryCursor({ immediate: true });
+          if (mod === "HWP") void copilotActions.clearHwpHighlight?.();
           const hasStagedReview = assistantEntry.change?.state === "pending" || assistantEntry.change?.state === "conflict";
           if (!hasStagedReview) {
             cameraFsm?.cancel?.();
             if (!pdfPointing) void presence?.exit();
           }
+          presence?.pushTicker?.(hasStagedReview ? "검토 준비 완료" : "완료", { completed: true });
           settleTurnClock(assistantEntry);
           threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });
@@ -33836,10 +36439,33 @@
       return turn ? finishTurn(turn) : undefined;
     }
 
-    function submitPrompt() {
+    async function submitPrompt() {
       const inputEl = byId("copilot-input");
+      const sendBtn = byId("btn-copilot-send");
       const prompt = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
+      if (!running && sendBtn?.disabled && isRemotePiiEgressBlocked()) {
+        setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+        return undefined;
+      }
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode === "block_egress") {
+        const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+        const isLocalProv = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind)?.isLocal === true;
+        if (!isLocalProv) {
+          if (draftPiiTimer !== null) {
+            (host.clearTimeout || clearTimeout)(draftPiiTimer);
+            draftPiiTimer = null;
+          }
+          if (draftPiiScannedText !== prompt) {
+            await scanDraftPii(prompt);
+          }
+          if (isRemotePiiEgressBlocked()) {
+            setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+            return undefined;
+          }
+        }
+      }
       composerSlashCtrl?.closeMenu?.();
       if (running) {
         if (panelExtras?.enqueue(prompt)) {
@@ -33862,10 +36488,13 @@
     function stopActiveRun() {
       if (!running) return;
       panelExtras?.onStop();
+      cleanupTelemetryCursor({ immediate: true });
+      void copilotActions.clearHwpHighlight?.();
       // 연출 중이면 쓰던 부분까지 남기고 멈춘다(요청은 이미 끝났다).
       if (copilotActions.isPerforming()) {
         copilotActions.stopPerformance();
         cameraFsm?.cancel?.();
+        syncPlaybackControls();
         return;
       }
       activeSmoother?.cancel();
@@ -33896,6 +36525,43 @@
         cursorToggleBtn.setAttribute("aria-pressed", isAiCursorHidden() ? "true" : "false");
         cursorToggleBtn.addEventListener("click", () => {
           setAiCursorHidden(!isAiCursorHidden());
+        });
+      }
+      byId("btn-copilot-playback-pause")?.addEventListener("click", () => {
+        if (!copilotActions.isPerforming?.()) return;
+        if (copilotActions.isPerformancePaused?.()) copilotActions.resumePerformance?.();
+        else copilotActions.pausePerformance?.();
+        syncPlaybackControls();
+      });
+      byId("btn-copilot-playback-skip")?.addEventListener("click", () => {
+        if (!copilotActions.isPerforming?.()) return;
+        copilotActions.skipPerformance?.();
+        syncPlaybackControls();
+      });
+      // Global Esc during STREAMING cancels the active turn cleanly when no modal dialog or popup menu owns Escape.
+      document.addEventListener("keydown", (ev) => {
+        if (!ev || ev.key !== "Escape" || !running) return;
+        if (typeof document.querySelector === "function") {
+          if (document.querySelector("dialog[open]")) return;
+          if (document.querySelector(".eo-copilot-popup:not([hidden]), #copilot-model-menu:not([hidden])")) return;
+        }
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        stopActiveRun();
+      }, true);
+      // Connect sheet viewport scroll to Rust readViewport mirror for session-backed ranges (200k-row sheets).
+      const sheetVp = byId("sheet-viewport");
+      if (sheetVp && typeof sheetVp.addEventListener === "function") {
+        let lastViewportSyncKey = "";
+        sheetVp.addEventListener("scroll", () => {
+          if (getActiveModule() !== "SHEET") return;
+          const sc = deps.getSheetController?.();
+          const vr = sc?.getCanvasOverlay?.()?.getVisibleRowRange?.();
+          const sh = deps.getActiveSheetName?.() || "";
+          const key = vr ? `${sh}:${vr.r0}:${vr.r1}:${vr.c0}:${vr.c1}` : `${sh}:${sheetVp.scrollTop}:${sheetVp.scrollLeft}`;
+          if (key === lastViewportSyncKey) return;
+          lastViewportSyncKey = key;
+          void copilotActions.syncVisibleSheetViewport?.(vr);
         });
       }
       scrollControl.bind();
@@ -33935,6 +36601,7 @@
         autoGrowTextarea(inputEl);
         renderWelcome();
         syncSendButton();
+        scheduleDraftPiiScan();
         panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
@@ -34008,6 +36675,7 @@
             const staged = pendingAuditEntry;
             if (staged?.change?.state === "pending") {
               const touchedRefs = [];
+              const touchedBlocks = [];
               if (record?.kind === "delta" && Array.isArray(record.sheets)) {
                 const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
                 for (const shEntry of record.sheets) {
@@ -34018,7 +36686,29 @@
                   }
                 }
               }
-              reviewCtrl.detectCollision?.(staged, { liveEpoch: epochAfter, touchedRefs });
+              if (staged.change.mod === "DOC" || staged.change.mod === "HWP") {
+                if (Array.isArray(record?.docBlockDelta?.afterBlocks)) {
+                  for (const blk of record.docBlockDelta.afterBlocks) {
+                    if (Number.isInteger(blk?.index)) touchedBlocks.push(blk.index);
+                  }
+                } else if (staged.change.baseBlockTexts) {
+                  const editor = byId("doc-editor");
+                  const liveBlocks = editor ? docBlocksOfEditor(editor) : [];
+                  const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+                  for (const key of Object.keys(staged.change.baseBlockTexts)) {
+                    const idx = Number(key);
+                    if (!Number.isInteger(idx) || idx < 0) continue;
+                    const liveEl = liveBlocks[idx];
+                    const liveTxt = liveEl
+                      ? (docHtml ? docHtml.serializeBlockForContext(liveEl) : String(liveEl.textContent || ""))
+                      : "";
+                    if (liveTxt !== String(staged.change.baseBlockTexts[key])) {
+                      touchedBlocks.push(idx);
+                    }
+                  }
+                }
+              }
+              reviewCtrl.detectCollision?.(staged, { liveEpoch: epochAfter, touchedRefs, touchedBlocks });
             }
           }
         },
@@ -34028,8 +36718,12 @@
       const bindAuditControls = () => {
         const setAuditStatus = (text) => {
           const el = byId("copilot-audit-status");
-          if (el) el.textContent = String(text || "");
+          if (!el) return;
+          const clean = String(text || "").trim();
+          el.textContent = clean;
+          el.hidden = !clean;
         };
+        setAuditStatus("");
         byId("btn-copilot-audit-verify")?.addEventListener("click", async () => {
           if (typeof invokeIpc !== "function") return;
           setAuditStatus("검증 중…");
@@ -34166,6 +36860,7 @@
       steerRun: pushSteeringMessage,
       skills: skillsStore,
       mcpClient,
+      scanDraftPii,
       revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };
   }

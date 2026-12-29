@@ -63,6 +63,13 @@
       return Boolean(b?.isAvailable?.() && b?.mcpClient?.status && b?.mcpClient?.call);
     }
 
+    function canInvokeDesktopMcpIpc() {
+      if (typeof invokeIpc !== "function") return false;
+      const b = bridge();
+      if (b && typeof b.isAvailable === "function" && !b.isAvailable()) return false;
+      return true;
+    }
+
     function tierKey(serverId, toolName) {
       return `${String(serverId || "")}:${String(toolName || "")}`;
     }
@@ -106,7 +113,7 @@
       cachedList = [];
       loaded = true;
       let raw = null;
-      if (force && typeof invokeIpc === "function") {
+      if (force && canInvokeDesktopMcpIpc()) {
         try {
           const res = await invokeIpc(
             "run_smart_assistant",
@@ -124,7 +131,7 @@
         } catch {
           raw = null;
         }
-      } else if (!raw && typeof invokeIpc === "function") {
+      } else if (!raw && canInvokeDesktopMcpIpc()) {
         try {
           const res = await invokeIpc(
             "run_smart_assistant",
@@ -319,7 +326,7 @@
       }
       const items = externalTools.map((tool) => {
         const item = document.createElement("div");
-        item.className = "dialog-inline-row";
+        item.className = "dialog-row";
         const label = document.createElement("span");
         label.textContent = `${tool.toolName} (${APPROVAL_TIER_LABELS[tool.approvalTier] || "확인"})`;
         const btn = document.createElement("button");

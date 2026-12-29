@@ -17,14 +17,112 @@
   const COMMAND_MODULES = new Set(["DOC", "HWP", "SLIDE"]);
   const FAST_SELECTION_COMMANDS = new Set(["fix_spelling", "shorten", "translate"]);
   const TITLE_MAX_CHARS = 40, MAX_INPUT_ROWS = 5;
+  const PII_SHIELD_LABELS = Object.freeze([
+    ["rrn", "주민번호"],
+    ["phone", "연락처"],
+    ["email", "이메일"],
+    ["card", "카드번호"],
+    ["account", "계좌번호"],
+    ["passport", "여권번호"],
+    ["driverLicense", "운전면허"],
+    ["bizNo", "사업자번호"],
+  ]);
+
+  function formatPiiShieldChip(summary, piiMode) {
+    if (!summary || typeof summary !== "object") return "";
+    const total = Number(summary.total) || 0;
+    if (total <= 0) return "";
+    const parts = [];
+    for (const [key, label] of PII_SHIELD_LABELS) {
+      const n = Number(summary[key]) || 0;
+      if (n > 0) parts.push(`${label} ${n}`);
+    }
+    const prefix = piiMode === "block_egress"
+      ? "외부 전송 차단"
+      : piiMode === "mandatory"
+        ? "개인정보 보호 필수"
+        : "개인정보 보호";
+    return parts.length > 0 ? `${prefix} · ${parts.join(" · ")}` : `${prefix} · ${total}건`;
+  }
 
   function createCopilotUi(deps) {
     const { document, invokeIpc, canStreamIpc, getActiveModule, isImeComposing, setStatusFeedback } = deps;
     const revisionsApi = host.__CONSORSOFFICE_COPILOT_REVISIONS__;
     let revisionsPanel = null;
+    let copilotActionsRef = null;
+    const docBlocksOfEditor = (editor) => (
+      host.__CONSORSOFFICE_COPILOT_DOC_HTML__?.docBlocksOf
+        ? host.__CONSORSOFFICE_COPILOT_DOC_HTML__.docBlocksOf(editor)
+        : Array.from(editor?.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [])
+          .filter((el) => el.parentElement === editor && !el.hidden && !el.classList?.contains?.("manuscript-notice"))
+    );
+    const ALLOWED_DOC_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "div"]);
+    const buildBlockFromSpec = (spec) => {
+      if (!spec) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.restoreDomChildren === "function") {
+        const tmp = document.createElement("div");
+        utils.restoreDomChildren(tmp, [spec], document);
+        if (tmp.firstChild) return tmp.firstChild;
+      }
+      const rawTag = String(spec.tag || "p").toLowerCase();
+      const safeTag = ALLOWED_DOC_BLOCK_TAGS.has(rawTag) ? rawTag : "p";
+      const el = document.createElement(safeTag);
+      const txt = Array.isArray(spec.children) ? spec.children.map((c) => String(c?.v ?? "")).join("") : String(spec.v ?? "");
+      el.textContent = txt;
+      return el;
+    };
+    const serializeBlockSpec = (el) => {
+      if (!el) return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (typeof utils?.serializeDomChildren === "function" && typeof el.cloneNode === "function") {
+        const tmp = document.createElement("div");
+        tmp.appendChild(el.cloneNode(true));
+        const list = utils.serializeDomChildren(tmp);
+        if (list.length > 0) return list[0];
+      }
+      return { t: "el", tag: String(el.tagName || "p").toLowerCase(), children: [{ t: "text", v: String(el.textContent || "") }] };
+    };
+    const applyDocBlockDelta = async (targetPatch) => {
+      const editor = document.getElementById("doc-editor");
+      if (!editor || !Array.isArray(targetPatch?.afterBlocks)) return { ok: false, reason: "문서 편집 영역을 찾을 수 없습니다." };
+      const blocks = docBlocksOfEditor(editor);
+      const beforeBlocks = [];
+      const sorted = [...targetPatch.afterBlocks].sort((a, b) => a.index - b.index);
+      for (const item of sorted) {
+        const cur = item.index < blocks.length ? blocks[item.index] : null;
+        beforeBlocks.push({ index: item.index, node: cur ? serializeBlockSpec(cur) : null });
+      }
+      // Apply deletions in descending order and replacements/appends in ascending order.
+      const toRemove = sorted.filter((it) => it.node === null || it.node === undefined).sort((a, b) => b.index - a.index);
+      const toWrite = sorted.filter((it) => it.node !== null && it.node !== undefined);
+      for (const item of toRemove) {
+        const live = docBlocksOfEditor(editor);
+        if (item.index < live.length) live[item.index]?.remove?.();
+      }
+      for (const item of toWrite) {
+        const live = docBlocksOfEditor(editor);
+        const built = buildBlockFromSpec(item.node);
+        if (!built) continue;
+        if (item.index < live.length && live[item.index]) {
+          editor.insertBefore(built, live[item.index]);
+          live[item.index].remove?.();
+        } else {
+          editor.appendChild(built);
+        }
+      }
+      deps.getWorkspacePanels?.()?.saveActiveDocTabState?.();
+      deps.getWorkspacePanels?.()?.computeSmartStats?.();
+      deps.getWorkspacePanels?.()?.renderModuleOutline?.(targetPatch.module || "DOC");
+      return { ok: true, beforeBlocks };
+    };
+    const revertHwpEdit = async ({ afterGeneration, undoSteps } = {}) => {
+      if (!copilotActionsRef?.undoHwpTurn) return false;
+      return copilotActionsRef.undoHwpTurn(afterGeneration, undoSteps || 1);
+    };
     const revisionStore = revisionsApi?.createRevisionStore?.({
       document, docTabStore: deps.docTabStore, sheetDataStore: deps.sheetDataStore, captureSnapshot: deps.captureWorkspaceSnapshot,
-      restoreSnapshot: deps.restoreWorkspaceSnapshot, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
+      restoreSnapshot: deps.restoreWorkspaceSnapshot, applyDocBlockDelta, revertHwpEdit, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
       getHistoryMutationEpoch: deps.getHistoryMutationEpoch, getActiveModule,
       syncAfterRestore: (mod) => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document); if (mod === "SHEET" || getActiveModule() === "SHEET") void deps.getSheetController?.()?.recalculateActiveSheetFormulas?.({ updateFocusedDisplay: true }); deps.noteActivity?.(); syncSelectionBadge({ forcePages: true }); },
       onChange: () => revisionsPanel?.render(),
@@ -35,6 +133,7 @@
     const uiPrefsStore = prefsApi?.createCopilotPrefsStore?.({ catalog: host.__CONSORSOFFICE_COPILOT_CATALOG__ }) || null;
     let hideAiCursorOverride = null;
     let activeCursorInstance = null;
+    let telemetryCursor = null;
     const isAiCursorHidden = () => {
       if (hideAiCursorOverride !== null) return hideAiCursorOverride;
       return Boolean(uiPrefsStore?.getHideAiCursor?.());
@@ -43,6 +142,9 @@
       hideAiCursorOverride = Boolean(next);
       void uiPrefsStore?.setHideAiCursor?.(hideAiCursorOverride);
       activeCursorInstance?.setHiddenByPref?.(hideAiCursorOverride);
+      if (telemetryCursor && telemetryCursor !== activeCursorInstance) {
+        telemetryCursor.setHiddenByPref?.(hideAiCursorOverride);
+      }
       const btn = document?.getElementById?.("btn-copilot-cursor-toggle");
       if (btn) btn.setAttribute("aria-pressed", hideAiCursorOverride ? "true" : "false");
       return hideAiCursorOverride;
@@ -77,6 +179,7 @@
       return instantApplyOverride;
     };
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply, canAutoScroll });
+    copilotActionsRef = copilotActions;
     const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, mcpClient, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const skillsStore = host.__CONSORSOFFICE_COPILOT_SKILLS__?.createCopilotSkillsStore?.() || null;
@@ -117,17 +220,188 @@
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const presenceApi = host.__CONSORSOFFICE_COPILOT_PRESENCE__;
     const presence = presenceApi?.createCopilotPresence?.({ document, win: document.defaultView || host, isReducedMotion }) || null;
+    let activeTelemetryAnchor = null;
+    const screenRectSafe = (el) => {
+      if (!el || typeof el.getBoundingClientRect !== "function") return null;
+      return host.__CONSORSOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect();
+    };
+    const computeOffscreenDirection = (rect) => {
+      if (!rect || !Number.isFinite(rect.top) || !Number.isFinite(rect.left)) return null;
+      const winRef = document.defaultView || host;
+      const vw = Number(winRef?.innerWidth) || document.documentElement?.clientWidth || 1280;
+      const vh = Number(winRef?.innerHeight) || document.documentElement?.clientHeight || 800;
+      if (rect.bottom < 0 || rect.top < 0) return "up";
+      if (rect.top > vh || rect.bottom > vh) return "down";
+      if (rect.right < 0 || rect.left < 0) return "left";
+      if (rect.left > vw || rect.right > vw) return "right";
+      return null;
+    };
+    const ensureTelemetryCursor = () => {
+      if (telemetryCursor) return telemetryCursor;
+      const cursorApi = host.__CONSORSOFFICE_COPILOT_CURSOR__;
+      if (!cursorApi?.createCopilotCursor) return null;
+      telemetryCursor = cursorApi.createCopilotCursor({ document, win: document.defaultView || host });
+      telemetryCursor.setHiddenByPref?.(isAiCursorHidden());
+      telemetryCursor.show();
+      activeCursorInstance = telemetryCursor;
+      presence?.attachCursor?.(telemetryCursor);
+      return telemetryCursor;
+    };
+    const cleanupTelemetryCursor = ({ immediate = false } = {}) => {
+      const cur = telemetryCursor;
+      telemetryCursor = null;
+      if (!cur) return;
+      if (activeCursorInstance === cur) activeCursorInstance = null;
+      presence?.detachCursor?.(cur);
+      if (immediate || isReducedMotion()) {
+        cur.hide?.();
+        cur.destroy?.();
+      } else {
+        void cur.exit?.({ reducedMotion: isReducedMotion() });
+      }
+    };
+    const resolveTelemetryTarget = (mod, ev = {}) => {
+      const label = String(ev.cursorTarget || ev.affectedBounds || ev.phaseLabel || "").trim();
+      let rect = null;
+      let anchor = null;
+      if (mod === "DOC") {
+        const idx = Number.isInteger(Number(ev.paragraphIndex ?? ev.startIndex))
+          ? Math.max(0, Number(ev.paragraphIndex ?? ev.startIndex))
+          : null;
+        const editor = byId("doc-editor");
+        const blocks = docBlocksOfEditor(editor);
+        const el = idx !== null ? blocks[Math.min(blocks.length - 1, idx)] : blocks[0];
+        rect = screenRectSafe(el) || screenRectSafe(editor);
+        if (idx !== null) anchor = { module: "DOC", paragraphIndex: idx, label: label || `문단 ${idx + 1}` };
+      } else if (mod === "SHEET") {
+        const sheet = String(ev.sheet || deps.getActiveSheetName?.() || "");
+        const rawRange = String(ev.range || ev.affectedBounds || ev.cursorTarget || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+        const firstCoord = rawRange.split(":")[0] || "";
+        if (firstCoord && /^[A-Z]+\d+$/.test(firstCoord)) {
+          const td = document.querySelector?.(`#sheet-grid td[data-cell="${firstCoord}"]`);
+          rect = screenRectSafe(td);
+          if (!rect) {
+            const p = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef?.(firstCoord);
+            const ov = deps.getSheetController?.()?.getCanvasOverlay?.();
+            const cellBox = p && ov?.getCellRect ? ov.getCellRect(p.row, p.col) : null;
+            const vpRect = screenRectSafe(byId("sheet-viewport"));
+            if (cellBox && vpRect) {
+              rect = {
+                left: vpRect.left + cellBox.x,
+                top: vpRect.top + cellBox.y,
+                width: cellBox.width,
+                height: cellBox.height,
+                right: vpRect.left + cellBox.x + cellBox.width,
+                bottom: vpRect.top + cellBox.y + cellBox.height,
+              };
+            }
+          }
+          anchor = { module: "SHEET", sheet, range: rawRange || firstCoord, label: label || rawRange || firstCoord };
+        }
+        if (!rect) rect = screenRectSafe(byId("sheet-viewport"));
+      } else if (mod === "SLIDE") {
+        const idx = Number.isInteger(Number(ev.slideIndex)) ? Math.max(0, Number(ev.slideIndex)) : (deps.getActiveSlideIndex?.() ?? 0);
+        rect = screenRectSafe(byId("slide-stage-box"));
+        anchor = { module: "SLIDE", slideIndex: idx, label: label || `슬라이드 ${idx + 1}` };
+      } else if (mod === "HWP") {
+        const idx = Number.isInteger(Number(ev.paragraphIndex ?? ev.startIndex))
+          ? Math.max(0, Number(ev.paragraphIndex ?? ev.startIndex))
+          : 0;
+        rect = screenRectSafe(byId("hwp-frame")) || screenRectSafe(byId("pane-hwp"));
+        anchor = { module: "HWP", paragraphIndex: idx, label: label || `문단 ${idx + 1}` };
+      } else if (mod === "PDF") {
+        rect = screenRectSafe(byId("pdf-page-card"));
+        if (Number.isInteger(Number(ev.page))) {
+          anchor = { module: "PDF", page: Number(ev.page), label: label || `${Number(ev.page)}쪽` };
+        }
+      }
+      const direction = computeOffscreenDirection(rect);
+      return { label, rect, direction, anchor };
+    };
+    const handleTelemetryEvent = (mod, ev = {}) => {
+      const target = resolveTelemetryTarget(mod, ev);
+      if (target.anchor) activeTelemetryAnchor = target.anchor;
+      const statusMap = { thinking: "reading", drafting: "editing", tool_planning: "reading" };
+      const presenceState = statusMap[ev.phaseLabel] || "reading";
+      cameraFsm?.updateTarget?.({
+        label: target.label || ev.phaseLabel || "",
+        direction: target.direction,
+        anchor: target.anchor || activeTelemetryAnchor,
+      });
+      if (ev.phaseLabel || target.label) {
+        presence?.pushTicker?.(ev.phaseLabel || target.label, { completed: false });
+      }
+      if (!isReducedMotion()) {
+        const cur = ensureTelemetryCursor();
+        if (cur && target.rect) {
+          const tx = Math.round(target.rect.left + Math.min(24, Math.max(4, target.rect.width * 0.25)));
+          const ty = Math.round(target.rect.top + Math.min(16, Math.max(4, target.rect.height * 0.5)));
+          cur.ingestTarget(tx, ty, { status: presenceState, reducedMotion: false });
+        }
+      }
+      if (mod === "HWP" && target.anchor && Number.isInteger(target.anchor.paragraphIndex)) {
+        void copilotActions.highlightHwpTarget?.({
+          paragraphIndex: target.anchor.paragraphIndex,
+          label: target.label || ev.phaseLabel || "",
+        });
+      }
+    };
+    const locateActiveAiTarget = (state) => {
+      const anchor = state?.targetAnchor || activeTelemetryAnchor;
+      if (anchor) {
+        void copilotActions.locateTarget(anchor).then(() => syncSelectionBadge());
+        return true;
+      }
+      const fallbackMod = getActiveModule();
+      const firstLoc = pendingAuditEntry?.change?.changes?.entries?.[0]?.location;
+      if (firstLoc) {
+        void copilotActions.locateTarget(firstLoc).then(() => syncSelectionBadge());
+        return true;
+      }
+      if (fallbackMod === "SLIDE") {
+        void copilotActions.locateTarget({ module: "SLIDE", slideIndex: deps.getActiveSlideIndex?.() ?? 0, label: `슬라이드 ${(deps.getActiveSlideIndex?.() ?? 0) + 1}` });
+        return true;
+      }
+      return false;
+    };
+    const jumpToFirstConflict = (state) => {
+      const change = pendingAuditEntry?.change;
+      const firstCell = change?.conflictCells?.[0];
+      if (firstCell) {
+        const sheet = typeof firstCell === "object" ? (firstCell.sheet || change.sheet || deps.getActiveSheetName?.()) : (change.sheet || deps.getActiveSheetName?.());
+        const coord = typeof firstCell === "object" ? (firstCell.coord || firstCell.cell || "") : String(firstCell).replace(/^[^!]+!/, "");
+        if (coord) {
+          void copilotActions.locateTarget({ module: "SHEET", sheet, range: coord, label: coord }).then(() => syncSelectionBadge());
+          return;
+        }
+      }
+      const firstBlock = change?.conflictBlocks?.[0];
+      if (firstBlock !== undefined) {
+        const idx = typeof firstBlock === "number" ? firstBlock : Number(firstBlock?.index);
+        if (Number.isInteger(idx) && idx >= 0) {
+          void copilotActions.locateTarget({ module: change?.mod || getActiveModule(), paragraphIndex: idx, label: `문단 ${idx + 1}` }).then(() => syncSelectionBadge());
+          return;
+        }
+      }
+      locateActiveAiTarget(state);
+    };
     if (presence) {
       presenceApi?.registerActivePresence?.(presence);
       presence.bindCameraFsm?.(cameraFsm, {
-        onFollowClick: () => cameraFsm?.clickFollow?.(),
-        onDetach: () => cameraFsm?.userInputDetach?.(),
+        onFollowClick: (state, followed) => {
+          if (followed || state?.targetAnchor || activeTelemetryAnchor) {
+            locateActiveAiTarget(state);
+          }
+        },
+        onJumpConflict: (state) => jumpToFirstConflict(state),
       });
       copilotActions.setPresenceCursorHook?.((cursor) => {
-        activeCursorInstance = cursor || null;
+        activeCursorInstance = cursor || telemetryCursor || null;
         if (cursor) {
           cursor.setHiddenByPref?.(isAiCursorHidden());
           presence.attachCursor(cursor);
+        } else if (telemetryCursor) {
+          presence.attachCursor(telemetryCursor);
         } else {
           presence.detachCursor();
         }
@@ -181,6 +455,15 @@
       onResolveConflict: (choice) => {
         if (pendingAuditEntry) void reviewCtrl.resolveConflict?.(pendingAuditEntry, choice);
       },
+      onJumpCell: ({ sheet, cell }) => {
+        if (!cell) return;
+        void copilotActions.locateTarget({
+          module: "SHEET",
+          sheet: sheet || deps.getActiveSheetName?.(),
+          range: cell,
+          label: cell,
+        }).then(() => syncSelectionBadge());
+      },
     }) || null;
     const streamApi = host.__CONSORSOFFICE_COPILOT_STREAM__;
     let turnCounter = 0, historyMenu = null, moreMenu = null, plusMenu = null, modeMenu = null, mentionsCtrl = null, inlineCtrl = null, composerSlashCtrl = null;
@@ -192,7 +475,12 @@
 
     const modelUi = host.__CONSORSOFFICE_CREATE_COPILOT_MODEL_UI__({
       document, invokeIpc, isRunning: () => running,
-      onChanged: () => { syncComposerControls(); threadCtrl?.syncUsageMeter(); },
+      onChanged: () => {
+        instantApplyOverride = null;
+        syncComposerControls();
+        threadCtrl?.syncUsageMeter();
+        renderPiiShield();
+      },
     });
     const agentLoop = host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({ invokeIpc, canStreamIpc, streamApi, copilotActions, mcpClient });
     const copilotGhost = host.__CONSORSOFFICE_CREATE_COPILOT_GHOST__?.({
@@ -315,12 +603,99 @@
       reviewCtrl.syncOverlayState();
     }
 
+    let draftPiiSummary = null;
+    let draftPiiScannedText = "";
+    let draftPiiTimer = null;
+    let draftPiiSeq = 0;
+
+    function isRemotePiiEgressBlocked() {
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode !== "block_egress") return false;
+      const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+      const provMeta = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind);
+      if (provMeta?.isLocal === true) return false;
+      return (Number(draftPiiSummary?.total) || 0) > 0;
+    }
+
+    function renderPiiShield() {
+      const chip = byId("copilot-pii-shield");
+      if (!chip) return;
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode || "optional";
+      const text = formatPiiShieldChip(draftPiiSummary, piiMode);
+      chip.textContent = text;
+      chip.dataset.piiMode = piiMode;
+      chip.hidden = !text;
+    }
+
+    async function scanDraftPii(overrideText) {
+      const inputEl = byId("copilot-input");
+      const raw = String(overrideText !== undefined ? overrideText : (inputEl?.value || "")).trim();
+      const seq = ++draftPiiSeq;
+      if (!raw || typeof invokeIpc !== "function") {
+        draftPiiSummary = null;
+        draftPiiScannedText = raw;
+        renderPiiShield();
+        syncSendButton();
+        return null;
+      }
+      try {
+        const res = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_scan_pii", text: raw }));
+        if (seq !== draftPiiSeq) return null;
+        const parsed = typeof res === "string" ? JSON.parse(res) : res;
+        draftPiiSummary = parsed?.status === "ok" && parsed?.summary ? parsed.summary : null;
+        draftPiiScannedText = raw;
+      } catch {
+        if (seq !== draftPiiSeq) return null;
+        draftPiiSummary = null;
+        draftPiiScannedText = "";
+      }
+      renderPiiShield();
+      syncSendButton();
+      return draftPiiSummary;
+    }
+
+    function scheduleDraftPiiScan() {
+      if (draftPiiTimer !== null) {
+        (host.clearTimeout || clearTimeout)(draftPiiTimer);
+        draftPiiTimer = null;
+      }
+      const raw = String(byId("copilot-input")?.value || "").trim();
+      if (!raw) {
+        draftPiiSeq += 1;
+        draftPiiSummary = null;
+        draftPiiScannedText = "";
+        renderPiiShield();
+        return;
+      }
+      draftPiiTimer = (host.setTimeout || setTimeout)(() => {
+        draftPiiTimer = null;
+        void scanDraftPii();
+      }, 220);
+    }
+
+    function syncPlaybackControls() {
+      const row = byId("copilot-playback-row");
+      const pauseBtn = byId("btn-copilot-playback-pause");
+      const skipBtn = byId("btn-copilot-playback-skip");
+      if (!row) return;
+      const show = !isInstantApply() && Boolean(copilotActions.isPerforming?.());
+      row.hidden = !show;
+      if (!show) return;
+      const paused = Boolean(copilotActions.isPerformancePaused?.());
+      if (pauseBtn) {
+        pauseBtn.textContent = paused ? "계속" : "일시 정지";
+        pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+      }
+      if (skipBtn) skipBtn.disabled = false;
+    }
+
     function syncSendButton() {
       const sendBtn = byId("btn-copilot-send");
       if (!sendBtn) return;
       const inputEl = byId("copilot-input");
       const hasDraft = Boolean(String(inputEl?.value || "").trim());
-      sendBtn.disabled = !running && !hasDraft;
+      const piiBlocked = isRemotePiiEgressBlocked();
+      sendBtn.disabled = !running && (!hasDraft || piiBlocked);
       const sendLabel = running ? "중지" : "보내기";
       sendBtn.setAttribute("aria-label", sendLabel);
       sendBtn.setAttribute("title", sendLabel);
@@ -347,6 +722,7 @@
       syncSendButton();
       const plusBtn = byId("btn-copilot-plus");
       if (plusBtn) plusBtn.disabled = running || !isModuleSupported(mod);
+      syncPlaybackControls();
       reviewCtrl.syncOverlayState();
       syncSelectionBadge(opts);
     }
@@ -561,7 +937,10 @@
         : MAX_HISTORY_ITEMS;
       const history = request.command ? [] : buildHistoryPayload(historyLimit);
       const frozenSelection = mod === "SHEET" ? copilotActions.freezeSheetSelection() : null;
-      const { selection, context } = copilotActions.extractContext(mod, { target: request.target, frozenSelection });
+      // Avoid synchronous 200k-cell scan on SHEET startTurn: capture lightweight metadata here and hydrate async in finishTurn.
+      const { selection, context } = mod === "SHEET" && typeof copilotActions.extractSheetSelectionMeta === "function"
+        ? copilotActions.extractSheetSelectionMeta(frozenSelection)
+        : copilotActions.extractContext(mod, { target: request.target, frozenSelection });
       const mentions = Array.isArray(request.mentions) ? request.mentions : (clearInput ? (mentionsCtrl?.getMentions?.() || []) : []);
       const attachedImages = Array.isArray(request.images) ? request.images : (clearInput ? (mentionsCtrl?.getImages?.() || []) : []);
 
@@ -571,6 +950,8 @@
           inputEl.value = "";
           autoGrowTextarea(inputEl);
         }
+        draftPiiSummary = null;
+        renderPiiShield();
         mentionsCtrl?.clear?.();
         composerSlashCtrl?.closeMenu?.();
       }
@@ -654,6 +1035,21 @@
         }
         return snap;
       })() : null;
+      const docTargets = (mod === "DOC" || mod === "HWP")
+        ? editMode.extractTouchedTargets?.(mod, pendingOps, "")
+        : null;
+      const baseBlockTexts = (mod === "DOC" || mod === "HWP") && docTargets?.docBlockIndices?.size > 0 ? (() => {
+        const snap = Object.create(null);
+        const editor = byId("doc-editor");
+        const blocks = editor ? docBlocksOfEditor(editor) : [];
+        const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+        for (const idx of docTargets.docBlockIndices) {
+          if (idx < blocks.length && blocks[idx]) {
+            snap[idx] = docHtml ? docHtml.serializeBlockForContext(blocks[idx]) : String(blocks[idx].textContent || "");
+          }
+        }
+        return snap;
+      })() : null;
       entry.change = {
         state: "pending",
         phase: "STAGED_REVIEW",
@@ -661,6 +1057,7 @@
         sheet: activeSheet,
         aiBaseRev,
         baseValues,
+        baseBlockTexts,
         conflictCells: [],
         conflictBlocks: [],
         operations: pendingOps,
@@ -682,6 +1079,8 @@
           ? pendingOps.reduce((sum, op) => sum + (Array.isArray(op?.cells) ? op.cells.length : 1), 0)
           : ((changes.entries?.length || 0) + (changes.omitted || 0)));
       const warningCells = Array.isArray(dryRunReport?.coercionWarnings) ? dryRunReport.coercionWarnings : [];
+      const sampleDiff = Array.isArray(dryRunReport?.sampleDiff) ? dryRunReport.sampleDiff : [];
+      const errorSamples = Array.isArray(dryRunReport?.errorSamples) ? dryRunReport.errorSamples : [];
       const hasSheetCanvasOverlay = mod === "SHEET" && Boolean(deps.getSheetController?.()?.getCanvasOverlay?.());
       const hasVectorSheetOp = mod === "SHEET" && pendingOps.some((op) => {
         const k = String(op?.op || op?.type || op?.kind || "");
@@ -717,31 +1116,53 @@
         pendingAuditEntry = entry;
         auditBar?.show({
           phase: "STAGED_REVIEW",
+          module: "SHEET",
+          sheet: activeSheet,
           formula: patch.formulaSummary || "",
           changedCount: patch.totalChanged,
           unit: "cell",
           warningCount: warningCells.length,
+          coercionWarnings: warningCells,
+          sampleDiff,
+          errorSamples,
           canCompare,
         });
       } else if (mod === "DOC" || mod === "HWP") {
         const hasTablePatch = pendingOps.some((op) => String(op?.op || op?.type || op?.kind || "") === "doc.table_patch_rows");
-        if (hasTablePatch || mod === "HWP") {
-          pendingAuditEntry = entry;
-          auditBar?.show({
-            phase: "STAGED_REVIEW",
-            formula: hasTablePatch ? "표 행 패치" : "",
-            changedCount: totalChanged,
-            unit: hasTablePatch ? "row" : "paragraph",
-            warningCount: 0,
-            canCompare: false,
-          });
+        const editor = byId("doc-editor");
+        const container = editor?.parentElement;
+        let firstModifiedRect = null;
+        if (mod === "DOC" && editor) {
+          const blocks = docBlocksOfEditor(editor);
+          const touchedIndices = docTargets?.docBlockIndices ? [...docTargets.docBlockIndices].sort((a, b) => a - b) : [];
+          const firstIdx = touchedIndices.length > 0 ? touchedIndices[0] : (changes.entries?.[0]?.location?.paragraphIndex ?? 0);
+          const firstEl = blocks[Math.max(0, Math.min(blocks.length - 1, firstIdx))];
+          firstModifiedRect = screenRectSafe(firstEl);
         }
+        pendingAuditEntry = entry;
+        auditBar?.show({
+          phase: "STAGED_REVIEW",
+          module: mod,
+          formula: hasTablePatch ? "표 행 패치" : "",
+          changedCount: totalChanged,
+          unit: hasTablePatch ? "row" : "paragraph",
+          warningCount: 0,
+          canCompare: false,
+          ...(firstModifiedRect ? { anchorRect: firstModifiedRect } : {}),
+        });
         if (mod === "DOC") {
-          const editor = byId("doc-editor");
-          const container = editor?.parentElement;
           const sweep = copilotActions.getSweepController?.();
           if (container && sweep) {
-            void sweep.runDocSweep(container, { top: 0, left: 0, width: container.clientWidth || 640, height: container.clientHeight || 240 }, { reducedMotion: isReducedMotion() });
+            const containerRect = screenRectSafe(container);
+            const sweepBounds = firstModifiedRect && containerRect
+              ? {
+                left: Math.max(0, Math.round(firstModifiedRect.left - containerRect.left)),
+                top: Math.max(0, Math.round(firstModifiedRect.top - containerRect.top)),
+                width: Math.max(120, Math.round(firstModifiedRect.width || container.clientWidth || 640)),
+                height: Math.max(48, Math.round(firstModifiedRect.height || 240)),
+              }
+              : { top: 0, left: 0, width: container.clientWidth || 640, height: container.clientHeight || 240 };
+            void sweep.runDocSweep(container, sweepBounds, { reducedMotion: isReducedMotion() });
           }
         }
       }
@@ -754,10 +1175,13 @@
       presence?.setState("editing");
       renderThread({ keepScroll: !stickToBottom });
       try {
-        const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id, {
+        const applyPromise = copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id, {
           instantApply: isInstantApply(),
           isCancelled: () => token !== undefined && token !== activeRunToken,
         });
+        syncPlaybackControls();
+        const res = await applyPromise;
+        syncPlaybackControls();
         if (token !== undefined && token !== activeRunToken) return;
         entry.applied = res.applied;
         entry.updatedInPlace = res.applied;
@@ -795,9 +1219,12 @@
     function dismissPreview() {
       for (const msg of messages) editMode.settle(msg.change);
       pendingAuditEntry = null;
+      activeTelemetryAnchor = null;
       auditBar?.hide();
       copilotActions.discardShadow?.();
       copilotActions.clearPreview();
+      void copilotActions.clearHwpHighlight?.();
+      cleanupTelemetryCursor({ immediate: true });
       cameraFsm?.cancel?.();
       if (!running) void presence?.exit({ immediate: true });
     }
@@ -817,7 +1244,7 @@
       try {
         let selection = turn.selection;
         let context = turn.context;
-        const needsAsyncSheetSummary = mod === "SHEET" && (Number(context?.sheet?.totalCells) || 0) > 512;
+        const needsAsyncSheetSummary = mod === "SHEET" && (context?.sheet?.deferred === true || (Number(context?.sheet?.totalCells) || 0) > 512);
         if ((mod === "HWP" || needsAsyncSheetSummary) && copilotActions.extractContextAsync) {
           const fresh = await copilotActions.extractContextAsync(mod, { target: turn.request.target, frozenSelection: turn.frozenSelection });
           if (token !== activeRunToken) return;
@@ -898,6 +1325,10 @@
             if (smoother) smoother.push(text);
             else showStreamed(assistantEntry, text, token);
           },
+          onTelemetry: (ev) => {
+            if (token !== activeRunToken) return;
+            handleTelemetryEvent(mod, ev);
+          },
           onActiveRequestId: (id) => { activeRequestId = id; },
           onToolStep: (label) => {
             if (token !== activeRunToken) return;
@@ -959,10 +1390,14 @@
         assistantEntry.locations = explicitLocs;
         assistantEntry.piiProtected = Boolean(res?.piiProtected);
         assistantEntry.piiRedactedCount = Number(res?.piiRedactedCount) || 0;
+        assistantEntry.piiCategories = res?.piiCategories && typeof res.piiCategories === "object" ? res.piiCategories : null;
         if (!reviewOk) {
           assistantEntry.error = true;
           assistantEntry.reply = (res.review.issues || []).join("; ") || finalReply;
         }
+        // Clean up live telemetry cursor before applying/staging edits so instantApply leaves zero cursor layer behind.
+        cleanupTelemetryCursor({ immediate: true });
+        if (mod === "HWP") void copilotActions.clearHwpHighlight?.();
         if (mod === "PDF" && !isInstantApply() && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
           pdfPointing = true;
           presence?.setState("reading");
@@ -990,11 +1425,14 @@
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
+          cleanupTelemetryCursor({ immediate: true });
+          if (mod === "HWP") void copilotActions.clearHwpHighlight?.();
           const hasStagedReview = assistantEntry.change?.state === "pending" || assistantEntry.change?.state === "conflict";
           if (!hasStagedReview) {
             cameraFsm?.cancel?.();
             if (!pdfPointing) void presence?.exit();
           }
+          presence?.pushTicker?.(hasStagedReview ? "검토 준비 완료" : "완료", { completed: true });
           settleTurnClock(assistantEntry);
           threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });
@@ -1101,10 +1539,33 @@
       return turn ? finishTurn(turn) : undefined;
     }
 
-    function submitPrompt() {
+    async function submitPrompt() {
       const inputEl = byId("copilot-input");
+      const sendBtn = byId("btn-copilot-send");
       const prompt = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
+      if (!running && sendBtn?.disabled && isRemotePiiEgressBlocked()) {
+        setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+        return undefined;
+      }
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode === "block_egress") {
+        const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+        const isLocalProv = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind)?.isLocal === true;
+        if (!isLocalProv) {
+          if (draftPiiTimer !== null) {
+            (host.clearTimeout || clearTimeout)(draftPiiTimer);
+            draftPiiTimer = null;
+          }
+          if (draftPiiScannedText !== prompt) {
+            await scanDraftPii(prompt);
+          }
+          if (isRemotePiiEgressBlocked()) {
+            setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+            return undefined;
+          }
+        }
+      }
       composerSlashCtrl?.closeMenu?.();
       if (running) {
         if (panelExtras?.enqueue(prompt)) {
@@ -1127,10 +1588,13 @@
     function stopActiveRun() {
       if (!running) return;
       panelExtras?.onStop();
+      cleanupTelemetryCursor({ immediate: true });
+      void copilotActions.clearHwpHighlight?.();
       // 연출 중이면 쓰던 부분까지 남기고 멈춘다(요청은 이미 끝났다).
       if (copilotActions.isPerforming()) {
         copilotActions.stopPerformance();
         cameraFsm?.cancel?.();
+        syncPlaybackControls();
         return;
       }
       activeSmoother?.cancel();
@@ -1161,6 +1625,43 @@
         cursorToggleBtn.setAttribute("aria-pressed", isAiCursorHidden() ? "true" : "false");
         cursorToggleBtn.addEventListener("click", () => {
           setAiCursorHidden(!isAiCursorHidden());
+        });
+      }
+      byId("btn-copilot-playback-pause")?.addEventListener("click", () => {
+        if (!copilotActions.isPerforming?.()) return;
+        if (copilotActions.isPerformancePaused?.()) copilotActions.resumePerformance?.();
+        else copilotActions.pausePerformance?.();
+        syncPlaybackControls();
+      });
+      byId("btn-copilot-playback-skip")?.addEventListener("click", () => {
+        if (!copilotActions.isPerforming?.()) return;
+        copilotActions.skipPerformance?.();
+        syncPlaybackControls();
+      });
+      // Global Esc during STREAMING cancels the active turn cleanly when no modal dialog or popup menu owns Escape.
+      document.addEventListener("keydown", (ev) => {
+        if (!ev || ev.key !== "Escape" || !running) return;
+        if (typeof document.querySelector === "function") {
+          if (document.querySelector("dialog[open]")) return;
+          if (document.querySelector(".eo-copilot-popup:not([hidden]), #copilot-model-menu:not([hidden])")) return;
+        }
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        stopActiveRun();
+      }, true);
+      // Connect sheet viewport scroll to Rust readViewport mirror for session-backed ranges (200k-row sheets).
+      const sheetVp = byId("sheet-viewport");
+      if (sheetVp && typeof sheetVp.addEventListener === "function") {
+        let lastViewportSyncKey = "";
+        sheetVp.addEventListener("scroll", () => {
+          if (getActiveModule() !== "SHEET") return;
+          const sc = deps.getSheetController?.();
+          const vr = sc?.getCanvasOverlay?.()?.getVisibleRowRange?.();
+          const sh = deps.getActiveSheetName?.() || "";
+          const key = vr ? `${sh}:${vr.r0}:${vr.r1}:${vr.c0}:${vr.c1}` : `${sh}:${sheetVp.scrollTop}:${sheetVp.scrollLeft}`;
+          if (key === lastViewportSyncKey) return;
+          lastViewportSyncKey = key;
+          void copilotActions.syncVisibleSheetViewport?.(vr);
         });
       }
       scrollControl.bind();
@@ -1200,6 +1701,7 @@
         autoGrowTextarea(inputEl);
         renderWelcome();
         syncSendButton();
+        scheduleDraftPiiScan();
         panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
@@ -1273,6 +1775,7 @@
             const staged = pendingAuditEntry;
             if (staged?.change?.state === "pending") {
               const touchedRefs = [];
+              const touchedBlocks = [];
               if (record?.kind === "delta" && Array.isArray(record.sheets)) {
                 const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
                 for (const shEntry of record.sheets) {
@@ -1283,7 +1786,29 @@
                   }
                 }
               }
-              reviewCtrl.detectCollision?.(staged, { liveEpoch: epochAfter, touchedRefs });
+              if (staged.change.mod === "DOC" || staged.change.mod === "HWP") {
+                if (Array.isArray(record?.docBlockDelta?.afterBlocks)) {
+                  for (const blk of record.docBlockDelta.afterBlocks) {
+                    if (Number.isInteger(blk?.index)) touchedBlocks.push(blk.index);
+                  }
+                } else if (staged.change.baseBlockTexts) {
+                  const editor = byId("doc-editor");
+                  const liveBlocks = editor ? docBlocksOfEditor(editor) : [];
+                  const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+                  for (const key of Object.keys(staged.change.baseBlockTexts)) {
+                    const idx = Number(key);
+                    if (!Number.isInteger(idx) || idx < 0) continue;
+                    const liveEl = liveBlocks[idx];
+                    const liveTxt = liveEl
+                      ? (docHtml ? docHtml.serializeBlockForContext(liveEl) : String(liveEl.textContent || ""))
+                      : "";
+                    if (liveTxt !== String(staged.change.baseBlockTexts[key])) {
+                      touchedBlocks.push(idx);
+                    }
+                  }
+                }
+              }
+              reviewCtrl.detectCollision?.(staged, { liveEpoch: epochAfter, touchedRefs, touchedBlocks });
             }
           }
         },
@@ -1293,8 +1818,12 @@
       const bindAuditControls = () => {
         const setAuditStatus = (text) => {
           const el = byId("copilot-audit-status");
-          if (el) el.textContent = String(text || "");
+          if (!el) return;
+          const clean = String(text || "").trim();
+          el.textContent = clean;
+          el.hidden = !clean;
         };
+        setAuditStatus("");
         byId("btn-copilot-audit-verify")?.addEventListener("click", async () => {
           if (typeof invokeIpc !== "function") return;
           setAuditStatus("검증 중…");
@@ -1431,6 +1960,7 @@
       steerRun: pushSteeringMessage,
       skills: skillsStore,
       mcpClient,
+      scanDraftPii,
       revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };
   }

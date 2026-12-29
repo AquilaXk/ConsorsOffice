@@ -478,6 +478,32 @@ pub fn assemble_ordered_turns_with_volatile(
     loop_steps: &[LoopStep],
     merge_same_role: bool,
 ) -> Vec<TurnMessage> {
+    assemble_ordered_turns_with_volatile_and_images(
+        req,
+        prior_history,
+        context_block,
+        volatile_state,
+        user_prompt,
+        loop_steps,
+        merge_same_role,
+        req.vision_images(),
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "turn assembly accepts explicit prompt tiers and redacted vision images"
+)]
+pub fn assemble_ordered_turns_with_volatile_and_images(
+    req: &CopilotRunRequest,
+    prior_history: &[HistoryMessage],
+    context_block: &str,
+    volatile_state: &str,
+    user_prompt: &str,
+    loop_steps: &[LoopStep],
+    merge_same_role: bool,
+    vision_images: &[ImageInput],
+) -> Vec<TurnMessage> {
     let prompt_body = if user_prompt.is_empty() {
         req.prompt.as_str()
     } else {
@@ -493,7 +519,7 @@ pub fn assemble_ordered_turns_with_volatile(
         let single_turn = join_non_empty(&[context_block, volatile_state, prompt_body]);
         if let Some((turn_idx, _)) = builder.append("user", single_turn, false) {
             if let Some(turn) = builder.turns.get_mut(turn_idx) {
-                turn.images = req.vision_images().to_vec();
+                turn.images = vision_images.to_vec();
             }
         }
         if req.command.is_some() {
@@ -530,7 +556,7 @@ pub fn assemble_ordered_turns_with_volatile(
     let current_turn = join_non_empty(&[volatile_state, prompt_body]);
     if let Some((turn_idx, _)) = builder.append("user", current_turn, false) {
         if let Some(turn) = builder.turns.get_mut(turn_idx) {
-            turn.images = req.vision_images().to_vec();
+            turn.images = vision_images.to_vec();
         }
     }
 

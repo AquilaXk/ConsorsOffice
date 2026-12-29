@@ -175,6 +175,63 @@
 
   const REVIEW_ACTIONS = new Set(["accept", "insert-below", "reject", "keep", "discard", "keep_mine", "merge_ai"]);
 
+  const RANGE_SHEET_KINDS = new Set([
+    "sheet.apply_range_formula",
+    "sheet.normalize_column",
+    "sheet.merge_by_schema",
+    "sheet.format",
+  ]);
+
+  function parseRangeBoxFallback(rawRange) {
+    const parseBox = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.parseRangeBox1;
+    if (typeof parseBox === "function") return parseBox(rawRange);
+    const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    if (typeof parseRef !== "function") return null;
+    const cleaned = String(rawRange || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+    if (!cleaned) return null;
+    const parts = cleaned.split(":");
+    const a = parseRef(parts[0]);
+    if (!a) return null;
+    const b = parts[1] ? parseRef(parts[1]) : a;
+    if (!b) return null;
+    return {
+      r1: Math.min(a.row, b.row),
+      c1: Math.min(a.col, b.col),
+      r2: Math.max(a.row, b.row),
+      c2: Math.max(a.col, b.col),
+    };
+  }
+
+  function readBlockTextAt(source, idx) {
+    if (!source) return undefined;
+    if (Array.isArray(source)) return source[idx];
+    if (source instanceof Map) return source.get(idx);
+    if (typeof source === "object") {
+      if (Object.hasOwn(source, idx)) return source[idx];
+      if (Object.hasOwn(source, String(idx))) return source[String(idx)];
+    }
+    return undefined;
+  }
+
+  function compareBoxForOp(op, box) {
+    if (!op || !box || op.compareColumn === undefined || op.compareColumn === null || op.compareColumn === "") return null;
+    const colIndexFn = host.__CONSORSOFFICE_SHEET_REFS__?.colIndex;
+    let cmpCol = null;
+    if (Number.isInteger(op.compareColumn) && op.compareColumn >= 1 && op.compareColumn <= 16384) {
+      cmpCol = op.compareColumn;
+    } else if (typeof colIndexFn === "function") {
+      const letters = String(op.compareColumn).trim().toUpperCase().replace(/[^A-Z]/g, "");
+      const idx = letters ? colIndexFn(letters) : 0;
+      if (Number.isInteger(idx) && idx >= 1 && idx <= 16384) cmpCol = idx;
+    }
+    if (!cmpCol) return null;
+    const delta = cmpCol - box.c1;
+    const c1 = box.c1 + delta;
+    const c2 = box.c2 + delta;
+    if (c1 < 1 || c2 > 16384) return null;
+    return { r1: box.r1, r2: box.r2, c1, c2 };
+  }
+
   /** 연산 목록이 건드리는 셀 좌표·범위·문단 인덱스를 추출한다(충돌 감지용). */
   function extractTouchedTargets(mod, operations, activeSheet = "") {
     const ops = Array.isArray(operations) ? operations : [];
@@ -192,18 +249,26 @@
       }
       set.add(ref);
     };
-    const parseBox = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.parseRangeBox1;
     for (const op of ops) {
       if (!op || typeof op !== "object") continue;
       const kind = opKind(op);
       if (mod === "SHEET") {
-        const sh = String(op.sheet || activeSheet || "");
+        const sh = String(kind === "sheet.merge_by_schema" ? (op.targetSheet || activeSheet || "") : (op.sheet || activeSheet || ""));
         if (kind === "sheet.write" && Array.isArray(op.cells)) {
           for (const c of op.cells) addSheetRef(sh, c?.coord);
         } else if (kind === "sheet.note" && (op.coord || op.cell)) {
           addSheetRef(sh, op.coord || op.cell);
-        } else if (op.range && parseBox) {
-          const box = parseBox(op.range);
+        } else if (op.range) {
+          const box = parseRangeBoxFallback(op.range);
+          if (box) {
+            sheetRanges.push({ sheet: sh, ...box });
+            const cmpBox = compareBoxForOp(op, box);
+            if (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2)) {
+              sheetRanges.push({ sheet: sh, ...cmpBox });
+            }
+          }
+        } else if (kind === "sheet.merge_by_schema" && op.affectedBounds) {
+          const box = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.normalizeBoundsBox1?.(op.affectedBounds);
           if (box) sheetRanges.push({ sheet: sh, ...box });
         }
       } else if (mod === "DOC" || mod === "HWP") {
@@ -222,6 +287,11 @@
           const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
           const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start;
           for (let i = start; i <= Math.min(end, start + 2048); i += 1) docBlockIndices.add(i);
+        } else if (kind === "doc.insert_below" && Array.isArray(op.inserts)) {
+          for (const item of op.inserts) {
+            const idx = Number(item?.after);
+            if (Number.isInteger(idx) && idx >= 0) docBlockIndices.add(idx);
+          }
         }
       }
     }
@@ -229,8 +299,9 @@
   }
 
   /**
-   * `aiBaseRev` 대비 사용자 편집과의 셀·블록 단위 충돌을 판정한다.
-   * `touchedRefs` (예: `{ sheet, refs: ["B2"] }` 또는 `["Sheet1!B2"]`) 및 `touchedBlocks` (`[0, 2]`)를 비교한다.
+   * `aiBaseRev` 대비 사용자 편집과의 셀·범위(`sheetRanges`)·블록(`docBlocks`) 단위 충돌을 판정한다.
+   * `touchedRefs` (예: `{ sheet, refs: ["B2"] }` 또는 `["Sheet1!B2"]`) 및 `touchedBlocks` (`[0, 2]`),
+   * 그리고 `baseValues`/`sheetDataStore` 및 `baseBlockTexts`/`liveBlockTexts`를 모두 비교한다.
    */
   function detectStagedCollision(change, liveCtx = {}) {
     if (!change || !Array.isArray(change.operations) || change.operations.length === 0) {
@@ -256,14 +327,22 @@
         if (!coord) return;
         const key = `${sh}!${coord}`;
         if (seenCell.has(key)) return;
-        const directHit = targets.sheetRefs.get(sh)?.has(coord) === true
-          || (sh === activeSheet && targets.sheetRefs.get("")?.has(coord) === true);
+        const shKey = sh.toLowerCase();
+        const activeKey = activeSheet.toLowerCase();
+        let directHit = false;
+        for (const [k, refs] of targets.sheetRefs.entries()) {
+          const kNorm = String(k || "").toLowerCase();
+          if ((kNorm === shKey || (shKey === activeKey && kNorm === "")) && refs.has(coord)) {
+            directHit = true;
+            break;
+          }
+        }
         let rangeHit = false;
         if (!directHit && parseRef && targets.sheetRanges.length > 0) {
           const p = parseRef(coord);
           if (p) {
             rangeHit = targets.sheetRanges.some((box) =>
-              (!box.sheet || box.sheet === sh) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
+              (!box.sheet || String(box.sheet).toLowerCase() === shKey) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
             );
           }
         }
@@ -288,33 +367,64 @@
         for (const r of touched.refs) checkRef(touched.sheet || activeSheet, r);
       }
 
-      // Live baseValues comparison when explicit touchedRefs are absent.
-      if (conflictCells.length === 0 && change.baseValues && liveCtx.sheetDataStore) {
-        for (const [sh, refs] of targets.sheetRefs.entries()) {
+      // Live baseValues comparison across both direct sheetRefs and vector sheetRanges.
+      if (change.baseValues && liveCtx.sheetDataStore) {
+        const sheetsToCheck = new Set([...targets.sheetRefs.keys()]);
+        for (const box of targets.sheetRanges) sheetsToCheck.add(box.sheet || activeSheet);
+        for (const sh of sheetsToCheck) {
           const liveStore = liveCtx.sheetDataStore[sh] || {};
           const baseStore = change.baseValues[sh] || {};
-          for (const coord of refs) {
-            const prevRaw = String(baseStore[coord] ?? "");
-            const liveEntry = liveStore[coord];
-            const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
-            if (liveRaw !== prevRaw) checkRef(sh, coord);
+          const refs = targets.sheetRefs.get(sh);
+          if (refs) {
+            for (const coord of refs) {
+              const prevRaw = String(baseStore[coord] ?? "");
+              const liveEntry = liveStore[coord];
+              const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
+              if (liveRaw !== prevRaw) checkRef(sh, coord);
+            }
+          }
+          const boxesForSheet = targets.sheetRanges.filter((b) => !b.sheet || b.sheet === sh);
+          if (boxesForSheet.length > 0 && parseRef) {
+            const candidateCoords = new Set([...Object.keys(baseStore), ...Object.keys(liveStore)]);
+            for (const rawKey of candidateCoords) {
+              const coord = String(rawKey || "").trim().toUpperCase();
+              const p = parseRef(coord);
+              if (!p) continue;
+              const inAny = boxesForSheet.some((box) => p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2);
+              if (!inAny) continue;
+              const prevRaw = String(baseStore[rawKey] ?? baseStore[coord] ?? "");
+              const liveEntry = liveStore[rawKey] || liveStore[coord];
+              const liveRaw = liveEntry ? String(liveEntry.formula || liveEntry.value || "") : "";
+              if (liveRaw !== prevRaw) checkRef(sh, coord);
+            }
           }
         }
       }
     } else if (mod === "DOC" || mod === "HWP") {
+      const seenBlocks = new Map();
+      const addConflictBlock = (idx, extra = null) => {
+        if (!Number.isInteger(idx) || !targets.docBlockIndices.has(idx)) return;
+        const existing = seenBlocks.get(idx);
+        if (existing) {
+          if (extra) Object.assign(existing, extra);
+          return;
+        }
+        const rec = extra ? { index: idx, ...extra } : { index: idx };
+        seenBlocks.set(idx, rec);
+        conflictBlocks.push(rec);
+      };
       if (Array.isArray(liveCtx.touchedBlocks)) {
-        for (const idx of liveCtx.touchedBlocks) {
-          if (Number.isInteger(idx) && targets.docBlockIndices.has(idx)) {
-            conflictBlocks.push({ index: idx });
-          }
+        for (const item of liveCtx.touchedBlocks) {
+          const idx = typeof item === "number" ? item : Number(item?.index);
+          addConflictBlock(idx);
         }
       }
-      if (conflictBlocks.length === 0 && change.baseBlockTexts && Array.isArray(liveCtx.liveBlockTexts)) {
+      if (change.baseBlockTexts && liveCtx.liveBlockTexts) {
         for (const idx of targets.docBlockIndices) {
-          const prev = change.baseBlockTexts[idx];
-          const cur = liveCtx.liveBlockTexts[idx];
-          if (prev !== undefined && cur !== undefined && cur !== prev) {
-            conflictBlocks.push({ index: idx, before: prev, userText: cur });
+          const prev = readBlockTextAt(change.baseBlockTexts, idx);
+          const cur = readBlockTextAt(liveCtx.liveBlockTexts, idx);
+          if (prev !== undefined && cur !== undefined && String(cur) !== String(prev)) {
+            addConflictBlock(idx, { before: String(prev), userText: String(cur) });
           }
         }
       }
@@ -327,37 +437,92 @@
     };
   }
 
-  /** 충돌 셀·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
+  /** 충돌 셀·범위·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
   function filterConflictingOperations(mod, operations, conflictCells = [], conflictBlocks = [], activeSheet = "") {
+    const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    const normSheetKey = (s) => String(s || "").trim().toLowerCase();
+    const activeSheetKey = normSheetKey(activeSheet);
     const cellSet = new Set();
+    const conflictBySheet = new Map();
+    const addConflictEntry = (sheet, coord) => {
+      if (!coord) return;
+      const shKey = normSheetKey(sheet);
+      cellSet.add(`${shKey}!${coord}`);
+      if (!shKey || shKey === activeSheetKey) cellSet.add(coord);
+      let list = conflictBySheet.get(shKey);
+      if (!list) {
+        list = new Set();
+        conflictBySheet.set(shKey, list);
+      }
+      list.add(coord);
+    };
     for (const c of conflictCells) {
       if (typeof c === "string") {
-        const up = c.trim().toUpperCase();
-        cellSet.add(up);
-        const bang = up.indexOf("!");
-        if (bang > 0) cellSet.add(up.slice(bang + 1));
+        const trimmed = c.trim();
+        const bang = trimmed.indexOf("!");
+        if (bang > 0) addConflictEntry(trimmed.slice(0, bang), trimmed.slice(bang + 1).toUpperCase());
+        else addConflictEntry(activeSheet, trimmed.toUpperCase());
       } else if (c && typeof c === "object") {
         const coord = String(c.coord || c.cell || "").trim().toUpperCase();
         const sh = String(c.sheet || activeSheet || "");
-        if (coord) {
-          cellSet.add(`${sh}!${coord}`);
-          if (!sh || sh === activeSheet) cellSet.add(coord);
-        }
+        addConflictEntry(sh, coord);
       }
     }
     const blockSet = new Set(conflictBlocks.map((b) => (typeof b === "number" ? b : Number(b?.index))).filter(Number.isInteger));
+    const compareAscii = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
     const out = [];
     for (const op of Array.isArray(operations) ? operations : []) {
       if (!op || typeof op !== "object") continue;
       const kind = opKind(op);
-      if (mod === "SHEET" && kind === "sheet.write" && Array.isArray(op.cells)) {
-        const sh = String(op.sheet || activeSheet || "");
-        const kept = op.cells.filter((cell) => {
-          const coord = String(cell?.coord || "").trim().toUpperCase();
-          return !cellSet.has(`${sh}!${coord}`) && !cellSet.has(coord);
-        });
-        if (kept.length > 0) out.push({ ...op, cells: kept });
-        continue;
+      if (mod === "SHEET") {
+        const sh = String(kind === "sheet.merge_by_schema" ? (op.targetSheet || activeSheet || "") : (op.sheet || activeSheet || ""));
+        const shKey = normSheetKey(sh);
+        if (kind === "sheet.write" && Array.isArray(op.cells)) {
+          const kept = op.cells.filter((cell) => {
+            const coord = String(cell?.coord || "").trim().toUpperCase();
+            return !cellSet.has(`${shKey}!${coord}`) && !cellSet.has(coord);
+          });
+          if (kept.length > 0) out.push({ ...op, cells: kept });
+          continue;
+        }
+        if (kind === "sheet.note" && (op.coord || op.cell)) {
+          const coord = String(op.coord || op.cell).trim().toUpperCase();
+          if (cellSet.has(`${shKey}!${coord}`) || cellSet.has(coord)) continue;
+          out.push(op);
+          continue;
+        }
+        if (RANGE_SHEET_KINDS.has(kind) || op.range) {
+          const shConflicts = new Set([
+            ...(conflictBySheet.get(shKey) || []),
+            ...(shKey === activeSheetKey ? (conflictBySheet.get("") || []) : []),
+          ]);
+          if (shConflicts.size > 0) {
+            const box = op.range ? parseRangeBoxFallback(op.range) : null;
+            const cmpBox = box ? compareBoxForOp(op, box) : null;
+            const boxes = box ? (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2) ? [box, cmpBox] : [box]) : [];
+            const matched = [];
+            for (const coord of shConflicts) {
+              if (boxes.length === 0 || !parseRef) {
+                matched.push(coord);
+              } else {
+                const p = parseRef(coord);
+                if (p && boxes.some((b) => p.row >= b.r1 && p.row <= b.r2 && p.col >= b.c1 && p.col <= b.c2)) {
+                  matched.push(coord);
+                }
+              }
+            }
+            if (matched.length > 0) {
+              const area = box ? (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) : Infinity;
+              const mergedExclude = [...new Set([
+                ...(Array.isArray(op.excludeRefs) ? op.excludeRefs.map((r) => String(r || "").trim().toUpperCase()).filter(Boolean) : []),
+                ...matched,
+              ])].sort(compareAscii);
+              if (!cmpBox && mergedExclude.length >= area) continue;
+              out.push({ ...op, excludeRefs: mergedExclude });
+              continue;
+            }
+          }
+        }
       }
       if ((mod === "DOC" || mod === "HWP") && blockSet.size > 0) {
         if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -365,7 +530,33 @@
           if (kept.length > 0) out.push({ ...op, replacements: kept });
           continue;
         }
-        if ((kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment") && blockSet.has(Number(op.paragraphIndex ?? op.index))) {
+        if (kind === "doc.replace_paragraphs") {
+          const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+          const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start;
+          let hasHit = false;
+          for (let i = start; i <= Math.min(end, start + 2048); i += 1) {
+            if (blockSet.has(i)) { hasHit = true; break; }
+          }
+          if (hasHit) {
+            const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : null;
+            if (items && items.length === end - start + 1 && items.every((it) => typeof it === "string" || typeof it?.text === "string")) {
+              const keptReps = [];
+              for (let i = start; i <= end; i += 1) {
+                if (blockSet.has(i)) continue;
+                const it = items[i - start];
+                keptReps.push({ index: i, text: typeof it === "string" ? it : String(it.text ?? "") });
+              }
+              if (keptReps.length > 0) out.push({ op: "doc.replace_paragraphs", replacements: keptReps });
+            }
+            continue;
+          }
+        }
+        if (
+          (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph"
+            || kind === "doc.table" || kind === "doc.table_patch_rows"
+            || kind === "doc.suggest_redline" || kind === "doc.add_comment")
+          && blockSet.has(Number(op.paragraphIndex ?? op.index))
+        ) {
           continue;
         }
       }
@@ -736,7 +927,7 @@
       }
     }
 
-    async function accept(msg, { below = false } = {}) {
+    async function accept(msg, { below = false, conflictResolution = null } = {}) {
       await runVerifiedReview(msg, async (change, opsToApply, token) => {
         onPresenceState?.("editing");
         const applyOpts = typeof isInstantApply === "function"
@@ -755,7 +946,8 @@
           msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
         }
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
-        cameraFsm?.accept?.();
+        if (conflictResolution) cameraFsm?.resolveConflict?.(conflictResolution);
+        else cameraFsm?.accept?.();
         onReviewSettled?.(msg, "accepted");
         onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
         return !appliedRes.interrupted;
@@ -831,8 +1023,8 @@
       change.changes = copilotActions.buildChanges ? copilotActions.buildChanges(change.mod, nextOps) : change.changes;
       change.fingerprint = copilotActions.fingerprint(change.mod, nextOps);
       change.state = "pending";
-      cameraFsm?.resolveConflict?.(action);
-      await accept(msg);
+      // Keep cameraFsm in CONFLICT_REVIEW until accept() commits cleanly; resolveConflict fires post-commit inside accept().
+      await accept(msg, { conflictResolution: action });
       return true;
     }
 
@@ -972,6 +1164,7 @@
     adjustRemainingDocIndices,
     extractTouchedTargets,
     detectStagedCollision,
+    detectConflict: detectStagedCollision,
     filterConflictingOperations,
     createChangeReviewController,
     classifyEditMode,

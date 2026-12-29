@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "suite": "multi-app-golden",
+  "tasks": [
+    {
+      "id": "sheet-sumifs-recalc",
+      "module": "SHEET",
+      "description": "Forced xlsx6 formula recalc equivalence for SUMIFS, range formula, and column normalization",
+      "sheet": "Budget",
+      "cells": [
+        { "sheet": "Budget", "cell": "A1", "value": "부서" },
+        { "sheet": "Budget", "cell": "B1", "value": "분기" },
+        { "sheet": "Budget", "cell": "C1", "value": "금액" },
+        { "sheet": "Budget", "cell": "A2", "value": "영업" },
+        { "sheet": "Budget", "cell": "B2", "value": "Q1" },
+        { "sheet": "Budget", "cell": "C2", "value": "1200" },
+        { "sheet": "Budget", "cell": "A3", "value": "영업" },
+        { "sheet": "Budget", "cell": "B3", "value": "Q2" },
+        { "sheet": "Budget", "cell": "C3", "value": "1800" },
+        { "sheet": "Budget", "cell": "A4", "value": "개발" },
+        { "sheet": "Budget", "cell": "B4", "value": "Q1" },
+        { "sheet": "Budget", "cell": "C4", "value": "2500" },
+        { "sheet": "Budget", "cell": "A5", "value": "영업" },
+        { "sheet": "Budget", "cell": "B5", "value": "Q1" },
+        { "sheet": "Budget", "cell": "C5", "value": "900" },
+        { "sheet": "Budget", "cell": "E2", "value": "=SUMIFS(C2:C5,A2:A5,\"영업\",B2:B5,\"Q1\")" },
+        { "sheet": "Budget", "cell": "E3", "value": "=SUM(C2:C5)" },
+        { "sheet": "Budget", "cell": "E4", "value": "=IFERROR(E2/E3,0)" }
+      ],
+      "expectedValues": {
+        "Budget!E2": 2100,
+        "Budget!E3": 6400,
+        "Budget!E4": 0.328125
+      },
+      "tolerance": 1e-6
+    },
+    {
+      "id": "sheet-formula-overwrite-block",
+      "module": "SHEET",
+      "description": "Accidental formula-to-literal overwrite must fail dry-run unless user explicitly asks to freeze values",
+      "sheet": "Sheet1",
+      "existingCells": {
+        "A1": { "value": "100", "formula": "" },
+        "A2": { "value": "200", "formula": "" },
+        "A3": { "value": "300", "formula": "=SUM(A1:A2)" }
+      },
+      "proposedOps": [
+        { "kind": "sheet.write", "sheet": "Sheet1", "cells": [{ "coord": "A3", "raw": "300" }] }
+      ],
+      "expectedBlocked": true
+    },
+    {
+      "id": "sheet-large-selection-preserve",
+      "module": "SHEET",
+      "description": "Sheets with >512 cells preserve active selection cells alongside <1.5KB schemaSummary",
+      "rowCount": 40,
+      "colCount": 16,
+      "selectionRange": "B5:D8",
+      "maxSchemaSummaryBytes": 1536
+    },
+    {
+      "id": "doc-fuzzy-span-and-redline",
+      "module": "DOC",
+      "description": "4-stage fuzzy span recovery plus redline/comment dry-run with style/span preservation",
+      "paragraphs": [
+        "제1조 목적\n  본   규정은   예산 집행 절차를 정한다.\n제2조 적용 범위",
+        "예산 한도는 연간 1,200만원을 초과할 수 없다."
+      ],
+      "fuzzyTarget": "본 규정은 예산 집행 절차를 정한다.",
+      "proposedOps": [
+        { "kind": "doc.replace_span", "index": 0, "search": "본 규정은 예산 집행 절차를 정한다.", "replace": "본 규정은 분기별 예산 집행 절차를 정한다." },
+        { "kind": "doc.suggest_redline", "paragraphIndex": 1, "targetSpan": "1,200만원", "replacement": "1,500만원", "rationaleComment": "분기 예산 증액 반영" },
+        { "kind": "doc.add_comment", "paragraphIndex": 1, "targetSpan": "예산 한도", "text": "결재선 확인 필요" },
+        { "kind": "doc.format_span", "index": 1, "search": "예산 한도", "format": { "bold": true } }
+      ]
+    },
+    {
+      "id": "hwp-read-tools-and-multipage-table",
+      "module": "HWP",
+      "description": "read_hwp_outline and read_hwp_table_rows reachability plus multi-page table layout lint",
+      "expectedTools": ["read_hwp_outline", "read_hwp_table_rows"],
+      "tableLintOp": {
+        "rowCount": 24,
+        "inline": true,
+        "preserveLayout": false,
+        "repeatHeader": false
+      },
+      "expectedLintIssues": 3
+    },
+    {
+      "id": "multi-module-new-ops-and-pages-guard",
+      "module": "MULTI",
+      "description": "Validate new SLIDE/SHEET/BASE/BOARD ops through real Rust engine plus .pages lossy construct check",
+      "rustValidatedOps": {
+        "SLIDE": [
+          { "kind": "slide.update_element", "index": 0, "elementId": "el-1", "text": "수정 제목", "x": 80, "y": 60, "w": 300, "h": 90 },
+          { "kind": "slide.reorder", "fromIndex": 1, "toIndex": 0 },
+          { "kind": "slide.delete", "index": 1 }
+        ],
+        "SHEET": [
+          { "kind": "sheet.add_sheet", "name": "요약" },
+          { "kind": "sheet.rename_sheet", "sheet": "요약", "newName": "집계" },
+          { "kind": "sheet.delete_sheet", "sheet": "집계" }
+        ],
+        "BASE": [
+          { "kind": "base.delete_records", "rowIndices": [0, 1] }
+        ],
+        "BOARD": [
+          { "kind": "board.update_node", "nodeId": "n1", "text": "갱신 노드", "x": 40, "y": 50 },
+          { "kind": "board.delete_node", "nodeId": "n2" }
+        ]
+      }
+    }
+  ]
+}

@@ -49,6 +49,7 @@
   "test-copilot-edit-revision-pd708.mjs": 1,
   "test-copilot-edit-mode-pd386.mjs": 66,
   "test-copilot-edit-stage.mjs": 1,
+  "test-copilot-eval-harness.mjs": 4,
   "test-copilot-gaps-pd267.mjs": 1,
   "test-copilot-harness-destructive-verify.mjs": 1,
   "test-copilot-harness-loop-guard.mjs": 1,

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "suite": "trajectory-replay",
+  "scenarios": [
+    {
+      "id": "small-model-preamble-and-repair",
+      "description": "7B local model preamble-wrapped trailing-comma JSON repaired deterministically, plus unclosed JSON triggering needsStructuredRepair retry",
+      "preambleTrailingCommaRaw": "네, 요청하신 합계 수식을 작성했습니다.\n```json\n{\n  \"reply\": \"합계 수식을 넣었습니다.\",\n  \"operations\": [\n    {\"kind\": \"sheet.write\", \"sheet\": \"Sheet1\", \"cells\": [{\"coord\": \"C5\", \"raw\": \"=SUM(C2:C4)\",}],},\n  ],\n}\n```\n추가 확인이 필요하면 알려주세요.",
+      "brokenUnclosedRaw": "작업을 시작합니다:\n{\"reply\": \"수정 중\", \"operations\": [{\"kind\": \"sheet.write\"",
+      "repairedValidRaw": "{\"reply\": \"복구 후 합계 수식을 적용했습니다.\", \"operations\": [{\"kind\": \"sheet.write\", \"sheet\": \"Sheet1\", \"cells\": [{\"coord\": \"C5\", \"raw\": \"=SUM(C2:C4)\"}]}]}"
+    },
+    {
+      "id": "stuck-detector-and-doom-loop",
+      "description": "StuckDetector 5 patterns, cross-turn doom_loop (3x identical tool+args), and consecutiveMistakeCount (3x) circuit breaker",
+      "thresholds": {
+        "actionObservation": 4,
+        "actionError": 3,
+        "monologue": 3,
+        "oscillation": 6,
+        "doomLoop": 3,
+        "consecutiveMistakes": 3
+      }
+    },
+    {
+      "id": "proactive-compaction-pinned-goal",
+      "description": "Proactive 2-stage loop pruning preserves pinned initial user constraints while keeping cache prefix stable",
+      "initialGoal": "반드시 공문서 개조식 평서문과 3열 표 구조를 유지하고 금액은 원 단위로 표시하세요.",
+      "turnCount": 14,
+      "toolPayloadBytes": 16384
+    },
+    {
+      "id": "destructive-interrupt-gate",
+      "description": "Destructive ops trigger explicit confirmation gate even when instantApply is enabled",
+      "cases": [
+        {
+          "name": "sheet-delete-sheet",
+          "module": "SHEET",
+          "ops": [{ "kind": "sheet.delete_sheet", "sheet": "매출" }],
+          "expectedRequired": true
+        },
+        {
+          "name": "doc-table-delete-row",
+          "module": "HWP",
+          "ops": [{ "kind": "doc.table", "action": "delete_row", "index": 0, "row": 1 }],
+          "expectedRequired": true
+        },
+        {
+          "name": "sheet-formula-overwrite",
+          "module": "SHEET",
+          "ops": [{ "kind": "sheet.write", "sheet": "Sheet1", "cells": [{ "coord": "B2", "raw": "500" }] }],
+          "sheetDataStore": { "Sheet1": { "B2": { "value": "500", "formula": "=SUM(A1:A5)" } } },
+          "expectedRequired": true
+        },
+        {
+          "name": "safe-doc-append",
+          "module": "DOC",
+          "ops": [{ "kind": "doc.append", "blocks": [{ "text": "요약 문단" }] }],
+          "expectedRequired": false
+        }
+      ]
+    }
+  ]
+}

@@ -270,7 +270,7 @@ fn window_command_signatures_never_carry_a_path() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 12, "every window command is covered");
+    assert_eq!(checked, 14, "every window command is covered");
 }
 
 #[test]

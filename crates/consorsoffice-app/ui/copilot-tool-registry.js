@@ -202,7 +202,7 @@
       title: "문단 변경 추적 제안",
       description: "지정한 문단에서 일치하는 문구를 변경 추적(삭제/삽입)과 선택 메모로 제안합니다.",
       category: "edit",
-      modules: ["DOC"],
+      modules: ["DOC", "HWP"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -220,7 +220,7 @@
       title: "문단 검토 메모 추가",
       description: "지정한 문단의 일치 구간에 검토 메모를 추가합니다.",
       category: "edit",
-      modules: ["DOC"],
+      modules: ["DOC", "HWP"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -230,6 +230,19 @@
         text: { type: "string", minLength: 1 },
         author: { type: "string" },
       }, ["targetSpan", "text"]),
+    },
+    {
+      name: "hwp.fill_template_fields",
+      aliases: ["fill_template_fields"],
+      title: "HWP 공문서 양식 필드 채우기",
+      description: "HWP/HWPX 문서의 누름틀(CLICK_HERE) 및 자리표시자 필드를 일괄 채웁니다.",
+      category: "edit",
+      modules: ["HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        fields: { type: "array" },
+      }, ["fields"]),
     },
     {
       name: "doc.replace_paragraphs",
@@ -915,6 +928,44 @@
     } else if (kind === "doc.add_comment") {
       if (!String(op.targetSpan ?? "").trim() || !String(op.text ?? "").trim()) {
         issues.push(`연산 #${index + 1}(doc.add_comment): 대상 문구(targetSpan)와 메모(text)가 필요합니다.`);
+      }
+    } else if (kind === "hwp.fill_template_fields") {
+      const rawFields = Array.isArray(op.fields)
+        ? op.fields
+        : (op.fields && typeof op.fields === "object"
+          ? Object.entries(op.fields).map(([name, value]) => ({ name, value }))
+          : []);
+      if (rawFields.length === 0 || rawFields.length > 128) {
+        issues.push(`연산 #${index + 1}(hwp.fill_template_fields): fields는 1~128개여야 합니다.`);
+      } else {
+        const seenKeys = new Set();
+        let totalBytes = 0;
+        const utf8Len = host.__CONSORSOFFICE_COPILOT_TEXT__?.utf8ByteLength
+          || ((s) => String(s ?? "").length * 3);
+        for (let fIdx = 0; fIdx < rawFields.length; fIdx += 1) {
+          const item = rawFields[fIdx];
+          const key = String(item?.name ?? item?.field ?? item?.key ?? "").trim();
+          const val = String(item?.value ?? item?.text ?? "");
+          if (!key || utf8Len(key) > 128 || PDF_CONTROL_CHAR.test(key)) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 필드 #${fIdx + 1} 키가 올바르지 않습니다.`);
+            break;
+          }
+          if (seenKeys.has(key)) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 중복된 필드 키 '${key}'가 있습니다.`);
+            break;
+          }
+          seenKeys.add(key);
+          const valBytes = utf8Len(val);
+          if (valBytes > 8192) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 필드 '${key}' 값이 8KiB를 초과했습니다.`);
+            break;
+          }
+          totalBytes += utf8Len(key) + valBytes;
+          if (totalBytes > 128 * 1024) {
+            issues.push(`연산 #${index + 1}(hwp.fill_template_fields): 전체 필드 크기가 128KiB를 초과했습니다.`);
+            break;
+          }
+        }
       }
     } else if (kind === "doc.insert_below") {
       if (!Array.isArray(op.inserts) || op.inserts.length === 0) {

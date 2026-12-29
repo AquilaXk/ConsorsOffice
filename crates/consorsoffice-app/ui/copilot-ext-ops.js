@@ -1252,6 +1252,42 @@
       return res?.ok ? { appliedLength: res.appliedLength, cursorOffset: res.cursorOffset, caret: frameCaretRect(frame, res.caret) } : null;
     }
 
+    async function highlightHwpTarget(spec = {}) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return false;
+      const idx = Number.isInteger(Number(spec?.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
+      const entry = hwpEntryAt(idx);
+      try {
+        await hwp.call("highlightTarget", {
+          paragraphIndex: idx,
+          ...(entry ? {
+            target: {
+              kind: "body_paragraph",
+              section: entry.section,
+              paragraph: entry.paragraph,
+              charOffset: 0,
+              length: Array.from(String(entry.text || "")).length,
+            },
+          } : {}),
+          ...(spec?.label ? { label: String(spec.label).slice(0, 64) } : {}),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function clearHwpHighlight() {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return false;
+      try {
+        await hwp.call("clearHighlight", {});
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     async function readDocBlocksTool(mod, args, docBlocksOf) {
       const startIndex = Math.max(0, Number(args.startIndex) || 0);
       const rawSpan = Number.isInteger(args.endIndex) ? (args.endIndex - startIndex + 1) : (Number(args.count) || 50);
@@ -1865,6 +1901,8 @@
       hwpParagraphRect,
       hwpParagraphInfo,
       previewHwpText,
+      highlightHwpTarget,
+      clearHwpHighlight,
       boardExistingFrames,
       boardNewFrames,
     };

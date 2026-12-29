@@ -318,6 +318,11 @@
           if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
           const proxyToggle = byId("copilot-system-proxy-toggle");
           if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
+          const applyModeSel = byId("copilot-apply-mode");
+          if (applyModeSel && prefsStore) {
+            applyModeSel.value = prefsStore.getInstantApply() ? "instant" : "playback";
+            host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(applyModeSel);
+          }
           syncDialogInputs(false);
         });
         return;
@@ -863,6 +868,11 @@
         if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
         const proxyToggle = byId("copilot-system-proxy-toggle");
         if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
+        const applyModeSel = byId("copilot-apply-mode");
+        if (applyModeSel && prefsStore) {
+          applyModeSel.value = prefsStore.getInstantApply() ? "instant" : "playback";
+          host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(applyModeSel);
+        }
         clearKeyField();
         syncDialogInputs(false);
         instructions?.syncDialog?.();
@@ -1077,6 +1087,12 @@
         urlsByProvider: { [draft.kind]: providerBaseUrl },
         modelsByProvider: { [draft.kind]: providerModel },
       };
+      const applyModeSel = byId("copilot-apply-mode");
+      if (applyModeSel) {
+        const nextInstant = applyModeSel.value !== "playback";
+        patch.instantApply = nextInstant;
+        void prefsStore?.setInstantApply?.(nextInstant);
+      }
       if (draft.typedKey) {
         keysByProvider.set(draft.kind, draft.typedKey);
         keyUrlsByProvider.set(draft.kind, draft.baseUrl);
@@ -1185,6 +1201,7 @@
         byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
         byId("copilot-system-proxy-toggle")?.addEventListener("change", markDialogDirty);
         byId("copilot-lan-local-toggle")?.addEventListener("change", markDialogDirty);
+        byId("copilot-apply-mode")?.addEventListener("change", markDialogDirty);
         byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
           markDialogDirty();
           const kind = byId("copilot-provider-kind")?.value || "openai";

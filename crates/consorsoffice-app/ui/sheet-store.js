@@ -794,6 +794,21 @@
       return runOnSession(sheetsMap, req, "dryRun", () => {});
     }
 
+    // Bounded O(viewport) cell reader (sessionAction: "readViewport", converts 1-based UI coordinates to 0-based Rust wire format).
+    function readViewport(req = {}) {
+      const r0 = Math.max(0, Math.floor(Number(req.rowStart ?? 1)) - 1);
+      const r1 = Math.max(r0, Math.floor(Number(req.rowEnd ?? req.rowStart ?? 1)) - 1);
+      const c0 = Math.max(0, Math.floor(Number(req.colStart ?? 1)) - 1);
+      const c1 = Math.max(c0, Math.floor(Number(req.colEnd ?? req.colStart ?? 1)) - 1);
+      return callOpenSession("readViewport", {
+        ...(req.sheet ? { sheet: String(req.sheet) } : {}),
+        rowStart: r0,
+        rowEnd: r1,
+        colStart: c0,
+        colEnd: c1,
+      });
+    }
+
     // Compact <=1.5 KiB schema, column stats, and outlier summary of a sheet (sessionAction: "summarize").
     function summarizeSheet(sheetName, sheetsMapOrOpts) {
       const isOpts = Boolean(sheetsMapOrOpts && typeof sheetsMapOrOpts === "object" && ("sheetsMap" in sheetsMapOrOpts || "maxBytes" in sheetsMapOrOpts));
@@ -1131,6 +1146,7 @@
       linkTarget,
       callSheetAction: sessionCall, runWhatIf: (sheetsMap, request) => runOnSession(sheetsMap, request, "whatIf", () => {}),
       runDryRun,
+      readViewport,
       summarizeSheet,
       runVectorOp,
       sessionValue,

@@ -2543,6 +2543,46 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   border-radius: var(--copilot-radius-sm);
 }
 
+.eo-copilot-pii-shield {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x);
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  line-height: var(--copilot-leading-xs);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: var(--control-border-width) solid var(--ui-border);
+  border-radius: var(--control-radius);
+}
+
+.eo-copilot-pii-shield[data-pii-mode="block_egress"] {
+  color: var(--copilot-diff-deleted-fg);
+  background: var(--copilot-diff-deleted-bg);
+  border-color: var(--copilot-diff-deleted-border);
+}
+
+.eo-copilot-pii-shield[data-pii-mode="mandatory"] {
+  color: var(--copilot-diff-warning-fg);
+  background: var(--copilot-diff-warning-bg);
+  border-color: var(--copilot-diff-warning-border);
+}
+
+.eo-copilot-pii-shield[hidden] {
+  display: none;
+}
+
+.eo-copilot-playback-row {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+}
+
+.eo-copilot-playback-row[hidden] {
+  display: none;
+}
+
 /* ── Pages 모드 배지 · `@` 멘션 칩 · `/` 슬래시 메뉴 · 인라인 빠른 편집 바 ── */
 .eo-copilot-pages-row {
   display: flex;
@@ -3109,6 +3149,7 @@ del.eo-copilot-del + ins.eo-copilot-ins {
 /* 인라인 수식 감사 바 (Formula Audit Bar) */
 .eo-copilot-audit-bar {
   position: fixed;
+  max-width: calc(100vw - 24px);
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -3267,23 +3308,52 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
+  min-height: var(--control-height-sm);
   gap: var(--copilot-u-1_5);
-  padding: var(--copilot-u-1) var(--copilot-u-2_5);
-  background: var(--copilot-popover);
-  color: var(--copilot-foreground);
-  border: 1px solid var(--copilot-presence-border);
-  border-radius: var(--copilot-pill-radius);
+  padding: 0 var(--control-padding-x);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border: var(--control-border-width) solid var(--ui-border);
+  border-radius: var(--control-radius);
   box-shadow: var(--copilot-popover-ring);
   font-family: var(--font-family-ui);
-  font-size: var(--copilot-font-xs);
+  font-size: var(--control-font-size);
   line-height: var(--copilot-leading-xs);
   cursor: pointer;
+}
+
+.eo-copilot-follow-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--button-padding-x);
+  border: var(--button-border-width) solid var(--ui-border);
+  border-radius: var(--button-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  cursor: pointer;
+}
+
+.eo-copilot-follow-btn:hover {
+  background: var(--ui-hover);
+}
+
+.eo-copilot-follow-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+.eo-copilot-follow-btn[aria-pressed="true"] {
+  background: var(--ui-selected);
+  border-color: var(--accent-strong);
 }
 
 .eo-copilot-follow-pill:hover,
 .eo-copilot-edge-badge:hover,
 .eo-copilot-camera-badge:hover {
-  background: var(--copilot-presence-soft);
+  background: var(--ui-hover);
 }
 
 .eo-copilot-follow-pill:focus-visible,

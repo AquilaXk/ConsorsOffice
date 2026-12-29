@@ -10,6 +10,28 @@
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   const MAX_PROMPT_BYTES = 16384;
+  const PII_CATEGORY_LABELS = Object.freeze([
+    ["rrn", "주민번호"],
+    ["phone", "연락처"],
+    ["email", "이메일"],
+    ["card", "카드번호"],
+    ["account", "계좌번호"],
+    ["passport", "여권번호"],
+    ["driverLicense", "운전면허"],
+    ["bizNo", "사업자번호"],
+  ]);
+
+  function formatPiiBadgeLabel(categories, totalCount) {
+    if (categories && typeof categories === "object") {
+      const parts = [];
+      for (const [key, label] of PII_CATEGORY_LABELS) {
+        const n = Number(categories[key]) || 0;
+        if (n > 0) parts.push(`${label} ${n}`);
+      }
+      if (parts.length > 0) return `개인정보 보호 · ${parts.join(" · ")}`;
+    }
+    return `개인정보 보호 · ${Number(totalCount) || 0}건`;
+  }
   const RELATIVE_UNITS = Object.freeze([["day", 86400], ["hour", 3600], ["minute", 60], ["second", 0]]);
   const relativeFormat = new Intl.RelativeTimeFormat("ko", { numeric: "auto" });
 
@@ -216,7 +238,7 @@
       if (fold) body.appendChild(fold);
       if (!msg.pending && msg.piiProtected && Number(msg.piiRedactedCount) > 0) {
         const piiRow = mkEl("div", "eo-copilot-pii-row");
-        piiRow.appendChild(mkEl("span", "eo-copilot-pii-badge", `개인정보 보호 · ${Number(msg.piiRedactedCount)}건`));
+        piiRow.appendChild(mkEl("span", "eo-copilot-pii-badge", formatPiiBadgeLabel(msg.piiCategories, msg.piiRedactedCount)));
         const enterprisePiiMode = typeof hooks.getPiiMode === "function"
           ? hooks.getPiiMode()
           : (typeof hooks.getEnterprisePolicy === "function" ? hooks.getEnterprisePolicy()?.piiMode : "");

@@ -3288,7 +3288,7 @@
               </button>
               <button id="btn-copilot-revert-ai" type="button" class="eo-copilot-rev-quick-undo" hidden>AI 편집 되돌리기</button>
             </div>
-            <div id="copilot-revisions-drawer" class="eo-copilot-rev-drawer" role="region" aria-label="편집 리비전 목록" hidden>
+            <div id="copilot-revisions-drawer" class="eo-copilot-rev-drawer" role="region" aria-label="편집 기록 목록" hidden>
               <div class="eo-copilot-rev-head">
                 <span class="eo-copilot-rev-head-title">편집 기록</span>
                 <button id="btn-copilot-revisions-close" type="button" class="eo-copilot-icon-btn" data-icon="close" aria-label="편집 기록 닫기" title="닫기"></button>
@@ -3320,6 +3320,11 @@
               </div>
               <div id="copilot-selection-row" class="eo-copilot-sel-row" hidden>
                 <span id="copilot-selection-label" class="eo-copilot-sel-chip">A1</span>
+              </div>
+              <div id="copilot-pii-shield" class="eo-copilot-pii-shield" role="status" aria-live="polite" hidden></div>
+              <div id="copilot-playback-row" class="eo-copilot-playback-row" role="group" aria-label="재생 제어" hidden>
+                <button id="btn-copilot-playback-pause" type="button" class="eo-copilot-chip-btn" aria-pressed="false">일시 정지</button>
+                <button id="btn-copilot-playback-skip" type="button" class="eo-copilot-chip-btn">건너뛰기</button>
               </div>
               <div id="copilot-mention-row" class="eo-copilot-mention-row" role="list" aria-label="첨부된 문맥" hidden></div>
               <div id="copilot-vision-notice" class="eo-copilot-vision-notice" role="status" aria-live="polite" hidden></div>
@@ -6530,6 +6535,13 @@
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
           <div id="copilot-system-proxy-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-system-proxy-toggle" type="checkbox" checked /><span>시스템 프록시(HTTPS_PROXY) 사용</span></label></div>
           <div id="copilot-lan-local-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-lan-local-toggle" type="checkbox" /><span>사내망(LAN) 로컬 서버 허용</span></label></div>
+          <div id="copilot-apply-mode-row" class="dialog-row">
+            <label class="dialog-label" for="copilot-apply-mode">편집 적용 방식</label>
+            <select id="copilot-apply-mode" class="sb-combo dialog-select">
+              <option value="instant" selected>즉시 반영</option>
+              <option value="playback">단계별 재생</option>
+            </select>
+          </div>
           <div class="dialog-row">
             <label class="dialog-label" for="copilot-instruction-preset">문체</label>
             <select id="copilot-instruction-preset" class="sb-combo dialog-select">

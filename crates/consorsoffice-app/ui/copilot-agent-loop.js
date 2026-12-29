@@ -628,17 +628,102 @@
           }
         }
       }
-      for (const blk of liveBlocks) {
-        if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+
+      // Large-DOC O(touched + ±2 neighbors) slicing: avoid cloning entire 200p #doc-editor DOM twice per turn.
+      let opsForClone = operations;
+      let cacheScopeKey = "full";
+      const totalLive = liveBlocks.length;
+      if (totalLive > 16) {
+        const indexSet = new Set();
+        let canSlice = true;
+        const addWindow = (idx) => {
+          const lo = Math.max(0, idx - 2);
+          const hi = Math.min(totalLive - 1, idx + 2);
+          for (let i = lo; i <= hi; i += 1) indexSet.add(i);
+        };
+        for (const op of operations) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          if (kind === "doc.replace_span") {
+            const idx = Number(op?.index);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= totalLive) {
+              newIssues.push("대상을 찾을 수 없는 문단 인덱스입니다.");
+              return { ok: false, issues: newIssues };
+            }
+            addWindow(idx);
+          } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+            for (const rep of op.replacements) {
+              const idx = Number(rep?.index);
+              if (Number.isInteger(idx) && idx >= 0 && idx < totalLive) addWindow(idx);
+            }
+          } else if (kind === "doc.replace_paragraphs") {
+            const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+            const end = Number.isInteger(op.endIndex) ? Math.min(totalLive - 1, op.endIndex) : totalLive - 1;
+            if (end - start > 64) {
+              canSlice = false;
+              break;
+            }
+            const lo = Math.max(0, start - 2);
+            const hi = Math.min(totalLive - 1, end + 2);
+            for (let i = lo; i <= hi; i += 1) indexSet.add(i);
+          } else if (kind === "doc.append") {
+            if (totalLive > 0) addWindow(totalLive - 1);
+          }
+        }
+        if (canSlice && indexSet.size > 0 && indexSet.size < totalLive) {
+          const sortedIndices = Array.from(indexSet).sort((a, b) => a - b);
+          const remap = new Map();
+          sortedIndices.forEach((origIdx, localIdx) => {
+            remap.set(origIdx, localIdx);
+            const blk = liveBlocks[origIdx];
+            if (typeof blk?.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+          });
+          cacheScopeKey = "slice:" + sortedIndices.join(",");
+          opsForClone = operations.map((op) => {
+            const kind = String(op?.op || op?.type || op?.kind || "").trim();
+            if (kind === "doc.replace_span") {
+              return { ...op, index: remap.get(Number(op.index)) };
+            }
+            if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+              return {
+                ...op,
+                replacements: op.replacements.map((rep) => {
+                  const idx = Number(rep?.index);
+                  return remap.has(idx) ? { ...rep, index: remap.get(idx) } : rep;
+                }),
+              };
+            }
+            if (kind === "doc.replace_paragraphs") {
+              const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+              const end = Number.isInteger(op.endIndex) ? Math.min(totalLive - 1, op.endIndex) : totalLive - 1;
+              return {
+                ...op,
+                startIndex: remap.get(start) ?? 0,
+                endIndex: remap.get(end) ?? (sortedIndices.length - 1),
+              };
+            }
+            return op;
+          });
+        } else {
+          for (const blk of liveBlocks) {
+            if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+          }
+        }
+      } else {
+        for (const blk of liveBlocks) {
+          if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
+        }
       }
       try {
         const docCache = lintCacheFor(ctx, ctx.document);
-        const docBaseKey = clone.innerHTML;
+        const cloneDigest = typeof clone.innerHTML === "string"
+          ? clone.innerHTML
+          : Array.from(clone.children || []).map((c) => `${c.tagName}:${c.textContent || ""}`).join("\u0000");
+        const docBaseKey = `${cacheScopeKey}|${cloneDigest}`;
         let baseIssues = cachedLintBaseline(docCache, "DOC", docBaseKey, lintApi);
         if (!baseIssues) {
           baseIssues = storeLintBaseline(docCache, "DOC", docBaseKey, lintApi, await collectDocContainerLintIssues(clone, ctx, lintApi));
         }
-        applyDocOpsToClone(clone, operations, ctx);
+        applyDocOpsToClone(clone, opsForClone, ctx);
         const afterIssues = await collectDocContainerLintIssues(clone, ctx, lintApi);
         newIssues.push(...diffNewLintIssues(baseIssues, afterIssues));
       } catch (err) {
@@ -866,12 +951,56 @@
       return JSON.stringify(result);
     }
 
-    async function executeToolCalls(mod, toolCalls, compactor) {
+    function buildReadToolTelemetry(mod, tc) {
+      const name = String(tc?.name || "");
+      const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall;
+      const phaseLabel = typeof describeToolCall === "function" ? describeToolCall(tc) : name;
+      const ev = {
+        kind: "telemetry",
+        source: "read_tool",
+        tool: name,
+        module: mod,
+        phaseLabel,
+        cursorTarget: "",
+        affectedBounds: "",
+      };
+      if (name === "read_doc_blocks") {
+        const startIndex = Math.max(0, Number(tc.startIndex) || 0);
+        const endIndex = Number.isInteger(Number(tc.endIndex)) ? Math.max(startIndex, Number(tc.endIndex)) : startIndex;
+        ev.paragraphIndex = startIndex;
+        ev.startIndex = startIndex;
+        ev.endIndex = endIndex;
+        ev.cursorTarget = endIndex > startIndex ? `문단 ${startIndex + 1}~${endIndex + 1}` : `문단 ${startIndex + 1}`;
+      } else if (name === "read_sheet_range" || name === "read_sheet_cells" || name === "find_sheet_cells") {
+        const sheet = typeof tc.sheet === "string" ? tc.sheet : "";
+        const range = typeof tc.range === "string" ? tc.range : "";
+        ev.sheet = sheet;
+        ev.range = range;
+        ev.affectedBounds = range;
+        ev.cursorTarget = range ? (sheet ? `${sheet}!${range}` : range) : String(tc.query || sheet || "");
+      } else if (name === "read_hwp_outline" || name === "read_hwp_table_rows" || name === "read_table_rows" || name.startsWith("read_hwp_")) {
+        const idx = Number(tc.index ?? tc.paragraphIndex ?? 0);
+        ev.paragraphIndex = Number.isInteger(idx) && idx >= 0 ? idx : 0;
+        ev.cursorTarget = name === "read_hwp_outline" ? "HWP 개요" : `문단 ${ev.paragraphIndex + 1}`;
+      } else if (name === "read_slides") {
+        const start = Math.max(0, Number(tc.start) || 0);
+        ev.slideIndex = start;
+        ev.cursorTarget = `슬라이드 ${start + 1}`;
+      } else if (name === "search_pdf_pages") {
+        ev.cursorTarget = String(tc.query || "");
+      }
+      return ev;
+    }
+
+    async function executeToolCalls(mod, toolCalls, compactor, onTelemetry) {
       const chunks = [];
       for (const tc of toolCalls) {
         if (!tc || typeof tc !== "object") continue;
         const name = String(tc.name || "");
         const argStr = formatToolArgsSummary(tc);
+        if (!isMcpClientCall(tc) && typeof onTelemetry === "function") {
+          onTelemetry(buildReadToolTelemetry(mod, tc));
+        }
         try {
           if (isMcpClientCall(tc)) {
             if (typeof mcpClient?.callTool !== "function") {
@@ -973,6 +1102,7 @@
         newSubRequestId,
         isCancelled,
         onStreamText,
+        onTelemetry,
         onActiveRequestId,
         onToolStep,
         onPresenceState,
@@ -1055,6 +1185,7 @@
           ? streamApi.createStreamSession({
             requestId: reqId,
             onText: (text) => onStreamText?.(text),
+            onTelemetry: (ev) => onTelemetry?.({ ...ev, source: "stream", module: baseReq.module }),
           })
           : null;
 
@@ -1119,13 +1250,13 @@
         // 1. On-demand read tool execution when the model asked to inspect more context first.
         if (toolCalls.length > 0 && ops.length === 0 && turnIdx + 1 < MAX_TURNS) {
           onPresenceState?.("reading");
-          const toolJson = await executeToolCalls(baseReq.module, toolCalls, compactor);
+          const toolJson = await executeToolCalls(baseReq.module, toolCalls, compactor, onTelemetry);
           if (isCancelled()) return null;
           const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__.describeToolCall;
           for (const tc of toolCalls) {
             const stepLabel = describeToolCall(tc);
             onToolStep?.(stepLabel);
-            onTickerUpdate?.(stepLabel, { completed: true });
+            onTickerUpdate?.(stepLabel, { completed: false });
           }
           const calledNames = toolCalls
             .map((tc) => `${String(tc?.name || "")}(${formatToolArgsSummary(tc)})`)

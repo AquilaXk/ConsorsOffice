@@ -56,6 +56,7 @@
     let collision = false;
     let targetLabel = "";
     let targetDirection = null;
+    let targetAnchor = null;
     let lastResolution = null;
 
     const listeners = new Set();
@@ -72,6 +73,7 @@
         collision,
         targetLabel,
         targetDirection,
+        targetAnchor,
         lastResolution,
       });
     }
@@ -97,10 +99,11 @@
       collision = false;
       targetLabel = "";
       targetDirection = null;
+      targetAnchor = null;
       lastResolution = resolution;
     }
 
-    function startRun({ aiBaseRev: baseRev, targetLabel: label, targetDirection: direction } = {}) {
+    function startRun({ aiBaseRev: baseRev, targetLabel: label, targetDirection: direction, targetAnchor: anchor } = {}) {
       if (phase !== STATES.IDLE) return false;
       const prev = getState();
       phase = STATES.STREAMING;
@@ -112,6 +115,7 @@
       collision = false;
       targetLabel = normalizeTargetLabel(label);
       targetDirection = normalizeDirection(direction);
+      targetAnchor = anchor && typeof anchor === "object" ? { ...anchor } : null;
       lastResolution = null;
       notify(prev);
       return true;
@@ -157,15 +161,22 @@
       return true;
     }
 
-    function updateTarget({ targetLabel: label, targetDirection: direction } = {}) {
+    function updateTarget(arg = {}) {
       // Invariant 4 (CameraFreeWhenIdle): IDLE keeps empty targetLabel and null targetDirection.
       if (phase === STATES.IDLE) return false;
-      const nextLabel = label !== undefined ? normalizeTargetLabel(label) : targetLabel;
-      const nextDirection = direction !== undefined ? normalizeDirection(direction) : targetDirection;
-      if (nextLabel === targetLabel && nextDirection === targetDirection) return false;
+      const rawLabel = arg.targetLabel !== undefined ? arg.targetLabel : arg.label;
+      const rawDirection = arg.targetDirection !== undefined ? arg.targetDirection : arg.direction;
+      const hasAnchor = Object.hasOwn(arg, "targetAnchor") || Object.hasOwn(arg, "anchor");
+      const rawAnchor = arg.targetAnchor !== undefined ? arg.targetAnchor : arg.anchor;
+      const nextLabel = rawLabel !== undefined ? normalizeTargetLabel(rawLabel) : targetLabel;
+      const nextDirection = rawDirection !== undefined ? normalizeDirection(rawDirection) : targetDirection;
+      const nextAnchor = hasAnchor ? (rawAnchor && typeof rawAnchor === "object" ? { ...rawAnchor } : null) : targetAnchor;
+      const anchorChanged = hasAnchor && JSON.stringify(nextAnchor) !== JSON.stringify(targetAnchor);
+      if (nextLabel === targetLabel && nextDirection === targetDirection && !anchorChanged) return false;
       const prev = getState();
       targetLabel = nextLabel;
       targetDirection = nextDirection;
+      targetAnchor = nextAnchor;
       notify(prev);
       return true;
     }

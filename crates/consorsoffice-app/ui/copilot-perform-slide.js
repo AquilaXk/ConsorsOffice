@@ -377,7 +377,7 @@
       async function drawObject(layer, target) {
         const stage = byId("slide-stage-box");
         const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;
-        if (spatial?.focusSlideArea && stage) {
+        if ((!session.canAutoScroll || session.canAutoScroll()) && spatial?.focusSlideArea && stage) {
           await spatial.focusSlideArea(stage, frameOf(target.element), {
             cursor,
             reducedMotion: Boolean(session.isReducedMotion?.()),
@@ -404,7 +404,7 @@
         const stage = byId("slide-stage-box");
         const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;
         const size = api.stageSizeOf(aspectOf());
-        if (spatial?.focusSlideArea && stage) {
+        if ((!session.canAutoScroll || session.canAutoScroll()) && spatial?.focusSlideArea && stage) {
           await spatial.focusSlideArea(stage, frameOf(target.element), {
             cursor,
             reducedMotion: Boolean(session.isReducedMotion?.()),

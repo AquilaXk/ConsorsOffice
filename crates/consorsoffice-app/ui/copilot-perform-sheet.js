@@ -151,7 +151,9 @@
       // 현재 시트에서 범위를 보여 줄 수 있으면 그 사각형을, 없으면 `null`을 돌려준다(그러면 그 단계는 연출 없이 지나간다).
       function rangeRect(target) {
         if (target.sheet !== getActiveSheetName()) return null;
-        document.querySelector(`#sheet-grid td[data-cell="${refs().colName(target.box.c1)}${target.box.r1}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (!session.canAutoScroll || session.canAutoScroll()) {
+          document.querySelector(`#sheet-grid td[data-cell="${refs().colName(target.box.c1)}${target.box.r1}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        }
         return boxRect(target.box);
       }
 

@@ -147,7 +147,9 @@
     }
 
     function openLayerPopover() {
-      if (!layer || typeof layer.showPopover !== "function") return;
+      if (!layer) return;
+      if (layer.dataset) layer.dataset.auditBarVisible = "true";
+      if (typeof layer.showPopover !== "function") return;
       try {
         if (!layer.hasAttribute?.("popover")) layer.setAttribute("popover", "manual");
         layer.showPopover();
@@ -157,7 +159,11 @@
     }
 
     function closeLayerPopover() {
-      if (!layer || typeof layer.hidePopover !== "function") return;
+      if (!layer) return;
+      if (layer.dataset) delete layer.dataset.auditBarVisible;
+      const cameraVisible = layer.dataset?.cameraBadgeVisible === "true"
+        || Boolean(layer.querySelector?.(".eo-copilot-camera-badge:not([hidden])"));
+      if (cameraVisible || typeof layer.hidePopover !== "function") return;
       try {
         layer.hidePopover();
       } catch {

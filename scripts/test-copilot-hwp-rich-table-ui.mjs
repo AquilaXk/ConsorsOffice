@@ -555,9 +555,10 @@ test("HWP documentGeneration change detection blocks stale undo after manual edi
   assert.equal(undoCalls.length, 3, "stale undo must not invoke edit:undo");
 });
 
-test("HWP tool registry excludes DOC-only redline and comment tools", () => {
+test("HWP tool registry includes synced redline, comment, and template field tools", () => {
   const env = createUiEnv("copilot-tool-registry.js");
   const registry = env.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
-  assert.deepEqual(registry.getTool("doc.suggest_redline").modules, ["DOC"]);
-  assert.deepEqual(registry.getTool("doc.add_comment").modules, ["DOC"]);
+  assert.deepEqual(registry.getTool("doc.suggest_redline").modules, ["DOC", "HWP"]);
+  assert.deepEqual(registry.getTool("doc.add_comment").modules, ["DOC", "HWP"]);
+  assert.deepEqual(registry.getTool("hwp.fill_template_fields").modules, ["HWP"]);
 });

@@ -451,6 +451,7 @@
       restoreSnapshot,
       applySheetDelta,
       applyDocBlockDelta,
+      revertHwpEdit,
       canRestoreSnapshot,
       commitDeferredUndoSnapshot,
       getHistoryMutationEpoch,
@@ -477,9 +478,9 @@
         changeCount: entry.changeCount,
         at: entry.at,
         epochAfter: entry.epochAfter,
-        hasBeforeSnapshot: Boolean(entry.beforeSnapshot || entry.sheetDeltaRecord || entry.docBlockDelta),
+        hasBeforeSnapshot: Boolean(entry.beforeSnapshot || entry.sheetDeltaRecord || entry.docBlockDelta || entry.hwpEmbed),
         hasAfterSnapshot: Boolean(entry.afterSnapshot || entry.sheetDeltaAfter || entry.sheetDeltaRecord || entry.docBlockDelta),
-        storageKind: entry.sheetDeltaRecord ? "sheet-delta" : entry.docBlockDelta ? "doc-delta" : "snapshot",
+        storageKind: entry.sheetDeltaRecord ? "sheet-delta" : entry.docBlockDelta ? "doc-delta" : entry.hwpEmbed ? "hwp-embed" : "snapshot",
         revertedRevisionId: entry.revertedRevisionId,
         clonedFromRevisionId: entry.clonedFromRevisionId,
         revertedById: entry.revertedById,
@@ -700,12 +701,46 @@
       return true;
     }
 
-    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, record, sheetDeltaRecord, afterSheetDeltaRecord, docBlockDelta, epochAfter } = {}) {
+    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, record, sheetDeltaRecord, afterSheetDeltaRecord, docBlockDelta, hwpEmbed, afterGeneration, undoSteps, epochAfter } = {}) {
       const rawSheetDelta = hasSheetDeltaPayload(sheetDeltaRecord)
         ? sheetDeltaRecord
         : (hasSheetDeltaPayload(record) ? record : null);
       const rawDocDelta = isDocBlockDelta(docBlockDelta) ? docBlockDelta : null;
       const mod = String(module || rawDocDelta?.module || rawSheetDelta?.view?.activeModule || getActiveModule?.() || "DOC");
+
+      if (hwpEmbed === true) {
+        const locs = normalizeLocations(locations, "HWP");
+        const seq = nextSeq++;
+        const epoch = Number.isInteger(epochAfter)
+          ? epochAfter
+          : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+        return appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "ai",
+          kind: "edit",
+          module: "HWP",
+          label: String(label || defaultAiLabel("HWP", locs)),
+          turnId: turnId ? String(turnId) : null,
+          locations: locs,
+          changeCount: Math.max(1, locs.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: null,
+          sheetDeltaAfter: null,
+          docBlockDelta: null,
+          hwpEmbed: true,
+          hwpAfterGeneration: Number.isFinite(Number(afterGeneration)) ? Number(afterGeneration) : null,
+          hwpUndoSteps: Number.isInteger(Number(undoSteps)) && Number(undoSteps) > 0 ? Number(undoSteps) : 1,
+          revertedRevisionId: null,
+          clonedFromRevisionId: null,
+          revertedById: null,
+          includedHumanIds: [],
+          bytes: 512,
+        });
+      }
 
       if (rawSheetDelta) {
         let locs = normalizeLocations(locations, mod);
@@ -849,7 +884,7 @@
       if (rev.revertedById) {
         return { ok: false, reason: "이미 되돌린 AI 편집입니다." };
       }
-      if (!rev.beforeSnapshot && !rev.sheetDeltaRecord && !rev.docBlockDelta) {
+      if (!rev.beforeSnapshot && !rev.sheetDeltaRecord && !rev.docBlockDelta && !rev.hwpEmbed) {
         return { ok: false, reason: "되돌릴 이전 스냅숏이 없습니다." };
       }
       const subsequentHuman = entries
@@ -990,6 +1025,7 @@
     function collapseDocBlockDeltaChain(targetIdx, targetMode) {
       const targetMod = entries[targetIdx]?.docBlockDelta?.module || entries[targetIdx]?.module || "DOC";
       const targetByIndex = new Map();
+      let baseSnapshotToRestore = null;
       const applyList = (list) => {
         if (!Array.isArray(list)) return;
         for (const item of list) {
@@ -999,7 +1035,21 @@
         }
       };
       if (targetMode === "before") {
-        for (let i = entries.length - 1; i >= targetIdx; i -= 1) {
+        // If any subsequent entry stored a full beforeSnapshot, restore the earliest one first
+        // (it captures the exact state after targetIdx and before all subsequent full-snapshot edits),
+        // then apply remaining docBlockDeltas from that point down to targetIdx.
+        let earliestFullSnapIdx = -1;
+        for (let i = targetIdx + 1; i < entries.length; i += 1) {
+          if (!entries[i].docBlockDelta && entries[i].beforeSnapshot) {
+            earliestFullSnapIdx = i;
+            break;
+          }
+        }
+        const startIdx = earliestFullSnapIdx >= 0 ? earliestFullSnapIdx - 1 : entries.length - 1;
+        if (earliestFullSnapIdx >= 0) {
+          baseSnapshotToRestore = entries[earliestFullSnapIdx].beforeSnapshot;
+        }
+        for (let i = startIdx; i >= targetIdx; i -= 1) {
           if (!entries[i].docBlockDelta) return null;
           applyList(entries[i].docBlockDelta.beforeBlocks);
         }
@@ -1016,6 +1066,7 @@
       const indices = Array.from(targetByIndex.keys()).sort((a, b) => a - b);
       return {
         module: targetMod,
+        baseSnapshotToRestore,
         afterBlocks: indices.map((index) => ({
           index,
           node: targetByIndex.get(index) === undefined || targetByIndex.get(index) === null
@@ -1026,8 +1077,12 @@
     }
 
     async function applyDocBlockDeltaTransition({ targetIdx, targetMode, module, label, turnId, locations, revertedRevisionId, clonedFromRevisionId, includedHumanIds }) {
+      finalizeTailSnapshot();
       const targetPatch = collapseDocBlockDeltaChain(targetIdx, targetMode);
       if (!targetPatch) return null;
+      if (targetPatch.baseSnapshotToRestore && typeof restoreSnapshot === "function") {
+        await restoreSnapshot(cloneSnapshot(targetPatch.baseSnapshotToRestore), undefined, { keepProtections: true, source: "undo" });
+      }
       let beforeBlocks = [];
       if (typeof applyDocBlockDelta === "function") {
         const res = await applyDocBlockDelta(targetPatch, {
@@ -1157,7 +1212,46 @@
       const idx = findIndexById(revisionId);
       const rev = entries[idx];
       let res = null;
-      if (rev.sheetDeltaRecord) {
+      if (rev.hwpEmbed) {
+        if (typeof revertHwpEdit !== "function") {
+          return { ok: false, reason: "HWP 편집기 되돌리기 경로를 사용할 수 없습니다." };
+        }
+        const reverted = await revertHwpEdit({
+          turnId: rev.turnId,
+          afterGeneration: rev.hwpAfterGeneration,
+          undoSteps: rev.hwpUndoSteps || 1,
+        });
+        if (!reverted) {
+          return { ok: false, reason: "HWP 문서가 변경되어 되돌릴 수 없습니다." };
+        }
+        const seq = nextSeq++;
+        const epoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch;
+        const appended = appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "human",
+          kind: "revert",
+          module: "HWP",
+          label: `AI 편집 되돌리기 (#${rev.seq})`,
+          turnId: rev.turnId || null,
+          locations: normalizeLocations(rev.locations, "HWP"),
+          changeCount: Math.max(1, rev.locations.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: null,
+          sheetDeltaAfter: null,
+          docBlockDelta: null,
+          hwpEmbed: false,
+          revertedRevisionId: rev.id,
+          clonedFromRevisionId: rev.id,
+          revertedById: null,
+          includedHumanIds: Array.isArray(info.subsequentHumanIds) ? [...info.subsequentHumanIds] : [],
+          bytes: 512,
+        });
+        res = { ok: true, revision: appended };
+      } else if (rev.sheetDeltaRecord) {
         res = await applySheetDeltaTransition({
           targetIdx: idx,
           targetMode: "before",
@@ -1313,7 +1407,7 @@
     function latestRevertibleAiRevision() {
       for (let i = entries.length - 1; i >= 0; i -= 1) {
         const e = entries[i];
-        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && (e.beforeSnapshot || e.sheetDeltaRecord || e.docBlockDelta)) {
+        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && (e.beforeSnapshot || e.sheetDeltaRecord || e.docBlockDelta || e.hwpEmbed)) {
           return publicView(e);
         }
       }

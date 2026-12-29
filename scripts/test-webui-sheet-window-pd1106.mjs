@@ -132,9 +132,12 @@ test("the shell keeps one document per window and has no window-hide command", (
   const commands = read("crates/consorsoffice-desktop/src/window_commands.rs");
   const openFn = commands.slice(commands.indexOf("pub async fn open_document_window"), commands.indexOf("pub async fn arrange_document_windows"));
   assert.match(openFn, /recover: Option<String>/);
-  assert.match(openFn, /create_new_window_with_recovery\(&app, kind, Some\(id\)\)/);
+  assert.match(openFn, /create_new_window_with_options\(/);
   assert.match(openFn, /create_new_window\(&app, kind\)/);
-  assert.equal(/attach|share|session/i.test(openFn), false, "there is no attach-to-running-window path");
+  assert.equal(/attach|session/i.test(openFn), false, "there is no attach-to-running-window path");
+  const optionsFn = commands.slice(commands.indexOf("fn create_new_window_with_options"), commands.indexOf("fn remembered_geometry"));
+  assert.match(optionsFn, /\(Some\(group\), Some\(src\)\) if kind == WindowKind::Doc =>/);
+  assert.match(optionsFn, /if kind == WindowKind::Doc \{\s*locked\(&state\.files\)\.clone_to\(src, &label\);/);
 
   const appCommands = read("crates/consorsoffice-desktop/src/app_commands.rs");
   assert.match(appCommands, /"open_document_window"/);

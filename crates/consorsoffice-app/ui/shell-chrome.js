@@ -436,15 +436,15 @@
     return p.name !== "studio-cmd" || typeof applies !== "function" || applies(p.argument, commandModule);
   }
 
-  // Native menu items safe while document 읽기 모드 (PD-465) is active: exiting reading mode,
-  // copying, zooming, theme, printing, opening another document/window and closing the window.
+  // Native menu items safe while document 읽기 모드 (PD-465, PD-1121) is active: exiting reading mode,
+  // finding, opening the navigation pane, copying, zooming, theme, printing, opening another document/window and closing the window.
   const DOC_READING_ALLOWED_NATIVE_IDS = new Set([
     "app:about",
     "file:new", "file:new-doc", "file:new-pages", "file:new-hwp", "file:new-sheet", "file:new-slide",
     "file:new-base", "file:new-board", "file:new-pdf", "file:new-conv",
     "file:open", "file:open-recent", "file:print", "file:print-preview", "file:close",
-    "edit:copy",
-    "view:doc-reading", "view:doc-fullscreen",
+    "edit:copy", "edit:find",
+    "view:doc-reading", "view:doc-fullscreen", "view:outline",
     "view:zoom-in", "view:zoom-out", "view:zoom-100", "view:zoom-fit-page", "view:zoom-fit-width",
     "view:theme-system", "view:theme-light", "view:theme-dark", "view:theme-toggle",
     "help:update-check",

@@ -166,6 +166,7 @@
       if (dialogId === "outline-dialog") {
         panelHooks.renderModuleOutline?.(getActiveModule());
         host.__CONSORSOFFICE_DOCKED_PANELS__?.openDocked?.("outline-dialog", document);
+        host.__CONSORSOFFICE_DOC_READING_MODE__?.onOutlineOpened?.();
         return;
       }
       const dialog = document.getElementById(dialogId);

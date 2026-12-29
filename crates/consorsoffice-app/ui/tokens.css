@@ -599,6 +599,8 @@
   --space-8: 16px;
   --space-10: 20px;
   --space-12: 24px;
+  /* 읽기 모드 열 레이아웃 (PD-465, PD-1121): the paper inset around the reading columns, matching the 40px top/bottom inset. */
+  --reading-page-padding: 40px;
 
   /* 모서리 */
   --radius-xs: 2px;

@@ -211,7 +211,7 @@
       document.querySelector(".studio-menubar")?.addEventListener("keydown", onMenubarKeydown);
       document.addEventListener("click", (ev) => {
         if (!openMenu()) return;
-        if (!ev?.target?.closest?.(".studio-menubar")) closeAll();
+        if (!ev?.target?.closest?.(".studio-menubar, .doc-reading-bar")) closeAll();
       });
       host.addEventListener("keydown", onEscape);
     }

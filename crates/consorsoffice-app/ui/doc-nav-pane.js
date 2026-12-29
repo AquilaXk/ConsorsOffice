@@ -549,7 +549,10 @@
       return !sectionNodesOf(sourceNode).includes(targetNode);
     }
 
+    const isReadingMode = () => Boolean(document.getElementById("app")?.dataset?.docReading);
+
     function reorderHeadingSection(sourceNode, targetNode, where) {
+      if (isReadingMode()) return false;
       if (!canDropHeading(sourceNode, targetNode)) return false;
       const parent = sourceNode.parentNode;
       if (!parent) return false;
@@ -570,7 +573,7 @@
     }
 
     function keyboardReorderHeading(at, delta) {
-      if (!outlineWordDoc) return;
+      if (!outlineWordDoc || isReadingMode()) return;
       const src = currentOutlineItems[at]?.node;
       const dest = currentOutlineItems[at + delta]?.node;
       if (!src || !dest) return;
@@ -867,14 +870,15 @@
       if (!menu) return;
       const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
       const level = Math.max(1, Math.min(9, model?.outlineLevelOf?.(node) || 1));
+      const readOnly = isReadingMode();
       menu.replaceChildren();
-      appendNavMenuItem(menu, { label: "수준 올리기(M)", disabled: level <= 1, run: () => changeHeadingLevel(node, -1) });
-      appendNavMenuItem(menu, { label: "수준 내리기(T)", disabled: level >= 9, run: () => changeHeadingLevel(node, 1) });
+      appendNavMenuItem(menu, { label: "수준 올리기(M)", disabled: readOnly || level <= 1, run: () => changeHeadingLevel(node, -1) });
+      appendNavMenuItem(menu, { label: "수준 내리기(T)", disabled: readOnly || level >= 9, run: () => changeHeadingLevel(node, 1) });
       appendNavMenuItem(menu, { sep: true });
-      appendNavMenuItem(menu, { label: "앞에 새 제목 삽입(B)", run: () => insertHeadingRelative(node, "before", level, "새 제목") });
-      appendNavMenuItem(menu, { label: "뒤에 새 제목 삽입(A)", run: () => insertHeadingRelative(node, "after", level, "새 제목") });
-      appendNavMenuItem(menu, { label: "새 부제(U)", run: () => insertHeadingRelative(node, "after", Math.min(9, level + 1), "새 부제") });
-      appendNavMenuItem(menu, { label: "삭제(D)", run: () => deleteHeading(node) });
+      appendNavMenuItem(menu, { label: "앞에 새 제목 삽입(B)", disabled: readOnly, run: () => insertHeadingRelative(node, "before", level, "새 제목") });
+      appendNavMenuItem(menu, { label: "뒤에 새 제목 삽입(A)", disabled: readOnly, run: () => insertHeadingRelative(node, "after", level, "새 제목") });
+      appendNavMenuItem(menu, { label: "새 부제(U)", disabled: readOnly, run: () => insertHeadingRelative(node, "after", Math.min(9, level + 1), "새 부제") });
+      appendNavMenuItem(menu, { label: "삭제(D)", disabled: readOnly, run: () => deleteHeading(node) });
       appendNavMenuItem(menu, { label: "제목 및 내용 선택(S)", run: () => selectHeadingAndContent(node) });
       appendNavMenuItem(menu, { label: "제목 및 내용 인쇄(P)", run: () => Promise.resolve(host.__CONSORSOFFICE_OFFICE_PRINT__?.print?.()).catch(() => {}) });
       appendNavMenuItem(menu, { sep: true });
@@ -1273,6 +1277,7 @@
         row.className = "md-item";
         row.setAttribute("role", "menuitem");
         row.tabIndex = -1;
+        if (spec.disabled) row.setAttribute("aria-disabled", "true");
         const label = document.createElement("span");
         label.className = "md-label";
         label.textContent = spec.label;
@@ -1280,6 +1285,7 @@
         row.addEventListener("mousedown", (ev) => ev.preventDefault?.());
         row.addEventListener("click", (ev) => {
           ev.stopPropagation?.();
+          if (row.getAttribute("aria-disabled") === "true") return;
           closeSearchOptionsMenu(false);
           spec.run?.();
         });
@@ -1296,7 +1302,7 @@
         },
       });
       appendOpt({ label: "고급 찾기(F)…", run: () => triggerStudioCmd("find") });
-      appendOpt({ label: "바꾸기(R)…", run: () => triggerStudioCmd("replace") });
+      appendOpt({ label: "바꾸기(R)…", disabled: isReadingMode(), run: () => triggerStudioCmd("replace") });
       appendOpt({
         label: "이동(G)…",
         run: () => {

@@ -60,12 +60,17 @@ test("a second 읽기 모드 while one is open changes nothing and the editor is
   assert.equal(editor(h).getAttribute("contenteditable"), "true", "the saved state is not the read only one");
 });
 
-test("the 보기 menu of the view has 문서 편집, 열 너비, 페이지 색 and 레이아웃 with the current labels", async () => {
+test("the 보기 and 도구 menus of the view have 문서 편집, 탐색 창, 메모 표시, 열 너비, 페이지 색, 레이아웃 and 찾기 with the current labels", async () => {
   const h = await openDoc();
+  const tools = $(h.document, "doc-reading-tools-menu");
+  assert.equal(tools.querySelector(".menu-title").textContent, "도구");
+  assert.equal(tools.querySelector('[data-doc-reading-act="find"] .md-label').textContent, "찾기");
   const menu = $(h.document, "doc-reading-view-menu");
   assert.equal(menu.querySelector(".menu-title").textContent, "보기");
   const label = (name) => h.document.querySelector(`[data-doc-reading-act="${name}"] .md-label`).textContent;
   assert.equal(label("edit"), "문서 편집");
+  assert.equal(label("nav-pane"), "탐색 창");
+  assert.equal(label("show-comments"), "메모 표시");
   assert.deepEqual(["width:narrow", "width:wide"].map(label), ["좁게", "넓게"]);
   assert.deepEqual(["color:none", "color:sepia", "color:inverse"].map(label), ["없음", "세피아", "반전"]);
   assert.deepEqual(["layout:columns", "layout:paper"].map(label), ["열 레이아웃", "용지 레이아웃"]);
@@ -83,6 +88,8 @@ test("reading mode keeps the unverified Korean submenu labels and the parity not
   ]));
   assert.deepEqual(actions, {
     edit: "문서 편집",
+    "nav-pane": "탐색 창",
+    "show-comments": "메모 표시",
     "width:narrow": "좁게",
     "width:wide": "넓게",
     "color:none": "없음",
@@ -170,6 +177,14 @@ test("the pages of the columns are whole turns of the window and the ends stop",
   assert.equal(pageIndex({ scrollLeft: 0, clientWidth: 600, gap: 40 }), 0);
   assert.equal(pageIndex({ scrollLeft: 640, clientWidth: 600, gap: 40 }), 1);
   assert.equal(pageIndex({ scrollLeft: 700, clientWidth: 600, gap: 40 }), 1, "a turn that did not finish is the page it is nearest");
+  // PD-1121: the reading columns keep the 40px page inset and add a window of trailing empty columns for the last window's right inset.
+  const wide = { clientWidth: 1075, gap: 48, padLeft: 40, padRight: 40, columnWidth: 533.33, trailingColumns: 1 };
+  assert.equal(pageCount({ ...wide, scrollWidth: 2078 }), 1, "one column plus the trailing column is one window");
+  assert.equal(pageCount({ ...wide, scrollWidth: 5207 }), 4, "four content columns plus the trailing column are four windows");
+  const narrow = { ...wide, columnWidth: 160, trailingColumns: 5 };
+  assert.equal(pageCount({ ...narrow, scrollWidth: 1075 }), 1, "a document inside one window has one window");
+  assert.equal(pageCount({ ...narrow, scrollWidth: 4164 }), 3, "fifteen narrow columns in five-column windows plus the trailing columns are three windows");
+  assert.equal(pageIndex({ scrollLeft: 2 * (995 + 48), clientWidth: 1075, gap: 48, padLeft: 40, padRight: 40 }), 2, "a padded turn is the inner column width plus the gap");
   assert.equal(turnTo({ index: 0, delta: -1, pages: 3 }), 0);
   assert.equal(turnTo({ index: 2, delta: 1, pages: 3 }), 2);
   assert.equal(turnTo({ index: 1, delta: 1, pages: 3 }), 2);
@@ -178,6 +193,41 @@ test("the pages of the columns are whole turns of the window and the ends stop",
   assert.equal(turnTo({ index: 5, delta: 0, pages: 3 }), 2, "an index past the end comes back");
   assert.equal(turnTo({ index: NaN, delta: 1, pages: 3 }), 1, "an unknown place starts from the first page");
   assert.equal(turnTo({ index: 1, delta: NaN, pages: 3 }), 1, "an unknown turn stays");
+  // PD-1121: the reading sheet fills the 1280px window (40px insets on both sides -> 1200px of content). The wide
+  // column (40em = 533.33px) is a minimum, so the browser makes two 576px columns with a 48px gap (a 624px stride).
+  const { columnLayout, windowWidth } = rules(h);
+  const wide1280 = columnLayout({ clientWidth: 1280, gap: 48, padLeft: 40, padRight: 40, columnWidth: 533.33 });
+  assert.deepEqual(wide1280, { contentWidth: 1200, turn: 1248, perWindow: 2, stride: 624 });
+  assert.equal(windowWidth({ clientWidth: 1280, gap: 48, padLeft: 40, padRight: 40 }), 1248);
+  const narrow1280 = columnLayout({ clientWidth: 1280, gap: 48, padLeft: 40, padRight: 40, columnWidth: 160 });
+  assert.deepEqual(narrow1280, { contentWidth: 1200, turn: 1248, perWindow: 6, stride: 208 }, "six 160px columns fill the 1200px sheet");
+  const wide1100 = columnLayout({ clientWidth: 1100, gap: 48, padLeft: 40, padRight: 40, columnWidth: 533.33 });
+  assert.deepEqual(wide1100, { contentWidth: 1020, turn: 1068, perWindow: 1, stride: 1068 }, "a narrower window drops to one column");
+  const wide1600 = columnLayout({ clientWidth: 1600, gap: 48, padLeft: 40, padRight: 40, columnWidth: 533.33 });
+  assert.deepEqual(wide1600, { contentWidth: 1520, turn: 1568, perWindow: 2, stride: 784 });
+  const twoColumnDoc = { clientWidth: 1280, gap: 48, padLeft: 40, padRight: 40, columnWidth: 533.33, trailingColumns: 2 };
+  assert.equal(pageCount({ ...twoColumnDoc, scrollWidth: 4360 }), 3, "five content columns plus two trailing columns are three two-column windows");
+  assert.equal(pageIndex({ scrollLeft: 2 * 1248, clientWidth: 1280, gap: 48, padLeft: 40, padRight: 40 }), 2, "a two-column turn is the inner sheet plus the gap");
+});
+
+test("the reading sheet fills the window with one inset token and a matching column rule", () => {
+  const tokens = fs.readFileSync(path.join(ROOT, "crates/consorsoffice-app/ui/tokens.css"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "crates/consorsoffice-app/ui/shell.css"), "utf8").replaceAll(/\s+/g, " ");
+  assert.match(tokens, /--reading-page-padding:\s*40px;/);
+  const scroll = css.match(/#app\[data-doc-reading="columns"\] \.doc-scroll-container \{ [^}]*\}/)?.[0] ?? "";
+  assert.ok(scroll, "reading columns scroll container rule");
+  assert.match(scroll, /padding: 0;/, "no side gutters around the reading sheet");
+  assert.match(scroll, /background-color: var\(--doc-paper\)/, "the sheet color reaches the window edges");
+  const editor = css.match(/#app\[data-doc-reading="columns"\] #doc-editor \{ [^}]*\}/)?.[0] ?? "";
+  assert.ok(editor, "reading columns editor rule");
+  assert.match(editor, /padding: var\(--reading-page-padding, 40px\) !important;/, "single body inset token");
+  assert.match(editor, /columns: var\(--reading-col, 40em\) !important;/);
+  assert.match(editor, /column-gap: var\(--reading-gap, 48px\) !important;/);
+  assert.match(editor, /column-rule: var\(--control-border-width\) solid color-mix\(in srgb, currentColor 3%, transparent\) !important;/, "the subtle column rule stays a design token");
+  const navPrev = css.match(/\.doc-reading-nav-prev \{ [^}]*\}/)?.[0] ?? "";
+  const navNext = css.match(/\.doc-reading-nav-next \{ [^}]*\}/)?.[0] ?? "";
+  assert.match(navPrev, /left: 0;/, "the previous button sits in the outer page margin");
+  assert.match(navNext, /right: var\(--right-dock-offset\);/, "the next button sits in the outer page margin");
 });
 
 test("the arrow keys and the side buttons turn the pages of the columns", async () => {
@@ -382,7 +432,7 @@ test("macOS report_menu_state disables mutating items in 읽기 모드 and re-en
   for (const id of ["table:insert", "edit:paste", "format:bold", "file:save", "tool:palette"]) {
     assert.equal(readingDisabled.has(id), true, `${id} disabled in macOS menu during reading mode`);
   }
-  for (const id of ["view:doc-reading", "edit:copy", "view:zoom-100", "file:open", "file:print", "app:about"]) {
+  for (const id of ["view:doc-reading", "view:outline", "edit:find", "edit:copy", "view:zoom-100", "file:open", "file:print", "app:about"]) {
     assert.equal(readingDisabled.has(id), false, `${id} stays enabled in macOS menu during reading mode`);
   }
 

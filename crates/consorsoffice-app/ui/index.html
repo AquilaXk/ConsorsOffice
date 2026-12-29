@@ -1784,10 +1784,19 @@
       </div>
 
       <div id="doc-reading-bar" class="doc-reading-bar" role="toolbar" aria-label="읽기 모드 도구줄" hidden>
+        <div id="doc-reading-tools-menu" class="menu-item">
+          <button type="button" id="btn-doc-reading-tools" class="studio-menu-item menu-title" role="menuitem" aria-haspopup="menu" aria-expanded="false">도구</button>
+          <div class="menu-dropdown" role="menu" aria-label="도구">
+            <button type="button" class="md-item" data-doc-reading-act="find" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="search" aria-hidden="true"></span><span class="md-label">찾기</span><span class="md-shortcut">Ctrl+F</span></button>
+          </div>
+        </div>
         <div id="doc-reading-view-menu" class="menu-item">
           <button type="button" id="btn-doc-reading-menu" class="studio-menu-item menu-title" role="menuitem" aria-haspopup="menu" aria-expanded="false">보기</button>
           <div class="menu-dropdown" role="menu" aria-label="보기">
             <button type="button" class="md-item" data-doc-reading-act="edit" role="menuitem" tabindex="-1"><span class="md-label">문서 편집</span></button>
+            <div class="md-sep"></div>
+            <button type="button" class="md-item" data-doc-reading-act="nav-pane" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon" data-icon="sidebar" aria-hidden="true"></span><span class="md-label">탐색 창</span></button>
+            <button type="button" class="md-item" data-doc-reading-act="show-comments" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon" data-icon="note-show" aria-hidden="true"></span><span class="md-label">메모 표시</span></button>
             <div class="md-sep"></div>
             <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
               <span class="md-label">열 너비</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>

@@ -32,10 +32,13 @@ pub const ENV_COPILOT_REQUIRE_ZDR: &str = "CONSORSOFFICE_COPILOT_REQUIRE_ZDR";
 pub const ENV_COPILOT_ZDR_ATTESTED_HOSTS: &str = "CONSORSOFFICE_COPILOT_ZDR_ATTESTED_HOSTS";
 pub const ENV_NETWORK_MODE: &str = "CONSORSOFFICE_NETWORK_MODE";
 pub const ENV_AUDIT_LOG_ENABLED: &str = "CONSORSOFFICE_AUDIT_LOG_ENABLED";
+pub const ENV_MCP_FORBID_ALLOW: &str = "CONSORSOFFICE_MCP_FORBID_ALLOW";
 pub const MAX_POLICY_BYTES: usize = 64 * 1024;
 pub const MAX_CA_BUNDLE_BYTES: usize = 1024 * 1024;
 pub const MAX_CA_CERTS: usize = 32;
 pub const MAX_ALLOWED_HOSTS: usize = 64;
+const MAX_MCP_ALLOWED_SERVERS: usize = 64;
+const MAX_MCP_DENIED_TOOLS: usize = 128;
 const MAX_PROXY_URL_BYTES: usize = 2_048;
 const MAX_NO_PROXY_ENTRIES: usize = 128;
 const MAX_HOST_BYTES: usize = 255;
@@ -51,6 +54,7 @@ pub struct EnterpriseEnv {
     pub copilot_zdr_attested_hosts: Option<String>,
     pub network_mode: Option<String>,
     pub audit_log_enabled: Option<String>,
+    pub mcp_forbid_allow: Option<String>,
     pub proxy_url: Option<String>,
     pub https_proxy: Option<String>,
     pub http_proxy: Option<String>,
@@ -72,6 +76,7 @@ impl EnterpriseEnv {
             copilot_zdr_attested_hosts: get(ENV_COPILOT_ZDR_ATTESTED_HOSTS),
             network_mode: get(ENV_NETWORK_MODE),
             audit_log_enabled: get(ENV_AUDIT_LOG_ENABLED),
+            mcp_forbid_allow: get(ENV_MCP_FORBID_ALLOW),
             proxy_url: get(ENV_PROXY),
             https_proxy: get("HTTPS_PROXY").or_else(|| get("https_proxy")),
             http_proxy: get("HTTP_PROXY").or_else(|| get("http_proxy")),
@@ -89,6 +94,15 @@ struct PolicyFile {
     copilot: PolicyCopilot,
     network: PolicyNetwork,
     audit_log: PolicyAuditLog,
+    mcp: PolicyMcp,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct PolicyMcp {
+    forbid_allow: bool,
+    allowed_server_ids: Vec<String>,
+    denied_tools: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,12 +168,21 @@ pub struct EnterpriseCopilot {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EnterpriseMcpPolicy {
+    pub forbid_allow: bool,
+    pub allowed_server_ids: Vec<String>,
+    pub denied_tools: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EnterprisePolicy {
     pub copilot: EnterpriseCopilot,
     /// Network separation mode (`cloud` | `lan_only` | `loopback_only`).
     pub network_mode: NetworkMode,
     /// Tamper-evident metadata-only audit log configuration (`<app_data_dir>/audit/`).
     pub audit_log: AuditLogConfig,
+    /// Enterprise approval constraints for local external MCP tools.
+    pub mcp: EnterpriseMcpPolicy,
     /// Explicit proxy URL for HTTPS requests (`CONSORSOFFICE_PROXY` / policy / `HTTPS_PROXY` / `ALL_PROXY`).
     pub https_proxy: Option<String>,
     /// Explicit proxy URL for HTTP requests (`CONSORSOFFICE_PROXY` / policy / `HTTP_PROXY` / `ALL_PROXY`).
@@ -235,10 +258,29 @@ impl EnterprisePolicy {
             || !self.copilot.zdr_attested_hosts.is_empty()
             || self.network_mode != NetworkMode::Cloud
             || self.audit_log.enabled
+            || self.mcp.forbid_allow
+            || !self.mcp.allowed_server_ids.is_empty()
+            || !self.mcp.denied_tools.is_empty()
             || self.https_proxy.is_some()
             || self.http_proxy.is_some()
             || !self.no_proxy.is_empty()
             || self.ca_bundle_path.is_some()
+    }
+
+    pub fn mcp_approval_policy(
+        &self,
+        overrides: std::collections::BTreeMap<
+            (String, String),
+            consorsoffice_app::mcp::inspection::McpApprovalTier,
+        >,
+    ) -> consorsoffice_app::mcp::inspection::McpApprovalPolicy {
+        consorsoffice_app::mcp::inspection::McpApprovalPolicy {
+            default_tier: consorsoffice_app::mcp::inspection::McpApprovalTier::Ask,
+            forbid_allow: self.mcp.forbid_allow,
+            allowed_server_ids: self.mcp.allowed_server_ids.clone(),
+            denied_tools: self.mcp.denied_tools.clone(),
+            overrides,
+        }
     }
 
     pub fn copilot_guard(&self) -> CopilotEnterpriseGuard {
@@ -733,6 +775,72 @@ pub fn load_enterprise_policy(
         max_files: file_policy.audit_log.max_files,
     }
     .validate()?;
+
+    let mcp_forbid_allow = match env
+        .mcp_forbid_allow
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => {
+            let env_forbid = parse_env_bool(raw, "mcp.forbidAllow")?;
+            if used_file && file_policy.mcp.forbid_allow && !env_forbid {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 MCP 자동 허용 금지(mcp.forbidAllow)를 해제할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_forbid
+        }
+        None => file_policy.mcp.forbid_allow,
+    };
+    if file_policy.mcp.allowed_server_ids.len() > MAX_MCP_ALLOWED_SERVERS {
+        return Err("기업 정책의 허용 MCP 서버 목록 개수가 상한을 초과했습니다.".to_string());
+    }
+    let mut mcp_allowed_servers = Vec::with_capacity(file_policy.mcp.allowed_server_ids.len());
+    for raw in &file_policy.mcp.allowed_server_ids {
+        let id = clean_text(raw, 64, "허용 MCP 서버 ID")?;
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return Err("기업 정책의 허용 MCP 서버 ID 형식이 올바르지 않습니다.".to_string());
+        }
+        if !mcp_allowed_servers.contains(&id) {
+            mcp_allowed_servers.push(id);
+        }
+    }
+    if file_policy.mcp.denied_tools.len() > MAX_MCP_DENIED_TOOLS {
+        return Err("기업 정책의 차단 MCP 도구 목록 개수가 상한을 초과했습니다.".to_string());
+    }
+    let mut mcp_denied_tools = Vec::with_capacity(file_policy.mcp.denied_tools.len());
+    for raw in &file_policy.mcp.denied_tools {
+        let spec = clean_text(raw, 192, "차단 MCP 도구")?;
+        let Some((sid, tname)) = spec.split_once(':') else {
+            return Err(
+                "기업 정책의 차단 MCP 도구는 '<serverId>:<toolName>' 형식이어야 합니다."
+                    .to_string(),
+            );
+        };
+        let sid = sid.trim();
+        let tname = tname.trim();
+        if sid.is_empty() || tname.is_empty() {
+            return Err(
+                "기업 정책의 차단 MCP 도구는 '<serverId>:<toolName>' 형식이어야 합니다."
+                    .to_string(),
+            );
+        }
+        let pair = (sid.to_string(), tname.to_string());
+        if !mcp_denied_tools.contains(&pair) {
+            mcp_denied_tools.push(pair);
+        }
+    }
+    policy.mcp = EnterpriseMcpPolicy {
+        forbid_allow: mcp_forbid_allow,
+        allowed_server_ids: mcp_allowed_servers,
+        denied_tools: mcp_denied_tools,
+    };
 
     // Network policy: explicit env proxy > policy file > standard proxy env variables.
     let explicit_proxy = env

@@ -159,6 +159,190 @@ impl IpcError {
     }
 }
 
+const MAX_DESKTOP_SMART_PAYLOAD_BYTES: usize = 64 * 1024;
+
+#[derive(serde::Deserialize)]
+struct SmartActionProbe<'a> {
+    action: Option<&'a str>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct McpListToolsActionRequest {
+    #[expect(
+        dead_code,
+        reason = "action discriminator matched before deserialization"
+    )]
+    action: String,
+    #[serde(default)]
+    refresh: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct McpApprovalSetActionRequest {
+    #[expect(
+        dead_code,
+        reason = "action discriminator matched before deserialization"
+    )]
+    action: String,
+    server_id: String,
+    tool_name: String,
+    tier: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct McpPoolStatusActionRequest {
+    #[expect(
+        dead_code,
+        reason = "action discriminator matched before deserialization"
+    )]
+    action: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AuditVerifyActionRequest {
+    #[expect(
+        dead_code,
+        reason = "action discriminator matched before deserialization"
+    )]
+    action: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AuditExportActionRequest {
+    #[expect(
+        dead_code,
+        reason = "action discriminator matched before deserialization"
+    )]
+    action: String,
+    #[serde(default)]
+    max_bytes: Option<usize>,
+}
+
+/// Multiplexes desktop-owned MCP pool and tamper-evident audit actions on top of the existing
+/// `run_smart_assistant` IPC command, preserving `ipc_commands = 16` and zero new capabilities.
+fn try_dispatch_desktop_smart_action(
+    app_data_dir: Option<&std::path::Path>,
+    config_root: Option<&std::path::Path>,
+    payload: &str,
+) -> Option<Result<String, IpcError>> {
+    let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
+    if !trimmed.starts_with('{') || trimmed.len() > MAX_DESKTOP_SMART_PAYLOAD_BYTES {
+        return None;
+    }
+    let probe: SmartActionProbe<'_> = serde_json::from_str(trimmed).ok()?;
+    let action = probe.action?;
+    match action {
+        "copilot_mcp_list_tools" => {
+            let req: McpListToolsActionRequest = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Some(Err(IpcError::new(
+                        "copilot_mcp_list_tools 요청 형식이 올바르지 않습니다.",
+                    )));
+                }
+            };
+            let Some(app_data) = app_data_dir else {
+                return Some(Err(IpcError::new(
+                    "로컬 MCP 설정 폴더를 확인할 수 없습니다.",
+                )));
+            };
+            let result = mcp_client::list_tools_for_ipc(config_root, app_data, req.refresh)
+                .and_then(|snap| {
+                    serde_json::to_string(&snap)
+                        .map_err(|_| "로컬 MCP 도구 목록 직렬화에 실패했습니다.".to_string())
+                })
+                .map_err(IpcError::new);
+            Some(result)
+        }
+        "copilot_mcp_approval_set" => {
+            let req: McpApprovalSetActionRequest = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Some(Err(IpcError::new(
+                        "copilot_mcp_approval_set 요청 형식이 올바르지 않습니다.",
+                    )));
+                }
+            };
+            let Some(app_data) = app_data_dir else {
+                return Some(Err(IpcError::new(
+                    "로컬 MCP 승인 설정 폴더를 확인할 수 없습니다.",
+                )));
+            };
+            let result = mcp_client::set_tool_approval_for_ipc(
+                app_data,
+                &req.server_id,
+                &req.tool_name,
+                &req.tier,
+            )
+            .and_then(|res| {
+                serde_json::to_string(&res)
+                    .map_err(|_| "MCP 승인 응답 직렬화에 실패했습니다.".to_string())
+            })
+            .map_err(IpcError::new);
+            Some(result)
+        }
+        "copilot_mcp_pool_status" => {
+            let _req: McpPoolStatusActionRequest = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Some(Err(IpcError::new(
+                        "copilot_mcp_pool_status 요청 형식이 올바르지 않습니다.",
+                    )));
+                }
+            };
+            let status = mcp_client::pool_status_for_ipc();
+            Some(
+                serde_json::to_string(&status)
+                    .map_err(|_| IpcError::new("MCP 풀 상태 직렬화에 실패했습니다.")),
+            )
+        }
+        "copilot_audit_verify" => {
+            let _req: AuditVerifyActionRequest = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Some(Err(IpcError::new(
+                        "copilot_audit_verify 요청 형식이 올바르지 않습니다.",
+                    )));
+                }
+            };
+            let Some(app_data) = app_data_dir else {
+                return Some(Err(IpcError::new("감사 로그 폴더를 확인할 수 없습니다.")));
+            };
+            let outcome = audit_log::verify_audit_chain_under_app_data(app_data);
+            Some(
+                serde_json::to_string(&outcome)
+                    .map_err(|_| IpcError::new("감사 로그 검증 결과 직렬화에 실패했습니다.")),
+            )
+        }
+        "copilot_audit_export" => {
+            let req: AuditExportActionRequest = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Some(Err(IpcError::new(
+                        "copilot_audit_export 요청 형식이 올바르지 않습니다.",
+                    )));
+                }
+            };
+            let Some(app_data) = app_data_dir else {
+                return Some(Err(IpcError::new("감사 로그 폴더를 확인할 수 없습니다.")));
+            };
+            let result = audit_log::export_audit_jsonl_under_app_data(app_data, req.max_bytes)
+                .and_then(|res| {
+                    serde_json::to_string(&res)
+                        .map_err(|_| "감사 로그 내보내기 응답 직렬화에 실패했습니다.".to_string())
+                })
+                .map_err(IpcError::new);
+            Some(result)
+        }
+        _ => None,
+    }
+}
+
 /// Single engine entry point for the WebView: the same 16 commands the `--serve` mode exposes
 /// over `POST /api/ipc`. Runs on a blocking worker so long engine calls never freeze the window.
 #[tauri::command]
@@ -179,10 +363,21 @@ async fn ipc_dispatch(
         .map(|_| payload.clone());
     // The window label owns the sheet and HWP sessions the command opens; they close with the window.
     let owner = window.label().to_string();
+    let app_data_dir = app.path().app_data_dir().ok();
+    let config_root = app.path().config_dir().ok();
     let font_dirs = pdf_job::pdf_font_dirs(&app);
     // The page's channel for the copilot's streamed text (PD-268). A request that names none gets its answer whole.
     let stream_channel = on_stream.map(|id| id.channel_on(window.as_ref().clone()));
     let result = tauri::async_runtime::spawn_blocking(move || {
+        if command == "run_smart_assistant" {
+            if let Some(handled) = try_dispatch_desktop_smart_action(
+                app_data_dir.as_deref(),
+                config_root.as_deref(),
+                &payload,
+            ) {
+                return handled;
+            }
+        }
         // A rich document converted to PDF is laid out and drawn here (PD-167); the engine keeps
         // its own PDF as the fallback. The font database is built when a PDF is first drawn. A
         // document converted to HWP is written by rhwp here (PD-178); there is no fallback.
@@ -260,13 +455,13 @@ async fn ipc_dispatch(
         ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             &command, &payload, &owner, writers,
         )
+        .map_err(|err| IpcError::new(err.to_string()))
     })
     .await
     .map_err(|err| {
         eprintln!("ipc: {probe_command} task failed: {err}");
         IpcError::new("요청을 처리하지 못했습니다. 다시 시도해 주세요.")
-    })?
-    .map_err(|err| IpcError::new(err.to_string()));
+    })?;
     if let Some(probe) = app.try_state::<SmokeProbe>() {
         probe.observe(
             &probe_command,
@@ -824,6 +1019,7 @@ fn handle_run_event(app: &AppHandle, event: tauri::RunEvent) {
         // Every end of the event loop passes here, also a macOS `terminate:` that finds no window open
         // (so none is destroyed), so the remembered geometry is written once more.
         tauri::RunEvent::Exit => {
+            mcp_client::shutdown_pool();
             if let Some(windows) = app.try_state::<AppWindows>() {
                 windows.persist_geometry();
             }
@@ -1026,6 +1222,122 @@ mod tests {
             "the boot JSON carries neither a palette nor ribbon categories"
         );
         assert!(ConsorsOfficeIpcRouter::dispatch("not_a_command", "").is_err());
+    }
+
+    #[test]
+    fn desktop_smart_assistant_multiplexes_locked_mcp_and_audit_actions() {
+        let dir = tempfile::tempdir().unwrap();
+        let app_data = dir.path();
+
+        // Non-desktop action falls through to None so shared router handles it.
+        assert!(try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_mcp_info"}"#
+        )
+        .is_none());
+
+        // 1. copilot_mcp_pool_status -> { activeServers, cachedToolsCount, idleTtlSecs }
+        let pool_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_mcp_pool_status"}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let pool_json: serde_json::Value = serde_json::from_str(&pool_raw).unwrap();
+        assert!(pool_json.get("activeServers").is_some());
+        assert!(pool_json.get("cachedToolsCount").is_some());
+        assert_eq!(pool_json["idleTtlSecs"], 180);
+
+        // 2. copilot_mcp_approval_set -> persists and returns { ok, serverId, toolName, tier }
+        let approve_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_mcp_approval_set","serverId":"0123456789ab","toolName":"lookup","tier":"allow"}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let approve_json: serde_json::Value = serde_json::from_str(&approve_raw).unwrap();
+        assert_eq!(approve_json["ok"], true);
+        assert_eq!(approve_json["serverId"], "0123456789ab");
+        assert_eq!(approve_json["toolName"], "lookup");
+        assert_eq!(approve_json["tier"], "allow");
+
+        // 3. copilot_mcp_list_tools -> returns ok snapshot
+        let list_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_mcp_list_tools","refresh":false}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let list_json: serde_json::Value = serde_json::from_str(&list_raw).unwrap();
+        assert_eq!(list_json["status"], "ok");
+        assert!(list_json["tools"].is_array());
+
+        // 4. copilot_audit_verify & copilot_audit_export over real hash-chained log
+        let audit_cfg = audit_log::AuditLogConfig {
+            enabled: true,
+            max_file_bytes: 1024 * 1024,
+            max_files: 3,
+        };
+        let logger = audit_log::AuditLogger::open_under_app_data(app_data, audit_cfg).unwrap();
+        logger
+            .append_mcp_event_at(
+                &audit_log::McpAuditEvent {
+                    event: "mcp_tools_list",
+                    server_hash: "0123456789ab",
+                    tool_name: None,
+                    approval_tier: None,
+                    network_mode: consorsoffice_app::NetworkMode::LoopbackOnly,
+                    pii_mode: consorsoffice_app::PiiMode::Mandatory,
+                    outcome: "ok",
+                    error_kind: None,
+                    latency_ms: 4,
+                },
+                1_700_000_000_001,
+            )
+            .unwrap();
+
+        let verify_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_verify"}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let verify_json: serde_json::Value = serde_json::from_str(&verify_raw).unwrap();
+        assert_eq!(verify_json["ok"], true);
+        assert_eq!(verify_json["verifiedEntries"], 1);
+        assert_eq!(verify_json["rotatedFiles"], 0);
+        assert!(verify_json.get("brokenAtLine").is_none());
+
+        let export_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_export","maxBytes":65536}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let export_json: serde_json::Value = serde_json::from_str(&export_raw).unwrap();
+        assert_eq!(export_json["ok"], true);
+        assert_eq!(export_json["format"], "jsonl");
+        assert_eq!(export_json["entryCount"], 1);
+        assert_eq!(export_json["truncated"], false);
+        assert!(export_json["content"]
+            .as_str()
+            .unwrap()
+            .contains("mcp_tools_list"));
+
+        // Unknown fields fail closed.
+        assert!(try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_verify","unexpected":true}"#
+        )
+        .unwrap()
+        .is_err());
     }
 }
 

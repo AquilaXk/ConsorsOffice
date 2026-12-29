@@ -561,3 +561,42 @@ fn azure_openai_policy_and_system_proxy_opt_out_vs_admin_proxy() {
         "admin-proxy.corp.example"
     );
 }
+
+#[test]
+fn enterprise_mcp_policy_enforces_forbid_allow_and_cannot_be_weakened_by_env() {
+    let dir = TempDirGuard::new("mcp-policy");
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        r#"{
+          "schemaVersion": 1,
+          "mcp": {
+            "forbidAllow": true,
+            "allowedServerIds": ["0123456789ab"],
+            "deniedTools": ["0123456789ab:danger_op"]
+          }
+        }"#,
+    )
+    .unwrap();
+    let policy = load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).unwrap();
+    assert!(policy.mcp.forbid_allow);
+    assert_eq!(policy.mcp.allowed_server_ids, vec!["0123456789ab"]);
+    assert_eq!(
+        policy.mcp.denied_tools,
+        vec![("0123456789ab".to_string(), "danger_op".to_string())]
+    );
+
+    // Env cannot weaken forbidAllow from true to false.
+    let weaken = EnterpriseEnv {
+        mcp_forbid_allow: Some("false".into()),
+        ..EnterpriseEnv::default()
+    };
+    assert!(load_enterprise_policy(&weaken, Some(&dir.0)).is_err());
+
+    // Malformed deniedTools fails closed.
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        r#"{"schemaVersion":1,"mcp":{"deniedTools":["missing_colon"]}}"#,
+    )
+    .unwrap();
+    assert!(load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).is_err());
+}

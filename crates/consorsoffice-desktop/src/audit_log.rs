@@ -10,7 +10,7 @@
 //! Security invariant: raw prompts, document contexts, model replies, file paths, and API keys are
 //! structurally absent from [`AuditLogEntry`] and must never be written to the audit log.
 
-use consorsoffice_app::copilot::types::CopilotAuditEvent;
+use consorsoffice_app::copilot::types::{CopilotAuditEvent, NetworkMode, PiiMode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
@@ -26,6 +26,7 @@ pub const DEFAULT_AUDIT_MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_AUDIT_MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const DEFAULT_AUDIT_MAX_FILES: u8 = 5;
 pub const MAX_AUDIT_MAX_FILES: u8 = 32;
+pub const MAX_AUDIT_EXPORT_BYTES: usize = 512 * 1024;
 
 const AUDIT_HASH_DOMAIN_TAG: &[u8] = b"consorsoffice.audit.v1\0";
 const GENESIS_PREV_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -94,6 +95,14 @@ struct AuditLogPayloadRef<'a> {
     in_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     out_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_server_hash: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_tool_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_approval_tier: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    latency_bucket: Option<&'a str>,
 }
 
 /// Persisted JSONL audit line. Contains strictly metadata — no prompts, replies, paths, or secrets.
@@ -121,15 +130,73 @@ pub struct AuditLogEntry {
     pub in_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_server_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_tool_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_approval_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_bucket: Option<String>,
     pub hash: String,
+}
+
+/// Metadata-only audit event for local MCP `tools/list` and `tools/call` operations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct McpAuditEvent<'a> {
+    pub event: &'a str,
+    pub server_hash: &'a str,
+    pub tool_name: Option<&'a str>,
+    pub approval_tier: Option<&'a str>,
+    pub network_mode: NetworkMode,
+    pub pii_mode: PiiMode,
+    pub outcome: &'a str,
+    pub error_kind: Option<&'a str>,
+    pub latency_ms: u64,
+}
+
+pub const fn latency_bucket(duration_ms: u64) -> &'static str {
+    match duration_ms {
+        0..=9 => "<10ms",
+        10..=49 => "10-50ms",
+        50..=249 => "50-250ms",
+        250..=999 => "250-1000ms",
+        1_000..=4_999 => "1-5s",
+        _ => ">=5s",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditVerifyReport {
     pub files_checked: usize,
+    pub rotated_files: usize,
     pub entries_verified: usize,
     pub last_seq: u64,
     pub last_hash: String,
+}
+
+/// Wire contract response for `action: "copilot_audit_verify"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditVerifyOutcome {
+    pub ok: bool,
+    pub verified_entries: usize,
+    pub rotated_files: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broken_at_line: Option<usize>,
+}
+
+/// Wire contract response for `action: "copilot_audit_export"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditExportResult {
+    pub ok: bool,
+    pub format: &'static str,
+    pub entry_count: usize,
+    pub truncated: bool,
+    pub content: String,
 }
 
 fn sanitize_meta(raw: &str) -> String {
@@ -183,6 +250,10 @@ fn canonical_payload_for(entry: &AuditLogEntry) -> Result<String, String> {
         error_kind: entry.error_kind.as_deref(),
         in_tokens: entry.in_tokens,
         out_tokens: entry.out_tokens,
+        mcp_server_hash: entry.mcp_server_hash.as_deref(),
+        mcp_tool_name: entry.mcp_tool_name.as_deref(),
+        mcp_approval_tier: entry.mcp_approval_tier.as_deref(),
+        latency_bucket: entry.latency_bucket.as_deref(),
     };
     serde_json::to_string(&payload)
         .map_err(|_| "감사 로그 항목을 직렬화하지 못했습니다.".to_string())
@@ -415,19 +486,11 @@ impl AuditLogger {
         event: &CopilotAuditEvent<'_>,
         ts_ms: u64,
     ) -> Result<AuditLogEntry, String> {
-        let mut guard = self
-            .state
-            .lock()
-            .map_err(|_| "감사 로그 잠금을 획득하지 못했습니다.".to_string())?;
-        ensure_not_symlink_dir(&self.dir)?;
-
-        let seq = guard.last_seq.saturating_add(1);
-        let prev_hash = guard.last_hash.clone();
-        let mut entry = AuditLogEntry {
+        let entry = AuditLogEntry {
             v: AUDIT_SCHEMA_VERSION,
-            seq,
+            seq: 0,
             ts_ms,
-            prev_hash: prev_hash.clone(),
+            prev_hash: String::new(),
             event: sanitize_meta(event.event),
             module: event.module.map(sanitize_meta).filter(|s| !s.is_empty()),
             provider: sanitize_meta(event.provider),
@@ -444,8 +507,68 @@ impl AuditLogger {
                 .filter(|s| !s.is_empty()),
             in_tokens: event.in_tokens,
             out_tokens: event.out_tokens,
+            mcp_server_hash: None,
+            mcp_tool_name: None,
+            mcp_approval_tier: None,
+            latency_bucket: None,
             hash: String::new(),
         };
+        self.append_entry(entry)
+    }
+
+    pub fn append_mcp_event(&self, event: &McpAuditEvent<'_>) -> Result<AuditLogEntry, String> {
+        self.append_mcp_event_at(event, now_unix_ms())
+    }
+
+    pub fn append_mcp_event_at(
+        &self,
+        event: &McpAuditEvent<'_>,
+        ts_ms: u64,
+    ) -> Result<AuditLogEntry, String> {
+        let entry = AuditLogEntry {
+            v: AUDIT_SCHEMA_VERSION,
+            seq: 0,
+            ts_ms,
+            prev_hash: String::new(),
+            event: sanitize_meta(event.event),
+            module: None,
+            provider: "mcp".to_string(),
+            model: "local-stdio".to_string(),
+            host: "localhost".to_string(),
+            network_mode: event.network_mode.as_str().to_string(),
+            pii_mode: event.pii_mode.as_str().to_string(),
+            pii_redacted_count: 0,
+            zdr_applied: true,
+            outcome: sanitize_meta(event.outcome),
+            error_kind: event
+                .error_kind
+                .map(sanitize_meta)
+                .filter(|s| !s.is_empty()),
+            in_tokens: None,
+            out_tokens: None,
+            mcp_server_hash: Some(sanitize_meta(event.server_hash)).filter(|s| !s.is_empty()),
+            mcp_tool_name: event.tool_name.map(sanitize_meta).filter(|s| !s.is_empty()),
+            mcp_approval_tier: event
+                .approval_tier
+                .map(sanitize_meta)
+                .filter(|s| !s.is_empty()),
+            latency_bucket: Some(latency_bucket(event.latency_ms).to_string()),
+            hash: String::new(),
+        };
+        self.append_entry(entry)
+    }
+
+    fn append_entry(&self, mut entry: AuditLogEntry) -> Result<AuditLogEntry, String> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| "감사 로그 잠금을 획득하지 못했습니다.".to_string())?;
+        ensure_not_symlink_dir(&self.dir)?;
+
+        let seq = guard.last_seq.saturating_add(1);
+        let prev_hash = guard.last_hash.clone();
+        entry.seq = seq;
+        entry.prev_hash = prev_hash.clone();
         let canonical = canonical_payload_for(&entry)?;
         entry.hash = compute_entry_hash(&prev_hash, &canonical);
 
@@ -507,17 +630,21 @@ impl AuditLogger {
     }
 }
 
-/// Verifies the SHA-256 hash chain across all rotated and active JSONL files in `dir`.
-///
-/// Fails closed on symlinks, malformed JSON, tampered payloads, sequence gaps, or broken hash links.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "tamper-evident audit chain verifier helper for enterprise inspection and tests"
-    )
-)]
-pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditChainFailure {
+    pub message: String,
+    pub verified_entries: usize,
+    pub rotated_files: usize,
+    pub broken_at_line: Option<usize>,
+}
+
+impl std::fmt::Display for AuditChainFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+fn collect_chronological_files(dir: &Path) -> Result<(Vec<PathBuf>, usize), String> {
     let meta = fs::symlink_metadata(dir)
         .map_err(|_| "감사 로그 디렉터리를 확인할 수 없습니다.".to_string())?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
@@ -533,6 +660,7 @@ pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, String> {
             rotated_indices.push(idx);
         }
     }
+    let rotated_files = rotated_indices.len();
     // Chronological order: oldest archive (highest index) -> audit.1.jsonl -> audit.jsonl.
     rotated_indices.sort_unstable_by(|a, b| b.cmp(a));
     let mut files: Vec<PathBuf> = rotated_indices
@@ -543,64 +671,159 @@ pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, String> {
     if ensure_safe_file_if_exists(&active)?.is_some() {
         files.push(active);
     }
+    Ok((files, rotated_files))
+}
+
+/// Verifies the SHA-256 hash chain across all rotated and active JSONL files in `dir`.
+///
+/// Fails closed on symlinks, malformed JSON, tampered payloads, sequence gaps, or broken hash links.
+pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, AuditChainFailure> {
+    let (files, rotated_files) =
+        collect_chronological_files(dir).map_err(|message| AuditChainFailure {
+            message,
+            verified_entries: 0,
+            rotated_files: 0,
+            broken_at_line: None,
+        })?;
 
     let mut entries_verified = 0usize;
     let mut expected_seq: Option<u64> = None;
     let mut expected_prev_hash: Option<String> = None;
 
     for path in &files {
-        let file = open_read_secure(path)?;
+        let file = open_read_secure(path).map_err(|message| AuditChainFailure {
+            message,
+            verified_entries: entries_verified,
+            rotated_files,
+            broken_at_line: None,
+        })?;
         let mut reader = BufReader::new(file);
         let mut line_buf = Vec::new();
-        let mut lines_in_file = 0usize;
-        while let Some(line) = read_bounded_line(&mut reader, &mut line_buf)? {
+        let mut physical_line = 0usize;
+        let mut entries_in_file = 0usize;
+        loop {
+            let line = match read_bounded_line(&mut reader, &mut line_buf) {
+                Ok(Some(line)) => {
+                    physical_line += 1;
+                    line
+                }
+                Ok(None) => break,
+                Err(message) => {
+                    return Err(AuditChainFailure {
+                        message,
+                        verified_entries: entries_verified,
+                        rotated_files,
+                        broken_at_line: Some(physical_line + 1),
+                    });
+                }
+            };
             if line.trim().is_empty() {
                 continue;
             }
-            lines_in_file += 1;
-            if lines_in_file > MAX_VERIFY_ENTRIES_PER_FILE {
-                return Err("감사 로그 항목 수가 검증 상한을 초과했습니다.".to_string());
+            entries_in_file += 1;
+            if entries_in_file > MAX_VERIFY_ENTRIES_PER_FILE {
+                return Err(AuditChainFailure {
+                    message: "감사 로그 항목 수가 검증 상한을 초과했습니다.".to_string(),
+                    verified_entries: entries_verified,
+                    rotated_files,
+                    broken_at_line: Some(physical_line),
+                });
             }
-            let entry: AuditLogEntry = serde_json::from_str(&line)
-                .map_err(|_| "감사 로그 JSON 항목이 손상되었습니다.".to_string())?;
+            let entry: AuditLogEntry =
+                serde_json::from_str(&line).map_err(|_| AuditChainFailure {
+                    message: "감사 로그 JSON 항목이 손상되었습니다.".to_string(),
+                    verified_entries: entries_verified,
+                    rotated_files,
+                    broken_at_line: Some(physical_line),
+                })?;
             if entry.v != AUDIT_SCHEMA_VERSION {
-                return Err("지원하지 않는 감사 로그 스키마 버전입니다.".to_string());
+                return Err(AuditChainFailure {
+                    message: "지원하지 않는 감사 로그 스키마 버전입니다.".to_string(),
+                    verified_entries: entries_verified,
+                    rotated_files,
+                    broken_at_line: Some(physical_line),
+                });
             }
             if entry.seq == 0 {
-                return Err("감사 로그 시퀀스 번호가 올바르지 않습니다.".to_string());
+                return Err(AuditChainFailure {
+                    message: "감사 로그 시퀀스 번호가 올바르지 않습니다.".to_string(),
+                    verified_entries: entries_verified,
+                    rotated_files,
+                    broken_at_line: Some(physical_line),
+                });
             }
             if !is_valid_hex_sha256(&entry.prev_hash) || !is_valid_hex_sha256(&entry.hash) {
-                return Err("감사 로그 해시 형식이 올바르지 않습니다.".to_string());
+                return Err(AuditChainFailure {
+                    message: "감사 로그 해시 형식이 올바르지 않습니다.".to_string(),
+                    verified_entries: entries_verified,
+                    rotated_files,
+                    broken_at_line: Some(physical_line),
+                });
             }
             match (&expected_seq, &expected_prev_hash) {
                 (None, None) => {
+                    if rotated_files == 0 && entry.seq != 1 {
+                        return Err(AuditChainFailure {
+                            message: format!(
+                                "감사 로그 최초 시퀀스 불일치: 기대값 1, 실제값 {}",
+                                entry.seq
+                            ),
+                            verified_entries: entries_verified,
+                            rotated_files,
+                            broken_at_line: Some(physical_line),
+                        });
+                    }
                     if entry.seq == 1 && entry.prev_hash != GENESIS_PREV_HASH {
-                        return Err(
-                            "감사 로그 최초 항목의 prevHash가 일치하지 않습니다.".to_string()
-                        );
+                        return Err(AuditChainFailure {
+                            message: "감사 로그 최초 항목의 prevHash가 일치하지 않습니다."
+                                .to_string(),
+                            verified_entries: entries_verified,
+                            rotated_files,
+                            broken_at_line: Some(physical_line),
+                        });
                     }
                 }
                 (Some(exp_seq), Some(exp_prev)) => {
                     if entry.seq != *exp_seq {
-                        return Err(format!(
-                            "감사 로그 시퀀스 불일치: 기대값 {exp_seq}, 실제값 {}",
-                            entry.seq
-                        ));
+                        return Err(AuditChainFailure {
+                            message: format!(
+                                "감사 로그 시퀀스 불일치: 기대값 {exp_seq}, 실제값 {}",
+                                entry.seq
+                            ),
+                            verified_entries: entries_verified,
+                            rotated_files,
+                            broken_at_line: Some(physical_line),
+                        });
                     }
                     if entry.prev_hash != *exp_prev {
-                        return Err("감사 로그 해시 체인이 끊어졌습니다.".to_string());
+                        return Err(AuditChainFailure {
+                            message: "감사 로그 해시 체인이 끊어졌습니다.".to_string(),
+                            verified_entries: entries_verified,
+                            rotated_files,
+                            broken_at_line: Some(physical_line),
+                        });
                     }
                 }
                 _ => unreachable!(),
             }
 
-            let canonical = canonical_payload_for(&entry)?;
+            let canonical = canonical_payload_for(&entry).map_err(|message| AuditChainFailure {
+                message,
+                verified_entries: entries_verified,
+                rotated_files,
+                broken_at_line: Some(physical_line),
+            })?;
             let computed = compute_entry_hash(&entry.prev_hash, &canonical);
             if computed != entry.hash {
-                return Err(format!(
-                    "감사 로그 항목(seq={})의 해시가 위변조되었습니다.",
-                    entry.seq
-                ));
+                return Err(AuditChainFailure {
+                    message: format!(
+                        "감사 로그 항목(seq={})의 해시가 위변조되었습니다.",
+                        entry.seq
+                    ),
+                    verified_entries: entries_verified,
+                    rotated_files,
+                    broken_at_line: Some(physical_line),
+                });
             }
             expected_seq = Some(entry.seq.saturating_add(1));
             expected_prev_hash = Some(entry.hash);
@@ -610,10 +833,166 @@ pub fn verify_audit_chain(dir: &Path) -> Result<AuditVerifyReport, String> {
 
     Ok(AuditVerifyReport {
         files_checked: files.len(),
+        rotated_files,
         entries_verified,
         last_seq: expected_seq.map_or(0, |next| next.saturating_sub(1)),
         last_hash: expected_prev_hash.unwrap_or_else(|| GENESIS_PREV_HASH.to_string()),
     })
+}
+
+/// Runs tamper-evident verification over `dir` and returns the structured IPC outcome,
+/// reporting exact `brokenAtLine`, `rotatedFiles`, and `verifiedEntries`.
+pub fn verify_audit_chain_detailed(dir: &Path) -> AuditVerifyOutcome {
+    if let Err(err) = fs::symlink_metadata(dir) {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            return AuditVerifyOutcome {
+                ok: true,
+                verified_entries: 0,
+                rotated_files: 0,
+                error: None,
+                broken_at_line: None,
+            };
+        }
+    }
+    match verify_audit_chain(dir) {
+        Ok(report) => {
+            if report.files_checked < report.rotated_files
+                || !is_valid_hex_sha256(&report.last_hash)
+                || (report.entries_verified > 0 && report.last_seq == 0)
+            {
+                return AuditVerifyOutcome {
+                    ok: false,
+                    verified_entries: report.entries_verified,
+                    rotated_files: report.rotated_files,
+                    error: Some("감사 로그 검증 요약 불변식 확인에 실패했습니다.".to_string()),
+                    broken_at_line: None,
+                };
+            }
+            AuditVerifyOutcome {
+                ok: true,
+                verified_entries: report.entries_verified,
+                rotated_files: report.rotated_files,
+                error: None,
+                broken_at_line: None,
+            }
+        }
+        Err(failure) => AuditVerifyOutcome {
+            ok: false,
+            verified_entries: failure.verified_entries,
+            rotated_files: failure.rotated_files,
+            error: Some(failure.message),
+            broken_at_line: failure.broken_at_line,
+        },
+    }
+}
+
+pub fn verify_audit_chain_under_app_data(app_data_dir: &Path) -> AuditVerifyOutcome {
+    verify_audit_chain_detailed(&app_data_dir.join(AUDIT_DIR_NAME))
+}
+
+/// Exports verified metadata-only JSONL lines from `dir` bounded to at most `512 KiB`.
+///
+/// Rejects symlinks (`symlink_metadata` + `O_NOFOLLOW`), malformed/tampered entries, and stops
+/// cleanly on line boundaries with `truncated: true` when `max_bytes` is reached.
+pub fn export_audit_jsonl(
+    dir: &Path,
+    max_bytes: Option<usize>,
+) -> Result<AuditExportResult, String> {
+    let limit = match max_bytes {
+        Some(0) => {
+            return Err("감사 로그 내보내기 크기 상한은 1 바이트 이상이어야 합니다.".to_string());
+        }
+        Some(n) => n.min(MAX_AUDIT_EXPORT_BYTES),
+        None => MAX_AUDIT_EXPORT_BYTES,
+    };
+
+    if let Err(err) = fs::symlink_metadata(dir) {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            return Ok(AuditExportResult {
+                ok: true,
+                format: "jsonl",
+                entry_count: 0,
+                truncated: false,
+                content: String::new(),
+            });
+        }
+    }
+
+    let (files, rotated_files) = collect_chronological_files(dir)?;
+    let mut content = String::new();
+    let mut entry_count = 0usize;
+    let mut truncated = false;
+    let mut expected_seq: Option<u64> = None;
+    let mut expected_prev_hash: Option<String> = None;
+
+    'outer: for path in &files {
+        let file = open_read_secure(path)?;
+        let mut reader = BufReader::new(file);
+        let mut line_buf = Vec::new();
+        while let Some(line) = read_bounded_line(&mut reader, &mut line_buf)? {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let entry: AuditLogEntry = serde_json::from_str(trimmed)
+                .map_err(|_| "감사 로그 JSON 항목이 손상되어 내보낼 수 없습니다.".to_string())?;
+            if entry.v != AUDIT_SCHEMA_VERSION
+                || entry.seq == 0
+                || !is_valid_hex_sha256(&entry.prev_hash)
+                || !is_valid_hex_sha256(&entry.hash)
+            {
+                return Err("감사 로그 항목 형식이 손상되어 내보낼 수 없습니다.".to_string());
+            }
+            match (&expected_seq, &expected_prev_hash) {
+                (None, None) => {
+                    if (rotated_files == 0 && entry.seq != 1)
+                        || (entry.seq == 1 && entry.prev_hash != GENESIS_PREV_HASH)
+                    {
+                        return Err(
+                            "감사 로그 최초 항목 무결성 검증에 실패하여 내보낼 수 없습니다."
+                                .to_string(),
+                        );
+                    }
+                }
+                (Some(exp_seq), Some(exp_prev)) => {
+                    if entry.seq != *exp_seq || entry.prev_hash != *exp_prev {
+                        return Err("감사 로그 해시 체인이 끊어져 내보낼 수 없습니다.".to_string());
+                    }
+                }
+                _ => unreachable!(),
+            }
+            let canonical = canonical_payload_for(&entry)?;
+            if compute_entry_hash(&entry.prev_hash, &canonical) != entry.hash {
+                return Err("감사 로그 항목이 위변조되어 내보낼 수 없습니다.".to_string());
+            }
+            expected_seq = Some(entry.seq.saturating_add(1));
+            expected_prev_hash = Some(entry.hash);
+
+            let needed = trimmed.len().saturating_add(1);
+            if content.len().saturating_add(needed) > limit {
+                truncated = true;
+                break 'outer;
+            }
+            content.push_str(trimmed);
+            content.push('\n');
+            entry_count += 1;
+        }
+    }
+
+    Ok(AuditExportResult {
+        ok: true,
+        format: "jsonl",
+        entry_count,
+        truncated,
+        content,
+    })
+}
+
+pub fn export_audit_jsonl_under_app_data(
+    app_data_dir: &Path,
+    max_bytes: Option<usize>,
+) -> Result<AuditExportResult, String> {
+    export_audit_jsonl(&app_data_dir.join(AUDIT_DIR_NAME), max_bytes)
 }
 
 static RUNTIME_AUDIT_LOGGER: OnceLock<Result<Option<AuditLogger>, String>> = OnceLock::new();
@@ -670,6 +1049,17 @@ pub fn record_runtime_event(
 ) -> Result<(), String> {
     match check_runtime_state(RUNTIME_AUDIT_LOGGER.get(), audit_required)? {
         Some(logger) => logger.append_event(event).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
+/// Appends a metadata-only MCP event to the runtime audit log when enabled, failing closed on error.
+pub fn record_runtime_mcp_event(
+    event: &McpAuditEvent<'_>,
+    audit_required: bool,
+) -> Result<(), String> {
+    match check_runtime_state(RUNTIME_AUDIT_LOGGER.get(), audit_required)? {
+        Some(logger) => logger.append_mcp_event(event).map(|_| ()),
         None => Ok(()),
     }
 }
@@ -850,5 +1240,144 @@ mod tests {
             .is_none());
         let failed: Result<Option<AuditLogger>, String> = Err("symlink rejected".to_string());
         assert!(check_runtime_state(Some(&failed), true).is_err());
+    }
+
+    #[test]
+    fn detailed_verify_reports_exact_broken_line_for_tamper_deleted_line_and_truncation() {
+        // 1. Single-byte tamper at line 2 -> brokenAtLine = 2
+        let root = TempAuditDir::new("broken-line-tamper");
+        let cfg = AuditLogConfig {
+            enabled: true,
+            max_file_bytes: 1024 * 1024,
+            max_files: 3,
+        };
+        let logger = AuditLogger::open_under_app_data(&root.0, cfg).unwrap();
+        for i in 0..3 {
+            logger
+                .append_event_at(&sample_event("ok", i), 1_700_000_000_000 + (i as u64))
+                .unwrap();
+        }
+        let audit_dir = logger.dir().to_path_buf();
+        let ok_res = verify_audit_chain_detailed(&audit_dir);
+        assert!(ok_res.ok);
+        assert_eq!(ok_res.verified_entries, 3);
+        assert_eq!(ok_res.rotated_files, 0);
+        assert_eq!(ok_res.broken_at_line, None);
+
+        let active = audit_dir.join(AUDIT_ACTIVE_FILE);
+        let lines: Vec<String> = fs::read_to_string(&active)
+            .unwrap()
+            .lines()
+            .map(ToOwned::to_owned)
+            .collect();
+        let mut tampered_lines = lines.clone();
+        tampered_lines[1] =
+            tampered_lines[1].replacen(r#""piiRedactedCount":1"#, r#""piiRedactedCount":9"#, 1);
+        fs::write(&active, format!("{}\n", tampered_lines.join("\n"))).unwrap();
+        let tamper_res = verify_audit_chain_detailed(&audit_dir);
+        assert!(!tamper_res.ok);
+        assert_eq!(tamper_res.verified_entries, 1);
+        assert_eq!(tamper_res.broken_at_line, Some(2));
+        assert!(tamper_res.error.is_some());
+
+        // 2. Deleted middle line (line 2 removed; line 3 becomes physical line 2 with seq=3) -> brokenAtLine = 2
+        let deleted_mid = format!("{}\n{}\n", lines[0], lines[2]);
+        fs::write(&active, deleted_mid).unwrap();
+        let del_mid_res = verify_audit_chain_detailed(&audit_dir);
+        assert!(!del_mid_res.ok);
+        assert_eq!(del_mid_res.verified_entries, 1);
+        assert_eq!(del_mid_res.broken_at_line, Some(2));
+
+        // 3. Deleted first line when rotatedFiles == 0 (physical line 1 now has seq=2) -> brokenAtLine = 1
+        let deleted_first = format!("{}\n{}\n", lines[1], lines[2]);
+        fs::write(&active, deleted_first).unwrap();
+        let del_first_res = verify_audit_chain_detailed(&audit_dir);
+        assert!(!del_first_res.ok);
+        assert_eq!(del_first_res.verified_entries, 0);
+        assert_eq!(del_first_res.broken_at_line, Some(1));
+
+        // 4. Truncated trailing JSON at line 3 -> brokenAtLine = 3
+        let truncated = format!("{}\n{}\n{{\"v\":1,\"seq\":3", lines[0], lines[1]);
+        fs::write(&active, truncated).unwrap();
+        let trunc_res = verify_audit_chain_detailed(&audit_dir);
+        assert!(!trunc_res.ok);
+        assert_eq!(trunc_res.verified_entries, 2);
+        assert_eq!(trunc_res.broken_at_line, Some(3));
+    }
+
+    #[test]
+    fn export_audit_jsonl_enforces_bounds_truncation_and_symlink_refusal() {
+        let root = TempAuditDir::new("export");
+        let cfg = AuditLogConfig {
+            enabled: true,
+            max_file_bytes: 512,
+            max_files: 4,
+        };
+        let logger = AuditLogger::open_under_app_data(&root.0, cfg).unwrap();
+        for i in 0..6 {
+            logger
+                .append_mcp_event_at(
+                    &McpAuditEvent {
+                        event: "mcp_tool_call",
+                        server_hash: "0123456789ab",
+                        tool_name: Some("lookup"),
+                        approval_tier: Some("allow"),
+                        network_mode: NetworkMode::LoopbackOnly,
+                        pii_mode: PiiMode::Mandatory,
+                        outcome: "ok",
+                        error_kind: None,
+                        latency_ms: 15,
+                    },
+                    1_700_000_000_000 + (i as u64),
+                )
+                .unwrap();
+        }
+        let audit_dir = logger.dir().to_path_buf();
+
+        // Full export returns all valid lines across rotated + active files.
+        let full = export_audit_jsonl(&audit_dir, None).unwrap();
+        assert!(full.ok);
+        assert_eq!(full.format, "jsonl");
+        assert!(!full.truncated);
+        assert!(full.entry_count >= 4);
+        assert!(full.content.len() <= MAX_AUDIT_EXPORT_BYTES);
+        assert!(full.content.contains(r#""mcpServerHash":"0123456789ab""#));
+        assert!(full.content.contains(r#""latencyBucket":"10-50ms""#));
+
+        // Small maxBytes triggers clean line-boundary truncation.
+        let first_line_len = full.content.lines().next().unwrap().len();
+        let bounded = export_audit_jsonl(&audit_dir, Some(first_line_len + 10)).unwrap();
+        assert!(bounded.ok);
+        assert!(bounded.truncated);
+        assert_eq!(bounded.entry_count, 1);
+        assert!(bounded.content.len() <= first_line_len + 10);
+        assert!(bounded.content.ends_with('\n'));
+
+        // Zero maxBytes fails closed.
+        assert!(export_audit_jsonl(&audit_dir, Some(0)).is_err());
+
+        // Missing audit dir exports empty cleanly.
+        let missing = root.0.join("never-created");
+        let empty = export_audit_jsonl(&missing, None).unwrap();
+        assert!(empty.ok);
+        assert_eq!(empty.entry_count, 0);
+        assert!(!empty.truncated);
+        assert!(empty.content.is_empty());
+
+        // Symlink attack MUST fail closed on export (`O_NOFOLLOW` + `symlink_metadata`).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let sym_root = TempAuditDir::new("export-symlink");
+            let decoy = sym_root.0.join("decoy.jsonl");
+            fs::write(&decoy, &full.content).unwrap();
+            let sym_audit_dir = sym_root.0.join(AUDIT_DIR_NAME);
+            fs::create_dir_all(&sym_audit_dir).unwrap();
+            symlink(&decoy, sym_audit_dir.join(AUDIT_ACTIVE_FILE)).unwrap();
+            assert!(
+                export_audit_jsonl(&sym_audit_dir, None).is_err(),
+                "export must refuse symlinked audit file"
+            );
+        }
     }
 }

@@ -1256,6 +1256,492 @@ impl HwpEditorSession {
         })
     }
 
+    /// Returns every chart in document order with its body address coordinates.
+    pub fn list_charts_json(&self) -> String {
+        let mut charts = Vec::new();
+        let mut index = 0usize;
+        for (section_idx, section) in self.inner.document().sections.iter().enumerate() {
+            for (para_idx, para) in section.paragraphs.iter().enumerate() {
+                let mut control_ord = 0usize;
+                for run in &para.runs {
+                    let Some(control) = &run.control else {
+                        continue;
+                    };
+                    if matches!(control, InlineControl::Chart(_)) {
+                        charts.push(serde_json::json!({
+                            "index": index,
+                            "section": section_idx,
+                            "paragraph": para_idx,
+                            "control": control_ord,
+                        }));
+                        index += 1;
+                    }
+                    control_ord += 1;
+                }
+            }
+        }
+        serde_json::json!({ "ok": true, "charts": charts }).to_string()
+    }
+
+    /// Returns chart data for the document-order chart at `index`.
+    pub fn get_chart_data_json(&self, index: usize) -> String {
+        let Some(chart) = self.chart_at(index) else {
+            return serde_json::json!({
+                "ok": false,
+                "invalid": [{ "reason": "notFound", "message": "chart not found" }],
+            })
+            .to_string();
+        };
+        let plot = match chart.kind {
+            hwp2x::model::ChartKind::Column | hwp2x::model::ChartKind::Bar => "bar",
+            hwp2x::model::ChartKind::Line => "line",
+            hwp2x::model::ChartKind::Pie => "pie",
+        };
+        let series: Vec<Value> = chart
+            .series
+            .iter()
+            .map(|s| {
+                serde_json::json!({
+                    "name": if s.name.is_empty() { Value::Null } else { Value::String(s.name.clone()) },
+                    "values": s.values.iter().map(|v| format_chart_number(*v)).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "ok": true,
+            "chart": index + 1,
+            "axis": "category",
+            "plot": plot,
+            "labelsShared": true,
+            "labelsMultiLevel": false,
+            "labels": chart.categories,
+            "series": series,
+        })
+        .to_string()
+    }
+
+    /// Validates and applies chart data edits (`ChartEdits` shape) to the chart at `index`.
+    pub fn set_chart_data_json(
+        &mut self,
+        index: usize,
+        edits_json: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        let edits: Value = serde_json::from_str(edits_json).map_err(|err| {
+            ConsorsOfficeError::InvalidArgument(format!("차트 편집 요청 형식 오류: {err}"))
+        })?;
+        let dry_run = edits
+            .get("dryRun")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let structure = edits
+            .get("structure")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let Some((section_idx, para_idx, chart_ord, chart)) = self.chart_location(index) else {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "invalid": [{ "reason": "notFound", "message": "chart not found" }],
+            })
+            .to_string());
+        };
+        let chart = chart.clone();
+        let invalid = |reason: &str, message: &str| {
+            serde_json::json!({
+                "ok": false,
+                "invalid": [{ "reason": reason, "message": message }],
+            })
+            .to_string()
+        };
+        let raw_series = edits
+            .get("series")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        if raw_series.is_empty() {
+            return Ok(invalid("seriesRequired", "series must not be empty"));
+        }
+        if !structure && raw_series.len() != chart.series.len() {
+            return Ok(invalid(
+                "seriesCountMismatch",
+                "series count does not match",
+            ));
+        }
+        let mut new_series: Vec<hwp2x::model::ChartSeries> = Vec::with_capacity(raw_series.len());
+        let mut changed_count = 0usize;
+        for (si, raw) in raw_series.iter().enumerate() {
+            let existing = chart.series.get(si);
+            let values_raw = raw
+                .get("values")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if !structure {
+                let expected = existing.map(|s| s.values.len()).unwrap_or(0);
+                if values_raw.len() != expected {
+                    return Ok(invalid("valueCountMismatch", "value count does not match"));
+                }
+            }
+            let mut values = Vec::with_capacity(values_raw.len());
+            for cell in &values_raw {
+                let text = match cell {
+                    Value::String(s) => s.clone(),
+                    Value::Number(n) => n.to_string(),
+                    _ => return Ok(invalid("valueNotNumber", "value must be a number")),
+                };
+                let parsed: f64 = match text.trim().parse::<f64>() {
+                    Ok(v) if v.is_finite() => v,
+                    _ => return Ok(invalid("valueNotNumber", "value must be a number")),
+                };
+                values.push(parsed);
+            }
+            let name = match raw.get("name").and_then(Value::as_str) {
+                Some(name) => {
+                    if unsafe_chart_text(name) {
+                        return Ok(invalid(
+                            "unsafeText",
+                            "series name contains unsafe characters",
+                        ));
+                    }
+                    name.to_string()
+                }
+                None => existing.map(|s| s.name.clone()).unwrap_or_default(),
+            };
+            if let Some(old) = existing {
+                if old.name != name {
+                    changed_count += 1;
+                }
+                if old.values.len() != values.len()
+                    || old
+                        .values
+                        .iter()
+                        .zip(values.iter())
+                        .any(|(a, b)| (a - b).abs() > f64::EPSILON)
+                {
+                    changed_count += 1;
+                }
+            } else {
+                changed_count += 1;
+            }
+            new_series.push(hwp2x::model::ChartSeries {
+                name,
+                values,
+                color: existing.and_then(|s| s.color),
+            });
+        }
+        let categories = match edits.get("labels") {
+            Some(Value::Array(items)) => {
+                let mut labels = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(text) = item.as_str() else {
+                        return Ok(invalid("unsafeText", "label must be a string"));
+                    };
+                    if unsafe_chart_text(text) {
+                        return Ok(invalid("unsafeText", "label contains unsafe characters"));
+                    }
+                    labels.push(text.to_string());
+                }
+                if !structure && labels.len() != chart.categories.len() {
+                    return Ok(invalid("categoryMismatch", "label count does not match"));
+                }
+                if labels != chart.categories {
+                    changed_count += 1;
+                }
+                labels
+            }
+            Some(_) => return Ok(invalid("unsafeText", "labels must be an array")),
+            None => chart.categories.clone(),
+        };
+        if !structure
+            && new_series
+                .iter()
+                .any(|s| s.values.len() != chart.series[0].values.len())
+        {
+            return Ok(invalid("valueCountMismatch", "value count does not match"));
+        }
+        if dry_run || changed_count == 0 {
+            return Ok(serde_json::json!({
+                "ok": true,
+                "chart": index + 1,
+                "changedCount": changed_count,
+                "dryRun": dry_run,
+            })
+            .to_string());
+        }
+        self.inner
+            .core_mut()
+            .execute(EditCommand::UpdateChart {
+                section: section_idx,
+                paragraph: para_idx,
+                control_index: chart_ord,
+                title: None,
+                categories: Some(categories),
+                series: Some(new_series),
+            })
+            .map_err(map_session_command_error)?;
+        Ok(serde_json::json!({
+            "ok": true,
+            "chart": index + 1,
+            "changedCount": changed_count,
+            "wrote": ["nestedCopy"],
+        })
+        .to_string())
+    }
+
+    fn chart_at(&self, index: usize) -> Option<&hwp2x::model::ChartObject> {
+        let mut seen = 0usize;
+        for section in &self.inner.document().sections {
+            for para in &section.paragraphs {
+                for run in &para.runs {
+                    if let Some(InlineControl::Chart(chart)) = &run.control {
+                        if seen == index {
+                            return Some(chart.as_ref());
+                        }
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn chart_location(
+        &self,
+        index: usize,
+    ) -> Option<(usize, usize, usize, &hwp2x::model::ChartObject)> {
+        let mut seen = 0usize;
+        for (section_idx, section) in self.inner.document().sections.iter().enumerate() {
+            for (para_idx, para) in section.paragraphs.iter().enumerate() {
+                let mut chart_ord = 0usize;
+                for run in &para.runs {
+                    if let Some(InlineControl::Chart(chart)) = &run.control {
+                        if seen == index {
+                            return Some((section_idx, para_idx, chart_ord, chart.as_ref()));
+                        }
+                        seen += 1;
+                        chart_ord += 1;
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Inserts a chart at the end of `paragraph` from a JSON specification.
+    pub fn insert_chart_json(&mut self, spec_json: &str) -> Result<String, ConsorsOfficeError> {
+        let spec: Value = serde_json::from_str(spec_json).map_err(|err| {
+            ConsorsOfficeError::InvalidArgument(format!("차트 삽입 요청 형식 오류: {err}"))
+        })?;
+        let section = spec.get("section").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let paragraph = spec.get("paragraph").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let title = spec
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or("차트")
+            .to_string();
+        let kind = match spec
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("column")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "bar" => hwp2x::model::ChartKind::Bar,
+            "line" => hwp2x::model::ChartKind::Line,
+            "pie" => hwp2x::model::ChartKind::Pie,
+            _ => hwp2x::model::ChartKind::Column,
+        };
+        let categories: Vec<String> = spec
+            .get("categories")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| v.as_str().map(ToString::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut series = Vec::new();
+        if let Some(items) = spec.get("series").and_then(Value::as_array) {
+            for item in items {
+                let name = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("계열 1")
+                    .to_string();
+                let values: Vec<f64> = item
+                    .get("values")
+                    .and_then(Value::as_array)
+                    .map(|list| {
+                        list.iter()
+                            .filter_map(|v| match v {
+                                Value::Number(n) => n.as_f64(),
+                                Value::String(s) => s.trim().parse::<f64>().ok(),
+                                _ => None,
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                series.push(hwp2x::model::ChartSeries {
+                    name,
+                    values,
+                    color: None,
+                });
+            }
+        }
+        if series.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "차트에는 하나 이상의 계열이 필요합니다.".to_string(),
+            ));
+        }
+        let width_mm = spec.get("widthMm").and_then(Value::as_f64).unwrap_or(110.0);
+        let height_mm = spec.get("heightMm").and_then(Value::as_f64).unwrap_or(65.0);
+        self.inner
+            .core_mut()
+            .execute(EditCommand::InsertChart {
+                section,
+                paragraph,
+                title,
+                kind,
+                categories,
+                series,
+                width_mm,
+                height_mm,
+            })
+            .map_err(map_session_command_error)?;
+        Ok(serde_json::json!({ "ok": true }).to_string())
+    }
+
+    /// Lists track-change field controls in document order.
+    pub fn list_track_changes_json(&self) -> String {
+        let mut changes = Vec::new();
+        for (section_idx, section) in self.inner.document().sections.iter().enumerate() {
+            for (para_idx, para) in section.paragraphs.iter().enumerate() {
+                for run in &para.runs {
+                    let Some(InlineControl::Field(field)) = &run.control else {
+                        continue;
+                    };
+                    let hwp2x::model::FieldKind::Unknown(tag) = &field.kind else {
+                        continue;
+                    };
+                    if tag != "TRACK_INSERT" && tag != "TRACK_DELETE" {
+                        continue;
+                    }
+                    let id = field
+                        .name
+                        .strip_prefix("tc:")
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .unwrap_or(0);
+                    changes.push(serde_json::json!({
+                        "id": id,
+                        "op": if tag == "TRACK_INSERT" { "insert" } else { "delete" },
+                        "author": field.command,
+                        "text": field.text,
+                        "section": section_idx,
+                        "paragraph": para_idx,
+                    }));
+                }
+            }
+        }
+        serde_json::json!({ "ok": true, "changes": changes }).to_string()
+    }
+
+    /// Inserts a tracked-change marker field at the end of `paragraph`.
+    pub fn insert_track_change(
+        &mut self,
+        section: usize,
+        paragraph: usize,
+        id: u32,
+        delete: bool,
+        author: &str,
+        text: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        let cmd = serde_json::json!({
+            "InsertTrackChange": {
+                "section": section,
+                "paragraph": paragraph,
+                "id": id,
+                "op": if delete { "Delete" } else { "Insert" },
+                "author": author,
+                "text": text,
+            }
+        });
+        self.inner
+            .execute_command_json(&cmd.to_string())
+            .map_err(map_session_command_error)?;
+        Ok(serde_json::json!({ "ok": true }).to_string())
+    }
+
+    /// Accepts or rejects tracked changes with the given id (all changes when `id` is `None`).
+    pub fn resolve_track_changes(
+        &mut self,
+        id: Option<u32>,
+        accept: bool,
+    ) -> Result<(), ConsorsOfficeError> {
+        let cmd = if accept {
+            serde_json::json!({ "AcceptTrackChange": { "id": id } })
+        } else {
+            serde_json::json!({ "RejectTrackChange": { "id": id } })
+        };
+        self.inner
+            .execute_command_json(&cmd.to_string())
+            .map_err(map_session_command_error)?;
+        Ok(())
+    }
+
+    /// Inserts a `%xrf` cross-reference field at the caret offset and returns its end offset.
+    pub fn insert_cross_reference(
+        &mut self,
+        section: usize,
+        paragraph: usize,
+        char_offset: usize,
+        target: &str,
+        kind: &str,
+        display_text: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        if target.trim().is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "상호 참조 대상 이름을 입력해 주세요.".to_string(),
+            ));
+        }
+        // Reuse the interactive filename-field insertion for offset placement and undo capture,
+        // then rewrite the inserted field as a `%xrf` cross-reference.
+        let inserted = self
+            .inner
+            .insert_filename_field(section, paragraph, char_offset, false, display_text)
+            .map_err(map_session_command_error)?;
+        let end = serde_json::from_str::<Value>(&inserted)
+            .ok()
+            .and_then(|v| v.get("charOffset").and_then(Value::as_u64))
+            .unwrap_or(char_offset as u64);
+        let doc = self.inner.core_mut().document_mut();
+        let mut rewritten = false;
+        if let Some(para) = doc
+            .sections
+            .get_mut(section)
+            .and_then(|s| s.paragraphs.get_mut(paragraph))
+        {
+            for run in para.runs.iter_mut().rev() {
+                if let Some(InlineControl::Field(field)) = &mut run.control {
+                    if field.name == "%pat" && field.command == "$F" && field.text == display_text {
+                        field.kind = hwp2x::model::FieldKind::Unknown("CROSS_REF".to_string());
+                        field.name = "%xrf".to_string();
+                        field.command = target.to_string();
+                        field.instruction = kind.to_string();
+                        field.text = display_text.to_string();
+                        rewritten = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if !rewritten {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "상호 참조 필드를 기록하지 못했습니다.".to_string(),
+            ));
+        }
+        Ok(serde_json::json!({ "ok": true, "charOffset": end }).to_string())
+    }
+
     /// Builds a bounded O(1) frontend read-cache snapshot (paragraphs, controls, tables, fields,
     /// column defs, page number positions, header/footer metadata, and document outline).
     pub fn build_editor_cache(&self) -> HwpEditorCache {
@@ -1527,6 +2013,31 @@ impl HwpEditorSession {
             next_memo_id: self.next_memo_id,
         }
     }
+}
+
+fn format_chart_number(value: f64) -> String {
+    if !value.is_finite() {
+        return "0".to_string();
+    }
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{}", value as i64)
+    } else {
+        let mut text = format!("{value}");
+        if text.contains('.') {
+            while text.ends_with('0') {
+                text.pop();
+            }
+            if text.ends_with('.') {
+                text.pop();
+            }
+        }
+        text
+    }
+}
+
+fn unsafe_chart_text(text: &str) -> bool {
+    text.chars()
+        .any(|c| matches!(c, '<' | '>' | '&') || c.is_control())
 }
 
 /// Maps an [`Hwp2xError`] from a session edit or query to a neutral [`ConsorsOfficeError`].

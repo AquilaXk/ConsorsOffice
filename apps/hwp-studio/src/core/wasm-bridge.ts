@@ -3680,6 +3680,84 @@ export class WasmBridge {
     throw new Error('HML export is not supported in this build.');
   }
 
+  // ── Native chart / cross-reference / track-change operations ─────────────
+
+  async listChartsAsync(): Promise<Array<{ index: number; section: number; paragraph: number; control: number }>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'listCharts', sessionId: sid });
+    if (response.ok !== true || !Array.isArray(response.charts)) return [];
+    return response.charts as Array<{ index: number; section: number; paragraph: number; control: number }>;
+  }
+
+  async getChartDataAsync(index: number): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'getChartDataByIndex', sessionId: sid, index });
+    return response;
+  }
+
+  async setChartDataAsync(index: number, edits: Record<string, unknown>, dryRun = false): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    if (dryRun) {
+      const { response } = await this.invokeRaw({
+        op: 'setChartDataByIndex',
+        sessionId: sid,
+        index,
+        edits: { ...edits, dryRun: true },
+      });
+      const result = response.result;
+      return (isRecord(result) ? result : response);
+    }
+    this.enqueueMutationOp('setChartDataByIndex', { index, edits }, true);
+    await this.flushPendingOps();
+    return { ok: true };
+  }
+
+  async insertChartAsync(spec: Record<string, unknown>): Promise<void> {
+    this.enqueueMutationOp('insertChart', { spec }, true);
+    await this.flushPendingOps();
+  }
+
+  async insertCrossReferenceAsync(
+    section: number,
+    paragraph: number,
+    charOffset: number,
+    target: string,
+    kind: string,
+    text: string,
+  ): Promise<void> {
+    this.enqueueMutationOp('insertCrossReference', { section, para: paragraph, charOffset, target, kind, text }, true);
+    await this.flushPendingOps();
+  }
+
+  async listTrackChangesAsync(): Promise<Array<Record<string, unknown>>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'listTrackChanges', sessionId: sid });
+    return Array.isArray(response.changes) ? response.changes as Array<Record<string, unknown>> : [];
+  }
+
+  async insertTrackChangeAsync(
+    section: number,
+    paragraph: number,
+    id: number,
+    op: 'insert' | 'delete',
+    author: string,
+    text: string,
+  ): Promise<void> {
+    this.enqueueMutationOp('insertTrackChange', { section, para: paragraph, id, op, author, text }, true);
+    await this.flushPendingOps();
+  }
+
+  async resolveTrackChangeAsync(id: number | null, accept: boolean): Promise<void> {
+    const payload: Record<string, unknown> = { accept };
+    if (id !== null) payload.id = id;
+    this.enqueueMutationOp('resolveTrackChange', payload, true);
+    await this.flushPendingOps();
+  }
+
   async exportHwpVerify(): Promise<string> {
     const bytes = await this.exportHwp();
     const before = this.pageCount;

@@ -105,6 +105,25 @@ import { sortCommand } from './command/sort.ts';
 import { skinSettingsCommand } from './command/skin-settings.ts';
 import { documentSecurityCommand, privacyProtectionCommand } from './command/security-settings.ts';
 import { horizontalRulerCommand, initRulers, verticalRulerCommand } from './ui/rulers.ts';
+import {
+  chartDataEditCommand,
+  chartInsertCommand,
+  crossReferenceCommand,
+  docTabsCommand,
+  docWindowSettingsCommand,
+  helpCommand,
+  initMissingBundlePreferences,
+  initMissingBundleTabs,
+  newTabCommand,
+  pageOutlineCommand,
+  scrollBarsCommand,
+  statusLineCommand,
+  templateGalleryCommand,
+  trackAcceptAllCommand,
+  trackChangesDialogCommand,
+  trackChangesToggleCommand,
+  trackRejectAllCommand,
+} from './command/missing-bundle.ts';
 import { showHwpSavePasswordDialog } from '@/ui/hwp-password-dialog';
 import { safeCopyCommand, safeCutCommand } from './command/safe-cut.ts';
 import { serializeEmbedRpcHandlers, type EmbedRendererRuntimeRequestV1 } from '@/embed/rpc-router';
@@ -144,6 +163,7 @@ initThemeSync((effective, mode) => {
 // 저장된 도구 상자(기본/서식) 보이기·숨기기 복원 — 문서 로드와 무관하고, WASM 초기화보다
 // 먼저 반영해야 숨긴 도구 모음이 잠깐 보였다 사라지지 않는다(모듈 스크립트라 DOM 은 이미 파싱됨).
 syncToolboxMenu();
+initMissingBundlePreferences();
 const iconToolbarScroller = initIconToolbarScroller(document.getElementById('icon-toolbar'));
 initStyleToolbarOverflow(document.getElementById('style-bar'));
 
@@ -368,6 +388,14 @@ registry.registerAll(columnSettingsCommands);
 // 입력 > 날짜/시간/파일 이름, 서식 > 개요 번호 모양, 도구 > 정렬, 보기 > 문서 창 > 가로·세로 눈금자 (PD-447).
 registry.registerAll([dateStringCommand, dateCodeCommand, dateFormatCommand, outlineShapeCommand, sortCommand, skinSettingsCommand, privacyProtectionCommand, documentSecurityCommand]);
 registry.registerAll([horizontalRulerCommand, verticalRulerCommand]);
+// 보기 > 문서 창, 파일 > 새 탭·문서마당, 입력 > 차트·상호 참조, 검토 > 변경 내용 추적, 도움말 > 도움말 (PD-1116).
+registry.registerAll([
+  docTabsCommand, statusLineCommand, scrollBarsCommand, pageOutlineCommand, docWindowSettingsCommand,
+  newTabCommand, templateGalleryCommand, chartInsertCommand, chartDataEditCommand, crossReferenceCommand,
+  trackChangesToggleCommand, trackChangesDialogCommand, trackAcceptAllCommand, trackRejectAllCommand,
+  helpCommand,
+]);
+initMissingBundleTabs(commandServices);
 // 입력 > 파일 이름 넣기·글자 겹치기, 서식 > 개요 적용/해제, 편집 > 글자 바꾸기 (PD-452).
 registry.registerAll([fileNameCommand, overlapCommand, outlineToggleCommand, changeCaseCommand, changeWidthCommand, changeKanaCommand]);
 initRulers();

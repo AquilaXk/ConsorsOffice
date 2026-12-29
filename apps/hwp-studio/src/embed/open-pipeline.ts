@@ -60,7 +60,7 @@ export interface OpenPipeline {
     startTime?: number,
     options?: { dataReadProgressShown?: boolean; suppressDialogs?: boolean },
   ) => Promise<void>;
-  createNewDocument: () => Promise<void>;
+  createNewDocument: () => Promise<boolean>;
   canReplaceCurrentDocument: (skipUnsavedGuard?: boolean) => Promise<boolean>;
 }
 
@@ -333,7 +333,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
     });
   }
 
-  async function createNewDocument(): Promise<void> {
+  async function createNewDocument(): Promise<boolean> {
     const msg = sbMessage();
     try {
       await withBusyCursor(document.documentElement, async () => {
@@ -343,9 +343,11 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
         prepareCanvasRendererDocument();
         await initializeDocument(docInfo, t('ui.sbMessage.newDocPages', { p1: docInfo.pageCount }));
       });
+      return true;
     } catch (error) {
       msg.textContent = `새 문서 생성 실패: ${error}`;
       console.error('[main] 새 문서 생성 실패:', error);
+      return false;
     }
   }
 
@@ -361,9 +363,21 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
   // 커맨드에서 새 문서 생성 호출
   eventBus.on('create-new-document', (payload) => {
     void (async () => {
-      const options = payload as { skipUnsavedGuard?: boolean } | undefined;
-      if (!await canReplaceCurrentDocument(options?.skipUnsavedGuard)) return;
-      await createNewDocument();
+      const options = payload as { skipUnsavedGuard?: boolean; requestId?: string } | undefined;
+      const notifyDone = (ok: boolean, error?: string) => {
+        if (!options?.requestId) return;
+        eventBus.emit('create-new-document:done', { requestId: options.requestId, ok, error });
+      };
+      try {
+        if (!await canReplaceCurrentDocument(options?.skipUnsavedGuard)) {
+          notifyDone(false, '문서 열기가 취소되었습니다.');
+          return;
+        }
+        const ok = await createNewDocument();
+        notifyDone(ok, ok ? undefined : '새 문서를 만들지 못했습니다.');
+      } catch (error) {
+        notifyDone(false, error instanceof Error ? error.message : String(error));
+      }
     })();
   });
   eventBus.on('open-document-bytes', async (payload) => {

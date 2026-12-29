@@ -92,8 +92,9 @@ test("PD-886: collaboration and sharing rows stay out of scope with policy refer
   assert.match(sheetTrack.memo, /엔진과 화면이 없다/);
 
   const hwpTrack = parityRow("hwp", "검토", "변경 내용 추적");
-  assert.equal(hwpTrack.status, "없음");
-  assert.match(hwpTrack.memo, /수락\/거부 API가 없다/);
+  assert.equal(hwpTrack.status, "일부");
+  assert.match(hwpTrack.evidence, /PD-1116/);
+  assert.match(hwpTrack.memo, /resolveTrackChange/);
 
   const office = read("docs/office-parity.md");
   const cloud = rangeOutsideRows(office).find((row) => row.group === "클라우드·계정");
@@ -254,7 +255,7 @@ test("PD-886: parity tables have no near-duplicate rows and repaired summary cou
 
   const summary = summaryRows(office);
   assert.deepEqual(summary.get("문서"), [187, 130, 20, 8, 29, 0, 0, 27, 15]);
-  assert.deepEqual(summary.get("합계"), [693, 532, 38, 30, 93, 0, 0, 89, 30]);
+  assert.deepEqual(summary.get("합계"), [693, 532, 46, 22, 93, 0, 0, 89, 30]);
   assert.match(office, /^- PD-886\(협업·공유 계약\):/m);
   assert.match(office, /^- PD-947\(모달 전수 매칭 배치 18\):/m);
 });

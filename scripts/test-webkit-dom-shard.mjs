@@ -71,13 +71,14 @@ test("parseShardSpec fails closed on out-of-range, malformed, or padded values",
   }
 });
 
-test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, gallery, prepush, pd489, pd490, pd492, pd493, pd494, pd495, pd498, and pd560, and fails closed on unknown modes", () => {
+test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-missing, hwp-sort, gallery, prepush, pd489, pd490, pd492, pd493, pd494, pd495, pd498, and pd560, and fails closed on unknown modes", () => {
   assert.equal(parseOnlyMode(undefined), null);
   assert.equal(parseOnlyMode(null), null);
   assert.equal(parseOnlyMode(""), null);
   assert.equal(parseOnlyMode("zoom"), "zoom");
   assert.equal(parseOnlyMode("hwp"), "hwp");
   assert.equal(parseOnlyMode("hwp-memo"), "hwp-memo");
+  assert.equal(parseOnlyMode("hwp-missing"), "hwp-missing");
   assert.equal(parseOnlyMode("hwp-sort"), "hwp-sort");
   assert.equal(parseOnlyMode("cursorp2"), "cursorp2");
   assert.equal(parseOnlyMode("gallery"), "gallery");

@@ -4,8 +4,8 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 316,
-    "totalSourceBytes": 6075506,
-    "totalBundleBytes": 6094719,
+    "totalSourceBytes": 6075589,
+    "totalBundleBytes": 6094802,
     "lazySourceBytes": 435667
   },
   "chunks": [
@@ -318,9 +318,9 @@
       "lazy": false,
       "output": "chunks/copilot.bundle.js",
       "fileCount": 61,
-      "sourceBytes": 1512056,
-      "bundleBytes": 1512376,
-      "sha256": "1f46b8462c3ae2a2a2e3efe72702e904142dcfe53e25c84882115922fe7c1608",
+      "sourceBytes": 1512139,
+      "bundleBytes": 1512459,
+      "sha256": "b933081d6e00439ad543a95cfd61af64981f70f5717899a376176841597a3012",
       "files": [
         "copilot-catalog.js",
         "copilot-text.js",

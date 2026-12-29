@@ -1353,7 +1353,7 @@
     function formatToolArgsSummary(tc) {
       if (!tc || typeof tc !== "object") return "";
       return Object.entries(tc)
-        .filter(([k, v]) => k !== "name" && v !== undefined && v !== null && v !== "")
+        .filter(([k, v]) => k !== "name" && k !== "id" && v !== undefined && v !== null && v !== "")
         .slice(0, 4)
         .map(([k, v]) => {
           let text;
@@ -1489,7 +1489,7 @@
           const callId = typeof tc.id === "string" && tc.id.trim()
             ? tc.id.trim()
             : `call_turn_${turnOrdinal}_${i}`;
-          valid.push({ idx: i, tc: { ...tc, id: callId } });
+          valid.push({ idx: i, tc, callId });
         }
       }
       const ordered = new Array(valid.length);
@@ -1550,10 +1550,11 @@
           finalBody = clipped + hint;
         }
         const wrapped = wrapToolResultXml(item.name, item.source, finalBody);
+        const alignedId = item.id || valid[i].callId;
         chunks.push(wrapped);
         toolResults.push({
-          id: item.id || valid[i].tc.id,
-          toolCallId: item.id || valid[i].tc.id,
+          id: alignedId,
+          toolCallId: alignedId,
           name: item.name,
           source: item.source,
           output: escapeToolResultBody(finalBody),
@@ -1569,7 +1570,12 @@
           : clipCodePoints(combined, MAX_TOOL_OUTPUT_CHARS);
         combined = typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
       }
-      return { text: combined, toolCalls: valid.map((v) => v.tc), toolResults, rawResults: ordered };
+      return {
+        text: combined,
+        toolCalls: valid.map((v) => ({ ...v.tc, id: v.callId })),
+        toolResults,
+        rawResults: ordered,
+      };
     }
 
     async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep, onActiveRequestId) {

@@ -497,5 +497,28 @@ mod tests {
         let back = StrictJsonValue::parse(&out).expect("valid json");
         let again = parse_page_look(back.as_object().unwrap()).expect("roundtrip");
         assert_eq!(again.border, frame.page_border);
+
+        // All 164 ECMA-376 ST_Border art motifs round-trip cleanly through JSON IPC (PD-1131).
+        assert_eq!(RichPageBorderArt::ALL.len(), 164);
+        for art in RichPageBorderArt::ALL {
+            let wire = art.wire_name();
+            let raw = format!(
+                r##"{{"pageBorder":{{"top":{{"style":"single","eighths":4,"space":12}},"art":"{wire}","artSizePt":15}}}}"##
+            );
+            let parsed = parse(&raw).expect(wire);
+            let b = parsed.border.expect(wire);
+            assert_eq!(b.art, Some(art), "{wire}");
+            assert_eq!(b.art_size_pt, Some(15), "{wire}");
+            let f = RichPageFrame {
+                page_border: Some(b),
+                ..RichPageFrame::default()
+            };
+            let mut buf = String::from("{\"x\":1");
+            write_page_look(&mut buf, &f);
+            buf.push('}');
+            let v = StrictJsonValue::parse(&buf).expect("json");
+            let rt = parse_page_look(v.as_object().unwrap()).expect("rt");
+            assert_eq!(rt.border, f.page_border, "{wire}");
+        }
     }
 }

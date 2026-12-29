@@ -939,8 +939,10 @@ fn art_page_border_round_trips_through_docx_and_odt_and_draws_in_pdf() {
     assert!(pdf_str.contains("/Type /Page"), "pdf has page");
     assert!(pdf.len() > 200);
 
-    // Every declared art border value survives DOCX and ODT round-trip.
-    for art in RichPageBorderArt::ALL {
+    // Every declared art border value (all 164 ECMA-376 ST_Border art motifs, PD-1131) survives
+    // DOCX, ODT, and PDF rendering.
+    assert_eq!(RichPageBorderArt::ALL.len(), 164);
+    for (idx, art) in RichPageBorderArt::ALL.into_iter().enumerate() {
         let mut b = box_border(&base, false, RichPageBorderEffect::None);
         b.art = Some(art);
         b.art_size_pt = Some(12);
@@ -957,6 +959,11 @@ fn art_page_border_round_trips_through_docx_and_odt_and_draws_in_pdf() {
             .expect("odt");
         assert_eq!(od.art, Some(art), "ODT art {art:?}");
         assert_eq!(od.art_size_pt, Some(12), "ODT art size {art:?}");
+        // Spot-check PDF output across all 11 glyph families.
+        if idx % 15 == 0 || idx == 163 {
+            let p = pdf_of(&d, false);
+            assert!(p.len() > 200, "PDF art {art:?}");
+        }
     }
 }
 

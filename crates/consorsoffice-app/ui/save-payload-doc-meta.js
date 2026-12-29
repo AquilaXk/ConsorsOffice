@@ -68,7 +68,11 @@
   // 2 to 96 eighths of a point, distance 0 to 31 pt, `color` "" for the automatic one); the engine checks them again.
   const BORDER_SIDES = ["top", "right", "bottom", "left"];
   const PAGE_BORDER_EFFECTS = ["none", "shadow", "threeD"];
-  const PAGE_BORDER_ARTS = ["apples", "balloons3Colors", "cakeSlice", "hearts", "stars", "starsBlack", "trees", "snowflakes", "moons", "musicNotes", "diamondsGray", "basicBlackDots", "basicBlackSquares", "basicBlackDashes", "chainLink", "triangles"];
+  // All 164 standard ECMA-376 ST_Border art values (PD-1101, PD-1131), O(1) Set lookup.
+  const PAGE_BORDER_ART_SET = new Set(
+    "apples mapleMuffins cakeSlice candyCorn iceCreamCones champagneBottle partyGlass christmasTree trees palmsColor balloons3Colors balloonsHotAir partyFavor confettiStreamers hearts heartBalloon stars3d starsShadowed stars sun earth2 earth1 peopleHats sombrero pencils packages clocks firecrackers rings mapPins confetti creaturesButterfly creaturesLadyBug creaturesFish birdsFlight scaredCat bats flowersRoses flowersRedRose poinsettias holly flowersTiny flowersPansy flowersModern2 flowersModern1 whiteFlowers vine flowersDaisies flowersBlockPrint decoArchColor fans film lightning1 compass doubleD classicalWave shadowedSquares twistedLines1 waveline quadrants checkedBarColor swirligig pushPinNote1 pushPinNote2 pumpkin1 eggsBlack cup heartGray gingerbreadMan babyPacifier babyRattle cabins houseFunky starsBlack snowflakes snowflakeFancy skyrocket seattle musicNotes palmsBlack mapleLeaf paperClips shorebirdTracks people peopleWaving eclipsingSquares2 hypnotic diamondsGray decoArch decoBlocks circlesLines papyrus woodwork weavingBraid weavingRibbon weavingAngles archedScallops safari celticKnotwork crazyMaze eclipsingSquares1 birds flowersTeacup northwest southwest tribal6 tribal4 tribal3 tribal2 tribal5 xIllusions zanyTriangles pyramids pyramidsAbove confettiGrays confettiOutline confettiWhite mosaic lightning2 heebieJeebies lightBulb gradient triangleParty twistedLines2 moons ovals doubleDiamonds chainLink triangles tribal1 marqueeToothed sharksTeeth sawtooth sawtoothGray postageStamp weavingStrips zigZag crossStitch gems circlesRectangles cornerTriangles creaturesInsects zigZagStitch checkered checkedBarBlack marquee basicWhiteDots basicWideMidline basicWideOutline basicWideInline basicThinLines basicWhiteDashes basicWhiteSquares basicBlackSquares basicBlackDashes basicBlackDots starsTop certificateBanner handmade1 handmade2 tornPaper tornPaperBlack couponCutoutDashes couponCutoutDots".split(" ")
+  );
+  const isPageBorderArt = (raw) => typeof raw === "string" && (host.__CONSORSOFFICE_BORDER_STYLES__?.isValidPageBorderArt?.(raw) ?? PAGE_BORDER_ART_SET.has(raw));
   const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
   const STYLE_SETS = ["default", "simple", "modern", "formal", "shaded"];
   const PARA_SPACINGS = ["none", "compact", "tight", "open", "relaxed", "double"];
@@ -314,7 +318,7 @@
     if (!any) return null;
     out.fromText = raw.fromText === true;
     out.effect = PAGE_BORDER_EFFECTS.includes(raw.effect) ? raw.effect : "none";
-    if (typeof raw.art === "string" && PAGE_BORDER_ARTS.includes(raw.art)) {
+    if (isPageBorderArt(raw.art)) {
       out.art = raw.art;
       const sz = Number(raw.artSizePt);
       out.artSizePt = Number.isInteger(sz) && sz >= 1 && sz <= 31 ? sz : 12;
@@ -329,7 +333,7 @@
   // The payload form of a clean border: the engine reads a missing `color` as the automatic one.
   function pageBorderPayload(border) {
     const out = { fromText: border.fromText, effect: border.effect };
-    if (border.art && PAGE_BORDER_ARTS.includes(border.art)) {
+    if (isPageBorderArt(border.art)) {
       out.art = border.art;
       out.artSizePt = Number.isInteger(border.artSizePt) && border.artSizePt >= 1 && border.artSizePt <= 31 ? border.artSizePt : 12;
     }

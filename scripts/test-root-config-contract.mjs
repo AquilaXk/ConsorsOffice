@@ -94,6 +94,7 @@ test(".gitattributes pins LF for root configuration and source files while keepi
     "crates/consorsoffice-app/ui/index.html",
     "crates/consorsoffice-desktop/linux/consorsoffice.desktop",
     "crates/consorsoffice-desktop/linux/com.aquilaxk.consorsoffice.metainfo.xml",
+    "crates/consorsoffice-desktop/linux/rpm-post-remove.sh",
     "scripts/check-windows-webview2.ps1",
     "docs-site/src/content.config.ts",
     ".github/workflows/ci.yml",
@@ -112,6 +113,8 @@ test(".gitattributes pins LF for root configuration and source files while keepi
     "assets/fonts/PretendardVariable.woff2",
     "assets/fonts/FONTS.md",
     "crates/consorsoffice-app/ui/vendor/mathlive/mathlive.mjs",
+    "fixtures/real-corpus/rtf/rtf-001.rtf",
+    "fixtures/real-corpus/manifest.json",
   ];
   const rawAttrs = checkAttr(rawPaths);
   for (const rel of rawPaths) {
@@ -119,10 +122,10 @@ test(".gitattributes pins LF for root configuration and source files while keepi
   }
 });
 
-test("only the declared vendored, font and patch paths opt out of line ending conversion", () => {
+test("only the declared vendored, font and corpus paths opt out of line ending conversion", () => {
   const tracked = git(["ls-files"]).stdout.split("\n").filter(Boolean);
   const output = git(["check-attr", "--stdin", "text"], { input: `${tracked.join("\n")}\n` }).stdout;
-  const allowedPrefixes = ["assets/fonts/", "crates/consorsoffice-app/ui/vendor/"];
+  const allowedPrefixes = ["assets/fonts/", "crates/consorsoffice-app/ui/vendor/", "fixtures/real-corpus/"];
   const unset = [];
   for (const line of output.split("\n")) {
     const match = /^(.+): text: unset$/.exec(line);

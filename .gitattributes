@@ -22,9 +22,10 @@ Cargo.lock text eol=lf
 /.github/rust-toolchain-version text eol=lf
 /.githooks/* text eol=lf
 # Later rules win: the vendored and generated artifacts below stay byte-exact.
-# Vendored and generated artifacts are hashed byte-for-byte (PD-076, PD-081); never normalise line endings.
+# Vendored, generated and corpus artifacts are hashed byte-for-byte (PD-076, PD-081); never normalise line endings.
 assets/fonts/** -text
 crates/consorsoffice-app/ui/vendor/** -text
+fixtures/real-corpus/** -text
 # The bundler and Linux packagers read these templates on Linux; keep their line ends LF on every checkout.
 crates/consorsoffice-desktop/linux/*.desktop text eol=lf
 crates/consorsoffice-desktop/linux/*.xml text eol=lf

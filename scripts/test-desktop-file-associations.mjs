@@ -15,6 +15,7 @@ import {
   LINUX_METAINFO_ID,
   LINUX_METAINFO_SOURCE,
   LINUX_RPM_DEPENDS,
+  LINUX_RPM_POST_REMOVE_SCRIPT,
   LINUX_STARTUP_WM_CLASS,
   LICENSE_FILES,
   MACOS_MIN_SYSTEM_VERSION,
@@ -161,7 +162,38 @@ test("Linux packages must declare the WebKitGTK runtime libraries and the bundle
   assert.match(problems, /targets must include 'appimage'/);
   assert.match(problems, /bundle\.linux\.deb\.desktopTemplate must be '\.\/linux\/consorsoffice\.desktop'/);
   assert.match(problems, /bundle\.linux\.rpm\.desktopTemplate must be/);
+  assert.match(problems, /bundle\.linux\.rpm\.postRemoveScript must be '\.\/linux\/rpm-post-remove\.sh'/);
   assert.equal(load().bundle.linux.rpm.desktopTemplate, LINUX_DESKTOP_TEMPLATE);
+  assert.equal(load().bundle.linux.rpm.postRemoveScript, LINUX_RPM_POST_REMOVE_SCRIPT);
+});
+
+test("the RPM postRemoveScript safely prunes every nested resource directory only on complete removal", () => {
+  const conf = load();
+  const relScript = conf.bundle.linux.rpm.postRemoveScript;
+  assert.equal(relScript, LINUX_RPM_POST_REMOVE_SCRIPT);
+  const script = readRepo(`crates/consorsoffice-desktop/${relScript.replace(/^\.\//, "")}`);
+  assert.ok(!script.includes("\r"), "rpm-post-remove.sh must use LF line endings");
+  assert.match(script, /^#!\/bin\/sh\nset -eu\n/);
+  assert.match(script, /if \[ "\$\{1:-\}" = "0" \]/, "must guard cleanup to full erasure ($1 == 0), never upgrades");
+  assert.doesNotMatch(script, /\brm\s+/, "must use rmdir rather than rm so non-empty user data is never deleted");
+  const resourceDir = `/usr/lib/${conf.productName}`;
+  const nestedDirs = new Set();
+  for (const installed of Object.values(conf.bundle.resources)) {
+    const parts = installed.split("/").slice(0, -1);
+    for (let i = 1; i <= parts.length; i += 1) {
+      nestedDirs.add(`${resourceDir}/${parts.slice(0, i).join("/")}`);
+    }
+  }
+  assert.ok(nestedDirs.has(`${resourceDir}/pdf-fonts`), "pdf-fonts is a nested resource directory");
+  for (const dir of nestedDirs) {
+    assert.ok(script.includes(`rmdir ${dir}`), `rpm-post-remove.sh must prune ${dir}`);
+  }
+  assert.ok(script.includes(`rmdir ${resourceDir}`), `rpm-post-remove.sh must prune ${resourceDir}`);
+  const nestedIdx = script.indexOf(`rmdir ${resourceDir}/pdf-fonts`);
+  const parentIdx = script.indexOf(`rmdir ${resourceDir}\n`) !== -1
+    ? script.indexOf(`rmdir ${resourceDir}\n`)
+    : script.indexOf(`rmdir ${resourceDir} `);
+  assert.ok(nestedIdx >= 0 && parentIdx > nestedIdx, "nested resource directory must be pruned before its parent");
 });
 
 test("Linux bundles ship the AppStream metainfo in deb, rpm and AppImage and keep the app identity", () => {
@@ -471,6 +503,7 @@ test("every committed path referenced by the desktop config exists next to the c
   for (const kind of ["deb", "rpm"]) {
     fileAt(conf.bundle.linux[kind].desktopTemplate, `bundle.linux.${kind}.desktopTemplate`);
   }
+  fileAt(conf.bundle.linux.rpm.postRemoveScript, "bundle.linux.rpm.postRemoveScript");
   for (const kind of ["deb", "rpm", "appimage"]) {
     for (const source of Object.values(conf.bundle.linux[kind].files ?? {})) {
       fileAt(source, `bundle.linux.${kind}.files source ${source}`);

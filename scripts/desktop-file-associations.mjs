@@ -80,6 +80,12 @@ export const LINUX_RPM_DEPENDS = [
 export const LINUX_DESKTOP_TEMPLATE = "./linux/consorsoffice.desktop";
 
 /**
+ * RPM `%postun` cleanup script for unowned nested resource subdirectories (`pdf-fonts/`) under
+ * `/usr/lib/ConsorsOffice` so full RPM removal leaves no residue.
+ */
+export const LINUX_RPM_POST_REMOVE_SCRIPT = "./linux/rpm-post-remove.sh";
+
+/**
  * The values the desktop template renders for the window class and the icon name (`{{exec}}` and `{{icon}}`).
  * The installed icons are named after the product and the desktop entry must point at that name.
  */
@@ -170,6 +176,11 @@ function checkLinuxSettings(bundle) {
     if (linux[kind]?.desktopTemplate !== LINUX_DESKTOP_TEMPLATE) {
       problems.push(`bundle.linux.${kind}.desktopTemplate must be '${LINUX_DESKTOP_TEMPLATE}' (Exec needs the file field code)`);
     }
+  }
+  if (linux.rpm?.postRemoveScript !== LINUX_RPM_POST_REMOVE_SCRIPT) {
+    problems.push(
+      `bundle.linux.rpm.postRemoveScript must be '${LINUX_RPM_POST_REMOVE_SCRIPT}' (cleans unowned nested resource directories on RPM uninstall)`
+    );
   }
   for (const kind of LINUX_BUNDLE_KINDS) {
     const files = linux[kind]?.files;

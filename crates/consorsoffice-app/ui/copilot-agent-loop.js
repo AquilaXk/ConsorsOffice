@@ -11,9 +11,12 @@
   "use strict";
 
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
-  const MAX_TURNS = 6;
+  const MAX_TURNS = 10;
   const MAX_LINT_RETRIES = 2;
   const MAX_EMPTY_RETRIES = 2;
+  const MAX_REPAIR_RETRIES = 2;
+  const MAX_TOTAL_LLM_CALLS = 14;
+  const MAX_PARALLEL_READS = 4;
   const MAX_CUMULATIVE_BYTES = 24 * 1024 * 1024;
   const MAX_TOOL_OUTPUT_CHARS = 12000;
   const MAX_TOOL_OUTPUT_BYTES = 15000;
@@ -21,6 +24,241 @@
   const MAX_DRY_RUN_EVAL_CELLS = 10000;
   const DEFAULT_A4_CONTENT_W_PT = 481.89;
   const PT_PER_TWIP = 0.05;
+  const SEVERE_SLIDE_OVERLAP_RATIO = 0.25;
+  const SMUGGLING_CHARS_RE = /(?:\uDB40[\uDC00-\uDC7F]|[\u202A-\u202E\u2066-\u2069])/g;
+  const PAGES_LOSS_LABEL_MAP = Object.freeze({
+    "doc.add_comment": "메모",
+    "doc.suggest_redline": "변경 내용 추적",
+  });
+
+  function stripSmugglingChars(text) {
+    const str = String(text ?? "");
+    return SMUGGLING_CHARS_RE.test(str) ? str.replace(SMUGGLING_CHARS_RE, "") : str;
+  }
+
+  function escapeToolResultBody(text) {
+    return stripSmugglingChars(text)
+      .replaceAll("\uFF1C", "&lt;")
+      .replaceAll("\uFE64", "&lt;")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
+  }
+
+  function escapeXmlAttr(text) {
+    return escapeToolResultBody(text).replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  }
+
+  function wrapToolResultXml(name, source, body) {
+    const safeName = escapeXmlAttr(name || "tool");
+    const safeSource = source === "mcp" ? "mcp" : "local";
+    const safeBody = escapeToolResultBody(body);
+    return `<tool_result name="${safeName}" source="${safeSource}" untrusted="true">\n${safeBody}\n</tool_result>`;
+  }
+
+  function lineMatchSimilarity(a, b) {
+    const s1 = String(a || "").trim();
+    const s2 = String(b || "").trim();
+    if (s1 === s2) return 1;
+    if (!s1 || !s2) return 0;
+    const shortStr = s1.length <= s2.length ? s1 : s2;
+    const longStr = s1.length > s2.length ? s1 : s2;
+    let common = 0;
+    const used = new Uint8Array(longStr.length);
+    for (let i = 0; i < shortStr.length; i += 1) {
+      const ch = shortStr[i];
+      for (let j = 0; j < longStr.length; j += 1) {
+        if (!used[j] && longStr[j] === ch) {
+          used[j] = 1;
+          common += 1;
+          break;
+        }
+      }
+    }
+    return (2 * common) / (s1.length + s2.length);
+  }
+
+  /**
+   * 4단계 폴백 구간 매처 (exact -> line-trimmed -> collapsed-whitespace -> block-anchor).
+   * 유일하게 일치하는 경우에만 `{ matched: true, stage, start, end, matchedText }`를 돌려준다.
+   */
+  function findSpanWithFallback(text, search) {
+    const src = String(text ?? "");
+    const needle = String(search ?? "");
+    if (!needle.trim()) return { matched: false };
+
+    // Stage 1: exact
+    const exactAt = src.indexOf(needle);
+    if (exactAt >= 0) {
+      if (src.indexOf(needle, exactAt + 1) >= 0) return { matched: false, ambiguous: true };
+      return { matched: true, stage: "exact", start: exactAt, end: exactAt + needle.length, matchedText: needle };
+    }
+
+    // Build line offset table for Stage 2 & Stage 4
+    const srcLines = [];
+    let pos = 0;
+    const rawLines = src.split("\n");
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const line = rawLines[i];
+      srcLines.push({ raw: line, trimmed: line.trim(), start: pos, end: pos + line.length });
+      pos += line.length + 1;
+    }
+    const needleLines = needle.split("\n").map((l) => l.trim());
+
+    // Stage 2: line-trimmed
+    if (needleLines.length >= 1 && needleLines.length <= srcLines.length) {
+      const hits = [];
+      for (let i = 0; i <= srcLines.length - needleLines.length; i += 1) {
+        let ok = true;
+        for (let j = 0; j < needleLines.length; j += 1) {
+          if (srcLines[i + j].trimmed !== needleLines[j]) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          const start = srcLines[i].start;
+          const end = srcLines[i + needleLines.length - 1].end;
+          hits.push({ start, end });
+          if (hits.length > 1) break;
+        }
+      }
+      if (hits.length === 1) {
+        return {
+          matched: true,
+          stage: "line-trimmed",
+          start: hits[0].start,
+          end: hits[0].end,
+          matchedText: src.slice(hits[0].start, hits[0].end),
+        };
+      }
+      if (hits.length > 1) return { matched: false, ambiguous: true };
+    }
+
+    // Stage 3: collapsed-whitespace (preserves char offset mapping back to `src`)
+    const normChars = [];
+    const normMap = [];
+    let inWs = false;
+    for (let i = 0; i < src.length; i += 1) {
+      const ch = src[i];
+      if (/\s/.test(ch)) {
+        if (!inWs && normChars.length > 0) {
+          normChars.push(" ");
+          normMap.push(i);
+          inWs = true;
+        }
+      } else {
+        normChars.push(ch);
+        normMap.push(i);
+        inWs = false;
+      }
+    }
+    const normSrc = normChars.join("");
+    const normNeedle = needle.trim().replace(/\s+/g, " ");
+    if (normNeedle) {
+      const nAt = normSrc.indexOf(normNeedle);
+      if (nAt >= 0) {
+        if (normSrc.indexOf(normNeedle, nAt + 1) >= 0) return { matched: false, ambiguous: true };
+        const start = normMap[nAt];
+        const lastNormIdx = nAt + normNeedle.length - 1;
+        let end = normMap[lastNormIdx] + 1;
+        if (end < start) end = start;
+        return {
+          matched: true,
+          stage: "collapsed-whitespace",
+          start,
+          end,
+          matchedText: src.slice(start, end),
+        };
+      }
+    }
+
+    // Stage 4: block-anchor (>=3 lines, exact first & last trimmed anchor lines + >=70% middle similarity)
+    if (needleLines.length >= 3 && needleLines.length <= srcLines.length) {
+      const firstAnchor = needleLines[0];
+      const lastAnchor = needleLines[needleLines.length - 1];
+      const hits = [];
+      for (let i = 0; i <= srcLines.length - needleLines.length; i += 1) {
+        if (srcLines[i].trimmed !== firstAnchor) continue;
+        const endLineIdx = i + needleLines.length - 1;
+        if (srcLines[endLineIdx].trimmed !== lastAnchor) continue;
+        let simSum = 0;
+        const midCount = needleLines.length - 2;
+        for (let m = 1; m <= midCount; m += 1) {
+          simSum += lineMatchSimilarity(srcLines[i + m].trimmed, needleLines[m]);
+        }
+        if (midCount === 0 || simSum / midCount >= 0.7) {
+          hits.push({ start: srcLines[i].start, end: srcLines[endLineIdx].end });
+          if (hits.length > 1) break;
+        }
+      }
+      if (hits.length === 1) {
+        return {
+          matched: true,
+          stage: "block-anchor",
+          start: hits[0].start,
+          end: hits[0].end,
+          matchedText: src.slice(hits[0].start, hits[0].end),
+        };
+      }
+      if (hits.length > 1) return { matched: false, ambiguous: true };
+    }
+
+    return { matched: false };
+  }
+
+  function lintHwpMultiPageTable(spec) {
+    const rowCount = Math.max(0, Number(spec?.rowCount) || 0);
+    const isMultiPageCandidate = rowCount >= 15 || Number(spec?.estimatedPages || 0) > 1;
+    const issues = [];
+    if (!isMultiPageCandidate) return { ok: true, isMultiPageCandidate: false, issues };
+    if (spec?.treatAsChar === true || spec?.inline === true) {
+      issues.push("다중 쪽 표(15행 이상)에는 글자처럼 취급(inline/treatAsChar)을 끌 것을 권장합니다.");
+    }
+    if (String(spec?.pageBreak || "").toLowerCase() === "none" || spec?.preserveLayout === false) {
+      issues.push("다중 쪽 표(15행 이상)는 쪽 경계 셀 나누기(preserveLayout=true)가 필요합니다.");
+    }
+    if (spec?.hasHeaderRow !== false && spec?.repeatHeader === false) {
+      issues.push("다중 쪽 표(15행 이상)에는 제목 행 반복(repeatHeader=true)을 설정해야 합니다.");
+    }
+    return { ok: issues.length === 0, isMultiPageCandidate: true, issues };
+  }
+
+  function isSlideContentElement(el) {
+    const k = String(el?.kind || "").toLowerCase();
+    return k === "textbox" || k === "chart" || k === "table" || (k === "shape" && String(el?.text || "").trim() !== "");
+  }
+
+  function detectSevereSlideOverlaps(deck, autoPlacedIds = null) {
+    const blocking = [];
+    const warnings = [];
+    for (let sIdx = 0; sIdx < (deck?.length || 0); sIdx += 1) {
+      const els = Array.isArray(deck[sIdx]?.elements) ? deck[sIdx].elements.filter(isSlideContentElement) : [];
+      for (let i = 0; i < els.length; i += 1) {
+        const a = els[i];
+        const ax = Number(a.x), ay = Number(a.y), aw = Number(a.w), ah = Number(a.h);
+        if (![ax, ay, aw, ah].every(Number.isFinite) || aw <= 0 || ah <= 0) continue;
+        for (let j = i + 1; j < els.length; j += 1) {
+          const b = els[j];
+          const bx = Number(b.x), by = Number(b.y), bw = Number(b.w), bh = Number(b.h);
+          if (![bx, by, bw, bh].every(Number.isFinite) || bw <= 0 || bh <= 0) continue;
+          const ix = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx));
+          const iy = Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by));
+          if (ix <= 0 || iy <= 0) continue;
+          const inter = ix * iy;
+          const minArea = Math.min(aw * ah, bw * bh);
+          if (minArea > 0 && inter / minArea >= SEVERE_SLIDE_OVERLAP_RATIO) {
+            const pct = Math.round((inter / minArea) * 100);
+            const msg = `슬라이드 ${sIdx + 1} 개체 '${a.id || a.kind}'와 '${b.id || b.kind}'가 ${pct}% 겹쳐 가독성이 손상되었습니다.`;
+            const isAuto = Boolean(autoPlacedIds && (autoPlacedIds.has(String(a.id || "")) || autoPlacedIds.has(String(b.id || ""))));
+            if (isAuto) warnings.push(msg);
+            else blocking.push(msg);
+          }
+        }
+      }
+    }
+    return { blocking, warnings };
+  }
 
   function utf8ByteLength(str) {
     const text = String(str ?? "");
@@ -192,25 +430,99 @@
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
     for (const op of operations) {
       const kind = String(op?.op || op?.type || op?.kind || "").trim();
-      if (kind !== "doc.append" && kind !== "doc.replace_paragraphs" && kind !== "doc.replace_span") continue;
       const existing = ctx.docBlocksOf ? ctx.docBlocksOf(clone) : Array.from(clone.children || []);
+      if (kind === "doc.scrub_pii") continue;
+      if (kind === "doc.suggest_redline") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("변경 제안 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const replacement = String(op?.replacement ?? "");
+        const cur = docHtml?.plainActiveTextOfBlock ? docHtml.plainActiveTextOfBlock(existing[idx]) : String(existing[idx].textContent || "");
+        const match = findSpanWithFallback(cur, targetSpan);
+        if (!match.matched) {
+          throw new Error("변경 제안 대상 문구(targetSpan)를 문단에서 유일하게 찾을 수 없습니다.");
+        }
+        existing[idx].textContent = cur.slice(0, match.start) + replacement + cur.slice(match.end);
+        continue;
+      }
+      if (kind === "doc.add_comment") {
+        const idx = Number(op?.paragraphIndex ?? op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("메모 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const targetSpan = String(op?.targetSpan ?? op?.target_span ?? "");
+        const commentText = String(op?.text ?? "").trim();
+        if (!commentText) throw new Error("메모 본문(text)이 비어 있습니다.");
+        const cur = docHtml?.plainActiveTextOfBlock ? docHtml.plainActiveTextOfBlock(existing[idx]) : String(existing[idx].textContent || "");
+        const match = findSpanWithFallback(cur, targetSpan);
+        if (!match.matched) {
+          throw new Error("메모 대상 문구(targetSpan)를 문단에서 유일하게 찾을 수 없습니다.");
+        }
+        continue;
+      }
+      if (kind === "doc.table_patch_rows") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("표 행 패치 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const targetEl = existing[idx];
+        const tableEl = String(targetEl?.tagName || "").toUpperCase() === "TABLE" ? targetEl : targetEl?.querySelector?.("table");
+        if (!tableEl) throw new Error("지정한 문단에 편집할 표가 없습니다.");
+        const rows = Array.isArray(op?.rows) ? op.rows : [];
+        if (rows.length === 0 || rows.length > 256) throw new Error("표 행 패치 행 수가 허용 범위를 벗어났습니다.");
+        continue;
+      }
+      if (kind === "doc.format_span") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("글자 서식 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format) || Object.keys(op.format).length === 0) {
+          throw new Error("글자 서식 속성이 비어 있습니다.");
+        }
+        const cur = String(existing[idx].textContent || "");
+        if (typeof op.search === "string" && op.search) {
+          if (!findSpanWithFallback(cur, op.search).matched) {
+            throw new Error("글자 서식 대상 문구를 문단에서 찾을 수 없습니다.");
+          }
+        } else if (op.start !== undefined || op.end !== undefined) {
+          const s = Number(op.start), e = Number(op.end);
+          if (!Number.isInteger(s) || !Number.isInteger(e) || s < 0 || e <= s || e > cur.length) {
+            throw new Error("글자 서식 start/end 범위가 올바르지 않습니다.");
+          }
+        }
+        continue;
+      }
+      if (kind === "doc.format_paragraph") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("문단 서식 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format) || Object.keys(op.format).length === 0) {
+          throw new Error("문단 서식 속성이 비어 있습니다.");
+        }
+        continue;
+      }
+      if (kind !== "doc.append" && kind !== "doc.replace_paragraphs" && kind !== "doc.replace_span") continue;
       if (kind === "doc.replace_span") {
         const idx = Number(op?.index);
         if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
           throw new Error("대상을 찾을 수 없는 문단 인덱스입니다.");
         }
         const targetEl = existing[idx];
+        const rawSearch = String(op?.search ?? "");
+        const cleanReplace = String(op?.replace ?? "");
+        const cur = docHtml?.plainActiveTextOfBlock ? docHtml.plainActiveTextOfBlock(targetEl) : String(targetEl.textContent || "");
+        const match = findSpanWithFallback(cur, rawSearch);
+        if (!match.matched) {
+          throw new Error("부분 치환 대상 문구를 유일하게 찾을 수 없습니다.");
+        }
         if (docHtml?.replaceSpanWithTrackChanges) {
-          docHtml.replaceSpanWithTrackChanges(ctx.document, clone, targetEl, op.search, op.replace);
+          docHtml.replaceSpanWithTrackChanges(ctx.document, clone, targetEl, match.matchedText, cleanReplace);
         } else {
-          const cleanSearch = String(op?.search ?? "");
-          const cleanReplace = String(op?.replace ?? "");
-          const cur = String(targetEl.textContent || "");
-          const firstAt = cleanSearch ? cur.indexOf(cleanSearch) : -1;
-          if (firstAt < 0 || cur.indexOf(cleanSearch, firstAt + 1) >= 0) {
-            throw new Error("부분 치환 대상 문구를 유일하게 찾을 수 없습니다.");
-          }
-          targetEl.textContent = cur.slice(0, firstAt) + cleanReplace + cur.slice(firstAt + cleanSearch.length);
+          targetEl.textContent = cur.slice(0, match.start) + cleanReplace + cur.slice(match.end);
         }
         continue;
       }
@@ -269,16 +581,66 @@
         baseIssues = storeLintBaseline(slideCache, "SLIDE", slideBaseKey, lintApi, await collectSlideLintIssues(ctx, lintApi, slidePayload));
       }
       const savedDeck = JSON.parse(JSON.stringify(ctx.slideDeckState));
+      const baseOverlaps = detectSevereSlideOverlaps(ctx.slideDeckState).blocking;
+      const autoPlacedIds = new Set();
+      let slideWarnings = [];
       try {
         for (const op of operations) {
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          if (kind === "slide.delete") {
+            if (ctx.slideDeckState.length <= 1) {
+              throw new Error("마지막 슬라이드는 삭제할 수 없습니다.");
+            }
+            const delIdx = Number.isInteger(op.index) ? op.index : Number(op.slideIndex);
+            if (!Number.isInteger(delIdx) || delIdx < 0 || delIdx >= ctx.slideDeckState.length) {
+              throw new Error("삭제할 슬라이드 번호가 범위를 벗어났습니다.");
+            }
+            ctx.slideDeckState.splice(delIdx, 1);
+            continue;
+          }
+          if (kind === "slide.reorder") {
+            const fIdx = Number(op.fromIndex);
+            const tIdx = Number(op.toIndex);
+            if (!Number.isInteger(fIdx) || !Number.isInteger(tIdx) || fIdx < 0 || fIdx >= ctx.slideDeckState.length || tIdx < 0 || tIdx >= ctx.slideDeckState.length) {
+              throw new Error("슬라이드 이동 인덱스가 범위를 벗어났습니다.");
+            }
+            if (fIdx !== tIdx) {
+              const [moved] = ctx.slideDeckState.splice(fIdx, 1);
+              ctx.slideDeckState.splice(tIdx, 0, moved);
+            }
+            continue;
+          }
+          if (kind === "slide.update_element") {
+            const sIdx = Number.isInteger(op.index) ? op.index : Number(op.slideIndex);
+            if (!Number.isInteger(sIdx) || sIdx < 0 || sIdx >= ctx.slideDeckState.length) {
+              throw new Error("수정할 슬라이드 번호가 범위를 벗어났습니다.");
+            }
+            const elId = String(op.elementId || "").trim();
+            const found = (ctx.slideDeckState[sIdx]?.elements || []).find((e) => e && String(e.id || "") === elId);
+            if (!found) throw new Error("수정할 슬라이드 개체를 찾을 수 없습니다: " + elId);
+            if (op.text !== undefined) found.text = String(op.text);
+            if (op.x !== undefined && Number.isFinite(Number(op.x))) found.x = Number(op.x);
+            if (op.y !== undefined && Number.isFinite(Number(op.y))) found.y = Number(op.y);
+            if (op.w !== undefined && Number.isFinite(Number(op.w)) && Number(op.w) > 0) found.w = Number(op.w);
+            if (op.h !== undefined && Number.isFinite(Number(op.h)) && Number(op.h) > 0) found.h = Number(op.h);
+            continue;
+          }
           if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
+            const targetIdx = Number.isInteger(op.index) ? op.index : (Number.isInteger(op.slideIndex) ? op.slideIndex : 0);
+            const beforeLen = Array.isArray(ctx.slideDeckState[targetIdx]?.elements) ? ctx.slideDeckState[targetIdx].elements.length : 0;
+            const hasExplicitCoords = kind === "slide.add_element"
+              ? (op?.element && Number.isFinite(Number(op.element.x)) && Number.isFinite(Number(op.element.y)))
+              : true;
             ctx.executeSlideOperation(kind, op, []);
+            if (kind === "slide.add_element" && !hasExplicitCoords) {
+              const afterEls = ctx.slideDeckState[targetIdx]?.elements || [];
+              for (let k = beforeLen; k < afterEls.length; k += 1) {
+                if (afterEls[k]?.id) autoPlacedIds.add(String(afterEls[k].id));
+              }
+            }
           }
         }
         const afterIssues = await collectSlideLintIssues(ctx, lintApi);
-        // An empty body alone must not block a layout/transition/element change or a
-        // newly added title-only slide; only reject it when an operation clears body text.
         const clearsBody = operations.some((op) => {
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
           return kind === "slide.update"
@@ -287,18 +649,22 @@
         const emptyBodyOnly = (issue) => {
           const text = typeof issue === "string" ? issue : String(issue?.message || "");
           const trimmed = text.trim();
-          // Element overlap is a design judgement for the preview, not a safety block.
           if (/^슬라이드 \d+ 개체 '.+'(?:와 '.+')?가 .+겹쳤습니다\.$/.test(trimmed)) return true;
           if (clearsBody) return false;
           return /^슬라이드 \d+의? 본문(?: 영역)?이 비어 있습니다\.$/.test(trimmed);
         };
         newIssues.push(...diffNewLintIssues(baseIssues, afterIssues).filter((issue) => !emptyBodyOnly(issue)));
+        const afterOverlapRes = detectSevereSlideOverlaps(ctx.slideDeckState, autoPlacedIds);
+        slideWarnings = afterOverlapRes.warnings;
+        for (const msg of afterOverlapRes.blocking) {
+          if (!baseOverlaps.includes(msg)) newIssues.push(msg);
+        }
       } catch (err) {
         newIssues.push(String(err?.message || err));
       } finally {
         ctx.slideDeckState.splice(0, ctx.slideDeckState.length, ...savedDeck);
       }
-      return { ok: newIssues.length === 0, issues: newIssues };
+      return { ok: newIssues.length === 0, issues: newIssues, ...(slideWarnings.length > 0 ? { warnings: slideWarnings } : {}) };
     }
 
     if (mod === "HWP") {
@@ -553,6 +919,16 @@
           const entry = byIndex.get(idx);
           const issue = docTableIssue(op, entry, idx);
           if (issue) newIssues.push(issue);
+          if (String(op?.action || "") === "create") {
+            const mpLint = lintHwpMultiPageTable({
+              rowCount: Number(op?.rows) || (Array.isArray(op?.cells) ? op.cells.length : 0),
+              inline: Boolean(op?.inline),
+              treatAsChar: Boolean(op?.inline),
+              repeatHeader: op?.headerRow !== false,
+              pageBreak: op?.pageBreak || "Cell",
+            });
+            if (!mpLint.ok) newIssues.push(...mpLint.issues);
+          }
           if (op?.format !== undefined) {
             const fmtIssue = formatIssue(op.format, CHAR_KEYS, `HWP doc.table(index=${idx}) 셀 글자 서식`);
             if (fmtIssue) newIssues.push(fmtIssue);
@@ -584,8 +960,20 @@
               break;
             }
           }
-          if (op?.preserveLayout === false && rows.length >= 15) {
-            newIssues.push(`HWP doc.table_patch_rows(index=${idx}): 다중 쪽 표(15행 이상)에서는 preserveLayout=false를 허용하지 않습니다.`);
+          const targetTable = Array.isArray(byIndex.get(idx)?.tables)
+            ? byIndex.get(idx).tables.find((t) => Number(t?.controlIndex ?? 0) === Number(op?.controlIndex ?? 0)) || byIndex.get(idx).tables[0]
+            : null;
+          const totalTableRows = Math.max(rows.length, Number(targetTable?.rowCount || 0));
+          const mpPatchLint = lintHwpMultiPageTable({
+            rowCount: totalTableRows,
+            inline: targetTable?.treatAsChar === true || targetTable?.inline === true,
+            treatAsChar: targetTable?.treatAsChar === true,
+            repeatHeader: targetTable?.repeatHeader,
+            pageBreak: targetTable?.pageBreak || (op?.preserveLayout === false ? "None" : "Cell"),
+            preserveLayout: op?.preserveLayout,
+          });
+          if (!mpPatchLint.ok) {
+            newIssues.push(...mpPatchLint.issues);
           }
         }
       }
@@ -632,6 +1020,7 @@
         if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
       }
       try {
+        const isPagesFlavor = liveEditor?.dataset?.eoDocFlavor === "pages" || ctx.isPagesFlavor === true;
         const docCache = lintCacheFor(ctx, ctx.document);
         const docBaseKey = clone.innerHTML;
         let baseIssues = cachedLintBaseline(docCache, "DOC", docBaseKey, lintApi);
@@ -641,14 +1030,152 @@
         applyDocOpsToClone(clone, operations, ctx);
         const afterIssues = await collectDocContainerLintIssues(clone, ctx, lintApi);
         newIssues.push(...diffNewLintIssues(baseIssues, afterIssues));
+        if (isPagesFlavor) {
+          for (const op of operations) {
+            const kind = String(op?.op || op?.type || op?.kind || "").trim();
+            if (Object.hasOwn(PAGES_LOSS_LABEL_MAP, kind)) {
+              newIssues.push(`.pages 문서에서는 '${PAGES_LOSS_LABEL_MAP[kind]}'(${kind}) 저장 시 손실이 발생합니다.`);
+            }
+          }
+        }
       } catch (err) {
         newIssues.push(String(err?.message || err));
       }
       return { ok: newIssues.length === 0, issues: newIssues };
     }
 
+    if (mod === "BASE") {
+      const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.();
+      const state = studio?.getState?.();
+      const table = state?.tables?.find((t) => t.id === state.activeTableId) || state?.tables?.[0] || null;
+      for (const op of operations) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "base.add_field") {
+          const name = String(op.name || "").trim();
+          if (!name) newIssues.push("base.add_field: 필드 이름이 비어 있습니다.");
+          else if (table?.fields?.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
+            newIssues.push(`base.add_field: 이미 존재하는 필드 '${name}'입니다.`);
+          }
+        } else if (kind === "base.update_records") {
+          const updates = Array.isArray(op.updates) ? op.updates : [];
+          if (updates.length === 0) newIssues.push("base.update_records: 수정할 항목이 비어 있습니다.");
+          const recCount = table?.records?.length ?? Infinity;
+          for (const u of updates) {
+            const idx = Number(u?.rowIndex);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= recCount) {
+              newIssues.push(`base.update_records: 행 인덱스 ${u?.rowIndex}가 범위를 벗어났습니다.`);
+            }
+          }
+        } else if (kind === "base.delete_records") {
+          const indices = Array.isArray(op.rowIndices) ? op.rowIndices : [];
+          if (indices.length === 0 || indices.length > 1000) {
+            newIssues.push("base.delete_records: 삭제 행 수는 1~1,000건이어야 합니다.");
+          }
+          const recCount = table?.records?.length ?? Infinity;
+          for (const rawIdx of indices) {
+            const idx = Number(rawIdx);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= recCount) {
+              newIssues.push(`base.delete_records: 행 인덱스 ${rawIdx}가 테이블 범위를 벗어났습니다.`);
+            }
+          }
+        }
+      }
+      return { ok: newIssues.length === 0, issues: newIssues };
+    }
+
+    if (mod === "BOARD") {
+      const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.();
+      const state = studio?.getState?.();
+      const existingIds = new Set((state?.nodes || []).map((n) => String(n.id || "")));
+      for (const op of operations) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "board.add_graph") {
+          const nodes = Array.isArray(op.nodes) ? op.nodes : [];
+          const edges = Array.isArray(op.edges) ? op.edges : [];
+          if (nodes.length === 0) newIssues.push("board.add_graph: 노드가 비어 있습니다.");
+          const addedIds = new Set(nodes.map((n, i) => String(n?.id || `g-${i + 1}`).trim()));
+          for (const e of edges) {
+            const from = String(e?.from || "").trim();
+            const to = String(e?.to || "").trim();
+            if (!from || !to || from === to || (!addedIds.has(from) && !existingIds.has(from)) || (!addedIds.has(to) && !existingIds.has(to))) {
+              newIssues.push(`board.add_graph: 유효하지 않은 연결선 참조(${from} -> ${to})입니다.`);
+            }
+          }
+        } else if (kind === "board.update_node" || kind === "board.delete_node") {
+          const nodeId = String(op.nodeId || "").trim();
+          if (!nodeId || (state && !existingIds.has(nodeId))) {
+            newIssues.push(`${kind}: 대상 노드 '${nodeId}'를 찾을 수 없습니다.`);
+          }
+        }
+      }
+      return { ok: newIssues.length === 0, issues: newIssues };
+    }
+
+    if (mod === "PDF") {
+      for (const op of operations) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "pdf.rotate") {
+          const deg = Number(op.degrees);
+          if (!Number.isInteger(deg) || deg === 0 || deg % 90 !== 0 || Math.abs(deg) > 360) {
+            newIssues.push(`pdf.rotate: 회전 각도(${op.degrees})는 0이 아닌 90의 배수여야 합니다.`);
+          }
+        } else if (kind === "pdf.markup" || kind === "pdf.stamp" || kind === "pdf.watermark") {
+          if (typeof op.text !== "string") {
+            newIssues.push(`${kind}: text는 문자열이어야 합니다.`);
+          } else if (/[\u0000-\u001F\u007F-\u009F]/.test(op.text)) {
+            newIssues.push(`${kind}: 제어 문자는 허용되지 않습니다.`);
+          }
+        }
+      }
+      return { ok: newIssues.length === 0, issues: newIssues };
+    }
+
     const sheetOps = ctx.sheetOps;
     if (mod === "SHEET" && sheetOps?.collectSheetFormulaErrors) {
+      const sc = ctx.getSheetController?.();
+      const activeName = ctx.getActiveSheetName();
+      const liveMap = sc?.snapshotDomSheetCells ? sc.snapshotDomSheetCells() : (ctx.sheetDataStore[activeName] || {});
+
+      // Pre-check sheet tab ops & accidental formula-to-literal overwrites (P1-3).
+      const formulaOverwrites = [];
+      for (const op of operations) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        if (kind === "sheet.add_sheet") {
+          const nm = String(op.name || "").trim();
+          if (!nm || /[:\\/?*\[\]]/.test(nm) || nm.length > 31) newIssues.push(`sheet.add_sheet: 유효하지 않은 시트 이름 '${nm}'입니다.`);
+          else if (Object.keys(ctx.sheetDataStore || {}).some((k) => k.toLowerCase() === nm.toLowerCase())) {
+            newIssues.push(`sheet.add_sheet: 이미 존재하는 시트 '${nm}'입니다.`);
+          }
+        } else if (kind === "sheet.delete_sheet") {
+          const sh = String(op.sheet || "").trim();
+          if (!Object.hasOwn(ctx.sheetDataStore || {}, sh)) newIssues.push(`sheet.delete_sheet: 시트 '${sh}'를 찾을 수 없습니다.`);
+          else if (Object.keys(ctx.sheetDataStore || {}).length <= 1) newIssues.push("sheet.delete_sheet: 마지막 시트는 삭제할 수 없습니다.");
+        } else if (kind === "sheet.rename_sheet") {
+          const sh = String(op.sheet || "").trim();
+          const dst = String(op.newName || "").trim();
+          if (!Object.hasOwn(ctx.sheetDataStore || {}, sh)) newIssues.push(`sheet.rename_sheet: 시트 '${sh}'를 찾을 수 없습니다.`);
+          if (!dst || /[:\\/?*\[\]]/.test(dst) || dst.length > 31) newIssues.push(`sheet.rename_sheet: 유효하지 않은 새 이름 '${dst}'입니다.`);
+        } else if (kind === "sheet.write" && Array.isArray(op.cells)) {
+          const sh = String(op.sheet || activeName);
+          const store = sh === activeName ? liveMap : (ctx.sheetDataStore?.[sh] || {});
+          for (const c of op.cells) {
+            const coord = String(c?.coord || "").trim().toUpperCase();
+            if (!coord) continue;
+            const prev = store[coord];
+            const nextRaw = String(c?.raw ?? c?.formula ?? c?.value ?? "");
+            if (prev && typeof prev.formula === "string" && prev.formula.startsWith("=") && !nextRaw.startsWith("=")) {
+              formulaOverwrites.push(`${sh}!${coord}`);
+            }
+          }
+        }
+      }
+      if (formulaOverwrites.length > 0 && ctx.allowFormulaToLiteral !== true) {
+        newIssues.push(`기존 수식 셀(${formulaOverwrites.slice(0, 6).join(", ")})을 상수 값으로 덮어쓰려 합니다. 수식을 유지하거나 명시적으로 요청된 경우에만 값으로 바꾸십시오.`);
+      }
+      if (newIssues.length > 0) {
+        return { ok: false, issues: newIssues, formulaOverwrites };
+      }
+
       const needsEval = operations.some((op) => {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "sheet.structure" && op?.action !== "freeze" && op?.action !== "unfreeze") return true;
@@ -660,8 +1187,6 @@
         return false;
       });
       if (!needsEval) return { ok: true, issues: [] };
-      const sc = ctx.getSheetController?.();
-      const activeName = ctx.getActiveSheetName();
       const sessionStore = sc?.store || ctx.sheetStoreHelpers || null;
 
       // Wave 1 Rust sheet session `dryRun`: validates 100k+ cells in Rust DAG without cloning `sheetDataStore`.
@@ -714,13 +1239,18 @@
             if (ans.timedOut === true) {
               newIssues.push("시트 사전 계산 시간 상한을 초과했습니다.");
             }
-            return { ok: newIssues.length === 0, issues: newIssues, dryRunReport: ans };
+            const coercionWarnings = Array.isArray(ans.coercionWarnings) ? ans.coercionWarnings : [];
+            return {
+              ok: newIssues.length === 0,
+              issues: newIssues,
+              ...(coercionWarnings.length > 0 ? { coercionWarnings } : {}),
+              dryRunReport: ans,
+            };
           }
         }
       }
 
       if (typeof ctx.invokeIpc !== "function") return { ok: true, issues: [] };
-      const liveMap = sc?.snapshotDomSheetCells ? sc.snapshotDomSheetCells() : (ctx.sheetDataStore[activeName] || {});
       const candidateStore = JSON.parse(JSON.stringify({ ...ctx.sheetDataStore, [activeName]: liveMap }));
       const candidateRows = { ...ctx.sheetRowCounts };
       const baselineErrs = new Set(sheetOps.collectSheetFormulaErrors(candidateStore).map((e) => e.key));
@@ -866,45 +1396,173 @@
       return JSON.stringify(result);
     }
 
+    function mcpServerKey(toolName) {
+      const m = /^mcp__([^_]+)__/.exec(String(toolName || ""));
+      return m ? m[1] : "mcp";
+    }
+
+    async function runSingleToolCall(mod, tc, compactor) {
+      const name = String(tc?.name || "");
+      const argStr = formatToolArgsSummary(tc);
+      const source = isMcpClientCall(tc) ? "mcp" : "local";
+      const id = typeof tc?.id === "string" && tc.id ? tc.id : undefined;
+      try {
+        if (source === "mcp") {
+          if (typeof mcpClient?.callTool !== "function") {
+            throw new Error("로컬 MCP 클라이언트를 사용할 수 없습니다.");
+          }
+          const result = await mcpClient.callTool(name, tc.arguments || {});
+          const rawText = String(result?.text ?? "");
+          const header = `[${name}(${argStr})${result?.isError ? " 도구 오류" : ""}]`;
+          const body = `${header}\n${rawText}`;
+          return {
+            id,
+            name,
+            source,
+            rawResult: result,
+            body,
+            isError: Boolean(result?.isError),
+            truncated: false,
+            xmlChunk: wrapToolResultXml(name, source, body),
+          };
+        }
+        if (compactor) {
+          const entry = await compactor.runCachedReadTool(mod, tc, copilotActions.executeReadTool);
+          if (entry.cached) {
+            const body = `[${name}(${argStr})] ${entry.receipt}`;
+            return {
+              id,
+              name,
+              source,
+              rawResult: null,
+              body,
+              isError: false,
+              truncated: false,
+              xmlChunk: wrapToolResultXml(name, source, body),
+            };
+          }
+          const dense = formatDenseToolResult(name, entry.result);
+          const body = `[${name}(${argStr}) sha256=${entry.sha256.slice(0, 12)}]\n${dense}`;
+          return {
+            id,
+            name,
+            source,
+            rawResult: entry.result,
+            body,
+            isError: false,
+            truncated: Boolean(entry.result?.truncated),
+            xmlChunk: wrapToolResultXml(name, source, body),
+          };
+        }
+        const result = await copilotActions.executeReadTool(mod, name, tc);
+        const body = `[${name}(${argStr})]\n${formatDenseToolResult(name, result)}`;
+        return {
+          id,
+          name,
+          source,
+          rawResult: result,
+          body,
+          isError: false,
+          truncated: Boolean(result?.truncated),
+          xmlChunk: wrapToolResultXml(name, source, body),
+        };
+      } catch (err) {
+        const body = `[${name}(${argStr}) 오류] ${String(err?.message || err)}`;
+        return {
+          id,
+          name,
+          source,
+          rawResult: null,
+          body,
+          isError: true,
+          truncated: false,
+          xmlChunk: wrapToolResultXml(name, source, body),
+        };
+      }
+    }
+
     async function executeToolCalls(mod, toolCalls, compactor) {
-      const chunks = [];
-      for (const tc of toolCalls) {
-        if (!tc || typeof tc !== "object") continue;
-        const name = String(tc.name || "");
-        const argStr = formatToolArgsSummary(tc);
-        try {
-          if (isMcpClientCall(tc)) {
-            if (typeof mcpClient?.callTool !== "function") {
-              throw new Error("로컬 MCP 클라이언트를 사용할 수 없습니다.");
-            }
-            const result = await mcpClient.callTool(name, tc.arguments || {});
-            const body = String(result?.text ?? "");
-            chunks.push(`[${name}(${argStr})${result?.isError ? " 도구 오류" : ""}]\n${body}`);
-            continue;
-          }
-          if (compactor) {
-            const entry = await compactor.runCachedReadTool(mod, tc, copilotActions.executeReadTool);
-            if (entry.cached) {
-              chunks.push(`[${name}(${argStr})] ${entry.receipt}`);
-            } else {
-              const body = formatDenseToolResult(name, entry.result);
-              chunks.push(`[${name}(${argStr}) sha256=${entry.sha256.slice(0, 12)}]\n${body}`);
-            }
-          } else {
-            const result = await copilotActions.executeReadTool(mod, name, tc);
-            chunks.push(`[${name}(${argStr})]\n${formatDenseToolResult(name, result)}`);
-          }
-        } catch (err) {
-          chunks.push(`[${name}(${argStr}) 오류] ${String(err?.message || err)}`);
+      const valid = [];
+      for (let i = 0; i < toolCalls.length; i += 1) {
+        const tc = toolCalls[i];
+        if (tc && typeof tc === "object") valid.push({ idx: i, tc });
+      }
+      const ordered = new Array(valid.length);
+      const localItems = [];
+      const mcpByServer = new Map();
+      for (let slot = 0; slot < valid.length; slot += 1) {
+        const { tc } = valid[slot];
+        if (isMcpClientCall(tc)) {
+          const sk = mcpServerKey(tc.name);
+          if (!mcpByServer.has(sk)) mcpByServer.set(sk, []);
+          mcpByServer.get(sk).push({ slot, tc });
+        } else {
+          localItems.push({ slot, tc });
         }
       }
-      const combined = chunks.join("\n\n");
-      const compactApi = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
-      if (typeof compactApi?.truncateMiddleUtf8 === "function") {
-        return compactApi.truncateMiddleUtf8(combined, MAX_TOOL_OUTPUT_BYTES);
+
+      // Run independent read-only local calls with bounded parallelism (MAX_PARALLEL_READS),
+      // and serialize per-MCP-server queues concurrently across distinct servers.
+      const workers = [];
+      let localCursor = 0;
+      const localWorkerCount = Math.min(MAX_PARALLEL_READS, localItems.length);
+      for (let w = 0; w < localWorkerCount; w += 1) {
+        workers.push((async () => {
+          while (localCursor < localItems.length) {
+            const item = localItems[localCursor];
+            localCursor += 1;
+            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor);
+          }
+        })());
       }
-      const capped = clipCodePoints(combined, MAX_TOOL_OUTPUT_CHARS);
-      return typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
+      for (const serverQueue of mcpByServer.values()) {
+        workers.push((async () => {
+          for (const item of serverQueue) {
+            ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor);
+          }
+        })());
+      }
+      await Promise.allSettled(workers);
+
+      const compactApi = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
+      const perToolBudget = Math.max(2048, Math.floor(MAX_TOOL_OUTPUT_BYTES / Math.max(1, ordered.length)));
+      const chunks = [];
+      const toolResults = [];
+      for (let i = 0; i < ordered.length; i += 1) {
+        const item = ordered[i];
+        if (!item) continue;
+        let finalBody = item.body;
+        let wasTruncated = item.truncated;
+        const bodyBytes = utf8ByteLength(finalBody);
+        if (bodyBytes > perToolBudget || finalBody.length > MAX_TOOL_OUTPUT_CHARS) {
+          wasTruncated = true;
+          const clipped = typeof compactApi?.truncateMiddleUtf8 === "function"
+            ? compactApi.truncateMiddleUtf8(finalBody, perToolBudget)
+            : clipCodePoints(finalBody, MAX_TOOL_OUTPUT_CHARS);
+          const hint = typeof compactApi?.formatTruncationHint === "function"
+            ? `\n${compactApi.formatTruncationHint(item.name, valid[i].tc, item.rawResult)}`
+            : "";
+          finalBody = clipped + hint;
+        }
+        const wrapped = wrapToolResultXml(item.name, item.source, finalBody);
+        chunks.push(wrapped);
+        toolResults.push({
+          ...(item.id ? { id: item.id } : {}),
+          name: item.name,
+          source: item.source,
+          output: escapeToolResultBody(finalBody),
+          ...(wasTruncated ? { truncated: true } : {}),
+        });
+      }
+
+      let combined = chunks.join("\n\n");
+      if (utf8ByteLength(combined) > MAX_TOOL_OUTPUT_BYTES + 2048) {
+        const capped = typeof compactApi?.truncateMiddleUtf8 === "function"
+          ? compactApi.truncateMiddleUtf8(combined, MAX_TOOL_OUTPUT_BYTES)
+          : clipCodePoints(combined, MAX_TOOL_OUTPUT_CHARS);
+        combined = typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
+      }
+      return { text: combined, toolResults, rawResults: ordered };
     }
 
     async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep, onActiveRequestId) {
@@ -977,18 +1635,23 @@
         onToolStep,
         onPresenceState,
         onTickerUpdate,
+        consumeSteeringMessage,
+        crossTurnToolCounts,
       } = params;
 
       const streaming = Boolean(canStreamIpc?.());
       const compactApi = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
+      const stuckApi = host.__CONSORSOFFICE_COPILOT_STUCK_DETECTOR__;
+      const detector = stuckApi?.createStuckDetector?.({ crossTurnToolCounts: crossTurnToolCounts || null }) || null;
       const toolRegistry = copilotActions.getToolRegistry?.()
         || host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.createDefaultToolRegistry?.()
         || null;
       let lastReview = null;
       let reviewBlocked = false;
+      let stuckVerdict = null;
       onPresenceState?.("reading");
       let priorHistory = compactApi
-        ? compactApi.compactHistory(baseReq.history, MAX_HISTORY_SEND)
+        ? compactApi.compactHistory(baseReq.history, MAX_HISTORY_SEND, undefined, undefined, { pinInitialGoal: true })
         : (Array.isArray(baseReq.history) ? baseReq.history.slice(-MAX_HISTORY_SEND) : []).map((h) => ({
           role: h?.role === "assistant" ? "assistant" : "user",
           text: typeof clipUtf8Bytes === "function"
@@ -997,12 +1660,17 @@
         }));
       const loopSteps = [];
       const compactor = compactApi ? compactApi.createLoopCompactor() : null;
+      const completedStepLabels = [];
       let cumulativeBytes = 0;
       let totalDropped = 0;
       let dropRetries = 0;
       let lintRetries = 0;
       let emptyRetries = 0;
+      let repairRetries = 0;
+      let stepTurns = 0;
+      let totalCalls = 0;
       let didOverflowCompact = false;
+      let didFinalSynthesis = false;
       let finalRes = null;
       let hasUsage = false;
       let hasCost = false;
@@ -1030,11 +1698,41 @@
         }
       };
 
-      for (let turnIdx = 0; turnIdx < MAX_TURNS; turnIdx += 1) {
+      const buildPartialProgressReply = (reasonText, pendingCalls = []) => {
+        const parts = [];
+        if (reasonText) parts.push(reasonText);
+        if (completedStepLabels.length > 0) {
+          parts.push(`완료된 조회: ${completedStepLabels.slice(-4).join(", ")}`);
+        }
+        if (Array.isArray(pendingCalls) && pendingCalls.length > 0) {
+          const names = pendingCalls.map((tc) => String(tc?.name || "")).filter(Boolean).slice(0, 3);
+          if (names.length > 0) parts.push(`남은 조회: ${names.join(", ")}`);
+        }
+        return parts.join(" · ") || "단계 한도에 도달해 작업을 마쳤습니다.";
+      };
+
+      while (stepTurns < MAX_TURNS && totalCalls < MAX_TOTAL_LLM_CALLS) {
         if (isCancelled()) return null;
-        const reqId = turnIdx === 0 && emptyRetries === 0 && !didOverflowCompact
+
+        // Mid-run steering hook: inject queued user guidance cleanly between loop turns.
+        if (totalCalls > 0 && typeof consumeSteeringMessage === "function") {
+          const steer = String(consumeSteeringMessage() || "").trim();
+          if (steer) {
+            const clippedSteer = typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(steer, 4096) : clipCodePoints(steer, 2000);
+            loopSteps.push({ role: "user", text: `[사용자 추가 지시] ${clippedSteer}` });
+            onToolStep?.("사용자 추가 지시 반영");
+            completedStepLabels.push("사용자 추가 지시 반영");
+          }
+        }
+
+        // Proactive 2-stage pruning before hitting context overflow errors.
+        if (loopSteps.length > 2 && typeof compactApi?.pruneLoopSteps === "function") {
+          compactApi.pruneLoopSteps(loopSteps);
+        }
+
+        const reqId = totalCalls === 0 && !didOverflowCompact
           ? baseReq.requestId
-          : newSubRequestId(turnIdx + emptyRetries * 10 + (didOverflowCompact ? 50 : 0));
+          : newSubRequestId(totalCalls + (didOverflowCompact ? 50 : 0));
         onActiveRequestId?.(reqId);
 
         const payloadObj = {
@@ -1058,6 +1756,7 @@
           })
           : null;
 
+        totalCalls += 1;
         let res;
         try {
           res = await invokeIpc(
@@ -1074,6 +1773,7 @@
           ) {
             didOverflowCompact = true;
             cumulativeBytes = Math.max(0, cumulativeBytes - payloadBytes);
+            const beforeCompactBytes = payloadBytes;
             const compacted = await runOverflowCompaction(
               baseReq,
               priorHistory,
@@ -1085,8 +1785,13 @@
             );
             priorHistory = compacted.history;
             recordUsage(compacted.usage);
+            const afterCompactBytes = utf8ByteLength(JSON.stringify({ ...baseReq, history: priorHistory, loopSteps }));
+            const compCheck = detector?.recordCompaction?.(beforeCompactBytes, afterCompactBytes);
+            if (compCheck?.stuck) {
+              stuckVerdict = compCheck;
+              break;
+            }
             if (isCancelled()) return null;
-            turnIdx -= 1;
             continue;
           }
           throw err;
@@ -1101,46 +1806,134 @@
         const toolCalls = Array.isArray(res?.toolCalls) ? res.toolCalls : [];
         const ops = Array.isArray(res?.operations) ? res.operations : [];
 
-        // 0. Empty-reply 1~2x unpolluted retry (without appending to loopSteps/priorHistory)
+        // 0a. Targeted structured-repair retry (counted against MAX_REPAIR_RETRIES, NOT stepTurns!).
+        if (res?.needsStructuredRepair === true && repairRetries < MAX_REPAIR_RETRIES && totalCalls < MAX_TOTAL_LLM_CALLS) {
+          repairRetries += 1;
+          const mistake = detector?.recordMistake?.("structured_repair");
+          if (mistake?.stuck) {
+            stuckVerdict = mistake;
+            break;
+          }
+          const hint = String(res?.repairHint || "유효한 단일 JSON 객체를 출력하십시오.").trim();
+          onToolStep?.("구조화 출력 복구 재시도");
+          const repairAssistant = clipCodePoints(String(res?.reply || "구조화 출력 오류"), 160);
+          const repairUser = `[구조화 출력 복구 요청] ${hint}\n유효한 단일 JSON 객체(reply, operations 또는 toolCalls)만 다시 작성하십시오.`;
+          if (compactor) compactor.pushStepPair(loopSteps, repairAssistant, repairUser);
+          else loopSteps.push({ role: "assistant", text: repairAssistant }, { role: "user", text: repairUser });
+          continue;
+        }
+
+        // 0b. Empty-reply 1~2x unpolluted retry (counted against MAX_EMPTY_RETRIES, NOT stepTurns!).
         if (
           !res?.truncated
           && !String(res?.reply || "").trim()
           && ops.length === 0
           && toolCalls.length === 0
           && emptyRetries < MAX_EMPTY_RETRIES
-          && turnIdx + 1 < MAX_TURNS
+          && totalCalls < MAX_TOTAL_LLM_CALLS
         ) {
           emptyRetries += 1;
+          const mistake = detector?.recordMistake?.("empty_reply");
+          if (mistake?.stuck) {
+            stuckVerdict = mistake;
+            break;
+          }
           continue;
         }
 
-        const budgetMeter = `[예산: 단계 ${turnIdx + 1}/${MAX_TURNS} · 누적 ${Math.round(cumulativeBytes / 1024)}KB/${Math.round(MAX_CUMULATIVE_BYTES / 1024)}KB]`;
+        // From here on, a normal step turn has completed.
+        stepTurns += 1;
+        const budgetMeter = `[예산: 단계 ${stepTurns}/${MAX_TURNS} · 누적 ${Math.round(cumulativeBytes / 1024)}KB/${Math.round(MAX_CUMULATIVE_BYTES / 1024)}KB]`;
 
-        // 1. On-demand read tool execution when the model asked to inspect more context first.
-        if (toolCalls.length > 0 && ops.length === 0 && turnIdx + 1 < MAX_TURNS) {
-          onPresenceState?.("reading");
-          const toolJson = await executeToolCalls(baseReq.module, toolCalls, compactor);
-          if (isCancelled()) return null;
-          const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__.describeToolCall;
-          for (const tc of toolCalls) {
-            const stepLabel = describeToolCall(tc);
-            onToolStep?.(stepLabel);
-            onTickerUpdate?.(stepLabel, { completed: true });
+        // 1. On-demand read/MCP tool execution (handles both pure toolCalls and mixed toolCalls+ops cleanly).
+        if (toolCalls.length > 0 && !didFinalSynthesis) {
+          // Check cross-turn doom-loop BEFORE executing repeated tool calls.
+          if (detector) {
+            let doom = null;
+            for (const tc of toolCalls) {
+              const check = detector.recordToolCall(tc);
+              if (check?.stuck) {
+                doom = check;
+                break;
+              }
+            }
+            if (doom) {
+              stuckVerdict = doom;
+              finalRes = {
+                ...res,
+                operations: [],
+                toolCalls: [],
+                reply: buildPartialProgressReply(doom.reason, toolCalls),
+                stuckDetected: doom,
+              };
+              break;
+            }
           }
-          const calledNames = toolCalls
-            .map((tc) => `${String(tc?.name || "")}(${formatToolArgsSummary(tc)})`)
-            .join(", ");
-          const stepAssistant = res?.reply
-            ? `${String(res.reply).trim()}\n[조회 호출] ${calledNames}`
-            : `[조회 호출] ${calledNames}`;
-          const stepUser = `[도구 실행 결과]\n${toolJson}\n위 조회 결과를 바탕으로 최종 답변·연산을 작성하십시오.\n${budgetMeter}`;
-          if (compactor) {
-            compactor.pushStepPair(loopSteps, stepAssistant, stepUser);
-          } else {
-            loopSteps.push({ role: "assistant", text: stepAssistant });
-            loopSteps.push({ role: "user", text: stepUser });
+
+          if (stepTurns < MAX_TURNS) {
+            detector?.recordProgress?.();
+            onPresenceState?.("reading");
+            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor);
+            if (isCancelled()) return null;
+            const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
+            for (const tc of toolCalls) {
+              const stepLabel = describeToolCall(tc);
+              completedStepLabels.push(stepLabel);
+              onToolStep?.(stepLabel);
+              onTickerUpdate?.(stepLabel, { completed: true });
+            }
+            const calledNames = toolCalls
+              .map((tc) => `${String(tc?.name || "")}(${formatToolArgsSummary(tc)})`)
+              .join(", ");
+            const actObs = detector?.recordActionObservation?.(calledNames, execRes.text);
+            if (actObs?.stuck) {
+              stuckVerdict = actObs;
+              finalRes = {
+                ...res,
+                operations: [],
+                toolCalls: [],
+                reply: buildPartialProgressReply(actObs.reason, toolCalls),
+                stuckDetected: actObs,
+              };
+              break;
+            }
+            const mixedNote = ops.length > 0
+              ? "\n(추가 조회가 완료된 뒤 최종 operations를 함께 출력하십시오.)"
+              : "";
+            const stepAssistant = res?.reply
+              ? `${String(res.reply).trim()}\n[조회 호출] ${calledNames}`
+              : `[조회 호출] ${calledNames}`;
+            const stepUser = `[도구 실행 결과]\n${execRes.text}\n위 조회 결과를 바탕으로 최종 답변·연산을 작성하십시오.${mixedNote}\n${budgetMeter}`;
+            const stepExtra = {
+              assistantText: stepAssistant,
+              toolCalls,
+              toolResults: execRes.toolResults,
+              toolOutput: execRes.text,
+            };
+            if (compactor) {
+              compactor.pushStepPair(loopSteps, stepAssistant, stepUser, stepExtra);
+            } else {
+              loopSteps.push(
+                { role: "assistant", text: stepAssistant, assistantText: stepAssistant, toolCalls },
+                { role: "user", text: stepUser, toolResults: execRes.toolResults, toolOutput: execRes.text },
+              );
+            }
+            continue;
           }
-          continue;
+
+          // Turn limit reached with pending toolCalls -> execute ONE final synthesis-only turn!
+          if (!didFinalSynthesis && totalCalls < MAX_TOTAL_LLM_CALLS) {
+            didFinalSynthesis = true;
+            const pendingNames = toolCalls.map((tc) => String(tc?.name || "")).join(", ");
+            const synthAssistant = res?.reply
+              ? String(res.reply).trim()
+              : `[추가 조회 요청 중단: ${pendingNames}]`;
+            const synthUser = `[최종 요약 단계] 최대 조회 단계(${MAX_TURNS})에 도달했습니다. toolCalls 없이 지금까지 확인한 내용만으로 최종 답변 또는 완료 가능한 연산을 작성하십시오.`;
+            if (compactor) compactor.pushStepPair(loopSteps, synthAssistant, synthUser);
+            else loopSteps.push({ role: "assistant", text: synthAssistant }, { role: "user", text: synthUser });
+            stepTurns = MAX_TURNS - 1; // Allow exactly 1 synthesis call
+            continue;
+          }
         }
 
         // 2. Rust droppedOperations feedback retry loop when engine returned droppedReasons.
@@ -1152,9 +1945,15 @@
           && res.droppedReasons.length > 0
           && dropRetries < MAX_LINT_RETRIES
           && !baseReq.command
-          && turnIdx + 1 < MAX_TURNS
+          && stepTurns < MAX_TURNS
         ) {
           dropRetries += 1;
+          const errSig = res.droppedReasons.slice(0, 4).join("|");
+          const stuckErr = detector?.recordActionError?.("dropped_ops", errSig) || detector?.recordMistake?.("dropped_ops");
+          if (stuckErr?.stuck) {
+            stuckVerdict = stuckErr;
+            break;
+          }
           if (compactor?.summarizeDroppedOperations) {
             const pair = compactor.summarizeDroppedOperations(res);
             compactor.pushStepPair(loopSteps, pair.assistantText, pair.userText);
@@ -1166,7 +1965,7 @@
           continue;
         }
 
-        // 3. Pre-apply self-review stage (PD-534): action-unit schema & domain verification before presenting edits.
+        // 3. Pre-apply self-review stage (PD-534): action-unit schema & cross-module dry-run verification.
         if (
           baseReq.mode === "edit"
           && ops.length > 0
@@ -1176,21 +1975,26 @@
           onPresenceState?.("reviewing");
           const normalizedOps = copilotActions.normalizeOperations(baseReq.module, ops, params.frozenSelection);
           const reviewEditMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
-          const verifyDomain = (m, list) => (
-            m === "DOC" || m === "HWP" || m === "SLIDE" || m === "SHEET"
-              ? copilotActions.dryRunVerifyOperations(m, list, invokeIpc, {
-                forInsertBelow: (m === "DOC" || m === "HWP") && reviewEditMode?.canInsertBelow?.(m, list) === true,
-              })
-              : Promise.resolve({ ok: true, issues: [] })
-          );
+          const allowFormulaToLiteral = /값으로\s*변환|수식\s*제거|상수로\s*변환/.test(String(baseReq.prompt || ""));
+          const verifyDomain = (m, list) => copilotActions.dryRunVerifyOperations(m, list, invokeIpc, {
+            forInsertBelow: (m === "DOC" || m === "HWP") && reviewEditMode?.canInsertBelow?.(m, list) === true,
+            allowFormulaToLiteral,
+          });
           const gate = toolRegistry?.reviewOperations
             ? await toolRegistry.reviewOperations(baseReq.module, normalizedOps, { verifyDomain })
             : await verifyDomain(baseReq.module, normalizedOps);
           lastReview = gate || { ok: true, stage: "review", checkedCount: normalizedOps.length, issues: [] };
           if (isCancelled()) return null;
           if (gate && !gate.ok) {
-            if (gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && turnIdx + 1 < MAX_TURNS) {
+            if (gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && stepTurns < MAX_TURNS) {
               lintRetries += 1;
+              const errSig = gate.issues.slice(0, 4).join("|");
+              const stuckLint = detector?.recordActionError?.("lint_verify", errSig);
+              if (stuckLint?.stuck) {
+                stuckVerdict = stuckLint;
+                reviewBlocked = true;
+                break;
+              }
               onToolStep?.("변경 사항 자체 검토");
               onPresenceState?.("reading");
               if (compactor) {
@@ -1219,6 +2023,13 @@
       }
 
       if (!finalRes) return null;
+      const rawReply = String(finalRes?.reply || "").trim();
+      const pendingAtExit = Array.isArray(finalRes?.toolCalls) ? finalRes.toolCalls : [];
+      const resolvedReply = rawReply
+        || (stuckVerdict?.reason ? buildPartialProgressReply(stuckVerdict.reason, pendingAtExit) : "")
+        || (pendingAtExit.length > 0 || didFinalSynthesis
+          ? buildPartialProgressReply("최대 조회 단계에 도달해 확인한 내용까지만 정리했습니다.", pendingAtExit)
+          : "");
       const lastContextTokens = finalRes?.usage && typeof finalRes.usage === "object"
         ? (Number(finalRes.usage.inputTokens) || 0) + (Number(finalRes.usage.outputTokens) || 0)
         : 0;
@@ -1234,7 +2045,9 @@
         : undefined;
       return {
         ...finalRes,
+        ...(resolvedReply ? { reply: resolvedReply } : {}),
         ...(reviewBlocked ? { operations: [], reviewBlocked: true } : {}),
+        ...(stuckVerdict ? { stuckDetected: stuckVerdict } : {}),
         droppedOperations: totalDropped,
         ...(lastReview ? { review: lastReview } : {}),
         ...(hasUsage ? { usage: finalUsage, lastContextTokens } : {}),
@@ -1244,10 +2057,18 @@
 
     return {
       MAX_TURNS,
+      MAX_EMPTY_RETRIES,
+      MAX_REPAIR_RETRIES,
       MAX_CUMULATIVE_BYTES,
       runAgentTurn,
     };
   }
+
+  verifyProposedOperations.findSpanWithFallback = findSpanWithFallback;
+  verifyProposedOperations.lintHwpMultiPageTable = lintHwpMultiPageTable;
+  verifyProposedOperations.wrapToolResultXml = wrapToolResultXml;
+  verifyProposedOperations.escapeToolResultBody = escapeToolResultBody;
+  verifyProposedOperations.stripSmugglingChars = stripSmugglingChars;
 
   host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__ = verifyProposedOperations;
   host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__ = createCopilotAgentLoop;

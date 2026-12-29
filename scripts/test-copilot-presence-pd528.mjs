@@ -447,7 +447,7 @@ test("action-unit tool registry exports MCP tools/list, supports alias/canonical
   const reviewTools = registry.toMcpToolList({ category: "review" }).tools;
   assert.deepEqual(reviewTools.map((t) => t.name), ["copilot.review_edits"]);
   const boardEditTools = registry.toMcpToolList({ module: "BOARD", category: "edit" }).tools;
-  assert.deepEqual(boardEditTools.map((t) => t.name), ["board.add_graph"]);
+  assert.deepEqual(boardEditTools.map((t) => t.name), ["board.add_graph", "board.delete_node", "board.update_node"]);
 
   // Canonical & legacy alias dispatch
   const r1 = await registry.callTool("doc.read_blocks", { startIndex: 0, endIndex: 1 });

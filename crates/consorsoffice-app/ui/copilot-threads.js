@@ -7,9 +7,12 @@
   const MAX_THREADS = 24;
   const MAX_MESSAGES_PER_THREAD = 64;
   const MAX_THREADS_STORAGE_BYTES = 512 * 1024;
+  const MAX_PENDING_REVIEW_BYTES = 64 * 1024;
+  const MAX_IMPORT_JSON_BYTES = 1024 * 1024;
   const MAX_THREAD_TITLE_CHARS = 40;
   const MAX_STEPS_PER_MSG = 32;
   const MAX_LOCATIONS_PER_MSG = 64;
+  const SECRET_KEY_RE = /^(?:apiKey|keysByProvider|keyUrlsByProvider|token|authorization|secret|password)$/i;
 
   const utf8Len = (text) => host.__CONSORSOFFICE_COPILOT_TEXT__.utf8ByteLength(text);
 
@@ -64,6 +67,63 @@
     };
   }
 
+  function containsSecretKey(obj, depth = 0) {
+    if (!obj || typeof obj !== "object" || depth > 8) return false;
+    if (Array.isArray(obj)) {
+      for (const item of obj) {
+        if (containsSecretKey(item, depth + 1)) return true;
+      }
+      return false;
+    }
+    for (const [k, v] of Object.entries(obj)) {
+      if (SECRET_KEY_RE.test(k)) return true;
+      if (containsSecretKey(v, depth + 1)) return true;
+    }
+    return false;
+  }
+
+  function sanitizePendingReview(rawChangeOrPending) {
+    if (!rawChangeOrPending || typeof rawChangeOrPending !== "object" || Array.isArray(rawChangeOrPending)) return null;
+    if (containsSecretKey(rawChangeOrPending)) return null;
+    const state = String(rawChangeOrPending.state || "");
+    if (state !== "pending" && state !== "conflict") return null;
+    const ops = Array.isArray(rawChangeOrPending.operations) ? rawChangeOrPending.operations.slice(0, 64) : [];
+    const base = {
+      state,
+      phase: rawChangeOrPending.phase === "CONFLICT_REVIEW" || state === "conflict" ? "CONFLICT_REVIEW" : "STAGED_REVIEW",
+      mod: String(rawChangeOrPending.mod || "DOC").toUpperCase(),
+      sheet: typeof rawChangeOrPending.sheet === "string" ? rawChangeOrPending.sheet.slice(0, 64) : "",
+      aiBaseRev: Number.isFinite(Number(rawChangeOrPending.aiBaseRev)) ? Number(rawChangeOrPending.aiBaseRev) : 0,
+      fingerprint: clipUtf8(String(rawChangeOrPending.fingerprint || ""), 4096),
+      operationCount: ops.length || Math.max(0, Number(rawChangeOrPending.operationCount) || 0),
+      destructiveReasons: Array.isArray(rawChangeOrPending.destructiveReasons)
+        ? rawChangeOrPending.destructiveReasons.slice(0, 8).map((r) => clipUtf8(String(r || ""), 160))
+        : [],
+      operations: ops,
+    };
+    const encoded = JSON.stringify(base);
+    if (utf8Len(encoded) <= MAX_PENDING_REVIEW_BYTES) return base;
+    // Keep bounded summary without oversized operations payload if > 64 KiB
+    const trimmed = { ...base, operations: [], truncated: true };
+    return utf8Len(JSON.stringify(trimmed)) <= MAX_PENDING_REVIEW_BYTES ? trimmed : null;
+  }
+
+  /**
+   * 저장된 `pendingReview` 체크포인트를 현재 문서 리비전(`liveEpoch`)과 대조해 복원한다.
+   * 리비전이 일치하면 `STAGED_REVIEW`, 달라졌으면 `CONFLICT_REVIEW`로 안전 진입한다.
+   */
+  function restorePendingReview(pendingReview, liveEpoch) {
+    const clean = sanitizePendingReview(pendingReview);
+    if (!clean) return null;
+    const curRev = Number(liveEpoch);
+    const diverged = Number.isFinite(curRev) && curRev !== clean.aiBaseRev;
+    return {
+      ...clean,
+      state: diverged ? "conflict" : "pending",
+      phase: diverged ? "CONFLICT_REVIEW" : "STAGED_REVIEW",
+    };
+  }
+
   function sanitizeMessages(rawMessages) {
     if (!Array.isArray(rawMessages)) return [];
     const clean = [];
@@ -90,6 +150,7 @@
           ? m.locations.map(sanitizeLocation).filter(Boolean).slice(0, MAX_LOCATIONS_PER_MSG)
           : [];
         const usage = sanitizeUsage(m.usage);
+        const pendingReview = sanitizePendingReview(m.change || m.pendingReview);
         clean.push({
           id: String(m.id || "a-" + clean.length),
           role: "assistant",
@@ -110,6 +171,7 @@
           piiProtected: Boolean(m.piiProtected),
           piiRedactedCount: Math.max(0, Number(m.piiRedactedCount) || 0),
           ...(usage ? { usage } : {}),
+          ...(pendingReview ? { pendingReview } : {}),
           request: sanitizeRequestMeta(m.request),
         });
       }
@@ -330,6 +392,44 @@
       return writeAll(next);
     }
 
+    function exportJson() {
+      const threads = readAll().map(sanitizeThreadRecord).filter(Boolean);
+      return JSON.stringify({ version: 1, threads }, null, 2);
+    }
+
+    function importJson(rawJson) {
+      if (typeof rawJson !== "string" || !rawJson.trim()) {
+        return { ok: false, importedCount: 0, error: "가져올 대화 데이터가 비어 있습니다." };
+      }
+      if (utf8Len(rawJson) > MAX_IMPORT_JSON_BYTES) {
+        return { ok: false, importedCount: 0, error: "대화 가져오기 크기 상한(1MiB)을 초과했습니다." };
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch {
+        return { ok: false, importedCount: 0, error: "대화 JSON 형식이 올바르지 않습니다." };
+      }
+      const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === "object" && Array.isArray(parsed.threads) ? parsed.threads : null);
+      if (!list) {
+        return { ok: false, importedCount: 0, error: "대화 스레드 배열을 찾을 수 없습니다." };
+      }
+      const accepted = [];
+      for (const item of list.slice(0, MAX_THREADS)) {
+        if (containsSecretKey(item)) continue;
+        const clean = sanitizeThreadRecord(item);
+        if (clean) accepted.push(clean);
+      }
+      if (accepted.length === 0) {
+        return { ok: false, importedCount: 0, error: "가져올 수 있는 유효한 대화가 없습니다." };
+      }
+      const existing = readAll();
+      const byId = new Map(existing.map((t) => [t.id, t]));
+      for (const rec of accepted) byId.set(rec.id, rec);
+      writeAll(Array.from(byId.values()));
+      return { ok: true, importedCount: accepted.length };
+    }
+
     return {
       THREADS_STORAGE_KEY,
       MAX_THREADS,
@@ -341,6 +441,8 @@
       saveThread,
       saveBranchCopy,
       remove,
+      exportJson,
+      importJson,
     };
   }
 
@@ -620,8 +722,10 @@
     MAX_THREADS,
     MAX_MESSAGES_PER_THREAD,
     MAX_THREADS_STORAGE_BYTES,
+    MAX_PENDING_REVIEW_BYTES,
     computeThreadTitle,
     formatUsageMeterText,
+    restorePendingReview,
     createCopilotThreadStore,
     renderHistoryMenu,
     createCopilotThreadController,

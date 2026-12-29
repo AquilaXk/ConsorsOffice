@@ -4,6 +4,89 @@
   "use strict";
 
   const MAX_CONTEXT_CELLS = 512;
+  const MAX_LARGE_SHEET_SELECTION_CELLS = 64;
+  // Unicode Tag block U+E0000..=U+E007F (surrogate pairs) and BiDi override/isolate controls.
+  const SMUGGLING_CHARS_RE = /(?:\uDB40[\uDC00-\uDC7F]|[\u202A-\u202E\u2066-\u2069])/g;
+
+  function stripSmugglingChars(text) {
+    const str = String(text ?? "");
+    return SMUGGLING_CHARS_RE.test(str) ? str.replace(SMUGGLING_CHARS_RE, "") : str;
+  }
+
+  function normalizeCssColorToken(raw) {
+    const s = String(raw || "").trim().toLowerCase().replace(/\s+/g, "");
+    if (!s) return "";
+    if (s === "white" || s === "#fff" || s === "#ffffff" || s === "rgb(255,255,255)") return "#ffffff";
+    if (s === "transparent" || s === "rgba(0,0,0,0)") return "transparent";
+    return s;
+  }
+
+  function isHiddenInlineElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.hidden === true) return true;
+    const st = el.style || {};
+    const disp = String(st.display || "").trim().toLowerCase();
+    if (disp === "none") return true;
+    const vis = String(st.visibility || "").trim().toLowerCase();
+    if (vis === "hidden" || vis === "collapse") return true;
+    if (st.opacity !== undefined && st.opacity !== "") {
+      const opNum = Number.parseFloat(String(st.opacity));
+      if (Number.isFinite(opNum) && opNum <= 0) return true;
+    }
+    const fsRaw = String(st.fontSize || "").trim().toLowerCase();
+    if (fsRaw) {
+      const fsNum = Number.parseFloat(fsRaw);
+      if (Number.isFinite(fsNum) && fsNum < 1) return true;
+    }
+    const fg = normalizeCssColorToken(st.color);
+    const bg = normalizeCssColorToken(st.backgroundColor);
+    if (fg && bg && fg === bg && fg !== "transparent") return true;
+    if (fg === "#ffffff" && (!bg || bg === "#ffffff" || bg === "transparent")) return true;
+    return false;
+  }
+
+  function hasSuspiciousDocDescendants(root) {
+    const stack = [...(root?.childNodes || [])];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (!node) continue;
+      if (node.nodeType === 8) return true;
+      if (node.nodeType === 1) {
+        if (isHiddenInlineElement(node)) return true;
+        const kids = node.childNodes;
+        if (kids && kids.length > 0) {
+          for (let i = 0; i < kids.length; i += 1) stack.push(kids[i]);
+        }
+      }
+    }
+    return false;
+  }
+
+  function stripHiddenDocNodes(root) {
+    const kids = Array.from(root?.childNodes || []);
+    for (const node of kids) {
+      if (!node) continue;
+      if (node.nodeType === 8 || (node.nodeType === 1 && isHiddenInlineElement(node))) {
+        if (typeof node.remove === "function") node.remove();
+        else if (root.removeChild) root.removeChild(node);
+        continue;
+      }
+      if (node.nodeType === 1 && node.childNodes?.length) {
+        stripHiddenDocNodes(node);
+      }
+    }
+    return root;
+  }
+
+  function sanitizeBlockForContext(block, docHtml) {
+    if (!block) return "";
+    let target = block;
+    if (typeof block.cloneNode === "function" && hasSuspiciousDocDescendants(block)) {
+      target = stripHiddenDocNodes(block.cloneNode(true));
+    }
+    const raw = docHtml ? docHtml.serializeBlockForContext(target) : String(target.textContent || "").trim();
+    return stripSmugglingChars(raw);
+  }
   // The engine puts this many paragraphs in the prompt (`MAX_PROMPT_DOC_PARAGRAPHS`) and answers for the same limit.
   const MAX_CONTEXT_PARAGRAPHS = 200;
   // A selection command on a later block is sent with empty entries up to it (the engine reads 2,048 at most).
@@ -213,17 +296,20 @@
       const sheetName = getActiveSheetName();
       if (sc) sheetDataStore[sheetName] = sc.snapshotDomSheetCells();
       const map = sheetDataStore[sheetName] || {};
+      const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
       const selBounds = parseSelectionBounds(selectionRange);
       const parsed = [];
       let minR = Infinity, maxR = 0, minC = Infinity, maxC = 0;
       for (const coord of Object.keys(map)) {
         const rec = map[coord];
         if (!rec) continue;
-        const raw = rec.formula ? String(rec.formula) : String(rec.value ?? "");
-        const value = String(rec.value ?? "");
+        const raw = stripSmugglingChars(rec.formula ? String(rec.formula) : String(rec.value ?? ""));
+        const value = stripSmugglingChars(String(rec.value ?? ""));
         if (!raw && !value) continue;
         const parts = parseRef(coord);
         if (!parts) continue;
+        // Skip hidden rows & hidden columns so non-visible injected payloads never reach the prompt context (P0-1).
+        if (layout?.rowHidden?.(sheetName, parts.row) || layout?.colHidden?.(sheetName, parts.col)) continue;
         if (parts.row < minR) minR = parts.row;
         if (parts.row > maxR) maxR = parts.row;
         if (parts.col < minC) minC = parts.col;
@@ -266,7 +352,7 @@
         const inWindow = Boolean(span) && i >= winStart && i <= winEnd;
         const limit = inSpan ? MAX_COMMAND_SPAN_CHARS : MAX_CONTEXT_TEXT_CHARS;
         if (inSpan || inWindow || i < MAX_CONTEXT_PARAGRAPHS) {
-          const serialized = docHtml ? docHtml.serializeBlockForContext(blocks[i]) : String(blocks[i].textContent || "").trim();
+          const serialized = sanitizeBlockForContext(blocks[i], docHtml);
           paragraphs.push(clipCodePoints(serialized, limit));
         } else {
           paragraphs.push(null);
@@ -275,7 +361,7 @@
       let selectedText = "";
       const sel = host.getSelection?.();
       if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editor?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-        selectedText = clipCodePoints(sel.getRangeAt(0).toString?.() || "", MAX_CONTEXT_TEXT_CHARS);
+        selectedText = clipCodePoints(stripSmugglingChars(sel.getRangeAt(0).toString?.() || ""), MAX_CONTEXT_TEXT_CHARS);
       }
       return { paragraphs, selectedText, omittedParagraphs: Math.max(0, blocks.length - count), ...(host.__CONSORSOFFICE_COPILOT_INLINE__?.docFlavorMeta?.(document) || {}) };
     }
@@ -457,7 +543,27 @@
           }
           if (schemaSummary && base?.context?.sheet) {
             base.context.sheet.schemaSummary = schemaSummary;
-            base.context.sheet.cells = [];
+            const sc = getSheetController();
+            const explicitRange = options.frozenSelection?.range
+              || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "");
+            const selBounds = explicitRange ? parseSelectionBounds(explicitRange) : null;
+            if (selBounds && Array.isArray(base.context.sheet.cells) && base.context.sheet.cells.length > 0) {
+              const pinnedSel = [];
+              for (const cell of base.context.sheet.cells) {
+                const pt = parseRef(cell.coord);
+                if (
+                  pt
+                  && pt.row >= selBounds.r1 && pt.row <= selBounds.r2
+                  && pt.col >= selBounds.c1 && pt.col <= selBounds.c2
+                ) {
+                  pinnedSel.push(cell);
+                  if (pinnedSel.length >= MAX_LARGE_SHEET_SELECTION_CELLS) break;
+                }
+              }
+              base.context.sheet.cells = pinnedSel;
+            } else {
+              base.context.sheet.cells = [];
+            }
             base.context.sheet.totalCells = totalCells;
           }
         }
@@ -685,20 +791,123 @@
         if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
           throw new Error("문서 부분 교체 대상 문단 번호가 범위를 벗어났습니다.");
         }
-        const search = String(op?.search ?? "");
+        const rawSearch = String(op?.search ?? "");
         const replace = String(op?.replace ?? "");
+        const curPlain = docHtml?.plainActiveTextOfBlock ? docHtml.plainActiveTextOfBlock(existing[idx]) : String(existing[idx].textContent || "");
+        let resolvedSearch = rawSearch;
+        const fuzzyMatcher = host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__?.findSpanWithFallback;
+        if (rawSearch && curPlain.indexOf(rawSearch) < 0 && typeof fuzzyMatcher === "function") {
+          const hit = fuzzyMatcher(curPlain, rawSearch);
+          if (hit?.matched && hit.matchedText) resolvedSearch = hit.matchedText;
+        }
         if (docHtml?.replaceSpanWithTrackChanges) {
-          docHtml.replaceSpanWithTrackChanges(document, editor, existing[idx], search, replace);
+          docHtml.replaceSpanWithTrackChanges(document, editor, existing[idx], resolvedSearch, replace);
         } else {
-          if (!search.trim()) throw new Error("검색 대상 문자열은 비어 있을 수 없습니다.");
+          if (!resolvedSearch.trim()) throw new Error("검색 대상 문자열은 비어 있을 수 없습니다.");
           const cur = String(existing[idx].textContent || "");
-          const at = cur.indexOf(search);
-          if (at < 0 || cur.indexOf(search, at + 1) >= 0) {
+          const at = cur.indexOf(resolvedSearch);
+          if (at < 0 || cur.indexOf(resolvedSearch, at + 1) >= 0) {
             throw new Error("변경할 대상 구간을 문단에서 유일하게 찾을 수 없습니다.");
           }
-          existing[idx].textContent = cur.slice(0, at) + replace + cur.slice(at + search.length);
+          existing[idx].textContent = cur.slice(0, at) + replace + cur.slice(at + resolvedSearch.length);
         }
         locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        return true;
+      }
+      if (kind === "doc.format_span") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("글자 서식 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const fmt = op?.format && typeof op.format === "object" && !Array.isArray(op.format) ? op.format : null;
+        if (!fmt || Object.keys(fmt).length === 0) {
+          throw new Error("글자 서식 속성이 비어 있습니다.");
+        }
+        const blockEl = existing[idx];
+        const plain = String(blockEl.textContent || "");
+        let start = Number.isInteger(op.start) ? op.start : -1;
+        let end = Number.isInteger(op.end) ? op.end : -1;
+        if (typeof op.search === "string" && op.search) {
+          const hitAt = plain.indexOf(op.search);
+          if (hitAt < 0) throw new Error("글자 서식을 적용할 구간을 찾지 못했습니다.");
+          start = hitAt;
+          end = hitAt + op.search.length;
+        }
+        if (start < 0 || end <= start || end > plain.length) {
+          throw new Error("글자 서식 적용 범위가 올바르지 않습니다.");
+        }
+        const before = plain.slice(0, start);
+        const mid = plain.slice(start, end);
+        const after = plain.slice(end);
+        const span = document.createElement("span");
+        span.className = "eo-run";
+        if (fmt.bold === true) { span.dataset.eoBold = "true"; span.style.fontWeight = "bold"; }
+        if (fmt.italic === true) { span.dataset.eoItalic = "true"; span.style.fontStyle = "italic"; }
+        const deco = [];
+        if (fmt.underline === true) { span.dataset.eoUnderline = "true"; deco.push("underline"); }
+        if (fmt.strike === true || fmt.strikethrough === true) { span.dataset.eoStrike = "true"; deco.push("line-through"); }
+        if (deco.length > 0) span.style.textDecoration = deco.join(" ");
+        const color = fmt.textColor || fmt.color;
+        if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color.trim())) {
+          span.dataset.eoColor = color.trim();
+          span.style.color = color.trim();
+        }
+        const bg = fmt.shadeColor || fmt.highlight || fmt.backgroundColor;
+        if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg.trim())) {
+          span.dataset.eoHighlight = bg.trim();
+          span.style.backgroundColor = bg.trim();
+        }
+        const fontName = fmt.fontName || fmt.fontFamily;
+        if (typeof fontName === "string" && fontName.trim()) {
+          span.dataset.eoFont = fontName.trim();
+          span.style.fontFamily = fontName.trim();
+        }
+        span.textContent = mid;
+        if (typeof blockEl.replaceChildren === "function") blockEl.replaceChildren();
+        else while (blockEl.firstChild) blockEl.removeChild(blockEl.firstChild);
+        if (before) blockEl.appendChild(document.createTextNode(before));
+        blockEl.appendChild(span);
+        if (after) blockEl.appendChild(document.createTextNode(after));
+        locations.push({ module: "DOC", label: "문단 " + (idx + 1) + " 글자 서식", paragraphIndex: idx });
+        return true;
+      }
+      if (kind === "doc.format_paragraph") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("문단 서식 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        const fmt = op?.format && typeof op.format === "object" && !Array.isArray(op.format) ? op.format : null;
+        if (!fmt || Object.keys(fmt).length === 0) {
+          throw new Error("문단 서식 속성이 비어 있습니다.");
+        }
+        const blockEl = existing[idx];
+        const alignMap = { left: "left", center: "center", right: "right", justify: "justify" };
+        if (fmt.alignment !== undefined) {
+          const mapped = alignMap[String(fmt.alignment).toLowerCase()];
+          if (!mapped) throw new Error("지원하지 않는 문단 정렬입니다: " + String(fmt.alignment));
+          blockEl.style.textAlign = mapped;
+          if (blockEl.dataset) blockEl.dataset.eoAlign = mapped;
+        }
+        if (fmt.lineSpacing !== undefined) {
+          const ls = Number(fmt.lineSpacing);
+          if (!Number.isFinite(ls) || ls < 0.5 || ls > 5) throw new Error("줄 간격이 허용 범위를 벗어났습니다.");
+          blockEl.style.lineHeight = String(ls);
+        }
+        if (fmt.indent !== undefined) {
+          const ind = Number(fmt.indent);
+          if (Number.isFinite(ind) && ind >= -200 && ind <= 200) {
+            blockEl.style.textIndent = `${ind}pt`;
+          }
+        }
+        if (fmt.spacingBefore !== undefined) {
+          const sb = Number(fmt.spacingBefore);
+          if (Number.isFinite(sb) && sb >= 0 && sb <= 200) blockEl.style.marginTop = `${sb}pt`;
+        }
+        if (fmt.spacingAfter !== undefined) {
+          const sa = Number(fmt.spacingAfter);
+          if (Number.isFinite(sa) && sa >= 0 && sa <= 200) blockEl.style.marginBottom = `${sa}pt`;
+        }
+        locations.push({ module: "DOC", label: "문단 " + (idx + 1) + " 문단 서식", paragraphIndex: idx });
         return true;
       }
       if (kind === "doc.suggest_redline") {
@@ -866,6 +1075,40 @@
         locations.push({ module: "SLIDE", label: "슬라이드 " + (idx + 1), slideIndex: idx });
         return idx;
       }
+      if (kind === "slide.delete") {
+        if (slideDeckState.length <= 1) {
+          throw new Error("마지막 슬라이드는 삭제할 수 없습니다.");
+        }
+        const delIdx = Number.isInteger(op.index)
+          ? op.index
+          : Number.isInteger(op.slideIndex)
+            ? op.slideIndex
+            : getActiveSlideIndex();
+        if (delIdx < 0 || delIdx >= slideDeckState.length) {
+          throw new Error("삭제할 슬라이드 번호가 범위를 벗어났습니다.");
+        }
+        slideDeckState.splice(delIdx, 1);
+        const focusIdx = Math.min(delIdx, slideDeckState.length - 1);
+        locations.push({ module: "SLIDE", label: "슬라이드 " + (delIdx + 1) + " 삭제", slideIndex: focusIdx });
+        return focusIdx;
+      }
+      if (kind === "slide.reorder") {
+        const fromIdx = Number(op.fromIndex);
+        const toIdx = Number(op.toIndex);
+        if (
+          !Number.isInteger(fromIdx) || !Number.isInteger(toIdx)
+          || fromIdx < 0 || fromIdx >= slideDeckState.length
+          || toIdx < 0 || toIdx >= slideDeckState.length
+        ) {
+          throw new Error("슬라이드 이동 인덱스가 범위를 벗어났습니다.");
+        }
+        if (fromIdx !== toIdx) {
+          const [moved] = slideDeckState.splice(fromIdx, 1);
+          slideDeckState.splice(toIdx, 0, moved);
+        }
+        locations.push({ module: "SLIDE", label: `슬라이드 ${fromIdx + 1} -> ${toIdx + 1}`, slideIndex: toIdx });
+        return toIdx;
+      }
       const rawIdx = Number.isInteger(op.index)
         ? op.index
         : Number.isInteger(op.slideIndex)
@@ -876,6 +1119,18 @@
       }
       const target = slideDeckState[rawIdx];
       if (!Array.isArray(target.elements)) target.elements = [];
+      if (kind === "slide.update_element") {
+        const elId = String(op.elementId || "").trim();
+        const found = target.elements.find((e) => e && String(e.id || "") === elId);
+        if (!found) throw new Error("수정할 슬라이드 개체를 찾을 수 없습니다: " + elId);
+        if (op.text !== undefined) found.text = String(op.text);
+        if (op.x !== undefined && Number.isFinite(Number(op.x))) found.x = Number(op.x);
+        if (op.y !== undefined && Number.isFinite(Number(op.y))) found.y = Number(op.y);
+        if (op.w !== undefined && Number.isFinite(Number(op.w)) && Number(op.w) > 0) found.w = Number(op.w);
+        if (op.h !== undefined && Number.isFinite(Number(op.h)) && Number(op.h) > 0) found.h = Number(op.h);
+        locations.push({ module: "SLIDE", label: `슬라이드 ${rawIdx + 1} 개체 수정`, slideIndex: rawIdx });
+        return rawIdx;
+      }
       if (kind === "slide.add_element") {
         const elSpec = op.element && typeof op.element === "object" ? op.element : op;
         const created = codec?.normalizeSlideElement?.(placeChart(elSpec, String(target.lower || "").trim() !== ""), aspect, "el-" + (target.elements.length + 1));
@@ -950,7 +1205,7 @@
           } else {
             needsAll = true;
           }
-        } else if (kind === "sheet.merge_by_schema") {
+        } else if (kind === "sheet.merge_by_schema" || kind === "sheet.add_sheet" || kind === "sheet.delete_sheet" || kind === "sheet.rename_sheet") {
           addsSheets = true;
           needsAll = true;
           parts.add("sheetOrder");
@@ -1022,12 +1277,21 @@
               if (!op || typeof op !== "object") throw new Error("유효하지 않은 코파일럿 작업 항목입니다.");
               const kind = String(op.op || op.type || op.kind || "").trim();
               if (kind === "sheet.write" || kind === "sheet.format" || kind === "sheet.chart" || sheetOps?.EXTENDED_SHEET_KINDS?.has(kind)) {
-                const sheetName = kind === "sheet.merge_by_schema" ? String(op.targetSheet || getActiveSheetName()) : String(op.sheet || getActiveSheetName());
-                if (!Object.hasOwn(sheetDataStore, sheetName)) {
+                const isTabOp = kind === "sheet.add_sheet" || kind === "sheet.delete_sheet" || kind === "sheet.rename_sheet";
+                const sheetName = kind === "sheet.merge_by_schema"
+                  ? String(op.targetSheet || getActiveSheetName())
+                  : kind === "sheet.add_sheet"
+                    ? String(op.name || getActiveSheetName())
+                    : String(op.sheet || getActiveSheetName());
+                if (!isTabOp && !Object.hasOwn(sheetDataStore, sheetName)) {
                   if (kind !== "sheet.merge_by_schema" && sheetName !== getActiveSheetName()) throw new Error("없는 시트입니다: " + sheetName);
                   sheetDataStore[sheetName] = Object.create(null);
                 }
-                touchedSheet = op.destSheet ? String(op.destSheet) : sheetName;
+                touchedSheet = kind === "sheet.rename_sheet"
+                  ? String(op.newName || sheetName)
+                  : kind === "sheet.delete_sheet"
+                    ? (Object.keys(sheetDataStore).find((k) => k !== sheetName) || getActiveSheetName())
+                    : (op.destSheet ? String(op.destSheet) : sheetName);
                 if (kind === "sheet.write") {
                   if (!writtenFormulas.has(sheetName)) writtenFormulas.set(sheetName, new Set());
                   executeSheetWrite(op, sheetDataStore[sheetName], sheetName, derivedLocations, writtenFormulas.get(sheetName));
@@ -1052,9 +1316,9 @@
                 } else {
                   sheetOps.executeExtendedSheetOp(kind, op, { sheetName, sheetDataStore, sheetRowCounts, locations: derivedLocations });
                 }
-              } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.table_patch_rows" || kind === "doc.scrub_pii" || kind === editMode.INSERT_BELOW_KIND) {
+              } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.table_patch_rows" || kind === "doc.scrub_pii" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === editMode.INSERT_BELOW_KIND) {
                 touchedDoc = (await executeDocOperation(kind, op, derivedLocations)) || touchedDoc;
-              } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
+              } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element" || kind === "slide.delete" || kind === "slide.reorder" || kind === "slide.update_element") {
                 focusSlideIdx = executeSlideOperation(kind, op, derivedLocations);
               } else {
                 throw new Error("지원하지 않는 코파일럿 작업입니다: " + kind);
@@ -1406,7 +1670,66 @@
       stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(), whenIdle,
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).
       normalizeOperations, editProbe, insertBelowOperations, verifyApplyOperations, isPerforming: () => activeRun !== null,
-      buildChanges: preview.buildChanges, fingerprint: preview.fingerprint, renderChangeList: preview.renderList,
+      buildChanges(mod, operations) {
+        const list = Array.isArray(operations) ? operations : [];
+        const specialKinds = new Set(["doc.format_span", "doc.format_paragraph", "slide.delete", "slide.reorder", "slide.update_element"]);
+        if (!list.some((op) => specialKinds.has(String(op?.op || op?.type || op?.kind || "").trim()))) {
+          return preview.buildChanges(mod, list);
+        }
+        const entries = [];
+        for (const op of list) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
+            const idx = Number(op.index) || 0;
+            entries.push({
+              id: "item-" + entries.length,
+              kind: "format",
+              label: kind === "doc.format_span" ? `문단 ${idx + 1} 글자 서식` : `문단 ${idx + 1} 문단 서식`,
+              segments: [],
+              location: { module: mod, paragraphIndex: idx },
+              status: "pending",
+              op,
+            });
+          } else if (kind === "slide.delete") {
+            const idx = Number(op.index) || 0;
+            entries.push({
+              id: "item-" + entries.length,
+              kind: "replace",
+              label: `슬라이드 ${idx + 1} 삭제`,
+              segments: [],
+              location: { module: "SLIDE", slideIndex: idx },
+              status: "pending",
+              op,
+            });
+          } else if (kind === "slide.reorder") {
+            entries.push({
+              id: "item-" + entries.length,
+              kind: "format",
+              label: `슬라이드 ${Number(op.fromIndex) + 1} -> ${Number(op.toIndex) + 1}`,
+              segments: [],
+              location: { module: "SLIDE", slideIndex: Number(op.toIndex) || 0 },
+              status: "pending",
+              op,
+            });
+          } else if (kind === "slide.update_element") {
+            const idx = Number(op.index) || 0;
+            entries.push({
+              id: "item-" + entries.length,
+              kind: "replace",
+              label: `슬라이드 ${idx + 1} 개체 수정 (${op.elementId || ""})`,
+              segments: [],
+              location: { module: "SLIDE", slideIndex: idx },
+              status: "pending",
+              op,
+            });
+          } else {
+            const sub = preview.buildChanges(mod, [op]);
+            for (const e of sub.entries || []) entries.push({ ...e, id: "item-" + entries.length });
+          }
+        }
+        return { entries: entries.slice(0, 40), omitted: Math.max(0, entries.length - 40), omittedOps: entries.slice(40).map((e) => e.op).filter(Boolean) };
+      },
+      fingerprint: preview.fingerprint, renderChangeList: preview.renderList,
       showDocPreview: preview.showDocOverlays, showPreview: preview.showOverlays, setPreviewBusy: preview.setBusy, clearPreview: preview.clear,
       stageShadowPatch: preview.stageShadowPatch,
       getShadowPatch: preview.getShadowPatch,

@@ -336,7 +336,7 @@ test("HWP UI validation accepts rich/table operations and rejects malformed or u
   for (const name of ["doc.format_span", "doc.format_paragraph", "doc.table"]) {
     const tool = registry.getTool(name);
     assert.ok(tool, `${name} must be registered`);
-    assert.deepEqual(tool.modules, ["HWP"]);
+    assert.deepEqual(tool.modules, name === "doc.table" ? ["HWP"] : ["DOC", "HWP"]);
     assert.equal(tool.category, "edit");
   }
   const review = await registry.reviewOperations("HWP", validOps);

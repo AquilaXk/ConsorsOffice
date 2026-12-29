@@ -692,6 +692,71 @@
     unfreeze: "틀 고정 해제",
   });
 
+  const INVALID_SHEET_NAME_RE = /[:\\/?*\[\]]/;
+  function validateSheetTabName(rawName) {
+    const clean = String(rawName || "").trim();
+    if (!clean || clean.length > 31 || INVALID_SHEET_NAME_RE.test(clean) || clean.startsWith("'") || clean.endsWith("'")) {
+      return "";
+    }
+    return clean;
+  }
+
+  function executeSheetAddSheet(op, sheetDataStore, sheetRowCounts, locations, options = {}) {
+    const name = validateSheetTabName(op.name);
+    if (!name) throw new Error("유효하지 않은 시트 이름입니다: " + String(op.name || ""));
+    if (Object.keys(sheetDataStore).some((k) => k.toLowerCase() === name.toLowerCase())) {
+      throw new Error("이미 존재하는 시트 이름입니다: " + name);
+    }
+    if (Object.keys(sheetDataStore).length >= 64) {
+      throw new Error("시트 개수가 허용 상한(64개)을 초과했습니다.");
+    }
+    if (!options.dryRun) {
+      sheetDataStore[name] = Object.create(null);
+      sheetRowCounts[name] = 12;
+    }
+    locations.push({ module: "SHEET", label: "시트 추가: " + name, sheet: name, range: "A1" });
+  }
+
+  function executeSheetDeleteSheet(op, sheetDataStore, sheetRowCounts, locations, options = {}) {
+    const target = String(op.sheet || "").trim();
+    if (!target || !Object.hasOwn(sheetDataStore, target)) {
+      throw new Error("삭제할 시트를 찾을 수 없습니다: " + target);
+    }
+    if (Object.keys(sheetDataStore).length <= 1) {
+      throw new Error("마지막 시트는 삭제할 수 없습니다.");
+    }
+    const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+    if (guard?.isOn?.(target)) throw new Error("보호된 시트는 삭제할 수 없습니다: " + target);
+    if (!options.dryRun) {
+      delete sheetDataStore[target];
+      delete sheetRowCounts[target];
+      host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.deleteSheet?.(target);
+    }
+    locations.push({ module: "SHEET", label: "시트 삭제: " + target, sheet: target, range: "A1" });
+  }
+
+  function executeSheetRenameSheet(op, sheetDataStore, sheetRowCounts, locations, options = {}) {
+    const src = String(op.sheet || "").trim();
+    const dst = validateSheetTabName(op.newName);
+    if (!src || !Object.hasOwn(sheetDataStore, src)) {
+      throw new Error("이름을 바꿀 시트를 찾을 수 없습니다: " + src);
+    }
+    if (!dst) throw new Error("유효하지 않은 새 시트 이름입니다: " + String(op.newName || ""));
+    if (src.toLowerCase() !== dst.toLowerCase() && Object.keys(sheetDataStore).some((k) => k.toLowerCase() === dst.toLowerCase())) {
+      throw new Error("이미 존재하는 시트 이름입니다: " + dst);
+    }
+    if (!options.dryRun && src !== dst) {
+      const cells = sheetDataStore[src];
+      const rows = sheetRowCounts[src];
+      delete sheetDataStore[src];
+      delete sheetRowCounts[src];
+      sheetDataStore[dst] = cells;
+      sheetRowCounts[dst] = rows || 12;
+      host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.renameSheet?.(src, dst);
+    }
+    locations.push({ module: "SHEET", label: `시트 이름 변경: ${src} -> ${dst}`, sheet: dst, range: "A1" });
+  }
+
   function previewEntryForExtendedSheetOp(op, change, getActiveSheetName) {
     const kind = String(op.op || op.type || op.kind || "");
     const sheet = String(op.sheet || getActiveSheetName());
@@ -743,6 +808,19 @@
       const target = String(op.targetSheet || sheet);
       const sources = Array.isArray(op.sourceSheets) ? op.sourceSheets.join(", ") : "";
       return change("insert", `시트 병합 (${target})`, "", sources, { module: "SHEET", sheet: target, range: "A1" });
+    }
+    if (kind === "sheet.add_sheet") {
+      const name = String(op.name || "");
+      return change("insert", `시트 추가 (${name})`, "", name, { module: "SHEET", sheet: name, range: "A1" });
+    }
+    if (kind === "sheet.delete_sheet") {
+      const target = String(op.sheet || sheet);
+      return change("replace", `시트 삭제 (${target})`, target, "", { module: "SHEET", sheet: target, range: "A1" });
+    }
+    if (kind === "sheet.rename_sheet") {
+      const src = String(op.sheet || sheet);
+      const dst = String(op.newName || "");
+      return change("replace", `시트 이름 변경 (${src})`, src, dst, { module: "SHEET", sheet: src, range: "A1" });
     }
     return null;
   }
@@ -844,6 +922,9 @@
       if (kind === "sheet.merge_by_schema") {
         const srcs = Array.isArray(op?.sourceSheets) ? op.sourceSheets : [];
         return srcs.map((s) => [s, Object.keys(sheetDataStore[s] || {}).length]);
+      }
+      if (kind === "sheet.add_sheet" || kind === "sheet.delete_sheet" || kind === "sheet.rename_sheet") {
+        return Object.keys(sheetDataStore).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       }
       return null;
     });
@@ -966,6 +1047,7 @@
   const EXTENDED_SHEET_KINDS = new Set([
     "sheet.table", "sheet.pivot", "sheet.cond_format", "sheet.sort_filter", "sheet.structure", "sheet.note",
     "sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema",
+    "sheet.add_sheet", "sheet.delete_sheet", "sheet.rename_sheet",
   ]);
 
   function shiftFormulaRelativeRows(formula, rowDelta) {
@@ -1436,6 +1518,9 @@
     if (kind === "sheet.sort_filter") return executeSheetSortFilter(op, sheetName, sheetDataStore, locations);
     if (kind === "sheet.structure") return executeSheetStructure(op, sheetName, sheetDataStore, sheetRowCounts, locations, options);
     if (kind === "sheet.note") return executeSheetNote(op, sheetName, locations);
+    if (kind === "sheet.add_sheet") return executeSheetAddSheet(op, sheetDataStore, sheetRowCounts, locations, options);
+    if (kind === "sheet.delete_sheet") return executeSheetDeleteSheet(op, sheetDataStore, sheetRowCounts, locations, options);
+    if (kind === "sheet.rename_sheet") return executeSheetRenameSheet(op, sheetDataStore, sheetRowCounts, locations, options);
     if (VECTOR_SHEET_KINDS.has(kind)) return executeVectorSheetOp(kind, op, deps, options);
     throw new Error("지원하지 않는 시트 작업입니다: " + kind);
   }

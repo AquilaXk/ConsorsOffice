@@ -305,7 +305,7 @@
     };
   }
 
-  function buildHistoryPayload(messages, maxHistoryItems) {
+  function buildHistoryPayload(messages, maxHistoryItems, { pinInitialGoal = false } = {}) {
     const completed = [];
     for (let i = 0; i < messages.length; i += 1) {
       const m = messages[i];
@@ -321,7 +321,9 @@
       text: m.role === "user" ? String(m.text || "") : String(m.reply || ""),
     }));
     const compactApi = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
-    return compactApi ? compactApi.compactHistory(raw, maxHistoryItems) : raw.slice(-maxHistoryItems);
+    return compactApi
+      ? compactApi.compactHistory(raw, maxHistoryItems, undefined, undefined, { pinInitialGoal })
+      : raw.slice(-maxHistoryItems);
   }
 
   function evictAlignedMessages(messages, maxMessages, chunkSize = 8) {
@@ -357,17 +359,19 @@
 
     function buildSessionHistoryPayload(messages, maxHistoryItems) {
       if (!compactedCheckpoint || !Array.isArray(messages)) {
-        return buildHistoryPayload(messages, maxHistoryItems);
+        return buildHistoryPayload(messages, maxHistoryItems, { pinInitialGoal: true });
       }
       const startIdx = messages.findIndex((m) => m && m.id === compactedCheckpoint.afterMessageId);
       if (startIdx < 0) {
         compactedCheckpoint = null;
-        return buildHistoryPayload(messages, maxHistoryItems);
+        return buildHistoryPayload(messages, maxHistoryItems, { pinInitialGoal: true });
       }
-      const tailRaw = buildHistoryPayload(messages.slice(startIdx), maxHistoryItems);
+      const tailRaw = buildHistoryPayload(messages.slice(startIdx), maxHistoryItems, { pinInitialGoal: false });
       const combined = [...compactedCheckpoint.history, ...tailRaw];
       const compactApi = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
-      return compactApi ? compactApi.compactHistory(combined, maxHistoryItems) : combined.slice(-maxHistoryItems);
+      return compactApi
+        ? compactApi.compactHistory(combined, maxHistoryItems, undefined, undefined, { pinInitialGoal: true })
+        : combined.slice(-maxHistoryItems);
     }
 
     function syncActiveModule(mod, liveContext = null) {

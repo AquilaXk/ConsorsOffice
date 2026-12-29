@@ -106,6 +106,16 @@
         }
         return next;
       }
+      if (kind === "slide.update_element") {
+        const named = Number.isInteger(op.index) || Number.isInteger(op.slideIndex);
+        const idx = named ? (Number.isInteger(op.index) ? op.index : op.slideIndex) : targetIdx;
+        return named ? op : { ...op, index: idx };
+      }
+      if (kind === "slide.delete") {
+        const named = Number.isInteger(op.index) || Number.isInteger(op.slideIndex);
+        const idx = named ? (Number.isInteger(op.index) ? op.index : op.slideIndex) : targetIdx;
+        return named ? op : { ...op, index: idx };
+      }
       return op;
     });
   }

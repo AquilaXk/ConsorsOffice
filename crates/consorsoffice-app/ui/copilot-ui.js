@@ -77,8 +77,9 @@
       return instantApplyOverride;
     };
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply, canAutoScroll });
-    const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
-    const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
+    const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
+    const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, mcpClient, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
+    const skillsStore = host.__CONSORSOFFICE_COPILOT_SKILLS__?.createCopilotSkillsStore?.() || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__, icons = host.__CONSORSOFFICE_ICONS__;
     const compact = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__, feedback = host.__CONSORSOFFICE_COPILOT_FEEDBACK__, threadsApi = host.__CONSORSOFFICE_COPILOT_THREADS__;
 
@@ -86,6 +87,15 @@
     let isOpen = false, preferredMode = "edit", running = false, activeRunToken = 0, activeRequestId = "", activeSmoother = null, regenerating = false;
     let lastModuleForChange = getActiveModule();
     let sharedToolsSyncPromise = null;
+    const crossTurnToolCounts = new Map();
+    const steeringQueue = [];
+    const pushSteeringMessage = (text) => {
+      const clean = String(text || "").trim();
+      if (!clean || steeringQueue.length >= 8) return false;
+      steeringQueue.push(clean);
+      return true;
+    };
+    const consumeSteeringMessage = () => (steeringQueue.length > 0 ? steeringQueue.shift() : "");
 
     // Engine shared read registry is the single source for read tool definitions; keep the action
     // registry in sync before the first turn uses tool review/calls.
@@ -485,6 +495,7 @@
         if (cmdRow) cmdRow.hidden = true;
       } else {
         void modelUi.syncSharedState?.();
+        void skillsStore?.syncFromShared?.();
         refreshHwpBadgeAsync();
       }
       syncPanelChrome();
@@ -625,7 +636,7 @@
     }
 
     // 기존 내용을 고치는 편집 응답은 적용하지 않고 바뀔 곳을 보여 준다. 수락이나 아래에 삽입을 눌러야 적용한다.
-    function propose(entry, mod, operations, dryRunReport = null) {
+    function propose(entry, mod, operations, dryRunReport = null, destructiveApproval = null) {
       const changes = copilotActions.buildChanges(mod, operations);
       const pendingOps = editMode.pendingOperations({ operations, changes });
       const aiBaseRev = deps.getHistoryMutationEpoch?.() ?? 0;
@@ -656,7 +667,12 @@
         changes,
         fingerprint: copilotActions.fingerprint(mod, pendingOps),
         insertBelow: editMode.canInsertBelow(mod, pendingOps),
+        ...(destructiveApproval?.required ? { destructiveApproval, destructiveReasons: destructiveApproval.reasons || [] } : {}),
       };
+      if (destructiveApproval?.required) {
+        const reasonText = (destructiveApproval.reasons || []).slice(0, 2).join(", ");
+        setStatusFeedback?.(reasonText ? `승인 필요: ${reasonText}` : "파괴적 변경 승인이 필요합니다");
+      }
       presence?.setState("reviewing");
       cameraFsm?.completeStaging?.({ hasConflict: false });
 
@@ -758,8 +774,22 @@
 
     function presentEdit(entry, mod, rawOperations, frozenSelection, token, dryRunReport = null) {
       const operations = copilotActions.normalizeOperations(mod, rawOperations, frozenSelection);
-      if (editMode.classifyEditMode(mod, operations, copilotActions.editProbe) === editMode.DRAFT) return applyDraft(entry, mod, operations, token);
-      return propose(entry, mod, operations, dryRunReport);
+      const liveCtx = {
+        mod,
+        activeSheet: mod === "SHEET" ? deps.getActiveSheetName?.() : "",
+        sheetDataStore: deps.sheetDataStore,
+        toolRegistry: copilotActions.getToolRegistry?.() || null,
+      };
+      const destructiveApproval = typeof editMode.requiresDestructiveApproval === "function"
+        ? editMode.requiresDestructiveApproval(operations, liveCtx)
+        : { required: false, reasons: [] };
+      if (
+        !destructiveApproval.required
+        && editMode.classifyEditMode(mod, operations, copilotActions.editProbe, liveCtx) === editMode.DRAFT
+      ) {
+        return applyDraft(entry, mod, operations, token);
+      }
+      return propose(entry, mod, operations, dryRunReport, destructiveApproval);
     }
 
     function dismissPreview() {
@@ -811,7 +841,7 @@
         let mcpTools = [];
         if (mcpClient?.requestTools) {
           try {
-            mcpTools = await mcpClient.requestTools();
+            mcpTools = await mcpClient.requestTools({ refresh: false });
           } catch {
             mcpTools = [];
           }
@@ -837,7 +867,13 @@
           provider: fastProvider,
         };
         const customInstructions = modelUi.currentInstructions?.() || "";
-        if (customInstructions) baseReq.instructions = customInstructions;
+        const matchedSkills = skillsStore?.resolveForTurn?.({
+          module: mod,
+          prompt: turn.request.prompt,
+          title: document?.title || "",
+        }) || { matched: [], prompt: "" };
+        const mergedInstructions = [customInstructions, matchedSkills.prompt].filter(Boolean).join("\n");
+        if (mergedInstructions) baseReq.instructions = mergedInstructions;
         const allowPiiOnce = Boolean(turn.allowPiiOnce);
         turn.allowPiiOnce = false;
         if (allowPiiOnce) baseReq.allowPiiOnce = true;
@@ -848,9 +884,12 @@
         if (turn.request.command) baseReq.command = turn.request.command;
         await syncSharedReadTools();
         if (token !== activeRunToken) return;
+        steeringQueue.length = 0;
         const turnArgs = {
           baseReq,
           frozenSelection: turn.frozenSelection,
+          crossTurnToolCounts,
+          consumeSteeringMessage,
           newSubRequestId: (stepIdx) => turn.requestId + "-s" + stepIdx,
           isCancelled: () => token !== activeRunToken,
           onStreamText: (text) => {
@@ -1039,7 +1078,7 @@
       getContextWindow: () => modelUi.getContextWindow?.(),
       restoreUsage: (u) => usageTracker?.record?.(u, u.lastContextTokens),
       stopAllRuns: () => { copilotActions.abortPerformance(); stopActiveRun(); dismissPreview(); },
-      resetThreadDom: () => { threadView.clearEditing?.(); sessionAnchor?.resetSession(true); resetSessionExtras(); copilotActions.clearUndo(); },
+      resetThreadDom: () => { threadView.clearEditing?.(); sessionAnchor?.resetSession(true); resetSessionExtras(); crossTurnToolCounts.clear(); steeringQueue.length = 0; copilotActions.clearUndo(); },
       setRegenerating: (next) => { regenerating = Boolean(next); syncMessageActions(); },
       onAbortRegenUi: () => { syncCommandRow(); syncMessageActions(); },
       snapshotTarget: (mod, target) => copilotActions.snapshotTarget(mod, target),
@@ -1251,6 +1290,64 @@
         (record, epochAfter) => { revisionStore?.retractHumanEdit?.(record, epochAfter); },
       );
       mcpUi?.bind();
+      const bindAuditControls = () => {
+        const setAuditStatus = (text) => {
+          const el = byId("copilot-audit-status");
+          if (el) el.textContent = String(text || "");
+        };
+        byId("btn-copilot-audit-verify")?.addEventListener("click", async () => {
+          if (typeof invokeIpc !== "function") return;
+          setAuditStatus("검증 중…");
+          try {
+            const raw = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_audit_verify" }));
+            const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+            if (parsed && parsed.status === "ok" && parsed.valid !== false) {
+              const count = Number(parsed.totalEntries ?? parsed.count ?? 0);
+              const msg = `무결성 정상 (${count}건)`;
+              setAuditStatus(msg);
+              setStatusFeedback?.(msg);
+            } else {
+              const brokenAt = parsed?.brokenAt ?? parsed?.firstBadLine ?? "?";
+              const msg = String(parsed?.message || `무결성 오류 (#${brokenAt})`);
+              setAuditStatus(msg);
+              setStatusFeedback?.(msg);
+            }
+          } catch (err) {
+            const msg = String(err?.message || "감사 로그 검증에 실패했습니다.");
+            setAuditStatus(msg);
+            setStatusFeedback?.(msg);
+          }
+        });
+        byId("btn-copilot-audit-export")?.addEventListener("click", async () => {
+          if (typeof invokeIpc !== "function") return;
+          setAuditStatus("내보내는 중…");
+          try {
+            const raw = await invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_audit_export", maxBytes: 524288 }));
+            const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+            if (!parsed || parsed.status === "error") {
+              throw new Error(String(parsed?.message || "감사 로그를 내보내지 못했습니다."));
+            }
+            const text = typeof parsed.jsonl === "string"
+              ? parsed.jsonl
+              : JSON.stringify(parsed.entries ?? parsed, null, 2);
+            const clipboard = document.defaultView?.navigator?.clipboard;
+            if (clipboard?.writeText) await clipboard.writeText(text);
+            const count = Array.isArray(parsed.entries)
+              ? parsed.entries.length
+              : (typeof parsed.jsonl === "string" && parsed.jsonl.trim() ? parsed.jsonl.trim().split("\n").length : Number(parsed.count || 0));
+            const msg = `내보내기 완료 (${count}건)`;
+            setAuditStatus(msg);
+            setStatusFeedback?.(msg);
+          } catch (err) {
+            const msg = String(err?.message || "감사 로그 내보내기에 실패했습니다.");
+            setAuditStatus(msg);
+            setStatusFeedback?.(msg);
+          }
+        });
+      };
+      const lazyDialogs = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazyDialogs?.onHydrate) lazyDialogs.onHydrate("copilot-model-dialog", bindAuditControls, document);
+      else bindAuditControls();
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn && copilotGhost) {
@@ -1294,6 +1391,8 @@
         dismissTransientUi();
         sessionAnchor?.resetSession(true);
         resetSessionExtras();
+        crossTurnToolCounts.clear();
+        steeringQueue.length = 0;
         revisionStore?.reset();
         revisionsPanel?.setOpen(false);
         threadCtrl?.syncUsageMeter();
@@ -1323,6 +1422,9 @@
       setHideAiCursor: setAiCursorHidden,
       getCameraFsm: () => cameraFsm,
       getAuditBar: () => auditBar,
+      steerRun: pushSteeringMessage,
+      skills: skillsStore,
+      mcpClient,
       revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };
   }

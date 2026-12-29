@@ -7,7 +7,128 @@
 
   const REVIEW = "review";
   const DRAFT = "draft";
+  const BULK_OVERWRITE_THRESHOLD = 500;
   const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
+
+  const ALWAYS_DESTRUCTIVE_KINDS = new Set([
+    "sheet.delete_sheet",
+    "slide.delete",
+    "base.delete_records",
+    "board.delete_node",
+    "doc.scrub_pii",
+  ]);
+  const DESTRUCTIVE_STRUCTURE_ACTIONS = new Set(["delete_rows", "delete_cols"]);
+  const DESTRUCTIVE_TABLE_ACTIONS = new Set(["delete_row", "delete_column"]);
+
+  function estimateOpCellCount(op) {
+    const kind = opKind(op);
+    if (kind === "sheet.write" && Array.isArray(op.cells)) return op.cells.length;
+    if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column") && op.range) {
+      const box = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.parseRangeBox1?.(op.range);
+      if (box) return (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+    }
+    return 0;
+  }
+
+  /**
+   * 파괴적·고위험 변경 여부(interrupt/resume 승인 게이트)를 판정한다 (P1-3).
+   * 1) toolRegistry.annotations.destructiveHint === true 또는 삭제 계열 연산(행/열/시트/문단/슬라이드/레코드/노드)
+   * 2) 기존 수식(`=` 시작) 셀을 상수 리터럴로 덮어쓰는 연산
+   * 3) 대량 덮어쓰기(> 500셀)
+   * 4) 외부 MCP 쓰기/미승인 도구 호출
+   */
+  function requiresDestructiveApproval(operations, liveCtx = {}) {
+    const ops = Array.isArray(operations) ? operations : [];
+    const registry = liveCtx?.toolRegistry || host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.getActiveRegistry?.() || null;
+    const activeSheet = String(liveCtx?.activeSheet || "");
+    const sheetDataStore = liveCtx?.sheetDataStore || null;
+    const reasons = [];
+    const destructiveOps = [];
+    const externalMcpWrites = [];
+    let formulaOverwrites = 0;
+    let bulkOverwriteCells = 0;
+
+    for (const op of ops) {
+      if (!op || typeof op !== "object") continue;
+      const kind = opKind(op);
+      if (!kind) continue;
+
+      if (kind.startsWith("mcp__")) {
+        if (op.approvalTier !== "allow" || op.readOnlyHint !== true) {
+          externalMcpWrites.push(kind);
+          reasons.push(`외부 MCP 쓰기 호출(${kind})`);
+        }
+        continue;
+      }
+
+      const regTool = registry?.getTool?.(kind) || null;
+      const isStructureDelete = kind === "sheet.structure" && DESTRUCTIVE_STRUCTURE_ACTIONS.has(String(op.action || ""));
+      const isTableDelete = kind === "doc.table" && DESTRUCTIVE_TABLE_ACTIONS.has(String(op.action || ""));
+      const isParaDelete = kind === "doc.replace_paragraphs"
+        && !Array.isArray(op.replacements)
+        && ((Array.isArray(op.blocks) && op.blocks.length === 0) || (Array.isArray(op.paragraphs) && op.paragraphs.length === 0));
+      const isHintDestructive = Boolean(regTool?.annotations?.destructiveHint)
+        && !(kind === "sheet.structure" && (op.action === "freeze" || op.action === "unfreeze" || op.action === "insert_rows" || op.action === "insert_cols"))
+        && !(kind === "doc.table" && !DESTRUCTIVE_TABLE_ACTIONS.has(String(op.action || "")));
+
+      if (ALWAYS_DESTRUCTIVE_KINDS.has(kind) || isStructureDelete || isTableDelete || isParaDelete || isHintDestructive) {
+        destructiveOps.push(kind);
+        reasons.push(`파괴적 작업(${kind})`);
+      }
+
+      if (kind === "sheet.write" && Array.isArray(op.cells)) {
+        const sh = String(op.sheet || activeSheet || "");
+        const store = sheetDataStore?.[sh] || null;
+        if (store) {
+          for (const cell of op.cells) {
+            const coord = String(cell?.coord || "").trim().toUpperCase();
+            if (!coord) continue;
+            const prev = store[coord];
+            const nextRaw = String(cell?.raw ?? cell?.formula ?? cell?.value ?? "");
+            if (prev && typeof prev.formula === "string" && prev.formula.startsWith("=") && !nextRaw.startsWith("=")) {
+              formulaOverwrites += 1;
+            }
+          }
+        }
+      }
+
+      bulkOverwriteCells += estimateOpCellCount(op);
+    }
+
+    const mcpCalls = Array.isArray(liveCtx?.mcpToolCalls) ? liveCtx.mcpToolCalls : [];
+    for (const tc of mcpCalls) {
+      if (!tc || typeof tc !== "object") continue;
+      const name = String(tc.name || "");
+      if (!name.startsWith("mcp__")) continue;
+      if (tc.approvalTier !== "allow" || tc.readOnlyHint !== true) {
+        externalMcpWrites.push(name);
+        reasons.push(`외부 MCP 쓰기 호출(${name})`);
+      }
+    }
+
+    if (formulaOverwrites > 0) {
+      reasons.push(`기존 수식 ${formulaOverwrites}셀 상수 덮어쓰기`);
+    }
+    if (bulkOverwriteCells > BULK_OVERWRITE_THRESHOLD) {
+      reasons.push(`대량 셀 쓰기(${bulkOverwriteCells}셀 > ${BULK_OVERWRITE_THRESHOLD}셀)`);
+    }
+
+    const required = destructiveOps.length > 0
+      || formulaOverwrites > 0
+      || bulkOverwriteCells > BULK_OVERWRITE_THRESHOLD
+      || externalMcpWrites.length > 0;
+    return {
+      required,
+      tier: required ? "destructive" : "standard",
+      reasons: [...new Set(reasons)],
+      impacts: {
+        destructiveOps,
+        formulaOverwrites,
+        bulkOverwriteCells,
+        externalMcpWrites,
+      },
+    };
+  }
 
   // 원본을 건드리지 않고 새 것만 더하는 연산. 시트 쓰기는 빈 셀에만 쓸 때(아래 `isAdditive`)만 여기에 든다.
   const ADDITIVE_KINDS = Object.freeze({
@@ -37,9 +158,11 @@
    * `"draft"`: 모든 연산이 새 내용만 더한다(문서에 초안으로 바로 넣는다). `"review"`: 하나라도 기존 내용을 고치면(섞인 응답 포함) 미리보기를 거친다.
    * `probe.isCellFilled(op, coord)`는 시트 쓰기 대상 셀이 차 있는지 알려 준다. 없으면 시트 쓰기는 고치는 연산으로 본다.
    */
-  function classifyEditMode(mod, operations, probe) {
+  function classifyEditMode(mod, operations, probe, liveCtx = null) {
     const ops = Array.isArray(operations) ? operations : [];
     if (ops.length === 0) return REVIEW;
+    const approval = requiresDestructiveApproval(ops, liveCtx || { mod });
+    if (approval.required) return REVIEW;
     return ops.every((op) => op && typeof op === "object" && isAdditive(mod, op, probe)) ? DRAFT : REVIEW;
   }
 
@@ -837,10 +960,12 @@
   host.__CONSORSOFFICE_COPILOT_EDIT_MODE__ = Object.freeze({
     REVIEW,
     DRAFT,
+    BULK_OVERWRITE_THRESHOLD,
     INSERT_BELOW_KIND,
     REVIEW_ACTIONS,
     DISCARDED_LABEL,
     discardedLabel,
+    requiresDestructiveApproval,
     pendingEntries,
     pendingCount,
     pendingOperations,

@@ -107,11 +107,25 @@
       customEl?.addEventListener?.("input", () => markDirty?.());
     }
 
+    const skillsStore = host.__CONSORSOFFICE_COPILOT_SKILLS__?.createCopilotSkillsStore?.() || null;
+
+    function resolveForTurn({ module: mod, prompt = "", title = "" } = {}) {
+      const base = resolveInstructions(state);
+      const skillRes = skillsStore?.resolveForTurn?.({ module: mod, prompt, title }) || { matched: [], prompt: "" };
+      const merged = [base, skillRes.prompt].filter(Boolean).join("\n");
+      return {
+        instructions: clipBytes(merged, MAX_INSTRUCTIONS_BYTES + 2048),
+        matchedSkills: skillRes.matched || [],
+      };
+    }
+
     return {
       syncDialog,
       commitDialog,
       bind,
       current: () => resolveInstructions(state),
+      resolveForTurn,
+      getSkillsStore: () => skillsStore,
       getState: () => ({ ...state }),
       setState: (next) => persist({ ...state, ...(next || {}) }),
     };

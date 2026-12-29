@@ -271,9 +271,9 @@
       name: "doc.format_span",
       aliases: ["format_span"],
       title: "문단 글자 서식",
-      description: "HWP 문단의 지정 구간 또는 검색한 구간에 글자 서식을 적용합니다.",
+      description: "문서 또는 HWP 문단의 지정 구간 또는 검색한 구간에 글자 서식을 적용합니다.",
       category: "edit",
-      modules: ["HWP"],
+      modules: ["DOC", "HWP"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -289,9 +289,9 @@
       name: "doc.format_paragraph",
       aliases: ["format_paragraph"],
       title: "문단 서식",
-      description: "HWP 문단의 정렬·단락·줄 간격 서식을 적용합니다.",
+      description: "문서 또는 HWP 문단의 정렬·단락·줄 간격 서식을 적용합니다.",
       category: "edit",
-      modules: ["HWP"],
+      modules: ["DOC", "HWP"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -533,6 +533,43 @@
       }, ["sourceSheets", "targetSheet"]),
     },
     {
+      name: "sheet.add_sheet",
+      title: "시트 추가",
+      description: "새 워크시트를 추가합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        name: { type: "string", minLength: 1 },
+      }, ["name"]),
+    },
+    {
+      name: "sheet.delete_sheet",
+      title: "시트 삭제",
+      description: "지정한 워크시트를 삭제합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string", minLength: 1 },
+      }, ["sheet"]),
+    },
+    {
+      name: "sheet.rename_sheet",
+      title: "시트 이름 바꾸기",
+      description: "기존 워크시트의 이름을 바꿉니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string", minLength: 1 },
+        newName: { type: "string", minLength: 1 },
+      }, ["sheet", "newName"]),
+    },
+    {
       name: "slide.add",
       title: "슬라이드 추가",
       description: "새 슬라이드를 생성하고 제목·본문·요소를 배치합니다.",
@@ -583,6 +620,49 @@
       }),
     },
     {
+      name: "slide.delete",
+      title: "슬라이드 삭제",
+      description: "지정한 슬라이드를 삭제합니다.",
+      category: "edit",
+      modules: ["SLIDE"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+      }, ["index"]),
+    },
+    {
+      name: "slide.reorder",
+      title: "슬라이드 순서 이동",
+      description: "슬라이드의 순서를 지정한 위치로 옮깁니다.",
+      category: "edit",
+      modules: ["SLIDE"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        fromIndex: { type: "integer", minimum: 0 },
+        toIndex: { type: "integer", minimum: 0 },
+      }, ["fromIndex", "toIndex"]),
+    },
+    {
+      name: "slide.update_element",
+      title: "슬라이드 개체 수정",
+      description: "슬라이드의 기존 개체 텍스트나 위치·크기를 수정합니다.",
+      category: "edit",
+      modules: ["SLIDE"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+        elementId: { type: "string", minLength: 1 },
+        text: { type: "string" },
+        x: { type: "number" },
+        y: { type: "number" },
+        w: { type: "number" },
+        h: { type: "number" },
+      }, ["index", "elementId"]),
+    },
+    {
       name: "base.add_field",
       title: "데이터베이스 필드 추가",
       description: "활성 테이블에 새 열(필드)을 추가합니다.",
@@ -611,6 +691,19 @@
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({ updates: { type: "array" } }, ["updates"]),
+    },
+    {
+      name: "base.delete_records",
+      title: "데이터베이스 레코드 삭제",
+      description: "지정한 행 인덱스의 레코드를 삭제합니다(최대 1,000행).",
+      category: "edit",
+      modules: ["BASE"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        table: { type: "string" },
+        rowIndices: { type: "array", items: { type: "integer", minimum: 0 } },
+      }, ["rowIndices"]),
     },
     {
       name: "base.set_view",
@@ -642,6 +735,35 @@
         nodes: { type: "array" },
         edges: { type: "array" },
       }, ["nodes"]),
+    },
+    {
+      name: "board.update_node",
+      title: "보드 노드 수정",
+      description: "보드 캔버스의 기존 노드 텍스트·좌표·크기를 수정합니다.",
+      category: "edit",
+      modules: ["BOARD"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        nodeId: { type: "string", minLength: 1 },
+        text: { type: "string" },
+        x: { type: "number" },
+        y: { type: "number" },
+        w: { type: "number" },
+        h: { type: "number" },
+      }, ["nodeId"]),
+    },
+    {
+      name: "board.delete_node",
+      title: "보드 노드 삭제",
+      description: "보드 캔버스의 노드와 연결된 연결선을 삭제합니다.",
+      category: "edit",
+      modules: ["BOARD"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        nodeId: { type: "string", minLength: 1 },
+      }, ["nodeId"]),
     },
     {
       name: "pdf.markup",
@@ -847,6 +969,42 @@
     } else if (kind === "base.update_records") {
       if (!Array.isArray(op.updates) || op.updates.length === 0) {
         issues.push(`연산 #${index + 1}(base.update_records): 수정할 레코드 목록이 비어 있습니다.`);
+      }
+    } else if (kind === "base.delete_records") {
+      if (!Array.isArray(op.rowIndices) || op.rowIndices.length === 0 || op.rowIndices.length > 1000) {
+        issues.push(`연산 #${index + 1}(base.delete_records): rowIndices는 1~1,000개여야 합니다.`);
+      }
+    } else if (kind === "board.update_node") {
+      if (!String(op.nodeId || "").trim()) {
+        issues.push(`연산 #${index + 1}(board.update_node): nodeId가 비어 있습니다.`);
+      }
+      for (const axis of ["x", "y"]) {
+        if (op[axis] !== undefined && (!Number.isFinite(Number(op[axis])) || Math.abs(Number(op[axis])) > MAX_BOARD_COORD)) {
+          issues.push(`연산 #${index + 1}(board.update_node): ${axis} 좌표가 허용 범위를 벗어났습니다.`);
+        }
+      }
+    } else if (kind === "board.delete_node") {
+      if (!String(op.nodeId || "").trim()) {
+        issues.push(`연산 #${index + 1}(board.delete_node): nodeId가 비어 있습니다.`);
+      }
+    } else if (kind === "sheet.add_sheet") {
+      const name = String(op.name || "").trim();
+      if (!name || /[:\\/?*\[\]]/.test(name) || name.length > 31) {
+        issues.push(`연산 #${index + 1}(sheet.add_sheet): 시트 이름이 올바르지 않습니다.`);
+      }
+    } else if (kind === "sheet.delete_sheet") {
+      if (!String(op.sheet || "").trim()) {
+        issues.push(`연산 #${index + 1}(sheet.delete_sheet): 삭제할 시트 이름이 비어 있습니다.`);
+      }
+    } else if (kind === "sheet.rename_sheet") {
+      const src = String(op.sheet || "").trim();
+      const dst = String(op.newName || "").trim();
+      if (!src || !dst || /[:\\/?*\[\]]/.test(dst) || dst.length > 31) {
+        issues.push(`연산 #${index + 1}(sheet.rename_sheet): 시트 이름 변경 인자가 올바르지 않습니다.`);
+      }
+    } else if (kind === "slide.update_element") {
+      if (!String(op.elementId || "").trim()) {
+        issues.push(`연산 #${index + 1}(slide.update_element): elementId가 비어 있습니다.`);
       }
     } else if (kind === "sheet.write") {
       if (!Array.isArray(op.cells) || op.cells.length === 0) {

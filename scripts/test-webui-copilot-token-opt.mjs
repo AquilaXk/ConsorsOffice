@@ -463,7 +463,7 @@ test("regression fixes: live UI chunk eviction across 9 turns, <del> active span
   assert.equal(histories.length, 11);
   assert.equal(histories[8].length, 16, "Turn 9 carries 8 completed turns (16 items)");
   assert.equal(histories[9].length, 10, "Turn 10 evicts one 8-item chunk (18 -> 10)");
-  assert.equal(histories[9][0].text, "질문 5");
+  assert.ok(histories[9][0].text.includes("질문 5") && histories[9][0].text.includes("질문 1"), "Turn 10 starts at 질문 5 while pinning initial goal 질문 1");
   assert.equal(histories[10].length, 12, "Turn 11 appends turn 10 onto exact Turn 10 prefix");
   assert.deepEqual(histories[10].slice(0, 10), histories[9], "Turn 10 & Turn 11 share exact 10-item cache prefix");
 

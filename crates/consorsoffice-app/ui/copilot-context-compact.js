@@ -16,6 +16,11 @@
   const DEFAULT_MAX_LOOP_BYTES = 24 * 1024;
   const MAX_HISTORY_ITEM_BYTES = 16 * 1024;
   const COMPACT_RECEIPT_THRESHOLD = 1024;
+  const PRUNE_PROTECT_BYTES = 16 * 1024;
+  const PRUNE_MINIMUM_BYTES = 4 * 1024;
+  const PRUNE_MASK_PREFIX = "[이전 도구 출력 생략";
+  const PINNED_GOAL_PREFIX = "[초기 작업 목표·제약 고정] ";
+  const MAX_PINNED_GOAL_BYTES = 512;
 
   // FIPS 180-4 §4.2.2 소수 세제곱근 상수
   const SHA256_K = new Uint32Array([
@@ -208,15 +213,29 @@
     return hex;
   }
 
+  function extractPinnedTaskConstraints(rawHistory) {
+    if (!Array.isArray(rawHistory) || rawHistory.length === 0) return "";
+    for (const entry of rawHistory) {
+      if (!entry || typeof entry !== "object") continue;
+      if (entry.role !== "user") continue;
+      const text = String(entry.text ?? entry.content ?? "").trim();
+      if (!text || text.startsWith(SUMMARY_PREFIX) || text.startsWith(PINNED_GOAL_PREFIX)) continue;
+      return clipUtf8(text.replace(/\s+/g, " "), MAX_PINNED_GOAL_BYTES);
+    }
+    return "";
+  }
+
   /**
    * 단일 패스 + 누적 바이트 테이블 기반 청크 정렬 이력 퇴출기.
    * 항상 앞에서부터 `chunkSize`의 배수 단위로만 잘라내어 프롬프트 캐시 접두 일관성을 보존한다.
+   * `options.pinInitialGoal`이 참이면 앞단 퇴출이 발생할 때 최초 사용자 목표·제약을 고정 메시지로 보존한다.
    */
   function compactHistory(
     rawHistory,
     maxItems = DEFAULT_MAX_HISTORY,
     chunkSize = DEFAULT_CHUNK_SIZE,
     maxBytes = DEFAULT_MAX_HISTORY_BYTES,
+    options = null,
   ) {
     if (!Array.isArray(rawHistory) || rawHistory.length === 0) return [];
     const rawStep = Math.max(2, Number(chunkSize) || DEFAULT_CHUNK_SIZE);
@@ -253,7 +272,20 @@
     if (totalBytes - prefixBytes[dropStart] > limitBytes) {
       dropStart = maxDrop;
     }
-    return sanitized.slice(dropStart);
+    const kept = sanitized.slice(dropStart);
+    if (options?.pinInitialGoal && dropStart > 0 && kept.length > 0) {
+      const alreadyPinned = kept.some((m) => m.text.startsWith(PINNED_GOAL_PREFIX));
+      const goal = alreadyPinned ? "" : extractPinnedTaskConstraints(sanitized);
+      if (goal) {
+        const prefix = `${PINNED_GOAL_PREFIX}${goal}`;
+        if (kept[0].role === "user") {
+          kept[0] = { role: "user", text: clipUtf8(`${prefix}\n\n${kept[0].text}`, MAX_HISTORY_ITEM_BYTES) };
+        } else {
+          return [{ role: "user", text: prefix }, ...kept.slice(0, Math.max(1, kept.length - 1))];
+        }
+      }
+    }
+    return kept;
   }
 
   function cmpCodeUnits(a, b) {
@@ -401,12 +433,17 @@
       };
     }
 
-    function pushStepPair(loopSteps, assistantText, userText) {
+    function pushStepPair(loopSteps, assistantText, userText, extra = null) {
       if (!Array.isArray(loopSteps)) return;
-      loopSteps.push(
-        { role: "assistant", text: clipUtf8(String(assistantText ?? ""), MAX_HISTORY_ITEM_BYTES) },
-        { role: "user", text: clipUtf8(String(userText ?? ""), MAX_HISTORY_ITEM_BYTES) },
-      );
+      const aStep = { role: "assistant", text: clipUtf8(String(assistantText ?? ""), MAX_HISTORY_ITEM_BYTES) };
+      const uStep = { role: "user", text: clipUtf8(String(userText ?? ""), MAX_HISTORY_ITEM_BYTES) };
+      if (extra && typeof extra === "object") {
+        if (typeof extra.assistantText === "string") aStep.assistantText = clipUtf8(extra.assistantText, MAX_HISTORY_ITEM_BYTES);
+        if (Array.isArray(extra.toolCalls)) aStep.toolCalls = extra.toolCalls;
+        if (Array.isArray(extra.toolResults)) uStep.toolResults = extra.toolResults;
+        if (typeof extra.toolOutput === "string") uStep.toolOutput = clipUtf8(extra.toolOutput, MAX_HISTORY_ITEM_BYTES);
+      }
+      loopSteps.push(aStep, uStep);
 
       let totalBytes = 0;
       for (const step of loopSteps) totalBytes += utf8Len(step.text);
@@ -419,6 +456,7 @@
         const saved = currentBytes - utf8Len(receipt);
         if (saved > 0) {
           loopSteps[i].text = receipt;
+          if (loopSteps[i].toolOutput) loopSteps[i].toolOutput = receipt;
           totalBytes -= saved;
         }
       }
@@ -565,10 +603,124 @@
     return sections.join("\n");
   }
 
+  /**
+   * 선제적 2단계 프루닝(PRUNE_PROTECT / PRUNE_MINIMUM 임계치 기반).
+   * 최근 보호 구간(protectBytes) 바깥의 구형 도구 출력만 `[이전 도구 출력 생략]`으로 마스킹하되,
+   * 회수 가능량이 minReclaimBytes 미만이면 프롬프트 캐시 접두 보존을 위해 생략한다.
+   */
+  function pruneLoopSteps(
+    loopSteps,
+    {
+      protectBytes = PRUNE_PROTECT_BYTES,
+      minReclaimBytes = PRUNE_MINIMUM_BYTES,
+      maxTotalBytes = DEFAULT_MAX_LOOP_BYTES,
+    } = {},
+  ) {
+    if (!Array.isArray(loopSteps) || loopSteps.length <= 2) {
+      return { pruned: false, beforeBytes: 0, afterBytes: 0, reclaimedBytes: 0, maskedCount: 0 };
+    }
+    let totalBytes = 0;
+    const sizes = loopSteps.map((step) => {
+      const sz = utf8Len(step?.text || "");
+      totalBytes += sz;
+      return sz;
+    });
+    if (totalBytes <= maxTotalBytes) {
+      return { pruned: false, beforeBytes: totalBytes, afterBytes: totalBytes, reclaimedBytes: 0, maskedCount: 0 };
+    }
+
+    // Protect the newest tail within `protectBytes` (always protecting at least the latest pair).
+    let protectedTail = 0;
+    let protectedFrom = loopSteps.length;
+    for (let i = loopSteps.length - 1; i >= 0; i -= 1) {
+      const keptCount = loopSteps.length - i;
+      if (keptCount > 2 && protectedTail + sizes[i] > protectBytes) break;
+      protectedFrom = i;
+      protectedTail += sizes[i];
+    }
+
+    const candidates = [];
+    let potentialReclaim = 0;
+    for (let i = 0; i < protectedFrom; i += 1) {
+      const step = loopSteps[i];
+      if (!step || step.role !== "user") continue;
+      const text = String(step.text || "");
+      if (text.startsWith(PRUNE_MASK_PREFIX) || text.startsWith("[단계 영수증]")) continue;
+      if (sizes[i] <= 256) continue;
+      const hash = sha256Hex(text).slice(0, 12);
+      const masked = `${PRUNE_MASK_PREFIX}: sha256=${hash} (${sizes[i]}B)]`;
+      const saving = sizes[i] - utf8Len(masked);
+      if (saving > 0) {
+        candidates.push({ index: i, masked, saving });
+        potentialReclaim += saving;
+      }
+    }
+
+    if (potentialReclaim < minReclaimBytes) {
+      return { pruned: false, beforeBytes: totalBytes, afterBytes: totalBytes, reclaimedBytes: 0, maskedCount: 0 };
+    }
+
+    let reclaimed = 0;
+    for (const c of candidates) {
+      loopSteps[c.index].text = c.masked;
+      if (typeof loopSteps[c.index].toolOutput === "string") {
+        loopSteps[c.index].toolOutput = c.masked;
+      }
+      if (Array.isArray(loopSteps[c.index].toolResults)) {
+        loopSteps[c.index].toolResults = loopSteps[c.index].toolResults.map((tr) => ({
+          ...tr,
+          output: c.masked,
+          truncated: true,
+        }));
+      }
+      reclaimed += c.saving;
+    }
+    return {
+      pruned: reclaimed > 0,
+      beforeBytes: totalBytes,
+      afterBytes: Math.max(0, totalBytes - reclaimed),
+      reclaimedBytes: reclaimed,
+      maskedCount: candidates.length,
+    };
+  }
+
+  /** 도구 출력 절단 시 모델이 페이지네이션·재조회할 수 있는 구조화 힌트를 생성한다. */
+  function formatTruncationHint(name, args = {}, result = null) {
+    const tool = String(name || "").trim();
+    if (tool === "read_sheet_range") {
+      const sheet = args?.sheet ? `sheet:"${String(args.sheet)}", ` : "";
+      return `[출력 절단] 다음 구간 재조회: read_sheet_range(${sheet}range:"<다음 A1 범위>")`;
+    }
+    if (tool === "read_doc_blocks") {
+      const nextStart = Math.max(0, (Number(args?.endIndex) || Number(args?.startIndex) || 0) + 1);
+      const cursorPart = result?.nextCursor ? `, cursor:"${String(result.nextCursor)}"` : "";
+      return `[출력 절단] 다음 구간 재조회: read_doc_blocks(startIndex:${nextStart}, endIndex:${nextStart + 39}${cursorPart})`;
+    }
+    if (tool === "read_hwp_table_rows") {
+      const nextRow = Math.max(0, (Number(args?.startRow) || 0) + (Number(args?.rowCount) || 32));
+      const cursorPart = result?.nextCursor ? `cursor:"${String(result.nextCursor)}"` : `startRow:${nextRow}, rowCount:32`;
+      return `[출력 절단] 다음 행 재조회: read_hwp_table_rows(index:${Number(args?.index) || 0}, ${cursorPart})`;
+    }
+    if (tool === "read_base_records") {
+      const nextOffset = Math.max(0, (Number(args?.offset) || 0) + (Number(args?.limit) || 25));
+      return `[출력 절단] 다음 레코드 재조회: read_base_records(offset:${nextOffset}, limit:25)`;
+    }
+    if (tool === "read_slides") {
+      const nextStart = Math.max(0, (Number(args?.start) || 0) + (Number(args?.count) || 5));
+      return `[출력 절단] 다음 슬라이드 재조회: read_slides(start:${nextStart}, count:5)`;
+    }
+    return `[출력 절단] offset/range/cursor 인자를 좁혀 필요한 구간만 재조회`;
+  }
+
   host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__ = {
+    PRUNE_PROTECT_BYTES,
+    PRUNE_MINIMUM_BYTES,
     withFeedbackNote,
     sha256Hex,
+    extractPinnedTaskConstraints,
     compactHistory,
+    pruneLoopSteps,
+    formatTruncationHint,
     truncateMiddleUtf8,
     isContextOverflowError,
     wrapCompactionSummary,

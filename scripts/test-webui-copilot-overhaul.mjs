@@ -580,7 +580,7 @@ test("SHEET post-verification gate catches formula errors (#DIV/0!) and agent lo
   const tdC1 = h.document.querySelector('#pane-sheet td[data-cell="C1"]');
   assert.equal(tdC1.textContent.trim(), "50");
 
-  // Verify maxTurns <= 6 hard cap stops infinite read-tool loops cleanly
+  // Verify doom-loop guard stops infinite identical read-tool loops cleanly at DOOM_LOOP_THRESHOLD = 3
   let loopCalls = 0;
   const loopH = await open({
     module: "DOC",
@@ -596,7 +596,7 @@ test("SHEET post-verification gate catches formula errors (#DIV/0!) and agent lo
     },
   });
   await loopH.send("반복 조회 점검", 40);
-  assert.equal(loopCalls, 6, "agent loop never exceeds MAX_TURNS = 6");
+  assert.equal(loopCalls, 3, "doom-loop guard stops identical read-tool loop at threshold 3");
 });
 
 test("sheet.note coord fingerprint detects note edits and sheet.structure delete_rows rewrites formulas without dry-run side effects", async () => {

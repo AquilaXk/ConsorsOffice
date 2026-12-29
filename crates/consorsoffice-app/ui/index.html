@@ -6526,6 +6526,7 @@
             </select>
           </div>
           <div id="copilot-enterprise-row" class="dialog-row" hidden><span class="dialog-label">관리자 정책</span><output id="copilot-enterprise-summary" class="dialog-preview-code"></output></div>
+          <div id="copilot-audit-row" class="dialog-row"><span class="dialog-label">감사 로그</span><button id="btn-copilot-audit-verify" type="button" class="dialog-btn">무결성 검증</button><button id="btn-copilot-audit-export" type="button" class="dialog-btn">내보내기</button><output id="copilot-audit-status" class="dialog-preview-code"></output></div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="4096" autocomplete="off" spellcheck="false" /><button id="btn-copilot-clear-key" type="button" class="dialog-btn" hidden>키 삭제</button></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
           <div id="copilot-system-proxy-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-system-proxy-toggle" type="checkbox" checked /><span>시스템 프록시(HTTPS_PROXY) 사용</span></label></div>
@@ -6559,6 +6560,7 @@
         <div class="dialog-body">
           <div class="dialog-row"><span class="dialog-label">서버 상태</span><output id="copilot-mcp-summary" class="dialog-preview-code">consorsoffice · stdio</output></div>
           <div class="dialog-row"><span class="dialog-label">공유 도구</span><output id="copilot-mcp-tools" class="dialog-preview-code"></output></div>
+          <div id="copilot-mcp-approvals-row" class="dialog-row" hidden><span class="dialog-label">외부 도구 승인</span><div id="copilot-mcp-approvals-list" class="dialog-list"></div></div>
           <div class="dialog-row">
             <label class="dialog-label" for="copilot-mcp-target">등록 대상</label>
             <select id="copilot-mcp-target" class="sb-combo dialog-select">

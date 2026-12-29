@@ -1168,6 +1168,28 @@
             if (!res.ok) throw new Error(res.error);
           }
           locations.push({ module: "BASE", label: table.name, range: table.name });
+        } else if (kind === "base.delete_records") {
+          const rawIndices = Array.isArray(op.rowIndices) ? op.rowIndices : [];
+          if (rawIndices.length === 0 || rawIndices.length > 1000) {
+            throw new Error("삭제할 레코드 개수가 허용 범위(1~1,000건)를 벗어났습니다.");
+          }
+          const targetTable = op.table
+            ? (working.tables || []).find((t) => t.name === op.table || t.id === op.table) || table
+            : table;
+          const q = M.queryTableView(working, targetTable.id);
+          const uniqueDesc = [...new Set(rawIndices.map(Number))]
+            .sort((a, b) => b - a);
+          for (const rowIdx of uniqueDesc) {
+            if (!Number.isInteger(rowIdx) || rowIdx < 0) {
+              throw new Error(`유효하지 않은 레코드 행 번호입니다: ${rowIdx}`);
+            }
+            const targetRow = q.rows[rowIdx] || targetTable.records[rowIdx];
+            if (!targetRow) throw new Error(`삭제할 레코드 행(${rowIdx + 1})을 찾을 수 없습니다.`);
+            const recId = targetRow.record ? targetRow.record.id : targetRow.id;
+            const res = M.deleteRecord(working, targetTable.id, recId);
+            if (!res.ok) throw new Error(res.error);
+          }
+          locations.push({ module: "BASE", label: `${targetTable.name} (-${uniqueDesc.length}건)`, range: targetTable.name });
         } else if (kind === "base.set_view") {
           if (op.view && M.VIEW_MODES.has(op.view)) table.view = op.view;
           const groupKey = op.groupField ?? op.groupBy;
@@ -1224,6 +1246,9 @@
         const count = Array.isArray(op.updates) ? op.updates.length : 0;
         const preview = (op.updates || []).slice(0, 3).map((u) => [Number.isInteger(u?.rowIndex) ? `${u.rowIndex + 1}행` : "", formatBaseRecordPreview(u?.values)].filter(Boolean).join(" · ")).filter(Boolean).join("\n");
         entries.push(change("replace", `레코드 ${count}건 수정`, "", preview, loc, { op }));
+      } else if (kind === "base.delete_records") {
+        const count = Array.isArray(op.rowIndices) ? op.rowIndices.length : 0;
+        entries.push(change("replace", `레코드 ${count}건 삭제`, `${count}건`, "", loc, { op }));
       } else if (kind === "base.set_view") {
         const detail = [op.view ? (BASE_VIEW_LABELS[op.view] || op.view) : "", op.groupField ?? op.groupBy, op.sortField, op.filterField].filter(Boolean).join(" · ");
         entries.push(change("format", detail ? `보기 설정 (${detail})` : "보기·정렬·필터 변경", "", "", loc, { op }));
@@ -1329,6 +1354,37 @@
 
       for (const op of operations) {
         const kind = String(op.op || op.type || op.kind || "").trim();
+        if (kind === "board.update_node") {
+          const nodeId = String(op.nodeId || "").trim();
+          const idx = allNodes.findIndex((n) => n.id === nodeId);
+          if (idx < 0) throw new Error("수정할 보드 노드를 찾을 수 없습니다: " + nodeId);
+          const curNode = allNodes[idx];
+          const updated = codec.normalizeBoardNode({
+            ...curNode,
+            ...(op.text !== undefined ? { text: String(op.text) } : {}),
+            ...(op.x !== undefined && Number.isFinite(Number(op.x)) ? { x: Number(op.x) } : {}),
+            ...(op.y !== undefined && Number.isFinite(Number(op.y)) ? { y: Number(op.y) } : {}),
+            ...(op.w !== undefined && Number.isFinite(Number(op.w)) && Number(op.w) > 0 ? { w: Number(op.w) } : {}),
+            ...(op.h !== undefined && Number.isFinite(Number(op.h)) && Number(op.h) > 0 ? { h: Number(op.h) } : {}),
+          }, curNode.id);
+          allNodes[idx] = updated;
+          addedCount += 1;
+          continue;
+        }
+        if (kind === "board.delete_node") {
+          const nodeId = String(op.nodeId || "").trim();
+          const idx = allNodes.findIndex((n) => n.id === nodeId);
+          if (idx < 0) throw new Error("삭제할 보드 노드를 찾을 수 없습니다: " + nodeId);
+          allNodes.splice(idx, 1);
+          for (let ci = allConns.length - 1; ci >= 0; ci -= 1) {
+            if (allConns[ci].fromId === nodeId || allConns[ci].toId === nodeId) {
+              allConns.splice(ci, 1);
+            }
+          }
+          takenIds.delete(nodeId);
+          addedCount += 1;
+          continue;
+        }
         if (kind !== "board.add_graph") throw new Error("지원하지 않는 보드 작업입니다: " + kind);
         const specNodes = Array.isArray(op.nodes) ? op.nodes : [];
         const specEdges = Array.isArray(op.edges) ? op.edges : [];
@@ -1410,6 +1466,15 @@
     );
 
     function boardEntries(op, entries, change) {
+      const kind = String(op.op || op.type || op.kind || "").trim();
+      if (kind === "board.update_node") {
+        entries.push(change("replace", `노드 수정 (${op.nodeId || ""})`, "", String(op.text ?? ""), { module: "BOARD", label: "보드 캔버스" }, { op }));
+        return;
+      }
+      if (kind === "board.delete_node") {
+        entries.push(change("replace", `노드 삭제 (${op.nodeId || ""})`, String(op.nodeId || ""), "", { module: "BOARD", label: "보드 캔버스" }, { op }));
+        return;
+      }
       const nodes = Array.isArray(op.nodes) ? op.nodes : [];
       const edges = Array.isArray(op.edges) ? op.edges : [];
       const summary = nodes.slice(0, 6).map((n) => n.text || n.label || n.id).join(" · ");

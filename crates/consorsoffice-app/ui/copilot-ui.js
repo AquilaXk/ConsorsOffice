@@ -2060,7 +2060,7 @@
             if (!entry) continue;
             tabs.push({
               id: `tab-${modKey.toLowerCase()}`,
-              title: modKey === "HWP" ? "한글 문서" : "문서",
+              title: modKey === "HWP" ? "HWP 문서" : "문서",
               module: modKey,
               active: activeMod === modKey,
               summarize: () => {

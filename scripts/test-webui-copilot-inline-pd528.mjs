@@ -361,15 +361,19 @@ test("@ context mentions attach document/selection/file context with fail-closed
   assert.ok(opts.some((o) => o.dataset.mentionOpt === "ctx:headings"), "offers @문서 개요");
 
   // Arrow keys, Home and End move the active candidate and keep aria-activedescendant in sync.
+  const optIds = opts.map((o) => o.dataset.mentionOpt);
+  assert.equal(optIds[0], "ctx:doc");
+  assert.ok(optIds.includes("ctx:headings"), "includes ctx:headings");
+  const lastOptId = optIds[optIds.length - 1];
   input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
-  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, optIds[1]);
   assert.equal(input.getAttribute("aria-activedescendant"), mentionMenu.querySelector('[aria-selected="true"]').id);
   input.dispatchEvent({ type: "keydown", key: "End", target: input, preventDefault() {} });
-  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, lastOptId);
   input.dispatchEvent({ type: "keydown", key: "Home", target: input, preventDefault() {} });
   assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:doc");
   input.dispatchEvent({ type: "keydown", key: "ArrowUp", target: input, preventDefault() {} });
-  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, lastOptId);
   input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
   assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:doc");
 

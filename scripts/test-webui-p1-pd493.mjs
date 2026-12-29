@@ -84,7 +84,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   assert.equal(menu.hidden, false);
   assert.deepEqual(
     menuLabels(menu).map((x) => x.label),
-    ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성"],
+    ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "코파일럿 편집…", "코파일럿", "자동 완성"],
   );
 
   // Viewport clamp must keep left/top finite non-negative numbers.

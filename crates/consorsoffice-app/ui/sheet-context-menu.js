@@ -83,6 +83,7 @@
       inlineItem.className = "md-item";
       inlineItem.dataset.sheetCtx = "copilot-inline";
       inlineItem.setAttribute("role", "menuitem");
+      inlineItem.setAttribute("tabindex", "-1");
       inlineItem.tabIndex = -1;
       const iconEl = document.createElement("span");
       iconEl.className = "md-icon";
@@ -102,6 +103,7 @@
       sub.className = "md-sub";
       sub.setAttribute("role", "menuitem");
       sub.setAttribute("aria-haspopup", "menu");
+      sub.setAttribute("tabindex", "-1");
       sub.tabIndex = -1;
       const subIcon = document.createElement("span");
       subIcon.className = "md-icon";
@@ -122,6 +124,7 @@
         row.className = "md-item";
         row.dataset.sheetCtx = rec.ctx;
         row.setAttribute("role", "menuitem");
+        row.setAttribute("tabindex", "-1");
         row.tabIndex = -1;
         const lbl = document.createElement("span");
         lbl.className = "md-label";
@@ -141,6 +144,7 @@
       el.appendChild(sep);
       el.appendChild(inlineItem);
       el.appendChild(sub);
+      host.__CONSORSOFFICE_ICONS__?.apply?.(el);
     }
 
     // The lines of the menu itself; the items of a submenu are reached through its line (ArrowRight).

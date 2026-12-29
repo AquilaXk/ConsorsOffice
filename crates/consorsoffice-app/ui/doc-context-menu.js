@@ -190,6 +190,7 @@
       const row = document.createElement("div");
       row.className = "md-item";
       row.setAttribute("role", "menuitem");
+      row.setAttribute("tabindex", "-1");
       row.tabIndex = -1;
       if (spec.copilotAction) row.dataset.docCopilotAction = spec.copilotAction;
       const disabled = Boolean(spec.disabled) || (editBlocked && spec.edits !== false);

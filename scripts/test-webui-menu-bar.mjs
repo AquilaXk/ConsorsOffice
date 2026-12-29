@@ -375,11 +375,11 @@ test("every rendered menu submenu carries the common chevron-right arrow in its 
     }
   };
   const doc = await openModule("DOC");
-  assertArrows(doc.document, "static menus", 98);
+  assertArrows(doc.document, "static menus", 99);
   const editor = doc.document.getElementById("doc-editor");
   editor.dispatchEvent({ type: "contextmenu", target: editor, clientX: 20, clientY: 20, button: 2 });
   await flushAsyncTurns(8);
-  assertArrows(doc.document.getElementById("doc-context-menu"), "DOC context menu", 2);
+  assertArrows(doc.document.getElementById("doc-context-menu"), "DOC context menu", 3);
   const sheet = await openModule("SHEET");
   assertArrows(sheet.document.getElementById("sheet-fn-library-menu"), "SHEET function library", 8);
 });

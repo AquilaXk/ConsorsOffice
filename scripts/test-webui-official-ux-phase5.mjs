@@ -239,7 +239,7 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   const docMenu = doc.getElementById("doc-context-menu");
   assert.equal(docMenu.hidden, false);
   const docLabels = [...docMenu.querySelectorAll(":scope > .md-item, :scope > .md-sub")].map((el) => el.querySelector(":scope > .md-label").textContent);
-  assert.deepEqual(docLabels, ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성"]);
+  assert.deepEqual(docLabels, ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "코파일럿 편집…", "코파일럿", "자동 완성"]);
   assert.equal(docMenu.querySelectorAll(":scope > .md-sep").length, 6, "six section separators make seven sections");
   const docSections = [];
   let section = [];
@@ -259,8 +259,8 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
     ["기호 삽입…"],
     ["하이퍼링크"],
     ["새 메모…"],
-    ["자동 완성"],
-  ], "context menu sections: edit / format / direction / symbol / link / note / autocomplete");
+    ["코파일럿 편집…", "코파일럿", "자동 완성"],
+  ], "context menu sections: edit / format / direction / symbol / link / note / copilot+autocomplete");
   assert.ok(docMenu.querySelector('[data-icon] svg'), "left icons render");
   assert.equal(docMenu.querySelector(".md-item .md-shortcut")?.textContent, "⌘X");
   assert.equal(docMenu.querySelector('[data-icon="link"]')?.closest(".md-item")?.querySelector(".md-shortcut")?.textContent, "⌘K");
@@ -293,7 +293,7 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   const sheetMenu = sd.getElementById("sheet-cell-menu");
   assert.equal(sheetMenu.hidden, false);
   const sheetLabels = [...sheetMenu.children].filter((c) => !c.classList.contains("md-sep")).map((c) => c.querySelector(":scope > .md-label").textContent);
-  assert.deepEqual(sheetLabels, ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "삽입…", "삭제…", "내용 지우기", "정렬", "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성"]);
+  assert.deepEqual(sheetLabels, ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "삽입…", "삭제…", "내용 지우기", "정렬", "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성", "코파일럿 편집…", "코파일럿"]);
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="cell-format"] .md-shortcut').textContent, "⌘1");
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="link-edit"] .md-shortcut').textContent, "⌘H");
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="cell-insert"] .md-shortcut').textContent, "⌘I");
@@ -305,7 +305,7 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   }
   const pasteOptions = [...sheetMenu.querySelectorAll(":scope > .md-sub")].find((sub) => sub.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");
   assert.equal(pasteOptions.querySelector(":scope > .md-icon").querySelector("svg"), null, "SHEET paste options row has no icon");
-  assert.equal(sheetMenu.querySelectorAll(".md-icon svg").length, 10, "SHEET menu paints only the reference icon rows (paste options/sort stay blank)");
+  assert.equal(sheetMenu.querySelectorAll(".md-icon svg").length, 12, "SHEET menu paints only the reference icon rows plus PD-1129 copilot rows (paste options/sort stay blank)");
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="note-insert"] .md-icon').dataset.icon, "new-note", "SHEET note insert uses the sticky-note icon");
 
   const slideH = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-phase5-ctx-slide", platform: "MacIntel" });

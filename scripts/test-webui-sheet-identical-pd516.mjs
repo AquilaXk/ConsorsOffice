@@ -349,7 +349,7 @@ test("SHEET 상황 메뉴·파일 메뉴: 참조 배열과 로컬 전용 백스�
   assert.equal(menu.hidden, false);
   assert.deepEqual(
     [...menu.children].filter((node) => !node.classList.contains("md-sep")).map((node) => node.querySelector(":scope > .md-label").textContent),
-    ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "삽입…", "삭제…", "내용 지우기", "정렬", "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성"],
+    ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "삽입…", "삭제…", "내용 지우기", "정렬", "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성", "코파일럿 편집…", "코파일럿"],
   );
   const pasteSub = [...menu.querySelectorAll(":scope > .md-sub")].find((sub) => sub.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");
   assert.ok(pasteSub, "붙여넣기 옵션 하위 메뉴");

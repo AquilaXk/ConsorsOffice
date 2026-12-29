@@ -38,6 +38,7 @@ test("the cell menu follows the spreadsheet program: 붙여넣기 옵션 and 정
     "삽입…", "삭제…", "내용 지우기",
     "정렬",
     "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성",
+    "코파일럿 편집…", "코파일럿",
   ]);
   const sub = (title) => [...menu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === title).querySelector(":scope > .md-sub-panel");
   assert.deepEqual(labels(sub("붙여넣기 옵션")), ["붙여넣기", "수식", "값", "서식", "행/열 바꿈", "열 너비 유지", "선택하여 붙여넣기…"]);

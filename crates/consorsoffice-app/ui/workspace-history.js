@@ -90,6 +90,9 @@
     };
 
     function snapshotBytes(snap) {
+      if (snap?.kind === "doc-blocks") {
+        return Math.max(256, jsonValueBytes(snap));
+      }
       if (snap?.kind === "base-cells") {
         let bytes = 256;
         for (const e of snap.edits || []) {
@@ -260,6 +263,17 @@
       return true;
     }
 
+    async function stepDocBlocks(record, commit) {
+      const applyDelta = host.__CONSORSOFFICE_DOC_BLOCK_DELTA_APPLY__;
+      if (typeof applyDelta !== "function") return false;
+      const inverse = applyDelta(record);
+      if (!inverse) return false;
+      bumpEpoch();
+      commit(inverse);
+      if (typeof activatePane === "function") await activatePane(record.module || "DOC");
+      return true;
+    }
+
     function performStep(isUndo) {
       return enqueueWorkspaceHistoryOp(async () => {
         await getSheetController().drainInFlightSheetWork();
@@ -269,7 +283,7 @@
         }
         sheetDataStore[getActiveSheetName()] = getSheetController().snapshotDomSheetCells();
         const preDocTab = docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
-        const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : stepSnapshot(target, isUndo, commit));
+        const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : target.kind === "doc-blocks" ? stepDocBlocks(target, commit) : stepSnapshot(target, isUndo, commit));
         steppingDepth += 1;
         let done = false;
         try {

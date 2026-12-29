@@ -1539,3 +1539,202 @@ test("UX & Fail-Closed bounds: context menu calls openInline once (preserving pr
   const verifyRes = await extOps.verifyDocNumbersTool("DOC", { startIndex: 0, endIndex: 229 });
   assert.equal(verifyRes.tablesChecked, 0, "verifyDocNumbersTool must clamp endIndex to startIndex+199 (<=200 paragraphs)");
 });
+
+// ---------------------------------------------------------------------------
+// 9. Recurrence Guards: Chrome Control Auto-Scroll & Doc-Blocks Undo/Redo
+// ---------------------------------------------------------------------------
+
+test("Recurrence guard: copilot-real pointAt scrolls chrome toolbar controls even when canAutoScroll() is false, without scrolling document body nodes", async () => {
+  const { document } = await createWorkspaceHarness();
+  const clock = createFakeClock();
+  const env = makeBaseEnv(document, clock, { reducedMotion: true });
+  env.MouseEvent = env.Event;
+  env.PointerEvent = env.Event;
+  env.KeyboardEvent = env.Event;
+  if (document.defaultView) {
+    document.defaultView.MouseEvent = env.Event;
+    document.defaultView.PointerEvent = env.Event;
+    document.defaultView.KeyboardEvent = env.Event;
+  }
+  loadCopilotSourceStack(env);
+
+  const slideToolbar = document.getElementById("slide-toolbar") || (() => {
+    const tb = document.createElement("div");
+    tb.id = "slide-toolbar";
+    document.body.appendChild(tb);
+    return tb;
+  })();
+  const chromeBtn = document.createElement("button");
+  chromeBtn.type = "button";
+  chromeBtn.textContent = "텍스트 상자";
+  chromeBtn.isConnected = true;
+  let chromeScrolled = 0;
+  chromeBtn.scrollIntoView = () => { chromeScrolled += 1; };
+  chromeBtn.getBoundingClientRect = () => ({ left: 220, top: 60, width: 84, height: 28, right: 304, bottom: 88 });
+  slideToolbar.appendChild(chromeBtn);
+
+  const editor = document.getElementById("doc-editor");
+  editor.replaceChildren();
+  const bodyPara = document.createElement("p");
+  bodyPara.textContent = "본문 문단";
+  bodyPara.isConnected = true;
+  let bodyScrolled = 0;
+  bodyPara.scrollIntoView = () => { bodyScrolled += 1; };
+  bodyPara.getBoundingClientRect = () => ({ left: 120, top: 200, width: 320, height: 24, right: 440, bottom: 224 });
+  editor.appendChild(bodyPara);
+
+  document.elementFromPoint = (x, y) => {
+    if (x >= 220 && x <= 304 && y >= 60 && y <= 88) return chromeBtn;
+    if (x >= 120 && x <= 440 && y >= 200 && y <= 224) return bodyPara;
+    return null;
+  };
+  env.__CONSORSOFFICE_ZOOM__.screenRect = (el) => el.getBoundingClientRect();
+
+  const stubCursor = {
+    show() {},
+    moveTo: async () => {},
+    place() {},
+    press() {},
+    setSelection() {},
+    setCaret() {},
+    setIdle() {},
+    hide() {},
+    destroy() {},
+    interrupt() {},
+    animate: async (_ms, fn) => { fn?.(1); },
+    exit: async () => {},
+  };
+  const runner = env.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
+    document,
+    win: env,
+    createCursor: () => stubCursor,
+    canAutoScroll: () => false,
+    captureSnapshot: () => ({}),
+    restoreSnapshot: async () => {},
+    planners: {
+      SLIDE: {
+        supports: () => 1,
+        plan: (op) => ({
+          locations: [],
+          steps: [{
+            act: "click",
+            find: () => (op.op === "test.chrome" ? chromeBtn : bodyPara),
+            label: op.op,
+          }],
+        }),
+      },
+    },
+  });
+
+  const handle = runner.run("SLIDE", [{ op: "test.chrome" }, { op: "test.body" }], { canAutoScroll: () => false });
+  let settled = false;
+  handle.done.then(() => { settled = true; });
+  for (let i = 0; i < 40 && !settled; i += 1) {
+    clock.advance(50);
+    await flushAsyncTurns(4);
+  }
+  const result = await handle.done;
+  assert.equal(result.failure, null, "both chrome and body clicks succeed without error");
+  assert.equal(result.completed, 2, "both operations completed");
+  assert.equal(chromeScrolled, 1, "chrome toolbar control must scroll into view even when canAutoScroll() is false");
+  assert.equal(bodyScrolled, 0, "document body node must NOT auto-scroll when canAutoScroll() is false");
+});
+
+test("Recurrence guard: DOC delta instant apply commits doc-blocks undo record with 0 full snapshots and cleans trailing non-block nodes on undo/redo", async () => {
+  const { document } = await createWorkspaceHarness();
+  const clock = createFakeClock();
+  const env = makeBaseEnv(document, clock, { reducedMotion: true });
+  loadUiModule(UI("command-history.js"), env);
+  loadUiModule(UI("workspace-history.js"), env);
+  loadCopilotSourceStack(env);
+
+  const editor = document.getElementById("doc-editor");
+  editor.replaceChildren();
+  const p0 = document.createElement("p");
+  p0.textContent = "초기 문단";
+  editor.appendChild(p0);
+
+  let fullSnapshots = 0;
+  const history = env.__CONSORSOFFICE_CREATE_WORKSPACE_HISTORY__({
+    document,
+    invokeIpc: async () => ({ status: "ok" }),
+    docTabStore: { DOC: null, HWP: null },
+    sheetDataStore: { Sheet1: {} },
+    sheetStoreHelpers: {
+      sheetMapHasAnyFormula: () => false,
+      sheetCellDataChanged: () => false,
+      computeEvaluatedSheetStore: async () => ({}),
+    },
+    ribbonIpcPayload: () => ({}),
+    sheetHistory: { applyRecord: async () => ({ ok: true }) },
+    getSheetController: () => ({
+      drainInFlightSheetWork: async () => {},
+      snapshotDomSheetCells: () => ({}),
+      restoreDomSheetCells() {},
+    }),
+    getActiveSheetName: () => "Sheet1",
+    captureWorkspaceSnapshot: () => {
+      fullSnapshots += 1;
+      return { activeModule: "DOC", sheets: {} };
+    },
+    restoreWorkspaceSnapshot: async () => {},
+    activatePane: async () => {},
+    enqueueWorkspaceHistoryOp: (fn) => fn(),
+  });
+
+  const actions = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document,
+    invokeIpc: async () => ({ status: "ok" }),
+    docTabStore: { DOC: null, HWP: null },
+    sheetDataStore: { Sheet1: {} },
+    sheetRowCounts: { Sheet1: 12 },
+    slideDeckState: [{ title: "1", lower: "" }],
+    getActiveModule: () => "DOC",
+    getActiveSheetName: () => "Sheet1",
+    getActiveSlideIndex: () => 0,
+    getSheetController: () => null,
+    getWorkspacePanels: () => ({}),
+    captureWorkspaceSnapshot: () => {
+      fullSnapshots += 1;
+      return { activeModule: "DOC", sheets: {} };
+    },
+    restoreWorkspaceSnapshot: async () => {},
+    commitDeferredUndoSnapshot: (snap) => history.pushRecord(snap),
+    getHistoryMutationEpoch: () => history.getEpoch(),
+    setStatusFeedback: () => {},
+  });
+
+  const res = await actions.applyOperationsAnimated(
+    "DOC",
+    "edit",
+    [{ op: "doc.append", blocks: [{ kind: "h2", text: "요약 제목" }, { kind: "p", text: "추가 문단" }] }],
+    "turn-doc-blocks-guard",
+    { instantApply: true },
+  );
+  assert.equal(res.applied, true, "doc.append succeeds");
+  assert.equal(fullSnapshots, 0, "DOC delta apply must not capture full workspace snapshot");
+  assert.equal(history.sizes().undo, 1, "doc-blocks delta must push exactly 1 workspace undo record");
+  assert.equal(editor.children.length, 3, "editor has initial paragraph + appended h2 + appended paragraph");
+  assert.equal(editor.children[1].tagName, "H2");
+  assert.equal(editor.children[2].textContent, "추가 문단");
+
+  // Also verify trailing non-block node (<nav class="eo-doc-toc">) past truncateFrom is stripped cleanly on undo
+  const nav = document.createElement("nav");
+  nav.className = "eo-doc-toc";
+  nav.textContent = "목차";
+  editor.appendChild(nav);
+  assert.equal(editor.children.length, 4);
+
+  const undoRes = await history.undo();
+  assert.equal(undoRes, true, "1-step undo succeeds via doc-blocks record");
+  assert.equal(editor.children.length, 1, "undo removes appended blocks and trailing non-block <nav>");
+  assert.equal(editor.children[0].textContent, "초기 문단");
+  assert.equal(history.sizes().redo, 1, "redo stack holds inverse doc-blocks record");
+
+  const redoRes = await history.redo();
+  assert.equal(redoRes, true, "1-step redo succeeds via doc-blocks record");
+  assert.equal(editor.children.length, 3, "redo restores appended h2 and paragraph");
+  assert.equal(editor.children[1].textContent, "요약 제목");
+  assert.equal(editor.children[2].textContent, "추가 문단");
+  assert.equal(fullSnapshots, 0, "undo/redo cycle also takes 0 full snapshots");
+});

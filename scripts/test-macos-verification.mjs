@@ -898,3 +898,39 @@ test("the Quick Look runtime container staging decision is recorded (PD-792)", (
   const step = ciFull.slice(ciFull.indexOf("Verify Quick Look runtime hard gate"));
   assert.match(step.slice(0, step.indexOf("- name:")), /APPLE_SIGNING_IDENTITY: \$\{\{ secrets\.APPLE_SIGNING_IDENTITY \|\| '-' \}\}/);
 });
+
+test("macOS workflows guard empty VERIFY_ARGS expansion for Bash 3.2 set -u", () => {
+  const ciFull = read(".github/workflows/ci-full.yml");
+  const release = read(".github/workflows/release.yml");
+  const guarded = '${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}';
+  for (const [label, text] of [["ci-full.yml", ciFull], ["release.yml", release]]) {
+    assert.equal(
+      text.includes(`"${guarded}"`),
+      false,
+      `${label} must not outer-quote ${guarded}, which would pass an empty argument when VERIFY_ARGS is empty`,
+    );
+    const guardedCount = text.split(guarded).length - 1;
+    assert.equal(guardedCount, 2, `${label} must guard both macOS VERIFY_ARGS expansions`);
+    assert.equal(
+      text.replaceAll(guarded, "").includes("VERIFY_ARGS[@]"),
+      false,
+      `${label} must not contain any unguarded VERIFY_ARGS[@] expansion under macOS Bash 3.2 set -u`,
+    );
+  }
+  assert.ok(
+    ciFull.includes(`node scripts/verify-macos-bundle.mjs "$APP" --arch arm64 --dmg "\${DMGS[0]}" ${guarded}`),
+    "ci-full.yml verify-macos-bundle.mjs guards VERIFY_ARGS",
+  );
+  assert.ok(
+    ciFull.includes(`node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64 ${guarded}`),
+    "ci-full.yml verify-quicklook-bundle.mjs guards VERIFY_ARGS",
+  );
+  assert.ok(
+    release.includes(`node scripts/verify-macos-bundle.mjs "$APP" --arch "$ARCHS" --dmg "\${DMGS[0]}" ${guarded}`),
+    "release.yml verify-macos-bundle.mjs guards VERIFY_ARGS",
+  );
+  assert.ok(
+    release.includes(`node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS" ${guarded}`),
+    "release.yml verify-quicklook-bundle.mjs guards VERIFY_ARGS",
+  );
+});

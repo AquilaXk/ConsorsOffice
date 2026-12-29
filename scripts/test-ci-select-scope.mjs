@@ -169,6 +169,7 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
   assert.equal(plan.webkitChanged, true);
   assert.equal(plan.rustChanged, false);
   assert.ok(plan.selectedTests.includes("test-hwp-studio.mjs"));
+  assert.ok(plan.selectedTests.includes("test-hwp-windows-gui-smoke-fixture.mjs"));
   assert.ok(plan.selectedTests.includes("test-webui-hwp-host.mjs"));
   for (const hwpExtra of HWP_STUDIO_EXTRA_TESTS) {
     assert.ok(plan.selectedTests.includes(hwpExtra), `apps/hwp-studio edits must run ${hwpExtra}`);
@@ -301,6 +302,36 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
     weights,
   });
   assert.ok(peAuditPlan.selectedTests.includes("test-audit-windows-pe-imports.mjs"));
+
+  const winGuiSmokePlan = buildPushPlan({
+    changedPaths: ["scripts/windows-gui-smoke.mjs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(winGuiSmokePlan.hwpChanged, true, "windows-gui-smoke.mjs uses the native HWP engine and must build hwp-bundle");
+  assert.ok(winGuiSmokePlan.selectedTests.includes("test-windows-ci.mjs"));
+  assert.ok(winGuiSmokePlan.selectedTests.includes("test-hwp-windows-gui-smoke-fixture.mjs"));
+
+  const winGuiFixtureTestPlan = buildPushPlan({
+    changedPaths: ["scripts/test-hwp-windows-gui-smoke-fixture.mjs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(winGuiFixtureTestPlan.hwpChanged, true, "test-hwp-windows-gui-smoke-fixture.mjs requires the native HWP engine");
+  assert.ok(winGuiFixtureTestPlan.selectedTests.includes("test-hwp-windows-gui-smoke-fixture.mjs"));
+
+  const desktopOnlyPlan = buildPushPlan({
+    changedPaths: ["crates/consorsoffice-desktop/src/main.rs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(desktopOnlyPlan.hwpChanged, false);
+  assert.ok(desktopOnlyPlan.selectedTests.includes("test-windows-ci.mjs"));
+  assert.equal(
+    desktopOnlyPlan.selectedTests.includes("test-hwp-windows-gui-smoke-fixture.mjs"),
+    false,
+    "desktop-only changes skip hwp-bundle and must not pull in live native HWP fixture suites",
+  );
 
   const nodeActionPlan = buildPushPlan({
     changedPaths: [".github/actions/setup-node-ci/action.yml"],

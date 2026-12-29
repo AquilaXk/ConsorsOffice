@@ -339,7 +339,7 @@ jobs:
           if [ "${APPLE_SIGNING_MODE:-ad-hoc}" = "developer-id" ]; then
             VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
           fi
-          node scripts/verify-macos-bundle.mjs "$APP" --arch "$ARCHS" --dmg "${DMGS[0]}" "${VERIFY_ARGS[@]}"
+          node scripts/verify-macos-bundle.mjs "$APP" --arch "$ARCHS" --dmg "${DMGS[0]}" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
 
       - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, architecture)
         env:
@@ -349,7 +349,7 @@ jobs:
           if [ "${APPLE_SIGNING_MODE:-ad-hoc}" = "developer-id" ]; then
             VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
           fi
-          node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS" "${VERIFY_ARGS[@]}"
+          node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
 
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         if: vars.MACOS_SMOKE != 'off' && matrix.smoke == 'true'

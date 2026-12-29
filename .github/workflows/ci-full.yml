@@ -496,7 +496,7 @@ jobs:
           if [ "${APPLE_SIGNING_MODE:-ad-hoc}" = "developer-id" ]; then
             VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
           fi
-          node scripts/verify-macos-bundle.mjs "$APP" --arch arm64 --dmg "${DMGS[0]}" "${VERIFY_ARGS[@]}"
+          node scripts/verify-macos-bundle.mjs "$APP" --arch arm64 --dmg "${DMGS[0]}" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
           {
             echo "### macOS CI Bundle"
             echo ""
@@ -513,7 +513,7 @@ jobs:
           if [ "${APPLE_SIGNING_MODE:-ad-hoc}" = "developer-id" ]; then
             VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
           fi
-          node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64 "${VERIFY_ARGS[@]}"
+          node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64 ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
 
       - name: Verify Quick Look extensions register and render fixtures
         if: steps.paths.outputs.run == 'true'

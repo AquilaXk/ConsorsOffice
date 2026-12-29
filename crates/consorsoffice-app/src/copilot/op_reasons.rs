@@ -459,6 +459,33 @@ pub fn diagnose_dropped_op(
         "sheet.rename_sheet" => {
             "sheet.rename_sheet: requires non-empty 'sheet' and valid distinct 'newName' (<=31 chars, no \\ / ? * [ ] :)".to_string()
         }
+        "sheet.define_named_range" => {
+            "sheet.define_named_range: requires valid defined 'name' (1..=64 chars, not A1 coord), 'sheet', and bounded A1 'range'".to_string()
+        }
+        "sheet.set_validation" => {
+            "sheet.set_validation: requires bounded A1 'range', 'validationType' (list|whole|decimal|date|textLength|custom), and non-empty 'values' for list".to_string()
+        }
+        "doc.update_header_footer" => {
+            "doc.update_header_footer: requires 'part' (header|footer) and 'text' (<=4096 B, no control chars)".to_string()
+        }
+        "doc.add_footnote" => {
+            "doc.add_footnote: requires valid 'paragraphIndex' within document range and non-empty 'text' (<=4096 B)".to_string()
+        }
+        "slide.delete_element" => {
+            "slide.delete_element: requires valid 'index' and non-empty 'elementId' (<=128 B)".to_string()
+        }
+        "slide.update_table_cell" => {
+            "slide.update_table_cell: requires valid 'index', 'elementId', 'row' (<128), 'col' (<32), and 'text' (<=8192 B)".to_string()
+        }
+        "slide.set_theme_background" => {
+            "slide.set_theme_background: requires optional valid 'index' and #RRGGBB 'backgroundColor'".to_string()
+        }
+        "pdf.redact_region" => {
+            "pdf.redact_region: requires 'page' (1..=10000), 'x'/'y' (0..=10000), and positive 'width'/'height' (1..=10000)".to_string()
+        }
+        "pdf.fill_form_field" => {
+            "pdf.fill_form_field: requires non-empty 'fieldName' (<=256 B) and 'value' (<=4096 B)".to_string()
+        }
         "sheet.note" => {
             let coord = StrictJsonValue::get_str(obj, "coord").unwrap_or("");
             if !coord.is_empty() && !is_valid_a1_coord(coord) {
@@ -565,7 +592,7 @@ pub fn diagnose_dropped_op(
         }
         _ if kind.starts_with("pdf.") => {
             format!(
-                "{kind}: 지원하지 않는 PDF 연산입니다(주석·스탬프·워터마크·문서 전체 회전만 지원)."
+                "{kind}: 지원하지 않는 PDF 연산입니다(주석·스탬프·워터마크·회전·영구 먹칠·양식 채우기만 지원)."
             )
         }
         _ => format!("{kind}: 필수 필드, 좌표, 범위 또는 값 상한을 위반했습니다."),

@@ -59,6 +59,8 @@ pub fn validate_operations(
     items: &[StrictJsonValue],
 ) -> ValidatedOperations {
     let mut known_slides = effective_slide_count(req);
+    let effective_taint = super::taint::SessionTaint::derive_effective(req);
+    let allowed_urls = super::taint::extract_allowed_urls(req);
     let mut accepted: Vec<CopilotOperation> = Vec::new();
     let mut dropped_reasons: Vec<String> = Vec::new();
     for (idx, item) in items.iter().enumerate() {
@@ -84,7 +86,15 @@ pub fn validate_operations(
             );
             continue;
         }
-        if let Some(op) = validate_single_operation(req, obj, known_slides) {
+        let mut security_reason: Option<String> = None;
+        if let Some(op) = validate_single_operation(
+            req,
+            obj,
+            known_slides,
+            &allowed_urls,
+            effective_taint,
+            &mut security_reason,
+        ) {
             match &op {
                 CopilotOperation::SlideAdd { .. } => {
                     if let Some(n) = &mut known_slides {
@@ -99,6 +109,8 @@ pub fn validate_operations(
                 _ => {}
             }
             accepted.push(op);
+        } else if let Some(sec_msg) = security_reason {
+            push_reason(&mut dropped_reasons, sec_msg);
         } else {
             let kind = StrictJsonValue::get_str(obj, "kind")
                 .or_else(|| StrictJsonValue::get_str(obj, "op"))
@@ -135,28 +147,103 @@ pub fn validate_operations(
     }
 }
 
-fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
+/// Single source of truth for allowed operation kinds per module (shared with `schema.rs`).
+pub const SHEET_ALLOWED_OPS: &[&str] = &[
+    "sheet.write",
+    "sheet.format",
+    "sheet.chart",
+    "sheet.table",
+    "sheet.pivot",
+    "sheet.cond_format",
+    "sheet.sort_filter",
+    "sheet.structure",
+    "sheet.note",
+    "sheet.apply_range_formula",
+    "sheet.normalize_column",
+    "sheet.merge_by_schema",
+    "sheet.add_sheet",
+    "sheet.delete_sheet",
+    "sheet.rename_sheet",
+    "sheet.define_named_range",
+    "sheet.set_validation",
+];
+
+pub const DOC_ALLOWED_OPS: &[&str] = &[
+    "doc.append",
+    "doc.replace_paragraphs",
+    "doc.replace_span",
+    "doc.suggest_redline",
+    "doc.add_comment",
+    "doc.format_span",
+    "doc.format_paragraph",
+    "doc.table_patch_rows",
+    "doc.update_header_footer",
+    "doc.add_footnote",
+    "doc.scrub_pii",
+];
+
+pub const HWP_ALLOWED_OPS: &[&str] = &[
+    "doc.append",
+    "doc.replace_paragraphs",
+    "doc.replace_span",
+    "doc.suggest_redline",
+    "doc.add_comment",
+    "doc.format_span",
+    "doc.format_paragraph",
+    "doc.table",
+    "doc.table_patch_rows",
+    "doc.update_header_footer",
+    "doc.add_footnote",
+    "hwp.fill_template_fields",
+];
+
+pub const SLIDE_ALLOWED_OPS: &[&str] = &[
+    "slide.add",
+    "slide.update",
+    "slide.delete",
+    "slide.reorder",
+    "slide.add_element",
+    "slide.update_element",
+    "slide.delete_element",
+    "slide.update_table_cell",
+    "slide.set_theme_background",
+];
+
+pub const BASE_ALLOWED_OPS: &[&str] = &[
+    "base.add_field",
+    "base.add_records",
+    "base.update_records",
+    "base.delete_records",
+    "base.set_view",
+];
+
+pub const BOARD_ALLOWED_OPS: &[&str] =
+    &["board.add_graph", "board.update_node", "board.delete_node"];
+
+pub const PDF_ALLOWED_OPS: &[&str] = &[
+    "pdf.markup",
+    "pdf.stamp",
+    "pdf.watermark",
+    "pdf.rotate",
+    "pdf.redact_region",
+    "pdf.fill_form_field",
+];
+
+/// Returns the canonical allowed operation kinds for `module` (SSOT shared by `operations.rs` and `schema.rs`).
+pub fn allowed_ops_for_module(module: CopilotModule) -> &'static [&'static str] {
     match module {
-        CopilotModule::Sheet => kind.starts_with("sheet."),
-        CopilotModule::Doc => kind.starts_with("doc."),
-        CopilotModule::Hwp => {
-            matches!(
-                kind,
-                "doc.append"
-                    | "doc.replace_paragraphs"
-                    | "doc.replace_span"
-                    | "doc.format_span"
-                    | "doc.format_paragraph"
-                    | "doc.table"
-                    | "doc.table_patch_rows"
-                    | "hwp.fill_template_fields"
-            )
-        }
-        CopilotModule::Slide => kind.starts_with("slide."),
-        CopilotModule::Base => kind.starts_with("base."),
-        CopilotModule::Board => kind.starts_with("board."),
-        CopilotModule::Pdf => kind.starts_with("pdf."),
+        CopilotModule::Sheet => SHEET_ALLOWED_OPS,
+        CopilotModule::Doc => DOC_ALLOWED_OPS,
+        CopilotModule::Hwp => HWP_ALLOWED_OPS,
+        CopilotModule::Slide => SLIDE_ALLOWED_OPS,
+        CopilotModule::Base => BASE_ALLOWED_OPS,
+        CopilotModule::Board => BOARD_ALLOWED_OPS,
+        CopilotModule::Pdf => PDF_ALLOWED_OPS,
     }
+}
+
+pub fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
+    allowed_ops_for_module(module).contains(&kind)
 }
 
 fn decode_html_entities(text: &str) -> String {
@@ -690,6 +777,7 @@ fn parse_doc_table_op(
             "col",
             "cellIndex",
             "rows",
+            "rowCount",
             "cols",
             "cells",
             "text",
@@ -717,7 +805,7 @@ fn parse_doc_table_op(
     let row = opt_usize(obj, "row");
     let col = opt_usize(obj, "col");
     let cell_index = opt_usize(obj, "cellIndex");
-    let rows = opt_usize(obj, "rows");
+    let rows = opt_usize(obj, "rows").or_else(|| opt_usize(obj, "rowCount"));
     let cols = opt_usize(obj, "cols");
     let header_row = parse_opt_bool(obj, "headerRow")?;
     let inline = parse_opt_bool(obj, "inline")?;
@@ -860,6 +948,9 @@ fn parse_doc_table_op(
 fn validate_sheet_write_op(
     obj: &[(String, StrictJsonValue)],
     default_sheet: &str,
+    allowed_urls: &[String],
+    taint: super::taint::SessionTaint,
+    security_reason: &mut Option<String>,
 ) -> Option<CopilotOperation> {
     let sheet = StrictJsonValue::get_str(obj, "sheet")
         .unwrap_or(default_sheet)
@@ -878,6 +969,10 @@ fn validate_sheet_write_op(
         let raw = StrictJsonValue::get_field(c_obj, "raw")
             .and_then(StrictJsonValue::to_scalar_string)
             .unwrap_or_default();
+        if let Err(msg) = super::taint::check_formula_exfiltration(&raw, allowed_urls, taint) {
+            *security_reason = Some(format!("sheet.write({coord}): {msg}"));
+            return None;
+        }
         cells.push(SheetWriteCell {
             coord: coord.to_string(),
             raw,
@@ -1572,10 +1667,247 @@ fn validate_hwp_fill_template_fields_op(
     Some(CopilotOperation::HwpFillTemplateFields { fields: pairs })
 }
 
+fn validate_slide_delete_element_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let index = opt_usize(obj, "index").or_else(|| opt_usize(obj, "slideIndex"))?;
+    if index >= MAX_SLIDES || known_slides.is_some_and(|n| index >= n) {
+        return None;
+    }
+    let element_id = opt_clean_str(obj, "elementId", 128)??;
+    if element_id.is_empty() {
+        return None;
+    }
+    Some(CopilotOperation::SlideDeleteElement { index, element_id })
+}
+
+fn validate_slide_update_table_cell_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let index = opt_usize(obj, "index").or_else(|| opt_usize(obj, "slideIndex"))?;
+    if index >= MAX_SLIDES || known_slides.is_some_and(|n| index >= n) {
+        return None;
+    }
+    let element_id = opt_clean_str(obj, "elementId", 128)??;
+    if element_id.is_empty() {
+        return None;
+    }
+    let row = opt_usize(obj, "row")?;
+    let col = opt_usize(obj, "col")?;
+    if row >= MAX_DOC_TABLE_ROWS || col >= MAX_DOC_TABLE_COLS {
+        return None;
+    }
+    let text = StrictJsonValue::get_str(obj, "text")?;
+    if text.len() > 8_192 || has_disallowed_xml_control(text) {
+        return None;
+    }
+    Some(CopilotOperation::SlideUpdateTableCell {
+        index,
+        element_id,
+        row,
+        col,
+        text: text.to_string(),
+    })
+}
+
+fn validate_slide_set_theme_background_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let index = validate_slide_index_value(StrictJsonValue::get_field(obj, "index"), known_slides)?;
+    let bg = StrictJsonValue::get_str(obj, "backgroundColor")?.trim();
+    if !is_valid_hex_color(bg) {
+        return None;
+    }
+    Some(CopilotOperation::SlideSetThemeBackground {
+        index,
+        background_color: bg.to_ascii_uppercase(),
+    })
+}
+
+fn validate_doc_update_header_footer_op(
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let part = StrictJsonValue::get_str(obj, "part")?
+        .trim()
+        .to_ascii_lowercase();
+    if !matches!(part.as_str(), "header" | "footer") {
+        return None;
+    }
+    let text = StrictJsonValue::get_str(obj, "text")?;
+    if text.len() > 4_096 || has_disallowed_xml_control(text) {
+        return None;
+    }
+    Some(CopilotOperation::DocUpdateHeaderFooter {
+        part,
+        text: text.to_string(),
+    })
+}
+
+fn validate_doc_add_footnote_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let max_para = effective_doc_para_count(req);
+    let paragraph_index = opt_usize(obj, "paragraphIndex").or_else(|| opt_usize(obj, "index"))?;
+    if paragraph_index >= max_para {
+        return None;
+    }
+    let text = StrictJsonValue::get_str(obj, "text")?.trim();
+    if text.is_empty() || text.len() > 4_096 || has_disallowed_xml_control(text) {
+        return None;
+    }
+    Some(CopilotOperation::DocAddFootnote {
+        paragraph_index,
+        text: text.to_string(),
+    })
+}
+
+fn validate_pdf_redact_region_op(obj: &[(String, StrictJsonValue)]) -> Option<CopilotOperation> {
+    let page = opt_usize(obj, "page")?;
+    if page == 0 || page > 10_000 {
+        return None;
+    }
+    let x = opt_coord_i32(obj, "x", 0.0, 10_000.0)??;
+    let y = opt_coord_i32(obj, "y", 0.0, 10_000.0)??;
+    let width = opt_dim_u32(obj, "width", 1.0, 10_000.0)??;
+    let height = opt_dim_u32(obj, "height", 1.0, 10_000.0)??;
+    let verify_zero_residual = match StrictJsonValue::get_field(obj, "verifyZeroResidual") {
+        None | Some(StrictJsonValue::Null) => true,
+        Some(v) => v.as_bool()?,
+    };
+    Some(CopilotOperation::PdfRedactRegion {
+        page,
+        x,
+        y,
+        width,
+        height,
+        verify_zero_residual,
+    })
+}
+
+fn validate_pdf_fill_form_field_op(obj: &[(String, StrictJsonValue)]) -> Option<CopilotOperation> {
+    let field_name = opt_clean_str(obj, "fieldName", 256)??;
+    if field_name.is_empty() {
+        return None;
+    }
+    let value = StrictJsonValue::get_str(obj, "value")?;
+    if value.len() > 4_096 || has_disallowed_xml_control(value) {
+        return None;
+    }
+    Some(CopilotOperation::PdfFillFormField {
+        field_name,
+        value: value.to_string(),
+    })
+}
+
+fn check_doc_blocks_href(
+    blocks: &[DocBlock],
+    allowed_urls: &[String],
+    taint: super::taint::SessionTaint,
+) -> Result<(), String> {
+    for b in blocks {
+        match b {
+            DocBlock::Heading { text, .. } | DocBlock::Paragraph { text } => {
+                super::taint::check_doc_external_href(text, allowed_urls, taint)?;
+            }
+            DocBlock::List { items, .. } => {
+                for item in items {
+                    super::taint::check_doc_external_href(item, allowed_urls, taint)?;
+                }
+            }
+            DocBlock::Table { rows, .. } => {
+                for row in rows {
+                    for cell in row {
+                        super::taint::check_doc_external_href(cell, allowed_urls, taint)?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_doc_op_external_hrefs(
+    op: &CopilotOperation,
+    allowed_urls: &[String],
+    taint: super::taint::SessionTaint,
+) -> Result<(), String> {
+    match op {
+        CopilotOperation::DocAppend { blocks }
+        | CopilotOperation::DocReplaceRange { blocks, .. } => {
+            check_doc_blocks_href(blocks, allowed_urls, taint)
+        }
+        CopilotOperation::DocReplaceParagraphs { replacements } => {
+            for r in replacements {
+                super::taint::check_doc_external_href(&r.text, allowed_urls, taint)?;
+            }
+            Ok(())
+        }
+        CopilotOperation::DocReplaceSpan { replace, .. } => {
+            super::taint::check_doc_external_href(replace, allowed_urls, taint)
+        }
+        CopilotOperation::DocSuggestRedline {
+            replacement,
+            rationale_comment,
+            ..
+        } => {
+            super::taint::check_doc_external_href(replacement, allowed_urls, taint)?;
+            if let Some(c) = rationale_comment {
+                super::taint::check_doc_external_href(c, allowed_urls, taint)?;
+            }
+            Ok(())
+        }
+        CopilotOperation::DocAddComment { text, .. }
+        | CopilotOperation::DocUpdateHeaderFooter { text, .. }
+        | CopilotOperation::DocAddFootnote { text, .. } => {
+            super::taint::check_doc_external_href(text, allowed_urls, taint)
+        }
+        CopilotOperation::DocTable(t) => {
+            if let Some(text) = &t.text {
+                super::taint::check_doc_external_href(text, allowed_urls, taint)?;
+            }
+            if let Some(paras) = &t.paragraphs {
+                for p in paras {
+                    super::taint::check_doc_external_href(p, allowed_urls, taint)?;
+                }
+            }
+            if let Some(cells) = &t.cells {
+                for row in cells {
+                    for cell in row {
+                        super::taint::check_doc_external_href(cell, allowed_urls, taint)?;
+                    }
+                }
+            }
+            Ok(())
+        }
+        CopilotOperation::DocTablePatchRows { rows, .. } => {
+            for row in rows {
+                for cell in row {
+                    super::taint::check_doc_external_href(cell, allowed_urls, taint)?;
+                }
+            }
+            Ok(())
+        }
+        CopilotOperation::HwpFillTemplateFields { fields } => {
+            for (_, val) in fields {
+                super::taint::check_doc_external_href(val, allowed_urls, taint)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 fn validate_single_operation(
     req: &CopilotRunRequest,
     obj: &[(String, StrictJsonValue)],
     known_slides: Option<usize>,
+    allowed_urls: &[String],
+    taint: super::taint::SessionTaint,
+    security_reason: &mut Option<String>,
 ) -> Option<CopilotOperation> {
     let kind = StrictJsonValue::get_str(obj, "kind")
         .or_else(|| StrictJsonValue::get_str(obj, "op"))?
@@ -1589,8 +1921,10 @@ fn validate_single_operation(
         .as_ref()
         .map(|s| s.name.as_str())
         .unwrap_or("Sheet1");
-    match kind {
-        "sheet.write" => validate_sheet_write_op(obj, default_sheet),
+    let op = match kind {
+        "sheet.write" => {
+            validate_sheet_write_op(obj, default_sheet, allowed_urls, taint, security_reason)
+        }
         "sheet.format" => validate_sheet_format_op(obj, default_sheet),
         "sheet.chart" => validate_sheet_chart(obj, default_sheet),
         "sheet.table"
@@ -1604,7 +1938,16 @@ fn validate_single_operation(
         | "sheet.merge_by_schema"
         | "sheet.add_sheet"
         | "sheet.delete_sheet"
-        | "sheet.rename_sheet" => validate_extended_sheet_op(kind, obj, default_sheet),
+        | "sheet.rename_sheet"
+        | "sheet.define_named_range"
+        | "sheet.set_validation" => validate_extended_sheet_op(
+            kind,
+            obj,
+            default_sheet,
+            allowed_urls,
+            taint,
+            security_reason,
+        ),
         "doc.append" => validate_doc_append_op(req, obj),
         "doc.replace_paragraphs" => validate_doc_replace_paragraphs_op(req, obj),
         "doc.replace_span" => validate_doc_replace_span_op(req, obj),
@@ -1617,6 +1960,8 @@ fn validate_single_operation(
             parse_doc_table_op(obj, max_para)
         }
         "doc.table_patch_rows" => validate_doc_table_patch_rows_op(req, obj),
+        "doc.update_header_footer" => validate_doc_update_header_footer_op(obj),
+        "doc.add_footnote" => validate_doc_add_footnote_op(req, obj),
         "hwp.fill_template_fields" => validate_hwp_fill_template_fields_op(obj),
         "doc.scrub_pii" => Some(CopilotOperation::DocScrubPii),
         "slide.add" => validate_slide_add_op(obj, known_slides),
@@ -1625,6 +1970,9 @@ fn validate_single_operation(
         "slide.delete" => validate_slide_delete_op(obj, known_slides),
         "slide.reorder" => validate_slide_reorder_op(obj, known_slides),
         "slide.update_element" => validate_slide_update_element_op(obj, known_slides),
+        "slide.delete_element" => validate_slide_delete_element_op(obj, known_slides),
+        "slide.update_table_cell" => validate_slide_update_table_cell_op(obj, known_slides),
+        "slide.set_theme_background" => validate_slide_set_theme_background_op(obj, known_slides),
         "base.add_field"
         | "base.add_records"
         | "base.update_records"
@@ -1647,8 +1995,15 @@ fn validate_single_operation(
             )?,
         }),
         "pdf.rotate" => validate_pdf_rotate_op(obj),
+        "pdf.redact_region" => validate_pdf_redact_region_op(obj),
+        "pdf.fill_form_field" => validate_pdf_fill_form_field_op(obj),
         _ => None,
+    }?;
+    if let Err(msg) = check_doc_op_external_hrefs(&op, allowed_urls, taint) {
+        *security_reason = Some(format!("{kind}: {msg}"));
+        return None;
     }
+    Some(op)
 }
 
 pub fn validate_locations(items: &[StrictJsonValue]) -> Vec<CopilotLocation> {

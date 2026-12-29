@@ -9,7 +9,8 @@ use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::pii_identifiers::{match_identifier_kind_at, IdentifierKind};
+use crate::pii_identifiers::{match_identifier_kind_at, match_korean_address_at, IdentifierKind};
+pub use crate::pii_identifiers::{scan_adjacent_cells_pii, AdjacentCellPiiHit};
 use crate::smart_tools::{DocumentSecurityAuditor, EmailScanOutcome, PII_START_LUT};
 
 /// Maximum UTF-8 byte length accepted by pre-send PII summary scanning (256 KiB, Fail-Closed).
@@ -27,6 +28,7 @@ pub struct PiiSummary {
     pub passport: usize,
     pub driver_license: usize,
     pub biz_no: usize,
+    pub address: usize,
     pub total: usize,
 }
 
@@ -50,6 +52,9 @@ impl PiiSummary {
             PiiKind::Identifier(IdentifierKind::BizNo) => {
                 self.biz_no = self.biz_no.saturating_add(1);
             }
+            PiiKind::Identifier(IdentifierKind::Address) => {
+                self.address = self.address.saturating_add(1);
+            }
         }
         self.total = self.total.saturating_add(1);
     }
@@ -63,13 +68,14 @@ impl PiiSummary {
         self.passport = self.passport.saturating_add(other.passport);
         self.driver_license = self.driver_license.saturating_add(other.driver_license);
         self.biz_no = self.biz_no.saturating_add(other.biz_no);
+        self.address = self.address.saturating_add(other.address);
         self.total = self.total.saturating_add(other.total);
     }
 
     pub fn write_json_object(&self, out: &mut String) {
         let _ = write!(
             out,
-            "{{\"rrn\":{},\"phone\":{},\"email\":{},\"card\":{},\"account\":{},\"passport\":{},\"driverLicense\":{},\"bizNo\":{},\"total\":{}}}",
+            "{{\"rrn\":{},\"phone\":{},\"email\":{},\"card\":{},\"account\":{},\"passport\":{},\"driverLicense\":{},\"bizNo\":{},\"address\":{},\"total\":{}}}",
             self.rrn,
             self.phone,
             self.email,
@@ -78,6 +84,7 @@ impl PiiSummary {
             self.passport,
             self.driver_license,
             self.biz_no,
+            self.address,
             self.total
         );
     }
@@ -103,6 +110,7 @@ impl PiiKind {
             Self::Email => "EMAIL",
             Self::ResidentId => "RRN",
             Self::Phone => "PHONE",
+            Self::Identifier(IdentifierKind::Address) => "ADDR",
             Self::Identifier(_) => "ID",
         }
     }
@@ -199,6 +207,56 @@ impl PiiVault {
         }
         if cursor < text.len() {
             out.push_str(&text[cursor..]);
+        }
+        out
+    }
+
+    /// Scans adjacent spreadsheet cells in the same row for split PII (e.g. RRN `900101` | `1234567`,
+    /// phone `010` | `1234` | `5678`) and replaces matched cell values with vault placeholders inside
+    /// `context_block` so split PII cannot bypass redaction or `BlockEgress`.
+    pub fn redact_sheet_split_cells(
+        &mut self,
+        sheet: &super::context::SheetContext,
+        context_block: &str,
+    ) -> String {
+        let mut parsed_cells: Vec<(u32, u32, &str)> = Vec::with_capacity(sheet.cells.len());
+        for c in &sheet.cells {
+            if let Some((r, col)) = super::compact::parse_cell_coord(&c.coord) {
+                let text = if !c.value.trim().is_empty() {
+                    c.value.as_str()
+                } else {
+                    c.raw.as_str()
+                };
+                parsed_cells.push((r, col, text));
+            }
+        }
+        let hits = scan_adjacent_cells_pii(&parsed_cells);
+        if hits.is_empty() {
+            return context_block.to_string();
+        }
+        let mut out = context_block.to_string();
+        for hit in hits {
+            let kind = match hit.category {
+                "rrn" => PiiKind::ResidentId,
+                "phone" => PiiKind::Phone,
+                "card" => PiiKind::Identifier(IdentifierKind::Card),
+                "biz_no" => PiiKind::Identifier(IdentifierKind::BizNo),
+                _ => PiiKind::Identifier(IdentifierKind::Account),
+            };
+            self.redacted_spans = self.redacted_spans.saturating_add(1);
+            self.summary.record_kind(kind);
+            for col in &hit.cols {
+                if let Some((_, _, orig)) = parsed_cells
+                    .iter()
+                    .find(|(r, c, _)| *r == hit.row && *c == *col)
+                {
+                    let trimmed = orig.trim();
+                    if !trimmed.is_empty() {
+                        let tok = self.token_for(kind, trimmed).to_string();
+                        out = out.replace(trimmed, &tok);
+                    }
+                }
+            }
         }
         out
     }
@@ -465,6 +523,22 @@ impl PiiVault {
                 *sheet = self.restore_text(sheet);
                 *new_name = self.restore_text(new_name);
             }
+            CopilotOperation::SheetDefineNamedRange { name, sheet, .. } => {
+                *name = self.restore_text(name);
+                *sheet = self.restore_text(sheet);
+            }
+            CopilotOperation::SheetSetValidation {
+                sheet,
+                values,
+                min,
+                max,
+                ..
+            } => {
+                *sheet = self.restore_text(sheet);
+                self.restore_vec(values);
+                self.restore_opt(min);
+                self.restore_opt(max);
+            }
             CopilotOperation::DocAppend { blocks }
             | CopilotOperation::DocReplaceRange { blocks, .. } => {
                 self.restore_blocks(blocks);
@@ -537,6 +611,10 @@ impl PiiVault {
                     *val = self.restore_text(val);
                 }
             }
+            CopilotOperation::DocUpdateHeaderFooter { text, .. }
+            | CopilotOperation::DocAddFootnote { text, .. } => {
+                *text = self.restore_text(text);
+            }
             CopilotOperation::SlideAdd {
                 title,
                 bullets,
@@ -574,9 +652,15 @@ impl PiiVault {
             CopilotOperation::SlideAddElement { element, .. } => {
                 self.restore_slide_el(element);
             }
-            CopilotOperation::SlideDelete { .. } | CopilotOperation::SlideReorder { .. } => {}
+            CopilotOperation::SlideDelete { .. }
+            | CopilotOperation::SlideReorder { .. }
+            | CopilotOperation::SlideDeleteElement { .. }
+            | CopilotOperation::SlideSetThemeBackground { .. } => {}
             CopilotOperation::SlideUpdateElement { text, .. } => {
                 self.restore_opt(text);
+            }
+            CopilotOperation::SlideUpdateTableCell { text, .. } => {
+                *text = self.restore_text(text);
             }
             CopilotOperation::BaseAddField { name, options, .. } => {
                 *name = self.restore_text(name);
@@ -631,7 +715,13 @@ impl PiiVault {
             CopilotOperation::PdfStamp { text } | CopilotOperation::PdfWatermark { text } => {
                 *text = self.restore_text(text);
             }
-            CopilotOperation::PdfRotate { .. } | CopilotOperation::DocScrubPii => {}
+            CopilotOperation::PdfFillFormField { field_name, value } => {
+                *field_name = self.restore_text(field_name);
+                *value = self.restore_text(value);
+            }
+            CopilotOperation::PdfRotate { .. }
+            | CopilotOperation::PdfRedactRegion { .. }
+            | CopilotOperation::DocScrubPii => {}
         }
     }
 
@@ -699,14 +789,15 @@ impl PiiVault {
                 | CopilotToolCall::ReadHwpOutline { .. }
                 | CopilotToolCall::ReadHwpTableRows { .. }
                 | CopilotToolCall::ReadSlides { .. } => {}
-                CopilotToolCall::ReadSheetRange { sheet, .. } => {
+                CopilotToolCall::ReadSheetRange { sheet, .. }
+                | CopilotToolCall::TraceSheetDependencies { sheet, .. } => {
                     self.restore_opt(sheet);
                 }
-                CopilotToolCall::FindSheetCells { sheet, query } => {
+                CopilotToolCall::FindSheetCells { sheet, query, .. } => {
                     self.restore_opt(sheet);
                     *query = self.restore_text(query);
                 }
-                CopilotToolCall::SearchPdfPages { query } => {
+                CopilotToolCall::SearchPdfPages { query, .. } => {
                     *query = self.restore_text(query);
                 }
                 CopilotToolCall::ReadBaseRecords { query, .. } => {
@@ -715,6 +806,7 @@ impl PiiVault {
                 CopilotToolCall::McpCall {
                     name,
                     arguments_json,
+                    ..
                 } => {
                     *name = self.restore_text(name);
                     if let Ok(StrictJsonValue::Object(mut entries)) =
@@ -863,11 +955,16 @@ fn scan_pii_with<F: FnMut(usize, usize, PiiKind)>(text: &str, mut on_match: F) {
                 continue;
             }
         }
-        if b < 0x80 {
-            idx += 1;
-        } else {
+        if b >= 0x80 {
+            if let Some(len) = match_korean_address_at(text, idx) {
+                on_match(idx, idx + len, PiiKind::Identifier(IdentifierKind::Address));
+                idx += len;
+                continue;
+            }
             let step = text[idx..].chars().next().map_or(1, char::len_utf8);
             idx += step;
+        } else {
+            idx += 1;
         }
     }
 }
@@ -1005,6 +1102,7 @@ mod tests {
                 passport: 1,
                 driver_license: 1,
                 biz_no: 1,
+                address: 0,
                 total: 8,
             }
         );

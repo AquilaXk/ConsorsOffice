@@ -16,9 +16,14 @@ pub use super::op_types::{
 };
 
 pub const MAX_PROMPT_BYTES: usize = 16_384;
-/// 사용자 지정 지시문 + 키워드 트리거 오피스 스킬 상한(UTF-8 바이트).
-/// 화면 `copilot-instructions.js`(기본 2 KiB + 스킬 2 KiB)와 같다.
+/// 사용자 지정 지시문 상한(UTF-8 바이트, Tier 1 고정).
 pub const MAX_INSTRUCTIONS_BYTES: usize = 4_096;
+/// 동적 키워드 트리거 오피스 스킬 상한(UTF-8 바이트, Tier 4 가변 상태에 UTF-8 안전 절단 주입).
+pub const MAX_ACTIVE_SKILLS_BYTES: usize = 3_072;
+/// `activeOps` 동적 스키마 필터 최대 항목 수.
+pub const MAX_ACTIVE_OPS: usize = 64;
+/// 공급자 호환 `tool_call_id` 최대 길이(OpenAI 40자 규격 준수).
+pub const MAX_TOOL_CALL_ID_BYTES: usize = 40;
 pub const MAX_HISTORY_ITEMS: usize = 32;
 pub const MAX_HISTORY_ITEM_BYTES: usize = 16_384;
 /// 요청 문맥으로 받는 시트 셀 수 상한.
@@ -465,6 +470,7 @@ pub struct CopilotHost<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopilotMode {
     Ask,
+    Plan,
     Edit,
 }
 
@@ -472,6 +478,7 @@ impl CopilotMode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ask => "ask",
+            Self::Plan => "plan",
             Self::Edit => "edit",
         }
     }
@@ -479,9 +486,30 @@ impl CopilotMode {
     pub fn parse(raw: &str) -> Result<Self, ConsorsOfficeError> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "ask" => Ok(Self::Ask),
-            "edit" => Ok(Self::Edit),
+            "plan" => Ok(Self::Plan),
+            "edit" | "act" => Ok(Self::Edit),
             other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "지원하지 않는 코파일럿 모드입니다: {other}"
+            ))),
+        }
+    }
+}
+
+/// Dynamic tool schema verbosity selector (`schemaMode`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SchemaMode {
+    #[default]
+    Full,
+    Compact,
+}
+
+impl SchemaMode {
+    pub fn parse_optional(raw: &str) -> Result<Self, ConsorsOfficeError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "full" => Ok(Self::Full),
+            "compact" => Ok(Self::Compact),
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 schemaMode 값입니다: {other}"
             ))),
         }
     }
@@ -860,6 +888,13 @@ pub struct CopilotRunRequest {
     pub command: Option<CopilotCommand>,
     pub prompt: String,
     pub instructions: String,
+    /// Dynamic keyword-matched skill prompt routed to Tier 4 volatile state (never Tier 1).
+    pub active_skills_prompt: String,
+    pub schema_mode: SchemaMode,
+    pub active_ops: Vec<String>,
+    pub usage_limits: Option<super::usage::UsageLimits>,
+    pub usage_so_far: Option<super::usage::RunUsage>,
+    pub session_taint: super::taint::SessionTaint,
     pub history: Vec<HistoryMessage>,
     pub loop_steps: Vec<LoopStep>,
     pub prompt_cache_key: Option<String>,
@@ -897,9 +932,9 @@ impl CopilotRunRequest {
         !self.images.is_empty()
             && !super::providers::supports_vision(self.provider.kind, &self.provider.model)
     }
-    /// 질문 모드이거나 편집 연산이 없는 모듈(`PDF`)이면 모델이 돌려준 연산은 전부 버린다.
+    /// 질문·계획(`ask`/`plan`) 모드이면 모델이 돌려준 쓰기 연산은 전부 버린다.
     pub fn is_read_only(&self) -> bool {
-        self.mode == CopilotMode::Ask
+        matches!(self.mode, CopilotMode::Ask | CopilotMode::Plan)
     }
 
     /// 이력 없는 첫 턴 단순 질문·단순 서식 변경인지 판별한다.
@@ -1021,6 +1056,12 @@ impl CopilotRunRequest {
             command: None,
             prompt: "확인".to_string(),
             instructions: String::new(),
+            active_skills_prompt: String::new(),
+            schema_mode: SchemaMode::Full,
+            active_ops: Vec::new(),
+            usage_limits: None,
+            usage_so_far: None,
+            session_taint: super::taint::SessionTaint::default(),
             history: Vec::new(),
             loop_steps: Vec::new(),
             prompt_cache_key: None,
@@ -1281,6 +1322,21 @@ pub fn parse_run_request(
     }
     let instructions = instructions_raw.trim().to_string();
 
+    // Dynamic skills prompt is routed to Tier 4 volatile state and clipped safely on UTF-8 boundary
+    // so combining instructions + keyword skills never breaks Tier 1 cache or triggers 4096 B overflow.
+    let active_skills_raw = opt_str(entries, "activeSkillsPrompt")?.unwrap_or("").trim();
+    let active_skills_prompt = if active_skills_raw.len() > MAX_ACTIVE_SKILLS_BYTES {
+        let cut = super::cache::clamp_utf8_boundary(active_skills_raw, MAX_ACTIVE_SKILLS_BYTES);
+        active_skills_raw[..cut].to_string()
+    } else {
+        active_skills_raw.to_string()
+    };
+    let schema_mode = SchemaMode::parse_optional(opt_str(entries, "schemaMode")?.unwrap_or(""))?;
+    let active_ops = parse_active_ops(entries)?;
+    let usage_limits = super::usage::parse_usage_limits(entries)?;
+    let usage_so_far = super::usage::parse_usage_so_far(entries)?;
+    let session_taint = super::taint::parse_session_taint(entries)?;
+
     let history = parse_history_field(entries, "history")?;
     let loop_steps = parse_loop_steps_field(entries, "loopSteps")?;
     if history.len().saturating_add(loop_steps.len()) > MAX_HISTORY_ITEMS * 2 {
@@ -1324,6 +1380,12 @@ pub fn parse_run_request(
         command,
         prompt,
         instructions,
+        active_skills_prompt,
+        schema_mode,
+        active_ops,
+        usage_limits,
+        usage_so_far,
+        session_taint,
         history,
         loop_steps,
         prompt_cache_key,
@@ -1337,6 +1399,47 @@ pub fn parse_run_request(
         images,
         provider,
     })
+}
+
+fn parse_active_ops(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Vec<String>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(entries, "activeOps") else {
+        return Ok(Vec::new());
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(Vec::new());
+    }
+    let items = val.as_array().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("'activeOps' 필드는 배열이어야 합니다.".to_string())
+    })?;
+    if items.len() > MAX_ACTIVE_OPS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "activeOps 항목 수({})가 상한({MAX_ACTIVE_OPS}개)을 초과했습니다.",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let s = item
+            .as_str()
+            .map(str::trim)
+            .filter(|s| {
+                !s.is_empty()
+                    && s.len() <= 64
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+            })
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "activeOps 항목은 올바른 연산 이름 문자열이어야 합니다.".to_string(),
+                )
+            })?;
+        if !out.iter().any(|existing| existing == s) {
+            out.push(s.to_string());
+        }
+    }
+    Ok(out)
 }
 
 fn json_bounds_ok(value: &StrictJsonValue, depth: usize, nodes: &mut usize) -> bool {
@@ -1490,18 +1593,34 @@ fn parse_history_field(
     Ok(out)
 }
 
-fn sanitize_tool_id(raw: &str, fallback: String) -> String {
+/// Sanitizes a provider-issued tool call ID to `<= MAX_TOOL_CALL_ID_BYTES` (40 chars, OpenAI cap).
+/// If longer than 40 chars but valid ASCII identifier characters, deterministically hash-shortens to
+/// preserve uniqueness across paired `tool_use`/`tool_result` blocks without exceeding 40 chars.
+pub(crate) fn sanitize_tool_id_value(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
-        || trimmed.len() > 128
         || !trimmed
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     {
-        fallback
-    } else {
-        trimmed.to_string()
+        return None;
     }
+    if trimmed.len() <= MAX_TOOL_CALL_ID_BYTES {
+        return Some(trimmed.to_string());
+    }
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(trimmed.as_bytes());
+    let mut out = String::with_capacity(28);
+    out.push_str("call_");
+    for byte in &digest[..11] {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    Some(out)
+}
+
+fn sanitize_tool_id(raw: &str, fallback: String) -> String {
+    sanitize_tool_id_value(raw).unwrap_or(fallback)
 }
 
 fn sanitize_tool_name(raw: &str) -> Result<String, ConsorsOfficeError> {

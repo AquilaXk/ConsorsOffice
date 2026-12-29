@@ -287,6 +287,19 @@ pub enum CopilotOperation {
         sheet: String,
         new_name: String,
     },
+    SheetDefineNamedRange {
+        name: String,
+        sheet: String,
+        range: String,
+    },
+    SheetSetValidation {
+        sheet: String,
+        range: String,
+        validation_type: String,
+        values: Vec<String>,
+        min: Option<String>,
+        max: Option<String>,
+    },
     DocAppend {
         blocks: Vec<DocBlock>,
     },
@@ -339,6 +352,14 @@ pub enum CopilotOperation {
     HwpFillTemplateFields {
         fields: Vec<(String, String)>,
     },
+    DocUpdateHeaderFooter {
+        part: String,
+        text: String,
+    },
+    DocAddFootnote {
+        paragraph_index: usize,
+        text: String,
+    },
     DocScrubPii,
     SlideAdd {
         title: String,
@@ -376,6 +397,21 @@ pub enum CopilotOperation {
         y: Option<i32>,
         w: Option<u32>,
         h: Option<u32>,
+    },
+    SlideDeleteElement {
+        index: usize,
+        element_id: String,
+    },
+    SlideUpdateTableCell {
+        index: usize,
+        element_id: String,
+        row: usize,
+        col: usize,
+        text: String,
+    },
+    SlideSetThemeBackground {
+        index: Option<usize>,
+        background_color: String,
     },
     BaseAddField {
         name: String,
@@ -431,19 +467,34 @@ pub enum CopilotOperation {
     PdfRotate {
         degrees: i32,
     },
+    PdfRedactRegion {
+        page: usize,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+        verify_zero_residual: bool,
+    },
+    PdfFillFormField {
+        field_name: String,
+        value: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CopilotToolCall {
     ReadDocBlocks {
+        tool_call_id: Option<String>,
         start_index: usize,
         end_index: usize,
     },
     ReadHwpOutline {
+        tool_call_id: Option<String>,
         max_items: Option<usize>,
         max_bytes: Option<usize>,
     },
     ReadHwpTableRows {
+        tool_call_id: Option<String>,
         index: usize,
         control_index: Option<usize>,
         start_row: Option<usize>,
@@ -452,29 +503,57 @@ pub enum CopilotToolCall {
         max_bytes: Option<usize>,
     },
     ReadSheetRange {
+        tool_call_id: Option<String>,
         sheet: Option<String>,
         range: String,
     },
     FindSheetCells {
+        tool_call_id: Option<String>,
         sheet: Option<String>,
         query: String,
     },
+    TraceSheetDependencies {
+        tool_call_id: Option<String>,
+        sheet: Option<String>,
+        cell: String,
+    },
     SearchPdfPages {
+        tool_call_id: Option<String>,
         query: String,
     },
     ReadBaseRecords {
+        tool_call_id: Option<String>,
         offset: usize,
         limit: usize,
         query: Option<String>,
     },
     ReadSlides {
+        tool_call_id: Option<String>,
         start: usize,
         count: usize,
     },
     McpCall {
+        tool_call_id: Option<String>,
         name: String,
         arguments_json: String,
     },
+}
+
+impl CopilotToolCall {
+    pub fn tool_call_id(&self) -> Option<&str> {
+        match self {
+            Self::ReadDocBlocks { tool_call_id, .. }
+            | Self::ReadHwpOutline { tool_call_id, .. }
+            | Self::ReadHwpTableRows { tool_call_id, .. }
+            | Self::ReadSheetRange { tool_call_id, .. }
+            | Self::FindSheetCells { tool_call_id, .. }
+            | Self::TraceSheetDependencies { tool_call_id, .. }
+            | Self::SearchPdfPages { tool_call_id, .. }
+            | Self::ReadBaseRecords { tool_call_id, .. }
+            | Self::ReadSlides { tool_call_id, .. }
+            | Self::McpCall { tool_call_id, .. } => tool_call_id.as_deref(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -688,22 +767,34 @@ pub fn write_slide_element(out: &mut String, el: &SlideElementSpec) {
     out.push('}');
 }
 
+fn push_opt_tool_call_id(out: &mut String, id: Option<&str>) {
+    if let Some(val) = id.filter(|s| !s.is_empty()) {
+        out.push_str(",\"id\":");
+        push_json_str(out, val);
+    }
+}
+
 pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
     match tc {
         CopilotToolCall::ReadDocBlocks {
+            tool_call_id,
             start_index,
             end_index,
         } => {
             let _ = write!(
                 out,
-                "{{\"name\":\"read_doc_blocks\",\"startIndex\":{start_index},\"endIndex\":{end_index}}}"
+                "{{\"name\":\"read_doc_blocks\",\"startIndex\":{start_index},\"endIndex\":{end_index}"
             );
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
+            out.push('}');
         }
         CopilotToolCall::ReadHwpOutline {
+            tool_call_id,
             max_items,
             max_bytes,
         } => {
             out.push_str("{\"name\":\"read_hwp_outline\"");
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             if let Some(v) = max_items {
                 let _ = write!(out, ",\"maxItems\":{v}");
             }
@@ -713,6 +804,7 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
             out.push('}');
         }
         CopilotToolCall::ReadHwpTableRows {
+            tool_call_id,
             index,
             control_index,
             start_row,
@@ -721,6 +813,7 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
             max_bytes,
         } => {
             let _ = write!(out, "{{\"name\":\"read_hwp_table_rows\",\"index\":{index}");
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             if let Some(v) = control_index {
                 let _ = write!(out, ",\"controlIndex\":{v}");
             }
@@ -739,30 +832,59 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
             }
             out.push('}');
         }
-        CopilotToolCall::ReadSheetRange { sheet, range } => {
+        CopilotToolCall::ReadSheetRange {
+            tool_call_id,
+            sheet,
+            range,
+        } => {
             out.push_str("{\"name\":\"read_sheet_range\",\"range\":");
             push_json_str(out, range);
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             if let Some(s) = sheet {
                 out.push_str(",\"sheet\":");
                 push_json_str(out, s);
             }
             out.push('}');
         }
-        CopilotToolCall::FindSheetCells { sheet, query } => {
+        CopilotToolCall::FindSheetCells {
+            tool_call_id,
+            sheet,
+            query,
+        } => {
             out.push_str("{\"name\":\"find_sheet_cells\",\"query\":");
             push_json_str(out, query);
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             if let Some(s) = sheet {
                 out.push_str(",\"sheet\":");
                 push_json_str(out, s);
             }
             out.push('}');
         }
-        CopilotToolCall::SearchPdfPages { query } => {
+        CopilotToolCall::TraceSheetDependencies {
+            tool_call_id,
+            sheet,
+            cell,
+        } => {
+            out.push_str("{\"name\":\"trace_sheet_dependencies\",\"cell\":");
+            push_json_str(out, cell);
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
+            if let Some(s) = sheet {
+                out.push_str(",\"sheet\":");
+                push_json_str(out, s);
+            }
+            out.push('}');
+        }
+        CopilotToolCall::SearchPdfPages {
+            tool_call_id,
+            query,
+        } => {
             out.push_str("{\"name\":\"search_pdf_pages\",\"query\":");
             push_json_str(out, query);
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             out.push('}');
         }
         CopilotToolCall::ReadBaseRecords {
+            tool_call_id,
             offset,
             limit,
             query,
@@ -771,24 +893,33 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
                 out,
                 "{{\"name\":\"read_base_records\",\"offset\":{offset},\"limit\":{limit}"
             );
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             if let Some(q) = query {
                 out.push_str(",\"query\":");
                 push_json_str(out, q);
             }
             out.push('}');
         }
-        CopilotToolCall::ReadSlides { start, count } => {
+        CopilotToolCall::ReadSlides {
+            tool_call_id,
+            start,
+            count,
+        } => {
             let _ = write!(
                 out,
-                "{{\"name\":\"read_slides\",\"start\":{start},\"count\":{count}}}"
+                "{{\"name\":\"read_slides\",\"start\":{start},\"count\":{count}"
             );
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
+            out.push('}');
         }
         CopilotToolCall::McpCall {
+            tool_call_id,
             name,
             arguments_json,
         } => {
             out.push_str("{\"name\":");
             push_json_str(out, name);
+            push_opt_tool_call_id(out, tool_call_id.as_deref());
             out.push_str(",\"arguments\":");
             out.push_str(arguments_json);
             out.push('}');

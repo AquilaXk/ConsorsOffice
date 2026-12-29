@@ -335,6 +335,9 @@ pub(super) fn validate_extended_sheet_op(
     kind: &str,
     obj: &[(String, StrictJsonValue)],
     default_sheet: &str,
+    allowed_urls: &[String],
+    taint: super::taint::SessionTaint,
+    security_reason: &mut Option<String>,
 ) -> Option<CopilotOperation> {
     let sheet = StrictJsonValue::get_str(obj, "sheet")
         .map(str::trim)
@@ -533,6 +536,12 @@ pub(super) fn validate_extended_sheet_op(
             if !formula.starts_with('=') || formula.len() < 2 {
                 return None;
             }
+            if let Err(msg) =
+                super::taint::check_formula_exfiltration(&formula, allowed_urls, taint)
+            {
+                *security_reason = Some(format!("sheet.apply_range_formula({range}): {msg}"));
+                return None;
+            }
             xlsx6::formula::parse_formula(&formula).ok()?;
             let visible_rows_only = match StrictJsonValue::get_field(obj, "visibleRowsOnly") {
                 None | Some(StrictJsonValue::Null) => None,
@@ -695,6 +704,95 @@ pub(super) fn validate_extended_sheet_op(
             Some(CopilotOperation::SheetRenameSheet {
                 sheet: target,
                 new_name,
+            })
+        }
+        "sheet.define_named_range" => {
+            let name = opt_clean_str(obj, "name", 64)??;
+            if !is_valid_defined_name(&name) {
+                return None;
+            }
+            let target_sheet = opt_clean_str(obj, "sheet", 128)?
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| sheet.clone());
+            let range = StrictJsonValue::get_str(obj, "range")?.trim();
+            parse_bounded_vector_range(range)?;
+            Some(CopilotOperation::SheetDefineNamedRange {
+                name,
+                sheet: target_sheet,
+                range: range.to_string(),
+            })
+        }
+        "sheet.set_validation" => {
+            let range = StrictJsonValue::get_str(obj, "range")?.trim();
+            parse_bounded_vector_range(range)?;
+            let validation_type = StrictJsonValue::get_str(obj, "validationType")?.trim();
+            if !matches!(
+                validation_type,
+                "list" | "whole" | "decimal" | "date" | "textLength" | "custom"
+            ) {
+                return None;
+            }
+            let mut values = Vec::new();
+            if let Some(raw_vals) = StrictJsonValue::get_field(obj, "values")
+                .filter(|v| !matches!(v, StrictJsonValue::Null))
+            {
+                let arr = raw_vals.as_array()?;
+                if arr.len() > 128 {
+                    return None;
+                }
+                for item in arr {
+                    let s = item.to_scalar_string()?;
+                    let trimmed = s.trim();
+                    if trimmed.len() > 256 || trimmed.chars().any(char::is_control) {
+                        return None;
+                    }
+                    if !trimmed.is_empty() {
+                        values.push(trimmed.to_string());
+                    }
+                }
+            }
+            if validation_type == "list" && values.is_empty() {
+                return None;
+            }
+            let min = match StrictJsonValue::get_field(obj, "min") {
+                None | Some(StrictJsonValue::Null) => None,
+                Some(v) => {
+                    let s = v.to_scalar_string()?;
+                    let trimmed = s.trim();
+                    if trimmed.len() > 256 || trimmed.chars().any(char::is_control) {
+                        return None;
+                    }
+                    (!trimmed.is_empty()).then(|| trimmed.to_string())
+                }
+            };
+            let max = match StrictJsonValue::get_field(obj, "max") {
+                None | Some(StrictJsonValue::Null) => None,
+                Some(v) => {
+                    let s = v.to_scalar_string()?;
+                    let trimmed = s.trim();
+                    if trimmed.len() > 256 || trimmed.chars().any(char::is_control) {
+                        return None;
+                    }
+                    (!trimmed.is_empty()).then(|| trimmed.to_string())
+                }
+            };
+            if validation_type == "custom" {
+                if let Some(expr) = min.as_deref() {
+                    if let Err(msg) =
+                        super::taint::check_formula_exfiltration(expr, allowed_urls, taint)
+                    {
+                        *security_reason = Some(format!("sheet.set_validation({range}): {msg}"));
+                        return None;
+                    }
+                }
+            }
+            Some(CopilotOperation::SheetSetValidation {
+                sheet,
+                range: range.to_string(),
+                validation_type: validation_type.to_string(),
+                values,
+                min,
+                max,
             })
         }
         _ => None,
@@ -993,17 +1091,49 @@ fn opt_bounded_u64_usize(
     }
 }
 
-fn read_hwp_outline_call(obj: &[(String, StrictJsonValue)]) -> Option<CopilotToolCall> {
+fn is_valid_defined_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return false;
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    if matches!(upper.as_str(), "TRUE" | "FALSE") || is_valid_a1_coord(trimmed) {
+        return false;
+    }
+    let mut chars = trimmed.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_alphabetic() || first == '_') {
+        return false;
+    }
+    chars.all(|c| c.is_alphanumeric() || matches!(c, '_' | '.'))
+}
+
+fn opt_tool_call_id(obj: &[(String, StrictJsonValue)]) -> Option<String> {
+    StrictJsonValue::get_str(obj, "id")
+        .or_else(|| StrictJsonValue::get_str(obj, "toolCallId"))
+        .and_then(super::types::sanitize_tool_id_value)
+}
+
+fn read_hwp_outline_call(
+    obj: &[(String, StrictJsonValue)],
+    tool_call_id: Option<String>,
+) -> Option<CopilotToolCall> {
     let max_items = opt_bounded_u64_usize(obj, "maxItems", 1, MAX_HWP_OUTLINE_ITEMS)?;
     let max_bytes =
         opt_bounded_u64_usize(obj, "maxBytes", MIN_HWP_READ_BYTES, MAX_HWP_OUTLINE_BYTES)?;
     Some(CopilotToolCall::ReadHwpOutline {
+        tool_call_id,
         max_items,
         max_bytes,
     })
 }
 
-fn read_hwp_table_rows_call(obj: &[(String, StrictJsonValue)]) -> Option<CopilotToolCall> {
+fn read_hwp_table_rows_call(
+    obj: &[(String, StrictJsonValue)],
+    tool_call_id: Option<String>,
+) -> Option<CopilotToolCall> {
     let index = opt_usize(obj, "index")?;
     if index >= MAX_DOC_PARAGRAPHS {
         return None;
@@ -1015,6 +1145,7 @@ fn read_hwp_table_rows_call(obj: &[(String, StrictJsonValue)]) -> Option<Copilot
     let max_bytes =
         opt_bounded_u64_usize(obj, "maxBytes", MIN_HWP_READ_BYTES, MAX_HWP_TABLE_BYTES)?;
     Some(CopilotToolCall::ReadHwpTableRows {
+        tool_call_id,
         index,
         control_index,
         start_row,
@@ -1026,7 +1157,10 @@ fn read_hwp_table_rows_call(obj: &[(String, StrictJsonValue)]) -> Option<Copilot
 
 /// `read_slides(start, count)`: 둘 다 생략하면 처음 `DEFAULT_READ_SLIDES`장이다. 있는데 음수·소수·문자열이면 호출을 버리고
 /// (Fail-Closed), `count`가 상한을 넘으면 `MAX_READ_SLIDES`로 줄인다. 시작 슬라이드가 `MAX_SLIDES` 밖이면 버린다.
-fn read_slides_call(obj: &[(String, StrictJsonValue)]) -> Option<CopilotToolCall> {
+fn read_slides_call(
+    obj: &[(String, StrictJsonValue)],
+    tool_call_id: Option<String>,
+) -> Option<CopilotToolCall> {
     let bounded = |key: &str, default: usize| match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Some(default),
         Some(value) => value.as_u64().and_then(|v| usize::try_from(v).ok()),
@@ -1034,6 +1168,7 @@ fn read_slides_call(obj: &[(String, StrictJsonValue)]) -> Option<CopilotToolCall
     let start = bounded("start", 0)?;
     let count = bounded("count", DEFAULT_READ_SLIDES)?;
     (start < MAX_SLIDES && count >= 1).then_some(CopilotToolCall::ReadSlides {
+        tool_call_id,
         start,
         count: count.min(MAX_READ_SLIDES),
     })
@@ -1046,6 +1181,7 @@ pub fn validate_tool_calls(
     if req.command.is_some() {
         return Vec::new();
     }
+    let effective_taint = super::taint::SessionTaint::derive_effective(req);
     let mut out = Vec::new();
     for item in items.iter().take(MAX_LLM_TOOL_CALLS) {
         let Some(obj) = item.as_object() else {
@@ -1057,6 +1193,7 @@ pub fn validate_tool_calls(
         else {
             continue;
         };
+        let tool_call_id = opt_tool_call_id(obj);
         if name.starts_with("mcp__") {
             if req.lightweight
                 || req.command.is_some()
@@ -1064,11 +1201,18 @@ pub fn validate_tool_calls(
             {
                 continue;
             }
+            if matches!(
+                super::taint::evaluate_mcp_tool_sink(effective_taint, name),
+                super::taint::SinkDecision::Deny(_)
+            ) {
+                continue;
+            }
             let Some(arguments) = StrictJsonValue::get_field(obj, "arguments") else {
                 continue;
             };
             if matches!(arguments, StrictJsonValue::Null) {
                 out.push(CopilotToolCall::McpCall {
+                    tool_call_id,
                     name: name.to_string(),
                     arguments_json: "{}".to_string(),
                 });
@@ -1080,6 +1224,7 @@ pub fn validate_tool_calls(
             let arguments_json = StrictJsonValue::Object(arg_entries.to_vec()).to_json_string();
             if arguments_json.len() <= super::types::MAX_REQ_MCP_TOOL_ARGS_BYTES {
                 out.push(CopilotToolCall::McpCall {
+                    tool_call_id,
                     name: name.to_string(),
                     arguments_json,
                 });
@@ -1096,16 +1241,17 @@ pub fn validate_tool_calls(
                 let end = opt_usize(obj, "endIndex").unwrap_or(start.saturating_add(19));
                 if start <= end && start < MAX_DOC_PARAGRAPHS && end.saturating_sub(start) < 200 {
                     out.push(CopilotToolCall::ReadDocBlocks {
+                        tool_call_id,
                         start_index: start,
                         end_index: end.min(MAX_DOC_PARAGRAPHS - 1),
                     });
                 }
             }
             ("read_hwp_outline", CopilotModule::Hwp) if allow_doc_read => {
-                out.extend(read_hwp_outline_call(obj));
+                out.extend(read_hwp_outline_call(obj, tool_call_id));
             }
             ("read_hwp_table_rows", CopilotModule::Hwp) if allow_doc_read => {
-                out.extend(read_hwp_table_rows_call(obj));
+                out.extend(read_hwp_table_rows_call(obj, tool_call_id));
             }
             ("read_sheet_range", CopilotModule::Sheet) => {
                 if let Some(range) = StrictJsonValue::get_str(obj, "range")
@@ -1116,6 +1262,7 @@ pub fn validate_tool_calls(
                         .flatten()
                         .filter(|s| !s.is_empty());
                     out.push(CopilotToolCall::ReadSheetRange {
+                        tool_call_id,
                         sheet,
                         range: range.to_string(),
                     });
@@ -1127,14 +1274,36 @@ pub fn validate_tool_calls(
                         let sheet = opt_clean_str(obj, "sheet", 64)
                             .flatten()
                             .filter(|s| !s.is_empty());
-                        out.push(CopilotToolCall::FindSheetCells { sheet, query });
+                        out.push(CopilotToolCall::FindSheetCells {
+                            tool_call_id,
+                            sheet,
+                            query,
+                        });
                     }
+                }
+            }
+            ("trace_sheet_dependencies", CopilotModule::Sheet) => {
+                if let Some(cell) = StrictJsonValue::get_str(obj, "cell")
+                    .map(str::trim)
+                    .filter(|c| is_valid_a1_coord(c))
+                {
+                    let sheet = opt_clean_str(obj, "sheet", 64)
+                        .flatten()
+                        .filter(|s| !s.is_empty());
+                    out.push(CopilotToolCall::TraceSheetDependencies {
+                        tool_call_id,
+                        sheet,
+                        cell: cell.to_ascii_uppercase(),
+                    });
                 }
             }
             ("search_pdf_pages", CopilotModule::Pdf) => {
                 if let Some(Some(query)) = opt_clean_str(obj, "query", 256) {
                     if !query.is_empty() {
-                        out.push(CopilotToolCall::SearchPdfPages { query });
+                        out.push(CopilotToolCall::SearchPdfPages {
+                            tool_call_id,
+                            query,
+                        });
                     }
                 }
             }
@@ -1146,6 +1315,7 @@ pub fn validate_tool_calls(
                     .filter(|s| !s.is_empty());
                 if offset <= 100_000 {
                     out.push(CopilotToolCall::ReadBaseRecords {
+                        tool_call_id,
                         offset,
                         limit,
                         query,
@@ -1153,7 +1323,7 @@ pub fn validate_tool_calls(
                 }
             }
             ("read_slides", CopilotModule::Slide) if !req.lightweight => {
-                out.extend(read_slides_call(obj));
+                out.extend(read_slides_call(obj, tool_call_id));
             }
             _ => {}
         }
@@ -1179,9 +1349,16 @@ mod tests {
 
     fn structure_json(raw: &str) -> String {
         let value = StrictJsonValue::parse(raw).unwrap();
-        let op =
-            validate_extended_sheet_op("sheet.structure", value.as_object().unwrap(), "Sheet1")
-                .expect("a valid sheet.structure");
+        let mut sec = None;
+        let op = validate_extended_sheet_op(
+            "sheet.structure",
+            value.as_object().unwrap(),
+            "Sheet1",
+            &[],
+            super::super::taint::SessionTaint::default(),
+            &mut sec,
+        )
+        .expect("a valid sheet.structure");
         let mut out = String::new();
         super::super::op_serialize::write_operation_json(&mut out, &op);
         out
@@ -1216,10 +1393,14 @@ mod tests {
     #[test]
     fn a_freeze_over_the_column_limit_is_refused() {
         let value = StrictJsonValue::parse(r#"{"action":"freeze","freezeCols":65}"#).unwrap();
+        let mut sec = None;
         assert!(validate_extended_sheet_op(
             "sheet.structure",
             value.as_object().unwrap(),
-            "Sheet1"
+            "Sheet1",
+            &[],
+            super::super::taint::SessionTaint::default(),
+            &mut sec,
         )
         .is_none());
     }
@@ -1229,6 +1410,7 @@ mod tests {
         assert_eq!(
             read_calls(r#""startIndex":10"#),
             vec![CopilotToolCall::ReadDocBlocks {
+                tool_call_id: None,
                 start_index: 10,
                 end_index: 29
             }]

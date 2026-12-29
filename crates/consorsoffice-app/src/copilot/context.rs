@@ -976,3 +976,151 @@ pub(super) fn parse_images(
     }
     Ok(out)
 }
+
+/// Maximum recursion depth for [`trace_sheet_dependencies`] (Fail-Closed cycle/depth guard).
+pub const MAX_DEPENDENCY_TRACE_DEPTH: usize = 16;
+
+/// Result of tracing formula precedents and dependents for a target cell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SheetDependencyTrace {
+    pub cell: String,
+    pub precedents: Vec<String>,
+    pub dependents: Vec<String>,
+    pub cycle_detected: bool,
+    pub max_depth_reached: bool,
+}
+
+fn extract_a1_refs_from_formula(formula: &str) -> Vec<String> {
+    let trimmed = formula.trim();
+    if !trimmed.starts_with('=') {
+        return Vec::new();
+    }
+    let expr = &trimmed[1..];
+    let bytes = expr.as_bytes();
+    let mut refs = Vec::new();
+    let mut in_dq = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' {
+            in_dq = !in_dq;
+            i += 1;
+            continue;
+        }
+        if !in_dq && (b.is_ascii_alphabetic() || b == b'$') {
+            let start = i;
+            if bytes[i] == b'$' {
+                i += 1;
+            }
+            let col_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_alphabetic() && i - col_start < 3 {
+                i += 1;
+            }
+            let col_end = i;
+            if i < bytes.len() && bytes[i] == b'$' {
+                i += 1;
+            }
+            let row_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() && i - row_start < 7 {
+                i += 1;
+            }
+            let row_end = i;
+            let next_is_paren = i < bytes.len() && bytes[i] == b'(';
+            let next_is_ident =
+                i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_');
+            let prev_ok = start == 0
+                || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+            if prev_ok
+                && !next_is_paren
+                && !next_is_ident
+                && col_end > col_start
+                && row_end > row_start
+            {
+                let mut coord =
+                    String::with_capacity((col_end - col_start) + (row_end - row_start));
+                for &ch in &bytes[col_start..col_end] {
+                    coord.push(char::from(ch.to_ascii_uppercase()));
+                }
+                for &ch in &bytes[row_start..row_end] {
+                    coord.push(char::from(ch));
+                }
+                if consorsoffice_formats::sheet_engine::PackedCellCoordinate::parse_a1(&coord)
+                    .is_ok()
+                    && !refs.iter().any(|r| r == &coord)
+                {
+                    refs.push(coord);
+                }
+            }
+            continue;
+        }
+        i += 1;
+    }
+    refs
+}
+
+/// Traces formula precedents and dependents for `target_cell` from `(coord, raw)` cell pairs,
+/// guarding against circular references (`A1=B1`, `B1=A1`) and enforcing `MAX_DEPENDENCY_TRACE_DEPTH`.
+pub fn trace_sheet_dependencies(
+    cells: &[(String, String)],
+    target_cell: &str,
+    max_depth: usize,
+) -> SheetDependencyTrace {
+    let target = target_cell.trim().to_ascii_uppercase();
+    let cap_depth = max_depth.clamp(1, MAX_DEPENDENCY_TRACE_DEPTH);
+
+    let mut direct_prec: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    let mut direct_dep: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    for (coord, raw) in cells {
+        let key = coord.trim().to_ascii_uppercase();
+        let refs = extract_a1_refs_from_formula(raw);
+        for r in &refs {
+            direct_dep.entry(r.clone()).or_default().push(key.clone());
+        }
+        if !refs.is_empty() {
+            direct_prec.insert(key, refs);
+        }
+    }
+
+    let walk = |adj: &std::collections::HashMap<String, Vec<String>>| -> (Vec<String>, bool, bool) {
+        let mut visited: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut out: Vec<String> = Vec::new();
+        let mut queue: std::collections::VecDeque<(String, usize)> =
+            std::collections::VecDeque::new();
+        let mut cycle = false;
+        let mut depth_hit = false;
+        queue.push_back((target.clone(), 0));
+        while let Some((cur, depth)) = queue.pop_front() {
+            if let Some(neighbors) = adj.get(&cur) {
+                for next in neighbors {
+                    if next == &target {
+                        cycle = true;
+                        continue;
+                    }
+                    if !visited.insert(next.clone()) {
+                        cycle = true;
+                        continue;
+                    }
+                    out.push(next.clone());
+                    if depth + 1 >= cap_depth {
+                        depth_hit = true;
+                    } else {
+                        queue.push_back((next.clone(), depth + 1));
+                    }
+                }
+            }
+        }
+        (out, cycle, depth_hit)
+    };
+
+    let (precedents, c1, d1) = walk(&direct_prec);
+    let (dependents, c2, d2) = walk(&direct_dep);
+    SheetDependencyTrace {
+        cell: target,
+        precedents,
+        dependents,
+        cycle_detected: c1 || c2,
+        max_depth_reached: d1 || d2,
+    }
+}

@@ -4,10 +4,212 @@
 //!
 //! 공급자별(OpenAI Chat/Responses·DeepSeek·OpenRouter·Anthropic·Google) 공식 응답 사용량 파서.
 
-use consorsoffice_formats::StrictJsonValue;
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::types::ProviderKind;
+
+/// Hard budget caps enforced fail-closed before issuing LLM or tool requests.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UsageLimits {
+    pub max_requests: Option<u64>,
+    pub max_tool_calls: Option<u64>,
+    pub max_input_tokens: Option<u64>,
+    pub max_output_tokens: Option<u64>,
+    pub max_total_tokens: Option<u64>,
+    pub max_cost_nano_usd: Option<u64>,
+}
+
+/// Cumulative usage snapshot evaluated against [`UsageLimits`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunUsage {
+    pub requests: u64,
+    pub tool_calls: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub total_tokens: u64,
+    pub cost_nano_usd: u64,
+}
+
+impl RunUsage {
+    pub fn record_token_usage(&mut self, u: TokenUsage) {
+        self.input_tokens = self.input_tokens.saturating_add(u.input_tokens);
+        self.output_tokens = self.output_tokens.saturating_add(u.output_tokens);
+        self.total_tokens = self.input_tokens.saturating_add(self.output_tokens);
+        if let Some(cost) = u.cost_nano_usd {
+            self.cost_nano_usd = self.cost_nano_usd.saturating_add(cost);
+        }
+    }
+}
+
+/// Fail-Closed error returned when a configured [`UsageLimits`] cap is reached or exceeded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageLimitExceeded {
+    pub limit_kind: &'static str,
+    pub current: u64,
+    pub limit: u64,
+}
+
+impl UsageLimitExceeded {
+    pub fn into_error(self) -> ConsorsOfficeError {
+        ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "코파일럿 사용량 상한({})에 도달해 요청이 중단되었습니다 (현재={}, 상한={}).",
+            self.limit_kind, self.current, self.limit
+        ))
+    }
+}
+
+impl UsageLimits {
+    pub const fn is_unbounded(self) -> bool {
+        self.max_requests.is_none()
+            && self.max_tool_calls.is_none()
+            && self.max_input_tokens.is_none()
+            && self.max_output_tokens.is_none()
+            && self.max_total_tokens.is_none()
+            && self.max_cost_nano_usd.is_none()
+    }
+
+    /// Checks cumulative usage before issuing a new LLM request (Fail-Closed).
+    pub fn check_before_request(&self, usage: &RunUsage) -> Result<(), UsageLimitExceeded> {
+        if let Some(limit) = self.max_requests {
+            if usage.requests >= limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxRequests",
+                    current: usage.requests,
+                    limit,
+                });
+            }
+        }
+        if let Some(limit) = self.max_tool_calls {
+            if usage.tool_calls > limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxToolCalls",
+                    current: usage.tool_calls,
+                    limit,
+                });
+            }
+        }
+        if let Some(limit) = self.max_input_tokens {
+            if usage.input_tokens >= limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxInputTokens",
+                    current: usage.input_tokens,
+                    limit,
+                });
+            }
+        }
+        if let Some(limit) = self.max_output_tokens {
+            if usage.output_tokens >= limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxOutputTokens",
+                    current: usage.output_tokens,
+                    limit,
+                });
+            }
+        }
+        let effective_total = usage
+            .total_tokens
+            .max(usage.input_tokens.saturating_add(usage.output_tokens));
+        if let Some(limit) = self.max_total_tokens {
+            if effective_total >= limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxTotalTokens",
+                    current: effective_total,
+                    limit,
+                });
+            }
+        }
+        if let Some(limit) = self.max_cost_nano_usd {
+            if usage.cost_nano_usd >= limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxCostNanoUsd",
+                    current: usage.cost_nano_usd,
+                    limit,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks cumulative tool calls before executing another tool call (Fail-Closed).
+    pub fn check_before_tool_call(&self, usage: &RunUsage) -> Result<(), UsageLimitExceeded> {
+        if let Some(limit) = self.max_tool_calls {
+            if usage.tool_calls >= limit {
+                return Err(UsageLimitExceeded {
+                    limit_kind: "maxToolCalls",
+                    current: usage.tool_calls,
+                    limit,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+fn opt_u64_field(
+    obj: &[(String, StrictJsonValue)],
+    key: &str,
+) -> Result<Option<u64>, ConsorsOfficeError> {
+    match StrictJsonValue::get_field(obj, key) {
+        None | Some(StrictJsonValue::Null) => Ok(None),
+        Some(v) => v.as_u64().map(Some).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "JSON 필드 '{key}'는 0 이상의 정수여야 합니다."
+            ))
+        }),
+    }
+}
+
+/// Parses optional `usageLimits` object from a `copilot_run` request.
+pub fn parse_usage_limits(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Option<UsageLimits>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(entries, "usageLimits") else {
+        return Ok(None);
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(None);
+    }
+    let obj = val.as_object().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("'usageLimits' 필드는 객체여야 합니다.".to_string())
+    })?;
+    let limits = UsageLimits {
+        max_requests: opt_u64_field(obj, "maxRequests")?,
+        max_tool_calls: opt_u64_field(obj, "maxToolCalls")?,
+        max_input_tokens: opt_u64_field(obj, "maxInputTokens")?,
+        max_output_tokens: opt_u64_field(obj, "maxOutputTokens")?,
+        max_total_tokens: opt_u64_field(obj, "maxTotalTokens")?,
+        max_cost_nano_usd: opt_u64_field(obj, "maxCostNanoUsd")?,
+    };
+    Ok((!limits.is_unbounded()).then_some(limits))
+}
+
+/// Parses optional `usageSoFar` cumulative counters supplied by multi-turn callers.
+pub fn parse_usage_so_far(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Option<RunUsage>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(entries, "usageSoFar") else {
+        return Ok(None);
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(None);
+    }
+    let obj = val.as_object().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("'usageSoFar' 필드는 객체여야 합니다.".to_string())
+    })?;
+    let input_tokens = opt_u64_field(obj, "inputTokens")?.unwrap_or(0);
+    let output_tokens = opt_u64_field(obj, "outputTokens")?.unwrap_or(0);
+    let total_tokens = opt_u64_field(obj, "totalTokens")?
+        .unwrap_or_else(|| input_tokens.saturating_add(output_tokens));
+    Ok(Some(RunUsage {
+        requests: opt_u64_field(obj, "requests")?.unwrap_or(0),
+        tool_calls: opt_u64_field(obj, "toolCalls")?.unwrap_or(0),
+        input_tokens,
+        output_tokens,
+        total_tokens,
+        cost_nano_usd: opt_u64_field(obj, "costNanoUsd")?.unwrap_or(0),
+    }))
+}
 
 /// LLM 호출 단위 정규화 토큰 사용량 및 선택적 나노달러 비용.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

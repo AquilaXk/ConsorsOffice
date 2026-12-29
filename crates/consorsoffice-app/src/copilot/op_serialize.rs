@@ -310,7 +310,9 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::SheetMergeBySchema { .. }
         | CopilotOperation::SheetAddSheet { .. }
         | CopilotOperation::SheetDeleteSheet { .. }
-        | CopilotOperation::SheetRenameSheet { .. } => write_sheet_layout_operation_json(out, op),
+        | CopilotOperation::SheetRenameSheet { .. }
+        | CopilotOperation::SheetDefineNamedRange { .. }
+        | CopilotOperation::SheetSetValidation { .. } => write_sheet_layout_operation_json(out, op),
         CopilotOperation::DocAppend { .. }
         | CopilotOperation::DocReplaceParagraphs { .. }
         | CopilotOperation::DocReplaceSpan { .. }
@@ -322,13 +324,18 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::DocTable(_)
         | CopilotOperation::DocTablePatchRows { .. }
         | CopilotOperation::HwpFillTemplateFields { .. }
+        | CopilotOperation::DocUpdateHeaderFooter { .. }
+        | CopilotOperation::DocAddFootnote { .. }
         | CopilotOperation::DocScrubPii => write_doc_operation_json(out, op),
         CopilotOperation::SlideAdd { .. }
         | CopilotOperation::SlideUpdate { .. }
         | CopilotOperation::SlideAddElement { .. }
         | CopilotOperation::SlideDelete { .. }
         | CopilotOperation::SlideReorder { .. }
-        | CopilotOperation::SlideUpdateElement { .. } => write_slide_operation_json(out, op),
+        | CopilotOperation::SlideUpdateElement { .. }
+        | CopilotOperation::SlideDeleteElement { .. }
+        | CopilotOperation::SlideUpdateTableCell { .. }
+        | CopilotOperation::SlideSetThemeBackground { .. } => write_slide_operation_json(out, op),
         CopilotOperation::BaseAddField { .. }
         | CopilotOperation::BaseAddRecords { .. }
         | CopilotOperation::BaseUpdateRecords { .. }
@@ -340,7 +347,9 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         CopilotOperation::PdfMarkup { .. }
         | CopilotOperation::PdfStamp { .. }
         | CopilotOperation::PdfWatermark { .. }
-        | CopilotOperation::PdfRotate { .. } => write_pdf_operation_json(out, op),
+        | CopilotOperation::PdfRotate { .. }
+        | CopilotOperation::PdfRedactRegion { .. }
+        | CopilotOperation::PdfFillFormField { .. } => write_pdf_operation_json(out, op),
     }
 }
 
@@ -695,6 +704,43 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             push_json_str(out, new_name);
             out.push('}');
         }
+        CopilotOperation::SheetDefineNamedRange { name, sheet, range } => {
+            out.push_str("{\"kind\":\"sheet.define_named_range\",\"name\":");
+            push_json_str(out, name);
+            out.push_str(",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"range\":");
+            push_json_str(out, range);
+            out.push('}');
+        }
+        CopilotOperation::SheetSetValidation {
+            sheet,
+            range,
+            validation_type,
+            values,
+            min,
+            max,
+        } => {
+            out.push_str("{\"kind\":\"sheet.set_validation\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"range\":");
+            push_json_str(out, range);
+            out.push_str(",\"validationType\":");
+            push_json_str(out, validation_type);
+            if !values.is_empty() {
+                out.push_str(",\"values\":");
+                write_str_array(out, values);
+            }
+            if let Some(mn) = min {
+                out.push_str(",\"min\":");
+                push_json_str(out, mn);
+            }
+            if let Some(mx) = max {
+                out.push_str(",\"max\":");
+                push_json_str(out, mx);
+            }
+            out.push('}');
+        }
         _ => {}
     }
 }
@@ -846,6 +892,24 @@ fn write_doc_operation_json(out: &mut String, op: &CopilotOperation) {
             write_kv_pairs(out, fields);
             out.push('}');
         }
+        CopilotOperation::DocUpdateHeaderFooter { part, text } => {
+            out.push_str("{\"kind\":\"doc.update_header_footer\",\"part\":");
+            push_json_str(out, part);
+            out.push_str(",\"text\":");
+            push_json_str(out, text);
+            out.push('}');
+        }
+        CopilotOperation::DocAddFootnote {
+            paragraph_index,
+            text,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"doc.add_footnote\",\"paragraphIndex\":{paragraph_index},\"text\":"
+            );
+            push_json_str(out, text);
+            out.push('}');
+        }
         CopilotOperation::DocScrubPii => {
             out.push_str("{\"kind\":\"doc.scrub_pii\"}");
         }
@@ -988,6 +1052,42 @@ fn write_slide_operation_json(out: &mut String, op: &CopilotOperation) {
             if let Some(v) = h {
                 let _ = write!(out, ",\"h\":{v}");
             }
+            out.push('}');
+        }
+        CopilotOperation::SlideDeleteElement { index, element_id } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"slide.delete_element\",\"index\":{index},\"elementId\":"
+            );
+            push_json_str(out, element_id);
+            out.push('}');
+        }
+        CopilotOperation::SlideUpdateTableCell {
+            index,
+            element_id,
+            row,
+            col,
+            text,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"slide.update_table_cell\",\"index\":{index},\"elementId\":"
+            );
+            push_json_str(out, element_id);
+            let _ = write!(out, ",\"row\":{row},\"col\":{col},\"text\":");
+            push_json_str(out, text);
+            out.push('}');
+        }
+        CopilotOperation::SlideSetThemeBackground {
+            index,
+            background_color,
+        } => {
+            out.push_str("{\"kind\":\"slide.set_theme_background\"");
+            if let Some(idx) = index {
+                let _ = write!(out, ",\"index\":{idx}");
+            }
+            out.push_str(",\"backgroundColor\":");
+            push_json_str(out, background_color);
             out.push('}');
         }
         _ => {}
@@ -1205,6 +1305,26 @@ fn write_pdf_operation_json(out: &mut String, op: &CopilotOperation) {
         }
         CopilotOperation::PdfRotate { degrees } => {
             let _ = write!(out, "{{\"kind\":\"pdf.rotate\",\"degrees\":{degrees}}}");
+        }
+        CopilotOperation::PdfRedactRegion {
+            page,
+            x,
+            y,
+            width,
+            height,
+            verify_zero_residual,
+        } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"pdf.redact_region\",\"page\":{page},\"x\":{x},\"y\":{y},\"width\":{width},\"height\":{height},\"verifyZeroResidual\":{verify_zero_residual}}}"
+            );
+        }
+        CopilotOperation::PdfFillFormField { field_name, value } => {
+            out.push_str("{\"kind\":\"pdf.fill_form_field\",\"fieldName\":");
+            push_json_str(out, field_name);
+            out.push_str(",\"value\":");
+            push_json_str(out, value);
+            out.push('}');
         }
         _ => {}
     }

@@ -11,7 +11,8 @@ use super::schema::{synthesize_completion_from_tools, NativeToolArguments, Nativ
 use super::sse::{SseMessage, SseParser};
 use super::stream_reply::{PlainJsonGuard, ReplyPrefixScanner};
 use super::types::{
-    ProviderKind, MAX_LLM_RESPONSE_BYTES, MAX_LLM_STREAM_BYTES, MAX_LLM_TOOL_CALLS,
+    sanitize_tool_id_value, ProviderKind, MAX_LLM_RESPONSE_BYTES, MAX_LLM_STREAM_BYTES,
+    MAX_LLM_TOOL_CALLS,
 };
 use super::usage::TokenUsage;
 use super::wire_error::{mask_secrets, ChunkSinkAction};
@@ -62,6 +63,7 @@ enum StreamAtom {
     Thinking(String),
     ToolStart {
         slot: usize,
+        id: Option<String>,
         name: String,
     },
     ToolArgs {
@@ -69,6 +71,7 @@ enum StreamAtom {
         fragment: String,
     },
     FullToolCall {
+        id: Option<String>,
         name: String,
         arguments: StrictJsonValue,
     },
@@ -183,6 +186,7 @@ fn parse_openai_atoms(root: &[(String, StrictJsonValue)], atoms: &mut Vec<Stream
             if slot >= MAX_LLM_TOOL_CALLS {
                 continue;
             }
+            let id = StrictJsonValue::get_str(entry, "id").and_then(sanitize_tool_id_value);
             let Some(fn_obj) =
                 StrictJsonValue::get_field(entry, "function").and_then(StrictJsonValue::as_object)
             else {
@@ -191,6 +195,7 @@ fn parse_openai_atoms(root: &[(String, StrictJsonValue)], atoms: &mut Vec<Stream
             if let Some(name) = StrictJsonValue::get_str(fn_obj, "name") {
                 atoms.push(StreamAtom::ToolStart {
                     slot,
+                    id,
                     name: name.to_string(),
                 });
             }
@@ -240,8 +245,10 @@ fn parse_anthropic_atoms(
             };
             if StrictJsonValue::get_str(block, "type") == Some("tool_use") {
                 if let Some(name) = StrictJsonValue::get_str(block, "name") {
+                    let id = StrictJsonValue::get_str(block, "id").and_then(sanitize_tool_id_value);
                     atoms.push(StreamAtom::ToolStart {
                         slot: block_idx,
+                        id,
                         name: name.to_string(),
                     });
                 }
@@ -341,10 +348,12 @@ fn parse_gemini_atoms(root: &[(String, StrictJsonValue)], atoms: &mut Vec<Stream
         {
             if call_count < MAX_LLM_TOOL_CALLS {
                 if let Some(name) = StrictJsonValue::get_str(fc, "name") {
+                    let id = StrictJsonValue::get_str(fc, "id").and_then(sanitize_tool_id_value);
                     let arguments = StrictJsonValue::get_field(fc, "args")
                         .cloned()
                         .unwrap_or_else(|| StrictJsonValue::Object(Vec::new()));
                     atoms.push(StreamAtom::FullToolCall {
+                        id,
                         name: name.to_string(),
                         arguments,
                     });
@@ -566,6 +575,7 @@ enum Wire {
 
 struct ToolSlot {
     slot: usize,
+    id: Option<String>,
     name: String,
     args: String,
     parsed: Option<StrictJsonValue>,
@@ -680,17 +690,21 @@ impl StreamAssembler {
         std::mem::take(&mut self.pending_transitions)
     }
 
-    fn apply_tool_start(&mut self, slot: usize, name: String) -> bool {
+    fn apply_tool_start(&mut self, slot: usize, id: Option<String>, name: String) -> bool {
         let is_emit = name == "emit_copilot_turn";
         if let Some(existing) = self.tool_slots.iter_mut().find(|s| s.slot == slot) {
             if existing.name.is_empty() {
                 existing.name = name;
+            }
+            if existing.id.is_none() {
+                existing.id = id;
             }
             return existing.name == "emit_copilot_turn";
         }
         if self.tool_slots.len() < MAX_LLM_TOOL_CALLS * 2 {
             self.tool_slots.push(ToolSlot {
                 slot,
+                id,
                 name,
                 args: String::new(),
                 parsed: None,
@@ -709,6 +723,7 @@ impl StreamAssembler {
         if self.tool_slots.len() < MAX_LLM_TOOL_CALLS * 2 {
             self.tool_slots.push(ToolSlot {
                 slot,
+                id: None,
                 name: String::new(),
                 args: fragment,
                 parsed: None,
@@ -815,11 +830,11 @@ impl StreamAssembler {
                                 self.text.push_str(&t);
                                 self.plain_guard.advance(&self.text, &t, &mut added);
                             }
-                            StreamAtom::ToolStart { slot, name } => {
+                            StreamAtom::ToolStart { slot, id, name } => {
                                 let is_emit = name == "emit_copilot_turn";
                                 let non_emit_name =
                                     (!is_emit && !name.is_empty()).then(|| name.clone());
-                                touched_emit |= self.apply_tool_start(slot, name);
+                                touched_emit |= self.apply_tool_start(slot, id, name);
                                 if let Some(tool) = non_emit_name {
                                     self.record_phase(StreamPhase::ToolPlanning, Some(&tool));
                                 }
@@ -827,7 +842,11 @@ impl StreamAssembler {
                             StreamAtom::ToolArgs { slot, fragment } => {
                                 touched_emit |= self.apply_tool_args(slot, fragment);
                             }
-                            StreamAtom::FullToolCall { name, arguments } => {
+                            StreamAtom::FullToolCall {
+                                id,
+                                name,
+                                arguments,
+                            } => {
                                 self.tool_bytes = self
                                     .tool_bytes
                                     .saturating_add(arguments.to_json_string().len());
@@ -839,6 +858,7 @@ impl StreamAssembler {
                                     touched_emit |= is_emit;
                                     self.tool_slots.push(ToolSlot {
                                         slot: usize::MAX,
+                                        id,
                                         name,
                                         args: String::new(),
                                         parsed: Some(arguments),
@@ -993,6 +1013,7 @@ impl StreamAssembler {
             .into_iter()
             .filter(|slot| !slot.name.is_empty())
             .map(|slot| NativeToolInvocation {
+                id: slot.id,
                 name: slot.name,
                 arguments: match slot.parsed {
                     Some(value) => NativeToolArguments::Parsed(value),

@@ -18,17 +18,20 @@ pub mod pii;
 pub mod prompt;
 pub mod provider_models;
 pub mod providers;
+pub mod recipes;
 pub mod redline;
 pub mod schema;
 pub mod sse;
 pub mod ssrf;
 pub mod stream;
 pub mod stream_reply;
+pub mod taint;
 pub mod types;
 pub mod usage;
 pub mod window;
 pub mod wire;
 pub mod wire_error;
+pub mod workspace_index;
 
 pub use op_serialize::serialize_run_response;
 pub use types::{
@@ -86,6 +89,9 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_scan_pii" => handle_scan_pii(entries),
         "copilot_tool_registry" => Ok(schema::shared_read_tool_registry_json()),
         "copilot_mcp_info" => Ok(crate::mcp::mcp_registry_info_json()),
+        "copilot_workspace_index" => workspace_index::handle_workspace_index(entries),
+        "copilot_workspace_search" => workspace_index::handle_workspace_search(entries),
+        "copilot_recipes_list" => recipes::handle_recipes_list(entries),
         other => Err(ConsorsOfficeError::InvalidArgument(format!(
             "지원하지 않는 코파일럿 액션입니다: {other}"
         ))),

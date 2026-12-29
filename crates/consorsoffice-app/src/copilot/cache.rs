@@ -166,10 +166,11 @@ pub fn is_openrouter_anthropic_cache(req: &CopilotRunRequest) -> bool {
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("anthropic/"))
 }
 
-/// OpenAI 계열 공식 호스트에서 `stream_options.include_usage: true` 전송 안전 여부를 판정한다.
+/// OpenAI 계열 공식 호스트 및 Azure OpenAI에서 `stream_options.include_usage: true` 전송 안전 여부를 판정한다.
 pub fn supports_openai_stream_usage(req: &CopilotRunRequest) -> bool {
     match req.provider.kind {
         ProviderKind::OpenAi => is_official_openai_host(&req.provider.base_url),
+        ProviderKind::AzureOpenAi => true,
         ProviderKind::DeepSeek => is_official_deepseek_host(&req.provider.base_url),
         ProviderKind::OpenRouter => is_official_openrouter_host(&req.provider.base_url),
         ProviderKind::Xai => is_official_xai_host(&req.provider.base_url),
@@ -336,8 +337,25 @@ impl TurnStreamBuilder {
     }
 }
 
+/// Unwraps a single outer `<tool_result ...>...</tool_result>` envelope sent by legacy or WebUI
+/// callers so Rust can re-sanitize inner content cleanly and wrap it exactly once without double-
+/// wrapping or double-escaping.
+fn unwrap_single_tool_result_envelope(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("<tool_result") && trimmed.ends_with("</tool_result>") {
+        if let Some(gt) = trimmed.find('>') {
+            let body_end = trimmed.len().saturating_sub("</tool_result>".len());
+            if gt < body_end {
+                return trimmed[gt + 1..body_end].trim();
+            }
+        }
+    }
+    raw
+}
+
 fn format_wrapped_tool_result(res: &LoopToolResult) -> String {
-    let safe_body = sanitize_tool_result_text(&res.content);
+    let inner = unwrap_single_tool_result_envelope(&res.content);
+    let safe_body = sanitize_tool_result_text(inner);
     let source = if res.source == "mcp" { "mcp" } else { "local" };
     let mut out = String::with_capacity(safe_body.len() + res.name.len() + 64);
     out.push_str("<tool_result name=\"");
@@ -791,6 +809,10 @@ pub fn write_google_contents(out: &mut String, turns: &[TurnMessage]) {
             }
             out.push_str("{\"functionCall\":{\"name\":");
             push_json_str(out, &tc.name);
+            if !tc.id.is_empty() {
+                out.push_str(",\"id\":");
+                push_json_str(out, &tc.id);
+            }
             out.push_str(",\"args\":");
             write_raw_json_object_or_empty(out, &tc.arguments_json);
             out.push_str("}}");
@@ -802,8 +824,15 @@ pub fn write_google_contents(out: &mut String, turns: &[TurnMessage]) {
             }
             out.push_str("{\"functionResponse\":{\"name\":");
             push_json_str(out, &tr.name);
+            if !tr.tool_call_id.is_empty() {
+                out.push_str(",\"id\":");
+                push_json_str(out, &tr.tool_call_id);
+            }
             out.push_str(",\"response\":{\"content\":");
             push_json_str(out, &tr.content);
+            if tr.is_error {
+                out.push_str(",\"isError\":true");
+            }
             out.push_str("}}}");
             wrote = true;
         }

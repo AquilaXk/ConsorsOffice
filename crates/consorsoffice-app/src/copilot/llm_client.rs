@@ -15,9 +15,10 @@ use super::operations::{
 use super::pii::{PiiVault, StreamingPiiRestorer};
 use super::prompt::build_prompt_bundle_for_llm_with_instructions;
 use super::providers::{
-    build_provider_chat_body_with_images, build_provider_headers,
-    build_provider_ping_body_with_zdr, extract_provider_completion_full, parse_discovered_models,
-    serialize_models_response, wants_openai_json_response_format,
+    build_provider_chat_body_with_response_format, build_provider_headers,
+    build_provider_ping_body_with_zdr, extract_provider_completion_full,
+    initial_response_format_mode, parse_discovered_models, serialize_models_response,
+    ResponseFormatMode,
 };
 use super::ssrf::{is_exact_loopback_ip, ValidatedEndpoint};
 use super::stream::{StreamAssembler, StreamFinishError, StreamOutcome};
@@ -428,6 +429,13 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             .resolved_addrs
             .iter()
             .all(|addr| is_exact_loopback_ip(addr.ip()));
+    let effective_taint = super::taint::SessionTaint::derive_effective(req);
+    if !is_loopback_target && effective_taint.is_confidential() && effective_taint.is_untrusted() {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "기밀(C) 등급 및 비신뢰(untrusted) 오염 세션의 외부 클라우드 전송이 차단되었습니다."
+                .to_string(),
+        ));
+    }
     if guard.pii_mode == PiiMode::BlockEgress && !is_loopback_target && !req.images.is_empty() {
         return Err(ConsorsOfficeError::SecurityViolation(
             "관리자 개인정보 차단 정책(block_egress)에 따라 첨부 이미지의 외부 전송이 차단되었습니다."
@@ -446,6 +454,26 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
     };
     let (system_prompt, raw_context_block, raw_volatile_state, raw_user_prompt) =
         build_prompt_bundle_for_llm_with_instructions(req, &instructions_to_send)?;
+    if let Some(limits) = req.usage_limits {
+        let mut current = req.usage_so_far.unwrap_or_default();
+        if req.usage_so_far.is_none() {
+            let step_requests = req
+                .loop_steps
+                .iter()
+                .filter(|s| s.role == "assistant" || !s.tool_calls.is_empty())
+                .count() as u64;
+            let step_tools: u64 = req
+                .loop_steps
+                .iter()
+                .map(|s| s.tool_calls.len() as u64)
+                .sum();
+            current.requests = current.requests.max(step_requests);
+            current.tool_calls = current.tool_calls.max(step_tools);
+        }
+        limits
+            .check_before_request(&current)
+            .map_err(super::usage::UsageLimitExceeded::into_error)?;
+    }
     let (
         history_to_send,
         ctx_to_send,
@@ -468,7 +496,10 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
         )
     } else {
         // 실제 배치 순서(Tier 1 지시문 -> Tier 2 문서 -> Tier 3 priorHistory -> Tier 4 가변/질문/이미지 -> Tier 5 loopSteps)대로 순차 예약·치환한다.
-        let redacted_ctx = vault.redact_text_sequential(&raw_context_block);
+        let mut redacted_ctx = vault.redact_text_sequential(&raw_context_block);
+        if let Some(sheet) = &req.context.sheet {
+            redacted_ctx = vault.redact_sheet_split_cells(sheet, &redacted_ctx);
+        }
         let redacted_history = if one_shot {
             Vec::new()
         } else {
@@ -504,8 +535,8 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
         )
     };
 
-    let can_fallback_response_format = wants_openai_json_response_format(req);
-    let body_json = build_provider_chat_body_with_images(
+    let mut rf_mode = initial_response_format_mode(req);
+    let body_json = build_provider_chat_body_with_response_format(
         req,
         &history_to_send,
         &ctx_to_send,
@@ -516,31 +547,36 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
         stream.is_some(),
         &system_prompt,
         guard.require_zdr,
-        false,
+        rf_mode,
     )?;
     let mut http_req = build_http_req(HttpMethod::Post, endpoint, headers, body_json, cancel);
     let (content, reasoning, usage, truncated) = match stream {
         Some(plan) => {
             http_req.stream = true;
-            let outcome = match read_streamed(req, &http_req, plan, &vault) {
-                Ok(out) => out,
-                Err(err) if can_fallback_response_format && is_response_format_400_error(&err) => {
-                    http_req.body_json = build_provider_chat_body_with_images(
-                        req,
-                        &history_to_send,
-                        &ctx_to_send,
-                        &volatile_to_send,
-                        &prompt_to_send,
-                        &steps_to_send,
-                        &images_to_send,
-                        true,
-                        &system_prompt,
-                        guard.require_zdr,
-                        true,
-                    )?;
-                    read_streamed(req, &http_req, plan, &vault)?
+            let outcome = loop {
+                match read_streamed(req, &http_req, plan, &vault) {
+                    Ok(out) => break out,
+                    Err(err) if is_response_format_400_error(&err) => {
+                        let Some(next_mode) = next_fallback_response_format(rf_mode, &err) else {
+                            return Err(err);
+                        };
+                        rf_mode = next_mode;
+                        http_req.body_json = build_provider_chat_body_with_response_format(
+                            req,
+                            &history_to_send,
+                            &ctx_to_send,
+                            &volatile_to_send,
+                            &prompt_to_send,
+                            &steps_to_send,
+                            &images_to_send,
+                            true,
+                            &system_prompt,
+                            guard.require_zdr,
+                            rf_mode,
+                        )?;
+                    }
+                    Err(err) => return Err(err),
                 }
-                Err(err) => return Err(err),
             };
             (
                 outcome.content,
@@ -550,25 +586,30 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
             )
         }
         None => {
-            let raw_response = match dispatch_transport(&http_req, host_llm) {
-                Ok(raw) => raw,
-                Err(err) if can_fallback_response_format && is_response_format_400_error(&err) => {
-                    http_req.body_json = build_provider_chat_body_with_images(
-                        req,
-                        &history_to_send,
-                        &ctx_to_send,
-                        &volatile_to_send,
-                        &prompt_to_send,
-                        &steps_to_send,
-                        &images_to_send,
-                        false,
-                        &system_prompt,
-                        guard.require_zdr,
-                        true,
-                    )?;
-                    dispatch_transport(&http_req, host_llm)?
+            let raw_response = loop {
+                match dispatch_transport(&http_req, host_llm) {
+                    Ok(raw) => break raw,
+                    Err(err) if is_response_format_400_error(&err) => {
+                        let Some(next_mode) = next_fallback_response_format(rf_mode, &err) else {
+                            return Err(err);
+                        };
+                        rf_mode = next_mode;
+                        http_req.body_json = build_provider_chat_body_with_response_format(
+                            req,
+                            &history_to_send,
+                            &ctx_to_send,
+                            &volatile_to_send,
+                            &prompt_to_send,
+                            &steps_to_send,
+                            &images_to_send,
+                            false,
+                            &system_prompt,
+                            guard.require_zdr,
+                            rf_mode,
+                        )?;
+                    }
+                    Err(err) => return Err(err),
                 }
-                Err(err) => return Err(err),
             };
             let ext = extract_provider_completion_full(req.provider.kind, &raw_response)?;
             (ext.content, ext.reasoning, ext.usage, ext.truncated)
@@ -714,10 +755,35 @@ fn is_response_format_400_error(err: &ConsorsOfficeError) -> bool {
     }
     let lower = msg.to_ascii_lowercase();
     lower.contains("response_format")
+        || lower.contains("json_schema")
         || lower.contains("json_object")
+        || lower.contains("strict")
         || lower.contains("unknown field")
         || lower.contains("unsupported")
         || lower.contains("unrecognized")
+}
+
+fn next_fallback_response_format(
+    current: ResponseFormatMode,
+    err: &ConsorsOfficeError,
+) -> Option<ResponseFormatMode> {
+    let msg_lower = match err {
+        ConsorsOfficeError::InvalidArgument(m) => m.to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    match current {
+        ResponseFormatMode::StrictJsonSchema => {
+            if msg_lower.contains("unknown field response_format")
+                || msg_lower.contains("unrecognized field response_format")
+            {
+                Some(ResponseFormatMode::None)
+            } else {
+                Some(ResponseFormatMode::JsonObject)
+            }
+        }
+        ResponseFormatMode::JsonObject => Some(ResponseFormatMode::None),
+        ResponseFormatMode::None => None,
+    }
 }
 
 fn strip_code_fence(raw: &str) -> &str {

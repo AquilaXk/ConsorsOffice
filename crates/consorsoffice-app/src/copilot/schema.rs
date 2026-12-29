@@ -8,7 +8,11 @@ use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cache::{is_official_anthropic_host, is_openrouter_anthropic_cache, uses_native_tools};
-use super::types::{push_json_str, CopilotCommand, CopilotModule, CopilotRunRequest, ProviderKind};
+use super::operations::allowed_ops_for_module;
+use super::types::{
+    push_json_str, sanitize_tool_id_value, CopilotCommand, CopilotModule, CopilotRunRequest,
+    ProviderKind, SchemaMode,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NativeToolArguments {
@@ -18,6 +22,7 @@ pub enum NativeToolArguments {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeToolInvocation {
+    pub id: Option<String>,
     pub name: String,
     pub arguments: NativeToolArguments,
 }
@@ -86,6 +91,14 @@ const HWP_EXT_READ_TOOLS: &[CopilotToolSpec] = &[
     },
 ];
 
+/// 로컬 SHEET 세션 브리지 전용 확장 읽기 도구(MCP 공용 `SHARED_READ_TOOLS`와 분리해 계약 일치 유지).
+const SHEET_EXT_READ_TOOLS: &[CopilotToolSpec] = &[CopilotToolSpec {
+    name: "trace_sheet_dependencies",
+    description: "지정 셀의 선행 참조(precedents)와 종속 참조(dependents) 수식 계보를 순환 안전하게 추적한다.",
+    parameters_json: TRACE_SHEET_DEPS_SCHEMA,
+    module: CopilotModule::Sheet,
+}];
+
 /// 코파일럿과 MCP 서버가 공유하는 단일 도구 레지스트리.
 pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
     SHARED_READ_TOOLS
@@ -94,6 +107,11 @@ pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
 /// HWP 모듈 전용 확장 읽기 도구 목록.
 pub fn hwp_ext_read_tools() -> &'static [CopilotToolSpec] {
     HWP_EXT_READ_TOOLS
+}
+
+/// SHEET 모듈 전용 확장 읽기 도구 목록.
+pub fn sheet_ext_read_tools() -> &'static [CopilotToolSpec] {
+    SHEET_EXT_READ_TOOLS
 }
 
 /// Shared read tool definitions serialized for the WebUI action tool registry.
@@ -129,11 +147,418 @@ const READ_BASE_SCHEMA: &str = r#"{"type":"object","properties":{"offset":{"type
 const READ_SLIDES_SCHEMA: &str = r#"{"type":"object","properties":{"start":{"type":"integer","minimum":0},"count":{"type":"integer","minimum":1,"maximum":20}},"required":["start","count"]}"#;
 const READ_HWP_OUTLINE_SCHEMA: &str = r#"{"type":"object","properties":{"maxItems":{"type":"integer","minimum":1,"maximum":512},"maxBytes":{"type":"integer","minimum":256,"maximum":32768}}}"#;
 const READ_HWP_TABLE_ROWS_SCHEMA: &str = r#"{"type":"object","properties":{"index":{"type":"integer","minimum":0},"controlIndex":{"type":"integer","minimum":0},"startRow":{"type":"integer","minimum":0},"rowCount":{"type":"integer","minimum":1,"maximum":256},"cursor":{"type":"string"},"maxBytes":{"type":"integer","minimum":256,"maximum":262144}},"required":["index"]}"#;
+const TRACE_SHEET_DEPS_SCHEMA: &str = r#"{"type":"object","properties":{"sheet":{"type":"string"},"cell":{"type":"string"}},"required":["cell"]}"#;
 
 const DOC_BLOCK_ITEM_SCHEMA: &str = r#"{"type":"object","properties":{"heading":{"type":"integer","minimum":1},"text":{"type":"string"},"list":{"type":"string","enum":["bullet","ordered","task"]},"items":{"type":"array","items":{"type":"string"}},"table":{"type":"object","properties":{"headerRow":{"type":"boolean"},"rows":{"type":"array","items":{"type":"array","items":{"type":"string"}}}},"required":["rows"]}}}"#;
 const DOC_CHAR_FORMAT_SCHEMA: &str = r#"{"type":"object","properties":{"bold":{"type":"boolean"},"italic":{"type":"boolean"},"underline":{"type":"boolean"},"strikethrough":{"type":"boolean"},"fontSize":{"type":"integer","minimum":100,"maximum":100000},"fontName":{"type":"string"},"textColor":{"type":"string"},"shadeColor":{"type":"string"},"underlineType":{"type":"string","enum":["None","Bottom","Top"]},"underlineColor":{"type":"string"},"strikeColor":{"type":"string"},"superscript":{"type":"boolean"},"subscript":{"type":"boolean"},"kerning":{"type":"boolean"},"emboss":{"type":"boolean"},"engrave":{"type":"boolean"},"outlineType":{"type":"integer","minimum":0,"maximum":255},"shadowType":{"type":"integer","minimum":0,"maximum":255},"shadowColor":{"type":"string"},"shadowOffsetX":{"type":"integer","minimum":-128,"maximum":127},"shadowOffsetY":{"type":"integer","minimum":-128,"maximum":127},"emphasisDot":{"type":"integer","minimum":0,"maximum":255},"underlineShape":{"type":"integer","minimum":0,"maximum":255},"strikeShape":{"type":"integer","minimum":0,"maximum":255}}}"#;
 const DOC_PARA_FORMAT_SCHEMA: &str = r#"{"type":"object","properties":{"alignment":{"type":"string","enum":["left","center","right","justify","distribute","split","division"]},"lineSpacing":{"type":"integer","minimum":50,"maximum":1000},"lineSpacingType":{"type":"string","enum":["Percent","Fixed","SpaceOnly","Minimum"]},"indent":{"type":"integer"},"marginLeft":{"type":"integer"},"marginRight":{"type":"integer"},"spacingBefore":{"type":"integer"},"spacingAfter":{"type":"integer"},"headType":{"type":"string","enum":["None","Outline","Number","Bullet"]},"paraLevel":{"type":"integer","minimum":0,"maximum":6},"numberingId":{"type":"integer","minimum":0,"maximum":65535},"widowOrphan":{"type":"boolean"},"keepWithNext":{"type":"boolean"},"keepLines":{"type":"boolean"},"pageBreakBefore":{"type":"boolean"},"verticalAlign":{"type":"integer","minimum":0,"maximum":2}}}"#;
 const SLIDE_ELEMENT_SCHEMA: &str = r#"{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["textbox","shape","table","chart","image"]},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"text":{"type":"string"},"role":{"type":"string","enum":["title","subtitle","body","none"]},"fontSizePt":{"type":"number"},"bold":{"type":"boolean"},"italic":{"type":"boolean"},"color":{"type":"string"},"fill":{"type":"string"},"align":{"type":"string","enum":["left","center","right","justify"]},"shapeType":{"type":"string"},"stroke":{"type":"string"},"rows":{"type":"array","items":{"type":"array","items":{"type":"string"}}},"headerRow":{"type":"boolean"},"chartType":{"type":"string","enum":["column","bar","line","pie","scatter"]},"title":{"type":"string"},"categories":{"type":"array","items":{"type":"string"}},"series":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"values":{"type":"array","items":{"type":"number"}},"color":{"type":"string"}},"required":["values"]}}},"required":["kind"]}"#;
+
+fn compact_default_ops(module: CopilotModule) -> &'static [&'static str] {
+    match module {
+        CopilotModule::Doc => &[
+            "doc.append",
+            "doc.replace_paragraphs",
+            "doc.replace_span",
+            "doc.suggest_redline",
+            "doc.add_comment",
+        ],
+        CopilotModule::Hwp => &[
+            "doc.append",
+            "doc.replace_paragraphs",
+            "doc.replace_span",
+            "doc.suggest_redline",
+            "doc.add_comment",
+            "hwp.fill_template_fields",
+        ],
+        CopilotModule::Sheet => &[
+            "sheet.write",
+            "sheet.format",
+            "sheet.apply_range_formula",
+            "sheet.chart",
+            "sheet.sort_filter",
+        ],
+        CopilotModule::Slide => &[
+            "slide.add",
+            "slide.update",
+            "slide.delete",
+            "slide.update_element",
+            "slide.delete_element",
+        ],
+        CopilotModule::Base => &["base.add_records", "base.update_records", "base.set_view"],
+        CopilotModule::Board => &["board.add_graph", "board.update_node", "board.delete_node"],
+        CopilotModule::Pdf => &["pdf.markup", "pdf.redact_region", "pdf.fill_form_field"],
+    }
+}
+
+fn resolve_active_ops(req: &CopilotRunRequest) -> Vec<&'static str> {
+    let allowed = allowed_ops_for_module(req.module);
+    if !req.active_ops.is_empty() {
+        let filtered: Vec<&'static str> = allowed
+            .iter()
+            .copied()
+            .filter(|op| req.active_ops.iter().any(|want| want == op))
+            .collect();
+        if !filtered.is_empty() {
+            return filtered;
+        }
+    }
+    if req.schema_mode == SchemaMode::Compact {
+        compact_default_ops(req.module).to_vec()
+    } else {
+        allowed.to_vec()
+    }
+}
+
+fn required_prop_keys_for_op(op: &str) -> &'static [&'static str] {
+    match op {
+        "doc.append" => &["blocks"],
+        "doc.replace_paragraphs" => &["replacements", "startIndex", "endIndex", "blocks"],
+        "doc.replace_span" => &["index", "search", "replace"],
+        "doc.suggest_redline" => &[
+            "paragraphIndex",
+            "targetSpan",
+            "replacement",
+            "rationaleComment",
+            "author",
+        ],
+        "doc.add_comment" => &["paragraphIndex", "targetSpan", "text", "author"],
+        "doc.format_span" => &["index", "search", "occurrence", "start", "end", "format"],
+        "doc.format_paragraph" => &["index", "paragraphFormat"],
+        "doc.table" => &[
+            "index",
+            "action",
+            "controlIndex",
+            "row",
+            "col",
+            "cellIndex",
+            "rowCount",
+            "cols",
+            "cells",
+            "text",
+            "paragraphs",
+            "headerRow",
+            "inline",
+            "below",
+            "right",
+            "startRow",
+            "startCol",
+            "endRow",
+            "endCol",
+            "format",
+            "paragraphFormat",
+        ],
+        "doc.table_patch_rows" => &[
+            "index",
+            "controlIndex",
+            "startRow",
+            "rows",
+            "preserveLayout",
+        ],
+        "doc.update_header_footer" => &["part", "text"],
+        "doc.add_footnote" => &["paragraphIndex", "text"],
+        "hwp.fill_template_fields" => &["fields"],
+        "doc.scrub_pii" => &[],
+        "sheet.write" => &["sheet", "range", "cells"],
+        "sheet.format" => &["sheet", "range", "fill", "color", "bold", "numFmt"],
+        "sheet.chart" => &[
+            "sheet",
+            "chartType",
+            "dataRange",
+            "title",
+            "legend",
+            "switchRowCol",
+        ],
+        "sheet.table" => &["sheet", "action", "range", "tableName", "style", "totalRow"],
+        "sheet.pivot" => &[
+            "sheet",
+            "sourceRange",
+            "destSheet",
+            "destCell",
+            "rowField",
+            "colField",
+            "valueField",
+            "agg",
+        ],
+        "sheet.cond_format" => &[
+            "sheet", "range", "preset", "value1", "value2", "fill", "color",
+        ],
+        "sheet.sort_filter" => &[
+            "sheet",
+            "action",
+            "range",
+            "colOffset",
+            "ascending",
+            "query",
+        ],
+        "sheet.structure" => &["sheet", "action", "index", "count"],
+        "sheet.note" => &["sheet", "coord", "text"],
+        "sheet.apply_range_formula" => &[
+            "sheet",
+            "range",
+            "formula",
+            "visibleRowsOnly",
+            "compareColumn",
+        ],
+        "sheet.normalize_column" => &[
+            "sheet",
+            "range",
+            "normalizer",
+            "locale",
+            "visibleRowsOnly",
+            "compareColumn",
+        ],
+        "sheet.merge_by_schema" => &[
+            "sourceSheets",
+            "targetSheet",
+            "headerAliases",
+            "deduplicateBy",
+            "includeSourceCol",
+        ],
+        "sheet.add_sheet" => &["name"],
+        "sheet.delete_sheet" => &["sheet"],
+        "sheet.rename_sheet" => &["sheet", "newName"],
+        "sheet.define_named_range" => &["name", "sheet", "range"],
+        "sheet.set_validation" => &["sheet", "range", "validationType", "values", "min", "max"],
+        "slide.add" => &[
+            "title",
+            "body",
+            "bullets",
+            "notes",
+            "layout",
+            "transition",
+            "elements",
+        ],
+        "slide.update" => &[
+            "index",
+            "title",
+            "body",
+            "bullets",
+            "notes",
+            "layout",
+            "transition",
+            "elements",
+        ],
+        "slide.delete" => &["index"],
+        "slide.reorder" => &["fromIndex", "toIndex"],
+        "slide.add_element" => &["slideIndex", "element"],
+        "slide.update_element" => &["index", "elementId", "text", "x", "y", "w", "h"],
+        "slide.delete_element" => &["index", "elementId"],
+        "slide.update_table_cell" => &["index", "elementId", "row", "col", "text"],
+        "slide.set_theme_background" => &["index", "backgroundColor"],
+        "base.add_field" => &["name", "fieldType", "options"],
+        "base.add_records" => &["records"],
+        "base.update_records" => &["updates"],
+        "base.delete_records" => &["table", "rowIndices"],
+        "base.set_view" => &[
+            "view",
+            "filterField",
+            "filterOp",
+            "filterValue",
+            "sortField",
+            "sortDir",
+            "groupField",
+        ],
+        "board.add_graph" => &["direction", "nodes", "edges"],
+        "board.update_node" => &["nodeId", "text", "x", "y", "w", "h"],
+        "board.delete_node" => &["nodeId"],
+        "pdf.markup" => &["text", "style", "color"],
+        "pdf.stamp" | "pdf.watermark" => &["text"],
+        "pdf.rotate" => &["degrees"],
+        "pdf.redact_region" => &["page", "x", "y", "width", "height", "verifyZeroResidual"],
+        "pdf.fill_form_field" => &["fieldName", "value"],
+        _ => &[],
+    }
+}
+
+fn prop_schema_for(module: CopilotModule, key: &str) -> Option<&'static str> {
+    match (module, key) {
+        (CopilotModule::Doc | CopilotModule::Hwp, "blocks") => None, // handled dynamically
+        (CopilotModule::Doc | CopilotModule::Hwp, "replacements") => Some(
+            r#"{"type":"array","items":{"type":"object","properties":{"index":{"type":"integer","minimum":0},"text":{"type":"string"}},"required":["index","text"]}}"#,
+        ),
+        (
+            CopilotModule::Doc | CopilotModule::Hwp,
+            "startIndex" | "endIndex" | "index" | "controlIndex" | "startRow" | "paragraphIndex"
+            | "occurrence" | "start" | "end" | "row" | "col" | "cellIndex" | "startCol" | "endRow"
+            | "endCol",
+        ) => Some(r#"{"type":"integer","minimum":0}"#),
+        (CopilotModule::Doc | CopilotModule::Hwp, "rowCount" | "cols") => {
+            Some(r#"{"type":"integer","minimum":1}"#)
+        }
+        (CopilotModule::Doc | CopilotModule::Hwp, "rows" | "cells") => {
+            Some(r#"{"type":"array","items":{"type":"array","items":{"type":"string"}}}"#)
+        }
+        (
+            CopilotModule::Doc | CopilotModule::Hwp,
+            "preserveLayout" | "headerRow" | "inline" | "below" | "right",
+        ) => Some(r#"{"type":"boolean"}"#),
+        (CopilotModule::Doc | CopilotModule::Hwp, "format") => Some(DOC_CHAR_FORMAT_SCHEMA),
+        (CopilotModule::Doc | CopilotModule::Hwp, "paragraphFormat") => {
+            Some(DOC_PARA_FORMAT_SCHEMA)
+        }
+        (CopilotModule::Doc | CopilotModule::Hwp, "part") => {
+            Some(r#"{"type":"string","enum":["header","footer"]}"#)
+        }
+        (CopilotModule::Doc | CopilotModule::Hwp, "action") => Some(
+            r#"{"type":"string","enum":["create","replace_cell","format_cell","insert_row","delete_row","insert_column","delete_column","merge_cells","split_cell"]}"#,
+        ),
+        (CopilotModule::Doc | CopilotModule::Hwp, "fields") => {
+            Some(r#"{"type":"object","additionalProperties":{"type":"string"}}"#)
+        }
+        (CopilotModule::Doc | CopilotModule::Hwp, "paragraphs") => {
+            Some(r#"{"type":"array","items":{"type":"string"}}"#)
+        }
+        (
+            CopilotModule::Doc | CopilotModule::Hwp,
+            "search" | "replace" | "targetSpan" | "replacement" | "rationaleComment" | "text"
+            | "author",
+        ) => Some(r#"{"type":"string"}"#),
+        (CopilotModule::Sheet, "cells") => Some(
+            r#"{"type":"array","items":{"type":"object","properties":{"coord":{"type":"string"},"raw":{"type":"string"},"numFmt":{"type":"string"},"bold":{"type":"boolean"},"fill":{"type":"string"},"color":{"type":"string"}},"required":["coord","raw"]}}"#,
+        ),
+        (CopilotModule::Sheet, "chartType") => {
+            Some(r#"{"type":"string","enum":["column","bar","line","pie","scatter"]}"#)
+        }
+        (CopilotModule::Sheet, "legend") => {
+            Some(r#"{"type":"string","enum":["right","bottom","top","left","none"]}"#)
+        }
+        (CopilotModule::Sheet, "agg") => {
+            Some(r#"{"type":"string","enum":["sum","count","average","min","max"]}"#)
+        }
+        (CopilotModule::Sheet, "normalizer") => Some(
+            r#"{"type":"string","enum":["trim_whitespace","collapse_spaces","date_iso","number_clean","uppercase","lowercase","phone_kr"]}"#,
+        ),
+        (CopilotModule::Sheet, "validationType") => Some(
+            r#"{"type":"string","enum":["list","whole","decimal","date","textLength","custom"]}"#,
+        ),
+        (CopilotModule::Sheet, "values" | "sourceSheets") => {
+            Some(r#"{"type":"array","items":{"type":"string"}}"#)
+        }
+        (CopilotModule::Sheet, "headerAliases") => Some(
+            r#"{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}}"#,
+        ),
+        (
+            CopilotModule::Sheet,
+            "bold" | "switchRowCol" | "totalRow" | "ascending" | "visibleRowsOnly"
+            | "includeSourceCol",
+        ) => Some(r#"{"type":"boolean"}"#),
+        (CopilotModule::Sheet, "colOffset" | "index" | "count") => Some(r#"{"type":"integer"}"#),
+        (
+            CopilotModule::Sheet,
+            "sheet" | "name" | "newName" | "range" | "fill" | "color" | "numFmt" | "dataRange"
+            | "title" | "action" | "tableName" | "style" | "sourceRange" | "destSheet" | "destCell"
+            | "rowField" | "colField" | "valueField" | "preset" | "value1" | "value2" | "query"
+            | "coord" | "text" | "formula" | "locale" | "compareColumn" | "targetSheet"
+            | "deduplicateBy" | "min" | "max",
+        ) => Some(r#"{"type":"string"}"#),
+        (
+            CopilotModule::Slide,
+            "index" | "slideIndex" | "fromIndex" | "toIndex" | "row" | "col",
+        ) => Some(r#"{"type":"integer","minimum":0}"#),
+        (CopilotModule::Slide, "x" | "y" | "w" | "h") => Some(r#"{"type":"number"}"#),
+        (CopilotModule::Slide, "bullets") => Some(r#"{"type":"array","items":{"type":"string"}}"#),
+        (CopilotModule::Slide, "layout") => Some(
+            r#"{"type":"string","enum":["titleSlide","titleAndContent","sectionHeader","twoColumn","comparison","titleOnly","blank","contentWithCaption","pictureWithCaption"]}"#,
+        ),
+        (CopilotModule::Slide, "transition") => {
+            Some(r#"{"type":"string","enum":["none","fade","push","wipe","split","zoom"]}"#)
+        }
+        (CopilotModule::Slide, "elements") => {
+            Some(r##"{"type":"array","items":{"$ref":"#/$defs/SlideEl"}}"##)
+        }
+        (CopilotModule::Slide, "element") => Some(r##"{"$ref":"#/$defs/SlideEl"}"##),
+        (
+            CopilotModule::Slide,
+            "elementId" | "text" | "title" | "body" | "notes" | "backgroundColor",
+        ) => Some(r#"{"type":"string"}"#),
+        (CopilotModule::Base, "fieldType") => {
+            Some(r#"{"type":"string","enum":["text","number","checkbox","select","date"]}"#)
+        }
+        (CopilotModule::Base, "options") => Some(r#"{"type":"array","items":{"type":"string"}}"#),
+        (CopilotModule::Base, "records") => Some(r#"{"type":"array","items":{"type":"object"}}"#),
+        (CopilotModule::Base, "updates") => Some(
+            r#"{"type":"array","items":{"type":"object","properties":{"rowIndex":{"type":"integer","minimum":0},"values":{"type":"object"}},"required":["rowIndex","values"]}}"#,
+        ),
+        (CopilotModule::Base, "rowIndices") => {
+            Some(r#"{"type":"array","items":{"type":"integer","minimum":0}}"#)
+        }
+        (CopilotModule::Base, "view") => {
+            Some(r#"{"type":"string","enum":["grid","kanban","calendar"]}"#)
+        }
+        (CopilotModule::Base, "filterOp") => Some(
+            r#"{"type":"string","enum":["contains","eq","neq","gt","gte","lt","lte","empty","notEmpty"]}"#,
+        ),
+        (CopilotModule::Base, "sortDir") => Some(r#"{"type":"string","enum":["asc","desc"]}"#),
+        (
+            CopilotModule::Base,
+            "name" | "table" | "filterField" | "filterValue" | "sortField" | "groupField",
+        ) => Some(r#"{"type":"string"}"#),
+        (CopilotModule::Board, "direction") => Some(r#"{"type":"string","enum":["TB","LR"]}"#),
+        (CopilotModule::Board, "x" | "y" | "w" | "h") => Some(r#"{"type":"number"}"#),
+        (CopilotModule::Board, "nodes") => Some(
+            r#"{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["shape","text"]},"shape":{"type":"string","enum":["rect","roundRect","diamond","ellipse"]},"text":{"type":"string"},"fill":{"type":"string"}},"required":["id","text"]}}"#,
+        ),
+        (CopilotModule::Board, "edges") => Some(
+            r#"{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"},"style":{"type":"string","enum":["orthogonal","curved"]}},"required":["from","to"]}}"#,
+        ),
+        (CopilotModule::Board, "nodeId" | "text") => Some(r#"{"type":"string"}"#),
+        (CopilotModule::Pdf, "style") => {
+            Some(r#"{"type":"string","enum":["highlight","underline"]}"#)
+        }
+        (CopilotModule::Pdf, "degrees") => {
+            Some(r#"{"type":"integer","enum":[-360,-270,-180,-90,90,180,270,360]}"#)
+        }
+        (CopilotModule::Pdf, "page" | "width" | "height") => {
+            Some(r#"{"type":"integer","minimum":1}"#)
+        }
+        (CopilotModule::Pdf, "x" | "y") => Some(r#"{"type":"integer","minimum":0}"#),
+        (CopilotModule::Pdf, "verifyZeroResidual") => Some(r#"{"type":"boolean"}"#),
+        (CopilotModule::Pdf, "text" | "color" | "fieldName" | "value") => {
+            Some(r#"{"type":"string"}"#)
+        }
+        _ => None,
+    }
+}
+
+fn build_dynamic_op_item_schema(
+    module: CopilotModule,
+    active_ops: &[&'static str],
+) -> (String, Option<&'static str>) {
+    let mut keys: Vec<&'static str> = Vec::new();
+    for &op in active_ops {
+        for &k in required_prop_keys_for_op(op) {
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+    }
+    let needs_slide_def =
+        module == CopilotModule::Slide && (keys.contains(&"elements") || keys.contains(&"element"));
+    let mut out = String::with_capacity(512);
+    out.push_str(r#"{"type":"object","properties":{"kind":{"type":"string","enum":["#);
+    for (idx, &op) in active_ops.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        push_json_str(&mut out, op);
+    }
+    out.push_str("]}");
+    for key in keys {
+        out.push(',');
+        push_json_str(&mut out, key);
+        out.push(':');
+        if matches!(module, CopilotModule::Doc | CopilotModule::Hwp) && key == "blocks" {
+            let _ = write!(out, r#"{{"type":"array","items":{DOC_BLOCK_ITEM_SCHEMA}}}"#);
+        } else if let Some(schema) = prop_schema_for(module, key) {
+            out.push_str(schema);
+        } else {
+            out.push_str(r#"{"type":"string"}"#);
+        }
+    }
+    out.push_str(r#"},"required":["kind"]}"#);
+    (out, needs_slide_def.then_some(SLIDE_ELEMENT_SCHEMA))
+}
 
 fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
     if req.is_read_only() {
@@ -167,43 +592,12 @@ fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
             _ => {}
         }
     }
-    match req.module {
-        CopilotModule::Doc => (
-            format!(
-                r#"{{"type":"object","properties":{{"kind":{{"type":"string","enum":["doc.append","doc.replace_paragraphs","doc.replace_span","doc.suggest_redline","doc.add_comment","doc.format_span","doc.format_paragraph","doc.table_patch_rows","doc.scrub_pii"]}},"blocks":{{"type":"array","items":{DOC_BLOCK_ITEM_SCHEMA}}},"replacements":{{"type":"array","items":{{"type":"object","properties":{{"index":{{"type":"integer","minimum":0}},"text":{{"type":"string"}}}},"required":["index","text"]}}}},"startIndex":{{"type":"integer","minimum":0}},"endIndex":{{"type":"integer","minimum":0}},"index":{{"type":"integer","minimum":0}},"controlIndex":{{"type":"integer","minimum":0}},"startRow":{{"type":"integer","minimum":0}},"rows":{{"type":"array","items":{{"type":"array","items":{{"type":"string"}}}}}},"preserveLayout":{{"type":"boolean"}},"paragraphIndex":{{"type":"integer","minimum":0}},"search":{{"type":"string"}},"replace":{{"type":"string"}},"occurrence":{{"type":"integer","minimum":0}},"start":{{"type":"integer","minimum":0}},"end":{{"type":"integer","minimum":0}},"format":{DOC_CHAR_FORMAT_SCHEMA},"paragraphFormat":{DOC_PARA_FORMAT_SCHEMA},"targetSpan":{{"type":"string"}},"replacement":{{"type":"string"}},"rationaleComment":{{"type":"string"}},"text":{{"type":"string"}},"author":{{"type":"string"}}}},"required":["kind"]}}"#
-            ),
-            None,
-        ),
-        CopilotModule::Hwp => (
-            format!(
-                r#"{{"type":"object","properties":{{"kind":{{"type":"string","enum":["doc.append","doc.replace_paragraphs","doc.replace_span","doc.suggest_redline","doc.add_comment","doc.format_span","doc.format_paragraph","doc.table","doc.table_patch_rows","hwp.fill_template_fields"]}},"blocks":{{"type":"array","items":{DOC_BLOCK_ITEM_SCHEMA}}},"replacements":{{"type":"array","items":{{"type":"object","properties":{{"index":{{"type":"integer","minimum":0}},"text":{{"type":"string"}}}},"required":["index","text"]}}}},"startIndex":{{"type":"integer","minimum":0}},"endIndex":{{"type":"integer","minimum":0}},"index":{{"type":"integer","minimum":0}},"paragraphIndex":{{"type":"integer","minimum":0}},"search":{{"type":"string"}},"replace":{{"type":"string"}},"targetSpan":{{"type":"string"}},"replacement":{{"type":"string"}},"rationaleComment":{{"type":"string"}},"author":{{"type":"string"}},"fields":{{"type":"object","additionalProperties":{{"type":"string"}}}},"occurrence":{{"type":"integer","minimum":0}},"start":{{"type":"integer","minimum":0}},"end":{{"type":"integer","minimum":0}},"format":{DOC_CHAR_FORMAT_SCHEMA},"paragraphFormat":{DOC_PARA_FORMAT_SCHEMA},"action":{{"type":"string","enum":["create","replace_cell","format_cell","insert_row","delete_row","insert_column","delete_column","merge_cells","split_cell"]}},"controlIndex":{{"type":"integer","minimum":0}},"row":{{"type":"integer","minimum":0}},"col":{{"type":"integer","minimum":0}},"cellIndex":{{"type":"integer","minimum":0}},"rows":{{"oneOf":[{{"type":"integer","minimum":1}},{{"type":"array","items":{{"type":"array","items":{{"type":"string"}}}}}}]}},"cols":{{"type":"integer","minimum":1}},"cells":{{"type":"array","items":{{"type":"array","items":{{"type":"string"}}}}}},"text":{{"type":"string"}},"paragraphs":{{"type":"array","items":{{"type":"string"}}}},"headerRow":{{"type":"boolean"}},"inline":{{"type":"boolean"}},"below":{{"type":"boolean"}},"right":{{"type":"boolean"}},"preserveLayout":{{"type":"boolean"}},"startRow":{{"type":"integer","minimum":0}},"startCol":{{"type":"integer","minimum":0}},"endRow":{{"type":"integer","minimum":0}},"endCol":{{"type":"integer","minimum":0}}}},"required":["kind"]}}"#
-            ),
-            None,
-        ),
-        CopilotModule::Sheet => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["sheet.write","sheet.format","sheet.chart","sheet.table","sheet.pivot","sheet.cond_format","sheet.sort_filter","sheet.structure","sheet.note","sheet.apply_range_formula","sheet.normalize_column","sheet.merge_by_schema","sheet.add_sheet","sheet.delete_sheet","sheet.rename_sheet"]},"sheet":{"type":"string"},"name":{"type":"string"},"newName":{"type":"string"},"range":{"type":"string"},"cells":{"type":"array","items":{"type":"object","properties":{"coord":{"type":"string"},"raw":{"type":"string"},"numFmt":{"type":"string"},"bold":{"type":"boolean"},"fill":{"type":"string"},"color":{"type":"string"}},"required":["coord","raw"]}},"fill":{"type":"string"},"color":{"type":"string"},"bold":{"type":"boolean"},"numFmt":{"type":"string"},"chartType":{"type":"string","enum":["column","bar","line","pie","scatter"]},"dataRange":{"type":"string"},"title":{"type":"string"},"legend":{"type":"string","enum":["right","bottom","top","left","none"]},"switchRowCol":{"type":"boolean"},"action":{"type":"string"},"tableName":{"type":"string"},"style":{"type":"string"},"totalRow":{"type":"boolean"},"sourceRange":{"type":"string"},"destSheet":{"type":"string"},"destCell":{"type":"string"},"rowField":{"type":"string"},"colField":{"type":"string"},"valueField":{"type":"string"},"agg":{"type":"string","enum":["sum","count","average","min","max"]},"preset":{"type":"string"},"value1":{"type":"string"},"value2":{"type":"string"},"colOffset":{"type":"integer"},"ascending":{"type":"boolean"},"query":{"type":"string"},"index":{"type":"integer"},"count":{"type":"integer"},"coord":{"type":"string"},"text":{"type":"string"},"formula":{"type":"string"},"normalizer":{"type":"string","enum":["trim_whitespace","collapse_spaces","date_iso","number_clean","uppercase","lowercase","phone_kr"]},"locale":{"type":"string"},"visibleRowsOnly":{"type":"boolean"},"compareColumn":{"type":"string"},"sourceSheets":{"type":"array","items":{"type":"string"}},"targetSheet":{"type":"string"},"headerAliases":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},"deduplicateBy":{"type":"string"},"includeSourceCol":{"type":"boolean"}},"required":["kind"]}"#.to_string(),
-            None,
-        ),
-        CopilotModule::Slide => (
-            r##"{"type":"object","properties":{"kind":{"type":"string","enum":["slide.add","slide.update","slide.delete","slide.reorder","slide.add_element","slide.update_element"]},"index":{"type":"integer","minimum":0},"slideIndex":{"type":"integer","minimum":0},"fromIndex":{"type":"integer","minimum":0},"toIndex":{"type":"integer","minimum":0},"elementId":{"type":"string"},"text":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"title":{"type":"string"},"body":{"type":"string"},"bullets":{"type":"array","items":{"type":"string"}},"notes":{"type":"string"},"layout":{"type":"string","enum":["titleSlide","titleAndContent","sectionHeader","twoColumn","comparison","titleOnly","blank","contentWithCaption","pictureWithCaption"]},"transition":{"type":"string","enum":["none","fade","push","wipe","split","zoom"]},"elements":{"type":"array","items":{"$ref":"#/$defs/SlideEl"}},"element":{"$ref":"#/$defs/SlideEl"}},"required":["kind"]}"##.to_string(),
-            Some(SLIDE_ELEMENT_SCHEMA),
-        ),
-        CopilotModule::Base => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["base.add_field","base.add_records","base.update_records","base.delete_records","base.set_view"]},"name":{"type":"string"},"table":{"type":"string"},"rowIndices":{"type":"array","items":{"type":"integer","minimum":0}},"fieldType":{"type":"string","enum":["text","number","checkbox","select","date"]},"options":{"type":"array","items":{"type":"string"}},"records":{"type":"array","items":{"type":"object"}},"updates":{"type":"array","items":{"type":"object","properties":{"rowIndex":{"type":"integer","minimum":0},"values":{"type":"object"}},"required":["rowIndex","values"]}},"view":{"type":"string","enum":["grid","kanban","calendar"]},"filterField":{"type":"string"},"filterOp":{"type":"string","enum":["contains","eq","neq","gt","gte","lt","lte","empty","notEmpty"]},"filterValue":{"type":"string"},"sortField":{"type":"string"},"sortDir":{"type":"string","enum":["asc","desc"]},"groupField":{"type":"string"}},"required":["kind"]}"#.to_string(),
-            None,
-        ),
-        CopilotModule::Board => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["board.add_graph","board.update_node","board.delete_node"]},"direction":{"type":"string","enum":["TB","LR"]},"nodeId":{"type":"string"},"text":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["shape","text"]},"shape":{"type":"string","enum":["rect","roundRect","diamond","ellipse"]},"text":{"type":"string"},"fill":{"type":"string"}},"required":["id","text"]}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"},"style":{"type":"string","enum":["orthogonal","curved"]}},"required":["from","to"]}}},"required":["kind"]}"#.to_string(),
-            None,
-        ),
-        CopilotModule::Pdf => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["pdf.markup","pdf.stamp","pdf.watermark","pdf.rotate"]},"text":{"type":"string"},"style":{"type":"string","enum":["highlight","underline"]},"color":{"type":"string"},"degrees":{"type":"integer","enum":[-360,-270,-180,-90,90,180,270,360]}},"required":["kind"]}"#.to_string(),
-            None,
-        ),
-    }
+    let active_ops = resolve_active_ops(req);
+    build_dynamic_op_item_schema(req.module, &active_ops)
 }
 
-fn build_emit_schema(req: &CopilotRunRequest, include_property_ordering: bool) -> String {
+/// Builds the JSON Schema for `emit_copilot_turn` (respecting `schemaMode` and `activeOps`).
+pub fn build_emit_schema(req: &CopilotRunRequest, include_property_ordering: bool) -> String {
     let (op_schema, slide_def) = op_item_schema(req);
     let defs = match slide_def {
         Some(el_schema) => format!(r#""$defs":{{"SlideEl":{el_schema}}},"#),
@@ -216,6 +610,19 @@ fn build_emit_schema(req: &CopilotRunRequest, include_property_ordering: bool) -
     };
     format!(
         r#"{{"type":"object",{defs}"properties":{{"reply":{{"type":"string","description":"사용자에게 먼저 스트리밍될 간결한 답변. 반드시 operations보다 먼저 작성한다."}},"operations":{{"type":"array","items":{op_schema}}}}},"required":["reply","operations"]{ordering}}}"#
+    )
+}
+
+/// Builds a strict JSON Schema (`additionalProperties: false`) for local/compatible
+/// `response_format: {"type":"json_schema","json_schema":{"name":"copilot_turn","strict":true,"schema":...}}`.
+pub fn build_strict_response_format_schema(req: &CopilotRunRequest) -> String {
+    let (op_schema, slide_def) = op_item_schema(req);
+    let defs = match slide_def {
+        Some(el_schema) => format!(r#""$defs":{{"SlideEl":{el_schema}}},"#),
+        None => String::new(),
+    };
+    format!(
+        r#"{{"type":"object",{defs}"properties":{{"reply":{{"type":"string"}},"operations":{{"type":"array","items":{op_schema}}}}},"required":["reply","operations"],"additionalProperties":false}}"#
     )
 }
 
@@ -238,6 +645,15 @@ fn provider_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef<'_>> {
         .collect();
     if req.module == CopilotModule::Hwp {
         for spec in HWP_EXT_READ_TOOLS {
+            out.push(ToolDef {
+                name: spec.name,
+                description: spec.description,
+                parameters_json: spec.parameters_json,
+            });
+        }
+    }
+    if req.module == CopilotModule::Sheet {
+        for spec in SHEET_EXT_READ_TOOLS {
             out.push(ToolDef {
                 name: spec.name,
                 description: spec.description,
@@ -473,21 +889,28 @@ pub fn synthesize_completion_from_tools(
                 | "read_hwp_table_rows"
                 | "read_sheet_range"
                 | "find_sheet_cells"
+                | "trace_sheet_dependencies"
                 | "search_pdf_pages"
                 | "read_base_records"
                 | "read_slides"
         ) {
             let mut entries = obj.to_vec();
             entries.push(("name".to_string(), StrictJsonValue::Str(inv.name.clone())));
+            if let Some(clean_id) = inv.id.as_deref().and_then(sanitize_tool_id_value) {
+                entries.push(("id".to_string(), StrictJsonValue::Str(clean_id)));
+            }
             read_calls_raw.push(StrictJsonValue::Object(entries).to_json_string());
         } else if inv.name.starts_with("mcp__") {
-            let entries = vec![
+            let mut entries = vec![
                 ("name".to_string(), StrictJsonValue::Str(inv.name.clone())),
                 (
                     "arguments".to_string(),
                     StrictJsonValue::Object(obj.to_vec()),
                 ),
             ];
+            if let Some(clean_id) = inv.id.as_deref().and_then(sanitize_tool_id_value) {
+                entries.push(("id".to_string(), StrictJsonValue::Str(clean_id)));
+            }
             read_calls_raw.push(StrictJsonValue::Object(entries).to_json_string());
         } else if inv.name.contains('.') {
             let mut entries = obj.to_vec();
@@ -612,6 +1035,7 @@ mod tests {
         let out = synthesize_completion_from_tools(
             String::new(),
             &[NativeToolInvocation {
+                id: None,
                 name: "doc.append".to_string(),
                 arguments: NativeToolArguments::Parsed(parsed),
             }],
@@ -621,6 +1045,7 @@ mod tests {
         assert!(out.contains("한글"), "{out}");
 
         let bad = NativeToolInvocation {
+            id: None,
             name: "doc.append".to_string(),
             arguments: NativeToolArguments::Json(r#"{"kind":"#.to_string()),
         };
@@ -631,6 +1056,7 @@ mod tests {
         );
 
         let not_obj = NativeToolInvocation {
+            id: None,
             name: "doc.append".to_string(),
             arguments: NativeToolArguments::Parsed(StrictJsonValue::Array(Vec::new())),
         };
@@ -641,6 +1067,7 @@ mod tests {
         );
 
         let raw_surrogate = NativeToolInvocation {
+            id: None,
             name: "doc.append".to_string(),
             arguments: NativeToolArguments::Json(
                 r#"{"kind":"doc.append","text":"\uD800"}"#.to_string(),

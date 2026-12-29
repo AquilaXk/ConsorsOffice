@@ -318,6 +318,18 @@
         }
       }
 
+      function positionCameraBadge() {
+        if (!badge?.style?.setProperty) return;
+        const shell = targetDoc?.getElementById?.("eo-copilot-shell");
+        let shellWidth = 0;
+        if (shell && !shell.hidden) {
+          const rectW = Number(shell.getBoundingClientRect?.().width) || 0;
+          shellWidth = Number(shell.offsetWidth) || rectW || 0;
+        }
+        const rightPx = Math.round(Math.max(0, shellWidth) + 16);
+        badge.style.setProperty("right", `${rightPx}px`);
+      }
+
       function renderCameraBadge() {
         if (!badge) return;
         const cur = fsm.getState();
@@ -328,6 +340,7 @@
         badge.dataset.direction = cur.targetDirection || "";
         syncCameraTopLayer(visible);
         if (!visible) return;
+        positionCameraBadge();
 
         const iconName = cur.targetDirection && Object.hasOwn(DIRECTION_ICON_NAMES, cur.targetDirection)
           ? DIRECTION_ICON_NAMES[cur.targetDirection]
@@ -373,6 +386,11 @@
         t.addEventListener("keydown", onUserInput, listenerOpts);
       }
 
+      const onResize = () => {
+        if (badge && !badge.hidden) positionCameraBadge();
+      };
+      targetWin?.addEventListener?.("resize", onResize);
+
       const unsubFsm = typeof fsm.subscribe === "function" ? fsm.subscribe(() => renderCameraBadge()) : null;
       renderCameraBadge();
 
@@ -381,6 +399,7 @@
         if (cleaned) return;
         cleaned = true;
         followBtn?.removeEventListener?.("click", onFollowBtnClick);
+        targetWin?.removeEventListener?.("resize", onResize);
         for (const t of targets) {
           t.removeEventListener?.("wheel", onUserInput, listenerOpts);
           t.removeEventListener?.("touchstart", onUserInput, listenerOpts);

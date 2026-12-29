@@ -13,6 +13,21 @@
     Object.freeze({ id: "concise", label: "간결", prompt: "간결하게 핵심만 답하세요." }),
     Object.freeze({ id: "formal", label: "격식", prompt: "격식 있고 정중한 문체로 답하세요." }),
     Object.freeze({ id: "friendly", label: "친근", prompt: "친근하고 자연스러운 문체로 답하세요." }),
+    Object.freeze({
+      id: "official_outline",
+      label: "공문서(개조식)",
+      prompt: "한국 행정 공문서 개조식(□, ○, -, · 계층 기호와 명사형 종결)으로 간결하고 명확하게 작성하세요.",
+    }),
+    Object.freeze({
+      id: "draft_doc",
+      label: "기안문",
+      prompt: "한국 행정 기안문 형식(제목, 추진 배경, 주요 내용, 붙임 및 끝 표기)에 맞춰 격식 있게 작성하세요.",
+    }),
+    Object.freeze({
+      id: "press_release",
+      label: "보도자료",
+      prompt: "언론 배포용 보도자료 형식(표제, 부제, 리드 문단, 세부 내용, 붙임)으로 객관적이고 명확하게 작성하세요.",
+    }),
   ]);
   const PRESET_IDS = new Set(PRESETS.map((p) => p.id));
 
@@ -86,10 +101,23 @@
       };
     }
 
+    function ensurePresetOptions(presetEl) {
+      if (!presetEl || typeof document?.createElement !== "function") return;
+      const existing = new Set(Array.from(presetEl.children || []).map((opt) => String(opt?.value ?? "")));
+      for (const preset of PRESETS) {
+        if (existing.has(preset.id)) continue;
+        const opt = document.createElement("option");
+        opt.value = preset.id;
+        opt.textContent = preset.label;
+        presetEl.appendChild(opt);
+      }
+    }
+
     function syncDialog() {
       const presetEl = byId("copilot-instruction-preset");
       const customEl = byId("copilot-custom-instruction");
       if (presetEl) {
+        ensurePresetOptions(presetEl);
         presetEl.value = state.preset;
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(presetEl);
       }
@@ -103,6 +131,7 @@
     function bind({ markDirty } = {}) {
       const presetEl = byId("copilot-instruction-preset");
       const customEl = byId("copilot-custom-instruction");
+      if (presetEl) ensurePresetOptions(presetEl);
       presetEl?.addEventListener?.("change", () => markDirty?.());
       customEl?.addEventListener?.("input", () => markDirty?.());
     }

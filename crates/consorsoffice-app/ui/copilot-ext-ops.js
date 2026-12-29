@@ -25,7 +25,8 @@
   const MAX_HWP_COMMENT_BYTES = 8 * 1024;
   const HWP_CHANGE_DEBOUNCE_MS = 350;
   const FORBIDDEN_FIELD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-  const FIELD_CONTROL_RE = /[\u0000-\u001F\u007F]/;
+  const FIELD_CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\uFFFE\uFFFF]/;
+  const FIELD_VALUE_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF]/;
   const UTF8_ENC = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const utf8Bytes = (text) => (UTF8_ENC ? UTF8_ENC.encode(String(text ?? "")).byteLength : String(text ?? "").length * 3);
   const clipUtf8 = (text, maxBytes) => {
@@ -76,6 +77,9 @@
         throw new Error(`HWP 양식 필드 이름이 허용 상한(${MAX_HWP_TEMPLATE_KEY_BYTES}B)을 초과했습니다.`);
       }
       const value = String(rawVal ?? "");
+      if (FIELD_VALUE_CONTROL_RE.test(value)) {
+        throw new Error(`HWP 양식 필드 값에 허용되지 않는 제어문자가 포함되어 있습니다: ${name}`);
+      }
       const valBytes = utf8Bytes(value);
       if (valBytes > MAX_HWP_TEMPLATE_VAL_BYTES) {
         throw new Error(`HWP 양식 필드 값이 허용 상한(${MAX_HWP_TEMPLATE_VAL_BYTES}B)을 초과했습니다.`);
@@ -851,8 +855,64 @@
           : (op?.fields && typeof op.fields === "object"
             ? Object.entries(op.fields).map(([name, value]) => ({ name, value }))
             : []);
-        const summary = rawFields.slice(0, 6).map((f) => `${String(f?.name ?? f?.field ?? "")}: ${String(f?.value ?? f?.text ?? "")}`).join("\n");
-        entries.push(change("replace", `양식 필드 채우기 (${rawFields.length}건)`, "", summary, { module: "HWP", paragraphIndex: 0 }, { op, hwpIndex: 0 }));
+        const buildFieldPreviewState = (fieldMap, hasKnownFields) => {
+          const rows = rawFields.map((f) => {
+            const name = String(f?.name ?? f?.field ?? f?.key ?? "").trim();
+            const after = String(f?.value ?? f?.text ?? "");
+            const known = hasKnownFields && fieldMap && Object.hasOwn(fieldMap, name);
+            const before = known ? String(fieldMap[name] ?? "") : "";
+            const missing = Boolean(hasKnownFields && name && !known);
+            return { name, before, after, missing };
+          });
+          const missingFields = rows.filter((r) => r.missing).map((r) => r.name);
+          const beforeText = rows.slice(0, 8).map((r) => `${r.name}: ${r.before}`).join("\n");
+          const afterText = rows.slice(0, 8).map((r) => `${r.name}: ${r.after}`).join("\n");
+          const missingWarning = missingFields.length > 0
+            ? `문서에 없는 필드 ${missingFields.length}건: ${missingFields.join(", ")}`
+            : "";
+          return { rows, missingFields, beforeText, afterText, missingWarning };
+        };
+        const hasCached = Boolean(
+          cachedHwpFields
+          && (!cachedHwpSnapshot || cachedHwpFields.documentGeneration === cachedHwpSnapshot.documentGeneration || cachedHwpFields.fields.length > 0),
+        );
+        const initial = buildFieldPreviewState(cachedHwpFields?.fieldMap || null, hasCached);
+        const entry = change(
+          "replace",
+          `양식 필드 채우기 (${rawFields.length}건)`,
+          initial.beforeText,
+          initial.afterText,
+          { module: "HWP", paragraphIndex: 0 },
+          {
+            op,
+            hwpIndex: 0,
+            before: initial.beforeText,
+            after: initial.afterText,
+            templateFields: initial.rows,
+            missingFields: initial.missingFields,
+            missingWarning: initial.missingWarning,
+          },
+        );
+        entries.push(entry);
+        if (!hasCached && getEmbedHwpHost()) {
+          void readHwpFieldsTool()
+            .then((res) => {
+              if (!res || !res.fieldMap) return;
+              const hydrated = buildFieldPreviewState(res.fieldMap, true);
+              entry.before = hydrated.beforeText;
+              entry.after = hydrated.afterText;
+              entry.templateFields = hydrated.rows;
+              entry.missingFields = hydrated.missingFields;
+              entry.missingWarning = hydrated.missingWarning;
+              const diffFn = host.__CONSORSOFFICE_COPILOT_DIFF__?.diffSegments;
+              if (typeof diffFn === "function") {
+                entry.segments = diffFn(clipCodePoints(hydrated.beforeText, 600), clipCodePoints(hydrated.afterText, 600));
+              }
+              entry.onBeforeHydrated?.(entry);
+              deps.onHwpDiffHydrated?.(entry);
+            })
+            .catch(() => {});
+        }
         return;
       }
       if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
@@ -917,10 +977,49 @@
       if (kind === "doc.table_patch_rows") {
         const idx = Number(op?.index);
         if (!Number.isInteger(idx) || idx < 0) return;
+        const controlIndex = Math.max(0, Number(op?.controlIndex ?? op?.tableIndex ?? 0) || 0);
         const rows = Array.isArray(op?.rows) ? op.rows : [];
         const startRow = Math.max(0, Number(op?.startRow) || 0);
-        const summary = rows.slice(0, 4).map((r) => (Array.isArray(r) ? r.map((c) => plainTextFromDocItem(String(c ?? ""))).join(" | ") : "")).join("\n");
-        entries.push(change("replace", `문단 ${idx + 1} 표 행 패치 (${rows.length}행, 시작 ${startRow + 1}행)`, "", summary, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        const formatRowLine = (rowNum, cells) => `[행 ${rowNum + 1}] ${(Array.isArray(cells) ? cells : []).map((c) => plainTextFromDocItem(String(c ?? ""))).join(" | ")}`;
+        const afterSummary = rows.slice(0, 8).map((r, offset) => formatRowLine(startRow + offset, r)).join("\n");
+        const entry = change(
+          "replace",
+          `문단 ${idx + 1} 표 행 패치 (${rows.length}행, 시작 ${startRow + 1}행)`,
+          "",
+          afterSummary,
+          { module: "HWP", paragraphIndex: idx },
+          { op, hwpIndex: idx, before: "", after: afterSummary },
+        );
+        entries.push(entry);
+        if (getEmbedHwpHost() && rows.length > 0) {
+          void readHwpTableRowsTool({
+            index: idx,
+            controlIndex,
+            startRow,
+            rowCount: Math.max(1, Math.min(8, rows.length)),
+          })
+            .then((res) => {
+              const existingRows = Array.isArray(res?.rows) ? res.rows : [];
+              if (existingRows.length === 0) return;
+              const byRow = new Map();
+              for (const r of existingRows) {
+                const rn = Number(r?.row);
+                if (Number.isInteger(rn) && rn >= 0) byRow.set(rn, Array.isArray(r?.cells) ? r.cells : []);
+              }
+              const beforeSummary = rows.slice(0, 8).map((_r, offset) => {
+                const rn = startRow + offset;
+                return formatRowLine(rn, byRow.get(rn) || []);
+              }).join("\n");
+              entry.before = beforeSummary;
+              const diffFn = host.__CONSORSOFFICE_COPILOT_DIFF__?.diffSegments;
+              if (typeof diffFn === "function") {
+                entry.segments = diffFn(clipCodePoints(beforeSummary, 600), clipCodePoints(afterSummary, 600));
+              }
+              entry.onBeforeHydrated?.(entry);
+              deps.onHwpDiffHydrated?.(entry);
+            })
+            .catch(() => {});
+        }
         return;
       }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -1292,17 +1391,21 @@
       return res?.ok ? { appliedLength: res.appliedLength, cursorOffset: res.cursorOffset, caret: frameCaretRect(frame, res.caret) } : null;
     }
 
-    async function highlightHwpTarget(spec = {}) {
+    async function highlightHwpTarget(specOrIdx = {}, maybeOpts = null) {
       const hwp = getEmbedHwpHost();
       if (!hwp) return false;
-      const idx = Number.isInteger(Number(spec?.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
-      const label = spec?.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
+      const spec = typeof specOrIdx === "number"
+        ? { ...(maybeOpts && typeof maybeOpts === "object" ? maybeOpts : {}), paragraphIndex: specOrIdx }
+        : (specOrIdx && typeof specOrIdx === "object" ? specOrIdx : {});
+      const idx = Number.isInteger(Number(spec.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
+      const label = spec.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
       const payload = {
         paragraphIndex: idx,
-        ...(Number.isInteger(Number(spec?.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
-        ...(Number.isInteger(Number(spec?.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(Number.isInteger(Number(spec.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
+        ...(Number.isInteger(Number(spec.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
         ...(label ? { label } : {}),
-        ...(typeof spec?.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
+        ...(typeof spec.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
+        ...(typeof spec.autoScroll === "boolean" ? { autoScroll: spec.autoScroll } : {}),
       };
       try {
         await hwp.call("highlightTarget", payload);
@@ -1365,6 +1468,39 @@
         items: Array.isArray(outline?.items) ? outline.items : [],
         styles: Array.isArray(styles) ? styles : [],
       };
+    }
+
+    let cachedHwpFields = null;
+
+    async function readHwpFieldsTool(_args = {}) {
+      const hwp = getEmbedHwpHost();
+      if (!hwp) return { fields: [], fieldMap: Object.create(null), count: 0, lines: [], documentGeneration: 0 };
+      const res = await callHwpBridgeMethod(hwp, "listTemplateFields", {});
+      const rawList = Array.isArray(res?.fields)
+        ? res.fields
+        : (res?.fields && typeof res.fields === "object"
+          ? Object.entries(res.fields).map(([name, value]) => ({ name, value }))
+          : []);
+      const fields = [];
+      const fieldMap = Object.create(null);
+      for (const item of rawList.slice(0, MAX_HWP_TEMPLATE_FIELDS)) {
+        if (!item || typeof item !== "object") continue;
+        const name = String(item.name ?? item.field ?? item.key ?? "").trim();
+        if (!name || FORBIDDEN_FIELD_KEYS.has(name)) continue;
+        const value = String(item.value ?? item.text ?? "");
+        fields.push({ name, value });
+        fieldMap[name] = value;
+      }
+      const lines = fields.map((f) => `  ${f.name}: ${f.value}`);
+      const out = {
+        fields,
+        fieldMap,
+        count: fields.length,
+        lines,
+        documentGeneration: Number(res?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
+      };
+      cachedHwpFields = out;
+      return out;
     }
 
     async function readHwpTableRowsTool(args = {}) {
@@ -1985,6 +2121,7 @@
       locateHwpTarget,
       readDocBlocksTool,
       readHwpOutlineTool,
+      readHwpFieldsTool,
       readHwpTableRowsTool,
       readBaseRecordsTool: (args) => host.__CONSORSOFFICE_BASE_BOARD_HOST__?.readBaseRecordsTool?.(args) || "테이블이 비어 있습니다.",
       extractPdfContext,

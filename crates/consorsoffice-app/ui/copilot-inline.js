@@ -119,6 +119,13 @@
     { id: "continue", label: "이어 쓰기", prompt: "이어서 써 줘", icon: "pencil", keywords: ["이어", "계속", "초안", "continue", "write"] },
   ]);
 
+  const SHEET_SELECTION_COMMANDS = Object.freeze([
+    { id: "sheet_formula", label: "수식 생성", prompt: "선택한 범위에 맞는 수식을 생성해 줘" },
+    { id: "sheet_unmerge_fill", label: "병합셀 채우기", prompt: "선택한 범위의 병합된 셀을 해제하고 위 값으로 채워 줘" },
+    { id: "sheet_normalize", label: "열 정리", prompt: "선택한 열의 날짜·숫자·공백 형식을 정리해 줘" },
+    { id: "sheet_explain_error", label: "오류 설명", prompt: "선택한 범위의 수식 오류 원인과 해결 방법을 설명해 줘" },
+  ]);
+
   const PAGES_SHORTCUT_HINT = Object.freeze({
     mac: "새 메모 ⇧⌘K · 인라인 편집 ⌥⌘K",
     other: "새 메모 Ctrl+Shift+K · 인라인 편집 Ctrl+Alt+K",
@@ -587,7 +594,11 @@
       if (!bar || !input) return false;
 
       previousFocus = document.activeElement;
-      const target = options.target !== undefined ? options.target : captureInlineTarget(mod);
+      const target = options.target !== undefined
+        ? options.target
+        : (captureInlineTarget(mod) || (mod === "SHEET" || mod === "HWP"
+          ? { selection: { range: copilotActions?.getSelectionLabel?.(mod) || (mod === "SHEET" ? "A1" : "현재 문서") } }
+          : null));
       const label = target?.selection?.range || copilotActions.getSelectionLabel(mod) || (mod === "DOC" ? "현재 문서" : mod);
       inlineState = { mod, target, label };
       inlineOpen = true;
@@ -606,11 +617,13 @@
       }
 
       if (chipsRow) {
-        const showChips = Boolean(target && (mod === "DOC" || mod === "HWP" || mod === "SLIDE"));
+        const showChips = Boolean(target && (mod === "DOC" || mod === "HWP" || mod === "SHEET" || mod === "SLIDE"));
         chipsRow.hidden = !showChips;
         if (showChips) {
-          const cmds = (selectionCommands || []).filter((c) => !c.docOnly || mod === "DOC");
-          const nodes = cmds.map(({ id, label: cmdLabel }) => {
+          const cmds = mod === "SHEET"
+            ? SHEET_SELECTION_COMMANDS
+            : (selectionCommands || []).filter((c) => !c.docOnly || mod === "DOC");
+          const nodes = cmds.map(({ id, label: cmdLabel, prompt: cmdPrompt }) => {
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "eo-copilot-chip-btn";
@@ -622,7 +635,7 @@
               const mentions = inlineMentions?.getMentions?.() || [];
               const images = inlineMentions?.getImages?.() || [];
               closeInline(false);
-              if (st) onRunRequest?.({ prompt: cmdLabel, command: id, target: st.target, mode: "edit", mod: st.mod, mentions, ...(images.length > 0 ? { images } : {}) });
+              if (st) onRunRequest?.({ prompt: cmdPrompt || cmdLabel, command: id, target: st.target, mode: "edit", mod: st.mod, mentions, ...(images.length > 0 ? { images } : {}) });
             });
             return btn;
           });

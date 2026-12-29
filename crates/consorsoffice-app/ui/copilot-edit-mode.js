@@ -654,10 +654,10 @@
     }
   }
 
-  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 충돌 검토는 내 수정 유지·AI 병합 커밋·거절, 초안은 유지·되돌리기. */
+  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 충돌 검토는 내 수정 유지·함께 적용·거절, 초안은 유지·되돌리기. */
   function reviewActions(change) {
     if (change?.state === "conflict") {
-      return [["keep_mine", "내 수정 유지"], ["merge_ai", "AI 병합 커밋"], ["discard", "거절"]];
+      return [["keep_mine", "내 수정 유지"], ["merge_ai", "함께 적용"], ["discard", "거절"]];
     }
     if (change?.state === "pending") {
       const multi = pendingCount(change) >= 2;

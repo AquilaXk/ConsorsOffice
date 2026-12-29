@@ -586,7 +586,11 @@
         });
       }
 
-      if (rawDocDelta) {
+      const canStoreDocDeltaOnly = Boolean(
+        rawDocDelta
+        && isDocBlockDeltaCollapsible(rawDocDelta)
+      );
+      if (canStoreDocDeltaOnly) {
         const explicitLocs = normalizeLocations(locations, mod);
         let locs = explicitLocs;
         let changeTotal = explicitLocs.length;
@@ -786,7 +790,11 @@
         });
       }
 
-      if (rawDocDelta) {
+      const canStoreDocDeltaOnly = Boolean(
+        rawDocDelta
+        && isDocBlockDeltaCollapsible(rawDocDelta)
+      );
+      if (canStoreDocDeltaOnly) {
         let locs = normalizeLocations(locations, mod);
         let changeTotal = locs.length;
         if (!locs.length) {
@@ -876,16 +884,16 @@
 
     function inspectRevertAi(revisionId) {
       const idx = findIndexById(revisionId);
-      if (idx < 0) return { ok: false, reason: "리비전을 찾을 수 없습니다." };
+      if (idx < 0) return { ok: false, reason: "편집 기록을 찾을 수 없습니다." };
       const rev = entries[idx];
       if (rev.actor !== "ai" || rev.kind !== "edit") {
-        return { ok: false, reason: "AI 편집 리비전만 이 방식으로 되돌릴 수 있습니다." };
+        return { ok: false, reason: "AI 편집 기록만 이 방식으로 되돌릴 수 있습니다." };
       }
       if (rev.revertedById) {
         return { ok: false, reason: "이미 되돌린 AI 편집입니다." };
       }
       if (!rev.beforeSnapshot && !rev.sheetDeltaRecord && !rev.docBlockDelta && !rev.hwpEmbed) {
-        return { ok: false, reason: "되돌릴 이전 스냅숏이 없습니다." };
+        return { ok: false, reason: "되돌릴 이전 시점이 없습니다." };
       }
       const subsequentHuman = entries
         .slice(idx + 1)
@@ -1022,17 +1030,60 @@
       return { ok: true, revision: appended };
     }
 
+    function isCollapsibleDocDeltaMap(targetByIndex) {
+      // Fail-closed: mixed deletions at indices <= any written/retained index (or non-contiguous delete holes)
+      // would cause index-shift corruption in `applyDocBlockDelta`; return false to force full snapshot fallback.
+      const nullIndices = [];
+      let maxWriteIdx = -1;
+      for (const [index, node] of targetByIndex.entries()) {
+        if (node === null || node === undefined) nullIndices.push(index);
+        else if (index > maxWriteIdx) maxWriteIdx = index;
+      }
+      if (nullIndices.length === 0) return true;
+      nullIndices.sort((a, b) => a - b);
+      if (nullIndices[0] <= maxWriteIdx) return false;
+      for (let i = 1; i < nullIndices.length; i += 1) {
+        if (nullIndices[i] !== nullIndices[i - 1] + 1) return false;
+      }
+      return true;
+    }
+
+    function isDocBlockDeltaListCollapsible(list) {
+      if (!Array.isArray(list)) return false;
+      const map = new Map();
+      for (const item of list) {
+        if (!item || !Number.isInteger(item.index) || item.index < 0) return false;
+        map.set(item.index, item.node);
+      }
+      return isCollapsibleDocDeltaMap(map);
+    }
+
+    function isDocBlockDeltaCollapsible(delta) {
+      if (!delta || typeof delta !== "object") return false;
+      return isDocBlockDeltaListCollapsible(delta.beforeBlocks) && isDocBlockDeltaListCollapsible(delta.afterBlocks);
+    }
+
     function collapseDocBlockDeltaChain(targetIdx, targetMode) {
       const targetMod = entries[targetIdx]?.docBlockDelta?.module || entries[targetIdx]?.module || "DOC";
       const targetByIndex = new Map();
       let baseSnapshotToRestore = null;
+      let sawStructuralDeleteInChain = false;
       const applyList = (list) => {
-        if (!Array.isArray(list)) return;
+        if (!Array.isArray(list)) return false;
+        let maxIdxInStep = -1;
+        let minNullInStep = Infinity;
         for (const item of list) {
-          if (item && Number.isInteger(item.index) && item.index >= 0) {
-            targetByIndex.set(item.index, item.node);
+          if (!item || !Number.isInteger(item.index) || item.index < 0) return false;
+          if (item.index > maxIdxInStep) maxIdxInStep = item.index;
+          if (item.node === null || item.node === undefined) {
+            if (item.index < minNullInStep) minNullInStep = item.index;
           }
+          targetByIndex.set(item.index, item.node);
         }
+        if (minNullInStep < Infinity && minNullInStep < maxIdxInStep) {
+          sawStructuralDeleteInChain = true;
+        }
+        return true;
       };
       if (targetMode === "before") {
         // If any subsequent entry stored a full beforeSnapshot, restore the earliest one first
@@ -1050,17 +1101,33 @@
           baseSnapshotToRestore = entries[earliestFullSnapIdx].beforeSnapshot;
         }
         for (let i = startIdx; i >= targetIdx; i -= 1) {
-          if (!entries[i].docBlockDelta) return null;
-          applyList(entries[i].docBlockDelta.beforeBlocks);
+          const delta = entries[i].docBlockDelta;
+          if (!delta || (delta.module && delta.module !== targetMod)) return null;
+          if (!applyList(delta.beforeBlocks)) return null;
         }
       } else if (targetIdx < entries.length - 1) {
-        for (let i = entries.length - 1; i > targetIdx; i -= 1) {
-          if (!entries[i].docBlockDelta) return null;
-          applyList(entries[i].docBlockDelta.beforeBlocks);
+        let earliestFullSnapIdx = -1;
+        for (let i = targetIdx + 1; i < entries.length; i += 1) {
+          if (!entries[i].docBlockDelta && entries[i].beforeSnapshot) {
+            earliestFullSnapIdx = i;
+            break;
+          }
+        }
+        const startIdx = earliestFullSnapIdx >= 0 ? earliestFullSnapIdx - 1 : entries.length - 1;
+        if (earliestFullSnapIdx >= 0) {
+          baseSnapshotToRestore = entries[earliestFullSnapIdx].beforeSnapshot;
+        }
+        for (let i = startIdx; i > targetIdx; i -= 1) {
+          const delta = entries[i].docBlockDelta;
+          if (!delta || (delta.module && delta.module !== targetMod)) return null;
+          if (!applyList(delta.beforeBlocks)) return null;
         }
       } else if (entries[targetIdx].docBlockDelta) {
-        applyList(entries[targetIdx].docBlockDelta.afterBlocks);
+        if (!applyList(entries[targetIdx].docBlockDelta.afterBlocks)) return null;
       } else {
+        return null;
+      }
+      if (sawStructuralDeleteInChain || !isCollapsibleDocDeltaMap(targetByIndex)) {
         return null;
       }
       const indices = Array.from(targetByIndex.keys()).sort((a, b) => a - b);
@@ -1084,7 +1151,9 @@
         await restoreSnapshot(cloneSnapshot(targetPatch.baseSnapshotToRestore), undefined, { keepProtections: true, source: "undo" });
       }
       let beforeBlocks = [];
-      if (typeof applyDocBlockDelta === "function") {
+      if (targetPatch.afterBlocks.length === 0) {
+        beforeBlocks = [];
+      } else if (typeof applyDocBlockDelta === "function") {
         const res = await applyDocBlockDelta(targetPatch, {
           direction: targetMode,
           module,
@@ -1103,11 +1172,14 @@
             index: item.index,
             node: prevNode === undefined || prevNode === null ? prevNode : cloneSnapshot(prevNode),
           });
-          if (item.node === undefined || item.node === null) {
-            if (item.index < nodes.length) nodes[item.index] = null;
-          } else {
-            nodes[item.index] = cloneSnapshot(item.node);
-          }
+        }
+        const toRemove = targetPatch.afterBlocks.filter((it) => it.node === undefined || it.node === null).sort((a, b) => b.index - a.index);
+        const toWrite = targetPatch.afterBlocks.filter((it) => it.node !== undefined && it.node !== null).sort((a, b) => a.index - b.index);
+        for (const item of toRemove) {
+          if (item.index < nodes.length) nodes.splice(item.index, 1);
+        }
+        for (const item of toWrite) {
+          nodes[item.index] = cloneSnapshot(item.node);
         }
       } else {
         return null;
@@ -1154,7 +1226,7 @@
       finalizeTailSnapshot();
       const currentSnap = captureSnapshot(false);
       const clonedTarget = cloneSnapshot(targetSnapshot);
-      if (!clonedTarget) return { ok: false, reason: "복제할 스냅숏이 없습니다." };
+      if (!clonedTarget) return { ok: false, reason: "복원할 시점이 없습니다." };
       if (typeof canRestoreSnapshot === "function") {
         const guard = canRestoreSnapshot(clonedTarget);
         if (guard && guard.ok === false) {
@@ -1361,14 +1433,14 @@
     async function restoreRevision(revisionId) {
       finalizeTailSnapshot();
       const idx = findIndexById(revisionId);
-      if (idx < 0) return { ok: false, reason: "리비전을 찾을 수 없습니다." };
+      if (idx < 0) return { ok: false, reason: "편집 기록을 찾을 수 없습니다." };
       const rev = entries[idx];
       if (rev.sheetDeltaRecord || rev.sheetDeltaAfter) {
         const deltaRes = await applySheetDeltaTransition({
           targetIdx: idx,
           targetMode: "after",
           module: rev.module,
-          label: `리비전 #${rev.seq} 복원`,
+          label: `편집 기록 #${rev.seq} 복원`,
           turnId: rev.turnId,
           locations: rev.locations,
           revertedRevisionId: null,
@@ -1382,7 +1454,7 @@
           targetIdx: idx,
           targetMode: "after",
           module: rev.module,
-          label: `리비전 #${rev.seq} 복원`,
+          label: `편집 기록 #${rev.seq} 복원`,
           turnId: rev.turnId,
           locations: rev.locations,
           revertedRevisionId: null,
@@ -1391,11 +1463,11 @@
         });
         if (docRes) return docRes;
       }
-      if (!rev.afterSnapshot) return { ok: false, reason: "복원할 리비전 스냅숏이 없습니다." };
+      if (!rev.afterSnapshot) return { ok: false, reason: "복원할 시점이 없습니다." };
       return applyClonedSnapshot({
         targetSnapshot: rev.afterSnapshot,
         module: rev.module,
-        label: `리비전 #${rev.seq} 복원`,
+        label: `편집 기록 #${rev.seq} 복원`,
         turnId: rev.turnId,
         locations: rev.locations,
         revertedRevisionId: null,
@@ -1531,10 +1603,10 @@
       try {
         const res = await store.restoreRevision(revisionId);
         pendingConfirm = null;
-        if (res.ok) onNotify?.("선택한 리비전을 복제해 복원했습니다");
+        if (res.ok) onNotify?.("선택한 시점으로 복원했습니다");
         else if (res.reason) onNotify?.(res.reason);
       } catch (err) {
-        onNotify?.(String(err?.message || "리비전을 복원하지 못했습니다"));
+        onNotify?.(String(err?.message || "선택한 시점으로 복원하지 못했습니다"));
       } finally {
         working = false;
         render();

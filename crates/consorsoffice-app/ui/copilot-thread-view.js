@@ -173,16 +173,49 @@
       return [up, down];
     }
 
+    const PLAN_STATE_LABELS = Object.freeze({
+      done: "완료",
+      active: "진행 중",
+      pending: "대기",
+    });
+
+    function normalizePlanStep(raw, idx, total, isRunning) {
+      if (raw && typeof raw === "object") {
+        const label = String(raw.label ?? raw.text ?? raw.title ?? "").trim();
+        const rawState = String(raw.status ?? raw.state ?? "").trim().toLowerCase();
+        const state = rawState === "done" || rawState === "completed"
+          ? "done"
+          : (rawState === "active" || rawState === "running" || rawState === "in_progress"
+            ? "active"
+            : (rawState === "pending" || rawState === "queued"
+              ? "pending"
+              : (isRunning ? (idx === total - 1 ? "active" : "done") : "done")));
+        return { label, state };
+      }
+      return {
+        label: String(raw ?? ""),
+        state: isRunning ? (idx === total - 1 ? "active" : "done") : "done",
+      };
+    }
+
     function stepsFold(msg) {
       const steps = Array.isArray(msg.steps) ? msg.steps : [];
       if (steps.length === 0 && !msg.reasoning) return null;
+      const isRunning = Boolean(msg.pending);
+      if (isRunning) {
+        if (!msg._stepsUserToggled) msg.stepsOpen = true;
+      } else if (msg._stepsWasPending && !msg._stepsUserToggled) {
+        msg.stepsOpen = false;
+      }
+      msg._stepsWasPending = isRunning;
+
       const wrap = mkEl("div", "eo-copilot-steps");
       const toggle = mkEl("button", "eo-copilot-steps-toggle");
       toggle.type = "button";
-      toggle.dataset.running = msg.pending ? "true" : "false";
+      toggle.dataset.running = isRunning ? "true" : "false";
       // 진행 중이면 돌아가는 아이콘, 끝나면 체크(원본 `statusIconMap`의 running·complete). 반짝이는 문구는 아래 대기 줄 하나만 둔다.
       const status = mkEl("span", "eo-copilot-steps-status");
-      icons.setIcon(document, status, msg.pending ? "loader" : "check");
+      icons.setIcon(document, status, isRunning ? "loader" : "check");
       toggle.appendChild(status);
       toggle.appendChild(mkEl("span", "eo-copilot-steps-label", stepsLabel(msg)));
       const caret = mkEl("span", "eo-copilot-steps-caret");
@@ -191,8 +224,22 @@
       const panel = mkEl("div", "eo-copilot-steps-panel");
       if (msg.reasoning) panel.appendChild(mkEl("div", "eo-copilot-reasoning", msg.reasoning));
       if (steps.length > 0) {
-        const list = mkEl("ul", "eo-copilot-steps-list");
-        for (const label of steps) list.appendChild(mkEl("li", undefined, label));
+        const list = mkEl("ul", "eo-copilot-steps-list eo-copilot-plan-checklist");
+        list.setAttribute("role", "list");
+        for (let i = 0; i < steps.length; i += 1) {
+          const step = normalizePlanStep(steps[i], i, steps.length, isRunning);
+          const li = mkEl("li", "eo-copilot-plan-item");
+          li.dataset.stepState = step.state;
+          const iconEl = mkEl("span", "eo-copilot-plan-icon");
+          iconEl.setAttribute("aria-hidden", "true");
+          icons.setIcon(document, iconEl, step.state === "done" ? "check" : step.state === "active" ? "loader" : "ellipsis");
+          const badgeEl = mkEl("span", "eo-copilot-plan-badge", PLAN_STATE_LABELS[step.state] || "대기");
+          const textEl = mkEl("span", "eo-copilot-plan-text", step.label);
+          li.appendChild(iconEl);
+          li.appendChild(badgeEl);
+          li.appendChild(textEl);
+          list.appendChild(li);
+        }
         panel.appendChild(list);
       }
       const apply = () => {
@@ -200,6 +247,7 @@
         panel.hidden = !msg.stepsOpen;
       };
       toggle.addEventListener("click", () => {
+        msg._stepsUserToggled = true;
         msg.stepsOpen = !msg.stepsOpen;
         apply();
       });

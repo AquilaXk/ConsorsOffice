@@ -25,7 +25,7 @@
   function formatCellCounter(count, completed) {
     const safe = Math.max(0, Math.floor(Number(count) || 0));
     const formatted = safe.toLocaleString("ko-KR");
-    return completed ? `${formatted}셀 스테이징 완료` : `${formatted}셀 스테이징 중`;
+    return completed ? `${formatted}셀 적용 대기` : `${formatted}셀 미리보기 준비 중`;
   }
 
   function readCssToken(win, document, name, fallback) {

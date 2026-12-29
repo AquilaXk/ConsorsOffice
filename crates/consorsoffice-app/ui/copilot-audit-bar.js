@@ -64,11 +64,22 @@
     return true;
   }
 
-  function applySpectrumControlSizing(btn) {
-    if (!btn?.style?.setProperty) return;
-    btn.style.setProperty("min-height", "var(--control-height-sm)");
-    btn.style.setProperty("font-size", "var(--control-font-size)");
-    btn.style.setProperty("border-radius", "var(--button-radius)");
+  function hasBlockingEscapeOverlay(document, target) {
+    if (!document) return false;
+    if (typeof document.querySelector === "function") {
+      if (document.querySelector("dialog[open]")) return true;
+      if (document.querySelector(".eo-copilot-popup:not([hidden])")) return true;
+      if (document.querySelector("#copilot-model-menu:not([hidden])")) return true;
+    }
+    const inlineEditor = document.getElementById?.("sheet-inline-editor");
+    if (inlineEditor) {
+      const visibleInline = !inlineEditor.hidden && inlineEditor.style?.display !== "none";
+      const focusedInline = document.activeElement === inlineEditor
+        || target === inlineEditor
+        || Boolean(inlineEditor.contains?.(target));
+      if (visibleInline || focusedInline) return true;
+    }
+    return false;
   }
 
   function createFormulaAuditBar({
@@ -102,7 +113,7 @@
     function onDocEscapeKeydown(ev) {
       if (!visible || !ev || ev.key !== "Escape") return;
       if (bar && ev.target && bar.contains?.(ev.target)) return;
-      if (typeof document?.querySelector === "function" && document.querySelector("dialog[open]")) return;
+      if (hasBlockingEscapeOverlay(document, ev.target)) return;
       ev.preventDefault?.();
       ev.stopPropagation?.();
       const isConflict = currentState?.phase === "CONFLICT_REVIEW";
@@ -177,7 +188,6 @@
       btn.className = primary ? "eo-copilot-audit-btn eo-copilot-audit-btn--primary" : "eo-copilot-audit-btn";
       btn.dataset.auditAction = action;
       btn.disabled = busy;
-      applySpectrumControlSizing(btn);
       const textSpan = document.createElement("span");
       textSpan.textContent = label;
       btn.appendChild(textSpan);
@@ -299,8 +309,6 @@
       const table = document.createElement("table");
       table.className = "eo-copilot-audit-sample-table";
       table.setAttribute("aria-label", "변경 표본");
-      table.style?.setProperty?.("font-size", "var(--control-font-size)");
-      table.style?.setProperty?.("color", "var(--ui-text)");
 
       const thead = document.createElement("thead");
       const headRow = document.createElement("tr");
@@ -368,7 +376,6 @@
         if (sheet) jumpBtn.dataset.auditJumpSheet = sheet;
         jumpBtn.textContent = "오류 셀로 이동";
         jumpBtn.disabled = busy;
-        applySpectrumControlSizing(jumpBtn);
         jumpBtn.addEventListener("click", (ev) => {
           ev.stopPropagation?.();
           jumpHandler?.({ sheet, cell, coord: cell, error: code, label });
@@ -392,6 +399,8 @@
       bar = document.createElement("div");
       bar.id = AUDIT_BAR_ID;
       bar.className = "eo-copilot-audit-bar";
+      bar.tabIndex = -1;
+      bar.setAttribute("tabindex", "-1");
       bar.setAttribute("role", "region");
       bar.setAttribute("aria-label", "코파일럿 변경 검토");
       bar.hidden = true;
@@ -426,7 +435,6 @@
       drawerToggleBtn.setAttribute("aria-expanded", "false");
       drawerToggleBtn.setAttribute("aria-controls", AUDIT_DRAWER_ID);
       drawerToggleBtn.hidden = true;
-      applySpectrumControlSizing(drawerToggleBtn);
       drawerToggleBtn.addEventListener("click", (ev) => {
         ev.stopPropagation?.();
         setDrawerExpanded(!drawerOpen);
@@ -463,25 +471,70 @@
       return bar;
     }
 
+    function resolveCanvasBounds(vw) {
+      let shellWidth = 0;
+      const shell = document?.getElementById?.("eo-copilot-shell");
+      if (shell && !shell.hidden) {
+        const rectW = Number(shell.getBoundingClientRect?.().width) || 0;
+        const rawW = Number(shell.offsetWidth) || rectW;
+        if (rawW > 0 && rawW < vw) shellWidth = rawW;
+      }
+      const availW = Math.max(VIEWPORT_PAD_PX * 2 + 120, vw - shellWidth);
+      let minTop = VIEWPORT_PAD_PX;
+      const stage = document?.querySelector?.(".canvas-stage") || document?.getElementById?.("editor-area");
+      const stageTop = Number(stage?.getBoundingClientRect?.().top) || 0;
+      if (stageTop > 0) {
+        minTop = Math.max(minTop, Math.ceil(stageTop) + VIEWPORT_PAD_PX);
+      } else {
+        const ribbonIds = ["ribbon-bar", "icon-toolbar", "style-bar"];
+        let headerBottom = 0;
+        for (const id of ribbonIds) {
+          const el = document?.getElementById?.(id);
+          if (!el || el.hidden) continue;
+          const b = Number(el.getBoundingClientRect?.().bottom) || 0;
+          if (b > headerBottom) headerBottom = b;
+        }
+        const ribbonEl = document?.querySelector?.(".ribbon-bar, .studio-menubar");
+        if (ribbonEl && !ribbonEl.hidden) {
+          const b = Number(ribbonEl.getBoundingClientRect?.().bottom) || 0;
+          if (b > headerBottom) headerBottom = b;
+        }
+        if (headerBottom > 0) minTop = Math.max(minTop, Math.ceil(headerBottom) + VIEWPORT_PAD_PX);
+      }
+      return { availW, minTop };
+    }
+
     function position(anchorRect) {
       if (!bar) return;
       const vw = Number(win?.innerWidth) || document?.documentElement?.clientWidth || 1280;
       const vh = Number(win?.innerHeight) || document?.documentElement?.clientHeight || 800;
+      const { availW, minTop } = resolveCanvasBounds(vw);
       const measuredW = Number(bar.offsetWidth) || APPROX_BAR_WIDTH;
       const measuredH = Number(bar.offsetHeight) || APPROX_BAR_HEIGHT;
-      let left = Math.round((vw - measuredW) / 2);
-      let top = VIEWPORT_PAD_PX + 52;
+      const maxLeft = Math.max(VIEWPORT_PAD_PX, availW - measuredW - VIEWPORT_PAD_PX);
+      let left = Math.round((availW - measuredW) / 2);
+      let top = minTop > VIEWPORT_PAD_PX ? minTop : (VIEWPORT_PAD_PX + 96);
       if (anchorRect && Number.isFinite(Number(anchorRect.left)) && Number.isFinite(Number(anchorRect.top))) {
         left = Number(anchorRect.left);
         const preferredTop = Number(anchorRect.top) - measuredH - BAR_GAP_PX;
-        top = preferredTop >= VIEWPORT_PAD_PX
+        top = preferredTop >= minTop
           ? preferredTop
           : Math.min(vh - measuredH - VIEWPORT_PAD_PX, Number(anchorRect.bottom ?? (anchorRect.top + 24)) + BAR_GAP_PX);
       }
-      left = Math.max(VIEWPORT_PAD_PX, Math.min(vw - measuredW - VIEWPORT_PAD_PX, Math.round(left)));
-      top = Math.max(VIEWPORT_PAD_PX, Math.min(vh - measuredH - VIEWPORT_PAD_PX, Math.round(top)));
+      left = Math.max(VIEWPORT_PAD_PX, Math.min(maxLeft, Math.round(left)));
+      top = Math.max(minTop, Math.min(Math.max(minTop, vh - measuredH - VIEWPORT_PAD_PX), Math.round(top)));
       bar.style.setProperty("left", `${left}px`);
       bar.style.setProperty("top", `${top}px`);
+    }
+
+    function focus() {
+      if (!visible || !bar || typeof bar.focus !== "function") return false;
+      try {
+        bar.focus();
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     function renderButtons(state) {
@@ -489,7 +542,7 @@
       const buttons = [];
       if (state.phase === "CONFLICT_REVIEW") {
         buttons.push(makeButton("keep_mine", "내 수정 유지", { primary: true }));
-        buttons.push(makeButton("merge_ai", "AI 병합 커밋"));
+        buttons.push(makeButton("merge_ai", "함께 적용"));
         buttons.push(makeButton("discard", "거절", { kbdHint: "Esc" }));
       } else if (isDocEditState(state)) {
         buttons.push(makeButton("accept", "적용", { primary: true, kbdHint: "↵" }));
@@ -607,6 +660,7 @@
       show,
       update,
       position,
+      focus,
       setBusy,
       hide,
       destroy,

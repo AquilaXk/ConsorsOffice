@@ -8,6 +8,7 @@
   const MAX_VECTOR_JS_CELLS = 50000;
   const MAX_SYNC_HYDRATION_CELLS = 2048;
   const MAX_VIEWPORT_READ_CELLS = 4096;
+  const MAX_SESSION_MIRROR_CELLS = 16384;
   const COMPARE_INLINE_MAX_CELLS = 1024;
   const JS_VECTOR_CHUNK_ROWS = 4096;
   const MAX_FILTER_ROWS = 200000;
@@ -813,6 +814,10 @@
       const sources = Array.isArray(op.sourceSheets) ? op.sourceSheets.join(", ") : "";
       return change("insert", `시트 병합 (${target})`, "", sources, { module: "SHEET", sheet: target, range: "A1" });
     }
+    if (kind === "sheet.unmerge_fill") {
+      const range = String(op.range || "").toUpperCase();
+      return change("replace", `병합 해제 후 채우기 ${range}`.trim(), "", range, { module: "SHEET", sheet, range });
+    }
     if (kind === "sheet.add_sheet") {
       const name = String(op.name || "");
       return change("insert", `시트 추가 (${name})`, "", name, { module: "SHEET", sheet: name, range: "A1" });
@@ -922,6 +927,11 @@
       }
       if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column") {
         return snapshotRangeState(store, op.range);
+      }
+      if (kind === "sheet.unmerge_fill") {
+        const box = parseRangeBox1(op.range);
+        const merges = box && layout?.mergesIn ? layout.mergesIn(sheet, box.r1, box.c1, box.r2, box.c2) : [];
+        return [snapshotRangeState(store, op.range), merges];
       }
       if (kind === "sheet.merge_by_schema") {
         const srcs = Array.isArray(op?.sourceSheets) ? op.sourceSheets : [];
@@ -1047,10 +1057,12 @@
     return { query: args.query, truncated, lines };
   }
 
-  const VECTOR_SHEET_KINDS = new Set(["sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema"]);
+  const VECTOR_SHEET_KINDS = new Set([
+    "sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema", "sheet.unmerge_fill",
+  ]);
   const EXTENDED_SHEET_KINDS = new Set([
     "sheet.table", "sheet.pivot", "sheet.cond_format", "sheet.sort_filter", "sheet.structure", "sheet.note",
-    "sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema",
+    "sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema", "sheet.unmerge_fill",
     "sheet.add_sheet", "sheet.delete_sheet", "sheet.rename_sheet",
   ]);
 
@@ -1080,6 +1092,39 @@
     });
   }
 
+  function isValidYmd(y, mo, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(mo) || !Number.isInteger(d)) return false;
+    if (y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+
+  function formatIsoYmd(y, mo, d) {
+    return `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
+  function spreadsheetSerialToIso(serial) {
+    const whole = Math.floor(serial);
+    if (!Number.isFinite(whole) || whole < 1 || whole > 2958465 || whole === 60) return null;
+    // Standard 1900 spreadsheet date system: serial 1..59 map to 1900-01-01..1900-02-28; serial >= 61 offsets from 1899-12-30.
+    const baseMs = whole < 60 ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30);
+    const dt = new Date(baseMs + whole * 86400000);
+    return formatIsoYmd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+
+  const KO_UNIT_MULTIPLIERS = Object.freeze([
+    ["억원", 1e8],
+    ["억", 1e8],
+    ["천만원", 1e7],
+    ["백만원", 1e6],
+    ["십만원", 1e5],
+    ["만원", 1e4],
+    ["만", 1e4],
+    ["천원", 1e3],
+    ["천", 1e3],
+    ["원", 1],
+  ]);
+
   function applyJsNormalizer(rawVal, normalizer) {
     const s = String(rawVal ?? "");
     if (s === "") return { value: "", warned: false };
@@ -1088,16 +1133,68 @@
     if (normalizer === "uppercase") return { value: s.toUpperCase(), warned: false };
     if (normalizer === "lowercase") return { value: s.toLowerCase(), warned: false };
     if (normalizer === "number_clean") {
-      const cleaned = s.trim().replace(/[₩$€£¥,\s]/g, "").replace(/원$/, "");
-      if (cleaned === "" || !Number.isFinite(Number(cleaned))) return { value: s, warned: true, reason: "숫자 변환 불가" };
-      return { value: String(Number(cleaned)), warned: false };
+      let body = s.trim();
+      let isAccountingNeg = false;
+      const parenMatch = /^\((.+)\)$/.exec(body);
+      if (parenMatch) {
+        isAccountingNeg = true;
+        body = parenMatch[1].trim();
+      } else if (/^[₩$€£¥]\s*\((.+)\)$/.test(body)) {
+        isAccountingNeg = true;
+        body = body.replace(/^[₩$€£¥]\s*\((.+)\)$/, "$1").trim();
+      }
+      body = body.replace(/[₩$€£¥,\s]/g, "");
+      let multiplier = 1;
+      for (const [suffix, factor] of KO_UNIT_MULTIPLIERS) {
+        if (body.endsWith(suffix)) {
+          multiplier = factor;
+          body = body.slice(0, -suffix.length);
+          break;
+        }
+      }
+      if (body === "" || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(body)) {
+        return { value: s, warned: true, reason: "숫자 변환 불가" };
+      }
+      const baseNum = Number(body);
+      if (!Number.isFinite(baseNum)) return { value: s, warned: true, reason: "숫자 변환 불가" };
+      const signed = isAccountingNeg ? -Math.abs(baseNum) : baseNum;
+      const scaled = signed * multiplier;
+      if (!Number.isFinite(scaled)) return { value: s, warned: true, reason: "숫자 변환 불가" };
+      const cleanNum = Number(scaled.toPrecision(12));
+      return { value: String(Object.is(cleanNum, -0) ? 0 : cleanNum), warned: false };
     }
     if (normalizer === "date_iso") {
-      const m = /^(\d{4})[./\-년\s]+(\d{1,2})[./\-월\s]+(\d{1,2})일?$/.exec(s.trim());
-      if (!m) return { value: s, warned: true, reason: "날짜 형식 불일치" };
-      const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-      if (mo < 1 || mo > 12 || d < 1 || d > 31) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
-      return { value: `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, warned: false };
+      const trimmed = s.trim();
+      // 1. YYYY.MM.DD / YYYY-MM-DD / YYYY/MM/DD / YYYY년 M월 D일
+      let m = /^(\d{4})[./\-년\s]+(\d{1,2})[./\-월\s]+(\d{1,2})일?$/.exec(trimmed);
+      if (m) {
+        const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+        if (!isValidYmd(y, mo, d)) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
+        return { value: formatIsoYmd(y, mo, d), warned: false };
+      }
+      // 2. Short-year YY.MM.DD / YY-MM-DD / YY/MM/DD / YY년 M월 D일
+      m = /^(\d{2})[./\-년\s]+(\d{1,2})[./\-월\s]+(\d{1,2})일?$/.exec(trimmed);
+      if (m) {
+        const yy = Number(m[1]);
+        const y = yy >= 70 ? 1900 + yy : 2000 + yy;
+        const mo = Number(m[2]), d = Number(m[3]);
+        if (!isValidYmd(y, mo, d)) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
+        return { value: formatIsoYmd(y, mo, d), warned: false };
+      }
+      // 3. MM/DD/YYYY (US slash date)
+      m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+      if (m) {
+        const mo = Number(m[1]), d = Number(m[2]), y = Number(m[3]);
+        if (!isValidYmd(y, mo, d)) return { value: s, warned: true, reason: "유효하지 않은 날짜" };
+        return { value: formatIsoYmd(y, mo, d), warned: false };
+      }
+      // 4. Spreadsheet serial date (1..2958465)
+      if (/^\d{1,7}(?:\.\d+)?$/.test(trimmed)) {
+        const serial = Number(trimmed);
+        const iso = spreadsheetSerialToIso(serial);
+        if (iso) return { value: iso, warned: false };
+      }
+      return { value: s, warned: true, reason: "날짜 형식 불일치" };
     }
     if (normalizer === "phone_kr") {
       const digits = s.replace(/\D+/g, "");
@@ -1111,6 +1208,17 @@
   }
 
   const sessionBackedByStore = new WeakMap();
+  const sessionMirrorLruByStore = new WeakMap();
+
+  function getSessionMirrorLru(sheetDataStore, create = false) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return null;
+    let lru = sessionMirrorLruByStore.get(sheetDataStore);
+    if (!lru && create) {
+      lru = new Map();
+      sessionMirrorLruByStore.set(sheetDataStore, lru);
+    }
+    return lru || null;
+  }
 
   function getSessionBackedMap(sheetDataStore, create = false) {
     if (!sheetDataStore || typeof sheetDataStore !== "object") return null;
@@ -1150,9 +1258,21 @@
 
   function clearSessionBackedRanges(sheetDataStore, sheetName = null) {
     const map = getSessionBackedMap(sheetDataStore, false);
-    if (!map) return;
-    if (sheetName) map.delete(sheetName);
-    else map.clear();
+    if (map) {
+      if (sheetName) map.delete(sheetName);
+      else map.clear();
+    }
+    const lru = getSessionMirrorLru(sheetDataStore, false);
+    if (lru) {
+      if (!sheetName) {
+        lru.clear();
+      } else {
+        const prefix = `${sheetName}\0`;
+        for (const key of [...lru.keys()]) {
+          if (key.startsWith(prefix)) lru.delete(key);
+        }
+      }
+    }
   }
 
   function hasFilteredHiddenRowsOnSheet(sheetName, deps) {
@@ -1220,11 +1340,12 @@
     sheetController,
     viewportRange,
     overscanRows = 16,
+    maxCachedCells = MAX_SESSION_MIRROR_CELLS,
   } = {}) {
-    if (!sheet || !sheetDataStore || !store) return { ok: false, syncedCount: 0, syncedRefs: [] };
+    if (!sheet || !sheetDataStore || !store) return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0 };
     const hasReadViewport = typeof store.readViewport === "function";
     const hasCallAction = typeof store.callSheetAction === "function";
-    if (!hasReadViewport && !hasCallAction) return { ok: false, syncedCount: 0, syncedRefs: [] };
+    if (!hasReadViewport && !hasCallAction) return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0 };
 
     const { parseRef } = host.__CONSORSOFFICE_SHEET_REFS__ || {};
     const vr = viewportRange || sheetController?.getCanvasOverlay?.()?.getVisibleRowRange?.() || { r0: 1, r1: 60, c0: 1, c1: 26 };
@@ -1254,11 +1375,11 @@
         ? await store.readViewport(req)
         : await store.callSheetAction({ sessionAction: "readViewport", ...req });
     } catch {
-      return { ok: false, syncedCount: 0, syncedRefs: [], range: req };
+      return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
     const payload = res?.answer && typeof res.answer === "object" ? res.answer : res;
     if (!payload || payload.ok === false || payload.refused) {
-      return { ok: false, syncedCount: 0, syncedRefs: [], range: req };
+      return { ok: false, syncedCount: 0, syncedRefs: [], evictedCount: 0, range: req };
     }
     const cells = Array.isArray(payload.cells)
       ? payload.cells
@@ -1266,6 +1387,7 @@
         ? payload.deltaCells
         : [];
     const targetMap = Object.hasOwn(sheetDataStore, sheet) ? sheetDataStore[sheet] : (sheetDataStore[sheet] = Object.create(null));
+    const lru = getSessionMirrorLru(sheetDataStore, true);
     const syncedRefs = [];
     const cap = Math.min(cells.length, MAX_VIEWPORT_READ_CELLS);
     for (let i = 0; i < cap; i += 1) {
@@ -1275,8 +1397,11 @@
       const map = Object.hasOwn(sheetDataStore, cellSheet) ? sheetDataStore[cellSheet] : (sheetDataStore[cellSheet] = Object.create(null));
       const raw = String(d.raw ?? "");
       const val = d.value !== undefined && d.value !== null ? String(d.value) : (raw.startsWith("=") ? "" : raw);
+      const p = parseRef?.(d.cell);
+      const lruKey = `${cellSheet}\0${d.cell}`;
       if (raw === "" && val === "") {
         delete map[d.cell];
+        lru?.delete(lruKey);
       } else {
         const prev = map[d.cell];
         map[d.cell] = {
@@ -1284,13 +1409,35 @@
           value: val,
           formula: raw.startsWith("=") ? raw : "",
         };
+        if (lru) {
+          lru.delete(lruKey);
+          lru.set(lruKey, { sheet: cellSheet, cell: d.cell, row: p?.row || 0, col: p?.col || 0 });
+        }
       }
-      const p = parseRef?.(d.cell);
       if (p && sheetRowCounts && p.row > (sheetRowCounts[cellSheet] || 12)) sheetRowCounts[cellSheet] = p.row;
       if (cellSheet === sheet) syncedRefs.push(d.cell);
     }
+
+    // Bounded LRU/window eviction: keep offscreen session-backed mirror memory capped at <= 16,384 cells.
+    const cacheCap = Math.max(1, Math.min(MAX_SESSION_MIRROR_CELLS, Math.floor(Number(maxCachedCells) || MAX_SESSION_MIRROR_CELLS)));
+    let evictedCount = 0;
+    if (lru && lru.size > cacheCap) {
+      for (const [key, meta] of lru.entries()) {
+        if (lru.size <= cacheCap) break;
+        const inActiveViewport = meta.sheet === sheet
+          && meta.row >= rowStart && meta.row <= rowEnd
+          && meta.col >= colStart && meta.col <= colEnd;
+        if (inActiveViewport) continue;
+        lru.delete(key);
+        const ownerMap = sheetDataStore[meta.sheet];
+        if (ownerMap && Object.hasOwn(ownerMap, meta.cell)) {
+          delete ownerMap[meta.cell];
+          evictedCount += 1;
+        }
+      }
+    }
     void targetMap;
-    return { ok: true, syncedCount: syncedRefs.length, syncedRefs, range: req };
+    return { ok: true, syncedCount: syncedRefs.length, syncedRefs, evictedCount, cachedCount: lru ? lru.size : 0, range: req };
   }
 
   /**
@@ -1519,6 +1666,59 @@
         return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
       }
 
+      if (kind === "sheet.unmerge_fill") {
+        const box = parseRangeBox1(op.range);
+        if (!box) throw new Error("유효하지 않은 병합 해제 범위입니다: " + String(op.range || ""));
+        const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+        if (area <= 0 || area > maxCells) throw new Error("병합 해제 범위 셀 수가 허용 상한을 초과했습니다.");
+        const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+        const merges = typeof layout?.mergesIn === "function"
+          ? layout.mergesIn(targetSheet, box.r1, box.c1, box.r2, box.c2)
+          : [];
+        const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        let filledCount = 0;
+        let totalTouched = 0;
+        for (const m of merges) {
+          const mArea = (m.r2 - m.r1 + 1) * (m.c2 - m.c1 + 1);
+          totalTouched += mArea;
+          if (totalTouched > maxCells) throw new Error("병합 해제 채우기 셀 수가 허용 상한을 초과했습니다.");
+          const anchorRef = refOf(m.r1, m.c1);
+          const anchor = map[anchorRef];
+          const anchorFormula = String(anchor?.formula || "");
+          const anchorVal = anchorFormula ? "" : String(anchor?.value ?? "");
+          const anchorStyle = anchor?.style ? { ...anchor.style } : null;
+          for (let r = m.r1; r <= m.r2; r += 1) {
+            if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
+            for (let c = m.c1; c <= m.c2; c += 1) {
+              if (r === m.r1 && c === m.c1) continue;
+              const dstRef = refOf(r, c);
+              if (excludeInfo.set.has(dstRef)) continue;
+              const prev = map[dstRef];
+              const before = prev ? String(prev.formula || prev.value || "") : "";
+              const nextFormula = anchorFormula ? shiftFormulaRelativeRows(anchorFormula, r - m.r1) : "";
+              const after = nextFormula || anchorVal;
+              if (!options.dryRun) {
+                map[dstRef] = {
+                  ...(prev?.style ? { style: prev.style } : anchorStyle ? { style: { ...anchorStyle } } : {}),
+                  value: nextFormula ? "" : anchorVal,
+                  formula: nextFormula,
+                };
+              }
+              dirtyRefs.push(dstRef);
+              filledCount += 1;
+              if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before, after, raw: after });
+            }
+          }
+        }
+        if (!options.dryRun && merges.length > 0) {
+          layout?.removeMerges?.(targetSheet, box.r1, box.c1, box.r2, box.c2);
+          let maxR = box.r2;
+          for (const m of merges) if (m.r2 > maxR) maxR = m.r2;
+          if (maxR > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = maxR;
+        }
+        return { changedCount: filledCount, unmergedCount: merges.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+      }
+
       throw new Error("지원하지 않는 벡터 시트 작업입니다: " + kind);
     };
 
@@ -1551,6 +1751,10 @@
         let viewportWindowed = false;
         let sessionBackedBounds = null;
         if (!options.dryRun) {
+          if (kind === "sheet.unmerge_fill" && op.range) {
+            const box = parseRangeBox1(op.range);
+            if (box) host.__CONSORSOFFICE_SHEET_LAYOUT__?.removeMerges?.(targetSheet, box.r1, box.c1, box.r2, box.c2);
+          }
           for (const addedSh of Array.isArray(ans.addedSheets) ? ans.addedSheets : []) {
             if (!Object.hasOwn(sheetDataStore, addedSh)) sheetDataStore[addedSh] = Object.create(null);
           }
@@ -1838,6 +2042,7 @@
     EXTENDED_SHEET_KINDS,
     VECTOR_SHEET_KINDS,
     FORMULA_ERROR_CODES,
+    MAX_SESSION_MIRROR_CELLS,
     freezeSelection,
     parseRangeBox1,
     normalizeBoundsBox1,

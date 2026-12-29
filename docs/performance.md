@@ -809,3 +809,24 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 - Noto Sans KR·Noto Serif KR·Gowun은 예약 이름이 `Source`뿐이라 이름은 바꿀 필요가 없다. 대신 번들 글꼴이 이미 한국어 부분 집합이다(Noto Sans KR 문자 11,708개). 문서에 나오는 한자·가나·특수 기호를 더 빼면 글자가 사라져 대체 글꼴로 넘어간다.
 - 번들 글꼴 합계 15.5 MB 중 D2Coding 둘이 3.46 MB다. 필요할 때 내려받는 안은 오프라인 우선 원칙과 어긋나서 QA 결정이 필요하고, 내려받기는 하지 않았다.
 
+---
+
+## 11. 대규모 문서·시트·HWP 코파일럿 UX 및 하이브리드 렌더링 결정론적 지표 (PD-1123)
+
+벽시계 의존 단언 대신 결정론적 연산량·할당·DOM 변경 횟수로 검증한 기준이다.
+
+| 영역 | 이전 경로 | 개선 경로 (PD-1123) | 결정론적 검증 지표 |
+|---|---|---|---|
+| 시트 조건부 서식·재계산 (`sheet_engine/{rules,session}.rs`) | 변경마다 범위 전체 통계 재집계 | `RangeStatsCache` O(changed) 증분 갱신 + `RecalcSession` 증분 카운터 | 변경 셀 집합에만 비례하는 갱신·재계산 횟수 |
+| 시트 사전 검증·요약·벡터 연산 (`sheet_session_json.rs`, `sheet-store.js`) | JS `sheetDataStore` 전체 복제·셀 덤프 | `WorkbookEngine::clone()` 비파괴 `dryRun`(<=250k셀, <=500ms) + <=1.5 KiB `summarize` + Rust `vectorOp` + `dirtyRefs` O(changed) 미러 동기화 | JS 전체 스냅숏 복제 0건, 대형 시트 문맥 요약 <=1,536 B |
+| 시트 격자·코파일럿 스윕 (`sheet-grid.js`, `sheet-row-fit.js`, `copilot-sweep.js`) | 셀 단위 DOM 타이핑 및 전체 행 높이 재측정 | `#sheet-canvas-overlay` Canvas 2D + `<tr>`/`<td>` 풀링 + 증분 `rowFit` LRU + 가시 뷰포트 고정 450~900 ms 스윕 | 50,000행 패치 스윕 중 `<td>` DOM 변경 0건, 가시 행만 페인트 |
+| 코파일럿 리비전 (`copilot-revisions.js`, `copilot-actions.js`) | 턴마다 전체 워크스페이스 스냅숏 복제 | `sheetDeltaRecord` / `docBlockDelta` O(changed) 저장·복원 | 10,000셀 시트 기록·복원 시 `captureSnapshot` 0회, `restoreSnapshot` 0회, 미변경 셀 읽기 0건 |
+| 문서 일괄 편집·쪽 나눔 (`doc-batch.js`, `doc-pages.js`, `copilot-inline.js`) | 변이마다 `MutationObserver`·전체 쪽 재계산 | `withDocBatch` 단일 프레임 병합 + 접두사 보존 증분 쪽 나눔 + `attributeFilter` 범위 축소 | 배치 내 50회 변이 -> rAF 1회 병합, 꼬리 편집 시 앞쪽 구간 재스캔 생략 |
+| HWP 대형 문서·표 (`hwp_engine/session.rs`, `hwp_session.rs`, `copilot-bridge.ts`) | 512문단·256셀 캐시 상한 | 네이티브 커서 페이지네이션(`readParagraphRange`) + 유계 표 행 패치(`readTableRows`/`patchTableRows`, <=256행·4,096셀·256 KiB) | 620문단·200행 표(1,200셀) 캐시 우회 읽기·원자적 패치 통과 |
+
+### 실기기 프레임 예산 게이트 (Windows WebView2)
+
+- 자동화 시험은 결정론적 지표(DOM 변경 0건, `captureSnapshot` 0회, 26개 상태·416개 전이 BFS 불변식 0위반, 4Hz 티커 스로틀링)로 회귀를 잠근다.
+- 실제 60fps 체감 프레임 예산(**16.67 ms/frame**)은 Windows WebView2 실기기(5만 행 시트 스크롤 + `#sheet-canvas-overlay` 600 ms 스윕 동시 실행, 한글 IME 조합 및 다크/라이트 전환 포함)에서 최종 검증 게이트로 확인한다.
+
+

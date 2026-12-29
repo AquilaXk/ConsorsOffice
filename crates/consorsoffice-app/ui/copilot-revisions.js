@@ -63,6 +63,228 @@
     }
   }
 
+  function valuesEqual(a, b, depth = 0) {
+    if (a === b) return true;
+    if (a === null || b === null || a === undefined || b === undefined) return false;
+    if (typeof a !== "object" || typeof b !== "object") return false;
+    if (depth > 8) return snapshotKey(a) === snapshotKey(b);
+    if (Array.isArray(a)) {
+      if (!Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) {
+        if (!valuesEqual(a[i], b[i], depth + 1)) return false;
+      }
+      return true;
+    }
+    if (Array.isArray(b)) return false;
+    if ("value" in a || "formula" in a || "value" in b || "formula" in b) {
+      if (a.value !== b.value || a.formula !== b.formula) return false;
+    }
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    for (let i = 0; i < keysA.length; i += 1) {
+      const k = keysA[i];
+      if (!Object.hasOwn(b, k)) return false;
+      if (!valuesEqual(a[k], b[k], depth + 1)) return false;
+    }
+    return true;
+  }
+
+  function isSheetDeltaRecord(record) {
+    return Boolean(record && typeof record === "object" && record.kind === "delta" && Array.isArray(record.sheets));
+  }
+
+  function hasSheetDeltaPayload(record) {
+    if (!isSheetDeltaRecord(record) || record.sheets.length === 0) return false;
+    return record.sheets.some((s) => Boolean(
+      s && typeof s === "object" && s.delta && (
+        s.delta.packed instanceof Float64Array
+        || Array.isArray(s.delta.refs)
+        || Number.isFinite(s.delta.n)
+      ),
+    ));
+  }
+
+  function isDocBlockDelta(delta) {
+    return Boolean(
+      delta
+      && typeof delta === "object"
+      && (Array.isArray(delta.beforeBlocks) || Array.isArray(delta.afterBlocks)),
+    );
+  }
+
+  function estimateDeltaBytes(record) {
+    if (!isSheetDeltaRecord(record)) return 0;
+    if (Number.isFinite(record.bytes) && record.bytes > 0) return record.bytes;
+    let bytes = 256;
+    for (const sheet of record.sheets) {
+      if (!sheet || typeof sheet !== "object") continue;
+      const d = sheet.delta;
+      if (!d) continue;
+      if (Number.isFinite(d.bytes) && d.bytes > 0) bytes += d.bytes;
+      else if (Number.isFinite(d.n)) bytes += Math.max(0, d.n) * 64;
+      else if (Array.isArray(d.refs)) bytes += d.refs.length * 64;
+    }
+    return bytes;
+  }
+
+  function estimateDocBlockDeltaBytes(docDelta) {
+    if (!isDocBlockDelta(docDelta)) return 0;
+    let bytes = 256;
+    const weigh = (list) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (!item || typeof item !== "object") continue;
+        bytes += 32 + snapshotBytesOf(item.node);
+      }
+    };
+    weigh(docDelta.beforeBlocks);
+    weigh(docDelta.afterBlocks);
+    return bytes;
+  }
+
+  function cloneSheetDelta(delta) {
+    if (!delta || typeof delta !== "object") return null;
+    if (delta.packed instanceof Float64Array && delta.flags instanceof Uint8Array) {
+      return {
+        n: delta.n,
+        packed: delta.packed.slice(),
+        flags: delta.flags.slice(),
+        values: Array.isArray(delta.values) ? delta.values.slice() : [],
+        formulas: Array.isArray(delta.formulas) ? delta.formulas.slice() : [],
+        styles: Array.isArray(delta.styles) ? delta.styles.slice() : null,
+        links: Array.isArray(delta.links) ? delta.links.slice() : null,
+        extras: Array.isArray(delta.extras) ? delta.extras.map((e) => (e ? { ...e } : e)) : null,
+        odd: Array.isArray(delta.odd) ? delta.odd.slice() : null,
+        bytes: Number.isFinite(delta.bytes) ? delta.bytes : 0,
+      };
+    }
+    if (Array.isArray(delta.refs)) {
+      return { refs: delta.refs.slice(), bytes: Number.isFinite(delta.bytes) ? delta.bytes : delta.refs.length * 64 };
+    }
+    return cloneSnapshot(delta);
+  }
+
+  function cloneSheetDeltaRecord(record) {
+    if (!isSheetDeltaRecord(record)) return null;
+    const sheets = [];
+    for (const sheet of record.sheets) {
+      if (!sheet || typeof sheet !== "object") continue;
+      sheets.push({
+        name: String(sheet.name || ""),
+        ...(sheet.alias ? { alias: String(sheet.alias) } : {}),
+        ...(sheet.absent ? { absent: true } : {}),
+        delta: cloneSheetDelta(sheet.delta),
+      });
+    }
+    return {
+      kind: "delta",
+      ...(record.view ? { view: { ...record.view } } : {}),
+      sheets,
+      ...(record.parts ? { parts: cloneSnapshot(record.parts) } : {}),
+      ...(record.shift ? { shift: { ...record.shift } } : {}),
+      bytes: estimateDeltaBytes(record),
+    };
+  }
+
+  function captureAfterSheetDelta(beforeRecord, sheetDataStore) {
+    if (!isSheetDeltaRecord(beforeRecord) || !sheetDataStore || typeof sheetDataStore !== "object") return null;
+    const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
+    if (!deltaApi || typeof deltaApi.captureRefs !== "function" || typeof deltaApi.refsOf !== "function") return null;
+    const sheets = [];
+    let bytes = 256;
+    for (const sheet of beforeRecord.sheets) {
+      if (!sheet || typeof sheet !== "object" || sheet.absent || !sheet.delta) continue;
+      if (!(sheet.delta.packed instanceof Float64Array) || !Number.isFinite(sheet.delta.n)) continue;
+      const liveName = sheet.alias ?? sheet.name;
+      const refs = deltaApi.refsOf(sheet.delta);
+      const afterDelta = deltaApi.captureRefs(sheetDataStore[liveName], refs);
+      sheets.push({
+        name: sheet.name,
+        ...(sheet.alias ? { alias: sheet.alias } : {}),
+        delta: afterDelta,
+      });
+      bytes += afterDelta.bytes || 0;
+    }
+    return sheets.length > 0 ? { kind: "delta", sheets, bytes } : null;
+  }
+
+  function cloneDocBlockDelta(docDelta) {
+    if (!isDocBlockDelta(docDelta)) return null;
+    const cloneList = (list) => {
+      if (!Array.isArray(list)) return [];
+      const out = [];
+      for (const item of list) {
+        if (!item || typeof item !== "object" || !Number.isInteger(item.index) || item.index < 0) continue;
+        out.push({
+          index: item.index,
+          node: item.node === undefined || item.node === null ? item.node : cloneSnapshot(item.node),
+        });
+      }
+      return out;
+    };
+    return {
+      module: String(docDelta.module || "DOC"),
+      beforeBlocks: cloneList(docDelta.beforeBlocks),
+      afterBlocks: cloneList(docDelta.afterBlocks),
+    };
+  }
+
+  function locationsFromDocBlockDelta(docDelta, fallbackModule) {
+    if (!isDocBlockDelta(docDelta)) return null;
+    const mod = String(docDelta.module || fallbackModule || "DOC");
+    const indexSet = new Set();
+    const collect = (list) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (item && Number.isInteger(item.index) && item.index >= 0) indexSet.add(item.index);
+      }
+    };
+    collect(docDelta.beforeBlocks);
+    collect(docDelta.afterBlocks);
+    const indices = Array.from(indexSet).sort((a, b) => a - b);
+    const locations = [];
+    let total = 0;
+    for (const idx of indices) {
+      total += 1;
+      if (locations.length < MAX_DERIVED_LOCATIONS) {
+        if (mod === "SLIDE") {
+          locations.push({ module: "SLIDE", label: `슬라이드 ${idx + 1}`, slideIndex: idx });
+        } else {
+          locations.push({ module: mod, label: `문단 ${idx + 1}`, paragraphIndex: idx });
+        }
+      }
+    }
+    return total > 0 ? { locations, total } : null;
+  }
+
+  function deltaWouldChangeProtected(sheets, store) {
+    const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+    if (!guard || !store || typeof guard.isOn !== "function") return false;
+    const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef || host.__CONSORSOFFICE_SHEET_GRID_UTILS__?.parseRef;
+    const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
+    const rawOf = (e) => e?.formula || e?.value || "";
+    for (const entry of sheets) {
+      if (!entry || typeof entry !== "object") continue;
+      const name = entry.alias ?? entry.name;
+      if (entry.absent || !guard.isOn(name)) continue;
+      const map = store[name] || {};
+      if (entry.delta && deltaApi && typeof deltaApi.cells === "function") {
+        for (const [ref, then] of deltaApi.cells(entry.delta)) {
+          const now = map[ref];
+          if (rawOf(now) === rawOf(then)) continue;
+          if (typeof parseRef === "function" && typeof guard.cellEditable === "function") {
+            const at = parseRef(ref);
+            if (at && !guard.cellEditable(name, at.row, at.col, now?.style)) return true;
+          } else {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   function docBlocks(tab) {
     if (!tab || typeof tab !== "object") return null;
     if (typeof tab.text === "string") return [tab.text];
@@ -94,7 +316,7 @@
       const afterBlocks = docBlocks(afterDoc) || [];
       const count = Math.max(beforeBlocks.length, afterBlocks.length);
       for (let i = 0; i < count; i += 1) {
-        if (snapshotKey(beforeBlocks[i]) !== snapshotKey(afterBlocks[i])) {
+        if (!valuesEqual(beforeBlocks[i], afterBlocks[i])) {
           push({ module: "DOC", label: `문단 ${i + 1}`, paragraphIndex: i });
         }
       }
@@ -106,9 +328,14 @@
       for (const sheet of sheetNames) {
         const beforeMap = beforeSheets?.[sheet] || {};
         const afterMap = afterSheets?.[sheet] || {};
-        const refs = new Set([...Object.keys(beforeMap), ...Object.keys(afterMap)]);
-        for (const ref of refs) {
-          if (snapshotKey(beforeMap[ref]) !== snapshotKey(afterMap[ref])) {
+        if (beforeMap === afterMap) continue;
+        for (const ref of Object.keys(beforeMap)) {
+          if (!valuesEqual(beforeMap[ref], afterMap[ref])) {
+            push({ module: "SHEET", label: ref, sheet, range: ref });
+          }
+        }
+        for (const ref of Object.keys(afterMap)) {
+          if (!Object.hasOwn(beforeMap, ref) && afterMap[ref] !== undefined) {
             push({ module: "SHEET", label: ref, sheet, range: ref });
           }
         }
@@ -119,7 +346,7 @@
       const afterSlides = Array.isArray(afterSnap.slides) ? afterSnap.slides : [];
       const count = Math.max(beforeSlides.length, afterSlides.length);
       for (let i = 0; i < count; i += 1) {
-        if (snapshotKey(beforeSlides[i]) !== snapshotKey(afterSlides[i])) {
+        if (!valuesEqual(beforeSlides[i], afterSlides[i])) {
           push({ module: "SLIDE", label: `슬라이드 ${i + 1}`, slideIndex: i });
         }
       }
@@ -214,6 +441,8 @@
       sheetDataStore,
       captureSnapshot,
       restoreSnapshot,
+      applySheetDelta,
+      applyDocBlockDelta,
       canRestoreSnapshot,
       commitDeferredUndoSnapshot,
       getHistoryMutationEpoch,
@@ -240,8 +469,9 @@
         changeCount: entry.changeCount,
         at: entry.at,
         epochAfter: entry.epochAfter,
-        hasBeforeSnapshot: Boolean(entry.beforeSnapshot),
-        hasAfterSnapshot: Boolean(entry.afterSnapshot),
+        hasBeforeSnapshot: Boolean(entry.beforeSnapshot || entry.sheetDeltaRecord || entry.docBlockDelta),
+        hasAfterSnapshot: Boolean(entry.afterSnapshot || entry.sheetDeltaAfter || entry.sheetDeltaRecord || entry.docBlockDelta),
+        storageKind: entry.sheetDeltaRecord ? "sheet-delta" : entry.docBlockDelta ? "doc-delta" : "snapshot",
         revertedRevisionId: entry.revertedRevisionId,
         clonedFromRevisionId: entry.clonedFromRevisionId,
         revertedById: entry.revertedById,
@@ -258,7 +488,7 @@
 
     function backfillTailAfter(snapshot) {
       const tail = entries.at(-1);
-      if (!tail || tail.afterSnapshot || !snapshot) return;
+      if (!tail || tail.afterSnapshot || tail.sheetDeltaRecord || tail.docBlockDelta || !snapshot) return;
       const cloned = cloneSnapshot(snapshot);
       if (!cloned) return;
       tail.afterSnapshot = cloned;
@@ -277,7 +507,7 @@
 
     function finalizeTailSnapshot() {
       const tail = entries.at(-1);
-      if (!tail || tail.afterSnapshot || typeof captureSnapshot !== "function") return;
+      if (!tail || tail.afterSnapshot || tail.sheetDeltaRecord || tail.docBlockDelta || typeof captureSnapshot !== "function") return;
       const live = captureSnapshot(false);
       if (live) backfillTailAfter(live);
     }
@@ -293,8 +523,104 @@
       return publicView(entry);
     }
 
-    function recordHumanEdit({ module, label, locations, beforeSnapshot, afterSnapshot, record, epochAfter } = {}) {
-      const mod = String(module || record?.activeModule || record?.view?.activeModule || getActiveModule?.() || "DOC");
+    function recordHumanEdit({ module, label, locations, beforeSnapshot, afterSnapshot, record, sheetDeltaRecord, afterSheetDeltaRecord, docBlockDelta, epochAfter } = {}) {
+      const rawSheetDelta = hasSheetDeltaPayload(sheetDeltaRecord)
+        ? sheetDeltaRecord
+        : (hasSheetDeltaPayload(record) ? record : null);
+      const rawDocDelta = isDocBlockDelta(docBlockDelta) ? docBlockDelta : null;
+      const mod = String(module || rawDocDelta?.module || rawSheetDelta?.view?.activeModule || record?.activeModule || record?.view?.activeModule || getActiveModule?.() || "DOC");
+
+      if (rawSheetDelta) {
+        const explicitLocs = normalizeLocations(locations, mod);
+        let locs = explicitLocs;
+        let changeTotal = explicitLocs.length;
+        if (!locs.length) {
+          const deltaLocs = locationsFromSheetDeltaRecord(rawSheetDelta);
+          if (deltaLocs) {
+            locs = normalizeLocations(deltaLocs.locations, mod);
+            changeTotal = deltaLocs.total;
+          }
+        }
+        const storedDelta = cloneSheetDeltaRecord(rawSheetDelta);
+        const storedAfterDelta = isSheetDeltaRecord(afterSheetDeltaRecord)
+          ? cloneSheetDeltaRecord(afterSheetDeltaRecord)
+          : captureAfterSheetDelta(rawSheetDelta, sheetDataStore);
+        const seq = nextSeq++;
+        const bytes = estimateDeltaBytes(storedDelta) + (storedAfterDelta ? estimateDeltaBytes(storedAfterDelta) : 0);
+        const epoch = Number.isInteger(epochAfter)
+          ? epochAfter
+          : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+        return appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "human",
+          kind: "edit",
+          module: mod,
+          label: String(label || defaultHumanLabel(mod, rawSheetDelta)),
+          turnId: null,
+          locations: locs,
+          changeCount: Math.max(1, changeTotal || locs.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: storedDelta,
+          sheetDeltaAfter: storedAfterDelta,
+          docBlockDelta: null,
+          revertedRevisionId: null,
+          clonedFromRevisionId: null,
+          revertedById: null,
+          includedHumanIds: [],
+          derivedLocations: false,
+          sourceRecord: record || rawSheetDelta,
+          bytes,
+        });
+      }
+
+      if (rawDocDelta) {
+        const explicitLocs = normalizeLocations(locations, mod);
+        let locs = explicitLocs;
+        let changeTotal = explicitLocs.length;
+        if (!locs.length) {
+          const docLocs = locationsFromDocBlockDelta(rawDocDelta, mod);
+          if (docLocs) {
+            locs = normalizeLocations(docLocs.locations, mod);
+            changeTotal = docLocs.total;
+          }
+        }
+        const storedDocDelta = cloneDocBlockDelta(rawDocDelta);
+        const seq = nextSeq++;
+        const bytes = estimateDocBlockDeltaBytes(storedDocDelta);
+        const epoch = Number.isInteger(epochAfter)
+          ? epochAfter
+          : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+        return appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "human",
+          kind: "edit",
+          module: mod,
+          label: String(label || defaultHumanLabel(mod, record)),
+          turnId: null,
+          locations: locs,
+          changeCount: Math.max(1, changeTotal || locs.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: null,
+          sheetDeltaAfter: null,
+          docBlockDelta: storedDocDelta,
+          revertedRevisionId: null,
+          clonedFromRevisionId: null,
+          revertedById: null,
+          includedHumanIds: [],
+          derivedLocations: false,
+          sourceRecord: record || rawDocDelta,
+          bytes,
+        });
+      }
+
       const rawBefore = beforeSnapshot || (isFullWorkspaceSnapshot(record) ? record : null);
       if (rawBefore) backfillTailAfter(rawBefore);
       const explicitLocs = normalizeLocations(locations, mod);
@@ -302,12 +628,7 @@
       let changeTotal = explicitLocs.length;
       let derivedLocations = false;
       if (!locs.length) {
-        const deltaLocs = locationsFromSheetDeltaRecord(record);
-        if (deltaLocs) {
-          locs = normalizeLocations(deltaLocs.locations, mod);
-          changeTotal = deltaLocs.total;
-        }
-        if (!locs.length) derivedLocations = true;
+        derivedLocations = true;
       }
       const clonedBefore = cloneSnapshot(rawBefore);
       const resolvedAfter = afterSnapshot
@@ -341,6 +662,9 @@
         epochAfter: epoch,
         beforeSnapshot: clonedBefore,
         afterSnapshot: clonedAfter,
+        sheetDeltaRecord: null,
+        sheetDeltaAfter: null,
+        docBlockDelta: null,
         revertedRevisionId: null,
         clonedFromRevisionId: null,
         revertedById: null,
@@ -368,8 +692,98 @@
       return true;
     }
 
-    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, epochAfter } = {}) {
-      const mod = String(module || getActiveModule?.() || "DOC");
+    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, record, sheetDeltaRecord, afterSheetDeltaRecord, docBlockDelta, epochAfter } = {}) {
+      const rawSheetDelta = hasSheetDeltaPayload(sheetDeltaRecord)
+        ? sheetDeltaRecord
+        : (hasSheetDeltaPayload(record) ? record : null);
+      const rawDocDelta = isDocBlockDelta(docBlockDelta) ? docBlockDelta : null;
+      const mod = String(module || rawDocDelta?.module || rawSheetDelta?.view?.activeModule || getActiveModule?.() || "DOC");
+
+      if (rawSheetDelta) {
+        let locs = normalizeLocations(locations, mod);
+        let changeTotal = locs.length;
+        if (!locs.length) {
+          const deltaLocs = locationsFromSheetDeltaRecord(rawSheetDelta);
+          if (deltaLocs) {
+            locs = normalizeLocations(deltaLocs.locations, mod);
+            changeTotal = deltaLocs.total;
+          }
+        }
+        const storedDelta = cloneSheetDeltaRecord(rawSheetDelta);
+        const storedAfterDelta = isSheetDeltaRecord(afterSheetDeltaRecord)
+          ? cloneSheetDeltaRecord(afterSheetDeltaRecord)
+          : captureAfterSheetDelta(rawSheetDelta, sheetDataStore);
+        const seq = nextSeq++;
+        const bytes = estimateDeltaBytes(storedDelta) + (storedAfterDelta ? estimateDeltaBytes(storedAfterDelta) : 0);
+        const epoch = Number.isInteger(epochAfter)
+          ? epochAfter
+          : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+        return appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "ai",
+          kind: "edit",
+          module: mod,
+          label: String(label || defaultAiLabel(mod, locs)),
+          turnId: turnId ? String(turnId) : null,
+          locations: locs,
+          changeCount: Math.max(1, changeTotal || locs.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: storedDelta,
+          sheetDeltaAfter: storedAfterDelta,
+          docBlockDelta: null,
+          revertedRevisionId: null,
+          clonedFromRevisionId: null,
+          revertedById: null,
+          includedHumanIds: [],
+          bytes,
+        });
+      }
+
+      if (rawDocDelta) {
+        let locs = normalizeLocations(locations, mod);
+        let changeTotal = locs.length;
+        if (!locs.length) {
+          const docLocs = locationsFromDocBlockDelta(rawDocDelta, mod);
+          if (docLocs) {
+            locs = normalizeLocations(docLocs.locations, mod);
+            changeTotal = docLocs.total;
+          }
+        }
+        const storedDocDelta = cloneDocBlockDelta(rawDocDelta);
+        const seq = nextSeq++;
+        const bytes = estimateDocBlockDeltaBytes(storedDocDelta);
+        const epoch = Number.isInteger(epochAfter)
+          ? epochAfter
+          : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+        return appendEntry({
+          id: "rev-" + seq,
+          seq,
+          actor: "ai",
+          kind: "edit",
+          module: mod,
+          label: String(label || defaultAiLabel(mod, locs)),
+          turnId: turnId ? String(turnId) : null,
+          locations: locs,
+          changeCount: Math.max(1, changeTotal || locs.length),
+          at: Date.now(),
+          epochAfter: epoch,
+          beforeSnapshot: null,
+          afterSnapshot: null,
+          sheetDeltaRecord: null,
+          sheetDeltaAfter: null,
+          docBlockDelta: storedDocDelta,
+          revertedRevisionId: null,
+          clonedFromRevisionId: null,
+          revertedById: null,
+          includedHumanIds: [],
+          bytes,
+        });
+      }
+
       if (beforeSnapshot) backfillTailAfter(beforeSnapshot);
       let locs = normalizeLocations(locations, mod);
       let changeTotal = locs.length;
@@ -402,6 +816,9 @@
         epochAfter: epoch,
         beforeSnapshot: clonedBefore,
         afterSnapshot: clonedAfter,
+        sheetDeltaRecord: null,
+        sheetDeltaAfter: null,
+        docBlockDelta: null,
         revertedRevisionId: null,
         clonedFromRevisionId: null,
         revertedById: null,
@@ -424,7 +841,7 @@
       if (rev.revertedById) {
         return { ok: false, reason: "이미 되돌린 AI 편집입니다." };
       }
-      if (!rev.beforeSnapshot) {
+      if (!rev.beforeSnapshot && !rev.sheetDeltaRecord && !rev.docBlockDelta) {
         return { ok: false, reason: "되돌릴 이전 스냅숏이 없습니다." };
       }
       const subsequentHuman = entries
@@ -440,6 +857,231 @@
         subsequentHumanCount,
         subsequentHumanIds: subsequentHuman.map((e) => e.id),
       };
+    }
+
+    function collapseSheetDeltaChain(targetIdx, targetMode) {
+      const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
+      if (!deltaApi || typeof deltaApi.cells !== "function" || typeof deltaApi.captureRefs !== "function") return null;
+      const perSheet = new Map();
+      const mergeRecord = (rec) => {
+        if (!isSheetDeltaRecord(rec) || rec.shift) return false;
+        for (const sheet of rec.sheets) {
+          if (!sheet || sheet.absent || sheet.alias || !sheet.delta) return false;
+          if (!(sheet.delta.packed instanceof Float64Array)) return false;
+          let cellMap = perSheet.get(sheet.name);
+          if (!cellMap) {
+            cellMap = new Map();
+            perSheet.set(sheet.name, cellMap);
+          }
+          for (const [ref, entry] of deltaApi.cells(sheet.delta)) {
+            cellMap.set(ref, entry);
+          }
+        }
+        return true;
+      };
+      if (targetMode === "before") {
+        for (let i = entries.length - 1; i >= targetIdx; i -= 1) {
+          if (!mergeRecord(entries[i].sheetDeltaRecord)) return null;
+        }
+      } else {
+        if (entries[targetIdx].sheetDeltaAfter) {
+          if (!mergeRecord(entries[targetIdx].sheetDeltaAfter)) return null;
+        } else if (targetIdx === entries.length - 1) {
+          return null;
+        }
+        for (let i = entries.length - 1; i > targetIdx; i -= 1) {
+          if (!mergeRecord(entries[i].sheetDeltaRecord)) return null;
+        }
+      }
+      const sheets = [];
+      let bytes = 256;
+      for (const [sheetName, cellMap] of perSheet.entries()) {
+        const tempMap = Object.create(null);
+        const refs = [];
+        for (const [ref, entry] of cellMap.entries()) {
+          refs.push(ref);
+          if (entry !== undefined) tempMap[ref] = entry;
+        }
+        const delta = deltaApi.captureRefs(tempMap, refs);
+        sheets.push({ name: sheetName, delta });
+        bytes += delta.bytes || 0;
+      }
+      return { kind: "delta", sheets, bytes };
+    }
+
+    async function applySheetDeltaTransition({ targetIdx, targetMode, module, label, turnId, locations, revertedRevisionId, clonedFromRevisionId, includedHumanIds }) {
+      const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
+      const targetRecord = collapseSheetDeltaChain(targetIdx, targetMode);
+      if (!targetRecord) return null;
+      if (sheetDataStore && deltaWouldChangeProtected(targetRecord.sheets, sheetDataStore)) {
+        host.__CONSORSOFFICE_SHEET_PROTECT__?.alertBlocked?.();
+        return { ok: false, reason: "보호된 시트는 복원할 수 없습니다." };
+      }
+
+      let inverseRecord = null;
+      if (typeof applySheetDelta === "function") {
+        const preApplySnapshotDelta = sheetDataStore ? captureAfterSheetDelta(targetRecord, sheetDataStore) : null;
+        const applied = await applySheetDelta(targetRecord, {
+          direction: targetMode,
+          module,
+          label,
+          clonedFromRevisionId,
+        });
+        if (applied && applied.ok === false) {
+          return { ok: false, reason: applied.reason || "시트 델타를 복원할 수 없습니다." };
+        }
+        inverseRecord = isSheetDeltaRecord(applied?.inverse)
+          ? cloneSheetDeltaRecord(applied.inverse)
+          : preApplySnapshotDelta;
+      } else if (sheetDataStore && deltaApi && typeof deltaApi.apply === "function") {
+        const inverseSheets = [];
+        let invBytes = 256;
+        for (const sheet of targetRecord.sheets) {
+          if (!sheetDataStore[sheet.name]) sheetDataStore[sheet.name] = {};
+          const undone = deltaApi.apply(sheetDataStore[sheet.name], sheet.delta);
+          inverseSheets.push({ name: sheet.name, delta: undone });
+          invBytes += undone.bytes || 0;
+        }
+        inverseRecord = { kind: "delta", sheets: inverseSheets, bytes: invBytes };
+      } else {
+        return null;
+      }
+
+      syncAfterRestore?.(module);
+      const seq = nextSeq++;
+      const storedBefore = inverseRecord || cloneSheetDeltaRecord(targetRecord);
+      const storedAfter = cloneSheetDeltaRecord(targetRecord);
+      const bytes = estimateDeltaBytes(storedBefore) + estimateDeltaBytes(storedAfter);
+      const epoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch;
+      const appended = appendEntry({
+        id: "rev-" + seq,
+        seq,
+        actor: "human",
+        kind: "revert",
+        module: String(module || getActiveModule?.() || "SHEET"),
+        label,
+        turnId: turnId || null,
+        locations: normalizeLocations(locations, module),
+        changeCount: Math.max(1, Array.isArray(locations) ? locations.length : 1),
+        at: Date.now(),
+        epochAfter: epoch,
+        beforeSnapshot: null,
+        afterSnapshot: null,
+        sheetDeltaRecord: storedBefore,
+        sheetDeltaAfter: storedAfter,
+        docBlockDelta: null,
+        revertedRevisionId: revertedRevisionId || null,
+        clonedFromRevisionId: clonedFromRevisionId || null,
+        revertedById: null,
+        includedHumanIds: Array.isArray(includedHumanIds) ? [...includedHumanIds] : [],
+        bytes,
+      });
+      return { ok: true, revision: appended };
+    }
+
+    function collapseDocBlockDeltaChain(targetIdx, targetMode) {
+      const targetMod = entries[targetIdx]?.docBlockDelta?.module || entries[targetIdx]?.module || "DOC";
+      const targetByIndex = new Map();
+      const applyList = (list) => {
+        if (!Array.isArray(list)) return;
+        for (const item of list) {
+          if (item && Number.isInteger(item.index) && item.index >= 0) {
+            targetByIndex.set(item.index, item.node);
+          }
+        }
+      };
+      if (targetMode === "before") {
+        for (let i = entries.length - 1; i >= targetIdx; i -= 1) {
+          if (!entries[i].docBlockDelta) return null;
+          applyList(entries[i].docBlockDelta.beforeBlocks);
+        }
+      } else if (targetIdx < entries.length - 1) {
+        for (let i = entries.length - 1; i > targetIdx; i -= 1) {
+          if (!entries[i].docBlockDelta) return null;
+          applyList(entries[i].docBlockDelta.beforeBlocks);
+        }
+      } else if (entries[targetIdx].docBlockDelta) {
+        applyList(entries[targetIdx].docBlockDelta.afterBlocks);
+      } else {
+        return null;
+      }
+      const indices = Array.from(targetByIndex.keys()).sort((a, b) => a - b);
+      return {
+        module: targetMod,
+        afterBlocks: indices.map((index) => ({
+          index,
+          node: targetByIndex.get(index) === undefined || targetByIndex.get(index) === null
+            ? targetByIndex.get(index)
+            : cloneSnapshot(targetByIndex.get(index)),
+        })),
+      };
+    }
+
+    async function applyDocBlockDeltaTransition({ targetIdx, targetMode, module, label, turnId, locations, revertedRevisionId, clonedFromRevisionId, includedHumanIds }) {
+      const targetPatch = collapseDocBlockDeltaChain(targetIdx, targetMode);
+      if (!targetPatch) return null;
+      let beforeBlocks = [];
+      if (typeof applyDocBlockDelta === "function") {
+        const res = await applyDocBlockDelta(targetPatch, {
+          direction: targetMode,
+          module,
+          label,
+          clonedFromRevisionId,
+        });
+        if (res && res.ok === false) {
+          return { ok: false, reason: res.reason || "문서 블록 델타를 복원할 수 없습니다." };
+        }
+        beforeBlocks = Array.isArray(res?.beforeBlocks) ? res.beforeBlocks : [];
+      } else if (docTabStore && docTabStore[targetPatch.module] && Array.isArray(docTabStore[targetPatch.module].editorNodes)) {
+        const nodes = docTabStore[targetPatch.module].editorNodes;
+        for (const item of targetPatch.afterBlocks) {
+          const prevNode = item.index < nodes.length ? nodes[item.index] : undefined;
+          beforeBlocks.push({
+            index: item.index,
+            node: prevNode === undefined || prevNode === null ? prevNode : cloneSnapshot(prevNode),
+          });
+          if (item.node === undefined || item.node === null) {
+            if (item.index < nodes.length) nodes[item.index] = null;
+          } else {
+            nodes[item.index] = cloneSnapshot(item.node);
+          }
+        }
+      } else {
+        return null;
+      }
+      syncAfterRestore?.(module);
+      const storedDelta = cloneDocBlockDelta({
+        module: targetPatch.module,
+        beforeBlocks,
+        afterBlocks: targetPatch.afterBlocks,
+      });
+      const seq = nextSeq++;
+      const bytes = estimateDocBlockDeltaBytes(storedDelta);
+      const epoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch;
+      const appended = appendEntry({
+        id: "rev-" + seq,
+        seq,
+        actor: "human",
+        kind: "revert",
+        module: String(module || targetPatch.module || "DOC"),
+        label,
+        turnId: turnId || null,
+        locations: normalizeLocations(locations, module),
+        changeCount: Math.max(1, Array.isArray(locations) ? locations.length : 1),
+        at: Date.now(),
+        epochAfter: epoch,
+        beforeSnapshot: null,
+        afterSnapshot: null,
+        sheetDeltaRecord: null,
+        sheetDeltaAfter: null,
+        docBlockDelta: storedDelta,
+        revertedRevisionId: revertedRevisionId || null,
+        clonedFromRevisionId: clonedFromRevisionId || null,
+        revertedById: null,
+        includedHumanIds: Array.isArray(includedHumanIds) ? [...includedHumanIds] : [],
+        bytes,
+      });
+      return { ok: true, revision: appended };
     }
 
     async function applyClonedSnapshot({ targetSnapshot, module, label, turnId, locations, revertedRevisionId, clonedFromRevisionId, includedHumanIds }) {
@@ -506,16 +1148,44 @@
       }
       const idx = findIndexById(revisionId);
       const rev = entries[idx];
-      const res = await applyClonedSnapshot({
-        targetSnapshot: rev.beforeSnapshot,
-        module: rev.module,
-        label: `AI 편집 되돌리기 (#${rev.seq})`,
-        turnId: rev.turnId,
-        locations: rev.locations,
-        revertedRevisionId: rev.id,
-        clonedFromRevisionId: rev.id,
-        includedHumanIds: info.subsequentHumanIds,
-      });
+      let res = null;
+      if (rev.sheetDeltaRecord) {
+        res = await applySheetDeltaTransition({
+          targetIdx: idx,
+          targetMode: "before",
+          module: rev.module,
+          label: `AI 편집 되돌리기 (#${rev.seq})`,
+          turnId: rev.turnId,
+          locations: rev.locations,
+          revertedRevisionId: rev.id,
+          clonedFromRevisionId: rev.id,
+          includedHumanIds: info.subsequentHumanIds,
+        });
+      } else if (rev.docBlockDelta) {
+        res = await applyDocBlockDeltaTransition({
+          targetIdx: idx,
+          targetMode: "before",
+          module: rev.module,
+          label: `AI 편집 되돌리기 (#${rev.seq})`,
+          turnId: rev.turnId,
+          locations: rev.locations,
+          revertedRevisionId: rev.id,
+          clonedFromRevisionId: rev.id,
+          includedHumanIds: info.subsequentHumanIds,
+        });
+      }
+      if (!res) {
+        res = await applyClonedSnapshot({
+          targetSnapshot: rev.beforeSnapshot,
+          module: rev.module,
+          label: `AI 편집 되돌리기 (#${rev.seq})`,
+          turnId: rev.turnId,
+          locations: rev.locations,
+          revertedRevisionId: rev.id,
+          clonedFromRevisionId: rev.id,
+          includedHumanIds: info.subsequentHumanIds,
+        });
+      }
       if (res.ok) {
         const revertId = res.revision.id;
         rev.revertedById = revertId;
@@ -591,6 +1261,34 @@
       const idx = findIndexById(revisionId);
       if (idx < 0) return { ok: false, reason: "리비전을 찾을 수 없습니다." };
       const rev = entries[idx];
+      if (rev.sheetDeltaRecord || rev.sheetDeltaAfter) {
+        const deltaRes = await applySheetDeltaTransition({
+          targetIdx: idx,
+          targetMode: "after",
+          module: rev.module,
+          label: `리비전 #${rev.seq} 복원`,
+          turnId: rev.turnId,
+          locations: rev.locations,
+          revertedRevisionId: null,
+          clonedFromRevisionId: rev.id,
+          includedHumanIds: [],
+        });
+        if (deltaRes) return deltaRes;
+      }
+      if (rev.docBlockDelta) {
+        const docRes = await applyDocBlockDeltaTransition({
+          targetIdx: idx,
+          targetMode: "after",
+          module: rev.module,
+          label: `리비전 #${rev.seq} 복원`,
+          turnId: rev.turnId,
+          locations: rev.locations,
+          revertedRevisionId: null,
+          clonedFromRevisionId: rev.id,
+          includedHumanIds: [],
+        });
+        if (docRes) return docRes;
+      }
       if (!rev.afterSnapshot) return { ok: false, reason: "복원할 리비전 스냅숏이 없습니다." };
       return applyClonedSnapshot({
         targetSnapshot: rev.afterSnapshot,
@@ -607,7 +1305,7 @@
     function latestRevertibleAiRevision() {
       for (let i = entries.length - 1; i >= 0; i -= 1) {
         const e = entries[i];
-        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && e.beforeSnapshot) {
+        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && (e.beforeSnapshot || e.sheetDeltaRecord || e.docBlockDelta)) {
           return publicView(e);
         }
       }

@@ -5,6 +5,7 @@
 
   const FALLBACK_PREFS_KEY = "consorsoffice.copilot.prefs.v1";
   const DEFAULT_INSTANT_APPLY = true;
+  const DEFAULT_HIDE_AI_CURSOR = false;
   const MAX_PREFS_STORAGE_BYTES = 64 * 1024;
   const MAX_PROVIDERS = 16;
   const MAX_PROVIDER_ID_BYTES = 64;
@@ -254,6 +255,7 @@
     let lastVersion = 0;
     let syncQueue = Promise.resolve();
     let instantApply = DEFAULT_INSTANT_APPLY;
+    let hideAiCursor = DEFAULT_HIDE_AI_CURSOR;
 
     const desktopBridge = () => (typeof getBridge === "function" ? getBridge() : host.__CONSORSOFFICE_DESKTOP_BRIDGE__);
     const webStorage = () => {
@@ -280,6 +282,9 @@
       };
       if (typeof src.instantApply === "boolean") {
         out.instantApply = src.instantApply;
+      }
+      if (typeof src.hideAiCursor === "boolean") {
+        out.hideAiCursor = src.hideAiCursor;
       }
       return out;
     }
@@ -363,6 +368,9 @@
       if (Object.hasOwn(src, "instantApply") && typeof src.instantApply === "boolean") {
         out.instantApply = src.instantApply;
       }
+      if (Object.hasOwn(src, "hideAiCursor") && typeof src.hideAiCursor === "boolean") {
+        out.hideAiCursor = src.hideAiCursor;
+      }
       if (src.urlsByProvider && typeof src.urlsByProvider === "object") {
         const urls = src.urlsByProvider instanceof Map
           ? mapToPlainObject(src.urlsByProvider, cleanEndpointUrl)
@@ -395,6 +403,7 @@
     function applyPatchToFallbackPrefs(current, patch) {
       const base = current || sanitizePrefsPayload({});
       const nextInstant = Object.hasOwn(patch, "instantApply") ? patch.instantApply : base.instantApply;
+      const nextHideAiCursor = Object.hasOwn(patch, "hideAiCursor") ? patch.hideAiCursor : base.hideAiCursor;
       return sanitizePrefsPayload({
         activeProvider: Object.hasOwn(patch, "activeProvider") ? patch.activeProvider : base.activeProvider,
         activeModel: Object.hasOwn(patch, "activeModel") ? patch.activeModel : base.activeModel,
@@ -403,12 +412,16 @@
         modelsByProvider: patch.modelsByProvider ? mergeMapPatch(base.modelsByProvider, patch.modelsByProvider) : base.modelsByProvider,
         fastModelsByProvider: patch.fastModelsByProvider ? mergeMapPatch(base.fastModelsByProvider, patch.fastModelsByProvider) : base.fastModelsByProvider,
         ...(typeof nextInstant === "boolean" ? { instantApply: nextInstant } : {}),
+        ...(typeof nextHideAiCursor === "boolean" ? { hideAiCursor: nextHideAiCursor } : {}),
       });
     }
 
     const initialLocal = readFallbackLocalPrefs();
     if (initialLocal && typeof initialLocal.instantApply === "boolean") {
       instantApply = initialLocal.instantApply;
+    }
+    if (initialLocal && typeof initialLocal.hideAiCursor === "boolean") {
+      hideAiCursor = initialLocal.hideAiCursor;
     }
 
     function getInstantApply() {
@@ -418,6 +431,15 @@
     function setInstantApply(next) {
       instantApply = Boolean(next);
       return save({ instantApply });
+    }
+
+    function getHideAiCursor() {
+      return hideAiCursor;
+    }
+
+    function setHideAiCursor(next) {
+      hideAiCursor = Boolean(next);
+      return save({ hideAiCursor });
     }
 
     function sync(applySnapshot) {
@@ -437,12 +459,14 @@
           if (ver > lastVersion) lastVersion = ver;
           const normalized = normalizeDesktopSnapshot(raw);
           instantApply = resolveInstantApply(normalized);
+          hideAiCursor = resolveHideAiCursor(normalized);
           applySnapshot?.(normalized);
           return true;
         }
         const localPrefs = readFallbackLocalPrefs();
         if (!localPrefs || readAtSeq !== mutationSeq || pendingWrites > 0) return false;
         instantApply = resolveInstantApply(localPrefs);
+        hideAiCursor = resolveHideAiCursor(localPrefs);
         applySnapshot?.({
           ...localPrefs,
           includeSecrets: false,
@@ -499,6 +523,8 @@
       replaceMapFromObject,
       getInstantApply,
       setInstantApply,
+      getHideAiCursor,
+      setHideAiCursor,
     };
   }
 
@@ -506,11 +532,17 @@
     return typeof prefs?.instantApply === "boolean" ? prefs.instantApply : DEFAULT_INSTANT_APPLY;
   }
 
+  function resolveHideAiCursor(prefs) {
+    return typeof prefs?.hideAiCursor === "boolean" ? prefs.hideAiCursor : DEFAULT_HIDE_AI_CURSOR;
+  }
+
   host.__CONSORSOFFICE_COPILOT_PREFS__ = {
     FALLBACK_PREFS_KEY,
     DEFAULT_INSTANT_APPLY,
+    DEFAULT_HIDE_AI_CURSOR,
     MAX_PREFS_STORAGE_BYTES,
     resolveInstantApply,
+    resolveHideAiCursor,
     createCopilotPrefsStore,
     replaceMapFromObject,
   };

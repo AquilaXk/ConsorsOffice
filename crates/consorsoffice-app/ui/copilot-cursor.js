@@ -16,10 +16,12 @@
   const DOWN_RING_RADIUS = 14;
   const EXIT_DURATION_MS = 220;
   const EXIT_LIFT_PX = 6;
+  const TARGET_THROTTLE_MS = 60;
   const STATUS_LABELS = Object.freeze({
     reading: "읽는 중",
     editing: "고치는 중",
     reviewing: "검토 중",
+    conflict_review: "충돌 검토",
   });
 
   const cubicEaseOut = (t) => 1 - (1 - t) ** 3;
@@ -116,6 +118,16 @@
       cancelAnimationFrame: (id) => (win.cancelAnimationFrame ? win.cancelAnimationFrame(id) : win.clearTimeout(id)),
     };
     const runner = createTweenRunner({ scheduler: frames, now: clock });
+    const scheduleTimer = (fn, ms) => (
+      typeof scheduler?.setTimeout === "function"
+        ? scheduler.setTimeout(fn, ms)
+        : (win?.setTimeout || globalThis.setTimeout)(fn, ms)
+    );
+    const cancelTimer = (id) => (
+      typeof scheduler?.clearTimeout === "function"
+        ? scheduler.clearTimeout(id)
+        : (win?.clearTimeout || globalThis.clearTimeout)(id)
+    );
 
     const layer = document.createElement("div");
     layer.id = "eo-copilot-cursor-layer";
@@ -158,16 +170,31 @@
 
     let position = { x: 0, y: 0 };
     let installed = false;
+    let logicallyVisible = false;
+    let hiddenByPref = false;
     let status = null;
     let popoverOpen = false;
+    let reviewLayer = null;
+    let reviewPopoverOpen = false;
     let topLayerObserver = null;
+    let lastIngestMs = -Infinity;
+    let pendingIngest = null;
+    let ingestTimerId = null;
 
-    function canUsePopover() {
-      return typeof layer.showPopover === "function" && typeof layer.hidePopover === "function";
+    function clearPendingIngest() {
+      if (ingestTimerId !== null) {
+        cancelTimer(ingestTimerId);
+        ingestTimerId = null;
+      }
+      pendingIngest = null;
+    }
+
+    function canUsePopoverOn(el) {
+      return Boolean(el && typeof el.showPopover === "function" && typeof el.hidePopover === "function");
     }
 
     function showTopLayer() {
-      if (!canUsePopover()) return;
+      if (!canUsePopoverOn(layer)) return;
       try {
         if (!layer.hasAttribute("popover")) layer.setAttribute("popover", "manual");
         layer.showPopover();
@@ -188,21 +215,61 @@
       }
     }
 
-    // 새 대화상자·팝오버가 top layer에 올라오면 커서 레이어를 다시 올려 맨 위에 둔다.
-    function raiseTopLayer() {
-      if (!popoverOpen || layer.hidden || !installed) return;
+    function showReviewTopLayer() {
+      if (!reviewLayer || !canUsePopoverOn(reviewLayer)) return;
       try {
-        layer.hidePopover?.();
-        layer.showPopover?.();
-        popoverOpen = true;
+        if (!reviewLayer.hasAttribute("popover")) reviewLayer.setAttribute("popover", "manual");
+        reviewLayer.showPopover();
+        reviewPopoverOpen = true;
       } catch {
-        popoverOpen = false;
-        layer.removeAttribute?.("popover");
+        reviewPopoverOpen = false;
+        reviewLayer.removeAttribute?.("popover");
       }
     }
 
+    function hideReviewTopLayer() {
+      if (!reviewPopoverOpen || !reviewLayer) return;
+      reviewPopoverOpen = false;
+      try {
+        reviewLayer.hidePopover?.();
+      } catch {
+        /* 이미 닫혀 있다 */
+      }
+    }
+
+    // 새 대화상자·팝오버가 top layer에 올라오면 커서 레이어와 리뷰 레이어를 함께 다시 올려 맨 위에 둔다.
+    function raiseTopLayer() {
+      if (popoverOpen && !layer.hidden && installed) {
+        try {
+          layer.hidePopover?.();
+          layer.showPopover?.();
+          popoverOpen = true;
+        } catch {
+          popoverOpen = false;
+          layer.removeAttribute?.("popover");
+        }
+      }
+      if (reviewPopoverOpen && reviewLayer && !reviewLayer.hidden) {
+        try {
+          reviewLayer.hidePopover?.();
+          reviewLayer.showPopover?.();
+          reviewPopoverOpen = true;
+        } catch {
+          reviewPopoverOpen = false;
+          reviewLayer.removeAttribute?.("popover");
+        }
+      }
+    }
+
+    function isOwnOverlayTarget(target) {
+      if (!target) return false;
+      if (target === layer || layer.contains?.(target)) return true;
+      if (reviewLayer && (target === reviewLayer || reviewLayer.contains?.(target))) return true;
+      return false;
+    }
+
     function onTopLayerChange(event) {
-      if (event?.target === layer) return;
+      if (isOwnOverlayTarget(event?.target)) return;
       raiseTopLayer();
     }
 
@@ -218,10 +285,10 @@
       const MutationObserverCtor = host.MutationObserver || globalThis.MutationObserver;
       if (typeof MutationObserverCtor !== "function" || !document.documentElement) return;
       topLayerObserver = new MutationObserverCtor((records) => {
-        if (!popoverOpen) return;
+        if (!popoverOpen && !reviewPopoverOpen) return;
         for (const record of records) {
           const target = record?.target;
-          if (!target || target === layer || layer.contains?.(target)) continue;
+          if (!target || isOwnOverlayTarget(target)) continue;
           if (record.type !== "attributes") continue;
           if (record.attributeName === "open" && target.tagName === "DIALOG") return raiseTopLayer();
           if (record.attributeName === "popover") return raiseTopLayer();
@@ -229,6 +296,27 @@
         }
       });
       topLayerObserver.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["open", "popover", "hidden"] });
+    }
+
+    function ensureReviewLayer() {
+      if (reviewLayer && reviewLayer.parentNode) {
+        if (!reviewPopoverOpen && !reviewLayer.hidden) showReviewTopLayer();
+        return reviewLayer;
+      }
+      const existing = document.getElementById?.("eo-copilot-review-bar-layer");
+      if (existing) {
+        reviewLayer = existing;
+      } else {
+        reviewLayer = document.createElement("div");
+        reviewLayer.id = "eo-copilot-review-bar-layer";
+        reviewLayer.className = "eo-copilot-review-bar-layer";
+        reviewLayer.style.setProperty("pointer-events", "none");
+        (document.body || document.documentElement).appendChild(reviewLayer);
+      }
+      reviewLayer.removeAttribute?.("aria-hidden");
+      watchTopLayer();
+      showReviewTopLayer();
+      return reviewLayer;
     }
 
     function viewport() {
@@ -282,7 +370,9 @@
 
     function hideNow() {
       runner.cancel();
+      clearPendingIngest();
       clearExitStyles();
+      logicallyVisible = false;
       status = null;
       hideTopLayer();
       layer.hidden = true;
@@ -296,15 +386,108 @@
 
     function destroyNow() {
       runner.cancel();
+      clearPendingIngest();
       clearExitStyles();
+      logicallyVisible = false;
       status = null;
       hideTopLayer();
+      hideReviewTopLayer();
       stopTopLayerWatch();
       layer.dataset.presenceState = "idle";
       pointer.dataset.presenceState = "idle";
       syncStatusVisibility(false);
       layer.remove();
+      reviewLayer?.remove?.();
+      reviewLayer = null;
       installed = false;
+    }
+
+    function setHiddenByPref(hidden) {
+      const next = Boolean(hidden);
+      if (next === hiddenByPref) return;
+      hiddenByPref = next;
+      if (hiddenByPref) {
+        runner.cancel();
+        clearPendingIngest();
+        layer.dataset.hiddenByPref = "true";
+        hideTopLayer();
+        layer.hidden = true;
+        selectionLayer.replaceChildren();
+        caret.hidden = true;
+        ring.setAttribute("hidden", "");
+      } else {
+        delete layer.dataset.hiddenByPref;
+        if (logicallyVisible && installed) {
+          layer.hidden = false;
+          showTopLayer();
+          render();
+        }
+      }
+    }
+
+    function dispatchIngestTarget(x, y, meta) {
+      if (meta && meta.status !== undefined) setStatus(meta.status);
+      if (hiddenByPref) {
+        position = { x, y };
+        return Promise.resolve(true);
+      }
+      const duration = meta?.reducedMotion
+        ? 0
+        : (Number.isFinite(meta?.duration) ? Math.max(0, Number(meta.duration)) : TARGET_THROTTLE_MS * 2);
+      return moveToPosition(x, y, { duration });
+    }
+
+    function moveToPosition(x, y, { duration } = {}) {
+      const from = { ...position };
+      const distance = Math.hypot(x - from.x, y - from.y);
+      const total = duration ?? Math.min(620, Math.max(160, 120 + distance * 0.8));
+      if (hiddenByPref || total <= 0 || distance === 0) {
+        runner.cancel();
+        position = { x, y };
+        if (!hiddenByPref) render();
+        return Promise.resolve(true);
+      }
+      return animateTween(total, (eased) => setPosition(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased));
+    }
+
+    function animateTween(duration, step) {
+      return new Promise((resolve, reject) => {
+        runner.start(duration, (progress) => {
+          step(cubicEaseOut(progress));
+          return progress < 1;
+        }, {
+          onFinish: () => resolve(true),
+          onCancel: () => resolve(false),
+          onAbort: (err) => reject(err),
+        });
+      });
+    }
+
+    function ingestTarget(x, y, meta = {}) {
+      const nx = Number(x);
+      const ny = Number(y);
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) return false;
+      const nowMs = clock();
+      const elapsed = nowMs - lastIngestMs;
+      if (elapsed >= TARGET_THROTTLE_MS) {
+        clearPendingIngest();
+        lastIngestMs = nowMs;
+        void dispatchIngestTarget(nx, ny, meta);
+        return true;
+      }
+      pendingIngest = { x: nx, y: ny, meta };
+      if (ingestTimerId === null) {
+        const delay = Math.max(1, TARGET_THROTTLE_MS - elapsed);
+        ingestTimerId = scheduleTimer(() => {
+          ingestTimerId = null;
+          const queued = pendingIngest;
+          pendingIngest = null;
+          if (!queued) return;
+          lastIngestMs = clock();
+          void dispatchIngestTarget(queued.x, queued.y, queued.meta);
+        }, delay);
+      }
+      return false;
     }
 
     return {
@@ -317,6 +500,12 @@
         runner.cancel();
         install();
         clearExitStyles();
+        logicallyVisible = true;
+        if (hiddenByPref) {
+          layer.hidden = true;
+          hideTopLayer();
+          return;
+        }
         layer.hidden = false;
         showTopLayer();
         render();
@@ -325,11 +514,16 @@
       destroy: destroyNow,
       setStatus,
       getStatus: () => status,
+      setHiddenByPref,
+      isHiddenByPref: () => hiddenByPref,
+      ingestTarget,
+      ensureReviewLayer,
       exit({ duration = EXIT_DURATION_MS, reducedMotion = false } = {}) {
+        clearPendingIngest();
         selectionLayer.replaceChildren();
         caret.hidden = true;
         ring.setAttribute("hidden", "");
-        if (reducedMotion || duration <= 0 || layer.hidden || !installed) {
+        if (hiddenByPref || reducedMotion || duration <= 0 || layer.hidden || !installed) {
           hideNow();
           destroyNow();
           return Promise.resolve(true);
@@ -365,37 +559,26 @@
           });
         });
       },
-      place: setPosition,
-      moveTo(x, y, { duration } = {}) {
-        const from = { ...position };
-        const distance = Math.hypot(x - from.x, y - from.y);
-        const total = duration ?? Math.min(620, Math.max(160, 120 + distance * 0.8));
-        if (total <= 0 || distance === 0) {
-          runner.cancel();
-          setPosition(x, y);
-          return Promise.resolve(true);
-        }
-        return this.animate(total, (eased) => setPosition(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased));
+      place(x, y) {
+        position = { x, y };
+        if (!hiddenByPref) render();
       },
-      animate(duration, step) {
-        return new Promise((resolve, reject) => {
-          runner.start(duration, (progress) => {
-            step(cubicEaseOut(progress));
-            return progress < 1;
-          }, {
-            onFinish: () => resolve(true),
-            onCancel: () => resolve(false),
-            onAbort: (err) => reject(err),
-          });
-        });
+      moveTo: moveToPosition,
+      animate: animateTween,
+      interrupt() {
+        clearPendingIngest();
+        runner.cancel();
       },
-      interrupt: () => runner.cancel(),
       press(down) {
+        if (hiddenByPref) {
+          ring.setAttribute("hidden", "");
+          return;
+        }
         if (down) ring.removeAttribute("hidden");
         else ring.setAttribute("hidden", "");
       },
       setSelection(rects) {
-        if (!Array.isArray(rects) || rects.length === 0) {
+        if (hiddenByPref || !Array.isArray(rects) || rects.length === 0) {
           selectionLayer.replaceChildren();
           return;
         }
@@ -413,7 +596,7 @@
         selectionLayer.replaceChildren(...boxes);
       },
       setCaret(rect) {
-        if (!rect) {
+        if (hiddenByPref || !rect) {
           caret.hidden = true;
           return;
         }
@@ -429,7 +612,7 @@
   }
 
   host.__CONSORSOFFICE_COPILOT_CURSOR__ = Object.freeze({
-    ACTOR, LABEL, STATUS_LABELS, EXIT_DURATION_MS, POINTER_WIDTH, POINTER_HEIGHT, ARROW_POINTS, LABEL_PADDING_X, LABEL_PADDING_Y, INACTIVE_ALPHA, DOWN_RING_RADIUS,
+    ACTOR, LABEL, STATUS_LABELS, EXIT_DURATION_MS, TARGET_THROTTLE_MS, POINTER_WIDTH, POINTER_HEIGHT, ARROW_POINTS, LABEL_PADDING_X, LABEL_PADDING_Y, INACTIVE_ALPHA, DOWN_RING_RADIUS,
     cubicEaseOut, clampPointer, createTweenRunner, createCopilotCursor,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -97,7 +97,8 @@
   }
 
   /** BOARD 스튜디오 카메라를 대상 세계 사각형 위치로 이동한다. */
-  async function panBoardToBounds(studio, bounds, { canvasRect, cursor, reducedMotion = false, duration = PAN_DURATION_MS } = {}) {
+  async function panBoardToBounds(studio, bounds, { canvasRect, cursor, reducedMotion = false, duration = PAN_DURATION_MS, canAutoScroll } = {}) {
+    if (typeof canAutoScroll === "function" && canAutoScroll() === false) return false;
     const hooks = studio?._styleHooks;
     const mutable = hooks?.getMutableState?.();
     if (!mutable?.viewport || !canvasRect || !bounds) return false;
@@ -159,7 +160,8 @@
   }
 
   /** SLIDE 요소 추가·이동 위치가 보이도록 무대 컨테이너를 이동한다. */
-  async function focusSlideArea(stageEl, targetRect, { cursor, reducedMotion = false, duration = PAN_DURATION_MS } = {}) {
+  async function focusSlideArea(stageEl, targetRect, { cursor, reducedMotion = false, duration = PAN_DURATION_MS, canAutoScroll } = {}) {
+    if (typeof canAutoScroll === "function" && canAutoScroll() === false) return false;
     const container = findSlideScrollContainer(stageEl);
     if (!container || typeof container.getBoundingClientRect !== "function" || !targetRect) {
       stageEl?.scrollIntoView?.({ block: "nearest", inline: "nearest" });

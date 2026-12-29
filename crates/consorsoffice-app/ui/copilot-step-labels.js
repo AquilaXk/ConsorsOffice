@@ -8,6 +8,7 @@
   const DEFAULT_SLIDE_SPAN = 5;
   const MAX_SLIDE_SPAN = 20;
   const CELL_RANGE = /^[A-Za-z]{1,3}\d{1,7}(?::[A-Za-z]{1,3}\d{1,7})?$/;
+  const COL_REF = /^[A-Za-z]{1,3}$/;
 
   const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
 
@@ -36,14 +37,43 @@
     return span > 1 ? `슬라이드 ${start + 1}~${start + span} 읽음` : `슬라이드 ${start + 1} 읽음`;
   }
 
+  function sheetRangeFormula(tc) {
+    const range = String(tc.range || "").trim();
+    return CELL_RANGE.test(range) ? `${range.toUpperCase()} 수식 적용` : "시트 범위 수식 적용";
+  }
+
+  function sheetNormalizeColumn(tc) {
+    const col = String(tc.column || tc.col || "").trim();
+    return COL_REF.test(col) ? `${col.toUpperCase()}열 정규화` : "시트 열 정규화";
+  }
+
+  function docTablePatchRows(tc) {
+    const n = count(tc.rowCount) ?? (Array.isArray(tc.rows) ? tc.rows.length : null);
+    return n && n > 0 ? `표 ${n}행 수정` : "문서 표 행 수정";
+  }
+
+  function hwpTableRows(tc) {
+    const start = count(tc.startRow ?? tc.offset);
+    const span = count(tc.rowCount ?? tc.limit ?? tc.count);
+    if (start !== null && span && span > 1) return `HWP 표 ${start + 1}~${start + span}행 읽음`;
+    if (start !== null) return `HWP 표 ${start + 1}행 읽음`;
+    return "HWP 표 행 읽음";
+  }
+
   const LABELS = Object.freeze({
     read_doc_blocks: docBlocks,
     read_hwp_paragraphs: docBlocks,
+    read_hwp_outline: () => "HWP 문서 개요 읽음",
+    read_hwp_table_rows: hwpTableRows,
     read_sheet_range: sheetRange,
     find_sheet_cells: () => "시트에서 셀 찾음",
     search_pdf_pages: () => "PDF 쪽 검색",
     read_base_records: baseRecords,
     read_slides: slides,
+    "sheet.apply_range_formula": sheetRangeFormula,
+    "sheet.normalize_column": sheetNormalizeColumn,
+    "sheet.merge_by_schema": () => "시트 스키마 병합",
+    "doc.table_patch_rows": docTablePatchRows,
   });
 
   /** 조회 도구 호출 하나의 사람용 문구. */

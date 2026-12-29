@@ -7,6 +7,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 import { createRunHarness, p, rangeOf, textNodeOf } from "./test-support/doc-run-harness.mjs";
 import { readTokenMap, tokenPx } from "./design-tokens.mjs";
+import { analyzeBoxWidths } from "./webkit-dom/box-width.mjs";
 
 // PD-1119: DOC window sync scroll, editing exception ranges, options 10-tab vertical nav
 // (display 17 items, language, accessibility, ribbon customization, quick access, trust center),
@@ -354,22 +355,45 @@ test("PD-1119 cross-OS font-width guard: long option selects use --control-width
     "doc-opt-save-fmt must use --control-width-xl to prevent Linux CJK ellipsis truncation",
   );
 
-  // #doc-design-dialog hosts a label + 200px (--control-width-lg) select + "테마 찾아보기…" button (~100px on Linux).
-  // Ensure the dialog width token leaves room for all three plus padding/gaps and the button never shrinks.
-  const designWidth = tokenPx(tokens, "--doc-design-dialog-width");
+  // #doc-design-dialog hosts a label (~125px) + gap + 200px (--control-width-lg) select + gap + "테마 찾아보기…" (~114px on Linux)
+  // totaling ~455px inside the row (~481px with dialog padding/border). Keep the dialog width >= 490px so neither the button
+  // nor its row/body/wrap clips across macOS/Linux/Windows fonts.
+  const designWidth = tokenPx(tokens, "--modal-doc-design-dialog-width");
   const lgWidth = tokenPx(tokens, "--control-width-lg");
   assert.ok(
-    designWidth >= lgWidth + 250,
-    `--doc-design-dialog-width (${designWidth}px) must leave room for label + ${lgWidth}px select + unclipped browse button`,
+    designWidth >= lgWidth + 290,
+    `--modal-doc-design-dialog-width (${designWidth}px) must leave room for label + ${lgWidth}px select + unclipped browse button`,
   );
   assert.match(
     shellCss,
-    /#doc-design-dialog\s*\{\s*width:\s*min\(var\(--doc-design-dialog-width\)/,
-    "#doc-design-dialog must apply --doc-design-dialog-width",
+    /#doc-design-dialog\s*\{\s*width:\s*min\(var\(--modal-doc-design-dialog-width\)/,
+    "#doc-design-dialog must apply --modal-doc-design-dialog-width",
   );
   assert.match(
     shellCss,
     /#doc-design-dialog\s+#btn-doc-design-browse\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*white-space:\s*nowrap;/,
     "#btn-doc-design-browse must not shrink or clip its label",
+  );
+
+  // Runtime box-width analyzer accepts xl (248px) custom-select combos alongside sm/md/lg/full.
+  const xlCombo = {
+    name: 'button[data-select-id="doc-opt-screentip-style"].custom-select-trigger',
+    kind: "custom-select",
+    classes: ["custom-select-trigger"],
+    expectedToken: null,
+    box: { left: 200, right: 448, top: 80, bottom: 104, width: 248, height: 24 },
+    fillGap: 80,
+    leftInset: 0,
+    trailing: false,
+    inGrid: false,
+    iconOnly: false,
+    leadingIcon: null,
+    colorChip: false,
+    label: { name: "label.dialog-label", text: "화면 설명 스타일", relation: "beside", gap: 8, left: 24, right: 192 },
+  };
+  assert.deepEqual(
+    analyzeBoxWidths("#doc-options-dialog", [xlCombo], { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" }),
+    [],
+    "custom-select using --control-width-xl (248px) must pass box-width-class guard",
   );
 });

@@ -281,9 +281,9 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
     const isShortClass = classes.includes("eo-ribbon-time-input") || classes.includes("eo-ribbon-popup-input") || classes.includes("dialog-field") || classes.includes("sb-spacing-input");
     const isTextInput = classes.includes("dialog-text-input") || item.kind === "textarea" || classes.includes("cmd-input") || classes.includes("cp-input") || classes.includes("sb-formula-input");
     if (item.kind === "custom-select" || item.kind === "sb-ls-group") {
-      // Ordinary combos keep md; long choices take lg (wide dialogs/toolbars/ribbons, PD-994) or full,
+      // Ordinary combos keep md; long choices take lg (PD-994), xl (248px, PD-1127), or full,
       // and compact two-column dialogs keep sm so column start/end lines match.
-      if (measured !== "md" && measured !== "lg" && measured !== "full" && measured !== "sm") push("class", item, `combo width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
+      if (measured !== "md" && measured !== "lg" && measured !== "xl" && measured !== "full" && measured !== "sm") push("class", item, `combo width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
     } else if (expected === "sm") {
       // Numeric fields use the short token; in a mixed column they take the medium token so the column end line matches.
       if (measured !== "sm" && measured !== "md") push("class", item, `numeric/unit width class ${measured} (${fmt(item.box.width)}px), expected sm or md token`);

@@ -1708,7 +1708,7 @@
   --options-checklist-height: 280px;
   --options-qat-action-width: 72px;
   --options-move-btn-size: 24px;
-  --doc-design-dialog-width: 460px;
+  --modal-doc-design-dialog-width: 500px;
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;

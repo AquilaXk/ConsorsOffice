@@ -5722,7 +5722,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-options-dialog .custom-select[data-select-id="doc-opt-language"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-paste-mode"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-ruler-unit"] { width: var(--control-width-lg); }
-#doc-design-dialog { width: min(var(--doc-design-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#doc-design-dialog { width: min(var(--modal-doc-design-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #doc-design-dialog .custom-select,
 #doc-design-dialog .custom-select[data-select-id="doc-design-fonts"] { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); }
 #doc-design-dialog #btn-doc-design-browse { flex: 0 0 auto; white-space: nowrap; }

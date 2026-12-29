@@ -19542,8 +19542,7 @@
           const tabs = Object.keys(sheetDataStore || {}).slice(0, 64);
           const totalCells = Math.max(probedCount, estimatedRows, MAX_CONTEXT_CELLS + 1);
           const explicitRange = options.frozenSelection?.range
-            || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "")
-            || range;
+            || (typeof sc?.getSelectionRange === "function" ? formatSelectionA1(sc.getSelectionRange(), colName) : "");
           const selBounds = explicitRange ? parseSelectionBounds(explicitRange) : null;
           const pinnedSel = [];
           if (selBounds && sheetDataStore?.[sheetName]) {

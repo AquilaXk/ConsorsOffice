@@ -118,10 +118,11 @@ export const hwpMenuSteps = [
     const security = studio.locator('#menu-bar .menu-item[data-menu="security"]');
     assert.deepEqual((await security.locator(".md-item .md-label").allTextContents()).slice(0, 3), ["문서 암호 설정…", "문서 암호 변경 및 해제…", "배포용 문서 편집"]);
     assert.equal(await security.locator('.md-item[data-cmd="file:clear-password"]').count(), 0, "the one item replaces 문서 암호 해제");
-    void editorCall(page, "automation.execute", { id: "file:set-password", allowDialog: true }).catch(() => {});
+    const setDone = editorCall(page, "automation.execute", { id: "file:set-password", allowDialog: true });
     await studio.locator("#hwp-save-password-input").fill("12345");
     await studio.locator("#hwp-save-password-confirmation").fill("12345");
     await studio.locator(".dialog-btn-primary").last().click();
+    await setDone;
     await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
     const dialog = studio.locator(".dialog-wrap").filter({ has: studio.locator(".dialog-title", { hasText: "문서 암호 변경 및 해제" }) });
     const field = (label) => dialog.locator(`input[aria-label="${label}"]`);
@@ -1089,10 +1090,11 @@ export const hwpMenuSteps = [
     const studio = page.frameLocator("#hwp-frame");
     const hwpFrame = page.frames().find((f) => f.url().includes("hwp-studio"));
     assert.ok(hwpFrame, "hwp-studio frame is present");
-    void editorCall(page, "automation.execute", { id: "file:set-password", allowDialog: true }).catch(() => {});
+    const setDone = editorCall(page, "automation.execute", { id: "file:set-password", allowDialog: true });
     await studio.locator("#hwp-save-password-input").fill("12345");
     await studio.locator("#hwp-save-password-confirmation").fill("12345");
     await studio.locator(".dialog-btn-primary").last().click();
+    await setDone;
     await page.waitForFunction(async () => (await window.__eoCall("getSaveProtection", {})).passwordSet === true, undefined, { timeout: 10000 });
     void editorCall(page, "automation.execute", { id: "file:change-password", allowDialog: true }).catch(() => {});
     const dialog = hwpFrame.locator("#hwp-password-change-dialog");

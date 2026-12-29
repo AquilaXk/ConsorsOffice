@@ -11,7 +11,7 @@
  * driver must match the WebView2 Runtime version (first three parts).
  *
  * Usage: node scripts/windows-gui-smoke.mjs --app <ConsorsOffice.exe> --driver <msedgedriver.exe>
- *   --webview2-version <x.y.z.w> [--fixture <file>] [--capture-dir <dir>] [--require-lowered]
+ *   --webview2-version <x.y.z.w> [--debug-port <port>] [--fixture <file>] [--capture-dir <dir>] [--require-lowered]
  */
 import fs from "node:fs";
 import net from "node:net";
@@ -61,6 +61,7 @@ export function parseArgs(argv) {
     app: "",
     driver: "",
     webview2Version: "",
+    debugPort: 0,
     fixture: DEFAULT_FIXTURE,
     captureDir: "",
     requireLowered: false,
@@ -75,7 +76,13 @@ export function parseArgs(argv) {
     if (arg === "--app") out.app = take(i++, arg);
     else if (arg === "--driver") out.driver = take(i++, arg);
     else if (arg === "--webview2-version") out.webview2Version = take(i++, arg);
-    else if (arg === "--fixture") out.fixture = path.resolve(take(i++, arg));
+    else if (arg === "--debug-port") {
+      const parsed = Number.parseInt(take(i++, arg), 10);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+        throw new Error(`invalid --debug-port: ${argv[i]}`);
+      }
+      out.debugPort = parsed;
+    } else if (arg === "--fixture") out.fixture = path.resolve(take(i++, arg));
     else if (arg === "--capture-dir") out.captureDir = path.resolve(take(i++, arg));
     else if (arg === "--require-lowered") out.requireLowered = true;
     else throw new Error(`unknown option: ${arg}`);
@@ -232,9 +239,9 @@ async function ensureAppStopped(appPath) {
   await sleep(500);
 }
 
-async function startSession({ driverPath, appPath, fixturePath, log }) {
+async function startSession({ driverPath, appPath, fixturePath, debugPort: requestedDebugPort = 0, log }) {
   const port = await freePort();
-  const debugPort = await freePort();
+  const debugPort = requestedDebugPort > 0 ? requestedDebugPort : await freePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const debugBaseUrl = `http://127.0.0.1:${debugPort}`;
   const extraBrowserArgs = [
@@ -459,7 +466,7 @@ export async function run(options, log = console.log) {
     const fixtureName = path.basename(fixtureCopy);
 
     log("opening the fixture through WebView2 (first session)");
-    const first = await startSession({ driverPath: options.driver, appPath: options.app, fixturePath: fixtureCopy, log });
+    const first = await startSession({ driverPath: options.driver, appPath: options.app, fixturePath: fixtureCopy, debugPort: options.debugPort, log });
     active = first;
     await waitForDocumentOpened(first.session, fixtureName);
     await editDocument(first.session, EDIT_MARKER);
@@ -475,7 +482,7 @@ export async function run(options, log = console.log) {
     log(`saved document contains the marker (${savedBytes.length} bytes, was ${beforeBytes.length})`);
 
     log("reopening the saved fixture through WebView2 (second session)");
-    const second = await startSession({ driverPath: options.driver, appPath: options.app, fixturePath: fixtureCopy, log });
+    const second = await startSession({ driverPath: options.driver, appPath: options.app, fixturePath: fixtureCopy, debugPort: options.debugPort, log });
     active = second;
     const reopened = await waitForDocumentOpened(second.session, fixtureName);
     await second.close();

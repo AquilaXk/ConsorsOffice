@@ -600,8 +600,11 @@ test("the Windows GUI smoke launcher drops privileges and propagates the spec ex
   assert.match(runner, /runas\.exe/);
   assert.match(runner, /\/trustlevel:0x20000/);
   assert.match(runner, /EO_WINDOWS_GUI_SMOKE_LOWERED=1/);
-  assert.match(runner, /--app "\$appPath" --driver "\$driverPath" --webview2-version "\$WebView2Version"/);
+  assert.match(runner, /--app "\$appPath" --driver "\$driverPath" --webview2-version "\$WebView2Version" --debug-port "\$debugPort"/);
   assert.match(runner, /--capture-dir "\$capturePath" --require-lowered/);
+  assert.match(runner, /HKLM:\\Software\\Policies\\[^\\]+\\[^\\]+\\WebView2\\AdditionalBrowserArguments/);
+  assert.match(runner, /HKLM:\\Software\\Policies\\[^\\]+\\[^\\]+\\WebView2\\UserDataFolder/);
+  assert.match(runner, /finally\s*\{[\s\S]*Remove-ItemProperty/);
   assert.match(runner, /set "EO_WINDOWS_GUI_SMOKE_LOWERED=1"/);
   assert.match(runner, /> "\$exitFile" echo %ERRORLEVEL%/);
   assert.doesNotMatch(runner, /echo %ERRORLEVEL%>/, "cmd.exe parses 0>/1>/2> as stream redirection instead of writing the exit code");

@@ -18,6 +18,7 @@
   const RULER_UNITS = ["cm", "mm", "in", "pt"];
   const PASTE_MODES = ["keep", "merge", "text"];
   const SCREENTIP_STYLES = ["full", "name", "none"];
+  const SOUND_SCHEMES = ["modern", "classic"];
   const DOC_LANGUAGES = ["ko-KR", "en-US", "en-GB", "ja-JP", "zh-CN", "zh-TW"];
   const LANGUAGE_NAMES = Object.freeze({
     "ko-KR": "한국어", "en-US": "영어(미국)", "en-GB": "영어(영국)", "ja-JP": "일본어",
@@ -88,11 +89,14 @@
     autoRecoverMinutes: 10,
     // 언어 (PD-1119)
     defaultLanguage: "ko-KR",
-    // 접근성 (PD-1119)
+    // 접근성 (PD-1119, PD-1136)
     a11yLiveCheck: false,
-    a11yShowTips: true,
+    a11ySound: false,
+    a11ySoundScheme: "modern",
     a11yAnimation: true,
     a11yScreenTipShortcuts: true,
+    showStartScreen: true,
+    a11yExpandHeadings: false,
     // 고급
     rulerUnit: "cm",
     dragDropEdit: true,
@@ -192,9 +196,12 @@
         autoRecoverMinutes: clampInt(raw.autoRecoverMinutes, 1, 120, 10),
         defaultLanguage: DOC_LANGUAGES.includes(raw.defaultLanguage) ? raw.defaultLanguage : "ko-KR",
         a11yLiveCheck: raw.a11yLiveCheck === true,
-        a11yShowTips: raw.a11yShowTips !== false,
+        a11ySound: raw.a11ySound === true,
+        a11ySoundScheme: SOUND_SCHEMES.includes(raw.a11ySoundScheme) ? raw.a11ySoundScheme : "modern",
         a11yAnimation: raw.a11yAnimation !== false,
         a11yScreenTipShortcuts: raw.a11yScreenTipShortcuts !== false,
+        showStartScreen: raw.showStartScreen !== false,
+        a11yExpandHeadings: raw.a11yExpandHeadings === true,
         rulerUnit: RULER_UNITS.includes(raw.rulerUnit) ? raw.rulerUnit : "cm",
         dragDropEdit: raw.dragDropEdit !== false,
         ctrlClickLink: raw.ctrlClickLink !== false,
@@ -385,14 +392,24 @@
       root.dataset.eoKeepPageColor = String(options.keepPageColor);
       root.dataset.eoDefaultLanguage = options.defaultLanguage;
       root.dataset.eoA11yLive = String(options.a11yLiveCheck);
+      root.dataset.eoA11ySound = String(options.a11ySound);
+      root.dataset.eoA11ySoundScheme = options.a11ySoundScheme;
       root.dataset.eoReduceMotion = String(!options.a11yAnimation);
       root.dataset.eoScreentipShortcuts = String(options.a11yScreenTipShortcuts);
+      root.dataset.eoShowStartScreen = String(options.showStartScreen);
+      root.dataset.eoExpandHeadings = String(options.a11yExpandHeadings);
       root.dataset[RULER_UNIT_ATTR] = options.rulerUnit;
       root.dataset.eoMiniToolbar = String(options.miniToolbar);
       root.dataset.eoDragEdit = String(options.dragDropEdit);
       root.dataset.eoCtrlClickLink = String(options.ctrlClickLink);
       root.dataset.eoShowBookmarks = String(options.showBookmarks);
       root.dataset.eoShowTextBounds = String(options.showTextBounds);
+    }
+    if (options.a11yExpandHeadings) {
+      const editor = doc?.getElementById?.("doc-editor");
+      if (editor?.querySelectorAll) {
+        for (const el of editor.querySelectorAll("[data-eo-collapsed]")) delete el.dataset.eoCollapsed;
+      }
     }
     syncDocTooltips();
     scheduleInlineMarksOverlay();
@@ -674,6 +691,33 @@
       renderQuickDual();
     });
 
+    const syncSoundSchemeDisabled = () => {
+      const soundCb = document.getElementById("doc-opt-a11y-sound");
+      const schemeSel = document.getElementById("doc-opt-a11y-sound-scheme");
+      if (schemeSel) schemeSel.disabled = !soundCb?.checked;
+    };
+    document.getElementById("doc-opt-a11y-sound")?.addEventListener("change", syncSoundSchemeDisabled);
+
+    let syncingScreenTip = false;
+    const syncScreenTipPair = (sourceId, targetId) => {
+      if (syncingScreenTip) return;
+      const src = document.getElementById(sourceId);
+      const dst = document.getElementById(targetId);
+      if (!src || !dst) return;
+      const val = SCREENTIP_STYLES.includes(src.value) ? src.value : "full";
+      if (dst.value === val) return;
+      syncingScreenTip = true;
+      try {
+        kit.setSelect(targetId, val);
+      } finally {
+        syncingScreenTip = false;
+      }
+    };
+    document.getElementById("doc-opt-screentip-style")?.addEventListener("change", () =>
+      syncScreenTipPair("doc-opt-screentip-style", "doc-opt-a11y-screentip-style"));
+    document.getElementById("doc-opt-a11y-screentip-style")?.addEventListener("change", () =>
+      syncScreenTipPair("doc-opt-a11y-screentip-style", "doc-opt-screentip-style"));
+
     document.getElementById("btn-doc-opt-ok")?.addEventListener("click", () => {
       for (const [checkId, buttonId, key] of MARK_SWITCHES) {
         if (kit.checked(checkId) !== (env.editor?.dataset?.[key] === "true")) document.getElementById(buttonId)?.click();
@@ -692,7 +736,14 @@
         : [...draftHiddenTabs];
       const nextQuick = cleanList(draftQuickActive, ALL_QUICK_COMMANDS);
       const nextHiddenQuick = DEFAULT_QUICK_COMMANDS.filter((k) => !nextQuick.includes(k));
-      const tipStyle = SCREENTIP_STYLES.includes(kit.val("doc-opt-screentip-style")) ? kit.val("doc-opt-screentip-style") : "full";
+      const a11yTipSel = document.getElementById("doc-opt-a11y-screentip-style");
+      const genTipVal = kit.val("doc-opt-screentip-style");
+      const a11yTipVal = a11yTipSel ? kit.val("doc-opt-a11y-screentip-style") : genTipVal;
+      const rawTip = a11yTipVal !== options.screenTipStyle ? a11yTipVal : genTipVal;
+      const tipStyle = SCREENTIP_STYLES.includes(rawTip) ? rawTip : "full";
+      const soundScheme = SOUND_SCHEMES.includes(kit.val("doc-opt-a11y-sound-scheme"))
+        ? kit.val("doc-opt-a11y-sound-scheme")
+        : "modern";
       options = {
         tabMarks: kit.checked("doc-opt-tab-marks"),
         showSpaces: kit.checked("doc-opt-show-spaces"),
@@ -722,9 +773,12 @@
         autoRecoverMinutes: clampInt(kit.val("doc-opt-autorecover-min"), 1, 120, 10),
         defaultLanguage: language,
         a11yLiveCheck: kit.checked("doc-opt-a11y-live"),
-        a11yShowTips: kit.checked("doc-opt-a11y-tips"),
+        a11ySound: kit.checked("doc-opt-a11y-sound"),
+        a11ySoundScheme: soundScheme,
         a11yAnimation: kit.checked("doc-opt-a11y-animation"),
         a11yScreenTipShortcuts: kit.checked("doc-opt-a11y-shortcuts"),
+        showStartScreen: kit.checked("doc-opt-a11y-start-screen"),
+        a11yExpandHeadings: kit.checked("doc-opt-a11y-expand-headings"),
         rulerUnit: RULER_UNITS.includes(kit.val("doc-opt-ruler-unit")) ? kit.val("doc-opt-ruler-unit") : "cm",
         dragDropEdit: kit.checked("doc-opt-drag-edit"),
         ctrlClickLink: kit.checked("doc-opt-ctrl-click-link"),
@@ -743,6 +797,7 @@
       applyDocumentLanguage(env.editor, language);
       kit.closeDialog("doc-options-dialog");
       applyDomOptions();
+      if (options.a11ySound) playFeedbackSound("confirm");
     });
 
     return (e) => {
@@ -777,9 +832,14 @@
       kit.setVal("doc-opt-autorecover-min", String(options.autoRecoverMinutes));
       kit.setSelect("doc-opt-language", currentDocLanguage());
       kit.setChecked("doc-opt-a11y-live", options.a11yLiveCheck);
-      kit.setChecked("doc-opt-a11y-tips", options.a11yShowTips);
+      kit.setChecked("doc-opt-a11y-sound", options.a11ySound);
+      kit.setSelect("doc-opt-a11y-sound-scheme", options.a11ySoundScheme);
+      syncSoundSchemeDisabled();
       kit.setChecked("doc-opt-a11y-animation", options.a11yAnimation);
+      kit.setSelect("doc-opt-a11y-screentip-style", options.screenTipStyle);
       kit.setChecked("doc-opt-a11y-shortcuts", options.a11yScreenTipShortcuts);
+      kit.setChecked("doc-opt-a11y-start-screen", options.showStartScreen);
+      kit.setChecked("doc-opt-a11y-expand-headings", options.a11yExpandHeadings);
       kit.setSelect("doc-opt-ruler-unit", options.rulerUnit);
       kit.setChecked("doc-opt-drag-edit", options.dragDropEdit);
       kit.setChecked("doc-opt-ctrl-click-link", options.ctrlClickLink);
@@ -834,6 +894,35 @@
   installDocTooltips();
   installInlineMarksListeners();
   applyDomOptions();
+
+  // 작업 완료 후 소리로 알림 (PD-1136): pure offline Web Audio tone (`modern`: soft sine chime, `classic`: crisp triangle beep).
+  let audioCtx = null;
+  function playFeedbackSound(kind = "complete") {
+    if (!options.a11ySound) return false;
+    const AudioCtor = host.AudioContext || host.webkitAudioContext;
+    if (typeof AudioCtor !== "function") return true;
+    try {
+      audioCtx ??= new AudioCtor();
+      if (audioCtx.state === "suspended") void audioCtx.resume?.();
+      const now = audioCtx.currentTime || 0;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const isClassic = options.a11ySoundScheme === "classic";
+      osc.type = isClassic ? "triangle" : "sine";
+      const baseFreq = kind === "warn" ? 392 : isClassic ? 880 : 523.25;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      if (!isClassic && kind !== "warn") osc.frequency.setValueAtTime(659.25, now + 0.035);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (isClassic ? 0.055 : 0.08));
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + (isClassic ? 0.06 : 0.085));
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   function languageLabel(code) {
     return LANGUAGE_NAMES[DOC_LANGUAGES.includes(code) ? code : options.defaultLanguage] || LANGUAGE_NAMES["ko-KR"];
@@ -904,9 +993,13 @@
     defaultLanguage: () => options.defaultLanguage,
     languageLabel,
     a11yLiveCheck: () => options.a11yLiveCheck,
-    a11yShowTips: () => options.a11yShowTips,
+    a11ySound: () => options.a11ySound,
+    a11ySoundScheme: () => options.a11ySoundScheme,
     a11yAnimation: () => options.a11yAnimation,
     a11yScreenTipShortcuts: () => options.a11yScreenTipShortcuts,
+    showStartScreen: () => options.showStartScreen,
+    a11yExpandHeadings: () => options.a11yExpandHeadings,
+    playFeedbackSound,
     hiddenRibbonTabs: () => [...options.hiddenRibbonTabs],
     ribbonTabOrder: () => [...options.ribbonTabOrder],
     hiddenQuickCommands: () => [...options.hiddenQuickCommands],

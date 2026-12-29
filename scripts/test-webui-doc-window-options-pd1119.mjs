@@ -69,7 +69,14 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
   await tab(h, "language");
   byId(h, "doc-opt-language").value = "en-US";
   await tab(h, "accessibility");
-  check(h, "doc-opt-a11y-tips", false);
+  check(h, "doc-opt-a11y-live", true);
+  check(h, "doc-opt-a11y-sound", true);
+  byId(h, "doc-opt-a11y-sound").dispatchEvent({ type: "change", bubbles: true });
+  byId(h, "doc-opt-a11y-sound-scheme").value = "classic";
+  check(h, "doc-opt-a11y-animation", false);
+  check(h, "doc-opt-a11y-shortcuts", false);
+  check(h, "doc-opt-a11y-start-screen", false);
+  check(h, "doc-opt-a11y-expand-headings", true);
   await tab(h, "advanced");
   check(h, "doc-opt-ctrl-click-link", false);
   check(h, "doc-opt-show-bookmarks", true);
@@ -119,7 +126,13 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
   assert.equal(opts.printUpdateLinks(), true);
   assert.equal(opts.printDocProps(), true);
   assert.equal(opts.defaultLanguage(), "en-US");
-  assert.equal(opts.a11yShowTips(), false);
+  assert.equal(opts.a11yLiveCheck(), true);
+  assert.equal(opts.a11ySound(), true);
+  assert.equal(opts.a11ySoundScheme(), "classic");
+  assert.equal(opts.a11yAnimation(), false);
+  assert.equal(opts.a11yScreenTipShortcuts(), false);
+  assert.equal(opts.showStartScreen(), false);
+  assert.equal(opts.a11yExpandHeadings(), true);
   assert.equal(opts.ctrlClickLink(), false);
   assert.equal(opts.showBookmarks(), true);
   assert.equal(opts.showTextBounds(), true);
@@ -177,16 +190,11 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
   assert.deepEqual(opts.quickCommands(), ["new", "open", "save", "undo", "redo", "print"]);
   assert.equal(h.document.querySelector("#eo-titlebar .eo-titlebar-quick").hidden, false);
 
-  // A11y tips are dropped when the option is off.
-  const core = h.host.__CONSORSOFFICE_A11Y_CORE__;
-  const collector = core.createCollector();
-  collector.add({ rule: "headingStyle", where: "문단 1", target: h.blocks[0] });
-  const report = core.buildReport(collector);
-  assert.equal(report.counts.tip, 1);
-  const filtered = h.host.__CONSORSOFFICE_A11Y_CHECK__.filterTips(report);
-  assert.equal(filtered.items.length, 0);
-  assert.equal(filtered.total, 0);
-  assert.equal(filtered.counts.tip, 0);
+  // Live accessibility status bar reflects current findings when a11yLiveCheck is on.
+  const statusA11y = byId(h, "status-a11y-check");
+  assert.ok(statusA11y, "status-a11y-check exists");
+  assert.equal(statusA11y.hidden, false);
+  assert.equal(statusA11y.textContent, "접근성: 계속 진행 가능");
 
   // Saving drops document properties while the trust center option is on.
   const saved = h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);

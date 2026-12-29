@@ -91,8 +91,9 @@
 .statusbar-mode-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: var(--control-height-sm); padding: 0 var(--space-3); font-size: var(--font-size-sm); font-weight: 600; color: var(--ui-text-secondary); border-radius: 3px; }
 .statusbar-mode-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
 /* 5단계 C13: DOC의 새 상태 항목은 리본 크롬 문서 창에서만 보이고, 크롬에 겹치는 입력 모드·파일명은 숨긴다. */
-#status-char-count, #status-doc-language, #status-track-changes { display: none; }
+#status-char-count, #status-doc-language, #status-track-changes, #status-a11y-check { display: none; }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"] :is(#status-char-count, #status-doc-language, #status-track-changes) { display: inline-flex; align-items: center; }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"] #status-a11y-check:not([hidden]) { display: inline-flex; align-items: center; }
 #app[data-eo-ribbon-chrome="true"] :is(#status-insert-mode, #status-doc-filename) { display: none; }
 .app-shell[data-module="SHEET"] .statusbar-module-left,
 .app-shell[data-module="SLIDE"] .statusbar-module-left { display: inline-flex; }
@@ -5749,7 +5750,9 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-options-dialog .doc-opt-qat-item.active { background: var(--color-accent-bg); color: var(--color-text); font-weight: 600; }
 #doc-options-dialog .doc-opt-footer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: 0; }
 #doc-options-dialog .custom-select[data-select-id="doc-opt-screentip-style"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-screentip-style"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-save-fmt"] { width: var(--control-width-xl); }
+#doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-sound-scheme"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-theme"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-language"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-paste-mode"],

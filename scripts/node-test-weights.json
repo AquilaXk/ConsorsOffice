@@ -739,5 +739,6 @@
   "test-webui-doc-new-window-shared-buffer-pd1130.mjs": 2,
   "test-webui-svg-audit-pd1132.mjs": 1,
   "test-webui-slide-anim-icons-pd1134.mjs": 1,
-  "test-webui-sheet-slide-new-window-shared-buffer-pd1135.mjs": 3
+  "test-webui-sheet-slide-new-window-shared-buffer-pd1135.mjs": 3,
+  "test-webui-doc-options-accessibility-pd1136.mjs": 1
 }

@@ -624,18 +624,62 @@
     return (TABS.DOC || []).find(([k]) => k !== "file" && !hidden.has(k))?.[0] || "file";
   }
 
+  function formatScreenTip(baseLabel, shortcut) {
+    const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+    if (opts?.screenTipStyle?.() === "none") return "";
+    if (!shortcut || opts?.a11yScreenTipShortcuts?.() === false) return baseLabel;
+    return `${baseLabel} (${shortcut})`;
+  }
+
+  function setButtonTitle(btn, tip) {
+    if (tip) {
+      btn.title = tip;
+      btn.setAttribute("title", tip);
+    } else {
+      btn.title = "";
+      btn.removeAttribute("title");
+    }
+  }
+
+  function applyButtonScreenTip(btn, baseLabel, shortcut) {
+    if (!btn) return;
+    btn.dataset.eoTipBase = baseLabel;
+    if (shortcut) btn.dataset.eoTipShortcut = shortcut;
+    else delete btn.dataset.eoTipShortcut;
+    setButtonTitle(btn, formatScreenTip(baseLabel, shortcut));
+  }
+
+  function syncScreenTips() {
+    for (const btn of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn, #eo-titlebar [data-eo-quick]")) {
+      let base = btn.dataset.eoTipBase;
+      let sc = btn.dataset.eoTipShortcut || "";
+      if (!base) {
+        const raw = btn.getAttribute("title") || btn.getAttribute("aria-label") || "";
+        const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(raw);
+        base = m ? m[1].trim() : raw.trim();
+        sc = m ? m[2].trim() : "";
+        if (base) btn.dataset.eoTipBase = base;
+        if (sc) btn.dataset.eoTipShortcut = sc;
+      }
+      if (!base) continue;
+      setButtonTitle(btn, formatScreenTip(base, sc));
+    }
+  }
+
   let optionChangesBound = false;
   function bindOptionChanges() {
     if (optionChangesBound) return;
     optionChangesBound = true;
     document.addEventListener("eo-doc-options-change", () => {
       syncQuickVisibility();
+      syncScreenTips();
       if (currentModule !== "DOC") return;
       const list = document.getElementById("eo-ribbon-tabs");
       if (!list) return;
       buildTabs("DOC");
       const next = activeTab !== "file" && hiddenDocTabs().has(activeTab) ? fallbackVisibleDocTab() : activeTab;
       selectTab("DOC", next);
+      syncScreenTips();
     });
   }
 
@@ -647,10 +691,11 @@
       const btn = document.querySelector(`#eo-titlebar [data-eo-quick="${quick}"]`);
       if (!btn) continue;
       const oldTitle = btn.getAttribute("title") || "";
-      const suffix = oldTitle.match(/ \([^)]+\)$/)?.[0] || "";
+      const shortcut = btn.dataset.eoTipShortcut || oldTitle.match(/\(([^)]+)\)$/)?.[1] || "";
       btn.setAttribute("aria-label", baseLabel);
-      btn.title = baseLabel + suffix;
+      applyButtonScreenTip(btn, baseLabel, shortcut);
     }
+    syncScreenTips();
   }
 
   function syncTitle() {
@@ -773,7 +818,7 @@
         btn.id = `eo-quick-${key}`;
         btn.dataset.eoQuick = key;
         btn.dataset.eoQuickDynamic = "1";
-        btn.title = meta.label;
+        applyButtonScreenTip(btn, meta.label, "");
         btn.setAttribute("aria-label", meta.label);
         const icon = el("span", "eo-quick-icon");
         icon.dataset.icon = meta.icon;
@@ -890,7 +935,7 @@
           const ariaLabel = item.label.replace(/\s+/g, " ").trim();
           btn.setAttribute("aria-label", ariaLabel);
           const shortcut = shortcutForTarget(item.target);
-          btn.title = shortcut ? `${ariaLabel} (${shortcut})` : ariaLabel;
+          applyButtonScreenTip(btn, ariaLabel, shortcut);
           btn.dataset.eoRibbonTarget = item.target;
           btn.dataset.eoRibbonCommand = item.label;
           if (item.needs) btn.dataset.eoRibbonNeeds = item.needs;

@@ -12136,6 +12136,7 @@
 
     let activeDocHeading = null;
     let collapsedHeadings = new WeakSet();
+    let manuallyCollapsedHeadings = new WeakSet();
     const visibleHeadingLevels = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     const navSearchOptions = { matchCase: false, wholeWord: false, useWildcards: false };
     let currentOutlineItems = [];
@@ -12242,11 +12243,21 @@
         if (allItems.length > 0) allItems[0].active = true;
       }
       if (!withDisclosure) return allItems;
+      const expandOnOpen = host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yExpandHeadings?.() === true;
       for (let i = 0; i < allItems.length; i += 1) {
         const next = allItems[i + 1];
         if (next && next.level > allItems[i].level) {
           allItems[i].hasChildren = true;
-          allItems[i].collapsed = collapsedHeadings.has(allItems[i].node);
+          const node = allItems[i].node;
+          if (expandOnOpen && !manuallyCollapsedHeadings.has(node)) {
+            if (node?.dataset?.eoCollapsed === "true") delete node.dataset.eoCollapsed;
+            collapsedHeadings.delete(node);
+          } else if (node?.dataset?.eoCollapsed === "true") {
+            collapsedHeadings.add(node);
+          } else {
+            collapsedHeadings.delete(node);
+          }
+          allItems[i].collapsed = collapsedHeadings.has(node);
         }
       }
       const visible = [];
@@ -12351,8 +12362,15 @@
 
     function toggleHeadingCollapse(node) {
       if (!node) return;
-      if (collapsedHeadings.has(node)) collapsedHeadings.delete(node);
-      else collapsedHeadings.add(node);
+      if (collapsedHeadings.has(node)) {
+        collapsedHeadings.delete(node);
+        manuallyCollapsedHeadings.delete(node);
+        if (node.dataset) delete node.dataset.eoCollapsed;
+      } else {
+        collapsedHeadings.add(node);
+        manuallyCollapsedHeadings.add(node);
+        if (node.dataset) node.dataset.eoCollapsed = "true";
+      }
       const outlineList = document.getElementById("outline-list");
       if (!outlineList) return;
       const items = renderOutline(outlineModule, outlineWordDoc);
@@ -12498,6 +12516,9 @@
 
     function expandAllHeadings() {
       collapsedHeadings = new WeakSet();
+      for (const item of docOutlineItems(false)) {
+        if (item.node?.dataset) delete item.node.dataset.eoCollapsed;
+      }
       renderOutline(outlineModule, outlineWordDoc);
     }
 
@@ -12505,7 +12526,10 @@
       collapsedHeadings = new WeakSet();
       const all = docOutlineItems(false);
       for (let i = 0; i < all.length - 1; i += 1) {
-        if (all[i + 1].level > all[i].level) collapsedHeadings.add(all[i].node);
+        if (all[i + 1].level > all[i].level) {
+          collapsedHeadings.add(all[i].node);
+          if (all[i].node?.dataset) all[i].node.dataset.eoCollapsed = "true";
+        }
       }
       renderOutline(outlineModule, outlineWordDoc);
     }
@@ -13272,6 +13296,12 @@
       }
       if (!navMenuDismissBound) {
         navMenuDismissBound = true;
+        document.addEventListener("eo-doc-options-change", () => {
+          if (host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yExpandHeadings?.() !== true) return;
+          collapsedHeadings = new WeakSet();
+          manuallyCollapsedHeadings = new WeakSet();
+          if (outlineWordDoc) renderOutline(outlineModule, outlineWordDoc);
+        });
         document.addEventListener("mousedown", (ev) => {
           const current = document.getElementById("doc-nav-menu");
           if (current && !current.hidden && !current.contains?.(ev.target)) closeNavMenu(false);
@@ -13328,6 +13358,7 @@
         outlineWordDoc = isWordDoc;
         activeDocHeading = null;
         collapsedHeadings = new WeakSet();
+        manuallyCollapsedHeadings = new WeakSet();
         resetDocSearchState();
         activeNavTab = "headings";
       }

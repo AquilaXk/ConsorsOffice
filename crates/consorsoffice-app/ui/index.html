@@ -3419,6 +3419,7 @@
           <button id="status-insert-mode" class="statusbar-mode-btn" type="button" title="입력 모드 전환 (Insert)">삽입</button>
           <span id="status-doc-language" class="statusbar-info">한국어</span>
           <span id="status-track-changes" class="statusbar-info">변경 내용 추적:해제</span>
+          <button id="status-a11y-check" class="statusbar-mode-btn" type="button" title="접근성 확인" hidden>접근성: 계속 진행 가능</button>
           <span class="eo-style-sep stb-divider" aria-hidden="true"></span>
           <span id="status-doc-filename" class="statusbar-doc-path">제목 없음 — 1페이지</span>
         </span>
@@ -4997,17 +4998,24 @@
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="접근성" data-opt-panel="accessibility" hidden>
           <fieldset class="dialog-group">
-            <legend>문서 접근성 검사</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-live" type="checkbox" /><span>작업하는 동안 접근성 검사기 계속 실행</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-tips" type="checkbox" checked /><span>접근성 검사에서 팁 표시</span></label></div>
+            <legend>다른 사람이 문서에 액세스할 수 있도록 설정</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-live" type="checkbox" /><span>작업 중 접근성 검사 계속 실행</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>피드백 옵션</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-animation" type="checkbox" checked /><span>애니메이션으로 피드백 제공</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-sound" type="checkbox" /><span>작업 완료 후 소리로 알림</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-a11y-sound-scheme">소리 구성표</label><select id="doc-opt-a11y-sound-scheme" class="sb-combo dialog-select" disabled><option value="modern">현대형</option><option value="classic">클래식</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-animation" type="checkbox" checked /><span>작업 완료 후 애니메이션으로 알림</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>응용 프로그램 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-a11y-screentip-style">화면 설명 스타일</label><select id="doc-opt-a11y-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-shortcuts" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-start-screen" type="checkbox" checked /><span>이 응용 프로그램을 시작할 때 시작 화면 표시</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>문서 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-expand-headings" type="checkbox" /><span>문서를 열 때 모든 제목 확장</span></label></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="고급" data-opt-panel="advanced" hidden>

@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1135);
-  assert.ok(stats.sections >= 967);
+  assert.equal(stats.max, 1136);
+  assert.ok(stats.sections >= 968);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -115,6 +115,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1133).title, /^코파일럿 에이전트 하네스 2차 심층 고도화/);
   assert.match(byNumber.get(1134).title, /^SLIDE 애니메이션 체커보드·쐐기 아이콘 참조 실캡처 1:1 대조 재작성/);
   assert.match(byNumber.get(1135).title, /^SHEET·SLIDE 새 창 동일 문서 실시간 버퍼 공유 1:1 구현/);
+  assert.match(byNumber.get(1136).title, /^DOC 옵션 접근성 탭 한국어 실캡처 1:1 정렬/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

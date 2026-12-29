@@ -29,6 +29,8 @@
   let selected = -1;
   let timer = null;
   let observer = null;
+  let liveTimer = null;
+  let liveObserver = null;
   let moduleCode = "";
 
   function activeModule() {
@@ -50,25 +52,65 @@
     };
   }
 
-  // 옵션 ▸ 접근성 ▸ 접근성 검사에서 팁 표시 (PD-1119): off drops the tip findings from the report.
-  function filterTips(report) {
-    if (host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yShowTips?.() !== false || !report) return report;
-    const tips = report.counts?.tip || 0;
-    if (tips === 0) return report;
-    return {
-      ...report,
-      items: report.items.filter((item) => item.severity !== "tip"),
-      counts: { ...report.counts, tip: 0 },
-      total: Math.max(0, report.total - tips),
-    };
+  function runCheckFor(code) {
+    const source = sourceOf(code);
+    if (!source) return null;
+    const collector = core()?.createCollector?.();
+    if (!collector) return null;
+    source.collect(collector);
+    return core().buildReport(collector);
   }
 
   function runCheck() {
-    const source = sourceOf(moduleCode);
-    if (!source) return null;
-    const collector = core().createCollector();
-    source.collect(collector);
-    return filterTips(core().buildReport(collector));
+    return runCheckFor(moduleCode);
+  }
+
+  // 옵션 ▸ 접근성 ▸ 작업 중 접근성 검사 계속 실행 (PD-1136): 상태 표시줄 실시간 상태 갱신.
+  const STATUS_GOOD = "접근성: 계속 진행 가능";
+  const STATUS_INVESTIGATE = "접근성: 조사 필요";
+
+  function syncStatusBar() {
+    const btn = $("status-a11y-check");
+    if (!btn) return null;
+    const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+    const liveOn = opts?.a11yLiveCheck?.() === true;
+    const editor = $("doc-editor");
+    const isWordDoc = activeModule() === "DOC" && editor?.dataset?.eoDocFlavor !== "pages";
+    if (!liveOn || !isWordDoc) {
+      btn.hidden = true;
+      unwatchLive();
+      return null;
+    }
+    const r = runCheckFor("DOC");
+    const text = r && r.total > 0 ? STATUS_INVESTIGATE : STATUS_GOOD;
+    btn.textContent = text;
+    btn.hidden = false;
+    watchLive();
+    return { text, total: r ? r.total : 0 };
+  }
+
+  function scheduleLiveStatus() {
+    if (liveTimer !== null) host.clearTimeout(liveTimer);
+    liveTimer = host.setTimeout(() => {
+      liveTimer = null;
+      syncStatusBar();
+    }, RECHECK_MS);
+  }
+
+  function watchLive() {
+    if (liveObserver) return;
+    const MO = doc.defaultView?.MutationObserver || host.MutationObserver;
+    const editor = $("doc-editor");
+    if (!MO || !editor) return;
+    liveObserver = new MO(scheduleLiveStatus);
+    liveObserver.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true });
+  }
+
+  function unwatchLive() {
+    liveObserver?.disconnect();
+    liveObserver = null;
+    if (liveTimer !== null) host.clearTimeout(liveTimer);
+    liveTimer = null;
   }
 
   function summaryText(r) {
@@ -213,6 +255,14 @@
         open();
       });
     }
+    $("status-a11y-check")?.addEventListener("click", () => open());
+    doc.addEventListener("eo-doc-options-change", () => syncStatusBar());
+    doc.addEventListener("input", (ev) => {
+      if (host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yLiveCheck?.() === true && ev?.target?.closest?.("#doc-editor")) {
+        scheduleLiveStatus();
+      }
+    });
+    syncStatusBar();
     const bindDialog = () => {
       for (const closeEl of dialog.querySelectorAll("[data-dialog-close]")) closeEl.addEventListener("click", close);
       dialog.addEventListener("close", unwatch);
@@ -229,7 +279,7 @@
     });
   }
 
-  host.__CONSORSOFFICE_A11Y_CHECK__ = Object.freeze({ open, close, recheck: refresh, filterTips });
+  host.__CONSORSOFFICE_A11Y_CHECK__ = Object.freeze({ open, close, recheck: refresh, syncStatusBar });
 
   bind();
   doc.addEventListener("DOMContentLoaded", bind);

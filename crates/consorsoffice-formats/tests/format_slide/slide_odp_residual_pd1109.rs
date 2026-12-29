@@ -552,10 +552,11 @@ fn odp_warnings_report_only_sections_and_wordart_fill_or_extrusion() {
         name: "구역".into(),
         first: 0,
     }];
+    // After PD-1111 saves sections in ODP, only WordArt fill/extrusion warns here.
     let warnings = consorsoffice_formats::odp_unsaved_extras_warnings(&deck);
-    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(
-        warnings.iter().any(|w| w.contains("구역 1개")),
+        warnings.iter().all(|w| !w.contains("구역")),
         "{warnings:?}"
     );
     assert!(

@@ -4,7 +4,9 @@
   // 홈 > 슬라이드 > 구역 of the slide editor (PD-445): 구역 추가, 구역 이름 바꾸기, 구역 제거, 모두 축소, 모두 확장. A section is a run of
   // slides in the thumbnail list under a header row (a toggle that folds the run, the name, the count). It starts at the slide that
   // carries its marker (`slide.section`, `slide-deck-lists.js`), so dragging that slide drags the start of the section along. The
-  // sections are saved to PPTX (`p14:sectionLst`); ODF has no place for them, so an ODP keeps none and the editor says so.
+  // sections are saved to PPTX (`p14:sectionLst`); ODF has no standard place for them, so an ODP keeps them in the
+  // `loext:section-list` extension of `content.xml` and the `eo:deck-settings` `EoSections` extension of `settings.xml`
+  // (PD-1111). Other programs ignore those extensions.
   // Reuse (구현 원칙 3단계): (1) no library; (2) the thumbnail list, its buttons and its drag are the studio's (`buildThumb`, `fillThumb`
   // are handed in), the name is typed in place with the sheet tab's field, the chevrons are the shell's icons; (3) only the header row is new.
   const LIST = "slide-thumb-list";

@@ -358,7 +358,7 @@ pub(crate) fn finish_odp_package(
         ("styles.xml".into(), "text/xml"),
         ("meta.xml".into(), "text/xml"),
     ];
-    let settings_xml = crate::slide_engine::odp::parity_ext::build_odp_settings_xml(&deck.settings);
+    let settings_xml = crate::slide_engine::odp::parity_ext::build_odp_settings_xml(deck);
     if settings_xml.is_some() {
         manifest_items.push(("settings.xml".into(), "text/xml"));
     }

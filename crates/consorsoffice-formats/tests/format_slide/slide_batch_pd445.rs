@@ -231,6 +231,7 @@ fn names_are_escaped_in_both_formats() {
     assert!(!content.contains("a\"<b>"), "{content}");
     let back = OdfCodec::unpack_odp_rich(&odp).expect("unpack");
     assert_eq!(back.settings.custom_shows[0].name, hostile);
+    assert_eq!(back.settings.sections[0].name, hostile);
 }
 
 #[test]
@@ -325,7 +326,7 @@ fn pptx_reader_refuses_more_shows_or_sections_than_the_limits() {
 }
 
 #[test]
-fn odp_custom_shows_round_trip_and_sections_are_not_saved() {
+fn odp_custom_shows_and_sections_round_trip() {
     let slides = vec![
         slide("같은 제목", Vec::new(), Vec::new()),
         slide("같은 제목", Vec::new(), Vec::new()),
@@ -346,9 +347,12 @@ fn odp_custom_shows_round_trip_and_sections_are_not_saved() {
         content.contains("<presentation:show presentation:name=\"영업\""),
         "{content}"
     );
+    let settings = part(&bytes, "settings.xml");
+    assert!(settings.contains("eo:deck-settings"), "{settings}");
+    assert!(settings.contains("EoSections"), "{settings}");
     let read = OdfCodec::unpack_odp_rich(&bytes).expect("unpack");
     assert_eq!(read.settings.custom_shows, d.settings.custom_shows);
-    assert!(read.settings.sections.is_empty());
+    assert_eq!(read.settings.sections, d.settings.sections);
     // The page names that make the lists exact are not taken for titles.
     assert_eq!(read.slides[2].title, "");
     assert_eq!(read.slides[3].title, "쉼표, 있음");

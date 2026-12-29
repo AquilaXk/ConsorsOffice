@@ -2,7 +2,7 @@
   "use strict";
 
   // The lists a deck keeps beside its slides (PD-445): the custom slide shows (`p:custShowLst`, ODF `presentation:show`) and the
-  // sections (`p14:sectionLst`, not saved to ODP). In the editor a slide carries an id of its own (`uid`, never saved) and a custom
+  // sections (`p14:sectionLst`; ODP `loext:section-list` and `settings.xml` `EoSections` extensions, PD-1111). In the editor a slide carries an id of its own (`uid`, never saved) and a custom
   // show names its slides by it, so moving, copying and deleting slides leaves the lists right: an id the deck no longer has is dropped
   // whenever the list is read. Every slide keeps a copy of the shows (`shows`, as every slide keeps the deck's other settings; the
   // first slide that has one is the deck's); a section starts at the slide that carries its marker (`section`: `{ name, collapsed }`),

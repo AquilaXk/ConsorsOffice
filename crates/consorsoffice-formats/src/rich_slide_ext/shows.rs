@@ -5,8 +5,10 @@
 //! (3) names and units follow ECMA-376 Part 1 §19.2.1.8 (`p:custShowLst`) and `[MS-PPTX]` `p14:sectionLst`; the object
 //! name is `p:cNvPr@name` and the hidden flag `p:cNvPr@hidden`. A slide is named by its place in the deck (0-based), so a list
 //! cannot point at a slide the deck lacks: readers drop such references, the checker refuses them.
-//! ODF has no standard place for sections and none for a hidden shape: a section list is not saved to ODP, and a hidden object
-//! is written as `draw:display="none"` (the attribute ODF 1.2 defines for layers, which some drawing programs also put on shapes).
+//! ODF has no standard place for sections and none for a hidden shape: our ODP round trip writes sections both as
+//! the reference app's `loext:section-list` extension and in our `eo:deck-settings` `EoSections` extension (PD-1111),
+//! and writes a hidden object as `draw:display="none"` (the attribute ODF 1.2 defines for layers, which the reference app
+//! reads as hidden and rewrites under its own extension namespace, while other programs may ignore it, PD-445 / PD-1111).
 
 use std::collections::HashSet;
 

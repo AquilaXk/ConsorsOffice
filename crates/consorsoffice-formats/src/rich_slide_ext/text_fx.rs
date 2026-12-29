@@ -213,14 +213,17 @@ impl SlideMath {
 /// Most equations a deck keeps: the word processor's bound on a document, for the same reason (every one is read and drawn).
 pub const MAX_DECK_EQUATIONS: usize = 2_000;
 
-/// What a save to ODP leaves out of a deck, one warning for each kind: sections (ODF has no section list) and
-/// WordArt text fill or 3D extrusion (ODF text properties have no glyph gradient/picture fill or 3D depth).
-/// Motion paths (`anim:animateMotion`), triggers (`presentation:node-type="interactive-sequence"`), the WordArt
-/// outline/shadow/reflection/glow effects and equations (checked OMML in the `eo:omml` extension attribute) are
-/// written by the ODP writer, so they give no warning. Empty when there is none.
+/// What a save to ODP leaves out or warns about in a deck, one warning for each kind: hidden objects (saved as
+/// non-standard `draw:display="none"`, so other programs may show them, PD-445/PD-1111) and WordArt text fill or
+/// 3D extrusion (ODF text properties have no glyph gradient/picture fill or 3D depth, PD-1109). Sections
+/// (`loext:section-list`/`EoSections`), transition sound names (`EoSoundNames`), motion paths (`anim:animateMotion`),
+/// triggers (`presentation:node-type="interactive-sequence"`), WordArt outline/shadow/reflection/glow effects, and
+/// equations (`eo:omml`) are written by the ODP writer, so they give no warning. Empty when there is none.
 pub fn odp_unsaved_extras_warnings(deck: &crate::RichSlideDeck) -> Vec<String> {
-    let mut art = 0usize;
+    let (mut hidden, mut art) = (0usize, 0usize);
     for slide in &deck.slides {
+        hidden += slide.ext.fx.iter().filter(|f| f.hidden).count()
+            + slide.ext.groups.iter().filter(|g| g.hidden).count();
         art += slide
             .ext
             .fx
@@ -232,9 +235,8 @@ pub fn odp_unsaved_extras_warnings(deck: &crate::RichSlideDeck) -> Vec<String> {
             })
             .count();
     }
-    let sections = deck.settings.sections.len();
     [
-        (sections, "구역 {}개는 ODP에 저장하는 표준 방법이 없어 뺐습니다. PPTX로 저장하면 남습니다."),
+        (hidden, "숨긴 개체 {}개는 ODP 표준에 숨김 속성이 없어 draw:display=\"none\"으로 저장했습니다. 다른 프로그램에서는 보일 수 있습니다."),
         (art, "워드아트 글자 채우기·3D 돌출 {}개는 ODP에 저장하지 못해 일반 글자로 저장했습니다. PPTX로 저장하면 남습니다."),
     ]
     .into_iter()

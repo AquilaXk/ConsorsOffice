@@ -8,7 +8,7 @@ use super::ext_write::{
     shadow_attrs, shape_fx_attrs, OdpFills, FOOTER_TEXT, LOEXT_NS,
 };
 use super::media::plugin_xml;
-use super::parity_ext::{odp_crop_attr, page_names, presentation_settings_xml};
+use super::parity_ext::{loext_sections_xml, odp_crop_attr, page_names, presentation_settings_xml};
 use super::rich_extras::{
     shape_warp_attrs, text_body_attrs, text_cols_child, textbox_warp_xml, write_action_listeners,
     write_annotations,
@@ -276,6 +276,8 @@ struct PageEmit<'a> {
 
 impl PageEmit<'_> {
     /// ` xml:id=… draw:id=…` of the object an animation points at, and ` draw:display="none"` of a hidden one (PD-445).
+    /// ODF 1.2 defines `draw:display` for layers only; the reference app accepts this non-standard object attribute
+    /// (and rewrites it under its own extension namespace), while other programs may ignore it (PD-1111).
     fn id_attr(&self, id: &str) -> String {
         let mut attrs = self
             .ids
@@ -827,6 +829,11 @@ pub fn pack_odp_rich(deck: &RichSlideDeck) -> Result<Vec<u8>, ConsorsOfficeError
         }
         body.push_str("</draw:page>");
     }
+    body.push_str(&loext_sections_xml(
+        &deck.settings.sections,
+        &pages,
+        deck.slides.len(),
+    ));
     body.push_str(&presentation_settings_xml(&deck.settings, &pages));
 
     let content_xml = format!(

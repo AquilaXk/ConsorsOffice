@@ -13616,9 +13616,10 @@
     }
 
     function clearPersistentShadowOverlay() {
-      const overlay = persistentOverlay || getSheetController?.()?.getCanvasOverlay?.();
+      if (!persistentOverlay) return;
+      const overlay = persistentOverlay;
       persistentOverlay = null;
-      overlay?.setPersistentDraw?.(null);
+      overlay.setPersistentDraw?.(null);
     }
 
     function showSheetShadowOverlay(patch = shadowPatch, options = {}) {

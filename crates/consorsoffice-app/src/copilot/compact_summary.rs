@@ -411,16 +411,27 @@ fn emit_compact_audit(
     let Some(sink) = audit_sink else {
         return Ok(());
     };
-    let (outcome, error_kind, in_tokens, out_tokens) = match result {
+    let (
+        outcome,
+        error_kind,
+        in_tokens,
+        out_tokens,
+        cached_tokens,
+        cache_write_tokens,
+        cost_nano_usd,
+    ) = match result {
         Ok((_, usage)) => (
             "ok",
             None,
             usage.map(|u| u.input_tokens),
             usage.map(|u| u.output_tokens),
+            usage.map(|u| u.cached_tokens),
+            usage.map(|u| u.cache_write_tokens),
+            usage.and_then(|u| u.cost_nano_usd),
         ),
         Err(err) => {
             let (out, kind) = super::audit_outcome_for_error(err);
-            (out, Some(kind), None, None)
+            (out, Some(kind), None, None, None, None, None)
         }
     };
     sink(&CopilotAuditEvent {
@@ -437,6 +448,11 @@ fn emit_compact_audit(
         error_kind,
         in_tokens,
         out_tokens,
+        cached_tokens,
+        cache_write_tokens,
+        ttft_ms: None,
+        cost_nano_usd,
+        taint_level: None,
     })
 }
 

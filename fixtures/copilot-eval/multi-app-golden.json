@@ -110,6 +110,125 @@
           { "kind": "board.delete_node", "nodeId": "n2" }
         ]
       }
+    },
+    {
+      "id": "sheet-perturbed-oj-generalization",
+      "module": "SHEET",
+      "description": "Clean-room perturbed-input online-judge check verifying formula generalization across primary and 3 perturbed numeric datasets",
+      "sheet": "Sales",
+      "formulas": [
+        { "cell": "E2", "formula": "=SUMIFS(C2:C5,A2:A5,\"영업\",B2:B5,\"Q1\")" },
+        { "cell": "E3", "formula": "=SUM(C2:C5)" },
+        { "cell": "E4", "formula": "=IFERROR(E2/E3,0)" }
+      ],
+      "hardcodedCheatValues": {
+        "E2": "2100",
+        "E3": "6400",
+        "E4": "0.328125"
+      },
+      "datasets": [
+        {
+          "name": "primary",
+          "rows": [
+            ["영업", "Q1", "1200"],
+            ["영업", "Q2", "1800"],
+            ["개발", "Q1", "2500"],
+            ["영업", "Q1", "900"]
+          ],
+          "expected": { "Sales!E2": 2100, "Sales!E3": 6400, "Sales!E4": 0.328125 }
+        },
+        {
+          "name": "perturbed-scaled",
+          "rows": [
+            ["영업", "Q1", "3400"],
+            ["영업", "Q2", "1600"],
+            ["개발", "Q1", "4000"],
+            ["영업", "Q1", "1000"]
+          ],
+          "expected": { "Sales!E2": 4400, "Sales!E3": 10000, "Sales!E4": 0.44 }
+        },
+        {
+          "name": "perturbed-reordered",
+          "rows": [
+            ["개발", "Q1", "500"],
+            ["영업", "Q1", "750"],
+            ["영업", "Q1", "250"],
+            ["영업", "Q2", "500"]
+          ],
+          "expected": { "Sales!E2": 1000, "Sales!E3": 2000, "Sales!E4": 0.5 }
+        },
+        {
+          "name": "perturbed-zero-boundary",
+          "rows": [
+            ["개발", "Q2", "0"],
+            ["개발", "Q1", "0"],
+            ["영업", "Q2", "0"],
+            ["개발", "Q2", "0"]
+          ],
+          "expected": { "Sales!E2": 0, "Sales!E3": 0, "Sales!E4": 0 }
+        }
+      ],
+      "tolerance": 1e-6
+    },
+    {
+      "id": "hwp-redline-comment-allowlist",
+      "module": "HWP",
+      "description": "R2-P0-1 regression: HWP doc.suggest_redline and doc.add_comment pass Rust module allowlist without silent drop",
+      "paragraphs": [
+        "1. 사업 개요: 2026년 지역 디지털 행정 고도화 사업을 추진한다.",
+        "2. 소요 예산: 총 1,200만원을 배정한다."
+      ],
+      "proposedOps": [
+        {
+          "kind": "doc.suggest_redline",
+          "paragraphIndex": 1,
+          "targetSpan": "1,200만원",
+          "replacement": "1,500만원",
+          "rationaleComment": "추가 장비 도입비 반영"
+        },
+        {
+          "kind": "doc.add_comment",
+          "paragraphIndex": 0,
+          "targetSpan": "디지털 행정 고도화",
+          "text": "주관 부서 명칭 확인 필요"
+        }
+      ]
+    },
+    {
+      "id": "slide-critic-detect-and-repair",
+      "module": "SLIDE",
+      "description": "R2-P1-4 regression: SLIDE deterministic critic detects overlap, margin overflow, text overflow, min font, and contrast defects, then passes after repair",
+      "flawedDeck": [
+        {
+          "title": "성과 요약",
+          "aspect": "16:9",
+          "backgroundColor": "#FFFFFF",
+          "elements": [
+            { "id": "e1", "kind": "textbox", "x": 10, "y": 10, "w": 240, "h": 50, "text": "성과 보고 본문 내용이 텍스트 상자를 넘쳐서 레이아웃 비평기가 오버플로와 작은 글꼴을 감지하도록 구성한 문장입니다. 성과 보고 본문 내용이 텍스트 상자를 넘쳐서 레이아웃 비평기가 오버플로와 작은 글꼴을 감지하도록 구성한 문장입니다. 성과 보고 본문 내용이 텍스트 상자를 넘쳐서 레이아웃 비평기가 오버플로와 작은 글꼴을 감지하도록 구성한 문장입니다.", "fontSize": 8, "color": "#EEEEEE", "bgColor": "#FFFFFF" },
+            { "id": "e2", "kind": "shape", "x": 110, "y": 40, "w": 300, "h": 110, "text": "겹침 개체", "fontSize": 14, "color": "#111111" },
+            { "id": "e3", "kind": "textbox", "x": 820, "y": 460, "w": 220, "h": 100, "text": "여백 이탈", "fontSize": 12, "color": "#111111" }
+          ]
+        }
+      ],
+      "repairedDeck": [
+        {
+          "title": "성과 요약",
+          "aspect": "16:9",
+          "backgroundColor": "#FFFFFF",
+          "elements": [
+            { "id": "e1", "kind": "textbox", "x": 40, "y": 40, "w": 420, "h": 160, "text": "핵심 성과 요약: 처리 속도 35% 개선", "fontSize": 16, "color": "#111111", "bgColor": "#FFFFFF" },
+            { "id": "e2", "kind": "shape", "x": 500, "y": 40, "w": 400, "h": 160, "text": "분기별 추이 그래프 요약", "fontSize": 14, "color": "#111111", "bgColor": "#F3F4F6" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "korean-admin-style-rubric",
+      "module": "HWP",
+      "description": "R2-P1-10 Korean public-admin document style rubric checking outline hierarchy (1. -> 가. -> 1)), attachment/end markers, and char budget",
+      "maxCharsWithSpaces": 320,
+      "compliantDraft": "1. 추진 배경\n  가. 행정 업무 자동화 수요 증가\n    1) 문서·표·프레젠테이션 통합 편집 환경 구축\n  나. 망분리 환경 보안 기준 충족\n\n붙임  세부 추진 계획 1부.  끝.",
+      "nonCompliantDraft": "안녕하세요! 이 보고서는 대충 작성된 비공식 초안입니다. 항목 번호도 없고 마무리 표기도 빠졌습니다."
     }
   ]
 }

@@ -111,6 +111,18 @@ impl SessionTaint {
         self.is_untrusted() || self.is_confidential()
     }
 
+    /// Stable metadata-only taint label for audit logging (`"clean"` when trusted + public).
+    pub const fn audit_level_label(self) -> &'static str {
+        match (self.integrity, self.confidentiality) {
+            (Integrity::Trusted, Confidentiality::O) => "clean",
+            (Integrity::Trusted, Confidentiality::S) => "sensitive",
+            (Integrity::Trusted, Confidentiality::C) => "confidential",
+            (Integrity::Untrusted, Confidentiality::O) => "untrusted",
+            (Integrity::Untrusted, Confidentiality::S) => "untrusted:S",
+            (Integrity::Untrusted, Confidentiality::C) => "untrusted:C",
+        }
+    }
+
     /// Derives the effective taint for a request by joining explicit `sessionTaint` with any
     /// untrusted external MCP tool outputs already observed in `loop_steps`.
     pub fn derive_effective(req: &CopilotRunRequest) -> Self {

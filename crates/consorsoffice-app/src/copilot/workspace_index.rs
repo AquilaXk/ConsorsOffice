@@ -696,6 +696,7 @@ fn parse_workspace_files(
             ConsorsOfficeError::InvalidArgument(format!("files[{idx}]는 객체여야 합니다."))
         })?;
         let id = StrictJsonValue::get_str(obj, "id")
+            .or_else(|| StrictJsonValue::get_str(obj, "name"))
             .map(str::trim)
             .filter(|s| !s.is_empty() && s.len() <= 128)
             .ok_or_else(|| {
@@ -711,9 +712,11 @@ fn parse_workspace_files(
             .to_string();
         let format = StrictJsonValue::get_str(obj, "format")
             .map(str::trim)
+            .filter(|s| !s.is_empty())
             .unwrap_or("txt")
             .to_string();
         let text = StrictJsonValue::get_str(obj, "text")
+            .or_else(|| StrictJsonValue::get_str(obj, "content"))
             .unwrap_or("")
             .to_string();
 
@@ -839,10 +842,10 @@ pub fn handle_workspace_index(
     let files = parse_workspace_files(entries)?;
     let index = WorkspaceIndex::build(&files)?;
     let (index_id, indexed_files, total_nodes) = store_index(index);
-    let mut out = String::with_capacity(128);
+    let mut out = String::with_capacity(144);
     let _ = write!(
         out,
-        "{{\"status\":\"ok\",\"ok\":true,\"indexedFiles\":{indexed_files},\"totalNodes\":{total_nodes},\"indexId\":"
+        "{{\"status\":\"ok\",\"ok\":true,\"indexedFiles\":{indexed_files},\"indexedCount\":{indexed_files},\"totalNodes\":{total_nodes},\"indexId\":"
     );
     push_json_str(&mut out, &index_id);
     out.push('}');
@@ -868,6 +871,7 @@ pub fn handle_workspace_search(
         )));
     }
     let max_results = StrictJsonValue::get_field(entries, "maxResults")
+        .or_else(|| StrictJsonValue::get_field(entries, "limit"))
         .and_then(StrictJsonValue::as_u64)
         .and_then(|v| usize::try_from(v).ok())
         .unwrap_or(8)

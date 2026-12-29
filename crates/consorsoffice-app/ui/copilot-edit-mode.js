@@ -24,6 +24,7 @@
 
   // R2-P0-2: Network / exfiltration spreadsheet formulas and external URL link detectors.
   const EXFIL_FORMULA_FN_RE = /(?:^|[^A-Z0-9_])(?:WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|FILTERXML|RTD|CALL|REGISTER\.ID|DDE)\s*\(/i;
+  const DDE_PIPE_FORMULA_RE = /^[=+\-@]\s*[A-Za-z0-9_.\\/-]{1,64}\|[^\r\n]{1,512}!/;
   const HYPERLINK_FN_RE = /(?:^|[^A-Z0-9_])HYPERLINK\s*\(([\s\S]{0,2048})/i;
   const EXTERNAL_URL_RE = /\b(?:https?:\/\/|mailto:)/i;
   const HTML_LINK_HREF_RE = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
@@ -33,7 +34,7 @@
     const text = String(rawValue ?? "").trim();
     if (!text || text.length > 8192) return text.length > 8192 && /^[=+\-@]/.test(text);
     if (!/^[=+\-@]/.test(text)) return false;
-    if (EXFIL_FORMULA_FN_RE.test(text)) return true;
+    if (EXFIL_FORMULA_FN_RE.test(text) || DDE_PIPE_FORMULA_RE.test(text)) return true;
     const hlMatch = HYPERLINK_FN_RE.exec(text);
     if (hlMatch) {
       const argsPart = hlMatch[1] || "";

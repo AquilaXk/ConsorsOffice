@@ -2422,6 +2422,7 @@
 
   // R2-P0-2: Network / exfiltration spreadsheet formulas and external URL link detectors.
   const EXFIL_FORMULA_FN_RE = /(?:^|[^A-Z0-9_])(?:WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|FILTERXML|RTD|CALL|REGISTER\.ID|DDE)\s*\(/i;
+  const DDE_PIPE_FORMULA_RE = /^[=+\-@]\s*[A-Za-z0-9_.\\/-]{1,64}\|[^\r\n]{1,512}!/;
   const HYPERLINK_FN_RE = /(?:^|[^A-Z0-9_])HYPERLINK\s*\(([\s\S]{0,2048})/i;
   const EXTERNAL_URL_RE = /\b(?:https?:\/\/|mailto:)/i;
   const HTML_LINK_HREF_RE = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
@@ -2431,7 +2432,7 @@
     const text = String(rawValue ?? "").trim();
     if (!text || text.length > 8192) return text.length > 8192 && /^[=+\-@]/.test(text);
     if (!/^[=+\-@]/.test(text)) return false;
-    if (EXFIL_FORMULA_FN_RE.test(text)) return true;
+    if (EXFIL_FORMULA_FN_RE.test(text) || DDE_PIPE_FORMULA_RE.test(text)) return true;
     const hlMatch = HYPERLINK_FN_RE.exec(text);
     if (hlMatch) {
       const argsPart = hlMatch[1] || "";
@@ -5530,15 +5531,18 @@
     const range = String(op?.range || "").trim().toUpperCase();
     const box = parseRangeBox1(range);
     if (!box) throw new Error("유효하지 않은 유효성 검사 범위입니다: " + range);
-    const ruleType = String(op?.ruleType || op?.type || "list").trim().toLowerCase();
-    const allowedTypes = new Set(["list", "whole", "decimal", "date", "text_length", "custom"]);
-    if (!allowedTypes.has(ruleType)) {
-      throw new Error("지원하지 않는 유효성 검사 유형입니다: " + ruleType);
+    const rawType = String(op?.validationType || op?.ruleType || op?.type || "list").trim();
+    const normalizedType = rawType.toLowerCase() === "textlength" || rawType.toLowerCase() === "text_length"
+      ? "textLength"
+      : rawType.toLowerCase();
+    const allowedTypes = new Set(["list", "whole", "decimal", "date", "textLength", "custom"]);
+    if (!allowedTypes.has(normalizedType)) {
+      throw new Error("지원하지 않는 유효성 검사 유형입니다: " + rawType);
     }
     const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     if (!options.dryRun && typeof layout?.setValidation === "function") {
       layout.setValidation(sheetName, range, {
-        type: ruleType,
+        type: normalizedType,
         values: Array.isArray(op?.values) ? op.values.map((v) => String(v)) : undefined,
         min: op?.min,
         max: op?.max,
@@ -5578,8 +5582,8 @@
 
   function traceSheetDependenciesTool(args, deps) {
     const sheetName = String(args?.sheet || deps?.getActiveSheetName?.() || "Sheet1").trim();
-    const coord = String(args?.coord || "").trim().toUpperCase().replace(/\$/g, "");
-    if (!coord) throw new Error("trace_sheet_dependencies: coord가 필요합니다.");
+    const coord = String(args?.cell || args?.coord || "").trim().toUpperCase().replace(/\$/g, "");
+    if (!coord) throw new Error("trace_sheet_dependencies: cell 또는 coord가 필요합니다.");
     const maxDepth = Math.min(16, Math.max(1, Number(args?.maxDepth) || 8));
     const store = deps?.sheetDataStore || {};
     const targetKey = `${sheetName}!${coord}`;
@@ -6748,7 +6752,7 @@
         return;
       }
       if (kind === "doc.update_header_footer") {
-        const slot = String(op?.target || "header").trim().toLowerCase() === "footer" ? "바닥글" : "머리글";
+        const slot = String(op?.part || op?.target || "header").trim().toLowerCase() === "footer" ? "바닥글" : "머리글";
         entries.push(change("replace", `HWP ${slot}`, "", String(op?.text ?? ""), { module: "HWP", paragraphIndex: 0 }, { op, hwpIndex: 0 }));
         return;
       }
@@ -6969,9 +6973,9 @@
           });
           locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
         } else if (kind === "doc.update_header_footer") {
-          const target = String(op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+          const target = String(op?.part || op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
           const text = clipUtf8(String(op?.text ?? ""), MAX_HWP_COMMENT_BYTES);
-          directCalls.push({ method: "updateHeaderFooter", params: { target, text } });
+          directCalls.push({ method: "updateHeaderFooter", params: { target, part: target, text } });
           locations.push({ module: "HWP", label: target === "footer" ? "바닥글" : "머리글", paragraphIndex: 0 });
         } else if (kind === "doc.add_footnote") {
           const idx = Number(op?.paragraphIndex ?? op?.index ?? 0);
@@ -9954,9 +9958,10 @@
       annotations: READ_TOOL_ANNOTATIONS,
       inputSchema: jsonObjectSchema({
         sheet: { type: "string" },
+        cell: { type: "string", minLength: 2 },
         coord: { type: "string", minLength: 2 },
         maxDepth: { type: "integer", minimum: 1, maximum: 16 },
-      }, ["coord"]),
+      }),
     },
     {
       name: "search_pdf_pages",
@@ -10244,9 +10249,10 @@
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({
+        part: { type: "string" },
         target: { type: "string" },
         text: { type: "string" },
-      }, ["target", "text"]),
+      }, ["text"]),
     },
     {
       name: "doc.add_footnote",
@@ -10487,11 +10493,12 @@
       inputSchema: jsonObjectSchema({
         sheet: { type: "string" },
         range: { type: "string", minLength: 1 },
+        validationType: { type: "string", minLength: 1 },
         ruleType: { type: "string", minLength: 1 },
         values: { type: "array" },
-        min: { type: "number" },
-        max: { type: "number" },
-      }, ["range", "ruleType"]),
+        min: { type: "string" },
+        max: { type: "string" },
+      }, ["range"]),
     },
     {
       name: "slide.add",
@@ -10788,8 +10795,11 @@
         page: { type: "integer", minimum: 1 },
         x: { type: "number" },
         y: { type: "number" },
+        width: { type: "number" },
+        height: { type: "number" },
         w: { type: "number" },
         h: { type: "number" },
+        verifyZeroResidual: { type: "boolean" },
         text: { type: "string" },
       }, ["page"]),
     },
@@ -20581,7 +20591,7 @@
         return true;
       }
       if (kind === "doc.update_header_footer") {
-        const targetSlot = String(op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+        const targetSlot = String(op?.part || op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
         if (!docHtml?.updateHeaderFooter) throw new Error("머리글·바닥글 편집기를 사용할 수 없습니다.");
         docHtml.updateHeaderFooter(document, editor, { target: targetSlot, text: String(op?.text ?? "") });
         locations.push({ module: "DOC", label: targetSlot === "footer" ? "바닥글" : "머리글" });
@@ -20959,7 +20969,19 @@
               const page = Math.max(1, Number(op.page) || 1);
               const pdfEdit = typeof getPdfEdit === "function" ? getPdfEdit() : null;
               if (typeof pdfEdit?.addRedactionRegion === "function") {
-                pdfEdit.addRedactionRegion({ page, x: Number(op.x) || 0, y: Number(op.y) || 0, w: Number(op.w) || 0, h: Number(op.h) || 0, text: String(op.text || "") });
+                const width = Number(op.width ?? op.w) || 0;
+                const height = Number(op.height ?? op.h) || 0;
+                pdfEdit.addRedactionRegion({
+                  page,
+                  x: Number(op.x) || 0,
+                  y: Number(op.y) || 0,
+                  w: width,
+                  h: height,
+                  width,
+                  height,
+                  verifyZeroResidual: op.verifyZeroResidual !== false,
+                  text: String(op.text || ""),
+                });
               }
               derivedLocations.push({ module: "PDF", page, label: `${page}쪽 영구 가리기` });
               continue;
@@ -23511,7 +23533,7 @@
   const MODES = Object.freeze(["plan", "act"]);
   const MAX_PLAN_STEPS = 32;
   const MAX_RECIPES = 32;
-  const MAX_RECIPE_TURNS = 4;
+  const MAX_RECIPE_TURNS = 25;
 
   const DEFAULT_BUILTIN_RECIPES = Object.freeze([
     Object.freeze({
@@ -23574,19 +23596,33 @@
   function normalizeRecipe(raw, idx) {
     if (!raw || typeof raw !== "object") return null;
     const id = String(raw.id || `recipe-${idx + 1}`).trim().slice(0, 64);
-    const name = String(raw.name || id).trim().slice(0, 80);
-    if (!id || !name) return null;
+    const title = String(raw.title || raw.name || id).trim().slice(0, 160);
+    if (!id || !title) return null;
     const turns = Number(raw.maxTurns);
     const maxTurns = Number.isInteger(turns) && turns >= 1
       ? Math.min(MAX_RECIPE_TURNS, turns)
-      : MAX_RECIPE_TURNS;
+      : 6;
+    const rawModules = Array.isArray(raw.modules)
+      ? raw.modules.map((m) => String(m).toUpperCase()).slice(0, 8)
+      : (typeof raw.module === "string" && raw.module.trim()
+        ? [raw.module.trim().toUpperCase() === "ALL" ? "*" : raw.module.trim().toUpperCase()]
+        : ["*"]);
+    const recipeMode = String(raw.mode || "").trim().toLowerCase();
+    const readOnly = raw.readOnly !== undefined
+      ? Boolean(raw.readOnly)
+      : (recipeMode === "plan" || recipeMode === "");
     return {
       id,
-      name,
+      name: title,
+      title,
       description: String(raw.description || "").trim().slice(0, 240),
-      modules: Array.isArray(raw.modules) ? raw.modules.map((m) => String(m).toUpperCase()).slice(0, 8) : ["*"],
+      modules: rawModules,
+      module: rawModules[0] === "*" ? "ALL" : rawModules[0],
+      mode: recipeMode === "act" ? "act" : "plan",
       maxTurns,
-      readOnly: raw.readOnly !== false,
+      readOnly,
+      ...(Array.isArray(raw.allowedTools) ? { allowedTools: raw.allowedTools.map((t) => String(t)).slice(0, 24) } : {}),
+      ...(Array.isArray(raw.steps) ? { steps: raw.steps.slice(0, MAX_PLAN_STEPS).map((s, i) => normalizeStep(s, i)).filter(Boolean) } : {}),
     };
   }
 
@@ -23713,7 +23749,7 @@
 
     function requestOverlay() {
       if (mode === "plan") {
-        return { mode: "ask", planMode: true, activeOps: [] };
+        return { mode: "plan", planMode: true, activeOps: [] };
       }
       return { planMode: false };
     }
@@ -33060,6 +33096,8 @@
     return file;
   }
 
+  let lastWorkspaceIndexId = "";
+
   async function indexWorkspaceFiles(invokeIpc, files) {
     const rawList = Array.isArray(files) ? files : [];
     const accepted = [];
@@ -33068,10 +33106,20 @@
       if (!f || typeof f !== "object") continue;
       const name = clipUtf8(sanitizeLabel(f.name || f.file || ""), MAX_MENTION_LABEL_BYTES);
       if (!name || !isSupportedWorkspaceFile(name)) continue;
+      const id = clipUtf8(String(f.id || name).trim(), 128);
+      const ext = fileExtensionOf(name).replace(/^\./, "") || "txt";
+      const rawText = typeof f.text === "string"
+        ? f.text
+        : (typeof f.content === "string" ? f.content : undefined);
+      const clippedText = rawText !== undefined ? clipUtf8(rawText, MAX_ATTACH_FILE_BYTES) : undefined;
       const item = {
+        id,
         name,
+        format: String(f.format || ext).trim().toLowerCase() || "txt",
         ...(f.path ? { path: String(f.path).slice(0, 512) } : {}),
-        ...(typeof f.content === "string" ? { content: clipUtf8(f.content, MAX_ATTACH_FILE_BYTES) } : {}),
+        ...(clippedText !== undefined ? { text: clippedText, content: clippedText } : {}),
+        ...(Array.isArray(f.sections) ? { sections: f.sections } : {}),
+        ...(Array.isArray(f.sheets) ? { sheets: f.sheets } : {}),
         ...(f.page !== undefined ? { page: Number(f.page) || 1 } : {}),
         ...(f.coord ? { coord: String(f.coord).trim().toUpperCase() } : {}),
       };
@@ -33088,9 +33136,18 @@
         }));
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (parsed && parsed.status !== "error" && parsed.ok !== false) {
+          if (typeof parsed.indexId === "string" && parsed.indexId.trim()) {
+            lastWorkspaceIndexId = parsed.indexId.trim();
+          }
+          const indexedCount = Number.isInteger(parsed.indexedFiles)
+            ? parsed.indexedFiles
+            : (Number.isInteger(parsed.indexedCount) ? parsed.indexedCount : accepted.length);
           return {
             ok: true,
-            indexedCount: Number.isInteger(parsed.indexedCount) ? parsed.indexedCount : accepted.length,
+            indexedCount,
+            indexedFiles: indexedCount,
+            ...(parsed.indexId ? { indexId: parsed.indexId } : {}),
+            ...(Number.isInteger(parsed.totalNodes) ? { totalNodes: parsed.totalNodes } : {}),
             offline: false,
           };
         }
@@ -33098,7 +33155,7 @@
         // Offline fallback below
       }
     }
-    return { ok: true, indexedCount: accepted.length, offline: true, docs: accepted };
+    return { ok: true, indexedCount: accepted.length, indexedFiles: accepted.length, offline: true, docs: accepted };
   }
 
   function tokenizeQuery(text) {
@@ -33139,23 +33196,28 @@
     return scored.slice(0, Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(limit) || 5)));
   }
 
-  async function searchWorkspace(invokeIpc, query, { limit = 5, localDocs = [] } = {}) {
+  async function searchWorkspace(invokeIpc, query, { limit = 5, maxResults, indexId, localDocs = [] } = {}) {
     const cleanQuery = String(query || "").trim();
     if (!cleanQuery) return { ok: true, hits: [], offline: typeof invokeIpc !== "function" };
-    const cappedLimit = Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(limit) || 5));
+    const cappedLimit = Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(maxResults ?? limit) || 5));
+    const resolvedIndexId = String(indexId || lastWorkspaceIndexId || "").trim();
     if (typeof invokeIpc === "function") {
       try {
         const raw = await invokeIpc("run_smart_assistant", JSON.stringify({
           action: "copilot_workspace_search",
           query: cleanQuery,
+          maxResults: cappedLimit,
           limit: cappedLimit,
+          ...(resolvedIndexId ? { indexId: resolvedIndexId } : {}),
         }));
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (parsed && Array.isArray(parsed.hits)) {
           const hits = parsed.hits.slice(0, cappedLimit).map((h) => ({
-            file: clipUtf8(sanitizeLabel(h?.file || h?.name || "문서"), MAX_MENTION_LABEL_BYTES),
+            file: clipUtf8(sanitizeLabel(h?.fileName || h?.file || h?.name || "문서"), MAX_MENTION_LABEL_BYTES),
+            ...(h?.docId ? { docId: String(h.docId) } : {}),
             ...(h?.page !== undefined ? { page: Number(h.page) } : {}),
             ...(h?.coord ? { coord: String(h.coord).trim().toUpperCase() } : {}),
+            ...(Array.isArray(h?.headingPath) ? { headingPath: h.headingPath.map((s) => String(s)) } : {}),
             snippet: clipUtf8(String(h?.snippet ?? h?.text ?? ""), 512),
             citation: formatWorkspaceCitation(h),
             score: Number(h?.score) || 0,
@@ -36337,6 +36399,9 @@
         const schemaHash = String(tool?.schemaHash || tool?.manifestSha256 || "").trim();
         const rugPullDetected = Boolean(tool?.rugPullDetected);
         const shadowingDetected = Boolean(tool?.shadowingDetected);
+        const shadowedServers = Array.isArray(tool?.shadowedServers)
+          ? tool.shadowedServers.map((s) => String(s || "").trim()).filter(Boolean)
+          : [];
         const approvalScope = normalizeApprovalScope(tool?.approvalScope, "once");
 
         // Invalidate session allowance or pinned local tier if schemaHash changed or rug-pull detected.
@@ -36373,6 +36438,7 @@
           schemaHash,
           rugPullDetected,
           shadowingDetected,
+          shadowedServers,
           hasApprovalContract,
           inputSchema,
         };
@@ -36526,8 +36592,10 @@
       );
       const taintState = callOpts?.sessionTaint || getSessionTaint?.() || null;
       const isTainted = String(taintState?.integrity || "").toLowerCase() === "untrusted";
+      const askOrTainted = isTainted || (entry.approvalTier === "ask" && !hasValidSessionAllow);
       const needsApproval = entry.rugPullDetected
-        || (entry.hasApprovalContract && (isTainted || (entry.approvalTier === "ask" && !hasValidSessionAllow)));
+        || (typeof onRequestApproval === "function" && askOrTainted)
+        || (entry.hasApprovalContract && askOrTainted);
 
       if (needsApproval && (typeof onRequestApproval === "function" || entry.rugPullDetected)) {
         if (typeof onRequestApproval !== "function") {

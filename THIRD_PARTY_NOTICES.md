@@ -1494,6 +1494,33 @@ Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0
 - **openai/openai-agents-python (MIT, Copyright (c) OpenAI)** — Source: https://github.com/openai/openai-agents-python:
   - Fail-closed input guardrail / tripwire enforcement for prompt boundaries and vision egress policy: adapted into `crates/consorsoffice-app/src/copilot/{prompt.rs,llm_client.rs}` and `crates/consorsoffice-app/ui/copilot-actions.js`.
 
+## Copilot agent harness Round-2 architecture, taint, pinning, indexing and critic patterns (`PD-1129`)
+
+Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0 reference architecture below was reimplemented cleanly in pure Rust or zero-npm plain JavaScript with fail-closed resource bounds and malicious-input tests; zero GPL-3.0, AGPL-3.0, or CC-BY-SA-4.0 code or datasets were imported.
+
+- **VectifyAI/PageIndex (MIT, Copyright (c) Vectify AI)** — Source: https://github.com/VectifyAI/PageIndex:
+  - Vectorless hierarchical heading/outline tree indexing and node-level drill-down (`pageindex/page_index_md.py`): adapted into `crates/consorsoffice-app/src/copilot/workspace_index.rs` and `crates/consorsoffice-app/ui/copilot-mentions.js`.
+- **Aider-AI/aider (Apache-2.0, Copyright (c) Paul Gauthier / Aider Contributors)** — Source: https://github.com/Aider-AI/aider:
+  - Cross-reference graph ranking with personalized PageRank within token budgets (`aider/repomap.py`): adapted into `crates/consorsoffice-app/src/copilot/workspace_index.rs`.
+- **pydantic/pydantic-ai (MIT, Copyright (c) Pydantic Services Inc.)** — Source: https://github.com/pydantic/pydantic-ai:
+  - Pre-request and pre-tool-call hard `UsageLimits` circuit breakers (`pydantic_ai_slim/pydantic_ai/usage.py`): adapted into `crates/consorsoffice-app/src/copilot/usage.rs` and `crates/consorsoffice-app/ui/copilot-agent-loop.js`.
+- **cline/cline (Apache-2.0, Copyright (c) Cline Bot Inc.)** — Source: https://github.com/cline/cline:
+  - Plan-vs-Act toolset separation and per-step checkpoint rollback (`plan_mode_respond.ts`, `CheckpointTracker.ts`): adapted into `crates/consorsoffice-app/ui/copilot-plan-mode.js` and `crates/consorsoffice-app/ui/copilot-threads.js`.
+- **anomalyco/opencode (MIT, Copyright (c) Anomaly)** — Source: https://github.com/anomalyco/opencode:
+  - Read-only `plan` mode isolation, tool-output byte accounting in compaction, and branch revert semantics (`agent.ts`, `session/revert.ts`): adapted into `crates/consorsoffice-app/ui/{copilot-plan-mode.js,copilot-context-compact.js,copilot-threads.js}` and `crates/consorsoffice-app/src/copilot/types.rs`.
+- **aaif-goose/goose (Apache-2.0, Copyright (c) Block, Inc. / AAIF Goose Contributors)** — Source: https://github.com/aaif-goose/goose:
+  - Schema-validated reusable workflow `Recipe` definitions with bounded `maxTurns` and explicit tool allowlists (`crates/goose/src/recipe/mod.rs`): adapted into `crates/consorsoffice-app/src/copilot/recipes.rs` and `crates/consorsoffice-app/ui/copilot-plan-mode.js`.
+- **presenton/presenton (Apache-2.0, Copyright (c) Presenton Contributors)** — Source: https://github.com/presenton/presenton:
+  - Deterministic post-edit slide bounding-box, margin, overflow, minimum font size, and contrast critique checks: adapted into `crates/consorsoffice-app/ui/copilot-slide-critic.js`.
+- **snyk/agent-scan (Apache-2.0, Copyright (c) Snyk Ltd. / Invariant Labs)** — Source: https://github.com/snyk/agent-scan:
+  - Canonical JSON SHA-256 MCP tool schema pinning (Rug-Pull definition-drift detection) and cross-server tool shadowing quarantine: adapted into `crates/consorsoffice-app/src/mcp/{inspection.rs,client.rs}`, `crates/consorsoffice-desktop/src/mcp_client.rs`, and `crates/consorsoffice-app/ui/copilot-mcp-ui.js`.
+- **vercel/ai (Apache-2.0, Copyright (c) Vercel, Inc.)** — Source: https://github.com/vercel/ai:
+  - Per-step `prepareStep` dynamic model/schema/tool routing while keeping Tier-1 system prompt prefixes invariant: adapted into `crates/consorsoffice-app/ui/copilot-agent-loop.js` and `crates/consorsoffice-app/src/copilot/schema.rs`.
+- **ggml-org/llama.cpp (MIT, Copyright (c) The ggml authors)** — Source: https://github.com/ggml-org/llama.cpp:
+  - Local `response_format: { type: "json_schema", json_schema: { strict: true } }` constrained decoding request protocol with automatic 400 fallback: adapted into `crates/consorsoffice-app/src/copilot/{providers.rs,llm_client.rs}`.
+- **FIDES / CaMeL dual-axis information-flow security model (research concepts, clean-room implementation)** — References: arXiv:2505.23643 (FIDES), arXiv:2503.18813 (CaMeL):
+  - Monotone Most-Restrictive-Wins `Integrity x Confidentiality` taint lattice and deterministic taint-to-sink enforcement (formula/hyperlink exfiltration, outbound MCP, and cloud egress blocking): implemented clean-room in `crates/consorsoffice-app/src/copilot/taint.rs` and `crates/consorsoffice-app/ui/copilot-taint-guard.js`.
+
 ```text
 MIT License
 

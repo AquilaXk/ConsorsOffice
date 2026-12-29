@@ -725,13 +725,14 @@ pub(super) fn validate_extended_sheet_op(
         "sheet.set_validation" => {
             let range = StrictJsonValue::get_str(obj, "range")?.trim();
             parse_bounded_vector_range(range)?;
-            let validation_type = StrictJsonValue::get_str(obj, "validationType")?.trim();
-            if !matches!(
-                validation_type,
-                "list" | "whole" | "decimal" | "date" | "textLength" | "custom"
-            ) {
-                return None;
-            }
+            let raw_type = StrictJsonValue::get_str(obj, "validationType")
+                .or_else(|| StrictJsonValue::get_str(obj, "ruleType"))?
+                .trim();
+            let validation_type = match raw_type {
+                "list" | "whole" | "decimal" | "date" | "textLength" | "custom" => raw_type,
+                "text_length" => "textLength",
+                _ => return None,
+            };
             let mut values = Vec::new();
             if let Some(raw_vals) = StrictJsonValue::get_field(obj, "values")
                 .filter(|v| !matches!(v, StrictJsonValue::Null))
@@ -1284,6 +1285,7 @@ pub fn validate_tool_calls(
             }
             ("trace_sheet_dependencies", CopilotModule::Sheet) => {
                 if let Some(cell) = StrictJsonValue::get_str(obj, "cell")
+                    .or_else(|| StrictJsonValue::get_str(obj, "coord"))
                     .map(str::trim)
                     .filter(|c| is_valid_a1_coord(c))
                 {

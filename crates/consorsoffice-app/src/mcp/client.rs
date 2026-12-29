@@ -148,6 +148,8 @@ pub struct McpClientToolInfo {
     pub schema_hash: String,
     pub rug_pull_detected: bool,
     pub shadowing_detected: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shadowed_servers: Vec<String>,
     pub approval_tier: McpApprovalTier,
     pub approval_scope: McpApprovalScope,
     pub read_only_hint: bool,
@@ -1392,12 +1394,36 @@ impl McpSessionPool {
             })
             .collect();
         let shadowing_kinds = detect_cross_server_shadowing(&descriptors);
+        let mut servers_by_tool: HashMap<String, Vec<String>> = HashMap::new();
+        for (server_id, _, tool) in &prepared_entries {
+            let key = tool.raw_name.trim().to_ascii_lowercase();
+            let list = servers_by_tool.entry(key).or_default();
+            if !list.iter().any(|s| s == server_id) {
+                list.push(server_id.clone());
+            }
+        }
 
         let mut tools = Vec::with_capacity(prepared_entries.len());
         let mut security_audit_records = Vec::new();
         for ((server_id, server_name, tool), shadowing) in
             prepared_entries.into_iter().zip(shadowing_kinds)
         {
+            let shadowed_servers = match shadowing {
+                McpShadowingKind::None => Vec::new(),
+                McpShadowingKind::DuplicateToolName => {
+                    let key = tool.raw_name.trim().to_ascii_lowercase();
+                    servers_by_tool
+                        .get(&key)
+                        .map(|list| {
+                            list.iter()
+                                .filter(|sid| *sid != &server_id)
+                                .cloned()
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default()
+                }
+                McpShadowingKind::OverrideAttempt => vec!["builtin".to_string()],
+            };
             let schema_hash =
                 compute_tool_schema_hash(&tool.raw_name, &tool.description, &tool.input_schema);
             let decision = policy.resolve_decision(
@@ -1433,6 +1459,7 @@ impl McpSessionPool {
                 schema_hash,
                 rug_pull_detected: decision.rug_pull_detected,
                 shadowing_detected: decision.shadowing_detected,
+                shadowed_servers,
                 approval_tier: decision.tier,
                 approval_scope: decision.scope,
                 read_only_hint: tool.read_only_hint,
@@ -2584,8 +2611,11 @@ done
             .unwrap();
 
         assert!(tool_a.shadowing_detected);
+        assert!(tool_a.shadowed_servers.contains(&tool_b_dup.server_id));
         assert!(tool_b_dup.shadowing_detected);
+        assert!(tool_b_dup.shadowed_servers.contains(&tool_a.server_id));
         assert!(tool_b_hijack.shadowing_detected);
+        assert_eq!(tool_b_hijack.shadowed_servers, vec!["builtin".to_string()]);
         assert_eq!(tool_b_hijack.approval_tier, McpApprovalTier::Deny);
         assert_eq!(list.security_audit_records.len(), 3);
 

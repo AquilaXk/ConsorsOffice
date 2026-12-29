@@ -102,6 +102,9 @@
         const schemaHash = String(tool?.schemaHash || tool?.manifestSha256 || "").trim();
         const rugPullDetected = Boolean(tool?.rugPullDetected);
         const shadowingDetected = Boolean(tool?.shadowingDetected);
+        const shadowedServers = Array.isArray(tool?.shadowedServers)
+          ? tool.shadowedServers.map((s) => String(s || "").trim()).filter(Boolean)
+          : [];
         const approvalScope = normalizeApprovalScope(tool?.approvalScope, "once");
 
         // Invalidate session allowance or pinned local tier if schemaHash changed or rug-pull detected.
@@ -138,6 +141,7 @@
           schemaHash,
           rugPullDetected,
           shadowingDetected,
+          shadowedServers,
           hasApprovalContract,
           inputSchema,
         };
@@ -291,8 +295,10 @@
       );
       const taintState = callOpts?.sessionTaint || getSessionTaint?.() || null;
       const isTainted = String(taintState?.integrity || "").toLowerCase() === "untrusted";
+      const askOrTainted = isTainted || (entry.approvalTier === "ask" && !hasValidSessionAllow);
       const needsApproval = entry.rugPullDetected
-        || (entry.hasApprovalContract && (isTainted || (entry.approvalTier === "ask" && !hasValidSessionAllow)));
+        || (typeof onRequestApproval === "function" && askOrTainted)
+        || (entry.hasApprovalContract && askOrTainted);
 
       if (needsApproval && (typeof onRequestApproval === "function" || entry.rugPullDetected)) {
         if (typeof onRequestApproval !== "function") {

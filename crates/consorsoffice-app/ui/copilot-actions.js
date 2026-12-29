@@ -1181,7 +1181,7 @@
         return true;
       }
       if (kind === "doc.update_header_footer") {
-        const targetSlot = String(op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+        const targetSlot = String(op?.part || op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
         if (!docHtml?.updateHeaderFooter) throw new Error("머리글·바닥글 편집기를 사용할 수 없습니다.");
         docHtml.updateHeaderFooter(document, editor, { target: targetSlot, text: String(op?.text ?? "") });
         locations.push({ module: "DOC", label: targetSlot === "footer" ? "바닥글" : "머리글" });
@@ -1559,7 +1559,19 @@
               const page = Math.max(1, Number(op.page) || 1);
               const pdfEdit = typeof getPdfEdit === "function" ? getPdfEdit() : null;
               if (typeof pdfEdit?.addRedactionRegion === "function") {
-                pdfEdit.addRedactionRegion({ page, x: Number(op.x) || 0, y: Number(op.y) || 0, w: Number(op.w) || 0, h: Number(op.h) || 0, text: String(op.text || "") });
+                const width = Number(op.width ?? op.w) || 0;
+                const height = Number(op.height ?? op.h) || 0;
+                pdfEdit.addRedactionRegion({
+                  page,
+                  x: Number(op.x) || 0,
+                  y: Number(op.y) || 0,
+                  w: width,
+                  h: height,
+                  width,
+                  height,
+                  verifyZeroResidual: op.verifyZeroResidual !== false,
+                  text: String(op.text || ""),
+                });
               }
               derivedLocations.push({ module: "PDF", page, label: `${page}쪽 영구 가리기` });
               continue;

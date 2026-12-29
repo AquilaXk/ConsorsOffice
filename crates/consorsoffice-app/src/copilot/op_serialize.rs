@@ -52,6 +52,9 @@ pub fn serialize_run_response(resp: &CopilotRunResponse) -> String {
     if let Some(usage) = resp.usage {
         super::usage::write_usage_json_field(&mut out, usage);
     }
+    if let Some(ttft_ms) = resp.ttft_ms {
+        let _ = write!(out, ",\"ttftMs\":{ttft_ms}");
+    }
     if resp.truncated {
         out.push_str(",\"truncated\":true");
     }

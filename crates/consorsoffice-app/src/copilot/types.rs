@@ -452,6 +452,11 @@ pub struct CopilotAuditEvent<'a> {
     pub error_kind: Option<&'a str>,
     pub in_tokens: Option<u64>,
     pub out_tokens: Option<u64>,
+    pub cached_tokens: Option<u64>,
+    pub cache_write_tokens: Option<u64>,
+    pub ttft_ms: Option<u64>,
+    pub cost_nano_usd: Option<u64>,
+    pub taint_level: Option<&'a str>,
 }
 
 pub type CopilotAuditSink<'a> =

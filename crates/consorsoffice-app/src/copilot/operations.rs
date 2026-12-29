@@ -1730,7 +1730,8 @@ fn validate_slide_set_theme_background_op(
 fn validate_doc_update_header_footer_op(
     obj: &[(String, StrictJsonValue)],
 ) -> Option<CopilotOperation> {
-    let part = StrictJsonValue::get_str(obj, "part")?
+    let part = StrictJsonValue::get_str(obj, "part")
+        .or_else(|| StrictJsonValue::get_str(obj, "target"))?
         .trim()
         .to_ascii_lowercase();
     if !matches!(part.as_str(), "header" | "footer") {
@@ -1772,8 +1773,14 @@ fn validate_pdf_redact_region_op(obj: &[(String, StrictJsonValue)]) -> Option<Co
     }
     let x = opt_coord_i32(obj, "x", 0.0, 10_000.0)??;
     let y = opt_coord_i32(obj, "y", 0.0, 10_000.0)??;
-    let width = opt_dim_u32(obj, "width", 1.0, 10_000.0)??;
-    let height = opt_dim_u32(obj, "height", 1.0, 10_000.0)??;
+    let width = match StrictJsonValue::get_field(obj, "width") {
+        Some(_) => opt_dim_u32(obj, "width", 1.0, 10_000.0)??,
+        None => opt_dim_u32(obj, "w", 1.0, 10_000.0)??,
+    };
+    let height = match StrictJsonValue::get_field(obj, "height") {
+        Some(_) => opt_dim_u32(obj, "height", 1.0, 10_000.0)??,
+        None => opt_dim_u32(obj, "h", 1.0, 10_000.0)??,
+    };
     let verify_zero_residual = match StrictJsonValue::get_field(obj, "verifyZeroResidual") {
         None | Some(StrictJsonValue::Null) => true,
         Some(v) => v.as_bool()?,

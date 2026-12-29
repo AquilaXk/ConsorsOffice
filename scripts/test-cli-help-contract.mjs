@@ -54,7 +54,7 @@ const LIBRARY_MODULES = new Set([
   "workflow-command.mjs",
 ]);
 
-const HELP_ENTRYPOINTS = new Set(["check-prepush.mjs", "check-security-local.mjs"]);
+const HELP_ENTRYPOINTS = new Set(["check-prepush.mjs", "check-security-local.mjs", "copilot-eval-harness.mjs"]);
 
 // Only these two scripts keep their usage line in an error message instead of the file header.
 const ERROR_USAGE_ONLY = new Set(["cargo-audit-report.mjs", "post-release-check.mjs"]);
@@ -96,7 +96,7 @@ const CLI_CONTRACT = {
   },
   "ci-full-alert.mjs": {},
   "ci-select-scope.mjs": { options: ["--json", "--files", "--github-output", "--event", "--base", "--head", "--shard"] },
-  "copilot-eval-harness.mjs": {},
+  "copilot-eval-harness.mjs": { options: ["-h", "--help", "--live"] },
   "drop-suppressed-sarif.mjs": {},
   "generate-desktop-icons.mjs": { options: ["--check", "--normalize-source"] },
   "hwp-roundtrip-cdp.mjs": { options: ["--app", "--chrome", "--port", "--out"] },

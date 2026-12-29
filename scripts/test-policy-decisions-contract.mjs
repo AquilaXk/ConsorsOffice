@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1128);
+  assert.equal(stats.max, 1129);
   assert.ok(stats.sections >= 960);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
@@ -108,6 +108,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1126).title, /^코파일럿 에이전트 하네스 전면 강화/);
   assert.match(byNumber.get(1127).title, /^HWP 문서 정보 전 5탭 박스 너비 토큰 규격화/);
   assert.match(byNumber.get(1128).title, /^DOC 창 나누기 동일 문서 상하 분할 1:1 구현/);
+  assert.match(byNumber.get(1129).title, /^코파일럿 에이전트 하네스 2차 심층 고도화/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

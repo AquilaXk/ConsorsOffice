@@ -58,6 +58,11 @@
           "expectedRequired": false
         }
       ]
+    },
+    {
+      "id": "tier1-cache-prefix-stability-skills-and-image",
+      "description": "R2-P0-4 regression: Tier 1 system prompt stays byte-identical across skill prompt toggle and image attachment, and 2048B instructions + 3072B activeSkillsPrompt never overflows",
+      "skillPrompt": "[행정 공문서 스킬] 개조식 항목 번호(1. -> 가. -> 1))와 끝 표기를 준수한다."
     }
   ]
 }

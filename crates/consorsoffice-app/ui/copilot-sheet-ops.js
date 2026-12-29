@@ -1839,15 +1839,18 @@
     const range = String(op?.range || "").trim().toUpperCase();
     const box = parseRangeBox1(range);
     if (!box) throw new Error("유효하지 않은 유효성 검사 범위입니다: " + range);
-    const ruleType = String(op?.ruleType || op?.type || "list").trim().toLowerCase();
-    const allowedTypes = new Set(["list", "whole", "decimal", "date", "text_length", "custom"]);
-    if (!allowedTypes.has(ruleType)) {
-      throw new Error("지원하지 않는 유효성 검사 유형입니다: " + ruleType);
+    const rawType = String(op?.validationType || op?.ruleType || op?.type || "list").trim();
+    const normalizedType = rawType.toLowerCase() === "textlength" || rawType.toLowerCase() === "text_length"
+      ? "textLength"
+      : rawType.toLowerCase();
+    const allowedTypes = new Set(["list", "whole", "decimal", "date", "textLength", "custom"]);
+    if (!allowedTypes.has(normalizedType)) {
+      throw new Error("지원하지 않는 유효성 검사 유형입니다: " + rawType);
     }
     const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     if (!options.dryRun && typeof layout?.setValidation === "function") {
       layout.setValidation(sheetName, range, {
-        type: ruleType,
+        type: normalizedType,
         values: Array.isArray(op?.values) ? op.values.map((v) => String(v)) : undefined,
         min: op?.min,
         max: op?.max,
@@ -1887,8 +1890,8 @@
 
   function traceSheetDependenciesTool(args, deps) {
     const sheetName = String(args?.sheet || deps?.getActiveSheetName?.() || "Sheet1").trim();
-    const coord = String(args?.coord || "").trim().toUpperCase().replace(/\$/g, "");
-    if (!coord) throw new Error("trace_sheet_dependencies: coord가 필요합니다.");
+    const coord = String(args?.cell || args?.coord || "").trim().toUpperCase().replace(/\$/g, "");
+    if (!coord) throw new Error("trace_sheet_dependencies: cell 또는 coord가 필요합니다.");
     const maxDepth = Math.min(16, Math.max(1, Number(args?.maxDepth) || 8));
     const store = deps?.sheetDataStore || {};
     const targetKey = `${sheetName}!${coord}`;

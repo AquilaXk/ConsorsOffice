@@ -144,6 +144,9 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `EO_DUMP_DIR` | 테스트 | 없음 | 아니오 | ZIP DEFLATE 상호운용 표본을 덤프할 폴더. | `crates/consorsoffice-formats/tests/format_core/zip_deflate_outputs.rs` |
 | `EO_XLS_COLOR_SAMPLE` | 테스트 | 없음 | 아니오 | 색상 XLS 표본을 저장할 경로. | `crates/consorsoffice-formats/tests/format_sheet/xls_colors.rs` |
 | `EO_XLS_COLOR_READ` | 테스트 | 없음 | 아니오 | 색상 판독 시험이 읽을 XLS 경로. | `crates/consorsoffice-formats/tests/format_sheet/xls_colors.rs` |
+| `COPILOT_EVAL_URL` | 테스트 | 없음 | 조건부 | `copilot-eval-harness.mjs --live` 모드에서 호출할 로컬 또는 원격 OpenAI 호환 모델 서버 기본 URL. | `scripts/copilot-eval-harness.mjs` |
+| `COPILOT_EVAL_MODEL` | 테스트 | 없음 | 조건부 | `copilot-eval-harness.mjs --live` 모드에서 평가할 모델 ID. | `scripts/copilot-eval-harness.mjs` |
+| `COPILOT_EVAL_API_KEY` | 비밀 | 값 없음 | 아니오 | `copilot-eval-harness.mjs --live` 모드에서 인증이 필요한 원격 엔드포인트용 Bearer API 키. | `scripts/copilot-eval-harness.mjs` |
 
 ## CI 워크플로
 

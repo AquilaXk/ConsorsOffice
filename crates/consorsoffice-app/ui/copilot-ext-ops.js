@@ -846,7 +846,7 @@
         return;
       }
       if (kind === "doc.update_header_footer") {
-        const slot = String(op?.target || "header").trim().toLowerCase() === "footer" ? "바닥글" : "머리글";
+        const slot = String(op?.part || op?.target || "header").trim().toLowerCase() === "footer" ? "바닥글" : "머리글";
         entries.push(change("replace", `HWP ${slot}`, "", String(op?.text ?? ""), { module: "HWP", paragraphIndex: 0 }, { op, hwpIndex: 0 }));
         return;
       }
@@ -1067,9 +1067,9 @@
           });
           locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
         } else if (kind === "doc.update_header_footer") {
-          const target = String(op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+          const target = String(op?.part || op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
           const text = clipUtf8(String(op?.text ?? ""), MAX_HWP_COMMENT_BYTES);
-          directCalls.push({ method: "updateHeaderFooter", params: { target, text } });
+          directCalls.push({ method: "updateHeaderFooter", params: { target, part: target, text } });
           locations.push({ module: "HWP", label: target === "footer" ? "바닥글" : "머리글", paragraphIndex: 0 });
         } else if (kind === "doc.add_footnote") {
           const idx = Number(op?.paragraphIndex ?? op?.index ?? 0);

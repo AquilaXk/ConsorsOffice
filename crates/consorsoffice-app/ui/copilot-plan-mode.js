@@ -10,7 +10,7 @@
   const MODES = Object.freeze(["plan", "act"]);
   const MAX_PLAN_STEPS = 32;
   const MAX_RECIPES = 32;
-  const MAX_RECIPE_TURNS = 4;
+  const MAX_RECIPE_TURNS = 25;
 
   const DEFAULT_BUILTIN_RECIPES = Object.freeze([
     Object.freeze({
@@ -73,19 +73,33 @@
   function normalizeRecipe(raw, idx) {
     if (!raw || typeof raw !== "object") return null;
     const id = String(raw.id || `recipe-${idx + 1}`).trim().slice(0, 64);
-    const name = String(raw.name || id).trim().slice(0, 80);
-    if (!id || !name) return null;
+    const title = String(raw.title || raw.name || id).trim().slice(0, 160);
+    if (!id || !title) return null;
     const turns = Number(raw.maxTurns);
     const maxTurns = Number.isInteger(turns) && turns >= 1
       ? Math.min(MAX_RECIPE_TURNS, turns)
-      : MAX_RECIPE_TURNS;
+      : 6;
+    const rawModules = Array.isArray(raw.modules)
+      ? raw.modules.map((m) => String(m).toUpperCase()).slice(0, 8)
+      : (typeof raw.module === "string" && raw.module.trim()
+        ? [raw.module.trim().toUpperCase() === "ALL" ? "*" : raw.module.trim().toUpperCase()]
+        : ["*"]);
+    const recipeMode = String(raw.mode || "").trim().toLowerCase();
+    const readOnly = raw.readOnly !== undefined
+      ? Boolean(raw.readOnly)
+      : (recipeMode === "plan" || recipeMode === "");
     return {
       id,
-      name,
+      name: title,
+      title,
       description: String(raw.description || "").trim().slice(0, 240),
-      modules: Array.isArray(raw.modules) ? raw.modules.map((m) => String(m).toUpperCase()).slice(0, 8) : ["*"],
+      modules: rawModules,
+      module: rawModules[0] === "*" ? "ALL" : rawModules[0],
+      mode: recipeMode === "act" ? "act" : "plan",
       maxTurns,
-      readOnly: raw.readOnly !== false,
+      readOnly,
+      ...(Array.isArray(raw.allowedTools) ? { allowedTools: raw.allowedTools.map((t) => String(t)).slice(0, 24) } : {}),
+      ...(Array.isArray(raw.steps) ? { steps: raw.steps.slice(0, MAX_PLAN_STEPS).map((s, i) => normalizeStep(s, i)).filter(Boolean) } : {}),
     };
   }
 
@@ -212,7 +226,7 @@
 
     function requestOverlay() {
       if (mode === "plan") {
-        return { mode: "ask", planMode: true, activeOps: [] };
+        return { mode: "plan", planMode: true, activeOps: [] };
       }
       return { planMode: false };
     }

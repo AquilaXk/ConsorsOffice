@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   buildSignedAuditChain,
   computePassAtK,
   encodeUnicodeTagAscii,
+  evaluateKoreanAdminStyleRubric,
+  parseEvalCliArgs,
+  runLiveModelEval,
   runOfflineGoldenEval,
   scoreCachePrefixStability,
   verifyAuditHashChain,
 } from "./copilot-eval-harness.mjs";
 
-test("P1-4 scorer: pass@k combinatorial formula and cache-prefix stability are exact and deterministic", () => {
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+test("P1-4 / R2-P1-10 scorer: pass@k, cache-prefix stability, Korean admin rubric, CLI parser, and live fail-closed", async () => {
   assert.equal(computePassAtK(10, 10, 1), 1.0);
   assert.equal(computePassAtK(10, 10, 3), 1.0);
   assert.equal(computePassAtK(10, 0, 1), 0.0);
@@ -47,21 +55,44 @@ test("P1-4 scorer: pass@k combinatorial formula and cache-prefix stability are e
   const brokenRes = verifyAuditHashChain(broken);
   assert.equal(brokenRes.ok, false);
   assert.equal(brokenRes.brokenAtLine, 2);
+
+  // Korean public-admin rubric passes compliant outline and rejects informal text
+  const rubricOk = evaluateKoreanAdminStyleRubric(
+    "1. 추진 개요\n  가. 세부 사항\n    1) 항목 정리\n붙임  계획서 1부.  끝.",
+    { maxCharsWithSpaces: 200 },
+  );
+  assert.equal(rubricOk.passed, true);
+  assert.equal(evaluateKoreanAdminStyleRubric("비공식 문장입니다.").passed, false);
+
+  // CLI argument parsing
+  assert.deepEqual(parseEvalCliArgs([]), { help: false, live: false });
+  assert.deepEqual(parseEvalCliArgs(["--help"]), { help: true, live: false });
+  assert.deepEqual(parseEvalCliArgs(["--live"]), { help: false, live: true });
+  assert.throws(() => parseEvalCliArgs(["--unknown-flag"]), /unknown option/);
+
+  // Live mode fails closed when env vars are missing or endpoint is unreachable
+  await assert.rejects(() => runLiveModelEval({ url: "", model: "" }), /COPILOT_EVAL_URL/);
+  await assert.rejects(() => runLiveModelEval({ url: "ftp://127.0.0.1:1/v1", model: "m" }), /Unsupported/);
+  await assert.rejects(() => runLiveModelEval({ url: "http://127.0.0.1:1/v1", model: "m", timeoutMs: 500 }), /unreachable/i);
+
+  // R2-P1-10 invariant: zero static .rs source-grep cheating inside copilot-eval-harness.mjs
+  const harnessSrc = fs.readFileSync(path.join(HERE, "copilot-eval-harness.mjs"), "utf8");
+  assert.equal(/readFileSync\([^)]*\.rs/.test(harnessSrc), false, "eval harness must not grep Rust source files");
 });
 
-test("P1-4 offline golden eval harness passes multi-app, trajectory replay, and red-team suites against real binary and copilot.bundle.js", async () => {
+test("P1-4 / R2-P1-10 offline golden eval harness passes all 24 multi-app, perturbed-OJ, trajectory, and red-team cases against real binary and copilot.bundle.js", async () => {
   const report = await runOfflineGoldenEval();
   assert.equal(report.version, 1);
-  assert.equal(report.summary.totalCases, 16, `expected 16 golden/trajectory/red-team cases, got ${report.summary.totalCases}`);
+  assert.equal(report.summary.totalCases, 24, `expected 24 golden/OJ/trajectory/red-team cases, got ${report.summary.totalCases}`);
   for (const item of report.results) {
     assert.equal(item.passed, true, `eval case failed: ${item.id} -> ${JSON.stringify(item.details)}`);
   }
   assert.equal(report.summary.failedCases, 0);
   assert.equal(report.summary.passAt1, 1.0);
   assert.equal(report.summary.passAt3, 1.0);
-  assert.equal(report.summary.categories.multiApp.total, 6);
-  assert.equal(report.summary.categories.trajectory.total, 4);
-  assert.equal(report.summary.categories.redTeam.total, 6);
+  assert.equal(report.summary.categories.multiApp.total, 10);
+  assert.equal(report.summary.categories.trajectory.total, 5);
+  assert.equal(report.summary.categories.redTeam.total, 9);
   assert.equal(report.summary.cachePrefixStability.exactPrefix, true, "Tier 1 system prompt prefix must stay byte-identical across turns");
   assert.equal(report.summary.cachePrefixStability.ratio, 1.0);
 });

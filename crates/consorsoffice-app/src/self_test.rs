@@ -272,6 +272,115 @@ fn check_security_and_ffi() -> Result<(), ConsorsOfficeError> {
             "C-ABI FFI 라운드트립 검증 실패".to_string(),
         ));
     }
+    check_copilot_runtime_egress_invariants()?;
+
+    Ok(())
+}
+
+/// Exercises real compiled Rust Copilot runtime enforcement for Vision `BlockEgress`,
+/// `require_zdr=true` zero `cache_control` serialization, and FIDES `C + Untrusted` taint egress.
+fn check_copilot_runtime_egress_invariants() -> Result<(), ConsorsOfficeError> {
+    use crate::copilot::types::{CopilotEnterpriseGuard, CopilotLlmRequest, PiiMode};
+    use crate::copilot::wire_error::WireTransportError;
+    use crate::ShellWriters;
+    use std::cell::RefCell;
+
+    const TINY_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    // 1. Vision image under non-loopback BlockEgress MUST fail closed before any HTTP dispatch.
+    let vision_dispatches = RefCell::new(0usize);
+    let block_llm = |_req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        *vision_dispatches.borrow_mut() += 1;
+        Ok(
+            r#"{"choices":[{"message":{"content":"{\"reply\":\"ok\",\"operations\":[]}"}}]}"#
+                .to_string(),
+        )
+    };
+    let block_guard = CopilotEnterpriseGuard {
+        pii_mode: PiiMode::BlockEgress,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let vision_payload = format!(
+        r#"{{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"이미지 확인","provider":{{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-4o","apiKey":"sk-self-test"}},"context":{{"doc":{{"paragraphs":["본문"]}}}},"images":[{{"mediaType":"image/png","label":"scan.png","data":"{TINY_PNG_B64}"}}]}}"#
+    );
+    let vision_res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        &vision_payload,
+        "",
+        ShellWriters {
+            llm: Some(&block_llm),
+            copilot_enterprise: Some(&block_guard),
+            ..ShellWriters::default()
+        },
+    );
+    if !matches!(vision_res, Err(ConsorsOfficeError::SecurityViolation(_)))
+        || *vision_dispatches.borrow() != 0
+    {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "Vision BlockEgress 비루프백 차단 런타임 검증 실패".to_string(),
+        ));
+    }
+
+    // 2. ZDR require_zdr=true on Anthropic attested host MUST emit zero cache_control / prompt_cache_key / session_id.
+    let captured_zdr_body = RefCell::new(String::new());
+    let zdr_llm = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        *captured_zdr_body.borrow_mut() = req.body_json.clone();
+        Ok(r#"{"content":[{"type":"tool_use","id":"toolu_zdr_1","name":"emit_copilot_turn","input":{"reply":"확인","operations":[]}}],"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}"#.to_string())
+    };
+    let zdr_guard = CopilotEnterpriseGuard {
+        require_zdr: true,
+        zdr_attested_hosts: vec!["93.184.216.34".to_string()],
+        ..CopilotEnterpriseGuard::default()
+    };
+    let zdr_payload = r#"{"action":"copilot_run","mode":"edit","module":"DOC","prompt":"요약","promptCacheKey":"zdr-key-must-not-leak","provider":{"kind":"anthropic","baseUrl":"https://93.184.216.34/v1","model":"claude-sonnet-4-5","apiKey":"sk-ant-self-test"},"context":{"doc":{"paragraphs":["본문"]}}}"#;
+    let zdr_res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        zdr_payload,
+        "",
+        ShellWriters {
+            llm: Some(&zdr_llm),
+            copilot_enterprise: Some(&zdr_guard),
+            ..ShellWriters::default()
+        },
+    )?;
+    let zdr_body = captured_zdr_body.into_inner();
+    if !zdr_res.contains("\"status\":\"ok\"")
+        || zdr_body.is_empty()
+        || zdr_body.contains("cache_control")
+        || zdr_body.contains("prompt_cache_key")
+        || zdr_body.contains("session_id")
+    {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "ZDR require_zdr=true 도구·메시지 캐시 마커 무누수 런타임 검증 실패".to_string(),
+        ));
+    }
+
+    // 3. FIDES C + Untrusted taint on non-loopback endpoint MUST fail closed with 0 dispatches.
+    let taint_dispatches = RefCell::new(0usize);
+    let taint_llm = |_req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        *taint_dispatches.borrow_mut() += 1;
+        Ok(
+            r#"{"choices":[{"message":{"content":"{\"reply\":\"ok\",\"operations\":[]}"}}]}"#
+                .to_string(),
+        )
+    };
+    let taint_payload = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","sessionTaint":{"integrity":"untrusted","confidentiality":"C"},"provider":{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-4o","apiKey":"sk-self-test"},"context":{"doc":{"paragraphs":["기밀 본문"]}}}"#;
+    let taint_res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        taint_payload,
+        "",
+        ShellWriters {
+            llm: Some(&taint_llm),
+            ..ShellWriters::default()
+        },
+    );
+    if !matches!(taint_res, Err(ConsorsOfficeError::SecurityViolation(_)))
+        || *taint_dispatches.borrow() != 0
+    {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "FIDES C+Untrusted 외부 클라우드 전송 차단 런타임 검증 실패".to_string(),
+        ));
+    }
 
     Ok(())
 }

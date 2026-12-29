@@ -563,17 +563,14 @@ impl AuditLogger {
         &self.dir
     }
 
-    pub fn append_event(&self, event: &CopilotAuditEvent<'_>) -> Result<AuditLogEntry, String> {
-        self.append_event_with_telemetry_at(event, &AuditTelemetryExtras::default(), now_unix_ms())
-    }
-
     #[cfg(test)]
     pub fn append_event_at(
         &self,
         event: &CopilotAuditEvent<'_>,
         ts_ms: u64,
     ) -> Result<AuditLogEntry, String> {
-        self.append_event_with_telemetry_at(event, &AuditTelemetryExtras::default(), ts_ms)
+        let extras = telemetry_extras_from_event(event);
+        self.append_event_with_telemetry_at(event, &extras, ts_ms)
     }
 
     pub fn append_event_with_telemetry_at(
@@ -607,12 +604,13 @@ impl AuditLogger {
             mcp_tool_name: None,
             mcp_approval_tier: None,
             latency_bucket: None,
-            cached_tokens: extras.cached_tokens,
-            cache_write_tokens: extras.cache_write_tokens,
-            ttft_ms: extras.ttft_ms,
-            cost_nano_usd: extras.cost_nano_usd,
+            cached_tokens: extras.cached_tokens.or(event.cached_tokens),
+            cache_write_tokens: extras.cache_write_tokens.or(event.cache_write_tokens),
+            ttft_ms: extras.ttft_ms.or(event.ttft_ms),
+            cost_nano_usd: extras.cost_nano_usd.or(event.cost_nano_usd),
             taint_level: extras
                 .taint_level
+                .or(event.taint_level)
                 .map(sanitize_meta)
                 .filter(|s| !s.is_empty()),
             mcp_rug_pull_detected: extras.mcp_rug_pull_detected,
@@ -1295,13 +1293,33 @@ pub fn runtime_status_for_enabled() -> Result<(), String> {
     check_runtime_state(RUNTIME_AUDIT_LOGGER.get(), true).map(|_| ())
 }
 
-/// Appends a metadata-only copilot event to the runtime audit log when enabled, failing closed on error.
-pub fn record_runtime_event(
+/// Extracts metadata-only telemetry extras carried on a runtime [`CopilotAuditEvent`].
+pub const fn telemetry_extras_from_event<'a>(
+    event: &CopilotAuditEvent<'a>,
+) -> AuditTelemetryExtras<'a> {
+    AuditTelemetryExtras {
+        cached_tokens: event.cached_tokens,
+        cache_write_tokens: event.cache_write_tokens,
+        ttft_ms: event.ttft_ms,
+        cost_nano_usd: event.cost_nano_usd,
+        taint_level: event.taint_level,
+        mcp_rug_pull_detected: None,
+        mcp_shadowing_detected: None,
+        mcp_schema_hash_prefix: None,
+    }
+}
+
+/// Appends a metadata-only copilot event with explicit telemetry extras via
+/// [`AuditLogger::append_event_with_telemetry_at`], failing closed on error.
+pub fn record_runtime_event_with_telemetry(
     event: &CopilotAuditEvent<'_>,
+    extras: &AuditTelemetryExtras<'_>,
     audit_required: bool,
 ) -> Result<(), String> {
     match check_runtime_state(RUNTIME_AUDIT_LOGGER.get(), audit_required)? {
-        Some(logger) => logger.append_event(event).map(|_| ()),
+        Some(logger) => logger
+            .append_event_with_telemetry_at(event, extras, now_unix_ms())
+            .map(|_| ()),
         None => Ok(()),
     }
 }
@@ -1362,6 +1380,11 @@ mod tests {
             },
             in_tokens: Some(42),
             out_tokens: Some(18),
+            cached_tokens: None,
+            cache_write_tokens: None,
+            ttft_ms: None,
+            cost_nano_usd: None,
+            taint_level: None,
         }
     }
 

@@ -303,6 +303,7 @@ test("PD-557: WebUI passes local MCP tools, executes them in the loop, and final
           toolName: "lookup",
           title: "노트 조회",
           description: "노트에서 찾는다.",
+          approvalTier: "allow",
           inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
         }],
       }),
@@ -384,8 +385,16 @@ test("PD-557: WebUI passes local MCP tools, executes them in the loop, and final
   assert.equal(editor.textContent, initialText, "reject leaves the original text untouched");
   assert.match(document.getElementById("copilot-thread").textContent, /거절됨/);
 
-  // Second turn: accept applies the proposal, and AI edit revert restores the original text.
-  await send("다시 노트에서 예산을 찾아 첫 문단을 고쳐 주세요");
+  // Second turn: session is now untrusted from turn 1 MCP output -> approval modal opens before calling MCP again.
+  input.value = "다시 노트에서 예산을 찾아 첫 문단을 고쳐 주세요";
+  input.dispatchEvent({ type: "input", target: input });
+  userClick(document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(16);
+  const approveOnceBtn = document.getElementById("btn-copilot-mcp-approve-once");
+  assert.ok(approveOnceBtn, "tainted session must prompt MCP approval modal before 2nd MCP call");
+  assert.equal(document.getElementById("btn-copilot-mcp-approve-persist")?.disabled, true, "tainted session forbids persist allow");
+  userClick(approveOnceBtn);
+  await flushAsyncTurns(24);
   assert.equal(mcpCalls.length, 2);
   assert.equal(await acceptProposal(document, userClick), true);
   assert.match(editor.textContent, /MCP 조회 반영 문단/);

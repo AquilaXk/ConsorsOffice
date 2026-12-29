@@ -581,6 +581,8 @@ pub struct CopilotRunResponse {
     pub locations: Vec<CopilotLocation>,
     pub tool_calls: Vec<CopilotToolCall>,
     pub usage: Option<super::usage::TokenUsage>,
+    /// 첫 응답 청크 또는 비스트림 응답 수신까지 걸린 시간(ms, 메타데이터 텔레메트리 전용).
+    pub ttft_ms: Option<u64>,
     /// 출력 토큰 상한(`length`/`max_tokens`/`MAX_TOKENS`)으로 응답이 절단되었는지 여부.
     pub truncated: bool,
     /// 원격 비루프백 요청에서 PII 자리표시자 보호가 활성화되었는지 여부.

@@ -357,6 +357,8 @@
     return file;
   }
 
+  let lastWorkspaceIndexId = "";
+
   async function indexWorkspaceFiles(invokeIpc, files) {
     const rawList = Array.isArray(files) ? files : [];
     const accepted = [];
@@ -365,10 +367,20 @@
       if (!f || typeof f !== "object") continue;
       const name = clipUtf8(sanitizeLabel(f.name || f.file || ""), MAX_MENTION_LABEL_BYTES);
       if (!name || !isSupportedWorkspaceFile(name)) continue;
+      const id = clipUtf8(String(f.id || name).trim(), 128);
+      const ext = fileExtensionOf(name).replace(/^\./, "") || "txt";
+      const rawText = typeof f.text === "string"
+        ? f.text
+        : (typeof f.content === "string" ? f.content : undefined);
+      const clippedText = rawText !== undefined ? clipUtf8(rawText, MAX_ATTACH_FILE_BYTES) : undefined;
       const item = {
+        id,
         name,
+        format: String(f.format || ext).trim().toLowerCase() || "txt",
         ...(f.path ? { path: String(f.path).slice(0, 512) } : {}),
-        ...(typeof f.content === "string" ? { content: clipUtf8(f.content, MAX_ATTACH_FILE_BYTES) } : {}),
+        ...(clippedText !== undefined ? { text: clippedText, content: clippedText } : {}),
+        ...(Array.isArray(f.sections) ? { sections: f.sections } : {}),
+        ...(Array.isArray(f.sheets) ? { sheets: f.sheets } : {}),
         ...(f.page !== undefined ? { page: Number(f.page) || 1 } : {}),
         ...(f.coord ? { coord: String(f.coord).trim().toUpperCase() } : {}),
       };
@@ -385,9 +397,18 @@
         }));
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (parsed && parsed.status !== "error" && parsed.ok !== false) {
+          if (typeof parsed.indexId === "string" && parsed.indexId.trim()) {
+            lastWorkspaceIndexId = parsed.indexId.trim();
+          }
+          const indexedCount = Number.isInteger(parsed.indexedFiles)
+            ? parsed.indexedFiles
+            : (Number.isInteger(parsed.indexedCount) ? parsed.indexedCount : accepted.length);
           return {
             ok: true,
-            indexedCount: Number.isInteger(parsed.indexedCount) ? parsed.indexedCount : accepted.length,
+            indexedCount,
+            indexedFiles: indexedCount,
+            ...(parsed.indexId ? { indexId: parsed.indexId } : {}),
+            ...(Number.isInteger(parsed.totalNodes) ? { totalNodes: parsed.totalNodes } : {}),
             offline: false,
           };
         }
@@ -395,7 +416,7 @@
         // Offline fallback below
       }
     }
-    return { ok: true, indexedCount: accepted.length, offline: true, docs: accepted };
+    return { ok: true, indexedCount: accepted.length, indexedFiles: accepted.length, offline: true, docs: accepted };
   }
 
   function tokenizeQuery(text) {
@@ -436,23 +457,28 @@
     return scored.slice(0, Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(limit) || 5)));
   }
 
-  async function searchWorkspace(invokeIpc, query, { limit = 5, localDocs = [] } = {}) {
+  async function searchWorkspace(invokeIpc, query, { limit = 5, maxResults, indexId, localDocs = [] } = {}) {
     const cleanQuery = String(query || "").trim();
     if (!cleanQuery) return { ok: true, hits: [], offline: typeof invokeIpc !== "function" };
-    const cappedLimit = Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(limit) || 5));
+    const cappedLimit = Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(maxResults ?? limit) || 5));
+    const resolvedIndexId = String(indexId || lastWorkspaceIndexId || "").trim();
     if (typeof invokeIpc === "function") {
       try {
         const raw = await invokeIpc("run_smart_assistant", JSON.stringify({
           action: "copilot_workspace_search",
           query: cleanQuery,
+          maxResults: cappedLimit,
           limit: cappedLimit,
+          ...(resolvedIndexId ? { indexId: resolvedIndexId } : {}),
         }));
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (parsed && Array.isArray(parsed.hits)) {
           const hits = parsed.hits.slice(0, cappedLimit).map((h) => ({
-            file: clipUtf8(sanitizeLabel(h?.file || h?.name || "문서"), MAX_MENTION_LABEL_BYTES),
+            file: clipUtf8(sanitizeLabel(h?.fileName || h?.file || h?.name || "문서"), MAX_MENTION_LABEL_BYTES),
+            ...(h?.docId ? { docId: String(h.docId) } : {}),
             ...(h?.page !== undefined ? { page: Number(h.page) } : {}),
             ...(h?.coord ? { coord: String(h.coord).trim().toUpperCase() } : {}),
+            ...(Array.isArray(h?.headingPath) ? { headingPath: h.headingPath.map((s) => String(s)) } : {}),
             snippet: clipUtf8(String(h?.snippet ?? h?.text ?? ""), 512),
             citation: formatWorkspaceCitation(h),
             score: Number(h?.score) || 0,

@@ -204,6 +204,11 @@ fn handle_test_provider(
             error_kind,
             in_tokens: None,
             out_tokens: None,
+            cached_tokens: None,
+            cache_write_tokens: None,
+            ttft_ms: None,
+            cost_nano_usd: None,
+            taint_level: None,
         });
         if result.is_ok() {
             audit_res?;
@@ -280,6 +285,11 @@ fn handle_list_models(
             error_kind,
             in_tokens: None,
             out_tokens: None,
+            cached_tokens: None,
+            cache_write_tokens: None,
+            ttft_ms: None,
+            cost_nano_usd: None,
+            taint_level: None,
         });
         if result.is_ok() {
             audit_res?;
@@ -315,6 +325,8 @@ fn handle_run(
     let mut host_label = String::new();
     let mut zdr_applied = false;
     let mut pii_detected_count = 0usize;
+    let effective_taint = taint::SessionTaint::derive_effective(&req);
+    let taint_label = effective_taint.audit_level_label();
     let outcome: Result<types::CopilotRunResponse, ConsorsOfficeError> = (|| {
         guard.validate_provider_lock(&req.provider, true)?;
         guard.validate_pii_override(req.allow_pii_once)?;
@@ -376,9 +388,22 @@ fn handle_run(
                 error_kind: None,
                 in_tokens: resp.usage.map(|u| u.input_tokens),
                 out_tokens: resp.usage.map(|u| u.output_tokens),
+                cached_tokens: resp.usage.map(|u| u.cached_tokens),
+                cache_write_tokens: resp.usage.map(|u| u.cache_write_tokens),
+                ttft_ms: resp.ttft_ms,
+                cost_nano_usd: resp.usage.and_then(|u| u.cost_nano_usd),
+                taint_level: Some(taint_label),
             })?,
             Err(err) => {
-                let (out, kind) = audit_outcome_for_error(err);
+                let (out, base_kind) = audit_outcome_for_error(err);
+                let kind = if matches!(err, ConsorsOfficeError::SecurityViolation(_))
+                    && effective_taint.is_confidential()
+                    && effective_taint.is_untrusted()
+                {
+                    "taint_sink_blocked"
+                } else {
+                    base_kind
+                };
                 let _ = sink(&CopilotAuditEvent {
                     event: "copilot_run",
                     module: Some(req.module.as_str()),
@@ -393,6 +418,11 @@ fn handle_run(
                     error_kind: Some(kind),
                     in_tokens: None,
                     out_tokens: None,
+                    cached_tokens: None,
+                    cache_write_tokens: None,
+                    ttft_ms: None,
+                    cost_nano_usd: None,
+                    taint_level: Some(taint_label),
                 });
             }
         }

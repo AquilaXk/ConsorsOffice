@@ -470,11 +470,14 @@ async fn ipc_dispatch(
             ),
         };
         let audit_sink = |event: &consorsoffice_app::copilot::types::CopilotAuditEvent<'_>| {
-            audit_log::record_runtime_event(event, audit_required).map_err(|err| {
-                consorsoffice_formats::ConsorsOfficeError::SecurityViolation(format!(
-                    "감사 로그 기록에 실패하여 요청이 차단되었습니다: {err}"
-                ))
-            })
+            let extras = audit_log::telemetry_extras_from_event(event);
+            audit_log::record_runtime_event_with_telemetry(event, &extras, audit_required).map_err(
+                |err| {
+                    consorsoffice_formats::ConsorsOfficeError::SecurityViolation(format!(
+                        "감사 로그 기록에 실패하여 요청이 차단되었습니다: {err}"
+                    ))
+                },
+            )
         };
         let writers = ShellWriters {
             pdf: Some(&draw),
@@ -1430,6 +1433,70 @@ mod tests {
         assert_eq!(summary_json["mcpRugPullBlocks"], 1);
         assert_eq!(summary_json["taintBlocks"], 0);
         assert_eq!(summary_json["rotatedFiles"], 0);
+
+        // 5. End-to-end Rust CopilotAuditEvent -> telemetry_extras_from_event -> append_event_with_telemetry_at -> copilot_audit_summary
+        let audit_sink = |ev: &consorsoffice_app::copilot::types::CopilotAuditEvent<'_>| {
+            let extras = audit_log::telemetry_extras_from_event(ev);
+            logger
+                .append_event_with_telemetry_at(ev, &extras, 1_700_000_000_010)
+                .map(|_| ())
+                .map_err(consorsoffice_formats::ConsorsOfficeError::SecurityViolation)
+        };
+        let llm_ok = |_req: &consorsoffice_app::CopilotLlmRequest| {
+            Ok(r#"{"choices":[{"message":{"content":"완료"}}],"usage":{"prompt_tokens":1000,"completion_tokens":150,"prompt_tokens_details":{"cached_tokens":750,"cache_write_tokens":120},"cost":0.0042}}"#.to_string())
+        };
+        let ok_payload = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","provider":{"kind":"openrouter","baseUrl":"https://93.184.216.34/api/v1","model":"anthropic/claude-sonnet-4","apiKey":"sk-or-test"},"context":{"doc":{"paragraphs":["본문"]}}}"#;
+        let _ = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            ok_payload,
+            "",
+            ShellWriters {
+                llm: Some(&llm_ok),
+                copilot_audit: Some(&audit_sink),
+                ..ShellWriters::default()
+            },
+        )
+        .unwrap();
+        let taint_payload = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","sessionTaint":{"integrity":"untrusted","confidentiality":"C"},"provider":{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-4o","apiKey":"sk-test"},"context":{"doc":{"paragraphs":["기밀"]}}}"#;
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+                "run_smart_assistant",
+                taint_payload,
+                "",
+                ShellWriters {
+                    llm: Some(&llm_ok),
+                    copilot_audit: Some(&audit_sink),
+                    ..ShellWriters::default()
+                },
+            )
+            .is_err()
+        );
+        let summary2_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_summary"}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let summary2: serde_json::Value = serde_json::from_str(&summary2_raw).unwrap();
+        assert_eq!(summary2["ok"], true);
+        assert_eq!(summary2["totalEntries"], 4);
+        assert_eq!(summary2["totalCachedTokens"], 750);
+        assert_eq!(summary2["totalCacheWriteTokens"], 120);
+        assert!(summary2["cacheHitRatePct"].as_f64().unwrap() > 70.0);
+        assert_eq!(summary2["totalCostNanoUsd"], 4_200_000);
+        assert_eq!(summary2["mcpRugPullBlocks"], 1);
+        assert_eq!(summary2["taintBlocks"], 1);
+        let verify2_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_verify"}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let verify2: serde_json::Value = serde_json::from_str(&verify2_raw).unwrap();
+        assert_eq!(verify2["ok"], true);
+        assert_eq!(verify2["verifiedEntries"], 4);
 
         // Unknown fields fail closed.
         assert!(try_dispatch_desktop_smart_action(

@@ -851,6 +851,7 @@ fn p0_2_pii_vault_restores_sheet_and_tool_call_fields_directly() {
             },
         ],
         usage: None,
+        ttft_ms: None,
         truncated: false,
         pii_protected: true,
         pii_redacted_count: 2,
@@ -1651,4 +1652,201 @@ fn r2_p1_9_extended_domain_ops_and_cycle_safe_sheet_dependency_tracer() {
     assert!(trace.cycle_detected);
     assert!(trace.precedents.contains(&"B1".to_string()));
     assert!(trace.dependents.contains(&"C1".to_string()));
+}
+
+#[test]
+fn r2_wave2_telemetry_and_cross_layer_wire_parity() {
+    use consorsoffice_app::copilot::types::CopilotAuditEvent;
+    use std::sync::Mutex;
+
+    // 1. Real runtime CopilotAuditEvent captures cached_tokens, cache_write_tokens, ttft_ms, cost_nano_usd, and taint_level.
+    #[derive(Debug)]
+    struct RecordedAudit {
+        outcome: String,
+        error_kind: Option<String>,
+        in_tokens: Option<u64>,
+        out_tokens: Option<u64>,
+        cached_tokens: Option<u64>,
+        cache_write_tokens: Option<u64>,
+        ttft_ms: Option<u64>,
+        cost_nano_usd: Option<u64>,
+        taint_level: Option<String>,
+    }
+    let captured: Mutex<Vec<RecordedAudit>> = Mutex::new(Vec::new());
+    let sink = |ev: &CopilotAuditEvent<'_>| {
+        captured.lock().unwrap().push(RecordedAudit {
+            outcome: ev.outcome.to_string(),
+            error_kind: ev.error_kind.map(ToString::to_string),
+            in_tokens: ev.in_tokens,
+            out_tokens: ev.out_tokens,
+            cached_tokens: ev.cached_tokens,
+            cache_write_tokens: ev.cache_write_tokens,
+            ttft_ms: ev.ttft_ms,
+            cost_nano_usd: ev.cost_nano_usd,
+            taint_level: ev.taint_level.map(ToString::to_string),
+        });
+        Ok(())
+    };
+    let ok_req = json!({
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약",
+        "provider": {
+            "kind": "openrouter",
+            "baseUrl": "https://93.184.216.34/api/v1",
+            "model": "anthropic/claude-sonnet-4",
+            "apiKey": "sk-or-test"
+        },
+        "context": { "doc": { "paragraphs": ["본문"] } }
+    })
+    .to_string();
+    let ok_llm = |_req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        Ok(r#"{"choices":[{"message":{"content":"완료"}}],"usage":{"prompt_tokens":1000,"completion_tokens":120,"prompt_tokens_details":{"cached_tokens":800,"cache_write_tokens":100},"cost":0.0025}}"#.to_string())
+    };
+    let raw_ok = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        &ok_req,
+        "",
+        ShellWriters {
+            llm: Some(&ok_llm),
+            copilot_audit: Some(&sink),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap();
+    let ok_val: Value = serde_json::from_str(&raw_ok).unwrap();
+    assert!(ok_val["ttftMs"].is_u64(), "{ok_val}");
+
+    // 2. C + Untrusted cloud egress block records taint_sink_blocked + untrusted:C in audit event.
+    let blocked_req = json!({
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약",
+        "sessionTaint": { "integrity": "untrusted", "confidentiality": "C" },
+        "provider": {
+            "kind": "openai",
+            "baseUrl": "https://93.184.216.34/v1",
+            "model": "gpt-4o",
+            "apiKey": "sk-test"
+        },
+        "context": { "doc": { "paragraphs": ["기밀"] } }
+    })
+    .to_string();
+    let blocked_res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        &blocked_req,
+        "",
+        ShellWriters {
+            llm: Some(&ok_llm),
+            copilot_audit: Some(&sink),
+            ..ShellWriters::default()
+        },
+    );
+    assert!(blocked_res.is_err());
+
+    let records = captured.into_inner().unwrap();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].outcome, "ok");
+    assert_eq!(records[0].in_tokens, Some(1000));
+    assert_eq!(records[0].out_tokens, Some(120));
+    assert_eq!(records[0].cached_tokens, Some(800));
+    assert_eq!(records[0].cache_write_tokens, Some(100));
+    assert!(records[0].ttft_ms.is_some());
+    assert_eq!(records[0].cost_nano_usd, Some(2_500_000));
+    assert_eq!(records[0].taint_level.as_deref(), Some("clean"));
+    assert_eq!(records[1].outcome, "blocked");
+    assert_eq!(records[1].error_kind.as_deref(), Some("taint_sink_blocked"));
+    assert_eq!(records[1].taint_level.as_deref(), Some("untrusted:C"));
+
+    // 3. WebUI workspace index/search wire compatibility (`name` without `id`, `content`, `limit`).
+    let idx_raw = ConsorsOfficeIpcRouter::dispatch(
+        "run_smart_assistant",
+        &json!({
+            "action": "copilot_workspace_index",
+            "files": [
+                { "name": "budget.xlsx", "content": "영업이익 450억 확정" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let idx_val: Value = serde_json::from_str(&idx_raw).unwrap();
+    assert_eq!(idx_val["indexedFiles"], 1);
+    assert_eq!(idx_val["indexedCount"], 1);
+
+    let search_raw = ConsorsOfficeIpcRouter::dispatch(
+        "run_smart_assistant",
+        &json!({
+            "action": "copilot_workspace_search",
+            "query": "영업이익",
+            "limit": 3
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let search_val: Value = serde_json::from_str(&search_raw).unwrap();
+    assert_eq!(search_val["hits"].as_array().unwrap().len(), 1);
+    assert_eq!(search_val["hits"][0]["fileName"], "budget.xlsx");
+
+    // 4. Op parameter aliases align Rust <-> WebUI (`target`/`part`, `ruleType`/`validationType`, `w`/`h`, `coord`/`cell`).
+    let doc_alias_req = json!({
+        "action": "copilot_run",
+        "mode": "edit",
+        "module": "DOC",
+        "prompt": "머리글",
+        "context": { "doc": { "paragraphs": ["본문"] } },
+        "provider": { "kind": "openai", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-4o", "apiKey": "sk-test" }
+    })
+    .to_string();
+    let (doc_alias_res, _) = dispatch_with_guard(&doc_alias_req, None, |_| {
+        Ok(openai_content(
+            r#"{"reply":"ok","operations":[{"kind":"doc.update_header_footer","target":"footer","text":"하단"}]}"#,
+        ))
+    });
+    let doc_alias_val: Value = serde_json::from_str(&doc_alias_res.unwrap()).unwrap();
+    assert_eq!(doc_alias_val["droppedOperations"], 0);
+    assert_eq!(doc_alias_val["operations"][0]["part"], "footer");
+
+    let sheet_alias_req = json!({
+        "action": "copilot_run",
+        "mode": "edit",
+        "module": "SHEET",
+        "prompt": "유효성 검사",
+        "context": { "sheet": { "name": "Sheet1", "cells": [{ "coord": "A1", "raw": "1" }] } },
+        "provider": { "kind": "openai", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-4o", "apiKey": "sk-test" }
+    })
+    .to_string();
+    let (sheet_alias_res, _) = dispatch_with_guard(&sheet_alias_req, None, |_| {
+        Ok(openai_content(
+            r#"{"reply":"ok","operations":[{"kind":"sheet.set_validation","range":"A1:A5","ruleType":"text_length","min":"1","max":"50"}],"toolCalls":[{"name":"trace_sheet_dependencies","coord":"B2"}]}"#,
+        ))
+    });
+    let sheet_alias_val: Value = serde_json::from_str(&sheet_alias_res.unwrap()).unwrap();
+    assert_eq!(sheet_alias_val["droppedOperations"], 0);
+    assert_eq!(
+        sheet_alias_val["operations"][0]["validationType"],
+        "textLength"
+    );
+    assert_eq!(sheet_alias_val["toolCalls"][0]["cell"], "B2");
+
+    let pdf_alias_req = json!({
+        "action": "copilot_run",
+        "mode": "edit",
+        "module": "PDF",
+        "prompt": "가리기",
+        "provider": { "kind": "openai", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-4o", "apiKey": "sk-test" }
+    })
+    .to_string();
+    let (pdf_alias_res, _) = dispatch_with_guard(&pdf_alias_req, None, |_| {
+        Ok(openai_content(
+            r#"{"reply":"ok","operations":[{"kind":"pdf.redact_region","page":1,"x":10,"y":20,"w":120,"h":30}]}"#,
+        ))
+    });
+    let pdf_alias_val: Value = serde_json::from_str(&pdf_alias_res.unwrap()).unwrap();
+    assert_eq!(pdf_alias_val["droppedOperations"], 0);
+    assert_eq!(pdf_alias_val["operations"][0]["width"], 120);
+    assert_eq!(pdf_alias_val["operations"][0]["height"], 30);
+    assert_eq!(pdf_alias_val["operations"][0]["verifyZeroResidual"], true);
 }

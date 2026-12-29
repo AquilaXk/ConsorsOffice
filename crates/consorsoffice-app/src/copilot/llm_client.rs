@@ -5,7 +5,7 @@
 //! 코파일럿 모델 HTTP/HTTPS 전송 클라이언트, 응답·연결 확인 및 멀티턴 도구 호출 실행 오케스트레이터.
 
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::cancel::{CancelHandle, CANCELLED_MESSAGE};
 use super::context::ImageInput;
@@ -550,11 +550,12 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
         rf_mode,
     )?;
     let mut http_req = build_http_req(HttpMethod::Post, endpoint, headers, body_json, cancel);
-    let (content, reasoning, usage, truncated) = match stream {
+    let dispatch_started = Instant::now();
+    let (content, reasoning, usage, truncated, ttft_ms) = match stream {
         Some(plan) => {
             http_req.stream = true;
-            let outcome = loop {
-                match read_streamed(req, &http_req, plan, &vault) {
+            let (outcome, first_chunk_ms) = loop {
+                match read_streamed(req, &http_req, plan, &vault, dispatch_started) {
                     Ok(out) => break out,
                     Err(err) if is_response_format_400_error(&err) => {
                         let Some(next_mode) = next_fallback_response_format(rf_mode, &err) else {
@@ -583,6 +584,7 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
                 outcome.reasoning,
                 outcome.usage,
                 outcome.truncated,
+                first_chunk_ms,
             )
         }
         None => {
@@ -611,13 +613,22 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
                     Err(err) => return Err(err),
                 }
             };
+            let elapsed_ms =
+                u64::try_from(dispatch_started.elapsed().as_millis()).unwrap_or(u64::MAX);
             let ext = extract_provider_completion_full(req.provider.kind, &raw_response)?;
-            (ext.content, ext.reasoning, ext.usage, ext.truncated)
+            (
+                ext.content,
+                ext.reasoning,
+                ext.usage,
+                ext.truncated,
+                elapsed_ms,
+            )
         }
     };
     let mut resp =
         parse_and_validate_assistant_output(req, &content, reasoning, usage, truncated, &vault);
     vault.restore_response(&mut resp);
+    resp.ttft_ms = Some(ttft_ms);
     resp.pii_protected = pii_protected;
     resp.pii_redacted_count = vault.redacted_count();
     resp.pii_categories = vault.redacted_summary();
@@ -647,7 +658,8 @@ fn read_streamed(
     http_req: &CopilotLlmRequest,
     plan: StreamPlan<'_>,
     vault: &PiiVault,
-) -> Result<StreamOutcome, ConsorsOfficeError> {
+    dispatch_started: Instant,
+) -> Result<(StreamOutcome, u64), ConsorsOfficeError> {
     precheck(http_req)?;
     let is_loopback = is_loopback_host(&http_req.host);
     let (default_cursor, default_bounds) = default_stream_telemetry_anchor(req);
@@ -656,8 +668,14 @@ fn read_streamed(
         let mut restorer = StreamingPiiRestorer::default();
         let mut seq = 0u32;
         let mut emitted_telemetry = 0u32;
+        let mut first_chunk_ms: Option<u64> = None;
         let sent = {
             let mut sink = |chunk: &[u8]| {
+                if first_chunk_ms.is_none() && !chunk.is_empty() {
+                    first_chunk_ms = Some(
+                        u64::try_from(dispatch_started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    );
+                }
                 let (maybe_text, action) = assembler.feed_chunk(chunk);
                 for transition in assembler.take_phase_transitions() {
                     if emitted_telemetry >= MAX_TELEMETRY_EVENTS_PER_STREAM {
@@ -725,7 +743,10 @@ fn read_streamed(
                 if !flushed.is_empty() {
                     (plan.events)(&CopilotStreamEvent::text(plan.request_id, seq, &flushed));
                 }
-                RetryStep::Ok(outcome)
+                let ttft_ms = first_chunk_ms.unwrap_or_else(|| {
+                    u64::try_from(dispatch_started.elapsed().as_millis()).unwrap_or(u64::MAX)
+                });
+                RetryStep::Ok((outcome, ttft_ms))
             }
             Err(StreamFinishError::Interrupted(msg)) => {
                 let err = ConsorsOfficeError::InvalidArgument(msg);
@@ -1076,6 +1097,7 @@ fn parse_and_validate_assistant_output(
             locations: Vec::new(),
             tool_calls: Vec::new(),
             usage,
+            ttft_ms: None,
             truncated,
             pii_protected: false,
             pii_redacted_count: 0,
@@ -1131,6 +1153,7 @@ fn parse_and_validate_assistant_output(
         locations,
         tool_calls,
         usage,
+        ttft_ms: None,
         truncated,
         pii_protected: false,
         pii_redacted_count: 0,

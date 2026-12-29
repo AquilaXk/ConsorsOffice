@@ -116,9 +116,10 @@
       annotations: READ_TOOL_ANNOTATIONS,
       inputSchema: jsonObjectSchema({
         sheet: { type: "string" },
+        cell: { type: "string", minLength: 2 },
         coord: { type: "string", minLength: 2 },
         maxDepth: { type: "integer", minimum: 1, maximum: 16 },
-      }, ["coord"]),
+      }),
     },
     {
       name: "search_pdf_pages",
@@ -406,9 +407,10 @@
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({
+        part: { type: "string" },
         target: { type: "string" },
         text: { type: "string" },
-      }, ["target", "text"]),
+      }, ["text"]),
     },
     {
       name: "doc.add_footnote",
@@ -649,11 +651,12 @@
       inputSchema: jsonObjectSchema({
         sheet: { type: "string" },
         range: { type: "string", minLength: 1 },
+        validationType: { type: "string", minLength: 1 },
         ruleType: { type: "string", minLength: 1 },
         values: { type: "array" },
-        min: { type: "number" },
-        max: { type: "number" },
-      }, ["range", "ruleType"]),
+        min: { type: "string" },
+        max: { type: "string" },
+      }, ["range"]),
     },
     {
       name: "slide.add",
@@ -950,8 +953,11 @@
         page: { type: "integer", minimum: 1 },
         x: { type: "number" },
         y: { type: "number" },
+        width: { type: "number" },
+        height: { type: "number" },
         w: { type: "number" },
         h: { type: "number" },
+        verifyZeroResidual: { type: "boolean" },
         text: { type: "string" },
       }, ["page"]),
     },

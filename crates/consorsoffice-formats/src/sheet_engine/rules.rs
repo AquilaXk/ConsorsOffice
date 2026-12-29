@@ -1,6 +1,6 @@
 //! Conditional formatting runtime, packed visuals wire codec, and data validation backed by `xlsx6`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::{
@@ -18,6 +18,10 @@ pub use crate::DataValidation as SheetDataValidation;
 
 pub const MAX_PALETTE: usize = 0xFFFF;
 pub const MAX_RULE_HITS: usize = 4_000_000;
+/// Bounded `RangeStatsCache` entry ceiling (Fail-Closed fallback beyond budget).
+pub const MAX_STATS_CACHE_ENTRIES: usize = 64;
+/// Bounded `RangeStatsCache` total tracked cell ceiling across all cached ranges.
+pub const MAX_STATS_CACHE_CELLS: usize = 200_000;
 
 const BG: u32 = 1 << 18;
 const FG: u32 = 1 << 19;
@@ -667,6 +671,531 @@ fn rewrite_cf_kind(kind: &mut CfKind, mut f: impl FnMut(&str) -> Option<String>)
     changed
 }
 
+type RangeKey = Vec<CellBox>;
+
+fn normalize_range_key(ranges: &[CellBox]) -> RangeKey {
+    let mut key: RangeKey = ranges.to_vec();
+    key.sort_by_key(|b| (b.row0, b.col0, b.row1, b.col1));
+    key.dedup();
+    key
+}
+
+fn rule_contains(ranges: &[CellBox], coord: PackedCellCoordinate) -> bool {
+    let (r, c) = (coord.row(), coord.col());
+    ranges.iter().any(|b| b.contains(r, c))
+}
+
+fn is_literal_cell_is_bound(expr: &str) -> bool {
+    let t = expr.trim();
+    t.is_empty()
+        || numeric_cell_value(t).is_some()
+        || (t.len() >= 2 && t.starts_with('"') && t.ends_with('"'))
+}
+
+fn rule_needs_numeric_stats(kind: &CfKind) -> bool {
+    match kind {
+        CfKind::Top { .. } | CfKind::Average { .. } => true,
+        CfKind::ColorScale(stops) => stops.iter().any(|(v, _)| {
+            matches!(
+                v.kind,
+                ValueKind::Min | ValueKind::Max | ValueKind::Percent | ValueKind::Percentile
+            )
+        }),
+        CfKind::DataBar { min, max, .. } => [min, max].iter().any(|v| {
+            matches!(
+                v.kind,
+                ValueKind::Min | ValueKind::Max | ValueKind::Percent | ValueKind::Percentile
+            )
+        }),
+        CfKind::IconSet { thresholds, .. } => thresholds.iter().skip(1).any(|v| {
+            matches!(
+                v.kind,
+                ValueKind::Min | ValueKind::Max | ValueKind::Percent | ValueKind::Percentile
+            )
+        }),
+        _ => false,
+    }
+}
+
+fn rule_needs_sorted_buffer(kind: &CfKind) -> bool {
+    match kind {
+        CfKind::Top { .. } => true,
+        CfKind::ColorScale(stops) => stops.iter().any(|(v, _)| v.kind == ValueKind::Percentile),
+        CfKind::DataBar { min, max, .. } => {
+            min.kind == ValueKind::Percentile || max.kind == ValueKind::Percentile
+        }
+        CfKind::IconSet { thresholds, .. } => thresholds
+            .iter()
+            .skip(1)
+            .any(|v| v.kind == ValueKind::Percentile),
+        _ => false,
+    }
+}
+
+fn rule_has_formula_bound(kind: &CfKind) -> bool {
+    match kind {
+        CfKind::Expression(_) => true,
+        CfKind::CellIs { a, b, .. } => !is_literal_cell_is_bound(a) || !is_literal_cell_is_bound(b),
+        CfKind::ColorScale(stops) => stops.iter().any(|(v, _)| v.kind == ValueKind::Formula),
+        CfKind::DataBar { min, max, .. } => {
+            min.kind == ValueKind::Formula || max.kind == ValueKind::Formula
+        }
+        CfKind::IconSet { thresholds, .. } => thresholds
+            .iter()
+            .skip(1)
+            .any(|v| v.kind == ValueKind::Formula),
+        _ => false,
+    }
+}
+
+#[derive(Default)]
+struct RangeDelta {
+    min_max_changed: bool,
+    mean_sd_changed: bool,
+    sorted_changed: bool,
+    crossed_dup_keys: Vec<String>,
+}
+
+#[derive(Default)]
+struct RangeStats {
+    cell_nums: HashMap<PackedCellCoordinate, f64>,
+    min_val: f64,
+    min_count: usize,
+    max_val: f64,
+    max_count: usize,
+    count: usize,
+    sum: f64,
+    mean: f64,
+    m2: f64,
+    sorted_nums: Option<Vec<f64>>,
+    has_dups: bool,
+    cell_keys: HashMap<PackedCellCoordinate, String>,
+    freq: HashMap<String, usize>,
+}
+
+impl RangeStats {
+    fn tracked_cells(&self) -> usize {
+        self.cell_nums.len().max(self.cell_keys.len())
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.cell_nums.len() * 24
+            + self.sorted_nums.as_ref().map_or(0, |v| v.len() * 8)
+            + self.cell_keys.len() * 48
+            + self.freq.len() * 48
+    }
+
+    fn build(
+        wb: &WorkbookEngine,
+        sheet: &str,
+        candidates: &[PackedCellCoordinate],
+        need_nums: bool,
+        need_sorted: bool,
+        need_dups: bool,
+    ) -> Self {
+        let mut stats = Self {
+            has_dups: need_dups,
+            ..Self::default()
+        };
+        if need_nums {
+            stats.cell_nums.reserve(candidates.len());
+        }
+        if need_dups {
+            stats.cell_keys.reserve(candidates.len());
+        }
+        for &coord in candidates {
+            let val = wb.eval_cell_coord(sheet, coord.row(), coord.col());
+            if need_nums {
+                if let Some(n) = val.as_number() {
+                    stats.insert_num_initial(coord, n);
+                }
+            }
+            if need_dups {
+                let key = val.to_display_string().to_lowercase();
+                if !key.is_empty() {
+                    *stats.freq.entry(key.clone()).or_insert(0) += 1;
+                    stats.cell_keys.insert(coord, key);
+                }
+            }
+        }
+        if need_sorted {
+            stats.ensure_sorted();
+        }
+        stats
+    }
+
+    fn insert_num_initial(&mut self, coord: PackedCellCoordinate, n: f64) {
+        self.cell_nums.insert(coord, n);
+        if self.count == 0 {
+            self.min_val = n;
+            self.min_count = 1;
+            self.max_val = n;
+            self.max_count = 1;
+        } else {
+            match n.total_cmp(&self.min_val) {
+                std::cmp::Ordering::Less => {
+                    self.min_val = n;
+                    self.min_count = 1;
+                }
+                std::cmp::Ordering::Equal => {
+                    self.min_count += 1;
+                }
+                std::cmp::Ordering::Greater => {}
+            }
+            match n.total_cmp(&self.max_val) {
+                std::cmp::Ordering::Greater => {
+                    self.max_val = n;
+                    self.max_count = 1;
+                }
+                std::cmp::Ordering::Equal => {
+                    self.max_count += 1;
+                }
+                std::cmp::Ordering::Less => {}
+            }
+        }
+        self.count += 1;
+        self.sum += n;
+        let delta = n - self.mean;
+        self.mean += delta / self.count as f64;
+        let delta2 = n - self.mean;
+        self.m2 += delta * delta2;
+    }
+
+    fn recompute_min_max(&mut self) {
+        self.min_count = 0;
+        self.max_count = 0;
+        for &n in self.cell_nums.values() {
+            if self.min_count == 0 {
+                self.min_val = n;
+                self.min_count = 1;
+                self.max_val = n;
+                self.max_count = 1;
+            } else {
+                match n.total_cmp(&self.min_val) {
+                    std::cmp::Ordering::Less => {
+                        self.min_val = n;
+                        self.min_count = 1;
+                    }
+                    std::cmp::Ordering::Equal => self.min_count += 1,
+                    std::cmp::Ordering::Greater => {}
+                }
+                match n.total_cmp(&self.max_val) {
+                    std::cmp::Ordering::Greater => {
+                        self.max_val = n;
+                        self.max_count = 1;
+                    }
+                    std::cmp::Ordering::Equal => self.max_count += 1,
+                    std::cmp::Ordering::Less => {}
+                }
+            }
+        }
+    }
+
+    fn recompute_welford(&mut self) {
+        self.count = 0;
+        self.sum = 0.0;
+        self.mean = 0.0;
+        self.m2 = 0.0;
+        for &n in self.cell_nums.values() {
+            self.count += 1;
+            self.sum += n;
+            let d1 = n - self.mean;
+            self.mean += d1 / self.count as f64;
+            let d2 = n - self.mean;
+            self.m2 += d1 * d2;
+        }
+    }
+
+    fn ensure_sorted(&mut self) -> &[f64] {
+        if self.sorted_nums.is_none() {
+            let mut v: Vec<f64> = self.cell_nums.values().copied().collect();
+            v.sort_by(f64::total_cmp);
+            self.sorted_nums = Some(v);
+        }
+        self.sorted_nums.as_deref().unwrap_or(&[])
+    }
+
+    fn ensure_dups(
+        &mut self,
+        wb: &WorkbookEngine,
+        sheet: &str,
+        candidates: &[PackedCellCoordinate],
+    ) {
+        if self.has_dups {
+            return;
+        }
+        self.has_dups = true;
+        self.cell_keys.clear();
+        self.freq.clear();
+        self.cell_keys.reserve(candidates.len());
+        for &coord in candidates {
+            let key = wb
+                .eval_cell_coord(sheet, coord.row(), coord.col())
+                .to_display_string()
+                .to_lowercase();
+            if !key.is_empty() {
+                *self.freq.entry(key.clone()).or_insert(0) += 1;
+                self.cell_keys.insert(coord, key);
+            }
+        }
+    }
+
+    fn update_cell(
+        &mut self,
+        coord: PackedCellCoordinate,
+        val: &EvaluatedCellValue,
+        track_nums: bool,
+        delta_out: &mut RangeDelta,
+    ) {
+        if track_nums {
+            let new_num = val.as_number();
+            let old_num = self.cell_nums.get(&coord).copied();
+            if old_num.map(f64::to_bits) != new_num.map(f64::to_bits) {
+                delta_out.mean_sd_changed = true;
+                delta_out.sorted_changed = true;
+                let mut need_min_max_rescan = false;
+                let mut need_welford_resync = false;
+
+                if let Some(old) = old_num {
+                    self.cell_nums.remove(&coord);
+                    if let Some(sorted) = &mut self.sorted_nums {
+                        if let Ok(idx) = sorted.binary_search_by(|x| x.total_cmp(&old)) {
+                            sorted.remove(idx);
+                        }
+                    }
+                    if old.total_cmp(&self.min_val) == std::cmp::Ordering::Equal {
+                        self.min_count = self.min_count.saturating_sub(1);
+                        if self.min_count == 0 {
+                            delta_out.min_max_changed = true;
+                            need_min_max_rescan = true;
+                        }
+                    }
+                    if old.total_cmp(&self.max_val) == std::cmp::Ordering::Equal {
+                        self.max_count = self.max_count.saturating_sub(1);
+                        if self.max_count == 0 {
+                            delta_out.min_max_changed = true;
+                            need_min_max_rescan = true;
+                        }
+                    }
+                    if self.count <= 1 {
+                        self.count = 0;
+                        self.sum = 0.0;
+                        self.mean = 0.0;
+                        self.m2 = 0.0;
+                    } else {
+                        let d1 = old - self.mean;
+                        self.count -= 1;
+                        self.sum -= old;
+                        self.mean = self.sum / self.count as f64;
+                        let d2 = old - self.mean;
+                        self.m2 -= d1 * d2;
+                        if self.m2 < -1e-7 || !self.m2.is_finite() {
+                            need_welford_resync = true;
+                        }
+                    }
+                }
+
+                if let Some(n) = new_num {
+                    self.cell_nums.insert(coord, n);
+                    if let Some(sorted) = &mut self.sorted_nums {
+                        let pos = sorted
+                            .binary_search_by(|x| x.total_cmp(&n))
+                            .unwrap_or_else(|p| p);
+                        sorted.insert(pos, n);
+                    }
+                    if !need_min_max_rescan {
+                        if self.min_count == 0 {
+                            self.min_val = n;
+                            self.min_count = 1;
+                            self.max_val = n;
+                            self.max_count = 1;
+                            delta_out.min_max_changed = true;
+                        } else {
+                            match n.total_cmp(&self.min_val) {
+                                std::cmp::Ordering::Less => {
+                                    self.min_val = n;
+                                    self.min_count = 1;
+                                    delta_out.min_max_changed = true;
+                                }
+                                std::cmp::Ordering::Equal => self.min_count += 1,
+                                std::cmp::Ordering::Greater => {}
+                            }
+                            match n.total_cmp(&self.max_val) {
+                                std::cmp::Ordering::Greater => {
+                                    self.max_val = n;
+                                    self.max_count = 1;
+                                    delta_out.min_max_changed = true;
+                                }
+                                std::cmp::Ordering::Equal => self.max_count += 1,
+                                std::cmp::Ordering::Less => {}
+                            }
+                        }
+                    }
+                    if !need_welford_resync {
+                        self.count += 1;
+                        self.sum += n;
+                        let d1 = n - self.mean;
+                        self.mean += d1 / self.count as f64;
+                        let d2 = n - self.mean;
+                        self.m2 += d1 * d2;
+                    }
+                }
+
+                if need_min_max_rescan {
+                    self.recompute_min_max();
+                }
+                if need_welford_resync {
+                    self.recompute_welford();
+                }
+            }
+        }
+
+        if self.has_dups {
+            let new_key_raw = val.to_display_string().to_lowercase();
+            let new_key = (!new_key_raw.is_empty()).then_some(new_key_raw);
+            let old_key = self.cell_keys.get(&coord).cloned();
+            if old_key != new_key {
+                if let Some(ok) = old_key {
+                    let crossed = if let Some(cnt) = self.freq.get_mut(&ok) {
+                        let prev = *cnt;
+                        *cnt = cnt.saturating_sub(1);
+                        let now = *cnt;
+                        if now == 0 {
+                            self.freq.remove(&ok);
+                        }
+                        prev == 2 && now == 1
+                    } else {
+                        false
+                    };
+                    if crossed {
+                        delta_out.crossed_dup_keys.push(ok);
+                    }
+                }
+                if let Some(nk) = new_key {
+                    let cnt = self.freq.entry(nk.clone()).or_insert(0);
+                    *cnt += 1;
+                    if *cnt == 2 {
+                        delta_out.crossed_dup_keys.push(nk.clone());
+                    }
+                    self.cell_keys.insert(coord, nk);
+                } else {
+                    self.cell_keys.remove(&coord);
+                }
+            }
+        }
+    }
+
+    fn min(&self) -> Option<f64> {
+        (self.count > 0 && self.min_count > 0).then_some(self.min_val)
+    }
+
+    fn max(&self) -> Option<f64> {
+        (self.count > 0 && self.max_count > 0).then_some(self.max_val)
+    }
+
+    fn mean_and_std_dev(&self, std_dev_mult: u8) -> Option<(f64, f64)> {
+        if self.count == 0 {
+            return None;
+        }
+        let sd = if std_dev_mult > 0 && self.count > 1 {
+            let var = self.m2.max(0.0) / (self.count - 1) as f64;
+            var.sqrt() * f64::from(std_dev_mult)
+        } else {
+            0.0
+        };
+        Some((self.mean, sd))
+    }
+}
+
+#[derive(Default)]
+struct RangeStatsCache {
+    entries: HashMap<RangeKey, RangeStats>,
+    total_cells: usize,
+}
+
+impl RangeStatsCache {
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.total_cells = 0;
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.entries
+            .values()
+            .map(RangeStats::heap_bytes)
+            .sum::<usize>()
+            + self.entries.len() * 64
+    }
+
+    fn can_insert(&self, additional_cells: usize) -> bool {
+        self.entries.len() < MAX_STATS_CACHE_ENTRIES
+            && self.total_cells.saturating_add(additional_cells) <= MAX_STATS_CACHE_CELLS
+    }
+
+    fn recount_cells(&mut self) {
+        self.total_cells = self.entries.values().map(RangeStats::tracked_cells).sum();
+    }
+}
+
+enum PreparedKind {
+    CellIs {
+        cmp: Cmp,
+        num_a: Option<f64>,
+        num_b: Option<f64>,
+        str_a_lo: Option<String>,
+        str_b_lo: Option<String>,
+        formula_a: Option<String>,
+        formula_b: Option<String>,
+    },
+    Text {
+        op: TextOp,
+        needle_lo: String,
+    },
+    Blanks {
+        not: bool,
+    },
+    Errors {
+        not: bool,
+    },
+    Top {
+        bottom: bool,
+        cutoff: Option<f64>,
+    },
+    Average {
+        above: bool,
+        equal: bool,
+        target: Option<f64>,
+    },
+    Duplicates {
+        unique: bool,
+        range_key: Option<RangeKey>,
+        fallback_freq: Option<HashMap<String, usize>>,
+    },
+    TimePeriod {
+        period: TimePeriod,
+        sys: DateSystem,
+        today_ymd: Option<(i32, u32)>,
+        today_dow: i64,
+    },
+    Expression {
+        formula: String,
+    },
+    ColorScale {
+        stops: Vec<(f64, u32)>,
+    },
+    DataBar {
+        spec: Option<DataBarEval>,
+        show_value: bool,
+    },
+    IconSet {
+        set: u8,
+        thresholds: Vec<(f64, bool)>,
+        total_thresholds: usize,
+        reverse: bool,
+        show_value: bool,
+    },
+}
+
 /// Conditional formatting & data validation evaluator bound to one sheet.
 pub struct RuleRuntime {
     rules: Vec<CfRule>,
@@ -674,6 +1203,10 @@ pub struct RuleRuntime {
     emitted: CellMap<CellVisual>,
     pub validations: Vec<DataValidation>,
     max_hits: usize,
+    initialized: bool,
+    stats_cache: RangeStatsCache,
+    last_rule_signatures: Vec<Vec<u64>>,
+    last_eval_cell_visits: usize,
 }
 
 impl RuleRuntime {
@@ -685,12 +1218,17 @@ impl RuleRuntime {
         let today = rules.today.unwrap_or_else(super::filter::utc_today);
         let mut cf = rules.cf;
         cf.sort_by_key(|r| r.priority);
+        let rule_count = cf.len();
         Self {
             rules: cf,
             today,
             emitted: CellMap::default(),
             validations: rules.dv,
             max_hits,
+            initialized: false,
+            stats_cache: RangeStatsCache::default(),
+            last_rule_signatures: vec![Vec::new(); rule_count],
+            last_eval_cell_visits: 0,
         }
     }
 
@@ -698,6 +1236,237 @@ impl RuleRuntime {
         self.emitted.len() * std::mem::size_of::<CellVisual>()
             + self.rules.len() * 128
             + self.validations.len() * 128
+            + self.stats_cache.heap_bytes()
+    }
+
+    /// Deterministic count of `(rule, cell)` evaluations performed during the most recent
+    /// `evaluate_all` or `evaluate_delta` call.
+    pub fn last_eval_cell_visits(&self) -> usize {
+        self.last_eval_cell_visits
+    }
+
+    /// Invalidates cached range statistics (for example, after an axis insert/delete).
+    pub fn invalidate_stats_cache(&mut self) {
+        self.stats_cache.clear();
+        self.initialized = false;
+        for sig in &mut self.last_rule_signatures {
+            sig.clear();
+        }
+    }
+
+    fn prepare_rule_with_stats(
+        &self,
+        wb: &WorkbookEngine,
+        sheet: &str,
+        rule: &CfRule,
+        stats_opt: Option<&RangeStats>,
+        range_key: Option<RangeKey>,
+    ) -> (PreparedKind, Vec<u64>) {
+        match &rule.kind {
+            CfKind::CellIs { cmp, a, b } => {
+                let num_a = eval_bound(wb, sheet, a);
+                let num_b = eval_bound(wb, sheet, b);
+                let prep_str = |op: &str| -> (Option<String>, Option<String>) {
+                    let t = op.trim();
+                    if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
+                        (
+                            Some(t[1..t.len() - 1].replace("\"\"", "\"").to_lowercase()),
+                            None,
+                        )
+                    } else if t.starts_with('=') {
+                        (None, Some(t.to_string()))
+                    } else {
+                        (Some(t.to_lowercase()), None)
+                    }
+                };
+                let (str_a_lo, formula_a) = prep_str(a);
+                let (str_b_lo, formula_b) = prep_str(b);
+                let sig = vec![
+                    num_a.map_or(u64::MAX, f64::to_bits),
+                    num_b.map_or(u64::MAX, f64::to_bits),
+                ];
+                (
+                    PreparedKind::CellIs {
+                        cmp: *cmp,
+                        num_a,
+                        num_b,
+                        str_a_lo,
+                        str_b_lo,
+                        formula_a,
+                        formula_b,
+                    },
+                    sig,
+                )
+            }
+            CfKind::Text { op, text } => (
+                PreparedKind::Text {
+                    op: *op,
+                    needle_lo: text.to_lowercase(),
+                },
+                Vec::new(),
+            ),
+            CfKind::Blanks { not } => (PreparedKind::Blanks { not: *not }, Vec::new()),
+            CfKind::Errors { not } => (PreparedKind::Errors { not: *not }, Vec::new()),
+            CfKind::Top { n, percent, bottom } => {
+                let cutoff = stats_opt
+                    .and_then(|s| s.sorted_nums.as_deref())
+                    .filter(|s| !s.is_empty())
+                    .map(|sorted| {
+                        let k = if *percent {
+                            ((sorted.len() as f64) * (*n as f64) / 100.0).floor() as usize
+                        } else {
+                            *n as usize
+                        }
+                        .clamp(1, sorted.len());
+                        if *bottom {
+                            sorted[k - 1]
+                        } else {
+                            sorted[sorted.len() - k]
+                        }
+                    });
+                let sig = vec![cutoff.map_or(u64::MAX, f64::to_bits)];
+                (
+                    PreparedKind::Top {
+                        bottom: *bottom,
+                        cutoff,
+                    },
+                    sig,
+                )
+            }
+            CfKind::Average {
+                above,
+                equal,
+                std_dev,
+            } => {
+                let target = stats_opt
+                    .and_then(|s| s.mean_and_std_dev(*std_dev))
+                    .map(|(mean, sd)| if *above { mean + sd } else { mean - sd });
+                let sig = vec![target.map_or(u64::MAX, f64::to_bits)];
+                (
+                    PreparedKind::Average {
+                        above: *above,
+                        equal: *equal,
+                        target,
+                    },
+                    sig,
+                )
+            }
+            CfKind::Duplicates { unique } => (
+                PreparedKind::Duplicates {
+                    unique: *unique,
+                    range_key,
+                    fallback_freq: None,
+                },
+                Vec::new(),
+            ),
+            CfKind::TimePeriod(period) => {
+                let sys = if super::in_date_1904() {
+                    DateSystem::Excel1904
+                } else {
+                    DateSystem::Excel1900
+                };
+                let today_ymd = serial_to_ymd_with_system(self.today as f64, sys)
+                    .ok()
+                    .map(|(y, m, _)| (y, m));
+                let today_dow = (self.today + 6).rem_euclid(7);
+                (
+                    PreparedKind::TimePeriod {
+                        period: *period,
+                        sys,
+                        today_ymd,
+                        today_dow,
+                    },
+                    Vec::new(),
+                )
+            }
+            CfKind::Expression(expr) => {
+                let trimmed = expr.trim();
+                let formula = if trimmed.starts_with('=') {
+                    trimmed.to_string()
+                } else {
+                    format!("={trimmed}")
+                };
+                (PreparedKind::Expression { formula }, Vec::new())
+            }
+            CfKind::ColorScale(stops) => {
+                let resolved: Vec<(f64, u32)> = stops
+                    .iter()
+                    .filter_map(|(s, c)| {
+                        resolve_threshold_from_stats(s, stats_opt, wb, sheet).map(|t| (t, *c))
+                    })
+                    .collect();
+                let sig: Vec<u64> = resolved.iter().map(|&(t, _)| t.to_bits()).collect();
+                (PreparedKind::ColorScale { stops: resolved }, sig)
+            }
+            CfKind::DataBar {
+                min,
+                max,
+                positive,
+                negative,
+                gradient,
+                border,
+                border_positive,
+                border_negative,
+                direction,
+                axis_position,
+                axis_color,
+                show_value,
+            } => {
+                let a = resolve_threshold_from_stats(min, stats_opt, wb, sheet);
+                let b = resolve_threshold_from_stats(max, stats_opt, wb, sheet);
+                let spec = a.zip(b).map(|(va, vb)| DataBarEval {
+                    lo: va.min(vb),
+                    hi: va.max(vb),
+                    positive: *positive,
+                    negative: *negative,
+                    gradient: *gradient,
+                    border: *border,
+                    border_positive: *border_positive,
+                    border_negative: *border_negative,
+                    direction: *direction,
+                    axis_position: *axis_position,
+                    axis_color: *axis_color,
+                });
+                let sig = match &spec {
+                    Some(s) => vec![s.lo.to_bits(), s.hi.to_bits()],
+                    None => vec![u64::MAX],
+                };
+                (
+                    PreparedKind::DataBar {
+                        spec,
+                        show_value: *show_value,
+                    },
+                    sig,
+                )
+            }
+            CfKind::IconSet {
+                set,
+                thresholds,
+                reverse,
+                show_value,
+            } => {
+                let mut resolved = Vec::with_capacity(thresholds.len().saturating_sub(1));
+                let mut sig = Vec::with_capacity(thresholds.len().saturating_sub(1));
+                for t in thresholds.iter().skip(1) {
+                    if let Some(th) = resolve_threshold_from_stats(t, stats_opt, wb, sheet) {
+                        resolved.push((th, t.gte));
+                        sig.push(th.to_bits());
+                    } else {
+                        sig.push(u64::MAX);
+                    }
+                }
+                (
+                    PreparedKind::IconSet {
+                        set: *set,
+                        thresholds: resolved,
+                        total_thresholds: thresholds.len(),
+                        reverse: *reverse,
+                        show_value: *show_value,
+                    },
+                    sig,
+                )
+            }
+        }
     }
 
     pub fn evaluate_all(
@@ -706,27 +1475,92 @@ impl RuleRuntime {
         sheet: &str,
         deadline: Option<Instant>,
     ) -> (Vec<CellVisual>, bool) {
+        self.last_eval_cell_visits = 0;
+        self.stats_cache.clear();
         let mut next_map: CellMap<CellVisual> = CellMap::default();
-        let mut stopped: std::collections::HashSet<PackedCellCoordinate> =
-            std::collections::HashSet::new();
+        let mut stopped: HashSet<PackedCellCoordinate> = HashSet::new();
         let mut complete = true;
 
         let populated = wb.sheet_populated_coords(sheet);
-        for rule in &self.rules {
+        for (rule_idx, rule) in self.rules.iter().enumerate() {
             if deadline.is_some_and(|d| Instant::now() >= d) {
                 complete = false;
                 break;
             }
             let candidates = collect_rule_coords(rule, &populated);
-            let nums: Vec<(PackedCellCoordinate, f64)> = candidates
-                .iter()
-                .filter_map(|&c| {
-                    let v = wb.eval_cell_coord(sheet, c.row(), c.col());
-                    v.as_number().map(|n| (c, n))
-                })
-                .collect();
-            let mut vals_only: Vec<f64> = nums.iter().map(|&(_, n)| n).collect();
-            vals_only.sort_by(f64::total_cmp);
+            let need_nums = rule_needs_numeric_stats(&rule.kind);
+            let need_sorted = rule_needs_sorted_buffer(&rule.kind);
+            let need_dups = matches!(rule.kind, CfKind::Duplicates { .. });
+
+            let mut temp_stats: Option<RangeStats> = None;
+            let mut cached_key: Option<RangeKey> = None;
+            if need_nums || need_dups {
+                let key = normalize_range_key(&rule.ranges);
+                if let Some(existing) = self.stats_cache.entries.get_mut(&key) {
+                    if need_nums && existing.cell_nums.is_empty() && !candidates.is_empty() {
+                        for &c in &candidates {
+                            if let Some(n) = wb.eval_cell_coord(sheet, c.row(), c.col()).as_number()
+                            {
+                                existing.insert_num_initial(c, n);
+                            }
+                        }
+                    }
+                    if need_sorted {
+                        existing.ensure_sorted();
+                    }
+                    if need_dups {
+                        existing.ensure_dups(wb, sheet, &candidates);
+                    }
+                    cached_key = Some(key);
+                } else if self.stats_cache.can_insert(candidates.len()) {
+                    let built = RangeStats::build(
+                        wb,
+                        sheet,
+                        &candidates,
+                        need_nums,
+                        need_sorted,
+                        need_dups,
+                    );
+                    self.stats_cache.total_cells = self
+                        .stats_cache
+                        .total_cells
+                        .saturating_add(built.tracked_cells());
+                    self.stats_cache.entries.insert(key.clone(), built);
+                    cached_key = Some(key);
+                } else {
+                    temp_stats = Some(RangeStats::build(
+                        wb,
+                        sheet,
+                        &candidates,
+                        need_nums,
+                        need_sorted,
+                        need_dups,
+                    ));
+                }
+            }
+
+            let stats_ref = match (&cached_key, &temp_stats) {
+                (Some(k), _) => self.stats_cache.entries.get(k),
+                (None, Some(t)) => Some(t),
+                (None, None) => None,
+            };
+            let (mut prepared, sig) =
+                self.prepare_rule_with_stats(wb, sheet, rule, stats_ref, cached_key.clone());
+            if let (
+                PreparedKind::Duplicates {
+                    fallback_freq,
+                    range_key,
+                    ..
+                },
+                Some(t),
+            ) = (&mut prepared, temp_stats.take())
+            {
+                *range_key = None;
+                *fallback_freq = Some(t.freq);
+            }
+            if let Some(slot) = self.last_rule_signatures.get_mut(rule_idx) {
+                *slot = sig;
+            }
 
             for &coord in &candidates {
                 if stopped.contains(&coord) {
@@ -736,12 +1570,22 @@ impl RuleRuntime {
                     complete = false;
                     break;
                 }
+                self.last_eval_cell_visits += 1;
                 let val = wb.eval_cell_coord(sheet, coord.row(), coord.col());
                 let entry = next_map
                     .entry(coord)
                     .or_insert_with(|| CellVisual::blank(coord));
-                let matched =
-                    apply_rule_to_cell(wb, sheet, rule, coord, &val, &vals_only, self.today, entry);
+                let matched = apply_prepared_rule_to_cell(
+                    wb,
+                    sheet,
+                    rule,
+                    &prepared,
+                    &self.stats_cache,
+                    coord,
+                    &val,
+                    self.today,
+                    entry,
+                );
                 if matched && rule.stop_if_true {
                     stopped.insert(coord);
                 }
@@ -761,6 +1605,260 @@ impl RuleRuntime {
             }
         }
         self.emitted = next_map;
+        self.initialized = complete;
+        delta.sort_by_key(|v| (v.coord.row(), v.coord.col()));
+        (delta, complete)
+    }
+
+    /// Incrementally evaluates conditional formatting rules for `touched` cells on `sheet`.
+    ///
+    /// Cell-local rules (`CellIs` literal, `Text`, `Blanks`, `Errors`, `TimePeriod`) visit ONLY
+    /// touched cells (`O(changed)`). Range-stat rules (`DataBar`, `ColorScale`, `IconSet`, `Top`,
+    /// `Average`, `Duplicates`) update `RangeStatsCache` in place and rescan the rule range only
+    /// when a threshold/min/max/duplicate-boundary shifts or on Fail-Closed fallback (formula
+    /// bounds, `Expression`, or cache budget exhaustion).
+    pub fn evaluate_delta(
+        &mut self,
+        wb: &WorkbookEngine,
+        sheet: &str,
+        touched: &[PackedCellCoordinate],
+        any_workbook_change: bool,
+        deadline: Option<Instant>,
+    ) -> (Vec<CellVisual>, bool) {
+        if !self.initialized {
+            return self.evaluate_all(wb, sheet, deadline);
+        }
+        self.last_eval_cell_visits = 0;
+        if self.rules.is_empty() {
+            return (Vec::new(), true);
+        }
+
+        // Deduplicate touched coords once.
+        let mut touched_set: HashSet<PackedCellCoordinate> = HashSet::with_capacity(touched.len());
+        let mut unique_touched: Vec<PackedCellCoordinate> = Vec::with_capacity(touched.len());
+        for &c in touched {
+            if touched_set.insert(c) {
+                unique_touched.push(c);
+            }
+        }
+
+        // Cache evaluated values of touched coords once.
+        let mut touched_vals: HashMap<PackedCellCoordinate, EvaluatedCellValue> =
+            HashMap::with_capacity(unique_touched.len());
+        for &c in &unique_touched {
+            touched_vals.insert(c, wb.eval_cell_coord(sheet, c.row(), c.col()));
+        }
+
+        // Step 1: Update cached range stats for each distinct cached key touched by `unique_touched`.
+        let mut range_deltas: HashMap<RangeKey, RangeDelta> = HashMap::new();
+        let mut range_needs_nums: HashMap<RangeKey, bool> = HashMap::new();
+        for rule in &self.rules {
+            if rule_needs_numeric_stats(&rule.kind) {
+                let k = normalize_range_key(&rule.ranges);
+                range_needs_nums.insert(k, true);
+            }
+        }
+        if !unique_touched.is_empty() {
+            for (key, stats) in &mut self.stats_cache.entries {
+                let track_nums = range_needs_nums.get(key).copied().unwrap_or(false);
+                let mut rdelta = RangeDelta::default();
+                for &coord in &unique_touched {
+                    if rule_contains(key, coord) {
+                        if let Some(val) = touched_vals.get(&coord) {
+                            stats.update_cell(coord, val, track_nums, &mut rdelta);
+                        }
+                    }
+                }
+                range_deltas.insert(key.clone(), rdelta);
+            }
+            self.stats_cache.recount_cells();
+        }
+
+        // Step 2: Prepare every rule (hoisted once!) and collect dirty coords that need re-eval.
+        let mut dirty_coords: HashSet<PackedCellCoordinate> = HashSet::new();
+        for &c in &unique_touched {
+            if self.rules.iter().any(|r| rule_contains(&r.ranges, c)) {
+                dirty_coords.insert(c);
+            }
+        }
+
+        let mut populated_opt: Option<Vec<PackedCellCoordinate>> = None;
+        let mut prepared_rules: Vec<PreparedKind> = Vec::with_capacity(self.rules.len());
+        let mut complete = true;
+
+        for (rule_idx, rule) in self.rules.iter().enumerate() {
+            if deadline.is_some_and(|d| Instant::now() >= d) {
+                complete = false;
+                break;
+            }
+            let need_nums = rule_needs_numeric_stats(&rule.kind);
+            let need_sorted = rule_needs_sorted_buffer(&rule.kind);
+            let need_dups = matches!(rule.kind, CfKind::Duplicates { .. });
+            let formula_bound = rule_has_formula_bound(&rule.kind);
+
+            let key = if need_nums || need_dups {
+                Some(normalize_range_key(&rule.ranges))
+            } else {
+                None
+            };
+
+            let mut cache_hit = false;
+            let mut temp_stats: Option<RangeStats> = None;
+            if let Some(ref k) = key {
+                if self.stats_cache.entries.contains_key(k) {
+                    cache_hit = true;
+                    if need_sorted {
+                        if let Some(st) = self.stats_cache.entries.get_mut(k) {
+                            st.ensure_sorted();
+                        }
+                    }
+                } else {
+                    // Fail-Closed fallback: range wasn't cached (over budget).
+                    let pop = populated_opt.get_or_insert_with(|| wb.sheet_populated_coords(sheet));
+                    let cands = collect_rule_coords(rule, pop);
+                    temp_stats = Some(RangeStats::build(
+                        wb,
+                        sheet,
+                        &cands,
+                        need_nums,
+                        need_sorted,
+                        need_dups,
+                    ));
+                }
+            }
+
+            let stats_ref = match (&key, cache_hit, &temp_stats) {
+                (Some(k), true, _) => self.stats_cache.entries.get(k),
+                (_, false, Some(t)) => Some(t),
+                _ => None,
+            };
+            let (mut prepared, new_sig) = self.prepare_rule_with_stats(
+                wb,
+                sheet,
+                rule,
+                stats_ref,
+                cache_hit.then(|| key.clone()).flatten(),
+            );
+            if let (
+                PreparedKind::Duplicates {
+                    fallback_freq,
+                    range_key,
+                    ..
+                },
+                Some(t),
+            ) = (&mut prepared, temp_stats.take())
+            {
+                *range_key = None;
+                *fallback_freq = Some(t.freq);
+            }
+
+            let prev_sig = self
+                .last_rule_signatures
+                .get(rule_idx)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let sig_changed = !new_sig.is_empty() && prev_sig != new_sig.as_slice();
+            if let Some(slot) = self.last_rule_signatures.get_mut(rule_idx) {
+                *slot = new_sig;
+            }
+
+            let mut needs_full_range = false;
+            if formula_bound && any_workbook_change {
+                // Fail-Closed fallback for Expression and formula-bound rules.
+                needs_full_range = true;
+            } else if need_dups {
+                if !cache_hit {
+                    if !unique_touched.is_empty() {
+                        needs_full_range = true;
+                    }
+                } else if let Some(ref k) = key {
+                    if let Some(rdelta) = range_deltas.get(k) {
+                        if !rdelta.crossed_dup_keys.is_empty() {
+                            if let Some(st) = self.stats_cache.entries.get(k) {
+                                for (&c, ck) in &st.cell_keys {
+                                    if rdelta.crossed_dup_keys.iter().any(|x| x == ck) {
+                                        dirty_coords.insert(c);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if need_nums && ((!cache_hit && !unique_touched.is_empty()) || sig_changed) {
+                needs_full_range = true;
+            }
+
+            if needs_full_range {
+                let pop = populated_opt.get_or_insert_with(|| wb.sheet_populated_coords(sheet));
+                for c in collect_rule_coords(rule, pop) {
+                    dirty_coords.insert(c);
+                }
+                // Any previously emitted cell inside this rule's ranges may have been cleared.
+                for &c in self.emitted.keys() {
+                    if rule_contains(&rule.ranges, c) {
+                        dirty_coords.insert(c);
+                    }
+                }
+            }
+
+            prepared_rules.push(prepared);
+        }
+
+        if !complete {
+            return (Vec::new(), false);
+        }
+        if dirty_coords.is_empty() {
+            return (Vec::new(), true);
+        }
+
+        // Step 3: Re-evaluate ONLY `dirty_coords` across the sheet's rules in priority order.
+        let mut dirty_list: Vec<PackedCellCoordinate> = dirty_coords.into_iter().collect();
+        dirty_list.sort_by_key(|c| (c.row(), c.col()));
+
+        let mut delta = Vec::new();
+        for coord in dirty_list {
+            if deadline.is_some_and(|d| Instant::now() >= d) {
+                complete = false;
+                break;
+            }
+            let val = match touched_vals.get(&coord) {
+                Some(v) => v.clone(),
+                None => wb.eval_cell_coord(sheet, coord.row(), coord.col()),
+            };
+            let mut vis = CellVisual::blank(coord);
+            for (rule, prepared) in self.rules.iter().zip(&prepared_rules) {
+                if !rule_contains(&rule.ranges, coord) {
+                    continue;
+                }
+                self.last_eval_cell_visits += 1;
+                let matched = apply_prepared_rule_to_cell(
+                    wb,
+                    sheet,
+                    rule,
+                    prepared,
+                    &self.stats_cache,
+                    coord,
+                    &val,
+                    self.today,
+                    &mut vis,
+                );
+                if matched && rule.stop_if_true {
+                    break;
+                }
+            }
+            if vis.is_none() {
+                if self.emitted.remove(&coord).is_some() {
+                    delta.push(CellVisual::blank(coord));
+                }
+            } else if self.emitted.get(&coord) != Some(&vis) {
+                if !self.emitted.contains_key(&coord) && self.emitted.len() >= self.max_hits {
+                    complete = false;
+                    break;
+                }
+                self.emitted.insert(coord, vis);
+                delta.push(vis);
+            }
+        }
         delta.sort_by_key(|v| (v.coord.row(), v.coord.col()));
         (delta, complete)
     }
@@ -777,8 +1875,9 @@ fn collect_rule_coords(
     populated: &[PackedCellCoordinate],
 ) -> Vec<PackedCellCoordinate> {
     let mut out = Vec::new();
+    let mut seen: HashSet<PackedCellCoordinate> = HashSet::new();
     for &c in populated {
-        if rule.ranges.iter().any(|b| b.contains(c.row(), c.col())) {
+        if rule_contains(&rule.ranges, c) && seen.insert(c) {
             out.push(c);
         }
     }
@@ -792,7 +1891,7 @@ fn collect_rule_coords(
                 for r in b.row0..=b.row1 {
                     for c in b.col0..=b.col1 {
                         if let Ok(coord) = PackedCellCoordinate::new(r, c) {
-                            if !out.contains(&coord) {
+                            if seen.insert(coord) {
                                 out.push(coord);
                             }
                         }
@@ -804,27 +1903,28 @@ fn collect_rule_coords(
     out
 }
 
-fn resolve_threshold(v: &CfValue, sorted: &[f64], wb: &WorkbookEngine, sheet: &str) -> Option<f64> {
-    if sorted.is_empty()
-        && matches!(
-            v.kind,
-            ValueKind::Min | ValueKind::Max | ValueKind::Percent | ValueKind::Percentile
-        )
-    {
-        return None;
-    }
+fn resolve_threshold_from_stats(
+    v: &CfValue,
+    stats: Option<&RangeStats>,
+    wb: &WorkbookEngine,
+    sheet: &str,
+) -> Option<f64> {
     match v.kind {
-        ValueKind::Min => sorted.first().copied(),
-        ValueKind::Max => sorted.last().copied(),
+        ValueKind::Min => stats.and_then(RangeStats::min),
+        ValueKind::Max => stats.and_then(RangeStats::max),
         ValueKind::Num => numeric_cell_value(&v.text),
         ValueKind::Formula => eval_bound(wb, sheet, &v.text),
         ValueKind::Percent => {
             let p = numeric_cell_value(&v.text)?;
-            let lo = *sorted.first()?;
-            let hi = *sorted.last()?;
+            let lo = stats.and_then(RangeStats::min)?;
+            let hi = stats.and_then(RangeStats::max)?;
             Some(lo + (hi - lo) * (p / 100.0))
         }
         ValueKind::Percentile => {
+            let sorted = stats.and_then(|s| s.sorted_nums.as_deref())?;
+            if sorted.is_empty() {
+                return None;
+            }
             let p = numeric_cell_value(&v.text)?.clamp(0.0, 100.0) / 100.0;
             let idx = (p * (sorted.len().saturating_sub(1) as f64)).round() as usize;
             sorted.get(idx).copied()
@@ -844,15 +1944,16 @@ fn blend_rgb(a: u32, b: u32, t: f64) -> u32 {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "rule evaluation combines workbook, rule, value, range stats, and visual sink"
+    reason = "prepared rule evaluation combines workbook, rule, hoisted stats, and visual sink"
 )]
-fn apply_rule_to_cell(
+fn apply_prepared_rule_to_cell(
     wb: &WorkbookEngine,
     sheet: &str,
     rule: &CfRule,
+    prepared: &PreparedKind,
+    stats_cache: &RangeStatsCache,
     coord: PackedCellCoordinate,
     val: &EvaluatedCellValue,
-    sorted_nums: &[f64],
     today: i64,
     vis: &mut CellVisual,
 ) -> bool {
@@ -880,48 +1981,64 @@ fn apply_rule_to_cell(
         }
     };
 
-    match &rule.kind {
-        CfKind::CellIs { cmp, a, b } => {
+    match prepared {
+        PreparedKind::CellIs {
+            cmp,
+            num_a,
+            num_b,
+            str_a_lo,
+            str_b_lo,
+            formula_a,
+            formula_b,
+        } => {
             if let Some(v) = val.as_number() {
-                let va = eval_bound(wb, sheet, a).unwrap_or(f64::NAN);
-                let vb = eval_bound(wb, sheet, b).unwrap_or(va);
+                let va = num_a.unwrap_or(f64::NAN);
+                let vb = num_b.unwrap_or(va);
                 if va.is_finite() && compare_cmp(*cmp, v, va, vb) {
                     apply_style(vis);
                     return true;
                 }
             } else {
-                let cell_s = val.to_display_string();
-                let eval_str = |op: &str| -> String {
-                    let t = op.trim();
-                    if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
-                        return t[1..t.len() - 1].replace("\"\"", "\"");
+                let c_lo = val.to_display_string().to_lowercase();
+                let a_owned;
+                let a_lo = match (str_a_lo, formula_a) {
+                    (Some(s), _) => s.as_str(),
+                    (None, Some(f)) => {
+                        a_owned = wb
+                            .evaluate_formula_at(sheet, f, coord)
+                            .to_display_string()
+                            .to_lowercase();
+                        a_owned.as_str()
                     }
-                    if t.starts_with('=') {
-                        wb.evaluate_formula_at(sheet, t, coord).to_display_string()
-                    } else {
-                        t.to_string()
-                    }
+                    _ => "",
                 };
-                let sa = eval_str(a);
-                let sb = eval_str(b);
-                let c_lo = cell_s.to_lowercase();
-                let a_lo = sa.to_lowercase();
-                let b_lo = sb.to_lowercase();
+                let b_owned;
+                let b_lo = match (str_b_lo, formula_b) {
+                    (Some(s), _) => s.as_str(),
+                    (None, Some(f)) => {
+                        b_owned = wb
+                            .evaluate_formula_at(sheet, f, coord)
+                            .to_display_string()
+                            .to_lowercase();
+                        b_owned.as_str()
+                    }
+                    _ => "",
+                };
                 let hit = match cmp {
-                    Cmp::Equal => c_lo == a_lo,
-                    Cmp::NotEqual => c_lo != a_lo,
-                    Cmp::Greater => c_lo > a_lo,
-                    Cmp::GreaterEqual => c_lo >= a_lo,
-                    Cmp::Less => c_lo < a_lo,
-                    Cmp::LessEqual => c_lo <= a_lo,
+                    Cmp::Equal => c_lo.as_str() == a_lo,
+                    Cmp::NotEqual => c_lo.as_str() != a_lo,
+                    Cmp::Greater => c_lo.as_str() > a_lo,
+                    Cmp::GreaterEqual => c_lo.as_str() >= a_lo,
+                    Cmp::Less => c_lo.as_str() < a_lo,
+                    Cmp::LessEqual => c_lo.as_str() <= a_lo,
                     Cmp::Between => {
-                        let lo = a_lo.as_str().min(b_lo.as_str());
-                        let hi = a_lo.as_str().max(b_lo.as_str());
+                        let lo = a_lo.min(b_lo);
+                        let hi = a_lo.max(b_lo);
                         c_lo.as_str() >= lo && c_lo.as_str() <= hi
                     }
                     Cmp::NotBetween => {
-                        let lo = a_lo.as_str().min(b_lo.as_str());
-                        let hi = a_lo.as_str().max(b_lo.as_str());
+                        let lo = a_lo.min(b_lo);
+                        let hi = a_lo.max(b_lo);
                         c_lo.as_str() < lo || c_lo.as_str() > hi
                     }
                 };
@@ -932,21 +2049,20 @@ fn apply_rule_to_cell(
             }
             false
         }
-        CfKind::Text { op, text } => {
+        PreparedKind::Text { op, needle_lo } => {
             let s = val.to_display_string().to_lowercase();
-            let q = text.to_lowercase();
             let m = match op {
-                TextOp::Contains => s.contains(&q),
-                TextOp::NotContains => !s.contains(&q),
-                TextOp::Begins => s.starts_with(&q),
-                TextOp::Ends => s.ends_with(&q),
+                TextOp::Contains => s.contains(needle_lo.as_str()),
+                TextOp::NotContains => !s.contains(needle_lo.as_str()),
+                TextOp::Begins => s.starts_with(needle_lo.as_str()),
+                TextOp::Ends => s.ends_with(needle_lo.as_str()),
             };
             if m {
                 apply_style(vis);
             }
             m
         }
-        CfKind::Blanks { not } => {
+        PreparedKind::Blanks { not } => {
             let is_blank = matches!(val, EvaluatedCellValue::Empty)
                 || matches!(val, EvaluatedCellValue::Text(s) if s.trim().is_empty());
             let m = if *not { !is_blank } else { is_blank };
@@ -955,7 +2071,7 @@ fn apply_rule_to_cell(
             }
             m
         }
-        CfKind::Errors { not } => {
+        PreparedKind::Errors { not } => {
             let is_err = matches!(val, EvaluatedCellValue::Error(_));
             let m = if *not { !is_err } else { is_err };
             if m {
@@ -963,101 +2079,80 @@ fn apply_rule_to_cell(
             }
             m
         }
-        CfKind::Top { n, percent, bottom } => {
-            let Some(v) = val.as_number() else {
+        PreparedKind::Top { bottom, cutoff } => {
+            let (Some(v), Some(cut)) = (val.as_number(), *cutoff) else {
                 return false;
             };
-            if sorted_nums.is_empty() {
-                return false;
-            }
-            let k = if *percent {
-                ((sorted_nums.len() as f64) * (*n as f64) / 100.0).floor() as usize
-            } else {
-                *n as usize
-            }
-            .clamp(1, sorted_nums.len());
-            let hit = if *bottom {
-                v <= sorted_nums[k - 1]
-            } else {
-                v >= sorted_nums[sorted_nums.len() - k]
-            };
+            let hit = if *bottom { v <= cut } else { v >= cut };
             if hit {
                 apply_style(vis);
             }
             hit
         }
-        CfKind::Average {
+        PreparedKind::Average {
             above,
             equal,
-            std_dev,
+            target,
         } => {
-            let Some(v) = val.as_number() else {
+            let (Some(v), Some(t)) = (val.as_number(), *target) else {
                 return false;
             };
-            if sorted_nums.is_empty() {
-                return false;
-            }
-            let mean = sorted_nums.iter().sum::<f64>() / sorted_nums.len() as f64;
-            let sd = if *std_dev > 0 && sorted_nums.len() > 1 {
-                let var = sorted_nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
-                    / (sorted_nums.len() - 1) as f64;
-                var.sqrt() * f64::from(*std_dev)
-            } else {
-                0.0
-            };
-            let target = if *above { mean + sd } else { mean - sd };
             let hit = if *above {
                 if *equal {
-                    v >= target
+                    v >= t
                 } else {
-                    v > target
+                    v > t
                 }
             } else if *equal {
-                v <= target
+                v <= t
             } else {
-                v < target
+                v < t
             };
             if hit {
                 apply_style(vis);
             }
             hit
         }
-        CfKind::Duplicates { unique } => {
+        PreparedKind::Duplicates {
+            unique,
+            range_key,
+            fallback_freq,
+        } => {
             let key = val.to_display_string().to_lowercase();
             if key.is_empty() {
                 return false;
             }
-            let count = wb
-                .sheet_populated_coords(sheet)
-                .into_iter()
-                .filter(|c| rule.ranges.iter().any(|b| b.contains(c.row(), c.col())))
-                .filter(|c| {
-                    wb.eval_cell_coord(sheet, c.row(), c.col())
-                        .to_display_string()
-                        .to_lowercase()
-                        == key
-                })
-                .count();
+            let count = if let Some(ref rk) = range_key {
+                stats_cache
+                    .entries
+                    .get(rk)
+                    .and_then(|st| st.freq.get(&key).copied())
+                    .unwrap_or(0)
+            } else if let Some(ref map) = fallback_freq {
+                map.get(&key).copied().unwrap_or(0)
+            } else {
+                0
+            };
             let hit = if *unique { count == 1 } else { count > 1 };
             if hit {
                 apply_style(vis);
             }
             hit
         }
-        CfKind::TimePeriod(period) => {
+        PreparedKind::TimePeriod {
+            period,
+            sys,
+            today_ymd,
+            today_dow,
+        } => {
             let Some(serial) = val.as_number() else {
                 return false;
             };
             let day = serial.floor() as i64;
-            let sys = if super::in_date_1904() {
-                DateSystem::Excel1904
-            } else {
-                DateSystem::Excel1900
-            };
-            let Ok((y, m, _)) = serial_to_ymd_with_system(serial, sys) else {
+            let Some((ty, tm)) = *today_ymd else {
                 return false;
             };
-            let Ok((ty, tm, _)) = serial_to_ymd_with_system(today as f64, sys) else {
+            let Ok((y, m, _)) = serial_to_ymd_with_system(serial, *sys) else {
                 return false;
             };
             let hit = match period {
@@ -1074,17 +2169,10 @@ fn apply_rule_to_cell(
                     let (ny, nm) = if tm == 12 { (ty + 1, 1) } else { (ty, tm + 1) };
                     y == ny && m == nm
                 }
-                TimePeriod::ThisWeek => {
-                    let dow = (today + 6).rem_euclid(7);
-                    day >= today - dow && day < today - dow + 7
-                }
-                TimePeriod::LastWeek => {
-                    let dow = (today + 6).rem_euclid(7);
-                    day >= today - dow - 7 && day < today - dow
-                }
+                TimePeriod::ThisWeek => day >= today - today_dow && day < today - today_dow + 7,
+                TimePeriod::LastWeek => day >= today - today_dow - 7 && day < today - today_dow,
                 TimePeriod::NextWeek => {
-                    let dow = (today + 6).rem_euclid(7);
-                    day >= today - dow + 7 && day < today - dow + 14
+                    day >= today - today_dow + 7 && day < today - today_dow + 14
                 }
             };
             if hit {
@@ -1092,22 +2180,17 @@ fn apply_rule_to_cell(
             }
             hit
         }
-        CfKind::Expression(expr) => {
-            let f = if expr.trim().starts_with('=') {
-                expr.trim().to_string()
-            } else {
-                format!("={}", expr.trim())
-            };
+        PreparedKind::Expression { formula } => {
             let shifted = if let Some(origin) = rule.ranges.first() {
                 let dr = i64::from(coord.row()) - i64::from(origin.row0);
                 let dc = i64::from(coord.col()) - i64::from(origin.col0);
                 if dr != 0 || dc != 0 {
-                    shift_relative_formula_refs(&f, dr, dc)
+                    shift_relative_formula_refs(formula, dr, dc)
                 } else {
-                    f
+                    formula.clone()
                 }
             } else {
-                f
+                formula.clone()
             };
             let hit = truthy_eval(&wb.evaluate_formula_at(sheet, &shifted, coord));
             if hit {
@@ -1115,99 +2198,60 @@ fn apply_rule_to_cell(
             }
             hit
         }
-        CfKind::ColorScale(stops) => {
+        PreparedKind::ColorScale { stops } => {
             let Some(v) = val.as_number() else {
                 return false;
             };
-            let resolved: Vec<(f64, u32)> = stops
-                .iter()
-                .filter_map(|(s, c)| resolve_threshold(s, sorted_nums, wb, sheet).map(|t| (t, *c)))
-                .collect();
-            if resolved.len() < 2 {
+            if stops.len() < 2 {
                 return false;
             }
-            let last = resolved.len() - 1;
-            let color = if v <= resolved[0].0 {
-                resolved[0].1
-            } else if v >= resolved[last].0 {
-                resolved[last].1
-            } else if resolved.len() == 3 && v >= resolved[1].0 {
-                let span = (resolved[2].0 - resolved[1].0).max(1e-12);
-                blend_rgb(resolved[1].1, resolved[2].1, (v - resolved[1].0) / span)
+            let last = stops.len() - 1;
+            let color = if v <= stops[0].0 {
+                stops[0].1
+            } else if v >= stops[last].0 {
+                stops[last].1
+            } else if stops.len() == 3 && v >= stops[1].0 {
+                let span = (stops[2].0 - stops[1].0).max(1e-12);
+                blend_rgb(stops[1].1, stops[2].1, (v - stops[1].0) / span)
             } else {
-                let span = (resolved[1].0 - resolved[0].0).max(1e-12);
-                blend_rgb(resolved[0].1, resolved[1].1, (v - resolved[0].0) / span)
+                let span = (stops[1].0 - stops[0].0).max(1e-12);
+                blend_rgb(stops[0].1, stops[1].1, (v - stops[0].0) / span)
             };
             vis.bg = Some(color);
             true
         }
-        CfKind::DataBar {
-            min,
-            max,
-            positive,
-            negative,
-            gradient,
-            border,
-            border_positive,
-            border_negative,
-            direction,
-            axis_position,
-            axis_color,
-            show_value,
-        } => {
-            let Some(v) = val.as_number() else {
+        PreparedKind::DataBar { spec, show_value } => {
+            let (Some(v), Some(s)) = (val.as_number(), spec.as_ref()) else {
                 return false;
             };
-            let Some(a) = resolve_threshold(min, sorted_nums, wb, sheet) else {
-                return false;
-            };
-            let Some(b) = resolve_threshold(max, sorted_nums, wb, sheet) else {
-                return false;
-            };
-            let (lo, hi) = (a.min(b), a.max(b));
-            let spec = DataBarEval {
-                lo,
-                hi,
-                positive: *positive,
-                negative: *negative,
-                gradient: *gradient,
-                border: *border,
-                border_positive: *border_positive,
-                border_negative: *border_negative,
-                direction: *direction,
-                axis_position: *axis_position,
-                axis_color: *axis_color,
-            };
-            let bar = eval_data_bar(&spec, v);
-            if let Some(b) = bar {
+            if let Some(b) = eval_data_bar(s, v) {
                 vis.bar = Some(b);
             }
-            if !*show_value && (vis.bar.is_some() || (v >= lo && lo < hi)) {
+            if !*show_value && (vis.bar.is_some() || (v >= s.lo && s.lo < s.hi)) {
                 vis.hide_value = true;
             }
             vis.bar.is_some() || vis.hide_value
         }
-        CfKind::IconSet {
+        PreparedKind::IconSet {
             set,
             thresholds,
+            total_thresholds,
             reverse,
             show_value,
         } => {
             let Some(v) = val.as_number() else {
                 return false;
             };
-            if thresholds.is_empty() {
+            if *total_thresholds == 0 {
                 return false;
             }
             let mut idx = 0usize;
-            for t in thresholds.iter().skip(1) {
-                if let Some(th) = resolve_threshold(t, sorted_nums, wb, sheet) {
-                    if (t.gte && v >= th) || (!t.gte && v > th) {
-                        idx += 1;
-                    }
+            for &(th, gte) in thresholds {
+                if (gte && v >= th) || (!gte && v > th) {
+                    idx += 1;
                 }
             }
-            let max_idx = thresholds.len().saturating_sub(1);
+            let max_idx = total_thresholds.saturating_sub(1);
             let final_idx = if *reverse {
                 max_idx.saturating_sub(idx)
             } else {
@@ -1225,11 +2269,15 @@ fn apply_rule_to_cell(
     }
 }
 
-fn shift_relative_formula_refs(formula: &str, d_row: i64, d_col: i64) -> String {
+pub fn shift_relative_formula_refs(formula: &str, d_row: i64, d_col: i64) -> String {
     let Ok(parsed) = xlsx6::formula::parse_formula(formula) else {
         return formula.to_string();
     };
-    let shifted = shift_expr_rel(&parsed, d_row, d_col);
+    shift_parsed_formula_refs(&parsed, d_row, d_col)
+}
+
+pub fn shift_parsed_formula_refs(parsed: &xlsx6::formula::Expr, d_row: i64, d_col: i64) -> String {
+    let shifted = shift_expr_rel(parsed, d_row, d_col);
     xlsx6::formula::stringify_formula_a1(&shifted)
 }
 
@@ -1619,5 +2667,290 @@ mod databar_tests {
         let packed = encode_visuals(&visuals);
         let back = decode_visuals(&packed);
         assert_eq!(back, visuals);
+    }
+
+    #[test]
+    fn evaluate_delta_cell_local_rules_visit_only_touched_cells() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        for r in 0..1_000u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", r + 1));
+        }
+        let rules = SheetRules {
+            cf: vec![CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 999,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: false,
+                kind: CfKind::CellIs {
+                    cmp: Cmp::Greater,
+                    a: "500".to_string(),
+                    b: String::new(),
+                },
+                style: CfStyle {
+                    bg: Some(0xFF_00_00),
+                    ..CfStyle::default()
+                },
+            }],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules);
+        let (init, ok) = rt.evaluate_all(&wb, "S", None);
+        assert!(ok);
+        assert_eq!(init.len(), 500);
+        assert_eq!(rt.last_eval_cell_visits(), 1_000);
+
+        let coord = PackedCellCoordinate::new(9, 0).unwrap();
+        let _ = wb.set_cell("S", "A10", "999");
+        let (delta, ok) = rt.evaluate_delta(&wb, "S", &[coord], true, None);
+        assert!(ok);
+        assert_eq!(delta.len(), 1);
+        assert_eq!(delta[0].coord, coord);
+        assert_eq!(delta[0].bg, Some(0xFF_00_00));
+        assert!(
+            rt.last_eval_cell_visits() <= 2,
+            "expected O(changed) visits, got {}",
+            rt.last_eval_cell_visits()
+        );
+    }
+
+    #[test]
+    fn evaluate_delta_range_stats_cache_skips_range_rescan_when_bounds_hold() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        for r in 0..500u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", r * 2));
+        }
+        let rules = SheetRules {
+            cf: vec![CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 499,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: false,
+                kind: CfKind::DataBar {
+                    min: CfValue::new(ValueKind::Min, ""),
+                    max: CfValue::new(ValueKind::Max, ""),
+                    positive: 0x63_8E_C6,
+                    negative: 0xFF_00_00,
+                    gradient: false,
+                    show_value: true,
+                    direction: CfBarDirection::LeftToRight,
+                    border: false,
+                    border_positive: 0x63_8E_C6,
+                    border_negative: 0xFF_00_00,
+                    axis_position: CfBarAxis::Automatic,
+                    axis_color: DEFAULT_BAR_AXIS_COLOR,
+                },
+                style: CfStyle::default(),
+            }],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules.clone());
+        let (_, ok) = rt.evaluate_all(&wb, "S", None);
+        assert!(ok);
+
+        // Edit interior value inside [0, 998] -> min/max unchanged -> O(1) cell visit!
+        let c10 = PackedCellCoordinate::new(9, 0).unwrap();
+        let _ = wb.set_cell("S", "A10", "500");
+        let (delta, ok) = rt.evaluate_delta(&wb, "S", &[c10], true, None);
+        assert!(ok);
+        assert_eq!(delta.len(), 1);
+        assert_eq!(delta[0].coord, c10);
+        assert!(
+            rt.last_eval_cell_visits() <= 2,
+            "expected O(1) visit when min/max unchanged, got {}",
+            rt.last_eval_cell_visits()
+        );
+
+        // Edit crossing max -> rescans range and matches fresh evaluate_all exactly!
+        let _ = wb.set_cell("S", "A10", "2000");
+        let (delta2, ok2) = rt.evaluate_delta(&wb, "S", &[c10], true, None);
+        assert!(ok2);
+        assert!(!delta2.is_empty());
+        let mut fresh = RuleRuntime::new(rules);
+        let (_, ok_fresh) = fresh.evaluate_all(&wb, "S", None);
+        assert!(ok_fresh);
+        assert_eq!(rt.current_visuals(), fresh.current_visuals());
+    }
+
+    #[test]
+    fn evaluate_delta_average_and_duplicates_match_fresh_full_eval() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        for r in 0..400u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", (r % 50) + 1));
+            let _ = wb.set_cell("S", &format!("B{}", r + 1), format!("item-{}", r % 100));
+        }
+        let rules = SheetRules {
+            cf: vec![
+                CfRule {
+                    ranges: vec![CellBox {
+                        row0: 0,
+                        col0: 0,
+                        row1: 399,
+                        col1: 0,
+                    }],
+                    priority: 1,
+                    stop_if_true: false,
+                    kind: CfKind::Average {
+                        above: true,
+                        equal: false,
+                        std_dev: 1,
+                    },
+                    style: CfStyle {
+                        bg: Some(0x11_22_33),
+                        ..CfStyle::default()
+                    },
+                },
+                CfRule {
+                    ranges: vec![CellBox {
+                        row0: 0,
+                        col0: 1,
+                        row1: 399,
+                        col1: 1,
+                    }],
+                    priority: 2,
+                    stop_if_true: false,
+                    kind: CfKind::Duplicates { unique: false },
+                    style: CfStyle {
+                        fg: Some(0xAA_00_00),
+                        ..CfStyle::default()
+                    },
+                },
+            ],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules.clone());
+        let (_, ok) = rt.evaluate_all(&wb, "S", None);
+        assert!(ok);
+
+        // Change B1 from "item-0" (count 4 -> 3) to "unique-brand-new" (count 0 -> 1):
+        // neither crosses 1<->2 for other cells, so only B1 needs re-evaluation!
+        let b1 = PackedCellCoordinate::new(0, 1).unwrap();
+        let _ = wb.set_cell("S", "B1", "unique-brand-new");
+        let (delta, ok) = rt.evaluate_delta(&wb, "S", &[b1], true, None);
+        assert!(ok);
+        assert_eq!(delta.len(), 1);
+        assert_eq!(delta[0].coord, b1);
+        assert!(delta[0].is_none());
+        assert!(
+            rt.last_eval_cell_visits() <= 2,
+            "expected O(1) visits for non-boundary duplicate edit, got {}",
+            rt.last_eval_cell_visits()
+        );
+
+        // Now change A1 to 1000 (shifts mean & std_dev) and verify exact parity with fresh eval
+        let a1 = PackedCellCoordinate::new(0, 0).unwrap();
+        let _ = wb.set_cell("S", "A1", "1000");
+        let (_, ok) = rt.evaluate_delta(&wb, "S", &[a1], true, None);
+        assert!(ok);
+        let mut fresh = RuleRuntime::new(rules);
+        let (_, ok_fresh) = fresh.evaluate_all(&wb, "S", None);
+        assert!(ok_fresh);
+        assert_eq!(rt.current_visuals(), fresh.current_visuals());
+    }
+
+    #[test]
+    fn evaluate_delta_top_n_and_cache_budget_fail_closed() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        for r in 0..200u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", r + 1));
+        }
+        let rules = SheetRules {
+            cf: vec![CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 199,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: false,
+                kind: CfKind::Top {
+                    n: 10,
+                    percent: false,
+                    bottom: false,
+                },
+                style: CfStyle {
+                    bg: Some(0x22_AA_22),
+                    ..CfStyle::default()
+                },
+            }],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules.clone());
+        let (_, ok) = rt.evaluate_all(&wb, "S", None);
+        assert!(ok);
+
+        // Edit A5 (value 5 -> 50, still well below top-10 cutoff 191): O(1) cell visit!
+        let a5 = PackedCellCoordinate::new(4, 0).unwrap();
+        let _ = wb.set_cell("S", "A5", "50");
+        let (delta, ok) = rt.evaluate_delta(&wb, "S", &[a5], true, None);
+        assert!(ok);
+        assert!(delta.is_empty());
+        assert!(
+            rt.last_eval_cell_visits() <= 2,
+            "expected O(1) visit when Top-N cutoff unchanged, got {}",
+            rt.last_eval_cell_visits()
+        );
+
+        // Edit A5 -> 500 (crosses cutoff 191 -> 192): rescans range and matches fresh eval!
+        let _ = wb.set_cell("S", "A5", "500");
+        let (_, ok) = rt.evaluate_delta(&wb, "S", &[a5], true, None);
+        assert!(ok);
+        let mut fresh = RuleRuntime::new(rules);
+        let (_, ok_fresh) = fresh.evaluate_all(&wb, "S", None);
+        assert!(ok_fresh);
+        assert_eq!(rt.current_visuals(), fresh.current_visuals());
+
+        // Cache budget exhaustion (> MAX_STATS_CACHE_ENTRIES distinct ranges) falls back cleanly
+        let mut many_cf = Vec::new();
+        for idx in 0..(MAX_STATS_CACHE_ENTRIES + 4) {
+            let r = idx as u32;
+            many_cf.push(CfRule {
+                ranges: vec![CellBox {
+                    row0: r,
+                    col0: 0,
+                    row1: r + 1,
+                    col1: 0,
+                }],
+                priority: (idx + 1) as u32,
+                stop_if_true: false,
+                kind: CfKind::Average {
+                    above: true,
+                    equal: false,
+                    std_dev: 0,
+                },
+                style: CfStyle {
+                    bg: Some(0x10_20_30),
+                    ..CfStyle::default()
+                },
+            });
+        }
+        let mut bounded_rt = RuleRuntime::new(SheetRules {
+            cf: many_cf.clone(),
+            ..SheetRules::default()
+        });
+        let (_, ok_b) = bounded_rt.evaluate_all(&wb, "S", None);
+        assert!(ok_b);
+        assert!(bounded_rt.stats_cache.entries.len() <= MAX_STATS_CACHE_ENTRIES);
+        let (_, ok_d) = bounded_rt.evaluate_delta(&wb, "S", &[a5], true, None);
+        assert!(ok_d);
+        let mut fresh_many = RuleRuntime::new(SheetRules {
+            cf: many_cf,
+            ..SheetRules::default()
+        });
+        let (_, ok_fm) = fresh_many.evaluate_all(&wb, "S", None);
+        assert!(ok_fm);
+        assert_eq!(bounded_rt.current_visuals(), fresh_many.current_visuals());
     }
 }

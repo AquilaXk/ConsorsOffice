@@ -173,9 +173,10 @@ test("문서 정보 is an editor command in the overlay 파일 menu, the command
   assert.match(command, /orderDialogFooterCancelFirst\(this\.dialog\)/);
   const css = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
   assert.match(css, /\.dialog-wrap input\[type="text"\]\.dialog-input,[\s\S]*?height: var\(--control-height-sm\);[\s\S]*?padding: 0 var\(--control-padding-x\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);[\s\S]*?text-align: left;/);
-  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--label-control-gap\);/);
+  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: var\(--dialog-label-column\) minmax\(0, 1fr\);[^}]*column-gap: var\(--label-control-gap\);/);
   assert.match(css, /\.doc-info-meta \.dialog-row \{[^}]*align-items: center;/);
-  assert.match(css, /\.doc-info-input \{\s*width: var\(--control-width-full\);\s*min-width: 0;\s*\}/);
+  assert.match(css, /\.doc-info-input \{\s*width: var\(--control-width-full\);\s*min-width: 0;\s*justify-self: start;\s*\}/);
+  assert.match(css, /\.doc-info-input\[data-width-token="xl"\] \{\s*width: var\(--control-width-xl\);\s*\}/);
   assert.match(css, /\.doc-info-value \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.ok(main.includes("import { documentInfoCommand } from './command/document-info.ts';"));

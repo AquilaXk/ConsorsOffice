@@ -1,6 +1,8 @@
-// ConsorsOffice: 파일 > 문서 정보 (PD-564, PD-1117).
+// ConsorsOffice: 파일 > 문서 정보 (PD-564, PD-1117, PD-1127).
 // 5-tab dialog matching reference captures: 일반 | 문서 요약 (default) | 문서 통계 | 글꼴 정보 | 그림 정보.
 // Saving writes summary fields through `setDocumentSummary` so HWP5 SummaryInformation and HWPX metadata persist them.
+// PD-1127: every input/textarea/combo carries an explicit content-type width token (`sm`/`md`/`lg`/`xl`/`full`)
+// verified at runtime against --control-width-*.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
 import { orderDialogFooterCancelFirst } from '../ui/dialog-footer.ts';
@@ -25,6 +27,20 @@ import {
 } from './document-info-model.ts';
 
 export const DOCUMENT_INFO_COMMAND_ID = 'file:document-info';
+
+type ControlWidthToken = 'sm' | 'md' | 'lg' | 'xl' | 'full';
+
+/** PD-1127: content-type width token per 일반 tab row (종류·위치·크기 / 문서·프로그램 버전 / 만든·수정한·사용한 날짜). */
+const GENERAL_ROW_WIDTH_TOKENS: readonly ControlWidthToken[] = [
+  'md',   // 0: 종류 (HWP 5.0 문서 등)
+  'full', // 1: 위치 (폴더 경로)
+  'lg',   // 2: 크기 (16.00 KB (16,384 Byte))
+  'sm',   // 3: 문서 버전 (5.1.0.1)
+  'sm',   // 4: 프로그램 버전 (0.4.0)
+  'xl',   // 5: 만든 날짜
+  'xl',   // 6: 수정한 날짜
+  'xl',   // 7: 사용한 날짜
+];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -213,6 +229,7 @@ export class DocumentInfoDialog extends ModalDialog {
     const nameInput = el('input', 'dialog-input doc-info-input');
     nameInput.type = 'text';
     nameInput.readOnly = true;
+    nameInput.dataset.widthToken = 'full';
     nameInput.value = fileStemOf(this.summary.fileName);
     nameInput.setAttribute('aria-label', '파일 이름');
     head.appendChild(nameInput);
@@ -237,6 +254,7 @@ export class DocumentInfoDialog extends ModalDialog {
         inp.id = id;
         inp.type = 'text';
         inp.readOnly = true;
+        inp.dataset.widthToken = GENERAL_ROW_WIDTH_TOKENS[i] ?? 'full';
         inp.value = value;
         inp.setAttribute('aria-label', label);
         row.append(lbl, inp);
@@ -287,9 +305,9 @@ export class DocumentInfoDialog extends ModalDialog {
   private buildSummaryTab(): HTMLElement {
     const meta = el('div', 'dialog-section doc-info-section doc-info-meta');
 
-    this.appendTextRow(meta, 'title', '제목', this.summary.title);
-    this.appendTextRow(meta, 'subject', '주제', this.summary.subject);
-    this.appendTextRow(meta, 'author', '지은이', this.summary.author, {
+    this.appendTextRow(meta, 'title', '제목', this.summary.title, 'full');
+    this.appendTextRow(meta, 'subject', '주제', this.summary.subject, 'full');
+    this.appendTextRow(meta, 'author', '지은이', this.summary.author, 'xl', {
       buttonLabel: '지은이',
       onClick: () => {
         const input = this.inputs.author;
@@ -302,7 +320,7 @@ export class DocumentInfoDialog extends ModalDialog {
         input.select();
       },
     });
-    this.appendTextRow(meta, 'date', '날짜', this.summary.date, {
+    this.appendTextRow(meta, 'date', '날짜', this.summary.date, 'xl', {
       buttonLabel: '오늘 날짜',
       onClick: () => {
         const input = this.inputs.date;
@@ -321,6 +339,7 @@ export class DocumentInfoDialog extends ModalDialog {
     key: 'title' | 'author' | 'subject' | 'date',
     label: string,
     value: string,
+    widthToken: ControlWidthToken,
     action?: { readonly buttonLabel: string; readonly onClick: () => void },
   ): void {
     const row = el('div', 'dialog-row');
@@ -331,6 +350,7 @@ export class DocumentInfoDialog extends ModalDialog {
     input.id = id;
     input.type = 'text';
     input.maxLength = DOCUMENT_INFO_MAX_FIELD;
+    input.dataset.widthToken = widthToken;
     input.value = value;
     input.setAttribute('aria-label', label);
     this.inputs[key] = input;
@@ -362,6 +382,7 @@ export class DocumentInfoDialog extends ModalDialog {
     textarea.id = id;
     textarea.rows = rows;
     textarea.maxLength = DOCUMENT_INFO_MAX_FIELD;
+    textarea.dataset.widthToken = 'full';
     textarea.value = value;
     textarea.setAttribute('aria-label', label);
     this.textareas[key] = textarea;
@@ -373,12 +394,12 @@ export class DocumentInfoDialog extends ModalDialog {
     const wrap = el('div', 'doc-info-stats-wrap');
 
     const topFields = el('div', 'doc-info-section doc-info-stats-dates');
-    const metaRows: readonly (readonly [string, string, string])[] = [
-      ['doc-info-stat-created', '내용 작성 날짜', this.summary.stats.createdDate || this.summary.date],
-      ['doc-info-stat-modified', '마지막 저장한 날짜', this.summary.stats.modifiedDate],
-      ['doc-info-stat-savedby', '마지막 저장한 사람', this.summary.lastSavedBy || this.summary.author],
+    const metaRows: readonly (readonly [string, string, string, ControlWidthToken])[] = [
+      ['doc-info-stat-created', '내용 작성 날짜', this.summary.stats.createdDate || this.summary.date, 'xl'],
+      ['doc-info-stat-modified', '마지막 저장한 날짜', this.summary.stats.modifiedDate, 'xl'],
+      ['doc-info-stat-savedby', '마지막 저장한 사람', this.summary.lastSavedBy || this.summary.author, 'lg'],
     ];
-    for (const [id, label, value] of metaRows) {
+    for (const [id, label, value, widthToken] of metaRows) {
       const row = el('div', 'dialog-row');
       const lbl = el('label', 'dialog-label', label);
       lbl.htmlFor = id;
@@ -386,6 +407,7 @@ export class DocumentInfoDialog extends ModalDialog {
       inp.id = id;
       inp.type = 'text';
       inp.readOnly = true;
+      inp.dataset.widthToken = widthToken;
       inp.value = value;
       inp.setAttribute('aria-label', label);
       row.append(lbl, inp);
@@ -429,6 +451,7 @@ export class DocumentInfoDialog extends ModalDialog {
     langLabel.htmlFor = 'doc-info-font-lang';
     const langSelect = el('select', 'dialog-select');
     langSelect.id = 'doc-info-font-lang';
+    langSelect.dataset.widthToken = 'md';
     langSelect.setAttribute('aria-label', '언어');
     for (const [val, text] of FONT_LANGUAGE_OPTIONS) {
       const opt = el('option', undefined, text);

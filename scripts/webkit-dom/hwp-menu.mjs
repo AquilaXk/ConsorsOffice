@@ -914,7 +914,7 @@ export const hwpMenuSteps = [
     const labelTokens = { beside: tokenPx(tokenMap, "--label-control-gap"), above: tokenPx(tokenMap, "--label-control-gap-above") };
     const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
     const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
-    const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+    const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), xl: tokenPx(tokenMap, "--control-width-xl"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
 
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
     await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] });
@@ -1063,47 +1063,95 @@ export const hwpMenuSteps = [
       await closeDialog();
     }
 
-    // 6. file:document-info (PD-1117 follow-up): single sm box inset, left-aligned text, 8px label gap,
-    // label vertical center == box vertical center, and cancel -> confirm footer order.
+    // 6. file:document-info (PD-1117, PD-1127): measure all 5 tabs for content-type width tokens (sm/md/lg/xl/full),
+    // zero off-token widths, shared label column and start alignment across form tabs, single sm inset,
+    // label vertical center == box vertical center, zero date truncation after clicking 오늘 날짜, and cancel -> confirm footer.
     void editorCall(page, "automation.execute", { id: "file:document-info", allowDialog: true }).catch(() => {});
     await waitDialog();
-    await assertClean("hwp:file:document-info");
-    const docInfoMetrics = await hwpFrame.evaluate(() => {
-      const dlg = [...document.querySelectorAll(".modal-overlay .dialog-wrap")].at(-1);
-      const inputs = [...dlg.querySelectorAll(".doc-info-meta input.doc-info-input")];
-      const fields = inputs.map((inp) => {
-        const row = inp.closest(".dialog-row");
-        const label = row?.querySelector(".dialog-label");
-        const ir = inp.getBoundingClientRect();
-        const lr = label?.getBoundingClientRect();
-        const cs = getComputedStyle(inp);
-        return {
-          id: inp.id,
-          textAlign: cs.textAlign,
-          height: Math.round(ir.height * 100) / 100,
-          inset: Math.round(((Number.parseFloat(cs.borderLeftWidth) || 0) + (Number.parseFloat(cs.paddingLeft) || 0)) * 100) / 100,
-          centerDiff: lr ? Math.round(Math.abs((lr.top + lr.bottom) / 2 - (ir.top + ir.bottom) / 2) * 100) / 100 : null,
-          gap: lr ? Math.round((ir.left - lr.right) * 100) / 100 : null,
-        };
-      });
-      const footer = [...dlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => ({
-        text: b.textContent.trim(),
-        primary: b.classList.contains("dialog-btn-primary"),
-        left: b.getBoundingClientRect().left,
-        right: b.getBoundingClientRect().right,
-      }));
-      return { fields, footer };
-    });
-    assert.equal(docInfoMetrics.fields.length, 4, "document-info shows all 4 editable fields");
-    for (const f of docInfoMetrics.fields) {
-      assert.equal(f.textAlign, "left", `${f.id} must be left-aligned`);
-      assert.equal(f.height, 24, `${f.id} uses --control-height-sm (24px)`);
-      assert.equal(f.inset, insetTokens.sm, `${f.id} uses --control-inset-sm (${insetTokens.sm}px)`);
-      assert.ok(f.centerDiff !== null && f.centerDiff <= 1, `${f.id} label center matches box center (diff ${f.centerDiff}px)`);
-      assert.ok(f.gap !== null && Math.abs(f.gap - labelTokens.beside) <= 1, `${f.id} label gap is ${labelTokens.beside}px (got ${f.gap}px)`);
+    const docInfoTabs = [
+      ["general", 9],
+      ["summary", 6],
+      ["statistics", 3],
+      ["fonts", 1],
+      ["images", 0],
+    ];
+    const formStarts = [];
+    const formLabelRights = [];
+    for (const [tabId, expectedBoxCount] of docInfoTabs) {
+      await hwpFrame.locator(`.doc-info-tabs .dialog-tab[data-tab="${tabId}"]`).click();
+      if (tabId === "summary") {
+        // Populate 오늘 날짜 so full Korean datetime (YYYY년 M월 D일 요일 오전/오후 H:MM:SS) is checked against --control-width-xl.
+        await hwpFrame.locator('.doc-info-meta button.doc-info-inline-btn', { hasText: '오늘 날짜' }).click();
+      }
+      if (expectedBoxCount > 0) {
+        await assertClean(`hwp:file:document-info:${tabId}`);
+      }
+      const tabMetrics = await hwpFrame.evaluate((activeTabId) => {
+        const dlg = [...document.querySelectorAll(".modal-overlay .dialog-wrap")].at(-1);
+        const dlgRect = dlg.getBoundingClientRect();
+        const panel = dlg.querySelector(`.doc-info-tab-panel[data-tab="${activeTabId}"]`);
+        const boxes = [...panel.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, .custom-select-trigger')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && !el.classList.contains("native-select-hidden");
+        }).map((el) => {
+          const row = el.closest(".dialog-row, .doc-info-general-head");
+          const label = row?.querySelector(".dialog-label");
+          const ir = el.getBoundingClientRect();
+          const lr = label ? label.getBoundingClientRect() : null;
+          const cs = getComputedStyle(el);
+          const customSel = el.closest(".custom-select");
+          const selEl = customSel?.dataset?.selectId ? document.getElementById(customSel.dataset.selectId) : null;
+          return {
+            tag: el.tagName.toLowerCase(),
+            id: el.id || customSel?.dataset?.selectId || "",
+            token: el.dataset.widthToken || selEl?.dataset?.widthToken || null,
+            width: Math.round(ir.width * 100) / 100,
+            height: Math.round(ir.height * 100) / 100,
+            left: Math.round((ir.left - dlgRect.left) * 100) / 100,
+            textAlign: cs.textAlign,
+            inset: Math.round(((Number.parseFloat(cs.borderLeftWidth) || 0) + (Number.parseFloat(cs.paddingLeft) || 0)) * 100) / 100,
+            centerDiff: lr ? Math.round(Math.abs((lr.top + lr.bottom) / 2 - (ir.top + ir.bottom) / 2) * 100) / 100 : null,
+            labelRight: lr ? Math.round((lr.right - dlgRect.left) * 100) / 100 : null,
+            gap: lr ? Math.round((ir.left - lr.right) * 100) / 100 : null,
+          };
+        });
+        const footer = [...dlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => ({
+          text: b.textContent.trim(),
+          primary: b.classList.contains("dialog-btn-primary"),
+          left: b.getBoundingClientRect().left,
+          right: b.getBoundingClientRect().right,
+        }));
+        return { boxes, footer };
+      }, tabId);
+      assert.equal(tabMetrics.boxes.length, expectedBoxCount, `document-info:${tabId} exposes ${expectedBoxCount} box controls`);
+      for (const b of tabMetrics.boxes) {
+        assert.ok(b.token, `document-info:${tabId} ${b.id || b.tag} declares data-width-token`);
+        if (b.token !== "full") {
+          assert.ok(Math.abs(b.width - widthTokens[b.token]) <= 0.5, `document-info:${tabId} ${b.id} width ${b.width}px matches --control-width-${b.token} (${widthTokens[b.token]}px)`);
+        }
+        assert.equal(b.textAlign, "left", `document-info:${tabId} ${b.id} must be left-aligned`);
+        assert.equal(b.inset, insetTokens.sm, `document-info:${tabId} ${b.id} uses --control-inset-sm (${insetTokens.sm}px)`);
+        if (b.tag !== "textarea") {
+          assert.equal(b.height, 24, `document-info:${tabId} ${b.id} uses --control-height-sm (24px)`);
+          if (b.centerDiff !== null) {
+            assert.ok(b.centerDiff <= 1, `document-info:${tabId} ${b.id} label center matches box center (diff ${b.centerDiff}px)`);
+          }
+        }
+        if (b.gap !== null) {
+          assert.ok(Math.abs(b.gap - labelTokens.beside) <= 1, `document-info:${tabId} ${b.id} label gap is ${labelTokens.beside}px (got ${b.gap}px)`);
+        }
+        if (tabId === "general" || tabId === "summary" || tabId === "statistics") {
+          formStarts.push(b.left);
+          if (b.labelRight !== null) formLabelRights.push(b.labelRight);
+        }
+      }
+      if (tabId === "summary") {
+        assert.deepEqual(tabMetrics.footer.map((b) => [b.text, b.primary]), [["취소", false], ["확인", true]], "document-info footer is cancel -> confirm");
+        assert.ok(tabMetrics.footer[0].right < tabMetrics.footer[1].left, "document-info cancel button sits left of confirm");
+      }
     }
-    assert.deepEqual(docInfoMetrics.footer.map((b) => [b.text, b.primary]), [["취소", false], ["확인", true]], "document-info footer is cancel -> confirm");
-    assert.ok(docInfoMetrics.footer[0].right < docInfoMetrics.footer[1].left, "document-info cancel button sits left of confirm");
+    assert.ok(Math.max(...formStarts) - Math.min(...formStarts) <= 1, `all document-info form tabs share one box start line (${formStarts.join(", ")})`);
+    assert.ok(Math.max(...formLabelRights) - Math.min(...formLabelRights) <= 1, `all document-info form tabs share one label column right edge (${formLabelRights.join(", ")})`);
     await closeDialog();
   }],
 

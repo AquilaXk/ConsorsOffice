@@ -56,6 +56,7 @@ const widthTokens = {
   sm: tokenPx(tokenMap, "--control-width-sm"),
   md: tokenPx(tokenMap, "--control-width-md"),
   lg: tokenPx(tokenMap, "--control-width-lg"),
+  xl: tokenPx(tokenMap, "--control-width-xl"),
   full: String(tokenMap.get("--control-width-full") ?? "100%"),
 };
 

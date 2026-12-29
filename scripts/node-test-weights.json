@@ -106,6 +106,7 @@
   "test-hwp-cross-ref-parity.mjs": 1,
   "test-hwp-date-sort-outline-parity.mjs": 1,
   "test-hwp-distribute-doc-parity.mjs": 1,
+  "test-hwp-docinfo-box-width-pd1127.mjs": 1,
   "test-hwp-document-info-pd564.mjs": 4,
   "test-hwp-extensions-pd431.mjs": 6,
   "test-hwp-font-authoring-policy.mjs": 1,

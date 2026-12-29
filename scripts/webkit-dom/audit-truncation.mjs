@@ -41,7 +41,7 @@ const tokenMap = readTokenMap(fs.readFileSync(path.join(DEFAULT_UI, "tokens.css"
 const labelTokens = { beside: tokenPx(tokenMap, "--label-control-gap"), above: tokenPx(tokenMap, "--label-control-gap-above") };
 const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
 const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
-const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), xl: tokenPx(tokenMap, "--control-width-xl"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
 
 const groups = [
   { module: "SHEET", dialogs: SHEET_DIALOGS },
@@ -386,6 +386,12 @@ try {
             if (cmdId === "format:char-shape") {
               for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["borderFill", "테두리/배경"]]) {
                 await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, true);
+              }
+            } else if (cmdId === "file:document-info") {
+              for (const [tabId, tabLabel] of [["general", "일반"], ["summary", "문서 요약"], ["statistics", "문서 통계"], ["fonts", "글꼴 정보"], ["images", "그림 정보"]]) {
+                await hwpFrame.locator(`.doc-info-tabs .dialog-tab[data-tab="${tabId}"]`).click();
                 await page.waitForTimeout(100);
                 await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, true);
               }

@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1126);
-  assert.ok(stats.sections >= 957);
+  assert.equal(stats.max, 1127);
+  assert.ok(stats.sections >= 958);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -105,6 +105,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1124).title, /^코파일럿 HWP 리치 서식·표 편집 완전 연결 및 엔터프라이즈 Azure OpenAI·시스템 프록시·opt-in LAN 연동/);
   assert.match(byNumber.get(1125).title, /^코파일럿 2단계 적응형 실시간 안무/);
   assert.match(byNumber.get(1126).title, /^코파일럿 에이전트 하네스 전면 강화/);
+  assert.match(byNumber.get(1127).title, /^HWP 문서 정보 전 5탭 박스 너비 토큰 규격화/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
   assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
   assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);

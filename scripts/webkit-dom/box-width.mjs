@@ -96,6 +96,17 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
     }
     return { fillGap: round(contentRightOf(parent) - rect.right), leftInset, trailing: false, positioned: true, flow: "absolute" };
   };
+  const expectedTokenOf = (box) => {
+    if (box?.dataset?.widthToken) return box.dataset.widthToken;
+    const cs = box?.closest?.(".custom-select");
+    if (cs?.dataset?.widthToken) return cs.dataset.widthToken;
+    const selId = cs?.dataset?.selectId;
+    if (selId) {
+      const sel = document.getElementById(selId);
+      if (sel?.dataset?.widthToken) return sel.dataset.widthToken;
+    }
+    return null;
+  };
   const items = [];
   const seen = new Set();
   const record = (box, kind, valueEl) => {
@@ -113,6 +124,7 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
       kind,
       value: valueEl ? nameOf(valueEl) : null,
       classes: [...box.classList],
+      expectedToken: expectedTokenOf(box),
       box: rect,
       textAlign: valueEl && valueStyle ? valueStyle.textAlign : null,
       overflow: round(Math.max(0, box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight)),
@@ -218,18 +230,19 @@ const isFull = (item, tol) => {
   return item.fillGap <= allowed;
 };
 
-/** Width class measured for one item: `sm` / `md` / `lg` / `full` / `other`. */
-export function measuredWidthClass(item, tokens = { sm: 88, md: 136, lg: 200 }, tol = BOX_WIDTH_TOLERANCE_PX) {
+/** Width class measured for one item: `sm` / `md` / `lg` / `xl` / `full` / `other`. */
+export function measuredWidthClass(item, tokens = { sm: 88, md: 136, lg: 200, xl: 248 }, tol = BOX_WIDTH_TOLERANCE_PX) {
   const width = item.box?.width ?? 0;
   if (Number.isFinite(tokens.sm) && Math.abs(width - tokens.sm) <= tol) return "sm";
   if (Number.isFinite(tokens.md) && Math.abs(width - tokens.md) <= tol) return "md";
   if (Number.isFinite(tokens.lg) && Math.abs(width - tokens.lg) <= tol) return "lg";
+  if (Number.isFinite(tokens.xl) && Math.abs(width - tokens.xl) <= tol) return "xl";
   if (isFull(item, BOX_ALIGN_TOLERANCE_PX)) return "full";
   return "other";
 }
 
-/** Violations of one scoped collection: `{ rule, key, message }` for PD-1093 / PD-994. */
-export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136, lg: 200, full: "100%" }) {
+/** Violations of one scoped collection: `{ rule, key, message }` for PD-1093 / PD-994 / PD-1127. */
+export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" }) {
   const out = [];
   const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   const push = (rule, item, message) => out.push({
@@ -244,7 +257,23 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
     const measured = measuredWidthClass(item, tokens);
     if (measured === "other") {
       const lgPart = Number.isFinite(tokens.lg) ? `, --control-width-lg ${fmt(tokens.lg)}px` : "";
-      push("token", item, `width ${fmt(item.box.width)}px is none of --control-width-sm ${fmt(tokens.sm)}px, --control-width-md ${fmt(tokens.md)}px${lgPart}, or full (gap ${item.fillGap === null ? "?" : fmt(item.fillGap)}px)`);
+      const xlPart = Number.isFinite(tokens.xl) ? `, --control-width-xl ${fmt(tokens.xl)}px` : "";
+      push("token", item, `width ${fmt(item.box.width)}px is none of --control-width-sm ${fmt(tokens.sm)}px, --control-width-md ${fmt(tokens.md)}px${lgPart}${xlPart}, or full (gap ${item.fillGap === null ? "?" : fmt(item.fillGap)}px)`);
+      continue;
+    }
+    // PD-1127: when a control declares an explicit content-type width token (`data-width-token`),
+    // its rendered width must match that exact token (prevents silently stretching short/date fields to 100%).
+    if (item.expectedToken) {
+      const wanted = item.expectedToken;
+      if (wanted === "full") {
+        if (measured !== "full") push("token-mismatch", item, `width ${fmt(item.box.width)}px (${measured}) does not match declared data-width-token="full"`);
+      } else if (Number.isFinite(tokens[wanted])) {
+        if (Math.abs(item.box.width - tokens[wanted]) > BOX_WIDTH_TOLERANCE_PX) {
+          push("token-mismatch", item, `width ${fmt(item.box.width)}px does not match declared --control-width-${wanted} (${fmt(tokens[wanted])}px)`);
+        }
+      } else {
+        push("token-mismatch", item, `unknown or missing token for data-width-token="${wanted}"`);
+      }
       continue;
     }
     const expected = WIDTH_CLASS_OF(item.kind);
@@ -260,12 +289,12 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
       if (measured !== "sm" && measured !== "md") push("class", item, `numeric/unit width class ${measured} (${fmt(item.box.width)}px), expected sm or md token`);
     } else if (item.kind === "input") {
       if (isShortClass || classes.includes("dialog-input")) {
-        if (measured !== "sm" && measured !== "md" && measured !== "full") push("class", item, `short input width class ${measured} (${fmt(item.box.width)}px), expected sm or md token`);
+        if (measured !== "sm" && measured !== "md" && measured !== "lg" && measured !== "xl" && measured !== "full") push("class", item, `short input width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
       } else if (isTextInput) {
         if (measured !== "full" && !(classes.includes("dialog-field") && (measured === "sm" || measured === "md"))) {
           push("class", item, `text input width class ${measured} (${fmt(item.box.width)}px), expected full --control-width-full ${tokens.full}`);
         }
-      } else if (measured !== "full" && measured !== "sm" && measured !== "md") {
+      } else if (measured !== "full" && measured !== "sm" && measured !== "md" && measured !== "lg" && measured !== "xl") {
         push("class", item, `text input width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
       }
     } else if (item.kind === "textarea") {
@@ -332,8 +361,12 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
 }
 
 /** Summarizes a full measurement: width class counts, alignment spreads and exceptions. */
-export function summarizeBoxWidths(rows, tokens = { sm: 88, md: 136, lg: 200, full: "100%" }) {
-  const byClass = Number.isFinite(tokens.lg) ? { sm: 0, md: 0, lg: 0, full: 0, other: 0 } : { sm: 0, md: 0, full: 0, other: 0 };
+export function summarizeBoxWidths(rows, tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" }) {
+  const byClass = Number.isFinite(tokens.xl)
+    ? { sm: 0, md: 0, lg: 0, xl: 0, full: 0, other: 0 }
+    : Number.isFinite(tokens.lg)
+      ? { sm: 0, md: 0, lg: 0, full: 0, other: 0 }
+      : { sm: 0, md: 0, full: 0, other: 0 };
   const exceptions = [];
   const violations = [];
   const widths = {};

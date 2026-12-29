@@ -1253,10 +1253,10 @@ export function boxInsetViolations(css, file = "", tokensCss = "", { requireRule
 
 const BOX_WIDTH_SELECTOR = /\.dialog-input(?![\w-])|\.dialog-text-input(?![\w-])|\.dialog-select(?![\w-])|\.custom-select(?![\w-])|\.eo-stepper(?![\w-])|\.sb-size-group(?![\w-])|\.sb-ls-group(?![\w-])|\.sb-select(?![\w-])|\.sb-spacing-input(?![\w-])|\.pages-insp-size(?![\w-])|\.pages-insp-num(?![\w-])|\.eo-ribbon-time-input(?![\w-])|\.eo-ribbon-popup-input(?![\w-])|\.hwp-tc-input(?![\w-])|\.hwp-rc-count-field(?![\w-])|\.hwp-zoom-field(?![\w-])|\.hwp-nn-field(?![\w-])|\.hwp-unit-field(?![\w-])|#doc-ribbon-markup-wrap(?![\w-])/;
 const BOX_WIDTH_SKIP_SELECTOR = /svg|::before|::after|\.custom-select-(?:menu|option|value|sizer|arrow|group|trigger)|\.eo-stepper-(?:button|buttons|input)|\.eo-stepper\s*>|native-select-hidden|::-webkit|dialog-swatch|color-host|chip|sample|preview|\.hwp-zoom-box input|\.hwp-unit-box input|\.hwp-nn-field input|\.hwp-rc-count(?!-field)|\.sb-size-input|\.dialog-checkbox/;
-const SHARED_WIDTH_TOKENS = ["--control-width-sm", "--control-width-md", "--control-width-lg", "--control-width-full"];
+const SHARED_WIDTH_TOKENS = ["--control-width-sm", "--control-width-md", "--control-width-lg", "--control-width-xl", "--control-width-full"];
 
 /**
- * Box-control width token guard (PD-1093, PD-994). The four width tokens (sm/md/lg/full) are defined once in
+ * Box-control width token guard (PD-1093, PD-994, PD-1127). The five width tokens (sm/md/lg/xl/full) are defined once in
  * tokens.css and mirrored in the HWP bundle; shared rules use them; no box-control rule keeps a literal px
  * width or a per-screen width token. A token whose resolved value matches the shared value (for example
  * --control-unit-width aliasing --control-width-sm) is accepted. Returns `[{ file, selector, property, reason }]`.
@@ -1266,7 +1266,7 @@ export function boxWidthViolations(css, file = "", tokensCss = "") {
   const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
   if (file === "tokens.css") {
     const tokens = readTokenMap(css);
-    const expected = { "--control-width-sm": 88, "--control-width-md": 136, "--control-width-lg": 200, "--dialog-label-column": 125, "--dialog-swatch-width": 58 };
+    const expected = { "--control-width-sm": 88, "--control-width-md": 136, "--control-width-lg": 200, "--control-width-xl": 248, "--dialog-label-column": 125, "--dialog-swatch-width": 58 };
     for (const [name, value] of Object.entries(expected)) {
       const count = [...css.replaceAll(/\/\*[\s\S]*?\*\//g, "").matchAll(new RegExp(`${name}\\s*:`, "g"))].length;
       if (count !== 1) note(`:root`, name, `${name} must be defined once (found ${count})`);
@@ -1281,11 +1281,11 @@ export function boxWidthViolations(css, file = "", tokensCss = "") {
   const sharedPx = new Set([...sharedValues].filter((v) => /^-?[\d.]+px$/.test(v)).map((v) => Number.parseFloat(v)));
   const valueAllowed = (value) => {
     const v = value.trim().replace(/\s*!important$/, "");
-    if (/^var\(--control-width-(?:sm|md|lg|full)\)$/.test(v)) return true;
+    if (/^var\(--control-width-(?:sm|md|lg|xl|full)\)$/.test(v)) return true;
     if (/^calc\(var\(--control-width-full\)/.test(v)) return true;
-    if (/^calc\(.*\)$/.test(v) && /var\(--control-width-(?:sm|md|lg|full)\)/.test(v)
+    if (/^calc\(.*\)$/.test(v) && /var\(--control-width-(?:sm|md|lg|xl|full)\)/.test(v)
       && /^[\d.\s+\-*/()%]+$/.test(v.slice(5, -1).replace(/var\(--[a-z0-9-]+\)/g, "0"))
-      && [...v.matchAll(/var\(--([a-z0-9-]+)\)/g)].every((m) => /^--control-width-(?:sm|md|lg|full)$/.test(`--${m[1]}`) || sharedValues.has(resolveToken(tokenMap, `--${m[1]}`)))) return true;
+      && [...v.matchAll(/var\(--([a-z0-9-]+)\)/g)].every((m) => /^--control-width-(?:sm|md|lg|xl|full)$/.test(`--${m[1]}`) || sharedValues.has(resolveToken(tokenMap, `--${m[1]}`)))) return true;
     if (/^var\(--([a-z0-9-]+)\)$/.test(v)) {
       const resolved = resolveToken(tokenMap, `--${/^var\(--([a-z0-9-]+)\)$/.exec(v)[1]}`);
       if (resolved && sharedValues.has(resolved)) return true;
@@ -1304,7 +1304,7 @@ export function boxWidthViolations(css, file = "", tokensCss = "") {
         if (/\d+px/.test(value) || /var\(--[^)]*(?:width|col)[^)]*\)/.test(value)) {
           const tokenRefs = [...value.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
           const allShared = tokenRefs.length > 0 && tokenRefs.every((token) => {
-            if (/^--control-width-(?:sm|md|lg|full)$/.test(token)) return true;
+            if (/^--control-width-(?:sm|md|lg|xl|full)$/.test(token)) return true;
             const resolved = resolveToken(tokenMap, token);
             return resolved !== undefined && [...sharedValues, "125px", "58px"].includes(resolved);
           });

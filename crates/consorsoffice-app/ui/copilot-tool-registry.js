@@ -164,7 +164,7 @@
       title: "문단 변경 추적 제안",
       description: "지정한 문단에서 일치하는 문구를 변경 추적(삭제/삽입)과 선택 메모로 제안합니다.",
       category: "edit",
-      modules: ["DOC", "HWP"],
+      modules: ["DOC"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -182,7 +182,7 @@
       title: "문단 검토 메모 추가",
       description: "지정한 문단의 일치 구간에 검토 메모를 추가합니다.",
       category: "edit",
-      modules: ["DOC", "HWP"],
+      modules: ["DOC"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({

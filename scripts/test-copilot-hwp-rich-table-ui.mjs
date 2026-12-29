@@ -417,3 +417,147 @@ test("HWP planner and performer support rich/table operations and strip markup f
     ]);
   }
 });
+
+test("HWP preview entries show concise Korean summaries for format and table actions", async () => {
+  const env = createUiEnv("copilot-ext-ops.js");
+  const { host: hwpHost } = createHwpHost();
+  const ops = env.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
+    document: {},
+    getHwpHost: () => hwpHost,
+    sheetDataStore: {},
+  });
+  await ops.refreshHwpSnapshot();
+  const entries = [];
+  const change = (kind, label, before, after, location, extra) => ({ kind, label, before, after, location, ...extra });
+
+  ops.hwpEntries(
+    { op: "doc.format_span", index: 0, search: "문단", format: { bold: true, italic: true, textColor: "#FF0000" } },
+    entries,
+    change,
+  );
+  ops.hwpEntries(
+    { op: "doc.format_paragraph", index: 2, format: { alignment: "center", lineSpacing: 180 } },
+    entries,
+    change,
+  );
+  ops.hwpEntries(
+    { op: "doc.table", index: 1, action: "format_cell", row: 0, col: 1, format: { underline: true }, paragraphFormat: { alignment: "right" } },
+    entries,
+    change,
+  );
+  ops.hwpEntries({ op: "doc.table", index: 1, action: "insert_row", row: 0, below: true }, entries, change);
+  ops.hwpEntries({ op: "doc.table", index: 1, action: "delete_row", row: 1 }, entries, change);
+  ops.hwpEntries({ op: "doc.table", index: 1, action: "insert_column", col: 0, right: false }, entries, change);
+  ops.hwpEntries({ op: "doc.table", index: 1, action: "delete_column", col: 1 }, entries, change);
+  ops.hwpEntries({ op: "doc.table", index: 1, action: "merge_cells", startRow: 0, startCol: 0, endRow: 0, endCol: 1 }, entries, change);
+  ops.hwpEntries({ op: "doc.table", index: 1, action: "split_cell", row: 1, col: 1 }, entries, change);
+
+  assert.equal(entries[0].after, "굵게, 기울임, #FF0000");
+  assert.equal(entries[1].after, "가운데 정렬, 줄 간격 180%");
+  assert.equal(entries[2].after, "(0,1) 셀: 밑줄 / 오른쪽 정렬");
+  assert.equal(entries[3].after, "1행 아래 줄 추가");
+  assert.equal(entries[4].after, "2행 줄 삭제");
+  assert.equal(entries[5].after, "1열 왼쪽 칸 추가");
+  assert.equal(entries[6].after, "2열 칸 삭제");
+  assert.equal(entries[7].after, "(0,0)~(0,1) 셀 합치기");
+  assert.equal(entries[8].after, "(1,1) 셀 나누기");
+});
+
+test("HWP documentGeneration change detection blocks stale undo after manual edit and supports multi-op undo", async () => {
+  const env = createUiEnv("copilot-ext-ops.js", "copilot-real-turn.js");
+  const snapshot = makeHwpSnapshot();
+  const changeListeners = new Set();
+  const undoCalls = [];
+  const hwpHost = {
+    usesLegacy: () => false,
+    getStatus: () => "ready",
+    onChange: (fn) => { changeListeners.add(fn); },
+    onStatus: () => {},
+    call: async (method, params) => {
+      if (method === "readParagraphRange") {
+        const start = Number(params?.startIndex) || 0;
+        const count = Number(params?.count) || 200;
+        return {
+          ...snapshot,
+          paragraphs: snapshot.paragraphs.filter((p) => p.index >= start && p.index < start + count),
+        };
+      }
+      if (method === "applyCopilotEdits") {
+        snapshot.documentGeneration += 1;
+        return { ok: true, documentGeneration: snapshot.documentGeneration };
+      }
+      if (method === "automation.execute" && params?.id === "edit:undo") {
+        undoCalls.push(params.id);
+        snapshot.documentGeneration += 1;
+        return { ok: true };
+      }
+      return { ok: true };
+    },
+  };
+
+  const extOps = env.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
+    document: {},
+    getHwpHost: () => hwpHost,
+    sheetDataStore: {},
+  });
+  await extOps.refreshHwpSnapshot();
+
+  // Multi-op turn under instantApply=false tracks hwpUndoSteps = 3.
+  let committedMeta = null;
+  const turn = env.__CONSORSOFFICE_COPILOT_REAL_TURN__.createRealTurn({
+    real: {
+      run: (_mod, ops) => ({
+        done: (async () => {
+          for (const op of ops) await extOps.applyHwpOperations([op]);
+          return { completed: ops.length, locations: [], rest: [], aborted: null, failure: null };
+        })(),
+        stop() {},
+        discard() {},
+      }),
+    },
+    performer: { perform: () => ({ active: false, done: Promise.resolve({ operations: [] }) }) },
+    applyOperations: async (_mod, _mode, ops) => extOps.applyHwpOperations(ops),
+    restoreSnapshot: async () => {},
+    beginGroup: () => {},
+    endGroup: () => {},
+    commit: (_snap, _turnId, _mod, _locs, meta) => { committedMeta = meta; },
+    afterReal: () => {},
+    setActiveRun: () => {},
+    endRun: () => {},
+    isInstantApply: () => false,
+    isEmbedHwp: () => true,
+  });
+
+  const opList = [
+    { op: "doc.format_paragraph", index: 0, format: { alignment: "center" } },
+    { op: "doc.format_paragraph", index: 2, format: { alignment: "right" } },
+    { op: "doc.format_span", index: 0, search: "문단", format: { bold: true } },
+  ];
+  const res = await turn.apply("HWP", "edit", opList, "t-multi", [{ real: true, ops: opList }], undefined, { instantApply: false });
+  assert.equal(res.applied, true);
+  assert.equal(committedMeta.hwpUndoSteps, 3);
+  const afterGen = extOps.getHwpSnapshot().documentGeneration;
+  assert.equal(afterGen, 8);
+  assert.equal(extOps.canUndoHwpSync(afterGen), true);
+
+  // Undo runs 3 edit:undo steps when generation matches.
+  assert.equal(await extOps.undoHwpTurn(afterGen, committedMeta.hwpUndoSteps), true);
+  assert.equal(undoCalls.length, 3);
+
+  // Simulate manual edit emitting `edited` with bumped documentGeneration: blocks stale undo.
+  const genBeforeManual = extOps.getHwpSnapshot().documentGeneration;
+  snapshot.documentGeneration += 1;
+  for (const fn of changeListeners) {
+    fn({ payload: { reason: "edited", documentGeneration: snapshot.documentGeneration } });
+  }
+  assert.equal(extOps.canUndoHwpSync(genBeforeManual), false);
+  assert.equal(await extOps.undoHwpTurn(genBeforeManual, 2), false);
+  assert.equal(undoCalls.length, 3, "stale undo must not invoke edit:undo");
+});
+
+test("HWP tool registry excludes DOC-only redline and comment tools", () => {
+  const env = createUiEnv("copilot-tool-registry.js");
+  const registry = env.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
+  assert.deepEqual(registry.getTool("doc.suggest_redline").modules, ["DOC"]);
+  assert.deepEqual(registry.getTool("doc.add_comment").modules, ["DOC"]);
+});

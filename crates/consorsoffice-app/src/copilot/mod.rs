@@ -91,6 +91,16 @@ pub(crate) fn handle_copilot_ipc_entries(
     }
 }
 
+/// Enforces `guard.allow_lan_local` as the single host-owned authority for LAN access while
+/// still validating any incoming `provider.allowLanLocal` JSON field type fail-closed.
+pub(super) fn effective_allow_lan_local(
+    entries: &[(String, StrictJsonValue)],
+    guard: &CopilotEnterpriseGuard,
+) -> Result<bool, ConsorsOfficeError> {
+    let _ = types::parse_provider_allow_lan_local(entries)?;
+    Ok(guard.allow_lan_local && guard.network_mode != NetworkMode::LoopbackOnly)
+}
+
 fn handle_test_provider(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
@@ -99,17 +109,20 @@ fn handle_test_provider(
     let guard = host.enterprise.unwrap_or(&default_guard);
     let llm = host.llm;
     let provider = parse_provider_config(entries)?;
+    let allow_lan_local = effective_allow_lan_local(entries, guard)?;
     let mut host_label = String::new();
     let mut zdr_applied = false;
     let result: Result<String, ConsorsOfficeError> = (|| {
         guard.validate_provider_lock(&provider, !provider.model.trim().is_empty())?;
         if provider.model.trim().is_empty() {
             let target = models_endpoint_target(&provider);
-            let endpoint = ssrf::validate_provider_target_with_mode(
+            let endpoint = ssrf::validate_provider_target_with_options(
                 provider.kind.is_local_loopback(),
                 &provider.base_url,
                 target,
                 guard.network_mode,
+                allow_lan_local,
+                guard.proxy_active,
             )?;
             host_label = endpoint.host.clone();
             guard.validate_host_allowed(&endpoint.host)?;
@@ -119,22 +132,26 @@ fn handle_test_provider(
         }
         // 모델이 지정된 경우에도 엔드포인트 보안 검증 후 무료 GET /models를 우선 확인한다.
         let chat_target = chat_endpoint_target(&provider, false);
-        let chat_endpoint = ssrf::validate_provider_target_with_mode(
+        let chat_endpoint = ssrf::validate_provider_target_with_options(
             provider.kind.is_local_loopback(),
             &provider.base_url,
             chat_target,
             guard.network_mode,
+            allow_lan_local,
+            guard.proxy_active,
         )?;
         host_label = chat_endpoint.host.clone();
         guard.validate_host_allowed(&chat_endpoint.host)?;
         zdr_applied = guard
             .validate_zdr_host_and_addrs(&chat_endpoint.host, &chat_endpoint.resolved_addrs)?;
         let models_target = models_endpoint_target(&provider);
-        if let Ok(models_endpoint) = ssrf::validate_provider_target_with_mode(
+        if let Ok(models_endpoint) = ssrf::validate_provider_target_with_options(
             provider.kind.is_local_loopback(),
             &provider.base_url,
             models_target,
             guard.network_mode,
+            allow_lan_local,
+            guard.proxy_active,
         ) {
             match llm_client::test_provider_models_endpoint(
                 &provider,
@@ -196,6 +213,7 @@ fn handle_list_models(
     let guard = host.enterprise.unwrap_or(&default_guard);
     let llm = host.llm;
     let provider = parse_provider_config(entries)?;
+    let allow_lan_local = effective_allow_lan_local(entries, guard)?;
     let optional = StrictJsonValue::get_field(entries, "optional")
         .and_then(StrictJsonValue::as_bool)
         .unwrap_or(false);
@@ -207,11 +225,13 @@ fn handle_list_models(
             return llm_client::discover_provider_models(&provider, None, llm);
         }
         let target = models_endpoint_target(&provider);
-        let endpoint = match ssrf::validate_provider_target_with_mode(
+        let endpoint = match ssrf::validate_provider_target_with_options(
             provider.kind.is_local_loopback(),
             &provider.base_url,
             target,
             guard.network_mode,
+            allow_lan_local,
+            guard.proxy_active,
         ) {
             Ok(ep) => ep,
             Err(err @ ConsorsOfficeError::SecurityViolation(_)) => return Err(err),
@@ -284,6 +304,7 @@ fn handle_run(
     let default_guard = CopilotEnterpriseGuard::default();
     let guard = host.enterprise.unwrap_or(&default_guard);
     let req = parse_run_request(entries)?;
+    let allow_lan_local = effective_allow_lan_local(entries, guard)?;
     let mut host_label = String::new();
     let mut zdr_applied = false;
     let mut pii_detected_count = 0usize;
@@ -299,11 +320,13 @@ fn handle_run(
         };
         let stream = stream_plan(entries, host);
         let target = chat_endpoint_target(&req.provider, stream.is_some());
-        let endpoint = ssrf::validate_provider_target_with_mode(
+        let endpoint = ssrf::validate_provider_target_with_options(
             req.provider.kind.is_local_loopback(),
             &req.provider.base_url,
             target,
             guard.network_mode,
+            allow_lan_local,
+            guard.proxy_active,
         )?;
         host_label = endpoint.host.clone();
         guard.validate_host_allowed(&endpoint.host)?;

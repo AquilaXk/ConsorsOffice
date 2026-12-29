@@ -486,3 +486,78 @@ fn enterprise_security_fields_fail_closed_on_invalid_values_and_arbitrary_audit_
     let policy = load_enterprise_policy(&lb_proxy, None).unwrap();
     assert!(policy.proxy_for("api.openai.com", 443, true).is_err());
 }
+
+#[test]
+fn azure_openai_policy_and_system_proxy_opt_out_vs_admin_proxy() {
+    let dir = TempDirGuard::new("azure-proxy");
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        r#"{
+          "schemaVersion": 1,
+          "copilot": {
+            "provider": "azure_openai",
+            "baseUrl": "https://myres.openai.azure.com/openai/deployments/gpt4?api-version=2024-10-21",
+            "model": "gpt4",
+            "lockProvider": true,
+            "allowedHosts": ["myres.openai.azure.com"]
+          }
+        }"#,
+    )
+    .unwrap();
+    let policy = load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).unwrap();
+    assert_eq!(policy.copilot.provider.as_deref(), Some("azure_openai"));
+    assert_eq!(
+        policy.copilot.base_url.as_deref(),
+        Some("https://myres.openai.azure.com/openai/deployments/gpt4?api-version=2024-10-21")
+    );
+    assert!(!policy.proxy_from_admin);
+
+    // Invalid query param in policy URL must still fail closed.
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        r#"{
+          "schemaVersion": 1,
+          "copilot": {
+            "provider": "azure_openai",
+            "baseUrl": "https://myres.openai.azure.com/openai/deployments/gpt4?api-key=secret"
+          }
+        }"#,
+    )
+    .unwrap();
+    assert!(load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).is_err());
+
+    // System HTTPS_PROXY can be opted out via use_system_proxy=false.
+    let sys_proxy_env = EnterpriseEnv {
+        https_proxy: Some("http://sys-proxy.corp.example:8080".into()),
+        ..EnterpriseEnv::default()
+    };
+    let sys_policy = load_enterprise_policy(&sys_proxy_env, None).unwrap();
+    assert!(!sys_policy.proxy_from_admin);
+    assert!(!sys_policy.view().unwrap().proxy_locked_by_admin);
+    assert!(sys_policy
+        .effective_proxy_for("api.openai.com", 443, true, true)
+        .unwrap()
+        .is_some());
+    assert!(sys_policy
+        .effective_proxy_for("api.openai.com", 443, true, false)
+        .unwrap()
+        .is_none());
+
+    // Admin proxy (CONSORSOFFICE_PROXY or policy file) stays locked even when use_system_proxy=false.
+    let admin_proxy_env = EnterpriseEnv {
+        proxy_url: Some("http://admin-proxy.corp.example:3128".into()),
+        https_proxy: Some("http://sys-proxy.corp.example:8080".into()),
+        ..EnterpriseEnv::default()
+    };
+    let admin_policy = load_enterprise_policy(&admin_proxy_env, None).unwrap();
+    assert!(admin_policy.proxy_from_admin);
+    assert!(admin_policy.view().unwrap().proxy_locked_by_admin);
+    assert_eq!(
+        admin_policy
+            .effective_proxy_for("api.openai.com", 443, true, false)
+            .unwrap()
+            .unwrap()
+            .host,
+        "admin-proxy.corp.example"
+    );
+}

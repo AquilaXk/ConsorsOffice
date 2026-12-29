@@ -45,6 +45,35 @@ pub fn validate_api_key_safe(api_key: &str) -> Result<&str, ConsorsOfficeError> 
     Ok(trimmed)
 }
 
+fn is_azure_openai_endpoint(base_url: &str) -> bool {
+    let trimmed = base_url.trim();
+    let after_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or(trimmed);
+    let (before_query, query) = match after_scheme.split_once('?') {
+        Some((head, q)) => (head, Some(q)),
+        None => (after_scheme, None),
+    };
+    let (authority, path) = match before_query.find('/') {
+        Some(idx) => (&before_query[..idx], &before_query[idx..]),
+        None => (before_query, ""),
+    };
+    if authority.contains('@') {
+        return false;
+    }
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.ends_with(".openai.azure.com") || host.ends_with(".cognitiveservices.azure.com") {
+        return true;
+    }
+    path.contains("/openai/deployments/") && query.is_some_and(|q| q.starts_with("api-version="))
+}
+
 pub fn build_provider_headers(
     provider: &ProviderConfig,
 ) -> Result<Vec<(String, String)>, ConsorsOfficeError> {
@@ -64,6 +93,12 @@ pub fn build_provider_headers(
             ),
         ],
         ProviderKind::Google => vec![("x-goog-api-key".to_string(), key.to_string())],
+        ProviderKind::AzureOpenAi => vec![("api-key".to_string(), key.to_string())],
+        ProviderKind::RemoteHttps
+            if !key.is_empty() && is_azure_openai_endpoint(&provider.base_url) =>
+        {
+            vec![("api-key".to_string(), key.to_string())]
+        }
         _ if !key.is_empty() => vec![("Authorization".to_string(), format!("Bearer {key}"))],
         _ => Vec::new(),
     };
@@ -79,6 +114,9 @@ pub fn chat_endpoint_target(provider: &ProviderConfig, stream: bool) -> Endpoint
         (ProviderKind::Google, false) => EndpointTarget::GoogleGenerate {
             model: provider.model.trim(),
         },
+        (ProviderKind::AzureOpenAi, _) => EndpointTarget::AzureOpenAiChat {
+            deployment: provider.model.trim(),
+        },
         (ProviderKind::DeepSeek, _) => EndpointTarget::OpenAiChat { default_prefix: "" },
         _ => EndpointTarget::OpenAiChat {
             default_prefix: "/v1",
@@ -87,6 +125,9 @@ pub fn chat_endpoint_target(provider: &ProviderConfig, stream: bool) -> Endpoint
 }
 
 pub fn models_endpoint_target(provider: &ProviderConfig) -> EndpointTarget<'static> {
+    if provider.kind == ProviderKind::AzureOpenAi {
+        return EndpointTarget::AzureModelsList;
+    }
     let default_prefix = match provider.kind {
         ProviderKind::Google => "/v1beta",
         ProviderKind::DeepSeek => "",

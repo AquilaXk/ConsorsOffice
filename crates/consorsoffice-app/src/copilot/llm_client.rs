@@ -25,7 +25,9 @@ use super::types::{
     PiiMode, ProviderConfig,
 };
 use super::usage::TokenUsage;
-pub use super::wire::{send_local_http, send_local_http_streaming};
+pub use super::wire::{
+    send_local_http, send_local_http_streaming, send_local_http_streaming_with_lan,
+};
 use super::wire_error::{WireTransportError, MAX_RETRY_AFTER};
 
 const MAX_WIRE_HEADER_BYTES: usize = 16 * 1024;
@@ -44,7 +46,7 @@ pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), Consors
     for (name, val) in headers {
         let allowed_name = matches!(
             name.as_str(),
-            "Authorization" | "x-api-key" | "anthropic-version" | "x-goog-api-key"
+            "Authorization" | "api-key" | "x-api-key" | "anthropic-version" | "x-goog-api-key"
         );
         if !allowed_name {
             return Err(ConsorsOfficeError::SecurityViolation(
@@ -418,12 +420,11 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
     let headers = build_provider_headers(&req.provider)?;
     let one_shot = req.lightweight || req.command.is_some();
 
-    let is_loopback_target = req.provider.kind.is_local_loopback()
-        || (!endpoint.resolved_addrs.is_empty()
-            && endpoint
-                .resolved_addrs
-                .iter()
-                .all(|addr| is_exact_loopback_ip(addr.ip())));
+    let is_loopback_target = !endpoint.resolved_addrs.is_empty()
+        && endpoint
+            .resolved_addrs
+            .iter()
+            .all(|addr| is_exact_loopback_ip(addr.ip()));
     let mut vault = PiiVault::new();
     let pii_protected = match guard.pii_mode {
         PiiMode::Optional => !is_loopback_target && !req.allow_pii_once,

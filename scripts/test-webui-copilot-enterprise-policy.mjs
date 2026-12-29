@@ -11,6 +11,9 @@ function createEnterpriseShell(enterprise, initial = {}) {
     urlsByProvider: {},
     modelsByProvider: {},
     fastModelsByProvider: {},
+    allowLanLocal: false,
+    useSystemProxy: true,
+    systemProxyDetected: false,
     keysByProvider: {},
     keyUrlsByProvider: {},
     discoveredByProvider: {},
@@ -34,6 +37,12 @@ function createEnterpriseShell(enterprise, initial = {}) {
         if (Object.hasOwn(patch, "activeProvider")) state.activeProvider = patch.activeProvider || "";
         if (Object.hasOwn(patch, "activeModel")) state.activeModel = patch.activeModel || "";
         if (Object.hasOwn(patch, "reasoningEffort")) state.reasoningEffort = patch.reasoningEffort || "medium";
+        if (Object.hasOwn(patch, "allowLanLocal") && typeof patch.allowLanLocal === "boolean") {
+          state.allowLanLocal = patch.allowLanLocal;
+        }
+        if (Object.hasOwn(patch, "useSystemProxy") && typeof patch.useSystemProxy === "boolean") {
+          state.useSystemProxy = patch.useSystemProxy;
+        }
         applyMap(state.urlsByProvider, patch.urlsByProvider);
         applyMap(state.modelsByProvider, patch.modelsByProvider);
         applyMap(state.fastModelsByProvider, patch.fastModelsByProvider);
@@ -253,4 +262,167 @@ test("기업 정책의 piiMode가 mandatory 또는 block_egress이면 원문 다
     const overrideBtn = document.querySelector(".eo-copilot-pii-override-btn");
     assert.equal(Boolean(overrideBtn), expectButton, `override button visibility for piiMode=${piiMode}`);
   }
+});
+
+test("Azure OpenAI 선택·?api-version 쿼리 검증·영속화 및 copilot_run 페이로드를 확인한다", async () => {
+  const { shell, state } = createEnterpriseShell(null);
+  const seen = [];
+  const harness = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-enterprise-azure",
+    localStorage: createMemoryStorage(),
+    shellCommands: shell,
+    tauriInvoke: async (_cmd, { payload }) => {
+      const req = JSON.parse(payload || "{}");
+      if (req.action === "copilot_run") seen.push(req);
+      if (req.action === "copilot_list_models") return { status: "ok", models: [] };
+      return { status: "ok", reply: "Azure 응답", operations: [], locations: [] };
+    },
+  });
+  await flushAsyncTurns(10);
+  const { document, userClick } = harness;
+  userClick(document.getElementById("btn-copilot-toggle"));
+  userClick(document.getElementById("btn-copilot-settings"));
+
+  // Footer button order: 연결 확인 -> 취소 -> 확인
+  const footerBtns = [...document.querySelectorAll("#copilot-model-dialog .dialog-footer button")]
+    .map((btn) => btn.textContent.trim());
+  assert.deepEqual(footerBtns, ["연결 확인", "취소", "확인"]);
+
+  const kindSel = document.getElementById("copilot-provider-kind");
+  kindSel.value = "azure_openai";
+  kindSel.dispatchEvent({ type: "change", target: kindSel });
+
+  const urlInput = document.getElementById("copilot-provider-url");
+  const modelInput = document.getElementById("copilot-provider-model");
+  const keyInput = document.getElementById("copilot-provider-key");
+  modelInput.value = "gpt-4o-deploy";
+  keyInput.value = "az-ui-secret-key";
+
+  // Arbitrary query parameter must be rejected.
+  urlInput.value = "https://myres.openai.azure.com/openai/deployments/gpt-4o-deploy?key=leak";
+  userClick(document.getElementById("btn-copilot-model-ok"));
+  await flushAsyncTurns(6);
+  assert.equal(document.getElementById("copilot-model-dialog").open, true);
+  assert.match(document.getElementById("copilot-model-status").textContent, /api-version/);
+
+  // Valid ?api-version= endpoint saves and sends in copilot_run payload.
+  const validUrl = "https://myres.openai.azure.com/openai/deployments/gpt-4o-deploy?api-version=2024-10-21";
+  urlInput.value = validUrl;
+  userClick(document.getElementById("btn-copilot-model-ok"));
+  await flushAsyncTurns(10);
+  assert.equal(document.getElementById("copilot-model-dialog").open, false);
+  assert.equal(state.activeProvider, "azure_openai");
+  assert.equal(state.urlsByProvider.azure_openai, validUrl);
+  assert.equal(document.documentElement.innerHTML.includes("az-ui-secret-key"), false);
+
+  const input = document.getElementById("copilot-input");
+  input.value = "Azure 테스트";
+  input.dispatchEvent({ type: "input", target: input });
+  userClick(document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(14);
+  const run = seen.find((req) => req.action === "copilot_run");
+  assert.ok(run, "copilot_run sent for Azure OpenAI");
+  assert.equal(run.provider.kind, "azure_openai");
+  assert.equal(run.provider.baseUrl, validUrl);
+  assert.equal(run.provider.model, "gpt-4o-deploy");
+  assert.equal(run.provider.apiKey, "az-ui-secret-key");
+});
+
+test("LAN 로컬 서버 opt-in 및 시스템 프록시 토글은 기본값·영속화·관리자 잠금 정책을 지킨다", async () => {
+  const { shell, state } = createEnterpriseShell(null, { systemProxyDetected: true });
+  const seen = [];
+  let storeAllowLanDuringTest = null;
+  const harness = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-enterprise-lan-proxy",
+    localStorage: createMemoryStorage(),
+    shellCommands: shell,
+    tauriInvoke: async (_cmd, { payload }) => {
+      const req = JSON.parse(payload || "{}");
+      if (req.action === "copilot_run") seen.push(req);
+      if (req.action === "copilot_test_provider") {
+        storeAllowLanDuringTest = state.allowLanLocal;
+        return { status: "ok", message: "연결 확인 완료" };
+      }
+      if (req.action === "copilot_list_models") return { status: "ok", models: [] };
+      return { status: "ok", reply: "LAN 응답", operations: [], locations: [] };
+    },
+  });
+  await flushAsyncTurns(10);
+  const { document, userClick } = harness;
+  userClick(document.getElementById("btn-copilot-toggle"));
+  userClick(document.getElementById("btn-copilot-settings"));
+
+  const proxyToggle = document.getElementById("copilot-system-proxy-toggle");
+  const lanToggle = document.getElementById("copilot-lan-local-toggle");
+  assert.equal(proxyToggle.checked, true, "useSystemProxy defaults to true");
+  assert.equal(lanToggle.checked, false, "allowLanLocal defaults to false");
+
+  const kindSel = document.getElementById("copilot-provider-kind");
+  kindSel.value = "ollama";
+  kindSel.dispatchEvent({ type: "change", target: kindSel });
+  const urlInput = document.getElementById("copilot-provider-url");
+  const modelInput = document.getElementById("copilot-provider-model");
+  urlInput.value = "http://192.168.1.50:11434/v1";
+  modelInput.value = "llama3";
+
+  // Blocked while allowLanLocal is unchecked.
+  userClick(document.getElementById("btn-copilot-model-ok"));
+  await flushAsyncTurns(6);
+  assert.equal(document.getElementById("copilot-model-dialog").open, true);
+  assert.match(document.getElementById("copilot-model-status").textContent, /사내망\(LAN\)/);
+
+  // Toggling LAN opt-in ON and clicking "연결 확인" syncs desktop store during the probe and restores afterward.
+  lanToggle.checked = true;
+  lanToggle.dispatchEvent({ type: "change", target: lanToggle });
+  userClick(document.getElementById("btn-copilot-test-provider"));
+  await flushAsyncTurns(10);
+  assert.equal(storeAllowLanDuringTest, true, "desktop store must allow LAN during pre-commit test probe");
+  assert.equal(state.allowLanLocal, false, "desktop store must restore persisted false until dialog confirm");
+
+  // Toggle system proxy OFF and commit permanently.
+  proxyToggle.checked = false;
+  proxyToggle.dispatchEvent({ type: "change", target: proxyToggle });
+  userClick(document.getElementById("btn-copilot-model-ok"));
+  await flushAsyncTurns(10);
+  assert.equal(document.getElementById("copilot-model-dialog").open, false);
+  assert.equal(state.allowLanLocal, true);
+  assert.equal(state.useSystemProxy, false);
+
+  const input = document.getElementById("copilot-input");
+  input.value = "LAN 확인";
+  input.dispatchEvent({ type: "input", target: input });
+  userClick(document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(14);
+  const run = seen.find((req) => req.action === "copilot_run");
+  assert.ok(run);
+  assert.equal(run.provider.allowLanLocal, true);
+
+  // Under loopback_only + proxyLockedByAdmin, toggles are locked by admin policy.
+  const lockedShell = createEnterpriseShell(
+    {
+      managed: true,
+      networkMode: "loopback_only",
+      proxyConfigured: true,
+      proxyLockedByAdmin: true,
+      caBundleConfigured: false,
+      lockProvider: false,
+      allowedHosts: [],
+      source: "file",
+    },
+    { allowLanLocal: true, useSystemProxy: false },
+  );
+  const lockedHarness = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-enterprise-net-lock",
+    localStorage: createMemoryStorage(),
+    shellCommands: lockedShell.shell,
+  });
+  await flushAsyncTurns(10);
+  lockedHarness.userClick(lockedHarness.document.getElementById("btn-copilot-toggle"));
+  lockedHarness.userClick(lockedHarness.document.getElementById("btn-copilot-settings"));
+  const lockedLan = lockedHarness.document.getElementById("copilot-lan-local-toggle");
+  const lockedProxy = lockedHarness.document.getElementById("copilot-system-proxy-toggle");
+  assert.equal(lockedLan.disabled, true);
+  assert.equal(lockedLan.checked, false);
+  assert.equal(lockedProxy.disabled, true);
+  assert.equal(lockedProxy.checked, true);
 });

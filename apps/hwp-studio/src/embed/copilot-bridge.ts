@@ -105,6 +105,7 @@ export interface CopilotBlockSpec {
 export interface CopilotWasmSource {
   readonly pageCount: number;
   readonly documentGeneration: number;
+  readonly contentGeneration?: number;
   getSectionCount(): number;
   getParagraphCount(sec: number): number;
   getParagraphLength(sec: number, para: number): number;
@@ -1494,7 +1495,7 @@ export function readDocumentOutline(wasm: CopilotWasmSource): DocumentOutlineRes
   }
 
   return {
-    documentGeneration: wasm.documentGeneration,
+    documentGeneration: docGen(wasm),
     pageCount: wasm.pageCount,
     sectionCount: secCount,
     totalParagraphs,
@@ -1513,6 +1514,10 @@ export function parseReadParagraphRangeParams(raw: Record<string, unknown>): Rea
   }
   const aroundCursor = raw.aroundCursor === undefined ? undefined : asBool(raw.aroundCursor, 'aroundCursor');
   return aroundCursor === undefined ? { startIndex, count } : { startIndex, count, aroundCursor };
+}
+
+function docGen(wasm: CopilotWasmSource): number {
+  return wasm.contentGeneration ?? wasm.documentGeneration;
 }
 
 export function readParagraphRange(
@@ -1576,7 +1581,7 @@ export function readParagraphRange(
   const nextStartIndex = hasMore ? nextIdx : null;
 
   return {
-    documentGeneration: wasm.documentGeneration,
+    documentGeneration: docGen(wasm),
     pageCount: wasm.pageCount,
     totalParagraphs,
     truncatedByBytes,
@@ -2621,8 +2626,11 @@ function applyBlocksStep(
       const rows = block.rows ?? [];
       const cols = rows[0]?.length ?? 0;
       createTableAt(wasm, sec, curPara, rows.length, cols, rows, block.headerRow !== false, false);
-      curPara += 1;
-      curLen = 0;
+      if (!isLast) {
+        wasm.splitParagraph(sec, curPara, paragraphEndOffset(wasm, sec, curPara));
+        curPara += 1;
+        curLen = 0;
+      }
       continue;
     }
     const lines = blockLines(block);
@@ -2656,7 +2664,7 @@ export function applyCopilotEdits(
   }
   if (
     params.expectedDocumentGeneration !== undefined
-    && wasm.documentGeneration !== params.expectedDocumentGeneration
+    && docGen(wasm) !== params.expectedDocumentGeneration
   ) {
     throw new Error('미리보기 생성 이후 문서가 변경되어 적용을 중단했습니다.');
   }
@@ -2839,7 +2847,7 @@ export function applyCopilotEdits(
 
   return {
     ok: true,
-    documentGeneration: wasm.documentGeneration,
+    documentGeneration: docGen(wasm),
     pageCountBefore,
     pageCountAfter: wasm.pageCount,
     totalParagraphsAfter: afterTable.total,
@@ -2925,7 +2933,7 @@ export function previewCopilotText(
 ): PreviewCopilotTextResult {
   if (
     params.expectedDocumentGeneration !== undefined
-    && wasm.documentGeneration !== params.expectedDocumentGeneration
+    && docGen(wasm) !== params.expectedDocumentGeneration
   ) {
     throw new Error('문서가 변경되어 미리보기를 적용할 수 없습니다.');
   }

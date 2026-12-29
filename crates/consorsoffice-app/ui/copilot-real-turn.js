@@ -9,9 +9,10 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply, isEmbedHwp } = deps;
 
     async function apply(mod, mode, operations, turnId, segments, beforeSnap, options = {}) {
+      const isHwpEmbedTurn = () => mod === "HWP" && Boolean(isEmbedHwp?.());
       const instant = options?.instantApply !== undefined
         ? Boolean(options.instantApply)
         : Boolean(isInstantApply?.());
@@ -30,7 +31,7 @@
         }
         endGroup();
         try {
-          if (applied) commit(beforeSnap, turnId, mod, locations);
+          if (applied) commit(beforeSnap, turnId, mod, locations, { hwpUndoSteps: isHwpEmbedTurn() ? 1 : 0 });
           return { applied, locations, interrupted: false, instant: true };
         } finally {
           endRun();
@@ -42,6 +43,7 @@
       let interrupted = false;
       let handed = false;
       let skippedExit = false;
+      let hwpUndoSteps = 0;
       const locations = [];
       // 한 턴 안의 실제 구간과 연출 구간이 같은 커서 인스턴스와 위치를 이어 쓴다.
       const cursor = typeof createCursor === "function" ? createCursor() : null;
@@ -78,6 +80,7 @@
         const res = await applyOperations(mod, mode, ops, turnId, { beforeSnap, noCommit: true });
         locations.push(...res.locations);
         applied = applied || res.applied;
+        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += 1;
       };
       beginGroup();
       try {
@@ -92,6 +95,7 @@
             locations.push(...res.locations);
             applied = applied || res.completed > 0;
             handed = handed || res.completed > 0;
+            if (isHwpEmbedTurn() && res.completed > 0) hwpUndoSteps += res.completed;
             if (res.aborted === "stop") interrupted = true;
             if (res.aborted === "discard") state.discarded = true;
             if (res.aborted === "discard" || res.aborted === "stop") break;
@@ -139,7 +143,7 @@
           return { applied: false, locations: [], interrupted: true, discarded: true };
         }
         if (state.discarded) return { applied: false, locations: [], interrupted: true, discarded: true };
-        if (applied) commit(beforeSnap, turnId, mod, locations);
+        if (applied) commit(beforeSnap, turnId, mod, locations, { hwpUndoSteps: isHwpEmbedTurn() ? Math.max(1, hwpUndoSteps) : 0 });
         return { applied, locations, interrupted };
       } finally {
         endRun();
@@ -362,6 +366,7 @@
       createCursor: deps.createCursor,
       onPresenceCursor: deps.onPresenceCursor,
       isInstantApply: deps.isInstantApply,
+      isEmbedHwp,
       win: host,
     });
     return { segment: real.segment, apply: turn.apply };

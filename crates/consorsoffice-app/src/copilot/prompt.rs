@@ -647,9 +647,11 @@ fn module_native_edit_constraints(req: &CopilotRunRequest) -> &'static str {
         }
         CopilotModule::Doc => "인라인 서식(strong/em/u/s/a) 유지 가능.",
         CopilotModule::Hwp if allow_doc_read => {
-            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup)와 표 블록({table:{rows}}) 지원. 미적재 문단은 read_doc_blocks 도구로 조회하세요."
+            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup), 표 블록({table:{rows}}), doc.format_span(글자 서식), doc.format_paragraph(문단 서식), doc.table(표 만들기/셀 편집/셀 서식/줄·칸 추가·삭제/셀 병합·나누기) 지원. 미적재 문단은 read_doc_blocks 도구로 조회하세요."
         }
-        CopilotModule::Hwp => "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup)와 표 블록 지원.",
+        CopilotModule::Hwp => {
+            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup), 표 블록, doc.format_span(글자 서식), doc.format_paragraph(문단 서식), doc.table(표 만들기/셀 편집/셀 서식/줄·칸 추가·삭제/셀 병합·나누기) 지원."
+        }
         CopilotModule::Sheet => "미적재 셀·검색이 필요하면 read_sheet_range 또는 find_sheet_cells 도구를 사용하세요.",
         CopilotModule::Slide if allow_doc_read => {
             "960x540 경계·겹침 금지. 활성 슬라이드 밖 내용은 read_slides 도구로 조회하세요."

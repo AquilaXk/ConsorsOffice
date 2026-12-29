@@ -782,9 +782,9 @@ installEmbedRuntime({
       }),
       // 보안 ▸ 문서 암호 설정: the host drops its plain autosave copy at once (only the fact, never the password).
       eventBus.on('document-password-set', () => listener({ schemaVersion: 1, reason: 'password_set' })),
-      eventBus.on('document-mutated', () => listener({ schemaVersion: 1, reason: 'edited' })),
+      eventBus.on('document-mutated', () => listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.contentGeneration })),
       eventBus.on('document-changed', (reason) => {
-        if (reason !== 'copilot-preview') listener({ schemaVersion: 1, reason: 'edited' });
+        if (reason !== 'copilot-preview') listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.contentGeneration });
       }),
     ];
     return () => offs.forEach((off) => off());
@@ -875,7 +875,7 @@ installEmbedRuntime({
     async previewCopilotText(params) {
       await initPromise;
       await wasm.flushPendingOps();
-      const result = previewCopilotText(wasm, toCopilotInputBridge(inputHandler), params);
+      const result = wasm.withPreviewGenerationFreeze(() => previewCopilotText(wasm, toCopilotInputBridge(inputHandler), params));
       await wasm.flushPendingOps();
       if (params.render !== false) {
         eventBus.emit('document-changed', 'copilot-preview');

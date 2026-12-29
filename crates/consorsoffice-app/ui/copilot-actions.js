@@ -104,9 +104,16 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       applyOperations: (...args) => applyOperations(...args),
-      commit: (beforeSnap, turnId, mod, locations) => {
-        if (mod === "HWP" && extOps.getEmbedHwpHost()) lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
-        else recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
+      commit: (beforeSnap, turnId, mod, locations, meta) => {
+        if (mod === "HWP" && extOps.getEmbedHwpHost()) {
+          const undoSteps = Number.isInteger(meta?.hwpUndoSteps) && meta.hwpUndoSteps > 0 ? meta.hwpUndoSteps : 1;
+          lastUndoEntry = {
+            turnId,
+            hwpEmbed: true,
+            afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration,
+            undoSteps,
+          };
+        } else recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
         noteActivity?.();
       },
       setActiveRun: (run) => { activeRun = run; },
@@ -780,7 +787,7 @@
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
         return { applied: hwpRes.applied, locations: hwpRes.locations };
       }
 
@@ -1038,7 +1045,8 @@
       if (!lastUndoEntry || (turnId !== undefined && lastUndoEntry.turnId !== turnId)) return false;
       if (lastUndoEntry.hwpEmbed) {
         const gen = lastUndoEntry.afterGeneration;
-        const ok = await extOps.undoHwpTurn(gen);
+        const steps = Number.isInteger(lastUndoEntry.undoSteps) && lastUndoEntry.undoSteps > 0 ? lastUndoEntry.undoSteps : 1;
+        const ok = await extOps.undoHwpTurn(gen, steps);
         if (ok) {
           lastUndoEntry = null;
           noteActivity?.();

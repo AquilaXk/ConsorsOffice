@@ -14,7 +14,7 @@ use super::pii::PiiVault;
 use super::providers::{
     build_provider_headers, chat_endpoint_target, extract_provider_completion_full,
 };
-use super::ssrf::{is_exact_loopback_ip, validate_provider_target_with_mode};
+use super::ssrf::{is_exact_loopback_ip, validate_provider_target_with_options};
 use super::types::{
     parse_provider_config, push_json_str, CopilotAuditEvent, CopilotEnterpriseGuard, CopilotHost,
     HistoryMessage, HttpMethod, PiiMode, ProviderConfig, ProviderKind, MAX_HISTORY_ITEM_BYTES,
@@ -120,6 +120,7 @@ pub fn handle_compact_summary(
     let default_guard = CopilotEnterpriseGuard::default();
     let guard = host.enterprise.unwrap_or(&default_guard);
     let provider = parse_provider_config(entries)?;
+    let allow_lan_local = super::effective_allow_lan_local(entries, guard)?;
     let mut host_label = String::new();
     let mut pii_count = 0usize;
     let mut zdr_applied = false;
@@ -167,23 +168,24 @@ pub fn handle_compact_summary(
         };
 
         let target = chat_endpoint_target(&provider, false);
-        let endpoint = validate_provider_target_with_mode(
+        let endpoint = validate_provider_target_with_options(
             provider.kind.is_local_loopback(),
             &provider.base_url,
             target,
             guard.network_mode,
+            allow_lan_local,
+            guard.proxy_active,
         )?;
         host_label = endpoint.host.clone();
         guard.validate_host_allowed(&endpoint.host)?;
         zdr_applied =
             guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
 
-        let is_loopback_target = provider.kind.is_local_loopback()
-            || (!endpoint.resolved_addrs.is_empty()
-                && endpoint
-                    .resolved_addrs
-                    .iter()
-                    .all(|addr| is_exact_loopback_ip(addr.ip())));
+        let is_loopback_target = !endpoint.resolved_addrs.is_empty()
+            && endpoint
+                .resolved_addrs
+                .iter()
+                .all(|addr| is_exact_loopback_ip(addr.ip()));
         let mut vault = PiiVault::new();
         let (redacted_history, redacted_prev) = if is_loopback_target {
             (history, prev_summary.to_string())
@@ -257,6 +259,7 @@ pub fn handle_suggest_next(
     let default_guard = CopilotEnterpriseGuard::default();
     let guard = host.enterprise.unwrap_or(&default_guard);
     let provider = parse_provider_config(entries)?;
+    let allow_lan_local = super::effective_allow_lan_local(entries, guard)?;
     let mut host_label = String::new();
     let mut pii_count = 0usize;
     let mut zdr_applied = false;
@@ -283,23 +286,24 @@ pub fn handle_suggest_next(
             return Ok(("{\"status\":\"ok\",\"suggestion\":\"\"}".to_string(), None));
         }
 
-        let endpoint = validate_provider_target_with_mode(
+        let endpoint = validate_provider_target_with_options(
             provider.kind.is_local_loopback(),
             &provider.base_url,
             chat_endpoint_target(&provider, false),
             guard.network_mode,
+            allow_lan_local,
+            guard.proxy_active,
         )?;
         host_label = endpoint.host.clone();
         guard.validate_host_allowed(&endpoint.host)?;
         zdr_applied =
             guard.validate_zdr_host_and_addrs(&endpoint.host, &endpoint.resolved_addrs)?;
 
-        let is_loopback_target = provider.kind.is_local_loopback()
-            || (!endpoint.resolved_addrs.is_empty()
-                && endpoint
-                    .resolved_addrs
-                    .iter()
-                    .all(|addr| is_exact_loopback_ip(addr.ip())));
+        let is_loopback_target = !endpoint.resolved_addrs.is_empty()
+            && endpoint
+                .resolved_addrs
+                .iter()
+                .all(|addr| is_exact_loopback_ip(addr.ip()));
         let mut vault = PiiVault::new();
         let redacted_history = if is_loopback_target {
             history

@@ -216,6 +216,8 @@ pub struct CopilotEnterpriseGuard {
     pub policy_load_error: Option<String>,
     pub pii_mode: PiiMode,
     pub network_mode: NetworkMode,
+    pub allow_lan_local: bool,
+    pub proxy_active: bool,
     pub require_zdr: bool,
     pub zdr_attested_hosts: Vec<String>,
     pub allowed_hosts: Vec<String>,
@@ -500,6 +502,7 @@ pub enum ProviderKind {
     Mistral,
     Groq,
     Xai,
+    AzureOpenAi,
     Ollama,
     LmStudio,
     RemoteHttps,
@@ -515,7 +518,7 @@ struct ProviderSpec {
     requires_api_key: bool,
 }
 
-const PROVIDER_SPECS: [ProviderSpec; 12] = [
+const PROVIDER_SPECS: [ProviderSpec; 13] = [
     ProviderSpec {
         kind: ProviderKind::OpenAi,
         id: "openai",
@@ -581,6 +584,14 @@ const PROVIDER_SPECS: [ProviderSpec; 12] = [
         requires_api_key: true,
     },
     ProviderSpec {
+        kind: ProviderKind::AzureOpenAi,
+        id: "azure_openai",
+        display_name: "Azure OpenAI",
+        default_base_url: "",
+        local_loopback: false,
+        requires_api_key: true,
+    },
+    ProviderSpec {
         kind: ProviderKind::Ollama,
         id: "ollama",
         display_name: "Ollama (로컬)",
@@ -625,6 +636,7 @@ impl ProviderKind {
                 "모델 설정에서 제공자와 모델을 먼저 선택해야 합니다.".to_string(),
             )),
             "gemini" => Ok(Self::Google),
+            "azure" => Ok(Self::AzureOpenAi),
             "lm_studio" => Ok(Self::LmStudio),
             "remote_https" => Ok(Self::RemoteHttps),
             id => PROVIDER_SPECS
@@ -1082,6 +1094,7 @@ pub fn parse_provider_config(
     let api_key = raw_api_key.to_string();
     let reasoning_effort =
         ReasoningEffort::parse_optional(opt_str(obj, "reasoningEffort")?.unwrap_or(""))?;
+    let _allow_lan_local = parse_optional_bool(obj, "allowLanLocal")?;
     Ok(ProviderConfig {
         kind,
         base_url,
@@ -1089,6 +1102,30 @@ pub fn parse_provider_config(
         api_key,
         reasoning_effort,
     })
+}
+
+fn parse_optional_bool(
+    entries: &[(String, StrictJsonValue)],
+    key: &str,
+) -> Result<bool, ConsorsOfficeError> {
+    match StrictJsonValue::get_field(entries, key) {
+        None | Some(StrictJsonValue::Null) => Ok(false),
+        Some(StrictJsonValue::Bool(v)) => Ok(*v),
+        Some(_) => Err(ConsorsOfficeError::InvalidArgument(format!(
+            "JSON 필드 '{key}'는 불리언이어야 합니다."
+        ))),
+    }
+}
+
+pub fn parse_provider_allow_lan_local(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<bool, ConsorsOfficeError> {
+    let Some(obj) =
+        StrictJsonValue::get_field(entries, "provider").and_then(StrictJsonValue::as_object)
+    else {
+        return Ok(false);
+    };
+    parse_optional_bool(obj, "allowLanLocal")
 }
 
 pub fn parse_run_request(

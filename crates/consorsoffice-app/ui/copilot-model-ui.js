@@ -4,9 +4,98 @@
   "use strict";
 
   const CUSTOM_MODEL_SENTINEL = "__custom__";
+  const ENDPOINT_QUERY_RE = /^api-version=[A-Za-z0-9._-]{1,64}$/;
+  const AZURE_URL_PLACEHOLDER = "https://<리소스>.openai.azure.com/openai/deployments/<배포>?api-version=2024-10-21";
 
-  function isValidLocalEndpoint(url) {
-    return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(url);
+  function hasUnsafeEndpointChars(url) {
+    if (typeof url !== "string" || !url || /[\\@#%\s]/.test(url)) return true;
+    for (let i = 0; i < url.length; i += 1) {
+      const code = url.charCodeAt(i);
+      if (code <= 0x20 || code === 0x7f) return true;
+    }
+    return false;
+  }
+
+  function parsePort(raw) {
+    if (!/^[1-9]\d{0,4}$/.test(raw)) return 0;
+    const n = Number(raw);
+    return n >= 1 && n <= 65535 ? n : 0;
+  }
+
+  function isValidIpv4Octet(seg) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(seg)) return false;
+    const n = Number(seg);
+    return n >= 0 && n <= 255;
+  }
+
+  function isValidUlaIpv6(inner) {
+    if (!inner || inner.includes(".") || inner.includes("%") || !/^[0-9a-f:]+$/i.test(inner)) return false;
+    if (inner.includes(":::") || (inner.match(/::/g) || []).length > 1) return false;
+    const parts = inner.split(":");
+    if (parts.length > 8) return false;
+    return /^f[cd][0-9a-f]{2}$/i.test(parts[0]);
+  }
+
+  function isValidLanHostOrIp(host) {
+    if (host.startsWith("[") && host.endsWith("]")) {
+      const inner = host.slice(1, -1).toLowerCase();
+      return inner === "::1" || isValidUlaIpv6(inner);
+    }
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+      const octets = host.split(".");
+      if (!octets.every(isValidIpv4Octet)) return false;
+      const [a, b, c, d] = octets.map(Number);
+      return (a === 127 && b === 0 && c === 0 && d === 1)
+        || a === 10
+        || (a === 172 && b >= 16 && b <= 31)
+        || (a === 192 && b === 168);
+    }
+    const lower = host.replace(/\.$/, "").toLowerCase();
+    if (!lower || lower.endsWith(".arpa") || lower.includes("..") || !/^[a-z0-9.-]+$/.test(lower)) return false;
+    if (lower.startsWith(".") || lower.startsWith("-") || lower.endsWith("-")) return false;
+    const segs = lower.split(".");
+    if (segs.every((s) => s && (/^\d+$/.test(s) || s.startsWith("0x")))) return false;
+    return true;
+  }
+
+  function isValidLocalEndpoint(url, allowLan = false) {
+    const trimmed = String(url || "").trim();
+    if (hasUnsafeEndpointChars(trimmed) || !/^http:\/\//i.test(trimmed)) return false;
+    const qIdx = trimmed.indexOf("?");
+    const beforeQuery = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+    if (qIdx >= 0 && !ENDPOINT_QUERY_RE.test(trimmed.slice(qIdx + 1))) return false;
+    const rest = beforeQuery.slice(7);
+    const slashIdx = rest.indexOf("/");
+    const authority = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest;
+    if (!authority) return false;
+    let host = "";
+    let portRaw = "";
+    if (authority.startsWith("[")) {
+      const closeIdx = authority.indexOf("]");
+      if (closeIdx < 0 || authority[closeIdx + 1] !== ":") return false;
+      host = authority.slice(0, closeIdx + 1);
+      portRaw = authority.slice(closeIdx + 2);
+    } else {
+      const colonIdx = authority.indexOf(":");
+      if (colonIdx <= 0 || authority.indexOf(":", colonIdx + 1) >= 0) return false;
+      host = authority.slice(0, colonIdx);
+      portRaw = authority.slice(colonIdx + 1);
+    }
+    if (!parsePort(portRaw)) return false;
+    if (!allowLan) return host === "127.0.0.1" || host === "[::1]";
+    return isValidLanHostOrIp(host);
+  }
+
+  function validateRemoteHttpsUrl(url) {
+    const trimmed = String(url || "").trim();
+    if (hasUnsafeEndpointChars(trimmed)) return { ok: false, reason: "scheme" };
+    const qIdx = trimmed.indexOf("?");
+    const base = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+    if (qIdx >= 0 && !ENDPOINT_QUERY_RE.test(trimmed.slice(qIdx + 1))) {
+      return { ok: false, reason: "query" };
+    }
+    if (!/^https:\/\/[^/?#\s]+/i.test(base)) return { ok: false, reason: "scheme" };
+    return { ok: true };
   }
 
   function dispatchChange(el) {
@@ -27,6 +116,9 @@
     let providerBaseUrl = "";
     let providerModel = "";
     let reasoningEffort = catalog.DEFAULT_REASONING_EFFORT;
+    let allowLanLocal = false;
+    let useSystemProxy = true;
+    let systemProxyDetected = false;
     let enterprisePolicy = null;
     let dialogDirty = false;
     let dialogOverrideKind = "";
@@ -61,9 +153,12 @@
 
     const policyProviderUrlValid = (provider, baseUrl) => {
       if (!provider || !baseUrl || !catalog.getProvider(provider)) return false;
-      if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") return isValidLocalEndpoint(baseUrl);
-      return baseUrl.startsWith("https://");
+      if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") return isValidLocalEndpoint(baseUrl, false);
+      return validateRemoteHttpsUrl(baseUrl).ok;
     };
+
+    const isLoopbackOnly = () => enterprisePolicy?.networkMode === "loopback_only";
+    const isProxyLockedByAdmin = () => enterprisePolicy?.proxyLockedByAdmin === true;
 
     const isEnterpriseLocked = () => Boolean(
       enterprisePolicy?.lockProvider
@@ -81,6 +176,28 @@
         el.disabled = locked;
         if (locked) el.setAttribute("aria-disabled", "true");
         else el.removeAttribute("aria-disabled");
+      }
+      const lanToggle = byId("copilot-lan-local-toggle");
+      if (lanToggle) {
+        const loopbackOnly = isLoopbackOnly();
+        lanToggle.disabled = loopbackOnly;
+        if (loopbackOnly) {
+          lanToggle.checked = false;
+          lanToggle.setAttribute("aria-disabled", "true");
+        } else {
+          lanToggle.removeAttribute("aria-disabled");
+        }
+      }
+      const proxyToggle = byId("copilot-system-proxy-toggle");
+      if (proxyToggle) {
+        const proxyLocked = isProxyLockedByAdmin();
+        proxyToggle.disabled = proxyLocked;
+        if (proxyLocked) {
+          proxyToggle.checked = true;
+          proxyToggle.setAttribute("aria-disabled", "true");
+        } else {
+          proxyToggle.removeAttribute("aria-disabled");
+        }
       }
       const row = byId("copilot-enterprise-row");
       const summary = byId("copilot-enterprise-summary");
@@ -156,6 +273,7 @@
         model,
         apiKey: kind ? keyFor(kind, baseUrl) : "",
         reasoningEffort: canReason ? reasoningEffort : "",
+        allowLanLocal: Boolean(allowLanLocal && !isLoopbackOnly()),
       };
     }
 
@@ -196,6 +314,10 @@
             effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
             host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
           }
+          const lanToggle = byId("copilot-lan-local-toggle");
+          if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
+          const proxyToggle = byId("copilot-system-proxy-toggle");
+          if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
           syncDialogInputs(false);
         });
         return;
@@ -214,6 +336,9 @@
       providerKind = snap.activeProvider || "";
       providerModel = snap.activeModel || "";
       reasoningEffort = snap.reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
+      allowLanLocal = snap.allowLanLocal === true;
+      useSystemProxy = typeof snap.useSystemProxy === "boolean" ? snap.useSystemProxy : true;
+      systemProxyDetected = Boolean(snap.systemProxyDetected);
       replaceMap(urlsByProvider, snap.urlsByProvider);
       replaceMap(modelsByProvider, snap.modelsByProvider);
       replaceMap(fastModelsByProvider, snap.fastModelsByProvider);
@@ -308,10 +433,13 @@
       });
     }
 
-    async function discoverModelsLive(kind, baseUrl, apiKey, optional = false) {
+    async function discoverModelsLive(kind, baseUrl, apiKey, optional = false, allowLanOverride = undefined) {
       if (!kind) return [];
       const prov = catalog.getProvider(kind);
       if (!prov || (prov.requiresKey && !apiKey)) return [];
+      const effectiveAllowLan = isLoopbackOnly()
+        ? false
+        : (typeof allowLanOverride === "boolean" ? allowLanOverride : allowLanLocal);
       const res = await invokeIpc(
         "run_smart_assistant",
         JSON.stringify({
@@ -323,6 +451,7 @@
             baseUrl: baseUrl || prov.defaultBaseUrl,
             model: modelsByProvider.get(kind) || "",
             apiKey: apiKey || "",
+            allowLanLocal: effectiveAllowLan,
           },
         })
       );
@@ -678,7 +807,9 @@
         syncDialogEffortState(kind, curModel);
 
         if (urlInput) {
-          urlInput.placeholder = prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1");
+          urlInput.placeholder = kind === "azure_openai"
+            ? AZURE_URL_PLACEHOLDER
+            : (prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1"));
         }
         if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
         const clearBtn = byId("btn-copilot-clear-key");
@@ -728,6 +859,10 @@
           effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
           host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
         }
+        const lanToggle = byId("copilot-lan-local-toggle");
+        if (lanToggle) lanToggle.checked = isLoopbackOnly() ? false : allowLanLocal;
+        const proxyToggle = byId("copilot-system-proxy-toggle");
+        if (proxyToggle) proxyToggle.checked = isProxyLockedByAdmin() ? true : useSystemProxy;
         clearKeyField();
         syncDialogInputs(false);
         instructions?.syncDialog?.();
@@ -756,6 +891,10 @@
       const rawModel = locked ? enterprisePolicy.model : String(byId("copilot-provider-model")?.value || "").trim();
       const typedKey = String(byId("copilot-provider-key")?.value || "").trim();
       const effort = byId("copilot-reasoning-effort")?.value || catalog.DEFAULT_REASONING_EFFORT;
+      const lanToggle = byId("copilot-lan-local-toggle");
+      const proxyToggle = byId("copilot-system-proxy-toggle");
+      const draftAllowLan = isLoopbackOnly() ? false : (lanToggle ? Boolean(lanToggle.checked) : allowLanLocal);
+      const draftUseSystemProxy = isProxyLockedByAdmin() ? true : (proxyToggle ? Boolean(proxyToggle.checked) : useSystemProxy);
       const baseUrl = rawUrl || prov.defaultBaseUrl;
       const canReuseSavedKey = baseUrl === keyUrlsByProvider.get(kind);
       return {
@@ -766,19 +905,51 @@
         typedKey,
         apiKey: typedKey || (canReuseSavedKey ? (keysByProvider.get(kind) || "") : ""),
         reasoningEffort: effort,
+        allowLanLocal: draftAllowLan,
+        useSystemProxy: draftUseSystemProxy,
       };
+    }
+
+    function validateDraftEndpoint(draft) {
+      if (draft.prov.isLocal) {
+        if (!draft.baseUrl || !isValidLocalEndpoint(draft.baseUrl, draft.allowLanLocal)) {
+          if (!draft.allowLanLocal && draft.baseUrl && isValidLocalEndpoint(draft.baseUrl, true)) {
+            return "사내망(LAN) 로컬 서버를 사용하려면 '사내망(LAN) 로컬 서버 허용'을 켜야 합니다.";
+          }
+          if (draft.allowLanLocal) {
+            return "로컬 서버는 http://<루프백 또는 사내망 주소>:<포트> 형식만 허용됩니다.";
+          }
+          return "로컬 서버는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트> 주소만 허용됩니다.";
+        }
+        return "";
+      }
+      const check = validateRemoteHttpsUrl(draft.baseUrl || "");
+      if (!check.ok) {
+        if (check.reason === "query") {
+          return "엔드포인트 쿼리는 ?api-version=<값> 단일 파라미터만 허용됩니다.";
+        }
+        return "원격 제공자는 https:// 엔드포인트만 허용됩니다.";
+      }
+      return "";
     }
 
     async function fetchProviderModels() {
       const statusEl = byId("copilot-model-status");
       const draft = readDraftProvider();
+      const urlErr = validateDraftEndpoint(draft);
+      if (urlErr) {
+        if (statusEl) statusEl.textContent = urlErr;
+        return [];
+      }
       if (draft.prov.requiresKey && !draft.apiKey) {
         if (statusEl) statusEl.textContent = `${draft.prov.label} API 키를 먼저 입력해 주세요.`;
         return [];
       }
       if (statusEl) statusEl.textContent = "사용 가능한 모델 목록을 불러오는 중…";
       try {
-        const list = await discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, false);
+        const list = await withDraftNetworkPrefs(draft, () =>
+          discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, false, draft.allowLanLocal)
+        );
         if (list.length > 0) {
           const modelInput = byId("copilot-provider-model");
           const nextModel = draft.model && list.some((m) => m.id === draft.model) ? draft.model : list[0].id;
@@ -796,9 +967,29 @@
       }
     }
 
+    async function withDraftNetworkPrefs(draft, fn) {
+      const nextAllowLan = isLoopbackOnly() ? false : Boolean(draft.allowLanLocal);
+      const nextUseProxy = isProxyLockedByAdmin() ? true : Boolean(draft.useSystemProxy);
+      const needsSync = Boolean(prefsStore) && (nextAllowLan !== allowLanLocal || nextUseProxy !== useSystemProxy);
+      if (!needsSync) return await fn();
+      const prevAllowLan = allowLanLocal;
+      const prevUseProxy = useSystemProxy;
+      await prefsStore.save({ allowLanLocal: nextAllowLan, useSystemProxy: nextUseProxy });
+      try {
+        return await fn();
+      } finally {
+        await prefsStore.save({ allowLanLocal: prevAllowLan, useSystemProxy: prevUseProxy }).catch(() => {});
+      }
+    }
+
     async function testProviderConnection() {
       const statusEl = byId("copilot-model-status");
       const draft = readDraftProvider();
+      const urlErr = validateDraftEndpoint(draft);
+      if (urlErr) {
+        if (statusEl) statusEl.textContent = urlErr;
+        return;
+      }
       if (draft.prov.requiresKey && !draft.apiKey) {
         if (statusEl) statusEl.textContent = `${draft.prov.label} API 키를 먼저 입력해 주세요.`;
         return;
@@ -806,18 +997,21 @@
       if (statusEl) statusEl.textContent = "연결 확인 중…";
       try {
         const canReason = catalog.supportsReasoning(draft.kind, draft.model, discoveredByProvider);
-        const res = await invokeIpc(
-          "run_smart_assistant",
-          JSON.stringify({
-            action: "copilot_test_provider",
-            provider: {
-              kind: draft.kind,
-              baseUrl: draft.baseUrl,
-              model: draft.model,
-              apiKey: draft.apiKey,
-              reasoningEffort: canReason ? draft.reasoningEffort : "",
-            },
-          })
+        const res = await withDraftNetworkPrefs(draft, () =>
+          invokeIpc(
+            "run_smart_assistant",
+            JSON.stringify({
+              action: "copilot_test_provider",
+              provider: {
+                kind: draft.kind,
+                baseUrl: draft.baseUrl,
+                model: draft.model,
+                apiKey: draft.apiKey,
+                reasoningEffort: canReason ? draft.reasoningEffort : "",
+                allowLanLocal: draft.allowLanLocal,
+              },
+            })
+          )
         );
         if (statusEl) statusEl.textContent = String(res?.message || "연결 확인 완료");
       } catch (err) {
@@ -828,14 +1022,9 @@
     async function commitDialog() {
       const statusEl = byId("copilot-model-status");
       const draft = readDraftProvider();
-
-      if (draft.prov.isLocal) {
-        if (!draft.baseUrl || !isValidLocalEndpoint(draft.baseUrl)) {
-          if (statusEl) statusEl.textContent = "로컬 서버는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트> 주소만 허용됩니다.";
-          return;
-        }
-      } else if (!draft.baseUrl || !draft.baseUrl.startsWith("https://")) {
-        if (statusEl) statusEl.textContent = "원격 제공자는 https:// 엔드포인트만 허용됩니다.";
+      const urlErr = validateDraftEndpoint(draft);
+      if (urlErr) {
+        if (statusEl) statusEl.textContent = urlErr;
         return;
       }
       if (draft.prov.requiresKey && !draft.apiKey) {
@@ -848,7 +1037,9 @@
       if (!isEnterpriseLocked() && (discovered.length === 0 || draft.typedKey)) {
         if (statusEl && !chosenModel) statusEl.textContent = "제공자 API에서 사용 가능한 모델을 불러오는 중…";
         try {
-          const liveList = await discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, Boolean(chosenModel));
+          const liveList = await withDraftNetworkPrefs(draft, () =>
+            discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, Boolean(chosenModel), draft.allowLanLocal)
+          );
           if (liveList.length > 0) discovered = liveList;
         } catch (err) {
           if (!chosenModel) {
@@ -872,6 +1063,8 @@
       providerBaseUrl = draft.baseUrl;
       providerModel = chosenModel;
       reasoningEffort = draft.reasoningEffort;
+      allowLanLocal = draft.allowLanLocal;
+      useSystemProxy = draft.useSystemProxy;
 
       urlsByProvider.set(draft.kind, providerBaseUrl);
       modelsByProvider.set(draft.kind, providerModel);
@@ -879,6 +1072,8 @@
         activeProvider: providerKind,
         activeModel: providerModel,
         reasoningEffort,
+        allowLanLocal,
+        useSystemProxy,
         urlsByProvider: { [draft.kind]: providerBaseUrl },
         modelsByProvider: { [draft.kind]: providerModel },
       };
@@ -988,6 +1183,8 @@
         byId("copilot-provider-url")?.addEventListener("input", markDialogDirty);
         byId("copilot-provider-key")?.addEventListener("input", markDialogDirty);
         byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
+        byId("copilot-system-proxy-toggle")?.addEventListener("change", markDialogDirty);
+        byId("copilot-lan-local-toggle")?.addEventListener("change", markDialogDirty);
         byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
           markDialogDirty();
           const kind = byId("copilot-provider-kind")?.value || "openai";
@@ -1057,6 +1254,7 @@
       getFastProviderPayload,
       getContextWindow: () => catalog.getModelContextWindow(providerKind, providerModel, discoveredByProvider),
       getEnterprisePolicy: () => enterprisePolicy,
+      isSystemProxyDetected: () => systemProxyDetected,
       closeMenu,
       repositionMenu: () => {
         if (isMenuOpen) positionMenu();

@@ -47,7 +47,11 @@ pub const KEYCHAIN_NOTICE_DELETE_FAILED: &str = "시스템 키체인에서 API �
 
 static SHARED_STORE: OnceLock<CopilotSharedStore> = OnceLock::new();
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+fn default_use_system_proxy() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct CopilotPrefsDisk {
     pub active_provider: String,
@@ -58,6 +62,26 @@ pub struct CopilotPrefsDisk {
     pub fast_models_by_provider: BTreeMap<String, String>,
     pub keychain_enabled: bool,
     pub keychain_providers: Vec<String>,
+    pub allow_lan_local: bool,
+    #[serde(default = "default_use_system_proxy")]
+    pub use_system_proxy: bool,
+}
+
+impl Default for CopilotPrefsDisk {
+    fn default() -> Self {
+        Self {
+            active_provider: String::new(),
+            active_model: String::new(),
+            reasoning_effort: String::new(),
+            urls_by_provider: BTreeMap::new(),
+            models_by_provider: BTreeMap::new(),
+            fast_models_by_provider: BTreeMap::new(),
+            keychain_enabled: false,
+            keychain_providers: Vec::new(),
+            allow_lan_local: false,
+            use_system_proxy: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -87,6 +111,8 @@ pub struct CopilotSharedInput {
     pub models_by_provider: Option<BTreeMap<String, String>>,
     pub fast_models_by_provider: Option<BTreeMap<String, String>>,
     pub keychain_enabled: Option<bool>,
+    pub allow_lan_local: Option<bool>,
+    pub use_system_proxy: Option<bool>,
     pub key_updates: Option<BTreeMap<String, KeyPatchEntry>>,
     pub discovered_updates: Option<BTreeMap<String, Vec<SharedDiscoveredModel>>>,
     pub keys_by_provider: Option<BTreeMap<String, String>>,
@@ -105,6 +131,9 @@ pub struct CopilotSharedSnapshot {
     pub fast_models_by_provider: BTreeMap<String, String>,
     pub keychain_enabled: bool,
     pub keychain_notice: String,
+    pub allow_lan_local: bool,
+    pub use_system_proxy: bool,
+    pub system_proxy_detected: bool,
     pub keys_by_provider: BTreeMap<String, String>,
     pub key_urls_by_provider: BTreeMap<String, String>,
     pub discovered_by_provider: BTreeMap<String, Vec<SharedDiscoveredModel>>,
@@ -136,6 +165,9 @@ impl CopilotSharedState {
             fast_models_by_provider: self.prefs.fast_models_by_provider.clone(),
             keychain_enabled: self.prefs.keychain_enabled,
             keychain_notice: self.keychain_notice.clone(),
+            allow_lan_local: self.prefs.allow_lan_local,
+            use_system_proxy: self.prefs.use_system_proxy,
+            system_proxy_detected: false,
             keys_by_provider: self.keys_by_provider.clone(),
             key_urls_by_provider: self.key_urls_by_provider.clone(),
             discovered_by_provider: self.discovered_by_provider.clone(),
@@ -416,6 +448,8 @@ impl CopilotPrefsDisk {
             fast_models_by_provider,
             keychain_enabled: self.keychain_enabled,
             keychain_providers,
+            allow_lan_local: self.allow_lan_local,
+            use_system_proxy: self.use_system_proxy,
         })
     }
 }
@@ -517,6 +551,8 @@ struct PreparedPatch {
     models_patch: Option<Vec<(String, Option<String>)>>,
     fast_models_patch: Option<Vec<(String, Option<String>)>>,
     keychain_enabled: Option<bool>,
+    allow_lan_local: Option<bool>,
+    use_system_proxy: Option<bool>,
     key_patches: Option<Vec<KeyUpdateOp>>,
     discovered_patches: Option<Vec<(String, Vec<SharedDiscoveredModel>)>>,
     full_keys: Option<BTreeMap<String, String>>,
@@ -559,6 +595,8 @@ fn prepare_patch(input: &CopilotSharedInput) -> Result<PreparedPatch, String> {
             .map(|m| validate_provider_map_patch(m, fast_text))
             .transpose()?,
         keychain_enabled: input.keychain_enabled,
+        allow_lan_local: input.allow_lan_local,
+        use_system_proxy: input.use_system_proxy,
         key_patches: input
             .key_updates
             .as_ref()
@@ -708,7 +746,9 @@ impl CopilotSharedStore {
             || patch.urls_patch.is_some()
             || patch.models_patch.is_some()
             || patch.fast_models_patch.is_some()
-            || requested_keychain.is_some();
+            || requested_keychain.is_some()
+            || patch.allow_lan_local.is_some()
+            || patch.use_system_proxy.is_some();
 
         let mut next_prefs = state.prefs.clone();
         if let Some(p) = patch.active_provider {
@@ -719,6 +759,12 @@ impl CopilotSharedStore {
         }
         if let Some(e) = patch.reasoning_effort {
             next_prefs.reasoning_effort = e;
+        }
+        if let Some(allow_lan) = patch.allow_lan_local {
+            next_prefs.allow_lan_local = allow_lan;
+        }
+        if let Some(use_proxy) = patch.use_system_proxy {
+            next_prefs.use_system_proxy = use_proxy;
         }
         if let Some(ops) = patch.urls_patch {
             apply_string_patch(&mut next_prefs.urls_by_provider, ops)?;
@@ -915,6 +961,19 @@ fn shared_store() -> &'static CopilotSharedStore {
     SHARED_STORE.get_or_init(CopilotSharedStore::default)
 }
 
+/// Returns `(allow_lan_local, use_system_proxy)` from the in-memory shared store.
+/// Defaults to `(false, true)` before initialization or disk load; never panics or touches disk.
+pub fn current_network_prefs() -> (bool, bool) {
+    let Some(store) = SHARED_STORE.get() else {
+        return (false, true);
+    };
+    let guard = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
+    if !guard.disk_loaded {
+        return (false, true);
+    }
+    (guard.prefs.allow_lan_local, guard.prefs.use_system_proxy)
+}
+
 fn app_data_root(app: &AppHandle) -> Result<PathBuf, IpcError> {
     app.path()
         .app_data_dir()
@@ -926,6 +985,8 @@ fn attach_enterprise_policy(
     root: &Path,
 ) -> CopilotSharedSnapshot {
     let env = enterprise_policy::EnterpriseEnv::from_process();
+    snapshot.system_proxy_detected =
+        env.https_proxy.is_some() || env.http_proxy.is_some() || env.all_proxy.is_some();
     snapshot.enterprise = enterprise_policy::load_enterprise_policy(&env, Some(root))
         .ok()
         .and_then(|policy| policy.view());

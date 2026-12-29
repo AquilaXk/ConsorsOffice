@@ -727,3 +727,615 @@ fn mandatory_redacts_instructions_and_block_egress_audits_detected_count_and_fai
         ConsorsOfficeError::SecurityViolation(_)
     ));
 }
+
+#[test]
+fn azure_openai_allows_strict_api_version_query_uses_api_key_header_and_masks_secret() {
+    use consorsoffice_app::copilot::providers::{
+        build_provider_headers, chat_endpoint_target, models_endpoint_target,
+    };
+    use consorsoffice_app::copilot::ssrf::{
+        validate_endpoint_query, validate_remote_https_target_with_options,
+    };
+    use consorsoffice_app::copilot::types::{ProviderConfig, ProviderKind};
+    use consorsoffice_app::copilot::wire_error::mask_secrets;
+
+    // 1. Provider kind parsing & metadata.
+    assert_eq!(
+        ProviderKind::parse("azure_openai").unwrap(),
+        ProviderKind::AzureOpenAi
+    );
+    assert_eq!(
+        ProviderKind::parse("azure").unwrap(),
+        ProviderKind::AzureOpenAi
+    );
+    assert_eq!(ProviderKind::AzureOpenAi.as_id(), "azure_openai");
+    assert_eq!(ProviderKind::AzureOpenAi.display_name(), "Azure OpenAI");
+    assert!(ProviderKind::AzureOpenAi.requires_api_key());
+    assert!(!ProviderKind::AzureOpenAi.is_local_loopback());
+
+    // 2. Strict query allow-list.
+    assert_eq!(
+        validate_endpoint_query("api-version=2024-10-21").unwrap(),
+        "api-version=2024-10-21"
+    );
+    assert_eq!(
+        validate_endpoint_query("api-version=2024-12-01-preview").unwrap(),
+        "api-version=2024-12-01-preview"
+    );
+    for bad_q in [
+        "",
+        "x=1",
+        "key=secret",
+        "api_key=secret",
+        "api-version=",
+        "api-version=2024-10-21&foo=bar",
+        "api-version=2024-10-21?foo=bar",
+        "API-VERSION=2024-10-21",
+        "api-version=2024%2d10",
+    ] {
+        assert!(
+            validate_endpoint_query(bad_q).is_err(),
+            "must reject query {bad_q:?}"
+        );
+    }
+    let long_q = format!("api-version={}", "a".repeat(65));
+    assert!(validate_endpoint_query(&long_q).is_err());
+
+    // 3. Endpoint resolution keeps ?api-version= attached AFTER path suffix.
+    let azure_provider = ProviderConfig {
+        kind: ProviderKind::AzureOpenAi,
+        base_url: "https://1.1.1.1/openai/deployments/gpt-4o?api-version=2024-10-21".to_string(),
+        model: "gpt-4o".to_string(),
+        api_key: "az-test-secret-001".to_string(),
+        reasoning_effort: None,
+    };
+    let chat_ep = validate_remote_https_target_with_options(
+        &azure_provider.base_url,
+        chat_endpoint_target(&azure_provider, false),
+        NetworkMode::Cloud,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        chat_ep.path,
+        "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21"
+    );
+    assert_eq!(
+        chat_ep.url,
+        "https://1.1.1.1/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21"
+    );
+
+    let models_ep = validate_remote_https_target_with_options(
+        &azure_provider.base_url,
+        models_endpoint_target(&azure_provider),
+        NetworkMode::Cloud,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(models_ep.path, "/openai/models?api-version=2024-10-21");
+
+    // Empty / /openai base URL resolves deployment from provider.model.
+    let root_ep = validate_remote_https_target_with_options(
+        "https://1.1.1.1/openai?api-version=2024-12-01-preview",
+        chat_endpoint_target(&azure_provider, false),
+        NetworkMode::Cloud,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        root_ep.path,
+        "/openai/deployments/gpt-4o/chat/completions?api-version=2024-12-01-preview"
+    );
+
+    let v1_ep = validate_remote_https_target_with_options(
+        "https://1.1.1.1/openai/v1?api-version=2024-10-21",
+        chat_endpoint_target(&azure_provider, false),
+        NetworkMode::Cloud,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        v1_ep.path,
+        "/openai/v1/chat/completions?api-version=2024-10-21"
+    );
+
+    // Reject arbitrary query strings via full URL validation.
+    for bad_url in [
+        "https://1.1.1.1/openai/deployments/gpt-4o?key=secret",
+        "https://1.1.1.1/openai/deployments/gpt-4o?x=1",
+        "https://1.1.1.1/openai/deployments/gpt-4o?api-version=2024-10-21&x=1",
+        "https://1.1.1.1/openai/deployments/gpt-4o?api-version=2024-10-21#frag",
+    ] {
+        assert!(
+            validate_remote_https_target_with_options(
+                bad_url,
+                chat_endpoint_target(&azure_provider, false),
+                NetworkMode::Cloud,
+                false,
+                false,
+            )
+            .is_err(),
+            "must reject {bad_url}"
+        );
+    }
+
+    // 4. api-key header emission for AzureOpenAi and Azure-hosted RemoteHttps.
+    assert_eq!(
+        build_provider_headers(&azure_provider).unwrap(),
+        vec![("api-key".to_string(), "az-test-secret-001".to_string())]
+    );
+    let remote_azure_host = ProviderConfig {
+        kind: ProviderKind::RemoteHttps,
+        base_url: "https://myres.openai.azure.com/openai/deployments/gpt4?api-version=2024-10-21"
+            .to_string(),
+        model: "gpt4".to_string(),
+        api_key: "az-remote-key".to_string(),
+        reasoning_effort: None,
+    };
+    assert_eq!(
+        build_provider_headers(&remote_azure_host).unwrap(),
+        vec![("api-key".to_string(), "az-remote-key".to_string())]
+    );
+    let remote_azure_cog = ProviderConfig {
+        kind: ProviderKind::RemoteHttps,
+        base_url: "https://myres.cognitiveservices.azure.com/openai/v1".to_string(),
+        model: "gpt4".to_string(),
+        api_key: "az-cog-key".to_string(),
+        reasoning_effort: None,
+    };
+    assert_eq!(
+        build_provider_headers(&remote_azure_cog).unwrap(),
+        vec![("api-key".to_string(), "az-cog-key".to_string())]
+    );
+    let remote_generic = ProviderConfig {
+        kind: ProviderKind::RemoteHttps,
+        base_url: "https://1.1.1.1/v1".to_string(),
+        model: "m1".to_string(),
+        api_key: "generic-key".to_string(),
+        reasoning_effort: None,
+    };
+    assert_eq!(
+        build_provider_headers(&remote_generic).unwrap(),
+        vec![(
+            "Authorization".to_string(),
+            "Bearer generic-key".to_string()
+        )]
+    );
+
+    // 5. End-to-end copilot_run with AzureOpenAi validates api-key header and ?api-version= path.
+    type CapturedReq = (Vec<(String, String)>, String);
+    let seen_headers: Mutex<Vec<CapturedReq>> = Mutex::new(Vec::new());
+    let llm = |req: &CopilotLlmRequest| {
+        seen_headers
+            .lock()
+            .unwrap()
+            .push((req.headers.clone(), req.path.clone()));
+        Ok(ok_openai_reply("Azure 확인"))
+    };
+    let writers = ShellWriters {
+        llm: Some(&llm),
+        ..ShellWriters::default()
+    };
+    let azure_run = r#"{
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약",
+        "provider": {
+            "kind": "azure_openai",
+            "baseUrl": "https://1.1.1.1/openai/deployments/gpt-4o?api-version=2024-10-21",
+            "model": "gpt-4o",
+            "apiKey": "az-e2e-key-xyz"
+        }
+    }"#;
+    let out = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        azure_run,
+        "w-azure",
+        writers,
+    )
+    .unwrap();
+    assert!(out.contains("Azure 확인"), "{out}");
+    let captured = seen_headers.lock().unwrap();
+    assert_eq!(captured.len(), 1);
+    assert_eq!(
+        captured[0].0,
+        vec![("api-key".to_string(), "az-e2e-key-xyz".to_string())]
+    );
+    assert_eq!(
+        captured[0].1,
+        "/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21"
+    );
+
+    // 6. mask_secrets redacts api-key, x-api-key (plain and quoted JSON), and Basic auth headers.
+    assert_eq!(
+        mask_secrets("failed api-key: azsecret1234567890 on server"),
+        "failed api-key: [REDACTED] on server"
+    );
+    assert_eq!(
+        mask_secrets("api-key=azsecret1234567890&status=401"),
+        "api-key=[REDACTED]&status=401"
+    );
+    assert_eq!(
+        mask_secrets(r#"{"api-key": "azsecret1234567890", "ok": false}"#),
+        r#"{"api-key": "[REDACTED]", "ok": false}"#
+    );
+    assert_eq!(
+        mask_secrets(r#"api-key: "azsecret1234567890""#),
+        r#"api-key: "[REDACTED]""#
+    );
+    assert_eq!(
+        mask_secrets("x-api-key: mysecretvalue987654"),
+        "x-api-key: [REDACTED]"
+    );
+    assert_eq!(
+        mask_secrets("API-KEY: UPPERCASEKEY123"),
+        "API-KEY: [REDACTED]"
+    );
+    assert_eq!(
+        mask_secrets("Proxy-Authorization: Basic dXNlcjpwYXNzMTIz rejected"),
+        "Proxy-Authorization: Basic [REDACTED] rejected"
+    );
+    assert_eq!(
+        mask_secrets("basic error occurred on proxy"),
+        "basic error occurred on proxy"
+    );
+}
+
+#[test]
+fn opt_in_lan_local_and_proxy_dns_deferral_enforce_strict_boundaries() {
+    use consorsoffice_app::copilot::ssrf::{
+        validate_local_http_target_with_options, validate_provider_target_with_options,
+        validate_remote_https_target_with_options,
+    };
+
+    let target = EndpointTarget::OpenAiChat {
+        default_prefix: "/v1",
+    };
+
+    // Default (allow_lan_local = false) rejects LAN HTTP & LAN HTTPS in Cloud mode.
+    assert!(
+        validate_local_http_target_with_options("http://192.168.1.50:11434/v1", target, false)
+            .is_err()
+    );
+    assert!(validate_remote_https_target_with_options(
+        "https://192.168.1.50/v1",
+        target,
+        NetworkMode::Cloud,
+        false,
+        false,
+    )
+    .is_err());
+
+    // Opt-in LAN (allow_lan_local = true) accepts RFC1918 & ULA, still rejects IMDS/CGNAT/127.0.0.2/mapped/public HTTP.
+    for ok_http in [
+        "http://127.0.0.1:11434/v1",
+        "http://[::1]:11434/v1",
+        "http://10.0.0.5:11434/v1",
+        "http://172.16.2.10:1234/v1",
+        "http://192.168.1.50:11434/v1",
+        "http://[fd00::1]:11434/v1",
+    ] {
+        assert!(
+            validate_local_http_target_with_options(ok_http, target, true).is_ok(),
+            "allow_lan_local=true must accept {ok_http}"
+        );
+    }
+    for bad_http in [
+        "http://169.254.169.254:11434/v1",
+        "http://100.64.0.1:11434/v1",
+        "http://127.0.0.2:11434/v1",
+        "http://[::ffff:192.168.1.1]:11434/v1",
+        "http://[fe80::1]:11434/v1",
+        "http://0.0.0.0:11434/v1",
+        "http://1.1.1.1:11434/v1",
+        "http://192.168.1.50/v1", // missing explicit port
+    ] {
+        assert!(
+            validate_local_http_target_with_options(bad_http, target, true).is_err(),
+            "allow_lan_local=true must reject {bad_http}"
+        );
+    }
+
+    // Remote HTTPS with allow_lan_local=true accepts RFC1918/ULA/public, rejects IMDS/CGNAT/127.0.0.2/mapped.
+    assert!(validate_remote_https_target_with_options(
+        "https://192.168.1.50/v1",
+        target,
+        NetworkMode::Cloud,
+        true,
+        false,
+    )
+    .is_ok());
+    assert!(validate_remote_https_target_with_options(
+        "https://[fd00::1]/v1",
+        target,
+        NetworkMode::Cloud,
+        true,
+        false,
+    )
+    .is_ok());
+    for bad_https in [
+        "https://169.254.169.254/v1",
+        "https://100.64.0.1/v1",
+        "https://127.0.0.2/v1",
+        "https://[::ffff:192.168.1.1]/v1",
+    ] {
+        assert!(
+            validate_remote_https_target_with_options(
+                bad_https,
+                target,
+                NetworkMode::Cloud,
+                true,
+                false,
+            )
+            .is_err(),
+            "must still reject {bad_https}"
+        );
+    }
+
+    // Admin LoopbackOnly always overrides allow_lan_local=true.
+    assert!(validate_provider_target_with_options(
+        true,
+        "http://192.168.1.50:11434/v1",
+        target,
+        NetworkMode::LoopbackOnly,
+        true,
+        false,
+    )
+    .is_err());
+
+    // Untrusted JSON provider.allowLanLocal=true MUST NOT widen host-enforced guard.allow_lan_local=false.
+    let llm = |_req: &CopilotLlmRequest| Ok(ok_openai_reply("LAN 확인"));
+    let lan_payload = r#"{
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약",
+        "provider": {
+            "kind": "ollama",
+            "baseUrl": "http://192.168.1.50:11434/v1",
+            "model": "llama3",
+            "allowLanLocal": true
+        }
+    }"#;
+    let cloud_writers = ShellWriters {
+        llm: Some(&llm),
+        ..ShellWriters::default()
+    };
+    assert!(matches!(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            lan_payload,
+            "w-lan-untrusted",
+            cloud_writers,
+        )
+        .unwrap_err(),
+        ConsorsOfficeError::SecurityViolation(_)
+    ));
+    let lan_allowed_guard = CopilotEnterpriseGuard {
+        network_mode: NetworkMode::Cloud,
+        allow_lan_local: true,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let lan_allowed_writers = ShellWriters {
+        llm: Some(&llm),
+        copilot_enterprise: Some(&lan_allowed_guard),
+        ..ShellWriters::default()
+    };
+    assert!(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            lan_payload,
+            "w-lan",
+            lan_allowed_writers,
+        )
+        .is_ok()
+    );
+    let lb_guard = CopilotEnterpriseGuard {
+        network_mode: NetworkMode::LoopbackOnly,
+        allow_lan_local: true,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let lb_writers = ShellWriters {
+        llm: Some(&llm),
+        copilot_enterprise: Some(&lb_guard),
+        ..ShellWriters::default()
+    };
+    assert!(matches!(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            lan_payload,
+            "w-lan-lb",
+            lb_writers,
+        )
+        .unwrap_err(),
+        ConsorsOfficeError::SecurityViolation(_)
+    ));
+
+    // Proxy DNS deferral: unresolvable public-looking hostname allowed ONLY when Cloud && proxy_active=true.
+    let unresolvable = "https://corp-proxy-only.invalid/v1";
+    assert!(validate_remote_https_target_with_options(
+        unresolvable,
+        target,
+        NetworkMode::Cloud,
+        false,
+        false,
+    )
+    .is_err());
+    let deferred = validate_remote_https_target_with_options(
+        unresolvable,
+        target,
+        NetworkMode::Cloud,
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(deferred.resolved_addrs.is_empty());
+    assert!(validate_remote_https_target_with_options(
+        unresolvable,
+        target,
+        NetworkMode::LanOnly,
+        true,
+        true,
+    )
+    .is_err());
+    assert!(validate_remote_https_target_with_options(
+        unresolvable,
+        target,
+        NetworkMode::LoopbackOnly,
+        true,
+        true,
+    )
+    .is_err());
+    for blocked_host in [
+        "https://server.local/v1",
+        "https://localhost/v1",
+        "https://169.254.169.254/v1",
+    ] {
+        assert!(
+            validate_remote_https_target_with_options(
+                blocked_host,
+                target,
+                NetworkMode::Cloud,
+                true,
+                true,
+            )
+            .is_err(),
+            "proxy DNS deferral must reject {blocked_host}"
+        );
+    }
+
+    // Non-boolean allowLanLocal fails closed.
+    let bad_flag = r#"{
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "요약",
+        "provider": {
+            "kind": "ollama",
+            "baseUrl": "http://127.0.0.1:11434/v1",
+            "model": "llama3",
+            "allowLanLocal": "yes"
+        }
+    }"#;
+    assert!(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            bad_flag,
+            "w-lan-bad",
+            cloud_writers,
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn lan_local_http_still_enforces_pii_protection_and_azure_emits_native_tools() {
+    let seen_bodies: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let llm = |req: &CopilotLlmRequest| {
+        seen_bodies.lock().unwrap().push(req.body_json.clone());
+        Ok(ok_openai_reply("확인"))
+    };
+    let writers = ShellWriters {
+        llm: Some(&llm),
+        ..ShellWriters::default()
+    };
+
+    // 1. LAN HTTP (192.168.1.50) crosses the network, so PII must still be redacted unlike 127.0.0.1.
+    let lan_guard = CopilotEnterpriseGuard {
+        allow_lan_local: true,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let lan_writers = ShellWriters {
+        llm: Some(&llm),
+        copilot_enterprise: Some(&lan_guard),
+        ..ShellWriters::default()
+    };
+    let lan_pii_payload = r#"{
+        "action": "copilot_run",
+        "mode": "ask",
+        "module": "DOC",
+        "prompt": "담당자 alice@corp.example 에게 전달",
+        "provider": {
+            "kind": "ollama",
+            "baseUrl": "http://192.168.1.50:11434/v1",
+            "model": "llama3",
+            "allowLanLocal": true
+        }
+    }"#;
+    let out = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        lan_pii_payload,
+        "w-lan-pii",
+        lan_writers,
+    )
+    .unwrap();
+    assert!(out.contains("\"piiProtected\":true"), "{out}");
+    {
+        let bodies = seen_bodies.lock().unwrap();
+        assert_eq!(bodies.len(), 1);
+        assert!(
+            !bodies[0].contains("alice@corp.example"),
+            "raw PII must not cross LAN unmasked: {}",
+            bodies[0]
+        );
+    }
+
+    // 2. Under BlockEgress, PII to LAN HTTP is blocked before transport.
+    let block_guard = CopilotEnterpriseGuard {
+        pii_mode: PiiMode::BlockEgress,
+        allow_lan_local: true,
+        ..CopilotEnterpriseGuard::default()
+    };
+    let block_writers = ShellWriters {
+        llm: Some(&llm),
+        copilot_enterprise: Some(&block_guard),
+        ..ShellWriters::default()
+    };
+    assert!(matches!(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            lan_pii_payload,
+            "w-lan-block",
+            block_writers,
+        )
+        .unwrap_err(),
+        ConsorsOfficeError::SecurityViolation(_)
+    ));
+
+    // 3. Azure OpenAI edit mode emits native "tools" schema (matching uses_native_tools).
+    let azure_edit_payload = r#"{
+        "action": "copilot_run",
+        "mode": "edit",
+        "module": "HWP",
+        "prompt": "첫 문단을 굵게 서식 적용",
+        "context": {
+            "doc": {
+                "paragraphs": ["첫째 문단입니다"]
+            }
+        },
+        "provider": {
+            "kind": "azure_openai",
+            "baseUrl": "https://1.1.1.1/openai/deployments/gpt-4o?api-version=2024-10-21",
+            "model": "gpt-4o",
+            "apiKey": "az-tools-key"
+        }
+    }"#;
+    let _ = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        azure_edit_payload,
+        "w-az-tools",
+        writers,
+    )
+    .unwrap();
+    let bodies = seen_bodies.lock().unwrap();
+    let azure_body = bodies.last().unwrap();
+    assert!(
+        azure_body.contains("\"tools\":[") && azure_body.contains("emit_copilot_turn"),
+        "AzureOpenAi edit request must emit native tools: {azure_body}"
+    );
+}

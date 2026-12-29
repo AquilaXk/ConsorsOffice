@@ -55,13 +55,21 @@
     return /^[a-z0-9:.-]+$/.test(s) ? s : "";
   }
 
+  const ENDPOINT_QUERY_RE = /^api-version=[A-Za-z0-9._-]{1,64}$/;
+
   function cleanEnterpriseUrl(val, provider) {
     const s = cleanBoundedStr(val, MAX_URL_BYTES);
-    if (!s || /[\\@?#\s]/.test(s)) return "";
-    if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") {
-      return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(s) ? s : "";
+    if (!s || /[\\@#%\s]/.test(s)) return "";
+    const qIdx = s.indexOf("?");
+    const base = qIdx >= 0 ? s.slice(0, qIdx) : s;
+    if (qIdx >= 0) {
+      const query = s.slice(qIdx + 1);
+      if (!ENDPOINT_QUERY_RE.test(query)) return "";
     }
-    return s.startsWith("https://") ? s : "";
+    if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") {
+      return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(base) ? s : "";
+    }
+    return base.startsWith("https://") ? s : "";
   }
 
   const VALID_PII_MODES = new Set(["optional", "mandatory", "block_egress"]);
@@ -100,6 +108,7 @@
       && networkMode === "cloud"
       && !auditLogEnabled
       && !raw.proxyConfigured
+      && !raw.proxyLockedByAdmin
       && !raw.caBundleConfigured
     ) {
       return null;
@@ -117,6 +126,7 @@
       networkMode,
       auditLogEnabled,
       proxyConfigured: raw.proxyConfigured === true,
+      proxyLockedByAdmin: raw.proxyLockedByAdmin === true,
       caBundleConfigured: raw.caBundleConfigured === true,
       source,
     };
@@ -281,6 +291,12 @@
       if (typeof src.instantApply === "boolean") {
         out.instantApply = src.instantApply;
       }
+      if (typeof src.allowLanLocal === "boolean") {
+        out.allowLanLocal = src.allowLanLocal;
+      }
+      if (typeof src.useSystemProxy === "boolean") {
+        out.useSystemProxy = src.useSystemProxy;
+      }
       return out;
     }
 
@@ -333,11 +349,14 @@
       const enterprise = cleanEnterprisePolicy(raw.enterprise);
       return {
         ...prefs,
+        allowLanLocal: raw.allowLanLocal === true,
+        useSystemProxy: typeof raw.useSystemProxy === "boolean" ? raw.useSystemProxy : true,
         keysByProvider,
         keyUrlsByProvider,
         discoveredByProvider,
         keychainEnabled: Boolean(raw.keychainEnabled),
         keychainNotice,
+        systemProxyDetected: Boolean(raw.systemProxyDetected),
         includeSecrets: true,
         ...(enterprise ? { enterprise } : {}),
       };
@@ -359,6 +378,12 @@
       }
       if (Object.hasOwn(src, "keychainEnabled") && typeof src.keychainEnabled === "boolean") {
         out.keychainEnabled = src.keychainEnabled;
+      }
+      if (Object.hasOwn(src, "allowLanLocal") && typeof src.allowLanLocal === "boolean") {
+        out.allowLanLocal = src.allowLanLocal;
+      }
+      if (Object.hasOwn(src, "useSystemProxy") && typeof src.useSystemProxy === "boolean") {
+        out.useSystemProxy = src.useSystemProxy;
       }
       if (Object.hasOwn(src, "instantApply") && typeof src.instantApply === "boolean") {
         out.instantApply = src.instantApply;
@@ -395,6 +420,8 @@
     function applyPatchToFallbackPrefs(current, patch) {
       const base = current || sanitizePrefsPayload({});
       const nextInstant = Object.hasOwn(patch, "instantApply") ? patch.instantApply : base.instantApply;
+      const nextAllowLan = Object.hasOwn(patch, "allowLanLocal") ? patch.allowLanLocal : base.allowLanLocal;
+      const nextUseProxy = Object.hasOwn(patch, "useSystemProxy") ? patch.useSystemProxy : base.useSystemProxy;
       return sanitizePrefsPayload({
         activeProvider: Object.hasOwn(patch, "activeProvider") ? patch.activeProvider : base.activeProvider,
         activeModel: Object.hasOwn(patch, "activeModel") ? patch.activeModel : base.activeModel,
@@ -402,6 +429,8 @@
         urlsByProvider: patch.urlsByProvider ? mergeMapPatch(base.urlsByProvider, patch.urlsByProvider) : base.urlsByProvider,
         modelsByProvider: patch.modelsByProvider ? mergeMapPatch(base.modelsByProvider, patch.modelsByProvider) : base.modelsByProvider,
         fastModelsByProvider: patch.fastModelsByProvider ? mergeMapPatch(base.fastModelsByProvider, patch.fastModelsByProvider) : base.fastModelsByProvider,
+        ...(typeof nextAllowLan === "boolean" ? { allowLanLocal: nextAllowLan } : {}),
+        ...(typeof nextUseProxy === "boolean" ? { useSystemProxy: nextUseProxy } : {}),
         ...(typeof nextInstant === "boolean" ? { instantApply: nextInstant } : {}),
       });
     }

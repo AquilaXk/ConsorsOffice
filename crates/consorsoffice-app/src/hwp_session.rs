@@ -1272,6 +1272,101 @@ fn try_dispatch_query(
             let styles = parse_raw_json_value(&raw)?;
             Ok(json!({ "ok": true, "styles": styles }))
         })),
+        "getCharProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let char_offset = get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session.get_char_properties_json(section, para, char_offset)?;
+                    let properties = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "properties": properties }))
+                },
+            ))
+        }
+        "getCellCharProperties" => {
+            let (section, para, table_index, row, col, cell_para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp)) => (s, p, t, r, c, cp),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            let char_offset = get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session.get_cell_char_properties_json(
+                        section,
+                        para,
+                        table_index,
+                        row,
+                        col,
+                        cell_para,
+                        char_offset,
+                    )?;
+                    let properties = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "properties": properties }))
+                },
+            ))
+        }
+        "getCellParaProperties" => {
+            let (section, para, table_index, row, col, cell_para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp)) => (s, p, t, r, c, cp),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let raw = session.get_cell_para_properties_json(
+                        section,
+                        para,
+                        table_index,
+                        row,
+                        col,
+                        cell_para,
+                    )?;
+                    let properties = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "properties": properties }))
+                },
+            ))
+        }
         "getParaProperties" => {
             let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
                 Ok(v) => v,
@@ -1287,10 +1382,7 @@ fn try_dispatch_query(
                 owner,
                 now,
                 move |session| {
-                    let raw = session
-                        .editor()
-                        .get_para_properties_json(section, para)
-                        .map_err(map_session_command_error)?;
+                    let raw = session.get_para_properties_extended_json(section, para)?;
                     let properties = parse_raw_json_value(&raw)?;
                     Ok(json!({ "ok": true, "properties": properties }))
                 },
@@ -1939,10 +2031,7 @@ fn try_dispatch_mutation(
                 now,
                 delta_opts,
                 move |session| {
-                    let raw = session
-                        .editor_mut()
-                        .apply_char_format_json(&spec_json)
-                        .map_err(map_session_command_error)?;
+                    let raw = session.apply_char_format_extended(&spec_json)?;
                     Ok(Some(parse_raw_json_value(&raw)?))
                 },
             ))
@@ -1959,10 +2048,169 @@ fn try_dispatch_mutation(
                 now,
                 delta_opts,
                 move |session| {
-                    let raw = session
-                        .editor_mut()
-                        .apply_para_format_json(&spec_json)
-                        .map_err(map_session_command_error)?;
+                    let raw = session.apply_para_format_extended(&spec_json)?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "applyCharFormatInCell" => {
+            let (section, para, table_index, row, col, cell_para, start_char, end_char, props_json) =
+                match (
+                    req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                    req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                    req_usize(obj, &["tableIndex", "table_index", "table"]),
+                    req_usize(obj, &["row"]),
+                    req_usize(obj, &["col"]),
+                    req_usize(obj, &["cellPara", "cell_para"]),
+                    req_usize(obj, &["startChar", "start_char", "start"]),
+                    req_usize(obj, &["endChar", "end_char", "end"]),
+                    req_json_string_or_value(obj, &["props", "propsJson", "format", "spec"]),
+                ) {
+                    (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(st), Ok(en), Ok(pj)) => {
+                        (s, p, t, r, c, cp, st, en, pj)
+                    }
+                    (Err(e), _, _, _, _, _, _, _, _)
+                    | (_, Err(e), _, _, _, _, _, _, _)
+                    | (_, _, Err(e), _, _, _, _, _, _)
+                    | (_, _, _, Err(e), _, _, _, _, _)
+                    | (_, _, _, _, Err(e), _, _, _, _)
+                    | (_, _, _, _, _, Err(e), _, _, _)
+                    | (_, _, _, _, _, _, Err(e), _, _)
+                    | (_, _, _, _, _, _, _, Err(e), _)
+                    | (_, _, _, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+                };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.apply_char_format_in_cell(
+                        section,
+                        para,
+                        table_index,
+                        row,
+                        col,
+                        cell_para,
+                        start_char,
+                        end_char,
+                        &props_json,
+                    )?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "applyParaFormatInCell" => {
+            let (section, para, table_index, row, col, cell_para, props_json) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_json_string_or_value(obj, &["props", "propsJson", "format", "spec"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(pj)) => (s, p, t, r, c, cp, pj),
+                (Err(e), _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _)
+                | (_, _, _, Err(e), _, _, _)
+                | (_, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.apply_para_format_in_cell(
+                        section,
+                        para,
+                        table_index,
+                        row,
+                        col,
+                        cell_para,
+                        &props_json,
+                    )?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "splitParagraphInCell" => {
+            let (section, para, table_index, row, col, cell_para, char_offset) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+                req_usize(obj, &["charOffset", "char_offset", "offset"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp), Ok(o)) => (s, p, t, r, c, cp, o),
+                (Err(e), _, _, _, _, _, _)
+                | (_, Err(e), _, _, _, _, _)
+                | (_, _, Err(e), _, _, _, _)
+                | (_, _, _, Err(e), _, _, _)
+                | (_, _, _, _, Err(e), _, _)
+                | (_, _, _, _, _, Err(e), _)
+                | (_, _, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.split_paragraph_in_cell(
+                        section,
+                        para,
+                        table_index,
+                        row,
+                        col,
+                        cell_para,
+                        char_offset,
+                    )?;
+                    Ok(Some(parse_raw_json_value(&raw)?))
+                },
+            ))
+        }
+        "mergeParagraphInCell" => {
+            let (section, para, table_index, row, col, cell_para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+                req_usize(obj, &["tableIndex", "table_index", "table"]),
+                req_usize(obj, &["row"]),
+                req_usize(obj, &["col"]),
+                req_usize(obj, &["cellPara", "cell_para"]),
+            ) {
+                (Ok(s), Ok(p), Ok(t), Ok(r), Ok(c), Ok(cp)) => (s, p, t, r, c, cp),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let raw = session.merge_paragraph_in_cell(
+                        section,
+                        para,
+                        table_index,
+                        row,
+                        col,
+                        cell_para,
+                    )?;
                     Ok(Some(parse_raw_json_value(&raw)?))
                 },
             ))

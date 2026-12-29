@@ -12,6 +12,7 @@
     Object.freeze({ id: "mistral", label: "Mistral", shortLabel: "Mistral", defaultBaseUrl: "https://api.mistral.ai/v1", requiresKey: true, isLocal: false }),
     Object.freeze({ id: "groq", label: "Groq", shortLabel: "Groq", defaultBaseUrl: "https://api.groq.com/openai/v1", requiresKey: true, isLocal: false }),
     Object.freeze({ id: "xai", label: "xAI", shortLabel: "xAI", defaultBaseUrl: "https://api.x.ai/v1", requiresKey: true, isLocal: false }),
+    Object.freeze({ id: "azure_openai", label: "Azure OpenAI", shortLabel: "Azure OpenAI", defaultBaseUrl: "", requiresKey: true, isLocal: false }),
     Object.freeze({ id: "ollama", label: "Ollama (로컬)", shortLabel: "Ollama", defaultBaseUrl: "http://127.0.0.1:11434/v1", requiresKey: false, isLocal: true }),
     Object.freeze({ id: "lmstudio", label: "LM Studio (로컬)", shortLabel: "LM Studio", defaultBaseUrl: "http://127.0.0.1:1234/v1", requiresKey: false, isLocal: true }),
     Object.freeze({ id: "remote_https", label: "OpenAI 호환 HTTPS API", shortLabel: "호환 HTTPS", defaultBaseUrl: "", requiresKey: false, isLocal: false }),
@@ -20,6 +21,7 @@
 
   const PROVIDER_MAP = new Map(PROVIDERS.map((p) => [p.id, p]));
   PROVIDER_MAP.set("custom", PROVIDER_MAP.get("remote_https"));
+  PROVIDER_MAP.set("azure", PROVIDER_MAP.get("azure_openai"));
 
   const QUICK_PROVIDER_ITEMS = Object.freeze([
     Object.freeze({ kind: "openai", title: "OpenAI", subtitle: "api.openai.com" }),

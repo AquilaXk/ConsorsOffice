@@ -872,5 +872,41 @@ fn keychain_unavailable_or_write_failure_falls_back_to_ram_with_notice_and_no_pl
     assert_dir_has_no_secret(&dir_fail_set.0, "sk-fail-set-ram");
 }
 
+#[test]
+fn network_prefs_default_roundtrip_and_stay_backward_compatible_with_old_disk_json() {
+    let dir = TempDirGuard::new("net-prefs");
+    let store = CopilotSharedStore::default();
+
+    // Old copilot-prefs.json without allowLanLocal / useSystemProxy defaults to (false, true).
+    let old_json = r#"{"activeProvider":"openai","activeModel":"gpt-4o","reasoningEffort":"medium","urlsByProvider":{},"modelsByProvider":{},"fastModelsByProvider":{},"keychainEnabled":false,"keychainProviders":[]}"#;
+    fs::write(dir.0.join(PREFS_FILE_NAME), old_json).unwrap();
+    let loaded = store.get_at_dir(&dir.0).unwrap();
+    assert!(!loaded.allow_lan_local);
+    assert!(loaded.use_system_proxy);
+
+    // Updating both toggles persists atomically across restart.
+    let saved = store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                allow_lan_local: Some(true),
+                use_system_proxy: Some(false),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(saved.allow_lan_local);
+    assert!(!saved.use_system_proxy);
+
+    let disk_raw = fs::read_to_string(dir.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(disk_raw.contains("\"allowLanLocal\":true"), "{disk_raw}");
+    assert!(disk_raw.contains("\"useSystemProxy\":false"), "{disk_raw}");
+
+    let restarted = CopilotSharedStore::default();
+    let after_restart = restarted.get_at_dir(&dir.0).unwrap();
+    assert!(after_restart.allow_lan_local);
+    assert!(!after_restart.use_system_proxy);
+}
+
 #[path = "copilot_keychain_tests.rs"]
 mod keychain;

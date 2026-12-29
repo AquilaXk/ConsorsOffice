@@ -164,6 +164,8 @@ pub struct EnterprisePolicy {
     pub https_proxy: Option<String>,
     /// Explicit proxy URL for HTTP requests (`CONSORSOFFICE_PROXY` / policy / `HTTP_PROXY` / `ALL_PROXY`).
     pub http_proxy: Option<String>,
+    /// True when the proxy came from `CONSORSOFFICE_PROXY` or the policy file (cannot be disabled in UI).
+    pub proxy_from_admin: bool,
     pub no_proxy: Vec<String>,
     pub ca_bundle_path: Option<PathBuf>,
     pub source: PolicySource,
@@ -208,6 +210,7 @@ pub struct EnterprisePolicyView {
     pub audit_log_max_file_bytes: u64,
     pub audit_log_max_files: u8,
     pub proxy_configured: bool,
+    pub proxy_locked_by_admin: bool,
     pub ca_bundle_configured: bool,
     pub source: String,
 }
@@ -243,6 +246,8 @@ impl EnterprisePolicy {
             policy_load_error: None,
             pii_mode: self.copilot.pii_mode,
             network_mode: self.network_mode,
+            allow_lan_local: false,
+            proxy_active: false,
             require_zdr: self.copilot.require_zdr,
             zdr_attested_hosts: self.copilot.zdr_attested_hosts.clone(),
             allowed_hosts: self.copilot.allowed_hosts.clone(),
@@ -279,6 +284,8 @@ impl EnterprisePolicy {
             audit_log_max_file_bytes: self.audit_log.max_file_bytes,
             audit_log_max_files: self.audit_log.max_files,
             proxy_configured: self.https_proxy.is_some() || self.http_proxy.is_some(),
+            proxy_locked_by_admin: self.proxy_from_admin
+                && (self.https_proxy.is_some() || self.http_proxy.is_some()),
             ca_bundle_configured: self.ca_bundle_path.is_some(),
             source: self.source.as_str().to_string(),
         })
@@ -331,6 +338,20 @@ impl EnterprisePolicy {
         }
         parse_proxy_url(raw).map(Some)
     }
+
+    /// Returns the effective proxy honoring the user's system-proxy toggle unless pinned by admin policy.
+    pub fn effective_proxy_for(
+        &self,
+        host: &str,
+        port: u16,
+        is_https: bool,
+        use_system_proxy: bool,
+    ) -> Result<Option<ProxyEndpoint>, String> {
+        if !use_system_proxy && !self.proxy_from_admin {
+            return Ok(None);
+        }
+        self.proxy_for(host, port, is_https)
+    }
 }
 
 fn strip_ipv6_brackets(host: &str) -> &str {
@@ -368,6 +389,8 @@ fn valid_provider_id(raw: &str) -> bool {
             | "mistral"
             | "groq"
             | "xai"
+            | "azure_openai"
+            | "azure"
             | "ollama"
             | "lmstudio"
             | "remote_https"
@@ -380,16 +403,27 @@ fn validate_base_url(provider: &str, raw: &str) -> Result<String, String> {
     if url.is_empty() {
         return Ok(String::new());
     }
-    if url.bytes().any(|b| b <= 0x20 || b == 0x7f || b == b'\\') {
+    if url
+        .bytes()
+        .any(|b| b <= 0x20 || b == 0x7f || b == b'\\' || b == b'%')
+    {
         return Err("엔드포인트 URL에 허용되지 않는 문자가 있습니다.".to_string());
     }
-    if url.contains('?') || url.contains('#') || url.contains('@') {
-        return Err("엔드포인트 URL에는 쿼리·프래그먼트·자격 증명을 넣을 수 없습니다.".to_string());
+    if url.contains('#') || url.contains('@') {
+        return Err("엔드포인트 URL에는 프래그먼트·자격 증명을 넣을 수 없습니다.".to_string());
     }
+    let base_part = match url.split_once('?') {
+        Some((head, query)) => {
+            consorsoffice_app::copilot::ssrf::validate_endpoint_query(query)
+                .map_err(|err| err.to_string())?;
+            head
+        }
+        None => url.as_str(),
+    };
     let is_local = matches!(provider, "ollama" | "lmstudio" | "local_http");
-    let loopback_http = url
+    let loopback_http = base_part
         .strip_prefix("http://127.0.0.1:")
-        .or_else(|| url.strip_prefix("http://[::1]:"))
+        .or_else(|| base_part.strip_prefix("http://[::1]:"))
         .is_some_and(|rest| {
             let port = rest.split('/').next().unwrap_or("");
             !port.is_empty()
@@ -401,7 +435,7 @@ fn validate_base_url(provider: &str, raw: &str) -> Result<String, String> {
         if !loopback_http {
             return Err("로컬 제공자 URL은 포트가 있는 http://127.0.0.1:<포트> 또는 http://[::1]:<포트>여야 합니다.".to_string());
         }
-    } else if !url.starts_with("https://") {
+    } else if !base_part.starts_with("https://") {
         return Err("원격 제공자 URL은 https://로 시작해야 합니다.".to_string());
     }
     Ok(url)
@@ -711,6 +745,7 @@ pub fn load_enterprise_policy(
             let p = file_policy.network.proxy_url.trim();
             (!p.is_empty()).then(|| p.to_string())
         });
+    policy.proxy_from_admin = explicit_proxy.is_some();
     let https_proxy = explicit_proxy.clone().or_else(|| {
         env.https_proxy
             .clone()
@@ -809,7 +844,7 @@ fn url_host(url: &str) -> Option<String> {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))?;
-    let authority = rest.split('/').next()?;
+    let authority = rest.split(['/', '?', '#']).next()?;
     let authority = authority.rsplit('@').next().unwrap_or(authority);
     if let Some(inner) = authority.strip_prefix('[') {
         let host = inner.split(']').next()?;

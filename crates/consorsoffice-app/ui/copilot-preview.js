@@ -52,7 +52,11 @@
     const editorBlocks = () => docBlocksOf(document.getElementById("doc-editor"));
 
     function change(kind, label, before, after, location, extra = {}) {
-      const segments = kind === "replace" || kind === "insert" ? diffSegments(clip(before), clip(after)) : [];
+      const segments = kind === "replace" || kind === "insert"
+        ? diffSegments(clip(before), clip(after))
+        : (kind === "format" && String(after || "").trim() && String(after) !== String(before ?? ""))
+          ? [{ kind: "equal", text: clip(after) }]
+          : [];
       return { kind, label, segments, location, status: "pending", ...extra };
     }
 

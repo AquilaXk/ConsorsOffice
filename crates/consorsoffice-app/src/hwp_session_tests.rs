@@ -825,3 +825,894 @@ fn register_host_font_requires_owned_session_and_protects_builtins_and_cap() {
         "registerHostFont must fail closed past MAX_HOST_HWP_FONTS"
     );
 }
+
+#[test]
+fn extended_char_and_para_formats_roundtrip_and_snapshot_undo() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(&reg, "win-fmt", json!({ "op": "createBlank" }), now);
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    let ins = call(
+        &reg,
+        "win-fmt",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "서식 테스트 문장입니다" } }
+        }),
+        now,
+    );
+    assert_eq!(ins["ok"], true, "{ins}");
+
+    let snap0 = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "saveSnapshot", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(snap0["ok"], true, "{snap0}");
+    let snap0_id = snap0["snapshotId"].as_u64().unwrap();
+
+    // Apply extended character format to [3..6] ("테스트") only.
+    let cfmt = call(
+        &reg,
+        "win-fmt",
+        json!({
+            "op": "applyCharFormat",
+            "sessionId": sid,
+            "spec": {
+                "section": 0,
+                "paragraph": 0,
+                "startChar": 3,
+                "endChar": 6,
+                "bold": true,
+                "italic": true,
+                "underlineType": "Top",
+                "underlineShape": 12,
+                "underlineColor": "#112233",
+                "strikethrough": true,
+                "strikeShape": 2,
+                "strikeColor": "#AA0000",
+                "fontName": "맑은 고딕",
+                "fontSize": 1400,
+                "textColor": "#0033FF",
+                "shadeColor": "#FFFF00",
+                "superscript": true,
+                "kerning": true,
+                "emboss": true,
+                "outlineType": 1,
+                "shadowType": 2,
+                "shadowColor": "#444444",
+                "shadowOffsetX": 15,
+                "shadowOffsetY": -10,
+                "emphasisDot": 1
+            }
+        }),
+        now,
+    );
+    assert_eq!(cfmt["ok"], true, "{cfmt}");
+
+    // Readback inside formatted span vs outside formatted span.
+    let inside = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 4 }),
+        now,
+    );
+    assert_eq!(inside["ok"], true, "{inside}");
+    let ip = &inside["properties"];
+    assert_eq!(ip["bold"], true);
+    assert_eq!(ip["italic"], true);
+    assert_eq!(ip["underline"], true);
+    assert_eq!(ip["underlineType"], "Top");
+    assert_eq!(ip["underlineShape"], 12);
+    assert_eq!(ip["underlineColor"], "#112233");
+    assert_eq!(ip["strikethrough"], true);
+    assert_eq!(ip["strikeShape"], 2);
+    assert_eq!(ip["strikeColor"], "#AA0000");
+    assert_eq!(ip["fontName"], "맑은 고딕");
+    assert_eq!(ip["fontSize"], 1400);
+    assert_eq!(ip["textColor"], "#0033FF");
+    assert_eq!(ip["shadeColor"], "#FFFF00");
+    assert_eq!(ip["superscript"], true);
+    assert_eq!(ip["subscript"], false);
+    assert_eq!(ip["kerning"], true);
+    assert_eq!(ip["emboss"], true);
+    assert_eq!(ip["outlineType"], 1);
+    assert_eq!(ip["shadowType"], 2);
+    assert_eq!(ip["shadowColor"], "#444444");
+    assert_eq!(ip["shadowOffsetX"], 15);
+    assert_eq!(ip["shadowOffsetY"], -10);
+    assert_eq!(ip["emphasisDot"], 1);
+
+    let outside = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 0 }),
+        now,
+    );
+    assert_eq!(outside["properties"]["bold"], false);
+    assert_eq!(outside["properties"]["superscript"], false);
+
+    // Apply subscript clears superscript cleanly.
+    let sub = call(
+        &reg,
+        "win-fmt",
+        json!({
+            "op": "applyCharFormat",
+            "sessionId": sid,
+            "spec": { "section": 0, "paragraph": 0, "startChar": 3, "endChar": 6, "subscript": true, "engrave": true }
+        }),
+        now,
+    );
+    assert_eq!(sub["ok"], true, "{sub}");
+    let after_sub = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 4 }),
+        now,
+    );
+    assert_eq!(after_sub["properties"]["subscript"], true);
+    assert_eq!(after_sub["properties"]["superscript"], false);
+    assert_eq!(after_sub["properties"]["engrave"], true);
+
+    // Apply extended paragraph format.
+    let pfmt = call(
+        &reg,
+        "win-fmt",
+        json!({
+            "op": "applyParaFormat",
+            "sessionId": sid,
+            "spec": {
+                "section": 0,
+                "paragraph": 0,
+                "alignment": "division",
+                "lineSpacing": 220,
+                "lineSpacingType": "SpaceOnly",
+                "indent": 500,
+                "marginLeft": 300,
+                "marginRight": 200,
+                "spacingBefore": 400,
+                "spacingAfter": 600,
+                "headType": "Outline",
+                "paraLevel": 2,
+                "numberingId": 0,
+                "widowOrphan": true,
+                "keepWithNext": true,
+                "keepLines": true,
+                "pageBreakBefore": true,
+                "verticalAlign": 2
+            }
+        }),
+        now,
+    );
+    assert_eq!(pfmt["ok"], true, "{pfmt}");
+
+    let pprops = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "getParaProperties", "sessionId": sid, "section": 0, "para": 0 }),
+        now,
+    );
+    assert_eq!(pprops["ok"], true, "{pprops}");
+    let pp = &pprops["properties"];
+    assert_eq!(pp["alignment"], "distributeSpace");
+    assert_eq!(pp["lineSpacing"], 220);
+    assert_eq!(pp["lineSpacingType"], "SpaceOnly");
+    assert_eq!(pp["indentHu"], 500);
+    assert_eq!(pp["marginLeftHu"], 300);
+    assert_eq!(pp["marginRightHu"], 200);
+    assert_eq!(pp["spaceBeforeHu"], 400);
+    assert_eq!(pp["spaceAfterHu"], 600);
+    assert_eq!(pp["headType"], "Outline");
+    assert_eq!(pp["paraLevel"], 2);
+    assert_eq!(pp["widowOrphan"], true);
+    assert_eq!(pp["keepWithNext"], true);
+    assert_eq!(pp["keepLines"], true);
+    assert_eq!(pp["pageBreakBefore"], true);
+    assert_eq!(pp["verticalAlign"], 2);
+
+    // Export HWPX and HWP 5.0 and verify extended formatting survives roundtrip.
+    for export_op in ["exportHwpx", "exportHwp"] {
+        let exported = call(
+            &reg,
+            "win-fmt",
+            json!({ "op": export_op, "sessionId": sid }),
+            now,
+        );
+        assert_eq!(exported["ok"], true, "{export_op}: {exported}");
+        let b64 = exported["bytesBase64"].as_str().unwrap();
+        let reopened = call(
+            &reg,
+            "win-fmt",
+            json!({ "op": "openBytes", "bytesBase64": b64 }),
+            now,
+        );
+        assert_eq!(reopened["ok"], true, "{export_op}: {reopened}");
+        let rsid = reopened["sessionId"].as_str().unwrap().to_string();
+        let rchar = call(
+            &reg,
+            "win-fmt",
+            json!({ "op": "getCharProperties", "sessionId": rsid, "section": 0, "para": 0, "charOffset": 4 }),
+            now,
+        );
+        assert_eq!(rchar["properties"]["bold"], true, "{export_op}: {rchar}");
+        assert_eq!(rchar["properties"]["italic"], true, "{export_op}: {rchar}");
+        assert_eq!(
+            rchar["properties"]["fontSize"], 1400,
+            "{export_op}: {rchar}"
+        );
+        assert_eq!(
+            rchar["properties"]["textColor"], "#0033FF",
+            "{export_op}: {rchar}"
+        );
+        assert_eq!(
+            rchar["properties"]["shadeColor"], "#FFFF00",
+            "{export_op}: {rchar}"
+        );
+        let rpara = call(
+            &reg,
+            "win-fmt",
+            json!({ "op": "getParaProperties", "sessionId": rsid, "section": 0, "para": 0 }),
+            now,
+        );
+        assert_eq!(
+            rpara["properties"]["alignment"], "distributeSpace",
+            "{export_op}: {rpara}"
+        );
+        assert_eq!(
+            rpara["properties"]["widowOrphan"], true,
+            "{export_op}: {rpara}"
+        );
+        assert_eq!(
+            rpara["properties"]["keepWithNext"], true,
+            "{export_op}: {rpara}"
+        );
+        assert_eq!(
+            rpara["properties"]["pageBreakBefore"], true,
+            "{export_op}: {rpara}"
+        );
+        let _ = call(
+            &reg,
+            "win-fmt",
+            json!({ "op": "close", "sessionId": rsid }),
+            now,
+        );
+    }
+
+    // Snapshot restore reverts extended formats atomically.
+    let restored = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "restoreSnapshot", "sessionId": sid, "snapshotId": snap0_id }),
+        now,
+    );
+    assert_eq!(restored["ok"], true, "{restored}");
+    assert_eq!(restored["result"], true);
+    let reverted_char = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 4 }),
+        now,
+    );
+    assert_eq!(reverted_char["properties"]["bold"], false);
+    assert_eq!(reverted_char["properties"]["fontSize"], 1000);
+    let reverted_para = call(
+        &reg,
+        "win-fmt",
+        json!({ "op": "getParaProperties", "sessionId": sid, "section": 0, "para": 0 }),
+        now,
+    );
+    assert_eq!(reverted_para["properties"]["widowOrphan"], false);
+    assert_eq!(reverted_para["properties"]["alignment"], "justify");
+}
+
+#[test]
+fn table_cell_format_split_merge_roundtrip_and_fail_closed_bounds() {
+    use consorsoffice_formats::hwp_engine::MAX_CELL_PARAGRAPHS;
+
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(&reg, "win-cell", json!({ "op": "createBlank" }), now);
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    let tbl = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertTable": { "section": 0, "paragraph_index": 0, "rows": 2, "cols": 2 } }
+        }),
+        now,
+    );
+    assert_eq!(tbl["ok"], true, "{tbl}");
+    let ins = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "setTableCellText",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "row": 0,
+            "col": 1,
+            "text": "가나다라마바"
+        }),
+        now,
+    );
+    assert_eq!(ins["ok"], true, "{ins}");
+
+    let snap = call(
+        &reg,
+        "win-cell",
+        json!({ "op": "saveSnapshot", "sessionId": sid }),
+        now,
+    );
+    let snap_id = snap["snapshotId"].as_u64().unwrap();
+
+    // Format char & para inside cell (0,1)
+    let cf = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "applyCharFormatInCell",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "tableIndex": 0,
+            "row": 0,
+            "col": 1,
+            "cellPara": 0,
+            "startChar": 1,
+            "endChar": 4,
+            "props": { "bold": true, "textColor": "#CC0000", "shadeColor": "#EFEFEF", "underline": true }
+        }),
+        now,
+    );
+    assert_eq!(cf["ok"], true, "{cf}");
+    let cp_in = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getCellCharProperties",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "charOffset": 2
+        }),
+        now,
+    );
+    assert_eq!(cp_in["properties"]["bold"], true, "{cp_in}");
+    assert_eq!(cp_in["properties"]["textColor"], "#CC0000");
+    assert_eq!(cp_in["properties"]["shadeColor"], "#EFEFEF");
+    assert_eq!(cp_in["properties"]["underline"], true);
+
+    let cp_out = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getCellCharProperties",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "charOffset": 0
+        }),
+        now,
+    );
+    assert_eq!(cp_out["properties"]["bold"], false);
+
+    let pf = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "applyParaFormatInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0,
+            "props": { "alignment": "right", "lineSpacing": 190, "spacingAfter": 200, "widowOrphan": true }
+        }),
+        now,
+    );
+    assert_eq!(pf["ok"], true, "{pf}");
+    let pp = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getCellParaProperties",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0
+        }),
+        now,
+    );
+    assert_eq!(pp["properties"]["alignment"], "right", "{pp}");
+    assert_eq!(pp["properties"]["lineSpacing"], 190);
+    assert_eq!(pp["properties"]["spacingAfter"], 200);
+    assert_eq!(pp["properties"]["widowOrphan"], true);
+
+    // Split cell paragraph preserving runs on both halves.
+    let split = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "splitParagraphInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "charOffset": 3
+        }),
+        now,
+    );
+    assert_eq!(split["ok"], true, "{split}");
+    assert_eq!(split["result"]["paragraphCount"], 2);
+    let p0_txt = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getTableCellParaText",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0
+        }),
+        now,
+    );
+    let p1_txt = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getTableCellParaText",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 1
+        }),
+        now,
+    );
+    assert_eq!(p0_txt["text"], "가나다");
+    assert_eq!(p1_txt["text"], "라마바");
+
+    // Formatted bold run carried onto first char of second split paragraph ("라").
+    let p1_char = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getCellCharProperties",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 1, "charOffset": 0
+        }),
+        now,
+    );
+    assert_eq!(p1_char["properties"]["bold"], true, "{p1_char}");
+
+    // Export HWPX and HWP 5.0 roundtrip preserves cell split + formatting.
+    for export_op in ["exportHwpx", "exportHwp"] {
+        let exported = call(
+            &reg,
+            "win-cell",
+            json!({ "op": export_op, "sessionId": sid }),
+            now,
+        );
+        assert_eq!(exported["ok"], true, "{export_op}: {exported}");
+        let reopened = call(
+            &reg,
+            "win-cell",
+            json!({ "op": "openBytes", "bytesBase64": exported["bytesBase64"] }),
+            now,
+        );
+        let rsid = reopened["sessionId"].as_str().unwrap().to_string();
+        let rp1 = call(
+            &reg,
+            "win-cell",
+            json!({
+                "op": "getTableCellParaText",
+                "sessionId": rsid,
+                "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 1
+            }),
+            now,
+        );
+        assert_eq!(rp1["text"], "라마바", "{export_op}: {rp1}");
+        let rcf = call(
+            &reg,
+            "win-cell",
+            json!({
+                "op": "getCellCharProperties",
+                "sessionId": rsid,
+                "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 1, "charOffset": 0
+            }),
+            now,
+        );
+        assert_eq!(rcf["properties"]["bold"], true, "{export_op}: {rcf}");
+        let rpf = call(
+            &reg,
+            "win-cell",
+            json!({
+                "op": "getCellParaProperties",
+                "sessionId": rsid,
+                "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0
+            }),
+            now,
+        );
+        assert_eq!(
+            rpf["properties"]["alignment"], "right",
+            "{export_op}: {rpf}"
+        );
+        let _ = call(
+            &reg,
+            "win-cell",
+            json!({ "op": "close", "sessionId": rsid }),
+            now,
+        );
+    }
+
+    // Merge cell paragraph 1 back into 0.
+    let merged = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "mergeParagraphInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0
+        }),
+        now,
+    );
+    assert_eq!(merged["ok"], true, "{merged}");
+    assert_eq!(merged["result"]["paragraphCount"], 1);
+    let merged_txt = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getTableCellParaText",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0
+        }),
+        now,
+    );
+    assert_eq!(merged_txt["text"], "가나다라마바");
+
+    // Snapshot restore undoes cell format + split cleanly.
+    let restored = call(
+        &reg,
+        "win-cell",
+        json!({ "op": "restoreSnapshot", "sessionId": sid, "snapshotId": snap_id }),
+        now,
+    );
+    assert_eq!(restored["ok"], true, "{restored}");
+    let after_restore = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "getCellCharProperties",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "charOffset": 2
+        }),
+        now,
+    );
+    assert_eq!(after_restore["properties"]["bold"], false);
+
+    // Fail-Closed rejections: out-of-bounds cell/para/range, invalid color, invalid strikeShape, invalid outlineType, max cell paragraphs.
+    for bad_req in [
+        json!({ "op": "applyCharFormatInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 9, "col": 0, "cellPara": 0, "startChar": 0, "endChar": 1, "props": { "bold": true } }),
+        json!({ "op": "applyCharFormatInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "startChar": 0, "endChar": 999, "props": { "bold": true } }),
+        json!({ "op": "applyCharFormatInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "startChar": 0, "endChar": 1, "props": { "textColor": "javascript:1" } }),
+        json!({ "op": "applyCharFormatInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "startChar": 0, "endChar": 1, "props": { "strikeShape": 13 } }),
+        json!({ "op": "applyParaFormatInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 9, "props": { "alignment": "center" } }),
+        json!({ "op": "applyParaFormatInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "props": { "verticalAlign": 9 } }),
+        json!({ "op": "splitParagraphInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0, "charOffset": 999 }),
+        json!({ "op": "mergeParagraphInCell", "sessionId": sid, "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 1, "cellPara": 0 }),
+        json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 999 }),
+    ] {
+        let res = call(&reg, "win-cell", bad_req, now);
+        assert_eq!(res["ok"], false, "expected Fail-Closed rejection: {res}");
+    }
+
+    // Enforce MAX_CELL_PARAGRAPHS cap (256).
+    for i in 1..MAX_CELL_PARAGRAPHS {
+        let s = call(
+            &reg,
+            "win-cell",
+            json!({
+                "op": "splitParagraphInCell",
+                "sessionId": sid,
+                "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 0, "cellPara": i - 1, "charOffset": 0
+            }),
+            now,
+        );
+        assert_eq!(s["ok"], true, "split #{i} failed: {s}");
+    }
+    let over_cap = call(
+        &reg,
+        "win-cell",
+        json!({
+            "op": "splitParagraphInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0, "charOffset": 0
+        }),
+        now,
+    );
+    assert_eq!(over_cap["ok"], false, "{over_cap}");
+    assert_eq!(over_cap["code"], "budget_exceeded", "{over_cap}");
+}
+
+#[test]
+fn hwp_extended_format_and_cell_ops_support_undo_redo_and_fail_closed_atomicity() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let opened = call(&reg, "win-undo", json!({ "op": "createBlank" }), now);
+    let sid = opened["sessionId"].as_str().unwrap().to_string();
+
+    // Seed body paragraph 0 and a 1x2 table in paragraph 1.
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "executeCommand",
+                "sessionId": sid,
+                "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "한글서식테스트" } }
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "executeCommand",
+                "sessionId": sid,
+                "command": { "InsertTable": { "section": 0, "paragraph_index": 1, "rows": 1, "cols": 2 } }
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "setTableCellText", "sessionId": sid, "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "text": "셀문단" }),
+            now,
+        )["ok"],
+        true
+    );
+
+    // 1. Body applyCharFormat undo + redo.
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "applyCharFormat",
+                "sessionId": sid,
+                "spec": { "section": 0, "para": 0, "startChar": 0, "endChar": 4, "bold": true, "emboss": true }
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 0 }),
+            now,
+        )["properties"]["emboss"],
+        true
+    );
+    let u1 = call(
+        &reg,
+        "win-undo",
+        json!({ "op": "undo", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(u1["ok"], true, "{u1}");
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 0 }),
+            now,
+        )["properties"]["emboss"],
+        false
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "redo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "getCharProperties", "sessionId": sid, "section": 0, "para": 0, "charOffset": 0 }),
+            now,
+        )["properties"]["emboss"],
+        true
+    );
+
+    // 2. Body applyParaFormat undo + redo.
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "applyParaFormat",
+                "sessionId": sid,
+                "spec": { "section": 0, "para": 0, "alignment": "center", "keepLines": true }
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "getParaProperties", "sessionId": sid, "section": 0, "para": 0 }),
+            now,
+        )["properties"]["alignment"],
+        "center"
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "undo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    assert_ne!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "getParaProperties", "sessionId": sid, "section": 0, "para": 0 }),
+            now,
+        )["properties"]["alignment"],
+        "center"
+    );
+
+    // 3. Cell char format, cell para format, splitParagraphInCell, mergeParagraphInCell each undo cleanly.
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "applyCharFormatInCell",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0,
+                "startChar": 0, "endChar": 3, "props": { "bold": true, "engrave": true }
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "undo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "getCellCharProperties",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0, "charOffset": 0
+            }),
+            now,
+        )["properties"]["engrave"],
+        false
+    );
+
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "applyParaFormatInCell",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0,
+                "props": { "alignment": "right" }
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "undo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    assert_ne!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "getCellParaProperties",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0
+            }),
+            now,
+        )["properties"]["alignment"],
+        "right"
+    );
+
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "splitParagraphInCell",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0, "charOffset": 1
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "mergeParagraphInCell",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0
+            }),
+            now,
+        )["ok"],
+        true
+    );
+    // Undoing merge restores 2 paragraphs ("셀" / "문단"); undoing split restores 1 ("셀문단").
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "undo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "getTableCellParaText",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 1
+            }),
+            now,
+        )["text"],
+        "문단"
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({ "op": "undo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    assert_eq!(
+        call(
+            &reg,
+            "win-undo",
+            json!({
+                "op": "getTableCellParaText",
+                "sessionId": sid,
+                "section": 0, "para": 1, "tableIndex": 0, "row": 0, "col": 0, "cellPara": 0
+            }),
+            now,
+        )["text"],
+        "셀문단"
+    );
+}

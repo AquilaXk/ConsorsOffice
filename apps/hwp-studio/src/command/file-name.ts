@@ -95,7 +95,7 @@ export class FileNameDialog extends ModalDialog {
   protected createBody(): HTMLElement {
     const body = el('div');
     const format = el('div', 'dialog-section');
-    format.appendChild(el('div', 'dialog-section-title', '형식'));
+    format.appendChild(el('div', 'hwp-section-rule-title', '형식'));
     const group = el('div', 'dialog-radio-group');
     for (const [value, label] of [['name', '파일 이름만'], ['path', '경로 포함']] as const) {
       const item = el('label');

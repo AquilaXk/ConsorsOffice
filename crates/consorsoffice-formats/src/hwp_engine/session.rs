@@ -354,12 +354,38 @@ pub struct HwpSessionSnapshot {
     pub editor_cache: HwpEditorCache,
 }
 
+/// Document-wide statistics computed in a single bounded pass for `파일 ▸ 문서 정보 ▸ 문서 통계`.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpDocumentStatistics {
+    pub chars_with_spaces: usize,
+    pub chars_without_spaces: usize,
+    pub hanja_count: usize,
+    pub word_count: usize,
+    pub line_count: usize,
+    pub paragraph_count: usize,
+    pub page_count: usize,
+    pub manuscript_pages: f64,
+    pub object_count: usize,
+}
+
+/// Embedded picture row for `파일 ▸ 문서 정보 ▸ 그림 정보`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpDocumentImageEntry {
+    pub name: String,
+    pub kind: String,
+    pub page: usize,
+    pub path: String,
+}
+
 /// Stateful native HWP editing session owned by the process-wide `HwpSessionRegistry`.
 pub struct HwpEditorSession {
     inner: EditorSession,
     save_password: Option<ZeroizingSecret>,
     requires_password_for_save: bool,
     file_name: Option<String>,
+    summary_description: String,
     doc_digest: Option<String>,
     base_bytes: usize,
     estimated_bytes: usize,
@@ -382,6 +408,7 @@ impl HwpEditorSession {
             save_password: None,
             requires_password_for_save: false,
             file_name: clean_file_name(file_name),
+            summary_description: String::new(),
             doc_digest,
             base_bytes: BASELINE_SESSION_BYTES,
             estimated_bytes,
@@ -404,6 +431,7 @@ impl HwpEditorSession {
             save_password: None,
             requires_password_for_save: false,
             file_name: clean_file_name(file_name),
+            summary_description: String::new(),
             doc_digest,
             base_bytes: SAMPLE_SESSION_BYTES,
             estimated_bytes,
@@ -437,6 +465,7 @@ impl HwpEditorSession {
             save_password: None,
             requires_password_for_save: password_protected,
             file_name: clean_file_name(file_name),
+            summary_description: String::new(),
             doc_digest: Some(digest),
             base_bytes,
             estimated_bytes,
@@ -714,7 +743,148 @@ impl HwpEditorSession {
 
     /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
     pub fn export_hwp_distribution(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
-        super::serialize_document_to_hwp5_distribution(self.inner.document())
+        self.export_hwp_distribution_with_options(super::HwpDistributionOptions::default())
+    }
+
+    /// Exports HWP 5.0 distribution bytes with optional `print_protect`/`copy_protect` flags.
+    pub fn export_hwp_distribution_with_options(
+        &self,
+        opts: super::HwpDistributionOptions,
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        super::serialize_document_to_hwp5_distribution_with_options(self.inner.document(), opts)
+    }
+
+    /// Session-scoped description text for `문서 정보 ▸ 문서 요약 ▸ 설명`.
+    pub fn summary_description(&self) -> &str {
+        &self.summary_description
+    }
+
+    /// Updates the session-scoped description text for `문서 정보 ▸ 문서 요약 ▸ 설명`.
+    pub fn set_summary_description(&mut self, description: String) {
+        self.summary_description = description;
+    }
+
+    /// Computes document-wide statistics and embedded image list in a single bounded pass.
+    pub fn document_statistics_and_images(
+        &self,
+    ) -> (HwpDocumentStatistics, Vec<HwpDocumentImageEntry>) {
+        const MAX_IMAGE_ENTRIES: usize = 256;
+        let doc = self.inner.document();
+        let stats = HwpDocumentStatistics {
+            page_count: self.inner.page_count(),
+            ..HwpDocumentStatistics::default()
+        };
+        struct StatsWalkState {
+            stats: HwpDocumentStatistics,
+            manuscript_chars: usize,
+            images: Vec<HwpDocumentImageEntry>,
+            image_seq: usize,
+        }
+
+        fn walk_para(para: &Paragraph, in_object: bool, depth: usize, state: &mut StatsWalkState) {
+            if depth > MAX_ESTIMATE_DEPTH {
+                return;
+            }
+            state.stats.paragraph_count = state.stats.paragraph_count.saturating_add(1);
+            let mut para_lines: usize = 1;
+            let mut in_word = false;
+            for run in &para.runs {
+                for ch in run.text.chars() {
+                    if ch == '\r' || ch == '\n' {
+                        in_word = false;
+                        continue;
+                    }
+                    state.stats.chars_with_spaces = state.stats.chars_with_spaces.saturating_add(1);
+                    if !in_object {
+                        state.manuscript_chars = state.manuscript_chars.saturating_add(1);
+                    }
+                    if ch.is_whitespace() {
+                        in_word = false;
+                    } else {
+                        state.stats.chars_without_spaces =
+                            state.stats.chars_without_spaces.saturating_add(1);
+                        if !in_word {
+                            state.stats.word_count = state.stats.word_count.saturating_add(1);
+                            in_word = true;
+                        }
+                        if is_cjk_ideograph(ch) {
+                            state.stats.hanja_count = state.stats.hanja_count.saturating_add(1);
+                        }
+                    }
+                }
+                if let Some(ctrl) = &run.control {
+                    match ctrl {
+                        InlineControl::Tab => {
+                            state.stats.chars_with_spaces =
+                                state.stats.chars_with_spaces.saturating_add(1);
+                            if !in_object {
+                                state.manuscript_chars = state.manuscript_chars.saturating_add(1);
+                            }
+                            in_word = false;
+                        }
+                        InlineControl::LineBreak => {
+                            para_lines = para_lines.saturating_add(1);
+                            in_word = false;
+                        }
+                        InlineControl::Table(table) => {
+                            state.stats.object_count = state.stats.object_count.saturating_add(1);
+                            for row in &table.rows {
+                                for cell in &row.cells {
+                                    for cp in &cell.paragraphs {
+                                        walk_para(cp, true, depth + 1, state);
+                                    }
+                                }
+                            }
+                        }
+                        InlineControl::Picture(pic) => {
+                            state.stats.object_count = state.stats.object_count.saturating_add(1);
+                            state.image_seq = state.image_seq.saturating_add(1);
+                            if state.images.len() < MAX_IMAGE_ENTRIES {
+                                let name = if pic.alt_text.trim().is_empty() {
+                                    format!("그림 {}", state.image_seq)
+                                } else {
+                                    pic.alt_text.trim().chars().take(64).collect()
+                                };
+                                state.images.push(HwpDocumentImageEntry {
+                                    name,
+                                    kind: "삽입".to_string(),
+                                    page: 1,
+                                    path: String::new(),
+                                });
+                            }
+                        }
+                        InlineControl::TextBox(tb) => {
+                            state.stats.object_count = state.stats.object_count.saturating_add(1);
+                            for tp in &tb.paragraphs {
+                                walk_para(tp, true, depth + 1, state);
+                            }
+                        }
+                        InlineControl::Footnote(fn_obj) => {
+                            for fp in &fn_obj.paragraphs {
+                                walk_para(fp, in_object, depth + 1, state);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            state.stats.line_count = state.stats.line_count.saturating_add(para_lines);
+        }
+
+        let mut state = StatsWalkState {
+            stats,
+            manuscript_chars: 0,
+            images: Vec::new(),
+            image_seq: 0,
+        };
+        for section in &doc.sections {
+            for para in &section.paragraphs {
+                walk_para(para, false, 0, &mut state);
+            }
+        }
+        state.stats.manuscript_pages =
+            ((state.manuscript_chars as f64 / 200.0) * 10.0).round() / 10.0;
+        (state.stats, state.images)
     }
 
     /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard.
@@ -1309,6 +1479,21 @@ fn estimate_document_bytes(doc: &Document, floor: usize) -> usize {
         total = total.saturating_add(bin.data.len());
     }
     total.max(floor)
+}
+
+/// Returns `true` when `ch` is a CJK Unified Ideograph or Compatibility Ideograph.
+fn is_cjk_ideograph(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xF900..=0xFAFF
+            | 0x20000..=0x2A6DF
+            | 0x2A700..=0x2B73F
+            | 0x2B740..=0x2B81F
+            | 0x2B820..=0x2CEAF
+            | 0x2F800..=0x2FA1F
+    )
 }
 
 /// Helper for callers to inspect the container format of raw bytes.

@@ -71,7 +71,11 @@ export interface EmbedRpcHandlers {
   exportHwpProtected(): Promise<Uint8Array>;
   exportHwpxProtected(): Promise<Uint8Array>;
   /** ConsorsOffice extension (hwp-distribution-v1): HWP 5.0 distribution (view-only) bytes (PD-1117). */
-  exportHwpDistribution(): Promise<Uint8Array>;
+  exportHwpDistribution(options?: {
+    promptDialog?: boolean;
+    printProtect?: boolean;
+    copyProtect?: boolean;
+  }): Promise<Uint8Array | { cancelled: true }>;
   /** ConsorsOffice extension (save-password-v1): read bytes back with that password; rejects when they cannot be read. */
   verifyProtectedBytes(data: Uint8Array): Promise<{ ok: true; pageCount: number; format: string }>;
   /** ConsorsOffice extension (save-protection-v1): the shell wrote an unprotected copy, so the flag no longer applies. */
@@ -289,9 +293,19 @@ export async function routeEmbedRequest(
         profile as LayerRenderProfile | undefined,
       );
     }
-    case 'exportHwpDistribution':
-      assertEmptyParams(params, 'exportHwpDistribution params');
-      return handlers.exportHwpDistribution();
+    case 'exportHwpDistribution': {
+      const keys = Object.keys(params);
+      if (keys.length === 0) return handlers.exportHwpDistribution();
+      assertOnlyKeys(params, ['promptDialog', 'printProtect', 'copyProtect'], 'exportHwpDistribution params');
+      for (const k of keys) {
+        if (typeof params[k] !== 'boolean') throw new Error(`${k} must be a boolean`);
+      }
+      return handlers.exportHwpDistribution({
+        promptDialog: params.promptDialog === true,
+        printProtect: params.printProtect === true,
+        copyProtect: params.copyProtect === true,
+      });
+    }
     case 'exportHwp': return handlers.exportHwp();
     case 'exportHwpx': return handlers.exportHwpx();
     case 'exportHml': return handlers.exportHml();

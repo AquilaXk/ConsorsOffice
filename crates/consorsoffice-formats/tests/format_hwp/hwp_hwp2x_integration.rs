@@ -548,3 +548,32 @@ fn hwp2x_distribution_saves_and_opens_without_a_password_pd1117() {
     assert!(!report.is_password_protected);
     assert!(report.page_count > 0);
 }
+
+#[test]
+fn hwp2x_distribution_with_print_and_copy_protect_writes_file_header_flags_pd1117() {
+    use consorsoffice_formats::hwp_engine::{
+        serialize_document_to_hwp5_distribution_with_options, HwpDistributionOptions,
+        HWP5_LICENSE_COPY_PROTECT, HWP5_LICENSE_PRINT_PROTECT,
+    };
+    let bytes = serialize_document_to_hwp5_distribution_with_options(
+        &Document::sample_demo(),
+        HwpDistributionOptions {
+            print_protect: true,
+            copy_protect: true,
+        },
+    )
+    .expect("serialize distribution HWP5 with license flags");
+    let streams = Ole2ContainerCodec::unpack(&bytes).expect("unpack distribution OLE2");
+    let fh = streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))
+        .expect("FileHeader stream");
+    let flags = u32::from_le_bytes(fh.data[36..40].try_into().unwrap());
+    let license = u32::from_le_bytes(fh.data[40..44].try_into().unwrap());
+    assert_ne!(flags & Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION, 0);
+    assert_ne!(license & HWP5_LICENSE_PRINT_PROTECT, 0);
+    assert_ne!(license & HWP5_LICENSE_COPY_PROTECT, 0);
+    let report = verify_hwp_bytes(&bytes, None).expect("verify distribution with flags");
+    assert!(!report.is_password_protected);
+    assert!(report.page_count > 0);
+}

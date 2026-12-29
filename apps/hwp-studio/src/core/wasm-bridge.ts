@@ -1779,26 +1779,88 @@ export class WasmBridge {
     };
   }
 
-  async getDocumentSummary(): Promise<{ title: string; author: string; subject: string; keywords: string }> {
+  async getDocumentSummary(): Promise<{
+    title: string;
+    author: string;
+    subject: string;
+    keywords: string;
+    date: string;
+    description: string;
+    lastSavedBy: string;
+    stats: {
+      charsWithSpaces: number;
+      charsWithoutSpaces: number;
+      hanjaCount: number;
+      wordCount: number;
+      lineCount: number;
+      paragraphCount: number;
+      pageCount: number;
+      objectCount: number;
+      createdDate: string;
+      modifiedDate: string;
+    };
+    images: ReadonlyArray<{ name: string; kind: string; page: number; path: string }>;
+  }> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
     const { response } = await this.invokeRaw({ op: 'getDocumentSummary', sessionId: sid });
+    const rawStats = (response.stats && typeof response.stats === 'object')
+      ? response.stats as Record<string, unknown>
+      : {};
+    const numOr = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.trunc(v) : 0);
+    const rawImages = Array.isArray(response.images) ? response.images : [];
+    const images = rawImages.slice(0, 512).flatMap((entry) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const rec = entry as Record<string, unknown>;
+      return [{
+        name: strOr(rec.name, ''),
+        kind: strOr(rec.kind, ''),
+        page: Math.max(1, numOr(rec.page)),
+        path: strOr(rec.path, ''),
+      }];
+    });
     return {
       title: strOr(response.title, ''),
       author: strOr(response.author, ''),
       subject: strOr(response.subject, ''),
       keywords: strOr(response.keywords, ''),
+      date: strOr(response.date, ''),
+      description: strOr(response.description, ''),
+      lastSavedBy: strOr(response.lastSavedBy, ''),
+      stats: {
+        charsWithSpaces: numOr(rawStats.charsWithSpaces),
+        charsWithoutSpaces: numOr(rawStats.charsWithoutSpaces),
+        hanjaCount: numOr(rawStats.hanjaCount),
+        wordCount: numOr(rawStats.wordCount),
+        lineCount: numOr(rawStats.lineCount),
+        paragraphCount: numOr(rawStats.paragraphCount),
+        pageCount: numOr(rawStats.pageCount) || this.pageCount,
+        objectCount: numOr(rawStats.objectCount),
+        createdDate: strOr(rawStats.createdDate, strOr(response.date, '')),
+        modifiedDate: strOr(rawStats.modifiedDate, ''),
+      },
+      images,
     };
   }
 
-  async setDocumentSummary(summary: { title: string; author: string; subject: string; keywords: string }): Promise<void> {
+  async setDocumentSummary(summary: {
+    title: string;
+    author: string;
+    subject: string;
+    keywords: string;
+    date?: string;
+    description?: string;
+  }): Promise<void> {
     this.requireSessionId();
-    this.enqueueMutationOp('setDocumentSummary', {
+    const payload: Record<string, unknown> = {
       title: summary.title,
       author: summary.author,
       subject: summary.subject,
       keywords: summary.keywords,
-    }, true);
+    };
+    if (summary.date !== undefined) payload.date = summary.date;
+    if (summary.description !== undefined) payload.description = summary.description;
+    this.enqueueMutationOp('setDocumentSummary', payload, true);
     await this.flushPendingOps();
     this._info = {
       ...this._info,
@@ -3469,11 +3531,21 @@ export class WasmBridge {
     return bytes;
   }
 
-  async exportHwpDistribution(): Promise<Uint8Array> {
+  async exportHwpDistribution(options?: {
+    printProtect?: boolean;
+    copyProtect?: boolean;
+    writePassword?: string;
+  }): Promise<Uint8Array> {
     this.onBeforeExport?.();
     await this.flushPendingOps();
     const sid = this.requireSessionId();
-    const { bytes } = await this.invokeRaw({ op: 'exportHwpDistribution', sessionId: sid });
+    const req: Record<string, unknown> = { op: 'exportHwpDistribution', sessionId: sid };
+    if (options?.printProtect === true) req.printProtect = true;
+    if (options?.copyProtect === true) req.copyProtect = true;
+    if (typeof options?.writePassword === 'string' && options.writePassword.length > 0) {
+      req.writePassword = options.writePassword;
+    }
+    const { bytes } = await this.invokeRaw(req);
     if (!bytes) throw new Error('배포용 문서를 만들지 못했습니다.');
     return bytes;
   }

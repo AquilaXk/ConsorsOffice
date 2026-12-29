@@ -202,7 +202,7 @@ test("대문자/소문자 바꾸기: the six official ways, English letters only
 
 test("전각/반각 바꾸기: the five targets both ways, one character for one character", async () => {
   const { convertWidth, WIDTH_TARGETS } = await loadTs(`${COMMAND}/char-convert-model.ts`);
-  assert.deepEqual(WIDTH_TARGETS.map(([, label]) => label), ["숫자", "영문자", "기호", "(일어) 가타카나", "한글 자모"]);
+  assert.deepEqual(WIDTH_TARGETS.map(([, label]) => label), ["숫자", "영문자", "기호", "가타카나", "한글 자모"]);
   const only = (key) => ({ digits: false, letters: false, symbols: false, katakana: false, jamo: false, [key]: true });
   const all = { digits: true, letters: true, symbols: true, katakana: true, jamo: true };
   assert.equal(convertWidth("A1 b2!가", "full", only("digits")), "A１ b２!가");
@@ -279,11 +279,36 @@ test("글자 바꾸기 changes characters in place via hwp2x convertParagraphCha
 });
 
 test("한자로 바꾸기·한글로 바꾸기·간체/번체 바꾸기 convert through the Unihan tables (PD-1117)", async () => {
-  const { convertHanja, convertScript, HANJA_DIRECTIONS, SCRIPT_DIRECTIONS } = await loadTs(`${COMMAND}/char-convert-model.ts`);
+  const {
+    convertHanja,
+    convertScript,
+    convertHanjaToHangul,
+    formatHanjaOutput,
+    hanjaCandidatesForSyllable,
+    HANJA_DIRECTIONS,
+    SCRIPT_DIRECTIONS,
+    HANJA_INPUT_FORMATS,
+    HANGUL_CONVERT_METHODS,
+    HANGUL_DISPLAY_FORMATS,
+  } = await loadTs(`${COMMAND}/char-convert-model.ts`);
   assert.deepEqual(HANJA_DIRECTIONS.map(([id]) => id), ["to-hanja", "to-hangul"]);
-  assert.deepEqual(SCRIPT_DIRECTIONS.map(([id]) => id), ["to-simplified", "to-traditional"]);
+  assert.deepEqual(SCRIPT_DIRECTIONS, [["to-traditional", "간체를 번체로"], ["to-simplified", "번체를 간체로"]]);
+  assert.equal(HANJA_INPUT_FORMATS.length, 5);
+  assert.deepEqual(HANGUL_CONVERT_METHODS, [["hanja", "한자를 한글로"], ["gugyeol", "구결을 한글로"]]);
+  assert.deepEqual(HANGUL_DISPLAY_FORMATS, [["hangul", "한글"], ["hanja-paren-hangul", "漢字(한글)"]]);
   assert.equal(convertHanja("大韓民國 學校 學生", "to-hangul"), "대한민국 학교 학생");
+  assert.equal(convertHanjaToHangul("大韓民國 學校", "hanja", "hangul"), "대한민국 학교");
+  assert.equal(convertHanjaToHangul("大韓民國 學校", "hanja", "hanja-paren-hangul"), "大韓民國(대한민국) 學校(학교)");
   assert.equal(convertHanja("한", "to-hanja"), "汗");
+  const hanCandidates = hanjaCandidatesForSyllable("한");
+  assert.ok(hanCandidates.length > 5, "한 has multiple Unihan Hanja candidates");
+  assert.equal(hanCandidates[0], "汗", "representative Hanja comes first");
+  assert.ok(hanCandidates.includes("韓"), "韓 is included in inverted Unihan candidates");
+  assert.equal(formatHanjaOutput("한", "韓", "hanja"), "韓");
+  assert.equal(formatHanjaOutput("한", "韓", "hanja-paren-hangul"), "韓(한)");
+  assert.equal(formatHanjaOutput("한", "韓", "hangul-paren-hanja"), "한(韓)");
+  assert.equal(formatHanjaOutput("한", "韓", "hanja-hangul"), "韓한");
+  assert.equal(formatHanjaOutput("한", "韓", "hangul-hanja"), "한韓");
   assert.equal(convertScript("漢字 學校 學生", "to-simplified"), "汉字 学校 学生");
   assert.equal(convertScript("汉字 学校 学生", "to-traditional"), "漢字 學校 學生");
   assert.equal(convertHanja("abc 123 한글", "to-hanja").length, "abc 123 한글".length, "one character maps to one character");

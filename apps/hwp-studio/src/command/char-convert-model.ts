@@ -1,15 +1,11 @@
-// ConsorsOffice: 편집 > 글자 바꾸기 (PD-452). The text conversions of three official dialogs (help pages 대문자/소문자 바꾸기, 전각/반각 바꾸기,
-// 일어 바꾸기). Every function keeps the number of characters, so a block can be written back over itself and the character
-// shapes of the text stay where they are. The characters of any other script are left as they are.
-//
-//  - 대문자/소문자 바꾸기: 모두 대문자로, 모두 소문자로, 대소문자 서로 바꿈, 단어 첫 글자만 대문자로, 문장 첫 글자를 대문자로,
-//    문장 첫 글자만 대문자로 (English letters A-Z only; other letters, such as German or French ones, are not touched).
-//  - 전각/반각 바꾸기: 모두 반각으로 / 모두 전각으로 for 숫자, 영문자, 기호, (일어) 가타카나, 한글 자모. Only the characters that
-//    have both forms in one character each; a voiced katakana such as ガ (two half-width characters) is left as it is.
-//  - 일어 바꾸기: 히라가나를 가타카나로 / 가타카나를 히라가나로 (full-width kana only, as the help page says).
-//  - 한자로 바꾸기 / 한글로 바꾸기: Unihan kHangul readings (한자 → 대표 한글 음) and the best graded
-//    reading back (한글 → 대표 한자). The conversion keeps one character per character.
-//  - 간체/번체 바꾸기: Unihan kSimplifiedVariant / kTraditionalVariant (first target).
+// ConsorsOffice: 편집 > 글자 바꾸기 (PD-452, PD-1117). Pure text conversions and Hanja/Hangul
+// candidate lookup models for the six official character-conversion dialogs:
+//  - 대문자/소문자 바꾸기: 6 official modes (English letters A-Z only).
+//  - 전각/반각 바꾸기: 모두 반각으로 / 모두 전각으로 for 숫자, 영문자, 기호, 가타카나, 한글 자모.
+//  - 일어 바꾸기: 히라가나를 가타카나로 / 가타카나를 히라가나로 (full-width kana only).
+//  - 한자로 바꾸기: all Unihan kHangul candidates per Hangul syllable + 5 official 입력 형식.
+//  - 한글로 바꾸기: 한자를 한글로 / 구결을 한글로 + 한글 / 漢字(한글) 표시 방식.
+//  - 간체/번체 바꾸기: 간체를 번체로 / 번체를 간체로 (official help wording).
 // The tables are generated in hanja-data.ts (Unicode license, see THIRD_PARTY_NOTICES.md).
 import {
   HANJA_TO_HANGUL_DATA,
@@ -86,11 +82,12 @@ export interface WidthTargets {
   readonly jamo: boolean;
 }
 
+/** Exact labels matching the reference 전각/반각 바꾸기 dialog. */
 export const WIDTH_TARGETS: readonly (readonly [keyof WidthTargets, string])[] = [
   ['digits', '숫자'],
   ['letters', '영문자'],
   ['symbols', '기호'],
-  ['katakana', '(일어) 가타카나'],
+  ['katakana', '가타카나'],
   ['jamo', '한글 자모'],
 ];
 
@@ -113,14 +110,11 @@ const HALF_TO_FULL: ReadonlyMap<keyof WidthTargets, ReadonlyMap<string, string>>
     add(key, half, full);
   }
   for (const [half, full] of SYMBOL_PAIRS) add('symbols', half, full);
-  // Half-width katakana and the marks around it (U+FF61..FF9F), and half-width hangul letters (U+FFA0..FFDC): one character each way.
   for (let code = 0xff61; code <= 0xff9f; code += 1) {
     const half = String.fromCharCode(code);
     const full = code === 0xff9e ? '゛' : code === 0xff9f ? '゜' : half.normalize('NFKC');
     if (full !== half && [...full].length === 1) add('katakana', half, full);
   }
-  // The halfwidth letters in order are the compatibility jamo U+3131..3163 (the Unicode block order; NFKC would give the
-  // conjoining jamo instead, which are not the letters of the text).
   let jamo = 0x3131;
   for (const [from, to] of [[0xffa1, 0xffbe], [0xffc2, 0xffc7], [0xffca, 0xffcf], [0xffd2, 0xffd7], [0xffda, 0xffdc]] as const) {
     for (let code = from; code <= to; code += 1, jamo += 1) add('jamo', String.fromCharCode(code), String.fromCharCode(jamo));
@@ -190,11 +184,58 @@ export function convertSlices(slices: readonly BlockSlice[], convert: (text: str
   return changed;
 }
 
+/** Bounded slice conversion allowing length-changing output formats (e.g. 漢字(한글), 한글(漢字)). */
+export function convertSlicesFlexible(slices: readonly BlockSlice[], convert: (text: string) => string): { slice: BlockSlice; text: string }[] {
+  if (slices.length > CONVERT_MAX_PARAGRAPHS) throw new Error(`한 번에 ${CONVERT_MAX_PARAGRAPHS}문단까지 바꿀 수 있습니다`);
+  let total = 0;
+  const changed: { slice: BlockSlice; text: string }[] = [];
+  for (const slice of slices) {
+    total += slice.text.length;
+    if (total > CONVERT_MAX_CHARS) throw new Error(`한 번에 ${CONVERT_MAX_CHARS}자까지 바꿀 수 있습니다`);
+    const text = convert(slice.text);
+    if (text !== slice.text) {
+      changed.push({ slice, text });
+    }
+  }
+  return changed;
+}
+
 export type HanjaDirection = 'to-hanja' | 'to-hangul';
-export type ScriptDirection = 'to-simplified' | 'to-traditional';
+export type ScriptDirection = 'to-traditional' | 'to-simplified';
+
+export type HanjaInputFormat = 'hanja' | 'hanja-paren-hangul' | 'hangul-paren-hanja' | 'hanja-hangul' | 'hangul-hanja';
+export const HANJA_INPUT_FORMATS: readonly (readonly [HanjaInputFormat, string])[] = [
+  ['hanja', '漢字'],
+  ['hanja-paren-hangul', '漢字(한글)'],
+  ['hangul-paren-hanja', '한글(漢字)'],
+  ['hanja-hangul', '漢字한글'],
+  ['hangul-hanja', '한글漢字'],
+];
+
+export const HANJA_CATEGORY_ITEMS: readonly (readonly [string, string])[] = [
+  ['all', '모든 한자'],
+  ['ks', 'KS 한자'],
+  ['name', '인명용'],
+  ['middle', '중등교육용'],
+  ['high', '고등교육용'],
+];
+
+export type HangulConvertMethod = 'hanja' | 'gugyeol';
+export type HangulDisplayFormat = 'hangul' | 'hanja-paren-hangul';
+
+export const HANGUL_CONVERT_METHODS: readonly (readonly [HangulConvertMethod, string])[] = [
+  ['hanja', '한자를 한글로'],
+  ['gugyeol', '구결을 한글로'],
+];
+
+export const HANGUL_DISPLAY_FORMATS: readonly (readonly [HangulDisplayFormat, string])[] = [
+  ['hangul', '한글'],
+  ['hanja-paren-hangul', '漢字(한글)'],
+];
 
 let hanjaToHangul: ReadonlyMap<string, string> | null = null;
 let hangulToHanja: ReadonlyMap<string, string> | null = null;
+let hangulToHanjaList: ReadonlyMap<string, readonly string[]> | null = null;
 let simplifiedToTraditional: ReadonlyMap<string, string> | null = null;
 let traditionalToSimplified: ReadonlyMap<string, string> | null = null;
 
@@ -218,6 +259,30 @@ function hangulToHanjaMap(): ReadonlyMap<string, string> {
   return hangulToHanja;
 }
 
+/** Lazily inverts HANJA_TO_HANGUL_DATA so each Hangul syllable gets all Unihan candidates, representative first. */
+function hangulToHanjaListMap(): ReadonlyMap<string, readonly string[]> {
+  if (hangulToHanjaList) return hangulToHanjaList;
+  const rep = hangulToHanjaMap();
+  const buckets = new Map<string, string[]>();
+  for (const [hangul, hanja] of rep) {
+    buckets.set(hangul, [hanja]);
+  }
+  const chars = [...HANJA_TO_HANGUL_DATA];
+  for (let i = 0; i + 2 <= chars.length; i += 2) {
+    const hanja = chars[i];
+    const hangul = chars[i + 1];
+    let list = buckets.get(hangul);
+    if (!list) {
+      list = [hanja];
+      buckets.set(hangul, list);
+    } else if (!list.includes(hanja)) {
+      list.push(hanja);
+    }
+  }
+  hangulToHanjaList = buckets;
+  return buckets;
+}
+
 function simplifiedToTraditionalMap(): ReadonlyMap<string, string> {
   simplifiedToTraditional ??= fixedPairs(SIMPLIFIED_TO_TRADITIONAL_DATA, 1);
   return simplifiedToTraditional;
@@ -233,6 +298,75 @@ export function convertHanja(text: string, direction: HanjaDirection): string {
   return [...text].map((c) => map.get(c) ?? c).join('');
 }
 
+/** Returns all Unihan Hanja candidates for a single Hangul syllable (representative first). */
+export function hanjaCandidatesForSyllable(syllable: string): readonly string[] {
+  const chars = [...syllable];
+  if (chars.length !== 1) return [];
+  return hangulToHanjaListMap().get(chars[0]) ?? [];
+}
+
+/** Returns candidate replacements for the selected text in 한자로 바꾸기. */
+export function hanjaCandidatesForText(text: string): readonly string[] {
+  const chars = [...text];
+  if (chars.length === 1) {
+    return hanjaCandidatesForSyllable(chars[0]);
+  }
+  const converted = convertHanja(text, 'to-hanja');
+  return converted !== text ? [converted] : [];
+}
+
+/** Looks up the Hangul reading of a single Hanja character. */
+export function hanjaReadingOf(hanja: string): string {
+  const chars = [...hanja];
+  if (chars.length === 1) return hanjaToHangulMap().get(chars[0]) ?? '';
+  return convertHanja(hanja, 'to-hangul');
+}
+
+/** Formats the selected Hangul + chosen Hanja according to the official 입력 형식 option. */
+export function formatHanjaOutput(original: string, chosen: string, format: HanjaInputFormat): string {
+  if (chosen === original) return original;
+  switch (format) {
+    case 'hanja': return chosen;
+    case 'hanja-paren-hangul': return `${chosen}(${original})`;
+    case 'hangul-paren-hanja': return `${original}(${chosen})`;
+    case 'hanja-hangul': return `${chosen}${original}`;
+    case 'hangul-hanja': return `${original}${chosen}`;
+  }
+}
+
+/** Converts Hanja runs in `text` to Hangul according to the official 한글로 바꾸기 options. */
+export function convertHanjaToHangul(
+  text: string,
+  method: HangulConvertMethod,
+  display: HangulDisplayFormat,
+): string {
+  if (method === 'gugyeol') return text;
+  const map = hanjaToHangulMap();
+  if (display === 'hangul') {
+    return [...text].map((c) => map.get(c) ?? c).join('');
+  }
+  // 漢字(한글): wrap each contiguous run of convertible Hanja with its Hangul reading in parentheses.
+  const chars = [...text];
+  const out: string[] = [];
+  let i = 0;
+  while (i < chars.length) {
+    if (!map.has(chars[i])) {
+      out.push(chars[i]);
+      i += 1;
+      continue;
+    }
+    let hanjaRun = '';
+    let hangulRun = '';
+    while (i < chars.length && map.has(chars[i])) {
+      hanjaRun += chars[i];
+      hangulRun += map.get(chars[i])!;
+      i += 1;
+    }
+    out.push(`${hanjaRun}(${hangulRun})`);
+  }
+  return out.join('');
+}
+
 export function convertScript(text: string, direction: ScriptDirection): string {
   const map = direction === 'to-simplified' ? traditionalToSimplifiedMap() : simplifiedToTraditionalMap();
   return [...text].map((c) => map.get(c) ?? c).join('');
@@ -243,7 +377,8 @@ export const HANJA_DIRECTIONS: readonly (readonly [HanjaDirection, string])[] = 
   ['to-hangul', '한자로 입력된 글자를 한글로 바꾸기'],
 ];
 
+/** Official help page order and wording for 간체/번체 바꾸기. */
 export const SCRIPT_DIRECTIONS: readonly (readonly [ScriptDirection, string])[] = [
-  ['to-simplified', '번체자를 간체자로 바꾸기'],
-  ['to-traditional', '간체자를 번체자로 바꾸기'],
+  ['to-traditional', '간체를 번체로'],
+  ['to-simplified', '번체를 간체로'],
 ];

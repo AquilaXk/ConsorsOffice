@@ -84,6 +84,7 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 한자로 바꾸기", "edit:change-hanja"],
   ["HWP 한글로 바꾸기", "edit:change-hangul"],
   ["HWP 간체/번체 바꾸기", "edit:change-simplified-traditional"],
+  ["HWP 배포용 문서로 저장", "file:save-distribution-dialog"],
   ["HWP 문서 암호 설정", "file:set-password"],
   ["HWP 환경 설정", "tool:options"],
   ["HWP 정렬", "tool:sort"],
@@ -357,6 +358,7 @@ try {
           "edit:change-hanja",
           "edit:change-hangul",
           "edit:change-simplified-traditional",
+          "file:save-distribution-dialog",
         ]);
         // HWP dialogs
         for (const [screenName, cmdId] of HWP_DIALOG_COMMANDS) {

@@ -997,7 +997,16 @@
       const base = deps.resolveBaseName();
       const baseNameOnly = baseName(base + ".hwp");
       try {
-        const bytes = await hwpHost.call("exportHwpDistribution");
+        const bytes = await hwpHost.call(
+          "exportHwpDistribution",
+          { promptDialog: true },
+          { timeoutMs: OPEN_TIMEOUT_MS },
+        );
+        if (bytes && bytes.cancelled === true) {
+          const result = { ok: false, cancelled: true, name: "", format: "hwp", message: "배포용 문서 저장이 취소되었습니다" };
+          feedback(result.message);
+          return result;
+        }
         if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
           throw new Error("배포용 문서 바이트가 비어 있습니다");
         }
@@ -1007,7 +1016,7 @@
           throw new Error("저장 전 검증에 실패했습니다");
         }
         const b64 = host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (s) => env.btoa(s));
-        const delivery = await deps.deliverSavedFile(b64, baseName.replace(/\.[A-Za-z0-9]+$/, ""), "hwp");
+        const delivery = await deps.deliverSavedFile(b64, baseNameOnly.replace(/\.[A-Za-z0-9]+$/, ""), "hwp");
         if (delivery?.cancelled) {
           const result = { ok: false, cancelled: true, name: "", format: "hwp", message: "배포용 문서 저장이 취소되었습니다" };
           feedback(result.message);

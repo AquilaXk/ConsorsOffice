@@ -906,4 +906,79 @@ fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
     );
     assert_eq!(reopened["ok"], true, "{reopened}");
     assert!(reopened["snapshot"]["pageCount"].as_u64().unwrap_or(0) > 0);
+
+    // Real statistics, date/description fields, and distribution restriction flags + password guard.
+    let typed = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "한글 漢字 테스트" } }
+        }),
+        now,
+    );
+    assert_eq!(typed["ok"], true, "{typed}");
+    let updated = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "setDocumentSummary",
+            "sessionId": sid,
+            "title": "보고서",
+            "author": "김철수",
+            "subject": "요약",
+            "keywords": "첫줄\n둘째줄",
+            "date": "2026년 12월 29일",
+            "description": "설명 첫줄\n둘째줄",
+        }),
+        now,
+    );
+    assert_eq!(updated["ok"], true, "{updated}");
+    let details = call(
+        &reg,
+        "win-1",
+        json!({ "op": "getDocumentSummary", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(details["date"], "2026년 12월 29일");
+    assert_eq!(details["description"], "설명 첫줄\n둘째줄");
+    assert_eq!(details["stats"]["charsWithSpaces"], 9);
+    assert_eq!(details["stats"]["charsWithoutSpaces"], 7);
+    assert_eq!(details["stats"]["hanjaCount"], 2);
+    assert_eq!(details["stats"]["wordCount"], 3);
+    assert_eq!(details["stats"]["paragraphCount"], 1);
+    assert!(details["images"].is_array());
+
+    let short_pw = call(
+        &reg,
+        "win-1",
+        json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": "1234" }),
+        now,
+    );
+    assert_eq!(
+        short_pw["ok"], false,
+        "write password under 5 chars fails closed"
+    );
+    assert!(
+        !short_pw.to_string().contains("1234"),
+        "password never echoed"
+    );
+
+    let protected_dist = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "exportHwpDistribution",
+            "sessionId": sid,
+            "writePassword": "secret-pass",
+            "printProtect": true,
+            "copyProtect": true,
+        }),
+        now,
+    );
+    assert_eq!(protected_dist["ok"], true, "{protected_dist}");
+    assert_eq!(protected_dist["printProtect"], true);
+    assert_eq!(protected_dist["copyProtect"], true);
+    assert!(!protected_dist.to_string().contains("secret-pass"));
 }

@@ -668,14 +668,16 @@ export const hwpMenuSteps = [
     assert.equal((await texts())[index], "HELLO WORLD. OK 12 ひらがな", "모두 대문자로: only the English letters");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[index], original, "one undo gives the block back");
-    // 전각/반각 바꾸기
+    // 전각/반각 바꾸기 (1:1 reference capture: icon tiles + 2-col checkbox grid with 숫자·영문자·기호 checked by default)
     dialog = await run("edit:change-width", "전각/반각 바꾸기");
     assert.deepEqual(await labels(dialog, "change-width-direction"), ["모두 반각으로", "모두 전각으로"]);
-    assert.deepEqual(await dialog.locator("label.dialog-checkbox").allTextContents(), ["숫자", "영문자", "기호", "(일어) 가타카나", "한글 자모"]);
-    await dialog.locator('input[name="change-width-direction"][value="full"]').check();
+    assert.deepEqual(await dialog.locator("label.dialog-checkbox").allTextContents(), ["숫자", "영문자", "기호", "가타카나", "한글 자모"]);
+    // Uncheck 기호 so spaces and periods stay half-width while digits and English letters become full-width.
+    await dialog.locator('input[type="checkbox"][value="symbols"]').uncheck();
+    await dialog.locator('input[name="change-width-direction"][value="full"]').check({ force: true });
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
-    assert.equal((await texts())[index], "ｈｅｌｌｏ Ｗｏｒｌｄ. ｏｋ １２ ひらがな", "모두 전각으로: the digits and the English letters (the blanks and the full stop are symbols, not checked)");
+    assert.equal((await texts())[index], "ｈｅｌｌｏ Ｗｏｒｌｄ. ｏｋ １２ ひらがな", "모두 전각으로: digits and English letters converted when 기호 is unchecked");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[index], original);
     // 일어 바꾸기
@@ -704,26 +706,36 @@ export const hwpMenuSteps = [
       return target;
     };
     dialog = await runOn("edit:change-hangul", "한글로 바꾸기", hanjaIndex);
-    assert.match(await dialog.textContent(), /선택한 한자를 대표 한글 음으로 바꿉니다/);
+    assert.deepEqual(await labels(dialog, "change-hangul-method"), ["한자를 한글로", "구결을 한글로"]);
+    assert.deepEqual(await labels(dialog, "change-hangul-display"), ["한글", "漢字(한글)"]);
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
     assert.equal((await texts())[hanjaIndex], "한자 학교", "한글로 바꾸기: the Hanja become Hangul");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[hanjaIndex], "漢字 學校");
-    // 간체/번체 바꾸기: traditional to simplified by default, simplified to traditional by the second option
+    // 간체/번체 바꾸기: official order 간체를 번체로 / 번체를 간체로
     dialog = await runOn("edit:change-simplified-traditional", "간체/번체 바꾸기", hanjaIndex);
-    assert.deepEqual(await labels(dialog, "change-script-direction"), ["번체자를 간체자로 바꾸기", "간체자를 번체자로 바꾸기"]);
+    assert.deepEqual(await labels(dialog, "change-script-direction"), ["간체를 번체로", "번체를 간체로"]);
+    await dialog.locator('input[name="change-script-direction"][value="to-simplified"]').check();
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
-    assert.equal((await texts())[hanjaIndex], "汉字 学校", "번체자를 간체자로 바꾸기");
+    assert.equal((await texts())[hanjaIndex], "汉字 学校", "번체를 간체로");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[hanjaIndex], "漢字 學校");
-    // 한자로 바꾸기: Hangul to the representative Hanja, one undo takes it back
-    dialog = await runOn("edit:change-hanja", "한자로 바꾸기", singleIndex);
-    assert.match(await dialog.textContent(), /선택한 글자를 대표 한자로 바꿉니다/);
+    // 한자로 바꾸기: official 1:1 candidate picker dialog with 닫기 -> 바꾸기 footer
+    await selectText(singleIndex);
+    void editorCall(page, "automation.execute", { id: "edit:change-hanja", allowDialog: true }).catch(() => {});
+    dialog = dialogOf("한자로 바꾸기");
+    await dialog.waitFor();
+    assert.deepEqual(
+      await dialog.locator(".dialog-footer .dialog-btn").evaluateAll((btns) => btns.map((b) => [b.textContent.trim(), b.classList.contains("dialog-btn-primary")])),
+      [["닫기", false], ["바꾸기", true]],
+      "한자로 바꾸기 footer is 닫기 -> 바꾸기",
+    );
+    assert.ok((await dialog.locator(".hwp-hanja-cand-item").count()) > 5, "한자로 바꾸기 lists multiple Hanja candidates");
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
-    assert.equal((await texts())[singleIndex], "汗", "한자로 바꾸기: 한 becomes the representative Hanja");
+    assert.equal((await texts())[singleIndex], "汗", "한자로 바꾸기: 한 becomes the selected Hanja");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[singleIndex], "한");
     // without a block the command says so and opens nothing

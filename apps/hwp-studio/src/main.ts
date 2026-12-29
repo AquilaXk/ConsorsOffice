@@ -87,6 +87,7 @@ import { initToolbarLabels, onToolbarLabelsToggle, setToolbarLabels, toolbarLabe
 import { cellSelectionEnterCommand } from './command/cell-selection.ts';
 import { createSavePassword } from './embed/save-password.ts';
 import { showChangePasswordDialog } from './embed/password-change-dialog.ts';
+import { distributionSaveDialogCommand, showDistributionSaveDialog } from './embed/distribution-save-dialog.ts';
 import { convertEditableCommand } from './command/convert-editable.ts';
 import { documentInfoCommand } from './command/document-info.ts';
 import { pageNumberCommand } from './command/page-number.ts';
@@ -100,7 +101,8 @@ import { outlineShapeCommand } from './command/outline.ts';
 import { outlineToggleCommand } from './command/outline-toggle.ts';
 import { fileNameCommand } from './command/file-name.ts';
 import { overlapCommand } from './command/overlap.ts';
-import { changeCaseCommand, changeHanjaCommand, changeHangulCommand, changeKanaCommand, changeScriptCommand, changeWidthCommand } from './command/char-convert.ts';
+import { changeCaseCommand, changeKanaCommand, changeScriptCommand, changeWidthCommand } from './command/char-convert.ts';
+import { changeHanjaCommand, changeHangulCommand } from './command/hanja-convert.ts';
 import { sortCommand } from './command/sort.ts';
 import { horizontalRulerCommand, initRulers, verticalRulerCommand } from './ui/rulers.ts';
 import { showHwpSavePasswordDialog } from '@/ui/hwp-password-dialog';
@@ -354,6 +356,7 @@ const savePassword = createSavePassword(
 registry.register(savePassword.command);
 registry.register(savePassword.clearCommand);
 registry.register(savePassword.changeCommand);
+registry.register(distributionSaveDialogCommand);
 registry.register(convertEditableCommand);
 registry.register(documentInfoCommand);
 registry.registerAll(pageCommands);
@@ -943,9 +946,14 @@ installEmbedRuntime({
       await initPromise;
       return wasm.exportHwpx();
     },
-    async exportHwpDistribution() {
+    async exportHwpDistribution(options) {
       await initPromise;
-      return wasm.exportHwpDistribution();
+      if (options?.promptDialog === true) {
+        const choice = await showDistributionSaveDialog();
+        if (!choice) return { cancelled: true as const };
+        return wasm.exportHwpDistribution(choice);
+      }
+      return wasm.exportHwpDistribution(options);
     },
     async exportHml() {
       await initPromise;

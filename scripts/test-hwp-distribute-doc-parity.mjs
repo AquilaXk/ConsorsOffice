@@ -81,6 +81,10 @@ test("the HWP editor security menu, shell and native menus carry 배포용 문�
   assert.equal(/exportHwp|exportHwpx|distribut/i.test(convert.replace(/\/\/.*$/gm, "")), false, "convert-editable only converts the loaded document");
 
   assert.match(read("apps/hwp-studio/src/main.ts"), /exportHwpDistribution/);
+  assert.match(read("apps/hwp-studio/src/embed/distribution-save-dialog.ts"), /배포용 문서로 저장/);
+  assert.match(read("apps/hwp-studio/src/embed/distribution-save-dialog.ts"), /인쇄 제한/);
+  assert.match(read("apps/hwp-studio/src/embed/distribution-save-dialog.ts"), /복사 제한/);
+  assert.match(read("apps/hwp-studio/src/embed/distribution-save-dialog.ts"), /orderDialogFooterCancelFirst\(this\.dialog\)/);
   assert.match(read("crates/consorsoffice-app/ui/hwp-session.js"), /function saveAsDistribution|saveAsDistribution/);
   assert.match(read("crates/consorsoffice-app/ui/shell-chrome.js"), /"file:save-distribution": "hwp-save-distribution"/);
   for (const rel of [

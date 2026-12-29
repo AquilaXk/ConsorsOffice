@@ -289,7 +289,7 @@ pub(crate) fn preflight_hwp5_limits(
             }
         }
     }
-    Ok(is_encrypted || is_distribution)
+    Ok(is_encrypted)
 }
 
 /// Fail-Closed PD-262 preflight for HWPX ZIP containers before invoking `hwp2x`.
@@ -433,17 +433,9 @@ fn decode_b64(raw: &str) -> Option<Vec<u8>> {
 
 fn parse_checksum_type(raw: &str) -> Option<HwpxChecksumType> {
     let lower = raw.to_ascii_lowercase();
-    if lower.contains("sha256-1k")
-        || lower.contains("sha-256-1k")
-        || lower.contains("sha256/1k")
-        || lower.contains("sha-256/1k")
-    {
+    if lower.contains("sha256-1k") || lower.contains("sha-256-1k") {
         Some(HwpxChecksumType::Sha256First1k)
-    } else if lower.contains("sha1-1k")
-        || lower.contains("sha-1-1k")
-        || lower.contains("sha1/1k")
-        || lower.contains("sha-1/1k")
-    {
+    } else if lower.contains("sha1-1k") || lower.contains("sha-1-1k") {
         Some(HwpxChecksumType::Sha1First1k)
     } else if lower.contains("sha256") || lower.contains("sha-256") {
         Some(HwpxChecksumType::Sha256)
@@ -573,14 +565,12 @@ fn parse_manifest_encryption_entries(
                                             ),
                                         ));
                                     }
-                                    entry.iterations = count;
+                                    entry.iterations = count.max(1);
                                 }
                             }
                             if let Some(ks) = attr_value(&e, "key-size") {
-                                match ks.trim() {
-                                    "32" => entry.cipher = HwpxCipher::Aes256Cbc,
-                                    "16" => entry.cipher = HwpxCipher::Aes128Cbc,
-                                    _ => {}
+                                if ks.trim() == "32" {
+                                    entry.cipher = HwpxCipher::Aes256Cbc;
                                 }
                             }
                             if let Some(salt) =
@@ -844,6 +834,49 @@ mod tests {
         pbkdf2_hmac_sha256(&start_key, salt, iterations, 32)
     }
 
+    struct TestManifestParams<'a> {
+        salt: &'a [u8],
+        iv: &'a [u8; 16],
+        iterations: u32,
+        checksum: &'a [u8],
+        checksum_type: &'a str,
+        algorithm_name: &'a str,
+        key_size: &'a str,
+        iv_attr_name: &'a str,
+    }
+
+    fn pack_custom_encrypted_hwpx(ciphertext: Vec<u8>, params: &TestManifestParams<'_>) -> Vec<u8> {
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let manifest = format!(
+            concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">"#,
+                r#"<manifest:file-entry manifest:full-path="Contents/section0.xml" manifest:media-type="application/xml">"#,
+                r#"<manifest:encryption-data manifest:checksum-type="{ctype}" manifest:checksum="{csum}">"#,
+                r#"<manifest:algorithm manifest:algorithm-name="{alg}" manifest:{iv_attr}="{iv}"/>"#,
+                r#"<manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:prf="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256" manifest:iteration-count="{iters}" manifest:salt="{salt}" manifest:key-size="{ks}"/>"#,
+                r#"<manifest:start-key-generation manifest:start-key-generation-name="http://www.w3.org/2000/09/xmldsig#sha256" manifest:key-size="{ks}"/>"#,
+                r#"</manifest:encryption-data>"#,
+                r#"</manifest:file-entry>"#,
+                r#"</manifest:manifest>"#
+            ),
+            ctype = params.checksum_type,
+            csum = b64.encode(params.checksum),
+            alg = params.algorithm_name,
+            iv_attr = params.iv_attr_name,
+            iv = b64.encode(params.iv),
+            iters = params.iterations,
+            salt = b64.encode(params.salt),
+            ks = params.key_size,
+        );
+        ZipArchiveCodec::pack(&[
+            ("mimetype".to_string(), b"application/hwp+zip".to_vec()),
+            ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
+            ("Contents/section0.xml".to_string(), ciphertext),
+        ])
+        .expect("pack encrypted HWPX")
+    }
+
     fn pack_encrypted_hwpx_with_manifest(
         ciphertext: Vec<u8>,
         salt: &[u8],
@@ -852,32 +885,19 @@ mod tests {
         checksum: &[u8],
         iv_attr_name: &str,
     ) -> Vec<u8> {
-        let b64 = base64::engine::general_purpose::STANDARD;
-        let manifest = format!(
-            concat!(
-                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-                r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">"#,
-                r#"<manifest:file-entry manifest:full-path="Contents/section0.xml" manifest:media-type="application/xml">"#,
-                r#"<manifest:encryption-data manifest:checksum-type="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k" manifest:checksum="{csum}">"#,
-                r#"<manifest:algorithm manifest:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc" manifest:{iv_attr}="{iv}"/>"#,
-                r#"<manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:prf="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256" manifest:iteration-count="{iters}" manifest:salt="{salt}" manifest:key-size="32"/>"#,
-                r#"<manifest:start-key-generation manifest:start-key-generation-name="http://www.w3.org/2000/09/xmldsig#sha256" manifest:key-size="32"/>"#,
-                r#"</manifest:encryption-data>"#,
-                r#"</manifest:file-entry>"#,
-                r#"</manifest:manifest>"#
-            ),
-            csum = b64.encode(checksum),
-            iv_attr = iv_attr_name,
-            iv = b64.encode(iv),
-            iters = iterations,
-            salt = b64.encode(salt),
-        );
-        ZipArchiveCodec::pack(&[
-            ("mimetype".to_string(), b"application/hwp+zip".to_vec()),
-            ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
-            ("Contents/section0.xml".to_string(), ciphertext),
-        ])
-        .expect("pack encrypted HWPX")
+        pack_custom_encrypted_hwpx(
+            ciphertext,
+            &TestManifestParams {
+                salt,
+                iv,
+                iterations,
+                checksum,
+                checksum_type: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k",
+                algorithm_name: "http://www.w3.org/2001/04/xmlenc#aes256-cbc",
+                key_size: "32",
+                iv_attr_name,
+            },
+        )
     }
 
     #[test]
@@ -1037,5 +1057,148 @@ mod tests {
                 "seed {seed_byte}: expected WrongPassword from verify_hwp_bytes, got {verify_err:?}"
             );
         }
+    }
+
+    #[test]
+    fn encrypted_hwpx_preflight_blocks_key_size_downgrade_zero_iterations_and_slash_checksum_alias()
+    {
+        let salt = [0xABu8; 16];
+        let iv = [0xCDu8; 16];
+        let limits = pd262_parse_limits();
+
+        // 1. aes256-cbc + key-size="16" must NOT downgrade to AES-128 and bypass DOCTYPE check.
+        let key_64 = derive_sha256_key("correct-pw", &salt, 64);
+        let doctype_xml = br#"<?xml version="1.0"?><!DOCTYPE evil [<!ENTITY x "a">]><hs:sec/>"#;
+        let deflated_doc = crate::deflate::deflate_raw(doctype_xml);
+        let csum_doc = sha2::Sha256::digest(&deflated_doc[..deflated_doc.len().min(1024)]);
+        let ct_doc = encrypt_aes256_pkcs7(&deflated_doc, &key_64, &iv);
+        let hwpx_keysize16 = pack_custom_encrypted_hwpx(
+            ct_doc,
+            &TestManifestParams {
+                salt: &salt,
+                iv: &iv,
+                iterations: 64,
+                checksum: &csum_doc,
+                checksum_type: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k",
+                algorithm_name: "http://www.w3.org/2001/04/xmlenc#aes256-cbc",
+                key_size: "16",
+                iv_attr_name: "initialisation-vector",
+            },
+        );
+        let err = preflight_hwpx_limits(&hwpx_keysize16, Some("correct-pw"), &limits)
+            .expect_err("aes256-cbc with key-size=16 must not bypass preflight DOCTYPE check");
+        assert!(
+            matches!(err, ConsorsOfficeError::SecurityViolation(_)),
+            "expected SecurityViolation, got {err:?}"
+        );
+
+        // 2. iteration-count="0" normalizes to 1 (matching hwp2x) and must NOT bypass preflight.
+        let key_1 = derive_sha256_key("correct-pw", &salt, 1);
+        let ct_iter0 = encrypt_aes256_pkcs7(&deflated_doc, &key_1, &iv);
+        let hwpx_iter0 = pack_custom_encrypted_hwpx(
+            ct_iter0,
+            &TestManifestParams {
+                salt: &salt,
+                iv: &iv,
+                iterations: 0,
+                checksum: &csum_doc,
+                checksum_type: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k",
+                algorithm_name: "http://www.w3.org/2001/04/xmlenc#aes256-cbc",
+                key_size: "32",
+                iv_attr_name: "initialisation-vector",
+            },
+        );
+        let err = preflight_hwpx_limits(&hwpx_iter0, Some("correct-pw"), &limits)
+            .expect_err("iteration-count=0 must normalize to 1 and still reject DOCTYPE");
+        assert!(
+            matches!(err, ConsorsOfficeError::SecurityViolation(_)),
+            "expected SecurityViolation for iteration-count=0, got {err:?}"
+        );
+
+        // 3. checksum-type="...#sha256/1k" matches hwp2x's full-data SHA-256 branch on >1024-byte
+        //    deep XML so preflight never diverges from hwp2x to skip XML depth enforcement.
+        let mut deep_xml = String::from(r#"<?xml version="1.0" encoding="UTF-8"?>"#);
+        for i in 0..300 {
+            deep_xml.push_str(&format!("<n{i}>"));
+        }
+        // Push incompressible-enough unique content so the deflated stream itself exceeds 1024 bytes.
+        for i in 0..400 {
+            deep_xml.push_str(&format!("seg-{i:04}-payload-"));
+        }
+        for i in (0..300).rev() {
+            deep_xml.push_str(&format!("</n{i}>"));
+        }
+        let deflated_deep = crate::deflate::deflate_raw(deep_xml.as_bytes());
+        assert!(
+            deflated_deep.len() > 1024,
+            "deflated deep XML must exceed 1024 bytes so sha256 != sha256-1k, got {}",
+            deflated_deep.len()
+        );
+        let full_csum = sha2::Sha256::digest(&deflated_deep);
+        let ct_deep = encrypt_aes256_pkcs7(&deflated_deep, &key_64, &iv);
+        let hwpx_slash = pack_custom_encrypted_hwpx(
+            ct_deep,
+            &TestManifestParams {
+                salt: &salt,
+                iv: &iv,
+                iterations: 64,
+                checksum: &full_csum,
+                checksum_type: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256/1k",
+                algorithm_name: "http://www.w3.org/2001/04/xmlenc#aes256-cbc",
+                key_size: "32",
+                iv_attr_name: "initialisation-vector",
+            },
+        );
+        let err = preflight_hwpx_limits(&hwpx_slash, Some("correct-pw"), &limits)
+            .expect_err("sha256/1k with full SHA-256 checksum must still reject deep XML");
+        assert!(
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+            "expected ResourceBudgetExceeded for sha256/1k deep XML, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn encrypted_hwpx_unsupported_cipher_and_corrupt_xml_are_not_misclassified_as_wrong_password() {
+        let salt = [0xDEu8; 16];
+        let iv = [0xEFu8; 16];
+        let limits = pd262_parse_limits();
+        let key = derive_sha256_key("correct-pw", &salt, 64);
+
+        // 1. Unsupported cipher algorithm (e.g. Blowfish) must NOT be mapped to WrongPassword.
+        let dummy_ct = vec![0u8; 16];
+        let dummy_csum = sha2::Sha256::digest(&dummy_ct);
+        let hwpx_blowfish = pack_custom_encrypted_hwpx(
+            dummy_ct,
+            &TestManifestParams {
+                salt: &salt,
+                iv: &iv,
+                iterations: 64,
+                checksum: &dummy_csum,
+                checksum_type: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k",
+                algorithm_name: "http://www.w3.org/2001/04/xmlenc#blowfish",
+                key_size: "16",
+                iv_attr_name: "initialisation-vector",
+            },
+        );
+        let err = parse_hwp_bytes_with_limits(&hwpx_blowfish, Some("any-pw"), &limits)
+            .expect_err("unsupported cipher algorithm must fail");
+        assert!(
+            !matches!(err, ConsorsOfficeError::WrongPassword),
+            "unsupported cipher must not be misclassified as WrongPassword, got {err:?}"
+        );
+
+        // 2. Malformed XML encrypted with the correct password must stay CorruptedContainer, not WrongPassword.
+        let malformed_xml = b"<hs:sec><hp:p attr=unquoted><unclosed";
+        let deflated = crate::deflate::deflate_raw(malformed_xml);
+        let csum = sha2::Sha256::digest(&deflated[..deflated.len().min(1024)]);
+        let ct = encrypt_aes256_pkcs7(&deflated, &key, &iv);
+        let hwpx_corrupt =
+            pack_encrypted_hwpx_with_manifest(ct, &salt, &iv, 64, &csum, "initialisation-vector");
+        let err = parse_hwp_bytes_with_limits(&hwpx_corrupt, Some("correct-pw"), &limits)
+            .expect_err("malformed XML with correct password must fail");
+        assert!(
+            matches!(err, ConsorsOfficeError::CorruptedContainer(_)),
+            "malformed XML with correct password must remain CorruptedContainer, got {err:?}"
+        );
     }
 }

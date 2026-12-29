@@ -310,6 +310,7 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
   });
   assert.equal(winGuiSmokePlan.hwpChanged, true, "windows-gui-smoke.mjs uses the native HWP engine and must build hwp-bundle");
   assert.ok(winGuiSmokePlan.selectedTests.includes("test-windows-ci.mjs"));
+  assert.ok(winGuiSmokePlan.selectedTests.includes("test-windows-dpi-ime-pd705.mjs"));
   assert.ok(winGuiSmokePlan.selectedTests.includes("test-hwp-windows-gui-smoke-fixture.mjs"));
 
   const winGuiFixtureTestPlan = buildPushPlan({
